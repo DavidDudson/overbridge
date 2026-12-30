@@ -1,4 +1,5 @@
 use crate::HoldFace;
+use crate::theme::Token;
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::armada::ArmadaHead;
@@ -142,6 +143,14 @@ pub struct Face {
     pub tallies: Tallies,
     /// None for a running workspace, or from a server that predates it.
     pub hold: Option<HoldFace>,
+    pub state_look: StateLook,
+}
+
+/// What the user's config renames or recolours of the card's state group; empty keeps the compiled-in look.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct StateLook {
+    pub label: Option<String>,
+    pub ink: Option<Token>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

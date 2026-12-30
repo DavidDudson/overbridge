@@ -1,7 +1,7 @@
 //! What the sidebar says of each armada, and the order its workspaces lead the list in.
 use std::collections::BTreeSet;
 
-use ob_gui_api::{ArmadaHead, Card};
+use ob_gui_api::{ArmadaHead, Card, Token};
 use ob_proto::gui::{ArmadaStatus, Armadas};
 use ob_state::Group;
 
@@ -225,6 +225,16 @@ pub(crate) fn needs_you(head: &ArmadaHead, cards: &[Card]) -> usize {
             })
         })
         .count()
+}
+
+/// The configured colour of the state [`worst`] draws, as any card in that state carries it.
+pub(crate) fn worst_ink(head: &ArmadaHead, cards: &[Card]) -> Option<Token> {
+    let state = worst(head, cards);
+
+    cards
+        .iter()
+        .find(|card| group(card).map(PlateState::of) == Some(state))
+        .and_then(|card| card.face.state_look.ink)
 }
 
 /// The plate of its worst state: stalled, then its most urgent workspace.

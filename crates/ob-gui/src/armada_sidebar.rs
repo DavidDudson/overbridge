@@ -111,6 +111,7 @@ pub(super) fn body(this: &Shell, cx: &Context<'_, Shell>) -> AnyElement {
         let head = Head {
             block: standing.title(),
             name: standing.title().to_owned(),
+            ink: None,
             open: section.open,
             count: section.cards.len(),
             ringed: false,

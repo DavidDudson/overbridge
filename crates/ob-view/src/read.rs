@@ -12,12 +12,12 @@ use ob_fs::outcome::EndStep;
 use ob_ids::GithubRepo;
 use ob_proto::agent::TurnSummary;
 use ob_proto::gui::{
-    BrowserCard, CheckKind, Component, Components, ContextUse, FeedbackCounts, Figure, RequestRow,
-    RequestScript, SidebarDecorator, StateCheck,
+    BrowserCard, CheckKind, Component, Components, ContextUse, FeedbackCounts, Figure, GroupLook,
+    RequestRow, RequestScript, SidebarDecorator, StateCheck,
 };
 use ob_request::{Kind, Record, Status, Store, shown};
 use ob_section::Section as _;
-use ob_state::{KindWords, Registry, StateSection, StepFacts, check_kind};
+use ob_state::{Group, KindWords, Registry, StateSection, StepFacts, check_kind};
 use serde::Deserialize as _;
 use serde_json::{Map, Value, json};
 
@@ -1340,6 +1340,7 @@ fn sidebar_view(
             })
             .collect(),
         decorators: settings.decorators.clone(),
+        groups: settings.groups.clone(),
     }))
 }
 
@@ -1358,6 +1359,8 @@ pub fn view(meta: &Path, path: &str, probe: Probe<'_>) -> Result<Value, ViewErro
 #[derive(Debug, Default)]
 pub struct Settings {
     pub look: Registry,
+    /// What the root config renames or recolours of the sidebar's groups.
+    pub groups: Vec<GroupLook>,
     /// The root config's extra words for each kind of work.
     pub kinds: Vec<KindWords>,
     pub decorators: Vec<SidebarDecorator>,
@@ -1385,6 +1388,7 @@ impl Settings {
     pub fn of(root: &Value) -> Self {
         Self {
             look: look(root),
+            groups: group_looks(root),
             kinds: StateSection::load(root).map_or_default(|section| section.kinds),
             decorators: decorators(root),
             review_env: Some(root.pointer("/review-env/enabled") == Some(&Value::Bool(true))),
@@ -1411,6 +1415,26 @@ fn working_hours(root: &Value) -> Option<Value> {
 /// A bad `state:` section draws the compiled-in rows: `config show` reports it, and a card must still draw.
 fn look(root: &Value) -> Registry {
     StateSection::registry(root).unwrap_or_default()
+}
+
+/// Empty for a bad section, as its cards draw the compiled-in rows.
+fn group_looks(root: &Value) -> Vec<GroupLook> {
+    let rows = StateSection::registry(root)
+        .and_then(|_| StateSection::load(root))
+        .map_or_default(|section| section.rows);
+
+    Group::ALL
+        .into_iter()
+        .filter_map(|group| {
+            let (label, color) = group.restyled(&rows)?;
+
+            Some(GroupLook {
+                key: group.key().to_owned(),
+                label,
+                color,
+            })
+        })
+        .collect()
 }
 
 /// An id that is not a plain file name is left out, since it names a record file.

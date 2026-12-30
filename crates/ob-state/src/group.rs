@@ -2,6 +2,8 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::registry::{Override, Registry};
+
 /// A run of groups the sidebar divides into, top to bottom.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -133,6 +135,29 @@ impl Group {
             Self::LocalReview => "Local review",
             Self::Iceboxed => "Iceboxed",
         }
+    }
+
+    /// What the `state.rows` entries naming the group's head row set, as `(label, color)`; none when they set
+    /// neither. A head names no count, so a label's `{count}` and `{s}` are dropped.
+    #[must_use]
+    pub fn restyled(self, rows: &[Override]) -> Option<(Option<String>, Option<String>)> {
+        let named = || rows.iter().rev().filter(|row| row.key == self.look());
+        let label = named().find_map(|row| row.label.as_ref()).map(|label| {
+            let text = label.replace("{count}", "").replace("{s}", "");
+
+            text.split_whitespace().collect::<Vec<_>>().join(" ")
+        });
+        let color = named().find_map(|row| row.color.clone());
+
+        (label.is_some() || color.is_some()).then_some((label, color))
+    }
+
+    /// The compiled-in label and colour of its row, what an unset `state.rows` entry draws.
+    #[must_use]
+    pub fn compiled(self) -> (String, String) {
+        Registry::default()
+            .find(self.look())
+            .map_or_default(|(_, row)| (row.label.clone(), row.color.clone()))
     }
 
     /// The registry row whose glyph and colour head the group.
@@ -382,6 +407,27 @@ mod tests {
             pending,
             ..GroupFacts::default()
         }
+    }
+
+    #[test]
+    fn a_group_is_restyled_by_what_its_row_sets_even_to_the_default() {
+        let rows = [Override {
+            key: "pending.comments".to_owned(),
+            label: Some("{count} note{s} to read".to_owned()),
+            color: Some("yellow".to_owned()),
+            glyph: None,
+        }];
+
+        assert_eq!(
+            [
+                Group::CommentProposals.restyled(&rows),
+                Group::Idle.restyled(&rows),
+            ],
+            [
+                Some((Some("note to read".to_owned()), Some("yellow".to_owned()))),
+                None
+            ]
+        );
     }
 
     #[test]

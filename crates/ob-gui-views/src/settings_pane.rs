@@ -3,12 +3,12 @@
 use std::collections::BTreeMap;
 
 use ob_proto::gui::{ConfigSetting, ConfigSettings, ConfigSource};
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 
 use crate::call::ActionCall;
 use crate::fetch::Fetch;
 use crate::key::{ViewKey, plain};
-use crate::settings_pages::{Control, FIRST_PAGE, Page, SETTINGS_PAGES, Setting};
+use crate::settings_pages::{Control, FIRST_PAGE, Page, SETTINGS_PAGES, STATE_ROWS, Setting};
 use crate::slot::Slot;
 
 /// Where a shown value comes from.
@@ -67,6 +67,55 @@ pub struct DocLine {
     pub text: String,
     /// The `config.yml` line that sets it.
     pub line: Option<u32>,
+}
+
+/// What `state.rows` changes of one row.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct StateOverride {
+    pub label: Option<String>,
+    pub color: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StatePart {
+    Label,
+    Color,
+}
+
+impl StatePart {
+    const fn field(self) -> &'static str {
+        match self {
+            Self::Label => "label",
+            Self::Color => "color",
+        }
+    }
+}
+
+fn names_row(entry: &Value, row: &str) -> bool {
+    entry.get("key").and_then(Value::as_str) == Some(row)
+}
+
+/// `entries` with `change` made to the one naming `row`; an entry left naming only its row is dropped.
+fn with_row(
+    mut entries: Vec<Value>,
+    row: &str,
+    change: impl FnOnce(&mut Map<String, Value>),
+) -> Vec<Value> {
+    let at = entries
+        .iter()
+        .position(|entry| names_row(entry, row))
+        .unwrap_or(entries.len());
+    let mut fields = entries
+        .get(at)
+        .and_then(|entry| entry.as_object().cloned())
+        .unwrap_or_default();
+    fields.insert("key".to_owned(), Value::from(row));
+    change(&mut fields);
+    let kept = (fields.len() > 1).then(|| Value::Object(fields));
+    let end = entries.len().min(at.saturating_add(1));
+    entries.splice(at..end, kept);
+
+    entries
 }
 
 fn text_of(value: &Value) -> String {
@@ -211,7 +260,8 @@ impl SettingsPane {
                     | Control::Segmented(_)
                     | Control::Radio(_)
                     | Control::Text
-                    | Control::List => None,
+                    | Control::List
+                    | Control::States => None,
                 };
 
                 self.edits.contains_key(setting.key)
@@ -336,6 +386,62 @@ impl SettingsPane {
 
     pub fn reset(&mut self, key: &str) {
         self.put(key, None);
+    }
+
+    fn state_rows(&self) -> Vec<Value> {
+        self.value(STATE_ROWS)
+            .as_array()
+            .cloned()
+            .unwrap_or_default()
+    }
+
+    #[must_use]
+    pub fn state_override(&self, row: &str) -> StateOverride {
+        let rows = self.state_rows();
+        let entry = rows.iter().find(|entry| names_row(entry, row));
+        let field = |part: StatePart| {
+            entry
+                .and_then(|entry| entry.get(part.field()))
+                .and_then(Value::as_str)
+                .map(ToOwned::to_owned)
+        };
+
+        StateOverride {
+            label: field(StatePart::Label),
+            color: field(StatePart::Color),
+        }
+    }
+
+    /// Sets one part of a card state's row; None or empty goes back to the default.
+    pub fn set_state(&mut self, row: &str, part: StatePart, value: Option<&str>) {
+        let value = value.filter(|value| !value.is_empty());
+
+        self.put_state(row, |fields| match value {
+            Some(value) => {
+                fields.insert(part.field().to_owned(), Value::from(value));
+            }
+            None => {
+                fields.remove(part.field());
+            }
+        });
+    }
+
+    pub fn reset_state(&mut self, row: &str) {
+        self.put_state(row, |fields| {
+            fields.remove(StatePart::Label.field());
+            fields.remove(StatePart::Color.field());
+        });
+    }
+
+    fn put_state(&mut self, row: &str, change: impl FnOnce(&mut Map<String, Value>)) {
+        let rows = with_row(self.state_rows(), row, change);
+        let app = self
+            .entry(STATE_ROWS)
+            .is_some_and(|entry| Origin::of(entry) == Origin::App);
+        // an emptied list the app set is a reset
+        let edit = (!rows.is_empty() || !app).then(|| Value::Array(rows));
+
+        self.put(STATE_ROWS, edit);
     }
 
     pub fn reset_page(&mut self) {
@@ -553,6 +659,31 @@ mod tests {
 
         let shown = row_of(&pane, HEAVY).and_then(|row| row.error);
         assert_eq!((shown.as_deref(), pane.can_save()), (error, can_save));
+    }
+
+    #[test]
+    fn a_state_row_keeps_its_other_fields_and_goes_when_nothing_is_left() {
+        let mut pane = SettingsPane::default();
+        let rows = r#"[{"key":"rest.idle","glyph":"z"}]"#;
+        let body = json!({"file": "/r/config.yml", "repos": [], "settings": [
+            row("state.rows", rows, "app", None),
+        ]});
+        pane.refresh(&Body(body));
+        let sent = |pane: &SettingsPane| pane.value("state.rows");
+
+        pane.set_state("rest.idle", StatePart::Label, Some("Parked"));
+        pane.set_state("failure.ci", StatePart::Color, Some("blue"));
+        let both = sent(&pane);
+        pane.reset_state("rest.idle");
+        pane.set_state("failure.ci", StatePart::Color, None);
+
+        assert_eq!(
+            (both, sent(&pane)),
+            (
+                json!([{"key": "rest.idle", "glyph": "z", "label": "Parked"}, {"key": "failure.ci", "color": "blue"}]),
+                json!([{"key": "rest.idle", "glyph": "z"}])
+            )
+        );
     }
 
     #[test]

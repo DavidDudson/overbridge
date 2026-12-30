@@ -188,7 +188,8 @@ fn view_keys(dir: &str, name: &str) -> Vec<String> {
     match dir {
         "" => root_keys(name),
         ROOT_DIR if matches!(name, ob_config::ROOT_CONFIG_FILE | "app-settings.json") => {
-            vec!["settings".to_owned()]
+            // `state.rows` restyles the sidebar's groups
+            vec!["settings".to_owned(), "sidebar".to_owned()]
         }
         "agent" | "context" if matches!(name, "@root.json" | "@root.turn.json") => {
             vec!["agent:@root".to_owned()]
@@ -834,8 +835,8 @@ mod tests {
     #[case("check-queue", "000000000001000-7.json.tmp", &[])]
     #[case("history", "ws1.jsonl", &["checks:history", "artifacts:ws1", "artifacts"])]
     #[case("elsewhere", "state.json", &[])]
-    #[case("..", "config.yml", &["settings"])]
-    #[case("..", "app-settings.json", &["settings"])]
+    #[case("..", "config.yml", &["settings", "sidebar"])]
+    #[case("..", "app-settings.json", &["settings", "sidebar"])]
     #[case("..", "state.json", &[])]
     fn a_write_makes_stale_only_the_views_that_read_it(
         #[case] dir: &str,

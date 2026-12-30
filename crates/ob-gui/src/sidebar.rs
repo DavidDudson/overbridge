@@ -3,23 +3,26 @@
 use ob_gui_api::{
     Activity, ArmadaHead, Card, CheckResult, Ci, Claim, ClaimJobs, Command, ContextUse, Face,
     LastTurn, LimitRisk, LimitWindow, Listing, MainCheck, MainCi, MainState, Priority, Progress,
-    ServerFacts, Tallies, Target, TaskTally,
+    ServerFacts, StateLook, Tallies, Target, TaskTally, Token,
 };
 use ob_gui_views::{header_job, step_list};
 use ob_proto::gui::{
-    MainCheckResult, MainCiState, Prs, RepoClaim, RowDecor, Sidebar, SidebarDecorator, SidebarRow,
-    Top,
+    GroupLook, MainCheckResult, MainCiState, Prs, RepoClaim, RowDecor, Sidebar, SidebarDecorator,
+    SidebarRow, Top,
 };
 use std::collections::{BTreeMap, BTreeSet};
 
 use ob_state::{Block, Group, REVIEWS, Rank, natural, order};
+
+use crate::state_plate::PlateState;
+use crate::top_view::color_token;
 
 /// In the server's order; `arranged` puts them in list order.
 pub(crate) fn cards(sidebar: &Sidebar, prs: Option<&Prs>) -> Vec<Card> {
     sidebar
         .workspaces
         .iter()
-        .map(|row| card(row, prs))
+        .map(|row| card(row, prs, &sidebar.groups))
         .collect()
 }
 
@@ -133,11 +136,41 @@ pub(crate) fn block_name(block: &str) -> String {
 pub(crate) struct Badge {
     pub(crate) group: Group,
     pub(crate) names: Vec<String>,
+    pub(crate) look: StateLook,
+}
+
+impl Badge {
+    pub(crate) fn label(&self) -> &str {
+        self.look
+            .label
+            .as_deref()
+            .unwrap_or_else(|| self.group.label())
+    }
+
+    pub(crate) fn ink(&self) -> Token {
+        self.look
+            .ink
+            .unwrap_or_else(|| PlateState::of(self.group).ink())
+    }
+}
+
+/// What the config changes of a state head, found by the head's compiled-in name; a decorator's head has none.
+pub(crate) fn head_look<'a>(cards: impl IntoIterator<Item = &'a Card>, block: &str) -> StateLook {
+    cards
+        .into_iter()
+        .filter(|card| card.block.as_deref() == Some(block))
+        .find(|card| {
+            card.group
+                .as_deref()
+                .and_then(Group::from_key)
+                .is_some_and(|group| group.label() == block)
+        })
+        .map_or_else(StateLook::default, |card| card.face.state_look.clone())
 }
 
 /// One badge per state among the block's cards, in list order.
 pub(crate) fn badges<'a>(cards: impl IntoIterator<Item = &'a Card>, block: &str) -> Vec<Badge> {
-    let mut states: BTreeMap<Group, Vec<String>> = BTreeMap::new();
+    let mut states: BTreeMap<Group, Badge> = BTreeMap::new();
 
     for card in cards {
         let inside = card.block.as_deref() == Some(block);
@@ -148,14 +181,23 @@ pub(crate) fn badges<'a>(cards: impl IntoIterator<Item = &'a Card>, block: &str)
             .filter(|_| inside)
             .and_then(Group::from_key)
         {
-            states.entry(group).or_default().push(card.ws.clone());
+            count(&mut states, group, card);
         }
     }
 
+    states.into_values().collect()
+}
+
+fn count(states: &mut BTreeMap<Group, Badge>, group: Group, card: &Card) {
     states
-        .into_iter()
-        .map(|(group, names)| Badge { group, names })
-        .collect()
+        .entry(group)
+        .or_insert_with(|| Badge {
+            group,
+            names: Vec::new(),
+            look: card.face.state_look.clone(),
+        })
+        .names
+        .push(card.ws.clone());
 }
 
 pub(crate) struct Rail<'a> {
@@ -173,7 +215,7 @@ pub(crate) fn rail<'a>(cards: &'a [Card], armadas: &[ArmadaHead], listing: Listi
     };
     let mut number = 0_usize;
     let mut plates = Vec::new();
-    let mut states: BTreeMap<Group, Vec<String>> = BTreeMap::new();
+    let mut states: BTreeMap<Group, Badge> = BTreeMap::new();
 
     for card in cards {
         let taken = (!card.iceboxed).then(|| {
@@ -186,7 +228,7 @@ pub(crate) fn rail<'a>(cards: &'a [Card], armadas: &[ArmadaHead], listing: Listi
         // By the card's state, not its heading: a decorator's grouping renames `block`.
         match card.group.as_deref().and_then(Group::from_key) {
             Some(group) if !group.waits_on_user(card.face.logged_out) => {
-                states.entry(group).or_default().push(card.ws.clone());
+                count(&mut states, group, card);
             }
             // Alt reaches 1 to 9 only, and the plate has room for one digit.
             Some(_) | None => plates.push((card, taken.filter(|number| *number <= 9))),
@@ -199,12 +241,11 @@ pub(crate) fn rail<'a>(cards: &'a [Card], armadas: &[ArmadaHead], listing: Listi
     }
 }
 
-fn by_block(states: BTreeMap<Group, Vec<String>>) -> Vec<(&'static str, Vec<Badge>)> {
+fn by_block(states: BTreeMap<Group, Badge>) -> Vec<(&'static str, Vec<Badge>)> {
     let mut blocks: Vec<(&str, Vec<Badge>)> = Vec::new();
 
-    for (group, names) in states {
+    for (group, badge) in states {
         let block = group.block().label();
-        let badge = Badge { group, names };
         match blocks.last_mut() {
             Some((last, badges)) if *last == block => badges.push(badge),
             Some(_) | None => blocks.push((block, vec![badge])),
@@ -509,7 +550,20 @@ pub(crate) fn buttons(top: &Top) -> Vec<Command> {
         .collect()
 }
 
-fn card(row: &SidebarRow, prs: Option<&Prs>) -> Card {
+fn state_look(row: &SidebarRow, groups: &[GroupLook]) -> StateLook {
+    row.group
+        .as_deref()
+        .and_then(|key| groups.iter().find(|group| group.key == key))
+        .map_or_else(StateLook::default, |found| StateLook {
+            label: found
+                .label
+                .as_deref()
+                .map(|label| label.replace(char::is_control, " ")),
+            ink: found.color.as_deref().map(|name| color_token(Some(name))),
+        })
+}
+
+fn card(row: &SidebarRow, prs: Option<&Prs>, groups: &[GroupLook]) -> Card {
     Card {
         ws: row.ws.clone(),
         activity: Activity::from_name(row.agent.state.as_str()),
@@ -519,7 +573,10 @@ fn card(row: &SidebarRow, prs: Option<&Prs>) -> Card {
         review: row.review,
         group: row.group.clone(),
         waiting_since: row.waiting_since,
-        face: face(row),
+        face: Face {
+            state_look: state_look(row, groups),
+            ..face(row)
+        },
         block: if row.review {
             Some(REVIEWS.to_owned())
         } else {
@@ -547,6 +604,7 @@ fn face(row: &SidebarRow) -> Face {
     let state = row.state.as_ref();
 
     Face {
+        state_look: StateLook::default(),
         remove_error: row.remove_error.clone(),
         title: row.title.clone(),
         item: row.item.clone(),
@@ -651,7 +709,7 @@ mod tests {
     use ob_gui_api::Listing;
     use ob_gui_api::{
         Activity, Ci, ContextUse, Face, HoldFace, HoldKind, HoldWait, LastTurn, Priority, Progress,
-        Tallies, TaskTally,
+        StateLook, Tallies, TaskTally,
     };
     use ob_gui_api::{Command, Target};
     use ob_proto::gui::{Prs, Sidebar, Top};
@@ -1208,6 +1266,7 @@ mod tests {
         ];
         let badge = |group, names: &[&str]| Badge {
             group,
+            look: StateLook::default(),
             names: names.iter().map(|&name| name.to_owned()).collect(),
         };
 

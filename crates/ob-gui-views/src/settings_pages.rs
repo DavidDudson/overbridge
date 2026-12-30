@@ -27,6 +27,8 @@ pub enum Control {
     Radio(&'static [SettingChoice]),
     Text,
     List,
+    /// The table of card states, each with its own label and colour.
+    States,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -128,6 +130,16 @@ const CHECK_QUEUE: &[Setting] = &[
     ),
 ];
 
+/// The key the card states table edits: a list of rows, each a `key` with what it changes.
+pub(crate) const STATE_ROWS: &str = "state.rows";
+
+const CARD_STATES: &[Setting] = &[Setting {
+    key: STATE_ROWS,
+    title: "States",
+    detail: "Cards, badges and counts use what you set. An empty label keeps the default.",
+    control: Control::States,
+}];
+
 /// In nav order within each group.
 pub const SETTINGS_PAGES: [Page; 21] = [
     empty("lifecycle", 0, "Lifecycle"),
@@ -155,7 +167,13 @@ pub const SETTINGS_PAGES: [Page; 21] = [
     empty("editor", 2, "Editor and shell"),
     empty("github", 2, "GitHub and skills"),
     empty("window", 2, "Window"),
-    empty("states", 2, "Card states"),
+    Page {
+        id: "states",
+        group: 2,
+        title: "Card states",
+        detail: "Rename and recolour card states.",
+        settings: CARD_STATES,
+    },
     empty("refresh", 2, "Refresh rates"),
 ];
 

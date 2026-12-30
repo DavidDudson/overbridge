@@ -414,6 +414,7 @@ fn others(
     let head = Head {
         block: OTHER,
         name: OTHER.to_owned(),
+        ink: None,
         open: open || searching,
         count: shown.len(),
         ringed: false,
@@ -462,6 +463,7 @@ pub(super) fn body(
         let head = Head {
             block: standing.title(),
             name: standing.title().to_owned(),
+            ink: None,
             open: section.open,
             count: section.count,
             ringed: section.ringed && keyboard,
