@@ -234,12 +234,12 @@ fn each_mark_has_its_colour(#[case] mark: Mark, #[case] colour: palette::Colour)
 }
 
 #[rstest]
-#[case::whole_centre(640, 320.0, [(584, 175), (56, 175), (320, 307)])]
-#[case::half_pixel_centre(640, 320.5, [(585, 175), (57, 175), (321, 307)])]
+#[case::whole_centre(640, 320.0, [(584, 175), (56, 175), (320, 307), (468, 175)])]
+#[case::half_pixel_centre(640, 320.5, [(585, 175), (57, 175), (321, 307), (469, 175)])]
 fn both_orbits_are_one_bitmap_dotted_round_the_centre(
     #[case] width: u32,
     #[case] across: f64,
-    #[case] dots: [(i32, i32); 3],
+    #[case] dots: [(i32, i32); 4],
 ) {
     let mut list = DrawList::default();
     sky::orbits(
@@ -260,7 +260,7 @@ fn both_orbits_are_one_bitmap_dotted_round_the_centre(
     assert_eq!(bitmaps, 1);
     assert_eq!(
         dots.map(|(col, row)| image.get(col, row)),
-        [Some(palette::ORBIT); 3]
+        [Some(palette::ORBIT); 4]
     );
 }
 

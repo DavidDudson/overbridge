@@ -33,8 +33,7 @@ pub(crate) fn upscale(image: &Image, times: u32, alpha: u8) -> Vec<u8> {
     let across = usize::try_from(image.width()).unwrap_or(0).max(1);
     let mut rgba = image.rgba();
     let pixels: Vec<[u8; 4]> = std::iter::from_fn(|| {
-        let (red, green, blue, painted) =
-            (rgba.next()?, rgba.next()?, rgba.next()?, rgba.next()?);
+        let (red, green, blue, painted) = (rgba.next()?, rgba.next()?, rgba.next()?, rgba.next()?);
         Some([blue, green, red, painted.min(alpha)])
     })
     .collect();
