@@ -136,6 +136,10 @@ pub(super) fn run(setup: Setup<'_>, (id, fresh): (&str, bool), io: &mut Io<'_>) 
         repo,
         fresh,
         unique: Unique::of(config.pointer("/branch/unique").and_then(Value::as_str)),
+        owner_wide: config
+            .pointer("/projectManagement/prScope")
+            .and_then(Value::as_str)
+            == Some("owner"),
         now_ms: io.now_ms,
     };
 

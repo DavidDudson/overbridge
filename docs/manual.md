@@ -856,6 +856,7 @@ defaults:
 | `project-management.issue-type` | `Task` | Jira type for new items |
 | `project-management.worklist-project` | none | GitHub Projects v2 board (`owner/number`) that the Work screen lists. Needs `gh auth refresh -s project` |
 | `project-management.worklist-statuses` | all but Done | board statuses to list |
+| `project-management.pr-scope` | `repo` | where `item brief` looks for open PRs naming the item. `owner` also searches the owner's other repos, where a GitHub issue must be named as `owner/repo#N` or by its URL |
 | `project-management.sync.assign` | `false` | GitHub only: obd assigns the open issue a workspace claims to you, once per claim; writes are in the automation log |
 | `project-management.sync.status` | — | GitHub only: `project` (`<owner>/<number>`) and the Status option per stage, `in-progress`, `in-review`, `done`, `todo`. obd writes only when the stage changes, from the claim and its PR state, so a Status set by hand stands until then. A release with no PR sets `todo` and removes the assignee obd added. A workspace removed while its PR is open gets no `done` write from obd: enable the board's "Item closed" workflow for that. Needs the `project` scope (`gh auth refresh -s project`) |
 | `project-management.worklist-join` | `true` | join a GitHub issue or PR naming a Jira key into that ticket's row |

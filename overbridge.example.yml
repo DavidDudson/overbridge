@@ -25,6 +25,7 @@ project-management:
   #     in-review: In Review
   #     done: Done
   # worklist-join: true                  # false: GitHub issues and PRs naming a Jira key are not joined into that ticket; default: true
+  # pr-scope: repo                       # repo | owner: also look for the item's open PRs in the owner's other repos; default: repo
 
 # GitHub Projects v2 only: maps the board's Status column to the @work list. Needs `gh auth refresh -s read:project`.
 # board:
