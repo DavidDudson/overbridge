@@ -6858,6 +6858,16 @@
   ],
   "rearm": [
     {
+      "input": { "fired": { "conflict": "h1" }, "mergeable": "MERGEABLE" },
+      "changed": true,
+      "fired": {}
+    },
+    {
+      "input": { "fired": { "conflict": "h1" }, "mergeable": "UNKNOWN" },
+      "changed": false,
+      "fired": { "conflict": "h1" }
+    },
+    {
       "input": {
         "fired": {
           "ci": "abc",

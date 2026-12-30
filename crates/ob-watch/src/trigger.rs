@@ -161,6 +161,7 @@ pub fn rearm_fired(
     fired: Option<&WatchFired>,
     ci: Option<&str>,
     bot_threads: Option<u64>,
+    mergeable: Option<&str>,
 ) -> Option<WatchFired> {
     let fired = fired?;
     let drop_threads = fired.threads.is_some() && bot_threads.unwrap_or(0) == 0;
@@ -168,12 +169,17 @@ pub fn rearm_fired(
     let drop_ci = fired.ci.is_some()
         && fired.ci_rearmed != fired.ci
         && matches!(ci, Some("pending" | "success"));
-    if !drop_threads && !drop_ci {
+    // an unknown merge state may still be a conflict
+    let drop_conflict = fired.conflict.is_some() && mergeable == Some("MERGEABLE");
+    if !drop_threads && !drop_ci && !drop_conflict {
         return None;
     }
     let mut next = fired.clone();
     if drop_threads {
         next.threads = None;
+    }
+    if drop_conflict {
+        next.conflict = None;
     }
     if drop_ci {
         next.ci_rearmed = next.ci.take();
@@ -560,9 +566,12 @@ mod tests {
     #[test]
     fn rearming_forgets_what_the_pr_no_longer_shows() {
         let fired = fired(Some("abc"), Some("abc"), Some("2"));
-        assert_eq!(rearm_fired(Some(&fired), Some("failure"), Some(2)), None);
-        assert_eq!(rearm_fired(Some(&fired), Some("none"), Some(2)), None);
-        let after = rearm_fired(Some(&fired), Some("success"), Some(0));
+        assert_eq!(
+            rearm_fired(Some(&fired), Some("failure"), Some(2), None),
+            None
+        );
+        assert_eq!(rearm_fired(Some(&fired), Some("none"), Some(2), None), None);
+        let after = rearm_fired(Some(&fired), Some("success"), Some(0), None);
         assert_eq!(
             after,
             Some(WatchFired {
@@ -579,8 +588,11 @@ mod tests {
             ci_rearmed: Some("abc".into()),
             ..fired
         };
-        assert_eq!(rearm_fired(Some(&again), Some("pending"), Some(2)), None);
-        assert_eq!(rearm_fired(None, Some("success"), None), None);
+        assert_eq!(
+            rearm_fired(Some(&again), Some("pending"), Some(2), None),
+            None
+        );
+        assert_eq!(rearm_fired(None, Some("success"), None, None), None);
     }
 
     #[test]

@@ -46,6 +46,19 @@ impl Cause {
     }
 }
 
+/// What a closed or merged PR leaves behind. Review feedback stays, since the agent may still owe a reply.
+#[must_use]
+pub fn causes_closed(repo: &str, pr: u64) -> Vec<Cause> {
+    [CauseKind::Retarget, CauseKind::Conflict, CauseKind::Ci]
+        .map(|kind| Cause {
+            kind,
+            repo: repo.to_owned(),
+            pr,
+            head: None,
+        })
+        .to_vec()
+}
+
 /// The causes a PR in this state no longer has. An unknown merge state may still be a conflict.
 #[must_use]
 pub fn causes_gone(mergeable: Option<&str>, ci: Option<&str>, repo: &str, pr: u64) -> Vec<Cause> {

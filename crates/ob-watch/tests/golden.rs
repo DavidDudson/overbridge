@@ -270,6 +270,7 @@ fn rearming() -> Res<()> {
             Some(&fired),
             text(&input["ci"]),
             input["botThreads"].as_u64(),
+            text(&input["mergeable"]),
         );
         assert_eq!(json!(got.is_some()), case["changed"], "{input}");
         assert_eq!(

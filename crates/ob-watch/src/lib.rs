@@ -27,7 +27,9 @@ pub use blocker::{
     block_actions, describe_blocker, gone_blocks, parse_pr_blocker, pr_block_refusal,
     pr_block_verdict, pr_blocked, pr_blocked_next, pr_changed_prompt, pr_merged_prompt, seen_of,
 };
-pub use cause::{Cause, CauseKind, causes_gone, causes_of_layers, causes_of_triggers};
+pub use cause::{
+    Cause, CauseKind, causes_closed, causes_gone, causes_of_layers, causes_of_triggers,
+};
 pub use cleanup_mark::{MarkWait, mark_waits, marks_waiting, stale_marks};
 pub use comments::{
     CommentLedger, CommentTarget, PostedComment, PrLedger, comment_body, comment_summary,

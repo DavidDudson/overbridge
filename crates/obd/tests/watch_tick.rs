@@ -886,6 +886,24 @@ fn the_recorded_trigger_cases_fire_through_a_whole_tick() {
 }
 
 #[test]
+fn a_pr_that_left_the_list_clears_its_messages() -> Res<()> {
+    let mut file = fake(state(watching(json!({})))?, Vec::new());
+    file.rows.as_mut().unwrap().owners = vec!["acme".to_owned()];
+
+    tick(&mut file);
+
+    assert_eq!(
+        file.cleared,
+        [
+            "retarget:acme/app#7",
+            "conflict:acme/app#7",
+            "ci:acme/app#7"
+        ]
+    );
+    Ok(())
+}
+
+#[test]
 fn a_mergeable_green_pr_clears_its_conflict_and_ci_messages() -> Res<()> {
     let mut file = fake(state(watching(json!({})))?, vec![row(json!({}))?]);
 

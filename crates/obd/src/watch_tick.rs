@@ -679,8 +679,13 @@ impl<Param: WatchPort> Tick<'_, Param> {
             return false;
         };
         let armed = WatchEntry {
-            fired: rearm_fired(entry.fired.as_ref(), row.ci.as_deref(), row.bot_threads)
-                .or_else(|| entry.fired.clone()),
+            fired: rearm_fired(
+                entry.fired.as_ref(),
+                row.ci.as_deref(),
+                row.bot_threads,
+                row.mergeable.as_deref(),
+            )
+            .or_else(|| entry.fired.clone()),
             ..entry.clone()
         };
         !triggers_for(&armed, row, &self.config.bots, &gates.of_row(row)).is_empty()
@@ -902,6 +907,8 @@ impl<Param: WatchPort> Tick<'_, Param> {
             // a PR the list never showed (not yours, or another org) cannot be read from it, so only a PR it listed before counts as gone
             if entry.seen == Some(true) && read.complete && read.covers(&entry.slug) {
                 self.drop_key(key, "the PR is no longer open");
+                self.port
+                    .clear(&entry.ws, &ob_watch::causes_closed(&entry.slug, entry.pr));
             }
             return None;
         };
@@ -919,20 +926,29 @@ impl<Param: WatchPort> Tick<'_, Param> {
         let Firing {
             key, entry, row, ..
         } = *firing;
-        let rearmed = rearm_fired(entry.fired.as_ref(), row.ci.as_deref(), row.bot_threads);
+        let rearmed = rearm_fired(
+            entry.fired.as_ref(),
+            row.ci.as_deref(),
+            row.bot_threads,
+            row.mergeable.as_deref(),
+        );
         if rearmed.is_some() {
-            let (ci, threads) = (row.ci.clone(), row.bot_threads);
+            let (ci, threads, mergeable) = (row.ci.clone(), row.bot_threads, row.mergeable.clone());
             self.settle(key, &|elem| WatchEntry {
                 fired: Some(
-                    rearm_fired(elem.fired.as_ref(), ci.as_deref(), threads).unwrap_or_else(|| {
-                        WatchFired {
-                            ci: None,
-                            conflict: None,
-                            threads: None,
-                            ci_rearmed: None,
-                            retarget: None,
-                            extra: Extra::new(),
-                        }
+                    rearm_fired(
+                        elem.fired.as_ref(),
+                        ci.as_deref(),
+                        threads,
+                        mergeable.as_deref(),
+                    )
+                    .unwrap_or_else(|| WatchFired {
+                        ci: None,
+                        conflict: None,
+                        threads: None,
+                        ci_rearmed: None,
+                        retarget: None,
+                        extra: Extra::new(),
                     }),
                 ),
                 ..elem.clone()

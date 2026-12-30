@@ -177,6 +177,18 @@ impl Event {
         self.needs_ack && self.acked_at_ms.is_none() && self.superseded_at_ms.is_none()
     }
 
+    /// The event once only `kept` of its groups still say something new: superseded when none do.
+    fn keeping(self, kept: Vec<String>, now_ms: u64) -> Self {
+        match (self.superseded_at_ms, kept.len()) {
+            (None, 0) if !self.groups.is_empty() => self.superseded(now_ms),
+            (None, left) if left < self.groups.len() => Self {
+                groups: kept,
+                ..self
+            },
+            _ => self,
+        }
+    }
+
     /// Replaced by a newer one, or about something that is gone: not delivered and not waiting for the agent.
     fn superseded(self, now_ms: u64) -> Self {
         Self {
@@ -290,7 +302,8 @@ fn replaced(old: &str, new: &[String]) -> bool {
             })
 }
 
-/// Records what event `id` is about and supersedes the older events it replaces. False when it could not be written.
+/// Records what event `id` is about and supersedes the older events it replaces; an empty `id` only supersedes. False when it
+/// could not be written.
 #[must_use]
 pub fn regroup(meta: &Path, ws: &str, id: &str, groups: &[String], pace: &impl Pace) -> bool {
     let now_ms = epoch_ms(pace);
@@ -303,32 +316,31 @@ pub fn regroup(meta: &Path, ws: &str, id: &str, groups: &[String], pace: &impl P
                         groups: groups.to_vec(),
                         ..event
                     }
-                } else if !event.groups.is_empty()
-                    && event.groups.iter().all(|old| replaced(old, groups))
-                {
-                    event.superseded(now_ms)
                 } else {
-                    event
+                    let kept = event
+                        .groups
+                        .iter()
+                        .filter(|old| !replaced(old, groups))
+                        .cloned()
+                        .collect();
+                    event.keeping(kept, now_ms)
                 }
             })
             .collect()
     })
 }
 
-/// Supersedes the events whose every cause is in `gone`, named without a head commit. False when it could not be written.
+/// Drops the causes in `gone`, named without a head commit, and supersedes the events left with none. False when it could not
+/// be written.
 #[must_use]
 pub fn clear_groups(meta: &Path, ws: &str, gone: &[String], pace: &impl Pace) -> bool {
-    let cleared = |event: &Event| {
-        event.superseded_at_ms.is_none()
-            && !event.groups.is_empty()
-            && event
-                .groups
-                .iter()
-                .all(|group| gone.iter().any(|one| one == split_head(group).0))
-    };
+    let is_gone = |group: &String| gone.iter().any(|one| one == split_head(group).0);
 
     // nothing to clear: take no lock
-    if !read(meta, ws).iter().any(cleared) {
+    if !read(meta, ws)
+        .iter()
+        .any(|event| event.superseded_at_ms.is_none() && event.groups.iter().any(is_gone))
+    {
         return true;
     }
     let now_ms = epoch_ms(pace);
@@ -336,11 +348,13 @@ pub fn clear_groups(meta: &Path, ws: &str, gone: &[String], pace: &impl Pace) ->
     update(meta, ws, pace, |all| {
         all.into_iter()
             .map(|event| {
-                if cleared(&event) {
-                    event.superseded(now_ms)
-                } else {
-                    event
-                }
+                let kept = event
+                    .groups
+                    .iter()
+                    .filter(|group| !is_gone(group))
+                    .cloned()
+                    .collect();
+                event.keeping(kept, now_ms)
             })
             .collect()
     })
@@ -1297,6 +1311,26 @@ mod tests {
         }
 
         assert_eq!(read(meta.path(), "w1")[0].awaits_ack(), owed);
+    }
+
+    #[test]
+    fn causes_repeated_one_at_a_time_supersede_the_message_that_named_both() {
+        let meta = tempfile::tempdir().unwrap();
+        let id = push(meta.path(), "w1", Notice::Ci, "both", &SystemPace).unwrap();
+        let groups = ["conflict:o/r#1", "ci:o/r#1@a"].map(str::to_owned);
+        assert!(regroup(meta.path(), "w1", &id, &groups, &SystemPace));
+        let owed = |group: &str| {
+            assert!(regroup(
+                meta.path(),
+                "w1",
+                "",
+                &[group.to_owned()],
+                &SystemPace
+            ));
+            read(meta.path(), "w1")[0].awaits_ack()
+        };
+
+        assert_eq!([owed("conflict:o/r#1"), owed("ci:o/r#1@b")], [true, false]);
     }
 
     #[test]

@@ -297,7 +297,13 @@ fn hand_to_server(
     let missed = raise_causes(ctx, ws, causes);
 
     match ensured {
-        Ensured::Started => Ok(format!("reopened {ws}'s agent{missed}")),
+        Ensured::Started => {
+            let groups: Vec<String> = causes.iter().map(Cause::group).collect();
+            // the launch prompt says it: what it repeats only has to stop waiting
+            let _superseded = ob_fs::inbox::regroup(&ctx.env.meta(), ws, "", &groups, &SystemPace);
+
+            Ok(format!("reopened {ws}'s agent{missed}"))
+        }
         Ensured::Running => {
             tell_causes(ctx, ws, causes, prompt, false)?;
 
