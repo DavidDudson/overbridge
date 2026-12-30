@@ -57,6 +57,7 @@ fn row(one: &Row, theme: &Theme, on_row: &OnRow) -> AnyElement {
                 .text_color(paint(theme, Some(Token::InkBright)))
                 .child(one.title.clone())
                 .child(div().text_color(muted).child(one.place.clone()))
+                .child(div().text_color(muted).child(one.advice.clone()))
                 .child(div().text_color(muted).child(one.commits.clone()))
                 .children(one.said.iter().map(|said| {
                     div()

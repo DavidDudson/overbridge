@@ -1,7 +1,7 @@
 # A GUI demo: review feedback beside the diff it is about. `just demo-gui gui-feedback`.
 kind=gui
 scenario=full
-description="The overbridge window on sample data. The feedback icon opens every review finding, and a click on a fixed one shows the diff from the commit it was found in to the commit that fixed it."
+description="The overbridge window on sample data. The feedback icon opens every review comment from the panel, bots and people, with its category and recommended outcome, and a click on a fixed one shows the diff from the commit it was found in to the commit that fixed it."
 poster_at_seconds=9
 export OB_GUI_FRAMES=1
 

@@ -2448,6 +2448,25 @@
       "flags": [
         {
           "name": "items",
+          "description": "JSON string: an object or an array of {id, category, recommend}",
+          "type": "string",
+          "example": "{\"id\":\"a1b2c3d4\",\"category\":\"bug\",\"recommend\":\"fix\"}"
+        }
+      ],
+      "readOnly": false,
+      "scope": "workspace",
+      "tool": "findings_triage",
+      "cli": [
+        "findings",
+        "triage"
+      ],
+      "description": "Record what kind each finding is and what you recommend. items is a JSON string of one object or an array: [{\"id\":\"a1b2c3d4\",\"category\":\"bug\",\"recommend\":\"fix\"}]. id is the finding's id or its thread id. category: bug, security, design, test, docs, style, question, other. recommend: fix, reply, decline, ask."
+    },
+    {
+      "positionals": [],
+      "flags": [
+        {
+          "name": "items",
           "description": "JSON string: an object or an array of {source, reviewer, file, line, severity, summary, recommendation, sha}",
           "type": "string",
           "example": "{\"source\":\"coderabbit\",\"reviewer\":\"coderabbitai[bot]\",\"file\":\"src/a.ts\",\"line\":12,\"severity\":\"nit\",\"summary\":\"one line\",\"recommendation\":\"the full text\"}"

@@ -28,6 +28,7 @@ paths:
 - `comment-recommend` reads whether comments need approval from the `<meta>/agent/<ws>.approvals` marker, not from config. Keep it so.
 - `local-review` writers keep the `localReview` key order `summary`, `at`, `heads`, `risks` and write through `ob_fs::update_json`.
 - Give a finding line its origin `sha` and an actioned disposition its `fixSha`, whatever the source (panel, bot, human). Append; never rewrite a stored line.
+- Triage a finding with its own `finding-triage` line (`findings triage`); the fold keeps the reviewer's stored `category` for the stats.
 - `findings` stores `<meta>/findings/<safe ws>.jsonl` with folder 0700 and file 0600. Keep the reasons table in `crates/ob-findings/src/reasons.rs` in step with the `taxonomy` golden.
 
 - Give every CLI command that agents call a row in both `proto/native-tools.json` and `proto/mcp-tools.json`. Mark `check` and `shell` as `staysShell`, and an unported command as `planned` with the reason.

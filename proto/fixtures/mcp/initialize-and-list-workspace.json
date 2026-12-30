@@ -2019,6 +2019,24 @@
             }
           },
           {
+            "name": "findings_triage",
+            "description": "Record what kind each finding is and what you recommend. items is a JSON string of one object or an array: [{\"id\":\"a1b2c3d4\",\"category\":\"bug\",\"recommend\":\"fix\"}]. id is the finding's id or its thread id. category: bug, security, design, test, docs, style, question, other. recommend: fix, reply, decline, ask.",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "items": {
+                  "type": "string",
+                  "description": "JSON string: an object or an array of {id, category, recommend} [string, e.g. \"{\\\"id\\\":\\\"a1b2c3d4\\\",\\\"category\\\":\\\"bug\\\",\\\"recommend\\\":\\\"fix\\\"}\"]"
+                }
+              },
+              "required": [],
+              "additionalProperties": false
+            },
+            "annotations": {
+              "readOnlyHint": false
+            }
+          },
+          {
             "name": "findings_add",
             "description": "Record a finding the ingest could not see (a review-body comment, an outside-diff nitpick): source, reviewer, file, line, severity, summary and the reviewer's full recommendation text.",
             "inputSchema": {
