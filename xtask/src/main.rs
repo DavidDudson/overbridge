@@ -2,6 +2,7 @@
 
 mod budget;
 mod release;
+mod skill_eval;
 mod version;
 mod version_run;
 
@@ -9,7 +10,7 @@ use std::io::{self, Read as _, Write};
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-const USAGE: &str = "usage: cargo xtask arch [--report] | cargo xtask budget [--runs N] [--skip-time] [--enforce] | cargo xtask release-next <auto|any> <last-tag> <YYYYMMDD> < git-log | cargo xtask version-check [--root <dir>] [<binary>...] | cargo xtask version-set <X.Y.Z[-pre]> [--root <dir>]";
+const USAGE: &str = "usage: cargo xtask arch [--report] | cargo xtask budget [--runs N] [--skip-time] [--enforce] | cargo xtask release-next <auto|any> <last-tag> <YYYYMMDD> < git-log | cargo xtask version-check [--root <dir>] [<binary>...] | cargo xtask version-set <X.Y.Z[-pre]> [--root <dir>] | cargo xtask skill-eval <plugin>/<skill> [--base <ref>]";
 
 fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -92,6 +93,9 @@ fn run() -> io::Result<ExitCode> {
         Some((task, rest)) if task == "release-next" => release_next(rest, &mut out, &mut err),
         Some((task, rest)) if task == "version-check" => {
             version_run::check(rest, &root(), &mut out)
+        }
+        Some((task, rest)) if task == "skill-eval" => {
+            skill_eval::command(rest, &root(), &mut out, &mut err)
         }
         Some((task, rest)) if task == "version-set" => version_run::set(rest, &root(), &mut out),
         Some((task, rest)) if task == "budget" => match budget::run(rest, &mut out) {

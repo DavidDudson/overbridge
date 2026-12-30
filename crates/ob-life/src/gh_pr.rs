@@ -117,7 +117,7 @@ fn url_repo(words: &[String]) -> Option<String> {
     })
 }
 
-fn invalidate_path(slug: &str, ws: Option<&str>, write: &Write) -> String {
+pub(crate) fn invalidate_path(slug: &str, ws: Option<&str>, write: &Write) -> String {
     let numbers: Vec<String> = write.numbers.iter().map(u64::to_string).collect();
     let numbers = if write.wide || numbers.is_empty() {
         String::new()
@@ -171,7 +171,7 @@ fn target(
     Ok((dir, Some((ws.clone(), repo.clone()))))
 }
 
-fn slug_of(dir: &Path) -> Option<String> {
+pub(crate) fn slug_of(dir: &Path) -> Option<String> {
     ob_git::Git::default()
         .remote_url(dir)?
         .parse::<GithubRepo>()

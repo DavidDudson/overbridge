@@ -50,7 +50,7 @@ pub(crate) struct HoverLook {
     /// `repo · branch`.
     repos: Vec<String>,
     link: Option<String>,
-    state: Option<&'static str>,
+    state: Option<String>,
     priority: Option<PriorityMark>,
     stages: Vec<(&'static str, Vec<StageRow>)>,
     /// Stands in for the stages.
@@ -207,7 +207,12 @@ impl HoverLook {
                 .group
                 .as_deref()
                 .and_then(Group::from_key)
-                .map(Group::label),
+                .map(|group| {
+                    face.state_look
+                        .label
+                        .clone()
+                        .unwrap_or_else(|| group.label().to_owned())
+                }),
             priority: priority_mark(face),
             stages: face
                 .steps

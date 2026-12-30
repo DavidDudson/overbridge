@@ -19,6 +19,16 @@
 - **Local-dir workspaces.** `guard.local-dirs` in the root `config.yml` lists folders below `~` that only a workspace started with `start --local-dir` reads, a start you run yourself or approve through `overbridge request`.
 - **Observable.** History and stats never store prompt text or secrets. An observe-mode sandbox, on by default, logs what agents would have been refused, including Claude in Chrome tool calls unless `sandbox.allow-mcp` lists `claude-in-chrome`.
 
+## PR labels from work items
+
+Root `config.yml` rules label a PR from its work item when it is created. Each layer of a stack uses its own item, and every matching rule adds its labels:
+
+```yaml
+pr-label-rules:
+  - add: [team-payments]
+    fields: { customfield_10001: [Payments] } # also: labels, priority, parent
+```
+
 ## Quick start
 
 ```sh
@@ -52,7 +62,7 @@ Versions are CalVer, `YYYY.M.PATCH`, in stable and nightly [channels](docs/manua
 | [Concepts](https://daviddudson.github.io/overbridge/docs/concepts/) | workspaces and claims, orchestrator, guard, watch, daemon |
 | [Guides](https://daviddudson.github.io/overbridge/docs/guides/) | work loop, skills, GUI, [GUI development](https://daviddudson.github.io/overbridge/docs/guides/gui-development/), sandbox, stats export |
 | [Reference](https://daviddudson.github.io/overbridge/docs/reference/) | CLI, tools, configuration (including how each repo releases, the `release` block and its `staging-environment`), environment |
-| [Full manual](docs/manual.md) | every screen and command in one file |
+| [Full manual](docs/manual.md) | every screen and command in one file, including keys such as `project-management.pr-scope` (`owner` finds an item's open PRs in your other repos) |
 
 ## Contributing
 

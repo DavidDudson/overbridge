@@ -1,0 +1,7 @@
+description = "The overbridge window on sample data: Settings opens on the Card states page, a state gets a new label and colour, and the change is saved."
+width = 1280
+height = 720
+video = "gui-card-states-93bbc9cb.mp4"
+video_sha256 = "93bbc9cbff55fb0111577caa4006733f8ac2cc8ff4b41a4d95dbf58dff7ffe95"
+poster = "gui-card-states-3a3ba1d5.png"
+poster_sha256 = "3a3ba1d57e615f50cf41916fbb31360b19e14bac364d3983799ab20fdc7a5920"

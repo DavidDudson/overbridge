@@ -27,6 +27,18 @@ pub const EFFORTS: &[&str] = &["low", "medium", "high", "xhigh", "max"];
 
 const RULE_CRITERIA: &[&str] = &["priority", "labels", "parent"];
 
+/// A bare issue number in a rule's `parent` names no repo, and the rules apply to every repo.
+pub(super) fn check_parents(pred: &mut Problems, parent: &[String], at: &str) {
+    for (jdx, id) in parent.iter().enumerate() {
+        let ticket = id.trim();
+        let digits = ticket.strip_prefix('#').unwrap_or(ticket);
+
+        if !digits.is_empty() && digits.bytes().all(|second| second.is_ascii_digit()) {
+            pred.add(&format!("{at}.parent[{jdx}]"), &format!("\"{id}\" names no repo. The rules apply to every repo, so write a GitHub issue as owner/repo#{digits}"));
+        }
+    }
+}
+
 pub(super) fn parse_agent_rules(pred: &mut Problems, raw: Option<&Value>) -> Vec<Value> {
     let Some(raw) = raw.filter(|result| !result.is_null()) else {
         return Vec::new();
@@ -60,14 +72,7 @@ pub(super) fn parse_agent_rules(pred: &mut Problems, raw: Option<&Value>) -> Vec
         let labels = pred.string_list(entry, "labels", &at).unwrap_or_default();
         let parent = pred.string_list(entry, "parent", &at).unwrap_or_default();
 
-        for (jdx, id) in parent.iter().enumerate() {
-            let ticket = id.trim();
-            let digits = ticket.strip_prefix('#').unwrap_or(ticket);
-
-            if !digits.is_empty() && digits.bytes().all(|second| second.is_ascii_digit()) {
-                pred.add(&format!("{at}.parent[{jdx}]"), &format!("\"{id}\" names no repo. The rules apply to every repo, so write a GitHub issue as owner/repo#{digits}"));
-            }
-        }
+        check_parents(pred, &parent, &at);
 
         if priority.is_empty() && labels.is_empty() && parent.is_empty() {
             pred.add(

@@ -105,6 +105,7 @@ pub(crate) struct PriorityMark {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct CardLook {
     plate: PlateState,
+    plate_ink: Option<Token>,
     item: Option<String>,
     priority: Option<PriorityMark>,
     title: String,
@@ -196,6 +197,10 @@ impl CardLook {
         self.plate
     }
 
+    pub(crate) fn state_plate(&self, theme: &Theme) -> StatePlate {
+        StatePlate::new(theme, self.plate).recolored(theme, self.plate_ink)
+    }
+
     pub(crate) fn of(card: &Card) -> Self {
         let face = &card.face;
         let plate = plate_of(card);
@@ -214,6 +219,7 @@ impl CardLook {
 
         Self {
             plate,
+            plate_ink: face.state_look.ink,
             item: face.item.clone(),
             priority: priority_mark(face),
             title: one_line(face.title.as_deref().unwrap_or(&card.ws)),
@@ -303,6 +309,7 @@ impl CardLook {
     pub(crate) fn removing(card: &Card) -> Self {
         Self {
             plate: PlateState::Removing,
+            plate_ink: None,
             detail: "Removing\u{2026}".to_owned(),
             attaching: false,
             ..Self::attaching(card)
@@ -333,6 +340,7 @@ impl CardLook {
 
         Self {
             plate: PlateState::Stuck,
+            plate_ink: card.face.state_look.stuck,
             detail,
             detail_ink: Token::StatusFailed,
             ..Self::of(card)
@@ -343,6 +351,7 @@ impl CardLook {
     pub(crate) fn attaching(card: &Card) -> Self {
         Self {
             plate: PlateState::Idle,
+            plate_ink: card.face.state_look.idle,
             priority: None,
             title_ink: Token::InkMuted,
             detail: "Attaching to agent\u{2026}".to_owned(),
@@ -635,6 +644,7 @@ fn tag_box(ws: &str, tag: Tag, token: Token, query: &Query, theme: &Theme) -> An
 pub(crate) fn card(ws: &str, look: CardLook, marks: Marks, theme: &Theme) -> AnyElement {
     let group = SharedString::from(format!("workspace-card-{ws}"));
     let plate = look.plate;
+    let plate_ink = look.plate_ink;
     let attaching = look.attaching;
     let tag = look.tag.clone().filter(|_| !marks.compact);
     let tag_ink = if look.focus {
@@ -674,10 +684,11 @@ pub(crate) fn card(ws: &str, look: CardLook, marks: Marks, theme: &Theme) -> Any
         })
         .clickable_unless(marks.selected, theme)
         .map(|face| {
+            let plate = StatePlate::new(theme, plate).recolored(theme, plate_ink);
             let plate = if attaching {
-                StatePlate::new(theme, plate).icon(Lucide::Ellipsis)
+                plate.icon(Lucide::Ellipsis)
             } else {
-                StatePlate::new(theme, plate)
+                plate
             };
             if marks.compact {
                 face.child(plate)
@@ -705,7 +716,7 @@ pub(crate) fn card(ws: &str, look: CardLook, marks: Marks, theme: &Theme) -> Any
 mod tests {
     use ob_gui_api::{
         Activity, Card, Claim, ContextUse, Face, HoldFace, HoldKind, Priority, Progress, Query,
-        StepList, Token,
+        StateLook, StepList, Token,
     };
     use pretty_assertions::assert_eq;
 
@@ -713,15 +724,32 @@ mod tests {
 
     #[test]
     fn a_stalled_item_draws_the_failed_plate_and_why() {
-        let card = workspace("idle", "Idle", Face::default());
+        let face = Face {
+            state_look: StateLook {
+                stuck: Some(Token::StatusRunning),
+                ..StateLook::default()
+            },
+            ..Face::default()
+        };
+        let card = workspace("idle", "Idle", face);
         let cases = [("PR closed", "Stalled: PR closed"), ("", "Stalled")];
 
         for (why, expected) in cases {
             let look = CardLook::stalled(&card, why);
 
             assert_eq!(
-                (look.plate, look.detail.as_str(), look.detail_ink),
-                (PlateState::Stuck, expected, Token::StatusFailed)
+                (
+                    look.plate,
+                    look.plate_ink,
+                    look.detail.as_str(),
+                    look.detail_ink
+                ),
+                (
+                    PlateState::Stuck,
+                    Some(Token::StatusRunning),
+                    expected,
+                    Token::StatusFailed
+                )
             );
         }
     }

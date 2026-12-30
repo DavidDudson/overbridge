@@ -1,7 +1,7 @@
 use super::{
-    BRANCH_PLACEHOLDERS, Obj, PM_KEYS, PM_NAMES, Problems, SYNC_KEYS, SYNC_STATUSES, Value,
-    WORKLIST_SCOPES, WORKSPACE_PLACEHOLDERS, def, is_worklist_project, js_keys, json, present, put,
-    template_problems,
+    BRANCH_PLACEHOLDERS, Obj, PM_KEYS, PM_NAMES, PR_SCOPES, Problems, SYNC_KEYS, SYNC_STATUSES,
+    Value, WORKLIST_SCOPES, WORKSPACE_PLACEHOLDERS, def, is_worklist_project, js_keys, json,
+    present, put, template_problems,
 };
 
 fn template_key(pred: &mut Problems, pm: &Obj, key: &str, allowed: &[&str]) -> Option<String> {
@@ -151,6 +151,12 @@ pub(super) fn project_management(pred: &mut Problems, raw: &Obj, config: &mut Va
         "project-management.worklist-scope",
     );
     let worklist_project = pred.string(pm, "worklist-project", path, false);
+    let pr_scope_text = pred.string(pm, "pr-scope", path, false);
+    let pr_scope = pred.one_of(
+        pr_scope_text.as_deref(),
+        PR_SCOPES,
+        "project-management.pr-scope",
+    );
 
     check_worklist_project(pred, worklist_project.as_ref());
 
@@ -182,6 +188,7 @@ pub(super) fn project_management(pred: &mut Problems, raw: &Obj, config: &mut Va
             worklist_statuses.map(|statuses| json!(statuses)),
         ),
         ("worklistJoin", (!joins).then(|| Value::from(false))),
+        ("prScope", pr_scope.map(Value::from)),
         ("sync", sync),
     ];
 

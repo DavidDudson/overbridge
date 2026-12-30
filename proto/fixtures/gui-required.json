@@ -107,6 +107,7 @@
   "HeldFindings": ["at", "findings", "head", "summary"],
   "HeldMark": ["file", "keep", "line", "severity", "summary"],
   "HeldReview": ["pr", "slug", "status", "ws"],
+  "GroupLook": ["key"],
   "Hello": ["schemaVersion"],
   "HiddenCount": ["blocks", "files", "lines", "reason"],
   "HideReason": [],

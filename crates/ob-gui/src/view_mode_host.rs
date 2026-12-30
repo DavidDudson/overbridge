@@ -20,7 +20,6 @@ use crate::diff_column::Placement;
 use crate::lucide::Lucide;
 use crate::screens::Screen;
 use crate::sides::{Content, Side};
-use crate::state_plate::StatePlate;
 use crate::title_bar::TitleBar;
 use crate::view_mode::{self, Enlarged, Mode};
 use crate::workspace_card::{CardLook, one_line};
@@ -246,7 +245,7 @@ fn agent(shell: &Shell, ws: &str, content: Content, cx: &Context<'_, Shell>) -> 
         .overflow_hidden()
         .items_center()
         .gap(px(f32::from(space::S4)))
-        .children(card.map(|card| StatePlate::new(&shell.theme, CardLook::of(card).plate())))
+        .children(card.map(|card| CardLook::of(card).state_plate(&shell.theme)))
         .child(show)
         .into_any_element()
 }
