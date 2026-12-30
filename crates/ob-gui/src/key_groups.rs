@@ -394,7 +394,11 @@ const CHANGELOG: &[Row] = &[
     CLOSE,
 ];
 
-const SETTINGS: &[Row] = &[row(&["ctrl-s"], "Save the changes"), CLOSE];
+const SETTINGS: &[Row] = &[
+    row(&["/"], "Find a setting"),
+    row(&["ctrl-s"], "Save the changes"),
+    CLOSE,
+];
 
 /// Listed after the window's own groups.
 const PANES: [(Place, &str, &[Row]); 23] = [
@@ -825,7 +829,7 @@ mod tests {
             // ctrl-s is a chord the window takes, not a key the pane reads
             (
                 Place::Settings,
-                BTreeSet::from(["ctrl-s", "q"].map(str::to_owned)),
+                BTreeSet::from(["/", "ctrl-s", "q"].map(str::to_owned)),
             ),
             (Place::Perf, perf_taken()),
             (

@@ -38,24 +38,30 @@ fn comparable(text: &str) -> String {
     text.trim().to_lowercase()
 }
 
-fn any_of(wanted: &[String], have: &[String]) -> bool {
+pub(crate) fn any_of(wanted: &[String], have: &[String]) -> bool {
     let held: Vec<String> = have.iter().map(|text| comparable(text)).collect();
 
     wanted.is_empty() || wanted.iter().any(|text| held.contains(&comparable(text)))
 }
 
-/// The index of the first rule whose every set criterion matches `facts`.
-pub(crate) fn matching_rule(rules: &[Rule], facts: &ItemFacts) -> Option<usize> {
-    let priority: Vec<String> = Some(facts.priority.clone())
+/// Whether the item has one of each set list: its priority, a label and an item above it.
+pub(crate) fn criteria_match(
+    (priority, labels, parent): (&[String], &[String], &[String]),
+    facts: &ItemFacts,
+) -> bool {
+    let held: Vec<String> = Some(facts.priority.clone())
         .filter(|name| !name.is_empty())
         .into_iter()
         .collect();
 
-    rules.iter().position(|rule| {
-        any_of(&rule.priority, &priority)
-            && any_of(&rule.labels, &facts.labels)
-            && any_of(&rule.parent, &facts.ancestors)
-    })
+    any_of(priority, &held) && any_of(labels, &facts.labels) && any_of(parent, &facts.ancestors)
+}
+
+/// The index of the first rule whose every set criterion matches `facts`.
+pub(crate) fn matching_rule(rules: &[Rule], facts: &ItemFacts) -> Option<usize> {
+    rules
+        .iter()
+        .position(|rule| criteria_match((&rule.priority, &rule.labels, &rule.parent), facts))
 }
 
 /// The `agent-rules` of the resolved root config.
@@ -314,6 +320,8 @@ mod tests {
         let words = |list: &[&str]| list.iter().map(|word| (*word).to_owned()).collect();
 
         ItemFacts {
+            complete: true,
+            fields: std::collections::BTreeMap::new(),
             priority: priority.to_owned(),
             labels: words(labels),
             ancestors: words(ancestors),

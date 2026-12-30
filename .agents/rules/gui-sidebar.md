@@ -27,6 +27,7 @@ paths:
 
 - On a screen that hides the sidebar (`Column::Hidden`), show the list's status, prompt and notice beside the pane.
 - Order and head the workspace list from the server's `group` and `waitingSince` through `ob_state::order` in `sidebar.rs`. When a row cannot be ranked, order by group alone and keep the server's order inside one.
+- A group's label and ink come from `Face::state_look` (the server's `state.rows` changes) where set, on cards, plates, badges, counts and heads. `Group::label` stays the section's id.
 - Head the workspace list with `ob_state::Group::label`, open at start only for groups in `Block::NeedsYou`. A folded head shows its group's badge, drawn with `PlateState::of`. Rows marked `review` are headed `ob_state::REVIEWS`, unranked, after every group. Any other row without a group gets no head.
 - A list key (sort, focus, compact, group) changes only how `sidebar::arranged` and `Workspaces` lay the cards out, and every card stays in the list. A decorator sort takes the wait's place in `ob_state::order`. A decorator grouping replaces the state heads with its group names, all open at start. For the workspaces list the view reads cached decorator records and never runs a decorator; obd's `pane_run.rs` runs them on its own beat.
 - Keep a hovered card's group and place until the pointer leaves it, the block folds or the workspace goes.

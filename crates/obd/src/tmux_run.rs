@@ -170,17 +170,25 @@ mod tests {
         }
     }
 
+    /// The Nix sandbox's `/bin/sh` is busybox, which refuses to run under another name.
+    fn bash() -> PathBuf {
+        std::env::split_paths(&std::env::var_os("PATH").unwrap())
+            .map(|dir| dir.join("bash"))
+            .find(|bash| bash.is_file())
+            .unwrap()
+    }
+
     #[tokio::test]
     async fn a_real_old_server_loses_its_view_panes_and_keeps_its_agent() {
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path();
-        std::os::unix::fs::symlink("/bin/sh", root.join("ob")).unwrap();
+        std::os::unix::fs::symlink(bash(), root.join("ob")).unwrap();
         for pane in ["sidebar", "claude"] {
             let script = format!("echo $$ > {pane}.pid\nwhile :; do sleep 1; done\n");
             std::fs::write(root.join(pane), script).unwrap();
         }
         let _server = FakeServer(
-            Command::new("/bin/sh")
+            Command::new(bash())
                 .arg0("tmux")
                 .args([
                     "-c",

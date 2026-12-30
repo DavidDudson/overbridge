@@ -70,6 +70,8 @@ pub(crate) struct Inputs {
     pub repo: Option<String>,
     pub fresh: bool,
     pub unique: Unique,
+    /// `pr-scope: owner`: also list PRs of the owner's other repos that name the item.
+    pub owner_wide: bool,
     pub now_ms: u64,
 }
 
@@ -165,7 +167,10 @@ struct Ctx<'run> {
 }
 
 struct PrRead {
+    /// PRs of the folder's repo.
     found: Vec<GhItem>,
+    /// PRs of the owner's other repos.
+    elsewhere: Vec<GhItem>,
 }
 
 fn pr_json(item: &GhItem) -> Value {
@@ -254,6 +259,98 @@ fn read_closing(ctx: &Ctx<'_>, slug: &str, numbers: Vec<u64>) -> Result<Vec<GhIt
         .collect())
 }
 
+/// Whether `text` holds `needle` as a whole reference: no digit after and, unless `needle` starts with `/`,
+/// no name character before.
+fn holds_reference(text: &str, needle: &str) -> bool {
+    text.match_indices(needle).any(|(at, hit)| {
+        let before = text.get(..at).and_then(|head| head.chars().next_back());
+        let after = text
+            .get(at.saturating_add(hit.len())..)
+            .and_then(|tail| tail.chars().next());
+        let joined = before.is_some_and(|ch| ch.is_ascii_alphanumeric() || ch == '-' || ch == '_');
+
+        (needle.starts_with('/') || !joined) && !after.is_some_and(|ch| ch.is_ascii_digit())
+    })
+}
+
+/// How a PR of another repo names the item.
+enum Name<'run> {
+    /// GitHub issue `number` of `slug`; a bare `#N` there is that repo's own issue.
+    Issue { slug: &'run str, number: u64 },
+    /// A tracker key, the same in every repo.
+    Key(&'run str),
+}
+
+impl Name<'_> {
+    /// The exact phrases GitHub is searched for.
+    fn phrases(&self) -> Vec<String> {
+        match self {
+            Self::Issue { slug, number } => vec![
+                format!("{slug}#{number}"),
+                format!("{slug}/issues/{number}"),
+            ],
+            Self::Key(key) => vec![(*key).to_owned()],
+        }
+    }
+
+    /// Whether `pr` really names the item: a phrase search ignores punctuation.
+    fn named_by(&self, pr: &GhItem) -> bool {
+        let text = format!(
+            "{}\n{}\n{}",
+            pr.title,
+            pr.body.as_deref().unwrap_or_default(),
+            pr.head.as_deref().unwrap_or_default()
+        )
+        .to_ascii_lowercase();
+
+        match self {
+            Self::Issue { slug, number } => {
+                let slug = slug.to_ascii_lowercase();
+
+                holds_reference(&text, &format!("{slug}#{number}"))
+                    || holds_reference(&text, &format!("/{slug}/issues/{number}"))
+            }
+            Self::Key(key) => holds_reference(&text, &key.to_ascii_lowercase()),
+        }
+    }
+}
+
+/// Open PRs of the owner's other repos that name the item.
+fn read_elsewhere(ctx: &Ctx<'_>, slug: &str, number: Option<u64>) -> Result<Vec<GhItem>, Refusal> {
+    let Some((owner, _)) = slug.split_once('/').filter(|_| ctx.inputs.owner_wide) else {
+        return Ok(Vec::new());
+    };
+    let name = number.map_or(Name::Key(ctx.id), |number| Name::Issue { slug, number });
+    let mut found: Vec<GhItem> = Vec::new();
+
+    for phrase in name.phrases() {
+        let words = format!("user:{owner} -repo:{slug} \"{phrase}\"");
+        let reply = ctx.facts.ask(&GhRequest::Search {
+            query: search_text(None, Some(ItemKind::Pr), Some("open"), Some(&words)),
+            limit: PRS_PER_SEARCH,
+            fresh: ctx.inputs.fresh,
+        })?;
+
+        if reply.list.is_none()
+            && let Some(why) = reply.error
+        {
+            return Err(Refusal(why));
+        }
+
+        for pr in reply.list.unwrap_or_default() {
+            let held = found
+                .iter()
+                .any(|held| held.repo == pr.repo && held.number == pr.number);
+
+            if !held && name.named_by(&pr) {
+                found.push(pr);
+            }
+        }
+    }
+
+    Ok(found)
+}
+
 /// Put `item` in `found`: replacing the entry with its number, else last (a JavaScript `Map.set`).
 fn put(found: &mut Vec<GhItem>, item: GhItem) {
     match found.iter().position(|held| held.number == item.number) {
@@ -271,7 +368,7 @@ fn read_prs(
     ctx: &Ctx<'_>,
     slug: &str,
     base: &str,
-    issue: Option<&GhItem>,
+    (number, issue): (Option<u64>, Option<&GhItem>),
 ) -> Result<PrRead, Refusal> {
     let mut found = Vec::new();
     let on_branch = ctx.facts.ask(&GhRequest::Heads {
@@ -322,7 +419,9 @@ fn read_prs(
         put(&mut found, item);
     }
 
-    Ok(PrRead { found })
+    let elsewhere = read_elsewhere(ctx, slug, number)?;
+
+    Ok(PrRead { found, elsewhere })
 }
 
 fn strip_origin(branch: &str) -> &str {
@@ -388,6 +487,16 @@ fn propose_branch(ctx: &Ctx<'_>, title: &str, base: &str) -> Result<String, Refu
     Ok(base.to_owned())
 }
 
+/// Whether `claim` holds the branch of `pr`, a PR of another repo, in a repo of that name.
+fn holds_pr(claim: &Claim, pr: &GhItem) -> bool {
+    pr.head.as_deref() == Some(claim.branch.as_str())
+        && pr
+            .repo
+            .rsplit('/')
+            .next()
+            .is_some_and(|name| name.eq_ignore_ascii_case(&claim.repo))
+}
+
 /// Local branches that name the item, and the claims on a branch the brief knows of.
 fn branches_and_claims(ctx: &Ctx<'_>, proposed: &str, prs: &PrRead) -> (Vec<String>, Vec<Claim>) {
     let mut named: Vec<String> = Vec::new();
@@ -415,6 +524,7 @@ fn branches_and_claims(ctx: &Ctx<'_>, proposed: &str, prs: &PrRead) -> (Vec<Stri
             claim.branch == proposed
                 || named.contains(&claim.branch)
                 || heads.contains(&claim.branch.as_str())
+                || prs.elsewhere.iter().any(|pr| holds_pr(claim, pr))
         })
         .collect();
 
@@ -469,7 +579,25 @@ fn document(ctx: &Ctx<'_>, issue: Option<&GhItem>, parts: &Parts<'_>) -> Value {
     out.insert("lineage".to_owned(), json!(parts.lineage));
     out.insert(
         "prs".to_owned(),
-        Value::Array(parts.prs.found.iter().map(pr_json).collect()),
+        Value::Array(
+            parts
+                .prs
+                .found
+                .iter()
+                .chain(&parts.prs.elsewhere)
+                .map(|item| {
+                    let mut pr = pr_json(item);
+
+                    if ctx.inputs.owner_wide
+                        && let Some(fields) = pr.as_object_mut()
+                    {
+                        fields.insert("repo".to_owned(), json!(item.repo));
+                    }
+
+                    pr
+                })
+                .collect(),
+        ),
     );
     out.insert(
         "branches".to_owned(),
@@ -577,9 +705,12 @@ pub(crate) fn build(
             "prs",
             &format!("overbridge gh prs --head {base} --json"),
             &done,
-            read_prs(&ctx, slug, &base, issue.as_ref()),
+            read_prs(&ctx, slug, &base, (number, issue.as_ref())),
         )?,
-        None => PrRead { found: Vec::new() },
+        None => PrRead {
+            found: Vec::new(),
+            elsewhere: Vec::new(),
+        },
     };
 
     done.push("prs");
@@ -620,4 +751,30 @@ pub(crate) fn build(
             held: &held,
         },
     ))
+}
+
+#[cfg(test)]
+mod tests {
+    use rstest::rstest;
+
+    use super::*;
+
+    #[rstest]
+    #[case::head("chore: bump", "feat/ENG-12-x", true)]
+    #[case::title("fix(ENG-12): a", "x", true)]
+    #[case::split_words("eng: bump node to 12", "x", false)]
+    #[case::longer_key("fix(ENG-120): a", "x", false)]
+    fn a_tracker_key_counts_only_whole(
+        #[case] title: &str,
+        #[case] head: &str,
+        #[case] named: bool,
+    ) {
+        let pr: GhItem = serde_json::from_value(json!({
+            "number": 1, "kind": "pr", "repo": "acme/lib", "title": title, "state": "OPEN",
+            "url": "u", "labels": [], "head": head, "complete": true,
+        }))
+        .unwrap();
+
+        assert_eq!(Name::Key("ENG-12").named_by(&pr), named);
+    }
 }

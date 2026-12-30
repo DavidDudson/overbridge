@@ -30,9 +30,24 @@ pub(crate) fn bound_input(
     window: &mut Window,
     cx: &mut App,
 ) -> Entity<InputState> {
+    hinted_input(id, (value, SharedString::default()), on_type, window, cx)
+}
+
+/// A [`bound_input`] that shows `hint` while empty.
+pub(crate) fn hinted_input(
+    id: impl Into<ElementId>,
+    (value, hint): (SharedString, SharedString),
+    on_type: impl Fn(&str, &mut Window, &mut App) + 'static,
+    window: &mut Window,
+    cx: &mut App,
+) -> Entity<InputState> {
     let first = value.clone();
     let bound = window.use_keyed_state(id.into(), cx, |window, cx| {
-        let input = cx.new(|cx| InputState::new(window, cx).default_value(first.clone()));
+        let input = cx.new(|cx| {
+            InputState::new(window, cx)
+                .placeholder(hint)
+                .default_value(first.clone())
+        });
         let typed = cx.subscribe_in(
             &input,
             window,

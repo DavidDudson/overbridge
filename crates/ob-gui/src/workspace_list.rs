@@ -12,7 +12,7 @@ use ob_gui_api::control_ids::{
     WORKSPACE_OPEN,
 };
 use ob_gui_api::metrics::{radius, size, space, text};
-use ob_gui_api::{Action, ArmadaHead, Card, Row, Theme, Token, Workspaces};
+use ob_gui_api::{Action, ArmadaHead, Card, Row, StateLook, Theme, Token, Workspaces};
 use ob_proto::gui::Restore;
 use ob_state::{Group, REVIEWS};
 
@@ -29,7 +29,7 @@ use crate::lucide::Lucide;
 use crate::overlays::context_menu::{ContextMenu, Entry, Item};
 use crate::overlays::hover_card::{HoverLook, hover_card};
 use crate::overlays::tooltip::Tooltip;
-use crate::sidebar::{Badge, badges, block_name};
+use crate::sidebar::{Badge, badges, block_name, head_look};
 use crate::state_glyph::StateGlyph;
 use crate::state_plate::PlateState;
 use crate::status_bar::Server;
@@ -149,6 +149,8 @@ pub(crate) struct Head<'a> {
     pub(crate) count: usize,
     pub(crate) ringed: bool,
     pub(crate) badges: Vec<Badge>,
+    /// The configured colour of a state head's name.
+    pub(crate) ink: Option<Token>,
     /// Ahead of the name, on a section that is not a workspace state.
     pub(crate) icon: Option<PlateState>,
 }
@@ -161,14 +163,14 @@ fn ink(theme: &Theme, token: Token) -> gpui::Rgba {
 
 fn badge(block: &str, badge: &Badge, theme: &Theme) -> impl IntoElement {
     let plate = PlateState::of(badge.group);
-    let label = format!("{}: {}", badge.group.label(), badge.names.join(", "));
+    let label = format!("{}: {}", badge.label(), badge.names.join(", "));
     let face = div()
         .flex()
         .items_center()
         .gap(px(f32::from(space::S4)))
         .h(px(f32::from(size::BADGE)))
         .px(px(f32::from(space::S4)))
-        .child(StateGlyph::new(plate.glyph(), ink(theme, plate.ink())))
+        .child(StateGlyph::new(plate.glyph(), ink(theme, badge.ink())))
         .child(count_badge(badge.names.len()).text_color(ink(theme, Token::InkBright)));
     let id = SharedString::from(format!("badge-{block}-{}", badge.group.key()));
 
@@ -251,7 +253,7 @@ pub(crate) fn head(head: &Head<'_>, theme: &Theme) -> gpui::Stateful<gpui::Div> 
             div()
                 .flex_none()
                 .typeset(text::LABEL_STRONG)
-                .text_color(ink(theme, head_ink(head.block)))
+                .text_color(ink(theme, head.ink.unwrap_or_else(|| head_ink(head.block))))
                 .child(head.name.clone()),
         )
         .child(div().flex_1().h(px(1.0)).bg(ink(theme, Token::Line)))
@@ -363,12 +365,18 @@ pub(crate) fn list(
                 count,
                 selected,
             } => {
+                let look = if view.grouped {
+                    StateLook::default()
+                } else {
+                    head_look(workspaces.shown(), block)
+                };
                 let shown = Head {
                     block,
-                    name: if view.grouped {
-                        block.to_owned()
-                    } else {
-                        block_name(block)
+                    ink: look.ink,
+                    name: match look.label {
+                        _ if view.grouped => block.to_owned(),
+                        Some(label) => label,
+                        None => block_name(block),
                     },
                     open,
                     count,

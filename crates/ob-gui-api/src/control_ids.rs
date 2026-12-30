@@ -34,6 +34,8 @@ controls! {
     SETTINGS_TOGGLE => "settings.toggle",
     SETTINGS_SEGMENT => "settings.segment",
     SETTINGS_RADIO => "settings.radio",
+    SETTINGS_SWATCH => "settings.swatch",
+    SETTINGS_STATE_RESET => "settings.state-reset",
     SETTINGS_LIST_ADD => "settings.list-add",
     SETTINGS_LIST_REMOVE => "settings.list-remove",
     SETTINGS_RESET => "settings.reset",

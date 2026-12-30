@@ -77,6 +77,13 @@
         "worklist-join": {
           "type": "boolean",
           "description": "false keeps this repo's GitHub issues as their own rows of the work list, and its PRs unlinked, even when they name a Jira ticket. Default: true."
+        },
+        "pr-scope": {
+          "enum": [
+            "repo",
+            "owner"
+          ],
+          "description": "Where item brief looks for open PRs naming the item. repo (default): this repo. owner: also the owner's other repos; a GitHub issue must be named there as owner/repo#N or by its URL."
         }
       }
     },

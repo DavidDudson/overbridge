@@ -1,0 +1,7 @@
+description = "In a terminal, overbridge config check refuses an unknown pr-scope, then accepts owner, which finds an item's open PRs in your other repos."
+width = 1280
+height = 720
+video = "cli-pr-scope-4e799f00.mp4"
+video_sha256 = "4e799f004a03acfd6b4a767ac9c9dca59ac95ace8ef7d2fba9b6c7369b395033"
+poster = "cli-pr-scope-604119e9.png"
+poster_sha256 = "604119e926d86f993e0d8b972bc16e6c42843f28a8b38911ca843e679c9556a7"

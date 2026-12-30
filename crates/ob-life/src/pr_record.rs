@@ -16,6 +16,7 @@ use ob_ws::{Hook, HookContext, Sinks, Site};
 
 use crate::Ctx;
 use crate::failure::Failure;
+use crate::pr_labels;
 use crate::state::{repo_names, require_ws, with_state, workspace};
 
 type Record = Map<String, Value>;
@@ -24,10 +25,10 @@ type Record = Map<String, Value>;
 const GH_LIMIT: Duration = Duration::from_secs(120);
 
 /// A claim that now has a PR: what the post-pr hooks are told.
-struct Found {
-    repo: String,
-    branch: String,
-    pr: u64,
+pub(crate) struct Found {
+    pub(crate) repo: String,
+    pub(crate) branch: String,
+    pub(crate) pr: u64,
 }
 
 /// What the words after `pr` name.
@@ -175,7 +176,7 @@ fn listed(
     asked(var, tree, &args).map(|text| text.trim().parse().ok())
 }
 
-fn asked(
+pub(crate) fn asked(
     var: &dyn Fn(&str) -> Option<String>,
     tree: &Path,
     args: &[&str],
@@ -487,6 +488,7 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
 
     if !review {
         clean_bodies(ctx, &name, &found);
+        pr_labels::apply(ctx, &name, &found);
     }
     post_pr(ctx, &name, &found);
 

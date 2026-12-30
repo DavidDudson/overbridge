@@ -317,6 +317,7 @@
   {
     "title": "Settings",
     "rows": [
+      ["/", "Find a setting"],
       ["Ctrl-S", "Save the changes"],
       ["q", "Close"]
     ]
