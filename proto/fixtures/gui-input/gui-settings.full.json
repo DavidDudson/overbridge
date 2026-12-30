@@ -31,6 +31,15 @@
       ]
     }
   ],
+  "buttons": {
+    "defaults": [
+      { "id": "docs", "label": "Docs", "kind": "url", "status": true },
+      { "id": "logs", "label": "Logs", "kind": "run", "status": false }
+    ],
+    "repos": {
+      "web": [{ "id": "preview", "label": "Preview", "kind": "status", "status": true }]
+    }
+  },
   "registry": {
     "web": "acme/web",
     "web-old": "acme/web-old"

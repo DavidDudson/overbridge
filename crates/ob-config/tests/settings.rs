@@ -80,6 +80,7 @@ fn the_report_names_each_value_and_where_it_comes_from() -> Fallible {
                 {"key": "stack.max-depth", "value": 4, "source": "config", "line": 2, "perRepo": false, "restart": true},
                 {"key": "stack.intensity", "value": "", "source": "default", "perRepo": false, "restart": true},
                 {"key": "defaults.commands.lint", "value": "b", "source": "app", "perRepo": true, "restart": false},
+                {"key": "defaults.button-layout", "value": [], "source": "default", "perRepo": true, "restart": false},
             ],
             [{"name": "web", "settings": [
                 {"key": "commands.format", "value": "c", "source": "app", "perRepo": true, "restart": false},
@@ -204,6 +205,7 @@ fn a_map_with_dotted_names_is_one_entry_and_startup_keys_say_restart() -> Fallib
             ("warm", r#"{"my.app":["make"]}"#.to_owned(), false),
             ("perf.live-export", "false".to_owned(), true),
             ("watch.webhooks.port", "9000".to_owned(), true),
+            ("defaults.button-layout", "[]".to_owned(), false),
         ]
     );
 

@@ -51,6 +51,7 @@ mod prs;
 mod requests;
 mod requests_pane;
 mod reviews;
+mod settings_buttons;
 mod settings_pages;
 mod settings_pane;
 mod settings_repos;
@@ -136,6 +137,7 @@ pub use reviews::{
     Bucket as ReviewBucket, PrCard, ReviewSection, ReviewTarget, RowChoice, Sort as ReviewSort,
     Standing,
 };
+pub use settings_buttons::{ButtonItem, ButtonMoves, ButtonSide};
 pub use settings_pages::{
     Control, Page, REPOS_PAGE, SETTINGS_GROUPS, SETTINGS_PAGES, Setting, SettingChoice,
 };

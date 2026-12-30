@@ -5,13 +5,14 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use ob_gui_api::Query;
 use ob_proto::gui::{
-    ConfigSetting, ConfigSettings, ConfigSource, RegisteredRepo, RepoConfig, Repos,
+    ConfigButton, ConfigSetting, ConfigSettings, ConfigSource, RegisteredRepo, RepoConfig, Repos,
 };
 use serde_json::{Map, Value, json};
 
 use crate::call::ActionCall;
 use crate::fetch::Fetch;
 use crate::key::{ViewKey, plain};
+use crate::settings_buttons::{self, BUTTON_LAYOUT, ButtonItem, Change};
 use crate::settings_pages::{
     Control, FIRST_PAGE, Page, REPOS_PAGE, SETTINGS_PAGES, STATE_ROWS, Setting,
 };
@@ -535,7 +536,8 @@ impl SettingsPane {
                         | Control::Radio(_)
                         | Control::Text
                         | Control::List
-                        | Control::States => None,
+                        | Control::States
+                        | Control::Buttons => None,
                     };
                     let edited = |key| self.edits.contains_key(&spelled(repo, key));
 
@@ -778,6 +780,54 @@ impl SettingsPane {
         let edit = (!rows.is_empty() || !app).then(|| Value::Array(rows));
 
         self.put(spelled(None, STATE_ROWS), edit);
+    }
+
+    fn configured_buttons(&self) -> &[ConfigButton] {
+        let found = |repo: Option<&str>| {
+            self.read
+                .model()?
+                .buttons
+                .iter()
+                .find(|list| list.repo.as_deref() == repo)
+        };
+
+        found(self.scope())
+            .or_else(|| found(None))
+            .map_or(&[], |list| list.buttons.as_slice())
+    }
+
+    fn button_layout(&self) -> Vec<Value> {
+        self.value(self.scope(), BUTTON_LAYOUT)
+            .as_array()
+            .cloned()
+            .unwrap_or_default()
+    }
+
+    /// The open scope's buttons, in the order they show.
+    #[must_use]
+    pub fn button_items(&self) -> Vec<ButtonItem> {
+        settings_buttons::items(self.configured_buttons(), &self.button_layout())
+    }
+
+    pub fn toggle_button(&mut self, id: &str) {
+        self.put_button(id, Change::Toggle);
+    }
+
+    pub fn move_button(&mut self, id: &str, left: bool) {
+        self.put_button(id, if left { Change::Left } else { Change::Right });
+    }
+
+    fn put_button(&mut self, id: &str, change: Change) {
+        let (next, natural) = settings_buttons::changed(
+            self.configured_buttons(),
+            &self.button_layout(),
+            id,
+            change,
+        );
+        let target = spelled(self.scope(), BUTTON_LAYOUT);
+        let unset = self.saved(&target).as_array().is_none_or(Vec::is_empty);
+
+        self.put_open(BUTTON_LAYOUT, (!(natural && unset)).then(|| Value::Array(next)));
     }
 
     pub fn reset_page(&mut self) {

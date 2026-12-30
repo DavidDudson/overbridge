@@ -38,7 +38,7 @@ use crate::fonts::Typeset as _;
 use crate::lines_view;
 use crate::lucide::Lucide;
 use crate::match_text::marked;
-use crate::settings_states;
+use crate::{settings_buttons, settings_states};
 
 #[path = "settings_repos_view.rs"]
 mod repos;
@@ -58,6 +58,9 @@ pub(crate) enum Act {
     /// A part of a card state's row; None is the default.
     State(&'static str, StatePart, Option<&'static str>),
     ResetState(&'static str),
+    ToggleButton(String),
+    /// A button moved left (true) or right.
+    MoveButton(String, bool),
     ResetPage,
     ResetAll,
     Discard,
@@ -296,6 +299,7 @@ fn control(pane: &SettingsPane, row: &SettingRow, theme: &Theme, on_act: &OnAct)
         .into_any_element(),
         Control::List => list(id, row, theme, on_act),
         Control::States => settings_states::table(pane, locked, theme, on_act),
+        Control::Buttons => settings_buttons::table(pane, locked, theme, on_act),
     }
 }
 

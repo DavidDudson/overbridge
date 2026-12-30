@@ -63,7 +63,7 @@ pub use sections::{
 pub use sections_docs::{example_yaml, reference_markdown};
 pub use set::{SetError, parse_config_value, render_value, set_yaml_value};
 pub use settings::{
-    RepoOverrides, SettingChange, SettingEntry, SettingSource, SettingsReport, read_settings,
+    ButtonEntry, ButtonLists, RepoOverrides, SettingChange, SettingEntry, SettingSource, SettingsReport, read_settings,
 };
 pub use window_keys::is_window_chord;
 

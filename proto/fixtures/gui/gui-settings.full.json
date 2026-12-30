@@ -51,5 +51,56 @@
       "ownShell": false,
       "workspaces": []
     }
+  ],
+  "buttons": [
+    {
+      "buttons": [
+        {
+          "id": "docs",
+          "label": "Docs",
+          "kind": "url",
+          "status": true,
+          "left": false
+        },
+        {
+          "id": "logs",
+          "label": "Logs",
+          "kind": "run",
+          "status": false,
+          "left": false
+        }
+      ]
+    },
+    {
+      "repo": "web",
+      "buttons": [
+        {
+          "id": "preview",
+          "label": "Preview",
+          "kind": "status",
+          "status": true,
+          "left": false
+        }
+      ]
+    },
+    {
+      "repo": "web-old",
+      "buttons": [
+        {
+          "id": "docs",
+          "label": "Docs",
+          "kind": "url",
+          "status": true,
+          "left": false
+        },
+        {
+          "id": "logs",
+          "label": "Logs",
+          "kind": "run",
+          "status": false,
+          "left": false
+        }
+      ]
+    }
   ]
 }

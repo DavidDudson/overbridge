@@ -3,7 +3,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use ob_proto::gui::{
-    ConfigSetting, ConfigSettings, ConfigSource, RegisteredRepo, RepoConfig, RepoOnGithub,
+    ButtonList, ConfigButton, ConfigButtonKind, ConfigSetting, ConfigSettings, ConfigSource,
+    RegisteredRepo, RepoConfig, RepoOnGithub,
 };
 use serde::Deserialize;
 use serde_json::Value;
@@ -14,6 +15,7 @@ pub struct Input {
     pub file: String,
     pub settings: Vec<Entry>,
     pub repos: Vec<Repo>,
+    pub buttons: ButtonsIn,
     /// By repo name, the GitHub slug its `repos.toml` URL gives.
     pub registry: BTreeMap<String, Option<String>>,
     /// The repos the default-branch CI read found on GitHub.
@@ -22,6 +24,26 @@ pub struct Input {
     pub moved: BTreeMap<String, String>,
     /// By repo name, the workspaces that hold it.
     pub workspaces: BTreeMap<String, Vec<String>>,
+}
+
+/// The configured buttons of `defaults`, and of each owner and repo that lists its own.
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+pub struct ButtonsIn {
+    pub defaults: Vec<ButtonIn>,
+    pub owners: BTreeMap<String, Vec<ButtonIn>>,
+    pub repos: BTreeMap<String, Vec<ButtonIn>>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct ButtonIn {
+    pub id: String,
+    pub label: String,
+    pub kind: ConfigButtonKind,
+    #[serde(default)]
+    pub status: bool,
+    #[serde(default)]
+    pub left: bool,
 }
 
 #[derive(Debug, Deserialize)]
@@ -98,8 +120,54 @@ fn registered(input: &Input, name: &str, slug: Option<&String>) -> RegisteredRep
     }
 }
 
+fn button_list(repo: Option<&str>, buttons: &[ButtonIn]) -> ButtonList {
+    ButtonList {
+        repo: repo.map(str::to_owned),
+        buttons: buttons
+            .iter()
+            .map(|button| ConfigButton {
+                id: button.id.clone(),
+                label: button.label.clone(),
+                kind: button.kind,
+                status: button.status,
+                left: button.left,
+            })
+            .collect(),
+    }
+}
+
+/// The list every repo takes, then each registered repo's: its own, else its owner's, else that one.
+fn button_lists(input: &Input) -> Vec<ButtonList> {
+    let held = &input.buttons;
+    let of = |name: &str, slug: Option<&String>| {
+        let owner = slug
+            .and_then(|slug| slug.split_once('/'))
+            .map(|(owner, _)| owner.to_lowercase());
+        let buttons = held.repos.get(name).or_else(|| {
+            let owner = owner.as_deref()?;
+
+            held.owners
+                .iter()
+                .find(|(login, _)| login.to_lowercase() == owner)
+                .map(|(_, buttons)| buttons)
+        });
+
+        button_list(Some(name), buttons.unwrap_or(&held.defaults))
+    };
+
+    std::iter::once(button_list(None, &held.defaults))
+        .chain(
+            input
+                .registry
+                .iter()
+                .map(|(name, slug)| of(name, slug.as_ref())),
+        )
+        .collect()
+}
+
 #[must_use]
 pub fn settings(input: Input) -> ConfigSettings {
+    let buttons = button_lists(&input);
     let listed = input
         .registry
         .iter()
@@ -107,6 +175,7 @@ pub fn settings(input: Input) -> ConfigSettings {
         .collect();
 
     ConfigSettings {
+        buttons,
         registered: listed,
         file: input.file,
         settings: input.settings.into_iter().map(row).collect(),

@@ -2,6 +2,8 @@
 //! no rows points at `config.yml`.
 
 /// The left nav's groups, in order.
+use crate::settings_buttons::BUTTON_LAYOUT;
+
 pub const SETTINGS_GROUPS: [&str; 3] = ["How work gets done", "Checks and safety", "The app"];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -29,6 +31,8 @@ pub enum Control {
     List,
     /// The table of card states, each with its own label and colour.
     States,
+    /// The configured buttons, each on or off and in order, under a preview of the header.
+    Buttons,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -140,13 +144,26 @@ const CARD_STATES: &[Setting] = &[Setting {
     control: Control::States,
 }];
 
+const TOP_BUTTONS: &[Setting] = &[Setting {
+    key: BUTTON_LAYOUT,
+    title: "Buttons",
+    detail: "Turn each on or off and move it. What a button runs is set in config.yml.",
+    control: Control::Buttons,
+}];
+
 /// In nav order within each group.
 pub const SETTINGS_PAGES: [Page; 21] = [
     empty("lifecycle", 0, "Lifecycle"),
     empty("release", 0, "Releases"),
     empty("agents", 0, "Agents"),
     empty("comments", 0, "Comments"),
-    empty("buttons", 0, "Top buttons"),
+    Page {
+        id: "buttons",
+        group: 0,
+        title: "Top buttons",
+        detail: "Buttons at the top of every workspace, in this order.",
+        settings: TOP_BUTTONS,
+    },
     empty("hooks", 0, "Hooks"),
     empty("icebox", 0, "Icebox"),
     empty("cleanup", 0, "Cleanup"),

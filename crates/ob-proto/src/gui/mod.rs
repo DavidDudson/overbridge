@@ -38,7 +38,7 @@ pub use item_status::{ArchivedItemStatus, ItemStatus, ItemStatusResolver};
 pub use releases::{Release, Releases};
 pub use scope::Scope;
 pub use settings::{
-    ConfigSetting, ConfigSettings, ConfigSource, RegisteredRepo, RepoConfig, RepoOnGithub,
+    ButtonList, ConfigButton, ConfigButtonKind, ConfigSetting, ConfigSettings, ConfigSource, RegisteredRepo, RepoConfig, RepoOnGithub,
 };
 pub use severity::{ArchivedFindingSeverity, FindingSeverity, FindingSeverityResolver};
 
