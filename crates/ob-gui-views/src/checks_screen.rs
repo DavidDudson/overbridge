@@ -104,7 +104,7 @@ pub struct ChecksScreen {
     /// The kill that waits for an answer.
     pub confirming: Option<String>,
     pub tiles: Vec<CheckTile>,
-    pub graphs: Option<[Graph; 4]>,
+    pub graphs: Option<Vec<Graph>>,
     /// The choices of the split or grouping toggle.
     pub splits: &'static [&'static str],
     /// The choice picked, when the toggle is shown.

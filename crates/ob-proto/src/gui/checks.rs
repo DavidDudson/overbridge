@@ -141,9 +141,12 @@ pub struct Trends {
     pub memory: Vec<Option<Figure>>,
     /// Checks waiting on average.
     pub waiting: Vec<Option<Figure>>,
+    /// Percent of one GPU busy on average; none everywhere without a reading.
+    #[serde(default)]
+    pub gpu: Vec<Option<Figure>>,
     /// Mean run time of the checks that ended.
     pub run_ms: Vec<Option<Figure>>,
-    /// `cpu` and `waiting` split by check class, largest first; a sixth entry sums the rest.
+    /// `cpu`, `gpu` and `waiting` split by check class, largest first; a sixth entry sums the rest.
     #[serde(default)]
     pub by_kind: Vec<Split>,
     /// The same split by workspace.
@@ -157,6 +160,8 @@ pub struct Trends {
 pub struct Split {
     pub label: String,
     pub cpu: Vec<Figure>,
+    #[serde(default)]
+    pub gpu: Vec<Figure>,
     pub waiting: Vec<Figure>,
 }
 

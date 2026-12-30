@@ -18,6 +18,7 @@ struct Run<'a> {
     start: f64,
     end: f64,
     cpu_ms: Option<f64>,
+    gpu_ms: Option<f64>,
     peak: Option<f64>,
 }
 
@@ -37,6 +38,7 @@ fn run_of(found: &RecentCheck) -> Run<'_> {
         start,
         end,
         cpu_ms: record.cpu_ms.as_ref().and_then(Number::as_f64),
+        gpu_ms: record.gpu_ms.as_ref().and_then(Number::as_f64),
         peak: record.peak_bytes.as_ref().and_then(Number::as_f64),
     }
 }
@@ -53,20 +55,25 @@ fn mean(values: impl Iterator<Item = f64>) -> Option<f64> {
     (count > 0).then(|| sum / f64::from(count))
 }
 
-/// What `run` put into one bucket: cores busy and checks waiting.
-fn parts(run: &Run<'_>, (low, high): (f64, f64)) -> (f64, f64) {
-    let width = high - low;
-    let cpu = run
-        .cpu_ms
-        .filter(|_| overlap(run.start, run.end, (low, high)) > 0.0)
-        .map_or(0.0, |cpu| {
-            cpu * overlap(run.start, run.end, (low, high)) / (run.end - run.start)
-        });
+/// The bucket's share of a total the run spread evenly over its time; none for a run outside it.
+fn share(run: &Run<'_>, total: Option<f64>, bucket: (f64, f64)) -> Option<f64> {
+    let inside = overlap(run.start, run.end, bucket);
 
-    (
-        cpu / width,
+    total
+        .filter(|_| inside > 0.0)
+        .map(|total| total * inside / (run.end - run.start))
+}
+
+/// What `run` put into one bucket: cores busy, percent of a GPU busy and checks waiting.
+fn parts(run: &Run<'_>, (low, high): (f64, f64)) -> [f64; 3] {
+    let width = high - low;
+    let used = |total| share(run, total, (low, high)).unwrap_or(0.0) / width;
+
+    [
+        used(run.cpu_ms),
+        used(run.gpu_ms) * 100.0,
         overlap(run.queued, run.start, (low, high)) / width,
-    )
+    ]
 }
 
 /// Groups ordered by the time their checks spent queued or running in the window.
@@ -96,22 +103,25 @@ fn split<'a>(
         .collect();
     ranked.sort_by(|left, right| right.0.total_cmp(&left.0));
     let sum = |label: String, members: &[&Run<'a>]| {
-        let (cpu, waiting) = buckets
+        let sums: Vec<[f64; 3]> = buckets
             .iter()
             .map(|bucket| {
-                let (cpu, waiting) = members
-                    .iter()
-                    .map(|run| parts(run, *bucket))
-                    .fold((0.0, 0.0), |all, one| (all.0 + one.0, all.1 + one.1));
-
-                (Figure::from(cpu), Figure::from(waiting))
+                members.iter().map(|run| parts(run, *bucket)).fold(
+                    [0.0; 3],
+                    |[cpu, gpu, waiting], [one, two, three]| {
+                        [cpu + one, gpu + two, waiting + three]
+                    },
+                )
             })
-            .unzip();
+            .collect();
+        let part =
+            |of: fn([f64; 3]) -> f64| sums.iter().map(|&sum| Figure::from(of(sum))).collect();
 
         Split {
             label,
-            cpu,
-            waiting,
+            cpu: part(|[cpu, _, _]| cpu),
+            gpu: part(|[_, gpu, _]| gpu),
+            waiting: part(|[_, _, waiting]| waiting),
         }
     };
     let (named, rest) = ranked.split_at(ranked.len().min(NAMED));
@@ -160,24 +170,29 @@ pub(crate) fn trends(found: &[RecentCheck], since_ms: i64, now_ms: i64) -> Trend
             .collect()
     };
 
+    // what the runs used of one bucket; none where none that ran in it was measured
+    let used = |bucket: (f64, f64), total: fn(&Run<'_>) -> Option<f64>| {
+        let busy = runs
+            .iter()
+            .filter(|run| overlap(run.start, run.end, bucket) > 0.0);
+        let measured: Vec<f64> = busy
+            .clone()
+            .filter_map(|run| share(run, total(run), bucket))
+            .collect();
+        let unknown = measured.is_empty() && (busy.count() > 0 || runs.is_empty());
+
+        (!unknown).then(|| measured.iter().fold(0.0, |sum, one| sum + one) / width)
+    };
+    let gpu_read = runs.iter().any(|run| run.gpu_ms.is_some());
+
     Trends {
         from: ms(from),
         to: now_ms,
-        cpu: series(&|bucket| {
-            let busy = runs
-                .iter()
-                .filter(|run| overlap(run.start, run.end, bucket) > 0.0);
-            let measured: Vec<f64> = busy
-                .clone()
-                .filter_map(|run| {
-                    let share = overlap(run.start, run.end, bucket) / (run.end - run.start);
-
-                    run.cpu_ms.map(|cpu| cpu * share)
-                })
-                .collect();
-            let unknown = measured.is_empty() && (busy.count() > 0 || runs.is_empty());
-
-            (!unknown).then(|| measured.iter().fold(0.0, |sum, cpu| sum + cpu) / width)
+        cpu: series(&|bucket| used(bucket, |run| run.cpu_ms)),
+        gpu: series(&|bucket| {
+            used(bucket, |run| run.gpu_ms)
+                .filter(|_| gpu_read)
+                .map(|busy| busy * 100.0)
         }),
         memory: series(&|bucket| {
             runs.iter()
@@ -306,6 +321,24 @@ mod tests {
         let got = trends(&found, 1_000, 49_000);
 
         assert_eq!(head(&got.cpu), [None, Some(0.5), Some(0.0), Some(0.0)]);
+    }
+
+    #[test]
+    fn gpu_time_reads_as_percent_of_a_gpu_and_no_reading_as_no_series() {
+        let mut read = run(3_000, 0, 1_000, None, 0);
+        read.record.gpu_ms = Some(250.into());
+        let unread = run(2_000, 0, 1_000, Some(500), 0);
+
+        let got = trends(&[unread.clone(), read], 1_000, 49_000);
+
+        assert_eq!(head(&got.gpu), [None, Some(25.0), Some(0.0), Some(0.0)]);
+        assert_eq!(got.by_kind[0].gpu[1], Figure::from(25.0));
+        assert!(
+            trends(&[unread], 1_000, 49_000)
+                .gpu
+                .iter()
+                .all(Option::is_none)
+        );
     }
 
     #[test]
