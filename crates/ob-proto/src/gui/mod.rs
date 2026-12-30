@@ -37,7 +37,9 @@ pub use hunk::{HunkIndex, Inseparable, Side, files_of, patch_path, within};
 pub use item_status::{ArchivedItemStatus, ItemStatus, ItemStatusResolver};
 pub use releases::{Release, Releases};
 pub use scope::Scope;
-pub use settings::{ConfigSetting, ConfigSettings, ConfigSource, RepoConfig};
+pub use settings::{
+    ConfigSetting, ConfigSettings, ConfigSource, RegisteredRepo, RepoConfig, RepoOnGithub,
+};
 pub use severity::{ArchivedFindingSeverity, FindingSeverity, FindingSeverityResolver};
 
 wire_enum! {

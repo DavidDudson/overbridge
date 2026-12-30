@@ -3,6 +3,7 @@
 //! Every failure (a usage error, a bad or taken name, a registry that cannot be read, a failed git call) is
 //! `overbridge: <message>` and exit 1.
 
+use ob_fs::{LockPolicy, StateLock, SystemPace};
 use std::io::Write as _;
 use std::path::Path;
 use std::time::Duration;
@@ -281,7 +282,38 @@ fn repo_block(name: &str, url: &str, branch: Option<&str>) -> String {
     block
 }
 
+/// Refuses a clone left by a dropped repo whose origin is not `url`. The message leaves out the old url.
+fn same_origin(bare: &Path, url: &str) -> Result<(), Failed> {
+    if !bare.exists() {
+        return Ok(());
+    }
+    let path = bare.display().to_string();
+    let origin = git(
+        &["-C", &path, "config", "--get", "remote.origin.url"],
+        GIT_LIMIT,
+    )?;
+    let plain = |url: &str| {
+        url.trim_end_matches('/')
+            .trim_end_matches(".git")
+            .to_owned()
+    };
+
+    if plain(&origin) == plain(url) {
+        Ok(())
+    } else {
+        Err(Failed(format!(
+            "{path} holds a clone of another url: delete that folder, then add the repo again"
+        )))
+    }
+}
+
 fn register(file: &Path, block: &str) -> Result<(), Failed> {
+    let _lock = StateLock::acquire(
+        &file.with_extension("toml.lock"),
+        LockPolicy::default(),
+        &SystemPace,
+    )
+    .map_err(|why| Failed(why.to_string()))?;
     init_repos_file(file)?;
     let mut func = std::fs::OpenOptions::new().append(true).open(file)?;
 
@@ -323,7 +355,8 @@ pub(crate) fn repo_add(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
         None => return said_failure(io, &unreadable_registry(&text)),
     }
     let bare = env.root.join(".bare").join(format!("{name}.git"));
-    let added = ensure_bare(&bare, url, branch, io.err)
+    let added = same_origin(&bare, url)
+        .and_then(|()| ensure_bare(&bare, url, branch, io.err))
         .and_then(|()| register(&file, &repo_block(name, url, branch)))
         .and_then(|()| default_branch(&bare, branch));
     let said = match &added {
@@ -339,7 +372,24 @@ pub(crate) fn repo_add(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
 
 #[cfg(test)]
 mod tests {
-    use super::remote_url;
+    use super::{GIT_LIMIT, git, remote_url, same_origin};
+
+    #[test]
+    fn a_left_over_clone_is_reused_only_for_its_own_url() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let bare = dir.path().join("web.git");
+        let path = bare.display().to_string();
+        git(&["init", "--bare", "-q", &path], GIT_LIMIT).expect("init");
+        let url = "https://github.com/o/web.git";
+        git(
+            &["-C", &path, "config", "remote.origin.url", url],
+            GIT_LIMIT,
+        )
+        .expect("origin");
+
+        same_origin(&bare, "https://github.com/o/web").expect("same repo");
+        same_origin(&bare, "https://github.com/other/web").expect_err("another repo");
+    }
 
     #[test]
     fn remote_url_takes_remotes_only() {

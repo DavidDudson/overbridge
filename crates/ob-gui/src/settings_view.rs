@@ -18,8 +18,8 @@ use ob_gui_api::control_ids::{
 use ob_gui_api::metrics::{TextStyle, radius, settings as sizes, space, text};
 use ob_gui_api::{Query, Theme, Token};
 use ob_gui_views::{
-    Control, DocLine, Origin, SETTINGS_GROUPS, SETTINGS_PAGES, SettingChoice, SettingRow,
-    SettingsPane,
+    Control, DocLine, Origin, REPOS_PAGE, SETTINGS_GROUPS, SETTINGS_PAGES, SettingChoice,
+    SettingRow, SettingsPane,
 };
 use serde_json::Value;
 
@@ -39,6 +39,9 @@ use crate::lines_view;
 use crate::lucide::Lucide;
 use crate::match_text::marked;
 
+#[path = "settings_repos_view.rs"]
+mod repos;
+
 /// What a press or a keystroke on the screen asks for.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) enum Act {
@@ -51,6 +54,12 @@ pub(crate) enum Act {
     ResetAll,
     Discard,
     Save,
+    /// A repo row's Drop or Keep.
+    Repo(String),
+    ToggleAdd,
+    AddName(String),
+    AddUrl(String),
+    AddRepo,
     /// `config.yml`, at the line when a row asked.
     Open(Option<u32>),
 }
@@ -422,7 +431,8 @@ fn page(
     } else {
         (shown.title, SharedString::from(shown.detail))
     };
-    let empty = rows.is_empty().then(|| {
+    let listed = !searching && shown.id == REPOS_PAGE;
+    let empty = (rows.is_empty() && !listed).then(|| {
         let said = if !pane.loaded() {
             "Reading the settings."
         } else if searching {
@@ -466,6 +476,7 @@ fn page(
                 .child(head)
                 .child(ink(theme, text::LABEL, Token::InkMuted).child(detail))
                 .children(empty)
+                .children(listed.then(|| repos::body(pane, theme, on_act)))
                 .children(
                     rows.iter()
                         .map(|row| setting(row, pane.query(), theme, on_act)),

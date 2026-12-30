@@ -1,8 +1,9 @@
 //! The Settings screen's read and save.
 //!
 //! Only `overbridge` links every config section, so both ask a child that writes nothing. obd writes the app file
-//! itself, for a request that passed the human gate: no command saves it.
+//! itself, and rewrites `repos.toml` for a drop, for a request that passed the human gate: no command saves it.
 
+use std::collections::BTreeMap;
 use std::ffi::OsStr;
 use std::path::Path;
 use std::process::Command;
@@ -13,6 +14,8 @@ use ob_config::{ROOT_CONFIG_FILE, Registry, SettingChange, save_settings};
 use serde_json::Value;
 
 use crate::action_run::{Ran, Runner, Scene};
+use crate::files::meta_dir;
+use crate::registered;
 
 const ROOT_ENV: &str = "OVERBRIDGE_ROOT";
 const READ_LIMIT: Duration = Duration::from_secs(30);
@@ -30,23 +33,82 @@ pub(crate) fn view(program: &OsStr, root: &Path) -> Result<Value, String> {
         return Err(done.stderr.trim().to_owned());
     }
 
-    let input: ob_view::settings_view::Input =
+    let read: ob_view::settings_view::Input =
         serde_json::from_str(&done.stdout).map_err(|why| why.to_string())?;
+    let repos = registered::input(root, &meta_dir(root))?;
+    let input = ob_view::settings_view::Input {
+        file: read.file,
+        settings: read.settings,
+        repos: read.repos,
+        ..repos
+    };
 
     serde_json::to_value(ob_view::settings_view::settings(input)).map_err(|why| why.to_string())
 }
 
-fn save(root: &Path, changes: &str) -> Result<(), String> {
-    let changes: Vec<SettingChange> =
-        serde_json::from_str(changes).map_err(|why| why.to_string())?;
-    let changes: Vec<_> = changes.iter().map(SettingChange::borrowed).collect();
+/// The change key that drops a repo: `repo` names it and `value` lists the workspaces the person was told hold it.
+const REGISTERED: &str = "registered";
 
-    // The child checked what the sections say.
-    save_settings(&root.join(ROOT_CONFIG_FILE), &Registry::default(), &changes)
-        .map_err(|why| why.to_string())
+/// A batch as it is carried out: what goes to the app file, and the repos to drop.
+struct Batch {
+    settings: Vec<SettingChange>,
+    drops: BTreeMap<String, Vec<String>>,
 }
 
-/// Carries out `settings-save`: `inner` checks the batch with a child, then all of it is written or none.
+fn batch(changes: &str) -> Result<Batch, String> {
+    let changes: Vec<SettingChange> =
+        serde_json::from_str(changes).map_err(|why| why.to_string())?;
+    let (drops, settings): (Vec<_>, Vec<_>) = changes
+        .into_iter()
+        .partition(|change| change.key == REGISTERED);
+    let drops = drops
+        .into_iter()
+        .map(|change| {
+            let told = change
+                .value
+                .and_then(|value| serde_json::from_value(value).ok());
+
+            change
+                .repo
+                .zip(told)
+                .ok_or_else(|| "a drop names its repo and its workspaces".to_owned())
+        })
+        .collect::<Result<_, _>>()?;
+
+    Ok(Batch { settings, drops })
+}
+
+/// Checks all of the batch, the app file's half with a child, then writes all of it.
+fn save(root: &Path, batch: &Batch, check: impl FnOnce(&str) -> Ran) -> Result<(), String> {
+    let meta = meta_dir(root);
+
+    if !batch.drops.is_empty() {
+        registered::dropped(root, &meta, &batch.drops)?;
+    }
+
+    if !batch.settings.is_empty() {
+        let text = serde_json::to_string(&batch.settings).map_err(|why| why.to_string())?;
+        let checked = check(&text);
+
+        if !checked.ok {
+            return Err(Some(checked.error)
+                .filter(|why| !why.is_empty())
+                .unwrap_or_else(|| "the settings check failed".to_owned()));
+        }
+        let changes: Vec<_> = batch.settings.iter().map(SettingChange::borrowed).collect();
+
+        // The child checked what the sections say.
+        save_settings(&root.join(ROOT_CONFIG_FILE), &Registry::default(), &changes)
+            .map_err(|why| why.to_string())?;
+    }
+
+    if batch.drops.is_empty() {
+        return Ok(());
+    }
+    registered::write(root, &meta, &batch.drops)
+}
+
+/// Carries out `settings-save`: the whole batch is checked, before any of it is written.
 #[must_use]
 pub fn with_settings_saves(root: std::path::PathBuf, inner: Runner) -> Runner {
     Arc::new(move |words, scene| {
@@ -57,16 +119,20 @@ pub fn with_settings_saves(root: std::path::PathBuf, inner: Runner) -> Runner {
             return inner(words, scene);
         }
 
-        let check = ["config", "settings", "--check", changes].map(str::to_owned);
         let own = Scene {
             cwd: Some(root.clone()),
             env: vec![(ROOT_ENV.to_owned(), root.display().to_string())],
         };
-        let checked = inner(&check, &own);
-        if !checked.ok {
-            return checked;
-        }
-        let error = save(&root, changes).err().unwrap_or_default();
+        let check = |changes: &str| {
+            inner(
+                &["config", "settings", "--check", changes].map(str::to_owned),
+                &own,
+            )
+        };
+        let error = batch(changes)
+            .and_then(|batch| save(&root, &batch, check))
+            .err()
+            .unwrap_or_default();
 
         Ran {
             ok: error.is_empty(),
