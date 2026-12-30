@@ -917,6 +917,8 @@ defaults:
 | `review.ship-pr` | `true` | `ship-pr` runs `mob-review` before pushing |
 | `agent.approvals` | comments only | root only; [Approvals](#approvals) |
 | `agent.local-review` | unset | root only; [Local review](#local-review) |
+| `agent.commit-subject` | unset | commit subject and PR title template: `{summary}`, and optionally `{type}`, `{scope}`, `{id}` |
+| `agent.attribution` | `true` | `false` leaves attribution lines out of commits and PR bodies |
 | `agent.close-fully` | unset | never partially close an item; default on when you are ADMIN |
 | `ci.gates` | `[]` | root only: check-name regexes that wait on a person |
 | `branch.unique` | `collision` | stamp a branch name: `collision`, `always` or `never` |

@@ -150,7 +150,7 @@ Then, however the plan was approved, add one task per step of its approach: `mcp
 
 When `review.ship-pr` is `false`, call `mcp__overbridge__phase {"phase": "mob-review"}` before the panel run below.
 
-Commit the change (Conventional Commits, `Refs <id>` in the body, no secrets) but do not push yet. Review sees only committed work.
+Commit the change (Conventional Commits, `Refs <id>` in the body, no secrets; `ship-pr` "Commit style" wins when `mcp__overbridge__ship_prepare` prints `commitSubject` or `attribution`) but do not push yet. Review sees only committed work.
 
 When `approvals.comments` is `true` (`mcp__overbridge__ship_prepare`), `ship-pr` also runs `propose-changes` in comments mode before the panel (its step 4a). In stop-before-PR mode, run `propose-changes` in comments mode yourself here, after the commit and before the panel below. Once the panel is done, commit the files `propose_review` listed in `commit` as their own commit, then `propose_clear`.
 

@@ -3,7 +3,7 @@
 
 use std::path::PathBuf;
 
-use ob_config::Approvals;
+use ob_config::{Approvals, CommitStyle};
 use pretty_assertions::assert_eq;
 use rstest::rstest;
 use serde_json::Value;
@@ -54,6 +54,7 @@ impl World {
             review_ship_pr: self.flag("reviewShipPr"),
             approvals: Approvals::from_config(&self.0),
             close_fully: self.0.get("closeFully").and_then(Value::as_bool),
+            commit_style: CommitStyle::from_config(&self.0),
             pr_open: self
                 .0
                 .get("prOpen")
@@ -155,7 +156,7 @@ fn every_prepare_prints_what_typescript_printed() {
     names.sort();
     assert_eq!(
         names.len(),
-        29,
+        30,
         "a case went missing or was added without its golden"
     );
 

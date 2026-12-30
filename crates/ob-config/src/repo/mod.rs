@@ -2,6 +2,7 @@ mod project_management;
 
 use self::project_management::project_management;
 use crate::approvals::APPROVAL_KINDS;
+use crate::commit_style::valid_subject;
 use crate::error::ConfigError;
 use crate::js::{Json, Obj, def, is_extension_key, js_keys, put, put_in, stringify};
 use crate::pr_open::PrOpen;
@@ -107,8 +108,10 @@ const CHECK_CHANGED_KEYS: &[&str] = &["split", "test-args", "cargo", "reach"];
 const DIFF_KEYS: &[&str] = &["generated", "context", "relaxed-context"];
 const AGENT_SETTING_KEYS: &[&str] = &[
     "approvals",
+    "attribution",
     "auto-merge",
     "close-fully",
+    "commit-subject",
     "local-review",
     "pr-open",
 ];
@@ -808,6 +811,8 @@ fn agent(pred: &mut Problems, raw: &Obj, config: &mut Value, root: bool) {
         }
     }
 
+    commit_style(pred, settings, config);
+
     if let Some(review) = def(settings, "local-review") {
         match review.as_bool() {
             _ if !root => pred.add("agent.local-review", LOCAL_REVIEW_ROOT_ONLY),
@@ -823,6 +828,25 @@ fn agent(pred: &mut Problems, raw: &Obj, config: &mut Value, root: bool) {
             _ if !root => pred.add("agent.pr-open", PR_OPEN_ROOT_ONLY),
             Some(mode) => put_in(config, &["agent", "prOpen"], mode.name().into()),
             None => pred.add("agent.pr-open", "expected draft, ready or ready-on-green"),
+        }
+    }
+}
+
+fn commit_style(pred: &mut Problems, settings: &Obj, config: &mut Value) {
+    if let Some(subject) = def(settings, "commit-subject") {
+        match subject.as_str().filter(|text| valid_subject(text)) {
+            Some(text) => put_in(config, &["agent", "commitSubject"], text.into()),
+            None => pred.add(
+                "agent.commit-subject",
+                "expected one line holding {summary}, with no placeholder but {type}, {scope}, {id} and {summary}",
+            ),
+        }
+    }
+
+    if let Some(attribution) = def(settings, "attribution") {
+        match attribution.as_bool() {
+            Some(on) => put_in(config, &["agent", "attribution"], on.into()),
+            None => pred.add("agent.attribution", "expected true or false"),
         }
     }
 }

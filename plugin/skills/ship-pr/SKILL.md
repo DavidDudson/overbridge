@@ -50,6 +50,7 @@ One JSON blob for steps 1 and 2:
 - `pr` (`{number,url,isDraft,baseRefName}` or null).
 - `reviewShipPr`.
 - `approvals`: which of `agent-files`, `readmes`, `docs`, `comments` the user must approve, through `propose-changes`.
+- `commitSubject` (present only when set) and `attribution` (present only when `false`): read "Commit style" below.
 - `closeFully` (`{on, reason}`): when `on`, the PR closes its item and each unmet item becomes a follow-up ticket; read "Close fully" below.
 - `prOpen`: how a new PR opens, `draft`, `ready` or `ready-on-green` (step 9 and `stacked.md`).
 - `watch` (steps 10-11).
@@ -88,10 +89,19 @@ Read `check.md` now. Every run.
 If there are uncommitted changes:
 
 - Stage explicit file names, not `git add -A`; leave out secrets, build output and captured receipts.
-- Draft the message in the repo's convention (its `CLAUDE.md`, or Conventional Commits by default). Keep the subject ≤ 50 chars (the guard refuses over 72). In the body, explain why, and add `Refs <id>` when there is an item. End it with the session's attribution lines, if any.
+- Draft the message in the repo's convention ("Commit style" below; else its `CLAUDE.md`, or Conventional Commits by default). Keep the subject ≤ 50 chars (the guard refuses over 72). In the body, explain why, and add `Refs <id>` when there is an item. End it with the session's attribution lines, if any.
 - Commit without asking (when `localReview` is true, `own` is false and the user asked to ship or approved the local review, show the message, PR title and one-line body summary in one question first). Use a HEREDOC. If a pre-commit hook fails, fix the cause and make a **new** commit; never amend. When `preCommit` is set, your commits skip that hook, step 5a runs its tools, and the push runs them again only if the commit changed.
 
 All changes already committed: skip.
+
+### Commit style
+
+These settings win over the repo's convention, the session's attribution guidance and the rules below. They apply to every commit and PR this run writes.
+
+- `commitSubject`: fill it for each commit subject and the PR title. `{type}` and `{scope}` are the Conventional Commits ones, `{summary}` is yours, and `{id}` is the item of the branch or stack layer you are on (`item.id` from `ship_prepare` run there; on a split, the slice's own item). Leave an empty placeholder out with the punctuation around it. The length limit applies to the filled subject, so shorten the summary, never the id.
+- Pass a filled subject with `git commit -m`, one `-m` for the subject and one for the body, so the guard checks its length.
+- A subject that holds the `{id}` needs no `Refs <id>` line in the body. A closing keyword (`Closes #<id>`) stays.
+- `attribution: false`: add no attribution line (`Co-Authored-By`, `Generated with` or the like) to any commit or PR body, and remove one a template or draft carries.
 
 ## 4a. Propose changes
 
@@ -178,7 +188,7 @@ The steps above own the rest (panel before push, drafts, template, the pre-push 
 - Approvals (`approvals` in step 1, or the "Approvals" section in the workspace's `CLAUDE.md`):
     - While `approvals.comments` is `true`, add no comments or commented-out code. The one exception is a TODO that carries a ticket id: `TODO(1234)`, or the tracker key, as in `TODO(ENG-123)`.
     - If a kind of docs change (`approvals.agent-files`, `readmes`, `docs`) is `true`, leave it to `propose-changes`. Not even to satisfy a reviewer. Leave existing comments unless the code they describe is deleted.
-- End commits and PR bodies with the session's attribution lines only; never invent one. Commit with the user's git identity.
+- End commits and PR bodies with the session's attribution lines only (none with `attribution: false`); never invent one. Commit with the user's git identity.
 - Don't name a personal skill, agent or review tool in a PR body or title; describe outcomes, not tooling. Don't mention manual testing.
 - Write the body for the reviewer, about the change, not the process. Say what changed, why and where to look, plainly and with nothing extra. Use "I" only for a judgement call. No author checklist or narrated investigation ("I first thought", "turned out to be", "worth flagging"). Don't revise a claim in place: publish the correct one and delete the wrong one. After review feedback or a red build, rewrite the affected section as though it were always correct. Cut anything that would not change a reviewer's decision (verbatim changelogs, which local check caught what, how the work went).
 - Don't add or keep a spike doc, decision record, ADR, architecture note or migration note in the diff. `just lint` rejects new files under `docs/`. Put the outcome in the issue or epic and the binding rule in `.agents/rules`.
