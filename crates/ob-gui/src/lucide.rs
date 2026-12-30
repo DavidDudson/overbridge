@@ -64,6 +64,7 @@ lucide! {
     History => "history",
     Hourglass => "hourglass",
     Layers => "layers",
+    Lock => "lock",
     Inbox => "inbox",
     LayoutGrid => "layout-grid",
     ListChecks => "list-checks",

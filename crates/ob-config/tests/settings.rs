@@ -1,0 +1,175 @@
+//! The settings report and the batch save behind the Settings screen.
+
+use std::path::PathBuf;
+
+use ob_config::{Registry, SettingChange, check_settings, read_settings, save_settings};
+use ob_section::{Reload, Scope, Section, SectionInfo};
+use pretty_assertions::assert_eq;
+use rstest::rstest;
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+
+type Fallible = Result<(), Box<dyn std::error::Error>>;
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "kebab-case", deny_unknown_fields, default)]
+struct Sample {
+    max_depth: u32,
+    intensity: String,
+}
+
+impl Section for Sample {
+    const NAME: &'static str = "stack";
+    const RELOAD: Reload = Reload::Restart;
+    const SCOPE: Scope = Scope::Root;
+}
+
+fn registry() -> Registry {
+    Registry::new(&[SectionInfo::of::<Sample>()])
+}
+
+struct Root(tempfile::TempDir);
+
+impl Root {
+    fn new(config: &str, app: Option<&str>) -> Result<Self, std::io::Error> {
+        let dir = tempfile::tempdir()?;
+        std::fs::write(dir.path().join("config.yml"), config)?;
+
+        if let Some(app) = app {
+            std::fs::write(dir.path().join("app-settings.json"), app)?;
+        }
+
+        Ok(Self(dir))
+    }
+
+    fn config(&self) -> PathBuf {
+        self.0.path().join("config.yml")
+    }
+
+    fn app(&self) -> Option<String> {
+        std::fs::read_to_string(self.0.path().join("app-settings.json")).ok()
+    }
+}
+
+fn changes(list: Value) -> Result<Vec<SettingChange>, serde_json::Error> {
+    serde_json::from_value(list)
+}
+
+#[test]
+fn the_report_names_each_value_and_where_it_comes_from() -> Fallible {
+    let root = Root::new(
+        "stack:\n  max-depth: 4\nrepos:\n  web:\n    commands:\n      test: a\n",
+        Some(
+            r#"{"defaults":{"commands":{"lint":"b"}},"repos":{"web":{"commands":{"format":"c"}}}}"#,
+        ),
+    )?;
+
+    let report = read_settings(&root.config(), &registry(), &|_| None)?;
+    let shown = serde_json::to_value((&report.settings, &report.repos))?;
+
+    assert_eq!(
+        shown,
+        json!([
+            [
+                {"key": "stack.max-depth", "value": 4, "source": "config", "line": 2, "perRepo": false, "restart": true},
+                {"key": "stack.intensity", "value": "", "source": "default", "perRepo": false, "restart": true},
+                {"key": "defaults.commands.lint", "value": "b", "source": "app", "perRepo": true, "restart": false},
+            ],
+            [{"name": "web", "settings": [
+                {"key": "commands.format", "value": "c", "source": "app", "perRepo": true, "restart": false},
+                {"key": "commands.test", "value": "a", "source": "config", "line": 6, "perRepo": true, "restart": false},
+            ]}],
+        ])
+    );
+
+    Ok(())
+}
+
+#[rstest]
+#[case::locked(
+    "max-workspaces: 3\n",
+    json!({"key": "max-workspaces", "value": 4}),
+    "max-workspaces: locked, config.yml:1 sets it"
+)]
+#[case::locked_under_defaults(
+    "defaults:\n  commands:\n    test: mine\n",
+    json!({"key": "defaults.commands.test", "value": "x"}),
+    "defaults.commands.test: locked, config.yml:3 sets it"
+)]
+#[case::locked_in_the_other_spelling(
+    "defaults:\n  stack:\n    max-depth: 2\n",
+    json!({"key": "stack.max-depth", "value": 4}),
+    "stack.max-depth: locked, config.yml:3 sets it"
+)]
+#[case::bad_value("", json!({"key": "stack.max-depth", "value": "many"}), "stack")]
+#[case::unknown_key("", json!({"key": "nope", "value": 1}), "unknown key 'nope'")]
+fn one_refused_change_saves_nothing(
+    #[case] config: &str,
+    #[case] refused: Value,
+    #[case] why: &str,
+) -> Fallible {
+    let root = Root::new(config, None)?;
+    let batch = changes(json!([{"key": "defaults.commands.lint", "value": "fine"}, refused]))?;
+    let batch: Vec<_> = batch.iter().map(SettingChange::borrowed).collect();
+
+    for result in [
+        check_settings(&root.config(), &registry(), &batch),
+        save_settings(&root.config(), &registry(), &batch),
+    ] {
+        let said = result.err().map_or_default(|err| err.to_string());
+        assert!(said.contains(why), "{said}");
+    }
+    assert_eq!(root.app(), None);
+
+    Ok(())
+}
+
+#[test]
+fn a_batch_writes_and_resets_together_and_a_check_writes_nothing() -> Fallible {
+    let root = Root::new("", Some(r#"{"defaults":{"commands":{"lint":"old"}}}"#))?;
+    let batch = changes(
+        json!([{"key": "defaults.commands.lint"}, {"key": "stack.max-depth", "value": 2}]),
+    )?;
+    let batch: Vec<_> = batch.iter().map(SettingChange::borrowed).collect();
+
+    check_settings(&root.config(), &registry(), &batch)?;
+    assert_eq!(
+        root.app().as_deref(),
+        Some(r#"{"defaults":{"commands":{"lint":"old"}}}"#)
+    );
+
+    save_settings(&root.config(), &registry(), &batch)?;
+    let saved: Value = serde_json::from_str(&root.app().unwrap_or_default())?;
+    assert_eq!(saved, json!({"stack": {"max-depth": 2}}));
+
+    Ok(())
+}
+
+#[test]
+fn a_map_with_dotted_names_is_one_entry_and_startup_keys_say_restart() -> Fallible {
+    let root = Root::new(
+        "",
+        Some(
+            r#"{"warm":{"my.app":["make"]},"perf":{"live-export":false},"watch":{"webhooks":{"port":9000}}}"#,
+        ),
+    )?;
+
+    let report = read_settings(&root.config(), &Registry::default(), &|_| None)?;
+    let shown: Vec<_> = report
+        .settings
+        .iter()
+        .map(|entry| (entry.key.as_str(), entry.value.to_string(), entry.restart))
+        .collect();
+
+    assert_eq!(
+        shown,
+        [
+            ("warm", r#"{"my.app":["make"]}"#.to_owned(), false),
+            ("perf.live-export", "false".to_owned(), true),
+            ("watch.webhooks.port", "9000".to_owned(), true),
+        ]
+    );
+
+    Ok(())
+}

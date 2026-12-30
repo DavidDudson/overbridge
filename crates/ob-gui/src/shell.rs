@@ -9,6 +9,7 @@ use std::time::{Duration, Instant, SystemTime};
 
 use crate::checks_view::{self, ChecksPick};
 use crate::click_log::Press as _;
+use crate::glyph_motion;
 use crate::hold_banner;
 use gpui::prelude::FluentBuilder as _;
 use gpui::{
@@ -171,6 +172,8 @@ mod artifacts_host;
 mod browser_host;
 #[path = "changelog_host.rs"]
 mod changelog_host;
+#[path = "changes_host.rs"]
+mod changes_host;
 #[path = "chords_host.rs"]
 mod chords_host;
 #[path = "diff_header.rs"]
@@ -179,6 +182,8 @@ mod diff_header;
 mod docked_host;
 #[path = "feedback_host.rs"]
 mod feedback_host;
+#[path = "findings_host.rs"]
+mod findings_host;
 #[path = "focus_host.rs"]
 mod focus_host;
 #[path = "header_host.rs"]
@@ -205,6 +210,8 @@ mod popover_host;
 mod probe_host;
 #[path = "repos_host.rs"]
 mod repos_host;
+#[path = "review_agent.rs"]
+mod review_agent;
 #[path = "review_sidebar.rs"]
 mod review_sidebar;
 #[path = "reviews_host.rs"]
@@ -500,6 +507,7 @@ pub(crate) struct Shell {
     overlay: Overlay,
     header: HeaderHost,
     artifacts: artifacts_host::ArtifactsHost,
+    findings: findings_host::FindingsHost,
     browser: browser_host::BrowserHost,
     popouts: popout_host::Popouts,
     diff_header: DiffHeader,
@@ -612,10 +620,10 @@ impl Shell {
         let focus_channel = focus_host::FocusChannel::new(launch.stub.is_some(), &root);
         let section = views_section(&launch.settings, launch.options);
         let terminals = window_terminals(root.clone(), &launch, &section);
+        glyph_motion::configure(section.animate && !launch.options.report_frames, window, cx);
         let daemon = request_daemon(&launch.settings);
-        let tab_actions = Arc::new(Mutex::new(Actions::new(root.clone(), daemon.clone())));
+        let tab_actions = window_actions(&root, daemon.clone(), launch.stub.is_some());
         let requests = requests_host(&root, daemon.clone(), launch.stub.as_ref());
-        let proposals = ProposalsHost::new(root.clone(), daemon.clone(), under_agent());
         Self {
             needed: needed::Menu::default(),
             work: WorkHost::new(window, cx),
@@ -644,12 +652,13 @@ impl Shell {
                 .theme_changes
                 .map(|changes| watch_themes(changes, cx)),
             requests,
-            proposals,
+            proposals: ProposalsHost::new(root.clone(), daemon.clone(), under_agent()),
             panel: PanelScroll::default(),
             reviews: ReviewsHost::new(root.clone(), daemon.clone(), keep.then(|| root.clone())),
             overlay: Overlay::None,
             header: HeaderHost::default(),
             artifacts: artifacts_host::ArtifactsHost::default(),
+            findings: findings_host::FindingsHost::default(),
             browser: browser_host::BrowserHost::new(saved.page),
             popouts: popout_host::Popouts::default(),
             diff_header: DiffHeader::new(saved.view),
@@ -666,7 +675,7 @@ impl Shell {
             drawers,
             root,
             daemon,
-            tabs: Tabs::default().with_changelog(entries),
+            tabs: Tabs::opened(entries, saved.armada),
             changelog,
             tab_actions,
             more: MoreHost::default(),
@@ -792,12 +801,23 @@ impl Shell {
             return;
         };
         let line = line.and_then(|number| u32::try_from(number).ok());
+        self.edit_over_diff(workspace, (&path, line), window, cx);
+    }
+
+    /// The editor takes the diff's place, and the diff comes back when it exits.
+    fn edit_over_diff(
+        &mut self,
+        workspace: String,
+        (path, line): (&Path, Option<u32>),
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
         let back = DiffReturn {
             pane: self.placement(&workspace) == Placement::Full,
             full: self.over.full.take().is_some(),
         };
         self.diff_column.close_full(&workspace);
-        if self.start_editor(&workspace, (&path, line), window, cx) {
+        if self.start_editor(&workspace, (path, line), window, cx) {
             self.overlay = Overlay::None;
             self.over.back.insert(workspace, back);
         } else {
@@ -857,13 +877,11 @@ impl Shell {
             || (self.diffs.loader(&ws), None),
             |switch| (switch.loader.clone(), switch.then.file.clone()),
         );
+        let pending = self.over.switches.get(&ws).map(|switch| &switch.then);
         let then = Then {
             file,
-            code: self
-                .over
-                .switches
-                .get(&ws)
-                .and_then(|switch| switch.then.code.clone()),
+            code: pending.and_then(|then| then.code.clone()),
+            or_edit: pending.is_some_and(|then| then.or_edit),
             opening: Some(from),
         };
         self.start_switch(ws, loader, then, cx);
@@ -905,6 +923,7 @@ impl Shell {
     /// The server says something changed, maybe a new agent under a pane whose own has exited. One check is in flight,
     /// and a change during it asks for one more.
     fn revive_agent(&mut self, cx: &Context<'_, Self>) {
+        review_agent::changed(self, cx);
         if let Some(again) = &mut self.reviving {
             *again = true;
             return;
@@ -1290,6 +1309,7 @@ impl Shell {
         let Some(workspace) = self
             .diff_on_screen()
             .filter(|ws| self.placement(ws) == Placement::Column)
+            .or_else(|| changes_host::wanted(self))
         else {
             self.diff_column.read = None;
             return;
@@ -1551,7 +1571,10 @@ impl Shell {
         loaded: Result<Loaded, String>,
         cx: &mut Context<'_, Self>,
     ) {
-        if self.placement(workspace) == Placement::Hidden && self.full_diff() != Some(workspace) {
+        if self.placement(workspace) == Placement::Hidden
+            && self.full_diff() != Some(workspace)
+            && changes_host::wanted(self).as_deref() != Some(workspace)
+        {
             return;
         }
         if self.over.peek.state.open(workspace).is_some()
@@ -1654,7 +1677,7 @@ impl Shell {
         if self.overlay == Overlay::None
             && self.diff_workspace().is_none()
             && !self.top_focused
-            && !self.turns_focused()
+            && !self.side_list_focused()
         {
             self.focus_tab(window, cx);
         }
@@ -1750,7 +1773,13 @@ impl Shell {
             && split_view::turns_drawn(self)
     }
 
+    /// The turns or the findings table has the keys.
+    fn side_list_focused(&self) -> bool {
+        self.turns_focused() || findings_host::focused(self)
+    }
+
     fn focus_turns(&mut self, focused: bool) {
+        findings_host::release(self);
         if focused {
             self.diff_column.blur();
         }
@@ -1971,8 +2000,12 @@ impl Shell {
             .map(|(repo, path)| (repo.as_str(), path.as_str()));
         let shown =
             read.and_then(|loaded| self.diffs.show_read(&ws, loaded, file, opening.is_some()));
-        if let Some(code) = then.code.as_ref().filter(|_| shown.is_ok()) {
-            self.diffs.show_code(&ws, code);
+        if let Some(code) = then.code.as_ref().filter(|_| shown.is_ok())
+            && !self.diffs.show_code(&ws, code)
+            && then.or_edit
+            && self.controller.workspaces().focused() == Some(ws.as_str())
+        {
+            self.edit_code(&ws, code, window, cx);
         }
         match (shown, opening) {
             (Ok(()), _) => drop(self.switch_error.take_if(|(failed, _)| *failed == ws)),
@@ -2040,6 +2073,47 @@ impl Shell {
             };
             self.start_switch(ws.to_owned(), loader, then, cx);
         }
+    }
+
+    /// Shows the code in the diff of `ws`, and opens its file when the diff does not hold it.
+    fn show_code_or_edit(
+        &mut self,
+        ws: &str,
+        code: CodeRef,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        self.go_to(ws, window, cx);
+        if self.raise_diff(ws, cx) {
+            let loader = self.diffs.code_loader(ws, None);
+            let then = Then {
+                code: Some(code),
+                or_edit: true,
+                ..Then::default()
+            };
+            self.start_switch(ws.to_owned(), loader, then, cx);
+        } else {
+            self.edit_code(ws, &code, window, cx);
+        }
+    }
+
+    fn edit_code(
+        &mut self,
+        ws: &str,
+        code: &CodeRef,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let file = self.root.join(ws).join(&code.repo).join(&code.path);
+        let line = code
+            .lines
+            .as_ref()
+            .and_then(|lines| u32::try_from(*lines.start()).ok());
+        if self.over.back.contains_key(ws) {
+            self.notice = Some("Close the open editor first".to_owned());
+            return;
+        }
+        self.edit_over_diff(ws.to_owned(), (&file, line), window, cx);
     }
 
     fn toggle_tab(&mut self, tab: Tab, window: &mut Window, cx: &mut Context<'_, Self>) {
@@ -2225,7 +2299,9 @@ impl Shell {
 
     fn finish_read(&self, key: &ViewKey, cx: &Context<'_, Self>) {
         let peeked = header_host::peeked_view(self).as_ref() == Some(key);
-        let wanted = artifacts_host::wants(self, key) || self.tabs.wants(key, self.open_tab());
+        let wanted = artifacts_host::wants(self, key)
+            || findings_host::wants(self, key)
+            || self.tabs.wants(key, self.open_tab());
         let showing = screensaver_host::wants(self, key);
         if self.tabs.gates.finish(key) && (peeked || wanted || showing) {
             self.read_view(key.clone(), cx);
@@ -2363,6 +2439,7 @@ impl Shell {
         if *key == ViewKey::Prs(PrKind::Reviews) {
             self.reviews.diff.stale();
             self.tabs.held().stale();
+            findings_host::stale(self);
         }
         // the server names one key for every scope's list
         let chosen = self.tabs.work().view_key();
@@ -2380,6 +2457,7 @@ impl Shell {
         let repos = self.repos_read(key, &body);
         let apps = self.apps_read(key, &body, cx);
         let artifacts = artifacts_host::read(self, key, &body, cx);
+        let findings = findings_host::read(self, key, &body);
         if *key == ViewKey::Apps {
             self.tail_log(cx);
         }
@@ -2389,7 +2467,7 @@ impl Shell {
         if *key == ViewKey::Finished {
             self.read_picked_summary(cx);
         }
-        if changed || suggested || apps || heads || repos || artifacts {
+        if changed || suggested || apps || heads || repos || artifacts || findings {
             cx.notify();
         }
     }
@@ -2567,7 +2645,7 @@ impl Shell {
             || self.overlay == Overlay::None && self.open_tab().is_none())
             && self.cover == Cover::None
             && !self.top_focused
-            && !self.turns_focused();
+            && !self.side_list_focused();
         let open = self.full_diff().is_some() || uncovered;
         self.diff_workspace()
             .filter(|workspace| open && self.diffs.writing(workspace))
@@ -2657,6 +2735,7 @@ impl Shell {
             Overlay::Tab(Tab::Changelog) => Place::Changelog,
             Overlay::Tab(Tab::Orchestrator) => Place::Window,
             Overlay::None if self.turns_focused() => Place::Turns,
+            Overlay::None if findings_host::focused(self) => Place::Findings,
             Overlay::None if self.top_focused => Place::Top,
             Overlay::None if self.diff_workspace().is_some() => Place::Diff,
             Overlay::None if artifacts_host::comments_view::live(self).is_some() => {
@@ -3454,7 +3533,7 @@ impl Shell {
                 self.tab_read(&ViewKey::Worklist, body.clone(), cx);
                 return Some(Event::Read(ViewKey::Worklist, body));
             }
-            Event::Stale(ViewKey::Held(ws)) => self.tabs.held().changed(&ws),
+            Event::Stale(ViewKey::Held(ws)) => findings_host::changed(self, &ws),
             Event::Stale(ViewKey::Stats) => {
                 if self.open_tab() == Some(Tab::Perf) {
                     self.read_view(ViewKey::Stats, cx);
@@ -4098,6 +4177,7 @@ impl Shell {
             Choice::NewWorkspace => new_workspace::open(self, window, cx),
             Choice::NewAdminWorkspace => act_dialogs::admin(self, window, cx),
             Choice::Screensaver => screensaver_host::open(self, window, cx),
+            Choice::Findings => findings_host::open(self, window, cx),
             Choice::CiPanel => {
                 self.over.full = None;
                 docked_host::show(self, Docked::Ci, cx);
@@ -5231,6 +5311,9 @@ impl Shell {
             self.drawers.drag = Drag::Idle;
             self.save_layout(cx);
         }
+        if !cx.has_active_drag() && self.tabs.armada().settle_resize() {
+            self.save_layout(cx);
+        }
         if self.diff_column.unsaved() {
             self.save_layout(cx);
         }
@@ -5260,6 +5343,7 @@ impl Shell {
             diff: self.diff_column.diff_layout,
             view: self.diff_header.prefs,
             page: self.browser.size,
+            armada: self.tabs.armada_shown().panels(),
         };
         let root = self.root.clone();
         let previous = self.diff_column.saving.take();
@@ -5831,7 +5915,8 @@ impl Shell {
     }
 
     fn panel_left(&self) -> bool {
-        self.overlay.is_panel() && (self.top_focused || self.turns_focused()) || self.panel_idle()
+        self.overlay.is_panel() && (self.top_focused || self.side_list_focused())
+            || self.panel_idle()
     }
 
     fn panel_wants_escape(&self) -> bool {
@@ -5978,7 +6063,7 @@ impl Shell {
             cx.notify();
             return;
         }
-        if self.route_to_turns(&key, window, cx) {
+        if findings_host::key(self, &key, window, cx) || self.route_to_turns(&key, window, cx) {
             cx.notify();
             return;
         }
@@ -6086,7 +6171,11 @@ impl Shell {
         if opened {
             self.leave_orchestrator();
         }
-        if opened && !self.top_focused && !self.turns_focused() && self.diff_workspace().is_none() {
+        if opened
+            && !self.top_focused
+            && !self.side_list_focused()
+            && self.diff_workspace().is_none()
+        {
             self.focus_tab(window, cx);
         }
         cx.notify();
@@ -6487,7 +6576,7 @@ impl Shell {
     fn list_has_keyboard(&self, window: &Window) -> bool {
         self.focus.is_focused(window)
             && !self.top_focused
-            && !self.turns_focused()
+            && !self.side_list_focused()
             && (self.overlay == Overlay::None || self.panel_idle())
             && self.cover == Cover::None
     }
@@ -6690,9 +6779,8 @@ impl Shell {
         )
     }
 
-    /// A glyph stands for the note the full sidebar spells out. The Orchestrator spells it out beside the pane and has no
-    /// list to expand.
-    fn rail_column(&self, orchestrating: bool, cx: &Context<'_, Self>) -> Div {
+    /// A glyph stands for the note the full sidebar spells out.
+    fn rail_column(&self, cx: &Context<'_, Self>) -> Div {
         // The rail draws no hover card, so its plates open no popover.
         let pointer = workspace_list::Pointer {
             hover: rail_hover(cx),
@@ -6711,7 +6799,7 @@ impl Shell {
         let note = self
             .notice
             .as_ref()
-            .filter(|_| !orchestrating && !self.controller.awaiting_button());
+            .filter(|_| !self.controller.awaiting_button());
         let problem = note.map(|message| {
             let glyph = div().child(
                 Icon::new(Lucide::MessageSquare)
@@ -6742,7 +6830,7 @@ impl Shell {
                     leaving: &self.removals.leaving,
                 },
             )))
-            .children((!orchestrating).then(|| self.sidebar_toggle(cx)))
+            .child(self.sidebar_toggle(cx))
     }
 
     fn show(&mut self, screen: Screen, window: &mut Window, cx: &mut Context<'_, Self>) {
@@ -6874,7 +6962,10 @@ impl Shell {
             self.controller.column_shown(),
         );
         let width = f32::from(viewport.width);
-        let keyboard = self.focus.is_focused(window) && !self.top_focused && !self.turns_focused();
+        // With no sidebar, what it says stands beside the pane.
+        let hidden = self.controller.column_shown() == Column::Hidden;
+        let keyboard =
+            self.focus.is_focused(window) && !self.top_focused && !self.side_list_focused();
         let pane = self.pane_area(window, sizes, keyboard, cx);
         let right = self.right_fit(sizes, width);
         self.drawers.unseen = self.overlay.is_panel() && right == Fit::Hidden;
@@ -6892,20 +6983,19 @@ impl Shell {
             .flex_col()
             .children(header)
             .children(top)
-            .children(orchestrating.then(|| self.list_status()).flatten())
+            .children(hidden.then(|| self.list_status()).flatten())
             .children((!orchestrating).then(|| self.hold_banner(cx)).flatten())
             .children(pane.map(|pane| div().flex_1().min_h_0().w_full().child(pane)))
-            .children(orchestrating.then(|| self.list_note()).flatten());
+            .children(hidden.then(|| self.list_note()).flatten());
         div()
             .flex_1()
             .min_h_0()
             .w_full()
             .flex()
             .children(match self.controller.column_shown() {
-                column if orchestrating || column == Column::Rail => {
-                    Some(self.rail_column(orchestrating, cx))
-                }
-                Column::List | Column::Rail => Some(self.list_column(sizes.sidebar, window, cx)),
+                Column::List => Some(self.list_column(sizes.sidebar, window, cx)),
+                Column::Rail => Some(self.rail_column(cx)),
+                Column::Hidden => None,
             })
             .child(main)
     }
@@ -7123,6 +7213,8 @@ struct Switch {
 struct Then {
     file: Option<(String, String)>,
     code: Option<CodeRef>,
+    /// Open the file of `code` when the diff does not hold it.
+    or_edit: bool,
     /// Set until the read that opens the pane lands, whichever switch carries it.
     opening: Option<Opening>,
 }
@@ -7381,9 +7473,11 @@ impl Render for Shell {
         {
             cx.defer_in(window, Self::focus_tab);
         }
+        cx.defer_in(window, review_agent::hand_on_keys);
         self.watch_needed(cx);
         popout_host::sync(self, cx);
         artifacts_host::sync(self, cx);
+        findings_host::sync(self, cx);
         inbox_host::sync(self, cx);
         feedback_host::sync(self, cx);
         // a browser in its own window is synced by that window
@@ -7409,6 +7503,15 @@ impl Render for Shell {
 
         element
     }
+}
+
+fn window_actions(root: &Path, daemon: Option<Daemon>, stub: bool) -> Arc<Mutex<Actions>> {
+    let mut actions = Actions::new(root.to_owned(), daemon);
+    if stub {
+        actions.use_stub();
+    }
+
+    Arc::new(Mutex::new(actions))
 }
 
 fn views_section(settings: &Settings, options: Options) -> GuiViewsSection {

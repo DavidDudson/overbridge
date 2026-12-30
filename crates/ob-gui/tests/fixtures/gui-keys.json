@@ -18,6 +18,7 @@
       ["1-9", "Answer the orchestrator's question"],
       ["Ctrl-Space", "Prefix for top button keys"],
       ["Ctrl-Space b", "Show or hide the browser"],
+      ["esc", "Take the browser back from the agent, with its page focused"],
       ["Ctrl-Space s", "Collapse or expand the sidebar"],
       ["Ctrl-Space .", "Open the More menu"],
       ["Ctrl-Space 1-9", "Start or stop an app"],
@@ -463,6 +464,22 @@
       ["esc", "Drop the comment, stop picking, or show the agent"],
       ["C", "Cinema: hide the agent"],
       ["F", "Full: only a small bar stays"]
+    ]
+  },
+  {
+    "title": "Findings",
+    "rows": [
+      ["j down", "Move down"],
+      ["k up", "Move up"],
+      ["g", "First finding"],
+      ["G", "Last finding"],
+      ["<", "Sort by the column to the left"],
+      [">", "Sort by the column to the right"],
+      ["S", "Reverse the sort"],
+      ["space", "Keep or drop the finding"],
+      ["a", "Keep or drop all"],
+      ["enter", "Show its lines in the diff"],
+      ["esc", "Back to the agent"]
     ]
   },
   {

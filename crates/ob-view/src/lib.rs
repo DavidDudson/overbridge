@@ -34,6 +34,7 @@ pub mod repos;
 pub mod requests;
 pub mod review;
 mod script;
+pub mod settings_view;
 pub mod sidebar;
 mod silence;
 mod state;

@@ -10,8 +10,8 @@ use ob_gui_api::metrics::space;
 use ob_terminal_gpui::{PaneKind, session_id};
 
 use super::{
-    Overlay, PAD, Shell, artifacts_host, browser_host, docked_host, feedback_host, inbox_host,
-    view_mode_host,
+    Overlay, PAD, Shell, artifacts_host, browser_host, changes_host, docked_host, feedback_host,
+    findings_host, inbox_host, view_mode_host,
 };
 use crate::controls::button::{Button, Variant};
 use crate::controls::icon_button::IconButton;
@@ -40,7 +40,7 @@ pub(super) fn editor_runs(shell: &Shell, ws: &str) -> bool {
 }
 
 /// Whether an editor, or one opened from the diff, covers `side`.
-fn editor_covers(shell: &Shell, ws: &str, side: Side) -> bool {
+pub(super) fn editor_covers(shell: &Shell, ws: &str, side: Side) -> bool {
     editor_runs(shell, ws)
         && split_sides(shell).is_some_and(|sides| sides.editor_host() == Some(side))
 }
@@ -71,7 +71,7 @@ pub(super) fn shows(shell: &Shell, ws: &str, content: Content) -> Option<Side> {
     })
 }
 
-fn draws(shell: &Shell, ws: &str, content: Content) -> bool {
+pub(super) fn draws(shell: &Shell, ws: &str, content: Content) -> bool {
     drawn_sides(shell, ws)
         .into_iter()
         .any(|side| shell.diff_column.sides.of(side) == content)
@@ -158,8 +158,10 @@ fn side_session(shell: &Shell, ws: &str, side: Side) -> Option<String> {
         | Content::Editor
         | Content::Turns
         | Content::Artifacts
+        | Content::Findings
         | Content::Inbox
         | Content::Tasks
+        | Content::KeyChanges
         | Content::Feedback => None,
     }
 }
@@ -214,8 +216,10 @@ pub(super) fn terminals_shown(shell: &Shell, ws: &str) -> Vec<PaneKind> {
             | Content::Editor
             | Content::Turns
             | Content::Artifacts
+            | Content::Findings
             | Content::Inbox
             | Content::Tasks
+            | Content::KeyChanges
             | Content::Feedback => None,
         })
         .collect()
@@ -303,7 +307,11 @@ fn pick_content(
     shell.diff_column.blur();
     shell.focus_turns(false);
     shell.save_layout(cx);
-    shell.focus_tab(window, cx);
+    if content == Content::Findings {
+        findings_host::take_keys(shell, window, cx);
+    } else {
+        shell.focus_tab(window, cx);
+    }
     cx.notify();
 }
 
@@ -362,8 +370,10 @@ pub(super) fn side_picker(shell: &Shell, side: Side, cx: &Context<'_, Shell>) ->
         | Content::Editor
         | Content::Turns
         | Content::Artifacts
+        | Content::Findings
         | Content::Inbox
         | Content::Tasks
+        | Content::KeyChanges
         | Content::Feedback) => Button::new(id, content.label(), &shell.theme)
             .variant(Variant::Ghost)
             .icon(Lucide::ChevronDown)
@@ -466,16 +476,19 @@ pub(super) fn side_pane(
         (None, Content::Editor) => no_editor(shell, ws, cx),
         (None, Content::Turns) => shell.turns_content(ws, cx),
         (None, Content::Artifacts) => artifacts_host::area(shell, ws, cx),
+        (None, Content::Findings) => findings_host::area(shell, cx),
         (None, Content::Inbox) => inbox_host::area(shell, ws, cx),
         (None, Content::Tasks) => docked_host::tasks(shell, ws, cx),
         (None, Content::Feedback) => feedback_host::area(shell, ws, cx),
+        (None, Content::KeyChanges) => changes_host::area(shell, ws, cx),
         (None, Content::Diff) => div().into_any_element(),
     };
     if content == Content::Turns && !diff {
         return turns_side(shell, ws, side, body, cx);
     }
     if !diff {
-        let keyboard = content == Content::Browser && browser_host::has_keyboard(shell);
+        let keyboard = content == Content::Browser && browser_host::has_keyboard(shell)
+            || content == Content::Findings && findings_host::focused(shell);
         return shell.framed_pane(ws, Some((side, keyboard)), body, cx);
     }
     let keyboard = shell

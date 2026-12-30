@@ -13,7 +13,9 @@ use serde_json::{Value, json};
 
 use super::{NOTES, fail, print, progress, review_of, usage};
 use crate::{Exit, Io};
-use ob_findings::held::{Check, Finding, Held, Severity, checks_of, write_held};
+use ob_findings::held::{
+    Change, Check, Finding, Held, Severity, changes_of, checks_of, write_held,
+};
 
 pub(super) fn lock(meta: &Path) -> Option<StateLock> {
     StateLock::acquire(
@@ -83,11 +85,20 @@ fn aggregated(dir: &Path) -> Option<Vec<Finding>> {
         .collect()
 }
 
-fn noted(dir: &Path) -> Option<(String, Vec<Check>, String)> {
+/// What the agent wrote beside its findings.
+#[derive(Default)]
+struct Notes {
+    does: String,
+    checked: Vec<Check>,
+    skim: String,
+    changes: Vec<Change>,
+}
+
+fn noted(dir: &Path) -> Option<Notes> {
     let raw = match std::fs::read_to_string(dir.join(NOTES)) {
         Ok(raw) => raw,
         Err(why) if why.kind() == ErrorKind::NotFound => {
-            return Some((String::new(), Vec::new(), String::new()));
+            return Some(Notes::default());
         }
         Err(_) => return None,
     };
@@ -97,7 +108,12 @@ fn noted(dir: &Path) -> Option<(String, Vec<Check>, String)> {
 
     let does = text_of(notes, "does").unwrap_or_default().to_owned();
 
-    Some((does, checks_of(notes), skim))
+    Some(Notes {
+        does,
+        checked: checks_of(notes),
+        skim,
+        changes: changes_of(notes),
+    })
 }
 
 /// Set the review environment's `status` to ready and its `head` to the commit held for, under the state lock.
@@ -160,7 +176,13 @@ pub(super) fn run(
             ),
         );
     };
-    let Some((does, checked, skim)) = noted(Path::new(dir)) else {
+    let Some(Notes {
+        does,
+        checked,
+        skim,
+        changes,
+    }) = noted(Path::new(dir))
+    else {
         return fail(io, &format!("{dir}/{NOTES} is not a JSON object"));
     };
     let Some(head) = head_of(&env.cwd) else {
@@ -177,6 +199,7 @@ pub(super) fn run(
         does,
         checked,
         skim,
+        changes,
         findings,
     };
 

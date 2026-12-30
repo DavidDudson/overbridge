@@ -5,6 +5,7 @@
 
 mod armada_card;
 mod armada_pane;
+mod armada_panels;
 mod armada_summary;
 mod audit;
 mod bound;
@@ -18,6 +19,7 @@ mod checks_trends;
 mod config;
 mod epic_graph;
 mod fetch;
+mod findings_pane;
 mod finish;
 mod finished;
 mod graph_view;
@@ -73,6 +75,7 @@ mod worklist;
 pub use armada_pane::{
     ArmadaDetail, ArmadaEntry, ArmadaPane, ArmadaRow, HIGHEST_PRIORITY, LOWEST_PRIORITY,
 };
+pub use armada_panels::{ArmadaPanel, ArmadaPanels, PanelShown};
 pub use armada_summary::{SummaryLine, SummaryPrLine, SummaryView};
 pub use audit::{AuditFilters, AuditPane};
 pub use bound::Chorded;
@@ -94,12 +97,13 @@ pub use checks_screen::{CheckAct, CheckHead, CheckLine, CheckTile, ChecksScreen,
 pub use checks_trends::LegendEntry;
 pub use config::{GuiViewsSection, std_duration};
 pub use fetch::{Fetch, FetchError, LoadError, load};
+pub use findings_pane::{FINDING_COLUMNS, FindingAt, FindingsPane};
 pub use finished::{
     FinishedPane, LinkTarget, age_group, child_of_row, cost_rows, header_lines, link_target,
     row_facts, step_state,
 };
 pub use graph_view::{GraphView, wheel_factor};
-pub use held::{HeldPane, Spot};
+pub use held::{HeldPane, Picked, Spot};
 pub use key::{PerfWindow, PrKind, ViewKey};
 pub use level_fields::{LEVEL_FIELDS, LevelField, mapping_of};
 pub use lines::{Mark, Span, ViewLine};

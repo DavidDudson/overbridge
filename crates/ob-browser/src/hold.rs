@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver, Sender, SyncSender};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::{self, JoinHandle};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use crate::cdp::MAX_MESSAGE_BYTES;
 use rustix::event::{PollFd, PollFlags, poll};
@@ -20,7 +20,7 @@ use rustix::io::Errno;
 use rustix::process::Pid;
 
 use crate::launch::{BROWSER_TMPDIR, NameError, plain};
-use crate::mux::{ClientId, Driving, Mux, Out};
+use crate::mux::{Action, ClientId, Mux, Out};
 
 const READ_BYTES: usize = 64 * 1024;
 const WRITE_TIMEOUT: Duration = Duration::from_secs(5);
@@ -122,7 +122,7 @@ const BACKLOG: usize = 1024;
 /// The browser's own messages are not the client's to size: a full-page screenshot is large.
 const BROWSER_MESSAGE_BYTES: usize = 256 * 1024 * 1024;
 /// How long after its last action an agent still counts as driving.
-pub const DRIVING_QUIET: Duration = Duration::from_secs(10);
+pub const DRIVING_QUIET: Duration = Duration::from_secs(30);
 
 struct Peer {
     queue: SyncSender<Vec<u8>>,
@@ -133,6 +133,8 @@ struct Peer {
 struct State {
     mux: Mux,
     peers: BTreeMap<ClientId, Peer>,
+    /// Path of the file that exists while the agents are stopped, so a new holder stays stopped.
+    marker: Option<PathBuf>,
 }
 
 /// What clients measure as the browser's memory: it shares its holder's group when that runs detached.
@@ -158,7 +160,7 @@ impl std::fmt::Debug for Hub {
 #[derive(Clone)]
 struct Lanes {
     browser: Sender<Vec<u8>>,
-    acted: Sender<Option<String>>,
+    acted: Sender<Action>,
 }
 
 impl Hub {
@@ -168,7 +170,23 @@ impl Hub {
         Self(Arc::new(Mutex::new(State {
             mux: Mux::of(process_group(pid)),
             peers: BTreeMap::new(),
+            marker: None,
         })))
+    }
+
+    /// Keeps Stop in the file at `marker`, across holders of one socket.
+    #[must_use]
+    pub fn remembering(self, marker: PathBuf) -> Self {
+        let mut state = self.lock();
+
+        if marker.exists() {
+            // no client has joined, so nobody is told
+            state.mux.set_stopped(true);
+        }
+
+        state.marker = Some(marker);
+        drop(state);
+        self
     }
 
     /// Whether a client that is not the user's is connected.
@@ -188,17 +206,18 @@ impl Hub {
         for out in step(&mut state.mux) {
             match out {
                 Out::Browser(bytes) => lanes.browser.send(bytes).unwrap_or_default(),
-                Out::Acted(target) => lanes.acted.send(target).unwrap_or_default(),
+                Out::Acted(action) => lanes.acted.send(action).unwrap_or_default(),
+                Out::Stopped(stopped) => state.remember(stopped),
                 Out::Client(id, bytes) => state.queue(id, bytes),
             }
         }
     }
 
     /// Needs no lane, so the thread that reports driving keeps none open.
-    fn report(&self, driving: Driving) {
+    fn report(&self, step: impl FnOnce(&mut Mux) -> Vec<Out>) {
         let mut state = self.lock();
 
-        for out in state.mux.set_driving(driving) {
+        for out in step(&mut state.mux) {
             if let Out::Client(id, bytes) = out {
                 state.queue(id, bytes);
             }
@@ -207,6 +226,19 @@ impl Hub {
 }
 
 impl State {
+    fn remember(&self, stopped: bool) {
+        let Some(marker) = &self.marker else {
+            return;
+        };
+
+        // a marker that cannot be written still leaves this holder stopped
+        if stopped {
+            std::fs::write(marker, b"").unwrap_or_default();
+        } else {
+            std::fs::remove_file(marker).unwrap_or_default();
+        }
+    }
+
     fn queue(&mut self, id: ClientId, bytes: Vec<u8>) {
         let full = self
             .peers
@@ -347,19 +379,28 @@ fn write_all_of(mut to: impl Write, queued: &Receiver<Vec<u8>>) {
 }
 
 /// Tells the user's clients when an agent starts to act, moves to another page, or has been quiet for `quiet`.
-fn report_driving(hub: &Hub, actions: &Receiver<Option<String>>, quiet: Duration) {
-    while let Ok(mut target) = actions.recv() {
+fn report_driving(hub: &Hub, actions: &Receiver<Action>, quiet: Duration) {
+    let started = Instant::now();
+
+    while let Ok(mut action) = actions.recv() {
+        let mut page = None;
+
         loop {
-            hub.report(Driving::On(target.clone()));
+            // an action outside a page does not move the driven one
+            page = action.target.take().or(page);
+            action.target.clone_from(&page);
+
+            let at = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
+
+            hub.report(|mux| mux.acted(action, at));
 
             match actions.recv_timeout(quiet) {
-                // an action outside a page does not move the driven one
-                Ok(next) => target = next.or(target),
+                Ok(next) => action = next,
                 Err(_) => break,
             }
         }
 
-        hub.report(Driving::Idle);
+        hub.report(Mux::quiet);
     }
 }
 
@@ -817,15 +858,15 @@ mod tests {
 
         assert_eq!(
             hello,
-            r#"{"method":"Overbridge.hello","params":{"pid":4294967294,"driving":false,"targetId":null}}"#
+            r#"{"method":"Overbridge.hello","params":{"pid":4294967294,"driving":false,"stopped":false,"targetId":null,"steps":[],"count":0}}"#
         );
         assert_eq!(answered, r#"{"id":1,"result":"Runtime.evaluate"}"#);
         assert_eq!(
             told,
             [
                 r#"{"id":1,"result":"Page.enable"}"#,
-                r#"{"method":"Overbridge.driving","params":{"driving":false,"targetId":null}}"#,
-                r#"{"method":"Overbridge.driving","params":{"driving":true,"targetId":null}}"#,
+                r#"{"method":"Overbridge.driving","params":{"driving":false,"stopped":false,"targetId":null,"steps":[{"what":"Read the page","ms":null}],"count":1}}"#,
+                r#"{"method":"Overbridge.driving","params":{"driving":true,"stopped":false,"targetId":null,"steps":[{"what":"Read the page","ms":null}],"count":1}}"#,
             ]
         );
         assert!(hub.agent_attached());

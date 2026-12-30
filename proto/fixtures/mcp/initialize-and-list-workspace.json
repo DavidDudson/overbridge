@@ -341,6 +341,51 @@
             }
           },
           {
+            "name": "task_triage",
+            "description": "Record the outcome of one review comment on a triage task. fix adds a linked task and prints its id.",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "number"
+                    }
+                  ],
+                  "description": "Triage task id [number or string, e.g. 1]"
+                },
+                "comment": {
+                  "type": "string",
+                  "description": "The comment's id, from task ls [string, e.g. \"PRRC_kwDOa1\"]"
+                },
+                "verdict": {
+                  "type": "string",
+                  "description": "fix or decline [string, e.g. \"fix\"]"
+                },
+                "title": {
+                  "type": "string",
+                  "description": "The fix task's title; with fix only [string, e.g. \"fix: cap the retry per PR\"]"
+                },
+                "note": {
+                  "type": "string",
+                  "description": "Why it is left; required with decline [string, e.g. \"Intended: the cap is per PR\"]"
+                }
+              },
+              "required": [
+                "id",
+                "comment",
+                "verdict"
+              ],
+              "additionalProperties": false
+            },
+            "annotations": {
+              "readOnlyHint": false
+            }
+          },
+          {
             "name": "task_resolve",
             "description": "End a task. A failed task stays in the left count; a blocked one is listed apart.",
             "inputSchema": {
@@ -364,6 +409,10 @@
                 "note": {
                   "type": "string",
                   "description": "Why; required for anything but done [string, e.g. \"Covered by task 2\"]"
+                },
+                "commit": {
+                  "type": "string",
+                  "description": "The commit that met a review comment; required to finish its fix task [string, e.g. \"1a2b3c4\"]"
                 }
               },
               "required": [
@@ -838,7 +887,7 @@
           },
           {
             "name": "local_review_risk",
-            "description": "After local_review_ready, mark one of the riskiest chunks of the branch diff (the core of the change), so the user's local review starts there. One call per chunk, a few per review at most.",
+            "description": "After local_review_ready, mark one of the riskiest chunks of the branch diff (the core of the change), so the user's local review starts there. The window lists these as the key changes in the order marked, so mark the most important first. One call per chunk, a few per review at most.",
             "inputSchema": {
               "type": "object",
               "properties": {

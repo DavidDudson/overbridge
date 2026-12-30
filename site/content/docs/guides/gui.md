@@ -23,6 +23,8 @@ The app is not signed with an Apple developer certificate or notarized. Homebrew
 
 The title bar lists the screens, and a bare function key opens one: Orchestrator (the orchestrator's thread), Fleet (your workspaces), Reviews (your pull requests and reviews asked of you), Work (tickets, as a list grouped by repo, with blocked ones hidden until **Show blocked** is on, or as a graph), Repos (every registered repo and its default branch CI), Running (apps), Checks (the check queue and call history), Finished (removed workspaces and what became of each step), Perf (timings, resources and failures) and Armada (each armada's remaining work and dependency order). [GUI keys](@/docs/reference/gui-keys.md) lists their keys.
 
+The sidebar is on Fleet and Reviews only. Every other screen takes the whole width, and keys for the workspace list do nothing there.
+
 The search field above the workspace list, which `/` focuses, filters the list by workspace name, title, branch, repo, PR or ticket as you type and marks what matched. The letters of a word need only occur in order, so `fzsr` finds "fuzzy search", and `resume` finds "Résumé". The arrows move through what is left, Enter opens the selection and Esc clears the search.
 
 `?` lists every key, with the current screen's first. `Ctrl-K` opens the command palette: the same actions, and a jump to a workspace. It matches the same way and lists the closest match first. An entry that can't run says why.
@@ -74,6 +76,8 @@ The browser is headless, uses the workspace's own profile and draws only while i
 
 With `guard.browser-mcp: true` in the root `config.yml`, the window and the agent share one browser: what the agent clicks, types and opens shows in the pane, and you can use the same tab. A browser an agent is connected to stays open past the idle time. A browser that `overbridge browser open` runs headless is shared the same way.
 
+While the agent is using that tab, the side is outlined, a banner says so and your clicks and keys do not reach the page. Under it is the list of what the agent did, with how long each step took; typed text is never listed. **Stop**, or `Esc` with the page focused, takes the browser back: every browser call of the agent is refused until you press **Let Claude carry on**, even after the browser restarts. The lock ends by itself 30 seconds after the agent's last action. **Allowed in config.yml** opens the file that lets agents in.
+
 **Comment** beside the address bar, or `c` while the page does not have the keyboard, turns on picking: the element under the pointer is outlined, and a click on it takes what should change. Each comment gets a numbered pin on the page and a line under it, marked **Not sent**. **Send** or `Ctrl-Enter` sends the unsent ones to the workspace's agent with the page's address and size and each element's selector and text, marked as data from the page, and shows them **With the agent**. A comment turns **Done** when its element changes or goes. Comments last until the window closes.
 
 {{<demo name="gui-page-comments" />}}
@@ -98,6 +102,12 @@ Beside the acceptance criteria icon, the review feedback icon counts the finding
 
 Either side of the split can show **Tasks**, picked from its menu like the diff or Claude. A click on a workspace's tasks or acceptance criteria icon, or `Alt-K`, shows it on the side beside Claude. The panel counts what is done, marks each task's state, says what raised it (a CI failure, a merge conflict, review comments or a message) and what it waits on, and lists acceptance criteria below. It follows the workspace you switch to, and the window remembers it across restarts. Hide it with its close button or `Alt-K`, and the side shows what it did before. A window too narrow to split shows the list in place of the pane. If your `bindings.gui` already binds `alt-k`, your binding keeps the key until the next major release, and the icons still open the panel.
 
+## Key changes
+
+Either side of the split can show **Key changes**, picked from its menu. It lists the most important changes first, each with its file, lines and why it matters. Click one to highlight those lines in the diff. The list holds the risk marks of your local review, or the key changes of a review held for you, which the Reviews screen also lists above the findings.
+
+{{<demo name="gui-key-changes" />}}
+
 ## Inbox panel
 
 A click on a workspace's inbox icon, or `Alt-U`, puts what was sent to its agent on one side of the split, and again gives the side back. A window too narrow to split puts it where the diff was. A click on a message that reached the agent also shows the turns beside it, on the turn that handled it; one that has not says **Not handled yet**. Unread messages come first, open, ordered by what they are about and then by time; earlier ones stay closed until you click one. The header counts unread and handled messages. Each row says who sent it, when and how it reached the agent; opened, it shows the message, why the watch sent it and its report file. A message delivery gave up on reads **never reached it**, and **Try again** sends it once more; only a person can press it. Looking marks nothing as read. If your `bindings.gui` already binds `alt-u`, your binding keeps the key until the next major release, and the icon still opens the panel.
@@ -109,6 +119,8 @@ The line at the foot of the panel says whether the pull request is [watched](@/d
 ## Artifacts
 
 On Fleet, a workspace with artifacts has an artifacts icon in its header, above the panes. Hover it to list the workspace's plans and other artifacts, and click one to open it. `Alt-O` or a click on the icon shows what the workspace wrote for you (plans, handoffs, reviews, check results and registered content) in the side of the split that is not the agent's; `Alt-O` again puts back what was there. Artifacts are grouped. **Evidence** (the files a PR receipts manifest names), **Plans** and **Designs** (from a plan page) come first and open; **Reviews**, **Checks**, **Handoffs** and **Notes** start folded behind a count, and a click opens one. A picture shows under its text, and a recording has a play button. Each listed artifact has a tab. **Rendered**/**Source** switches how it is drawn, **This workspace**/**All workspaces** what is listed, and **Open in editor** opens its file. claude.ai artifact links that the agent published or wrote, or that you pasted, are listed under **Claude artifacts**; one shows its address with **Open in browser** and **Copy link**. **Paste an artifact link** in the panel's ⋯ menu adds the link on the clipboard. With nothing listed, **Open a file** opens the editor. A window too narrow to split shows no artifacts. The window takes `Alt-O` itself, so the agent and shell terminals never receive it.
+
+A failed check or lint lists each place its output named, as `file:line` and message, above the last lines it printed. Click one to select that line in the diff; a file the diff does not hold opens in the editor. Only files of the worktree are listed, leaving out dependencies and build output, so output that names none shows the last lines alone. A check typed in a terminal without `--quiet`, `--tail` or `--grep` keeps neither.
 
 **Comment** in the panel's header, or `c`, turns on picking (while an artifact is shown, `c` no longer folds a group in the workspace list; `Enter` still does): click a paragraph, heading, list item, table or code block, type what should change and press `Enter`. Each comment gets a numbered pin and a line under the document, marked **Not sent**. **Send** or `Ctrl-Enter` sends the unsent ones to the workspace's agent with the file and each quoted block, and marks them **With the agent**; a send that fails keeps them and shows under the status bar's error icon. Comments last until the window closes.
 
@@ -130,6 +142,10 @@ The Reviews screen's sidebar lists the reviews asked of you, and your own pull r
 
 {{<demo name="gui-review-sidebar" />}}
 
+Beside the diff of a PR with a review workspace, a **Claude** panel holds that workspace's session. Click it to type. It attaches to a session that already runs; otherwise press **Start agent**. A window too narrow for both shows no panel: press `enter` on the PR to open its workspace. The session loads nothing from the pull request's checkout.
+
+{{<demo name="gui-review-agent" />}}
+
 {{<demo name="gui-pr-list" />}}
 
 In the diff of a review, the **Viewed** button or `V` marks the hunk under the cursor, or the whole file from its heading, and folds it. **Since last view** or `L` shows only what is not marked, plus any marked hunk with an unresolved thread or a flagged risk. A mark stays after a restart or a rebase, and drops only when the hunk's added or removed lines change. A local review works the same way, chunk by chunk, with `V` and `L`.
@@ -148,6 +164,12 @@ Pick a held review finding on the Reviews screen and the diff scrolls to its lin
 
 {{<demo name="gui-diff-focus" />}}
 
+## Findings
+
+Pick **Findings** from either side's menu, or **Open the findings panel** in the command palette, to read a review's held findings as a table: severity, file and line, summary and state. Click a heading to sort. Picking a row, by click or with `j` and `k`, scrolls the diff to its lines and highlights them, and puts the diff on the other side if neither shows it. `Space` keeps or drops the finding, `a` all of them, `Enter` hands the keyboard to the diff and `Esc` to the agent. A window too narrow to split says to widen it.
+
+{{<demo name="gui-findings-table" />}}
+
 ## Refused checks
 
 A check refused as too broad never runs. The Checks step on the workspace's hover card shows it with the **Refused: too broad to run** icon, until a later run of the same check in that repo passes. It does not move the progress bar.
@@ -162,7 +184,11 @@ The job graph behind a pull request's CI mark, and the graph on a workspace's ho
 
 ## Running and queued checks
 
-While a workspace has checks running or queued, the header above its agent shows one icon for each. Hover the icons, or press them to pin the panel, to see how long each has waited, when a queued one should start and finish, and the latest runs with how long ago they ended. A `~` marks an estimate taken from similar commands. The times are read when the panel draws.
+While a workspace has checks running or queued, the header above its agent names up to three of the running ones beside their icons, local checks first and then CI jobs (**CI test**), with **+N** for the rest and **N queued** for those still waiting. **ETA ~14:32** is when all of them should be done, across local checks and the CI of every open pull request. It reads **ETA unknown** while any of them has no usual time or is held by a gate, and **ETA due** once they are past it.
+
+{{<demo name="gui-header-names" />}}
+
+While local checks run or wait, hover the header's list, or press it to pin the panel, to see how long each has waited, when a queued one should start and finish, and the latest runs with how long ago they ended. A `~` marks an estimate taken from similar commands. The times are read when the panel draws.
 
 {{<demo name="gui-header-checks" />}}
 

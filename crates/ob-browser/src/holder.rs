@@ -50,7 +50,7 @@ impl Holder {
         let inode = inode_of(socket);
         let mut process = ChildProcess::new(program, args, env);
         let (pid, input, output) = process.launch_piped()?;
-        let hub = Hub::new(pid);
+        let hub = Hub::new(pid).remembering(socket.with_extension("stop"));
         let shared = hub.clone();
         let relay = thread::spawn(move || serve(&listener, output, input, &shared));
 

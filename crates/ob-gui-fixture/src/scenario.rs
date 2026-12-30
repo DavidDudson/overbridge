@@ -61,6 +61,8 @@ pub enum Scenario {
     /// `full`, with steps: start a work item, decide a request, advance `pr-opened`.
     Demo,
     Prs,
+    /// `full`, with the review workspace that holds findings.
+    HeldReview,
     /// An agent the watch stopped nudging, with a check result that never reached it.
     Stuck,
     /// `groups`, with the screensaver over it.
@@ -69,11 +71,13 @@ pub enum Scenario {
     Bench,
     /// Five armadas at one planet, for the screensaver.
     ArmadaFleet,
+    /// `full`, with two key changes marked on the diff.
+    KeyChanges,
 }
 
 impl Scenario {
     /// In palette order.
-    pub const ALL: [Self; 36] = [
+    pub const ALL: [Self; 38] = [
         Self::Full,
         Self::SharedBrowser,
         Self::Empty,
@@ -109,7 +113,9 @@ impl Scenario {
         Self::Prs,
         Self::Stuck,
         Self::ArmadaFleet,
+        Self::KeyChanges,
         Self::Screensaver,
+        Self::HeldReview,
     ];
 
     /// Used by `OB_GUI_STUB` and the palette.
@@ -151,7 +157,9 @@ impl Scenario {
             Self::Prs => "prs",
             Self::Stuck => "stuck",
             Self::ArmadaFleet => "armada-fleet",
+            Self::KeyChanges => "key-changes",
             Self::Screensaver => "screensaver",
+            Self::HeldReview => "held-review",
         }
     }
 
@@ -202,7 +210,7 @@ mod tests {
         assert_eq!(Scenario::parse("nope"), None);
         assert_eq!(
             Scenario::names(),
-            "full, shared-browser, empty, many, long, unicode, waiting, login-expired, ci-failing, action-fails, errors, old-server, offline, groups, requests, vacant, restoring, headers, orchestrator, finished, armada-running, armada-blocked, armada-finished, loop-running, audit, changelog, checks, perf, work, running, demo, bench, prs, stuck, armada-fleet, screensaver"
+            "full, shared-browser, empty, many, long, unicode, waiting, login-expired, ci-failing, action-fails, errors, old-server, offline, groups, requests, vacant, restoring, headers, orchestrator, finished, armada-running, armada-blocked, armada-finished, loop-running, audit, changelog, checks, perf, work, running, demo, bench, prs, stuck, armada-fleet, key-changes, screensaver, held-review"
         );
     }
 }

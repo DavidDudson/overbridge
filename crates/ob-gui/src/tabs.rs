@@ -7,9 +7,9 @@ use std::collections::HashMap;
 
 use ob_gui_api::{Command, Key, KeyOutcome, Pane as _, Target};
 use ob_gui_views::{
-    ActionCall, ArmadaPane, AuditPane, ChangelogPane, ChecksPane, Fetch as _, FetchError,
-    FinishedPane, Goto, HeldPane, PerfPane, PrKind, PrsPane, ReviewTarget, ViewKey, ViewLine,
-    WorklistPane,
+    ActionCall, ArmadaPane, ArmadaPanels, AuditPane, ChangelogPane, ChecksPane, Fetch as _,
+    FetchError, FinishedPane, Goto, HeldPane, PerfPane, PrKind, PrsPane, ReviewTarget, ViewKey,
+    ViewLine, WorklistPane,
 };
 
 use crate::daemon::Daemon;
@@ -216,9 +216,14 @@ impl ReadGate {
 }
 
 impl Tabs {
-    pub(crate) fn with_changelog(mut self, pane: ChangelogPane) -> Self {
-        self.changelog = pane;
-        self
+    /// What a window opens with: the changelog's entries and the kept armada layout.
+    pub(crate) fn opened(changelog: ChangelogPane, panels: ArmadaPanels) -> Self {
+        let mut tabs = Self {
+            changelog,
+            ..Self::default()
+        };
+        tabs.armada.set_panels(panels);
+        tabs
     }
 
     pub(crate) const fn changelog_pane(&mut self) -> &mut ChangelogPane {

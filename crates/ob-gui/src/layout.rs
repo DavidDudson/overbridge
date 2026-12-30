@@ -187,6 +187,15 @@ fn within(diff: f32, main: f32) -> Option<f32> {
     (most >= least).then(|| diff.clamp(least, most))
 }
 
+/// The Claude panel beside the review diff, in the `area` right of the sidebar. None where the diff would be left
+/// under its minimum.
+pub(crate) fn review_agent_width(area: f32) -> Option<f32> {
+    let least = f32::from(size::SPLIT_AGENT_MIN);
+    let most = (area - f32::from(size::REVIEW_DIFF_MIN)).min(f32::from(size::SPLIT_AGENT_ROOMY));
+
+    (most >= least).then(|| (area * 0.35).clamp(least, most))
+}
+
 pub(crate) fn diff_files(width: f32) -> f32 {
     DIFF_FILES.min(width * 0.35)
 }
@@ -210,12 +219,14 @@ pub(crate) fn running_panel(width: f32, sidebar: f32) -> PanelPlace {
 pub(crate) enum Column {
     List,
     Rail,
+    Hidden,
 }
 
 /// The configured list width is an upper limit.
 pub(crate) fn layout(width: f32, list_width: u16, column: Column) -> Layout {
     let narrow = width <= f32::from(size::NARROW);
     let sidebar = match column {
+        Column::Hidden => 0.0,
         Column::Rail => f32::from(size::RAIL),
         Column::List if narrow => f32::from(list_width.min(size::SIDEBAR_NARROW)),
         Column::List => {
@@ -398,6 +409,20 @@ mod tests {
         ];
         for (want, most, focused, fitted) in cases {
             assert_eq!((most, fit(want, 240.0, most, focused)), (most, fitted));
+        }
+    }
+
+    #[test]
+    fn the_review_panel_leaves_the_diff_its_minimum() {
+        let cases = [
+            (900.0, None),
+            (920.0, Some(360.0)),
+            (1240.0, Some(434.0)),
+            (2400.0, Some(640.0)),
+        ];
+
+        for (area, want) in cases {
+            assert_eq!(review_agent_width(area), want, "{area}");
         }
     }
 

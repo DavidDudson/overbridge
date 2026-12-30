@@ -1,0 +1,7 @@
+description = "In a terminal, two review comments land on one triage task; one gets a fix task that is finished with its commit, the other is declined with a reason."
+width = 1280
+height = 720
+video = "cli-comment-triage-d4ffeedc.mp4"
+video_sha256 = "d4ffeedc7df5aefacfd50b937e6d8c4eb842af702dddef1f836ea4d9b3fb0224"
+poster = "cli-comment-triage-e18c4705.png"
+poster_sha256 = "e18c470547d319cb50d1529d85d45a9cfcbc0d9d7159a1acd1947f5b8f59586e"

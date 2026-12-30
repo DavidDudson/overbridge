@@ -9,7 +9,7 @@ use ob_gui_api::control_ids::{
     PR_LOG_CLOSE, PR_LOG_COPY, PR_MERGE, PR_OPEN, PR_REVIEWER, PR_ROW_DRAFT, PR_ROW_MERGE,
     TURNS_TOGGLE,
 };
-use ob_gui_api::metrics::{radius, space, text};
+use ob_gui_api::metrics::{radius, size, space, text};
 use ob_gui_api::{CiMark, Header, HeaderPr, Theme, Token};
 
 use crate::apps_menu::{Menu, Row};
@@ -187,7 +187,7 @@ fn title_row(
         .child(
             div()
                 .flex_1()
-                .min_w_0()
+                .min_w(px(f32::from(size::HEADER_TITLE_MIN)))
                 .truncate()
                 .typeset(text::LABEL_STRONG)
                 .child(

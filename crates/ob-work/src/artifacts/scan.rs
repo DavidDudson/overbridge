@@ -9,6 +9,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
+use ob_proto::check_output::{self, CheckOutput};
+use ob_proto::gui::ArtifactProblem;
 use serde_json::Value;
 use sha1::{Digest as _, Sha1};
 
@@ -94,6 +96,8 @@ pub(super) struct Artifact {
     pub source: &'static str,
     pub path: Option<PathBuf>,
     pub body: Option<String>,
+    /// The places a failed check named.
+    pub problems: Vec<ArtifactProblem>,
     /// The claude.ai page a link opens.
     pub url: Option<String>,
 }
@@ -423,6 +427,7 @@ fn files_in(
                 source,
                 path: Some(path),
                 body: None,
+                problems: Vec::new(),
                 url: None,
             })
         })
@@ -451,6 +456,7 @@ fn link(ws: &str, url: &str, title: Option<&str>, at: f64, source: &'static str)
         source,
         path: None,
         body: Some(url.to_owned()),
+        problems: Vec::new(),
         url: Some(url.to_owned()),
     }
 }
@@ -566,6 +572,7 @@ fn review_in(ws: &str, dir: &Path, decisions: &Path) -> Option<Artifact> {
         source: "mob-review",
         path: Some(path),
         body: None,
+        problems: Vec::new(),
         url: None,
     })
 }
@@ -616,6 +623,43 @@ fn render_check(record: &Value) -> String {
     .join("\n")
 }
 
+/// What the run of `record` kept, when it failed.
+fn output_of(meta: &Path, ws: &str, record: &Value) -> Option<CheckOutput> {
+    let at = record.get("at").and_then(Value::as_u64)?;
+    record
+        .get("exit")
+        .and_then(Value::as_i64)
+        .filter(|exit| *exit != 0)?;
+    let text = fs::read_to_string(check_output::file(meta, ws, at)).ok()?;
+
+    serde_json::from_str(&text).ok()
+}
+
+/// The last lines as a fenced block; a fence of their own cannot close it.
+fn last_output(lines: &[String]) -> String {
+    if lines.is_empty() {
+        return String::new();
+    }
+    let text = lines.join("\n").replace("````", "'''");
+
+    format!("\n\n## Last output\n\n````text\n{text}\n````")
+}
+
+fn problems_of(output: CheckOutput) -> Vec<ArtifactProblem> {
+    let repo = output.repo;
+
+    output
+        .problems
+        .into_iter()
+        .map(|problem| ArtifactProblem {
+            repo: repo.clone(),
+            path: problem.path,
+            line: problem.line,
+            message: problem.message,
+        })
+        .collect()
+}
+
 fn checks_of(dirs: &Dirs<'_>, ws: &str) -> Vec<Artifact> {
     let mut records = dirs.checks(ws);
     let at = |record: &Value| record.get("at").and_then(Value::as_f64).unwrap_or(0.0);
@@ -625,7 +669,11 @@ fn checks_of(dirs: &Dirs<'_>, ws: &str) -> Vec<Artifact> {
         .iter()
         .take(CHECK_LIMIT)
         .map(|record| {
-            let body = render_check(record);
+            let output = output_of(&dirs.meta(), ws, record);
+            let body = output.as_ref().map_or_else(
+                || render_check(record),
+                |output| format!("{}{}", render_check(record), last_output(&output.lines)),
+            );
             let command = json_string(record.get("command"));
             let full = record
                 .get("full")
@@ -646,6 +694,7 @@ fn checks_of(dirs: &Dirs<'_>, ws: &str) -> Vec<Artifact> {
                 source: "check",
                 path: None,
                 body: Some(body),
+                problems: output.map_or_else(Vec::new, problems_of),
                 url: None,
             }
         })
@@ -706,7 +755,16 @@ pub(super) fn scan_artifacts(dirs: &Dirs<'_>, ws: Option<&str>) -> Vec<Artifact>
 /// The text of an artifact: its file, with a review's JSON turned into its report.
 pub(super) fn artifact_text(dirs: &Dirs<'_>, artifact: &Artifact) -> String {
     if let Some(body) = &artifact.body {
-        return body.clone();
+        let places: Vec<String> = artifact
+            .problems
+            .iter()
+            .map(|at| format!("- `{}:{}` {}", at.path, at.line, at.message))
+            .collect();
+        return if places.is_empty() {
+            body.clone()
+        } else {
+            format!("{body}\n\n## Problems\n\n{}", places.join("\n"))
+        };
     }
     let text = artifact
         .path
@@ -925,6 +983,46 @@ mod tests {
 
         assert!((first.at - 3_000_000.0).abs() < 1.0);
         assert!(artifact_text(&dirs, &first).contains("| **Total** | 2 | 1 | 0 | 1 |"));
+        Ok(())
+    }
+
+    #[test]
+    fn a_failed_check_carries_its_places_and_last_lines() -> std::io::Result<()> {
+        let root = tempfile::tempdir()?;
+        let dirs = Dirs {
+            root: root.path(),
+            claude: None,
+            now_ms: 2000.0,
+        };
+        let history = dirs.meta().join("history");
+        fs::create_dir_all(&history)?;
+        fs::write(
+            history.join("w.jsonl"),
+            r#"{"kind":"check","at":1000,"repo":"r","command":"tsc","exit":2}"#,
+        )?;
+        fs::create_dir_all(check_output::folder(&dirs.meta(), "w"))?;
+        fs::write(
+            check_output::file(&dirs.meta(), "w", 1000),
+            r#"{"at":1000,"repo":"r","problems":[{"path":"a.ts","line":3,"message":"bad"}],"lines":["Found 1 error."]}"#,
+        )?;
+
+        let found = checks_of(&dirs, "w");
+        let check = found
+            .first()
+            .ok_or_else(|| std::io::Error::other("no check"))?;
+
+        assert_eq!(
+            check.problems,
+            [ArtifactProblem {
+                repo: "r".to_owned(),
+                path: "a.ts".to_owned(),
+                line: 3,
+                message: "bad".to_owned(),
+            }]
+        );
+        let text = artifact_text(&dirs, check);
+        assert!(text.contains("Found 1 error."));
+        assert!(text.ends_with("## Problems\n\n- `a.ts:3` bad"));
         Ok(())
     }
 

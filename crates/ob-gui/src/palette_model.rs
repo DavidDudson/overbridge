@@ -25,6 +25,7 @@ pub(crate) enum Choice {
     NewWorkspace,
     NewAdminWorkspace,
     Screensaver,
+    Findings,
     CiPanel,
     /// A key of the window or of the pane that has the keyboard.
     Key(String),
@@ -224,6 +225,14 @@ impl Builder {
         }
     }
 
+    fn findings(&mut self, focused: bool) {
+        let reason = (!focused).then(|| NO_WORKSPACE.to_owned());
+        let id = "findings".to_owned();
+        self.actions
+            .push(entry(&id, "Open the findings panel", None, reason));
+        self.choices.insert(id, Choice::Findings);
+    }
+
     fn ci_panel(&mut self, focused: bool) {
         let id = "ci-panel".to_owned();
         let reason = (!focused).then(|| NO_WORKSPACE.to_owned());
@@ -336,6 +345,7 @@ pub(crate) fn model(state: &State<'_>) -> Model {
     }
     builder.new_workspace(state.server);
     builder.screensaver();
+    builder.findings(state.focused);
     builder.ci_panel(state.focused);
     builder.armadas(state.armadas, state.server);
     builder.header(state.header, state.leader);
@@ -714,6 +724,7 @@ mod tests {
                 | Choice::NewWorkspace
                 | Choice::NewAdminWorkspace
                 | Choice::Screensaver
+                | Choice::Findings
                 | Choice::CiPanel
                 | Choice::PauseArmada { .. } => None,
             })

@@ -43,7 +43,7 @@ All times are minutes. Take every number in the report from this file.
 
 - `wall` and `critical_path` cover first attempts in which every job passed. `wall` includes queueing; `critical_path` is execution only.
 - The critical path is read from job timestamps. Check it against the workflow's `needs` graph before recommending a change to it.
-- `billed_minutes` rounds each job up to a minute, times 10 on macOS and 2 on Windows, 0 on self-hosted. A public repo pays nothing for standard runners: say which applies.
+- `billed_minutes` rounds each job up to a minute, 0 on self-hosted. The per-minute rate differs by runner: do not compare billed minutes across operating systems as money. A public repo pays nothing for standard runners: say which applies.
 - `red_rate` is failed runs over passed and failed runs, on each run's latest attempt. Cancelled runs are left out.
 - `per_pr` groups runs by head branch, within the sample only. Forks that share a branch name count as one.
 - A `queue` p50 that is large next to `run` means runner concurrency, so fewer jobs beat faster jobs.

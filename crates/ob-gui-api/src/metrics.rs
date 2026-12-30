@@ -95,6 +95,9 @@ values! {
     INDICATOR_POPOVER_HEIGHT = 480,
     CHECKS_POPOVER = 720,
     CHECKS_CELL = 112,
+    CHECKS_NAME = 140,
+    CHECKS_NAME_MIN = 48,
+    HEADER_TITLE_MIN = 48,
     HOVER_LABEL = 72,
     TRACK_STEP = 8,
     /// One step of the card's step meter.
@@ -145,6 +148,8 @@ values! {
     /// The least width of each side of the main split.
     SPLIT_AGENT_MIN = 360,
     SPLIT_DIFF_MIN = 320,
+    /// What the review diff keeps beside its Claude panel.
+    REVIEW_DIFF_MIN = 560,
     RIGHT_DRAWER_MIN = 320,
     /// The width of the area that drags the split's divider.
     SPLIT_HANDLE = 6,
@@ -217,9 +222,10 @@ values! {
 }
 
 values! {
-    /// Milliseconds. A state change draws at once; only the running glyph and the bell's flash move.
+    /// Milliseconds. A state change draws at once; only the glyphs of a machine at work and the bell's flash move.
     motion:
-    GLYPH_TURN_MS = 1600,
+    /// One frame of a moving state glyph: four a second.
+    GLYPH_FRAME_MS = 250,
     /// How long a terminal's "Copied" hint stays.
     COPIED_MS = 1500,
     /// Half a period of the bell's flash.

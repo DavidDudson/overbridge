@@ -7,7 +7,7 @@ use crate::scenario::Scenario;
 const SIDEBAR: &str = include_str!("../../../proto/fixtures/gui/gui-sidebar.full.json");
 const TOP: &str = include_str!("../../../proto/fixtures/gui/gui-top.full.json");
 const HELD: &str = include_str!("../../../proto/fixtures/gui/gui-held.full.json");
-const REVIEW_WS: &str = "app-review-7";
+pub(crate) const REVIEW_WS: &str = "app-review-7";
 const HEADERS: [(&str, &str); 5] = [
     (
         "bare",
@@ -522,6 +522,17 @@ fn many(views: &mut Views) {
     set(&mut views.worklist, "rows", Value::Array(items));
 }
 
+fn review_workspace(views: &mut Views) {
+    let mut workspaces = rows(&views.sidebar, "workspaces");
+    if let Some(mut card) = workspaces.first().cloned() {
+        set(&mut card, "ws", json!(REVIEW_WS));
+        set(&mut card, "title", json!("Review app#7"));
+        set(&mut card, "review", json!(true));
+        workspaces.push(card);
+    }
+    set(&mut views.sidebar, "workspaces", Value::Array(workspaces));
+}
+
 fn waiting(views: &mut Views) {
     let mut workspaces = rows(&views.sidebar, "workspaces");
     for item in &mut workspaces {
@@ -878,7 +889,11 @@ fn serve_artifacts(views: &Views, table: &mut Table) {
             };
             let mut one = (*row).clone();
             if one.get("text").is_none() {
-                set(&mut one, "text", json!("# cargo test\n\n42 passed"));
+                set(
+                    &mut one,
+                    "text",
+                    json!("# cargo test · failed (exit 101)\n\n41 passed, 1 failed"),
+                );
             }
             table.insert(
                 format!("/view/artifacts/{ws}/{id}"),
@@ -945,6 +960,22 @@ fn item_notes() -> Value {
         }],
         "counts": {"files": 1, "filesToRead": 1, "lines": 4, "linesToRead": 4, "hidden": []},
     })
+}
+
+/// Each workspace's diff again, with key changes marked on it.
+fn serve_key_changes(views: &Views, table: &mut Table) {
+    let risks = json!([
+        {"repo": "app", "file": "src/planner/retry.rs", "lines": [20, 21], "why": "The wait now follows Retry-After"},
+        {"repo": "app", "file": "src/planner/retry.rs", "lines": [22, 22], "why": "Jitter runs after the capped wait"},
+    ]);
+    let diff = reply(
+        &json!({"repos": [{"repo": "app", "diff": DIFF_PATCH, "notes": item_notes()}], "risks": risks}),
+    );
+    for item in rows(&views.sidebar, "workspaces") {
+        if let Some(ws) = item.get("ws").and_then(Value::as_str) {
+            table.insert(format!("/view/diff/{ws}"), diff.clone());
+        }
+    }
 }
 
 /// Each workspace's diff again, with the changed file's text in its notes.
@@ -1081,6 +1112,7 @@ pub(crate) fn table(scenario: Scenario) -> Table {
         | Scenario::Perf
         | Scenario::Work
         | Scenario::Running => {}
+        Scenario::HeldReview => review_workspace(&mut views),
         Scenario::SharedBrowser => {
             if let Some(apps) = views.apps.as_object_mut() {
                 apps.insert("browserDrive".to_owned(), json!(true));
@@ -1090,6 +1122,12 @@ pub(crate) fn table(scenario: Scenario) -> Table {
             many(&mut views);
             let mut served = serve(&views);
             serve_file_texts(&views, &mut served);
+
+            return served;
+        }
+        Scenario::KeyChanges => {
+            let mut served = serve(&views);
+            serve_key_changes(&views, &mut served);
 
             return served;
         }

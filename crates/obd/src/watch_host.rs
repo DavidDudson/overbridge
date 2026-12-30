@@ -3,9 +3,12 @@
 //! That is whether every claimed worktree holds nothing unsaved (`git_clean`), and whether its agent is up
 //! (`agent_up`). Git runs through `Git`, so tests see the command lines without a repo.
 
+use std::cell::RefCell;
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use ob_git::GitRead as _;
 use ob_pty::supervise::read_launcher;
 use serde_json::Value;
 
@@ -59,6 +62,26 @@ impl Git for SystemGit {
     }
 }
 
+/// The branch checked out in each worktree, read once and held for one watch pass.
+#[derive(Debug, Default)]
+pub(crate) struct Heads(RefCell<BTreeMap<PathBuf, Option<String>>>);
+
+impl Heads {
+    /// None for a missing folder, a detached HEAD or a failed read. Read in process; git runs only
+    /// for a layout gix cannot read.
+    pub(crate) fn branch(&self, wt: &Path) -> Option<String> {
+        self.branch_by(wt, |wt| ob_git::Git::default().current_branch(wt))
+    }
+
+    fn branch_by(&self, wt: &Path, read: impl FnOnce(&Path) -> Option<String>) -> Option<String> {
+        self.0
+            .borrow_mut()
+            .entry(wt.to_owned())
+            .or_insert_with(|| wt.exists().then(|| read(wt)).flatten())
+            .clone()
+    }
+}
+
 /// Run git: stdout trimmed, and whether git succeeded.
 fn git(exec: &dyn Git, wt: &Path, args: &[&str]) -> (bool, String) {
     let (ok, stdout) = exec.run(wt, args);
@@ -85,15 +108,8 @@ fn has_unpushed(exec: &dyn Git, wt: &Path) -> bool {
     !ok || out != "0"
 }
 
-/// `git.currentBranch`: empty output (detached HEAD, git error) is none.
-fn current_branch(exec: &dyn Git, wt: &Path) -> Option<String> {
-    let name = git(exec, wt, &["branch", "--show-current"]).1;
-
-    (wt.exists() && !name.is_empty()).then_some(name)
-}
-
 /// `git.hasStash`: a stash was made on the claimed branch or the checked-out one; a git error counts as a stash.
-fn has_stash(exec: &dyn Git, wt: &Path, branch: Option<&str>) -> bool {
+fn has_stash(exec: &dyn Git, wt: &Path, branch: Option<&str>, heads: &Heads) -> bool {
     if !wt.exists() {
         return false;
     }
@@ -102,7 +118,7 @@ fn has_stash(exec: &dyn Git, wt: &Path, branch: Option<&str>) -> bool {
     if !ok {
         return true;
     }
-    let current = current_branch(exec, wt).unwrap_or_else(|| "(no branch)".to_owned());
+    let current = heads.branch(wt).unwrap_or_else(|| "(no branch)".to_owned());
     let names: Vec<&str> = branch
         .into_iter()
         .chain(std::iter::once(current.as_str()))
@@ -122,11 +138,11 @@ fn has_stash(exec: &dyn Git, wt: &Path, branch: Option<&str>) -> bool {
 /// A claim whose worktree is missing has nothing to lose. Checks run in the TS order and stop at
 /// the first unsaved repo.
 #[must_use]
-pub(crate) fn git_clean(claims: &[Claim], exec: &dyn Git) -> bool {
+pub(crate) fn git_clean(claims: &[Claim], exec: &dyn Git, heads: &Heads) -> bool {
     claims.iter().all(|ch| {
         !is_dirty(exec, &ch.worktree)
             && !has_unpushed(exec, &ch.worktree)
-            && !has_stash(exec, &ch.worktree, ch.branch.as_deref())
+            && !has_stash(exec, &ch.worktree, ch.branch.as_deref(), heads)
     })
 }
 
@@ -140,15 +156,14 @@ mod tests {
     use super::*;
     use pretty_assertions::assert_eq;
     use serde_json::json;
-    use std::collections::BTreeMap;
 
     /// Answers each git call by its subcommand, and logs the calls.
     struct FakeGit {
         status: (bool, &'static str),
         rev_list: (bool, &'static str),
         stash: (bool, &'static str),
-        branch: (bool, &'static str),
-        calls: std::cell::RefCell<Vec<String>>,
+        branch: &'static str,
+        calls: RefCell<Vec<String>>,
     }
 
     impl FakeGit {
@@ -157,8 +172,8 @@ mod tests {
                 status: (true, ""),
                 rev_list: (true, "0\n"),
                 stash: (true, ""),
-                branch: (true, "feat\n"),
-                calls: std::cell::RefCell::default(),
+                branch: "feat",
+                calls: RefCell::default(),
             }
         }
     }
@@ -170,12 +185,36 @@ mod tests {
                 Some("status") => self.status,
                 Some("rev-list") => self.rev_list,
                 Some("stash") => self.stash,
-                Some("branch") => self.branch,
                 other => panic!("unexpected git {other:?}"),
             };
 
             (ok, stdout.to_owned())
         }
+    }
+
+    /// The head the pass already read for `dir`.
+    fn heads(dir: &tempfile::TempDir, branch: &str) -> Heads {
+        let heads = Heads::default();
+        heads.branch_by(dir.path(), |_| {
+            (!branch.is_empty()).then(|| branch.to_owned())
+        });
+        heads
+    }
+
+    #[test]
+    fn a_head_is_read_once_and_never_for_a_missing_folder() {
+        let dir = tempfile::tempdir().unwrap();
+        let held = Heads::default();
+        let reads = std::cell::Cell::new(0);
+        let read = |_: &Path| {
+            reads.set(reads.get() + 1);
+            Some("feat".to_owned())
+        };
+
+        assert_eq!(held.branch_by(dir.path(), read), Some("feat".to_owned()));
+        assert_eq!(held.branch_by(dir.path(), read), Some("feat".to_owned()));
+        assert_eq!(held.branch_by(&dir.path().join("gone"), read), None);
+        assert_eq!(reads.get(), 1);
     }
 
     fn claim(dir: &tempfile::TempDir, branch: Option<&str>) -> Vec<Claim> {
@@ -229,7 +268,7 @@ mod tests {
                 "WIP stash on the checked-out branch",
                 with(|group| {
                     group.stash = (true, "WIP on other: abc msg\n");
-                    group.branch = (true, "other\n");
+                    group.branch = "other";
                 }),
                 Some("feat"),
                 false,
@@ -257,7 +296,7 @@ mod tests {
             (
                 "detached head reads as (no branch)",
                 with(|group| {
-                    group.branch = (true, "");
+                    group.branch = "";
                     group.stash = (true, "On (no branch): x\n");
                 }),
                 None,
@@ -267,7 +306,12 @@ mod tests {
 
         for (name, fake, branch, want) in cases {
             let dir = tempfile::tempdir().unwrap();
-            assert_eq!(git_clean(&claim(&dir, branch), &fake), want, "{name}");
+            let held = heads(&dir, fake.branch);
+            assert_eq!(
+                git_clean(&claim(&dir, branch), &fake, &held),
+                want,
+                "{name}"
+            );
         }
     }
 
@@ -276,7 +320,11 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let dirty = with(|group| group.status = (true, "?? x"));
 
-        assert!(!git_clean(&claim(&dir, Some("feat")), &dirty));
+        assert!(!git_clean(
+            &claim(&dir, Some("feat")),
+            &dirty,
+            &Heads::default()
+        ));
         assert_eq!(*dirty.calls.borrow(), vec!["status --porcelain"]);
 
         let missing = FakeGit::clean();
@@ -285,9 +333,9 @@ mod tests {
             branch: Some("feat".to_owned()),
         }];
 
-        assert!(git_clean(&gone, &missing));
+        assert!(git_clean(&gone, &missing, &Heads::default()));
         assert!(missing.calls.borrow().is_empty());
-        assert!(git_clean(&[], &missing));
+        assert!(git_clean(&[], &missing, &Heads::default()));
     }
 
     #[test]

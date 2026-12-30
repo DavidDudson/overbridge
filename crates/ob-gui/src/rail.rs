@@ -4,7 +4,6 @@ use std::rc::Rc;
 
 use gpui::{App, InteractiveElement as _, IntoElement, ParentElement as _, SharedString};
 use gpui::{StatefulInteractiveElement as _, Styled as _, Window, div, px, rgb};
-use gpui_component::{Icon, Sizable as _};
 use ob_gui_api::control_ids::{RAIL_ARMADA, RAIL_STATE, RAIL_WORKSPACE};
 use ob_gui_api::metrics::{radius, size, space};
 use ob_gui_api::{ArmadaHead, Card, Theme, Token, Workspaces};
@@ -19,6 +18,7 @@ use crate::lucide::Lucide;
 use crate::overlays::context_menu::ContextMenu;
 use crate::overlays::tooltip::Tooltip;
 use crate::sidebar::{Badge, rail};
+use crate::state_glyph::StateGlyph;
 use crate::state_plate::{PlateState, StatePlate};
 use crate::workspace_card::{CardLook, one_line};
 use crate::workspace_list::{ArmadaHands, Pointer, armada_menu};
@@ -100,11 +100,7 @@ fn count(block: &str, badge: &Badge, theme: &Theme, pick: &Pick) -> impl IntoEle
         .child(
             div()
                 .debug_selector(move || format!("rail-{key}-icon"))
-                .child(
-                    Icon::new(state.icon())
-                        .with_size(px(f32::from(size::ICON)))
-                        .text_color(ink(theme, state.ink())),
-                ),
+                .child(StateGlyph::new(state.glyph(), ink(theme, state.ink()))),
         )
         .child(
             count_badge(badge.names.len())

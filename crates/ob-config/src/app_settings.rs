@@ -25,7 +25,7 @@ pub fn app_settings_file(root_config: &Path) -> PathBuf {
     root_config.with_file_name(APP_SETTINGS_FILE)
 }
 
-fn read_optional(path: &Path) -> std::io::Result<Option<String>> {
+pub(crate) fn read_optional(path: &Path) -> std::io::Result<Option<String>> {
     match std::fs::read_to_string(path) {
         Ok(text) => Ok(Some(text)),
         Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(None),
@@ -128,7 +128,7 @@ pub struct Setting<'a> {
 }
 
 /// The line of `config.yml` that fixes `path`: one that sets it, or sets a non-mapping on the way to it.
-fn fixed_line(text: &str, raw: &Value, path: &[&str]) -> Option<usize> {
+pub(crate) fn fixed_line(text: &str, raw: &Value, path: &[&str]) -> Option<usize> {
     let mut node = raw;
 
     for (depth, part) in path.iter().enumerate() {
@@ -298,39 +298,102 @@ pub struct Change<'a> {
     pub value: Option<&'a Value>,
 }
 
-/// Writes `change` to the app file beside `root_config`, atomically. `config.yml` is never written.
-///
-/// # Errors
-/// An unknown key, a key `config.yml` already sets, a value that would not load, or a file that cannot be read or
-/// written. Nothing is written then.
-pub fn save_setting(
+/// `config.yml` as text and as parsed, and the path each change writes.
+struct Checked<'a> {
+    raw: Json,
+    writes: Vec<(Vec<&'a str>, Option<&'a Value>)>,
+}
+
+/// The `config.yml` line that sets `path`, outside `repos` with or without its `defaults` spelling.
+pub(crate) fn locked_line(text: &str, raw: &Json, path: &[&str]) -> Option<usize> {
+    let other = match path {
+        ["repos", ..] => return fixed_line(text, raw, path),
+        ["defaults", rest @ ..] => rest.to_vec(),
+        _ => [&["defaults"], path].concat(),
+    };
+
+    fixed_line(text, raw, path).or_else(|| fixed_line(text, raw, &other))
+}
+
+/// Refuses a change to an unknown key, or one that `config.yml` already sets.
+fn checked_changes<'a>(
     root_config: &Path,
-    sections: &Registry,
-    change: Change<'_>,
-) -> Result<(), SetError> {
-    let path: Vec<&str> = change
-        .repo
-        .iter()
-        .flat_map(|repo| ["repos", repo])
-        .chain(change.key.split('.'))
-        .collect();
-    let shown = path.join(".");
-
-    if let Some(problem) = unknown_key_problem(&path) {
-        return Err(format!("{shown}: {problem}").into());
-    }
-
+    changes: &[Change<'a>],
+) -> Result<Checked<'a>, SetError> {
     let text = read_optional(root_config)
         .map_err(|err| SetError::from(format!("{}: {err}", root_config.display())))?
         .unwrap_or_default();
     let raw = parse_yaml(&text, ROOT_CONFIG_FILE).map_err(|error| said(&error))?;
+    let writes = changes
+        .iter()
+        .map(|change| {
+            let path: Vec<&str> = change
+                .repo
+                .iter()
+                .flat_map(|repo| ["repos", repo])
+                .chain(change.key.split('.'))
+                .collect();
+            let shown = path.join(".");
 
-    if change.value.is_some()
-        && let Some(line) = fixed_line(&text, &raw, &path)
-    {
-        return Err(format!("{shown}: locked, {ROOT_CONFIG_FILE}:{line} sets it").into());
+            if let Some(problem) = unknown_key_problem(&path) {
+                return Err(format!("{shown}: {problem}").into());
+            }
+
+            if change.value.is_some()
+                && let Some(line) = locked_line(&text, &raw, &path)
+            {
+                return Err(SetError::from(format!(
+                    "{shown}: locked, {ROOT_CONFIG_FILE}:{line} sets it"
+                )));
+            }
+
+            Ok((path, change.value))
+        })
+        .collect::<Result<_, SetError>>()?;
+
+    Ok(Checked { raw, writes })
+}
+
+impl Checked<'_> {
+    fn apply(&self, held: &mut Value, sections: &Registry) -> Result<(), SetError> {
+        let before = held.clone();
+
+        for (path, value) in &self.writes {
+            put(held, path, *value);
+        }
+
+        validate(Some(&self.raw), &before, held, sections)
     }
+}
 
+/// Whether [`save_settings`] would take `changes`. Writes nothing.
+///
+/// # Errors
+/// As [`save_settings`].
+pub fn check_settings(
+    root_config: &Path,
+    sections: &Registry,
+    changes: &[Change<'_>],
+) -> Result<(), SetError> {
+    let checked = checked_changes(root_config, changes)?;
+    let mut held = read_app_settings(root_config)
+        .map_err(|error| said(&error))?
+        .unwrap_or_else(|| Value::Object(Map::new()));
+
+    checked.apply(&mut held, sections)
+}
+
+/// Writes all of `changes` to the app file beside `root_config`, atomically. `config.yml` is never written.
+///
+/// # Errors
+/// An unknown key, a key `config.yml` already sets, values that would not load, or a file that cannot be read or
+/// written. Nothing is written then.
+pub fn save_settings(
+    root_config: &Path,
+    sections: &Registry,
+    changes: &[Change<'_>],
+) -> Result<(), SetError> {
+    let checked = checked_changes(root_config, changes)?;
     let file = app_settings_file(root_config);
     let lock = file.with_extension("lock");
 
@@ -339,16 +402,24 @@ pub fn save_setting(
         (&lock, LockPolicy::default()),
         &SystemPace,
         || Value::Object(Map::new()),
-        |held: &mut Value| {
-            let before = held.clone();
-            put(held, &path, change.value);
-            validate(Some(&raw), &before, held, sections)
-        },
+        |held: &mut Value| checked.apply(held, sections),
     )
     .map_err(|error| match error {
         UpdateError::Aborted(refused) => refused,
         UpdateError::Fs(fault) => format!("{}: {fault}", file.display()).into(),
     })
+}
+
+/// [`save_settings`] for one change.
+///
+/// # Errors
+/// As [`save_settings`].
+pub fn save_setting(
+    root_config: &Path,
+    sections: &Registry,
+    change: Change<'_>,
+) -> Result<(), SetError> {
+    save_settings(root_config, sections, &[change])
 }
 
 #[cfg(test)]

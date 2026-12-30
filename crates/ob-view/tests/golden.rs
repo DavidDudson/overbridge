@@ -114,6 +114,9 @@ fn every_input_builds_the_model_the_typescript_builder_made() -> Result<(), Stri
             "gui-releases" => build(&input, &file, |index: ob_view::releases::Input| {
                 ob_view::releases::releases(index)
             }),
+            "gui-settings" => build(&input, &file, |index: ob_view::settings_view::Input| {
+                ob_view::settings_view::settings(index)
+            }),
             "gui-finished" => build(&input, &file, |index: finished::ListInput| {
                 finished::list(&index)
             }),

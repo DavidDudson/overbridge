@@ -12,7 +12,7 @@ use hyper::{HeaderMap, Response};
 use ob_action::{DiffView, EditedFile, Edits, FindingSeverity, HeldMark, Scope};
 use ob_cli::Env;
 use ob_cli::diff_settings::settings_for;
-use ob_findings::held::{Read, Severity, read_held};
+use ob_findings::held::{Held, Read, Severity, read_held};
 use ob_proto::gui::{DiffNotes, Risk};
 use ob_proto::wire;
 use ob_worktree::{DiffHost, Failure, Git as _, RepoTrees, SystemGit};
@@ -64,7 +64,11 @@ impl DiffHandle {
         let host = DiffHost::new(root.clone(), SystemGit::new(GIT_LIMIT), 0)
             .with_context(context_of(root.clone()))
             .with_held(move |ws| held_marks(&held_root, ws))
-            .with_risks(move |ws| risk_marks(&risk_root, ws));
+            .with_risks(move |ws| {
+                let mut risks = risk_marks(&risk_root, ws);
+                risks.extend(held_changes(&risk_root, ws));
+                risks
+            });
         Self {
             host: Arc::new(host),
             root,
@@ -256,13 +260,14 @@ fn current_risks(
         .collect()
 }
 
-/// The findings held for `ws`, on the repo folder their PR is from.
-fn held_marks(root: &Path, ws: &str) -> Vec<HeldMark> {
+/// The review held for `ws`, the repo folder its PR is from and whether the checkout left its commit.
+/// None when nothing in it would be drawn on a diff.
+fn held_on(root: &Path, ws: &str) -> Option<(Held, String, bool)> {
     let Read::Held(held) = read_held(&crate::files::meta_dir(root), ws) else {
-        return Vec::new();
+        return None;
     };
-    if held.findings.is_empty() {
-        return Vec::new();
+    if held.findings.is_empty() && held.changes.is_empty() {
+        return None;
     }
     let git = SystemGit::new(GIT_LIMIT);
     let ask = |dir: &Path, args: &[&str]| {
@@ -275,6 +280,31 @@ fn held_marks(root: &Path, ws: &str) -> Vec<HeldMark> {
         !held.head.is_empty() && ask(dir, &["rev-parse", "HEAD"]).as_ref() != Some(&held.head)
     });
     let name = repo.map_or_default(|(name, _)| name);
+
+    Some((*held, name, stale))
+}
+
+/// The key changes held for `ws`. A stale one keeps its file and reason, not its lines.
+fn held_changes(root: &Path, ws: &str) -> Vec<Risk> {
+    let Some((held, repo, stale)) = held_on(root, ws) else {
+        return Vec::new();
+    };
+    held.changes
+        .into_iter()
+        .map(|change| Risk {
+            repo: repo.clone(),
+            file: change.file,
+            lines: change.lines.filter(|_| !stale),
+            why: change.why,
+        })
+        .collect()
+}
+
+/// The findings held for `ws`, on the repo folder their PR is from.
+fn held_marks(root: &Path, ws: &str) -> Vec<HeldMark> {
+    let Some((held, name, stale)) = held_on(root, ws) else {
+        return Vec::new();
+    };
     held.findings
         .into_iter()
         .map(|found| HeldMark {
@@ -460,11 +490,21 @@ mod tests {
         std::fs::create_dir_all(&held).expect("held dir");
         std::fs::write(
             held.join("w.json"),
-            r#"{"slug":"o/app","pr":1,"head":"abc","findings":[{"id":0,"severity":"nit","file":"a.rs","line":3,"summary":"s","keep":true}]}"#,
+            r#"{"slug":"o/app","pr":1,"head":"abc","changes":[{"file":"b.rs","lines":[2,5],"why":"w"}],"findings":[{"id":0,"severity":"nit","file":"a.rs","line":3,"summary":"s","keep":true}]}"#,
         )
         .expect("held file");
 
         let marks = held_marks(root.path(), "w");
+        // the checkout left the held commit, so its lines no longer count
+        assert_eq!(
+            held_changes(root.path(), "w"),
+            [Risk {
+                repo: "app".to_owned(),
+                file: "b.rs".to_owned(),
+                lines: None,
+                why: "w".to_owned(),
+            }]
+        );
 
         assert_eq!(
             marks,

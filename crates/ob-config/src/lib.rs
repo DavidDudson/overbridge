@@ -31,12 +31,13 @@ mod schema;
 mod sections;
 mod sections_docs;
 mod set;
+mod settings;
 mod validate;
 mod window_keys;
 
 pub use app_settings::{
-    APP_SETTINGS_FILE, Change, Origin, Setting, app_settings_file, read_app_settings,
-    read_root_text, save_setting, setting_origin,
+    APP_SETTINGS_FILE, Change, Origin, Setting, app_settings_file, check_settings,
+    read_app_settings, read_root_text, save_setting, save_settings, setting_origin,
 };
 pub use approvals::{APPROVAL_KINDS, Approvals};
 pub use bindings::{binding_conflicts, key_owner, new_conflicts};
@@ -59,6 +60,9 @@ pub use sections::{
 };
 pub use sections_docs::{example_yaml, reference_markdown};
 pub use set::{SetError, parse_config_value, render_value, set_yaml_value};
+pub use settings::{
+    RepoOverrides, SettingChange, SettingEntry, SettingSource, SettingsReport, read_settings,
+};
 pub use window_keys::is_window_chord;
 
 use std::path::Path;

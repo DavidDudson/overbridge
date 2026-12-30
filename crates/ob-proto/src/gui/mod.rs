@@ -22,11 +22,13 @@ mod item_status;
 pub mod perf;
 mod releases;
 mod scope;
+mod settings;
 mod severity;
 pub mod ws_checks;
 
 pub use artifacts::{
-    ArtifactCategory, ArtifactKind, ArtifactLine, ArtifactRow, Artifacts, artifact_lines,
+    ArtifactCategory, ArtifactKind, ArtifactLine, ArtifactProblem, ArtifactRow, Artifacts,
+    artifact_lines,
 };
 pub use automation::{Automation, AutomationOutcome, AutomationRow};
 pub use figure::Figure;
@@ -35,6 +37,7 @@ pub use hunk::{HunkIndex, Inseparable, Side, files_of, patch_path, within};
 pub use item_status::{ArchivedItemStatus, ItemStatus, ItemStatusResolver};
 pub use releases::{Release, Releases};
 pub use scope::Scope;
+pub use settings::{ConfigSetting, ConfigSettings, ConfigSource, RepoConfig};
 pub use severity::{ArchivedFindingSeverity, FindingSeverity, FindingSeverityResolver};
 
 wire_enum! {
@@ -2938,7 +2941,20 @@ pub struct HeldFindings {
     pub checked: Vec<HeldCheck>,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub skim: String,
+    /// The key changes, most important first.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub changes: Vec<HeldChange>,
     pub findings: Vec<HeldFinding>,
+}
+
+/// A key change of the reviewed PR.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct HeldChange {
+    pub file: String,
+    /// First and last line on the new side.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lines: Option<(u64, u64)>,
+    pub why: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]

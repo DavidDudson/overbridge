@@ -10,6 +10,7 @@ use ob_proto::gui::{
 };
 
 use crate::armada_card::Sources;
+use crate::armada_panels::ArmadaPanels;
 use crate::armada_summary::{self, SummaryView};
 use crate::call::{
     ActionCall, armada_focus_call, armada_pause_call, armada_priority_call, armada_retry_call,
@@ -395,6 +396,9 @@ pub struct ArmadaPane {
     selected: Option<String>,
     show_done: bool,
     graph_view: GraphView,
+    panels: ArmadaPanels,
+    /// The divider moved and is not yet saved.
+    resizing: bool,
     call: Option<ActionCall>,
     open: Option<Goto>,
     refused: Option<String>,
@@ -631,6 +635,30 @@ impl ArmadaPane {
         let items: Vec<&ArmadaItem> = self.shown(armada).collect();
 
         Some(graph(armada, &items, &sources))
+    }
+
+    #[must_use]
+    pub const fn panels(&self) -> ArmadaPanels {
+        self.panels
+    }
+
+    pub const fn set_panels(&mut self, panels: ArmadaPanels) {
+        self.panels = panels;
+    }
+
+    pub const fn resize_panels(&mut self, share: f32) {
+        self.panels = self.panels.resized(share);
+        self.resizing = true;
+    }
+
+    #[must_use]
+    pub const fn resizing(&self) -> bool {
+        self.resizing
+    }
+
+    /// Ends a drag of the divider. Returns whether one moved it.
+    pub const fn settle_resize(&mut self) -> bool {
+        std::mem::replace(&mut self.resizing, false)
     }
 
     #[must_use]

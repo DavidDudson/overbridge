@@ -257,6 +257,11 @@ const RAW_PRESSES: &[(&str, usize, &str)] = &[
         "pins on mouse down and records there",
     ),
     (
+        "ob-gui/src/armada_screen.rs",
+        1,
+        "a divider records only its double click",
+    ),
+    (
         "ob-gui/src/browser_host.rs",
         2,
         "forwards the pointer to the web page, which is not a control of the window",
@@ -1961,8 +1966,8 @@ const CI_JOBS: &str = r#"
 #[case::critical_path_is_execution_of_the_chain("/workflows/0/critical_path/p50", "5.5")]
 #[case::half_the_finished_runs_are_red("/workflows/0/red_rate", "0.5")]
 #[case::skipped_and_carried_over_jobs_are_left_out("/sample/jobs", "6")]
-#[case::macos_minutes_round_up_times_ten("/workflows/0/billed_minutes", "59")]
-#[case::billed_minutes_per_pr("/per_pr/billed_minutes/p90", "51")]
+#[case::each_job_rounds_up_to_a_minute("/workflows/0/billed_minutes", "14")]
+#[case::billed_minutes_per_pr("/per_pr/billed_minutes/p90", "8")]
 #[case::failure_names_its_step("/failures/0/step", "\"cargo test\"")]
 #[case::lone_failure("/failures/0/sole", "1")]
 #[case::passed_on_the_same_commit("/failures/0/flaky", "1")]

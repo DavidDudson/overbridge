@@ -264,6 +264,51 @@
       "positionals": [
         {
           "name": "id",
+          "description": "Triage task id",
+          "required": true,
+          "numeric": true,
+          "example": 1
+        },
+        {
+          "name": "comment",
+          "description": "The comment's id, from task ls",
+          "required": true,
+          "example": "PRRC_kwDOa1"
+        },
+        {
+          "name": "verdict",
+          "description": "fix or decline",
+          "required": true,
+          "example": "fix"
+        }
+      ],
+      "flags": [
+        {
+          "name": "title",
+          "description": "The fix task's title; with fix only",
+          "type": "string",
+          "example": "fix: cap the retry per PR"
+        },
+        {
+          "name": "note",
+          "description": "Why it is left; required with decline",
+          "type": "string",
+          "example": "Intended: the cap is per PR"
+        }
+      ],
+      "readOnly": false,
+      "scope": "workspace",
+      "tool": "task_triage",
+      "cli": [
+        "task",
+        "triage"
+      ],
+      "description": "Record the outcome of one review comment on a triage task. fix adds a linked task and prints its id."
+    },
+    {
+      "positionals": [
+        {
+          "name": "id",
           "description": "Task id",
           "required": true,
           "numeric": true,
@@ -282,6 +327,12 @@
           "description": "Why; required for anything but done",
           "type": "string",
           "example": "Covered by task 2"
+        },
+        {
+          "name": "commit",
+          "description": "The commit that met a review comment; required to finish its fix task",
+          "type": "string",
+          "example": "1a2b3c4"
         }
       ],
       "readOnly": false,
@@ -1385,7 +1436,7 @@
         "local-review",
         "risk"
       ],
-      "description": "After local_review_ready, mark one of the riskiest chunks of the branch diff (the core of the change), so the user's local review starts there. One call per chunk, a few per review at most."
+      "description": "After local_review_ready, mark one of the riskiest chunks of the branch diff (the core of the change), so the user's local review starts there. The window lists these as the key changes in the order marked, so mark the most important first. One call per chunk, a few per review at most."
     },
     {
       "positionals": [],

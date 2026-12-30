@@ -3,7 +3,10 @@
 use std::collections::HashMap;
 use std::time::Duration;
 
-use gpui::{AnyElement, Context, IntoElement as _, ParentElement as _, Styled as _, div, px, rgb};
+use gpui::{
+    AnyElement, Context, InteractiveElement as _, IntoElement as _, ParentElement as _,
+    Styled as _, div, px, rgb,
+};
 use ob_gui_api::Token;
 use ob_gui_api::control_ids::AGENT_START;
 use ob_gui_api::metrics::space;
@@ -79,7 +82,7 @@ pub(super) fn empty_pane(shell: &Shell, ws: &str, cx: &Context<'_, Shell>) -> An
                 .text_color(colour(Token::StatusFailed))
                 .child(why.to_owned())
         }))
-        .children(button)
+        .children(button.map(|button| div().debug_selector(|| "start-agent".into()).child(button)))
         .into_any_element()
 }
 

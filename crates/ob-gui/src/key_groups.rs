@@ -38,6 +38,7 @@ pub(crate) enum Place {
     Proposals,
     Composer,
     Artifacts,
+    Findings,
     Browser,
 }
 
@@ -355,6 +356,20 @@ const ARTIFACTS: &[Row] = &[
     row(&["F"], "Full: only a small bar stays"),
 ];
 
+const FINDINGS: &[Row] = &[
+    DOWN,
+    UP,
+    row(&["g"], "First finding"),
+    row(&["G"], "Last finding"),
+    row(&["<"], "Sort by the column to the left"),
+    row(&[">"], "Sort by the column to the right"),
+    row(&["S"], "Reverse the sort"),
+    row(&[" "], "Keep or drop the finding"),
+    row(&["a"], "Keep or drop all"),
+    row(&["enter"], "Show its lines in the diff"),
+    row(&["escape"], "Back to the agent"),
+];
+
 pub(crate) const ANSWER: &str = "1";
 const COMPOSER: &[Row] = &[
     row(&["enter"], "Send"),
@@ -379,7 +394,7 @@ const CHANGELOG: &[Row] = &[
 ];
 
 /// Listed after the window's own groups.
-const PANES: [(Place, &str, &[Row]); 21] = [
+const PANES: [(Place, &str, &[Row]); 22] = [
     (Place::Work, "Work", WORK),
     (Place::Reviews, "Reviews", REVIEWS),
     (Place::Finish, "Finish review", FINISH),
@@ -400,6 +415,7 @@ const PANES: [(Place, &str, &[Row]); 21] = [
     (Place::Proposals, "Proposals", PROPOSALS),
     (Place::Composer, "Chat composer", COMPOSER),
     (Place::Artifacts, "Artifacts", ARTIFACTS),
+    (Place::Findings, "Findings", FINDINGS),
     (Place::Browser, "Browser", BROWSER),
 ];
 
@@ -479,6 +495,11 @@ fn window(leader: Option<&str>) -> Group {
             TOGGLE_BROWSER_COMMAND,
             format!("{} {TOGGLE_BROWSER_KEY}", key_label(leader)),
             "Show or hide the browser",
+        ));
+        rows.push(binding(
+            "browser-stop",
+            "esc".to_owned(),
+            "Take the browser back from the agent, with its page focused",
         ));
         rows.push(binding(
             TOGGLE_SIDEBAR_COMMAND,
@@ -616,8 +637,9 @@ mod tests {
     use ob_gui_diff::ReviewPane;
     use ob_gui_diff_gpui::command;
     use ob_gui_views::{
-        ArmadaPane, ChangelogPane, ChecksPane, Fetch, FetchError, FinishedPane, HeldPane, PerfPane,
-        PerfView, ProposalsPane, PrsPane, RequestsPane, TopPane, TurnsPane, WorkView, WorklistPane,
+        ArmadaPane, ChangelogPane, ChecksPane, Fetch, FetchError, FindingsPane, FinishedPane,
+        HeldPane, PerfPane, PerfView, ProposalsPane, PrsPane, RequestsPane, TopPane, TurnsPane,
+        WorkView, WorklistPane,
     };
     use pretty_assertions::assert_eq;
 
@@ -678,6 +700,12 @@ mod tests {
             || (key.name == "b" && key.modifiers == Modifiers::NONE)
             || (matches!(key.name.as_str(), "h" | "p") && key.modifiers == Modifiers::NONE)
             || (matches!(key.name.as_str(), "v" | "l") && key.modifiers == Modifiers::SHIFT)
+    }
+
+    fn findings_take(key: &Key) -> bool {
+        let bare = key.modifiers == Modifiers::NONE;
+        bare && matches!(key.name.as_str(), "enter" | "escape")
+            || FindingsPane::default().key(key) == KeyOutcome::Consumed
     }
 
     /// With a comment unsent and picking on, so each key has something to do.
@@ -781,6 +809,7 @@ mod tests {
             ),
             (Place::Repos, taken(true, |_| false)),
             (Place::Artifacts, taken(false, artifacts_take)),
+            (Place::Findings, taken(false, findings_take)),
             (Place::Browser, taken(false, browser_takes)),
             (Place::Audit, taken(true, |_| false)),
             (
@@ -881,9 +910,9 @@ mod tests {
         let from_window = titles(Place::Window);
         let from_diff = titles(Place::Diff);
 
-        assert_eq!(from_window.len(), 24);
+        assert_eq!(from_window.len(), 25);
         assert_eq!(from_diff[..3], ["Diff", "Screens", "Panes and tabs"]);
-        assert_eq!(from_diff.len(), 24);
+        assert_eq!(from_diff.len(), 25);
     }
 
     #[test]
