@@ -17,7 +17,7 @@ use crate::{ROOT_CONFIG_FILE, load_root_layers, parse_yaml};
 /// Top-level keys that group other keys and are not settings themselves.
 const GROUPS: [&str; 2] = ["owners", "repos"];
 /// Keys outside every section that the daemon reads only when it starts.
-const AT_START: [&str; 2] = ["perf.live-export", "webhook"];
+const AT_START: [&str; 2] = ["perf.live-export", "watch.webhooks"];
 
 /// As `leaves`, but a map with a dot in a key stays whole: a dotted change key could not name its entries.
 fn settable<'a>(value: &'a Value, path: &str, out: &mut Vec<(String, &'a Value)>) {

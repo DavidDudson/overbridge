@@ -150,7 +150,9 @@ fn a_batch_writes_and_resets_together_and_a_check_writes_nothing() -> Fallible {
 fn a_map_with_dotted_names_is_one_entry_and_startup_keys_say_restart() -> Fallible {
     let root = Root::new(
         "",
-        Some(r#"{"warm":{"my.app":["make"]},"perf":{"live-export":false}}"#),
+        Some(
+            r#"{"warm":{"my.app":["make"]},"perf":{"live-export":false},"watch":{"webhooks":{"port":9000}}}"#,
+        ),
     )?;
 
     let report = read_settings(&root.config(), &Registry::default(), &|_| None)?;
@@ -165,6 +167,7 @@ fn a_map_with_dotted_names_is_one_entry_and_startup_keys_say_restart() -> Fallib
         [
             ("warm", r#"{"my.app":["make"]}"#.to_owned(), false),
             ("perf.live-export", "false".to_owned(), true),
+            ("watch.webhooks.port", "9000".to_owned(), true),
         ]
     );
 
