@@ -333,10 +333,12 @@ fn review_plans() -> Res<()> {
         };
         let state: State = de(&input["state"])?;
         let config: ReviewEnvConfig = de(&input["config"])?;
+        let silenced: Option<BTreeSet<String>> = de(&input["silenced"])?;
         let tick = ReviewTick {
             config: &config,
             state: &state,
             rows: None,
+            silenced: &silenced.unwrap_or_default(),
             now: NOW,
         };
         let got = review_plan(&read, &tick, repo_of, &|_| true);
@@ -348,6 +350,11 @@ fn review_plans() -> Res<()> {
         assert_eq!(open_view(&got.open), json!(want_open), "{}", case["name"]);
         assert_eq!(json!(got.refresh), want["refresh"], "{}", case["name"]);
         assert_eq!(json!(got.finish), want["finish"], "{}", case["name"]);
+        for (key, got) in [("silenced", got.silenced), ("forget", got.forget)] {
+            let want = want.get(key).cloned().unwrap_or_else(|| json!([]));
+
+            assert_eq!(json!(got), want, "{}", case["name"]);
+        }
     }
     Ok(())
 }
@@ -401,6 +408,12 @@ impl ReviewPort for Env {
             .filter(|review| ws.ends_with(review.as_str()))
             .map(|_| "has unpushed work".to_owned()))
     }
+    fn forget(&self, keys: &[String]) -> Result<(), PortError> {
+        self.calls
+            .borrow_mut()
+            .push(format!("forget {}", keys.join(" ")));
+        Ok(())
+    }
     fn focused(&self) -> Option<String> {
         self.focused.clone()
     }
@@ -433,6 +446,7 @@ fn review_ticks() -> Res<()> {
             config: &config,
             state: &state,
             rows: read.as_ref(),
+            silenced: &BTreeSet::new(),
             now: NOW,
         };
         let got = review_tick(&tick, repo_of, &|_| true, &env);

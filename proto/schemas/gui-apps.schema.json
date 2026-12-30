@@ -1,5 +1,30 @@
 {
   "$defs": {
+    "AppBrowser": {
+      "description": "How the GUI's browser pane treats a repo.",
+      "properties": {
+        "auto": {
+          "description": "`browser.mode: auto`: a ready app opens the pane.",
+          "type": "boolean"
+        },
+        "idleCloseMinutes": {
+          "description": "0 keeps a hidden browser.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "off": {
+          "description": "`browser.mode: off`: there is no pane.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "auto",
+        "off",
+        "idleCloseMinutes"
+      ],
+      "type": "object"
+    },
     "AppProblem": {
       "description": "A checkout whose apps cannot be read, and why.",
       "properties": {
@@ -131,6 +156,26 @@
       ],
       "type": "string"
     },
+    "CheckoutBrowser": {
+      "description": "One checkout's `browser` settings.",
+      "properties": {
+        "browser": {
+          "$ref": "#/$defs/AppBrowser"
+        },
+        "repo": {
+          "type": "string"
+        },
+        "workspace": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "workspace",
+        "repo",
+        "browser"
+      ],
+      "type": "object"
+    },
     "LeftOver": {
       "examples": [
         "gone",
@@ -153,6 +198,17 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "description": "`GET /view/apps`: the apps of every workspace and Explore checkout.",
   "properties": {
+    "browserDrive": {
+      "description": "The root's `guard.browser-mcp`: the window shares its browser with an agent.",
+      "type": "boolean"
+    },
+    "browsers": {
+      "description": "The checkouts whose `browser` settings are not the defaults, with or without apps.",
+      "items": {
+        "$ref": "#/$defs/CheckoutBrowser"
+      },
+      "type": "array"
+    },
     "problems": {
       "items": {
         "$ref": "#/$defs/AppProblem"

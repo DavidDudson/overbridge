@@ -41,7 +41,11 @@ const COMMON: [Step; 2] = [
     },
 ];
 
-const DEMO: [Step; 4] = [
+const DEMO: [Step; 5] = [
+    Step {
+        on: On::Action("pending-comment"),
+        run: drafted,
+    },
     Step {
         on: On::Action("start"),
         run: start,
@@ -60,12 +64,60 @@ const DEMO: [Step; 4] = [
     },
 ];
 
+/// The saved draft comes back as a pending thread on its line.
+fn drafted(table: &Table, args: &Value) -> Changes {
+    let path = "/view/pr-threads";
+    let added = view(table, path).and_then(|mut threads| {
+        let body = args.get("body")?;
+        threads.get_mut("threads")?.as_array_mut()?.push(json!({
+            "id": "PRRT_draft", "path": args.get("file")?, "line": args.get("line")?,
+            "old": false, "resolved": false, "outdated": false,
+            "comments": [{"author": "you", "bot": false, "at": "2026-12-01T10:00:00Z",
+                          "body": body, "id": "PRRC_draft", "pending": true}],
+        }));
+        Some(vec![(path.to_owned(), threads)])
+    });
+    added.unwrap_or_default()
+}
+
+const STUCK: [Step; 1] = [Step {
+    on: On::Action("inbox-retry"),
+    run: retried,
+}];
+
+/// The message is back in line, so it no longer reads as given up.
+fn retried(table: &Table, args: &Value) -> Changes {
+    let Some(ws) = args.get("workspace").and_then(Value::as_str) else {
+        return Vec::new();
+    };
+    let path = format!("/view/inbox/{ws}");
+    let id = field(args, "id");
+    let Some(mut inbox) = view(table, &path) else {
+        return Vec::new();
+    };
+    let stuck = inbox
+        .get_mut("events")
+        .and_then(Value::as_array_mut)
+        .into_iter()
+        .flatten()
+        .find(|event| {
+            event.get("id") == Some(&id) && event.get("stuck") == Some(&Value::Bool(true))
+        })
+        .and_then(Value::as_object_mut);
+    let Some(event) = stuck else {
+        return Vec::new();
+    };
+    event.insert("stuck".to_owned(), Value::Bool(false));
+
+    vec![(path, inbox)]
+}
+
 /// The views `on` replaces under `scenario`.
 pub(crate) fn changes(scenario: Scenario, table: &Table, on: On<'_>, args: &Value) -> Changes {
-    let own: &[Step] = if scenario == Scenario::Demo {
-        &DEMO
-    } else {
-        &[]
+    let own: &[Step] = match (scenario == Scenario::Demo, scenario == Scenario::Stuck) {
+        (true, _) => &DEMO,
+        (_, true) => &STUCK,
+        _ => &[],
     };
 
     own.iter()
@@ -316,8 +368,8 @@ fn row_with_pr(table: &Table, repo: &str, item: &str, number: u64, url: &str) ->
 #[cfg(test)]
 mod tests {
     use ob_proto::gui::{
-        Agent, Armadas, Artifacts, DiffView, LocalWork, Prs, Requests, Sidebar, Top, TopMenu,
-        Turns, Worklist,
+        Agent, Armadas, Artifacts, DiffView, Inbox, LocalWork, PrThreads, Prs, Requests, Sidebar,
+        Top, TopMenu, Turns, Worklist,
     };
     use pretty_assertions::assert_eq;
     use serde::de::DeserializeOwned;
@@ -342,7 +394,9 @@ mod tests {
             Some("agent") => parse::<Agent>(body),
             Some("local") => parse::<LocalWork>(body),
             Some("menu") => parse::<TopMenu>(body),
+            Some("inbox") => parse::<Inbox>(body),
             Some("diff") => parse::<DiffView>(body),
+            Some("pr-threads") => parse::<PrThreads>(body),
             _ => Err(serde::de::Error::custom("no model for this path")),
         }
     }
@@ -385,6 +439,33 @@ mod tests {
             json!({"id": "11111111111111111111111111111111", "digest": "d1"}),
             json!({"id": "33333333333333333333333333333333", "digest": "d3"}),
         ]
+    }
+
+    #[test]
+    fn a_retry_puts_the_given_up_message_back_in_line_once() {
+        let mut table = data::table(Scenario::Stuck);
+        let args = json!({"workspace": "ws1", "id": "check-1"});
+
+        let pressed = [(), ()].map(|()| {
+            apply_as(
+                Scenario::Stuck,
+                &mut table,
+                On::Action("inbox-retry"),
+                &args,
+            )
+        });
+
+        assert_eq!(pressed, [vec!["/view/inbox/ws1".to_owned()], Vec::new()]);
+    }
+
+    #[test]
+    fn a_saved_draft_replaces_the_threads_with_a_valid_view() {
+        let mut table = data::table(Scenario::Demo);
+        let args = json!({"file": "src/planner/retry.rs", "line": 19, "body": "Why?"});
+
+        let replaced = apply(&mut table, On::Action("pending-comment"), &args);
+
+        assert_eq!(replaced, ["/view/pr-threads"]);
     }
 
     #[test]

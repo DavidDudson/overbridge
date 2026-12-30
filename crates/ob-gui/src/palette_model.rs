@@ -24,6 +24,7 @@ pub(crate) const NO_WORKSPACE: &str = "no workspace is open";
 pub(crate) enum Choice {
     NewWorkspace,
     NewAdminWorkspace,
+    Screensaver,
     /// A key of the window or of the pane that has the keyboard.
     Key(String),
     /// A workspace list key, wherever the keyboard is.
@@ -222,6 +223,13 @@ impl Builder {
         }
     }
 
+    fn screensaver(&mut self) {
+        let id = "screensaver".to_owned();
+        self.actions
+            .push(entry(&id, "Start screensaver", None, None));
+        self.choices.insert(id, Choice::Screensaver);
+    }
+
     fn armadas(&mut self, armadas: &[(&str, bool)], server: Server) {
         let reason = (server == Server::Disconnected).then(|| DOWN.to_owned());
         for &(name, pause) in armadas {
@@ -319,6 +327,7 @@ pub(crate) fn model(state: &State<'_>) -> Model {
         builder.sidebar_without_chord();
     }
     builder.new_workspace(state.server);
+    builder.screensaver();
     builder.armadas(state.armadas, state.server);
     builder.header(state.header, state.leader);
     builder.more(state.more, state.leader, state.buttons);
@@ -679,6 +688,7 @@ mod tests {
                 | Choice::More(_)
                 | Choice::NewWorkspace
                 | Choice::NewAdminWorkspace
+                | Choice::Screensaver
                 | Choice::PauseArmada { .. } => None,
             })
             .filter(|key| {

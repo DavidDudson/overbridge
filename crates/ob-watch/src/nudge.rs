@@ -78,7 +78,48 @@ pub fn record_sent(rec: Option<&NudgeRecord>, hash: &str, now_iso: &str) -> Nudg
         flagged: None,
         failed_at: None,
         prs: None,
+        about: None,
         extra: ob_proto::Extra::new(),
+    }
+}
+
+/// What a nudge is called in the inbox and why it was sent.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct NudgeLabel {
+    pub summary: String,
+    pub why: String,
+}
+
+/// What the needs of a unit are about, each said once, bottom layer first.
+#[must_use]
+pub fn nudge_about(layers: &[NudgeLayer]) -> String {
+    let mut seen = BTreeSet::new();
+
+    layers
+        .iter()
+        .flat_map(|layer| &layer.needs)
+        .map(Need::about)
+        .filter(|about| seen.insert(about.clone()))
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+/// The label of the `number`th of `most` nudges.
+#[must_use]
+pub fn nudge_label(layers: &[NudgeLayer], number: u64, most: u64) -> NudgeLabel {
+    let needed: Vec<String> = layers
+        .iter()
+        .filter(|layer| !layer.needs.is_empty())
+        .map(|layer| {
+            let needs: Vec<&str> = layer.needs.iter().map(|need| need.text.as_str()).collect();
+
+            format!("#{} still needed {}", layer.pr, needs.join("; "))
+        })
+        .collect();
+
+    NudgeLabel {
+        summary: format!("Nudge {number} of {most}: {}", nudge_about(layers)),
+        why: format!("It was at rest, and {}", needed.join(". ")),
     }
 }
 
@@ -259,6 +300,27 @@ mod tests {
     use rstest::rstest;
 
     const NOW: u64 = 1_797_330_615_000; // 2026-12-15T10:30:15Z
+
+    #[test]
+    fn a_nudge_is_labelled_by_its_number_and_what_it_is_about() {
+        let red = |pr: u64| NudgeLayer {
+            pr,
+            url: String::new(),
+            needs: vec![Need {
+                kind: NeedKind::Ci,
+                key: "ci:auth-tests,lint".into(),
+                text: "failing checks: auth-tests, lint".into(),
+            }],
+        };
+
+        assert_eq!(
+            nudge_label(&[red(7), red(8)], 2, 3),
+            NudgeLabel {
+                summary: "Nudge 2 of 3: auth-tests, lint".into(),
+                why: "It was at rest, and #7 still needed failing checks: auth-tests, lint. #8 still needed failing checks: auth-tests, lint".into(),
+            }
+        );
+    }
     const SETTINGS: NudgeSettings = NudgeSettings {
         cooldown_minutes: 30,
         max_nudges: 3,
@@ -272,6 +334,7 @@ mod tests {
             flagged: None,
             failed_at: failed.map(str::to_owned),
             prs: None,
+            about: None,
             extra: ob_proto::Extra::new(),
         }
     }

@@ -21,8 +21,32 @@ pub(crate) struct Message {
     /// Sender, age and delivery, in that order.
     pub(crate) line: String,
     pub(crate) open: bool,
-    /// The body, how it arrived and the report file.
+    /// The body, why it was sent, how it arrived and the report file.
     pub(crate) detail: Vec<String>,
+    /// The ink of `line`.
+    pub(crate) line_ink: Token,
+    /// Delivery gave up on it, so a person may send it again.
+    pub(crate) again: bool,
+    pub(crate) turn: Handled,
+}
+
+/// Where a press on a message can take the user.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Handled {
+    /// Nobody has read it.
+    NotYet,
+    /// Read, with no turn recorded for it.
+    Unrecorded,
+    /// The start of the turn that read it.
+    In(u64),
+}
+
+const fn handled(event: &InboxRow) -> Handled {
+    match (event.read, event.turn_at) {
+        (false, _) => Handled::NotYet,
+        (true, None) => Handled::Unrecorded,
+        (true, Some(at)) => Handled::In(at),
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -126,16 +150,22 @@ pub(crate) fn watch_line(
     let Some(read) = menu else {
         return still("Reading\u{2026}");
     };
-    let watch = read
-        .as_ref()
-        .ok()
-        .and_then(|menu| lead_pr(header, menu))
-        .and_then(|(_, offered)| offered.watch);
+    let offered = read.as_ref().ok().and_then(|menu| lead_pr(header, menu));
+    let watch = offered.and_then(|(_, offered)| offered.watch);
+    let flagged = offered.and_then(|(_, offered)| offered.flagged.as_ref());
     let layer = lead.layer.map_or_else(String::new, |layer| {
         format!(" (layer {} of {})", layer.number, layer.of)
     });
     let name = format!("#{}{layer}", lead.number);
     let (words, ink) = match watch {
+        Some(TopWatch::Stuck) if let Some(flagged) = flagged => (
+            format!(
+                "Stopped after {} nudges about {}",
+                flagged.nudges,
+                clean(&flagged.about)
+            ),
+            Token::StatusFailed,
+        ),
         Some(TopWatch::Watching | TopWatch::Stuck) => (format!("Watching {name}"), Token::InkMuted),
         Some(TopWatch::Paused) => (
             format!("Watching {name} is paused."),
@@ -237,7 +267,18 @@ fn message(event: &InboxRow, chosen: &BTreeMap<String, bool>, now_ms: u64) -> Me
         summary: clean(&event.summary),
         line: line.join(" · "),
         open: chosen.get(&event.id).copied().unwrap_or(!event.read),
-        detail: body.chain([arrived]).chain(report).collect(),
+        detail: body
+            .chain(event.why.as_deref().map(clean))
+            .chain([arrived])
+            .chain(report)
+            .collect(),
+        line_ink: if event.stuck {
+            Token::StatusFailed
+        } else {
+            Token::InkMuted
+        },
+        again: event.stuck,
+        turn: handled(event),
     }
 }
 

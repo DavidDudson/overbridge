@@ -77,9 +77,39 @@ GUI_SHOT_STEPS=hover.steps .github/scripts/gui-shot.sh full target/gui-shots/hov
 | `type text` | types the rest of the line |
 | `key ctrl+shift+p` | presses a chord: `ctrl`, `shift`, `alt`, `logo`, then an XKB key name such as `Return` |
 | `shot name` | writes `name.png` beside the output picture |
+| `wait N` | holds the picture for `N` milliseconds, so a viewer can read it |
 
 A line that starts with `#` is a comment. Each step ends once the window has stopped drawing. A `move` or `drag` also waits long enough for a hover popover to open. A focused text field redraws as its cursor blinks, so a step that does nothing there can still pass. A click, drag, scroll, text or key
 step that draws nothing fails the run after 10 seconds, and names its line.
+
+## Record a flow
+
+A flow file under `test/gui-flows` is a step file with a scenario and a window size at the top:
+
+```text
+scenario full
+size 1280x720
+
+move 420 18
+click
+wait 800
+```
+
+```sh
+just gui-record tour      # test/gui-flows/tour.flow
+```
+
+It writes three files under `target/gui-flows/`: `tour.mp4` (H.264, which the site plays), `tour.gif` and `tour.png` (the poster, the last frame). The window runs headless on lavapipe from the stub only, so it needs no GPU or display.
+
+| header line | default | does |
+|---|---|---|
+| `scenario NAME` | required | the stub scenario |
+| `size WxH` | required | the window size, both even |
+| `gif-fps N` | 10 | the GIF's frame rate |
+| `gif-width N` | 800 | the GIF's width in pixels |
+| `gif-max-bytes N` | 5242880 (5 MiB) | the GIF's size limit; the command fails over it |
+
+A step that fails fails the command, names the step's line and text, and keeps the last frame as `tour-failed.png`.
 
 ## Limits
 

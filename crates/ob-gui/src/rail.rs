@@ -15,12 +15,13 @@ use crate::click_log::Press as _;
 use crate::controls::clickable::Clickable as _;
 use crate::count_badge::count_badge;
 use crate::lucide::Lucide;
+use crate::overlays::context_menu::ContextMenu;
 use crate::overlays::tooltip::Tooltip;
 use crate::sidebar::{Badge, rail};
 use crate::state_glyph::StateGlyph;
 use crate::state_plate::{PlateState, StatePlate};
 use crate::workspace_card::{CardLook, one_line};
-use crate::workspace_list::Pointer;
+use crate::workspace_list::{ArmadaHands, Pointer, armada_menu};
 
 pub(crate) type Pick = Rc<dyn Fn(&str, &mut Window, &mut App)>;
 
@@ -121,12 +122,14 @@ fn count(block: &str, badge: &Badge, theme: &Theme, pick: &Pick) -> impl IntoEle
 /// A click opens the armada's first workspace in list order.
 fn armada_plate(
     head: &ArmadaHead,
-    cards: &[Card],
-    focused: Option<&str>,
+    workspaces: &Workspaces,
     theme: &Theme,
     pick: &Pick,
+    hands: &ArmadaHands,
 ) -> impl IntoElement {
     let pick = Rc::clone(pick);
+    let cards = workspaces.cards();
+    let focused = workspaces.focused();
     let first = cards
         .iter()
         .find(|card| head.members.contains(&card.ws))
@@ -158,10 +161,16 @@ fn armada_plate(
         None => face,
     };
 
-    Tooltip::new(
+    let tip = Tooltip::new(
         SharedString::from(format!("rail-armada-{}", head.name)),
         format!("{}: {}/{} landed", head.name, head.landed, head.total),
         face,
+        theme,
+    );
+    ContextMenu::new(
+        SharedString::from(format!("rail-armada-menu-{}", head.name)),
+        tip,
+        armada_menu(head, hands),
         theme,
     )
 }
@@ -189,7 +198,7 @@ pub(crate) fn plates(
     let heads: Vec<_> = workspaces
         .armadas()
         .iter()
-        .map(|head| armada_plate(head, workspaces.cards(), workspaces.focused(), theme, pick))
+        .map(|head| armada_plate(head, workspaces, theme, pick, &pointer.armada))
         .collect();
     let rule = (!heads.is_empty()).then(|| div().flex_none().w_full().h(px(1.0)).bg(line));
 

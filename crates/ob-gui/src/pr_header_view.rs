@@ -5,8 +5,9 @@ use gpui::{
     StatefulInteractiveElement as _, Styled as _, Window, deferred, div, px,
 };
 use ob_gui_api::control_ids::{
-    APPS_MENU, PR_CHECKS_PIN, PR_COPY_LINK, PR_DETAILS, PR_FAILED_LOG, PR_LOG_CLOSE, PR_LOG_COPY,
-    PR_MERGE, PR_OPEN, PR_REVIEWER, PR_ROW_DRAFT, PR_ROW_MERGE,
+    APPS_MENU, HEADER_BROWSER, PR_CHECKS_PIN, PR_COPY_LINK, PR_DETAILS, PR_FAILED_LOG,
+    PR_LOG_CLOSE, PR_LOG_COPY, PR_MERGE, PR_OPEN, PR_REVIEWER, PR_ROW_DRAFT, PR_ROW_MERGE,
+    TURNS_TOGGLE,
 };
 use ob_gui_api::metrics::{radius, space, text};
 use ob_gui_api::{CiMark, Header, HeaderPr, Theme, Token};
@@ -54,6 +55,10 @@ pub(crate) enum Press {
     Apps,
     CloseApps,
     OverApps(bool),
+    /// Show or hide the workspace's browser.
+    Browser,
+    /// Show or hide the workspace's turns.
+    Turns,
     AppLog(Row),
     App(Row),
     LocalChecks(local_checks_view::Act),
@@ -91,6 +96,10 @@ pub(crate) struct Bar<'a> {
     pub(crate) indicators: [Indicator; 3],
     /// The running and queued checks, and their popover's table while it is open.
     pub(crate) checks: Option<(&'a Strip, Option<&'a Table>)>,
+    /// Whether the browser is on screen; none where it is not offered.
+    pub(crate) browser: Option<bool>,
+    /// Whether the turns are on screen.
+    pub(crate) turns: bool,
     /// The open indicator popover.
     pub(crate) peek: Option<(Kind, &'a Body)>,
 }
@@ -105,7 +114,13 @@ pub(crate) struct AppsBar<'a> {
     pub(crate) note: Option<&'a str>,
 }
 
-fn title_row(header: &Header, bar: Bar<'_>, theme: &Theme, on_press: &OnPress) -> impl IntoElement {
+fn title_row(
+    header: &Header,
+    bar: Bar<'_>,
+    artifacts: Option<AnyElement>,
+    theme: &Theme,
+    on_press: &OnPress,
+) -> impl IntoElement {
     let Bar {
         open,
         merge,
@@ -186,6 +201,9 @@ fn title_row(header: &Header, bar: Bar<'_>, theme: &Theme, on_press: &OnPress) -
                 .map(|(strip, _)| local_checks_view::strip(strip, ROW, theme, &on_check(on_press))),
         )
         .child(marks(bar.indicators, theme, on_press))
+        .child(turns_button(bar.turns, theme, on_press))
+        .children(artifacts)
+        .children(bar.browser.map(|on| browser_button(on, theme, on_press)))
         .children(
             bar.apps
                 .offered
@@ -225,6 +243,30 @@ fn checks_mark(pr: &HeaderPr, theme: &Theme, on_press: &OnPress) -> Option<AnyEl
             .child(mark)
             .into_any_element(),
     )
+}
+
+fn turns_button(on: bool, theme: &Theme, on_press: &OnPress) -> impl IntoElement {
+    let press = Rc::clone(on_press);
+    let button = IconButton::new("header-turns", Lucide::History, "Turns", theme)
+        .on(on)
+        .on_press(TURNS_TOGGLE, move |_, window, cx| {
+            press(Press::Turns, window, cx);
+        });
+
+    div()
+        .flex_none()
+        .debug_selector(|| "header-turns".to_owned())
+        .child(button)
+}
+
+fn browser_button(on: bool, theme: &Theme, on_press: &OnPress) -> impl IntoElement {
+    let press = Rc::clone(on_press);
+
+    IconButton::new("header-browser", Lucide::Globe, "Browser", theme)
+        .on(on)
+        .on_press(HEADER_BROWSER, move |_, window, cx| {
+            press(Press::Browser, window, cx);
+        })
 }
 
 fn apps_button(apps: AppsBar<'_>, theme: &Theme, on_press: &OnPress) -> impl IntoElement {
@@ -509,6 +551,7 @@ fn dropped(panel: impl IntoElement) -> Deferred {
 pub(crate) fn header(
     header: &Header,
     bar: Bar<'_>,
+    artifacts: Option<AnyElement>,
     theme: &Theme,
     on_press: &OnPress,
 ) -> AnyElement {
@@ -585,7 +628,7 @@ pub(crate) fn header(
         .flex_col()
         .border_b_1()
         .border_color(paint(theme, Some(Token::Line)))
-        .child(title_row(header, bar, theme, on_press))
+        .child(title_row(header, bar, artifacts, theme, on_press))
         .children(card)
         .children(popover)
         .children(local)

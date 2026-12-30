@@ -30,6 +30,15 @@
         },
         "resolved": {
           "type": "boolean"
+        },
+        "start_line": {
+          "description": "The first line of a comment on a range.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
         }
       },
       "required": [
@@ -54,6 +63,13 @@
           "type": "string"
         },
         "bot": {
+          "type": "boolean"
+        },
+        "id": {
+          "type": "string"
+        },
+        "pending": {
+          "description": "In the viewer's pending review: only they see it until the review is submitted.",
           "type": "boolean"
         }
       },

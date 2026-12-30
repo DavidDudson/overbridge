@@ -7,6 +7,7 @@
 mod blocker;
 mod cause;
 mod cleanup_mark;
+mod comments;
 mod config;
 mod digest;
 mod entries;
@@ -28,6 +29,10 @@ pub use blocker::{
 };
 pub use cause::{Cause, CauseKind, causes_of_layers, causes_of_triggers};
 pub use cleanup_mark::{MarkWait, mark_waits, marks_waiting, stale_marks};
+pub use comments::{
+    CommentLedger, CommentTarget, PostedComment, PrLedger, comment_body, comment_summary,
+    comment_targets, comments_query, fresh_comments, parse_comments,
+};
 pub use config::{LastSession, NudgeConfig, Session, Sessions, WatchConfig};
 pub use digest::{DigestSource, age_text, digest_of};
 pub use entries::{
@@ -44,8 +49,9 @@ pub use mainred::{
 };
 pub use need::{Need, NeedKind, need_hash, needs_of, without_main_only};
 pub use nudge::{
-    Holder, MainCandidate, MainRole, NudgeDecision, NudgeLayer, NudgeSettings, decide_nudge,
-    duplicates_of, holder_order, nudge_message, record_sent, route_main_fix,
+    Holder, MainCandidate, MainRole, NudgeDecision, NudgeLabel, NudgeLayer, NudgeSettings,
+    decide_nudge, duplicates_of, holder_order, nudge_about, nudge_label, nudge_message,
+    record_sent, route_main_fix,
 };
 pub use tick::{
     WATCH_STARTUP_MS, WATCH_TICK_MS, claim_watch, is_due, release_watch, take_single_flight,

@@ -22,8 +22,8 @@ use ob_proto::agent::AgentState;
 use ob_proto::state::{State, WatchEntry, Workspace};
 use ob_time::parse_utc;
 use ob_watch::{
-    Cause, MainBreak, PrFacts, WATCH_STARTUP_MS, WATCH_TICK_MS, WatchConfig, claim_watch,
-    read_main_red, release_watch, take_single_flight,
+    Cause, MainBreak, NudgeLabel, PrFacts, WATCH_STARTUP_MS, WATCH_TICK_MS, WatchConfig,
+    claim_watch, read_main_red, release_watch, take_single_flight,
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -252,6 +252,29 @@ impl Port<'_> {
         let argv = ["gh", "api", "graphql", "-f", &format!("query={query}")].map(str::to_owned);
         // gh exits 1 when one repo errors yet still prints the others
         exec_any(self.rt, &argv, MAIN_RED_MS)
+    }
+
+    fn deliver_comments(&self) {
+        let Some(read) = self.rows() else {
+            return;
+        };
+        let delivered = crate::pr_comments::run(
+            &self.run.meta,
+            epoch_ms(),
+            &self.state(),
+            (&read.rows, read.complete),
+            |query| self.graphql(query),
+        );
+
+        for done in delivered {
+            let what = ("watch", "comments");
+            let note = match done.sent {
+                Some(0) => Note::idle(what, "no new comment"),
+                Some(_) => Note::done(what, "new comments put in the inbox"),
+                None => Note::idle(what, "the comments could not be delivered; asking again"),
+            };
+            self.record(&note.ws(&done.target.ws).target(&done.target.key));
+        }
     }
 
     fn refresh_main_ci(&self) {
@@ -551,8 +574,13 @@ impl WatchActs for Port<'_> {
         )
         .map(|value| value.as_str().unwrap_or("sent").to_owned())
     }
-    fn nudge(&mut self, ws: &str, prompt: &str, causes: &[Cause]) -> Result<(), pass::Failure> {
-        let input = json!({ "ws": ws, "prompt": prompt, "causes": causes });
+    fn nudge(
+        &mut self,
+        ws: &str,
+        (prompt, label): (&str, &NudgeLabel),
+        causes: &[Cause],
+    ) -> Result<(), pass::Failure> {
+        let input = json!({ "ws": ws, "prompt": prompt, "label": label, "causes": causes });
 
         self.effect("nudge", &input, DELIVER_MS).map(|_| ())
     }
@@ -815,6 +843,7 @@ fn tick(run: &WatchRunner, rt: &Handle) -> Beat {
         let report = watch_tick(&mut port);
         run.machine
             .keep_watch(status_of(&port.state(), &report, epoch_ms()));
+        port.deliver_comments();
         port.refresh_main_ci();
         report
     });

@@ -256,16 +256,16 @@
       }
     },
     "browser": {
-      "description": "The browser panel that takes the diff slot when an app launches. Every key is optional.",
+      "description": "The workspace's browser, in the window's side column or an app window. Every key is optional.",
       "type": "object",
       "additionalProperties": false,
       "properties": {
         "mode": {
-          "description": "manual: only on `overbridge browser open`; off: never; auto: same as manual. Default manual.",
+          "description": "manual: only when you open it; off: never; auto: the window also opens its browser side when an app becomes ready. Default manual.",
           "enum": ["auto", "manual", "off", false]
         },
         "idle-close-minutes": {
-          "description": "Ignored: has no effect.",
+          "description": "Close the window's hidden browser after this long; 0 keeps it. Default 10.",
           "type": "integer",
           "minimum": 0
         },

@@ -2,11 +2,11 @@ use std::collections::BTreeMap;
 
 use jiff::Timestamp;
 use ob_gui_api::{Header, HeaderLayer, HeaderPr, HeaderRepo, PrState, Token};
-use ob_proto::gui::{Inbox, TopMenu, TopMenuPr, TopWatch};
+use ob_proto::gui::{Inbox, TopFlagged, TopMenu, TopMenuPr, TopWatch};
 use pretty_assertions::assert_eq;
 use serde_json::json;
 
-use super::{Body, Message, NOTHING, Panel, panel, watch_line};
+use super::{Body, Handled, Message, NOTHING, Panel, panel, watch_line};
 
 fn inbox(events: &serde_json::Value, handled: u64) -> Inbox {
     serde_json::from_value(json!({"ws": "w", "events": events, "handled": handled}))
@@ -62,6 +62,38 @@ fn unread_are_open_and_ordered_by_kind_then_time() {
         [
             ("Unread", unread.map(|id| (id.to_owned(), true)).to_vec()),
             ("Earlier", vec![("earlier".to_owned(), false)]),
+        ]
+    );
+}
+
+#[test]
+fn a_row_leads_to_its_turn_only_once_it_is_handled() {
+    let mut claimed = event("info", "claimed", 1, true);
+    claimed["turnAt"] = json!(7);
+    let read = inbox(
+        &json!([
+            event("info", "new", 1, false),
+            claimed,
+            event("info", "old", 1, true)
+        ]),
+        2,
+    );
+
+    let Body::Listed(runs) = panel(Some(&read), &BTreeMap::new(), now()).body else {
+        panic!("no rows");
+    };
+    let got: Vec<_> = runs
+        .into_iter()
+        .flat_map(|(_, rows)| rows)
+        .map(|row| (row.id, row.turn))
+        .collect();
+
+    assert_eq!(
+        got,
+        [
+            ("new".to_owned(), Handled::NotYet),
+            ("claimed".to_owned(), Handled::In(7)),
+            ("old".to_owned(), Handled::Unrecorded),
         ]
     );
 }
@@ -165,9 +197,61 @@ fn menu(watch: Option<TopWatch>) -> TopMenu {
             reference: "acme/app#12".to_owned(),
             head: None,
             watch,
+            flagged: None,
             entries: Vec::new(),
         }],
     }
+}
+
+#[test]
+fn a_flagged_pull_request_says_what_the_nudges_stopped_over() {
+    let header = headed(PrState::Pending, None);
+    let mut read = menu(Some(TopWatch::Stuck));
+    read.prs[0].flagged = Some(TopFlagged {
+        nudges: 3,
+        about: "auth-tests".to_owned(),
+    });
+
+    let line = watch_line(Some(&header), Some(&Ok(read)));
+
+    assert_eq!(
+        (line.words.as_str(), line.ink, line.acts),
+        (
+            "Stopped after 3 nudges about auth-tests",
+            Token::StatusFailed,
+            true
+        )
+    );
+}
+
+#[test]
+fn only_a_given_up_message_offers_another_try_and_says_why_it_was_sent() {
+    let mut stuck = event("check-result", "stuck", 500, false);
+    stuck["stuck"] = json!(true);
+    let mut nudge = event("info", "nudge", 400, false);
+    nudge["why"] = json!("It was at rest");
+    let read = inbox(&json!([stuck, nudge]), 0);
+
+    let Body::Listed(runs) = panel(Some(&read), &BTreeMap::new(), now()).body else {
+        panic!("rows");
+    };
+    let got: Vec<_> = runs[0]
+        .1
+        .iter()
+        .map(|row| {
+            let why = row.detail.iter().any(|line| line == "It was at rest");
+
+            (row.id.as_str(), row.again, row.line_ink, why)
+        })
+        .collect();
+
+    assert_eq!(
+        got,
+        [
+            ("stuck", true, Token::StatusFailed, false),
+            ("nudge", false, Token::InkMuted, true),
+        ]
+    );
 }
 
 #[test]

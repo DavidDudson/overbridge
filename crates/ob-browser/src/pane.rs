@@ -6,12 +6,12 @@
 use std::sync::Arc;
 
 use ob_gui_api::{Key, KeyOutcome, Modifiers as ShellModifiers, Pane, Size};
-use serde_json::json;
+use serde_json::{Value, json};
 
 use crate::emulation::{Emulation, clear_requests};
 use crate::input::{
-    KeyEvent, KeyKind, Modifiers, MouseEvent, Request, Viewport, cast_request, key_request,
-    mouse_request, normalize_url,
+    KeyEvent, KeyKind, Modifiers, MouseEvent, Request, Viewport, cast_request, copy_request,
+    key_request, mouse_request, normalize_url, paste_request,
 };
 use crate::screencast::{CastCommand, CastEvent, Screencast, ScreencastConfig};
 
@@ -44,8 +44,10 @@ pub struct BrowserPane {
     draft: String,
     editing: bool,
     notice: Option<&'static str>,
+    typed: Option<String>,
     frame: Option<Arc<[u8]>>,
     outbox: Vec<Request>,
+    emulation: Option<Emulation>,
 }
 
 impl BrowserPane {
@@ -63,8 +65,10 @@ impl BrowserPane {
             draft: String::new(),
             editing: false,
             notice: None,
+            typed: None,
             frame: None,
             outbox: Vec::new(),
+            emulation: None,
         }
     }
 
@@ -75,9 +79,18 @@ impl BrowserPane {
 
     /// `None` is the pane's own size; sent with the next pump.
     pub fn emulate(&mut self, emulation: Option<Emulation>) {
+        self.emulation = emulation;
+
         match emulation {
             Some(size) => self.outbox.extend(size.requests()),
             None => self.outbox.extend(clear_requests()),
+        }
+    }
+
+    /// Queues the emulation again, for a page that has not had it.
+    pub(crate) fn emulate_again(&mut self) {
+        if let Some(size) = self.emulation {
+            self.outbox.extend(size.requests());
         }
     }
 
@@ -95,6 +108,64 @@ impl BrowserPane {
         address.clone_into(&mut self.address);
     }
 
+    /// Returns whether `text` is an address the browser may open.
+    pub fn navigate(&mut self, text: &str) -> bool {
+        let Some(url) = normalize_url(text) else {
+            return false;
+        };
+
+        self.send("Page.navigate", json!({ "url": url }));
+        self.address = url;
+
+        true
+    }
+
+    pub fn back(&mut self) {
+        self.send(
+            "Runtime.evaluate",
+            json!({ "expression": "history.back()" }),
+        );
+    }
+
+    pub fn forward(&mut self) {
+        self.send(
+            "Runtime.evaluate",
+            json!({ "expression": "history.forward()" }),
+        );
+    }
+
+    pub fn reload(&mut self) {
+        self.send("Page.reload", json!({}));
+    }
+
+    /// Inserts the host's clipboard text; headless Chromium has a clipboard of its own.
+    pub fn paste(&mut self, text: &str) {
+        let request = paste_request(text);
+        self.send(request.method, request.params);
+    }
+
+    /// Asks for the selection, which the bridge hands back as copied text.
+    pub fn copy(&mut self) {
+        let request = copy_request();
+        self.send(request.method, request.params);
+    }
+
+    /// As [`Pane::key`], with the text the host's keyboard layout says the key types.
+    pub fn key_typing(&mut self, key: &Key, typed: Option<&str>) -> KeyOutcome {
+        self.typed = typed
+            .filter(|typed| !typed.chars().any(char::is_control))
+            .map(str::to_owned);
+        let outcome = self.key(key);
+        self.typed = None;
+
+        outcome
+    }
+
+    fn send(&mut self, method: &'static str, params: Value) {
+        self.cast(CastEvent::Input);
+        self.outbox.push(Request { method, params });
+    }
+
     /// The frame's acknowledgement is queued when one is due.
     pub fn frame(&mut self, frame: Frame) {
         let session_id = frame.session_id;
@@ -107,27 +178,34 @@ impl BrowserPane {
         }
     }
 
+    /// A point of the pane on the page; none before the pane has a size.
+    #[must_use]
+    pub fn page_point(&self, left: u32, top: u32) -> Option<(u32, u32)> {
+        self.viewport().map(|view| view.page_point(left, top))
+    }
+
+    fn viewport(&self) -> Option<Viewport> {
+        self.size.map(|size| Viewport {
+            pane_width: size.width,
+            pane_height: size.height,
+            page_width: self.page.width,
+            page_height: self.page.height,
+        })
+    }
+
     /// In the pane's pixels.
     pub fn mouse(&mut self, event: MouseEvent) {
-        let Some(size) = self.size else {
+        let Some(view) = self.viewport() else {
             return;
         };
 
         if self.streaming() {
             self.cast(CastEvent::Input);
-            self.outbox.push(mouse_request(
-                Viewport {
-                    pane_width: size.width,
-                    pane_height: size.height,
-                    page_width: self.page.width,
-                    page_height: self.page.height,
-                },
-                event,
-            ));
+            self.outbox.push(mouse_request(view, event));
         }
     }
 
-    const fn streaming(&self) -> bool {
+    pub(crate) const fn streaming(&self) -> bool {
         self.cast.streaming()
     }
 
@@ -211,6 +289,10 @@ impl BrowserPane {
         .into_iter()
         .filter(|(shell, _)| key.modifiers.contains(*shell))
         .fold(Modifiers::NONE, |held, (_, cdp)| held.with(cdp));
+        let name = match self.typed.take() {
+            Some(typed) if name.chars().count() == 1 => typed,
+            _ => name,
+        };
         let text = (name.chars().count() == 1).then_some(name.as_str());
 
         self.cast(CastEvent::Input);
@@ -306,7 +388,9 @@ impl Pane<BrowserView> for BrowserPane {
     }
 
     fn focus_changed(&mut self, focused: bool) {
-        self.cast(CastEvent::Focus(focused));
+        if focused {
+            self.cast(CastEvent::Input);
+        }
     }
 
     fn key(&mut self, key: &Key) -> KeyOutcome {
@@ -347,7 +431,7 @@ impl Pane<BrowserView> for BrowserPane {
 #[cfg(test)]
 mod tests {
     use pretty_assertions::assert_eq;
-    use serde_json::{Value, json};
+    use serde_json::json;
 
     use super::*;
     use crate::input::{Button, MouseKind};
@@ -370,12 +454,11 @@ mod tests {
         pane
     }
 
-    /// Visible and focused, with the start request already drained.
+    /// Visible, with the start request already drained.
     fn live() -> BrowserPane {
         let mut pane = pane();
 
         pane.shown(true);
-        pane.focus_changed(true);
         pane.take_requests();
 
         pane
@@ -386,6 +469,23 @@ mod tests {
             .into_iter()
             .map(|request| (request.method, request.params))
             .collect()
+    }
+
+    #[test]
+    fn a_key_types_what_the_layout_says_and_the_clipboard_crosses() {
+        let mut pane = live();
+        let two = Key {
+            name: "2".to_owned(),
+            modifiers: ShellModifiers::SHIFT,
+        };
+
+        pane.key_typing(&two, Some("\""));
+        pane.paste("hi");
+
+        let sent = sent(&mut pane);
+
+        assert_eq!(sent[0].1["text"], json!("\""));
+        assert_eq!(sent[2], ("Input.insertText", json!({"text": "hi"})));
     }
 
     #[test]
@@ -427,7 +527,7 @@ mod tests {
     }
 
     #[test]
-    fn a_hidden_pane_asks_for_nothing_and_a_shown_focused_one_starts_the_stream() {
+    fn a_hidden_pane_asks_for_nothing_and_a_shown_one_starts_the_stream() {
         let mut pane = pane();
 
         pane.focus_changed(true);
@@ -438,12 +538,37 @@ mod tests {
             sent(&mut pane),
             [(
                 "Page.startScreencast",
-                json!({"format": "jpeg", "quality": 70, "maxWidth": 1920, "maxHeight": 1080, "everyNthFrame": 6})
+                json!({"format": "jpeg", "quality": 70, "maxWidth": 1920, "maxHeight": 1080})
             )]
         );
 
         pane.shown(false);
         assert_eq!(sent(&mut pane), [("Page.stopScreencast", json!({}))]);
+    }
+
+    #[test]
+    fn the_toolbar_moves_the_page_and_refuses_a_bad_address() {
+        let mut pane = live();
+
+        pane.back();
+        pane.forward();
+        pane.reload();
+
+        assert_eq!(pane.navigate("javascript:alert(1)"), false);
+        assert_eq!(pane.navigate("localhost:3000"), true);
+        assert_eq!(
+            sent(&mut pane),
+            [
+                ("Runtime.evaluate", json!({"expression": "history.back()"})),
+                (
+                    "Runtime.evaluate",
+                    json!({"expression": "history.forward()"})
+                ),
+                ("Page.reload", json!({})),
+                ("Page.navigate", json!({"url": "http://localhost:3000"})),
+            ]
+        );
+        assert_eq!(pane.view().address, "http://localhost:3000");
     }
 
     #[test]

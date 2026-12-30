@@ -3,6 +3,7 @@ use ob_gui_api::Workspaces;
 use ob_gui_diff_gpui::Command;
 use pretty_assertions::assert_eq;
 
+use super::popout_host::{self, Panel};
 use super::*;
 use crate::agent_picker;
 use crate::agent_picker_view::PickerPress;
@@ -103,7 +104,7 @@ fn ctrl_k_opens_the_palette_and_enter_runs_the_entry(cx: &mut TestAppContext) {
             stub: None,
             theme_changes: None,
         };
-        let controller = Controller::new(Workspaces::new(Vec::new()), Vec::new(), false);
+        let controller = Controller::new(Workspaces::new(Vec::new()), Vec::new());
         let shell = cx.new(|cx| Shell::new(launch, controller, cx.focus_handle(), window, cx));
         made = Some(shell.clone());
         gpui_component::Root::new(shell, window, cx)
@@ -168,7 +169,7 @@ fn work_shell(
             stub: None,
             theme_changes: None,
         };
-        let mut controller = Controller::new(Workspaces::new(vec![work_card()]), Vec::new(), false);
+        let mut controller = Controller::new(Workspaces::new(vec![work_card()]), Vec::new());
         controller.open_workspace("work");
         let shell = cx.new(|cx| Shell::new(launch, controller, cx.focus_handle(), window, cx));
         made = Some(shell.clone());
@@ -217,7 +218,7 @@ fn alt_t_hands_the_keys_to_the_row_under_the_header_and_back(cx: &mut TestAppCon
             stub: None,
             theme_changes: None,
         };
-        let mut controller = Controller::new(Workspaces::new(vec![work_card()]), Vec::new(), false);
+        let mut controller = Controller::new(Workspaces::new(vec![work_card()]), Vec::new());
         controller.open_workspace("work");
         let shell = cx.new(|cx| Shell::new(launch, controller, cx.focus_handle(), window, cx));
         made = Some(shell.clone());
@@ -256,7 +257,7 @@ fn a_row_with_nothing_to_show_neither_takes_nor_keeps_the_keys(cx: &mut TestAppC
             stub: None,
             theme_changes: None,
         };
-        let mut controller = Controller::new(Workspaces::new(vec![work_card()]), Vec::new(), false);
+        let mut controller = Controller::new(Workspaces::new(vec![work_card()]), Vec::new());
         controller.open_workspace("work");
         let shell = cx.new(|cx| Shell::new(launch, controller, cx.focus_handle(), window, cx));
         made = Some(shell.clone());
@@ -310,7 +311,7 @@ fn escape_closes_only_the_diff_panel_and_a_followed_diff_holds_under_it(cx: &mut
             stub: None,
             theme_changes: None,
         };
-        let mut controller = Controller::new(Workspaces::new(vec![work_card()]), Vec::new(), false);
+        let mut controller = Controller::new(Workspaces::new(vec![work_card()]), Vec::new());
         controller.open_workspace("work");
         let shell = cx.new(|cx| Shell::new(launch, controller, cx.focus_handle(), window, cx));
         made = Some(shell.clone());
@@ -427,7 +428,9 @@ fn a_screen_header_has_a_menu_only_once_its_controls_stop_fitting(cx: &mut TestA
 }
 
 #[gpui::test]
-fn a_narrow_diff_header_keeps_one_row_and_its_menu_takes_the_rest(cx: &mut TestAppContext) {
+fn the_diff_menu_holds_the_scope_and_item_names_and_the_bar_names_another_scope(
+    cx: &mut TestAppContext,
+) {
     let dir = std::env::temp_dir().join(format!("obg-header-{}", std::process::id()));
     let (_, _posted) = crate::test_obd::fake_obd(&dir, "{}", CHURN_REPLY);
     let (shell, cx) = work_shell(cx, Some(dir.join("obd.sock")));
@@ -439,35 +442,33 @@ fn a_narrow_diff_header_keeps_one_row_and_its_menu_takes_the_rest(cx: &mut TestA
         });
     });
     cx.run_until_parked();
+    let state = |shell: &mut Shell| {
+        let pane = shell.diffs.get("work").expect("a pane");
+        (pane.scope(), pane.state().item_names())
+    };
+    let pick = |cx: &mut VisualTestContext, keys: &str| {
+        let more = cx.debug_bounds("view-more").expect("a menu button");
+        cx.simulate_click(more.center(), gpui::Modifiers::none());
+        cx.run_until_parked();
+        cx.simulate_keystrokes(keys);
+        cx.run_until_parked();
+    };
 
     let width = shell.update(cx, |shell, _| shell.diff_column.px);
-    let header = cx.debug_bounds("view-header").expect("a header");
-    let more = cx.debug_bounds("view-more").expect("a menu button");
-    assert_eq!(
-        (
-            width,
-            f32::from(header.size.height),
-            cx.debug_bounds("diff-scope").is_some(),
-            cx.debug_bounds("diff-churn").is_some(),
-            more.right() <= header.right(),
-        ),
-        (320.0, 40.0, true, false, true)
-    );
+    let (_, names) = shell.update(cx, |shell, _| state(shell));
+    let unnamed = cx.debug_bounds("diff-scope").is_none();
+    // Item names first: the scope's word narrows the bar, which moves the layouts into the menu.
+    // Three scopes and the context width sit above them.
+    pick(cx, "down down down down down enter");
+    pick(cx, "down down enter");
+    let labelled = cx.debug_bounds("diff-scope").is_some();
+    let shown = shell.update(cx, |shell, _| state(shell));
 
-    // Churn moved into the menu as its first entry.
-    cx.simulate_click(more.center(), gpui::Modifiers::none());
-    cx.run_until_parked();
-    cx.simulate_keystrokes("down enter");
-    cx.run_until_parked();
-    let shown = shell.update(cx, |shell, _| {
-        let pane = shell.diffs.get("work").expect("a pane");
-        (
-            pane.state().everything(),
-            shell.diff_header.prefs.everything,
-        )
-    });
     let _removed = std::fs::remove_dir_all(&dir);
-    assert_eq!(shown, (true, true));
+    assert_eq!(
+        (width, unnamed, labelled, shown),
+        (320.0, true, true, (Scope::Uncommitted, !names))
+    );
 }
 
 #[gpui::test]
@@ -623,7 +624,7 @@ fn the_full_diff_closes_back_to_where_it_was_opened(cx: &mut TestAppContext) {
             stub: None,
             theme_changes: None,
         };
-        let mut controller = Controller::new(Workspaces::new(vec![work_card()]), Vec::new(), false);
+        let mut controller = Controller::new(Workspaces::new(vec![work_card()]), Vec::new());
         controller.open_workspace("work");
         let shell = cx.new(|cx| Shell::new(launch, controller, cx.focus_handle(), window, cx));
         made = Some(shell.clone());
@@ -726,7 +727,7 @@ fn the_orchestrator_screen_asks_obd_for_the_session_and_a_workspace_leaves_it(
             stub: None,
             theme_changes: None,
         };
-        let mut controller = Controller::new(Workspaces::new(vec![work_card()]), Vec::new(), false);
+        let mut controller = Controller::new(Workspaces::new(vec![work_card()]), Vec::new());
         controller.open_workspace("work");
         let shell = cx.new(|cx| Shell::new(launch, controller, cx.focus_handle(), window, cx));
         made = Some(shell.clone());
@@ -773,7 +774,7 @@ fn the_orchestrator_pane_reaches_the_right_edge_of_the_window(cx: &mut TestAppCo
             stub: None,
             theme_changes: None,
         };
-        let controller = Controller::new(Workspaces::new(vec![work_card()]), Vec::new(), false);
+        let controller = Controller::new(Workspaces::new(vec![work_card()]), Vec::new());
         let shell = cx.new(|cx| Shell::new(launch, controller, cx.focus_handle(), window, cx));
         gpui_component::Root::new(shell, window, cx)
     });
@@ -795,6 +796,7 @@ fn a_thread_resolved_by_mouse_asks_first(cx: &mut TestAppContext) {
         ci: None,
         updated: String::new(),
         since: None,
+        head: None,
     };
     let diff = "diff --git a/a.rs b/a.rs\n--- a/a.rs\n+++ b/a.rs\n@@ -1 +1 @@\n-a\n+b\n";
     let view = serde_json::json!({ "repos": [{ "repo": "acme/api", "diff": diff }] });
@@ -849,7 +851,7 @@ fn a_thread_resolved_by_mouse_asks_first(cx: &mut TestAppContext) {
     assert!(cx.update(Window::has_active_dialog));
 }
 
-fn bare_shell(cx: &mut TestAppContext) -> (Entity<Shell>, &mut VisualTestContext) {
+pub(super) fn bare_shell(cx: &mut TestAppContext) -> (Entity<Shell>, &mut VisualTestContext) {
     let theme = Theme::darcula();
     cx.update(|cx| kit::init(&theme, cx));
     let mut made = None;
@@ -869,7 +871,7 @@ fn bare_shell(cx: &mut TestAppContext) -> (Entity<Shell>, &mut VisualTestContext
             stub: None,
             theme_changes: None,
         };
-        let controller = Controller::new(Workspaces::new(Vec::new()), Vec::new(), false);
+        let controller = Controller::new(Workspaces::new(Vec::new()), Vec::new());
         let shell = cx.new(|cx| Shell::new(launch, controller, cx.focus_handle(), window, cx));
         made = Some(shell.clone());
         gpui_component::Root::new(shell, window, cx)
@@ -882,6 +884,154 @@ fn bare_shell(cx: &mut TestAppContext) -> (Entity<Shell>, &mut VisualTestContext
         shell.root = PathBuf::from("/dev/null/obg");
     });
     (shell, cx)
+}
+
+#[gpui::test]
+fn cinema_and_full_give_either_panel_the_window_and_esc_brings_the_agent_back(
+    cx: &mut TestAppContext,
+) {
+    let (shell, cx) = bare_shell(cx);
+    shell.update(cx, |shell, cx| {
+        let two = listed(&[("work", "idle"), ("other", "idle")]);
+        shell.controller.apply_sidebar(&two).expect("reads");
+        shell.controller.open_workspace("work");
+        cx.notify();
+    });
+    cx.simulate_resize(gpui::size(px(1600.0), px(1000.0)));
+    cx.run_until_parked();
+    cx.update(|window, cx| shell.update(cx, |shell, cx| window.focus(&shell.focus, cx)));
+    let press = |cx: &mut VisualTestContext, keys: &str| {
+        cx.simulate_keystrokes(keys);
+        cx.run_until_parked();
+        shell.read_with(cx, |shell, _| {
+            (
+                split_view::drawn_sides(shell, "work").len(),
+                split_view::sessions_shown(shell, "work").is_empty(),
+                view_mode_host::full(shell).is_some(),
+            )
+        })
+    };
+    let beside = (2, false, false);
+    let cinema = (1, true, false);
+    let full = (1, true, true);
+
+    for content in [Content::Browser, Content::Artifacts] {
+        shell.update(cx, |shell, cx| {
+            shell.diff_column.sides = Sides::default().picked(Side::Right, content);
+            cx.notify();
+        });
+
+        let seen = [
+            "shift-c", "shift-c", "shift-f", "shift-c", "escape", "shift-f", "escape",
+        ]
+        .map(|keys| press(cx, keys));
+
+        assert_eq!(
+            seen,
+            [cinema, beside, full, cinema, beside, full, beside],
+            "{content:?}"
+        );
+    }
+
+    // every chord that asks for a hidden pane ends the mode and shows it
+    shell.update(cx, |shell, cx| {
+        shell.diff_column.sides = Sides::default().picked(Side::Left, Content::Browser);
+        cx.notify();
+    });
+    for chord in ["alt-a", "alt-z", "alt-d"] {
+        shell.update(cx, |shell, cx| {
+            shell.diff_column.split.shows = Shows::only(Side::Left);
+            cx.notify();
+        });
+        press(cx, "shift-c");
+        assert_eq!(press(cx, chord).0, 2, "{chord}");
+    }
+    shell.update(cx, |shell, _| shell.diff_column.blur());
+    assert_eq!(press(cx, "shift-c"), cinema);
+    cx.update(|window, cx| shell.update(cx, |shell, cx| shell.go_to("other", window, cx)));
+    cx.run_until_parked();
+    assert_eq!(
+        shell.read_with(cx, |shell, _| split_view::drawn_sides(shell, "other").len()),
+        2
+    );
+}
+
+#[gpui::test]
+fn a_panel_in_its_own_window_leaves_its_side_until_that_window_closes(cx: &mut TestAppContext) {
+    let (shell, cx) = bare_shell(cx);
+    shell.update(cx, |shell, cx| {
+        let two = listed(&[("work", "idle"), ("other", "idle")]);
+        shell.controller.apply_sidebar(&two).expect("reads");
+        shell.controller.open_workspace("work");
+        cx.notify();
+    });
+    cx.simulate_resize(gpui::size(px(1600.0), px(1000.0)));
+    cx.run_until_parked();
+    let sides = |cx: &VisualTestContext| shell.read_with(cx, |shell, _| shell.diff_column.sides);
+
+    for panel in [Panel::Browser, Panel::Artifacts] {
+        let before = Sides::default().picked(Side::Right, panel.content());
+        let move_out = |cx: &mut VisualTestContext| {
+            cx.update(|window, cx| {
+                shell.update(cx, |shell, cx| {
+                    shell.diff_column.sides = before;
+                    popout_host::move_out(shell, panel, window, cx);
+                });
+            });
+            cx.run_until_parked();
+            cx.windows()
+        };
+
+        let windows = move_out(cx);
+        assert_eq!(
+            (windows.len(), sides(cx).shows(panel.content())),
+            (2, false),
+            "{panel:?}"
+        );
+        // the next start opens with it in the column
+        assert_eq!(
+            shell.read_with(cx, |shell, _| popout_host::saved_sides(shell)),
+            before,
+            "{panel:?}"
+        );
+        // its button and key bring the window forward, not the side back
+        cx.update(|window, cx| {
+            shell.update(cx, |shell, cx| match panel {
+                Panel::Browser => browser_host::toggle(shell, window, cx),
+                Panel::Artifacts => artifacts_host::toggle(shell, window, cx),
+            });
+        });
+        cx.run_until_parked();
+        assert!(!sides(cx).shows(panel.content()), "{panel:?}");
+
+        let main = cx.update(|window, _| window.window_handle());
+        for popped in windows.into_iter().filter(|window| *window != main) {
+            for ws in ["other", "work"] {
+                shell.update(cx, |shell, cx| {
+                    shell.controller.open_workspace(ws);
+                    cx.notify();
+                });
+                cx.run_until_parked();
+                assert_eq!(
+                    VisualTestContext::from_window(popped, cx).window_title(),
+                    Some(format!("{} · {ws}", panel.content().label()))
+                );
+            }
+            cx.update(|_, cx| popped.update(cx, |_, window, _| window.remove_window()))
+                .expect("the panel's window");
+        }
+        cx.run_until_parked();
+        assert_eq!((cx.windows().len(), sides(cx)), (1, before), "{panel:?}");
+
+        // picking it in a side takes it back too
+        move_out(cx);
+        shell.update(cx, |shell, cx| {
+            shell.diff_column.sides = before;
+            cx.notify();
+        });
+        cx.run_until_parked();
+        assert_eq!((cx.windows().len(), sides(cx)), (1, before), "{panel:?}");
+    }
 }
 
 #[gpui::test]
@@ -967,10 +1117,35 @@ fn a_comment_on_a_paragraph_survives_a_send_that_fails(cx: &mut TestAppContext) 
     });
     assert_eq!(written, [("why".to_owned(), false)]);
     assert_eq!((kept, logged), (written, true));
+
+    // the artifacts' own window takes a comment too
+    let main = cx.update(|window, _| window.window_handle());
+    cx.update(|window, cx| {
+        shell.update(cx, |shell, cx| {
+            popout_host::move_out(shell, Panel::Artifacts, window, cx);
+        });
+    });
+    cx.run_until_parked();
+    let popped = cx.windows().into_iter().find(|window| *window != main);
+    let mut popped = VisualTestContext::from_window(popped.expect("the panel's window"), cx);
+    let block = popped
+        .debug_bounds("artifact-block-0")
+        .expect("the heading");
+    popped.simulate_click(block.center(), gpui::Modifiers::none());
+    popped.run_until_parked();
+    popped.simulate_keystrokes("o k enter");
+    popped.run_until_parked();
+    assert_eq!(
+        shell.read_with(&popped, |shell, _| artifacts_host::comments_view::held(
+            shell
+        )
+        .len()),
+        2
+    );
 }
 
 #[gpui::test]
-fn alt_k_puts_the_tasks_where_the_diff_was_and_brings_it_back(cx: &mut TestAppContext) {
+fn alt_k_puts_the_tasks_beside_the_agent_and_gives_the_side_back(cx: &mut TestAppContext) {
     let (shell, cx) = bare_shell(cx);
     shell.update(cx, |shell, cx| {
         let one = listed(&[("work", "idle")]);
@@ -996,7 +1171,7 @@ fn alt_k_puts_the_tasks_where_the_diff_was_and_brings_it_back(cx: &mut TestAppCo
 }
 
 #[gpui::test]
-fn alt_u_docks_the_inbox_and_swaps_with_the_tasks(cx: &mut TestAppContext) {
+fn alt_u_docks_the_inbox_over_the_tasks_and_gives_them_back(cx: &mut TestAppContext) {
     let (shell, cx) = bare_shell(cx);
     shell.update(cx, |shell, cx| {
         let one = listed(&[("work", "idle")]);
@@ -1015,12 +1190,14 @@ fn alt_u_docks_the_inbox_and_swaps_with_the_tasks(cx: &mut TestAppContext) {
 
     assert_eq!(
         drawn,
-        [[true, false], [false, true], [true, false], [false, false]]
+        [[true, false], [false, true], [true, false], [false, true]]
     );
 }
 
 #[gpui::test]
-fn the_inbox_icon_docks_the_panel_and_a_press_opens_a_row(cx: &mut TestAppContext) {
+fn the_inbox_icon_shows_a_side_and_a_press_on_a_handled_row_shows_the_turns(
+    cx: &mut TestAppContext,
+) {
     let (shell, cx) = bare_shell(cx);
     shell.update(cx, |shell, cx| {
         let one = listed(&[("work", "idle")]);
@@ -1035,7 +1212,7 @@ fn the_inbox_icon_docks_the_panel_and_a_press_opens_a_row(cx: &mut TestAppContex
         let press = crate::indicators_view::Act::Press(indicators::Kind::Inbox);
         header_host::peek_indicator(shell, press, cx);
         let inbox = r#"{"ws":"work","handled":1,"events":[{"category":"info","summary":"Old",
-            "ageSecs":1,"read":true,"stuck":false,"id":"old","atMs":1}]}"#;
+            "ageSecs":1,"read":true,"stuck":false,"id":"old","atMs":1,"turnAt":1}]}"#;
         shell.tab_read(&ViewKey::Inbox("work".to_owned()), Ok(inbox.to_owned()), cx);
     });
     cx.run_until_parked();
@@ -1044,8 +1221,46 @@ fn the_inbox_icon_docks_the_panel_and_a_press_opens_a_row(cx: &mut TestAppContex
     cx.simulate_click(closed.center(), gpui::Modifiers::default());
     cx.run_until_parked();
 
-    let chosen = shell.read_with(cx, |shell, _| shell.docked.opened("old"));
-    assert_eq!(chosen, Some(true));
+    let (chosen, shown) = shell.read_with(cx, |shell, _| {
+        let sides = shell.diff_column.sides;
+        let shown = [Content::Inbox, Content::Turns].map(|content| sides.shows(content));
+
+        (shell.inbox.opened("old"), shown)
+    });
+    assert_eq!((chosen, shown), (Some(true), [true, true]));
+}
+
+#[gpui::test]
+fn a_press_on_an_unread_row_says_it_is_not_handled_yet(cx: &mut TestAppContext) {
+    let (shell, cx) = bare_shell(cx);
+    shell.update(cx, |shell, cx| {
+        let one = listed(&[("work", "idle")]);
+        shell.controller.apply_sidebar(&one).expect("reads");
+        shell.controller.open_workspace("work");
+        cx.notify();
+    });
+    cx.simulate_resize(gpui::size(px(1600.0), px(1000.0)));
+    cx.run_until_parked();
+
+    shell.update(cx, |shell, cx| {
+        let press = crate::indicators_view::Act::Press(indicators::Kind::Inbox);
+        header_host::peek_indicator(shell, press, cx);
+        let inbox = r#"{"ws":"work","handled":0,"events":[{"category":"info","summary":"New",
+            "ageSecs":1,"read":false,"stuck":false,"id":"new","atMs":1}]}"#;
+        shell.tab_read(&ViewKey::Inbox("work".to_owned()), Ok(inbox.to_owned()), cx);
+    });
+    cx.run_until_parked();
+    let row = cx.debug_bounds("inbox-row-new").expect("a row");
+    cx.simulate_click(row.center(), gpui::Modifiers::default());
+    cx.run_until_parked();
+
+    let (notice, turns) = shell.read_with(cx, |shell, _| {
+        (
+            shell.notice.clone(),
+            shell.diff_column.sides.shows(Content::Turns),
+        )
+    });
+    assert_eq!((notice.as_deref(), turns), (Some("Not handled yet"), false));
 }
 
 #[gpui::test]
@@ -1059,7 +1274,7 @@ fn the_artifacts_icon_lists_what_there_is_and_opens_the_one_picked(cx: &mut Test
     });
     cx.simulate_resize(gpui::size(px(1600.0), px(1000.0)));
     cx.run_until_parked();
-    let none = cx.debug_bounds("title-artifacts").is_none();
+    let none = cx.debug_bounds("header-artifacts").is_none();
 
     shell.update(cx, |shell, cx| {
         let rows = r#"{"artifacts":[
@@ -1072,7 +1287,7 @@ fn the_artifacts_icon_lists_what_there_is_and_opens_the_one_picked(cx: &mut Test
     cx.run_until_parked();
 
     let picked = ["artifact-row-b", "artifact-row-a"].map(|row| {
-        let icon = cx.debug_bounds("title-artifacts").expect("an icon");
+        let icon = cx.debug_bounds("header-artifacts").expect("an icon");
         cx.simulate_mouse_move(icon.center(), None, gpui::Modifiers::default());
         cx.run_until_parked();
         // a review starts folded behind its head
@@ -1098,6 +1313,68 @@ fn the_artifacts_icon_lists_what_there_is_and_opens_the_one_picked(cx: &mut Test
     assert_eq!(
         picked,
         ["b", "a"].map(|id| (Content::Artifacts, Some(id.to_owned())))
+    );
+}
+
+#[gpui::test]
+fn the_header_button_opens_and_closes_the_turns_in_one_pane_and_in_a_split(
+    cx: &mut TestAppContext,
+) {
+    let (shell, cx) = bare_shell(cx);
+    shell.update(cx, |shell, cx| {
+        let one = r#"{"workspaces":[{"ws":"work","agent":{"state":"idle"},"repos":[],"iceboxed":false,"blocked":false}]}"#;
+        shell.controller.apply_sidebar(one).expect("reads");
+        shell.controller.open_workspace("work");
+        cx.notify();
+    });
+
+    for width in [700.0, 1600.0] {
+        cx.simulate_resize(gpui::size(px(width), px(900.0)));
+        cx.run_until_parked();
+
+        let drawn = [(); 2].map(|()| {
+            let button = cx.debug_bounds("header-turns").expect("a button");
+            cx.simulate_click(button.center(), gpui::Modifiers::default());
+            cx.run_until_parked();
+            shell.read_with(cx, |shell, _| split_view::turns_drawn(shell))
+        });
+
+        assert_eq!(drawn, [true, false], "{width}");
+    }
+}
+
+#[gpui::test]
+fn the_header_button_closes_unfocused_turns_and_shows_covered_ones(cx: &mut TestAppContext) {
+    let (shell, cx) = bare_shell(cx);
+    shell.update(cx, |shell, cx| {
+        let one = r#"{"workspaces":[{"ws":"work","agent":{"state":"idle"},"repos":[],"iceboxed":false,"blocked":false}]}"#;
+        shell.controller.apply_sidebar(one).expect("reads");
+        shell.controller.open_workspace("work");
+        cx.notify();
+    });
+    cx.simulate_resize(gpui::size(px(1600.0), px(900.0)));
+    cx.run_until_parked();
+    let press = |cx: &mut VisualTestContext| {
+        let button = cx.debug_bounds("header-turns").expect("a button");
+        cx.simulate_click(button.center(), gpui::Modifiers::default());
+        cx.run_until_parked();
+        shell.read_with(cx, |shell, _| shell.turns_shown())
+    };
+
+    let opened = press(cx);
+    shell.update(cx, |shell, _| shell.focus_turns(false));
+    let closed = press(cx);
+    let reopened = press(cx);
+    shell.update(cx, |shell, cx| {
+        shell.overlay = Overlay::Composer;
+        cx.notify();
+    });
+    cx.run_until_parked();
+    let uncovered = press(cx);
+
+    assert_eq!(
+        [opened, closed, reopened, uncovered],
+        [true, false, true, true]
     );
 }
 
@@ -1174,12 +1451,6 @@ fn a_left_click_on_a_card_opens_its_workspace_and_a_right_click_does_not(cx: &mu
             }
             shell.update(cx, |shell, cx| {
                 shell.overlay = Overlay::Tab(Tab::Prs);
-                cx.notify();
-            });
-            cx.run_until_parked();
-            // The Reviews screen starts with the sidebar collapsed.
-            shell.update(cx, |shell, cx| {
-                shell.controller.toggle_sidebar();
                 cx.notify();
             });
             cx.run_until_parked();
@@ -2042,7 +2313,7 @@ fn a_digit_on_the_thread_answers_the_pending_question(cx: &mut TestAppContext) {
             stub: None,
             theme_changes: None,
         };
-        let controller = Controller::new(Workspaces::new(Vec::new()), Vec::new(), false);
+        let controller = Controller::new(Workspaces::new(Vec::new()), Vec::new());
         let shell = cx.new(|cx| Shell::new(launch, controller, cx.focus_handle(), window, cx));
         made = Some(shell.clone());
         gpui_component::Root::new(shell, window, cx)
@@ -2100,7 +2371,7 @@ fn the_running_count_in_the_status_bar_opens_the_running_screen(cx: &mut TestApp
             stub: None,
             theme_changes: None,
         };
-        let controller = Controller::new(Workspaces::new(Vec::new()), Vec::new(), false);
+        let controller = Controller::new(Workspaces::new(Vec::new()), Vec::new());
         let shell = cx.new(|cx| Shell::new(launch, controller, cx.focus_handle(), window, cx));
         made = Some(shell.clone());
         gpui_component::Root::new(shell, window, cx)
@@ -2187,7 +2458,7 @@ fn a_rail_count_opens_the_fleet_on_its_first_workspace(cx: &mut TestAppContext) 
             stub: None,
             theme_changes: None,
         };
-        let mut controller = Controller::new(Workspaces::new(Vec::new()), Vec::new(), false);
+        let mut controller = Controller::new(Workspaces::new(Vec::new()), Vec::new());
         controller
             .apply_sidebar(include_str!(
                 "../../../proto/fixtures/gui/gui-sidebar.full.json"
@@ -2241,6 +2512,51 @@ fn a_rail_count_opens_the_fleet_on_its_first_workspace(cx: &mut TestAppContext) 
 
     // Half of the rail's width inside its border.
     assert_eq!(centres, [Some(px(25.5)); 3]);
+}
+
+#[gpui::test]
+#[expect(clippy::arithmetic_side_effects, reason = "a pixel offset in a test")]
+fn an_armada_head_and_its_rail_plate_offer_disbanding_it(cx: &mut TestAppContext) {
+    let (shell, cx) = bare_shell(cx);
+    shell.update(cx, |shell, cx| {
+        let read = listed(&[("one", "idle")]);
+        shell.take_sidebar(&read, cx).expect("reads");
+        let armadas = serde_json::json!({"armadas": [{"name": "night", "mode": "pr",
+            "paused": false, "items": [{"key": "app#1", "repo": "app", "id": "1",
+                "title": "t", "status": "running", "workspace": "one"}]}]});
+        assert!(shell.controller.apply_armadas(&armadas.to_string()));
+        // a menu offers nothing while the server is down
+        shell.link = ServerLink::new(Server::Connecting);
+        cx.notify();
+    });
+    cx.run_until_parked();
+
+    let asked = ["armada-night", "rail-armada-night"].map(|part| {
+        if part.starts_with("rail") {
+            shell.update(cx, |shell, cx| {
+                shell.controller.toggle_sidebar();
+                cx.notify();
+            });
+            cx.run_until_parked();
+        }
+        let at = cx.debug_bounds(part).expect("drawn").center();
+        cx.simulate_mouse_down(at, MouseButton::Right, gpui::Modifiers::default());
+        cx.simulate_mouse_up(at, MouseButton::Right, gpui::Modifiers::default());
+        cx.run_until_parked();
+        // "Disband…": the third row of the menu opened at the pointer
+        cx.simulate_click(
+            at + gpui::point(px(44.0), px(79.0)),
+            gpui::Modifiers::default(),
+        );
+        cx.run_until_parked();
+        let asked = cx.update(Window::has_active_dialog);
+        cx.simulate_keystrokes("escape");
+        cx.run_until_parked();
+
+        asked
+    });
+
+    assert_eq!(asked, [true, true]);
 }
 
 #[gpui::test]
@@ -2312,7 +2628,7 @@ fn the_empty_screen_button_and_the_fixture_scenario_open_the_orchestrator(cx: &m
                 stub,
                 theme_changes: None,
             };
-            let controller = Controller::new(Workspaces::new(Vec::new()), Vec::new(), false);
+            let controller = Controller::new(Workspaces::new(Vec::new()), Vec::new());
             let shell = cx.new(|cx| Shell::new(launch, controller, cx.focus_handle(), window, cx));
             made = Some(shell.clone());
             gpui_component::Root::new(shell, window, cx)
@@ -2433,7 +2749,7 @@ fn the_ticket_filter_takes_typing_until_escape_or_enter(cx: &mut TestAppContext)
             stub: None,
             theme_changes: None,
         };
-        let controller = Controller::new(Workspaces::new(Vec::new()), Vec::new(), false);
+        let controller = Controller::new(Workspaces::new(Vec::new()), Vec::new());
         let shell = cx.new(|cx| Shell::new(launch, controller, cx.focus_handle(), window, cx));
         made = Some(shell.clone());
         gpui_component::Root::new(shell, window, cx)
@@ -2512,7 +2828,7 @@ fn the_right_drawer_is_dragged_reset_and_opened_again_from_the_saved_layout(
     shell.update(cx, |shell, _| {
         shell.root = root.path().to_path_buf();
         shell.requests = RequestsHost::new(std::env::temp_dir(), None, false);
-        shell.controller = Controller::new(Workspaces::new(Vec::new()), Vec::new(), false);
+        shell.controller = Controller::new(Workspaces::new(Vec::new()), Vec::new());
         shell
             .controller
             .apply_sidebar(include_str!(
@@ -2659,7 +2975,7 @@ fn the_turns_take_a_side_persist_and_give_way_to_a_narrow_window(cx: &mut TestAp
 fn alt_r_opens_the_panel_beside_the_pane_on_the_selected_workspace(cx: &mut TestAppContext) {
     let theme = Theme::darcula();
     cx.update(|cx| kit::init(&theme, cx));
-    let mut controller = Controller::new(Workspaces::new(Vec::new()), Vec::new(), false);
+    let mut controller = Controller::new(Workspaces::new(Vec::new()), Vec::new());
     controller
         .apply_sidebar(include_str!(
             "../../../proto/fixtures/gui/gui-sidebar.full.json"
@@ -2807,7 +3123,7 @@ fn a_workspace_tab_loads_its_column_and_reads_again_off_the_ui_thread(cx: &mut T
     let (daemon, posted) = crate::test_obd::fake_obd(&dir, "{}", DIFF);
     let theme = Theme::darcula();
     cx.update(|cx| kit::init(&theme, cx));
-    let mut controller = Controller::new(Workspaces::new(Vec::new()), Vec::new(), false);
+    let mut controller = Controller::new(Workspaces::new(Vec::new()), Vec::new());
     controller
         .apply_sidebar(include_str!(
             "../../../proto/fixtures/gui/gui-sidebar.full.json"
@@ -2906,7 +3222,7 @@ fn the_reviews_screen_reads_the_selected_reviews_diff_and_d_fills_the_window(
     let _server = ob_gui_fixture::Server::start(&sock, Scenario::Full).expect("binds");
     let theme = Theme::darcula();
     cx.update(|cx| kit::init(&theme, cx));
-    let controller = Controller::new(Workspaces::new(Vec::new()), Vec::new(), false);
+    let controller = Controller::new(Workspaces::new(Vec::new()), Vec::new());
     let mut made = None;
     let (_, cx) = cx.add_window_view(|window, cx| {
         let launch = Launch {
@@ -2944,6 +3260,7 @@ fn the_reviews_screen_reads_the_selected_reviews_diff_and_d_fills_the_window(
             .pane()
             .is_some_and(|pane| pane.rows() > 1)
     });
+    let carded = cx.debug_bounds("pr-app#7").is_some();
     cx.simulate_keystrokes("shift-d");
     cx.run_until_parked();
     let full = shell.update(cx, |shell, _| shell.reviews.diff.full());
@@ -2961,8 +3278,8 @@ fn the_reviews_screen_reads_the_selected_reviews_diff_and_d_fills_the_window(
     });
 
     assert_eq!(
-        (read, full, away, back, compact),
-        (true, true, true, false, true)
+        (read, carded, full, away, back, compact),
+        (true, true, true, false, false, true)
     );
 }
 
@@ -2972,7 +3289,7 @@ fn a_suggestions_button_posts_its_start(cx: &mut TestAppContext) {
     let _server = ob_gui_fixture::Server::start(&sock, Scenario::Full).expect("binds");
     let theme = Theme::darcula();
     cx.update(|cx| kit::init(&theme, cx));
-    let controller = Controller::new(Workspaces::new(Vec::new()), Vec::new(), false);
+    let controller = Controller::new(Workspaces::new(Vec::new()), Vec::new());
     let mut made = None;
     let (_, cx) = cx.add_window_view(|window, cx| {
         let launch = Launch {
@@ -3030,7 +3347,7 @@ fn the_perf_window_key_reads_the_new_window_and_reload_needs_a_server(cx: &mut T
     let _server = ob_gui_fixture::Server::start(&sock, Scenario::Errors).expect("binds");
     let theme = Theme::darcula();
     cx.update(|cx| kit::init(&theme, cx));
-    let controller = Controller::new(Workspaces::new(Vec::new()), Vec::new(), false);
+    let controller = Controller::new(Workspaces::new(Vec::new()), Vec::new());
     let mut made = None;
     let (_, cx) = cx.add_window_view(|window, cx| {
         let launch = Launch {

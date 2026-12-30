@@ -257,6 +257,7 @@ agent-roles:
 | `implementer` | every workspace agent |
 | `reviewer` | the `default`-model personas of a review panel |
 | `check-wake` | a finished check thawing or reopening an agent; unset fields come from `implementer` |
+| `planning` | a planning, spike or design run, over `implementer`; `high-usage: { at, effort }` swaps the effort once the 5-hour or weekly limit is `at`% used |
 
 A role takes effect when an agent starts. `overbridge model`, `relaunch -- --effort x` or `agent-launch` args replace it. Unset roles change nothing.
 
@@ -351,7 +352,7 @@ An armada runs an epic or a set of tickets: each item gets a workspace once what
 | `overbridge armada create <name> --file <json> [--mode merge\|pr] [--focus <item>] [--priority <1-99>]` | create |
 | `armada focus <name> [<item>]` | set the item to finish first; no item clears it |
 | `armada priority <name> <1-99>` | order its tickets against other armadas'; lower first, 2 when unset |
-| `armada ls`, `status`, `add`, `drop`, `dep`, `retry`, `pause`, `resume`, `rm`, `tick` | manage |
+| `armada ls`, `status`, `add`, `drop`, `dep`, `retry`, `pause`, `resume`, `rm [--workspaces]`, `tick` | manage. `rm` keeps the workspaces unless `--workspaces` removes those with no unsaved work that you did not icebox |
 | `armada loop <repo>#<id>... [--at-once 1-3]` | run unrelated ready tickets, `--at-once` (default 1) at a time |
 | `armada blocked --on <item> --why <text>` | from a workspace agent: icebox until it can go on |
 
@@ -848,8 +849,9 @@ defaults:
 | `loop.plan` | `true` | run the `plan` skill before plan mode |
 | `sync.strategy` | `merge` | `merge` or `rebase`; stacks always rebase |
 | `apps` | `[]` | see [Apps](#apps) |
-| `browser.mode` | `manual` | `off` refuses `browser open` |
+| `browser.mode` | `manual` | `off` refuses `browser open` and the window's browser; `auto` also opens the window's browser side when an app becomes ready |
 | `browser.profile` | `workspace` | `workspace` or `repo` profile |
+| `browser.idle-close-minutes` | `10` | close the window's hidden browser; `0` keeps it |
 | `commands.lint`, `typecheck`, `test`, `build`, `format` | none | the skills' change checks |
 | `shell` | none | see [Dev shells](#dev-shells) |
 | `check-inputs` | none | see [Check queue](#check-queue) |
@@ -954,7 +956,7 @@ repos:
 | `native-tools`, `gh-bulk` | [tools](#native-tools-ob-mcp), [bulk reads](#bulk-github-reads-overbridge-gh) |
 | `timeouts` | `refresh-seconds` (180) and `git-seconds` (30) for server children |
 | `prices`, `perf`, `pty`, `automation`, `logs` (ignored) | [history](#history), [PTY](#pty-host), logs |
-| `release` | how each repo releases (top level or `repos.<name>`; never a repo file): `start`, `workflow`, `tag-pattern`, `ask-before-production`, `released-when`, `stale-after`; without `start`, no release information ([generated reference](config-sections-reference.md#release)) |
+| `release` | how each repo releases (top level or `repos.<name>`; never a repo file): `start`, `workflow`, `tag-pattern`, `ask-before-production`, `released-when`, `production-environment`, `staging-environment`, `stale-after`; without `start`, no release information ([generated reference](config-sections-reference.md#release)) |
 | `stack`, `armada`, `life`, `lsp`, `state`, `gui-views`, `gui-chat` | [generated reference](config-sections-reference.md) |
 
 Keys that could loosen safety are read only from the root file.
@@ -1107,7 +1109,7 @@ A root `guard` block applies to every workspace.
 | `read-root-config` | default `true`: agents may Read, Grep and Glob the root `config.yml`; keep secrets out of it |
 | `deny` | `{ pattern, reason }` regexes on Bash commands |
 | `require-check`, `require-check-scripts` | [check queue](#check-queue) enforcement |
-| `browser-mcp` | default `false`: an agent may drive its browser panel with `chrome-devtools` tools; it cannot open or close it |
+| `browser-mcp` | default `false`: an agent may drive its browser panel with `chrome-devtools` tools; it cannot open or close it. The window then shares its browser with the agent |
 
 ```yaml
 guard:
@@ -1273,7 +1275,7 @@ outcome and time. A workspace or PR that still exists is a link. "Load older" re
 
 ### Armada screen
 
-GUI F11, or a click on an armada in the workspace list: each armada's remaining work, progress and dependency order. Pause or resume it, retry a stalled item, and open an item's workspace or PR. `s` or Summary totals the armada's steps, PRs, checks, tokens and time, with a row per ticket; a closed armada stays listed and shows it.
+GUI F11, or a click on an armada in the workspace list: each armada's remaining work, progress and dependency order. Pause or resume it, retry a stalled item, right-click an armada to pause, disband or remove it, and open an item's workspace or PR. `s` or Summary totals the armada's steps, PRs, checks, tokens and time, with a row per ticket; a closed armada stays listed and shows it.
 
 ### Changelog screen
 
@@ -1315,7 +1317,9 @@ The bar turns cyan when mergeable, purple when merged. The least advanced claime
 
 ### Pull requests
 
-**Reviews** (`F3`) lists your open PRs and those waiting for your review (`tab` switches). PR actions for a workspace are in its More menu.
+**Reviews** (`F3`) lists in its sidebar the PRs waiting for your review and your open PRs (`tab` switches), as cards in folding sections. A card's menu holds its PR actions and its workspace's. PR actions for a workspace are also in its More menu.
+
+On a PR's diff there, click a line, or drag or shift-click a range, to write a comment. It is saved in your pending review on GitHub, shows inline as **pending**, and can be edited or discarded. Only you see it until you submit: with **Finish** on a held review, or with the **Submit** buttons under the diff.
 
 `overbridge prs act <action> <owner/repo#n>` does the same. On a stack, ready and auto-off act on every layer, bottom first; merge and auto-merge on the bottom only. `github-orgs: [owner]` in the root config limits both lists.
 
@@ -1463,7 +1467,7 @@ Advisory context from the hook, never blocking: partial reads with `cat`, `head`
 
 ## Review findings
 
-Every finding (with its recommendation text) is kept in `<meta>/findings/<ws>.jsonl`. Sources: `panel`, `coderabbit-cli`, `coderabbit`, `copilot`, `other-bot`. MCP tools only: `findings_add`, `findings_ingest`, `findings_dispose` (`actioned`, or `not-actioned` with a reason and note), `findings_taxonomy`, `findings_link`, `findings_ls`, `findings_stats` (also in `review stats` and Perf's `findings` view).
+Every finding (with its recommendation text) is kept in `<meta>/findings/<ws>.jsonl`. Sources: `panel`, `coderabbit-cli`, `coderabbit`, `copilot`, `other-bot`, `human`. A finding keeps the commit it was found in (`sha`), and an actioned one the commit that fixed it (`fixSha`), where known. MCP tools only: `findings_add`, `findings_ingest`, `findings_dispose` (`actioned`, or `not-actioned` with a reason and note), `findings_taxonomy`, `findings_link`, `findings_ls`, `findings_stats` (also in `review stats` and Perf's `findings` view).
 
 ## Extending
 

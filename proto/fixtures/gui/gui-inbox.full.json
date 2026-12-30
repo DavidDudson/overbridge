@@ -21,7 +21,8 @@
       "id": "ci-1",
       "atMs": 1800000060000,
       "body": "",
-      "sender": "watch"
+      "sender": "watch",
+      "why": "It was at rest, and #7 still needed failing checks: auth-tests"
     },
     {
       "category": "check-result",
@@ -35,7 +36,8 @@
       "reportPath": "/ws/tmp/auth-test.log",
       "sender": "check-queue",
       "route": "tool-call",
-      "readAtMs": 1800000400000
+      "readAtMs": 1800000400000,
+      "turnAt": 1759999991000
     },
     {
       "category": "info",

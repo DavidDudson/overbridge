@@ -4,7 +4,7 @@ use ob_action::Action;
 use ob_gui_api::control_ids::{APPS_START, APPS_STOP, ControlId};
 use ob_gui_views::{ActionCall, FetchError, ViewKey};
 use ob_proto::gui::perf::{ProcKind, Procs};
-use ob_proto::gui::{AppRow, Apps, RunStatus};
+use ob_proto::gui::{AppRow, Apps, CheckoutBrowser, RunStatus};
 use serde_json::Value;
 
 pub(crate) const NOTHING: &str = "No apps in this repo";
@@ -185,6 +185,26 @@ pub(crate) struct AppsMenu {
 }
 
 impl AppsMenu {
+    /// Every workspace's apps; `None` before the first read.
+    pub(crate) fn read(&self) -> Option<&[AppRow]> {
+        self.apps.as_ref().map(|apps| apps.rows.as_slice())
+    }
+
+    pub(crate) fn rows(&self) -> &[AppRow] {
+        self.read().unwrap_or_default()
+    }
+
+    /// `guard.browser-mcp`: an agent may drive the browser, so it is shared.
+    pub(crate) fn browser_drive(&self) -> bool {
+        self.apps.as_ref().is_some_and(|apps| apps.browser_drive)
+    }
+
+    pub(crate) fn browsers(&self) -> &[CheckoutBrowser] {
+        self.apps
+            .as_ref()
+            .map_or(&[], |apps| apps.browsers.as_slice())
+    }
+
     pub(crate) fn apply(&mut self, key: &ViewKey, body: &Result<String, FetchError>) -> bool {
         let Ok(text) = body else {
             return *key == ViewKey::Apps && !std::mem::replace(&mut self.unreadable, true);
@@ -209,6 +229,7 @@ impl AppsMenu {
             ViewKey::Sidebar
             | ViewKey::Armadas
             | ViewKey::Repos
+            | ViewKey::Departures
             | ViewKey::Agent(_)
             | ViewKey::Top(_)
             | ViewKey::Worklist

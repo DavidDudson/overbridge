@@ -1,13 +1,15 @@
 #!/usr/bin/env bash
 # Renders the window against a stub scenario inside a headless Wayland compositor and saves a PNG, so no display is needed and
 # CI can do it too. Needs cage, grim and wlr-randr on PATH (the dev shell has them) and a Vulkan driver: lavapipe, the CPU one, so
-# the pixels do not depend on a GPU (OB_GUI_ICD names its ICD json; /run/opengl-driver on NixOS has one).
+# the pixels do not depend on a GPU (its ICD json is found under /run/opengl-driver or /usr; OB_GUI_ICD names another).
 #
 #   gui-shot.sh <scenario> <out.png> [WIDTHxHEIGHT] [path to ob-gui]
 #
 # GUI_SHOT_STEPS names a step file (move, click, drag, scroll, type, key, shot; see crates/ob-gui-drive). Its steps play against
 # the window before the picture, which then shows the cursor. They need wtype and ob-gui-drive (GUI_SHOT_DRIVE, or the one built
 # beside ob-gui). A `shot NAME` step writes NAME.png beside <out.png>.
+#
+# GUI_SHOT_RECORD=<file.mp4> records the window with wf-recorder while the steps play.
 #
 # The stub daemon is in-process and the window touches no real server, repo or agent.
 set -euo pipefail
@@ -17,7 +19,7 @@ out=${2:?usage: gui-shot.sh <scenario> <out.png> [WIDTHxHEIGHT] [ob-gui]}
 size=${3:-1280x720}
 bin=${4:-target/debug/ob-gui}
 
-icd=${OB_GUI_ICD:-$(ls /run/opengl-driver/share/vulkan/icd.d/lvp_icd*.json 2>/dev/null | head -1 || true)}
+icd=${OB_GUI_ICD:-$(ls /{run/opengl-driver,usr}/share/vulkan/icd.d/lvp_icd*.json 2>/dev/null | head -1 || true)}
 if [ -z "$icd" ] || [ ! -e "$icd" ]; then
   echo "gui-shot: no lavapipe ICD; set OB_GUI_ICD to lvp_icd.<arch>.json" >&2
   exit 1
@@ -35,6 +37,12 @@ if [ -n "$steps" ]; then
   [ -x "$drive" ] || { echo "gui-shot: $drive is not built; run cargo build -p ob-gui-drive" >&2; exit 1; }
   steps=$(realpath "$steps")
   drive=$(realpath "$drive")
+fi
+
+record=${GUI_SHOT_RECORD:-}
+if [ -n "$record" ]; then
+  command -v wf-recorder >/dev/null || { echo "gui-shot: wf-recorder is not on PATH (use the dev shell)" >&2; exit 1; }
+  record=$(realpath -m "$record")
 fi
 
 work=$(mktemp -d /tmp/obgs-XXXXXX) # short: the compositor socket lives here and a unix socket path holds 108 bytes
@@ -61,17 +69,32 @@ if grep 'failed to load font' "$GUI_SHOT_LOG" >&2; then
   kill "$window" 2>/dev/null || true
   exit 1
 fi
+recorder=
+if [ -n "$GUI_SHOT_RECORD" ]; then
+  wf-recorder -D -r 30 -c libx264 -x yuv420p -p crf=30 -f "$GUI_SHOT_RECORD" >"$GUI_SHOT_LOG.rec" 2>&1 &
+  recorder=$!
+  sleep 1 # nothing tells when the first frame is taken
+  kill -0 "$recorder" 2>/dev/null || { cat "$GUI_SHOT_LOG.rec" >&2; exit 1; }
+fi
+stop_recording() {
+  [ -n "$recorder" ] || return 0
+  sleep 1
+  kill -INT "$recorder"
+  wait "$recorder" || { cat "$GUI_SHOT_LOG.rec" >&2; return 1; }
+}
 cursor=()
 if [ -n "$GUI_SHOT_STEPS" ]; then
   "$GUI_SHOT_DRIVE" "$GUI_SHOT_STEPS" "$GUI_SHOT_SIZE" "$GUI_SHOT_LOG" "$(dirname "$GUI_SHOT_OUT")" || {
     status=$?
     grim -c "$GUI_SHOT_OUT" || true # the last frame says where it stopped
+    stop_recording || true
     kill "$window" 2>/dev/null || true
     exit "$status"
   }
   cursor=(-c)
 fi
 grim "${cursor[@]}" "$GUI_SHOT_OUT"
+stop_recording
 kill "$window" 2>/dev/null || true
 INSIDE
 chmod +x "$work/inside.sh"
@@ -86,7 +109,7 @@ export OVERBRIDGE_ROOT="${GUI_SHOT_ROOT:-$work}"
 export OB_GUI_STUB="$scenario" OB_GUI_BENCH=1 OB_GUI_LOG=warn # the font check reads warnings
 export GUI_SHOT_STEPS="$steps" GUI_SHOT_DRIVE="$drive"
 export OB_GUI_FRAMES=1 # also holds the moving glyphs still, so a picture does not depend on when it was taken
-export GUI_SHOT_SETTLE="${GUI_SHOT_SETTLE:-1}" GUI_SHOT_SIZE="$size" GUI_SHOT_BIN="$(realpath "$bin")" GUI_SHOT_LOG="$work/ob-gui.log" GUI_SHOT_OUT="$out"
+export GUI_SHOT_SETTLE="${GUI_SHOT_SETTLE:-1}" GUI_SHOT_SIZE="$size" GUI_SHOT_BIN="$(realpath "$bin")" GUI_SHOT_LOG="$work/ob-gui.log" GUI_SHOT_OUT="$out" GUI_SHOT_RECORD="$record"
 
 cage -- "$work/inside.sh"
 [ -s "$out" ] || { echo "gui-shot: no picture was written" >&2; exit 1; }

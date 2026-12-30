@@ -17,13 +17,13 @@
       ["?", "Keyboard shortcuts"],
       ["1-9", "Answer the orchestrator's question"],
       ["Ctrl-Space", "Prefix for top button keys"],
+      ["Ctrl-Space b", "Show or hide the browser"],
       ["Ctrl-Space s", "Collapse or expand the sidebar"],
       ["Ctrl-Space .", "Open the More menu"],
       ["Ctrl-Space 1-9", "Start or stop an app"],
       ["Ctrl-Space i p u w c", "Open a PR or link"],
       ["Ctrl-Space D", "Show or hide the diff"],
       ["Ctrl-Space t", "Show or hide the shell"],
-      ["Ctrl-Space b", "Back (not available in the window)"],
       ["Ctrl-Space C", "Clean up"],
       ["Ctrl-Space e", "Open in editor"],
       ["Ctrl-Space w", "Open the work item"],
@@ -148,6 +148,8 @@
       ["b", "Since your review or the whole diff"],
       ["h", "Show or hide the PR's review threads"],
       ["p", "Show or hide item names"],
+      ["V", "Mark the hunk or file viewed"],
+      ["L", "Only what is left since your last view"],
       ["/", "Ask the agent about the change"],
       ["f", "Move to or from the findings"],
       ["F", "Finish the review: comment, approve, request changes or dismiss"],
@@ -353,6 +355,8 @@
       ["D", "Full diff; D, q or esc closes it"],
       ["h", "Show or hide the PR's review threads"],
       ["p", "Show or hide item names"],
+      ["V", "Review: mark the hunk or file viewed"],
+      ["L", "Review: only what is left since your last view"],
       ["r", "Reply to the thread under the cursor, else refresh"],
       ["S", "Resolve the thread under the cursor"],
       ["z", "Fold"],
@@ -408,6 +412,8 @@
       ["k up", "Move up"],
       ["space", "Page down"],
       ["c", "Add a note"],
+      ["V", "Mark the chunk viewed"],
+      ["L", "Only what is left since your last view"],
       ["s", "Send the notes"],
       ["y", "Approve"],
       ["r", "Refresh"],
@@ -453,6 +459,16 @@
     "title": "Artifacts",
     "rows": [
       ["c", "Click a paragraph to comment on it"],
+      ["Ctrl-Enter", "Send the comments to the agent"],
+      ["esc", "Drop the comment, stop picking, or show the agent"],
+      ["C", "Cinema: hide the agent"],
+      ["F", "Full: only a small bar stays"]
+    ]
+  },
+  {
+    "title": "Browser",
+    "rows": [
+      ["c", "Click an element of the page to comment on it"],
       ["Ctrl-Enter", "Send the comments to the agent"],
       ["esc", "Drop the comment, or stop picking"]
     ]

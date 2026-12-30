@@ -1,0 +1,7 @@
+description = "In a terminal, two checks wait in the queue, and the one from the workspace whose PR is in CI runs first though it queued second."
+width = 1280
+height = 720
+video = "cli-finish-first-a18295d0.mp4"
+video_sha256 = "a18295d00c3cadf05637d0407b7e0840525894f23064bc516e5fc94cb87d1a8d"
+poster = "cli-finish-first-340428f2.png"
+poster_sha256 = "340428f209f9dcb78df975cf9994ae6e9cc0a63afb1d341270ee054573934e09"

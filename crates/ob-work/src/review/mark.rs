@@ -9,7 +9,7 @@ use ob_cli::Env;
 use ob_turn::snapshot::{Options, Seed, worktree_tree};
 use serde_json::{Map, Value};
 
-use super::{facts, fail, print, usage};
+use super::{facts, fail, print, usage, writers};
 use crate::{Exit, Io};
 
 /// What mark reads from git and the worktree.
@@ -106,9 +106,18 @@ pub(super) fn run(env: &Env, args: &[&str], io: &mut Io<'_>, repo: &Repo<'_>) ->
     if !written || ws.is_some_and(|name| !facts::record_marked(&env.meta(), name, io.now_ms)) {
         return fail(io, "could not record the reviewed tree");
     }
+    let head = (repo.git)(&dir, &["rev-parse", "HEAD"]).filter(|sha| !sha.is_empty());
+
+    let branch = (repo.git)(&dir, &["rev-parse", "--abbrev-ref", "HEAD"]);
     let base = dir
         .file_name()
         .map_or_else(String::new, |name| name.to_string_lossy().into_owned());
+
+    if let (Some(name), Some(sha), Some(branch)) = (ws, head, branch)
+        && !writers::stamp_last_panel(&env.meta(), name, (&base, &branch), &sha, io.now_ms)
+    {
+        return fail(io, "could not record the fixing commit");
+    }
 
     print(
         io,

@@ -6,7 +6,7 @@ use serde_json::{Map, Value};
 use crate::failure::Failure;
 use crate::ids::bot_id;
 use crate::js;
-use crate::record::Finding;
+use crate::record::{Finding, commit_sha};
 use crate::store::Store;
 use crate::summary::summary_of;
 
@@ -14,12 +14,13 @@ pub(crate) const EXAMPLE: &str = r#"{"source":"coderabbit","reviewer":"coderabbi
 
 const SHAPE: &str = r#"expected an object like {"source":"coderabbit","reviewer":"coderabbitai[bot]","file":"src/a.ts","line":12,"severity":"nit","summary":"...","recommendation":"..."}"#;
 
-const SOURCES: [&str; 5] = [
+const SOURCES: [&str; 6] = [
     "panel",
     "coderabbit-cli",
     "coderabbit",
     "copilot",
     "other-bot",
+    "human",
 ];
 
 const SEVERITIES: [&str; 4] = ["change-requested", "nit", "future", "unrated"];
@@ -85,6 +86,17 @@ fn finding_from(raw: &Value, ws: &str, now: u64) -> Result<Finding, Failure> {
         given.to_owned()
     };
     let said = js::one_line(cut(object, "summary", 300));
+    let sha = whole_text(object, "sha");
+
+    if sha
+        .as_deref()
+        .is_some_and(|given| commit_sha(given).is_none())
+    {
+        return Err(Failure(format!(
+            "sha is the commit the finding was found in (7 to 40 hex digits), got {}",
+            js::stringify(object.get("sha"))
+        )));
+    }
 
     Ok(Finding {
         kind: "finding",
@@ -108,6 +120,7 @@ fn finding_from(raw: &Value, ws: &str, now: u64) -> Result<Finding, Failure> {
         thread: whole_text(object, "thread"),
         dedupe_key: whole_text(object, "dedupeKey")
             .map(|key| js::utf16_prefix(&key, 80).to_owned()),
+        sha: sha.as_deref().and_then(commit_sha),
     })
 }
 

@@ -741,7 +741,7 @@ mod tests {
     }
 
     #[test]
-    fn ingest_stores_the_bot_threads_of_the_context_the_child_printed() {
+    fn ingest_stores_the_threads_of_the_context_the_child_printed() {
         let (dir, _env) = root_with("");
 
         std::fs::create_dir_all(dir.path().join(".overbridge")).unwrap();
@@ -767,7 +767,7 @@ mod tests {
         assert_eq!(ran.code, 0, "{}", ran.stderr);
         assert!(
             ran.stdout
-                .starts_with("{\"recorded\":1,\"pr\":7,\"findings\":[{\"id\":\"b-"),
+                .starts_with("{\"recorded\":2,\"pr\":7,\"findings\":[{\"id\":\"b-"),
             "{}",
             ran.stdout
         );

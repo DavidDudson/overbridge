@@ -2,6 +2,7 @@
 //!
 //! [`Bridge::pump`](Bridge::pump) is the one call the GUI's tick makes, and it never blocks.
 
+use std::path::Path;
 use std::sync::Arc;
 
 use base64::Engine as _;
@@ -12,21 +13,48 @@ use ob_gui_api::Size;
 use serde_json::{Value, json};
 
 use crate::cdp::Message;
+use crate::input::copy_request;
 use crate::pane::{BrowserPane, Frame};
+use crate::pick::{Answer, Query};
 use crate::screencast::ScreencastConfig;
 use crate::session::{CdpSession, SessionError};
 
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Pumped {
     pub frames: usize,
+    /// The selection a [`BrowserPane::copy`] asked for; none when nothing was selected.
+    pub copied: Option<String>,
+    /// Answers to [`Bridge::ask`], with its token.
+    pub answers: Vec<(u64, Answer)>,
+}
+
+#[derive(Clone, Debug)]
+struct Page {
+    session: String,
+    target: String,
+    url: String,
 }
 
 #[derive(Debug)]
 pub struct Bridge {
     session: CdpSession,
     pane: BrowserPane,
-    /// Set once the browser attaches the page; the pane's requests wait for it.
+    /// Every page the browser attached, oldest first.
+    pages: Vec<Page>,
+    /// The shown page's session; the pane's requests wait for one.
     page: Option<String>,
+    /// The page's main frame, whose id is the target's.
+    frame: Option<String>,
+    /// The holder's browser, when the session is a held one.
+    held_pid: Option<u32>,
+    wanted: Option<String>,
+    driving: bool,
+    /// The id of the copy the browser has yet to answer.
+    copy: Option<u64>,
+    /// Questions not yet written, and those the browser has yet to answer, by message id.
+    asking: Vec<(u64, Query)>,
+    asked: Vec<(u64, u64, Query)>,
+    tokens: u64,
 }
 
 impl Bridge {
@@ -39,8 +67,23 @@ impl Bridge {
         env: Vec<(String, String)>,
         config: ScreencastConfig,
     ) -> Result<Self, SessionError> {
-        let mut session = CdpSession::start(program, args, env)?;
+        Self::attach(CdpSession::start(program, args, env)?, config)
+    }
 
+    /// Shows the browser a holder serves on `socket`, as the user's client.
+    ///
+    /// # Errors
+    ///
+    /// Nothing listens there.
+    pub fn connect(socket: &Path, config: ScreencastConfig) -> Result<Self, SessionError> {
+        let mut session = CdpSession::connect(socket)?;
+
+        session.send("Overbridge.hello", &json!({"role": "user"}))?;
+
+        Self::attach(session, config)
+    }
+
+    fn attach(mut session: CdpSession, config: ScreencastConfig) -> Result<Self, SessionError> {
         // the pipe is the browser's own endpoint: a page answers only inside a session the browser attaches
         session.send(
             "Target.setAutoAttach",
@@ -50,12 +93,41 @@ impl Bridge {
         Ok(Self {
             session,
             pane: BrowserPane::new(config),
+            pages: Vec::new(),
             page: None,
+            frame: None,
+            held_pid: None,
+            wanted: None,
+            driving: false,
+            copy: None,
+            asking: Vec::new(),
+            asked: Vec::new(),
+            tokens: 0,
         })
+    }
+
+    /// The browser's process group leader; `None` until a holder has named its own.
+    #[must_use]
+    pub fn pid(&self) -> Option<u32> {
+        self.session.pid().or(self.held_pid)
+    }
+
+    /// Whether an agent is acting on the browser; only a held one can say.
+    #[must_use]
+    pub const fn driving(&self) -> bool {
+        self.driving
     }
 
     pub const fn pane(&mut self) -> &mut BrowserPane {
         &mut self.pane
+    }
+
+    /// Queues a question for the next pump; its answer carries the token returned.
+    pub fn ask(&mut self, query: Query) -> u64 {
+        self.tokens = self.tokens.wrapping_add(1);
+        self.asking.push((self.tokens, query));
+
+        self.tokens
     }
 
     /// Waits up to `wait_ms` for the first message only, so the GUI's tick passes 0.
@@ -76,37 +148,165 @@ impl Bridge {
 
         if let Some(page) = self.page.as_deref() {
             for request in self.pane.take_requests() {
-                self.session
+                let copies = request == copy_request();
+                let id = self
+                    .session
                     .send_in(Some(page), request.method, &request.params)?;
+
+                self.copy = copies.then_some(id).or(self.copy);
+            }
+            for (token, query) in std::mem::take(&mut self.asking) {
+                let request = query.request();
+                let id = self
+                    .session
+                    .send_in(Some(page), request.method, &request.params)?;
+
+                self.asked.push((id, token, query));
             }
         }
 
         Ok(pumped)
     }
 
-    /// Only the first page that attaches is kept.
+    /// The first page to attach is shown; a held browser's later ones wait for an agent to act on them.
     fn attached(&mut self, params: &Value) {
-        let is_page = params.pointer("/targetInfo/type").and_then(Value::as_str) == Some("page");
+        let text = |pointer: &str| params.pointer(pointer).and_then(Value::as_str);
 
-        if let (true, None, Some(session)) = (
-            is_page,
-            &self.page,
-            params.get("sessionId").and_then(Value::as_str),
-        ) {
-            self.session
-                .send_in(Some(session), "Page.enable", &json!({}))
-                .unwrap_or_default();
-            self.page = Some(session.to_owned());
+        if text("/targetInfo/type") != Some("page") {
+            return;
+        }
+
+        let Some(session) = text("/sessionId") else {
+            return;
+        };
+        let target = text("/targetInfo/targetId").unwrap_or_default();
+
+        self.pages.push(Page {
+            session: session.to_owned(),
+            target: target.to_owned(),
+            url: text("/targetInfo/url").unwrap_or_default().to_owned(),
+        });
+
+        if self.page.is_none() || self.wanted.as_deref() == Some(target) {
+            self.show(self.pages.len().saturating_sub(1));
+        }
+    }
+
+    fn detached(&mut self, params: &Value) {
+        let Some(session) = params.get("sessionId").and_then(Value::as_str) else {
+            return;
+        };
+
+        self.pages.retain(|page| page.session != session);
+
+        if self.page.as_deref() == Some(session) {
+            self.page = None;
+            self.frame = None;
+            self.show(0);
+        }
+    }
+
+    /// Makes the page at `index` the one streamed and typed into.
+    fn show(&mut self, index: usize) {
+        let Some(page) = self.pages.get(index).cloned() else {
+            return;
+        };
+
+        if self.page.as_deref() == Some(page.session.as_str()) {
+            return;
+        }
+
+        let streaming = self.pane.streaming();
+
+        if streaming {
+            self.pane.shown(false);
+        }
+
+        if let Some(old) = self.page.take() {
+            for request in self.pane.take_requests() {
+                self.tell(&old, request.method, &request.params);
+            }
+            self.tell(&old, "Page.disable", &json!({}));
+        }
+
+        self.tell(&page.session, "Page.enable", &json!({}));
+
+        // a page behind another draws no frames
+        self.tell(&page.session, "Page.bringToFront", &json!({}));
+
+        // The pane already has the address of a browser we started; a held one may have moved on.
+        if self.session.pid().is_none() && !page.url.is_empty() {
+            self.pane.navigated(&page.url);
+        }
+
+        self.page = Some(page.session);
+        self.frame = Some(page.target);
+        self.pane.emulate_again();
+
+        if streaming {
+            self.pane.shown(true);
+        }
+    }
+
+    /// A closed pipe shows at the next pump.
+    fn tell(&mut self, page: &str, method: &str, params: &Value) {
+        self.session
+            .send_in(Some(page), method, params)
+            .unwrap_or_default();
+    }
+
+    fn driven(&mut self, params: &Value) {
+        self.driving = params.get("driving").and_then(Value::as_bool) == Some(true);
+
+        let target = params.get("targetId").and_then(Value::as_str);
+
+        if let Some(index) = self
+            .pages
+            .iter()
+            .position(|page| Some(page.target.as_str()) == target)
+        {
+            self.show(index);
+        }
+    }
+
+    fn answered(&mut self, id: u64, outcome: Result<Value, String>, pumped: &mut Pumped) {
+        if self.copy == Some(id) {
+            self.copy = None;
+            pumped.copied = outcome.ok().as_ref().and_then(selected);
+        } else if let Some(at) = self.asked.iter().position(|(asked, ..)| *asked == id) {
+            let (_, token, query) = self.asked.swap_remove(at);
+            let result = outcome.unwrap_or_default();
+
+            pumped.answers.push((token, query.answer(&result)));
         }
     }
 
     fn take(&mut self, message: Message, pumped: &mut Pumped) {
-        let Message::Event { method, params } = message else {
-            return;
+        let (method, params) = match message {
+            Message::Event { method, params } => (method, params),
+            Message::Response { id, outcome } => {
+                self.answered(id, outcome, pumped);
+
+                return;
+            }
         };
 
         if method == "Target.attachedToTarget" {
             self.attached(&params);
+        } else if method == "Target.detachedFromTarget" {
+            self.detached(&params);
+        } else if method == "Overbridge.driving" {
+            self.driven(&params);
+        } else if method == "Overbridge.hello" {
+            self.held_pid = params
+                .get("pid")
+                .and_then(Value::as_u64)
+                .and_then(|pid| u32::try_from(pid).ok());
+            self.driving = params.get("driving").and_then(Value::as_bool) == Some(true);
+            self.wanted = params
+                .get("targetId")
+                .and_then(Value::as_str)
+                .map(str::to_owned);
         } else if method == "Page.screencastFrame"
             && let Some(frame) = frame_of(&params)
         {
@@ -116,8 +316,20 @@ impl Bridge {
             && let Some(url) = top_frame_url(&params)
         {
             self.pane.navigated(url);
+        } else if method == "Page.navigatedWithinDocument"
+            && let Some(url) = moved_url(&params, self.frame.as_deref())
+        {
+            self.pane.navigated(url);
         }
     }
+}
+
+fn selected(answer: &Value) -> Option<String> {
+    answer
+        .pointer("/result/value")
+        .and_then(Value::as_str)
+        .filter(|text| !text.is_empty())
+        .map(str::to_owned)
 }
 
 /// A frame with a parent is not the address bar's.
@@ -129,6 +341,15 @@ fn top_frame_url(params: &Value) -> Option<&str> {
     }
 
     frame.get("url")?.as_str()
+}
+
+/// A single-page app's move inside the main frame, which loads no document.
+fn moved_url<'a>(params: &'a Value, main: Option<&str>) -> Option<&'a str> {
+    let frame = params.get("frameId")?.as_str()?;
+
+    (Some(frame) == main)
+        .then(|| params.get("url")?.as_str())
+        .flatten()
 }
 
 /// `None` when the data or ids are unusable.
@@ -207,12 +428,83 @@ mod tests {
     }
 
     #[test]
+    fn a_copy_answers_with_the_selection_or_nothing() {
+        let answer = |value: &str| json!({"result": {"type": "string", "value": value}});
+
+        assert_eq!(selected(&answer("abc")), Some("abc".to_owned()));
+        assert_eq!(selected(&answer("")), None);
+    }
+
+    #[test]
     fn only_the_top_frame_sets_the_address() {
         let top = json!({"frame": {"id": "a", "url": "https://x.test/"}});
         let inner = json!({"frame": {"id": "b", "parentId": "a", "url": "https://ad.test/"}});
 
         assert_eq!(top_frame_url(&top), Some("https://x.test/"));
         assert_eq!(top_frame_url(&inner), None);
+    }
+
+    #[test]
+    fn a_move_within_the_main_frames_document_sets_the_address() {
+        let moved = json!({"frameId": "a", "url": "https://x.test/two"});
+
+        assert_eq!(moved_url(&moved, Some("a")), Some("https://x.test/two"));
+        assert_eq!(moved_url(&moved, Some("b")), None);
+        assert_eq!(moved_url(&moved, None), None);
+    }
+
+    #[test]
+    fn a_held_browser_shows_the_page_the_agent_acts_on() {
+        use crate::Emulation;
+        use ob_gui_api::Pane as _;
+        use std::io::{Read as _, Write as _};
+
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path().join("app@ws1.sock");
+        let listener = std::os::unix::net::UnixListener::bind(&path).unwrap();
+        let mut bridge = Bridge::connect(&path, ScreencastConfig::default()).unwrap();
+        let (mut holder, _) = listener.accept().unwrap();
+        holder
+            .set_read_timeout(Some(std::time::Duration::from_secs(5)))
+            .unwrap();
+        let page = |session: &str, target: &str| {
+            json!({"method": "Target.attachedToTarget", "params": {"sessionId": session,
+                "targetInfo": {"type": "page", "targetId": target, "url": format!("http://{target}.test/")}}})
+        };
+
+        for message in [
+            json!({"method": "Overbridge.hello", "params": {"pid": 7, "driving": false}}),
+            page("S1", "one"),
+            page("S2", "two"),
+            json!({"method": "Overbridge.driving", "params": {"driving": true, "targetId": "two"}}),
+        ] {
+            holder.write_all(format!("{message}\0").as_bytes()).unwrap();
+        }
+        for _ in 0..5 {
+            if bridge.driving() {
+                break;
+            }
+            bridge.pump(0, 5_000).unwrap();
+        }
+        bridge.pane().reload();
+        bridge.pane().emulate(Some(Emulation::new(600, 700, false)));
+        bridge.pump(0, 0).unwrap();
+        let mut sent = Vec::new();
+        let mut buffer = [0_u8; 4096];
+        while !String::from_utf8_lossy(&sent).contains("Page.reload") {
+            let read = holder.read(&mut buffer).unwrap();
+            assert!(read > 0);
+            sent.extend_from_slice(&buffer[..read]);
+        }
+        let reload = String::from_utf8_lossy(&sent)
+            .split('\0')
+            .find(|frame| frame.contains("Page.reload"))
+            .map(str::to_owned)
+            .unwrap();
+
+        assert!(reload.contains(r#""sessionId":"S2""#), "{reload}");
+        assert_eq!(bridge.pid(), Some(7));
+        assert_eq!(bridge.pane().view().address, "http://two.test/");
     }
 
     #[test]

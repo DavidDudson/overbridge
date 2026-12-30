@@ -1,0 +1,7 @@
+description = "The overbridge window on sample data. The leader then b shows the dev server's page beside the agent, the page scrolls, and the same keys bring the diff back."
+width = 1280
+height = 720
+video = "gui-browser-36fb8fab.mp4"
+video_sha256 = "36fb8fab152e9498be0189cdb2ce5b72ed6f2fcac9d8d2daabe2efa999054b94"
+poster = "gui-browser-98946459.png"
+poster_sha256 = "98946459f497fd2af26053cc76973cccac8bed2f178246f889be09fee81c286a"

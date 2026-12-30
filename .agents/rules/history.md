@@ -30,6 +30,7 @@ paths:
 - Keep the ring file, diff cache (same sha1 file names and `focused_diff_args`), usage and context parsers compatible with the files an earlier release wrote.
 - Keep `prompt_title` cutting on UTF-16 units and dropping a surrogate pair the cut would split.
 - Keep `proto/fixtures/turn/corpus.json` the source of truth, edited by hand; `crates/ob-turn/tests/corpus.rs` replays every case. `tests/snapshot.rs` runs against real repositories.
+- Record the handling turn on an inbox event (`turnAt`) only while the ring's newest turn is open. A wake fires no prompt hook, so `ob-hook`'s inbox waiter opens the turn before it delivers.
 - Skip snapshots when `OVERBRIDGE_NO_TURN_SNAPSHOT` is set (`Options::from_env`).
 
 - Never store prompt text, Bash text or secrets in history. Store tool names and a command class. Only `overbridge check` records keep a command line, redacted by `crates/ob-shellview/src/redact.rs`.

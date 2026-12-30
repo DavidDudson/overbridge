@@ -14,8 +14,8 @@ use ob_time::parse_utc;
 use ob_watch::{
     Holder, MainBreak, MainCandidate, MainRole, Need, NudgeDecision, NudgeLayer, NudgeSettings,
     WatchConfig, causes_of_layers, decide_nudge, draft_hold_of, duplicates_of, find_watch_key,
-    is_paused, is_resting, main_break_of, match_watch_key, need_hash, needs_of, nudge_message,
-    record_sent, route_main_fix, watch_key, without_main_only,
+    is_paused, is_resting, main_break_of, match_watch_key, need_hash, needs_of, nudge_about,
+    nudge_label, nudge_message, record_sent, route_main_fix, watch_key, without_main_only,
 };
 use tracing::Level;
 
@@ -494,11 +494,25 @@ fn forget_nudge(port: &mut impl WatchPort, key: &str) {
 }
 
 /// Mark the nudge record under `key` as flagged at `flagged`, over `prs`.
-fn flag_nudge(port: &mut impl WatchPort, key: &str, flagged: &str, prs: &[String]) {
+fn flag_nudge(
+    port: &mut impl WatchPort,
+    key: &str,
+    flagged: &str,
+    (prs, about): (&[String], &str),
+) {
     port.update(&mut |stream| {
         if let Some(current) = stream.nudges.as_mut().and_then(|num| num.get_mut(key)) {
             current.flagged = Some(flagged.to_owned());
             current.prs = Some(prs.to_vec());
+            current.about = Some(about.to_owned());
+        }
+    });
+}
+
+fn fill_about(port: &mut impl WatchPort, key: &str, about: &str) {
+    port.update(&mut |stream| {
+        if let Some(current) = stream.nudges.as_mut().and_then(|num| num.get_mut(key)) {
+            current.about = Some(about.to_owned());
         }
     });
 }
@@ -543,6 +557,7 @@ fn flag_stuck<Param: WatchPort>(
     let Pending {
         unit,
         needy,
+        layers,
         rec,
         prs,
         ..
@@ -558,7 +573,7 @@ fn flag_stuck<Param: WatchPort>(
     });
     if rec.is_some_and(|reply| reply.flagged.is_none()) {
         let flagged = ctx.now_iso.clone();
-        flag_nudge(port, &unit.key, &flagged, prs);
+        flag_nudge(port, &unit.key, &flagged, (prs, &nudge_about(layers)));
         port.record(
             &Note::done(
                 ("watch", "flag"),
@@ -596,7 +611,9 @@ fn send_nudge<Param: WatchPort>(
     } = pending;
     let prompt = nudge_message(layers, role.as_ref());
     let causes = causes_of_layers(layers, &unit.slug);
-    let (level, outcome) = match port.nudge(&unit.ws, &prompt, &causes) {
+    let number = record_sent(*rec, hash, &ctx.now_iso).count;
+    let label = nudge_label(layers, number, ctx.config.nudge.max);
+    let (level, outcome) = match port.nudge(&unit.ws, (&prompt, &label), &causes) {
         Ok(()) => {
             let sent = NudgeRecord {
                 prs: Some(prs.clone()),
@@ -624,6 +641,7 @@ fn send_nudge<Param: WatchPort>(
                 flagged: rec.and_then(|reply| reply.flagged.clone()),
                 failed_at: Some(ctx.now_iso.clone()),
                 prs: Some(prs.clone()),
+                about: rec.and_then(|reply| reply.about.clone()),
                 extra: ob_proto::Extra::new(),
             };
             port.update(&mut |stream| {
@@ -744,6 +762,10 @@ fn nudge_unit<Param: WatchPort>(
             .map(|pr| watch_key(&unit.slug, *pr))
             .collect(),
     };
+    // A record flagged by an older daemon has no reason to show yet.
+    if rec.is_some_and(|reply| reply.flagged.is_some() && reply.about.is_none()) {
+        fill_about(port, &unit.key, &nudge_about(pending.layers));
+    }
     match decision {
         NudgeDecision::Hold { .. } => {
             record_held(port, unit, "waiting out the cooldown, or already flagged");

@@ -204,7 +204,8 @@ Reload: hot. Set from: the root config.yml only, for every repo or one of them.
 | `release.tag-pattern` | string | `"v*"` | The tags that are releases, `*` matching any text. |
 | `release.ask-before-production` | boolean | `true` | Whether a person approves before a change reaches production. |
 | `release.released-when` | mapping | `"published"` | When a change counts as released. |
-| `release.production-environment` | string | `"production"` | The deployment environment that `released-when: deployed` reads. |
+| `release.production-environment` | string | `"production"` | The deployment environment that `released-when: deployed` and the Production step read. |
+| `release.staging-environment` | string or null | `` | The deployment environment shown as a staging step; unset shows none. |
 | `release.stale-after` | string (such as 30s) | `"7d"` | How long a merged change may stay unreleased before it is flagged. |
 
 ## work

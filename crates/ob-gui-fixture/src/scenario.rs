@@ -2,6 +2,8 @@
 pub enum Scenario {
     /// The frozen fixtures: two workspaces, a PR, a request, a proposal.
     Full,
+    /// `full`, with `guard.browser-mcp` on, so the window shares its browser.
+    SharedBrowser,
     Empty,
     /// Eighty workspaces and long PR and work lists.
     Many,
@@ -59,14 +61,19 @@ pub enum Scenario {
     /// `full`, with steps: start a work item, decide a request, advance `pr-opened`.
     Demo,
     Prs,
+    /// An agent the watch stopped nudging, with a check result that never reached it.
+    Stuck,
     /// `many`, with each diff's file text, for `just gui-bench`.
     Bench,
+    /// Five armadas at one planet, for the screensaver.
+    ArmadaFleet,
 }
 
 impl Scenario {
     /// In palette order.
-    pub const ALL: [Self; 32] = [
+    pub const ALL: [Self; 35] = [
         Self::Full,
+        Self::SharedBrowser,
         Self::Empty,
         Self::Many,
         Self::Long,
@@ -98,6 +105,8 @@ impl Scenario {
         Self::Demo,
         Self::Bench,
         Self::Prs,
+        Self::Stuck,
+        Self::ArmadaFleet,
     ];
 
     /// Used by `OB_GUI_STUB` and the palette.
@@ -105,6 +114,7 @@ impl Scenario {
     pub const fn name(self) -> &'static str {
         match self {
             Self::Full => "full",
+            Self::SharedBrowser => "shared-browser",
             Self::Empty => "empty",
             Self::Many => "many",
             Self::Long => "long",
@@ -136,6 +146,8 @@ impl Scenario {
             Self::Demo => "demo",
             Self::Bench => "bench",
             Self::Prs => "prs",
+            Self::Stuck => "stuck",
+            Self::ArmadaFleet => "armada-fleet",
         }
     }
 
@@ -186,7 +198,7 @@ mod tests {
         assert_eq!(Scenario::parse("nope"), None);
         assert_eq!(
             Scenario::names(),
-            "full, empty, many, long, unicode, waiting, login-expired, ci-failing, action-fails, errors, old-server, offline, groups, requests, vacant, restoring, headers, orchestrator, finished, armada-running, armada-blocked, armada-finished, loop-running, audit, changelog, checks, perf, work, running, demo, bench, prs"
+            "full, shared-browser, empty, many, long, unicode, waiting, login-expired, ci-failing, action-fails, errors, old-server, offline, groups, requests, vacant, restoring, headers, orchestrator, finished, armada-running, armada-blocked, armada-finished, loop-running, audit, changelog, checks, perf, work, running, demo, bench, prs, stuck, armada-fleet"
         );
     }
 }

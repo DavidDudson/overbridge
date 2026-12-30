@@ -3,6 +3,8 @@
 
 use std::fs;
 use std::io::Write as _;
+#[cfg(target_os = "linux")]
+use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
@@ -246,13 +248,18 @@ fn only_ob_fs_renames_files() -> Result<(), String> {
 const RAW_PRESSES: &[(&str, usize, &str)] = &[
     (
         "ob-gui-diff-gpui/src/pane.rs",
-        2,
+        4,
         "records through `DiffConfig::record`",
     ),
     (
         "ob-gui/src/agent_usage_view.rs",
         1,
         "pins on mouse down and records there",
+    ),
+    (
+        "ob-gui/src/browser_host.rs",
+        2,
+        "forwards the pointer to the web page, which is not a control of the window",
     ),
     (
         "ob-gui/src/controls/button.rs",
@@ -1094,6 +1101,97 @@ fn demo_fetch_takes_only_described_verified_small_media(
             .exists(),
         refusal.is_empty()
     );
+    Ok(())
+}
+
+#[cfg(target_os = "linux")]
+/// Runs `gui-record.sh` on `flow` with a capture that ends `status` and an ffmpeg that writes a 4 byte file.
+fn gui_record(
+    flags: &[&str],
+    flow: &str,
+    status: &str,
+) -> Result<(i32, String, Vec<String>), String> {
+    let root = tempfile::tempdir().map_err(|error| error.to_string())?;
+    let tool = |name: &str, body: &str| -> Result<PathBuf, String> {
+        let path = root.path().join(name);
+        fs::write(&path, format!("#!/usr/bin/env bash\n{body}\n"))
+            .and_then(|()| fs::set_permissions(&path, fs::Permissions::from_mode(0o755)))
+            .map_err(|error| error.to_string())?;
+        Ok(path)
+    };
+    let shot = tool(
+        "shot",
+        "echo frame >\"$2\"; [ -z \"$GUI_SHOT_RECORD\" ] || echo raw >\"$GUI_SHOT_RECORD\"; exit \"$STATUS\"",
+    )?;
+    tool("ffmpeg", "echo gif >\"${@: -1}\"")?;
+    let flow_file = root.path().join("tour.flow");
+    fs::write(&flow_file, flow).map_err(|error| error.to_string())?;
+    let out = root.path().join("out");
+    let path = format!(
+        "{}:{}",
+        root.path().display(),
+        std::env::var("PATH").unwrap_or_default()
+    );
+    let env = [
+        ("PATH", path.as_str()),
+        ("GUI_RECORD_SHOT", shot.to_str().ok_or("path")?),
+        ("STATUS", status),
+    ];
+    let args: Vec<&Path> = flags
+        .iter()
+        .map(Path::new)
+        .chain([flow_file.as_path(), out.as_path()])
+        .collect();
+    let (code, _, err) = run_script("gui-record.sh", &args, "", &env)?;
+    let mut written: Vec<String> = fs::read_dir(&out)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|entry| entry.file_name().to_string_lossy().into_owned())
+        .collect();
+    written.sort();
+
+    Ok((code, err, written))
+}
+
+#[cfg(target_os = "linux")]
+#[rstest]
+#[case::writes_all_three("scenario full\nsize 64x48\n", "0", 0, "", &["tour.gif", "tour.mp4", "tour.png"])]
+#[case::failed_step_keeps_the_last_frame("scenario full\nsize 64x48\n", "3", 3, "tour.flow failed", &["tour-failed.png"])]
+#[case::gif_over_the_limit("scenario full\nsize 64x48\ngif-max-bytes 3\n", "0", 1, "over the 3 byte limit", &["tour.gif", "tour.mp4", "tour.png"])]
+#[case::trailing_text_on_a_header("scenario full\nsize 64x48\ngif-max-bytes 3 # tiny\n", "0", 1, "takes one value", &[])]
+#[case::no_scenario("size 64x48\n", "0", 1, "needs a line: scenario", &[])]
+#[case::odd_size("scenario full\nsize 63x48\n", "0", 1, "needs a line: size", &[])]
+fn gui_record_writes_the_media_or_says_why(
+    #[case] flow: &str,
+    #[case] status: &str,
+    #[case] want: i32,
+    #[case] refusal: &str,
+    #[case] files: &[&str],
+) -> Result<(), String> {
+    let (code, err, written) = gui_record(&[], flow, status)?;
+
+    assert_eq!(code, want, "{err}");
+    assert!(err.contains(refusal), "{err}");
+    assert_eq!(written, files);
+    Ok(())
+}
+
+#[cfg(target_os = "linux")]
+#[rstest]
+#[case::passes_with_only_the_last_frame("0", 0, "", &["tour.png"])]
+#[case::fails_keeping_the_last_frame("3", 3, "tour.flow failed", &["tour-failed.png"])]
+fn gui_record_check_plays_a_flow_without_recording(
+    #[case] status: &str,
+    #[case] want: i32,
+    #[case] refusal: &str,
+    #[case] files: &[&str],
+) -> Result<(), String> {
+    let (code, err, written) = gui_record(&["--check"], "scenario full\nsize 64x48\n", status)?;
+
+    assert_eq!(code, want, "{err}");
+    assert!(err.contains(refusal), "{err}");
+    assert_eq!(written, files);
     Ok(())
 }
 

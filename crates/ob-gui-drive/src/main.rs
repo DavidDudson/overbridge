@@ -6,6 +6,8 @@ mod play;
 mod pointer;
 #[cfg(any(target_os = "linux", test))]
 mod script;
+#[cfg(target_os = "linux")]
+mod stub;
 #[cfg(any(target_os = "linux", test))]
 mod wait;
 
@@ -36,6 +38,7 @@ fn drive(args: &[String]) -> Result<(), String> {
         size,
         log: std::path::Path::new(log),
         shots: std::path::Path::new(shots),
+        source: &source,
     }
     .play()
 }

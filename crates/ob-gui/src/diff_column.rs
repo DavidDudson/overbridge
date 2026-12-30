@@ -4,6 +4,7 @@ use crate::docked::Docked;
 use crate::layout::{Shows, Split};
 use crate::layout_file::{DiffLayout, Saved};
 use crate::sides::{Content, Side, Sides};
+use crate::view_mode::Enlarged;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Width {
@@ -34,6 +35,8 @@ pub(crate) struct DiffColumn {
     saved: Split,
     pub(crate) header: HeaderRoom,
     pub(crate) sides: Sides,
+    /// The browser or artifacts in Cinema or Full.
+    pub(crate) enlarged: Option<(String, Enlarged)>,
     /// The panel in the diff's place; what was there returns once it is gone.
     pub(crate) docked: Option<Docked>,
     saved_docked: Option<Docked>,
@@ -74,6 +77,31 @@ impl DiffColumn {
         }
         self.narrow = column.is_none();
         self.px = column.unwrap_or_default();
+        if !self.narrow {
+            self.undock();
+        }
+    }
+
+    /// Only a window with one pane docks a panel, and a saved layout may still have one docked.
+    fn undock(&mut self) {
+        let Some(docked) = self.docked.take() else {
+            return;
+        };
+        let content = match docked {
+            Docked::Tasks => {
+                self.sides = self.sides.with_tasks();
+                Content::Tasks
+            }
+            Docked::Inbox => {
+                if !self.sides.shows(Content::Inbox) {
+                    self.sides = self.sides.picked(self.sides.beside_agent(), Content::Inbox);
+                }
+                Content::Inbox
+            }
+        };
+        if let Some(side) = self.sides.side_of(content) {
+            self.reveal(side);
+        }
     }
 
     fn widen(&mut self) {
@@ -218,6 +246,11 @@ impl DiffColumn {
 
     /// Makes `side` visible: shows a hidden split and drops a panel docked over that side.
     pub(crate) fn reveal(&mut self, side: Side) {
+        let sides = self.sides;
+        self.enlarged = self
+            .enlarged
+            .take()
+            .filter(|(_, held)| sides.side_of(held.content) == Some(side));
         if side != self.sides.beside_panel() {
             self.docked = None;
         }
@@ -357,6 +390,23 @@ mod tests {
         });
 
         assert_eq!(kept, [Some(Docked::Tasks), None]);
+    }
+
+    #[test]
+    fn a_wide_window_moves_docked_tasks_to_the_side_beside_the_agent() {
+        let kept = [None, Some(800.0)].map(|width| {
+            let mut column = DiffColumn {
+                docked: Some(Docked::Tasks),
+                ..DiffColumn::default()
+            };
+            column.fit(width);
+            (column.docked, column.sides.side_of(Content::Tasks))
+        });
+
+        assert_eq!(
+            kept,
+            [(Some(Docked::Tasks), None), (None, Some(Side::Right))]
+        );
     }
 
     #[test]

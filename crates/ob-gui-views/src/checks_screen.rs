@@ -7,7 +7,7 @@ use ob_gui_api::control_ids::{
 
 use crate::checks_trends::LegendEntry;
 
-use crate::perf_machine::Graph;
+use crate::chart::Graph;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CheckAct {

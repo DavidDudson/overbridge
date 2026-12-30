@@ -482,6 +482,14 @@ impl Terminals {
         }
     }
 
+    #[cfg(test)]
+    pub(crate) fn is_visible(&self, id: &str) -> Option<bool> {
+        match self.slots.get(id) {
+            Some(Slot::Live(pane)) => Some(pane.is_visible()),
+            Some(Slot::Failed(_)) | None => None,
+        }
+    }
+
     pub(crate) fn hide_all(&self) {
         for slot in self.slots.values() {
             if let Slot::Live(pane) = slot {
@@ -504,6 +512,18 @@ impl Terminals {
     pub(crate) fn view(&mut self, id: &str) -> Result<AnyElement, String> {
         self.show(vec![id.to_owned()]);
         self.element(id)
+    }
+
+    /// The rows of each live pane last shown.
+    pub(crate) fn shown_text(&self, cx: &App) -> Vec<String> {
+        self.shown
+            .iter()
+            .filter_map(|id| match self.slots.get(id) {
+                Some(Slot::Live(pane)) if pane.is_visible() => Some(pane.text(cx)),
+                Some(Slot::Live(_) | Slot::Failed(_)) | None => None,
+            })
+            .flatten()
+            .collect()
     }
 
     /// Leaves what is shown as it is, for one of several panes on screen.

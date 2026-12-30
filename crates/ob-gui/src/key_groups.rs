@@ -6,8 +6,8 @@ use ob_gui_api::{WORKSPACE_LIST, action_commands};
 
 use crate::chords::CHORDS;
 use crate::controller::{
-    BACK_KEY, CLEAN_UP_KEY, DIFF_KEY, HISTORY_KEYS, MORE_COMMAND, MORE_KEY, OPEN_PALETTE,
-    SHELL_KEY, TOGGLE_SIDEBAR_COMMAND, TOGGLE_SIDEBAR_KEY,
+    CLEAN_UP_KEY, DIFF_KEY, HISTORY_KEYS, MORE_COMMAND, MORE_KEY, OPEN_PALETTE, SHELL_KEY,
+    TOGGLE_BROWSER_COMMAND, TOGGLE_BROWSER_KEY, TOGGLE_SIDEBAR_COMMAND, TOGGLE_SIDEBAR_KEY,
 };
 use crate::more_menu::More;
 use crate::pr_header::HeaderAction;
@@ -38,6 +38,7 @@ pub(crate) enum Place {
     Proposals,
     Composer,
     Artifacts,
+    Browser,
 }
 
 struct Row {
@@ -100,6 +101,8 @@ const REVIEWS: &[Row] = &[
     row(&["b"], "Since your review or the whole diff"),
     row(&["h"], "Show or hide the PR's review threads"),
     row(&["p"], "Show or hide item names"),
+    row(&["V"], "Mark the hunk or file viewed"),
+    row(&["L"], "Only what is left since your last view"),
     row(&["/"], "Ask the agent about the change"),
     row(&["f"], "Move to or from the findings"),
     row(
@@ -277,6 +280,8 @@ const DIFF: &[Row] = &[
     row(&["D"], "Full diff; D, q or esc closes it"),
     row(&["h"], "Show or hide the PR's review threads"),
     row(&["p"], "Show or hide item names"),
+    row(&["V"], "Review: mark the hunk or file viewed"),
+    row(&["L"], "Review: only what is left since your last view"),
     row(&["r"], "Reply to the thread under the cursor, else refresh"),
     row(&["S"], "Resolve the thread under the cursor"),
     row(&["z"], "Fold"),
@@ -326,15 +331,28 @@ const CHUNKS: &[Row] = &[
     UP,
     row(&[" "], "Page down"),
     row(&["c"], "Add a note"),
+    row(&["V"], "Mark the chunk viewed"),
+    row(&["L"], "Only what is left since your last view"),
     row(&["s"], "Send the notes"),
     row(&["y"], "Approve"),
     row(&["r"], "Refresh"),
     row(&["q", "escape"], "Back to the list"),
 ];
+const BROWSER: &[Row] = &[
+    row(&["c"], "Click an element of the page to comment on it"),
+    row(&["ctrl-enter"], "Send the comments to the agent"),
+    row(&["escape"], "Drop the comment, or stop picking"),
+];
+
 const ARTIFACTS: &[Row] = &[
     row(&["c"], "Click a paragraph to comment on it"),
     row(&["ctrl-enter"], "Send the comments to the agent"),
-    row(&["escape"], "Drop the comment, or stop picking"),
+    row(
+        &["escape"],
+        "Drop the comment, stop picking, or show the agent",
+    ),
+    row(&["C"], "Cinema: hide the agent"),
+    row(&["F"], "Full: only a small bar stays"),
 ];
 
 pub(crate) const ANSWER: &str = "1";
@@ -361,7 +379,7 @@ const CHANGELOG: &[Row] = &[
 ];
 
 /// Listed after the window's own groups.
-const PANES: [(Place, &str, &[Row]); 20] = [
+const PANES: [(Place, &str, &[Row]); 21] = [
     (Place::Work, "Work", WORK),
     (Place::Reviews, "Reviews", REVIEWS),
     (Place::Finish, "Finish review", FINISH),
@@ -382,6 +400,7 @@ const PANES: [(Place, &str, &[Row]); 20] = [
     (Place::Proposals, "Proposals", PROPOSALS),
     (Place::Composer, "Chat composer", COMPOSER),
     (Place::Artifacts, "Artifacts", ARTIFACTS),
+    (Place::Browser, "Browser", BROWSER),
 ];
 
 pub(crate) struct Binding {
@@ -457,6 +476,11 @@ fn window(leader: Option<&str>) -> Group {
             "Prefix for top button keys",
         ));
         rows.push(binding(
+            TOGGLE_BROWSER_COMMAND,
+            format!("{} {TOGGLE_BROWSER_KEY}", key_label(leader)),
+            "Show or hide the browser",
+        ));
+        rows.push(binding(
             TOGGLE_SIDEBAR_COMMAND,
             format!("{} {TOGGLE_SIDEBAR_KEY}", key_label(leader)),
             "Collapse or expand the sidebar",
@@ -472,11 +496,6 @@ fn window(leader: Option<&str>) -> Group {
                 ("leader:links", "i p u w c", "Open a PR or link"),
                 ("leader:diff", DIFF_KEY, "Show or hide the diff"),
                 ("leader:shell", SHELL_KEY, "Show or hide the shell"),
-                (
-                    "leader:back",
-                    BACK_KEY,
-                    "Back (not available in the window)",
-                ),
                 ("leader:clean-up", CLEAN_UP_KEY, "Clean up"),
             ]
             .map(|(id, key, does)| binding(id, format!("{} {key}", key_label(leader)), does)),
@@ -588,7 +607,9 @@ pub(crate) fn groups(here: Place, leader: Option<&str>) -> Vec<Group> {
 
 #[cfg(test)]
 mod tests {
-    use crate::artifact_comments::{Comments, Pressed};
+    use crate::artifact_comments::Comments;
+    use crate::comment_set::{CommentSet, Pressed};
+    use crate::view_mode::Mode;
     use std::collections::BTreeSet;
 
     use ob_gui_api::{Key, KeyOutcome, Modifiers, Pane, key_name};
@@ -650,6 +671,22 @@ mod tests {
     }
 
     /// With a comment unsent and picking on, so each key has something to do.
+    fn browser_takes(key: &Key) -> bool {
+        let ws = "w".to_owned();
+        let mut comments = CommentSet::<String, u8>::default();
+        comments.toggle_picking();
+        comments.write(&ws, 0, |_| false);
+        for name in ["x", "enter"] {
+            let typed = Key {
+                name: name.to_owned(),
+                modifiers: Modifiers::NONE,
+            };
+            comments.key(&ws, &typed, Some(name).filter(|name| name.len() == 1));
+        }
+
+        comments.key(&ws, key, None) != Pressed::Ignored
+    }
+
     fn artifacts_take(key: &Key) -> bool {
         let id = ("w".to_owned(), "a".to_owned());
         let mut comments = Comments::default();
@@ -663,7 +700,7 @@ mod tests {
             comments.key(&id, &typed, Some(name).filter(|name| name.len() == 1));
         }
 
-        comments.key(&id, key, None) != Pressed::Ignored
+        comments.key(&id, key, None) != Pressed::Ignored || Mode::of_key(key).is_some()
     }
 
     fn held_takes(key: &Key) -> bool {
@@ -730,6 +767,8 @@ mod tests {
                         || (key.name == "b" && key.modifiers == Modifiers::NONE)
                         || (matches!(key.name.as_str(), "h" | "p")
                             && key.modifiers == Modifiers::NONE)
+                        || (matches!(key.name.as_str(), "v" | "l")
+                            && key.modifiers == Modifiers::SHIFT)
                 }),
             ),
             (
@@ -744,6 +783,7 @@ mod tests {
             ),
             (Place::Repos, taken(true, |_| false)),
             (Place::Artifacts, taken(false, artifacts_take)),
+            (Place::Browser, taken(false, browser_takes)),
             (Place::Audit, taken(true, |_| false)),
             (
                 Place::Changelog,
@@ -843,9 +883,9 @@ mod tests {
         let from_window = titles(Place::Window);
         let from_diff = titles(Place::Diff);
 
-        assert_eq!(from_window.len(), 23);
+        assert_eq!(from_window.len(), 24);
         assert_eq!(from_diff[..3], ["Diff", "Screens", "Panes and tabs"]);
-        assert_eq!(from_diff.len(), 23);
+        assert_eq!(from_diff.len(), 24);
     }
 
     #[test]

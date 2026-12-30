@@ -5,7 +5,9 @@ use gpui::{
     StatefulInteractiveElement as _, Styled as _, Window, div, px,
 };
 use gpui_component::{Icon, Sizable as _};
-use ob_gui_api::control_ids::{INBOX_PANEL_HIDE, INBOX_PANEL_ROW, INBOX_PANEL_WATCH};
+use ob_gui_api::control_ids::{
+    INBOX_PANEL_AGAIN, INBOX_PANEL_HIDE, INBOX_PANEL_ROW, INBOX_PANEL_WATCH,
+};
 use ob_gui_api::metrics::{size, space, text};
 use ob_gui_api::{Theme, Token};
 use std::rc::Rc;
@@ -16,16 +18,46 @@ use crate::controls::clickable::Clickable as _;
 use crate::controls::icon_button::IconButton;
 use crate::controls::paint;
 use crate::fonts::Typeset as _;
-use crate::inbox_panel::{Body, Message, Panel, WatchLine};
+use crate::inbox_panel::{Body, Handled, Message, Panel, WatchLine};
 use crate::lucide::Lucide;
 use crate::more_menu::Row as MoreRow;
 
-/// A press on a row, with its id and whether it was open.
-pub(crate) type OnRow = Rc<dyn Fn(&str, bool, &mut Window, &mut App)>;
+/// A press on a row, with its id, whether it was open and where it leads.
+pub(crate) type OnRow = Rc<dyn Fn(&str, bool, Handled, &mut Window, &mut App)>;
 
-fn row(one: &Message, theme: &Theme, on_row: OnRow) -> AnyElement {
+/// A press on "Try again", with the message's id.
+pub(crate) type OnAgain = Rc<dyn Fn(&str, &mut Window, &mut App)>;
+
+/// What the presses on a message do.
+pub(crate) struct Presses {
+    pub(crate) row: OnRow,
+    pub(crate) again: OnAgain,
+}
+
+fn again(id: &str, theme: &Theme, on_again: OnAgain) -> Div {
+    let name = format!("inbox-again-{id}");
+    let selector = name.clone();
+    let id = id.to_owned();
+
+    div()
+        .debug_selector(move || selector)
+        .flex()
+        .pt(px(f32::from(space::S4)))
+        .child(
+            Button::new(gpui::SharedString::from(name), "Try again", theme).on_press(
+                INBOX_PANEL_AGAIN,
+                move |_, window, cx| {
+                    on_again(&id, window, cx);
+                },
+            ),
+        )
+}
+
+fn row(one: &Message, theme: &Theme, presses: &Presses) -> AnyElement {
+    let on_row = Rc::clone(&presses.row);
+    let on_again = Rc::clone(&presses.again);
     let muted = paint(theme, Some(Token::InkMuted));
-    let (id, open) = (one.id.clone(), one.open);
+    let (id, open, turn) = (one.id.clone(), one.open, one.turn);
     let name = format!("inbox-row-{id}");
     let head = div()
         .id(gpui::SharedString::from(name.clone()))
@@ -49,12 +81,16 @@ fn row(one: &Message, theme: &Theme, on_row: OnRow) -> AnyElement {
                         .text_color(paint(theme, Some(Token::InkBright)))
                         .child(one.summary.clone()),
                 )
-                .child(div().text_color(muted).child(one.line.clone())),
+                .child(
+                    div()
+                        .text_color(paint(theme, Some(one.line_ink)))
+                        .child(one.line.clone()),
+                ),
         );
     let head = head
         .clickable(theme)
         .on_press(INBOX_PANEL_ROW, move |_, window, cx| {
-            on_row(&id, open, window, cx);
+            on_row(&id, open, turn, window, cx);
         });
     let detail = open.then(|| {
         div()
@@ -65,6 +101,7 @@ fn row(one: &Message, theme: &Theme, on_row: OnRow) -> AnyElement {
             .pb(px(f32::from(space::S8)))
             .text_color(muted)
             .children(one.detail.iter().map(|line| div().child(line.clone())))
+            .children(one.again.then(|| again(&one.id, theme, on_again)))
     });
 
     div().child(head).children(detail).into_any_element()
@@ -128,7 +165,7 @@ pub(crate) fn view(
     panel: &Panel,
     watch: Foot,
     theme: &Theme,
-    on_row: &OnRow,
+    presses: &Presses,
     on_hide: impl Fn(&mut Window, &mut App) + 'static,
 ) -> AnyElement {
     let muted = paint(theme, Some(Token::InkMuted));
@@ -175,7 +212,7 @@ pub(crate) fn view(
                     .child(*title);
 
                 std::iter::once(title.into_any_element())
-                    .chain(rows.iter().map(|one| row(one, theme, Rc::clone(on_row))))
+                    .chain(rows.iter().map(|one| row(one, theme, presses)))
             })
             .collect(),
     };

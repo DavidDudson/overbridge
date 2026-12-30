@@ -511,6 +511,7 @@ mod tests {
                 reference: "acme/app#12".to_owned(),
                 head: Some("abc123".to_owned()),
                 watch: None,
+                flagged: None,
                 entries: entries
                     .iter()
                     .map(|(act, refused)| TopMenuPrEntry {
@@ -647,6 +648,7 @@ mod tests {
             model: setting("opus"),
             effort: setting("high"),
             pending: false,
+            reason: None,
         };
         let entries = rows(&Facts {
             card: &card(false),

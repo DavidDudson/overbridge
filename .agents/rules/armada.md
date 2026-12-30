@@ -11,7 +11,7 @@ paths:
 - Settle an item as merged only once its change is on the default branch (`ob-life/src/armada/landing.rs`), never on a `MERGED` state alone.
 - Make a repeated pass with unchanged facts do nothing.
 - While a focus has not landed, start and thaw only its chain (`ob-armada/src/focus.rs`); let other items fill slots only when nothing in the chain can move: stalled, blocked, or its workspace waiting on the user or iceboxed. An open PR awaiting review still counts as moving. Never stop a running workspace for it.
-- Order by `(armada priority, ticket class)`, lower first, as two integers. Outside `ob-life` read it only through `ob_fs::armada_priority`: a workspace in no armada counts as the default. Never write it to a tracker or to a ticket's own priority.
+- Order by `(armada priority, ticket class)`, lower first, as two integers. Only among equals, order by closeness to shipping (`ob_fs::closeness`), across armadas by `ob_armada::standing`. Outside `ob-life` read it only through `ob_fs::armada_priority`: a workspace in no armada counts as the default. Never write it to a tracker or to a ticket's own priority.
 - Change an armada file only through `armada/store.rs`. Run one pass at a time, under `<meta>/armada/tick.lock`.
 - Start workspaces by running `overbridge start` as a child with `OVERBRIDGE_NAME` unset.
 - Start an item only when the server can run its agent.
@@ -23,6 +23,8 @@ paths:
 - Behind `next_major` a pause freezes the armada's running and PR-open workspaces (`armada/shelve.rs`): ask the agent to commit and stop, freeze it at rest with the `armada-paused` reason, and let no watch effect or inbox wake start it. A resume thaws only that reason, with a message, within capacity.
 - Keep the `armada` config section root-only: it starts agents unattended.
 - Let a workspace's agent run only `armada ls`, `status` and `blocked`.
+- Add every ticket `item create` files from a member's workspace to that armada (`armada/follow.rs`, rule in `ob-armada/src/follow.rs`), reopening a closed one. Report one that cannot be added, to the filer and the orchestrator.
 - An armada with `at_once` set is the loop: its items wait on nothing, start with the plain `/loop-item` prompt, and a waiting one holds none of its places. Change what it lists only through `ob_armada::refill`.
+- `armada rm` keeps the workspaces. With `--workspaces` it removes each unlanded one by the unforced `rm`, and releases those it could not remove. It never removes an admin or review workspace, or one iceboxed by anything but the armada.
 - Keep the armada skill asking the user before `armada create`.
 - Close an armada only on `Armada::closable`: move it to `<meta>/armada/closed/` after telling the orchestrator, so no live read holds its items.

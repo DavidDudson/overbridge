@@ -5422,6 +5422,7 @@ dependencies = [
  "ob-diff",
  "ob-proto",
  "pretty_assertions",
+ "serde",
  "similar 3.3.0",
 ]
 
@@ -5593,6 +5594,8 @@ dependencies = [
  "ob-gui-diff",
  "ob-gui-diff-gpui",
  "ob-gui-fixture",
+ "ob-gui-screensaver",
+ "ob-gui-screensaver-gpui",
  "ob-gui-views",
  "ob-job",
  "ob-migrate",
@@ -5706,6 +5709,17 @@ dependencies = [
  "rstest",
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "ob-gui-screensaver-gpui"
+version = "0.1.0-dev"
+dependencies = [
+ "gpui",
+ "image",
+ "ob-gui-api",
+ "ob-gui-screensaver",
+ "pretty_assertions",
 ]
 
 [[package]]
@@ -5871,6 +5885,7 @@ dependencies = [
  "ob-proto",
  "ob-pty",
  "ob-spawn",
+ "ob-state",
  "ob-ws",
  "pretty_assertions",
  "rstest",
@@ -6699,6 +6714,7 @@ dependencies = [
  "ob-automation",
  "ob-bindings",
  "ob-bindings-run",
+ "ob-browser",
  "ob-cache",
  "ob-checkq",
  "ob-checks",

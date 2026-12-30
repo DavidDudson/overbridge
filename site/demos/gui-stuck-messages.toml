@@ -1,0 +1,7 @@
+description = "The overbridge window on sample data. Pressing Alt-U opens the Inbox panel: a check result that never reached the agent offers Try again, a numbered reminder says why it was sent, and the last line says the watch stopped after 3 nudges."
+width = 1280
+height = 720
+video = "gui-stuck-messages-05722071.mp4"
+video_sha256 = "057220710103d05a726e3bb6db4e752952b333deff96b6a8858b4c858c37fccc"
+poster = "gui-stuck-messages-978d9f54.png"
+poster_sha256 = "978d9f547a66ac53b3e0b5b7b6e2de0b328ab51d28add335927db88910ec1782"

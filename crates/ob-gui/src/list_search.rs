@@ -8,12 +8,10 @@ use gpui::{
 use gpui_component::input::{InputEvent, InputState};
 use ob_gui_api::metrics::space;
 
-use super::{Shell, key_of};
+use super::{Shell, key_of, review_sidebar};
 use crate::controls::text_field::TextField;
 use crate::lucide::Lucide;
-
-/// The share of the column the field takes, at its right edge.
-const WIDTH: f32 = 0.75;
+use crate::tabs::Tab;
 
 pub(super) struct ListSearch {
     pub(super) field: Entity<InputState>,
@@ -26,8 +24,7 @@ impl ListSearch {
             match event {
                 InputEvent::Change => {
                     let typed = field.read(cx).value();
-                    shell.controller.search(&typed);
-                    shell.scroll_to_cursor();
+                    search(shell, &typed);
                 }
                 InputEvent::PressEnter { .. } => open(shell, window, cx),
                 // The cursor is drawn while the field has the keyboard.
@@ -48,22 +45,29 @@ impl ListSearch {
         self.field.update(cx, |field, cx| field.focus(window, cx));
     }
 
-    pub(super) fn row(&self, width: f32, theme: &ob_gui_api::Theme) -> Div {
+    pub(super) fn row(&self, theme: &ob_gui_api::Theme) -> Div {
         let field = TextField::new(&self.field, "", theme)
             .bare()
             .icon(Lucide::Search);
 
-        div()
-            .flex()
-            .flex_none()
-            .justify_end()
-            .p(px(f32::from(space::S8)))
-            .child(div().w(px(width * WIDTH)).child(field))
+        div().flex_none().p(px(f32::from(space::S8))).child(field)
     }
+}
+
+/// Filters the workspace list and the PR list alike.
+fn search(shell: &mut Shell, typed: &str) {
+    shell.controller.search(typed);
+    shell.tabs.prs_mut().search(typed);
+    shell.scroll_to_cursor();
 }
 
 fn open(shell: &mut Shell, window: &mut Window, cx: &mut Context<'_, Shell>) {
     if !shell.search.typing(window, cx) {
+        return;
+    }
+    // on the PR list the field gives the keyboard back to the selected row
+    if shell.open_tab() == Some(Tab::Prs) {
+        window.focus(&shell.focus, cx);
         return;
     }
     let selected = shell.controller.workspaces().selected();
@@ -88,8 +92,12 @@ pub(super) fn search_key(
                 .search
                 .field
                 .update(cx, |field, cx| field.set_value("", window, cx));
-            shell.controller.search("");
+            search(shell, "");
             window.focus(&shell.focus, cx);
+        }
+        "up" | "down" if shell.open_tab() == Some(Tab::Prs) => {
+            shell.tabs.key(Tab::Prs, &key_of(keystroke));
+            review_sidebar::reveal(shell);
         }
         "up" | "down" => {
             // The list's own keys never ask for anything outside the controller.
