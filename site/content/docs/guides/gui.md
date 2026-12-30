@@ -29,7 +29,18 @@ The search field above the workspace list, which `/` focuses, filters the list b
 
 ## Screensaver
 
-The moon button in the title bar, or **Start screensaver** in the command palette, covers the window with a picture of your workspaces, each a craft at the planet for its stage. Any key, click, scroll or pointer move brings the window back, and that input does nothing else. Terminals underneath send no frames while it shows. A software-rendered or reduced-motion window shows a still picture.
+After 5 idle minutes the window is covered with a picture of your workspaces, each a craft at the planet for its stage. The moon button in the title bar, or **Start screensaver** in the command palette, shows it at once. Any key, click, scroll or pointer move brings the window back, and that input does nothing else. Terminals underneath send no frames while it shows. A software-rendered or reduced-motion window shows a still picture.
+
+Set it in the `screensaver` section of the root `config.yml`, and restart the window to apply it:
+
+```yaml
+screensaver:
+  enabled: true   # false: it starts only from the palette
+  idle: 5m        # how long without input starts it
+  labels: true    # false: craft carry no item id or workspace name
+  races:          # pin a repo's alien race; others get one from the repo name
+    app: stonekin # tallybacks, wardclaws, weavers, haulwhales, drifters, quillwings or stonekin
+```
 
 {{<demo name="gui-screensaver" />}}
 
@@ -95,7 +106,7 @@ The line at the foot of the panel says whether the pull request is [watched](@/d
 
 ## Artifacts
 
-On Fleet, a workspace with artifacts has an artifacts icon in its header, above the panes. Hover it to list the workspace's plans and other artifacts, and click one to open it. `Alt-O` or a click on the icon shows what the workspace wrote for you (plans, handoffs, reviews, check results and registered content) in the side of the split that is not the agent's; `Alt-O` again puts back what was there. Artifacts are grouped. **Evidence** (the files a PR receipts manifest names), **Plans** and **Designs** (from a plan page) come first and open; **Reviews**, **Checks**, **Handoffs** and **Notes** start folded behind a count, and a click opens one. A picture shows under its text, and a recording has a play button. Each listed artifact has a tab. **Rendered**/**Source** switches how it is drawn, **This workspace**/**All workspaces** what is listed, and **Open in editor** opens its file. With nothing listed, **Open a file** opens the editor. A window too narrow to split shows no artifacts. The window takes `Alt-O` itself, so the agent and shell terminals never receive it.
+On Fleet, a workspace with artifacts has an artifacts icon in its header, above the panes. Hover it to list the workspace's plans and other artifacts, and click one to open it. `Alt-O` or a click on the icon shows what the workspace wrote for you (plans, handoffs, reviews, check results and registered content) in the side of the split that is not the agent's; `Alt-O` again puts back what was there. Artifacts are grouped. **Evidence** (the files a PR receipts manifest names), **Plans** and **Designs** (from a plan page) come first and open; **Reviews**, **Checks**, **Handoffs** and **Notes** start folded behind a count, and a click opens one. A picture shows under its text, and a recording has a play button. Each listed artifact has a tab. **Rendered**/**Source** switches how it is drawn, **This workspace**/**All workspaces** what is listed, and **Open in editor** opens its file. claude.ai artifact links that the agent published or wrote, or that you pasted, are listed under **Claude artifacts**; one shows its address with **Open in browser** and **Copy link**. **Paste an artifact link** in the panel's ⋯ menu adds the link on the clipboard. With nothing listed, **Open a file** opens the editor. A window too narrow to split shows no artifacts. The window takes `Alt-O` itself, so the agent and shell terminals never receive it.
 
 **Comment** in the panel's header, or `c`, turns on picking (while an artifact is shown, `c` no longer folds a group in the workspace list; `Enter` still does): click a paragraph, heading, list item, table or code block, type what should change and press `Enter`. Each comment gets a numbered pin and a line under the document, marked **Not sent**. **Send** or `Ctrl-Enter` sends the unsent ones to the workspace's agent with the file and each quoted block, and marks them **With the agent**; a send that fails keeps them and shows under the status bar's error icon. Comments last until the window closes.
 
@@ -157,6 +168,12 @@ While a workspace has checks running or queued, the header above its agent shows
 
 {{<demo name="gui-header-checks" />}}
 
+## CI panel
+
+The CI popover in the PR header lists only the failed jobs and how many passed. **Open CI panel** there, or **Show CI panel** in the command palette, puts the job graph where the diff was, with jobs grouped by workflow and laid out by what they need. A workflow whose jobs all passed or were skipped starts collapsed; click its name to open or close it. A repo's page on the Repos screen shows the same graph for its default branch.
+
+{{<demo name="gui-ci-panel" />}}
+
 The PR header's details panel opens a reviewer's review and offers **Mark ready** or **Convert to draft** and **Merge** for every PR of the workspace. A [button](@/docs/reference/manual.md#buttons) with `side: left` sits before the lineage chips in the header row, and **Rerun button status** in the ⋯ menu and the command palette runs every status command again.
 
 {{<demo name="gui-header-parity" />}}
@@ -167,6 +184,7 @@ The PR header's details panel opens a reviewer's review and offers **Mark ready*
 - **Perf** starts on a dashboard; `enter` opens a card's table, sorted by what matters. `v` steps through the views, `w` changes the window, `/` filters and `x` shows problems only.
 - **Perf → Button use** lists every button and control with its clicks in the window, the screen it was clicked on and when it was last used (over all time). The least used come first, so controls never clicked head the list with 0. `/` filters by name or screen.
 - Every graph in the window has a labelled y axis and, over time or buckets, x labels, except the small ones in the agent usage popover. A bucket with no data leaves a gap in a line. Hovering a graph marks the nearest bucket and reads each series' value there.
+- **Perf → Cycle time** graphs, above its table, the mean time per workspace to its PR, from the PR to the merge and in total, bucketed by when the PR opened or merged. **Perf → Lifecycle stages** stacks the mean time each ended workspace spent in each stage: the four stages with the most time by name and the rest as Other. Both narrow to one repo from the header, and the stages view to one stage. A workspace with PRs in several repos counts in each, and time in a stage runs until the next one starts, or until the workspace ends.
 - **Perf → Trends** graphs check runtime and queue wait per finished workspace over the window; `b` splits it by repo, and hovering a point shows its date, median and count. A workspace counts once, when it ended. A third graph shows mean turns per merged PR, or per finished workspace with `p`. A PR counts when it merged, with the turns the PRs view shows for that window. A workspace counts all its turns, with a PR or not. Those without a recorded turn are left out, and the workspace graph is not split by repo. Below the graphs, one graph per lifecycle stage shows how long workspaces took to first reach it; a button per stage hides or shows its graph, and a workspace that skipped a stage is left out of it. The time runs from the workspace's oldest record still kept, so a history trimmed for size reads shorter. These graphs cover all repos and are hidden while split by repo. Stacked bars show feedback loops (entries into a check, review, CI, AI or human fix stage) per merged PR and per finished workspace, coloured by stage; by repo, only per merged PR. Re-entering a stage within 30 seconds of leaving it is the same loop. Each PR row shows its total. Three more graphs show check runs, failed runs and reruns per merged PR, bucketed by merge date, with the mean drawn over a muted median.
 - **Running** lists apps. `enter` opens an app's address, `s` starts or stops it, `r` restarts it, `l` opens its log, `g` goes to its workspace or repo and `x` stops leftover apps. `1` to `6` toggle the filters: Problems, From workspaces, From main, Started by you, Started by Claude, Stopped.
 

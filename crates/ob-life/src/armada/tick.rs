@@ -9,6 +9,7 @@ use ob_ids::GithubRepo;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::mpsc::{self, RecvTimeoutError};
 use std::time::Duration;
 
 use ob_armada::{
@@ -52,6 +53,8 @@ pub(super) const ORCHESTRATOR: &str = "@root";
 const LOCK_STALE: Duration = Duration::from_mins(10);
 /// How long a removal waits for the pass holding the lock.
 const HOLD_WAIT: Duration = Duration::from_mins(1);
+/// How often a removal renews the lock it holds.
+pub(super) const HOLD_BEAT: Duration = Duration::from_mins(1);
 /// Room for closeness to shipping under a ticket's class, above `closeness::NOT_STARTED`.
 const BEHIND_SPAN: usize = 8;
 
@@ -526,7 +529,7 @@ fn rebase_claims(ctx: &mut Ctx<'_>, armada: &Armada) -> Result<(), Failure> {
     Ok(())
 }
 
-fn lock_path(ctx: &Ctx<'_>) -> PathBuf {
+pub(super) fn lock_path(ctx: &Ctx<'_>) -> PathBuf {
     store::dir(ctx).join("tick.lock")
 }
 
@@ -536,6 +539,22 @@ pub(super) fn hold(ctx: &Ctx<'_>) -> Result<StateLock, Failure> {
 
     StateLock::acquire(&lock_path(ctx), policy, &SystemPace)
         .map_err(|fault| Failure::say(fault.to_string()))
+}
+
+/// Rewrites `lock` each `every` while `work` runs, so work longer than the stale time keeps it.
+pub(super) fn renewing<T>(lock: &Path, every: Duration, work: impl FnOnce() -> T) -> T {
+    std::thread::scope(|scope| {
+        let (done, stop) = mpsc::channel::<()>();
+        scope.spawn(move || {
+            while stop.recv_timeout(every) == Err(RecvTimeoutError::Timeout) {
+                drop(std::fs::write(lock, b""));
+            }
+        });
+        let out = work();
+        drop(done);
+
+        out
+    })
 }
 
 /// Items taken out of `name`: their workspaces stop targeting a blocker's branch and are no longer blocked by it.
@@ -1036,4 +1055,31 @@ pub(crate) fn run(
     }
 
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs::File;
+    use std::time::{Instant, SystemTime, UNIX_EPOCH};
+
+    use super::*;
+
+    #[test]
+    fn work_under_renewing_keeps_its_lock_fresh() -> std::io::Result<()> {
+        let lock = std::env::temp_dir().join(format!("ob-tick-beat-{}", std::process::id()));
+        File::create(&lock)?.set_modified(UNIX_EPOCH)?;
+        let modified = || std::fs::metadata(&lock).and_then(|meta| meta.modified());
+
+        let renewed = renewing(&lock, Duration::from_millis(1), || {
+            let start = Instant::now();
+            while modified()? == UNIX_EPOCH && start.elapsed() < Duration::from_secs(1) {
+                std::thread::yield_now();
+            }
+            modified()
+        })?;
+        std::fs::remove_file(&lock)?;
+
+        assert!(renewed > SystemTime::UNIX_EPOCH);
+        Ok(())
+    }
 }

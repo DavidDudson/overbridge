@@ -37,7 +37,7 @@ pub(crate) const STAGE_ORDER: [&str; 17] = [
 ];
 
 /// The stage that ends the work: its span takes no time.
-const MERGED: &str = "merged";
+pub(crate) const MERGED: &str = "merged";
 
 /// A gap between turns longer than this counts as away, not waiting.
 const AWAY_AFTER_MS: f64 = 30.0 * 60_000.0;

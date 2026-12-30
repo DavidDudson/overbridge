@@ -11,6 +11,7 @@
         "scratch",
         "evidence",
         "design",
+        "link",
         "unknown"
       ],
       "type": "string"
@@ -49,6 +50,13 @@
         },
         "title": {
           "type": "string"
+        },
+        "url": {
+          "description": "The claude.ai page of a `link` artifact.",
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "ws": {
           "type": "string"

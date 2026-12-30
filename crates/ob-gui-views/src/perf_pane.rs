@@ -13,6 +13,7 @@ use crate::lines::{ViewLine, error_line};
 use crate::perf_cards::Cards;
 use crate::perf_checks::PerfChecks;
 use crate::perf_dashboard::{Dashboard, Opens, dashboard};
+use crate::perf_flow::{self, FlowPanel};
 use crate::perf_history::History;
 use crate::perf_machine::{self, MachinePanel};
 use crate::perf_narrow::{
@@ -191,6 +192,8 @@ pub struct PerfPane {
     by: SessionsBy,
     trends_by_repo: bool,
     hidden_stages: BTreeSet<String>,
+    graph_repo: Option<String>,
+    graph_stage: Option<String>,
     turns_per: TurnsPer,
     narrow: Narrow,
     focus_filter: bool,
@@ -342,6 +345,28 @@ impl PerfPane {
         if !self.hidden_stages.remove(stage) {
             self.hidden_stages.insert(stage.to_owned());
         }
+    }
+
+    /// The graph above the Cycle time and Lifecycle stages tables.
+    #[must_use]
+    pub fn flow(&self) -> Option<FlowPanel> {
+        let repo = self.graph_repo.as_deref();
+        let perf = self.perf.model()?;
+
+        if self.view == PerfView::Cycles {
+            return perf_flow::cycles(perf, repo);
+        }
+        (self.view == PerfView::Stages)
+            .then(|| perf_flow::stages(perf, repo, self.graph_stage.as_deref()))
+            .flatten()
+    }
+
+    pub fn pick_graph_repo(&mut self, repo: Option<String>) {
+        self.graph_repo = repo;
+    }
+
+    pub fn pick_graph_stage(&mut self, stage: Option<String>) {
+        self.graph_stage = stage;
     }
 
     /// The time to reach each stage, over all repos only.

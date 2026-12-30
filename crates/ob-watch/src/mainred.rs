@@ -106,6 +106,9 @@ pub struct MainCheck {
     pub completed_at: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub url: Option<String>,
+    /// Names of the same workflow's checks this one waits on; the reader fills them from the workflow files.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub needs: Vec<String>,
 }
 
 /// The merge a red branch broke on.
@@ -184,6 +187,7 @@ fn check_of(node: &Value) -> Option<MainCheck> {
         started_at: time("startedAt").or_else(|| time("createdAt")),
         completed_at: time("completedAt"),
         url: text(node, "detailsUrl").or_else(|| text(node, "targetUrl")),
+        needs: Vec::new(),
     })
 }
 
@@ -549,6 +553,7 @@ mod tests {
             started_at: None,
             completed_at: None,
             url: None,
+            needs: Vec::new(),
         };
         let want = MainRead {
             headline: None,
@@ -566,12 +571,14 @@ mod tests {
                     started_at: Some(1_000),
                     completed_at: Some(5_000),
                     url: Some("https://ci/1".to_owned()),
+                    needs: Vec::new(),
                     ..check("test", CheckResult::Failed)
                 },
                 check("gui", CheckResult::Running),
                 MainCheck {
                     started_at: Some(2_000),
                     url: Some("https://ci/2".to_owned()),
+                    needs: Vec::new(),
                     ..check("ext", CheckResult::Passed)
                 },
                 check("docs", CheckResult::Skipped),

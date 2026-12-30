@@ -5051,6 +5051,22 @@
     }
   },
   {
+    "name": "agent auto-merge bad",
+    "kind": "root",
+    "yaml": "defaults:\n  agent:\n    auto-merge: yes please\n",
+    "expect": {
+      "err": "config.yml (defaults):\n  agent.auto-merge: expected true or false"
+    }
+  },
+  {
+    "name": "agent auto-merge repo file",
+    "kind": "repo",
+    "yaml": "agent:\n  auto-merge: true\n",
+    "expect": {
+      "err": "f.yml:\n  agent.auto-merge: only allowed in the root config.yml, so a checked-out branch can't turn on its own merging"
+    }
+  },
+  {
     "name": "agent pr-open repo file",
     "kind": "repo",
     "yaml": "agent:\n  pr-open: ready\n",
@@ -5071,7 +5087,7 @@
     "kind": "repo",
     "yaml": "agent: x\n",
     "expect": {
-      "err": "f.yml:\n  agent: expected a mapping with approvals, close-fully, local-review, pr-open"
+      "err": "f.yml:\n  agent: expected a mapping with approvals, auto-merge, close-fully, local-review, pr-open"
     }
   },
   {
@@ -25625,7 +25641,7 @@
     "kind": "repo",
     "yaml": "{\"agent\":\"on\"}",
     "expect": {
-      "err": "f.yml:\n  agent: expected a mapping with approvals, close-fully, local-review, pr-open"
+      "err": "f.yml:\n  agent: expected a mapping with approvals, auto-merge, close-fully, local-review, pr-open"
     }
   },
   {
