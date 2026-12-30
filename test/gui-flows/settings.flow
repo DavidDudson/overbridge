@@ -52,7 +52,7 @@ expect setting-differs defaults.check-queue.stall-seconds api 30
 wait 1500
 
 # one repo: what it overrides, and the global values for the rest
-move 390 237
+move 390 285
 click
 expect settings-scope api
 expect setting defaults.check-queue.stall-seconds app 30
@@ -78,7 +78,7 @@ expect setting defaults.check-queue.heavy-max-parallel global 3
 expect setting defaults.check-queue.stall-seconds global 90
 wait 1500
 
-move 433 209
+move 433 257
 click
 expect settings-scope all
 expect setting defaults.check-queue.heavy-max-parallel app 3

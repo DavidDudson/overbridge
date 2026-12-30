@@ -3,7 +3,7 @@ wait 1500
 key ctrl+comma
 wait 3000
 # one repo: only what it can override
-move 390 237
+move 390 285
 click
 wait 3000
 # override a value and save it
