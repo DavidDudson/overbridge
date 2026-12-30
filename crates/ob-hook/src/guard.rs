@@ -212,7 +212,7 @@ fn lone_poll_refusal(env: &Env, value: &Value, at: (&Path, &str), now: u64) -> O
         let mut record = guard_denial(value, would, now);
 
         if let Some(fields) = record.as_object_mut() {
-            fields.insert("source".into(), "guard-record".into());
+            fields.insert("source".into(), "would-deny".into());
         }
 
         drop(append_trim(
@@ -299,7 +299,7 @@ pub fn execute(
     let reason = blocked_by.or_else(|| {
         let at = (meta.as_path(), ws.as_deref().unwrap_or_default());
 
-        lone_poll_refusal(env, &value, at, now)
+        timer.run("lone-poll", || lone_poll_refusal(env, &value, at, now))
     });
 
     if let (Some(reason), Some(ws)) = (&reason, ws.as_deref()) {

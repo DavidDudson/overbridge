@@ -487,7 +487,7 @@
           "type": "boolean"
         },
         "lone-poll": {
-          "description": "What the guard does with a model `Poll` sent in a reply with no `REPL` call: `refuse` blocks it and tells the agent to end its turn, `record` only counts what would be refused (`history --by denials`, source `guard-record`). A call it cannot place in the transcript is allowed. Default: off. Builds without this key reject it: remove it before downgrading.",
+          "description": "What the guard does with a model `Poll` sent in a reply with no `REPL` call: `refuse` blocks it and tells the agent to end its turn, `record` only counts what would be refused, and each call it cannot place (`history --by denials`, source `would-deny`). A call it cannot place in the transcript is allowed. Default: off. Builds without this key reject it: remove it before downgrading.",
           "enum": ["off", "record", "refuse"]
         },
         "require-check": {

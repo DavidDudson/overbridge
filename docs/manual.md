@@ -1122,7 +1122,7 @@ A root `guard` block applies to every workspace.
 | `read-paths` | absolute or `~/` paths under the root any workspace may read (a Bash command may name them) |
 | `read-root-config` | default `true`: agents may Read, Grep and Glob the root `config.yml`; keep secrets out of it |
 | `deny` | `{ pattern, reason }` regexes on Bash commands |
-| `lone-poll` | `off` (default), `record` or `refuse`: a model `Poll` with no `REPL` call in the same reply. `record` only counts it (`history --by denials`, source `guard-record`) |
+| `lone-poll` | `off` (default), `record` or `refuse`: a model `Poll` with no `REPL` call in the same reply. `record` only counts it, and each `Poll` it cannot place (`history --by denials`, source `would-deny`) |
 | `require-check`, `require-check-scripts` | [check queue](#check-queue) enforcement |
 | `browser-mcp` | default `false`: an agent may drive its browser panel with `chrome-devtools` tools; it cannot open or close it. The window then shares its browser with the agent |
 

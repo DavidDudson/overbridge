@@ -231,8 +231,8 @@ fn a_payload_that_is_not_json_is_blocked() {
 #[case::refuse_a_lone_poll("refuse", "lone", 2, &["guard"])]
 #[case::refuse_passes_a_paired_poll("refuse", "paired", 0, &[])]
 #[case::refuse_passes_a_call_it_cannot_place("refuse", "absent", 0, &[])]
-#[case::record_only_counts_a_lone_poll("record", "lone", 0, &["guard-record"])]
-#[case::record_counts_a_call_it_cannot_place("record", "absent", 0, &["guard-record"])]
+#[case::record_only_counts_a_lone_poll("record", "lone", 0, &["would-deny"])]
+#[case::record_counts_a_call_it_cannot_place("record", "absent", 0, &["would-deny"])]
 #[case::off("off", "lone", 0, &[])]
 fn a_lone_poll_follows_the_root_setting(
     #[case] mode: &str,
