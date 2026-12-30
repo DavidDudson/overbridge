@@ -80,9 +80,10 @@ pub fn observe(armada: &mut Armada, facts: &[(String, Fact)]) -> Vec<String> {
 /// What a read of the workspace's icebox makes of `shelf`.
 const fn shelf_after(shelf: Option<Shelf>, (shelved, paused): (bool, bool)) -> Option<Shelf> {
     match (shelved, shelf) {
-        (true, _) => Some(Shelf::Frozen),
         (false, Some(Shelf::Frozen | Shelf::Woken)) if paused => Some(Shelf::Woken),
-        (false, Some(Shelf::Frozen | Shelf::Woken) | None) => None,
+        // only a resume clears it, so one that died half way is planned again
+        (true, _) | (false, Some(Shelf::Frozen)) => Some(Shelf::Frozen),
+        (false, Some(Shelf::Woken) | None) => None,
         (false, asked @ Some(Shelf::Asked(_))) => asked,
     }
 }
@@ -237,6 +238,7 @@ mod tests {
     #[case::thawed_by_hand_while_paused(Some(Shelf::Frozen), false, true, Some(Shelf::Woken))]
     #[case::stays_woken(Some(Shelf::Woken), false, true, Some(Shelf::Woken))]
     #[case::gone_once_resumed(Some(Shelf::Woken), false, false, None)]
+    #[case::a_resume_not_yet_done_stays(Some(Shelf::Frozen), false, false, Some(Shelf::Frozen))]
     #[case::asked_waits_for_its_freeze(Some(Shelf::Asked(5)), false, true, Some(Shelf::Asked(5)))]
     #[case::an_iceboxed_one_of_another_kind(None, false, true, None)]
     fn the_shelf_follows_the_icebox(

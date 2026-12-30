@@ -125,6 +125,7 @@ pub(crate) fn heads(view: &Armadas) -> Vec<ArmadaHead> {
                 stalls,
                 focus,
                 name: armada.name.replace(char::is_control, " "),
+                created: armada.created_at.unwrap_or_default(),
                 members,
                 total: armada.items.len(),
                 landed: count(ArmadaStatus::Merged).saturating_add(count(ArmadaStatus::Dropped)),

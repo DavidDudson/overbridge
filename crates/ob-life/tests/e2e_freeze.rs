@@ -128,6 +128,38 @@ fn dropping_removes_the_worktree_and_records_the_branch_for_thaw() -> Res<()> {
 }
 
 #[test]
+fn a_thaw_whose_scaffold_failed_keeps_the_dropped_worktrees_for_the_next() -> Res<()> {
+    let obd = server()?;
+    let world = world("frzprune")?;
+    run(
+        &obd,
+        &world,
+        &["icebox", "w1", "--prune", "--drop-worktree"],
+    )?;
+    // a folder where the workspace's memory file goes
+    let memory = world.root.join("w1/CLAUDE.md");
+    drop(std::fs::remove_file(&memory));
+    std::fs::create_dir_all(&memory)?;
+
+    let failed = run(&obd, &world, &["thaw", "w1"])?;
+
+    assert_eq!(failed.code, 1, "{}", failed.out);
+    assert!(!world.root.join("w1/app").exists());
+    assert_eq!(
+        state(&world)?["workspaces"]["w1"]["iceboxed"]["dropped"],
+        json!([{"repo": "app", "branch": "feat/x"}])
+    );
+
+    std::fs::remove_dir(&memory)?;
+    let thawed = run(&obd, &world, &["thaw", "w1"])?;
+
+    assert_eq!(thawed.code, 0, "{}", thawed.err);
+    assert!(world.root.join("w1/app").exists());
+
+    Ok(())
+}
+
+#[test]
 fn a_drop_that_would_lose_ignored_files_is_refused_before_anything_changes() -> Res<()> {
     let obd = server()?;
     let world = world("frzprune")?;
