@@ -8,7 +8,8 @@ use gpui::{
 use gpui::{IntoElement, ParentElement as _, SharedString, Styled as _, div, px, rgb};
 use gpui_component::{Icon, Sizable as _};
 use ob_gui_api::control_ids::{
-    ARMADA_HEAD, ARMADA_PAUSE, ARMADA_RESUME, WORKSPACE_GROUP_FOLD, WORKSPACE_OPEN,
+    ARMADA_DISBAND, ARMADA_HEAD, ARMADA_PAUSE, ARMADA_REMOVE, ARMADA_RESUME, WORKSPACE_GROUP_FOLD,
+    WORKSPACE_OPEN,
 };
 use ob_gui_api::metrics::{radius, size, space, text};
 use ob_gui_api::{Action, ArmadaHead, Card, Row, Theme, Token, Workspaces};
@@ -17,8 +18,8 @@ use ob_state::{Group, REVIEWS};
 
 use crate::actions;
 use crate::armada_view;
-use crate::armadas;
-use crate::card_menu::{choices, pull_request};
+use crate::armadas::{self, Ending};
+use crate::card_menu::{choices, pull_request, silence};
 use crate::click_log::Press as _;
 use crate::controls::clickable::Clickable as _;
 use crate::controls::ringed_field;
@@ -29,6 +30,7 @@ use crate::overlays::context_menu::{ContextMenu, Entry, Item};
 use crate::overlays::hover_card::{HoverLook, hover_card};
 use crate::overlays::tooltip::Tooltip;
 use crate::sidebar::{Badge, badges, block_name};
+use crate::state_glyph::StateGlyph;
 use crate::state_plate::PlateState;
 use crate::status_bar::Server;
 use crate::workspace_card::{self, CardLook, Marks};
@@ -37,6 +39,17 @@ type Toggle = Rc<dyn Fn(&str, &mut Window, &mut App)>;
 pub(crate) type Hover = Rc<dyn Fn(&str, bool, &mut Window, &mut App)>;
 type Choose = Rc<dyn Fn(&str, Action, &mut Window, &mut App)>;
 type PauseArmada = Rc<dyn Fn(&str, bool, &mut Window, &mut App)>;
+type EndArmada = Rc<dyn Fn(&str, Ending, &mut Window, &mut App)>;
+
+/// What an armada's menu does.
+#[derive(Clone)]
+pub(crate) struct ArmadaHands {
+    /// `true` pauses the armada, `false` resumes it.
+    pub(crate) pause: PauseArmada,
+    /// Asks before it ends the armada.
+    pub(crate) end: EndArmada,
+    pub(crate) server: Server,
+}
 type Listed = Rc<dyn Fn(&str, u64) -> bool>;
 type Open = Rc<dyn Fn(&str, &mut Window, &mut App)>;
 
@@ -48,13 +61,14 @@ pub(crate) struct Pointer {
     /// `true` when the pointer came onto a card, `false` when it left.
     pub(crate) hover: Hover,
     pub(crate) choose: Choose,
-    /// `true` pauses the armada, `false` resumes it.
-    pub(crate) pause_armada: PauseArmada,
+    /// Silences the PR of a review workspace.
+    pub(crate) silence: Open,
+    pub(crate) armada: ArmadaHands,
     pub(crate) listed: Listed,
     pub(crate) server: Server,
 }
 
-fn menu(card: &Card, pointer: &Pointer) -> Vec<Entry> {
+pub(crate) fn menu(card: &Card, pointer: &Pointer) -> Vec<Entry> {
     let listed = pull_request(card).is_some_and(|(repo, number)| (pointer.listed)(repo, number));
     let mut entries = vec![Entry::Header(SharedString::from(card.ws.clone()))];
 
@@ -68,6 +82,16 @@ fn menu(card: &Card, pointer: &Pointer) -> Vec<Entry> {
             item = item.disabled(reason);
         }
         if choice.action == Action::Dismiss {
+            if let Some(entry) = silence(card, listed, pointer.server) {
+                let silence = Rc::clone(&pointer.silence);
+                let ws = card.ws.clone();
+                let item = Item::new(entry.label)
+                    .on_press(entry.control, move |window, cx| silence(&ws, window, cx));
+                entries.push(Entry::Item(match entry.reason {
+                    Some(reason) => item.disabled(reason),
+                    None => item,
+                }));
+            }
             entries.push(Entry::Separator);
             item = item.destructive();
         }
@@ -77,21 +101,41 @@ fn menu(card: &Card, pointer: &Pointer) -> Vec<Entry> {
     entries
 }
 
-fn armada_menu(head: &ArmadaHead, pointer: &Pointer) -> Vec<Entry> {
+pub(crate) fn armada_menu(head: &ArmadaHead, hands: &ArmadaHands) -> Vec<Entry> {
     let mut entries = vec![Entry::Header(SharedString::from(head.name.clone()))];
+    let reachable = |item: Item| {
+        if hands.server == Server::Disconnected {
+            item.disabled(actions::DOWN)
+        } else {
+            item
+        }
+    };
 
     if let Some((label, pause)) = armadas::pause_entry(head) {
-        let choose = Rc::clone(&pointer.pause_armada);
+        let choose = Rc::clone(&hands.pause);
         let name = head.name.clone();
         let item = Item::new(label).on_press(
             if pause { ARMADA_PAUSE } else { ARMADA_RESUME },
             move |window, cx| choose(&name, pause, window, cx),
         );
-        entries.push(Entry::Item(if pointer.server == Server::Disconnected {
-            item.disabled(actions::DOWN)
-        } else {
-            item
-        }));
+        entries.push(Entry::Item(reachable(item)));
+        entries.push(Entry::Separator);
+    }
+
+    for (label, control, ending) in [
+        ("Disband\u{2026}", ARMADA_DISBAND, Ending::Disband),
+        ("Remove\u{2026}", ARMADA_REMOVE, Ending::Remove),
+    ] {
+        let choose = Rc::clone(&hands.end);
+        let name = head.name.clone();
+        let item = Item::new(label).on_press(control, move |window, cx| {
+            choose(&name, ending, window, cx);
+        });
+        let item = match ending {
+            Ending::Disband => item,
+            Ending::Remove => item.destructive(),
+        };
+        entries.push(Entry::Item(reachable(item)));
     }
 
     entries
@@ -105,6 +149,8 @@ pub(crate) struct Head<'a> {
     pub(crate) count: usize,
     pub(crate) ringed: bool,
     pub(crate) badges: Vec<Badge>,
+    /// Ahead of the name, on a section that is not a workspace state.
+    pub(crate) icon: Option<PlateState>,
 }
 
 const ROW_PAD_X: f32 = 12.0;
@@ -122,11 +168,7 @@ fn badge(block: &str, badge: &Badge, theme: &Theme) -> impl IntoElement {
         .gap(px(f32::from(space::S4)))
         .h(px(f32::from(size::BADGE)))
         .px(px(f32::from(space::S4)))
-        .child(
-            Icon::new(plate.icon())
-                .with_size(px(f32::from(size::ICON)))
-                .text_color(ink(theme, plate.ink())),
-        )
+        .child(StateGlyph::new(plate.glyph(), ink(theme, plate.ink())))
         .child(count_badge(badge.names.len()).text_color(ink(theme, Token::InkBright)));
     let id = SharedString::from(format!("badge-{block}-{}", badge.group.key()));
 
@@ -169,7 +211,8 @@ pub(crate) fn head(head: &Head<'_>, theme: &Theme) -> gpui::Stateful<gpui::Div> 
     } else {
         Lucide::ChevronRight
     };
-    let tail = if head.open {
+    // a folded head with no badge to stand for its cards still counts them
+    let tail = if head.open || head.badges.is_empty() {
         div()
             .text_color(ink(theme, Token::InkMuted))
             .child(head.count.to_string())
@@ -199,6 +242,10 @@ pub(crate) fn head(head: &Head<'_>, theme: &Theme) -> gpui::Stateful<gpui::Div> 
             Icon::new(chevron)
                 .with_size(px(f32::from(size::ICON)))
                 .text_color(ink(theme, Token::InkMuted)),
+        )
+        .children(
+            head.icon
+                .map(|plate| StateGlyph::new(plate.glyph(), ink(theme, plate.ink()))),
         )
         .child(
             div()
@@ -268,6 +315,17 @@ pub(crate) struct View<'a> {
     pub(crate) leaving: &'a HashMap<String, Option<String>>,
 }
 
+fn caption_line(text: String, theme: &Theme) -> AnyElement {
+    div()
+        .flex_none()
+        .px(px(ROW_PAD_X))
+        .py(px(f32::from(space::S4)))
+        .typeset(text::CAPTION)
+        .text_color(ink(theme, Token::InkMuted))
+        .child(text)
+        .into_any_element()
+}
+
 pub(crate) fn list(
     workspaces: &Workspaces,
     restore: Option<&Restore>,
@@ -276,16 +334,7 @@ pub(crate) fn list(
     pointer: &Pointer,
 ) -> impl IntoElement {
     let keyboard = view.keyboard;
-    let caption = view.caption.clone().map(|text| {
-        div()
-            .flex_none()
-            .px(px(ROW_PAD_X))
-            .py(px(f32::from(space::S4)))
-            .typeset(text::CAPTION)
-            .text_color(ink(theme, Token::InkMuted))
-            .child(text)
-            .into_any_element()
-    });
+    let caption = view.caption.clone().map(|text| caption_line(text, theme));
     let rows: Vec<AnyElement> = workspaces
         .rows()
         .into_iter()
@@ -305,7 +354,8 @@ pub(crate) fn list(
                 let row = ring(face, selected && keyboard, theme).flex_none();
                 let id = SharedString::from(format!("armada-menu-{}", head.name));
 
-                ContextMenu::new(id, row, armada_menu(head, pointer), theme).into_any_element()
+                ContextMenu::new(id, row, armada_menu(head, &pointer.armada), theme)
+                    .into_any_element()
             }
             Row::Head {
                 block,
@@ -323,6 +373,7 @@ pub(crate) fn list(
                     open,
                     count,
                     ringed: selected && keyboard,
+                    icon: None,
                     badges: badges(
                         workspaces
                             .shown()
@@ -382,7 +433,7 @@ pub(crate) fn list(
         .children(rows)
 }
 
-fn card_row(
+pub(crate) fn card_row(
     card: &Card,
     (look, marks): (CardLook, Marks),
     peeked: bool,

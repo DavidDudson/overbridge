@@ -1,6 +1,9 @@
 use pretty_assertions::assert_eq;
 
+use ob_gui_api::{Key, Modifiers};
+
 use super::*;
+use crate::comment_set::Pressed;
 
 fn id() -> Id {
     ("w1".to_owned(), "plan".to_owned())
@@ -27,7 +30,7 @@ fn comment(comments: &mut Comments, blocks: &[&str], at: usize, body: &str) {
 fn held(comments: &Comments) -> Vec<(&str, bool)> {
     let held = comments.of(&id()).iter();
 
-    held.map(|item| (item.body.as_str(), item.sent)).collect()
+    held.map(|item| (item.body.as_str(), item.sent())).collect()
 }
 
 #[test]
@@ -110,7 +113,10 @@ fn a_block_holds_one_comment_which_changing_makes_unsent_again() {
     comment(&mut comments, &document, 1, "b");
     assert_eq!(held(&comments), [("ab", false)]);
     assert_eq!(
-        comments.of(&id()).first().map(|item| item.place(&document)),
+        comments
+            .of(&id())
+            .first()
+            .map(|item| item.anchor.place(&document)),
         Some(Some(1))
     );
 

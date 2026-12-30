@@ -195,23 +195,30 @@ impl BrowserPane {
         }
     }
 
+    /// A point of the pane on the page; none before the pane has a size.
+    #[must_use]
+    pub fn page_point(&self, left: u32, top: u32) -> Option<(u32, u32)> {
+        self.viewport().map(|view| view.page_point(left, top))
+    }
+
+    fn viewport(&self) -> Option<Viewport> {
+        self.size.map(|size| Viewport {
+            pane_width: size.width,
+            pane_height: size.height,
+            page_width: self.page.width,
+            page_height: self.page.height,
+        })
+    }
+
     /// In the pane's pixels.
     pub fn mouse(&mut self, event: MouseEvent) {
-        let Some(size) = self.size else {
+        let Some(view) = self.viewport() else {
             return;
         };
 
         if self.streaming() && !self.locked {
             self.cast(CastEvent::Input);
-            self.outbox.push(mouse_request(
-                Viewport {
-                    pane_width: size.width,
-                    pane_height: size.height,
-                    page_width: self.page.width,
-                    page_height: self.page.height,
-                },
-                event,
-            ));
+            self.outbox.push(mouse_request(view, event));
         }
     }
 

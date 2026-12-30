@@ -1,0 +1,7 @@
+description = "The overbridge window on sample data. Show CI panel opens a workspace PR's jobs as a graph beside the agent, grouped under workflows that collapse."
+width = 1280
+height = 720
+video = "gui-ci-panel-deda0ff0.mp4"
+video_sha256 = "deda0ff04116da5971338caf1a184e1ab827951c445ad61f162a83ee7b1760a2"
+poster = "gui-ci-panel-08f87705.png"
+poster_sha256 = "08f87705ad1bac93053871016028ecd4f99bbef58203947f8fcc89c4431fb53e"

@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
 # Records a scripted flow of the window on stub data: <name>.mp4 (H.264), <name>.gif and <name>.png (the last frame).
 #
-#   gui-record.sh <flow file> [out dir]
+#   gui-record.sh [--check] <flow file> [out dir]
+#
+# --check plays the flow without recording: only its last frame is written, so a run needs no ffmpeg. CI runs every flow so.
+# GUI_RECORD_BIN names the ob-gui to run.
 #
 # A flow file is a gui-shot.sh step file (see crates/ob-gui-drive) with header lines: `scenario NAME` and `size WxH`, and
 # optionally `gif-fps`, `gif-width` and `gif-max-bytes`. A failed step keeps the last frame as <name>-failed.png.
@@ -13,7 +16,12 @@ die() {
   exit 1
 }
 
-flow=${1:?usage: gui-record.sh <flow file> [out dir]}
+check=
+if [ "${1:-}" = --check ]; then
+  check=1
+  shift
+fi
+flow=${1:?usage: gui-record.sh [--check] <flow file> [out dir]}
 outdir=${2:-target/gui-flows}
 shot=${GUI_RECORD_SHOT:-$(dirname "${BASH_SOURCE[0]}")/gui-shot.sh}
 [ -r "$flow" ] || die "cannot read the flow file $flow"
@@ -34,7 +42,7 @@ fps=${fps:-10} width=${width:-800} max=${max:-5242880}
 for number in "$fps" "$width" "$max"; do
   [[ $number =~ ^[1-9][0-9]*$ ]] || die "gif-fps, gif-width and gif-max-bytes take a number above zero"
 done
-command -v ffmpeg >/dev/null || die "ffmpeg is not on PATH (use the dev shell)"
+[ -n "$check" ] || command -v ffmpeg >/dev/null || die "ffmpeg is not on PATH (use the dev shell)"
 
 mkdir -p "$outdir"
 video=$outdir/$name.mp4 gif=$outdir/$name.gif poster=$outdir/$name.png failed=$outdir/$name-failed.png
@@ -45,13 +53,20 @@ trap 'rm -rf "$work"' EXIT
 # the header lines become comments, so a step keeps its line number
 sed -E "s/$headers/# &/" "$flow" >"$work/steps"
 
+record=$work/raw.mp4
+[ -z "$check" ] || record=
+
 # the stub only: no root of the caller's reaches the window
-env -u GUI_SHOT_ROOT GUI_SHOT_STEPS="$work/steps" GUI_SHOT_RECORD="$work/raw.mp4" "$shot" "$scenario" "$poster" "$size" || {
+env -u GUI_SHOT_ROOT GUI_SHOT_STEPS="$work/steps" GUI_SHOT_RECORD="$record" "$shot" "$scenario" "$poster" "$size" ${GUI_RECORD_BIN:+"$GUI_RECORD_BIN"} || {
   status=$?
   [ ! -f "$poster" ] || { mv "$poster" "$failed" && echo "gui-record: the last frame is $failed" >&2; }
   echo "gui-record: $flow failed" >&2
   exit "$status"
 }
+if [ -n "$check" ]; then
+  echo "gui-record: $flow passed"
+  exit 0
+fi
 [ -s "$work/raw.mp4" ] || die "nothing was recorded"
 
 ffmpeg -v error -y -i "$work/raw.mp4" -c copy -an -movflags +faststart "$video"

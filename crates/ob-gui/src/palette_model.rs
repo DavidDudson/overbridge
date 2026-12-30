@@ -25,6 +25,8 @@ pub(crate) enum Choice {
     NewWorkspace,
     NewAdminWorkspace,
     Screensaver,
+    Findings,
+    CiPanel,
     /// A key of the window or of the pane that has the keyboard.
     Key(String),
     /// A workspace list key, wherever the keyboard is.
@@ -223,6 +225,21 @@ impl Builder {
         }
     }
 
+    fn findings(&mut self, focused: bool) {
+        let reason = (!focused).then(|| NO_WORKSPACE.to_owned());
+        let id = "findings".to_owned();
+        self.actions
+            .push(entry(&id, "Open the findings panel", None, reason));
+        self.choices.insert(id, Choice::Findings);
+    }
+
+    fn ci_panel(&mut self, focused: bool) {
+        let id = "ci-panel".to_owned();
+        let reason = (!focused).then(|| NO_WORKSPACE.to_owned());
+        self.actions.push(entry(&id, "Show CI panel", None, reason));
+        self.choices.insert(id, Choice::CiPanel);
+    }
+
     fn screensaver(&mut self) {
         let id = "screensaver".to_owned();
         self.actions
@@ -328,6 +345,8 @@ pub(crate) fn model(state: &State<'_>) -> Model {
     }
     builder.new_workspace(state.server);
     builder.screensaver();
+    builder.findings(state.focused);
+    builder.ci_panel(state.focused);
     builder.armadas(state.armadas, state.server);
     builder.header(state.header, state.leader);
     builder.more(state.more, state.leader, state.buttons);
@@ -672,6 +691,22 @@ mod tests {
     }
 
     #[test]
+    fn the_ci_panel_entry_needs_a_focused_workspace() {
+        let reason = |focused| {
+            let model = model(&State {
+                focused,
+                ..state(Place::Diff, &[("a", true)])
+            });
+            found(&model, "ci-panel").reason.map(|why| why.to_string())
+        };
+
+        assert_eq!(
+            [reason(true), reason(false)],
+            [None, Some(NO_WORKSPACE.to_owned())]
+        );
+    }
+
+    #[test]
     fn a_replayed_key_reads_back_as_the_name_it_came_from() {
         let model = model(&state(Place::Diff, &[]));
         let wrong: Vec<&String> = model
@@ -689,6 +724,8 @@ mod tests {
                 | Choice::NewWorkspace
                 | Choice::NewAdminWorkspace
                 | Choice::Screensaver
+                | Choice::Findings
+                | Choice::CiPanel
                 | Choice::PauseArmada { .. } => None,
             })
             .filter(|key| {

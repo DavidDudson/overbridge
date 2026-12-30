@@ -4,7 +4,24 @@ use ob_proto::state::State;
 use pretty_assertions::assert_eq;
 use serde_json::{Value, json};
 
-use super::refresh;
+use super::refresh as refresh_with;
+use ob_watch::MainRead;
+
+fn refresh(
+    meta: &std::path::Path,
+    now: u64,
+    state: &State,
+    slugs: &BTreeMap<String, Option<String>>,
+    run: impl FnOnce(&str) -> String,
+) -> Option<bool> {
+    refresh_with(
+        meta,
+        now,
+        state,
+        slugs,
+        (run, |_: &str, _: &MainRead| Vec::new()),
+    )
+}
 
 fn state() -> State {
     serde_json::from_value(json!({ "version": 1, "workspaces": {
@@ -83,5 +100,37 @@ fn a_red_main_keeps_the_time_it_broke_until_it_passes() {
     assert_eq!(
         seen,
         [Some(1_000_000), Some(1_000_000), Some(1_000_000), None]
+    );
+}
+
+#[test]
+fn a_check_is_stored_with_the_jobs_it_needs() {
+    let meta = tempfile::tempdir().expect("dir");
+    let nodes = json!([
+        { "__typename": "CheckRun", "name": "changes", "status": "COMPLETED", "conclusion": "SUCCESS" },
+        { "__typename": "CheckRun", "name": "test", "status": "COMPLETED", "conclusion": "SUCCESS" },
+    ]);
+    let reply = json!({ "data": { "r0": { "defaultBranchRef": { "name": "main", "target": { "statusCheckRollup": {
+        "state": "SUCCESS",
+        "contexts": { "nodes": nodes },
+    } } } } } })
+    .to_string();
+
+    refresh_with(
+        meta.path(),
+        1_000_000,
+        &state(),
+        &slugs(),
+        (
+            |_: &str| reply,
+            |_: &str, _: &MainRead| vec![Vec::new(), vec!["changes".to_owned()]],
+        ),
+    );
+
+    let row = &stored(meta.path())["repos"][0];
+
+    assert_eq!(
+        (row["checks"][0].get("needs"), &row["checks"][1]["needs"]),
+        (None, &json!(["changes"]))
     );
 }

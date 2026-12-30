@@ -23,6 +23,7 @@ pub(crate) struct Actions {
     sent: u64,
     /// Keeps a reused pid from repeating a key.
     session: String,
+    stub: bool,
 }
 
 fn no_daemon() -> String {
@@ -94,6 +95,7 @@ impl Actions {
             root,
             daemon,
             sent: 0,
+            stub: false,
             session: format!(
                 "{}-{}",
                 std::process::id(),
@@ -109,8 +111,16 @@ impl Actions {
         self.sent
     }
 
+    /// Decisions on a stub carry a made-up token, so the root's real one is never read or sent to it.
+    pub(crate) const fn use_stub(&mut self) {
+        self.stub = true;
+    }
+
     /// None when this user cannot read obd's token.
     fn human_token(&self) -> Option<String> {
+        if self.stub {
+            return Some("stub".to_owned());
+        }
         let text = std::fs::read_to_string(self.root.join(META).join(HUMAN_TOKEN_FILE)).ok()?;
 
         Some(text.trim().to_owned()).filter(|token| !token.is_empty())
@@ -158,11 +168,14 @@ impl Actions {
                 | Action::ReviewDismiss
                 | Action::ThreadReply
                 | Action::ThreadResolve
+                | Action::PendingComment
+                | Action::PendingSubmit
                 | Action::ArmadaPause
                 | Action::ArmadaResume
                 | Action::ArmadaRetry
                 | Action::ArmadaFocus
                 | Action::ArmadaPriority
+                | Action::ArmadaRm
                 | Action::LoopStart
                 | Action::LoopStop
                 | Action::Block
@@ -238,11 +251,11 @@ impl Pending {
             return Err("the same decision is still running from another window".to_owned());
         }
 
-        Err(if reply.error.trim().is_empty() {
-            "Action failed: server gave no error".to_owned()
-        } else {
-            reply.error.trim().to_owned()
-        })
+        let error = match reply.error.trim() {
+            "" => "Action failed: server gave no error",
+            error => error,
+        };
+        Err(crate::armadas::failed(error, &reply.output))
     }
 }
 
@@ -262,6 +275,7 @@ pub(crate) fn run_off_thread(
             | Action::Add
             | Action::AdminStart
             | Action::FixMain
+            | Action::ArmadaRm
     ) {
         pending.within(START_WAIT).run()
     } else {
@@ -476,6 +490,25 @@ mod tests {
             .collect();
         assert_eq!(keys.len(), 3);
         assert!(sent.iter().all(|body| body["humanToken"] == "s3cret"));
+    }
+
+    #[test]
+    fn a_stub_decision_never_carries_the_token_of_the_root() {
+        let dir = PathBuf::from("/tmp").join(format!("obg-act-stub-{}", std::process::id()));
+        let (daemon, posted) = fake_obd(&dir, OK);
+        std::fs::create_dir_all(dir.join(META)).expect("meta");
+        std::fs::write(dir.join(META).join(HUMAN_TOKEN_FILE), "s3cret\n").expect("token");
+        let mut actions = window(&dir, &daemon);
+        actions.use_stub();
+
+        let result = actions.post(&proposal_decide_call("ws1", 3, 2, &Verdict::Approve));
+
+        let sent = posted.lock().expect("lock").clone();
+        std::fs::remove_dir_all(&dir).unwrap_or_default();
+        assert_eq!(
+            (result, &sent[0]["humanToken"]),
+            (Ok(()), &Value::from("stub"))
+        );
     }
 
     #[test]

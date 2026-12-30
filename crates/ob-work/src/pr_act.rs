@@ -3,6 +3,7 @@
 //! Its message goes to stderr; success exits 0, failure 1. A non-integer run id or a `gh` that cannot start is
 //! a plain failure message.
 
+use std::path::Path;
 use std::time::Duration;
 
 use ob_cli::Env;
@@ -12,13 +13,14 @@ use ob_gh::{CliError, GhCall, GhProcess, GhRunner as _};
 use ob_ids::RepoSlug;
 use serde_json::Value;
 
+use crate::pr_arm;
 use crate::pr_automerge::{self, Candidate, GitCheckout};
 use crate::{Exit, Io, Server};
 
 /// How long one `gh` call may run.
 pub(crate) const LIMIT: Duration = Duration::from_mins(15);
 const SETTINGS_TTL_MS: i64 = 60 * 60_000;
-const ACTIONS: [&str; 8] = [
+const ACTIONS: [&str; 10] = [
     "merge",
     "ready",
     "draft",
@@ -27,6 +29,8 @@ const ACTIONS: [&str; 8] = [
     "auto",
     "no-auto",
     "automerge",
+    "ready-green",
+    "arm",
 ];
 const USAGE: &str = "usage: overbridge prs act <merge|ready|draft|update|rerun|auto|no-auto> <owner/repo#n> [--head <sha>]";
 /// Most layers one stack walk follows.
@@ -50,7 +54,7 @@ pub(crate) trait Gh {
 /// The `gh` binary, time-limited.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct GhProc<'cwd> {
-    pub cwd: &'cwd std::path::Path,
+    pub cwd: &'cwd Path,
     pub limit: Duration,
 }
 
@@ -432,6 +436,19 @@ impl Act<'_> {
         )
     }
 
+    /// Arms one PR of a repo with `agent.auto-merge` on.
+    fn arm(&self, root: &Path, candidate: &Candidate<'_>) -> String {
+        let number = candidate.number;
+
+        if !ob_config::auto_merge_slugs(root).contains(&candidate.repo.to_ascii_lowercase()) {
+            return format!("PR #{number}: held: agent.auto-merge is off for this repo");
+        }
+        match pr_arm::arm(self.gh, &GitCheckout, candidate, &self.values, self.now_ms) {
+            Ok(()) => format!("PR #{number}: auto-merge on"),
+            Err(why) => format!("PR #{number}: {why}"),
+        }
+    }
+
     fn auto(&self, target: &Target<'_>, on: bool) -> String {
         let number = target.number;
 
@@ -781,7 +798,9 @@ fn act(env: &Env, gh: &dyn Gh, args: &[&str], now_ms: u64) -> Result<String, Act
     let flag = args.get(2).copied();
 
     let worktree = match args.get(4..) {
-        Some(["--worktree", dir]) if *action == "automerge" => Some(std::path::PathBuf::from(dir)),
+        Some(["--worktree", dir]) if matches!(*action, "automerge" | "ready-green" | "arm") => {
+            Some(std::path::PathBuf::from(dir))
+        }
         _ => None,
     };
 
@@ -798,7 +817,11 @@ fn act(env: &Env, gh: &dyn Gh, args: &[&str], now_ms: u64) -> Result<String, Act
         head: sha,
     };
 
-    if matches!(*action, "merge" | "auto" | "automerge") && sha.is_none() {
+    if matches!(
+        *action,
+        "merge" | "auto" | "automerge" | "ready-green" | "arm"
+    ) && sha.is_none()
+    {
         return Ok(format!("PR #{number}: no head commit known. Refresh first"));
     }
     let run = Act {
@@ -824,6 +847,39 @@ fn act(env: &Env, gh: &dyn Gh, args: &[&str], now_ms: u64) -> Result<String, Act
         return Ok(
             match pr_automerge::hold(run.gh, &GitCheckout, &candidate, &run.values, run.now_ms) {
                 Ok(()) => run.merge(&target),
+                Err(why) => format!("PR #{number}: held: {why}"),
+            },
+        );
+    }
+
+    if *action == "arm" {
+        let candidate = Candidate {
+            repo,
+            number,
+            head: sha.unwrap_or_default(),
+            worktree,
+        };
+
+        return Ok(run.arm(&env.root, &candidate));
+    }
+
+    if *action == "ready-green" {
+        let candidate = Candidate {
+            repo,
+            number,
+            head: sha.unwrap_or_default(),
+            worktree,
+        };
+
+        return Ok(
+            match pr_automerge::hold_draft(
+                run.gh,
+                &GitCheckout,
+                &candidate,
+                &run.values,
+                run.now_ms,
+            ) {
+                Ok(()) => run.ready(&target),
                 Err(why) => format!("PR #{number}: held: {why}"),
             },
         );
@@ -914,8 +970,7 @@ mod tests {
     /// Every case in `tests/prs-act/cases.json`.
     #[test]
     fn says_and_calls_what_typescript_does() {
-        let file =
-            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/prs-act/cases.json");
+        let file = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/prs-act/cases.json");
         let cases: Vec<Value> =
             serde_json::from_str(&std::fs::read_to_string(file).unwrap()).unwrap();
         assert_eq!(cases.len(), 29);

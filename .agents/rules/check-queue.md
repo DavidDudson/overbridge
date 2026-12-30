@@ -27,6 +27,7 @@ paths:
 - Look up ticket owners in one batch per poll, never one `ps` per ticket.
 - Keep `check --warm` (`crates/ob-check/src/flow/warm.rs`) without a ticket: it starts no command while any ticket is live, ends the running one as soon as a ticket appears, builds at most one commit a pass, ends its build on TERM, INT or HUP, and records a commit when its build passed, failed or ran out of time, never when it was stopped. Stop the child from `obd` with TERM, never KILL first.
 - Keep the check queue lock-free: one ticket file per check in `<meta>/check-queue/`. Keep the ticket format compatible with tickets an earlier build wrote.
+- Let closeness to shipping (`ob_fs::closeness`) only break ties after armada priority and class, and bound it by waiting time (`BEHIND_STEP_MS`) so work not started cannot starve. A CPU nice may add it to subprocesses only: a nice cannot be lowered again.
 - Count every running ticket, not only those ahead, in the `gateFor` caps.
 - Count `max-parallel` per lane, and have `holds_heavy` name every cap that holds a heavy ticket but not a light one, or a light check waits behind it.
 - Attribute a queue-order wait in `headMs` by running `decide` on the first unstarted ticket ahead; add no ticket field for it.

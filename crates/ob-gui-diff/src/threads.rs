@@ -46,6 +46,12 @@ fn wrap(text: &str) -> Vec<String> {
     lines
 }
 
+/// Whether the thread is only comments of the user's unsubmitted review.
+#[must_use]
+pub fn pending_only(thread: &PrThread) -> bool {
+    !thread.comments.is_empty() && thread.comments.iter().all(|comment| comment.pending)
+}
+
 pub(crate) fn toggle_key(thread: &PrThread) -> String {
     format!("{} {}", thread.id, thread.resolved)
 }
@@ -65,6 +71,17 @@ impl Threads {
         self.items.get(index)
     }
 
+    /// The comments of the unsubmitted review on the PR `repo`.
+    #[must_use]
+    pub fn pending(&self, repo: &str) -> usize {
+        self.items
+            .iter()
+            .filter(|item| item.repo == repo)
+            .flat_map(|item| &item.thread.comments)
+            .filter(|comment| comment.pending)
+            .count()
+    }
+
     #[must_use]
     pub fn get(&self, index: usize) -> Option<&PrThread> {
         self.items.get(index).map(|item| &item.thread)
@@ -75,7 +92,9 @@ impl Threads {
         let Some(thread) = self.get(index) else {
             return Vec::new();
         };
-        let mut facts = vec![if thread.resolved {
+        let mut facts = vec![if pending_only(thread) {
+            "pending".to_owned()
+        } else if thread.resolved {
             "resolved".to_owned()
         } else {
             "unresolved".to_owned()
@@ -83,7 +102,12 @@ impl Threads {
         if thread.outdated {
             facts.push("outdated".to_owned());
         }
-        facts.extend(thread.line.map(|line| format!("L{line}")));
+        facts.extend(thread.line.map(|line| {
+            thread.start_line.map_or_else(
+                || format!("L{line}"),
+                |start| format!("L{start}\u{2013}{line}"),
+            )
+        }));
         let item = self.items.get(index);
         if let Some(item) = item.filter(|item| self.repos.iter().any(|repo| *repo != item.repo)) {
             facts.push(clean(&item.repo));
@@ -104,7 +128,16 @@ impl Threads {
         for comment in &thread.comments {
             let day: String = comment.at.chars().take(10).collect();
             let bot = if comment.bot { " [bot]" } else { "" };
-            lines.push(format!("{}{bot}  {}", clean(&comment.author), clean(&day)));
+            let unsent = if comment.pending && !pending_only(thread) {
+                " \u{b7} pending"
+            } else {
+                ""
+            };
+            lines.push(format!(
+                "{}{bot}  {}{unsent}",
+                clean(&comment.author),
+                clean(&day)
+            ));
             let body = wrap(&comment.body);
             let more = body.len().saturating_sub(BODY_LINES);
             lines.extend(
@@ -160,6 +193,7 @@ mod tests {
             id: repo.to_owned(),
             path: "a.rs".to_owned(),
             line: Some(3),
+            start_line: None,
             old: false,
             resolved: false,
             outdated: false,

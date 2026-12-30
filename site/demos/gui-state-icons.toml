@@ -1,0 +1,7 @@
+description = "The overbridge window on sample data: ship and engineering state icons in the sidebar, with the torch, gauge and propeller moving."
+width = 1280
+height = 1520
+video = "gui-state-icons-956dadf7.mp4"
+video_sha256 = "956dadf7fd457a8e40970b079a4b4a5b3d3bf45887f84a1cc6aae5c59ecc4113"
+poster = "gui-state-icons-8952959e.png"
+poster_sha256 = "8952959e45ba813eb627f3354022d860a1eea631b63a47410c32b49ba60d83d5"

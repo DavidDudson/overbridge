@@ -321,6 +321,7 @@ struct Scored {
     ready: bool,
     prio: f64,
     class_rank: usize,
+    behind: u32,
     unblocks: usize,
     parent_busy: bool,
     reasons: Vec<String>,
@@ -367,7 +368,11 @@ fn priority_of(labels: &[String]) -> f64 {
     best
 }
 
-fn rank(rows: &[Row], class_of: &dyn Fn(&Row) -> Option<Class>) -> Vec<Ranked> {
+fn rank(
+    rows: &[Row],
+    class_of: &dyn Fn(&Row) -> Option<Class>,
+    behind_of: &dyn Fn(&Row) -> u32,
+) -> Vec<Ranked> {
     let by_key: HashMap<String, &Row> = rows.iter().map(|result| (result.key(), result)).collect();
     let open: Vec<&Row> = rows
         .iter()
@@ -432,6 +437,7 @@ fn rank(rows: &[Row], class_of: &dyn Fn(&Row) -> Option<Class>) -> Vec<Ranked> {
                 ready,
                 prio,
                 class_rank: class.map_or(usize::MAX, |ch| ch.rank),
+                behind: behind_of(result),
                 unblocks,
                 parent_busy,
                 reasons,
@@ -454,6 +460,7 @@ fn rank(rows: &[Row], class_of: &dyn Fn(&Row) -> Option<Class>) -> Vec<Ranked> {
                     .unwrap_or(Ordering::Equal),
             )
             .then(arg.class_rank.cmp(&second.class_rank))
+            .then(arg.behind.cmp(&second.behind))
             .then(second.unblocks.cmp(&arg.unblocks))
             .then(second.parent_busy.cmp(&arg.parent_busy))
             .then_with(|| cmp_utf16(&arg.row.updated_at, &second.row.updated_at))
@@ -494,11 +501,23 @@ pub fn show(env: &Env, git: &dyn Git, cache: &Value) -> String {
     let degraded = classes.is_none() && !rows.is_empty();
     let classes = classes.unwrap_or_default();
     let armadas = ob_fs::armada_priority::read(&env.meta());
-    let ranked = rank(&rows, &|result| {
-        let class = classes.get(&std::ptr::from_ref(result)).cloned().flatten();
+    let items = ob_fs::closeness::items(&env.meta());
+    let ranked = rank(
+        &rows,
+        &|result| {
+            let class = classes.get(&std::ptr::from_ref(result)).cloned().flatten();
 
-        class.map(|class| with_armada(&armadas, result, class))
-    });
+            class.map(|class| with_armada(&armadas, result, class))
+        },
+        &|result| {
+            result
+                .repos()
+                .into_iter()
+                .map(|repo| items.of(repo, &result.id))
+                .min()
+                .unwrap_or(ob_fs::closeness::NOT_STARTED)
+        },
+    );
     let mut text = render_ranked(&ranked, &notes);
 
     if degraded {

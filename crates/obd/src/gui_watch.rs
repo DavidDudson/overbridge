@@ -398,10 +398,12 @@ mod native {
         watcher: RecommendedWatcher,
         meta: PathBuf,
         dirs: BTreeMap<PathBuf, &'static str>,
+        /// The trees watched recursively (macOS only).
+        roots: BTreeSet<PathBuf>,
         /// The artifact folders as planned, and the same by canonical path.
         folders: artifact_watch::Folders,
         notes: artifact_watch::Folders,
-        /// The artifact folders with a watch of their own (those not in `dirs`).
+        /// The artifact folders with a watch of their own (those in neither `dirs` nor `roots`).
         live: BTreeSet<PathBuf>,
         /// Folders that went, to unwatch with the next batch.
         gone: Vec<PathBuf>,
@@ -467,6 +469,22 @@ mod native {
         failed
     }
 
+    /// `FSEvents` holds a folder handle for every parent of every stream path, and each handle slows
+    /// every child process. A watch under a recursive one is no stream path, so these trees keep the
+    /// handles few. inotify would instead watch every folder of every worktree.
+    fn recursive_roots(meta: &Path) -> BTreeSet<PathBuf> {
+        if !cfg!(target_os = "macos") {
+            return BTreeSet::new();
+        }
+
+        meta.parent()
+            .into_iter()
+            .flat_map(ob_work::artifact_roots)
+            .filter(|root| root.is_dir())
+            .map(|root| canonical(&root))
+            .collect()
+    }
+
     /// The watcher on the meta dir's folders. A folder that cannot be watched is skipped: the GUI polls its view.
     pub(super) fn open(
         meta: &Path,
@@ -497,19 +515,28 @@ mod native {
                     .map(|()| (canonical(&path), dir))
             })
             .collect();
+        let roots = recursive_roots(&meta);
         let mut watching = Watching {
             watcher,
             meta,
             dirs,
+            roots,
             folders: artifact_watch::Folders::new(),
             notes: artifact_watch::Folders::new(),
             live: BTreeSet::new(),
             gone: Vec::new(),
         };
-        let ops = watching
+        // the roots go first, so no folder under one counts against the FSEvents path budget
+        let folders = watching
             .dirs
             .keys()
-            .map(PathOp::watch_non_recursive)
+            .filter(|path| !watching.roots.contains(*path))
+            .map(PathOp::watch_non_recursive);
+        let ops = watching
+            .roots
+            .iter()
+            .map(PathOp::watch_recursive)
+            .chain(folders)
             .collect();
         for path in update(&mut watching.watcher, ops) {
             tracing::warn!("gui watch: cannot watch {}", path.display());
@@ -545,7 +572,8 @@ mod native {
             let notes = by_canonical_path(&folders);
             let wanted: BTreeSet<PathBuf> = notes
                 .keys()
-                .filter(|path| !self.dirs.contains_key(*path))
+                // watching a root again would make it non-recursive
+                .filter(|path| !self.dirs.contains_key(*path) && !self.roots.contains(*path))
                 .cloned()
                 .collect();
             // an inotify watch stays with a moved folder, so each is added again, which `notify`
@@ -967,6 +995,30 @@ mod tests {
         }
 
         panic!("no {last} in 500 events: {seen:?}")
+    }
+
+    #[test]
+    fn a_write_deep_under_a_watched_folder_publishes_nothing() {
+        let root = tempfile::tempdir().expect("tempdir");
+        let meta = root.path().join(".overbridge");
+        std::fs::create_dir_all(meta.join("artifacts").join("w1")).expect("folder");
+        std::fs::write(meta.join("state.json"), r#"{"workspaces":{"w1":{}}}"#).expect("state");
+        let meta = meta.canonicalize().expect("meta");
+        let (tx, _rx) = std::sync::mpsc::channel();
+        let mut watching = native::open(&meta, tx).expect("watcher");
+        watching.follow();
+        let mut batch = KeyBatch::default();
+
+        // a recursive root reports these; only the parent folder says what a write means
+        let deep = [
+            "agent/old/ws1.json",
+            "artifacts/w1/build/1~plan-a.md",
+            "elsewhere/state.json",
+        ]
+        .map(|path| notify::Event::new(notify::EventKind::Any).add_path(meta.join(path)));
+        watching.handle(deep.into_iter().map(Ok), &mut batch);
+
+        assert_eq!(batch.wait(Instant::now()), None);
     }
 
     #[test]

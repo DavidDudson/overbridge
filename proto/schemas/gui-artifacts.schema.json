@@ -11,9 +11,37 @@
         "scratch",
         "evidence",
         "design",
+        "link",
         "unknown"
       ],
       "type": "string"
+    },
+    "ArtifactProblem": {
+      "description": "A file and line of a repo of the workspace, and what a check said there.",
+      "properties": {
+        "line": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "message": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        },
+        "repo": {
+          "description": "The repo folder.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "repo",
+        "path",
+        "line",
+        "message"
+      ],
+      "type": "object"
     },
     "ArtifactRow": {
       "description": "One artifact.",
@@ -36,6 +64,13 @@
             "null"
           ]
         },
+        "problems": {
+          "description": "The places a failed check named; only the view of one artifact carries them.",
+          "items": {
+            "$ref": "#/$defs/ArtifactProblem"
+          },
+          "type": "array"
+        },
         "source": {
           "description": "Where it was found: plan mode, handoff, registered, tmp, mob-review, check,\nreceipts or plan page.",
           "type": "string"
@@ -49,6 +84,13 @@
         },
         "title": {
           "type": "string"
+        },
+        "url": {
+          "description": "The claude.ai page of a `link` artifact.",
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "ws": {
           "type": "string"

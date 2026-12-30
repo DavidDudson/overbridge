@@ -1,8 +1,8 @@
 //! What each side of the main split shows. One choice for every workspace.
 
 use ob_gui_api::control_ids::{
-    ControlId, SPLIT_ARTIFACTS, SPLIT_BROWSER, SPLIT_CLAUDE, SPLIT_DIFF, SPLIT_EDITOR, SPLIT_SHELL,
-    SPLIT_TURNS,
+    ControlId, SPLIT_ARTIFACTS, SPLIT_BROWSER, SPLIT_CLAUDE, SPLIT_DIFF, SPLIT_EDITOR,
+    SPLIT_FINDINGS, SPLIT_INBOX, SPLIT_KEY_CHANGES, SPLIT_SHELL, SPLIT_TASKS, SPLIT_TURNS,
 };
 use serde::{Deserialize, Serialize};
 
@@ -16,6 +16,10 @@ pub(crate) enum Content {
     Editor,
     Turns,
     Artifacts,
+    Findings,
+    Inbox,
+    Tasks,
+    KeyChanges,
 }
 
 impl Content {
@@ -28,10 +32,14 @@ impl Content {
             Self::Editor => SPLIT_EDITOR,
             Self::Turns => SPLIT_TURNS,
             Self::Artifacts => SPLIT_ARTIFACTS,
+            Self::Findings => SPLIT_FINDINGS,
+            Self::Inbox => SPLIT_INBOX,
+            Self::Tasks => SPLIT_TASKS,
+            Self::KeyChanges => SPLIT_KEY_CHANGES,
         }
     }
 
-    pub(crate) const ALL: [Self; 7] = [
+    pub(crate) const ALL: [Self; 11] = [
         Self::Claude,
         Self::Diff,
         Self::Browser,
@@ -39,6 +47,10 @@ impl Content {
         Self::Editor,
         Self::Turns,
         Self::Artifacts,
+        Self::Findings,
+        Self::Inbox,
+        Self::Tasks,
+        Self::KeyChanges,
     ];
 
     pub(crate) const fn label(self) -> &'static str {
@@ -50,6 +62,10 @@ impl Content {
             Self::Editor => "Editor",
             Self::Turns => "Turns",
             Self::Artifacts => "Artifacts",
+            Self::Findings => "Findings",
+            Self::Inbox => "Inbox",
+            Self::Tasks => "Tasks",
+            Self::KeyChanges => "Key changes",
         }
     }
 }
@@ -61,7 +77,7 @@ pub(crate) enum Side {
 }
 
 impl Side {
-    const fn across(self) -> Self {
+    pub(crate) const fn across(self) -> Self {
         match self {
             Self::Left => Self::Right,
             Self::Right => Self::Left,
@@ -74,6 +90,9 @@ impl Side {
 pub(crate) struct Sides {
     left: Content,
     right: Content,
+    /// What the tasks' side showed before them, to give back.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    under: Option<Content>,
 }
 
 impl Default for Sides {
@@ -81,6 +100,7 @@ impl Default for Sides {
         Self {
             left: Content::Claude,
             right: Content::Diff,
+            under: None,
         }
     }
 }
@@ -112,16 +132,39 @@ impl Sides {
         let (mine, other) = (self.of(side), content);
         let across = self.of(side.across());
         let kept = if across == other { mine } else { across };
-        match side {
-            Side::Left => Self {
-                left: content,
-                right: kept,
-            },
-            Side::Right => Self {
-                left: kept,
-                right: content,
-            },
-        }
+        let (left, right) = match side {
+            Side::Left => (content, kept),
+            Side::Right => (kept, content),
+        };
+        let under = if [left, right].contains(&Content::Tasks) {
+            if self.shows(Content::Tasks) {
+                self.under
+            } else {
+                self.under.or(Some(mine))
+            }
+        } else {
+            self.under
+                .filter(|_| matches!(content, Content::Artifacts | Content::Browser))
+        };
+        Self { left, right, under }
+    }
+
+    /// The tasks' side goes back to what it showed before them.
+    #[must_use]
+    pub(crate) fn without_tasks(self) -> Self {
+        self.side_of(Content::Tasks)
+            .map_or(self, |side| self.picked(side, self.restored(self.under)))
+    }
+
+    /// The tasks take the side a running editor leaves.
+    #[must_use]
+    pub(crate) fn with_tasks_beside_editor(self) -> Self {
+        self.side_of(Content::Editor)
+            .filter(|_| !self.shows(Content::Tasks))
+            .map_or_else(
+                || self.with_tasks(),
+                |host| self.picked(host.across(), Content::Tasks),
+            )
     }
 
     /// What a side takes back when the content that replaced `before` closes, never what the other side shows.
@@ -141,6 +184,15 @@ impl Sides {
             Side::Left
         };
         self.side_of(Content::Claude).unwrap_or(not_diff)
+    }
+
+    /// The tasks take the side beside the agent, unless one shows them already.
+    #[must_use]
+    pub(crate) fn with_tasks(self) -> Self {
+        if self.shows(Content::Tasks) {
+            return self;
+        }
+        self.picked(self.beside_agent(), Content::Tasks)
     }
 
     /// The turns take Claude's side or the one without the diff, which can then follow them.
@@ -226,7 +278,49 @@ mod tests {
     use super::*;
 
     const fn sides(left: Content, right: Content) -> Sides {
-        Sides { left, right }
+        Sides {
+            left,
+            right,
+            under: None,
+        }
+    }
+
+    #[test]
+    fn the_tasks_give_their_side_back_to_what_it_showed() {
+        let cases = [
+            sides(Claude, Diff),
+            sides(Claude, Shell),
+            sides(Diff, Claude),
+        ];
+        for from in cases {
+            let picked = from.picked(Side::Right, Content::Tasks);
+
+            assert_eq!(picked.without_tasks(), from, "{from:?}");
+            assert_eq!(from.with_tasks().without_tasks(), from, "{from:?}");
+        }
+    }
+
+    #[test]
+    fn a_pane_over_the_tasks_keeps_what_they_covered() {
+        let opened = Sides::default().with_tasks();
+        let back = opened
+            .picked(Side::Right, Content::Artifacts)
+            .picked(Side::Right, Content::Tasks);
+
+        assert_eq!(back.without_tasks(), Sides::default());
+    }
+
+    #[test]
+    fn tasks_leave_a_running_editor_on_screen() {
+        let cases = [
+            (sides(Claude, Editor), (Content::Tasks, Editor)),
+            (sides(Claude, Diff), (Claude, Content::Tasks)),
+        ];
+        for (from, want) in cases {
+            let to = from.with_tasks_beside_editor();
+
+            assert_eq!((to.of(Side::Left), to.of(Side::Right)), want, "{from:?}");
+        }
     }
 
     #[test]

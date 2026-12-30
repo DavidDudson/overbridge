@@ -1,0 +1,7 @@
+description = "Sample data in the overbridge window: Perf graphs cycle time and the time in each lifecycle stage, and narrows both to one repo or one stage."
+width = 1280
+height = 720
+video = "gui-perf-flow-graphs-bc9b8b58.mp4"
+video_sha256 = "bc9b8b5809aeeca88aabeb9c533ee9cda85eefc36141dc23945c329717a3eea7"
+poster = "gui-perf-flow-graphs-49036a19.png"
+poster_sha256 = "49036a19dec9b5d71c8a839b42f638e6d6627a3ac3a4e539226fe508bf6886d7"

@@ -8,11 +8,11 @@ use std::time::{Duration, Instant};
 
 use gpui::prelude::FluentBuilder as _;
 use gpui::{
-    AnyElement, AppContext as _, Bounds, ClipboardItem, Context, Entity, FocusHandle,
+    AnyElement, AppContext as _, Bounds, ClipboardItem, Context, Div, Entity, FocusHandle,
     Focusable as _, ImageFormat, ImageSource, InteractiveElement as _, IntoElement as _,
     KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ObjectFit,
-    ParentElement as _, Pixels, Point, RenderImage, ScrollEvent, SharedString, Styled as _,
-    StyledImage as _, Subscription, Task, Window, canvas, div, img, px, rgb,
+    ParentElement as _, Pixels, Point, RenderImage, ScrollEvent, SharedString, Stateful,
+    Styled as _, StyledImage as _, Subscription, Task, Window, canvas, div, img, px, rgb,
 };
 use gpui_component::Icon;
 use gpui_component::input::{InputEvent, InputState};
@@ -30,6 +30,7 @@ use ob_gui_api::metrics::{size, space, text};
 use ob_gui_api::{Key, KeyOutcome, Modifiers as ShellModifiers, Pane as _, Size, Theme, Token};
 use ob_proto::gui::CheckoutBrowser;
 
+use super::popout_host::{self, Panel};
 use super::{PAD, Shell, docked_host, header_host, key_of, split_view, view_mode_host};
 use crate::apps_menu::Toggle;
 use crate::browser_panel::{self, AutoOpen, Layout, PageSize, StepState};
@@ -40,8 +41,12 @@ use crate::controls::text_field::TextField;
 use crate::diff_column::Placement;
 use crate::fonts::Typeset as _;
 use crate::lucide::Lucide;
+use crate::page_comments::Pages;
 use crate::screens::Screen;
 use crate::sides::{Content, Side};
+
+#[path = "page_comments_view.rs"]
+pub(super) mod comments_view;
 
 /// How often a streamed page is read while it is on screen.
 const PUMP: Duration = Duration::from_millis(33);
@@ -78,6 +83,7 @@ pub(super) struct BrowserHost {
     window_hidden: bool,
     /// Where the page was last painted.
     bounds: Rc<Cell<Option<Bounds<Pixels>>>>,
+    pub(super) pages: Pages,
     /// The room the side had for the page at the last draw.
     area: Rc<Cell<Option<Bounds<Pixels>>>>,
     /// The display the window is on, for half of it.
@@ -117,6 +123,7 @@ struct Live {
     /// As last drawn, to redraw when it changes.
     drive: Drive,
     sampled: Option<Instant>,
+    asks: comments_view::Asks,
 }
 
 impl Live {
@@ -131,6 +138,8 @@ impl Live {
         if pumped.copied.is_some() {
             self.copied = pumped.copied;
         }
+        self.asks.painted |= pumped.frames > 0;
+        self.asks.answers.extend(pumped.answers);
 
         Ok(())
     }
@@ -154,7 +163,13 @@ const fn listed(shell: &Shell) -> bool {
 }
 
 fn on_screen(shell: &Shell) -> Option<String> {
-    if shell.browser.window_hidden || !listed(shell) {
+    if shell.browser.window_hidden {
+        return None;
+    }
+    if popout_host::out(shell, Panel::Browser) {
+        return focused_workspace(shell);
+    }
+    if shell.screensaver.is_open() || !listed(shell) {
         return None;
     }
 
@@ -163,6 +178,17 @@ fn on_screen(shell: &Shell) -> Option<String> {
 
 fn target(shell: &Shell, ws: &str) -> Option<browser_panel::Target> {
     browser_panel::target(shell.header.apps.rows(), ws, &shell.focused_repos())
+}
+
+/// Drops what one window made, so the next one to draw the browser makes its own.
+pub(super) fn rehome(shell: &mut Shell) {
+    let browser = &mut shell.browser;
+    browser.visibility = None;
+    browser.window_hidden = false;
+    browser.keyboard = false;
+    browser.address = None;
+    browser.menu = None;
+    browser.custom = None;
 }
 
 /// Called on every draw: streams what is on screen, stops what is not, and opens what became ready.
@@ -208,6 +234,7 @@ pub(super) fn sync(shell: &mut Shell, window: &mut Window, cx: &mut Context<'_, 
         }
     } else {
         shell.browser.pump = None;
+        shell.browser.pages.show(None);
     }
 }
 
@@ -222,6 +249,7 @@ fn open_ready(shell: &mut Shell, cx: &mut Context<'_, Shell>) {
         || shell.placement(&ws) == Placement::Full
         || !shell.browser.auto.take(&ws)
         || drawn(shell, &ws).is_some()
+        || popout_host::out(shell, Panel::Browser)
     {
         return;
     }
@@ -238,7 +266,10 @@ fn note_hide(shell: &mut Shell, shown: Option<&str>) {
     let Some(ws) = shell.browser.last_shown.clone() else {
         return;
     };
-    if focused_workspace(shell).as_ref() == Some(&ws) && put_away(shell, &ws) {
+    if !popout_host::out(shell, Panel::Browser)
+        && focused_workspace(shell).as_ref() == Some(&ws)
+        && put_away(shell, &ws)
+    {
         shell.browser.auto.hidden(&ws);
         shell.browser.last_shown = None;
     }
@@ -516,6 +547,7 @@ fn launch(shell: &mut Shell, ws: &str, repo: &str, url: &str) -> Result<(Live, b
         memory_kb: None,
         sampled: None,
         drive: Drive::default(),
+        asks: comments_view::Asks::default(),
     };
 
     Ok((live, joined))
@@ -534,7 +566,12 @@ fn pump_task(cx: &Context<'_, Shell>) -> Task<()> {
 
 /// Whether a browser is still on screen; redraws only when what it shows changed.
 fn pump(shell: &mut Shell, cx: &mut Context<'_, Shell>) -> bool {
-    let Some(ws) = on_screen(shell) else {
+    let shown = on_screen(shell);
+    let started = shown
+        .as_ref()
+        .filter(|ws| shell.browser.sessions.contains_key(*ws));
+    shell.browser.pages.show(started.map(String::as_str));
+    let Some(ws) = shown else {
         return false;
     };
     let area = shell.browser.area.get().and_then(size_of);
@@ -560,6 +597,12 @@ fn pump(shell: &mut Shell, cx: &mut Context<'_, Shell>) -> bool {
         cx.notify();
         return true;
     }
+    if comments_view::pump(shell, &ws) {
+        cx.notify();
+    }
+    let Some(live) = shell.browser.sessions.get_mut(&ws) else {
+        return true;
+    };
     if let Some(text) = live.copied.take() {
         cx.write_to_clipboard(ClipboardItem::new_string(text));
     }
@@ -663,6 +706,9 @@ fn show(shell: &mut Shell, side: Side, cx: &mut Context<'_, Shell>) {
 
 /// The button, the leader key and the palette: shows the side beside the agent, or gives it back.
 pub(super) fn toggle(shell: &mut Shell, window: &mut Window, cx: &mut Context<'_, Shell>) {
+    if popout_host::raise(shell, Panel::Browser, cx) {
+        return;
+    }
     let Some(ws) = focused_workspace(shell) else {
         return;
     };
@@ -681,7 +727,8 @@ pub(super) fn toggle(shell: &mut Shell, window: &mut Window, cx: &mut Context<'_
         shell.diff_column.close_full(&ws);
     }
     if let Some(side) = drawn(shell, &ws) {
-        shell.diff_column.sides = sides.picked(side, sides.restored(shell.browser.replaced));
+        let back = popout_host::in_column(shell, shell.browser.replaced);
+        shell.diff_column.sides = sides.picked(side, sides.restored(back));
         shell.diff_column.reveal(side);
         shell.save_layout(cx);
         shell.focus_tab(window, cx);
@@ -837,7 +884,9 @@ pub(super) fn to_address(
     window: &mut Window,
     cx: &mut Context<'_, Shell>,
 ) -> bool {
-    view_mode_host::leave(shell, window, cx);
+    if !popout_host::out(shell, Panel::Browser) {
+        view_mode_host::leave(shell, window, cx);
+    }
     let Some((field, _)) = &shell.browser.address else {
         return false;
     };
@@ -855,7 +904,10 @@ fn key(shell: &mut Shell, event: &KeyDownEvent, window: &mut Window, cx: &mut Co
         cx.stop_propagation();
         return;
     }
-    if escape && view_mode_host::leave(shell, window, cx) {
+    if escape
+        && !popout_host::out(shell, Panel::Browser)
+        && view_mode_host::leave(shell, window, cx)
+    {
         cx.stop_propagation();
         return;
     }
@@ -863,6 +915,10 @@ fn key(shell: &mut Shell, event: &KeyDownEvent, window: &mut Window, cx: &mut Co
         if to_address(shell, window, cx) {
             cx.stop_propagation();
         }
+        return;
+    }
+    // the window takes the keys, for the comment being picked or written
+    if shell.browser.pages.set.picking() {
         return;
     }
     let held = event.keystroke.modifiers;
@@ -1145,6 +1201,10 @@ fn toolbar(shell: &Shell, ws: &str, cx: &Context<'_, Shell>) -> AnyElement {
                 .min_w_0()
                 .child(TextField::new(field, "Address", &shell.theme).bare().code())
         }))
+        .children(
+            live.is_some()
+                .then(|| comments_view::pick_button(shell, cx)),
+        )
         .children(menu)
         .children(memory.map(|memory| caption(shell, memory)))
         .into_any_element()
@@ -1216,6 +1276,7 @@ fn frame(shell: &Shell, ws: &str, cx: &Context<'_, Shell>) -> AnyElement {
                 .size_full()
                 .object_fit(ObjectFit::Fill)
         }))
+        .children(comments_view::overlay(shell, ws))
         .on_key_down(cx.listener(key))
         .on_scroll(cx.listener(|shell, event: &ScrollEvent, _, cx| {
             let delta = event.delta.pixel_delta(px(LINE));
@@ -1232,6 +1293,10 @@ fn frame(shell: &Shell, ws: &str, cx: &Context<'_, Shell>) -> AnyElement {
             cx.stop_propagation();
         }))
         .on_mouse_move(cx.listener(|shell, event: &MouseMoveEvent, _, _| {
+            if shell.browser.pages.set.picking() {
+                comments_view::hover(shell, event.position);
+                return;
+            }
             let held = event.pressed_button.map_or(PageButton::None, page_button);
             let input = Pointer {
                 at: event.position,
@@ -1247,11 +1312,22 @@ fn frame(shell: &Shell, ws: &str, cx: &Context<'_, Shell>) -> AnyElement {
     if let Some(focus) = &shell.browser.page {
         page = page.track_focus(focus);
     }
+    centred(shell, presses(page, cx).into_any_element())
+}
+
+/// The page's buttons, which pick an element instead while picking.
+fn presses(mut page: Stateful<Div>, cx: &Context<'_, Shell>) -> Stateful<Div> {
     for button in [MouseButton::Left, MouseButton::Middle, MouseButton::Right] {
         page = page
             .on_mouse_down(
                 button,
                 cx.listener(|shell, event: &MouseDownEvent, window, cx| {
+                    if shell.browser.pages.set.picking() {
+                        comments_view::click(shell, event.position, window, cx);
+                        cx.stop_propagation();
+                        cx.notify();
+                        return;
+                    }
                     shell.focus_top(false);
                     shell.focus_turns(false);
                     shell.diff_column.blur();
@@ -1276,7 +1352,11 @@ fn frame(shell: &Shell, ws: &str, cx: &Context<'_, Shell>) -> AnyElement {
             )
             .on_mouse_up(
                 button,
-                cx.listener(|shell, event: &MouseUpEvent, _, _| release(shell, event)),
+                cx.listener(|shell, event: &MouseUpEvent, _, _| {
+                    if !shell.browser.pages.set.picking() {
+                        release(shell, event);
+                    }
+                }),
             )
             .on_mouse_up_out(
                 button,
@@ -1288,7 +1368,7 @@ fn frame(shell: &Shell, ws: &str, cx: &Context<'_, Shell>) -> AnyElement {
             );
     }
 
-    centred(shell, page.into_any_element())
+    page
 }
 
 /// The page in the middle of the side's room, which it measures to fit the next layout.
@@ -1386,10 +1466,11 @@ pub(super) fn area(shell: &Shell, ws: &str, cx: &Context<'_, Shell>) -> AnyEleme
         .get(ws)
         .is_some_and(|live| live.bridge.drive().driving);
     // Full draws no toolbar, but who has the page must always show
-    let head = match (driving, view_mode_host::full(shell)) {
+    let full = !popout_host::out(shell, Panel::Browser) && view_mode_host::full(shell).is_some();
+    let head = match (driving, full) {
         (true, _) => Some(banner(shell, ws, cx)),
-        (false, None) => Some(toolbar(shell, ws, cx)),
-        (false, Some(_)) => None,
+        (false, false) => Some(toolbar(shell, ws, cx)),
+        (false, true) => None,
     };
 
     div()
@@ -1404,5 +1485,13 @@ pub(super) fn area(shell: &Shell, ws: &str, cx: &Context<'_, Shell>) -> AnyEleme
         .child(body)
         .children(footer(shell, ws))
         .children(dock(shell, ws, cx))
+        .children(
+            shell
+                .browser
+                .sessions
+                .contains_key(ws)
+                .then(|| comments_view::panel(shell, ws, cx))
+                .flatten(),
+        )
         .into_any_element()
 }

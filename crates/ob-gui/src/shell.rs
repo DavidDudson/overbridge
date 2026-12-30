@@ -9,6 +9,7 @@ use std::time::{Duration, Instant, SystemTime};
 
 use crate::checks_view::{self, ChecksPick};
 use crate::click_log::Press as _;
+use crate::glyph_motion;
 use crate::hold_banner;
 use gpui::prelude::FluentBuilder as _;
 use gpui::{
@@ -41,12 +42,12 @@ use ob_gui_api::{
     Token, key_name,
 };
 use ob_gui_chat::ChatSection;
-use ob_gui_diff::PatchAction;
+use ob_gui_diff::{CodeRef, CommitRange, PatchAction};
 use ob_gui_diff_gpui::{DiffPane, Effect, Mode, OnPick, Pick, SCOPES, scope_label};
 use ob_gui_fixture::Scenario;
 use ob_gui_views::{
-    ActionCall, ChangelogPane, FetchError, Goto, GuiViewsSection, PerfView, PerfWindow, TableSort,
-    TopView, TurnsIntent, ViewLine, armada_pause_call, start_call, std_duration, thaw_call,
+    ActionCall, FetchError, Goto, GuiViewsSection, PerfView, PerfWindow, TableSort, TopView,
+    TurnsIntent, ViewLine, armada_pause_call, silence_on_call, start_call, std_duration, thaw_call,
 };
 use ob_proto::gui::{AgentSettings, Components, LocalWork, WorkRow};
 use ob_terminal_gpui::{PaneKind, session_id};
@@ -64,7 +65,7 @@ use crate::chords::{
     is_next_waiting, is_open_editor, is_resume, is_toggle_agent, is_toggle_artifacts,
     is_toggle_composer, is_toggle_diff, is_toggle_perf, is_toggle_proposals, is_toggle_requests,
     is_toggle_review, is_toggle_shell, is_toggle_top, is_toggle_turns, is_zoom_side, plain_alt,
-    tab_move, under_agent,
+    requests_refused, tab_move, under_agent,
 };
 use crate::click_log;
 use crate::composer_host::{ComposerHost, Send};
@@ -72,12 +73,12 @@ use crate::controller::{Controller, DIFF_KEY, OPEN_PALETTE, Outcome, SHELL_KEY};
 use crate::controls::button::{Button, Variant};
 use crate::controls::clickable::Clickable as _;
 use crate::controls::icon_button::IconButton;
-use crate::controls::segmented_control::SegmentedControl;
-use crate::controls::view_header::{Control, ViewHeader, button_width, segments_width};
+use crate::controls::view_header::{ViewHeader, button_width};
 use crate::daemon::{self, Daemon};
 use crate::diff_column::{DiffColumn, HeaderRoom, Placement, Width};
 use crate::diffs::{Diffs, Loaded, Loader, Patched};
 use crate::disconnected_banner::{Banner, banner};
+use crate::docked::Docked;
 use crate::empty_state;
 use crate::error_log::ErrorLog;
 use crate::finished_view;
@@ -171,18 +172,24 @@ mod artifacts_host;
 mod browser_host;
 #[path = "changelog_host.rs"]
 mod changelog_host;
+#[path = "changes_host.rs"]
+mod changes_host;
 #[path = "chords_host.rs"]
 mod chords_host;
 #[path = "diff_header.rs"]
 mod diff_header;
 #[path = "docked_host.rs"]
 mod docked_host;
+#[path = "findings_host.rs"]
+mod findings_host;
 #[path = "focus_host.rs"]
 mod focus_host;
 #[path = "header_host.rs"]
 mod header_host;
 #[path = "header_row.rs"]
 mod header_row;
+#[path = "inbox_host.rs"]
+mod inbox_host;
 #[path = "layout_switch.rs"]
 mod layout_switch;
 #[path = "list_search.rs"]
@@ -193,10 +200,18 @@ mod more_host;
 mod new_workspace;
 #[path = "panel_host.rs"]
 mod panel_host;
+#[path = "popout_host.rs"]
+mod popout_host;
 #[path = "popover_host.rs"]
 mod popover_host;
+#[path = "probe_host.rs"]
+mod probe_host;
 #[path = "repos_host.rs"]
 mod repos_host;
+#[path = "review_agent.rs"]
+mod review_agent;
+#[path = "review_sidebar.rs"]
+mod review_sidebar;
 #[path = "reviews_host.rs"]
 mod reviews_host;
 #[path = "screensaver_host.rs"]
@@ -490,7 +505,9 @@ pub(crate) struct Shell {
     overlay: Overlay,
     header: HeaderHost,
     artifacts: artifacts_host::ArtifactsHost,
+    findings: findings_host::FindingsHost,
     browser: browser_host::BrowserHost,
+    popouts: popout_host::Popouts,
     diff_header: DiffHeader,
     header_row: HeaderRow,
     heading: AgentHeading,
@@ -511,6 +528,7 @@ pub(crate) struct Shell {
     composers: HashMap<String, ComposerHost>,
     diff_column: DiffColumn,
     docked: docked_host::DockedReads,
+    inbox: inbox_host::InboxHost,
     drawers: Drawers,
     more: MoreHost,
     over: DiffOver,
@@ -594,17 +612,16 @@ impl Shell {
     ) -> Self {
         let root = root_from(|name| std::env::var(name).ok());
         let (drawers, saved) = kept_layout(launch.stub.is_some(), &root);
-        let entries = ChangelogPane::new(changelog_host::notes());
         let keep = launch.stub.is_none() && !cfg!(test);
-        let changelog = changelog_host::State::load(&root, keep, &entries);
+        let (entries, changelog) = changelog_host::load(&root, keep);
         let focus_channel = focus_host::FocusChannel::new(launch.stub.is_some(), &root);
         let section = views_section(&launch.settings, launch.options);
         let terminals = window_terminals(root.clone(), &launch, &section);
+        glyph_motion::configure(section.animate && !launch.options.report_frames, window, cx);
         let daemon = request_daemon(&launch.settings);
-        let tab_actions = Arc::new(Mutex::new(Actions::new(root.clone(), daemon.clone())));
-        let requests = RequestsHost::new(root.clone(), daemon.clone(), under_agent());
+        let tab_actions = window_actions(&root, daemon.clone(), launch.stub.is_some());
+        let requests = requests_host(&root, daemon.clone(), launch.stub.as_ref());
         let proposals = ProposalsHost::new(root.clone(), daemon.clone(), under_agent());
-        let reviews = ReviewsHost::new(root.clone(), daemon.clone());
         Self {
             needed: needed::Menu::default(),
             work: WorkHost::new(window, cx),
@@ -635,16 +652,18 @@ impl Shell {
             requests,
             proposals,
             panel: PanelScroll::default(),
-            reviews,
+            reviews: ReviewsHost::new(root.clone(), daemon.clone(), keep.then(|| root.clone())),
             overlay: Overlay::None,
             header: HeaderHost::default(),
             artifacts: artifacts_host::ArtifactsHost::default(),
+            findings: findings_host::FindingsHost::default(),
             browser: browser_host::BrowserHost::new(saved.page),
+            popouts: popout_host::Popouts::default(),
             diff_header: DiffHeader::new(saved.view),
             header_row: HeaderRow::default(),
             heading: AgentHeading::default(),
             popover: PopoverHost::default(),
-            screensaver: screensaver_host::ScreensaverHost::new(window, cx),
+            screensaver: screensaver_host::ScreensaverHost::new(&launch.settings, window, cx),
             thread: OrchestratorThread::default(),
             chat: chat_section(launch.settings.sock.as_deref()),
             composers: HashMap::new(),
@@ -654,12 +673,13 @@ impl Shell {
             drawers,
             root,
             daemon,
-            tabs: Tabs::default().with_changelog(entries),
+            tabs: Tabs::opened(entries, saved.armada),
             changelog,
             tab_actions,
             more: MoreHost::default(),
             over: DiffOver::default(),
             docked: docked_host::DockedReads::default(),
+            inbox: inbox_host::InboxHost::default(),
             window: window.window_handle(),
             edit_request: None,
             diff_error: None,
@@ -778,12 +798,23 @@ impl Shell {
             return;
         };
         let line = line.and_then(|number| u32::try_from(number).ok());
+        self.edit_over_diff(workspace, (&path, line), window, cx);
+    }
+
+    /// The editor takes the diff's place, and the diff comes back when it exits.
+    fn edit_over_diff(
+        &mut self,
+        workspace: String,
+        (path, line): (&Path, Option<u32>),
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
         let back = DiffReturn {
             pane: self.placement(&workspace) == Placement::Full,
             full: self.over.full.take().is_some(),
         };
         self.diff_column.close_full(&workspace);
-        if self.start_editor(&workspace, (&path, line), window, cx) {
+        if self.start_editor(&workspace, (path, line), window, cx) {
             self.overlay = Overlay::None;
             self.over.back.insert(workspace, back);
         } else {
@@ -843,8 +874,11 @@ impl Shell {
             || (self.diffs.loader(&ws), None),
             |switch| (switch.loader.clone(), switch.then.file.clone()),
         );
+        let pending = self.over.switches.get(&ws).map(|switch| &switch.then);
         let then = Then {
             file,
+            code: pending.and_then(|then| then.code.clone()),
+            or_edit: pending.is_some_and(|then| then.or_edit),
             opening: Some(from),
         };
         self.start_switch(ws, loader, then, cx);
@@ -886,6 +920,7 @@ impl Shell {
     /// The server says something changed, maybe a new agent under a pane whose own has exited. One check is in flight,
     /// and a change during it asks for one more.
     fn revive_agent(&mut self, cx: &Context<'_, Self>) {
+        review_agent::changed(self, cx);
         if let Some(again) = &mut self.reviving {
             *again = true;
             return;
@@ -1271,6 +1306,7 @@ impl Shell {
         let Some(workspace) = self
             .diff_on_screen()
             .filter(|ws| self.placement(ws) == Placement::Column)
+            .or_else(|| changes_host::wanted(self))
         else {
             self.diff_column.read = None;
             return;
@@ -1389,7 +1425,14 @@ impl Shell {
                 Effect::Reload => self.reload_diff(workspace.to_owned(), cx),
                 Effect::Layout(mode) => self.keep_layout(mode, cx),
                 Effect::Send(text) => self.send_comments(workspace, &text, cx),
-                Effect::ThreadReply { .. } | Effect::ThreadResolve { .. } | Effect::None => {}
+                // only the review diff keeps viewed marks
+                Effect::ThreadReply { .. }
+                | Effect::ThreadResolve { .. }
+                | Effect::PendingSave { .. }
+                | Effect::PendingDiscard { .. }
+                | Effect::PendingSubmit { .. }
+                | Effect::Viewed { .. }
+                | Effect::None => {}
             }
         }
         full
@@ -1525,7 +1568,10 @@ impl Shell {
         loaded: Result<Loaded, String>,
         cx: &mut Context<'_, Self>,
     ) {
-        if self.placement(workspace) == Placement::Hidden && self.full_diff() != Some(workspace) {
+        if self.placement(workspace) == Placement::Hidden
+            && self.full_diff() != Some(workspace)
+            && changes_host::wanted(self).as_deref() != Some(workspace)
+        {
             return;
         }
         if self.over.peek.state.open(workspace).is_some()
@@ -1628,7 +1674,7 @@ impl Shell {
         if self.overlay == Overlay::None
             && self.diff_workspace().is_none()
             && !self.top_focused
-            && !self.turns_focused()
+            && !self.side_list_focused()
         {
             self.focus_tab(window, cx);
         }
@@ -1724,7 +1770,13 @@ impl Shell {
             && split_view::turns_drawn(self)
     }
 
+    /// The turns or the findings table has the keys.
+    fn side_list_focused(&self) -> bool {
+        self.turns_focused() || findings_host::focused(self)
+    }
+
     fn focus_turns(&mut self, focused: bool) {
+        findings_host::release(self);
         if focused {
             self.diff_column.blur();
         }
@@ -1945,6 +1997,13 @@ impl Shell {
             .map(|(repo, path)| (repo.as_str(), path.as_str()));
         let shown =
             read.and_then(|loaded| self.diffs.show_read(&ws, loaded, file, opening.is_some()));
+        if let Some(code) = then.code.as_ref().filter(|_| shown.is_ok())
+            && !self.diffs.show_code(&ws, code)
+            && then.or_edit
+            && self.controller.workspaces().focused() == Some(ws.as_str())
+        {
+            self.edit_code(&ws, code, window, cx);
+        }
         match (shown, opening) {
             (Ok(()), _) => drop(self.switch_error.take_if(|(failed, _)| *failed == ws)),
             (Err(message), Some(from)) => self.open_failed(from, (ws, message), window, cx),
@@ -1961,6 +2020,19 @@ impl Shell {
         file: Option<(&str, &str)>,
         cx: &Context<'_, Self>,
     ) {
+        if self.raise_diff(ws, cx) {
+            let loader = self.diffs.switch_loader(ws, Scope::Turn, Some(turn_at));
+            let file = file.map(|(repo, path)| (repo.to_owned(), path.to_owned()));
+            let then = Then {
+                file,
+                ..Then::default()
+            };
+            self.start_switch(ws.to_owned(), loader, then, cx);
+        }
+    }
+
+    /// Puts the diff of `ws` on screen with the keyboard; false when its tab is not the focused one.
+    fn raise_diff(&mut self, ws: &str, cx: &Context<'_, Self>) -> bool {
         self.drop_step(ws);
         if self.overlay.is_panel() {
             self.overlay = Overlay::None;
@@ -1974,17 +2046,71 @@ impl Shell {
                 Some(_) | None => self.flip_diff(cx),
             }
         }
-        if self.diff_on_screen().as_deref() == Some(ws) {
+        let shown = self.diff_on_screen().as_deref() == Some(ws);
+        if shown {
             self.diff_column.focus(ws);
             self.diffs.ensure(ws);
-            let loader = self.diffs.switch_loader(ws, Scope::Turn, Some(turn_at));
-            let file = file.map(|(repo, path)| (repo.to_owned(), path.to_owned()));
+        }
+        shown
+    }
+
+    /// What a list panel calls to show the code a row is about, in the diff of `ws` or between two of its commits.
+    pub(crate) fn show_code(
+        &mut self,
+        ws: &str,
+        code: CodeRef,
+        commits: Option<CommitRange>,
+        cx: &Context<'_, Self>,
+    ) {
+        if self.raise_diff(ws, cx) {
+            let loader = self.diffs.code_loader(ws, commits);
             let then = Then {
-                file,
+                code: Some(code),
                 ..Then::default()
             };
             self.start_switch(ws.to_owned(), loader, then, cx);
         }
+    }
+
+    /// Shows the code in the diff of `ws`, and opens its file when the diff does not hold it.
+    fn show_code_or_edit(
+        &mut self,
+        ws: &str,
+        code: CodeRef,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        self.go_to(ws, window, cx);
+        if self.raise_diff(ws, cx) {
+            let loader = self.diffs.code_loader(ws, None);
+            let then = Then {
+                code: Some(code),
+                or_edit: true,
+                ..Then::default()
+            };
+            self.start_switch(ws.to_owned(), loader, then, cx);
+        } else {
+            self.edit_code(ws, &code, window, cx);
+        }
+    }
+
+    fn edit_code(
+        &mut self,
+        ws: &str,
+        code: &CodeRef,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let file = self.root.join(ws).join(&code.repo).join(&code.path);
+        let line = code
+            .lines
+            .as_ref()
+            .and_then(|lines| u32::try_from(*lines.start()).ok());
+        if self.over.back.contains_key(ws) {
+            self.notice = Some("Close the open editor first".to_owned());
+            return;
+        }
+        self.edit_over_diff(ws.to_owned(), (&file, line), window, cx);
     }
 
     fn toggle_tab(&mut self, tab: Tab, window: &mut Window, cx: &mut Context<'_, Self>) {
@@ -2170,7 +2296,9 @@ impl Shell {
 
     fn finish_read(&self, key: &ViewKey, cx: &Context<'_, Self>) {
         let peeked = header_host::peeked_view(self).as_ref() == Some(key);
-        let wanted = artifacts_host::wants(self, key) || self.tabs.wants(key, self.open_tab());
+        let wanted = artifacts_host::wants(self, key)
+            || findings_host::wants(self, key)
+            || self.tabs.wants(key, self.open_tab());
         let showing = screensaver_host::wants(self, key);
         if self.tabs.gates.finish(key) && (peeked || wanted || showing) {
             self.read_view(key.clone(), cx);
@@ -2308,6 +2436,7 @@ impl Shell {
         if *key == ViewKey::Prs(PrKind::Reviews) {
             self.reviews.diff.stale();
             self.tabs.held().stale();
+            findings_host::stale(self);
         }
         // the server names one key for every scope's list
         let chosen = self.tabs.work().view_key();
@@ -2325,6 +2454,7 @@ impl Shell {
         let repos = self.repos_read(key, &body);
         let apps = self.apps_read(key, &body, cx);
         let artifacts = artifacts_host::read(self, key, &body, cx);
+        let findings = findings_host::read(self, key, &body);
         if *key == ViewKey::Apps {
             self.tail_log(cx);
         }
@@ -2334,7 +2464,7 @@ impl Shell {
         if *key == ViewKey::Finished {
             self.read_picked_summary(cx);
         }
-        if changed || suggested || apps || heads || repos || artifacts {
+        if changed || suggested || apps || heads || repos || artifacts || findings {
             cx.notify();
         }
     }
@@ -2512,7 +2642,7 @@ impl Shell {
             || self.overlay == Overlay::None && self.open_tab().is_none())
             && self.cover == Cover::None
             && !self.top_focused
-            && !self.turns_focused();
+            && !self.side_list_focused();
         let open = self.full_diff().is_some() || uncovered;
         self.diff_workspace()
             .filter(|workspace| open && self.diffs.writing(workspace))
@@ -2602,11 +2732,13 @@ impl Shell {
             Overlay::Tab(Tab::Changelog) => Place::Changelog,
             Overlay::Tab(Tab::Orchestrator) => Place::Window,
             Overlay::None if self.turns_focused() => Place::Turns,
+            Overlay::None if findings_host::focused(self) => Place::Findings,
             Overlay::None if self.top_focused => Place::Top,
             Overlay::None if self.diff_workspace().is_some() => Place::Diff,
             Overlay::None if artifacts_host::comments_view::live(self).is_some() => {
                 Place::Artifacts
             }
+            Overlay::None if browser_host::comments_view::live(self).is_some() => Place::Browser,
             Overlay::None => Place::List,
         }
     }
@@ -2661,7 +2793,11 @@ impl Shell {
                 .iter()
                 .filter(|card| !card.review)
                 .count(),
-            Screen::Reviews => self.controller.review_count(),
+            Screen::Reviews => self
+                .tabs
+                .prs()
+                .asked_count()
+                .saturating_add(review_sidebar::unlisted(self).len()),
             Screen::Work => self.tabs.work_total(),
             Screen::Running => self.running.model.count().unwrap_or_default(),
             Screen::Checks => self.tabs.check_total(),
@@ -2687,6 +2823,7 @@ impl Shell {
             .collect();
         let select = cx.entity().downgrade();
         let help = select.clone();
+        let screensaver = select.clone();
         let waiting = self.waiting_buttons(cx);
         let trailing = div()
             .flex()
@@ -2701,6 +2838,10 @@ impl Shell {
             .trailing(trailing)
             .on_screen(move |index, window, cx| {
                 let _gone = select.update(cx, |shell, cx| shell.pick_screen(index, window, cx));
+            })
+            .on_screensaver(move |_, window, cx| {
+                let _gone =
+                    screensaver.update(cx, |shell, cx| screensaver_host::open(shell, window, cx));
             })
             .on_help(move |_, window, cx| {
                 let _gone = help.update(cx, |shell, cx| shell.toggle_shortcuts(window, cx));
@@ -2980,7 +3121,7 @@ impl Shell {
     }
 
     fn pause_armada(&self, name: &str, pause: bool, cx: &Context<'_, Self>) {
-        self.post_reply(Reply::Paused, armada_pause_call(name, pause), cx);
+        self.post_reply(Reply::Armada, armada_pause_call(name, pause), cx);
     }
 
     fn post_tab_call(&self, tab: Tab, call: ActionCall, cx: &Context<'_, Self>) {
@@ -3009,9 +3150,12 @@ impl Shell {
         match reply {
             Reply::Posted(tab) => self.tabs.posted(tab, result),
             // asked from outside the pane, whose own note may not be drawn
-            Reply::Paused => {
-                if let Err(why) = &result {
-                    self.report(why);
+            Reply::Armada => {
+                match &result {
+                    Err(why) => self.report(why),
+                    Ok(said) => armadas::kept(said)
+                        .into_iter()
+                        .for_each(|kept| self.report(kept)),
                 }
                 self.tabs.posted(Tab::Armada, result);
             }
@@ -3067,10 +3211,8 @@ impl Shell {
     fn pick_checks(&mut self, pick: &ChecksPick, window: &mut Window, cx: &mut Context<'_, Self>) {
         pick.apply(self.tabs.checks());
         // The clicked control holds the focus, where the shell hears no key.
-        if pick.clicked() {
-            window.focus(&self.focus, cx);
-            checks_view::reveal(&self.pane_scrolls.checks, self.tabs.checks_shown().cursor());
-        }
+        window.focus(&self.focus, cx);
+        checks_view::reveal(&self.pane_scrolls.checks, self.tabs.checks_shown().cursor());
         if let Some((from, call)) = self.tabs.take_call() {
             self.post_tab_call(from, call, cx);
         }
@@ -3177,6 +3319,14 @@ impl Shell {
         }
         if tab == Tab::Prs && reviews_host::review_diff_key(self, key, cx) {
             reviews_host::ask_thread_write(self, window, cx);
+            return true;
+        }
+        if tab == Tab::Prs
+            && !matches!(key.name.as_str(), "q" | "escape")
+            && !self.reviews.diff.full()
+            && self.controller.expand_reviews()
+        {
+            cx.notify();
             return true;
         }
         let window_before = self.tabs.perf_shown().window();
@@ -3380,7 +3530,7 @@ impl Shell {
                 self.tab_read(&ViewKey::Worklist, body.clone(), cx);
                 return Some(Event::Read(ViewKey::Worklist, body));
             }
-            Event::Stale(ViewKey::Held(ws)) => self.tabs.held().changed(&ws),
+            Event::Stale(ViewKey::Held(ws)) => findings_host::changed(self, &ws),
             Event::Stale(ViewKey::Stats) => {
                 if self.open_tab() == Some(Tab::Perf) {
                     self.read_view(ViewKey::Stats, cx);
@@ -4020,6 +4170,11 @@ impl Shell {
             Choice::NewWorkspace => new_workspace::open(self, window, cx),
             Choice::NewAdminWorkspace => act_dialogs::admin(self, window, cx),
             Choice::Screensaver => screensaver_host::open(self, window, cx),
+            Choice::Findings => findings_host::open(self, window, cx),
+            Choice::CiPanel => {
+                self.over.full = None;
+                docked_host::show(self, Docked::Ci, cx);
+            }
             Choice::PauseArmada { name, pause } => self.pause_armada(&name, pause, cx),
             Choice::More(what) => {
                 if let Some(ws) = self.controller.workspaces().focused().map(str::to_owned) {
@@ -4234,7 +4389,7 @@ impl Shell {
             }
         };
         if self.overlay == Overlay::Tab(Tab::Prs) {
-            return Some(reviews_host::reviews_area(self, &rows, window, cx));
+            return Some(reviews_host::reviews_area(self, window, cx));
         }
         if self.overlay == Overlay::Tab(Tab::Checks) {
             return Some(self.checks_area(cx));
@@ -4495,6 +4650,9 @@ impl Shell {
 
     /// The width of the side that draws `content`.
     fn side_width(&self, workspace: &str, content: Content) -> f32 {
+        if let Some(width) = popout_host::width(self, content) {
+            return width;
+        }
         let whole = self.header_row.width;
         let beside = self.placement(workspace) == Placement::Column
             && split_view::drawn_sides(self, workspace).len() > 1;
@@ -4594,7 +4752,14 @@ impl Shell {
         let selected = SCOPES
             .iter()
             .position(|listed| *listed == pane.scope())
-            .unwrap_or(0);
+            // a commit range is none of the choices
+            .unwrap_or_else(|| {
+                if pane.scope() == Scope::Commits {
+                    SCOPES.len()
+                } else {
+                    0
+                }
+            });
         let keep_hint = pane.refused().is_some();
         let hint = pane.refused().or_else(|| pane.note());
         let hint = hint.map(str::to_owned);
@@ -4604,16 +4769,15 @@ impl Shell {
             *last = format!("Turn {}", turn.clock);
         }
         let body = pane.view_picking(&on_pick);
-        let scope = self.scope_control(workspace, labels, selected, cx);
+        let scopes = Self::scope_entries(workspace, &labels, selected, cx);
         let pane = self.diffs.get(workspace)?;
-        let mut controls = vec![scope];
-        let menu = diff_header::menu_entries(pane, &on_pick);
-        controls.extend(diff_header::view_controls(
-            "diff-layout",
-            pane,
-            &self.theme,
-            &on_pick,
-        ));
+        let named = labels
+            .get(selected)
+            .filter(|_| pane.scope() != Scope::Branch)
+            .map(|label| Self::scope_name(&self.theme, label));
+        let end = named.into_iter().chain(end).collect();
+        let menu = diff_header::menu_entries(pane, &on_pick, scopes);
+        let controls = diff_header::view_controls("diff-layout", pane, &self.theme, &on_pick);
         let header = ViewHeader {
             controls,
             menu,
@@ -4627,14 +4791,13 @@ impl Shell {
         Some((header, body))
     }
 
-    fn scope_control(
-        &self,
+    fn scope_entries(
         workspace: &str,
-        labels: [String; 3],
+        labels: &[String; 3],
         selected: usize,
         cx: &Context<'_, Self>,
-    ) -> Control {
-        let entries = labels
+    ) -> Vec<Entry> {
+        labels
             .iter()
             .zip(SCOPES)
             .zip(SCOPE_CONTROLS)
@@ -4651,28 +4814,16 @@ impl Shell {
                     });
                 Entry::Item(item)
             })
-            .collect();
-        let width = segments_width(&labels);
-        let shell = cx.weak_entity();
-        let name = workspace.to_owned();
-        let switch = SegmentedControl::new("diff-scope", labels, selected, &self.theme)
-            .in_bar()
-            .on_press(&SCOPE_CONTROLS, move |index, window, cx| {
-                let Some(scope) = SCOPES.get(index) else {
-                    return;
-                };
-                shell
-                    .update(cx, |shell, cx| shell.pick_scope(&name, *scope, window, cx))
-                    .unwrap_or_default();
-            });
-        Control {
-            width,
-            inline: div()
-                .debug_selector(|| "diff-scope".to_owned())
-                .child(switch)
-                .into_any_element(),
-            entries,
-        }
+            .collect()
+    }
+
+    /// The bar's word for a scope other than the default, with its width.
+    fn scope_name(theme: &Theme, label: &str) -> (f32, AnyElement) {
+        let name = div()
+            .debug_selector(|| "diff-scope".to_owned())
+            .text_color(rgb(theme.color(Token::Ink).hex()))
+            .child(label.to_owned());
+        (button_width(label), name.into_any_element())
     }
 
     fn pane_area(
@@ -5141,6 +5292,7 @@ impl Shell {
         }
         self.take_hidden_keys(window, cx);
         self.attach_visible_terminal(cx);
+        docked_host::follow(self, cx);
     }
 
     /// The divider can leave the window mid-drag, so the release is read from the drag itself.
@@ -5150,6 +5302,9 @@ impl Shell {
         }
         if self.drawers.drag == Drag::Held && !cx.has_active_drag() {
             self.drawers.drag = Drag::Idle;
+            self.save_layout(cx);
+        }
+        if !cx.has_active_drag() && self.tabs.armada().settle_resize() {
             self.save_layout(cx);
         }
         if self.diff_column.unsaved() {
@@ -5175,12 +5330,13 @@ impl Shell {
         }
         let saved = Saved {
             split: self.diff_column.split,
-            sides: self.diff_column.sides,
+            sides: popout_host::saved_sides(self),
             docked: self.diff_column.docked,
             right: self.drawers.right,
             diff: self.diff_column.diff_layout,
             view: self.diff_header.prefs,
             page: self.browser.size,
+            armada: self.tabs.armada_shown().panels(),
         };
         let root = self.root.clone();
         let previous = self.diff_column.saving.take();
@@ -5332,7 +5488,7 @@ impl Shell {
         } else if is_toggle_artifacts(event) {
             artifacts_host::chord(self, window, cx);
         } else if let Some(docked) = docked_host::chord(event) {
-            docked_host::toggle(self, docked, cx);
+            inbox_host::toggle_panel(self, docked, cx);
         } else {
             return false;
         }
@@ -5752,7 +5908,8 @@ impl Shell {
     }
 
     fn panel_left(&self) -> bool {
-        self.overlay.is_panel() && (self.top_focused || self.turns_focused()) || self.panel_idle()
+        self.overlay.is_panel() && (self.top_focused || self.side_list_focused())
+            || self.panel_idle()
     }
 
     fn panel_wants_escape(&self) -> bool {
@@ -5844,7 +6001,7 @@ impl Shell {
             cx.notify();
             return;
         }
-        if artifacts_host::comments_view::key(self, &key, keystroke.key_char.as_deref(), cx) {
+        if self.side_comment_key(&key, keystroke.key_char.as_deref(), window, cx) {
             cx.notify();
             return;
         }
@@ -5899,7 +6056,7 @@ impl Shell {
             cx.notify();
             return;
         }
-        if self.route_to_turns(&key, window, cx) {
+        if findings_host::key(self, &key, window, cx) || self.route_to_turns(&key, window, cx) {
             cx.notify();
             return;
         }
@@ -5912,6 +6069,20 @@ impl Shell {
             return;
         }
         self.press_list(&key, window, cx);
+    }
+
+    /// A key for the comments on what a side shows: the artifacts first, unless the browser is engaged.
+    fn side_comment_key(
+        &mut self,
+        key: &Key,
+        typed: Option<&str>,
+        window: &Window,
+        cx: &Context<'_, Self>,
+    ) -> bool {
+        (browser_host::comments_view::engaged(self)
+            && browser_host::comments_view::key(self, key, typed, window, cx))
+            || artifacts_host::comments_view::key(self, key, typed, cx)
+            || browser_host::comments_view::key(self, key, typed, window, cx)
     }
 
     /// The keys taken before any surface: help, and a repeat that would give a merge its own confirming press.
@@ -5964,6 +6135,21 @@ impl Shell {
         }
         self.controller
             .set_list_keyboard(self.list_has_keyboard(window));
+        // a workspace key acts on the selected PR's workspace, never on one the list does not mark
+        if self.open_tab() == Some(Tab::Prs) {
+            let ws = self.tabs.prs().review_workspace().map(str::to_owned);
+            let acts = Controller::acts_on_selected(key);
+            let point = if acts {
+                Controller::reveal_review
+            } else {
+                Controller::point_at
+            };
+            let marked = ws.is_some_and(|ws| point(&mut self.controller, &ws));
+            if !marked && acts {
+                cx.notify();
+                return;
+            }
+        }
         let outcome = self.controller.press(key);
         let opened = outcome == Outcome::Opened;
         if let Outcome::Tab(name) = outcome {
@@ -5978,7 +6164,11 @@ impl Shell {
         if opened {
             self.leave_orchestrator();
         }
-        if opened && !self.top_focused && !self.turns_focused() && self.diff_workspace().is_none() {
+        if opened
+            && !self.top_focused
+            && !self.side_list_focused()
+            && self.diff_workspace().is_none()
+        {
             self.focus_tab(window, cx);
         }
         cx.notify();
@@ -6212,11 +6402,11 @@ impl Shell {
     }
 
     fn open_stub_screen(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
-        let screen = self
-            .stub
-            .as_ref()
-            .and_then(|stub| stub.scenario().opens())
-            .and_then(Tab::from_name);
+        let scenario = self.stub.as_ref().map(ob_gui_fixture::Server::scenario);
+        if scenario == Some(Scenario::Screensaver) {
+            screensaver_host::open(self, window, cx);
+        }
+        let screen = scenario.and_then(Scenario::opens).and_then(Tab::from_name);
         if let Some(tab) = screen {
             self.toggle_tab(tab, window, cx);
         }
@@ -6379,7 +6569,7 @@ impl Shell {
     fn list_has_keyboard(&self, window: &Window) -> bool {
         self.focus.is_focused(window)
             && !self.top_focused
-            && !self.turns_focused()
+            && !self.side_list_focused()
             && (self.overlay == Overlay::None || self.panel_idle())
             && self.cover == Cover::None
     }
@@ -6400,6 +6590,10 @@ impl Shell {
     }
 
     fn scroll_to_cursor(&self) {
+        if self.controller.screen() == Screen::Reviews && self.open_tab() != Some(Tab::Prs) {
+            review_sidebar::reveal_workspace(self);
+            return;
+        }
         let cursor = self
             .controller
             .workspaces()
@@ -6414,22 +6608,34 @@ impl Shell {
         }
     }
 
+    fn review_list(&self, width: f32, window: &Window, cx: &Context<'_, Self>) -> AnyElement {
+        let listed = self.listed_pull_requests();
+        let pointer = list_pointer(cx, listed, self.link.state());
+
+        review_sidebar::body(self, width, &pointer, window, cx).into_any_element()
+    }
+
+    /// The workspace whose hover card shows.
+    fn peeked(&self, keyboard: bool) -> Option<&str> {
+        let covered = self.cover != Cover::None || self.dialog == Dialog::Open;
+
+        match self.popover.open() {
+            Some(Hung::Card(ws)) => Some(ws.as_str()),
+            Some(_) => None,
+            None => self.controller.peek(keyboard),
+        }
+        .filter(|_| !covered)
+    }
+
     /// Shows its cursor only while it has the keyboard.
     fn workspace_list(&self, window: &Window, cx: &Context<'_, Self>) -> AnyElement {
         let keyboard = self.list_has_keyboard(window) || self.search.typing(window, cx);
-        let covered = self.cover != Cover::None || self.dialog == Dialog::Open;
-
         let view = workspace_list::View {
             keyboard,
             compact: self.controller.compact(),
             caption: self.list_caption(),
             grouped: self.controller.arrangement().grouping.is_some(),
-            peek: match self.popover.open() {
-                Some(Hung::Card(ws)) => Some(ws.as_str()),
-                Some(_) => None,
-                None => self.controller.peek(keyboard),
-            }
-            .filter(|_| !covered),
+            peek: self.peeked(keyboard),
             scroll: &self.list_scroll,
             leaving: &self.removals.leaving,
         };
@@ -6515,16 +6721,25 @@ impl Shell {
         }
     }
 
-    fn open_pull_request(&mut self, ws: &str, cx: &Context<'_, Self>) {
-        let url = self
-            .controller
+    fn pull_request_url(&self, ws: &str) -> Option<&str> {
+        self.controller
             .workspaces()
             .cards()
             .iter()
             .find(|card| card.ws == ws)
             .and_then(pull_request)
-            .and_then(|(repo, number)| self.tabs.url_of(repo, number));
-        match url {
+            .and_then(|(repo, number)| self.tabs.url_of(repo, number))
+    }
+
+    fn silence_review(&mut self, ws: &str, window: &mut Window, cx: &mut Context<'_, Self>) {
+        if let Some(call) = self.pull_request_url(ws).map(silence_on_call) {
+            self.carry_out(Outcome::Act(call), window, cx);
+            cx.notify();
+        }
+    }
+
+    fn open_pull_request(&mut self, ws: &str, cx: &Context<'_, Self>) {
+        match self.pull_request_url(ws) {
             Some(url) => cx.open_url(url),
             None => self.notice = Some(format!("No PR address for {ws}")),
         }
@@ -6557,9 +6772,8 @@ impl Shell {
         )
     }
 
-    /// A glyph stands for the note the full sidebar spells out. The Orchestrator spells it out beside the pane and has no
-    /// list to expand.
-    fn rail_column(&self, orchestrating: bool, cx: &Context<'_, Self>) -> Div {
+    /// A glyph stands for the note the full sidebar spells out.
+    fn rail_column(&self, cx: &Context<'_, Self>) -> Div {
         // The rail draws no hover card, so its plates open no popover.
         let pointer = workspace_list::Pointer {
             hover: rail_hover(cx),
@@ -6578,7 +6792,7 @@ impl Shell {
         let note = self
             .notice
             .as_ref()
-            .filter(|_| !orchestrating && !self.controller.awaiting_button());
+            .filter(|_| !self.controller.awaiting_button());
         let problem = note.map(|message| {
             let glyph = div().child(
                 Icon::new(Lucide::MessageSquare)
@@ -6609,7 +6823,7 @@ impl Shell {
                     leaving: &self.removals.leaving,
                 },
             )))
-            .children((!orchestrating).then(|| self.sidebar_toggle(cx)))
+            .child(self.sidebar_toggle(cx))
     }
 
     fn show(&mut self, screen: Screen, window: &mut Window, cx: &mut Context<'_, Self>) {
@@ -6629,13 +6843,13 @@ impl Shell {
             .border_color(rgb(self.theme.color(Token::Line).hex()))
             .child(self.search.row(&self.theme))
             .children(self.list_status())
-            .child(
-                div()
-                    .flex_1()
-                    .min_h_0()
-                    .overflow_hidden()
-                    .child(self.workspace_list(window, cx)),
-            )
+            .child(div().flex_1().min_h_0().overflow_hidden().child(
+                if self.controller.screen() == Screen::Reviews {
+                    self.review_list(width, window, cx)
+                } else {
+                    self.workspace_list(window, cx)
+                },
+            ))
             .children(self.list_note())
             .child(
                 div()
@@ -6741,7 +6955,10 @@ impl Shell {
             self.controller.column_shown(),
         );
         let width = f32::from(viewport.width);
-        let keyboard = self.focus.is_focused(window) && !self.top_focused && !self.turns_focused();
+        // With no sidebar, what it says stands beside the pane.
+        let hidden = self.controller.column_shown() == Column::Hidden;
+        let keyboard =
+            self.focus.is_focused(window) && !self.top_focused && !self.side_list_focused();
         let pane = self.pane_area(window, sizes, keyboard, cx);
         let right = self.right_fit(sizes, width);
         self.drawers.unseen = self.overlay.is_panel() && right == Fit::Hidden;
@@ -6759,25 +6976,19 @@ impl Shell {
             .flex_col()
             .children(header)
             .children(top)
-            .children(orchestrating.then(|| self.list_status()).flatten())
+            .children(hidden.then(|| self.list_status()).flatten())
             .children((!orchestrating).then(|| self.hold_banner(cx)).flatten())
             .children(pane.map(|pane| div().flex_1().min_h_0().w_full().child(pane)))
-            .children(
-                (orchestrating || self.controller.column_shown() == Column::Gone)
-                    .then(|| self.list_note())
-                    .flatten(),
-            );
+            .children(hidden.then(|| self.list_note()).flatten());
         div()
             .flex_1()
             .min_h_0()
             .w_full()
             .flex()
             .children(match self.controller.column_shown() {
-                Column::Gone => None,
-                column if orchestrating || column == Column::Rail => {
-                    Some(self.rail_column(orchestrating, cx))
-                }
-                Column::List | Column::Rail => Some(self.list_column(sizes.sidebar, window, cx)),
+                Column::List => Some(self.list_column(sizes.sidebar, window, cx)),
+                Column::Rail => Some(self.rail_column(cx)),
+                Column::Hidden => None,
             })
             .child(main)
     }
@@ -6937,7 +7148,7 @@ struct PaneScrolls {
 #[derive(Debug, PartialEq, Eq)]
 enum Reply {
     Posted(Tab),
-    Paused,
+    Armada,
     Review(String),
     Bound(Tab),
     Looped,
@@ -6994,6 +7205,9 @@ struct Switch {
 #[derive(Default)]
 struct Then {
     file: Option<(String, String)>,
+    code: Option<CodeRef>,
+    /// Open the file of `code` when the diff does not hold it.
+    or_edit: bool,
     /// Set until the read that opens the pane lands, whichever switch carries it.
     opening: Option<Opening>,
 }
@@ -7155,14 +7369,37 @@ fn list_pointer(
                 let _gone = chosen.update(cx, |shell, cx| shell.choose(&ws, action, window, cx));
             });
         }),
-        pause_armada: {
-            let armada = cx.entity().downgrade();
+        armada: armada_hands(cx, server),
+        listed: Rc::new(move |repo, number| listed.contains(&(repo.to_owned(), number))),
+        silence: {
+            let shell = cx.entity().downgrade();
 
-            Rc::new(move |name, pause, _, cx| {
-                let _gone = armada.update(cx, |shell, cx| shell.pause_armada(name, pause, cx));
+            Rc::new(move |ws, window, cx| {
+                let _gone = shell.update(cx, |shell, cx| shell.silence_review(ws, window, cx));
             })
         },
-        listed: Rc::new(move |repo, number| listed.contains(&(repo.to_owned(), number))),
+    }
+}
+
+fn armada_hands(cx: &Context<'_, Shell>, server: Server) -> workspace_list::ArmadaHands {
+    let paused = cx.entity().downgrade();
+    let ended = paused.clone();
+
+    workspace_list::ArmadaHands {
+        server,
+        pause: Rc::new(move |name, pause, _, cx| {
+            let _gone = paused.update(cx, |shell, cx| shell.pause_armada(name, pause, cx));
+        }),
+        end: Rc::new(move |name, ending, window, cx| {
+            let ended = ended.clone();
+            let name = name.to_owned();
+            // The menu gives the keyboard back as it closes, so ask after that.
+            window.defer(cx, move |window, cx| {
+                let _gone = ended.update(cx, |shell, cx| {
+                    armada_host::end(shell, &name, ending, window, cx);
+                });
+            });
+        }),
     }
 }
 
@@ -7229,9 +7466,16 @@ impl Render for Shell {
         {
             cx.defer_in(window, Self::focus_tab);
         }
+        cx.defer_in(window, review_agent::hand_on_keys);
         self.watch_needed(cx);
+        popout_host::sync(self, cx);
         artifacts_host::sync(self, cx);
-        browser_host::sync(self, window, cx);
+        findings_host::sync(self, cx);
+        inbox_host::sync(self, cx);
+        // a browser in its own window is synced by that window
+        if !popout_host::out(self, popout_host::Panel::Browser) {
+            browser_host::sync(self, window, cx);
+        }
         popover_host::prune(self, cx);
         if let Some(ws) = self.focus_channel.take() {
             cx.defer_in(window, move |shell, window, cx| {
@@ -7245,11 +7489,21 @@ impl Render for Shell {
         let element = self.build(window, cx);
         self.stats.record(begun.elapsed());
         if self.options.report_frames {
+            probe_host::write(self, cx);
             writeln!(std::io::stderr(), "frame").unwrap_or_default();
         }
 
         element
     }
+}
+
+fn window_actions(root: &Path, daemon: Option<Daemon>, stub: bool) -> Arc<Mutex<Actions>> {
+    let mut actions = Actions::new(root.to_owned(), daemon);
+    if stub {
+        actions.use_stub();
+    }
+
+    Arc::new(Mutex::new(actions))
 }
 
 fn views_section(settings: &Settings, options: Options) -> GuiViewsSection {
@@ -7262,6 +7516,11 @@ fn views_section(settings: &Settings, options: Options) -> GuiViewsSection {
         cursor_blink: section.cursor_blink && !options.report_frames,
         ..section
     }
+}
+
+fn requests_host<T>(root: &Path, daemon: Option<Daemon>, stub: Option<&T>) -> RequestsHost {
+    let refused = requests_refused(under_agent(), stub);
+    RequestsHost::new(root.to_path_buf(), daemon, refused).on_stub(stub)
 }
 
 fn request_daemon(settings: &Settings) -> Option<Daemon> {

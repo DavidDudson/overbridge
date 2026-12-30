@@ -31,6 +31,11 @@ impl Risks {
     }
 
     #[must_use]
+    pub fn items(&self) -> &[Risk] {
+        &self.items
+    }
+
+    #[must_use]
     pub fn get(&self, index: usize) -> Option<&Risk> {
         self.items.get(index)
     }

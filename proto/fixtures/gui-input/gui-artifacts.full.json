@@ -14,9 +14,23 @@
       "id": "check-1789999000000-9f1c",
       "ws": "gh-app-12",
       "kind": "check",
-      "title": "cargo test · passed",
+      "title": "cargo test · failed (exit 101)",
       "source": "check",
-      "at": 1789999000000
+      "at": 1789999000000,
+      "problems": [
+        {
+          "repo": "app",
+          "path": "src/planner/retry.rs",
+          "line": 20,
+          "message": "error[E0308]: mismatched types"
+        },
+        {
+          "repo": "app",
+          "path": "src/planner/mod.rs",
+          "line": 4,
+          "message": "assertion failed: retries stop at the cap"
+        }
+      ]
     },
     {
       "id": "7c2e9a10",
@@ -35,6 +49,16 @@
       "source": "receipts",
       "at": 1789997000000,
       "text": "# A · Filter panel · after\n\nThe panel with the saved filter applied."
+    },
+    {
+      "id": "0d4a7b21",
+      "ws": "gh-app-12",
+      "kind": "link",
+      "title": "Filter walkthrough",
+      "source": "transcript",
+      "at": 1789996000000,
+      "url": "https://claude.ai/code/artifact/00000000-0000-4000-8000-000000000000",
+      "text": "https://claude.ai/code/artifact/00000000-0000-4000-8000-000000000000"
     }
   ]
 }

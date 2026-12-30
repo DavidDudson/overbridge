@@ -265,6 +265,51 @@
       "positionals": [
         {
           "name": "id",
+          "description": "Triage task id",
+          "required": true,
+          "numeric": true,
+          "example": 1
+        },
+        {
+          "name": "comment",
+          "description": "The comment's id, from task ls",
+          "required": true,
+          "example": "PRRC_kwDOa1"
+        },
+        {
+          "name": "verdict",
+          "description": "fix or decline",
+          "required": true,
+          "example": "fix"
+        }
+      ],
+      "flags": [
+        {
+          "name": "title",
+          "description": "The fix task's title; with fix only",
+          "type": "string",
+          "example": "fix: cap the retry per PR"
+        },
+        {
+          "name": "note",
+          "description": "Why it is left; required with decline",
+          "type": "string",
+          "example": "Intended: the cap is per PR"
+        }
+      ],
+      "readOnly": false,
+      "scope": "workspace",
+      "tool": "task_triage",
+      "cli": [
+        "task",
+        "triage"
+      ],
+      "description": "Record the outcome of one review comment on a triage task. fix adds a linked task and prints its id."
+    },
+    {
+      "positionals": [
+        {
+          "name": "id",
           "description": "Task id",
           "required": true,
           "numeric": true,
@@ -283,6 +328,12 @@
           "description": "Why; required for anything but done",
           "type": "string",
           "example": "Covered by task 2"
+        },
+        {
+          "name": "commit",
+          "description": "The commit that met a review comment; required to finish its fix task",
+          "type": "string",
+          "example": "1a2b3c4"
         }
       ],
       "readOnly": false,
@@ -757,7 +808,13 @@
           "required": true
         }
       ],
-      "flags": [],
+      "flags": [
+        {
+          "name": "workspaces",
+          "description": "Also remove its unlanded workspaces; one with unsaved work stays",
+          "type": "boolean"
+        }
+      ],
       "readOnly": false,
       "scope": "orchestrator",
       "tool": "armada_rm",
@@ -765,7 +822,7 @@
         "armada",
         "rm"
       ],
-      "description": "Forget an armada; its workspaces stay."
+      "description": "Forget an armada; its workspaces stay unless workspaces is set."
     },
     {
       "positionals": [
@@ -1380,7 +1437,7 @@
         "local-review",
         "risk"
       ],
-      "description": "After local_review_ready, mark one of the riskiest chunks of the branch diff (the core of the change), so the user's local review starts there. One call per chunk, a few per review at most."
+      "description": "After local_review_ready, mark one of the riskiest chunks of the branch diff (the core of the change), so the user's local review starts there. The window lists these as the key changes in the order marked, so mark the most important first. One call per chunk, a few per review at most."
     },
     {
       "positionals": [],
@@ -2365,7 +2422,7 @@
         "findings",
         "ingest"
       ],
-      "description": "Record the PR's bot-opened review threads (CodeRabbit, Copilot, others) as findings with their full text. Run it before replying to or resolving threads; returns each finding's id and thread id."
+      "description": "Record the PR's unresolved review threads (bot and human) as findings with their full text and origin commit. Run it before replying to or resolving threads; returns each finding's id and thread id."
     },
     {
       "positionals": [],
@@ -2384,14 +2441,14 @@
         "findings",
         "dispose"
       ],
-      "description": "Record what became of findings: actioned, or not-actioned with a reason category and a one-line note. items is a JSON string of one object or an array: [{\"id\":\"a1b2c3d4\",\"outcome\":\"not-actioned\",\"reason\":\"incorrect-claim\",\"note\":\"the caller already validates it\"}]. id is the finding's id or its thread id. findings_taxonomy lists the reasons; ignored is the last resort."
+      "description": "Record what became of findings: actioned, or not-actioned with a reason category and a one-line note. items is a JSON string of one object or an array: [{\"id\":\"a1b2c3d4\",\"outcome\":\"not-actioned\",\"reason\":\"incorrect-claim\",\"note\":\"the caller already validates it\"}]. id is the finding's id or its thread id. fixSha names the commit that fixed an actioned one. findings_taxonomy lists the reasons; ignored is the last resort."
     },
     {
       "positionals": [],
       "flags": [
         {
           "name": "items",
-          "description": "JSON string: an object or an array of {source, reviewer, file, line, severity, summary, recommendation}",
+          "description": "JSON string: an object or an array of {source, reviewer, file, line, severity, summary, recommendation, sha}",
           "type": "string",
           "example": "{\"source\":\"coderabbit\",\"reviewer\":\"coderabbitai[bot]\",\"file\":\"src/a.ts\",\"line\":12,\"severity\":\"nit\",\"summary\":\"one line\",\"recommendation\":\"the full text\"}"
         }
@@ -2446,7 +2503,7 @@
         },
         {
           "name": "source",
-          "description": "panel, coderabbit-cli, coderabbit, copilot or other-bot",
+          "description": "panel, coderabbit-cli, coderabbit, copilot, other-bot or human",
           "type": "string"
         },
         {

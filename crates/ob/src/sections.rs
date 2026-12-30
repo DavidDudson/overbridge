@@ -6,6 +6,7 @@ use ob_automation::AutomationSection;
 use ob_checkq::config::{CheckqSection, WarmSection};
 use ob_cli::{Registry, SectionInfo};
 use ob_gui_chat::ChatSection;
+use ob_gui_screensaver::ScreensaverSection;
 use ob_gui_views::GuiViewsSection;
 use ob_life::config::LifeSection;
 use ob_lsp::config::LspSection;
@@ -26,6 +27,7 @@ pub fn all() -> Vec<SectionInfo> {
         SectionInfo::of::<StateSection>(),
         SectionInfo::of::<GuiViewsSection>(),
         SectionInfo::of::<ChatSection>(),
+        SectionInfo::of::<ScreensaverSection>(),
         SectionInfo::of::<StackSection>(),
         SectionInfo::of::<SandboxSection>(),
         SectionInfo::of::<ArmadaSection>(),

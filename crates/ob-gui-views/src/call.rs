@@ -40,6 +40,16 @@ impl From<&PrRow> for Subject {
     }
 }
 
+/// The lines a new pending review comment covers.
+#[derive(Debug, Clone, Copy)]
+pub struct PendingLines<'a> {
+    pub file: &'a str,
+    pub line: u64,
+    pub start: Option<u64>,
+    pub start_left: bool,
+    pub left: bool,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ActionCall {
     pub action: Action,
@@ -58,6 +68,60 @@ impl ActionCall {
     #[must_use]
     pub fn thread_resolve(thread: &str) -> Self {
         Self::new(Action::ThreadResolve, [("thread", Value::from(thread))])
+    }
+
+    #[must_use]
+    pub fn pending_add(
+        repo: &str,
+        number: u64,
+        head: Option<&str>,
+        lines: &PendingLines<'_>,
+        body: &str,
+    ) -> Self {
+        let mut args = vec![
+            ("file", Value::from(lines.file)),
+            ("line", Value::from(lines.line)),
+            ("left", Value::from(lines.left)),
+            ("body", Value::from(body)),
+        ];
+        args.extend(lines.start.map(|start| ("start", Value::from(start))));
+        args.extend(
+            lines
+                .start
+                .map(|_| ("startLeft", Value::from(lines.start_left))),
+        );
+        args.extend(head.map(|head| ("head", Value::from(head))));
+        Self::pending(repo, number, args)
+    }
+
+    #[must_use]
+    pub fn pending_edit(repo: &str, number: u64, id: &str, body: &str) -> Self {
+        let args = vec![("id", Value::from(id)), ("body", Value::from(body))];
+        Self::pending(repo, number, args)
+    }
+
+    #[must_use]
+    pub fn pending_discard(repo: &str, number: u64, id: &str) -> Self {
+        let args = vec![("id", Value::from(id)), ("discard", Value::from(true))];
+        Self::pending(repo, number, args)
+    }
+
+    #[must_use]
+    pub fn pending_submit(repo: &str, number: u64, event: &str, body: &str) -> Self {
+        Self::new(
+            Action::PendingSubmit,
+            [
+                ("repo", Value::from(repo)),
+                ("number", Value::from(number)),
+                ("event", Value::from(event)),
+                ("body", Value::from(body)),
+            ],
+        )
+    }
+
+    fn pending(repo: &str, number: u64, rest: Vec<(&'static str, Value)>) -> Self {
+        let pull = [("repo", Value::from(repo)), ("number", Value::from(number))];
+        Self::new(Action::PendingComment, pull.into_iter().chain(rest))
     }
 
     fn new(action: Action, args: impl IntoIterator<Item = (&'static str, Value)>) -> Self {
@@ -151,6 +215,15 @@ pub fn armada_pause_call(name: &str, pause: bool) -> ActionCall {
     ActionCall::new(action, [("name", name.into())])
 }
 
+/// `workspaces` removes the armada's workspaces too.
+#[must_use]
+pub fn armada_rm_call(name: &str, workspaces: bool) -> ActionCall {
+    ActionCall::new(
+        Action::ArmadaRm,
+        [("name", name.into()), ("workspaces", workspaces.into())],
+    )
+}
+
 #[must_use]
 pub fn armada_retry_call(name: &str, item: &str) -> ActionCall {
     ActionCall::new(
@@ -187,6 +260,15 @@ pub fn send_call(workspace: &str, text: &str) -> ActionCall {
     )
 }
 
+/// Registers a claude.ai artifact link the person pasted with `workspace`.
+#[must_use]
+pub fn artifact_link_call(workspace: &str, url: &str) -> ActionCall {
+    ActionCall::new(
+        Action::ArtifactLink,
+        [("workspace", workspace.into()), ("url", url.into())],
+    )
+}
+
 /// Asks the agent of `workspace` to ship, signed as the person's own request so it runs without asking.
 #[must_use]
 pub fn ship_request_call(workspace: &str) -> ActionCall {
@@ -213,6 +295,14 @@ pub fn thaw_prompt_call(workspace: &str, prompt: &str) -> ActionCall {
 #[must_use]
 pub fn silence_toggle_call(url: &str) -> ActionCall {
     ActionCall::new(Action::SilenceToggle, [("url", url.into())])
+}
+/// Silences the item, whatever it was.
+#[must_use]
+pub fn silence_on_call(url: &str) -> ActionCall {
+    ActionCall::new(
+        Action::SilenceToggle,
+        [("url", url.into()), ("on", true.into())],
+    )
 }
 /// The user's answer to a guessed blocker.
 #[must_use]

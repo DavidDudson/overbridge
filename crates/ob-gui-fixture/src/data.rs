@@ -7,7 +7,7 @@ use crate::scenario::Scenario;
 const SIDEBAR: &str = include_str!("../../../proto/fixtures/gui/gui-sidebar.full.json");
 const TOP: &str = include_str!("../../../proto/fixtures/gui/gui-top.full.json");
 const HELD: &str = include_str!("../../../proto/fixtures/gui/gui-held.full.json");
-const REVIEW_WS: &str = "app-review-7";
+pub(crate) const REVIEW_WS: &str = "app-review-7";
 const HEADERS: [(&str, &str); 5] = [
     (
         "bare",
@@ -227,6 +227,56 @@ fn armada(views: &mut Views, fixture: &str) {
     ticket_views(views);
 }
 
+/// Five armadas of two items each, every workspace implementing, so they all wait at one planet. Three lead with the
+/// same repo, which only one of them gets to fly the race of.
+fn armada_fleet(views: &mut Views) {
+    let fleets = [
+        ("atlas", "app"),
+        ("borealis", "app"),
+        ("cascade", "web"),
+        ("dynamo", "api"),
+        ("ember", "app"),
+    ];
+    let items: Vec<(&str, &str, u32, String)> = fleets
+        .iter()
+        .zip(0_u32..)
+        .flat_map(|(&(name, repo), armada)| {
+            [1_u32, 2].map(|item| {
+                let id = armada.saturating_mul(10).saturating_add(item);
+                (name, repo, id, format!("{name}-{item}"))
+            })
+        })
+        .collect();
+    let armadas: Vec<Value> = fleets
+        .iter()
+        .map(|&(name, _)| {
+            let members: Vec<Value> = items
+                .iter()
+                .filter(|(of, ..)| *of == name)
+                .map(|(_, repo, id, ws)| {
+                    json!({"key": format!("{repo}#{id}"), "repo": repo, "id": id.to_string(), "title": "",
+                        "status": "running", "workspace": ws})
+                })
+                .collect();
+            json!({"name": name, "mode": "merge", "paused": false, "items": members})
+        })
+        .collect();
+    let cards: Vec<Value> = items
+        .iter()
+        .map(|(name, repo, id, ws)| {
+            let mut state = card_state(false);
+            if let Some(progress) = state.get_mut("progress") {
+                set(progress, "current", json!("implement"));
+            }
+            json!({"ws": ws, "item": id.to_string(), "state": state, "repos": [{"repo": repo}],
+                "agent": {"state": "busy"}, "iceboxed": false, "blocked": false,
+                "armada": {"name": name, "item": format!("{repo}#{id}")}})
+        })
+        .collect();
+    set(&mut views.armadas, "armadas", Value::Array(armadas));
+    set(&mut views.sidebar, "workspaces", Value::Array(cards));
+}
+
 /// What a member's armada card says of its agent and steps.
 fn card_state(held: bool) -> Value {
     let (class, text) = if held {
@@ -338,6 +388,7 @@ fn your_prs(views: &mut Views) {
 fn held_review() -> Value {
     let mut held = load(HELD);
     set(&mut held, "slug", json!("app"));
+    set(&mut held, "newCommits", json!(false));
     if let Some(findings) = held
         .pointer_mut("/held/findings")
         .and_then(Value::as_array_mut)
@@ -447,6 +498,17 @@ fn many(views: &mut Views) {
         set(item, "title", json!(format!("work item {number}")));
     });
     set(&mut views.worklist, "rows", Value::Array(items));
+}
+
+fn review_workspace(views: &mut Views) {
+    let mut workspaces = rows(&views.sidebar, "workspaces");
+    if let Some(mut card) = workspaces.first().cloned() {
+        set(&mut card, "ws", json!(REVIEW_WS));
+        set(&mut card, "title", json!("Review app#7"));
+        set(&mut card, "review", json!(true));
+        workspaces.push(card);
+    }
+    set(&mut views.sidebar, "workspaces", Value::Array(workspaces));
 }
 
 fn waiting(views: &mut Views) {
@@ -804,7 +866,11 @@ fn serve_artifacts(views: &Views, table: &mut Table) {
             };
             let mut one = (*row).clone();
             if one.get("text").is_none() {
-                set(&mut one, "text", json!("# cargo test\n\n42 passed"));
+                set(
+                    &mut one,
+                    "text",
+                    json!("# cargo test · failed (exit 101)\n\n41 passed, 1 failed"),
+                );
             }
             table.insert(
                 format!("/view/artifacts/{ws}/{id}"),
@@ -871,6 +937,22 @@ fn item_notes() -> Value {
         }],
         "counts": {"files": 1, "filesToRead": 1, "lines": 4, "linesToRead": 4, "hidden": []},
     })
+}
+
+/// Each workspace's diff again, with key changes marked on it.
+fn serve_key_changes(views: &Views, table: &mut Table) {
+    let risks = json!([
+        {"repo": "app", "file": "src/planner/retry.rs", "lines": [20, 21], "why": "The wait now follows Retry-After"},
+        {"repo": "app", "file": "src/planner/retry.rs", "lines": [22, 22], "why": "Jitter runs after the capped wait"},
+    ]);
+    let diff = reply(
+        &json!({"repos": [{"repo": "app", "diff": DIFF_PATCH, "notes": item_notes()}], "risks": risks}),
+    );
+    for item in rows(&views.sidebar, "workspaces") {
+        if let Some(ws) = item.get("ws").and_then(Value::as_str) {
+            table.insert(format!("/view/diff/{ws}"), diff.clone());
+        }
+    }
 }
 
 /// Each workspace's diff again, with the changed file's text in its notes.
@@ -1007,6 +1089,7 @@ pub(crate) fn table(scenario: Scenario) -> Table {
         | Scenario::Perf
         | Scenario::Work
         | Scenario::Running => {}
+        Scenario::HeldReview => review_workspace(&mut views),
         Scenario::SharedBrowser => {
             if let Some(apps) = views.apps.as_object_mut() {
                 apps.insert("browserDrive".to_owned(), json!(true));
@@ -1016,6 +1099,12 @@ pub(crate) fn table(scenario: Scenario) -> Table {
             many(&mut views);
             let mut served = serve(&views);
             serve_file_texts(&views, &mut served);
+
+            return served;
+        }
+        Scenario::KeyChanges => {
+            let mut served = serve(&views);
+            serve_key_changes(&views, &mut served);
 
             return served;
         }
@@ -1039,12 +1128,13 @@ pub(crate) fn table(scenario: Scenario) -> Table {
         Scenario::Errors => return failing(500, "the fixture server fails every read on purpose"),
         Scenario::OldServer => return failing(404, "not found"),
         Scenario::Offline => return Table::new(),
-        Scenario::Groups => groups(&mut views),
+        Scenario::Groups | Scenario::Screensaver => groups(&mut views),
         Scenario::Prs => your_prs(&mut views),
         Scenario::ArmadaRunning => armada(&mut views, ARMADA_RUNNING),
         Scenario::ArmadaBlocked => armada(&mut views, ARMADA_BLOCKED),
         Scenario::ArmadaFinished => armada(&mut views, ARMADA_FINISHED),
         Scenario::LoopRunning => looping(&mut views),
+        Scenario::ArmadaFleet => armada_fleet(&mut views),
         Scenario::Requests => views.requests = load(REQUEST_KINDS),
         Scenario::Vacant => views.sidebar = load(SIDEBAR_EMPTY),
         Scenario::Restoring => restoring(&mut views),
@@ -1136,6 +1226,7 @@ mod tests {
                 "/view/armadas/night",
                 "/view/artifacts",
                 "/view/artifacts/ws1",
+                "/view/artifacts/ws1/0d4a7b21",
                 "/view/artifacts/ws1/1a2b3c4d",
                 "/view/artifacts/ws1/7c2e9a10",
                 "/view/artifacts/ws1/b41d07e3",
@@ -1382,6 +1473,25 @@ mod tests {
                 json!(["pending", null, true, 4_102_444_800_000_u64]),
                 json!(["pending", null, false, 1_760_000_060_000_u64]),
             ]
+        );
+    }
+
+    #[test]
+    fn the_armada_fleet_reads_as_five_armadas_of_two_workspaces() {
+        let table = table(Scenario::ArmadaFleet);
+        let sidebar: ob_proto::gui::Sidebar =
+            serde_json::from_value(body(&table, "/view/sidebar")).expect("a sidebar");
+        let armadas: ob_proto::gui::Armadas =
+            serde_json::from_value(body(&table, "/view/armadas")).expect("armadas");
+
+        assert_eq!(sidebar.workspaces.len(), 10);
+        assert_eq!(
+            armadas
+                .armadas
+                .iter()
+                .map(|armada| armada.items.len())
+                .collect::<Vec<_>>(),
+            [2; 5]
         );
     }
 

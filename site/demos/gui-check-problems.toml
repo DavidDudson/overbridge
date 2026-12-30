@@ -1,0 +1,7 @@
+description = "The overbridge window on sample data: a failed check lists each file, line and message. One click selects the line in the diff, another opens a file the diff does not hold."
+width = 1280
+height = 720
+video = "gui-check-problems-c752b043.mp4"
+video_sha256 = "c752b0434a4aa00c7b9f265d5a4f55bbe59c453e4dc090b3c9a9ce0dfea529f9"
+poster = "gui-check-problems-8e556a4c.png"
+poster_sha256 = "8e556a4cecbcc8f197bc705f6b073591cce53d5d24629d32b176573e2d123d7f"

@@ -7,10 +7,10 @@ use gpui::{
 use gpui_component::input::InputState;
 use ob_gui_api::control_ids::{
     ControlId, PERF_CHIP, PERF_CLEAR, PERF_FINDINGS_CATEGORIES, PERF_FINDINGS_REVIEWERS,
-    PERF_FINDINGS_SOURCES, PERF_PROBLEMS, PERF_RELOAD, PERF_SESSIONS_REPO, PERF_SESSIONS_WORKSPACE,
-    PERF_SPLIT_ALL, PERF_SPLIT_REPO, PERF_STAGE, PERF_TOGGLE_ALL, PERF_TURNS_PER_PR,
-    PERF_TURNS_PER_WORKSPACE, PERF_VIEW, PERF_WINDOW_ALL, PERF_WINDOW_DAY, PERF_WINDOW_HOUR,
-    PERF_WINDOW_WEEK,
+    PERF_FINDINGS_SOURCES, PERF_GRAPH_REPO, PERF_GRAPH_STAGE, PERF_PROBLEMS, PERF_RELOAD,
+    PERF_SESSIONS_REPO, PERF_SESSIONS_WORKSPACE, PERF_SPLIT_ALL, PERF_SPLIT_REPO, PERF_STAGE,
+    PERF_TOGGLE_ALL, PERF_TURNS_PER_PR, PERF_TURNS_PER_WORKSPACE, PERF_VIEW, PERF_WINDOW_ALL,
+    PERF_WINDOW_DAY, PERF_WINDOW_HOUR, PERF_WINDOW_WEEK,
 };
 use ob_gui_api::{
     Key, Modifiers, Pane as _, Theme, Token,
@@ -59,6 +59,8 @@ pub(crate) enum Pick {
     Sessions(SessionsBy),
     SplitTrends(bool),
     ToggleStage(String),
+    GraphRepo(Option<String>),
+    GraphStage(Option<String>),
     TurnsPer(bool),
     Problems,
     Chip(PerfChip),
@@ -66,7 +68,6 @@ pub(crate) enum Pick {
     Column(usize),
     Row(String),
     Key(&'static str, bool),
-    Sample(usize, usize, bool),
 }
 
 impl Pick {
@@ -81,12 +82,13 @@ impl Pick {
             Self::Sessions(by) => pane.group_sessions(*by),
             Self::SplitTrends(by_repo) => pane.split_trends(*by_repo),
             Self::ToggleStage(stage) => pane.toggle_stage(stage),
+            Self::GraphRepo(repo) => pane.pick_graph_repo(repo.clone()),
+            Self::GraphStage(stage) => pane.pick_graph_stage(stage.clone()),
             Self::TurnsPer(workspace) => pane.pick_turns_per(*workspace),
             Self::Problems => pane.toggle_problems(),
             Self::Chip(chip) => pane.toggle_chip(*chip),
             Self::ClearFilters => pane.clear_filters(),
             Self::Column(column) => pane.sort_by(*column),
-            Self::Sample(graph, sample, entered) => pane.hover(*graph, *sample, *entered),
             Self::Row(id) => pane.select(id),
             Self::Key(name, shift) => {
                 pane.key(&Key {
@@ -241,6 +243,47 @@ fn trend_controls(pane: &PerfPane, theme: &Theme, pick: &OnPick) -> [Control; 2]
     ]
 }
 
+/// The repo then the stage the graph above the table is narrowed to, one button a choice.
+fn flow_controls(pane: &PerfPane, theme: &Theme, pick: &OnPick) -> Vec<Control> {
+    type Group = (
+        &'static str,
+        ControlId,
+        &'static str,
+        fn(Option<String>) -> Pick,
+    );
+
+    let Some(panel) = pane.flow() else {
+        return Vec::new();
+    };
+    let repos: Group = (
+        "perf-graph-repo",
+        PERF_GRAPH_REPO,
+        "All repos",
+        Pick::GraphRepo,
+    );
+    let stages: Group = (
+        "perf-graph-stage",
+        PERF_GRAPH_STAGE,
+        "All stages",
+        Pick::GraphStage,
+    );
+
+    [(&panel.repos, repos), (&panel.stages, stages)]
+        .into_iter()
+        .flat_map(|(choices, (name, id, all, pick_of))| {
+            choices.iter().enumerate().map(move |(at, (choice, on))| {
+                Control::button(
+                    ((name, at), id),
+                    choice.clone().unwrap_or_else(|| all.to_owned()),
+                    Some(*on),
+                    theme,
+                    &pressing(pick, pick_of(choice.clone())),
+                )
+            })
+        })
+        .collect()
+}
+
 /// The header: the row filter, the view's own switches, then what narrows it. The list beside it names
 /// the view.
 pub(crate) fn header(
@@ -327,6 +370,7 @@ pub(crate) fn header(
             .chain(turns_per)
             .chain(split)
             .chain(windows)
+            .chain(flow_controls(pane, theme, pick))
             .chain(narrowed.into_iter().flatten())
             .collect(),
         menu: toggle_all.into_iter().chain([reload]).collect(),
@@ -403,13 +447,9 @@ pub(crate) fn screen(
     let notes = pane.notes();
     let footer = pane.footer();
     let gauges = pane.limits();
-    let machine = pane.machine().map(|panel| {
-        let pick = Rc::clone(pick);
-        let on_hover: perf_machine::OnHover = Rc::new(move |graph, sample, entered, window, cx| {
-            pick(Pick::Sample(graph, sample, entered), window, cx);
-        });
-        perf_machine::machine(&panel, theme, &on_hover)
-    });
+    let machine = pane
+        .machine()
+        .map(|panel| perf_machine::machine(&panel, theme));
     let (rows, reach) = (pane.trends(), pane.reach());
     let trends = (rows.is_some() || reach.is_some()).then(|| {
         let reach = reach.map(|panel| {
@@ -427,12 +467,9 @@ pub(crate) fn screen(
 
             (chips.collect(), panel)
         });
-        let pick = Rc::clone(pick);
-        let on_hover: perf_machine::OnHover = Rc::new(move |graph, sample, entered, window, cx| {
-            pick(Pick::Sample(graph, sample, entered), window, cx);
-        });
-        perf_machine::trends(&rows.unwrap_or_default(), reach, theme, &on_hover)
+        perf_machine::trends(&rows.unwrap_or_default(), reach, theme)
     });
+    let flow = pane.flow().map(|panel| perf_machine::flow(&panel, theme));
     let table = pane.table().map(|table| {
         let column = Rc::clone(pick);
         let row = Rc::clone(pick);
@@ -472,6 +509,7 @@ pub(crate) fn screen(
                 .flex_col()
                 .child(header)
                 .children((!notes.is_empty()).then(|| lines_view::listed(&notes, theme)))
+                .children(flow)
                 .children(table)
                 .children(machine)
                 .children(trends)

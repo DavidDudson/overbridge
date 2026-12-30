@@ -41,11 +41,17 @@ pub fn gui_artifacts(root: &Path, wanted: Wanted<'_>, now_ms: f64) -> Option<Inp
     if place.is_some_and(|ws| ws != ORCHESTRATOR && !name_ok(ws)) {
         return None;
     }
-    let listed = scan::scan_artifacts(&dirs(root, now_ms), place);
+    let dirs = dirs(root, now_ms);
+    let listed = scan::scan_artifacts(&dirs, place);
     let artifacts = match wanted {
         Wanted::One(_, id) => {
             let one = listed.iter().find(|artifact| artifact.id == id)?;
-            vec![found(one, Some(scan::artifact_text(one)))]
+            // the window draws the places itself, so its text leaves them out
+            let text = one
+                .body
+                .clone()
+                .unwrap_or_else(|| scan::artifact_text(&dirs, one));
+            vec![found(one, Some(text))]
         }
         Wanted::All | Wanted::Workspace(_) => listed
             .iter()
@@ -72,6 +78,17 @@ pub fn artifact_folders(root: &Path) -> Vec<(String, PathBuf)> {
         .collect()
 }
 
+/// The folder trees that hold what [`artifact_folders`] names: the workspaces root, the meta dir
+/// included, and the Claude projects folder.
+#[must_use]
+pub fn artifact_roots(root: &Path) -> Vec<PathBuf> {
+    let projects = dirs(root, 0.0).claude.map(|base| base.join("projects"));
+
+    std::iter::once(root.to_path_buf())
+        .chain(projects)
+        .collect()
+}
+
 fn found(artifact: &Artifact, text: Option<String>) -> Found {
     Found {
         id: artifact.id.clone(),
@@ -84,7 +101,9 @@ fn found(artifact: &Artifact, text: Option<String>) -> Found {
             .as_ref()
             .map(|path| path.to_string_lossy().into_owned()),
         at: artifact.at,
+        problems: artifact.problems.clone(),
         text,
+        url: artifact.url.clone(),
     }
 }
 
@@ -99,6 +118,7 @@ pub(super) const fn kind(kind: Kind) -> ArtifactKind {
         Kind::Scratch => ArtifactKind::Scratch,
         Kind::Evidence => ArtifactKind::Evidence,
         Kind::Design => ArtifactKind::Design,
+        Kind::Link => ArtifactKind::Link,
     }
 }
 
@@ -126,6 +146,21 @@ mod tests {
     }
 
     #[test]
+    fn every_folder_the_scan_reads_is_under_a_watched_root() -> std::io::Result<()> {
+        let root = root_with_a_plan()?;
+        let roots = artifact_roots(root.path());
+
+        let outside: Vec<_> = artifact_folders(root.path())
+            .into_iter()
+            .filter(|(_, dir)| !roots.iter().any(|top| dir.starts_with(top)))
+            .collect();
+
+        assert_eq!(outside, Vec::new());
+
+        Ok(())
+    }
+
+    #[test]
     fn the_text_comes_only_with_the_view_of_one_artifact() -> std::io::Result<()> {
         let root = root_with_a_plan()?;
         let rows = listed(root.path());
@@ -140,6 +175,65 @@ mod tests {
             .and_then(|mut input| input.artifacts.pop())
             .and_then(|one| one.text);
         assert_eq!(one.as_deref(), Some("# A plan"));
+
+        Ok(())
+    }
+
+    #[test]
+    fn a_listed_check_carries_its_places() -> std::io::Result<()> {
+        let root = root_with_a_plan()?;
+        let meta = root.path().join(".overbridge");
+        fs::create_dir_all(meta.join("history"))?;
+        fs::write(
+            meta.join("history/w1.jsonl"),
+            r#"{"kind":"check","at":1000,"repo":"r","command":"tsc","exit":2}"#,
+        )?;
+        fs::create_dir_all(meta.join("check-output/w1"))?;
+        fs::write(
+            meta.join("check-output/w1/1000.json"),
+            r#"{"at":1000,"repo":"r","problems":[{"path":"a.ts","line":3,"message":"bad"}],"lines":[]}"#,
+        )?;
+
+        let paths: Vec<_> = listed(root.path())
+            .into_iter()
+            .flat_map(|one| one.problems)
+            .map(|problem| problem.path)
+            .collect();
+        assert_eq!(paths, ["a.ts"]);
+
+        Ok(())
+    }
+
+    #[test]
+    fn a_link_is_listed_once_and_a_pasted_one_wins() -> std::io::Result<()> {
+        let root = root_with_a_plan()?;
+        let registered = root.path().join(".overbridge/artifacts/w1");
+        fs::write(
+            registered.join("2~link-a.md"),
+            "# Pricing\n\nhttps://claude.ai/artifact/abcdefgh\n",
+        )?;
+        fs::write(
+            registered.join("3~plan-b.md"),
+            "# B\nhttps://claude.ai/artifact/abcdefgh https://claude.ai/artifact/12345678",
+        )?;
+
+        let links: Vec<_> = listed(root.path())
+            .into_iter()
+            .filter(|one| one.url.is_some())
+            .map(|one| (one.title, one.source))
+            .collect();
+        let mut sorted = links;
+        sorted.sort();
+        assert_eq!(
+            sorted,
+            [
+                (
+                    "Claude artifact 12345678".to_owned(),
+                    "registered".to_owned()
+                ),
+                ("Pricing".to_owned(), "pasted".to_owned()),
+            ]
+        );
 
         Ok(())
     }

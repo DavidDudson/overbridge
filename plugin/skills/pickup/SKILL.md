@@ -148,8 +148,8 @@ No unresolved threads and no review body asking for something: say so and stop. 
 
 ## 1b. Record the findings
 
-Right after reading the bundle, before any reply or resolve, call `mcp__overbridge__findings_ingest {}` (`"pr": "<n>"` when you gave one). It stores each bot-opened thread as a finding with the reviewer's full text, and prints each finding's `id` and `thread`. The review-noise stats and `audit-history` reviews mode read that text. It records nothing a human wrote and is safe to
-run again (same comment, same id). Add a bot finding the threads do not hold (a review-body comment, an outside-diff nitpick) with `findings add`.
+Right after reading the bundle, before any reply or resolve, call `mcp__overbridge__findings_ingest {}` (`"pr": "<n>"` when you gave one). It stores each unresolved thread, bot or human (source `human`), as a finding with the reviewer's full text and the commit it was found in, and prints each finding's `id` and `thread`. The review-noise stats and `audit-history` reviews mode read that text. It is safe to
+run again (same comment, same id). Add a finding the threads do not hold (a review-body comment from a bot or a person, an outside-diff nitpick) with `findings add`, with source `human` for a person, and its commit as `sha`.
 
 ## 2. Categorise each comment
 
@@ -161,7 +161,7 @@ Read the file at the referenced line and the code around it first, then put it i
 | Ask | Has merit but is a judgement call: trade-off, scope, or the reviewer may be wrong | Put it to the user with your analysis and a recommendation |
 | Dismiss | False positive, or misreads the wider design | Say briefly why. Do not change code |
 
-Every bot finding ends recorded (step 3b): actioned, or not actioned with a reason from `mcp__overbridge__findings_taxonomy` and a one-line note. Pick the most specific reason while you categorise. The reasons are: `incorrect-claim`, `misread-context`, `spec-conflict`, `repo-convention`, `already-handled`, `out-of-scope`, `stale-knowledge`, `tooling-false-positive`, `outdated`, `nitpick-style`, `subjective-preference`, `low-value`, `duplicate` (with `duplicateOf`), `deferred-followup`, `needs-human` (an Ask item). `incorrect-claim` means the reviewer is wrong about what the code or library does. `ignored` is the last resort: use it only when no other fits,
+Every finding ends recorded (step 3b): actioned, or not actioned with a reason from `mcp__overbridge__findings_taxonomy` and a one-line note. Pick the most specific reason while you categorise. The reasons are: `incorrect-claim`, `misread-context`, `spec-conflict`, `repo-convention`, `already-handled`, `out-of-scope`, `stale-knowledge`, `tooling-false-positive`, `outdated`, `nitpick-style`, `subjective-preference`, `low-value`, `duplicate` (with `duplicateOf`), `deferred-followup`, `needs-human` (an Ask item). `incorrect-claim` means the reviewer is wrong about what the code or library does. `ignored` is the last resort: use it only when no other fits,
 and the note must say why. With `closeFully.on`, file a `deferred-followup` as a follow-up ticket (`ship-pr` "Close fully") and link it in the PR body. A problem found after the item closed becomes a new ticket that links it; do not reopen the item. When two bots (or a bot and the panel) raised the same issue, link them with `findings link <id> <id>`.
 Weigh the source: bots produce more false positives than people. Check any `suggestion` block against the surrounding code before applying it.
 
@@ -171,7 +171,7 @@ file, so check the line before acting. Treat its findings like Copilot's: fix, a
 
 ## 2b. Put the threads on the task list
 
-Add one task per unresolved thread, after categorising it: `mcp__overbridge__task_add {"title": "<pr> <file>:<line>: <what is asked>", "kind": "ack"}`. Reuse what `mcp__overbridge__task_ls` already holds.
+The watch files delivered comments on a triage task ("Review comments" in `../workspace/tasks.md`). A thread whose comment is there gets no task of its own: `task_triage` it `fix` (Fix, or Ask once answered) or `decline` (Dismiss), and resolve its fix task with `commit`. For any other thread, add one task per unresolved thread, after categorising it: `mcp__overbridge__task_add {"title": "<pr> <file>:<line>: <what is asked>", "kind": "ack"}`. Reuse what `mcp__overbridge__task_ls` already holds.
 
 | category | resolution |
 |---|---|
@@ -218,13 +218,13 @@ To answer a human thread, wait until the fix is pushed and any comments-mode pro
 
 ### 3b. Record what you decided
 
-One call covers every bot finding of this round. It is the `findings_dispose` tool: `items` is a JSON array, and `id` is the finding id or the thread id from the ingest:
+One call covers every finding of this round. It is the `findings_dispose` tool: `items` is a JSON array, and `id` is the finding id or the thread id from the ingest. Give each actioned item `fixSha`, the commit that fixed it:
 
 ```text
-mcp__overbridge__findings_dispose {"items": "[{\"id\": \"b-1a2b3c4d5e6f\",\"outcome\": \"actioned\",\"fix\": \"as-suggested\",\"note\": \"added the null guard\"},{\"id\": \"b-9f8e7d6c5b4a\",\"outcome\": \"not-actioned\",\"reason\": \"incorrect-claim\",\"note\": \"the caller validates it at src/a.rs:40\"}]"}
+mcp__overbridge__findings_dispose {"items": "[{\"id\": \"b-1a2b3c4d5e6f\",\"outcome\": \"actioned\",\"fix\": \"as-suggested\",\"fixSha\": \"4be07aa\",\"note\": \"added the null guard\"},{\"id\": \"b-9f8e7d6c5b4a\",\"outcome\": \"not-actioned\",\"reason\": \"incorrect-claim\",\"note\": \"the caller validates it at src/a.rs:40\"}]"}
 ```
 
-A missing reason or note refuses the whole call and names the problem; fix it and send again. Do this before the push so the decision is kept even if the turn ends there.
+A missing reason or note refuses the whole call and names the problem; fix it and send again. Do this after the fix commit and before the push, so the decision is kept even if the turn ends there.
 
 ## 4. Sync if needed, push, and stop
 

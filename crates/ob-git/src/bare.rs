@@ -6,6 +6,8 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Duration;
 
+use crate::{Backends, CliGit, Git, GitRead as _};
+
 /// `[repos.<name>]` in `repos.toml`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RepoSpec {
@@ -88,25 +90,13 @@ pub fn bare_git(
 /// A detached or missing checkout is not.
 #[must_use]
 pub fn on_feature_branch(root: &Path, repo: &str, dir: &Path, limit: Duration) -> bool {
-    if !dir.exists() {
+    let git = Git::new(Backends::BENCHMARKED, CliGit::with_timeout(limit));
+    let Some(current) = git.current_branch(dir) else {
         return false;
-    }
-    let mut command = Command::new("git");
+    };
 
-    command
-        .arg("-C")
-        .arg(dir)
-        .args(["branch", "--show-current"]);
-    let current = ob_spawn::capture(&mut command, limit)
-        .ok()
-        .filter(|got| got.success)
-        .map(|got| got.stdout.trim().to_owned())
-        .filter(|name| !name.is_empty());
-    let Some(current) = current else { return false };
-    let default = bare_git(root, repo, &["symbolic-ref", "--short", "HEAD"], limit)
-        .map(|out| out.trim().to_owned());
-
-    default.is_ok_and(|name| name != current)
+    git.current_branch(&bare_path(root, repo))
+        .is_some_and(|default| default != current)
 }
 
 /// The registered branch, else the bare repo's HEAD.

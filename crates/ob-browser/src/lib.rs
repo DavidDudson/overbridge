@@ -20,6 +20,7 @@ mod launch;
 mod macos;
 mod mux;
 mod pane;
+mod pick;
 mod runner;
 mod screencast;
 mod session;
@@ -52,6 +53,7 @@ pub use input::{
 pub use launch::{BROWSER_TMPDIR, Cdp, Launch, NameError, args, profile_dir, window_class};
 pub use macos::Osascript;
 pub use pane::{BrowserPane, BrowserView, Frame};
+pub use pick::{Answer, Area, Element, Probed, Query};
 pub use runner::{CommandRunner, DEFAULT_RUNNER_LIMIT_MS};
 pub use screencast::{CastCommand, CastEvent, Screencast, ScreencastConfig};
 pub use session::{CdpSession, SessionError};

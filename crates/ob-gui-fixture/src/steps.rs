@@ -41,7 +41,11 @@ const COMMON: [Step; 2] = [
     },
 ];
 
-const DEMO: [Step; 4] = [
+const DEMO: [Step; 5] = [
+    Step {
+        on: On::Action("pending-comment"),
+        run: drafted,
+    },
     Step {
         on: On::Action("start"),
         run: start,
@@ -60,10 +64,60 @@ const DEMO: [Step; 4] = [
     },
 ];
 
+/// The saved draft comes back as a pending thread on its line.
+fn drafted(table: &Table, args: &Value) -> Changes {
+    let path = "/view/pr-threads";
+    let added = view(table, path).and_then(|mut threads| {
+        let body = args.get("body")?;
+        threads.get_mut("threads")?.as_array_mut()?.push(json!({
+            "id": "PRRT_draft", "path": args.get("file")?, "line": args.get("line")?,
+            "old": false, "resolved": false, "outdated": false,
+            "comments": [{"author": "you", "bot": false, "at": "2026-12-01T10:00:00Z",
+                          "body": body, "id": "PRRC_draft", "pending": true}],
+        }));
+        Some(vec![(path.to_owned(), threads)])
+    });
+    added.unwrap_or_default()
+}
+
 const STUCK: [Step; 1] = [Step {
     on: On::Action("inbox-retry"),
     run: retried,
 }];
+
+const HELD_REVIEW: [Step; 1] = [Step {
+    on: On::Action("review-toggle"),
+    run: toggled,
+}];
+
+/// Keeps or drops the one finding the press names.
+fn toggled(table: &Table, args: &Value) -> Changes {
+    let Some(ws) = args.get("workspace").and_then(Value::as_str) else {
+        return Vec::new();
+    };
+    let path = format!("/view/held/{ws}");
+    let id = args
+        .get("id")
+        .and_then(Value::as_str)
+        .and_then(|id| id.parse::<u64>().ok());
+    let keep = field(args, "keep");
+    let Some(mut review) = view(table, &path) else {
+        return Vec::new();
+    };
+    let found = review
+        .pointer_mut("/held/findings")
+        .and_then(Value::as_array_mut)
+        .into_iter()
+        .flatten()
+        .find(|finding| finding.get("id").and_then(Value::as_u64) == id)
+        .filter(|finding| finding.get("send") != Some(&keep));
+    let Some(finding) = found else {
+        return Vec::new();
+    };
+    set(finding, "send", keep);
+
+    vec![(path, review)]
+}
 
 /// The message is back in line, so it no longer reads as given up.
 fn retried(table: &Table, args: &Value) -> Changes {
@@ -94,9 +148,15 @@ fn retried(table: &Table, args: &Value) -> Changes {
 
 /// The views `on` replaces under `scenario`.
 pub(crate) fn changes(scenario: Scenario, table: &Table, on: On<'_>, args: &Value) -> Changes {
-    let own: &[Step] = match (scenario == Scenario::Demo, scenario == Scenario::Stuck) {
-        (true, _) => &DEMO,
-        (_, true) => &STUCK,
+    let is = |wanted| scenario == wanted;
+    let own: &[Step] = match (
+        is(Scenario::Demo),
+        is(Scenario::Stuck),
+        is(Scenario::HeldReview),
+    ) {
+        (true, ..) => &DEMO,
+        (_, true, _) => &STUCK,
+        (.., true) => &HELD_REVIEW,
         _ => &[],
     };
 
@@ -348,8 +408,8 @@ fn row_with_pr(table: &Table, repo: &str, item: &str, number: u64, url: &str) ->
 #[cfg(test)]
 mod tests {
     use ob_proto::gui::{
-        Agent, Armadas, Artifacts, DiffView, Inbox, LocalWork, Prs, Requests, Sidebar, Top,
-        TopMenu, Turns, Worklist,
+        Agent, Armadas, Artifacts, DiffView, Inbox, LocalWork, PrThreads, Prs, Requests, Sidebar,
+        Top, TopMenu, Turns, Worklist,
     };
     use pretty_assertions::assert_eq;
     use serde::de::DeserializeOwned;
@@ -376,6 +436,8 @@ mod tests {
             Some("menu") => parse::<TopMenu>(body),
             Some("inbox") => parse::<Inbox>(body),
             Some("diff") => parse::<DiffView>(body),
+            Some("held") => parse::<ob_proto::gui::HeldReview>(body),
+            Some("pr-threads") => parse::<PrThreads>(body),
             _ => Err(serde::de::Error::custom("no model for this path")),
         }
     }
@@ -435,6 +497,46 @@ mod tests {
         });
 
         assert_eq!(pressed, [vec!["/view/inbox/ws1".to_owned()], Vec::new()]);
+    }
+
+    #[test]
+    fn a_toggle_drops_the_one_finding_and_stays_a_held_view() {
+        let mut table = data::table(Scenario::HeldReview);
+        let args = json!({"workspace": "app-review-7", "id": "0", "keep": false});
+
+        let pressed = [(), ()].map(|()| {
+            apply_as(
+                Scenario::HeldReview,
+                &mut table,
+                On::Action("review-toggle"),
+                &args,
+            )
+        });
+        let held: ob_proto::gui::HeldReview =
+            serde_json::from_str(&table["/view/held/app-review-7"].body).expect("a held view");
+        let sent: Vec<bool> = held
+            .held
+            .expect("held findings")
+            .findings
+            .iter()
+            .map(|finding| finding.send)
+            .collect();
+
+        assert_eq!(
+            pressed,
+            [vec!["/view/held/app-review-7".to_owned()], Vec::new()]
+        );
+        assert_eq!(sent, [false, false]);
+    }
+
+    #[test]
+    fn a_saved_draft_replaces_the_threads_with_a_valid_view() {
+        let mut table = data::table(Scenario::Demo);
+        let args = json!({"file": "src/planner/retry.rs", "line": 19, "body": "Why?"});
+
+        let replaced = apply(&mut table, On::Action("pending-comment"), &args);
+
+        assert_eq!(replaced, ["/view/pr-threads"]);
     }
 
     #[test]

@@ -1,0 +1,7 @@
+description = "The overbridge window on sample data: the Reviews screen shows the review workspace's Claude session beside the pull request's diff."
+width = 1280
+height = 720
+video = "gui-review-agent-d111be63.mp4"
+video_sha256 = "d111be63ae94a693327d385a031033b2f2692db7a40ae6dd9f0f5c6b89b00cc6"
+poster = "gui-review-agent-71d09bd3.png"
+poster_sha256 = "71d09bd3bee0eea1e4cb4ca66ff61b842793b2b22e3ea19762bf9b60410c4906"

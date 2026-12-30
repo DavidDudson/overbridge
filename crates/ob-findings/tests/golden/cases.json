@@ -1328,7 +1328,7 @@
     "ws": "w",
     "code": 1,
     "stdout": "",
-    "stderr": "overbridge: source must be one of panel, coderabbit-cli, coderabbit, copilot, other-bot, got \"robot\"\n",
+    "stderr": "overbridge: source must be one of panel, coderabbit-cli, coderabbit, copilot, other-bot, human, got \"robot\"\n",
     "after": {
       "w.jsonl": "{\"kind\":\"finding\",\"id\":\"a1\",\"at\":5,\"ws\":\"w\",\"source\":\"copilot\",\"reviewer\":\"copilot\",\"file\":\"src/a.ts\",\"line\":3,\"severity\":\"nit\",\"category\":\"\",\"summary\":\"s\",\"recommendation\":\"rec\"}\n{\"kind\":\"finding\",\"id\":\"a2\",\"at\":5,\"ws\":\"w\",\"source\":\"copilot\",\"reviewer\":\"copilot\",\"file\":\"src/a.ts\",\"line\":3,\"severity\":\"nit\",\"category\":\"\",\"summary\":\"s\",\"recommendation\":\"rec\",\"thread\":\"PRRT_2\"}\n{\"kind\":\"finding\",\"id\":\"a3\",\"at\":5,\"ws\":\"w\",\"source\":\"copilot\",\"reviewer\":\"copilot\",\"file\":\"src/a.ts\",\"line\":3,\"severity\":\"nit\",\"category\":\"\",\"summary\":\"s\",\"recommendation\":\"rec\"}\n"
     }
@@ -1348,7 +1348,7 @@
     "ws": "w",
     "code": 1,
     "stdout": "",
-    "stderr": "overbridge: source must be one of panel, coderabbit-cli, coderabbit, copilot, other-bot, got undefined\n",
+    "stderr": "overbridge: source must be one of panel, coderabbit-cli, coderabbit, copilot, other-bot, human, got undefined\n",
     "after": {
       "w.jsonl": "{\"kind\":\"finding\",\"id\":\"a1\",\"at\":5,\"ws\":\"w\",\"source\":\"copilot\",\"reviewer\":\"copilot\",\"file\":\"src/a.ts\",\"line\":3,\"severity\":\"nit\",\"category\":\"\",\"summary\":\"s\",\"recommendation\":\"rec\"}\n{\"kind\":\"finding\",\"id\":\"a2\",\"at\":5,\"ws\":\"w\",\"source\":\"copilot\",\"reviewer\":\"copilot\",\"file\":\"src/a.ts\",\"line\":3,\"severity\":\"nit\",\"category\":\"\",\"summary\":\"s\",\"recommendation\":\"rec\",\"thread\":\"PRRT_2\"}\n{\"kind\":\"finding\",\"id\":\"a3\",\"at\":5,\"ws\":\"w\",\"source\":\"copilot\",\"reviewer\":\"copilot\",\"file\":\"src/a.ts\",\"line\":3,\"severity\":\"nit\",\"category\":\"\",\"summary\":\"s\",\"recommendation\":\"rec\"}\n"
     }
@@ -1844,7 +1844,7 @@
     "ws": "w",
     "code": 1,
     "stdout": "",
-    "stderr": "overbridge: source must be one of panel, coderabbit-cli, coderabbit, copilot, other-bot, got \"robot\"\n",
+    "stderr": "overbridge: source must be one of panel, coderabbit-cli, coderabbit, copilot, other-bot, human, got \"robot\"\n",
     "after": {
       "w.jsonl": "{\"kind\":\"finding\",\"id\":\"a1\",\"at\":5,\"ws\":\"w\",\"source\":\"copilot\",\"reviewer\":\"copilot\",\"file\":\"src/a.ts\",\"line\":3,\"severity\":\"nit\",\"category\":\"\",\"summary\":\"s\",\"recommendation\":\"rec\"}\n{\"kind\":\"finding\",\"id\":\"a2\",\"at\":5,\"ws\":\"w\",\"source\":\"copilot\",\"reviewer\":\"copilot\",\"file\":\"src/a.ts\",\"line\":3,\"severity\":\"nit\",\"category\":\"\",\"summary\":\"s\",\"recommendation\":\"rec\",\"thread\":\"PRRT_2\"}\n{\"kind\":\"finding\",\"id\":\"a3\",\"at\":5,\"ws\":\"w\",\"source\":\"copilot\",\"reviewer\":\"copilot\",\"file\":\"src/a.ts\",\"line\":3,\"severity\":\"nit\",\"category\":\"\",\"summary\":\"s\",\"recommendation\":\"rec\"}\n"
     }

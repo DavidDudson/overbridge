@@ -4,15 +4,16 @@ use super::{
     Cell, Ctx, Ended, Exit, Finished, GAVE_UP, HELD_ENV, KILL_GRACE_ENV, Launch, Limits, Open,
     Ordering, Outcome, Path, PathBuf, Plan, RefCell, Run, Stamped, StopClock, SystemHost, Ticket,
     WaitConfig, Watcher, Who, check_env, file_name, has_view, is_review, kill_grace_ms, kill_group,
-    loses_heavy_skip, peak_for, queue, read_estimates, read_peaks, record, record_peak,
-    record_run_time, record_sample, record_waits, recorded_for, redact_command, refused,
-    shared_jobs, skips_queue, supervise, system_clock_ms, system_load_percent, usage_report_path,
-    wait_for_start,
+    loses_heavy_skip, output_is_piped, peak_for, queue, read_estimates, read_peaks, record,
+    record_peak, record_run_time, record_sample, record_waits, recorded_for, redact_command,
+    refused, shared_jobs, skips_queue, supervise, system_clock_ms, system_load_percent,
+    usage_report_path, wait_for_start,
 };
 use crate::args::js_relative;
 use crate::changed::cargo;
 use crate::flow_heavy::uses_cargo;
 use crate::nx_profile::{self, PROFILE_ENV};
+use crate::problems;
 use crate::progress_facts::{check_key, record_outcome};
 use crate::reason;
 use ob_checkq::cgroup::Usage;
@@ -60,6 +61,7 @@ fn ticket_for(meta: &Path, plan: &Plan, queued_at_ms: i64, hold: Option<&Stamped
         priority: plan.class.as_ref().map(|ch| ch.name.clone()),
         rank: plan.class.as_ref().map(|ch| ch.rank),
         armada: Some(ob_fs::armada_priority::read(meta).of_workspace(&plan.target.ws)),
+        behind: Some(ob_fs::closeness::of_workspace(meta, &plan.target.ws)),
         icon: plan.class.as_ref().map(|ch| ch.icon.clone()),
         heavy: plan.heavy.then_some(true),
         peak_bytes,
@@ -341,14 +343,16 @@ impl Session<'_, '_> {
             .map_or(Compiles::InGroup, |_| Compiles::InServer);
         env.extend(sccache.into_iter().flatten());
         let view = has_view(self.ctx.parsed);
+        // a caller that reads a pipe may also read a failure's places later
+        let kept = view || self.ctx.reuse || output_is_piped(self.ctx.vars);
         let spec = Launch {
             cmd: plan.inv.cmd.clone(),
             cwd: Some(plan.inv.cwd.clone()),
             env,
             stdout_file: self.ctx.stdout_file.map(Path::to_path_buf),
-            capture: view || self.ctx.reuse,
+            capture: kept,
             silent: view,
-            keep_output: view || self.ctx.reuse,
+            keep_output: kept,
             usage_report: self.usage_report(),
             compiles,
             jobs: shared_jobs(
@@ -422,6 +426,25 @@ impl Session<'_, '_> {
         let daemon = daemon.and_then(|value| value.parse().ok());
 
         nx_profile::stats(&text, started, daemon).map(Box::new)
+    }
+
+    /// A failed run keeps the places it named, for its artifact.
+    fn keep_problems(&self, (ended, code): (i64, i32), output: Option<&str>, tail: &str) {
+        let plan = self.ctx.plan;
+        if code != 0 {
+            drop(problems::keep(
+                self.ctx.meta,
+                &plan.target.ws,
+                &problems::Failed {
+                    at: u64::try_from(ended).unwrap_or_default(),
+                    repo: &plan.target.repo,
+                    root: &plan.target.dir,
+                    cwd: &plan.inv.cwd,
+                    output: output.unwrap_or_default(),
+                    tail,
+                },
+            ));
+        }
     }
 
     /// Run the command under the ticket, then record the run.
@@ -523,6 +546,8 @@ impl Session<'_, '_> {
             failure,
             counts,
         };
+        // before the record, so whoever reads the record finds it
+        self.keep_problems((ended, code), output.as_deref(), &tail);
         self.record((started, ended), code, usage, ended_how);
 
         Ok(Outcome {

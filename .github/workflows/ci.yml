@@ -109,14 +109,14 @@ jobs:
     needs: changes
     if: needs.changes.outputs.rust == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7
       - uses: extractions/setup-just@v4
       - run: rustup toolchain install
       - run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends pkg-config cmake clang libwayland-dev libxkbcommon-x11-dev libxkbcommon-dev libvulkan-dev libfontconfig-dev libfreetype-dev libxcb1-dev libx11-dev
+          sudo apt-get install -y --no-install-recommends pkg-config cmake clang libwayland-dev libxkbcommon-x11-dev libxkbcommon-dev libvulkan-dev libfontconfig-dev libfreetype-dev libxcb1-dev libx11-dev cage grim wlr-randr wtype mesa-vulkan-drivers
       - uses: Swatinem/rust-cache@v2
         with:
           save-if: ${{ github.ref == 'refs/heads/main' }}
@@ -126,6 +126,7 @@ jobs:
       - run: just gui-clippy
       - run: just gui-test
       - run: just gui-deny
+      - run: just gui-flows ci
 
   # GPUI needs Apple's SDK and Metal, so zig on Linux cannot stand in: these gates and the window smoke run on macOS.
   gui-mac:

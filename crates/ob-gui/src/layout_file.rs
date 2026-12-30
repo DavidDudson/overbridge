@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 
 use ob_gui_diff_gpui::DiffPrefs;
 use ob_gui_diff_gpui::Mode;
+use ob_gui_views::ArmadaPanels;
 use serde::{Deserialize, Serialize};
 
 use crate::browser_panel::PageSize;
@@ -60,6 +61,9 @@ pub(crate) struct Saved {
     /// The browser side's page size.
     #[serde(default, rename = "page-size")]
     pub(crate) page: PageSize,
+    /// The Armada screen's diagram and list.
+    #[serde(default, rename = "armada-panels")]
+    pub(crate) armada: ArmadaPanels,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -101,6 +105,7 @@ pub(crate) fn save(root: &Path, saved: Saved) {
 #[cfg(test)]
 mod tests {
     use ob_browser::{Emulation, Preset};
+    use ob_gui_views::ArmadaPanel;
     use pretty_assertions::assert_eq;
 
     use super::*;
@@ -113,7 +118,9 @@ mod tests {
         std::fs::create_dir_all(root.path().join(".overbridge")).expect("meta");
         let layout = Saved {
             split: Split::dragged(500.0, 1000.0),
-            sides: Sides::default().picked(Side::Left, Content::Shell),
+            sides: Sides::default()
+                .picked(Side::Left, Content::Shell)
+                .picked(Side::Right, Content::Tasks),
             right: Right::default()
                 .dragged(400.0, 1000.0)
                 .showing(Some(RightPanel::Proposals)),
@@ -130,6 +137,9 @@ mod tests {
                 preset: Preset::Custom,
                 custom: Emulation::new(800, 600, false),
             },
+            armada: ArmadaPanels::default()
+                .resized(0.3)
+                .toggled_maximise(ArmadaPanel::List),
         };
 
         let missing = load(root.path());
@@ -160,6 +170,7 @@ mod tests {
                 diff: None,
                 view: DiffPrefs::default(),
                 page: PageSize::default(),
+                armada: ArmadaPanels::default(),
             }
         );
     }
