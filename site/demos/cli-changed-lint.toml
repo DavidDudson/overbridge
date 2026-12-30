@@ -1,0 +1,7 @@
+description = "In a terminal, overbridge check refuses eslint over the whole project, then lints only the changed file with typed rules off."
+width = 1280
+height = 720
+video = "cli-changed-lint-9a55ad64.mp4"
+video_sha256 = "9a55ad643902ddbff60fdf1f77c1b4eb1230cfc1dce780bd6c1909ffb20a3900"
+poster = "cli-changed-lint-40eec4c4.png"
+poster_sha256 = "40eec4c4f8ae57eead12067f6baf876bbe37660afd8b46b49e7db4c35ef1d361"

@@ -385,17 +385,8 @@ fn changed(env: &Env, args: &ModeRun, sources: Sources<'_>, log: &mut dyn FnMut(
         BTreeMap::new()
     };
     let commands = string_map(&target.config, "/commands");
-    // without Nx, only a `commands.lint` the scope rule would refuse is replaced, so another linter stays
     let lints_changed = lint::changed_only(&target.config, ob_proc::next_major())
-        && (nx
-            || commands
-                .get("lint")
-                .and_then(|command| split_command(command).ok())
-                .is_some_and(|segments| {
-                    segments
-                        .iter()
-                        .any(|words| find_lint_refusal(words).is_some())
-                }));
+        && (nx || replaces_lint(commands.get("lint"), !cargo.is_empty()));
     let changed = (!cargo.is_empty() || lints_changed)
         .then(|| changed_since(&target.dir, &base))
         .flatten();
@@ -557,5 +548,42 @@ pub(super) fn run(
         Mode::GraphBuild(target) => graph(env, args, target, sources, log),
         Mode::Changed => changed(env, args, sources, log),
         Mode::PreCommit => pre_commit::run(env, args, sources, log),
+    }
+}
+
+/// Without Nx the changed-only lint stands in for a whole-project `commands.lint`, or for none, so another linter stays.
+fn replaces_lint(command: Option<&String>, cargo: bool) -> bool {
+    let Some(command) = command else {
+        return !cargo;
+    };
+
+    split_command(command).is_ok_and(|segments| {
+        segments
+            .iter()
+            .any(|words| find_lint_refusal(words).is_some())
+    })
+}
+
+#[cfg(test)]
+mod lint_tests {
+    use super::replaces_lint;
+
+    #[test]
+    fn changed_lint_replaces_no_command_or_a_whole_project_one() {
+        for (command, cargo, expected) in [
+            (None, false, true),
+            (None, true, false),
+            (Some("eslint ."), false, true),
+            (Some("eslint src/a.ts"), false, false),
+            (Some("ruff check"), false, false),
+        ] {
+            let command = command.map(str::to_owned);
+
+            assert_eq!(
+                replaces_lint(command.as_ref(), cargo),
+                expected,
+                "{command:?} {cargo}"
+            );
+        }
     }
 }
