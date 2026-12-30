@@ -8,7 +8,12 @@ use gix::ObjectId;
 pub struct GixGit;
 
 fn open(wt: &Path) -> Option<gix::Repository> {
-    gix::open(wt).ok()
+    let repo = gix::open(wt).ok()?;
+
+    repo.config_snapshot()
+        .string("extensions.refStorage")
+        .is_none_or(|format| &format[..] == b"files")
+        .then_some(repo)
 }
 
 /// Uses the commit-graph file when there is one.

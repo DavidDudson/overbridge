@@ -5520,6 +5520,7 @@ name = "ob-git"
 version = "0.1.0-dev"
 dependencies = [
  "gix",
+ "ob-fs",
  "ob-meter",
  "ob-spawn",
  "pretty_assertions",

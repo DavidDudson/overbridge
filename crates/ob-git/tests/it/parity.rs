@@ -518,3 +518,35 @@ fn the_origin_url_is_rewritten_the_same_way() -> io::Result<()> {
 
     Ok(())
 }
+
+#[test]
+fn a_reftable_repo_is_read_by_the_cli() -> io::Result<()> {
+    let dir = tempfile::tempdir()?;
+    let repo = dir.path();
+    git(
+        repo,
+        &[
+            "init",
+            "--ref-format=reftable",
+            "--initial-branch=main",
+            ".",
+        ],
+    )?;
+    std::fs::write(repo.join("a"), "one")?;
+    git(repo, &["add", "a"])?;
+    git(repo, &["commit", "-m", "one"])?;
+    std::fs::write(repo.join("a"), "two")?;
+    git(repo, &["stash", "push"])?;
+
+    assert_eq!(GixGit.has_stash(repo, &["main"]), None);
+    for (name, backend) in backends() {
+        assert!(backend.has_stash(repo, &[Some("main")]), "{name} stash");
+        assert_eq!(
+            backend.current_branch(repo).as_deref(),
+            Some("main"),
+            "{name} branch"
+        );
+    }
+
+    Ok(())
+}

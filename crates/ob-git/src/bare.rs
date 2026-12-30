@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Duration;
 
-use crate::{Backends, CliGit, Git, GitRead as _, GixGit};
+use crate::{Backends, CliGit, Git, GitRead as _};
 
 /// `[repos.<name>]` in `repos.toml`.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -109,7 +109,7 @@ pub fn default_branch(root: &Path, spec: &RepoSpec, limit: Duration) -> Result<S
     }
     let bare = bare_path(root, &spec.name);
 
-    if let Some(Some(branch)) = GixGit.current_branch(&bare) {
+    if let Some(branch) = ob_fs::bare_head_branch(&bare) {
         return Ok(branch);
     }
 
