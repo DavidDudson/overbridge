@@ -151,13 +151,22 @@ pub const SETTINGS_PAGES: [Page; 21] = [
     empty("cached-results", 1, "Cached results"),
     empty("sandbox", 1, "Sandbox"),
     empty("lsp", 1, "Language servers"),
-    empty("repos", 2, "Repos"),
+    Page {
+        id: REPOS_PAGE,
+        group: 2,
+        title: "Repos",
+        detail: "The repos Overbridge knows. Adding or dropping one rewrites repos.toml.",
+        settings: &[],
+    },
     empty("editor", 2, "Editor and shell"),
     empty("github", 2, "GitHub and skills"),
     empty("window", 2, "Window"),
     empty("states", 2, "Card states"),
     empty("refresh", 2, "Refresh rates"),
 ];
+
+/// The page that lists the registered repos instead of rows.
+pub const REPOS_PAGE: &str = "repos";
 
 /// The page open when the screen first shows.
 pub(crate) const FIRST_PAGE: &str = "check-queue";

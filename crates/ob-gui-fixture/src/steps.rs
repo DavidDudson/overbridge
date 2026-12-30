@@ -216,6 +216,15 @@ fn saved(table: &Table, args: &Value) -> Changes {
         }
     }
 
+    let dropped: Vec<&Value> = changes
+        .iter()
+        .filter(|change| change.get("key").is_some_and(|key| key == "registered"))
+        .filter_map(|change| change.get("repo"))
+        .collect();
+    if let Some(repos) = read.get_mut("registered").and_then(Value::as_array_mut) {
+        repos.retain(|repo| !repo.get("name").is_some_and(|name| dropped.contains(&name)));
+    }
+
     vec![(path.to_owned(), read)]
 }
 

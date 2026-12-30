@@ -1,20 +1,19 @@
 # The clicks of demos/gui-settings-repos.sh, in window pixels at 1280x720.
 wait 1500
 key ctrl+comma
-wait 3000
-# one repo: only what it can override
-move 390 237
+wait 1500
+move 470 500
+scroll 30
+wait 800
+move 440 489
 click
-wait 3000
-# override a value and save it
-move 782 556
+wait 2500
+# a repo a workspace uses is asked about twice
+move 943 371
 click
-wait 2000
-key ctrl+s
-wait 3000
-# back to the global values
-move 1110 667
+wait 2500
+move 943 371
 click
-wait 2000
+wait 2500
 key ctrl+s
 wait 4000

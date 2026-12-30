@@ -1,8 +1,8 @@
-# A GUI demo: per-repo overrides in Settings, on the stub daemon. `just demo-gui gui-settings-repos`.
+# A GUI demo: the Settings Repos page, on the stub daemon. `just demo-gui gui-settings-repos`.
 kind=gui
 scenario=demo
-description="The overbridge window on sample data: Settings switches to one repo, a value is overridden for it and saved, then the repo is reset to the global values."
-poster_at_seconds=11
+description="The overbridge window on sample data: the Repos page points out a repo registered twice, asks before dropping one a workspace uses, and drops it on save."
+poster_at_seconds=8
 export OB_GUI_FRAMES=1
 
 play() {

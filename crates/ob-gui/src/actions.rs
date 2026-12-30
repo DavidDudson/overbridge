@@ -150,7 +150,9 @@ impl Actions {
         // Every ship press is its own request: a shared key would answer later ones from the first.
         let repeats = !matches!(
             action,
-            Action::ProposalDecide
+            Action::RepoAdd
+                | Action::SettingsSave
+                | Action::ProposalDecide
                 | Action::ProposalApply
                 | Action::ProposalReject
                 | Action::ShipRequest
@@ -276,6 +278,7 @@ pub(crate) fn run_off_thread(
             | Action::AdminStart
             | Action::FixMain
             | Action::ArmadaRm
+            | Action::RepoAdd
     ) {
         pending.within(START_WAIT).run()
     } else {
@@ -397,6 +400,27 @@ mod tests {
             ]
         );
         assert_ne!(sent[0]["idempotencyKey"], sent[1]["idempotencyKey"]);
+    }
+
+    #[test]
+    fn each_save_and_register_press_has_its_own_key() {
+        let dir = PathBuf::from("/tmp").join(format!("obg-act-save-{}", std::process::id()));
+        let (daemon, posted) = fake_obd(&dir, OK);
+        std::fs::create_dir_all(dir.join(META)).expect("meta");
+        std::fs::write(dir.join(META).join(HUMAN_TOKEN_FILE), "s3cret\n").expect("token");
+        let [save, add] = [Action::SettingsSave, Action::RepoAdd].map(|action| ActionCall {
+            action,
+            args: serde_json::Map::new(),
+        });
+
+        let mut gui = window(&dir, &daemon);
+        let results = [&save, &save, &add, &add].map(|call| gui.post(call));
+
+        let sent = posted.lock().expect("lock").clone();
+        std::fs::remove_dir_all(&dir).unwrap_or_default();
+        assert_eq!(results, [Ok(()), Ok(()), Ok(()), Ok(())]);
+        assert_ne!(sent[0]["idempotencyKey"], sent[1]["idempotencyKey"]);
+        assert_ne!(sent[2]["idempotencyKey"], sent[3]["idempotencyKey"]);
     }
 
     #[test]

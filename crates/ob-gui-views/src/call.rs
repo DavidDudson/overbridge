@@ -67,6 +67,14 @@ impl ActionCall {
     }
 
     #[must_use]
+    pub fn repo_add(name: &str, url: &str) -> Self {
+        Self::new(
+            Action::RepoAdd,
+            [("name", Value::from(name)), ("url", Value::from(url))],
+        )
+    }
+
+    #[must_use]
     pub fn thread_reply(thread: &str, body: &str) -> Self {
         Self::new(
             Action::ThreadReply,

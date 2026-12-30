@@ -1,7 +1,7 @@
-description = "The overbridge window on sample data: Settings switches to one repo, a value is overridden for it and saved, then the repo is reset to the global values."
+description = "The overbridge window on sample data: the Repos page points out a repo registered twice, asks before dropping one a workspace uses, and drops it on save."
 width = 1280
 height = 720
-video = "gui-settings-repos-7401b34e.mp4"
-video_sha256 = "7401b34e33bb152df4cf897d78995bd5cefc7936397a107d7184626a60eae9b5"
-poster = "gui-settings-repos-02835746.png"
-poster_sha256 = "0283574660ab46a14cf38b2a92b208d3a6b3cee9903df221fdc5ba0227ea257c"
+video = "gui-settings-repos-60f23eb5.mp4"
+video_sha256 = "60f23eb53ed4190e6a0e0a7c5b86593197bbdcd4cad7a4dc514fb52b29961fb2"
+poster = "gui-settings-repos-de4946e6.png"
+poster_sha256 = "de4946e65dd2173ade0e31ad4d1fd2530bcfc6d10c1163faa8b4058f90abff9e"
