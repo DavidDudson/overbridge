@@ -40,6 +40,6 @@ pub use steps::{StepCheck, StepList, StepMark, StepResult, StepRow};
 pub use theme::{ContrastCheck, Rgb, SERIES_COUNT, Shadow, Theme, ThemeError, Token};
 pub use workspaces::{
     Activity, Card, CheckResult, Ci, Claim, ContextUse, Face, LastTurn, LimitRisk, LimitWindow,
-    Listing, MainCheck, MainCi, MainState, Priority, Progress, Row, ServerFacts, Step, Tallies,
-    TaskTally, Workspaces,
+    Listing, MainCheck, MainCi, MainState, Priority, Progress, Row, ServerFacts, StateLook, Step,
+    Tallies, TaskTally, Workspaces,
 };

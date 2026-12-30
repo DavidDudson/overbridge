@@ -18,7 +18,7 @@ use ob_gui_api::metrics::{TextStyle, radius, settings as sizes, space, text};
 use ob_gui_api::{Theme, Token};
 use ob_gui_views::{
     Control, DocLine, Origin, REPOS_PAGE, SETTINGS_GROUPS, SETTINGS_PAGES, SettingChoice,
-    SettingRow, SettingsPane,
+    SettingRow, SettingsPane, StatePart,
 };
 use serde_json::Value;
 
@@ -36,6 +36,7 @@ use crate::controls::text_field::TextField;
 use crate::fonts::Typeset as _;
 use crate::lines_view;
 use crate::lucide::Lucide;
+use crate::settings_states;
 
 #[path = "settings_repos_view.rs"]
 mod repos;
@@ -48,6 +49,11 @@ pub(crate) enum Act {
     Type(&'static str, String),
     Step(&'static str, bool),
     Reset(&'static str),
+    /// A card state's row typed into its label field.
+    Label(&'static str, String),
+    /// A part of a card state's row; None is the default.
+    State(&'static str, StatePart, Option<&'static str>),
+    ResetState(&'static str),
     ResetPage,
     ResetAll,
     Discard,
@@ -156,7 +162,7 @@ fn nav(pane: &SettingsPane, theme: &Theme, on_act: &OnAct) -> impl IntoElement {
         .children(groups)
 }
 
-fn control(row: &SettingRow, theme: &Theme, on_act: &OnAct) -> AnyElement {
+fn control(pane: &SettingsPane, row: &SettingRow, theme: &Theme, on_act: &OnAct) -> AnyElement {
     let key = row.setting.key;
     let locked = row.origin.locked();
     let id = SharedString::from(format!("settings-{key}"));
@@ -203,6 +209,7 @@ fn control(row: &SettingRow, theme: &Theme, on_act: &OnAct) -> AnyElement {
         }
         .into_any_element(),
         Control::List => list(id, row, theme, on_act),
+        Control::States => settings_states::table(pane, locked, theme, on_act),
     }
 }
 
@@ -357,7 +364,7 @@ fn source(row: &SettingRow, theme: &Theme, on_act: &OnAct) -> Div {
     })
 }
 
-fn setting(row: &SettingRow, theme: &Theme, on_act: &OnAct) -> Div {
+fn setting(pane: &SettingsPane, row: &SettingRow, theme: &Theme, on_act: &OnAct) -> Div {
     let restart = row.restart.then_some("Takes effect after a restart.");
     let notes = row
         .note
@@ -382,7 +389,7 @@ fn setting(row: &SettingRow, theme: &Theme, on_act: &OnAct) -> Div {
                 .child(ink(theme, text::LABEL, Token::Ink).child(row.setting.detail))
                 .children(notes.map(|note| ink(theme, text::CAPTION, Token::InkMuted).child(note))),
         )
-        .child(div().flex().child(control(row, theme, on_act)))
+        .child(div().flex().child(control(pane, row, theme, on_act)))
         .child(source(row, theme, on_act).flex_wrap())
 }
 
@@ -438,7 +445,7 @@ fn page(
                 .child(ink(theme, text::LABEL, Token::InkMuted).child(shown.detail))
                 .children(empty)
                 .children(listed.then(|| repos::body(pane, theme, on_act)))
-                .children(rows.iter().map(|row| setting(row, theme, on_act))),
+                .children(rows.iter().map(|row| setting(pane, row, theme, on_act))),
         )
 }
 
