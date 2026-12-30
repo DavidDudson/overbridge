@@ -1,0 +1,7 @@
+description = "The overbridge window on sample data. The Checks tab graphs GPU use beside CPU and memory."
+width = 1280
+height = 720
+video = "gui-checks-gpu-4d62b39e.mp4"
+video_sha256 = "4d62b39ef5287a54b4bcb64bdd56cbeac350488748a03e9c53cdc6d19c16c4f1"
+poster = "gui-checks-gpu-dd65c41a.png"
+poster_sha256 = "dd65c41ae5871936d87dd54e339a1f65c3204a3b1d1975e9e66fafa701785d0b"
