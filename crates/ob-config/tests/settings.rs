@@ -2,7 +2,9 @@
 
 use std::path::PathBuf;
 
-use ob_config::{Registry, SettingChange, check_settings, read_settings, save_settings};
+use ob_config::{
+    Registry, SettingChange, SettingSource, check_settings, read_settings, save_settings,
+};
 use ob_section::{Reload, Scope, Section, SectionInfo};
 use pretty_assertions::assert_eq;
 use rstest::rstest;
@@ -70,6 +72,7 @@ fn the_report_names_each_value_and_where_it_comes_from() -> Fallible {
         .settings
         .iter()
         .filter(|entry| !entry.key.starts_with("defaults.check-queue."))
+        .filter(|entry| entry.source != SettingSource::Default || entry.key.starts_with("stack."))
         .collect();
     let shown = serde_json::to_value((&set, &report.repos))?;
 
@@ -117,6 +120,50 @@ fn each_check_queue_key_is_listed_once(
         .collect();
 
     assert_eq!(shown, [(value.to_owned(), json!(source))]);
+
+    Ok(())
+}
+
+#[rstest]
+#[case::unset("", "defaults.shell", json!([null, "default"]))]
+#[case::unset_list("", "guard.deny", json!([[], "default"]))]
+#[case::set("guard:\n  browser-mcp: true\n", "guard.browser-mcp", json!([true, "config"]))]
+#[case::mapping_stays_whole(
+    "defaults:\n  ide:\n    name: zed\n",
+    "defaults.ide",
+    json!([{"name": "zed"}, "config"])
+)]
+fn a_key_with_a_row_is_listed_once_set_or_not(
+    #[case] config: &str,
+    #[case] key: &str,
+    #[case] expected: Value,
+) -> Fallible {
+    let root = Root::new(config, None)?;
+
+    let report = read_settings(&root.config(), &Registry::default(), &|_| None)?;
+    let shown: Vec<_> = report
+        .settings
+        .iter()
+        .filter(|entry| entry.key == key)
+        .map(|entry| json!([entry.value, entry.source]))
+        .collect();
+
+    assert_eq!(shown, [expected]);
+
+    Ok(())
+}
+
+#[rstest]
+#[case::editor(json!({"key": "defaults.ide", "value": "zed"}))]
+#[case::idle_days(json!({"key": "defaults.icebox.idle-days", "value": 7}))]
+#[case::denies(json!({"key": "guard.deny", "value": [{"pattern": "rm -rf", "reason": "no"}]}))]
+fn a_row_key_outside_the_sections_saves(#[case] change: Value) -> Fallible {
+    let root = Root::new("", None)?;
+
+    let batch = changes(json!([change]))?;
+    let batch: Vec<_> = batch.iter().map(SettingChange::borrowed).collect();
+
+    check_settings(&root.config(), &Registry::default(), &batch)?;
 
     Ok(())
 }
@@ -194,7 +241,7 @@ fn a_map_with_dotted_names_is_one_entry_and_startup_keys_say_restart() -> Fallib
     let shown: Vec<_> = report
         .settings
         .iter()
-        .filter(|entry| !entry.key.starts_with("defaults.check-queue."))
+        .filter(|entry| entry.source != SettingSource::Default)
         .map(|entry| (entry.key.as_str(), entry.value.to_string(), entry.restart))
         .collect();
 

@@ -193,6 +193,38 @@ fn text_of(value: &Value) -> String {
     }
 }
 
+/// The patterns of a `{pattern, reason}` list, as [`Control::Patterns`] shows them.
+#[must_use]
+pub fn patterns_of(list: &Value) -> Vec<String> {
+    list.as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|entry| entry.get("pattern")?.as_str())
+        .map(ToOwned::to_owned)
+        .collect()
+}
+
+/// The list holding `patterns`: one `list` already has keeps its entry, a new one takes `reason`.
+#[must_use]
+pub fn with_patterns(list: &Value, patterns: &[String], reason: &str) -> Value {
+    patterns
+        .iter()
+        .map(|pattern| {
+            list.as_array()
+                .into_iter()
+                .flatten()
+                .find(|entry| entry.get("pattern").and_then(Value::as_str) == Some(pattern))
+                .cloned()
+                .unwrap_or_else(|| {
+                    Value::Object(Map::from_iter([
+                        ("pattern".to_owned(), Value::from(pattern.as_str())),
+                        ("reason".to_owned(), Value::from(reason)),
+                    ]))
+                })
+        })
+        .collect()
+}
+
 fn parsed(setting: &ConfigSetting) -> Value {
     serde_json::from_str(&setting.value).unwrap_or(Value::Null)
 }
@@ -535,6 +567,7 @@ impl SettingsPane {
                         | Control::Radio(_)
                         | Control::Text
                         | Control::List
+                        | Control::Patterns { .. }
                         | Control::States => None,
                     };
                     let edited = |key| self.edits.contains_key(&spelled(repo, key));
@@ -684,7 +717,10 @@ impl SettingsPane {
             return;
         };
         let Control::Number { optional, .. } = setting.control else {
-            return self.put_open(key, Some(Value::from(text)));
+            // no text key takes an empty string, so emptying one resets it
+            let emptied = text.trim().is_empty() && self.scope.is_none();
+
+            return self.put_open(key, (!emptied).then(|| Value::from(text)));
         };
         let text = text.trim();
 
@@ -1582,6 +1618,35 @@ mod tests {
 
         let shown = row_of(&pane, STALL).map(|row| row.value);
         assert_eq!(shown, Some(Value::Null));
+    }
+
+    #[rstest]
+    #[case::kept(&["a"], json!([{"pattern": "a", "reason": "mine"}]))]
+    #[case::added(&["a", "b"], json!([{"pattern": "a", "reason": "mine"}, {"pattern": "b", "reason": "new"}]))]
+    #[case::removed(&[], json!([]))]
+    fn editing_patterns_keeps_the_reasons_already_given(
+        #[case] patterns: &[&str],
+        #[case] want: Value,
+    ) {
+        let held = json!([{"pattern": "a", "reason": "mine"}]);
+        let patterns: Vec<String> = patterns.iter().map(|&one| one.to_owned()).collect();
+
+        assert_eq!(with_patterns(&held, &patterns, "new"), want);
+    }
+
+    #[test]
+    fn emptying_a_text_field_resets_it() {
+        let mut pane = SettingsPane::default();
+        pane.refresh(&Body(json!({"file": "/r/config.yml", "settings": [
+            row("defaults.shell", "\"zsh\"", "app", None),
+        ], "repos": []})));
+
+        pane.type_text("defaults.shell", "");
+
+        assert_eq!(
+            sent(&mut pane).as_deref(),
+            Some(r#"[{"key":"defaults.shell"}]"#)
+        );
     }
 
     #[test]
