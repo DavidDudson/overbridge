@@ -110,6 +110,7 @@ fn overlay_facts(shell: &mut Shell) -> Vec<String> {
 fn settings_facts(pane: &SettingsPane) -> Vec<String> {
     let head = [
         format!("settings-page {}", pane.page().id),
+        format!("settings-scope {}", pane.scope().unwrap_or("all")),
         format!("settings-unsaved {}", pane.unsaved()),
         format!(
             "settings-save {}",
@@ -124,7 +125,12 @@ fn settings_facts(pane: &SettingsPane) -> Vec<String> {
             .error
             .map(|error| format!("setting-error {key} {error}"));
 
-        std::iter::once(value).chain(error)
+        let differs = row
+            .differs
+            .into_iter()
+            .map(move |other| format!("setting-differs {key} {} {}", other.repo, other.value));
+
+        std::iter::once(value).chain(error).chain(differs)
     });
 
     let repos = (pane.page().id == REPOS_PAGE)

@@ -48,6 +48,7 @@ controls! {
     SETTINGS_REPO_FORM => "settings.repo-form",
     SETTINGS_OPEN_LINE => "settings.open-line",
     SETTINGS_OPEN_CONFIG => "settings.open-config",
+    SETTINGS_SCOPE => "settings.scope",
     SCREEN_ORCHESTRATOR => "screen.orchestrator",
     SCREEN_FLEET => "screen.fleet",
     SCREEN_REVIEWS => "screen.reviews",

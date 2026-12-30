@@ -122,7 +122,7 @@ CI runs the tests. Locally, only prove the resolution builds: after a `conflict`
 
 When `approvals.comments` is `true` (`mcp__overbridge__ship_prepare`) and resolving a conflict meant writing new lines (not just taking one side):
 1. Run `propose-changes` in comments mode before the push.
-2. Commit the files `propose_review` listed in `commit` as their own commit.
+2. Commit the files `propose_review` listed in `commit` as their own commit. When `mcp__overbridge__ship_prepare` prints `commitSubject` or `attribution`, `../ship-pr/SKILL.md` "Commit style" wins.
 3. Run `propose_clear`.
 
 Then confirm the PR is mergeable:

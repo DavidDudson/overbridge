@@ -10,6 +10,7 @@ mod app_settings;
 mod approvals;
 mod bindings;
 mod close_fully;
+mod commit_style;
 mod dead;
 mod error;
 mod gates;
@@ -42,6 +43,7 @@ pub use app_settings::{
 pub use approvals::{APPROVAL_KINDS, Approvals};
 pub use bindings::{binding_conflicts, key_owner, new_conflicts};
 pub use close_fully::{CloseFully, CloseSource, close_fully, explicit_close_fully};
+pub use commit_style::CommitStyle;
 pub use dead::dead_keys;
 pub use error::ConfigError;
 pub use gates::{gate_flags, gate_lookup, registry};

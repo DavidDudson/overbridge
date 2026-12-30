@@ -9,7 +9,7 @@ use ob_cli::gh_facts;
 use ob_cli::stack::{containing, read_stacks};
 use ob_cli::worklist_values::Values;
 use ob_cli::{Env, Git};
-use ob_config::Approvals;
+use ob_config::{Approvals, CommitStyle};
 use ob_spawn::Group;
 use ob_state::StepRecord;
 use ob_ws::{pre_commit_replacement, with_base};
@@ -193,6 +193,7 @@ impl Real<'_> {
             review_ship_pr: self.review_ship_pr(),
             approvals: self.approvals(),
             close_fully: self.close_fully(),
+            commit_style: CommitStyle::from_config(&self.config),
             pr_open: ob_config::pr_open(&self.env.root, self.repo.as_deref()),
             watch: self.watch(),
         }

@@ -209,6 +209,12 @@ icebox:
 # agent:
 #   close-fully: true
 
+# Commit style: the template for commit subjects and PR titles (unset: the repo's own convention), and whether
+# commits and PR bodies end with attribution lines. Default attribution true.
+# agent:
+#   commit-subject: "{type}({scope}): {id} {summary}"
+#   attribution: false
+
 # Local review: the agent stops for your review before it ships. Root config.yml only.
 # Unset: watch.local-review, else off when you are the repo's ADMIN (owner) and on otherwise.
 # agent:
