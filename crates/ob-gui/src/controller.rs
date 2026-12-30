@@ -170,8 +170,10 @@ pub(crate) struct Controller {
     /// The choice on Fleet, kept while another screen is shown.
     column: Column,
     screen: Screen,
-    /// Overrides `column` on a screen that draws the list but is not Fleet.
+    /// Overrides `column` on every screen but Fleet.
     away: Option<Column>,
+    /// The armada whose head was last clicked.
+    picked_armada: Option<String>,
     /// None once the server has attached every agent.
     restore: Option<Restore>,
     needs_you: BTreeSet<String>,
@@ -228,6 +230,7 @@ impl Controller {
             column: Column::List,
             screen: Screen::Fleet,
             away: None,
+            picked_armada: None,
             restore: None,
             needs_you: BTreeSet::new(),
             suggested: Vec::new(),
@@ -317,8 +320,7 @@ impl Controller {
         }
     }
 
-    /// Reviews starts its list open; Fleet, Armada and the Orchestrator keep Fleet's choice; every
-    /// other screen starts it collapsed each time it is entered.
+    /// Fleet keeps its choice and Reviews starts its list open; every other screen hides the sidebar.
     pub(crate) fn enter_screen(&mut self, screen: Screen) {
         if screen == self.screen {
             return;
@@ -326,15 +328,17 @@ impl Controller {
         self.screen = screen;
         self.workspaces.set_listing(listing_of(screen));
         self.away = match screen {
-            Screen::Fleet | Screen::Orchestrator | Screen::Armada => None,
+            Screen::Fleet => None,
             Screen::Reviews => Some(Column::List),
-            Screen::Work
+            Screen::Orchestrator
+            | Screen::Armada
+            | Screen::Work
             | Screen::Repos
             | Screen::Running
             | Screen::Checks
             | Screen::Finished
             | Screen::Audit
-            | Screen::Perf => Some(Column::Rail),
+            | Screen::Perf => Some(Column::Hidden),
         };
         if self.collapsed() {
             self.leave_list();
@@ -383,16 +387,15 @@ impl Controller {
         self.awaiting_button
     }
 
-    /// The Orchestrator draws the rail whatever the column, so a toggle there would only collapse Fleet unseen.
+    /// Does nothing on a screen that hides the sidebar.
     pub(crate) fn toggle_sidebar(&mut self) {
-        if matches!(self.screen, Screen::Orchestrator) {
-            return;
-        }
+        let next = match self.column_shown() {
+            Column::List => Column::Rail,
+            Column::Rail => Column::List,
+            Column::Hidden => return,
+        };
         self.leave_list();
-        match self.column_shown() {
-            Column::List => self.set_column(Column::Rail),
-            Column::Rail => self.set_column(Column::List),
-        }
+        self.set_column(next);
     }
 
     /// Must reach the controller before a terminal pane sees the keys. None when `key` is not part of a chord.
@@ -516,8 +519,16 @@ impl Controller {
         self.workspaces.toggle_armada(name);
     }
 
-    pub(crate) fn armada_open(&self, name: &str) -> bool {
-        self.workspaces.armada_is_open(name)
+    /// A click on an armada's head, while the Armada screen last showed `shown`. Opens a folded one. False
+    /// when it only folded the armada clicked last, so the click stays on this screen.
+    pub(crate) fn pick_armada(&mut self, name: &str, shown: Option<&str>) -> bool {
+        let again = self.picked_armada.as_deref() == Some(name) && shown == Some(name);
+        let open = self.workspaces.armada_is_open(name);
+        if again || !open {
+            self.toggle_armada(name);
+        }
+        self.picked_armada = Some(name.to_owned());
+        !(again && open)
     }
 
     /// Falls back to the default sort or the state blocks when the shown decorator gives nothing any more.
@@ -771,17 +782,21 @@ impl Controller {
         }
     }
 
-    /// True when `action` only brought the list back: a list key must never act on a selection the rail does not show.
+    /// True when `action` must not run: a list key never acts on a selection that is not drawn. From the
+    /// rail it brings the list back instead.
     fn expand_for(&mut self, action: Action) -> bool {
-        let hidden = match self.column_shown() {
+        let undrawn = !matches!(action, Action::New | Action::Quit);
+        match self.column_shown() {
             Column::List => false,
-            Column::Rail => !matches!(action, Action::New | Action::Quit),
-        };
-        if hidden {
-            self.leave_list();
+            Column::Hidden => undrawn,
+            Column::Rail => {
+                if undrawn {
+                    self.leave_list();
+                }
+                self.set_column(Column::List);
+                undrawn
+            }
         }
-        self.set_column(Column::List);
-        hidden
     }
 
     /// Filters the workspace list by what its search field holds.
@@ -801,7 +816,7 @@ impl Controller {
         self.expand_for(Action::Filter);
         match self.column_shown() {
             Column::List => Outcome::Search,
-            Column::Rail => Outcome::Idle,
+            Column::Rail | Column::Hidden => Outcome::Idle,
         }
     }
 
@@ -995,7 +1010,7 @@ mod tests {
     use ob_gui_views::{icebox_call, kill_call, relaunch_call, start_call, thaw_call};
     use pretty_assertions::assert_eq;
 
-    use super::{Controller, Leader, Outcome};
+    use super::{Controller, HISTORY_KEYS, Leader, Outcome};
     use crate::more_menu::More;
     use crate::screens::Screen;
     use crate::workspace_list::ListState;
@@ -1316,19 +1331,19 @@ mod tests {
             if toggle {
                 controller.toggle_sidebar();
             }
-            controller.collapsed()
+            controller.column_shown()
         };
         let steps = [
-            (Screen::Work, false, true),
-            (Screen::Fleet, false, false),
-            (Screen::Reviews, true, true),
-            (Screen::Reviews, false, true),
-            (Screen::Perf, false, true),
-            (Screen::Fleet, true, true),
-            (Screen::Checks, true, false),
-            (Screen::Fleet, false, true),
-            (Screen::Orchestrator, false, true),
-            (Screen::Orchestrator, true, true),
+            (Screen::Work, false, Column::Hidden),
+            (Screen::Fleet, false, Column::List),
+            (Screen::Reviews, true, Column::Rail),
+            (Screen::Reviews, false, Column::Rail),
+            (Screen::Perf, false, Column::Hidden),
+            (Screen::Fleet, true, Column::Rail),
+            (Screen::Checks, true, Column::Hidden),
+            (Screen::Armada, false, Column::Hidden),
+            (Screen::Orchestrator, true, Column::Hidden),
+            (Screen::Fleet, false, Column::Rail),
         ];
 
         for (step, (screen, toggle, expect)) in steps.into_iter().enumerate() {
@@ -1466,6 +1481,37 @@ mod tests {
             (first, selected(&controller)),
             ((false, Some("a".to_owned())), Some("b"))
         );
+    }
+
+    #[test]
+    fn a_list_key_does_nothing_while_the_sidebar_is_hidden() {
+        let cases = [
+            "j",
+            "x",
+            "enter",
+            Action::Freeze.key(),
+            Action::Filter.key(),
+            HISTORY_KEYS[0].0,
+        ];
+
+        for name in cases {
+            // The Orchestrator lists every workspace, so a key would have a card to act on.
+            let mut controller = controller_of(false);
+            controller.enter_screen(Screen::Orchestrator);
+            let before = selected(&controller).map(str::to_owned);
+
+            let outcomes = [(); 2].map(|()| press(&mut controller, name, Modifiers::NONE));
+
+            assert_eq!(
+                (outcomes, controller.column_shown(), selected(&controller)),
+                (
+                    [Outcome::Idle, Outcome::Idle],
+                    Column::Hidden,
+                    before.as_deref()
+                ),
+                "{name}"
+            );
+        }
     }
 
     #[test]
