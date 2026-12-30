@@ -507,6 +507,33 @@ pub struct Resolution {
     pub extra: Extra,
 }
 
+/// What triage made of one review comment.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(tag = "result", rename_all = "camelCase")]
+pub enum CommentOutcome {
+    /// Task `task` fixes it.
+    Fix { task: u64 },
+    /// Task `task` fixed it in `commit`.
+    Met { task: u64, commit: String },
+    /// Left as it is, and why.
+    Declined { reason: String },
+}
+
+/// One posted review comment a triage task holds.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct TaskComment {
+    /// GitHub node id.
+    pub id: String,
+    /// Author, PR and place, on one line. The text stays in the inbox.
+    pub label: String,
+    pub url: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub outcome: Option<CommentOutcome>,
+    #[serde(flatten)]
+    pub extra: Extra,
+}
+
 /// One entry of a workspace's task list. The title and note are agent text: keep them out of history, stats and perf.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
@@ -525,6 +552,9 @@ pub struct Task {
     /// What raised it, such as `ci:owner/repo#12`; none for a task the agent added.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub source: Option<String>,
+    /// The review comments a triage task answers for.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub comments: Vec<TaskComment>,
     #[serde(flatten)]
     pub extra: Extra,
 }

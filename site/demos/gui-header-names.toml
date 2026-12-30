@@ -1,0 +1,7 @@
+description = "The overbridge window on sample data. The workspace header names each running check and CI job, counts the queued ones and says when they should all be done."
+width = 1280
+height = 720
+video = "gui-header-names-7750c45a.mp4"
+video_sha256 = "7750c45af3625f2636903e574e30de02faeafb39d765234db7020c21e108dcb3"
+poster = "gui-header-names-87d74d0f.png"
+poster_sha256 = "87d74d0fcf9b144badd44dd9763e06fca1b15d8153323f4f9c909839d64917c0"

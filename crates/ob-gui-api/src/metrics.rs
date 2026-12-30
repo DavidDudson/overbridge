@@ -95,6 +95,9 @@ values! {
     INDICATOR_POPOVER_HEIGHT = 480,
     CHECKS_POPOVER = 720,
     CHECKS_CELL = 112,
+    CHECKS_NAME = 140,
+    CHECKS_NAME_MIN = 48,
+    HEADER_TITLE_MIN = 48,
     HOVER_LABEL = 72,
     TRACK_STEP = 8,
     /// One step of the card's step meter.

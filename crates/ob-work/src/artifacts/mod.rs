@@ -12,7 +12,7 @@ mod text;
 #[cfg(test)]
 mod tests;
 
-pub use gui::{Wanted, artifact_folders, gui_artifacts};
+pub use gui::{Wanted, artifact_folders, artifact_roots, gui_artifacts};
 
 use std::io::Read as _;
 use std::path::PathBuf;
