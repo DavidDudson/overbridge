@@ -46,8 +46,7 @@ fn say(meta: &Path, text: &str) {
 fn newest(meta: &Path) -> String {
     read_events(meta, "w1")
         .pop()
-        .map(|event| event.id)
-        .unwrap_or_default()
+        .map_or_default(|event| event.id)
 }
 
 fn mark_all_read(meta: &Path) {
@@ -158,12 +157,12 @@ enum Arrival {
 #[rstest]
 #[case(
     Arrival::AlreadyUnread,
-    "[info] (unacknowledged: {id}) a notice from overbridge\nhello\n",
+    "[info] (unacknowledged: $ID) a notice from overbridge\nhello\n",
     0
 )]
 #[case(
     Arrival::Later,
-    "[info] (unacknowledged: {id}) a notice from overbridge\nhello\n",
+    "[info] (unacknowledged: $ID) a notice from overbridge\nhello\n",
     2
 )]
 #[case(
@@ -199,10 +198,7 @@ fn wait_returns_the_first_new_event_or_times_out(
 
     assert_eq!(
         (got, pace.pauses.get()),
-        (
-            (Exit::Code(0), want.replace("{id}", &newest(&meta))),
-            pauses
-        )
+        ((Exit::Code(0), want.replace("$ID", &newest(&meta))), pauses)
     );
     assert_eq!(unread(&read_events(&meta, "w1")), []);
 }
@@ -255,16 +251,16 @@ fn ls_shows_read_and_unread_events_without_marking_them() {
     for (words, want) in [
         (
             &[][..],
-            "[info] (read) a notice from overbridge\nold\n\n[info] (unacknowledged: {id}) a notice from overbridge\nnew\n",
+            "[info] (read) a notice from overbridge\nold\n\n[info] (unacknowledged: $ID) a notice from overbridge\nnew\n",
         ),
         (
             &["--unread"][..],
-            "[info] (unacknowledged: {id}) a notice from overbridge\nnew\n",
+            "[info] (unacknowledged: $ID) a notice from overbridge\nnew\n",
         ),
     ] {
         let got = printed(|io| ls(dir.path(), "w1", &flags(words), io));
 
-        assert_eq!(got, (Exit::Code(0), want.replace("{id}", &id)));
+        assert_eq!(got, (Exit::Code(0), want.replace("$ID", &id)));
     }
     assert_eq!(unread(&read_events(dir.path(), "w1")).len(), 1);
 }
