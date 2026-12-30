@@ -29,7 +29,7 @@ overbridge start app 12    # workspace gh-app-12 on issue 12
 
 ## Install
 
-You need Claude Code, `git` and `gh` on your PATH, and a desktop to show the window.
+You need Claude Code 2.1.139 or later, `git` and `gh` on your PATH, and a desktop to show the window.
 
 ```sh
 nix profile install github:DavidDudson/overbridge   # home-manager: homeManagerModules.default, see docs/manual.md

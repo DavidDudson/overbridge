@@ -27,6 +27,8 @@ paths:
 - Keep hook latency records in `<meta>/hook-timing/<ws>.jsonl`, never in the Claude history, so volume does not shorten it.
 - Add a new hook stage with `timer.run("<name>", ...)`. Never nest stages: `dominantStage` sums them.
 - Set every hook's timeout in `agentStateHooks` (`crates/ob-ws/src/agent_settings.rs`).
+- Write every hook in exec form (`command` plus `args`, `[]` when it takes none), so Claude starts `ob-hook` with no shell. This needs Claude Code 2.1.139 or later: an older one drops `args`, so a bare `ob-hook` on `PreToolUse` must keep blocking.
+- Register the `inbox-wait` waiter only on `SessionStart`, `UserPromptSubmit`, `Stop` and `PostToolUse`. Never move it to `PostToolBatch`: exit 2 there ends the turn, even with `asyncRewake`. Keep the `PostToolUse` one: an interrupted or failed turn after a wake has no other restart.
 
 - Exit 2 means block. Fail closed on internal errors, including an unreadable config.
 - Read the guard config only from the root `config.yml`; never from a repo file, so a branch cannot loosen the guard.
