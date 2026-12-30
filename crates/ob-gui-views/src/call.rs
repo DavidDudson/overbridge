@@ -272,6 +272,14 @@ pub(crate) fn armada_priority_call(name: &str, priority: u32) -> ActionCall {
     )
 }
 
+/// `call`, a send or a thaw, carrying the review comments in its text so they are stored as findings.
+#[must_use]
+pub fn with_notes(mut call: ActionCall, notes: Option<&str>) -> ActionCall {
+    call.args
+        .extend(notes.map(|notes| ("notes".to_owned(), notes.into())));
+    call
+}
+
 /// The composer's message.
 #[must_use]
 pub fn send_call(workspace: &str, text: &str) -> ActionCall {

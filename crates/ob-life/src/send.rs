@@ -7,6 +7,7 @@ use ob_proc::tree::runs_agent;
 
 use crate::Ctx;
 use crate::failure::Failure;
+use crate::notes::recorded;
 use crate::state::held_phrase;
 use crate::state::read_workspace;
 
@@ -55,6 +56,10 @@ fn deliver(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
     let Some((name, rest)) = words.split_first() else {
         return Err(Failure::say(USAGE));
     };
+    let (notes, rest) = match rest {
+        ["--notes", notes, rest @ ..] => (Some(*notes), rest),
+        other => (None, other),
+    };
     let text = rest.strip_prefix(&["--"]).unwrap_or(rest).join(" ");
     let message = text.trim();
 
@@ -80,7 +85,11 @@ fn deliver(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
             "{name} is {held}, so no agent is running. Thaw it first with `overbridge thaw {name}`"
         )));
     }
-    tell(ctx, name, Notice::Message(ob_inbox::caller()), message)?;
+    let message = match notes {
+        Some(notes) => recorded(ctx, name, notes, message)?,
+        None => message.to_owned(),
+    };
+    tell(ctx, name, Notice::Message(ob_inbox::caller()), &message)?;
     drop(writeln!(ctx.out, "sent to {name}'s inbox"));
 
     Ok(())

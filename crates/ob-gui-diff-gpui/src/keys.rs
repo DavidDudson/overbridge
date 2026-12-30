@@ -96,7 +96,11 @@ pub enum Effect {
         patch: String,
     },
     Scope(Scope),
-    Send(String),
+    /// The comments on the diff: the line to type, and what `send --notes` takes.
+    Send {
+        text: String,
+        notes: String,
+    },
     /// The turn that began at this time.
     Turn(u64),
     /// The shell starts or stops reloading the diff.

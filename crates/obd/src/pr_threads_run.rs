@@ -17,7 +17,7 @@ pub(crate) const PATH: &str = "/view/pr-threads";
 
 const QUERY: &str = "query($owner:String!,$name:String!,$pr:Int!){ repository(owner:$owner,name:$name){ pullRequest(number:$pr){ \
 reviewThreads(first:100){ pageInfo{hasNextPage} nodes{ id isResolved isOutdated path line startLine diffSide \
-comments(first:50){ pageInfo{hasNextPage} nodes{ id body createdAt state author{__typename login} } } } } } } \
+comments(first:50){ pageInfo{hasNextPage} nodes{ id body createdAt state originalCommit{oid} author{__typename login} } } } } } } \
 rateLimit{cost remaining resetAt} }";
 
 fn text(node: &Value, pointer: &str) -> Option<String> {
@@ -103,6 +103,11 @@ fn narrowed(found: PrThreads, since: Option<&str>) -> PrThreads {
             .collect(),
         ..found
     }
+}
+
+fn pending_variables(repo: &str, number: u64) -> Value {
+    let (owner, name) = repo.split_once('/').unwrap_or_default();
+    json!({ "owner": owner, "name": name, "pr": number })
 }
 
 async fn read(gh: &GhClient, repo: &str, number: u64) -> PrThreads {
@@ -250,7 +255,23 @@ pub fn writer(core: Arc<Core>) -> ThreadWriter {
                 ob_work::private::fields(&root, slug, &[("body", text)])
             })?;
         }
+        let posting = match write {
+            ThreadWrite::Submit { repo, number, .. } => number.parse().ok().map(|number| {
+                let variables = pending_variables(repo, number);
+                (
+                    repo,
+                    number,
+                    crate::pr_feedback::pending_notes(&run, QUERY, &variables, repo, number),
+                )
+            }),
+            ThreadWrite::Reply { .. }
+            | ThreadWrite::Resolve { .. }
+            | ThreadWrite::Pending { .. } => None,
+        };
         written(&run, write)?;
+        if let Some((repo, number, notes)) = posting {
+            crate::pr_feedback::keep(repo, number, &notes);
+        }
         // a submitted review changes what the cached lists and items say
         if let (ThreadWrite::Submit { repo, number, .. }, Some(cached)) = (write, core.gh()) {
             let query = format!("repo={repo}&numbers={number}");

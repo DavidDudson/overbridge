@@ -40,7 +40,7 @@ paths:
 - Tests use the loopback stub in `src/testkit.rs` or a scripted `GraphQl`, never the network. Inject the clock.
 - The JSON fixtures under `crates/ob-gh/tests/fixtures/` are the source of truth: edit them by hand and change code to match. Never regenerate them from the code under test.
 - Keep list rows as `serde_json::Value` built key by key in a fixed order and omitted when empty. Row tests compare serialized text, so key order counts.
-- `PrContext` bundle files in `<meta>/pr-context` are layout version 3. Bump the version when the shape changes. Write them atomically at 0600.
+- `PrContext` bundle files in `<meta>/pr-context` are layout version 4. Bump the version when the shape changes. Write them atomically at 0600.
 - `failing_checks` in `gates.rs` is duplicated in `ob-watch` because `ob-watch` depends on this crate. Change both together.
 - A gate pattern comes from the caller (`gate_rows` takes a closure). Do not read the root config here.
 - Compile a gate pattern with `regress` and the flags of `ob_config::gate_flags`, in every caller.

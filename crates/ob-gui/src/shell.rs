@@ -1441,7 +1441,7 @@ impl Shell {
                 Effect::FullDiff => full = true,
                 Effect::Reload => self.reload_diff(workspace.to_owned(), cx),
                 Effect::Layout(mode) => self.keep_layout(mode, cx),
-                Effect::Send(text) => self.send_comments(workspace, &text, cx),
+                Effect::Send { text, notes } => self.send_comments(workspace, &text, &notes, cx),
                 // only the review diff keeps viewed marks
                 Effect::ThreadReply { .. }
                 | Effect::ThreadResolve { .. }
@@ -1455,9 +1455,9 @@ impl Shell {
         full
     }
 
-    fn send_comments(&mut self, workspace: &str, text: &str, cx: &Context<'_, Self>) {
+    fn send_comments(&mut self, workspace: &str, text: &str, notes: &str, cx: &Context<'_, Self>) {
         self.switch_error = None;
-        let pending = match self.diffs.prepare_send(workspace, text) {
+        let pending = match self.diffs.prepare_comments(workspace, text, notes) {
             Ok(pending) => pending,
             Err(message) => return self.comments_sent(workspace, Err(message)),
         };

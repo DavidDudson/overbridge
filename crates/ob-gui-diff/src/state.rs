@@ -1684,6 +1684,11 @@ impl DiffState {
     }
 
     #[must_use]
+    pub fn comment_notes(&self) -> String {
+        self.comments.notes(&self.files, &self.repos)
+    }
+
+    #[must_use]
     pub fn repos(&self) -> &[RepoSection] {
         &self.repos
     }

@@ -531,7 +531,7 @@ fn unknown(reason: &str) -> ConflictFacts {
 fn bundle(state: &str) -> Option<PrContext> {
     let reply = pull_reply(HEAD, &[]);
     let raw = serde_json::to_value(parse_context(&reply, "o/r", 5).ok()?.value).ok()?;
-    let mut value = json!({ "v": 3, "builtAt": 1000, "key": "k", "failing": [], "conflict": { "known": false }, "rows": [] });
+    let mut value = json!({ "v": 4, "builtAt": 1000, "key": "k", "failing": [], "conflict": { "known": false }, "rows": [] });
     let object = value.as_object_mut()?;
     for (key, val) in raw.as_object()? {
         if key != "rows" {

@@ -5660,6 +5660,7 @@ dependencies = [
  "ob-proto",
  "pretty_assertions",
  "rstest",
+ "serde_json",
  "tempfile",
  "unicode-width",
 ]
@@ -5921,6 +5922,7 @@ dependencies = [
  "ob-config",
  "ob-daemon-http",
  "ob-daemon-proto",
+ "ob-findings",
  "ob-fs",
  "ob-gh",
  "ob-git",

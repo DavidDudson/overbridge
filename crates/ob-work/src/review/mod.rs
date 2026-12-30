@@ -55,6 +55,7 @@ mod writers_tests;
 use ob_cli::Env;
 use ob_proto::state::{Standing, record_standing};
 use serde_json::Value;
+use std::path::Path;
 
 use crate::{Exit, Io};
 use ob_findings::held::{Held, Read, Which, kept, read_held, toggled, write_held};
@@ -316,8 +317,41 @@ fn toggle(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
     if !write_held(&meta, &ws, &next) {
         return fail(io, &format!("could not write the feedback held for {ws}"));
     }
+    if let Err(why) = record_choices(&meta, &ws, &next, &which, io.now_ms) {
+        return fail(io, &format!("the choice is kept but not recorded: {why}"));
+    }
 
     print(io, &show_text(&next))
+}
+
+/// The findings store's record of what the user chose for each finding `which` names.
+fn record_choices(
+    meta: &Path,
+    ws: &str,
+    held: &Held,
+    which: &Which,
+    now: u64,
+) -> Result<(), String> {
+    let chosen: Vec<(String, bool)> = held
+        .findings
+        .iter()
+        .filter(|found| match which {
+            Which::All => true,
+            Which::Ids(ids) => ids.contains(&found.id),
+        })
+        .map(|found| {
+            let id = writers::finding_id(
+                &found.persona,
+                found.severity.name(),
+                &found.file,
+                found.line,
+            );
+
+            (id, found.keep)
+        })
+        .collect();
+
+    ob_findings::human::record_decisions(meta, ws, now, &chosen)
 }
 
 /// `review plan` with a server to read the work item through.

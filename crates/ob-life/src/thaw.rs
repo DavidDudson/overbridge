@@ -12,6 +12,7 @@ use crate::Ctx;
 use crate::add::{GIT_LIMIT, get_repo, run_hooks, scaffold};
 use crate::args::parse;
 use crate::failure::Failure;
+use crate::notes::recorded;
 use crate::opening::{Opening, log, require_tab};
 use crate::state::{git_hooks, read_workspace, require_ws, with_state, workspace};
 
@@ -298,17 +299,18 @@ pub(crate) fn start_thawed(
 
 /// `overbridge thaw`.
 pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
-    let parsed = parse(words, &["prompt"], &[])?;
+    let parsed = parse(words, &["prompt", "notes"], &[])?;
     let [asked] = parsed.positionals.as_slice() else {
         return Err(Failure::say(USAGE));
     };
     let ws = require_ws(ctx, Some(asked))?;
     let record = read_workspace(ctx, &ws)?;
 
-    thaw(
-        ctx,
-        &ws,
-        &record,
-        parsed.value("prompt").filter(|text| !text.is_empty()),
-    )
+    let prompt = parsed.value("prompt").filter(|text| !text.is_empty());
+    let prompt = match (parsed.value("notes"), prompt) {
+        (Some(notes), Some(prompt)) => Some(recorded(ctx, &ws, notes, prompt)?),
+        (_, prompt) => prompt.map(str::to_owned),
+    };
+
+    thaw(ctx, &ws, &record, prompt.as_deref())
 }

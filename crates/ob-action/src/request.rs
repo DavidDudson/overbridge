@@ -472,6 +472,14 @@ fn head_sha<'a>(args: &'a Map<String, Value>, key: &str) -> Result<&'a str, Refu
 }
 
 /// The text goes after `--` when it starts with a dash.
+/// The review comments to store as findings, a JSON list.
+fn push_notes(args: &Map<String, Value>, line: &mut Vec<String>) -> Result<(), Refusal> {
+    if args.contains_key("notes") {
+        line.extend(["--notes".to_owned(), text(args, "notes")?.to_owned()]);
+    }
+    Ok(())
+}
+
 fn push_typed(args: &Map<String, Value>, line: &mut Vec<String>) -> Result<(), Refusal> {
     let typed = free_text(args, "text")?;
     if typed.starts_with('-') {
@@ -668,8 +676,9 @@ fn top_args(
 }
 
 fn send_args(args: &Map<String, Value>, line: &mut Vec<String>) -> Result<(), Refusal> {
-    only(args, &["workspace", "text"])?;
+    only(args, &["workspace", "text", "notes"])?;
     line.push(word(args, "workspace")?.to_owned());
+    push_notes(args, line)?;
     push_typed(args, line)
 }
 
@@ -927,8 +936,9 @@ fn thread_args(
 }
 
 fn thaw_args(args: &Map<String, Value>, line: &mut Vec<String>) -> Result<(), Refusal> {
-    only(args, &["workspace", "prompt"])?;
+    only(args, &["workspace", "prompt", "notes"])?;
     line.push(word(args, "workspace")?.to_owned());
+    push_notes(args, line)?;
     if args.contains_key("prompt") {
         line.extend(["--prompt".to_owned(), text(args, "prompt")?.to_owned()]);
     }
@@ -1654,9 +1664,17 @@ pub fn from_words(words: &[String]) -> Option<(Action, Map<String, Value>)> {
         (Action::Send, [text]) => {
             args.insert("text".to_owned(), Value::String((*text).to_owned()));
         }
+        (Action::Send, ["--notes", notes, text]) => {
+            args.insert("notes".to_owned(), Value::String((*notes).to_owned()));
+            args.insert("text".to_owned(), Value::String((*text).to_owned()));
+        }
         // a flag in the id's place is another kind of start, which the command reads itself
         (Action::Start, [id, flags @ ..]) if !id.starts_with('-') => {
             args.insert("id".to_owned(), Value::String((*id).to_owned()));
+            prompt_flag(&mut args, flags)?;
+        }
+        (Action::Thaw, ["--notes", notes, flags @ ..]) => {
+            args.insert("notes".to_owned(), Value::String((*notes).to_owned()));
             prompt_flag(&mut args, flags)?;
         }
         (Action::Thaw, flags) => prompt_flag(&mut args, flags)?,
@@ -1885,6 +1903,7 @@ mod tests {
     #[case("rm", json!({"workspace": "w1", "begin": true, "cause": "kill"}), &["rm", "w1", "--begin", "--cause", "kill"])]
     #[case("send", json!({"workspace": "w1", "text": "hello there"}), &["send", "w1", "hello there"])]
     #[case("send", json!({"workspace": "w1", "text": "--force"}), &["send", "w1", "--", "--force"])]
+    #[case("send", json!({"workspace": "w1", "text": "hi", "notes": "[]"}), &["send", "w1", "--notes", "[]", "hi"])]
     #[case("artifact-link", json!({"workspace": "w1", "url": "https://claude.ai/artifact/abcdefgh"}), &["artifacts", "add", "--kind", "link", "--ws", "w1", "https://claude.ai/artifact/abcdefgh"])]
     #[case("proposal-decide", json!({"workspace": "w1", "id": 3, "rev": 2, "verdict": "change", "note": "-shorter"}), &["propose-ui", "decide", "3", "2", "change", "--note", "-shorter", "--ws", "w1"])]
     #[case("start", json!({"repo": "app", "id": "ENG-1"}), &["start", "app", "ENG-1"])]

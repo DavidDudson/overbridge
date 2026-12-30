@@ -78,6 +78,39 @@ fn a_message_lands_in_the_inbox_as_written_with_no_session_running() -> Res<()> 
 }
 
 #[test]
+fn review_comments_are_stored_as_findings_and_the_agent_gets_their_ids() -> Res<()> {
+    let world = world("send")?;
+    let notes = r#"[{"file":"src/a.rs","line":4,"note":"handle the empty case"}]"#;
+    let words = args(&["send", "w3", "--notes", notes, "fix it."]);
+
+    let ran = drive(&world, None, &words, &[])?;
+
+    assert_eq!(ran.code, 0, "{}", ran.err);
+    let held = std::fs::read_to_string(world.root.join(".overbridge/findings/w3.jsonl"))?;
+    let finding: serde_json::Value = serde_json::from_str(held.trim())?;
+    assert_eq!(
+        (
+            text_of(&finding, "source"),
+            text_of(&finding, "file"),
+            finding.get("line").and_then(serde_json::Value::as_u64),
+        ),
+        ("human".to_owned(), "src/a.rs".to_owned(), Some(4))
+    );
+    assert_eq!(
+        inbox(&world.root)?,
+        [(
+            "message".to_owned(),
+            format!(
+                "fix it. Finding ids: (1) {}. Record what became of each with findings dispose.",
+                text_of(&finding, "id")
+            )
+        )]
+    );
+
+    Ok(())
+}
+
+#[test]
 fn a_message_reaches_the_orchestrator_which_has_no_workspace_record() -> Res<()> {
     let world = world("send")?;
 

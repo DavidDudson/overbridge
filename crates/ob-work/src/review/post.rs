@@ -20,6 +20,7 @@ use super::{fail, hold, print, review_value, target, usage};
 use crate::{Exit, Io};
 use ob_findings::drafts::{self, Draft, Drafts};
 use ob_findings::held::{Finding, Held, Read, read_held};
+use ob_findings::human::{Note as Comment, record_notes};
 
 const GH_LIMIT: Duration = Duration::from_secs(30);
 
@@ -615,7 +616,35 @@ pub(super) fn run(env: &Env, approve: bool, args: &[&str], io: &mut Io<'_>, gh: 
 
     match deliver(&send, gh) {
         Err(NotSent(why)) => crate::audited::fail(io, &why),
-        Ok((used, was_folded, mine)) => finish(env, &send, &used, (was_folded, mine), io),
+        Ok((used, was_folded, mine)) => {
+            remember(env, &send, io);
+            finish(env, &send, &used, (was_folded, mine), io)
+        }
+    }
+}
+
+/// Keeps the user's posted comments as findings. The review is sent by now, so a failure only warns.
+fn remember(env: &Env, send: &Outgoing<'_>, io: &mut Io<'_>) {
+    let repo = send.held.slug.rsplit('/').next().map(str::to_owned);
+    let notes: Vec<Comment> = send
+        .drafts
+        .drafts
+        .iter()
+        .map(|draft| Comment {
+            file: draft.file.clone(),
+            line: u64::try_from(draft.line).unwrap_or_default(),
+            body: draft.body.clone(),
+            sha: Some(draft.head.clone()),
+            repo: repo.clone(),
+            pr: u64::try_from(send.held.pr).ok(),
+        })
+        .collect();
+
+    if let Err(why) = record_notes(&env.meta(), send.ws, io.now_ms, &notes) {
+        drop(writeln!(
+            io.err,
+            "overbridge: your comments were not recorded: {why}"
+        ));
     }
 }
 
