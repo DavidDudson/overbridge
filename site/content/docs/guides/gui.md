@@ -31,7 +31,7 @@ The search field above the workspace list, which `/` focuses, filters the list b
 
 ## Settings
 
-The Settings button in the title bar, or Ctrl-, opens Settings. Pick a page on the left, change values and save with Save or Ctrl-S; Discard drops unsaved changes, and a page or the whole screen can be reset to defaults. A value set in `config.yml` is read-only and, with a workspace focused, opens the file at its line. The Check queue page is the first one built.
+The Settings button in the title bar, or Ctrl-, opens Settings. Pick a page on the left, change values and save with Save or Ctrl-S; Discard drops unsaved changes, and a page or the whole screen can be reset to defaults. A value `config.yml` sets for all repos is read-only there and, with a workspace focused, opens the file at its line; a repo can still override it. The Check queue page is the first one built.
 
 Settings for, above the pages, switches between all repos and one repo, with a count of what each repo changes. For one repo only the pages it can override are listed, each value reads Same as global until you change it, and Reset to global removes the override. A global value links to the repos where it differs. If your `bindings.gui` already binds `ctrl-,`, your binding keeps the key until the next major release, and the button still opens Settings.
 

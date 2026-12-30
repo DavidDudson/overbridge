@@ -497,6 +497,7 @@ mod tests {
             Some("diff") => parse::<DiffView>(body),
             Some("held") => parse::<ob_proto::gui::HeldReview>(body),
             Some("pr-threads") => parse::<PrThreads>(body),
+            Some("settings") => parse::<ob_proto::gui::ConfigSettings>(body),
             _ => Err(serde::de::Error::custom("no model for this path")),
         }
     }
@@ -596,6 +597,39 @@ mod tests {
         let replaced = apply(&mut table, On::Action("pending-comment"), &args);
 
         assert_eq!(replaced, ["/view/pr-threads"]);
+    }
+
+    #[test]
+    fn a_repo_save_and_reset_stay_under_that_repo() {
+        let mut table = data::table(Scenario::Demo);
+        let key = "check-queue.heavy-max-parallel";
+        let save = |table: &mut Table, change: Value| {
+            let changes = json!([change]).to_string();
+            apply(
+                table,
+                On::Action("settings-save"),
+                &json!({"changes": changes}),
+            )
+        };
+        let heavy = |table: &Table| {
+            let view: Value = serde_json::from_str(&table["/view/settings"].body).expect("json");
+            let held = view["repos"][0]["settings"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .find(|setting| setting["key"] == key)
+                .map(|setting| setting["value"].clone());
+            (held, view["settings"].clone())
+        };
+        let (_, every) = heavy(&table);
+
+        save(&mut table, json!({"key": key, "repo": "api", "value": 4}));
+        let saved = heavy(&table);
+        save(&mut table, json!({"key": key, "repo": "api"}));
+        let reset = heavy(&table);
+
+        assert_eq!(saved, (Some(json!("4")), every.clone()));
+        assert_eq!(reset, (None, every));
     }
 
     #[test]

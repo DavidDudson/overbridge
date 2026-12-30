@@ -246,6 +246,8 @@ impl SettingsPane {
         registered
             .map(|repo| repo.repo.as_str())
             .chain(overriding.map(|repo| repo.name.as_str()))
+            // the open repo stays listed, so there is always a way back from it
+            .chain(self.scope.as_deref())
             .collect()
     }
 
@@ -374,8 +376,8 @@ impl SettingsPane {
         let edited = self.edits.get(&spelled(repo, setting.key));
         let value = self.value(repo, setting.key);
 
-        // A reset to the default, and a key nothing sets, have nothing to check.
-        if (repo.is_none() && matches!(edited, Some(None)))
+        // A reset to a default not known here, and a key nothing sets, have nothing to check.
+        if (matches!(edited, Some(None)) && (repo.is_none() || value.is_null()))
             || (value.is_null() && (optional || edited.is_none()))
         {
             return None;
@@ -701,10 +703,10 @@ impl SettingsPane {
             return;
         }
         for (target, edit) in sent {
-            if self.edits.get(&target) != Some(&edit) {
-                continue;
+            // a newer edit stays pending, over what this one wrote
+            if self.edits.get(&target) == Some(&edit) {
+                self.edits.remove(&target);
             }
-            self.edits.remove(&target);
             if let Some(model) = self.read.model_mut() {
                 apply(model, &target, edit);
             }
@@ -920,6 +922,46 @@ mod tests {
 
         assert!(!pane.can_save());
         assert_eq!(pane.error_elsewhere(), Some("web".to_owned()));
+    }
+
+    #[test]
+    fn a_repo_stays_listed_after_its_last_override_goes() {
+        let mut pane = repo_pane();
+
+        pane.reset(STALL);
+        let _saved = sent(&mut pane);
+        pane.posted(Ok(()));
+
+        let listed: Vec<_> = pane.scopes().into_iter().map(|scope| scope.repo).collect();
+        assert_eq!(listed, [None, Some("web".to_owned())]);
+    }
+
+    #[test]
+    fn a_reset_for_every_repo_and_for_one_save_together() {
+        let mut pane = repo_pane();
+        pane.show_scope(None);
+        pane.reset(STALL);
+        pane.show_scope(Some("web"));
+
+        pane.reset(STALL);
+
+        assert!(pane.can_save());
+    }
+
+    #[test]
+    fn a_saved_override_is_held_under_a_newer_edit() {
+        let mut pane = repo_pane();
+        pane.type_text(HEAVY, "4");
+        let _sent = sent(&mut pane);
+        pane.type_text(HEAVY, "5");
+        pane.posted(Ok(()));
+
+        pane.reset(HEAVY);
+
+        assert_eq!(
+            sent(&mut pane).as_deref(),
+            Some(r#"[{"key":"check-queue.heavy-max-parallel","repo":"web"}]"#)
+        );
     }
 
     #[test]
