@@ -8,6 +8,8 @@ pub struct JiraAccount {
     pub server: String,
     pub login: String,
     pub auth_type: Option<String>,
+    /// The board `jira init` picked.
+    pub board: Option<u64>,
 }
 
 /// The account in `text`, the jira-cli config read from `file`; none when it names no server.
@@ -28,6 +30,10 @@ pub fn jira_account(text: &str, file: &str) -> Result<Option<JiraAccount>, Confi
         server: server.trim_end_matches('/').to_owned(),
         login: read("login").unwrap_or_default(),
         auth_type: read("auth_type"),
+        board: parsed
+            .get("board")
+            .and_then(|board| board.get("id"))
+            .and_then(crate::Json::as_u64),
     }))
 }
 
@@ -39,7 +45,7 @@ mod tests {
 
     #[test]
     fn reads_the_server_login_and_auth_type() {
-        let text = "server: https://acme.example/\nlogin: me@acme.example\nauth_type: bearer\n";
+        let text = "server: https://acme.example/\nlogin: me@acme.example\nauth_type: bearer\nboard:\n  id: 7\n";
 
         assert_eq!(
             jira_account(text, "c.yml").unwrap(),
@@ -47,6 +53,7 @@ mod tests {
                 server: "https://acme.example".to_owned(),
                 login: "me@acme.example".to_owned(),
                 auth_type: Some("bearer".to_owned()),
+                board: Some(7),
             })
         );
         assert_eq!(jira_account("login: me\n", "c.yml").unwrap(), None);

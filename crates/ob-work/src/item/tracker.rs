@@ -13,7 +13,7 @@ use ob_cli::{Env, GitCli};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use super::pm::{Edit, JiraSync, Proc, Provider, Rest, RouteFile, Settings, set_status};
+use super::pm::{Edit, JiraSync, Proc, Provider, Rest, RouteFile, Settings, fill, set_status};
 
 /// How long a claim whose write failed waits before the next try.
 const RETRY_MS: u64 = 60 * 60 * 1000;
@@ -99,6 +99,8 @@ struct Wanted {
     assign: bool,
     /// The resolved `sync.status` block.
     board: Option<Value>,
+    /// The resolved `sync` block, when it names fields or labels to give a claimed ticket.
+    fill: Option<Value>,
     stage: Option<Stage>,
 }
 
@@ -115,6 +117,8 @@ struct Entry {
     board: Option<Value>,
     /// Whether overbridge added the assignee, so may take it off; none until assignment was tried.
     assigned: Option<bool>,
+    /// The fields and labels were given.
+    filled: bool,
     /// The stage last written.
     stage: Option<Stage>,
     /// The write failed; try again from this time.
@@ -123,8 +127,13 @@ struct Entry {
 
 type Ledger = BTreeMap<String, Entry>;
 
+/// Giving a claimed ticket its fields and labels, apart from the other writes so neither port grows too wide.
+trait Fill {
+    fn fill(&mut self, entry: &Entry, sync: &Value) -> Option<()>;
+}
+
 /// The writes, behind a port; `None` is a failure the implementation has logged.
-trait Effects {
+trait Effects: Fill {
     fn slug(&mut self, entry: &Entry) -> Option<String>;
     /// Assign the user; whether this call added them.
     fn assign(&mut self, entry: &Entry) -> Option<bool>;
@@ -159,10 +168,14 @@ fn apply(entry: &mut Entry, wanted: &Wanted, effects: &mut impl Effects) -> bool
         entry.assigned = effects.assign(entry);
         entry.assigned.is_some()
     };
+    if let Some(sync) = wanted.fill.as_ref().filter(|_| !entry.filled) {
+        entry.filled = effects.fill(entry, sync).is_some();
+    }
+    let filled = wanted.fill.is_none() || entry.filled;
     // a refused assignment must not hold back the status
     let moved = move_status(entry, wanted.stage, effects);
 
-    assigned && moved
+    assigned && filled && moved
 }
 
 /// Write the status of a stage not written yet; false when that failed.
@@ -227,7 +240,7 @@ fn advance(
 
     for item in wanted
         .iter()
-        .filter(|item| item.assign || item.board.is_some())
+        .filter(|item| item.assign || item.board.is_some() || item.fill.is_some())
     {
         let key = format!("{}/{}#{}", item.claim.ws, item.claim.repo, item.id);
         // a claim that moved to another workspace takes what was written for it along
@@ -373,6 +386,9 @@ fn wanted(env: &Env, claim: Claim, top: Option<&Value>) -> Option<Wanted> {
     (!id.is_empty()).then(|| Wanted {
         assign: sync.and_then(|sync| sync.get("assign")) == Some(&Value::Bool(true)),
         board: sync.and_then(|sync| sync.get("status")).cloned(),
+        fill: sync
+            .filter(|sync| sync.get("fields").is_some() || sync.get("labels").is_some())
+            .cloned(),
         stage: stage_of(top, &claim.repo, &claim.branch, claim.pr),
         claim,
         id,
@@ -436,7 +452,7 @@ impl Gh<'_> {
         &mut self,
         entry: &Entry,
         action: &'static str,
-        work: impl FnOnce(&JiraSync<'_>, &str) -> Result<Out, String>,
+        work: impl FnOnce(&JiraSync<'_>, &str, Option<u64>) -> Result<Out, String>,
         done: impl FnOnce(&Out) -> Option<String>,
     ) -> Option<Out> {
         let answer = Rest::load(&|key: &str| std::env::var(key).ok()).and_then(|rest| {
@@ -460,6 +476,7 @@ impl Gh<'_> {
                     routes: &routes,
                 },
                 rest.server(),
+                rest.board(),
             );
 
             if let Some(why) = routes.failed.take() {
@@ -500,10 +517,32 @@ impl Gh<'_> {
     }
 }
 
+impl Fill for Gh<'_> {
+    // config gives a GitHub repo no fields or labels, so this is only ever a Jira ticket
+    fn fill(&mut self, entry: &Entry, sync: &Value) -> Option<()> {
+        self.jira(
+            entry,
+            "fill",
+            |jira, _, board| fill(jira.api, &entry.id, sync, board),
+            |_| Some("filled its blank fields and labels".to_owned()),
+        )
+        .map(|skipped| {
+            for why in skipped {
+                Self::note(entry, Note::idle(("tracker", "fill"), &why), &self.log);
+            }
+        })
+    }
+}
+
 impl Effects for Gh<'_> {
     fn slug(&mut self, entry: &Entry) -> Option<String> {
         if entry.jira {
-            return self.jira(entry, "read", |_, server| Ok(server.to_owned()), |_| None);
+            return self.jira(
+                entry,
+                "read",
+                |_, server, _| Ok(server.to_owned()),
+                |_| None,
+            );
         }
 
         self.with(
@@ -518,7 +557,12 @@ impl Effects for Gh<'_> {
         let claimed = |added: &bool| added.then(|| "a workspace claimed it".to_owned());
 
         if entry.jira {
-            return self.jira(entry, "assign", |jira, _| jira.assign(&entry.id), claimed);
+            return self.jira(
+                entry,
+                "assign",
+                |jira, _, _| jira.assign(&entry.id),
+                claimed,
+            );
         }
         let meta = self.env.meta();
         let now = i64::try_from(self.now_ms).unwrap_or(i64::MAX);
@@ -548,7 +592,12 @@ impl Effects for Gh<'_> {
 
     fn open(&mut self, entry: &Entry) -> Option<bool> {
         if entry.jira {
-            return self.jira(entry, "read", |jira, _| jira.is_open(&entry.id), |_| None);
+            return self.jira(
+                entry,
+                "read",
+                |jira, _, _| jira.is_open(&entry.id),
+                |_| None,
+            );
         }
 
         self.with(
@@ -566,7 +615,7 @@ impl Effects for Gh<'_> {
             return self.jira(
                 entry,
                 "unassign",
-                |jira, _| jira.unassign(&entry.id),
+                |jira, _, _| jira.unassign(&entry.id),
                 released,
             );
         }
@@ -597,7 +646,7 @@ impl Effects for Gh<'_> {
                 .jira(
                     entry,
                     "status",
-                    |jira, _| jira.move_to(&entry.id, option, &later),
+                    |jira, _, _| jira.move_to(&entry.id, option, &later),
                     |moved| moved.then_some(reason),
                 )
                 .map(drop);
@@ -683,6 +732,12 @@ mod tests {
         }
     }
 
+    impl Fill for Fake {
+        fn fill(&mut self, _: &Entry, _: &Value) -> Option<()> {
+            self.call("fill".into(), ())
+        }
+    }
+
     impl Effects for Fake {
         fn slug(&mut self, _: &Entry) -> Option<String> {
             Some("acme/app".to_owned())
@@ -720,6 +775,7 @@ mod tests {
             board: Some(
                 json!({"project": "acme/1", "todo": "Todo", "inProgress": "Doing", "inReview": "Review"}),
             ),
+            fill: None,
             stage,
         }
     }

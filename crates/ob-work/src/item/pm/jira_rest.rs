@@ -21,6 +21,7 @@ pub(crate) struct Rest {
     login: String,
     token: String,
     auth: Auth,
+    board: Option<u64>,
 }
 
 fn config_path(env: &dyn Fn(&str) -> Option<String>) -> Option<PathBuf> {
@@ -87,11 +88,17 @@ impl Rest {
             login: account.login,
             token,
             auth,
+            board: account.board,
         })
     }
 
     pub(crate) fn server(&self) -> &str {
         &self.server
+    }
+
+    /// The board jira-cli is set up with.
+    pub(crate) const fn board(&self) -> Option<u64> {
+        self.board
     }
 
     async fn send(

@@ -29,6 +29,10 @@ project-management:
   #     in-progress: In Progress
   #     in-review: In Review
   #     done: Done
+  #   fields:                            # Jira only: what a blank field takes on a claimed or filed ticket
+  #     customfield_10020: active-sprint # active-sprint: the board's active sprint
+  #     priority: { name: Medium }
+  #   labels: [agent]                    # Jira only: added to a claimed or filed ticket
   # worklist-join: true                  # false: GitHub issues and PRs naming a Jira key are not joined into that ticket; default: true
   # pr-scope: repo                       # repo | owner: also look for the item's open PRs in the owner's other repos; default: repo
 
