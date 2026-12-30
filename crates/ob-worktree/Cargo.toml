@@ -11,9 +11,8 @@ publish.workspace = true
 
 [dependencies]
 ob-fs = { path = "../ob-fs" }
-ob-meter = { path = "../ob-meter" }
+ob-gitrun = { path = "../ob-gitrun" }
 ob-proto = { path = "../ob-proto" }
-ob-spawn = { path = "../ob-spawn" }
 serde.workspace = true
 tempfile.workspace = true
 toml.workspace = true

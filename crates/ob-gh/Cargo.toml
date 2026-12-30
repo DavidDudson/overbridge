@@ -16,6 +16,7 @@ ob-termtext = { path = "../ob-termtext" }
 ob-ids = { path = "../ob-ids" }
 jiff.workspace = true
 ob-fs = { path = "../ob-fs" }
+ob-gitrun = { path = "../ob-gitrun" }
 ob-meter = { path = "../ob-meter" }
 ob-prlist = { path = "../ob-prlist" }
 ob-spawn = { path = "../ob-spawn" }
