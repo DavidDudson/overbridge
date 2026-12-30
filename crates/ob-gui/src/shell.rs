@@ -788,12 +788,23 @@ impl Shell {
             return;
         };
         let line = line.and_then(|number| u32::try_from(number).ok());
+        self.edit_over_diff(workspace, (&path, line), window, cx);
+    }
+
+    /// The editor takes the diff's place, and the diff comes back when it exits.
+    fn edit_over_diff(
+        &mut self,
+        workspace: String,
+        (path, line): (&Path, Option<u32>),
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
         let back = DiffReturn {
             pane: self.placement(&workspace) == Placement::Full,
             full: self.over.full.take().is_some(),
         };
         self.diff_column.close_full(&workspace);
-        if self.start_editor(&workspace, (&path, line), window, cx) {
+        if self.start_editor(&workspace, (path, line), window, cx) {
             self.overlay = Overlay::None;
             self.over.back.insert(workspace, back);
         } else {
@@ -2077,7 +2088,11 @@ impl Shell {
             .lines
             .as_ref()
             .and_then(|lines| u32::try_from(*lines.start()).ok());
-        self.start_editor(ws, (&file, line), window, cx);
+        if self.over.back.contains_key(ws) {
+            self.notice = Some("Close the open editor first".to_owned());
+            return;
+        }
+        self.edit_over_diff(ws.to_owned(), (&file, line), window, cx);
     }
 
     fn toggle_tab(&mut self, tab: Tab, window: &mut Window, cx: &mut Context<'_, Self>) {
