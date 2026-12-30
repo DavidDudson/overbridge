@@ -252,6 +252,8 @@ controls! {
     PERF_TOGGLE_ALL => "perf.toggle-all",
     PERF_RELOAD => "perf.reload",
     PERF_STAGE => "perf.stage",
+    PERF_GRAPH_REPO => "perf.graph-repo",
+    PERF_GRAPH_STAGE => "perf.graph-stage",
     PERF_CHECK_UP => "perf.check-up",
     PERF_CHECK_DOWN => "perf.check-down",
     PERF_CHECK_KILL => "perf.check-kill",
