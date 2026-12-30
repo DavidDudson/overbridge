@@ -95,7 +95,7 @@ pub(crate) fn run(
                     })
                     .unzip();
                 held.seen.extend(ids);
-                held.unfiled.extend(filed);
+                held.comments.extend(filed);
                 all.then_some(count)
             });
             if sent.is_some() {
@@ -104,7 +104,7 @@ pub(crate) fn run(
             Delivered { target, sent }
         })
         .collect();
-    file_unfiled(meta, state, &mut ledger);
+    sync_triage(meta, state, &mut ledger);
     if complete {
         ledger.prs.retain(|key, _| {
             state
@@ -124,20 +124,21 @@ pub(crate) fn run(
     delivered
 }
 
-/// Puts each PR's delivered comments on its triage task; those of a workspace that is away wait in the ledger.
-fn file_unfiled(meta: &Path, state: &State, ledger: &mut CommentLedger) {
+/// Puts each PR's delivered comments on its triage task and keeps what that task holds, outcomes included, so a
+/// removed workspace that comes back gets them again.
+fn sync_triage(meta: &Path, state: &State, ledger: &mut CommentLedger) {
     for (key, held) in &mut ledger.prs {
         let Some(entry) = state.watching.as_ref().and_then(|all| all.get(key)) else {
             continue;
         };
-        if held.unfiled.is_empty() {
+        if held.comments.is_empty() {
             continue;
         }
         let at = format!("{}#{}", entry.slug, entry.pr);
 
-        match file_comments(meta, &entry.ws, &at, &held.unfiled, &SystemPace) {
-            Ok(true) => held.unfiled.clear(),
-            Ok(false) => {}
+        match file_comments(meta, &entry.ws, &at, &held.comments, &SystemPace) {
+            Ok(Some(on_task)) => held.comments = on_task,
+            Ok(None) => {}
             Err(err) => tracing::warn!("watch: {at}: could not file review comments: {err}"),
         }
     }

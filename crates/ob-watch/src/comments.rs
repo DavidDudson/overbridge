@@ -32,8 +32,8 @@ pub struct PrLedger {
     pub from: u64,
     /// Ids of the comments delivered. An edit keeps its id, so it is not delivered again.
     pub seen: BTreeSet<String>,
-    /// Delivered comments not yet on a triage task: the workspace was away.
-    pub unfiled: Vec<TaskComment>,
+    /// The delivered comments as their triage task last held them: it goes with its workspace, these stay.
+    pub comments: Vec<TaskComment>,
 }
 
 /// What the comment pass keeps between ticks.

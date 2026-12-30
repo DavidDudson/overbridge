@@ -186,6 +186,23 @@ pub fn raise(
     Ok(id)
 }
 
+/// A comment kept from a removed list, cut loose from that list's task ids: a pending fix is to be triaged again.
+fn detached(comment: &TaskComment) -> TaskComment {
+    let outcome = match &comment.outcome {
+        Some(CommentOutcome::Fix { .. }) | None => None,
+        Some(CommentOutcome::Met { commit, .. }) => Some(CommentOutcome::Met {
+            task: 0,
+            commit: commit.clone(),
+        }),
+        declined @ Some(CommentOutcome::Declined { .. }) => declined.clone(),
+    };
+
+    TaskComment {
+        outcome,
+        ..comment.clone()
+    }
+}
+
 /// The triage task of `source`, holding `comments`: added when missing, reopened when one of them is new.
 ///
 /// # Errors
@@ -218,13 +235,20 @@ pub fn file_comments(
     let fresh: Vec<TaskComment> = comments
         .iter()
         .filter(|new| task.comments.iter().all(|old| old.id != new.id))
-        .cloned()
+        .map(detached)
         .collect();
 
     if !fresh.is_empty() {
         task.comments.extend(fresh);
-        task.resolution = None;
         task.started_at = None;
+        // a list rebuilt after its workspace was removed owes nothing already answered
+        let answered = held.is_none() && task.comments.iter().all(|one| one.outcome.is_some());
+        task.resolution = answered.then(|| Resolution {
+            result: TaskResult::Done,
+            note: None,
+            at: now.to_owned(),
+            extra: Extra::new(),
+        });
     }
 
     Ok(id)
@@ -251,31 +275,15 @@ pub fn triage(
         .find(|held| held.id == comment)
         .ok_or_else(missing)?;
 
-    match held.outcome {
-        // a fix task given up on can be replaced
-        Some(CommentOutcome::Fix { task })
-            if !find(tasks, task).is_ok_and(|fix| {
-                matches!(
-                    result_of(fix),
-                    Some(TaskResult::Skipped | TaskResult::Obsolete)
-                )
-            }) =>
-        {
-            return Err(Refusal::HasFix {
-                comment: comment.to_owned(),
-                task,
-            });
-        }
-        Some(CommentOutcome::Met { task, .. }) => {
-            return Err(Refusal::HasFix {
-                comment: comment.to_owned(),
-                task,
-            });
-        }
-        _ => {}
+    if let Some(CommentOutcome::Fix { task } | CommentOutcome::Met { task, .. }) = held.outcome {
+        return Err(Refusal::HasFix {
+            comment: comment.to_owned(),
+            task,
+        });
     }
     let (outcome, added) = match verdict {
         Verdict::Decline(reason) => {
+            let reason = reason.replace(char::is_control, " ");
             let reason = reason.trim();
 
             if reason.is_empty() {
@@ -374,7 +382,8 @@ pub fn start(tasks: &mut [Task], id: u64, now: &str) -> Result<(), Refusal> {
     Ok(())
 }
 
-/// `done` on a task that fixes a review comment marks the comment met in `commit`.
+/// `done` on a task that fixes a review comment marks the comment met in `commit`; giving the task up declines the
+/// comment for the note's reason, and any other result leaves it to be fixed.
 ///
 /// # Errors
 /// An unknown id, no note for anything but `done`, `done` with an unmet dependency or an untriaged comment, or a
@@ -414,6 +423,16 @@ pub fn resolve(
         Some(commit) if !is_commit(commit) => return Err(Refusal::BadCommit(commit.to_owned())),
         _ => {}
     }
+    let outcome = match (&result, commit) {
+        (TaskResult::Done, Some(commit)) => CommentOutcome::Met {
+            task: id,
+            commit: commit.to_owned(),
+        },
+        (TaskResult::Skipped | TaskResult::Obsolete, _) => CommentOutcome::Declined {
+            reason: note.unwrap_or_default().replace(char::is_control, " "),
+        },
+        _ => CommentOutcome::Fix { task: id },
+    };
     let task = find_mut(tasks, id)?;
     task.resolution = Some(Resolution {
         result,
@@ -422,13 +441,8 @@ pub fn resolve(
         extra: Extra::new(),
     });
 
-    if let Some(commit) = commit
-        && let Some(outcome) = fixed_by(tasks, id)
-    {
-        *outcome = CommentOutcome::Met {
-            task: id,
-            commit: commit.to_owned(),
-        };
+    if let Some(held) = fixed_by(tasks, id) {
+        *held = outcome;
     }
 
     Ok(())

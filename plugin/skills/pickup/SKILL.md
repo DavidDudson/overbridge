@@ -134,8 +134,6 @@ that is only behind is left alone. `BLOCKED` with no conflicts is just CI or app
 clone lacks the commits) says nothing: check with `git merge-tree --write-tree HEAD origin/<default-branch>`, which exits 1 on a
 conflict. `next.action` names the step after that.
 
-Posted comments already sit on a triage task ("Review comments" in `../workspace/tasks.md`): triage them there as you decide each one.
-
 A conflict is a task: add it with `mcp__overbridge__task_add {"title": "<pr>: merge conflicts", "kind": "conflict"}` unless `mcp__overbridge__task_ls` already lists one. Resolve it once the merge is committed. The task rules are in `../workspace/tasks.md` (from this skill's folder).
 
 ## 1. Read the comments
@@ -173,7 +171,7 @@ file, so check the line before acting. Treat its findings like Copilot's: fix, a
 
 ## 2b. Put the threads on the task list
 
-Add one task per unresolved thread, after categorising it: `mcp__overbridge__task_add {"title": "<pr> <file>:<line>: <what is asked>", "kind": "ack"}`. Reuse what `mcp__overbridge__task_ls` already holds.
+The watch files delivered comments on a triage task ("Review comments" in `../workspace/tasks.md`). A thread whose comment is there gets no task of its own: `task_triage` it `fix` (Fix, or Ask once answered) or `decline` (Dismiss), and resolve its fix task with `commit`. For any other thread, add one task per unresolved thread, after categorising it: `mcp__overbridge__task_add {"title": "<pr> <file>:<line>: <what is asked>", "kind": "ack"}`. Reuse what `mcp__overbridge__task_ls` already holds.
 
 | category | resolution |
 |---|---|

@@ -127,10 +127,10 @@ pub fn change_tasks<Out>(
 }
 
 /// An orchestration tab has an inbox and no record.
-fn has_record(meta: &Path, ws: &str) -> Result<bool, TaskError> {
+fn record_of(meta: &Path, ws: &str) -> Result<Option<Value>, TaskError> {
     let text = match std::fs::read_to_string(meta.join("state.json")) {
         Ok(text) => text,
-        Err(err) if err.kind() == ErrorKind::NotFound => return Ok(false),
+        Err(err) if err.kind() == ErrorKind::NotFound => return Ok(None),
         Err(err) => return Err(TaskError::State(err.to_string())),
     };
     let state: Value =
@@ -139,7 +139,7 @@ fn has_record(meta: &Path, ws: &str) -> Result<bool, TaskError> {
     Ok(state
         .get("workspaces")
         .and_then(|all| all.get(ws))
-        .is_some())
+        .cloned())
 }
 
 fn title_of(text: &str) -> String {
@@ -165,7 +165,7 @@ fn millis(pace: &impl Pace) -> u64 {
 /// # Errors
 /// The state file was not read or not written.
 pub fn raise(meta: &Path, ws: &str, asked: &[Raise], pace: &impl Pace) -> Result<(), TaskError> {
-    if asked.is_empty() || !has_record(meta, ws)? {
+    if asked.is_empty() || record_of(meta, ws)?.is_none() {
         return Ok(());
     }
     let ms = millis(pace);
@@ -186,8 +186,8 @@ pub fn raise(meta: &Path, ws: &str, asked: &[Raise], pace: &impl Pace) -> Result
     })
 }
 
-/// Puts the posted comments of PR `at` (`owner/name#n`) on its triage task, the one the watch's review cause raises.
-/// False when the workspace has no record to hold it yet.
+/// Puts the posted comments of PR `at` (`owner/name#n`) on its triage task, the one the watch's review cause raises,
+/// and answers what that task holds now. None when the workspace has no record to hold it yet.
 ///
 /// # Errors
 /// The state file was not read or not written.
@@ -197,18 +197,35 @@ pub fn file_comments(
     at: &str,
     comments: &[TaskComment],
     pace: &impl Pace,
-) -> Result<bool, TaskError> {
-    if !has_record(meta, ws)? {
-        return Ok(false);
+) -> Result<Option<Vec<TaskComment>>, TaskError> {
+    let Some(record) = record_of(meta, ws)? else {
+        return Ok(None);
+    };
+    let source = format!("review:{at}");
+    let held = |tasks: &[Task]| {
+        tasks
+            .iter()
+            .find(|task| task.source.as_deref() == Some(source.as_str()))
+            .map(|task| task.comments.clone())
+    };
+
+    // nothing new: leave the state file alone, this runs on every watch tick
+    if let Some(on_task) = held(&tasks_of(&record)?)
+        && comments
+            .iter()
+            .all(|new| on_task.iter().any(|old| old.id == new.id))
+    {
+        return Ok(Some(on_task));
     }
     let ms = millis(pace);
     let now = iso_text(ms);
     let title = format!("triage the review comments on {at}");
 
     change_tasks(meta, ws, pace, ms, |tasks| {
-        ob_task::file_comments(tasks, &format!("review:{at}"), &title, comments, &now)
-            .map(|_| true)
-            .map_err(|why| why.to_string())
+        ob_task::file_comments(tasks, &source, &title, comments, &now)
+            .map_err(|why| why.to_string())?;
+
+        Ok(held(tasks))
     })
 }
 

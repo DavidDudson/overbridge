@@ -1,4 +1,5 @@
 use ob_fs::inbox::read;
+use ob_proto::state::CommentOutcome;
 use pretty_assertions::assert_eq;
 use serde_json::{Value, json};
 
@@ -124,6 +125,43 @@ fn comments_wait_for_the_workspace_and_then_share_one_triage_task() {
         tasks(),
         [("review:acme/app#1".to_owned(), vec!["a".to_owned()])]
     );
+}
+
+#[test]
+fn a_revived_workspace_gets_its_outcomes_back() {
+    let meta = tempfile::tempdir().unwrap();
+    let file = meta.path().join("state.json");
+    let fresh = serde_json::to_vec(&state()).unwrap();
+    let rows = rows("2027-01-01T00:00:00Z");
+    let pass = || {
+        run(meta.path(), NOW, &state(), (&rows, true), |_| reply());
+    };
+    std::fs::write(&file, &fresh).unwrap();
+
+    pass();
+    let declined = CommentOutcome::Declined {
+        reason: "intended".into(),
+    };
+    ob_inbox::change_tasks(meta.path(), "low", &SystemPace, 0, |tasks| {
+        tasks[0].comments[0].outcome = Some(declined.clone());
+
+        Ok(())
+    })
+    .unwrap();
+    pass();
+    std::fs::write(&file, &fresh).unwrap();
+    pass();
+
+    let held: serde_json::Value = serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
+    let tasks = ob_inbox::tasks_of(&held["workspaces"]["low"]).unwrap();
+    let got: Vec<_> = tasks
+        .iter()
+        .flat_map(|task| {
+            let done = task.resolution.is_some();
+            task.comments.iter().map(move |one| (one.outcome.clone(), done))
+        })
+        .collect();
+    assert_eq!(got, [(Some(declined), true)]);
 }
 
 #[test]

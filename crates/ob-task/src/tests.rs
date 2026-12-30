@@ -425,6 +425,24 @@ fn a_refused_triage_leaves_the_list_alone(
 }
 
 #[rstest]
+#[case::skipped(TaskResult::Skipped, CommentOutcome::Declined { reason: "why".into() })]
+#[case::obsolete(TaskResult::Obsolete, CommentOutcome::Declined { reason: "why".into() })]
+#[case::failed(TaskResult::Failed, CommentOutcome::Fix { task: 2 })]
+fn an_unfinished_fix_never_leaves_its_comment_met(
+    #[case] result: TaskResult,
+    #[case] want: CommentOutcome,
+) {
+    let mut tasks = triaged();
+    resolve(&mut tasks, 2, TaskResult::Done, (None, Some("1a2b3c4")), "t2").expect("met");
+
+    assert_eq!(
+        resolve(&mut tasks, 2, result, (Some("why"), None), "t3"),
+        Ok(())
+    );
+    assert_eq!(outcomes(&tasks)[0], Some(want));
+}
+
+#[rstest]
 #[case::seen_again("a", false)]
 #[case::new_one("c", true)]
 fn only_a_new_comment_reopens_the_triage_task(#[case] id: &str, #[case] open: bool) {
