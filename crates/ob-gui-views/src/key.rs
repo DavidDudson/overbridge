@@ -60,6 +60,8 @@ impl PerfWindow {
 pub enum ViewKey {
     Sidebar,
     Armadas,
+    /// The log beside the title bar's bell.
+    Milestones,
     Repos,
     /// The workspaces removed lately, read while the screensaver shows.
     Departures,
@@ -165,6 +167,7 @@ impl ViewKey {
         match (head, arg) {
             ("sidebar", None) => Some(Self::Sidebar),
             ("armadas", None) => Some(Self::Armadas),
+            ("milestones", None) => Some(Self::Milestones),
             ("departures", None) => Some(Self::Departures),
             ("repos", None) => Some(Self::Repos),
             ("checkout", Some(repo)) => workspace(repo).map(Self::Checkout),
@@ -212,6 +215,7 @@ impl ViewKey {
         match self {
             Self::Sidebar => "/view/sidebar".to_owned(),
             Self::Armadas => "/view/armadas".to_owned(),
+            Self::Milestones => "/view/milestones".to_owned(),
             Self::Departures => "/view/departures".to_owned(),
             Self::Repos => "/view/repos".to_owned(),
             Self::Checkout(repo) => format!("/view/checkout/{repo}"),
@@ -310,6 +314,7 @@ mod tests {
     #[rstest]
     #[case::sidebar(ViewKey::Sidebar, "/view/sidebar")]
     #[case::armadas(ViewKey::Armadas, "/view/armadas")]
+    #[case::milestones(ViewKey::Milestones, "/view/milestones")]
     #[case::repos(ViewKey::Repos, "/view/repos")]
     #[case::apps(ViewKey::Apps, "/view/apps")]
     #[case::checkout(ViewKey::Checkout("web".to_owned()), "/view/checkout/web")]

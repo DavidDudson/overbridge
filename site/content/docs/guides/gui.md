@@ -229,6 +229,10 @@ The ⋯ menu and the command palette also hold the selected workspace until anot
 
 The bell in the title bar counts what waits on you: agents, pull requests to merge and reviews asked of you. Click it for the list, or press `Alt-Space` to open each in turn. It lights while the list has items and flashes when one arrives.
 
+## Milestones
+
+The signpost button beside the bell opens a timestamped log across workspaces: a pull request of yours opened, merged or approved by a reviewer, and a review asked of you. Click an entry to open its workspace, or the pull request once the workspace is removed. The server records an entry when a refresh of the pull request lists shows the change, so one that comes and goes between two refreshes is missed. It keeps the newest 500, with the pull request's title and no prompt or command text.
+
 ## Held workspaces
 
 A banner above a held workspace's pane says why it is held, what it waits on and what thaws it. Click a wait to open it. The Thaw button reopens it.

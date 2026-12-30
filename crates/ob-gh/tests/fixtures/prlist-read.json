@@ -98,6 +98,7 @@
       "jobs": {"done": 6, "total": 7, "running": 1},
       "branch": "feat/1",
       "base": "main",
+      "approvedBy": [],
       "mergeable": "CONFLICTING",
       "head": "sha1",
       "headPushedAt": "2026-03-10T10:00:10Z"
@@ -129,6 +130,7 @@
       "jobs": {"done": 1, "total": 6, "running": 2},
       "branch": "feat/2",
       "base": "main",
+      "approvedBy": [],
       "mergeable": "MERGEABLE",
       "head": "sha2",
       "headPushedAt": "2026-03-10T09:00:00Z"
@@ -154,6 +156,7 @@
       "jobs": {"done": 1, "total": 1, "running": 0},
       "branch": "feat/3",
       "base": "main",
+      "approvedBy": [],
       "mergeable": "MERGEABLE",
       "head": "sha3",
       "headPushedAt": "2026-03-10T10:00:10Z"
@@ -176,6 +179,7 @@
        }
       ],
       "mergeState": "CLEAN",
+      "approvedBy": [],
       "mergeable": "MERGEABLE",
       "head": "sha4",
       "headPushedAt": "2026-03-09T09:00:00Z"
@@ -257,6 +261,9 @@
       "branch": "feat/11",
       "base": "main",
       "reviewRequested": true,
+      "approvedBy": [
+        "alice"
+      ],
       "mergeable": "MERGEABLE",
       "head": "sha11",
       "headPushedAt": "2026-03-10T10:00:10Z",
@@ -293,6 +300,7 @@
       "branch": "feat/12",
       "base": "main",
       "reviewRequested": true,
+      "approvedBy": [],
       "mergeable": "MERGEABLE",
       "head": "sha12",
       "headPushedAt": "2026-03-10T10:00:10Z"
@@ -323,6 +331,7 @@
       "jobs": {"done": 1, "total": 1, "running": 0},
       "branch": "feat/13",
       "base": "main",
+      "approvedBy": [],
       "mergeable": "MERGEABLE",
       "head": "sha13",
       "headPushedAt": "2026-03-10T10:00:10Z"
@@ -394,6 +403,7 @@
       "jobs": {"done": 0, "total": 1, "running": 1},
       "branch": "feat/31",
       "base": "main",
+      "approvedBy": [],
       "mergeable": "MERGEABLE",
       "head": "sha31",
       "headPushedAt": "2026-03-10T10:00:10Z",
@@ -419,6 +429,7 @@
       "mergeState": "CLEAN",
       "branch": "feat/32",
       "base": "main",
+      "approvedBy": [],
       "mergeable": "MERGEABLE",
       "head": "sha32"
      },
@@ -446,6 +457,7 @@
       "jobs": {"done": 1, "total": 1, "running": 0},
       "branch": "feat/33",
       "base": "main",
+      "approvedBy": [],
       "mergeable": "MERGEABLE",
       "head": "sha33",
       "headPushedAt": "2026-03-10T10:00:10Z",
@@ -598,6 +610,7 @@
       "jobs": {"done": 1, "total": 1, "running": 0},
       "branch": "feat/51",
       "base": "main",
+      "approvedBy": [],
       "mergeable": "MERGEABLE",
       "head": "sha51",
       "headPushedAt": "2026-03-10T10:00:10Z"
@@ -623,6 +636,7 @@
       "jobs": {"done": 1, "total": 1, "running": 0},
       "branch": "feat/52",
       "base": "main",
+      "approvedBy": [],
       "mergeable": "MERGEABLE",
       "head": "sha52",
       "headPushedAt": "2026-03-10T10:00:10Z"
@@ -648,6 +662,7 @@
       "jobs": {"done": 1, "total": 1, "running": 0},
       "branch": "feat/55",
       "base": "main",
+      "approvedBy": [],
       "mergeable": "MERGEABLE",
       "head": "sha55",
       "headPushedAt": "2026-03-10T10:00:10Z"
@@ -674,6 +689,7 @@
       "branch": "feat/56",
       "base": "main",
       "crossRepo": true,
+      "approvedBy": [],
       "queued": true,
       "autoMerge": true,
       "mergeable": "UNKNOWN",
@@ -701,6 +717,7 @@
       "jobs": {"done": 1, "total": 1, "running": 0},
       "branch": "feat/57",
       "base": "main",
+      "approvedBy": [],
       "mergeable": "MERGEABLE",
       "head": "sha57",
       "headPushedAt": "2026-03-10T10:00:10Z"
@@ -726,6 +743,7 @@
       "jobs": {"done": 1, "total": 1, "running": 0},
       "branch": "feat/58",
       "base": "main",
+      "approvedBy": [],
       "mergeable": "MERGEABLE",
       "head": "sha58",
       "headPushedAt": "2026-03-10T10:00:10Z"
@@ -751,6 +769,7 @@
       "jobs": {"done": 1, "total": 1, "running": 0},
       "branch": "feat/59",
       "base": "main",
+      "approvedBy": [],
       "mergeable": "MERGEABLE",
       "head": "sha59",
       "headPushedAt": "2026-03-10T10:00:10Z"
@@ -897,6 +916,7 @@
       "jobs": {"done": 1, "total": 1, "running": 0},
       "branch": "feat/100",
       "base": "main",
+      "approvedBy": [],
       "mergeable": "MERGEABLE",
       "head": "sha100",
       "headPushedAt": "2026-03-10T10:00:10Z"
@@ -922,6 +942,7 @@
       "jobs": {"done": 1, "total": 1, "running": 0},
       "branch": "feat/101",
       "base": "main",
+      "approvedBy": [],
       "mergeable": "MERGEABLE",
       "head": "sha101",
       "headPushedAt": "2026-03-10T10:00:10Z"
@@ -947,6 +968,7 @@
       "jobs": {"done": 1, "total": 1, "running": 0},
       "branch": "feat/102",
       "base": "main",
+      "approvedBy": [],
       "mergeable": "MERGEABLE",
       "head": "sha102",
       "headPushedAt": "2026-03-10T10:00:10Z"
@@ -972,6 +994,7 @@
       "jobs": {"done": 1, "total": 1, "running": 0},
       "branch": "feat/103",
       "base": "main",
+      "approvedBy": [],
       "mergeable": "MERGEABLE",
       "head": "sha103",
       "headPushedAt": "2026-03-10T10:00:10Z"
@@ -997,6 +1020,7 @@
       "jobs": {"done": 1, "total": 1, "running": 0},
       "branch": "feat/104",
       "base": "main",
+      "approvedBy": [],
       "mergeable": "MERGEABLE",
       "head": "sha104",
       "headPushedAt": "2026-03-10T10:00:10Z"
@@ -1022,6 +1046,7 @@
       "jobs": {"done": 1, "total": 1, "running": 0},
       "branch": "feat/105",
       "base": "main",
+      "approvedBy": [],
       "mergeable": "MERGEABLE",
       "head": "sha105",
       "headPushedAt": "2026-03-10T10:00:10Z"
@@ -1047,6 +1072,7 @@
       "jobs": {"done": 1, "total": 1, "running": 0},
       "branch": "feat/106",
       "base": "main",
+      "approvedBy": [],
       "mergeable": "MERGEABLE",
       "head": "sha106",
       "headPushedAt": "2026-03-10T10:00:10Z"
@@ -1072,6 +1098,7 @@
       "jobs": {"done": 1, "total": 1, "running": 0},
       "branch": "feat/107",
       "base": "main",
+      "approvedBy": [],
       "mergeable": "MERGEABLE",
       "head": "sha107",
       "headPushedAt": "2026-03-10T10:00:10Z"
@@ -1097,6 +1124,7 @@
       "jobs": {"done": 1, "total": 1, "running": 0},
       "branch": "feat/108",
       "base": "main",
+      "approvedBy": [],
       "mergeable": "MERGEABLE",
       "head": "sha108",
       "headPushedAt": "2026-03-10T10:00:10Z"
@@ -1122,6 +1150,7 @@
       "jobs": {"done": 1, "total": 1, "running": 0},
       "branch": "feat/109",
       "base": "main",
+      "approvedBy": [],
       "mergeable": "MERGEABLE",
       "head": "sha109",
       "headPushedAt": "2026-03-10T10:00:10Z"
@@ -1147,6 +1176,7 @@
       "jobs": {"done": 1, "total": 1, "running": 0},
       "branch": "feat/110",
       "base": "main",
+      "approvedBy": [],
       "mergeable": "MERGEABLE",
       "head": "sha110",
       "headPushedAt": "2026-03-10T10:00:10Z"
@@ -1172,6 +1202,7 @@
       "jobs": {"done": 1, "total": 1, "running": 0},
       "branch": "feat/111",
       "base": "main",
+      "approvedBy": [],
       "mergeable": "MERGEABLE",
       "head": "sha111",
       "headPushedAt": "2026-03-10T10:00:10Z"
@@ -1197,6 +1228,7 @@
       "jobs": {"done": 1, "total": 1, "running": 0},
       "branch": "feat/112",
       "base": "main",
+      "approvedBy": [],
       "mergeable": "MERGEABLE",
       "head": "sha112",
       "headPushedAt": "2026-03-10T10:00:10Z"
@@ -1222,6 +1254,7 @@
       "jobs": {"done": 1, "total": 1, "running": 0},
       "branch": "feat/113",
       "base": "main",
+      "approvedBy": [],
       "mergeable": "MERGEABLE",
       "head": "sha113",
       "headPushedAt": "2026-03-10T10:00:10Z"
@@ -1247,6 +1280,7 @@
       "jobs": {"done": 1, "total": 1, "running": 0},
       "branch": "feat/114",
       "base": "main",
+      "approvedBy": [],
       "mergeable": "MERGEABLE",
       "head": "sha114",
       "headPushedAt": "2026-03-10T10:00:10Z"
@@ -1272,6 +1306,7 @@
       "jobs": {"done": 1, "total": 1, "running": 0},
       "branch": "feat/115",
       "base": "main",
+      "approvedBy": [],
       "mergeable": "MERGEABLE",
       "head": "sha115",
       "headPushedAt": "2026-03-10T10:00:10Z"
@@ -1297,6 +1332,7 @@
       "jobs": {"done": 1, "total": 1, "running": 0},
       "branch": "feat/116",
       "base": "main",
+      "approvedBy": [],
       "mergeable": "MERGEABLE",
       "head": "sha116",
       "headPushedAt": "2026-03-10T10:00:10Z"
@@ -1405,6 +1441,7 @@
       "jobs": {"done": 1, "total": 1, "running": 0},
       "branch": "feat/71",
       "base": "main",
+      "approvedBy": [],
       "mergeable": "MERGEABLE",
       "head": "sha71",
       "headPushedAt": "2026-03-10T10:00:10Z"
@@ -1430,6 +1467,7 @@
       "jobs": {"done": 1, "total": 1, "running": 0},
       "branch": "feat/72",
       "base": "main",
+      "approvedBy": [],
       "mergeable": "MERGEABLE",
       "head": "sha72",
       "headPushedAt": "2026-03-10T10:00:10Z"
@@ -1455,6 +1493,7 @@
       "jobs": {"done": 1, "total": 1, "running": 0},
       "branch": "feat/73",
       "base": "main",
+      "approvedBy": [],
       "mergeable": "MERGEABLE",
       "head": "sha73",
       "headPushedAt": "2026-03-10T10:00:10Z"
@@ -1480,6 +1519,7 @@
       "jobs": {"done": 1, "total": 1, "running": 0},
       "branch": "feat/74",
       "base": "main",
+      "approvedBy": [],
       "mergeable": "MERGEABLE",
       "head": "sha74",
       "headPushedAt": "2026-03-10T10:00:10Z"
@@ -1505,6 +1545,7 @@
       "jobs": {"done": 1, "total": 1, "running": 0},
       "branch": "feat/75",
       "base": "main",
+      "approvedBy": [],
       "mergeable": "MERGEABLE",
       "head": "sha75",
       "headPushedAt": "2026-03-10T10:00:10Z"
@@ -1632,6 +1673,7 @@
       "jobs": {"done": 1, "total": 1, "running": 0},
       "branch": "feat/91",
       "base": "main",
+      "approvedBy": [],
       "mergeable": "MERGEABLE",
       "head": "sha91",
       "headPushedAt": "2026-03-10T10:00:10Z"
@@ -1700,6 +1742,7 @@
       "jobs": {"done": 1, "total": 1, "running": 0},
       "branch": "feat/95",
       "base": "main",
+      "approvedBy": [],
       "mergeable": "MERGEABLE",
       "head": "sha95",
       "headPushedAt": "2026-03-10T10:00:10Z"

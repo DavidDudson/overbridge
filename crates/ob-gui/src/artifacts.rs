@@ -114,6 +114,7 @@ impl Model {
             }
             ViewKey::Sidebar
             | ViewKey::Armadas
+            | ViewKey::Milestones
             | ViewKey::Apps
             | ViewKey::AppsUsage
             | ViewKey::Components

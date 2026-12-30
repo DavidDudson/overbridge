@@ -439,6 +439,7 @@ pub(super) fn close_menus(this: &mut Shell) {
         top.log = None;
     }
     this.needed.open = false;
+    this.milestones.open = false;
     this.more.menu.open = None;
     this.more.picker.open = None;
 }

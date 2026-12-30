@@ -1662,6 +1662,11 @@ pub fn view_with(
         ("feedback", _) => feedback_view(meta, for_ws()?),
         ("held", _) => held_view(meta, for_ws()?, settings.lists.get("reviews")),
         ("requests", None) => requests_view(meta, probe.now_ms),
+        ("milestones", None) => model(&crate::milestones::milestones(
+            json_file(&meta.join(crate::milestones::FILE))
+                .and_then(|raw| serde_json::from_value(raw).ok())
+                .unwrap_or_default(),
+        )),
         ("releases", None) => releases_view(meta),
         ("departures", None) => departures_view(meta),
         ("automation", arg) => {
