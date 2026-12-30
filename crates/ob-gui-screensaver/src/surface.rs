@@ -132,6 +132,8 @@ pub enum SpriteKey {
     Orbits {
         width: u32,
         height: u32,
+        /// The bits of how far past a whole pixel, across and down, the centre is.
+        part: (u64, u64),
     },
     /// Another bitmap at so many sixteenths of its size.
     Shrunk {

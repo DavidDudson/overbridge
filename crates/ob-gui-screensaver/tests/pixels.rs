@@ -241,14 +241,15 @@ fn both_orbits_are_one_bitmap_dotted_round_the_centre(
     #[case] across: f64,
     #[case] dots: [(i32, i32); 4],
 ) {
+    let mut sprites = Sprites::default();
+    let mut paint = |list: &mut DrawList, across| {
+        let centre = Point::new(across, 175.0);
+        sky::orbits(list, &mut sprites, centre, (width, 360), 0.0);
+    };
+    // a bitmap cached for another part of a pixel must not be reused
+    paint(&mut DrawList::default(), across + 0.5);
     let mut list = DrawList::default();
-    sky::orbits(
-        &mut list,
-        &mut Sprites::default(),
-        Point::new(across, 175.0),
-        (width, 360),
-        0.0,
-    );
+    paint(&mut list, across);
     let mut image = Image::new(width, 360);
     list.render(&mut image);
 

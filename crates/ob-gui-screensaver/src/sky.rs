@@ -107,7 +107,11 @@ pub fn orbits<S: Surface + ?Sized>(
     let middle = ((across * wide).ceil(), (down * high).ceil());
     let (left, top) = (centre.across.floor(), centre.down.floor());
     let part = Point::new(centre.across - left, centre.down - top);
-    let key = SpriteKey::Orbits { width, height };
+    let key = SpriteKey::Orbits {
+        width,
+        height,
+        part: (part.across.to_bits(), part.down.to_bits()),
+    };
     let ring = sprites.orbits_or(key, || dotted((wide, high), middle, part));
     onto.sprite(
         &ring,
