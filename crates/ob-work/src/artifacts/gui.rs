@@ -90,9 +90,7 @@ fn found(artifact: &Artifact, text: Option<String>) -> Found {
             .as_ref()
             .map(|path| path.to_string_lossy().into_owned()),
         at: artifact.at,
-        problems: text
-            .as_ref()
-            .map_or_else(Vec::new, |_| artifact.problems.clone()),
+        problems: artifact.problems.clone(),
         text,
         url: artifact.url.clone(),
     }
@@ -151,6 +149,31 @@ mod tests {
             .and_then(|mut input| input.artifacts.pop())
             .and_then(|one| one.text);
         assert_eq!(one.as_deref(), Some("# A plan"));
+
+        Ok(())
+    }
+
+    #[test]
+    fn a_listed_check_carries_its_places() -> std::io::Result<()> {
+        let root = root_with_a_plan()?;
+        let meta = root.path().join(".overbridge");
+        fs::create_dir_all(meta.join("history"))?;
+        fs::write(
+            meta.join("history/w1.jsonl"),
+            r#"{"kind":"check","at":1000,"repo":"r","command":"tsc","exit":2}"#,
+        )?;
+        fs::create_dir_all(meta.join("check-output/w1"))?;
+        fs::write(
+            meta.join("check-output/w1/1000.json"),
+            r#"{"at":1000,"repo":"r","problems":[{"path":"a.ts","line":3,"message":"bad"}],"lines":[]}"#,
+        )?;
+
+        let paths: Vec<_> = listed(root.path())
+            .into_iter()
+            .flat_map(|one| one.problems)
+            .map(|problem| problem.path)
+            .collect();
+        assert_eq!(paths, ["a.ts"]);
 
         Ok(())
     }

@@ -1979,6 +1979,7 @@ impl Shell {
         if let Some(code) = then.code.as_ref().filter(|_| shown.is_ok())
             && !self.diffs.show_code(&ws, code)
             && then.or_edit
+            && self.controller.workspaces().focused() == Some(ws.as_str())
         {
             self.edit_code(&ws, code, window, cx);
         }

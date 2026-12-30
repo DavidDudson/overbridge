@@ -16,6 +16,10 @@ use serde_json::Map;
 const PROBLEMS: usize = 50;
 /// Last lines kept from one run.
 const LINES: usize = 40;
+/// Longer lines are not searched for a place.
+const LINE_BYTES: usize = 4000;
+/// Folders of dependencies and build output, whose frames are no place of the project's.
+const FOREIGN: [&str; 3] = ["node_modules", ".venv", "target"];
 
 /// rustc and clippy: the message is the heading above.
 static ARROW: LazyLock<Regex> = LazyLock::new(|| js::re(r"^\s*--> (.+?):(\d+):\d+$", ""));
@@ -35,7 +39,7 @@ static ROW: LazyLock<Regex> =
     LazyLock::new(|| js::re(r"^\s+(\d+):\d+\s+(?:error|warning)\s+(.*)$", ""));
 static HEADING: LazyLock<Regex> = LazyLock::new(|| {
     js::re(
-        r"^\s*(?:(?:error|warning)(?:\[\w+\])?:|\w*(?:Error|Exception):)",
+        r"^\s*(?:(?:error|warning)(?:\[\w+\])?:|[\w.]*(?:Error|Exception):)",
         "",
     )
 });
@@ -69,6 +73,12 @@ pub(crate) fn problems_of(
     let mut found = Vec::new();
 
     for (at, line) in lines.iter().enumerate() {
+        if found.len() == PROBLEMS {
+            break;
+        }
+        if line.len() > LINE_BYTES {
+            continue;
+        }
         if HEADING.find(line).is_some() {
             heading = Some(line.trim());
         }
@@ -84,7 +94,7 @@ pub(crate) fn problems_of(
             let after = said.unwrap_or_else(|| {
                 line.get(range.end..)
                     .unwrap_or_default()
-                    .trim_start_matches([':', '-', ' '])
+                    .trim_start_matches([':', '-', ' ', ')', ']'])
                     .to_owned()
             });
             let below = |wanted: &dyn Fn(&str) -> bool| {
@@ -108,7 +118,12 @@ pub(crate) fn problems_of(
 
             Some((resolve(&printed)?, number, message))
         });
-        if let Some(path) = resolve(line.trim()) {
+        // only a line with rows under it can head them, and resolving one reads the disk
+        if lines
+            .get(at.saturating_add(1))
+            .is_some_and(|next| ROW.find(next).is_some())
+            && let Some(path) = resolve(line.trim())
+        {
             file = Some(path);
         } else if line.is_empty() {
             file = None;
@@ -117,7 +132,7 @@ pub(crate) fn problems_of(
             continue;
         };
         let message = redact_message(&strip_control(message.trim()));
-        if found.len() < PROBLEMS && seen.insert((path.clone(), number, message.clone())) {
+        if seen.insert((path.clone(), number, message.clone())) {
             found.push(CheckProblem {
                 path,
                 line: number,
@@ -130,9 +145,8 @@ pub(crate) fn problems_of(
     found
 }
 
-/// `printed` as a path from `root`, when it is a file of that worktree as seen from `cwd` or `root`.
+/// `printed` as a path from the canonical `root`, when it is a file of that worktree as seen from `cwd` or `root`.
 fn in_worktree(root: &Path, cwd: &Path, printed: &str) -> Option<String> {
-    let root = root.canonicalize().ok()?;
     let printed = Path::new(printed);
 
     [cwd.join(printed), root.join(printed)]
@@ -140,25 +154,42 @@ fn in_worktree(root: &Path, cwd: &Path, printed: &str) -> Option<String> {
         .filter_map(|path| path.canonicalize().ok())
         .filter(|path| path.is_file())
         .find_map(|path| {
-            path.strip_prefix(&root)
+            path.strip_prefix(root)
                 .ok()
+                .filter(|inside| {
+                    !inside
+                        .components()
+                        .any(|part| FOREIGN.iter().any(|name| part.as_os_str() == *name))
+                })
                 .map(|inside| inside.to_string_lossy().into_owned())
         })
 }
 
+/// One line without its secrets, still indented as printed.
+fn redacted(line: &str) -> String {
+    let line = strip_control(line);
+    let rest = line.trim_start();
+    let indent = line.strip_suffix(rest).unwrap_or_default();
+
+    format!("{indent}{}", redact_message(rest))
+}
+
 fn last_lines(tail: &str) -> Vec<String> {
     let text = strip_ansi(tail);
-    let mut lines: Vec<String> = text
+    let shown: Vec<&str> = text
         .lines()
-        .rev()
         .map(str::trim_end)
+        .scan(false, |in_key, line| {
+            let hidden = *in_key || line.contains("-----BEGIN ");
+            *in_key = hidden && !line.contains("-----END ");
+            Some((!hidden).then_some(line))
+        })
+        .flatten()
         .filter(|line| !line.is_empty())
-        .take(LINES)
-        .map(|line| redact_message(&strip_control(line)))
         .collect();
-    lines.reverse();
+    let older = shown.len().saturating_sub(LINES);
 
-    lines
+    shown.into_iter().skip(older).map(redacted).collect()
 }
 
 /// The failed run to keep.
@@ -172,7 +203,7 @@ pub(crate) struct Failed<'a> {
     pub tail: &'a str,
 }
 
-/// Write the run's record under `meta` and drop all but the newest of the workspace.
+/// Write the run's record under `meta` and prune the workspace to its newest [`check_output::KEPT`] records.
 ///
 /// # Errors
 ///
@@ -186,7 +217,10 @@ pub(crate) fn keep(meta: &Path, ws: &str, run: &Failed<'_>) -> io::Result<()> {
     let record = CheckOutput {
         at: run.at,
         repo: run.repo.to_owned(),
-        problems: problems_of(output, &|printed| in_worktree(run.root, run.cwd, printed)),
+        problems: run.root.canonicalize().map_or_else(
+            |_| Vec::new(),
+            |root| problems_of(output, &|printed| in_worktree(&root, run.cwd, printed)),
+        ),
         lines: last_lines(run.tail),
         extra: Map::new(),
     };
@@ -277,6 +311,18 @@ mod tests {
         2,
         "ValueError: no"
     )]
+    #[case::python_dotted(
+        "  File \"a.py\", line 2, in f\njson.decoder.JSONDecodeError: empty",
+        "a.py",
+        2,
+        "json.decoder.JSONDecodeError: empty"
+    )]
+    #[case::js_frame(
+        "TypeError: x is undefined\n    at run (src/a.ts:3:5)",
+        "src/a.ts",
+        3,
+        "TypeError: x is undefined"
+    )]
     fn a_tool_s_place_is_read(
         #[case] output: &str,
         #[case] path: &str,
@@ -299,6 +345,8 @@ mod tests {
         let root = tempfile::tempdir()?;
         std::fs::create_dir_all(root.path().join("pkg"))?;
         std::fs::write(root.path().join("pkg/b.ts"), "")?;
+        std::fs::create_dir_all(root.path().join("pkg/node_modules"))?;
+        std::fs::write(root.path().join("pkg/node_modules/c.ts"), "")?;
         let meta = root.path().join("meta");
         let cwd = root.path().join("pkg");
 
@@ -311,19 +359,22 @@ mod tests {
                     repo: "r",
                     root: root.path(),
                     cwd: &cwd,
-                    output: "b.ts(1,1): bad",
-                    tail: "password=hunter2",
+                    output: "node_modules/c.ts:1\nb.ts(1,1): bad",
+                    tail: "password=hunter2\n-----BEGIN KEY-----\nc2VjcmV0\n-----END KEY-----\n    ^^^^",
                 },
             )?;
         }
 
         let text = std::fs::read_to_string(check_output::file(&meta, "w", 21))?;
         let record: CheckOutput = serde_json::from_str(&text)?;
-        assert_eq!(
-            record.problems.first().map(|problem| problem.path.as_str()),
-            Some("pkg/b.ts")
-        );
-        assert!(!text.contains("hunter2"));
+        let places: Vec<_> = record
+            .problems
+            .iter()
+            .map(|one| one.path.as_str())
+            .collect();
+        assert_eq!(places, ["pkg/b.ts"]);
+        assert_eq!(record.lines.last().map(String::as_str), Some("    ^^^^"));
+        assert!(!text.contains("hunter2") && !text.contains("c2VjcmV0"));
         assert!(!check_output::file(&meta, "w", 1).exists());
         Ok(())
     }
