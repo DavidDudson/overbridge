@@ -1,0 +1,7 @@
+description = "The Armada screen on sample data: the divider between the dependency diagram and the item list is dragged, the diagram is maximised and restored, then folded and unfolded."
+width = 1280
+height = 720
+video = "gui-armada-panels-29ddab75.mp4"
+video_sha256 = "29ddab757a6eb8c5f82865d4b5d7a84541481a6212391978e6f8966c76c6e16d"
+poster = "gui-armada-panels-165205e1.png"
+poster_sha256 = "165205e17a2506990a5fc4adc94f53cbf15c7692c7b7d273fd0c20fbec35663f"
