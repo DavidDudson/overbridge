@@ -42,7 +42,7 @@ Full command list: [manual](@/docs/reference/manual.md#armada).
 
 ## Sidebar
 
-On the Armada screen the sidebar lists every armada as a card, in folding sections: Needs you, Running, Paused, Unreadable, Done and Closed. The last two start folded. Click a card to show that armada; right-click it to pause, disband or remove it. Collapsed, the sidebar shows one flag per armada.
+On the Armada screen the sidebar lists every armada as a card, in folding sections: Needs you, Running, Paused, Unreadable, Done and Closed. The last two start folded. Click a card to show that armada; right-click it to pause, disband or remove it. Collapsed, the sidebar shows one flag per open armada.
 
 ## Summary
 

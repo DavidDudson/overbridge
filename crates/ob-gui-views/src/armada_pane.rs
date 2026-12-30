@@ -77,9 +77,8 @@ impl ArmadaStanding {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ArmadaSection {
     pub standing: ArmadaStanding,
-    pub count: usize,
     pub open: bool,
-    /// Every armada of the section; a folded one is not drawn.
+    /// Filled even when the section is folded.
     pub cards: Vec<ArmadaEntry>,
 }
 
@@ -473,14 +472,18 @@ impl ArmadaPane {
     /// Returns whether to redraw.
     pub fn refresh(&mut self, fetch: &dyn Fetch) -> bool {
         let before = self.shown_keys();
+        let unread = self.view.model().is_none();
         let changed = self.view.refresh(fetch, &ViewKey::Armadas);
         // before the first read there is nothing to choose from, so a pick made early stands
-        if changed && self.view.model().is_some() && !self.is_listed() {
+        let listed = self.is_listed();
+        if changed && self.view.model().is_some() && !listed {
             let first = self.armadas().find(|armada| !finished(armada));
             let first = first.or_else(|| self.armadas().next());
             let name = first.map(|armada| armada.name.clone());
             let name = name.or_else(|| self.names().next().map(str::to_owned));
             self.pick(name);
+        }
+        if changed && (unread || !listed) {
             self.reveal_selected();
         }
         // the old pan and zoom would frame a graph whose nodes came or went
@@ -643,7 +646,6 @@ impl ArmadaPane {
 
             (!cards.is_empty()).then(|| ArmadaSection {
                 standing,
-                count: cards.len(),
                 open: self.is_open(standing),
                 cards,
             })
@@ -883,16 +885,21 @@ impl ArmadaPane {
             }
             _other => return KeyOutcome::Ignored,
         };
-        let names: Vec<&str> = self.names().collect();
+        let names: Vec<String> = self
+            .sections()
+            .into_iter()
+            .flatten()
+            .flat_map(|section| section.cards)
+            .map(|card| card.name)
+            .collect();
         let at = names
             .iter()
-            .position(|name| Some(*name) == self.selected.as_deref());
+            .position(|name| Some(name) == self.selected.as_ref());
         let next = at
             .map(|at| crate::lines::step(at, delta, names.len()))
-            .and_then(|to| names.get(to))
-            .map(|name| (*name).to_owned());
-        if next.is_some() {
-            self.pick(next);
+            .and_then(|to| names.get(to));
+        if let Some(next) = next {
+            self.select(next);
         }
 
         KeyOutcome::Consumed
@@ -1037,6 +1044,17 @@ mod tests {
                 section(ArmadaStanding::Unreadable, true, "infra"),
                 section(ArmadaStanding::Done, true, "done"),
             ]
+        );
+        pane.toggle_section(ArmadaStanding::NeedsYou);
+        pane.toggle_section(ArmadaStanding::Done);
+        pane.select("infra");
+        let _outcome = pane.key(&Key {
+            name: "j".to_owned(),
+            modifiers: Modifiers::NONE,
+        });
+        assert_eq!(
+            (pane.selected.as_deref(), shown(&pane)[2].1),
+            (Some("done"), true)
         );
     }
 
@@ -1374,10 +1392,12 @@ mod tests {
         pane.retry("app#2");
         assert_eq!(pane.take_call(), Some(armada_retry_call("night", "app#2")));
 
-        pane.key(&Key {
-            name: "k".to_owned(),
+        let down = Key {
+            name: "j".to_owned(),
             modifiers: Modifiers::NONE,
-        });
+        };
+        pane.key(&down);
+        pane.key(&down);
         pane.toggle_pause();
         let call = pane.take_call();
         assert_eq!((pane.selected(), call), (Some("done"), None));

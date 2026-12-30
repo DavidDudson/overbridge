@@ -145,7 +145,7 @@ pub(crate) fn armadas(
 }
 
 /// A click opens the armada's first workspace in list order.
-fn first_plate(
+fn opening_plate(
     head: &ArmadaHead,
     workspaces: &Workspaces,
     theme: &Theme,
@@ -231,7 +231,7 @@ pub(crate) fn plates(
     let heads: Vec<_> = workspaces
         .armadas()
         .iter()
-        .map(|head| first_plate(head, workspaces, theme, pick, &pointer.armada))
+        .map(|head| opening_plate(head, workspaces, theme, pick, &pointer.armada))
         .collect();
     let rule = (!heads.is_empty()).then(|| div().flex_none().w_full().h(px(1.0)).bg(line));
 

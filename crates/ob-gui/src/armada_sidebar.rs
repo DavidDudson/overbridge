@@ -112,7 +112,7 @@ pub(super) fn body(this: &Shell, cx: &Context<'_, Shell>) -> AnyElement {
             block: standing.title(),
             name: standing.title().to_owned(),
             open: section.open,
-            count: section.count,
+            count: section.cards.len(),
             ringed: false,
             badges: Vec::new(),
             icon: Some(plate_of(standing)),

@@ -1,4 +1,4 @@
-//! The Armada screen: the armadas on the left, the picked one's progress, order and remaining work on the right.
+//! The Armada screen: the picked armada's progress, order and remaining work.
 //! `ArmadaPane` decides what is shown; this only draws it.
 
 use std::rc::Rc;
