@@ -6,5 +6,5 @@ date = 2026-12-30
 [extra]
 group = "added"
 docs = "docs/guides/gui.md"
-media = "demos/gui-agent-browser-stop-2d149cfa.mp4"
+media = "demos/gui-agent-browser-stop-3552c78e.mp4"
 +++
