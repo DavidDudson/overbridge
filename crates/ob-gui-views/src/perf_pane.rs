@@ -833,7 +833,7 @@ impl PerfPane {
             out.extend(
                 found
                     .sites_only
-                    .then(|| "overbridge's own spawns only".to_owned())
+                    .then(|| "only some of overbridge's own spawns".to_owned())
                     .into_iter()
                     .chain(lost)
                     .map(|note| ViewLine::plain(note, Token::InkMuted)),
@@ -1332,7 +1332,7 @@ mod tests {
         assert_eq!(
             shown,
             [
-                "overbridge's own spawns only",
+                "only some of overbridge's own spawns",
                 "3 events lost",
                 "git  status  obd  overbridge  6.5",
                 "rg    agent  agent  1.5",
