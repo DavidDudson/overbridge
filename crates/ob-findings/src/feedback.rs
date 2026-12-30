@@ -38,6 +38,10 @@ pub struct Item {
     pub summary: String,
     /// The reviewer's full text: the problem and what to do about it.
     pub detail: String,
+    /// The category triage gave it, else the one the reviewer stated; empty with neither.
+    pub category: String,
+    /// What triage recommends.
+    pub recommend: Option<String>,
     pub repo: Option<String>,
     /// The commit it was found in.
     pub sha: Option<String>,
@@ -83,6 +87,8 @@ fn item(found: &Resolved) -> Option<Item> {
             .unwrap_or_default(),
         summary: shown("summary"),
         detail: shown("recommendation"),
+        category: owned(record, "triageCategory").unwrap_or_else(|| shown("category")),
+        recommend: owned(record, "recommend"),
         repo: owned(record, "repo"),
         sha: owned(record, "sha"),
         outcome: outcome(found.disposition.as_ref()),

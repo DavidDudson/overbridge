@@ -225,9 +225,10 @@ jobs:
       - run: rustup toolchain install
       - run: just rust-budget --runs 1
 
-  # Linux nix only: the installed packages and the test check, one job each. No Nix cache: the Actions cache rate limit
-  # disables it. fmt and clippy run above. Runs on PRs that touch flake.nix, flake.lock or rust-toolchain.toml, and on
-  # every main push. aarch64-darwin runs nightly. An edit to these jobs alone is first exercised on main.
+  # Linux nix only: the installed packages and the test check. No Nix cache: the Actions cache rate limit disables it. fmt
+  # and clippy run above. Runs on PRs that touch flake.nix, flake.lock or rust-toolchain.toml, and on every main push.
+  # A PR builds the CLI and the window in parallel jobs, without the release optimiser, to stay under 10 min; main builds
+  # the release default package. aarch64-darwin runs nightly. An edit to these jobs alone is first exercised on main.
   nix-linux:
     name: rust / nix ${{ matrix.leg }} (${{ matrix.system }})
     needs: changes
@@ -238,7 +239,9 @@ jobs:
       fail-fast: false
       matrix:
         system: ${{ fromJSON(github.event_name == 'pull_request' && '["x86_64-linux"]' || '["x86_64-linux","aarch64-linux"]') }}
-        leg: ${{ fromJSON(github.event_name == 'pull_request' && '["package"]' || '["package","test"]') }}
+        leg: ${{ fromJSON(github.event_name == 'pull_request' && '["cli","gui"]' || '["package","test"]') }}
+    env:
+      OVERBRIDGE_NIX_FAST: ${{ github.event_name == 'pull_request' && '1' || '' }}
     steps:
       - uses: actions/checkout@v7
       - uses: DeterminateSystems/nix-installer-action@v23
@@ -246,13 +249,20 @@ jobs:
         run: nix build .#checks.${{ matrix.system }}.rust-test --print-build-logs
       - if: matrix.leg == 'package'
         run: nix build .#packages.${{ matrix.system }}.default --print-build-logs
+      # `default` adds the window to `default-cli`, so it is evaluated here and built on main.
+      - if: matrix.leg == 'cli'
+        run: |
+          nix build --impure .#default-cli --no-link --print-build-logs
+          nix eval --impure --raw .#default.drvPath
+      - if: matrix.leg == 'gui'
+        run: nix build --impure .#gui --print-build-logs
       # The package names and the binaries report the Cargo.toml version, never 0.0.0.
       - name: Packages report the source version
-        if: matrix.leg == 'package'
+        if: matrix.leg == 'package' || matrix.leg == 'cli'
         run: |
-          ob=$(nix build .#ob --no-link --print-out-paths)/bin/ob
-          obd=$(nix build .#obd --no-link --print-out-paths)/bin/obd
-          overbridge=$(nix build .#overbridge --no-link --print-out-paths)/bin/overbridge
+          ob=$(nix build --impure .#ob --no-link --print-out-paths)/bin/ob
+          obd=$(nix build --impure .#obd --no-link --print-out-paths)/bin/obd
+          overbridge=$(nix build --impure .#overbridge --no-link --print-out-paths)/bin/overbridge
           nix develop -c just version-check "$ob" "$obd" "$overbridge"
 
   ci-ok:

@@ -8,9 +8,12 @@ use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, TryRecvError, channel}
 use std::thread;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use ob_machine::spawns_record::{Source, fallback_marker, flush_sites, record};
+#[cfg(target_os = "linux")]
+use ob_machine::spawns_record::{Source, record};
+use ob_machine::spawns_record::{fallback_marker, flush_sites};
 
 /// How long a read waits, so the thread sees a stop.
+#[cfg(target_os = "linux")]
 const STOP_CHECK: Duration = Duration::from_millis(500);
 const EVERY: Duration = Duration::from_secs(60);
 

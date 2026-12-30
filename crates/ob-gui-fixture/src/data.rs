@@ -127,7 +127,7 @@ fn load(text: &str) -> Value {
 fn sidebar_with_feedback() -> Value {
     let mut sidebar = load(SIDEBAR);
     if let Some(row) = sidebar.pointer_mut("/workspaces/0") {
-        set(row, "feedback", json!({"open": 1, "settled": 2}));
+        set(row, "feedback", json!({"open": 3, "settled": 2}));
     }
     sidebar
 }
@@ -135,7 +135,7 @@ fn sidebar_with_feedback() -> Value {
 /// The sample findings, on lines the sample diff changes.
 fn feedback() -> Value {
     let mut feedback = load(FEEDBACK);
-    for (index, line) in [21, 23, 19].into_iter().enumerate() {
+    for (index, line) in [21, 23, 19, 20, 22].into_iter().enumerate() {
         if let Some(item) = feedback.pointer_mut(&format!("/items/{index}")) {
             set(item, "file", json!("src/planner/retry.rs"));
             set(item, "line", json!(line));
