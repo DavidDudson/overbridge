@@ -268,6 +268,35 @@ impl Files<'_> {
             .collect()
     }
 
+    /// Each `owners.<name>.hooks` key, so a hook's row can name the owners that differ.
+    fn owner_hooks(&self) -> Vec<SettingEntry> {
+        let hooks: Map<String, Value> = self
+            .raw
+            .get("owners")
+            .and_then(Value::as_object)
+            .into_iter()
+            .flatten()
+            .filter_map(|(name, owner)| {
+                let hooks = owner.get("hooks")?.clone();
+
+                Some((
+                    name.clone(),
+                    Value::Object(Map::from_iter([("hooks".to_owned(), hooks)])),
+                ))
+            })
+            .collect();
+        if hooks.is_empty() {
+            return Vec::new();
+        }
+
+        let owners = Value::Object(Map::from_iter([(
+            "owners".to_owned(),
+            Value::Object(hooks),
+        )]));
+
+        self.listed(None, Some(&owners))
+    }
+
     fn listed(&self, repo: Option<&str>, merged: Option<&Value>) -> Vec<SettingEntry> {
         let mut found = Vec::new();
 
@@ -340,6 +369,7 @@ pub fn read_settings(
     settings.extend(files.other_settings());
     settings.extend(files.queue_defaults(&settings));
     settings.extend(files.hook_defaults(&settings));
+    settings.extend(files.owner_hooks());
 
     Ok(SettingsReport {
         file,

@@ -152,6 +152,29 @@ fn a_hook_switch_is_listed_once(
     Ok(())
 }
 
+#[test]
+fn an_owner_hook_is_listed() -> Fallible {
+    let root = Root::new(
+        "owners:\n  acme:\n    hooks:\n      post-add: direnv allow\n",
+        None,
+    )?;
+
+    let report = read_settings(&root.config(), &Registry::default(), &|_| None)?;
+    let shown: Vec<_> = report
+        .settings
+        .iter()
+        .filter(|entry| entry.key.starts_with("owners."))
+        .map(|entry| (entry.key.as_str(), entry.value.clone(), entry.line))
+        .collect();
+
+    assert_eq!(
+        shown,
+        [("owners.acme.hooks.post-add", json!("direnv allow"), Some(4))]
+    );
+
+    Ok(())
+}
+
 #[rstest]
 #[case::a_command(json!({"key": "defaults.hooks.post-add", "value": "rm -rf ."}))]
 #[case::a_repo_command(json!({"key": "repos.web.hooks.post-pr", "value": "x"}))]

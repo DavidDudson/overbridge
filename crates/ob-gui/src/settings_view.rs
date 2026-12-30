@@ -362,6 +362,10 @@ fn hook(key: &'static str, command: &HookCommand, theme: &Theme, on_act: &OnAct)
         .then(|| said("No command for every repo.".to_owned()));
     let own = (!command.repos.is_empty())
         .then(|| said(format!("Own command in: {}", command.repos.join(", "))));
+    let switched = [("On", &command.on_in), ("Off", &command.off_in)]
+        .into_iter()
+        .filter(|(_, names)| !names.is_empty())
+        .map(|(state, names)| said(format!("{state} in: {}", names.join(", "))));
     let from = command.line.map(|at| {
         div()
             .flex()
@@ -385,6 +389,7 @@ fn hook(key: &'static str, command: &HookCommand, theme: &Theme, on_act: &OnAct)
         .children(none)
         .children(from)
         .children(own)
+        .children(switched)
 }
 
 fn setting(row: &SettingRow, theme: &Theme, on_act: &OnAct) -> Div {
