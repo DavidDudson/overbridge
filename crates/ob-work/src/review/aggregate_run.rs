@@ -121,6 +121,8 @@ fn full_of<'a>(found: &'a Aggregate) -> impl Fn(&str, &str, &str, i64) -> Option
                 summary: &one.summary,
                 detail: &one.detail,
                 suggestion: &one.suggestion,
+                bug: one.bug,
+                proof: &one.proof,
             })
     }
 }

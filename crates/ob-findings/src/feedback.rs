@@ -5,6 +5,7 @@ use std::path::Path;
 use serde_json::Value;
 
 use crate::fields::{Object, at, text};
+use crate::proof;
 use crate::resolve::{Resolved, resolve};
 use crate::store::Store;
 
@@ -86,7 +87,11 @@ fn item(found: &Resolved) -> Option<Item> {
             .and_then(Value::as_u64)
             .unwrap_or_default(),
         summary: shown("summary"),
-        detail: shown("recommendation"),
+        detail: std::iter::once(shown("recommendation"))
+            .chain(proof::of(record))
+            .filter(|part| !part.is_empty())
+            .collect::<Vec<_>>()
+            .join("\n\n"),
         category: owned(record, "triageCategory").unwrap_or_else(|| shown("category")),
         recommend: owned(record, "recommend"),
         repo: owned(record, "repo"),

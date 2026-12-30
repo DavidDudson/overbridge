@@ -2038,13 +2038,13 @@
           },
           {
             "name": "findings_add",
-            "description": "Record a finding the ingest could not see (a review-body comment, an outside-diff nitpick): source, reviewer, file, line, severity, summary and the reviewer's full recommendation text.",
+            "description": "Record a finding the ingest could not see (a review-body comment, an outside-diff nitpick): source, reviewer, file, line, severity, summary and the reviewer's full recommendation text. For a possible bug set bug and proof: the steps or input that trigger it, and what the user sees.",
             "inputSchema": {
               "type": "object",
               "properties": {
                 "items": {
                   "type": "string",
-                  "description": "JSON string: an object or an array of {source, reviewer, file, line, severity, summary, recommendation, sha} [string, e.g. \"{\\\"source\\\":\\\"coderabbit\\\",\\\"reviewer\\\":\\\"coderabbitai[bot]\\\",\\\"file\\\":\\\"src/a.ts\\\",\\\"line\\\":12,\\\"severity\\\":\\\"nit\\\",\\\"summary\\\":\\\"one line\\\",\\\"recommendation\\\":\\\"the full text\\\"}\"]"
+                  "description": "JSON string: an object or an array of {source, reviewer, file, line, severity, summary, recommendation, sha, bug, proof} [string, e.g. \"{\\\"source\\\":\\\"coderabbit\\\",\\\"reviewer\\\":\\\"coderabbitai[bot]\\\",\\\"file\\\":\\\"src/a.ts\\\",\\\"line\\\":12,\\\"severity\\\":\\\"nit\\\",\\\"summary\\\":\\\"one line\\\",\\\"recommendation\\\":\\\"the full text\\\"}\"]"
                 }
               },
               "required": [],

@@ -5,6 +5,7 @@ use ob_termtext::{pad_start, text_width};
 use crate::cluster::party;
 use crate::fields::{number, shown, text, truthy};
 use crate::js;
+use crate::proof;
 use crate::resolve::Resolved;
 use crate::stats::{Row, Stats};
 
@@ -221,8 +222,13 @@ pub(crate) fn render_finding(found: &Resolved, full: bool) -> String {
         shown(record, "summary"),
     );
 
+    let proved = proof::of(record).map(|said| format!("    {}", said.replace('\n', "\n    ")));
+
     if !full {
-        return head;
+        return std::iter::once(head)
+            .chain(proved)
+            .collect::<Vec<_>>()
+            .join("\n");
     }
     let decided = decision.map(|made| {
         format!(
@@ -246,6 +252,7 @@ pub(crate) fn render_finding(found: &Resolved, full: bool) -> String {
     });
 
     std::iter::once(head)
+        .chain(proved)
         .chain(commits)
         .chain(decided)
         .chain(recommendation.split('\n').map(|row| format!("    {row}")))

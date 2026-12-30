@@ -414,3 +414,41 @@ fn an_unwritable_findings_store_leaves_the_earlier_panel_undecided() {
         vec![serde_json::json!("review"), serde_json::json!("review")]
     );
 }
+
+#[test]
+fn a_dropped_duplicate_leaves_its_proof_with_the_finding_kept() {
+    let output = |persona: &str, extra: &str| Output {
+        file: format!("{persona}.json"),
+        text: format!(
+            r#"{{"persona":"{persona}","findings":[{{"severity":"change-requested","category":"failure-paths","file":"a.rs","line":3,"summary":"The empty name is dropped on save","detail":"d"{extra}}}]}}"#
+        ),
+        mtime_ms: None,
+    };
+    let proved = r#","bug":true,"proof":"Save an empty name; nothing is saved""#;
+
+    for (outputs, proof, unproven) in [
+        (
+            vec![output("security", ""), output("code-review", proved)],
+            serde_json::json!("Save an empty name; nothing is saved"),
+            Value::Null,
+        ),
+        (
+            vec![output("security", "")],
+            Value::Null,
+            serde_json::json!(true),
+        ),
+    ] {
+        let made = aggregate(&Input {
+            outputs: &outputs,
+            copilot: "",
+            plan: None,
+            own: true,
+        })
+        .expect("supported");
+        let value = to_value(&made, None, "/scratch/x", true);
+
+        assert_eq!(value["findings"].as_array().map(Vec::len), Some(1));
+        assert_eq!(value["findings"][0]["proof"], proof);
+        assert_eq!(value["findings"][0]["unproven"], unproven);
+    }
+}

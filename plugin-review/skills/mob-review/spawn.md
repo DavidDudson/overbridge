@@ -30,10 +30,12 @@ Give each the same diff context and this exact contract:
 >   "persona": "<persona-name>",
 >   "inScope": true,
 >   "findings": [
->     { "severity": "change-requested|nit|future", "category": "<slug>", "file": "path", "line": 123, "summary": "one sentence", "detail": "why it matters / concrete failure scenario", "suggestion": "concrete fix" }
+>     { "severity": "change-requested|nit|future", "category": "<slug>", "file": "path", "line": 123, "summary": "one sentence", "detail": "why it matters / concrete failure scenario", "suggestion": "concrete fix", "bug": false, "proof": "" }
 >   ]
 > }
 > ```
+> **Proof.** Set `bug` to true when the finding is a possible bug: something a user can trigger and see go wrong. Then set `proof` to exactly how: the steps or input that trigger it, and what the user sees. Leave `proof` empty when you cannot say; the finding is kept and marked unproven, so never drop it or invent steps.
+>
 > **Code references.** Cite code that is not a changed line of this diff as a markdown link to that line on the default branch, line numbers from `origin/main`: read and follow `<MOB>/code-references.md`, and put the links in `detail`/`suggestion`.
 >
 > `line` is the line number in the changed file on the branch (the `+` side of the hunk), never a line number within `diff.patch`.
