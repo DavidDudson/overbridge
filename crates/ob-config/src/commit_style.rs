@@ -35,7 +35,7 @@ impl CommitStyle {
     }
 }
 
-/// Whether `template` is one line, holds `{summary}` and uses no other placeholder than the known four.
+/// Whether `template` is one line without shell expansion characters, holds `{summary}` and uses no other placeholder than the known four.
 pub(crate) fn valid_subject(template: &str) -> bool {
     let mut parts = template.split('{');
     let literal_head = parts.next().is_some_and(|head| !head.contains('}'));
@@ -44,7 +44,7 @@ pub(crate) fn valid_subject(template: &str) -> bool {
             .is_some_and(|(name, tail)| PLACEHOLDERS.contains(&name) && !tail.contains('}'))
     });
 
-    literal_head && known && !template.contains(['\n', '\r']) && template.contains("{summary}")
+    literal_head && known && !template.contains(['\n', '\r', '$', '`', '"', '\'', '\\']) && template.contains("{summary}")
 }
 
 #[cfg(test)]
@@ -63,6 +63,11 @@ mod tests {
             ("{summary} {", false),
             ("} {summary}", false),
             ("{summary}\nmore", false),
+            ("$(touch x) {summary}", false),
+            ("`id` {summary}", false),
+            ("\"{summary}", false),
+            ("'{summary}", false),
+            ("\\{summary}", false),
         ];
         for (template, valid) in cases {
             assert_eq!(valid_subject(template), valid, "{template:?}");

@@ -90,7 +90,7 @@ If there are uncommitted changes:
 
 - Stage explicit file names, not `git add -A`; leave out secrets, build output and captured receipts.
 - Draft the message in the repo's convention ("Commit style" below; else its `CLAUDE.md`, or Conventional Commits by default). Keep the subject ≤ 50 chars (the guard refuses over 72). In the body, explain why, and add `Refs <id>` when there is an item. End it with the session's attribution lines, if any.
-- Commit without asking (when `localReview` is true, `own` is false and the user asked to ship or approved the local review, show the message, PR title and one-line body summary in one question first). Use a HEREDOC. If a pre-commit hook fails, fix the cause and make a **new** commit; never amend. When `preCommit` is set, your commits skip that hook, step 5a runs its tools, and the push runs them again only if the commit changed.
+- Commit without asking (when `localReview` is true, `own` is false and the user asked to ship or approved the local review, show the message, PR title and one-line body summary in one question first). Use a HEREDOC (with `commitSubject` set, the `-m` form under "Commit style"). If a pre-commit hook fails, fix the cause and make a **new** commit; never amend. When `preCommit` is set, your commits skip that hook, step 5a runs its tools, and the push runs them again only if the commit changed.
 
 All changes already committed: skip.
 
@@ -99,8 +99,8 @@ All changes already committed: skip.
 These settings win over the repo's convention, the session's attribution guidance and the rules below. They apply to every commit and PR this run writes.
 
 - `commitSubject`: fill it for each commit subject and the PR title. `{type}` and `{scope}` are the Conventional Commits ones, `{summary}` is yours, and `{id}` is the item of the branch or stack layer you are on (`item.id` from `ship_prepare` run there; on a split, the slice's own item). Leave an empty placeholder out with the punctuation around it. The length limit applies to the filled subject, so shorten the summary, never the id.
-- Pass a filled subject with `git commit -m`, one `-m` for the subject and one for the body, so the guard checks its length.
-- A subject that holds the `{id}` needs no `Refs <id>` line in the body. A closing keyword (`Closes #<id>`) stays.
+- Pass a filled subject with `git commit -m`, one single-quoted `-m` for the subject and one for the body, so nothing expands and the guard checks its length. Write an apostrophe inside it as `'\''`.
+- A subject that holds the `{id}` needs no `Refs <id>` line in the commit body. A closing keyword (`Closes #<id>`) stays, as does the `Refs` line a PR body needs for a slice or an item left open.
 - `attribution: false`: add no attribution line (`Co-Authored-By`, `Generated with` or the like) to any commit or PR body, and remove one a template or draft carries.
 
 ## 4a. Propose changes

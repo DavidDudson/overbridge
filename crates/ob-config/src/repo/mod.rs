@@ -838,7 +838,7 @@ fn commit_style(pred: &mut Problems, settings: &Obj, config: &mut Value) {
             Some(text) => put_in(config, &["agent", "commitSubject"], text.into()),
             None => pred.add(
                 "agent.commit-subject",
-                "expected one line holding {summary}, with no placeholder but {type}, {scope}, {id} and {summary}",
+                "expected one line holding {summary}, without $, backtick, quote or backslash, with no placeholder but {type}, {scope}, {id} and {summary}",
             ),
         }
     }
