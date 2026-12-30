@@ -939,6 +939,7 @@ fn a_retried_removal_starts_the_paused_agent_the_first_one_could_not() -> Res<()
     std::fs::write(&path, state.to_string())?;
 
     let failed = run_next(&world, &deaf, &["rm", "epic", "--workspaces"])?;
+    run_next(&world, &server, &["tick", "epic"])?;
     let before = server.typed().len();
     let retried = run_next(&world, &server, &["rm", "epic", "--workspaces"])?;
 
@@ -953,6 +954,35 @@ fn a_retried_removal_starts_the_paused_agent_the_first_one_could_not() -> Res<()
         failed.err,
         retried.err
     );
+
+    Ok(())
+}
+
+#[test]
+fn a_resume_whose_agent_did_not_start_starts_it_on_the_next_pass() -> Res<()> {
+    let server = server()?;
+    let deaf = FakeObd::serving(&["/session/workspace/w-5/reap"])?;
+    let world = fixture()?;
+    std::fs::write(
+        world.root.join("list.json"),
+        r#"{"repo":"app","items":[{"id":5}]}"#,
+    )?;
+    let list = world.root.join("list.json").to_string_lossy().into_owned();
+    run_next(&world, &server, &["create", "epic", "--file", &list])?;
+    run_next(&world, &server, &["tick", "epic"])?;
+    run_next(&world, &server, &["pause", "epic"])?;
+    run_next(&world, &server, &["tick", "epic"])?;
+    run_next(&world, &server, &["resume", "epic"])?;
+
+    let failed = run_next(&world, &deaf, &["tick", "epic"])?;
+    let before = server.typed().len();
+    let next = run_next(&world, &server, &["tick", "epic"])?;
+
+    let started: Vec<String> = server.typed()[before..]
+        .iter()
+        .map(|(path, _)| path.clone())
+        .collect();
+    assert_eq!(started, ["/agent/ensure/w-5"], "{}{}", failed.err, next.err);
 
     Ok(())
 }
