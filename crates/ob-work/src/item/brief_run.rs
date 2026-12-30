@@ -42,7 +42,9 @@ impl Facts for World<'_> {
             .build()
             .map_err(|why| Refusal(why.to_string()))?;
 
-        runtime.block_on(read_locally(request)).map_err(Refusal)
+        runtime
+            .block_on(read_locally(request))
+            .map_err(|why| Refusal(why.to_string()))
     }
 
     fn branches(&self) -> Vec<String> {

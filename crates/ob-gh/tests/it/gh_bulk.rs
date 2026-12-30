@@ -703,11 +703,11 @@ async fn handlers_answer_400_for_bad_requests_and_count_invalidations() {
         json!({ "touched": 1 })
     );
     assert_eq!(
-        parse_invalidation(Some("bad"), None, None),
+        parse_invalidation(Some("bad"), None, None).map_err(String::from),
         Err("repo must be owner/name".into())
     );
     assert_eq!(
-        parse_invalidation(None, Some("a b"), None),
+        parse_invalidation(None, Some("a b"), None).map_err(String::from),
         Err("ws is not a workspace name".into())
     );
 }

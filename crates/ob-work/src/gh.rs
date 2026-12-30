@@ -9,7 +9,8 @@ use std::sync::Mutex;
 
 use ob_cli::{Env, Git};
 use ob_gh::{
-    ClaimedPr, GhDeps, GhReply, GhRequest, gh_command, parse_reply, pr_diff_locally, read_locally,
+    ClaimedPr, GhDeps, GhFailure, GhReply, GhRequest, gh_command, parse_reply, pr_diff_locally,
+    read_locally,
 };
 use ob_ids::GithubRepo;
 use serde_json::Value;
@@ -70,7 +71,7 @@ impl Deps<'_> {
 }
 
 impl GhDeps for Deps<'_> {
-    async fn ask(&self, req: &GhRequest) -> Result<GhReply, String> {
+    async fn ask(&self, req: &GhRequest) -> Result<GhReply, GhFailure> {
         let served = self
             .server
             .post("/gh/read", &req.to_body())
@@ -188,7 +189,7 @@ pub(crate) fn run(
     };
     let code = match runtime.block_on(gh_command(&words, &deps)) {
         Ok(code) => code,
-        Err(why) => return refuse(io, &why),
+        Err(why) => return refuse(io, &why.to_string()),
     };
     let text = |msg: &Mutex<String>| {
         msg.lock()
