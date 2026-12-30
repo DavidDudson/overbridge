@@ -72,6 +72,7 @@ Workspaces
   overbridge start <repo> --task <slug> --prompt <text>
                                         work with no item yet (a ticket to file, a spike): workspace <slug>
                                         on branch task/<slug>, with an agent that starts with <text>
+  overbridge start <repo> <id> --local-dir     a new workspace that reads guard.local-dirs (yours to run or approve)
   overbridge start <repo> --fix-main           one agent per repo to fix its red default branch
   overbridge start <repo> --stack <id1> <id2>... [--name slug] [--prompt text]
                                         items in dependency order, bottom first: one workspace (<slug>, else

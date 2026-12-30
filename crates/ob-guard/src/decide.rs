@@ -5,9 +5,10 @@ use std::path::{Path, PathBuf};
 use ob_proto::hook;
 
 use crate::config;
+use crate::local_dirs::LocalAccess;
 use crate::orchestrator::{self, OrchCtx};
 use crate::rm_allow;
-use crate::scope::{Vars, is_review, mcp_loaded, repos_of, root_of, workspace_of};
+use crate::scope::{Vars, is_local_dir, is_review, mcp_loaded, repos_of, root_of, workspace_of};
 use crate::tools::{Ctx, GhNudge, NativeMode, Setting, Verdict, check};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -55,6 +56,53 @@ fn check_call_ms(vars: &dyn Vars) -> Option<u64> {
         .and_then(|ms| ms.parse().ok())
 }
 
+/// Why an `AskUserQuestion` that asks to ship is refused here, if it is.
+fn ship_ask(
+    input: &hook::Input,
+    root: &Path,
+    meta: &Path,
+    ws: &str,
+    review: bool,
+) -> Option<&'static str> {
+    (input.tool_name.as_deref() == Some("AskUserQuestion")
+        && !review
+        && crate::ship_ask::applies(root, meta, ws))
+    .then(|| {
+        if crate::ship_ask::needs_review(root, meta, ws) {
+            crate::ship_ask::SHIP_ASK_REASON
+        } else {
+            crate::ship_ask::SHIP_DIRECT_REASON
+        }
+    })
+}
+
+fn local_access(
+    vars: &dyn Vars,
+    home: &Path,
+    dirs: Vec<String>,
+    // the state folder and workspace whose record may grant access; none for a review
+    record: Option<(&Path, &str)>,
+) -> LocalAccess {
+    LocalAccess {
+        granted: !dirs.is_empty() && record.is_some_and(|(meta, ws)| is_local_dir(meta, ws)),
+        dirs,
+        claude_config: claude_config(vars, home),
+    }
+}
+
+fn tab_verdict(input: &hook::Input, vars: &dyn Vars, ctx: &OrchCtx, listed: &[String]) -> Verdict {
+    let config_dir = claude_config(vars, &ctx.home);
+
+    crate::local_dirs::tab_refusal(input, (&ctx.home, &ctx.root), listed, &config_dir)
+        .map_or_else(|| orchestrator::check(input, ctx), Verdict::Block)
+}
+
+fn claude_config(vars: &dyn Vars, home: &Path) -> PathBuf {
+    vars.get("CLAUDE_CONFIG_DIR")
+        .filter(|dir| !dir.is_empty())
+        .map_or_else(|| home.join(".claude"), PathBuf::from)
+}
+
 #[must_use]
 pub fn decide(input: &hook::Input, vars: &dyn Vars, now_ms: u64) -> Decision {
     let none = |verdict| Decision {
@@ -85,7 +133,10 @@ pub fn decide(input: &hook::Input, vars: &dyn Vars, now_ms: u64) -> Decision {
             native_allow,
             native_loaded: mcp_loaded(&meta, tab),
         };
-        let verdict = orchestrator::check(input, &ctx);
+        let listed = cfg
+            .as_ref()
+            .map_or(&[][..], |cfg| cfg.local_dirs.as_slice());
+        let verdict = tab_verdict(input, vars, &ctx, listed);
         let allow_rm = matches!(verdict, Verdict::Allow | Verdict::Advice(_))
             .then(|| safe_rm_target(input, &root, &meta))
             .flatten();
@@ -109,17 +160,14 @@ pub fn decide(input: &hook::Input, vars: &dyn Vars, now_ms: u64) -> Decision {
     let verdict = match config::load(&config_file) {
         Ok(cfg) => {
             let review = is_review(&meta, &ws);
-            let ship_ask = (input.tool_name.as_deref() == Some("AskUserQuestion")
-                && !review
-                && crate::ship_ask::applies(&root, &meta, &ws))
-            .then(|| {
-                if crate::ship_ask::needs_review(&root, &meta, &ws) {
-                    crate::ship_ask::SHIP_ASK_REASON
-                } else {
-                    crate::ship_ask::SHIP_DIRECT_REASON
-                }
-            });
+            let ship_ask = ship_ask(input, &root, &meta, &ws, review);
             let ctx = Ctx {
+                local: local_access(
+                    vars,
+                    &home,
+                    cfg.local_dirs,
+                    (!review).then_some((meta.as_path(), ws.as_str())),
+                ),
                 root,
                 ws: ws.clone(),
                 home,

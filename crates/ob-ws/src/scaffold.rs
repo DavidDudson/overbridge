@@ -50,6 +50,8 @@ pub struct ScaffoldWorkspace<'ws> {
     /// In claim order.
     pub repos: &'ws [String],
     pub admin: bool,
+    /// Started with `--local-dir`.
+    pub local_dir: bool,
 }
 
 const fn hook_warning() -> &'static str {
@@ -156,6 +158,20 @@ fn root_ide(
     Ide::from_env(site.ide_env)
 }
 
+fn local_reads(ws: &ScaffoldWorkspace<'_>, layers: &Result<RootLayers, String>) -> Vec<String> {
+    let dirs = || {
+        let json = layers.as_ref().ok()?.to_json();
+
+        json.pointer("/guard/localDirs")?
+            .as_array()?
+            .iter()
+            .map(|dir| dir.as_str().map(str::to_owned))
+            .collect::<Option<Vec<_>>>()
+    };
+
+    ws.local_dir.then(dirs).flatten().unwrap_or_default()
+}
+
 fn repos_cache(site: &ScaffoldSite<'_>) -> PathBuf {
     site.cache_home
         .filter(|dir| !dir.is_empty())
@@ -204,6 +220,7 @@ fn write_claude_settings(
         scratch: &scratch,
         plugins: &plugins,
         admin: ws.admin,
+        local_reads: &local_reads(ws, layers),
         hooks: &hooks,
         mcp_servers: &mcp_servers,
         bash_timeout_ms: bash_timeout_ms(ws.repos, layers, owner_of),

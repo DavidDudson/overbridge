@@ -18530,7 +18530,7 @@
     "kind": "root",
     "yaml": "guard:\n  read-root-config: 1\n  deny: x\n  wat: 1\n",
     "expect": {
-      "err": "config.yml:\n  guard.wat: unknown key (allowed: read-paths, read-root-config, deny, require-check, require-check-scripts, browser-mcp, lone-poll)\n  guard.read-root-config: expected true or false\n  guard.deny: expected a list of { pattern, reason }"
+      "err": "config.yml:\n  guard.wat: unknown key (allowed: read-paths, read-root-config, local-dirs, deny, require-check, require-check-scripts, browser-mcp, lone-poll)\n  guard.read-root-config: expected true or false\n  guard.deny: expected a list of { pattern, reason }"
     }
   },
   {
@@ -57719,6 +57719,14 @@
     "yaml": "runner-rates:\n  big:\n    vcpus: 0\n",
     "expect": {
       "err": "config.yml:\n  runner-rates.big.usd-per-minute: expected USD per minute, 0 or more\n  runner-rates.big.vcpus: expected a whole number of vCPUs, 1 or more"
+    }
+  },
+  {
+    "name": "guard local-dirs not below home",
+    "kind": "root",
+    "yaml": "guard:\n  local-dirs: [\"~\", /etc]\n",
+    "expect": {
+      "err": "config.yml:\n  guard.local-dirs: expected folders below the home folder, as ~/<folder>"
     }
   },
   {

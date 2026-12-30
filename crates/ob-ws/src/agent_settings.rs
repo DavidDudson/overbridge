@@ -188,6 +188,8 @@ pub struct WorkspaceSettings<'set> {
     pub scratch: &'set Path,
     pub plugins: &'set PluginSettings,
     pub admin: bool,
+    /// The `guard.local-dirs` a local-dir workspace reads unasked; empty for any other.
+    pub local_reads: &'set [String],
     pub hooks: &'set Json,
     /// Enabled without Claude asking.
     pub mcp_servers: &'set [String],
@@ -217,9 +219,14 @@ pub fn workspace_settings(settings: &WorkspaceSettings<'_>) -> String {
     out.insert("plansDirectory".to_owned(), json!(PLANS_DIR));
     let admin: &[&str] = if settings.admin { &ADMIN_ASK } else { &[] };
     let ask = [admin, &MERGE_ASK].concat();
+    let reads = settings
+        .local_reads
+        .iter()
+        .map(|dir| format!("Read({}/**)", dir.trim_end_matches('/')));
+    let allow: Vec<String> = allowed_commands().into_iter().chain(reads).collect();
     out.insert(
         "permissions".to_owned(),
-        json!({ "allow": allowed_commands(), "ask": ask }),
+        json!({ "allow": allow, "ask": ask }),
     );
     out.insert(
         "autoMode".to_owned(),
@@ -421,6 +428,7 @@ mod tests {
             scratch: Path::new("/r/.overbridge/tmp/w1"),
             plugins: &plugins,
             admin: true,
+            local_reads: &["~/notes/".to_owned()],
             hooks: &hooks,
             mcp_servers: &mcp,
             bash_timeout_ms: 1_860_000,
@@ -453,7 +461,8 @@ mod tests {
       "Bash(gh stack push:*)",
       "Bash(gh stack submit:*)",
       "Bash(gh stack sync:*)",
-      "Bash(gh stack rebase:*)"
+      "Bash(gh stack rebase:*)",
+      "Read(~/notes/**)"
     ],
     "ask": [
       "Edit",

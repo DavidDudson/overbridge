@@ -62,6 +62,7 @@ fn ctx_of(ctx_json: &Value, store_dir: &Path) -> Ctx {
         root: text("root").into(),
         ws: text("ws"),
         home: text("home").into(),
+        local: ob_guard::local_dirs::LocalAccess::default(),
         read_paths: strings(extra.and_then(|err| err.get("readPaths"))),
         read_root_config: extra
             .and_then(|err| err.get("readRootConfig"))
