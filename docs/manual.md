@@ -352,7 +352,7 @@ An armada runs an epic or a set of tickets: each item gets a workspace once what
 | `overbridge armada create <name> --file <json> [--mode merge\|pr] [--focus <item>] [--priority <1-99>]` | create |
 | `armada focus <name> [<item>]` | set the item to finish first; no item clears it |
 | `armada priority <name> <1-99>` | order its tickets against other armadas'; lower first, 2 when unset |
-| `armada ls`, `status`, `add`, `drop`, `dep`, `retry`, `pause`, `resume`, `rm`, `tick` | manage |
+| `armada ls`, `status`, `add`, `drop`, `dep`, `retry`, `pause`, `resume`, `rm [--workspaces]`, `tick` | manage. `rm` keeps the workspaces unless `--workspaces` removes those with no unsaved work that you did not icebox |
 | `armada loop <repo>#<id>... [--at-once 1-3]` | run unrelated ready tickets, `--at-once` (default 1) at a time |
 | `armada blocked --on <item> --why <text>` | from a workspace agent: icebox until it can go on |
 
@@ -1275,7 +1275,7 @@ outcome and time. A workspace or PR that still exists is a link. "Load older" re
 
 ### Armada screen
 
-GUI F11, or a click on an armada in the workspace list: each armada's remaining work, progress and dependency order. Pause or resume it, retry a stalled item, and open an item's workspace or PR. `s` or Summary totals the armada's steps, PRs, checks, tokens and time, with a row per ticket; a closed armada stays listed and shows it.
+GUI F11, or a click on an armada in the workspace list: each armada's remaining work, progress and dependency order. Pause or resume it, retry a stalled item, right-click an armada to pause, disband or remove it, and open an item's workspace or PR. `s` or Summary totals the armada's steps, PRs, checks, tokens and time, with a row per ticket; a closed armada stays listed and shows it.
 
 ### Changelog screen
 
@@ -1318,6 +1318,8 @@ The bar turns cyan when mergeable, purple when merged. The least advanced claime
 ### Pull requests
 
 **Reviews** (`F3`) lists your open PRs and those waiting for your review (`tab` switches). PR actions for a workspace are in its More menu.
+
+On a PR's diff there, click a line, or drag or shift-click a range, to write a comment. It is saved in your pending review on GitHub, shows inline as **pending**, and can be edited or discarded. Only you see it until you submit: with **Finish** on a held review, or with the **Submit** buttons under the diff.
 
 `overbridge prs act <action> <owner/repo#n>` does the same. On a stack, ready and auto-off act on every layer, bottom first; merge and auto-merge on the bottom only. `github-orgs: [owner]` in the root config limits both lists.
 

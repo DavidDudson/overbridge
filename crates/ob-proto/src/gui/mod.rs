@@ -2310,6 +2310,9 @@ pub struct InboxRow {
     pub route: Option<InboxRoute>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub read_at_ms: Option<u64>,
+    /// The start of the turn that handled it, where one was running or claimed it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub turn_at: Option<u64>,
     /// Why its sender sent it, where it said.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub why: Option<String>,

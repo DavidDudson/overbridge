@@ -756,7 +756,13 @@
           "required": true
         }
       ],
-      "flags": [],
+      "flags": [
+        {
+          "name": "workspaces",
+          "description": "Also remove its unlanded workspaces; one with unsaved work stays",
+          "type": "boolean"
+        }
+      ],
       "readOnly": false,
       "scope": "orchestrator",
       "tool": "armada_rm",
@@ -764,7 +770,7 @@
         "armada",
         "rm"
       ],
-      "description": "Forget an armada; its workspaces stay."
+      "description": "Forget an armada; its workspaces stay unless workspaces is set."
     },
     {
       "positionals": [

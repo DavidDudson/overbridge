@@ -173,7 +173,7 @@ impl Finish {
         }
     }
 
-    pub(crate) fn lines(&self, review: &HeldReview) -> Vec<ViewLine> {
+    pub(crate) fn lines(&self, review: &HeldReview, pending: usize) -> Vec<ViewLine> {
         let chosen = self.current(review);
         let mut lines = vec![ViewLine::plain(
             format!("Finish {}#{}", clean(&review.slug), review.pr),
@@ -184,6 +184,13 @@ impl Finish {
             lines.push(ViewLine::plain(format!("[{mark}] {label}"), Token::Ink));
         }
         self.status_lines(review, chosen, &mut lines);
+        if pending > 0 && review.held.is_some() && chosen != Some(Choice::Dismiss) {
+            let plural = if pending == 1 { "" } else { "s" };
+            lines.push(ViewLine::plain(
+                format!("{pending} pending comment{plural} will be submitted with this review"),
+                Token::InkBright,
+            ));
+        }
         let mut body = self.body(review);
         let selected = match self.scroll {
             Some(0) => lines.first_mut(),
@@ -391,7 +398,7 @@ mod tests {
 
         assert!(
             finish
-                .lines(&review)
+                .lines(&review, 0)
                 .iter()
                 .any(|line| line.text() == "! app-review-7 has unsaved work")
         );
@@ -412,7 +419,7 @@ mod tests {
 
         assert!(
             finish
-                .lines(&review)
+                .lines(&review, 0)
                 .first()
                 .is_some_and(|line| line.selected)
         );
@@ -427,7 +434,7 @@ mod tests {
 
         assert!(
             finish
-                .lines(&review)
+                .lines(&review, 0)
                 .iter()
                 .any(|line| line.text() == "1 findings will be sent")
         );
@@ -442,7 +449,11 @@ mod tests {
         let review = review("ready", false);
         let mut finish = Finish::default();
         press(&mut finish, &review, &[key]);
-        let lines: Vec<String> = finish.lines(&review).iter().map(ViewLine::text).collect();
+        let lines: Vec<String> = finish
+            .lines(&review, 0)
+            .iter()
+            .map(ViewLine::text)
+            .collect();
 
         assert!(lines.iter().any(|line| line == want), "{lines:?}");
     }

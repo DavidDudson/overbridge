@@ -8,7 +8,8 @@ use gpui::{
 use gpui::{IntoElement, ParentElement as _, SharedString, Styled as _, div, px, rgb};
 use gpui_component::{Icon, Sizable as _};
 use ob_gui_api::control_ids::{
-    ARMADA_HEAD, ARMADA_PAUSE, ARMADA_RESUME, WORKSPACE_GROUP_FOLD, WORKSPACE_OPEN,
+    ARMADA_DISBAND, ARMADA_HEAD, ARMADA_PAUSE, ARMADA_REMOVE, ARMADA_RESUME, WORKSPACE_GROUP_FOLD,
+    WORKSPACE_OPEN,
 };
 use ob_gui_api::metrics::{radius, size, space, text};
 use ob_gui_api::{Action, ArmadaHead, Card, Row, Theme, Token, Workspaces};
@@ -17,7 +18,7 @@ use ob_state::{Group, REVIEWS};
 
 use crate::actions;
 use crate::armada_view;
-use crate::armadas;
+use crate::armadas::{self, Ending};
 use crate::card_menu::{choices, pull_request, silence};
 use crate::click_log::Press as _;
 use crate::controls::clickable::Clickable as _;
@@ -37,6 +38,17 @@ type Toggle = Rc<dyn Fn(&str, &mut Window, &mut App)>;
 pub(crate) type Hover = Rc<dyn Fn(&str, bool, &mut Window, &mut App)>;
 type Choose = Rc<dyn Fn(&str, Action, &mut Window, &mut App)>;
 type PauseArmada = Rc<dyn Fn(&str, bool, &mut Window, &mut App)>;
+type EndArmada = Rc<dyn Fn(&str, Ending, &mut Window, &mut App)>;
+
+/// What an armada's menu does.
+#[derive(Clone)]
+pub(crate) struct ArmadaHands {
+    /// `true` pauses the armada, `false` resumes it.
+    pub(crate) pause: PauseArmada,
+    /// Asks before it ends the armada.
+    pub(crate) end: EndArmada,
+    pub(crate) server: Server,
+}
 type Listed = Rc<dyn Fn(&str, u64) -> bool>;
 type Open = Rc<dyn Fn(&str, &mut Window, &mut App)>;
 
@@ -50,8 +62,7 @@ pub(crate) struct Pointer {
     pub(crate) choose: Choose,
     /// Silences the PR of a review workspace.
     pub(crate) silence: Open,
-    /// `true` pauses the armada, `false` resumes it.
-    pub(crate) pause_armada: PauseArmada,
+    pub(crate) armada: ArmadaHands,
     pub(crate) listed: Listed,
     pub(crate) server: Server,
 }
@@ -89,21 +100,41 @@ fn menu(card: &Card, pointer: &Pointer) -> Vec<Entry> {
     entries
 }
 
-fn armada_menu(head: &ArmadaHead, pointer: &Pointer) -> Vec<Entry> {
+pub(crate) fn armada_menu(head: &ArmadaHead, hands: &ArmadaHands) -> Vec<Entry> {
     let mut entries = vec![Entry::Header(SharedString::from(head.name.clone()))];
+    let reachable = |item: Item| {
+        if hands.server == Server::Disconnected {
+            item.disabled(actions::DOWN)
+        } else {
+            item
+        }
+    };
 
     if let Some((label, pause)) = armadas::pause_entry(head) {
-        let choose = Rc::clone(&pointer.pause_armada);
+        let choose = Rc::clone(&hands.pause);
         let name = head.name.clone();
         let item = Item::new(label).on_press(
             if pause { ARMADA_PAUSE } else { ARMADA_RESUME },
             move |window, cx| choose(&name, pause, window, cx),
         );
-        entries.push(Entry::Item(if pointer.server == Server::Disconnected {
-            item.disabled(actions::DOWN)
-        } else {
-            item
-        }));
+        entries.push(Entry::Item(reachable(item)));
+        entries.push(Entry::Separator);
+    }
+
+    for (label, control, ending) in [
+        ("Disband\u{2026}", ARMADA_DISBAND, Ending::Disband),
+        ("Remove\u{2026}", ARMADA_REMOVE, Ending::Remove),
+    ] {
+        let choose = Rc::clone(&hands.end);
+        let name = head.name.clone();
+        let item = Item::new(label).on_press(control, move |window, cx| {
+            choose(&name, ending, window, cx);
+        });
+        let item = match ending {
+            Ending::Disband => item,
+            Ending::Remove => item.destructive(),
+        };
+        entries.push(Entry::Item(reachable(item)));
     }
 
     entries
@@ -317,7 +348,8 @@ pub(crate) fn list(
                 let row = ring(face, selected && keyboard, theme).flex_none();
                 let id = SharedString::from(format!("armada-menu-{}", head.name));
 
-                ContextMenu::new(id, row, armada_menu(head, pointer), theme).into_any_element()
+                ContextMenu::new(id, row, armada_menu(head, &pointer.armada), theme)
+                    .into_any_element()
             }
             Row::Head {
                 block,

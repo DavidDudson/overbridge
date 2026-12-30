@@ -101,4 +101,11 @@ From the next major release a pause also stops the work in flight. Set `OVERBRID
 
 The GUI offers Pause and Resume in the menu of an armada's head in the workspace list, in the palette and on the Armada screen. A workspace the pause froze reads "armada paused".
 
+## Disband or remove
+
+Right-click an armada's head, its flag in the collapsed sidebar or its line on the Armada screen. Both choices ask first.
+
+- **Disband** drops the grouping and keeps the workspaces (`overbridge armada rm <name>`). Paused or blocked ones carry on.
+- **Remove** also removes its unlanded workspaces (`overbridge armada rm <name> --workspaces`). One with uncommitted or unpushed work, one you iceboxed or blocked yourself, and admin and review workspaces stay, and pull requests stay open.
+
 No pause only holds new starts: an armada left unpaused keeps starting unblocked items.
