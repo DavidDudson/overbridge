@@ -41,7 +41,14 @@ fn label(card: &Card, attaching: bool) -> String {
 
     match card.group.as_deref().and_then(Group::from_key) {
         _ if attaching => format!("{title}: attaching to agent\u{2026}"),
-        Some(group) => format!("{title}: {}", group.label()),
+        Some(group) => format!(
+            "{title}: {}",
+            card.face
+                .state_look
+                .label
+                .as_deref()
+                .unwrap_or_else(|| group.label())
+        ),
         None => title,
     }
 }
@@ -56,11 +63,13 @@ fn plate(
     let name = card.ws.clone();
     let pick = Rc::clone(pick);
     let state = if standing.removing {
-        StatePlate::new(theme, CardLook::removing(card).plate())
+        CardLook::removing(card).state_plate(theme)
     } else if standing.attaching {
-        StatePlate::new(theme, CardLook::attaching(card).plate()).icon(Lucide::Ellipsis)
+        CardLook::attaching(card)
+            .state_plate(theme)
+            .icon(Lucide::Ellipsis)
     } else {
-        StatePlate::new(theme, CardLook::of(card).plate())
+        CardLook::of(card).state_plate(theme)
     };
     let shown = card.ws.clone();
     let face = div()
@@ -83,6 +92,7 @@ fn plate(
 /// A click opens the state's first workspace in list order.
 fn count(block: &str, badge: &Badge, theme: &Theme, pick: &Pick) -> impl IntoElement {
     let state = PlateState::of(badge.group);
+    let state_ink = badge.ink();
     let key = badge.group.key();
     let pick = Rc::clone(pick);
     let first = badge.names.first().cloned().unwrap_or_default();
@@ -100,7 +110,7 @@ fn count(block: &str, badge: &Badge, theme: &Theme, pick: &Pick) -> impl IntoEle
         .child(
             div()
                 .debug_selector(move || format!("rail-{key}-icon"))
-                .child(StateGlyph::new(state.glyph(), ink(theme, state.ink()))),
+                .child(StateGlyph::new(state.glyph(), ink(theme, state_ink))),
         )
         .child(
             count_badge(badge.names.len())
@@ -113,7 +123,7 @@ fn count(block: &str, badge: &Badge, theme: &Theme, pick: &Pick) -> impl IntoEle
 
     Tooltip::new(
         SharedString::from(format!("rail-badge-{block}-{}", badge.group.key())),
-        format!("{}: {}", badge.group.label(), badge.names.join(", ")),
+        format!("{}: {}", badge.label(), badge.names.join(", ")),
         face,
         theme,
     )
@@ -184,6 +194,7 @@ fn armada_plate(
         .rounded(px(f32::from(radius::CONTROL)))
         .child(
             StatePlate::new(theme, armadas::worst(head, cards))
+                .recolored(theme, armadas::worst_ink(head, cards))
                 .icon(Lucide::Flag)
                 .numbered(theme, None, lit),
         );

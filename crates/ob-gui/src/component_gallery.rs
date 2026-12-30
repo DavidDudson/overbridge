@@ -14,7 +14,7 @@ use ob_gui_api::control_ids::GALLERY;
 use ob_gui_api::metrics::size;
 use ob_gui_api::{
     Action, Activity, Card, ContextUse, Face, Key, Modifiers, Pane as _, Priority, Progress, Size,
-    Theme, Token,
+    StateLook, Theme, Token,
 };
 use ob_gui_diff::{FindingSeverity, Findings, HeldMark};
 use ob_gui_diff_gpui::DiffPane;
@@ -571,6 +571,7 @@ fn block_heads(theme: &Theme) -> Vec<AnyElement> {
     let shown = |block, open, ringed, badges| {
         let head = Head {
             icon: None,
+            ink: None,
             block,
             name: block_name(block),
             open,
@@ -592,10 +593,12 @@ fn block_heads(theme: &Theme) -> Vec<AnyElement> {
         vec![
             Badge {
                 group: SidebarGroup::BurningTokens,
+                look: StateLook::default(),
                 names: vec!["ws1".to_owned(), "ws2".to_owned()],
             },
             Badge {
                 group: SidebarGroup::WaitingOnOthers,
+                look: StateLook::default(),
                 names: vec!["ws3".to_owned()],
             },
         ]

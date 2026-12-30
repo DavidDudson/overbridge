@@ -1,0 +1,37 @@
+# The clicks of demos/gui-card-states.sh, in window pixels at 1280x720.
+wait 1500
+key ctrl+comma
+wait 1500
+move 450 500
+scroll 30
+wait 1000
+move 415 601
+click
+wait 2500
+# name and recolour the second state
+move 738 499
+click
+wait 600
+key shift+y
+wait 120
+key o
+wait 120
+key u
+wait 120
+key r
+wait 120
+key space
+wait 120
+key m
+wait 120
+key o
+wait 120
+key v
+wait 120
+key e
+wait 1500
+move 677 533
+click
+wait 2000
+key ctrl+s
+wait 4000

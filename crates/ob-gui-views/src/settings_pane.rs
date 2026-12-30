@@ -2,13 +2,16 @@
 
 use std::collections::BTreeMap;
 
+use ob_gui_api::Query;
 use ob_proto::gui::{ConfigSetting, ConfigSettings, ConfigSource, RegisteredRepo};
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 
 use crate::call::ActionCall;
 use crate::fetch::Fetch;
 use crate::key::{ViewKey, plain};
-use crate::settings_pages::{Control, FIRST_PAGE, Page, REPOS_PAGE, SETTINGS_PAGES, Setting};
+use crate::settings_pages::{
+    Control, FIRST_PAGE, Page, REPOS_PAGE, SETTINGS_PAGES, STATE_ROWS, Setting,
+};
 use crate::settings_repos::{Duplicate, RepoEdits, RepoRow};
 use crate::slot::Slot;
 
@@ -92,6 +95,75 @@ pub struct DocLine {
     pub line: Option<u32>,
 }
 
+/// What `state.rows` changes of one row.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct StateOverride {
+    pub label: Option<String>,
+    pub color: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StatePart {
+    Label,
+    Color,
+}
+
+impl StatePart {
+    const fn field(self) -> &'static str {
+        match self {
+            Self::Label => "label",
+            Self::Color => "color",
+        }
+    }
+}
+
+fn names_row(entry: &Value, row: &str) -> bool {
+    entry.get("key").and_then(Value::as_str) == Some(row)
+}
+
+/// `entries` with `change` made to the one naming `row`; an entry left naming only its row is dropped.
+fn with_row(
+    mut entries: Vec<Value>,
+    row: &str,
+    change: impl FnOnce(&mut Map<String, Value>),
+) -> Vec<Value> {
+    let at = entries
+        .iter()
+        .position(|entry| names_row(entry, row))
+        .unwrap_or(entries.len());
+    let mut fields = entries
+        .get(at)
+        .and_then(|entry| entry.as_object().cloned())
+        .unwrap_or_default();
+    fields.insert("key".to_owned(), Value::from(row));
+    change(&mut fields);
+    let kept = (fields.len() > 1).then(|| Value::Object(fields));
+    let end = entries.len().min(at.saturating_add(1));
+    entries.splice(at..end, kept);
+
+    entries
+}
+
+/// Folds every entry naming `row` into the first, a later field winning, as the server applies them.
+fn merged(entries: Vec<Value>, row: &str) -> Vec<Value> {
+    let fields: Map<String, Value> = entries
+        .iter()
+        .filter(|entry| names_row(entry, row))
+        .filter_map(Value::as_object)
+        .flat_map(Map::clone)
+        .collect();
+    let Some(at) = entries.iter().position(|entry| names_row(entry, row)) else {
+        return entries;
+    };
+    let mut kept: Vec<Value> = entries
+        .into_iter()
+        .filter(|entry| !names_row(entry, row))
+        .collect();
+    kept.insert(at, Value::Object(fields));
+
+    kept
+}
+
 fn text_of(value: &Value) -> String {
     match value {
         Value::Null => String::new(),
@@ -128,6 +200,8 @@ type Edit = Option<Value>;
 pub struct SettingsPane {
     read: Slot<ConfigSettings>,
     page: &'static str,
+    typed: String,
+    query: Query,
     edits: BTreeMap<String, Edit>,
     sending: Option<Sent>,
     call: Option<ActionCall>,
@@ -163,6 +237,8 @@ impl Default for SettingsPane {
         Self {
             read: Slot::default(),
             page: FIRST_PAGE,
+            typed: String::new(),
+            query: Query::default(),
             edits: BTreeMap::new(),
             sending: None,
             call: None,
@@ -212,7 +288,28 @@ impl SettingsPane {
     pub fn show(&mut self, id: &str) {
         if let Some(page) = SETTINGS_PAGES.iter().find(|page| page.id == id) {
             self.page = page.id;
+            self.find("");
         }
+    }
+
+    pub fn find(&mut self, typed: &str) {
+        typed.clone_into(&mut self.typed);
+        self.query = Query::new(typed);
+    }
+
+    #[must_use]
+    pub fn typed(&self) -> &str {
+        &self.typed
+    }
+
+    #[must_use]
+    pub const fn query(&self) -> &Query {
+        &self.query
+    }
+
+    #[must_use]
+    pub const fn searching(&self) -> bool {
+        !self.query.is_empty()
     }
 
     /// `config.yml` may spell a `defaults.` key without that prefix.
@@ -323,6 +420,7 @@ impl SettingsPane {
                     | Control::Radio(_)
                     | Control::Text
                     | Control::List
+                    | Control::States
                     | Control::Hook { .. } => None,
                 };
 
@@ -351,12 +449,19 @@ impl SettingsPane {
         }
     }
 
-    /// The open page's rows. A key the report lacks has none.
+    /// The open page's rows, or during a search the matches from every page. A key the report lacks has none.
     #[must_use]
     pub fn rows(&self) -> Vec<SettingRow> {
-        self.page()
-            .settings
+        let open = self.page().id;
+
+        SETTINGS_PAGES
             .iter()
+            .filter(|page| self.searching() || page.id == open)
+            .flat_map(|page| page.settings)
+            .filter(|setting| {
+                self.query
+                    .finds(&[setting.title, setting.key, setting.detail])
+            })
             .filter_map(|setting| {
                 let entry = self.entry(setting.key)?;
                 let origin = Origin::of(entry);
@@ -380,7 +485,8 @@ impl SettingsPane {
                         | Control::Segmented(_)
                         | Control::Radio(_)
                         | Control::Text
-                        | Control::List => None,
+                        | Control::List
+                        | Control::States => None,
                     },
                 })
             })
@@ -457,6 +563,62 @@ impl SettingsPane {
 
     pub fn reset(&mut self, key: &str) {
         self.put(key, None);
+    }
+
+    fn state_rows(&self) -> Vec<Value> {
+        self.value(STATE_ROWS)
+            .as_array()
+            .cloned()
+            .unwrap_or_default()
+    }
+
+    #[must_use]
+    pub fn state_override(&self, row: &str) -> StateOverride {
+        let rows = merged(self.state_rows(), row);
+        let entry = rows.iter().find(|entry| names_row(entry, row));
+        let field = |part: StatePart| {
+            entry
+                .and_then(|entry| entry.get(part.field()))
+                .and_then(Value::as_str)
+                .map(ToOwned::to_owned)
+        };
+
+        StateOverride {
+            label: field(StatePart::Label),
+            color: field(StatePart::Color),
+        }
+    }
+
+    /// Sets one part of a card state's row; None or empty goes back to the default.
+    pub fn set_state(&mut self, row: &str, part: StatePart, value: Option<&str>) {
+        let value = value.filter(|value| !value.is_empty());
+
+        self.put_state(row, |fields| match value {
+            Some(value) => {
+                fields.insert(part.field().to_owned(), Value::from(value));
+            }
+            None => {
+                fields.remove(part.field());
+            }
+        });
+    }
+
+    pub fn reset_state(&mut self, row: &str) {
+        self.put_state(row, |fields| {
+            fields.remove(StatePart::Label.field());
+            fields.remove(StatePart::Color.field());
+        });
+    }
+
+    fn put_state(&mut self, row: &str, change: impl FnOnce(&mut Map<String, Value>)) {
+        let rows = with_row(merged(self.state_rows(), row), row, change);
+        let app = self
+            .entry(STATE_ROWS)
+            .is_some_and(|entry| Origin::of(entry) == Origin::App);
+        // an emptied list the app set is a reset
+        let edit = (!rows.is_empty() || !app).then(|| Value::Array(rows));
+
+        self.put(STATE_ROWS, edit);
     }
 
     pub fn reset_page(&mut self) {
@@ -829,6 +991,84 @@ mod tests {
 
         let shown = row_of(&pane, HEAVY).and_then(|row| row.error);
         assert_eq!((shown.as_deref(), pane.can_save()), (error, can_save));
+    }
+
+    #[rstest]
+    #[case::by_key("stall-seconds", &[STALL])]
+    #[case::by_name("builds or test suites", &[HEAVY])]
+    #[case::by_description("used no CPU", &[STALL])]
+    #[case::nothing("zzzz", &[])]
+    #[case::cleared("  ", &[])]
+    fn a_search_finds_rows_from_any_page(#[case] typed: &str, #[case] found: &[&str]) {
+        let mut pane = pane();
+        pane.show("guard");
+
+        pane.find(typed);
+
+        let keys: Vec<_> = pane.rows().iter().map(|row| row.setting.key).collect();
+        assert_eq!(keys, found);
+    }
+
+    #[test]
+    fn opening_a_page_ends_the_search() {
+        let mut pane = pane();
+        pane.find("stall");
+
+        pane.show("guard");
+
+        assert_eq!((pane.typed(), pane.rows().len()), ("", 0));
+    }
+
+    #[test]
+    fn a_state_row_keeps_its_other_fields_and_goes_when_nothing_is_left() {
+        let mut pane = SettingsPane::default();
+        let rows = r#"[{"key":"rest.idle","glyph":"z"}]"#;
+        let body = json!({"file": "/r/config.yml", "repos": [], "settings": [
+            row("state.rows", rows, "app", None),
+        ]});
+        pane.refresh(&Body(body));
+        let sent = |pane: &SettingsPane| pane.value("state.rows");
+
+        pane.set_state("rest.idle", StatePart::Label, Some("Parked"));
+        pane.set_state("failure.ci", StatePart::Color, Some("blue"));
+        let both = sent(&pane);
+        pane.reset_state("rest.idle");
+        pane.set_state("failure.ci", StatePart::Color, None);
+
+        assert_eq!(
+            (both, sent(&pane)),
+            (
+                json!([{"key": "rest.idle", "glyph": "z", "label": "Parked"}, {"key": "failure.ci", "color": "blue"}]),
+                json!([{"key": "rest.idle", "glyph": "z"}])
+            )
+        );
+    }
+
+    #[test]
+    fn a_state_named_twice_reads_and_edits_as_one() {
+        let mut pane = SettingsPane::default();
+        let rows =
+            r#"[{"key":"rest.idle","label":"A","color":"red"},{"key":"rest.idle","label":"B"}]"#;
+        let body = json!({"file": "/r/config.yml", "repos": [], "settings": [
+            row("state.rows", rows, "app", None),
+        ]});
+        pane.refresh(&Body(body));
+
+        let read = pane.state_override("rest.idle");
+        pane.set_state("rest.idle", StatePart::Label, Some("C"));
+
+        assert_eq!(
+            (
+                read.label.as_deref(),
+                read.color.as_deref(),
+                pane.value("state.rows")
+            ),
+            (
+                Some("B"),
+                Some("red"),
+                json!([{"key": "rest.idle", "label": "C", "color": "red"}])
+            )
+        );
     }
 
     #[test]

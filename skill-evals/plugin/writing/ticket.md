@@ -1,0 +1,1 @@
+Write a ticket from these notes: the sidebar sometimes shows a workspace as running after its agent exited. Seen twice today on Linux, both after closing the tab by hand. Restarting the server clears it. Not sure if macOS does it. We want the status to be right within a few seconds.

@@ -1,0 +1,7 @@
+description = "The overbridge window on sample data: in Settings, / focuses the search box, typing stall-seconds shows that row, and its value is changed and saved from the results."
+width = 1280
+height = 720
+video = "gui-settings-search-5e97ee5f.mp4"
+video_sha256 = "5e97ee5fdbb24b8bafcc779b2e4e6d1762d013e0935de9ceddefd8af7e26770b"
+poster = "gui-settings-search-20725182.png"
+poster_sha256 = "20725182aec3a12f51e0ab9c785d2be0036e5d7da087baa3e27c0fdd15eda5b0"

@@ -189,6 +189,15 @@ impl StatePlate {
         self.icon = Some(icon);
         self
     }
+
+    /// The colour the config gives the state, on its outline and glyph.
+    pub(crate) fn recolored(mut self, theme: &Theme, ink: Option<Token>) -> Self {
+        if let Some(ink) = ink {
+            self.ink = theme.color(ink).hex();
+            self.outline = self.ink;
+        }
+        self
+    }
 }
 
 impl RenderOnce for StatePlate {

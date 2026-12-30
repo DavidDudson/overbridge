@@ -4,9 +4,10 @@ use std::rc::Rc;
 
 use gpui::prelude::FluentBuilder as _;
 use gpui::{
-    AnyElement, App, Div, InteractiveElement as _, IntoElement, ParentElement as _, ScrollHandle,
-    SharedString, StatefulInteractiveElement as _, Styled as _, Window, div, px,
+    AnyElement, App, Div, Entity, InteractiveElement as _, IntoElement, ParentElement as _,
+    ScrollHandle, SharedString, StatefulInteractiveElement as _, Styled as _, Window, div, px,
 };
+use gpui_component::input::InputState;
 use gpui_component::{Icon, Sizable as _};
 use ob_gui_api::control_ids::{
     ControlId, SETTINGS_DISCARD, SETTINGS_DOWN, SETTINGS_LIST_ADD, SETTINGS_LIST_REMOVE,
@@ -18,7 +19,7 @@ use ob_gui_api::metrics::{TextStyle, radius, settings as sizes, space, text};
 use ob_gui_api::{Theme, Token};
 use ob_gui_views::{
     Control, DocLine, HookCommand, Origin, REPOS_PAGE, SETTINGS_GROUPS, SETTINGS_PAGES,
-    SettingChoice, SettingRow, SettingsPane,
+    SettingChoice, SettingRow, SettingsPane, StatePart,
 };
 use serde_json::Value;
 
@@ -36,6 +37,8 @@ use crate::controls::text_field::TextField;
 use crate::fonts::Typeset as _;
 use crate::lines_view;
 use crate::lucide::Lucide;
+use crate::match_text::marked;
+use crate::settings_states;
 
 #[path = "settings_repos_view.rs"]
 mod repos;
@@ -48,6 +51,11 @@ pub(crate) enum Act {
     Type(&'static str, String),
     Step(&'static str, bool),
     Reset(&'static str),
+    /// A card state's row typed into its label field.
+    Label(&'static str, String),
+    /// A part of a card state's row; None is the default.
+    State(&'static str, StatePart, Option<&'static str>),
+    ResetState(&'static str),
     ResetPage,
     ResetAll,
     Discard,
@@ -64,9 +72,11 @@ pub(crate) enum Act {
 
 pub(crate) type OnAct = Rc<dyn Fn(Act, &mut Window, &mut App)>;
 
-pub(crate) struct Scrolls<'a> {
+/// What the screen keeps between draws.
+pub(crate) struct Held<'a> {
     pub(crate) page: &'a ScrollHandle,
     pub(crate) file: &'a ScrollHandle,
+    pub(crate) find: &'a Entity<InputState>,
 }
 
 fn ink(theme: &Theme, style: TextStyle, token: Token) -> Div {
@@ -91,14 +101,20 @@ fn button(
     })
 }
 
-fn nav(pane: &SettingsPane, theme: &Theme, on_act: &OnAct) -> impl IntoElement {
-    let open = pane.page().id;
+fn nav(
+    pane: &SettingsPane,
+    find: &Entity<InputState>,
+    theme: &Theme,
+    on_act: &OnAct,
+) -> impl IntoElement {
+    // the rows of a search are no one page's
+    let open = (!pane.searching()).then(|| pane.page().id);
     let groups = SETTINGS_GROUPS.iter().enumerate().map(|(group, name)| {
         let pages = SETTINGS_PAGES
             .iter()
             .filter(move |page| page.group == group)
             .map(|page| {
-                let on = page.id == open;
+                let on = open == Some(page.id);
                 let changed = pane.unsaved_on(page);
                 let on_act = Rc::clone(on_act);
                 let id = page.id;
@@ -145,18 +161,30 @@ fn nav(pane: &SettingsPane, theme: &Theme, on_act: &OnAct) -> impl IntoElement {
     });
 
     div()
-        .id("settings-nav")
         .w(px(sizes::NAV))
         .flex_none()
         .min_h_0()
-        .overflow_y_scroll()
-        .px(space_px(space::S8))
+        .flex()
+        .flex_col()
         .border_r_1()
         .border_color(paint(theme, Some(Token::Line)))
-        .children(groups)
+        .child(
+            div()
+                .p(space_px(space::S8))
+                .child(TextField::new(find, "", theme).icon(Lucide::Search).bare()),
+        )
+        .child(
+            div()
+                .id("settings-nav")
+                .flex_1()
+                .min_h_0()
+                .overflow_y_scroll()
+                .px(space_px(space::S8))
+                .children(groups),
+        )
 }
 
-fn control(row: &SettingRow, theme: &Theme, on_act: &OnAct) -> AnyElement {
+fn control(pane: &SettingsPane, row: &SettingRow, theme: &Theme, on_act: &OnAct) -> AnyElement {
     let key = row.setting.key;
     let locked = row.origin.locked();
     let id = SharedString::from(format!("settings-{key}"));
@@ -210,6 +238,7 @@ fn control(row: &SettingRow, theme: &Theme, on_act: &OnAct) -> AnyElement {
         }
         .into_any_element(),
         Control::List => list(id, row, theme, on_act),
+        Control::States => settings_states::table(pane, locked, theme, on_act),
     }
 }
 
@@ -415,7 +444,8 @@ fn hook(key: &'static str, command: &HookCommand, theme: &Theme, on_act: &OnAct)
         .children(switched)
 }
 
-fn setting(row: &SettingRow, theme: &Theme, on_act: &OnAct) -> Div {
+fn setting(pane: &SettingsPane, row: &SettingRow, theme: &Theme, on_act: &OnAct) -> Div {
+    let query = pane.query();
     let restart = row.restart.then_some("Takes effect after a restart.");
     let notes = row
         .note
@@ -435,9 +465,15 @@ fn setting(row: &SettingRow, theme: &Theme, on_act: &OnAct) -> Div {
                 .flex()
                 .flex_col()
                 .gap(space_px(space::S4))
-                .child(ink(theme, text::LABEL_STRONG, Token::InkBright).child(row.setting.title))
-                .child(ink(theme, text::CAPTION, Token::InkMuted).child(row.setting.key))
-                .child(ink(theme, text::LABEL, Token::Ink).child(row.setting.detail))
+                .child(
+                    ink(theme, text::LABEL_STRONG, Token::InkBright)
+                        .child(marked(row.setting.title, query)),
+                )
+                .child(
+                    ink(theme, text::CAPTION, Token::InkMuted)
+                        .child(marked(row.setting.key, query)),
+                )
+                .child(ink(theme, text::LABEL, Token::Ink).child(marked(row.setting.detail, query)))
                 .children(notes.map(|note| ink(theme, text::CAPTION, Token::InkMuted).child(note))),
         )
         .children(
@@ -445,7 +481,7 @@ fn setting(row: &SettingRow, theme: &Theme, on_act: &OnAct) -> Div {
                 .as_ref()
                 .map(|command| hook(row.setting.key, command, theme, on_act)),
         )
-        .child(div().flex().child(control(row, theme, on_act)))
+        .child(div().flex().child(control(pane, row, theme, on_act)))
         .child(source(row, theme, on_act).flex_wrap())
 }
 
@@ -456,11 +492,22 @@ fn page(
     on_act: &OnAct,
 ) -> impl IntoElement {
     let shown = pane.page();
+    let searching = pane.searching();
     let rows = pane.rows();
-    let listed = shown.id == REPOS_PAGE;
+    let (title, detail) = if searching {
+        (
+            "Settings that match",
+            SharedString::from(format!("{} found in every section", rows.len())),
+        )
+    } else {
+        (shown.title, SharedString::from(shown.detail))
+    };
+    let listed = !searching && shown.id == REPOS_PAGE;
     let empty = (rows.is_empty() && !listed).then(|| {
         let said = if !pane.loaded() {
             "Reading the settings."
+        } else if searching {
+            "No setting matches that. Try a key, such as stall-seconds."
         } else if shown.settings.is_empty() {
             "This page is not built yet. Its settings are in config.yml."
         } else {
@@ -474,8 +521,8 @@ fn page(
         .flex()
         .justify_between()
         .items_center()
-        .child(ink(theme, text::TITLE, Token::InkBright).child(shown.title))
-        .when(!rows.is_empty(), |head| {
+        .child(ink(theme, text::TITLE, Token::InkBright).child(title))
+        .when(!searching && !rows.is_empty(), |head| {
             head.child(button(
                 "settings-reset-page",
                 "Reset page",
@@ -498,7 +545,7 @@ fn page(
                 .px(space_px(space::S24))
                 .py(space_px(space::S16))
                 .child(head)
-                .child(ink(theme, text::LABEL, Token::InkMuted).child(shown.detail))
+                .child(ink(theme, text::LABEL, Token::InkMuted).child(detail))
                 .when(!shown.warning.is_empty(), |body| {
                     body.child(
                         ink(theme, text::LABEL, Token::StatusAttention)
@@ -508,7 +555,7 @@ fn page(
                 })
                 .children(empty)
                 .children(listed.then(|| repos::body(pane, theme, on_act)))
-                .children(rows.iter().map(|row| setting(row, theme, on_act))),
+                .children(rows.iter().map(|row| setting(pane, row, theme, on_act))),
         )
 }
 
@@ -614,7 +661,7 @@ fn save_bar(pane: &SettingsPane, theme: &Theme, on_act: &OnAct) -> Div {
 /// The file view is left out of a window too narrow for it beside the page.
 pub(crate) fn screen(
     pane: &SettingsPane,
-    scrolls: &Scrolls<'_>,
+    held: &Held<'_>,
     width: f32,
     theme: &Theme,
     on_act: &OnAct,
@@ -633,10 +680,10 @@ pub(crate) fn screen(
                 .flex_1()
                 .min_h_0()
                 .flex()
-                .child(nav(pane, theme, on_act))
-                .child(page(pane, scrolls.page, theme, on_act))
+                .child(nav(pane, held.find, theme, on_act))
+                .child(page(pane, held.page, theme, on_act))
                 .when(beside, |body| {
-                    body.child(file(pane.document(), scrolls.file, theme, on_act))
+                    body.child(file(pane.document(), held.file, theme, on_act))
                 }),
         )
         .child(save_bar(pane, theme, on_act))

@@ -125,6 +125,32 @@
       ],
       "type": "object"
     },
+    "GroupLook": {
+      "description": "What `state.rows` changes of one sidebar group.",
+      "properties": {
+        "color": {
+          "description": "A colour name, as a `StateLine` carries.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "key": {
+          "description": "The group's key, as a row's `group` names it.",
+          "type": "string"
+        },
+        "label": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "key"
+      ],
+      "type": "object"
+    },
     "Hold": {
       "description": "Why a workspace is held and what it waits on.",
       "properties": {
@@ -1467,6 +1493,13 @@
       "description": "The configured decorators, in config order.",
       "items": {
         "$ref": "#/$defs/SidebarDecorator"
+      },
+      "type": "array"
+    },
+    "groups": {
+      "description": "The groups `state.rows` renames or recolours.",
+      "items": {
+        "$ref": "#/$defs/GroupLook"
       },
       "type": "array"
     },
