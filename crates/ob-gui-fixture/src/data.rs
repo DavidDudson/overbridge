@@ -770,7 +770,12 @@ const MILESTONE_NEWEST_MS: u64 = 1_798_560_000_000;
 
 /// The milestone log, at constant times.
 fn milestones() -> Value {
-    let entry = |minutes: u64, kind: &str, number: u64, title: &str, ws: Option<&str>, by: Option<&str>| {
+    let entry = |minutes: u64,
+                 kind: &str,
+                 number: u64,
+                 title: &str,
+                 ws: Option<&str>,
+                 by: Option<&str>| {
         json!({
             "atMs": MILESTONE_NEWEST_MS.saturating_sub(minutes.saturating_mul(60_000)), "kind": kind, "repo": "owner/app",
             "number": number, "title": title, "url": format!("https://github.com/owner/app/pull/{number}"),

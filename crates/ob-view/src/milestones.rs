@@ -114,7 +114,7 @@ fn found(kind: Kind, row: &Value, before: Option<&Value>, by: Option<&str>) -> O
 
 fn own(row: &Value, before: Option<&Value>) -> Vec<Found> {
     if merged(row) {
-        let first = !before.is_some_and(merged);
+        let first = before.is_some_and(|before| !merged(before));
         return first
             .then(|| found(Kind::Merged, row, before, None))
             .flatten()
@@ -125,11 +125,16 @@ fn own(row: &Value, before: Option<&Value>) -> Vec<Found> {
         .is_none()
         .then(|| found(Kind::Opened, row, None, None))
         .flatten();
-    let held = before.map_or_default(approvers);
-    let approved = approvers(row)
+    let approved = before
+        .filter(|before| before.get("approvedBy").is_some())
         .into_iter()
-        .filter(|login| !held.contains(login))
-        .filter_map(|login| found(Kind::Approved, row, before, Some(login)));
+        .flat_map(|held| {
+            let had = approvers(held);
+            approvers(row)
+                .into_iter()
+                .filter(move |login| !had.contains(login))
+                .filter_map(|login| found(Kind::Approved, row, before, Some(login)))
+        });
 
     opened.into_iter().chain(approved).collect()
 }
@@ -169,7 +174,7 @@ impl Log {
         self,
         found: Vec<Found>,
         now_ms: u64,
-        ws_of: impl Fn(&str, &str) -> Option<String>,
+        ws_of: impl Fn(&str, &str, u64) -> Option<String>,
     ) -> Self {
         let seen: BTreeSet<(Kind, &str, u64)> = self
             .entries
@@ -185,7 +190,7 @@ impl Log {
                 ws: new
                     .branch
                     .as_deref()
-                    .and_then(|branch| ws_of(&new.repo, branch)),
+                    .and_then(|branch| ws_of(&new.repo, branch, new.number)),
                 kind: new.kind,
                 repo: new.repo,
                 number: new.number,
@@ -275,6 +280,8 @@ mod tests {
     #[case::unchanged(Source::Own, Some(json!({})), json!({}), vec![])]
     #[case::merged(Source::Own, Some(json!({})), json!({"merged": true}), vec![(Kind::Merged, None)])]
     #[case::still_merged(Source::Own, Some(json!({"merged": true})), json!({"merged": true}), vec![])]
+    #[case::merged_unseen(Source::Own, None, json!({"merged": true}), vec![])]
+    #[case::approvers_not_read_before(Source::Own, Some(json!({})), json!({"approvedBy": ["bo"]}), vec![])]
     #[case::approved(Source::Own, Some(json!({"approvedBy": ["bo"]})), json!({"approvedBy": ["bo", "cy"]}), vec![(Kind::Approved, Some("cy"))])]
     #[case::asked(Source::Reviews, None, json!({}), vec![(Kind::ReviewRequested, Some("ann"))])]
     #[case::asked_again(Source::Reviews, Some(json!({"reviewRequested": false})), json!({}), vec![(Kind::ReviewRequested, Some("ann"))])]
@@ -302,7 +309,7 @@ mod tests {
         let old = [row(1, &json!({"branch": "feat/a"}))];
         let new = [row(1, &json!({"merged": true}))];
 
-        let log = Log::default().with(between(Source::Own, &old, &new), 7, |repo, branch| {
+        let log = Log::default().with(between(Source::Own, &old, &new), 7, |repo, branch, _| {
             (repo == "o/app" && branch == "feat/a").then(|| "w1".to_owned())
         });
 
@@ -318,11 +325,11 @@ mod tests {
     #[test]
     fn a_pr_that_returns_to_the_list_is_not_opened_twice() {
         let open = [row(1, &json!({}))];
-        let first = Log::default().with(between(Source::Own, &[], &open), 1, |_, _| None);
+        let first = Log::default().with(between(Source::Own, &[], &open), 1, |_, _, _| None);
 
         let again = first
             .clone()
-            .with(between(Source::Own, &[], &open), 2, |_, _| None);
+            .with(between(Source::Own, &[], &open), 2, |_, _, _| None);
 
         assert_eq!(again, first);
     }
@@ -332,7 +339,7 @@ mod tests {
         let rows: Vec<Value> = (0..=500).map(|number| row(number, &json!({}))).collect();
 
         let view =
-            milestones(Log::default().with(between(Source::Own, &[], &rows), 1, |_, _| None));
+            milestones(Log::default().with(between(Source::Own, &[], &rows), 1, |_, _, _| None));
 
         assert_eq!(
             (

@@ -277,10 +277,8 @@ pub(crate) fn open_row_of(node: &Value) -> Option<Value> {
         .filter(|review| review.state.as_deref() == Some("APPROVED"))
         .filter_map(|review| review.author.login.as_deref())
         .collect();
-    put(
-        "approvedBy",
-        (!approved.is_empty()).then(|| json!(approved)),
-    );
+    // Always written, so a row read before approvers were kept differs from one with none.
+    put("approvedBy", Some(json!(approved)));
     put("queued", flag(is_true(node, "isInMergeQueue")));
     put(
         "autoMerge",
