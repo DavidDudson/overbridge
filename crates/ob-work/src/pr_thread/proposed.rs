@@ -122,6 +122,9 @@ fn post(
     reason = "comments need the user's approval"
 )]
 pub fn reply_quote(env: &Env, ws: &str, id: &str) -> Result<QuotedThread, String> {
+    if let Some(why) = crate::audited::comment_refusal(env, ob_proc::under_agent()) {
+        return Err(why.to_owned());
+    }
     let host = Real {
         env,
         git: &GitCli,

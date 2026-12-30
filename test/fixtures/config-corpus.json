@@ -5123,6 +5123,22 @@
     }
   },
   {
+    "name": "comments mode unknown",
+    "kind": "root",
+    "yaml": "defaults:\n  comments:\n    mode: maybe\n",
+    "expect": {
+      "err": "config.yml (defaults):\n  comments.mode: expected all or none"
+    }
+  },
+  {
+    "name": "comments mode in a repo file",
+    "kind": "repo",
+    "yaml": "comments:\n  mode: all\n",
+    "expect": {
+      "err": "f.yml:\n  comments: only allowed in the root config.yml, so a checked-out branch can't let its agent post comments"
+    }
+  },
+  {
     "name": "board columns",
     "kind": "repo",
     "yaml": "board:\n  columns:\n    In Progress: in-progress\n    ' Done ': done\n",
@@ -22236,7 +22252,7 @@
     "root": "defaults:\n  wat: 1\n",
     "repoName": "app",
     "expect": {
-      "err": "config.yml (defaults):\n  wat: unknown key (allowed: version, project-management, board, apps, commands, review, ci, ide, shell, check-queue, check-inputs, check-verify-only, check-defer, check-kinds, check-scope, check-assertions, check-changed, check-split, icebox, browser, pre-commit, pr-artifacts, loop, sync, branch, diff, hooks, buttons, button-layout, mcp-servers, agent)"
+      "err": "config.yml (defaults):\n  wat: unknown key (allowed: version, project-management, board, apps, commands, review, ci, ide, shell, check-queue, check-inputs, check-verify-only, check-defer, check-kinds, check-scope, check-assertions, check-changed, check-split, icebox, browser, pre-commit, pr-artifacts, loop, sync, branch, diff, hooks, buttons, button-layout, mcp-servers, agent, comments)"
     }
   },
   {
@@ -24131,7 +24147,7 @@
     "kind": "repo",
     "yaml": "base: &b\n  test: a\ncommands:\n  <<: *b\n",
     "expect": {
-      "err": "f.yml:\n  base: unknown key (allowed: version, project-management, board, apps, commands, review, ci, ide, shell, check-queue, check-inputs, check-verify-only, check-defer, check-kinds, check-scope, check-assertions, check-changed, check-split, icebox, browser, pre-commit, pr-artifacts, loop, sync, branch, diff, hooks, buttons, button-layout, mcp-servers, agent)"
+      "err": "f.yml:\n  base: unknown key (allowed: version, project-management, board, apps, commands, review, ci, ide, shell, check-queue, check-inputs, check-verify-only, check-defer, check-kinds, check-scope, check-assertions, check-changed, check-split, icebox, browser, pre-commit, pr-artifacts, loop, sync, branch, diff, hooks, buttons, button-layout, mcp-servers, agent, comments)"
     }
   },
   {

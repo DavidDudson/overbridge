@@ -531,6 +531,11 @@ pub(crate) fn run(
     if *action == "brief" {
         return brief(env, git, seams, rest, io);
     }
+    if (*action == "comment" || *action == "close" && rest.contains(&"--partial"))
+        && let Some(why) = crate::audited::comment_refusal(env, ob_proc::under_agent())
+    {
+        return refuse(io, why);
+    }
     let (dir, config) = match config_of(env, git, io) {
         Ok(found) => found,
         Err(exit) => return exit,

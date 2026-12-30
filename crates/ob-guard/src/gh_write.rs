@@ -222,6 +222,49 @@ pub(crate) fn gh_call(args: &[String]) -> Option<Write> {
     }
 }
 
+/// Whether `command` posts comment text to GitHub or Jira, for `comments.mode`.
+#[must_use]
+pub fn posts_comment(command: &str) -> bool {
+    gh_calls(command).iter().any(|args| gh_comments(args))
+        || command.contains("jira")
+            && command_invocations(command).iter().any(|call| {
+                call.program == "jira"
+                    && matches!(call.args.as_slice(), [issue, comment, ..] if issue == "issue" && comment == "comment")
+            })
+}
+
+fn gh_comments(args: &[String]) -> bool {
+    let words: Vec<&str> = without_repo(args).collect();
+
+    match words.as_slice() {
+        ["issue" | "pr", "comment", ..] | ["pr", "review", ..] => true,
+        ["issue" | "pr", "close" | "reopen", rest @ ..] => rest
+            .iter()
+            .any(|word| word.starts_with("-c") || word.split('=').next() == Some("--comment")),
+        ["api", rest @ ..] => api_write(rest).is_some() && api_comments(rest),
+        _ => false,
+    }
+}
+
+/// A mutation the guard cannot see may be a comment.
+fn api_comments(words: &[&str]) -> bool {
+    const PATHS: [&str; 3] = ["/comments", "/reviews", "/replies"];
+    const MUTATIONS: [&str; 3] = ["Comment", "PullRequestReview", "ThreadReply"];
+
+    let graphql = words
+        .iter()
+        .any(|word| word.trim_start_matches('/') == "graphql");
+
+    words.iter().any(|word| {
+        if graphql {
+            unseen_query(word) || MUTATIONS.iter().any(|name| word.contains(name))
+        } else {
+            word.trim_start_matches('/').starts_with("repos/")
+                && PATHS.iter().any(|path| word.contains(path))
+        }
+    })
+}
+
 fn captured(pattern: &Regex, word: &str) -> Option<u64> {
     pattern
         .find(word)
@@ -295,6 +338,34 @@ mod tests {
     use rstest::rstest;
 
     use super::*;
+
+    #[rstest]
+    #[case::issue("gh issue comment 7 --body x", true)]
+    #[case::pr("gh -R o/r pr comment 7 -b x", true)]
+    #[case::review("gh pr review 7 --approve", true)]
+    #[case::close_with_text("gh issue close 7 --comment done", true)]
+    #[case::short_flag("gh pr close 7 -c done", true)]
+    #[case::close_alone("gh pr close 7", false)]
+    #[case::create("gh pr create --fill", false)]
+    #[case::rest_comment("gh api repos/o/r/issues/6/comments -f body=hi", true)]
+    #[case::through_overbridge("overbridge gh api -X POST repos/o/r/pulls/4/reviews", true)]
+    #[case::rest_read("gh api repos/o/r/issues/6/comments", false)]
+    #[case::rest_other("gh api -X POST repos/o/r/issues", false)]
+    #[case::mutation(
+        "gh api graphql -f query='mutation { addComment(input: {}) { id } }'",
+        true
+    )]
+    #[case::unseen("gh api graphql -F query=@q.graphql", true)]
+    #[case::resolve(
+        "gh api graphql -f query='mutation { resolveReviewThread(input: {}) { id } }'",
+        false
+    )]
+    #[case::jira("jira issue comment add ENG-1 hi", true)]
+    #[case::jira_view("jira issue view ENG-1 --comments 5", false)]
+    #[case::quoted("git commit -m 'gh pr comment 1'", false)]
+    fn a_comment_is_told_apart(#[case] command: &str, #[case] want: bool) {
+        assert_eq!(posts_comment(command), want);
+    }
 
     #[rstest]
     #[case::merge("gh pr merge 12 --squash", Some((vec![12], false)))]

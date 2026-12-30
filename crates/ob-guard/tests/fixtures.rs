@@ -226,6 +226,31 @@ fn refused(command: &str) -> Result<bool, Box<dyn std::error::Error>> {
 }
 
 #[rstest]
+#[case::off("none", true)]
+#[case::on("all", false)]
+fn comments_mode_decides_a_comment(#[case] mode: &str, #[case] block: bool) {
+    let root = tempfile::tempdir().unwrap();
+    let path = root.path().to_str().unwrap();
+    std::fs::write(
+        root.path().join("config.yml"),
+        format!("version: 1\ndefaults:\n  comments: {{ mode: {mode} }}\n"),
+    )
+    .unwrap();
+    let input: hook::Input = serde_json::from_value(serde_json::json!({
+        "hook_event_name": "PreToolUse",
+        "cwd": format!("{path}/ws1/app"),
+        "tool_name": "Bash",
+        "tool_input": { "command": "gh pr comment 5 -b hi" }
+    }))
+    .unwrap();
+    let ctx = serde_json::json!({ "root": path, "ws": "ws1", "home": "/home/u" });
+
+    let verdict = check(&input, &ctx_of(&ctx, root.path()));
+
+    assert_eq!(matches!(verdict, Verdict::Block(_)), block);
+}
+
+#[rstest]
 #[case::comment_quote("ls # it's\ncat /w/ws2/x\n# '", true)]
 #[case::quoted_redirect("ls > \"sub dir/../../../ws2/x\"", true)]
 #[case::quoted_redirect_inside("ls > \"sub dir/x\"", false)]

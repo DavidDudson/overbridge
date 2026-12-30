@@ -50,14 +50,14 @@
     "defaults": {
       "description": "Applied under every repo's overbridge.yml.",
       "type": "object",
-      "properties": { "agent": { "$ref": "#/$defs/agent-settings" }, "hooks": { "$ref": "#/$defs/hooks" }, "buttons": { "$ref": "#/$defs/buttons" }, "button-layout": { "$ref": "#/$defs/button-layout" }, "mcp-servers": { "$ref": "#/$defs/mcp-servers" }, "check-scope": { "$ref": "#/$defs/check-scope" }, "check-assertions": { "$ref": "#/$defs/check-assertions" }, "diff": { "$ref": "#/$defs/diff" }, "ci": { "$ref": "#/$defs/ci" } }
+      "properties": { "agent": { "$ref": "#/$defs/agent-settings" }, "comments": { "$ref": "#/$defs/comments" }, "hooks": { "$ref": "#/$defs/hooks" }, "buttons": { "$ref": "#/$defs/buttons" }, "button-layout": { "$ref": "#/$defs/button-layout" }, "mcp-servers": { "$ref": "#/$defs/mcp-servers" }, "check-scope": { "$ref": "#/$defs/check-scope" }, "check-assertions": { "$ref": "#/$defs/check-assertions" }, "diff": { "$ref": "#/$defs/diff" }, "ci": { "$ref": "#/$defs/ci" } }
     },
     "owners": {
       "description": "Per GitHub owner (user or org, any case), matched against the remote URL of each repo in repos.toml: applied over defaults and under the repo's overbridge.yml.",
       "type": "object",
       "additionalProperties": {
         "type": ["object", "null"],
-        "properties": { "agent": { "$ref": "#/$defs/agent-settings" }, "hooks": { "$ref": "#/$defs/hooks" }, "buttons": { "$ref": "#/$defs/buttons" }, "button-layout": { "$ref": "#/$defs/button-layout" }, "mcp-servers": { "$ref": "#/$defs/mcp-servers" }, "check-scope": { "$ref": "#/$defs/check-scope" }, "check-assertions": { "$ref": "#/$defs/check-assertions" }, "diff": { "$ref": "#/$defs/diff" }, "ci": { "$ref": "#/$defs/ci" }, "release": { "$ref": "#/$defs/release" } }
+        "properties": { "agent": { "$ref": "#/$defs/agent-settings" }, "comments": { "$ref": "#/$defs/comments" }, "hooks": { "$ref": "#/$defs/hooks" }, "buttons": { "$ref": "#/$defs/buttons" }, "button-layout": { "$ref": "#/$defs/button-layout" }, "mcp-servers": { "$ref": "#/$defs/mcp-servers" }, "check-scope": { "$ref": "#/$defs/check-scope" }, "check-assertions": { "$ref": "#/$defs/check-assertions" }, "diff": { "$ref": "#/$defs/diff" }, "ci": { "$ref": "#/$defs/ci" }, "release": { "$ref": "#/$defs/release" } }
       }
     },
     "repos": {
@@ -65,7 +65,7 @@
       "type": "object",
       "additionalProperties": {
         "type": ["object", "null"],
-        "properties": { "agent": { "$ref": "#/$defs/agent-settings" }, "hooks": { "$ref": "#/$defs/hooks" }, "buttons": { "$ref": "#/$defs/buttons" }, "button-layout": { "$ref": "#/$defs/button-layout" }, "mcp-servers": { "$ref": "#/$defs/mcp-servers" }, "check-scope": { "$ref": "#/$defs/check-scope" }, "check-assertions": { "$ref": "#/$defs/check-assertions" }, "diff": { "$ref": "#/$defs/diff" }, "ci": { "$ref": "#/$defs/ci" }, "release": { "$ref": "#/$defs/release" }, "agent-roles": { "$ref": "#/$defs/repo-agent-roles" } }
+        "properties": { "agent": { "$ref": "#/$defs/agent-settings" }, "comments": { "$ref": "#/$defs/comments" }, "hooks": { "$ref": "#/$defs/hooks" }, "buttons": { "$ref": "#/$defs/buttons" }, "button-layout": { "$ref": "#/$defs/button-layout" }, "mcp-servers": { "$ref": "#/$defs/mcp-servers" }, "check-scope": { "$ref": "#/$defs/check-scope" }, "check-assertions": { "$ref": "#/$defs/check-assertions" }, "diff": { "$ref": "#/$defs/diff" }, "ci": { "$ref": "#/$defs/ci" }, "release": { "$ref": "#/$defs/release" }, "agent-roles": { "$ref": "#/$defs/repo-agent-roles" } }
       }
     },
     "skill-extensions": {
@@ -593,6 +593,14 @@
         "to": { "description": "send only: the orchestration tab to send to, such as @root. Default: the workspace the row stands for (the workspace holding the ticket or PR).", "type": "string", "pattern": "^@" }
       },
       "oneOf": [{ "required": ["run"], "not": { "required": ["send"] } }, { "required": ["send"], "not": { "required": ["run"] } }]
+    },
+    "comments": {
+      "description": "Comments agents write on GitHub and Jira. Root config.yml only (defaults, owners.<owner>, repos.<name>).",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "mode": { "description": "all: agents post comments and reviews. none: agents post none; the guard and the posting commands refuse them.", "enum": ["all", "none"], "default": "all" }
+      }
     },
     "agent-settings": {
       "description": "How the agent behaves in a repo. Every key is optional.",

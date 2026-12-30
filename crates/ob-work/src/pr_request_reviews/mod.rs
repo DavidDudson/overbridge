@@ -51,6 +51,7 @@ struct Repo {
     configured: bool,
     drafts: bool,
     pending: SignedDuration,
+    may_comment: bool,
 }
 
 fn call(gh: &dyn Gh, args: &[&str]) -> Reply {
@@ -359,8 +360,9 @@ fn coderabbit(gh: &dyn Gh, target: &Target, view: &Value, repo: Repo, now: Times
     let checks: Vec<Value> = serde_json::from_str(&found.stdout).unwrap_or_default();
     let signals = Signals::of(view, &checks);
 
-    if let Some(why) =
-        ineligible(view, repo, &signals).or_else(|| blocked(&signals, now, repo.pending))
+    if let Some(why) = ineligible(view, repo, &signals)
+        .or_else(|| blocked(&signals, now, repo.pending))
+        .or_else(|| (!repo.may_comment).then_some(ob_config::COMMENT_REFUSAL))
     {
         return skipped(why);
     }
@@ -447,6 +449,7 @@ fn repo_of_target(env: &Env, target: &Target) -> Result<Repo, String> {
         configured: drafts.is_some(),
         drafts: drafts == Some(true),
         pending: pending_of(env, target).unwrap_or(DEFAULT_PENDING),
+        may_comment: crate::audited::comment_refusal(env, ob_proc::under_agent()).is_none(),
     })
 }
 

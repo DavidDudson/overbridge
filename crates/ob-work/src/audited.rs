@@ -173,6 +173,29 @@ pub(crate) fn repos_of(env: &Env, ws: &str) -> Result<Vec<String>, Failed> {
 
 /// The workspace this process is bound to. A shell in another workspace's folder is refused; an agent outside every
 /// workspace may run only from its own workspace's scratch folder.
+/// Why an agent may post no comment from this workspace (`comments.mode`), if it may not.
+pub(crate) fn comment_refusal(env: &Env, under_agent: bool) -> Option<&'static str> {
+    if !under_agent {
+        return None;
+    }
+    let repos: Vec<String> = std::fs::read_to_string(env.meta().join("state.json"))
+        .ok()
+        .and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok())
+        .zip(env.name.as_deref())
+        .and_then(|(state, ws)| {
+            let repos = state
+                .get("workspaces")?
+                .get(ws)?
+                .get("repos")?
+                .as_object()?;
+
+            Some(repos.keys().cloned().collect())
+        })
+        .unwrap_or_default();
+
+    (!ob_config::agents_may_comment(&env.root, &repos)).then_some(ob_config::COMMENT_REFUSAL)
+}
+
 pub(crate) fn bound_workspace(env: &Env) -> Result<&str, Failed> {
     let Some(ws) = env.name.as_deref() else {
         return Err(Failed(

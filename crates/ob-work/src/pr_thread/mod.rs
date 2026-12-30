@@ -20,7 +20,7 @@ use ob_cli::{Env, Git};
 use serde_json::Value;
 
 use self::facts::{Op, REPLY_MARKER, Thread, refusal, thread_from};
-use crate::audited::{Audit, bound_workspace, fail, real_path, resolve};
+use crate::audited::{Audit, bound_workspace, comment_refusal, fail, real_path, resolve};
 use crate::gh::claims;
 use crate::pr_target::Refusal;
 use crate::{Exit, Io, Server};
@@ -332,6 +332,9 @@ pub(crate) fn run(
         Err(crate::registry::Failed(why)) => return fail(io, &why),
     };
 
+    if reply && let Some(why) = comment_refusal(env, ob_proc::under_agent()) {
+        return fail(io, why);
+    }
     if let Some(why) = words
         .body_file
         .filter(|path| *path != "-")
