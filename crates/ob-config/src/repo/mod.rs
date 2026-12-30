@@ -104,7 +104,15 @@ const CHECK_ASSERTIONS_KEYS: &[&str] = &["mode", "helpers"];
 const GATE_MODES: &[&str] = &["fail", "warn", "off"];
 const CHECK_CHANGED_KEYS: &[&str] = &["split", "test-args", "cargo", "reach"];
 const DIFF_KEYS: &[&str] = &["generated", "context", "relaxed-context"];
-const AGENT_SETTING_KEYS: &[&str] = &["approvals", "close-fully", "local-review", "pr-open"];
+const AGENT_SETTING_KEYS: &[&str] = &[
+    "approvals",
+    "auto-merge",
+    "close-fully",
+    "local-review",
+    "pr-open",
+];
+const AUTO_MERGE_ROOT_ONLY: &str =
+    "only allowed in the root config.yml, so a checked-out branch can't turn on its own merging";
 const PR_OPEN_ROOT_ONLY: &str =
     "only allowed in the root config.yml, so a checked-out branch can't open its PR as ready";
 const REVIEW_KEYS: &[&str] = &[
@@ -801,12 +809,25 @@ fn agent(pred: &mut Problems, raw: &Obj, config: &mut Value, root: bool) {
         }
     }
 
+    auto_merge(pred, settings, config, root);
+
     if let Some(open) = def(settings, "pr-open") {
         match open.as_str().and_then(PrOpen::from_name) {
             _ if !root => pred.add("agent.pr-open", PR_OPEN_ROOT_ONLY),
             Some(mode) => put_in(config, &["agent", "prOpen"], mode.name().into()),
             None => pred.add("agent.pr-open", "expected draft, ready or ready-on-green"),
         }
+    }
+}
+
+fn auto_merge(pred: &mut Problems, settings: &Obj, config: &mut Value, root: bool) {
+    let Some(auto) = def(settings, "auto-merge") else {
+        return;
+    };
+    match auto.as_bool() {
+        _ if !root => pred.add("agent.auto-merge", AUTO_MERGE_ROOT_ONLY),
+        Some(on) => put_in(config, &["agent", "autoMerge"], on.into()),
+        None => pred.add("agent.auto-merge", "expected true or false"),
     }
 }
 
