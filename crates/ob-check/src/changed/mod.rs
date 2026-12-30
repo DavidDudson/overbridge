@@ -70,8 +70,10 @@ pub(crate) struct ChangedPlan {
 pub(crate) struct ChangedLint {
     /// The written [`lint::SCRIPT`].
     pub(crate) script: String,
-    /// `None` when git could not list the changes.
-    pub(crate) groups: Option<Vec<lint::LintGroup>>,
+    /// The worktree's path.
+    pub(crate) root: String,
+    /// The groups and the source files under no config; `None` when git could not list the changes.
+    pub(crate) groups: Option<(Vec<lint::LintGroup>, Vec<String>)>,
 }
 
 /// One queued check with its output captured.
@@ -494,6 +496,7 @@ fn runs_full_suite(command: &str, full_suite: &[String]) -> bool {
                 usize::MAX,
                 Some(full_suite),
                 &HashMap::<String, String>::new(),
+                false,
             )
             .is_some_and(|refusal| refusal.rule == Rule::FullSuite)
         })
@@ -750,7 +753,7 @@ const LINT_TARGET: &str = "lint";
 
 /// One step per `ESLint` config the changed files sit under.
 fn lint_changed(plan: &ChangedPlan, lint: &ChangedLint, deps: &dyn Deps) -> i32 {
-    let Some(groups) = &lint.groups else {
+    let Some((groups, orphans)) = &lint.groups else {
         say(
             deps,
             &format!(
@@ -762,6 +765,18 @@ fn lint_changed(plan: &ChangedPlan, lint: &ChangedLint, deps: &dyn Deps) -> i32 
         return 1;
     };
 
+    if !orphans.is_empty() {
+        say(
+            deps,
+            &format!(
+                "not linted, under no flat ESLint config (eslint.config.*, ESLint 9 or later): {}. Set check-scope.lint: project for a repo without one",
+                orphans.join(", ")
+            ),
+        );
+    }
+    if groups.is_empty() && !orphans.is_empty() {
+        return 1;
+    }
     if groups.is_empty() {
         say(
             deps,
@@ -776,7 +791,12 @@ fn lint_changed(plan: &ChangedPlan, lint: &ChangedLint, deps: &dyn Deps) -> i32 
     let steps: Vec<Step> = groups
         .iter()
         .map(|group| {
-            let words: Vec<String> = ["node", &lint.script, &group.dir]
+            // absolute, as the step runs in the caller's folder
+            let folder = match group.dir.as_str() {
+                "." => lint.root.clone(),
+                dir => format!("{}/{dir}", lint.root),
+            };
+            let words: Vec<String> = ["node", &lint.script, &folder]
                 .into_iter()
                 .map(str::to_owned)
                 .chain(group.files.iter().cloned())
@@ -797,7 +817,10 @@ fn lint_changed(plan: &ChangedPlan, lint: &ChangedLint, deps: &dyn Deps) -> i32 
         deps.log(&ran.summary.text);
     }
 
-    ran.summary.exit_code
+    match ran.failed.filter(|code| SIGNALLED.contains(code)) {
+        Some(signal) => signal,
+        None => worst(i32::from(!orphans.is_empty()), ran.summary.exit_code),
+    }
 }
 
 /// A failure beats a queued run, and a queued run beats a pass.
@@ -819,17 +842,25 @@ pub(crate) fn check_changed(plan: &ChangedPlan, deps: &dyn Deps) -> i32 {
         return check_targets(plan, deps);
     };
     let linted = lint_changed(plan, lint, deps);
+
+    if SIGNALLED.contains(&linted) {
+        return linted;
+    }
     let rest = ChangedPlan {
         targets: plan
             .targets
             .iter()
-            .filter(|target| *target != LINT_TARGET)
+            // a Cargo lint covers other files than ESLint does
+            .filter(|target| *target != LINT_TARGET || plan.cargo.contains_key(LINT_TARGET))
             .cloned()
             .collect(),
         ..plan.clone()
     };
 
-    if rest.targets.is_empty() {
+    let configured =
+        |target: &String| plan.commands.contains_key(target) || plan.cargo.contains_key(target);
+
+    if rest.targets.is_empty() || (!plan.nx && !rest.targets.iter().any(configured)) {
         return linted;
     }
 

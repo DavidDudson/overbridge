@@ -30,6 +30,7 @@ if (linted.length === 0) {
     overrideConfig: [
       {
         languageOptions: { parserOptions: { projectService: false, project: false } },
+        // a disable comment for a typed rule reads as unused once that rule is off
         linterOptions: { reportUnusedDisableDirectives: 'off' },
         rules: typedOff,
       },

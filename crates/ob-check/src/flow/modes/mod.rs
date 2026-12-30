@@ -11,8 +11,6 @@ use ob_proto::history::CheckRunMode;
 use serde_json::Value;
 
 use ob_checkq::run::system_clock_ms;
-use ob_checkq::scope::find_lint_refusal;
-use ob_shellview::split_command;
 
 use super::{Exit, Sources, enforced_full_suite, refused, run_plain, stopped};
 use crate::args::{self, Mode, ModeRun, Parsed, Target};
@@ -386,13 +384,18 @@ fn changed(env: &Env, args: &ModeRun, sources: Sources<'_>, log: &mut dyn FnMut(
     };
     let commands = string_map(&target.config, "/commands");
     let lints_changed = lint::changed_only(&target.config, ob_proc::next_major())
-        && (nx || replaces_lint(commands.get("lint"), !cargo.is_empty()));
+        && (nx
+            || lint::replaces_lint(
+                commands.get("lint"),
+                lint::root_config(&|path| target.dir.join(path).is_file()),
+            ));
     let changed = (!cargo.is_empty() || lints_changed)
         .then(|| changed_since(&target.dir, &base))
         .flatten();
     let lint = match lints_changed.then(|| write_lint_script(&dir)).transpose() {
         Ok(script) => script.map(|script| ChangedLint {
             script,
+            root: target.dir.to_string_lossy().into_owned(),
             groups: changed
                 .as_deref()
                 .map(|files| lint::group(files, &|path| target.dir.join(path).is_file())),
@@ -548,42 +551,5 @@ pub(super) fn run(
         Mode::GraphBuild(target) => graph(env, args, target, sources, log),
         Mode::Changed => changed(env, args, sources, log),
         Mode::PreCommit => pre_commit::run(env, args, sources, log),
-    }
-}
-
-/// Without Nx the changed-only lint stands in for a whole-project `commands.lint`, or for none, so another linter stays.
-fn replaces_lint(command: Option<&String>, cargo: bool) -> bool {
-    let Some(command) = command else {
-        return !cargo;
-    };
-
-    split_command(command).is_ok_and(|segments| {
-        segments
-            .iter()
-            .any(|words| find_lint_refusal(words).is_some())
-    })
-}
-
-#[cfg(test)]
-mod lint_tests {
-    use super::replaces_lint;
-
-    #[test]
-    fn changed_lint_replaces_no_command_or_a_whole_project_one() {
-        for (command, cargo, expected) in [
-            (None, false, true),
-            (None, true, false),
-            (Some("eslint ."), false, true),
-            (Some("eslint src/a.ts"), false, false),
-            (Some("ruff check"), false, false),
-        ] {
-            let command = command.map(str::to_owned);
-
-            assert_eq!(
-                replaces_lint(command.as_ref(), cargo),
-                expected,
-                "{command:?} {cargo}"
-            );
-        }
     }
 }

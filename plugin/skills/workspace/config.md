@@ -28,7 +28,7 @@ Each repo can carry an `overbridge.yml` (work-item provider, apps, check command
   - a `test`/`test:unit` target, or a vitest or jest run, with no `--changed`, `--related` or spec file path
   - `--skip-nx-cache`
   - under `check-scope.lint: changed`, a lint of whole projects. Run `overbridge check <repo> --changed --targets lint`
-- If it refuses the repo's configured command, scope that command as the message says. Add `--changed origin/<base>` (after `--` for a package script) or the changed spec paths. Do not work around the check.
+- If it refuses the repo's configured command, scope that command as the message says. Add `--changed origin/<base>` (after `--` for a package script) or the changed spec paths; a refused whole-project lint takes only the `--changed --targets lint` form above. Do not work around the check.
 
 ## Queue and cache
 

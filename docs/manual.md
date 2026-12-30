@@ -781,7 +781,7 @@ defaults:
     lint: project      # project (default) | changed; changed is the default from the next major release
 ```
 
-**Changed-only lint.** With `lint: changed`, `overbridge check <repo> --changed --targets lint` lints only the files the branch changed, each under its nearest flat ESLint config (ESLint 9 or later). Rules that need type information are off, unused disable directives are not reported and nothing is built; CI keeps the typed lint. A config that loads a built file of a library needs that library built first. Without Nx, it replaces `commands.lint` only when that command is a whole-project `eslint` or `nx` lint, and it also runs when `commands.lint` is unset in a repo with no Cargo commands.
+**Changed-only lint.** With `lint: changed`, `overbridge check <repo> --changed --targets lint` lints only the files the branch changed, each under its nearest flat ESLint config (ESLint 9 or later). Rules that need type information are off, unused disable directives are not reported and nothing is built; CI keeps the typed lint. A config that loads a built file of a library needs that library built first. Without Nx, it replaces `commands.lint` only when that command is a whole-project `eslint` or `nx` lint, and every part of it is one; it also runs when `commands.lint` is unset in a repo with a root ESLint config. A changed source file under no flat config fails the run, so set `lint: project` for a repo without one. A Cargo lint still runs beside it. The replaced command's flags, such as `--max-warnings`, are not applied: CI enforces them.
 
 **Warm cache.** The server builds each new default-branch commit of the repos named here, so a check on a branch that changes no library finds every library build in the shared nx cache:
 

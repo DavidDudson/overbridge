@@ -4,6 +4,8 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
+use ob_checkq::scope::find_lint_refusal;
+use ob_shellview::split_command;
 use serde_json::Value;
 
 /// The script each group runs.
@@ -35,9 +37,38 @@ pub(crate) fn changed_only(config: &Value, next_major: bool) -> bool {
         .map_or(next_major, |lint| lint == "changed")
 }
 
-/// Each existing file of `changed` under the nearest folder that holds an `ESLint` config; a file under none is left out.
-pub(crate) fn group(changed: &[String], is_file: &dyn Fn(&str) -> bool) -> Vec<LintGroup> {
+const EXTENSIONS: [&str; 10] = [
+    "js", "jsx", "ts", "tsx", "mjs", "cjs", "mts", "cts", "vue", "svelte",
+];
+
+/// Without Nx, whether changed-only lint replaces a whole-project `commands.lint`, or fills in for a missing one in a
+/// repo with a root `ESLint` config.
+pub(crate) fn replaces_lint(command: Option<&String>, root_config: bool) -> bool {
+    let Some(command) = command else {
+        return root_config;
+    };
+
+    split_command(command).is_ok_and(|segments| {
+        !segments.is_empty()
+            && segments
+                .iter()
+                .all(|words| find_lint_refusal(words).is_some())
+    })
+}
+
+/// Whether the repo root holds a flat `ESLint` config.
+pub(crate) fn root_config(is_file: &dyn Fn(&str) -> bool) -> bool {
+    CONFIGS.iter().any(|name| is_file(name))
+}
+
+/// Each existing file of `changed` under the nearest folder that holds an `ESLint` config, and the source files
+/// under none.
+pub(crate) fn group(
+    changed: &[String],
+    is_file: &dyn Fn(&str) -> bool,
+) -> (Vec<LintGroup>, Vec<String>) {
     let mut groups: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    let mut orphans = Vec::new();
 
     for file in changed.iter().filter(|file| is_file(file)) {
         let found = Path::new(file).ancestors().skip(1).find(|dir| {
@@ -48,6 +79,12 @@ pub(crate) fn group(changed: &[String], is_file: &dyn Fn(&str) -> bool) -> Vec<L
         let Some((dir, rest)) =
             found.zip(found.and_then(|dir| Path::new(file).strip_prefix(dir).ok()))
         else {
+            if Path::new(file)
+                .extension()
+                .is_some_and(|ext| EXTENSIONS.iter().any(|known| ext == *known))
+            {
+                orphans.push(file.clone());
+            }
             continue;
         };
         let dir = match dir.to_string_lossy() {
@@ -61,10 +98,12 @@ pub(crate) fn group(changed: &[String], is_file: &dyn Fn(&str) -> bool) -> Vec<L
             .push(rest.to_string_lossy().into_owned());
     }
 
-    groups
+    let groups = groups
         .into_iter()
         .map(|(dir, files)| LintGroup { dir, files })
-        .collect()
+        .collect();
+
+    (groups, orphans)
 }
 
 #[cfg(test)]
@@ -72,7 +111,35 @@ mod tests {
     use rstest::rstest;
     use serde_json::json;
 
-    use super::{LintGroup, changed_only, group};
+    use super::{LintGroup, changed_only, group, replaces_lint};
+
+    #[rstest]
+    #[case::unset_with_config(None, true, true)]
+    #[case::unset_without_config(None, false, false)]
+    #[case::whole_project(Some("eslint ."), false, true)]
+    #[case::two_whole_projects(Some("eslint . && nx lint web"), false, true)]
+    #[case::named_file(Some("eslint src/a.ts"), true, false)]
+    #[case::another_linter(Some("ruff check"), true, false)]
+    #[case::compound(Some("eslint . && prettier --check ."), true, false)]
+    fn changed_lint_replaces_only_a_whole_project_lint(
+        #[case] command: Option<&str>,
+        #[case] root_config: bool,
+        #[case] want: bool,
+    ) {
+        let command = command.map(str::to_owned);
+
+        assert_eq!(replaces_lint(command.as_ref(), root_config), want);
+    }
+
+    #[test]
+    fn source_files_under_no_config_are_reported() {
+        let present = ["src/a.ts", "README.md"];
+        let changed = ["src/a.ts", "README.md"].map(str::to_owned);
+
+        let got = group(&changed, &|path| present.contains(&path));
+
+        assert_eq!(got, (Vec::new(), vec!["src/a.ts".to_owned()]));
+    }
 
     #[rstest]
     #[case::unset_today(json!({}), false, false)]
@@ -104,6 +171,6 @@ mod tests {
             dir: dir.to_owned(),
             files: vec![file.to_owned()],
         });
-        assert_eq!(got, want);
+        assert_eq!(got, (want.to_vec(), Vec::new()));
     }
 }
