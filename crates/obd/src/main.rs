@@ -179,6 +179,7 @@ async fn main() -> anyhow::Result<ExitCode> {
         return Ok(ExitCode::SUCCESS);
     };
     tracing::info!(sock = %cfg.sock().display(), "serving");
+    tokio::spawn(obd::tmux_run::stop_old(obd::files::meta_dir(&cfg.root)));
 
     let sessions = std::env::current_exe().map_or_else(
         |_| {

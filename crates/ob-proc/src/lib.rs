@@ -4,6 +4,7 @@ pub mod collate;
 pub mod darwin;
 pub mod io;
 pub mod model;
+pub mod old_panes;
 pub mod parse;
 pub mod ps;
 pub mod read;

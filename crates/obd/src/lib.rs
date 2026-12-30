@@ -72,6 +72,7 @@ pub use spawn_run::rebuilder;
 mod sweep_run;
 pub mod thread_run;
 pub mod ticker;
+pub mod tmux_run;
 mod top_run;
 pub mod upstream;
 pub mod version;
