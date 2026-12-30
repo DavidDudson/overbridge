@@ -15,7 +15,7 @@ There are two modes, picked by `sync.strategy` in `overbridge.yml` (`mcp__overbr
 - **Merge** never rewrites commits, so it is safe on a branch other people build on.
 - **Rebase** rewrites commits.
 
-Before you rebase a shared branch, agree it first. Rebase only inside this workspace's own worktree (that is where `sync-main --rebase` runs). The guard refuses `git rebase` and `git pull --rebase` in a shared checkout (a bare clone, `@explore`, another workspace). There they collide with fetches on the same locks.
+Before you rebase a shared branch, agree it first.
 
 ## Stacks first
 
