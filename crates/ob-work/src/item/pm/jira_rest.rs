@@ -138,7 +138,16 @@ impl JiraApi for Rest {
             .map_err(|why| failed(why.to_string()))?;
         let (status, text) = runtime
             .block_on(self.send(method, path, body))
-            .map_err(|why| failed(why.without_url().to_string()))?;
+            .map_err(|why| {
+                let why = why.without_url();
+                let first: &dyn std::error::Error = &why;
+                let causes: Vec<String> =
+                    std::iter::successors(Some(first), |cause| cause.source())
+                        .map(ToString::to_string)
+                        .collect();
+
+                failed(causes.join(": "))
+            })?;
 
         if !(200..300).contains(&status) {
             return Err(said(status, &text));

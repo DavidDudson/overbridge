@@ -38,13 +38,20 @@ impl Stage {
     }
 }
 
-/// The statuses of the stages after the one named `option`: a ticket there is past it. `todo` is a move back, so
-/// nothing is past it.
+/// The statuses of the stages after the one named `option`: a ticket there is past it. `todo` is a move back from
+/// in progress, so it leaves a ticket at any later stage where it is.
 fn later_than<'board>(board: &'board Value, option: &str) -> Vec<&'board str> {
+    let name = |key: &str| board.get(key).and_then(Value::as_str);
+    let option = if name("todo") == Some(option) {
+        name(Stage::InProgress.key()).unwrap_or(option)
+    } else {
+        option
+    };
+
     [Stage::InProgress, Stage::InReview, Stage::Done]
         .iter()
         .map(|stage| board.get(stage.key()).and_then(Value::as_str))
-        .skip_while(|name| *name != Some(option))
+        .skip_while(|stage| *stage != Some(option))
         .skip(1)
         .flatten()
         .collect()
@@ -373,7 +380,7 @@ fn wanted(env: &Env, claim: Claim, top: Option<&Value>) -> Option<Wanted> {
     })
 }
 
-/// The real writes: `gh` in the claim's worktree, or at the root once that is gone.
+/// The real writes: `gh` in the claim's worktree (or at the root once that is gone), or the Jira REST API.
 struct Gh<'run> {
     env: &'run Env,
     log: Log,
@@ -433,6 +440,15 @@ impl Gh<'_> {
         done: impl FnOnce(&Out) -> Option<String>,
     ) -> Option<Out> {
         let answer = Rest::load(&|key: &str| std::env::var(key).ok()).and_then(|rest| {
+            if entry
+                .slug
+                .as_ref()
+                .is_some_and(|held| held != rest.server())
+            {
+                return Err(
+                    "jira: jira-cli now points at another server than this claim's".to_owned(),
+                );
+            }
             let routes = RouteFile {
                 path: self.env.meta().join("jira-transitions.json"),
                 server: rest.server().to_owned(),
@@ -747,6 +763,17 @@ mod tests {
         run(steps, &mut effects);
 
         assert_eq!(effects.calls, calls);
+    }
+
+    #[rstest]
+    #[case::in_progress("Doing", &["Review", "Shipped"])]
+    #[case::back_to_todo("Todo", &["Review", "Shipped"])]
+    #[case::done("Shipped", &[])]
+    fn a_ticket_at_a_later_stage_is_past_the_move(#[case] option: &str, #[case] later: &[&str]) {
+        let board =
+            json!({"todo": "Todo", "inProgress": "Doing", "inReview": "Review", "done": "Shipped"});
+
+        assert_eq!(later_than(&board, option), later);
     }
 
     #[test]
