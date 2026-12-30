@@ -3171,6 +3171,30 @@
       "description": "Push an event to this workspace's inbox."
     },
     {
+      "positionals": [
+        {
+          "name": "ids",
+          "description": "Ids of delivered events to acknowledge",
+          "rest": true
+        }
+      ],
+      "flags": [
+        {
+          "name": "all",
+          "description": "Every delivered event instead of ids",
+          "type": "boolean"
+        }
+      ],
+      "readOnly": false,
+      "scope": "workspace",
+      "tool": "inbox_ack",
+      "cli": [
+        "inbox",
+        "ack"
+      ],
+      "description": "Acknowledge inbox events once you have taken them into account. Delivery alone does not acknowledge."
+    },
+    {
       "positionals": [],
       "flags": [
         {

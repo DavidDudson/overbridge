@@ -130,6 +130,7 @@ of the same name (`mcp__overbridge__status {"all":true}`). A workspace's agent s
 | `mcp__overbridge__logs_ls` | `overbridge logs ls` | none | any |
 | `mcp__overbridge__inbox_read` | `overbridge inbox read` | `?peek` | workspace |
 | `mcp__overbridge__inbox_push` | `overbridge inbox push` | `?category`, `?summary`, `?body`, `?id` | workspace |
+| `mcp__overbridge__inbox_ack` | `overbridge inbox ack` | `?ids`, `?all` | workspace |
 | `mcp__overbridge__inbox_ls` | `overbridge inbox ls` | `?unread` | workspace |
 | `mcp__overbridge__inbox_wait` | `overbridge inbox wait` | `?timeout` | workspace |
 | `mcp__overbridge__logs_tail` | `overbridge logs tail` | `?component`, `?lines`, `?level` | any |

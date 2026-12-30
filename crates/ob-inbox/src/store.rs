@@ -216,10 +216,11 @@ mod tests {
             &SystemPace,
         )
         .unwrap();
-        assert_eq!(
-            got.as_deref(),
-            Some("[review-feedback] a task from the overbridge watch\nfix CI")
+        let id = read(meta.path(), "w1")[0].id.clone();
+        let want = format!(
+            "[review-feedback] a task from the overbridge watch\nacknowledge: overbridge inbox ack {id}\nfix CI"
         );
+        assert_eq!(got, Some(want));
     }
 
     #[test]

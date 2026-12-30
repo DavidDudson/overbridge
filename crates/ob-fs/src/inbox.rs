@@ -89,6 +89,11 @@ pub struct Event {
     pub report_path: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub read_at_ms: Option<u64>,
+    /// The agent must acknowledge it. An event an earlier release added does not.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub needs_ack: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub acked_at_ms: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub attempts: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -139,6 +144,8 @@ impl Event {
             body,
             report_path: None,
             read_at_ms: None,
+            needs_ack: needs_ack(category),
+            acked_at_ms: None,
             attempts: None,
             retry_at_ms: None,
             gave_up_at_ms: None,
@@ -155,6 +162,12 @@ impl Event {
             sender: Some(sender.to_owned()),
             ..self
         }
+    }
+
+    /// Still waiting for the agent to acknowledge it.
+    #[must_use]
+    pub const fn awaits_ack(&self) -> bool {
+        self.needs_ack && self.acked_at_ms.is_none()
     }
 
     /// Marked read at `now_ms`, having arrived by `route`.
@@ -184,6 +197,8 @@ impl Event {
             body,
             report_path,
             read_at_ms: None,
+            needs_ack: false,
+            acked_at_ms: None,
             attempts: None,
             retry_at_ms: None,
             gave_up_at_ms: None,
@@ -193,6 +208,43 @@ impl Event {
             extra: Map::new(),
         }
     }
+}
+
+/// Results of the agent's own work need no acknowledgement; everything else does.
+fn needs_ack(category: &str) -> bool {
+    !matches!(category, "check-result" | "agent-done")
+}
+
+/// Acknowledges the delivered events named, or every delivered one, and answers their ids. An event not yet delivered is
+/// left, so nothing is acknowledged unseen. None when it could not be written.
+#[must_use]
+pub fn acknowledge(
+    meta: &Path,
+    ws: &str,
+    ids: Option<&[String]>,
+    pace: &impl Pace,
+) -> Option<Vec<String>> {
+    let now_ms = epoch_ms(pace);
+    let mut done = Vec::new();
+    let written = update(meta, ws, pace, |all| {
+        all.into_iter()
+            .map(|event| {
+                let named = ids.is_none_or(|ids| ids.contains(&event.id));
+
+                if !(named && event.awaits_ack() && event.read_at_ms.is_some()) {
+                    return event;
+                }
+                done.push(event.id.clone());
+
+                Event {
+                    acked_at_ms: Some(now_ms),
+                    ..event
+                }
+            })
+            .collect()
+    });
+
+    written.then_some(done)
 }
 
 /// None for an unknown category or a missing or mistyped required field. A number that is not a whole non-negative one reads as absent.
@@ -214,6 +266,8 @@ fn parse_event(value: &Value) -> Option<Event> {
         body: text(take("body")).unwrap_or_default(),
         report_path: text(take("reportPath")),
         read_at_ms: number(take("readAtMs")),
+        needs_ack: take("needsAck").and_then(|value| value.as_bool()) == Some(true),
+        acked_at_ms: number(take("ackedAtMs")),
         attempts: number(take("attempts")),
         retry_at_ms: number(take("retryAtMs")),
         gave_up_at_ms: number(take("gaveUpAtMs")),
@@ -331,7 +385,11 @@ fn trim(events: &[Value]) -> (Vec<&Value>, Vec<String>) {
     let mut read: Vec<(u64, usize)> = events
         .iter()
         .enumerate()
-        .filter_map(|(at, event)| Some((parse_event(event)?.read_at_ms?, at)))
+        .filter_map(|(at, event)| {
+            let event = parse_event(event).filter(|event| !event.awaits_ack())?;
+
+            Some((event.read_at_ms?, at))
+        })
         .collect();
     read.sort_unstable();
     let excess = read.len().saturating_sub(READ_KEPT);
@@ -372,6 +430,10 @@ fn render(event: &Value) -> String {
         text_of(event, "category"),
         text_of(event, "summary")
     );
+    if event.get("needsAck").and_then(Value::as_bool) == Some(true) {
+        out.push_str("\nacknowledge: overbridge inbox ack ");
+        out.push_str(text_of(event, "id"));
+    }
     let body = text_of(event, "body").trim_end();
     let report = text_of(event, "reportPath");
 
@@ -796,6 +858,7 @@ pub fn push_once(meta: &Path, ws: &str, once: &Once<'_>, pace: &impl Pace) -> bo
     held.push(json!({
         "id": once.id, "category": once.category, "priority": once.priority, "atMs": epoch_ms(pace),
         "summary": once.summary, "body": once.body, "sender": once.sender,
+        "needsAck": needs_ack(once.category),
     }));
 
     save(&file, &held)
@@ -902,6 +965,7 @@ pub fn push(
     let mut event = json!({
         "id": id, "category": category, "priority": priority_of(category), "atMs": now_ms,
         "summary": summary, "body": body, "sender": draft.sender,
+        "needsAck": needs_ack(category),
     });
     if let Some((why, fields)) = draft.why.zip(event.as_object_mut()) {
         fields.insert("why".to_owned(), json!(why));
@@ -1087,6 +1151,23 @@ mod tests {
         .unwrap();
 
         assert!(got.starts_with("[info] failed\nfull output: /r/1.log\n"));
+    }
+
+    #[test]
+    fn an_unacknowledged_event_is_never_trimmed() {
+        let meta = tempfile::tempdir().unwrap();
+        let mut events: Vec<Value> = vec![json!({
+            "id": "owed", "category": "conflict", "priority": 0, "atMs": 1, "summary": "s", "readAtMs": 1, "needsAck": true,
+        })];
+        events.extend((0..=READ_KEPT).map(|at| {
+            json!({ "id": format!("r{at}"), "category": "info", "priority": 6, "atMs": 2, "summary": "s", "readAtMs": 2 + at })
+        }));
+        seed(meta.path(), &json!(events));
+
+        assert!(update(meta.path(), "w1", &SystemPace, |all| all));
+
+        let held = read(meta.path(), "w1");
+        assert_eq!((held.len(), held[0].id.as_str()), (READ_KEPT + 1, "owed"));
     }
 
     #[test]
@@ -1324,7 +1405,9 @@ mod tests {
             )
             .unwrap()
             .as_deref(),
-            Some("[next-stack] your blocker merged\ncarry on")
+            Some(
+                "[next-stack] your blocker merged\nacknowledge: overbridge inbox ack blocker:t:merged\ncarry on"
+            )
         );
     }
 

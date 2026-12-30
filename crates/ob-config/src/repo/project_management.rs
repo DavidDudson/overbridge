@@ -59,21 +59,32 @@ fn check_worklist_project(pred: &mut Problems, value: Option<&String>) {
     }
 }
 
-/// The `sync.status` block: the board and the option each stage writes.
-fn sync_status(pred: &mut Problems, block: &Obj) -> Option<Value> {
+/// The `sync.status` block: the status each stage writes, and on GitHub the board that holds it. A block with a
+/// `project` names a GitHub board, so a jira repo that inherits one from root defaults ignores it.
+fn sync_status(pred: &mut Problems, block: &Obj, jira: bool) -> Option<Value> {
     let path = "project-management.sync.status";
     let Value::Object(status) = def(block, "status")? else {
         pred.add(path, "expected a mapping with project and status names");
 
         return None;
     };
+
+    if jira && def(status, "project").is_some() {
+        return None;
+    }
     let keys: Vec<&str> = std::iter::once("project")
         .chain(SYNC_STATUSES.iter().map(|(key, _)| *key))
         .collect();
     pred.unknown_keys(status, &keys, path);
-    let project = pred.string(status, "project", path, true)?;
+    let project = if jira {
+        None
+    } else {
+        Some(pred.string(status, "project", path, true)?)
+    };
 
-    if !project.contains('/') || !is_worklist_project(&project) {
+    if let Some(project) = &project
+        && (!project.contains('/') || !is_worklist_project(project))
+    {
         pred.add(&format!("{path}.project"), "expected <owner>/<number>");
     }
     let names = SYNC_STATUSES.iter().filter_map(|(key, name)| {
@@ -81,11 +92,13 @@ fn sync_status(pred: &mut Problems, block: &Obj) -> Option<Value> {
 
         Some(((*name).to_owned(), Value::from(option)))
     });
-    let out: Obj = std::iter::once(("project".to_owned(), Value::from(project)))
+    let out: Obj = project
+        .map(|project| ("project".to_owned(), Value::from(project)))
+        .into_iter()
         .chain(names.collect::<Vec<_>>())
         .collect();
 
-    Some(Value::Object(out))
+    (!out.is_empty()).then_some(Value::Object(out))
 }
 
 /// The `sync` block in its resolved form; none when it turns nothing on.
@@ -109,14 +122,13 @@ fn sync(pred: &mut Problems, pm: &Obj, name: Option<&str>) -> Option<Value> {
 
     let on: Obj = [
         ("assign", assign.then(|| Value::from(true))),
-        ("status", sync_status(pred, block)),
+        ("status", sync_status(pred, block, name == Some("jira"))),
     ]
     .into_iter()
     .filter_map(|(key, value)| Some((key.to_owned(), value?)))
     .collect();
 
-    // ignored, not refused: a jira repo inherits this block from root defaults
-    (!on.is_empty() && name != Some("jira")).then_some(Value::Object(on))
+    (!on.is_empty()).then_some(Value::Object(on))
 }
 
 pub(super) fn project_management(pred: &mut Problems, raw: &Obj, config: &mut Value) {
