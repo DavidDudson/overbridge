@@ -17,6 +17,7 @@ paths:
 - Change a rule and `proto/fixtures/watch/cases.json` together by hand. `crates/ob-watch/tests/golden.rs` replays it.
 - Mutate `State` in `claim_watch` and `take_single_flight` only inside the caller's `ob_fs::update_json`. Keep `State.watch_pid` so ticks stay single-flight.
 - Read PRs from the @prs list cache in a tick, never with a per-PR `gh` call.
+- Read a worktree's branch in a tick through the pass's `Heads` (`watch_host.rs`), never a `git branch` spawn.
 - Fire a retarget once per head for a PR whose base branch's newest PR merged (`parentMerged`), drafts included; the agent retargets, the watch never does.
 - Fire a trigger once per bot activity, head and thread count. A webhook never bypasses `triggersFor`.
 - Send a bot thread's text into a task digest, never a human's. Keep the digest on one line.
