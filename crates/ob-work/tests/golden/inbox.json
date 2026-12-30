@@ -39,7 +39,7 @@
    "inbox: pushed info (priority 6) to w1"
   ],
   "error": null,
-  "w1": "{\"events\":[{\"id\":\"i1\",\"category\":\"info\",\"priority\":6,\"atMs\":2000,\"summary\":\"later\",\"body\":\"\",\"sender\":\"agent\"}]}\n",
+  "w1": "{\"events\":[{\"id\":\"i1\",\"category\":\"info\",\"priority\":6,\"atMs\":2000,\"summary\":\"later\",\"body\":\"\",\"needsAck\":true,\"sender\":\"agent\"}]}\n",
   "other": null
  },
  {
@@ -59,7 +59,7 @@
    "inbox: pushed conflict (priority 0) to w1"
   ],
   "error": null,
-  "w1": "{\"events\":[{\"id\":\"i1\",\"category\":\"info\",\"priority\":6,\"atMs\":2000,\"summary\":\"later\",\"body\":\"\",\"sender\":\"agent\"},{\"id\":\"c1\",\"category\":\"conflict\",\"priority\":0,\"atMs\":3000,\"summary\":\"main moved\",\"body\":\"files a.ts\\nb.ts\\n\",\"sender\":\"agent\"}]}\n",
+  "w1": "{\"events\":[{\"id\":\"i1\",\"category\":\"info\",\"priority\":6,\"atMs\":2000,\"summary\":\"later\",\"body\":\"\",\"needsAck\":true,\"sender\":\"agent\"},{\"id\":\"c1\",\"category\":\"conflict\",\"priority\":0,\"atMs\":3000,\"summary\":\"main moved\",\"body\":\"files a.ts\\nb.ts\\n\",\"needsAck\":true,\"sender\":\"agent\"}]}\n",
   "other": null
  },
  {
@@ -77,7 +77,7 @@
    "inbox: pushed ci-failure (priority 1) to w1"
   ],
   "error": null,
-  "w1": "{\"events\":[{\"id\":\"i1\",\"category\":\"info\",\"priority\":6,\"atMs\":2000,\"summary\":\"later\",\"body\":\"\",\"sender\":\"agent\"},{\"id\":\"c1\",\"category\":\"conflict\",\"priority\":0,\"atMs\":3000,\"summary\":\"main moved\",\"body\":\"files a.ts\\nb.ts\\n\",\"sender\":\"agent\"},{\"id\":\"f1\",\"category\":\"ci-failure\",\"priority\":1,\"atMs\":2500,\"summary\":\"tests red\",\"body\":\"\",\"sender\":\"agent\"}]}\n",
+  "w1": "{\"events\":[{\"id\":\"i1\",\"category\":\"info\",\"priority\":6,\"atMs\":2000,\"summary\":\"later\",\"body\":\"\",\"needsAck\":true,\"sender\":\"agent\"},{\"id\":\"c1\",\"category\":\"conflict\",\"priority\":0,\"atMs\":3000,\"summary\":\"main moved\",\"body\":\"files a.ts\\nb.ts\\n\",\"needsAck\":true,\"sender\":\"agent\"},{\"id\":\"f1\",\"category\":\"ci-failure\",\"priority\":1,\"atMs\":2500,\"summary\":\"tests red\",\"body\":\"\",\"needsAck\":true,\"sender\":\"agent\"}]}\n",
   "other": null
  },
  {
@@ -95,7 +95,7 @@
    "inbox: pushed info (priority 6) to w1"
   ],
   "error": null,
-  "w1": "{\"events\":[{\"id\":\"i1\",\"category\":\"info\",\"priority\":6,\"atMs\":2000,\"summary\":\"later\",\"body\":\"\",\"sender\":\"agent\"},{\"id\":\"c1\",\"category\":\"conflict\",\"priority\":0,\"atMs\":3000,\"summary\":\"main moved\",\"body\":\"files a.ts\\nb.ts\\n\",\"sender\":\"agent\"},{\"id\":\"f1\",\"category\":\"ci-failure\",\"priority\":1,\"atMs\":2500,\"summary\":\"tests red\",\"body\":\"\",\"sender\":\"agent\"}]}\n",
+  "w1": "{\"events\":[{\"id\":\"i1\",\"category\":\"info\",\"priority\":6,\"atMs\":2000,\"summary\":\"later\",\"body\":\"\",\"needsAck\":true,\"sender\":\"agent\"},{\"id\":\"c1\",\"category\":\"conflict\",\"priority\":0,\"atMs\":3000,\"summary\":\"main moved\",\"body\":\"files a.ts\\nb.ts\\n\",\"needsAck\":true,\"sender\":\"agent\"},{\"id\":\"f1\",\"category\":\"ci-failure\",\"priority\":1,\"atMs\":2500,\"summary\":\"tests red\",\"body\":\"\",\"needsAck\":true,\"sender\":\"agent\"}]}\n",
   "other": null
  },
  {
@@ -111,7 +111,7 @@
    "inbox: pushed check-result (priority 3) to w1"
   ],
   "error": null,
-  "w1": "{\"events\":[{\"id\":\"i1\",\"category\":\"info\",\"priority\":6,\"atMs\":2000,\"summary\":\"later\",\"body\":\"\",\"sender\":\"agent\"},{\"id\":\"c1\",\"category\":\"conflict\",\"priority\":0,\"atMs\":3000,\"summary\":\"main moved\",\"body\":\"files a.ts\\nb.ts\\n\",\"sender\":\"agent\"},{\"id\":\"f1\",\"category\":\"ci-failure\",\"priority\":1,\"atMs\":2500,\"summary\":\"tests red\",\"body\":\"\",\"sender\":\"agent\"},{\"id\":\"check-result:5000\",\"category\":\"check-result\",\"priority\":3,\"atMs\":5000,\"summary\":\"default id\",\"body\":\"\",\"sender\":\"agent\"}]}\n",
+  "w1": "{\"events\":[{\"id\":\"i1\",\"category\":\"info\",\"priority\":6,\"atMs\":2000,\"summary\":\"later\",\"body\":\"\",\"needsAck\":true,\"sender\":\"agent\"},{\"id\":\"c1\",\"category\":\"conflict\",\"priority\":0,\"atMs\":3000,\"summary\":\"main moved\",\"body\":\"files a.ts\\nb.ts\\n\",\"needsAck\":true,\"sender\":\"agent\"},{\"id\":\"f1\",\"category\":\"ci-failure\",\"priority\":1,\"atMs\":2500,\"summary\":\"tests red\",\"body\":\"\",\"needsAck\":true,\"sender\":\"agent\"},{\"id\":\"check-result:5000\",\"category\":\"check-result\",\"priority\":3,\"atMs\":5000,\"summary\":\"default id\",\"body\":\"\",\"sender\":\"agent\"}]}\n",
   "other": null
  },
  {
@@ -124,7 +124,7 @@
    "[conflict] main moved\nfiles a.ts\nb.ts\n\n[ci-failure] tests red\n\n[check-result] default id\n\n[info] later"
   ],
   "error": null,
-  "w1": "{\"events\":[{\"id\":\"i1\",\"category\":\"info\",\"priority\":6,\"atMs\":2000,\"summary\":\"later\",\"body\":\"\",\"sender\":\"agent\"},{\"id\":\"c1\",\"category\":\"conflict\",\"priority\":0,\"atMs\":3000,\"summary\":\"main moved\",\"body\":\"files a.ts\\nb.ts\\n\",\"sender\":\"agent\"},{\"id\":\"f1\",\"category\":\"ci-failure\",\"priority\":1,\"atMs\":2500,\"summary\":\"tests red\",\"body\":\"\",\"sender\":\"agent\"},{\"id\":\"check-result:5000\",\"category\":\"check-result\",\"priority\":3,\"atMs\":5000,\"summary\":\"default id\",\"body\":\"\",\"sender\":\"agent\"}]}\n",
+  "w1": "{\"events\":[{\"id\":\"i1\",\"category\":\"info\",\"priority\":6,\"atMs\":2000,\"summary\":\"later\",\"body\":\"\",\"needsAck\":true,\"sender\":\"agent\"},{\"id\":\"c1\",\"category\":\"conflict\",\"priority\":0,\"atMs\":3000,\"summary\":\"main moved\",\"body\":\"files a.ts\\nb.ts\\n\",\"needsAck\":true,\"sender\":\"agent\"},{\"id\":\"f1\",\"category\":\"ci-failure\",\"priority\":1,\"atMs\":2500,\"summary\":\"tests red\",\"body\":\"\",\"needsAck\":true,\"sender\":\"agent\"},{\"id\":\"check-result:5000\",\"category\":\"check-result\",\"priority\":3,\"atMs\":5000,\"summary\":\"default id\",\"body\":\"\",\"sender\":\"agent\"}]}\n",
   "other": null
  },
  {
@@ -135,10 +135,10 @@
   ],
   "now": 6000,
   "lines": [
-   "[{\"id\":\"c1\",\"category\":\"conflict\",\"priority\":0,\"atMs\":3000,\"summary\":\"main moved\",\"body\":\"files a.ts\\nb.ts\\n\",\"sender\":\"agent\"},{\"id\":\"f1\",\"category\":\"ci-failure\",\"priority\":1,\"atMs\":2500,\"summary\":\"tests red\",\"body\":\"\",\"sender\":\"agent\"},{\"id\":\"check-result:5000\",\"category\":\"check-result\",\"priority\":3,\"atMs\":5000,\"summary\":\"default id\",\"body\":\"\",\"sender\":\"agent\"},{\"id\":\"i1\",\"category\":\"info\",\"priority\":6,\"atMs\":2000,\"summary\":\"later\",\"body\":\"\",\"sender\":\"agent\"}]"
+   "[{\"id\":\"c1\",\"category\":\"conflict\",\"priority\":0,\"atMs\":3000,\"summary\":\"main moved\",\"body\":\"files a.ts\\nb.ts\\n\",\"needsAck\":true,\"sender\":\"agent\"},{\"id\":\"f1\",\"category\":\"ci-failure\",\"priority\":1,\"atMs\":2500,\"summary\":\"tests red\",\"body\":\"\",\"needsAck\":true,\"sender\":\"agent\"},{\"id\":\"check-result:5000\",\"category\":\"check-result\",\"priority\":3,\"atMs\":5000,\"summary\":\"default id\",\"body\":\"\",\"sender\":\"agent\"},{\"id\":\"i1\",\"category\":\"info\",\"priority\":6,\"atMs\":2000,\"summary\":\"later\",\"body\":\"\",\"needsAck\":true,\"sender\":\"agent\"}]"
   ],
   "error": null,
-  "w1": "{\"events\":[{\"id\":\"i1\",\"category\":\"info\",\"priority\":6,\"atMs\":2000,\"summary\":\"later\",\"body\":\"\",\"sender\":\"agent\"},{\"id\":\"c1\",\"category\":\"conflict\",\"priority\":0,\"atMs\":3000,\"summary\":\"main moved\",\"body\":\"files a.ts\\nb.ts\\n\",\"sender\":\"agent\"},{\"id\":\"f1\",\"category\":\"ci-failure\",\"priority\":1,\"atMs\":2500,\"summary\":\"tests red\",\"body\":\"\",\"sender\":\"agent\"},{\"id\":\"check-result:5000\",\"category\":\"check-result\",\"priority\":3,\"atMs\":5000,\"summary\":\"default id\",\"body\":\"\",\"sender\":\"agent\"}]}\n",
+  "w1": "{\"events\":[{\"id\":\"i1\",\"category\":\"info\",\"priority\":6,\"atMs\":2000,\"summary\":\"later\",\"body\":\"\",\"needsAck\":true,\"sender\":\"agent\"},{\"id\":\"c1\",\"category\":\"conflict\",\"priority\":0,\"atMs\":3000,\"summary\":\"main moved\",\"body\":\"files a.ts\\nb.ts\\n\",\"needsAck\":true,\"sender\":\"agent\"},{\"id\":\"f1\",\"category\":\"ci-failure\",\"priority\":1,\"atMs\":2500,\"summary\":\"tests red\",\"body\":\"\",\"needsAck\":true,\"sender\":\"agent\"},{\"id\":\"check-result:5000\",\"category\":\"check-result\",\"priority\":3,\"atMs\":5000,\"summary\":\"default id\",\"body\":\"\",\"sender\":\"agent\"}]}\n",
   "other": null
  },
  {
@@ -152,7 +152,7 @@
    "inbox: nothing unread"
   ],
   "error": null,
-  "w1": "{\"events\":[{\"id\":\"i1\",\"category\":\"info\",\"priority\":6,\"atMs\":2000,\"summary\":\"later\",\"body\":\"\",\"sender\":\"agent\"},{\"id\":\"c1\",\"category\":\"conflict\",\"priority\":0,\"atMs\":3000,\"summary\":\"main moved\",\"body\":\"files a.ts\\nb.ts\\n\",\"sender\":\"agent\"},{\"id\":\"f1\",\"category\":\"ci-failure\",\"priority\":1,\"atMs\":2500,\"summary\":\"tests red\",\"body\":\"\",\"sender\":\"agent\"},{\"id\":\"check-result:5000\",\"category\":\"check-result\",\"priority\":3,\"atMs\":5000,\"summary\":\"default id\",\"body\":\"\",\"sender\":\"agent\"}]}\n",
+  "w1": "{\"events\":[{\"id\":\"i1\",\"category\":\"info\",\"priority\":6,\"atMs\":2000,\"summary\":\"later\",\"body\":\"\",\"needsAck\":true,\"sender\":\"agent\"},{\"id\":\"c1\",\"category\":\"conflict\",\"priority\":0,\"atMs\":3000,\"summary\":\"main moved\",\"body\":\"files a.ts\\nb.ts\\n\",\"needsAck\":true,\"sender\":\"agent\"},{\"id\":\"f1\",\"category\":\"ci-failure\",\"priority\":1,\"atMs\":2500,\"summary\":\"tests red\",\"body\":\"\",\"needsAck\":true,\"sender\":\"agent\"},{\"id\":\"check-result:5000\",\"category\":\"check-result\",\"priority\":3,\"atMs\":5000,\"summary\":\"default id\",\"body\":\"\",\"sender\":\"agent\"}]}\n",
   "other": null
  },
  {
@@ -164,7 +164,7 @@
    "[conflict] main moved\nfiles a.ts\nb.ts\n\n[ci-failure] tests red\n\n[check-result] default id\n\n[info] later"
   ],
   "error": null,
-  "w1": "{\"events\":[{\"id\":\"i1\",\"category\":\"info\",\"priority\":6,\"atMs\":2000,\"summary\":\"later\",\"body\":\"\",\"readAtMs\":7000,\"sender\":\"agent\",\"route\":\"tool-call\"},{\"id\":\"c1\",\"category\":\"conflict\",\"priority\":0,\"atMs\":3000,\"summary\":\"main moved\",\"body\":\"files a.ts\\nb.ts\\n\",\"readAtMs\":7000,\"sender\":\"agent\",\"route\":\"tool-call\"},{\"id\":\"f1\",\"category\":\"ci-failure\",\"priority\":1,\"atMs\":2500,\"summary\":\"tests red\",\"body\":\"\",\"readAtMs\":7000,\"sender\":\"agent\",\"route\":\"tool-call\"},{\"id\":\"check-result:5000\",\"category\":\"check-result\",\"priority\":3,\"atMs\":5000,\"summary\":\"default id\",\"body\":\"\",\"readAtMs\":7000,\"sender\":\"agent\",\"route\":\"tool-call\"}]}\n",
+  "w1": "{\"events\":[{\"id\":\"i1\",\"category\":\"info\",\"priority\":6,\"atMs\":2000,\"summary\":\"later\",\"body\":\"\",\"readAtMs\":7000,\"needsAck\":true,\"sender\":\"agent\",\"route\":\"tool-call\"},{\"id\":\"c1\",\"category\":\"conflict\",\"priority\":0,\"atMs\":3000,\"summary\":\"main moved\",\"body\":\"files a.ts\\nb.ts\\n\",\"readAtMs\":7000,\"needsAck\":true,\"sender\":\"agent\",\"route\":\"tool-call\"},{\"id\":\"f1\",\"category\":\"ci-failure\",\"priority\":1,\"atMs\":2500,\"summary\":\"tests red\",\"body\":\"\",\"readAtMs\":7000,\"needsAck\":true,\"sender\":\"agent\",\"route\":\"tool-call\"},{\"id\":\"check-result:5000\",\"category\":\"check-result\",\"priority\":3,\"atMs\":5000,\"summary\":\"default id\",\"body\":\"\",\"readAtMs\":7000,\"sender\":\"agent\",\"route\":\"tool-call\"}]}\n",
   "other": null
  },
  {
@@ -176,7 +176,7 @@
    "inbox: nothing unread"
   ],
   "error": null,
-  "w1": "{\"events\":[{\"id\":\"i1\",\"category\":\"info\",\"priority\":6,\"atMs\":2000,\"summary\":\"later\",\"body\":\"\",\"readAtMs\":7000,\"sender\":\"agent\",\"route\":\"tool-call\"},{\"id\":\"c1\",\"category\":\"conflict\",\"priority\":0,\"atMs\":3000,\"summary\":\"main moved\",\"body\":\"files a.ts\\nb.ts\\n\",\"readAtMs\":7000,\"sender\":\"agent\",\"route\":\"tool-call\"},{\"id\":\"f1\",\"category\":\"ci-failure\",\"priority\":1,\"atMs\":2500,\"summary\":\"tests red\",\"body\":\"\",\"readAtMs\":7000,\"sender\":\"agent\",\"route\":\"tool-call\"},{\"id\":\"check-result:5000\",\"category\":\"check-result\",\"priority\":3,\"atMs\":5000,\"summary\":\"default id\",\"body\":\"\",\"readAtMs\":7000,\"sender\":\"agent\",\"route\":\"tool-call\"}]}\n",
+  "w1": "{\"events\":[{\"id\":\"i1\",\"category\":\"info\",\"priority\":6,\"atMs\":2000,\"summary\":\"later\",\"body\":\"\",\"readAtMs\":7000,\"needsAck\":true,\"sender\":\"agent\",\"route\":\"tool-call\"},{\"id\":\"c1\",\"category\":\"conflict\",\"priority\":0,\"atMs\":3000,\"summary\":\"main moved\",\"body\":\"files a.ts\\nb.ts\\n\",\"readAtMs\":7000,\"needsAck\":true,\"sender\":\"agent\",\"route\":\"tool-call\"},{\"id\":\"f1\",\"category\":\"ci-failure\",\"priority\":1,\"atMs\":2500,\"summary\":\"tests red\",\"body\":\"\",\"readAtMs\":7000,\"needsAck\":true,\"sender\":\"agent\",\"route\":\"tool-call\"},{\"id\":\"check-result:5000\",\"category\":\"check-result\",\"priority\":3,\"atMs\":5000,\"summary\":\"default id\",\"body\":\"\",\"readAtMs\":7000,\"sender\":\"agent\",\"route\":\"tool-call\"}]}\n",
   "other": null
  },
  {
@@ -189,7 +189,7 @@
    "[]"
   ],
   "error": null,
-  "w1": "{\"events\":[{\"id\":\"i1\",\"category\":\"info\",\"priority\":6,\"atMs\":2000,\"summary\":\"later\",\"body\":\"\",\"readAtMs\":7000,\"sender\":\"agent\",\"route\":\"tool-call\"},{\"id\":\"c1\",\"category\":\"conflict\",\"priority\":0,\"atMs\":3000,\"summary\":\"main moved\",\"body\":\"files a.ts\\nb.ts\\n\",\"readAtMs\":7000,\"sender\":\"agent\",\"route\":\"tool-call\"},{\"id\":\"f1\",\"category\":\"ci-failure\",\"priority\":1,\"atMs\":2500,\"summary\":\"tests red\",\"body\":\"\",\"readAtMs\":7000,\"sender\":\"agent\",\"route\":\"tool-call\"},{\"id\":\"check-result:5000\",\"category\":\"check-result\",\"priority\":3,\"atMs\":5000,\"summary\":\"default id\",\"body\":\"\",\"readAtMs\":7000,\"sender\":\"agent\",\"route\":\"tool-call\"}]}\n",
+  "w1": "{\"events\":[{\"id\":\"i1\",\"category\":\"info\",\"priority\":6,\"atMs\":2000,\"summary\":\"later\",\"body\":\"\",\"readAtMs\":7000,\"needsAck\":true,\"sender\":\"agent\",\"route\":\"tool-call\"},{\"id\":\"c1\",\"category\":\"conflict\",\"priority\":0,\"atMs\":3000,\"summary\":\"main moved\",\"body\":\"files a.ts\\nb.ts\\n\",\"readAtMs\":7000,\"needsAck\":true,\"sender\":\"agent\",\"route\":\"tool-call\"},{\"id\":\"f1\",\"category\":\"ci-failure\",\"priority\":1,\"atMs\":2500,\"summary\":\"tests red\",\"body\":\"\",\"readAtMs\":7000,\"needsAck\":true,\"sender\":\"agent\",\"route\":\"tool-call\"},{\"id\":\"check-result:5000\",\"category\":\"check-result\",\"priority\":3,\"atMs\":5000,\"summary\":\"default id\",\"body\":\"\",\"readAtMs\":7000,\"sender\":\"agent\",\"route\":\"tool-call\"}]}\n",
   "other": null
  },
  {
@@ -198,8 +198,8 @@
   ],
   "now": 9000,
   "lines": [],
-  "error": "usage: overbridge inbox ls [--unread] [--json] [--ws name]\n       overbridge inbox wait [--timeout <seconds, at most 540>] [--json] [--ws name]\n       overbridge inbox read [--peek] [--json] [--ws name]\n       overbridge inbox push --category <conflict|ci-failure|review-feedback|check-result|agent-done|next-stack|info> --summary <text> [--body <text>] [--id <id>] [--ws name]",
-  "w1": "{\"events\":[{\"id\":\"i1\",\"category\":\"info\",\"priority\":6,\"atMs\":2000,\"summary\":\"later\",\"body\":\"\",\"readAtMs\":7000,\"sender\":\"agent\",\"route\":\"tool-call\"},{\"id\":\"c1\",\"category\":\"conflict\",\"priority\":0,\"atMs\":3000,\"summary\":\"main moved\",\"body\":\"files a.ts\\nb.ts\\n\",\"readAtMs\":7000,\"sender\":\"agent\",\"route\":\"tool-call\"},{\"id\":\"f1\",\"category\":\"ci-failure\",\"priority\":1,\"atMs\":2500,\"summary\":\"tests red\",\"body\":\"\",\"readAtMs\":7000,\"sender\":\"agent\",\"route\":\"tool-call\"},{\"id\":\"check-result:5000\",\"category\":\"check-result\",\"priority\":3,\"atMs\":5000,\"summary\":\"default id\",\"body\":\"\",\"readAtMs\":7000,\"sender\":\"agent\",\"route\":\"tool-call\"}]}\n",
+  "error": "usage: overbridge inbox ls [--unread] [--json] [--ws name]\n       overbridge inbox wait [--timeout <seconds, at most 540>] [--json] [--ws name]\n       overbridge inbox read [--peek] [--json] [--ws name]\n       overbridge inbox push --category <conflict|ci-failure|review-feedback|check-result|agent-done|next-stack|info> --summary <text> [--body <text>] [--id <id>] [--ws name]\n       overbridge inbox ack <id>... | --all [--ws name]",
+  "w1": "{\"events\":[{\"id\":\"i1\",\"category\":\"info\",\"priority\":6,\"atMs\":2000,\"summary\":\"later\",\"body\":\"\",\"readAtMs\":7000,\"needsAck\":true,\"sender\":\"agent\",\"route\":\"tool-call\"},{\"id\":\"c1\",\"category\":\"conflict\",\"priority\":0,\"atMs\":3000,\"summary\":\"main moved\",\"body\":\"files a.ts\\nb.ts\\n\",\"readAtMs\":7000,\"needsAck\":true,\"sender\":\"agent\",\"route\":\"tool-call\"},{\"id\":\"f1\",\"category\":\"ci-failure\",\"priority\":1,\"atMs\":2500,\"summary\":\"tests red\",\"body\":\"\",\"readAtMs\":7000,\"needsAck\":true,\"sender\":\"agent\",\"route\":\"tool-call\"},{\"id\":\"check-result:5000\",\"category\":\"check-result\",\"priority\":3,\"atMs\":5000,\"summary\":\"default id\",\"body\":\"\",\"readAtMs\":7000,\"sender\":\"agent\",\"route\":\"tool-call\"}]}\n",
   "other": null
  },
  {
@@ -209,8 +209,8 @@
   ],
   "now": 9000,
   "lines": [],
-  "error": "usage: overbridge inbox ls [--unread] [--json] [--ws name]\n       overbridge inbox wait [--timeout <seconds, at most 540>] [--json] [--ws name]\n       overbridge inbox read [--peek] [--json] [--ws name]\n       overbridge inbox push --category <conflict|ci-failure|review-feedback|check-result|agent-done|next-stack|info> --summary <text> [--body <text>] [--id <id>] [--ws name]",
-  "w1": "{\"events\":[{\"id\":\"i1\",\"category\":\"info\",\"priority\":6,\"atMs\":2000,\"summary\":\"later\",\"body\":\"\",\"readAtMs\":7000,\"sender\":\"agent\",\"route\":\"tool-call\"},{\"id\":\"c1\",\"category\":\"conflict\",\"priority\":0,\"atMs\":3000,\"summary\":\"main moved\",\"body\":\"files a.ts\\nb.ts\\n\",\"readAtMs\":7000,\"sender\":\"agent\",\"route\":\"tool-call\"},{\"id\":\"f1\",\"category\":\"ci-failure\",\"priority\":1,\"atMs\":2500,\"summary\":\"tests red\",\"body\":\"\",\"readAtMs\":7000,\"sender\":\"agent\",\"route\":\"tool-call\"},{\"id\":\"check-result:5000\",\"category\":\"check-result\",\"priority\":3,\"atMs\":5000,\"summary\":\"default id\",\"body\":\"\",\"readAtMs\":7000,\"sender\":\"agent\",\"route\":\"tool-call\"}]}\n",
+  "error": "usage: overbridge inbox ls [--unread] [--json] [--ws name]\n       overbridge inbox wait [--timeout <seconds, at most 540>] [--json] [--ws name]\n       overbridge inbox read [--peek] [--json] [--ws name]\n       overbridge inbox push --category <conflict|ci-failure|review-feedback|check-result|agent-done|next-stack|info> --summary <text> [--body <text>] [--id <id>] [--ws name]\n       overbridge inbox ack <id>... | --all [--ws name]",
+  "w1": "{\"events\":[{\"id\":\"i1\",\"category\":\"info\",\"priority\":6,\"atMs\":2000,\"summary\":\"later\",\"body\":\"\",\"readAtMs\":7000,\"needsAck\":true,\"sender\":\"agent\",\"route\":\"tool-call\"},{\"id\":\"c1\",\"category\":\"conflict\",\"priority\":0,\"atMs\":3000,\"summary\":\"main moved\",\"body\":\"files a.ts\\nb.ts\\n\",\"readAtMs\":7000,\"needsAck\":true,\"sender\":\"agent\",\"route\":\"tool-call\"},{\"id\":\"f1\",\"category\":\"ci-failure\",\"priority\":1,\"atMs\":2500,\"summary\":\"tests red\",\"body\":\"\",\"readAtMs\":7000,\"needsAck\":true,\"sender\":\"agent\",\"route\":\"tool-call\"},{\"id\":\"check-result:5000\",\"category\":\"check-result\",\"priority\":3,\"atMs\":5000,\"summary\":\"default id\",\"body\":\"\",\"readAtMs\":7000,\"sender\":\"agent\",\"route\":\"tool-call\"}]}\n",
   "other": null
  },
  {
@@ -223,8 +223,8 @@
   ],
   "now": 9000,
   "lines": [],
-  "error": "usage: overbridge inbox ls [--unread] [--json] [--ws name]\n       overbridge inbox wait [--timeout <seconds, at most 540>] [--json] [--ws name]\n       overbridge inbox read [--peek] [--json] [--ws name]\n       overbridge inbox push --category <conflict|ci-failure|review-feedback|check-result|agent-done|next-stack|info> --summary <text> [--body <text>] [--id <id>] [--ws name]",
-  "w1": "{\"events\":[{\"id\":\"i1\",\"category\":\"info\",\"priority\":6,\"atMs\":2000,\"summary\":\"later\",\"body\":\"\",\"readAtMs\":7000,\"sender\":\"agent\",\"route\":\"tool-call\"},{\"id\":\"c1\",\"category\":\"conflict\",\"priority\":0,\"atMs\":3000,\"summary\":\"main moved\",\"body\":\"files a.ts\\nb.ts\\n\",\"readAtMs\":7000,\"sender\":\"agent\",\"route\":\"tool-call\"},{\"id\":\"f1\",\"category\":\"ci-failure\",\"priority\":1,\"atMs\":2500,\"summary\":\"tests red\",\"body\":\"\",\"readAtMs\":7000,\"sender\":\"agent\",\"route\":\"tool-call\"},{\"id\":\"check-result:5000\",\"category\":\"check-result\",\"priority\":3,\"atMs\":5000,\"summary\":\"default id\",\"body\":\"\",\"readAtMs\":7000,\"sender\":\"agent\",\"route\":\"tool-call\"}]}\n",
+  "error": "usage: overbridge inbox ls [--unread] [--json] [--ws name]\n       overbridge inbox wait [--timeout <seconds, at most 540>] [--json] [--ws name]\n       overbridge inbox read [--peek] [--json] [--ws name]\n       overbridge inbox push --category <conflict|ci-failure|review-feedback|check-result|agent-done|next-stack|info> --summary <text> [--body <text>] [--id <id>] [--ws name]\n       overbridge inbox ack <id>... | --all [--ws name]",
+  "w1": "{\"events\":[{\"id\":\"i1\",\"category\":\"info\",\"priority\":6,\"atMs\":2000,\"summary\":\"later\",\"body\":\"\",\"readAtMs\":7000,\"needsAck\":true,\"sender\":\"agent\",\"route\":\"tool-call\"},{\"id\":\"c1\",\"category\":\"conflict\",\"priority\":0,\"atMs\":3000,\"summary\":\"main moved\",\"body\":\"files a.ts\\nb.ts\\n\",\"readAtMs\":7000,\"needsAck\":true,\"sender\":\"agent\",\"route\":\"tool-call\"},{\"id\":\"f1\",\"category\":\"ci-failure\",\"priority\":1,\"atMs\":2500,\"summary\":\"tests red\",\"body\":\"\",\"readAtMs\":7000,\"needsAck\":true,\"sender\":\"agent\",\"route\":\"tool-call\"},{\"id\":\"check-result:5000\",\"category\":\"check-result\",\"priority\":3,\"atMs\":5000,\"summary\":\"default id\",\"body\":\"\",\"readAtMs\":7000,\"sender\":\"agent\",\"route\":\"tool-call\"}]}\n",
   "other": null
  },
  {
@@ -235,8 +235,8 @@
   ],
   "now": 9000,
   "lines": [],
-  "error": "usage: overbridge inbox ls [--unread] [--json] [--ws name]\n       overbridge inbox wait [--timeout <seconds, at most 540>] [--json] [--ws name]\n       overbridge inbox read [--peek] [--json] [--ws name]\n       overbridge inbox push --category <conflict|ci-failure|review-feedback|check-result|agent-done|next-stack|info> --summary <text> [--body <text>] [--id <id>] [--ws name]",
-  "w1": "{\"events\":[{\"id\":\"i1\",\"category\":\"info\",\"priority\":6,\"atMs\":2000,\"summary\":\"later\",\"body\":\"\",\"readAtMs\":7000,\"sender\":\"agent\",\"route\":\"tool-call\"},{\"id\":\"c1\",\"category\":\"conflict\",\"priority\":0,\"atMs\":3000,\"summary\":\"main moved\",\"body\":\"files a.ts\\nb.ts\\n\",\"readAtMs\":7000,\"sender\":\"agent\",\"route\":\"tool-call\"},{\"id\":\"f1\",\"category\":\"ci-failure\",\"priority\":1,\"atMs\":2500,\"summary\":\"tests red\",\"body\":\"\",\"readAtMs\":7000,\"sender\":\"agent\",\"route\":\"tool-call\"},{\"id\":\"check-result:5000\",\"category\":\"check-result\",\"priority\":3,\"atMs\":5000,\"summary\":\"default id\",\"body\":\"\",\"readAtMs\":7000,\"sender\":\"agent\",\"route\":\"tool-call\"}]}\n",
+  "error": "usage: overbridge inbox ls [--unread] [--json] [--ws name]\n       overbridge inbox wait [--timeout <seconds, at most 540>] [--json] [--ws name]\n       overbridge inbox read [--peek] [--json] [--ws name]\n       overbridge inbox push --category <conflict|ci-failure|review-feedback|check-result|agent-done|next-stack|info> --summary <text> [--body <text>] [--id <id>] [--ws name]\n       overbridge inbox ack <id>... | --all [--ws name]",
+  "w1": "{\"events\":[{\"id\":\"i1\",\"category\":\"info\",\"priority\":6,\"atMs\":2000,\"summary\":\"later\",\"body\":\"\",\"readAtMs\":7000,\"needsAck\":true,\"sender\":\"agent\",\"route\":\"tool-call\"},{\"id\":\"c1\",\"category\":\"conflict\",\"priority\":0,\"atMs\":3000,\"summary\":\"main moved\",\"body\":\"files a.ts\\nb.ts\\n\",\"readAtMs\":7000,\"needsAck\":true,\"sender\":\"agent\",\"route\":\"tool-call\"},{\"id\":\"f1\",\"category\":\"ci-failure\",\"priority\":1,\"atMs\":2500,\"summary\":\"tests red\",\"body\":\"\",\"readAtMs\":7000,\"needsAck\":true,\"sender\":\"agent\",\"route\":\"tool-call\"},{\"id\":\"check-result:5000\",\"category\":\"check-result\",\"priority\":3,\"atMs\":5000,\"summary\":\"default id\",\"body\":\"\",\"readAtMs\":7000,\"sender\":\"agent\",\"route\":\"tool-call\"}]}\n",
   "other": null
  },
  {
@@ -248,7 +248,7 @@
    "inbox: nothing unread"
   ],
   "error": null,
-  "w1": "{\"events\":[{\"id\":\"i1\",\"category\":\"info\",\"priority\":6,\"atMs\":2000,\"summary\":\"later\",\"body\":\"\",\"readAtMs\":7000,\"sender\":\"agent\",\"route\":\"tool-call\"},{\"id\":\"c1\",\"category\":\"conflict\",\"priority\":0,\"atMs\":3000,\"summary\":\"main moved\",\"body\":\"files a.ts\\nb.ts\\n\",\"readAtMs\":7000,\"sender\":\"agent\",\"route\":\"tool-call\"},{\"id\":\"f1\",\"category\":\"ci-failure\",\"priority\":1,\"atMs\":2500,\"summary\":\"tests red\",\"body\":\"\",\"readAtMs\":7000,\"sender\":\"agent\",\"route\":\"tool-call\"},{\"id\":\"check-result:5000\",\"category\":\"check-result\",\"priority\":3,\"atMs\":5000,\"summary\":\"default id\",\"body\":\"\",\"readAtMs\":7000,\"sender\":\"agent\",\"route\":\"tool-call\"}]}\n",
+  "w1": "{\"events\":[{\"id\":\"i1\",\"category\":\"info\",\"priority\":6,\"atMs\":2000,\"summary\":\"later\",\"body\":\"\",\"readAtMs\":7000,\"needsAck\":true,\"sender\":\"agent\",\"route\":\"tool-call\"},{\"id\":\"c1\",\"category\":\"conflict\",\"priority\":0,\"atMs\":3000,\"summary\":\"main moved\",\"body\":\"files a.ts\\nb.ts\\n\",\"readAtMs\":7000,\"needsAck\":true,\"sender\":\"agent\",\"route\":\"tool-call\"},{\"id\":\"f1\",\"category\":\"ci-failure\",\"priority\":1,\"atMs\":2500,\"summary\":\"tests red\",\"body\":\"\",\"readAtMs\":7000,\"needsAck\":true,\"sender\":\"agent\",\"route\":\"tool-call\"},{\"id\":\"check-result:5000\",\"category\":\"check-result\",\"priority\":3,\"atMs\":5000,\"summary\":\"default id\",\"body\":\"\",\"readAtMs\":7000,\"sender\":\"agent\",\"route\":\"tool-call\"}]}\n",
   "other": null
  }
 ]

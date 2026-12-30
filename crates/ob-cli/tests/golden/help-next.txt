@@ -97,7 +97,7 @@ Workspaces
   overbridge guard propose --why <text> | draft <id> --patch <file> | ls | show <id>
                                         propose a rule change, or draft its patch to config.yml
   overbridge tab <name> [--prompt text]         start a workspace's agent when it has none
-  overbridge inbox ls [--unread] [--json] | wait [--timeout n] [--json] | read [--peek] [--json] [--ws name]
+  overbridge inbox ls [--unread] [--json] | wait [--timeout n] [--json] | read [--peek] [--json] | ack <id>...|--all [--ws name]
   overbridge inbox push --category <c> --summary <text> [--body <text>] [--id <id>] [--ws name]
                                         a workspace's inbox of events for its agent
   overbridge send <name> <text>                 put <text> in a workspace's inbox for its agent to read

@@ -57,6 +57,47 @@ fn mark_all_read(meta: &Path) {
     )));
 }
 
+#[rstest]
+#[case::by_id(&["info-1"], 0, "inbox: acknowledged 1\n", false)]
+#[case::all_delivered(&["--all"], 0, "inbox: acknowledged 1\n", false)]
+fn a_delivered_event_is_acknowledged(
+    #[case] args: &[&str],
+    #[case] code: i32,
+    #[case] said: &str,
+    #[case] waiting: bool,
+) {
+    let meta = tempfile::tempdir().expect("tempdir");
+    let meta = meta.path();
+    pushed(meta, "info-1");
+    mark_all_read(meta);
+    let flags = parse(args).expect("flags");
+
+    let (exit, out) = printed(|io| ack(meta, "w1", &flags, io));
+
+    assert_eq!((exit, out.as_str()), (Exit::Code(code), said));
+    assert_eq!(read_events(meta, "w1")[0].awaits_ack(), waiting);
+}
+
+#[test]
+fn an_undelivered_event_is_not_acknowledged() {
+    let meta = tempfile::tempdir().expect("tempdir");
+    let meta = meta.path();
+    pushed(meta, "info-1");
+    let flags = parse(&["info-1"]).expect("flags");
+
+    let (exit, _) = printed(|io| ack(meta, "w1", &flags, io));
+
+    assert_eq!(exit, Exit::Code(1));
+    assert!(read_events(meta, "w1")[0].awaits_ack());
+}
+
+fn pushed(meta: &Path, id: &str) {
+    let flags = parse(&["--category", "info", "--summary", "s", "--id", id]).expect("flags");
+    let (exit, _) = printed(|io| push(meta, "w1", flags, io));
+
+    assert_eq!(exit, Exit::Code(0));
+}
+
 /// What `call` printed.
 fn printed(call: impl FnOnce(&mut Io<'_>) -> Exit) -> (Exit, String) {
     let (mut out, mut err) = (Vec::new(), Vec::new());
@@ -109,6 +150,7 @@ fn wait_returns_the_first_new_event_or_times_out(
         Arrival::LaterAndReadElsewhere => {
             say(&later, "hello");
             mark_all_read(&later);
+            assert!(acknowledge(&later, "w1", None, &SystemPace).is_some());
         }
         Arrival::AlreadyUnread | Arrival::Never => {}
     });
@@ -163,6 +205,7 @@ fn ls_shows_read_and_unread_events_without_marking_them() {
     let dir = tempfile::tempdir().expect("tmp");
     say(dir.path(), "old");
     mark_all_read(dir.path());
+    assert!(acknowledge(dir.path(), "w1", None, &SystemPace).is_some());
     say(dir.path(), "new");
 
     for (words, want) in [
