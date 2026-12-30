@@ -348,7 +348,11 @@ mod tests {
         let shared: Vec<(Content, Content)> = Content::ALL
             .iter()
             .enumerate()
-            .flat_map(|(at, &one)| Content::ALL[at + 1..].iter().map(move |&other| (one, other)))
+            .flat_map(|(at, &one)| {
+                Content::ALL[at + 1..]
+                    .iter()
+                    .map(move |&other| (one, other))
+            })
             .filter(|(one, other)| one.icon() == other.icon())
             .collect();
 
