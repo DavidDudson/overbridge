@@ -8,10 +8,10 @@ move 938 21
 click
 expect requests [1] "git push --force-with-lease"
 wait 1500
-move 922 588
+move 922 539
 click
 wait 800
-move 905 588
+move 905 539
 click
 expect requests ✓
 wait 2000
