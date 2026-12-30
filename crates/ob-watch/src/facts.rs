@@ -110,6 +110,9 @@ pub struct PrFacts {
     pub failing: Option<Vec<String>>,
     /// Whether the check list was cut short.
     pub checks_cut: bool,
+    /// The files a base merge conflicts in, as the watch measured them; absent when it could not tell.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub conflict_files: Option<Vec<String>>,
 }
 
 /// What is red on a repo's default branch: its name and the failing checks of its latest run.

@@ -39,6 +39,7 @@ use crate::watch_host::{Heads, SystemGit, agent_up, claims_from_state, git_clean
 use crate::watch_nudge::StackLayer;
 use crate::watch_stacks::{holder, repo_slugs, stack_facts};
 use crate::watch_tick::{
+    WatchGit,
     AgentInfo, HeldContext, WATCH_ROWS_MAX_AGE_MS, WatchActs, WatchAgents, WatchJournal, WatchPrs,
     WatchReport, WatchRepos, WatchRows, WatchStore, WsCache, watch_tick,
 };
@@ -233,6 +234,8 @@ pub(crate) struct WatchRunner {
     pub tops: TopStore,
     /// Where the shared GitHub client is found once it is installed.
     pub core: Option<Arc<Core>>,
+    /// When each base branch was last fetched for a conflict test.
+    pub fetched: Arc<crate::watch_conflicts::Fetched>,
 }
 
 struct Port<'a> {
@@ -500,6 +503,29 @@ impl WatchPrs for Port<'_> {
     }
     fn open_proposals(&self, ws: &str) -> u64 {
         self.ws(ws).map_or(0, |writer| writer.proposals)
+    }
+}
+
+impl WatchGit for Port<'_> {
+    fn conflict_files(&self, repo: &str, slug: &str, pr: u64, head: &str) -> Option<Vec<String>> {
+        let root = self.run.meta.parent()?;
+        let clone = root.join(".bare").join(format!("{repo}.git"));
+        let git = |dir: &Path, args: &[&str]| crate::watch_host::Git::run(&SystemGit, dir, args);
+        // a stacked PR's base is only known from its bundle; without a stack it is the default branch
+        let base = read_stored(&self.run.meta, slug, pr)
+            .map(|bundle| bundle.base_ref)
+            .filter(|base| !base.is_empty())
+            .or_else(|| {
+                let (ok, out) = git(&clone, &["symbolic-ref", "--short", "HEAD"]);
+                ok.then(|| out.trim().to_owned())
+            })?;
+
+        crate::watch_conflicts::conflicting(
+            &git,
+            &self.run.fetched,
+            (&clone, &base, head),
+            epoch_ms(),
+        )
     }
 }
 
@@ -1008,6 +1034,7 @@ mod tests {
             lists: PrListStore::default(),
             tops: TopStore::default(),
             core: None,
+            fetched: Arc::default(),
         };
         (dir, run)
     }

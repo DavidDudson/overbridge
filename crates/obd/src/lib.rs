@@ -88,6 +88,7 @@ mod wake_live;
 mod wake_run;
 mod warm_run;
 mod watch_facts;
+mod watch_conflicts;
 mod watch_host;
 pub mod watch_nudge;
 mod watch_route;

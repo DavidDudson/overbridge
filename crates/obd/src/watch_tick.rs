@@ -24,7 +24,7 @@ use ob_watch::{
     Cause, CauseKind, DigestSource, DraftHold, EnrollFacts, Fresh, MainBreak, NudgeLabel, PrFacts,
     TaskLayer, Trigger, TriggerGate, WATCH_RETRY_MS, WatchConfig, WatchedClaim, digest_of,
     draft_hold_of, enroll_entry, find_watch_key, holds_watched_branch, idle_expired, is_paused,
-    is_resting, main_break_of, mark_failed, mark_fired, match_watch_key, prompt_for, rearm_fired,
+    is_resting, main_break_of, mark_failed, mark_fired, match_watch_key, TriggerKind, prompt_for, rearm_fired,
     retry_held, should_watch, stopped_since_watch, triggers_for, wants_of, watch_key,
     watched_claims,
 };
@@ -192,6 +192,28 @@ pub trait WatchActs {
     ) -> Result<(), pass::Failure>;
 }
 
+/// `entry` as sent: a conflict task also records the files it named.
+fn marked(entry: &WatchEntry, triggers: &[Trigger], now: &str, row: &PrFacts) -> WatchEntry {
+    let sent = mark_fired(entry, triggers, now);
+    if !triggers.iter().any(|one| one.kind == TriggerKind::Conflict) {
+        return sent;
+    }
+
+    WatchEntry {
+        fired: sent.fired.map(|fired| WatchFired {
+            conflict_files: row.conflict_files.clone(),
+            ..fired
+        }),
+        ..sent
+    }
+}
+
+/// What the clone says a PR's base merge would do.
+pub trait WatchGit {
+    /// The files `head` conflicts in with its base, or none when it could not be measured.
+    fn conflict_files(&self, repo: &str, slug: &str, pr: u64, head: &str) -> Option<Vec<String>>;
+}
+
 /// Where a tick says what it did and what it did not.
 pub trait WatchJournal {
     fn record(&self, note: &Note<'_>);
@@ -199,12 +221,18 @@ pub trait WatchJournal {
 
 /// What one tick reads and does; tests fake every part.
 pub trait WatchPort:
-    WatchStore + WatchPrs + WatchAgents + WatchRepos + WatchActs + WatchJournal
+    WatchStore + WatchPrs + WatchAgents + WatchRepos + WatchActs + WatchJournal + WatchGit
 {
 }
 
-impl<Item: WatchStore + WatchPrs + WatchAgents + WatchRepos + WatchActs + WatchJournal> WatchPort
-    for Item
+impl<Item> WatchPort for Item where
+    Item: WatchStore
+        + WatchPrs
+        + WatchAgents
+        + WatchRepos
+        + WatchActs
+        + WatchJournal
+        + WatchGit
 {
 }
 
@@ -803,6 +831,8 @@ impl<Param: WatchPort> Tick<'_, Param> {
         if !gone.is_empty() {
             self.port.clear(&entry.ws, &gone);
         }
+        let measured = self.measured(entry, row);
+        let row = measured.as_ref().unwrap_or(row);
         let firing = Firing {
             key,
             entry,
@@ -810,7 +840,8 @@ impl<Param: WatchPort> Tick<'_, Param> {
             state: pass.state,
             item: pass.state.workspaces.get(&entry.ws),
         };
-        let armed = self.rearm(&firing);
+        let rearmed = self.rearm(&firing);
+        let armed = self.baseline(key, rearmed, row);
         let gate = pass.gates.of_row(row);
         let triggers = triggers_for(&armed, row, &self.config.bots, &gate);
         let now = self.port.now();
@@ -836,6 +867,42 @@ impl<Param: WatchPort> Tick<'_, Param> {
         if let Some(ws) = self.deliver(&firing, &triggers, now, &mut run.respawns) {
             run.messaged.insert(ws);
         }
+    }
+
+    /// The row with the files it conflicts in, when it conflicts and they can be measured.
+    fn measured(&self, entry: &WatchEntry, row: &PrFacts) -> Option<PrFacts> {
+        if row.mergeable.as_deref() != Some("CONFLICTING") {
+            return None;
+        }
+        let head = row.head.as_deref()?;
+        let files = self
+            .port
+            .conflict_files(&entry.repo, &entry.slug, entry.pr, head)?;
+
+        Some(PrFacts {
+            conflict_files: Some(files),
+            ..row.clone()
+        })
+    }
+
+    /// A conflict task sent without its files takes the first measurement as what it named.
+    fn baseline(&mut self, key: &str, armed: WatchEntry, row: &PrFacts) -> WatchEntry {
+        let unnamed = armed.fired.as_ref().is_some_and(|fired| {
+            fired.conflict.is_some() && fired.conflict == row.head && fired.conflict_files.is_none()
+        });
+        if !unnamed || row.conflict_files.is_none() {
+            return armed;
+        }
+        let named = |entry: &WatchEntry| WatchEntry {
+            fired: entry.fired.clone().map(|fired| WatchFired {
+                conflict_files: row.conflict_files.clone(),
+                ..fired
+            }),
+            ..entry.clone()
+        };
+        self.settle(key, &named);
+
+        named(&armed)
     }
 
     /// Say so when only the gate holds a task back.
@@ -945,6 +1012,7 @@ impl<Param: WatchPort> Tick<'_, Param> {
                     .unwrap_or_else(|| WatchFired {
                         ci: None,
                         conflict: None,
+                        conflict_files: None,
                         threads: None,
                         ci_rearmed: None,
                         retarget: None,
@@ -1070,7 +1138,7 @@ impl<Param: WatchPort> Tick<'_, Param> {
         let causes = ob_watch::causes_of_triggers(triggers, &entry.slug, entry.pr);
         let (level, outcome) = match self.port.deliver(entry, &prompt, &causes) {
             Ok(outcome) => {
-                self.settle(key, &|elem| mark_fired(elem, triggers, &now_iso));
+                self.settle(key, &|elem| marked(elem, triggers, &now_iso, row));
                 (Level::INFO, outcome)
             }
             Err(failure) => {

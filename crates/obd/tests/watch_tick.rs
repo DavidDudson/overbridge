@@ -9,7 +9,7 @@ use ob_proto::state::{State, WatchEntry, Workspace};
 use ob_watch::{MainBreak, PrFacts, WatchConfig};
 use obd::watch_nudge::StackLayer;
 use obd::watch_tick::{
-    AgentInfo, HeldContext, WatchActs, WatchAgents, WatchJournal, WatchPrs, WatchReport,
+    AgentInfo, HeldContext, WatchActs, WatchAgents, WatchGit, WatchJournal, WatchPrs, WatchReport,
     WatchRepos, WatchRows, WatchStore, WsCache, watch_tick,
 };
 use serde_json::{Value, json};
@@ -31,6 +31,7 @@ struct Fake {
     labels: Vec<String>,
     causes: Vec<ob_watch::Cause>,
     cleared: Vec<String>,
+    conflicts: Option<Vec<String>>,
     removed: Vec<String>,
     fail_delivery: Option<String>,
     warned: RefCell<Vec<String>>,
@@ -99,6 +100,12 @@ impl WatchPrs for Fake {
     }
     fn open_proposals(&self, _ws: &str) -> u64 {
         0
+    }
+}
+
+impl WatchGit for Fake {
+    fn conflict_files(&self, _repo: &str, _slug: &str, _pr: u64, _head: &str) -> Option<Vec<String>> {
+        self.conflicts.clone()
     }
 }
 
@@ -236,6 +243,7 @@ fn fake(state: State, rows: Vec<PrFacts>) -> Fake {
         labels: Vec::new(),
         causes: Vec::new(),
         cleared: Vec::new(),
+        conflicts: None,
         removed: Vec::new(),
         fail_delivery: None,
         warned: RefCell::default(),
@@ -910,5 +918,24 @@ fn a_mergeable_green_pr_clears_its_conflict_and_ci_messages() -> Res<()> {
     tick(&mut file);
 
     assert_eq!(file.cleared, ["conflict:acme/app#7", "ci:acme/app#7"]);
+    Ok(())
+}
+
+#[test]
+fn a_file_that_starts_conflicting_sends_the_conflict_task_again() -> Res<()> {
+    let conflicting = row(json!({ "mergeable": "CONFLICTING" }))?;
+    let mut file = fake(state(watching(json!({})))?, vec![conflicting]);
+    let mut sent = |files: &[&str]| {
+        file.conflicts = Some(files.iter().map(|&name| name.to_owned()).collect());
+        file.now += HOUR;
+        file.delivered.clear();
+        tick(&mut file);
+        file.delivered.len()
+    };
+
+    assert_eq!(
+        [sent(&["a.rs"]), sent(&["a.rs"]), sent(&["a.rs", "b.rs"])],
+        [1, 0, 1]
+    );
     Ok(())
 }
