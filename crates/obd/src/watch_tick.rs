@@ -702,6 +702,8 @@ impl<Param: WatchPort> Tick<'_, Param> {
                 || self.port.waits_on_checks(ws)
                 // removal would drop what it registered to be woken by
                 || item.is_some_and(|item| item.waits.is_some())
+                // a revived workspace would not have the user's `--local-dir` grant
+                || item.is_some_and(|item| item.local_dir)
                 || entries.iter().any(|err| {
                     is_paused(err) || err.listed == Some(true) || self.has_pending(err, read, gates)
                 })

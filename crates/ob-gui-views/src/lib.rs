@@ -140,8 +140,8 @@ pub use settings_pages::{
     Control, OTHER_PAGE, Page, REPOS_PAGE, SETTINGS_GROUPS, SETTINGS_PAGES, Setting, SettingChoice,
 };
 pub use settings_pane::{
-    AddRepo, DocLine, Origin, RepoValue, ScopeChoice, SettingRow, SettingsPane, StateOverride,
-    StatePart, patterns_of, with_patterns,
+    AddRepo, DocLine, HookCommand, Origin, RepoValue, ScopeChoice, SettingRow, SettingsPane,
+    StateOverride, StatePart, patterns_of, with_patterns,
 };
 pub use settings_repos::{Duplicate, RepoAct, RepoRow};
 pub use slot::{Slot, compat_notice};

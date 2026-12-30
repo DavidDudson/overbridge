@@ -509,6 +509,11 @@
           "type": "array",
           "items": { "type": "string", "minLength": 1 }
         },
+        "local-dirs": {
+          "description": "Folders below the home folder, as ~/<folder>, that only a workspace started with `overbridge start --local-dir` may read, with its Read, Grep and Glob tools. Every other workspace is refused them, apart from its own saved tool results, and no workspace may reach them through Bash: change them with `overbridge request`. Empty by default.",
+          "type": "array",
+          "items": { "type": "string", "pattern": "^~/." }
+        },
         "read-root-config": {
           "description": "Whether a workspace agent may read the root config.yml with its Read, Grep and Glob tools (never through Bash, never in a review environment), to write a `guard propose` diff against it. Keep secrets out of config.yml while this is on. Default: true.",
           "type": "boolean"
@@ -735,6 +740,18 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
+        "enabled": {
+          "description": "Switches a hook off with false; a hook not named is on. The Settings screen writes this.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "post-add": { "type": "boolean" },
+            "post-checkout": { "type": "boolean" },
+            "post-pr": { "type": "boolean" },
+            "pre-remove": { "type": "boolean" },
+            "sync-conflict": { "type": "boolean" }
+          }
+        },
         "post-add": { "$ref": "#/$defs/command", "description": "After a repo's worktree is added to a workspace." },
         "post-checkout": { "$ref": "#/$defs/command", "description": "After overbridge checkout claims a branch or PR." },
         "post-pr": { "$ref": "#/$defs/command", "description": "After overbridge pr records an open PR." },

@@ -2,11 +2,9 @@
 //!
 //! Never changes a call. A missing, unreadable or invalid config, or a policy that is off, records nothing.
 
-use std::collections::HashSet;
-use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
-use ob_fs::claude_project_folder;
+use ob_fs::own_claude_projects;
 use ob_sandbox::config::Mode;
 use ob_sandbox::{Call, Ctx, SandboxSection, events};
 use ob_section::Section as _;
@@ -35,32 +33,9 @@ pub(crate) fn section(root: &Path) -> Option<SandboxSection> {
     Some(section)
 }
 
-fn folders_in(dir: &Path) -> impl Iterator<Item = PathBuf> {
-    fs::read_dir(dir)
-        .into_iter()
-        .flatten()
-        .filter_map(Result::ok)
-        .map(|entry| entry.path())
-        .filter(|path| path.is_dir())
-}
-
-/// A workspace folder and the worktrees in it.
-fn project_names(workspace: &Path) -> impl Iterator<Item = String> {
-    std::iter::once(workspace.to_path_buf())
-        .chain(folders_in(workspace))
-        .map(|dir| claude_project_folder(&dir.to_string_lossy()))
-}
-
-/// The Claude project folders only `ws` maps to. Claude's naming is lossy, so a name another workspace shares is left out.
 fn own_projects(env: &Env, ws: &str) -> Vec<String> {
-    let own = env.root.join(ws);
-    let others: HashSet<String> = folders_in(&env.root)
-        .filter(|path| *path != own)
-        .flat_map(|path| project_names(&path).collect::<Vec<_>>())
-        .collect();
-
-    project_names(&own)
-        .filter(|name| !others.contains(name))
+    own_claude_projects(&env.root, ws)
+        .into_iter()
         .map(|name| {
             env.claude_config
                 .join("projects")
@@ -110,7 +85,10 @@ mod tests {
     use pretty_assertions::assert_eq;
     use serde_json::json;
 
+    use ob_fs::claude_project_folder;
+
     use super::*;
+    use std::fs;
 
     fn env(root: &Path) -> Env {
         Env::from_vars(

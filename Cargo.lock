@@ -6703,6 +6703,7 @@ dependencies = [
  "ob-spawn",
  "pretty_assertions",
  "rstest",
+ "rustix",
  "serde",
  "serde_json",
  "tempfile",

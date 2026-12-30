@@ -3757,6 +3757,14 @@
     }
   },
   {
+    "name": "null hooks and buttons in repo",
+    "kind": "repo",
+    "yaml": "hooks:\nbuttons:\n",
+    "expect": {
+      "err": "f.yml:\n  hooks: only allowed in the root config.yml, so a checked-out branch can't run commands\n  buttons: only allowed in the root config.yml, so a checked-out branch can't run commands"
+    }
+  },
+  {
     "name": "hooks in repo",
     "kind": "repo",
     "yaml": "hooks:\n  post-add: x\n",
@@ -5681,6 +5689,24 @@
     }
   },
   {
+    "name": "root: hooks switch not a boolean",
+    "kind": "repo",
+    "yaml": "hooks:\n  enabled:\n    post-add: 'no'\n",
+    "root": true,
+    "expect": {
+      "err": "f.yml:\n  hooks.enabled.post-add: expected true or false"
+    }
+  },
+  {
+    "name": "root: hooks switches not a mapping",
+    "kind": "repo",
+    "yaml": "hooks:\n  enabled: [post-add]\n",
+    "root": true,
+    "expect": {
+      "err": "f.yml:\n  hooks.enabled: expected a mapping of hook name to true or false"
+    }
+  },
+  {
     "name": "root: hooks string and list",
     "kind": "repo",
     "yaml": "hooks:\n  post-add: a\n  post-pr: [b, c]\n  pre-remove: ''\n",
@@ -5722,7 +5748,7 @@
     "yaml": "hooks:\n  post-add: [1]\n  nope: x\n",
     "root": true,
     "expect": {
-      "err": "f.yml:\n  hooks.nope: unknown key (allowed: post-add, post-checkout, post-pr, pre-remove, sync-conflict)\n  hooks.post-add[0]: expected a non-empty string"
+      "err": "f.yml:\n  hooks.nope: unknown key (allowed: post-add, post-checkout, post-pr, pre-remove, sync-conflict, enabled)\n  hooks.post-add[0]: expected a non-empty string"
     }
   },
   {
@@ -5732,7 +5758,7 @@
     "root": true,
     "partial": true,
     "expect": {
-      "err": "f.yml:\n  hooks.nope: unknown key (allowed: post-add, post-checkout, post-pr, pre-remove, sync-conflict)\n  hooks.post-add[0]: expected a non-empty string"
+      "err": "f.yml:\n  hooks.nope: unknown key (allowed: post-add, post-checkout, post-pr, pre-remove, sync-conflict, enabled)\n  hooks.post-add[0]: expected a non-empty string"
     }
   },
   {
@@ -18530,7 +18556,7 @@
     "kind": "root",
     "yaml": "guard:\n  read-root-config: 1\n  deny: x\n  wat: 1\n",
     "expect": {
-      "err": "config.yml:\n  guard.wat: unknown key (allowed: read-paths, read-root-config, deny, require-check, require-check-scripts, browser-mcp, lone-poll)\n  guard.read-root-config: expected true or false\n  guard.deny: expected a list of { pattern, reason }"
+      "err": "config.yml:\n  guard.wat: unknown key (allowed: read-paths, read-root-config, local-dirs, deny, require-check, require-check-scripts, browser-mcp, lone-poll)\n  guard.read-root-config: expected true or false\n  guard.deny: expected a list of { pattern, reason }"
     }
   },
   {
@@ -57719,6 +57745,14 @@
     "yaml": "runner-rates:\n  big:\n    vcpus: 0\n",
     "expect": {
       "err": "config.yml:\n  runner-rates.big.usd-per-minute: expected USD per minute, 0 or more\n  runner-rates.big.vcpus: expected a whole number of vCPUs, 1 or more"
+    }
+  },
+  {
+    "name": "guard local-dirs not below home",
+    "kind": "root",
+    "yaml": "guard:\n  local-dirs: [\"~\", /etc]\n",
+    "expect": {
+      "err": "config.yml:\n  guard.local-dirs: expected folders below the home folder, as ~/<folder>"
     }
   },
   {

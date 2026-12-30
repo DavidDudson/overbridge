@@ -1,0 +1,7 @@
+description = "In a terminal, the guard refuses a normal workspace reading a folder listed in guard.local-dirs and lets a local-dir workspace read it."
+width = 1280
+height = 720
+video = "cli-local-dirs-0c02f59a.mp4"
+video_sha256 = "0c02f59a4a894205b19d399757a7fd1e244401de2f9e0a215406960d6f29ecec"
+poster = "cli-local-dirs-3a7560b5.png"
+poster_sha256 = "3a7560b5b3fe4a4603829d2221923e6061c1d7769960607a06b8ea80a66ded72"

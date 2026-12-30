@@ -94,7 +94,16 @@ const BRANCH_PLACEHOLDERS: &[&str] = &["id", "number", "slug", "type"];
 const WORKSPACE_PLACEHOLDERS: &[&str] = &["id", "number", "repo"];
 const WORK_STATUSES: &[&str] = &["todo", "in-progress", "blocked", "done"];
 const COMMAND_NAMES: &[&str] = &["lint", "typecheck", "test", "build", "format"];
-const HOOK_NAMES: &[&str] = &[
+const HOOK_ENABLED: &str = "enabled";
+const HOOK_KEYS: &[&str] = &[
+    "post-add",
+    "post-checkout",
+    "post-pr",
+    "pre-remove",
+    "sync-conflict",
+    HOOK_ENABLED,
+];
+pub(crate) const HOOK_NAMES: &[&str] = &[
     "post-add",
     "post-checkout",
     "post-pr",
@@ -474,15 +483,15 @@ fn board(pred: &mut Problems, raw: &Obj, config: &mut Value) {
 }
 
 fn hooks(pred: &mut Problems, raw: &Obj, config: &mut Value, root: bool) {
-    let Some(hooks) = def(raw, "hooks") else {
-        return;
-    };
-
-    if !root {
+    if !root && raw.contains_key("hooks") {
         pred.add("hooks", ROOT_ONLY);
 
         return;
     }
+
+    let Some(hooks) = def(raw, "hooks") else {
+        return;
+    };
 
     let Value::Object(hooks) = hooks else {
         pred.add(
@@ -493,7 +502,8 @@ fn hooks(pred: &mut Problems, raw: &Obj, config: &mut Value, root: bool) {
         return;
     };
 
-    pred.unknown_keys(hooks, HOOK_NAMES, "hooks");
+    pred.unknown_keys(hooks, HOOK_KEYS, "hooks");
+    let off = hooks_off(pred, hooks);
     let mut out = Obj::new();
 
     for name in HOOK_NAMES {
@@ -510,7 +520,7 @@ fn hooks(pred: &mut Problems, raw: &Obj, config: &mut Value, root: bool) {
         } else {
             pred.string_list(hooks, name, "hooks")
         };
-        if let Some(list) = list.filter(|line| !line.is_empty()) {
+        if let Some(list) = list.filter(|line| !line.is_empty() && !off.contains(name)) {
             out.insert((*name).into(), json!(list));
         }
     }
@@ -518,6 +528,34 @@ fn hooks(pred: &mut Problems, raw: &Obj, config: &mut Value, root: bool) {
     if !out.is_empty() {
         put(config, "hooks", Value::Object(out));
     }
+}
+
+/// The hooks `hooks.enabled` switches off. A hook it does not name is on.
+fn hooks_off(pred: &mut Problems, hooks: &Obj) -> Vec<&'static str> {
+    let Some(value) = def(hooks, HOOK_ENABLED) else {
+        return Vec::new();
+    };
+    let path = "hooks.enabled";
+    let Value::Object(enabled) = value else {
+        pred.add(path, "expected a mapping of hook name to true or false");
+
+        return Vec::new();
+    };
+
+    pred.unknown_keys(enabled, HOOK_NAMES, path);
+
+    HOOK_NAMES
+        .iter()
+        .copied()
+        .filter(|name| match def(enabled, name) {
+            None | Some(Value::Bool(true)) => false,
+            Some(Value::Bool(false)) => true,
+            Some(_) => {
+                pred.add(&format!("{path}.{name}"), "expected true or false");
+                false
+            }
+        })
+        .collect()
 }
 
 /// YAML 1.1 reads a bare `off` mode as false.
@@ -949,15 +987,15 @@ fn mcp_servers_and_buttons(pred: &mut Problems, raw: &Obj, config: &mut Value, r
         }
     }
 
-    let Some(buttons) = def(raw, "buttons") else {
-        return;
-    };
-
-    if !root {
+    if !root && raw.contains_key("buttons") {
         pred.add("buttons", ROOT_ONLY);
 
         return;
     }
+
+    let Some(buttons) = def(raw, "buttons") else {
+        return;
+    };
 
     let Value::Array(buttons) = buttons else {
         pred.add("buttons", "expected a list");

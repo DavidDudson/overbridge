@@ -443,9 +443,11 @@ fn changes_the_orchestrator(words: &[String]) -> bool {
     matches!(words, [command, rest @ ..] if command == "model" && rest.len() > 1 && rest.iter().any(|word| word == "@root"))
 }
 
-/// An agent's `send` runs in its own process: the daemon's child cannot tell that an agent asked.
+/// An agent's `send` or `start --local-dir` runs in its own process: the daemon's child cannot tell that an agent asked.
 fn stays_local(words: &[String], under_agent: impl FnOnce() -> bool) -> bool {
-    words.first().is_some_and(|command| command == "send") && under_agent()
+    words.first().is_some_and(|command| {
+        command == "send" || (command == "start" && words.iter().any(|word| word == "--local-dir"))
+    }) && under_agent()
 }
 
 /// None when not handled here (nothing was printed or changed).
@@ -1380,8 +1382,10 @@ mod stays_local_tests {
     use super::stays_local;
 
     #[test]
-    fn only_an_agents_send_skips_the_daemon() {
-        let cases: [(&[&str], bool, bool); 3] = [
+    fn only_an_agents_send_and_local_dir_start_skip_the_daemon() {
+        let cases: [(&[&str], bool, bool); 5] = [
+            (&["start", "app", "5", "--local-dir"], true, true),
+            (&["start", "app", "5"], true, false),
             (&["send", "w1", "hi"], true, true),
             (&["send", "w1", "hi"], false, false),
             (&["icebox", "w1"], true, false),

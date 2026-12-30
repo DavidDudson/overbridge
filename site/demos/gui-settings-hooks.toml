@@ -1,0 +1,7 @@
+description = "The overbridge window on sample data: the Hooks page of Settings shows each hook's command, and one hook is switched off and saved."
+width = 1280
+height = 720
+video = "gui-settings-hooks-d822127b.mp4"
+video_sha256 = "d822127b675ec5a2f296c796905df17ba054d6468462a78fd0e59d913cc2aa90"
+poster = "gui-settings-hooks-d87a1dae.png"
+poster_sha256 = "d87a1dae560106c8b3849f9b92122e1befb282dab69ed563eeaee888fc817b13"
