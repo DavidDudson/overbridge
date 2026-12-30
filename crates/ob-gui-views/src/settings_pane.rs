@@ -62,8 +62,8 @@ pub struct HookCommand {
     pub lines: Vec<String>,
     /// The `config.yml` line that sets `lines`.
     pub line: Option<u32>,
-    /// The repos and owners that set their own.
-    pub repos: Vec<String>,
+    /// The repos and owners that set their own, each with what it runs.
+    pub repos: Vec<(String, Vec<String>)>,
     /// The repos and owners whose switch is on, whatever the one shown says.
     pub on_in: Vec<String>,
     pub off_in: Vec<String>,
@@ -99,6 +99,21 @@ fn text_of(value: &Value) -> String {
         other @ (Value::Bool(_) | Value::Number(_) | Value::Array(_) | Value::Object(_)) => {
             plain(&other.to_string())
         }
+    }
+}
+
+/// A hook's commands, one line each.
+fn shell(value: &Value) -> Vec<String> {
+    let lines = |text: &str| text.lines().map(plain).collect::<Vec<_>>();
+
+    match value {
+        Value::String(command) => lines(command),
+        Value::Array(list) => list
+            .iter()
+            .filter_map(Value::as_str)
+            .flat_map(lines)
+            .collect(),
+        Value::Null | Value::Bool(_) | Value::Number(_) | Value::Object(_) => Vec::new(),
     }
 }
 
@@ -229,18 +244,9 @@ impl SettingsPane {
 
     fn hook_command(&self, key: &str, switch: &str) -> HookCommand {
         let entry = self.entry(key);
-        let shell = |text: &str| text.lines().map(plain).collect::<Vec<_>>();
         let lines = entry
             .map(parsed)
-            .map_or_else(Vec::new, |value| match value {
-                Value::String(command) => shell(&command),
-                Value::Array(list) => list
-                    .iter()
-                    .filter_map(Value::as_str)
-                    .flat_map(shell)
-                    .collect(),
-                Value::Null | Value::Bool(_) | Value::Number(_) | Value::Object(_) => Vec::new(),
-            });
+            .map_or_else(Vec::new, |value| shell(&value));
         let spelled = |key: &str| key.strip_prefix("defaults.").unwrap_or(key).to_owned();
         let switched = self.overrides(&spelled(switch));
         let said = |on: bool| {
@@ -257,7 +263,7 @@ impl SettingsPane {
             repos: self
                 .overrides(&spelled(key))
                 .into_iter()
-                .map(|(name, _)| name)
+                .map(|(name, value)| (name, shell(&value)))
                 .collect(),
             on_in: said(true),
             off_in: said(false),
@@ -792,7 +798,10 @@ mod tests {
                         "just tidy".to_owned()
                     ],
                     line: Some(4),
-                    repos: vec!["acme (owner)".to_owned(), "web".to_owned()],
+                    repos: vec![
+                        ("acme (owner)".to_owned(), vec!["x".to_owned()]),
+                        ("web".to_owned(), vec!["x".to_owned()]),
+                    ],
                     on_in: vec!["acme (owner)".to_owned()],
                     off_in: vec!["web".to_owned()],
                 })

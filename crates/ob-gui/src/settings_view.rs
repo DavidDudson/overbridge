@@ -186,7 +186,13 @@ fn control(row: &SettingRow, theme: &Theme, on_act: &OnAct) -> AnyElement {
                 (Some(_), false) => "Off",
             };
 
+            let name = match row.hook {
+                Some(_) => format!("{}: {label}", row.setting.title),
+                None => label.to_owned(),
+            };
+
             Switch::new(id, label, row.on(), theme)
+                .accessible_name(name)
                 .disabled(locked)
                 .on_press(SETTINGS_TOGGLE, move |&next, window, cx| {
                     on_act(Act::Set(key, Value::from(next)), window, cx);
@@ -369,8 +375,16 @@ fn hook(key: &'static str, command: &HookCommand, theme: &Theme, on_act: &OnAct)
         .lines
         .is_empty()
         .then(|| said("No command for every repo.".to_owned()));
-    let own = (!command.repos.is_empty())
-        .then(|| said(format!("Own command in: {}", command.repos.join(", "))));
+    let own = command.repos.iter().flat_map(|(name, lines)| {
+        let none = lines.is_empty().then_some(" runs nothing");
+        let heading = said(format!("Own command in {name}{}", none.unwrap_or(":")));
+
+        std::iter::once(heading).chain(
+            lines
+                .iter()
+                .map(|line| ink(theme, text::READOUT, Token::Ink).child(line.clone())),
+        )
+    });
     let switched = [("On", &command.on_in), ("Off", &command.off_in)]
         .into_iter()
         .filter(|(_, names)| !names.is_empty())

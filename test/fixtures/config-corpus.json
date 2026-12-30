@@ -3749,6 +3749,14 @@
     }
   },
   {
+    "name": "null hooks and buttons in repo",
+    "kind": "repo",
+    "yaml": "hooks:\nbuttons:\n",
+    "expect": {
+      "err": "f.yml:\n  hooks: only allowed in the root config.yml, so a checked-out branch can't run commands\n  buttons: only allowed in the root config.yml, so a checked-out branch can't run commands"
+    }
+  },
+  {
     "name": "hooks in repo",
     "kind": "repo",
     "yaml": "hooks:\n  post-add: x\n",

@@ -321,9 +321,9 @@ mod tests {
             "",
         );
 
-        let (report, _, _) = go(root.path(), &tree, Hook::PostPr);
+        let (report, log, _) = go(root.path(), &tree, Hook::PostPr);
 
-        assert!(report.ok, "{report:?}");
+        assert_eq!((report.ok, log.as_str()), (true, ""), "{report:?}");
     }
 
     #[test]

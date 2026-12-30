@@ -478,15 +478,15 @@ fn board(pred: &mut Problems, raw: &Obj, config: &mut Value) {
 }
 
 fn hooks(pred: &mut Problems, raw: &Obj, config: &mut Value, root: bool) {
-    let Some(hooks) = def(raw, "hooks") else {
-        return;
-    };
-
-    if !root {
+    if !root && raw.contains_key("hooks") {
         pred.add("hooks", ROOT_ONLY);
 
         return;
     }
+
+    let Some(hooks) = def(raw, "hooks") else {
+        return;
+    };
 
     let Value::Object(hooks) = hooks else {
         pred.add(
@@ -961,15 +961,15 @@ fn mcp_servers_and_buttons(pred: &mut Problems, raw: &Obj, config: &mut Value, r
         }
     }
 
-    let Some(buttons) = def(raw, "buttons") else {
-        return;
-    };
-
-    if !root {
+    if !root && raw.contains_key("buttons") {
         pred.add("buttons", ROOT_ONLY);
 
         return;
     }
+
+    let Some(buttons) = def(raw, "buttons") else {
+        return;
+    };
 
     let Value::Array(buttons) = buttons else {
         pred.add("buttons", "expected a list");
