@@ -110,6 +110,10 @@ pub struct Tallies {
     pub acs_open: u64,
     /// Met or skipped.
     pub acs_settled: u64,
+    /// Review findings nothing has decided yet.
+    pub feedback_open: u64,
+    /// Fixed or skipped.
+    pub feedback_settled: u64,
 }
 
 /// Each part is absent when the server does not know it.

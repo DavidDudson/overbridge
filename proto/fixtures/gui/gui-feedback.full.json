@@ -1,0 +1,46 @@
+{
+  "ws": "ws1",
+  "items": [
+    {
+      "id": "a1b2",
+      "source": "panel",
+      "reviewer": "persona-security",
+      "severity": "change-requested",
+      "file": "src/auth.ts",
+      "line": 42,
+      "summary": "Token is logged",
+      "detail": "The access token reaches the log. Redact it.",
+      "repo": "app",
+      "origin": "abc1234",
+      "state": "fixed",
+      "fix": "def5678"
+    },
+    {
+      "id": "c3d4",
+      "source": "panel",
+      "reviewer": "persona-tests",
+      "severity": "nit",
+      "file": "src/auth.test.ts",
+      "line": 7,
+      "summary": "No case for an expired token",
+      "detail": "Add an expired token case.",
+      "repo": "app",
+      "origin": "abc1234",
+      "state": "skipped",
+      "reason": "The library already rejects it"
+    },
+    {
+      "id": "e5f6",
+      "source": "panel",
+      "reviewer": "persona-architecture",
+      "severity": "future",
+      "file": "src/session.ts",
+      "line": 12,
+      "summary": "Session store is global",
+      "detail": "Inject the store.",
+      "repo": "app",
+      "origin": "def5678",
+      "state": "open"
+    }
+  ]
+}

@@ -595,8 +595,11 @@ fn face(row: &SidebarRow) -> Face {
 
 fn tallies(row: &SidebarRow) -> Tallies {
     let counts = row.tasks.unwrap_or_default();
+    let feedback = row.feedback.unwrap_or_default();
 
     Tallies {
+        feedback_open: feedback.open,
+        feedback_settled: feedback.settled,
         inbox_stuck: row.inbox_stuck.unwrap_or(0),
         left: counts.left,
         blocked: counts.blocked,

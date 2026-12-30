@@ -473,6 +473,7 @@ pub(super) fn peek_indicator(
             let docked = match kind {
                 Kind::Inbox => Docked::Inbox,
                 Kind::Tasks | Kind::Criteria => Docked::Tasks,
+                Kind::Feedback => Docked::Feedback,
             };
             inbox_host::toggle_panel(this, docked, cx);
             Input::Dismiss

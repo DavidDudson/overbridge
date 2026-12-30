@@ -1,8 +1,8 @@
 //! What each side of the main split shows. One choice for every workspace.
 
 use ob_gui_api::control_ids::{
-    ControlId, SPLIT_ARTIFACTS, SPLIT_BROWSER, SPLIT_CLAUDE, SPLIT_DIFF, SPLIT_EDITOR, SPLIT_INBOX,
-    SPLIT_SHELL, SPLIT_TASKS, SPLIT_TURNS,
+    ControlId, SPLIT_ARTIFACTS, SPLIT_BROWSER, SPLIT_CLAUDE, SPLIT_DIFF, SPLIT_EDITOR,
+    SPLIT_FEEDBACK, SPLIT_INBOX, SPLIT_SHELL, SPLIT_TASKS, SPLIT_TURNS,
 };
 use serde::{Deserialize, Serialize};
 
@@ -18,6 +18,7 @@ pub(crate) enum Content {
     Artifacts,
     Inbox,
     Tasks,
+    Feedback,
 }
 
 impl Content {
@@ -32,10 +33,11 @@ impl Content {
             Self::Artifacts => SPLIT_ARTIFACTS,
             Self::Inbox => SPLIT_INBOX,
             Self::Tasks => SPLIT_TASKS,
+            Self::Feedback => SPLIT_FEEDBACK,
         }
     }
 
-    pub(crate) const ALL: [Self; 9] = [
+    pub(crate) const ALL: [Self; 10] = [
         Self::Claude,
         Self::Diff,
         Self::Browser,
@@ -45,6 +47,7 @@ impl Content {
         Self::Artifacts,
         Self::Inbox,
         Self::Tasks,
+        Self::Feedback,
     ];
 
     pub(crate) const fn label(self) -> &'static str {
@@ -58,6 +61,7 @@ impl Content {
             Self::Artifacts => "Artifacts",
             Self::Inbox => "Inbox",
             Self::Tasks => "Tasks",
+            Self::Feedback => "Feedback",
         }
     }
 }
@@ -185,6 +189,18 @@ impl Sides {
             return self;
         }
         self.picked(self.beside_agent(), Content::Tasks)
+    }
+
+    /// The findings take the side across from the diff, which shows the code a row is about.
+    #[must_use]
+    pub(crate) fn with_feedback(self) -> Self {
+        let based = if self.shows(Content::Diff) {
+            self
+        } else {
+            self.picked(self.beside_agent(), Content::Diff)
+        };
+        let diff = based.side_of(Content::Diff).unwrap_or(Side::Right);
+        based.picked(diff.across(), Content::Feedback)
     }
 
     /// The turns take Claude's side or the one without the diff, which can then follow them.

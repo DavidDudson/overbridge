@@ -123,6 +123,9 @@ fn every_input_builds_the_model_the_typescript_builder_made() -> Result<(), Stri
             "gui-inbox" => build(&input, &file, |index: inbox::Input| -> Inbox {
                 inbox(&index)
             }),
+            "gui-feedback" => build(&input, &file, |index: ob_view::feedback::Input| {
+                ob_view::feedback::feedback(index)
+            }),
             "gui-held" => build(&input, &file, |index: held::Input| -> HeldReview {
                 held(index)
             }),

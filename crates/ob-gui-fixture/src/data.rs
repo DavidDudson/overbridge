@@ -56,6 +56,7 @@ const CHECKS_COMMANDS: &str = include_str!("../../../proto/fixtures/gui/gui-chec
 const CHECKS_CALLS: &str = include_str!("../../../proto/fixtures/gui/gui-checks.calls.json");
 const TASKS: &str = include_str!("../../../proto/fixtures/gui/gui-tasks.full.json");
 const INBOX: &str = include_str!("../../../proto/fixtures/gui/gui-inbox.full.json");
+const FEEDBACK: &str = include_str!("../../../proto/fixtures/gui/gui-feedback.full.json");
 const APPS_USAGE: &str = include_str!("../../../proto/fixtures/gui/gui-apps-usage.full.json");
 const FINISHED: &str = include_str!("../../../proto/fixtures/gui/gui-finished.full.json");
 const AUTOMATION: &str = include_str!("../../../proto/fixtures/gui/gui-automation.full.json");
@@ -120,9 +121,30 @@ fn load(text: &str) -> Value {
     serde_json::from_str(text).unwrap_or(Value::Null)
 }
 
+/// The sample sidebar with the first workspace's review findings counted.
+fn sidebar_with_feedback() -> Value {
+    let mut sidebar = load(SIDEBAR);
+    if let Some(row) = sidebar.pointer_mut("/workspaces/0") {
+        set(row, "feedback", json!({"open": 1, "settled": 2}));
+    }
+    sidebar
+}
+
+/// The sample findings, on lines the sample diff changes.
+fn feedback() -> Value {
+    let mut feedback = load(FEEDBACK);
+    for (index, line) in [21, 23, 19].into_iter().enumerate() {
+        if let Some(item) = feedback.pointer_mut(&format!("/items/{index}")) {
+            set(item, "file", json!("src/planner/retry.rs"));
+            set(item, "line", json!(line));
+        }
+    }
+    feedback
+}
+
 fn full() -> Views {
     Views {
-        sidebar: load(SIDEBAR),
+        sidebar: sidebar_with_feedback(),
         armadas: load(ARMADAS_EMPTY),
         top: load(TOP),
         turns: load(TURNS),
@@ -792,6 +814,7 @@ fn serve(views: &Views) -> Table {
     put("/view/procs".to_owned(), &views.procs);
     put("/view/tasks/ws1".to_owned(), &load(TASKS));
     put("/view/inbox/ws1".to_owned(), &load(INBOX));
+    put("/view/feedback/ws1".to_owned(), &feedback());
     put("/view/ws-checks/ws1".to_owned(), &load(WS_CHECKS));
     put("/view/checks/queue".to_owned(), &load(CHECKS_QUEUE));
     put("/view/checks/runs".to_owned(), &load(CHECKS_RUNS));
@@ -1223,6 +1246,7 @@ mod tests {
                 "/view/components",
                 "/view/diff/ws1",
                 "/view/diff/ws2",
+                "/view/feedback/ws1",
                 "/view/finished",
                 "/view/finished/w1",
                 "/view/finished/w2",

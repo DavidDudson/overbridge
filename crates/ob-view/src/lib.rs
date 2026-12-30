@@ -16,6 +16,7 @@ pub mod checkout;
 pub mod components;
 pub mod departures;
 mod facts;
+pub mod feedback;
 pub mod find;
 pub mod finished;
 pub mod held;

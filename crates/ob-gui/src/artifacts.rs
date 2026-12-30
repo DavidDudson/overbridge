@@ -142,6 +142,7 @@ impl Model {
             | ViewKey::ArmadaSummary(_)
             | ViewKey::Tasks(_)
             | ViewKey::Inbox(_)
+            | ViewKey::Feedback(_)
             | ViewKey::WsChecks(_)
             | ViewKey::Checkout(_)
             | ViewKey::Artifacts(_)

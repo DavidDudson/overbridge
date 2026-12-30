@@ -98,6 +98,10 @@ impl DiffColumn {
                 }
                 Content::Inbox
             }
+            Docked::Feedback => {
+                self.sides = self.sides.with_feedback();
+                Content::Feedback
+            }
         };
         if let Some(side) = self.sides.side_of(content) {
             self.reveal(side);

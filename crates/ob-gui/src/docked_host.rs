@@ -6,7 +6,7 @@ use ob_gui_api::Activity;
 use ob_gui_views::{FetchError, ViewKey};
 use ob_proto::gui::TaskStatus;
 
-use super::{Overlay, Shell, inbox_host, panel_host, split_view};
+use super::{Overlay, Shell, feedback_host, inbox_host, panel_host, split_view};
 use crate::chords::{is_toggle_inbox, is_toggle_tasks};
 use crate::diff_column::{Placement, Width};
 use crate::docked::{Docked, Read};
@@ -151,13 +151,13 @@ pub(super) fn apply(
     body: &Result<String, FetchError>,
     cx: &mut Context<'_, Shell>,
 ) {
-    let (ViewKey::Tasks(ws) | ViewKey::Inbox(ws)) = key else {
+    let (ViewKey::Tasks(ws) | ViewKey::Inbox(ws) | ViewKey::Feedback(ws)) = key else {
         return;
     };
-    let changed = if matches!(key, ViewKey::Inbox(_)) {
-        inbox_host::apply(shell, ws, body)
-    } else {
-        tasks_read(shell, ws, body)
+    let changed = match () {
+        () if matches!(key, ViewKey::Inbox(_)) => inbox_host::apply(shell, ws, body),
+        () if matches!(key, ViewKey::Feedback(_)) => feedback_host::apply(shell, ws, body),
+        () => tasks_read(shell, ws, body),
     };
     if changed {
         cx.notify();
@@ -202,6 +202,7 @@ pub(super) fn element(shell: &Shell, ws: &str, cx: &Context<'_, Shell>) -> Optio
     Some(match docked {
         Docked::Tasks => task_list(shell, ws, hide),
         Docked::Inbox => inbox_host::element(shell, ws, hide, cx),
+        Docked::Feedback => feedback_host::element(shell, ws, hide, cx),
     })
 }
 

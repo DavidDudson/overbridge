@@ -10,6 +10,7 @@ mod collate;
 mod dispose;
 pub mod drafts;
 mod failure;
+pub mod feedback;
 mod fields;
 pub mod held;
 mod ids;

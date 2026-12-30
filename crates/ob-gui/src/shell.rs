@@ -177,6 +177,8 @@ mod chords_host;
 mod diff_header;
 #[path = "docked_host.rs"]
 mod docked_host;
+#[path = "feedback_host.rs"]
+mod feedback_host;
 #[path = "focus_host.rs"]
 mod focus_host;
 #[path = "header_host.rs"]
@@ -521,6 +523,7 @@ pub(crate) struct Shell {
     diff_column: DiffColumn,
     docked: docked_host::DockedReads,
     inbox: inbox_host::InboxHost,
+    feedback: feedback_host::FeedbackHost,
     drawers: Drawers,
     more: MoreHost,
     over: DiffOver,
@@ -671,6 +674,7 @@ impl Shell {
             over: DiffOver::default(),
             docked: docked_host::DockedReads::default(),
             inbox: inbox_host::InboxHost::default(),
+            feedback: feedback_host::FeedbackHost::default(),
             window: window.window_handle(),
             edit_request: None,
             diff_error: None,
@@ -2022,10 +2026,6 @@ impl Shell {
     }
 
     /// What a list panel calls to show the code a row is about, in the diff of `ws` or between two of its commits.
-    #[expect(
-        dead_code,
-        reason = "the findings, key change and feedback panels are its callers"
-    )]
     pub(crate) fn show_code(
         &mut self,
         ws: &str,
@@ -3580,7 +3580,11 @@ impl Shell {
         let Some(event) = self.on_column_read(event, cx) else {
             return;
         };
-        if let Event::Read(key @ (ViewKey::Tasks(_) | ViewKey::Inbox(_)), body) = event {
+        if let Event::Read(
+            key @ (ViewKey::Tasks(_) | ViewKey::Inbox(_) | ViewKey::Feedback(_)),
+            body,
+        ) = event
+        {
             self.tab_read(&key, body, cx);
             return;
         }
@@ -7378,6 +7382,7 @@ impl Render for Shell {
         popout_host::sync(self, cx);
         artifacts_host::sync(self, cx);
         inbox_host::sync(self, cx);
+        feedback_host::sync(self, cx);
         // a browser in its own window is synced by that window
         if !popout_host::out(self, popout_host::Panel::Browser) {
             browser_host::sync(self, window, cx);

@@ -93,7 +93,7 @@ pub(crate) struct Bar<'a> {
     pub(crate) failed_log: bool,
     pub(crate) log: Option<&'a PrLog>,
     pub(crate) apps: AppsBar<'a>,
-    pub(crate) indicators: [Indicator; 3],
+    pub(crate) indicators: [Indicator; 4],
     /// The running and queued checks, and their popover's table while it is open.
     pub(crate) checks: Option<(&'a Strip, Option<&'a Table>)>,
     /// Whether the browser is on screen; none where it is not offered.
@@ -521,7 +521,7 @@ fn log_panel(log: &PrLog, theme: &Theme, on_press: &OnPress) -> impl IntoElement
         )
 }
 
-fn marks(all: [Indicator; 3], theme: &Theme, on_press: &OnPress) -> impl IntoElement {
+fn marks(all: [Indicator; 4], theme: &Theme, on_press: &OnPress) -> impl IntoElement {
     indicators_view::buttons(all, ROW, theme, &on_act(on_press))
 }
 

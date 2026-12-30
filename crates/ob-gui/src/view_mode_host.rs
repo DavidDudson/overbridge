@@ -10,7 +10,8 @@ use ob_gui_api::{Key, Modifiers, Token};
 
 use super::popout_host::{self, Panel};
 use super::{
-    Cover, Overlay, Shell, artifacts_host, browser_host, docked_host, inbox_host, split_view,
+    Cover, Overlay, Shell, artifacts_host, browser_host, docked_host, feedback_host, inbox_host,
+    split_view,
 };
 use crate::controls::button::{Button, Variant};
 use crate::controls::icon_button::IconButton;
@@ -262,7 +263,8 @@ pub(super) fn bar(shell: &Shell, ws: &str, side: Side, cx: &Context<'_, Shell>) 
         | Content::Turns
         | Content::Artifacts
         | Content::Inbox
-        | Content::Tasks => artifacts_host::location(shell),
+        | Content::Tasks
+        | Content::Feedback => artifacts_host::location(shell),
     };
     let comment = (content == Content::Artifacts)
         .then(|| artifacts_host::comments_view::pick_button(shell, cx))
@@ -302,6 +304,7 @@ pub(super) fn area(shell: &Shell, ws: &str, side: Side, cx: &Context<'_, Shell>)
         | Content::Tasks
         | Content::Artifacts => artifacts_host::area(shell, ws, cx),
         Content::Inbox => inbox_host::area(shell, ws, cx),
+        Content::Feedback => feedback_host::area(shell, ws, cx),
     };
 
     div()

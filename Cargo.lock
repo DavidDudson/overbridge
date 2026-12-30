@@ -6533,6 +6533,7 @@ dependencies = [
  "ob-armada",
  "ob-automation",
  "ob-config",
+ "ob-findings",
  "ob-fs",
  "ob-history",
  "ob-ids",
