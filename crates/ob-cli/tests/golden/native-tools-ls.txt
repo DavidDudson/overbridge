@@ -10,6 +10,7 @@ mcp__overbridge__phase [workspace]              overbridge phase
 mcp__overbridge__task_add [workspace]           overbridge task add
 mcp__overbridge__task_dep [workspace]           overbridge task dep
 mcp__overbridge__task_start [workspace]         overbridge task start
+mcp__overbridge__task_triage [workspace]        overbridge task triage
 mcp__overbridge__task_resolve [workspace]       overbridge task resolve
 mcp__overbridge__task_ls [workspace]            overbridge task ls
 mcp__overbridge__task_status [workspace]        overbridge task status

@@ -67,6 +67,14 @@ pub(super) fn area(shell: &Shell, cx: &Context<'_, Shell>) -> AnyElement {
             }
             Intent::NewWorkspace(repo) => new_workspace::open_on(shell, &repo, window, cx),
             Intent::Fix(press) => press_fix(shell, press, window, cx),
+            Intent::Fold {
+                scope,
+                workflow,
+                open,
+            } => {
+                shell.repos.folds.set(scope, workflow, open);
+                cx.notify();
+            }
         });
     });
     repos_view::screen(&shell.repos, &shell.running.model, &shell.theme, &on_intent)

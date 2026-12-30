@@ -111,16 +111,16 @@ fn read_unread(this: &Shell, cx: &Context<'_, Shell>) {
     }
 }
 
-/// A click on a sidebar head shows that armada; on one already shown and open it folds it.
+/// A click on a sidebar head shows that armada; on the one clicked last and still open it folds it.
 pub(super) fn pick(this: &mut Shell, name: &str, window: &mut Window, cx: &mut Context<'_, Shell>) {
-    let shown =
-        this.open_tab() == Some(Tab::Armada) && this.tabs.armada_shown().selected() == Some(name);
-    if shown || !this.controller.armada_open(name) {
-        this.controller.toggle_armada(name);
+    let shows = this
+        .controller
+        .pick_armada(name, this.tabs.armada_shown().selected());
+    if shows {
+        this.tabs.armada().select(name);
+        this.show(Screen::Armada, window, cx);
+        read_unread(this, cx);
     }
-    this.tabs.armada().select(name);
-    this.show(Screen::Armada, window, cx);
-    read_unread(this, cx);
     cx.notify();
 }
 

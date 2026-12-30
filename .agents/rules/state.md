@@ -33,4 +33,5 @@ paths:
 - Add view-model fields optionally (`state` on `/view/*`); keep `SCHEMA_VERSION` unchanged.
 - Fill decorator inputs `agent` and `lane` as strings from the headline class.
 - Write transition tests as tables with literal expectations; add replay tests from recorded history.
+- Keep a review comment's outcome only on its triage task (`Task.comments`). A fix task is met with `--commit`; a declined comment keeps its reason.
 - Change a task list only through `ob_task` under the state lock (`ob_inbox::change_tasks`). Ask for a task from an event through `ob_inbox`, keyed by a `source` that repeats for the same problem.

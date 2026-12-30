@@ -45,9 +45,8 @@ use ob_gui_diff::{CodeRef, CommitRange, PatchAction};
 use ob_gui_diff_gpui::{DiffPane, Effect, Mode, OnPick, Pick, SCOPES, scope_label};
 use ob_gui_fixture::Scenario;
 use ob_gui_views::{
-    ActionCall, ChangelogPane, FetchError, Goto, GuiViewsSection, PerfView, PerfWindow, TableSort,
-    TopView, TurnsIntent, ViewLine, armada_pause_call, silence_on_call, start_call, std_duration,
-    thaw_call,
+    ActionCall, FetchError, Goto, GuiViewsSection, PerfView, PerfWindow, TableSort, TopView,
+    TurnsIntent, ViewLine, armada_pause_call, silence_on_call, start_call, std_duration, thaw_call,
 };
 use ob_proto::gui::{AgentSettings, Components, LocalWork, WorkRow};
 use ob_terminal_gpui::{PaneKind, session_id};
@@ -78,6 +77,7 @@ use crate::daemon::{self, Daemon};
 use crate::diff_column::{DiffColumn, HeaderRoom, Placement, Width};
 use crate::diffs::{Diffs, Loaded, Loader, Patched};
 use crate::disconnected_banner::{Banner, banner};
+use crate::docked::Docked;
 use crate::empty_state;
 use crate::error_log::ErrorLog;
 use crate::finished_view;
@@ -604,9 +604,8 @@ impl Shell {
     ) -> Self {
         let root = root_from(|name| std::env::var(name).ok());
         let (drawers, saved) = kept_layout(launch.stub.is_some(), &root);
-        let entries = ChangelogPane::new(changelog_host::notes());
         let keep = launch.stub.is_none() && !cfg!(test);
-        let changelog = changelog_host::State::load(&root, keep, &entries);
+        let (entries, changelog) = changelog_host::load(&root, keep);
         let focus_channel = focus_host::FocusChannel::new(launch.stub.is_some(), &root);
         let section = views_section(&launch.settings, launch.options);
         let terminals = window_terminals(root.clone(), &launch, &section);
@@ -4095,6 +4094,10 @@ impl Shell {
             Choice::NewWorkspace => new_workspace::open(self, window, cx),
             Choice::NewAdminWorkspace => act_dialogs::admin(self, window, cx),
             Choice::Screensaver => screensaver_host::open(self, window, cx),
+            Choice::CiPanel => {
+                self.over.full = None;
+                docked_host::show(self, Docked::Ci, cx);
+            }
             Choice::PauseArmada { name, pause } => self.pause_armada(&name, pause, cx),
             Choice::More(what) => {
                 if let Some(ws) = self.controller.workspaces().focused().map(str::to_owned) {
@@ -6687,9 +6690,8 @@ impl Shell {
         )
     }
 
-    /// A glyph stands for the note the full sidebar spells out. The Orchestrator spells it out beside the pane and has no
-    /// list to expand.
-    fn rail_column(&self, orchestrating: bool, cx: &Context<'_, Self>) -> Div {
+    /// A glyph stands for the note the full sidebar spells out.
+    fn rail_column(&self, cx: &Context<'_, Self>) -> Div {
         // The rail draws no hover card, so its plates open no popover.
         let pointer = workspace_list::Pointer {
             hover: rail_hover(cx),
@@ -6708,7 +6710,7 @@ impl Shell {
         let note = self
             .notice
             .as_ref()
-            .filter(|_| !orchestrating && !self.controller.awaiting_button());
+            .filter(|_| !self.controller.awaiting_button());
         let problem = note.map(|message| {
             let glyph = div().child(
                 Icon::new(Lucide::MessageSquare)
@@ -6739,7 +6741,7 @@ impl Shell {
                     leaving: &self.removals.leaving,
                 },
             )))
-            .children((!orchestrating).then(|| self.sidebar_toggle(cx)))
+            .child(self.sidebar_toggle(cx))
     }
 
     fn show(&mut self, screen: Screen, window: &mut Window, cx: &mut Context<'_, Self>) {
@@ -6871,6 +6873,8 @@ impl Shell {
             self.controller.column_shown(),
         );
         let width = f32::from(viewport.width);
+        // With no sidebar, what it says stands beside the pane.
+        let hidden = self.controller.column_shown() == Column::Hidden;
         let keyboard = self.focus.is_focused(window) && !self.top_focused && !self.turns_focused();
         let pane = self.pane_area(window, sizes, keyboard, cx);
         let right = self.right_fit(sizes, width);
@@ -6889,20 +6893,19 @@ impl Shell {
             .flex_col()
             .children(header)
             .children(top)
-            .children(orchestrating.then(|| self.list_status()).flatten())
+            .children(hidden.then(|| self.list_status()).flatten())
             .children((!orchestrating).then(|| self.hold_banner(cx)).flatten())
             .children(pane.map(|pane| div().flex_1().min_h_0().w_full().child(pane)))
-            .children(orchestrating.then(|| self.list_note()).flatten());
+            .children(hidden.then(|| self.list_note()).flatten());
         div()
             .flex_1()
             .min_h_0()
             .w_full()
             .flex()
             .children(match self.controller.column_shown() {
-                column if orchestrating || column == Column::Rail => {
-                    Some(self.rail_column(orchestrating, cx))
-                }
-                Column::List | Column::Rail => Some(self.list_column(sizes.sidebar, window, cx)),
+                Column::List => Some(self.list_column(sizes.sidebar, window, cx)),
+                Column::Rail => Some(self.rail_column(cx)),
+                Column::Hidden => None,
             })
             .child(main)
     }

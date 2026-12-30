@@ -7,10 +7,10 @@ use gpui::{
 use gpui_component::input::InputState;
 use ob_gui_api::control_ids::{
     ControlId, PERF_CHIP, PERF_CLEAR, PERF_FINDINGS_CATEGORIES, PERF_FINDINGS_REVIEWERS,
-    PERF_FINDINGS_SOURCES, PERF_PROBLEMS, PERF_RELOAD, PERF_SESSIONS_REPO, PERF_SESSIONS_WORKSPACE,
-    PERF_SPLIT_ALL, PERF_SPLIT_REPO, PERF_STAGE, PERF_TOGGLE_ALL, PERF_TURNS_PER_PR,
-    PERF_TURNS_PER_WORKSPACE, PERF_VIEW, PERF_WINDOW_ALL, PERF_WINDOW_DAY, PERF_WINDOW_HOUR,
-    PERF_WINDOW_WEEK,
+    PERF_FINDINGS_SOURCES, PERF_GRAPH_REPO, PERF_GRAPH_STAGE, PERF_PROBLEMS, PERF_RELOAD,
+    PERF_SESSIONS_REPO, PERF_SESSIONS_WORKSPACE, PERF_SPLIT_ALL, PERF_SPLIT_REPO, PERF_STAGE,
+    PERF_TOGGLE_ALL, PERF_TURNS_PER_PR, PERF_TURNS_PER_WORKSPACE, PERF_VIEW, PERF_WINDOW_ALL,
+    PERF_WINDOW_DAY, PERF_WINDOW_HOUR, PERF_WINDOW_WEEK,
 };
 use ob_gui_api::{
     Key, Modifiers, Pane as _, Theme, Token,
@@ -59,6 +59,8 @@ pub(crate) enum Pick {
     Sessions(SessionsBy),
     SplitTrends(bool),
     ToggleStage(String),
+    GraphRepo(Option<String>),
+    GraphStage(Option<String>),
     TurnsPer(bool),
     Problems,
     Chip(PerfChip),
@@ -80,6 +82,8 @@ impl Pick {
             Self::Sessions(by) => pane.group_sessions(*by),
             Self::SplitTrends(by_repo) => pane.split_trends(*by_repo),
             Self::ToggleStage(stage) => pane.toggle_stage(stage),
+            Self::GraphRepo(repo) => pane.pick_graph_repo(repo.clone()),
+            Self::GraphStage(stage) => pane.pick_graph_stage(stage.clone()),
             Self::TurnsPer(workspace) => pane.pick_turns_per(*workspace),
             Self::Problems => pane.toggle_problems(),
             Self::Chip(chip) => pane.toggle_chip(*chip),
@@ -239,6 +243,47 @@ fn trend_controls(pane: &PerfPane, theme: &Theme, pick: &OnPick) -> [Control; 2]
     ]
 }
 
+/// The repo then the stage the graph above the table is narrowed to, one button a choice.
+fn flow_controls(pane: &PerfPane, theme: &Theme, pick: &OnPick) -> Vec<Control> {
+    type Group = (
+        &'static str,
+        ControlId,
+        &'static str,
+        fn(Option<String>) -> Pick,
+    );
+
+    let Some(panel) = pane.flow() else {
+        return Vec::new();
+    };
+    let repos: Group = (
+        "perf-graph-repo",
+        PERF_GRAPH_REPO,
+        "All repos",
+        Pick::GraphRepo,
+    );
+    let stages: Group = (
+        "perf-graph-stage",
+        PERF_GRAPH_STAGE,
+        "All stages",
+        Pick::GraphStage,
+    );
+
+    [(&panel.repos, repos), (&panel.stages, stages)]
+        .into_iter()
+        .flat_map(|(choices, (name, id, all, pick_of))| {
+            choices.iter().enumerate().map(move |(at, (choice, on))| {
+                Control::button(
+                    ((name, at), id),
+                    choice.clone().unwrap_or_else(|| all.to_owned()),
+                    Some(*on),
+                    theme,
+                    &pressing(pick, pick_of(choice.clone())),
+                )
+            })
+        })
+        .collect()
+}
+
 /// The header: the row filter, the view's own switches, then what narrows it. The list beside it names
 /// the view.
 pub(crate) fn header(
@@ -325,6 +370,7 @@ pub(crate) fn header(
             .chain(turns_per)
             .chain(split)
             .chain(windows)
+            .chain(flow_controls(pane, theme, pick))
             .chain(narrowed.into_iter().flatten())
             .collect(),
         menu: toggle_all.into_iter().chain([reload]).collect(),
@@ -423,6 +469,7 @@ pub(crate) fn screen(
         });
         perf_machine::trends(&rows.unwrap_or_default(), reach, theme)
     });
+    let flow = pane.flow().map(|panel| perf_machine::flow(&panel, theme));
     let table = pane.table().map(|table| {
         let column = Rc::clone(pick);
         let row = Rc::clone(pick);
@@ -462,6 +509,7 @@ pub(crate) fn screen(
                 .flex_col()
                 .child(header)
                 .children((!notes.is_empty()).then(|| lines_view::listed(&notes, theme)))
+                .children(flow)
                 .children(table)
                 .children(machine)
                 .children(trends)
