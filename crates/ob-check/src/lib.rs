@@ -17,6 +17,7 @@ mod flow_view;
 mod graph;
 mod nx_profile;
 mod outcome_facts;
+mod problems;
 mod progress_facts;
 mod shell_cmd;
 mod targets;

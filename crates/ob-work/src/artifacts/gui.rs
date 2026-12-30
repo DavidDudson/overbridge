@@ -46,7 +46,12 @@ pub fn gui_artifacts(root: &Path, wanted: Wanted<'_>, now_ms: f64) -> Option<Inp
     let artifacts = match wanted {
         Wanted::One(_, id) => {
             let one = listed.iter().find(|artifact| artifact.id == id)?;
-            vec![found(one, Some(scan::artifact_text(&dirs, one)))]
+            // the window draws the places itself, so its text leaves them out
+            let text = one
+                .body
+                .clone()
+                .unwrap_or_else(|| scan::artifact_text(&dirs, one));
+            vec![found(one, Some(text))]
         }
         Wanted::All | Wanted::Workspace(_) => listed
             .iter()
@@ -96,6 +101,7 @@ fn found(artifact: &Artifact, text: Option<String>) -> Found {
             .as_ref()
             .map(|path| path.to_string_lossy().into_owned()),
         at: artifact.at,
+        problems: artifact.problems.clone(),
         text,
         url: artifact.url.clone(),
     }
@@ -169,6 +175,31 @@ mod tests {
             .and_then(|mut input| input.artifacts.pop())
             .and_then(|one| one.text);
         assert_eq!(one.as_deref(), Some("# A plan"));
+
+        Ok(())
+    }
+
+    #[test]
+    fn a_listed_check_carries_its_places() -> std::io::Result<()> {
+        let root = root_with_a_plan()?;
+        let meta = root.path().join(".overbridge");
+        fs::create_dir_all(meta.join("history"))?;
+        fs::write(
+            meta.join("history/w1.jsonl"),
+            r#"{"kind":"check","at":1000,"repo":"r","command":"tsc","exit":2}"#,
+        )?;
+        fs::create_dir_all(meta.join("check-output/w1"))?;
+        fs::write(
+            meta.join("check-output/w1/1000.json"),
+            r#"{"at":1000,"repo":"r","problems":[{"path":"a.ts","line":3,"message":"bad"}],"lines":[]}"#,
+        )?;
+
+        let paths: Vec<_> = listed(root.path())
+            .into_iter()
+            .flat_map(|one| one.problems)
+            .map(|problem| problem.path)
+            .collect();
+        assert_eq!(paths, ["a.ts"]);
 
         Ok(())
     }

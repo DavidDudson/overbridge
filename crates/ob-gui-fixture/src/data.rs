@@ -855,7 +855,11 @@ fn serve_artifacts(views: &Views, table: &mut Table) {
             };
             let mut one = (*row).clone();
             if one.get("text").is_none() {
-                set(&mut one, "text", json!("# cargo test\n\n42 passed"));
+                set(
+                    &mut one,
+                    "text",
+                    json!("# cargo test · failed (exit 101)\n\n41 passed, 1 failed"),
+                );
             }
             table.insert(
                 format!("/view/artifacts/{ws}/{id}"),

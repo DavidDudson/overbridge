@@ -1,0 +1,27 @@
+# The clicks of demos/gui-check-problems.sh, in window pixels at 1280x720.
+wait 1500
+key alt+o
+wait 1500
+# the artifacts menu, then the folded Checks group
+move 1258 222
+click
+wait 1200
+move 1064 495
+click
+wait 800
+move 1258 222
+click
+wait 1200
+move 1090 525
+click
+wait 3500
+# a place in the diff
+move 955 277
+click
+wait 3500
+key Escape
+wait 1500
+# a place the diff does not hold
+move 942 329
+click
+wait 4000

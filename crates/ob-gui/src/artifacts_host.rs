@@ -8,11 +8,12 @@ use gpui::{
 use gpui_component::text::TextView;
 use ob_gui_api::control_ids::{
     ARTIFACTS_COPY_LINK, ARTIFACTS_EDITOR, ARTIFACTS_FOLD, ARTIFACTS_OPEN_FILE,
-    ARTIFACTS_OPEN_LINK, ARTIFACTS_PASTE, ARTIFACTS_PLAY, ARTIFACTS_SCOPE, ARTIFACTS_SELECT,
-    ARTIFACTS_SOURCE, ARTIFACTS_TAB, ControlId, HEADER_ARTIFACTS,
+    ARTIFACTS_OPEN_LINK, ARTIFACTS_PASTE, ARTIFACTS_PLAY, ARTIFACTS_PROBLEM, ARTIFACTS_SCOPE,
+    ARTIFACTS_SELECT, ARTIFACTS_SOURCE, ARTIFACTS_TAB, ControlId, HEADER_ARTIFACTS,
 };
 use ob_gui_api::metrics::{radius, size, space, text};
 use ob_gui_api::{Theme, Token};
+use ob_gui_diff::CodeRef;
 use ob_gui_views::{FetchError, ViewKey, artifact_link_call};
 use ob_proto::gui::{ArtifactCategory, ArtifactLine, ArtifactRow};
 
@@ -640,9 +641,57 @@ fn document(shell: &Shell, cx: &Context<'_, Shell>) -> AnyElement {
         .p(px(PAD))
         .typeset(text::READING)
         .text_color(rgb(shell.theme.color(Token::InkBright).hex()))
+        .children(problems(shell, row, cx))
         .child(content)
         .children(media)
         .into_any_element()
+}
+
+fn show_problem(
+    shell: &mut Shell,
+    ws: String,
+    code: CodeRef,
+    window: &mut Window,
+    cx: &mut Context<'_, Shell>,
+) {
+    popout_host::at_home(shell, window, cx, move |shell, window, cx| {
+        shell.show_code_or_edit(&ws, code, window, cx);
+    });
+}
+
+/// The places a failed check named; a press shows one in the diff, or opens its file.
+fn problems(shell: &Shell, row: &ArtifactRow, cx: &Context<'_, Shell>) -> Option<Div> {
+    let muted = rgb(shell.theme.color(Token::InkMuted).hex());
+    let rows = row.problems.iter().enumerate().map(|(index, problem)| {
+        let weak = cx.weak_entity();
+        let ws = row.ws.clone();
+        let code = CodeRef {
+            repo: problem.repo.clone(),
+            pr: None,
+            path: problem.path.clone(),
+            old: false,
+            lines: usize::try_from(problem.line).ok().map(|line| line..=line),
+        };
+
+        div()
+            .id(("artifact-problem", index))
+            .flex()
+            .flex_col()
+            .py(px(f32::from(space::S4)))
+            .clickable(&shell.theme)
+            .child(
+                div()
+                    .font_family(fonts::MONO)
+                    .child(format!("{}:{}", problem.path, problem.line)),
+            )
+            .child(div().text_color(muted).child(problem.message.clone()))
+            .on_press(ARTIFACTS_PROBLEM, move |_, window, cx| {
+                let (ws, code) = (ws.clone(), code.clone());
+                let _gone = weak.update(cx, |shell, cx| show_problem(shell, ws, code, window, cx));
+            })
+    });
+
+    (!row.problems.is_empty()).then(|| div().flex().flex_col().mb(px(PAD)).children(rows))
 }
 
 /// A claude.ai page, which only a signed-in browser shows: its address and the ways to it.
