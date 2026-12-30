@@ -3,18 +3,100 @@
 use std::path::PathBuf;
 use std::rc::Rc;
 
-use gpui::{AnyElement, Context, IntoElement as _, ScrollHandle, Window};
+use gpui::{
+    AnyElement, AppContext as _, Context, Entity, Focusable as _, IntoElement as _, ScrollHandle,
+    Window,
+};
+use gpui_component::input::{InputEvent, InputState};
 use ob_gui_views::StatePart;
 
 use super::{Overlay, Shell};
 use crate::layout::layout;
-use crate::settings_view::{self, Act, OnAct, Scrolls};
+use crate::settings_view::{self, Act, Held, OnAct};
 use crate::tabs::Tab;
 
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub(crate) struct State {
     page: ScrollHandle,
     file: ScrollHandle,
+    find: Entity<InputState>,
+}
+
+impl State {
+    pub(super) fn new(window: &mut Window, cx: &mut Context<'_, Shell>) -> Self {
+        let find = cx.new(|cx| InputState::new(window, cx).placeholder("Find a setting"));
+        cx.subscribe_in(
+            &find,
+            window,
+            |shell, find, event, window, cx| match event {
+                InputEvent::Change => {
+                    let typed = find.read(cx).value();
+                    shell.tabs.settings_pane().find(&typed);
+                    shell.settings_screen.page = ScrollHandle::new();
+                    cx.notify();
+                }
+                InputEvent::PressEnter { .. } => window.focus(&shell.focus, cx),
+                InputEvent::Focus | InputEvent::Blur => {}
+            },
+        )
+        .detach();
+
+        Self {
+            page: ScrollHandle::new(),
+            file: ScrollHandle::new(),
+            find,
+        }
+    }
+}
+
+/// `/` puts the keyboard in the search field; true when it did.
+pub(super) fn find_key(
+    shell: &Shell,
+    tab: Tab,
+    key: &str,
+    window: &mut Window,
+    cx: &mut Context<'_, Shell>,
+) -> bool {
+    if tab != Tab::Settings || key != "/" {
+        return false;
+    }
+    let field = shell.settings_screen.find.focus_handle(cx);
+    window.focus(&field, cx);
+
+    true
+}
+
+/// Escape ends the search, from the field or after Enter left it; true when it did.
+pub(super) fn leave_find(
+    shell: &mut Shell,
+    keystroke: &gpui::Keystroke,
+    window: &mut Window,
+    cx: &mut Context<'_, Shell>,
+) -> bool {
+    let in_field = shell
+        .settings_screen
+        .find
+        .focus_handle(cx)
+        .is_focused(window);
+    let left_searching = shell.focus.is_focused(window) && shell.tabs.settings_shown().searching();
+    if !open(shell) || !(in_field || left_searching) || keystroke.key != "escape" {
+        return false;
+    }
+    shell.tabs.settings_pane().find("");
+    show_typed(shell, window, cx);
+    window.focus(&shell.focus, cx);
+    cx.notify();
+
+    true
+}
+
+/// Shows the pane's search in the field, which opening a page clears.
+fn show_typed(shell: &Shell, window: &mut Window, cx: &mut Context<'_, Shell>) {
+    let typed = shell.tabs.settings_shown().typed().to_owned();
+    shell
+        .settings_screen
+        .find
+        .update(cx, |field, cx| field.set_value(typed, window, cx));
 }
 
 pub(super) fn toggle(shell: &mut Shell, window: &mut Window, cx: &mut Context<'_, Shell>) {
@@ -38,6 +120,7 @@ fn act(shell: &mut Shell, asked: Act, window: &mut Window, cx: &mut Context<'_, 
     match asked {
         Act::Page(id) => {
             pane.show(id);
+            show_typed(shell, window, cx);
             shell.settings_screen.page = ScrollHandle::new();
             window.focus(&shell.focus, cx);
         }
@@ -93,9 +176,10 @@ pub(super) fn area(shell: &Shell, window: &Window, cx: &Context<'_, Shell>) -> A
     let on_act: OnAct = Rc::new(move |asked, window, cx| {
         let _gone = weak.update(cx, |shell, cx| act(shell, asked, window, cx));
     });
-    let scrolls = Scrolls {
+    let held = Held {
         page: &shell.settings_screen.page,
         file: &shell.settings_screen.file,
+        find: &shell.settings_screen.find,
     };
 
     let window_width = f32::from(window.viewport_size().width);
@@ -107,7 +191,7 @@ pub(super) fn area(shell: &Shell, window: &Window, cx: &Context<'_, Shell>) -> A
 
     settings_view::screen(
         shell.tabs.settings_shown(),
-        &scrolls,
+        &held,
         window_width - sizes.sidebar,
         &shell.theme,
         &on_act,

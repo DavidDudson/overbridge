@@ -2,6 +2,7 @@
 
 use std::collections::BTreeMap;
 
+use ob_gui_api::Query;
 use ob_proto::gui::{ConfigSetting, ConfigSettings, ConfigSource, RegisteredRepo};
 use serde_json::{Map, Value, json};
 
@@ -162,6 +163,8 @@ type Edit = Option<Value>;
 pub struct SettingsPane {
     read: Slot<ConfigSettings>,
     page: &'static str,
+    typed: String,
+    query: Query,
     edits: BTreeMap<String, Edit>,
     sending: Option<Sent>,
     call: Option<ActionCall>,
@@ -197,6 +200,8 @@ impl Default for SettingsPane {
         Self {
             read: Slot::default(),
             page: FIRST_PAGE,
+            typed: String::new(),
+            query: Query::default(),
             edits: BTreeMap::new(),
             sending: None,
             call: None,
@@ -246,7 +251,28 @@ impl SettingsPane {
     pub fn show(&mut self, id: &str) {
         if let Some(page) = SETTINGS_PAGES.iter().find(|page| page.id == id) {
             self.page = page.id;
+            self.find("");
         }
+    }
+
+    pub fn find(&mut self, typed: &str) {
+        typed.clone_into(&mut self.typed);
+        self.query = Query::new(typed);
+    }
+
+    #[must_use]
+    pub fn typed(&self) -> &str {
+        &self.typed
+    }
+
+    #[must_use]
+    pub const fn query(&self) -> &Query {
+        &self.query
+    }
+
+    #[must_use]
+    pub const fn searching(&self) -> bool {
+        !self.query.is_empty()
     }
 
     fn entry(&self, key: &str) -> Option<&ConfigSetting> {
@@ -338,12 +364,19 @@ impl SettingsPane {
         }
     }
 
-    /// The open page's rows. A key the report lacks has none.
+    /// The open page's rows, or during a search the matches from every page. A key the report lacks has none.
     #[must_use]
     pub fn rows(&self) -> Vec<SettingRow> {
-        self.page()
-            .settings
+        let open = self.page().id;
+
+        SETTINGS_PAGES
             .iter()
+            .filter(|page| self.searching() || page.id == open)
+            .flat_map(|page| page.settings)
+            .filter(|setting| {
+                self.query
+                    .finds(&[setting.title, setting.key, setting.detail])
+            })
             .filter_map(|setting| {
                 let entry = self.entry(setting.key)?;
                 let origin = Origin::of(entry);
@@ -822,6 +855,32 @@ mod tests {
 
         let shown = row_of(&pane, HEAVY).and_then(|row| row.error);
         assert_eq!((shown.as_deref(), pane.can_save()), (error, can_save));
+    }
+
+    #[rstest]
+    #[case::by_key("stall-seconds", &[STALL])]
+    #[case::by_name("builds or test suites", &[HEAVY])]
+    #[case::by_description("used no CPU", &[STALL])]
+    #[case::nothing("zzzz", &[])]
+    #[case::cleared("  ", &[])]
+    fn a_search_finds_rows_from_any_page(#[case] typed: &str, #[case] found: &[&str]) {
+        let mut pane = pane();
+        pane.show("guard");
+
+        pane.find(typed);
+
+        let keys: Vec<_> = pane.rows().iter().map(|row| row.setting.key).collect();
+        assert_eq!(keys, found);
+    }
+
+    #[test]
+    fn opening_a_page_ends_the_search() {
+        let mut pane = pane();
+        pane.find("stall");
+
+        pane.show("guard");
+
+        assert_eq!((pane.typed(), pane.rows().len()), ("", 0));
     }
 
     #[test]
