@@ -8,7 +8,7 @@ use ob_watch::{
     BlockRead, CheckContext, DraftHold, Holder, MainBreak, MainCandidate, MainRole, Need,
     NudgeLayer, NudgeSettings, PrFacts, TaskLayer, Trigger, TriggerGate, decide_nudge,
     draft_hold_of, duplicates_of, failing_checks, fails_only_with_main, is_due, main_red_query,
-    manual_triggers, mark_fired, need_hash, needs_of, nudge_message, parse_main_red,
+    manual_triggers, mark_sent, need_hash, needs_of, nudge_message, parse_main_red,
     parse_pr_blocker, pr_block_verdict, prompt_for, rearm_fired, record_sent, route_main_fix,
     triggers_for, without_main_only,
 };
@@ -255,7 +255,8 @@ fn triggers_and_what_firing_them_records() -> Res<()> {
             &de::<TriggerGate>(&input["gate"])?,
         );
         assert_eq!(ser(&got)?, norm(case["triggers"].clone()), "{input}");
-        let fired = mark_fired(&entry, &got, "2026-12-15T00:00:00.000Z");
+        let row = de(&input["row"])?;
+        let fired = mark_sent(&entry, &got, "2026-12-15T00:00:00.000Z", &row);
         assert_eq!(ser(&fired)?, norm(case["fired"].clone()), "{input}");
     }
     Ok(())

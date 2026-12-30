@@ -52,6 +52,7 @@ use ob_ws::open_proposals;
 const READ_MS: u64 = 60_000;
 /// A delivery may recreate a workspace (fetch, checkout, scaffold).
 const DELIVER_MS: u64 = 300_000;
+const CONFLICT_GIT_TIMEOUT: Duration = Duration::from_secs(15);
 /// The pre and post ticks run the local review, the check wake, the blockers and the review environments.
 const EXTRA_MS: u64 = 300_000;
 /// The read of the default branches' checks.
@@ -507,18 +508,18 @@ impl WatchPrs for Port<'_> {
 }
 
 impl WatchGit for Port<'_> {
-    fn conflict_files(&self, repo: &str, slug: &str, pr: u64, head: &str) -> Option<Vec<String>> {
+    fn conflict_files(&self, repo: &str, base: Option<&str>, head: &str) -> Option<Vec<String>> {
         let root = self.run.meta.parent()?;
         let clone = root.join(".bare").join(format!("{repo}.git"));
-        let git = |dir: &Path, args: &[&str]| crate::watch_host::Git::run(&SystemGit, dir, args);
-        // a stacked PR's base is only known from its bundle; without a stack it is the default branch
-        let base = read_stored(&self.run.meta, slug, pr)
-            .map(|bundle| bundle.base_ref)
-            .filter(|base| !base.is_empty())
-            .or_else(|| {
-                let (ok, out) = git(&clone, &["symbolic-ref", "--short", "HEAD"]);
-                ok.then(|| out.trim().to_owned())
-            })?;
+        // the tick waits on this, so a slow remote gets less time than other git calls
+        let git = |dir: &Path, args: &[&str]| {
+            ob_git::run_git(Some(dir), args, CONFLICT_GIT_TIMEOUT)
+                .map_or((false, String::new()), |output| (output.ok, output.stdout))
+        };
+        let base = base.map(str::to_owned).or_else(|| {
+            let (ok, out) = git(&clone, &["symbolic-ref", "--short", "HEAD"]);
+            ok.then(|| out.trim().to_owned())
+        })?;
 
         crate::watch_conflicts::conflicting(
             &git,

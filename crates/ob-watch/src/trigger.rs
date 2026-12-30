@@ -232,6 +232,23 @@ pub fn rearm_fired(
     Some(next)
 }
 
+/// `entry` once `triggers` went out for `row`: a conflict task also records the files it named.
+#[must_use]
+pub fn mark_sent(entry: &WatchEntry, triggers: &[Trigger], now: &str, row: &PrFacts) -> WatchEntry {
+    let sent = mark_fired(entry, triggers, now);
+    if !triggers.iter().any(|one| one.kind == TriggerKind::Conflict) {
+        return sent;
+    }
+
+    WatchEntry {
+        fired: sent.fired.map(|fired| WatchFired {
+            conflict_files: row.conflict_files.clone(),
+            ..fired
+        }),
+        ..sent
+    }
+}
+
 /// `entry` once `triggers` were delivered at `now_iso`: feedback moves the notice on, the others remember the head they fired for.
 #[must_use]
 pub fn mark_fired(entry: &WatchEntry, triggers: &[Trigger], now_iso: &str) -> WatchEntry {

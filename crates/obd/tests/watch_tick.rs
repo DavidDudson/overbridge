@@ -104,7 +104,7 @@ impl WatchPrs for Fake {
 }
 
 impl WatchGit for Fake {
-    fn conflict_files(&self, _repo: &str, _slug: &str, _pr: u64, _head: &str) -> Option<Vec<String>> {
+    fn conflict_files(&self, _repo: &str, _base: Option<&str>, _head: &str) -> Option<Vec<String>> {
         self.conflicts.clone()
     }
 }

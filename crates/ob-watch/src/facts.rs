@@ -80,6 +80,8 @@ pub struct PrFacts {
     pub title: String,
     /// Head branch.
     pub branch: Option<String>,
+    /// Base branch.
+    pub base: Option<String>,
     /// Whether it is a draft.
     pub draft: bool,
     /// Whether it merged.

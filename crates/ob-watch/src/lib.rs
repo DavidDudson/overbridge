@@ -60,7 +60,7 @@ pub use tick::{
 };
 pub use trigger::{
     OPEN_GATE, PUSH_AND_STOP, TaskLayer, Trigger, TriggerGate, TriggerKind, WATCH_MARKER, Wants,
-    manual_triggers, mark_fired, new_bot_activity, prompt_for, rearm_fired, triggers_for, wants_of,
+    manual_triggers, mark_fired, mark_sent, new_bot_activity, prompt_for, rearm_fired, triggers_for, wants_of,
 };
 pub use unreadable::{
     RepoReaders, RepoReads, UNREADABLE_AFTER_MS, Unreadable, UnreadableNotice, UnreadableRepos,
