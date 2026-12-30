@@ -46,7 +46,7 @@ pub(crate) use many::read_pressure;
 const USAGE: &str = "usage: overbridge start <repo> <id> [--prompt text] [--here] [--unique] [--agent claude] | overbridge start <repo> --many <id1> <id2>... [--jobs n] [--wait-seconds n] [--stagger-seconds n] [--prompt text] [--agent claude] | overbridge start <repo> --stack <id1> <id2>... [--name slug] [--prompt text] [--agent claude] | overbridge start <repo> --task <slug> --prompt <text> [--agent claude] | overbridge start <repo> --fix-main [--agent claude]";
 
 /// How long a git call may run.
-const GIT_LIMIT: Duration = Duration::from_mins(15);
+pub(crate) const GIT_LIMIT: Duration = Duration::from_mins(15);
 
 /// The branch prefix of work with no item yet.
 const TASK_PREFIX: &str = "task/";
@@ -78,7 +78,11 @@ pub(crate) fn repo_config(ctx: &Ctx<'_>, repo: &str) -> Result<Value, Failure> {
 }
 
 /// The settings the item's repo resolves to: its committed `overbridge.yml` under the root config's layers.
-fn committed_config(ctx: &Ctx<'_>, spec: &RepoSpec, default: &str) -> Result<Value, Failure> {
+pub(crate) fn committed_config(
+    ctx: &Ctx<'_>,
+    spec: &RepoSpec,
+    default: &str,
+) -> Result<Value, Failure> {
     let file = format!("{}:{CONFIG_FILE}", spec.name);
     let bare = bare_path(&ctx.env.root, &spec.name);
     let mut show = Command::new("git");
@@ -109,7 +113,7 @@ fn committed_config(ctx: &Ctx<'_>, spec: &RepoSpec, default: &str) -> Result<Val
 }
 
 /// The `project-management` block of `repo`'s resolved settings.
-fn project_management<'config>(
+pub(crate) fn project_management<'config>(
     config: &'config Value,
     (repo, default): (&str, &str),
 ) -> Result<&'config Value, Failure> {

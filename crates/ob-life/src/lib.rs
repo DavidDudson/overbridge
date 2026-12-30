@@ -55,6 +55,7 @@ mod new;
 mod next;
 mod opening;
 mod order;
+mod pr_labels;
 mod pr_record;
 mod progress_facts;
 mod relaunch;

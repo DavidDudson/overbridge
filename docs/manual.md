@@ -514,6 +514,8 @@ A mod is your own Claude Code plugin (a folder with `.claude-plugin/plugin.json`
 
 Workspaces run Claude Code (`claude`), the only value of the root `agent` key and of `--agent` on `start` and `new`. Without `--agent`, the root `agent-rules` picks by the item's `priority`, `labels` or `parent`.
 
+The root `pr-label-rules` adds labels to a PR from its work item when `overbridge pr` first records it (`overbridge gh pr create` runs it). Each rule has `add` and at least one of `labels`, `priority`, `parent` and `fields` (a Jira field key, or a GitHub issue field name, `type` or `milestone`). Every matching rule applies. Only an open PR you authored is labelled.
+
 ### Approvals
 
 `agent.approvals` sets which changes need your approval before they land. On, the agent submits them with `overbridge propose`; off, it edits directly.
@@ -958,6 +960,7 @@ repos:
 | --- | --- |
 | `defaults`, `owners`, `repos` | layers over repo files |
 | `agent`, `agent-rules`, `agent-roles`, `agent-launch`, `agent-gate` | agents |
+| `pr-label-rules` | [PR labels](#agent) |
 | `max-workspaces` | [capacity](#how-many-workspaces) |
 | `working-hours` | `{ days, start, end }`: hours the weekly usage projection counts |
 | `mods-dir`, `bundled-mods` | [mods](#mods) |
