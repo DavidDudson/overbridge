@@ -368,6 +368,10 @@ pub(crate) fn body(header: Option<&Header>) -> Body<'_> {
     if prs.clone().next().is_none() {
         return Body::Said("No pull request here");
     }
+    let counted = prs
+        .clone()
+        .filter_map(|(_, pr)| pr.checks.as_ref())
+        .any(|checks| checks.passed > 0 || checks.pending > 0 || !checks.failing.is_empty());
     let listed: Vec<_> = prs
         .filter_map(|(repo, pr)| {
             let jobs = pr.checks.as_ref().map(|checks| checks.jobs.as_slice())?;
@@ -386,10 +390,10 @@ pub(crate) fn body(header: Option<&Header>) -> Body<'_> {
         })
         .collect();
 
-    if listed.is_empty() {
-        Body::Said("No checks ran")
-    } else {
-        Body::Listed(listed)
+    match (listed.is_empty(), counted) {
+        (false, _) => Body::Listed(listed),
+        (true, true) => Body::Said("Job details unavailable"),
+        (true, false) => Body::Said("No checks ran"),
     }
 }
 
@@ -627,6 +631,16 @@ mod tests {
             ),
         ]);
         let (none, unchecked) = (header(vec![]), header(vec![pr(1, None)]));
+        // an older cache counts its checks without naming the jobs
+        let counted = header(vec![pr(
+            1,
+            Some(HeaderChecks {
+                passed: 13,
+                pending: 0,
+                failing: vec!["lint".to_owned()],
+                jobs: Vec::new(),
+            }),
+        )]);
         let jobs = [job];
 
         assert_eq!(
@@ -634,12 +648,14 @@ mod tests {
                 body(None),
                 body(Some(&none)),
                 body(Some(&unchecked)),
+                body(Some(&counted)),
                 body(Some(&checked)),
             ],
             [
                 Body::Said("Reading checks\u{2026}"),
                 Body::Said("No pull request here"),
                 Body::Said("No checks ran"),
+                Body::Said("Job details unavailable"),
                 Body::Listed(vec![(
                     "app#2".to_owned(),
                     "app #2 \u{b7} 1/1 passed".to_owned(),

@@ -8,7 +8,7 @@ use ob_gui_api::{Activity, Folds};
 use ob_gui_views::{FetchError, ViewKey};
 use ob_proto::gui::TaskStatus;
 
-use super::{Overlay, Shell, header_host, inbox_host, panel_host, split_view};
+use super::{Cover, Overlay, Shell, header_host, inbox_host, panel_host, split_view};
 use crate::chords::{is_toggle_inbox, is_toggle_tasks};
 use crate::ci_view::{self, OnFold, OnOpen};
 use crate::diff_column::{Placement, Width};
@@ -68,8 +68,11 @@ pub(super) fn toggle(shell: &mut Shell, docked: Docked, cx: &mut Context<'_, She
     cx.notify();
 }
 
-/// Brings the panel up, leaving one already on screen where it is.
+/// Brings the panel up, leaving one already on screen where it is. It ends a Cinema or Full mode
+/// and closes the gallery, so hiding it goes back to the split.
 pub(super) fn show(shell: &mut Shell, docked: Docked, cx: &mut Context<'_, Shell>) {
+    shell.cover = Cover::None;
+    shell.diff_column.enlarged = None;
     if shown(shell) != Some(docked) {
         toggle(shell, docked, cx);
     }
