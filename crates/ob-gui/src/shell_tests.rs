@@ -1595,6 +1595,45 @@ fn opening_the_review_workspace_from_its_panel_keeps_the_keys(cx: &mut TestAppCo
 }
 
 #[gpui::test]
+fn the_review_panel_retries_no_failed_attach_on_a_server_event(cx: &mut TestAppContext) {
+    cx.executor().allow_parking();
+    let reviews =
+        include_str!("../../../proto/fixtures/gui/gui-prs.reviews.json").replace("review-7", "ws1");
+    let (shell, cx) = bare_shell(cx);
+    let root = PathBuf::from("/tmp").join(format!("obg-review-refused-{}", std::process::id()));
+    let _host = crate::test_ptyd::fake_host(&root, [crate::test_ptyd::Attach::Refuse]);
+    shell.update(cx, |shell, cx| {
+        shell.terminals = Terminals::new(root.clone(), Theme::darcula());
+        shell
+            .tabs
+            .apply(&ViewKey::Prs(PrKind::Reviews), Ok(reviews.clone()));
+        shell.overlay = Overlay::Tab(Tab::Prs);
+        cx.notify();
+    });
+    let settle = |cx: &mut VisualTestContext| {
+        let begun = Instant::now();
+        while !shell.read_with(cx, |shell, _| shell.reviews.agent.answered()) {
+            assert!(begun.elapsed() < Duration::from_secs(5), "no check");
+            cx.run_until_parked();
+            std::thread::yield_now();
+        }
+        cx.run_until_parked();
+    };
+    settle(cx);
+
+    shell.update(cx, |shell, cx| shell.revive_agent(cx));
+    settle(cx);
+
+    // a retry would have attached: the host holds every attach after the refused one
+    assert!(
+        shell.update(cx, |shell, cx| shell.terminals.has("agent-ws1")
+            && shell.terminals.focus_handle("agent-ws1", cx).is_none())
+    );
+    assert!(cx.debug_bounds("start-agent").is_none());
+    std::fs::remove_dir_all(&root).expect("removes");
+}
+
+#[gpui::test]
 fn a_hover_popover_waits_then_closes_on_leave_escape_and_a_screen_change(cx: &mut TestAppContext) {
     const TASKS: Hung = Hung::Indicator(indicators::Kind::Tasks);
     let (shell, cx) = work_shell(cx, None);
