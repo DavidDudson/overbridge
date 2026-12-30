@@ -61,6 +61,8 @@ For any other gap, list it in the pre-push report and ask with `AskUserQuestion`
 
 ## Publish
 
+On a public repo, capture from fixtures or isolated data only. A binary file is refused there until a person has looked at it: ask with `AskUserQuestion` for them to add the finding id to `private.allow`, then run again. Never attach the file another way.
+
 Once the PR exists, run the same command without `--check` (the `pr_receipts` tool), with `--pr <n>` for a stack layer. It publishes the `receipts` artifact, adds `receipts-interactive` (side by side, swipe, fade and highlighted changes) for still-image pairs up to 1.5 MiB in total (the rest show both pictures in the body), links it from the body beside the new still, and puts screenshots, recordings and benchmarks at the `<!-- receipts -->` marker in the body.
 
 When it refuses (no `pr-artifacts: true`, no `gh-pr-artifact` extension or no Pull Request Artifacts preview), remove the marker, paste the benchmark tables `--check` printed, and name the files in the summary so the user can drag them in. Keep them until then.

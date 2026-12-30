@@ -523,6 +523,7 @@ pub fn invoke(
         root: &root,
         ws,
         own: &own,
+        screen: ob_proc::next_major(),
     };
     env.extend(git_env(&at, review, &repos, &seen)?);
     env.insert("OVERBRIDGE_NAME".to_owned(), ws.to_owned());

@@ -23,6 +23,12 @@ const BROWSER_TEXT_TOOLS: [&str; 7] = [
     "mcp__chrome-devtools__type_text",
 ];
 
+const BROWSER_UPLOAD_TOOLS: [&str; 3] = [
+    "mcp__claude-in-chrome__file_upload",
+    "mcp__claude-in-chrome__upload_image",
+    "mcp__chrome-devtools__upload_file",
+];
+
 const MCP_WRITE_VERBS: [&str; 10] = [
     "create", "update", "add", "push", "comment", "merge", "submit", "write", "delete", "fork",
 ];
@@ -34,8 +40,11 @@ enum Sent {
     Gh {
         args: Vec<String>,
         dir: PathBuf,
+        line: String,
         heredocs: Vec<String>,
     },
+    /// Files a browser uploads; `None` is one the call does not name.
+    Uploads(Vec<Option<PathBuf>>),
     /// Text for `target`; `None` is judged as public.
     Texts {
         target: Option<String>,
@@ -63,7 +72,15 @@ pub(crate) fn refusal(input: &hook::Input, ctx: &Ctx) -> Option<String> {
     }
     let sent = command.map_or_else(
         || tool_sends(tool, ti),
-        |line| shell_sends(&line, &cwd, ctx),
+        |line| {
+            let dir = ti
+                .get("in")
+                .and_then(Value::as_str)
+                .filter(|_| tool != "Bash")
+                .map_or_else(|| cwd.clone(), |repo| ctx.root.join(&ctx.ws).join(repo));
+
+            shell_sends(&line, &dir, ctx)
+        },
     );
 
     if sent.is_empty() {
@@ -83,12 +100,19 @@ fn judge(gate: &Gate<'_>, sent: &[Sent]) -> Result<(), Refusal> {
         Sent::Gh {
             args,
             dir,
+            line,
             heredocs,
         } => {
             let words: Vec<&str> = args.iter().map(String::as_str).collect();
 
-            gate.check_shell(&words, dir, heredocs)
+            gate.check_shell(&words, dir, line, heredocs)
         }
+        Sent::Uploads(files) => files.iter().try_for_each(|file| {
+            file.as_ref().map_or_else(
+                || Err(Refusal::Unreadable("uploaded file".to_owned())),
+                |file| gate.check_file(None, file),
+            )
+        }),
         Sent::Texts { target, texts } => {
             let fields: Vec<(&str, &str)> =
                 texts.iter().map(|text| ("text", text.as_str())).collect();
@@ -102,19 +126,31 @@ fn name_of(program: &str) -> &str {
     program.rsplit('/').next().unwrap_or(program)
 }
 
-/// The command that would get round the gate.
+/// Why the command is refused when it would get round the gate.
 fn bypass(command: &str) -> Option<&'static str> {
     command_invocations(command).iter().find_map(|call| {
+        let program = name_of(&call.program);
         let has = |word: &str| call.args.iter().any(|arg| arg == word);
+        let names = |part: &str| {
+            call.args
+                .iter()
+                .any(|arg| arg.to_ascii_lowercase().contains(part))
+        };
+        let configured = call.env.iter().any(|var| var.starts_with("GIT_CONFIG"));
 
-        let moves_hooks = call
-            .args
-            .iter()
-            .any(|arg| arg.to_ascii_lowercase().starts_with("core.hookspath"))
-            && !has("--get");
+        let skips = match program {
+            "git" => {
+                let moves_hooks = names("core.hookspath") && !has("--get");
+                let unverified = has("push")
+                    && (configured || call.args.iter().any(|arg| arg.starts_with("--no-veri")));
 
-        (name_of(&call.program) == "git" && (moves_hooks || (has("push") && has("--no-verify"))))
-            .then_some(SKIP_REASON)
+                moves_hooks || unverified
+            }
+            "export" | "unset" | "env" => names("git_config"),
+            _ => false,
+        };
+
+        skips.then_some(SKIP_REASON)
     })
 }
 
@@ -132,6 +168,7 @@ fn shell_sends(line: &str, cwd: &Path, ctx: &Ctx) -> Vec<Sent> {
                     sent.push(Sent::Gh {
                         args: gh_words(&call),
                         dir: dir.clone(),
+                        line: line.to_owned(),
                         heredocs: heredocs.clone(),
                     });
 
@@ -177,6 +214,9 @@ fn tool_sends(tool: &str, ti: &Map<String, Value>) -> Vec<Sent> {
                 && MCP_WRITE_VERBS.iter().any(|word| verb.contains(word))
         });
 
+    if BROWSER_UPLOAD_TOOLS.contains(&tool) {
+        return vec![Sent::Uploads(uploads(ti))];
+    }
     if !github && !BROWSER_TEXT_TOOLS.contains(&tool) {
         return Vec::new();
     }
@@ -187,6 +227,18 @@ fn tool_sends(tool: &str, ti: &Map<String, Value>) -> Vec<Sent> {
     let texts: Vec<String> = ti.values().flat_map(strings).collect();
 
     vec![Sent::Texts { target, texts }]
+}
+
+/// The paths an upload names; one `None` when it names none, as an image held only in the browser does.
+fn uploads(ti: &Map<String, Value>) -> Vec<Option<PathBuf>> {
+    let paths: Vec<Option<PathBuf>> = ["paths", "filePath", "files"]
+        .iter()
+        .filter_map(|key| ti.get(*key))
+        .flat_map(strings)
+        .map(|path| Some(PathBuf::from(path)))
+        .collect();
+
+    if paths.is_empty() { vec![None] } else { paths }
 }
 
 fn strings(value: &Value) -> Vec<String> {
@@ -249,6 +301,12 @@ mod tests {
         true
     )]
     #[case::substituted("gh issue comment 3 -R jdoe/tool -b \"$(cat notes)\"", true)]
+    #[case::variable("gh issue comment 3 -R jdoe/tool -b \"see $NOTES\"", true)]
+    #[case::quoted_code("gh issue comment 3 -R jdoe/tool -b 'run `just`'", false)]
+    #[case::unrelated_heredoc(
+        "cat <<'E'\nok\nE\ngh issue comment 3 -R jdoe/tool -b \"$(cat notes)\"",
+        true
+    )]
     #[case::piped("echo x | gh issue comment 3 -R jdoe/tool -F -", true)]
     #[case::read("gh issue view 3 -R jdoe/tool", false)]
     fn a_gh_write_is_judged_by_its_repo(#[case] line: &str, #[case] refused: bool) {
@@ -267,6 +325,9 @@ mod tests {
     #[case::no_verify("git push --no-verify", Some(SKIP_REASON))]
     #[case::hooks_flag("git -c core.hooksPath=/dev/null push", Some(SKIP_REASON))]
     #[case::hooks_read("git config --get core.hooksPath", None)]
+    #[case::env_reset("GIT_CONFIG_COUNT=0 git push origin x", Some(SKIP_REASON))]
+    #[case::env_unset("unset GIT_CONFIG_COUNT", Some(SKIP_REASON))]
+    #[case::config_env("git --config-env=core.hooksPath=X push", Some(SKIP_REASON))]
     #[case::push("git push origin x", None)]
     fn an_agent_cannot_get_round_the_gate(#[case] line: &str, #[case] reason: Option<&str>) {
         assert_eq!(bypass(line), reason);
@@ -275,6 +336,7 @@ mod tests {
     #[rstest::rstest]
     #[case::github("mcp__github__add_issue_comment", Some("jdoe/tool"), 1)]
     #[case::browser("mcp__claude-in-chrome__form_input", None, 1)]
+    #[case::upload("mcp__claude-in-chrome__upload_image", None, 1)]
     #[case::github_read("mcp__github__get_issue", None, 0)]
     fn a_tool_that_sends_text_is_judged(
         #[case] tool: &str,

@@ -14,9 +14,11 @@ pub enum Source {
 pub struct Write {
     /// The `owner/name` the line names; `None` when gh would take it from the folder.
     pub repo: Option<String>,
-    /// Whether the line names a target at all: an `api` path outside `repos/` has no repo anywhere.
+    /// Whether gh takes the repo from the folder when `repo` is `None`; false for a gist or an `api` path with no repo.
     pub from_folder: bool,
     pub fields: Vec<(String, Source)>,
+    /// The files the command uploads.
+    pub files: Vec<Source>,
 }
 
 const TEXT_FLAGS: &[(&str, &str)] = &[
@@ -60,6 +62,76 @@ const WRITES: &[(&str, &[&str])] = &[
     ("discussion", &["create", "edit", "comment"]),
 ];
 
+/// The flags that take no value, so the word after them is a positional.
+const SWITCHES: &[&str] = &[
+    "--clobber",
+    "--draft",
+    "--fail-on-no-commits",
+    "--generate-notes",
+    "--latest",
+    "--notes-from-tag",
+    "--prerelease",
+    "--public",
+    "--verify-tag",
+    "--web",
+    "-p",
+    "-w",
+];
+
+/// The `api` flags whose value may come before the path.
+const API_VALUES: &[&str] = &[
+    "-X",
+    "--method",
+    "-H",
+    "--header",
+    "-f",
+    "--raw-field",
+    "-F",
+    "--field",
+    "-q",
+    "--jq",
+    "-t",
+    "--template",
+    "--input",
+    "--hostname",
+    "--cache",
+    "-p",
+    "--preview",
+];
+
+/// Splits `-bTEXT` and `-b=TEXT` into `-b` and `TEXT`.
+fn spread<'a>(args: &[&'a str]) -> Vec<&'a str> {
+    args.iter()
+        .flat_map(|word| {
+            let attached = word.split_at_checked(2).filter(|(flag, rest)| {
+                flag.starts_with('-') && !flag.starts_with("--") && !rest.is_empty()
+            });
+
+            match attached {
+                Some((flag, rest)) => vec![flag, rest.strip_prefix('=').unwrap_or(rest)],
+                None => vec![*word],
+            }
+        })
+        .collect()
+}
+
+/// The words that are neither a flag nor a flag's value.
+fn positionals<'a>(args: &[&'a str], takes_value: impl Fn(&str) -> bool) -> Vec<&'a str> {
+    args.iter()
+        .fold((Vec::new(), false), |(mut words, skip), &word| {
+            if skip {
+                return (words, false);
+            }
+            if word.len() > 1 && word.starts_with('-') {
+                return (words, !word.contains('=') && takes_value(word));
+            }
+            words.push(word);
+
+            (words, false)
+        })
+        .0
+}
+
 /// `--flag=value` and `--flag value` alike, as (flag, value).
 fn options<'a>(args: &'a [&'a str]) -> impl Iterator<Item = (&'a str, &'a str)> {
     args.iter().enumerate().filter_map(|(at, word)| {
@@ -85,41 +157,98 @@ pub fn graphql_read(document: &str) -> bool {
 /// The write the words after `gh` make; `None` for a read.
 #[must_use]
 pub fn write(args: &[&str]) -> Option<Write> {
-    let repo = options(args)
+    let args = spread(args);
+    let args = args.as_slice();
+    if args.first() == Some(&"api") {
+        let path = positionals(args, |flag| API_VALUES.contains(&flag));
+
+        return api(path.get(1)?, args);
+    }
+    let flag_repo = options(args)
         .find(|(flag, _)| matches!(*flag, "-R" | "--repo"))
         .map(|(_, value)| slug(value));
-    let words: Vec<&str> = args
-        .iter()
-        .enumerate()
-        .filter(|&(at, word)| {
-            let after_repo = at
-                .checked_sub(1)
-                .and_then(|before| args.get(before))
-                .is_some_and(|before| matches!(*before, "-R" | "--repo"));
-            !word.starts_with('-') && !after_repo
-        })
-        .map(|(_, word)| *word)
-        .collect();
+    let words = positionals(args, |flag| {
+        !(SWITCHES.contains(&flag) || flag == "-d" && draft(args))
+    });
 
     match words.as_slice() {
-        ["api", path, ..] => api(path, args),
         ["stack", "submit", ..] => Some(Write {
-            repo,
+            repo: flag_repo,
             from_folder: true,
             fields: Vec::new(),
+            files: Vec::new(),
         }),
-        [noun, verb, ..]
+        [noun, verb, rest @ ..]
             if WRITES
                 .iter()
                 .any(|(name, verbs)| name == noun && verbs.contains(verb)) =>
         {
-            Some(Write {
-                repo,
-                from_folder: true,
-                fields: flags(noun, args),
-            })
+            Some(subject(noun, verb, rest, flag_repo, args))
         }
         _ => None,
+    }
+}
+
+/// Whether `-d` is `--draft` here rather than a description.
+fn draft(args: &[&str]) -> bool {
+    matches!(args.first(), Some(&("pr" | "release")))
+}
+
+/// A write with what its positionals name: a URL or repo target, a name, a tag or files to upload.
+fn subject(
+    noun: &str,
+    verb: &str,
+    rest: &[&str],
+    flag_repo: Option<String>,
+    args: &[&str],
+) -> Write {
+    let url = rest.iter().find(|word| word.starts_with("https://"));
+    let named = match noun {
+        "repo" => rest
+            .first()
+            .filter(|word| word.contains('/'))
+            .map(|word| slug(word)),
+        _ => url.and_then(|url| {
+            let mut parts = url.strip_prefix("https://")?.split('/').skip(1);
+
+            Some(format!("{}/{}", parts.next()?, parts.next()?))
+        }),
+    };
+    let mut fields = flags(noun, args);
+    let mut files = Vec::new();
+    let file = |word: &str| {
+        if word == "-" {
+            Source::Stdin
+        } else {
+            Source::File(word.to_owned())
+        }
+    };
+    match (noun, verb) {
+        ("release", "create" | "new" | "upload") => {
+            fields.extend(
+                rest.first()
+                    .map(|tag| ("tag".to_owned(), Source::Text((*tag).to_owned()))),
+            );
+            for asset in rest.iter().skip(1) {
+                let (path, label) = asset.split_once('#').unwrap_or((asset, ""));
+                files.push(file(path));
+                fields.push(("label".to_owned(), Source::Text(label.to_owned())));
+            }
+        }
+        ("gist", "create" | "new") => files.extend(rest.iter().map(|word| file(word))),
+        ("gist", "edit") => files.extend(rest.iter().skip(1).map(|word| file(word))),
+        ("label" | "repo", "create" | "new") => fields.extend(
+            rest.first()
+                .map(|name| ("name".to_owned(), Source::Text((*name).to_owned()))),
+        ),
+        _ => {}
+    }
+
+    Write {
+        repo: named.or(flag_repo),
+        from_folder: noun != "gist",
+        fields,
+        files,
     }
 }
 
@@ -136,6 +265,9 @@ fn flags(noun: &str, args: &[&str]) -> Vec<(String, Source)> {
                     Source::File(value.to_owned())
                 };
                 return Some((field.to_owned(), source));
+            }
+            if flag == "-d" && matches!(noun, "gist" | "label" | "repo") {
+                return Some(("description".to_owned(), Source::Text(value.to_owned())));
             }
             TEXT_FLAGS
                 .iter()
@@ -197,6 +329,7 @@ fn api(path: &str, args: &[&str]) -> Option<Write> {
             from_folder: repo.is_some() && !filled,
             repo: repo.filter(|_| filled),
             fields,
+            files: Vec::new(),
         }
     })
 }
@@ -252,6 +385,23 @@ mod tests {
             .map(|(name, source)| (name.to_owned(), source))
             .collect();
         assert_eq!((got.repo.as_deref(), got.fields), (repo, want));
+    }
+
+    #[rstest]
+    #[case::url(&["issue", "comment", "https://github.com/o/r/issues/1", "-bhi"], Some("o/r"), 0)]
+    #[case::attached_repo(&["pr", "create", "-Ro/r", "-d", "-t", "x"], Some("o/r"), 0)]
+    #[case::repo_positional(&["repo", "edit", "o/r", "-d", "x"], Some("o/r"), 0)]
+    #[case::api_flag_first(&["api", "-X", "POST", "repos/o/r/issues", "-f", "title=x"], Some("o/r"), 0)]
+    #[case::release_assets(&["release", "upload", "v1", "a.md", "b.png#shot", "-R", "o/r"], Some("o/r"), 2)]
+    #[case::gist(&["gist", "create", "--public", "a.md", "-d", "x"], None, 1)]
+    fn a_write_finds_its_target_and_uploads(
+        #[case] args: &[&str],
+        #[case] repo: Option<&str>,
+        #[case] files: usize,
+    ) {
+        let got = write(args).unwrap();
+
+        assert_eq!((got.repo.as_deref(), got.files.len()), (repo, files));
     }
 
     #[rstest]

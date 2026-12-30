@@ -559,12 +559,11 @@ fn post(env: &Env, host: &dyn Host, ws: &str, words: &Words<'_>, io: &mut Io<'_>
     let (subject, ok, detail) = match &outcome {
         Ok((at, url)) => (format!("{}#{}", at.slug, at.pr), true, url.clone()),
         // the finding stays out of the audit record
-        Err(Refusal(why)) if why.starts_with(ob_private::gate::REFUSED) => (
+        Err(Refusal(why)) => (
             words.repo.to_owned(),
             false,
-            ob_private::gate::REFUSED.to_owned(),
+            ob_private::gate::recorded(why).to_owned(),
         ),
-        Err(Refusal(why)) => (words.repo.to_owned(), false, why.clone()),
     };
     let mut err = Vec::new();
 

@@ -178,7 +178,7 @@ pub(crate) fn act(host: &dyn Host, req: &Request<'_>, record: Record<'_>) -> Res
         && let Err(why) = host.publishable(&thread.slug, &[("body", text)])
     {
         // the finding stays out of the audit record
-        record(&target, false, Some(ob_private::gate::REFUSED));
+        record(&target, false, Some(ob_private::gate::recorded(&why)));
 
         return Err(Refusal(why));
     }

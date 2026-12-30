@@ -3,6 +3,12 @@ paths:
   - "crates/ob-private/**"
   - "crates/ob-work/src/private.rs"
   - "crates/ob-guard/src/private.rs"
+  - "crates/ob-work/src/item/**"
+  - "crates/ob-work/src/pr_thread/**"
+  - "crates/ob-work/src/pr_receipts/**"
+  - "crates/ob-work/src/review/post.rs"
+  - "crates/ob-life/src/gh_pr.rs"
+  - "crates/obd/src/pr_threads_run.rs"
 ---
 
 - Gate every new path that sends text or files to GitHub: `ob_work::private` for an overbridge command, `ob_private::gate` elsewhere.

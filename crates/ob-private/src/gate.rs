@@ -15,6 +15,16 @@ use crate::visibility::{Cache, Visibility};
 
 const GIT_LIMIT: Duration = Duration::from_secs(5);
 
+/// Whether the shell replaces part of `value`: it expands something, is not single-quoted in `line` and is no heredoc.
+fn filled_by_shell(value: &str, line: &str) -> bool {
+    let expands = value.contains('`')
+        || value.split('$').skip(1).any(|rest| {
+            rest.starts_with(|ch: char| ch.is_ascii_alphabetic() || matches!(ch, '_' | '{' | '('))
+        });
+
+    expands && !value.contains("<<") && !line.contains(&format!("'{value}'"))
+}
+
 /// What the gate reads, so a test hands it a fake GitHub.
 pub struct Gate<'a> {
     /// The workspaces root.
@@ -83,13 +93,16 @@ impl core::fmt::Display for Refusal {
         match self {
             Self::Unreadable(field) => write!(
                 f,
-                "refused: the {field} of a write to a public repo cannot be read. Pass it as text or an existing file."
+                "{UNCHECKED}: the {field} of a write to a public repo cannot be read. Pass it as text or an existing file."
             ),
             Self::Binary(file, id) => write!(
                 f,
                 "{REFUSED}: {file} cannot be scanned as text (finding {id}). A person who has looked at it can let it through by adding `{id}` to `private.allow` in the root config.yml."
             ),
-            Self::Config(why) => write!(f, "the `private:` config cannot be read: {why}"),
+            Self::Config(why) => write!(
+                f,
+                "{UNCHECKED}: the `private:` config cannot be read: {why}"
+            ),
             Self::Found(found) => {
                 write!(f, "{REFUSED} in a write to a public repo.")?;
                 for one in found {
@@ -112,10 +125,15 @@ impl core::error::Error for Refusal {}
 /// How a refusal for private content opens, so a record can name the reason without its text.
 pub const REFUSED: &str = "refused: private information";
 
+/// How a refusal opens when the text or the config could not be judged.
+pub const UNCHECKED: &str = "refused: private information could not be checked";
+
 /// What a record of a refusal may keep: never the text that matched.
 #[must_use]
 pub fn recorded(reason: &str) -> &str {
-    if reason.starts_with(REFUSED) {
+    if reason.starts_with(UNCHECKED) {
+        UNCHECKED
+    } else if reason.starts_with(REFUSED) {
         REFUSED
     } else {
         reason
@@ -254,13 +272,22 @@ impl Gate<'_> {
                 return Err(Refusal::Unreadable(field.clone()));
             }
             self.check(target, &fields)?;
+            write.files.iter().try_for_each(|file| match file {
+                Source::File(path) => self.check_file(target, &dir.join(path)),
+                Source::Stdin => match stdin {
+                    Some(text) => self.check(target, &[("stdin", text)]),
+                    None if self.is_private(target) => Ok(()),
+                    None => Err(Refusal::Unreadable("stdin".to_owned())),
+                },
+                Source::Text(text) => self.check(target, &[("file", text)]),
+            })?;
         }
 
         Ok(())
     }
 
-    /// [`Gate::check_gh`] for a command a shell has yet to run: its heredocs are scanned, and a value the shell
-    /// fills in is unreadable unless a heredoc holds it.
+    /// [`Gate::check_gh`] for a command of the shell `line`: its heredocs are scanned, and a value the shell
+    /// fills in is unreadable unless that value is itself a heredoc.
     ///
     /// # Errors
     /// As [`Gate::check_gh`].
@@ -268,6 +295,7 @@ impl Gate<'_> {
         &self,
         args: &[&str],
         dir: &Path,
+        line: &str,
         heredocs: &[String],
     ) -> Result<(), Refusal> {
         let stdin = match heredocs {
@@ -278,9 +306,9 @@ impl Gate<'_> {
         let Some(write) = gh_args::write(args) else {
             return Ok(());
         };
-        let filled = write.fields.iter().find(|(_, source)| {
-            matches!(source, Source::Text(text) if text.starts_with('$') || text.contains("$("))
-        });
+        let filled = write.fields.iter().find(
+            |(_, source)| matches!(source, Source::Text(text) if filled_by_shell(text, line)),
+        );
         let docs: Vec<(&str, &str)> = heredocs
             .iter()
             .map(|doc| ("heredoc", doc.as_str()))
@@ -289,7 +317,6 @@ impl Gate<'_> {
         for target in Self::targets(write.repo.clone(), write.from_folder, dir) {
             let target = target.as_deref();
             if let Some((field, _)) = filled
-                && docs.is_empty()
                 && !self.is_private(target)
             {
                 return Err(Refusal::Unreadable(field.clone()));
@@ -325,13 +352,25 @@ impl Gate<'_> {
         {
             return self.check(target, &[(&name, text)]);
         }
-        let digest = ob_fs::hex(&Sha256::digest(&bytes));
-        let id = finding_id(target.unwrap_or_default(), &digest);
+        self.check_binary(target, &name, &ob_fs::hex(&Sha256::digest(&bytes)))
+    }
+
+    /// Whether a person let the binary file `name`, identified by `digest`, go to the public `target`.
+    ///
+    /// # Errors
+    /// No person did, or the config cannot be read.
+    pub fn check_binary(
+        &self,
+        target: Option<&str>,
+        name: &str,
+        digest: &str,
+    ) -> Result<(), Refusal> {
+        let id = finding_id(target.unwrap_or_default(), digest);
 
         if self.section()?.allow.contains(&id) {
             Ok(())
         } else {
-            Err(Refusal::Binary(name.into_owned(), id))
+            Err(Refusal::Binary(name.to_owned(), id))
         }
     }
 
