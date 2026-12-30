@@ -650,13 +650,11 @@ fn page(
                 .py(space_px(space::S16))
                 .child(head)
                 .child(ink(theme, text::LABEL, Token::InkMuted).child(detail))
-                .when(!shown.warning.is_empty(), |body| {
-                    body.child(
-                        ink(theme, text::LABEL, Token::StatusAttention)
-                            .py(space_px(space::S8))
-                            .child(shown.warning),
-                    )
-                })
+                .children(pane.warnings().into_iter().map(|warning| {
+                    ink(theme, text::LABEL, Token::StatusAttention)
+                        .py(space_px(space::S8))
+                        .child(warning)
+                }))
                 .children(empty)
                 .children(listed.then(|| repos::body(pane, theme, on_act)))
                 .children(rows.iter().map(|row| setting(pane, row, theme, on_act))),

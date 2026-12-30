@@ -690,6 +690,28 @@ impl SettingsPane {
             .collect()
     }
 
+    /// What to warn of above the rows: the open page's, or during a search that of each page with a match.
+    #[must_use]
+    pub fn warnings(&self) -> Vec<&'static str> {
+        let shown: BTreeSet<_> = self.rows().iter().map(|row| row.setting.key).collect();
+        let open = self.page().id;
+
+        SETTINGS_PAGES
+            .iter()
+            .filter(|page| {
+                if self.searching() {
+                    page.settings
+                        .iter()
+                        .any(|setting| shown.contains(setting.key))
+                } else {
+                    page.id == open
+                }
+            })
+            .map(|page| page.warning)
+            .filter(|warning| !warning.is_empty())
+            .collect()
+    }
+
     /// The open page's rows, or during a search the matches from every page. A key the report lacks has none, nor
     /// has one the open repo cannot override.
     #[must_use]
@@ -1507,6 +1529,22 @@ mod tests {
                 })
             ))
         );
+    }
+
+    #[test]
+    fn a_search_that_finds_a_hook_switch_keeps_the_hook_warning() {
+        let mut pane = SettingsPane::default();
+        let body = json!({"file": "/r/config.yml", "repos": [], "settings": [
+            row("defaults.hooks.enabled.pre-remove", "true", "default", None),
+        ]});
+        pane.refresh(&Body(body));
+        pane.show("check-queue");
+
+        pane.find("pre-remove");
+
+        let warned: Vec<_> = pane.warnings();
+        assert_eq!(warned.len(), 1);
+        assert!(warned[0].starts_with("A hook runs on this machine"));
     }
 
     #[test]
