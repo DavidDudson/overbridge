@@ -1,0 +1,7 @@
+description = "The overbridge window on sample data. Each side of the split is headed by an icon, and Alt-U swaps the diff's icon for the Inbox's and back."
+width = 1280
+height = 720
+video = "gui-pane-icons-23071ce8.mp4"
+video_sha256 = "23071ce846c32174a17cbf604923dd23f60db623ab7fa3f2490b556fbc63a6ff"
+poster = "gui-pane-icons-532f03b0.png"
+poster_sha256 = "532f03b026545a3e0920c1b2905998e0fa4978486a1da6346b7f0997fef2087e"
