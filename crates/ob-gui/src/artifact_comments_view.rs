@@ -40,7 +40,7 @@ pub(in super::super) fn beside_agent(shell: &Shell) -> bool {
         && (shell.overlay == Overlay::None && shell.open_tab().is_none() || shell.panel_idle())
         && shell.full_diff().is_none()
         && !shell.top_focused
-        && !shell.turns_focused()
+        && !shell.side_list_focused()
         && shell.diff_workspace().is_none()
 }
 

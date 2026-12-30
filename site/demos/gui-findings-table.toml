@@ -1,0 +1,7 @@
+description = "The overbridge window on sample data: held findings beside the diff as a table, each picked row scrolling to its lines."
+width = 1280
+height = 720
+video = "gui-findings-table-d105a0f7.mp4"
+video_sha256 = "d105a0f74417f6127e97eb9ac88907d11e83436ec8b1f5f2b51af0ea2799d9de"
+poster = "gui-findings-table-876ee2dc.png"
+poster_sha256 = "876ee2dc1415170c75b8570dcf1208db1e81e3ec7a6cce0dd57d19698dc1368e"

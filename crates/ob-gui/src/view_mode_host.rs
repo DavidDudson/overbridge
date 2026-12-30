@@ -104,7 +104,7 @@ fn keyed(shell: &Shell) -> Option<Content> {
     let sides = split_view::split_sides(shell)?;
     let free = open(shell, ws)
         && !shell.top_focused
-        && !shell.turns_focused()
+        && !shell.side_list_focused()
         && shell.diff_workspace().is_none();
     free.then(|| {
         view_mode::target(
@@ -261,6 +261,7 @@ pub(super) fn bar(shell: &Shell, ws: &str, side: Side, cx: &Context<'_, Shell>) 
         | Content::Editor
         | Content::Turns
         | Content::Artifacts
+        | Content::Findings
         | Content::Inbox
         | Content::Tasks
         | Content::KeyChanges => artifacts_host::location(shell),
@@ -300,6 +301,7 @@ pub(super) fn area(shell: &Shell, ws: &str, side: Side, cx: &Context<'_, Shell>)
         | Content::Shell
         | Content::Editor
         | Content::Turns
+        | Content::Findings
         | Content::Tasks
         | Content::KeyChanges
         | Content::Artifacts => artifacts_host::area(shell, ws, cx),

@@ -160,6 +160,12 @@ Pick a held review finding on the Reviews screen and the diff scrolls to its lin
 
 {{<demo name="gui-diff-focus" />}}
 
+## Findings
+
+Pick **Findings** from either side's menu, or **Open the findings panel** in the command palette, to read a review's held findings as a table: severity, file and line, summary and state. Click a heading to sort. Picking a row, by click or with `j` and `k`, scrolls the diff to its lines and highlights them, and puts the diff on the other side if neither shows it. `Space` keeps or drops the finding, `a` all of them, `Enter` hands the keyboard to the diff and `Esc` to the agent.
+
+{{<demo name="gui-findings-table" />}}
+
 ## Refused checks
 
 A check refused as too broad never runs. The Checks step on the workspace's hover card shows it with the **Refused: too broad to run** icon, until a later run of the same check in that repo passes. It does not move the progress bar.
