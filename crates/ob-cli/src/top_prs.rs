@@ -276,6 +276,7 @@ fn job_row(
     Json::Obj(row)
 }
 
+// arch-allow(git-spawn): git goes through the injected argv runner that gh uses: time-limited there, not counted
 /// The workflow files of commit `head`, from the worktree; none when the commit is not there.
 fn workflows_at(reader: &Reader<'_>, dir: &Path, view: &Value) -> Vec<Workflow> {
     let actions = checks_of(view)
@@ -1071,6 +1072,7 @@ pub(crate) fn rest_merged(reader: &Reader<'_>) -> Option<Vec<(String, String)>> 
     Some(heads)
 }
 
+// arch-allow(git-spawn): git goes through the injected argv runner that gh uses: time-limited there, not counted
 fn branch_landed(reader: &Reader<'_>, dir: &Path, branch: &str) -> bool {
     let run = |words: &[&str]| {
         let cmd: Vec<String> = words.iter().map(|word| (*word).to_owned()).collect();

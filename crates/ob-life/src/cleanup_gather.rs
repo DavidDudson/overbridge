@@ -284,6 +284,7 @@ fn in_merged_pr(sha: &str, wt: &Path, deps: &dyn Deps) -> bool {
             if pulls.iter().any(|pull| pull.get("merged_at").is_some_and(|at| !at.is_null() && at != "")))
 }
 
+// arch-allow(git-spawn): this file's git calls go through `cleanup_rounds::Processes`: time-limited, not counted
 /// Stash entries made on `branch`. Stashes belong to the bare repo, so every worktree lists them all.
 fn stashes_on(branch: Option<&str>, wt: &Path, deps: &dyn Deps) -> usize {
     let Some(branch) = branch.filter(|name| !name.is_empty()) else {

@@ -41,6 +41,7 @@ pub trait Runner {
 pub struct System;
 
 impl Runner for System {
+    // arch-allow(git-spawn): the mods runner also runs git: time-limited by LIMIT, not counted
     fn run(&self, cmd: &[String], cwd: Option<&Path>) -> Run {
         let Some((program, args)) = cmd.split_first() else {
             return Run::failed("no command to run".to_owned());
