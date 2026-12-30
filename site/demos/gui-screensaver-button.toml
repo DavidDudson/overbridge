@@ -1,0 +1,7 @@
+description = "The overbridge window on sample data. The moon button in the title bar starts the screensaver, and Escape brings the window back."
+width = 1280
+height = 720
+video = "gui-screensaver-button-77a221eb.mp4"
+video_sha256 = "77a221eb0d857bbde585ca4f9fb6cc562188a39b62775fc12234567733ac57e2"
+poster = "gui-screensaver-button-68f2c06b.png"
+poster_sha256 = "68f2c06b5cd870818489b7eab21d9be50c5b7626618492d3ad7683a2a36c4b27"

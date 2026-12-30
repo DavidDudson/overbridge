@@ -2,7 +2,6 @@
 //! key, press, pointer move or scroll wakes the window and goes no further.
 
 use std::cell::Cell;
-use std::collections::BTreeMap;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
@@ -12,6 +11,7 @@ use gpui::{
     ScrollEvent, Styled as _, Subscription, Task, WeakEntity, Window, canvas, deferred, div,
 };
 use ob_gui_api::LimitWindow;
+use ob_gui_screensaver::ScreensaverSection;
 use ob_gui_screensaver::fleet::{Views, fleet};
 use ob_gui_screensaver_gpui::Screensaver;
 use ob_gui_views::ViewKey;
@@ -21,10 +21,10 @@ use ob_proto::gui::{Armadas, Departures, Sidebar};
 
 use super::Shell;
 use crate::status_bar;
-use crate::worker::Event;
+use crate::worker::{self, Event, Settings};
 
-/// How long without input starts it. None until the config can set it, so only the palette starts it.
-const IDLE_AFTER: Option<Duration> = None;
+/// What a stub window's scene is made from, so a capture of it is the same every time.
+const STUB_SEED: u64 = 2845;
 
 /// What the fleet is made from.
 const VIEWS: [ViewKey; 5] = [
@@ -98,13 +98,14 @@ pub(super) struct ScreensaverHost {
     gate: Rc<Gate>,
     showing: Option<Showing>,
     pub(super) idle_after: Option<Duration>,
+    section: ScreensaverSection,
     /// The one wait for the idle time, re-armed when input came during it.
     idle: Option<Task<()>>,
     _keys: Subscription,
 }
 
 impl ScreensaverHost {
-    pub(super) fn new(window: &Window, cx: &mut Context<'_, Shell>) -> Self {
+    pub(super) fn new(settings: &Settings, window: &Window, cx: &mut Context<'_, Shell>) -> Self {
         let gate = Rc::new(Gate::default());
         let (heard, shell, own) = (Rc::clone(&gate), cx.weak_entity(), window.window_handle());
         let keys = cx.intercept_keystrokes(move |_, window, cx| {
@@ -117,11 +118,17 @@ impl ScreensaverHost {
                 wake(&shell, window, cx);
             }
         });
-        let idle = IDLE_AFTER.map(|after| wait(Rc::clone(&gate), after, window, cx));
+        let section = settings
+            .sock
+            .as_deref()
+            .map_or_else(ScreensaverSection::default, worker::load_screensaver);
+        let idle_after = section.idle_after();
+        let idle = idle_after.map(|after| wait(Rc::clone(&gate), after, window, cx));
         Self {
             gate,
             showing: None,
-            idle_after: IDLE_AFTER,
+            idle_after,
+            section,
             idle,
             _keys: keys,
         }
@@ -140,8 +147,12 @@ pub(super) fn open(shell: &mut Shell, window: &Window, cx: &mut Context<'_, Shel
         .gpu_specs()
         .is_some_and(|gpu| gpu.is_software_emulated);
     let still = software || cx.reduce_motion();
-    let seed = status_bar::epoch_ms();
-    let view = cx.new(|cx| Screensaver::new(seed, window, still, cx));
+    let seed = shell
+        .stub
+        .as_ref()
+        .map_or_else(status_bar::epoch_ms, |_| STUB_SEED);
+    let labels = shell.screensaver.section.labels;
+    let view = cx.new(|cx| Screensaver::new(seed, window, still, cx).with_labels(labels));
     shell.screensaver.showing = Some(Showing {
         view,
         feed: Feed {
@@ -229,7 +240,8 @@ pub(super) fn on_read(
     if *key == ViewKey::Departures && shell.tabs.gates.queued(key) {
         return;
     }
-    let Some(showing) = shell.screensaver.showing.as_mut() else {
+    let host = &mut shell.screensaver;
+    let Some(showing) = host.showing.as_mut() else {
         return;
     };
     let held = &mut showing.feed;
@@ -248,7 +260,7 @@ pub(super) fn on_read(
             armadas: held.armadas.as_ref(),
             departures: held.departures.as_ref(),
         };
-        let ships = fleet(&views, &BTreeMap::new());
+        let ships = fleet(&views, &host.section.races);
         held.synced = true;
         showing.view.update(cx, |view, cx| view.sync(&ships, cx));
     }

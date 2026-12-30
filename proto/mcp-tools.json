@@ -756,7 +756,13 @@
           "required": true
         }
       ],
-      "flags": [],
+      "flags": [
+        {
+          "name": "workspaces",
+          "description": "Also remove its unlanded workspaces; one with unsaved work stays",
+          "type": "boolean"
+        }
+      ],
       "readOnly": false,
       "scope": "orchestrator",
       "tool": "armada_rm",
@@ -764,7 +770,7 @@
         "armada",
         "rm"
       ],
-      "description": "Forget an armada; its workspaces stay."
+      "description": "Forget an armada; its workspaces stay unless workspaces is set."
     },
     {
       "positionals": [
@@ -2364,7 +2370,7 @@
         "findings",
         "ingest"
       ],
-      "description": "Record the PR's bot-opened review threads (CodeRabbit, Copilot, others) as findings with their full text. Run it before replying to or resolving threads; returns each finding's id and thread id."
+      "description": "Record the PR's unresolved review threads (bot and human) as findings with their full text and origin commit. Run it before replying to or resolving threads; returns each finding's id and thread id."
     },
     {
       "positionals": [],
@@ -2383,14 +2389,14 @@
         "findings",
         "dispose"
       ],
-      "description": "Record what became of findings: actioned, or not-actioned with a reason category and a one-line note. items is a JSON string of one object or an array: [{\"id\":\"a1b2c3d4\",\"outcome\":\"not-actioned\",\"reason\":\"incorrect-claim\",\"note\":\"the caller already validates it\"}]. id is the finding's id or its thread id. findings_taxonomy lists the reasons; ignored is the last resort."
+      "description": "Record what became of findings: actioned, or not-actioned with a reason category and a one-line note. items is a JSON string of one object or an array: [{\"id\":\"a1b2c3d4\",\"outcome\":\"not-actioned\",\"reason\":\"incorrect-claim\",\"note\":\"the caller already validates it\"}]. id is the finding's id or its thread id. fixSha names the commit that fixed an actioned one. findings_taxonomy lists the reasons; ignored is the last resort."
     },
     {
       "positionals": [],
       "flags": [
         {
           "name": "items",
-          "description": "JSON string: an object or an array of {source, reviewer, file, line, severity, summary, recommendation}",
+          "description": "JSON string: an object or an array of {source, reviewer, file, line, severity, summary, recommendation, sha}",
           "type": "string",
           "example": "{\"source\":\"coderabbit\",\"reviewer\":\"coderabbitai[bot]\",\"file\":\"src/a.ts\",\"line\":12,\"severity\":\"nit\",\"summary\":\"one line\",\"recommendation\":\"the full text\"}"
         }
@@ -2445,7 +2451,7 @@
         },
         {
           "name": "source",
-          "description": "panel, coderabbit-cli, coderabbit, copilot or other-bot",
+          "description": "panel, coderabbit-cli, coderabbit, copilot, other-bot or human",
           "type": "string"
         },
         {

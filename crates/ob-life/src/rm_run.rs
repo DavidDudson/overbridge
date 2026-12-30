@@ -3,6 +3,7 @@
 use crate::Ctx;
 use crate::args::parse;
 use crate::failure::Failure;
+use crate::review_dismiss::{closing, held_key};
 use crate::rm::{RemoveIo, remove_workspace};
 use crate::rm_backup::{listed, remove_backed_up};
 use crate::rm_finish::finish_removal;
@@ -64,18 +65,23 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
     };
     let meta = ctx.env.meta();
     let ending = ending_now(ctx, name, cause);
+    let review = held_key(&meta, name);
     let mut io = RemoveIo {
         err: &mut *ctx.err,
         var: ctx.var,
         obd: ctx.obd.map(|api| -> &dyn crate::SessionApi { api }),
     };
-    let removed = match (parsed.value("backup"), parsed.flag("force")) {
-        (Some(_), true) => return Err(Failure::say(USAGE)),
-        (Some(seen), false) => remove_backed_up(ctx.env, name, seen, &mut io),
-        (None, force) => remove_workspace(ctx.env, name, force, &mut io),
-    };
+    if parsed.value("backup").is_some() && parsed.flag("force") {
+        return Err(Failure::say(USAGE));
+    }
+    closing(&meta, review.as_deref(), || {
+        let removed = match parsed.value("backup") {
+            Some(seen) => remove_backed_up(ctx.env, name, seen, &mut io),
+            None => remove_workspace(ctx.env, name, parsed.flag("force"), &mut io),
+        };
 
-    removed.map_err(|RemoveError::Failed(text)| Failure::say(text))?;
+        removed.map_err(|RemoveError::Failed(text)| Failure::say(text))
+    })?;
     if let Some(ending) = ending {
         // the workspace is gone, so a record that cannot be written fails nothing
         drop(ob_fs::outcome::finish(&meta, name, ending));

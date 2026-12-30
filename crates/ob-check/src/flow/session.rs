@@ -60,6 +60,7 @@ fn ticket_for(meta: &Path, plan: &Plan, queued_at_ms: i64, hold: Option<&Stamped
         priority: plan.class.as_ref().map(|ch| ch.name.clone()),
         rank: plan.class.as_ref().map(|ch| ch.rank),
         armada: Some(ob_fs::armada_priority::read(meta).of_workspace(&plan.target.ws)),
+        behind: Some(ob_fs::closeness::of_workspace(meta, &plan.target.ws)),
         icon: plan.class.as_ref().map(|ch| ch.icon.clone()),
         heavy: plan.heavy.then_some(true),
         peak_bytes,

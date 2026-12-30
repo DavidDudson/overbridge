@@ -2,42 +2,50 @@
 
 use gpui::{
     AnyElement, Context, InteractiveElement as _, IntoElement as _, ParentElement as _,
-    StatefulInteractiveElement as _, Styled as _, Window, div, px, rgb,
+    Styled as _, Window, div, px,
 };
+use ob_gui_api::Key;
 use ob_gui_api::control_ids::{ARTIFACTS_BLOCK, ARTIFACTS_COMMENT, ARTIFACTS_PICK, ARTIFACTS_SEND};
-use ob_gui_api::metrics::{radius, size, space, text};
-use ob_gui_api::{Key, Token};
+use ob_gui_api::metrics::space;
 
 use super::super::{Cover, Overlay, Shell};
-use crate::artifact_comments::{Comment, Draft, Id, Pressed, blocks};
+use crate::artifact_comments::{Block, Id, blocks};
 use crate::click_log::Press as _;
+use crate::comment_dock::{self, pin};
+use crate::comment_set::{Comment, Pressed};
 use crate::controls::button::Button;
 use crate::controls::clickable::Clickable as _;
 use crate::controls::icon_button::IconButton;
 use crate::controls::view_header::{Control, OnPress};
-use crate::fonts::Typeset as _;
 use crate::lucide::Lucide;
 use crate::screens::Screen;
 
 /// The artifact shown beside the agent, when its keys are the window's.
 pub(in super::super) fn live(shell: &Shell) -> Option<Id> {
     let ws = shell.controller.workspaces().focused()?;
-    let uncovered = shell.cover == Cover::None
-        && (shell.overlay == Overlay::None && shell.open_tab().is_none() || shell.panel_idle())
-        && shell.full_diff().is_none()
-        && !shell.top_focused
-        && !shell.turns_focused()
-        && shell.diff_workspace().is_none();
-    (uncovered && super::drawn(shell, ws).is_some())
+    (beside_agent(shell) && super::drawn(shell, ws).is_some())
         .then(|| shown(shell))
         .flatten()
 }
 
+/// Whether a comment on the artifact shown is being written.
+pub(in super::super) fn writing(shell: &Shell) -> bool {
+    live(shell).is_some_and(|id| shell.artifacts.comments.draft(&id).is_some())
+}
+
+/// Whether nothing covers the sides or holds the keys, so what is beside the agent takes them.
+pub(in super::super) fn beside_agent(shell: &Shell) -> bool {
+    shell.controller.screen() == Screen::Fleet
+        && shell.cover == Cover::None
+        && (shell.overlay == Overlay::None && shell.open_tab().is_none() || shell.panel_idle())
+        && shell.full_diff().is_none()
+        && !shell.top_focused
+        && !shell.turns_focused()
+        && shell.diff_workspace().is_none()
+}
+
 /// The artifact whose text is shown.
 fn shown(shell: &Shell) -> Option<Id> {
-    if shell.controller.screen() != Screen::Fleet {
-        return None;
-    }
     let model = &shell.artifacts.model;
     model.text()?;
     model.row().map(|row| (row.ws.clone(), row.id.clone()))
@@ -50,7 +58,29 @@ pub(in super::super) fn key(
     typed: Option<&str>,
     cx: &Context<'_, Shell>,
 ) -> bool {
-    let Some(id) = live(shell) else {
+    let id = live(shell);
+    press(shell, id, key, typed, cx)
+}
+
+/// The same keys in the artifacts' own window, which nothing in the main window covers.
+pub(in super::super) fn popped_key(
+    shell: &mut Shell,
+    key: &Key,
+    typed: Option<&str>,
+    cx: &Context<'_, Shell>,
+) -> bool {
+    let id = shown(shell);
+    press(shell, id, key, typed, cx)
+}
+
+fn press(
+    shell: &mut Shell,
+    id: Option<Id>,
+    key: &Key,
+    typed: Option<&str>,
+    cx: &Context<'_, Shell>,
+) -> bool {
+    let Some(id) = id else {
         return false;
     };
     match shell.artifacts.comments.key(&id, key, typed) {
@@ -154,19 +184,6 @@ pub(in super::super) fn pick_button(shell: &Shell, cx: &Context<'_, Shell>) -> O
     Some(button)
 }
 
-fn pin(shell: &Shell, number: usize) -> AnyElement {
-    div()
-        .flex_none()
-        .min_w(px(f32::from(space::S16)))
-        .px(px(f32::from(space::S4)))
-        .rounded(px(f32::from(radius::POPUP)))
-        .bg(rgb(shell.theme.color(Token::Primary).hex()))
-        .text_color(rgb(shell.theme.color(Token::PrimaryInk).hex()))
-        .typeset(text::LABEL)
-        .child(number.to_string())
-        .into_any_element()
-}
-
 /// The document drawn a block at a time, with a pin on each commented one. None when it is drawn whole.
 pub(super) fn document(
     shell: &Shell,
@@ -181,13 +198,13 @@ pub(super) fn document(
         return None;
     }
     let parts = blocks(body);
-    let places: Vec<Option<usize>> = held.iter().map(|item| item.place(&parts)).collect();
+    let places: Vec<Option<usize>> = held.iter().map(|item| item.anchor.place(&parts)).collect();
     let rows = parts.iter().enumerate().map(|(index, block)| {
         let pins = places
             .iter()
             .enumerate()
             .filter(|(_, place)| **place == Some(index))
-            .map(|(at, _)| pin(shell, at.saturating_add(1)));
+            .map(|(at, _)| pin(&shell.theme, at.saturating_add(1)));
         let selector = format!("artifact-block-{index}");
         let row = div()
             .id(gpui::SharedString::from(selector.clone()))
@@ -229,6 +246,7 @@ fn open(shell: &mut Shell, at: usize) {
     let Some(body) = shell.artifacts.model.text() else {
         return;
     };
+    shell.browser.pages.set.keep();
     shell.artifacts.comments.open(&id, &blocks(body), at);
 }
 
@@ -239,25 +257,21 @@ fn first_line(text: &str) -> String {
         .replace(char::is_control, " ")
 }
 
-fn entry(shell: &Shell, number: usize, item: &Comment, cx: &Context<'_, Shell>) -> AnyElement {
+fn entry(
+    shell: &Shell,
+    number: usize,
+    item: &Comment<Block>,
+    cx: &Context<'_, Shell>,
+) -> AnyElement {
     let weak = cx.weak_entity();
-    let state = if item.sent {
-        "With the agent"
-    } else {
-        "Not sent"
+    let row = comment_dock::Entry {
+        number,
+        target: None,
+        body: item.body.clone(),
+        state: item.state.label(),
     };
-    let selector = format!("artifact-comment-{number}");
 
-    div()
-        .id(gpui::SharedString::from(selector.clone()))
-        .debug_selector(move || selector)
-        .flex()
-        .flex_row()
-        .items_start()
-        .gap(px(f32::from(space::S8)))
-        .px(px(f32::from(space::S12)))
-        .py(px(f32::from(space::S4)))
-        .clickable(&shell.theme)
+    comment_dock::entry(&shell.theme, "artifact", row)
         .on_press(ARTIFACTS_COMMENT, move |_, window, cx| {
             let _gone = weak.update(cx, |shell, cx| {
                 take_keys(shell, window, cx);
@@ -265,14 +279,6 @@ fn entry(shell: &Shell, number: usize, item: &Comment, cx: &Context<'_, Shell>) 
                 cx.notify();
             });
         })
-        .child(pin(shell, number))
-        .child(div().flex_1().min_w_0().child(item.body.clone()))
-        .child(
-            div()
-                .flex_none()
-                .text_color(rgb(shell.theme.color(Token::InkMuted).hex()))
-                .child(state),
-        )
         .into_any_element()
 }
 
@@ -283,31 +289,16 @@ fn edit(shell: &mut Shell, index: usize) {
 }
 
 /// A press beside the agent takes the keyboard from whatever held it, so the comment can be typed.
-fn take_keys(shell: &mut Shell, window: &mut Window, cx: &mut Context<'_, Shell>) {
+pub(in super::super) fn take_keys(
+    shell: &mut Shell,
+    window: &mut Window,
+    cx: &mut Context<'_, Shell>,
+) {
     shell.focus_top(false);
     shell.focus_turns(false);
     shell.diff_column.blur();
     shell.drawers.idle = shell.overlay.is_panel();
     window.focus(&shell.focus, cx);
-}
-
-fn draft(shell: &Shell, draft: &Draft) -> AnyElement {
-    let muted = rgb(shell.theme.color(Token::InkMuted).hex());
-
-    div()
-        .debug_selector(|| "artifact-draft".to_owned())
-        .px(px(f32::from(space::S12)))
-        .py(px(f32::from(space::S8)))
-        .border_t_1()
-        .border_color(rgb(shell.theme.color(Token::Line).hex()))
-        .child(
-            div()
-                .truncate()
-                .text_color(muted)
-                .child(format!("New comment on {}", first_line(&draft.quote))),
-        )
-        .child(div().child(format!("{}▏", draft.body)))
-        .into_any_element()
 }
 
 /// The comments for the agent, under the document. None when there is nothing to say.
@@ -318,7 +309,6 @@ pub(super) fn panel(shell: &Shell, cx: &Context<'_, Shell>) -> Option<AnyElement
     if !comments.picking() && held.is_empty() {
         return None;
     }
-    let muted = rgb(shell.theme.color(Token::InkMuted).hex());
     let hint = (comments.picking() && writing.is_none()).then_some("Click a paragraph.");
     let unsent = comments.unsent(&id);
     let send = (unsent > 0).then(|| {
@@ -335,45 +325,25 @@ pub(super) fn panel(shell: &Shell, cx: &Context<'_, Shell>) -> Option<AnyElement
     let rows = held
         .iter()
         .enumerate()
-        .map(|(index, item)| entry(shell, index.saturating_add(1), item, cx));
+        .map(|(index, item)| entry(shell, index.saturating_add(1), item, cx))
+        .collect();
 
-    Some(
-        div()
-            .flex_none()
-            .flex()
-            .flex_col()
-            .border_t_1()
-            .border_color(rgb(shell.theme.color(Token::Line).hex()))
-            .typeset(text::LABEL)
-            .text_color(rgb(shell.theme.color(Token::Ink).hex()))
-            .child(
-                div()
-                    .flex()
-                    .flex_row()
-                    .items_center()
-                    .gap(px(f32::from(space::S8)))
-                    .px(px(f32::from(space::S12)))
-                    .py(px(f32::from(space::S8)))
-                    .child("Comments for the agent")
-                    .child(div().flex_1().text_color(muted).children(hint))
-                    .children(send),
-            )
-            .child(
-                div()
-                    .id("artifacts-comments")
-                    .max_h(px(f32::from(size::USAGE_PANEL) / 2.0))
-                    .overflow_y_scroll()
-                    .children(rows),
-            )
-            .children(writing.map(|writing| draft(shell, writing)))
-            .into_any_element(),
-    )
+    Some(comment_dock::dock(
+        &shell.theme,
+        comment_dock::Dock {
+            prefix: "artifact",
+            hint,
+            send,
+            rows,
+            draft: writing.map(|writing| (first_line(&writing.anchor.quote), writing.body.clone())),
+        },
+    ))
 }
 
 #[cfg(test)]
 pub(in super::super) fn held(shell: &Shell) -> Vec<(String, bool)> {
     shown(shell).map_or_else(Vec::new, |id| {
         let held = shell.artifacts.comments.of(&id).iter();
-        held.map(|item| (item.body.clone(), item.sent)).collect()
+        held.map(|item| (item.body.clone(), item.sent())).collect()
     })
 }

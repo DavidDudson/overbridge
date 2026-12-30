@@ -38,6 +38,7 @@ pub(crate) enum Place {
     Proposals,
     Composer,
     Artifacts,
+    Browser,
 }
 
 struct Row {
@@ -100,6 +101,8 @@ const REVIEWS: &[Row] = &[
     row(&["b"], "Since your review or the whole diff"),
     row(&["h"], "Show or hide the PR's review threads"),
     row(&["p"], "Show or hide item names"),
+    row(&["V"], "Mark the hunk or file viewed"),
+    row(&["L"], "Only what is left since your last view"),
     row(&["/"], "Ask the agent about the change"),
     row(&["f"], "Move to or from the findings"),
     row(
@@ -277,6 +280,8 @@ const DIFF: &[Row] = &[
     row(&["D"], "Full diff; D, q or esc closes it"),
     row(&["h"], "Show or hide the PR's review threads"),
     row(&["p"], "Show or hide item names"),
+    row(&["V"], "Review: mark the hunk or file viewed"),
+    row(&["L"], "Review: only what is left since your last view"),
     row(&["r"], "Reply to the thread under the cursor, else refresh"),
     row(&["S"], "Resolve the thread under the cursor"),
     row(&["z"], "Fold"),
@@ -326,11 +331,19 @@ const CHUNKS: &[Row] = &[
     UP,
     row(&[" "], "Page down"),
     row(&["c"], "Add a note"),
+    row(&["V"], "Mark the chunk viewed"),
+    row(&["L"], "Only what is left since your last view"),
     row(&["s"], "Send the notes"),
     row(&["y"], "Approve"),
     row(&["r"], "Refresh"),
     row(&["q", "escape"], "Back to the list"),
 ];
+const BROWSER: &[Row] = &[
+    row(&["c"], "Click an element of the page to comment on it"),
+    row(&["ctrl-enter"], "Send the comments to the agent"),
+    row(&["escape"], "Drop the comment, or stop picking"),
+];
+
 const ARTIFACTS: &[Row] = &[
     row(&["c"], "Click a paragraph to comment on it"),
     row(&["ctrl-enter"], "Send the comments to the agent"),
@@ -366,7 +379,7 @@ const CHANGELOG: &[Row] = &[
 ];
 
 /// Listed after the window's own groups.
-const PANES: [(Place, &str, &[Row]); 20] = [
+const PANES: [(Place, &str, &[Row]); 21] = [
     (Place::Work, "Work", WORK),
     (Place::Reviews, "Reviews", REVIEWS),
     (Place::Finish, "Finish review", FINISH),
@@ -387,6 +400,7 @@ const PANES: [(Place, &str, &[Row]); 20] = [
     (Place::Proposals, "Proposals", PROPOSALS),
     (Place::Composer, "Chat composer", COMPOSER),
     (Place::Artifacts, "Artifacts", ARTIFACTS),
+    (Place::Browser, "Browser", BROWSER),
 ];
 
 pub(crate) struct Binding {
@@ -593,7 +607,8 @@ pub(crate) fn groups(here: Place, leader: Option<&str>) -> Vec<Group> {
 
 #[cfg(test)]
 mod tests {
-    use crate::artifact_comments::{Comments, Pressed};
+    use crate::artifact_comments::Comments;
+    use crate::comment_set::{CommentSet, Pressed};
     use crate::view_mode::Mode;
     use std::collections::BTreeSet;
 
@@ -655,7 +670,33 @@ mod tests {
             .collect()
     }
 
+    /// The list's own keys, the held review's and the screen's.
+    fn reviews_takes(key: &Key) -> bool {
+        PrsPane::default().key(key) == KeyOutcome::Consumed
+            || held_takes(key)
+            || (key.name == "d" && key.modifiers == Modifiers::SHIFT)
+            || (key.name == "b" && key.modifiers == Modifiers::NONE)
+            || (matches!(key.name.as_str(), "h" | "p") && key.modifiers == Modifiers::NONE)
+            || (matches!(key.name.as_str(), "v" | "l") && key.modifiers == Modifiers::SHIFT)
+    }
+
     /// With a comment unsent and picking on, so each key has something to do.
+    fn browser_takes(key: &Key) -> bool {
+        let ws = "w".to_owned();
+        let mut comments = CommentSet::<String, u8>::default();
+        comments.toggle_picking();
+        comments.write(&ws, 0, |_| false);
+        for name in ["x", "enter"] {
+            let typed = Key {
+                name: name.to_owned(),
+                modifiers: Modifiers::NONE,
+            };
+            comments.key(&ws, &typed, Some(name).filter(|name| name.len() == 1));
+        }
+
+        comments.key(&ws, key, None) != Pressed::Ignored
+    }
+
     fn artifacts_take(key: &Key) -> bool {
         let id = ("w".to_owned(), "a".to_owned());
         let mut comments = Comments::default();
@@ -727,17 +768,7 @@ mod tests {
                         || graph.key(key) == KeyOutcome::Consumed
                 }),
             ),
-            (
-                Place::Reviews,
-                taken(true, |key| {
-                    PrsPane::default().key(key) == KeyOutcome::Consumed
-                        || held_takes(key)
-                        || (key.name == "d" && key.modifiers == Modifiers::SHIFT)
-                        || (key.name == "b" && key.modifiers == Modifiers::NONE)
-                        || (matches!(key.name.as_str(), "h" | "p")
-                            && key.modifiers == Modifiers::NONE)
-                }),
-            ),
+            (Place::Reviews, taken(true, reviews_takes)),
             (
                 Place::Requests,
                 taken(true, consumes(|| Box::new(RequestsPane::new(false)))),
@@ -750,6 +781,7 @@ mod tests {
             ),
             (Place::Repos, taken(true, |_| false)),
             (Place::Artifacts, taken(false, artifacts_take)),
+            (Place::Browser, taken(false, browser_takes)),
             (Place::Audit, taken(true, |_| false)),
             (
                 Place::Changelog,
@@ -849,9 +881,9 @@ mod tests {
         let from_window = titles(Place::Window);
         let from_diff = titles(Place::Diff);
 
-        assert_eq!(from_window.len(), 23);
+        assert_eq!(from_window.len(), 24);
         assert_eq!(from_diff[..3], ["Diff", "Screens", "Panes and tabs"]);
-        assert_eq!(from_diff.len(), 23);
+        assert_eq!(from_diff.len(), 24);
     }
 
     #[test]

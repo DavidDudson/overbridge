@@ -34,6 +34,7 @@ ob-proc = { path = "../ob-proc" }
 ob-history-native = { path = "../ob-history-native" }
 ob-job = { path = "../ob-job" }
 ob-gui-chat = { path = "../ob-gui-chat" }
+ob-gui-screensaver = { path = "../ob-gui-screensaver" }
 ob-gui-views = { path = "../ob-gui-views" }
 ob-life = { path = "../ob-life" }
 ob-meter = { path = "../ob-meter" }

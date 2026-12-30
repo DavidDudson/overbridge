@@ -53,6 +53,7 @@ mod pane_run;
 mod perf_run;
 mod perf_thresholds;
 mod perf_view;
+mod pr_comments;
 mod pr_diff_run;
 pub mod pr_threads_run;
 mod prlist_files;

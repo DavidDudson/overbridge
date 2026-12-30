@@ -177,6 +177,7 @@ struct Scored {
     prio: u8,
     armada: usize,
     class_rank: usize,
+    behind: u32,
     unblocks: usize,
     parent_busy: bool,
     reasons: Vec<String>,
@@ -224,6 +225,7 @@ fn order(first: &Scored, second: &Scored) -> Ordering {
         .then(first.armada.cmp(&second.armada))
         .then(first.prio.cmp(&second.prio))
         .then(first.class_rank.cmp(&second.class_rank))
+        .then(first.behind.cmp(&second.behind))
         .then(second.unblocks.cmp(&first.unblocks))
         .then(second.parent_busy.cmp(&first.parent_busy))
         .then_with(|| utf16_cmp(&first.row.updated_at, &second.row.updated_at))
@@ -309,10 +311,16 @@ pub fn frees(rows: &[WorkRow], outside: &[Wait]) -> HashMap<String, Frees> {
         .collect()
 }
 
-/// The open rows in pick-up order. The first differing rule decides: ready, priority field else label, class from
-/// `class_of`, more open items unblocked, parent in progress, least recently updated, `repo#id`.
+/// The open rows in pick-up order.
+///
+/// The first differing rule decides: ready, priority field else label, class from
+/// `class_of`, work closer to shipping (`behind_of`, lower first), more open items unblocked, parent in progress, least recently updated, `repo#id`.
 #[must_use]
-pub fn rank(rows: &[WorkRow], class_of: &dyn Fn(&WorkRow) -> Option<Class>) -> Vec<Ranked> {
+pub fn rank(
+    rows: &[WorkRow],
+    class_of: &dyn Fn(&WorkRow) -> Option<Class>,
+    behind_of: &dyn Fn(&WorkRow) -> u32,
+) -> Vec<Ranked> {
     let by_key: HashMap<String, &WorkRow> = rows.iter().map(|row| (key_of(row), row)).collect();
     let stream = streams(rows);
     let open: Vec<&WorkRow> = rows
@@ -341,6 +349,7 @@ pub fn rank(rows: &[WorkRow], class_of: &dyn Fn(&WorkRow) -> Option<Class>) -> V
                 prio: row_priority(row),
                 armada: armada_part(class.as_ref().map(|found| found.rank)),
                 class_rank: class.as_ref().map_or(usize::MAX, |found| found.rank),
+                behind: behind_of(row),
                 unblocks: fan_out.get(key.as_str()).copied().unwrap_or(0),
                 parent_busy: row
                     .parent

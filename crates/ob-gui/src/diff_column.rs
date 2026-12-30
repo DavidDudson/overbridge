@@ -77,6 +77,31 @@ impl DiffColumn {
         }
         self.narrow = column.is_none();
         self.px = column.unwrap_or_default();
+        if !self.narrow {
+            self.undock();
+        }
+    }
+
+    /// Only a window with one pane docks a panel, and a saved layout may still have one docked.
+    fn undock(&mut self) {
+        let Some(docked) = self.docked.take() else {
+            return;
+        };
+        let content = match docked {
+            Docked::Tasks => {
+                self.sides = self.sides.with_tasks();
+                Content::Tasks
+            }
+            Docked::Inbox => {
+                if !self.sides.shows(Content::Inbox) {
+                    self.sides = self.sides.picked(self.sides.beside_agent(), Content::Inbox);
+                }
+                Content::Inbox
+            }
+        };
+        if let Some(side) = self.sides.side_of(content) {
+            self.reveal(side);
+        }
     }
 
     fn widen(&mut self) {
@@ -365,6 +390,23 @@ mod tests {
         });
 
         assert_eq!(kept, [Some(Docked::Tasks), None]);
+    }
+
+    #[test]
+    fn a_wide_window_moves_docked_tasks_to_the_side_beside_the_agent() {
+        let kept = [None, Some(800.0)].map(|width| {
+            let mut column = DiffColumn {
+                docked: Some(Docked::Tasks),
+                ..DiffColumn::default()
+            };
+            column.fit(width);
+            (column.docked, column.sides.side_of(Content::Tasks))
+        });
+
+        assert_eq!(
+            kept,
+            [(Some(Docked::Tasks), None), (None, Some(Side::Right))]
+        );
     }
 
     #[test]

@@ -70,7 +70,15 @@ An armada's priority applies to every ticket in it, and each ticket's own priori
 
 It runs from 1 to 99. An armada with none set, and a workspace in no armada, count as 2. `armada create` takes `--priority` too.
 
-It orders armada starts and thaws, the check queue, CPU priority, memory pressure and the work list. A change takes effect without a restart, with these limits:
+It orders armada starts and thaws, the check queue, CPU priority, memory pressure and the work list.
+
+Where armada and ticket priority are equal, work closer to shipping goes first: a PR in review, then a PR in CI, checks and local review, implementing, planning, and last work not started. It never overrides a priority.
+
+- In the check queue each step is worth five minutes of waiting, so work not started is delayed by 30 minutes at most.
+- CPU priority applies it to what a workspace runs besides its agent. A process already running keeps its CPU priority when the work gets closer to shipping.
+- Among armadas of one priority, one with frozen work closest to shipping goes first, then the one with the fewest items left.
+
+A change takes effect without a restart, with these limits:
 
 - CPU priority only leans towards the armada order: each armada step is a few nice levels, so a high priority ticket in a later armada can tie with or pass a low one in an earlier armada.
 - On Linux a process that is already running cannot be given a higher CPU priority, so raising an armada reaches its CPU share as processes restart.
@@ -92,5 +100,12 @@ From the next major release a pause also stops the work in flight. Set `OVERBRID
 - A workspace you froze or iceboxed yourself stays as it was.
 
 The GUI offers Pause and Resume in the menu of an armada's head in the workspace list, in the palette and on the Armada screen. A workspace the pause froze reads "armada paused".
+
+## Disband or remove
+
+Right-click an armada's head, its flag in the collapsed sidebar or its line on the Armada screen. Both choices ask first.
+
+- **Disband** drops the grouping and keeps the workspaces (`overbridge armada rm <name>`). Paused or blocked ones carry on.
+- **Remove** also removes its unlanded workspaces (`overbridge armada rm <name> --workspaces`). One with uncommitted or unpushed work, one you iceboxed or blocked yourself, and admin and review workspaces stay, and pull requests stay open.
 
 No pause only holds new starts: an armada left unpaused keeps starting unblocked items.

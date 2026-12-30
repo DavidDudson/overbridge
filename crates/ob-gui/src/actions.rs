@@ -168,11 +168,14 @@ impl Actions {
                 | Action::ReviewDismiss
                 | Action::ThreadReply
                 | Action::ThreadResolve
+                | Action::PendingComment
+                | Action::PendingSubmit
                 | Action::ArmadaPause
                 | Action::ArmadaResume
                 | Action::ArmadaRetry
                 | Action::ArmadaFocus
                 | Action::ArmadaPriority
+                | Action::ArmadaRm
                 | Action::LoopStart
                 | Action::LoopStop
                 | Action::Block
@@ -248,11 +251,11 @@ impl Pending {
             return Err("the same decision is still running from another window".to_owned());
         }
 
-        Err(if reply.error.trim().is_empty() {
-            "Action failed: server gave no error".to_owned()
-        } else {
-            reply.error.trim().to_owned()
-        })
+        let error = match reply.error.trim() {
+            "" => "Action failed: server gave no error",
+            error => error,
+        };
+        Err(crate::armadas::failed(error, &reply.output))
     }
 }
 
@@ -272,6 +275,7 @@ pub(crate) fn run_off_thread(
             | Action::Add
             | Action::AdminStart
             | Action::FixMain
+            | Action::ArmadaRm
     ) {
         pending.within(START_WAIT).run()
     } else {

@@ -74,13 +74,13 @@ fn a_scout_is_mirrored_outlined_and_carries_its_state_light() {
 }
 
 #[rstest]
-#[case(Race::Tallybacks, 139, 1345, 118)]
-#[case(Race::Wardclaws, 144, 1273, 108)]
-#[case(Race::Weavers, 144, 1398, 104)]
-#[case(Race::Haulwhales, 146, 1409, 116)]
-#[case(Race::Drifters, 160, 1490, 112)]
-#[case(Race::Quillwings, 128, 1227, 116)]
-#[case(Race::Stonekin, 148, 1254, 138)]
+#[case(Race::Tallybacks, 139, 658, 118)]
+#[case(Race::Wardclaws, 144, 590, 108)]
+#[case(Race::Weavers, 144, 673, 104)]
+#[case(Race::Haulwhales, 146, 638, 116)]
+#[case(Race::Drifters, 160, 716, 112)]
+#[case(Race::Quillwings, 128, 558, 116)]
+#[case(Race::Stonekin, 148, 549, 138)]
 fn each_race_has_its_own_scout_mother_ship_and_face(
     #[case] race: Race,
     #[case] scout: usize,

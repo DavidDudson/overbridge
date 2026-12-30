@@ -257,6 +257,7 @@ agent-roles:
 | `implementer` | every workspace agent |
 | `reviewer` | the `default`-model personas of a review panel |
 | `check-wake` | a finished check thawing or reopening an agent; unset fields come from `implementer` |
+| `planning` | a planning, spike or design run, over `implementer`; `high-usage: { at, effort }` swaps the effort once the 5-hour or weekly limit is `at`% used |
 
 A role takes effect when an agent starts. `overbridge model`, `relaunch -- --effort x` or `agent-launch` args replace it. Unset roles change nothing.
 
@@ -342,6 +343,20 @@ A workspace's PR is merged without an agent when all hold:
 
 Admin, review, paused and iceboxed workspaces are skipped. A draft holds the PR. `watch.automerge: false` (or `watch.enabled: false`) turns it off.
 
+### GitHub auto-merge per repo
+
+`agent.auto-merge: true` in the root `config.yml` (under `defaults`, `owners.<owner>` or `repos.<name>`, default off) turns on GitHub's auto-merge for every open PR you authored in a registered repo, claimed or not. It needs the watch on; `watch.automerge` does not affect it. A PR is left alone when any holds:
+
+- it is a draft (it gets auto-merge once ready), from a fork, or not based on the default branch;
+- another open PR is stacked on it;
+- changes were requested, or auto-merge was turned off on it before, by you or by GitHub (which can turn it off when a PR goes back to draft);
+- its worktree has work the PR does not, or only an admin, review or iceboxed workspace has it;
+- it could already merge: GitHub refuses auto-merge then, and overbridge does not merge it for this setting.
+
+Where the repo does not allow auto-merge, the automation log says so.
+
+Turning the setting off stops new arming only. A PR already armed keeps auto-merge until you turn it off there (`overbridge prs act no-auto <owner/repo#n>`, or on GitHub).
+
 ## Armada
 
 An armada runs an epic or a set of tickets: each item gets a workspace once what it waits on allows. The `armada` skill proposes dependencies and creates it.
@@ -351,7 +366,7 @@ An armada runs an epic or a set of tickets: each item gets a workspace once what
 | `overbridge armada create <name> --file <json> [--mode merge\|pr] [--focus <item>] [--priority <1-99>]` | create |
 | `armada focus <name> [<item>]` | set the item to finish first; no item clears it |
 | `armada priority <name> <1-99>` | order its tickets against other armadas'; lower first, 2 when unset |
-| `armada ls`, `status`, `add`, `drop`, `dep`, `retry`, `pause`, `resume`, `rm`, `tick` | manage |
+| `armada ls`, `status`, `add`, `drop`, `dep`, `retry`, `pause`, `resume`, `rm [--workspaces]`, `tick` | manage. `rm` keeps the workspaces unless `--workspaces` removes those with no unsaved work that you did not icebox |
 | `armada loop <repo>#<id>... [--at-once 1-3]` | run unrelated ready tickets, `--at-once` (default 1) at a time |
 | `armada blocked --on <item> --why <text>` | from a workspace agent: icebox until it can go on |
 
@@ -679,7 +694,7 @@ ide: vscode           # vscode | zed | webstorm | none
 
 Ready-made files for a GitHub and a Jira repo are in [configure a repo](https://daviddudson.github.io/overbridge/docs/guides/configure/).
 
-Other sections with their own generated tables: [`stack`](config-sections-reference.md#stack) (default in the root file, overridable per repo), [`checkq`](config-sections-reference.md#checkq), [`life`](config-sections-reference.md#life), [`lsp`](config-sections-reference.md#lsp), [`state`](config-sections-reference.md#state), [`gui-views`](config-sections-reference.md#gui-views), [`gui-chat`](config-sections-reference.md#gui-chat), [`armada`](config-sections-reference.md#armada), [`automation`](config-sections-reference.md#automation).
+Other sections with their own generated tables: [`stack`](config-sections-reference.md#stack) (default in the root file, overridable per repo), [`checkq`](config-sections-reference.md#checkq), [`life`](config-sections-reference.md#life), [`lsp`](config-sections-reference.md#lsp), [`state`](config-sections-reference.md#state), [`gui-views`](config-sections-reference.md#gui-views), [`gui-chat`](config-sections-reference.md#gui-chat), [`screensaver`](config-sections-reference.md#screensaver), [`armada`](config-sections-reference.md#armada), [`automation`](config-sections-reference.md#automation).
 
 ### Dev shells
 
@@ -956,7 +971,7 @@ repos:
 | `timeouts` | `refresh-seconds` (180) and `git-seconds` (30) for server children |
 | `prices`, `perf`, `pty`, `automation`, `logs` (ignored) | [history](#history), [PTY](#pty-host), logs |
 | `release` | how each repo releases (top level or `repos.<name>`; never a repo file): `start`, `workflow`, `tag-pattern`, `ask-before-production`, `released-when`, `production-environment`, `staging-environment`, `stale-after`; without `start`, no release information ([generated reference](config-sections-reference.md#release)) |
-| `stack`, `armada`, `life`, `lsp`, `state`, `gui-views`, `gui-chat` | [generated reference](config-sections-reference.md) |
+| `stack`, `armada`, `life`, `lsp`, `state`, `gui-views`, `gui-chat`, `screensaver` | [generated reference](config-sections-reference.md) |
 
 Keys that could loosen safety are read only from the root file.
 
@@ -1274,7 +1289,7 @@ outcome and time. A workspace or PR that still exists is a link. "Load older" re
 
 ### Armada screen
 
-GUI F11, or a click on an armada in the workspace list: each armada's remaining work, progress and dependency order. Pause or resume it, retry a stalled item, and open an item's workspace or PR. The dependency diagram and the item list are panels: drag the divider to resize them (a double-click evens them), press a title to fold one, or maximise one; the layout is kept. `s` or Summary totals the armada's steps, PRs, checks, tokens and time, with a row per ticket; a closed armada stays listed and shows it.
+GUI F11, or a click on an armada in the workspace list: each armada's remaining work, progress and dependency order. Pause or resume it, retry a stalled item, right-click an armada to pause, disband or remove it, and open an item's workspace or PR. The dependency diagram and the item list are panels: drag the divider to resize them (a double-click evens them), press a title to fold one, or maximise one; the layout is kept. `s` or Summary totals the armada's steps, PRs, checks, tokens and time, with a row per ticket; a closed armada stays listed and shows it.
 
 ### Changelog screen
 
@@ -1316,7 +1331,9 @@ The bar turns cyan when mergeable, purple when merged. The least advanced claime
 
 ### Pull requests
 
-**Reviews** (`F3`) lists your open PRs and those waiting for your review (`tab` switches). PR actions for a workspace are in its More menu.
+**Reviews** (`F3`) lists in its sidebar the PRs waiting for your review and your open PRs (`tab` switches), as cards in folding sections. A card's menu holds its PR actions and its workspace's. PR actions for a workspace are also in its More menu.
+
+On a PR's diff there, click a line, or drag or shift-click a range, to write a comment. It is saved in your pending review on GitHub, shows inline as **pending**, and can be edited or discarded. Only you see it until you submit: with **Finish** on a held review, or with the **Submit** buttons under the diff.
 
 `overbridge prs act <action> <owner/repo#n>` does the same. On a stack, ready and auto-off act on every layer, bottom first; merge and auto-merge on the bottom only. `github-orgs: [owner]` in the root config limits both lists.
 
@@ -1336,6 +1353,10 @@ The bar turns cyan when mergeable, purple when merged. The least advanced claime
 ### Review environments
 
 With `review-env.enabled`, each PR whose review is asked of you gets a `review-<repo>-<n>` workspace. Its agent runs on the server, prepares feedback and holds it for you. A PR another workspace holds gets none. Each watch tick opens at most one. `review-env.max-active` caps the open ones; `include-teams` adds team requests.
+
+### Screensaver
+
+After 5 idle minutes the window shows each workspace as a craft flying to the planet for its stage, and any input brings the window back. The [`screensaver`](config-sections-reference.md#screensaver) section of the root `config.yml` turns it off (`enabled`), sets the wait (`idle`), hides the names on craft (`labels`) and pins a repo's alien race (`races`). **Start screensaver** in the command palette shows it at once.
 
 ### Window settings
 
@@ -1464,7 +1485,7 @@ Advisory context from the hook, never blocking: partial reads with `cat`, `head`
 
 ## Review findings
 
-Every finding (with its recommendation text) is kept in `<meta>/findings/<ws>.jsonl`. Sources: `panel`, `coderabbit-cli`, `coderabbit`, `copilot`, `other-bot`. MCP tools only: `findings_add`, `findings_ingest`, `findings_dispose` (`actioned`, or `not-actioned` with a reason and note), `findings_taxonomy`, `findings_link`, `findings_ls`, `findings_stats` (also in `review stats` and Perf's `findings` view).
+Every finding (with its recommendation text) is kept in `<meta>/findings/<ws>.jsonl`. Sources: `panel`, `coderabbit-cli`, `coderabbit`, `copilot`, `other-bot`, `human`. A finding keeps the commit it was found in (`sha`), and an actioned one the commit that fixed it (`fixSha`), where known. MCP tools only: `findings_add`, `findings_ingest`, `findings_dispose` (`actioned`, or `not-actioned` with a reason and note), `findings_taxonomy`, `findings_link`, `findings_ls`, `findings_stats` (also in `review stats` and Perf's `findings` view).
 
 ## Extending
 

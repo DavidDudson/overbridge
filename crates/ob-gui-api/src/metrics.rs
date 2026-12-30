@@ -151,7 +151,6 @@ values! {
         SPLIT_RAIL = 32,
         SPLIT_AGENT_ROOMY = 640,
     DETAIL_PANEL = 300,
-    REVIEW_LIST = 560,
     TRACK = 5,
     TRACK_GAP = 1,
     TAB_UNDERLINE = 3,
@@ -187,7 +186,7 @@ values! {
     TABLE_NUMBER = 96,
     TABLE_RESOURCE = 116,
     TABLE_TEXT = 144,
-    CHECK_GRAPH = 56,
+    CHECK_GRAPH = 96,
     CHECK_ROW = 36,
     CHECK_ACTIONS = 320,
 }

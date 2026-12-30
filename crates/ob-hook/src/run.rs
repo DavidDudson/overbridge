@@ -601,6 +601,7 @@ fn prompt_bookkeeping(call: &Hook<'_>, ports: &Ports<'_>, timer: &mut Timer) {
             &ob_turn::snapshot::Options::from_env(),
         ));
     });
+    ob_fs::inbox::claim_turn(meta, ws, &SystemPace);
 
     if named {
         clear_seen(meta, ws);

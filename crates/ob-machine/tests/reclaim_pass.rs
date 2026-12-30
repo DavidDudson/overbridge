@@ -275,6 +275,7 @@ fn run(
         snapshot: snap,
         machine: MACHINE,
         class_rank: &rank,
+        behind: &|_| 0,
         class_count: 3,
         state,
         now: 5_000_000.0,

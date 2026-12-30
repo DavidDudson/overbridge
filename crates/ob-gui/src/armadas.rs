@@ -18,6 +18,67 @@ pub(crate) fn pause_entry(head: &ArmadaHead) -> Option<(&'static str, bool)> {
     })
 }
 
+/// The workspaces a removal left behind, from what it printed.
+pub(crate) fn kept(said: &str) -> Option<String> {
+    let kept: Vec<&str> = said
+        .lines()
+        .filter(|line| line.starts_with("kept "))
+        .collect();
+
+    (!kept.is_empty()).then(|| kept.join("\n"))
+}
+
+/// The error of a failed action, after what it had already kept.
+pub(crate) fn failed(error: &str, said: &str) -> String {
+    kept(said).map_or_else(|| error.to_owned(), |kept| format!("{kept}\n{error}"))
+}
+
+/// The two ways an armada ends.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Ending {
+    /// The grouping goes and the workspaces stay.
+    Disband,
+    /// The workspaces go too.
+    Remove,
+}
+
+/// What the confirmation of an ending asks.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct Ask {
+    pub(crate) title: String,
+    pub(crate) detail: String,
+    pub(crate) confirm: &'static str,
+}
+
+pub(crate) fn ending_ask(head: &ArmadaHead, ending: Ending) -> Ask {
+    let name = &head.name;
+    let spaces = match head.members.len() {
+        0 => None,
+        1 => Some("its workspace".to_owned()),
+        count => Some(format!("its {count} workspaces")),
+    };
+    let (confirm, detail) = match (ending, spaces) {
+        (Ending::Disband, None) => ("Disband", "The grouping goes.".to_owned()),
+        (Ending::Disband, Some(spaces)) => (
+            "Disband",
+            format!("The grouping goes. Work carries on in {spaces}, paused or blocked included."),
+        ),
+        (Ending::Remove, None) => ("Remove", "It has no workspaces to remove.".to_owned()),
+        (Ending::Remove, Some(spaces)) => (
+            "Remove",
+            format!(
+                "Removes the armada and {spaces}, paused or blocked included. A workspace with unsaved work, or one you iceboxed, is kept. A kept paused one carries on. Pull requests stay open."
+            ),
+        ),
+    };
+
+    Ask {
+        title: format!("{confirm} {name}?"),
+        detail,
+        confirm,
+    }
+}
+
 /// `head`'s name with whether choosing it pauses, none if it takes neither.
 pub(crate) fn pause_entry_of(head: &ArmadaHead) -> Option<(&str, bool)> {
     pause_entry(head).map(|(_, pause)| (head.name.as_str(), pause))
@@ -188,7 +249,7 @@ mod tests {
     use ob_gui_api::{ArmadaHead, Card};
     use ob_proto::gui::Armadas;
 
-    use super::{heads, holding, listed, needs_you, pause_entry, worst};
+    use super::{Ending, ending_ask, heads, holding, listed, needs_you, pause_entry, worst};
     use crate::sidebar::{Arrangement, Decorations, ListSort, cards};
     use crate::state_plate::PlateState;
 
@@ -222,6 +283,48 @@ mod tests {
 
     fn names(cards: &[Card]) -> Vec<&str> {
         cards.iter().map(|card| card.ws.as_str()).collect()
+    }
+
+    #[test]
+    fn a_removal_names_only_what_it_kept() {
+        assert_eq!(
+            super::kept("kept w-5: iceboxed\nremoved armada epic\n").as_deref(),
+            Some("kept w-5: iceboxed")
+        );
+        assert_eq!(super::kept("removed armada epic\n"), None);
+        assert_eq!(
+            super::failed("no inbox", "kept w-5: iceboxed\n"),
+            "kept w-5: iceboxed\nno inbox"
+        );
+        assert_eq!(super::failed("no inbox", ""), "no inbox");
+    }
+
+    #[test]
+    fn an_ending_says_what_happens_to_the_workspaces() {
+        let cases = [
+            (Ending::Disband, 0, "The grouping goes."),
+            (
+                Ending::Disband,
+                2,
+                "The grouping goes. Work carries on in its 2 workspaces, paused or blocked included.",
+            ),
+            (Ending::Remove, 0, "It has no workspaces to remove."),
+            (
+                Ending::Remove,
+                1,
+                "Removes the armada and its workspace, paused or blocked included. A workspace with unsaved work, or one you iceboxed, is kept. A kept paused one carries on. Pull requests stay open.",
+            ),
+        ];
+
+        for (ending, members, detail) in cases {
+            let head = ArmadaHead {
+                name: "night".to_owned(),
+                members: (0..members).map(|at| format!("w{at}")).collect(),
+                ..ArmadaHead::default()
+            };
+
+            assert_eq!(ending_ask(&head, ending).detail, detail);
+        }
     }
 
     fn head_names(heads: &[ArmadaHead]) -> Vec<&str> {

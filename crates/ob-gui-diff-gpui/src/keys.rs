@@ -1,7 +1,9 @@
 //! Pure: the pane maps a GPUI key to `ob_gui_api::Key`.
 
+use std::collections::BTreeSet;
+
 use ob_action::Scope;
-use ob_diffview::Mode;
+use ob_diffview::{Mode, Seen};
 use ob_gui_api::{Key, Modifiers};
 use ob_gui_diff::{DiffState, Move, PatchAction, Side};
 
@@ -25,6 +27,10 @@ pub enum Command {
     ToggleMode,
     ToggleEverything,
     ToggleRelaxed,
+    /// Marks the hunk or file at the cursor viewed, or unmarks it.
+    Viewed,
+    /// Leaves the viewed hunks out, or folds them back in.
+    SinceView,
     Select,
     Copy,
     Patch(PatchAction),
@@ -71,6 +77,14 @@ impl Command {
     }
 }
 
+/// What submitting a pending review says about the change.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Event {
+    Comment,
+    Approve,
+    RequestChanges,
+}
+
 /// The shell carries it out; the pane runs nothing itself.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Effect {
@@ -101,10 +115,36 @@ pub enum Effect {
         thread: String,
         about: String,
     },
+    /// Keep a comment in the pending review of `about`, a PR; `id` edits one.
+    PendingSave {
+        about: String,
+        path: String,
+        line: u64,
+        start: Option<u64>,
+        start_left: bool,
+        left: bool,
+        id: Option<String>,
+        body: String,
+    },
+    PendingDiscard {
+        about: String,
+        id: String,
+    },
+    /// Submit the pending review of `about` with its `count` comments.
+    PendingSubmit {
+        about: String,
+        event: Event,
+        count: usize,
+    },
     Edit {
         file: usize,
         /// None on a file header.
         line: Option<usize>,
+    },
+    /// The shell keeps these marks of `review`.
+    Viewed {
+        review: String,
+        seen: BTreeSet<Seen>,
     },
 }
 
@@ -157,6 +197,8 @@ pub fn command(key: &Key) -> Option<Command> {
         ("a", false, false) => Command::ToggleEverything,
         ("c", false, false) => Command::ToggleRelaxed,
         ("v", false, false) => Command::Select,
+        ("v", false, true) => Command::Viewed,
+        ("l", false, true) => Command::SinceView,
         ("y", false, false) => Command::Copy,
         ("o", false, false) => Command::Edit,
         ("f", false, false) => Command::Follow,
@@ -231,6 +273,15 @@ pub fn apply(state: &mut DiffState, command: Command, height: usize) -> Effect {
         Command::ItemNames => state.toggle_item_names(height),
         Command::ToggleRelaxed => state.toggle_relaxed(height),
         Command::Select => state.toggle_selection(),
+        Command::Viewed => {
+            return state
+                .toggle_viewed(height)
+                .map_or(Effect::None, |(review, seen)| Effect::Viewed {
+                    review,
+                    seen,
+                });
+        }
+        Command::SinceView => state.toggle_since_view(height),
         // the pane holds the scope, turn and file list, so it answers these itself
         Command::SwitchScope
         | Command::OlderTurn

@@ -1,4 +1,4 @@
-//! `findings ingest`: the bot-opened review threads of a PR, recorded as findings.
+//! `findings ingest`: the unresolved review threads of a PR, bot and human, recorded as findings.
 //!
 //! The caller runs `pr context --full --json` ([`request`] builds its words); [`record`] stores each finding once.
 
@@ -9,6 +9,7 @@ use crate::args::Read;
 use crate::failure::Failure;
 use crate::ids::bot_id;
 use crate::js;
+use crate::record::commit_sha;
 use crate::store::Store;
 use crate::summary::summary_of;
 
@@ -127,6 +128,8 @@ struct Stored {
     repo: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pr: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    sha: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -151,16 +154,20 @@ fn text<'val>(object: &'val Value, key: &str) -> &'val str {
     object.get(key).and_then(Value::as_str).unwrap_or_default()
 }
 
-/// One per bot-opened thread, from its first comment; a human thread or an empty first comment gives none.
+/// One per thread, from its first comment; an empty first comment gives none.
 fn stored_from(thread: &Value, ws: &str, repo: &str, pr: u64, now_ms: u64) -> Option<Stored> {
     let first = thread.get("comments")?.as_array()?.first()?;
     let body = text(first, "body");
 
-    if thread.get("bot").and_then(Value::as_bool) != Some(true) || js::trim(body).is_empty() {
+    if js::trim(body).is_empty() {
         return None;
     }
     let author = text(first, "author");
-    let source = source_of(author);
+    let source = if thread.get("bot").and_then(Value::as_bool) == Some(true) {
+        source_of(author)
+    } else {
+        "human"
+    };
     let file = text(thread, "path");
     let line = thread
         .get("line")
@@ -184,6 +191,7 @@ fn stored_from(thread: &Value, ws: &str, repo: &str, pr: u64, now_ms: u64) -> Op
         recommendation: js::trim(body).to_owned(),
         repo: (!repo.is_empty()).then(|| repo.to_owned()),
         pr: Some(pr),
+        sha: commit_sha(text(thread, "commit")),
     })
 }
 

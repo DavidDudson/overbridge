@@ -7,6 +7,7 @@ mod failure;
 mod invocation;
 mod locked;
 mod orchestration;
+mod planning;
 mod site;
 mod spawn_spec;
 mod state;

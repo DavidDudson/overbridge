@@ -50,6 +50,8 @@ pub(crate) struct Row {
     pub(crate) state: State,
     pub(crate) title: String,
     pub(crate) note: Option<String>,
+    /// What raised it; none for a task the agent added.
+    pub(crate) from: Option<String>,
     /// The row the agent is on.
     pub(crate) current: bool,
 }
@@ -158,8 +160,47 @@ fn row(status: &TaskStatus, task: &TaskRow, turn: Turn, now: Timestamp) -> Row {
         state,
         title: clean(&task.title),
         note,
+        from: task
+            .source
+            .as_deref()
+            .map(|source| origin(source, task.kind)),
         current: turn != Turn::Elsewhere,
     }
+}
+
+/// The words for a source's prefix: the watch's causes, a check, and the inbox categories.
+const ORIGINS: [(&str, &str); 7] = [
+    ("ci", "CI failure"),
+    ("ci-failure", "CI failure"),
+    ("check", "Check failure"),
+    ("conflict", "Conflict"),
+    ("retarget", "Retarget"),
+    ("review", "Review comments"),
+    ("review-feedback", "Review comments"),
+];
+
+/// A source with no known prefix is an inbox event's id, worded by the task's kind. Only a PR or a repo is named after it.
+fn origin(source: &str, kind: TaskKind) -> String {
+    let (prefix, rest) = source.split_once(':').unwrap_or((source, ""));
+    let known = ORIGINS
+        .iter()
+        .find(|(held, _)| *held == prefix)
+        .map(|(_, words)| *words);
+    let named = match prefix {
+        "check" => rest.split(':').next(),
+        _ => Some(rest).filter(|rest| rest.contains('#')),
+    };
+    let words = known.unwrap_or(match kind {
+        TaskKind::Ci => "CI failure",
+        TaskKind::Conflict => "Conflict",
+        TaskKind::Ack => "Message",
+        TaskKind::Impl | TaskKind::Commit | TaskKind::Ac | TaskKind::Unknown => "Inbox",
+    });
+
+    named.filter(|_| known.is_some()).map_or_else(
+        || words.to_owned(),
+        |named| format!("{words} · {}", clean(named)),
+    )
 }
 
 fn elapsed(started: &str, now: Timestamp) -> Option<String> {

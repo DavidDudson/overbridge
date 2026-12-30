@@ -7,6 +7,7 @@
 
 mod chunk;
 mod layout;
+mod viewed;
 mod words;
 
 pub use chunk::{
@@ -14,6 +15,7 @@ pub use chunk::{
     risk_of,
 };
 pub use layout::{Extras, Folds, HunkId, Layout, Mode, Row, Shown, ThreadSpot, line_of};
+pub use viewed::{Seen, Viewed, seen_of};
 pub use words::{
     Change, MAX_LINE_BYTES, Piece, Span, SpanCache, merge_spans, token_spans, word_spans,
 };

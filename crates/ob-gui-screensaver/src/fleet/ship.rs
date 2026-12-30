@@ -17,7 +17,11 @@ use crate::craft::Race;
 const LABEL_CHARS: usize = 12;
 
 /// The ships of every workspace but the orchestrator and admin ones.
-pub(super) fn ships(views: &Views<'_>, pins: &BTreeMap<String, Race>) -> Vec<Ship> {
+pub(super) fn ships(
+    views: &Views<'_>,
+    crews: &BTreeMap<&str, Race>,
+    pins: &BTreeMap<String, Race>,
+) -> Vec<Ship> {
     let spent = views.sidebar.limits.is_some_and(out_of_usage);
     let loads = views.procs.map_or_default(loads_of);
     views
@@ -40,7 +44,9 @@ pub(super) fn ships(views: &Views<'_>, pins: &BTreeMap<String, Race>) -> Vec<Shi
                 .iter()
                 .filter(|claim| repos.insert(claim.repo.as_str()))
                 .map(|claim| race_of(&claim.repo, pins));
-            let race = races.next().unwrap_or_else(|| race_of(&row.ws, pins));
+            let own = races.next().unwrap_or_else(|| race_of(&row.ws, pins));
+            // an armada's craft fly its race, whatever their repo
+            let race = crews.get(row.ws.as_str()).copied().unwrap_or(own);
             Ship {
                 ws: row.ws.clone(),
                 label: label_of(row),

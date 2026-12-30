@@ -41,7 +41,11 @@ const COMMON: [Step; 2] = [
     },
 ];
 
-const DEMO: [Step; 4] = [
+const DEMO: [Step; 5] = [
+    Step {
+        on: On::Action("pending-comment"),
+        run: drafted,
+    },
     Step {
         on: On::Action("start"),
         run: start,
@@ -59,6 +63,22 @@ const DEMO: [Step; 4] = [
         run: pr_opened,
     },
 ];
+
+/// The saved draft comes back as a pending thread on its line.
+fn drafted(table: &Table, args: &Value) -> Changes {
+    let path = "/view/pr-threads";
+    let added = view(table, path).and_then(|mut threads| {
+        let body = args.get("body")?;
+        threads.get_mut("threads")?.as_array_mut()?.push(json!({
+            "id": "PRRT_draft", "path": args.get("file")?, "line": args.get("line")?,
+            "old": false, "resolved": false, "outdated": false,
+            "comments": [{"author": "you", "bot": false, "at": "2026-12-01T10:00:00Z",
+                          "body": body, "id": "PRRC_draft", "pending": true}],
+        }));
+        Some(vec![(path.to_owned(), threads)])
+    });
+    added.unwrap_or_default()
+}
 
 const STUCK: [Step; 1] = [Step {
     on: On::Action("inbox-retry"),
@@ -348,8 +368,8 @@ fn row_with_pr(table: &Table, repo: &str, item: &str, number: u64, url: &str) ->
 #[cfg(test)]
 mod tests {
     use ob_proto::gui::{
-        Agent, Armadas, Artifacts, DiffView, Inbox, LocalWork, Prs, Requests, Sidebar, Top,
-        TopMenu, Turns, Worklist,
+        Agent, Armadas, Artifacts, DiffView, Inbox, LocalWork, PrThreads, Prs, Requests, Sidebar,
+        Top, TopMenu, Turns, Worklist,
     };
     use pretty_assertions::assert_eq;
     use serde::de::DeserializeOwned;
@@ -376,6 +396,7 @@ mod tests {
             Some("menu") => parse::<TopMenu>(body),
             Some("inbox") => parse::<Inbox>(body),
             Some("diff") => parse::<DiffView>(body),
+            Some("pr-threads") => parse::<PrThreads>(body),
             _ => Err(serde::de::Error::custom("no model for this path")),
         }
     }
@@ -435,6 +456,16 @@ mod tests {
         });
 
         assert_eq!(pressed, [vec!["/view/inbox/ws1".to_owned()], Vec::new()]);
+    }
+
+    #[test]
+    fn a_saved_draft_replaces_the_threads_with_a_valid_view() {
+        let mut table = data::table(Scenario::Demo);
+        let args = json!({"file": "src/planner/retry.rs", "line": 19, "body": "Why?"});
+
+        let replaced = apply(&mut table, On::Action("pending-comment"), &args);
+
+        assert_eq!(replaced, ["/view/pr-threads"]);
     }
 
     #[test]

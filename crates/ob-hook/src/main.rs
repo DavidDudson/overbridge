@@ -77,6 +77,15 @@ fn inbox_wait(env: &Env, args: &[String]) -> ExitCode {
     {
         return ExitCode::SUCCESS;
     }
+    let start_turn = || {
+        drop(ob_turn::snapshot::record(
+            &meta,
+            &env.root.join(ws),
+            ws,
+            (i64::try_from(now_ms()).unwrap_or(i64::MAX), None),
+            &ob_turn::snapshot::Options::from_env(),
+        ));
+    };
     let waiting = ob_hook::inbox::Waiter {
         meta: &meta,
         ws,
@@ -84,6 +93,7 @@ fn inbox_wait(env: &Env, args: &[String]) -> ExitCode {
         turn_ended: input.get("hook_event_name").and_then(Value::as_str) == Some("Stop"),
         alive: &|| ob_fs::liveness::pid_alive(claude),
         now: &now_ms,
+        start_turn: &start_turn,
     };
     let Some(events) = ob_hook::inbox::wait(&waiting, &SystemPace) else {
         return ExitCode::SUCCESS;

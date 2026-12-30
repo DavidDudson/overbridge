@@ -1,0 +1,23 @@
+# The clicks of demos/gui-armada-menu.sh, in window pixels at 1280x720.
+wait 1500
+move 52 134
+click right
+wait 2500
+move 96 213
+click
+wait 3500
+key Escape
+wait 800
+move 52 134
+click right
+wait 1200
+move 96 243
+click
+wait 3500
+key Escape
+wait 800
+move 440 96
+click right
+wait 3000
+key Escape
+wait 800

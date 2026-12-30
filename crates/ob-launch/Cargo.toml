@@ -19,6 +19,7 @@ ob-proc = { path = "../ob-proc" }
 ob-proto = { path = "../ob-proto" }
 ob-pty = { path = "../ob-pty" }
 ob-spawn = { path = "../ob-spawn" }
+ob-state = { path = "../ob-state" }
 ob-ws = { path = "../ob-ws" }
 serde.workspace = true
 serde_json.workspace = true

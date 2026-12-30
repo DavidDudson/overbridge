@@ -162,6 +162,11 @@ fn named_hunk(state: &DiffState, id: HunkId, view: RowView) -> RowView {
         format!("{end} {name}")
     };
     let header = name.map_or_else(|| header.clone(), range);
+    let header = if state.is_viewed(id) {
+        format!("{header} \u{b7} \u{2713} viewed")
+    } else {
+        header
+    };
     let header = match state.hunk_churn(id) {
         Some(why) => format!("{header} \u{b7} {}", hidden_tag(&why)),
         None => header,
