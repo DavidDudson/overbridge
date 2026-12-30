@@ -5,4 +5,5 @@ date = 2026-12-30
 
 [extra]
 group = "added"
+media = "demos/gui-perf-spawns-a39c8e2f.mp4"
 +++
