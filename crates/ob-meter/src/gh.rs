@@ -2,6 +2,7 @@
 //! rate limit.
 
 use std::collections::BTreeMap;
+use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -136,6 +137,8 @@ pub fn resource_of<Word: AsRef<str>>(args: &[Word]) -> Option<Resource> {
 
 /// [`ran`] for a runner of any program: only `gh` counts.
 pub fn spawned<Word: AsRef<str>>(program: &str, args: &[Word], ok: bool, stderr: &str) {
+    crate::spawns::site(OsStr::new(program), args.iter().map(AsRef::as_ref));
+
     if Path::new(program)
         .file_name()
         .is_some_and(|name| name == "gh")
