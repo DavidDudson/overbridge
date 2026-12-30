@@ -309,6 +309,11 @@ pub fn regroup(meta: &Path, ws: &str, id: &str, groups: &[String], pace: &impl P
     let now_ms = epoch_ms(pace);
 
     update(meta, ws, pace, |all| {
+        // a quiet message wakes nobody, so it must not replace an unread one that still has to
+        let quiet = all
+            .iter()
+            .any(|event| event.id == id && wake_class(&event.category).is_none());
+
         all.into_iter()
             .map(|event| {
                 if event.id == id {
@@ -316,6 +321,11 @@ pub fn regroup(meta: &Path, ws: &str, id: &str, groups: &[String], pace: &impl P
                         groups: groups.to_vec(),
                         ..event
                     }
+                } else if quiet
+                    && event.read_at_ms.is_none()
+                    && wake_class(&event.category).is_some()
+                {
+                    event
                 } else {
                     let kept = event
                         .groups
@@ -1311,6 +1321,18 @@ mod tests {
         }
 
         assert_eq!(read(meta.path(), "w1")[0].awaits_ack(), owed);
+    }
+
+    #[test]
+    fn a_quiet_nudge_leaves_an_unread_message_that_must_still_wake() {
+        let meta = tempfile::tempdir().unwrap();
+        for notice in [Notice::Conflict, Notice::Info] {
+            let id = push(meta.path(), "w1", notice, "conflict", &SystemPace).unwrap();
+            let groups = ["conflict:o/r#1".to_owned()];
+            assert!(regroup(meta.path(), "w1", &id, &groups, &SystemPace));
+        }
+
+        assert!(read(meta.path(), "w1")[0].awaits_ack());
     }
 
     #[test]
