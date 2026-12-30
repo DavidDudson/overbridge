@@ -302,6 +302,7 @@ fn exec(cwd: Option<&Path>, args: &[&str], timeout: Duration) -> Option<Run> {
     if let Some(dir) = cwd {
         cmd.current_dir(dir);
     }
+    ob_meter::count_spawn("git", args);
     let output = capture(cmd, timeout).ok()?;
 
     Some(Run {

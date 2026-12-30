@@ -50,23 +50,26 @@ pub fn renice_threads(procs: &Procs, nice: i32, pids: &[u32]) {
     }
 }
 
-/// No stdio; killed after `CALL_LIMIT`.
-fn run_bounded(program: &str, args: &[String]) {
-    let spawned = Command::new(program)
+fn spawn_quiet(program: &str, args: &[String]) -> std::io::Result<std::process::Child> {
+    ob_meter::count_spawn(program, [""; 0]);
+    Command::new(program)
         .args(args)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
-        .spawn();
-    let mut child = match spawned {
-        Ok(child) => child,
-        Err(err) => {
-            tracing::debug!(program, error = %err, "could not start");
-            return;
-        }
-    };
-    ob_meter::count_child();
-    if wait_within(&mut child, CALL_LIMIT).is_none() {
+        .spawn()
+}
+
+/// No stdio; killed after `CALL_LIMIT`.
+fn run_bounded(program: &str, args: &[String]) {
+    match spawn_quiet(program, args) {
+        Ok(mut child) => wait_bounded(program, &mut child),
+        Err(err) => tracing::debug!(program, error = %err, "could not start"),
+    }
+}
+
+fn wait_bounded(program: &str, child: &mut std::process::Child) {
+    if wait_within(child, CALL_LIMIT).is_none() {
         tracing::debug!(program, "stopped: over the call limit or unreadable");
     }
 }

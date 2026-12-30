@@ -1,4 +1,4 @@
-//! The graph above the Cycle time and Lifecycle stages tables, over every repo or one.
+//! The graph above the Cycle time and Lifecycle stages tables, over every repo or one, and above the Spawns table.
 
 use std::collections::BTreeSet;
 
@@ -9,6 +9,8 @@ use ob_proto::gui::perf::{Perf, PerfCycleMetric, PerfSpentTrend, PerfTrendBucket
 use crate::chart::{Bucket, Graph, Marks, line, stacked, ticks};
 use crate::checks_trends::LegendEntry;
 use crate::perf_fmt::duration;
+use crate::perf_history::now;
+use crate::perf_machine::sample_age;
 use crate::perf_trends::Plot;
 
 /// Past the reach graphs, so no two share an element id.
@@ -125,6 +127,61 @@ pub(crate) fn cycles(perf: &Perf, repo: Option<&str>) -> Option<FlowPanel> {
             })
             .collect(),
         graph,
+    })
+}
+
+/// A spawn rate as the graph and the table word it.
+pub(crate) fn rate(value: f64) -> String {
+    if value >= 10.0 || value.fract() == 0.0 {
+        format!("{value:.0}")
+    } else {
+        format!("{value:.1}")
+    }
+}
+
+pub(crate) fn spawns(perf: &Perf) -> Option<FlowPanel> {
+    let found = perf.spawns.as_ref()?;
+    let over = match perf.window.as_str() {
+        "1h" => "last hour",
+        "24h" => "last 24 hours",
+        "7d" => "last 7 days",
+        _ => "all time",
+    };
+    let span = (found.from.get(), found.to.get());
+    let now = now(perf);
+    let top = top([found.peak.get()]);
+    let values = found.per_min.iter().map(|value| value.map(Figure::get));
+    let buckets = (0..found.per_min.len())
+        .map(|sample| {
+            let ago = sample_age(span, now, sample, found.per_min.len());
+
+            Bucket {
+                title: format!("{ago} ago"),
+                tick: ago,
+            }
+        })
+        .collect();
+
+    Some(FlowPanel {
+        repos: Vec::new(),
+        stages: Vec::new(),
+        graph: Graph {
+            name: format!("Spawns / min \u{b7} {over}").into(),
+            resource: None,
+            latest: rate(found.now.get()),
+            summary: format!(
+                "now {} \u{b7} avg {} \u{b7} peak {}",
+                rate(found.now.get()),
+                rate(found.avg.get()),
+                rate(found.peak.get())
+            ),
+            levels: Vec::new(),
+            ticks: ticks(top, rate),
+            buckets,
+            marks: Marks::Bars,
+            series: vec![line("Spawns / min", Token::Series(0), values, top, rate)],
+        },
+        legend: Vec::new(),
     })
 }
 
