@@ -152,7 +152,7 @@ fn a_revived_workspace_gets_its_outcomes_back() {
     std::fs::write(&file, &fresh).unwrap();
     pass();
 
-    let held: serde_json::Value = serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
+    let held: Value = serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
     let tasks = ob_inbox::tasks_of(&held["workspaces"]["low"]).unwrap();
     let got: Vec<_> = tasks
         .iter()
