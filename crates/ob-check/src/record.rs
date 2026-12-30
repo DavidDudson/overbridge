@@ -347,6 +347,7 @@ pub fn build(run: &Run<'_>) -> CheckRecord {
         nx,
         peak_bytes: run.usage.map(|used| Number::from(used.peak_bytes)),
         cpu_ms: run.usage.map(|used| Number::from(used.cpu_ms)),
+        gpu_ms: run.usage.and_then(|used| used.gpu_ms).map(Number::from),
         failed_tests: failure
             .as_ref()
             .and_then(|found| found.failed_tests)
@@ -367,7 +368,7 @@ pub fn build(run: &Run<'_>) -> CheckRecord {
     }
 }
 
-const RECORD_ORDER: [&str; 28] = [
+const RECORD_ORDER: [&str; 29] = [
     "kind",
     "at",
     "repo",
@@ -386,6 +387,7 @@ const RECORD_ORDER: [&str; 28] = [
     "heavy",
     "peakBytes",
     "cpuMs",
+    "gpuMs",
     "reason",
     "failedTests",
     "tree",
