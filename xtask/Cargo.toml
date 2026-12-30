@@ -1,6 +1,6 @@
 [package]
 name = "xtask"
-description = "Repo dev tasks, run as `cargo xtask <task>`: the architecture checker (arch) and the compile-time and dependency budget gate (budget)"
+description = "Repo dev tasks, run as `cargo xtask <task>`: the architecture checker (arch), the compile-time and dependency budget gate (budget) and the skill comparison (skill-eval)"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
