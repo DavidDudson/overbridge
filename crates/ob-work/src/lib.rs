@@ -45,6 +45,7 @@ mod node_args;
 mod phase;
 mod plan_page;
 mod pr_act;
+mod pr_arm;
 mod pr_automerge;
 mod pr_body;
 mod pr_checks;
