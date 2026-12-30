@@ -1,6 +1,7 @@
 ---
 paths:
   - "crates/ob-gui-views/**"
+  - "crates/ob-chat/**"
   - "crates/ob-gui-chat/**"
   - "crates/ob-gui-api/**"
   - "crates/ob-prlist/src/stage.rs"

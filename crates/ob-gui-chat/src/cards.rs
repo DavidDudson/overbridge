@@ -1,3 +1,4 @@
+use ob_chat::patch_body;
 use ob_diff::{Hunk, LineKind, parse_diff};
 use ob_gui_api::Token;
 use ob_gui_views::{Span, ViewLine};
@@ -52,68 +53,9 @@ pub(crate) fn field<'json>(value: &'json Value, key: &str) -> Option<&'json str>
     value.get(key)?.as_str()
 }
 
-fn count(value: &Value, key: &str) -> Option<u64> {
-    value.get(key)?.as_u64()
-}
-
-/// `None` when not well formed.
-fn hunk_text(hunk: &Value) -> Option<Vec<String>> {
-    let lines = hunk.get("lines")?.as_array()?;
-    let header = format!(
-        "@@ -{},{} +{},{} @@",
-        count(hunk, "oldStart")?,
-        count(hunk, "oldLines")?,
-        count(hunk, "newStart")?,
-        count(hunk, "newLines")?
-    );
-    let mut out = vec![header];
-    out.extend(lines.iter().filter_map(Value::as_str).map(str::to_owned));
-
-    Some(out)
-}
-
-/// A created file has no hunks: its whole content is the change.
-fn created_text(content: Option<&str>) -> Vec<String> {
-    let Some(text) = content.filter(|text| !text.is_empty()) else {
-        return Vec::new();
-    };
-    let lines: Vec<&str> = text
-        .strip_suffix('\n')
-        .unwrap_or(text)
-        .split('\n')
-        .collect();
-    let mut out = vec![format!("@@ -0,0 +1,{} @@", lines.len())];
-    out.extend(lines.iter().map(|line| format!("+{line}")));
-
-    out
-}
-
-/// Lines an edit's response added and removed. `None` for any other response.
-pub(crate) fn changed_lines(response: &Value) -> Option<(u32, u32)> {
-    let hunks = response.get("structuredPatch")?.as_array()?;
-    let mut lines: Vec<String> = hunks.iter().filter_map(hunk_text).flatten().collect();
-    if lines.is_empty() && field(response, "type") == Some("create") {
-        lines = created_text(field(response, "content"));
-    }
-    let count = |sign| {
-        let found = lines.iter().filter(|line| line.starts_with(sign)).count();
-
-        u32::try_from(found).unwrap_or(u32::MAX)
-    };
-
-    (!lines.is_empty()).then(|| (count('+'), count('-')))
-}
-
 /// `None` when there is nothing to show.
 fn patch_text(rel: &str, created: bool, response: &Value) -> Option<String> {
-    let hunks = response
-        .get("structuredPatch")
-        .and_then(Value::as_array)
-        .map_or(&[][..], Vec::as_slice);
-    let mut body: Vec<String> = hunks.iter().filter_map(hunk_text).flatten().collect();
-    if body.is_empty() && created {
-        body = created_text(field(response, "content"));
-    }
+    let body = patch_body(response, created);
     if body.is_empty() {
         return None;
     }
