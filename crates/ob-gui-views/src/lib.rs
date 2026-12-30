@@ -19,6 +19,7 @@ mod checks_trends;
 mod config;
 mod epic_graph;
 mod fetch;
+mod findings_pane;
 mod finish;
 mod finished;
 mod graph_view;
@@ -96,6 +97,7 @@ pub use checks_screen::{CheckAct, CheckHead, CheckLine, CheckTile, ChecksScreen,
 pub use checks_trends::LegendEntry;
 pub use config::{GuiViewsSection, std_duration};
 pub use fetch::{Fetch, FetchError, LoadError, load};
+pub use findings_pane::{FINDING_COLUMNS, FindingAt, FindingsPane};
 pub use finished::{
     FinishedPane, LinkTarget, age_group, child_of_row, cost_rows, header_lines, link_target,
     row_facts, step_state,
