@@ -1,7 +1,9 @@
 use jiff::Timestamp;
+use ob_gui_api::Activity;
 use pretty_assertions::assert_eq;
 
 use super::{Body, Panel, State, UNPLANNED, panel};
+use crate::state_glyph::Glyph;
 
 fn status(all: &str, left: &str) -> ob_proto::gui::TaskStatus {
     let json = format!(
@@ -52,7 +54,7 @@ fn line(state: State, title: &str, note: Option<&str>) -> (State, String, Option
 fn every_state_has_its_row_and_criteria_stand_apart() {
     let read = status(ALL, LEFT);
 
-    let shown = panel(Some(&read), false, at("2026-01-01T10:04:00Z"));
+    let shown = panel(Some(&read), Activity::Idle, at("2026-01-01T10:04:00Z"));
 
     assert_eq!(shown.head, "1 of 5");
     let mut key = line(State::InProgress, "Key", Some("4m"));
@@ -77,7 +79,11 @@ fn every_state_has_its_row_and_criteria_stand_apart() {
 fn the_task_in_progress_waits_on_you_while_the_workspace_asks() {
     let read = status(ALL, LEFT);
 
-    let [tasks, _] = listed(panel(Some(&read), true, at("2026-01-01T10:04:00Z")));
+    let [tasks, _] = listed(panel(
+        Some(&read),
+        Activity::Waiting,
+        at("2026-01-01T10:04:00Z"),
+    ));
 
     let mut key = line(State::WaitingOnYou, "Key", Some("waiting for your answer"));
     key.3 = true;
@@ -91,7 +97,7 @@ fn without_a_list_the_panel_says_why() {
         (Some(status("", "")), "No tasks yet", Body::Said(UNPLANNED)),
     ];
     for (read, head, body) in cases {
-        let shown = panel(read.as_ref(), false, at("2026-01-01T10:00:00Z"));
+        let shown = panel(read.as_ref(), Activity::Idle, at("2026-01-01T10:00:00Z"));
 
         assert_eq!(
             shown,
@@ -110,7 +116,7 @@ fn a_finished_list_counts_as_all_done() {
         "",
     );
 
-    let shown = panel(Some(&read), false, at("2026-01-01T10:00:00Z"));
+    let shown = panel(Some(&read), Activity::Idle, at("2026-01-01T10:00:00Z"));
 
     assert_eq!(shown.head, "All 1 done");
 }
@@ -133,11 +139,35 @@ fn a_row_says_what_raised_it() {
             "",
         );
 
-        let Body::Listed { tasks, .. } = panel(Some(&read), false, at("2026-01-01T10:00:00Z")).body
+        let Body::Listed { tasks, .. } =
+            panel(Some(&read), Activity::Idle, at("2026-01-01T10:00:00Z")).body
         else {
             panic!("{source}: no list");
         };
 
         assert_eq!(tasks[0].from.as_deref(), Some(want), "{source}");
+    }
+}
+
+#[test]
+fn only_the_task_a_busy_agent_is_on_moves() {
+    let read = status(ALL, LEFT);
+    let cases = [
+        (Activity::Busy, Glyph::Torch),
+        (Activity::Idle, Glyph::Wrench),
+        (Activity::Waiting, Glyph::Wheel),
+    ];
+    for (agent, glyph) in cases {
+        let Body::Listed { tasks, .. } = panel(Some(&read), agent, at("2026-01-01T10:04:00Z")).body
+        else {
+            panic!("no list");
+        };
+        let drawn: Vec<Glyph> = tasks
+            .iter()
+            .filter(|row| row.current)
+            .map(|row| row.glyph)
+            .collect();
+
+        assert_eq!(drawn, [glyph]);
     }
 }

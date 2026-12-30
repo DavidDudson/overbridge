@@ -1,4 +1,4 @@
-//! The ship and engineering drawings of the states. Each has its own silhouette, so a state never depends on its
+//! The ship and engineering drawings of the states and indicators. Each has its own silhouette, so a state never depends on its
 //! colour or on motion. Only the ones for a machine at work move.
 
 use gpui::{App, Hsla, IntoElement, RenderOnce, Styled as _, Window, px, svg};
@@ -54,10 +54,13 @@ pub(crate) enum Glyph {
     Porthole,
     Snowflake,
     Lifebuoy,
+    SignalFlag,
+    Logbook,
+    Caliper,
 }
 
 impl Glyph {
-    pub(crate) const ALL: [Self; 20] = [
+    pub(crate) const ALL: [Self; 23] = [
         Self::Wheel,
         Self::Horn,
         Self::Blueprint,
@@ -78,6 +81,9 @@ impl Glyph {
         Self::Porthole,
         Self::Snowflake,
         Self::Lifebuoy,
+        Self::SignalFlag,
+        Self::Logbook,
+        Self::Caliper,
     ];
 
     /// The first frame is the drawing at rest.
@@ -103,6 +109,9 @@ impl Glyph {
             Self::Porthole => still!("porthole"),
             Self::Snowflake => still!("snowflake"),
             Self::Lifebuoy => still!("lifebuoy"),
+            Self::SignalFlag => still!("signal-flag"),
+            Self::Logbook => still!("logbook"),
+            Self::Caliper => still!("caliper"),
         }
     }
 
@@ -122,6 +131,7 @@ impl Glyph {
 pub(crate) struct StateGlyph {
     glyph: Glyph,
     colour: Hsla,
+    side: u16,
 }
 
 impl StateGlyph {
@@ -129,7 +139,12 @@ impl StateGlyph {
         Self {
             glyph,
             colour: colour.into(),
+            side: size::ICON,
         }
+    }
+
+    pub(crate) const fn sized(self, side: u16) -> Self {
+        Self { side, ..self }
     }
 }
 
@@ -143,7 +158,7 @@ impl RenderOnce for StateGlyph {
         svg()
             .path(self.glyph.path(frame))
             .flex_none()
-            .size(px(f32::from(size::ICON)))
+            .size(px(f32::from(self.side)))
             .text_color(self.colour)
     }
 }
@@ -164,7 +179,7 @@ mod tests {
             .map(|(_, bytes)| *bytes)
             .collect();
 
-        assert_eq!(drawings.len(), 20);
+        assert_eq!(drawings.len(), 23);
     }
 
     #[test]
