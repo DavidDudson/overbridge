@@ -30,6 +30,7 @@ use crate::overlays::context_menu::{ContextMenu, Entry, Item};
 use crate::overlays::hover_card::{HoverLook, hover_card};
 use crate::overlays::tooltip::Tooltip;
 use crate::sidebar::{Badge, badges, block_name};
+use crate::state_glyph::StateGlyph;
 use crate::state_plate::PlateState;
 use crate::status_bar::Server;
 use crate::workspace_card::{self, CardLook, Marks};
@@ -167,11 +168,7 @@ fn badge(block: &str, badge: &Badge, theme: &Theme) -> impl IntoElement {
         .gap(px(f32::from(space::S4)))
         .h(px(f32::from(size::BADGE)))
         .px(px(f32::from(space::S4)))
-        .child(
-            Icon::new(plate.icon())
-                .with_size(px(f32::from(size::ICON)))
-                .text_color(ink(theme, plate.ink())),
-        )
+        .child(StateGlyph::new(plate.glyph(), ink(theme, plate.ink())))
         .child(count_badge(badge.names.len()).text_color(ink(theme, Token::InkBright)));
     let id = SharedString::from(format!("badge-{block}-{}", badge.group.key()));
 
@@ -246,11 +243,10 @@ pub(crate) fn head(head: &Head<'_>, theme: &Theme) -> gpui::Stateful<gpui::Div> 
                 .with_size(px(f32::from(size::ICON)))
                 .text_color(ink(theme, Token::InkMuted)),
         )
-        .children(head.icon.map(|plate| {
-            Icon::new(plate.icon())
-                .with_size(px(f32::from(size::ICON)))
-                .text_color(ink(theme, plate.ink()))
-        }))
+        .children(
+            head.icon
+                .map(|plate| StateGlyph::new(plate.glyph(), ink(theme, plate.ink()))),
+        )
         .child(
             div()
                 .flex_none()

@@ -149,7 +149,7 @@ impl RenderOnce for TextField {
             .child(ringed_field(input, ring.map(colour)))
             .when_some(self.error, |field, message| {
                 let glyph = svg()
-                    .path(AgentState::Failed.asset().0)
+                    .path(AgentState::Failed.glyph().rest())
                     .flex_none()
                     .size(px(f32::from(text::CAPTION.size)))
                     .text_color(colour(Token::StatusFailed));

@@ -5,7 +5,7 @@ use std::rc::Rc;
 use gpui::prelude::FluentBuilder as _;
 use gpui::{
     App, InteractiveElement as _, IntoElement, ParentElement as _, Pixels, RenderOnce,
-    ScrollHandle, SharedString, StatefulInteractiveElement as _, Styled, Window, div, px, svg,
+    ScrollHandle, SharedString, StatefulInteractiveElement as _, Styled, Window, div, px,
 };
 use gpui_base::{Tab, Tabs};
 use gpui_component::{Icon, Sizable as _};
@@ -21,6 +21,7 @@ use crate::controls::paint;
 use crate::count_badge::count_badge;
 use crate::fonts::Typeset as _;
 use crate::lucide::Lucide;
+use crate::state_glyph::StateGlyph;
 
 type OnTab = Rc<dyn Fn(usize, &mut Window, &mut App)>;
 
@@ -324,12 +325,10 @@ impl Draw<'_> {
                 .with_size(px(f32::from(size::ICON)))
                 .text_color(paint(self.theme, Some(Token::InkMuted)))
                 .into_any_element(),
-            Leading::Status(state) => svg()
-                .path(state.asset().0)
-                .flex_none()
-                .size(px(f32::from(size::ICON)))
-                .text_color(paint(self.theme, Some(state.token())))
-                .into_any_element(),
+            Leading::Status(state) => {
+                StateGlyph::new(state.glyph(), paint(self.theme, Some(state.token())))
+                    .into_any_element()
+            }
         }
     }
 
