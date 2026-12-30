@@ -164,6 +164,12 @@ While a workspace has checks running or queued, the header above its agent shows
 
 {{<demo name="gui-header-checks" />}}
 
+## CI panel
+
+The CI popover in the PR header lists only the failed jobs and how many passed. **Open CI panel** there, or **Show CI panel** in the command palette, puts the job graph where the diff was, with jobs grouped by workflow and laid out by what they need. A workflow whose jobs all passed or were skipped starts collapsed; click its name to open or close it. A repo's page on the Repos screen shows the same graph for its default branch.
+
+{{<demo name="gui-ci-panel" />}}
+
 The PR header's details panel opens a reviewer's review and offers **Mark ready** or **Convert to draft** and **Merge** for every PR of the workspace. A [button](@/docs/reference/manual.md#buttons) with `side: left` sits before the lineage chips in the header row, and **Rerun button status** in the ⋯ menu and the command palette runs every status command again.
 
 {{<demo name="gui-header-parity" />}}

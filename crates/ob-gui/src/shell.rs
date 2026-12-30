@@ -45,9 +45,8 @@ use ob_gui_diff::{CodeRef, CommitRange, PatchAction};
 use ob_gui_diff_gpui::{DiffPane, Effect, Mode, OnPick, Pick, SCOPES, scope_label};
 use ob_gui_fixture::Scenario;
 use ob_gui_views::{
-    ActionCall, ChangelogPane, FetchError, Goto, GuiViewsSection, PerfView, PerfWindow, TableSort,
-    TopView, TurnsIntent, ViewLine, armada_pause_call, silence_on_call, start_call, std_duration,
-    thaw_call,
+    ActionCall, FetchError, Goto, GuiViewsSection, PerfView, PerfWindow, TableSort, TopView,
+    TurnsIntent, ViewLine, armada_pause_call, silence_on_call, start_call, std_duration, thaw_call,
 };
 use ob_proto::gui::{AgentSettings, Components, LocalWork, WorkRow};
 use ob_terminal_gpui::{PaneKind, session_id};
@@ -78,6 +77,7 @@ use crate::daemon::{self, Daemon};
 use crate::diff_column::{DiffColumn, HeaderRoom, Placement, Width};
 use crate::diffs::{Diffs, Loaded, Loader, Patched};
 use crate::disconnected_banner::{Banner, banner};
+use crate::docked::Docked;
 use crate::empty_state;
 use crate::error_log::ErrorLog;
 use crate::finished_view;
@@ -604,9 +604,8 @@ impl Shell {
     ) -> Self {
         let root = root_from(|name| std::env::var(name).ok());
         let (drawers, saved) = kept_layout(launch.stub.is_some(), &root);
-        let entries = ChangelogPane::new(changelog_host::notes());
         let keep = launch.stub.is_none() && !cfg!(test);
-        let changelog = changelog_host::State::load(&root, keep, &entries);
+        let (entries, changelog) = changelog_host::load(&root, keep);
         let focus_channel = focus_host::FocusChannel::new(launch.stub.is_some(), &root);
         let section = views_section(&launch.settings, launch.options);
         let terminals = window_terminals(root.clone(), &launch, &section);
@@ -4095,6 +4094,10 @@ impl Shell {
             Choice::NewWorkspace => new_workspace::open(self, window, cx),
             Choice::NewAdminWorkspace => act_dialogs::admin(self, window, cx),
             Choice::Screensaver => screensaver_host::open(self, window, cx),
+            Choice::CiPanel => {
+                self.over.full = None;
+                docked_host::show(self, Docked::Ci, cx);
+            }
             Choice::PauseArmada { name, pause } => self.pause_armada(&name, pause, cx),
             Choice::More(what) => {
                 if let Some(ws) = self.controller.workspaces().focused().map(str::to_owned) {

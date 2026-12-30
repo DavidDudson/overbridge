@@ -30,7 +30,24 @@
             "pending": 0,
             "failing": [
               "lint"
-            ]
+            ],
+          "jobs": [
+            {"name":"changes","workflow":"ci","state":"passed","url":"https://github.com/acme/app/actions/runs/1/job/2"},
+            {"name":"lint","workflow":"ci","state":"failed","url":"https://github.com/acme/app/actions/runs/1/job/2","needs":["changes"]},
+            {"name":"clippy","workflow":"ci","state":"passed","url":"https://github.com/acme/app/actions/runs/1/job/2","needs":["changes"]},
+            {"name":"unit (linux)","workflow":"ci","state":"passed","url":"https://github.com/acme/app/actions/runs/1/job/2","needs":["changes"]},
+            {"name":"unit (macos)","workflow":"ci","state":"passed","url":"https://github.com/acme/app/actions/runs/1/job/2","needs":["changes"]},
+            {"name":"build","workflow":"ci","state":"passed","url":"https://github.com/acme/app/actions/runs/1/job/2","needs":["unit (linux)","unit (macos)"]},
+            {"name":"ci-ok","workflow":"ci","state":"skipped","url":"https://github.com/acme/app/actions/runs/1/job/2","needs":["lint","clippy","build"]},
+            {"name":"lint gui","workflow":"gui","state":"passed","url":"https://github.com/acme/app/actions/runs/1/job/2"},
+            {"name":"test gui","workflow":"gui","state":"passed","url":"https://github.com/acme/app/actions/runs/1/job/2","needs":["lint gui"]},
+            {"name":"smoke","workflow":"gui","state":"passed","url":"https://github.com/acme/app/actions/runs/1/job/2","needs":["test gui"]},
+            {"name":"goldens","workflow":"gui","state":"passed","url":"https://github.com/acme/app/actions/runs/1/job/2","needs":["test gui"]},
+            {"name":"lint docs","workflow":"docs","state":"passed","url":"https://github.com/acme/app/actions/runs/1/job/2"},
+            {"name":"build site","workflow":"docs","state":"passed","url":"https://github.com/acme/app/actions/runs/1/job/2","needs":["lint docs"]},
+            {"name":"audit","workflow":"security","state":"passed","url":"https://github.com/acme/app/actions/runs/1/job/2"},
+            {"name":"deny","workflow":"security","state":"passed","url":"https://github.com/acme/app/actions/runs/1/job/2"}
+          ]
           }
         }
       }
