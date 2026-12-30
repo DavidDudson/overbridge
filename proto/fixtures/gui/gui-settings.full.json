@@ -30,5 +30,26 @@
         }
       ]
     }
+  ],
+  "registered": [
+    {
+      "name": "web",
+      "github": "found",
+      "slug": "acme/web",
+      "shell": "",
+      "ownShell": false,
+      "workspaces": [
+        "w1"
+      ]
+    },
+    {
+      "name": "web-old",
+      "github": "moved",
+      "slug": "acme/web-old",
+      "movedTo": "acme/web",
+      "shell": "",
+      "ownShell": false,
+      "workspaces": []
+    }
   ]
 }

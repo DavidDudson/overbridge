@@ -64,7 +64,7 @@ fn github_repos_are_stored_once_and_read_again_only_after_five_minutes() {
 
     assert_eq!(
         stored(meta.path()),
-        json!({ "at": 1_000_000, "tried": 1_000_000, "repos": [{ "repo": "app", "slug": "o/app", "state": "running", "branch": "main", "checks": [] }], "others": [], "bare": [] })
+        json!({ "at": 1_000_000, "tried": 1_000_000, "repos": [{ "repo": "app", "slug": "o/app", "state": "running", "branch": "main", "checks": [] }], "others": [], "bare": [], "moved": {} })
     );
 
     refresh(meta.path(), 1_300_000, &state(), &slugs(), |_| {
