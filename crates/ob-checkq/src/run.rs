@@ -186,14 +186,18 @@ pub struct GroupMember {
 }
 
 /// The live members of group `pgid` in the `/proc` at `fs`.
-fn members_from_proc(fs: &ProcFs, pgid: u32) -> Vec<GroupMember> {
-    fs.group_members(pgid)
-        .into_iter()
-        .map(|member| GroupMember {
-            cpu_ms: Duration::try_from_secs_f64(member.cpu_seconds)
-                .map_or(0, |cpu| u64::try_from(cpu.as_millis()).unwrap_or(u64::MAX)),
-        })
-        .collect()
+fn members_from_proc(fs: &ProcFs, pgid: u32) -> Option<Vec<GroupMember>> {
+    let members = fs.try_group_members(pgid)?;
+
+    Some(
+        members
+            .into_iter()
+            .map(|member| GroupMember {
+                cpu_ms: Duration::try_from_secs_f64(member.cpu_seconds)
+                    .map_or(0, |cpu| u64::try_from(cpu.as_millis()).unwrap_or(u64::MAX)),
+            })
+            .collect(),
+    )
 }
 
 fn parse_group_line(line: &str, pgid: i32) -> Option<GroupMember> {
@@ -227,7 +231,7 @@ pub fn group_members(pgid: i32) -> Option<Vec<GroupMember>> {
     if Path::new("/proc/self").exists() {
         u32::try_from(pgid)
             .ok()
-            .map(|pgid| members_from_proc(&ProcFs::new("/proc"), pgid))
+            .and_then(|pgid| members_from_proc(&ProcFs::new("/proc"), pgid))
     } else {
         members_from_ps(pgid)
     }
@@ -1219,10 +1223,11 @@ mod tests {
             fs::create_dir_all(root.path().join(pid.to_string())).unwrap();
             fs::write(root.path().join(format!("{pid}/stat")), stat).unwrap();
         }
-        let found = members_from_proc(&ProcFs::new(root.path()), 123);
+        let found = members_from_proc(&ProcFs::new(root.path()), 123).unwrap();
         let cpu: Vec<u64> = found.iter().map(|member| member.cpu_ms).collect();
 
         assert_eq!(cpu, [2_000]);
+        assert!(members_from_proc(&ProcFs::new(root.path().join("gone")), 123).is_none());
     }
 
     #[test]
