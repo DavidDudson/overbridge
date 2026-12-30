@@ -21,67 +21,94 @@ const OB_WORDS: &[&str] = &[
     "add",
     "admin",
     "agent-exec",
+    "ahead",
+    "app",
     "armada",
     "artifacts",
     "automation",
     "block",
+    "branches",
+    "browser",
     "check",
     "checkout",
+    "ci",
     "cleanup",
+    "comment-recommend",
     "config",
     "decorators",
     "diff",
     "explore",
     "ext",
     "find",
+    "findings",
     "fmt",
+    "frames",
     "gh",
     "go",
     "guard",
     "gui",
+    "handoff",
     "help",
+    "history",
     "hook",
     "icebox",
+    "inbox",
     "init",
     "item",
     "keep",
     "layout",
     "local-review",
     "logs",
+    "lsp",
     "mcp",
     "migrate",
+    "model",
     "mods",
     "native-tools",
     "new",
     "next",
     "pause",
     "phase",
+    "plan",
     "pr",
+    "prereqs",
     "priority",
     "propose",
     "prs",
     "reclaim",
     "relaunch",
     "release",
+    "render",
     "repo",
     "request",
     "review",
     "rm",
     "sandbox",
+    "scratch-tree",
     "send",
     "serve",
     "shell",
+    "ship",
+    "shot",
     "sidebar",
     "silence",
+    "skill",
+    "stack",
     "start",
+    "stats",
     "status",
+    "sync-main",
     "tab",
+    "task",
     "thaw",
     "top",
+    "up",
     "upgrade",
     "usage",
     "wait",
     "watch",
+    "whip",
+    "whoami",
     "worklist",
 ];
 
@@ -504,5 +531,18 @@ mod tests {
             .map(|(key, count)| (key.program.as_str(), *count));
 
         assert_eq!((rows.len(), last), (MAX_ROWS + 1, Some((FOLDED, 3))));
+    }
+
+    #[test]
+    fn every_command_an_agent_calls_is_a_known_word() {
+        let tools = include_str!("../../../proto/native-tools.json");
+        let unknown: Vec<&str> = tools
+            .split("\"cli\": [")
+            .skip(1)
+            .filter_map(|rest| rest.split('"').nth(1))
+            .filter(|first| !OB_WORDS.contains(first))
+            .collect();
+
+        assert_eq!(unknown, Vec::<&str>::new());
     }
 }

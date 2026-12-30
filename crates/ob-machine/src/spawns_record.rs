@@ -83,7 +83,12 @@ pub fn record(
         lost,
         rows,
     };
-    append(&history_dir(meta), SPAWNS_KEY, &line, USAGE_MAX_BYTES)
+    let dir = history_dir(meta);
+    std::fs::create_dir_all(&dir)?;
+    // many processes write here, and a trim rewrites the file
+    let lock = std::fs::File::create(dir.join("@spawns.lock"))?;
+    lock.lock()?;
+    append(&dir, SPAWNS_KEY, &line, USAGE_MAX_BYTES)
 }
 
 /// At the end of an overbridge process: its spawn sites, where the kernel's events are refused.

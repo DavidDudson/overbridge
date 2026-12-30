@@ -1,6 +1,6 @@
 //! The kernel's process events: the netlink proc connector (`cn_proc`). Linux only; [`parse`] is pure.
 
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use rustix::io::Errno;
 use rustix::net::netlink::{CONNECTOR, SocketAddrNetlink};
@@ -91,8 +91,10 @@ pub enum Received {
     Event(Event),
     /// The kernel dropped events because they were not read in time.
     Lost,
-    /// Nothing within the wait, or a message that is not one of ours.
+    /// Nothing within the wait.
     Idle,
+    /// A message that is not one of ours.
+    Ignored,
 }
 
 #[derive(Debug)]
@@ -120,14 +122,15 @@ impl Connector {
         let connector = Self(socket);
 
         // events of other subscribers may arrive before the answer
-        for _ in 0..1024 {
+        let asked = Instant::now();
+        while asked.elapsed() < wait {
             match connector.receive()? {
                 Received::Event(Event::Ack { error: 0 }) => return Ok(connector),
                 Received::Event(Event::Ack { error }) => {
                     let code = i32::try_from(error).unwrap_or_default();
                     return Err(std::io::Error::from_raw_os_error(code));
                 }
-                Received::Event(_) | Received::Lost => {}
+                Received::Event(_) | Received::Lost | Received::Ignored => {}
                 Received::Idle => break,
             }
         }
@@ -143,7 +146,7 @@ impl Connector {
             Ok((length, _)) => Ok(buffer
                 .get(..length)
                 .and_then(parse)
-                .map_or(Received::Idle, Received::Event)),
+                .map_or(Received::Ignored, Received::Event)),
             Err(Errno::NOBUFS) => Ok(Received::Lost),
             Err(Errno::AGAIN | Errno::INTR) => Ok(Received::Idle),
             Err(error) => Err(error.into()),

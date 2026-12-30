@@ -32,6 +32,10 @@ fn spawn(program: &str, dir: &Path, args: &[&str]) -> Said {
     let mut command = Command::new(program);
 
     command.args(args).current_dir(dir);
+    // `gh` is counted with its outcome, by the caller
+    if program != "gh" {
+        ob_meter::count_spawn(program, args);
+    }
 
     let Ok(done) = ob_spawn::run(&mut command, &[], LIMIT, Group::Shared) else {
         return failed(format!("{program} could not start"));

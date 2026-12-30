@@ -14,9 +14,23 @@ use ob_machine::spawns_record::{Source, fallback_marker, flush_sites, record};
 const STOP_CHECK: Duration = Duration::from_millis(500);
 const EVERY: Duration = Duration::from_secs(60);
 
-/// Dropping it closes the channel, which stops the thread.
+/// Dropping it stops the thread and waits for its last record.
 #[derive(Debug)]
-pub struct Watch(#[expect(dead_code, reason = "held for its drop")] Sender<()>);
+pub struct Watch {
+    stop: Option<Sender<()>>,
+    thread: Option<thread::JoinHandle<()>>,
+}
+
+impl Drop for Watch {
+    fn drop(&mut self) {
+        drop(self.stop.take());
+        if let Some(thread) = self.thread.take()
+            && thread.join().is_err()
+        {
+            tracing::warn!("the process spawn count ended early");
+        }
+    }
+}
 
 fn stopped(stop: &Receiver<()>) -> bool {
     matches!(stop.try_recv(), Err(TryRecvError::Disconnected))
@@ -42,6 +56,7 @@ fn sites(meta: &Path, stop: &Receiver<()>) {
     while matches!(stop.recv_timeout(EVERY), Err(RecvTimeoutError::Timeout)) {
         warn(flush_sites(meta, now_ms()));
     }
+    warn(flush_sites(meta, now_ms()));
 }
 
 #[cfg(target_os = "linux")]
@@ -73,24 +88,25 @@ mod kernel {
         let mut tracker = Tracker::default();
         let mut lost: u64 = 0;
         let mut since = Instant::now();
-        while !stopped(stop) {
+        loop {
+            let mut ended = stopped(stop);
             match connector.receive() {
                 Ok(Received::Event(Event::Fork { parent, child })) => {
                     tracker.fork(parent, child, &seen);
                 }
                 Ok(Received::Event(Event::Exec { pid })) => tracker.exec(pid, &seen),
                 Ok(Received::Event(Event::Exit { pid })) => tracker.exit(pid),
-                Ok(Received::Event(Event::Ack { .. }) | Received::Idle) => {}
+                Ok(Received::Event(Event::Ack { .. }) | Received::Idle | Received::Ignored) => {}
                 Ok(Received::Lost) => {
                     lost = lost.saturating_add(1);
                     tracker.forget();
                 }
                 Err(err) => {
                     tracing::warn!(error = %err, "the process events ended");
-                    return;
+                    ended = true;
                 }
             }
-            if since.elapsed() >= EVERY {
+            if ended || since.elapsed() >= EVERY {
                 since = Instant::now();
                 // the kernel saw obd's own spawns already
                 drop(ob_meter::spawns::drain_sites());
@@ -102,6 +118,9 @@ mod kernel {
                     &tracker.drain(),
                 ));
                 lost = 0;
+            }
+            if ended {
+                return;
             }
         }
     }
@@ -126,10 +145,13 @@ fn run(meta: &Path, stop: &Receiver<()>) {
 #[must_use]
 pub fn start(meta: PathBuf) -> Option<Watch> {
     let (sender, stop) = channel();
-    thread::Builder::new()
+    let thread = thread::Builder::new()
         .name("spawns".to_owned())
         .spawn(move || run(&meta, &stop))
         .inspect_err(|err| tracing::warn!(error = %err, "could not count process spawns"))
         .ok()?;
-    Some(Watch(sender))
+    Some(Watch {
+        stop: Some(sender),
+        thread: Some(thread),
+    })
 }
