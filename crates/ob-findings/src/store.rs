@@ -12,7 +12,7 @@ use crate::failure::Failure;
 use crate::fields::Object;
 use crate::record::Finding;
 
-const KINDS: [&str; 3] = ["finding", "disposition", "finding-link"];
+const KINDS: [&str; 4] = ["finding", "disposition", "finding-link", "finding-triage"];
 
 /// Every UTF-16 unit outside `[\w@.-]` becomes `_`.
 fn safe(ws: &str) -> String {

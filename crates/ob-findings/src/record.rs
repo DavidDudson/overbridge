@@ -1,4 +1,4 @@
-//! The three kinds of line in a findings file; the key order is part of the format.
+//! The kinds of line in a findings file; the key order is part of the format.
 
 use serde::Serialize;
 
@@ -54,6 +54,17 @@ pub(crate) struct Disposition {
     /// The commit that fixed an actioned finding.
     #[serde(rename = "fixSha", skip_serializing_if = "Option::is_none")]
     pub(crate) fix_sha: Option<String>,
+}
+
+/// What the agent makes of a finding, named by id or thread id.
+#[derive(Debug, Serialize)]
+pub(crate) struct Triage {
+    pub(crate) kind: &'static str,
+    pub(crate) at: u64,
+    pub(crate) ws: String,
+    pub(crate) id: String,
+    pub(crate) category: &'static str,
+    pub(crate) recommend: &'static str,
 }
 
 /// The agent says these findings are one issue.

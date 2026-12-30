@@ -794,7 +794,7 @@ pub struct TaskCounts {
 /// A commit range's `from` that means where its `to` left the default branch.
 pub const COMMITS_FROM_DEFAULT: &str = "default";
 
-/// How many panel findings of a workspace are undecided or decided.
+/// How many review findings of a workspace are undecided or decided.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct FeedbackCounts {
     pub open: u64,
@@ -809,7 +809,29 @@ wire_enum! {
     }
 }
 
-/// One finding of a review panel run.
+wire_enum! {
+    FeedbackCategory {
+        Bug => "bug",
+        Security => "security",
+        Design => "design",
+        Test => "test",
+        Docs => "docs",
+        Style => "style",
+        Question => "question",
+        Other => "other",
+    }
+}
+
+wire_enum! {
+    FeedbackRecommend {
+        Fix => "fix",
+        Reply => "reply",
+        Decline => "decline",
+        Ask => "ask",
+    }
+}
+
+/// One review finding: a panel's, a bot's or a person's.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct FeedbackItem {
     pub id: String,
@@ -822,6 +844,10 @@ pub struct FeedbackItem {
     pub summary: String,
     /// The reviewer's full text: the problem and what to do about it.
     pub detail: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub category: Option<FeedbackCategory>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub recommend: Option<FeedbackRecommend>,
     /// The repo folder; absent when none is known.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub repo: Option<String>,
@@ -837,7 +863,7 @@ pub struct FeedbackItem {
     pub reason: Option<String>,
 }
 
-/// `GET /view/feedback/<ws>`: the findings of every panel run, oldest first.
+/// `GET /view/feedback/<ws>`: every review finding, oldest first.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Feedback {
     pub ws: String,
