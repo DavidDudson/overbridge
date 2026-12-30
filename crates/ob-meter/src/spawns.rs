@@ -3,7 +3,7 @@
 //! Pure: the daemon feeds [`Tracker`] from the kernel's process events, and where the kernel refuses them each
 //! overbridge process counts its own spawn sites.
 //!
-//! Nothing here keeps an argument: a word is stored only when it is in [`WORDS`].
+//! Nothing here keeps an argument: a word is stored only when it is in `WORDS`.
 
 use std::collections::{BTreeMap, HashMap};
 use std::ffi::OsStr;
@@ -274,7 +274,7 @@ impl Tally {
         *count = count.saturating_add(1);
     }
 
-    /// The counts since the last drain, largest first, at most [`MAX_ROWS`] plus one folded row per bucket.
+    /// The counts since the last drain, largest first, at most `MAX_ROWS` plus one folded row per bucket.
     pub fn drain(&mut self) -> Vec<(Key, u64)> {
         let mut rows: Vec<(Key, u64)> = std::mem::take(&mut self.0).into_iter().collect();
         rows.sort_by(|left, right| right.1.cmp(&left.1).then_with(|| left.0.cmp(&right.0)));
