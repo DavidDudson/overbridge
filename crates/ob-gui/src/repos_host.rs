@@ -27,6 +27,10 @@ pub(super) fn stale(shell: &Shell, key: &ViewKey, cx: &Context<'_, Shell>) -> bo
         return false;
     }
     read_checkout(shell, cx);
+    // the Settings switcher lists the repos too
+    if shell.open_tab() == Some(Tab::Settings) {
+        shell.read_view(ViewKey::Repos, cx);
+    }
     shell.reread_open(Tab::Repos, cx)
 }
 

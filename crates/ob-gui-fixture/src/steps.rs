@@ -182,7 +182,8 @@ fn field(value: &Value, key: &str) -> Value {
     value.get(key).cloned().unwrap_or_default()
 }
 
-/// Each change becomes the app's value, and a reset key goes back to a default the stub does not know.
+/// Each change becomes the app's value, and a reset key goes back to a default the stub does not know. A repo's
+/// change writes or removes its override.
 fn saved(table: &Table, args: &Value) -> Changes {
     let path = "/view/settings";
     let changes: Vec<Value> = args
@@ -193,9 +194,12 @@ fn saved(table: &Table, args: &Value) -> Changes {
     let Some(mut read) = view(table, path) else {
         return Vec::new();
     };
+    let (overrides, global): (Vec<_>, Vec<_>) = changes
+        .iter()
+        .partition(|change| change.get("repo").is_some());
     let settings = read.get_mut("settings").and_then(Value::as_array_mut);
     for (setting, change) in settings.into_iter().flatten().filter_map(|setting| {
-        changes
+        global
             .iter()
             .find(|change| change.get("key") == setting.get("key"))
             .map(|change| (setting, change))
@@ -204,6 +208,12 @@ fn saved(table: &Table, args: &Value) -> Changes {
         let source = if value.is_null() { "default" } else { "app" };
         set(setting, "value", value.to_string().into());
         set(setting, "source", source.into());
+    }
+    let repos = read.get_mut("repos").and_then(Value::as_array_mut);
+    if let Some(repos) = repos {
+        for change in overrides {
+            overridden(repos, change);
+        }
     }
 
     let dropped: Vec<&Value> = changes
@@ -216,6 +226,24 @@ fn saved(table: &Table, args: &Value) -> Changes {
     }
 
     vec![(path.to_owned(), read)]
+}
+
+fn overridden(repos: &mut Vec<Value>, change: &Value) {
+    let name = field(change, "repo");
+    if !repos.iter().any(|repo| repo.get("name") == Some(&name)) {
+        repos.push(json!({"name": name, "settings": []}));
+    }
+    let settings = repos
+        .iter_mut()
+        .filter(|repo| repo.get("name") == Some(&name))
+        .filter_map(|repo| repo.get_mut("settings").and_then(Value::as_array_mut));
+
+    for held in settings {
+        held.retain(|setting| setting.get("key") != change.get("key"));
+        held.extend(change.get("value").map(|value| {
+            json!({"key": field(change, "key"), "value": value.to_string(), "source": "app", "perRepo": true, "restart": false})
+        }));
+    }
 }
 
 fn paused(table: &Table, args: &Value, pause: bool) -> Changes {
@@ -478,6 +506,7 @@ mod tests {
             Some("diff") => parse::<DiffView>(body),
             Some("held") => parse::<ob_proto::gui::HeldReview>(body),
             Some("pr-threads") => parse::<PrThreads>(body),
+            Some("settings") => parse::<ob_proto::gui::ConfigSettings>(body),
             _ => Err(serde::de::Error::custom("no model for this path")),
         }
     }
@@ -577,6 +606,39 @@ mod tests {
         let replaced = apply(&mut table, On::Action("pending-comment"), &args);
 
         assert_eq!(replaced, ["/view/pr-threads"]);
+    }
+
+    #[test]
+    fn a_repo_save_and_reset_stay_under_that_repo() {
+        let mut table = data::table(Scenario::Demo);
+        let key = "check-queue.heavy-max-parallel";
+        let save = |table: &mut Table, change: Value| {
+            let changes = json!([change]).to_string();
+            apply(
+                table,
+                On::Action("settings-save"),
+                &json!({"changes": changes}),
+            )
+        };
+        let heavy = |table: &Table| {
+            let view: Value = serde_json::from_str(&table["/view/settings"].body).expect("json");
+            let held = view["repos"][0]["settings"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .find(|setting| setting["key"] == key)
+                .map(|setting| setting["value"].clone());
+            (held, view["settings"].clone())
+        };
+        let (_, every) = heavy(&table);
+
+        save(&mut table, json!({"key": key, "repo": "api", "value": 4}));
+        let saved = heavy(&table);
+        save(&mut table, json!({"key": key, "repo": "api"}));
+        let reset = heavy(&table);
+
+        assert_eq!(saved, (Some(json!("4")), every.clone()));
+        assert_eq!(reset, (None, every));
     }
 
     #[test]

@@ -140,7 +140,8 @@ fn artifacts_place(name: &str) -> Option<String> {
 }
 
 /// Drops control characters, line and paragraph separators, and invisible format characters that flip direction or hide text.
-pub(crate) fn plain(text: &str) -> String {
+#[must_use]
+pub fn plain(text: &str) -> String {
     text.chars().filter(|ch| !is_hidden(*ch)).collect()
 }
 
