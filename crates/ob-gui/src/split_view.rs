@@ -13,12 +13,11 @@ use super::{
     Overlay, PAD, Shell, artifacts_host, browser_host, changes_host, docked_host, feedback_host,
     findings_host, inbox_host, view_mode_host,
 };
-use crate::controls::button::{Button, Variant};
+use crate::controls::button::Button;
 use crate::controls::icon_button::IconButton;
 use crate::diff_column::{Placement, Width};
 use crate::layout::Shows;
 use crate::lines_view;
-use crate::lucide::Lucide;
 use crate::overlays::context_menu::{Dropped, Entry, Item};
 use crate::sides::{Content, Side, Sides};
 use crate::top_state::TurnsKeys;
@@ -325,15 +324,14 @@ fn click_side(shell: &mut Shell, side: Side, window: &mut Window, cx: &mut Conte
         .into_iter()
         .map(|content| {
             let weak = cx.weak_entity();
-            let mark = if content == shown { "✓ " } else { "" };
-            Entry::Item(Item::new(format!("{mark}{}", content.label())).on_press(
-                content.control(),
-                move |window, cx| {
-                    let _gone = weak.update(cx, |shell, cx| {
-                        pick_content(shell, side, content, window, cx);
-                    });
-                },
-            ))
+            let item = Item::new(content.label())
+                .checked(content == shown)
+                .icon(content.icon());
+            Entry::Item(item.on_press(content.control(), move |window, cx| {
+                let _gone = weak.update(cx, |shell, cx| {
+                    pick_content(shell, side, content, window, cx);
+                });
+            }))
         })
         .collect();
     let menu = Dropped::open(&entries, &shell.theme, window, cx, |shell, cx| {
@@ -344,7 +342,7 @@ fn click_side(shell: &mut Shell, side: Side, window: &mut Window, cx: &mut Conte
     cx.notify();
 }
 
-/// The header button that names a side's content and changes it.
+/// The header button that shows a side's content and changes it.
 pub(super) fn side_picker(shell: &Shell, side: Side, cx: &Context<'_, Shell>) -> AnyElement {
     let (id, menu_id) = match side {
         Side::Left => ("side-left", "side-left-picker"),
@@ -354,32 +352,14 @@ pub(super) fn side_picker(shell: &Shell, side: Side, cx: &Context<'_, Shell>) ->
     let press = move |_: &ClickEvent, window: &mut Window, cx: &mut App| {
         let _gone = weak.update(cx, |shell, cx| click_side(shell, side, window, cx));
     };
-    // The agent heading names itself, and needs the width for its chips.
-    let button = match shell.diff_column.sides.of(side) {
-        Content::Claude => IconButton::new(
-            id,
-            Lucide::ChevronDown,
-            "Change what this side shows",
-            &shell.theme,
-        )
-        .on_press(SPLIT_CONTENT, press)
-        .into_any_element(),
-        content @ (Content::Diff
-        | Content::Browser
-        | Content::Shell
-        | Content::Editor
-        | Content::Turns
-        | Content::Artifacts
-        | Content::Findings
-        | Content::Inbox
-        | Content::Tasks
-        | Content::KeyChanges
-        | Content::Feedback) => Button::new(id, content.label(), &shell.theme)
-            .variant(Variant::Ghost)
-            .icon(Lucide::ChevronDown)
-            .on_press(SPLIT_CONTENT, press)
-            .into_any_element(),
-    };
+    let content = shell.diff_column.sides.of(side);
+    let button = IconButton::new(
+        id,
+        content.icon(),
+        format!("{}: change what this side shows", content.label()),
+        &shell.theme,
+    )
+    .on_press(SPLIT_CONTENT, press);
     let pressed = cx.weak_entity();
     let open = shell
         .more

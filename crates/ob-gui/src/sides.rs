@@ -7,6 +7,8 @@ use ob_gui_api::control_ids::{
 };
 use serde::{Deserialize, Serialize};
 
+use crate::lucide::Lucide;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub(crate) enum Content {
@@ -56,6 +58,24 @@ impl Content {
         Self::Feedback,
         Self::KeyChanges,
     ];
+
+    /// What shows for the content where there is no room to name it, one of its own each.
+    pub(crate) const fn icon(self) -> Lucide {
+        match self {
+            Self::Claude => Lucide::Asterisk,
+            Self::Diff => Lucide::FileDiff,
+            Self::Browser => Lucide::Globe,
+            Self::Shell => Lucide::Terminal,
+            Self::Editor => Lucide::Pencil,
+            Self::Turns => Lucide::History,
+            Self::Artifacts => Lucide::Artifacts,
+            Self::Findings => Lucide::Search,
+            Self::Inbox => Lucide::Inbox,
+            Self::Tasks => Lucide::ListChecks,
+            Self::Feedback => Lucide::MessageSquare,
+            Self::KeyChanges => Lucide::Target,
+        }
+    }
 
     pub(crate) const fn label(self) -> &'static str {
         match self {
@@ -321,6 +341,18 @@ mod tests {
             right,
             under: None,
         }
+    }
+
+    #[test]
+    fn no_two_contents_share_an_icon() {
+        let shared: Vec<(Content, Content)> = Content::ALL
+            .iter()
+            .enumerate()
+            .flat_map(|(at, &one)| Content::ALL[at + 1..].iter().map(move |&other| (one, other)))
+            .filter(|(one, other)| one.icon() == other.icon())
+            .collect();
+
+        assert_eq!(shared, []);
     }
 
     #[test]
