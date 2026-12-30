@@ -18,6 +18,7 @@
       ["1-9", "Answer the orchestrator's question"],
       ["Ctrl-Space", "Prefix for top button keys"],
       ["Ctrl-Space b", "Show or hide the browser"],
+      ["esc", "Take the browser back from the agent, with its page focused"],
       ["Ctrl-Space s", "Collapse or expand the sidebar"],
       ["Ctrl-Space .", "Open the More menu"],
       ["Ctrl-Space 1-9", "Start or stop an app"],

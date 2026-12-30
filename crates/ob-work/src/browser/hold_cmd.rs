@@ -63,7 +63,9 @@ pub(crate) fn hold(args: &[&str], io: &mut Io<'_>) -> Exit {
         return say(io, "the browser did not start with its debugging pipe");
     };
 
-    serve(&listener, output, input, &Hub::new(pid));
+    let hub = Hub::new(pid).remembering(socket.with_extension("stop"));
+
+    serve(&listener, output, input, &hub);
     std::fs::remove_file(socket).unwrap_or_default();
 
     Exit::Code(0)
