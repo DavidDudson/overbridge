@@ -1,6 +1,8 @@
-//! Keep the tracker in step with what workspaces claim: a claimed issue is assigned to the user, and its board Status
-//! follows the claim and its PRs. Only a change of stage writes, so a Status a person sets by hand stands.
+//! Keep the tracker in step with what workspaces claim: a claimed item is assigned to the user, and its status (on
+//! GitHub, the board's) follows the claim and its PRs. Only a change of stage writes, so a status a person sets by hand
+//! stands.
 
+use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::path::Path;
 
@@ -11,7 +13,7 @@ use ob_cli::{Env, GitCli};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use super::pm::{Edit, Proc, Provider, Settings, set_status};
+use super::pm::{Edit, JiraSync, Proc, Provider, Rest, RouteFile, Settings, set_status};
 
 /// How long a claim whose write failed waits before the next try.
 const RETRY_MS: u64 = 60 * 60 * 1000;
@@ -34,6 +36,25 @@ impl Stage {
             Self::Done => "done",
         }
     }
+}
+
+/// The statuses of the stages after the one named `option`: a ticket there is past it. `todo` is a move back from
+/// in progress, so it leaves a ticket at any later stage where it is.
+fn later_than<'board>(board: &'board Value, option: &str) -> Vec<&'board str> {
+    let name = |key: &str| board.get(key).and_then(Value::as_str);
+    let option = if name("todo") == Some(option) {
+        name(Stage::InProgress.key()).unwrap_or(option)
+    } else {
+        option
+    };
+
+    [Stage::InProgress, Stage::InReview, Stage::Done]
+        .iter()
+        .map(|stage| board.get(stage.key()).and_then(Value::as_str))
+        .skip_while(|stage| *stage != Some(option))
+        .skip(1)
+        .flatten()
+        .collect()
 }
 
 /// The stage the claim's PR facts show; none when they cannot say, which leaves the Status alone.
@@ -74,6 +95,7 @@ struct Claim {
 struct Wanted {
     claim: Claim,
     id: String,
+    jira: bool,
     assign: bool,
     /// The resolved `sync.status` block.
     board: Option<Value>,
@@ -87,7 +109,8 @@ struct Wanted {
 struct Entry {
     claim: Claim,
     id: String,
-    /// The issue's `owner/name`.
+    jira: bool,
+    /// The issue's `owner/name`, or the Jira server.
     slug: Option<String>,
     board: Option<Value>,
     /// Whether overbridge added the assignee, so may take it off; none until assignment was tried.
@@ -264,6 +287,7 @@ fn waiting(entry: &Entry, now_ms: u64) -> bool {
 /// The entry of a claim that asks for writes, brought up to date.
 fn update(mut entry: Entry, item: &Wanted, now_ms: u64, effects: &mut impl Effects) -> Entry {
     entry.id.clone_from(&item.id);
+    entry.jira = item.jira;
     entry.board.clone_from(&item.board);
     entry.assigned = entry.assigned.filter(|_| item.assign);
     // a PR once recorded stays one: a release after it is not "without a PR"
@@ -352,10 +376,11 @@ fn wanted(env: &Env, claim: Claim, top: Option<&Value>) -> Option<Wanted> {
         stage: stage_of(top, &claim.repo, &claim.branch, claim.pr),
         claim,
         id,
+        jira: block.get("name").and_then(Value::as_str) == Some("jira"),
     })
 }
 
-/// The real writes: `gh` in the claim's worktree, or at the root once that is gone.
+/// The real writes: `gh` in the claim's worktree (or at the root once that is gone), or the Jira REST API.
 struct Gh<'run> {
     env: &'run Env,
     log: Log,
@@ -403,11 +428,64 @@ impl Gh<'_> {
             .and_then(|settings| Provider::new(settings, &proc).map_err(|refusal| refusal.0))
             .and_then(|provider| work(&provider, &proc));
 
+        self.settle(entry, action, answer, done)
+    }
+
+    /// Run `work` on the Jira server of jira-cli's config, and log how it went.
+    fn jira<Out>(
+        &mut self,
+        entry: &Entry,
+        action: &'static str,
+        work: impl FnOnce(&JiraSync<'_>, &str) -> Result<Out, String>,
+        done: impl FnOnce(&Out) -> Option<String>,
+    ) -> Option<Out> {
+        let answer = Rest::load(&|key: &str| std::env::var(key).ok()).and_then(|rest| {
+            if entry
+                .slug
+                .as_ref()
+                .is_some_and(|held| held != rest.server())
+            {
+                return Err(
+                    "jira: jira-cli now points at another server than this claim's".to_owned(),
+                );
+            }
+            let routes = RouteFile {
+                path: self.env.meta().join("jira-transitions.json"),
+                server: rest.server().to_owned(),
+                failed: RefCell::default(),
+            };
+            let out = work(
+                &JiraSync {
+                    api: &rest,
+                    routes: &routes,
+                },
+                rest.server(),
+            );
+
+            if let Some(why) = routes.failed.take() {
+                Self::note(entry, Note::idle(("tracker", "routes"), &why), &self.log);
+            }
+
+            out
+        });
+
+        self.settle(entry, action, answer, done)
+    }
+
+    /// Log a write or its failure, and keep what the GitHub cache must drop.
+    fn settle<Out>(
+        &mut self,
+        entry: &Entry,
+        action: &'static str,
+        answer: Result<Out, String>,
+        done: impl FnOnce(&Out) -> Option<String>,
+    ) -> Option<Out> {
         match answer {
             Ok(out) => {
                 if let Some(reason) = done(&out) {
                     Self::note(entry, Note::done(("tracker", action), &reason), &self.log);
-                    self.written.extend(entry.slug.clone().map(|repo| Written {
+                    let github = entry.slug.clone().filter(|_| !entry.jira);
+                    self.written.extend(github.map(|repo| Written {
                         repo,
                         number: entry.id.clone(),
                     }));
@@ -424,6 +502,10 @@ impl Gh<'_> {
 
 impl Effects for Gh<'_> {
     fn slug(&mut self, entry: &Entry) -> Option<String> {
+        if entry.jira {
+            return self.jira(entry, "read", |_, server| Ok(server.to_owned()), |_| None);
+        }
+
         self.with(
             entry,
             "read",
@@ -433,6 +515,11 @@ impl Effects for Gh<'_> {
     }
 
     fn assign(&mut self, entry: &Entry) -> Option<bool> {
+        let claimed = |added: &bool| added.then(|| "a workspace claimed it".to_owned());
+
+        if entry.jira {
+            return self.jira(entry, "assign", |jira, _| jira.assign(&entry.id), claimed);
+        }
         let meta = self.env.meta();
         let now = i64::try_from(self.now_ms).unwrap_or(i64::MAX);
 
@@ -455,11 +542,15 @@ impl Effects for Gh<'_> {
                     .assign_issue(&entry.id, &login)
                     .map_err(|refusal| refusal.0)
             },
-            |added| added.then(|| "a workspace claimed it".to_owned()),
+            claimed,
         )
     }
 
     fn open(&mut self, entry: &Entry) -> Option<bool> {
+        if entry.jira {
+            return self.jira(entry, "read", |jira, _| jira.is_open(&entry.id), |_| None);
+        }
+
         self.with(
             entry,
             "read",
@@ -469,6 +560,16 @@ impl Effects for Gh<'_> {
     }
 
     fn unassign(&mut self, entry: &Entry) -> Option<()> {
+        let released = |(): &()| Some("released without a PR".to_owned());
+
+        if entry.jira {
+            return self.jira(
+                entry,
+                "unassign",
+                |jira, _| jira.unassign(&entry.id),
+                released,
+            );
+        }
         let edit = Edit {
             remove_assignees: vec!["@me".to_owned()],
             ..Edit::default()
@@ -482,13 +583,26 @@ impl Effects for Gh<'_> {
                     .edit_item(&entry.id, &edit)
                     .map_err(|refusal| refusal.0)
             },
-            |()| Some("released without a PR".to_owned()),
+            released,
         )
     }
 
     fn status(&mut self, entry: &Entry, option: &str) -> Option<()> {
-        let board = entry.board.as_ref()?.get("project")?.as_str()?.to_owned();
         let reason = format!("set the status to {option}");
+
+        if entry.jira {
+            let later = later_than(entry.board.as_ref()?, option);
+
+            return self
+                .jira(
+                    entry,
+                    "status",
+                    |jira, _| jira.move_to(&entry.id, option, &later),
+                    |moved| moved.then_some(reason),
+                )
+                .map(drop);
+        }
+        let board = entry.board.as_ref()?.get("project")?.as_str()?.to_owned();
 
         self.with(
             entry,
@@ -601,6 +715,7 @@ mod tests {
         Wanted {
             claim: claim(pr),
             id: "7".into(),
+            jira: false,
             assign: true,
             board: Some(
                 json!({"project": "acme/1", "todo": "Todo", "inProgress": "Doing", "inReview": "Review"}),
@@ -648,6 +763,17 @@ mod tests {
         run(steps, &mut effects);
 
         assert_eq!(effects.calls, calls);
+    }
+
+    #[rstest]
+    #[case::in_progress("Doing", &["Review", "Shipped"])]
+    #[case::back_to_todo("Todo", &["Review", "Shipped"])]
+    #[case::done("Shipped", &[])]
+    fn a_ticket_at_a_later_stage_is_past_the_move(#[case] option: &str, #[case] later: &[&str]) {
+        let board =
+            json!({"todo": "Todo", "inProgress": "Doing", "inReview": "Review", "done": "Shipped"});
+
+        assert_eq!(later_than(&board, option), later);
     }
 
     #[test]

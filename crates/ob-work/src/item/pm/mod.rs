@@ -14,12 +14,16 @@ use serde_json::{Value, json};
 
 mod board;
 mod facts;
+mod jira_rest;
+mod jira_sync;
 mod lifecycle;
 mod write;
 pub use facts::ItemFacts;
 pub(crate) use facts::facts;
 
 pub(super) use board::set_status;
+pub(super) use jira_rest::{Rest, RouteFile};
+pub(super) use jira_sync::JiraSync;
 pub(super) use lifecycle::{
     add_comment, close_item, comment_item, find_by_body, is_done, parent_of, reopen_item,
 };

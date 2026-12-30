@@ -21,10 +21,10 @@ project-management:
   # worklist-jql: "sprint in openSprints()"   # Jira only: narrows the @work list; default: open sprint or in progress; "" lists all
   # worklist-project: DavidDudson/2      # GitHub only: list this Projects v2 board (owner/number) in @work, not just issues assigned to you
   # worklist-statuses: [Backlog, Ready]  # with worklist-project: Status values to list; default: all but Done
-  # sync:                                # GitHub only, written by obd; default: nothing is written
-  #   assign: true                       # assign a claimed open issue to you
-  #   status:                            # a Projects board Status that follows the workspace
-  #     project: acme/3
+  # sync:                                # written by obd; default: nothing is written
+  #   assign: true                       # assign a claimed open item to you
+  #   status:                            # the status that follows the workspace
+  #     project: acme/3                  # GitHub only, required there: the Projects board; leave it out for Jira
   #     todo: Todo                       # released with no PR
   #     in-progress: In Progress
   #     in-review: In Review
