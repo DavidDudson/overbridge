@@ -39,7 +39,7 @@ pub(super) mod comments_view;
 #[derive(Default)]
 pub(super) struct ArtifactsHost {
     model: Model,
-    comments: Comments,
+    pub(super) comments: Comments,
     /// What the artifacts side replaced, to put back when it closes.
     replaced: Option<Content>,
     scroll: ScrollHandle,

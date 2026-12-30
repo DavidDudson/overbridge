@@ -19,6 +19,7 @@ mod risks;
 mod state;
 mod threads;
 mod trail;
+mod viewing;
 mod wrap;
 
 pub use code_ref::{CodeRef, CommitRange, Missed};
@@ -30,14 +31,15 @@ pub use list::{ListRow, PrHead, RepoSection, head_parts, list_rows, repo_of};
 pub use marks::{Mark, gutter, minimap};
 pub use ob_action::{FindingSeverity, HeldMark, HunkIndex};
 pub use ob_diffview::{
-    Chunk, ChunkKind, ChunkNote, SHIP_PROMPT, change_request, chunks_of, flat_line, risk_of,
+    Chunk, ChunkKind, ChunkNote, SHIP_PROMPT, Seen, Viewed, change_request, chunks_of, flat_line,
+    risk_of, seen_of,
 };
 pub use patch::{PatchAction, PatchRefusal, hunk_patch};
 pub use prefs::DiffPrefs;
 pub use review::{Outbound, ReviewList, ThawError, notes_in};
 pub use review_pane::{BodyLine, ChunkView, Effect, LineKind, ListLine, ReviewPane, ReviewView};
 pub use risks::Risks;
-pub use state::{DiffState, Move};
-pub use threads::{Thread, Threads};
+pub use state::{DiffState, Move, PrLines};
+pub use threads::{Thread, Threads, pending_only};
 pub use trail::Trail;
 pub use wrap::{Columns, TAB_COLUMNS, finding_text, line_breaks, line_count, risk_text, why_text};

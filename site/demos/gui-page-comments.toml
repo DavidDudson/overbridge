@@ -1,0 +1,7 @@
+description = "The overbridge window on sample data. A click on a button of the page beside the agent takes a comment, the comment is sent, and it turns Done once the page changes."
+width = 1280
+height = 720
+video = "gui-page-comments-462ff13d.mp4"
+video_sha256 = "462ff13d5dbd53447559f16f7e54072392b656624e8769eb9b3642d07966eca2"
+poster = "gui-page-comments-497483fb.png"
+poster_sha256 = "497483fbd62922eb61c815a3f42f8c0e5a11f532e5a24dd17494f51892535d6d"

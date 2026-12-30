@@ -312,6 +312,7 @@ fn handle(mut stream: UnixStream, shared: &Shared) {
     match (method, path) {
         ("GET", "/events") => follow(stream, shared),
         ("GET", "/v1/hello") => respond(&mut stream, 200, HELLO_BODY),
+        ("GET", "/view/config/screensaver") => respond(&mut stream, 200, "{}"),
         ("GET", _) => {
             let reply = served(&table, path).cloned().unwrap_or_else(|| Reply {
                 status: 404,

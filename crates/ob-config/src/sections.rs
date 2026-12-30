@@ -17,6 +17,7 @@ pub const SECTION_NAMES: &[&str] = &[
     "state",
     "gui-views",
     "gui-chat",
+    "screensaver",
     "stack",
     "sandbox",
     "armada",

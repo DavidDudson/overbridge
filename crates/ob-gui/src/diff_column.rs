@@ -78,18 +78,29 @@ impl DiffColumn {
         self.narrow = column.is_none();
         self.px = column.unwrap_or_default();
         if !self.narrow {
-            self.undock_tasks();
+            self.undock();
         }
     }
 
-    /// Only a window with one pane docks the tasks, and a saved layout may still have them docked.
-    fn undock_tasks(&mut self) {
-        if self.docked == Some(Docked::Tasks) {
-            self.docked = None;
-            self.sides = self.sides.with_tasks();
-            if let Some(side) = self.sides.side_of(Content::Tasks) {
-                self.reveal(side);
+    /// Only a window with one pane docks a panel, and a saved layout may still have one docked.
+    fn undock(&mut self) {
+        let Some(docked) = self.docked.take() else {
+            return;
+        };
+        let content = match docked {
+            Docked::Tasks => {
+                self.sides = self.sides.with_tasks();
+                Content::Tasks
             }
+            Docked::Inbox => {
+                if !self.sides.shows(Content::Inbox) {
+                    self.sides = self.sides.picked(self.sides.beside_agent(), Content::Inbox);
+                }
+                Content::Inbox
+            }
+        };
+        if let Some(side) = self.sides.side_of(content) {
+            self.reveal(side);
         }
     }
 

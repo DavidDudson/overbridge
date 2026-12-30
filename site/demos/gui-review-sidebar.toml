@@ -1,0 +1,7 @@
+description = "The overbridge window on sample data: the Reviews sidebar lists pull requests as cards in sections that fold, then your own under Yours."
+width = 1280
+height = 720
+video = "gui-review-sidebar-f5ece1dd.mp4"
+video_sha256 = "f5ece1dd9a5620d303db73e4dd34267cb37538cfee85bfeec17e71a694f63a9c"
+poster = "gui-review-sidebar-1e57d092.png"
+poster_sha256 = "1e57d0925b2395e719021306aa47abdc2230f11e0dd10a6d77ca30faadbef15b"

@@ -213,6 +213,11 @@ icebox:
 # agent:
 #   pr-open: ready-on-green
 
+# Turns on GitHub auto-merge for every PR you authored in the repo, once it is ready. Default false.
+# Root config.yml only.
+# agent:
+#   auto-merge: true
+
 # Decorators add badges, a sort and groups to the workspace cards, and with `lists` badges and
 # columns to the Tickets and Pull Requests lists: a command reads a list's rows as JSON on stdin and prints
 # { "<row key>": { "badges": [{ "text", "color" }], "sort": n, "group": "name", "fields": { "<column>": "text" } } }.

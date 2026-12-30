@@ -67,7 +67,7 @@ pub(crate) struct Pointer {
     pub(crate) server: Server,
 }
 
-fn menu(card: &Card, pointer: &Pointer) -> Vec<Entry> {
+pub(crate) fn menu(card: &Card, pointer: &Pointer) -> Vec<Entry> {
     let listed = pull_request(card).is_some_and(|(repo, number)| (pointer.listed)(repo, number));
     let mut entries = vec![Entry::Header(SharedString::from(card.ws.clone()))];
 
@@ -148,6 +148,8 @@ pub(crate) struct Head<'a> {
     pub(crate) count: usize,
     pub(crate) ringed: bool,
     pub(crate) badges: Vec<Badge>,
+    /// Ahead of the name, on a section that is not a workspace state.
+    pub(crate) icon: Option<PlateState>,
 }
 
 const ROW_PAD_X: f32 = 12.0;
@@ -212,7 +214,8 @@ pub(crate) fn head(head: &Head<'_>, theme: &Theme) -> gpui::Stateful<gpui::Div> 
     } else {
         Lucide::ChevronRight
     };
-    let tail = if head.open {
+    // a folded head with no badge to stand for its cards still counts them
+    let tail = if head.open || head.badges.is_empty() {
         div()
             .text_color(ink(theme, Token::InkMuted))
             .child(head.count.to_string())
@@ -243,6 +246,11 @@ pub(crate) fn head(head: &Head<'_>, theme: &Theme) -> gpui::Stateful<gpui::Div> 
                 .with_size(px(f32::from(size::ICON)))
                 .text_color(ink(theme, Token::InkMuted)),
         )
+        .children(head.icon.map(|plate| {
+            Icon::new(plate.icon())
+                .with_size(px(f32::from(size::ICON)))
+                .text_color(ink(theme, plate.ink()))
+        }))
         .child(
             div()
                 .flex_none()
@@ -311,6 +319,17 @@ pub(crate) struct View<'a> {
     pub(crate) leaving: &'a HashMap<String, Option<String>>,
 }
 
+fn caption_line(text: String, theme: &Theme) -> AnyElement {
+    div()
+        .flex_none()
+        .px(px(ROW_PAD_X))
+        .py(px(f32::from(space::S4)))
+        .typeset(text::CAPTION)
+        .text_color(ink(theme, Token::InkMuted))
+        .child(text)
+        .into_any_element()
+}
+
 pub(crate) fn list(
     workspaces: &Workspaces,
     restore: Option<&Restore>,
@@ -319,16 +338,7 @@ pub(crate) fn list(
     pointer: &Pointer,
 ) -> impl IntoElement {
     let keyboard = view.keyboard;
-    let caption = view.caption.clone().map(|text| {
-        div()
-            .flex_none()
-            .px(px(ROW_PAD_X))
-            .py(px(f32::from(space::S4)))
-            .typeset(text::CAPTION)
-            .text_color(ink(theme, Token::InkMuted))
-            .child(text)
-            .into_any_element()
-    });
+    let caption = view.caption.clone().map(|text| caption_line(text, theme));
     let rows: Vec<AnyElement> = workspaces
         .rows()
         .into_iter()
@@ -367,6 +377,7 @@ pub(crate) fn list(
                     open,
                     count,
                     ringed: selected && keyboard,
+                    icon: None,
                     badges: badges(
                         workspaces
                             .shown()
@@ -426,7 +437,7 @@ pub(crate) fn list(
         .children(rows)
 }
 
-fn card_row(
+pub(crate) fn card_row(
     card: &Card,
     (look, marks): (CardLook, Marks),
     peeked: bool,
