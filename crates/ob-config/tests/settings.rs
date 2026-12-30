@@ -194,14 +194,12 @@ fn a_map_with_dotted_names_is_one_entry_and_startup_keys_say_restart() -> Fallib
     let shown: Vec<_> = report
         .settings
         .iter()
+        .filter(|entry| !entry.key.starts_with("defaults.check-queue."))
         .map(|entry| (entry.key.as_str(), entry.value.to_string(), entry.restart))
         .collect();
 
     assert_eq!(
-        shown
-            .into_iter()
-            .filter(|(key, ..)| !key.starts_with("defaults.check-queue."))
-            .collect::<Vec<_>>(),
+        shown,
         [
             ("warm", r#"{"my.app":["make"]}"#.to_owned(), false),
             ("perf.live-export", "false".to_owned(), true),

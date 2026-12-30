@@ -237,8 +237,9 @@ impl Files<'_> {
             .filter_map(|name| {
                 let plain = format!("check-queue.{name}");
                 let key = format!("defaults.{plain}");
-                let value = defaults["checkQueue"]
-                    .get(camel(name))
+                let value = defaults
+                    .get("checkQueue")
+                    .and_then(|queue| queue.get(camel(name)))
                     .cloned()
                     .unwrap_or(Value::Null);
                 let listed = set
