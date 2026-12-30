@@ -48,10 +48,16 @@ struct Held {
 
 impl Held {
     fn set(&mut self, kind: PrListKind, cache: PrListCache) {
-        self.lists.insert(kind.name().to_owned(), cache);
+        let old = self.lists.insert(kind.name().to_owned(), cache);
         let Some(file) = &self.file else {
             return;
         };
+        // a first read has nothing to compare with, so it records nothing
+        if let (Some(old), Some(new), Some(meta)) =
+            (old, self.lists.get(kind.name()), file.parent())
+        {
+            crate::milestone_log::record(meta, kind, &old.rows, &new.rows);
+        }
         if let Err(err) = ob_fs::write_json(file, &self.lists) {
             tracing::warn!("prlist: could not store the restart state: {err}");
         }
@@ -144,6 +150,7 @@ impl PrListStore {
 pub(crate) fn publish(events: &Events, kind: PrListKind) {
     events.publish(&format!("prlist:{}", kind.name()));
     events.publish(&format!("prs:{}", kind.name()));
+    events.publish("milestones");
     if kind == PrListKind::Prs {
         events.publish("sidebar");
     }
@@ -174,6 +181,44 @@ mod tests {
         assert_eq!(
             (after.get(PrListKind::Reviews), after.get(PrListKind::Prs)),
             (Some(cache(7)), None)
+        );
+    }
+
+    #[test]
+    fn a_change_between_two_reads_is_logged_across_a_restart() {
+        let meta = tempfile::tempdir().unwrap();
+        std::fs::write(
+            meta.path().join("state.json"),
+            json!({"version": 1, "workspaces": {"w1": {"repos": {"app": {"branch": "feat/a"}}}}})
+                .to_string(),
+        )
+        .unwrap();
+        let row = |merged: bool| json!({"repo": "o/app", "number": 7, "title": "t", "url": "u", "branch": "feat/a", "merged": merged});
+        let list = |at: u64, merged: bool| PrListCache {
+            at,
+            rows: vec![row(merged)],
+            ..PrListCache::default()
+        };
+        let before = PrListStore::default();
+        before.open(meta.path());
+        before.put(PrListKind::Prs, list(1, false));
+
+        let after = PrListStore::default();
+        after.open(meta.path());
+        after.put(PrListKind::Prs, list(2, true));
+
+        let log: Value = serde_json::from_str(
+            &std::fs::read_to_string(meta.path().join("milestones.json")).unwrap(),
+        )
+        .unwrap();
+        let entry = &log["entries"][0];
+        assert_eq!(
+            (
+                &entry["kind"],
+                &entry["ws"],
+                log["entries"].as_array().map(Vec::len)
+            ),
+            (&json!("merged"), &json!("w1"), Some(1))
         );
     }
 

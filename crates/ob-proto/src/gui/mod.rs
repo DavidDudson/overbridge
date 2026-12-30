@@ -2731,6 +2731,42 @@ pub struct ArmadaSummary {
     pub rows: Vec<ArmadaSummaryRow>,
 }
 
+wire_enum! {
+    /// What a milestone says happened to a PR.
+    MilestoneKind {
+        Opened => "opened",
+        Merged => "merged",
+        Approved => "approved",
+        ReviewRequested => "review-requested",
+    }
+}
+
+/// One entry of the milestone log.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct Milestone {
+    /// When the server saw it, in milliseconds since the epoch.
+    pub at_ms: u64,
+    pub kind: MilestoneKind,
+    /// `owner/name`.
+    pub repo: String,
+    pub number: u64,
+    pub title: String,
+    pub url: String,
+    /// The workspace that claimed the PR's branch when it was seen.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ws: Option<String>,
+    /// Who approved, or whose PR asks for your review.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub by: Option<String>,
+}
+
+/// `GET /view/milestones`: the newest first.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Milestones {
+    pub entries: Vec<Milestone>,
+}
+
 /// `GET /view/armadas`: every armada, by name.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Armadas {

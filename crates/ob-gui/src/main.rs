@@ -71,6 +71,8 @@ mod local_checks_view;
 mod lucide;
 mod match_text;
 mod matches_panel;
+mod milestones;
+mod milestones_view;
 mod more_menu;
 mod needed;
 mod needed_view;

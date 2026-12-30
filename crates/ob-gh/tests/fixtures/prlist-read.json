@@ -257,6 +257,9 @@
       "branch": "feat/11",
       "base": "main",
       "reviewRequested": true,
+      "approvedBy": [
+        "alice"
+      ],
       "mergeable": "MERGEABLE",
       "head": "sha11",
       "headPushedAt": "2026-03-10T10:00:10Z",

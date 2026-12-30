@@ -270,6 +270,17 @@ pub(crate) fn open_row_of(node: &Value) -> Option<Value> {
         "reviewRequested",
         flag(!view.reviewer.review_requests.is_empty()),
     );
+    let approved: Vec<&str> = view
+        .reviewer
+        .latest_reviews
+        .iter()
+        .filter(|review| review.state.as_deref() == Some("APPROVED"))
+        .filter_map(|review| review.author.login.as_deref())
+        .collect();
+    put(
+        "approvedBy",
+        (!approved.is_empty()).then(|| json!(approved)),
+    );
     put("queued", flag(is_true(node, "isInMergeQueue")));
     put(
         "autoMerge",
@@ -333,6 +344,18 @@ mod tests {
 
     fn rabbit_comment() -> Value {
         json!({ "author": { "login": "coderabbitai", "__typename": "Bot" }, "body": LIMITED, "createdAt": "2026-12-18T09:10:00Z", "url": "c" })
+    }
+
+    #[test]
+    fn a_row_names_who_approved_it() {
+        let node = json!({"url": "u", "number": 7, "latestReviews": {"nodes": [
+            {"author": {"login": "bo"}, "state": "APPROVED"},
+            {"author": {"login": "cy"}, "state": "COMMENTED"},
+        ]}});
+
+        let row = open_row_of(&node).unwrap();
+
+        assert_eq!(row["approvedBy"], json!(["bo"]));
     }
 
     #[test]

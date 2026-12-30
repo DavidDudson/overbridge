@@ -120,6 +120,9 @@ fn every_input_builds_the_model_the_typescript_builder_made() -> Result<(), Stri
             "gui-finished-summary" => build(&input, &file, |index: finished::Input| {
                 finished::summary(&index)
             }),
+            "gui-milestones" => build(&input, &file, |log: ob_view::milestones::Log| {
+                ob_view::milestones::milestones(log)
+            }),
             "gui-inbox" => build(&input, &file, |index: inbox::Input| -> Inbox {
                 inbox(&index)
             }),

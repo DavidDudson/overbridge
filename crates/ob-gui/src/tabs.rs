@@ -322,6 +322,7 @@ impl Tabs {
             ViewKey::Sidebar
             | ViewKey::Departures
             | ViewKey::Armadas
+            | ViewKey::Milestones
             | ViewKey::Apps
             | ViewKey::Components
             | ViewKey::Agent(_)
@@ -421,6 +422,7 @@ impl Tabs {
             ViewKey::Sidebar => self.armada.refresh_source(&fetch, key),
             ViewKey::Releases => self.changelog.refresh(&fetch, key),
             ViewKey::Repos
+            | ViewKey::Milestones
             | ViewKey::Departures
             | ViewKey::Checkout(_)
             | ViewKey::Apps

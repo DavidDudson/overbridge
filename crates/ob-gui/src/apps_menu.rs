@@ -223,6 +223,7 @@ impl AppsMenu {
             }),
             ViewKey::Sidebar
             | ViewKey::Armadas
+            | ViewKey::Milestones
             | ViewKey::Repos
             | ViewKey::Departures
             | ViewKey::Agent(_)

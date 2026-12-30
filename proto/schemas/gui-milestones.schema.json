@@ -1,0 +1,81 @@
+{
+  "$defs": {
+    "Milestone": {
+      "description": "One entry of the milestone log.",
+      "properties": {
+        "atMs": {
+          "description": "When the server saw it, in milliseconds since the epoch.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "by": {
+          "description": "Who approved, or whose PR asks for your review.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "kind": {
+          "$ref": "#/$defs/MilestoneKind"
+        },
+        "number": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "repo": {
+          "description": "`owner/name`.",
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "url": {
+          "type": "string"
+        },
+        "ws": {
+          "description": "The workspace that claimed the PR's branch when it was seen.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "atMs",
+        "kind",
+        "repo",
+        "number",
+        "title",
+        "url"
+      ],
+      "type": "object"
+    },
+    "MilestoneKind": {
+      "examples": [
+        "opened",
+        "merged",
+        "approved",
+        "review-requested",
+        "unknown"
+      ],
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "`GET /view/milestones`: the newest first.",
+  "properties": {
+    "entries": {
+      "items": {
+        "$ref": "#/$defs/Milestone"
+      },
+      "type": "array"
+    }
+  },
+  "required": [
+    "entries"
+  ],
+  "title": "Milestones",
+  "type": "object"
+}

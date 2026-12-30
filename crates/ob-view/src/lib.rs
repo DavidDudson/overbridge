@@ -21,6 +21,7 @@ pub mod finished;
 pub mod held;
 pub mod hold;
 pub mod inbox;
+pub mod milestones;
 mod ordered;
 mod progress;
 pub mod proposals;

@@ -49,6 +49,7 @@ pub mod lsp_run;
 mod main_ci;
 pub mod menu_run;
 mod meter;
+mod milestone_log;
 mod pane_run;
 mod perf_run;
 mod perf_thresholds;

@@ -32,8 +32,8 @@ use ob_gui_api::control_ids::{
     ControlId, DIFF_CLOSE, DIFF_SCOPE_BRANCH, DIFF_SCOPE_TURN, DIFF_SCOPE_UNCOMMITTED,
     DRAWER_RESET, EMPTY_ASK_ORCHESTRATOR, EMPTY_OPEN_WORK, EMPTY_START_SUGGESTED, EMPTY_SUGGESTION,
     ORCHESTRATOR_SWITCH, PROPOSAL_NOTE_LINE, SIDEBAR_TOGGLE, SPLIT_RESET, STATUS_CHANGELOG,
-    TITLE_NEEDED, TITLE_PROPOSALS, TITLE_REQUESTS, TURNS_ROW, TURNS_TOGGLE, WORKSPACE_REMOVE,
-    WORKSPACE_REMOVE_OTHER,
+    TITLE_MILESTONES, TITLE_NEEDED, TITLE_PROPOSALS, TITLE_REQUESTS, TURNS_ROW, TURNS_TOGGLE,
+    WORKSPACE_REMOVE, WORKSPACE_REMOVE_OTHER,
 };
 use ob_gui_api::metrics::{motion, size, space, text};
 use ob_gui_api::{
@@ -92,6 +92,8 @@ use crate::layout::{Fit, Right, RightPanel, Shows, Split, fit, summary_height};
 use crate::layout_file::{self, DiffLayout, Saved};
 use crate::lines_view;
 use crate::lucide::Lucide;
+use crate::milestones;
+use crate::milestones_view;
 use crate::more_menu;
 use crate::needed::{self, Needed, Spot};
 use crate::needed_view;
@@ -451,6 +453,7 @@ pub(crate) struct Shell {
     notice: Option<String>,
     errors: ErrorLog,
     needed: needed::Menu,
+    milestones: milestones::Menu,
     palette: Option<PaletteState>,
     /// Newest first.
     recents: Vec<SharedString>,
@@ -608,6 +611,7 @@ impl Shell {
         let reviews = ReviewsHost::new(root.clone(), daemon.clone());
         Self {
             needed: needed::Menu::default(),
+            milestones: milestones::Menu::default(),
             work: WorkHost::new(window, cx),
             search: list_search::ListSearch::new(window, cx),
             palette: None,
@@ -2681,6 +2685,7 @@ impl Shell {
             .items_center()
             .gap(px(f32::from(space::S4)))
             .child(waiting)
+            .child(self.milestones_button(cx))
             .child(self.needed_button(cx));
 
         TitleBar::new(items, self.active_screen(), &self.theme)
@@ -3319,6 +3324,7 @@ impl Shell {
             }
             Event::Read(ViewKey::Review, body) => self.reviews.pane.apply(body),
             Event::Read(ViewKey::Proposals, body) => self.proposals.apply(body),
+            Event::Read(ViewKey::Milestones, body) => self.milestones.apply(body.ok()),
             Event::Read(ViewKey::Requests, body) => self.requests.apply(body),
             Event::Read(ViewKey::Thread, body) => self.thread_read(body),
             Event::Read(ViewKey::Components, body) => {
@@ -3649,9 +3655,11 @@ impl Shell {
 
     /// Taken before the panes, so a focused terminal never passes the key on to its agent.
     fn close_needed_on_escape(&mut self, event: &KeyDownEvent) -> bool {
-        let closes = self.needed.open && key_of(&event.keystroke).name == "escape";
+        let closes =
+            (self.needed.open || self.milestones.open) && key_of(&event.keystroke).name == "escape";
         if closes {
             self.needed.open = false;
+            self.milestones.open = false;
         }
 
         closes
@@ -3675,7 +3683,11 @@ impl Shell {
 
     fn open_needed(&mut self, item: &Needed, window: &mut Window, cx: &mut Context<'_, Self>) {
         self.needed.open = false;
-        match &item.target {
+        self.open_spot(&item.target, window, cx);
+    }
+
+    fn open_spot(&mut self, spot: &Spot, window: &mut Window, cx: &mut Context<'_, Self>) {
+        match spot {
             Spot::Workspace(ws) => self.follow(Goto::Workspace(ws.clone()), window, cx),
             Spot::Url(url) => self.follow(Goto::Url(url.clone()), window, cx),
             Spot::Orchestrator => {
@@ -3744,6 +3756,80 @@ impl Shell {
                         });
                     }),
             )
+    }
+
+    fn milestones_button(&self, cx: &Context<'_, Self>) -> Stateful<Div> {
+        let shell = cx.entity().downgrade();
+        let hover = shell.clone();
+
+        div()
+            .id("milestones-hover")
+            .flex_none()
+            .on_hover(move |&over, _, cx| {
+                let _gone = hover.update(cx, |shell, _| shell.milestones.over_button = over);
+            })
+            .child(
+                Button::new("title-milestones", "", &self.theme)
+                    .icon(Lucide::History)
+                    .on_press(TITLE_MILESTONES, move |_, _, cx| {
+                        let _gone = shell.update(cx, |shell, cx| {
+                            shell.milestones.open = !shell.milestones.open;
+                            cx.notify();
+                        });
+                    }),
+            )
+    }
+
+    fn press_milestones(
+        &mut self,
+        press: milestones_view::Press,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        match press {
+            milestones_view::Press::Close if self.milestones.over_button => return,
+            milestones_view::Press::Close => self.milestones.open = false,
+            milestones_view::Press::Open(spot) => {
+                self.milestones.open = false;
+                self.open_spot(&spot, window, cx);
+            }
+        }
+        cx.notify();
+    }
+
+    fn milestones_layer(&self, cx: &Context<'_, Self>) -> Option<Deferred> {
+        self.milestones.open.then(|| {
+            let shell = cx.entity().downgrade();
+            let on_press: milestones_view::OnPress = Rc::new(move |press, window, cx| {
+                let _gone = shell.update(cx, |shell, cx| shell.press_milestones(press, window, cx));
+            });
+            let listed: Vec<&str> = self
+                .controller
+                .workspaces()
+                .cards()
+                .iter()
+                .map(|card| card.ws.as_str())
+                .collect();
+            let now = SystemTime::now()
+                .duration_since(SystemTime::UNIX_EPOCH)
+                .map_or(0, |since| {
+                    u64::try_from(since.as_millis()).unwrap_or(u64::MAX)
+                });
+            let lines = self
+                .milestones
+                .entries
+                .iter()
+                .map(|entry| milestones::line(entry, now, &listed))
+                .collect();
+
+            deferred(
+                div()
+                    .absolute()
+                    .top(px(f32::from(size::TITLE_BAR)))
+                    .right(px(f32::from(space::S8)))
+                    .child(milestones_view::panel(lines, &self.theme, &on_press)),
+            )
+        })
     }
 
     /// Under the title bar's right end, over the panes.
@@ -6942,6 +7028,7 @@ impl Shell {
             .child(main)
             .children(full.is_none().then(|| self.status_bar(cx)))
             .children(self.needed_layer(cx))
+            .children(self.milestones_layer(cx))
             .children(self.gallery_layer())
             .children(self.shortcuts_layer(cx))
             .child(screensaver_host::watcher(self))
