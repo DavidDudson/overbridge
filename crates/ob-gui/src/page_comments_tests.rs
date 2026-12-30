@@ -16,6 +16,9 @@ fn element(sign: &str, text: &str) -> Element {
         parent: "body".to_owned(),
         text: text.to_owned(),
         sign: sign.to_owned(),
+        mark: "m:button".to_owned(),
+        nth: 0,
+        of: 1,
         hovered: false,
         area: Area {
             left: 1,
@@ -50,7 +53,7 @@ fn states(pages: &Pages) -> Vec<State> {
 
 fn read(element: Option<Element>, parent: bool) -> [Probed; 1] {
     [Probed {
-        selector: "#buy".to_owned(),
+        key: 1,
         element,
         parent,
     }]
@@ -167,8 +170,26 @@ fn pins_show_only_on_the_page_the_comment_is_on() {
         pages.targets("w", "http://localhost:3000/other"),
         Vec::new()
     );
-    assert_eq!(
-        pages.targets("w", AT),
-        vec![("#buy".to_owned(), "body".to_owned())]
-    );
+    assert_eq!(pages.targets("w", AT), vec![target(1, &element("a", ""))]);
+}
+
+#[test]
+fn a_comment_follows_its_element_to_a_new_selector() {
+    let moved = Element {
+        selector: "li:nth-of-type(3)".to_owned(),
+        ..element("a", "Buy")
+    };
+    let newcomer = element("a", "New");
+    let mut pages = Pages::default();
+    comment(&mut pages, element("a", "Buy"), "x");
+    pages.probed("w", AT, 800, &read(Some(moved.clone()), true));
+
+    assert_eq!(pages.targets("w", AT), vec![target(1, &moved)]);
+    comment(&mut pages, moved, "y");
+    comment(&mut pages, newcomer, "z");
+    let held = pages.set.of(&"w".to_owned());
+    let bodies: Vec<&str> = held.iter().map(|item| item.body.as_str()).collect();
+    assert_eq!(bodies, vec!["xy", "z"]);
+    let sent = pages.send("w").unwrap_or_default();
+    assert!(sent.contains("element \"li:nth-of-type(3)\""), "{sent}");
 }

@@ -10,8 +10,9 @@ use crate::input::Request;
 const SELECTOR_CHARS: usize = 300;
 const TEXT_CHARS: usize = 200;
 const SIGN_CHARS: usize = 16;
+const MARK_CHARS: usize = 80;
 
-/// Runs in the page and only reads it. `sign` leaves out sizes, which follow the window.
+/// Runs in the page and only reads it. `sign` leaves out sizes, which follow the window. `mark` is the markup alone.
 const READ: &str = r"const one = (s) => document.querySelectorAll(s).length === 1;
 const sel = (el) => {
   const parts = [];
@@ -24,12 +25,19 @@ const sel = (el) => {
   }
   return parts.join(' > ');
 };
+const hash = (s) => {
+  let h = 2166136261;
+  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
+  return (h >>> 0).toString(16);
+};
+const mark = (el) => hash(el.outerHTML) + ':' + el.localName;
+const tags = (name) => Array.from(document.getElementsByTagName(name));
 const read = (el) => {
   const r = el.getBoundingClientRect(), c = getComputedStyle(el);
   const s = el.outerHTML + [c.color, c.backgroundColor, c.font, c.padding, c.display, c.borderRadius].join(';');
-  let h = 2166136261;
-  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
-  return {selector: sel(el), parent: el.parentElement ? sel(el.parentElement) : '', sign: (h >>> 0).toString(16),
+  const alike = tags(el.localName).filter((o) => o.isEqualNode(el));
+  return {selector: sel(el), parent: el.parentElement ? sel(el.parentElement) : '', sign: hash(s),
+    mark: mark(el), nth: Math.max(0, alike.indexOf(el)), of: Math.max(1, alike.length),
     text: Array.from(String(el.innerText || el.getAttribute('alt') || '').trim().slice(0, 800)).slice(0, 400).join(''), hovered: el.matches(':hover'),
     left: r.left, top: r.top, width: r.width, height: r.height};
 };";
@@ -38,11 +46,21 @@ const read = (el) => {
 pub enum Query {
     /// The element at a point, in the page's pixels.
     At { page: String, left: u32, top: u32 },
-    /// Each element by its selector, with its parent's.
-    Probe {
-        page: String,
-        list: Vec<(String, String)>,
-    },
+    /// Each element as it was last read.
+    Probe { page: String, list: Vec<Target> },
+}
+
+/// An element to find again, as last read.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Target {
+    /// The asker's own name for it.
+    pub key: u64,
+    pub selector: String,
+    pub parent: String,
+    pub mark: String,
+    /// Its place among the `of` elements with its markup.
+    pub nth: u32,
+    pub of: u32,
 }
 
 /// In the page's pixels; an element scrolled off has a negative side.
@@ -61,6 +79,11 @@ pub struct Element {
     pub text: String,
     /// Changes when the element's markup or colours do.
     pub sign: String,
+    /// Changes when its tag or markup does, so it names the element wherever its siblings put it.
+    pub mark: String,
+    /// Its place among the `of` elements with its markup.
+    pub nth: u32,
+    pub of: u32,
     /// The pointer is on it, so `sign` may show its hover style.
     pub hovered: bool,
     pub area: Area,
@@ -68,7 +91,7 @@ pub struct Element {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Probed {
-    pub selector: String,
+    pub key: u64,
     pub element: Option<Element>,
     /// Its parent is still on the page.
     pub parent: bool,
@@ -95,9 +118,14 @@ impl Query {
                 "const el = document.elementFromPoint({left}, {top}); return el ? read(el) : null;"
             ),
             Self::Probe { list, .. } => {
+                let list: Vec<Value> = list
+                    .iter()
+                    .map(|one| json!([one.selector, one.parent, one.mark, one.nth, one.of]))
+                    .collect();
                 let list = json!(list);
+                // other elements are searched only when the selector may not hit the one asked for
                 format!(
-                    "if (document.readyState !== 'complete') return null; return {list}.map(([s, p]) => {{ const el = document.querySelector(s); return {{element: el ? read(el) : null, parent: !!p && !!document.querySelector(p)}}; }});"
+                    "if (document.readyState !== 'complete') return null; return {list}.map(([s, p, m, n, of]) => {{ const hit = document.querySelector(s); const same = of === 1 && hit && mark(hit) === m ? [hit] : tags(m.slice(m.indexOf(':') + 1)).filter((o) => mark(o) === m); return {{element: hit ? read(hit) : null, twin: same[n] ? read(same[n]) : null, count: same.length, parent: !!p && !!document.querySelector(p)}}; }});"
                 )
             }
         };
@@ -111,7 +139,7 @@ impl Query {
         }
     }
 
-    /// What `Runtime.evaluate` answered; a probe is keyed by the selectors it asked for, not the page's.
+    /// What `Runtime.evaluate` answered; a probe is keyed by what it asked for, not the page's.
     #[must_use]
     pub fn answer(&self, result: &Value) -> Answer {
         let value = result.pointer("/result/value").unwrap_or(&Value::Null);
@@ -122,9 +150,9 @@ impl Query {
                 Answer::Probe(value.as_array().map_or_else(Vec::new, |found| {
                     list.iter()
                         .zip(found)
-                        .map(|((selector, _), one)| Probed {
-                            selector: selector.clone(),
-                            element: one.get("element").and_then(element),
+                        .map(|(target, one)| Probed {
+                            key: target.key,
+                            element: resolve(target, one),
                             parent: one.get("parent").and_then(Value::as_bool) == Some(true),
                         })
                         .collect()
@@ -134,9 +162,33 @@ impl Query {
     }
 }
 
+/// The target among what its selector hits and the element of its markup at its place.
+///
+/// Identical elements cannot be told apart, so their order decides while none has gone.
+fn resolve(target: &Target, found: &Value) -> Option<Element> {
+    let hit = found.get("element").and_then(element);
+    let twin = found.get("twin").and_then(element);
+    let count = found
+        .get("count")
+        .and_then(Value::as_u64)
+        .unwrap_or_default();
+    let of = u64::from(target.of);
+    let hit_alike = hit.as_ref().is_some_and(|hit| hit.mark == target.mark);
+
+    match twin {
+        Some(twin) if count >= of && !(count > of && hit_alike) => Some(twin),
+        _ => hit,
+    }
+}
+
 fn element(value: &Value) -> Option<Element> {
     let text = |key: &str| value.get(key).and_then(Value::as_str).map(clean);
     let side = |key: &str| value.get(key).and_then(Value::as_f64).map(whole);
+    let place = |key: &str| {
+        let found = value.get(key).and_then(Value::as_u64)?;
+
+        u32::try_from(found).ok()
+    };
     let selector = text("selector")
         .filter(|found| !found.is_empty() && found.chars().count() <= SELECTOR_CHARS)?;
 
@@ -147,6 +199,9 @@ fn element(value: &Value) -> Option<Element> {
             .unwrap_or_default(),
         text: capped(&text("text").unwrap_or_default(), TEXT_CHARS),
         sign: capped(&text("sign").unwrap_or_default(), SIGN_CHARS),
+        mark: capped(&text("mark").unwrap_or_default(), MARK_CHARS),
+        nth: place("nth").unwrap_or_default(),
+        of: place("of").unwrap_or(1),
         hovered: value.get("hovered").and_then(Value::as_bool) == Some(true),
         area: Area {
             left: side("left")?,
@@ -243,14 +298,55 @@ mod tests {
         }
     }
 
+    fn target(key: u64, of: u32) -> Target {
+        Target {
+            key,
+            mark: "m:li".to_owned(),
+            of,
+            ..Target::default()
+        }
+    }
+
+    fn marked(selector: &str, mark: &str) -> Value {
+        let mut value = found(selector, "");
+        value["mark"] = json!(mark);
+        value
+    }
+
     #[test]
-    fn a_probe_keeps_the_selectors_it_asked_for() {
+    fn a_probe_follows_the_element_of_the_same_markup() {
+        let (same, other) = (marked("#hit", "m:li"), marked("#hit", "x:li"));
+        let twin = marked("#twin", "m:li");
+        let cases = [
+            ("shifted by a sibling", 1, &other, &twin, 1, "#twin"),
+            ("selector now misses", 1, &Value::Null, &twin, 1, "#twin"),
+            ("changed in place", 1, &other, &Value::Null, 0, "#hit"),
+            ("copy added, own still hit", 1, &same, &twin, 2, "#hit"),
+            ("copy added, own shifted", 1, &other, &twin, 2, "#twin"),
+            ("twins all there", 2, &same, &twin, 2, "#twin"),
+            ("one of the twins changed", 2, &other, &twin, 1, "#hit"),
+        ];
+
+        for (name, of, hit, twin, count, expected) in cases {
+            let query = Query::Probe {
+                page: String::new(),
+                list: vec![target(1, of)],
+            };
+            let value = json!([{"element": hit, "twin": twin, "count": count, "parent": true}]);
+            let Answer::Probe(got) = query.answer(&json!({"result": {"value": value}})) else {
+                panic!("no probe");
+            };
+            let got = got[0].element.as_ref().map(|one| one.selector.as_str());
+
+            assert_eq!(got, Some(expected), "{name}");
+        }
+    }
+
+    #[test]
+    fn a_probe_keeps_the_keys_it_asked_for() {
         let query = Query::Probe {
             page: String::new(),
-            list: vec![
-                ("#a".to_owned(), "body".to_owned()),
-                ("#b".to_owned(), "body".to_owned()),
-            ],
+            list: vec![target(7, 1), target(9, 1)],
         };
         let value = json!([
             {"element": found("#forged", "A"), "parent": true},
@@ -259,12 +355,12 @@ mod tests {
         let Answer::Probe(got) = query.answer(&json!({"result": {"value": value}})) else {
             panic!("no probe");
         };
-        let got: Vec<(&str, bool, bool)> = got
+        let got: Vec<(u64, bool, bool)> = got
             .iter()
-            .map(|one| (one.selector.as_str(), one.element.is_some(), one.parent))
+            .map(|one| (one.key, one.element.is_some(), one.parent))
             .collect();
 
-        assert_eq!(got, vec![("#a", true, true), ("#b", false, true)]);
+        assert_eq!(got, vec![(7, true, true), (9, false, true)]);
         assert_eq!(query.answer(&json!({})), Answer::Probe(Vec::new()));
     }
 }
