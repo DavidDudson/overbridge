@@ -49,7 +49,7 @@ fn said(kind: MilestoneKind, by: Option<&str>) -> (Lucide, String) {
             (Lucide::Users, format!("{by} asks for review"))
         }
         (MilestoneKind::ReviewRequested, None) => (Lucide::Users, "Review requested".to_owned()),
-        (MilestoneKind::Unknown, _) => (Lucide::History, "Milestone".to_owned()),
+        (MilestoneKind::Unknown, _) => (Lucide::Milestone, "Milestone".to_owned()),
     }
 }
 

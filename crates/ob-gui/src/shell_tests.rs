@@ -3,6 +3,7 @@ use ob_gui_api::Workspaces;
 use ob_gui_diff_gpui::Command;
 use pretty_assertions::assert_eq;
 
+use super::popout_host::{self, Panel};
 use super::*;
 use crate::agent_picker;
 use crate::agent_picker_view::PickerPress;
@@ -141,6 +142,9 @@ fn ctrl_k_opens_the_palette_and_enter_runs_the_entry(cx: &mut TestAppContext) {
 }
 
 const DIFF_REPLY: &str = r#"{"repos":[{"repo":"repo","diff":"diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-two\n+three\n"}]}"#;
+
+/// The same diff with its one line marked.
+const MARKED_REPLY: &str = r#"{"repos":[{"repo":"repo","diff":"diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-two\n+three\n"}],"risks":[{"repo":"repo","file":"a.txt","lines":[1,1],"why":"the core"}]}"#;
 
 /// One file the analysis hides whole.
 const CHURN_REPLY: &str = r#"{"repos":[{"repo":"repo","diff":"diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-two\n+three\n","notes":{"files":[{"path":"a.txt","hidden":true,"reason":"generated","hunks":[]}],"counts":{"files":1,"filesToRead":0,"lines":2,"linesToRead":0,"hidden":[]}}}]}"#;
@@ -427,7 +431,9 @@ fn a_screen_header_has_a_menu_only_once_its_controls_stop_fitting(cx: &mut TestA
 }
 
 #[gpui::test]
-fn a_narrow_diff_header_keeps_one_row_and_its_menu_takes_the_rest(cx: &mut TestAppContext) {
+fn the_diff_menu_holds_the_scope_and_item_names_and_the_bar_names_another_scope(
+    cx: &mut TestAppContext,
+) {
     let dir = std::env::temp_dir().join(format!("obg-header-{}", std::process::id()));
     let (_, _posted) = crate::test_obd::fake_obd(&dir, "{}", CHURN_REPLY);
     let (shell, cx) = work_shell(cx, Some(dir.join("obd.sock")));
@@ -439,35 +445,33 @@ fn a_narrow_diff_header_keeps_one_row_and_its_menu_takes_the_rest(cx: &mut TestA
         });
     });
     cx.run_until_parked();
+    let state = |shell: &mut Shell| {
+        let pane = shell.diffs.get("work").expect("a pane");
+        (pane.scope(), pane.state().item_names())
+    };
+    let pick = |cx: &mut VisualTestContext, keys: &str| {
+        let more = cx.debug_bounds("view-more").expect("a menu button");
+        cx.simulate_click(more.center(), gpui::Modifiers::none());
+        cx.run_until_parked();
+        cx.simulate_keystrokes(keys);
+        cx.run_until_parked();
+    };
 
     let width = shell.update(cx, |shell, _| shell.diff_column.px);
-    let header = cx.debug_bounds("view-header").expect("a header");
-    let more = cx.debug_bounds("view-more").expect("a menu button");
-    assert_eq!(
-        (
-            width,
-            f32::from(header.size.height),
-            cx.debug_bounds("diff-scope").is_some(),
-            cx.debug_bounds("diff-churn").is_some(),
-            more.right() <= header.right(),
-        ),
-        (320.0, 40.0, true, false, true)
-    );
+    let (_, names) = shell.update(cx, |shell, _| state(shell));
+    let unnamed = cx.debug_bounds("diff-scope").is_none();
+    // Item names first: the scope's word narrows the bar, which moves the layouts into the menu.
+    // Three scopes and the context width sit above them.
+    pick(cx, "down down down down down enter");
+    pick(cx, "down down enter");
+    let labelled = cx.debug_bounds("diff-scope").is_some();
+    let shown = shell.update(cx, |shell, _| state(shell));
 
-    // Churn moved into the menu as its first entry.
-    cx.simulate_click(more.center(), gpui::Modifiers::none());
-    cx.run_until_parked();
-    cx.simulate_keystrokes("down enter");
-    cx.run_until_parked();
-    let shown = shell.update(cx, |shell, _| {
-        let pane = shell.diffs.get("work").expect("a pane");
-        (
-            pane.state().everything(),
-            shell.diff_header.prefs.everything,
-        )
-    });
     let _removed = std::fs::remove_dir_all(&dir);
-    assert_eq!(shown, (true, true));
+    assert_eq!(
+        (width, unnamed, labelled, shown),
+        (320.0, true, true, (Scope::Uncommitted, !names))
+    );
 }
 
 #[gpui::test]
@@ -596,6 +600,39 @@ fn a_turn_follow_or_a_reopen_leaves_the_read_in_flight_its_job(cx: &mut TestAppC
 
     let _removed = std::fs::remove_dir_all(&dir);
     assert_eq!((followed, reopened), (Some(1), Scope::Uncommitted));
+}
+
+#[gpui::test]
+fn a_picked_key_change_brings_back_a_hidden_diff_and_selects_its_lines(cx: &mut TestAppContext) {
+    let dir = std::env::temp_dir().join(format!("obg-key-{}", std::process::id()));
+    let (_, _posted) = crate::test_obd::fake_obd(&dir, "{}", MARKED_REPLY);
+    let (shell, cx) = work_shell(cx, Some(dir.join("obd.sock")));
+    // before the first read lands, so the list alone has to ask for the diff
+    shell.update(cx, |shell, cx| {
+        shell.diff_column.sides = shell
+            .diff_column
+            .sides
+            .picked(Side::Left, Content::KeyChanges);
+        shell.diff_column.split.shows = Shows::only(Side::Left);
+        cx.notify();
+    });
+    cx.run_until_parked();
+
+    let row = cx.debug_bounds("key-change-0").expect("the row");
+    cx.simulate_click(row.center(), gpui::Modifiers::default());
+    cx.run_until_parked();
+
+    let (selected, beside) = shell.update(cx, |shell, _| {
+        (
+            shell
+                .diffs
+                .get("work")
+                .map(|pane| pane.state().selected_text()),
+            shell.diff_column.sides.shows(Content::Diff),
+        )
+    });
+    let _gone = std::fs::remove_dir_all(&dir);
+    assert_eq!((selected.as_deref(), beside), (Some("+three\n"), true));
 }
 
 #[gpui::test]
@@ -795,6 +832,7 @@ fn a_thread_resolved_by_mouse_asks_first(cx: &mut TestAppContext) {
         ci: None,
         updated: String::new(),
         since: None,
+        head: None,
     };
     let diff = "diff --git a/a.rs b/a.rs\n--- a/a.rs\n+++ b/a.rs\n@@ -1 +1 @@\n-a\n+b\n";
     let view = serde_json::json!({ "repos": [{ "repo": "acme/api", "diff": diff }] });
@@ -955,6 +993,84 @@ fn cinema_and_full_give_either_panel_the_window_and_esc_brings_the_agent_back(
 }
 
 #[gpui::test]
+fn a_panel_in_its_own_window_leaves_its_side_until_that_window_closes(cx: &mut TestAppContext) {
+    let (shell, cx) = bare_shell(cx);
+    shell.update(cx, |shell, cx| {
+        let two = listed(&[("work", "idle"), ("other", "idle")]);
+        shell.controller.apply_sidebar(&two).expect("reads");
+        shell.controller.open_workspace("work");
+        cx.notify();
+    });
+    cx.simulate_resize(gpui::size(px(1600.0), px(1000.0)));
+    cx.run_until_parked();
+    let sides = |cx: &VisualTestContext| shell.read_with(cx, |shell, _| shell.diff_column.sides);
+
+    for panel in [Panel::Browser, Panel::Artifacts] {
+        let before = Sides::default().picked(Side::Right, panel.content());
+        let move_out = |cx: &mut VisualTestContext| {
+            cx.update(|window, cx| {
+                shell.update(cx, |shell, cx| {
+                    shell.diff_column.sides = before;
+                    popout_host::move_out(shell, panel, window, cx);
+                });
+            });
+            cx.run_until_parked();
+            cx.windows()
+        };
+
+        let windows = move_out(cx);
+        assert_eq!(
+            (windows.len(), sides(cx).shows(panel.content())),
+            (2, false),
+            "{panel:?}"
+        );
+        // the next start opens with it in the column
+        assert_eq!(
+            shell.read_with(cx, |shell, _| popout_host::saved_sides(shell)),
+            before,
+            "{panel:?}"
+        );
+        // its button and key bring the window forward, not the side back
+        cx.update(|window, cx| {
+            shell.update(cx, |shell, cx| match panel {
+                Panel::Browser => browser_host::toggle(shell, window, cx),
+                Panel::Artifacts => artifacts_host::toggle(shell, window, cx),
+            });
+        });
+        cx.run_until_parked();
+        assert!(!sides(cx).shows(panel.content()), "{panel:?}");
+
+        let main = cx.update(|window, _| window.window_handle());
+        for popped in windows.into_iter().filter(|window| *window != main) {
+            for ws in ["other", "work"] {
+                shell.update(cx, |shell, cx| {
+                    shell.controller.open_workspace(ws);
+                    cx.notify();
+                });
+                cx.run_until_parked();
+                assert_eq!(
+                    VisualTestContext::from_window(popped, cx).window_title(),
+                    Some(format!("{} · {ws}", panel.content().label()))
+                );
+            }
+            cx.update(|_, cx| popped.update(cx, |_, window, _| window.remove_window()))
+                .expect("the panel's window");
+        }
+        cx.run_until_parked();
+        assert_eq!((cx.windows().len(), sides(cx)), (1, before), "{panel:?}");
+
+        // picking it in a side takes it back too
+        move_out(cx);
+        shell.update(cx, |shell, cx| {
+            shell.diff_column.sides = before;
+            cx.notify();
+        });
+        cx.run_until_parked();
+        assert_eq!((cx.windows().len(), sides(cx)), (1, before), "{panel:?}");
+    }
+}
+
+#[gpui::test]
 fn alt_o_shows_the_artifacts_over_the_diff_column_and_puts_it_back(cx: &mut TestAppContext) {
     let (shell, cx) = bare_shell(cx);
     shell.update(cx, |shell, cx| {
@@ -1037,10 +1153,35 @@ fn a_comment_on_a_paragraph_survives_a_send_that_fails(cx: &mut TestAppContext) 
     });
     assert_eq!(written, [("why".to_owned(), false)]);
     assert_eq!((kept, logged), (written, true));
+
+    // the artifacts' own window takes a comment too
+    let main = cx.update(|window, _| window.window_handle());
+    cx.update(|window, cx| {
+        shell.update(cx, |shell, cx| {
+            popout_host::move_out(shell, Panel::Artifacts, window, cx);
+        });
+    });
+    cx.run_until_parked();
+    let popped = cx.windows().into_iter().find(|window| *window != main);
+    let mut popped = VisualTestContext::from_window(popped.expect("the panel's window"), cx);
+    let block = popped
+        .debug_bounds("artifact-block-0")
+        .expect("the heading");
+    popped.simulate_click(block.center(), gpui::Modifiers::none());
+    popped.run_until_parked();
+    popped.simulate_keystrokes("o k enter");
+    popped.run_until_parked();
+    assert_eq!(
+        shell.read_with(&popped, |shell, _| artifacts_host::comments_view::held(
+            shell
+        )
+        .len()),
+        2
+    );
 }
 
 #[gpui::test]
-fn alt_k_puts_the_tasks_where_the_diff_was_and_brings_it_back(cx: &mut TestAppContext) {
+fn alt_k_puts_the_tasks_beside_the_agent_and_gives_the_side_back(cx: &mut TestAppContext) {
     let (shell, cx) = bare_shell(cx);
     shell.update(cx, |shell, cx| {
         let one = listed(&[("work", "idle")]);
@@ -1066,7 +1207,7 @@ fn alt_k_puts_the_tasks_where_the_diff_was_and_brings_it_back(cx: &mut TestAppCo
 }
 
 #[gpui::test]
-fn alt_u_docks_the_inbox_and_swaps_with_the_tasks(cx: &mut TestAppContext) {
+fn alt_u_docks_the_inbox_over_the_tasks_and_gives_them_back(cx: &mut TestAppContext) {
     let (shell, cx) = bare_shell(cx);
     shell.update(cx, |shell, cx| {
         let one = listed(&[("work", "idle")]);
@@ -1085,12 +1226,14 @@ fn alt_u_docks_the_inbox_and_swaps_with_the_tasks(cx: &mut TestAppContext) {
 
     assert_eq!(
         drawn,
-        [[true, false], [false, true], [true, false], [false, false]]
+        [[true, false], [false, true], [true, false], [false, true]]
     );
 }
 
 #[gpui::test]
-fn the_inbox_icon_docks_the_panel_and_a_press_opens_a_row(cx: &mut TestAppContext) {
+fn the_inbox_icon_shows_a_side_and_a_press_on_a_handled_row_shows_the_turns(
+    cx: &mut TestAppContext,
+) {
     let (shell, cx) = bare_shell(cx);
     shell.update(cx, |shell, cx| {
         let one = listed(&[("work", "idle")]);
@@ -1105,7 +1248,7 @@ fn the_inbox_icon_docks_the_panel_and_a_press_opens_a_row(cx: &mut TestAppContex
         let press = crate::indicators_view::Act::Press(indicators::Kind::Inbox);
         header_host::peek_indicator(shell, press, cx);
         let inbox = r#"{"ws":"work","handled":1,"events":[{"category":"info","summary":"Old",
-            "ageSecs":1,"read":true,"stuck":false,"id":"old","atMs":1}]}"#;
+            "ageSecs":1,"read":true,"stuck":false,"id":"old","atMs":1,"turnAt":1}]}"#;
         shell.tab_read(&ViewKey::Inbox("work".to_owned()), Ok(inbox.to_owned()), cx);
     });
     cx.run_until_parked();
@@ -1114,8 +1257,46 @@ fn the_inbox_icon_docks_the_panel_and_a_press_opens_a_row(cx: &mut TestAppContex
     cx.simulate_click(closed.center(), gpui::Modifiers::default());
     cx.run_until_parked();
 
-    let chosen = shell.read_with(cx, |shell, _| shell.docked.opened("old"));
-    assert_eq!(chosen, Some(true));
+    let (chosen, shown) = shell.read_with(cx, |shell, _| {
+        let sides = shell.diff_column.sides;
+        let shown = [Content::Inbox, Content::Turns].map(|content| sides.shows(content));
+
+        (shell.inbox.opened("old"), shown)
+    });
+    assert_eq!((chosen, shown), (Some(true), [true, true]));
+}
+
+#[gpui::test]
+fn a_press_on_an_unread_row_says_it_is_not_handled_yet(cx: &mut TestAppContext) {
+    let (shell, cx) = bare_shell(cx);
+    shell.update(cx, |shell, cx| {
+        let one = listed(&[("work", "idle")]);
+        shell.controller.apply_sidebar(&one).expect("reads");
+        shell.controller.open_workspace("work");
+        cx.notify();
+    });
+    cx.simulate_resize(gpui::size(px(1600.0), px(1000.0)));
+    cx.run_until_parked();
+
+    shell.update(cx, |shell, cx| {
+        let press = crate::indicators_view::Act::Press(indicators::Kind::Inbox);
+        header_host::peek_indicator(shell, press, cx);
+        let inbox = r#"{"ws":"work","handled":0,"events":[{"category":"info","summary":"New",
+            "ageSecs":1,"read":false,"stuck":false,"id":"new","atMs":1}]}"#;
+        shell.tab_read(&ViewKey::Inbox("work".to_owned()), Ok(inbox.to_owned()), cx);
+    });
+    cx.run_until_parked();
+    let row = cx.debug_bounds("inbox-row-new").expect("a row");
+    cx.simulate_click(row.center(), gpui::Modifiers::default());
+    cx.run_until_parked();
+
+    let (notice, turns) = shell.read_with(cx, |shell, _| {
+        (
+            shell.notice.clone(),
+            shell.diff_column.sides.shows(Content::Turns),
+        )
+    });
+    assert_eq!((notice.as_deref(), turns), (Some("Not handled yet"), false));
 }
 
 #[gpui::test]
@@ -1168,6 +1349,68 @@ fn the_artifacts_icon_lists_what_there_is_and_opens_the_one_picked(cx: &mut Test
     assert_eq!(
         picked,
         ["b", "a"].map(|id| (Content::Artifacts, Some(id.to_owned())))
+    );
+}
+
+#[gpui::test]
+fn the_header_button_opens_and_closes_the_turns_in_one_pane_and_in_a_split(
+    cx: &mut TestAppContext,
+) {
+    let (shell, cx) = bare_shell(cx);
+    shell.update(cx, |shell, cx| {
+        let one = r#"{"workspaces":[{"ws":"work","agent":{"state":"idle"},"repos":[],"iceboxed":false,"blocked":false}]}"#;
+        shell.controller.apply_sidebar(one).expect("reads");
+        shell.controller.open_workspace("work");
+        cx.notify();
+    });
+
+    for width in [700.0, 1600.0] {
+        cx.simulate_resize(gpui::size(px(width), px(900.0)));
+        cx.run_until_parked();
+
+        let drawn = [(); 2].map(|()| {
+            let button = cx.debug_bounds("header-turns").expect("a button");
+            cx.simulate_click(button.center(), gpui::Modifiers::default());
+            cx.run_until_parked();
+            shell.read_with(cx, |shell, _| split_view::turns_drawn(shell))
+        });
+
+        assert_eq!(drawn, [true, false], "{width}");
+    }
+}
+
+#[gpui::test]
+fn the_header_button_closes_unfocused_turns_and_shows_covered_ones(cx: &mut TestAppContext) {
+    let (shell, cx) = bare_shell(cx);
+    shell.update(cx, |shell, cx| {
+        let one = r#"{"workspaces":[{"ws":"work","agent":{"state":"idle"},"repos":[],"iceboxed":false,"blocked":false}]}"#;
+        shell.controller.apply_sidebar(one).expect("reads");
+        shell.controller.open_workspace("work");
+        cx.notify();
+    });
+    cx.simulate_resize(gpui::size(px(1600.0), px(900.0)));
+    cx.run_until_parked();
+    let press = |cx: &mut VisualTestContext| {
+        let button = cx.debug_bounds("header-turns").expect("a button");
+        cx.simulate_click(button.center(), gpui::Modifiers::default());
+        cx.run_until_parked();
+        shell.read_with(cx, |shell, _| shell.turns_shown())
+    };
+
+    let opened = press(cx);
+    shell.update(cx, |shell, _| shell.focus_turns(false));
+    let closed = press(cx);
+    let reopened = press(cx);
+    shell.update(cx, |shell, cx| {
+        shell.overlay = Overlay::Composer;
+        cx.notify();
+    });
+    cx.run_until_parked();
+    let uncovered = press(cx);
+
+    assert_eq!(
+        [opened, closed, reopened, uncovered],
+        [true, false, true, true]
     );
 }
 
@@ -1247,12 +1490,6 @@ fn a_left_click_on_a_card_opens_its_workspace_and_a_right_click_does_not(cx: &mu
                 cx.notify();
             });
             cx.run_until_parked();
-            // The Reviews screen starts with the sidebar collapsed.
-            shell.update(cx, |shell, cx| {
-                shell.controller.toggle_sidebar();
-                cx.notify();
-            });
-            cx.run_until_parked();
             let card = cx.debug_bounds("card-work").expect("a card");
             cx.simulate_click(card.center(), gpui::Modifiers::default());
             cx.run_until_parked();
@@ -1265,6 +1502,171 @@ fn a_left_click_on_a_card_opens_its_workspace_and_a_right_click_does_not(cx: &mu
     let work = Some("work".to_owned());
     assert_eq!(after_right, None);
     assert_eq!(seen, [(work.clone(), None, false), (work, None, true)]);
+}
+
+#[gpui::test]
+fn the_review_panel_attaches_to_a_running_session_and_starts_none(cx: &mut TestAppContext) {
+    cx.executor().allow_parking();
+    let reviews =
+        include_str!("../../../proto/fixtures/gui/gui-prs.reviews.json").replace("review-7", "ws1");
+    let (shell, cx) = bare_shell(cx);
+    for (running, name) in [(false, "review-idle"), (true, "review-running")] {
+        let root = PathBuf::from("/tmp").join(format!("obg-{name}-{}", std::process::id()));
+        let host = crate::test_ptyd::fake_host(&root, [crate::test_ptyd::Attach::Hold]);
+        host.lock().expect("lock").running = running;
+        shell.update(cx, |shell, cx| {
+            shell.terminals = Terminals::new(root.clone(), Theme::darcula());
+            shell.reviews.agent = review_agent::ReviewAgent::default();
+            shell
+                .tabs
+                .apply(&ViewKey::Prs(PrKind::Reviews), Ok(reviews.clone()));
+            shell.overlay = Overlay::Tab(Tab::Prs);
+            cx.notify();
+        });
+        let begun = Instant::now();
+        while shell.read_with(cx, |shell, _| !shell.reviews.agent.answered()) {
+            assert!(begun.elapsed() < Duration::from_secs(5), "no check: {name}");
+            cx.run_until_parked();
+            std::thread::yield_now();
+        }
+        cx.run_until_parked();
+
+        assert!(cx.debug_bounds("review-agent").is_some(), "{name}");
+        assert_eq!(cx.debug_bounds("start-agent").is_some(), !running, "{name}");
+        assert_eq!(
+            shell.read_with(cx, |shell, _| shell.terminals.has("agent-ws1")),
+            running,
+            "{name}"
+        );
+        std::fs::remove_dir_all(&root).expect("removes");
+    }
+}
+
+#[gpui::test]
+fn the_review_panel_offers_a_start_once_its_session_ends(cx: &mut TestAppContext) {
+    cx.executor().allow_parking();
+    let reviews =
+        include_str!("../../../proto/fixtures/gui/gui-prs.reviews.json").replace("review-7", "ws1");
+    let (shell, cx) = bare_shell(cx);
+    let root = PathBuf::from("/tmp").join(format!("obg-review-ended-{}", std::process::id()));
+    // a replacement attached before the session stops must end too
+    let exits = std::iter::repeat_with(|| crate::test_ptyd::Attach::Exit).take(1000);
+    let host = crate::test_ptyd::fake_host(&root, exits);
+    shell.update(cx, |shell, cx| {
+        shell.terminals = Terminals::new(root.clone(), Theme::darcula());
+        shell
+            .tabs
+            .apply(&ViewKey::Prs(PrKind::Reviews), Ok(reviews.clone()));
+        shell.overlay = Overlay::Tab(Tab::Prs);
+        cx.notify();
+    });
+    let until = |cx: &mut VisualTestContext, has: bool| {
+        let begun = Instant::now();
+        while shell.read_with(cx, |shell, _| shell.terminals.has("agent-ws1")) != has {
+            assert!(begun.elapsed() < Duration::from_secs(5), "attached: {has}");
+            shell.update(cx, |shell, cx| shell.revive_agent(cx));
+            cx.run_until_parked();
+            std::thread::yield_now();
+        }
+    };
+    until(cx, true);
+    shell.update_in(cx, |shell, window, cx| {
+        let pane = shell.terminals.focus_handle("agent-ws1", cx).expect("live");
+        window.focus(&pane, cx);
+    });
+    cx.run_until_parked();
+
+    host.lock().expect("lock").running = false;
+    until(cx, false);
+
+    assert!(cx.debug_bounds("start-agent").is_some());
+    let back = shell.update_in(cx, |shell, window, _| shell.focus.is_focused(window));
+    assert!(back, "the gone pane gives the keys back");
+    std::fs::remove_dir_all(&root).expect("removes");
+}
+
+#[gpui::test]
+fn opening_the_review_workspace_from_its_panel_keeps_the_keys(cx: &mut TestAppContext) {
+    cx.executor().allow_parking();
+    let reviews =
+        include_str!("../../../proto/fixtures/gui/gui-prs.reviews.json").replace("review-7", "ws1");
+    let (shell, cx) = bare_shell(cx);
+    let root = PathBuf::from("/tmp").join(format!("obg-review-own-{}", std::process::id()));
+    let _host = crate::test_ptyd::fake_host(&root, [crate::test_ptyd::Attach::Hold]);
+    shell.update(cx, |shell, cx| {
+        shell.terminals = Terminals::new(root.clone(), Theme::darcula());
+        shell
+            .controller
+            .apply_sidebar(&listed(&[("ws1", "idle")]))
+            .expect("reads");
+        shell
+            .tabs
+            .apply(&ViewKey::Prs(PrKind::Reviews), Ok(reviews.clone()));
+        shell.overlay = Overlay::Tab(Tab::Prs);
+        cx.notify();
+    });
+    let begun = Instant::now();
+    while !shell.read_with(cx, |shell, _| shell.terminals.has("agent-ws1")) {
+        assert!(begun.elapsed() < Duration::from_secs(5), "never attached");
+        cx.run_until_parked();
+        std::thread::yield_now();
+    }
+    shell.update_in(cx, |shell, window, cx| {
+        let pane = shell.terminals.focus_handle("agent-ws1", cx).expect("live");
+        window.focus(&pane, cx);
+    });
+    cx.run_until_parked();
+
+    shell.update_in(cx, |shell, window, cx| shell.go_to("ws1", window, cx));
+    cx.run_until_parked();
+
+    let kept = shell.update_in(cx, |shell, window, cx| {
+        shell
+            .terminals
+            .focus_handle("agent-ws1", cx)
+            .is_some_and(|pane| pane.is_focused(window))
+    });
+    assert!(kept);
+    std::fs::remove_dir_all(&root).expect("removes");
+}
+
+#[gpui::test]
+fn the_review_panel_retries_no_failed_attach_on_a_server_event(cx: &mut TestAppContext) {
+    cx.executor().allow_parking();
+    let reviews =
+        include_str!("../../../proto/fixtures/gui/gui-prs.reviews.json").replace("review-7", "ws1");
+    let (shell, cx) = bare_shell(cx);
+    let root = PathBuf::from("/tmp").join(format!("obg-review-refused-{}", std::process::id()));
+    let _host = crate::test_ptyd::fake_host(&root, [crate::test_ptyd::Attach::Refuse]);
+    shell.update(cx, |shell, cx| {
+        shell.terminals = Terminals::new(root.clone(), Theme::darcula());
+        shell
+            .tabs
+            .apply(&ViewKey::Prs(PrKind::Reviews), Ok(reviews.clone()));
+        shell.overlay = Overlay::Tab(Tab::Prs);
+        cx.notify();
+    });
+    let settle = |cx: &mut VisualTestContext| {
+        let begun = Instant::now();
+        while !shell.read_with(cx, |shell, _| shell.reviews.agent.answered()) {
+            assert!(begun.elapsed() < Duration::from_secs(5), "no check");
+            cx.run_until_parked();
+            std::thread::yield_now();
+        }
+        cx.run_until_parked();
+    };
+    settle(cx);
+
+    shell.update(cx, |shell, cx| shell.revive_agent(cx));
+    settle(cx);
+
+    // a retry would have attached: the host holds every attach after the refused one
+    assert!(
+        shell.update(cx, |shell, cx| shell.terminals.has("agent-ws1")
+            && shell.terminals.focus_handle("agent-ws1", cx).is_none())
+    );
+    assert!(cx.debug_bounds("start-agent").is_none());
+    std::fs::remove_dir_all(&root).expect("removes");
 }
 
 #[gpui::test]
@@ -1952,6 +2354,87 @@ fn picking_the_other_sides_content_swaps_them_and_saves_it(cx: &mut TestAppConte
 }
 
 #[gpui::test]
+fn the_armada_panels_resize_fold_and_maximise_and_the_layout_is_kept(cx: &mut TestAppContext) {
+    use ob_gui_views::{ArmadaPanel, ArmadaPanels, Fetch, FetchError, PanelShown};
+
+    struct Running;
+
+    impl Fetch for Running {
+        fn get(&self, _path: &str) -> Result<String, FetchError> {
+            Ok(include_str!("../../../proto/fixtures/gui/gui-armadas.full.json").to_owned())
+        }
+    }
+
+    let root = tempfile::tempdir().expect("a root");
+    std::fs::create_dir_all(root.path().join(".overbridge")).expect("meta");
+    let (shell, cx) = bare_shell(cx);
+    cx.simulate_resize(gpui::size(px(1600.0), px(900.0)));
+    cx.update(|window, cx| {
+        shell.update(cx, |shell, cx| {
+            shell.root = root.path().to_path_buf();
+            shell.tabs.armada().refresh(&Running);
+            shell.show(Screen::Armada, window, cx);
+        });
+    });
+    cx.run_until_parked();
+    let saved = |cx: &mut VisualTestContext| {
+        cx.run_until_parked();
+        layout_file::load(root.path()).armada
+    };
+    let click = |cx: &mut VisualTestContext, part: &'static str| {
+        let at = cx.debug_bounds(part).expect("drawn").center();
+        cx.simulate_click(at, gpui::Modifiers::default());
+    };
+
+    let from = cx
+        .debug_bounds("armada-divider")
+        .expect("a divider")
+        .center();
+    let to = gpui::point(from.x, px(f32::from(from.y) + 100.0));
+    cx.simulate_mouse_down(from, MouseButton::Left, gpui::Modifiers::default());
+    cx.simulate_mouse_move(to, Some(MouseButton::Left), gpui::Modifiers::default());
+    cx.simulate_mouse_move(to, Some(MouseButton::Left), gpui::Modifiers::default());
+    cx.simulate_mouse_up(to, MouseButton::Left, gpui::Modifiers::default());
+    let dragged = saved(cx).share().expect("both open");
+    let after = cx.debug_bounds("armada-divider").expect("a divider");
+    let moved = f32::from(after.center().y) - f32::from(from.y);
+
+    click(cx, "armada-fold-list");
+    let folded = saved(cx).shown(ArmadaPanel::List);
+    let divider_while_folded = cx.debug_bounds("armada-divider").is_some();
+
+    click(cx, "armada-max-diagram");
+    let maximised = saved(cx).shown(ArmadaPanel::List);
+    let list_while_maximised = cx.debug_bounds("armada-fold-list").is_some();
+
+    click(cx, "armada-max-diagram");
+    let restored = saved(cx);
+
+    assert!(dragged > 0.5, "{dragged}");
+    assert!((moved - 100.0).abs() < 2.0, "{moved}");
+    assert_eq!(
+        (
+            folded,
+            divider_while_folded,
+            maximised,
+            list_while_maximised,
+            restored,
+        ),
+        (
+            PanelShown::Folded,
+            false,
+            PanelShown::Hidden,
+            false,
+            ArmadaPanels::default()
+                .resized(dragged)
+                .toggled_fold(ArmadaPanel::List)
+                .toggled_maximise(ArmadaPanel::Diagram)
+                .toggled_maximise(ArmadaPanel::Diagram),
+        )
+    );
+}
+
+#[gpui::test]
 fn dragging_the_divider_resizes_the_split_and_a_double_click_resets_it(cx: &mut TestAppContext) {
     const SIDEBAR: &str = include_str!("../../../proto/fixtures/gui/gui-sidebar.full.json");
     let root = tempfile::tempdir().expect("a root");
@@ -2237,7 +2720,7 @@ fn main_ci_in_the_status_bar_opens_its_repos_page(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
-fn a_rail_count_opens_the_fleet_on_its_first_workspace(cx: &mut TestAppContext) {
+fn only_fleet_draws_a_rail_and_its_count_opens_the_first_workspace(cx: &mut TestAppContext) {
     let theme = Theme::darcula();
     cx.update(|cx| kit::init(&theme, cx));
     let mut made = None;
@@ -2272,35 +2755,42 @@ fn a_rail_count_opens_the_fleet_on_its_first_workspace(cx: &mut TestAppContext) 
     cx.simulate_keystrokes("f1");
     cx.run_until_parked();
     let still_held = shell.update(cx, |shell, _| shell.controller.hover("ws1", false));
-    // The Orchestrator, then Work: each draws the rail and each count leads to Fleet.
-    let opened = ["f1", "f4"].map(|screen| {
-        shell.update(cx, |shell, _| shell.controller.open_workspace("ws1"));
+    let off_fleet = ["f1", "f4", "f11"].map(|screen| {
         cx.simulate_keystrokes(screen);
         cx.run_until_parked();
-        let count = cx.debug_bounds("rail-paused").expect("a count");
+        cx.debug_bounds("rail-paused").is_some()
+    });
+    cx.simulate_keystrokes("f2");
+    cx.run_until_parked();
+    shell.update(cx, |shell, cx| {
+        shell.controller.toggle_sidebar();
+        shell.controller.open_workspace("ws1");
+        cx.notify();
+    });
+    cx.run_until_parked();
+    let count = cx.debug_bounds("rail-paused").expect("a count");
 
-        shell.update(cx, |shell, _| shell.controller.hover("ws1", true));
-        cx.simulate_click(count.center(), gpui::Modifiers::default());
-        cx.run_until_parked();
+    shell.update(cx, |shell, _| shell.controller.hover("ws1", true));
+    cx.simulate_click(count.center(), gpui::Modifiers::default());
+    cx.run_until_parked();
 
-        shell.update(cx, |shell, _| {
-            let selected = shell.controller.workspaces().selected();
-            let selected = selected.map(|card| card.ws.clone());
-            let held = shell.controller.hover("ws1", false);
-            let collapsed = shell.controller.collapsed();
-            (shown_ws(shell), selected, held, shell.open_tab(), collapsed)
-        })
+    let opened = shell.update(cx, |shell, _| {
+        let selected = shell.controller.workspaces().selected();
+        let selected = selected.map(|card| card.ws.clone());
+        let held = shell.controller.hover("ws1", false);
+        (shown_ws(shell), selected, held, shell.open_tab())
     });
 
     let ws2 = || Some("ws2".to_owned());
-    let fleet = (ws2(), ws2(), false, None, false);
-    assert_eq!((still_held, opened), (false, [fleet.clone(), fleet]));
+    assert_eq!(
+        (still_held, off_fleet, opened),
+        (false, [false; 3], (ws2(), ws2(), false, None))
+    );
 
     shell.update(cx, |shell, cx| {
         let read = listed(&[("asks", "waiting-for-input"), ("ice", "iceboxed")]);
         shell.take_sidebar(&read, cx).expect("reads");
     });
-    cx.simulate_keystrokes("f1");
     cx.run_until_parked();
     let centres = [
         "rail-plate-asks",
@@ -2311,6 +2801,51 @@ fn a_rail_count_opens_the_fleet_on_its_first_workspace(cx: &mut TestAppContext) 
 
     // Half of the rail's width inside its border.
     assert_eq!(centres, [Some(px(25.5)); 3]);
+}
+
+#[gpui::test]
+#[expect(clippy::arithmetic_side_effects, reason = "a pixel offset in a test")]
+fn an_armada_head_and_its_rail_plate_offer_disbanding_it(cx: &mut TestAppContext) {
+    let (shell, cx) = bare_shell(cx);
+    shell.update(cx, |shell, cx| {
+        let read = listed(&[("one", "idle")]);
+        shell.take_sidebar(&read, cx).expect("reads");
+        let armadas = serde_json::json!({"armadas": [{"name": "night", "mode": "pr",
+            "paused": false, "items": [{"key": "app#1", "repo": "app", "id": "1",
+                "title": "t", "status": "running", "workspace": "one"}]}]});
+        assert!(shell.controller.apply_armadas(&armadas.to_string()));
+        // a menu offers nothing while the server is down
+        shell.link = ServerLink::new(Server::Connecting);
+        cx.notify();
+    });
+    cx.run_until_parked();
+
+    let asked = ["armada-night", "rail-armada-night"].map(|part| {
+        if part.starts_with("rail") {
+            shell.update(cx, |shell, cx| {
+                shell.controller.toggle_sidebar();
+                cx.notify();
+            });
+            cx.run_until_parked();
+        }
+        let at = cx.debug_bounds(part).expect("drawn").center();
+        cx.simulate_mouse_down(at, MouseButton::Right, gpui::Modifiers::default());
+        cx.simulate_mouse_up(at, MouseButton::Right, gpui::Modifiers::default());
+        cx.run_until_parked();
+        // "Disband…": the third row of the menu opened at the pointer
+        cx.simulate_click(
+            at + gpui::point(px(44.0), px(79.0)),
+            gpui::Modifiers::default(),
+        );
+        cx.run_until_parked();
+        let asked = cx.update(Window::has_active_dialog);
+        cx.simulate_keystrokes("escape");
+        cx.run_until_parked();
+
+        asked
+    });
+
+    assert_eq!(asked, [true, true]);
 }
 
 #[gpui::test]
@@ -2338,9 +2873,15 @@ fn an_armada_head_folds_its_workspaces_and_its_rail_plate_opens_one(cx: &mut Tes
         (shell.open_tab(), selected)
     });
     assert_eq!(shown, (Some(Tab::Armada), Some("night".to_owned())));
+    assert_eq!(cx.debug_bounds("armada-night"), None);
+    cx.simulate_keystrokes("f2");
+    cx.run_until_parked();
     click(cx, "armada-night");
     let folded = cx.debug_bounds("card-one").is_none();
+    assert_eq!(shell.update(cx, |shell, _| shell.open_tab()), None);
     click(cx, "armada-night");
+    cx.simulate_keystrokes("f2");
+    cx.run_until_parked();
     click(cx, "card-one");
     let opened = shell.update(cx, |shell, _| shown_ws(shell));
     shell.update(cx, |shell, cx| {
@@ -3014,6 +3555,7 @@ fn the_reviews_screen_reads_the_selected_reviews_diff_and_d_fills_the_window(
             .pane()
             .is_some_and(|pane| pane.rows() > 1)
     });
+    let carded = cx.debug_bounds("pr-app#7").is_some();
     cx.simulate_keystrokes("shift-d");
     cx.run_until_parked();
     let full = shell.update(cx, |shell, _| shell.reviews.diff.full());
@@ -3031,8 +3573,8 @@ fn the_reviews_screen_reads_the_selected_reviews_diff_and_d_fills_the_window(
     });
 
     assert_eq!(
-        (read, full, away, back, compact),
-        (true, true, true, false, true)
+        (read, carded, full, away, back, compact),
+        (true, true, true, false, false, true)
     );
 }
 
@@ -3161,4 +3703,17 @@ fn a_command_chord_is_never_the_bare_key() {
 
         assert_eq!(key_of(&keystroke).name, want, "{typed}");
     }
+}
+
+#[gpui::test]
+fn showing_the_ci_panel_closes_the_gallery(cx: &mut TestAppContext) {
+    let (shell, cx) = bare_shell(cx);
+
+    let cover = shell.update(cx, |shell, cx| {
+        shell.cover = Cover::Gallery;
+        docked_host::show(shell, Docked::Ci, cx);
+        shell.cover
+    });
+
+    assert_eq!(cover, Cover::None);
 }

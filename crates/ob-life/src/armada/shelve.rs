@@ -17,7 +17,7 @@ use crate::icebox::{Freezing, Reclaim, freeze};
 use crate::journal;
 use crate::order::pid_alive;
 use crate::relaunch::agent_running;
-use crate::state::{read_state_value, workspaces_of};
+use crate::state::{read_state_value, with_state, workspace, workspaces_of};
 use crate::thaw::thaw_in;
 use crate::watch_deliver::can_open;
 
@@ -25,7 +25,7 @@ use crate::watch_deliver::can_open;
 const ASK_GRACE_MS: u64 = 10 * 60_000;
 
 /// The record of `ws`, none when it is gone.
-fn record_of(ctx: &Ctx<'_>, ws: &str) -> Result<Option<Map<String, Value>>, Failure> {
+pub(super) fn record_of(ctx: &Ctx<'_>, ws: &str) -> Result<Option<Map<String, Value>>, Failure> {
     let Some(root) = read_state_value(ctx)? else {
         return Ok(None);
     };
@@ -34,6 +34,22 @@ fn record_of(ctx: &Ctx<'_>, ws: &str) -> Result<Option<Map<String, Value>>, Fail
         .get(ws)
         .and_then(Value::as_object)
         .cloned())
+}
+
+/// Put back the pause's mark that a failed thaw dropped, so a later pass or removal tries again.
+fn keep_paused(ctx: &mut Ctx<'_>, ws: &str, was: &Map<String, Value>) -> Result<(), Failure> {
+    let Some(Value::Object(mut mark)) = was.get("iceboxed").cloned() else {
+        return Ok(());
+    };
+    // the worktrees are back by now, and a thaw refuses to restore over one
+    mark.shift_remove("dropped");
+
+    with_state(ctx, |_ctx, state| {
+        workspace(state, ws)?
+            .entry("iceboxed")
+            .or_insert(Value::Object(mark));
+        Ok(())
+    })
 }
 
 /// The icebox reason of `record`, none when it is not iceboxed.
@@ -47,7 +63,7 @@ fn reason_of(record: &Map<String, Value>) -> Option<&str> {
     )
 }
 
-fn paused_icebox(record: &Map<String, Value>) -> bool {
+pub(super) fn paused_icebox(record: &Map<String, Value>) -> bool {
     reason_of(record) == Some(IceboxReason::ArmadaPaused.as_str())
 }
 
@@ -211,7 +227,11 @@ pub(super) fn carry_on(ctx: &mut Ctx<'_>, armada: &Armada, item: &Item) -> Resul
 
     if let Some(record) = record.filter(|_| frozen) {
         say(ctx, armada, (&ws, &key, "resume"), &body)?;
-        thaw_in(ctx, &ws, &record, (LaunchRole::Implementer, None, true))?;
+        let thawed = thaw_in(ctx, &ws, &record, (LaunchRole::Implementer, None, true));
+        if let Err(failure) = thawed {
+            keep_paused(ctx, &ws, &record)?;
+            return Err(failure);
+        }
         let said = format!("{key}: thawed {ws}");
         let note = Note::done(("armada", "thaw"), &said).ws(&ws);
         journal(ctx).note(&note.target(&armada.name));

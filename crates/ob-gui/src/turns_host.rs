@@ -4,7 +4,7 @@
 use std::ops::Range;
 
 use ob_gui_api::{Key, KeyOutcome, Pane as _};
-use ob_gui_views::{FetchError, TurnsIntent, TurnsPane, ViewLine};
+use ob_gui_views::{FetchError, Selected, TurnsIntent, TurnsPane, ViewLine};
 
 use crate::top_host::Prefetched;
 
@@ -40,6 +40,10 @@ impl TurnsHost {
         self.pane.take_intent()
     }
 
+    pub(crate) fn select(&mut self, at: u64) -> Selected {
+        self.pane.select_turn(at)
+    }
+
     pub(crate) fn lines(&self) -> Vec<ViewLine> {
         self.pane.lines()
     }
@@ -60,8 +64,8 @@ impl TurnsHost {
         self.pane.has_turns()
     }
 
-    pub(crate) fn summary(&self, open: bool) -> ViewLine {
-        self.pane.summary(open)
+    pub(crate) fn summary(&self) -> ViewLine {
+        self.pane.summary()
     }
 }
 

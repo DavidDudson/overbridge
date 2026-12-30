@@ -223,6 +223,21 @@ impl Terminals {
             .then_some(move || client.running(&id).unwrap_or(false))
     }
 
+    /// Whether a session runs for `workspace`'s agent. Blocks on the session host, so it belongs off the window thread.
+    pub(crate) fn running_check(&self, workspace: &str) -> impl FnOnce() -> bool + Send + use<> {
+        let id = session_id(workspace, PaneKind::Claude);
+        let client = self.client.clone();
+        move || client.running(&id).unwrap_or(false)
+    }
+
+    /// Drops an agent pane that ended or never attached, so its place can offer a start.
+    pub(crate) fn drop_dead(&mut self, workspace: &str) {
+        let id = session_id(workspace, PaneKind::Claude);
+        if self.ended(&id) || matches!(self.slots.get(&id), Some(Slot::Failed(_))) {
+            self.close(&id);
+        }
+    }
+
     /// Swaps an ended agent pane for its replacement, and says whether it did. Call it only once the check passed, so
     /// an agent the user quit is never started again.
     pub(crate) fn replace_agent(&mut self, workspace: &str, cx: &mut App) -> bool {
@@ -371,6 +386,11 @@ impl Terminals {
         self.root.join(workspace).join(file).is_file()
     }
 
+    /// Where the root `config.yml` and the workspaces are.
+    pub(crate) fn root(&self) -> &Path {
+        &self.root
+    }
+
     /// Returns the session id. One editor runs per file: asking again for the same file returns the one still running.
     pub(crate) fn open_editor(
         &mut self,
@@ -512,6 +532,18 @@ impl Terminals {
     pub(crate) fn view(&mut self, id: &str) -> Result<AnyElement, String> {
         self.show(vec![id.to_owned()]);
         self.element(id)
+    }
+
+    /// The rows of each live pane last shown.
+    pub(crate) fn shown_text(&self, cx: &App) -> Vec<String> {
+        self.shown
+            .iter()
+            .filter_map(|id| match self.slots.get(id) {
+                Some(Slot::Live(pane)) if pane.is_visible() => Some(pane.text(cx)),
+                Some(Slot::Live(_) | Slot::Failed(_)) | None => None,
+            })
+            .flatten()
+            .collect()
     }
 
     /// Leaves what is shown as it is, for one of several panes on screen.

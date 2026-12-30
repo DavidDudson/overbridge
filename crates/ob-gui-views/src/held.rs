@@ -2,8 +2,8 @@ use std::collections::BTreeMap;
 
 use ob_gui_api::{Key, KeyOutcome, Modifiers, Token, key_name};
 use ob_proto::gui::{
-    EnvStatus, FindingSeverity, HeldCheck, HeldFinding, HeldFindings, HeldReview, ReviewAsk,
-    ReviewDraft,
+    EnvStatus, FindingSeverity, HeldChange, HeldCheck, HeldFinding, HeldFindings, HeldReview,
+    ReviewAsk, ReviewDraft,
 };
 use serde_json::Value;
 
@@ -38,6 +38,15 @@ pub struct Spot {
     pub quote: Option<String>,
 }
 
+/// The code of the row the list's cursor is on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Picked<'a> {
+    pub review: &'a HeldReview,
+    pub file: &'a str,
+    /// Counted on the held head.
+    pub lines: Option<(u64, u64)>,
+}
+
 /// What the box is writing.
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Writing {
@@ -65,6 +74,8 @@ pub struct HeldPane {
     typing: Option<(Writing, String)>,
     place: Option<(String, Option<u64>)>,
     spot: Option<Spot>,
+    /// The comments of the pending GitHub review, which finishing submits too.
+    pending: usize,
     in_flight: BTreeMap<String, Sending>,
 }
 
@@ -149,18 +160,32 @@ impl HeldPane {
             .map_or(&[], |review| review.drafts.as_slice())
     }
 
-    /// The findings and then the user's comments, which one cursor walks.
+    fn changes(&self) -> &[HeldChange] {
+        self.held().map_or(&[], |held| held.changes.as_slice())
+    }
+
+    /// The key changes, the findings and then the user's comments, which one cursor walks.
     fn rows(&self) -> usize {
-        self.findings().len().saturating_add(self.drafts().len())
+        self.changes()
+            .len()
+            .saturating_add(self.findings().len())
+            .saturating_add(self.drafts().len())
+    }
+
+    /// Where the cursor is among the findings.
+    fn finding_at(&self) -> Option<usize> {
+        self.cursor.checked_sub(self.changes().len())
     }
 
     fn picked_finding(&self) -> Option<&HeldFinding> {
-        self.findings().get(self.cursor).filter(|_| self.focused)
+        self.finding_at()
+            .and_then(|at| self.findings().get(at))
+            .filter(|_| self.focused)
     }
 
     fn picked_draft(&self) -> Option<&ReviewDraft> {
-        self.cursor
-            .checked_sub(self.findings().len())
+        self.finding_at()
+            .and_then(|at| at.checked_sub(self.findings().len()))
             .and_then(|at| self.drafts().get(at))
             .filter(|_| self.focused)
     }
@@ -291,13 +316,34 @@ impl HeldPane {
         let (id, keep) = if all {
             let every = held.findings.iter().all(|found| found.send);
             ("all".to_owned(), !every)
-        } else if let Some(found) = held.findings.get(self.cursor) {
+        } else if let Some(found) = self.finding_at().and_then(|at| held.findings.get(at)) {
             (found.id.to_string(), !found.send)
         } else {
             return;
         };
         let call = review_toggle_call(ws, &id, keep, &held.at);
         self.send(call, Sent::Other);
+    }
+
+    /// The code of the key change or finding the list's cursor is on, while the list has the keys.
+    #[must_use]
+    pub fn picked(&self) -> Option<Picked<'_>> {
+        let review = self.review.model()?;
+        let change = self.changes().get(self.cursor).filter(|_| self.focused);
+
+        change
+            .map(|change| Picked {
+                review,
+                file: &change.file,
+                lines: change.lines,
+            })
+            .or_else(|| {
+                self.picked_finding().map(|found| Picked {
+                    review,
+                    file: &found.file,
+                    lines: (found.line > 0).then_some((found.line, found.line)),
+                })
+            })
     }
 
     /// The file and line of the diff in view, which a question is asked about.
@@ -308,6 +354,10 @@ impl HeldPane {
     /// The diff's line in view, which a new comment goes on.
     pub fn comment_at(&mut self, spot: Option<Spot>) {
         self.spot = spot;
+    }
+
+    pub const fn pending_comments(&mut self, count: usize) {
+        self.pending = count;
     }
 
     /// Whether finishing or the findings have the keys, ahead of anything drawn over them.
@@ -505,7 +555,7 @@ impl HeldPane {
         }
         let mut lines = Vec::new();
         if let (Some(finish), Some(review)) = (&self.finish, self.review.model()) {
-            return finish.lines(review);
+            return finish.lines(review, self.pending);
         }
         if let Some(review) = self.review.model() {
             self.review_lines(review, &mut lines);
@@ -570,7 +620,7 @@ impl HeldPane {
             return;
         }
         lines.push(ViewLine::plain("Your comments", Token::InkBright));
-        let first = self.findings().len();
+        let first = self.changes().len().saturating_add(self.findings().len());
         lines.extend(review.drafts.iter().enumerate().map(|(at, draft)| {
             let current = self.focused && first.saturating_add(at) == self.cursor;
 
@@ -592,6 +642,7 @@ impl HeldPane {
             lines.push(ViewLine::plain("Change", Token::InkBright));
             lines.push(ViewLine::plain(clean(&held.does), Token::Ink));
         }
+        self.change_lines(&held.changes, lines);
         if !held.summary.is_empty() {
             lines.push(ViewLine::plain("Panel summary", Token::InkBright));
             lines.push(ViewLine::plain(clean(&held.summary), Token::Ink));
@@ -611,6 +662,23 @@ impl HeldPane {
         }
     }
 
+    fn change_lines(&self, changes: &[HeldChange], lines: &mut Vec<ViewLine>) {
+        if changes.is_empty() {
+            return;
+        }
+        lines.push(ViewLine::plain("Key changes", Token::InkBright));
+        for (at, change) in changes.iter().enumerate() {
+            let current = self.focused && at == self.cursor;
+            lines.push(change_line(change, current));
+            if current {
+                lines.push(ViewLine::plain(
+                    format!("    {}", clean(&change.why)),
+                    Token::Ink,
+                ));
+            }
+        }
+    }
+
     fn finding_lines(&self, findings: &[HeldFinding], lines: &mut Vec<ViewLine>) {
         let sent = findings.iter().filter(|found| found.send).count();
         lines.push(ViewLine::plain(
@@ -618,13 +686,28 @@ impl HeldPane {
             Token::InkBright,
         ));
         for (at, found) in findings.iter().enumerate() {
-            let current = self.focused && at == self.cursor;
+            let current = self.focused && Some(at) == self.finding_at();
             lines.push(finding_line(found, current));
             if current {
                 lines.extend(notes(found));
             }
         }
     }
+}
+
+fn change_line(change: &HeldChange, current: bool) -> ViewLine {
+    let range = change.lines.map_or_else(String::new, |(start, end)| {
+        if start == end {
+            format!(":{start}")
+        } else {
+            format!(":{start}-{end}")
+        }
+    });
+    let text = format!("{}{range} {}", change.file, change.why);
+    let mut line = ViewLine::plain(clean(&text), Token::Ink);
+    line.selected = current;
+
+    line
 }
 
 /// The newest first, so the latest answer is on top.
@@ -782,6 +865,30 @@ mod tests {
 
     fn text(pane: &HeldPane) -> Vec<String> {
         pane.view().iter().map(ViewLine::text).collect()
+    }
+
+    #[test]
+    fn the_cursor_walks_the_key_changes_ahead_of_the_findings() {
+        let mut pane = shown(&edited(|body| {
+            body["held"]["changes"] =
+                json!([{"file": "src/core.ts", "lines": [2, 5], "why": "the core"}]);
+        }));
+        let at = |pane: &HeldPane| pane.picked().map(|row| (row.file.to_owned(), row.lines));
+
+        press(&mut pane, "f");
+        let first = at(&pane);
+        press(&mut pane, "j");
+        let second = at(&pane).map(|(file, _)| file);
+
+        assert_eq!(first, Some(("src/core.ts".to_owned(), Some((2, 5)))));
+        assert_eq!(
+            second,
+            shown(HELD)
+                .model()
+                .and_then(|review| review.held.as_ref())
+                .map(|held| held.findings[0].file.clone())
+        );
+        assert!(text(&pane).contains(&"Key changes".to_owned()));
     }
 
     #[rstest]

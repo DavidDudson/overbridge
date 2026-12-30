@@ -5043,6 +5043,38 @@
     }
   },
   {
+    "name": "agent pr-open bad",
+    "kind": "root",
+    "yaml": "defaults:\n  agent:\n    pr-open: true\n",
+    "expect": {
+      "err": "config.yml (defaults):\n  agent.pr-open: expected draft, ready or ready-on-green"
+    }
+  },
+  {
+    "name": "agent auto-merge bad",
+    "kind": "root",
+    "yaml": "defaults:\n  agent:\n    auto-merge: yes please\n",
+    "expect": {
+      "err": "config.yml (defaults):\n  agent.auto-merge: expected true or false"
+    }
+  },
+  {
+    "name": "agent auto-merge repo file",
+    "kind": "repo",
+    "yaml": "agent:\n  auto-merge: true\n",
+    "expect": {
+      "err": "f.yml:\n  agent.auto-merge: only allowed in the root config.yml, so a checked-out branch can't turn on its own merging"
+    }
+  },
+  {
+    "name": "agent pr-open repo file",
+    "kind": "repo",
+    "yaml": "agent:\n  pr-open: ready\n",
+    "expect": {
+      "err": "f.yml:\n  agent.pr-open: only allowed in the root config.yml, so a checked-out branch can't open its PR as ready"
+    }
+  },
+  {
     "name": "agent approvals bad",
     "kind": "root",
     "yaml": "defaults:\n  agent:\n    approvals: { comments: 1, wat: true }\n",
@@ -5055,7 +5087,7 @@
     "kind": "repo",
     "yaml": "agent: x\n",
     "expect": {
-      "err": "f.yml:\n  agent: expected a mapping with approvals, close-fully, local-review"
+      "err": "f.yml:\n  agent: expected a mapping with approvals, auto-merge, close-fully, local-review, pr-open"
     }
   },
   {
@@ -11352,11 +11384,19 @@
     }
   },
   {
+    "name": "agent-roles planning bad",
+    "kind": "root",
+    "yaml": "agent-roles:\n  implementer: { high-usage: {} }\n  planning: { high-usage: { at: 0, effort: huge } }\n",
+    "expect": {
+      "err": "config.yml:\n  agent-roles.implementer.high-usage: unknown key (allowed: model, effort)\n  agent-roles.planning.high-usage.at: expected a whole percent from 1 to 100\n  agent-roles.planning.high-usage.effort: expected one of low, medium, high, xhigh, max (got \"huge\")"
+    }
+  },
+  {
     "name": "agent-roles bad",
     "kind": "root",
     "yaml": "agent-roles:\n  wat: {}\n  reviewer: { model: -x, effort: huge, speed: 1 }\n  check-wake: x\n",
     "expect": {
-      "err": "config.yml:\n  agent-roles.wat: unknown key (allowed: orchestrator, implementer, reviewer, check-wake)\n  agent-roles.reviewer.speed: unknown key (allowed: model, effort)\n  agent-roles.reviewer.model: expected a model name or alias such as opus or claude-opus-5-6: letters, digits and . _ : / [ ] -, starting with a letter or digit\n  agent-roles.reviewer.effort: expected one of low, medium, high, xhigh, max (got \"huge\")\n  agent-roles.check-wake: expected a mapping with model and effort"
+      "err": "config.yml:\n  agent-roles.wat: unknown key (allowed: orchestrator, implementer, reviewer, check-wake, planning)\n  agent-roles.reviewer.speed: unknown key (allowed: model, effort)\n  agent-roles.reviewer.model: expected a model name or alias such as opus or claude-opus-5-6: letters, digits and . _ : / [ ] -, starting with a letter or digit\n  agent-roles.reviewer.effort: expected one of low, medium, high, xhigh, max (got \"huge\")\n  agent-roles.check-wake: expected a mapping with model and effort"
     }
   },
   {
@@ -16741,7 +16781,7 @@
     "kind": "root",
     "yaml": "rust:\n  hook: on\n",
     "expect": {
-      "err": "config.yml:\n  rust: unknown key (allowed: version, max-workspaces, defaults, owners, repos, skill-extensions, persona-dirs, guard, github-orgs, priority-classes, agent, agent-rules, agent-launch, agent-roles, cpu-priority, reap, agent-gate, mods-dir, bundled-mods, tmux-conf, prices, perf, timeouts, watch, review-env, reclaim, gh-bulk, native-tools, request, logs, sidebar-run, working-hours, check-wake, decorators, bindings, pty)"
+      "err": "config.yml:\n  rust: unknown key (allowed: version, max-workspaces, defaults, owners, repos, skill-extensions, persona-dirs, guard, github-orgs, priority-classes, agent, agent-rules, agent-launch, agent-roles, cpu-priority, reap, agent-gate, mods-dir, bundled-mods, tmux-conf, prices, runner-rates, perf, timeouts, watch, review-env, reclaim, gh-bulk, native-tools, request, logs, sidebar-run, working-hours, check-wake, decorators, bindings, pty)"
     }
   },
   {
@@ -18112,6 +18152,230 @@
     }
   },
   {
+    "name": "guard lone-poll",
+    "kind": "root",
+    "yaml": "guard:\n  lone-poll: record\n",
+    "expect": {
+      "ok": {
+        "file": "config.yml",
+        "owners": {},
+        "repos": {},
+        "skillExtensions": [],
+        "personaDirs": [],
+        "guard": {
+          "readPaths": [],
+          "readRootConfig": true,
+          "browserMcp": false,
+          "deny": [],
+          "requireCheck": [
+            "tsc",
+            "vue-tsc",
+            "eslint",
+            "oxlint",
+            "vitest",
+            "jest",
+            "nx",
+            "playwright",
+            "ng",
+            "ngc",
+            "ng-packagr",
+            "karma",
+            "cypress",
+            "webpack",
+            "vite",
+            "esbuild",
+            "rollup",
+            "rspack",
+            "turbo",
+            "storybook",
+            "bun test"
+          ],
+          "requireCheckScripts": [
+            "build",
+            "test",
+            "lint",
+            "typecheck",
+            "e2e",
+            "compile",
+            "check",
+            "verify",
+            "ci",
+            "tsc"
+          ],
+          "lonePoll": "record"
+        },
+        "githubOrgs": [],
+        "checkClasses": [
+          {
+            "name": "high",
+            "icon": "󰜷"
+          },
+          {
+            "name": "normal",
+            "icon": "󰜋",
+            "default": true
+          },
+          {
+            "name": "low",
+            "icon": "󰜮",
+            "background": true
+          }
+        ],
+        "agent": "claude",
+        "agentRules": [],
+        "cpuPriority": true,
+        "reap": true,
+        "agentGate": {
+          "enabled": true,
+          "maxRunning": 6,
+          "maxCpuPercent": 85,
+          "waitSeconds": 600
+        },
+        "checkWake": {
+          "enabled": true,
+          "agentWaitSeconds": 30,
+          "iceboxAfterMinutes": 10
+        },
+        "agentLaunch": {},
+        "bundledMods": true,
+        "prices": {},
+        "perf": {
+          "idleDays": 7,
+          "liveExport": true,
+          "usageIntervalSeconds": 60
+        },
+        "logs": {
+          "level": "info",
+          "maxSize": 5242880,
+          "maxFiles": 5,
+          "maxTotal": 209715200,
+          "maxAge": 1209600000
+        },
+        "timeouts": {
+          "pass": 120,
+          "job": 600,
+          "refresh": 180,
+          "gh": 60,
+          "git": 30,
+          "query": 15
+        },
+        "watch": {
+          "enabled": true,
+          "idleMinutes": 10,
+          "localReviewIdleMinutes": 30,
+          "bots": [
+            {
+              "regex": "^coderabbitai$",
+              "flags": "i"
+            },
+            {
+              "regex": "^copilot-pull-request-reviewer$",
+              "flags": "i"
+            },
+            {
+              "regex": "^claude$",
+              "flags": "i"
+            }
+          ],
+          "nudge": true,
+          "nudgeCooldownMinutes": 30,
+          "nudgeMax": 3,
+          "nudgeThaw": false,
+          "draftHoldHours": 24,
+          "skipMainRed": true,
+          "conditionalPoll": true,
+          "landedRefresh": true,
+          "reconcileMinutes": 5,
+          "webhooks": {
+            "enabled": true,
+            "port": 47821,
+            "secretEnv": "OVERBRIDGE_WEBHOOK_SECRET",
+            "secretCommand": [],
+            "maxBodyKb": 256,
+            "events": [
+              "pull_request",
+              "pull_request_review",
+              "pull_request_review_comment",
+              "issue_comment",
+              "check_suite",
+              "check_run",
+              "push"
+            ]
+          }
+        },
+        "reviewEnv": {
+          "enabled": false,
+          "maxActive": 3,
+          "includeTeams": false
+        },
+        "reclaim": {
+          "enabled": true,
+          "cpuPercent": 80,
+          "memoryPercent": 80,
+          "samples": 3,
+          "graceSeconds": 5,
+          "machine": {
+            "enabled": true,
+            "dryRun": false,
+            "cpuLimit": 90,
+            "memoryPercent": 92,
+            "memoryCritical": 97,
+            "swapRate": 500,
+            "psiMemory": 25,
+            "psiCpu": 0,
+            "samples": 3,
+            "clearSamples": 4,
+            "cooldownSeconds": 60,
+            "sleepMaxSeconds": 600,
+            "pause": true,
+            "pauseDieSeconds": 3600,
+            "minShare": 3,
+            "protect": []
+          }
+        },
+        "ghBulk": {
+          "enabled": true,
+          "metaTtlSeconds": 600,
+          "metaStaleSeconds": 3600,
+          "stateTtlSeconds": 20,
+          "stateSettledTtlSeconds": 120,
+          "searchTtlSeconds": 120,
+          "missingTtlSeconds": 60,
+          "immutableTtlSeconds": 0,
+          "lowRemaining": 300,
+          "maxEntries": 5000,
+          "nudge": true,
+          "windowSeconds": 120
+        },
+        "nativeTools": {
+          "mode": "ban",
+          "allow": []
+        },
+        "request": {
+          "enabled": true,
+          "allow": [],
+          "env": [],
+          "maxPending": 3,
+          "expirySeconds": 600,
+          "timeoutSeconds": 120,
+          "maxPerHour": 20,
+          "outputBytes": 65536,
+          "grantHours": 12,
+          "prompts": false,
+          "promptTimeoutSeconds": 300
+        }
+      }
+    }
+  },
+  {
+    "name": "guard lone-poll bad",
+    "kind": "root",
+    "yaml": "guard:\n  lone-poll: deny\n",
+    "expect": {
+      "err": "config.yml:\n  guard.lone-poll: expected off, record or refuse"
+    }
+  },
+  {
     "name": "guard browser-mcp bad",
     "kind": "root",
     "yaml": "guard:\n  browser-mcp: 1\n",
@@ -18124,7 +18388,7 @@
     "kind": "root",
     "yaml": "guard:\n  read-root-config: 1\n  deny: x\n  wat: 1\n",
     "expect": {
-      "err": "config.yml:\n  guard.wat: unknown key (allowed: read-paths, read-root-config, deny, require-check, require-check-scripts, browser-mcp)\n  guard.read-root-config: expected true or false\n  guard.deny: expected a list of { pattern, reason }"
+      "err": "config.yml:\n  guard.wat: unknown key (allowed: read-paths, read-root-config, deny, require-check, require-check-scripts, browser-mcp, lone-poll)\n  guard.read-root-config: expected true or false\n  guard.deny: expected a list of { pattern, reason }"
     }
   },
   {
@@ -25601,7 +25865,7 @@
     "kind": "repo",
     "yaml": "{\"agent\":\"on\"}",
     "expect": {
-      "err": "f.yml:\n  agent: expected a mapping with approvals, close-fully, local-review"
+      "err": "f.yml:\n  agent: expected a mapping with approvals, auto-merge, close-fully, local-review, pr-open"
     }
   },
   {
@@ -57084,6 +57348,235 @@
           "promptTimeoutSeconds": 300
         }
       }
+    }
+  },
+  {
+    "name": "runner-rates",
+    "kind": "root",
+    "yaml": "runner-rates:\n  big:\n    usd-per-minute: 0.5\n    vcpus: 8\n",
+    "expect": {
+      "ok": {
+        "file": "config.yml",
+        "owners": {},
+        "repos": {},
+        "skillExtensions": [],
+        "personaDirs": [],
+        "guard": {
+          "readPaths": [],
+          "readRootConfig": true,
+          "browserMcp": false,
+          "deny": [],
+          "requireCheck": [
+            "tsc",
+            "vue-tsc",
+            "eslint",
+            "oxlint",
+            "vitest",
+            "jest",
+            "nx",
+            "playwright",
+            "ng",
+            "ngc",
+            "ng-packagr",
+            "karma",
+            "cypress",
+            "webpack",
+            "vite",
+            "esbuild",
+            "rollup",
+            "rspack",
+            "turbo",
+            "storybook",
+            "bun test"
+          ],
+          "requireCheckScripts": [
+            "build",
+            "test",
+            "lint",
+            "typecheck",
+            "e2e",
+            "compile",
+            "check",
+            "verify",
+            "ci",
+            "tsc"
+          ]
+        },
+        "githubOrgs": [],
+        "checkClasses": [
+          {
+            "name": "high",
+            "icon": "󰜷"
+          },
+          {
+            "name": "normal",
+            "icon": "󰜋",
+            "default": true
+          },
+          {
+            "name": "low",
+            "icon": "󰜮",
+            "background": true
+          }
+        ],
+        "agent": "claude",
+        "agentRules": [],
+        "cpuPriority": true,
+        "reap": true,
+        "agentGate": {
+          "enabled": true,
+          "maxRunning": 6,
+          "maxCpuPercent": 85,
+          "waitSeconds": 600
+        },
+        "checkWake": {
+          "enabled": true,
+          "agentWaitSeconds": 30,
+          "iceboxAfterMinutes": 10
+        },
+        "agentLaunch": {},
+        "bundledMods": true,
+        "prices": {},
+        "perf": {
+          "idleDays": 7,
+          "liveExport": true,
+          "usageIntervalSeconds": 60
+        },
+        "logs": {
+          "level": "info",
+          "maxSize": 5242880,
+          "maxFiles": 5,
+          "maxTotal": 209715200,
+          "maxAge": 1209600000
+        },
+        "timeouts": {
+          "pass": 120,
+          "job": 600,
+          "refresh": 180,
+          "gh": 60,
+          "git": 30,
+          "query": 15
+        },
+        "watch": {
+          "enabled": true,
+          "idleMinutes": 10,
+          "localReviewIdleMinutes": 30,
+          "bots": [
+            {
+              "regex": "^coderabbitai$",
+              "flags": "i"
+            },
+            {
+              "regex": "^copilot-pull-request-reviewer$",
+              "flags": "i"
+            },
+            {
+              "regex": "^claude$",
+              "flags": "i"
+            }
+          ],
+          "nudge": true,
+          "nudgeCooldownMinutes": 30,
+          "nudgeMax": 3,
+          "nudgeThaw": false,
+          "draftHoldHours": 24,
+          "skipMainRed": true,
+          "conditionalPoll": true,
+          "landedRefresh": true,
+          "reconcileMinutes": 5,
+          "webhooks": {
+            "enabled": true,
+            "port": 47821,
+            "secretEnv": "OVERBRIDGE_WEBHOOK_SECRET",
+            "secretCommand": [],
+            "maxBodyKb": 256,
+            "events": [
+              "pull_request",
+              "pull_request_review",
+              "pull_request_review_comment",
+              "issue_comment",
+              "check_suite",
+              "check_run",
+              "push"
+            ]
+          }
+        },
+        "reviewEnv": {
+          "enabled": false,
+          "maxActive": 3,
+          "includeTeams": false
+        },
+        "reclaim": {
+          "enabled": true,
+          "cpuPercent": 80,
+          "memoryPercent": 80,
+          "samples": 3,
+          "graceSeconds": 5,
+          "machine": {
+            "enabled": true,
+            "dryRun": false,
+            "cpuLimit": 90,
+            "memoryPercent": 92,
+            "memoryCritical": 97,
+            "swapRate": 500,
+            "psiMemory": 25,
+            "psiCpu": 0,
+            "samples": 3,
+            "clearSamples": 4,
+            "cooldownSeconds": 60,
+            "sleepMaxSeconds": 600,
+            "pause": true,
+            "pauseDieSeconds": 3600,
+            "minShare": 3,
+            "protect": []
+          }
+        },
+        "ghBulk": {
+          "enabled": true,
+          "metaTtlSeconds": 600,
+          "metaStaleSeconds": 3600,
+          "stateTtlSeconds": 20,
+          "stateSettledTtlSeconds": 120,
+          "searchTtlSeconds": 120,
+          "missingTtlSeconds": 60,
+          "immutableTtlSeconds": 0,
+          "lowRemaining": 300,
+          "maxEntries": 5000,
+          "nudge": true,
+          "windowSeconds": 120
+        },
+        "nativeTools": {
+          "mode": "ban",
+          "allow": []
+        },
+        "request": {
+          "enabled": true,
+          "allow": [],
+          "env": [],
+          "maxPending": 3,
+          "expirySeconds": 600,
+          "timeoutSeconds": 120,
+          "maxPerHour": 20,
+          "outputBytes": 65536,
+          "grantHours": 12,
+          "prompts": false,
+          "promptTimeoutSeconds": 300
+        },
+        "runnerRates": {
+          "big": {
+            "usdPerMinute": 0.5,
+            "vcpus": 8
+          }
+        }
+      }
+    }
+  },
+  {
+    "name": "runner-rates bad",
+    "kind": "root",
+    "yaml": "runner-rates:\n  big:\n    vcpus: 0\n",
+    "expect": {
+      "err": "config.yml:\n  runner-rates.big.usd-per-minute: expected USD per minute, 0 or more\n  runner-rates.big.vcpus: expected a whole number of vCPUs, 1 or more"
     }
   }
 ]

@@ -7,16 +7,18 @@ use ob_automation::Note;
 use ob_fs::inbox::holds;
 use ob_ids::GithubRepo;
 use std::collections::BTreeMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::mpsc::{self, RecvTimeoutError};
 use std::time::Duration;
 
 use ob_armada::{
     Action, Armada, Base, Fact, Item, Limits, Linked, Mode, Shelf, Stacking, Status, keep_started,
-    observe, plan, start_failed, stuck,
+    observe, plan, standing, start_failed, stuck,
 };
 use ob_cli::git::Cli;
 use ob_fs::armada_priority::DEFAULT;
+use ob_fs::closeness;
 use ob_fs::inbox::Once;
 use ob_fs::{LockError, LockPolicy, StateLock, SystemPace};
 use ob_gh::{GhCall, GhProcess, GhRunner as _};
@@ -49,6 +51,12 @@ pub(super) const ORCHESTRATOR: &str = "@root";
 
 /// A pass killed while it held the lock is taken over after this.
 const LOCK_STALE: Duration = Duration::from_mins(10);
+/// How long a removal waits for the pass holding the lock.
+const HOLD_WAIT: Duration = Duration::from_mins(1);
+/// How often a removal renews the lock it holds.
+pub(super) const HOLD_BEAT: Duration = Duration::from_mins(1);
+/// Room for closeness to shipping under a ticket's class, above `closeness::NOT_STARTED`.
+const BEHIND_SPAN: usize = 8;
 
 /// How `repo` stacks and how deep, from its committed config.
 type Stackings = BTreeMap<String, (Stacking, u32)>;
@@ -521,6 +529,34 @@ fn rebase_claims(ctx: &mut Ctx<'_>, armada: &Armada) -> Result<(), Failure> {
     Ok(())
 }
 
+pub(super) fn lock_path(ctx: &Ctx<'_>) -> PathBuf {
+    store::dir(ctx).join("tick.lock")
+}
+
+/// Keep passes out while the returned lock lives, waiting for the one running.
+pub(super) fn hold(ctx: &Ctx<'_>) -> Result<StateLock, Failure> {
+    let policy = LockPolicy::new(HOLD_WAIT, LOCK_STALE, Duration::from_millis(50));
+
+    StateLock::acquire(&lock_path(ctx), policy, &SystemPace)
+        .map_err(|fault| Failure::say(fault.to_string()))
+}
+
+/// Rewrites `lock` each `every` while `work` runs, so work longer than the stale time keeps it.
+pub(super) fn renewing<T>(lock: &Path, every: Duration, work: impl FnOnce() -> T) -> T {
+    std::thread::scope(|scope| {
+        let (done, stop) = mpsc::channel::<()>();
+        scope.spawn(move || {
+            while stop.recv_timeout(every) == Err(RecvTimeoutError::Timeout) {
+                drop(std::fs::write(lock, b""));
+            }
+        });
+        let out = work();
+        drop(done);
+
+        out
+    })
+}
+
 /// Items taken out of `name`: their workspaces stop targeting a blocker's branch and are no longer blocked by it.
 pub(crate) fn release(ctx: &mut Ctx<'_>, name: &str, items: &[Item]) -> Result<(), Failure> {
     for item in items {
@@ -753,9 +789,22 @@ fn unlisted(item: &Item) -> Option<WorkRow> {
     .ok()
 }
 
+/// How far `item`'s work is from shipping.
+fn behind(meta: &Path, item: &Item) -> u32 {
+    item.workspace
+        .as_deref()
+        .map_or(closeness::NOT_STARTED, |ws| {
+            closeness::of_workspace(meta, ws)
+        })
+}
+
 /// The names, the armada that goes first leading, so it takes the free places.
-fn by_priority(mut armadas: Vec<Armada>) -> Vec<String> {
-    armadas.sort_by_key(|armada| armada.priority.unwrap_or(DEFAULT));
+fn by_priority(mut armadas: Vec<Armada>, meta: &Path) -> Vec<String> {
+    armadas.sort_by_cached_key(|armada| {
+        let priority = armada.priority.unwrap_or(DEFAULT);
+
+        (priority, standing(armada, |item| behind(meta, item)))
+    });
 
     armadas.into_iter().map(|armada| armada.name).collect()
 }
@@ -857,7 +906,16 @@ fn pass(
     let stacking = stackings(ctx, &armada)?;
     let repo = |repo: &str| stacking.get(repo).copied().unwrap_or((Stacking::Off, 0));
     let ranks = ranks(ctx, &armada);
-    let class = |item: &Item| ranks.get(&item.key()).copied().unwrap_or(usize::MAX);
+    let meta = ctx.env.meta();
+    let class = |item: &Item| {
+        let rank = ranks
+            .get(&item.key())
+            .copied()
+            .unwrap_or(usize::MAX / BEHIND_SPAN);
+        let behind = usize::try_from(behind(&meta, item)).unwrap_or(0);
+
+        rank.saturating_mul(BEHIND_SPAN).saturating_add(behind)
+    };
     let limits = Limits {
         max_parallel: room(ctx)?,
         open: slots(ctx, &armada),
@@ -949,14 +1007,14 @@ pub(crate) fn once(
 ) -> Result<Vec<String>, Failure> {
     let names = match name {
         Some(name) => vec![store::read(ctx, name)?.name],
-        None => by_priority(store::all(ctx)?),
+        None => by_priority(store::all(ctx)?, &ctx.env.meta()),
     };
 
     if names.is_empty() {
         return Ok(Vec::new());
     }
     let policy = LockPolicy::new(Duration::ZERO, LOCK_STALE, Duration::from_millis(50));
-    let lock = store::dir(ctx).join("tick.lock");
+    let lock = lock_path(ctx);
     let _held = match StateLock::acquire(&lock, policy, &SystemPace) {
         Ok(held) => held,
         Err(LockError::Held { .. }) => {
@@ -997,4 +1055,31 @@ pub(crate) fn run(
     }
 
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs::File;
+    use std::time::{Instant, SystemTime, UNIX_EPOCH};
+
+    use super::*;
+
+    #[test]
+    fn work_under_renewing_keeps_its_lock_fresh() -> std::io::Result<()> {
+        let lock = std::env::temp_dir().join(format!("ob-tick-beat-{}", std::process::id()));
+        File::create(&lock)?.set_modified(UNIX_EPOCH)?;
+        let modified = || std::fs::metadata(&lock).and_then(|meta| meta.modified());
+
+        let renewed = renewing(&lock, Duration::from_millis(1), || {
+            let start = Instant::now();
+            while modified()? == UNIX_EPOCH && start.elapsed() < Duration::from_secs(1) {
+                std::thread::yield_now();
+            }
+            modified()
+        })?;
+        std::fs::remove_file(&lock)?;
+
+        assert!(renewed > SystemTime::UNIX_EPOCH);
+        Ok(())
+    }
 }

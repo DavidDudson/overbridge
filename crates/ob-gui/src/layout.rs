@@ -187,18 +187,17 @@ fn within(diff: f32, main: f32) -> Option<f32> {
     (most >= least).then(|| diff.clamp(least, most))
 }
 
+/// The Claude panel beside the review diff, in the `area` right of the sidebar. None where the diff would be left
+/// under its minimum.
+pub(crate) fn review_agent_width(area: f32) -> Option<f32> {
+    let least = f32::from(size::SPLIT_AGENT_MIN);
+    let most = (area - f32::from(size::REVIEW_DIFF_MIN)).min(f32::from(size::SPLIT_AGENT_ROOMY));
+
+    (most >= least).then(|| (area * 0.35).clamp(least, most))
+}
+
 pub(crate) fn diff_files(width: f32) -> f32 {
     DIFF_FILES.min(width * 0.35)
-}
-
-pub(crate) fn review_list(width: f32, sidebar: f32) -> Option<f32> {
-    (width > f32::from(size::NARROW))
-        .then(|| f32::from(size::REVIEW_LIST).min((width - sidebar) * 0.4))
-}
-
-/// The turns' one-line summary while no side shows them.
-pub(crate) fn summary_height() -> f32 {
-    f32::from(size::DRAWER_PAD).mul_add(2.0, f32::from(size::TOOL_ROW)) + 1.0
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -220,15 +219,14 @@ pub(crate) fn running_panel(width: f32, sidebar: f32) -> PanelPlace {
 pub(crate) enum Column {
     List,
     Rail,
-    /// The screen has nothing to list.
-    Gone,
+    Hidden,
 }
 
 /// The configured list width is an upper limit.
 pub(crate) fn layout(width: f32, list_width: u16, column: Column) -> Layout {
     let narrow = width <= f32::from(size::NARROW);
     let sidebar = match column {
-        Column::Gone => 0.0,
+        Column::Hidden => 0.0,
         Column::Rail => f32::from(size::RAIL),
         Column::List if narrow => f32::from(list_width.min(size::SIDEBAR_NARROW)),
         Column::List => {
@@ -256,25 +254,6 @@ mod tests {
     fn the_app_panel_sits_beside_the_table_only_when_both_fit() {
         assert_eq!(running_panel(1424.0, 260.0), PanelPlace::Beside);
         assert_eq!(running_panel(1423.0, 260.0), PanelPlace::Below);
-    }
-
-    #[test]
-    fn the_review_diff_sits_beside_the_list_only_in_a_wide_window() {
-        assert_eq!(review_list(1100.0, 52.0), None);
-        assert!(review_list(1101.0, 52.0).is_some());
-    }
-
-    #[test]
-    fn the_review_list_takes_a_share_of_the_room_beside_the_sidebar_up_to_its_width() {
-        let cases = [
-            (1252.0, 52.0, 480.0),
-            (1400.0, 400.0, 400.0),
-            (2000.0, 52.0, 560.0),
-        ];
-        for (width, sidebar, expected) in cases {
-            let list = review_list(width, sidebar);
-            assert_eq!((width, sidebar, list), (width, sidebar, Some(expected)));
-        }
     }
 
     #[test]
@@ -430,6 +409,20 @@ mod tests {
         ];
         for (want, most, focused, fitted) in cases {
             assert_eq!((most, fit(want, 240.0, most, focused)), (most, fitted));
+        }
+    }
+
+    #[test]
+    fn the_review_panel_leaves_the_diff_its_minimum() {
+        let cases = [
+            (900.0, None),
+            (920.0, Some(360.0)),
+            (1240.0, Some(434.0)),
+            (2400.0, Some(640.0)),
+        ];
+
+        for (area, want) in cases {
+            assert_eq!(review_agent_width(area), want, "{area}");
         }
     }
 

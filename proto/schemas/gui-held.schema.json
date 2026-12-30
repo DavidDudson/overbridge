@@ -20,6 +20,43 @@
       ],
       "type": "string"
     },
+    "HeldChange": {
+      "description": "A key change of the reviewed PR.",
+      "properties": {
+        "file": {
+          "type": "string"
+        },
+        "lines": {
+          "description": "First and last line on the new side.",
+          "maxItems": 2,
+          "minItems": 2,
+          "prefixItems": [
+            {
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          ],
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "why": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "file",
+        "why"
+      ],
+      "type": "object"
+    },
     "HeldCheck": {
       "properties": {
         "check": {
@@ -102,6 +139,13 @@
         "at": {
           "description": "ISO time they were held.",
           "type": "string"
+        },
+        "changes": {
+          "description": "The key changes, most important first.",
+          "items": {
+            "$ref": "#/$defs/HeldChange"
+          },
+          "type": "array"
         },
         "checked": {
           "items": {

@@ -166,6 +166,11 @@ pub(crate) fn picker(settings: &AgentSettings, repo: Option<&str>) -> Picker {
         }
     };
 
+    let from = match &settings.reason {
+        Some(reason) => format!("{from} Planning effort: {reason}."),
+        None => from,
+    };
+
     Picker {
         model: model
             .value
@@ -262,6 +267,7 @@ mod tests {
             effort,
             pending: false,
             error: None,
+            reason: None,
         }
     }
 

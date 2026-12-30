@@ -8,7 +8,9 @@ use ob_action::{Action, DiffView, EditedFile, Edits, HeldMark, Scope, TurnSpan};
 use ob_diff::{FileDiff, FileStatus, parse_diff};
 use ob_gui_api::Theme;
 use ob_gui_api::metrics::text;
-use ob_gui_diff::{FileFocus, Findings, PatchAction, RepoSection, Risks, Trail};
+use ob_gui_diff::{
+    CodeRef, CommitRange, FileFocus, Findings, PatchAction, RepoSection, Risks, Trail,
+};
 use ob_gui_diff_gpui::{DiffConfig, DiffPane};
 use ob_gui_views::{ActionCall, GuiViewsSection, send_call};
 use ob_proto::gui::{DiffNotes, Risk};
@@ -21,6 +23,7 @@ use crate::recent::Recent;
 pub(crate) struct Loaded {
     scope: Scope,
     at: Option<u64>,
+    commits: Option<CommitRange>,
     files: Vec<(PathBuf, FileDiff)>,
     /// In the same order as the files.
     focus: Vec<Option<FileFocus>>,
@@ -88,6 +91,8 @@ struct Shown {
 pub(crate) struct Loader {
     scope: Scope,
     at: Option<u64>,
+    /// Read in the commits scope alone.
+    commits: Option<CommitRange>,
     daemon: Option<Daemon>,
     root: PathBuf,
     ws: String,
@@ -128,9 +133,13 @@ impl Loader {
     pub(crate) fn load(&self) -> Result<Loaded, String> {
         let daemon = self.daemon.as_ref().ok_or_else(no_daemon)?;
         let turn = self.at.map_or_else(String::new, |at| format!("&at={at}"));
+        let range = self.commits.as_ref();
+        let between = range.map_or_else(String::new, |range| {
+            format!("&repo={}&from={}&to={}", range.repo, range.from, range.to)
+        });
         let view: DiffView = daemon
             .view(&format!(
-                "/view/diff/{}?scope={}{turn}",
+                "/view/diff/{}?scope={}{turn}{between}",
                 self.ws,
                 self.scope.word()
             ))
@@ -157,11 +166,16 @@ impl Loader {
         Ok(Loaded {
             scope: self.scope,
             at: self.at,
+            commits: self.commits.clone(),
             files,
             focus,
             repos,
             turn: view.turn,
-            note: view.note,
+            // says which commits these are, where no choice of the header does
+            note: view.note.or_else(|| {
+                let short = |rev: &str| rev.chars().take(8).collect::<String>();
+                range.map(|range| format!("Commits {}..{}", short(&range.from), short(&range.to)))
+            }),
             held: view.held,
             risks: view.risks,
             edits: view.edits,
@@ -189,6 +203,8 @@ pub(crate) struct Diffs {
     panes: HashMap<String, DiffPane>,
     /// In the pane's file order.
     folders: HashMap<String, Vec<PathBuf>>,
+    /// The commit range a pane in that scope reads.
+    ranges: HashMap<String, CommitRange>,
     recent: Recent,
     cap: usize,
     actions: Actions,
@@ -205,6 +221,7 @@ impl Diffs {
             daemon,
             panes: HashMap::new(),
             folders: HashMap::new(),
+            ranges: HashMap::new(),
             recent: Recent::default(),
             cap: usize::from(GuiViewsSection::default().pane_cap),
             patching: HashSet::new(),
@@ -227,6 +244,7 @@ impl Diffs {
         for gone in self.recent.evict(self.cap, drafting) {
             self.panes.remove(&gone);
             self.folders.remove(&gone);
+            self.ranges.remove(&gone);
         }
     }
 
@@ -241,6 +259,7 @@ impl Diffs {
         for workspace in gone {
             self.panes.remove(&workspace);
             self.folders.remove(&workspace);
+            self.ranges.remove(&workspace);
             self.recent.forget(&workspace);
         }
     }
@@ -262,8 +281,14 @@ impl Diffs {
 
     /// Can run off the UI thread.
     pub(crate) fn loader(&self, workspace: &str) -> Loader {
+        let scope = self.scope(workspace);
+        let commits = self
+            .ranges
+            .get(workspace)
+            .filter(|_| scope == Scope::Commits);
         Loader {
-            scope: self.scope(workspace),
+            scope,
+            commits: commits.cloned(),
             at: self.panes.get(workspace).and_then(DiffPane::pinned),
             daemon: self.daemon.clone(),
             root: self.root.clone(),
@@ -315,8 +340,46 @@ impl Diffs {
         Loader {
             scope,
             at,
+            commits: None,
             ..self.loader(workspace)
         }
+    }
+
+    /// Reads what a list row asked for: `commits`, else the diff shown, or the branch when that is a commit range.
+    pub(crate) fn code_loader(&self, workspace: &str, commits: Option<CommitRange>) -> Loader {
+        match (commits, self.scope(workspace)) {
+            (Some(range), _) => Loader {
+                commits: Some(range),
+                ..self.switch_loader(workspace, Scope::Commits, None)
+            },
+            (None, Scope::Commits) => self.switch_loader(workspace, Scope::Branch, None),
+            (None, _) => self.loader(workspace),
+        }
+    }
+
+    /// The marks of the diff read for `workspace`.
+    pub(crate) fn risks(&self, workspace: &str) -> &[Risk] {
+        self.panes
+            .get(workspace)
+            .map_or(&[], |pane| pane.state().risks().items())
+    }
+
+    /// False when the pane does not hold that code, which it then says.
+    pub(crate) fn show_code(&mut self, workspace: &str, code: &CodeRef) -> bool {
+        self.panes
+            .get_mut(workspace)
+            .is_some_and(|pane| pane.show_code(code))
+    }
+
+    /// Whether a read is still for what the pane shows.
+    fn current(&self, workspace: &str, loaded: &Loaded) -> bool {
+        let pinned = self.panes.get(workspace).and_then(DiffPane::pinned);
+        let scope = self.scope(workspace);
+        let range = self
+            .ranges
+            .get(workspace)
+            .filter(|_| scope == Scope::Commits);
+        (loaded.scope, loaded.at, loaded.commits.as_ref()) == (scope, pinned, range)
     }
 
     /// `None` when the pane already shows that turn.
@@ -336,6 +399,9 @@ impl Diffs {
         opening: bool,
     ) -> Result<(), String> {
         let scope = loaded.scope;
+        if let Some(range) = &loaded.commits {
+            self.ranges.insert(workspace.to_owned(), range.clone());
+        }
         let shown = self.keep_folders(workspace, loaded);
         let pane = self.panes.get_mut(workspace).ok_or("no diff pane")?;
         pane.expect_repos(&shown.repos);
@@ -380,8 +446,7 @@ impl Diffs {
         if !self.has(workspace) {
             return false;
         }
-        let pinned = self.panes.get(workspace).and_then(DiffPane::pinned);
-        if (loaded.scope, loaded.at) != (self.scope(workspace), pinned) {
+        if !self.current(workspace, &loaded) {
             return false;
         }
         let shown = self.keep_folders(workspace, loaded);
@@ -462,17 +527,15 @@ impl Diffs {
 
     /// Whether the pane left the scope that patch's read was for.
     pub(crate) fn left_scope(&self, workspace: &str, patched: &Patched) -> bool {
-        let pinned = self.panes.get(workspace).and_then(DiffPane::pinned);
         patched
             .read
             .as_ref()
-            .is_ok_and(|loaded| (loaded.scope, loaded.at) != (self.scope(workspace), pinned))
+            .is_ok_and(|loaded| !self.current(workspace, loaded))
     }
 
     /// Dropped when the pane is gone or has left the scope the read was for.
     fn reread(&mut self, workspace: &str, loaded: Loaded) {
-        let pinned = self.panes.get(workspace).and_then(DiffPane::pinned);
-        if !self.has(workspace) || (loaded.scope, loaded.at) != (self.scope(workspace), pinned) {
+        if !self.has(workspace) || !self.current(workspace, &loaded) {
             return;
         }
         let shown = self.keep_folders(workspace, loaded);
@@ -677,6 +740,37 @@ mod tests {
                 .map(str::to_owned)
                 .to_vec()
             )
+        );
+    }
+
+    #[test]
+    fn a_commit_range_is_asked_for_by_name_and_outlives_a_reload() {
+        let dir = PathBuf::from("/tmp").join(format!("obg-range-{}", std::process::id()));
+        let (mut diffs, sent) = diffs_on(&dir, "{}");
+        diffs.open("work").expect("opens");
+        let range = CommitRange {
+            repo: "app".to_owned(),
+            from: "ab12".to_owned(),
+            to: "cd34".to_owned(),
+        };
+        let loaded = diffs
+            .code_loader("work", Some(range))
+            .load()
+            .expect("reads");
+        diffs.show_read("work", loaded, None, false).expect("shows");
+        let reload = diffs.loader("work").load().expect("reads");
+        diffs.install("work", reload);
+        diffs.code_loader("work", None).load().expect("reads");
+        let asked = sent.lock().expect("lock").clone();
+        std::fs::remove_dir_all(&dir).unwrap_or_default();
+
+        let between = "GET /view/diff/work?scope=commits&repo=app&from=ab12&to=cd34 HTTP/1.1";
+        let branch = "GET /view/diff/work?scope=branch HTTP/1.1";
+        assert_eq!(
+            asked,
+            [branch, between, between, branch]
+                .map(str::to_owned)
+                .to_vec()
         );
     }
 

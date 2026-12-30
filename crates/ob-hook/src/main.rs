@@ -77,6 +77,15 @@ fn inbox_wait(env: &Env, args: &[String]) -> ExitCode {
     {
         return ExitCode::SUCCESS;
     }
+    let start_turn = || {
+        drop(ob_turn::snapshot::record(
+            &meta,
+            &env.root.join(ws),
+            ws,
+            (i64::try_from(now_ms()).unwrap_or(i64::MAX), None),
+            &ob_turn::snapshot::Options::from_env(),
+        ));
+    };
     let waiting = ob_hook::inbox::Waiter {
         meta: &meta,
         ws,
@@ -84,6 +93,7 @@ fn inbox_wait(env: &Env, args: &[String]) -> ExitCode {
         turn_ended: input.get("hook_event_name").and_then(Value::as_str) == Some("Stop"),
         alive: &|| ob_fs::liveness::pid_alive(claude),
         now: &now_ms,
+        start_turn: &start_turn,
     };
     let Some(events) = ob_hook::inbox::wait(&waiting, &SystemPace) else {
         return ExitCode::SUCCESS;
@@ -257,13 +267,28 @@ fn hook_input(raw: &[u8]) -> Option<Value> {
         .filter(Value::is_object)
 }
 
+/// Only the guard and the gate hook `PreToolUse`, and both pass arguments.
+const ARGS_DROPPED: &str = "overbridge guard: this Claude Code dropped the hook's arguments, so the guard cannot run. Blocking to be safe: update Claude Code to 2.1.139 or later";
+
 /// `ob-hook [hook]`: record one hook event. An event this binary does not know is dropped.
-fn hook(env: &Env, home: &std::path::Path) -> ExitCode {
+fn hook(env: &Env, home: &std::path::Path, bare: bool) -> ExitCode {
     let mut raw = Vec::new();
 
     drop(std::io::stdin().read_to_end(&mut raw));
 
-    let reply = hook_input(&raw)
+    let input = hook_input(&raw);
+
+    if bare
+        && input
+            .as_ref()
+            .is_some_and(|input| input["hook_event_name"] == "PreToolUse")
+    {
+        drop(writeln!(std::io::stderr(), "{ARGS_DROPPED}"));
+
+        return ExitCode::from(2);
+    }
+
+    let reply = input
         .filter(|input| route(input) == Route::Handle)
         .and_then(|input| {
             with_ports(env, home, |ports| {
@@ -288,6 +313,7 @@ fn main() -> ExitCode {
         Some(("permission-gate", _)) => permission_gate(&env),
         Some(("inbox-wait", rest)) => inbox_wait(&env, rest),
         Some(("guard", rest)) => guard(&env, &home, rest),
-        _ => hook(&env, &home),
+        None => hook(&env, &home, true),
+        _ => hook(&env, &home, false),
     }
 }

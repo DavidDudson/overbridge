@@ -1,0 +1,7 @@
+description = "The overbridge window on sample data: Work and Checks take the whole width with no sidebar, Reviews keeps its list and Fleet comes back as it was."
+width = 1280
+height = 720
+video = "gui-hidden-sidebar-d7e9898d.mp4"
+video_sha256 = "d7e9898d58c123351e9408e335fe0b391a350ef64f9311adacc53d6095e55342"
+poster = "gui-hidden-sidebar-b2f96ca0.png"
+poster_sha256 = "b2f96ca0a0f74ba945eaf15062610eb20f1c7f51f95cc57a90891435924c8c22"

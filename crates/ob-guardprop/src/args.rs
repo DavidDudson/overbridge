@@ -122,7 +122,7 @@ mod tests {
         #[case] want: &str,
     ) {
         assert_eq!(
-            parse(&words(args), &["why", "diff"], words_ok).map_err(|failure| failure.0),
+            parse(&words(args), &["why", "diff"], words_ok).map_err(|failure| failure.text),
             Err(want.to_owned())
         );
     }

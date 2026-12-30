@@ -1,21 +1,29 @@
-//! Shares the browser's debugging pipe with one client at a time over a unix socket.
+//! Shares the browser's debugging pipe with several clients over a unix socket.
 //!
-//! [`serve`] keeps the one pair of ends and relays `NUL`-framed CDP, so an agent's `DevTools` client reaches that workspace's browser and no other.
+//! [`serve`] keeps the one pair of ends and relays `NUL`-framed CDP, so an agent's `DevTools` client and the window reach that workspace's browser and no other.
 //! The socket sits in a folder only its owner can enter and is itself 0600.
 
+use std::collections::BTreeMap;
 use std::io::{Read, Write};
-use std::os::unix::fs::{DirBuilderExt as _, PermissionsExt as _};
+use std::net::Shutdown;
+use std::os::unix::fs::{DirBuilderExt as _, MetadataExt as _, PermissionsExt as _};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{self, Receiver, Sender, SyncSender};
 use std::sync::{Arc, Mutex, PoisonError};
-use std::thread;
+use std::thread::{self, JoinHandle};
+use std::time::{Duration, Instant};
 
 use crate::cdp::MAX_MESSAGE_BYTES;
+use rustix::event::{PollFd, PollFlags, poll};
+use rustix::io::Errno;
+use rustix::process::Pid;
+
 use crate::launch::{BROWSER_TMPDIR, NameError, plain};
+use crate::mux::{Action, ClientId, Mux, Out};
 
 const READ_BYTES: usize = 64 * 1024;
-const WRITE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(5);
+const WRITE_TIMEOUT: Duration = Duration::from_secs(5);
 
 /// Short because a unix socket path is capped near 100 bytes; private to `uid`.
 #[must_use]
@@ -40,6 +48,49 @@ pub fn socket_path(dir: &Path, repo: &str, workspace: &str) -> Result<PathBuf, N
     Ok(dir.join(format!("{repo}@{workspace}.sock")))
 }
 
+/// Refuses a socket folder another user could have made or can write in: they would get to be the browser.
+///
+/// # Errors
+///
+/// The folder is missing, a link, someone else's, or writable by others.
+pub fn private_folder(socket: &Path) -> std::io::Result<()> {
+    let dir = socket.parent().unwrap_or(socket);
+
+    if owned(dir)?.mode() & 0o022 == 0 {
+        return Ok(());
+    }
+
+    Err(refused(dir))
+}
+
+/// Connects to a holder's socket, only through a [`private_folder`].
+///
+/// # Errors
+///
+/// The folder is not private, or nothing listens.
+pub fn connect(socket: &Path) -> std::io::Result<UnixStream> {
+    private_folder(socket)?;
+
+    UnixStream::connect(socket)
+}
+
+fn owned(dir: &Path) -> std::io::Result<std::fs::Metadata> {
+    let found = std::fs::symlink_metadata(dir)?;
+
+    if found.is_dir() && found.uid() == rustix::process::getuid().as_raw() {
+        return Ok(found);
+    }
+
+    Err(refused(dir))
+}
+
+fn refused(dir: &Path) -> std::io::Error {
+    std::io::Error::new(
+        std::io::ErrorKind::PermissionDenied,
+        format!("{} is not this user's private folder", dir.display()),
+    )
+}
+
 /// Replaces a stale socket; the folder is made 0700 and the socket 0600.
 ///
 /// # Errors
@@ -51,6 +102,7 @@ pub fn bind(path: &Path) -> std::io::Result<UnixListener> {
             .recursive(true)
             .mode(0o700)
             .create(dir)?;
+        owned(dir)?;
         std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700))?;
     }
 
@@ -65,103 +117,307 @@ pub fn bind(path: &Path) -> std::io::Result<UnixListener> {
     Ok(listener)
 }
 
-type Client = Arc<Mutex<Option<UnixStream>>>;
+/// A client that lets this many messages pile up is dropped, so it cannot stall the others.
+const BACKLOG: usize = 1024;
+/// The browser's own messages are not the client's to size: a full-page screenshot is large.
+const BROWSER_MESSAGE_BYTES: usize = 256 * 1024 * 1024;
+/// How long after its last action an agent still counts as driving.
+pub const DRIVING_QUIET: Duration = Duration::from_secs(30);
 
-/// Relays between the browser and the clients of `listener`, one at a time, until the browser's output ends.
-///
-/// `output` is what the browser writes and `input` what it reads. What it writes while nobody is connected is dropped.
-pub fn serve<R, W>(listener: &UnixListener, mut output: R, mut input: W)
-where
-    R: Read + Send + 'static,
-    W: Write,
-{
-    let client: Client = Arc::new(Mutex::new(None));
-    let address = listener.local_addr().ok();
-    let done = Arc::new(AtomicBool::new(false));
-    let pump = {
-        let client = Arc::clone(&client);
-        let done = Arc::clone(&done);
-        let wake = address.and_then(|found| found.as_pathname().map(Path::to_path_buf));
+struct Peer {
+    queue: SyncSender<Vec<u8>>,
+    stream: UnixStream,
+}
 
-        thread::spawn(move || {
-            relay_out(&mut output, &client);
-            done.store(true, Ordering::SeqCst);
+#[derive(Default)]
+struct State {
+    mux: Mux,
+    peers: BTreeMap<ClientId, Peer>,
+    /// Path of the file that exists while the agents are stopped, so a new holder stays stopped.
+    marker: Option<PathBuf>,
+}
 
-            // a client still connected must not keep the relay alive once the browser is gone
-            let last = client.lock().unwrap_or_else(PoisonError::into_inner).take();
+/// What clients measure as the browser's memory: it shares its holder's group when that runs detached.
+fn process_group(pid: u32) -> u32 {
+    i32::try_from(pid)
+        .ok()
+        .and_then(Pid::from_raw)
+        .and_then(|found| rustix::process::getpgid(Some(found)).ok())
+        .map_or(pid, |group| group.as_raw_nonzero().get().unsigned_abs())
+}
 
-            if let Some(stream) = last {
-                stream
-                    .shutdown(std::net::Shutdown::Both)
-                    .unwrap_or_default();
-            }
+/// The clients of one holder. Clone it to ask about them while [`serve`] runs.
+#[derive(Clone, Default)]
+pub struct Hub(Arc<Mutex<State>>);
 
-            if let Some(path) = wake {
-                // accept() is blocked: a connection of our own lets the loop see that the browser is gone
-                drop(UnixStream::connect(path));
-            }
-        })
-    };
+impl std::fmt::Debug for Hub {
+    fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        out.write_str("Hub")
+    }
+}
 
-    for stream in listener.incoming() {
-        if done.load(Ordering::SeqCst) {
-            break;
+/// Where the holder's messages go, besides the clients.
+#[derive(Clone)]
+struct Lanes {
+    browser: Sender<Vec<u8>>,
+    acted: Sender<Action>,
+}
+
+impl Hub {
+    /// `pid` is the browser's, told to a client that says hello.
+    #[must_use]
+    pub fn new(pid: u32) -> Self {
+        Self(Arc::new(Mutex::new(State {
+            mux: Mux::of(process_group(pid)),
+            peers: BTreeMap::new(),
+            marker: None,
+        })))
+    }
+
+    /// Keeps Stop in the file at `marker`, across holders of one socket.
+    #[must_use]
+    pub fn remembering(self, marker: PathBuf) -> Self {
+        let mut state = self.lock();
+
+        if marker.exists() {
+            // no client has joined, so nobody is told
+            state.mux.set_stopped(true);
         }
 
-        let Ok(stream) = stream else { continue };
-        let Ok(writer) = stream.try_clone() else {
+        state.marker = Some(marker);
+        drop(state);
+        self
+    }
+
+    /// Whether a client that is not the user's is connected.
+    #[must_use]
+    pub fn agent_attached(&self) -> bool {
+        self.lock().mux.agent_attached()
+    }
+
+    fn lock(&self) -> std::sync::MutexGuard<'_, State> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Takes one step of the router and hands its messages on, in order.
+    fn route(&self, lanes: &Lanes, step: impl FnOnce(&mut Mux) -> Vec<Out>) {
+        let mut state = self.lock();
+
+        for out in step(&mut state.mux) {
+            match out {
+                Out::Browser(bytes) => lanes.browser.send(bytes).unwrap_or_default(),
+                Out::Acted(action) => lanes.acted.send(action).unwrap_or_default(),
+                Out::Stopped(stopped) => state.remember(stopped),
+                Out::Client(id, bytes) => state.queue(id, bytes),
+            }
+        }
+    }
+
+    /// Needs no lane, so the thread that reports driving keeps none open.
+    fn report(&self, step: impl FnOnce(&mut Mux) -> Vec<Out>) {
+        let mut state = self.lock();
+
+        for out in step(&mut state.mux) {
+            if let Out::Client(id, bytes) = out {
+                state.queue(id, bytes);
+            }
+        }
+    }
+}
+
+impl State {
+    fn remember(&self, stopped: bool) {
+        let Some(marker) = &self.marker else {
+            return;
+        };
+
+        // a marker that cannot be written still leaves this holder stopped
+        if stopped {
+            std::fs::write(marker, b"").unwrap_or_default();
+        } else {
+            std::fs::remove_file(marker).unwrap_or_default();
+        }
+    }
+
+    fn queue(&mut self, id: ClientId, bytes: Vec<u8>) {
+        let full = self
+            .peers
+            .get(&id)
+            .is_some_and(|peer| peer.queue.try_send(bytes).is_err());
+
+        if full && let Some(peer) = self.peers.remove(&id) {
+            peer.stream.shutdown(Shutdown::Both).unwrap_or_default();
+        }
+    }
+}
+
+/// Relays between the browser and every client of `listener` until the browser's output ends.
+///
+/// `output` is what the browser writes and `input` what it reads. Each client talks to a browser session of its own (see `mux`).
+pub fn serve<R, W>(listener: &UnixListener, output: R, input: W, hub: &Hub)
+where
+    R: Read + Send + 'static,
+    W: Write + Send + 'static,
+{
+    serve_for(listener, output, input, hub, DRIVING_QUIET);
+}
+
+fn serve_for<R, W>(listener: &UnixListener, output: R, input: W, hub: &Hub, quiet: Duration)
+where
+    R: Read + Send + 'static,
+    W: Write + Send + 'static,
+{
+    // unbounded: a bounded send under the hub's lock would stall the browser's own output
+    let (browser, to_browser) = mpsc::channel();
+    let (acted, actions) = mpsc::channel();
+    let lanes = Lanes { browser, acted };
+    // closing `wake` ends the accept loop: the socket's path may by then be another holder's
+    let Ok((woken, wake)) = UnixStream::pair() else {
+        return;
+    };
+
+    thread::spawn(move || write_all_of(input, &to_browser));
+    thread::spawn({
+        let hub = hub.clone();
+
+        move || report_driving(&hub, &actions, quiet)
+    });
+
+    let pump = thread::spawn({
+        let (hub, lanes) = (hub.clone(), lanes.clone());
+
+        move || {
+            frames(output, BROWSER_MESSAGE_BYTES, |frame| {
+                hub.route(&lanes, |mux| mux.browser_sent(&frame));
+            });
+            drop(wake);
+        }
+    });
+    let mut writers: Vec<JoinHandle<()>> = Vec::new();
+    let mut id: ClientId = 0;
+
+    while awaits_client(listener, &woken) {
+        let Ok((stream, _)) = listener.accept() else {
             continue;
         };
 
-        // a client that stops reading must not stall the browser's output for the next one
-        writer
-            .set_write_timeout(Some(WRITE_TIMEOUT))
-            .unwrap_or_default();
-        *client.lock().unwrap_or_else(PoisonError::into_inner) = Some(writer);
-        guard_requests(stream, &mut input, ToClient(Arc::clone(&client)));
-        *client.lock().unwrap_or_else(PoisonError::into_inner) = None;
-
-        if done.load(Ordering::SeqCst) {
-            break;
-        }
+        id = id.saturating_add(1);
+        writers.retain(|writer| !writer.is_finished());
+        writers.extend(admit(hub, &lanes, id, stream));
     }
 
     // the pump has ended or is about to: its thread only reads the browser
     pump.join().unwrap_or_default();
+    hub.lock().peers.clear();
+
+    for writer in writers {
+        writer.join().unwrap_or_default();
+    }
 }
 
-fn relay_out<R: Read>(output: &mut R, client: &Client) {
-    let mut buffer = vec![0_u8; READ_BYTES];
+/// Blocks until a client is waiting; false once the browser is gone.
+fn awaits_client(listener: &UnixListener, woken: &UnixStream) -> bool {
+    loop {
+        let mut watched = [
+            PollFd::new(listener, PollFlags::IN),
+            PollFd::new(woken, PollFlags::IN),
+        ];
 
-    while let Ok(read) = output.read(&mut buffer) {
-        let Some(bytes) = buffer.get(..read).filter(|bytes| !bytes.is_empty()) else {
-            return;
-        };
-        let mut slot = client.lock().unwrap_or_else(PoisonError::into_inner);
-        let failed = slot
-            .as_mut()
-            .is_some_and(|stream| stream.write_all(bytes).is_err());
-
-        if failed {
-            *slot = None;
+        match poll(&mut watched, None) {
+            Ok(_) => return watched[1].revents().is_empty(),
+            Err(Errno::INTR) => {}
+            Err(_) => return false,
         }
     }
 }
 
-struct ToClient(Client);
+/// Takes a new client on: the returned thread writes its messages until the last is out.
+fn admit(hub: &Hub, lanes: &Lanes, id: ClientId, stream: UnixStream) -> Option<JoinHandle<()>> {
+    let (writer, closer) = (stream.try_clone().ok()?, stream.try_clone().ok()?);
 
-impl Write for ToClient {
-    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
-        let mut slot = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+    writer
+        .set_write_timeout(Some(WRITE_TIMEOUT))
+        .unwrap_or_default();
 
-        slot.as_mut()
-            .map_or(Ok(bytes.len()), |stream| stream.write(bytes))
+    let (queue, queued) = mpsc::sync_channel::<Vec<u8>>(BACKLOG);
+
+    hub.lock().peers.insert(
+        id,
+        Peer {
+            queue,
+            stream: closer,
+        },
+    );
+
+    let written = thread::spawn(move || {
+        write_all_of(&writer, &queued);
+        // every message is out: the client now reads the end
+        writer.shutdown(Shutdown::Both).unwrap_or_default();
+    });
+    let (hub, lanes) = (hub.clone(), lanes.clone());
+
+    hub.route(&lanes, |mux| vec![mux.join(id)]);
+    thread::spawn(move || read_client(&hub, &lanes, id, stream));
+
+    Some(written)
+}
+
+fn read_client(hub: &Hub, lanes: &Lanes, id: ClientId, stream: UnixStream) {
+    frames(stream, MAX_MESSAGE_BYTES, |frame| {
+        hub.route(lanes, |mux| mux.client_sent(id, &frame));
+    });
+    hub.route(lanes, |mux| mux.leave(id).into_iter().collect());
+    hub.lock().peers.remove(&id);
+}
+
+fn write_all_of(mut to: impl Write, queued: &Receiver<Vec<u8>>) {
+    for bytes in queued {
+        if to.write_all(&bytes).and_then(|()| to.flush()).is_err() {
+            return;
+        }
     }
+}
 
-    fn flush(&mut self) -> std::io::Result<()> {
-        let mut slot = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+/// Tells the user's clients when an agent starts to act, moves to another page, or has been quiet for `quiet`.
+fn report_driving(hub: &Hub, actions: &Receiver<Action>, quiet: Duration) {
+    let started = Instant::now();
 
-        slot.as_mut().map_or(Ok(()), Write::flush)
+    while let Ok(mut action) = actions.recv() {
+        let mut page = None;
+
+        loop {
+            // an action outside a page does not move the driven one
+            page = action.target.take().or(page);
+            action.target.clone_from(&page);
+
+            let at = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
+
+            hub.report(|mux| mux.acted(action, at));
+
+            match actions.recv_timeout(quiet) {
+                Ok(next) => action = next,
+                Err(_) => break,
+            }
+        }
+
+        hub.report(Mux::quiet);
+    }
+}
+
+/// Calls `each` with every NUL-framed message of `from` until it ends.
+fn frames(mut from: impl Read, limit: usize, mut each: impl FnMut(Vec<u8>)) {
+    let mut buffer = vec![0_u8; READ_BYTES];
+    let mut framer = Framer::of(limit);
+
+    while let Ok(read) = from.read(&mut buffer) {
+        let Some(bytes) = buffer.get(..read).filter(|bytes| !bytes.is_empty()) else {
+            return;
+        };
+
+        bytes
+            .iter()
+            .filter_map(|byte| framer.push(*byte))
+            .for_each(&mut each);
     }
 }
 
@@ -169,6 +425,12 @@ impl Write for ToClient {
 ///
 /// So a client cannot open `file:` or `javascript:`; the address bar refuses them in `normalize_url`, which a CDP client skips.
 const NAVIGATING: [&str; 2] = ["Page.navigate", "Target.createTarget"];
+
+/// CDP requests that would carry another request past these rules, or hand the protocol to a page.
+const BYPASSING: [&str; 2] = [
+    "Target.sendMessageToTarget",
+    "Target.exposeDevToolsProtocol",
+];
 
 /// CDP requests an agent's client may never send: they would end or crash the user's panel.
 const REFUSED: [&str; 3] = ["Browser.close", "Browser.crash", "Browser.crashGpuProcess"];
@@ -213,7 +475,7 @@ impl<W: Write> Write for Shared<W> {
     }
 }
 
-enum Verdict {
+pub(crate) enum Verdict {
     Pass,
     Answer(Vec<u8>),
     Drop,
@@ -225,8 +487,35 @@ fn web_url(url: &str) -> bool {
     lower == "about:blank" || lower.starts_with("http://") || lower.starts_with("https://")
 }
 
+/// A reply in the session the request named, so the client can match it.
+fn reply(request: &serde_json::Value, key: &str, value: serde_json::Value) -> Vec<u8> {
+    let mut answer = serde_json::json!({ "id": request.get("id") });
+
+    if let Some(map) = answer.as_object_mut() {
+        map.insert(key.to_owned(), value);
+
+        if let Some(session) = request.get("sessionId") {
+            map.insert("sessionId".to_owned(), session.clone());
+        }
+    }
+
+    let mut bytes = answer.to_string().into_bytes();
+
+    bytes.push(0);
+
+    bytes
+}
+
+pub(crate) fn refusal(request: &serde_json::Value, message: &str) -> Vec<u8> {
+    reply(
+        request,
+        "error",
+        serde_json::json!({"code": -32000, "message": message}),
+    )
+}
+
 /// Anything but a JSON object with a string `method` is dropped, not forwarded.
-fn judge(frame: &[u8]) -> Verdict {
+pub(crate) fn judge(frame: &[u8]) -> Verdict {
     let Ok(request) = serde_json::from_slice::<serde_json::Value>(frame) else {
         return Verdict::Drop;
     };
@@ -234,57 +523,56 @@ fn judge(frame: &[u8]) -> Verdict {
         return Verdict::Drop;
     };
 
+    // the holder's own words are not a client's to pass on
+    if method.starts_with("Overbridge.") {
+        return Verdict::Drop;
+    }
+
     if PATH_METHODS.contains(&method) {
-        let mut answer = serde_json::json!({
-            "id": request.get("id"),
-            "error": {"code": -32000, "message": "this method names a path on disk and is refused"},
-        })
-        .to_string()
-        .into_bytes();
-
-        answer.push(0);
-
-        return Verdict::Answer(answer);
+        return Verdict::Answer(refusal(
+            &request,
+            "this method names a path on disk and is refused",
+        ));
     }
 
-    if NAVIGATING.contains(&method) {
-        let url = request.pointer("/params/url");
-
-        if url.is_some_and(|url| !url.as_str().is_some_and(web_url)) {
-            let mut answer = serde_json::json!({
-                "id": request.get("id"),
-                "error": {"code": -32000, "message": "only http(s) and about:blank pages may be opened"},
-            })
-            .to_string()
-            .into_bytes();
-
-            answer.push(0);
-
-            return Verdict::Answer(answer);
-        }
+    if BYPASSING.contains(&method) {
+        return Verdict::Answer(refusal(&request, "this method is refused"));
     }
 
-    if !REFUSED.contains(&method) {
-        return Verdict::Pass;
+    if NAVIGATING.contains(&method)
+        && request
+            .pointer("/params/url")
+            .is_some_and(|url| !url.as_str().is_some_and(web_url))
+    {
+        return Verdict::Answer(refusal(
+            &request,
+            "only http(s) and about:blank pages may be opened",
+        ));
     }
 
-    let mut answer = serde_json::json!({ "id": request.get("id"), "result": {} })
-        .to_string()
-        .into_bytes();
+    if REFUSED.contains(&method) {
+        return Verdict::Answer(reply(&request, "result", serde_json::json!({})));
+    }
 
-    answer.push(0);
-
-    Verdict::Answer(answer)
+    Verdict::Pass
 }
 
-/// Cuts a byte stream into NUL-framed messages, dropping one that grows past [`MAX_MESSAGE_BYTES`].
-#[derive(Default)]
+/// Cuts a byte stream into NUL-framed messages, dropping one that grows past `limit` bytes.
 struct Framer {
     frame: Vec<u8>,
     skipping: bool,
+    limit: usize,
 }
 
 impl Framer {
+    const fn of(limit: usize) -> Self {
+        Self {
+            frame: Vec::new(),
+            skipping: false,
+            limit,
+        }
+    }
+
     fn push(&mut self, byte: u8) -> Option<Vec<u8>> {
         if byte == 0 {
             let done = !self.skipping && !self.frame.is_empty();
@@ -295,7 +583,7 @@ impl Framer {
             return done.then_some(frame);
         }
 
-        if self.frame.len() >= MAX_MESSAGE_BYTES {
+        if self.frame.len() >= self.limit {
             self.skipping = true;
             self.frame.clear();
         }
@@ -313,7 +601,7 @@ impl Framer {
 /// A refused request gets an empty result on `answers`; a frame over [`MAX_MESSAGE_BYTES`] is dropped whole. Returns when `from` ends or a write fails.
 pub fn guard_requests<R: Read, W: Write, A: Write>(mut from: R, mut to_browser: W, mut answers: A) {
     let mut buffer = vec![0_u8; READ_BYTES];
-    let mut framer = Framer::default();
+    let mut framer = Framer::of(MAX_MESSAGE_BYTES);
 
     while let Ok(read) = from.read(&mut buffer) {
         let Some(bytes) = buffer.get(..read).filter(|bytes| !bytes.is_empty()) else {
@@ -442,6 +730,44 @@ mod tests {
         assert_eq!(answered.len(), 0);
     }
 
+    #[rstest]
+    #[case::a_request_wrapped_past_the_rules("Target.sendMessageToTarget")]
+    #[case::the_pipe_handed_to_a_page("Target.exposeDevToolsProtocol")]
+    fn a_method_that_gets_past_the_rules_is_refused(#[case] method: &str) {
+        let request = format!("{{\"id\":1,\"method\":\"{method}\",\"params\":{{}}}}\0");
+        let (mut sent, mut answered) = (Vec::new(), Vec::new());
+
+        guard_requests(request.as_bytes(), &mut sent, &mut answered);
+
+        assert_eq!(sent, Vec::<u8>::new());
+        assert!(String::from_utf8(answered).unwrap().contains("\"error\""));
+    }
+
+    #[test]
+    fn an_agent_cannot_claim_to_be_the_user() {
+        let request = b"{\"method\":\"Overbridge.hello\",\"params\":{\"role\":\"user\"}}\0";
+        let (mut sent, mut answered) = (Vec::new(), Vec::new());
+
+        guard_requests(request.as_slice(), &mut sent, &mut answered);
+
+        assert_eq!(sent, Vec::<u8>::new());
+    }
+
+    #[test]
+    fn a_folder_others_can_write_in_is_not_connected_to() {
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path().join("app@ws1.sock");
+        let _listener = bind(&path).unwrap();
+        let open = std::fs::Permissions::from_mode(0o777);
+
+        std::fs::set_permissions(root.path(), open).unwrap();
+
+        assert_eq!(
+            connect(&path).map(drop).map_err(|error| error.kind()),
+            Err(std::io::ErrorKind::PermissionDenied)
+        );
+    }
+
     #[test]
     fn the_socket_and_its_folder_are_private() {
         let root = tempfile::tempdir().unwrap();
@@ -453,37 +779,100 @@ mod tests {
         assert_eq!(mode(path.parent().unwrap()), 0o700);
     }
 
+    /// Gives every client a browser session and answers each request in its session, with the method as the result.
+    fn browser(reads: UnixStream, mut writes: UnixStream) {
+        frames(reads, MAX_MESSAGE_BYTES, |frame| {
+            let request: serde_json::Value = serde_json::from_slice(&frame).unwrap();
+            let id = &request["id"];
+            let answer = if request["method"] == "Target.attachToBrowserTarget" {
+                serde_json::json!({"id": id, "result": {"sessionId": format!("S{id}")}})
+            } else {
+                serde_json::json!({"id": id, "result": request["method"], "sessionId": request["sessionId"]})
+            };
+
+            writes
+                .write_all(format!("{answer}\0").as_bytes())
+                .unwrap_or_default();
+        });
+    }
+
+    fn ask(client: &mut UnixStream, request: &str) {
+        client.write_all(format!("{request}\0").as_bytes()).unwrap();
+    }
+
+    fn hear(client: &mut UnixStream) -> String {
+        let mut bytes = Vec::new();
+        let mut byte = [0_u8; 1];
+
+        loop {
+            client.read_exact(&mut byte).unwrap();
+
+            if byte[0] == 0 {
+                return String::from_utf8(bytes).unwrap();
+            }
+
+            bytes.push(byte[0]);
+        }
+    }
+
     #[test]
-    fn a_client_talks_to_the_browser_and_the_next_client_takes_over() {
+    fn two_clients_work_at_once_and_the_user_hears_that_the_agent_drives() {
         let root = tempfile::tempdir().unwrap();
         let path = root.path().join("app@ws1.sock");
         let listener = bind(&path).unwrap();
-        // the stand-in browser: reads what the relay writes into `to_browser`, answers on `from_browser`
         let (browser_reads, to_browser) = UnixStream::pair().unwrap();
         let (from_browser, browser_writes) = UnixStream::pair().unwrap();
-        let relay = thread::spawn(move || serve(&listener, browser_writes, to_browser));
-        let mut reads = browser_reads;
-        let mut writes = from_browser;
+        let stop = browser_writes.try_clone().unwrap();
+        let hub = Hub::new(u32::MAX - 1);
+        let shared = hub.clone();
+        let relay = thread::spawn(move || {
+            serve_for(
+                &listener,
+                from_browser,
+                to_browser,
+                &shared,
+                Duration::from_millis(100),
+            );
+        });
+        thread::spawn(move || browser(browser_reads, browser_writes));
+        let connect = || {
+            let client = UnixStream::connect(&path).unwrap();
+            client
+                .set_read_timeout(Some(Duration::from_secs(5)))
+                .unwrap();
+            client
+        };
+        let mut user = connect();
 
-        for round in [
-            b"{\"id\":1,\"method\":\"a\"}\0".as_slice(),
-            b"{\"id\":2,\"method\":\"a\"}\0".as_slice(),
-        ] {
-            let mut client = UnixStream::connect(&path).unwrap();
-            let mut got = vec![0_u8; round.len()];
+        ask(
+            &mut user,
+            r#"{"method":"Overbridge.hello","params":{"role":"user"}}"#,
+        );
+        let hello = hear(&mut user);
+        let mut agent = connect();
+        ask(&mut agent, r#"{"id":1,"method":"Runtime.evaluate"}"#);
+        ask(&mut user, r#"{"id":1,"method":"Page.enable"}"#);
+        let answered = hear(&mut agent);
+        let mut told = [hear(&mut user), hear(&mut user), hear(&mut user)];
+        told.sort();
 
-            client.write_all(round).unwrap();
-            reads.read_exact(&mut got).unwrap();
-            assert_eq!(got, round);
-
-            writes.write_all(b"{\"id\":9}\0").unwrap();
-            let mut answer = [0_u8; 9];
-            client.read_exact(&mut answer).unwrap();
-            assert_eq!(&answer, b"{\"id\":9}\0");
-        }
+        assert_eq!(
+            hello,
+            r#"{"method":"Overbridge.hello","params":{"pid":4294967294,"driving":false,"stopped":false,"targetId":null,"steps":[],"count":0}}"#
+        );
+        assert_eq!(answered, r#"{"id":1,"result":"Runtime.evaluate"}"#);
+        assert_eq!(
+            told,
+            [
+                r#"{"id":1,"result":"Page.enable"}"#,
+                r#"{"method":"Overbridge.driving","params":{"driving":false,"stopped":false,"targetId":null,"steps":[{"what":"Read the page","ms":null}],"count":1}}"#,
+                r#"{"method":"Overbridge.driving","params":{"driving":true,"stopped":false,"targetId":null,"steps":[{"what":"Read the page","ms":null}],"count":1}}"#,
+            ]
+        );
+        assert!(hub.agent_attached());
 
         // the browser exits: its output ends, and the relay returns
-        drop(writes);
+        stop.shutdown(Shutdown::Both).unwrap();
         relay.join().unwrap();
     }
 

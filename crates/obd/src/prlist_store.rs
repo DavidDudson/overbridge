@@ -150,7 +150,6 @@ impl PrListStore {
 pub(crate) fn publish(events: &Events, kind: PrListKind) {
     events.publish(&format!("prlist:{}", kind.name()));
     events.publish(&format!("prs:{}", kind.name()));
-    events.publish("milestones");
     if kind == PrListKind::Prs {
         events.publish("sidebar");
     }

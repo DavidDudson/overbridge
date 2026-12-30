@@ -75,6 +75,7 @@ fn root_keys(name: &str) -> Vec<String> {
             "repos".to_owned(),
         ],
         "worklist-guesses.json" | "level-mapping.json" => vec!["worklist".to_owned()],
+        "milestones.json" => vec!["milestones".to_owned()],
         "silenced.json" | "mentions.json" => vec![
             "worklist".to_owned(),
             "prs:prs".to_owned(),
@@ -88,6 +89,9 @@ fn root_keys(name: &str) -> Vec<String> {
         _ => Vec::new(),
     }
 }
+
+/// The workspaces root, named from the meta dir inside it.
+const ROOT_DIR: &str = "..";
 
 fn prs_keys() -> Vec<String> {
     ["prs:prs", "prs:reviews"].map(str::to_owned).to_vec()
@@ -182,6 +186,9 @@ fn decorator_keys(name: &str) -> Vec<String> {
 fn view_keys(dir: &str, name: &str) -> Vec<String> {
     match dir {
         "" => root_keys(name),
+        ROOT_DIR if matches!(name, ob_config::ROOT_CONFIG_FILE | "app-settings.json") => {
+            vec!["settings".to_owned()]
+        }
         "agent" | "context" if matches!(name, "@root.json" | "@root.turn.json") => {
             vec!["agent:@root".to_owned()]
         }
@@ -385,7 +392,7 @@ mod native {
         Config, Event, EventKind, EventKindMask, PathOp, RecommendedWatcher, Watcher as _,
     };
 
-    use super::{KeyBatch, STOP_CHECK, WATCHED_DIRS, artifact_watch, keys_in};
+    use super::{KeyBatch, ROOT_DIR, STOP_CHECK, WATCHED_DIRS, artifact_watch, keys_in};
 
     /// How often a rescan looks again for folders that appeared while it added watches.
     const SETTLE: usize = 4;
@@ -398,10 +405,12 @@ mod native {
         watcher: RecommendedWatcher,
         meta: PathBuf,
         dirs: BTreeMap<PathBuf, &'static str>,
+        /// The trees watched recursively (macOS only).
+        roots: BTreeSet<PathBuf>,
         /// The artifact folders as planned, and the same by canonical path.
         folders: artifact_watch::Folders,
         notes: artifact_watch::Folders,
-        /// The artifact folders with a watch of their own (those not in `dirs`).
+        /// The artifact folders with a watch of their own (those in neither `dirs` nor `roots`).
         live: BTreeSet<PathBuf>,
         /// Folders that went, to unwatch with the next batch.
         gone: Vec<PathBuf>,
@@ -467,6 +476,22 @@ mod native {
         failed
     }
 
+    /// `FSEvents` holds a folder handle for every parent of every stream path, and each handle slows
+    /// every child process. A watch under a recursive one is no stream path, so these trees keep the
+    /// handles few. inotify would instead watch every folder of every worktree.
+    fn recursive_roots(meta: &Path) -> BTreeSet<PathBuf> {
+        if !cfg!(target_os = "macos") {
+            return BTreeSet::new();
+        }
+
+        meta.parent()
+            .into_iter()
+            .flat_map(ob_work::artifact_roots)
+            .filter(|root| root.is_dir())
+            .map(|root| canonical(&root))
+            .collect()
+    }
+
     /// The watcher on the meta dir's folders. A folder that cannot be watched is skipped: the GUI polls its view.
     pub(super) fn open(
         meta: &Path,
@@ -479,7 +504,7 @@ mod native {
             .map_err(|err| tracing::warn!("gui watch: file events are not available: {err}"))
             .ok()?;
         let meta = canonical(meta);
-        let dirs: BTreeMap<PathBuf, &'static str> = WATCHED_DIRS
+        let mut dirs: BTreeMap<PathBuf, &'static str> = WATCHED_DIRS
             .into_iter()
             .filter_map(|dir| {
                 let path = meta.join(dir);
@@ -497,19 +522,29 @@ mod native {
                     .map(|()| (canonical(&path), dir))
             })
             .collect();
+        dirs.extend(meta.parent().map(|root| (root.to_path_buf(), ROOT_DIR)));
+        let roots = recursive_roots(&meta);
         let mut watching = Watching {
             watcher,
             meta,
             dirs,
+            roots,
             folders: artifact_watch::Folders::new(),
             notes: artifact_watch::Folders::new(),
             live: BTreeSet::new(),
             gone: Vec::new(),
         };
-        let ops = watching
+        // the roots go first, so no folder under one counts against the FSEvents path budget
+        let folders = watching
             .dirs
             .keys()
-            .map(PathOp::watch_non_recursive)
+            .filter(|path| !watching.roots.contains(*path))
+            .map(PathOp::watch_non_recursive);
+        let ops = watching
+            .roots
+            .iter()
+            .map(PathOp::watch_recursive)
+            .chain(folders)
             .collect();
         for path in update(&mut watching.watcher, ops) {
             tracing::warn!("gui watch: cannot watch {}", path.display());
@@ -545,7 +580,8 @@ mod native {
             let notes = by_canonical_path(&folders);
             let wanted: BTreeSet<PathBuf> = notes
                 .keys()
-                .filter(|path| !self.dirs.contains_key(*path))
+                // watching a root again would make it non-recursive
+                .filter(|path| !self.dirs.contains_key(*path) && !self.roots.contains(*path))
                 .cloned()
                 .collect();
             // an inotify watch stays with a moved folder, so each is added again, which `notify`
@@ -730,6 +766,7 @@ mod tests {
     #[case("", "mentions.json", &["worklist", "prs:prs", "prs:reviews"])]
     #[case("", "worklist-guesses.json", &["worklist"])]
     #[case("", "level-mapping.json", &["worklist"])]
+    #[case("", "milestones.json", &["milestones"])]
     #[case("", "limits.json", &["sidebar"])]
     #[case("", "main-ci.json", &["sidebar", "repos"])]
     #[case("", "reclaim.json", &["sidebar"])]
@@ -791,6 +828,9 @@ mod tests {
     #[case("check-queue", "000000000001000-7.json.tmp", &[])]
     #[case("history", "ws1.jsonl", &["checks:history", "artifacts:ws1", "artifacts"])]
     #[case("elsewhere", "state.json", &[])]
+    #[case("..", "config.yml", &["settings"])]
+    #[case("..", "app-settings.json", &["settings"])]
+    #[case("..", "state.json", &[])]
     fn a_write_makes_stale_only_the_views_that_read_it(
         #[case] dir: &str,
         #[case] name: &str,
@@ -967,6 +1007,30 @@ mod tests {
         }
 
         panic!("no {last} in 500 events: {seen:?}")
+    }
+
+    #[test]
+    fn a_write_deep_under_a_watched_folder_publishes_nothing() {
+        let root = tempfile::tempdir().expect("tempdir");
+        let meta = root.path().join(".overbridge");
+        std::fs::create_dir_all(meta.join("artifacts").join("w1")).expect("folder");
+        std::fs::write(meta.join("state.json"), r#"{"workspaces":{"w1":{}}}"#).expect("state");
+        let meta = meta.canonicalize().expect("meta");
+        let (tx, _rx) = std::sync::mpsc::channel();
+        let mut watching = native::open(&meta, tx).expect("watcher");
+        watching.follow();
+        let mut batch = KeyBatch::default();
+
+        // a recursive root reports these; only the parent folder says what a write means
+        let deep = [
+            "agent/old/ws1.json",
+            "artifacts/w1/build/1~plan-a.md",
+            "elsewhere/state.json",
+        ]
+        .map(|path| notify::Event::new(notify::EventKind::Any).add_path(meta.join(path)));
+        watching.handle(deep.into_iter().map(Ok), &mut batch);
+
+        assert_eq!(batch.wait(Instant::now()), None);
     }
 
     #[test]

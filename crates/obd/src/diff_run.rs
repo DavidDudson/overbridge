@@ -12,10 +12,10 @@ use hyper::{HeaderMap, Response};
 use ob_action::{DiffView, EditedFile, Edits, FindingSeverity, HeldMark, Scope};
 use ob_cli::Env;
 use ob_cli::diff_settings::settings_for;
-use ob_findings::held::{Read, Severity, read_held};
+use ob_findings::held::{Held, Read, Severity, read_held};
 use ob_proto::gui::{DiffNotes, Risk};
 use ob_proto::wire;
-use ob_worktree::{DiffHost, Failure, Git as _, SystemGit};
+use ob_worktree::{DiffHost, Failure, Git as _, RepoTrees, SystemGit};
 use serde::Deserialize as _;
 use serde_json::{Value, json};
 
@@ -64,7 +64,11 @@ impl DiffHandle {
         let host = DiffHost::new(root.clone(), SystemGit::new(GIT_LIMIT), 0)
             .with_context(context_of(root.clone()))
             .with_held(move |ws| held_marks(&held_root, ws))
-            .with_risks(move |ws| risk_marks(&risk_root, ws));
+            .with_risks(move |ws| {
+                let mut risks = risk_marks(&risk_root, ws);
+                risks.extend(held_changes(&risk_root, ws));
+                risks
+            });
         Self {
             host: Arc::new(host),
             root,
@@ -93,12 +97,27 @@ impl DiffHandle {
         } else {
             let pr_base = match scope {
                 Scope::Branch | Scope::Committed => self.pr_base(ws)?,
-                Scope::Uncommitted | Scope::Turn => None,
+                Scope::Uncommitted | Scope::Turn | Scope::Commits => None,
             };
             self.host.view_against(ws, scope, pr_base.as_deref())?
         };
         self.annotate(ws, &mut view);
         view.edits = edits;
+        Ok(view)
+    }
+
+    /// The diff between two commits of one repo, with no held finding: those count lines of the checkout.
+    fn commits(&self, ws: &str, range: Option<&RepoTrees>) -> Result<DiffView, Failure> {
+        let mut view = DiffView {
+            repos: self
+                .host
+                .between(ws, range.map_or(&[], std::slice::from_ref))?,
+            ..DiffView::default()
+        };
+        if view.repos.is_empty() {
+            view.note = Some("that commit range cannot be read".to_owned());
+        }
+        self.annotate(ws, &mut view);
         Ok(view)
     }
 
@@ -241,13 +260,14 @@ fn current_risks(
         .collect()
 }
 
-/// The findings held for `ws`, on the repo folder their PR is from.
-fn held_marks(root: &Path, ws: &str) -> Vec<HeldMark> {
+/// The review held for `ws`, the repo folder its PR is from and whether the checkout left its commit.
+/// None when nothing in it would be drawn on a diff.
+fn held_on(root: &Path, ws: &str) -> Option<(Held, String, bool)> {
     let Read::Held(held) = read_held(&crate::files::meta_dir(root), ws) else {
-        return Vec::new();
+        return None;
     };
-    if held.findings.is_empty() {
-        return Vec::new();
+    if held.findings.is_empty() && held.changes.is_empty() {
+        return None;
     }
     let git = SystemGit::new(GIT_LIMIT);
     let ask = |dir: &Path, args: &[&str]| {
@@ -260,6 +280,31 @@ fn held_marks(root: &Path, ws: &str) -> Vec<HeldMark> {
         !held.head.is_empty() && ask(dir, &["rev-parse", "HEAD"]).as_ref() != Some(&held.head)
     });
     let name = repo.map_or_default(|(name, _)| name);
+
+    Some((*held, name, stale))
+}
+
+/// The key changes held for `ws`. A stale one keeps its file and reason, not its lines.
+fn held_changes(root: &Path, ws: &str) -> Vec<Risk> {
+    let Some((held, repo, stale)) = held_on(root, ws) else {
+        return Vec::new();
+    };
+    held.changes
+        .into_iter()
+        .map(|change| Risk {
+            repo: repo.clone(),
+            file: change.file,
+            lines: change.lines.filter(|_| !stale),
+            why: change.why,
+        })
+        .collect()
+}
+
+/// The findings held for `ws`, on the repo folder their PR is from.
+fn held_marks(root: &Path, ws: &str) -> Vec<HeldMark> {
+    let Some((held, name, stale)) = held_on(root, ws) else {
+        return Vec::new();
+    };
     held.findings
         .into_iter()
         .map(|found| HeldMark {
@@ -314,6 +359,21 @@ pub fn scope_of(query: Option<&str>) -> Scope {
         .unwrap_or_default()
 }
 
+/// The commits `?repo=&from=&to=` names; the diff host leaves out a repo it lacks and a rev that is no object id.
+fn range_of(query: Option<&str>) -> Option<RepoTrees> {
+    let named = |key: &str| {
+        query?.split('&').find_map(|pair| {
+            let (name, value) = pair.split_once('=')?;
+            (name == key).then(|| value.to_owned())
+        })
+    };
+    Some(RepoTrees {
+        repo: named("repo")?,
+        base: named("from")?,
+        against: named("to")?,
+    })
+}
+
 /// The turn `?at=` names, by when it began (ms).
 #[must_use]
 pub fn at_of(query: Option<&str>) -> Option<u64> {
@@ -331,9 +391,15 @@ pub async fn answer(
     rkyv: bool,
 ) -> Response<Body> {
     let (scope, at) = (scope_of(query), at_of(query));
+    let range = range_of(query);
     let (worker, name) = (handle.clone(), ws.to_owned());
     match tokio::task::spawn_blocking(move || {
-        crate::meter::measure("view", "diff", || worker.view(&name, scope, at))
+        crate::meter::measure("view", "diff", || match scope {
+            Scope::Commits => worker.commits(&name, range.as_ref()),
+            Scope::Branch | Scope::Uncommitted | Scope::Committed | Scope::Turn => {
+                worker.view(&name, scope, at)
+            }
+        })
     })
     .await
     {
@@ -424,11 +490,21 @@ mod tests {
         std::fs::create_dir_all(&held).expect("held dir");
         std::fs::write(
             held.join("w.json"),
-            r#"{"slug":"o/app","pr":1,"head":"abc","findings":[{"id":0,"severity":"nit","file":"a.rs","line":3,"summary":"s","keep":true}]}"#,
+            r#"{"slug":"o/app","pr":1,"head":"abc","changes":[{"file":"b.rs","lines":[2,5],"why":"w"}],"findings":[{"id":0,"severity":"nit","file":"a.rs","line":3,"summary":"s","keep":true}]}"#,
         )
         .expect("held file");
 
         let marks = held_marks(root.path(), "w");
+        // the checkout left the held commit, so its lines no longer count
+        assert_eq!(
+            held_changes(root.path(), "w"),
+            [Risk {
+                repo: "app".to_owned(),
+                file: "b.rs".to_owned(),
+                lines: None,
+                why: "w".to_owned(),
+            }]
+        );
 
         assert_eq!(
             marks,
@@ -631,6 +707,60 @@ mod tests {
                 ))
                 .collect::<Vec<_>>(),
             [(Some("origin/feat/a"), false, true)]
+        );
+    }
+
+    #[rstest]
+    #[case::two_commits("r", "HEAD~1", Some("that commit range cannot be read"), false)]
+    #[case::both_named_by_id("r", "first", None, true)]
+    #[case::a_repo_the_workspace_lacks(
+        "x",
+        "first",
+        Some("that commit range cannot be read"),
+        false
+    )]
+    fn a_commit_range_is_read_between_object_ids(
+        #[case] repo: &str,
+        #[case] from: &str,
+        #[case] note: Option<&str>,
+        #[case] holds_second: bool,
+    ) {
+        let root = tempfile::tempdir().expect("tempdir");
+        let dir = root.path().join("w").join("r");
+        std::fs::create_dir_all(&dir).expect("repo dir");
+        let git = |args: &[&str]| {
+            let ran = std::process::Command::new("git")
+                .arg("-C")
+                .arg(&dir)
+                .args(["-c", "user.email=t@example.com", "-c", "user.name=t"])
+                .args(["-c", "commit.gpgsign=false"])
+                .args(args)
+                .output()
+                .expect("git");
+            assert!(ran.status.success(), "git {args:?}");
+            String::from_utf8_lossy(&ran.stdout).trim().to_owned()
+        };
+        git(&["init", "-q"]);
+        let commit = |file: &str| {
+            std::fs::write(dir.join(file), "x\n").expect("write");
+            git(&["add", file]);
+            git(&["commit", "-q", "-m", file]);
+            git(&["rev-parse", "HEAD"])
+        };
+        let (first, second) = (commit("first"), commit("second"));
+        let from = if from == "first" { &first } else { from };
+        let query = format!("scope=commits&repo={repo}&from={from}&to={second}");
+
+        let view = DiffHandle::new(root.path().to_path_buf())
+            .commits("w", range_of(Some(&query)).as_ref())
+            .expect("view");
+
+        assert_eq!(
+            (
+                view.note.as_deref(),
+                view.repos.iter().any(|part| part.diff.contains("b/second"))
+            ),
+            (note, holds_second)
         );
     }
 }

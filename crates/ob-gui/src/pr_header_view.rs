@@ -7,8 +7,9 @@ use gpui::{
 use ob_gui_api::control_ids::{
     APPS_MENU, HEADER_BROWSER, PR_CHECKS_PIN, PR_COPY_LINK, PR_DETAILS, PR_FAILED_LOG,
     PR_LOG_CLOSE, PR_LOG_COPY, PR_MERGE, PR_OPEN, PR_REVIEWER, PR_ROW_DRAFT, PR_ROW_MERGE,
+    TURNS_TOGGLE,
 };
-use ob_gui_api::metrics::{radius, space, text};
+use ob_gui_api::metrics::{radius, size, space, text};
 use ob_gui_api::{CiMark, Header, HeaderPr, Theme, Token};
 
 use crate::apps_menu::{Menu, Row};
@@ -38,10 +39,12 @@ pub(crate) enum Press {
     Close,
     OverDetails(bool),
     OverChecks(bool),
-    /// A click on the CI mark, which pins its job graph.
+    /// A click on the CI mark, which pins its popover.
     PinChecks,
     OverChecksPanel(bool),
     CloseChecks,
+    /// The popover's way to the docked CI panel.
+    CiPanel,
     Merge,
     /// The URL of the PR to merge.
     RowMerge(String),
@@ -56,6 +59,8 @@ pub(crate) enum Press {
     OverApps(bool),
     /// Show or hide the workspace's browser.
     Browser,
+    /// Show or hide the workspace's turns.
+    Turns,
     AppLog(Row),
     App(Row),
     LocalChecks(local_checks_view::Act),
@@ -77,11 +82,18 @@ pub(crate) struct MergeButton {
     pub(crate) disabled: bool,
 }
 
+/// The popover of failed jobs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Failures {
+    /// Epoch ms, for the time the CI still takes.
+    Shown(u64),
+    Hidden,
+}
+
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Bar<'a> {
     pub(crate) open: bool,
-    /// Set while the job graph is shown: epoch ms, for the time running jobs have taken.
-    pub(crate) graph_at: Option<u64>,
+    pub(crate) failures: Failures,
     /// Said when neither the item nor a PR has a title.
     pub(crate) fallback: Option<&'a str>,
     pub(crate) merge: Option<MergeButton>,
@@ -95,6 +107,8 @@ pub(crate) struct Bar<'a> {
     pub(crate) checks: Option<(&'a Strip, Option<&'a Table>)>,
     /// Whether the browser is on screen; none where it is not offered.
     pub(crate) browser: Option<bool>,
+    /// Whether the turns are on screen.
+    pub(crate) turns: bool,
     /// The open indicator popover.
     pub(crate) peek: Option<(Kind, &'a Body)>,
 }
@@ -173,7 +187,7 @@ fn title_row(
         .child(
             div()
                 .flex_1()
-                .min_w_0()
+                .min_w(px(f32::from(size::HEADER_TITLE_MIN)))
                 .truncate()
                 .typeset(text::LABEL_STRONG)
                 .child(
@@ -196,6 +210,7 @@ fn title_row(
                 .map(|(strip, _)| local_checks_view::strip(strip, ROW, theme, &on_check(on_press))),
         )
         .child(marks(bar.indicators, theme, on_press))
+        .child(turns_button(bar.turns, theme, on_press))
         .children(artifacts)
         .children(bar.browser.map(|on| browser_button(on, theme, on_press)))
         .children(
@@ -207,7 +222,7 @@ fn title_row(
         .children(details)
 }
 
-/// The header's CI mark: hovering it opens the job graph; with no jobs a tooltip says the words.
+/// The header's CI mark: hovering it opens what failed; with no jobs a tooltip says the words.
 fn checks_mark(pr: &HeaderPr, theme: &Theme, on_press: &OnPress) -> Option<AnyElement> {
     let checks = pr.checks.as_ref()?;
     let mark = ci_view::mark(CiMark::of_checks(checks), theme);
@@ -237,6 +252,20 @@ fn checks_mark(pr: &HeaderPr, theme: &Theme, on_press: &OnPress) -> Option<AnyEl
             .child(mark)
             .into_any_element(),
     )
+}
+
+fn turns_button(on: bool, theme: &Theme, on_press: &OnPress) -> impl IntoElement {
+    let press = Rc::clone(on_press);
+    let button = IconButton::new("header-turns", Lucide::History, "Turns", theme)
+        .on(on)
+        .on_press(TURNS_TOGGLE, move |_, window, cx| {
+            press(Press::Turns, window, cx);
+        });
+
+    div()
+        .flex_none()
+        .debug_selector(|| "header-turns".to_owned())
+        .child(button)
 }
 
 fn browser_button(on: bool, theme: &Theme, on_press: &OnPress) -> impl IntoElement {
@@ -548,11 +577,19 @@ pub(crate) fn header(
         .then(|| dropped(details(header, bar.rows, theme, on_press)));
 
     let graph = pr_header::lead(header)
-        .and_then(|pr| Some((pr, pr.checks.as_ref()?, bar.graph_at?)))
-        .map(|(pr, checks, now)| {
-            let words = pr_header::checks_text(pr).map(|(words, _)| words);
+        .and_then(|pr| pr.checks.as_ref())
+        .zip(match bar.failures {
+            Failures::Shown(now) => Some(now),
+            Failures::Hidden => None,
+        })
+        .map(|(checks, now)| {
             let close = Rc::clone(on_press);
             let over = Rc::clone(on_press);
+            let open = Rc::clone(on_press);
+            let panel = Rc::clone(on_press);
+            let on_open: ci_view::OnOpen =
+                Rc::new(move |url, window, cx| open(Press::Open(url), window, cx));
+
             deferred(
                 div()
                     .absolute()
@@ -568,7 +605,13 @@ pub(crate) fn header(
                             .on_mouse_down_out(move |_, window, cx| {
                                 close(Press::CloseChecks, window, cx);
                             })
-                            .child(ci_view::graph(words, &checks.jobs, now, theme, on_press)),
+                            .child(ci_view::failures(
+                                &checks.jobs,
+                                now,
+                                theme,
+                                &on_open,
+                                move |window, cx| panel(Press::CiPanel, window, cx),
+                            )),
                     ),
             )
         });

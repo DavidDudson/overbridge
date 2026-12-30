@@ -22,11 +22,13 @@ mod item_status;
 pub mod perf;
 mod releases;
 mod scope;
+mod settings;
 mod severity;
 pub mod ws_checks;
 
 pub use artifacts::{
-    ArtifactCategory, ArtifactKind, ArtifactLine, ArtifactRow, Artifacts, artifact_lines,
+    ArtifactCategory, ArtifactKind, ArtifactLine, ArtifactProblem, ArtifactRow, Artifacts,
+    artifact_lines,
 };
 pub use automation::{Automation, AutomationOutcome, AutomationRow};
 pub use figure::Figure;
@@ -35,6 +37,7 @@ pub use hunk::{HunkIndex, Inseparable, Side, files_of, patch_path, within};
 pub use item_status::{ArchivedItemStatus, ItemStatus, ItemStatusResolver};
 pub use releases::{Release, Releases};
 pub use scope::Scope;
+pub use settings::{ConfigSetting, ConfigSettings, ConfigSource, RepoConfig};
 pub use severity::{ArchivedFindingSeverity, FindingSeverity, FindingSeverityResolver};
 
 wire_enum! {
@@ -1103,6 +1106,9 @@ pub struct MainCheck {
     pub completed_at: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub url: Option<String>,
+    /// The names of the same workflow's checks this one waits on.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub needs: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -1212,6 +1218,9 @@ pub struct AgentSettings {
     /// Why the last change was undone, for the orchestrator.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
+    /// Why a planning run started on its effort.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
 }
 
 /// A workspace's agent file and last turn receipt.
@@ -1318,6 +1327,14 @@ pub struct TopJob {
     /// The names of the same workflow's checks this one waits on.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub needs: Vec<String>,
+    /// How long this job usually takes; only while unfinished, and once it and every unlisted job
+    /// waiting on it has a usual time.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub expected_ms: Option<u64>,
+    /// The usual time of the longest chain of jobs waiting on this one that GitHub has not listed
+    /// yet.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tail_ms: Option<u64>,
 }
 
 /// A PR a top-panel link names.
@@ -2055,6 +2072,13 @@ pub struct Apps {
     /// The checkouts whose `browser` settings are not the defaults, with or without apps.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub browsers: Vec<CheckoutBrowser>,
+    /// The root's `guard.browser-mcp`: the window shares its browser with an agent.
+    #[serde(
+        rename = "browserDrive",
+        default,
+        skip_serializing_if = "std::ops::Not::not"
+    )]
+    pub browser_drive: bool,
 }
 
 /// One checkout's `browser` settings.
@@ -2184,6 +2208,9 @@ pub struct TaskRow {
     /// The resolution's note.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub note: Option<String>,
+    /// What raised it, such as `ci:owner/repo#12`; none for a task the agent added.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<String>,
 }
 
 impl From<&crate::state::Task> for TaskRow {
@@ -2194,10 +2221,12 @@ impl From<&crate::state::Task> for TaskRow {
             kind,
             started_at,
             resolution,
+            source,
             ..
         } = stored;
 
         Self {
+            source: source.clone(),
             id: *id,
             title: title.clone(),
             kind: kind.into(),
@@ -2284,6 +2313,9 @@ pub struct InboxRow {
     pub route: Option<InboxRoute>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub read_at_ms: Option<u64>,
+    /// The start of the turn that handled it, where one was running or claimed it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub turn_at: Option<u64>,
     /// Why its sender sent it, where it said.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub why: Option<String>,
@@ -2889,7 +2921,20 @@ pub struct HeldFindings {
     pub checked: Vec<HeldCheck>,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub skim: String,
+    /// The key changes, most important first.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub changes: Vec<HeldChange>,
     pub findings: Vec<HeldFinding>,
+}
+
+/// A key change of the reviewed PR.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct HeldChange {
+    pub file: String,
+    /// First and last line on the new side.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lines: Option<(u64, u64)>,
+    pub why: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -2984,6 +3029,11 @@ pub struct PrThreadComment {
     pub bot: bool,
     pub at: String,
     pub body: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub id: String,
+    /// In the viewer's pending review: only they see it until the review is submitted.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub pending: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -2992,6 +3042,9 @@ pub struct PrThread {
     pub path: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub line: Option<u64>,
+    /// The first line of a comment on a range.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub start_line: Option<u64>,
     pub old: bool,
     pub resolved: bool,
     pub outdated: bool,

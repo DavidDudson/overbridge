@@ -25,6 +25,7 @@
       "id": 3,
       "title": "Read the CI result",
       "kind": "ci",
+      "source": "ci:o/app#41",
       "created": "2026-12-23T10:00:00.000Z",
       "resolution": {
         "result": "blocked",

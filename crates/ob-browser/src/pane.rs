@@ -14,6 +14,7 @@ use crate::input::{
     key_request, mouse_request, normalize_url, paste_request,
 };
 use crate::screencast::{CastCommand, CastEvent, Screencast, ScreencastConfig};
+use crate::{Button, MouseKind};
 
 #[derive(Clone, Debug)]
 pub struct Frame {
@@ -47,6 +48,11 @@ pub struct BrowserPane {
     typed: Option<String>,
     frame: Option<Arc<[u8]>>,
     outbox: Vec<Request>,
+    emulation: Option<Emulation>,
+    /// An agent is using the page: what the user does is not sent to it.
+    locked: bool,
+    /// Buttons down on the page, whose releases are owed even once locked.
+    pressed: Vec<Button>,
 }
 
 impl BrowserPane {
@@ -67,7 +73,20 @@ impl BrowserPane {
             typed: None,
             frame: None,
             outbox: Vec::new(),
+            emulation: None,
+            locked: false,
+            pressed: Vec::new(),
         }
+    }
+
+    /// Keeps the user's input off the page while an agent uses it.
+    pub const fn lock(&mut self, locked: bool) {
+        self.locked = locked;
+    }
+
+    #[must_use]
+    pub const fn locked(&self) -> bool {
+        self.locked
     }
 
     /// Oldest first.
@@ -77,9 +96,18 @@ impl BrowserPane {
 
     /// `None` is the pane's own size; sent with the next pump.
     pub fn emulate(&mut self, emulation: Option<Emulation>) {
+        self.emulation = emulation;
+
         match emulation {
             Some(size) => self.outbox.extend(size.requests()),
             None => self.outbox.extend(clear_requests()),
+        }
+    }
+
+    /// Queues the emulation again, for a page that has not had it.
+    pub(crate) fn emulate_again(&mut self) {
+        if let Some(size) = self.emulation {
+            self.outbox.extend(size.requests());
         }
     }
 
@@ -99,7 +127,7 @@ impl BrowserPane {
 
     /// Returns whether `text` is an address the browser may open.
     pub fn navigate(&mut self, text: &str) -> bool {
-        let Some(url) = normalize_url(text) else {
+        let Some(url) = normalize_url(text).filter(|_| !self.locked) else {
             return false;
         };
 
@@ -151,6 +179,10 @@ impl BrowserPane {
     }
 
     fn send(&mut self, method: &'static str, params: Value) {
+        if self.locked {
+            return;
+        }
+
         self.cast(CastEvent::Input);
         self.outbox.push(Request { method, params });
     }
@@ -167,27 +199,41 @@ impl BrowserPane {
         }
     }
 
+    /// A point of the pane on the page; none before the pane has a size.
+    #[must_use]
+    pub fn page_point(&self, left: u32, top: u32) -> Option<(u32, u32)> {
+        self.viewport().map(|view| view.page_point(left, top))
+    }
+
+    fn viewport(&self) -> Option<Viewport> {
+        self.size.map(|size| Viewport {
+            pane_width: size.width,
+            pane_height: size.height,
+            page_width: self.page.width,
+            page_height: self.page.height,
+        })
+    }
+
     /// In the pane's pixels.
     pub fn mouse(&mut self, event: MouseEvent) {
-        let Some(size) = self.size else {
+        let Some(view) = self.viewport() else {
             return;
         };
 
-        if self.streaming() {
+        let owed = event.kind == MouseKind::Released && self.pressed.contains(&event.button);
+
+        if self.streaming() && (!self.locked || owed) {
+            match event.kind {
+                MouseKind::Pressed => self.pressed.push(event.button),
+                MouseKind::Released => self.pressed.retain(|button| *button != event.button),
+                MouseKind::Moved | MouseKind::Wheel { .. } => {}
+            }
             self.cast(CastEvent::Input);
-            self.outbox.push(mouse_request(
-                Viewport {
-                    pane_width: size.width,
-                    pane_height: size.height,
-                    page_width: self.page.width,
-                    page_height: self.page.height,
-                },
-                event,
-            ));
+            self.outbox.push(mouse_request(view, event));
         }
     }
 
-    const fn streaming(&self) -> bool {
+    pub(crate) const fn streaming(&self) -> bool {
         self.cast.streaming()
     }
 
@@ -217,7 +263,7 @@ impl BrowserPane {
 
         match key.name.as_str() {
             "enter" => match normalize_url(&self.draft) {
-                Some(url) => {
+                Some(url) if !self.locked => {
                     self.outbox.push(Request {
                         method: "Page.navigate",
                         params: json!({ "url": url }),
@@ -227,6 +273,7 @@ impl BrowserPane {
                     self.editing = false;
                     self.notice = None;
                 }
+                Some(_) => self.notice = Some("locked while an agent uses the browser"),
                 None => self.notice = Some("not an address the browser may open"),
             },
             "escape" => {
@@ -276,6 +323,10 @@ impl BrowserPane {
             _ => name,
         };
         let text = (name.chars().count() == 1).then_some(name.as_str());
+
+        if self.locked {
+            return KeyOutcome::Consumed;
+        }
 
         self.cast(CastEvent::Input);
 
@@ -416,7 +467,6 @@ mod tests {
     use serde_json::json;
 
     use super::*;
-    use crate::input::{Button, MouseKind};
 
     fn key(name: &str) -> Key {
         Key {
@@ -526,6 +576,62 @@ mod tests {
 
         pane.shown(false);
         assert_eq!(sent(&mut pane), [("Page.stopScreencast", json!({}))]);
+    }
+
+    #[test]
+    fn a_button_down_when_the_agent_starts_is_still_released() {
+        let mut pane = live();
+        let click = |kind, button| MouseEvent {
+            kind,
+            left: 10,
+            top: 10,
+            button,
+            held: Button::None,
+            clicks: 1,
+            modifiers: Modifiers::NONE,
+        };
+        pane.mouse(click(MouseKind::Pressed, Button::Left));
+        pane.mouse(click(MouseKind::Pressed, Button::Right));
+        pane.take_requests();
+        pane.lock(true);
+
+        pane.mouse(click(MouseKind::Released, Button::Right));
+        pane.mouse(click(MouseKind::Released, Button::Left));
+        pane.mouse(click(MouseKind::Released, Button::Left));
+
+        assert_eq!(sent(&mut pane).len(), 2);
+    }
+
+    #[test]
+    fn while_an_agent_drives_no_input_of_the_user_reaches_the_page() {
+        let mut pane = live();
+        pane.focus_changed(true);
+        pane.take_requests();
+        pane.lock(true);
+
+        pane.back();
+        pane.reload();
+        pane.paste("secret");
+        pane.mouse(MouseEvent {
+            kind: MouseKind::Pressed,
+            left: 10,
+            top: 10,
+            button: Button::Left,
+            held: Button::Left,
+            clicks: 1,
+            modifiers: Modifiers::NONE,
+        });
+        let typed = pane.key(&key("a"));
+        let navigated = pane.navigate("localhost:3000");
+
+        assert_eq!(sent(&mut pane), []);
+        assert_eq!(typed, KeyOutcome::Consumed);
+        assert_eq!(navigated, false);
+
+        pane.lock(false);
+        pane.reload();
+
+        assert_eq!(sent(&mut pane), [("Page.reload", json!({}))]);
     }
 
     #[test]

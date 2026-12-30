@@ -59,6 +59,16 @@ pub enum TurnsIntent {
 const LATEST: usize = 3;
 const PROMPT: usize = 44;
 
+/// What [`TurnsPane::select_turn`] found.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Selected {
+    Turn,
+    /// Nothing is read yet; the first read selects it.
+    Pending,
+    /// The read holds no turn that started then.
+    Gone,
+}
+
 /// A row by name: turn start, then the repo and path of a repo or file row.
 type Held = (u64, Option<String>, Option<String>);
 
@@ -107,6 +117,8 @@ pub struct TurnsPane {
     latest: bool,
     totals: bool,
     wanted: Option<TurnsIntent>,
+    /// A turn asked for before the first read.
+    sought: Option<u64>,
     /// The last window a read carried: a running turn has no reading to size it by.
     window: Option<u64>,
     /// The rows and lines, rebuilt when the read or what is shown changes.
@@ -126,6 +138,7 @@ impl TurnsPane {
             latest: false,
             totals: false,
             wanted: None,
+            sought: None,
             window: None,
             index: Vec::new(),
             items: Vec::new(),
@@ -157,8 +170,32 @@ impl TurnsPane {
                 .unwrap_or(self.cursor);
         }
         self.cursor = step(self.cursor, 0, self.index.len());
+        if self.slot.model().is_some()
+            && let Some(at) = self.sought.take()
+        {
+            self.select_turn(at);
+        }
 
         changed
+    }
+
+    /// Puts the selection on the turn that started at `at`, showing every turn when it is older than the latest.
+    pub fn select_turn(&mut self, at: u64) -> Selected {
+        let Some(model) = self.slot.model() else {
+            self.sought = Some(at);
+            return Selected::Pending;
+        };
+        if !model.turns.iter().any(|turn| turn.at == at) {
+            return Selected::Gone;
+        }
+        let held = (at, None, None);
+        if self.place_of(&held).is_none() {
+            self.latest = false;
+            self.rebuild();
+        }
+        self.cursor = self.place_of(&held).unwrap_or(self.cursor);
+
+        Selected::Turn
     }
 
     /// What the selection is on, unless it is the top row, which stays on the newest turn.
@@ -332,9 +369,8 @@ impl TurnsPane {
     }
 
     #[must_use]
-    pub fn summary(&self, open: bool) -> ViewLine {
-        let mark = if open { "v " } else { "> " };
-        let mut spans = vec![Span::new(mark, Token::InkMuted)];
+    pub fn summary(&self) -> ViewLine {
+        let mut spans = Vec::new();
         let current = self.slot.model().and_then(|model| model.turns.last());
         let count = self.count();
         let noun = if count == 1 { "turn" } else { "turns" };
@@ -840,7 +876,7 @@ mod tests {
 
     #[test]
     fn the_summary_counts_turns_and_names_the_current_one() {
-        assert_eq!(loaded().summary(false).text(), "> 2 turns  now  running");
+        assert_eq!(loaded().summary().text(), "2 turns  now  running");
     }
 
     #[test]
@@ -1041,6 +1077,18 @@ mod tests {
     }
 
     #[test]
+    fn a_turn_is_selected_by_its_start_once_it_is_read() {
+        let mut early = TurnsPane::new("ws1");
+        let first = early.select_turn(1000);
+        early.refresh(&Served(Ok(BODY.to_owned())));
+
+        let gone = early.select_turn(1);
+
+        assert_eq!((first, gone), (Selected::Pending, Selected::Gone));
+        assert!(selected(&mut early)[0].starts_with("v first"));
+    }
+
+    #[test]
     fn left_on_a_file_closes_its_turn_and_puts_the_cursor_on_it() {
         let mut pane = loaded();
         press(&mut pane, &["down", "down", "down", "left"]);
@@ -1114,7 +1162,7 @@ mod tests {
     fn an_empty_pane_says_so_and_the_shell_keys_pass_through() {
         let mut pane = TurnsPane::new("ws1");
         assert_eq!(texts(&mut pane), ["No turns yet"]);
-        assert_eq!(pane.summary(true).text(), "v 0 turns");
+        assert_eq!(pane.summary().text(), "0 turns");
 
         let quit = Key {
             name: "q".to_owned(),

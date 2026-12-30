@@ -1,9 +1,13 @@
 //! What sets one race apart from another: its tones, its two hulls and its face.
 
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+
 use crate::palette::{self, Colour};
 
 /// One alien race; each repo flies one.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "kebab-case")]
 pub enum Race {
     Tallybacks,
     Wardclaws,

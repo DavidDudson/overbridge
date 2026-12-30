@@ -116,6 +116,7 @@ Reload: restart. Set from: the root config.yml only.
 | `gui-views.config-timeout` | string (such as 30s) | `"10s"` | How long a button press may take: the server reads the repo's config before it answers. |
 | `gui-views.agent-attach` | boolean | `false` | Whether an agent pane attaches to the session the server owns for the workspace instead of starting its own `claude`. |
 | `gui-views.cursor-blink` | boolean | `true` | Whether the cursor of the focused terminal pane blinks. |
+| `gui-views.animate` | boolean | `true` | Whether the state glyphs of a machine at work move. |
 | `gui-views.pane-cap` | integer | `1` | How many terminal panes, and how many diffs, the window keeps at once; the least recently used go first. |
 | `gui-views.list-width` | integer | `360` | The widest the workspace list gets, in logical pixels; a window 1100 wide or less caps it at 272. |
 | `gui-views.top-height` | integer | `300` | Unused: the top pane is one row. Still accepted, so a config that sets it keeps loading. |
@@ -132,6 +133,19 @@ Reload: restart. Set from: the root config.yml only.
 | `gui-chat.tool-output-lines` | integer | `8` | How many lines of a tool call's output show before the rest folds into a count. |
 | `gui-chat.history-size` | integer | `100` | How many sent messages the composer remembers for recall with up. |
 | `gui-chat.suggestions` | integer | `5` | How many matches the composer offers while a `/command` or an `@file` is typed. |
+
+## screensaver
+
+When the window's screensaver starts and what it shows.
+
+Reload: restart. Set from: the root config.yml only.
+
+| key | type | default | description |
+|---|---|---|---|
+| `screensaver.enabled` | boolean | `true` | Whether it starts by itself; off, only the command palette starts it. |
+| `screensaver.idle` | string | `"5m"` | How long without input starts it, such as `5m`; more than zero. |
+| `screensaver.labels` | boolean | `true` | Whether craft show their item id or workspace name, and mother ships their armada name. |
+| `screensaver.races` | object | `{}` | The race a repo flies, by repo name; a repo not listed gets one from its name. |
 
 ## stack
 

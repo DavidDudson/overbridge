@@ -1,0 +1,19 @@
+# Review a PR's diff on the Reviews screen, then full width: `just gui-record review-diff`.
+scenario demo
+size 1280x720
+
+expect screen fleet
+wait 800
+move 270 21
+click
+expect screen reviews
+expect review-diff src/planner/retry.rs
+expect review-agent app-review-7
+wait 2000
+move 839 322
+click
+expect review-diff-pane full
+wait 1500
+move 640 450
+scroll 3
+wait 2000

@@ -1,19 +1,23 @@
 //! The artifacts side's window glue.
 
 use gpui::{
-    AnyElement, Context, Div, InteractiveElement as _, IntoElement as _, ParentElement as _,
-    ScrollHandle, StatefulInteractiveElement as _, Styled as _, Window, deferred, div, px, rgb,
+    AnyElement, ClipboardItem, Context, Div, InteractiveElement as _, IntoElement as _,
+    ParentElement as _, ScrollHandle, StatefulInteractiveElement as _, Styled as _, Window,
+    deferred, div, px, rgb,
 };
 use gpui_component::text::TextView;
 use ob_gui_api::control_ids::{
-    ARTIFACTS_EDITOR, ARTIFACTS_FOLD, ARTIFACTS_OPEN_FILE, ARTIFACTS_PLAY, ARTIFACTS_SCOPE,
+    ARTIFACTS_COPY_LINK, ARTIFACTS_EDITOR, ARTIFACTS_FOLD, ARTIFACTS_OPEN_FILE,
+    ARTIFACTS_OPEN_LINK, ARTIFACTS_PASTE, ARTIFACTS_PLAY, ARTIFACTS_PROBLEM, ARTIFACTS_SCOPE,
     ARTIFACTS_SELECT, ARTIFACTS_SOURCE, ARTIFACTS_TAB, ControlId, HEADER_ARTIFACTS,
 };
 use ob_gui_api::metrics::{radius, size, space, text};
 use ob_gui_api::{Theme, Token};
-use ob_gui_views::{FetchError, ViewKey};
+use ob_gui_diff::CodeRef;
+use ob_gui_views::{FetchError, ViewKey, artifact_link_call};
 use ob_proto::gui::{ArtifactCategory, ArtifactLine, ArtifactRow};
 
+use super::popout_host::{self, Panel};
 use super::{PAD, Shell, header_row, split_view, view_mode_host};
 use crate::artifact_comments::Comments;
 use crate::artifacts::Model;
@@ -36,7 +40,7 @@ pub(super) mod comments_view;
 #[derive(Default)]
 pub(super) struct ArtifactsHost {
     model: Model,
-    comments: Comments,
+    pub(super) comments: Comments,
     /// What the artifacts side replaced, to put back when it closes.
     replaced: Option<Content>,
     scroll: ScrollHandle,
@@ -76,7 +80,8 @@ pub(super) fn sync(shell: &mut Shell, cx: &Context<'_, Shell>) {
     if gone {
         shell.artifacts.hover = Hover::default();
     }
-    if focused.is_some_and(|ws| drawn(shell, &ws).is_some())
+    let out = popout_host::out(shell, Panel::Artifacts);
+    if focused.is_some_and(|ws| out || drawn(shell, &ws).is_some())
         && let Some(key) = shell.artifacts.model.wanted_text()
     {
         shell.read_view(key, cx);
@@ -113,6 +118,9 @@ pub(super) fn read(
 }
 
 pub(super) fn toggle(shell: &mut Shell, window: &mut Window, cx: &mut Context<'_, Shell>) {
+    if popout_host::raise(shell, Panel::Artifacts, cx) {
+        return;
+    }
     let Some(ws) = shell.controller.workspaces().focused().map(str::to_owned) else {
         return;
     };
@@ -123,7 +131,10 @@ pub(super) fn toggle(shell: &mut Shell, window: &mut Window, cx: &mut Context<'_
     };
     let shown = drawn(shell, &ws);
     let (side, content) = match (shown, sides.side_of(Content::Artifacts)) {
-        (Some(side), _) => (side, sides.restored(shell.artifacts.replaced)),
+        (Some(side), _) => (
+            side,
+            sides.restored(popout_host::in_column(shell, shell.artifacts.replaced)),
+        ),
         (None, Some(side)) => (side, Content::Artifacts),
         (None, None) => (sides.beside_agent(), Content::Artifacts),
     };
@@ -316,6 +327,17 @@ fn act(
 }
 
 /// The scope, the form and the editor, behind the header's menu.
+fn edit_at_home(
+    shell: &mut Shell,
+    (ws, path): (String, String),
+    window: &mut Window,
+    cx: &mut Context<'_, Shell>,
+) {
+    popout_host::at_home(shell, window, cx, move |shell, window, cx| {
+        shell.edit_path(&ws, (path.as_ref(), None), window, cx);
+    });
+}
+
 fn settings(shell: &Shell, cx: &Context<'_, Shell>) -> Vec<Entry> {
     let model = &shell.artifacts.model;
     let (all, source) = (model.all(), model.as_source());
@@ -341,13 +363,23 @@ fn settings(shell: &Shell, cx: &Context<'_, Shell>) -> Vec<Entry> {
                 let own = shell.controller.workspaces().focused().map(str::to_owned);
                 let place = if ws == "@root" { own } else { Some(ws.clone()) };
                 if let Some(place) = place {
-                    shell.edit_path(&place, (path.as_ref(), None), window, cx);
+                    edit_at_home(shell, (place, path.clone()), window, cx);
                 }
             },
         )
     });
 
+    let paste = act(
+        cx,
+        ARTIFACTS_PASTE,
+        "Paste an artifact link",
+        |shell, _, cx| {
+            paste_link(shell, cx);
+        },
+    );
+
     [
+        Some(paste),
         Some(act(cx, ARTIFACTS_SCOPE, scope, move |shell, _, _| {
             shell.artifacts.model.set_all(!all);
         })),
@@ -359,6 +391,41 @@ fn settings(shell: &Shell, cx: &Context<'_, Shell>) -> Vec<Entry> {
     .into_iter()
     .flatten()
     .collect()
+}
+
+/// Registers the claude.ai link on the clipboard with the workspace shown.
+fn paste_link(shell: &mut Shell, cx: &mut Context<'_, Shell>) {
+    let Some(ws) = shell.controller.workspaces().focused().map(str::to_owned) else {
+        return;
+    };
+    let copied = cx.read_from_clipboard().and_then(|item| item.text());
+    let Some(url) = copied
+        .as_deref()
+        .map(str::trim)
+        .filter(|text| text.starts_with("https://claude.ai/"))
+    else {
+        shell.notice = Some("Copy an artifact link first".to_owned());
+        cx.notify();
+        return;
+    };
+    let pending = match shell.actions.prepare(&artifact_link_call(&ws, url)) {
+        Ok(pending) => pending,
+        Err(why) => return shell.report(why),
+    };
+    cx.spawn(async move |this, cx| {
+        let sent = cx
+            .background_executor()
+            .spawn(async move { pending.send() })
+            .await;
+        this.update(cx, |shell, cx| {
+            if let Err(why) = sent {
+                shell.report(format!("{ws}: link not added: {why}"));
+            }
+            cx.notify();
+        })
+        .unwrap_or_default();
+    })
+    .detach();
 }
 
 fn pick(shell: &mut Shell, index: usize, cx: &mut Context<'_, Shell>) {
@@ -521,6 +588,9 @@ fn markdown(id: String, body: String, selectable: bool) -> AnyElement {
 
 fn document(shell: &Shell, cx: &Context<'_, Shell>) -> AnyElement {
     let model = &shell.artifacts.model;
+    if let Some((row, url)) = model.row().and_then(|row| Some((row, row.url.as_deref()?))) {
+        return link(shell, &row.title, url);
+    }
     let Some((row, body)) = model.row().zip(model.text()) else {
         let why = if model.failed_text() {
             "Artifact unavailable"
@@ -571,8 +641,102 @@ fn document(shell: &Shell, cx: &Context<'_, Shell>) -> AnyElement {
         .p(px(PAD))
         .typeset(text::READING)
         .text_color(rgb(shell.theme.color(Token::InkBright).hex()))
+        .children(problems(shell, row, cx))
         .child(content)
         .children(media)
+        .into_any_element()
+}
+
+fn show_problem(
+    shell: &mut Shell,
+    ws: String,
+    code: CodeRef,
+    window: &mut Window,
+    cx: &mut Context<'_, Shell>,
+) {
+    popout_host::at_home(shell, window, cx, move |shell, window, cx| {
+        shell.show_code_or_edit(&ws, code, window, cx);
+    });
+}
+
+/// The places a failed check named; a press shows one in the diff, or opens its file.
+fn problems(shell: &Shell, row: &ArtifactRow, cx: &Context<'_, Shell>) -> Option<Div> {
+    let muted = rgb(shell.theme.color(Token::InkMuted).hex());
+    let rows = row.problems.iter().enumerate().map(|(index, problem)| {
+        let weak = cx.weak_entity();
+        let ws = row.ws.clone();
+        let code = CodeRef {
+            repo: problem.repo.clone(),
+            pr: None,
+            path: problem.path.clone(),
+            old: false,
+            lines: usize::try_from(problem.line).ok().map(|line| line..=line),
+        };
+
+        div()
+            .id(("artifact-problem", index))
+            .flex()
+            .flex_col()
+            .py(px(f32::from(space::S4)))
+            .clickable(&shell.theme)
+            .child(
+                div()
+                    .font_family(fonts::MONO)
+                    .child(format!("{}:{}", problem.path, problem.line)),
+            )
+            .child(div().text_color(muted).child(problem.message.clone()))
+            .on_press(ARTIFACTS_PROBLEM, move |_, window, cx| {
+                let (ws, code) = (ws.clone(), code.clone());
+                let _gone = weak.update(cx, |shell, cx| show_problem(shell, ws, code, window, cx));
+            })
+    });
+
+    (!row.problems.is_empty()).then(|| div().flex().flex_col().mb(px(PAD)).children(rows))
+}
+
+/// A claude.ai page, which only a signed-in browser shows: its address and the ways to it.
+fn link(shell: &Shell, title: &str, url: &str) -> AnyElement {
+    let (open, copy) = (url.to_owned(), url.to_owned());
+    let open = Button::new("artifacts-open-link", "Open in browser", &shell.theme).on_press(
+        ARTIFACTS_OPEN_LINK,
+        move |_, _, cx| {
+            if crate::thread::message::web(&open) {
+                cx.open_url(&open);
+            }
+        },
+    );
+    let copy = Button::new("artifacts-copy-link", "Copy link", &shell.theme).on_press(
+        ARTIFACTS_COPY_LINK,
+        move |_, _, cx| {
+            cx.write_to_clipboard(ClipboardItem::new_string(copy.clone()));
+        },
+    );
+
+    div()
+        .id("artifact-link")
+        .flex_1()
+        .min_h_0()
+        .p(px(PAD))
+        .flex()
+        .flex_col()
+        .items_start()
+        .gap(px(f32::from(space::S8)))
+        .typeset(text::READING)
+        .text_color(rgb(shell.theme.color(Token::InkBright).hex()))
+        .child(title.replace(char::is_control, " "))
+        .child(
+            div()
+                .font_family(fonts::MONO)
+                .text_color(rgb(shell.theme.color(Token::InkMuted).hex()))
+                .child(url.replace(char::is_control, " ")),
+        )
+        .child(
+            div()
+                .flex()
+                .gap(px(f32::from(space::S8)))
+                .child(open)
+                .child(copy),
+        )
         .into_any_element()
 }
 
@@ -609,14 +773,26 @@ fn empty(shell: &Shell, ws: &str, cx: &Context<'_, Shell>) -> AnyElement {
         ARTIFACTS_OPEN_FILE,
         move |_, window, cx| {
             let _gone = weak.update(cx, |shell, cx| {
-                let folder = shell.root.join(&ws);
-                shell.start_editor(&ws, (&folder, None), window, cx);
+                let ws = ws.clone();
+                popout_host::at_home(shell, window, cx, move |shell, window, cx| {
+                    let folder = shell.root.join(&ws);
+                    shell.start_editor(&ws, (&folder, None), window, cx);
+                });
             });
+        },
+    );
+
+    let weak = cx.weak_entity();
+    let paste = Button::new("artifacts-paste", "Paste an artifact link", &shell.theme).on_press(
+        ARTIFACTS_PASTE,
+        move |_, _, cx| {
+            let _gone = weak.update(cx, paste_link);
         },
     );
 
     muted(shell, "No artifacts yet")
         .child(open)
+        .child(paste)
         .into_any_element()
 }
 
@@ -661,8 +837,7 @@ pub(super) fn area(shell: &Shell, ws: &str, cx: &Context<'_, Shell>) -> AnyEleme
             });
         })
         .children(
-            view_mode_host::full(shell)
-                .is_none()
+            (popout_host::out(shell, Panel::Artifacts) || view_mode_host::full(shell).is_none())
                 .then(|| header(shell, ws, cx)),
         )
         .child(body)

@@ -33,6 +33,7 @@
       "summary": "cargo test: 31 passed",
       "atMs": 1800000300000,
       "readAtMs": 1800000400000,
+      "turnAt": 1759999991000,
       "id": "check-1",
       "sender": "check-queue",
       "route": "tool-call",

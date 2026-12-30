@@ -17,6 +17,7 @@ mod item;
 mod js;
 mod layering;
 mod local_review;
+mod pr_open;
 mod problems;
 mod repo;
 mod repo_apps;
@@ -30,12 +31,13 @@ mod schema;
 mod sections;
 mod sections_docs;
 mod set;
+mod settings;
 mod validate;
 mod window_keys;
 
 pub use app_settings::{
-    APP_SETTINGS_FILE, Change, Origin, Setting, app_settings_file, read_app_settings,
-    read_root_text, save_setting, setting_origin,
+    APP_SETTINGS_FILE, Change, Origin, Setting, app_settings_file, check_settings,
+    read_app_settings, read_root_text, save_setting, save_settings, setting_origin,
 };
 pub use approvals::{APPROVAL_KINDS, Approvals};
 pub use bindings::{binding_conflicts, key_owner, new_conflicts};
@@ -49,6 +51,7 @@ pub use layering::{get_config_value, overlay, resolve_config};
 pub use local_review::{local_review, needs_local_review, repo_roles_path, wants_repo_role};
 pub use ob_ids::is_jira_project;
 pub use ob_section::SectionInfo;
+pub use pr_open::{PrOpen, auto_merge_slugs, pr_open};
 pub use repo::{Options, validate_config};
 pub use root::{EFFORTS, RootLayers, root_layers_from};
 pub use schema::unknown_key_problem;
@@ -57,6 +60,9 @@ pub use sections::{
 };
 pub use sections_docs::{example_yaml, reference_markdown};
 pub use set::{SetError, parse_config_value, render_value, set_yaml_value};
+pub use settings::{
+    RepoOverrides, SettingChange, SettingEntry, SettingSource, SettingsReport, read_settings,
+};
 pub use window_keys::is_window_chord;
 
 use std::path::Path;

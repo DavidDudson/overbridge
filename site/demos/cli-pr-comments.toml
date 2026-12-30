@@ -1,0 +1,7 @@
+description = "In a terminal, a teammate comments on a pull request and the comment arrives in the inbox of the workspace that owns it, with its file, line and link."
+width = 1280
+height = 720
+video = "cli-pr-comments-ff3be42d.mp4"
+video_sha256 = "ff3be42d71beb79e7e5999b7c67ed0ea852b8da9f15ba72204c1b81f43e13df1"
+poster = "cli-pr-comments-e1beee6b.png"
+poster_sha256 = "e1beee6ba2853b55f2ad14c22ca13d233555e6f39846930f764182c053f49fb5"

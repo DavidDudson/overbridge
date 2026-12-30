@@ -17,6 +17,7 @@ pub const SECTION_NAMES: &[&str] = &[
     "state",
     "gui-views",
     "gui-chat",
+    "screensaver",
     "stack",
     "sandbox",
     "armada",
@@ -413,6 +414,11 @@ impl Registry {
     #[must_use]
     pub const fn is_empty(&self) -> bool {
         self.sections.is_empty()
+    }
+
+    #[must_use]
+    pub fn find(&self, name: &str) -> Option<&SectionInfo> {
+        self.sections.iter().find(|info| info.name() == name)
     }
 
     /// In registration order.

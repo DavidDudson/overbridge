@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 
 use ob_cli::Env;
 use pretty_assertions::assert_eq;
-use serde_json::Value;
+use serde_json::{Value, json};
 
 use super::hold::run;
 use crate::{Exit, Io};
@@ -143,7 +143,7 @@ fn a_hold_takes_the_notes_and_ends_the_reading_progress() {
     std::fs::write(progress.join(format!("{ws}.json")), "{}").expect("progress");
     std::fs::write(
         aggregate.join("notes.json"),
-        r#"{"checked":[{"check":"Ran the tests","result":"41 passed","ok":true,"command":"cargo test"},{"result":"unnamed"}],"skim":"the lockfile"}"#,
+        r#"{"checked":[{"check":"Ran the tests","result":"41 passed","ok":true,"command":"cargo test"},{"result":"unnamed"}],"skim":"the lockfile","changes":[{"file":"a.rs","lines":[2,5],"why":"the core"},{"file":"b.rs","lines":[5,2],"why":"bad range"},{"file":"c.rs"}]}"#,
     )
     .expect("notes");
     let words = [aggregate.to_string_lossy().into_owned()];
@@ -171,5 +171,12 @@ fn a_hold_takes_the_notes_and_ends_the_reading_progress() {
         serde_json::json!([{"check": "Ran the tests", "result": "41 passed", "ok": true, "command": "cargo test"}])
     );
     assert_eq!(written["skim"], "the lockfile");
+    assert_eq!(
+        written["changes"],
+        json!([
+            { "file": "a.rs", "why": "the core", "lines": [2, 5] },
+            { "file": "b.rs", "why": "bad range" },
+        ])
+    );
     assert!(!progress.join(format!("{ws}.json")).exists());
 }

@@ -22,7 +22,7 @@ use ob_proto::agent::AgentState;
 use ob_proto::state::{State, WatchEntry, Workspace};
 use ob_time::parse_utc;
 use ob_watch::{
-    Cause, MainBreak, NudgeLabel, PrFacts, WATCH_STARTUP_MS, WATCH_TICK_MS, WatchConfig,
+    Cause, MainBreak, MainRead, NudgeLabel, PrFacts, WATCH_STARTUP_MS, WATCH_TICK_MS, WatchConfig,
     claim_watch, read_main_red, release_watch, take_single_flight,
 };
 use serde::Deserialize;
@@ -35,7 +35,7 @@ use crate::top_store::TopStore;
 use crate::wake_live;
 use crate::wake_run::Refusal;
 use crate::watch_facts::{agent_facts, claimed_cache, pending_wakes};
-use crate::watch_host::{SystemGit, agent_up, claims_from_state, git_clean};
+use crate::watch_host::{Heads, SystemGit, agent_up, claims_from_state, git_clean};
 use crate::watch_nudge::StackLayer;
 use crate::watch_stacks::{holder, repo_slugs, stack_facts};
 use crate::watch_tick::{
@@ -44,6 +44,7 @@ use crate::watch_tick::{
 };
 use ob_fs::liveness::pid_alive;
 use ob_machine::reclaim_run::iso;
+use ob_stacks::Layer;
 use ob_ws::open_proposals;
 
 /// How long the snapshot, a read or a one-line effect may run.
@@ -54,6 +55,7 @@ const DELIVER_MS: u64 = 300_000;
 const EXTRA_MS: u64 = 300_000;
 /// The read of the default branches' checks.
 const MAIN_RED_MS: u64 = 30_000;
+const GIT_MS: u64 = 10_000;
 /// How long a removal mark hides the workspace before its worker has written its pid.
 const REMOVING_GRACE_MS: u64 = 30_000;
 
@@ -239,6 +241,7 @@ struct Port<'a> {
     facts: Facts,
     woken: BTreeSet<String>,
     journal: Log,
+    heads: Heads,
 }
 
 impl Port<'_> {
@@ -252,6 +255,65 @@ impl Port<'_> {
         let argv = ["gh", "api", "graphql", "-f", &format!("query={query}")].map(str::to_owned);
         // gh exits 1 when one repo errors yet still prints the others
         exec_any(self.rt, &argv, MAIN_RED_MS)
+    }
+
+    /// The `needs` edges of a default branch's checks, from the bare clone; its own branch when the head is not fetched.
+    fn main_needs(&self, root: &Path, slug: &str, read: &MainRead) -> Vec<Vec<String>> {
+        let Some(bare) = crate::context_run::bare_of(root, slug) else {
+            return Vec::new();
+        };
+        let dir = format!("--git-dir={}", bare.display());
+        let git = |args: &[&str]| {
+            let argv: Vec<String> = ["git", dir.as_str()]
+                .iter()
+                .chain(args)
+                .map(|&word| word.to_owned())
+                .collect();
+
+            Some(exec_any(self.rt, &argv, GIT_MS)).filter(|out| !out.is_empty())
+        };
+        let remote = format!("refs/remotes/origin/{}", read.branch);
+        let revs: Vec<&str> = read
+            .head
+            .iter()
+            .map(String::as_str)
+            .chain([remote.as_str()])
+            .collect();
+        let checks: Vec<(&str, &str)> = read
+            .checks
+            .iter()
+            .map(|check| {
+                (
+                    check.workflow.as_deref().unwrap_or_default(),
+                    check.name.as_str(),
+                )
+            })
+            .collect();
+
+        ob_cli::needs_at(git, &revs, &checks)
+    }
+
+    fn deliver_comments(&self) {
+        let Some(read) = self.rows() else {
+            return;
+        };
+        let delivered = crate::pr_comments::run(
+            &self.run.meta,
+            epoch_ms(),
+            &self.state(),
+            (&read.rows, read.complete),
+            |query| self.graphql(query),
+        );
+
+        for done in delivered {
+            let what = ("watch", "comments");
+            let note = match done.sent {
+                Some(0) => Note::idle(what, "no new comment"),
+                Some(_) => Note::done(what, "new comments put in the inbox"),
+                None => Note::idle(what, "the comments could not be delivered; asking again"),
+            };
+            self.record(&note.ws(&done.target.ws).target(&done.target.key));
+        }
     }
 
     fn refresh_main_ci(&self) {
@@ -277,10 +339,16 @@ impl Port<'_> {
             self.record(&Note::idle(("watch", "unreleased"), why));
         }
 
-        let read =
-            crate::main_ci::refresh(&self.run.meta, epoch_ms(), &self.state(), &slugs, |query| {
-                self.graphql(query)
-            });
+        let read = crate::main_ci::refresh(
+            &self.run.meta,
+            epoch_ms(),
+            &self.state(),
+            &slugs,
+            (
+                |query: &str| self.graphql(query),
+                |slug: &str, read: &MainRead| self.main_needs(root, slug, read),
+            ),
+        );
         if let Some(read) = read {
             let why = if read {
                 "read default-branch CI"
@@ -454,7 +522,7 @@ impl WatchAgents for Port<'_> {
         let state: Option<Value> = read_json(&self.state_file()).ok().flatten();
         state
             .and_then(|text_s| claims_from_state(&text_s, root, ws))
-            .is_some_and(|claims| git_clean(&claims, &SystemGit))
+            .is_some_and(|claims| git_clean(&claims, &SystemGit, &self.heads))
     }
     fn has_agent_up(&self, ws: &str) -> bool {
         self.ws(ws).is_none_or(|writer| writer.has_agent_pane)
@@ -515,7 +583,14 @@ impl WatchRepos for Port<'_> {
     }
     fn holder(&self, repo: &str, branch: &str, pr: u64) -> Result<Option<String>, String> {
         let root = self.run.meta.parent().ok_or("the meta dir has no parent")?;
-        holder(root, &self.state(), repo, branch, Some(pr)).map_err(|error| error.to_string())
+        let layer = Layer {
+            branch: branch.to_owned(),
+            pr: Some(pr),
+        };
+        holder(root, &self.state(), repo, &layer, &|wt| {
+            self.heads.branch(wt)
+        })
+        .map_err(|error| error.to_string())
     }
 }
 
@@ -779,6 +854,7 @@ fn tick(run: &WatchRunner, rt: &Handle) -> Beat {
         facts: Facts::default(),
         woken: BTreeSet::new(),
         journal: ob_cli::automation_log(run.meta.parent().unwrap_or(&run.meta), &run.meta),
+        heads: Heads::default(),
     };
     port.soft("local-review", "the local review tick");
     port.soft("prs", "the @prs refresh");
@@ -820,6 +896,7 @@ fn tick(run: &WatchRunner, rt: &Handle) -> Beat {
         let report = watch_tick(&mut port);
         run.machine
             .keep_watch(status_of(&port.state(), &report, epoch_ms()));
+        port.deliver_comments();
         port.refresh_main_ci();
         report
     });

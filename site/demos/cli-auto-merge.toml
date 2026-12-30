@@ -1,0 +1,7 @@
+description = "In a terminal, the root config.yml turns agent.auto-merge on for one repo, overbridge config check accepts it and refuses a value that is not true or false."
+width = 1280
+height = 720
+video = "cli-auto-merge-0358d156.mp4"
+video_sha256 = "0358d15603094f191b01c1bca5b91a9a4f684a8e202211400d7d4a350a9c7cf6"
+poster = "cli-auto-merge-55a1def5.png"
+poster_sha256 = "55a1def5e7c512756b7486f949c723f32a75f953e2cb0b38ecab135a02e1e891"

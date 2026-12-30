@@ -1,0 +1,142 @@
+{
+  "ws": "app-review-7",
+  "env": {
+    "slug": "acme/app",
+    "pr": 7,
+    "head": "aaa111",
+    "status": "ready"
+  },
+  "held": {
+    "slug": "acme/app",
+    "pr": 7,
+    "head": "aaa111",
+    "at": "2026-01-04T00:00:00.000Z",
+    "summary": "one blocker",
+    "does": "Retries a rate limited fetch after the server's delay",
+    "checked": [
+      {
+        "check": "Ran the tests",
+        "result": "41 passed",
+        "ok": true,
+        "command": "cargo test -p app"
+      },
+      {
+        "check": "Covered a failed commit",
+        "result": "no test does",
+        "ok": false
+      }
+    ],
+    "skim": "Six test updates and a lockfile",
+    "findings": [
+      {
+        "id": 0,
+        "severity": "change-requested",
+        "persona": "correctness",
+        "file": "src/a.ts",
+        "line": 3,
+        "summary": "off by one",
+        "detail": "the loop skips the last row",
+        "suggestion": "use <=",
+        "keep": true
+      },
+      {
+        "id": 1,
+        "severity": "nit",
+        "persona": "correctness",
+        "file": "src/a.ts",
+        "line": 9,
+        "summary": "name",
+        "detail": "",
+        "suggestion": "",
+        "keep": false
+      },
+      {
+        "id": 2,
+        "severity": "whim",
+        "persona": "correctness",
+        "file": "src/a.ts",
+        "line": 3,
+        "summary": "off by one",
+        "detail": "the loop skips the last row",
+        "suggestion": "use <=",
+        "keep": true
+      }
+    ],
+    "changes": [
+      {
+        "file": "src/a.ts",
+        "lines": [
+          2,
+          4
+        ],
+        "why": "the retry waits for the delay the server names"
+      },
+      {
+        "file": "src/b.ts",
+        "why": "new error type"
+      },
+      {
+        "file": "src/c.ts"
+      }
+    ]
+  },
+  "listed": {
+    "head": "bbb222",
+    "base": "feat/a",
+    "at": 1767571200000
+  },
+  "asks": [
+    {
+      "id": 1,
+      "slug": "acme/app",
+      "pr": 7,
+      "about": "acme/app#7",
+      "question": "Why a delay?",
+      "answer": "The server names how long to wait.",
+      "at": "2026-01-04T00:00:00Z"
+    },
+    {
+      "id": 2,
+      "slug": "acme/app",
+      "pr": 7,
+      "about": "acme/app#7 src/a.ts:3",
+      "question": "Is the last row read?"
+    },
+    {
+      "id": 3,
+      "slug": "acme/other",
+      "pr": 7,
+      "about": "acme/other#7",
+      "question": "Asked of another PR"
+    }
+  ],
+  "drafts": {
+    "slug": "acme/app",
+    "pr": 7,
+    "rev": 4,
+    "drafts": [
+      {
+        "id": 1,
+        "file": "src/a.ts",
+        "line": 3,
+        "head": "aaa111",
+        "body": "Read the last row too.",
+        "replaces": {
+          "file": "src/a.ts",
+          "line": 3,
+          "summary": "off by one"
+        }
+      },
+      {
+        "id": 2,
+        "file": "src/b.ts",
+        "line": 5,
+        "left": true,
+        "head": "000999",
+        "body": "Why was this removed?"
+      }
+    ],
+    "summary": "Fix the loop before merging.",
+    "asked": true
+  }
+}

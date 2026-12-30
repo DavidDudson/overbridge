@@ -1,15 +1,18 @@
-//! What the header says about a workspace's running and queued checks: one icon each, and the
-//! table their popover draws. No window and no clock: `now` comes in.
+//! What the header says about a workspace's running and queued checks, local and CI: the running
+//! ones by name, how many wait, when all should be done, and the table the local popover draws. No
+//! window and no clock: `now` comes in.
 
-use ob_gui_api::Token;
+use jiff::Timestamp;
+use jiff::tz::TimeZone;
+use ob_gui_api::{Finish, Header, HeaderChecks, HeaderJob, JobState, PrState, Token, finish};
 use ob_gui_views::{CheckIcon, FetchError, ViewKey};
 use ob_proto::gui::checks::CheckOutcome;
 use ob_proto::gui::ws_checks::{WsCheck, WsCheckRun, WsChecks};
 
 use crate::fleet::age;
 
-/// Icons drawn before the rest are counted.
-const ICONS: usize = 5;
+/// Running checks named before the rest are counted.
+const NAMED: usize = 3;
 
 const UNKNOWN: &str = "-";
 
@@ -53,17 +56,69 @@ impl Held {
         self.read.checks.is_empty()
     }
 
-    pub(crate) fn strip(&self) -> Strip {
-        Strip {
-            icons: self
-                .read
-                .checks
-                .iter()
-                .take(ICONS)
-                .map(|check| (CheckIcon::of(&check.check), token_of(check)))
-                .collect(),
-            more: self.read.checks.len().saturating_sub(ICONS),
+    /// None when nothing runs or waits, here or in the CI of an open PR.
+    pub(crate) fn strip(&self, header: &Header, now_ms: u64) -> Option<Strip> {
+        let local = &self.read.checks;
+        let ci: Vec<Vec<HeaderJob>> = open_jobs(header).collect();
+        let jobs = || ci.iter().flatten();
+
+        let mut running: Vec<Chip> = local
+            .iter()
+            .filter(|check| check.running_since_ms.is_some())
+            .map(|check| Chip {
+                icon: CheckIcon::of(&check.check),
+                name: CheckIcon::name(&check.check),
+            })
+            .chain(
+                jobs()
+                    .filter(|job| job.state == JobState::Running)
+                    .map(|job| Chip {
+                        icon: CheckIcon::of_job(&job.name),
+                        name: format!("CI {}", job.name),
+                    }),
+            )
+            .collect();
+        let queued = local
+            .iter()
+            .filter(|check| check.running_since_ms.is_none())
+            .map(drop)
+            .chain(
+                jobs()
+                    .filter(|job| job.state != JobState::Running)
+                    .map(drop),
+            )
+            .count();
+        if running.is_empty() && queued == 0 {
+            return None;
         }
+        let more = running.len().saturating_sub(NAMED);
+        running.truncate(NAMED);
+
+        let ends =
+            local
+                .iter()
+                .map(|check| check.done_at_ms)
+                .chain(ci.iter().filter_map(|jobs| finish(jobs, now_ms)).map(
+                    |finish| match finish {
+                        Finish::In(ms) => Some(now_ms.saturating_add(ms)),
+                        Finish::Unknown => None,
+                    },
+                ))
+                .chain(unlisted(header).then_some(None));
+        let eta = ends
+            .collect::<Option<Vec<_>>>()
+            .map_or(Eta::Unknown, |ends| match ends.into_iter().max() {
+                Some(end) if end > now_ms => Eta::At(end),
+                _ => Eta::Due,
+            });
+
+        Some(Strip {
+            running,
+            more,
+            queued,
+            eta,
+            local: !local.is_empty(),
+        })
     }
 
     pub(crate) fn table(&self, now_ms: u64) -> Table {
@@ -84,10 +139,77 @@ impl Held {
     }
 }
 
+/// Whether an open PR has checks pending that it does not list as jobs.
+fn unlisted(header: &Header) -> bool {
+    open_checks(header).any(|checks| checks.pending > 0 && checks.jobs.is_empty())
+}
+
+fn open_checks(header: &Header) -> impl Iterator<Item = &HeaderChecks> {
+    header
+        .repos
+        .iter()
+        .flat_map(|repo| repo.prs.iter())
+        .filter(|pr| !matches!(pr.state, PrState::Merged | PrState::Closed))
+        .filter_map(|pr| pr.checks.as_ref())
+}
+
+/// The unfinished jobs of each PR that is neither merged nor closed.
+fn open_jobs(header: &Header) -> impl Iterator<Item = Vec<HeaderJob>> {
+    open_checks(header).map(|checks| {
+        checks
+            .jobs
+            .iter()
+            .filter(|job| !job.state.finished())
+            .cloned()
+            .collect()
+    })
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Chip {
+    pub(crate) icon: CheckIcon,
+    pub(crate) name: String,
+}
+
+/// When everything running and queued should be done; times are epoch ms.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Eta {
+    At(u64),
+    Due,
+    Unknown,
+}
+
+impl Eta {
+    /// A time of day, so it stays true while nothing redraws the header.
+    pub(crate) fn words(self, zone: &TimeZone) -> String {
+        let at = match self {
+            Self::At(at) => i64::try_from(at)
+                .ok()
+                .and_then(|at| Timestamp::from_millisecond(at).ok()),
+            Self::Due => return "ETA due".to_owned(),
+            Self::Unknown => None,
+        };
+
+        at.map_or_else(
+            || "ETA unknown".to_owned(),
+            |at| {
+                format!(
+                    "ETA ~{}",
+                    at.to_zoned_datetime(zone.clone()).strftime("%H:%M")
+                )
+            },
+        )
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Strip {
-    pub(crate) icons: Vec<(CheckIcon, Token)>,
+    pub(crate) running: Vec<Chip>,
     pub(crate) more: usize,
+    pub(crate) queued: usize,
+    pub(crate) eta: Eta,
+    /// Whether there is a local table to open.
+    pub(crate) local: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -188,6 +310,7 @@ fn recent_row(run: &WsCheckRun, now_ms: u64) -> Row {
 
 #[cfg(test)]
 mod tests {
+    use ob_gui_api::{HeaderPr, HeaderRepo};
     use pretty_assertions::assert_eq;
 
     use super::*;
@@ -226,6 +349,128 @@ mod tests {
                 ["failed", "0ms", "8.0s", "17m ago"],
             ]
         );
+    }
+
+    fn job(name: &str, state: JobState, expected_ms: Option<u64>) -> HeaderJob {
+        HeaderJob {
+            name: name.to_owned(),
+            workflow: "CI".to_owned(),
+            state,
+            url: String::new(),
+            started_at: Some(NOW),
+            completed_at: None,
+            needs: Vec::new(),
+            expected_ms,
+            tail_ms: None,
+        }
+    }
+
+    fn header(state: PrState, jobs: Vec<HeaderJob>) -> Header {
+        Header {
+            repos: vec![HeaderRepo {
+                prs: vec![HeaderPr {
+                    state,
+                    checks: Some(HeaderChecks {
+                        passed: 0,
+                        pending: 0,
+                        failing: Vec::new(),
+                        jobs,
+                    }),
+                    ..HeaderPr::default()
+                }],
+                ..HeaderRepo::default()
+            }],
+            ..Header::default()
+        }
+    }
+
+    fn names(strip: &Strip) -> Vec<&str> {
+        strip
+            .running
+            .iter()
+            .map(|chip| chip.name.as_str())
+            .collect()
+    }
+
+    #[test]
+    fn an_end_that_has_passed_is_due_and_pending_checks_without_jobs_leave_it_unknown() {
+        let done = header(
+            PrState::Pending,
+            vec![job("test", JobState::Running, Some(0))],
+        );
+        let mut unlisted = header(PrState::Pending, Vec::new());
+        for checks in unlisted.repos[0]
+            .prs
+            .iter_mut()
+            .filter_map(|pr| pr.checks.as_mut())
+        {
+            checks.pending = 1;
+        }
+        let cases = [
+            (&done, 1_790_003_660_000, Eta::Due),
+            (&unlisted, NOW, Eta::Unknown),
+        ];
+
+        for (header, now, eta) in cases {
+            let strip = loaded().strip(header, now).expect("a strip");
+            assert_eq!(strip.eta, eta);
+        }
+    }
+
+    #[test]
+    fn local_and_ci_checks_share_one_strip_that_ends_with_the_last_of_them() {
+        let header = header(
+            PrState::Pending,
+            vec![
+                job("lint", JobState::Passed, None),
+                job("test", JobState::Running, Some(600_000)),
+                job("docs", JobState::Queued, Some(1_000)),
+            ],
+        );
+
+        let strip = loaded().strip(&header, NOW).expect("a strip");
+
+        assert_eq!(names(&strip), ["Test ob-checks", "CI test"]);
+        assert_eq!((strip.queued, strip.more), (2, 0));
+        assert_eq!(strip.eta, Eta::At(NOW + 600_000));
+    }
+
+    #[test]
+    fn an_untimed_job_makes_the_end_unknown_and_extra_names_are_counted() {
+        let jobs = ["a", "b", "c", "d"].map(|name| job(name, JobState::Running, None));
+
+        let strip = Held::new("w1")
+            .strip(&header(PrState::Pending, jobs.into()), NOW)
+            .expect("a strip");
+
+        assert_eq!(names(&strip), ["CI a", "CI b", "CI c"]);
+        assert_eq!(
+            (strip.more, strip.eta, strip.local),
+            (1, Eta::Unknown, false)
+        );
+    }
+
+    #[test]
+    fn a_merged_prs_jobs_and_an_idle_workspace_draw_nothing() {
+        let jobs = vec![job("test", JobState::Running, None)];
+
+        assert_eq!(
+            Held::new("w1").strip(&header(PrState::Merged, jobs), NOW),
+            None
+        );
+    }
+
+    #[test]
+    fn the_end_is_written_as_a_time_of_day() {
+        let cases = [
+            (Eta::At(NOW), "ETA ~14:14"),
+            (Eta::Due, "ETA due"),
+            (Eta::Unknown, "ETA unknown"),
+        ];
+
+        for (eta, words) in cases {
+            assert_eq!(eta.words(&TimeZone::UTC), words);
+        }
     }
 
     #[test]

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Renders the window against a stub scenario inside a headless Wayland compositor and saves a PNG, so no display is needed and
 # CI can do it too. Needs cage, grim and wlr-randr on PATH (the dev shell has them) and a Vulkan driver: lavapipe, the CPU one, so
-# the pixels do not depend on a GPU (OB_GUI_ICD names its ICD json; /run/opengl-driver on NixOS has one).
+# the pixels do not depend on a GPU (its ICD json is found under /run/opengl-driver or /usr; OB_GUI_ICD names another).
 #
 #   gui-shot.sh <scenario> <out.png> [WIDTHxHEIGHT] [path to ob-gui]
 #
@@ -19,7 +19,7 @@ out=${2:?usage: gui-shot.sh <scenario> <out.png> [WIDTHxHEIGHT] [ob-gui]}
 size=${3:-1280x720}
 bin=${4:-target/debug/ob-gui}
 
-icd=${OB_GUI_ICD:-$(ls /run/opengl-driver/share/vulkan/icd.d/lvp_icd*.json 2>/dev/null | head -1 || true)}
+icd=${OB_GUI_ICD:-$(ls /{run/opengl-driver,usr}/share/vulkan/icd.d/lvp_icd*.json 2>/dev/null | head -1 || true)}
 if [ -z "$icd" ] || [ ! -e "$icd" ]; then
   echo "gui-shot: no lavapipe ICD; set OB_GUI_ICD to lvp_icd.<arch>.json" >&2
   exit 1
@@ -108,7 +108,7 @@ export VK_ICD_FILENAMES="$icd" VK_DRIVER_FILES="$icd"
 export OVERBRIDGE_ROOT="${GUI_SHOT_ROOT:-$work}"
 export OB_GUI_STUB="$scenario" OB_GUI_BENCH=1 OB_GUI_LOG=warn # the font check reads warnings
 export GUI_SHOT_STEPS="$steps" GUI_SHOT_DRIVE="$drive"
-[ -z "$steps" ] || export OB_GUI_FRAMES=1
+export OB_GUI_FRAMES=1 # also holds the moving glyphs still, so a picture does not depend on when it was taken
 export GUI_SHOT_SETTLE="${GUI_SHOT_SETTLE:-1}" GUI_SHOT_SIZE="$size" GUI_SHOT_BIN="$(realpath "$bin")" GUI_SHOT_LOG="$work/ob-gui.log" GUI_SHOT_OUT="$out" GUI_SHOT_RECORD="$record"
 
 cage -- "$work/inside.sh"

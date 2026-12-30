@@ -1,5 +1,5 @@
 use std::collections::hash_map::Entry;
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 use std::sync::{LazyLock, Mutex, PoisonError};
@@ -22,13 +22,17 @@ const RETRY_AFTER: Duration = Duration::from_mins(10);
 static TRIED: LazyLock<Mutex<Tried>> = LazyLock::new(Mutex::default);
 
 #[derive(Debug, Default)]
-pub(crate) struct Tried(HashMap<(String, String), Instant>);
+pub(crate) struct Tried(HashMap<(&'static str, String, String), Instant>);
 
 impl Tried {
     fn claim(&mut self, candidate: &Candidate, now: Instant) -> bool {
         self.0
             .retain(|_, at| now.saturating_duration_since(*at) < RETRY_AFTER);
-        let key = (candidate.reference.clone(), candidate.head.clone());
+        let key = (
+            candidate.verb,
+            candidate.reference.clone(),
+            candidate.head.clone(),
+        );
 
         match self.0.entry(key) {
             Entry::Vacant(slot) => {
@@ -42,6 +46,8 @@ impl Tried {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Candidate {
+    /// The `prs act` verb.
+    pub verb: &'static str,
     pub reference: String,
     pub head: String,
     pub worktree: Option<PathBuf>,
@@ -86,6 +92,38 @@ fn ready(row: &Value) -> bool {
         .all(|key| !on(row, key))
 }
 
+/// A draft whose checks passed. `prs act ready-green` does not re-read the checks.
+fn green_draft(row: &Value) -> bool {
+    on(row, "draft")
+        && text(row, "ci") == "success"
+        && ["merged", "crossRepo", "queued", "checksCut"]
+            .iter()
+            .all(|key| !on(row, key))
+}
+
+/// A PR GitHub auto-merge could still wait on. `prs act arm` re-reads it live.
+fn armable(opted: &BTreeSet<String>, row: &Value) -> bool {
+    opted.contains(&text(row, "repo").to_ascii_lowercase())
+        && !matches!(
+            text(row, "mergeState"),
+            "CLEAN" | "HAS_HOOKS" | "UNSTABLE" | "DIRTY"
+        )
+        && text(row, "decision") != "CHANGES_REQUESTED"
+        && ["draft", "merged", "crossRepo", "queued", "autoMerge"]
+            .iter()
+            .all(|key| !on(row, key))
+}
+
+fn opens_on_green(root: &Path, slugs: &Slugs, row: &Value) -> bool {
+    let folder = slugs.iter().find_map(|(folder, slug)| {
+        slug.as_deref()
+            .is_some_and(|known| known.eq_ignore_ascii_case(text(row, "repo")))
+            .then_some(folder.as_str())
+    });
+
+    ob_config::pr_open(root, folder) == ob_config::PrOpen::ReadyOnGreen
+}
+
 struct Owned {
     worktree: Option<PathBuf>,
 }
@@ -97,35 +135,72 @@ fn skipped(name: &str, workspace: &Workspace) -> bool {
         || workspace.iceboxed.is_some()
 }
 
-fn claimed(root: &Path, state: &State, slugs: &Slugs, row: &Value) -> Option<Owned> {
+/// The workspace and worktree folder that claim the row's branch.
+fn holders<'a>(
+    state: &'a State,
+    slugs: &'a Slugs,
+    row: &'a Value,
+) -> impl Iterator<Item = (&'a str, &'a str, &'a Workspace)> {
     let (slug, branch) = (text(row, "repo"), text(row, "branch"));
-    let number = row.get("number").and_then(Value::as_u64)?;
-    let registered = |folder: &str| {
+    let number = row.get("number").and_then(Value::as_u64);
+    let registered = move |folder: &str| {
         slugs
             .get(folder)
             .and_then(Option::as_deref)
             .is_some_and(|known| known.eq_ignore_ascii_case(slug))
     };
-    let held = state
-        .workspaces
-        .iter()
-        .filter(|(name, workspace)| !skipped(name, workspace))
-        .find_map(|(name, workspace)| {
-            workspace.repos.iter().find_map(|(folder, claim)| {
-                (registered(folder)
+
+    state.workspaces.iter().flat_map(move |(name, workspace)| {
+        workspace
+            .repos
+            .iter()
+            .filter(move |(folder, claim)| {
+                registered(folder)
                     && claim.branch.as_deref() == Some(branch)
-                    && claim.pr.is_none_or(|pr| pr == number))
-                .then(|| root.join(name).join(folder))
+                    && claim.pr.is_none_or(|pr| Some(pr) == number)
             })
-        });
-    let watched = state.watching.iter().flatten().any(|(_, entry)| {
-        entry.slug.eq_ignore_ascii_case(slug)
-            && entry.pr == number
-            && entry.branch == branch
-            && state
-                .workspaces
-                .get(&entry.ws)
-                .is_none_or(|workspace| !skipped(&entry.ws, workspace))
+            .map(move |(folder, _)| (name.as_str(), folder.as_str(), workspace))
+    })
+}
+
+fn watching<'a>(state: &'a State, row: &'a Value) -> impl Iterator<Item = &'a str> {
+    let number = row.get("number").and_then(Value::as_u64);
+
+    state
+        .watching
+        .iter()
+        .flatten()
+        .filter(move |(_, entry)| {
+            entry.slug.eq_ignore_ascii_case(text(row, "repo"))
+                && Some(entry.pr) == number
+                && entry.branch == text(row, "branch")
+        })
+        .map(|(_, entry)| entry.ws.as_str())
+}
+
+/// Whether only a review, admin or iceboxed workspace or an orchestration tab has the PR.
+fn set_aside(state: &State, slugs: &Slugs, row: &Value) -> bool {
+    let skips = |name: &str| {
+        state
+            .workspaces
+            .get(name)
+            .is_some_and(|workspace| skipped(name, workspace))
+    };
+
+    holders(state, slugs, row).any(|(name, _, workspace)| skipped(name, workspace))
+        || watching(state, row).any(skips)
+}
+
+fn claimed(root: &Path, state: &State, slugs: &Slugs, row: &Value) -> Option<Owned> {
+    row.get("number").and_then(Value::as_u64)?;
+    let held = holders(state, slugs, row)
+        .find(|(name, _, workspace)| !skipped(name, workspace))
+        .map(|(name, folder, _)| root.join(name).join(folder));
+    let watched = watching(state, row).any(|ws| {
+        state
+            .workspaces
+            .get(ws)
+            .is_none_or(|workspace| !skipped(ws, workspace))
     });
 
     (held.is_some() || watched).then_some(Owned { worktree: held })
@@ -137,13 +212,37 @@ pub(crate) fn candidates(
     state: &State,
     slugs: &Slugs,
     rows: &[Value],
+    automerge: bool,
 ) -> Vec<Candidate> {
+    let opted = ob_config::auto_merge_slugs(root);
+
     rows.iter()
-        .filter(|row| ready(row) && !text(row, "head").is_empty())
+        .filter(|row| !text(row, "head").is_empty())
         .filter_map(|row| {
-            let Owned { worktree } = claimed(root, state, slugs, row)?;
+            let merges = automerge && ready(row);
+            let arms = !merges && armable(&opted, row);
+            if !merges && !arms && !green_draft(row) {
+                return None;
+            }
+            let owned = claimed(root, state, slugs, row);
+            // every PR you authored in an opted-in repo is armed, claimed or not
+            if arms && owned.is_none() && set_aside(state, slugs, row) {
+                return None;
+            }
+            let worktree = match owned {
+                Some(found) => found.worktree,
+                None if arms => None,
+                None => return None,
+            };
+            let verb = match merges {
+                true => "automerge",
+                false if arms => "arm",
+                false if opens_on_green(root, slugs, row) => "ready-green",
+                false => return None,
+            };
 
             Some(Candidate {
+                verb,
                 reference: format!("{}#{}", text(row, "repo"), row.get("number")?.as_u64()?),
                 head: text(row, "head").to_owned(),
                 worktree,
@@ -152,19 +251,19 @@ pub(crate) fn candidates(
         .collect()
 }
 
-fn enabled(root: &Path) -> bool {
-    ob_config::load_root_layers(&root.join(ob_config::ROOT_CONFIG_FILE)).is_ok_and(|layers| {
-        let config = layers.to_json();
-        let off = |pointer| config.pointer(pointer) == Some(&Value::Bool(false));
+/// Whether the watch merges by itself, `None` when the watch is off or the config can't be read.
+fn automerges(root: &Path) -> Option<bool> {
+    let layers = ob_config::load_root_layers(&root.join(ob_config::ROOT_CONFIG_FILE)).ok()?;
+    let config = layers.to_json();
+    let off = |pointer| config.pointer(pointer) == Some(&Value::Bool(false));
 
-        !off("/watch/enabled") && !off("/watch/automerge")
-    })
+    (!off("/watch/enabled")).then(|| !off("/watch/automerge"))
 }
 
 fn current(root: &Path, lists: &PrListStore) -> Vec<Candidate> {
-    if !enabled(root) {
+    let Some(automerge) = automerges(root) else {
         return Vec::new();
-    }
+    };
     let state = std::fs::read_to_string(meta_dir(root).join("state.json"))
         .ok()
         .and_then(|body| serde_json::from_str::<State>(&body).ok());
@@ -172,7 +271,13 @@ fn current(root: &Path, lists: &PrListStore) -> Vec<Candidate> {
         return Vec::new();
     };
 
-    candidates(root, &state, &slugs, &lists.rows(PrListKind::Prs))
+    candidates(
+        root,
+        &state,
+        &slugs,
+        &lists.rows(PrListKind::Prs),
+        automerge,
+    )
 }
 
 fn due(root: &Path, lists: &PrListStore) -> Vec<Candidate> {
@@ -190,7 +295,7 @@ async fn merge(program: &OsStr, root: &Path, candidate: &Candidate) {
     ob_meter::count_child();
     let mut cmd = tokio::process::Command::new(program);
 
-    cmd.args(["prs", "act", "automerge", &candidate.reference, "--head"])
+    cmd.args(["prs", "act", candidate.verb, &candidate.reference, "--head"])
         .arg(&candidate.head)
         .env("OVERBRIDGE_ROOT", root)
         .env("OVERBRIDGE_CALLER", "daemon")
@@ -207,7 +312,12 @@ async fn merge(program: &OsStr, root: &Path, candidate: &Candidate) {
     let (merged, said) =
         match tokio::time::timeout(CHILD_LIMIT, crate::meter::ask(&mut cmd).output()).await {
             Ok(Ok(mut out)) => {
-                crate::meter::child("prs act automerge", started, &mut out.stderr);
+                let pass = match candidate.verb {
+                    "automerge" => "prs act automerge",
+                    "arm" => "prs act arm",
+                    _ => "prs act ready-green",
+                };
+                crate::meter::child(pass, started, &mut out.stderr);
                 let said = String::from_utf8_lossy(&out.stderr).trim().to_owned();
 
                 (out.status.success(), said)
@@ -215,7 +325,7 @@ async fn merge(program: &OsStr, root: &Path, candidate: &Candidate) {
             Ok(Err(err)) => (false, format!("could not start: {err}")),
             Err(_late) => (false, "timed out".to_owned()),
         };
-    tracing::info!("automerge {}: {said}", candidate.reference);
+    tracing::info!("{} {}: {said}", candidate.verb, candidate.reference);
     let (root, candidate) = (root.to_owned(), candidate.clone());
 
     // the log takes a file lock
@@ -240,7 +350,12 @@ fn record(root: &Path, candidate: &Candidate, merged: bool, said: &str) {
         .as_deref()
         .and_then(Path::parent)
         .and_then(folder);
-    let note = Note::new(("merge", "merge"), outcome, why).target(&candidate.reference);
+    let names = match candidate.verb {
+        "automerge" => ("merge", "merge"),
+        "arm" => ("merge", "auto-merge"),
+        _ => ("ready", "ready"),
+    };
+    let note = Note::new(names, outcome, why).target(&candidate.reference);
     let note = ws.as_deref().map_or(note, |name| note.ws(name));
     let note = repo.as_deref().map_or(note, |name| note.repo(name));
 
@@ -316,7 +431,13 @@ mod tests {
     #[case::changes_requested("decision", json!("CHANGES_REQUESTED"), 0)]
     #[case::unclaimed("branch", json!("feat/other"), 0)]
     fn picks_only_a_claimed_green_pr(#[case] key: &str, #[case] value: Value, #[case] want: usize) {
-        let found = candidates(Path::new("/ws"), &state(), &slugs(), &[row(key, value)]);
+        let found = candidates(
+            Path::new("/ws"),
+            &state(),
+            &slugs(),
+            &[row(key, value)],
+            true,
+        );
 
         assert_eq!(found.len(), want);
     }
@@ -338,16 +459,42 @@ mod tests {
             &state,
             &slugs(),
             &[row("ci", json!("success"))],
+            true,
         );
 
         assert_eq!(
             found,
             vec![Candidate {
+                verb: "automerge",
                 reference: "me/app#1".to_owned(),
                 head: "abc".to_owned(),
                 worktree: None,
             }]
         );
+    }
+
+    #[rstest]
+    #[case::ready_on_green("ready-on-green", "success", &["ready-green"])]
+    #[case::still_running("ready-on-green", "pending", &[])]
+    #[case::no_checks("ready-on-green", "none", &[])]
+    #[case::kept_draft("draft", "success", &[])]
+    #[case::opens_ready("ready", "success", &[])]
+    fn a_green_draft_is_readied_only_under_ready_on_green(
+        #[case] mode: &str,
+        #[case] ci: &str,
+        #[case] want: &[&str],
+    ) {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let yaml = format!("defaults:\n  agent:\n    pr-open: {mode}\n");
+        std::fs::write(dir.path().join(ob_config::ROOT_CONFIG_FILE), yaml).expect("config");
+        let mut draft = row("draft", json!(true));
+        draft["ci"] = json!(ci);
+        draft["mergeState"] = json!("DRAFT");
+
+        let found = candidates(dir.path(), &state(), &slugs(), &[draft], false);
+        let verbs: Vec<&str> = found.iter().map(|candidate| candidate.verb).collect();
+
+        assert_eq!(verbs, want);
     }
 
     #[rstest]
@@ -363,9 +510,43 @@ mod tests {
             &state,
             &slugs(),
             &[row("repo", json!(slug))],
+            true,
         );
 
         assert_eq!(found, Vec::new());
+    }
+
+    #[rstest]
+    #[case::blocked("mergeState", json!("BLOCKED"), &["arm"])]
+    #[case::clean_is_never_armed("mergeState", json!("CLEAN"), &[])]
+    #[case::unstable_is_refused_by_github("mergeState", json!("UNSTABLE"), &[])]
+    #[case::draft("draft", json!(true), &[])]
+    #[case::already_on("autoMerge", json!(true), &[])]
+    #[case::unclaimed("branch", json!("feat/other"), &["arm"])]
+    #[case::iceboxed("branch", json!("feat/iced"), &[])]
+    #[case::repo_off("repo", json!("me/other"), &[])]
+    fn arms_every_pr_of_an_opted_in_repo(
+        #[case] key: &str,
+        #[case] value: Value,
+        #[case] want: &[&str],
+    ) {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let repos = "[repos.app]\nurl = \"git@github.com:me/app.git\"\n";
+        std::fs::write(dir.path().join("repos.toml"), repos).expect("repos");
+        let yaml = "repos:\n  app:\n    agent:\n      auto-merge: true\n";
+        std::fs::write(dir.path().join(ob_config::ROOT_CONFIG_FILE), yaml).expect("config");
+        let state: State = serde_json::from_value(json!({ "version": 1, "workspaces": {
+            "w1": { "iceboxed": { "since": "2026-01-01T00:00:00Z" }, "repos": { "app": { "branch": "feat/iced" } } }
+        } }))
+        .expect("state");
+        let mut open = row("ci", json!("pending"));
+        open["mergeState"] = json!("BLOCKED");
+        open[key] = value;
+
+        let found = candidates(dir.path(), &state, &slugs(), &[open], false);
+        let verbs: Vec<&str> = found.iter().map(|candidate| candidate.verb).collect();
+
+        assert_eq!(verbs, want);
     }
 
     #[rstest]
@@ -376,7 +557,7 @@ mod tests {
         let dir = tempfile::tempdir().expect("tempdir");
         std::fs::write(dir.path().join(ob_config::ROOT_CONFIG_FILE), yaml).expect("config");
 
-        assert_eq!(enabled(dir.path()), want);
+        assert_eq!(automerges(dir.path()) == Some(true), want);
     }
 
     #[rstest]
@@ -401,6 +582,7 @@ mod tests {
     ) {
         let root = tempfile::tempdir().expect("tempdir");
         let candidate = Candidate {
+            verb: "automerge",
             reference: "me/app#1".to_owned(),
             head: "abc".to_owned(),
             worktree: Some(root.path().join("w1").join("app")),
@@ -427,6 +609,7 @@ mod tests {
     #[test]
     fn a_head_is_tried_once_until_the_retry_time() {
         let candidate = Candidate {
+            verb: "automerge",
             reference: "me/app#1".to_owned(),
             head: "abc".to_owned(),
             worktree: None,

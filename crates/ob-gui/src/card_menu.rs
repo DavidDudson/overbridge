@@ -1,7 +1,8 @@
 //! Pure, so tested without a window.
 
 use ob_gui_api::control_ids::{
-    CARD_EDITOR, CARD_ICEBOX, CARD_OPEN_PR, CARD_REMOVE, CARD_RESTART, CARD_THAW, ControlId,
+    CARD_EDITOR, CARD_ICEBOX, CARD_OPEN_PR, CARD_REMOVE, CARD_RESTART, CARD_SILENCE, CARD_THAW,
+    ControlId,
 };
 use ob_gui_api::{Action, Card};
 use ob_state::Group;
@@ -10,10 +11,10 @@ use crate::actions::DOWN;
 use crate::status_bar::Server;
 /// Shows the key the list binds to `action`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct Choice {
+pub(crate) struct Choice<What = Action> {
     pub(crate) label: &'static str,
     pub(crate) control: ControlId,
-    pub(crate) action: Action,
+    pub(crate) action: What,
     /// Why it cannot be chosen.
     pub(crate) reason: Option<&'static str>,
 }
@@ -34,6 +35,18 @@ pub(crate) fn held_word(card: &Card) -> &'static str {
         Some(Group::LocalReview) => "in local review",
         _ => "iceboxed",
     }
+}
+
+/// A review workspace's "Silence review" entry, with why it cannot be chosen. A silenced review is removed.
+pub(crate) fn silence(card: &Card, listed: bool, server: Server) -> Option<Choice<()>> {
+    card.review.then(|| Choice {
+        label: "Silence review",
+        control: CARD_SILENCE,
+        action: (),
+        reason: (server == Server::Disconnected)
+            .then_some(DOWN)
+            .or_else(|| (!listed).then_some("not in PR lists")),
+    })
 }
 
 /// The entries of `card`, the destructive one last. `listed` is whether the address of its pull request is known.
@@ -68,7 +81,7 @@ mod tests {
     use ob_gui_api::{Activity, Card, Claim, Face};
     use pretty_assertions::assert_eq;
 
-    use super::choices;
+    use super::{choices, silence};
     use crate::status_bar::Server;
 
     fn card(pr: Option<u64>, iceboxed: bool) -> Card {
@@ -96,6 +109,27 @@ mod tests {
             since: None,
             background: false,
         }
+    }
+
+    #[test]
+    fn only_a_listed_review_on_a_live_server_can_be_silenced() {
+        let review = Card {
+            review: true,
+            ..card(Some(7), false)
+        };
+        let reason =
+            |card: &Card, listed, server| silence(card, listed, server).map(|it| it.reason);
+
+        assert_eq!(reason(&card(Some(7), false), true, Server::Connected), None);
+        assert_eq!(reason(&review, true, Server::Connected), Some(None));
+        assert_eq!(
+            reason(&review, false, Server::Connected),
+            Some(Some("not in PR lists"))
+        );
+        assert_eq!(
+            reason(&review, true, Server::Disconnected),
+            Some(Some("server disconnected"))
+        );
     }
 
     #[test]

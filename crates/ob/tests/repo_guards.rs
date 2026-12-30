@@ -248,13 +248,18 @@ fn only_ob_fs_renames_files() -> Result<(), String> {
 const RAW_PRESSES: &[(&str, usize, &str)] = &[
     (
         "ob-gui-diff-gpui/src/pane.rs",
-        2,
+        4,
         "records through `DiffConfig::record`",
     ),
     (
         "ob-gui/src/agent_usage_view.rs",
         1,
         "pins on mouse down and records there",
+    ),
+    (
+        "ob-gui/src/armada_screen.rs",
+        1,
+        "a divider records only its double click",
     ),
     (
         "ob-gui/src/browser_host.rs",
@@ -1106,7 +1111,11 @@ fn demo_fetch_takes_only_described_verified_small_media(
 
 #[cfg(target_os = "linux")]
 /// Runs `gui-record.sh` on `flow` with a capture that ends `status` and an ffmpeg that writes a 4 byte file.
-fn gui_record(flow: &str, status: &str) -> Result<(i32, String, Vec<String>), String> {
+fn gui_record(
+    flags: &[&str],
+    flow: &str,
+    status: &str,
+) -> Result<(i32, String, Vec<String>), String> {
     let root = tempfile::tempdir().map_err(|error| error.to_string())?;
     let tool = |name: &str, body: &str| -> Result<PathBuf, String> {
         let path = root.path().join(name);
@@ -1117,7 +1126,7 @@ fn gui_record(flow: &str, status: &str) -> Result<(i32, String, Vec<String>), St
     };
     let shot = tool(
         "shot",
-        "echo frame >\"$2\"; echo raw >\"$GUI_SHOT_RECORD\"; exit \"$STATUS\"",
+        "echo frame >\"$2\"; [ -z \"$GUI_SHOT_RECORD\" ] || echo raw >\"$GUI_SHOT_RECORD\"; exit \"$STATUS\"",
     )?;
     tool("ffmpeg", "echo gif >\"${@: -1}\"")?;
     let flow_file = root.path().join("tour.flow");
@@ -1133,7 +1142,12 @@ fn gui_record(flow: &str, status: &str) -> Result<(i32, String, Vec<String>), St
         ("GUI_RECORD_SHOT", shot.to_str().ok_or("path")?),
         ("STATUS", status),
     ];
-    let (code, _, err) = run_script("gui-record.sh", &[&flow_file, &out], "", &env)?;
+    let args: Vec<&Path> = flags
+        .iter()
+        .map(Path::new)
+        .chain([flow_file.as_path(), out.as_path()])
+        .collect();
+    let (code, _, err) = run_script("gui-record.sh", &args, "", &env)?;
     let mut written: Vec<String> = fs::read_dir(&out)
         .into_iter()
         .flatten()
@@ -1160,7 +1174,25 @@ fn gui_record_writes_the_media_or_says_why(
     #[case] refusal: &str,
     #[case] files: &[&str],
 ) -> Result<(), String> {
-    let (code, err, written) = gui_record(flow, status)?;
+    let (code, err, written) = gui_record(&[], flow, status)?;
+
+    assert_eq!(code, want, "{err}");
+    assert!(err.contains(refusal), "{err}");
+    assert_eq!(written, files);
+    Ok(())
+}
+
+#[cfg(target_os = "linux")]
+#[rstest]
+#[case::passes_with_only_the_last_frame("0", 0, "", &["tour.png"])]
+#[case::fails_keeping_the_last_frame("3", 3, "tour.flow failed", &["tour-failed.png"])]
+fn gui_record_check_plays_a_flow_without_recording(
+    #[case] status: &str,
+    #[case] want: i32,
+    #[case] refusal: &str,
+    #[case] files: &[&str],
+) -> Result<(), String> {
+    let (code, err, written) = gui_record(&["--check"], "scenario full\nsize 64x48\n", status)?;
 
     assert_eq!(code, want, "{err}");
     assert!(err.contains(refusal), "{err}");
@@ -1934,8 +1966,8 @@ const CI_JOBS: &str = r#"
 #[case::critical_path_is_execution_of_the_chain("/workflows/0/critical_path/p50", "5.5")]
 #[case::half_the_finished_runs_are_red("/workflows/0/red_rate", "0.5")]
 #[case::skipped_and_carried_over_jobs_are_left_out("/sample/jobs", "6")]
-#[case::macos_minutes_round_up_times_ten("/workflows/0/billed_minutes", "59")]
-#[case::billed_minutes_per_pr("/per_pr/billed_minutes/p90", "51")]
+#[case::each_job_rounds_up_to_a_minute("/workflows/0/billed_minutes", "14")]
+#[case::billed_minutes_per_pr("/per_pr/billed_minutes/p90", "8")]
 #[case::failure_names_its_step("/failures/0/step", "\"cargo test\"")]
 #[case::lone_failure("/failures/0/sole", "1")]
 #[case::passed_on_the_same_commit("/failures/0/flaky", "1")]

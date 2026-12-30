@@ -114,7 +114,8 @@ fn a_raise_reopens_a_resolved_task_of_the_same_source() {
     };
     raise(meta.path(), "w1", std::slice::from_ref(&asked), &SystemPace).expect("raise");
     change_tasks(meta.path(), "w1", &SystemPace, 0, |tasks| {
-        ob_task::resolve(tasks, 1, TaskResult::Done, None, "t").map_err(|why| why.to_string())
+        ob_task::resolve(tasks, 1, TaskResult::Done, (None, None), "t")
+            .map_err(|why| why.to_string())
     })
     .expect("resolve");
 

@@ -325,6 +325,52 @@
       ],
       "type": "object"
     },
+    "PerfCycleMetric": {
+      "examples": [
+        "toPr",
+        "toMerge",
+        "total",
+        "unknown"
+      ],
+      "type": "string"
+    },
+    "PerfCycleTrend": {
+      "description": "One cycle time, over every repo or one.",
+      "properties": {
+        "buckets": {
+          "items": {
+            "$ref": "#/$defs/PerfTrendBucket"
+          },
+          "type": "array"
+        },
+        "count": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "meanMs": {
+          "description": "The mean over every workspace of the window.",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "metric": {
+          "$ref": "#/$defs/PerfCycleMetric"
+        },
+        "repo": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "metric",
+        "count",
+        "buckets"
+      ],
+      "type": "object"
+    },
     "PerfDashboard": {
       "description": "What the dashboard shows beyond the rows of the other views.",
       "properties": {
@@ -1408,6 +1454,42 @@
       ],
       "type": "object"
     },
+    "PerfSpentTrend": {
+      "description": "One stage's time in the workspaces that ended, over every repo or one; a workspace that skipped it counts as none.",
+      "properties": {
+        "buckets": {
+          "items": {
+            "$ref": "#/$defs/PerfTrendBucket"
+          },
+          "type": "array"
+        },
+        "count": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "meanMs": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "repo": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "stage": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "stage",
+        "count",
+        "buckets"
+      ],
+      "type": "object"
+    },
     "PerfStage": {
       "description": "One lifecycle stage.",
       "properties": {
@@ -1920,6 +2002,13 @@
           "description": "The bucket size: `5m`, `1h`, `1d` or `1w`.",
           "type": "string"
         },
+        "cycles": {
+          "description": "The cycle times over every repo, then per repo, placed where the PR opened or merged.",
+          "items": {
+            "$ref": "#/$defs/PerfCycleTrend"
+          },
+          "type": "array"
+        },
         "historyStart": {
           "description": "The local date the retained history starts, when the window reaches further back.",
           "type": [
@@ -1953,6 +2042,13 @@
           "description": "Each metric over every repo, then per repo.",
           "items": {
             "$ref": "#/$defs/PerfTrend"
+          },
+          "type": "array"
+        },
+        "spent": {
+          "description": "The mean time each ended workspace spent in each stage, over every repo then per repo.",
+          "items": {
+            "$ref": "#/$defs/PerfSpentTrend"
           },
           "type": "array"
         },

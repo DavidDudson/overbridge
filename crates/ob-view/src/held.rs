@@ -4,8 +4,8 @@ use std::time::Duration;
 
 use ob_history::time::parse_iso;
 use ob_proto::gui::{
-    FindingSeverity, HeldCheck, HeldFinding, HeldFindings, HeldReview, ReviewAsk, ReviewDraft,
-    ReviewProgress,
+    FindingSeverity, HeldChange, HeldCheck, HeldFinding, HeldFindings, HeldReview, ReviewAsk,
+    ReviewDraft, ReviewProgress,
 };
 use ob_proto::state::EnvStatus;
 use serde::Deserialize;
@@ -38,6 +38,8 @@ pub struct File {
     pub checked: Vec<Value>,
     #[serde(default)]
     pub skim: String,
+    #[serde(default)]
+    pub changes: Vec<Value>,
     pub findings: Vec<Value>,
 }
 
@@ -246,6 +248,11 @@ pub fn held(input: Input) -> HeldReview {
                 .filter_map(|row| serde_json::from_value::<HeldCheck>(row).ok())
                 .collect(),
             skim: file.skim,
+            changes: file
+                .changes
+                .into_iter()
+                .filter_map(|row| serde_json::from_value::<HeldChange>(row).ok())
+                .collect(),
             findings: file.findings.into_iter().filter_map(finding).collect(),
         });
     let (current_head, new_commits) = held.as_ref().map_or_else(
@@ -360,6 +367,7 @@ mod tests {
             does: String::new(),
             checked: Vec::new(),
             skim: String::new(),
+            changes: Vec::new(),
             findings: Vec::new(),
         };
         let listed = listed.map(|(head, at)| Listed {

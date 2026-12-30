@@ -1,11 +1,13 @@
 use serde_json::json;
 
+use crate::js::def;
+
 use super::{
     ConfigError, Obj, Options, Problems, RootLayers, Value, not_false, parse_agent_gate,
     parse_agent_launch, parse_agent_roles, parse_bindings, parse_check_wake, parse_decorators,
     parse_gh_bulk, parse_logs, parse_native_tools, parse_perf, parse_prices, parse_reclaim,
-    parse_request, parse_review_env, parse_timeouts, parse_watch, parse_working_hours,
-    validate_config,
+    parse_request, parse_review_env, parse_runner_rates, parse_timeouts, parse_watch,
+    parse_working_hours, validate_config,
 };
 
 pub(super) fn assemble(
@@ -79,6 +81,10 @@ pub(super) fn parse_blocks(pred: &mut Problems, raw: &Obj, out: &mut Obj) {
 
     out.insert("bundledMods".into(), not_false(raw, "bundled-mods").into());
     out.insert("prices".into(), parse_prices(pred, raw.get("prices")));
+    // Absent unless set: the built-in rates live with the code that prices jobs.
+    if let Some(rates) = def(raw, "runner-rates") {
+        out.insert("runnerRates".into(), parse_runner_rates(pred, rates));
+    }
     out.insert("timeouts".into(), parse_timeouts(pred, raw.get("timeouts")));
     out.insert(
         "watch".into(),

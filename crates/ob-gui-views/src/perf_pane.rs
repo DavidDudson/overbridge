@@ -13,8 +13,9 @@ use crate::lines::{ViewLine, error_line};
 use crate::perf_cards::Cards;
 use crate::perf_checks::PerfChecks;
 use crate::perf_dashboard::{Dashboard, Opens, dashboard};
+use crate::perf_flow::{self, FlowPanel};
 use crate::perf_history::History;
-use crate::perf_machine::{self, Hovered, MachinePanel};
+use crate::perf_machine::{self, MachinePanel};
 use crate::perf_narrow::{
     NO_MATCH, Narrow, PROBLEM, Toolbar, chips_of, has_problems, has_text_filter,
 };
@@ -191,6 +192,8 @@ pub struct PerfPane {
     by: SessionsBy,
     trends_by_repo: bool,
     hidden_stages: BTreeSet<String>,
+    graph_repo: Option<String>,
+    graph_stage: Option<String>,
     turns_per: TurnsPer,
     narrow: Narrow,
     focus_filter: bool,
@@ -201,7 +204,6 @@ pub struct PerfPane {
     runs: Slot<Checks>,
     slow: Slow,
     /// The shown view asks for a read the tab has not made.
-    hovered: Hovered,
     /// The table as last built; anything that changes what it shows clears it.
     built: OnceCell<Option<Rc<Table>>>,
 }
@@ -260,7 +262,6 @@ impl PerfPane {
             self.clear_filters();
         }
         self.view = view;
-        self.hovered = None;
     }
 
     /// Shows a card's table, sorted by the card's measure, largest first.
@@ -278,7 +279,6 @@ impl PerfPane {
     pub fn set_window(&mut self, window: PerfWindow) {
         if self.window != window {
             self.stale();
-            self.hovered = None;
             self.window = window;
             self.perf = Slot::new();
             self.runs = Slot::new();
@@ -338,7 +338,6 @@ impl PerfPane {
 
     pub const fn split_trends(&mut self, by_repo: bool) {
         self.trends_by_repo = by_repo;
-        self.hovered = None;
     }
 
     /// Hides a stage's time-to-reach graph, or shows it again.
@@ -346,7 +345,28 @@ impl PerfPane {
         if !self.hidden_stages.remove(stage) {
             self.hidden_stages.insert(stage.to_owned());
         }
-        self.hovered = None;
+    }
+
+    /// The graph above the Cycle time and Lifecycle stages tables.
+    #[must_use]
+    pub fn flow(&self) -> Option<FlowPanel> {
+        let repo = self.graph_repo.as_deref();
+        let perf = self.perf.model()?;
+
+        if self.view == PerfView::Cycles {
+            return perf_flow::cycles(perf, repo);
+        }
+        (self.view == PerfView::Stages)
+            .then(|| perf_flow::stages(perf, repo, self.graph_stage.as_deref()))
+            .flatten()
+    }
+
+    pub fn pick_graph_repo(&mut self, repo: Option<String>) {
+        self.graph_repo = repo;
+    }
+
+    pub fn pick_graph_stage(&mut self, stage: Option<String>) {
+        self.graph_stage = stage;
     }
 
     /// The time to reach each stage, over all repos only.
@@ -355,7 +375,7 @@ impl PerfPane {
         self.perf
             .model()
             .filter(|_| self.view == PerfView::Trends && !self.trends_by_repo)
-            .and_then(|perf| perf_trends::reach(perf, &self.hidden_stages, self.hovered))
+            .and_then(|perf| perf_trends::reach(perf, &self.hidden_stages))
     }
 
     #[must_use]
@@ -369,7 +389,6 @@ impl PerfPane {
         } else {
             TurnsPer::Pr
         };
-        self.hovered = None;
     }
 
     #[must_use]
@@ -377,9 +396,7 @@ impl PerfPane {
         self.perf
             .model()
             .filter(|_| self.view == PerfView::Trends)
-            .and_then(|perf| {
-                perf_trends::panel(perf, self.trends_by_repo, self.turns_per, self.hovered)
-            })
+            .and_then(|perf| perf_trends::panel(perf, self.trends_by_repo, self.turns_per))
     }
 
     pub fn set_filter(&mut self, query: &str) {
@@ -926,15 +943,7 @@ impl PerfPane {
         self.perf
             .model()
             .filter(|_| self.view == PerfView::Machine)
-            .and_then(|perf| perf_machine::panel(perf, self.hovered))
-    }
-
-    pub fn hover(&mut self, graph: usize, sample: usize, entered: bool) {
-        match entered {
-            true => self.hovered = Some((graph, sample)),
-            false if self.hovered == Some((graph, sample)) => self.hovered = None,
-            false => {}
-        }
+            .and_then(perf_machine::panel)
     }
 
     #[must_use]
@@ -1304,38 +1313,6 @@ mod tests {
                 Some("alpha"),
                 vec!["Nothing to graph in this window".to_owned()]
             )
-        );
-    }
-
-    #[test]
-    fn leaving_a_sample_clears_the_readout_only_if_it_is_still_the_hovered_one() {
-        let mut pane = PerfPane::default();
-        pane.show(PerfView::Machine);
-        pane.refresh(&Canned(PERF.to_owned()), &ViewKey::Perf(pane.window()));
-        let cursor = |pane: &PerfPane| pane.machine().and_then(|panel| panel.graphs[0].cursor);
-
-        pane.hover(0, 0, true);
-        pane.hover(0, 1, true);
-        pane.hover(0, 0, false);
-        let kept = cursor(&pane);
-        pane.hover(0, 1, false);
-
-        assert_eq!((kept, cursor(&pane)), (Some(1.0), None));
-    }
-
-    #[test]
-    fn leaving_the_view_drops_the_readout() {
-        let mut pane = PerfPane::default();
-        pane.show(PerfView::Machine);
-        pane.refresh(&Canned(PERF.to_owned()), &ViewKey::Perf(pane.window()));
-        pane.hover(0, 0, true);
-
-        pane.show(PerfView::Dashboard);
-        pane.show(PerfView::Machine);
-
-        assert_eq!(
-            pane.machine().and_then(|panel| panel.graphs[0].cursor),
-            None
         );
     }
 

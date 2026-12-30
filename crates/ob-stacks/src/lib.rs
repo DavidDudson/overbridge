@@ -460,7 +460,7 @@ pub fn holder_of(
     })
 }
 
-/// [`holder_of`] over the repo's catalogs, using each claimant's real worktree head.
+/// [`holder_of`] over the repo's catalogs, using each claimant's worktree head as `head_of` reads it.
 ///
 /// # Errors
 /// A catalog that cannot be read.
@@ -468,18 +468,13 @@ pub fn holder(
     root: &Path,
     state: &State,
     repo: &str,
-    branch: &str,
-    pr: Option<u64>,
+    layer: &Layer,
+    head_of: &dyn Fn(&Path) -> Option<String>,
 ) -> Result<Option<String>, StackError> {
     let stacks = local_stacks(root, repo)?;
 
-    let layer = Layer {
-        branch: branch.to_owned(),
-        pr,
-    };
-
-    Ok(holder_of(state, repo, &layer, &stacks, &|ws| {
-        current_branch(&worktree_path(root, ws, repo))
+    Ok(holder_of(state, repo, layer, &stacks, &|ws| {
+        head_of(&worktree_path(root, ws, repo))
     }))
 }
 
@@ -754,11 +749,24 @@ mod tests {
         let bad = root_with(Some("{"));
 
         assert_eq!(
-            holder(good.path(), &state, "app", "b", None)
-                .unwrap()
-                .as_deref(),
+            holder(
+                good.path(),
+                &state,
+                "app",
+                &layer("b", None),
+                &current_branch
+            )
+            .unwrap()
+            .as_deref(),
             Some("ws1")
         );
-        holder(bad.path(), &state, "app", "b", None).unwrap_err();
+        holder(
+            bad.path(),
+            &state,
+            "app",
+            &layer("b", None),
+            &current_branch,
+        )
+        .unwrap_err();
     }
 }

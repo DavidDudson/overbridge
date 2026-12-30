@@ -68,14 +68,33 @@
       "properties": { "claude": { "$ref": "#/$defs/agent-launch" } }
     },
     "agent-roles": {
-      "description": "Model and effort per role: orchestrator, implementer (every workspace agent), reviewer, check-wake. orchestrator, implementer and reviewer are applied when an agent launches (`start`, `relaunch`, `up`) or a panel starts. check-wake is applied when a finished check thaws a workspace or reopens its agent: each field it leaves unset comes from implementer, and a check result delivered to a running agent changes nothing. A running session is never changed: a role change takes effect on relaunch (thinking blocks carry over only between models of the same family). A model or effort set by the workspace (`overbridge model`, `relaunch`) or by `agent-launch` args replaces the role's. Unset: no role changes how an agent starts. Root-only. Builds without this key reject it: remove it before downgrading.",
+      "description": "Model and effort per role: orchestrator, implementer (every workspace agent), reviewer, check-wake, planning. orchestrator, implementer and reviewer are applied when an agent launches (`start`, `relaunch`, `up`) or a panel starts. check-wake is applied when a finished check thaws a workspace or reopens its agent: each field it leaves unset comes from implementer, and a check result delivered to a running agent changes nothing. A running session is never changed: a role change takes effect on relaunch (thinking blocks carry over only between models of the same family). A model or effort set by the workspace (`overbridge model`, `relaunch`) or by `agent-launch` args replaces the role's. Unset: no role changes how an agent starts. Root-only. Builds without this key reject it: remove it before downgrading.",
       "type": "object",
       "additionalProperties": false,
       "properties": {
         "orchestrator": { "$ref": "#/$defs/agent-role" },
         "implementer": { "$ref": "#/$defs/agent-role" },
         "reviewer": { "$ref": "#/$defs/agent-role" },
-        "check-wake": { "$ref": "#/$defs/agent-role" }
+        "check-wake": { "$ref": "#/$defs/agent-role" },
+        "planning": {
+          "description": "Over implementer, for a run that starts with planning: a workspace started for an item or with start --task, and any launch while the phase is plan. Unset: planning runs start like any other.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "model": { "$ref": "#/$defs/agent-role/properties/model" },
+            "effort": { "$ref": "#/$defs/agent-role/properties/effort" },
+            "high-usage": {
+              "description": "The effort to use once the fuller of the 5-hour and weekly limits is at or above 'at' percent. With no current reading, 'effort' above applies.",
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["at", "effort"],
+              "properties": {
+                "at": { "type": "integer", "minimum": 1, "maximum": 100 },
+                "effort": { "$ref": "#/$defs/agent-role/properties/effort" }
+              }
+            }
+          }
+        }
       }
     },
     "mods-dir": {
@@ -117,6 +136,20 @@
           "cache-write-5m": { "description": "Cache writes with the five-minute lifetime.", "type": "number", "minimum": 0 },
           "cache-write-1h": { "description": "Cache writes with the one-hour lifetime.", "type": "number", "minimum": 0 },
           "cache-read": { "description": "Tokens served from the cache.", "type": "number", "minimum": 0 }
+        }
+      }
+    },
+    "runner-rates": {
+      "description": "What a CI job costs per minute, by GitHub Actions runner label, for estimates at list price. An entry replaces the built-in rate of a standard runner or prices a label with none, such as a larger runner; a label is matched whole, ignoring case. A job on an unpriced label is shown as not priced, never 0, and a self-hosted job is 0. Root-only. Builds without this key reject it: remove it before downgrading.",
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["usd-per-minute", "vcpus"],
+        "properties": {
+          "usd-per-minute": { "description": "List price in USD per minute.", "type": "number", "minimum": 0 },
+          "vcpus": { "description": "vCPUs of the runner on a private repo.", "type": "integer", "minimum": 1 },
+          "public-vcpus": { "description": "vCPUs on a public repo, when it differs. Default: vcpus.", "type": "integer", "minimum": 1 }
         }
       }
     },
@@ -464,8 +497,12 @@
           "type": "boolean"
         },
         "browser-mcp": {
-          "description": "Whether a workspace agent may drive its own browser panel through chrome-devtools-mcp over the panel's debugging pipe (the `chrome-devtools` MCP server, started by `overbridge browser mcp`). When off, the server is not configured and the guard blocks every `mcp__chrome-devtools__*` call. Default: false.",
+          "description": "Whether a workspace agent may drive its own browser panel through chrome-devtools-mcp over the panel's debugging pipe (the `chrome-devtools` MCP server, started by `overbridge browser mcp`). When off, the server is not configured and the guard blocks every `mcp__chrome-devtools__*` call. When on, the window also shares its browser with the agent. Default: false.",
           "type": "boolean"
+        },
+        "lone-poll": {
+          "description": "What the guard does with a model `Poll` sent in a reply with no `REPL` call: `refuse` blocks it and tells the agent to end its turn, `record` only counts what would be refused, and each call it cannot place (`history --by denials`, source `would-deny`). A call it cannot place in the transcript is allowed. Default: off. Builds without this key reject it: remove it before downgrading.",
+          "enum": ["off", "record", "refuse"]
         },
         "require-check": {
           "description": "Programs a workspace agent may run only through `overbridge check`, so they queue with every workspace's checks: run directly, or through npx, bunx, pnpm exec or yarn, the call is blocked. An empty list turns the rule off. Default: tsc, vue-tsc, eslint, oxlint, vitest, jest, nx, playwright, ng, ngc, ng-packagr, karma, cypress, webpack, vite, esbuild, rollup, rspack, turbo, storybook, bun test. Builds without this key reject it: remove it before downgrading.",
@@ -581,6 +618,8 @@
           }
         },
         "local-review": { "description": "Whether finished work waits for your local review before it ships. Root config.yml only (defaults, owners.<owner>, repos.<name>); wins over watch.local-review. Unset in both: off when your role on the repo is ADMIN (owner), on for MAINTAIN, WRITE or an unknown role.", "type": "boolean" },
+        "pr-open": { "description": "How a new PR opens: draft (default), ready, or ready-on-green (a draft that the server, with the watch on, marks ready once its checks pass; a PR with no checks, no ready-on-green marker, or a ready or draft state ever changed, is left alone). Root config.yml only (defaults, owners.<owner>, repos.<name>).", "enum": ["draft", "ready", "ready-on-green"] },
+        "auto-merge": { "description": "Turn on GitHub auto-merge for every open PR you authored in the repo, claimed or not, once it is not a draft. Needs the watch on and Allow auto-merge in the repo's GitHub settings. It never merges a PR itself. Root config.yml only (defaults, owners.<owner>, repos.<name>). Default false.", "type": "boolean" },
         "close-fully": { "description": "Never partially close an item: a PR always closes it (Closes #N, or the Jira transition), and each criterion the PR leaves unmet becomes a new follow-up ticket listed in the PR body. Unset: on when your role on the repo is ADMIN (owner), off for MAINTAIN, WRITE or an unknown role.", "type": "boolean" }
       }
     },

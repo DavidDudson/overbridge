@@ -2,8 +2,11 @@
 //!
 //! A reader thread sends [`Decoder`] messages over a channel, so the caller (the GUI's tick) never blocks. Frames are decoded by the caller, on its own thread.
 
-use std::io::{Read as _, Write as _};
-use std::process::{ChildStdin, ChildStdout};
+use std::io::{Read, Write};
+use std::net::Shutdown;
+use std::os::unix::net::UnixStream;
+use std::path::Path;
+use std::process::ChildStdin;
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
 use std::thread::{self, JoinHandle};
 
@@ -25,12 +28,22 @@ pub enum SessionError {
     Closed,
 }
 
-/// Dropping it ends the browser's process group.
+#[derive(Debug)]
+enum Link {
+    /// A browser of our own, which ends with the session.
+    Owned {
+        process: ChildProcess,
+        pid: u32,
+        input: ChildStdin,
+    },
+    /// Somebody else's, reached through its holder.
+    Held(UnixStream),
+}
+
+/// Dropping it ends the browser's process group when the session started it, and only disconnects from a held one.
 #[derive(Debug)]
 pub struct CdpSession {
-    process: ChildProcess,
-    pid: u32,
-    input: ChildStdin,
+    link: Link,
     next_id: u64,
     events: Receiver<Result<Message, DecodeError>>,
     reader: Option<JoinHandle<()>>,
@@ -51,18 +64,43 @@ impl CdpSession {
         let reader = thread::spawn(move || read_messages(output, &sender));
 
         Ok(Self {
-            process,
-            pid,
-            input,
+            link: Link::Owned {
+                process,
+                pid,
+                input,
+            },
             next_id: 1,
             events,
             reader: Some(reader),
         })
     }
 
+    /// A client of the holder listening on `socket` (see [`crate::serve`]).
+    ///
+    /// # Errors
+    ///
+    /// Nothing listens there.
+    pub fn connect(socket: &Path) -> Result<Self, SessionError> {
+        let stream = crate::hold::connect(socket)?;
+        let output = stream.try_clone()?;
+        let (sender, events) = mpsc::channel();
+        let reader = thread::spawn(move || read_messages(output, &sender));
+
+        Ok(Self {
+            link: Link::Held(stream),
+            next_id: 1,
+            events,
+            reader: Some(reader),
+        })
+    }
+
+    /// The browser this session started; a held one is its holder's to name.
     #[must_use]
-    pub const fn pid(&self) -> u32 {
-        self.pid
+    pub const fn pid(&self) -> Option<u32> {
+        match &self.link {
+            Link::Owned { pid, .. } => Some(*pid),
+            Link::Held(_) => None,
+        }
     }
 
     /// Returns the id the response will carry.
@@ -87,9 +125,13 @@ impl CdpSession {
     ) -> Result<u64, SessionError> {
         let id = self.next_id;
 
-        self.input
-            .write_all(&encode_in(id, method, params, session))?;
-        self.input.flush()?;
+        let input: &mut dyn Write = match &mut self.link {
+            Link::Owned { input, .. } => input,
+            Link::Held(stream) => stream,
+        };
+
+        input.write_all(&encode_in(id, method, params, session))?;
+        input.flush()?;
         self.next_id = self.next_id.saturating_add(1);
 
         Ok(id)
@@ -124,7 +166,7 @@ impl CdpSession {
 type Sender = mpsc::Sender<Result<Message, DecodeError>>;
 
 /// Stops early when nobody listens.
-fn read_messages(mut output: ChildStdout, sender: &Sender) {
+fn read_messages(mut output: impl Read, sender: &Sender) {
     let mut decoder = Decoder::new();
     let mut buffer = vec![0_u8; READ_BYTES];
 
@@ -147,7 +189,10 @@ fn forward(messages: Vec<Result<Message, DecodeError>>, sender: &Sender) -> bool
 
 impl Drop for CdpSession {
     fn drop(&mut self) {
-        self.process.terminate(self.pid);
+        match &mut self.link {
+            Link::Owned { process, pid, .. } => process.terminate(*pid),
+            Link::Held(stream) => stream.shutdown(Shutdown::Both).unwrap_or_default(),
+        }
 
         if let Some(reader) = self.reader.take() {
             // the reader ends at end of file; a panic in it has nothing left to tell us
@@ -212,12 +257,12 @@ mod tests {
     #[test]
     fn dropping_the_session_ends_the_browser() {
         let session = echo();
-        let pid = session.pid();
+        let pid = session.pid().unwrap();
 
         drop(session);
 
         assert!(
-            !std::path::Path::new(&format!("/proc/{pid}")).exists(),
+            !Path::new(&format!("/proc/{pid}")).exists(),
             "the browser outlived its session"
         );
     }

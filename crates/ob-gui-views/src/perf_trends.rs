@@ -10,15 +10,14 @@ use ob_proto::gui::perf::{
     PerfTrendMetric, PerfTurnTrend, PerfTurnsPer,
 };
 
+use crate::chart::{Bucket, Graph, Marks, Series, line, stacked, ticks};
 use crate::checks_trends::LegendEntry;
 use crate::perf_fmt::duration;
-use crate::perf_machine::{Bar, Graph, Hovered, runs};
 
 /// One repo's graphs, or every repo's together.
 #[derive(Debug, Clone, PartialEq)]
 pub struct TrendRow {
     pub repo: Option<String>,
-    /// A hovered graph is named by its place across every row.
     pub graphs: Vec<Graph>,
     /// The fix stages the row's loop graphs stack; empty without one.
     pub legend: Vec<LegendEntry>,
@@ -27,7 +26,7 @@ pub struct TrendRow {
 /// The fix stages, in the order a bucket's `by_kind` holds them.
 const KINDS: [&str; 5] = ["Check fix", "Review fix", "CI fix", "AI fix", "Human fix"];
 
-/// Past the check graphs, so a hovered stage graph is never taken for one of them.
+/// Past the check graphs, so a stage graph never shares one of their element ids.
 const REACH_AT: usize = 1000;
 
 /// The time to reach each stage: every stage with a graph to show, and the graphs of those not hidden.
@@ -35,16 +34,12 @@ const REACH_AT: usize = 1000;
 pub struct ReachPanel {
     /// Each stage and whether it is shown.
     pub stages: Vec<(String, bool)>,
-    /// The place of the first graph, for hovering.
+    /// The place of the first graph among all of the view's.
     pub first: usize,
     pub graphs: Vec<Graph>,
 }
 
-pub(crate) fn reach(
-    perf: &Perf,
-    hidden: &BTreeSet<String>,
-    hovered: Hovered,
-) -> Option<ReachPanel> {
+pub(crate) fn reach(perf: &Perf, hidden: &BTreeSet<String>) -> Option<ReachPanel> {
     let found = perf.trends.as_ref()?;
     let stages: Vec<(String, bool)> = found
         .reach
@@ -55,17 +50,14 @@ pub(crate) fn reach(
         .reach
         .iter()
         .filter(|series| !hidden.contains(&series.stage))
-        .enumerate()
-        .map(|(at, series)| {
-            let picked = picked(hovered, REACH_AT.saturating_add(at), series.buckets.len());
-
+        .map(|series| {
             Plot {
                 name: series.stage.clone().into(),
                 mean: series.mean_ms,
                 count: series.count,
                 buckets: &series.buckets,
             }
-            .graph(&found.bucket, picked)
+            .graph(&found.bucket)
         })
         .collect();
 
@@ -74,12 +66,6 @@ pub(crate) fn reach(
         first: REACH_AT,
         graphs,
     })
-}
-
-fn picked(hovered: Hovered, at: usize, samples: usize) -> Option<usize> {
-    hovered
-        .filter(|(graph, sample)| *graph == at && *sample < samples)
-        .map(|(_, sample)| sample)
 }
 
 /// What the turns graph counts.
@@ -117,25 +103,10 @@ impl<'a> Source<'a> {
             Self::Prs(series) => series.repo.as_deref(),
         }
     }
-
-    const fn samples(self) -> usize {
-        match self {
-            Self::Check(series) => series.buckets.len(),
-            Self::Turns(series) => series.buckets.len(),
-            Self::Loops(series) => series.buckets.len(),
-            Self::Prs(series) => series.buckets.len(),
-        }
-    }
 }
 
-fn legend(plots: &[(Source<'_>, Option<usize>)]) -> Vec<LegendEntry> {
-    let stacked = plots
-        .iter()
-        .any(|(plot, _)| matches!(plot, Source::Loops(_)));
-    let hovered = plots.iter().find_map(|(plot, picked)| match plot {
-        Source::Loops(series) => series.buckets.get((*picked)?),
-        Source::Check(_) | Source::Turns(_) | Source::Prs(_) => None,
-    });
+fn legend(plots: &[Source<'_>]) -> Vec<LegendEntry> {
+    let stacked = plots.iter().any(|plot| matches!(plot, Source::Loops(_)));
 
     KINDS
         .iter()
@@ -144,20 +115,11 @@ fn legend(plots: &[(Source<'_>, Option<usize>)]) -> Vec<LegendEntry> {
         .map(|(label, at)| LegendEntry {
             label: (*label).to_owned(),
             token: Token::Series(at),
-            value: hovered
-                .filter(|bucket| bucket.mean.is_some())
-                .and_then(|bucket| bucket.by_kind.get(usize::from(at)))
-                .map(|value| loops(value.get())),
         })
         .collect()
 }
 
-pub(crate) fn panel(
-    perf: &Perf,
-    by_repo: bool,
-    per: TurnsPer,
-    hovered: Hovered,
-) -> Option<Vec<TrendRow>> {
+pub(crate) fn panel(perf: &Perf, by_repo: bool, per: TurnsPer) -> Option<Vec<TrendRow>> {
     let found = perf.trends.as_ref()?;
     // A workspace's turns have no repo, so split by repo they have no row.
     let turns = found
@@ -175,28 +137,20 @@ pub(crate) fn panel(
         .filter(|source| source.repo().is_some() == by_repo)
         .collect();
     shown.sort_by_key(|source| source.repo());
-    let picked = shown.into_iter().enumerate().map(|(at, source)| {
-        let sample = hovered
-            .filter(|(graph, sample)| *graph == at && *sample < source.samples())
-            .map(|(_, sample)| sample);
-
-        (source, sample)
-    });
-    let rows: Vec<TrendRow> = picked
-        .collect::<Vec<_>>()
-        .chunk_by(|(one, _), (other, _)| one.repo() == other.repo())
+    let rows: Vec<TrendRow> = shown
+        .chunk_by(|one, other| one.repo() == other.repo())
         .map(|row| TrendRow {
             repo: row
                 .first()
-                .and_then(|(source, _)| source.repo())
+                .and_then(|source| source.repo())
                 .map(str::to_owned),
             graphs: row
                 .iter()
-                .map(|(source, picked)| match source {
-                    Source::Check(series) => check_graph(series, &found.bucket, *picked),
-                    Source::Turns(series) => turns_graph(series, &found.bucket, *picked),
-                    Source::Loops(series) => loop_graph(series, &found.bucket, *picked),
-                    Source::Prs(series) => pr_graph(series, &found.bucket, *picked),
+                .map(|source| match source {
+                    Source::Check(series) => check_graph(series, &found.bucket),
+                    Source::Turns(series) => turns_graph(series, &found.bucket),
+                    Source::Loops(series) => loop_graph(series, &found.bucket),
+                    Source::Prs(series) => pr_graph(series, &found.bucket),
                 })
                 .collect(),
             legend: legend(row),
@@ -220,13 +174,7 @@ fn merged_prs(count: i64) -> String {
     counted(count, "merged PR")
 }
 
-#[expect(
-    clippy::as_conversions,
-    clippy::cast_possible_truncation,
-    clippy::cast_precision_loss,
-    reason = "a screen position needs no more than f32"
-)]
-fn loop_graph(series: &PerfLoopTrend, bucket: &str, picked: Option<usize>) -> Graph {
+fn loop_graph(series: &PerfLoopTrend, bucket: &str) -> Graph {
     let (name, count): (_, fn(i64) -> String) = match series.per {
         PerfLoopPer::Workspace => ("Loops per finished workspace", workspaces),
         PerfLoopPer::Pr | PerfLoopPer::Unknown => ("Loops per merged PR", merged_prs),
@@ -237,51 +185,53 @@ fn loop_graph(series: &PerfLoopTrend, bucket: &str, picked: Option<usize>) -> Gr
         .filter_map(|one| one.mean)
         .fold(0.0_f64, |top, value| top.max(value.get()));
     let top = if top > 0.0 { top } else { 1.0 };
-    let height = |value: f64| (value / top).clamp(0.0, 1.0) as f32;
-    let hovered = picked.and_then(|sample| series.buckets.get(sample));
-    let bars = series
-        .buckets
+    let groups = KINDS
         .iter()
         .enumerate()
-        .flat_map(|(at, one)| {
-            one.by_kind
+        .zip(0_u8..)
+        .map(|((kind, label), token)| {
+            let values = series
+                .buckets
                 .iter()
-                .zip(0_u8..)
-                .scan(0.0, move |below, (value, kind)| {
-                    let from = *below;
-                    *below += value.get();
-
-                    Some((value.get() > 0.0).then(|| Bar {
-                        at,
-                        from: height(from),
-                        to: height(*below),
-                        token: Token::Series(kind),
-                    }))
+                .map(|one| {
+                    one.by_kind
+                        .get(kind)
+                        .map(|value| value.get())
+                        .filter(|value| *value > 0.0)
                 })
-                .flatten()
+                .collect();
+
+            ((*label).to_owned(), Token::Series(token), values)
         })
         .collect();
-    let value =
-        |value: Option<Figure>| value.map_or_else(|| "-".to_owned(), |mean| loops(mean.get()));
 
     Graph {
         name: name.into(),
         resource: None,
-        latest: value(hovered.map_or(Some(series.mean), |one| one.mean)),
-        ago: hovered.map(|one| format!("{}  \u{b7}  {}", one.label, count(one.count))),
-        cursor: picked.map(|sample| (sample as f32 + 0.5) / series.buckets.len() as f32),
-        samples: series.buckets.len(),
+        latest: loops(series.mean.get()),
         summary: format!(
             "mean {}  {}  per {bucket}",
             loops(series.mean.get()),
             count(series.count)
         ),
-        top: loops(top),
         levels: Vec::new(),
-        runs: Vec::new(),
-        median: Vec::new(),
-        split: true,
-        bars,
+        ticks: ticks(top, loops),
+        buckets: series
+            .buckets
+            .iter()
+            .map(|one| Bucket {
+                tick: one.label.clone(),
+                title: format!(
+                    "{}  \u{b7}  mean {}  \u{b7}  {}",
+                    one.label,
+                    one.mean
+                        .map_or_else(|| "-".to_owned(), |mean| loops(mean.get())),
+                    count(one.count)
+                ),
+            })
+            .collect(),
+        marks: Marks::Bars,
+        series: stacked(groups, series.buckets.len(), top, loops),
     }
 }
 
@@ -294,11 +244,11 @@ fn time(value: Option<Figure>) -> String {
 }
 
 /// One series to graph.
-struct Plot<'a> {
-    name: Cow<'static, str>,
-    mean: Option<Figure>,
-    count: i64,
-    buckets: &'a [PerfTrendBucket],
+pub(crate) struct Plot<'a> {
+    pub(crate) name: Cow<'static, str>,
+    pub(crate) mean: Option<Figure>,
+    pub(crate) count: i64,
+    pub(crate) buckets: &'a [PerfTrendBucket],
 }
 
 /// A turn count to one decimal.
@@ -310,23 +260,29 @@ fn amount(value: Option<Figure>) -> String {
     value.map_or_else(|| "-".to_owned(), |value| tenths(value.get()))
 }
 
-/// The line of `means` under `top`, and where the hovered bucket sits on it.
-#[expect(
-    clippy::as_conversions,
-    clippy::cast_precision_loss,
-    reason = "a screen position needs no more than f32"
-)]
-fn plot(means: &[Option<Figure>], picked: Option<usize>) -> (f64, Option<f32>) {
-    let top = means
+/// The top of a plot of `values`, never under one.
+fn highest(values: &[Option<Figure>]) -> f64 {
+    values
         .iter()
         .flatten()
-        .fold(1.0_f64, |top, value| top.max(value.get()));
-    let last = means.len().saturating_sub(1).max(1) as f32;
-
-    (top, picked.map(|sample| sample as f32 / last))
+        .fold(1.0_f64, |top, value| top.max(value.get()))
 }
 
-fn check_graph(series: &PerfTrend, bucket: &str, picked: Option<usize>) -> Graph {
+fn values(series: &[Option<Figure>]) -> impl Iterator<Item = Option<f64>> {
+    series.iter().map(|value| value.map(Figure::get))
+}
+
+fn mean_line(
+    means: &[Option<Figure>],
+    token: Token,
+    name: &str,
+    top: f64,
+    show: fn(f64) -> String,
+) -> Series {
+    line(name, token, values(means), top, show)
+}
+
+fn check_graph(series: &PerfTrend, bucket: &str) -> Graph {
     let name = match series.metric {
         PerfTrendMetric::Queue => "Queue wait per workspace",
         PerfTrendMetric::Run | PerfTrendMetric::Unknown => "Check runtime per workspace",
@@ -338,48 +294,47 @@ fn check_graph(series: &PerfTrend, bucket: &str, picked: Option<usize>) -> Graph
         count: series.count,
         buckets: &series.buckets,
     }
-    .graph(bucket, picked)
+    .graph(bucket)
 }
 
 impl Plot<'_> {
-    fn graph(self, bucket: &str, picked: Option<usize>) -> Graph {
+    pub(crate) fn graph(self, bucket: &str) -> Graph {
         let means: Vec<Option<Figure>> = self.buckets.iter().map(|one| one.mean_ms).collect();
-        let (top, cursor) = plot(&means, picked);
-        let hovered = picked.and_then(|sample| self.buckets.get(sample));
+        let top = highest(&means);
 
         Graph {
             name: self.name,
             resource: None,
-            latest: time(hovered.map_or(self.mean, |one| one.mean_ms)),
-            ago: hovered.map(|one| {
-                format!(
-                    "{}  \u{b7}  median {}  \u{b7}  {}",
-                    one.label,
-                    time(one.median_ms),
-                    workspaces(one.count)
-                )
-            }),
-            cursor,
-            samples: self.buckets.len(),
+            latest: time(self.mean),
             summary: format!(
                 "mean {}  {}  per {bucket}",
                 time(self.mean),
                 workspaces(self.count)
             ),
-            top: duration(top),
             levels: Vec::new(),
-            runs: runs(&means, top),
-            median: Vec::new(),
-            split: false,
-            bars: Vec::new(),
+            ticks: ticks(top, duration),
+            buckets: self
+                .buckets
+                .iter()
+                .map(|one| Bucket {
+                    tick: one.label.clone(),
+                    title: format!(
+                        "{}  \u{b7}  median {}  \u{b7}  {}",
+                        one.label,
+                        time(one.median_ms),
+                        workspaces(one.count)
+                    ),
+                })
+                .collect(),
+            marks: Marks::Lines,
+            series: vec![mean_line(&means, Token::Series(0), "mean", top, duration)],
         }
     }
 }
 
-fn turns_graph(series: &PerfTurnTrend, bucket: &str, picked: Option<usize>) -> Graph {
+fn turns_graph(series: &PerfTurnTrend, bucket: &str) -> Graph {
     let means: Vec<Option<Figure>> = series.buckets.iter().map(|one| one.mean).collect();
-    let (top, cursor) = plot(&means, picked);
-    let hovered = picked.and_then(|sample| series.buckets.get(sample));
+    let top = highest(&means);
     let (name, noun) = match series.per {
         PerfTurnsPer::Workspace => ("Turns per finished workspace", "workspace"),
         PerfTurnsPer::Pr | PerfTurnsPer::Unknown => ("Turns per merged PR", "PR"),
@@ -388,38 +343,36 @@ fn turns_graph(series: &PerfTurnTrend, bucket: &str, picked: Option<usize>) -> G
     Graph {
         name: name.into(),
         resource: None,
-        latest: amount(hovered.map_or(series.mean, |one| one.mean)),
-        ago: hovered.map(|one| {
-            format!(
-                "{}  \u{b7}  median {}  \u{b7}  {}",
-                one.label,
-                amount(one.median),
-                counted(one.count, noun)
-            )
-        }),
-        cursor,
-        samples: series.buckets.len(),
+        latest: amount(series.mean),
         summary: format!(
             "mean {}  {}  per {bucket}",
             amount(series.mean),
             counted(series.count, noun)
         ),
-        top: tenths(top),
         levels: Vec::new(),
-        runs: runs(&means, top),
-        median: Vec::new(),
-        split: false,
-        bars: Vec::new(),
+        ticks: ticks(top, tenths),
+        buckets: series
+            .buckets
+            .iter()
+            .map(|one| Bucket {
+                tick: one.label.clone(),
+                title: format!(
+                    "{}  \u{b7}  median {}  \u{b7}  {}",
+                    one.label,
+                    amount(one.median),
+                    counted(one.count, noun)
+                ),
+            })
+            .collect(),
+        marks: Marks::Lines,
+        series: vec![mean_line(&means, Token::Series(0), "mean", top, tenths)],
     }
 }
 
-fn pr_graph(series: &PerfPrTrend, bucket: &str, picked: Option<usize>) -> Graph {
+fn pr_graph(series: &PerfPrTrend, bucket: &str) -> Graph {
     let means: Vec<Option<Figure>> = series.buckets.iter().map(|one| one.mean).collect();
     let medians: Vec<Option<Figure>> = series.buckets.iter().map(|one| one.median).collect();
-    let highest: Vec<Option<Figure>> = means.iter().chain(&medians).copied().collect();
-    let (top, _) = plot(&highest, None);
-    let (_, cursor) = plot(&means, picked);
-    let hovered = picked.and_then(|sample| series.buckets.get(sample));
+    let top = highest(&means).max(highest(&medians));
     let name = match series.metric {
         PerfPrMetric::Failed => "Failed runs per PR",
         PerfPrMetric::Reruns => "Reruns per PR",
@@ -429,28 +382,28 @@ fn pr_graph(series: &PerfPrTrend, bucket: &str, picked: Option<usize>) -> Graph 
     Graph {
         name: name.into(),
         resource: None,
-        latest: amount(hovered.map_or(series.mean, |one| one.mean)),
-        ago: hovered.map(|one| {
-            format!(
-                "{}  \u{b7}  median {}  \u{b7}  {}",
-                one.label,
-                amount(one.median),
-                merged_prs(one.count)
-            )
-        }),
-        cursor,
-        samples: series.buckets.len(),
+        latest: amount(series.mean),
         summary: format!(
             "mean {}  {}  per {bucket}",
             amount(series.mean),
             merged_prs(series.count)
         ),
-        top: tenths(top),
         levels: Vec::new(),
-        runs: runs(&means, top),
-        median: runs(&medians, top),
-        split: false,
-        bars: Vec::new(),
+        ticks: ticks(top, tenths),
+        buckets: series
+            .buckets
+            .iter()
+            .map(|one| Bucket {
+                tick: one.label.clone(),
+                title: format!("{}  \u{b7}  {}", one.label, merged_prs(one.count)),
+            })
+            .collect(),
+        marks: Marks::Lines,
+        // the median first, so the mean is drawn over it
+        series: vec![
+            mean_line(&medians, Token::InkMuted, "median", top, tenths),
+            mean_line(&means, Token::Series(0), "mean", top, tenths),
+        ],
     }
 }
 
@@ -475,7 +428,7 @@ mod tests {
         #[case] by_repo: bool,
         #[case] repos: &[Option<&str>],
     ) {
-        let rows = panel(&perf(), by_repo, TurnsPer::Pr, None).unwrap();
+        let rows = panel(&perf(), by_repo, TurnsPer::Pr).unwrap();
 
         let shown: Vec<(Option<&str>, Vec<&str>)> = rows
             .iter()
@@ -510,44 +463,37 @@ mod tests {
         );
     }
 
-    #[test]
-    fn a_hovered_pr_bucket_reads_its_median_and_merged_prs() {
-        let rows = panel(&perf(), false, TurnsPer::Pr, Some((5, 6))).unwrap();
-        let graph = &rows[0].graphs[5];
+    #[rstest]
+    #[case::check(
+        0,
+        "2026-12-26  \u{b7}  median 50m00s  \u{b7}  4 workspaces",
+        &[("mean", "50m00s")]
+    )]
+    #[case::pr(
+        5,
+        "2026-12-26  \u{b7}  2 merged PRs",
+        &[("median", "5"), ("mean", "6")]
+    )]
+    #[case::loops(
+        3,
+        "2026-12-26  \u{b7}  mean 2.0  \u{b7}  4 merged PRs",
+        &[("Check fix", "1.0"), ("CI fix", "0.5"), ("AI fix", "0.5")]
+    )]
+    fn a_bucket_reads_its_date_and_values(
+        #[case] graph: usize,
+        #[case] title: &str,
+        #[case] values: &[(&str, &str)],
+    ) {
+        let rows = panel(&perf(), false, TurnsPer::Pr).unwrap();
 
-        assert_eq!(
-            (
-                graph.latest.as_str(),
-                graph.ago.as_deref(),
-                graph.median.len()
-            ),
-            (
-                "6",
-                Some("2026-12-26  \u{b7}  median 5  \u{b7}  2 merged PRs"),
-                1
-            )
-        );
-    }
+        let read = rows[0].graphs[graph].reading(6).unwrap();
 
-    #[test]
-    fn a_hovered_bucket_reads_its_date_median_and_count() {
-        let rows = panel(&perf(), false, TurnsPer::Pr, Some((0, 6))).unwrap();
-        let graphs = &rows[0].graphs;
-
-        assert_eq!(
-            (
-                graphs[0].latest.as_str(),
-                graphs[0].ago.as_deref(),
-                graphs[0].cursor,
-                graphs[1].cursor
-            ),
-            (
-                "50m00s",
-                Some("2026-12-26  \u{b7}  median 50m00s  \u{b7}  4 workspaces"),
-                Some(1.0),
-                None
-            )
-        );
+        let shown: Vec<(&str, &str)> = read
+            .rows
+            .iter()
+            .map(|(_, name, value)| (*name, *value))
+            .collect();
+        assert_eq!((read.title, shown.as_slice()), (title, values));
     }
 
     #[rstest]
@@ -556,7 +502,7 @@ mod tests {
     fn graphs_each_stage_not_hidden(#[case] hidden: &[&str], #[case] shown: &[&str]) {
         let hidden = hidden.iter().map(|stage| (*stage).to_owned()).collect();
 
-        let panel = reach(&perf(), &hidden, None).unwrap();
+        let panel = reach(&perf(), &hidden).unwrap();
 
         let graphs: Vec<&str> = panel
             .graphs
@@ -568,9 +514,10 @@ mod tests {
 
     #[test]
     fn an_empty_bucket_breaks_the_line() {
-        let rows = panel(&perf(), false, TurnsPer::Pr, None).unwrap();
+        let rows = panel(&perf(), false, TurnsPer::Pr).unwrap();
+        let graph = &rows[0].graphs[0];
 
-        let lengths: Vec<usize> = rows[0].graphs[0].runs.iter().map(Vec::len).collect();
+        let lengths: Vec<usize> = graph.runs(&graph.series[0]).iter().map(Vec::len).collect();
         assert_eq!(lengths, [2, 4]);
     }
 
@@ -593,7 +540,7 @@ mod tests {
         #[case] latest: &str,
         #[case] summary: &str,
     ) {
-        let rows = panel(&perf(), false, per, None).unwrap();
+        let rows = panel(&perf(), false, per).unwrap();
         let turns = &rows[0].graphs[2];
 
         assert_eq!(
@@ -607,35 +554,16 @@ mod tests {
     }
 
     #[test]
-    fn a_hovered_loop_bucket_stacks_and_reads_its_kinds() {
-        let rows = panel(&perf(), false, TurnsPer::Pr, Some((3, 6))).unwrap();
-        let graph = &rows[0].graphs[3];
+    fn a_loop_bucket_stacks_its_fix_stages() {
+        let rows = panel(&perf(), false, TurnsPer::Pr).unwrap();
 
-        let edges: Vec<(usize, f32)> = graph
-            .bars
+        let tops: Vec<f32> = rows[0].graphs[3]
+            .series
             .iter()
-            .filter(|bar| bar.at == 6)
-            .map(|bar| (usize::from(bar.token == Token::Series(2)), bar.to))
+            .filter_map(|series| series.points[6].as_ref())
+            .map(|point| point.up)
             .collect();
-        let values: Vec<Option<&str>> = rows[0]
-            .legend
-            .iter()
-            .map(|entry| entry.value.as_deref())
-            .collect();
-        assert_eq!(
-            (graph.latest.as_str(), graph.ago.as_deref(), edges, values),
-            (
-                "2.0",
-                Some("2026-12-26  \u{b7}  4 merged PRs"),
-                vec![(0, 0.5), (1, 0.75), (0, 1.0)],
-                vec![
-                    Some("1.0"),
-                    Some("0.0"),
-                    Some("0.5"),
-                    Some("0.5"),
-                    Some("0.0")
-                ]
-            )
-        );
+
+        assert_eq!(tops, [0.5, 0.75, 1.0]);
     }
 }

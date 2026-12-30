@@ -18,12 +18,12 @@ use crate::controls::clickable::Clickable as _;
 use crate::controls::icon_button::IconButton;
 use crate::controls::paint;
 use crate::fonts::Typeset as _;
-use crate::inbox_panel::{Body, Message, Panel, WatchLine};
+use crate::inbox_panel::{Body, Handled, Message, Panel, WatchLine};
 use crate::lucide::Lucide;
 use crate::more_menu::Row as MoreRow;
 
-/// A press on a row, with its id and whether it was open.
-pub(crate) type OnRow = Rc<dyn Fn(&str, bool, &mut Window, &mut App)>;
+/// A press on a row, with its id, whether it was open and where it leads.
+pub(crate) type OnRow = Rc<dyn Fn(&str, bool, Handled, &mut Window, &mut App)>;
 
 /// A press on "Try again", with the message's id.
 pub(crate) type OnAgain = Rc<dyn Fn(&str, &mut Window, &mut App)>;
@@ -57,7 +57,7 @@ fn row(one: &Message, theme: &Theme, presses: &Presses) -> AnyElement {
     let on_row = Rc::clone(&presses.row);
     let on_again = Rc::clone(&presses.again);
     let muted = paint(theme, Some(Token::InkMuted));
-    let (id, open) = (one.id.clone(), one.open);
+    let (id, open, turn) = (one.id.clone(), one.open, one.turn);
     let name = format!("inbox-row-{id}");
     let head = div()
         .id(gpui::SharedString::from(name.clone()))
@@ -90,7 +90,7 @@ fn row(one: &Message, theme: &Theme, presses: &Presses) -> AnyElement {
     let head = head
         .clickable(theme)
         .on_press(INBOX_PANEL_ROW, move |_, window, cx| {
-            on_row(&id, open, window, cx);
+            on_row(&id, open, turn, window, cx);
         });
     let detail = open.then(|| {
         div()

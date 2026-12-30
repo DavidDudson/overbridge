@@ -1,0 +1,7 @@
+description = "The overbridge window on sample data: the Key changes side lists the most important changes, and picking one highlights its lines in the diff."
+width = 1280
+height = 720
+video = "gui-key-changes-5cd8d488.mp4"
+video_sha256 = "5cd8d488df52f86c2a8f397daa16463dc54444e5312aac17b9655927b44e1453"
+poster = "gui-key-changes-28e9d94d.png"
+poster_sha256 = "28e9d94d4e7198dc04ebf492ae25df5ff069473d1bc5a1c09f312830a9cc5af2"

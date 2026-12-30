@@ -27,11 +27,14 @@ paths:
 - Keep hook latency records in `<meta>/hook-timing/<ws>.jsonl`, never in the Claude history, so volume does not shorten it.
 - Add a new hook stage with `timer.run("<name>", ...)`. Never nest stages: `dominantStage` sums them.
 - Set every hook's timeout in `agentStateHooks` (`crates/ob-ws/src/agent_settings.rs`).
+- Write every hook in exec form (`command` plus `args`, `[]` when it takes none), so Claude starts `ob-hook` with no shell. This needs Claude Code 2.1.139 or later: an older one drops `args`, so a bare `ob-hook` on `PreToolUse` must keep blocking.
+- Register the `inbox-wait` waiter only on `SessionStart`, `UserPromptSubmit`, `Stop` and `PostToolUse`. Never move it to `PostToolBatch`: exit 2 there ends the turn, even with `asyncRewake`. Keep the `PostToolUse` one: an interrupted or failed turn after a wake has no other restart.
 
 - Exit 2 means block. Fail closed on internal errors, including an unreadable config.
 - Read the guard config only from the root `config.yml`; never from a repo file, so a branch cannot loosen the guard.
 - Keep `ob-guard` rule changes and their fixtures in one PR: a rule or reason change edits its case in `proto/fixtures/guard` by hand. `crates/ob-guard/tests/fixtures.rs` replays every case.
 - Do not add imports to files the hook loads without reading the hook's load list.
+- Keep `guard.lone-poll` (`lone_poll.rs`) fail-open: a `Poll` it cannot place in the transcript, or an unreadable config, is never refused by it.
 - A refused wait names its replacement (`overbridge wait`, a notification, `Monitor` or a background command). Refuse a sleep in a loop only where `ob_shellview::shell_waits_in_loop` or `script_wait` says the loop waits, never for short pauses or pacing.
 - A rule that must see quoted scripts (`bash -c '...'`) reads `shellView`, never `pathView`.
 - `backtickedData` refuses a message flag whose double-quoted value holds a backtick pair. Steer to `--body-file`, `-F` or single quotes.

@@ -2,7 +2,7 @@
 # Needs ob-gui-drive built beside ob-gui to move the pointer.
 kind=gui
 scenario=full
-description="The overbridge window on sample data. The clock button beside the bell opens a log of pull requests opened, merged and approved, and reviews asked of you."
+description="The overbridge window on sample data. The signpost button beside the bell opens a log of pull requests opened, merged and approved, and reviews asked of you."
 poster_at_seconds=6
 export OB_GUI_FRAMES=1
 
@@ -13,7 +13,7 @@ drive() {
 
 play() {
   pause 2
-  drive 'move 1068 20' 'click' 'move 700 600'
+  drive 'move 1040 20' 'click' 'move 700 600'
   pause 4
   drive 'move 600 400' 'click'
   pause 1.5

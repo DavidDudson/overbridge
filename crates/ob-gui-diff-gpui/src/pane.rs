@@ -4,27 +4,28 @@ use std::cell::Cell as Shared;
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, Div, FontFeatures, InteractiveElement as _, IntoElement as _, MouseButton,
-    ParentElement as _, SharedString, Styled as _, Window, canvas, div, px, rgb,
+    AnyElement, App, Div, FontFeatures, FontWeight, InteractiveElement as _, IntoElement as _,
+    MouseButton, ParentElement as _, SharedString, Styled as _, Window, canvas, div, px, rgb,
 };
 use ob_action::{Scope, TurnSpan};
 use ob_diff::FileDiff;
 use ob_diffview::{Mode, Row, SpanCache};
 use ob_gui_api::control_ids::{
-    ControlId, DIFF_COMMAND, DIFF_COMMENT, DIFF_FILE, DIFF_FILE_LIST, DIFF_GAP, DIFF_HIDDEN,
-    DIFF_HUNK, DIFF_ITEM, DIFF_LINE, DIFF_LIST_ROW, DIFF_MINIMAP, DIFF_REPLY, DIFF_RESOLVE_THREAD,
-    DIFF_SEND_COMMENTS, DIFF_THREAD_FOLD, DIFF_THREADS,
+    ControlId, DIFF_CANCEL_DRAFT, DIFF_COMMAND, DIFF_COMMENT, DIFF_EXTEND, DIFF_FILE,
+    DIFF_FILE_LIST, DIFF_GAP, DIFF_HIDDEN, DIFF_HUNK, DIFF_ITEM, DIFF_LINE, DIFF_LIST_ROW,
+    DIFF_MINIMAP, DIFF_REPLY, DIFF_RESOLVE_THREAD, DIFF_SAVE_DRAFT, DIFF_SEND_COMMENTS,
+    DIFF_SUBMIT_REVIEW, DIFF_THREAD_FOLD, DIFF_THREADS,
 };
 use ob_gui_api::metrics::space;
 use ob_gui_api::{Key, KeyOutcome, Pane, Size, Theme, Token};
 use ob_gui_diff::{
-    Columns, Comment, DiffPrefs, DiffState, FileFocus, Findings, HunkIndex, ListRow, Mark,
-    PatchAction, RepoSection, Risks, Side, TAB_COLUMNS, Threads, Trail, Typed, head_parts,
-    line_breaks, list_rows, repo_of, type_into,
+    CodeRef, Columns, Comment, DiffPrefs, DiffState, FileFocus, Findings, HunkIndex, ListRow, Mark,
+    PatchAction, RepoSection, Risks, Side, TAB_COLUMNS, Threads, Trail, Typed, Viewed, head_parts,
+    line_breaks, list_rows, pending_only, repo_of, type_into,
 };
 use ob_proto::gui::ItemStatus;
 
-use crate::keys::{Command, Effect, apply, command, next_scope};
+use crate::keys::{Command, Effect, Event, apply, command, next_scope};
 use crate::rows::{
     Cell, HiddenFile, RowView, Segment, Tone, annotated, hidden_view, index_tag, item_view,
     risk_view, row_view, thread_view, why_view, wrap_segments,
@@ -104,37 +105,36 @@ fn two_sided(view: &RowView, mode: Mode) -> bool {
     mode == Mode::Words || matches!(view, RowView::Split { .. })
 }
 
-/// Fill of a cell and of its changed words. A removed line has none: muted text and its sign tell it apart.
-const fn grounds(tone: Tone) -> (Token, Token) {
-    match tone {
-        Tone::Context | Tone::Removed | Tone::Changed => (Token::Deck, Token::Deck),
-        Tone::Added => (Token::DiffAdded, Token::DiffChanged),
-    }
-}
-
-/// Syntax colours on unchanged lines only; `None` inherits the pane's.
+/// Green and red as in difftastic, over any syntax colour, which only unchanged lines take; `None` inherits the pane's.
 const fn text_token(tone: Tone, syntax: Option<Token>) -> Option<Token> {
     match tone {
         Tone::Context => syntax,
         Tone::Changed => None,
-        Tone::Added => Some(Token::InkBright),
-        Tone::Removed => Some(Token::InkMuted),
+        Tone::Added => Some(Token::DiffAddedInk),
+        Tone::Removed => Some(Token::DiffRemovedInk),
     }
 }
 
 const fn gutter_token(tone: Tone) -> Token {
     match tone {
-        Tone::Added | Tone::Changed => Token::InkBright,
-        Tone::Context | Tone::Removed => Token::InkMuted,
+        Tone::Added => Token::DiffAddedInk,
+        Tone::Removed => Token::DiffRemovedInk,
+        Tone::Changed => Token::InkBright,
+        Tone::Context => Token::InkMuted,
     }
 }
 
-/// A marked row (cursor or selection) keeps its own, so it stays visible.
-const fn number_ground(tone: Tone, marked: bool) -> Option<Token> {
-    match tone {
-        Tone::Added if !marked => Some(Token::DiffAdded),
-        Tone::Added | Tone::Context | Tone::Removed | Tone::Changed => None,
+const fn weight(changed: bool) -> FontWeight {
+    if changed {
+        FontWeight::BOLD
+    } else {
+        FontWeight::NORMAL
     }
+}
+
+/// Bold does not show on a space, so a changed run of them is underlined.
+fn underlined(changed: bool, text: &str) -> bool {
+    changed && text.trim().is_empty()
 }
 
 /// The cursor row in a selection gets a bright bar, so the moving end stays visible.
@@ -158,6 +158,9 @@ fn display(text: &str) -> String {
     text.replace('\t', &" ".repeat(TAB_COLUMNS))
         .replace(' ', "\u{a0}")
 }
+
+#[path = "comment_box.rs"]
+mod comment_box;
 
 #[derive(Debug)]
 struct Reply {
@@ -184,6 +187,15 @@ pub enum Pick {
     Send,
     /// A row the cursor moves to.
     Line(usize),
+    /// The pointer held down over another row.
+    Drag(usize),
+    /// The press on a row ended.
+    Release(usize),
+    /// A shift press: the selection reaches this row.
+    Extend(usize),
+    SaveDraft,
+    CancelDraft,
+    Submit(Event),
     Hunk(usize),
     /// A bucket of the minimap and how many it was drawn with.
     Minimap(usize, usize),
@@ -195,7 +207,11 @@ impl Pick {
     /// `None` for the wheel, which presses nothing.
     const fn control(self) -> Option<ControlId> {
         match self {
-            Self::Wheel(_) | Self::ColumnWheel(_) => None,
+            Self::Wheel(_) | Self::ColumnWheel(_) | Self::Drag(_) | Self::Release(_) => None,
+            Self::Extend(_) => Some(DIFF_EXTEND),
+            Self::SaveDraft => Some(DIFF_SAVE_DRAFT),
+            Self::CancelDraft => Some(DIFF_CANCEL_DRAFT),
+            Self::Submit(_) => Some(DIFF_SUBMIT_REVIEW),
             Self::List => Some(DIFF_FILE_LIST),
             Self::Row(_) => Some(DIFF_LIST_ROW),
             Self::File(_) => Some(DIFF_FILE),
@@ -293,6 +309,10 @@ fn edit_step(command: Command) -> Option<bool> {
 #[derive(Debug)]
 pub struct DiffPane {
     read_only: bool,
+    commenting: bool,
+    comment_box: Option<comment_box::CommentBox>,
+    /// The row a press for a comment began on.
+    pressed: Option<usize>,
     state: DiffState,
     theme: Theme,
     config: DiffConfig,
@@ -312,6 +332,7 @@ pub struct DiffPane {
     scope: Scope,
     asked: Option<Scope>,
     refused: Option<&'static str>,
+    missed: Option<String>,
     turn: Option<TurnSpan>,
     note: Option<String>,
     draft: Option<Comment>,
@@ -334,6 +355,9 @@ impl DiffPane {
         let syntax = Syntax::new(config.syntax_max_bytes);
         Self {
             read_only: false,
+            commenting: false,
+            comment_box: None,
+            pressed: None,
             state: DiffState::new(files, Mode::Split),
             theme,
             config,
@@ -350,6 +374,7 @@ impl DiffPane {
             scope: Scope::Branch,
             asked: None,
             refused: None,
+            missed: None,
             turn: None,
             note: None,
             draft: None,
@@ -361,6 +386,18 @@ impl DiffPane {
             column_wheel: 0.0,
             column_top: None,
         }
+    }
+
+    /// A read-only pane that takes comments of the pending review.
+    #[must_use]
+    pub const fn commenting(mut self) -> Self {
+        self.commenting = true;
+        self
+    }
+
+    /// The save the comment box asked for ended. A refused one keeps the text.
+    pub fn saved(&mut self, accepted: bool) {
+        comment_box::saved(self, accepted);
     }
 
     /// Keeps the diff, cursor, folds and follow mode.
@@ -448,6 +485,11 @@ impl DiffPane {
         self.state.toggle_everything(self.rows);
     }
 
+    /// Keeps viewed marks from now on: `reviews` names each file's review.
+    pub fn set_viewed(&mut self, reviews: Vec<String>, viewed: Viewed) {
+        self.state.set_viewed(reviews, viewed, self.rows);
+    }
+
     pub fn toggle_relaxed(&mut self) {
         self.refused = None;
         self.state.toggle_relaxed(self.rows);
@@ -511,10 +553,14 @@ impl DiffPane {
 
     #[must_use]
     pub const fn writing(&self) -> bool {
-        self.draft.is_some() || self.reply.is_some()
+        self.draft.is_some() || self.reply.is_some() || self.comment_box.is_some()
     }
 
     pub fn write(&mut self, name: &str, typed: Option<&str>) {
+        if self.comment_box.is_some() {
+            comment_box::write_box(self, name, typed);
+            return;
+        }
         if self.reply.is_some() {
             self.write_reply(name, typed);
             return;
@@ -599,7 +645,8 @@ impl DiffPane {
     }
 
     fn draft_key(&mut self, key: &Key) -> KeyOutcome {
-        if command(key) == Some(Command::Send) && self.reply.is_none() {
+        let other = self.reply.is_some() || self.comment_box.is_some();
+        if command(key) == Some(Command::Send) && !other {
             self.send();
         } else {
             self.write(&key.name, None);
@@ -677,6 +724,12 @@ impl DiffPane {
             text: text.to_owned(),
             pick: Some(Pick::Command(command)),
         };
+        if self.commenting && pending_only(&at.thread) {
+            return vec![
+                line("Edit draft", Command::Reply),
+                line("Discard draft", Command::ResolveThread),
+            ];
+        }
         let resolve =
             (!at.thread.resolved).then(|| line("Resolve this thread", Command::ResolveThread));
         [Some(line("Reply to this thread", Command::Reply)), resolve]
@@ -685,18 +738,16 @@ impl DiffPane {
             .collect()
     }
 
-    fn strip(&self) -> Vec<StripLine> {
-        if self.listing.is_some() {
-            return Vec::new();
-        }
+    fn compose_lines(&self) -> Vec<StripLine> {
         let line = |token, text| StripLine {
             token,
             text,
             pick: None,
         };
-        let items = self.state.comments().items();
         let mut lines = Vec::new();
-        if let Some(reply) = &self.reply {
+        if let Some(open) = comment_box::box_lines(self) {
+            lines.extend(open);
+        } else if let Some(reply) = &self.reply {
             lines.push(line(Token::InkMuted, format!("Reply on {}", reply.about)));
             lines.push(line(Token::InkBright, format!("> {}_", tail(&reply.body))));
         } else if let Some(draft) = &self.draft {
@@ -712,7 +763,26 @@ impl DiffPane {
         } else {
             lines.extend(self.thread_lines());
             lines.extend(self.cursor_comment_lines());
+            lines.extend(comment_box::submit_lines(self));
         }
+        lines
+    }
+
+    fn strip(&self) -> Vec<StripLine> {
+        if self.listing.is_some() {
+            return Vec::new();
+        }
+        let line = |token, text| StripLine {
+            token,
+            text,
+            pick: None,
+        };
+        let items = self.state.comments().items();
+        let mut lines = Vec::new();
+        if let Some(missed) = &self.missed {
+            lines.push(line(Token::StatusAttention, missed.clone()));
+        }
+        lines.extend(self.compose_lines());
         if !items.is_empty() {
             let outdated = self.state.outdated_comments();
             let gone = if outdated == 0 {
@@ -744,7 +814,28 @@ impl DiffPane {
         match pick {
             Pick::Wheel(pixels) => self.wheel_body(pixels),
             Pick::ColumnWheel(pixels) => self.wheel_column(pixels),
+            Pick::Comment(row, side) if self.commenting => {
+                self.pressed = None;
+                self.state.clear_selection();
+                self.state.pick_row(row, self.rows);
+                comment_box::open_box(self, row, row, Some(side));
+            }
             Pick::Comment(..) | Pick::Send if self.read_only => {}
+            Pick::Drag(row) => self.drag_to(row),
+            Pick::Release(row) => {
+                if self.pressed.take().is_some() {
+                    self.drag_to(row);
+                    comment_box::open_box_here(self, None);
+                }
+            }
+            Pick::Extend(row) => {
+                self.pressed = None;
+                self.drag_to(row);
+                comment_box::open_box_here(self, None);
+            }
+            Pick::SaveDraft => comment_box::save_box(self),
+            Pick::CancelDraft => comment_box::close_box(self),
+            Pick::Submit(event) => comment_box::submit(self, event),
             Pick::Comment(row, side) => {
                 self.commit_draft();
                 self.state.pick_row(row, self.rows);
@@ -777,8 +868,12 @@ impl DiffPane {
             }
             Pick::Threads => self.state.toggle_threads(self.rows),
             Pick::Line(row) => {
+                if self.commenting {
+                    self.state.clear_selection();
+                }
                 self.state.pick_row(row, self.rows);
                 self.keep_in_view();
+                self.pressed = self.commenting.then_some(row);
             }
             Pick::Hunk(row) => {
                 self.state.pick_row(row, self.rows);
@@ -793,6 +888,17 @@ impl DiffPane {
                 self.run(command);
             }
         }
+    }
+
+    /// Stretches the selection from the cursor's row to `row`.
+    fn drag_to(&mut self, row: usize) {
+        if !self.commenting || row == self.state.cursor() {
+            return;
+        }
+        if self.state.selection().is_none() {
+            self.state.toggle_selection();
+        }
+        self.state.pick_row(row, self.rows);
     }
 
     /// Forgets where the file column was wheeled to once the current file moves on.
@@ -974,6 +1080,29 @@ impl DiffPane {
         self.state.open_file(file, self.rows);
     }
 
+    /// Selects the code a list row is about. False when the diff does not hold it, which the pane then says.
+    pub fn show_code(&mut self, code: &CodeRef) -> bool {
+        self.listing = None;
+        self.fit_rows();
+        let missed = self.state.show_code(code, self.rows).err();
+        self.missed = missed.map(|why| code.missed(why));
+        // the sentence takes a row from the diff
+        self.fit_rows();
+        missed.is_none()
+    }
+
+    fn forget_missed(&mut self) {
+        if self.missed.take().is_some() {
+            self.fit_rows();
+        }
+    }
+
+    /// What [`Self::show_code`] could not find, until the next key.
+    #[must_use]
+    pub fn missed(&self) -> Option<&str> {
+        self.missed.as_deref()
+    }
+
     pub fn set_trail(&mut self, trail: Trail) -> bool {
         if self.draft.is_some() {
             self.keep_trail(trail);
@@ -1020,6 +1149,7 @@ impl DiffPane {
     pub fn show(&mut self, scope: Scope, files: Vec<FileDiff>, focus: Vec<Option<FileFocus>>) {
         self.scope = scope;
         self.refused = None;
+        self.missed = None;
         self.refresh_in_place(files, focus);
     }
 
@@ -1110,7 +1240,7 @@ impl DiffPane {
         rgb(self.theme.color(token).hex())
     }
 
-    fn number(&self, cell: &Cell, marked: bool, side: Side, gutter: Gutter<'_>) -> Div {
+    fn number(&self, cell: &Cell, side: Side, gutter: Gutter<'_>) -> Div {
         let (number, tone, finding) = (cell.number, cell.tone, cell.finding);
         let noted = match side {
             Side::Old => gutter.old,
@@ -1136,11 +1266,9 @@ impl DiffPane {
                     .child(COMMENT_GLYPH)
             }))
             .child(number.to_string());
-        let column = match number_ground(tone, marked) {
-            Some(token) => column.bg(self.colour(token)),
-            None => column,
-        };
-        let on_pick = gutter.on_pick.filter(|_| !self.read_only);
+        let on_pick = gutter
+            .on_pick
+            .filter(|_| !self.read_only || self.commenting);
         self.clickable(column, Pick::Comment(gutter.index, side), on_pick)
     }
 
@@ -1149,7 +1277,6 @@ impl DiffPane {
         &self,
         number: Option<usize>,
         cell: &Cell,
-        marked: bool,
         (side, gutter): (Side, Gutter<'_>),
     ) -> Div {
         number.map_or_else(
@@ -1161,7 +1288,7 @@ impl DiffPane {
                     segments: Vec::new(),
                     finding: cell.finding.filter(|_| side == Side::New),
                 };
-                self.number(&cell, marked, side, gutter)
+                self.number(&cell, side, gutter)
             },
         )
     }
@@ -1177,8 +1304,9 @@ impl DiffPane {
             Some(token) => piece.text_color(self.colour(token)),
             None => piece,
         };
-        if segment.changed {
-            piece.bg(self.colour(grounds(tone).1))
+        let piece = piece.font_weight(weight(segment.changed));
+        if underlined(segment.changed, &segment.text) {
+            piece.underline()
         } else {
             piece
         }
@@ -1215,7 +1343,6 @@ impl DiffPane {
             .min_w(px(0.0))
             .overflow_hidden()
             .whitespace_nowrap()
-            .bg(self.colour(grounds(cell.tone).0))
             .children(lines)
     }
 
@@ -1260,7 +1387,7 @@ impl DiffPane {
         }
     }
 
-    fn half(&self, cell: Option<&Cell>, marked: bool, at: (Side, Gutter<'_>)) -> Div {
+    fn half(&self, cell: Option<&Cell>, at: (Side, Gutter<'_>)) -> Div {
         let side = div()
             .flex()
             .flex_row()
@@ -1269,7 +1396,7 @@ impl DiffPane {
             .overflow_hidden();
         match cell {
             Some(cell) => side
-                .child(self.number(cell, marked, at.0, at.1))
+                .child(self.number(cell, at.0, at.1))
                 .child(self.text(cell, self.state.columns().map(|columns| columns.half))),
             None => side.bg(self.colour(Token::Deck)),
         }
@@ -1289,7 +1416,7 @@ impl DiffPane {
             )
     }
 
-    fn body(&self, view: &RowView, marked: bool, gutter: Gutter<'_>) -> Div {
+    fn body(&self, view: &RowView, gutter: Gutter<'_>) -> Div {
         let wide = div()
             .flex()
             .flex_row()
@@ -1366,15 +1493,15 @@ impl DiffPane {
                 .child(display(&format!("Hidden ({})", self.state.hidden_count()))),
             RowView::Hidden { file: Some(file) } => self.hidden_row(wide, file),
             RowView::Line { old, new, cell } if self.state.mode() == Mode::Words => wide
-                .child(self.side_number(*old, cell, marked, (Side::Old, gutter)))
-                .child(self.side_number(*new, cell, marked, (Side::New, gutter)))
+                .child(self.side_number(*old, cell, (Side::Old, gutter)))
+                .child(self.side_number(*new, cell, (Side::New, gutter)))
                 .child(self.text(cell, self.state.columns().map(|columns| columns.words))),
             RowView::Line { cell, .. } => wide
-                .child(self.number(cell, marked, Side::New, gutter))
+                .child(self.number(cell, Side::New, gutter))
                 .child(self.text(cell, self.state.columns().map(|columns| columns.line))),
             RowView::Split { left, right } => wide
-                .child(self.half(left.as_ref(), marked, (Side::Old, gutter)))
-                .child(self.half(right.as_ref(), marked, (Side::New, gutter))),
+                .child(self.half(left.as_ref(), (Side::Old, gutter)))
+                .child(self.half(right.as_ref(), (Side::New, gutter))),
         }
     }
 
@@ -1446,7 +1573,7 @@ impl DiffPane {
                             .map_or_else(|| self.mark_colour(mark), |token| self.colour(token)),
                     ),
             )
-            .child(self.body(view, marked, gutter));
+            .child(self.body(view, gutter));
         if marked {
             row.bg(self.colour(Token::Selected))
         } else {
@@ -1554,6 +1681,40 @@ impl DiffPane {
             })
     }
 
+    /// A line row of a commenting pane: a press starts on it, a drag or a shift press reaches it.
+    fn selectable(&self, mut row: Div, at: usize, on_pick: Option<&OnPick>) -> Div {
+        let Some(on_pick) = on_pick.cloned() else {
+            return row;
+        };
+        let selected = gpui::Fill::from(self.colour(Token::Selected));
+        let filled = row.style().background == Some(selected);
+        let hull = self.colour(Token::Hull);
+        let record = self.config.record;
+        let (moved, released) = (Rc::clone(&on_pick), Rc::clone(&on_pick));
+        row.cursor_pointer()
+            .hover(move |style| if filled { style } else { style.bg(hull) })
+            .on_mouse_down(MouseButton::Left, move |event, window, cx| {
+                cx.stop_propagation();
+                let pick = if event.modifiers.shift {
+                    Pick::Extend(at)
+                } else {
+                    Pick::Line(at)
+                };
+                if let Some(control) = pick.control() {
+                    record(control, window, cx);
+                }
+                on_pick(pick, window, cx);
+            })
+            .on_mouse_move(move |event, window, cx| {
+                if event.pressed_button == Some(MouseButton::Left) {
+                    moved(Pick::Drag(at), window, cx);
+                }
+            })
+            .on_mouse_up(MouseButton::Left, move |_, window, cx| {
+                released(Pick::Release(at), window, cx);
+            })
+    }
+
     fn line(&self) -> Div {
         div()
             .flex()
@@ -1580,6 +1741,11 @@ impl DiffPane {
             self.state.current_file(),
             self.state.files().len(),
         );
+        let place = if self.state.caught_up() && self.state.current_file().is_none() {
+            "Nothing changed since your last view".to_owned()
+        } else {
+            place
+        };
         let row = self
             .line()
             .child(self.part(Token::InkBright, &place))
@@ -1741,10 +1907,11 @@ impl DiffPane {
                     index,
                     old: has(Side::Old),
                     new: has(Side::New) || (!split && has(Side::Old)),
-                    on_pick: on_pick.filter(|_| !self.read_only),
+                    on_pick: on_pick.filter(|_| !self.read_only || self.commenting),
                 };
                 let row = self.row(view, *mark, gutter);
                 match row_pick(view, index) {
+                    Some(Pick::Line(at)) if self.commenting => self.selectable(row, at, on_pick),
                     Some(pick) => self.clickable(row, pick, on_pick),
                     None => row,
                 }
@@ -1836,6 +2003,37 @@ impl DiffPane {
         }
     }
 
+    /// False where there is nothing for the command to act on.
+    fn applies(&self, command: Command) -> bool {
+        let opens = command != Command::OpenHidden
+            || self.state.on_hidden_file()
+            || self.state.on_thread()
+            || self.state.on_item()
+            || self.state.on_gap();
+        let views = !matches!(command, Command::Viewed | Command::SinceView);
+        opens && (views || self.state.keeps_viewed())
+    }
+
+    /// A comment on the pending review, or a command on a thread; `None` runs as any command does.
+    fn run_annotation(&mut self, command: Command) -> Option<KeyOutcome> {
+        if let Command::Comment(side) = command {
+            return self.commenting.then(|| {
+                comment_box::open_box_here(self, Some(side).filter(|side| *side == Side::Old));
+                KeyOutcome::Consumed
+            });
+        }
+        if !matches!(command, Command::Reply | Command::ResolveThread) {
+            return None;
+        }
+        if !self.state.on_thread() {
+            return Some(KeyOutcome::Ignored);
+        }
+        if !comment_box::ask_pending(self, command) {
+            self.ask_thread(command);
+        }
+        Some(KeyOutcome::Consumed)
+    }
+
     /// What a command does, whether a key or a click asked for it.
     fn run(&mut self, command: Command) -> KeyOutcome {
         if command == Command::Files {
@@ -1843,22 +2041,14 @@ impl DiffPane {
             return KeyOutcome::Consumed;
         }
         let command = self.reply_or_reload(command);
-        if matches!(command, Command::Reply | Command::ResolveThread) {
-            if !self.state.on_thread() {
-                return KeyOutcome::Ignored;
-            }
-            self.ask_thread(command);
-            return KeyOutcome::Consumed;
+        if let Some(outcome) = self.run_annotation(command) {
+            return outcome;
         }
-        if command == Command::OpenHidden
-            && !self.state.on_hidden_file()
-            && !self.state.on_thread()
-            && !self.state.on_item()
-            && !self.state.on_gap()
-        {
+        if !self.applies(command) {
             return KeyOutcome::Ignored;
         }
         self.drop_stale_column();
+        self.forget_missed();
         self.refused = self.refusal(command);
         if self.refused.is_some() {
             return KeyOutcome::Consumed;
@@ -1883,6 +2073,7 @@ impl DiffPane {
         }
         let effect = apply(&mut self.state, command, self.rows);
         self.keep_in_view();
+        self.refused = unmarked(command, &effect);
         if effect == Effect::Follow {
             self.follow = !self.follow;
             if !self.writing() {
@@ -1894,6 +2085,12 @@ impl DiffPane {
         }
         KeyOutcome::Consumed
     }
+}
+
+/// Why a press to mark something viewed marked nothing.
+fn unmarked(command: Command, effect: &Effect) -> Option<&'static str> {
+    (command == Command::Viewed && *effect == Effect::None)
+        .then_some("Nothing here can be marked viewed: a binary change is not in the diff")
 }
 
 fn off_thread(job: Job, mail: Mail, window: &Window, cx: &App) {
@@ -1937,8 +2134,11 @@ impl Pane<AnyElement> for DiffPane {
         if let Some(at) = self.listing() {
             return self.list_key(at, key);
         }
-        let Some(command) = command(key).filter(|asked| !self.read_only || !asked.needs_worktree())
-        else {
+        let Some(command) = command(key).filter(|asked| {
+            !self.read_only
+                || !asked.needs_worktree()
+                || self.commenting && matches!(asked, Command::Comment(_))
+        }) else {
             return KeyOutcome::Ignored;
         };
         self.run(command)
@@ -1982,6 +2182,7 @@ mod tests {
             id: "T1".to_owned(),
             path: "a.rs".to_owned(),
             line: Some(1),
+            start_line: None,
             old: false,
             resolved: false,
             outdated: false,
@@ -1993,6 +2194,29 @@ mod tests {
         };
         pane.set_threads(Threads::new(vec![item], vec!["acme/api#1".to_owned()]));
         pane
+    }
+
+    #[test]
+    fn code_outside_the_diff_is_said_until_the_next_key() {
+        let mut pane = DiffPane::new(
+            vec![file("a.rs", "x")],
+            Theme::darcula(),
+            DiffConfig::default(),
+        );
+        let held = pane.show_code(&CodeRef {
+            repo: String::new(),
+            pr: None,
+            path: "gone.rs".to_owned(),
+            old: false,
+            lines: None,
+        });
+        let said = pane.missed().map(str::to_owned);
+        press(&mut pane, "j", ob_gui_api::Modifiers::NONE);
+
+        assert_eq!(
+            (held, said.as_deref(), pane.missed()),
+            (false, Some("gone.rs is outside this diff"), None)
+        );
     }
 
     #[test]
@@ -2084,6 +2308,155 @@ mod tests {
 
         assert_eq!(cursor, 2);
         assert!(pane.state().layout().len() < open);
+    }
+
+    fn commenting() -> DiffPane {
+        let text =
+            "diff --git a/a.rs b/a.rs\n--- a/a.rs\n+++ b/a.rs\n@@ -1,2 +1,2 @@\n-a\n-b\n+c\n+d\n";
+        let files = ob_diff::parse_diff(text).expect("diff");
+        let mut pane = DiffPane::new(files, Theme::darcula(), DiffConfig::default())
+            .read_only()
+            .commenting();
+        let head = ob_gui_diff::PrHead {
+            order: Some(1),
+            number: 3,
+            ci: None,
+        };
+        pane.set_repos(vec![RepoSection {
+            head: Some(head),
+            ..section("o/r", None, 1)
+        }]);
+        pane.pick(Pick::Command(Command::Layout(Mode::Inline)));
+        pane.take_effects();
+        pane
+    }
+
+    fn row_of(pane: &DiffPane, text: &str) -> usize {
+        let mut state = pane.state().clone();
+        (0..state.layout().len())
+            .find(|at| {
+                state.pick_row(*at, 100);
+                state.selected_text() == text
+            })
+            .expect("the line")
+    }
+
+    #[test]
+    fn a_range_from_a_removed_line_to_an_added_one_keeps_both_sides() {
+        let mut pane = commenting();
+        let (first, last) = (row_of(&pane, "-a\n"), row_of(&pane, "+d\n"));
+
+        pane.pick(Pick::Line(first));
+        pane.pick(Pick::Drag(last));
+        pane.pick(Pick::Release(last));
+        typed(&mut pane, "why");
+        pane.write("enter", None);
+
+        let save = Effect::PendingSave {
+            about: "o/r#3".to_owned(),
+            path: "a.rs".to_owned(),
+            line: 2,
+            start: Some(1),
+            start_left: true,
+            left: false,
+            id: None,
+            body: "why".to_owned(),
+        };
+        assert_eq!(pane.take_effects(), [save]);
+    }
+
+    #[test]
+    fn a_dragged_range_of_lines_takes_a_comment_that_a_refused_save_keeps() {
+        let mut pane = commenting();
+        let (first, last) = (row_of(&pane, "+c\n"), row_of(&pane, "+d\n"));
+
+        pane.pick(Pick::Line(first));
+        pane.pick(Pick::Drag(last));
+        pane.pick(Pick::Release(last));
+        typed(&mut pane, "why");
+        pane.write("enter", None);
+        let asked = pane.take_effects();
+        pane.saved(false);
+        pane.pick(Pick::SaveDraft);
+        let retried = pane.take_effects();
+        pane.saved(true);
+
+        let save = Effect::PendingSave {
+            about: "o/r#3".to_owned(),
+            path: "a.rs".to_owned(),
+            line: 2,
+            start: Some(1),
+            start_left: false,
+            left: false,
+            id: None,
+            body: "why".to_owned(),
+        };
+        assert_eq!((asked, retried), (vec![save.clone()], vec![save]));
+        assert!(!pane.writing());
+    }
+
+    #[test]
+    fn a_pending_draft_is_edited_discarded_and_submitted() {
+        let mut pane = commenting();
+        let draft = ob_proto::gui::PrThreadComment {
+            author: "me".to_owned(),
+            bot: false,
+            at: String::new(),
+            id: "C1".to_owned(),
+            body: "old".to_owned(),
+            pending: true,
+        };
+        let thread = ob_proto::gui::PrThread {
+            id: "T1".to_owned(),
+            path: "a.rs".to_owned(),
+            line: Some(1),
+            start_line: None,
+            old: false,
+            resolved: false,
+            outdated: false,
+            comments: vec![draft],
+        };
+        let item = ob_gui_diff::Thread {
+            repo: "o/r#3".to_owned(),
+            thread,
+        };
+        pane.set_threads(Threads::new(vec![item], vec!["o/r#3".to_owned()]));
+        while !pane.state().on_thread() {
+            press(&mut pane, "j", ob_gui_api::Modifiers::NONE);
+        }
+
+        pane.pick(Pick::Command(Command::Reply));
+        typed(&mut pane, "er");
+        pane.write("enter", None);
+        pane.saved(true);
+        pane.pick(Pick::Command(Command::ResolveThread));
+        pane.pick(Pick::Submit(Event::Approve));
+
+        let about = || "o/r#3".to_owned();
+        assert_eq!(
+            pane.take_effects(),
+            [
+                Effect::PendingSave {
+                    about: about(),
+                    path: "a.rs".to_owned(),
+                    line: 1,
+                    start: None,
+                    start_left: false,
+                    left: false,
+                    id: Some("C1".to_owned()),
+                    body: "older".to_owned(),
+                },
+                Effect::PendingDiscard {
+                    about: about(),
+                    id: "C1".to_owned(),
+                },
+                Effect::PendingSubmit {
+                    about: about(),
+                    event: Event::Approve,
+                    count: 1,
+                },
+            ]
+        );
     }
 
     #[test]
@@ -3041,48 +3414,44 @@ Binary files a/i.png and b/i.png differ
     fn a_diff_line_is_coloured_by_its_tone() {
         let syntax = Some(Token::SyntaxKeyword);
         let cases = [
-            (
-                Tone::Context,
-                (Token::Deck, syntax, Token::InkMuted, "\u{a0}\u{a0}"),
-                [None, None],
-            ),
+            (Tone::Context, (syntax, Token::InkMuted, "\u{a0}\u{a0}")),
             (
                 Tone::Added,
-                (
-                    Token::DiffAdded,
-                    Some(Token::InkBright),
-                    Token::InkBright,
-                    "+\u{a0}",
-                ),
-                [Some(Token::DiffAdded), None],
+                (Some(Token::DiffAddedInk), Token::DiffAddedInk, "+\u{a0}"),
             ),
             (
                 Tone::Removed,
                 (
-                    Token::Deck,
-                    Some(Token::InkMuted),
-                    Token::InkMuted,
+                    Some(Token::DiffRemovedInk),
+                    Token::DiffRemovedInk,
                     "\u{2212}\u{a0}",
                 ),
-                [None, None],
             ),
         ];
-        for (tone, drawn, numbers) in cases {
+        for (tone, drawn) in cases {
             assert_eq!(
-                (
-                    grounds(tone).0,
-                    text_token(tone, syntax),
-                    gutter_token(tone),
-                    sign(tone)
-                ),
+                (text_token(tone, syntax), gutter_token(tone), sign(tone)),
                 drawn,
                 "{tone:?}"
             );
-            assert_eq!(
-                [false, true].map(|marked| number_ground(tone, marked)),
-                numbers,
-                "{tone:?}"
-            );
         }
+    }
+
+    #[test]
+    fn only_a_changed_run_of_spaces_is_underlined() {
+        let cases = [(true, "  "), (true, "\t"), (true, "two"), (false, " ")];
+
+        assert_eq!(
+            cases.map(|(changed, text)| underlined(changed, text)),
+            [true, true, false, false]
+        );
+    }
+
+    #[test]
+    fn only_changed_words_are_bold() {
+        assert_eq!(
+            [true, false].map(weight),
+            [FontWeight::BOLD, FontWeight::NORMAL]
+        );
     }
 }

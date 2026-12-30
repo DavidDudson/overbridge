@@ -123,7 +123,11 @@ comments
         "hooks": [
           {
             "type": "command",
-            "command": "/opt/ob-hook guard --record",
+            "command": "/opt/ob-hook",
+            "args": [
+              "guard",
+              "--record"
+            ],
             "timeout": 30
           }
         ]
@@ -133,7 +137,12 @@ comments
         "hooks": [
           {
             "type": "command",
-            "command": "/opt/ob-hook agent-gate --wait-seconds 600",
+            "command": "/opt/ob-hook",
+            "args": [
+              "agent-gate",
+              "--wait-seconds",
+              "600"
+            ],
             "timeout": 630
           }
         ]
@@ -145,11 +154,15 @@ comments
           {
             "type": "command",
             "command": "/opt/ob-hook",
+            "args": [],
             "timeout": 60
           },
           {
             "type": "command",
-            "command": "/opt/ob-hook inbox-wait",
+            "command": "/opt/ob-hook",
+            "args": [
+              "inbox-wait"
+            ],
             "asyncRewake": true,
             "timeout": 604800
           }
@@ -162,11 +175,15 @@ comments
           {
             "type": "command",
             "command": "/opt/ob-hook",
+            "args": [],
             "timeout": 60
           },
           {
             "type": "command",
-            "command": "/opt/ob-hook inbox-wait",
+            "command": "/opt/ob-hook",
+            "args": [
+              "inbox-wait"
+            ],
             "asyncRewake": true,
             "timeout": 604800
           }
@@ -179,6 +196,7 @@ comments
           {
             "type": "command",
             "command": "/opt/ob-hook",
+            "args": [],
             "timeout": 60
           }
         ]
@@ -190,6 +208,7 @@ comments
           {
             "type": "command",
             "command": "/opt/ob-hook",
+            "args": [],
             "timeout": 60
           }
         ]
@@ -201,6 +220,7 @@ comments
           {
             "type": "command",
             "command": "/opt/ob-hook",
+            "args": [],
             "timeout": 60
           }
         ]
@@ -212,6 +232,7 @@ comments
           {
             "type": "command",
             "command": "/opt/ob-hook",
+            "args": [],
             "timeout": 60
           }
         ]
@@ -223,11 +244,15 @@ comments
           {
             "type": "command",
             "command": "/opt/ob-hook",
+            "args": [],
             "timeout": 60
           },
           {
             "type": "command",
-            "command": "/opt/ob-hook inbox-wait",
+            "command": "/opt/ob-hook",
+            "args": [
+              "inbox-wait"
+            ],
             "asyncRewake": true,
             "timeout": 604800
           }
@@ -240,6 +265,7 @@ comments
           {
             "type": "command",
             "command": "/opt/ob-hook",
+            "args": [],
             "timeout": 60
           }
         ]
@@ -251,6 +277,7 @@ comments
           {
             "type": "command",
             "command": "/opt/ob-hook",
+            "args": [],
             "timeout": 60
           }
         ]
@@ -263,11 +290,16 @@ comments
           {
             "type": "command",
             "command": "/opt/ob-hook",
+            "args": [],
             "timeout": 15
           },
           {
             "type": "command",
-            "command": "/opt/ob-hook inbox-wait --if-none",
+            "command": "/opt/ob-hook",
+            "args": [
+              "inbox-wait",
+              "--if-none"
+            ],
             "asyncRewake": true,
             "timeout": 604800
           }
@@ -281,6 +313,7 @@ comments
           {
             "type": "command",
             "command": "/opt/ob-hook",
+            "args": [],
             "timeout": 15
           }
         ]
@@ -293,6 +326,7 @@ comments
           {
             "type": "command",
             "command": "/opt/ob-hook",
+            "args": [],
             "timeout": 15
           }
         ]
@@ -304,6 +338,7 @@ comments
           {
             "type": "command",
             "command": "/opt/ob-hook",
+            "args": [],
             "timeout": 60
           }
         ]
@@ -315,6 +350,7 @@ comments
           {
             "type": "command",
             "command": "/opt/ob-hook",
+            "args": [],
             "timeout": 60
           }
         ]
@@ -326,6 +362,7 @@ comments
           {
             "type": "command",
             "command": "/opt/ob-hook",
+            "args": [],
             "timeout": 60
           }
         ]
@@ -400,7 +437,11 @@ comments
         "hooks": [
           {
             "type": "command",
-            "command": "/opt/ob-hook guard --record",
+            "command": "/opt/ob-hook",
+            "args": [
+              "guard",
+              "--record"
+            ],
             "timeout": 30
           }
         ]
@@ -410,7 +451,12 @@ comments
         "hooks": [
           {
             "type": "command",
-            "command": "/opt/ob-hook agent-gate --wait-seconds 600",
+            "command": "/opt/ob-hook",
+            "args": [
+              "agent-gate",
+              "--wait-seconds",
+              "600"
+            ],
             "timeout": 630
           }
         ]
@@ -422,11 +468,15 @@ comments
           {
             "type": "command",
             "command": "/opt/ob-hook",
+            "args": [],
             "timeout": 60
           },
           {
             "type": "command",
-            "command": "/opt/ob-hook inbox-wait",
+            "command": "/opt/ob-hook",
+            "args": [
+              "inbox-wait"
+            ],
             "asyncRewake": true,
             "timeout": 604800
           }
@@ -439,11 +489,15 @@ comments
           {
             "type": "command",
             "command": "/opt/ob-hook",
+            "args": [],
             "timeout": 60
           },
           {
             "type": "command",
-            "command": "/opt/ob-hook inbox-wait",
+            "command": "/opt/ob-hook",
+            "args": [
+              "inbox-wait"
+            ],
             "asyncRewake": true,
             "timeout": 604800
           }
@@ -456,6 +510,7 @@ comments
           {
             "type": "command",
             "command": "/opt/ob-hook",
+            "args": [],
             "timeout": 60
           }
         ]
@@ -467,6 +522,7 @@ comments
           {
             "type": "command",
             "command": "/opt/ob-hook",
+            "args": [],
             "timeout": 60
           }
         ]
@@ -478,6 +534,7 @@ comments
           {
             "type": "command",
             "command": "/opt/ob-hook",
+            "args": [],
             "timeout": 60
           }
         ]
@@ -489,6 +546,7 @@ comments
           {
             "type": "command",
             "command": "/opt/ob-hook",
+            "args": [],
             "timeout": 60
           }
         ]
@@ -500,11 +558,15 @@ comments
           {
             "type": "command",
             "command": "/opt/ob-hook",
+            "args": [],
             "timeout": 60
           },
           {
             "type": "command",
-            "command": "/opt/ob-hook inbox-wait",
+            "command": "/opt/ob-hook",
+            "args": [
+              "inbox-wait"
+            ],
             "asyncRewake": true,
             "timeout": 604800
           }
@@ -517,6 +579,7 @@ comments
           {
             "type": "command",
             "command": "/opt/ob-hook",
+            "args": [],
             "timeout": 60
           }
         ]
@@ -528,6 +591,7 @@ comments
           {
             "type": "command",
             "command": "/opt/ob-hook",
+            "args": [],
             "timeout": 60
           }
         ]
@@ -540,11 +604,16 @@ comments
           {
             "type": "command",
             "command": "/opt/ob-hook",
+            "args": [],
             "timeout": 15
           },
           {
             "type": "command",
-            "command": "/opt/ob-hook inbox-wait --if-none",
+            "command": "/opt/ob-hook",
+            "args": [
+              "inbox-wait",
+              "--if-none"
+            ],
             "asyncRewake": true,
             "timeout": 604800
           }
@@ -558,6 +627,7 @@ comments
           {
             "type": "command",
             "command": "/opt/ob-hook",
+            "args": [],
             "timeout": 15
           }
         ]
@@ -570,6 +640,7 @@ comments
           {
             "type": "command",
             "command": "/opt/ob-hook",
+            "args": [],
             "timeout": 15
           }
         ]
@@ -581,6 +652,7 @@ comments
           {
             "type": "command",
             "command": "/opt/ob-hook",
+            "args": [],
             "timeout": 60
           }
         ]
@@ -592,6 +664,7 @@ comments
           {
             "type": "command",
             "command": "/opt/ob-hook",
+            "args": [],
             "timeout": 60
           }
         ]
@@ -603,6 +676,7 @@ comments
           {
             "type": "command",
             "command": "/opt/ob-hook",
+            "args": [],
             "timeout": 60
           }
         ]
@@ -706,7 +780,7 @@ access to other workspaces and direct branch switching. Do not work around it.
   `overbridge gh diff <n>` (a PR's diff, printed with no age), `overbridge gh linked <n>...`, `overbridge gh prs --head <branch>... | --search <text>`, `overbridge gh search <query>`, `overbridge gh list`. For default-branch CI use the `main_ci` tool, not a run listing through `overbridge gh api`, unless it reports no current read. They read
   the server's shared cache and print the age of each answer. Add `--fresh` before you act on one (right after a push, before a
   merge, when you resolve review threads). Merged PRs and closed issues never change, so they are not read again. If you loop
-  per-item `gh` reads, the guard sends it back with the exact command. It answers a second one within two minutes once. Write issues with `overbridge item create|edit|comment|close|reopen`, PRs with `overbridge gh pr create|edit|ready|merge`.
+  per-item `gh` reads, the guard sends it back with the exact command. It answers a second one within two minutes once. Write issues with `overbridge item create|edit|comment|close|reopen`, PRs with `overbridge gh pr create|edit|ready|merge`. Open a new PR as `overbridge ship prepare` prints `prOpen`: `ready`, else a draft. For `ready-on-green`, put `<!-- ready-on-green -->` in its body.
 - Never wait on CI. Do not use `gh pr checks --watch`, `gh run watch` or poll loop. The guard refuses them. Push, then stop. The watch takes
   every PR this workspace owns (each layer of a stack, each claimed branch) and brings it back when CI fails, a conflict appears or a
   review bot comments. Read the checks once with the `pr_checks` tool when you need them.

@@ -45,6 +45,7 @@ mod node_args;
 mod phase;
 mod plan_page;
 mod pr_act;
+mod pr_arm;
 mod pr_automerge;
 mod pr_body;
 mod pr_checks;
@@ -78,7 +79,7 @@ mod whip_plan;
 mod whoami;
 mod worklist_facts;
 
-pub use artifacts::{Wanted as ArtifactsWanted, artifact_folders, gui_artifacts};
+pub use artifacts::{Wanted as ArtifactsWanted, artifact_folders, artifact_roots, gui_artifacts};
 pub use ci::failed_log;
 pub use decorators_list::decorate_list;
 pub use item::{ItemFacts, ItemNames, NameFault, TrackerWrite, branch_stamp, sync_tracker};

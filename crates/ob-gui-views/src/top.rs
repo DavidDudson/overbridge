@@ -4,7 +4,7 @@
 
 use ob_gui_api::{
     Header, HeaderCard, HeaderChecks, HeaderJob, HeaderLayer, HeaderPr, HeaderRepo, JobState,
-    PrState, Priority, Reviewer,
+    MainCheck, PrState, Priority, Reviewer,
 };
 use ob_proto::gui::{
     ButtonSide, PrStatus, StateCard, StatePending, Top, TopButton, TopItem, TopJob, TopJobState,
@@ -257,6 +257,20 @@ fn header_pr(link: &TopLink, pr: &TopPr) -> HeaderPr {
     }
 }
 
+/// A default-branch check as a job, cleaned as a PR's job is.
+#[must_use]
+pub fn main_job(check: &MainCheck) -> HeaderJob {
+    let job = HeaderJob::from(check);
+
+    HeaderJob {
+        name: plain(&job.name),
+        workflow: plain(&job.workflow),
+        url: openable(&job.url).unwrap_or_default().to_owned(),
+        needs: job.needs.iter().map(|name| plain(name)).collect(),
+        ..job
+    }
+}
+
 /// None for a state this build does not name.
 #[must_use]
 pub fn header_job(job: &TopJob) -> Option<HeaderJob> {
@@ -283,6 +297,8 @@ pub fn header_job(job: &TopJob) -> Option<HeaderJob> {
         started_at: job.started_at,
         completed_at: job.completed_at,
         needs: job.needs.iter().map(|name| plain(name)).collect(),
+        expected_ms: job.expected_ms,
+        tail_ms: job.tail_ms,
     })
 }
 
@@ -520,6 +536,24 @@ mod tests {
             }]
         );
         assert_eq!(got.repos[0].prs[0].title, "feat: x");
+    }
+
+    #[rstest]
+    #[case::web("https://example.test/run", "https://example.test/run")]
+    #[case::file("file:///etc/hosts", "")]
+    #[case::app_scheme("vscode://open", "")]
+    fn a_default_branch_job_opens_only_a_web_url(#[case] url: &str, #[case] want: &str) {
+        let check = MainCheck {
+            name: "test".to_owned(),
+            workflow: None,
+            result: ob_gui_api::CheckResult::Passed,
+            url: Some(url.to_owned()),
+            started_at: None,
+            completed_at: None,
+            needs: Vec::new(),
+        };
+
+        assert_eq!(main_job(&check).url, want);
     }
 
     #[test]

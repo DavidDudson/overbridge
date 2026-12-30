@@ -37,6 +37,23 @@ fn a_checkout_with_no_app_still_says_its_browser_is_off() {
     assert_eq!(off, [("w1".to_owned(), "web".to_owned(), true)]);
 }
 
+#[rstest::rstest]
+#[case("guard: {browser-mcp: true}\n", true)]
+#[case("guard: {browser-mcp: false}\n", false)]
+#[case("", false)]
+fn the_view_says_whether_an_agent_may_drive_the_browser(#[case] config: &str, #[case] drive: bool) {
+    let dir = tempfile::tempdir().expect("tmp");
+    let root = dir.path();
+
+    put(
+        &root.join(".overbridge/state.json"),
+        r#"{"version":1,"workspaces":{}}"#,
+    );
+    put(&root.join("config.yml"), config);
+
+    assert_eq!(read(root).browser_drive, drive);
+}
+
 #[test]
 fn every_checkout_lists_its_apps_and_a_broken_config_says_why() {
     let dir = tempfile::tempdir().expect("tmp");
