@@ -249,10 +249,10 @@ jobs:
         run: nix build .#checks.${{ matrix.system }}.rust-test --print-build-logs
       - if: matrix.leg == 'package'
         run: nix build .#packages.${{ matrix.system }}.default --print-build-logs
-      # `default` only joins these and the window, so it is evaluated here and built on main.
+      # `default` adds the window to `default-cli`, so it is evaluated here and built on main.
       - if: matrix.leg == 'cli'
         run: |
-          nix build --impure .#ob .#obd .#ob-hook .#overbridge .#share --no-link --print-build-logs
+          nix build --impure .#default-cli --no-link --print-build-logs
           nix eval --impure --raw .#default.drvPath
       - if: matrix.leg == 'gui'
         run: nix build --impure .#gui --print-build-logs

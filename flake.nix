@@ -137,6 +137,18 @@
             meta.mainProgram = "ob-gui";
           };
           gui = if r.asset == null then sourceGui else releaseGui;
+          install = extra: pkgs.symlinkJoin {
+            name = "overbridge-${version}";
+            paths = [ self.packages.${s}.overbridge self.packages.${s}.ob self.packages.${s}.obd self.packages.${s}.ob-hook self.packages.${s}.share ] ++ extra;
+            # symlinkJoin links every file of share, and Claude's plugin cache copy drops symlinks, leaving each skill unknown: ship real files.
+            postBuild = ''
+              rm -rf $out/share/overbridge
+              mkdir -p $out/share
+              cp -r ${self.packages.${s}.share}/share/overbridge $out/share/overbridge
+              chmod -R u+w $out/share/overbridge
+            '';
+            meta.mainProgram = "overbridge";
+          };
         in {
         # Release build of the whole Rust workspace.
         rust = r.craneLib.buildPackage (r.common // { inherit (r) cargoArtifacts; doCheck = false; });
@@ -168,18 +180,9 @@
         '';
         inherit gui;
         # What `overbridge`, `ob`, `obd`, `ob-hook` and `ob-gui` install together, so each finds the others on `PATH`.
-        default = pkgs.symlinkJoin {
-          name = "overbridge-${version}";
-          paths = [ self.packages.${s}.overbridge self.packages.${s}.ob self.packages.${s}.obd self.packages.${s}.ob-hook self.packages.${s}.share gui ];
-          # symlinkJoin links every file of share, and Claude's plugin cache copy drops symlinks, leaving each skill unknown: ship real files.
-          postBuild = ''
-            rm -rf $out/share/overbridge
-            mkdir -p $out/share
-            cp -r ${self.packages.${s}.share}/share/overbridge $out/share/overbridge
-            chmod -R u+w $out/share/overbridge
-          '';
-          meta.mainProgram = "overbridge";
-        };
+        default = install [ gui ];
+        # `default` without the window, so a pull request runs the join where the CLI is built.
+        default-cli = install [ ];
       });
 
       homeManagerModules.default = import ./nix/home-manager.nix self;
