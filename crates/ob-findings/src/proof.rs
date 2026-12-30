@@ -46,11 +46,25 @@ pub(crate) fn in_body(body: &str) -> Option<String> {
             .then(|| rest.trim_start_matches('*').trim())
     })?;
     let said = std::iter::once(first)
-        .chain(rows.take_while(|row| !row.is_empty()))
+        .chain(
+            rows.skip_while(|row| first.is_empty() && row.is_empty())
+                .take_while(|row| !row.is_empty()),
+        )
         .collect::<Vec<_>>()
         .join("\n");
 
     stored(&said)
+}
+
+/// `of`, unless the text shown beside it already has the paragraph.
+pub(crate) fn beside(record: &Object, said: &str) -> Option<String> {
+    of(record).filter(|_| in_body(said).is_none())
+}
+
+/// A finding's detail without the unproven mark, which stays off GitHub.
+#[must_use]
+pub fn without_mark(detail: &str) -> &str {
+    detail.strip_suffix(UNPROVEN).map_or(detail, str::trim_end)
 }
 
 /// The line a listing shows: the proof, or the unproven mark on a bug without one.
@@ -92,7 +106,9 @@ pub(crate) fn unproven(record: &Object) -> bool {
 mod tests {
     use pretty_assertions::assert_eq;
 
-    use super::{in_body, line};
+    use serde_json::json;
+
+    use super::{beside, in_body, line, without_mark};
 
     #[test]
     fn a_listing_shows_the_proof_or_marks_a_bug() {
@@ -116,6 +132,27 @@ mod tests {
     }
 
     #[test]
+    fn a_proof_already_shown_is_not_added_again() {
+        let record = json!({"proof": "click Save"});
+        let record = record.as_object().expect("object");
+
+        assert_eq!(beside(record, "Broken.\n\nProof: click Save"), None);
+        assert_eq!(
+            beside(record, "Broken.").as_deref(),
+            Some("Proof: click Save")
+        );
+    }
+
+    #[test]
+    fn a_posted_comment_drops_the_unproven_mark() {
+        assert_eq!(
+            without_mark("Broken.\n\nUnproven: no trigger steps"),
+            "Broken."
+        );
+        assert_eq!(without_mark("Broken."), "Broken.");
+    }
+
+    #[test]
     fn a_comment_gives_its_proof_paragraph() {
         let table = [
             (
@@ -124,6 +161,10 @@ mod tests {
             ),
             ("**Proof:** click Save", Some("click Save")),
             ("**Proof**: click Save", Some("click Save")),
+            (
+                "**Proof:**\n\n1. Save\n2. Lost\n\nFix.",
+                Some("1. Save\n2. Lost"),
+            ),
             ("No proof here: none", None),
             ("Proof:", None),
         ];

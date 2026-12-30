@@ -88,7 +88,7 @@ fn item(found: &Resolved) -> Option<Item> {
             .unwrap_or_default(),
         summary: shown("summary"),
         detail: std::iter::once(shown("recommendation"))
-            .chain(proof::of(record))
+            .chain(proof::beside(record, &shown("recommendation")))
             .filter(|part| !part.is_empty())
             .collect::<Vec<_>>()
             .join("\n\n"),

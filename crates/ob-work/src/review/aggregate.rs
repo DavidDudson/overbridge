@@ -181,7 +181,9 @@ pub(super) struct Kept {
 impl Kept {
     /// Another reviewer raised it too: named once, its proof kept.
     fn said_again(&mut self, name: &str, finding: &Finding) {
-        self.finding = self.finding.clone().proved_by(finding);
+        if same_problem(&self.finding, finding) {
+            self.finding = self.finding.clone().proved_by(finding);
+        }
 
         if !self.reviewers.iter().any(|reviewer| reviewer == name) {
             self.reviewers.push(name.to_owned());

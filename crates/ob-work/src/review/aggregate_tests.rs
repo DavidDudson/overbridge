@@ -9,6 +9,7 @@ use ob_cli::Env;
 
 use super::aggregate::{Input, Output, Plan, aggregate, similar_text};
 use super::aggregate_out::to_value;
+use super::aggregate_run::full_of;
 use super::locale;
 use super::run_as;
 use crate::{Exit, Io};
@@ -426,7 +427,18 @@ fn a_dropped_duplicate_leaves_its_proof_with_the_finding_kept() {
     };
     let proved = r#","bug":true,"proof":"Save an empty name; nothing is saved""#;
 
+    let other = Output {
+        file: "code-review.json".to_owned(),
+        text: r#"{"persona":"code-review","findings":[{"severity":"change-requested","category":"correctness","file":"a.rs","line":4,"summary":"Retry ignores status","detail":"d","proof":"Get a 500"}]}"#.to_owned(),
+        mtime_ms: None,
+    };
+
     for (outputs, proof, unproven) in [
+        (
+            vec![output("security", ""), other],
+            Value::Null,
+            serde_json::json!(true),
+        ),
         (
             vec![output("security", ""), output("code-review", proved)],
             serde_json::json!("Save an empty name; nothing is saved"),
@@ -450,5 +462,8 @@ fn a_dropped_duplicate_leaves_its_proof_with_the_finding_kept() {
         assert_eq!(value["findings"].as_array().map(Vec::len), Some(1));
         assert_eq!(value["findings"][0]["proof"], proof);
         assert_eq!(value["findings"][0]["unproven"], unproven);
+
+        let full = full_of(&made)("security", "change-requested", "a.rs", 3).expect("stored");
+        assert_eq!(full.proof, proof.as_str().unwrap_or_default());
     }
 }

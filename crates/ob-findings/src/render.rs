@@ -222,7 +222,12 @@ pub(crate) fn render_finding(found: &Resolved, full: bool) -> String {
         shown(record, "summary"),
     );
 
-    let proved = proof::of(record).map(|said| format!("    {}", said.replace('\n', "\n    ")));
+    let said = if full {
+        proof::beside(record, text(record, "recommendation").unwrap_or_default())
+    } else {
+        proof::of(record)
+    };
+    let proved = said.map(|said| format!("    {}", said.replace('\n', "\n    ")));
 
     if !full {
         return std::iter::once(head)
