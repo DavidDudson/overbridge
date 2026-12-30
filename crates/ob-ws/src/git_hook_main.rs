@@ -4,7 +4,7 @@ use std::path::{Component, Path};
 use std::process::{Command, Stdio};
 use std::time::Duration;
 
-use ob_config::{load_config_file, load_root_layers};
+use ob_config::{load_config_file, load_root_layers, load_root_raw};
 
 use crate::git_env::Env;
 use crate::git_hook::{GitHookHost, GitHookSite, run_git_hook};
@@ -83,9 +83,8 @@ impl GitHookHost for Process {
         refs: &str,
     ) -> Result<(), String> {
         let [name, url] = remote;
-        let config = load_root_layers(&self.root.join("config.yml"))
-            .map(|layers| layers.to_json().clone())
-            .map_err(|error| error.to_string());
+        let config =
+            load_root_raw(&self.root.join("config.yml")).map_err(|error| error.to_string());
 
         ob_private::gate::here(&self.root, config, |gate| {
             ob_private::push::check(gate, name, url, refs, &|args| self.git(env, top, args))

@@ -86,9 +86,8 @@ pub(crate) fn refusal(input: &hook::Input, ctx: &Ctx) -> Option<String> {
     if sent.is_empty() {
         return None;
     }
-    let config = ob_config::load_root_layers(&ctx.root.join("config.yml"))
-        .map(|layers| layers.to_json().clone())
-        .map_err(|error| error.to_string());
+    let config =
+        ob_config::load_root_raw(&ctx.root.join("config.yml")).map_err(|error| error.to_string());
 
     gate::here(&ctx.root, config, |gate| judge(gate, &sent))
         .err()
@@ -331,6 +330,26 @@ mod tests {
     #[case::push("git push origin x", None)]
     fn an_agent_cannot_get_round_the_gate(#[case] line: &str, #[case] reason: Option<&str>) {
         assert_eq!(bypass(line), reason);
+    }
+
+    #[test]
+    fn a_term_from_the_root_config_is_refused() {
+        let root = tempfile::tempdir().unwrap();
+        std::fs::write(
+            root.path().join("config.yml"),
+            "private:\n  terms: [examplecorp]\n",
+        )
+        .unwrap();
+        let input = serde_json::from_value(json!({
+            "hook_event_name": "PreToolUse",
+            "tool_name": "mcp__claude-in-chrome__form_input",
+            "tool_input": { "value": "notes for examplecorp" },
+        }))
+        .unwrap();
+
+        let got = refusal(&input, &ctx(root.path()));
+
+        assert!(got.is_some_and(|why| why.contains("examplecorp")));
     }
 
     #[rstest::rstest]

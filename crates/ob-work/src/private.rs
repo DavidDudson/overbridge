@@ -10,9 +10,7 @@ fn run(root: &Path, check: impl FnOnce(&Gate<'_>) -> Result<(), Refusal>) -> Res
     if !ob_proc::next_major() {
         return Ok(());
     }
-    let config = ob_config::load_root_layers(&root.join("config.yml"))
-        .map(|layers| layers.to_json().clone())
-        .map_err(|why| why.to_string());
+    let config = ob_config::load_root_raw(&root.join("config.yml")).map_err(|why| why.to_string());
 
     gate::here(root, config, check).map_err(|why| why.to_string())
 }
