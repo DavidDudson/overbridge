@@ -45,6 +45,7 @@ fn card(this: &Shell, entry: ArmadaEntry, cx: &Context<'_, Shell>) -> AnyElement
         || plate_of(entry.standing),
         |head| armadas::worst(head, workspaces.cards()),
     );
+    let plate_ink = head.and_then(|head| armadas::worst_ink(head, workspaces.cards()));
     let name = SharedString::from(entry.name.clone());
     let body = div()
         .flex()
@@ -71,7 +72,7 @@ fn card(this: &Shell, entry: ArmadaEntry, cx: &Context<'_, Shell>) -> AnyElement
                 .text_color(ink(theme, word.token))
                 .child(word.text)
         }));
-    let face = review_sidebar::card_face(theme, plate, (0.0, entry.selected), body);
+    let face = review_sidebar::card_face(theme, (plate, plate_ink), (0.0, entry.selected), body);
     if !entry.readable {
         return face.flex_none().into_any_element();
     }

@@ -263,7 +263,7 @@ fn ringed(this: &Shell, card: &PrCard, (keyboard, list_keyboard): (bool, bool)) 
 /// A sidebar card: its plate, then what it says.
 pub(super) fn card_face(
     theme: &Theme,
-    plate: PlateState,
+    (plate, plate_ink): (PlateState, Option<Token>),
     (indent, selected): (f32, bool),
     body: gpui::Div,
 ) -> gpui::Div {
@@ -291,7 +291,7 @@ pub(super) fn card_face(
                 .flex_none()
                 .items_center()
                 .min_w(px(f32::from(size::CARD_LEAD)))
-                .child(StatePlate::new(theme, plate)),
+                .child(StatePlate::new(theme, plate).recolored(theme, plate_ink)),
         )
         .child(body)
 }
@@ -352,7 +352,8 @@ fn pr_card(
                 .iter()
                 .map(|row| lines_view::bare(row, theme).typeset(text::CAPTION)),
         );
-    let face = card_face(theme, plate, (indent, selected), body).clickable_unless(selected, theme);
+    let face =
+        card_face(theme, (plate, None), (indent, selected), body).clickable_unless(selected, theme);
     let url = card.url.clone();
     let row = div()
         .id(SharedString::from(format!("pr-{}", card.url)))
