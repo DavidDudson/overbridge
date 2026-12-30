@@ -642,7 +642,9 @@ fn scope_check(
         max,
         (!full_allowed).then_some(full_suite.as_slice()),
         &inherited,
-        lint::changed_only(config, ob_proc::next_major()),
+        // `--changed` plans `nx run` only for a lint target that is not ESLint
+        !(full_allowed && matches!(argv, [nx, run, ..] if nx == "nx" && run == "run"))
+            && lint::changed_only(config, ob_proc::next_major()),
     ) else {
         return Ok(());
     };

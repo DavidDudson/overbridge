@@ -476,6 +476,14 @@ fn skip_cache_env<Source: BuildHasher>(
     Some(own.unwrap_or_else(|| format!("{effective} in the environment")))
 }
 
+/// Whether every program `argv` runs, wrappers unwrapped, is a whole-project lint.
+#[must_use]
+pub fn is_only_lint(argv: &[String]) -> bool {
+    let calls = invocations(argv, 0);
+
+    !calls.is_empty() && calls.iter().all(|call| lint_call_refusal(call).is_some())
+}
+
 /// The subcommand of a `cargo` call, past any `+toolchain` and global flags.
 fn cargo_subcommand(args: &[String]) -> Option<&str> {
     args.iter()

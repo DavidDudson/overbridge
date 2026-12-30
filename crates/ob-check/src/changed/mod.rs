@@ -774,10 +774,15 @@ fn lint_changed(plan: &ChangedPlan, lint: &ChangedLint, deps: &dyn Deps) -> i32 
             ),
         );
     }
-    if groups.is_empty() && !orphans.is_empty() {
-        return 1;
-    }
-    if groups.is_empty() {
+    let others = match other_linters(plan, deps) {
+        Ok(others) => others,
+        Err(code) => return code,
+    };
+
+    if groups.is_empty() && others.is_empty() {
+        if !orphans.is_empty() {
+            return 1;
+        }
         say(
             deps,
             &format!(
@@ -810,6 +815,7 @@ fn lint_changed(plan: &ChangedPlan, lint: &ChangedLint, deps: &dyn Deps) -> i32 
                 kind: StepKind::FullTarget,
             }
         })
+        .chain(others)
         .collect();
     let ran = run_steps(&plan.repo, &plan.base, &steps, deps);
 
@@ -823,13 +829,71 @@ fn lint_changed(plan: &ChangedPlan, lint: &ChangedLint, deps: &dyn Deps) -> i32 
     }
 }
 
-/// A failure beats a queued run, and a queued run beats a pass.
-const fn worst(first: i32, second: i32) -> i32 {
-    match (first, second) {
-        (0, other) => other,
-        (75, other) if other != 0 => other,
-        (kept, _) => kept,
+/// The changed Nx projects whose `lint` target is not `ESLint`, so it still runs.
+fn other_linters(plan: &ChangedPlan, deps: &dyn Deps) -> Result<Vec<Step>, i32> {
+    if !plan.nx {
+        return Ok(Vec::new());
     }
+    let listing = [
+        "nx",
+        "show",
+        "projects",
+        "--affected",
+        &format!("--base={}", plan.base),
+        "--withTarget=lint",
+        "--json",
+    ]
+    .map(str::to_owned);
+    let listed = deps.step(&listing, StepKind::List);
+    let Some(projects) = (listed.code == 0)
+        .then(|| parse_project_list(&listed.output))
+        .flatten()
+    else {
+        say(
+            deps,
+            &format!(
+                "could not list the projects with a lint target (exit {}). Lint did not run",
+                listed.code
+            ),
+        );
+
+        return Err(listed.code.max(1));
+    };
+
+    Ok(projects
+        .into_iter()
+        .filter(|project| {
+            let show = ["nx", "show", "project", project, "--json"].map(str::to_owned);
+
+            !lint::runs_eslint(&deps.step(&show, StepKind::List).output)
+        })
+        .map(|project| {
+            let words = ["nx".to_owned(), "run".to_owned(), format!("{project}:lint")];
+
+            Step {
+                command: shell_join(&words),
+                project,
+                target: LINT_TARGET.to_owned(),
+                kind: StepKind::FullTarget,
+            }
+        })
+        .collect())
+}
+
+/// A time limit beats a stall, then any failure, a queued run and a pass, as in one summary.
+fn worst(first: i32, second: i32) -> i32 {
+    let rank = |code: &i32| match code {
+        124 => 4,
+        137 => 3,
+        0 => 0,
+        75 => 1,
+        _ => 2,
+    };
+
+    [second, first]
+        .into_iter()
+        .max_by_key(rank)
+        .unwrap_or(first)
 }
 
 /// Run everything the branch changed and print the summary. Returns the exit code: non-zero when anything failed or could not run.

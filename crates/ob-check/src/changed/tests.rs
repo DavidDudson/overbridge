@@ -414,3 +414,39 @@ fn changed_only_lint_alone_sets_the_exit_code(
 
     assert_eq!(check_changed(&plan, &script), want);
 }
+
+#[test]
+fn an_nx_lint_target_that_is_not_eslint_still_runs_and_its_time_limit_wins() {
+    let plan = ChangedPlan {
+        repo: "app".to_owned(),
+        base: "origin/main".to_owned(),
+        targets: vec!["lint".to_owned()],
+        nx: true,
+        commands: BTreeMap::new(),
+        split: None,
+        test_args: None,
+        cargo: BTreeMap::new(),
+        changed: None,
+        reach: Vec::new(),
+        full_suite: Vec::new(),
+        per_package: false,
+        lint: Some(ChangedLint {
+            script: "/tmp/eslint-changed.mjs".to_owned(),
+            root: "/repo".to_owned(),
+            groups: Some((Vec::new(), vec!["src/a.ts".to_owned()])),
+        }),
+    };
+    let script = Script {
+        steps: vec![
+            json!({ "code": 0, "output": r#"["web","core"]"# }),
+            json!({ "code": 0, "output": r#"{"targets":{"lint":{"executor":"@nx/eslint:lint"}}}"# }),
+            json!({ "code": 0, "output": r#"{"targets":{"lint":{"executor":"@monodon/rust:lint"}}}"# }),
+            json!({ "code": 124, "output": "" }),
+        ],
+        next: Cell::new(0),
+        calls: RefCell::new(Vec::new()),
+        logs: RefCell::new(Vec::new()),
+    };
+
+    assert_eq!(check_changed(&plan, &script), 124);
+}
