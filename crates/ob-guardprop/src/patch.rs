@@ -121,10 +121,20 @@ fn scratch() -> Result<TempDir, Failure> {
         .map_err(|err| Failure::unfinished(err.to_string()))
 }
 
-/// Only a judgement on the patch is final: exit 1, or the 128 of a corrupt patch. Any other exit
-/// may be git failing around it, such as on a full disk.
-fn refusal(code: Option<i32>, why: String) -> Failure {
-    if code == Some(1) || why.contains("corrupt patch") {
+/// What git says, with exit 128, about a patch it cannot read.
+const MALFORMED: [&str; 3] = [
+    "corrupt patch",
+    "No valid patches",
+    "patch fragment without header",
+];
+
+/// Only a judgement on the patch is final: exit 1, or a malformed patch. Any other exit may be git
+/// failing around it, such as on a full disk.
+fn refusal(code: Option<i32>, stderr: &[u8]) -> Failure {
+    let said = String::from_utf8_lossy(stderr);
+    let why = first_line(stderr);
+
+    if code == Some(1) || MALFORMED.iter().any(|message| said.contains(message)) {
         Failure::new(why)
     } else {
         Failure::unfinished(why)
@@ -158,7 +168,7 @@ fn apply(current: &str, patch: &str) -> Result<String, Failure> {
     )?;
 
     if !run.status.success() {
-        return Err(refusal(run.status.code(), first_line(&run.stderr)));
+        return Err(refusal(run.status.code(), &run.stderr));
     }
 
     fs::read_to_string(dir.path().join(CONFIG_NAME))
@@ -250,6 +260,12 @@ mod tests {
     #[rstest]
     #[case::does_not_apply(Some(1), "error: patch failed: config.yml:1", false)]
     #[case::corrupt(Some(128), "error: corrupt patch at line 4", false)]
+    #[case::empty(Some(128), "error: No valid patches in input", false)]
+    #[case::headless(
+        Some(128),
+        "warning: recount\nerror: patch fragment without header",
+        false
+    )]
     #[case::fatal(
         Some(128),
         "fatal: unable to write file: No space left on device",
@@ -261,6 +277,6 @@ mod tests {
         #[case] why: &str,
         #[case] unfinished: bool,
     ) {
-        assert_eq!(refusal(code, why.to_owned()).unfinished, unfinished);
+        assert_eq!(refusal(code, why.as_bytes()).unfinished, unfinished);
     }
 }
