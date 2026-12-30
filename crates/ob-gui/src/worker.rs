@@ -135,7 +135,11 @@ fn startup(ws: Option<&str>) -> Vec<ViewKey> {
     keys.push(ViewKey::Bindings);
     match ws {
         // a docked panel may be up from the saved layout
-        Some(ws) => keys.extend([ViewKey::Tasks(ws.to_owned()), ViewKey::Inbox(ws.to_owned())]),
+        Some(ws) => keys.extend([
+            ViewKey::Tasks(ws.to_owned()),
+            ViewKey::Inbox(ws.to_owned()),
+            ViewKey::Feedback(ws.to_owned()),
+        ]),
         None => keys.extend([ViewKey::Checks, ViewKey::Worklist]),
     }
 

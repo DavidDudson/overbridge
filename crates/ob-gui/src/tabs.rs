@@ -349,7 +349,9 @@ impl Tabs {
             | ViewKey::Artifact(..)
             | ViewKey::Thread => true,
             // the open popover asks for these itself
-            ViewKey::Tasks(_) | ViewKey::Inbox(_) | ViewKey::WsChecks(_) => false,
+            ViewKey::Tasks(_) | ViewKey::Inbox(_) | ViewKey::Feedback(_) | ViewKey::WsChecks(_) => {
+                false
+            }
         }
     }
 
@@ -443,6 +445,7 @@ impl Tabs {
             | ViewKey::DiffPanel(_)
             | ViewKey::Tasks(_)
             | ViewKey::Inbox(_)
+            | ViewKey::Feedback(_)
             | ViewKey::WsChecks(_)
             | ViewKey::Artifacts(_)
             | ViewKey::Artifact(..)

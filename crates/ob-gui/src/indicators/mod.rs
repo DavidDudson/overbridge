@@ -1,11 +1,13 @@
-//! The inbox, task and acceptance criteria indicators: what each shows, and what its popover lists.
+//! The inbox, task, acceptance criteria and review feedback indicators: what each shows, and what its popover lists.
 
-use ob_gui_api::control_ids::{ControlId, WORKSPACE_CRITERIA, WORKSPACE_INBOX, WORKSPACE_TASKS};
+use ob_gui_api::control_ids::{
+    ControlId, WORKSPACE_CRITERIA, WORKSPACE_FEEDBACK, WORKSPACE_INBOX, WORKSPACE_TASKS,
+};
 use ob_gui_api::{Face, Tallies, Token};
 use ob_gui_views::{FetchError, ViewKey};
-use ob_proto::gui::{Inbox, TaskLeft, TaskStatus};
+use ob_proto::gui::{Feedback, FeedbackState, Inbox, TaskLeft, TaskStatus};
 
-use crate::lucide::Lucide;
+use crate::state_glyph::Glyph;
 
 pub(crate) const NOTHING: &str = "Nothing has been sent to this agent.";
 
@@ -14,24 +16,27 @@ pub(crate) enum Kind {
     Inbox,
     Tasks,
     Criteria,
+    Feedback,
 }
 
 impl Kind {
-    pub(crate) const ALL: [Self; 3] = [Self::Inbox, Self::Tasks, Self::Criteria];
+    pub(crate) const ALL: [Self; 4] = [Self::Inbox, Self::Tasks, Self::Criteria, Self::Feedback];
 
     pub(crate) const fn control(self) -> ControlId {
         match self {
             Self::Inbox => WORKSPACE_INBOX,
             Self::Tasks => WORKSPACE_TASKS,
             Self::Criteria => WORKSPACE_CRITERIA,
+            Self::Feedback => WORKSPACE_FEEDBACK,
         }
     }
 
-    pub(crate) const fn icon(self) -> Lucide {
+    pub(crate) const fn glyph(self) -> Glyph {
         match self {
-            Self::Inbox => Lucide::Inbox,
-            Self::Tasks => Lucide::ListChecks,
-            Self::Criteria => Lucide::Target,
+            Self::Inbox => Glyph::SignalFlag,
+            Self::Tasks => Glyph::Logbook,
+            Self::Criteria => Glyph::Caliper,
+            Self::Feedback => Glyph::ShipBell,
         }
     }
 
@@ -40,6 +45,7 @@ impl Kind {
             Self::Inbox => "Inbox",
             Self::Tasks => "Tasks",
             Self::Criteria => "Acceptance criteria",
+            Self::Feedback => "Review feedback",
         }
     }
 }
@@ -51,16 +57,18 @@ pub(crate) enum Mark {
     Open,
     Blocked,
     Stuck,
+    Failed,
     Done,
 }
 
 impl Mark {
-    pub(crate) const fn shape(self) -> Option<Lucide> {
+    pub(crate) const fn shape(self) -> Option<Glyph> {
         match self {
             Self::Nothing | Self::Open => None,
-            Self::Blocked => Some(Lucide::Hourglass),
-            Self::Stuck => Some(Lucide::OctagonAlert),
-            Self::Done => Some(Lucide::Check),
+            Self::Blocked => Some(Glyph::Crew),
+            Self::Stuck => Some(Glyph::Anchor),
+            Self::Failed => Some(Glyph::Gear),
+            Self::Done => Some(Glyph::Crate),
         }
     }
 
@@ -69,7 +77,7 @@ impl Mark {
             Self::Nothing => Token::InkMuted,
             Self::Open => Token::InkBright,
             Self::Blocked => Token::StatusAttention,
-            Self::Stuck => Token::StatusFailed,
+            Self::Stuck | Self::Failed => Token::StatusFailed,
             Self::Done => Token::StatusDone,
         }
     }
@@ -83,13 +91,15 @@ pub(crate) struct Indicator {
     pub(crate) count: u64,
 }
 
-pub(crate) fn indicators(face: &Face) -> [Indicator; 3] {
+pub(crate) fn indicators(face: &Face) -> [Indicator; 4] {
     let Tallies {
         inbox_stuck,
         left,
         blocked,
         acs_open,
         acs_settled,
+        feedback_open,
+        feedback_settled,
     } = face.tallies;
     let inbox = match (inbox_stuck, face.inbox) {
         (1.., unread) => (Mark::Stuck, unread),
@@ -103,18 +113,22 @@ pub(crate) fn indicators(face: &Face) -> [Indicator; 3] {
         (0, 0) if listed => (Mark::Done, 0),
         (0, 0) => (Mark::Nothing, 0),
     };
-    let criteria = match (acs_open, acs_settled) {
-        (1.., _) => (Mark::Open, acs_open),
+    let decided = |open, settled| match (open, settled) {
+        (1.., _) => (Mark::Open, open),
         (0, 1..) => (Mark::Done, 0),
         (0, 0) => (Mark::Nothing, 0),
     };
-    let [first, second, third] = Kind::ALL;
+    let criteria = decided(acs_open, acs_settled);
+    let feedback = decided(feedback_open, feedback_settled);
+    let [first, second, third, fourth] = Kind::ALL;
 
-    [(first, inbox), (second, tasks), (third, criteria)].map(|(kind, (mark, count))| Indicator {
-        kind,
-        mark,
-        count,
-    })
+    [
+        (first, inbox),
+        (second, tasks),
+        (third, criteria),
+        (fourth, feedback),
+    ]
+    .map(|(kind, (mark, count))| Indicator { kind, mark, count })
 }
 
 /// What the open popover last read for one workspace.
@@ -122,6 +136,7 @@ pub(crate) fn indicators(face: &Face) -> [Indicator; 3] {
 pub(crate) struct Held {
     pub(crate) tasks: Option<Result<TaskStatus, String>>,
     pub(crate) inbox: Option<Result<Inbox, String>>,
+    pub(crate) feedback: Option<Result<Feedback, String>>,
 }
 
 /// What the popovers of one workspace have read.
@@ -153,6 +168,7 @@ impl Watch {
         match kind {
             Kind::Inbox => ViewKey::Inbox(self.ws.clone()),
             Kind::Tasks | Kind::Criteria => ViewKey::Tasks(self.ws.clone()),
+            Kind::Feedback => ViewKey::Feedback(self.ws.clone()),
         }
     }
 
@@ -160,14 +176,18 @@ impl Watch {
     pub(crate) fn read(&mut self, key: &ViewKey, body: &Result<String, FetchError>) -> bool {
         let inbox = matches!(key, ViewKey::Inbox(ws) if *ws == self.ws);
         let tasks = matches!(key, ViewKey::Tasks(ws) if *ws == self.ws);
+        let feedback = matches!(key, ViewKey::Feedback(ws) if *ws == self.ws);
         if inbox {
             self.held.inbox = Some(parsed(body));
+        }
+        if feedback {
+            self.held.feedback = Some(parsed(body));
         }
         if tasks {
             self.held.tasks = Some(parsed(body));
         }
 
-        inbox || tasks
+        inbox || tasks || feedback
     }
 }
 
@@ -281,7 +301,7 @@ pub(crate) fn waits_on(status: &TaskStatus, ids: &[u64]) -> Option<String> {
 
 fn left_line(status: &TaskStatus, task: &TaskLeft) -> Line {
     let (mark, state) = match (task.failed, task.started) {
-        (true, _) => (Mark::Stuck, Some("failed".to_owned())),
+        (true, _) => (Mark::Failed, Some("failed".to_owned())),
         (false, true) => (Mark::Open, Some("in progress".to_owned())),
         (false, false) => (Mark::Open, None),
     };
@@ -342,6 +362,26 @@ fn criteria_body(status: &TaskStatus) -> Body {
     )
 }
 
+fn feedback_body(feedback: &Feedback) -> Body {
+    let run = |state, mark| {
+        feedback
+            .items
+            .iter()
+            .filter(|item| item.state == state)
+            .map(|item| noted(mark, &item.summary, Some(&item.file)))
+            .collect()
+    };
+
+    listed(
+        vec![
+            ("Open", run(FeedbackState::Open, Mark::Open)),
+            ("Skipped", run(FeedbackState::Skipped, Mark::Blocked)),
+            ("Fixed", run(FeedbackState::Fixed, Mark::Done)),
+        ],
+        crate::feedback_panel::NOTHING,
+    )
+}
+
 pub(crate) fn body(kind: Kind, held: &Held) -> Body {
     fn of<T>(read: Option<&Result<T, String>>, draw: fn(&T) -> Body) -> Body {
         match read {
@@ -355,6 +395,7 @@ pub(crate) fn body(kind: Kind, held: &Held) -> Body {
         Kind::Inbox => of(held.inbox.as_ref(), inbox_body),
         Kind::Tasks => of(held.tasks.as_ref(), task_body),
         Kind::Criteria => of(held.tasks.as_ref(), criteria_body),
+        Kind::Feedback => of(held.feedback.as_ref(), feedback_body),
     }
 }
 

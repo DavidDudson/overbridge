@@ -12,8 +12,8 @@ use ob_fs::outcome::EndStep;
 use ob_ids::GithubRepo;
 use ob_proto::agent::TurnSummary;
 use ob_proto::gui::{
-    BrowserCard, CheckKind, Component, Components, ContextUse, Figure, RequestRow, RequestScript,
-    SidebarDecorator, StateCheck,
+    BrowserCard, CheckKind, Component, Components, ContextUse, FeedbackCounts, Figure, RequestRow,
+    RequestScript, SidebarDecorator, StateCheck,
 };
 use ob_request::{Kind, Record, Status, Store, shown};
 use ob_section::Section as _;
@@ -24,8 +24,8 @@ use serde_json::{Map, Value, json};
 use crate::hold::Holds;
 use crate::sidebar::{self, AgentIn, AgentInput, CheckIn, StateIn, TopIn};
 use crate::{
-    armada_summary, armadas, automation, caches, components, departures, facts, find, finished,
-    held, inbox, progress, proposals, prs, reading, releases, repos, requests, script,
+    armada_summary, armadas, automation, caches, components, departures, facts, feedback, find,
+    finished, held, inbox, progress, proposals, prs, reading, releases, repos, requests, script,
     state as card, steps, tasks, top, turns, worklist,
 };
 use ob_state::{Gauge, gauge_of};
@@ -1166,6 +1166,19 @@ fn tasks_view(meta: &Path, ws: String) -> Result<Value, ViewError> {
     model(&tasks::tasks(&tasks::Input { ws, tasks }))
 }
 
+fn feedback_view(meta: &Path, ws: String) -> Result<Value, ViewError> {
+    let state = state(meta)?;
+    let repos = state
+        .get("workspaces")
+        .and_then(|all| all.get(&ws)?.get("repos")?.as_object())
+        .into_iter()
+        .flat_map(|repos| repos.keys().cloned())
+        .collect();
+    let records = ob_findings::feedback::records(meta, &ws);
+
+    model(&feedback::feedback(feedback::Input { ws, repos, records }))
+}
+
 /// A stored key as its wire name.
 fn named<T: serde::de::DeserializeOwned>(key: String) -> Option<T> {
     serde_json::from_value(Value::String(key)).ok()
@@ -1205,6 +1218,17 @@ fn waited(checks: &[ob_state::CheckFacts]) -> Vec<String> {
         .iter()
         .filter(|check| check.status != "failed")
         .filter_map(|check| check.group.clone())
+        .collect()
+}
+
+fn feedback_counts(meta: &Path, names: &[String]) -> BTreeMap<String, FeedbackCounts> {
+    names
+        .iter()
+        .filter_map(|ws| {
+            let records = ob_findings::feedback::records(meta, ws);
+
+            feedback::counts(&records).map(|counts| (ws.clone(), counts))
+        })
         .collect()
 }
 
@@ -1291,6 +1315,7 @@ fn sidebar_view(
         checks: draw.prs().to_vec(),
         inbox,
         stuck,
+        feedback: feedback_counts(meta, &names),
         marks,
         holds,
         armadas,
@@ -1634,6 +1659,7 @@ pub fn view_with(
         }
         ("tasks", _) => tasks_view(meta, for_ws()?),
         ("inbox", _) => inbox_view(meta, for_ws()?, probe.now_ms),
+        ("feedback", _) => feedback_view(meta, for_ws()?),
         ("held", _) => held_view(meta, for_ws()?, settings.lists.get("reviews")),
         ("requests", None) => requests_view(meta, probe.now_ms),
         ("milestones", None) => model(&crate::milestones::milestones(

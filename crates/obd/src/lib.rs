@@ -66,6 +66,7 @@ pub mod session_run;
 pub mod settings_run;
 pub mod silence_run;
 mod spawn_run;
+pub mod spawns_run;
 pub mod stage_notes;
 pub mod top_store;
 mod tracker_run;

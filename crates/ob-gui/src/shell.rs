@@ -182,6 +182,8 @@ mod chords_host;
 mod diff_header;
 #[path = "docked_host.rs"]
 mod docked_host;
+#[path = "feedback_host.rs"]
+mod feedback_host;
 #[path = "findings_host.rs"]
 mod findings_host;
 #[path = "focus_host.rs"]
@@ -288,6 +290,13 @@ fn show_loaded(
             .update(cx, |shell, cx| shell.follow_loaded(name, loaded, cx))
             .is_ok()
     })
+}
+
+fn theme_task(
+    changes: Option<async_channel::Receiver<Theme>>,
+    cx: &Context<'_, Shell>,
+) -> Option<Task<()>> {
+    changes.map(|changes| watch_themes(changes, cx))
 }
 
 fn watch_themes(changes: async_channel::Receiver<Theme>, cx: &Context<'_, Shell>) -> Task<()> {
@@ -532,6 +541,7 @@ pub(crate) struct Shell {
     diff_column: DiffColumn,
     docked: docked_host::DockedReads,
     inbox: inbox_host::InboxHost,
+    feedback: feedback_host::FeedbackHost,
     drawers: Drawers,
     more: MoreHost,
     over: DiffOver,
@@ -649,9 +659,7 @@ impl Shell {
             shortcuts_scroll: ScrollHandle::new(),
             perf_widgets: perf_view::Widgets::new(Self::perf_filter_field(window, cx)),
             shortcuts_by_key: false,
-            _theme_task: launch
-                .theme_changes
-                .map(|changes| watch_themes(changes, cx)),
+            _theme_task: theme_task(launch.theme_changes, cx),
             requests,
             proposals: ProposalsHost::new(root.clone(), daemon.clone(), under_agent()),
             panel: PanelScroll::default(),
@@ -683,6 +691,7 @@ impl Shell {
             over: DiffOver::default(),
             docked: docked_host::DockedReads::default(),
             inbox: inbox_host::InboxHost::default(),
+            feedback: feedback_host::FeedbackHost::default(),
             window: window.window_handle(),
             edit_request: None,
             diff_error: None,
@@ -3660,7 +3669,11 @@ impl Shell {
         let Some(event) = self.on_column_read(event, cx) else {
             return;
         };
-        if let Event::Read(key @ (ViewKey::Tasks(_) | ViewKey::Inbox(_)), body) = event {
+        if let Event::Read(
+            key @ (ViewKey::Tasks(_) | ViewKey::Inbox(_) | ViewKey::Feedback(_)),
+            body,
+        ) = event
+        {
             self.tab_read(&key, body, cx);
             return;
         }
@@ -7558,6 +7571,7 @@ impl Render for Shell {
         artifacts_host::sync(self, cx);
         findings_host::sync(self, cx);
         inbox_host::sync(self, cx);
+        feedback_host::sync(self, cx);
         // a browser in its own window is synced by that window
         if !popout_host::out(self, popout_host::Panel::Browser) {
             browser_host::sync(self, window, cx);

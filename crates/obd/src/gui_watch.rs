@@ -12,7 +12,7 @@ use std::time::{Duration, Instant};
 use crate::artifact_watch;
 
 /// The folders watched, relative to the meta dir (`""` is the meta dir itself).
-const WATCHED_DIRS: [&str; 22] = [
+const WATCHED_DIRS: [&str; 23] = [
     "",
     "agent",
     "armada",
@@ -20,6 +20,7 @@ const WATCHED_DIRS: [&str; 22] = [
     "holders",
     "context",
     "diff-panel",
+    "findings",
     "check-queue",
     "history",
     "inbox",
@@ -212,6 +213,9 @@ fn view_keys(dir: &str, name: &str) -> Vec<String> {
         }
         "inbox" => agent_workspace(name).map_or_else(Vec::new, |ws| {
             vec!["sidebar".to_owned(), format!("inbox:{ws}")]
+        }),
+        "findings" => name.strip_suffix(".jsonl").map_or_else(Vec::new, |ws| {
+            vec!["sidebar".to_owned(), format!("feedback:{ws}")]
         }),
         "outcomes" => agent_workspace(name).map_or_else(Vec::new, finished_keys),
         "propose" => agent_workspace(name).map_or_else(Vec::new, proposal_keys),
@@ -792,6 +796,8 @@ mod tests {
     #[case("context", "ws1.json", &[])]
     #[case("inbox", "ws1.json", &["sidebar", "inbox:ws1"])]
     #[case("inbox", "ws1.json.tmp", &[])]
+    #[case("findings", "ws1.jsonl", &["sidebar", "feedback:ws1"])]
+    #[case("findings", "ws1.lock", &[])]
     #[case("automation", "events.1.jsonl", &["automation"])]
     #[case("automation", "idle-open.json", &["automation"])]
     #[case("automation", "lock", &[])]

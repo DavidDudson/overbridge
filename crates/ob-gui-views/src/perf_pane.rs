@@ -44,6 +44,7 @@ pub enum PerfView {
     Reclaimed,
     Idle,
     Machine,
+    Spawns,
     Trends,
     Procs,
     Controls,
@@ -88,6 +89,7 @@ pub const GROUPS: [(&str, &[ViewRow]); 3] = [
             row(PerfView::Reclaimed, "Reclaimed"),
             row(PerfView::Idle, "Idle claims"),
             row(PerfView::Machine, "Machine"),
+            row(PerfView::Spawns, "Spawns"),
             row(PerfView::Procs, "Procs"),
             row(PerfView::Controls, "Button use"),
         ],
@@ -318,6 +320,7 @@ impl PerfPane {
             | PerfView::Reclaimed
             | PerfView::Idle
             | PerfView::Machine
+            | PerfView::Spawns
             | PerfView::Procs
             | PerfView::Controls
             | PerfView::Checks
@@ -347,7 +350,7 @@ impl PerfPane {
         }
     }
 
-    /// The graph above the Cycle time and Lifecycle stages tables.
+    /// The graph above the Cycle time, Lifecycle stages and Spawns tables.
     #[must_use]
     pub fn flow(&self) -> Option<FlowPanel> {
         let repo = self.graph_repo.as_deref();
@@ -355,6 +358,9 @@ impl PerfPane {
 
         if self.view == PerfView::Cycles {
             return perf_flow::cycles(perf, repo);
+        }
+        if self.view == PerfView::Spawns {
+            return perf_flow::spawns(perf);
         }
         (self.view == PerfView::Stages)
             .then(|| perf_flow::stages(perf, repo, self.graph_stage.as_deref()))
@@ -515,6 +521,7 @@ impl PerfPane {
             | PerfView::Sessions
             | PerfView::Usage
             | PerfView::Machine
+            | PerfView::Spawns
             | PerfView::Trends
             | PerfView::Procs
             | PerfView::Controls
@@ -597,6 +604,7 @@ impl PerfPane {
                 PerfView::Usage => perf_usage::columns(self.perf.model()),
                 PerfView::Dashboard
                 | PerfView::Machine
+                | PerfView::Spawns
                 | PerfView::Trends
                 | PerfView::Procs
                 | PerfView::Controls
@@ -815,6 +823,22 @@ impl PerfPane {
         out.extend(history_start.map(|start| {
             ViewLine::plain(format!("Retained history starts {start}"), Token::InkMuted)
         }));
+        let spawns = self
+            .perf
+            .model()
+            .filter(|_| self.view == PerfView::Spawns)
+            .and_then(|perf| perf.spawns.as_ref());
+        if let Some(found) = spawns {
+            let lost = (found.lost > 0).then(|| format!("events lost {} times", found.lost));
+            out.extend(
+                found
+                    .sites_only
+                    .then(|| "only some of overbridge's own spawns".to_owned())
+                    .into_iter()
+                    .chain(lost)
+                    .map(|note| ViewLine::plain(note, Token::InkMuted)),
+            );
+        }
         out.extend(self.cut().then(|| {
             ViewLine::plain(
                 format!("First {MAX_ROWS} rows by default order; sorting stays within them"),
@@ -858,6 +882,7 @@ impl PerfPane {
             PerfView::Idle => perf.dashboard.idle.len(),
             PerfView::Dashboard
             | PerfView::Machine
+            | PerfView::Spawns
             | PerfView::Trends
             | PerfView::Procs
             | PerfView::Controls
@@ -1197,7 +1222,7 @@ mod tests {
         let mut pane = PerfPane::default();
         let mut seen = Vec::new();
 
-        for _ in 0..23 {
+        for _ in 0..24 {
             seen.push(pane.view_shown().label());
             press(&mut pane, "v");
         }
@@ -1217,6 +1242,7 @@ mod tests {
                 "Reclaimed",
                 "Idle claims",
                 "Machine",
+                "Spawns",
                 "Procs",
                 "Button use",
                 "Checks",
@@ -1272,6 +1298,49 @@ mod tests {
             notes
                 .last()
                 .is_some_and(|note| note.starts_with("No machine samples in this window"))
+        );
+    }
+
+    #[test]
+    fn the_spawns_view_graphs_the_rate_lists_the_breakdown_and_words_its_limits() {
+        let mut perf: Perf = serde_json::from_str(PERF).unwrap();
+        perf.spawns = serde_json::from_value(serde_json::json!({
+            "from": 0, "to": 3_600_000, "perMin": [null, 12.5], "now": 12.5, "avg": 8, "peak": 20,
+            "sitesOnly": true, "lost": 3,
+            "rows": [
+                {"program": "git", "word": "status", "caller": "obd", "bucket": "overbridge", "perMin": 6.5},
+                {"program": "rg", "caller": "agent", "bucket": "agent", "perMin": 1.5},
+            ],
+        }))
+        .unwrap();
+        let mut pane = PerfPane::default();
+        pane.show(PerfView::Spawns);
+        let key = ViewKey::Perf(pane.window());
+        let notes =
+            |pane: &PerfPane| -> Vec<String> { pane.notes().iter().map(ViewLine::text).collect() };
+
+        pane.refresh(&Canned(serde_json::to_string(&perf).unwrap()), &key);
+        let summary = pane.flow().map(|panel| panel.graph.summary);
+        let shown: Vec<String> = pane.view().iter().map(ViewLine::text).collect();
+        perf.spawns = None;
+        pane.refresh(&Canned(serde_json::to_string(&perf).unwrap()), &key);
+
+        assert_eq!(
+            summary.as_deref(),
+            Some("now 12 \u{b7} avg 8 \u{b7} peak 20")
+        );
+        assert_eq!(
+            shown,
+            [
+                "only some of overbridge's own spawns",
+                "events lost 3 times",
+                "git  status  obd  overbridge  6.5",
+                "rg    agent  agent  1.5",
+            ]
+        );
+        assert_eq!(
+            (pane.flow(), notes(&pane)),
+            (None, vec!["No spawns recorded yet.".to_owned()])
         );
     }
 

@@ -61,7 +61,7 @@ pub(crate) struct HoverLook {
     graphs: Vec<(Option<String>, Vec<HeaderJob>)>,
     context: Option<u64>,
     turn: Option<String>,
-    indicators: [Indicator; 3],
+    indicators: [Indicator; 4],
     hold: Option<HoldFace>,
 }
 
@@ -649,7 +649,7 @@ mod tests {
 
         assert_eq!(
             (empty.title.as_str(), empty.indicators.map(|one| one.count)),
-            ("ws1", [0, 0, 0])
+            ("ws1", [0, 0, 0, 0])
         );
         assert_eq!(
             (
@@ -658,7 +658,7 @@ mod tests {
                 unread.repos
             ),
             (
-                [2, 0, 0],
+                [2, 0, 0, 0],
                 Some("#1 on GitHub"),
                 vec!["app · feat/1-x".to_owned()]
             )

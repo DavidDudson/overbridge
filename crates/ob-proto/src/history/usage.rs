@@ -198,6 +198,36 @@ pub struct MachineSampleRecord {
     pub extra: Extra,
 }
 
+/// One program's starts in a spawns record. Never an argument: `word` is a known subcommand or absent.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct SpawnCount {
+    pub program: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub word: Option<String>,
+    pub caller: String,
+    /// `overbridge`, `check`, `agent` or `other`.
+    pub bucket: String,
+    pub count: u64,
+    #[serde(flatten)]
+    pub extra: Extra,
+}
+
+/// The processes started since the writer's last record.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct SpawnsRecord {
+    pub at: u64,
+    /// `kernel` for every process on the machine, `sites` for only some of overbridge's own spawns.
+    pub source: String,
+    /// Times the kernel dropped events.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lost: Option<u64>,
+    pub rows: Vec<SpawnCount>,
+    #[serde(flatten)]
+    pub extra: Extra,
+}
+
 /// One usage-limit window as Claude's statusline reported it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
