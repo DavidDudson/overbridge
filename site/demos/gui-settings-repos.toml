@@ -1,0 +1,7 @@
+description = "The overbridge window on sample data: the Repos page points out a repo registered twice, asks before dropping one a workspace uses, and drops it on save."
+width = 1280
+height = 720
+video = "gui-settings-repos-60f23eb5.mp4"
+video_sha256 = "60f23eb53ed4190e6a0e0a7c5b86593197bbdcd4cad7a4dc514fb52b29961fb2"
+poster = "gui-settings-repos-de4946e6.png"
+poster_sha256 = "de4946e65dd2173ade0e31ad4d1fd2530bcfc6d10c1163faa8b4058f90abff9e"

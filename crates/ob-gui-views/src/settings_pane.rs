@@ -2,13 +2,16 @@
 
 use std::collections::BTreeMap;
 
-use ob_proto::gui::{ConfigSetting, ConfigSettings, ConfigSource};
+use ob_proto::gui::{ConfigSetting, ConfigSettings, ConfigSource, RegisteredRepo};
 use serde_json::{Map, Value, json};
 
 use crate::call::ActionCall;
 use crate::fetch::Fetch;
 use crate::key::{ViewKey, plain};
-use crate::settings_pages::{Control, FIRST_PAGE, Page, SETTINGS_PAGES, STATE_ROWS, Setting};
+use crate::settings_pages::{
+    Control, FIRST_PAGE, Page, REPOS_PAGE, SETTINGS_PAGES, STATE_ROWS, Setting,
+};
+use crate::settings_repos::{Duplicate, RepoEdits, RepoRow};
 use crate::slot::Slot;
 
 /// Where a shown value comes from.
@@ -160,9 +163,33 @@ pub struct SettingsPane {
     read: Slot<ConfigSettings>,
     page: &'static str,
     edits: BTreeMap<String, Edit>,
-    sending: Option<BTreeMap<String, Edit>>,
+    sending: Option<Sent>,
     call: Option<ActionCall>,
     refused: Option<String>,
+    repos: RepoEdits,
+    add: Option<AddRepo>,
+}
+
+/// What a save that is out holds.
+#[derive(Debug)]
+struct Sent {
+    edits: BTreeMap<String, Edit>,
+    drops: Vec<String>,
+}
+
+/// The add form, open until the repo is registered.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct AddRepo {
+    pub name: String,
+    pub url: String,
+    pub sending: bool,
+}
+
+impl AddRepo {
+    #[must_use]
+    pub fn ready(&self) -> bool {
+        !self.sending && !self.name.trim().is_empty() && !self.url.trim().is_empty()
+    }
 }
 
 impl Default for SettingsPane {
@@ -174,6 +201,8 @@ impl Default for SettingsPane {
             sending: None,
             call: None,
             refused: None,
+            repos: RepoEdits::default(),
+            add: None,
         }
     }
 }
@@ -349,7 +378,7 @@ impl SettingsPane {
         let in_flight = self
             .sending
             .as_ref()
-            .is_some_and(|sent| sent.contains_key(key));
+            .is_some_and(|sent| sent.edits.contains_key(key));
         let same = !in_flight
             && edit
                 .as_ref()
@@ -465,6 +494,9 @@ impl SettingsPane {
     }
 
     pub fn reset_page(&mut self) {
+        if self.page == REPOS_PAGE {
+            self.repos.clear();
+        }
         for setting in self.page().settings {
             self.put(setting.key, None);
         }
@@ -491,16 +523,20 @@ impl SettingsPane {
             return;
         }
         self.edits.clear();
+        self.repos.clear();
         self.refused = None;
     }
 
     #[must_use]
     pub fn unsaved(&self) -> usize {
-        self.edits.len()
+        self.edits.len().saturating_add(self.repos.drops.len())
     }
 
     #[must_use]
     pub fn unsaved_on(&self, page: &Page) -> usize {
+        if page.id == REPOS_PAGE {
+            return self.repos.drops.len();
+        }
         page.settings
             .iter()
             .filter(|setting| self.edits.contains_key(setting.key))
@@ -509,7 +545,7 @@ impl SettingsPane {
 
     #[must_use]
     pub fn can_save(&self) -> bool {
-        !self.edits.is_empty() && self.sending.is_none() && !self.blocked()
+        self.unsaved() > 0 && !self.sending_any() && !self.blocked()
     }
 
     /// Whether an edit's error holds the save back.
@@ -531,10 +567,14 @@ impl SettingsPane {
                     |value| json!({"key": key, "value": value}),
                 )
             })
+            .chain(self.repos.changes())
             .collect();
 
         self.call = Some(ActionCall::settings_save(&Value::Array(changes)));
-        self.sending = Some(self.edits.clone());
+        self.sending = Some(Sent {
+            edits: self.edits.clone(),
+            drops: self.repos.drops.keys().cloned().collect(),
+        });
         self.refused = None;
     }
 
@@ -544,13 +584,26 @@ impl SettingsPane {
 
     /// What was sent is shown as saved until the next read says what it came to.
     pub fn posted(&mut self, result: Result<(), String>) {
-        let sent = self.sending.take().unwrap_or_default();
+        if self.add.as_ref().is_some_and(|add| add.sending) {
+            return self.added(result);
+        }
+        let Some(sent) = self.sending.take() else {
+            return;
+        };
 
         if let Err(why) = result {
             self.refused = Some(plain(&why));
             return;
         }
-        for (key, edit) in sent {
+        for repo in &sent.drops {
+            self.repos.drops.remove(repo);
+        }
+        if let Some(model) = self.read.model_mut() {
+            model
+                .registered
+                .retain(|repo| !sent.drops.contains(&repo.name));
+        }
+        for (key, edit) in sent.edits {
             if self.edits.get(&key) != Some(&edit) {
                 continue;
             }
@@ -565,6 +618,96 @@ impl SettingsPane {
                     None => ConfigSource::Default,
                 };
                 entry.value = edit.unwrap_or(Value::Null).to_string();
+            }
+        }
+    }
+
+    fn sending_any(&self) -> bool {
+        self.sending.is_some() || self.add.as_ref().is_some_and(|add| add.sending)
+    }
+
+    fn registered(&self) -> &[RegisteredRepo] {
+        self.read
+            .model()
+            .map_or(&[], |model| model.registered.as_slice())
+    }
+
+    #[must_use]
+    pub fn repo_rows(&self) -> Vec<RepoRow> {
+        self.repos.rows(self.registered())
+    }
+
+    #[must_use]
+    pub fn duplicate_repo(&self) -> Option<Duplicate> {
+        self.repos.duplicate(self.registered())
+    }
+
+    /// The row's Drop or Keep button.
+    pub fn press_repo(&mut self, name: &str) {
+        if self.sending.is_some() {
+            return;
+        }
+        let repos = self
+            .read
+            .model()
+            .map_or(&[][..], |model| model.registered.as_slice());
+
+        self.refused = None;
+        self.repos.press(repos, name);
+    }
+
+    #[must_use]
+    pub const fn add_form(&self) -> Option<&AddRepo> {
+        self.add.as_ref()
+    }
+
+    /// Opens or closes the add form.
+    pub fn toggle_add(&mut self) {
+        if self.add.as_ref().is_some_and(|add| add.sending) {
+            return;
+        }
+        self.refused = None;
+        self.add = match self.add {
+            Some(_) => None,
+            None => Some(AddRepo::default()),
+        };
+    }
+
+    pub fn type_add(&mut self, name: Option<&str>, url: Option<&str>) {
+        let Some(add) = self.add.as_mut().filter(|add| !add.sending) else {
+            return;
+        };
+
+        if let Some(name) = name {
+            name.clone_into(&mut add.name);
+        }
+        if let Some(url) = url {
+            url.clone_into(&mut add.url);
+        }
+    }
+
+    /// Registers the repo at once: cloning it can fail by itself, so it does not wait for Save.
+    pub fn add_repo(&mut self) {
+        if self.sending_any() {
+            return;
+        }
+        let Some(add) = self.add.as_mut().filter(|add| add.ready()) else {
+            return;
+        };
+
+        self.call = Some(ActionCall::repo_add(add.name.trim(), add.url.trim()));
+        add.sending = true;
+        self.refused = None;
+    }
+
+    fn added(&mut self, result: Result<(), String>) {
+        match result {
+            Ok(()) => self.add = None,
+            Err(why) => {
+                if let Some(add) = self.add.as_mut() {
+                    add.sending = false;
+                }
+                self.refused = Some(plain(&why));
             }
         }
     }
@@ -745,6 +888,56 @@ mod tests {
         assert_eq!(
             (row, pane.unsaved()),
             (Some((Origin::Config(3), json!(12), false)), 0)
+        );
+    }
+
+    fn repos_pane() -> SettingsPane {
+        let mut pane = SettingsPane::default();
+        let repo = |name: &str, moved: Option<&str>, workspaces: &[&str]| {
+            json!({"name": name, "github": if moved.is_some() { "moved" } else { "found" },
+                "slug": format!("o/{name}"), "movedTo": moved, "shell": "", "ownShell": false,
+                "workspaces": workspaces})
+        };
+        let body = json!({"file": "/r/config.yml", "repos": [], "settings": [], "registered": [
+            repo("app", None, &["w1"]),
+            repo("old", Some("o/app"), &[]),
+        ]});
+        pane.refresh(&Body(body));
+        pane.show("repos");
+
+        pane
+    }
+
+    fn sent(pane: &mut SettingsPane) -> Option<Value> {
+        pane.save();
+        let call = pane.take_call()?;
+        let changes = call.args.get("changes")?.as_str()?;
+
+        serde_json::from_str(changes).ok()
+    }
+
+    #[rstest]
+    #[case::unheld_drops_at_once(&["old"], Some(json!([{"key": "registered", "repo": "old", "value": []}])))]
+    #[case::held_is_asked_about_first(&["app"], None)]
+    #[case::held_drops_on_the_second_press(&["app", "app"], Some(json!([{"key": "registered", "repo": "app", "value": ["w1"]}])))]
+    #[case::keep_takes_it_back(&["old", "old"], None)]
+    fn a_drop_waits_for_save(#[case] presses: &[&str], #[case] want: Option<Value>) {
+        let mut pane = repos_pane();
+
+        for name in presses {
+            pane.press_repo(name);
+        }
+
+        assert_eq!(sent(&mut pane), want);
+    }
+
+    #[test]
+    fn the_redirected_entry_of_a_repo_registered_twice_is_the_one_to_drop() {
+        let pane = repos_pane();
+
+        assert_eq!(
+            pane.duplicate_repo().map(|found| found.drop).as_deref(),
+            Some("old")
         );
     }
 

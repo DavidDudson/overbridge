@@ -17,8 +17,8 @@ use ob_gui_api::control_ids::{
 use ob_gui_api::metrics::{TextStyle, radius, settings as sizes, space, text};
 use ob_gui_api::{Theme, Token};
 use ob_gui_views::{
-    Control, DocLine, Origin, SETTINGS_GROUPS, SETTINGS_PAGES, SettingChoice, SettingRow,
-    SettingsPane, StatePart,
+    Control, DocLine, Origin, REPOS_PAGE, SETTINGS_GROUPS, SETTINGS_PAGES, SettingChoice,
+    SettingRow, SettingsPane, StatePart,
 };
 use serde_json::Value;
 
@@ -38,6 +38,9 @@ use crate::lines_view;
 use crate::lucide::Lucide;
 use crate::settings_states;
 
+#[path = "settings_repos_view.rs"]
+mod repos;
+
 /// What a press or a keystroke on the screen asks for.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) enum Act {
@@ -55,6 +58,12 @@ pub(crate) enum Act {
     ResetAll,
     Discard,
     Save,
+    /// A repo row's Drop or Keep.
+    Repo(String),
+    ToggleAdd,
+    AddName(String),
+    AddUrl(String),
+    AddRepo,
     /// `config.yml`, at the line when a row asked.
     Open(Option<u32>),
 }
@@ -392,7 +401,8 @@ fn page(
 ) -> impl IntoElement {
     let shown = pane.page();
     let rows = pane.rows();
-    let empty = rows.is_empty().then(|| {
+    let listed = shown.id == REPOS_PAGE;
+    let empty = (rows.is_empty() && !listed).then(|| {
         let said = if !pane.loaded() {
             "Reading the settings."
         } else if shown.settings.is_empty() {
@@ -434,6 +444,7 @@ fn page(
                 .child(head)
                 .child(ink(theme, text::LABEL, Token::InkMuted).child(shown.detail))
                 .children(empty)
+                .children(listed.then(|| repos::body(pane, theme, on_act)))
                 .children(rows.iter().map(|row| setting(pane, row, theme, on_act))),
         )
 }
