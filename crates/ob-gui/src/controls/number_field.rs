@@ -8,7 +8,7 @@ use gpui::{
     div, px,
 };
 use ob_gui_api::control_ids::ControlId;
-use ob_gui_api::metrics::{size, space, text};
+use ob_gui_api::metrics::{settings, size, space, text};
 use ob_gui_api::{Theme, Token};
 
 use super::bound_input::bound_input;
@@ -16,9 +16,6 @@ use super::icon_button::IconButton;
 use super::paint;
 use super::text_field::TextField;
 use crate::lucide::Lucide;
-
-/// The design's field, wide enough for a unit beside it.
-const WIDTH: f32 = 112.0;
 
 type OnType = Rc<dyn Fn(&str, &mut Window, &mut App)>;
 type OnStep = Rc<dyn Fn(bool, &mut Window, &mut App)>;
@@ -69,7 +66,10 @@ impl NumberField {
         self
     }
 
-    pub(crate) fn on_type(mut self, handler: impl Fn(&str, &mut Window, &mut App) + 'static) -> Self {
+    pub(crate) fn on_type(
+        mut self,
+        handler: impl Fn(&str, &mut Window, &mut App) + 'static,
+    ) -> Self {
         self.on_type = Some(Rc::new(handler));
         self
     }
@@ -135,16 +135,15 @@ impl RenderOnce for NumberField {
             None => field,
         };
         let (id, theme, disabled) = (&self.id, &self.theme, self.disabled);
-        let [down, up] = [false, true].map(|up| {
-            stepper(id, up, theme, self.on_step.as_ref()).disabled(disabled)
-        });
+        let [down, up] = [false, true]
+            .map(|up| stepper(id, up, theme, self.on_step.as_ref()).disabled(disabled));
 
         div()
             .flex()
             .items_start()
             .gap(px(f32::from(space::S4)))
             .child(down)
-            .child(div().w(px(WIDTH)).child(field))
+            .child(div().w(px(settings::NUMBER_FIELD)).child(field))
             .child(up)
             .when(!self.unit.is_empty(), |row| {
                 row.child(

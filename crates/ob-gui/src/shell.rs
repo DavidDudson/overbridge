@@ -63,10 +63,9 @@ use crate::card_menu::pull_request;
 use crate::chords::{
     CHORDS, TabMove, is_close_tab, is_full_diff, is_help, is_leave, is_next_needed,
     is_next_waiting, is_open_editor, is_resume, is_save, is_settings, is_toggle_agent,
-    is_toggle_artifacts,
-    is_toggle_composer, is_toggle_diff, is_toggle_perf, is_toggle_proposals, is_toggle_requests,
-    is_toggle_review, is_toggle_shell, is_toggle_top, is_toggle_turns, is_zoom_side, plain_alt,
-    requests_refused, tab_move, under_agent,
+    is_toggle_artifacts, is_toggle_composer, is_toggle_diff, is_toggle_perf, is_toggle_proposals,
+    is_toggle_requests, is_toggle_review, is_toggle_shell, is_toggle_top, is_toggle_turns,
+    is_zoom_side, plain_alt, requests_refused, tab_move, under_agent,
 };
 use crate::click_log;
 use crate::composer_host::{ComposerHost, Send};
@@ -173,8 +172,6 @@ mod artifacts_host;
 mod browser_host;
 #[path = "changelog_host.rs"]
 mod changelog_host;
-#[path = "settings_host.rs"]
-mod settings_host;
 #[path = "changes_host.rs"]
 mod changes_host;
 #[path = "chords_host.rs"]
@@ -221,6 +218,8 @@ mod review_sidebar;
 mod reviews_host;
 #[path = "screensaver_host.rs"]
 mod screensaver_host;
+#[path = "settings_host.rs"]
+mod settings_host;
 #[path = "split_view.rs"]
 mod split_view;
 #[path = "view_mode_host.rs"]
@@ -2853,7 +2852,8 @@ impl Shell {
         TitleBar::new(items, active, &self.theme)
             .settings_open(settings_host::open(self))
             .on_settings(move |_, window, cx| {
-                let _gone = settings.update(cx, |shell, cx| settings_host::toggle(shell, window, cx));
+                let _gone =
+                    settings.update(cx, |shell, cx| settings_host::toggle(shell, window, cx));
             })
             .trailing(trailing)
             .on_screen(move |index, window, cx| {

@@ -263,7 +263,9 @@ fn switches(theme: &Theme) -> Vec<AnyElement> {
 fn number_fields(theme: &Theme) -> Vec<AnyElement> {
     let field = |id: &'static str, value: &'static str| NumberField::new(id, value, theme);
     vec![
-        field("gallery-number", "2").unit("at once").into_any_element(),
+        field("gallery-number", "2")
+            .unit("at once")
+            .into_any_element(),
         field("gallery-number-empty", "").into_any_element(),
         field("gallery-number-error", "9")
             .error(Some("This can't be more than 8.".to_owned()))
@@ -292,7 +294,11 @@ fn radio_groups(theme: &Theme) -> Vec<AnyElement> {
 
 fn list_fields(theme: &Theme) -> Vec<AnyElement> {
     let list = |id: &'static str, items: &[&str]| {
-        ListField::new(id, items.iter().map(|item| (*item).to_owned()).collect(), theme)
+        ListField::new(
+            id,
+            items.iter().map(|item| (*item).to_owned()).collect(),
+            theme,
+        )
     };
     vec![
         list("gallery-list", &["lint", "typecheck"]).into_any_element(),

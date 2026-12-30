@@ -129,9 +129,14 @@ impl RenderOnce for TitleBar {
         };
         let open = self.settings_open;
         let settings = self.on_settings.map(|on_settings| {
-            IconButton::new("title-settings", Lucide::SlidersHorizontal, "Settings", &theme)
-                .on(open)
-                .on_press(TITLE_SETTINGS, on_settings)
+            IconButton::new(
+                "title-settings",
+                Lucide::SlidersHorizontal,
+                "Settings",
+                &theme,
+            )
+            .on(open)
+            .on_press(TITLE_SETTINGS, on_settings)
         });
         let screensaver = self.on_screensaver.map(|on_screensaver| {
             div()

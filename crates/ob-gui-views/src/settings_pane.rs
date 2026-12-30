@@ -128,9 +128,7 @@ impl SettingsPane {
     /// The `config.yml` the lines are in.
     #[must_use]
     pub fn file(&self) -> &str {
-        self.read
-            .model()
-            .map_or("", |model| model.file.as_str())
+        self.read.model().map_or("", |model| model.file.as_str())
     }
 
     /// Why the last read or save failed.
@@ -223,26 +221,20 @@ impl SettingsPane {
     }
 
     fn note_of(&self, setting: &Setting) -> Option<String> {
-        let Control::Number { unit, at_most, .. } = setting.control else {
+        let Control::Number { unit, .. } = setting.control else {
             return None;
         };
         let number = self.value(setting.key).as_u64()?;
 
-        match (unit, at_most) {
-            ("seconds", _) if number >= 60 => {
+        match unit {
+            "seconds" if number >= 60 => {
                 Some(format!("That's {}.", ob_time::duration::clock_secs(number)))
             }
-            ("%", _) if number > 0 => Some(format!(
+            "%" if number > 0 => Some(format!(
                 "That's {}.{:02} busy processes for each core.",
                 number / 100,
                 number % 100
             )),
-            (_, Some(key)) => {
-                let limit = self.value(key).as_u64()?;
-                let left = limit.checked_sub(number)?;
-
-                Some(format!("Leaves {left} of {limit} for light checks."))
-            }
             _ => None,
         }
     }
@@ -257,8 +249,8 @@ impl SettingsPane {
                 let entry = self.entry(setting.key)?;
                 let origin = Origin::of(entry);
                 let edit = self.edits.get(setting.key);
-                let can_reset = !origin.locked()
-                    && edit.map_or(origin == Origin::App, Option::is_some);
+                let can_reset =
+                    !origin.locked() && edit.map_or(origin == Origin::App, Option::is_some);
 
                 Some(SettingRow {
                     setting,
@@ -283,9 +275,15 @@ impl SettingsPane {
         if origin.locked() {
             return;
         }
-        let same = edit
+        // while a save is out, the entry is not what the file will hold
+        let in_flight = self
+            .sending
             .as_ref()
-            .map_or_else(|| origin != Origin::App, |value| *value == parsed(entry));
+            .is_some_and(|sent| sent.contains_key(key));
+        let same = !in_flight
+            && edit
+                .as_ref()
+                .map_or_else(|| origin != Origin::App, |value| *value == parsed(entry));
 
         self.refused = None;
         if same {
@@ -323,6 +321,10 @@ impl SettingsPane {
         else {
             return;
         };
+        // the default a reset brings back is not known here, so there is nothing to step from
+        if matches!(self.edits.get(key), Some(None)) {
+            return;
+        }
         let next = match self.value(key).as_u64() {
             Some(number) if up => number.saturating_add(1),
             Some(number) => number.saturating_sub(1).max(min),
@@ -344,23 +346,24 @@ impl SettingsPane {
 
     /// Every value the app set, on any page or none.
     pub fn reset_all(&mut self) {
-        let keys: Vec<String> = self
-            .read
-            .model()
-            .map_or_else(Vec::new, |model| {
-                model
-                    .settings
-                    .iter()
-                    .map(|setting| setting.key.clone())
-                    .collect()
-            });
+        let keys: Vec<String> = self.read.model().map_or_else(Vec::new, |model| {
+            model
+                .settings
+                .iter()
+                .map(|setting| setting.key.clone())
+                .collect()
+        });
 
         for key in keys {
             self.put(&key, None);
         }
     }
 
+    /// What is already sent cannot be taken back.
     pub fn discard(&mut self) {
+        if self.sending.is_some() {
+            return;
+        }
         self.edits.clear();
         self.refused = None;
     }
@@ -452,12 +455,7 @@ impl SettingsPane {
             .filter(|entry| {
                 entry.source != ConfigSource::Default || self.edits.contains_key(&entry.key)
             })
-            .map(|entry| {
-                (
-                    entry.key.as_str(),
-                    (self.value(&entry.key), entry.line),
-                )
-            })
+            .map(|entry| (entry.key.as_str(), (self.value(&entry.key), entry.line)))
             .filter(|(_, (value, _))| !value.is_null())
             .collect();
         let mut above: Vec<&str> = Vec::new();
@@ -472,11 +470,17 @@ impl SettingsPane {
                 .take_while(|(held, part)| held == part)
                 .count();
 
-            lines.extend(parts.iter().enumerate().skip(shared).map(|(depth, part)| DocLine {
-                depth,
-                text: format!("{}:", plain(part)),
-                line: None,
-            }));
+            lines.extend(
+                parts
+                    .iter()
+                    .enumerate()
+                    .skip(shared)
+                    .map(|(depth, part)| DocLine {
+                        depth,
+                        text: format!("{}:", plain(part)),
+                        line: None,
+                    }),
+            );
             lines.push(DocLine {
                 depth: parts.len(),
                 text: format!("{}: {}", plain(leaf), plain(&value.to_string())),
@@ -531,7 +535,11 @@ mod tests {
 
     #[rstest]
     #[case::within("12", None, true)]
-    #[case::above_the_total("13", Some("This can't be more than 12, your limit for commands at once."), false)]
+    #[case::above_the_total(
+        "13",
+        Some("This can't be more than 12, your limit for commands at once."),
+        false
+    )]
     #[case::not_a_number("many", Some("Use a whole number, 0 or more."), false)]
     #[case::empty("", Some("Use a whole number, 0 or more."), false)]
     fn a_wrong_value_shows_why_and_blocks_save(
@@ -570,14 +578,19 @@ mod tests {
         pane.step(HEAVY, true);
 
         pane.save();
-        let sent = pane
-            .take_call()
-            .and_then(|call| call.args.get("changes").and_then(Value::as_str).map(str::to_owned));
+        let sent = pane.take_call().and_then(|call| {
+            call.args
+                .get("changes")
+                .and_then(Value::as_str)
+                .map(str::to_owned)
+        });
         pane.posted(Ok(()));
 
         assert_eq!(
             sent.as_deref(),
-            Some(r#"[{"key":"defaults.check-queue.heavy-max-parallel","value":2},{"key":"defaults.check-queue.stall-seconds"}]"#)
+            Some(
+                r#"[{"key":"defaults.check-queue.heavy-max-parallel","value":2},{"key":"defaults.check-queue.stall-seconds"}]"#
+            )
         );
         assert_eq!(pane.unsaved(), 0);
     }
@@ -591,6 +604,31 @@ mod tests {
         pane.posted(Err("locked".to_owned()));
 
         assert_eq!((pane.unsaved(), pane.failure()), (1, Some("locked")));
+    }
+
+    #[test]
+    fn a_value_put_back_while_saving_is_still_unsaved() {
+        let mut pane = pane();
+        pane.type_text(HEAVY, "4");
+        pane.save();
+
+        pane.type_text(HEAVY, "1");
+        pane.discard();
+        pane.posted(Ok(()));
+
+        let shown = row_of(&pane, HEAVY).map(|row| row.value);
+        assert_eq!((shown, pane.unsaved()), (Some(json!(1)), 1));
+    }
+
+    #[test]
+    fn a_reset_value_does_not_step() {
+        let mut pane = pane();
+        pane.reset(STALL);
+
+        pane.step(STALL, true);
+
+        let shown = row_of(&pane, STALL).map(|row| row.value);
+        assert_eq!(shown, Some(Value::Null));
     }
 
     #[test]

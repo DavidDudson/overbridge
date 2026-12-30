@@ -54,12 +54,12 @@ impl<Model> Slot<Model> {
         self.model.as_ref()
     }
 
-    #[must_use]
     /// Changes the held model, for a write this pane saw succeed.
     pub(crate) const fn model_mut(&mut self) -> Option<&mut Model> {
         self.model.as_mut()
     }
 
+    #[must_use]
     pub fn error(&self) -> Option<&str> {
         self.error.as_deref()
     }

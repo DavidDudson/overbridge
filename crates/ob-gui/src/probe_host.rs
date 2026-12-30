@@ -111,7 +111,10 @@ fn settings_facts(pane: &SettingsPane) -> Vec<String> {
     let head = [
         format!("settings-page {}", pane.page().id),
         format!("settings-unsaved {}", pane.unsaved()),
-        format!("settings-save {}", if pane.can_save() { "on" } else { "off" }),
+        format!(
+            "settings-save {}",
+            if pane.can_save() { "on" } else { "off" }
+        ),
     ];
     let rows = pane.rows().into_iter().flat_map(|row| {
         let key = row.setting.key;

@@ -103,12 +103,14 @@ fn nav(pane: &SettingsPane, theme: &Theme, on_act: &OnAct) -> impl IntoElement {
                     .py(space_px(space::S4))
                     .rounded(space_px(radius::CONTROL))
                     .when(on, |item| item.bg(paint(theme, Some(Token::Selected))))
-                    .child(ink(
-                        theme,
-                        text::LABEL,
-                        if on { Token::InkBright } else { Token::Ink },
+                    .child(
+                        ink(
+                            theme,
+                            text::LABEL,
+                            if on { Token::InkBright } else { Token::Ink },
+                        )
+                        .child(page.title),
                     )
-                    .child(page.title))
                     .when(changed > 0, |item| {
                         item.child(
                             ink(theme, text::CAPTION, Token::InkMuted)
@@ -318,7 +320,10 @@ fn source(row: &SettingRow, theme: &Theme, on_act: &OnAct) -> Div {
                     .xsmall()
                     .text_color(paint(theme, Some(Token::InkMuted))),
             )
-            .child(ink(theme, text::CAPTION, Token::InkMuted).child(format!("Set by config, line {at}")))
+            .child(
+                ink(theme, text::CAPTION, Token::InkMuted)
+                    .child(format!("Set by config, line {at}")),
+            )
             .child(button(
                 SharedString::from(format!("settings-line-{key}")),
                 "Open",
@@ -345,7 +350,11 @@ fn source(row: &SettingRow, theme: &Theme, on_act: &OnAct) -> Div {
 
 fn setting(row: &SettingRow, theme: &Theme, on_act: &OnAct) -> Div {
     let restart = row.restart.then_some("Takes effect after a restart.");
-    let notes = row.note.clone().into_iter().chain(restart.map(String::from));
+    let notes = row
+        .note
+        .clone()
+        .into_iter()
+        .chain(restart.map(String::from));
 
     div()
         .flex()
@@ -368,7 +377,12 @@ fn setting(row: &SettingRow, theme: &Theme, on_act: &OnAct) -> Div {
         .child(source(row, theme, on_act).flex_wrap())
 }
 
-fn page(pane: &SettingsPane, scroll: &ScrollHandle, theme: &Theme, on_act: &OnAct) -> impl IntoElement {
+fn page(
+    pane: &SettingsPane,
+    scroll: &ScrollHandle,
+    theme: &Theme,
+    on_act: &OnAct,
+) -> impl IntoElement {
     let shown = pane.page();
     let rows = pane.rows();
     let empty = rows.is_empty().then(|| {
@@ -417,7 +431,12 @@ fn page(pane: &SettingsPane, scroll: &ScrollHandle, theme: &Theme, on_act: &OnAc
         )
 }
 
-fn file(lines: Vec<DocLine>, scroll: &ScrollHandle, theme: &Theme, on_act: &OnAct) -> impl IntoElement {
+fn file(
+    lines: Vec<DocLine>,
+    scroll: &ScrollHandle,
+    theme: &Theme,
+    on_act: &OnAct,
+) -> impl IntoElement {
     let lines = lines.into_iter().map(|line| {
         let indent = "  ".repeat(line.depth);
         let from = line.line.map_or_default(|at| format!("  # line {at}"));
@@ -439,15 +458,13 @@ fn file(lines: Vec<DocLine>, scroll: &ScrollHandle, theme: &Theme, on_act: &OnAc
         .border_color(paint(theme, Some(Token::Line)))
         .child(ink(theme, text::HEADING, Token::InkBright).child("Values set"))
         .child(ink(theme, text::CAPTION, Token::InkMuted).child("For every repo"))
-        .child(
-            div().flex().child(button(
-                "settings-open-config",
-                "Open config.yml",
-                theme,
-                (SETTINGS_OPEN_CONFIG, Act::Open(None)),
-                on_act,
-            )),
-        )
+        .child(div().flex().child(button(
+            "settings-open-config",
+            "Open config.yml",
+            theme,
+            (SETTINGS_OPEN_CONFIG, Act::Open(None)),
+            on_act,
+        )))
         .child(
             div()
                 .id("settings-file")

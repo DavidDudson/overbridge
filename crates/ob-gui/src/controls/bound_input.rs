@@ -33,13 +33,17 @@ pub(crate) fn bound_input(
     let first = value.clone();
     let bound = window.use_keyed_state(id.into(), cx, |window, cx| {
         let input = cx.new(|cx| InputState::new(window, cx).default_value(first.clone()));
-        let typed = cx.subscribe_in(&input, window, |bound: &mut Bound, input, event, window, cx| {
-            if matches!(event, InputEvent::Change) {
-                let text = input.read(cx).value();
-                let on_type = Rc::clone(&bound.on_type);
-                on_type(&text, window, cx);
-            }
-        });
+        let typed = cx.subscribe_in(
+            &input,
+            window,
+            |bound: &mut Bound, input, event, window, cx| {
+                if matches!(event, InputEvent::Change) {
+                    let text = input.read(cx).value();
+                    let on_type = Rc::clone(&bound.on_type);
+                    on_type(&text, window, cx);
+                }
+            },
+        );
 
         Bound {
             input,

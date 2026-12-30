@@ -83,7 +83,7 @@ const CHECK_QUEUE: &[Setting] = &[
     Setting {
         key: MAX_PARALLEL,
         title: "Commands at once",
-        detail: "The most checks that run together. Empty leaves the load as the only limit.",
+        detail: "The most heavy checks, and the most light checks, that run together. Empty leaves the load as the only limit.",
         control: Control::Number {
             unit: "",
             min: 1,
@@ -94,7 +94,7 @@ const CHECK_QUEUE: &[Setting] = &[
     Setting {
         key: "defaults.check-queue.heavy-max-parallel",
         title: "Builds or test suites at once",
-        detail: "Heavy checks count towards the limit above too. 0 means no limit of their own.",
+        detail: "A tighter limit for heavy checks. 0 means no limit of their own.",
         control: Control::Number {
             unit: "",
             min: 0,
@@ -117,13 +117,13 @@ const CHECK_QUEUE: &[Setting] = &[
     number(
         "defaults.check-queue.timeout-seconds",
         "Kill any run after",
-        "The time limit for one run.",
+        "The usual time limit for one run. Heavy checks and ones that have passed before may get longer.",
         "seconds",
     ),
     number(
         "defaults.check-queue.wait-seconds",
         "Stop waiting after",
-        "Give up on a check that can't start in this time.",
+        "A check that can't start in this time stops waiting; an agent's keeps its place and reports back.",
         "seconds",
     ),
 ];

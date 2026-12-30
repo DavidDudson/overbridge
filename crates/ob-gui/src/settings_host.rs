@@ -64,12 +64,7 @@ fn open_config(
     cx: &mut Context<'_, Shell>,
 ) {
     let file = PathBuf::from(shell.tabs.settings_shown().file());
-    let Some(workspace) = shell
-        .controller
-        .workspaces()
-        .focused()
-        .map(str::to_owned)
-    else {
+    let Some(workspace) = shell.controller.workspaces().focused().map(str::to_owned) else {
         shell.notice = Some("Open a workspace first: the editor runs in one".to_owned());
         return;
     };

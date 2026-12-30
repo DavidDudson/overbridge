@@ -67,35 +67,39 @@ impl RadioGroup {
 impl RenderOnce for RadioGroup {
     fn render(self, _: &mut Window, _: &mut App) -> impl IntoElement {
         let colour = |token| paint(&self.theme, Some(token));
-        let options = self.options.into_iter().enumerate().map(|(index, (label, detail))| {
-            let radio = Radio::new(ElementId::from((
-                ElementId::from(self.id.clone()),
-                index.to_string(),
-            )))
-            .label(label)
-            .checked(self.selected == Some(index))
-            .disabled(self.disabled);
-            let radio = match self.on_select.clone() {
-                Some((control, handler)) => radio.on_change(move |_, window, cx| {
-                    click_log::record(control, window, cx);
-                    handler(index, window, cx);
-                }),
-                None => radio,
-            };
-            div()
-                .flex()
-                .flex_col()
-                .child(radio)
-                .when(!detail.is_empty(), |option| {
-                    option.child(
-                        div()
-                            .pl(px(f32::from(space::S24)))
-                            .text_size(px(f32::from(text::CAPTION.size)))
-                            .text_color(colour(Token::InkMuted))
-                            .child(detail),
-                    )
-                })
-        });
+        let options = self
+            .options
+            .into_iter()
+            .enumerate()
+            .map(|(index, (label, detail))| {
+                let radio = Radio::new(ElementId::from((
+                    ElementId::from(self.id.clone()),
+                    index.to_string(),
+                )))
+                .label(label)
+                .checked(self.selected == Some(index))
+                .disabled(self.disabled);
+                let radio = match self.on_select.clone() {
+                    Some((control, handler)) => radio.on_change(move |_, window, cx| {
+                        click_log::record(control, window, cx);
+                        handler(index, window, cx);
+                    }),
+                    None => radio,
+                };
+                div()
+                    .flex()
+                    .flex_col()
+                    .child(radio)
+                    .when(!detail.is_empty(), |option| {
+                        option.child(
+                            div()
+                                .pl(px(f32::from(space::S24)))
+                                .text_size(px(f32::from(text::CAPTION.size)))
+                                .text_color(colour(Token::InkMuted))
+                                .child(detail),
+                        )
+                    })
+            });
 
         div()
             .flex()

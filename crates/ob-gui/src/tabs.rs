@@ -384,11 +384,7 @@ impl Tabs {
                 .into_iter()
                 .chain(self.armada.summary_key())
                 .collect(),
-            Tab::Prs
-            | Tab::Requests
-            | Tab::Running
-            | Tab::Repos
-            | Tab::Orchestrator => tab.views(),
+            Tab::Prs | Tab::Requests | Tab::Running | Tab::Repos | Tab::Orchestrator => tab.views(),
         }
     }
 

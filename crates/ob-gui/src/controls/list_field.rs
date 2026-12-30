@@ -3,8 +3,8 @@
 use std::rc::Rc;
 
 use gpui::{
-    App, Div, ElementId, Entity, IntoElement, ParentElement as _, RenderOnce, SharedString, Styled as _, Window,
-    div, px,
+    App, Div, ElementId, Entity, IntoElement, ParentElement as _, RenderOnce, SharedString,
+    Styled as _, Window, div, px,
 };
 use gpui_component::input::InputState;
 use ob_gui_api::control_ids::ControlId;
@@ -34,13 +34,8 @@ fn without(items: &[String], index: usize) -> Vec<String> {
 fn with(items: &[String], typed: &str) -> Option<Vec<String>> {
     let typed = typed.trim();
 
-    (!typed.is_empty() && !items.iter().any(|item| item == typed)).then(|| {
-        items
-            .iter()
-            .cloned()
-            .chain([typed.to_owned()])
-            .collect()
-    })
+    (!typed.is_empty() && !items.iter().any(|item| item == typed))
+        .then(|| items.iter().cloned().chain([typed.to_owned()]).collect())
 }
 
 #[derive(IntoElement)]
@@ -177,7 +172,12 @@ mod tests {
         let items = ["a".to_owned(), "b".to_owned()];
 
         assert_eq!(
-            (with(&items, " c "), with(&items, "a"), with(&items, "  "), without(&items, 0)),
+            (
+                with(&items, " c "),
+                with(&items, "a"),
+                with(&items, "  "),
+                without(&items, 0)
+            ),
             (
                 Some(vec!["a".to_owned(), "b".to_owned(), "c".to_owned()]),
                 None,

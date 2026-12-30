@@ -823,7 +823,10 @@ mod tests {
                 }),
             ),
             // ctrl-s is a chord the window takes, not a key the pane reads
-            (Place::Settings, BTreeSet::from(["ctrl-s", "q"].map(str::to_owned))),
+            (
+                Place::Settings,
+                BTreeSet::from(["ctrl-s", "q"].map(str::to_owned)),
+            ),
             (Place::Perf, perf_taken()),
             (
                 Place::Checks,

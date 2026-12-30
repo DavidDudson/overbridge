@@ -190,11 +190,14 @@ mod tests {
         let owners = ["alt-k", "alt-u", "ctrl-,"]
             .map(|chord| [false, true].map(|next_major| owner_under(chord, next_major)));
 
-        assert_eq!(owners, [
+        assert_eq!(
+            owners,
+            [
                 [None, Some("Tasks")],
                 [None, Some("Inbox")],
                 [None, Some("Settings")],
-            ]);
+            ]
+        );
     }
 
     #[test]
