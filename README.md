@@ -36,7 +36,7 @@ pr-label-rules:
 
 On Jira, overbridge calls the REST API of the server in jira-cli's config (`jira init`) with `JIRA_API_TOKEN` from the server's environment; a token kept in the keychain or netrc is not read. The server must be `https`, or `http` on this machine. `status` takes Jira status names and no `project`: a block that names one is ignored, so a Jira repo that inherits one sets `project: null`. A ticket at or past a stage's status, or done, is not moved. Where no single transition reaches the target, overbridge takes the shortest route it has learned: it saves the status names each ticket offers (never transition ids) in `jira-transitions.json`, so a longer route works once tickets have been seen along it. No route passes through a done status.
 
-On Jira, `fields` maps a field id to the value a blank field takes when a ticket is claimed or filed (`active-sprint` is the board's active sprint), and `labels` are added to it. A set field is never overwritten; a field Jira refuses is skipped and reported.
+On Jira, `fields` maps a field id to the value a blank field takes when a ticket is claimed or filed (`active-sprint` is the board's active sprint), and `labels` are added to it. A set field is never overwritten; a field Jira refuses is skipped and reported. `estimate-field` names the field `scope-item` writes its estimate to (`item edit --estimate`), again only when blank.
 
 ## Quick start
 

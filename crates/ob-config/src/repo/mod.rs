@@ -80,7 +80,7 @@ const PM_KEYS: &[&str] = &[
     "pr-scope",
     "sync",
 ];
-const SYNC_KEYS: &[&str] = &["assign", "status", "fields", "labels"];
+const SYNC_KEYS: &[&str] = &["assign", "status", "fields", "labels", "estimate-field"];
 /// The `sync.status` keys that name a board option, with their resolved names.
 const SYNC_STATUSES: &[(&str, &str)] = &[
     ("todo", "todo"),

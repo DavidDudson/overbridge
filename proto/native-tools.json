@@ -2112,6 +2112,12 @@
           "description": "Logins to unassign, comma-separated",
           "type": "string",
           "example": "@me"
+        },
+        {
+          "name": "estimate",
+          "description": "Jira: write this to sync.estimate-field when it is blank; another value there is reported, not replaced",
+          "type": "string",
+          "example": "5"
         }
       ],
       "readOnly": false,
@@ -2121,7 +2127,7 @@
         "item",
         "edit"
       ],
-      "description": "Change a work item's title, body, labels or assignees. Pass at least one."
+      "description": "Change a work item's title, body, labels, assignees or (Jira) estimate. Pass at least one."
     },
     {
       "positionals": [
