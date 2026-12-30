@@ -36,13 +36,14 @@ pub(crate) const ROUTE_PREFIX: &str = "/view/";
 
 pub(crate) const COMPONENTS: &str = "components";
 
-const BUILT: [&str; 32] = [
+const BUILT: [&str; 33] = [
     "armadas",
     "departures",
     "repos",
     "artifacts",
     "automation",
     "releases",
+    "settings",
     "finished",
     "apps",
     "apps-usage",
@@ -443,6 +444,7 @@ pub(crate) async fn answer(
     let finisher = Arc::clone(&handle.finisher);
     let analytics = handle.analytics.clone();
     let held = Arc::clone(&handle.checks);
+    let program = handle.program.clone();
     let machine = handle.machine.as_ref().map(|store| store.view());
     let built = crate::meter::blocking("view", rest.clone(), move || {
         let probe = Probe {
@@ -452,6 +454,7 @@ pub(crate) async fn answer(
 
         let mut built = match rest.as_str() {
             "apps" => apps(&meta, &root),
+            "settings" => crate::settings_run::view(&program, &root).map_err(ViewError::State),
             _ if rest.split('/').next() == Some("artifacts") => artifacts(&root, &rest),
             "bindings" => bindings(&root),
             _ if rest.starts_with(checks_view::PREFIX) => checks(&meta, &rest, analytics, &held),

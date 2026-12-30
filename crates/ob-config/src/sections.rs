@@ -416,6 +416,11 @@ impl Registry {
         self.sections.is_empty()
     }
 
+    #[must_use]
+    pub fn find(&self, name: &str) -> Option<&SectionInfo> {
+        self.sections.iter().find(|info| info.name() == name)
+    }
+
     /// In registration order.
     #[must_use]
     pub fn names(&self) -> Vec<&'static str> {

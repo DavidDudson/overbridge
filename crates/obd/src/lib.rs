@@ -62,6 +62,7 @@ pub mod prlist_store;
 mod releases;
 pub mod session_route;
 pub mod session_run;
+pub mod settings_run;
 pub mod silence_run;
 mod spawn_run;
 pub mod stage_notes;

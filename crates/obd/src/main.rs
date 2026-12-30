@@ -300,6 +300,7 @@ fn action_host(
     let runner = obd::action_run::with_agent_stops(stopper, runner);
     let writer = obd::pr_threads_run::writer(std::sync::Arc::clone(core));
     let runner = obd::action_run::with_thread_writes(writer, runner);
+    let runner = obd::settings_run::with_settings_saves(root.to_path_buf(), runner);
     let host = obd::action_run::ActionHandle::new(runner)
         .with_ledger_file(meta.join(ob_action::LEDGER_FILE));
     let path = meta.join(ob_action::HUMAN_TOKEN_FILE);

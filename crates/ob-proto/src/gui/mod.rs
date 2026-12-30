@@ -22,6 +22,7 @@ mod item_status;
 pub mod perf;
 mod releases;
 mod scope;
+mod settings;
 mod severity;
 pub mod ws_checks;
 
@@ -36,6 +37,7 @@ pub use hunk::{HunkIndex, Inseparable, Side, files_of, patch_path, within};
 pub use item_status::{ArchivedItemStatus, ItemStatus, ItemStatusResolver};
 pub use releases::{Release, Releases};
 pub use scope::Scope;
+pub use settings::{ConfigSetting, ConfigSettings, ConfigSource, RepoConfig};
 pub use severity::{ArchivedFindingSeverity, FindingSeverity, FindingSeverityResolver};
 
 wire_enum! {
