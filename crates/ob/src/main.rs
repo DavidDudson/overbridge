@@ -177,6 +177,7 @@ fn write_spend(meta: Option<&std::path::Path>) {
     // the ledger is a report: a write that fails changes nothing about the command
     if let Some(meta) = meta {
         ob_job::append_spend(meta, ob_meter::gh::ledger(), now).unwrap_or_default();
+        ob_machine::spawns_record::flush_sites(meta, now).unwrap_or_default();
     }
 }
 

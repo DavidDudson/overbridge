@@ -220,6 +220,7 @@ async fn main() -> anyhow::Result<ExitCode> {
             std::sync::Arc::new(move |key: &str| core.events().publish(key)),
         )
     };
+    let _spawns_watch = obd::spawns_run::start(obd::files::meta_dir(&cfg.root));
     let apps_watch = obd::apps_watch::start(cfg.root.clone(), daemon.core());
     // its own task: retrying a busy port must not delay serving
     let receiver = {

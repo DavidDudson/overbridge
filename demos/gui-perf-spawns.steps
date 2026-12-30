@@ -1,0 +1,7 @@
+wait 1500
+move 761 21
+click
+wait 2000
+move 36 454
+click
+wait 6000

@@ -100,7 +100,7 @@ impl Inner {
     }
 
     async fn child(&self) -> Result<(), String> {
-        ob_meter::count_child();
+        ob_meter::count_spawn(&self.program, ["keep"]);
         let mut cmd = tokio::process::Command::new(&self.program);
 
         cmd.args(["keep", "tick"])

@@ -584,6 +584,41 @@ pub struct PerfLimits {
     pub weekly: Option<PerfLimit>,
 }
 
+/// One kind of process start and how often it happened.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PerfSpawnRow {
+    pub program: String,
+    /// The program's subcommand, where it is a known one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub word: Option<String>,
+    pub caller: String,
+    /// `overbridge`, `check`, `agent` or `other`.
+    pub bucket: String,
+    pub per_min: Figure,
+}
+
+/// Processes started per minute. The series holds one value per bucket, `null` where nothing was recorded.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PerfSpawns {
+    pub from: Figure,
+    pub to: Figure,
+    pub per_min: Vec<Option<Figure>>,
+    /// The newest bucket with a record.
+    pub now: Figure,
+    pub avg: Figure,
+    pub peak: Figure,
+    /// The most frequent first.
+    pub rows: Vec<PerfSpawnRow>,
+    /// Only some of overbridge's own spawns were counted.
+    #[serde(default)]
+    pub sites_only: bool,
+    /// Times the kernel dropped events.
+    #[serde(default)]
+    pub lost: i64,
+}
+
 /// The whole machine. A series holds one value per bucket, `null` where no sample falls.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
@@ -711,6 +746,8 @@ pub struct Perf {
     pub limits: Option<PerfLimits>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub machine: Option<PerfMachine>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub spawns: Option<PerfSpawns>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub trends: Option<PerfTrends>,
     pub errors: Vec<PerfError>,

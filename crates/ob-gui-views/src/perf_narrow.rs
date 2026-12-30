@@ -47,6 +47,7 @@ pub(crate) const fn chips_of(view: PerfView, by: SessionsBy) -> &'static [PerfCh
         PerfView::CheckRuns => &[Chip::Slow, Chip::Failed, Chip::Retried],
         PerfView::Dashboard
         | PerfView::Machine
+        | PerfView::Spawns
         | PerfView::Trends
         | PerfView::Procs
         | PerfView::Controls
@@ -77,6 +78,7 @@ pub(crate) const fn has_problems(view: PerfView, by: SessionsBy) -> bool {
         PerfView::Dashboard
         | PerfView::Controls
         | PerfView::Machine
+        | PerfView::Spawns
         | PerfView::Trends
         | PerfView::Stages
         | PerfView::Cycles

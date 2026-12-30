@@ -15,6 +15,7 @@ pub mod reap_run;
 pub mod reclaim;
 pub mod reclaim_pass;
 pub mod reclaim_run;
+pub mod spawns_record;
 pub mod tops;
 pub mod usage_pass;
 pub mod usage_record;

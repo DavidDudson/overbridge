@@ -450,6 +450,7 @@ fn spawn(spec: &Launch) -> io::Result<Child> {
     } else {
         Stdio::inherit()
     });
+    ob_meter::count_spawn(program, args);
     command.spawn()
 }
 

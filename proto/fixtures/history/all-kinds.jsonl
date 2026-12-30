@@ -28,3 +28,4 @@
 {"kind":"limit-sample","at":1760000016000,"fiveHour":{"pct":42.5,"resetsAt":1760003600},"weekly":{"pct":10,"resetsAt":1760500000}}
 {"kind":"tasks","at":1760000016500,"counts":{"left":3,"blocked":1,"acsMet":2,"acsSkipped":0,"acsOpen":3}}
 {"kind":"warp-drive","at":1760000017000,"anything":[1,2,{"b":1,"a":2}]}
+{"kind":"spawns","at":1760000017000,"source":"kernel","lost":1,"rows":[{"program":"git","word":"status","caller":"obd","bucket":"overbridge","count":18},{"program":"tmux","caller":"other","bucket":"other","count":140}]}
