@@ -22,6 +22,8 @@ The root `config.yml` can add to the guard for every workspace. A repo's own `ov
 guard:
   read-paths:              # under the root, but readable from any workspace
     - ~/workspaces/.seeds
+  local-dirs:              # readable only by a local-dir workspace
+    - ~/.claude/projects
   deny:                    # more Bash commands to block
     - pattern: '\bnpm\s+publish\b'
       reason: publishing is for the user, not a workspace Claude
@@ -30,6 +32,10 @@ guard:
 An agent that needs a rule changed files a proposal with `overbridge guard propose`; you apply it.
 
 A command the guard blocks can still be run once: the agent asks with `overbridge request`, you decide, and no model decides anything. The agent cannot approve, list or edit its own requests. A turn that read outside text, such as GitHub or the web, marks its request as tainted, which is a flag for you to read the command closely. See [requests](@/docs/reference/manual.md#requests).
+
+## Local-dir workspaces
+
+The folders in `local-dirs` are refused to every workspace, apart from its own saved tool results. A workspace started with `overbridge start <repo> <id> --local-dir` (or `--task`) reads them with its Read, Grep and Glob tools. An agent cannot run that itself: it asks with `overbridge request` and you approve. No workspace reaches the folders through Bash, and writes go through `overbridge request` too.
 
 ## Limits
 

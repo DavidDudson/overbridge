@@ -29,6 +29,8 @@ pub enum LonePoll {
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Config {
     pub read_paths: Vec<String>,
+    /// `guard.local-dirs`.
+    pub local_dirs: Vec<String>,
     /// Only `false` turns the exception off.
     pub read_root_config: Option<bool>,
     pub deny: Vec<Deny>,
@@ -165,6 +167,7 @@ fn decode_layers(layers: &Value) -> Option<Config> {
 
     Some(Config {
         read_paths,
+        local_dirs: optional_strings(guard, "localDirs")?,
         read_root_config,
         deny,
         require_check: optional_strings(guard, "requireCheck")?,
@@ -192,6 +195,7 @@ mod tests {
     fn expected() -> Config {
         Config {
             read_paths: vec!["/shared".into()],
+            local_dirs: Vec::new(),
             read_root_config: Some(false),
             deny: vec![Deny {
                 regex: "rm -rf".into(),

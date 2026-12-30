@@ -4,6 +4,7 @@
 use std::path::{Path, PathBuf};
 
 use crate::gh_direct::GhDirect;
+use crate::local_dirs::{Reach, glob_base};
 
 use ob_proto::hook;
 use serde_json::{Map, Value};
@@ -27,6 +28,7 @@ pub struct Ctx {
     pub ws: String,
     pub home: PathBuf,
     pub read_paths: Vec<String>,
+    pub local: crate::local_dirs::LocalAccess,
     /// `false` takes the root config.yml off the read tools' list.
     pub read_root_config: Option<bool>,
     pub setting: Setting,
@@ -113,6 +115,7 @@ const BASH_TOOL: &str = "Bash";
 const BROWSER_MCP_PREFIX: &str = "mcp__chrome-devtools__";
 const BROWSER_MCP_REASON: &str = "Driving the browser panel through chrome-devtools is off. The root config.yml needs `guard.browser-mcp: true`. Propose it with the `guard_propose` tool. The user applies it.";
 const GLOB_TOOL: &str = "Glob";
+const READ_TOOL: &str = "Read";
 const REPL_TOOL: &str = "REPL";
 
 pub(crate) const PROPOSE_CALL: &str = "the `guard_propose` tool (`overbridge guard propose --why <reason> --diff <unified diff of config.yml>`)";
@@ -197,6 +200,10 @@ impl<'a> Scope<'a> {
     /// Under the root outside this workspace and its scratch folder; unlike [`Self::foreign`], `read-paths` do not relax it.
     pub(crate) fn shared(&self, abs: &Path) -> bool {
         is_inside(abs, &self.root_path) && !is_inside(abs, &self.ws_path) && !self.in_tmp(abs)
+    }
+
+    pub(crate) fn under_root(&self, abs: &Path) -> bool {
+        is_inside(abs, &self.root_path)
     }
 
     /// `read-paths` only relax reads, never writes.
@@ -308,6 +315,12 @@ fn rules(input: &hook::Input, ctx: &Ctx) -> Verdict {
         return Verdict::Allow;
     }
 
+    path_verdict(tool, ti, &scope, is_write)
+}
+
+/// The verdict on the paths a file tool names.
+fn path_verdict(tool: &str, ti: &Map<String, Value>, scope: &Scope<'_>, is_write: bool) -> Verdict {
+    let ctx = scope.ctx;
     let root_cfg = root_config(&ctx.root);
     let reads_root_config = ctx.read_root_config != Some(false) && ctx.setting == Setting::Own;
     let readable_root = reads_root_config.then_some(root_cfg.as_path());
@@ -316,9 +329,10 @@ fn rules(input: &hook::Input, ctx: &Ctx) -> Verdict {
         let abs = scope.expand(path);
         let named = scope.named(path);
         let refusal = if is_write {
-            write_refusal(tool, &scope, &abs, &named, &root_cfg)
+            write_refusal(tool, scope, &abs, &named, &root_cfg)
         } else {
-            read_refusal(&scope, &abs, &named, readable_root)
+            read_refusal(scope, &abs, &named, readable_root)
+                .or_else(|| local_refusal(tool, scope, path, abs))
         };
 
         if let Some(reason) = refusal {
@@ -327,6 +341,21 @@ fn rules(input: &hook::Input, ctx: &Ctx) -> Verdict {
     }
 
     Verdict::Allow
+}
+
+fn local_refusal(tool: &str, scope: &Scope<'_>, path: &str, abs: PathBuf) -> Option<String> {
+    let reach = if tool == READ_TOOL {
+        Reach::File
+    } else {
+        Reach::Search
+    };
+    let abs = if tool == GLOB_TOOL {
+        scope.expand(&glob_base(path))
+    } else {
+        abs
+    };
+
+    crate::local_dirs::refusal(scope, &abs, reach)
 }
 
 pub(crate) const FETCH_TOOL: &str = "WebFetch";

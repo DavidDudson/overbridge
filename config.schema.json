@@ -492,6 +492,11 @@
           "type": "array",
           "items": { "type": "string", "minLength": 1 }
         },
+        "local-dirs": {
+          "description": "Folders below the home folder, as ~/<folder>, that only a workspace started with `overbridge start --local-dir` may read, with its Read, Grep and Glob tools. Every other workspace is refused them, apart from its own saved tool results, and no workspace may reach them through Bash: change them with `overbridge request`. Empty by default.",
+          "type": "array",
+          "items": { "type": "string", "pattern": "^~/." }
+        },
         "read-root-config": {
           "description": "Whether a workspace agent may read the root config.yml with its Read, Grep and Glob tools (never through Bash, never in a review environment), to write a `guard propose` diff against it. Keep secrets out of config.yml while this is on. Default: true.",
           "type": "boolean"

@@ -1,3 +1,6 @@
+use std::collections::HashSet;
+use std::path::{Path, PathBuf};
+
 /// The name Claude Code gives `dir`'s folder under `<config>/projects`: each UTF-16 unit that is not an ASCII letter or digit becomes `-`.
 #[must_use]
 pub fn claude_project_folder(dir: &str) -> String {
@@ -9,6 +12,37 @@ pub fn claude_project_folder(dir: &str) -> String {
                 if kept { 1 } else { letter.len_utf16() },
             )
         })
+        .collect()
+}
+
+fn folders_in(dir: &Path) -> impl Iterator<Item = PathBuf> {
+    std::fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .filter_map(Result::ok)
+        .map(|entry| entry.path())
+        .filter(|path| path.is_dir())
+}
+
+/// A workspace folder and the worktrees in it.
+fn project_names(workspace: &Path) -> impl Iterator<Item = String> {
+    std::iter::once(workspace.to_path_buf())
+        .chain(folders_in(workspace))
+        .map(|dir| claude_project_folder(&dir.to_string_lossy()))
+}
+
+/// The Claude project folders only the workspace `ws` of `root` maps to. Claude's naming is lossy, so a name another
+/// workspace shares is left out.
+#[must_use]
+pub fn own_claude_projects(root: &Path, ws: &str) -> Vec<String> {
+    let own = root.join(ws);
+    let others: HashSet<String> = folders_in(root)
+        .filter(|path| *path != own)
+        .flat_map(|path| project_names(&path).collect::<Vec<_>>())
+        .collect();
+
+    project_names(&own)
+        .filter(|name| !others.contains(name))
         .collect()
 }
 

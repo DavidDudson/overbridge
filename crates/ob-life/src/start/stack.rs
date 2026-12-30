@@ -460,6 +460,7 @@ fn create_stack(
             task: false,
             planning: true,
             base: None,
+            local_dir: false,
         },
     )
 }
