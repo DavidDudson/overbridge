@@ -29,7 +29,7 @@ use crate::rm_stop::{report_leftover, stop_agent, stop_leftover};
 pub use crate::rm_types::RemoveError;
 use crate::rm_types::{Claim, Guard, Plan, failed, from_failure, orchestration_refusal, tree};
 use crate::rm_unsaved::{Site, refuse_unsaved};
-use crate::state::{update_state, workspaces_in};
+use crate::state::{update_state, workspaces_in, workspaces_mut};
 
 type Record = Map<String, Value>;
 
@@ -319,9 +319,7 @@ fn remove_listed(
     )?;
     // the worktrees and the folder are gone: whatever goes wrong now is a failure to report
     update_state(&env.meta(), |state| {
-        state
-            .get_mut("workspaces")
-            .and_then(Value::as_object_mut)
+        workspaces_mut(state)
             .ok_or_else(|| Failure::say("state.json has no workspaces mapping"))?
             .shift_remove(ws);
 

@@ -16,7 +16,7 @@ use crate::rm_cache::top_record;
 use crate::rm_finish::KILL;
 use crate::rm_types::{RemoveError, failed, orchestration_refusal};
 use crate::rm_unsaved::{Site, no_unsaved_work};
-use crate::state::update_state;
+use crate::state::{record_mut, update_state};
 
 /// The cause a removal is credited to when the caller names none: the Cleanup button.
 const DEFAULT_CAUSE: &str = "cleanup";
@@ -98,12 +98,7 @@ pub fn worker_spawner(
 /// Mark `ws` removing under the state lock; false when another sidebar got there first.
 fn claim(env: &Env, ws: &str, cause: &str, io: &BeginIo<'_>) -> Result<bool, RemoveError> {
     update_state(&env.meta(), |state| {
-        let Some(record) = state
-            .get_mut("workspaces")
-            .and_then(Value::as_object_mut)
-            .and_then(|all| all.get_mut(ws))
-            .and_then(Value::as_object_mut)
-        else {
+        let Some(record) = record_mut(state, ws) else {
             return Ok(false);
         };
 
@@ -128,11 +123,7 @@ fn claim(env: &Env, ws: &str, cause: &str, io: &BeginIo<'_>) -> Result<bool, Rem
 /// Set `ws`'s removal mark to carry the worker's `pid`, or take the mark off when there is no worker (`pid` is none).
 fn record_worker(env: &Env, ws: &str, pid: Option<u32>) -> Result<(), RemoveError> {
     update_state(&env.meta(), |state| {
-        let found = state
-            .get_mut("workspaces")
-            .and_then(Value::as_object_mut)
-            .and_then(|all| all.get_mut(ws))
-            .and_then(Value::as_object_mut);
+        let found = record_mut(state, ws);
 
         if let Some(record) = found {
             match (
