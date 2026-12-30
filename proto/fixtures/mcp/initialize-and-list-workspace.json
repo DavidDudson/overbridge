@@ -2851,6 +2851,48 @@
             }
           },
           {
+            "name": "inbox_ack",
+            "description": "Acknowledge inbox events once you have taken them into account. Delivery alone does not acknowledge.",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "ids": {
+                  "anyOf": [
+                    {
+                      "type": "array",
+                      "items": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "number"
+                          }
+                        ]
+                      }
+                    },
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "number"
+                    }
+                  ],
+                  "description": "Ids of delivered events to acknowledge [array of strings, or one comma-separated string]"
+                },
+                "all": {
+                  "type": "boolean",
+                  "description": "Every delivered event instead of ids [boolean, e.g. true]"
+                }
+              },
+              "required": [],
+              "additionalProperties": false
+            },
+            "annotations": {
+              "readOnlyHint": false
+            }
+          },
+          {
             "name": "inbox_ls",
             "description": "Every inbox event of this workspace, read and unread, most urgent first. Marks nothing.",
             "inputSchema": {
