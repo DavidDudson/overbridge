@@ -320,7 +320,7 @@ impl Controller {
         }
     }
 
-    /// Fleet keeps its choice and Reviews starts its list open; every other screen hides the sidebar.
+    /// Fleet keeps its choice, Reviews and Armada start their lists open; every other screen hides the sidebar.
     pub(crate) fn enter_screen(&mut self, screen: Screen) {
         if screen == self.screen {
             return;
@@ -329,9 +329,8 @@ impl Controller {
         self.workspaces.set_listing(listing_of(screen));
         self.away = match screen {
             Screen::Fleet => None,
-            Screen::Reviews => Some(Column::List),
+            Screen::Reviews | Screen::Armada => Some(Column::List),
             Screen::Orchestrator
-            | Screen::Armada
             | Screen::Work
             | Screen::Repos
             | Screen::Running
@@ -787,7 +786,8 @@ impl Controller {
     fn expand_for(&mut self, action: Action) -> bool {
         let undrawn = !matches!(action, Action::New | Action::Quit);
         match self.column_shown() {
-            Column::List => false,
+            // Armada lists armadas there, so the workspace list is not drawn
+            Column::List => undrawn && self.screen == Screen::Armada,
             Column::Hidden => undrawn,
             Column::Rail => {
                 if undrawn {
@@ -815,8 +815,8 @@ impl Controller {
     fn reach_search(&mut self) -> Outcome {
         self.expand_for(Action::Filter);
         match self.column_shown() {
-            Column::List => Outcome::Search,
-            Column::Rail | Column::Hidden => Outcome::Idle,
+            Column::List if self.screen != Screen::Armada => Outcome::Search,
+            Column::List | Column::Rail | Column::Hidden => Outcome::Idle,
         }
     }
 
@@ -1341,7 +1341,7 @@ mod tests {
             (Screen::Perf, false, Column::Hidden),
             (Screen::Fleet, true, Column::Rail),
             (Screen::Checks, true, Column::Hidden),
-            (Screen::Armada, false, Column::Hidden),
+            (Screen::Armada, false, Column::List),
             (Screen::Orchestrator, true, Column::Hidden),
             (Screen::Fleet, false, Column::Rail),
         ];
@@ -1377,6 +1377,17 @@ mod tests {
             controller.run_on("b", Action::Freeze),
             Outcome::Act(icebox_call("b"))
         );
+    }
+
+    #[test]
+    fn no_workspace_list_key_acts_behind_the_armada_list() {
+        let mut controller = controller_of(true);
+        controller.enter_screen(Screen::Armada);
+
+        let outcomes = [Action::Delete, Action::Freeze, Action::Filter]
+            .map(|action| controller.press(&key(action.key(), Modifiers::NONE)));
+
+        assert_eq!(outcomes, [Outcome::Idle, Outcome::Idle, Outcome::Idle]);
     }
 
     #[test]

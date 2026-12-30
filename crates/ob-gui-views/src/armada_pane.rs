@@ -33,6 +33,66 @@ pub struct ArmadaEntry {
     pub word: Option<Span>,
     pub readable: bool,
     pub selected: bool,
+    pub standing: ArmadaStanding,
+}
+
+/// The sidebar section an armada is listed in, in the order they are drawn.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum ArmadaStanding {
+    NeedsYou,
+    Running,
+    Paused,
+    Unreadable,
+    Done,
+    Closed,
+}
+
+impl ArmadaStanding {
+    pub const ALL: [Self; 6] = [
+        Self::NeedsYou,
+        Self::Running,
+        Self::Paused,
+        Self::Unreadable,
+        Self::Done,
+        Self::Closed,
+    ];
+
+    #[must_use]
+    pub const fn title(self) -> &'static str {
+        match self {
+            Self::NeedsYou => "Needs you",
+            Self::Running => "Running",
+            Self::Paused => "Paused",
+            Self::Unreadable => "Unreadable",
+            Self::Done => "Done",
+            Self::Closed => "Closed",
+        }
+    }
+
+    const fn opens_first(self) -> bool {
+        !matches!(self, Self::Done | Self::Closed)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ArmadaSection {
+    pub standing: ArmadaStanding,
+    pub count: usize,
+    pub open: bool,
+    /// Every armada of the section; a folded one is not drawn.
+    pub cards: Vec<ArmadaEntry>,
+}
+
+fn standing(armada: &Armada) -> ArmadaStanding {
+    if finished(armada) {
+        ArmadaStanding::Done
+    } else if count(armada, needs_you) > 0 {
+        ArmadaStanding::NeedsYou
+    } else if armada.paused {
+        ArmadaStanding::Paused
+    } else {
+        ArmadaStanding::Running
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -397,6 +457,8 @@ pub struct ArmadaPane {
     show_done: bool,
     graph_view: GraphView,
     panels: ArmadaPanels,
+    /// The sections folded or unfolded from how they open at start.
+    toggled: BTreeSet<ArmadaStanding>,
     /// The divider moved and is not yet saved.
     resizing: bool,
     call: Option<ActionCall>,
@@ -419,6 +481,7 @@ impl ArmadaPane {
             let name = first.map(|armada| armada.name.clone());
             let name = name.or_else(|| self.names().next().map(str::to_owned));
             self.pick(name);
+            self.reveal_selected();
         }
         // the old pan and zoom would frame a graph whose nodes came or went
         if changed && before != self.shown_keys() {
@@ -538,8 +601,55 @@ impl ArmadaPane {
         }
     }
 
+    /// Picks an armada and unfolds the section it is in.
     pub fn select(&mut self, name: &str) {
         self.pick(Some(name.to_owned()));
+        self.reveal_selected();
+    }
+
+    fn is_open(&self, standing: ArmadaStanding) -> bool {
+        standing.opens_first() != self.toggled.contains(&standing)
+    }
+
+    pub fn toggle_section(&mut self, standing: ArmadaStanding) {
+        if !self.toggled.remove(&standing) {
+            self.toggled.insert(standing);
+        }
+    }
+
+    fn reveal_selected(&mut self) {
+        let folded = self
+            .entries()
+            .into_iter()
+            .flatten()
+            .find(|entry| entry.selected)
+            .map(|entry| entry.standing)
+            .filter(|&standing| !self.is_open(standing));
+        if let Some(standing) = folded {
+            self.toggle_section(standing);
+        }
+    }
+
+    /// The sidebar's sections, empty ones left out. None until the first read.
+    #[must_use]
+    pub fn sections(&self) -> Option<Vec<ArmadaSection>> {
+        let entries = self.entries()?;
+        let sections = ArmadaStanding::ALL.into_iter().filter_map(|standing| {
+            let cards: Vec<ArmadaEntry> = entries
+                .iter()
+                .filter(|entry| entry.standing == standing)
+                .cloned()
+                .collect();
+
+            (!cards.is_empty()).then(|| ArmadaSection {
+                standing,
+                count: cards.len(),
+                open: self.is_open(standing),
+                cards,
+            })
+        });
+
+        Some(sections.collect())
     }
 
     #[must_use]
@@ -554,8 +664,7 @@ impl ArmadaPane {
     }
 
     /// None until the first read.
-    #[must_use]
-    pub fn entries(&self) -> Option<Vec<ArmadaEntry>> {
+    fn entries(&self) -> Option<Vec<ArmadaEntry>> {
         let view = self.view.model()?;
         let readable = view.armadas.iter().map(|armada| ArmadaEntry {
             name: armada.name.clone(),
@@ -563,6 +672,7 @@ impl ArmadaPane {
             word: word(armada),
             readable: true,
             selected: self.selected.as_deref() == Some(armada.name.as_str()),
+            standing: standing(armada),
         });
         let broken = view.unreadable.iter().map(|broken| ArmadaEntry {
             name: plain(&broken.name),
@@ -570,6 +680,7 @@ impl ArmadaPane {
             word: None,
             readable: false,
             selected: false,
+            standing: ArmadaStanding::Unreadable,
         });
 
         let closed = view.closed.iter().map(|armada| ArmadaEntry {
@@ -578,6 +689,7 @@ impl ArmadaPane {
             word: Some(Span::new("closed", Token::InkMuted)),
             readable: true,
             selected: self.selected.as_deref() == Some(armada.name.as_str()),
+            standing: ArmadaStanding::Closed,
         });
 
         Some(readable.chain(closed).chain(broken).collect())
@@ -889,6 +1001,41 @@ mod tests {
                 ("done".to_owned(), "1/1".to_owned()),
                 ("night".to_owned(), "1/4".to_owned()),
                 ("infra".to_owned(), "Can't read its file".to_owned()),
+            ]
+        );
+    }
+
+    #[test]
+    fn armadas_are_sectioned_by_standing_and_picking_one_unfolds_its_section() {
+        let mut pane = pane();
+        let shown = |pane: &ArmadaPane| -> Vec<(ArmadaStanding, bool, Vec<String>)> {
+            pane.sections()
+                .expect("read")
+                .into_iter()
+                .map(|section| {
+                    let names = section.cards.into_iter().map(|card| card.name).collect();
+                    (section.standing, section.open, names)
+                })
+                .collect()
+        };
+        let section = |standing, open, name: &str| (standing, open, vec![name.to_owned()]);
+
+        assert_eq!(
+            shown(&pane),
+            [
+                section(ArmadaStanding::NeedsYou, true, "night"),
+                section(ArmadaStanding::Unreadable, true, "infra"),
+                section(ArmadaStanding::Done, false, "done"),
+            ]
+        );
+        pane.toggle_section(ArmadaStanding::NeedsYou);
+        pane.select("done");
+        assert_eq!(
+            shown(&pane),
+            [
+                section(ArmadaStanding::NeedsYou, false, "night"),
+                section(ArmadaStanding::Unreadable, true, "infra"),
+                section(ArmadaStanding::Done, true, "done"),
             ]
         );
     }

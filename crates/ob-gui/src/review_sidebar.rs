@@ -260,6 +260,42 @@ fn ringed(this: &Shell, card: &PrCard, (keyboard, list_keyboard): (bool, bool)) 
         && card.workspace.as_deref() == under.map(|under| under.ws.as_str())
 }
 
+/// A sidebar card: its plate, then what it says.
+pub(super) fn card_face(
+    theme: &Theme,
+    plate: PlateState,
+    (indent, selected): (f32, bool),
+    body: gpui::Div,
+) -> gpui::Div {
+    div()
+        .flex()
+        .items_start()
+        .w_full()
+        .min_h(px(f32::from(size::CARD)))
+        .py(px(f32::from(space::S8)))
+        .gap(px(f32::from(size::CARD_GAP)))
+        .pl(px(f32::from(space::S12) * (indent + 1.0)))
+        .pr(px(f32::from(size::CARD_GAP)))
+        .bg(paint(
+            theme,
+            if selected {
+                Token::Selected
+            } else {
+                Token::Deck
+            },
+        ))
+        .child(
+            div()
+                .flex()
+                .flex_col()
+                .flex_none()
+                .items_center()
+                .min_w(px(f32::from(size::CARD_LEAD)))
+                .child(StatePlate::new(theme, plate)),
+        )
+        .child(body)
+}
+
 fn pr_card(
     this: &Shell,
     card: &PrCard,
@@ -316,34 +352,8 @@ fn pr_card(
                 .iter()
                 .map(|row| lines_view::bare(row, theme).typeset(text::CAPTION)),
         );
-    let face = div()
-        .flex()
-        .items_start()
-        .w_full()
-        .min_h(px(f32::from(size::CARD)))
-        .py(px(f32::from(space::S8)))
-        .gap(px(f32::from(size::CARD_GAP)))
-        .pl(px(f32::from(space::S12) * (indent + 1.0)))
-        .pr(px(f32::from(size::CARD_GAP)))
-        .bg(paint(
-            theme,
-            if selected {
-                Token::Selected
-            } else {
-                Token::Deck
-            },
-        ))
-        .clickable_unless(selected, theme)
-        .child(
-            div()
-                .flex()
-                .flex_col()
-                .flex_none()
-                .items_center()
-                .min_w(px(f32::from(size::CARD_LEAD)))
-                .child(StatePlate::new(theme, plate)),
-        )
-        .child(body);
+    let face =
+        card_face(theme, plate, (indent, selected), body).clickable_unless(selected, theme);
     let url = card.url.clone();
     let row = div()
         .id(SharedString::from(format!("pr-{}", card.url)))
@@ -362,7 +372,7 @@ fn pr_card(
     ContextMenu::new(id, row, menu(this, card, pointer, cx), theme).into_any_element()
 }
 
-fn section_head(
+pub(super) fn section_head(
     this: &Shell,
     head: &Head<'_>,
     press: impl Fn(&mut Shell) + 'static,
