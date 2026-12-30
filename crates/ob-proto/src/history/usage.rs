@@ -218,7 +218,7 @@ pub struct SpawnCount {
 #[serde(rename_all = "camelCase")]
 pub struct SpawnsRecord {
     pub at: u64,
-    /// `kernel` for every process on the machine, `sites` for overbridge's own spawns only.
+    /// `kernel` for every process on the machine, `sites` for only some of overbridge's own spawns.
     pub source: String,
     /// Times the kernel dropped events.
     #[serde(default, skip_serializing_if = "Option::is_none")]

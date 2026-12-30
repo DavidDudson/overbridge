@@ -25,7 +25,7 @@ const SPAWNS_KEY: &str = "@spawns";
 const SPAWN_ROWS: usize = 50;
 /// The store key of the limits series.
 const LIMITS_KEY: &str = "@limits";
-/// Buckets in a machine or limits series: one sparkline cell each.
+/// Buckets in a machine, spawns or limits series: one sparkline cell each.
 const SERIES_BUCKETS: usize = 60;
 const FIVE_HOUR_SECS: f64 = 5.0 * 3600.0;
 const WEEK_SECS: f64 = 7.0 * 86400.0;
@@ -47,7 +47,7 @@ pub struct SpawnKey {
 #[derive(Debug)]
 pub struct SpawnSample {
     pub at: f64,
-    /// Only overbridge's own spawn sites were counted.
+    /// Only some of overbridge's own spawns were counted.
     pub sites: bool,
     pub lost: f64,
     pub rows: Box<[(Arc<SpawnKey>, f64)]>,
@@ -615,12 +615,17 @@ pub fn spawns_view(series: &Series, from: f64, to: f64) -> Option<Value> {
     let idx = in_window(&series.spawns, |_| true, from, to);
     let rows = pick(&series.spawns, &idx);
     let first = rows.first()?;
-    let start = if from > 0.0 { from } else { first.at };
+    // a record holds a minute of spawns, so no bucket is shorter
+    let start = if from > 0.0 {
+        from
+    } else {
+        (first.at - 60_000.0).min(to - to_f64(SERIES_BUCKETS) * 60_000.0)
+    };
     let size = (to - start) / to_f64(SERIES_BUCKETS);
     if size.is_nan() || size <= 0.0 {
         return None;
     }
-    let minutes = size / 60_000.0;
+    let bucket_minutes = size / 60_000.0;
     let mut sums: Vec<Option<f64>> = vec![None; SERIES_BUCKETS];
     let mut keys: BTreeMap<&SpawnKey, f64> = BTreeMap::new();
     for row in &rows {
@@ -632,10 +637,10 @@ pub fn spawns_view(series: &Series, from: f64, to: f64) -> Option<Value> {
             *keys.entry(key.as_ref()).or_default() += count;
         }
     }
-    let filled = minutes * to_f64(sums.iter().flatten().count());
+    let covered_minutes = bucket_minutes * to_f64(sums.iter().flatten().count());
     let rate = |count: f64, over: f64| num(round_to(count / over, 2));
     let total: f64 = sums.iter().flatten().sum();
-    let now = sums.iter().rev().flatten().next().copied().unwrap_or(0.0);
+    let latest = sums.iter().rev().flatten().next().copied().unwrap_or(0.0);
     let peak = sums.iter().flatten().copied().fold(0.0, f64::max);
     let mut top: Vec<(&SpawnKey, f64)> = keys.into_iter().collect();
     // stable, so equal counts keep their key order
@@ -646,21 +651,21 @@ pub fn spawns_view(series: &Series, from: f64, to: f64) -> Option<Value> {
         row.extend([
             ("caller", Value::String(key.caller.clone())),
             ("bucket", Value::String(key.bucket.clone())),
-            ("perMin", rate(count, filled)),
+            ("perMin", rate(count, covered_minutes)),
         ]);
         obj(row)
     });
     let cells = sums
         .iter()
-        .map(|sum| sum.map_or(Value::Null, |count| rate(count, minutes)));
+        .map(|sum| sum.map_or(Value::Null, |count| rate(count, bucket_minutes)));
 
     Some(obj(vec![
         ("from", num(start)),
         ("to", num(to)),
         ("perMin", Value::Array(cells.collect())),
-        ("now", rate(now, minutes)),
-        ("avg", rate(total, filled)),
-        ("peak", rate(peak, minutes)),
+        ("now", rate(latest, bucket_minutes)),
+        ("avg", rate(total, covered_minutes)),
+        ("peak", rate(peak, bucket_minutes)),
         ("rows", Value::Array(listed.collect())),
         ("sitesOnly", Value::Bool(rows.iter().any(|row| row.sites))),
         ("lost", num(rows.iter().map(|row| row.lost).sum())),
@@ -1074,6 +1079,17 @@ mod tests {
 
         assert_eq!(got, expected);
         assert!(series.workspaces.is_empty());
+    }
+
+    #[test]
+    fn all_of_a_short_history_is_not_read_as_a_faster_rate() {
+        let line = r#"{"kind":"spawns","at":3600000,"source":"kernel","rows":[{"program":"git","caller":"obd","bucket":"overbridge","count":120}]}"#;
+        let part = Part::new(SPAWNS_KEY, line.as_bytes(), 0.0);
+        let series = assemble([(SPAWNS_KEY, &part)]);
+
+        let peak = spawns_view(&series, 0.0, 3_601_000.0).map(|view| view["peak"].clone());
+
+        assert_eq!(peak, Some(json!(120)));
     }
 
     #[test]

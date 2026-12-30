@@ -1497,7 +1497,7 @@
         },
         "lost": {
           "default": 0,
-          "description": "Events the kernel dropped.",
+          "description": "Times the kernel dropped events.",
           "format": "int64",
           "type": "integer"
         },
@@ -1526,7 +1526,7 @@
         },
         "sitesOnly": {
           "default": false,
-          "description": "Only overbridge's own spawns were counted.",
+          "description": "Only some of overbridge's own spawns were counted.",
           "type": "boolean"
         },
         "to": {

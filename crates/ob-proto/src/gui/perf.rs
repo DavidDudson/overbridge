@@ -611,10 +611,10 @@ pub struct PerfSpawns {
     pub peak: Figure,
     /// The most frequent first.
     pub rows: Vec<PerfSpawnRow>,
-    /// Only overbridge's own spawns were counted.
+    /// Only some of overbridge's own spawns were counted.
     #[serde(default)]
     pub sites_only: bool,
-    /// Events the kernel dropped.
+    /// Times the kernel dropped events.
     #[serde(default)]
     pub lost: i64,
 }

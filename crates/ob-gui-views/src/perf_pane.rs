@@ -829,7 +829,7 @@ impl PerfPane {
             .filter(|_| self.view == PerfView::Spawns)
             .and_then(|perf| perf.spawns.as_ref());
         if let Some(found) = spawns {
-            let lost = (found.lost > 0).then(|| format!("{} events lost", found.lost));
+            let lost = (found.lost > 0).then(|| format!("events lost {} times", found.lost));
             out.extend(
                 found
                     .sites_only
@@ -1333,7 +1333,7 @@ mod tests {
             shown,
             [
                 "only some of overbridge's own spawns",
-                "3 events lost",
+                "events lost 3 times",
                 "git  status  obd  overbridge  6.5",
                 "rg    agent  agent  1.5",
             ]

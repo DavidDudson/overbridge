@@ -2023,7 +2023,7 @@
           "type": "array"
         },
         "source": {
-          "description": "`kernel` for every process on the machine, `sites` for overbridge's own spawns only.",
+          "description": "`kernel` for every process on the machine, `sites` for only some of overbridge's own spawns.",
           "type": "string"
         }
       },
