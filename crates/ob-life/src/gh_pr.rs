@@ -1,5 +1,6 @@
 //! `gh pr <create|edit|ready|merge> [--in <repo>] ...`: the real `gh pr` in the repo's worktree, metered. A write
-//! drops what the server's cache holds, and a new PR is recorded against the workspace.
+//! drops what the server's cache holds, and a new PR is recorded against the workspace. From the next major, a PR
+//! is not opened, readied or merged while a finding of its branch is undecided.
 
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -7,7 +8,8 @@ use std::time::Duration;
 use ob_gh::{GhCall, GhProcess, RateGate, system_clock};
 use ob_guard::gh_write::{Write, pr_write, takes_value};
 use ob_ids::GithubRepo;
-use ob_stacks::worktree_path;
+use ob_stacks::{current_branch, worktree_path};
+use ob_work::Undecided;
 
 use crate::Ctx;
 use crate::failure::Failure;
@@ -76,6 +78,42 @@ fn absolute_files(verb: &str, words: Vec<String>, from: &Path) -> Vec<String> {
             Some(joined.unwrap_or(word))
         })
         .collect()
+}
+
+/// The branch these words ship, unless they only take something back: `--head`, else the one checked out.
+fn shipped_branch(words: &[String], checked_out: Option<String>) -> Option<String> {
+    let takes_back = unclaimed(words).any(|(_, word)| matches!(word, "--undo" | "--disable-auto"));
+    let head = unclaimed(words).find_map(|(at, word)| match word {
+        "-H" | "--head" => words.get(at.saturating_add(1)).map(String::as_str),
+        other => other.strip_prefix("--head=").or_else(|| {
+            other
+                .strip_prefix("-H")
+                .map(|branch| branch.trim_start_matches('='))
+        }),
+    });
+    let ships = !takes_back && words.get(1).is_some_and(|verb| verb != "edit");
+
+    // `owner:branch` names a fork's branch
+    ships.then(|| {
+        head.map(|named| named.rsplit(':').next().unwrap_or(named).to_owned())
+            .or(checked_out)
+    })?
+}
+
+/// Why `branch` may not ship yet.
+fn refusal(branch: &str, held: &[Undecided]) -> Option<String> {
+    let listed: Vec<String> = held
+        .iter()
+        .map(|found| format!("  {} {}:{}", found.id, found.file, found.line))
+        .collect();
+
+    (!held.is_empty()).then(|| {
+        format!(
+            "{branch} has {} undecided finding(s):\n{}\nDecide each with the findings_dispose tool: actioned, or not-actioned with a reason. needs-human is not a decision.",
+            held.len(),
+            listed.join("\n")
+        )
+    })
 }
 
 /// The words that are not another flag's value.
@@ -195,6 +233,16 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, args: &[&str]) -> Result<i32, Failure> {
         return Err(Failure::say(hold.reason));
     }
     let words = absolute_files(verb, words, &ctx.env.cwd);
+    if crate::next_major(ctx)
+        && let Some((ws, repo)) = &held
+        && let Some(branch) = shipped_branch(&words, current_branch(&dir))
+        && let Some(why) = refusal(
+            &branch,
+            &ob_work::undecided(&ctx.env.root.join(".overbridge"), ws, repo, &branch),
+        )
+    {
+        return Err(Failure::say(why));
+    }
     let input = reads_stdin(&words).then(|| (ctx.stdin)());
     let line: Vec<&str> = words.iter().map(String::as_str).collect();
     ob_work::private::gh(&ctx.env.root, &line, &dir, input.as_deref()).map_err(Failure::say)?;
@@ -250,6 +298,34 @@ mod tests {
 
     fn owned(words: &[&str]) -> Vec<String> {
         words.iter().map(|word| (*word).to_owned()).collect()
+    }
+
+    #[rstest]
+    #[case::opened(&["pr", "create", "--fill"], Some("here"))]
+    #[case::head(&["pr", "create", "--head", "me:other"], Some("other"))]
+    #[case::merged(&["pr", "merge", "12", "-s"], Some("here"))]
+    #[case::edited(&["pr", "edit", "--title", "x"], None)]
+    #[case::back_to_draft(&["pr", "ready", "--undo"], None)]
+    fn ships_a_branch(#[case] words: &[&str], #[case] branch: Option<&str>) {
+        assert_eq!(
+            shipped_branch(&owned(words), Some("here".to_owned())).as_deref(),
+            branch
+        );
+    }
+
+    #[test]
+    fn an_undecided_finding_is_named_in_the_refusal() {
+        let held = [Undecided {
+            id: "a1b2c3d4".to_owned(),
+            file: "a.rs".to_owned(),
+            line: 3,
+        }];
+
+        assert_eq!(refusal("feat", &[]), None);
+        assert_eq!(
+            refusal("feat", &held).map(|why| why.contains("a1b2c3d4 a.rs:3")),
+            Some(true)
+        );
     }
 
     #[rstest]

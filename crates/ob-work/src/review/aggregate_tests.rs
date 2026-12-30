@@ -375,7 +375,7 @@ fn a_panel_settles_the_change_requests_of_the_one_before() {
 #[test]
 fn a_change_request_the_new_panel_still_reports_stays_undecided() {
     let (root, env, dir) = follow_up(&serde_json::json!([
-        { "id": "c6b61749", "severity": "change-requested", "file": "src/auth.ts", "line": 10, "outcome": "open" },
+        { "id": "worded-differently", "severity": "change-requested", "file": "src/auth.ts", "line": 10, "outcome": "open" },
     ]));
 
     assert_eq!(aggregate_run(&env, &dir).0, Exit::Code(0));

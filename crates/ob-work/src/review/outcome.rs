@@ -1,4 +1,4 @@
-//! `overbridge review outcome <dir> [--fixed ids] [--skipped ids] [--confirmed ids] [--contradicted ids]`:
+//! `overbridge review outcome <dir> [--fixed ids] [--skipped ids] [--confirmed ids] [--contradicted ids] [--notes json]`:
 //! record what became of the panel's findings.
 //!
 //! Appends a `review-outcome` record to the workspace's history, a disposition per fixed or skipped finding
@@ -20,7 +20,7 @@ use super::writers::{self, append, cut_history, safe_name};
 use super::{facts, fail, print, usage};
 use crate::{Exit, Io};
 
-/// The note a fixed finding's disposition carries.
+/// The note a fixed finding's disposition carries when `--notes` names none; from the next major every one is named.
 const FIXED_NOTE: &str = "fixed in the mob-review apply step";
 
 /// The note a skipped finding's disposition carries.
@@ -38,13 +38,17 @@ struct Ask<'a> {
     dir: &'a str,
     /// The ids per outcome, in `OUTCOMES` order.
     sets: Vec<Vec<&'a str>>,
+    /// `--notes`: a JSON object of how each fixed id was fixed.
+    notes: Option<&'a str>,
 }
 
-/// The folder and the four id lists. None for any other flag, a flag with no value, or not exactly one folder.
+/// The folder, the four id lists and the notes. None for any other flag, a flag with no value, or not exactly one
+/// folder.
 fn parse<'a>(args: &[&'a str]) -> Option<Ask<'a>> {
     let mut dirs = Vec::new();
     let mut sets = vec![Vec::new(); OUTCOMES.len()];
     let mut rest = args.iter().copied();
+    let mut notes = None;
 
     while let Some(arg) = rest.next() {
         let named = OUTCOMES.iter().position(|(flag, _)| {
@@ -54,7 +58,13 @@ fn parse<'a>(args: &[&'a str]) -> Option<Ask<'a>> {
                     .is_some_and(|tail| tail.starts_with('='))
         });
 
-        if let Some(slot) = named {
+        if let Some(tail) = arg.strip_prefix("--notes") {
+            notes = Some(match tail.strip_prefix('=') {
+                Some(value) => value,
+                None if tail.is_empty() => rest.next().filter(|text| !text.starts_with('-'))?,
+                None => return None,
+            });
+        } else if let Some(slot) = named {
             let flag = OUTCOMES.get(slot)?.0;
             let value = arg
                 .strip_prefix(flag)
@@ -74,9 +84,48 @@ fn parse<'a>(args: &[&'a str]) -> Option<Ask<'a>> {
     }
 
     match dirs.as_slice() {
-        [dir] => Some(Ask { dir, sets }),
+        [dir] => Some(Ask { dir, sets, notes }),
         _ => None,
     }
+}
+
+/// How each of the `fixed` findings was fixed, one checked line per id. With `every`, a fixed id with none is
+/// refused.
+pub(super) fn fix_notes(
+    given: Option<&str>,
+    fixed: &[&str],
+    every: bool,
+) -> Result<BTreeMap<String, String>, String> {
+    let named: BTreeMap<String, String> = given
+        .map(serde_json::from_str)
+        .transpose()
+        .map_err(|_parse| r#"--notes is a JSON object such as {"a1b2c3d4":"how it was fixed"}"#)?
+        .unwrap_or_default();
+
+    if let Some(id) = named.keys().find(|id| !fixed.contains(&id.as_str())) {
+        return Err(format!("--notes names {id}, which is not in --fixed"));
+    }
+    let missing: Vec<&str> = fixed
+        .iter()
+        .copied()
+        .filter(|id| !named.contains_key(*id))
+        .collect();
+
+    if every && !missing.is_empty() {
+        return Err(format!(
+            "say how each fixed finding was fixed: --notes has none for {}",
+            missing.join(", ")
+        ));
+    }
+
+    named
+        .into_iter()
+        .map(|(id, note)| {
+            let note = ob_findings::fix_note(&id, &note)?;
+
+            Ok((id, note))
+        })
+        .collect()
 }
 
 fn read_json(path: &Path) -> Option<Value> {
@@ -185,12 +234,14 @@ fn record_decisions(
     ws: &str,
     heads: Option<(&str, &str)>,
     io: &mut Io<'_>,
-    (fixed, skipped): (&[&str], &[&str]),
+    (fixed, skipped, notes): (&[&str], &[&str], &BTreeMap<String, String>),
 ) {
     let store = meta.join("findings");
     let kept = declined(&writers::file_of(&store, ws));
     let actioned = fixed.iter().map(|id| {
-        json!({ "kind": "disposition", "at": io.now_ms, "ws": ws, "id": id, "outcome": "actioned", "note": FIXED_NOTE, "by": "review-outcome" })
+        let note = notes.get(*id).map_or(FIXED_NOTE, String::as_str);
+
+        json!({ "kind": "disposition", "at": io.now_ms, "ws": ws, "id": id, "outcome": "actioned", "note": note, "by": "review-outcome" })
     });
     let left = skipped
         .iter()
@@ -216,7 +267,7 @@ fn record_decisions(
 
     let became: Vec<_> = fixed
         .iter()
-        .map(|id| (*id, Disposition::Fixed, None))
+        .map(|id| (*id, Disposition::Fixed, notes.get(*id).map(String::as_str)))
         .chain(
             skipped
                 .iter()
@@ -285,6 +336,10 @@ pub(super) fn run(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
     };
     let fixed = ask.sets.first().map_or_default(Vec::as_slice);
     let skipped = ask.sets.get(1).map_or_default(Vec::as_slice);
+    let notes = match fix_notes(ask.notes, fixed, ob_proc::next_major()) {
+        Ok(notes) => notes,
+        Err(why) => return fail(io, &why),
+    };
     let meta = env.meta();
     if !settle_facts(&meta, ws, &aggregate, &ask.sets) {
         return fail(
@@ -319,7 +374,7 @@ pub(super) fn run(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
         ws,
         reviewed.zip(head.as_deref()),
         io,
-        (fixed, skipped),
+        (fixed, skipped, &notes),
     );
 
     print(io, &format!("recorded {} outcome(s)", outcomes.len()))

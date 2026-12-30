@@ -402,7 +402,7 @@ fn identified(one: &super::aggregate::Kept) -> Value {
         "detail": finding.detail,
         "suggestion": finding.suggestion,
         "persona": one.persona,
-        "id": finding_id(&one.persona, finding.severity.name(), &finding.file, i64::from(finding.line)),
+        "id": id_of(one),
     });
 
     if one.reviewers.len() > 1
@@ -420,6 +420,7 @@ fn id_of(one: &super::aggregate::Kept) -> String {
         one.finding.severity.name(),
         &one.finding.file,
         i64::from(one.finding.line),
+        &one.finding.summary,
     )
 }
 
@@ -544,7 +545,7 @@ fn next_steps(
     next.push("triage for merge, not polish, then report once with ReportFindings".to_owned());
 
     if own && !apply.is_empty() {
-        next.push(format!("apply only the small clear-cut fixes in `apply` (apply.md). Never apply a nit with no change request at its spot. Then run: review outcome {dir} --fixed <ids of the findings you fixed> --skipped <ids you left>"));
+        next.push(format!("apply only the small clear-cut fixes in `apply` (apply.md). Never apply a nit with no change request at its spot. Then run: review outcome {dir} --fixed <ids of the findings you fixed> --notes <JSON of how each was fixed> --skipped <ids you left>"));
         next.push("run review mark once the fixes are committed".to_owned());
     } else if !own {
         next.push("report only. This is someone else's branch. Edit and push nothing".to_owned());

@@ -99,7 +99,7 @@ of the same name (`mcp__overbridge__status {"all":true}`). A workspace's agent s
 | `mcp__overbridge__review_status` | `overbridge review status` | `dir` | workspace |
 | `mcp__overbridge__review_coderabbit` | `overbridge review coderabbit` | `dir` | workspace |
 | `mcp__overbridge__review_stats` | `overbridge review stats` | `?days`, `?repo`, `?ws` | workspace |
-| `mcp__overbridge__review_outcome` | `overbridge review outcome` | `dir`, `?fixed`, `?skipped`, `?confirmed`, `?contradicted` | workspace |
+| `mcp__overbridge__review_outcome` | `overbridge review outcome` | `dir`, `?fixed`, `?skipped`, `?confirmed`, `?contradicted`, `?notes` | workspace |
 | `mcp__overbridge__findings_ingest` | `overbridge findings ingest` | `?repo`, `?pr`, `?fresh` | workspace |
 | `mcp__overbridge__findings_dispose` | `overbridge findings dispose` | `?items` | workspace |
 | `mcp__overbridge__findings_triage` | `overbridge findings triage` | `?items` | workspace |

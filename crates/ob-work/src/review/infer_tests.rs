@@ -6,8 +6,8 @@ use pretty_assertions::assert_eq;
 use serde_json::{Value, json};
 
 use super::infer::{
-    Current, Pending, Span, changed_ranges, infer_outcomes, open_ids, pending_findings,
-    previous_panel,
+    Current, Pending, Span, changed_ranges, infer_outcomes, pending_findings, previous_panel,
+    still_open,
 };
 
 fn golden() -> Value {
@@ -104,7 +104,7 @@ fn undecided_change_requests_are_the_ones_typescript_listed() {
 
         assert_eq!(found, expected, "{}", text(case, "name"));
         assert_eq!(
-            open_ids(panel).into_iter().collect::<Vec<_>>(),
+            still_open(panel, panel).into_iter().collect::<Vec<_>>(),
             list(case, "open")
                 .iter()
                 .map(|id| id.as_str().expect("id"))

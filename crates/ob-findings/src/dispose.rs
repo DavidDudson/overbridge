@@ -203,6 +203,21 @@ fn disposition_from(raw: &Value, ws: &str, now: u64) -> Result<Disposition, Fail
     Ok(disposition)
 }
 
+/// The line saying how the finding `id` was fixed, held to a disposition note's limits; a secret is blanked.
+///
+/// # Errors
+/// The note is too short or too long.
+pub fn fix_note(id: &str, note: &str) -> Result<String, String> {
+    let note = js::one_line(note);
+    let object = Map::from_iter([("note".to_owned(), Value::String(note.clone()))]);
+
+    match basics(&object, id, Some("actioned"), &note) {
+        Some(fault) => Err(fault),
+        None if holds_secret(&note) => Ok("[redacted]".to_owned()),
+        None => Ok(note),
+    }
+}
+
 /// What became of the local review's findings, for the workspace's outcome record. Best effort.
 fn keep_outcome(done: &[Disposition], ws: &str, now: u64, store: &Store) {
     let reasons: Vec<String> = done
