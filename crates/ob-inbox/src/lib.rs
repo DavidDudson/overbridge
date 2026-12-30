@@ -186,8 +186,10 @@ pub fn raise(meta: &Path, ws: &str, asked: &[Raise], pace: &impl Pace) -> Result
     })
 }
 
-/// Puts the posted comments of PR `at` (`owner/name#n`) on its triage task, the one the watch's review cause raises,
-/// and answers what that task holds now. None when the workspace has no record to hold it yet.
+/// Puts the posted comments of PR `at` (`owner/name#n`) on its triage task.
+///
+/// That task is the one the watch's review cause raises. Answers what it holds now, or none when the workspace has no
+/// record to hold it yet.
 ///
 /// # Errors
 /// The state file was not read or not written.
