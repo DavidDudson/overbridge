@@ -88,6 +88,22 @@ fn created_text(content: Option<&str>) -> Vec<String> {
     out
 }
 
+/// Lines an edit's response added and removed. `None` for any other response.
+pub(crate) fn changed_lines(response: &Value) -> Option<(u32, u32)> {
+    let hunks = response.get("structuredPatch")?.as_array()?;
+    let mut lines: Vec<String> = hunks.iter().filter_map(hunk_text).flatten().collect();
+    if lines.is_empty() && field(response, "type") == Some("create") {
+        lines = created_text(field(response, "content"));
+    }
+    let count = |sign| {
+        let found = lines.iter().filter(|line| line.starts_with(sign)).count();
+
+        u32::try_from(found).unwrap_or(u32::MAX)
+    };
+
+    (!lines.is_empty()).then(|| (count('+'), count('-')))
+}
+
 /// `None` when there is nothing to show.
 fn patch_text(rel: &str, created: bool, response: &Value) -> Option<String> {
     let hunks = response

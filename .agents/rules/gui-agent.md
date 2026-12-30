@@ -20,4 +20,5 @@ paths:
 - Answer a pending orchestrator question from the thread only by typing its number into the `agent-@root` terminal, never through `send`, and only for a single-select question asked alone with no option previews, where a digit alone answers. A digit answers only while the `@root` prompt is blank; otherwise it types into the prompt.
 - Compose a thread from `ob-gui`'s `thread` modules. The caller owns their state and carries out their actions; `ApprovalPrompt` never takes focus and never cuts what is approved.
 - Give a `REPL` script's call a `parent` in `claude.rs` only when one `REPL` call's script was delivered before it; otherwise leave it at the top level.
+- Draw a `REPL` row from its reason and `ob_gui_chat::summary` of its inner calls, never its code. It stays running until its script's end is read, and that result shows under it, not under `Poll`.
 - `gui-chat.enabled` stays off by default.

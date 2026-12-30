@@ -175,6 +175,9 @@ mod tests {
             input: input.to_owned(),
             output: output.map(str::to_owned),
             failed: false,
+            script: None,
+            changed: None,
+            millis: None,
             children: Vec::new(),
         })
     }
