@@ -372,6 +372,11 @@ impl Terminals {
     }
 
     /// Returns the session id. One editor runs per file: asking again for the same file returns the one still running.
+    /// Where the root `config.yml` and the workspaces are.
+    pub(crate) fn root(&self) -> &Path {
+        &self.root
+    }
+
     pub(crate) fn open_editor(
         &mut self,
         workspace: &str,

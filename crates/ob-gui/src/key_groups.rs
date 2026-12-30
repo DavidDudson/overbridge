@@ -467,6 +467,11 @@ fn window(leader: Option<&str>) -> Group {
             "Show or hide the browser",
         ));
         rows.push(binding(
+            "browser-stop",
+            "esc".to_owned(),
+            "Take the browser back from the agent, with its page focused",
+        ));
+        rows.push(binding(
             TOGGLE_SIDEBAR_COMMAND,
             format!("{} {TOGGLE_SIDEBAR_KEY}", key_label(leader)),
             "Collapse or expand the sidebar",

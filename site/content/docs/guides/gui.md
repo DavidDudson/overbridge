@@ -59,6 +59,8 @@ The browser is headless, uses the workspace's own profile and draws only while i
 
 With `guard.browser-mcp: true` in the root `config.yml`, the window and the agent share one browser: what the agent clicks, types and opens shows in the pane, and you can use the same tab. A browser an agent is connected to stays open past the idle time. A browser that `overbridge browser open` runs headless is shared the same way.
 
+While the agent is using that tab, the side is outlined, a banner says so and your clicks and keys do not reach the page. Under it is the list of what the agent did, with how long each step took; typed text is never listed. **Stop**, or `Esc` with the page focused, takes the browser back: every browser call of the agent is refused until you press **Let Claude carry on**. The lock ends by itself 30 seconds after the agent's last action. **Allowed in config.yml** opens the file that lets agents in.
+
 ## Cinema and Full
 
 The browser and artifacts sides each have **Cinema** and **Full** buttons. Cinema hides the agent and gives the panel the split. Full leaves only the panel and a small bar with the agent's state, the page's address or the artifact's file, the mode and, on artifacts, commenting. `Shift-C` and `Shift-F` do the same while no terminal or page has the keyboard, and `Esc` goes back. The agent keeps running while it is hidden. A restart opens in the normal view, and a window too narrow to split has neither.

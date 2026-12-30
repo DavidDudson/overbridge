@@ -1,0 +1,7 @@
+description = "The overbridge window on sample data. While an agent scrolls, types and opens pages in the browser beside it, the side is outlined and locked and lists each step. Stop takes the browser back, and Let Claude carry on returns it."
+width = 1280
+height = 720
+video = "gui-agent-browser-stop-2d149cfa.mp4"
+video_sha256 = "2d149cfa0c4f29d7e18a1b83db57f89fe8ca5357d06823578668de4c6981e61a"
+poster = "gui-agent-browser-stop-dd76de1d.png"
+poster_sha256 = "dd76de1d887843d093173413a27f4c7cd4241df2e24af7dcca757370d449b7c5"

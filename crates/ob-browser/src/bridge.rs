@@ -32,6 +32,56 @@ struct Page {
     url: String,
 }
 
+/// One thing an agent did, and how long it was until the next.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Step {
+    pub what: String,
+    /// None for the newest.
+    pub took_ms: Option<u64>,
+}
+
+/// Who has a held browser, and what the agent did with it.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Drive {
+    pub driving: bool,
+    /// The user stopped the agents and has not handed the browser back.
+    pub stopped: bool,
+    /// Oldest first; a long run keeps only the newest.
+    pub steps: Vec<Step>,
+    /// Every step of the run.
+    pub count: usize,
+}
+
+impl Drive {
+    fn of(params: &Value) -> Self {
+        let flag = |name| params.get(name).and_then(Value::as_bool) == Some(true);
+        let steps: Vec<Step> = params
+            .get("steps")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(|step| {
+                Some(Step {
+                    what: step.get("what")?.as_str()?.to_owned(),
+                    took_ms: step.get("ms").and_then(Value::as_u64),
+                })
+            })
+            .collect();
+        let count = params
+            .get("count")
+            .and_then(Value::as_u64)
+            .and_then(|count| usize::try_from(count).ok())
+            .unwrap_or(steps.len());
+
+        Self {
+            driving: flag("driving"),
+            stopped: flag("stopped"),
+            steps,
+            count,
+        }
+    }
+}
+
 #[derive(Debug)]
 pub struct Bridge {
     session: CdpSession,
@@ -45,7 +95,7 @@ pub struct Bridge {
     /// The holder's browser, when the session is a held one.
     held_pid: Option<u32>,
     wanted: Option<String>,
-    driving: bool,
+    drive: Drive,
     /// The id of the copy the browser has yet to answer.
     copy: Option<u64>,
 }
@@ -91,7 +141,7 @@ impl Bridge {
             frame: None,
             held_pid: None,
             wanted: None,
-            driving: false,
+            drive: Drive::default(),
             copy: None,
         })
     }
@@ -102,10 +152,37 @@ impl Bridge {
         self.session.pid().or(self.held_pid)
     }
 
-    /// Whether an agent is acting on the browser; only a held one can say.
+    /// Only a held browser can say; otherwise nothing drives it.
     #[must_use]
-    pub const fn driving(&self) -> bool {
-        self.driving
+    pub const fn drive(&self) -> &Drive {
+        &self.drive
+    }
+
+    /// Takes the browser back: every agent request is refused from now on.
+    ///
+    /// # Errors
+    ///
+    /// The browser closed its pipe.
+    pub fn stop(&mut self) -> Result<(), SessionError> {
+        self.session.send("Overbridge.stop", &json!({}))?;
+
+        Ok(())
+    }
+
+    /// Lets the agents use the browser again.
+    ///
+    /// # Errors
+    ///
+    /// The browser closed its pipe.
+    pub fn resume(&mut self) -> Result<(), SessionError> {
+        self.session.send("Overbridge.resume", &json!({}))?;
+
+        Ok(())
+    }
+
+    fn take_drive(&mut self, params: &Value) {
+        self.drive = Drive::of(params);
+        self.pane.lock(self.drive.driving);
     }
 
     pub const fn pane(&mut self) -> &mut BrowserPane {
@@ -230,7 +307,7 @@ impl Bridge {
     }
 
     fn driven(&mut self, params: &Value) {
-        self.driving = params.get("driving").and_then(Value::as_bool) == Some(true);
+        self.take_drive(params);
 
         let target = params.get("targetId").and_then(Value::as_str);
 
@@ -267,7 +344,7 @@ impl Bridge {
                 .get("pid")
                 .and_then(Value::as_u64)
                 .and_then(|pid| u32::try_from(pid).ok());
-            self.driving = params.get("driving").and_then(Value::as_bool) == Some(true);
+            self.take_drive(&params);
             self.wanted = params
                 .get("targetId")
                 .and_then(Value::as_str)
@@ -418,6 +495,16 @@ mod tests {
         assert_eq!(moved_url(&moved, None), None);
     }
 
+    /// Reads until `done`; gives up after five messages.
+    fn pump_until(bridge: &mut Bridge, done: fn(&Drive) -> bool) {
+        for _ in 0..5 {
+            if done(bridge.drive()) {
+                break;
+            }
+            bridge.pump(0, 5_000).unwrap();
+        }
+    }
+
     #[test]
     fn a_held_browser_shows_the_page_the_agent_acts_on() {
         use crate::Emulation;
@@ -445,12 +532,31 @@ mod tests {
         ] {
             holder.write_all(format!("{message}\0").as_bytes()).unwrap();
         }
-        for _ in 0..5 {
-            if bridge.driving() {
-                break;
+        pump_until(&mut bridge, |drive| drive.driving);
+        let locked = bridge.pane().locked();
+        let stopped = json!({"method": "Overbridge.driving", "params": {"driving": false, "stopped": true,
+            "steps": [{"what": "Click", "ms": 800}, {"what": "Type", "ms": null}], "count": 2}});
+        holder.write_all(format!("{stopped}\0").as_bytes()).unwrap();
+        pump_until(&mut bridge, |drive| drive.stopped);
+        assert!(locked);
+        assert_eq!(
+            *bridge.drive(),
+            Drive {
+                driving: false,
+                stopped: true,
+                steps: vec![
+                    Step {
+                        what: "Click".to_owned(),
+                        took_ms: Some(800),
+                    },
+                    Step {
+                        what: "Type".to_owned(),
+                        took_ms: None,
+                    },
+                ],
+                count: 2,
             }
-            bridge.pump(0, 5_000).unwrap();
-        }
+        );
         bridge.pane().reload();
         bridge.pane().emulate(Some(Emulation::new(600, 700, false)));
         bridge.pump(0, 0).unwrap();

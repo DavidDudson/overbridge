@@ -5,11 +5,83 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use ob_browser::{
-    DEFAULT_IDLE_CLOSE_MINUTES, Emulation, MouseKind, Preset, ProfileScope, profile_dir,
+    DEFAULT_IDLE_CLOSE_MINUTES, Drive, Emulation, MouseKind, Preset, ProfileScope, profile_dir,
 };
 use ob_gui_api::Size;
 use ob_proto::gui::{AppBrowser, AppRow, CheckoutBrowser, RunStatus};
 use serde::{Deserialize, Serialize};
+
+/// The newest steps the dock lists.
+const DOCK_STEPS: usize = 5;
+
+/// Where one step of the agent stands.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum StepState {
+    Done,
+    Now,
+    Stopped,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct DockStep {
+    pub(crate) what: String,
+    pub(crate) took: String,
+    pub(crate) state: StepState,
+}
+
+/// Under the page: what the agent did, while it has the browser or was stopped.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Dock {
+    pub(crate) heading: String,
+    pub(crate) stopped: bool,
+    pub(crate) steps: Vec<DockStep>,
+}
+
+/// None while the browser is the user's and no agent was stopped.
+pub(crate) fn dock(drive: &Drive) -> Option<Dock> {
+    if !drive.driving && !drive.stopped {
+        return None;
+    }
+
+    let newest = drive.steps.len().checked_sub(1);
+    let steps = drive
+        .steps
+        .iter()
+        .enumerate()
+        .skip(drive.steps.len().saturating_sub(DOCK_STEPS))
+        .map(|(at, step)| {
+            let state = match (Some(at) == newest, drive.stopped) {
+                (false, _) => StepState::Done,
+                (true, false) => StepState::Now,
+                (true, true) => StepState::Stopped,
+            };
+            let took = match state {
+                StepState::Done => step
+                    .took_ms
+                    .map_or_else(String::new, ob_time::duration::brief_millis),
+                StepState::Now => "now".to_owned(),
+                StepState::Stopped => "stopped".to_owned(),
+            };
+
+            DockStep {
+                what: step.what.chars().filter(|one| !one.is_control()).collect(),
+                took,
+                state,
+            }
+        })
+        .collect();
+    let heading = match (drive.stopped, drive.count) {
+        (false, _) => "What the agent did".to_owned(),
+        (true, 0) => "The browser is yours. Claude is stopped.".to_owned(),
+        (true, count) => format!("The browser is yours. Claude stopped at step {count}."),
+    };
+
+    Some(Dock {
+        heading,
+        stopped: drive.stopped,
+        steps,
+    })
+}
 
 /// The custom size before one is typed.
 const CUSTOM: Emulation = Emulation::new(1024, 768, false);
@@ -269,6 +341,7 @@ pub(crate) fn profile(root: &Path, repo: &str, ws: &str) -> Result<PathBuf, Stri
 #[cfg(test)]
 mod tests {
     use super::*;
+    use ob_browser::Step;
     use pretty_assertions::assert_eq;
 
     fn row(ws: &str, id: &str, status: RunStatus) -> AppRow {
@@ -455,5 +528,46 @@ mod tests {
             ]
             .map(PathBuf::from)
         );
+    }
+
+    #[test]
+    fn the_dock_says_who_has_the_browser_and_where_the_agent_is() {
+        let step = |what: &str, took_ms| Step {
+            what: what.to_owned(),
+            took_ms,
+        };
+        let drive = |driving, stopped| Drive {
+            driving,
+            stopped,
+            steps: vec![step("Click", Some(800)), step("Type", None)],
+            count: 7,
+        };
+        let cases = [
+            (
+                drive(true, false),
+                "What the agent did",
+                [("800ms", StepState::Done), ("now", StepState::Now)],
+            ),
+            (
+                drive(false, true),
+                "The browser is yours. Claude stopped at step 7.",
+                [("800ms", StepState::Done), ("stopped", StepState::Stopped)],
+            ),
+        ];
+
+        for (drive, heading, rows) in cases {
+            let shown = dock(&drive).unwrap();
+
+            assert_eq!(shown.heading, heading);
+            assert_eq!(
+                shown
+                    .steps
+                    .iter()
+                    .map(|row| (row.took.as_str(), row.state))
+                    .collect::<Vec<_>>(),
+                rows
+            );
+        }
+        assert_eq!(dock(&Drive::default()), None);
     }
 }

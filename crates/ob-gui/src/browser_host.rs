@@ -14,23 +14,25 @@ use gpui::{
     ParentElement as _, Pixels, Point, RenderImage, ScrollEvent, SharedString, Styled as _,
     StyledImage as _, Subscription, Task, Window, canvas, div, img, px, rgb,
 };
+use gpui_component::Icon;
 use gpui_component::input::{InputEvent, InputState};
 use gpui_component::select::SelectEvent;
 use ob_browser::{
-    BROWSER_TMPDIR, Bridge, Button as PageButton, Cdp, Emulation, Holder, Launch, MAX_SIDE,
+    BROWSER_TMPDIR, Bridge, Button as PageButton, Cdp, Drive, Emulation, Holder, Launch, MAX_SIDE,
     Modifiers, MouseEvent, MouseKind, Preset, ScreencastConfig, args, normalize_url, socket_path,
     user_socket_dir, window_class,
 };
 use ob_gui_api::control_ids::{
-    BROWSER_BACK, BROWSER_FORWARD, BROWSER_RELOAD, BROWSER_SIZE, BROWSER_START, ControlId,
+    BROWSER_ALLOWED, BROWSER_BACK, BROWSER_FORWARD, BROWSER_RELOAD, BROWSER_RESUME, BROWSER_SIZE,
+    BROWSER_START, BROWSER_STOP, ControlId,
 };
 use ob_gui_api::metrics::{size, space, text};
-use ob_gui_api::{Key, KeyOutcome, Modifiers as ShellModifiers, Pane as _, Size, Token};
+use ob_gui_api::{Key, KeyOutcome, Modifiers as ShellModifiers, Pane as _, Size, Theme, Token};
 use ob_proto::gui::CheckoutBrowser;
 
 use super::{PAD, Shell, docked_host, header_host, key_of, split_view, view_mode_host};
 use crate::apps_menu::Toggle;
-use crate::browser_panel::{self, AutoOpen, Layout, PageSize};
+use crate::browser_panel::{self, AutoOpen, Layout, PageSize, StepState};
 use crate::controls::button::Button;
 use crate::controls::icon_button::IconButton;
 use crate::controls::select::{self, Select};
@@ -112,6 +114,8 @@ struct Live {
     /// The page's selection, waiting for the next pump to reach the clipboard.
     copied: Option<String>,
     memory_kb: Option<u64>,
+    /// As last drawn, to redraw when it changes.
+    drive: Drive,
     sampled: Option<Instant>,
 }
 
@@ -511,6 +515,7 @@ fn launch(shell: &mut Shell, ws: &str, repo: &str, url: &str) -> Result<(Live, b
         copied: None,
         memory_kb: None,
         sampled: None,
+        drive: Drive::default(),
     };
 
     Ok((live, joined))
@@ -557,6 +562,10 @@ fn pump(shell: &mut Shell, cx: &mut Context<'_, Shell>) -> bool {
     }
     if let Some(text) = live.copied.take() {
         cx.write_to_clipboard(ClipboardItem::new_string(text));
+    }
+    if live.drive != *live.bridge.drive() {
+        live.drive = live.bridge.drive().clone();
+        cx.notify();
     }
     let view = live.bridge.pane().view();
     if live.url != view.address {
@@ -840,10 +849,13 @@ pub(super) fn to_address(
 /// Keys the page takes while it has the keyboard; Ctrl-L goes to the address bar.
 fn key(shell: &mut Shell, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<'_, Shell>) {
     let pressed: Key = key_of(&event.keystroke);
-    if pressed.name == "escape"
-        && pressed.modifiers == ShellModifiers::NONE
-        && view_mode_host::leave(shell, window, cx)
-    {
+    let escape = pressed.name == "escape" && pressed.modifiers == ShellModifiers::NONE;
+    if escape && driven(shell) {
+        hand(shell, Hand::Back, cx);
+        cx.stop_propagation();
+        return;
+    }
+    if escape && view_mode_host::leave(shell, window, cx) {
         cx.stop_propagation();
         return;
     }
@@ -945,6 +957,150 @@ fn travel(shell: &mut Shell, control: ControlId, cx: &mut Context<'_, Shell>) {
         }
     });
     cx.notify();
+}
+
+/// Whether an agent is using the focused workspace's page.
+fn driven(shell: &Shell) -> bool {
+    focused_workspace(shell)
+        .and_then(|ws| shell.browser.sessions.get(&ws))
+        .is_some_and(|live| live.bridge.drive().driving)
+}
+
+fn icon(name: Lucide, theme: &Theme, token: Token) -> Icon {
+    Icon::new(name).text_color(rgb(theme.color(token).hex()))
+}
+
+/// Who the browser goes to.
+#[derive(Debug, Clone, Copy)]
+enum Hand {
+    /// To the user: the agents are stopped.
+    Back,
+    ToAgent,
+}
+
+fn hand(shell: &mut Shell, to: Hand, cx: &mut Context<'_, Shell>) {
+    let Some(ws) = focused_workspace(shell) else {
+        return;
+    };
+    let Some(live) = shell.browser.sessions.get_mut(&ws) else {
+        return;
+    };
+    let sent = match to {
+        Hand::Back => live.bridge.stop(),
+        Hand::ToAgent => live.bridge.resume(),
+    };
+    if let Err(why) = sent {
+        lose(shell, &ws, why.to_string());
+    }
+    cx.notify();
+}
+
+/// In the toolbar's place while an agent uses the page.
+fn banner(shell: &Shell, ws: &str, cx: &Context<'_, Shell>) -> AnyElement {
+    let live = shell.browser.sessions.get(ws);
+    let address = live.map_or_default(|live| live.url.clone());
+    let painted = live.and_then(|live| live.laid).map(Layout::label);
+    let weak = cx.weak_entity();
+    let stop = Button::new("browser-stop", "Stop", &shell.theme).on_press(
+        BROWSER_STOP,
+        move |_, _, cx| {
+            let _gone = weak.update(cx, |shell, cx| hand(shell, Hand::Back, cx));
+        },
+    );
+
+    div()
+        .flex()
+        .items_center()
+        .gap(px(f32::from(space::S8)))
+        .px(px(f32::from(space::S8)))
+        .h(px(f32::from(size::ROW)))
+        .child(icon(Lucide::Lock, &shell.theme, Token::StatusAttention))
+        .child(div().flex_none().child("Claude is using this browser"))
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .truncate()
+                .typeset(text::CAPTION)
+                .text_color(rgb(shell.theme.color(Token::InkMuted).hex()))
+                .child(address),
+        )
+        .children(painted.map(|painted| caption(shell, painted)))
+        .child(stop)
+        .into_any_element()
+}
+
+/// The steps under the page, with the way back and the setting that lets an agent in.
+fn dock(shell: &Shell, ws: &str, cx: &Context<'_, Shell>) -> Option<AnyElement> {
+    let shown = browser_panel::dock(shell.browser.sessions.get(ws)?.bridge.drive())?;
+    let resume = shown.stopped.then(|| {
+        let weak = cx.weak_entity();
+        Button::new("browser-resume", "Let Claude carry on", &shell.theme).on_press(
+            BROWSER_RESUME,
+            move |_, _, cx| {
+                let _gone = weak.update(cx, |shell, cx| hand(shell, Hand::ToAgent, cx));
+            },
+        )
+    });
+    let weak = cx.weak_entity();
+    let allowed = Button::new("browser-allowed", "Allowed in config.yml", &shell.theme).on_press(
+        BROWSER_ALLOWED,
+        move |_, window, cx| {
+            let _gone = weak.update(cx, |shell, cx| open_config(shell, window, cx));
+        },
+    );
+    let rows = shown.steps.into_iter().map(|step| {
+        let (mark, token) = match step.state {
+            StepState::Done => (Lucide::Check, Token::StatusDone),
+            StepState::Now => (Lucide::Loader, Token::StatusRunning),
+            StepState::Stopped => (Lucide::Minus, Token::InkMuted),
+        };
+
+        div()
+            .flex()
+            .items_center()
+            .gap(px(f32::from(space::S8)))
+            .child(icon(mark, &shell.theme, token))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .overflow_hidden()
+                    .typeset(text::CAPTION)
+                    .child(step.what),
+            )
+            .child(caption(shell, step.took))
+    });
+
+    Some(
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(f32::from(space::S4)))
+            .p(px(f32::from(space::S8)))
+            .border_t_1()
+            .border_color(rgb(shell.theme.color(Token::Line).hex()))
+            .child(shown.heading)
+            .child(
+                div()
+                    .flex()
+                    .flex_wrap()
+                    .gap(px(f32::from(space::S8)))
+                    .children(resume)
+                    .child(allowed),
+            )
+            .children(rows)
+            .into_any_element(),
+    )
+}
+
+/// The root config, where `guard.browser-mcp` lets an agent use the browser.
+fn open_config(shell: &mut Shell, window: &mut Window, cx: &mut Context<'_, Shell>) {
+    let Some(ws) = focused_workspace(shell) else {
+        return;
+    };
+    let file = shell.terminals.root().join("config.yml");
+    shell.start_editor(&ws, (&file, None), window, cx);
 }
 
 fn toolbar(shell: &Shell, ws: &str, cx: &Context<'_, Shell>) -> AnyElement {
@@ -1224,17 +1380,29 @@ pub(super) fn area(shell: &Shell, ws: &str, cx: &Context<'_, Shell>) -> AnyEleme
     } else {
         empty(shell, ws, cx)
     };
+    let driving = shell
+        .browser
+        .sessions
+        .get(ws)
+        .is_some_and(|live| live.bridge.drive().driving);
+    // Full draws no toolbar, but who has the page must always show
+    let head = match (driving, view_mode_host::full(shell)) {
+        (true, _) => Some(banner(shell, ws, cx)),
+        (false, None) => Some(toolbar(shell, ws, cx)),
+        (false, Some(_)) => None,
+    };
 
     div()
         .size_full()
         .flex()
         .flex_col()
-        .children(
-            view_mode_host::full(shell)
-                .is_none()
-                .then(|| toolbar(shell, ws, cx)),
-        )
+        .when(driving, |side| {
+            side.border_2()
+                .border_color(rgb(shell.theme.color(Token::StatusAttention).hex()))
+        })
+        .children(head)
         .child(body)
         .children(footer(shell, ws))
+        .children(dock(shell, ws, cx))
         .into_any_element()
 }
