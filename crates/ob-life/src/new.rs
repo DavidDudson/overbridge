@@ -11,7 +11,7 @@ use crate::args::parse_strict_short;
 use crate::failure::Failure;
 use crate::names;
 use crate::opening::{Opening, require_tab};
-use crate::state::{read_state_value, with_state, workspaces_of};
+use crate::state::{read_state_value, with_state, workspaces_in, workspaces_of};
 
 const USAGE: &str = "usage: overbridge new <name> [-r repo]... [--agent claude] (name it for its work item, e.g. ENG-123 or gh-app-12)";
 
@@ -79,10 +79,9 @@ pub(crate) fn create_workspace(
     };
     let known = match read_state_value(ctx)? {
         None => false,
-        Some(state) => state
-            .get("workspaces")
-            .and_then(Value::as_object)
+        Some(state) => workspaces_in(&state)
             .ok_or_else(|| Failure::say("state.json: \"workspaces\" is not an object"))?
+            .fields()
             .contains_key(name),
     };
 

@@ -1,5 +1,6 @@
 //! The branch `start` puts an item on, and the workspace that already holds it.
 
+use crate::state::workspaces_in;
 use std::path::Path;
 use std::time::Duration;
 
@@ -66,14 +67,12 @@ pub(crate) fn workspace_of(
     id_of: &dyn Fn(&str) -> String,
 ) -> Option<String> {
     let id = id_of(branch);
-    let all = state.get("workspaces").and_then(Value::as_object)?;
-
-    all.iter().find_map(|(ws, record)| {
-        let record = record.as_object()?;
+    workspaces_in(state)?.records().find_map(|(ws, record)| {
+        let record = record.fields();
         let held = claimed_branch(record, repo)?;
         let same = held == branch || (!id.is_empty() && id_of(held) == id);
 
-        (same && !is_removing(record, now_ms)).then(|| ws.clone())
+        (same && !is_removing(record, now_ms)).then(|| ws.to_owned())
     })
 }
 

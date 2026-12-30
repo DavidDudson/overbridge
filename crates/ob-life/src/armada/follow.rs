@@ -12,7 +12,7 @@ use super::store;
 use super::tick::ORCHESTRATOR;
 use crate::caller::current_caller;
 use crate::failure::Failure;
-use crate::state::read_state_value;
+use crate::state::{read_state_value, record_in};
 use crate::{Ctx, journal};
 
 fn bare(id: &str) -> &str {
@@ -24,7 +24,7 @@ fn was_there(ctx: &Ctx<'_>, ws: &str, armada: &Armada) -> Result<bool, Failure> 
     let state = read_state_value(ctx)?;
     let created = state
         .as_ref()
-        .and_then(|root| root.get("workspaces")?.get(ws))
+        .and_then(|root| record_in(root, ws))
         .and_then(|record| record.get("created"))
         .and_then(Value::as_str);
 

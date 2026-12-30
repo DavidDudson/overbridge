@@ -31,7 +31,7 @@ use crate::progress_facts::clear_local_facts;
 use crate::rm::{RemoveIo, remove_workspace};
 use crate::start_agent::{ItemRef, agent_for, new_agent, require_plugins};
 use crate::start_branch::{Probe, Unique, wants_stamp, workspace_of};
-use crate::state::{agent_of, read_state_value, with_state};
+use crate::state::{agent_of, read_state_value, record_in, with_state};
 use crate::tab::show_tab;
 use crate::watch_deliver::can_open;
 
@@ -320,10 +320,7 @@ impl<'open> Opened<'open> {
 /// `name` if its workspace is for `topic`, else an unused name, so an unrelated workspace does not lend its agent.
 fn agent_name(ctx: &Ctx<'_>, name: &str, topic: &str) -> Result<String, Failure> {
     let ours = read_state_value(ctx)?.is_some_and(|state| {
-        state
-            .get("workspaces")
-            .and_then(|all| all.get(name)?.get("topic")?.as_str())
-            == Some(topic)
+        record_in(&state, name).and_then(|record| record.get("topic")?.as_str()) == Some(topic)
     });
 
     if ours {
@@ -341,7 +338,7 @@ fn joinable(
 ) -> Result<Option<serde_json::Map<String, Value>>, Failure> {
     Ok(read_state_value(ctx)?
         .as_ref()
-        .and_then(|state| state.get("workspaces")?.get(name)?.as_object().cloned())
+        .and_then(|state| record_in(state, name).cloned())
         .filter(|held| names::holds_claim(held, at.wanted(branch), ctx.now_ms)))
 }
 
@@ -553,9 +550,7 @@ fn start(ctx: &mut Ctx<'_>, (repo, id): (&str, &str), flags: &Flags<'_>) -> Resu
     let branch = start_branch(ctx, &spec, &item, (&config, &state), flags.unique)?;
     let bound = ctx.env.name.clone().filter(|found| !found.is_empty());
     let claim = bound.as_deref().and_then(|ws| {
-        state
-            .get("workspaces")?
-            .get(ws)?
+        record_in(&state, ws)?
             .get("repos")?
             .get(repo)
             .filter(|held| held.is_object())

@@ -1,10 +1,10 @@
 //! What the lifecycle commands share about the workspaces and the orchestration tabs.
 
-use serde_json::Value;
+use ob_proto::state_view::Workspaces;
 
 use crate::Ctx;
 use crate::failure::Failure;
-use crate::state::{js_key_order, mapping_or_empty, read_state_value};
+use crate::state::{js_key_order, mapping_or_empty, read_state_value, workspaces_in};
 
 /// The tabs for work across workspaces, in order.
 pub(crate) const ORCHESTRATION: [&str; 7] = [
@@ -46,8 +46,8 @@ pub(crate) fn tabbed(ctx: &Ctx<'_>) -> Result<Vec<String>, Failure> {
     let state = read_state_value(ctx)?;
     let all = state
         .as_ref()
-        .and_then(|root| root.get("workspaces"))
-        .and_then(Value::as_object);
+        .and_then(workspaces_in)
+        .map(Workspaces::fields);
     let mut names: Vec<&String> = all.map_or_else(Vec::new, js_key_order);
 
     names.sort_by(|left, right| ob_cli::natural::compare(left, right));

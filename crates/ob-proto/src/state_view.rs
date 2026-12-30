@@ -96,6 +96,21 @@ impl<'state> Workspaces<'state> {
         self.0
     }
 
+    /// Workspace `name`; none when there is no such one or its record is not a mapping.
+    #[must_use]
+    pub fn find(self, name: &str) -> Option<Record<'state>> {
+        self.record(name).ok().flatten()
+    }
+
+    /// Every workspace whose record is a mapping.
+    pub fn records(self) -> impl Iterator<Item = (&'state str, Record<'state>)> {
+        self.0.iter().filter_map(|(name, value)| {
+            let fields = value.as_object()?;
+
+            Some((name.as_str(), Record { name, fields }))
+        })
+    }
+
     /// Workspace `name`; none when there is no such one.
     ///
     /// # Errors
@@ -120,6 +135,18 @@ pub struct Record<'state> {
 }
 
 impl<'state> Record<'state> {
+    /// The record as written.
+    #[must_use]
+    pub const fn fields(self) -> &'state Map<String, Value> {
+        self.fields
+    }
+
+    /// The string at `field`; none when absent or not a string.
+    #[must_use]
+    pub fn text(self, field: &str) -> Option<&'state str> {
+        self.fields.get(field).and_then(Value::as_str)
+    }
+
     /// The claim of `repo`; none when the workspace holds none.
     ///
     /// # Errors

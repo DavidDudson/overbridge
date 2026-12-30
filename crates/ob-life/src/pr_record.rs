@@ -17,7 +17,7 @@ use ob_ws::{Hook, HookContext, Sinks, Site};
 use crate::Ctx;
 use crate::failure::Failure;
 use crate::pr_labels;
-use crate::state::{repo_names, require_ws, with_state, workspace};
+use crate::state::{repo_names, require_ws, with_state, workspace, workspaces_in};
 
 type Record = Map<String, Value>;
 
@@ -341,10 +341,9 @@ fn record(
     name: &str,
     only: Option<&str>,
 ) -> Result<(Vec<Found>, Vec<String>), Failure> {
-    let mut others = state
-        .get("workspaces")
-        .and_then(Value::as_object)
+    let mut others = workspaces_in(state)
         .ok_or(Failure::Fallback)?
+        .fields()
         .clone();
     others.shift_remove(name);
     let entry = workspace(state, name)?;
