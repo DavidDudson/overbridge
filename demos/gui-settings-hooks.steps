@@ -2,7 +2,7 @@
 wait 1500
 key ctrl+comma
 wait 1500
-move 399 349
+move 399 397
 click
 wait 4000
 move 641 491
