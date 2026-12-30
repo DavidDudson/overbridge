@@ -93,6 +93,10 @@ impl TableState {
         self.selected = Some(id.into());
     }
 
+    pub fn deselect(&mut self) {
+        self.selected = None;
+    }
+
     pub const fn sort_descending(&mut self, column: usize) {
         self.sort = Some(Sort {
             column,

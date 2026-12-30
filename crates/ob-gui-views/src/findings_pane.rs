@@ -83,7 +83,23 @@ impl FindingsPane {
 
     /// Returns whether to redraw.
     pub fn apply(&mut self, ws: &str, fetch: &dyn Fetch) -> bool {
-        self.ws.as_deref() == Some(ws) && self.review.refresh(fetch, &ViewKey::Held(ws.to_owned()))
+        if self.ws.as_deref() != Some(ws) {
+            return false;
+        }
+        let before = self.held_at();
+        let redraw = self.review.refresh(fetch, &ViewKey::Held(ws.to_owned()));
+        // a new hold numbers its findings afresh, so the picked id would name another one
+        if before.is_some() && before != self.held_at() {
+            self.state.deselect();
+        }
+
+        redraw
+    }
+
+    fn held_at(&self) -> Option<String> {
+        let held = self.review.model()?.held.as_ref()?;
+
+        Some(held.at.clone())
     }
 
     fn findings(&self) -> &[HeldFinding] {
@@ -117,8 +133,9 @@ impl FindingsPane {
                 .any(|draft| draft.finding == Some(found.id))
         });
         let (state, order, state_token) = match (found.send, commented) {
-            (false, _) => ("dropped", 0, Token::InkMuted),
-            (true, true) => ("comment", 1, Token::Ink),
+            // the comment is posted whether or not its finding is kept
+            (_, true) => ("comment", 1, Token::Ink),
+            (false, false) => ("dropped", 0, Token::InkMuted),
             (true, false) => ("kept", 2, Token::Ink),
         };
         let file = clean(&found.file);
@@ -350,6 +367,34 @@ mod tests {
                 ["change", "a.rs:4", "loop", "kept"],
             ]
         );
+    }
+
+    #[test]
+    fn a_dropped_finding_with_a_comment_still_reads_as_one() {
+        let pane = shown(|body| {
+            two(body);
+            body["drafts"] = json!([{"id": 0, "file": "b.rs", "line": 9, "left": false,
+                "stale": false, "finding": 0, "body": "rename it"}]);
+        });
+
+        assert_eq!(texts(&pane)[0][3], "comment");
+    }
+
+    #[rstest]
+    #[case::same_hold("", Some(1))]
+    #[case::new_hold("later", None)]
+    fn the_pick_lasts_as_long_as_its_hold(#[case] held_at: &str, #[case] picked: Option<usize>) {
+        let mut pane = shown(two);
+        pane.select("0");
+        let mut body: Json = serde_json::from_str(HELD).expect("fixture");
+        two(&mut body);
+        if !held_at.is_empty() {
+            body["held"]["at"] = json!(held_at);
+        }
+
+        pane.apply(WS, &Served(body.to_string()));
+
+        assert_eq!(pane.table().selected.map(|_| 1), picked);
     }
 
     #[rstest]
