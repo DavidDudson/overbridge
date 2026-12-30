@@ -196,7 +196,12 @@ fn timed_series(
 }
 
 /// The cycle times that ended in the window, over every repo then per repo.
-fn cycle_series(all: &[(String, Arc<WsPart>)], deps: &Deps, window: Window<'_>) -> Vec<Value> {
+fn cycle_series(
+    all: &[(String, Arc<WsPart>)],
+    deps: &Deps,
+    window: Window<'_>,
+    all_time: bool,
+) -> Vec<Value> {
     let (from, now) = window.range;
     let rows: Vec<(Option<&str>, Map<String, Value>)> = all
         .iter()
@@ -214,6 +219,18 @@ fn cycle_series(all: &[(String, Arc<WsPart>)], deps: &Deps, window: Window<'_>) 
         })
         .collect();
     let repos: BTreeSet<Option<&str>> = rows.iter().map(|(repo, _)| *repo).collect();
+    let from = if all_time {
+        rows.iter()
+            .flat_map(|(_, row)| CYCLES.map(|(_, _, end)| parse_iso(row.get(end)?.as_str()?)))
+            .flatten()
+            .fold(from, f64::min)
+    } else {
+        from
+    };
+    let window = Window {
+        range: (from, now),
+        ..window
+    };
 
     repos
         .into_iter()
@@ -241,6 +258,9 @@ fn spent_series(all: &[(String, Arc<WsPart>)], deps: &Deps, window: Window<'_>) 
             let repos = deps.links.get(ws).into_iter().flat_map(linked_repos);
 
             (life, repos.collect())
+        })
+        .filter(|(life, _): &(&Life, _)| {
+            (0..STAGE_ORDER.len()).any(|stage| life.spent(stage) > 0.0)
         })
         .collect();
     let repos: BTreeSet<&str> = ended
@@ -650,7 +670,7 @@ pub(crate) fn view(
         view.insert("reach".to_owned(), Value::Array(reach));
     }
     for (key, found) in [
-        ("cycles", cycle_series(all, deps, window)),
+        ("cycles", cycle_series(all, deps, window, since.is_none())),
         ("spent", spent_series(all, deps, window)),
     ] {
         if !found.is_empty() {

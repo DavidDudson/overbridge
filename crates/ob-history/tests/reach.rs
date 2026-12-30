@@ -88,6 +88,7 @@ fn a_stage_holds_its_time_until_the_next_and_a_skip_counts_as_none() -> anyhow::
             "b",
             vec![stage(5.0, "plan"), stage(3.0, "merged"), removed(1.0)],
         ),
+        ("c", vec![stage(5.0, "unknown"), removed(1.0)]),
     ];
     let links = json!({"a": {"repos": [{"repo": "api", "prs": []}]}});
 
@@ -108,13 +109,13 @@ fn a_stage_holds_its_time_until_the_next_and_a_skip_counts_as_none() -> anyhow::
 #[test]
 fn cycle_times_are_taken_over_every_repo_and_each() -> anyhow::Result<()> {
     let pr = |opened: &str, merged: &str| json!({"state": "merged", "createdAt": opened, "mergedAt": merged});
-    // 10 hours before now, then PRs open 8 to 6 and 4 to 2 hours before it
+    // Created 10 hours before now, PRs open 8 to 6 and 4 to 2 hours before it, and history starting after both
     let links = json!({"a": {"ws": "a", "created": "2025-10-08T22:53:20.000Z", "repos": [
         {"repo": "api", "prs": [pr("2025-10-09T00:53:20.000Z", "2025-10-09T02:53:20.000Z")]},
         {"repo": "web", "prs": [pr("2025-10-09T04:53:20.000Z", "2025-10-09T06:53:20.000Z")]},
     ]}});
 
-    let found = trends(&[("a", vec![stage(9.0, "plan")])], &[], &links, "cycles")?;
+    let found = trends(&[("a", vec![stage(1.0, "plan")])], &[], &links, "cycles")?;
 
     assert_eq!(
         found.iter().map(mean_hours("metric")).collect::<Vec<_>>(),
