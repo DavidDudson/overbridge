@@ -390,9 +390,11 @@ impl SettingsPane {
     }
 
     /// The first scope where a save would write a value that is wrong, on its own or against its limit.
-    fn blocked(&self) -> Option<&Target> {
-        self.edits.keys().find(|target| {
+    fn blocked(&self) -> Option<Target> {
+        self.edits.keys().find_map(|target| {
             let repo = target.repo.as_deref();
+            // a value for every repo is also checked against what each repo overrides
+            let repos = repo.map_or_else(|| self.repo_names(), |_| BTreeSet::new());
 
             SETTINGS_PAGES
                 .iter()
@@ -410,7 +412,15 @@ impl SettingsPane {
 
                     edited(setting.key) || bound.is_some_and(edited)
                 })
-                .any(|setting| self.error_of(repo, setting).is_some())
+                .find_map(|setting| {
+                    std::iter::once(repo)
+                        .chain(repos.iter().map(|name| Some(*name)))
+                        .find(|scope| self.error_of(*scope, setting).is_some())
+                        .map(|scope| Target {
+                            repo: scope.map(str::to_owned),
+                            key: setting.key.to_owned(),
+                        })
+                })
         })
     }
 
@@ -544,7 +554,10 @@ impl SettingsPane {
 
         match text.parse::<u64>() {
             Ok(number) => self.put_open(key, Some(Value::from(number))),
-            Err(_) if text.is_empty() && optional => self.put_open(key, None),
+            // in a repo a reset shows the global value, which would refill the field being retyped
+            Err(_) if text.is_empty() && optional && self.scope.is_none() => {
+                self.put_open(key, None);
+            }
             // kept as typed, so the field shows it and says why it cannot be saved
             Err(_) => self.put_open(key, Some(Value::from(text))),
         }
@@ -643,11 +656,11 @@ impl SettingsPane {
 
     /// The repo whose error holds the save back, when it is not on screen.
     #[must_use]
-    pub fn error_elsewhere(&self) -> Option<&str> {
+    pub fn error_elsewhere(&self) -> Option<String> {
         self.blocked()
-            .map(|target| target.repo.as_deref())
-            .filter(|repo| *repo != self.scope())
-            .map(|repo| repo.unwrap_or("all repos"))
+            .map(|target| target.repo)
+            .filter(|repo| repo.as_deref() != self.scope())
+            .map(|repo| repo.unwrap_or_else(|| "all repos".to_owned()))
     }
 
     pub fn save(&mut self) {
@@ -882,6 +895,31 @@ mod tests {
         pane.show_scope(None);
         let every = row_of(&pane, HEAVY).map(|row| row.value);
         assert_eq!(every, Some(json!(1)));
+    }
+
+    #[test]
+    fn a_value_cleared_in_a_repo_stays_empty_until_retyped() {
+        let mut pane = repo_pane();
+
+        pane.type_text(MAX, "");
+        let cleared = row_of(&pane, MAX).map(|row| row.value);
+
+        assert_eq!(cleared, Some(json!("")));
+        assert!(!pane.can_save());
+    }
+
+    #[test]
+    fn a_global_value_over_a_repos_limit_holds_the_save() {
+        let mut pane = repo_pane();
+        pane.type_text(MAX, "2");
+        let _saved = sent(&mut pane);
+        pane.posted(Ok(()));
+        pane.show_scope(None);
+
+        pane.type_text(HEAVY, "4");
+
+        assert!(!pane.can_save());
+        assert_eq!(pane.error_elsewhere(), Some("web".to_owned()));
     }
 
     #[test]

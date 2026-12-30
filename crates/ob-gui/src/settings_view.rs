@@ -611,7 +611,7 @@ fn save_bar(pane: &SettingsPane, theme: &Theme, on_act: &OnAct) -> Div {
             bar.child(ink(theme, text::LABEL, Token::StatusFailed).child(
                 pane.error_elsewhere().map_or_else(
                     || "Fix the marked values to save.".to_owned(),
-                    |repo| format!("Fix the marked values in {} to save.", plain(repo)),
+                    |repo| format!("Fix the marked values in {} to save.", plain(&repo)),
                 ),
             ))
         })
