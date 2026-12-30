@@ -37,7 +37,7 @@ use std::time::Duration;
 
 use super::{
     ASK_BENEATH, BENEATH, Overlay, REMOVAL_LIMIT, Shell, diff_header, header_host, header_row,
-    review_sidebar,
+    review_agent, review_sidebar,
 };
 
 const REVIEW_HEADER: &str = "review";
@@ -49,6 +49,7 @@ pub(super) struct ReviewsHost {
     pub(super) pane: ReviewHost,
     pub(super) diff: ReviewDiff,
     pub(super) held_scroll: ScrollHandle,
+    pub(super) agent: review_agent::ReviewAgent,
 }
 
 impl ReviewsHost {
@@ -63,6 +64,7 @@ impl ReviewsHost {
             pane,
             diff,
             held_scroll: ScrollHandle::new(),
+            agent: review_agent::ReviewAgent::default(),
         }
     }
 }
@@ -227,6 +229,12 @@ pub(super) fn reviews_area(
     window: &Window,
     cx: &Context<'_, Shell>,
 ) -> AnyElement {
+    let agent = review_agent::place(this, window, cx);
+    let main = review_column(this, window, cx);
+    review_agent::beside(this, agent, main, window, cx)
+}
+
+fn review_column(this: &mut Shell, window: &Window, cx: &Context<'_, Shell>) -> AnyElement {
     if let Some(job) = this.reviews.diff.want(this.tabs.review_targets()) {
         load_review_diff(this, job, cx);
     }
@@ -403,7 +411,7 @@ fn review_diff_area(
     let beneath = this.reviews.diff.beneath(this.tabs.held());
     let asking = this.tabs.asking();
     let viewport = window.viewport_size();
-    let width = f32::from(viewport.width);
+    let width = f32::from(viewport.width) - this.reviews.agent.width;
     let chosen = this.picked_layout();
     let above = if beside && !beneath {
         held_above(this)
@@ -430,7 +438,7 @@ fn review_diff_area(
         above
     };
     pane.resized(Size {
-        width: u32::from(viewport.width),
+        width: u32::from(viewport.width).saturating_sub(u32::from(px(this.reviews.agent.width))),
         height: height.saturating_sub(under.saturating_add(ask)),
     });
     pane.fit_mode(beside, chosen);
@@ -441,12 +449,25 @@ fn review_diff_area(
     );
     let files = pane.file_column(&on_pick);
     let body = pane.view_picking(&on_pick);
+    // beside the Claude panel the file column takes its share of the diff's own width, not of the window's
+    let columns = match this.reviews.agent.width {
+        panel if panel > 0.0 => {
+            width
+                - layout(
+                    width + panel,
+                    this.section.list_width,
+                    this.controller.column_shown(),
+                )
+                .sidebar
+        }
+        _ => width,
+    };
     let header = review_header(this, window, (hint, scope), &on_pick, cx);
     full_diff::frame(
         &this.theme,
         header,
         full_diff::Column {
-            width: diff_files(width),
+            width: diff_files(columns),
             count,
             files,
         },
@@ -531,8 +552,9 @@ fn review_header(
             keep_hint: false,
         }
     });
+    let room = width - sidebar - this.reviews.agent.width;
     header.map_or_else(div, |header| {
-        header.draw(&this.theme, width - sidebar, |entries| {
+        header.draw(&this.theme, room, |entries| {
             header_row::more(this, REVIEW_HEADER, entries, cx)
         })
     })

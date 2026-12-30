@@ -187,7 +187,7 @@ fn agents(scenario: Scenario, table: &Table) -> Vec<(String, String)> {
         .into_iter()
         .flatten()
         .filter_map(|card| card.get("ws")?.as_str())
-        .chain(["@root"])
+        .chain(["@root", crate::data::REVIEW_WS])
         .map(|ws| (ws.to_owned(), agent_session(ws)))
         .collect()
 }

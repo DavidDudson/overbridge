@@ -1469,6 +1469,171 @@ fn a_left_click_on_a_card_opens_its_workspace_and_a_right_click_does_not(cx: &mu
 }
 
 #[gpui::test]
+fn the_review_panel_attaches_to_a_running_session_and_starts_none(cx: &mut TestAppContext) {
+    cx.executor().allow_parking();
+    let reviews =
+        include_str!("../../../proto/fixtures/gui/gui-prs.reviews.json").replace("review-7", "ws1");
+    let (shell, cx) = bare_shell(cx);
+    for (running, name) in [(false, "review-idle"), (true, "review-running")] {
+        let root = PathBuf::from("/tmp").join(format!("obg-{name}-{}", std::process::id()));
+        let host = crate::test_ptyd::fake_host(&root, [crate::test_ptyd::Attach::Hold]);
+        host.lock().expect("lock").running = running;
+        shell.update(cx, |shell, cx| {
+            shell.terminals = Terminals::new(root.clone(), Theme::darcula());
+            shell.reviews.agent = review_agent::ReviewAgent::default();
+            shell
+                .tabs
+                .apply(&ViewKey::Prs(PrKind::Reviews), Ok(reviews.clone()));
+            shell.overlay = Overlay::Tab(Tab::Prs);
+            cx.notify();
+        });
+        let begun = Instant::now();
+        while shell.read_with(cx, |shell, _| !shell.reviews.agent.answered()) {
+            assert!(begun.elapsed() < Duration::from_secs(5), "no check: {name}");
+            cx.run_until_parked();
+            std::thread::yield_now();
+        }
+        cx.run_until_parked();
+
+        assert!(cx.debug_bounds("review-agent").is_some(), "{name}");
+        assert_eq!(cx.debug_bounds("start-agent").is_some(), !running, "{name}");
+        assert_eq!(
+            shell.read_with(cx, |shell, _| shell.terminals.has("agent-ws1")),
+            running,
+            "{name}"
+        );
+        std::fs::remove_dir_all(&root).expect("removes");
+    }
+}
+
+#[gpui::test]
+fn the_review_panel_offers_a_start_once_its_session_ends(cx: &mut TestAppContext) {
+    cx.executor().allow_parking();
+    let reviews =
+        include_str!("../../../proto/fixtures/gui/gui-prs.reviews.json").replace("review-7", "ws1");
+    let (shell, cx) = bare_shell(cx);
+    let root = PathBuf::from("/tmp").join(format!("obg-review-ended-{}", std::process::id()));
+    // a replacement attached before the session stops must end too
+    let exits = std::iter::repeat_with(|| crate::test_ptyd::Attach::Exit).take(1000);
+    let host = crate::test_ptyd::fake_host(&root, exits);
+    shell.update(cx, |shell, cx| {
+        shell.terminals = Terminals::new(root.clone(), Theme::darcula());
+        shell
+            .tabs
+            .apply(&ViewKey::Prs(PrKind::Reviews), Ok(reviews.clone()));
+        shell.overlay = Overlay::Tab(Tab::Prs);
+        cx.notify();
+    });
+    let until = |cx: &mut VisualTestContext, has: bool| {
+        let begun = Instant::now();
+        while shell.read_with(cx, |shell, _| shell.terminals.has("agent-ws1")) != has {
+            assert!(begun.elapsed() < Duration::from_secs(5), "attached: {has}");
+            shell.update(cx, |shell, cx| shell.revive_agent(cx));
+            cx.run_until_parked();
+            std::thread::yield_now();
+        }
+    };
+    until(cx, true);
+    shell.update_in(cx, |shell, window, cx| {
+        let pane = shell.terminals.focus_handle("agent-ws1", cx).expect("live");
+        window.focus(&pane, cx);
+    });
+    cx.run_until_parked();
+
+    host.lock().expect("lock").running = false;
+    until(cx, false);
+
+    assert!(cx.debug_bounds("start-agent").is_some());
+    let back = shell.update_in(cx, |shell, window, _| shell.focus.is_focused(window));
+    assert!(back, "the gone pane gives the keys back");
+    std::fs::remove_dir_all(&root).expect("removes");
+}
+
+#[gpui::test]
+fn opening_the_review_workspace_from_its_panel_keeps_the_keys(cx: &mut TestAppContext) {
+    cx.executor().allow_parking();
+    let reviews =
+        include_str!("../../../proto/fixtures/gui/gui-prs.reviews.json").replace("review-7", "ws1");
+    let (shell, cx) = bare_shell(cx);
+    let root = PathBuf::from("/tmp").join(format!("obg-review-own-{}", std::process::id()));
+    let _host = crate::test_ptyd::fake_host(&root, [crate::test_ptyd::Attach::Hold]);
+    shell.update(cx, |shell, cx| {
+        shell.terminals = Terminals::new(root.clone(), Theme::darcula());
+        shell
+            .controller
+            .apply_sidebar(&listed(&[("ws1", "idle")]))
+            .expect("reads");
+        shell
+            .tabs
+            .apply(&ViewKey::Prs(PrKind::Reviews), Ok(reviews.clone()));
+        shell.overlay = Overlay::Tab(Tab::Prs);
+        cx.notify();
+    });
+    let begun = Instant::now();
+    while !shell.read_with(cx, |shell, _| shell.terminals.has("agent-ws1")) {
+        assert!(begun.elapsed() < Duration::from_secs(5), "never attached");
+        cx.run_until_parked();
+        std::thread::yield_now();
+    }
+    shell.update_in(cx, |shell, window, cx| {
+        let pane = shell.terminals.focus_handle("agent-ws1", cx).expect("live");
+        window.focus(&pane, cx);
+    });
+    cx.run_until_parked();
+
+    shell.update_in(cx, |shell, window, cx| shell.go_to("ws1", window, cx));
+    cx.run_until_parked();
+
+    let kept = shell.update_in(cx, |shell, window, cx| {
+        shell
+            .terminals
+            .focus_handle("agent-ws1", cx)
+            .is_some_and(|pane| pane.is_focused(window))
+    });
+    assert!(kept);
+    std::fs::remove_dir_all(&root).expect("removes");
+}
+
+#[gpui::test]
+fn the_review_panel_retries_no_failed_attach_on_a_server_event(cx: &mut TestAppContext) {
+    cx.executor().allow_parking();
+    let reviews =
+        include_str!("../../../proto/fixtures/gui/gui-prs.reviews.json").replace("review-7", "ws1");
+    let (shell, cx) = bare_shell(cx);
+    let root = PathBuf::from("/tmp").join(format!("obg-review-refused-{}", std::process::id()));
+    let _host = crate::test_ptyd::fake_host(&root, [crate::test_ptyd::Attach::Refuse]);
+    shell.update(cx, |shell, cx| {
+        shell.terminals = Terminals::new(root.clone(), Theme::darcula());
+        shell
+            .tabs
+            .apply(&ViewKey::Prs(PrKind::Reviews), Ok(reviews.clone()));
+        shell.overlay = Overlay::Tab(Tab::Prs);
+        cx.notify();
+    });
+    let settle = |cx: &mut VisualTestContext| {
+        let begun = Instant::now();
+        while !shell.read_with(cx, |shell, _| shell.reviews.agent.answered()) {
+            assert!(begun.elapsed() < Duration::from_secs(5), "no check");
+            cx.run_until_parked();
+            std::thread::yield_now();
+        }
+        cx.run_until_parked();
+    };
+    settle(cx);
+
+    shell.update(cx, |shell, cx| shell.revive_agent(cx));
+    settle(cx);
+
+    // a retry would have attached: the host holds every attach after the refused one
+    assert!(
+        shell.update(cx, |shell, cx| shell.terminals.has("agent-ws1")
+            && shell.terminals.focus_handle("agent-ws1", cx).is_none())
+    );
+    assert!(cx.debug_bounds("start-agent").is_none());
+    std::fs::remove_dir_all(&root).expect("removes");
+}
+
+#[gpui::test]
 fn a_hover_popover_waits_then_closes_on_leave_escape_and_a_screen_change(cx: &mut TestAppContext) {
     const TASKS: Hung = Hung::Indicator(indicators::Kind::Tasks);
     let (shell, cx) = work_shell(cx, None);
