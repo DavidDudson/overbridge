@@ -1,8 +1,9 @@
 //! The shell around `skill_eval`: builds the two plugin copies, runs the arms through `claude plugin eval` and
 //! the judge through `claude -p`.
 
-use std::fs::{self, File};
+use std::fs::{self, DirBuilder, File};
 use std::io::{self, Write};
+use std::os::unix::fs::DirBuilderExt as _;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode, Stdio};
 use std::time::Duration;
@@ -58,6 +59,8 @@ fn limited(program: &str, limit: Duration) -> Command {
     let mut command = Command::new("timeout");
 
     command
+        // Without it the child leaves the terminal's process group and outlives Ctrl-C.
+        .arg("--foreground")
         .arg("--kill-after=10")
         .arg(limit.as_secs().to_string())
         .arg(program);
@@ -270,7 +273,7 @@ impl Judge<'_> {
                 .map_or_else(Spend::default, |reply| reply.spend),
         );
 
-        Ok(reply.and_then(|reply| pick(&reply.text)))
+        Ok(reply.and_then(|reply| pick(&reply.text?)))
     }
 
     /// Both orders of one pair, as (first response first, second response first).
@@ -381,8 +384,9 @@ fn pairs(
                 .map(move |(run, answers)| (brief, run, answers))
         })
         .map(|(brief, run, (base, change))| {
-            let verdicts = match (base, change) {
-                (Some(base), Some(change)) => judge.both(&brief.text, &base.text, &change.text)?,
+            let text = |run: &Option<Answer>| run.as_ref().and_then(|answer| answer.text.clone());
+            let verdicts = match (text(base), text(change)) {
+                (Some(base), Some(change)) => judge.both(&brief.text, &base, &change)?,
                 _ => None,
             };
 
@@ -400,15 +404,19 @@ fn controls(
     briefs: &[Brief],
     base: &[Vec<Option<Answer>>],
 ) -> io::Result<(bool, bool)> {
-    let sample = briefs
-        .iter()
-        .zip(base)
-        .find_map(|(brief, runs)| Some((brief, runs.iter().flatten().next()?)));
+    let sample = briefs.iter().zip(base).find_map(|(brief, runs)| {
+        let text = runs
+            .iter()
+            .flatten()
+            .find_map(|answer| answer.text.as_deref())?;
+
+        Some((brief, text))
+    });
     let Some((brief, sample)) = sample else {
         return Ok((false, false));
     };
-    let same = judge.both(&brief.text, &sample.text, &sample.text)?;
-    let worse = judge.both(&brief.text, &sample.text, &planted(&sample.text))?;
+    let same = judge.both(&brief.text, sample, sample)?;
+    let worse = judge.both(&brief.text, sample, &planted(sample))?;
 
     Ok((
         // No side may win in both orders.
@@ -447,6 +455,23 @@ fn compare(root: &Path, work: &Path, options: &Options) -> io::Result<Report> {
     })
 }
 
+/// A new private directory, never one left by an earlier run or made by someone else.
+fn scratch() -> io::Result<PathBuf> {
+    let base = std::env::temp_dir();
+
+    for attempt in 0..100 {
+        let work = base.join(format!("skill-eval-{}-{attempt}", std::process::id()));
+
+        match DirBuilder::new().mode(0o700).create(&work) {
+            Ok(()) => return Ok(work),
+            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
+            Err(error) => return Err(error),
+        }
+    }
+
+    Err(failed("no free scratch directory"))
+}
+
 /// `claude plugin eval --keep-temp` seals parts of its scratch read-only, so open them before removing.
 fn remove(work: &Path) -> io::Result<()> {
     ran(
@@ -467,20 +492,27 @@ pub(crate) fn command(
 
         return Ok(ExitCode::from(2));
     };
-    let work = std::env::temp_dir().join(format!("skill-eval-{}", std::process::id()));
-
-    fs::create_dir_all(&work)?;
+    let work = scratch()?;
 
     match compare(root, &work, &options) {
         Ok(report) => {
             write!(out, "{report}")?;
-            remove(&work)?;
 
-            Ok(if report.trusted() {
-                ExitCode::SUCCESS
-            } else {
-                ExitCode::FAILURE
-            })
+            if !report.trusted() {
+                writeln!(err, "skill-eval: scratch kept in {}", work.display())?;
+
+                return Ok(ExitCode::FAILURE);
+            }
+
+            if let Err(error) = remove(&work) {
+                writeln!(
+                    err,
+                    "skill-eval: could not remove {} ({error})",
+                    work.display()
+                )?;
+            }
+
+            Ok(ExitCode::SUCCESS)
         }
         Err(error) => {
             writeln!(

@@ -79,7 +79,8 @@ impl Options {
 /// What one agent run produced.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub(crate) struct Answer {
-    pub(crate) text: String,
+    /// `None` for a run that failed; it still spent.
+    pub(crate) text: Option<String>,
     pub(crate) spend: Spend,
 }
 
@@ -117,6 +118,8 @@ struct Event {
     #[serde(default)]
     subtype: String,
     #[serde(default)]
+    is_error: bool,
+    #[serde(default)]
     result: String,
     #[serde(default)]
     usage: Usage,
@@ -134,16 +137,15 @@ struct Usage {
     output_tokens: u64,
 }
 
-/// The final result event of a `claude` JSON or stream-JSON output. `None` for a run that did not succeed.
+/// The final result event of a `claude` JSON or stream-JSON output. `None` when there is none.
 pub(crate) fn answer(trace: &str) -> Option<Answer> {
     trace
         .lines()
         .rev()
         .filter_map(|line| serde_json::from_str::<Event>(line).ok())
         .find(|event| event.kind == "result")
-        .filter(|event| event.subtype == "success")
         .map(|event| Answer {
-            text: event.result,
+            text: (event.subtype == "success" && !event.is_error).then_some(event.result),
             spend: Spend {
                 input: event
                     .usage
@@ -355,7 +357,7 @@ mod tests {
         assert_eq!(
             answer(trace),
             Some(Answer {
-                text: "hi".to_owned(),
+                text: Some("hi".to_owned()),
                 spend: Spend {
                     input: 6,
                     output: 4,
@@ -365,11 +367,21 @@ mod tests {
         );
     }
 
-    #[test]
-    fn a_failed_run_has_no_answer() {
+    #[rstest]
+    #[case::stopped(r#"{"type":"result","subtype":"error_max_turns","total_cost_usd":0.5}"#)]
+    #[case::api_error(
+        r#"{"type":"result","subtype":"success","is_error":true,"result":"API Error","total_cost_usd":0.5}"#
+    )]
+    fn a_failed_run_keeps_its_spend_only(#[case] trace: &str) {
         assert_eq!(
-            answer(r#"{"type":"result","subtype":"error_max_turns"}"#),
-            None
+            answer(trace),
+            Some(Answer {
+                text: None,
+                spend: Spend {
+                    usd: 0.5,
+                    ..Spend::default()
+                },
+            })
         );
     }
 

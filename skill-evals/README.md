@@ -15,6 +15,9 @@ Each arm runs through `claude plugin eval` with only the plugin loaded. Only the
 them. The judge sees the brief and two responses, never the arm, and judges every pair in both orders. A pair is a
 win or a loss only when both orders pick the same arm; anything else is a tie.
 
+One run per brief is noisy: the same comparison can reverse between invocations. Decide on `--runs 5` or more, with
+the models you care about. The controls test the judge, not the sample size.
+
 Two controls run on one response. Identical copies must have no winner, and the response must beat its own opening
 third. The command exits 1 when a control fails or a pair could not be judged: do not trust those counts.
 
