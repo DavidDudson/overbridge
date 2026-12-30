@@ -61,9 +61,27 @@ struct Process {
     identity: Vec<(&'static str, String)>,
 }
 
-/// Where `/proc` answers, a pid it does not hold is gone: asking `ps` would only cost a spawn.
-fn has_proc() -> bool {
-    Path::new("/proc/self").exists()
+fn proc_root() -> Option<&'static Path> {
+    Path::new("/proc/self")
+        .exists()
+        .then_some(Path::new("/proc"))
+}
+
+/// `<proc>/<pid>/<name>`, or `ps` where there is no `/proc`. A pid `/proc` does not hold is gone, so asking `ps`
+/// about it would only cost a spawn.
+fn proc_or_ps<T>(
+    proc: Option<&Path>,
+    pid: u32,
+    name: &str,
+    parse: impl FnOnce(Vec<u8>) -> T,
+    ps: impl FnOnce() -> Option<T>,
+) -> Option<T> {
+    match proc {
+        Some(root) => std::fs::read(root.join(pid.to_string()).join(name))
+            .ok()
+            .map(parse),
+        None => ps(),
+    }
 }
 
 fn pid_of(pid: u32) -> Option<Pid> {
@@ -123,22 +141,20 @@ impl Probe for Process {
                 .map(|word| String::from_utf8_lossy(word).into_owned())
                 .collect::<Vec<_>>()
         };
-        let argv = if has_proc() {
-            std::fs::read(format!("/proc/{pid}/cmdline")).map_or_else(|_| Vec::new(), nul)
-        } else {
-            Command::new("ps")
+        let argv = proc_or_ps(proc_root(), pid, "cmdline", nul, || {
+            let shown = Command::new("ps")
                 .args(["-p", &pid.to_string(), "-o", "args="])
                 .output()
-                .map_or_else(
-                    |_| Vec::new(),
-                    |shown| {
-                        String::from_utf8_lossy(&shown.stdout)
-                            .split_whitespace()
-                            .map(str::to_owned)
-                            .collect()
-                    },
-                )
-        };
+                .ok()?;
+
+            Some(
+                String::from_utf8_lossy(&shown.stdout)
+                    .split_whitespace()
+                    .map(str::to_owned)
+                    .collect(),
+            )
+        })
+        .unwrap_or_default();
         let environ =
             std::fs::read(format!("/proc/{pid}/environ")).map_or_else(|_| Vec::new(), nul);
 
@@ -146,20 +162,22 @@ impl Probe for Process {
     }
 
     fn comm(&self, pid: u32) -> Option<String> {
-        if has_proc() {
-            return std::fs::read_to_string(format!("/proc/{pid}/comm"))
-                .ok()
-                .map(|text| text.trim().to_owned());
-        }
-        let shown = Command::new("ps")
-            .args(["-p", &pid.to_string(), "-o", "comm="])
-            .output()
-            .ok()?;
+        let trimmed = |bytes: &[u8]| String::from_utf8_lossy(bytes).trim().to_owned();
 
-        shown
-            .status
-            .success()
-            .then(|| String::from_utf8_lossy(&shown.stdout).trim().to_owned())
+        proc_or_ps(
+            proc_root(),
+            pid,
+            "comm",
+            |bytes| trimmed(&bytes),
+            || {
+                let shown = Command::new("ps")
+                    .args(["-p", &pid.to_string(), "-o", "comm="])
+                    .output()
+                    .ok()?;
+
+                shown.status.success().then(|| trimmed(&shown.stdout))
+            },
+        )
     }
 }
 
@@ -367,6 +385,25 @@ pub fn serve(args: &[&str]) -> Result<i32, Refusal> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ps_is_asked_only_where_there_is_no_proc() {
+        let proc = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(proc.path().join("7")).unwrap();
+        std::fs::write(proc.path().join("7/comm"), "obd").unwrap();
+        let from_ps = || Some(b"ps".to_vec());
+
+        for (root, pid, found) in [
+            (Some(proc.path()), 7, Some("obd")),
+            // gone: nothing to ask `ps` about
+            (Some(proc.path()), 8, None),
+            (None, 8, Some("ps")),
+        ] {
+            let got = proc_or_ps(root, pid, "comm", |bytes| bytes, from_ps);
+
+            assert_eq!(got.as_deref(), found.map(str::as_bytes), "pid {pid}");
+        }
+    }
 
     #[test]
     fn only_an_early_unrequested_end_is_a_start_failure() {
