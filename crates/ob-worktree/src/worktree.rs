@@ -14,6 +14,7 @@ use ob_proto::gui::{Inseparable, files_of, patch_path, within};
 use serde::{Deserialize, Serialize};
 
 use crate::error::Failure;
+use crate::reuse::{Key, Read, Reuse};
 use crate::runner::Git;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -72,6 +73,7 @@ pub struct DiffHost<G: Git> {
     locks: Mutex<HashMap<PathBuf, Arc<Mutex<()>>>>,
     held: HeldReader,
     risks: RiskReader,
+    reuse: Option<Reuse>,
 }
 
 fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -122,7 +124,18 @@ impl<G: Git> DiffHost<G> {
             locks: Mutex::new(HashMap::new()),
             held: Box::new(|_| Vec::new()),
             risks: Box::new(|_| Vec::new()),
+            reuse: None,
         }
+    }
+
+    /// A view reads a worktree's diff again only after it changed; `head_of` names the commit its `HEAD` is at.
+    #[must_use]
+    pub fn with_reuse(
+        mut self,
+        head_of: impl Fn(&Path) -> Option<String> + Send + Sync + 'static,
+    ) -> Self {
+        self.reuse = Some(Reuse::new(head_of));
+        self
     }
 
     /// Never fewer lines of context than git's own.
@@ -197,21 +210,10 @@ impl<G: Git> DiffHost<G> {
                     vec![sha.unwrap_or("HEAD")]
                 }
             };
-            // One rev compares with the worktree, where a new file may not be added yet.
-            let read = match revs.as_slice() {
-                // A file that vanishes or cannot be read must not take the tracked changes with it.
-                [rev] => self
-                    .worktree_diff(&dir, rev)
-                    .or_else(|_| self.diff_of(&dir, None, &[rev])),
-                _ => self.diff_of(&dir, None, &revs),
+            let (diff, index, error) = match self.reused(&dir, &revs, scope == Scope::Uncommitted) {
+                Ok(Read { diff, index }) => (diff, index, None),
+                Err(failure) => (String::new(), None, Some(failure.to_string())),
             };
-            let (diff, error) = match read {
-                Ok(diff) => (diff, None),
-                Err(failure) => (String::new(), Some(failure.to_string())),
-            };
-            let index = (scope == Scope::Uncommitted && !diff.is_empty())
-                .then(|| self.index_of(&dir))
-                .flatten();
             repos.push(RepoDiff {
                 repo: name,
                 diff,
@@ -225,6 +227,42 @@ impl<G: Git> DiffHost<G> {
             repos,
             ..DiffView::default()
         })
+    }
+
+    fn reused(&self, dir: &Path, revs: &[&str], indexed: bool) -> Result<Read, Failure> {
+        let at_head = self
+            .reuse
+            .as_ref()
+            .and_then(|reuse| Some((reuse, reuse.head(dir)?)));
+        let Some((reuse, head)) = at_head else {
+            return self.read_repo(dir, revs, indexed).map(|(read, _)| read);
+        };
+        let key = Key {
+            dir: dir.to_path_buf(),
+            revs: revs.iter().map(|&rev| rev.to_owned()).collect(),
+            head,
+            context: (self.context)(dir),
+            indexed,
+        };
+        reuse.read(&self.git, key, || self.read_repo(dir, revs, indexed))
+    }
+
+    /// The diff of one repo, and whether git answered for every part of it.
+    fn read_repo(&self, dir: &Path, revs: &[&str], indexed: bool) -> Result<(Read, bool), Failure> {
+        let mut whole = true;
+        // One rev compares with the worktree, where a new file may not be added yet.
+        let diff = match revs {
+            // A file that vanishes or cannot be read must not take the tracked changes with it.
+            [rev] => self.worktree_diff(dir, rev).or_else(|_| {
+                whole = false;
+                self.diff_of(dir, None, &[rev])
+            })?,
+            _ => self.diff_of(dir, None, revs)?,
+        };
+        let listed = indexed && !diff.is_empty();
+        let index = listed.then(|| self.index_of(dir)).flatten();
+        whole &= !listed || index.is_some();
+        Ok((Read { diff, index }, whole))
     }
 
     /// A repo the workspace does not hold, and a tree that is no object id, are left out. A base of [`COMMITS_FROM_DEFAULT`] is

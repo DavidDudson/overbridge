@@ -64,6 +64,7 @@ impl DiffHandle {
         let risk_root = root.clone();
         let host = DiffHost::new(root.clone(), SystemGit::new(GIT_LIMIT), 0)
             .with_context(context_of(root.clone()))
+            .with_reuse(|dir| ob_git::Git::default().head_sha(dir))
             .with_held(move |ws| held_marks(&held_root, ws))
             .with_risks(move |ws| {
                 let mut risks = risk_marks(&risk_root, ws);
