@@ -31,7 +31,7 @@ The search field above the workspace list, which `/` focuses, filters the list b
 
 ## Settings
 
-The Settings button in the title bar, or Ctrl-, opens Settings. Pick a page on the left, change values and save with Save or Ctrl-S; Discard drops unsaved changes, and a page or the whole screen can be reset to defaults. A value set in `config.yml` is read-only and, with a workspace focused, opens the file at its line. The Check queue page is the first one built. If your `bindings.gui` already binds `ctrl-,`, your binding keeps the key until the next major release, and the button still opens Settings.
+The Settings button in the title bar, or Ctrl-, opens Settings. Pick a page on the left, change values and save with Save or Ctrl-S; Discard drops unsaved changes, and a page or the whole screen can be reset to defaults. A value set in `config.yml` is read-only and, with a workspace focused, opens the file at its line. The Check queue page is the first one built. "Find a setting" above the pages (`/`) lists the settings from every page whose name, key or description matches, with their controls; Escape ends the search. If your `bindings.gui` already binds `ctrl-,`, your binding keeps the key until the next major release, and the button still opens Settings.
 
 ## Screensaver
 

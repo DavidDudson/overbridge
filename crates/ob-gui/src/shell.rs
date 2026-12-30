@@ -690,7 +690,7 @@ impl Shell {
             daemon,
             tabs: Tabs::opened(entries, saved.armada),
             changelog,
-            settings_screen: settings_host::State::default(),
+            settings_screen: settings_host::State::new(window, cx),
             tab_actions,
             more: MoreHost::default(),
             over: DiffOver::default(),
@@ -3346,7 +3346,9 @@ impl Shell {
         cx: &mut Context<'_, Self>,
     ) -> bool {
         let key = &key_of(keystroke);
-        if self.binding_prompt_key(tab, keystroke, cx) {
+        if self.binding_prompt_key(tab, keystroke, cx)
+            || settings_host::find_key(self, tab, &key.name, window, cx)
+        {
             return true;
         }
         if tab == Tab::Prs && reviews_host::review_diff_key(self, key, cx) {
@@ -6056,6 +6058,7 @@ impl Shell {
             || work_host::leave_levels(self, keystroke, window, cx)
             || self.leave_perf_filter(keystroke, window, cx)
             || list_search::search_key(self, keystroke, window, cx)
+            || settings_host::leave_find(self, keystroke, window, cx)
     }
 
     fn click_top(&mut self, click: Click, window: &mut Window, cx: &mut Context<'_, Self>) {

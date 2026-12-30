@@ -1826,6 +1826,29 @@ fn a_workspace_that_leaves_the_list_takes_its_held_state(cx: &mut TestAppContext
 }
 
 #[gpui::test]
+fn the_filter_key_searches_settings_and_escape_ends_the_search(cx: &mut TestAppContext) {
+    let (shell, cx) = bare_shell(cx);
+    cx.run_until_parked();
+    cx.simulate_keystrokes("ctrl-,");
+    cx.run_until_parked();
+
+    cx.simulate_keystrokes("/");
+    cx.run_until_parked();
+    cx.simulate_input("stall");
+    cx.run_until_parked();
+    let typed = shell.update(cx, |shell, _| {
+        shell.tabs.settings_shown().typed().to_owned()
+    });
+    cx.simulate_keystrokes("escape");
+    cx.run_until_parked();
+    let left = shell.update(cx, |shell, _| {
+        shell.tabs.settings_shown().typed().to_owned()
+    });
+
+    assert_eq!((typed.as_str(), left.as_str()), ("stall", ""));
+}
+
+#[gpui::test]
 fn the_filter_key_searches_the_list_arrows_move_in_it_and_escape_clears(cx: &mut TestAppContext) {
     let (shell, cx) = bare_shell(cx);
     let rows = listed(&[
