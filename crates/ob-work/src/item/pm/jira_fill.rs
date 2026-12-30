@@ -29,7 +29,7 @@ fn ids(reply: &Value) -> Vec<u64> {
 
 /// The active sprint of the project's scrum board; with several boards, of `picked`, the one jira-cli is set up with.
 fn active_sprint(api: &dyn JiraApi, project: &str, picked: Option<u64>) -> Result<u64, String> {
-    let path = format!("/rest/agile/1.0/board?projectKeyOrId={project}&type=scrum");
+    let path = format!("/rest/agile/1.0/board?projectKeyOrId={project}&type=scrum,simple");
     let boards = ids(&api.call(Method::Get, &path, None)?);
     let board = match boards.as_slice() {
         [only] => *only,
@@ -50,8 +50,8 @@ fn active_sprint(api: &dyn JiraApi, project: &str, picked: Option<u64>) -> Resul
         .ok_or_else(|| format!("board {board} has no active sprint"))
 }
 
-/// Give the ticket the `fields` and `labels` of the `sync` block. The answer names each field left unset and why;
-/// the error means the ticket could not be read or labelled.
+/// Give the ticket the `fields` and `labels` of the `sync` block. The answer names each one left unset and why;
+/// the error means a write did not get through, or the ticket could not be read, so the caller tries again.
 pub(crate) fn fill(
     api: &dyn JiraApi,
     key: &str,
@@ -68,15 +68,15 @@ pub(crate) fn fill(
         .collect();
 
     // an added label keeps the ones the ticket has
-    if !labels.is_empty() {
-        api.call(
-            Method::Put,
-            &issue,
-            Some(&json!({"update": {"labels": labels}})),
-        )?;
-    }
+    let refused_labels = if labels.is_empty() {
+        None
+    } else {
+        let body = json!({"update": {"labels": labels}});
+
+        refusal("labels", api.call(Method::Put, &issue, Some(&body)))?
+    };
     let Some(wanted) = sync.get("fields").and_then(Value::as_object) else {
-        return Ok(Vec::new());
+        return Ok(refused_labels.into_iter().collect());
     };
     let held = api.call(Method::Get, &issue, None)?;
     let project = held
@@ -91,10 +91,9 @@ pub(crate) fn fill(
         };
         let body = json!({"fields": {id: value}});
 
-        api.call(Method::Put, &issue, Some(&body)).map(drop)
+        api.call(Method::Put, &issue, Some(&body))
     };
-
-    Ok(wanted
+    let skipped = wanted
         .iter()
         .filter(|(id, _)| {
             blank(
@@ -102,8 +101,26 @@ pub(crate) fn fill(
                     .and_then(|fields| fields.get(id.as_str())),
             )
         })
-        .filter_map(|(id, value)| Some(format!("{id}: {}", set(id, value).err()?)))
-        .collect())
+        .filter_map(|(id, value)| refusal(id, set(id, value)).transpose());
+
+    refused_labels.map(Ok).into_iter().chain(skipped).collect()
+}
+
+/// What to report for a write Jira turned down. A request that did not get through is an error, to be sent again.
+fn refusal(what: &str, answer: Result<Value, String>) -> Result<Option<String>, String> {
+    match answer {
+        Ok(_) => Ok(None),
+        Err(why) if transient(&why) => Err(why),
+        Err(why) => Ok(Some(format!("{what}: {why}"))),
+    }
+}
+
+/// Whether Jira never answered, or answered that it cannot just now.
+fn transient(why: &str) -> bool {
+    why.strip_prefix("jira: HTTP ").map_or_else(
+        || why.starts_with("jira: the request failed"),
+        |status| status.starts_with("429") || status.starts_with('5'),
+    )
 }
 
 #[cfg(test)]
@@ -114,7 +131,7 @@ mod tests {
 
     use super::*;
 
-    /// A ticket with a priority set; it refuses `refused`.
+    /// A ticket with a priority set; it refuses a write to `team`.
     #[derive(Default)]
     struct Fake {
         writes: RefCell<Vec<String>>,
@@ -145,8 +162,12 @@ mod tests {
             }
             let body = body.cloned().unwrap_or_default();
 
-            if body.pointer("/fields/team").is_some() {
+            if body.pointer("/fields/team").is_some() || body.to_string().contains("locked") {
                 return Err("jira: HTTP 400 no".to_owned());
+            }
+
+            if body.pointer("/fields/flaky").is_some() {
+                return Err("jira: HTTP 503".to_owned());
             }
             self.writes.borrow_mut().push(body.to_string());
 
@@ -175,6 +196,26 @@ mod tests {
                 r#"{"fields":{"sprint":41}}"#
             ]
         );
+    }
+
+    #[test]
+    fn a_refused_label_still_writes_the_fields() {
+        let fake = Fake::default();
+        let sync = json!({"labels": ["locked"], "fields": {"sprint": 7}});
+
+        let skipped = fill(&fake, "ENG-1", &sync, None).unwrap();
+
+        assert_eq!(skipped, ["labels: jira: HTTP 400 no"]);
+        assert_eq!(*fake.writes.borrow(), [r#"{"fields":{"sprint":7}}"#]);
+    }
+
+    #[test]
+    fn a_write_jira_could_not_take_is_an_error_to_retry() {
+        let sync = json!({"fields": {"flaky": "a"}});
+
+        let why = fill(&Fake::default(), "ENG-1", &sync, None).unwrap_err();
+
+        assert_eq!(why, "jira: HTTP 503");
     }
 
     #[test]

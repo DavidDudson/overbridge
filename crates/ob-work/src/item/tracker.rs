@@ -1,5 +1,5 @@
-//! Keep the tracker in step with what workspaces claim: a claimed item is assigned to the user, and its status (on
-//! GitHub, the board's) follows the claim and its PRs. Only a change of stage writes, so a status a person sets by hand
+//! Keep the tracker in step with what workspaces claim: a claimed item is assigned to the user and given its configured
+//! fields and labels, and its status (on GitHub, the board's) follows the claim and its PRs. Only a change of stage writes, so a status a person sets by hand
 //! stands.
 
 use std::cell::RefCell;
