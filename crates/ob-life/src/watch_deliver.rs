@@ -8,6 +8,7 @@ use std::time::Duration;
 use ob_automation::Note;
 use ob_fs::inbox::Notice;
 use ob_fs::{Pace as _, SystemPace};
+use ob_git::GitRead as _;
 use ob_inbox::{Raise, raise};
 use ob_proto::state::TaskKind;
 use ob_proto::state::WatchEntry;
@@ -89,7 +90,7 @@ fn resumes(ctx: &Ctx<'_>, ws: &str, causes: &[Cause]) -> Result<bool, Failure> {
 /// Merge and push `entry`'s branch with no agent; whether that settled it. A failure leaves it to the agent.
 fn auto_sync(ctx: &Ctx<'_>, entry: &WatchEntry) -> bool {
     let dir = ctx.env.root.join(&entry.ws).join(&entry.repo);
-    let head = ob_git::git_text(&dir, &["rev-parse", "--abbrev-ref", "HEAD"], GIT_LIMIT);
+    let head = ob_git::Git::default().current_branch(&dir);
 
     // the worktree may have moved to another claimed branch since the PR was recorded
     if head.as_deref() != Some(entry.branch.as_str()) {

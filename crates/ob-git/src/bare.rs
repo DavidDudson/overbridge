@@ -109,6 +109,10 @@ pub fn default_branch(root: &Path, spec: &RepoSpec, limit: Duration) -> Result<S
     }
     let bare = bare_path(root, &spec.name);
 
+    if let Some(branch) = ob_fs::bare_head_branch(&bare) {
+        return Ok(branch);
+    }
+
     must(
         None,
         &[
