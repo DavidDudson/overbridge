@@ -3,10 +3,11 @@
 use std::path::{Path, PathBuf};
 
 use ob_config::{
-    ConfigError, Json, Layer, Registry, RootLayers, app_settings_file, binding_conflicts,
-    dead_keys, get_config_value, layers_for, load_config_file, load_root_layers, new_conflicts,
-    parse_config_value, parse_yaml, read_app_settings, render_value, resolve_config,
-    root_layers_beside_app, root_layers_from, set_yaml_value, unknown_key_problem, with_app,
+    ConfigError, Json, Layer, Registry, RootLayers, SettingChange, app_settings_file,
+    binding_conflicts, check_settings, dead_keys, get_config_value, layers_for, load_config_file,
+    load_root_layers, new_conflicts, parse_config_value, parse_yaml, read_app_settings,
+    read_settings, render_value, resolve_config, root_layers_beside_app, root_layers_from,
+    set_yaml_value, unknown_key_problem, with_app,
 };
 
 use crate::Outcome;
@@ -43,6 +44,7 @@ impl From<&str> for Refusal {
 
 const USAGE: &str = "usage: overbridge config check|show|get|set [path]";
 const RESOLVE_USAGE: &str = "usage: overbridge config resolve [--repo name] [--owner login] [--file path | --stdin [--label file]]";
+const SETTINGS_USAGE: &str = "usage: overbridge config settings [--check <changes as JSON>]";
 const CONFIG_LABEL: &str = ob_config::CONFIG_FILE;
 const GET_USAGE: &str = "usage: overbridge config get <key> [path]";
 const SET_USAGE: &str = "usage: overbridge config set [--repo name] <key> [--] <value>";
@@ -58,6 +60,9 @@ pub(crate) fn run(env: &Env, git: &dyn Git, args: &[&str], sections: &Registry) 
         ["get"] => Err(GET_USAGE.into()),
         ["get", key, rest @ ..] => get(env, git, key, rest.first().copied()),
         ["set", rest @ ..] => set(env, rest),
+        ["settings"] => settings(env, sections),
+        ["settings", "--check", changes] => check_batch(env, sections, changes),
+        ["settings", ..] => Err(SETTINGS_USAGE.into()),
         _ => Err(USAGE.into()),
     };
 
@@ -172,6 +177,27 @@ fn section_layers(env: &Env, sections: &Registry, found: &Target) -> Vec<Layer> 
     // A broken app file already failed `root_layers`.
     let app = read_app_settings(&root).ok().flatten();
     with_app(layers, app.as_ref(), found.repo.as_deref())
+}
+
+/// `config settings`: every setting with its source, as one JSON line. obd serves it to the Settings screen.
+fn settings(env: &Env, sections: &Registry) -> Result<Outcome, Refusal> {
+    let report = read_settings(&root_file(env), sections, &|name| {
+        std::env::var(name).ok().filter(|text| !text.is_empty())
+    })
+    .map_err(|error| failure(&error))?;
+    let text = serde_json::to_string(&report).map_err(Refusal::of)?;
+
+    Ok(Outcome::Done(format!("{text}\n")))
+}
+
+/// `config settings --check`: whether a batch of changes would save. It writes nothing; only obd saves, for a person.
+fn check_batch(env: &Env, sections: &Registry, text: &str) -> Result<Outcome, Refusal> {
+    let changes: Vec<SettingChange> = serde_json::from_str(text).map_err(Refusal::of)?;
+    let changes: Vec<_> = changes.iter().map(SettingChange::borrowed).collect();
+
+    check_settings(&root_file(env), sections, &changes).map_err(Refusal::of)?;
+
+    Ok(Outcome::Done(String::new()))
 }
 
 /// `config root`: the root config's layers as one JSON line.

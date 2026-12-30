@@ -89,6 +89,9 @@ fn root_keys(name: &str) -> Vec<String> {
     }
 }
 
+/// The workspaces root, named from the meta dir inside it.
+const ROOT_DIR: &str = "..";
+
 fn prs_keys() -> Vec<String> {
     ["prs:prs", "prs:reviews"].map(str::to_owned).to_vec()
 }
@@ -182,6 +185,9 @@ fn decorator_keys(name: &str) -> Vec<String> {
 fn view_keys(dir: &str, name: &str) -> Vec<String> {
     match dir {
         "" => root_keys(name),
+        ROOT_DIR if matches!(name, ob_config::ROOT_CONFIG_FILE | "app-settings.json") => {
+            vec!["settings".to_owned()]
+        }
         "agent" | "context" if matches!(name, "@root.json" | "@root.turn.json") => {
             vec!["agent:@root".to_owned()]
         }
@@ -385,7 +391,7 @@ mod native {
         Config, Event, EventKind, EventKindMask, PathOp, RecommendedWatcher, Watcher as _,
     };
 
-    use super::{KeyBatch, STOP_CHECK, WATCHED_DIRS, artifact_watch, keys_in};
+    use super::{KeyBatch, ROOT_DIR, STOP_CHECK, WATCHED_DIRS, artifact_watch, keys_in};
 
     /// How often a rescan looks again for folders that appeared while it added watches.
     const SETTLE: usize = 4;
@@ -497,7 +503,7 @@ mod native {
             .map_err(|err| tracing::warn!("gui watch: file events are not available: {err}"))
             .ok()?;
         let meta = canonical(meta);
-        let dirs: BTreeMap<PathBuf, &'static str> = WATCHED_DIRS
+        let mut dirs: BTreeMap<PathBuf, &'static str> = WATCHED_DIRS
             .into_iter()
             .filter_map(|dir| {
                 let path = meta.join(dir);
@@ -515,6 +521,7 @@ mod native {
                     .map(|()| (canonical(&path), dir))
             })
             .collect();
+        dirs.extend(meta.parent().map(|root| (root.to_path_buf(), ROOT_DIR)));
         let roots = recursive_roots(&meta);
         let mut watching = Watching {
             watcher,
@@ -819,6 +826,9 @@ mod tests {
     #[case("check-queue", "000000000001000-7.json.tmp", &[])]
     #[case("history", "ws1.jsonl", &["checks:history", "artifacts:ws1", "artifacts"])]
     #[case("elsewhere", "state.json", &[])]
+    #[case("..", "config.yml", &["settings"])]
+    #[case("..", "app-settings.json", &["settings"])]
+    #[case("..", "state.json", &[])]
     fn a_write_makes_stale_only_the_views_that_read_it(
         #[case] dir: &str,
         #[case] name: &str,

@@ -1,0 +1,258 @@
+//! Every setting the Settings screen lists, with where each comes from, and the batch of changes it sends back.
+
+use std::collections::BTreeSet;
+use std::path::Path;
+
+use ob_section::{Reload, Scope};
+use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
+
+use crate::app_settings::{Change, fixed_line, read_app_settings, read_optional};
+use crate::error::ConfigError;
+use crate::layering::overlay;
+use crate::schema::unknown_key_problem;
+use crate::sections::{Registry, Source, layers_for, leaves, with_app};
+use crate::{ROOT_CONFIG_FILE, load_root_layers, parse_yaml};
+
+/// Top-level keys that group other keys and are not settings themselves.
+const GROUPS: [&str; 2] = ["owners", "repos"];
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum SettingSource {
+    /// `config.yml` sets it: the app cannot change it.
+    Config,
+    App,
+    Default,
+    Env,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SettingEntry {
+    /// Dotted, as [`Change::key`] takes it.
+    pub key: String,
+    pub value: Value,
+    pub source: SettingSource,
+    /// The 1-based line of `config.yml` that sets it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub line: Option<usize>,
+    /// Whether one repo may override it.
+    pub per_repo: bool,
+    /// Whether a saved value waits for the daemon to restart.
+    pub restart: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct RepoOverrides {
+    pub name: String,
+    pub settings: Vec<SettingEntry>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct SettingsReport {
+    /// The `config.yml` the lines are in.
+    pub file: String,
+    /// Every section key, and every other key `config.yml` or the app sets.
+    pub settings: Vec<SettingEntry>,
+    /// What `repos.<name>` overrides in `config.yml` and the app file.
+    pub repos: Vec<RepoOverrides>,
+}
+
+/// One change as a frontend sends it. No `value` resets the key.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SettingChange {
+    pub key: String,
+    #[serde(default)]
+    pub repo: Option<String>,
+    #[serde(default)]
+    pub value: Option<Value>,
+}
+
+impl SettingChange {
+    #[must_use]
+    pub fn borrowed(&self) -> Change<'_> {
+        Change {
+            key: &self.key,
+            repo: self.repo.as_deref(),
+            value: self.value.as_ref(),
+        }
+    }
+}
+
+struct Files<'a> {
+    text: String,
+    raw: Value,
+    app: Value,
+    sections: &'a Registry,
+}
+
+impl Files<'_> {
+    fn line(&self, repo: Option<&str>, key: &str) -> Option<usize> {
+        let path: Vec<&str> = repo
+            .iter()
+            .flat_map(|name| ["repos", name])
+            .chain(key.split('.'))
+            .collect();
+
+        fixed_line(&self.text, &self.raw, &path)
+    }
+
+    fn entry(
+        &self,
+        key: String,
+        value: Value,
+        source: SettingSource,
+        line: Option<usize>,
+    ) -> SettingEntry {
+        let head = key.split('.').next().unwrap_or_default();
+        let section = self.sections.find(head);
+        let per_repo = section.map_or_else(
+            || {
+                let spelled = key.strip_prefix("defaults.").unwrap_or(&key);
+                let path: Vec<&str> = ["repos", "any"]
+                    .into_iter()
+                    .chain(spelled.split('.'))
+                    .collect();
+
+                unknown_key_problem(&path).is_none()
+            },
+            |found| found.scope() != Scope::Root,
+        );
+        let restart = section.is_some_and(|found| found.reload() == Reload::Restart);
+
+        SettingEntry {
+            key,
+            value,
+            source,
+            line,
+            per_repo,
+            restart,
+        }
+    }
+
+    fn section_settings(&self, env: &dyn Fn(&str) -> Option<String>) -> Vec<SettingEntry> {
+        if self.sections.names().is_empty() {
+            return Vec::new();
+        }
+
+        let mut layers = layers_for(Some(&self.raw), None, None, None);
+        layers.extend(self.sections.env_layers(env));
+        let effective = self
+            .sections
+            .effective(&with_app(layers, Some(&self.app), None));
+        let mut found = Vec::new();
+        leaves(effective.value(), "", &mut found);
+
+        found
+            .into_iter()
+            .map(|(key, value)| {
+                let (source, line) = match effective.source_of(&key) {
+                    None | Some(Source::Default) => (SettingSource::Default, None),
+                    Some(Source::App | Source::AppRepo) => (SettingSource::App, None),
+                    Some(Source::Env(_)) => (SettingSource::Env, None),
+                    Some(Source::Root | Source::Owner(_) | Source::Repo(_) | Source::RepoFile) => {
+                        (SettingSource::Config, self.line(None, &key))
+                    }
+                };
+
+                self.entry(key, value.clone(), source, line)
+            })
+            .collect()
+    }
+
+    /// The keys outside every section. An unset one has no entry.
+    fn other_settings(&self) -> Vec<SettingEntry> {
+        let flat = |value: &Value| {
+            let mut top = value.as_object().cloned().unwrap_or_default();
+            top.retain(|key, _| {
+                !GROUPS.contains(&key.as_str())
+                    && !key.starts_with("x-")
+                    && self.sections.find(key).is_none()
+            });
+
+            Value::Object(top)
+        };
+        let merged = overlay(Some(&flat(&self.app)), Some(&flat(&self.raw)));
+
+        self.listed(None, merged.as_ref())
+    }
+
+    fn listed(&self, repo: Option<&str>, merged: Option<&Value>) -> Vec<SettingEntry> {
+        let mut found = Vec::new();
+
+        if let Some(value) =
+            merged.filter(|value| value.as_object().is_some_and(|map| !map.is_empty()))
+        {
+            leaves(value, "", &mut found);
+        }
+
+        found
+            .into_iter()
+            .map(|(key, value)| {
+                let line = self.line(repo, &key);
+                let source = line.map_or(SettingSource::App, |_| SettingSource::Config);
+
+                self.entry(key, value.clone(), source, line)
+            })
+            .collect()
+    }
+
+    fn repos(&self) -> Vec<RepoOverrides> {
+        let tables =
+            [&self.raw, &self.app].map(|value| value.get("repos").and_then(Value::as_object));
+        let names: BTreeSet<&String> = tables
+            .iter()
+            .flatten()
+            .flat_map(|table| table.keys())
+            .collect();
+
+        names
+            .into_iter()
+            .map(|name| {
+                let [config, app] = tables.map(|table| table.and_then(|map| map.get(name)));
+
+                RepoOverrides {
+                    name: name.clone(),
+                    settings: self.listed(Some(name), overlay(app, config).as_ref()),
+                }
+            })
+            .filter(|repo| !repo.settings.is_empty())
+            .collect()
+    }
+}
+
+/// Reads `config.yml` at `root_config` and the app file beside it.
+///
+/// # Errors
+/// A file that cannot be read, or a config that does not load.
+pub fn read_settings(
+    root_config: &Path,
+    sections: &Registry,
+    env: &dyn Fn(&str) -> Option<String>,
+) -> Result<SettingsReport, ConfigError> {
+    // Refuse to list a config that would not load.
+    load_root_layers(root_config)?;
+
+    let file = root_config.display().to_string();
+    let text = read_optional(root_config)
+        .map_err(|err| ConfigError::Io(format!("{file}: {err}")))?
+        .unwrap_or_default();
+    let raw = parse_yaml(&text, ROOT_CONFIG_FILE)?;
+    let app = read_app_settings(root_config)?.unwrap_or_else(|| Value::Object(Map::new()));
+    let files = Files {
+        text,
+        raw,
+        app,
+        sections,
+    };
+    let mut settings = files.section_settings(env);
+    settings.extend(files.other_settings());
+
+    Ok(SettingsReport {
+        file,
+        settings,
+        repos: files.repos(),
+    })
+}
