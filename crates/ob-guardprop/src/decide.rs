@@ -82,7 +82,7 @@ fn shown(env: &Env<'_>, found: &Proposal) -> Result<Option<String>, Failure> {
 
     Ok(Some(match try_patch(&current, patch) {
         Ok(applied) => applied.diff,
-        Err(reason) => format!("(this patch no longer applies: {})", reason.0),
+        Err(reason) => format!("(this patch no longer applies: {})", reason.text),
     }))
 }
 
@@ -146,7 +146,7 @@ fn apply(env: &Env<'_>, found: &Proposal, how: Confirmed<'_>) -> Result<Reply, F
         Err(reason) => {
             return Ok(Reply::said(
                 1,
-                &format!("overbridge guard apply: {}", reason.0),
+                &format!("overbridge guard apply: {}", reason.text),
             ));
         }
     };
@@ -244,7 +244,7 @@ pub(crate) fn decide_shown(env: &Env<'_>, word: &str, rest: &[String]) -> Reply 
     };
     let found = match find(env, Some(id)) {
         Ok(found) => found,
-        Err(failure) => return Reply::said(1, &failure.0),
+        Err(failure) => return Reply::said(1, &failure.text),
     };
 
     if !found.status.is_open() {
@@ -264,7 +264,7 @@ pub(crate) fn decide_shown(env: &Env<'_>, word: &str, rest: &[String]) -> Reply 
         apply(env, &found, how)
     };
 
-    done.unwrap_or_else(|failure| Reply::thrown(&failure.0))
+    done.unwrap_or_else(|failure| Reply::thrown(&failure.text))
 }
 
 pub(crate) fn decide(env: &Env<'_>, word: &str, rest: &[String]) -> Reply {
@@ -273,7 +273,7 @@ pub(crate) fn decide(env: &Env<'_>, word: &str, rest: &[String]) -> Reply {
     }
     let found = match find(env, rest.first().map(String::as_str)) {
         Ok(found) => found,
-        Err(failure) => return Reply::said(1, &failure.0),
+        Err(failure) => return Reply::said(1, &failure.text),
     };
 
     if !found.status.is_open() {
@@ -298,7 +298,7 @@ pub(crate) fn decide(env: &Env<'_>, word: &str, rest: &[String]) -> Reply {
         apply(env, &found, Confirmed::Asked)
     };
 
-    done.unwrap_or_else(|failure| Reply::thrown(&failure.0))
+    done.unwrap_or_else(|failure| Reply::thrown(&failure.text))
 }
 
 #[cfg(test)]

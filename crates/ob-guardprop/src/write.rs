@@ -61,7 +61,7 @@ fn short(id: &str) -> &str {
 pub(crate) fn propose(env: &Env<'_>, rest: &[String]) -> Reply {
     let parsed = match parse(rest, &["why", "patch", "diff"], false) {
         Ok(parsed) => parsed,
-        Err(failure) => return Reply::thrown(&failure.0),
+        Err(failure) => return Reply::thrown(&failure.text),
     };
     let Some(ws) = env.ws else {
         return refused(
@@ -82,7 +82,7 @@ pub(crate) fn propose(env: &Env<'_>, rest: &[String]) -> Reply {
         env.new_id,
     ) {
         Ok(made) => made,
-        Err(failure) => return refused(1, "propose", &failure.0),
+        Err(failure) => return refused(1, "propose", &failure.text),
     };
 
     let mut diff = None;
@@ -133,11 +133,11 @@ fn decide_hint(id: &str, next_major: bool) -> String {
 pub(crate) fn draft(env: &Env<'_>, rest: &[String]) -> Reply {
     let parsed = match parse(rest, &["patch", "diff"], true) {
         Ok(parsed) => parsed,
-        Err(failure) => return Reply::thrown(&failure.0),
+        Err(failure) => return Reply::thrown(&failure.text),
     };
     let found = match find(env, parsed.words.first().map(String::as_str)) {
         Ok(found) => found,
-        Err(failure) => return Reply::said(1, &failure.0),
+        Err(failure) => return Reply::said(1, &failure.text),
     };
     let own = env.ws.is_some_and(|ws| found.ws == ws);
 
@@ -178,7 +178,7 @@ pub(crate) fn draft(env: &Env<'_>, rest: &[String]) -> Reply {
                 |advice| format!("patch saved on {}: {advice}", short(&found.id)),
             ),
         ),
-        Err(problem) => refused(1, "draft", &problem.0),
+        Err(problem) => refused(1, "draft", &problem.text),
     }
 }
 

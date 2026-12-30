@@ -28,7 +28,7 @@ const FORBIDDEN: [&str; 9] = [
     "similarity index",
 ];
 
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Applied {
     pub(crate) text: String,
     pub(crate) diff: String,
@@ -101,7 +101,8 @@ fn git_in(dir: &Path, args: &[&str]) -> Result<Output, Failure> {
         .env("GIT_CONFIG_NOSYSTEM", "1")
         .env("GIT_CONFIG_GLOBAL", "/dev/null");
 
-    ob_spawn::output_within(&mut command, GIT_LIMIT).map_err(|err| Failure::new(err.to_string()))
+    ob_spawn::output_within(&mut command, GIT_LIMIT)
+        .map_err(|err| Failure::unfinished(err.to_string()))
 }
 
 fn first_line(bytes: &[u8]) -> String {
@@ -117,7 +118,27 @@ fn scratch() -> Result<TempDir, Failure> {
     tempfile::Builder::new()
         .prefix("guard-patch-")
         .tempdir()
-        .map_err(|err| Failure::new(err.to_string()))
+        .map_err(|err| Failure::unfinished(err.to_string()))
+}
+
+/// What git says, with exit 128, about a patch it cannot read.
+const MALFORMED: [&str; 3] = [
+    "corrupt patch",
+    "No valid patches",
+    "patch fragment without header",
+];
+
+/// Only a judgement on the patch is final: exit 1, or a malformed patch. Any other exit may be git
+/// failing around it, such as on a full disk.
+fn refusal(code: Option<i32>, stderr: &[u8]) -> Failure {
+    let said = String::from_utf8_lossy(stderr);
+    let why = first_line(stderr);
+
+    if code == Some(1) || MALFORMED.iter().any(|message| said.contains(message)) {
+        Failure::new(why)
+    } else {
+        Failure::unfinished(why)
+    }
 }
 
 /// The error is git's first line.
@@ -130,9 +151,9 @@ fn apply(current: &str, patch: &str) -> Result<String, Failure> {
     };
 
     fs::write(dir.path().join(CONFIG_NAME), current)
-        .map_err(|err| Failure::new(err.to_string()))?;
+        .map_err(|err| Failure::unfinished(err.to_string()))?;
     fs::write(dir.path().join("change.patch"), body)
-        .map_err(|err| Failure::new(err.to_string()))?;
+        .map_err(|err| Failure::unfinished(err.to_string()))?;
     let run = git_in(
         dir.path(),
         &[
@@ -147,18 +168,21 @@ fn apply(current: &str, patch: &str) -> Result<String, Failure> {
     )?;
 
     if !run.status.success() {
-        return Err(Failure::new(first_line(&run.stderr)));
+        return Err(refusal(run.status.code(), &run.stderr));
     }
 
-    fs::read_to_string(dir.path().join(CONFIG_NAME)).map_err(|err| Failure::new(err.to_string()))
+    fs::read_to_string(dir.path().join(CONFIG_NAME))
+        .map_err(|err| Failure::unfinished(err.to_string()))
 }
 
 /// Without git's header lines.
 fn diff(before: &str, after: &str) -> Result<String, Failure> {
     let dir = scratch()?;
 
-    fs::write(dir.path().join("before"), before).map_err(|err| Failure::new(err.to_string()))?;
-    fs::write(dir.path().join("after"), after).map_err(|err| Failure::new(err.to_string()))?;
+    fs::write(dir.path().join("before"), before)
+        .map_err(|err| Failure::unfinished(err.to_string()))?;
+    fs::write(dir.path().join("after"), after)
+        .map_err(|err| Failure::unfinished(err.to_string()))?;
     let run = git_in(
         dir.path(),
         &[
@@ -176,11 +200,13 @@ fn diff(before: &str, after: &str) -> Result<String, Failure> {
     if run.status.code().is_none_or(|code| code > 1) {
         let why = first_line(&run.stderr);
 
-        return Err(Failure::new(if why.is_empty() {
+        let text = if why.is_empty() {
             "git diff failed".to_owned()
         } else {
             why
-        }));
+        };
+
+        return Err(Failure::unfinished(text));
     }
     let text = String::from_utf8_lossy(&run.stdout)
         .split('\n')
@@ -209,10 +235,9 @@ pub(crate) fn try_patch(current: &str, patch: &str) -> Result<Applied, Failure> 
     if let Some(problem) = patch_problem(patch) {
         return Err(Failure::new(problem));
     }
-    let text = apply(current, patch).map_err(|why| {
-        Failure::new(format!(
-            "the patch does not apply to the current {CONFIG_NAME}: {why}"
-        ))
+    let text = apply(current, patch).map_err(|why| Failure {
+        text: format!("the patch does not apply to the current {CONFIG_NAME}: {why}"),
+        ..why
     })?;
 
     validate(&text)
@@ -223,4 +248,35 @@ pub(crate) fn try_patch(current: &str, patch: &str) -> Result<Applied, Failure> 
     let shown = diff(current, &text)?;
 
     Ok(Applied { text, diff: shown })
+}
+
+#[cfg(test)]
+mod tests {
+    use pretty_assertions::assert_eq;
+    use rstest::rstest;
+
+    use super::*;
+
+    #[rstest]
+    #[case::does_not_apply(Some(1), "error: patch failed: config.yml:1", false)]
+    #[case::corrupt(Some(128), "error: corrupt patch at line 4", false)]
+    #[case::empty(Some(128), "error: No valid patches in input", false)]
+    #[case::headless(
+        Some(128),
+        "warning: recount\nerror: patch fragment without header",
+        false
+    )]
+    #[case::fatal(
+        Some(128),
+        "fatal: unable to write file: No space left on device",
+        true
+    )]
+    #[case::killed(None, "", true)]
+    fn only_a_judgement_on_the_patch_is_final(
+        #[case] code: Option<i32>,
+        #[case] why: &str,
+        #[case] unfinished: bool,
+    ) {
+        assert_eq!(refusal(code, why.as_bytes()).unfinished, unfinished);
+    }
 }
