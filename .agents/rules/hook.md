@@ -6,6 +6,8 @@ paths:
   - "crates/ob-hook/**"
   - "crates/ob-guard/**"
   - "crates/ob-shellview/**"
+  - "crates/ob-inbox/src/ship.rs"
+  - "crates/ob-inbox/src/store.rs"
   - "proto/fixtures/guard/**"
   - "proto/fixtures/hook/**"
   - "proto/fixtures/orchestrator/**"
@@ -50,7 +52,7 @@ paths:
 - Exit 0 from the recording hook on every failure, unknown event and non-object payload. Only the guard path exits 2.
 - Start a login outage only from `StopFailure` with `authentication_failed`, and end it through `ob_fs::login::recover`. While `ob_fs::login::expired`, wake, start and deliver to no agent; only reopening the focused Claude pane stays. Never read a credential.
 - Deliver the inbox as `additionalContext` to Claude's main session only, never a subagent, and wake an idle one with the `asyncRewake` `inbox-wait` hook. It marks events read only while its Claude is alive and no newer waiter replaced it.
-- Sign a ship request only with `ob_inbox::store::push_typed`, called from a person's key press or the daemon's `ship-request` action, never from a command an agent can run (`send`, `inbox push`). A delivery that holds a valid one starts with `VERIFIED_SHIP`.
+- Sign a ship request only with `ob_inbox::push_typed` for a person's key press (it signs nothing under an agent) or `ob_inbox::store::push_typed` for the daemon's `ship-request` action, never from a command an agent can run (`send`, `inbox push`). A delivery that holds a valid one starts with `VERIFIED_SHIP`.
 - Keep writing `<meta>/inbox/<ws>.waiter`: it says the session can be woken, and the watch restarts one that has none.
 - `obd-client` is blocking and std-only. Every failure returns `None`/`false` so the caller takes its own path. Never panic or block past `timeout + 200 ms`.
 - Throttle server starts to one per 30 s across clients, by the mtime of `<meta>/server.start`. The throttle is spent even when the spawn fails.

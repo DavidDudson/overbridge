@@ -1107,7 +1107,4 @@ mod tests {
         );
         assert_eq!(retry(), "that message is not waiting for a retry");
     }
-
-    #[test]
-    fn the_signing_token_is_the_human_token() {}
 }
