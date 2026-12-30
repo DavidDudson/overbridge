@@ -2848,12 +2848,13 @@ fn an_armada_head_and_its_rail_plate_offer_disbanding_it(cx: &mut TestAppContext
     assert_eq!(asked, [true, true]);
 }
 
+#[expect(clippy::arithmetic_side_effects, reason = "a pixel offset in a test")]
 #[gpui::test]
 fn the_armada_sidebar_card_offers_disbanding_and_folds_with_its_section(cx: &mut TestAppContext) {
     struct Night;
 
     impl ob_gui_views::Fetch for Night {
-        fn get(&self, _path: &str) -> Result<String, ob_gui_views::FetchError> {
+        fn get(&self, _path: &str) -> Result<String, FetchError> {
             Ok(serde_json::json!({"armadas": [{"name": "night", "mode": "pr",
                 "paused": false, "items": [{"key": "app#1", "repo": "app", "id": "1",
                     "title": "t", "status": "running", "workspace": "one"}]}]})
