@@ -2882,7 +2882,20 @@ pub struct HeldFindings {
     pub checked: Vec<HeldCheck>,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub skim: String,
+    /// The key changes, most important first.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub changes: Vec<HeldChange>,
     pub findings: Vec<HeldFinding>,
+}
+
+/// A key change of the reviewed PR.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct HeldChange {
+    pub file: String,
+    /// First and last line on the new side.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lines: Option<(u64, u64)>,
+    pub why: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]

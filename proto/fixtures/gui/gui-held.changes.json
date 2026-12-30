@@ -1,0 +1,100 @@
+{
+  "ws": "app-review-7",
+  "slug": "acme/app",
+  "pr": 7,
+  "status": "ready",
+  "base": "feat/a",
+  "currentHead": "bbb222",
+  "held": {
+    "head": "aaa111",
+    "at": "2026-01-04T00:00:00.000Z",
+    "summary": "one blocker",
+    "does": "Retries a rate limited fetch after the server's delay",
+    "checked": [
+      {
+        "check": "Ran the tests",
+        "result": "41 passed",
+        "ok": true,
+        "command": "cargo test -p app"
+      },
+      {
+        "check": "Covered a failed commit",
+        "result": "no test does",
+        "ok": false
+      }
+    ],
+    "skim": "Six test updates and a lockfile",
+    "changes": [
+      {
+        "file": "src/a.ts",
+        "lines": [
+          2,
+          4
+        ],
+        "why": "the retry waits for the delay the server names"
+      },
+      {
+        "file": "src/b.ts",
+        "why": "new error type"
+      }
+    ],
+    "findings": [
+      {
+        "id": 0,
+        "severity": "change-requested",
+        "persona": "correctness",
+        "file": "src/a.ts",
+        "line": 3,
+        "summary": "off by one",
+        "detail": "the loop skips the last row",
+        "suggestion": "use <=",
+        "send": true
+      },
+      {
+        "id": 1,
+        "severity": "nit",
+        "persona": "correctness",
+        "file": "src/a.ts",
+        "line": 9,
+        "summary": "name",
+        "detail": "",
+        "suggestion": "",
+        "send": false
+      }
+    ]
+  },
+  "newCommits": true,
+  "asks": [
+    {
+      "id": 1,
+      "about": "acme/app#7",
+      "question": "Why a delay?",
+      "answer": "The server names how long to wait."
+    },
+    {
+      "id": 2,
+      "about": "acme/app#7 src/a.ts:3",
+      "question": "Is the last row read?"
+    }
+  ],
+  "drafts": [
+    {
+      "id": 1,
+      "file": "src/a.ts",
+      "line": 3,
+      "body": "Read the last row too.",
+      "finding": 0
+    },
+    {
+      "id": 2,
+      "file": "src/b.ts",
+      "line": 5,
+      "left": true,
+      "body": "Why was this removed?",
+      "stale": true
+    }
+  ],
+  "summary": "Fix the loop before merging.",
+  "summaryAsked": true,
+  "draftsRev": 4
+}
