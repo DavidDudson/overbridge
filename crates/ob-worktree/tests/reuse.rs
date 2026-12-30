@@ -174,6 +174,25 @@ fn a_change_of_git_state_is_read(#[case] command: &[&str]) {
 }
 
 #[test]
+fn an_edited_file_is_asked_of_git_once_until_a_change() {
+    let fixture = Fixture::new();
+    let asked = |file| {
+        let before = fixture.diffs.load(Ordering::Relaxed);
+        let edited = fixture.host.edited(&fixture.repo, file);
+        (
+            edited,
+            fixture.diffs.load(Ordering::Relaxed).saturating_sub(before),
+        )
+    };
+    assert_eq!(asked("a.txt"), (true, 1));
+    assert_eq!(asked("src/b.txt"), (false, 0));
+
+    put(&fixture.repo, "src/b.txt", "sea\n");
+
+    assert_eq!(asked("src/b.txt"), (true, 1));
+}
+
+#[test]
 fn a_soft_reset_is_read() {
     let fixture = Fixture::new();
     git(&fixture.repo, &["commit", "-qam", "two"]);

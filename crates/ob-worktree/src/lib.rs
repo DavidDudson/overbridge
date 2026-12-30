@@ -9,4 +9,4 @@ mod worktree;
 pub use error::Failure;
 pub use runner::{Git, SystemGit};
 pub use signal::Signal;
-pub use worktree::{DiffHost, PatchArgs, PatchKind, RepoTrees};
+pub use worktree::{DiffHost, Edited, PatchArgs, PatchKind, RepoTrees};

@@ -16,7 +16,7 @@ use ob_findings::held::{Held, Read, Severity, read_held};
 use ob_git::GitRead as _;
 use ob_proto::gui::{DiffNotes, Risk};
 use ob_proto::wire;
-use ob_worktree::{DiffHost, Failure, Git as _, RepoTrees, SystemGit};
+use ob_worktree::{DiffHost, Edited, Failure, RepoTrees, SystemGit};
 use serde::Deserialize as _;
 use serde_json::{Value, json};
 
@@ -66,8 +66,8 @@ impl DiffHandle {
             .with_context(context_of(root.clone()))
             .with_reuse(|dir| ob_git::Git::default().head_sha(dir))
             .with_held(move |ws| held_marks(&held_root, ws))
-            .with_risks(move |ws| {
-                let mut risks = risk_marks(&risk_root, ws);
+            .with_risks(move |ws, edited| {
+                let mut risks = risk_marks(&risk_root, ws, edited);
                 risks.extend(held_changes(&risk_root, ws));
                 risks
             });
@@ -207,7 +207,7 @@ fn edits_in(text: &str, ws_dir: &Path) -> Option<Edits> {
     })
 }
 
-fn risk_marks(root: &Path, ws: &str) -> Vec<Risk> {
+fn risk_marks(root: &Path, ws: &str, edited: &Edited<'_>) -> Vec<Risk> {
     let Ok(text) = std::fs::read_to_string(crate::files::meta_dir(root).join("state.json")) else {
         return Vec::new();
     };
@@ -217,12 +217,10 @@ fn risk_marks(root: &Path, ws: &str) -> Vec<Risk> {
     let Some(record) = state.get("workspaces").and_then(|all| all.get(ws)) else {
         return Vec::new();
     };
-    let git = SystemGit::new(GIT_LIMIT);
-    let run = |repo: &str, args: &[&str]| git.run(&root.join(ws).join(repo), args, "");
     current_risks(
         record,
         &|repo| ob_git::Git::default().head_sha(&root.join(ws).join(repo)),
-        &|repo, file| run(repo, &["diff", "--quiet", "HEAD", "--", file]).is_err(),
+        &|repo, file| edited(&root.join(ws).join(repo), file),
     )
 }
 
@@ -436,6 +434,7 @@ fn respond(view: &DiffView, rkyv: bool) -> Response<Body> {
 
 #[cfg(test)]
 mod tests {
+    use ob_worktree::Git as _;
     use pretty_assertions::assert_eq;
     use rstest::rstest;
 
