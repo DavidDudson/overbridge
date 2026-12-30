@@ -1289,7 +1289,7 @@ outcome and time. A workspace or PR that still exists is a link. "Load older" re
 
 ### Armada screen
 
-GUI F11, or a click on an armada in the workspace list: each armada's remaining work, progress and dependency order. Pause or resume it, retry a stalled item, right-click an armada to pause, disband or remove it, and open an item's workspace or PR. `s` or Summary totals the armada's steps, PRs, checks, tokens and time, with a row per ticket; a closed armada stays listed and shows it.
+GUI F11, or a click on an armada in the workspace list: each armada's remaining work, progress and dependency order. Pause or resume it, retry a stalled item, right-click an armada to pause, disband or remove it, and open an item's workspace or PR. The dependency diagram and the item list are panels: drag the divider to resize them (a double-click evens them), press a title to fold one, or maximise one; the layout is kept. `s` or Summary totals the armada's steps, PRs, checks, tokens and time, with a row per ticket; a closed armada stays listed and shows it.
 
 ### Changelog screen
 

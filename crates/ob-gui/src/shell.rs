@@ -669,7 +669,7 @@ impl Shell {
             drawers,
             root,
             daemon,
-            tabs: Tabs::default().with_changelog(entries),
+            tabs: Tabs::opened(entries, saved.armada),
             changelog,
             tab_actions,
             more: MoreHost::default(),
@@ -5234,6 +5234,9 @@ impl Shell {
             self.drawers.drag = Drag::Idle;
             self.save_layout(cx);
         }
+        if !cx.has_active_drag() && self.tabs.armada().settle_resize() {
+            self.save_layout(cx);
+        }
         if self.diff_column.unsaved() {
             self.save_layout(cx);
         }
@@ -5263,6 +5266,7 @@ impl Shell {
             diff: self.diff_column.diff_layout,
             view: self.diff_header.prefs,
             page: self.browser.size,
+            armada: self.tabs.armada_shown().panels(),
         };
         let root = self.root.clone();
         let previous = self.diff_column.saving.take();

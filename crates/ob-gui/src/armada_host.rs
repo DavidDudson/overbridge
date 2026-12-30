@@ -10,7 +10,7 @@ use crate::tabs::Tab;
 use crate::work_graph::{GraphInput, OnInput};
 use crate::workspace_list;
 use gpui::{AnyElement, Context, IntoElement as _, SharedString, Window};
-use ob_gui_views::{Goto, armada_rm_call};
+use ob_gui_views::{ArmadaPanels, Goto, armada_rm_call};
 use std::rc::Rc;
 
 use super::{Reply, Shell, armada_hands, header_row};
@@ -124,6 +124,12 @@ pub(super) fn pick(this: &mut Shell, name: &str, window: &mut Window, cx: &mut C
     cx.notify();
 }
 
+/// A drag is saved when it ends, so only a press saves here.
+fn keep_panels(this: &mut Shell, panels: ArmadaPanels, cx: &Context<'_, Shell>) {
+    this.tabs.armada().set_panels(panels);
+    this.save_layout(cx);
+}
+
 fn on_armada(
     this: &mut Shell,
     input: ArmadaInput,
@@ -132,6 +138,7 @@ fn on_armada(
 ) {
     let toggled = matches!(input, ArmadaInput::ToggleSummary);
     let pane = this.tabs.armada();
+    let panels = pane.panels();
     match input {
         ArmadaInput::Select(name) => pane.select(&name),
         ArmadaInput::TogglePause => pane.toggle_pause(),
@@ -145,6 +152,10 @@ fn on_armada(
         ArmadaInput::Orchestrator => this.show(Screen::Orchestrator, window, cx),
         ArmadaInput::ToggleSummary => pane.toggle_summary(),
         ArmadaInput::Row(index) => pane.open_row(index),
+        ArmadaInput::Resize(share) => pane.resize_panels(share),
+        ArmadaInput::Fold(panel) => keep_panels(this, panels.toggled_fold(panel), cx),
+        ArmadaInput::Maximise(panel) => keep_panels(this, panels.toggled_maximise(panel), cx),
+        ArmadaInput::EvenPanels => keep_panels(this, panels.evened(), cx),
     }
     // a summary read before stays cached, so showing it again reads it anew
     if toggled {

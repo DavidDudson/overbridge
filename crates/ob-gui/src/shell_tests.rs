@@ -2354,6 +2354,87 @@ fn picking_the_other_sides_content_swaps_them_and_saves_it(cx: &mut TestAppConte
 }
 
 #[gpui::test]
+fn the_armada_panels_resize_fold_and_maximise_and_the_layout_is_kept(cx: &mut TestAppContext) {
+    use ob_gui_views::{ArmadaPanel, ArmadaPanels, Fetch, FetchError, PanelShown};
+
+    struct Running;
+
+    impl Fetch for Running {
+        fn get(&self, _path: &str) -> Result<String, FetchError> {
+            Ok(include_str!("../../../proto/fixtures/gui/gui-armadas.full.json").to_owned())
+        }
+    }
+
+    let root = tempfile::tempdir().expect("a root");
+    std::fs::create_dir_all(root.path().join(".overbridge")).expect("meta");
+    let (shell, cx) = bare_shell(cx);
+    cx.simulate_resize(gpui::size(px(1600.0), px(900.0)));
+    cx.update(|window, cx| {
+        shell.update(cx, |shell, cx| {
+            shell.root = root.path().to_path_buf();
+            shell.tabs.armada().refresh(&Running);
+            shell.show(Screen::Armada, window, cx);
+        });
+    });
+    cx.run_until_parked();
+    let saved = |cx: &mut VisualTestContext| {
+        cx.run_until_parked();
+        layout_file::load(root.path()).armada
+    };
+    let click = |cx: &mut VisualTestContext, part: &'static str| {
+        let at = cx.debug_bounds(part).expect("drawn").center();
+        cx.simulate_click(at, gpui::Modifiers::default());
+    };
+
+    let from = cx
+        .debug_bounds("armada-divider")
+        .expect("a divider")
+        .center();
+    let to = gpui::point(from.x, px(f32::from(from.y) + 100.0));
+    cx.simulate_mouse_down(from, MouseButton::Left, gpui::Modifiers::default());
+    cx.simulate_mouse_move(to, Some(MouseButton::Left), gpui::Modifiers::default());
+    cx.simulate_mouse_move(to, Some(MouseButton::Left), gpui::Modifiers::default());
+    cx.simulate_mouse_up(to, MouseButton::Left, gpui::Modifiers::default());
+    let dragged = saved(cx).share().expect("both open");
+    let after = cx.debug_bounds("armada-divider").expect("a divider");
+    let moved = f32::from(after.center().y) - f32::from(from.y);
+
+    click(cx, "armada-fold-list");
+    let folded = saved(cx).shown(ArmadaPanel::List);
+    let divider_while_folded = cx.debug_bounds("armada-divider").is_some();
+
+    click(cx, "armada-max-diagram");
+    let maximised = saved(cx).shown(ArmadaPanel::List);
+    let list_while_maximised = cx.debug_bounds("armada-fold-list").is_some();
+
+    click(cx, "armada-max-diagram");
+    let restored = saved(cx);
+
+    assert!(dragged > 0.5, "{dragged}");
+    assert!((moved - 100.0).abs() < 2.0, "{moved}");
+    assert_eq!(
+        (
+            folded,
+            divider_while_folded,
+            maximised,
+            list_while_maximised,
+            restored,
+        ),
+        (
+            PanelShown::Folded,
+            false,
+            PanelShown::Hidden,
+            false,
+            ArmadaPanels::default()
+                .resized(dragged)
+                .toggled_fold(ArmadaPanel::List)
+                .toggled_maximise(ArmadaPanel::Diagram)
+                .toggled_maximise(ArmadaPanel::Diagram),
+        )
+    );
+}
+
+#[gpui::test]
 fn dragging_the_divider_resizes_the_split_and_a_double_click_resets_it(cx: &mut TestAppContext) {
     const SIDEBAR: &str = include_str!("../../../proto/fixtures/gui/gui-sidebar.full.json");
     let root = tempfile::tempdir().expect("a root");
