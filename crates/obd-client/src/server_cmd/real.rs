@@ -76,12 +76,11 @@ fn proc_or_ps<T>(
     parse: impl FnOnce(Vec<u8>) -> T,
     ps: impl FnOnce() -> Option<T>,
 ) -> Option<T> {
-    match proc {
-        Some(root) => std::fs::read(root.join(pid.to_string()).join(name))
+    proc.map_or_else(ps, |root| {
+        std::fs::read(root.join(pid.to_string()).join(name))
             .ok()
-            .map(parse),
-        None => ps(),
-    }
+            .map(parse)
+    })
 }
 
 fn pid_of(pid: u32) -> Option<Pid> {
