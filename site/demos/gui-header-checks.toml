@@ -1,7 +1,7 @@
 description = "The overbridge window on sample data. The workspace header lists running checks, and the panel lists wait times, estimates and the latest runs."
 width = 1280
 height = 720
-video = "gui-header-checks-5922f5b6.mp4"
-video_sha256 = "5922f5b6b681a4b680eb1263c7e28121ddb77a0d7e9b9df64c576d8448c8783d"
-poster = "gui-header-checks-4f012398.png"
-poster_sha256 = "4f012398db1ddc3e03fc9139cee38b47ee79782b36e521e5843bc5a92cfdf7d8"
+video = "gui-header-checks-765a929f.mp4"
+video_sha256 = "765a929f2061850425fce2bc2c577b69da5f24601727bcad107390503553aa49"
+poster = "gui-header-checks-431391ff.png"
+poster_sha256 = "431391ff2a75abdcee0b3dc7e96913cd52b686d049c5f28c51bae4fa89ee86af"
