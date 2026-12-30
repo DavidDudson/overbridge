@@ -101,6 +101,24 @@ fn sync_status(pred: &mut Problems, block: &Obj, jira: bool) -> Option<Value> {
     (!out.is_empty()).then_some(Value::Object(out))
 }
 
+/// The `sync.fields` map: a Jira field id to the value a blank one takes.
+fn sync_fields(pred: &mut Problems, block: &Obj) -> Option<Value> {
+    let path = "project-management.sync.fields";
+    let Value::Object(fields) = def(block, "fields")? else {
+        pred.add(path, "expected a mapping of field id to value");
+
+        return None;
+    };
+
+    for (id, value) in fields {
+        if value.is_null() {
+            pred.add(&format!("{path}.{id}"), "expected a value");
+        }
+    }
+
+    (!fields.is_empty()).then(|| Value::Object(fields.clone()))
+}
+
 /// The `sync` block in its resolved form; none when it turns nothing on.
 fn sync(pred: &mut Problems, pm: &Obj, name: Option<&str>) -> Option<Value> {
     let path = "project-management.sync";
@@ -123,6 +141,16 @@ fn sync(pred: &mut Problems, pm: &Obj, name: Option<&str>) -> Option<Value> {
     let on: Obj = [
         ("assign", assign.then(|| Value::from(true))),
         ("status", sync_status(pred, block, name == Some("jira"))),
+        (
+            "fields",
+            sync_fields(pred, block).filter(|_| name == Some("jira")),
+        ),
+        (
+            "labels",
+            pred.string_list(block, "labels", path)
+                .filter(|labels| name == Some("jira") && !labels.is_empty())
+                .map(|labels| json!(labels)),
+        ),
     ]
     .into_iter()
     .filter_map(|(key, value)| Some((key.to_owned(), value?)))

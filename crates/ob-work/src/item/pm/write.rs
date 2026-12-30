@@ -1,7 +1,7 @@
 //! The provider's write side: file an item, replace an item's body. Each call is one `gh` or `jira` command, so a
 //! command table is the whole contract.
 
-use super::{Kind, Provider, Ran, Refusal, WorkItem, is_digits};
+use super::{Kind, Provider, Ran, Refusal, Rest, WorkItem, fill, is_digits};
 
 /// What `item edit` changes; an empty list or `None` leaves that part alone.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -201,6 +201,20 @@ impl Provider<'_> {
             id: key.to_owned(),
             title: item.title.clone(),
             url: self.browse(key),
+        })
+    }
+
+    /// Give a ticket just filed the `sync` fields and labels; what was left unset, and why.
+    pub(crate) fn fill_new(&self, id: &str) -> Vec<String> {
+        let sync = self.settings.block.get("sync").filter(|sync| {
+            self.settings.kind == Kind::Jira
+                && (sync.get("fields").is_some() || sync.get("labels").is_some())
+        });
+
+        sync.map_or_else(Vec::new, |sync| {
+            Rest::load(&|key: &str| std::env::var(key).ok())
+                .and_then(|rest| fill(&rest, id, sync, rest.board()))
+                .unwrap_or_else(|why| vec![why])
         })
     }
 
