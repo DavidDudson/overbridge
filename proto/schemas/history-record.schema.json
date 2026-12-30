@@ -292,6 +292,12 @@
             "null"
           ]
         },
+        "gpuMs": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
         "group": {
           "type": [
             "string",

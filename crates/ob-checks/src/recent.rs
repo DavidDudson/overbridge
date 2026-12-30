@@ -76,6 +76,7 @@ impl RecentCheck {
                 nx: None,
                 peak_bytes: None,
                 cpu_ms: None,
+                gpu_ms: None,
                 reason: None,
                 failed_tests: None,
                 tree: None,

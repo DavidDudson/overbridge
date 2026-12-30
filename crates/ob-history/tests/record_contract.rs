@@ -175,6 +175,7 @@ fn check() {
             }),
             peak_bytes: None,
             cpu_ms: None,
+            gpu_ms: None,
             reason: Some(FailReason::Compile),
             failed_tests: Some(number(12)),
             tree: text("tree"),

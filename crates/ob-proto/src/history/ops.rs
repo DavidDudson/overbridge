@@ -172,6 +172,8 @@ pub struct CheckRecord {
     pub peak_bytes: Option<Number>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cpu_ms: Option<Number>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gpu_ms: Option<Number>,
     /// Set on a run that failed; absent on a pass and on records from before reasons.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reason: Option<FailReason>,

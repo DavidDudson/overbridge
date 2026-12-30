@@ -14,6 +14,7 @@ use rustix::process::{Pid, Signal, kill_process, kill_process_group, test_kill_p
 use thiserror::Error;
 
 use crate::cgroup::{self, Scope, Usage};
+use crate::gpu::Meter;
 use crate::jobserver::{Broker, Jobs};
 use crate::sccache;
 use crate::ticket::{QueueOverrides, Ticket, file_name, read_tickets};
@@ -476,6 +477,21 @@ fn in_scope(spec: &Launch) -> Option<Launch> {
     })
 }
 
+/// Only a scoped run has a cgroup to tell its processes by.
+fn metered(spec: &Launch, scoped: bool) -> Option<Meter> {
+    spec.usage_report
+        .clone()
+        .filter(|_| scoped)
+        .and_then(Meter::start)
+}
+
+/// What the run reported, with the GPU time sampled beside it.
+fn measured(spec: &Launch, gpu_ms: Option<u64>) -> Option<Usage> {
+    let usage = spec.usage_report.as_deref().and_then(cgroup::take)?;
+
+    Some(Usage { gpu_ms, ..usage })
+}
+
 /// Run the command in its own process group and watch it until it exits, times out or stalls.
 ///
 /// A stopped run's group gets TERM, then KILL after `kill_grace_ms`, and the result carries
@@ -533,6 +549,7 @@ pub fn supervise(
         )
     });
 
+    let meter = metered(spec, scoped.is_some());
     let started = clock();
     let mut watch = Watchdog {
         sample: None,
@@ -557,12 +574,12 @@ pub fn supervise(
         }
         pause(TICK_MS);
     };
+    let gpu_ms = meter.and_then(Meter::finish);
     let scope = spec.usage_report.as_deref().and_then(cgroup::take_scope);
     if let (Some(_), Some(scope)) = (&verdict, &scope) {
         scope.kill();
     }
-    settle(out);
-    settle(err);
+    [out, err].into_iter().for_each(settle);
 
     let tail = tail
         .lock()
@@ -572,7 +589,7 @@ pub fn supervise(
             .ok()
             .map(|right| String::from_utf8_lossy(&right).into_owned())
     });
-    let usage = spec.usage_report.as_deref().and_then(cgroup::take);
+    let usage = measured(spec, gpu_ms);
     Ok(match verdict {
         Some(value) => Finished {
             code: exit_for(value.reason),
