@@ -551,16 +551,22 @@ pub(crate) fn buttons(top: &Top) -> Vec<Command> {
 }
 
 fn state_look(row: &SidebarRow, groups: &[GroupLook]) -> StateLook {
-    row.group
-        .as_deref()
-        .and_then(|key| groups.iter().find(|group| group.key == key))
-        .map_or_else(StateLook::default, |found| StateLook {
-            label: found
-                .label
-                .as_deref()
-                .map(|label| label.replace(char::is_control, " ")),
-            ink: found.color.as_deref().map(|name| color_token(Some(name))),
-        })
+    let found = |key: &str| groups.iter().find(|group| group.key == key);
+    let ink = |look: Option<&GroupLook>| {
+        look.and_then(|look| look.color.as_deref())
+            .map(|name| color_token(Some(name)))
+    };
+    let own = row.group.as_deref().and_then(found);
+
+    StateLook {
+        label: own
+            .and_then(|look| look.label.as_deref())
+            .map(|label| label.replace(char::is_control, " ")),
+        ink: ink(own),
+        stuck: ink(found(Group::Stuck.key())),
+        idle: ink(found(Group::Idle.key())),
+        done: ink(found(Group::Done.key())),
+    }
 }
 
 fn card(row: &SidebarRow, prs: Option<&Prs>, groups: &[GroupLook]) -> Card {

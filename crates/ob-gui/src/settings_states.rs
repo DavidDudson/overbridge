@@ -116,7 +116,6 @@ fn line(
     on_act: &OnAct,
 ) -> Div {
     let row = group.look();
-    let (label, _) = group.compiled();
     let changed = *set != StateOverride::default();
     // the colour the window draws unset, which is not always the registry row's
     let ink_drawn = PlateState::of(group).ink();
@@ -155,7 +154,7 @@ fn line(
         .child(LabelField {
             row,
             value: set.label.clone().unwrap_or_default().into(),
-            hint: label.into(),
+            hint: group.label().into(),
             theme: theme.clone(),
             locked,
             on_act: Rc::clone(on_act),

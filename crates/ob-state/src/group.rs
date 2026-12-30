@@ -2,7 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::registry::{Override, Registry};
+use crate::registry::Override;
 
 /// A run of groups the sidebar divides into, top to bottom.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
@@ -147,17 +147,10 @@ impl Group {
 
             text.split_whitespace().collect::<Vec<_>>().join(" ")
         });
+        let label = label.filter(|text| !text.is_empty());
         let color = named().find_map(|row| row.color.clone());
 
         (label.is_some() || color.is_some()).then_some((label, color))
-    }
-
-    /// The compiled-in label and colour of its row, what an unset `state.rows` entry draws.
-    #[must_use]
-    pub fn compiled(self) -> (String, String) {
-        Registry::default()
-            .find(self.look())
-            .map_or_default(|(_, row)| (row.label.clone(), row.color.clone()))
     }
 
     /// The registry row whose glyph and colour head the group.
@@ -428,6 +421,18 @@ mod tests {
                 None
             ]
         );
+    }
+
+    #[test]
+    fn a_blank_label_keeps_the_default() {
+        let rows = [Override {
+            key: "rest.idle".to_owned(),
+            label: Some(" {count} ".to_owned()),
+            color: None,
+            glyph: None,
+        }];
+
+        assert_eq!(Group::Idle.restyled(&rows), None);
     }
 
     #[test]

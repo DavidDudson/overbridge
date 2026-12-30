@@ -118,6 +118,26 @@ fn with_row(
     entries
 }
 
+/// Folds every entry naming `row` into the first, a later field winning, as the server applies them.
+fn merged(entries: Vec<Value>, row: &str) -> Vec<Value> {
+    let fields: Map<String, Value> = entries
+        .iter()
+        .filter(|entry| names_row(entry, row))
+        .filter_map(Value::as_object)
+        .flat_map(Map::clone)
+        .collect();
+    let Some(at) = entries.iter().position(|entry| names_row(entry, row)) else {
+        return entries;
+    };
+    let mut kept: Vec<Value> = entries
+        .into_iter()
+        .filter(|entry| !names_row(entry, row))
+        .collect();
+    kept.insert(at, Value::Object(fields));
+
+    kept
+}
+
 fn text_of(value: &Value) -> String {
     match value {
         Value::Null => String::new(),
@@ -397,7 +417,7 @@ impl SettingsPane {
 
     #[must_use]
     pub fn state_override(&self, row: &str) -> StateOverride {
-        let rows = self.state_rows();
+        let rows = merged(self.state_rows(), row);
         let entry = rows.iter().find(|entry| names_row(entry, row));
         let field = |part: StatePart| {
             entry
@@ -434,7 +454,7 @@ impl SettingsPane {
     }
 
     fn put_state(&mut self, row: &str, change: impl FnOnce(&mut Map<String, Value>)) {
-        let rows = with_row(self.state_rows(), row, change);
+        let rows = with_row(merged(self.state_rows(), row), row, change);
         let app = self
             .entry(STATE_ROWS)
             .is_some_and(|entry| Origin::of(entry) == Origin::App);
@@ -682,6 +702,33 @@ mod tests {
             (
                 json!([{"key": "rest.idle", "glyph": "z", "label": "Parked"}, {"key": "failure.ci", "color": "blue"}]),
                 json!([{"key": "rest.idle", "glyph": "z"}])
+            )
+        );
+    }
+
+    #[test]
+    fn a_state_named_twice_reads_and_edits_as_one() {
+        let mut pane = SettingsPane::default();
+        let rows =
+            r#"[{"key":"rest.idle","label":"A","color":"red"},{"key":"rest.idle","label":"B"}]"#;
+        let body = json!({"file": "/r/config.yml", "repos": [], "settings": [
+            row("state.rows", rows, "app", None),
+        ]});
+        pane.refresh(&Body(body));
+
+        let read = pane.state_override("rest.idle");
+        pane.set_state("rest.idle", StatePart::Label, Some("C"));
+
+        assert_eq!(
+            (
+                read.label.as_deref(),
+                read.color.as_deref(),
+                pane.value("state.rows")
+            ),
+            (
+                Some("B"),
+                Some("red"),
+                json!([{"key": "rest.idle", "label": "C", "color": "red"}])
             )
         );
     }

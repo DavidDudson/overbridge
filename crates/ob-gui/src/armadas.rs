@@ -231,10 +231,24 @@ pub(crate) fn needs_you(head: &ArmadaHead, cards: &[Card]) -> usize {
 pub(crate) fn worst_ink(head: &ArmadaHead, cards: &[Card]) -> Option<Token> {
     let state = worst(head, cards);
 
-    cards
+    let own = cards
         .iter()
         .find(|card| group(card).map(PlateState::of) == Some(state))
-        .and_then(|card| card.face.state_look.ink)
+        .and_then(|card| card.face.state_look.ink);
+
+    // no card need be in that state, so every card carries the ones a flag can fall back on
+    own.or_else(|| {
+        let look = &cards.first()?.face.state_look;
+
+        [
+            (PlateState::Stuck, look.stuck),
+            (PlateState::Idle, look.idle),
+            (PlateState::Done, look.done),
+        ]
+        .into_iter()
+        .find(|&(borrowed, _)| borrowed == state)?
+        .1
+    })
 }
 
 /// The plate of its worst state: stalled, then its most urgent workspace.

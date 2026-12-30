@@ -151,6 +151,11 @@ pub struct Face {
 pub struct StateLook {
     pub label: Option<String>,
     pub ink: Option<Token>,
+    /// The colours set for the states a plate can borrow from another group: a stalled card, an attaching one and a
+    /// finished armada.
+    pub stuck: Option<Token>,
+    pub idle: Option<Token>,
+    pub done: Option<Token>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

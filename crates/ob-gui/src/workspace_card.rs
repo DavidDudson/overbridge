@@ -340,7 +340,7 @@ impl CardLook {
 
         Self {
             plate: PlateState::Stuck,
-            plate_ink: None,
+            plate_ink: card.face.state_look.stuck,
             detail,
             detail_ink: Token::StatusFailed,
             ..Self::of(card)
@@ -351,7 +351,7 @@ impl CardLook {
     pub(crate) fn attaching(card: &Card) -> Self {
         Self {
             plate: PlateState::Idle,
-            plate_ink: None,
+            plate_ink: card.face.state_look.idle,
             priority: None,
             title_ink: Token::InkMuted,
             detail: "Attaching to agent\u{2026}".to_owned(),
@@ -716,7 +716,7 @@ pub(crate) fn card(ws: &str, look: CardLook, marks: Marks, theme: &Theme) -> Any
 mod tests {
     use ob_gui_api::{
         Activity, Card, Claim, ContextUse, Face, HoldFace, HoldKind, Priority, Progress, Query,
-        StepList, Token,
+        StateLook, StepList, Token,
     };
     use pretty_assertions::assert_eq;
 
@@ -724,15 +724,32 @@ mod tests {
 
     #[test]
     fn a_stalled_item_draws_the_failed_plate_and_why() {
-        let card = workspace("idle", "Idle", Face::default());
+        let face = Face {
+            state_look: StateLook {
+                stuck: Some(Token::StatusRunning),
+                ..StateLook::default()
+            },
+            ..Face::default()
+        };
+        let card = workspace("idle", "Idle", face);
         let cases = [("PR closed", "Stalled: PR closed"), ("", "Stalled")];
 
         for (why, expected) in cases {
             let look = CardLook::stalled(&card, why);
 
             assert_eq!(
-                (look.plate, look.detail.as_str(), look.detail_ink),
-                (PlateState::Stuck, expected, Token::StatusFailed)
+                (
+                    look.plate,
+                    look.plate_ink,
+                    look.detail.as_str(),
+                    look.detail_ink
+                ),
+                (
+                    PlateState::Stuck,
+                    Some(Token::StatusRunning),
+                    expected,
+                    Token::StatusFailed
+                )
             );
         }
     }
