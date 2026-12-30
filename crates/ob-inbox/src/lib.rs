@@ -136,10 +136,7 @@ fn record_of(meta: &Path, ws: &str) -> Result<Option<Value>, TaskError> {
     let state: Value =
         serde_json::from_str(&text).map_err(|err| TaskError::State(err.to_string()))?;
 
-    Ok(state
-        .get("workspaces")
-        .and_then(|all| all.get(ws))
-        .cloned())
+    Ok(state.get("workspaces").and_then(|all| all.get(ws)).cloned())
 }
 
 fn title_of(text: &str) -> String {

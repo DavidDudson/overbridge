@@ -158,7 +158,9 @@ fn a_revived_workspace_gets_its_outcomes_back() {
         .iter()
         .flat_map(|task| {
             let done = task.resolution.is_some();
-            task.comments.iter().map(move |one| (one.outcome.clone(), done))
+            task.comments
+                .iter()
+                .map(move |one| (one.outcome.clone(), done))
         })
         .collect();
     assert_eq!(got, [(Some(declined), true)]);

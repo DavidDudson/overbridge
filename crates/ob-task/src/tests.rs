@@ -433,7 +433,14 @@ fn an_unfinished_fix_never_leaves_its_comment_met(
     #[case] want: CommentOutcome,
 ) {
     let mut tasks = triaged();
-    resolve(&mut tasks, 2, TaskResult::Done, (None, Some("1a2b3c4")), "t2").expect("met");
+    resolve(
+        &mut tasks,
+        2,
+        TaskResult::Done,
+        (None, Some("1a2b3c4")),
+        "t2",
+    )
+    .expect("met");
 
     assert_eq!(
         resolve(&mut tasks, 2, result, (Some("why"), None), "t3"),
