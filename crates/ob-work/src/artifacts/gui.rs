@@ -73,6 +73,17 @@ pub fn artifact_folders(root: &Path) -> Vec<(String, PathBuf)> {
         .collect()
 }
 
+/// The folder trees that hold what [`artifact_folders`] names: the workspaces root, the meta dir
+/// included, and the Claude projects folder.
+#[must_use]
+pub fn artifact_roots(root: &Path) -> Vec<PathBuf> {
+    let projects = dirs(root, 0.0).claude.map(|base| base.join("projects"));
+
+    std::iter::once(root.to_path_buf())
+        .chain(projects)
+        .collect()
+}
+
 fn found(artifact: &Artifact, text: Option<String>) -> Found {
     Found {
         id: artifact.id.clone(),
@@ -126,6 +137,21 @@ mod tests {
     fn listed(root: &Path) -> Vec<Found> {
         gui_artifacts(root, Wanted::Workspace("w1"), 0.0)
             .map_or_else(Vec::new, |input| input.artifacts)
+    }
+
+    #[test]
+    fn every_folder_the_scan_reads_is_under_a_watched_root() -> std::io::Result<()> {
+        let root = root_with_a_plan()?;
+        let roots = artifact_roots(root.path());
+
+        let outside: Vec<_> = artifact_folders(root.path())
+            .into_iter()
+            .filter(|(_, dir)| !roots.iter().any(|top| dir.starts_with(top)))
+            .collect();
+
+        assert_eq!(outside, Vec::new());
+
+        Ok(())
     }
 
     #[test]
