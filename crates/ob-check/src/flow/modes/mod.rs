@@ -49,6 +49,8 @@ pub(super) enum BaseError {
     NoUrl { repo: String },
     #[error("{0}")]
     Git(#[from] GitFailure),
+    #[error("{0}")]
+    State(#[from] ob_proto::state_view::StateError),
 }
 
 /// The registered repo's default branch, else the bare clone's HEAD.
@@ -93,7 +95,7 @@ pub(super) fn repo_spec(env: &Env, repo: &str) -> Result<RepoSpec, BaseError> {
 
 /// What a branch of `ws` is measured against: the branch its claim was cut from, else the default.
 fn base_of(env: &Env, ws: &str, repo: &str) -> Result<String, BaseError> {
-    let branch = ob_cli::env::claim_base(&env.root, ws, repo)
+    let branch = ob_cli::env::claim_base(&env.root, ws, repo)?
         .map_or_else(|| default_branch(env, repo), Ok)?;
 
     Ok(format!("origin/{branch}"))

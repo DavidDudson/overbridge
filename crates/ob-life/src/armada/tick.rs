@@ -279,7 +279,8 @@ fn set_claim_base(
     (ws, repo): (&str, &str),
     base: Option<&str>,
 ) -> Result<(), Failure> {
-    let was = ob_cli::env::claim_base(&ctx.env.root, ws, repo);
+    let was = ob_cli::env::claim_base(&ctx.env.root, ws, repo)
+        .map_err(|fault| Failure::say(fault.to_string()))?;
     with_state(ctx, |_ctx, state| {
         // a removed workspace has no claim to change
         let Ok(found) = workspace(state, ws) else {
@@ -525,7 +526,10 @@ fn rebase_claims(ctx: &mut Ctx<'_>, armada: &Armada) -> Result<(), Failure> {
             continue;
         };
 
-        if ob_cli::env::claim_base(&ctx.env.root, ws, &item.repo).as_ref() != Some(&base.branch) {
+        let held = ob_cli::env::claim_base(&ctx.env.root, ws, &item.repo)
+            .map_err(|fault| Failure::say(fault.to_string()))?;
+
+        if held.as_ref() != Some(&base.branch) {
             set_claim_base(ctx, &armada.name, (ws, &item.repo), Some(&base.branch))?;
         }
     }
