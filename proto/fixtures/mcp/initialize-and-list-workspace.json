@@ -1559,7 +1559,7 @@
           },
           {
             "name": "item_edit",
-            "description": "Change a work item's title, body, labels or assignees. Pass at least one.",
+            "description": "Change a work item's title, body, labels, assignees or (Jira) estimate. Pass at least one.",
             "inputSchema": {
               "type": "object",
               "properties": {
@@ -1597,6 +1597,10 @@
                 "remove-assignee": {
                   "type": "string",
                   "description": "Logins to unassign, comma-separated [string, e.g. \"@me\"]"
+                },
+                "estimate": {
+                  "type": "string",
+                  "description": "Jira: write this to sync.estimate-field when it is blank; another value there is reported, not replaced [string, e.g. \"5\"]"
                 }
               },
               "required": [

@@ -5,7 +5,7 @@ description: 'Check a work item is one goal and say PROCEED, SPLIT or CLARIFY. U
 
 # Scope an item
 
-Decide whether one branch and one PR can finish this item. Read-only: create, edit and transition nothing.
+Decide whether one branch and one PR can finish this item. Read-only: create, edit and transition nothing, except the estimate below.
 
 ## Extensions
 
@@ -40,6 +40,18 @@ Check each against the body and quote the line that decides it:
 ## Verdict
 
 `ext: verdict` (what to record with the verdict, such as an estimate).
+
+## Estimate
+
+When `mcp__overbridge__config_get {"key": "project-management.sync.estimate-field"}` is set, estimate the item (story points 1, 2, 3, 5, 8 or 13, unless `ext: verdict` names another scale) and write it, after a `PROCEED` only:
+
+```text
+mcp__overbridge__item_edit {"id": "<id>", "estimate": "<points>"}
+```
+
+It writes only a blank field. On `"differs": true`, report the existing value beside yours and leave it.
+
+## Print
 
 Print exactly one of:
 

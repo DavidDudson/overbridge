@@ -1,5 +1,5 @@
-//! The fields and labels a claimed or filed ticket is given. Only a blank field is written, one at a time, so one Jira
-//! refuses does not hold back the rest.
+//! Writes to a Jira ticket's fields and labels: on claim or filing, and for an estimate. Only a blank field is
+//! written, one at a time, so one Jira refuses does not hold back the rest.
 
 use serde_json::{Value, json};
 
@@ -123,11 +123,51 @@ fn transient(why: &str) -> bool {
     )
 }
 
+/// Whether two field values say the same estimate, so `5` and `5.0` do.
+fn same_estimate(held: &Value, value: &Value) -> bool {
+    held.as_f64().zip(value.as_f64()).map_or_else(
+        || held == value,
+        |(held, value)| (held - value).abs() < f64::EPSILON,
+    )
+}
+
+/// Write `estimate` to the ticket's `field` when that is blank; another value there is answered beside the new one.
+pub(crate) fn write_estimate(
+    api: &dyn JiraApi,
+    key: &str,
+    field: &str,
+    estimate: &str,
+) -> Result<Value, String> {
+    let issue = format!("/rest/api/2/issue/{key}");
+    let value = serde_json::from_str::<Value>(estimate)
+        .ok()
+        .filter(Value::is_number)
+        .unwrap_or_else(|| Value::from(estimate));
+    let read = api.call(Method::Get, &issue, None)?;
+    let held = read.get("fields").and_then(|fields| fields.get(field));
+
+    if let Some(held) = held.filter(|held| !blank(Some(held))) {
+        return Ok(json!({
+            "field": field,
+            "estimate": value,
+            "existing": held,
+            "written": false,
+            "differs": !same_estimate(held, &value),
+        }));
+    }
+    let body = json!({"fields": {field: value}});
+
+    api.call(Method::Put, &issue, Some(&body))?;
+
+    Ok(json!({"field": field, "estimate": value, "written": true}))
+}
+
 #[cfg(test)]
 mod tests {
     use std::cell::RefCell;
 
     use pretty_assertions::assert_eq;
+    use rstest::rstest;
 
     use super::*;
 
@@ -142,7 +182,7 @@ mod tests {
         fn read(&self, asked: &str) -> Value {
             if asked == "/rest/api/2/issue/ENG-1" {
                 return json!({"fields": {
-                    "project": {"key": "ENG"}, "priority": {"name": "Low"}, "sprint": null, "team": [],
+                    "project": {"key": "ENG"}, "priority": {"name": "Low"}, "sprint": null, "team": [], "points": 5,
                 }});
             }
 
@@ -196,6 +236,35 @@ mod tests {
                 r#"{"fields":{"sprint":41}}"#
             ]
         );
+    }
+
+    #[rstest]
+    #[case::blank_is_written("sprint", "8", json!({"field": "sprint", "estimate": 8, "written": true}), 1)]
+    #[case::another_value_is_reported(
+        "points",
+        "8",
+        json!({"field": "points", "estimate": 8, "existing": 5, "written": false, "differs": true}),
+        0
+    )]
+    #[case::the_same_value_is_not_a_difference(
+        "points",
+        "5.0",
+        json!({"field": "points", "estimate": 5.0, "existing": 5, "written": false, "differs": false}),
+        0
+    )]
+    fn writes_an_estimate_only_to_a_blank_field(
+        #[case] field: &str,
+        #[case] value: &str,
+        #[case] answer: Value,
+        #[case] writes: usize,
+    ) {
+        let fake = Fake::default();
+
+        assert_eq!(
+            write_estimate(&fake, "ENG-1", field, value).unwrap(),
+            answer
+        );
+        assert_eq!(fake.writes.borrow().len(), writes);
     }
 
     #[test]

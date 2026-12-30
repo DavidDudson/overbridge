@@ -33,6 +33,7 @@ project-management:
   #     customfield_10020: active-sprint # active-sprint: the board's active sprint
   #     priority: { name: Medium }
   #   labels: [agent]                    # Jira only: added to a claimed or filed ticket
+  #   estimate-field: customfield_10016  # Jira only: scope-item writes its estimate here when blank
   # worklist-join: true                  # false: GitHub issues and PRs naming a Jira key are not joined into that ticket; default: true
   # pr-scope: repo                       # repo | owner: also look for the item's open PRs in the owner's other repos; default: repo
 

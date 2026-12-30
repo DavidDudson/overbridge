@@ -146,6 +146,12 @@ fn sync(pred: &mut Problems, pm: &Obj, name: Option<&str>) -> Option<Value> {
             sync_fields(pred, block).filter(|_| name == Some("jira")),
         ),
         (
+            "estimateField",
+            pred.string(block, "estimate-field", path, false)
+                .filter(|field| name == Some("jira") && !field.is_empty())
+                .map(Value::from),
+        ),
+        (
             "labels",
             pred.string_list(block, "labels", path)
                 .filter(|labels| name == Some("jira") && !labels.is_empty())

@@ -61,6 +61,7 @@
             "assign": { "type": "boolean", "description": "Assign a claimed open item to you when nobody holds it (GitHub: add you)." },
             "fields": { "type": "object", "description": "Jira only: field id to the value a blank field takes on a claimed or filed ticket. active-sprint names the board's active sprint." },
             "labels": { "type": "array", "items": { "type": "string" }, "description": "Jira only: labels added to a claimed or filed ticket. None is removed." },
+            "estimate-field": { "type": "string", "description": "Jira only: the field id scope-item writes its estimate to, when blank." },
             "status": {
               "type": "object",
               "additionalProperties": false,
