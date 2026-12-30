@@ -15,7 +15,7 @@ use crate::Ctx;
 use crate::failure::Failure;
 use crate::icebox::{Freezing, Reclaim, freeze};
 use crate::journal;
-use crate::order::pid_alive;
+use crate::order::{is_removing, pid_alive};
 use crate::relaunch::agent_running;
 use crate::state::{read_state_value, with_state, workspace, workspaces_of};
 use crate::thaw::{start_thawed, thaw_in};
@@ -223,6 +223,7 @@ pub(super) fn resume_item(
 /// Whether an earlier thaw of `item` dropped the pause's mark and never started its agent.
 fn lost_start(ctx: &Ctx<'_>, item: &Item, record: &Map<String, Value>) -> bool {
     item.shelf == Some(Shelf::Frozen)
+        && !item.status.landed()
         && reason_of(record).is_none()
         && item
             .workspace
@@ -236,6 +237,13 @@ pub(super) fn carry_on(ctx: &mut Ctx<'_>, armada: &Armada, item: &Item) -> Resul
     let ws = item.workspace.clone().unwrap_or_default();
     let body = format!("Armada {} resumed. Continue {key}.", armada.name);
     let record = record_of(ctx, &ws)?;
+    // no agent may start in worktrees another process is deleting
+    if record
+        .as_ref()
+        .is_some_and(|record| is_removing(record, ctx.now_ms))
+    {
+        return Ok(());
+    }
     let frozen = record.as_ref().is_some_and(paused_icebox);
     let lost = record
         .as_ref()

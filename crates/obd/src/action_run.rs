@@ -90,7 +90,10 @@ fn run_limited(command: &mut Command, limit: Duration) -> Ran {
             ok: done.status.success() && !done.timed_out,
             output: text(&done.stdout),
             error: if done.timed_out {
-                format!("the action timed out after {}s", limit.as_secs())
+                let said = text(&done.stderr);
+                format!("{said}\nthe action timed out after {}s", limit.as_secs())
+                    .trim()
+                    .to_owned()
             } else {
                 text(&done.stderr)
             },

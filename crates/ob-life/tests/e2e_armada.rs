@@ -1116,6 +1116,36 @@ fn a_removal_confirmed_for_a_replaced_armada_removes_nothing() -> Res<()> {
 }
 
 #[test]
+fn removing_an_armada_starts_no_agent_in_a_workspace_already_being_removed() -> Res<()> {
+    let server = server()?;
+    let world = fixture()?;
+    frozen(&world, &server)?;
+    let path = world.root.join(".overbridge/state.json");
+    let mut state: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&path)?)?;
+    state["workspaces"]["w-5"]
+        .as_object_mut()
+        .ok_or("no w-5")?
+        .insert(
+            "removing".to_owned(),
+            serde_json::json!({"since": "2027-01-01T00:00:00Z", "pid": std::process::id()}),
+        );
+    std::fs::write(&path, state.to_string())?;
+    let before = server.typed().len();
+
+    let ran = run_next(&world, &server, &["rm", "epic", "--workspaces"])?;
+
+    assert_eq!(
+        asked_since(&server, before),
+        Vec::<String>::new(),
+        "{}{}",
+        ran.out,
+        ran.err
+    );
+
+    Ok(())
+}
+
+#[test]
 fn without_next_major_a_pause_only_holds_new_starts() -> Res<()> {
     let server = server()?;
     let world = fixture()?;

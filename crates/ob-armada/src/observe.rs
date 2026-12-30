@@ -35,6 +35,8 @@ pub enum Fact {
     Waiting(bool),
     /// Whether the workspace is iceboxed by its armada's pause.
     Shelved(bool),
+    /// An agent runs in a workspace that is not iceboxed.
+    Awake,
 }
 
 /// Apply `facts`, keyed by item: a line for each item that changed status.
@@ -155,6 +157,12 @@ fn apply(item: &mut Item, fact: &Fact) {
         Fact::Waiting(waiting) => item.waiting = *waiting,
         // the pause is applied before the item's own facts
         Fact::Shelved(_) => {}
+        // thawed by hand, so no resume is owed
+        Fact::Awake => {
+            if item.shelf == Some(Shelf::Frozen) {
+                item.shelf = None;
+            }
+        }
         Fact::WorkspaceGone => {
             item.waiting = false;
             if item.status == Status::Running || item.held {
@@ -248,6 +256,16 @@ mod tests {
         #[case] want: Option<Shelf>,
     ) {
         assert_eq!(shelf_after(was, (shelved, paused)), want);
+    }
+
+    #[test]
+    fn a_frozen_item_thawed_by_hand_is_no_longer_shelved() {
+        let mut fleet = armada(Mode::Pr, &[("1", &[])]);
+        fleet.items[0].shelf = Some(Shelf::Frozen);
+
+        observe(&mut fleet, &[("app#1".to_owned(), Fact::Awake)]);
+
+        assert_eq!(fleet.items[0].shelf, None);
     }
 
     #[rstest]
