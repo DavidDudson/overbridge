@@ -2,7 +2,8 @@
 
 use ob_gui_api::control_ids::{
     ControlId, SPLIT_ARTIFACTS, SPLIT_BROWSER, SPLIT_CLAUDE, SPLIT_DIFF, SPLIT_EDITOR,
-    SPLIT_FINDINGS, SPLIT_INBOX, SPLIT_KEY_CHANGES, SPLIT_SHELL, SPLIT_TASKS, SPLIT_TURNS,
+    SPLIT_FEEDBACK, SPLIT_FINDINGS, SPLIT_INBOX, SPLIT_KEY_CHANGES, SPLIT_SHELL, SPLIT_TASKS,
+    SPLIT_TURNS,
 };
 use serde::{Deserialize, Serialize};
 
@@ -19,6 +20,7 @@ pub(crate) enum Content {
     Findings,
     Inbox,
     Tasks,
+    Feedback,
     KeyChanges,
 }
 
@@ -35,11 +37,12 @@ impl Content {
             Self::Findings => SPLIT_FINDINGS,
             Self::Inbox => SPLIT_INBOX,
             Self::Tasks => SPLIT_TASKS,
+            Self::Feedback => SPLIT_FEEDBACK,
             Self::KeyChanges => SPLIT_KEY_CHANGES,
         }
     }
 
-    pub(crate) const ALL: [Self; 11] = [
+    pub(crate) const ALL: [Self; 12] = [
         Self::Claude,
         Self::Diff,
         Self::Browser,
@@ -50,6 +53,7 @@ impl Content {
         Self::Findings,
         Self::Inbox,
         Self::Tasks,
+        Self::Feedback,
         Self::KeyChanges,
     ];
 
@@ -65,6 +69,7 @@ impl Content {
             Self::Findings => "Findings",
             Self::Inbox => "Inbox",
             Self::Tasks => "Tasks",
+            Self::Feedback => "Feedback",
             Self::KeyChanges => "Key changes",
         }
     }
@@ -195,6 +200,39 @@ impl Sides {
         self.picked(self.beside_agent(), Content::Tasks)
     }
 
+    /// The findings take the side across from the diff, which shows the code a row is about.
+    #[must_use]
+    pub(crate) fn with_feedback(self) -> Self {
+        let based = if self.shows(Content::Diff) {
+            self
+        } else {
+            self.picked(self.beside_agent(), Content::Diff)
+        };
+        let diff = based.side_of(Content::Diff).unwrap_or(Side::Right);
+        based.picked(diff.across(), Content::Feedback)
+    }
+
+    /// The findings take the side a running editor leaves; a picked row then draws the diff over them.
+    #[must_use]
+    pub(crate) fn with_feedback_beside_editor(self) -> Self {
+        self.editor_host().map_or_else(
+            || self.with_feedback(),
+            |host| self.picked(host.across(), Content::Feedback),
+        )
+    }
+
+    /// The sides as they were `before` the findings, else only their side goes back.
+    #[must_use]
+    pub(crate) fn without_feedback(self, before: Option<Self>) -> Self {
+        let Some(side) = self.side_of(Content::Feedback) else {
+            return self;
+        };
+        match before {
+            Some(before) if self == before.with_feedback() => before,
+            Some(_) | None => self.picked(side, self.restored(before.map(|sides| sides.of(side)))),
+        }
+    }
+
     /// The turns take Claude's side or the one without the diff, which can then follow them.
     #[must_use]
     pub(crate) fn with_turns(self) -> Self {
@@ -297,6 +335,33 @@ mod tests {
 
             assert_eq!(picked.without_tasks(), from, "{from:?}");
             assert_eq!(from.with_tasks().without_tasks(), from, "{from:?}");
+        }
+    }
+
+    #[test]
+    fn the_findings_give_back_every_side_they_took() {
+        for from in [
+            sides(Claude, Diff),
+            sides(Diff, Browser),
+            sides(Claude, Browser),
+        ] {
+            let opened = from.with_feedback();
+
+            assert_eq!(opened.without_feedback(Some(from)), from, "{from:?}");
+        }
+    }
+
+    #[test]
+    fn the_findings_leave_a_running_editor_on_screen() {
+        let cases = [
+            (sides(Claude, Diff), (Claude, Content::Feedback)),
+            (sides(Diff, Editor), (Content::Feedback, Editor)),
+        ];
+        for (from, want) in cases {
+            let to = from.with_feedback_beside_editor();
+
+            assert_eq!((to.of(Side::Left), to.of(Side::Right)), want, "{from:?}");
+            assert_eq!(to.without_feedback(Some(from)), from, "{from:?}");
         }
     }
 

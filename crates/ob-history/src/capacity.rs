@@ -234,6 +234,7 @@ pub fn compute(all: &[(String, Vec<Record>)], now: f64) -> Value {
             | Record::EngineError(_)
             | Record::UsageSample(_)
             | Record::MachineSample(_)
+            | Record::Spawns(_)
             | Record::LimitSample(_) => None,
         })
     });

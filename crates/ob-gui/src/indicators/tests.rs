@@ -7,6 +7,31 @@ use serde_json::json;
 use super::{Body, Held, Kind, Line, Mark, Watch, body, indicators};
 
 #[test]
+fn feedback_counts_what_is_undecided_then_ticks() {
+    let got = [(2, 1), (0, 3)].map(|(feedback_open, feedback_settled)| {
+        let face = Face {
+            tallies: Tallies {
+                feedback_open,
+                feedback_settled,
+                ..Tallies::default()
+            },
+            ..Face::default()
+        };
+        let [.., last] = indicators(&face);
+
+        (last.kind, last.mark, last.count)
+    });
+
+    assert_eq!(
+        got,
+        [
+            (Kind::Feedback, Mark::Open, 2),
+            (Kind::Feedback, Mark::Done, 0)
+        ]
+    );
+}
+
+#[test]
 fn each_indicator_takes_its_mark_and_count_from_the_face() {
     let tallies = |inbox_stuck, left, blocked, acs_open, acs_settled| Tallies {
         inbox_stuck,
@@ -14,26 +39,42 @@ fn each_indicator_takes_its_mark_and_count_from_the_face() {
         blocked,
         acs_open,
         acs_settled,
+        ..Tallies::default()
     };
     let cases = [
-        (0, None, tallies(0, 0, 0, 0, 0), [(Mark::Nothing, 0); 3]),
+        (0, None, tallies(0, 0, 0, 0, 0), [(Mark::Nothing, 0); 4]),
         (
             2,
             Some((1, 4)),
             tallies(0, 2, 1, 3, 1),
-            [(Mark::Open, 2), (Mark::Blocked, 3), (Mark::Open, 3)],
+            [
+                (Mark::Open, 2),
+                (Mark::Blocked, 3),
+                (Mark::Open, 3),
+                (Mark::Nothing, 0),
+            ],
         ),
         (
             3,
             Some((2, 3)),
             tallies(1, 0, 1, 0, 2),
-            [(Mark::Stuck, 3), (Mark::Blocked, 1), (Mark::Done, 0)],
+            [
+                (Mark::Stuck, 3),
+                (Mark::Blocked, 1),
+                (Mark::Done, 0),
+                (Mark::Nothing, 0),
+            ],
         ),
         (
             0,
             Some((3, 3)),
             tallies(0, 0, 0, 0, 0),
-            [(Mark::Nothing, 0), (Mark::Done, 0), (Mark::Nothing, 0)],
+            [
+                (Mark::Nothing, 0),
+                (Mark::Done, 0),
+                (Mark::Nothing, 0),
+                (Mark::Nothing, 0),
+            ],
         ),
     ];
 
@@ -69,6 +110,7 @@ fn the_inbox_lists_unread_first_with_category_and_age() {
     let held = Held {
         inbox: Some(Ok(inbox)),
         tasks: None,
+        feedback: None,
     };
 
     assert_eq!(
@@ -116,6 +158,7 @@ fn status() -> Held {
     Held {
         tasks: Some(Ok(status)),
         inbox: None,
+        feedback: None,
     }
 }
 

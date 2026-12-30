@@ -579,6 +579,7 @@ pub(crate) fn fold_rows(records: &[&Record], prices: Option<&Prices>) -> Folded 
             | Record::EngineError(_)
             | Record::UsageSample(_)
             | Record::MachineSample(_)
+            | Record::Spawns(_)
             | Record::LimitSample(_) => {}
         }
     }

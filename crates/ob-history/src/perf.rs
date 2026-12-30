@@ -224,7 +224,7 @@ fn denial_view(all: &Workspaces, within: &[WsRecords<'_>], bounds: Bounds) -> Va
     reclaims::denials(within)
 }
 
-/// The usage, machine and limits views of the window.
+/// The usage, machine, spawns and limits views of the window.
 fn put_series(view: &mut Map<String, Value>, series: &series::Series, deps: &Deps, bounds: Bounds) {
     let Bounds { now, since, .. } = bounds;
     put(
@@ -234,6 +234,9 @@ fn put_series(view: &mut Map<String, Value>, series: &series::Series, deps: &Dep
     );
     if let Some(machine) = series::machine_view(series, since, now, deps.usage_gap_ms) {
         put(view, "machine", machine);
+    }
+    if let Some(spawns) = series::spawns_view(series, since, now) {
+        put(view, "spawns", spawns);
     }
     put(
         view,

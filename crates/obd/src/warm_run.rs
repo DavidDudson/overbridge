@@ -79,7 +79,7 @@ impl Warm {
         if !self.claim(now) || !configured(&self.root) {
             return false;
         }
-        ob_meter::count_child();
+        ob_meter::count_spawn(&self.program, ["check"]);
         let mut cmd = tokio::process::Command::new(&self.program);
 
         cmd.args(["check", "--warm"])

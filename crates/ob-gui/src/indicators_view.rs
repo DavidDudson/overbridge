@@ -49,7 +49,7 @@ pub(crate) fn mark(one: Indicator, theme: &Theme) -> impl IntoElement {
 }
 
 /// Each button is as tall as `row`, so the popover under the row touches it.
-pub(crate) fn buttons(all: [Indicator; 3], row: u16, theme: &Theme, on_act: &OnAct) -> Div {
+pub(crate) fn buttons(all: [Indicator; 4], row: u16, theme: &Theme, on_act: &OnAct) -> Div {
     div().flex().flex_none().children(all.map(|one| {
         let kind = one.kind;
         let press = Rc::clone(on_act);
