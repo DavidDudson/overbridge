@@ -131,6 +131,7 @@ fn a_changed_run_splits_the_changed_packages_from_their_dependents() {
         reach: Vec::new(),
         full_suite: Vec::new(),
         per_package: true,
+        lint: None,
     };
     let fake = Fake {
         list_code: 0,
@@ -218,6 +219,7 @@ fn a_cargo_run_scopes_only_its_targets(
         reach: Vec::new(),
         full_suite: Vec::new(),
         per_package: false,
+        lint: None,
     };
     let fake = Fake {
         list_code,
@@ -251,6 +253,7 @@ fn a_full_suite_recipe_is_narrowed(#[case] changed: Option<&[&str]>, #[case] exp
         reach: Vec::new(),
         full_suite: vec!["test".to_owned()],
         per_package: false,
+        lint: None,
     };
     let fake = Fake {
         list_code: 0,

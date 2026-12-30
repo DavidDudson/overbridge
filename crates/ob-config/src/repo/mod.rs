@@ -98,8 +98,9 @@ const HOOK_NAMES: &[&str] = &[
     "pre-remove",
     "sync-conflict",
 ];
-const CHECK_SCOPE_KEYS: &[&str] = &["mode", "max-projects", "full-suite-recipes"];
+const CHECK_SCOPE_KEYS: &[&str] = &["mode", "max-projects", "full-suite-recipes", "lint"];
 const CHECK_SCOPE_MODES: &[&str] = &["enforce", "warn", "off"];
+const CHECK_SCOPE_LINT: &[&str] = &["project", "changed"];
 const CHECK_ASSERTIONS_KEYS: &[&str] = &["mode", "helpers"];
 const GATE_MODES: &[&str] = &["fail", "warn", "off"];
 const CHECK_CHANGED_KEYS: &[&str] = &["split", "test-args", "cargo", "reach"];
@@ -556,6 +557,12 @@ fn check_scope(pred: &mut Problems, raw: &Obj, config: &mut Value, root: bool) {
     let mode = mode_of(pred, scope, "check-scope", CHECK_SCOPE_MODES);
     let max_projects = pred.positive_int(scope, "max-projects", "check-scope", None);
     let full_suite = pred.string_list(scope, "full-suite-recipes", "check-scope");
+    let lint = pred.string(scope, "lint", "check-scope", false);
+    let lint = pred.one_of(lint.as_deref(), CHECK_SCOPE_LINT, "check-scope.lint");
+
+    if let Some(lint) = lint {
+        put_in(config, &["checkScope", "lint"], lint.into());
+    }
 
     if let Some(mode) = mode {
         put_in(config, &["checkScope", "mode"], mode.into());

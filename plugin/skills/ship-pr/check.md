@@ -14,6 +14,7 @@ An unset key means the repo has no such command: say so rather than guessing. Ru
 - `nx affected --all`.
 - A `test`/`test:unit` target or vitest or jest run with no `--changed`, `--related` or spec file path.
 - `--skip-nx-cache`.
+- Under `check-scope.lint: changed`, a lint of whole projects, `nx affected -t lint` included. Run `overbridge check <repo> --changed --targets lint [--base <ref>]`.
 
 When it refuses the repo's configured command, scope that command as the message says. Add `--changed origin/<base>` (after `--` for a package script) or the changed spec paths. Do not work around the check. Follow the repo's `CLAUDE.md` for how to scope a run.
 

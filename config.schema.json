@@ -674,7 +674,8 @@
       "properties": {
         "mode": { "description": "enforce refuses the command (exit 1); warn prints why and runs it; off skips the check. Default enforce.", "enum": ["enforce", "warn", "off"] },
         "max-projects": { "description": "`nx run-many` with a longer -p/--projects list counts as unscoped. Default 5.", "type": "integer", "minimum": 1 },
-        "full-suite-recipes": { "description": "`just` recipes that run the whole suite; `overbridge check` counts one as unscoped, and under enforce `--changed` runs the reached Cargo packages instead of one. Default none.", "type": "array", "items": { "type": "string", "minLength": 1 } }
+        "full-suite-recipes": { "description": "`just` recipes that run the whole suite; `overbridge check` counts one as unscoped, and under enforce `--changed` runs the reached Cargo packages instead of one. Default none.", "type": "array", "items": { "type": "string", "minLength": 1 } },
+        "lint": { "description": "`changed` refuses a whole-project lint (`eslint .`, `nx lint`, `-t lint`), and `--changed` lints only the branch's changed files under their nearest flat ESLint config (ESLint 9 or later), with typed rules off and nothing built. `project` keeps the lint targets as they are. Default project; changed from the next major release. Builds without this key reject it: remove it before downgrading.", "enum": ["project", "changed"] }
       }
     },
     "check-assertions": {
