@@ -555,7 +555,7 @@ pub enum InputsScope {
     Repo,
 }
 
-/// [`inputs_stamp`] over a real worktree, salted with `dir` unless `scope` shares it. A failed `git ls-files` gives none (no reuse).
+/// [`inputs_stamp`] over a real worktree, namespaced by `dir` unless `scope` shares it. A failed `git ls-files` gives none (no reuse).
 pub fn worktree_inputs_stamp(
     dir: &str,
     globs: &[String],
