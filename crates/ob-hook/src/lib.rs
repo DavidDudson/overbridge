@@ -19,6 +19,7 @@ pub mod guard;
 mod history;
 mod hold;
 pub mod inbox;
+mod lone_poll;
 mod lsp_diagnostics;
 mod lsp_nudge;
 mod lsp_refuse;

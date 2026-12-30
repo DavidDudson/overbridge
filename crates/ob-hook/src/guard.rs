@@ -8,6 +8,7 @@ use std::path::Path;
 use std::sync::LazyLock;
 
 use ob_guard::Verdict;
+use ob_guard::config::{self, LonePoll};
 use ob_guard::decide::decide;
 use ob_guard::scope::Vars;
 use ob_proto::hook;
@@ -18,6 +19,7 @@ use serde_json::{Map, Value, json};
 use crate::classify::bash_class;
 use crate::env::{Env, Nudge};
 use crate::history::{append_trim, store_file};
+use crate::lone_poll::{self, Sent};
 use crate::lsp_refuse::refusal;
 use crate::lsp_rules::Tuning;
 use crate::run::{Ports, drop_refused, run};
@@ -118,7 +120,15 @@ fn blocked(message: &str) -> Outcome {
 /// The answer when the guard times out: a read-only call goes ahead with a note, anything else is blocked.
 #[must_use]
 pub fn timed_out(tool: Option<&str>) -> Outcome {
-    const READ_ONLY: [&str; 6] = ["Read", "Glob", "Grep", "WebFetch", "WebSearch", "TodoWrite"];
+    const READ_ONLY: [&str; 7] = [
+        "Read",
+        "Glob",
+        "Grep",
+        "WebFetch",
+        "WebSearch",
+        "TodoWrite",
+        "Poll",
+    ];
     let note = "overbridge guard: timed out before it could check this call";
 
     match tool {
@@ -180,6 +190,39 @@ fn record_denial(timer: &mut Timer, at: (&Path, &str), value: &Value, reason: &s
             MAX_FILE_BYTES,
         ));
     });
+}
+
+/// `guard.lone-poll` on a `Poll` the other rules let through: the reason to refuse it. At `record`
+/// it only counts what `refuse` would do. Fails open: an unreadable config or transcript refuses nothing.
+fn lone_poll_refusal(env: &Env, value: &Value, at: (&Path, &str), now: u64) -> Option<String> {
+    if str_field(value, "tool_name") != Some("Poll") {
+        return None;
+    }
+
+    let mode = config::load(&env.root.join("config.yml")).ok()?.lone_poll;
+    let (meta, ws) = at;
+    let would = match (mode, lone_poll::sent(value)) {
+        (LonePoll::Off, _) | (_, Sent::Paired) | (LonePoll::Refuse, Sent::Unknown) => return None,
+        (LonePoll::Refuse, Sent::Lone) => return Some(lone_poll::REASON.to_owned()),
+        (LonePoll::Record, Sent::Lone) => "would refuse a lone Poll",
+        (LonePoll::Record, Sent::Unknown) => "could not tell how a Poll was sent",
+    };
+
+    if !ws.is_empty() {
+        let mut record = guard_denial(value, would, now);
+
+        if let Some(fields) = record.as_object_mut() {
+            fields.insert("source".into(), "guard-record".into());
+        }
+
+        drop(append_trim(
+            &store_file(meta, "history", ws),
+            &record,
+            MAX_FILE_BYTES,
+        ));
+    }
+
+    None
 }
 
 /// A refusal blocks; otherwise the permission prompt, the safe removal or the advice.
@@ -248,11 +291,16 @@ pub fn execute(
     let decision = timer.run("rules", || decide(&input, vars, now));
     let ws = decision.ws.clone().or_else(|| env.ws().map(str::to_owned));
     let meta = env.meta();
-    let (reason, advice) = match &decision.verdict {
+    let (blocked_by, advice) = match &decision.verdict {
         Verdict::Block(reason) => (Some(reason.clone()), None),
         Verdict::Advice(advice) => (None, Some(advice.clone())),
         Verdict::Allow | Verdict::Deferred(_) => (None, None),
     };
+    let reason = blocked_by.or_else(|| {
+        let at = (meta.as_path(), ws.as_deref().unwrap_or_default());
+
+        lone_poll_refusal(env, &value, at, now)
+    });
 
     if let (Some(reason), Some(ws)) = (&reason, ws.as_deref()) {
         record_denial(timer, (&meta, ws), &value, reason, now);

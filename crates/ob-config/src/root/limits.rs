@@ -55,7 +55,10 @@ const GUARD_KEYS: &[&str] = &[
     "require-check",
     "require-check-scripts",
     "browser-mcp",
+    "lone-poll",
 ];
+
+const LONE_POLL_MODES: &[&str] = &["off", "record", "refuse"];
 
 pub(super) fn parse_prices(pred: &mut Problems, raw: Option<&Value>) -> Value {
     let Some(raw) = raw.filter(|result| !result.is_null()) else {
@@ -314,6 +317,14 @@ pub(super) fn parse_guard(pred: &mut Problems, raw: &Obj) -> Value {
         "browserMcp",
         (def(guard, "browser-mcp") == Some(&Value::Bool(true))).into(),
     );
+
+    match def(guard, "lone-poll").map(Value::as_str) {
+        None | Some(Some("off")) => {}
+        Some(Some(mode)) if LONE_POLL_MODES.contains(&mode) => {
+            put(&mut out, "lonePoll", mode.into());
+        }
+        Some(_) => pred.add("guard.lone-poll", "expected off, record or refuse"),
+    }
 
     if let Some(list) = pred.string_list(guard, "require-check", "guard") {
         put(&mut out, "requireCheck", json!(list));
