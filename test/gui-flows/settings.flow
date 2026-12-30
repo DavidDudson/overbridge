@@ -16,7 +16,7 @@ click
 expect settings-unsaved 0
 
 # past the limit for commands at once
-move 782 590
+move 782 570
 click
 click
 click
@@ -28,11 +28,10 @@ expect setting-error defaults.check-queue.heavy-max-parallel This can't be more 
 expect settings-save off
 wait 1500
 
-# the error has moved the stepper up a line; under the total again it is back
+# back under the total
 move 634 570
 click
 expect setting defaults.check-queue.heavy-max-parallel default 8
-move 634 590
 click
 click
 click

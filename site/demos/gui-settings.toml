@@ -1,0 +1,7 @@
+description = "The overbridge window on sample data: Settings opens on the Check queue page, a heavy limit above the total shows an error, and a corrected value is saved."
+width = 1280
+height = 720
+video = "gui-settings-320f59bf.mp4"
+video_sha256 = "320f59bf476667291c35bc7f86d3a3d72d5b10b7660bafa82dfbc00bc799d8ea"
+poster = "gui-settings-76dedb43.png"
+poster_sha256 = "76dedb438237b469ca33dc0bc42cbe820fa7f46773f7c9dca434b94f755f5555"
