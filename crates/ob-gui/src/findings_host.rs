@@ -94,8 +94,11 @@ pub(super) fn read(shell: &mut Shell, key: &ViewKey, body: &Result<String, Fetch
 pub(super) fn focused(shell: &Shell) -> bool {
     shell.findings.keys
         && !shell.overlay.covers()
+        && on_review(shell)
         && shell.controller.workspaces().focused().is_some_and(|ws| {
-            drawn(shell, ws).is_some()
+            // the table still holds the last review's rows until this one's read lands
+            shell.findings.model.ws() == Some(ws)
+                && drawn(shell, ws).is_some()
                 && !shell
                     .diff_column
                     .has_keyboard(ws, shell.diff_column.width())
@@ -123,12 +126,16 @@ enum Then {
     Diff,
 }
 
-/// Shows the picked finding's lines, putting the diff across from the table when no side has it.
 /// Puts the findings beside the agent, or gives the keyboard to the side that has them.
 pub(super) fn open(shell: &mut Shell, window: &mut Window, cx: &mut Context<'_, Shell>) {
     let focused = shell.controller.workspaces().focused().map(str::to_owned);
     if let Some(ws) = focused {
         shell.go_to(&ws, window, cx);
+    }
+    if split_view::split_sides(shell).is_none() {
+        shell.notice = Some("Widen the window to see findings".to_owned());
+        cx.notify();
+        return;
     }
     if !shell.diff_column.sides.shows(Content::Findings) {
         let side = shell.diff_column.sides.beside_agent();
@@ -139,6 +146,7 @@ pub(super) fn open(shell: &mut Shell, window: &mut Window, cx: &mut Context<'_, 
     take_keys(shell, window, cx);
 }
 
+/// Shows the picked finding's lines, putting the diff across from the table when no side has it.
 fn show(shell: &mut Shell, then: Then, window: &mut Window, cx: &mut Context<'_, Shell>) {
     let (Some(ws), Some(at)) = (shown_ws(shell), shell.findings.model.at()) else {
         return;
@@ -211,6 +219,14 @@ pub(super) fn key(
     }
     if key.modifiers == Modifiers::NONE && key.name == "escape" {
         release(shell);
+        // showing a finding's diff may have taken the agent's side
+        if let Some(side) = shell.diff_column.sides.side_of(Content::Diff)
+            && !shell.diff_column.sides.shows(Content::Claude)
+        {
+            let sides = shell.diff_column.sides.picked(side, Content::Claude);
+            split_view::set_sides(shell, sides, cx);
+        }
+        shell.reveal_content(Content::Claude);
         shell.focus_tab(window, cx);
         return true;
     }

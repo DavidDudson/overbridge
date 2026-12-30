@@ -7497,7 +7497,6 @@ impl Render for Shell {
     }
 }
 
-/// A stub window's presses carry a made-up token, never the root's.
 fn window_actions(root: &Path, daemon: Option<Daemon>, stub: bool) -> Arc<Mutex<Actions>> {
     let mut actions = Actions::new(root.to_owned(), daemon);
     if stub {

@@ -697,13 +697,13 @@ mod tests {
             || (matches!(key.name.as_str(), "v" | "l") && key.modifiers == Modifiers::SHIFT)
     }
 
-    /// With a comment unsent and picking on, so each key has something to do.
     fn findings_take(key: &Key) -> bool {
         let bare = key.modifiers == Modifiers::NONE;
         bare && matches!(key.name.as_str(), "enter" | "escape")
             || FindingsPane::default().key(key) == KeyOutcome::Consumed
     }
 
+    /// With a comment unsent and picking on, so each key has something to do.
     fn browser_takes(key: &Key) -> bool {
         let ws = "w".to_owned();
         let mut comments = CommentSet::<String, u8>::default();

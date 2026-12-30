@@ -21,8 +21,6 @@ play() {
   pause 3
   press -s 500 j
   pause 3
-  press -s 500 k
-  pause 3
   press -s 500 -k space
   pause 3
 }
