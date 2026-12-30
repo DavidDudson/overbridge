@@ -166,6 +166,8 @@ mod act_dialogs;
 mod agent_start;
 #[path = "armada_host.rs"]
 mod armada_host;
+#[path = "armada_sidebar.rs"]
+mod armada_sidebar;
 #[path = "artifacts_host.rs"]
 mod artifacts_host;
 #[path = "browser_host.rs"]
@@ -6820,17 +6822,46 @@ impl Shell {
             .border_r_1()
             .border_color(rgb(self.theme.color(Token::Line).hex()))
             .children(problem)
-            .child(div().flex_1().min_h_0().w_full().child(rail::plates(
-                self.controller.workspaces(),
-                &self.theme,
-                &pick,
-                &pointer,
-                rail::Marks {
-                    restore: self.controller.restore(),
-                    leaving: &self.removals.leaving,
+            .child(div().flex_1().min_h_0().w_full().child(
+                if self.controller.screen() == Screen::Armada {
+                    self.armada_rail(&pointer.armada, cx)
+                } else {
+                    rail::plates(
+                        self.controller.workspaces(),
+                        &self.theme,
+                        &pick,
+                        &pointer,
+                        rail::Marks {
+                            restore: self.controller.restore(),
+                            leaving: &self.removals.leaving,
+                        },
+                    )
+                    .into_any_element()
                 },
-            )))
+            ))
             .child(self.sidebar_toggle(cx))
+    }
+
+    fn armada_rail(
+        &self,
+        hands: &workspace_list::ArmadaHands,
+        cx: &Context<'_, Self>,
+    ) -> AnyElement {
+        let shell = cx.entity().downgrade();
+        let pick: rail::Pick = Rc::new(move |name, window, cx| {
+            let _gone = shell.update(cx, |shell, cx| {
+                armada_host::select(shell, name, window, cx);
+            });
+        });
+
+        rail::armadas(
+            self.controller.workspaces(),
+            self.tabs.armada_shown().selected(),
+            &self.theme,
+            &pick,
+            hands,
+        )
+        .into_any_element()
     }
 
     fn show(&mut self, screen: Screen, window: &mut Window, cx: &mut Context<'_, Self>) {
@@ -6840,6 +6871,8 @@ impl Shell {
     }
 
     fn list_column(&self, width: f32, window: &Window, cx: &Context<'_, Self>) -> Div {
+        let armada = self.controller.screen() == Screen::Armada;
+
         div()
             .w(px(width))
             .h_full()
@@ -6848,13 +6881,22 @@ impl Shell {
             .flex_none()
             .border_r_1()
             .border_color(rgb(self.theme.color(Token::Line).hex()))
-            .child(self.search.row(&self.theme))
-            .children(self.list_status())
+            // the armada list has no search and says nothing of workspaces
+            .children((!armada).then(|| self.search.row(&self.theme)))
+            .children((!armada).then(|| self.list_status()).flatten())
             .child(div().flex_1().min_h_0().overflow_hidden().child(
-                if self.controller.screen() == Screen::Reviews {
-                    self.review_list(width, window, cx)
-                } else {
-                    self.workspace_list(window, cx)
+                match self.controller.screen() {
+                    Screen::Reviews => self.review_list(width, window, cx),
+                    Screen::Armada => armada_sidebar::body(self, cx),
+                    Screen::Fleet
+                    | Screen::Orchestrator
+                    | Screen::Work
+                    | Screen::Repos
+                    | Screen::Running
+                    | Screen::Checks
+                    | Screen::Finished
+                    | Screen::Audit
+                    | Screen::Perf => self.workspace_list(window, cx),
                 },
             ))
             .children(self.list_note())

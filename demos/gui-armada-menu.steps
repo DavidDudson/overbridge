@@ -16,8 +16,3 @@ click
 wait 3500
 key Escape
 wait 800
-move 440 96
-click right
-wait 3000
-key Escape
-wait 800

@@ -1,0 +1,17 @@
+# The clicks of demos/gui-armada-sidebar.sh, in window pixels at 1280x720.
+wait 1500
+key F11
+wait 3000
+move 90 170
+click
+wait 3000
+move 90 106
+click right
+wait 3000
+key Escape
+wait 1000
+move 60 60
+click
+wait 2500
+click
+wait 2500

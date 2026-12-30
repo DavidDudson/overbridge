@@ -23,7 +23,7 @@ The app is not signed with an Apple developer certificate or notarized. Homebrew
 
 The title bar lists the screens, and a bare function key opens one: Orchestrator (the orchestrator's thread), Fleet (your workspaces), Reviews (your pull requests and reviews asked of you), Work (tickets, as a list grouped by repo, with blocked ones hidden until **Show blocked** is on, or as a graph), Repos (every registered repo and its default branch CI), Running (apps), Checks (the check queue and call history), Finished (removed workspaces and what became of each step), Perf (timings, resources and failures) and Armada (each armada's remaining work and dependency order). [GUI keys](@/docs/reference/gui-keys.md) lists their keys.
 
-The sidebar is on Fleet and Reviews only. Every other screen takes the whole width, and keys for the workspace list do nothing there.
+The sidebar is on Fleet, Reviews and [Armada](@/docs/guides/armada.md) only. Every other screen takes the whole width. Keys for the workspace list do nothing there or on Armada.
 
 The search field above the workspace list, which `/` focuses, filters the list by workspace name, title, branch, repo, PR or ticket as you type and marks what matched. The letters of a word need only occur in order, so `fzsr` finds "fuzzy search", and `resume` finds "Résumé". The arrows move through what is left, Enter opens the selection and Esc clears the search.
 
