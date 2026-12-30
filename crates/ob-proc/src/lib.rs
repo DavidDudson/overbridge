@@ -1,6 +1,8 @@
 //! Process reads and attribution: `/proc` on Linux, `ps` on macOS, and pure planners over injected samples.
 
 pub mod collate;
+#[cfg(target_os = "linux")]
+pub mod connector;
 pub mod darwin;
 pub mod io;
 pub mod model;

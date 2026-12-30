@@ -4,6 +4,8 @@ use std::collections::{BTreeMap, BTreeSet};
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ArmadaHead {
     pub name: String,
+    /// When the armada was created, 0 when the server gives none.
+    pub created: u64,
     /// The workspaces of its items that have not landed.
     pub members: BTreeSet<String>,
     pub total: usize,

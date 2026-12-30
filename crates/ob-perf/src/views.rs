@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use ob_proto::gui::perf::PerfTrends;
+use ob_proto::gui::perf::{PerfSpawns, PerfTrends};
 use serde::Deserialize;
 
 use crate::{
@@ -26,6 +26,7 @@ pub struct Window {
     pub denials: Vec<DenialRow>,
     pub usage: Vec<UsageRow>,
     pub machine: Option<MachineView>,
+    pub spawns: Option<PerfSpawns>,
     pub trends: Option<PerfTrends>,
     pub limits: Option<LimitsView>,
     pub errors: Vec<ErrorRow>,

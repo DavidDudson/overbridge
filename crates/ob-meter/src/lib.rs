@@ -1,10 +1,12 @@
 //! Per-process job cost counters: a spawn path counts, a job reads `JobUse::now` before and after and takes the difference.
 
+use std::ffi::OsStr;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 use rustix::time::{ClockId, clock_gettime};
 
 pub mod gh;
+pub mod spawns;
 
 static CHILDREN: AtomicU64 = AtomicU64::new(0);
 static GH: AtomicU64 = AtomicU64::new(0);
@@ -18,10 +20,15 @@ pub fn count_gh() {
     GH.fetch_add(1, Ordering::Relaxed);
 }
 
-pub fn count_spawn(program: &str) {
+/// Every spawn site calls it: `args` are the words after the program name, of which only a known subcommand is kept.
+pub fn count_spawn<Arg: AsRef<OsStr>>(
+    program: impl AsRef<OsStr>,
+    args: impl IntoIterator<Item = Arg>,
+) {
     count_child();
+    spawns::site(program.as_ref(), args);
 
-    if program == "gh" {
+    if program.as_ref() == "gh" {
         count_gh();
     }
 }
@@ -94,7 +101,7 @@ mod tests {
         let delta = |program: &str| {
             let before = JobUse::now();
 
-            count_spawn(program);
+            count_spawn(program, ["x"]);
 
             let used = JobUse::now().since(before);
 

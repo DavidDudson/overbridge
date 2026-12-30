@@ -671,6 +671,25 @@ pub struct UsageSample {
     pub gpu: Option<f64>,
 }
 
+/// One program's starts in a [`Spawns`] record.
+#[derive(Debug, Clone, Deserialize)]
+pub struct SpawnCount {
+    pub program: String,
+    pub word: Option<String>,
+    pub caller: String,
+    pub bucket: String,
+    pub count: f64,
+}
+
+/// `SpawnsRecord`: the processes started since the writer's last record.
+#[derive(Debug, Clone, Deserialize)]
+pub struct Spawns {
+    pub at: f64,
+    pub source: String,
+    pub lost: Option<f64>,
+    pub rows: Vec<SpawnCount>,
+}
+
 /// `MachineSampleRecord`: the whole machine at one moment.
 #[derive(Debug, Clone, Copy, Deserialize)]
 pub struct MachineSample {
@@ -784,6 +803,8 @@ pub enum Record {
     MachineSample(MachineSample),
     #[serde(rename = "limit-sample")]
     LimitSample(LimitSample),
+    #[serde(rename = "spawns")]
+    Spawns(Spawns),
 }
 
 impl Record {
@@ -812,6 +833,7 @@ impl Record {
             Self::UsageSample(row) => row.at,
             Self::MachineSample(row) => row.at,
             Self::LimitSample(row) => row.at,
+            Self::Spawns(row) => row.at,
         }
     }
 }

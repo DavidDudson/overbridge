@@ -1,0 +1,152 @@
+{
+  "$defs": {
+    "FeedbackCategory": {
+      "examples": [
+        "bug",
+        "security",
+        "design",
+        "test",
+        "docs",
+        "style",
+        "question",
+        "other",
+        "unknown"
+      ],
+      "type": "string"
+    },
+    "FeedbackItem": {
+      "description": "One review finding: a panel's, a bot's or a person's.",
+      "properties": {
+        "category": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FeedbackCategory"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "detail": {
+          "description": "The reviewer's full text: the problem and what to do about it.",
+          "type": "string"
+        },
+        "file": {
+          "type": "string"
+        },
+        "fix": {
+          "description": "The commit that fixed it.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "id": {
+          "type": "string"
+        },
+        "line": {
+          "description": "Zero for a finding about no line.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "origin": {
+          "description": "The commit it was found in.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "reason": {
+          "description": "Why it is not fixed.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "recommend": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FeedbackRecommend"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "repo": {
+          "description": "The repo folder; absent when none is known.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "reviewer": {
+          "type": "string"
+        },
+        "severity": {
+          "type": "string"
+        },
+        "source": {
+          "type": "string"
+        },
+        "state": {
+          "$ref": "#/$defs/FeedbackState"
+        },
+        "summary": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "source",
+        "reviewer",
+        "severity",
+        "file",
+        "line",
+        "summary",
+        "detail",
+        "state"
+      ],
+      "type": "object"
+    },
+    "FeedbackRecommend": {
+      "examples": [
+        "fix",
+        "reply",
+        "decline",
+        "ask",
+        "unknown"
+      ],
+      "type": "string"
+    },
+    "FeedbackState": {
+      "examples": [
+        "open",
+        "fixed",
+        "skipped",
+        "unknown"
+      ],
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "`GET /view/feedback/<ws>`: every review finding, oldest first.",
+  "properties": {
+    "items": {
+      "items": {
+        "$ref": "#/$defs/FeedbackItem"
+      },
+      "type": "array"
+    },
+    "ws": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "ws",
+    "items"
+  ],
+  "title": "Feedback",
+  "type": "object"
+}

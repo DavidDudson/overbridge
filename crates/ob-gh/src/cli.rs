@@ -128,6 +128,7 @@ impl Default for GhProcess {
 
 impl GhProcess {
     fn command<Word: AsRef<str>>(self, call: &GhCall<'_, Word>) -> Command {
+        ob_meter::spawns::site(self.program.as_ref(), call.args.iter().map(AsRef::as_ref));
         let mut command = Command::new(self.program);
 
         command.args(call.args.iter().map(AsRef::as_ref));

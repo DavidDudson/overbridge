@@ -4,9 +4,9 @@ use std::time::Duration;
 use ob_history::runout::{LimitSpan, Risk, outlook};
 use ob_proto::agent::TurnSummary;
 use ob_proto::gui::{
-    Agent, AgentSettings, AgentState, BrowserCard, ClaimJobs, ContextUse, Figure, Hold,
-    HoldStanding, LimitRisk, LimitWindow, MainCi, Priority, RepoClaim, RowAgent, RowDecor, Sidebar,
-    SidebarDecorator, SidebarRow, StateCard, TopJob, UsageLimits,
+    Agent, AgentSettings, AgentState, BrowserCard, ClaimJobs, ContextUse, FeedbackCounts, Figure,
+    Hold, HoldStanding, LimitRisk, LimitWindow, MainCi, Priority, RepoClaim, RowAgent, RowDecor,
+    Sidebar, SidebarDecorator, SidebarRow, StateCard, TopJob, UsageLimits,
 };
 use ob_state::{
     Finish, Flags, Gauge, GroupFacts, Headline, Held, Limit, Limits, busy_headline, card_id,
@@ -253,6 +253,8 @@ pub struct Input {
     /// Unread events delivery gave up on, by workspace.
     #[serde(default)]
     pub stuck: BTreeMap<String, u64>,
+    #[serde(default)]
+    pub feedback: BTreeMap<String, FeedbackCounts>,
     /// Only fresh readings.
     #[serde(default)]
     pub contexts: BTreeMap<String, Gauge>,
@@ -635,6 +637,7 @@ pub fn sidebar(input: &Input) -> Sidebar {
                     waiting_since,
                     tasks: ob_task::counts_of(work.tasks.as_array().map_or(&[], Vec::as_slice)),
                     tasks_done: ob_task::done_of(work.tasks.as_array().map_or(&[], Vec::as_slice)),
+                    feedback: input.feedback.get(ws).copied(),
                     decor: decor_of(input, ws),
                     hold,
                 }

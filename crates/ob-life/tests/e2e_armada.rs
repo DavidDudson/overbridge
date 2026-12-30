@@ -987,6 +987,164 @@ fn a_resume_whose_agent_did_not_start_starts_it_on_the_next_pass() -> Res<()> {
     Ok(())
 }
 
+/// An armada of app#5 whose workspace a pause has frozen.
+fn frozen(world: &World, server: &FakeObd) -> Res<()> {
+    std::fs::write(
+        world.root.join("list.json"),
+        r#"{"repo":"app","items":[{"id":5},{"id":6,"after":[5]}]}"#,
+    )?;
+    let list = world.root.join("list.json").to_string_lossy().into_owned();
+    run_next(world, server, &["create", "epic", "--file", &list])?;
+    for words in [["tick", "epic"], ["pause", "epic"], ["tick", "epic"]] {
+        run_next(world, server, &words)?;
+    }
+
+    Ok(())
+}
+
+fn asked_since(server: &FakeObd, before: usize) -> Vec<String> {
+    server
+        .typed()
+        .iter()
+        .skip(before)
+        .map(|(path, _)| path.clone())
+        .collect()
+}
+
+#[test]
+fn a_drop_whose_agent_did_not_start_can_be_dropped_again() -> Res<()> {
+    let server = server()?;
+    let deaf = FakeObd::serving(&[])?;
+    let world = fixture()?;
+    frozen(&world, &server)?;
+
+    let failed = run_next(&world, &deaf, &["drop", "epic", "5"])?;
+    let before = server.typed().len();
+    let retried = run_next(&world, &server, &["drop", "epic", "5"])?;
+
+    assert_eq!(
+        (failed.code, retried.code, asked_since(&server, before)),
+        (1, 0, vec!["/agent/ensure/w-5".to_owned()]),
+        "{}{}",
+        failed.err,
+        retried.err
+    );
+
+    Ok(())
+}
+
+#[test]
+fn a_resume_that_died_after_leaving_the_icebox_starts_the_agent() -> Res<()> {
+    let server = server()?;
+    let world = fixture()?;
+    frozen(&world, &server)?;
+    run_next(&world, &server, &["resume", "epic"])?;
+    // what a pass killed between dropping the mark and starting the agent leaves behind
+    let path = world.root.join(".overbridge/state.json");
+    let mut state: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&path)?)?;
+    state["workspaces"]["w-5"]
+        .as_object_mut()
+        .ok_or("no w-5")?
+        .remove("iceboxed");
+    std::fs::write(&path, state.to_string())?;
+    let before = server.typed().len();
+
+    let ran = run_next(&world, &server, &["tick", "epic"])?;
+
+    assert_eq!(
+        asked_since(&server, before),
+        ["/agent/ensure/w-5"],
+        "{}{}",
+        ran.out,
+        ran.err
+    );
+
+    Ok(())
+}
+
+/// An `icebox` that reads the record now is refused, since the removal has claimed it.
+#[test]
+fn removing_an_armada_marks_a_workspace_removing_while_it_removes_it() -> Res<()> {
+    let server = server()?;
+    let world = fixture()?;
+    frozen(&world, &server)?;
+    // a hook runs in the worktree, which the fake start does not make
+    let tree = world.root.join("w-5/app").to_string_lossy().into_owned();
+    git(
+        &world.root.join(".bare/app.git"),
+        &["worktree", "add", "-q", "-b", "5-work", &tree, "main"],
+    )?;
+    let root = world.root.display();
+    std::fs::write(
+        world.root.join("config.yml"),
+        format!(
+            "defaults:\n  hooks:\n    pre-remove:\n      - 'jq -r .workspaces.\\\"w-5\\\".removing.cause {root}/.overbridge/state.json > {root}/cause'\n"
+        ),
+    )?;
+
+    let removed = run_next(&world, &server, &["rm", "epic", "--workspaces"])?;
+
+    assert_eq!(
+        std::fs::read_to_string(world.root.join("cause")).unwrap_or_default(),
+        "armada\n",
+        "{}{}",
+        removed.out,
+        removed.err
+    );
+
+    Ok(())
+}
+
+#[test]
+fn a_removal_confirmed_for_a_replaced_armada_removes_nothing() -> Res<()> {
+    let server = server()?;
+    let world = fixture()?;
+    frozen(&world, &server)?;
+
+    let removed = run_next(
+        &world,
+        &server,
+        &["rm", "epic", "--workspaces", "--created", "1"],
+    )?;
+
+    assert_eq!(removed.code, 1, "{}", removed.out);
+    assert!(removed.err.contains("was replaced"), "{}", removed.err);
+    let state = std::fs::read_to_string(world.root.join(".overbridge/state.json"))?;
+    assert!(state.contains("w-5"), "{state}");
+
+    Ok(())
+}
+
+#[test]
+fn removing_an_armada_starts_no_agent_in_a_workspace_already_being_removed() -> Res<()> {
+    let server = server()?;
+    let world = fixture()?;
+    frozen(&world, &server)?;
+    let path = world.root.join(".overbridge/state.json");
+    let mut state: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&path)?)?;
+    state["workspaces"]["w-5"]
+        .as_object_mut()
+        .ok_or("no w-5")?
+        .insert(
+            "removing".to_owned(),
+            serde_json::json!({"since": "2027-01-01T00:00:00Z", "pid": std::process::id()}),
+        );
+    std::fs::write(&path, state.to_string())?;
+    let before = server.typed().len();
+
+    let ran = run_next(&world, &server, &["rm", "epic", "--workspaces"])?;
+
+    assert_eq!(
+        asked_since(&server, before),
+        Vec::<String>::new(),
+        "{}{}",
+        ran.out,
+        ran.err
+    );
+
+    Ok(())
+}
+
 #[test]
 fn without_next_major_a_pause_only_holds_new_starts() -> Res<()> {
     let server = server()?;

@@ -214,7 +214,7 @@ impl Inner {
     }
 
     async fn child(&self, args: &[&str]) -> Result<(), String> {
-        ob_meter::count_child();
+        ob_meter::count_spawn(&self.program, args);
         let mut cmd = tokio::process::Command::new(&self.program);
 
         cmd.args(args)
