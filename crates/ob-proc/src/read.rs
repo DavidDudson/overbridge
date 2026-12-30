@@ -323,11 +323,21 @@ impl ProcFs {
 
     #[must_use]
     pub fn group_members(&self, pgid: u32) -> Vec<GroupProc> {
-        self.pids()
-            .into_iter()
-            .filter_map(|pid| parse::group_stat(&self.stat(pid)?))
-            .filter(|group| group.pgid == pgid && !group.state.starts_with('Z'))
-            .collect()
+        self.try_group_members(pgid).unwrap_or_default()
+    }
+
+    /// `None` when the table cannot be listed, which is not the same as an empty group.
+    #[must_use]
+    pub fn try_group_members(&self, pgid: u32) -> Option<Vec<GroupProc>> {
+        let entries = std::fs::read_dir(&self.root).ok()?;
+
+        Some(
+            entries
+                .filter_map(|entry| entry.ok()?.file_name().to_str()?.parse().ok())
+                .filter_map(|pid| parse::group_stat(&self.stat(pid)?))
+                .filter(|group| group.pgid == pgid && !group.state.starts_with('Z'))
+                .collect(),
+        )
     }
 }
 
