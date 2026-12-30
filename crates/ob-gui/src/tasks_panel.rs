@@ -1,11 +1,11 @@
 //! What the Tasks panel says: its count, and a row for each task and acceptance criterion.
 
 use jiff::Timestamp;
-use ob_gui_api::Token;
+use ob_gui_api::{Activity, Token};
 use ob_proto::gui::{TaskKind, TaskResult, TaskRow, TaskStatus};
 
 use crate::indicators::{clean, waits_on};
-use crate::lucide::Lucide;
+use crate::state_glyph::Glyph;
 
 pub(crate) const UNPLANNED: &str = "The agent writes its list once you approve the plan.";
 
@@ -22,15 +22,15 @@ pub(crate) enum State {
 }
 
 impl State {
-    pub(crate) const fn shape(self) -> Lucide {
+    pub(crate) const fn glyph(self) -> Glyph {
         match self {
-            Self::Done => Lucide::Check,
-            Self::InProgress => Lucide::Loader,
-            Self::WaitingOnYou => Lucide::CircleQuestionMark,
-            Self::WaitingOnOthers => Lucide::Hourglass,
-            Self::NotStarted => Lucide::Square,
-            Self::Failed => Lucide::OctagonAlert,
-            Self::Skipped => Lucide::Minus,
+            Self::Done => Glyph::Crate,
+            Self::InProgress => Glyph::Wrench,
+            Self::WaitingOnYou => Glyph::Wheel,
+            Self::WaitingOnOthers => Glyph::Crew,
+            Self::NotStarted => Glyph::Stack,
+            Self::Failed => Glyph::Gear,
+            Self::Skipped => Glyph::Bollards,
         }
     }
 
@@ -54,6 +54,8 @@ pub(crate) struct Row {
     pub(crate) from: Option<String>,
     /// The row the agent is on.
     pub(crate) current: bool,
+    /// The state's drawing; it moves only on the row a busy agent is on.
+    pub(crate) glyph: Glyph,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -69,8 +71,8 @@ pub(crate) struct Panel {
     pub(crate) body: Body,
 }
 
-/// `asking` is true while the workspace waits on the user; `now` times the row in progress.
-pub(crate) fn panel(read: Option<&TaskStatus>, asking: bool, now: Timestamp) -> Panel {
+/// `activity` is the workspace agent's; `now` times the row in progress.
+pub(crate) fn panel(read: Option<&TaskStatus>, activity: Activity, now: Timestamp) -> Panel {
     let Some(status) = read else {
         return Panel {
             head: String::new(),
@@ -93,8 +95,9 @@ pub(crate) fn panel(read: Option<&TaskStatus>, asking: bool, now: Timestamp) -> 
             .map(|task| {
                 let turn = match current == Some(task.id) {
                     false => Turn::Elsewhere,
-                    true if asking => Turn::Asking,
-                    true => Turn::Running,
+                    true if activity == Activity::Waiting => Turn::Asking,
+                    true if activity == Activity::Busy => Turn::Working,
+                    true => Turn::Stopped,
                 };
 
                 row(status, task, turn, now)
@@ -129,7 +132,8 @@ fn head(tasks: &[Row]) -> String {
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Turn {
     Elsewhere,
-    Running,
+    Working,
+    Stopped,
     Asking,
 }
 
@@ -156,7 +160,13 @@ fn row(status: &TaskStatus, task: &TaskRow, turn: Turn, now: Timestamp) -> Row {
         ),
     };
 
+    let glyph = match (state, turn) {
+        (State::InProgress, Turn::Working) => Glyph::Torch,
+        _ => state.glyph(),
+    };
+
     Row {
+        glyph,
         state,
         title: clean(&task.title),
         note,

@@ -4,7 +4,6 @@ use gpui::{
     AnyElement, App, Div, InteractiveElement as _, IntoElement as _, ParentElement as _,
     StatefulInteractiveElement as _, Styled as _, Window, div, px,
 };
-use gpui_component::{Icon, Sizable as _};
 use ob_gui_api::control_ids::TASKS_PANEL_HIDE;
 use ob_gui_api::metrics::{size, space, text};
 use ob_gui_api::{Theme, Token};
@@ -12,7 +11,9 @@ use ob_gui_api::{Theme, Token};
 use crate::controls::icon_button::IconButton;
 use crate::controls::paint;
 use crate::fonts::Typeset as _;
+use crate::indicators::Kind;
 use crate::lucide::Lucide;
+use crate::state_glyph::StateGlyph;
 use crate::tasks_panel::{Body, Panel, Row};
 
 fn row(one: &Row, theme: &Theme) -> Div {
@@ -28,9 +29,8 @@ fn row(one: &Row, theme: &Theme) -> Div {
         .px(px(f32::from(space::S12)))
         .py(px(f32::from(space::S4)))
         .child(
-            Icon::new(one.state.shape())
-                .with_size(px(f32::from(size::PRIORITY_ICON)))
-                .text_color(paint(theme, Some(one.state.ink()))),
+            StateGlyph::new(one.glyph, paint(theme, Some(one.state.ink())))
+                .sized(size::PRIORITY_ICON),
         )
         .child(
             div()
@@ -73,6 +73,10 @@ pub(crate) fn view(
         .py(px(f32::from(space::S4)))
         .border_b_1()
         .border_color(paint(theme, Some(Token::Line)))
+        .child(StateGlyph::new(
+            Kind::Tasks.glyph(),
+            paint(theme, Some(Token::InkBright)),
+        ))
         .child(
             div()
                 .text_color(paint(theme, Some(Token::InkBright)))

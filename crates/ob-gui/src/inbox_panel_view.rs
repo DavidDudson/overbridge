@@ -19,8 +19,10 @@ use crate::controls::icon_button::IconButton;
 use crate::controls::paint;
 use crate::fonts::Typeset as _;
 use crate::inbox_panel::{Body, Handled, Message, Panel, WatchLine};
+use crate::indicators::Kind;
 use crate::lucide::Lucide;
 use crate::more_menu::Row as MoreRow;
+use crate::state_glyph::StateGlyph;
 
 /// A press on a row, with its id, whether it was open and where it leads.
 pub(crate) type OnRow = Rc<dyn Fn(&str, bool, Handled, &mut Window, &mut App)>;
@@ -178,6 +180,10 @@ pub(crate) fn view(
         .py(px(f32::from(space::S4)))
         .border_b_1()
         .border_color(paint(theme, Some(Token::Line)))
+        .child(StateGlyph::new(
+            Kind::Inbox.glyph(),
+            paint(theme, Some(Token::InkBright)),
+        ))
         .child(
             div()
                 .text_color(paint(theme, Some(Token::InkBright)))
