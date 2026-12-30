@@ -69,7 +69,9 @@ fn look(meta: &Path, probe: impl FnOnce() -> Option<String>, notify: impl FnOnce
         return false;
     };
 
-    logged_in && first != status && !login::recover(meta, &SystemPace).is_empty()
+    logged_in
+        && first != status
+        && !login::recover(meta, ob_inbox::Sender::Watch.key(), &SystemPace).is_empty()
 }
 
 pub(crate) fn turn(ctx: &Ctx<'_>) -> bool {

@@ -11,8 +11,9 @@ use std::path::Path;
 use std::time::{Duration, UNIX_EPOCH};
 
 use ob_cli::Env;
-use ob_fs::inbox::{Event, Route, Sender, holds, read as read_events, update};
+use ob_fs::inbox::{Event, Route, holds, read as read_events, update};
 use ob_fs::{Pace, SystemPace};
+use ob_inbox::Sender;
 use ob_inbox::{Raise, kind_of, raise};
 use serde_json::json;
 
@@ -328,7 +329,7 @@ fn push(meta: &Path, ws: &str, flags: Flags, io: &mut Io<'_>) -> Exit {
         return refuse(io, USAGE);
     };
     // a command agents and their scripts run; a person sends with `send`
-    let event = event.from_sender(Sender::Agent);
+    let event = event.from_sender(Sender::Agent.key());
     let priority = event.priority();
     let fresh = !holds(meta, ws, &event.id);
     let asked = kind_of(&category).map(|kind| Raise {

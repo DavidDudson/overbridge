@@ -14,7 +14,9 @@ use crate::watch_deliver::{
 };
 use crate::watch_fault::{EffectError, remove_because, said};
 use ob_fs::SystemPace;
-use ob_fs::inbox::{Label, Notice, push_labelled};
+use ob_inbox::Label;
+use ob_inbox::Notice;
+use ob_inbox::store::push_labelled;
 use ob_proto::state::WatchEntry;
 use ob_watch::Cause;
 
