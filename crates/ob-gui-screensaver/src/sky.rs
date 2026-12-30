@@ -74,22 +74,47 @@ pub fn stars<S: Surface + ?Sized>(onto: &mut S, width: u32, height: u32, clock: 
     }
 }
 
+/// Half the width and height of each dotted orbit, the outer one first.
+const RINGS: [(f64, f64); 2] = [(264.0, 132.0), (148.0, 63.0)];
+
+/// The dots of both orbits, `part` of a pixel past the whole pixel `middle` they are centred on.
+fn dotted((wide, high): (f64, f64), middle: (f64, f64), part: Point) -> Image {
+    let side = |half: f64| pen::count(half.mul_add(2.0, 3.0));
+    let mut image = Image::new(side(middle.0), side(middle.1));
+    let centre = part.moved(middle.0, middle.1);
+    for (across, down) in RINGS {
+        let steps = ((across + down) * wide * 0.8).floor();
+        for step in 0..pen::count(steps) {
+            let angle = f64::from(step) / steps * TAU;
+            let at = centre.moved(angle.cos() * across * wide, angle.sin() * down * high);
+            pen::dot(&mut image, at, palette::ORBIT);
+        }
+    }
+    image
+}
+
 /// The two dotted orbits and the asteroid belt, for a system centred on `centre`. The design is 640 by 360.
 pub fn orbits<S: Surface + ?Sized>(
     onto: &mut S,
+    sprites: &mut Sprites,
     centre: Point,
     (width, height): (u32, u32),
     clock: f64,
 ) {
     let (wide, high) = (f64::from(width) / 640.0, f64::from(height) / 360.0);
-    for (across, down) in [(264.0, 132.0), (148.0, 63.0)] {
-        let steps = ((across + down) * wide * 0.8).floor();
-        for step in 0..pen::count(steps) {
-            let angle = f64::from(step) / steps * TAU;
-            let at = centre.moved(angle.cos() * across * wide, angle.sin() * down * high);
-            pen::dot(onto, at, palette::ORBIT);
-        }
-    }
+    // one bitmap for both orbits: hundreds of dots are too many to paint one by one each frame
+    let [(across, down), _] = RINGS;
+    let middle = ((across * wide).ceil(), (down * high).ceil());
+    let (left, top) = (centre.across.floor(), centre.down.floor());
+    let part = Point::new(centre.across - left, centre.down - top);
+    let key = SpriteKey::Orbits { width, height };
+    let ring = sprites.orbits_or(key, || dotted((wide, high), middle, part));
+    onto.sprite(
+        &ring,
+        pen::whole(left - middle.0),
+        pen::whole(top - middle.1),
+        u8::MAX,
+    );
     for index in 0_u8..90 {
         let rock = f64::from(index);
         let angle = rock * 2.4 + clock * (0.01 + f64::from(index % 7) * 0.0006);

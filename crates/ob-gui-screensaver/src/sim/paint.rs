@@ -67,7 +67,13 @@ pub(super) fn frame<S: Surface + ?Sized>(sim: &Sim, onto: &mut S, sprites: &mut 
     sky::stars(onto, width, height, sim.clock);
     new_stars(sim, onto);
     let shift = |at: Point| at.moved(wander.across, wander.down);
-    sky::orbits(onto, shift(layout::centre(sim.size)), sim.size, sim.clock);
+    sky::orbits(
+        onto,
+        sprites,
+        shift(layout::centre(sim.size)),
+        sim.size,
+        sim.clock,
+    );
     let mut labels = bodies(sim, onto, sprites, wander);
     for particle in &sim.particles {
         let colour = if particle.life < 0.5 {
