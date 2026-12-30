@@ -472,7 +472,7 @@ impl ArmadaPane {
     /// Returns whether to redraw.
     pub fn refresh(&mut self, fetch: &dyn Fetch) -> bool {
         let before = self.shown_keys();
-        let unread = self.view.model().is_none();
+        let standing = self.selected_standing();
         let changed = self.view.refresh(fetch, &ViewKey::Armadas);
         let listed = self.is_listed();
         // before the first read there is nothing to choose from, so a pick made early stands
@@ -483,7 +483,7 @@ impl ArmadaPane {
             let name = name.or_else(|| self.names().next().map(str::to_owned));
             self.pick(name);
         }
-        if changed && (unread || !listed) {
+        if changed && self.selected_standing() != standing {
             self.reveal_selected();
         }
         // the old pan and zoom would frame a graph whose nodes came or went
@@ -620,13 +620,16 @@ impl ArmadaPane {
         }
     }
 
-    fn reveal_selected(&mut self) {
-        let folded = self
-            .entries()
+    fn selected_standing(&self) -> Option<ArmadaStanding> {
+        self.entries()?
             .into_iter()
-            .flatten()
             .find(|entry| entry.selected)
             .map(|entry| entry.standing)
+    }
+
+    fn reveal_selected(&mut self) {
+        let folded = self
+            .selected_standing()
             .filter(|&standing| !self.is_open(standing));
         if let Some(standing) = folded {
             self.toggle_section(standing);
@@ -890,6 +893,7 @@ impl ArmadaPane {
             .into_iter()
             .flatten()
             .flat_map(|section| section.cards)
+            .filter(|card| card.readable)
             .map(|card| card.name)
             .collect();
         let at = names
@@ -1047,7 +1051,7 @@ mod tests {
         );
         pane.toggle_section(ArmadaStanding::NeedsYou);
         pane.toggle_section(ArmadaStanding::Done);
-        pane.select("infra");
+        pane.select("night");
         let _outcome = pane.key(&Key {
             name: "j".to_owned(),
             modifiers: Modifiers::NONE,
@@ -1056,6 +1060,29 @@ mod tests {
             (pane.selected.as_deref(), shown(&pane)[2].1),
             (Some("done"), true)
         );
+    }
+
+    #[test]
+    fn a_read_that_folds_the_picked_armada_away_unfolds_its_new_section() {
+        let mut pane = ArmadaPane::default();
+        let read = |status: &str| {
+            Body(
+                serde_json::json!({"armadas": [{"name": "night", "mode": "pr",
+                    "paused": false, "items": [{"key": "app#1", "repo": "app", "id": "1",
+                        "title": "t", "status": status, "workspace": "one"}]}]})
+                .to_string(),
+            )
+        };
+        pane.refresh(&read("running"));
+        pane.refresh(&read("merged"));
+
+        let open: Vec<_> = pane
+            .sections()
+            .expect("read")
+            .into_iter()
+            .map(|section| (section.standing, section.open))
+            .collect();
+        assert_eq!(open, [(ArmadaStanding::Done, true)]);
     }
 
     #[test]

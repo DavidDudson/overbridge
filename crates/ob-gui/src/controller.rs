@@ -747,6 +747,9 @@ impl Controller {
             self.armed_kill = None;
         }
         if let Some((_, forward, _)) = HISTORY_KEYS.iter().find(|(key, _, _)| *key == name) {
+            if self.screen == Screen::Armada {
+                return Outcome::Idle;
+            }
             if self.collapsed() {
                 self.toggle_sidebar();
             } else if self.list_keyboard {
@@ -785,9 +788,12 @@ impl Controller {
     /// rail it brings the list back instead.
     fn expand_for(&mut self, action: Action) -> bool {
         let undrawn = !matches!(action, Action::New | Action::Quit);
+        // Armada lists armadas in the column, so the workspace list is never drawn there
+        if self.screen == Screen::Armada {
+            return undrawn;
+        }
         match self.column_shown() {
-            // Armada lists armadas there, so the workspace list is not drawn
-            Column::List => undrawn && self.screen == Screen::Armada,
+            Column::List => false,
             Column::Hidden => undrawn,
             Column::Rail => {
                 if undrawn {
@@ -1388,6 +1394,11 @@ mod tests {
             .map(|action| controller.press(&key(action.key(), Modifiers::NONE)));
 
         assert_eq!(outcomes, [Outcome::Idle, Outcome::Idle, Outcome::Idle]);
+        controller.toggle_sidebar();
+        for action in [Action::Freeze, Action::Filter] {
+            controller.press(&key(action.key(), Modifiers::NONE));
+        }
+        assert_eq!(controller.column_shown(), Column::Rail);
     }
 
     #[test]
