@@ -106,6 +106,37 @@ fn named_parts<'a>(words: &'a [&str]) -> impl Iterator<Item = &'a str> {
         })
 }
 
+const fn word(kind: CheckKind) -> &'static str {
+    match kind {
+        CheckKind::Refused => "Refused",
+        CheckKind::Test => "Test",
+        CheckKind::Lint => "Lint",
+        CheckKind::Typecheck => "Typecheck",
+        CheckKind::Format => "Format",
+        CheckKind::Build => "Build",
+        CheckKind::Other => "Other check",
+        CheckKind::Changed => "Changed",
+        CheckKind::GraphBuild => "Graph build",
+        CheckKind::PreCommit => "Pre-commit",
+        CheckKind::Assertions => "Assertions",
+    }
+}
+
+/// The project an `nx` run names as a word.
+fn nx_project<'a>(words: &[&'a str]) -> Option<&'a str> {
+    match words {
+        ["nx", "run-many", ..] => None,
+        ["nx", "run", target, ..] => target.split(':').next(),
+        ["nx", _, project, ..]
+            if !project.starts_with('-')
+                && (project.starts_with('@') || !project.contains(['/', '*'])) =>
+        {
+            Some(project)
+        }
+        _ => None,
+    }
+}
+
 /// The scope of an `nx` run that names its project as a word.
 fn nx_scope(words: &[&str]) -> Option<CheckScope> {
     match words {
@@ -190,6 +221,38 @@ impl CheckIcon {
         }
     }
 
+    /// A short name for a command's check: its kind, the first package, project or file it
+    /// names, and how many more.
+    #[must_use]
+    pub fn name(command: &str) -> String {
+        let words = words(command);
+        let mut targets: Vec<&str> = named_parts(&words).collect();
+        if targets.is_empty() {
+            targets.extend(nx_project(&words));
+        }
+        if targets.is_empty() {
+            targets = words
+                .iter()
+                .skip(1)
+                .filter_map(|word| file_of(word))
+                .filter_map(|path| path.rsplit('/').next())
+                .collect();
+        }
+        targets.retain(|target| !target.is_empty());
+        let kind = Self::of(command).kind;
+        let kind = if kind == CheckKind::Other {
+            words.iter().take(2).copied().collect::<Vec<_>>().join(" ")
+        } else {
+            word(kind).to_owned()
+        };
+
+        match targets.as_slice() {
+            [] => kind,
+            [one] => format!("{kind} {one}"),
+            [one, rest @ ..] => format!("{kind} {one} +{}", rest.len()),
+        }
+    }
+
     /// A CI job's name says its kind, and nothing about how much it covers.
     #[must_use]
     pub fn of_job(name: &str) -> Self {
@@ -211,19 +274,10 @@ impl CheckIcon {
     /// For the tooltip.
     #[must_use]
     pub fn words(self) -> String {
-        let kind = match self.kind {
-            CheckKind::Refused => return "Refused: too broad to run".to_owned(),
-            CheckKind::Test => "Test",
-            CheckKind::Lint => "Lint",
-            CheckKind::Typecheck => "Typecheck",
-            CheckKind::Format => "Format",
-            CheckKind::Build => "Build",
-            CheckKind::Other => "Other check",
-            CheckKind::Changed => "Changed",
-            CheckKind::GraphBuild => "Graph build",
-            CheckKind::PreCommit => "Pre-commit",
-            CheckKind::Assertions => "Assertions",
-        };
+        if self.kind == CheckKind::Refused {
+            return "Refused: too broad to run".to_owned();
+        }
+        let kind = word(self.kind);
         let scope = match self.scope {
             CheckScope::Full => "full: the whole repo",
             CheckScope::Partial => "partial: what changed, and what depends on it",
@@ -256,6 +310,25 @@ mod tests {
         for (name, kind) in cases {
             let scope = CheckScope::Unknown;
             assert_eq!(CheckIcon::of_job(name), CheckIcon { kind, scope }, "{name}");
+        }
+    }
+
+    #[test]
+    fn a_command_is_named_by_its_kind_and_target() {
+        let cases = [
+            ("cargo test -p ob-gui", "Test ob-gui"),
+            ("RUST_LOG=x cargo clippy --package=ob-gui", "Lint ob-gui"),
+            ("vitest run src/a/date.spec.ts", "Test date.spec.ts"),
+            ("nx test web", "Test web"),
+            ("nx run web:test", "Test web"),
+            ("nx test @acme/web", "Test @acme/web"),
+            ("cargo test -p ob-gui -p ob-cli", "Test ob-gui +1"),
+            ("cargo test --workspace", "Test"),
+            ("just rust-budget", "just rust-budget"),
+        ];
+
+        for (command, name) in cases {
+            assert_eq!(CheckIcon::name(command), name, "{command}");
         }
     }
 
