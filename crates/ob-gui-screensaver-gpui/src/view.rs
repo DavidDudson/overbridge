@@ -15,8 +15,9 @@ use ob_gui_screensaver::{Area, DrawList, Ink, Op, Sprite, SpriteKey, Sprites};
 use crate::cache::Cache;
 use crate::scale::{Grid, grid, upscale};
 
-/// Scaled bitmaps kept, in bytes. One set of sprites is 1.5 MiB at 1080p and 7.4 MiB at 4K.
-const CACHE_BYTES: usize = 32 * 1024 * 1024;
+/// Scaled bitmaps kept, in bytes: room for every animation frame, about 50 MB at 1080p and 250 MB at 4K. A smaller cap
+/// drops frames that are due again in the next cycle, so they are scaled and uploaded over and over.
+const CACHE_BYTES: usize = 320 * 1024 * 1024;
 
 pub struct Screensaver {
     sim: Sim,
@@ -77,6 +78,15 @@ impl Screensaver {
             size,
             stepped: cx.background_executor().now(),
             _frames: (!still).then(|| frames(cx)),
+        }
+    }
+
+    /// Name craft and mother ships, or leave them bare.
+    #[must_use]
+    pub fn with_labels(self, labels: bool) -> Self {
+        Self {
+            sim: self.sim.with_labels(labels),
+            ..self
         }
     }
 

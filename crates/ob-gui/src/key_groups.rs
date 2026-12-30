@@ -670,6 +670,16 @@ mod tests {
             .collect()
     }
 
+    /// The list's own keys, the held review's and the screen's.
+    fn reviews_takes(key: &Key) -> bool {
+        PrsPane::default().key(key) == KeyOutcome::Consumed
+            || held_takes(key)
+            || (key.name == "d" && key.modifiers == Modifiers::SHIFT)
+            || (key.name == "b" && key.modifiers == Modifiers::NONE)
+            || (matches!(key.name.as_str(), "h" | "p") && key.modifiers == Modifiers::NONE)
+            || (matches!(key.name.as_str(), "v" | "l") && key.modifiers == Modifiers::SHIFT)
+    }
+
     /// With a comment unsent and picking on, so each key has something to do.
     fn browser_takes(key: &Key) -> bool {
         let ws = "w".to_owned();
@@ -758,19 +768,7 @@ mod tests {
                         || graph.key(key) == KeyOutcome::Consumed
                 }),
             ),
-            (
-                Place::Reviews,
-                taken(true, |key| {
-                    PrsPane::default().key(key) == KeyOutcome::Consumed
-                        || held_takes(key)
-                        || (key.name == "d" && key.modifiers == Modifiers::SHIFT)
-                        || (key.name == "b" && key.modifiers == Modifiers::NONE)
-                        || (matches!(key.name.as_str(), "h" | "p")
-                            && key.modifiers == Modifiers::NONE)
-                        || (matches!(key.name.as_str(), "v" | "l")
-                            && key.modifiers == Modifiers::SHIFT)
-                }),
-            ),
+            (Place::Reviews, taken(true, reviews_takes)),
             (
                 Place::Requests,
                 taken(true, consumes(|| Box::new(RequestsPane::new(false)))),

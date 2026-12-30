@@ -993,6 +993,49 @@
       "x-reload": "restart",
       "x-scope": "root"
     },
+    "screensaver": {
+      "additionalProperties": false,
+      "title": "ScreensaverSection",
+      "description": "When the window's screensaver starts and what it shows.",
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "description": "Whether it starts by itself; off, only the command palette starts it.",
+          "type": "boolean",
+          "default": true
+        },
+        "idle": {
+          "description": "How long without input starts it, such as `5m`; more than zero.",
+          "type": "string",
+          "default": "5m"
+        },
+        "labels": {
+          "description": "Whether craft show their item id or workspace name, and mother ships their armada name.",
+          "type": "boolean",
+          "default": true
+        },
+        "races": {
+          "description": "The race a repo flies, by repo name; a repo not listed gets one from its name.",
+          "type": "object",
+          "additionalProperties": {
+            "description": "One alien race; each repo flies one.",
+            "type": "string",
+            "enum": [
+              "tallybacks",
+              "wardclaws",
+              "weavers",
+              "haulwhales",
+              "drifters",
+              "quillwings",
+              "stonekin"
+            ]
+          },
+          "default": {}
+        }
+      },
+      "x-reload": "restart",
+      "x-scope": "root"
+    },
     "stack": {
       "additionalProperties": false,
       "title": "StackSection",

@@ -180,6 +180,17 @@ gui-chat:
   # How many matches the composer offers while a `/command` or an `@file` is typed.
   suggestions: 5
 
+# When the window's screensaver starts and what it shows.
+screensaver:
+  # Whether it starts by itself; off, only the command palette starts it.
+  enabled: true
+  # How long without input starts it, such as `5m`; more than zero.
+  idle: "5m"
+  # Whether craft show their item id or workspace name, and mother ships their armada name.
+  labels: true
+  # The race a repo flies, by repo name; a repo not listed gets one from its name.
+  races: {}
+
 # The `stack:` section.
 stack:
   # How a stack is built.
