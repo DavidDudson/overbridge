@@ -21,12 +21,24 @@ pub struct Input {
 /// A triaged or reviewer's own category; else a question when the text ends as one.
 fn category(stated: &str, detail: &str) -> FeedbackCategory {
     match stated.to_ascii_lowercase().as_str() {
-        "bug" | "correctness" | "potential issue" => FeedbackCategory::Bug,
-        "security" => FeedbackCategory::Security,
-        "design" | "architecture" | "refactor suggestion" => FeedbackCategory::Design,
+        "bug"
+        | "correctness"
+        | "potential issue"
+        | "failure-paths"
+        | "database"
+        | "production-protector" => FeedbackCategory::Bug,
+        "security" | "github-actions" => FeedbackCategory::Security,
+        "design"
+        | "architecture"
+        | "refactor suggestion"
+        | "structure"
+        | "performance"
+        | "rust-best-practice"
+        | "ui"
+        | "ui-input" => FeedbackCategory::Design,
         "test" | "tests" => FeedbackCategory::Test,
-        "docs" => FeedbackCategory::Docs,
-        "style" | "nitpick" => FeedbackCategory::Style,
+        "docs" | "skills" => FeedbackCategory::Docs,
+        "style" | "nitpick" | "readability" => FeedbackCategory::Style,
         "question" | "verification" => FeedbackCategory::Question,
         "" if detail.trim_end().ends_with('?') => FeedbackCategory::Question,
         _ => FeedbackCategory::Other,
@@ -112,4 +124,25 @@ pub fn counts(records: &[Value]) -> Option<FeedbackCounts> {
         });
 
     (counts != FeedbackCounts::default()).then_some(counts)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{FeedbackCategory, category};
+
+    #[test]
+    fn panel_slugs_read_as_categories() {
+        let cases = [
+            ("failure-paths", FeedbackCategory::Bug),
+            ("github-actions", FeedbackCategory::Security),
+            ("rust-best-practice", FeedbackCategory::Design),
+            ("skills", FeedbackCategory::Docs),
+            ("readability", FeedbackCategory::Style),
+            ("ac-check", FeedbackCategory::Other),
+        ];
+
+        for (slug, expected) in cases {
+            assert_eq!(category(slug, ""), expected, "{slug}");
+        }
+    }
 }
