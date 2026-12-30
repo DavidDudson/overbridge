@@ -924,6 +924,20 @@ fn item_notes() -> Value {
     })
 }
 
+/// Each workspace's diff again, with key changes marked on it.
+fn serve_key_changes(views: &Views, table: &mut Table) {
+    let risks = json!([
+        {"repo": "app", "file": "src/planner/retry.rs", "lines": [20, 21], "why": "The wait now follows Retry-After"},
+        {"repo": "app", "file": "src/planner/retry.rs", "lines": [22, 22], "why": "Jitter runs after the capped wait"},
+    ]);
+    let diff = reply(&json!({"repos": [{"repo": "app", "diff": DIFF_PATCH, "notes": item_notes()}], "risks": risks}));
+    for item in rows(&views.sidebar, "workspaces") {
+        if let Some(ws) = item.get("ws").and_then(Value::as_str) {
+            table.insert(format!("/view/diff/{ws}"), diff.clone());
+        }
+    }
+}
+
 /// Each workspace's diff again, with the changed file's text in its notes.
 fn serve_file_texts(views: &Views, table: &mut Table) {
     let notes = json!({
@@ -1067,6 +1081,12 @@ pub(crate) fn table(scenario: Scenario) -> Table {
             many(&mut views);
             let mut served = serve(&views);
             serve_file_texts(&views, &mut served);
+
+            return served;
+        }
+        Scenario::KeyChanges => {
+            let mut served = serve(&views);
+            serve_key_changes(&views, &mut served);
 
             return served;
         }
