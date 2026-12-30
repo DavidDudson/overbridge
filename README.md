@@ -18,6 +18,16 @@
 - **One window.** A native GUI with the workspace list, agent, diff and turns, backed by a daemon (`obd`) and MCP tools for agents. Left idle, it shows your workspaces as a screensaver; the `screensaver` section of `config.yml` (`enabled`, `idle`, `labels`, `races`) sets it. State icons, and the inbox, task and criteria icons, are ship and engineering drawings that move while a machine is at work; `gui-views.animate: false` holds them still.
 - **Observable.** History and stats never store prompt text or secrets. An observe-mode sandbox, on by default, logs what agents would have been refused, including Claude in Chrome tool calls unless `sandbox.allow-mcp` lists `claude-in-chrome`.
 
+## PR labels from work items
+
+Root `config.yml` rules label a PR from its work item when it is created. Each layer of a stack uses its own item, and every matching rule adds its labels:
+
+```yaml
+pr-label-rules:
+  - add: [team-payments]
+    fields: { customfield_10001: [Payments] } # also: labels, priority, parent
+```
+
 ## Quick start
 
 ```sh

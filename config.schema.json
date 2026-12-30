@@ -30,6 +30,23 @@
         }
       }
     },
+    "pr-label-rules": {
+      "description": "Labels to add to a PR from its work item, when `overbridge pr` (which `overbridge gh pr create` runs) first records it. Every rule that matches adds its labels, and existing labels are kept. A rule matches when each criterion it sets matches, ignoring case. Only an open PR of the signed-in user is labelled. Root-only. Builds without this key reject it: remove it before downgrading.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["add"],
+        "anyOf": [{ "required": ["labels"] }, { "required": ["priority"] }, { "required": ["parent"] }, { "required": ["fields"] }],
+        "properties": {
+          "add": { "description": "The labels to add.", "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 } },
+          "labels": { "description": "At least one of the item's labels.", "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 } },
+          "priority": { "description": "The item's priority name, such as Jira's Low. GitHub issues have no priority.", "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 } },
+          "parent": { "description": "The id of any item above it, as ENG-100 or owner/repo#42.", "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1, "not": { "pattern": "^\\s*#?\\d+\\s*$" } } },
+          "fields": { "description": "Field name to values, each name matching one of its values. Jira: the field's key, such as customfield_10001. GitHub: an issue field's name, type or milestone.", "type": "object", "minProperties": 1, "additionalProperties": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 } } }
+        }
+      }
+    },
     "defaults": {
       "description": "Applied under every repo's overbridge.yml.",
       "type": "object",

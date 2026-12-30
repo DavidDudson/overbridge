@@ -1,5 +1,7 @@
 //! What an `agent-rules` entry matches an item on: its priority, labels and the items above it.
 
+use std::collections::BTreeMap;
+
 use ob_ids::RepoSlug;
 use serde_json::Value;
 use url::Url;
@@ -17,6 +19,66 @@ pub struct ItemFacts {
     pub labels: Vec<String>,
     /// The ids of the items above it, nearest first: `owner/repo#n` on GitHub, a ticket key on Jira.
     pub ancestors: Vec<String>,
+    /// The item's other fields by lowercased name, each with its values: a Jira field key, or a GitHub issue field, `type` or `milestone`.
+    pub fields: BTreeMap<String, Vec<String>>,
+}
+
+/// The words a field's value holds: itself, its `name`, `value` or `displayName`, or those of each entry of a list.
+fn words(value: &Value) -> Vec<String> {
+    match value {
+        Value::String(text) => vec![text.clone()],
+        Value::Number(_) | Value::Bool(_) => vec![value.to_string()],
+        Value::Array(items) => items.iter().flat_map(words).collect(),
+        Value::Object(object) => ["name", "value", "displayName", "title"]
+            .iter()
+            .find_map(|key| object.get(*key))
+            .map_or_default(words),
+        Value::Null => Vec::new(),
+    }
+}
+
+fn named<'a>(
+    pairs: impl IntoIterator<Item = (&'a str, &'a Value)>,
+) -> BTreeMap<String, Vec<String>> {
+    pairs
+        .into_iter()
+        .map(|(name, value)| (name.to_lowercase(), words(value)))
+        .filter(|(_name, found)| !found.is_empty())
+        .collect()
+}
+
+/// An issue's `type`, `milestone` and issue fields. The field endpoint is read only when the issue has values, since it names them.
+fn issue_fields(
+    provider: &Provider<'_>,
+    path: &str,
+    issue: &Value,
+) -> BTreeMap<String, Vec<String>> {
+    let has_values = issue
+        .get("issue_field_values")
+        .and_then(Value::as_array)
+        .is_some_and(|values| !values.is_empty());
+    let listed: Vec<Value> = has_values
+        .then(|| {
+            provider
+                .cli
+                .run("gh", &["api", &format!("{path}/issue-field-values")])
+        })
+        .filter(|said| said.ok)
+        .and_then(|said| serde_json::from_str(&said.stdout).ok())
+        .unwrap_or_default();
+    let own = listed.iter().filter_map(|field| {
+        let name = field.get("issue_field_name")?.as_str()?;
+        let value = ["multi_select_options", "single_select_option", "value"]
+            .iter()
+            .find_map(|key| field.get(*key).filter(|found| !found.is_null()))?;
+
+        Some((name, value))
+    });
+    let builtin = ["type", "milestone"]
+        .into_iter()
+        .filter_map(|key| Some((key, issue.get(key)?)));
+
+    named(builtin.chain(own))
 }
 
 /// The `owner/repo` and number a GitHub issue API URL ends in.
@@ -75,7 +137,10 @@ fn issue_facts(provider: &Provider<'_>, id: &str) -> Result<Option<ItemFacts>, R
         .collect();
     let own = format!("{repo}#{number}").to_lowercase();
 
+    let fields = issue_fields(provider, &format!("repos/{repo}/issues/{number}"), &issue);
+
     Ok(Some(ItemFacts {
+        fields,
         priority: String::new(),
         labels,
         ancestors: issue_ancestors(provider, &issue, &[own]),
@@ -128,7 +193,16 @@ fn ticket_facts(provider: &Provider<'_>, id: &str) -> Option<ItemFacts> {
         .filter_map(|label| label.as_str().map(str::to_owned))
         .collect();
 
+    let fields = named(
+        raw.get("fields")
+            .and_then(Value::as_object)
+            .into_iter()
+            .flatten()
+            .map(|(name, value)| (name.as_str(), value)),
+    );
+
     Some(ItemFacts {
+        fields,
         priority: text("/fields/priority/name").unwrap_or_default(),
         labels,
         ancestors: ticket_ancestors(provider, text("/fields/parent/key"), &[key]),

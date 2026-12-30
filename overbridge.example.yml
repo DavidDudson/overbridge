@@ -2,6 +2,11 @@
 # Check it with: overbridge config check overbridge.example.yml
 version: 1
 
+# PR labels from the work item are set in the root config.yml, not here:
+# pr-label-rules:
+#   - add: [team-payments]              # labels added to the PR when it is created; existing labels are kept
+#     fields: { customfield_10001: [Payments] }   # also: labels, priority, parent
+
 # Where work items live. Omit to turn item features off.
 project-management:
   name: github                 # github | jira
