@@ -85,6 +85,7 @@
   "FinishedStep": ["body", "images", "key", "label", "links"],
   "FinishedSummary": ["at", "ended", "steps", "ws"],
   "Frees": ["direct", "total"],
+  "HeldChange": ["file", "why"],
   "HeldCheck": ["check", "ok", "result"],
   "HeldFinding": ["detail", "file", "id", "line", "persona", "send", "severity", "suggestion", "summary"],
   "HeldFindings": ["at", "findings", "head", "summary"],

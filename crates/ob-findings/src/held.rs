@@ -67,6 +67,15 @@ pub struct Check {
     pub command: Option<String>,
 }
 
+/// A key change of the PR, listed most important first.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Change {
+    pub file: String,
+    /// First and last line on the new side.
+    pub lines: Option<(u64, u64)>,
+    pub why: String,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Held {
     pub slug: String,
@@ -77,6 +86,7 @@ pub struct Held {
     pub does: String,
     pub checked: Vec<Check>,
     pub skim: String,
+    pub changes: Vec<Change>,
     pub findings: Vec<Finding>,
 }
 
@@ -175,6 +185,7 @@ pub fn parse_held(raw: &str) -> Read {
         does: text(object, "does"),
         checked: checks_of(object),
         skim: text(object, "skim"),
+        changes: changes_of(object),
         findings,
     }))
 }
@@ -195,6 +206,42 @@ pub fn checks_of(object: &Map<String, Value>) -> Vec<Check> {
         })
         .filter(|found| !found.check.is_empty())
         .collect()
+}
+
+/// The `changes` of `object`, in order. One with no file or reason is dropped, a bad range only loses its lines.
+#[must_use]
+pub fn changes_of(object: &Map<String, Value>) -> Vec<Change> {
+    let lines = |entry: &Map<String, Value>| {
+        let [start, end] = entry.get("lines")?.as_array()?.as_slice() else {
+            return None;
+        };
+        let pair = (start.as_u64()?, end.as_u64()?);
+
+        (pair.0 > 0 && pair.0 <= pair.1).then_some(pair)
+    };
+
+    object
+        .get("changes")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_object)
+        .map(|entry| Change {
+            file: text(entry, "file"),
+            lines: lines(entry),
+            why: text(entry, "why"),
+        })
+        .filter(|found| !found.file.is_empty() && !found.why.is_empty())
+        .collect()
+}
+
+fn change_json(change: &Change) -> Value {
+    let mut entry = json!({ "file": change.file, "why": change.why });
+    if let (Some((start, end)), Some(fields)) = (change.lines, entry.as_object_mut()) {
+        fields.insert("lines".to_owned(), json!([start, end]));
+    }
+
+    entry
 }
 
 /// A file that cannot be read is no feedback.
@@ -246,6 +293,10 @@ pub fn held_text(held: &Held) -> Option<String> {
     }
     if !held.skim.is_empty() {
         file.insert("skim".to_owned(), json!(held.skim));
+    }
+    if !held.changes.is_empty() {
+        let changes = held.changes.iter().map(change_json).collect();
+        file.insert("changes".to_owned(), Value::Array(changes));
     }
     file.insert("findings".to_owned(), Value::Array(findings));
 
