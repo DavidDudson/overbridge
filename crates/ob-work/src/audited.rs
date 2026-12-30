@@ -237,3 +237,40 @@ pub(crate) fn words_of<'a>(args: &[&'a str]) -> Result<Vec<&'a str>, Failed> {
 
     Ok(words)
 }
+
+#[cfg(test)]
+mod tests {
+    use rstest::rstest;
+
+    use super::*;
+
+    #[rstest]
+    #[case::off("none", true, Some(ob_config::COMMENT_REFUSAL))]
+    #[case::on("all", true, None)]
+    #[case::a_person("none", false, None)]
+    fn comments_mode_refuses_an_agent(
+        #[case] mode: &str,
+        #[case] under_agent: bool,
+        #[case] refusal: Option<&str>,
+    ) {
+        let dir = tempfile::tempdir().unwrap();
+        let env = Env {
+            cwd: dir.path().to_path_buf(),
+            root: dir.path().to_path_buf(),
+            name: Some("ws1".to_owned()),
+        };
+        std::fs::create_dir_all(env.meta()).unwrap();
+        std::fs::write(
+            env.meta().join("state.json"),
+            r#"{"workspaces":{"ws1":{"repos":{"app":{}}}}}"#,
+        )
+        .unwrap();
+        std::fs::write(
+            env.root.join("config.yml"),
+            format!("version: 1\nrepos:\n  app:\n    comments: {{ mode: {mode} }}\n"),
+        )
+        .unwrap();
+
+        assert_eq!(comment_refusal(&env, under_agent), refusal);
+    }
+}
