@@ -1,13 +1,10 @@
 //! The machine's GPU use, from what a platform reports without root: amdgpu's `gpu_busy_percent`, `nvidia-smi`,
 //! and `ioreg` on macOS. A GPU nothing here can read is no reading, never a failure.
 
-use std::collections::BTreeMap;
-use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use ob_proc::darwin::Run;
-
-const NVIDIA: &str = "0x10de";
+use ob_proc::gpu::{cards, naming, nvidia, read, suspended};
 
 /// The busiest readable GPU's use on Linux, 0-100. `drm` is `/sys/class/drm`.
 pub(crate) fn linux(drm: &Path, run: Run<'_>) -> Option<f64> {
@@ -40,38 +37,6 @@ pub(crate) fn linux(drm: &Path, run: Run<'_>) -> Option<f64> {
     busiest(sysfs.chain(green))
 }
 
-/// Each process's share of the NVIDIA GPUs on Linux, summed over them; none when they cannot say, so no process
-/// shows a GPU figure. No other driver reports processes without scanning every one.
-pub(crate) fn processes(drm: &Path, run: Run<'_>) -> Option<BTreeMap<u32, f64>> {
-    let (asleep, awake): (Vec<_>, Vec<_>) = cards(drm)
-        .filter(|device| nvidia(device))
-        .partition(|device| suspended(device));
-    if awake.is_empty() {
-        // asleep, so nothing uses it: the same zero the machine reads, unless another GPU goes unread
-        return (!asleep.is_empty() && asleep.len() == cards(drm).count()).then(BTreeMap::new);
-    }
-    let id = naming(&awake, !asleep.is_empty());
-    let mut args = vec!["pmon", "-c", "1", "-s", "u"];
-    args.extend(id.as_deref());
-    let text = run("nvidia-smi", &args)?;
-
-    Some(
-        text.lines()
-            .filter(|line| !line.starts_with('#'))
-            .filter_map(|line| {
-                let mut columns = line.split_whitespace().skip(1);
-                let pid: u32 = columns.next()?.parse().ok()?;
-                // `-` is no use in the interval
-                let percent = columns.nth(1)?.parse().unwrap_or(0.0);
-                Some((pid, percent))
-            })
-            .fold(BTreeMap::new(), |mut shares, (pid, percent)| {
-                *shares.entry(pid).or_insert(0.0) += percent;
-                shares
-            }),
-    )
-}
-
 /// The busiest accelerator's use on macOS.
 pub(crate) fn darwin(run: Run<'_>) -> Option<f64> {
     let text = run("ioreg", &["-r", "-d", "1", "-c", "IOAccelerator"])?;
@@ -86,51 +51,6 @@ pub(crate) fn darwin(run: Run<'_>) -> Option<f64> {
     )
 }
 
-fn cards(drm: &Path) -> impl Iterator<Item = PathBuf> {
-    fs::read_dir(drm)
-        .into_iter()
-        .flatten()
-        .filter_map(Result::ok)
-        .filter(|entry| card(&entry.file_name().to_string_lossy()))
-        .map(|entry| entry.path().join("device"))
-}
-
-fn read(device: &Path, file: &str) -> Option<String> {
-    fs::read_to_string(device.join(file))
-        .ok()
-        .map(|text| text.trim().to_owned())
-}
-
-fn nvidia(device: &Path) -> bool {
-    read(device, "vendor").as_deref() == Some(NVIDIA)
-}
-
-/// `nvidia-smi` would wake a suspended GPU.
-fn suspended(device: &Path) -> bool {
-    read(device, "power/runtime_status").as_deref() == Some("suspended")
-}
-
-/// Names the awake cards to `nvidia-smi` when another is suspended, which keeps the query off it.
-fn naming(awake: &[impl AsRef<Path>], any_asleep: bool) -> Option<String> {
-    let ids: Vec<_> = awake
-        .iter()
-        .filter(|_| any_asleep)
-        .filter_map(|device| {
-            read(device.as_ref(), "uevent")?
-                .lines()
-                .find_map(|line| line.strip_prefix("PCI_SLOT_NAME=").map(str::to_owned))
-        })
-        .collect();
-    (!ids.is_empty()).then(|| format!("--id={}", ids.join(",")))
-}
-
-/// `card0`, not a connector such as `card0-DP-1`.
-fn card(name: &str) -> bool {
-    name.strip_prefix("card").is_some_and(|number| {
-        !number.is_empty() && number.bytes().all(|byte| byte.is_ascii_digit())
-    })
-}
-
 fn busiest(readings: impl Iterator<Item = f64>) -> Option<f64> {
     readings
         .map(|percent| percent.clamp(0.0, 100.0))
@@ -142,6 +62,7 @@ mod tests {
     use super::*;
     use pretty_assertions::assert_eq;
     use rstest::rstest;
+    use std::fs;
 
     fn drm(cards: &[(&str, &[(&str, &str)])]) -> tempfile::TempDir {
         let dir = tempfile::tempdir().unwrap();
@@ -210,32 +131,6 @@ mod tests {
         };
 
         assert_eq!(linux(dir.path(), &asked), Some(5.0));
-    }
-
-    #[test]
-    fn pmon_shares_add_up_per_process_and_a_dash_is_idle() {
-        let pmon = |_: &str, _: &[&str]| {
-            Some(
-                "# gpu  pid  type  sm  mem\n# Idx    #  C/G    %    %\n 0  7  G  5  4\n 1  7  G  6  1\n 0  9  C  -  -\n 0  -  -  -  -\n"
-                    .to_owned(),
-            )
-        };
-        let dir = drm(&[("card0", &[GREEN][..])]);
-
-        assert_eq!(
-            processes(dir.path(), &pmon),
-            Some(BTreeMap::from([(7, 11.0), (9, 0.0)]))
-        );
-        assert_eq!(processes(dir.path(), &missing), None);
-        let asleep = drm(&[(
-            "card0",
-            &[GREEN, ("power/runtime_status", "suspended\n")][..],
-        )]);
-        assert_eq!(processes(asleep.path(), &missing), Some(BTreeMap::new()));
-        assert_eq!(
-            processes(drm(&[("card0", &[INTEL][..])]).path(), &pmon),
-            None
-        );
     }
 
     #[test]
