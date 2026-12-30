@@ -500,6 +500,10 @@
           "description": "Whether a workspace agent may drive its own browser panel through chrome-devtools-mcp over the panel's debugging pipe (the `chrome-devtools` MCP server, started by `overbridge browser mcp`). When off, the server is not configured and the guard blocks every `mcp__chrome-devtools__*` call. When on, the window also shares its browser with the agent. Default: false.",
           "type": "boolean"
         },
+        "lone-poll": {
+          "description": "What the guard does with a model `Poll` sent in a reply with no `REPL` call: `refuse` blocks it and tells the agent to end its turn, `record` only counts what would be refused, and each call it cannot place (`history --by denials`, source `would-deny`). A call it cannot place in the transcript is allowed. Default: off. Builds without this key reject it: remove it before downgrading.",
+          "enum": ["off", "record", "refuse"]
+        },
         "require-check": {
           "description": "Programs a workspace agent may run only through `overbridge check`, so they queue with every workspace's checks: run directly, or through npx, bunx, pnpm exec or yarn, the call is blocked. An empty list turns the rule off. Default: tsc, vue-tsc, eslint, oxlint, vitest, jest, nx, playwright, ng, ngc, ng-packagr, karma, cypress, webpack, vite, esbuild, rollup, rspack, turbo, storybook, bun test. Builds without this key reject it: remove it before downgrading.",
           "type": "array",
