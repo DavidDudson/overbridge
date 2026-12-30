@@ -104,30 +104,52 @@ impl Scripts {
                 let rest = self.without_ends(&text);
                 replace_output(&mut events, id, &rest);
                 events.extend(self.report(&text));
-            } else if self.repls.contains(id) && self.returned(line, id) {
+            } else if self.repls.contains(id)
+                && let Some(interrupted) = self.returned(line, id)
+            {
                 events.retain(
                     |event| !matches!(event, ChatEvent::ToolEnd { id: own, .. } if own == id),
                 );
+                events.extend(interrupted);
             }
         }
 
         events
     }
 
-    /// An asynchronous call returns a receipt (`true`), a synchronous one its script's result.
-    fn returned(&mut self, line: &Value, id: &str) -> bool {
+    /// An asynchronous call returns a receipt (`Some`), a synchronous one its script's result.
+    fn returned(&mut self, line: &Value, id: &str) -> Option<Vec<ChatEvent>> {
         let receipt = line
             .get("toolUseResult")
             .filter(|result| flag(result, "asyncDispatched"))
             .and_then(|result| result.get("evalId")?.as_u64());
         let Some(eval) = receipt else {
             self.deliver([Some(id.to_owned())]);
-            return false;
+            return None;
+        };
+        let interrupted = if self.evals.contains_key(&eval) {
+            self.restarted()
+        } else {
+            Vec::new()
         };
         self.evals.insert(eval, id.to_owned());
-        self.ended.remove(&eval);
 
-        true
+        Some(interrupted)
+    }
+
+    /// A number given out again means the script runner restarted, so what still ran is gone.
+    fn restarted(&mut self) -> Vec<ChatEvent> {
+        let ended = std::mem::take(&mut self.ended);
+
+        std::mem::take(&mut self.evals)
+            .into_iter()
+            .filter(|(eval, _)| !ended.contains(eval))
+            .map(|(_, id)| ChatEvent::ToolEnd {
+                id,
+                output: "Interrupted".to_owned(),
+                failed: true,
+            })
+            .collect()
     }
 
     fn attached(&mut self, line: &Value) -> Vec<ChatEvent> {
@@ -181,7 +203,9 @@ impl Scripts {
             .lines()
             .filter(|line| {
                 cut &= !line.starts_with("<event ");
-                cut |= end_header(line).is_some_and(|end| self.evals.contains_key(&end.eval));
+                cut |= end_header(line).is_some_and(|end| {
+                    self.evals.contains_key(&end.eval) && !self.ended.contains(&end.eval)
+                });
                 let keep = !cut;
                 cut &= *line != "</event>";
 
@@ -247,11 +271,14 @@ fn ended(text: &str) -> impl Iterator<Item = End> {
     std::iter::from_fn(move || {
         let mut end = lines.by_ref().find_map(end_header)?;
         // An event cut short stops at the next one.
-        let body: Vec<&str> =
+        let mut body: Vec<&str> =
             std::iter::from_fn(|| lines.next_if(|line| !line.starts_with("<event ")))
                 .take_while(|line| *line != "</event>")
                 .collect();
-        end.failed = body.iter().any(|line| line.starts_with("<error>"));
+        let error = body.iter().position(|line| line.starts_with("<error>"));
+        end.failed = error.is_some();
+        // The error leads, ahead of what the script logged.
+        body.rotate_left(error.unwrap_or_default());
         end.output = plain(&body);
 
         Some(end)
@@ -554,6 +581,56 @@ mod tests {
         let lines = [two_scripts(), delivery, vec![inner("x")]].concat();
 
         assert_eq!(parent_of_inner(&lines).as_deref(), want);
+    }
+
+    fn ends(lines: &[String]) -> Vec<(String, String, bool)> {
+        claude_events(&lines.join("\n"))
+            .into_iter()
+            .filter_map(|event| {
+                let ChatEvent::ToolEnd { id, output, failed } = event else {
+                    return None;
+                };
+                Some((id, output, failed))
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_failed_script_leads_with_its_error_and_keeps_late_output_under_poll() {
+        let event = |body: &str| format!("{}\n{body}\n</event>", end_of(1));
+        let lines = [
+            call("a", "REPL"),
+            result("a", "(dispatched #1)", Some(1)),
+            call("p", "Poll"),
+            result(
+                "p",
+                &event("<log>checking</log>\n<error>boom</error>"),
+                None,
+            ),
+            call("q", "Poll"),
+            result("q", &event("<log>late</log>"), None),
+        ];
+
+        let got = ends(&lines);
+
+        assert_eq!(got[0], ("p".to_owned(), String::new(), false));
+        assert_eq!(got[1], ("a".to_owned(), "boom\nchecking".to_owned(), true));
+        assert_eq!(got[2], ("q".to_owned(), event("<log>late</log>"), false));
+    }
+
+    #[test]
+    fn a_reused_script_number_ends_what_was_still_running() {
+        let lines = [
+            call("a", "REPL"),
+            result("a", "(dispatched #1)", Some(1)),
+            call("b", "REPL"),
+            result("b", "(dispatched #1)", Some(1)),
+        ];
+
+        assert_eq!(
+            ends(&lines),
+            vec![("a".to_owned(), "Interrupted".to_owned(), true)]
+        );
     }
 
     #[rstest]

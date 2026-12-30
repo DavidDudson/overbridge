@@ -368,12 +368,28 @@ impl ToolCall {
         })
     }
 
-    fn script_block(&self) -> Option<Div> {
+    fn show_all(&mut self, total: usize) -> Option<Button> {
+        let handler = self.on_show_all.take()?;
+        let label = if total > OUTPUT_LINES {
+            format!("Show all {total} lines")
+        } else {
+            "Show all".to_owned()
+        };
+        let button = Button::new(self.child("all"), label, &self.theme)
+            .variant(Variant::Ghost)
+            .on_press(TOOL_CALL_SHOW_ALL, move |event, window, cx| {
+                handler(event, window, cx);
+            });
+        Some(button)
+    }
+
+    fn script_block(&mut self) -> Option<Div> {
         if self.script.is_empty() {
             return None;
         }
         let keep = if self.all { Keep::All } else { Keep::Head };
-        let (lines, _) = shown(&self.script, keep);
+        let (lines, total) = shown(&self.script, keep);
+        let more = total.and_then(|total| self.show_all(total));
         let block = block(indent())
             .border_l(px(f32::from(space::S2)))
             .border_color(paint(&self.theme, Some(Token::Line)))
@@ -382,7 +398,8 @@ impl ToolCall {
                     .typeset(text::CODE)
                     .font_features(FontFeatures::disable_ligatures())
                     .child(lines),
-            );
+            )
+            .children(more);
         Some(block)
     }
 
@@ -396,18 +413,7 @@ impl ToolCall {
             (false, false) => Keep::Head,
         };
         let (lines, total) = shown(&self.output, keep);
-        let more = self.on_show_all.take().zip(total).map(|(handler, total)| {
-            let label = if total > OUTPUT_LINES {
-                format!("Show all {total} lines")
-            } else {
-                "Show all".to_owned()
-            };
-            Button::new(self.child("all"), label, &self.theme)
-                .variant(Variant::Ghost)
-                .on_press(TOOL_CALL_SHOW_ALL, move |event, window, cx| {
-                    handler(event, window, cx);
-                })
-        });
+        let more = total.and_then(|total| self.show_all(total));
         let block = block(indent())
             .border_l(px(f32::from(space::S2)))
             .border_color(paint(&self.theme, Some(self.outcome.look().1)))
