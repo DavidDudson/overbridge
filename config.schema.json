@@ -139,6 +139,20 @@
         }
       }
     },
+    "runner-rates": {
+      "description": "What a CI job costs per minute, by GitHub Actions runner label, for estimates at list price. An entry replaces the built-in rate of a standard runner or prices a label with none, such as a larger runner; a label is matched whole, ignoring case. A job on an unpriced label is shown as not priced, never 0, and a self-hosted job is 0. Root-only. Builds without this key reject it: remove it before downgrading.",
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["usd-per-minute", "vcpus"],
+        "properties": {
+          "usd-per-minute": { "description": "List price in USD per minute.", "type": "number", "minimum": 0 },
+          "vcpus": { "description": "vCPUs of the runner on a private repo.", "type": "integer", "minimum": 1 },
+          "public-vcpus": { "description": "vCPUs on a public repo, when it differs. Default: vcpus.", "type": "integer", "minimum": 1 }
+        }
+      }
+    },
     "perf": {
       "description": "Settings for the Perf screen and the stats export. Root-only. Builds without this key reject it: remove it before downgrading.",
       "type": "object",
