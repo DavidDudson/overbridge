@@ -7,7 +7,9 @@ use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
 
-use ob_proto::gui::{DiffView, FileIndex, HeldMark, RepoDiff, Risk, Scope, Side};
+use ob_proto::gui::{
+    COMMITS_FROM_DEFAULT, DiffView, FileIndex, HeldMark, RepoDiff, Risk, Scope, Side,
+};
 use ob_proto::gui::{Inseparable, files_of, patch_path, within};
 use serde::{Deserialize, Serialize};
 
@@ -175,7 +177,7 @@ impl<G: Git> DiffHost<G> {
         for (name, dir) in self.repos(ws)? {
             let found = match scope {
                 Scope::Uncommitted | Scope::Turn | Scope::Commits => None,
-                Scope::Branch | Scope::Committed => self.merge_base(&dir, &name, pr_base),
+                Scope::Branch | Scope::Committed => self.merge_base(&dir, &name, pr_base, "HEAD"),
             };
             let (base, sha) = found.unzip();
             let revs = match (scope, sha.as_deref()) {
@@ -225,7 +227,8 @@ impl<G: Git> DiffHost<G> {
         })
     }
 
-    /// A repo the workspace does not hold, and a tree that is no object id, are left out.
+    /// A repo the workspace does not hold, and a tree that is no object id, are left out. A base of [`COMMITS_FROM_DEFAULT`] is
+    /// where `against` left the default branch.
     ///
     /// # Errors
     /// The workspace name is not plain or its folder cannot be read. A repo git cannot compare (a pruned tree, say) says
@@ -238,10 +241,19 @@ impl<G: Git> DiffHost<G> {
             let Some((name, dir)) = dirs.iter().find(|(name, _)| *name == pair.repo) else {
                 continue;
             };
-            if !object(&pair.base) || !object(&pair.against) {
+            if !object(&pair.against) {
                 continue;
             }
-            let (diff, error) = match self.diff_of(dir, None, &[&pair.base, &pair.against]) {
+            let base = match pair.base.as_str() {
+                COMMITS_FROM_DEFAULT => self
+                    .merge_base(dir, name, None, &pair.against)
+                    .map(|(_, sha)| sha),
+                id => object(id).then(|| id.to_owned()),
+            };
+            let Some(base) = base else {
+                continue;
+            };
+            let (diff, error) = match self.diff_of(dir, None, &[&base, &pair.against]) {
                 Ok(diff) => (diff, None),
                 Err(failure) => (String::new(), Some(failure.to_string())),
             };
@@ -292,14 +304,21 @@ impl<G: Git> DiffHost<G> {
             return self.diff_of(dir, None, &[rev]);
         }
 
-        let own = self.git.run(
-            dir,
-            &["rev-parse", "--path-format=absolute", "--git-path", "index"],
-            "",
-        )?;
+        let own = match ob_fs::git_index_path(dir) {
+            Some(path) => path,
+            None => PathBuf::from(
+                self.git
+                    .run(
+                        dir,
+                        &["rev-parse", "--path-format=absolute", "--git-path", "index"],
+                        "",
+                    )?
+                    .trim_end_matches('\n'),
+            ),
+        };
         let folder = tempfile::tempdir()?;
         let index = folder.path().join("index");
-        copy_index(Path::new(own.trim_end_matches('\n')), &index)?;
+        copy_index(&own, &index)?;
         self.git.run_indexed(
             dir,
             &index,
@@ -380,6 +399,10 @@ impl<G: Git> DiffHost<G> {
             .filter(|branch| !branch.is_empty());
         named.or_else(|| {
             let bare = self.root.join(".bare").join(format!("{repo}.git"));
+
+            if let Some(branch) = ob_fs::bare_head_branch(&bare) {
+                return Some(branch);
+            }
             self.git
                 .run(&bare, &["symbolic-ref", "--short", "HEAD"], "")
                 .ok()
@@ -394,6 +417,7 @@ impl<G: Git> DiffHost<G> {
         dir: &Path,
         repo: &str,
         pr_base: Option<&str>,
+        tip: &str,
     ) -> Option<(String, String)> {
         // The full ref name keeps a PR base from reading as a git flag.
         let listed = pr_base.map(|base| {
@@ -412,7 +436,7 @@ impl<G: Git> DiffHost<G> {
         listed.into_iter().chain(defaults).find_map(|(name, rev)| {
             let sha = self
                 .git
-                .run(dir, &["merge-base", "HEAD", &rev], "")
+                .run(dir, &["merge-base", tip, &rev], "")
                 .ok()?
                 .trim()
                 .to_owned();
@@ -1106,6 +1130,42 @@ mod tests {
                 .collect::<Vec<_>>(),
             [("broken", false, true), ("r", true, false)]
         );
+    }
+
+    #[test]
+    fn a_range_from_the_default_branch_starts_where_its_end_left_it() {
+        let (_root, host, repo) = fixture();
+        let commit = |name: &str| {
+            std::fs::write(repo.join(name), "x\n").expect("write");
+            git(&repo, &["add", name]);
+            git(
+                &repo,
+                &["-c", "commit.gpgsign=false", "commit", "-q", "-m", name],
+            );
+        };
+        git(&repo, &["update-ref", "refs/remotes/origin/main", "HEAD"]);
+        commit("found.txt");
+        let found = git(&repo, &["rev-parse", "HEAD"]).trim().to_owned();
+        commit("later.txt");
+        let pair = RepoTrees {
+            repo: "r".to_owned(),
+            base: COMMITS_FROM_DEFAULT.to_owned(),
+            against: found,
+        };
+
+        let got: Vec<_> = host
+            .between("w", &[pair])
+            .expect("view")
+            .into_iter()
+            .map(|part| {
+                (
+                    part.diff.contains("b/found.txt"),
+                    part.diff.contains("b/later.txt"),
+                )
+            })
+            .collect();
+
+        assert_eq!(got, [(true, false)]);
     }
 
     #[test]

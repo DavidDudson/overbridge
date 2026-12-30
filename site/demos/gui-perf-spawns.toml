@@ -1,0 +1,7 @@
+description = "Sample data in the overbridge window: Perf graphs processes started per minute and lists them by program and caller."
+width = 1280
+height = 720
+video = "gui-perf-spawns-a39c8e2f.mp4"
+video_sha256 = "a39c8e2f45fee8bf5255dd6addaa2b8e12f696f19608f0b87051564f849b8dae"
+poster = "gui-perf-spawns-6ea9b980.png"
+poster_sha256 = "6ea9b980f26877a84be6f99b68f85e7ff2362cbb8f06fc418f5ae4b3e0819cf1"

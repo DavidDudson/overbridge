@@ -236,6 +236,8 @@ After the reviewer lines, when the server has recorded usage samples (`perf.usag
 
 `machine` holds `samples`, `covered_ms`, `pressure_ms` (covered time under pressure: a memory, CPU or IO stall at or over 10, 50 or 50 percent where the kernel reports PSI, else memory at 90 percent or more), `cpu_percent` and `load1` (`{avg, p95, max}`; absent when no sample had one), `memory_used_percent` and `swap_used_percent` (`{avg, p95, max}`), `memory_available_min_kb`, `memory_total_kb` and `last_seen`.
 
+The export carries no process spawns: the perf views alone hold each window's `spawns` (starts per minute by program, subcommand word, caller and bucket).
+
 `limit` holds one window of Claude's usage limits, read from the statusline's `limits.json` and recorded only while a session writes it:
 
 - **`window`**: `session` (the five-hour window) or `weekly`. **`samples`**, **`covered_ms`**: as for `usage`.

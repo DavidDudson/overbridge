@@ -28,8 +28,8 @@ pub use review::{
 };
 pub use usage::{
     CompactionNote, ContextCall, ContextLoad, ContextRecord, LimitPoint, LimitSampleRecord,
-    LoadKind, MachineSampleRecord, SubagentRecord, TokenTotals, TurnContext, TurnUsage,
-    UsageRecord, UsageSampleRecord,
+    LoadKind, MachineSampleRecord, SpawnCount, SpawnsRecord, SubagentRecord, TokenTotals,
+    TurnContext, TurnUsage, UsageRecord, UsageSampleRecord,
 };
 
 use crate::extra::Extra;
@@ -141,4 +141,5 @@ records! {
     UsageSample(UsageSampleRecord) => "usage-sample",
     MachineSample(MachineSampleRecord) => "machine-sample",
     LimitSample(LimitSampleRecord) => "limit-sample",
+    Spawns(SpawnsRecord) => "spawns",
 }

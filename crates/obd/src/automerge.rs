@@ -292,7 +292,7 @@ fn due(root: &Path, lists: &PrListStore) -> Vec<Candidate> {
 }
 
 async fn merge(program: &OsStr, root: &Path, candidate: &Candidate) {
-    ob_meter::count_child();
+    ob_meter::count_spawn(program, ["prs"]);
     let mut cmd = tokio::process::Command::new(program);
 
     cmd.args(["prs", "act", candidate.verb, &candidate.reference, "--head"])

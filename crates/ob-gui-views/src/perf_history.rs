@@ -1,9 +1,10 @@
 use ob_gui_api::Token;
 use ob_proto::gui::perf::{
-    Perf, PerfCall, PerfChip, PerfCommand, PerfDenial, PerfError, PerfMarks,
+    Perf, PerfCall, PerfChip, PerfCommand, PerfDenial, PerfError, PerfMarks, PerfSpawnRow,
 };
 
 use crate::lines::ViewLine;
+use crate::perf_flow::rate;
 use crate::perf_narrow::chip_label;
 use crate::perf_pane::PerfView;
 use crate::table::{Cell, Column, Kind, Row, Value};
@@ -52,6 +53,14 @@ const DENIALS: [Column; 5] = [
     number("Last seen"),
 ];
 
+const SPAWNS: [Column; 5] = [
+    text("Program"),
+    text("Command"),
+    text("Caller"),
+    text("Bucket"),
+    number("Per min"),
+];
+
 const ERRORS: [Column; 5] = [
     text("Component"),
     number("Count"),
@@ -66,6 +75,7 @@ pub(crate) enum History {
     Calls,
     Denials,
     Errors,
+    Spawns,
 }
 
 impl History {
@@ -75,6 +85,7 @@ impl History {
             PerfView::Commands => Some(Self::Commands),
             PerfView::Denials => Some(Self::Denials),
             PerfView::Errors => Some(Self::Errors),
+            PerfView::Spawns => Some(Self::Spawns),
             PerfView::Dashboard
             | PerfView::Sessions
             | PerfView::Usage
@@ -102,6 +113,7 @@ impl History {
             Self::Calls => &CALLS,
             Self::Denials => &DENIALS,
             Self::Errors => &ERRORS,
+            Self::Spawns => &SPAWNS,
         }
     }
 
@@ -111,6 +123,7 @@ impl History {
             Self::Calls => "No calls in this window",
             Self::Denials => "No denials in this window",
             Self::Errors => "No internal errors in this window",
+            Self::Spawns => "No spawns recorded yet.",
         }
     }
 
@@ -138,6 +151,12 @@ impl History {
                 .iter()
                 .map(|row| (error_row(row, now), row.marks.clone()))
                 .collect(),
+            Self::Spawns => perf
+                .spawns
+                .iter()
+                .flat_map(|found| &found.rows)
+                .map(|row| (spawn_row(row), PerfMarks::default()))
+                .collect(),
         }
     }
 
@@ -164,6 +183,7 @@ impl History {
                 .iter()
                 .find(|row| error_id(row) == id)
                 .map(|row| error_detail(row, now)),
+            Self::Spawns => None,
         };
 
         lines.unwrap_or_default()
@@ -241,6 +261,35 @@ fn time(value: Option<i64>) -> Cell {
 
 fn how_many(list: &[String]) -> Cell {
     count(i64::try_from(list.len()).unwrap_or(i64::MAX))
+}
+
+#[expect(
+    clippy::as_conversions,
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "a rate is a small number at or above zero"
+)]
+fn spawn_row(row: &PerfSpawnRow) -> Row {
+    let word = row.word.as_deref().unwrap_or_default();
+    let per_min = row.per_min.get();
+
+    Row {
+        id: format!(
+            "{}\u{1f}{word}\u{1f}{}\u{1f}{}",
+            row.program, row.caller, row.bucket
+        ),
+        cells: vec![
+            name(&row.program),
+            name(word),
+            name(&row.caller),
+            name(&row.bucket),
+            Cell {
+                value: Some(Value::Number((per_min * 100.0).round() as u64)),
+                text: rate(per_min),
+                token: Token::InkMuted,
+            },
+        ],
+    }
 }
 
 fn command_id(row: &PerfCommand) -> String {

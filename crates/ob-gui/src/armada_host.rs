@@ -68,6 +68,7 @@ pub(super) fn end(
         return;
     };
     let ask = armadas::ending_ask(head, ending);
+    let created = head.created;
     let (name, shell) = (name.to_owned(), cx.weak_entity());
     let (control, workspaces) = match ending {
         Ending::Disband => (ARMADA_DISBAND, false),
@@ -82,7 +83,7 @@ pub(super) fn end(
 
     dialog
         .on_press(control, move |_, cx| {
-            let call = armada_rm_call(&name, workspaces);
+            let call = armada_rm_call(&name, workspaces, created);
             let _gone = shell.update(cx, |shell, cx| shell.post_reply(Reply::Armada, call, cx));
         })
         .open(&this.theme, window, cx);

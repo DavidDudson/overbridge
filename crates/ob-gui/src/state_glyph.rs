@@ -57,10 +57,11 @@ pub(crate) enum Glyph {
     SignalFlag,
     Logbook,
     Caliper,
+    ShipBell,
 }
 
 impl Glyph {
-    pub(crate) const ALL: [Self; 23] = [
+    pub(crate) const ALL: [Self; 24] = [
         Self::Wheel,
         Self::Horn,
         Self::Blueprint,
@@ -84,6 +85,7 @@ impl Glyph {
         Self::SignalFlag,
         Self::Logbook,
         Self::Caliper,
+        Self::ShipBell,
     ];
 
     /// The first frame is the drawing at rest.
@@ -112,6 +114,7 @@ impl Glyph {
             Self::SignalFlag => still!("signal-flag"),
             Self::Logbook => still!("logbook"),
             Self::Caliper => still!("caliper"),
+            Self::ShipBell => still!("ship-bell"),
         }
     }
 
@@ -179,7 +182,7 @@ mod tests {
             .map(|(_, bytes)| *bytes)
             .collect();
 
-        assert_eq!(drawings.len(), 23);
+        assert_eq!(drawings.len(), 24);
     }
 
     #[test]

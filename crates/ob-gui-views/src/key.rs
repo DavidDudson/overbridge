@@ -107,6 +107,8 @@ pub enum ViewKey {
     Tasks(String),
     /// A workspace's inbox, read while an indicator popover shows it.
     Inbox(String),
+    /// A workspace's panel findings, read while the Feedback panel is shown.
+    Feedback(String),
     /// A workspace's running and queued checks, read while its header is shown.
     WsChecks(String),
 }
@@ -192,6 +194,7 @@ impl ViewKey {
             ("held", Some(ws)) => workspace(ws).map(Self::Held),
             ("tasks", Some(ws)) => workspace(ws).map(Self::Tasks),
             ("inbox", Some(ws)) => workspace(ws).map(Self::Inbox),
+            ("feedback", Some(ws)) => workspace(ws).map(Self::Feedback),
             ("diff", Some(ws)) => workspace(ws).map(Self::Diff),
             ("diff-panel", Some(ws)) => workspace(ws).map(Self::DiffPanel),
             _unknown => None,
@@ -245,6 +248,7 @@ impl ViewKey {
             Self::ArmadaSummary(name) => format!("/view/armadas/{name}"),
             Self::Tasks(ws) => format!("/view/tasks/{ws}"),
             Self::Inbox(ws) => format!("/view/inbox/{ws}"),
+            Self::Feedback(ws) => format!("/view/feedback/{ws}"),
             Self::WsChecks(ws) => format!("/view/ws-checks/{ws}"),
         }
     }

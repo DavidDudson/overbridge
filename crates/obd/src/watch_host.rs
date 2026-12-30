@@ -49,6 +49,11 @@ pub(crate) fn claims_from_state(state: &Value, root: &Path, ws: &str) -> Option<
 /// One git call in a worktree: whether git succeeded, and its stdout.
 pub(crate) trait Git {
     fn run(&self, wt: &Path, args: &[&str]) -> (bool, String);
+
+    /// Whether a stash names one of `branches`, read in process; `None` when only git can tell.
+    fn stashed(&self, _wt: &Path, _branches: &[&str]) -> Option<bool> {
+        None
+    }
 }
 
 /// The git CLI with a time limit per call, as `git -C <wt> <args>`.
@@ -59,6 +64,10 @@ impl Git for SystemGit {
     fn run(&self, wt: &Path, args: &[&str]) -> (bool, String) {
         ob_git::run_git(Some(wt), args, GIT_TIMEOUT)
             .map_or((false, String::new()), |output| (output.ok, output.stdout))
+    }
+
+    fn stashed(&self, wt: &Path, branches: &[&str]) -> Option<bool> {
+        ob_git::GixGit.has_stash(wt, branches)
     }
 }
 
@@ -113,17 +122,21 @@ fn has_stash(exec: &dyn Git, wt: &Path, branch: Option<&str>, heads: &Heads) -> 
     if !wt.exists() {
         return false;
     }
-    let (ok, list) = git(exec, wt, &["stash", "list", "--format=%gs"]);
-
-    if !ok {
-        return true;
-    }
     let current = heads.branch(wt).unwrap_or_else(|| "(no branch)".to_owned());
     let names: Vec<&str> = branch
         .into_iter()
         .chain(std::iter::once(current.as_str()))
         .filter(|second| !second.is_empty())
         .collect();
+
+    if let Some(stashed) = exec.stashed(wt, &names) {
+        return stashed;
+    }
+    let (ok, list) = git(exec, wt, &["stash", "list", "--format=%gs"]);
+
+    if !ok {
+        return true;
+    }
 
     list.split('\n').any(|line| {
         names.iter().any(|second| {
@@ -135,14 +148,14 @@ fn has_stash(exec: &dyn Git, wt: &Path, branch: Option<&str>, heads: &Heads) -> 
 
 /// No claimed repo holds uncommitted changes, unpushed commits or a stash.
 ///
-/// A claim whose worktree is missing has nothing to lose. Checks run in the TS order and stop at
-/// the first unsaved repo.
+/// A claim whose worktree is missing has nothing to lose. `git status` costs the most, so it runs
+/// only when nothing else decides. Stops at the first unsaved repo.
 #[must_use]
 pub(crate) fn git_clean(claims: &[Claim], exec: &dyn Git, heads: &Heads) -> bool {
     claims.iter().all(|ch| {
-        !is_dirty(exec, &ch.worktree)
+        !has_stash(exec, &ch.worktree, ch.branch.as_deref(), heads)
             && !has_unpushed(exec, &ch.worktree)
-            && !has_stash(exec, &ch.worktree, ch.branch.as_deref(), heads)
+            && !is_dirty(exec, &ch.worktree)
     })
 }
 
@@ -318,14 +331,14 @@ mod tests {
     #[test]
     fn git_clean_stops_at_the_first_unsaved_check_and_skips_missing_worktrees() {
         let dir = tempfile::tempdir().unwrap();
-        let dirty = with(|group| group.status = (true, "?? x"));
+        let stashed = with(|group| group.stash = (true, "On feat: wip"));
 
         assert!(!git_clean(
             &claim(&dir, Some("feat")),
-            &dirty,
+            &stashed,
             &Heads::default()
         ));
-        assert_eq!(*dirty.calls.borrow(), vec!["status --porcelain"]);
+        assert_eq!(*stashed.calls.borrow(), vec!["stash list --format=%gs"]);
 
         let missing = FakeGit::clean();
         let gone = vec![Claim {

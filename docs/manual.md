@@ -1493,7 +1493,7 @@ Advisory context from the hook, never blocking: partial reads with `cat`, `head`
 
 ## Review findings
 
-Every finding (with its recommendation text) is kept in `<meta>/findings/<ws>.jsonl`. Sources: `panel`, `coderabbit-cli`, `coderabbit`, `copilot`, `other-bot`, `human`. A finding keeps the commit it was found in (`sha`), and an actioned one the commit that fixed it (`fixSha`), where known. MCP tools only: `findings_add`, `findings_ingest`, `findings_dispose` (`actioned`, or `not-actioned` with a reason and note), `findings_taxonomy`, `findings_link`, `findings_ls`, `findings_stats` (also in `review stats` and Perf's `findings` view).
+Every finding (with its recommendation text) is kept in `<meta>/findings/<ws>.jsonl`. Sources: `panel`, `coderabbit-cli`, `coderabbit`, `copilot`, `other-bot`, `human`. A finding keeps the commit it was found in (`sha`), and an actioned one the commit that fixed it (`fixSha`), where known. MCP tools only: `findings_add`, `findings_ingest`, `findings_triage` (category, and `fix`, `reply`, `decline` or `ask`), `findings_dispose` (`actioned`, or `not-actioned` with a reason and note), `findings_taxonomy`, `findings_link`, `findings_ls`, `findings_stats` (also in `review stats` and Perf's `findings` view).
 
 ## Extending
 

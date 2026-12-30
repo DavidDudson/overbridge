@@ -13,13 +13,16 @@ use ob_armada::{
 use ob_fs::armada_priority::{HIGHEST, LOWEST};
 use ob_section::Section as _;
 use serde::Deserialize;
+use serde_json::{Map, Value, json};
 
 use crate::Ctx;
 use crate::args::{Parsed, parse};
 use crate::caller::current_caller;
 use crate::failure::Failure;
 use crate::new::valid_name;
+use crate::order::is_removing;
 use crate::rm::remove_workspace;
+use crate::state::{with_state, workspace};
 use crate::{RemoveError, RemoveIo, SessionApi};
 
 mod blocked;
@@ -30,7 +33,7 @@ pub(crate) mod shelve;
 mod store;
 pub(crate) mod tick;
 
-const USAGE: &str = "usage: overbridge armada create <name> --file <json> [--mode merge|pr] [--focus <item>] [--priority 1-99] | priority <name> <1-99> | ls [--closed] | status [name] [--json] | add <name> <id> --repo <repo> [--title text] [--after ids] | drop <name> <item> | dep <name> <item> --on <item> | focus <name> [<item>] | retry <name> <item> | pause <name> | resume <name> | rm <name> [--workspaces] | loop <repo>#<id>... [--at-once 1-3] | tick [name] | blocked --on <item> --why <text>";
+const USAGE: &str = "usage: overbridge armada create <name> --file <json> [--mode merge|pr] [--focus <item>] [--priority 1-99] | priority <name> <1-99> | ls [--closed] | status [name] [--json] | add <name> <id> --repo <repo> [--title text] [--after ids] | drop <name> <item> | dep <name> <item> --on <item> | focus <name> [<item>] | retry <name> <item> | pause <name> | resume <name> | rm <name> [--workspaces] [--created <ms>] | loop <repo>#<id>... [--at-once 1-3] | tick [name] | blocked --on <item> --why <text>";
 
 /// `--file` of `create`.
 #[derive(Deserialize)]
@@ -45,17 +48,17 @@ struct Listed {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct ListedItem {
-    id: serde_json::Value,
+    id: Value,
     #[serde(default)]
     repo: Option<String>,
     #[serde(default)]
     title: String,
     /// Ids of the same repo, or `repo#id`.
     #[serde(default)]
-    after: Vec<serde_json::Value>,
+    after: Vec<Value>,
 }
 
-fn word_of(value: &serde_json::Value) -> String {
+fn word_of(value: &Value) -> String {
     value
         .as_str()
         .map_or_else(|| value.to_string(), str::to_owned)
@@ -464,9 +467,14 @@ fn add(ctx: &mut Ctx<'_>, (name, id): (&str, &str), parsed: &Parsed) -> Result<(
 }
 
 fn drop_item(ctx: &mut Ctx<'_>, name: &str, word: &str) -> Result<(), Failure> {
+    let _held = tick::hold(ctx)?;
     let armada = store::read(ctx, name)?;
     let gone = key_of(&armada, word)?;
     let gone: Vec<Item> = armada.item(&gone).cloned().into_iter().collect();
+
+    // released while the armada still lists it, so a failed agent start can be dropped again
+    let lock = tick::lock_path(ctx);
+    tick::renewing(&lock, tick::HOLD_BEAT, || tick::release(ctx, name, &gone))?;
 
     edit(ctx, name, |armada| {
         let key = key_of(armada, word)?;
@@ -478,30 +486,63 @@ fn drop_item(ctx: &mut Ctx<'_>, name: &str, word: &str) -> Result<(), Failure> {
         }
 
         Ok(format!("dropped {key}; its workspace, if any, stays"))
-    })?;
-
-    tick::release(ctx, name, &gone)
+    })
 }
 
-/// Why removing the armada leaves the workspace of `item` alone, as `rm --backup` does.
-fn held_back(ctx: &Ctx<'_>, name: &str, ws: &str) -> Result<Option<&'static str>, Failure> {
-    let Some(record) = shelve::record_of(ctx, ws)? else {
-        return Ok(None);
-    };
+/// Why removing the armada leaves a workspace alone, as `rm --backup` does.
+fn held_back(name: &str, record: &Map<String, Value>, now_ms: u64) -> Option<&'static str> {
     let marked = |key: &str| record.get(key).is_some_and(|mark| !mark.is_null());
     // a pause or a block is the armada's own freeze, so nobody set it aside
-    let own_freeze = shelve::paused_icebox(&record)
+    let own_freeze = shelve::paused_icebox(record)
         || record
             .get("iceboxed")
             .and_then(|mark| mark.pointer("/blocked/armada")?.as_str())
             == Some(name);
 
-    Ok(if marked("admin") {
+    if is_removing(record, now_ms) {
+        Some("already being removed")
+    } else if marked("admin") {
         Some("an admin workspace")
     } else if marked("review") {
         Some("a review workspace")
     } else {
         (marked("iceboxed") && !own_freeze).then_some("iceboxed")
+    }
+}
+
+/// Mark `ws` removing, unless it is held back: under one lock, so no `icebox` lands in between.
+fn claim_removal(ctx: &mut Ctx<'_>, name: &str, ws: &str) -> Result<Option<&'static str>, Failure> {
+    let now_ms = ctx.now_ms;
+
+    with_state(ctx, |_ctx, state| {
+        let Ok(record) = workspace(state, ws) else {
+            return Ok(None);
+        };
+        let why = held_back(name, record, now_ms);
+
+        if why.is_none() {
+            record.insert(
+                "removing".to_owned(),
+                json!({
+                    "since": ob_time::iso_text(now_ms),
+                    "cause": "armada",
+                    "pid": std::process::id(),
+                }),
+            );
+        }
+
+        Ok(why)
+    })
+}
+
+/// Take the mark of [`claim_removal`] off a workspace that stays.
+fn unclaim_removal(ctx: &mut Ctx<'_>, ws: &str) -> Result<(), Failure> {
+    with_state(ctx, |_ctx, state| {
+        if let Ok(record) = workspace(state, ws) {
+            record.shift_remove("removing");
+        }
+
+        Ok(())
     })
 }
 
@@ -514,7 +555,7 @@ fn remove_members(ctx: &mut Ctx<'_>, name: &str, items: &[Item]) -> Result<Vec<I
             kept.push(item.clone());
             continue;
         };
-        let why = if let Some(why) = held_back(ctx, name, ws)? {
+        let why = if let Some(why) = claim_removal(ctx, name, ws)? {
             why.to_owned()
         } else {
             let mut io = RemoveIo {
@@ -525,7 +566,10 @@ fn remove_members(ctx: &mut Ctx<'_>, name: &str, items: &[Item]) -> Result<Vec<I
 
             match remove_workspace(ctx.env, ws, false, &mut io) {
                 Ok(()) => continue,
-                Err(RemoveError::Failed(why)) => why,
+                Err(RemoveError::Failed(why)) => {
+                    unclaim_removal(ctx, ws)?;
+                    why
+                }
             }
         };
 
@@ -536,21 +580,32 @@ fn remove_members(ctx: &mut Ctx<'_>, name: &str, items: &[Item]) -> Result<Vec<I
     Ok(kept)
 }
 
-fn remove(ctx: &mut Ctx<'_>, name: &str, workspaces: bool) -> Result<(), Failure> {
+fn remove(
+    ctx: &mut Ctx<'_>,
+    name: &str,
+    workspaces: bool,
+    created: Option<&str>,
+) -> Result<(), Failure> {
     // a pass running meanwhile would start or thaw what is being removed
     let _held = tick::hold(ctx)?;
     let armada = store::read(ctx, name)?;
-    let kept = if workspaces {
-        // a pre-remove hook has no time limit, so the lock is renewed beside it
-        let lock = tick::lock_path(ctx);
-        tick::renewing(&lock, tick::HOLD_BEAT, || {
-            remove_members(ctx, name, &armada.items)
-        })?
-    } else {
-        armada.items
-    };
+    let made = armada.created_at.unwrap_or_default().to_string();
+    if created.is_some_and(|seen| seen != made) {
+        return Err(Failure::say(format!(
+            "armada {name} was replaced since you confirmed, so nothing was removed"
+        )));
+    }
+    // a pre-remove hook has no time limit and release starts agents, so the lock is renewed beside both
+    let lock = tick::lock_path(ctx);
+    tick::renewing(&lock, tick::HOLD_BEAT, || {
+        let kept = if workspaces {
+            remove_members(ctx, name, &armada.items)?
+        } else {
+            armada.items
+        };
 
-    tick::release(ctx, name, &kept)?;
+        tick::release(ctx, name, &kept)
+    })?;
     store::remove(ctx, name)?;
     let stay = if workspaces {
         ""
@@ -676,6 +731,7 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
             "max-starts",
             "at-once",
             "priority",
+            "created",
         ],
         &["json", "closed", "workspaces"],
     )?;
@@ -706,7 +762,12 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
         ["focus", name, item] => focus(ctx, name, Some(item)),
         ["pause", name] => pause(ctx, name, true),
         ["resume", name] => pause(ctx, name, false),
-        ["rm", name] => remove(ctx, name, parsed.flag("workspaces")),
+        ["rm", name] => remove(
+            ctx,
+            name,
+            parsed.flag("workspaces"),
+            parsed.value("created"),
+        ),
         ["tick"] => tick::run(ctx, None, parsed.value("max-starts")),
         ["tick", name] => tick::run(ctx, Some(name), parsed.value("max-starts")),
         ["blocked"] => blocked::run(ctx, &parsed),

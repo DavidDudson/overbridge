@@ -1,7 +1,7 @@
-//! Usage, machine and limits views.
+//! Usage, machine, spawns and limits views.
 
 use std::cmp::Ordering;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::sync::Arc;
 
@@ -19,9 +19,13 @@ fn product(left: f64, right: f64) -> f64 {
 }
 
 const MACHINE_KEY: &str = "@machine";
+/// The store key of the spawns series.
+const SPAWNS_KEY: &str = "@spawns";
+/// Rows a spawns breakdown lists at most.
+const SPAWN_ROWS: usize = 50;
 /// The store key of the limits series.
 const LIMITS_KEY: &str = "@limits";
-/// Buckets in a machine or limits series: one sparkline cell each.
+/// Buckets in a machine, spawns or limits series: one sparkline cell each.
 const SERIES_BUCKETS: usize = 60;
 const FIVE_HOUR_SECS: f64 = 5.0 * 3600.0;
 const WEEK_SECS: f64 = 7.0 * 86400.0;
@@ -30,7 +34,26 @@ const PRESSURE_PSI_CPU: f64 = 50.0;
 const PRESSURE_PSI_IO: f64 = 50.0;
 const PRESSURE_MEM_PERCENT: f64 = 90.0;
 
-/// Every workspace's samples, the machine's and Claude's limits.
+/// What one kind of spawn is counted by.
+#[derive(Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct SpawnKey {
+    pub program: String,
+    pub word: Option<String>,
+    pub caller: String,
+    pub bucket: String,
+}
+
+/// The spawns one record counted.
+#[derive(Debug)]
+pub struct SpawnSample {
+    pub at: f64,
+    /// Only some of overbridge's own spawns were counted.
+    pub sites: bool,
+    pub lost: f64,
+    pub rows: Box<[(Arc<SpawnKey>, f64)]>,
+}
+
+/// Every workspace's samples, the machine's, the spawn counts and Claude's limits.
 #[derive(Debug, Clone, Default)]
 pub struct Series {
     /// Each workspace's samples, keys in sorted file order.
@@ -39,6 +62,8 @@ pub struct Series {
     pub machine: Arc<[MachineSample]>,
     /// The machine's sample lines a view may echo, by index in `machine`, with their keys in file order.
     pub machine_raw: Arc<BTreeMap<usize, Value>>,
+    /// The spawn records, in file order.
+    pub spawns: Arc<[SpawnSample]>,
     /// Claude's limit samples, in file order.
     pub limits: Arc<[LimitSample]>,
 }
@@ -55,7 +80,7 @@ pub fn read_from(logs: &dyn Logs, dir: &str, since: f64) -> Series {
         .workspaces(dir)
         .into_iter()
         .map(|key| {
-            let reach = if key == MACHINE_KEY {
+            let reach = if key == MACHINE_KEY || key == SPAWNS_KEY {
                 since
             } else {
                 since - store::LOOKBACK_MS
@@ -73,6 +98,7 @@ pub fn read_from(logs: &dyn Logs, dir: &str, since: f64) -> Series {
 pub(crate) enum Part {
     Usage(Arc<[UsageSample]>),
     Machine(Arc<[MachineSample]>, Arc<BTreeMap<usize, Value>>),
+    Spawns(Arc<[SpawnSample]>),
     Limits(Arc<[LimitSample]>),
 }
 
@@ -82,6 +108,7 @@ impl Part {
     pub(crate) fn new(key: &str, bytes: &[u8], echo_after: f64) -> Self {
         match key {
             MACHINE_KEY => read_machine(bytes, echo_after),
+            SPAWNS_KEY => Self::Spawns(read_spawns(bytes)),
             LIMITS_KEY => Self::Limits(
                 store::parse(bytes)
                     .iter()
@@ -107,6 +134,7 @@ pub(crate) fn assemble<'a>(parts: impl IntoIterator<Item = (&'a str, &'a Part)>)
                 series.machine = Arc::clone(samples);
                 series.machine_raw = Arc::clone(raw);
             }
+            Part::Spawns(samples) => series.spawns = Arc::clone(samples),
             Part::Limits(samples) => series.limits = Arc::clone(samples),
             Part::Usage(samples) if !samples.is_empty() => {
                 series
@@ -167,6 +195,46 @@ fn read_machine(bytes: &[u8], echo_after: f64) -> Part {
     Part::Machine(samples.into(), Arc::new(raw))
 }
 
+/// The spawn records, equal keys shared between them.
+fn read_spawns(bytes: &[u8]) -> Arc<[SpawnSample]> {
+    let mut held: BTreeSet<Arc<SpawnKey>> = BTreeSet::new();
+    let mut shared = |key: SpawnKey| {
+        if let Some(found) = held.get(&key) {
+            return Arc::clone(found);
+        }
+        let key = Arc::new(key);
+        held.insert(Arc::clone(&key));
+        key
+    };
+    store::parse(bytes)
+        .into_iter()
+        .filter_map(|record| {
+            let Record::Spawns(record) = record else {
+                return None;
+            };
+            let rows = record
+                .rows
+                .into_iter()
+                .map(|row| {
+                    let key = SpawnKey {
+                        program: row.program,
+                        word: row.word,
+                        caller: row.caller,
+                        bucket: row.bucket,
+                    };
+                    (shared(key), row.count)
+                })
+                .collect();
+            Some(SpawnSample {
+                at: record.at,
+                sites: record.source == "sites",
+                lost: record.lost.unwrap_or(0.0),
+                rows,
+            })
+        })
+        .collect()
+}
+
 trait Timed {
     fn at(&self) -> f64;
 }
@@ -177,6 +245,11 @@ impl Timed for UsageSample {
     }
 }
 impl Timed for MachineSample {
+    fn at(&self) -> f64 {
+        self.at
+    }
+}
+impl Timed for SpawnSample {
     fn at(&self) -> f64 {
         self.at
     }
@@ -533,6 +606,72 @@ pub fn machine_view(series: &Series, from: f64, to: f64, gap_ms: f64) -> Option<
     .into_iter()
     .chain(gpu_cells)
     .collect()))
+}
+
+/// Spawns per minute over the window, and by program, command, caller and bucket. A bucket no record falls in is empty,
+/// and the averages leave it out. None without a record in the window.
+#[must_use]
+pub fn spawns_view(series: &Series, from: f64, to: f64) -> Option<Value> {
+    let idx = in_window(&series.spawns, |_| true, from, to);
+    let rows = pick(&series.spawns, &idx);
+    let first = rows.first()?;
+    // a record holds a minute of spawns, so no bucket is shorter
+    let start = if from > 0.0 {
+        from
+    } else {
+        let shortest = to_f64(SERIES_BUCKETS) * 60_000.0;
+
+        (first.at - 60_000.0).min(to - shortest)
+    };
+    let size = (to - start) / to_f64(SERIES_BUCKETS);
+    if size.is_nan() || size <= 0.0 {
+        return None;
+    }
+    let bucket_minutes = size / 60_000.0;
+    let mut sums: Vec<Option<f64>> = vec![None; SERIES_BUCKETS];
+    let mut keys: BTreeMap<&SpawnKey, f64> = BTreeMap::new();
+    for row in &rows {
+        let slot = to_usize(((row.at - start) / size).floor()).min(SERIES_BUCKETS - 1);
+        if let Some(sum) = sums.get_mut(slot) {
+            *sum = Some(sum.unwrap_or(0.0) + row.rows.iter().map(|(_, count)| count).sum::<f64>());
+        }
+        for (key, count) in &row.rows {
+            *keys.entry(key.as_ref()).or_default() += count;
+        }
+    }
+    let covered_minutes = bucket_minutes * to_f64(sums.iter().flatten().count());
+    let rate = |count: f64, over: f64| num(round_to(count / over, 2));
+    let total: f64 = sums.iter().flatten().sum();
+    let latest = sums.iter().rev().flatten().next().copied().unwrap_or(0.0);
+    let peak = sums.iter().flatten().copied().fold(0.0, f64::max);
+    let mut top: Vec<(&SpawnKey, f64)> = keys.into_iter().collect();
+    // stable, so equal counts keep their key order
+    top.sort_by(|lhs, second| second.1.total_cmp(&lhs.1));
+    let listed = top.into_iter().take(SPAWN_ROWS).map(|(key, count)| {
+        let mut row = vec![("program", Value::String(key.program.clone()))];
+        row.extend(key.word.clone().map(|word| ("word", Value::String(word))));
+        row.extend([
+            ("caller", Value::String(key.caller.clone())),
+            ("bucket", Value::String(key.bucket.clone())),
+            ("perMin", rate(count, covered_minutes)),
+        ]);
+        obj(row)
+    });
+    let cells = sums
+        .iter()
+        .map(|sum| sum.map_or(Value::Null, |count| rate(count, bucket_minutes)));
+
+    Some(obj(vec![
+        ("from", num(start)),
+        ("to", num(to)),
+        ("perMin", Value::Array(cells.collect())),
+        ("now", rate(latest, bucket_minutes)),
+        ("avg", rate(total, covered_minutes)),
+        ("peak", rate(peak, bucket_minutes)),
+        ("rows", Value::Array(listed.collect())),
+        ("sitesOnly", Value::Bool(rows.iter().any(|row| row.sites))),
+        ("lost", num(rows.iter().map(|row| row.lost).sum())),
+    ]))
 }
 
 #[derive(Deserialize)]
@@ -898,6 +1037,61 @@ mod tests {
         let string = stat_of(&[pt(10.0, 0.0), pt(30.0, 0.0)]).unwrap();
         assert_eq!((string.avg, string.p95, string.max), (20.0, 30.0, 30.0));
         assert!(stat_of(&[]).is_none());
+    }
+
+    #[rstest::rstest]
+    #[case::no_record(&[], None)]
+    #[case::outside_the_window(&[r#"{"kind":"spawns","at":1,"source":"kernel","rows":[]}"#], None)]
+    // a one hour window has one minute buckets, and the empty ones are not averaged over
+    #[case::a_rate_per_minute(
+        &[
+            r#"{"kind":"spawns","at":3600000,"source":"kernel","rows":[{"program":"git","word":"status","caller":"obd","bucket":"overbridge","count":6}]}"#,
+            r#"{"kind":"spawns","at":7170000,"source":"sites","lost":3,"rows":[{"program":"git","word":"status","caller":"obd","bucket":"overbridge","count":2},{"program":"rg","caller":"agent","bucket":"agent","count":8}]}"#,
+            r#"{"kind":"spawns","at":7190000,"source":"sites","rows":[{"program":"gh","caller":"obd","bucket":"overbridge","count":2}]}"#,
+        ],
+        Some(json!({
+            "now": 12, "avg": 9, "peak": 12, "sitesOnly": true, "lost": 3,
+            "filled": [[0, 6], [59, 12]],
+            "rows": [
+                {"program": "git", "word": "status", "caller": "obd", "bucket": "overbridge", "perMin": 4},
+                {"program": "rg", "caller": "agent", "bucket": "agent", "perMin": 4},
+                {"program": "gh", "caller": "obd", "bucket": "overbridge", "perMin": 1},
+            ],
+        })),
+    )]
+    fn spawns_are_rates_per_minute(#[case] lines: &[&str], #[case] expected: Option<Value>) {
+        let part = Part::new(SPAWNS_KEY, lines.join("\n").as_bytes(), 0.0);
+        let series = assemble([(SPAWNS_KEY, &part)]);
+
+        let got = spawns_view(&series, 3_600_000.0, 7_200_000.0).map(|view| {
+            let filled: Vec<Value> = view["perMin"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .enumerate()
+                .filter(|(_, cell)| !cell.is_null())
+                .map(|(at, cell)| json!([at, cell]))
+                .collect();
+            let mut shown = json!({"filled": filled});
+            for key in ["now", "avg", "peak", "sitesOnly", "lost", "rows"] {
+                shown[key] = view[key].clone();
+            }
+            shown
+        });
+
+        assert_eq!(got, expected);
+        assert!(series.workspaces.is_empty());
+    }
+
+    #[test]
+    fn all_of_a_short_history_is_not_read_as_a_faster_rate() {
+        let line = r#"{"kind":"spawns","at":3600000,"source":"kernel","rows":[{"program":"git","caller":"obd","bucket":"overbridge","count":120}]}"#;
+        let part = Part::new(SPAWNS_KEY, line.as_bytes(), 0.0);
+        let series = assemble([(SPAWNS_KEY, &part)]);
+
+        let peak = spawns_view(&series, 0.0, 3_601_000.0).map(|view| view["peak"].clone());
+
+        assert_eq!(peak, Some(json!(120)));
     }
 
     #[test]

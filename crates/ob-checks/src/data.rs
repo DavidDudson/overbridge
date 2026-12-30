@@ -196,6 +196,7 @@ impl WsHistory {
                     | HistoryRecord::EngineError(_)
                     | HistoryRecord::UsageSample(_)
                     | HistoryRecord::MachineSample(_)
+                    | HistoryRecord::Spawns(_)
                     | HistoryRecord::LimitSample(_)
                     | HistoryRecord::Unknown(_) => None,
                 };

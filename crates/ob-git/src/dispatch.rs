@@ -24,6 +24,7 @@ pub struct Backends {
     pub has_unpushed: Backend,
     pub commits_past: Backend,
     pub merge_base: Backend,
+    pub remote_url: Backend,
 }
 
 impl Backends {
@@ -43,6 +44,7 @@ impl Backends {
             has_unpushed: backend,
             commits_past: backend,
             merge_base: backend,
+            remote_url: backend,
         }
     }
 
@@ -61,6 +63,7 @@ impl Backends {
         has_unpushed: Backend::Cli,
         commits_past: Backend::Cli,
         merge_base: Backend::Gix,
+        remote_url: Backend::Gix,
     };
 }
 
@@ -92,6 +95,19 @@ impl Git {
     #[must_use]
     pub fn leftover_commits(&self, wt: &Path, pr_head: &str) -> Option<Vec<String>> {
         self.cli.leftover_commits(wt, pr_head)
+    }
+
+    /// `origin`'s fetch URL; `None` without that remote.
+    #[must_use]
+    pub fn remote_url(&self, wt: &Path) -> Option<String> {
+        if self.backends.remote_url == Backend::Gix
+            && exists(wt)
+            && let Some(url) = self.gix.remote_url(wt)
+        {
+            return Some(url);
+        }
+
+        self.cli.remote_url(wt)
     }
 }
 

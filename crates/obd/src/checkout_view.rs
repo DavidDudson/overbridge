@@ -112,7 +112,7 @@ async fn sync(root: &Path, repo: &str) -> Synced {
         .stdout(Stdio::null())
         .stderr(Stdio::piped())
         .kill_on_drop(true);
-    ob_meter::count_child();
+    ob_meter::count_spawn(cmd.as_std().get_program(), ["explore"]);
 
     let started = Instant::now();
     let ended = match crate::meter::ask(&mut cmd).spawn() {

@@ -9,7 +9,7 @@
 use ob_proto::state::{Standing, record_standing};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Stdio};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -76,19 +76,34 @@ pub fn command_runner(base: Vec<String>) -> Runner {
         if let Some(cwd) = &scene.cwd {
             command.current_dir(cwd);
         }
-        match ob_spawn::capture(&mut command, RUN_LIMIT) {
-            Ok(done) => Ran {
-                ok: done.success,
-                output: done.stdout,
-                error: done.stderr,
-            },
-            Err(error) => Ran {
-                ok: false,
-                output: String::new(),
-                error: error.to_string(),
-            },
-        }
+        run_limited(&mut command, RUN_LIMIT)
     })
+}
+
+/// Run `command`, keeping what it printed when it outlives `limit`: a removal says what it kept line by line.
+fn run_limited(command: &mut Command, limit: Duration) -> Ran {
+    let text = |bytes: &[u8]| String::from_utf8_lossy(bytes).trim().to_owned();
+    command.stdin(Stdio::null());
+
+    match ob_spawn::run(command, &[], limit, ob_spawn::Group::Shared) {
+        Ok(done) => Ran {
+            ok: done.status.success() && !done.timed_out,
+            output: text(&done.stdout),
+            error: if done.timed_out {
+                let said = text(&done.stderr);
+                format!("{said}\nthe action timed out after {}s", limit.as_secs())
+                    .trim()
+                    .to_owned()
+            } else {
+                text(&done.stderr)
+            },
+        },
+        Err(error) => Ran {
+            ok: false,
+            output: String::new(),
+            error: error.to_string(),
+        },
+    }
 }
 
 /// Whether a human token is the daemon's own.
@@ -587,6 +602,19 @@ mod tests {
 
     fn parsed(reply: &Reply) -> Value {
         serde_json::from_str(&reply.body).unwrap()
+    }
+
+    #[test]
+    fn a_run_past_its_limit_keeps_what_it_printed() {
+        let mut command = Command::new("sh");
+        command.args(["-c", "echo 'kept w-5: iceboxed'; exec sleep 30"]);
+
+        let ran = run_limited(&mut command, Duration::from_secs(1));
+
+        assert_eq!(
+            (ran.ok, ran.output.as_str(), ran.error.as_str()),
+            (false, "kept w-5: iceboxed", "the action timed out after 1s")
+        );
     }
 
     #[test]

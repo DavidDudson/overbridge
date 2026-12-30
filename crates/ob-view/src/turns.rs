@@ -127,6 +127,8 @@ fn turn_of(item: RingTurnIn, entry: TurnEntry) -> Turn {
         tools: entry
             .tools
             .into_iter()
+            // Their inner calls are counted already.
+            .filter(|(tool, _)| !matches!(tool.as_str(), "REPL" | "Poll"))
             .map(|(tool, calls)| ToolCalls { tool, calls })
             .collect(),
         checks: (entry.checks > 0).then_some(TurnChecks {
@@ -199,5 +201,26 @@ mod tests {
         .expect("input");
 
         assert_eq!(turns(input).context_window, want);
+    }
+
+    #[test]
+    fn tool_counts_leave_out_the_script_wrappers() {
+        let call =
+            |tool: &str| json!({"kind": "claude", "at": 1200, "event": "PreToolUse", "tool": tool});
+        let input: Input = serde_json::from_value(json!({
+            "ws": "w",
+            "ring": [{"at": 1000, "end": {}, "endedAt": 1500}],
+            "history": [call("REPL"), call("Bash"), call("Poll")],
+        }))
+        .expect("input");
+
+        let counted: Vec<_> = turns(input)
+            .turns
+            .into_iter()
+            .flat_map(|turn| turn.tools)
+            .map(|calls| (calls.tool, calls.calls))
+            .collect();
+
+        assert_eq!(counted, [("Bash".to_owned(), 1)]);
     }
 }

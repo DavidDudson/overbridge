@@ -1497,10 +1497,13 @@ fn armada_args(
     line: &mut Vec<String>,
 ) -> Result<(), Refusal> {
     if action == Action::ArmadaRm {
-        only(args, &["name", "workspaces"])?;
+        only(args, &["name", "workspaces", "created"])?;
         line.push(word(args, "name")?.to_owned());
         if flag(args, "workspaces")? {
             line.push("--workspaces".to_owned());
+        }
+        if args.contains_key("created") {
+            line.extend(["--created".to_owned(), word(args, "created")?.to_owned()]);
         }
         return Ok(());
     }
@@ -1895,6 +1898,7 @@ mod tests {
     #[case("armada-pause", json!({"name": "night"}), &["armada", "pause", "night"])]
     #[case("armada-rm", json!({"name": "night"}), &["armada", "rm", "night"])]
     #[case("armada-rm", json!({"name": "night", "workspaces": true}), &["armada", "rm", "night", "--workspaces"])]
+    #[case("armada-rm", json!({"name": "night", "created": "17"}), &["armada", "rm", "night", "--created", "17"])]
     #[case("armada-resume", json!({"name": "night"}), &["armada", "resume", "night"])]
     #[case("armada-retry", json!({"name": "night", "item": "app#7"}), &["armada", "retry", "night", "app#7"])]
     #[case("armada-focus", json!({"name": "night", "item": "app#7"}), &["armada", "focus", "night", "app#7"])]

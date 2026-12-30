@@ -17,7 +17,6 @@ use crate::state::{read_state_value, repo_names, require_ws, workspace};
 
 /// A merge waits on GitHub, and a create may push first.
 const LIMIT: Duration = Duration::from_secs(600);
-const GIT_LIMIT: Duration = Duration::from_secs(10);
 /// The words for `gh`, and the repo `--in` names.
 fn split_in(verb: &str, words: &[&str]) -> Result<(Vec<String>, Option<String>), Failure> {
     let mut kept = vec!["pr".to_owned(), verb.to_owned()];
@@ -173,8 +172,8 @@ fn target(
 }
 
 fn slug_of(dir: &Path) -> Option<String> {
-    ob_git::git_text(dir, &["remote", "get-url", "origin"], GIT_LIMIT)?
-        .trim()
+    ob_git::Git::default()
+        .remote_url(dir)?
         .parse::<GithubRepo>()
         .ok()
         .map(|repo| repo.to_string())
