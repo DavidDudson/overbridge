@@ -1,13 +1,21 @@
 ---
 paths:
   - "crates/ob-gui-fixture/**"
+  - "crates/ob-gui-drive/**"
   - "proto/fixtures/gui/**"
   - "proto/fixtures/gui-input/**"
-  - "crates/ob-gui/src/stub.rs"
-  - "crates/ob-gui/src/test_obd.rs"
+  - "test/gui-flows/**"
+  - "test/gui-input/**"
+  - "crates/ob-gui/src/{stub,test_obd,probe_host,chords,component_gallery}.rs"
   - ".github/scripts/gui-*.sh"
-  - "crates/ob-gui/src/component_gallery.rs"
 ---
 
 - Draw a gallery code pane from `ob-gui-fixture` through the shell's own `pane_config`, so it cannot drift from the live pane.
 - Keep `just gui-dev-live` (`.github/scripts/gui-live.sh`) to a temp root, a clean obd environment and a `gh` shim that refuses writes. It never reads your root or the network.
+- A scripted capture step is a `Step` variant in `crates/ob-gui-drive/src/script.rs`. It waits on the window's `frame` log lines (`OB_GUI_FRAMES`, `wait.rs`), never on a fixed sleep; a flow's `wait` step only holds the picture for a viewer and synchronises nothing. Only `gui-shot.sh` starts the driver, inside its own headless compositor. Run `just gui-input` after a change to it, and add a new step to `test/gui-input/smoke.steps`.
+- `test/gui-flows` holds the flows the `rust / gui` job plays with `just gui-flows`. A flow checks what it did with `expect`, against the `state` lines a stub window writes from what it draws (`probe_host.rs`), never against pixels or the stub's views; a new thing to assert is a line there. Write state lines only on a stub.
+- Develop the window against `ob-gui-fixture`, never a real obd: `OB_GUI_STUB=<scenario>` or `--demo` serves canned replies on a private socket. The palette `Scenario: <name>` entries switch it. Add a scenario as a variant of `Scenario` with its table in `crates/ob-gui-fixture/src/data.rs`; build it from `proto/fixtures/gui` so it stays a valid model. `ob-gui-fixture` stays toolkit-free and reads no clock, repo or network.
+- Make a stub scenario react with a step in `crates/ob-gui-fixture/src/steps.rs`: a row of its table naming the `On::Action` or `On::Advance` and a function from the served table and the call's arguments to the views to replace. Return only views that change, and none when the step does not apply. Use constant times, never a clock. Add the step to the sequence in the test that checks every stepped view against its `ob_proto` type. A flow runner advances with `POST /fixture/advance/<name>`.
+- A stub window alone takes a request decision under an agent (`chords::requests_refused`). Never widen that to a window on a real obd, keep a stub's decisions inside the stub, and never send it the root's token (`Actions::use_stub`).
+- Give a stub terminal its output as beats in `crates/ob-gui-fixture/src/host.rs`, released by Enter or an advance. The host starts no process, and every stub window but `bench` attaches its terminals to it.
+- The `rust / gui` job runs whenever `.github/scripts/changes.sh` reports `rust`. `rust / gui (macos)` runs when it reports `gui`: it lints and tests the GUI crates and runs `just gui-smoke` against a real obd. `gui / nix` and `gui / nix (aarch64-darwin)` run in `nightly.yml`, never on PRs.
