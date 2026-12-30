@@ -129,6 +129,13 @@ fn skill_reads_pr_state_from_the_bundle(#[case] path: &str) -> Result<(), String
 ])]
 #[case("workspace/SKILL.md", &["tasks.md"])]
 #[case("ship-pr/SKILL.md", &["../workspace/tasks.md", "\"kind\": \"ac\"", "finish rule"])]
+#[case("ship-pr/SKILL.md", &[
+    "### Commit style",
+    "is the item of the branch or stack layer you are on",
+    "needs no `Refs <id>` line",
+    "`attribution: false`: add no attribution line",
+    "The length limit applies to the filled subject",
+])]
 #[case("ship-pr/check.md", &["acs.open", "a migration guide", "the demo"])]
 #[case("ship-pr/TEMPLATE.md", &["Not user-facing: <reason>", "Migration: no action needed"])]
 #[case("pickup/SKILL.md", &["../workspace/tasks.md", "\"kind\": \"conflict\"", "one task per unresolved thread", "finish rule"])]

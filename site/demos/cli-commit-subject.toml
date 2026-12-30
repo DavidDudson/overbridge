@@ -1,0 +1,7 @@
+description = "In a terminal, the root config.yml sets a commit subject template and turns attribution lines off for one repo, overbridge config check accepts it and refuses an unknown placeholder."
+width = 1280
+height = 720
+video = "cli-commit-subject-4323c569.mp4"
+video_sha256 = "4323c5694fe7428bf9932772d7c6c8a8d96b6c8a4845ee61692da9c9e157e9d7"
+poster = "cli-commit-subject-8bdfc081.png"
+poster_sha256 = "8bdfc0817989b00505ab6dd9e21ac18c8e8d1fef09ea65f1a4337e10a4befcee"
