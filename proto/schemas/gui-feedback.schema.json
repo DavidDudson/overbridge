@@ -1,8 +1,32 @@
 {
   "$defs": {
+    "FeedbackCategory": {
+      "examples": [
+        "bug",
+        "security",
+        "design",
+        "test",
+        "docs",
+        "style",
+        "question",
+        "other",
+        "unknown"
+      ],
+      "type": "string"
+    },
     "FeedbackItem": {
-      "description": "One finding of a review panel run.",
+      "description": "One review finding: a panel's, a bot's or a person's.",
       "properties": {
+        "category": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FeedbackCategory"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "detail": {
           "description": "The reviewer's full text: the problem and what to do about it.",
           "type": "string"
@@ -38,6 +62,16 @@
           "type": [
             "string",
             "null"
+          ]
+        },
+        "recommend": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FeedbackRecommend"
+            },
+            {
+              "type": "null"
+            }
           ]
         },
         "repo": {
@@ -76,6 +110,16 @@
       ],
       "type": "object"
     },
+    "FeedbackRecommend": {
+      "examples": [
+        "fix",
+        "reply",
+        "decline",
+        "ask",
+        "unknown"
+      ],
+      "type": "string"
+    },
     "FeedbackState": {
       "examples": [
         "open",
@@ -87,7 +131,7 @@
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "description": "`GET /view/feedback/<ws>`: the findings of every panel run, oldest first.",
+  "description": "`GET /view/feedback/<ws>`: every review finding, oldest first.",
   "properties": {
     "items": {
       "items": {

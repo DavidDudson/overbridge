@@ -1,12 +1,11 @@
-//! The findings a workspace's review panels stored, for the window and the sidebar's counts.
+//! The findings stored for a workspace, for the window and the sidebar's counts.
 
 use ob_findings::feedback::{Item, Outcome, items};
-use ob_proto::gui::{Feedback, FeedbackCounts, FeedbackItem, FeedbackState};
+use ob_proto::gui::{
+    Feedback, FeedbackCategory, FeedbackCounts, FeedbackItem, FeedbackRecommend, FeedbackState,
+};
 use serde::Deserialize;
 use serde_json::Value;
-
-/// Bots and people are listed elsewhere.
-const PANEL: &str = "panel";
 
 #[derive(Debug, Clone, Deserialize)]
 pub struct Input {
@@ -19,10 +18,45 @@ pub struct Input {
     pub records: Vec<Value>,
 }
 
-fn panel(records: &[Value]) -> impl Iterator<Item = Item> {
-    items(records)
-        .into_iter()
-        .filter(|item| item.source == PANEL)
+/// A triaged or reviewer's own category; else a question when the text ends as one.
+fn category(stated: &str, detail: &str) -> FeedbackCategory {
+    match stated.to_ascii_lowercase().as_str() {
+        "bug"
+        | "correctness"
+        | "potential issue"
+        | "failure-paths"
+        | "database"
+        | "production-protector" => FeedbackCategory::Bug,
+        "security" | "github-actions" => FeedbackCategory::Security,
+        "design"
+        | "architecture"
+        | "refactor suggestion"
+        | "structure"
+        | "performance"
+        | "rust-best-practice"
+        | "ui"
+        | "ui-input" => FeedbackCategory::Design,
+        "test" | "tests" => FeedbackCategory::Test,
+        "docs" | "skills" => FeedbackCategory::Docs,
+        "style" | "nitpick" | "readability" => FeedbackCategory::Style,
+        "question" | "verification" => FeedbackCategory::Question,
+        "" if detail.trim_end().ends_with('?') => FeedbackCategory::Question,
+        _ => FeedbackCategory::Other,
+    }
+}
+
+/// What triage said; untriaged, only a rated finding is taken as one to fix, and nothing is ever declined.
+fn recommend(said: Option<&str>, severity: &str, category: FeedbackCategory) -> FeedbackRecommend {
+    match (said, category, severity) {
+        (Some("fix"), ..) => FeedbackRecommend::Fix,
+        (Some("decline"), ..) => FeedbackRecommend::Decline,
+        (Some("ask"), ..) => FeedbackRecommend::Ask,
+        (Some("reply"), ..) | (_, FeedbackCategory::Question, _) | (_, _, "future") => {
+            FeedbackRecommend::Reply
+        }
+        (_, _, "change-requested" | "nit") => FeedbackRecommend::Fix,
+        _ => FeedbackRecommend::Ask,
+    }
 }
 
 fn row(item: Item, only: Option<&str>) -> FeedbackItem {
@@ -32,7 +66,12 @@ fn row(item: Item, only: Option<&str>) -> FeedbackItem {
         Outcome::Skipped { reason } => (FeedbackState::Skipped, None, reason),
     };
 
+    let kind = category(&item.category, &item.detail);
+    let advised = recommend(item.recommend.as_deref(), &item.severity, kind);
+
     FeedbackItem {
+        category: Some(kind),
+        recommend: Some(advised),
         id: item.id,
         source: item.source,
         reviewer: item.reviewer,
@@ -55,7 +94,10 @@ pub fn feedback(input: Input) -> Feedback {
         [only] => Some(only.as_str()),
         _ => None,
     };
-    let items = panel(&input.records).map(|item| row(item, only)).collect();
+    let items = items(&input.records)
+        .into_iter()
+        .map(|item| row(item, only))
+        .collect();
 
     Feedback {
         ws: input.ws,
@@ -66,18 +108,41 @@ pub fn feedback(input: Input) -> Feedback {
 /// None with no finding.
 #[must_use]
 pub fn counts(records: &[Value]) -> Option<FeedbackCounts> {
-    let counts = panel(records).fold(FeedbackCounts::default(), |counts, item| {
-        match item.outcome {
-            Outcome::Open { .. } => FeedbackCounts {
-                open: counts.open.saturating_add(1),
-                ..counts
-            },
-            Outcome::Fixed { .. } | Outcome::Skipped { .. } => FeedbackCounts {
-                settled: counts.settled.saturating_add(1),
-                ..counts
-            },
-        }
-    });
+    let counts = items(records)
+        .into_iter()
+        .fold(FeedbackCounts::default(), |counts, item| {
+            match item.outcome {
+                Outcome::Open { .. } => FeedbackCounts {
+                    open: counts.open.saturating_add(1),
+                    ..counts
+                },
+                Outcome::Fixed { .. } | Outcome::Skipped { .. } => FeedbackCounts {
+                    settled: counts.settled.saturating_add(1),
+                    ..counts
+                },
+            }
+        });
 
     (counts != FeedbackCounts::default()).then_some(counts)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{FeedbackCategory, category};
+
+    #[test]
+    fn panel_slugs_read_as_categories() {
+        let cases = [
+            ("failure-paths", FeedbackCategory::Bug),
+            ("github-actions", FeedbackCategory::Security),
+            ("rust-best-practice", FeedbackCategory::Design),
+            ("skills", FeedbackCategory::Docs),
+            ("readability", FeedbackCategory::Style),
+            ("ac-check", FeedbackCategory::Other),
+        ];
+
+        for (slug, expected) in cases {
+            assert_eq!(category(slug, ""), expected, "{slug}");
+        }
+    }
 }

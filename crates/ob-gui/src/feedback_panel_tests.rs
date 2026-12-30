@@ -1,4 +1,4 @@
-use ob_proto::gui::{Feedback, FeedbackItem, FeedbackState};
+use ob_proto::gui::{Feedback, FeedbackCategory, FeedbackItem, FeedbackRecommend, FeedbackState};
 use pretty_assertions::assert_eq;
 
 use super::{Body, code, panel};
@@ -13,6 +13,8 @@ fn item(state: FeedbackState, origin: Option<&str>, fix: Option<&str>) -> Feedba
         line: 4,
         summary: "Token is logged".to_owned(),
         detail: "Redact it.".to_owned(),
+        category: Some(FeedbackCategory::Security),
+        recommend: Some(FeedbackRecommend::Fix),
         repo: Some("app".to_owned()),
         origin: origin.map(str::to_owned),
         state,
@@ -104,5 +106,33 @@ fn the_picked_row_alone_shows_what_was_said_and_both_commits() {
                 ),
             ]
         )
+    );
+}
+
+#[test]
+fn a_row_names_its_source_author_and_advice() {
+    let feedback = Feedback {
+        ws: "w".to_owned(),
+        items: vec![FeedbackItem {
+            source: "human".to_owned(),
+            reviewer: "reviewer-a".to_owned(),
+            ..item(FeedbackState::Open, None, None)
+        }],
+    };
+
+    let Body::Listed(rows) = panel(Some(&feedback), None).body else {
+        panic!("rows");
+    };
+
+    let got: Vec<_> = rows
+        .into_iter()
+        .map(|row| (row.place, row.advice))
+        .collect();
+    assert_eq!(
+        got,
+        [(
+            "src/a.rs:4 · nit · Person · reviewer-a".to_owned(),
+            "security · recommend fix".to_owned()
+        )]
     );
 }

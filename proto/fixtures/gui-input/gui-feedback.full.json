@@ -56,9 +56,33 @@
       "severity": "nit",
       "file": "src/auth.ts",
       "line": 1,
-      "summary": "A bot's comment",
-      "recommendation": "x",
+      "thread": "T1",
+      "category": "potential issue",
+      "summary": "Retry ignores the status",
+      "recommendation": "Only retry a 429 or 503.",
       "sha": "def5678"
+    },
+    {
+      "kind": "finding",
+      "id": "human1",
+      "at": 1798000300000,
+      "ws": "ws1",
+      "source": "human",
+      "reviewer": "reviewer-a",
+      "severity": "unrated",
+      "file": "src/session.ts",
+      "line": 3,
+      "summary": "Why is the retry unbounded?",
+      "recommendation": "Why is the retry unbounded?",
+      "sha": "def5678"
+    },
+    {
+      "kind": "finding-triage",
+      "at": 1798000600000,
+      "ws": "ws1",
+      "id": "T1",
+      "category": "bug",
+      "recommend": "ask"
     },
     {
       "kind": "disposition",

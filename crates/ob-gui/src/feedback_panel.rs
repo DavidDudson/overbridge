@@ -1,4 +1,4 @@
-//! What the Feedback panel says: a row for each finding of every panel run, and the code a row is about.
+//! What the Feedback panel says: a row for each review finding, and the code a row is about.
 
 use ob_gui_diff::{CodeRef, CommitRange};
 use ob_proto::gui::{COMMITS_FROM_DEFAULT, Feedback, FeedbackItem, FeedbackState};
@@ -6,15 +6,17 @@ use ob_proto::gui::{COMMITS_FROM_DEFAULT, Feedback, FeedbackItem, FeedbackState}
 use crate::indicators::clean;
 use crate::lucide::Lucide;
 
-pub(crate) const NOTHING: &str = "No review panel has found anything here.";
+pub(crate) const NOTHING: &str = "No review feedback here yet.";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Row {
     pub(crate) id: String,
     pub(crate) state: FeedbackState,
     pub(crate) title: String,
-    /// File and line, severity and reviewer.
+    /// File and line, severity, source and author.
     pub(crate) place: String,
+    /// The category and the recommended outcome.
+    pub(crate) advice: String,
     /// The commit it was found in, and the one that fixed it.
     pub(crate) commits: String,
     /// The problem, the solution and why it is not fixed; empty unless picked.
@@ -61,6 +63,30 @@ fn commits(item: &FeedbackItem) -> String {
     }
 }
 
+fn source(source: &str) -> &str {
+    match source {
+        "panel" => "Panel",
+        "coderabbit" => "CodeRabbit",
+        "coderabbit-cli" => "CodeRabbit CLI",
+        "copilot" => "Copilot",
+        "other-bot" => "Bot",
+        "human" => "Person",
+        other => other,
+    }
+}
+
+fn advice(item: &FeedbackItem) -> String {
+    [
+        item.category.map(|category| category.as_str().to_owned()),
+        item.recommend
+            .map(|outcome| format!("recommend {}", outcome.as_str())),
+    ]
+    .into_iter()
+    .flatten()
+    .collect::<Vec<_>>()
+    .join(" · ")
+}
+
 fn row(item: &FeedbackItem, picked: Option<&str>) -> Row {
     let open = picked == Some(item.id.as_str());
     let line = (item.line > 0).then(|| format!(":{}", item.line));
@@ -74,7 +100,13 @@ fn row(item: &FeedbackItem, picked: Option<&str>) -> Row {
         id: item.id.clone(),
         state: item.state,
         title: clean(&item.summary),
-        place: clean(&format!("{place} · {} · {}", item.severity, item.reviewer)),
+        place: clean(&format!(
+            "{place} · {} · {} · {}",
+            item.severity,
+            source(&item.source),
+            item.reviewer
+        )),
+        advice: advice(item),
         commits: commits(item),
         said: said
             .into_iter()
