@@ -28,7 +28,7 @@ const FORBIDDEN: [&str; 9] = [
     "similarity index",
 ];
 
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Applied {
     pub(crate) text: String,
     pub(crate) diff: String,
@@ -101,7 +101,8 @@ fn git_in(dir: &Path, args: &[&str]) -> Result<Output, Failure> {
         .env("GIT_CONFIG_NOSYSTEM", "1")
         .env("GIT_CONFIG_GLOBAL", "/dev/null");
 
-    ob_spawn::output_within(&mut command, GIT_LIMIT).map_err(|err| Failure::new(err.to_string()))
+    ob_spawn::output_within(&mut command, GIT_LIMIT)
+        .map_err(|err| Failure::unfinished(err.to_string()))
 }
 
 fn first_line(bytes: &[u8]) -> String {
@@ -117,7 +118,7 @@ fn scratch() -> Result<TempDir, Failure> {
     tempfile::Builder::new()
         .prefix("guard-patch-")
         .tempdir()
-        .map_err(|err| Failure::new(err.to_string()))
+        .map_err(|err| Failure::unfinished(err.to_string()))
 }
 
 /// The error is git's first line.
@@ -130,9 +131,9 @@ fn apply(current: &str, patch: &str) -> Result<String, Failure> {
     };
 
     fs::write(dir.path().join(CONFIG_NAME), current)
-        .map_err(|err| Failure::new(err.to_string()))?;
+        .map_err(|err| Failure::unfinished(err.to_string()))?;
     fs::write(dir.path().join("change.patch"), body)
-        .map_err(|err| Failure::new(err.to_string()))?;
+        .map_err(|err| Failure::unfinished(err.to_string()))?;
     let run = git_in(
         dir.path(),
         &[
@@ -146,19 +147,25 @@ fn apply(current: &str, patch: &str) -> Result<String, Failure> {
         ],
     )?;
 
+    if run.status.code().is_none() {
+        return Err(Failure::unfinished(first_line(&run.stderr)));
+    }
     if !run.status.success() {
         return Err(Failure::new(first_line(&run.stderr)));
     }
 
-    fs::read_to_string(dir.path().join(CONFIG_NAME)).map_err(|err| Failure::new(err.to_string()))
+    fs::read_to_string(dir.path().join(CONFIG_NAME))
+        .map_err(|err| Failure::unfinished(err.to_string()))
 }
 
 /// Without git's header lines.
 fn diff(before: &str, after: &str) -> Result<String, Failure> {
     let dir = scratch()?;
 
-    fs::write(dir.path().join("before"), before).map_err(|err| Failure::new(err.to_string()))?;
-    fs::write(dir.path().join("after"), after).map_err(|err| Failure::new(err.to_string()))?;
+    fs::write(dir.path().join("before"), before)
+        .map_err(|err| Failure::unfinished(err.to_string()))?;
+    fs::write(dir.path().join("after"), after)
+        .map_err(|err| Failure::unfinished(err.to_string()))?;
     let run = git_in(
         dir.path(),
         &[
@@ -176,11 +183,16 @@ fn diff(before: &str, after: &str) -> Result<String, Failure> {
     if run.status.code().is_none_or(|code| code > 1) {
         let why = first_line(&run.stderr);
 
-        return Err(Failure::new(if why.is_empty() {
+        let text = if why.is_empty() {
             "git diff failed".to_owned()
         } else {
             why
-        }));
+        };
+
+        return Err(match run.status.code() {
+            Some(_) => Failure::new(text),
+            None => Failure::unfinished(text),
+        });
     }
     let text = String::from_utf8_lossy(&run.stdout)
         .split('\n')
@@ -209,10 +221,9 @@ pub(crate) fn try_patch(current: &str, patch: &str) -> Result<Applied, Failure> 
     if let Some(problem) = patch_problem(patch) {
         return Err(Failure::new(problem));
     }
-    let text = apply(current, patch).map_err(|why| {
-        Failure::new(format!(
-            "the patch does not apply to the current {CONFIG_NAME}: {why}"
-        ))
+    let text = apply(current, patch).map_err(|why| Failure {
+        text: format!("the patch does not apply to the current {CONFIG_NAME}: {why}"),
+        ..why
     })?;
 
     validate(&text)
