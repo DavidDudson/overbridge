@@ -7,11 +7,15 @@ use std::path::Path;
 use pretty_assertions::assert_eq;
 use serde_json::{Value, json};
 
+use super::lint::LintGroup;
 use super::summary::{
     Cache, Failure, Outcome, Row, SummaryInput, build_summary, failures_by_file, nx_rerun,
     parse_nx_run,
 };
-use super::{ChangedPlan, Deps, StepKind, StepResult, check_changed, nx_step, parse_project_list};
+use super::{
+    ChangedLint, ChangedPlan, Deps, StepKind, StepResult, check_changed, nx_step,
+    parse_project_list,
+};
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 
@@ -219,6 +223,7 @@ fn project_lists_and_steps_match() -> TestResult {
             reach: Vec::new(),
             full_suite: Vec::new(),
             per_package: false,
+            lint: None,
         };
         let got = nx_step(&plan, &text(case, "project"), &text(case, "target"));
 
@@ -305,6 +310,7 @@ fn a_run_goes_as_typescript_went() -> TestResult {
             reach: Vec::new(),
             full_suite: Vec::new(),
             per_package: false,
+            lint: None,
         };
         let script = Script {
             steps: field(case, "steps")?
@@ -323,4 +329,46 @@ fn a_run_goes_as_typescript_went() -> TestResult {
     }
 
     Ok(())
+}
+
+#[test]
+fn changed_only_lint_runs_one_script_per_config_then_the_other_targets() {
+    let plan = ChangedPlan {
+        repo: "app".to_owned(),
+        base: "origin/main".to_owned(),
+        targets: vec!["lint".to_owned(), "typecheck".to_owned()],
+        nx: false,
+        commands: BTreeMap::from([
+            ("lint".to_owned(), "eslint .".to_owned()),
+            ("typecheck".to_owned(), "tsc".to_owned()),
+        ]),
+        split: None,
+        test_args: None,
+        cargo: BTreeMap::new(),
+        changed: None,
+        reach: Vec::new(),
+        full_suite: Vec::new(),
+        per_package: false,
+        lint: Some(ChangedLint {
+            script: "/tmp/eslint-changed.mjs".to_owned(),
+            groups: Some(vec![LintGroup {
+                dir: "apps/web".to_owned(),
+                files: vec!["src/a.ts".to_owned()],
+            }]),
+        }),
+    };
+    let script = Script {
+        steps: vec![json!({ "code": 1, "output": "a.ts: no-undef" })],
+        next: Cell::new(0),
+        calls: RefCell::new(Vec::new()),
+        logs: RefCell::new(Vec::new()),
+    };
+
+    let code = check_changed(&plan, &script);
+
+    let want = json!([
+        { "cmd": ["node", "/tmp/eslint-changed.mjs", "apps/web", "src/a.ts"], "kind": "full-target" },
+        { "cmd": ["tsc"], "kind": "target" },
+    ]);
+    assert_eq!((code, json!(*script.calls.borrow())), (1, want));
 }

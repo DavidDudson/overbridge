@@ -19,6 +19,7 @@ pub enum Rule {
     SkipCache,
     CargoWorkspace,
     FullSuite,
+    UnscopedLint,
 }
 
 impl Rule {
@@ -33,6 +34,7 @@ impl Rule {
             Self::SkipCache => "skip-cache",
             Self::CargoWorkspace => "cargo-workspace",
             Self::FullSuite => "full-suite",
+            Self::UnscopedLint => "unscoped-lint",
         }
     }
 }
@@ -91,6 +93,47 @@ pub static PROJECTS_FLAG: LazyLock<Regex> =
 /// `-t`/`--target`/`--targets` with an optional `=list`.
 pub static TARGETS_FLAG: LazyLock<Regex> =
     LazyLock::new(|| re(r"^(?:-t|--targets?)(?:=(.*))?$", ""));
+
+/// `eslint` flags that take the next word as their value.
+const ESLINT_VALUE_FLAGS: [&str; 20] = [
+    "-c",
+    "--config",
+    "--ext",
+    "--rule",
+    "--rulesdir",
+    "--ignore-pattern",
+    "--ignore-path",
+    "--max-warnings",
+    "-f",
+    "--format",
+    "-o",
+    "--output-file",
+    "--cache-location",
+    "--cache-strategy",
+    "--parser",
+    "--parser-options",
+    "--env",
+    "--global",
+    "--concurrency",
+    "--report-unused-disable-directives-severity",
+];
+/// `eslint` flags that print something or read stdin instead of linting the project.
+const ESLINT_IDLE_FLAGS: [&str; 8] = [
+    "-h",
+    "--help",
+    "-v",
+    "--version",
+    "--env-info",
+    "--print-config",
+    "--inspect-config",
+    "--stdin",
+];
+static LINT_FILE: LazyLock<Regex> = LazyLock::new(|| {
+    re(
+        r"\.(?:[cm]?[jt]sx?|vue|svelte|astro|html|json5?|jsonc|ya?ml|md)$",
+        "i",
+    )
+});
 
 /// `cargo` flags that come before the subcommand and take the next word as their value.
 const CARGO_VALUE_FLAGS: [&str; 4] = ["--color", "--config", "-C", "-Z"];
@@ -332,6 +375,82 @@ fn nx_refusal(args: &[String], max_projects: usize) -> Option<Refusal> {
     (!test_scoped(&filters)).then(|| unscoped_test(&format!("nx {named}"), &named))
 }
 
+/// A named file, not a folder or a glob: a folder can hold the whole project.
+fn is_lint_file(word: &str) -> bool {
+    is_match(&LINT_FILE, word) && !word.contains(['*', '{'])
+}
+
+fn eslint_scoped(args: &[String]) -> bool {
+    if args
+        .iter()
+        .any(|word| ESLINT_IDLE_FLAGS.contains(&word.as_str()))
+    {
+        return true;
+    }
+    let is_value = |idx: usize| {
+        idx.checked_sub(1)
+            .and_then(|before| args.get(before))
+            .is_some_and(|flag| ESLINT_VALUE_FLAGS.contains(&flag.as_str()))
+    };
+    let mut paths = args
+        .iter()
+        .enumerate()
+        .filter(|(idx, word)| !word.starts_with('-') && !is_value(*idx))
+        .map(|(_, word)| word.as_str())
+        .peekable();
+
+    paths.peek().is_some() && paths.all(is_lint_file)
+}
+
+fn is_lint_target(target: &str) -> bool {
+    target == "lint" || target.starts_with("lint:")
+}
+
+/// The lint target an `nx` call runs: `lint`, `run p:lint`, `p:lint`, `run-many -t lint` or `affected -t lint`.
+fn nx_lint_target(args: &[String]) -> Option<String> {
+    let sub_at = first_positional(args, 0);
+    let sub = args.get(sub_at)?.as_str();
+    let listed = flag_values(args, &TARGETS_FLAG).unwrap_or_default();
+
+    if let Some(target) = listed.into_iter().find(|target| is_lint_target(target)) {
+        return Some(target);
+    }
+    let spec = match sub {
+        "run" => args.get(first_positional(args, sub_at.saturating_add(1)))?,
+        _ => args.get(sub_at)?,
+    };
+    let target = match spec.split_once(':') {
+        Some(("affected" | "run-many", target)) => target,
+        Some(_) if is_lint_target(spec) => spec,
+        Some((_, target)) => target,
+        None => spec,
+    };
+
+    is_lint_target(target).then(|| target.to_owned())
+}
+
+fn lint_call_refusal(call: &Invocation) -> Option<Refusal> {
+    let what = match call.program.as_str() {
+        "eslint" if !call.is_package_script && !eslint_scoped(&call.args) => {
+            "eslint with no file paths".to_owned()
+        }
+        "nx" => format!("nx {}", nx_lint_target(&call.args)?),
+        _ => return None,
+    };
+
+    Some(Refusal {
+        rule: Rule::UnscopedLint,
+        reason: format!("{what} lints whole projects (check-scope.lint: changed)"),
+        target: Some("lint".to_owned()),
+    })
+}
+
+/// Why `argv` lints more than the files the branch changed, or `None`. Only asked under `check-scope.lint: changed`.
+#[must_use]
+pub fn find_lint_refusal(argv: &[String]) -> Option<Refusal> {
+    invocations(argv, 0).iter().find_map(lint_call_refusal)
+}
+
 /// The `NX_SKIP_NX_CACHE=…` a call runs with: its own last assignment, else the inherited value; `None` when the cache stays on.
 fn skip_cache_env<Source: BuildHasher>(
     call: &Invocation,
@@ -471,6 +590,17 @@ pub fn find_refusal<Source: BuildHasher>(
 pub fn refusal_message(headline: &str, refusal: &Refusal) -> String {
     let target = refusal.target.as_deref().unwrap_or("<target>");
 
+    if refusal.rule == Rule::UnscopedLint {
+        return [
+            headline.to_owned(),
+            format!("  {}.", refusal.reason),
+            "CI runs the typed lint. Lint only the files the branch changed, without type information:"
+                .to_owned(),
+            "  overbridge check <repo> --changed --targets lint".to_owned(),
+        ]
+        .join("\n");
+    }
+
     if matches!(refusal.rule, Rule::CargoWorkspace | Rule::FullSuite) {
         return [
             headline.to_owned(),
@@ -498,6 +628,29 @@ pub fn refusal_message(headline: &str, refusal: &Refusal) -> String {
 
 #[cfg(test)]
 mod tests {
+    #[rstest::rstest]
+    #[case::dot(&["eslint", "."], true)]
+    #[case::bare(&["eslint", "--fix"], true)]
+    #[case::folder(&["eslint", "apps/portal"], true)]
+    #[case::glob(&["eslint", "src/**/*.ts"], true)]
+    #[case::one_dir_among_files(&["eslint", "a.ts", "src"], true)]
+    #[case::nx_short(&["nx", "lint", "portal"], true)]
+    #[case::nx_run(&["nx", "run", "portal:lint:ci"], true)]
+    #[case::nx_bare_task(&["nx", "portal:lint"], true)]
+    #[case::nx_many(&["pnpm", "nx", "run-many", "-t", "lint", "-p", "a"], true)]
+    #[case::nx_affected(&["nx", "affected", "-t", "lint", "--base=origin/main"], true)]
+    #[case::nx_affected_colon(&["nx", "affected:lint"], true)]
+    #[case::files(&["eslint", "--max-warnings", "0", "src/a.ts", "b.html"], false)]
+    #[case::version(&["eslint", "--version"], false)]
+    #[case::nx_build(&["nx", "run", "portal:build"], false)]
+    #[case::nx_test(&["nx", "affected", "-t", "test"], false)]
+    #[case::not_lint(&["cargo", "clippy"], false)]
+    fn a_whole_project_lint_is_found(#[case] words: &[&str], #[case] refused: bool) {
+        let words: Vec<String> = words.iter().map(|word| (*word).to_owned()).collect();
+
+        assert_eq!(find_lint_refusal(&words).is_some(), refused);
+    }
+
     use pretty_assertions::assert_eq;
 
     use super::*;

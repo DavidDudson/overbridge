@@ -768,6 +768,7 @@ check-kinds:
 - `--skip-nx-cache`, `NX_SKIP_NX_CACHE`
 - `cargo test`, `nextest` or `clippy` with `--workspace` or `--all` (use `-p`)
 - a `just` recipe named in `full-suite-recipes`
+- under `lint: changed`, a lint of whole projects: `eslint` without file paths, `nx lint`, `nx run <p>:lint`, `-t lint`
 
 A narrow `--include` names a file stem (`**/a.spec.ts`) or a literal folder two levels deep (`libs/app/**`). `check-scope` is root only (`defaults`, `owners`, `repos`):
 
@@ -777,7 +778,10 @@ defaults:
     mode: enforce      # enforce (default) | warn | off
     max-projects: 5
     full-suite-recipes: []
+    lint: project      # project (default) | changed; changed is the default from the next major release
 ```
+
+**Changed-only lint.** With `lint: changed`, `overbridge check <repo> --changed --targets lint` lints only the files the branch changed, each under its nearest flat ESLint config (ESLint 9 or later). Rules that need type information are off, unused disable directives are not reported and nothing is built; CI keeps the typed lint. A config that loads a built file of a library needs that library built first. Without Nx, it replaces `commands.lint` only when that command is a whole-project `eslint` or `nx` lint.
 
 **Warm cache.** The server builds each new default-branch commit of the repos named here, so a check on a branch that changes no library finds every library build in the shared nx cache:
 

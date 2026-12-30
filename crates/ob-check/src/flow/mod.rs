@@ -29,7 +29,9 @@ use ob_checkq::predict::{record_sample, system_load_percent};
 use ob_checkq::run::{
     Finished, Launch, Limits, kill_group, supervise, system_clock_ms, usage_report_path,
 };
-use ob_checkq::scope::{find_refusal, refusal_message};
+use ob_checkq::scope::{find_lint_refusal, find_refusal, refusal_message};
+
+use crate::changed::lint;
 use ob_checkq::ticket::{Ticket, file_name};
 use ob_checkq::timeout::{self, limit_for};
 use ob_checkq::watch::{KILL_GRACE_ENV, kill_grace_ms, timeout_refusal};
@@ -635,12 +637,18 @@ fn scope_check(
         .into_iter()
         .collect();
     let full_suite = strings(config.pointer("/checkScope/fullSuiteRecipes"));
+    let lint = || {
+        lint::changed_only(config, ob_proc::next_major())
+            .then(|| find_lint_refusal(argv))
+            .flatten()
+    };
     let Some(refusal) = find_refusal(
         argv,
         max,
         (!full_allowed).then_some(full_suite.as_slice()),
         &inherited,
-    ) else {
+    )
+    .or_else(lint) else {
         return Ok(());
     };
 

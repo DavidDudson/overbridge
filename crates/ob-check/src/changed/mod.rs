@@ -7,6 +7,7 @@
 //! scoped to the packages the changes reach. The goldens in `tests/changed/cases.json` are frozen.
 
 pub(crate) mod cargo;
+pub(crate) mod lint;
 pub(crate) mod summary;
 
 #[cfg(test)]
@@ -60,6 +61,17 @@ pub(crate) struct ChangedPlan {
     /// `check-scope.full-suite-recipes` under `enforce`: a Cargo target whose full command runs one is narrowed instead.
     pub(crate) full_suite: Vec<String>,
     pub(crate) per_package: bool,
+    /// `check-scope.lint: changed`: how the `lint` target runs; `None` runs it like any other target.
+    pub(crate) lint: Option<ChangedLint>,
+}
+
+/// The changed-files lint of one run.
+#[derive(Debug, Clone)]
+pub(crate) struct ChangedLint {
+    /// The written [`lint::SCRIPT`].
+    pub(crate) script: String,
+    /// `None` when git could not list the changes.
+    pub(crate) groups: Option<Vec<lint::LintGroup>>,
 }
 
 /// One queued check with its output captured.
@@ -734,8 +746,97 @@ fn commands_changed(plan: &ChangedPlan, deps: &dyn Deps) -> Summary {
     run_steps(&plan.repo, &plan.base, &planned, deps).summary
 }
 
+const LINT_TARGET: &str = "lint";
+
+/// One step per `ESLint` config the changed files sit under.
+fn lint_changed(plan: &ChangedPlan, lint: &ChangedLint, deps: &dyn Deps) -> i32 {
+    let Some(groups) = &lint.groups else {
+        say(
+            deps,
+            &format!(
+                "git could not list the changes since {}. Lint did not run",
+                plan.base
+            ),
+        );
+
+        return 1;
+    };
+
+    if groups.is_empty() {
+        say(
+            deps,
+            &format!(
+                "no file changed since {} is under an ESLint config. Skipped `{LINT_TARGET}`",
+                plan.base
+            ),
+        );
+
+        return 0;
+    }
+    let steps: Vec<Step> = groups
+        .iter()
+        .map(|group| {
+            let words: Vec<String> = ["node", &lint.script, &group.dir]
+                .into_iter()
+                .map(str::to_owned)
+                .chain(group.files.iter().cloned())
+                .collect();
+
+            Step {
+                project: group.dir.clone(),
+                target: LINT_TARGET.to_owned(),
+                command: shell_join(&words),
+                // the rerun is `--changed` again, not the long node command
+                kind: StepKind::FullTarget,
+            }
+        })
+        .collect();
+    let ran = run_steps(&plan.repo, &plan.base, &steps, deps);
+
+    if !ran.summary.text.is_empty() {
+        deps.log(&ran.summary.text);
+    }
+
+    ran.summary.exit_code
+}
+
+/// A failure beats a queued run, and a queued run beats a pass.
+const fn worst(first: i32, second: i32) -> i32 {
+    match (first, second) {
+        (0, other) => other,
+        (75, other) if other != 0 => other,
+        (kept, _) => kept,
+    }
+}
+
 /// Run everything the branch changed and print the summary. Returns the exit code: non-zero when anything failed or could not run.
 pub(crate) fn check_changed(plan: &ChangedPlan, deps: &dyn Deps) -> i32 {
+    let Some(lint) = plan
+        .lint
+        .as_ref()
+        .filter(|_| plan.targets.iter().any(|target| target == LINT_TARGET))
+    else {
+        return check_targets(plan, deps);
+    };
+    let linted = lint_changed(plan, lint, deps);
+    let rest = ChangedPlan {
+        targets: plan
+            .targets
+            .iter()
+            .filter(|target| *target != LINT_TARGET)
+            .cloned()
+            .collect(),
+        ..plan.clone()
+    };
+
+    if rest.targets.is_empty() {
+        return linted;
+    }
+
+    worst(linted, check_targets(&rest, deps))
+}
+
+fn check_targets(plan: &ChangedPlan, deps: &dyn Deps) -> i32 {
     let result = if plan.nx {
         nx_changed(plan, deps)
     } else {

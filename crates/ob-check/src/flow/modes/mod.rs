@@ -11,11 +11,15 @@ use ob_proto::history::CheckRunMode;
 use serde_json::Value;
 
 use ob_checkq::run::system_clock_ms;
+use ob_checkq::scope::find_lint_refusal;
+use ob_shellview::split_command;
 
 use super::{Exit, Sources, enforced_full_suite, refused, run_plain, stopped};
 use crate::args::{self, Mode, ModeRun, Parsed, Target};
 use crate::assertions::{Deps, GateMode, Settings, run_assertions};
-use crate::changed::{ChangedPlan, DEFAULT_TARGETS, cargo, check_changed, check_split};
+use crate::changed::{
+    ChangedLint, ChangedPlan, DEFAULT_TARGETS, cargo, check_changed, check_split, lint,
+};
 use crate::fails_on_base;
 use crate::flow_git::{git_in, run_bounded};
 use crate::graph::{GraphBuild, OrderOptions, Steps, graph_build};
@@ -334,6 +338,15 @@ fn changed_since(dir: &Path, base: &str) -> Option<Vec<String>> {
     )
 }
 
+fn write_lint_script(dir: &Path) -> Result<String, String> {
+    let path = dir.join("eslint-changed.mjs");
+
+    std::fs::write(&path, lint::SCRIPT)
+        .map_err(|fault| format!("cannot write {}: {fault}", path.display()))?;
+
+    Ok(path.to_string_lossy().into_owned())
+}
+
 /// The assertion gate first, then every changed project's checks and one summary.
 fn changed(env: &Env, args: &ModeRun, sources: Sources<'_>, log: &mut dyn FnMut(&str)) -> Exit {
     let target = args::locate(env, &args.at).and_then(|located| args::load(env, &located));
@@ -371,9 +384,30 @@ fn changed(env: &Env, args: &ModeRun, sources: Sources<'_>, log: &mut dyn FnMut(
     } else {
         BTreeMap::new()
     };
-    let changed = (!cargo.is_empty())
+    let commands = string_map(&target.config, "/commands");
+    // without Nx, only a `commands.lint` the scope rule would refuse is replaced, so another linter stays
+    let lints_changed = lint::changed_only(&target.config, ob_proc::next_major())
+        && (nx
+            || commands
+                .get("lint")
+                .and_then(|command| split_command(command).ok())
+                .is_some_and(|segments| {
+                    segments
+                        .iter()
+                        .any(|words| find_lint_refusal(words).is_some())
+                }));
+    let changed = (!cargo.is_empty() || lints_changed)
         .then(|| changed_since(&target.dir, &base))
         .flatten();
+    let lint = match lints_changed.then(|| write_lint_script(&dir)).transpose() {
+        Ok(script) => script.map(|script| ChangedLint {
+            script,
+            groups: changed
+                .as_deref()
+                .map(|files| lint::group(files, &|path| target.dir.join(path).is_file())),
+        }),
+        Err(fault) => return refused(log, &fault),
+    };
     let plan = ChangedPlan {
         repo: target.repo.clone(),
         base,
@@ -384,7 +418,7 @@ fn changed(env: &Env, args: &ModeRun, sources: Sources<'_>, log: &mut dyn FnMut(
                 .collect()
         }),
         nx,
-        commands: string_map(&target.config, "/commands"),
+        commands,
         split: target
             .config
             .pointer("/checkChanged/split")
@@ -395,6 +429,7 @@ fn changed(env: &Env, args: &ModeRun, sources: Sources<'_>, log: &mut dyn FnMut(
         reach: reach_of(&target.config),
         full_suite: enforced_full_suite(&target.config),
         per_package: splits_packages(&target.config),
+        lint,
     };
     let runner = Runner {
         env,
