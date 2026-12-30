@@ -1,4 +1,4 @@
-//! What an `agent-rules` entry matches an item on: its priority, labels and the items above it.
+//! What a config rule matches an item on: its priority, labels, fields and the items above it.
 
 use std::collections::BTreeMap;
 
@@ -11,7 +11,7 @@ use super::{Kind, Provider, Refusal, is_digits};
 /// How many items above one are climbed at most: a guard against a runaway chain, well above any real hierarchy.
 const MAX_ANCESTORS: usize = 10;
 
-/// What is known about an item for `agent-rules`.
+/// What is known about an item for rule matching.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ItemFacts {
     /// The item's priority name, empty for a tracker or an item that has none.
@@ -21,6 +21,8 @@ pub struct ItemFacts {
     pub ancestors: Vec<String>,
     /// The item's other fields by lowercased name, each with its values: a Jira field key, or a GitHub issue field, `type` or `milestone`.
     pub fields: BTreeMap<String, Vec<String>>,
+    /// Whether every read behind these facts answered; a failed field or parent read leaves them partial.
+    pub complete: bool,
 }
 
 /// The words a field's value holds: itself, its `name`, `value` or `displayName`, or those of each entry of a list.
@@ -52,20 +54,24 @@ fn issue_fields(
     provider: &Provider<'_>,
     path: &str,
     issue: &Value,
-) -> BTreeMap<String, Vec<String>> {
+) -> (BTreeMap<String, Vec<String>>, bool) {
     let has_values = issue
         .get("issue_field_values")
         .and_then(Value::as_array)
         .is_some_and(|values| !values.is_empty());
-    let listed: Vec<Value> = has_values
-        .then(|| {
-            provider
-                .cli
-                .run("gh", &["api", &format!("{path}/issue-field-values")])
-        })
-        .filter(|said| said.ok)
-        .and_then(|said| serde_json::from_str(&said.stdout).ok())
-        .unwrap_or_default();
+    let read: Option<Vec<Value>> = if has_values {
+        let said = provider
+            .cli
+            .run("gh", &["api", &format!("{path}/issue-field-values")]);
+
+        said.ok
+            .then(|| serde_json::from_str(&said.stdout).ok())
+            .flatten()
+    } else {
+        Some(Vec::new())
+    };
+    let complete = read.is_some();
+    let listed = read.unwrap_or_default();
     let own = listed.iter().filter_map(|field| {
         let name = field.get("issue_field_name")?.as_str()?;
         let value = ["multi_select_options", "single_select_option", "value"]
@@ -78,7 +84,7 @@ fn issue_fields(
         .into_iter()
         .filter_map(|key| Some((key, issue.get(key)?)));
 
-    named(builtin.chain(own))
+    (named(builtin.chain(own)), complete)
 }
 
 /// The `owner/repo` and number a GitHub issue API URL ends in.
@@ -137,44 +143,48 @@ fn issue_facts(provider: &Provider<'_>, id: &str) -> Result<Option<ItemFacts>, R
         .collect();
     let own = format!("{repo}#{number}").to_lowercase();
 
-    let fields = issue_fields(provider, &format!("repos/{repo}/issues/{number}"), &issue);
+    let (fields, all_fields) =
+        issue_fields(provider, &format!("repos/{repo}/issues/{number}"), &issue);
+    let (ancestors, all_above) = issue_ancestors(provider, &issue, &[own]);
 
     Ok(Some(ItemFacts {
         fields,
         priority: String::new(),
         labels,
-        ancestors: issue_ancestors(provider, &issue, &[own]),
+        ancestors,
+        complete: all_fields && all_above,
     }))
 }
 
 /// The `owner/repo#n` ids of the issues above `issue`, nearest first, lowercased; `seen` starts with the item itself.
-fn issue_ancestors(provider: &Provider<'_>, issue: &Value, seen: &[String]) -> Vec<String> {
+fn issue_ancestors(provider: &Provider<'_>, issue: &Value, seen: &[String]) -> (Vec<String>, bool) {
     let Some((owner_repo, number)) = issue
         .get("parent_issue_url")
         .and_then(Value::as_str)
         .and_then(issue_api_target)
     else {
-        return Vec::new();
+        return (Vec::new(), true);
     };
 
     if seen.len() > MAX_ANCESTORS {
-        return Vec::new();
+        return (Vec::new(), true);
     }
     let parent_id = format!("{owner_repo}#{number}").to_lowercase();
 
     if seen.contains(&parent_id) {
-        return Vec::new();
+        return (Vec::new(), true);
     }
     let mut above = vec![parent_id.clone()];
+    let Some(parent) = rest_issue(provider, &format!("repos/{owner_repo}/issues/{number}")) else {
+        return (above, false);
+    };
+    let mut path = seen.to_vec();
 
-    if let Some(parent) = rest_issue(provider, &format!("repos/{owner_repo}/issues/{number}")) {
-        let mut path = seen.to_vec();
+    path.push(parent_id);
+    let (higher, complete) = issue_ancestors(provider, &parent, &path);
+    above.extend(higher);
 
-        path.push(parent_id);
-        above.extend(issue_ancestors(provider, &parent, &path));
-    }
-
-    above
+    (above, complete)
 }
 
 fn ticket_facts(provider: &Provider<'_>, id: &str) -> Option<ItemFacts> {
@@ -201,11 +211,14 @@ fn ticket_facts(provider: &Provider<'_>, id: &str) -> Option<ItemFacts> {
             .map(|(name, value)| (name.as_str(), value)),
     );
 
+    let (ancestors, complete) = ticket_ancestors(provider, text("/fields/parent/key"), &[key]);
+
     Some(ItemFacts {
         fields,
         priority: text("/fields/priority/name").unwrap_or_default(),
         labels,
-        ancestors: ticket_ancestors(provider, text("/fields/parent/key"), &[key]),
+        ancestors,
+        complete,
     })
 }
 
@@ -214,12 +227,13 @@ fn ticket_ancestors(
     provider: &Provider<'_>,
     parent: Option<String>,
     seen: &[String],
-) -> Vec<String> {
+) -> (Vec<String>, bool) {
     let Some(key) = parent.filter(|found| !seen.contains(found) && seen.len() <= MAX_ANCESTORS)
     else {
-        return Vec::new();
+        return (Vec::new(), true);
     };
-    let above = provider.ticket(&key).and_then(|raw| {
+    let read = provider.ticket(&key);
+    let above = read.as_ref().and_then(|raw| {
         raw.pointer("/fields/parent/key")
             .and_then(Value::as_str)
             .map(str::to_owned)
@@ -229,7 +243,8 @@ fn ticket_ancestors(
     path.push(key.clone());
     let mut found = vec![key];
 
-    found.extend(ticket_ancestors(provider, above, &path));
+    let (higher, complete) = ticket_ancestors(provider, above, &path);
+    found.extend(higher);
 
-    found
+    (found, complete && read.is_some())
 }

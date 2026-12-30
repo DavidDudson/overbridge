@@ -320,6 +320,7 @@ mod tests {
         let words = |list: &[&str]| list.iter().map(|word| (*word).to_owned()).collect();
 
         ItemFacts {
+            complete: true,
             fields: std::collections::BTreeMap::new(),
             priority: priority.to_owned(),
             labels: words(labels),

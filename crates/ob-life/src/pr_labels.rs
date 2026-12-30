@@ -4,6 +4,7 @@
 //! Nothing here fails the command.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::convert::Infallible;
 use std::path::Path;
 
 use serde_json::{Map, Value, json};
@@ -22,10 +23,10 @@ use crate::hosted::SessionApi as _;
 use crate::pr_record::{Found, asked};
 use crate::start::{GIT_LIMIT, committed_config, project_management};
 use crate::start_agent::{any_of, criteria_match};
-use crate::state::{with_state, workspace};
+use ob_fs::{LockPolicy, SystemPace, read_json, update_json};
 
-/// The workspace state key: per repo, the PR numbers already judged.
-const JUDGED: &str = "labelled";
+/// Per repo, the PR numbers already judged; outside workspace state, so it outlives a removed workspace.
+const JUDGED: &str = "pr-labels.json";
 
 #[derive(Debug, Default, PartialEq, Eq)]
 struct LabelRule {
@@ -104,7 +105,7 @@ fn layers(root: &Path, item: &Found) -> BTreeMap<u64, String> {
         .collect()
 }
 
-fn item_names<Out>(
+fn item_names<Out: Default>(
     ctx: &Ctx<'_>,
     repo: &str,
     read: impl FnOnce(&ItemNames<'_>) -> Result<Out, String>,
@@ -117,7 +118,9 @@ fn item_names<Out>(
     let default =
         default_branch(&ctx.env.root, &spec, GIT_LIMIT).map_err(|fault| fault.to_string())?;
     let config = committed_config(ctx, &spec, &default).map_err(why)?;
-    let block = project_management(&config, (repo, &default)).map_err(why)?;
+    let Ok(block) = project_management(&config, (repo, &default)) else {
+        return Ok(Out::default());
+    };
     let bare = bare_path(&ctx.env.root, repo);
     let path = (ctx.var)("PATH");
     let names = ItemNames::new(block, &bare, path.as_deref()).map_err(String::from)?;
@@ -141,6 +144,7 @@ fn earned_by(
         names
             .facts(&id)
             .map_err(String::from)?
+            .filter(|facts| facts.complete)
             .map(|facts| earned(rules, &facts))
             .ok_or_else(|| format!("cannot read {id} from {}", names.tracker()))
     })
@@ -220,11 +224,9 @@ fn add_labels(
     Ok(missing)
 }
 
-/// The PR numbers of `repo` already judged in workspace state.
-fn judged(state: &Map<String, Value>, repo: &str) -> BTreeSet<u64> {
-    state
-        .get(JUDGED)
-        .and_then(|all| all.get(repo))
+/// The PR numbers of `repo` already judged, read from the `JUDGED` file.
+fn judged(all: &Map<String, Value>, repo: &str) -> BTreeSet<u64> {
+    all.get(repo)
         .and_then(Value::as_array)
         .into_iter()
         .flatten()
@@ -252,7 +254,7 @@ fn judge(
         Ok(added) => format!("PR #{pr}: pr-label-rules added {}", added.join(", ")),
         Err(why) => format!("overbridge: PR #{pr} not labelled: {why}. Run `overbridge pr {repo}`"),
     };
-    drop(writeln!(ctx.err, "{line}"));
+    drop(writeln!(ctx.out, "{line}"));
 
     outcome.is_ok()
 }
@@ -274,14 +276,16 @@ pub(crate) fn apply(ctx: &mut Ctx<'_>, ws: &str, found: &[Found]) {
     if rules.is_empty() {
         return;
     }
+    let meta = ctx.env.meta();
+    let file = meta.join(JUDGED);
+
     for item in found {
         let tree = worktree_path(&ctx.env.root, ws, &item.repo);
         let prs = layers(&ctx.env.root, item);
-        let Ok(before) = with_state(ctx, |_ctx, state| {
-            Ok(judged(workspace(state, ws)?, &item.repo))
-        }) else {
-            continue;
-        };
+        let before = judged(
+            &read_json(&file).unwrap_or_default().unwrap_or_default(),
+            &item.repo,
+        );
         let done: Vec<u64> = prs
             .iter()
             .filter(|(pr, _branch)| !before.contains(pr))
@@ -293,28 +297,27 @@ pub(crate) fn apply(ctx: &mut Ctx<'_>, ws: &str, found: &[Found]) {
         if done.is_empty() {
             continue;
         }
-        let kept = with_state(ctx, |_ctx, state| {
-            let entry = workspace(state, ws)?;
-            let all: BTreeSet<u64> = judged(entry, &item.repo)
-                .into_iter()
-                .chain(done.iter().copied())
-                .collect();
+        let kept = update_json(
+            &file,
+            (&meta.join("pr-labels.lock"), LockPolicy::default()),
+            &SystemPace,
+            Map::new,
+            |all: &mut Map<String, Value>| {
+                let numbers: BTreeSet<u64> = judged(all, &item.repo)
+                    .into_iter()
+                    .chain(done.iter().copied())
+                    .collect();
+                all.insert(item.repo.clone(), json!(numbers));
 
-            if let Some(repos) = entry
-                .entry(JUDGED)
-                .or_insert_with(|| json!({}))
-                .as_object_mut()
-            {
-                repos.insert(item.repo.clone(), json!(all));
-            }
-
-            Ok(())
-        });
+                Ok::<(), Infallible>(())
+            },
+        );
 
         if kept.is_err() {
             drop(writeln!(
                 ctx.err,
-                "overbridge: the labelled PRs of {ws} were not recorded"
+                "overbridge: the labelled PRs of {} were not recorded",
+                item.repo
             ));
         }
     }
@@ -333,6 +336,7 @@ mod tests {
             labels: vec!["bug".to_owned()],
             ancestors: vec!["ENG-1".to_owned()],
             fields: BTreeMap::from([("team".to_owned(), vec!["Payments".to_owned()])]),
+            complete: true,
         }
     }
 

@@ -57934,9 +57934,9 @@
   {
     "name": "pr-label-rules bad",
     "kind": "root",
-    "yaml": "pr-label-rules:\n  - { labels: [x], parent: ['#4'] }\n  - { add: [a], fields: x }\n  - y\n",
+    "yaml": "pr-label-rules:\n  - { labels: [x], parent: ['#4'] }\n  - { add: [a], fields: x }\n  - y\n  - { add: [a], fields: { Team: [] } }\n",
     "expect": {
-      "err": "config.yml:\n  pr-label-rules[0].parent[0]: \"#4\" names no repo. The rules apply to every repo, so write a GitHub issue as owner/repo#4\n  pr-label-rules[0].add: name at least one label to add\n  pr-label-rules[1].fields: expected a mapping of field name to a list of values\n  pr-label-rules[1]: set at least one of labels, priority, parent, fields\n  pr-label-rules[2]: expected a mapping with add and at least one of labels, priority, parent, fields"
+      "err": "config.yml:\n  pr-label-rules[0].parent[0]: \"#4\" names no repo. The rules apply to every repo, so write a GitHub issue as owner/repo#4\n  pr-label-rules[0].add: name at least one label to add\n  pr-label-rules[1].fields: expected a mapping of field name to a list of values\n  pr-label-rules[1]: set at least one of labels, priority, parent, fields\n  pr-label-rules[2]: expected a mapping with add and at least one of labels, priority, parent, fields\n  pr-label-rules[3].fields.Team: name at least one value"
     }
   }
 ]

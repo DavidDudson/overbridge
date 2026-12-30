@@ -236,8 +236,8 @@ fn a_review_workspace_writes_no_body() -> Res<()> {
     Ok(())
 }
 
-/// Run `pr` twice on a stack whose layers name issues 5 (`docs`), 7 (`bug`) and none, with `author`'s open PRs; the last
-/// run's words of the first, and the writes both made.
+/// Run `pr` twice on a stack with layers for issues 5 (`docs`), 7 (`bug`) and none, with `author`'s open PRs.
+/// The stdout of the first run, and the writes of both.
 fn labelled(author: &str) -> Res<(String, String)> {
     let world = world("start")?;
     let sandbox = tempfile::tempdir()?;
@@ -246,6 +246,7 @@ fn labelled(author: &str) -> Res<(String, String)> {
         {"branch": "5-docs", "pullRequest": {"number": 5}},
         {"branch": "chore/none", "pullRequest": {"number": 9}},
         {"branch": "7-bug", "pullRequest": {"number": 7}},
+        {"branch": "8-unread", "pullRequest": {"number": 8}},
     ]}]});
     let spec = serde_json::json!({
         "state": {"version": 1, "workspaces": {"w1": {"repos": {"app": {"branch": "7-bug"}}}}},
@@ -266,8 +267,9 @@ fn labelled(author: &str) -> Res<(String, String)> {
     exe::write(
         &bin.join("gh"),
         format!(
-            "#!/bin/sh\ncase \"$*\" in\n  'pr view 7-bug --json number') echo '{{\"number\":7}}';;\n  'api repos/o/r/issues/5') {};;\n  'api repos/o/r/issues/5/issue-field-values') echo '[{{\"issue_field_name\":\"Team\",\"single_select_option\":{{\"name\":\"Payments\"}}}}]';;\n  'api repos/o/r/issues/7') {};;\n  'api user --jq .login') echo me;;\n  'api repos/{{owner}}/{{repo}}/pulls/'*' --jq {{author'*) echo '{{\"author\":\"{author}\",\"state\":\"open\",\"labels\":[\"keep\"]}}';;\n  'api -X POST '*) shift 3; echo \"$*\" >> '{}';;\n  *) exit 1;;\nesac\n",
+            "#!/bin/sh\ncase \"$*\" in\n  'pr view 7-bug --json number') echo '{{\"number\":7}}';;\n  'api repos/o/r/issues/5') {};;\n  'api repos/o/r/issues/5/issue-field-values') echo '[{{\"issue_field_name\":\"Team\",\"single_select_option\":{{\"name\":\"Payments\"}}}}]';;\n  'api repos/o/r/issues/7') {};;\n  'api repos/o/r/issues/7/issue-field-values') echo '[]';;\n  'api repos/o/r/issues/8') {};;\n  'api user --jq .login') echo me;;\n  'api repos/{{owner}}/{{repo}}/pulls/'*' --jq {{author'*) echo '{{\"author\":\"{author}\",\"state\":\"open\",\"labels\":[\"keep\"]}}';;\n  'api -X POST '*) shift 3; echo \"$*\" >> '{}';;\n  *) exit 1;;\nesac\n",
             issue("docs"),
+            issue("bug"),
             issue("bug"),
             sent.display()
         ),
@@ -281,20 +283,20 @@ fn labelled(author: &str) -> Res<(String, String)> {
     let ran = drive(&world, None, &words, &[("PATH", path.as_str())])?;
     drive(&world, None, &words, &[("PATH", path.as_str())])?;
 
-    Ok((ran.err, std::fs::read_to_string(sent)?))
+    Ok((ran.out, std::fs::read_to_string(sent)?))
 }
 
 #[test]
 fn each_layer_gets_the_labels_its_own_item_earns_once() -> Res<()> {
-    let (err, sent) = labelled("me")?;
+    let (out, sent) = labelled("me")?;
 
     assert_eq!(
         sent,
         "repos/{owner}/{repo}/issues/5/labels -f labels[]=writing -f labels[]=pay\nrepos/{owner}/{repo}/issues/7/labels -f labels[]=triage\n"
     );
     assert_eq!(
-        err,
-        "w1/app 7-bug: PR #7\nPR #5: pr-label-rules added writing, pay\nPR #7: pr-label-rules added triage"
+        out,
+        "PR #5: pr-label-rules added writing, pay\nPR #7: pr-label-rules added triage\noverbridge: PR #8 not labelled: cannot read 8 from github. Run `overbridge pr app`"
     );
 
     Ok(())
@@ -302,7 +304,7 @@ fn each_layer_gets_the_labels_its_own_item_earns_once() -> Res<()> {
 
 #[test]
 fn another_users_pr_is_not_labelled() -> Res<()> {
-    let (_err, sent) = labelled("someone")?;
+    let (_out, sent) = labelled("someone")?;
 
     assert_eq!(sent, "");
 

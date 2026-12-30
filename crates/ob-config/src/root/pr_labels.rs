@@ -26,6 +26,10 @@ fn parse_fields(pred: &mut Problems, entry: &Obj, at: &str) -> Map<String, Value
         .filter_map(|name| {
             let values = pred.string_list(fields, name, &here)?;
 
+            if values.is_empty() {
+                pred.add(&format!("{here}.{name}"), "name at least one value");
+            }
+
             Some((name.clone(), json!(values)))
         })
         .collect()
