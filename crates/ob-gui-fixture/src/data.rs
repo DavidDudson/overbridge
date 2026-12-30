@@ -930,7 +930,9 @@ fn serve_key_changes(views: &Views, table: &mut Table) {
         {"repo": "app", "file": "src/planner/retry.rs", "lines": [20, 21], "why": "The wait now follows Retry-After"},
         {"repo": "app", "file": "src/planner/retry.rs", "lines": [22, 22], "why": "Jitter runs after the capped wait"},
     ]);
-    let diff = reply(&json!({"repos": [{"repo": "app", "diff": DIFF_PATCH, "notes": item_notes()}], "risks": risks}));
+    let diff = reply(
+        &json!({"repos": [{"repo": "app", "diff": DIFF_PATCH, "notes": item_notes()}], "risks": risks}),
+    );
     for item in rows(&views.sidebar, "workspaces") {
         if let Some(ws) = item.get("ws").and_then(Value::as_str) {
             table.insert(format!("/view/diff/{ws}"), diff.clone());
