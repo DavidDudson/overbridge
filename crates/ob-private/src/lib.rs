@@ -5,6 +5,7 @@ pub mod config;
 pub mod gate;
 pub mod gh_args;
 pub mod matcher;
+pub mod push;
 pub mod terms;
 pub mod visibility;
 

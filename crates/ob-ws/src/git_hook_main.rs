@@ -1,7 +1,7 @@
 use std::cell::Cell;
 use std::io::Write as _;
 use std::path::{Component, Path};
-use std::process::Command;
+use std::process::{Command, Stdio};
 use std::time::Duration;
 
 use ob_config::{load_config_file, load_root_layers};
@@ -75,18 +75,44 @@ impl GitHookHost for Process {
         Some((skip, run))
     }
 
-    fn run(&self, cmd: &[String], cwd: &Path, env: &Env) -> i32 {
+    fn screen_push(
+        &self,
+        env: &Env,
+        top: &Path,
+        remote: [&str; 2],
+        refs: &str,
+    ) -> Result<(), String> {
+        let [name, url] = remote;
+        let config = load_root_layers(&self.root.join("config.yml"))
+            .map(|layers| layers.to_json().clone())
+            .map_err(|error| error.to_string());
+
+        ob_private::gate::here(&self.root, config, |gate| {
+            ob_private::push::check(gate, name, url, refs, &|args| self.git(env, top, args))
+        })
+        .map_err(|refused| refused.to_string())
+    }
+
+    fn run(&self, cmd: &[String], cwd: &Path, env: &Env, stdin: Option<&str>) -> i32 {
         let Some((program, args)) = cmd.split_first() else {
             return 1;
         };
 
-        Command::new(program)
-            .args(args)
-            .current_dir(cwd)
-            .env_clear()
-            .envs(env)
-            .status()
-            .map_or(1, |status| status.code().unwrap_or(1))
+        let mut command = Command::new(program);
+        command.args(args).current_dir(cwd).env_clear().envs(env);
+        let status = match stdin {
+            None => command.status(),
+            Some(text) => command.stdin(Stdio::piped()).spawn().and_then(|mut child| {
+                if let Some(mut pipe) = child.stdin.take() {
+                    // a hook that does not read its input closes the pipe early
+                    pipe.write_all(text.as_bytes()).unwrap_or_default();
+                }
+
+                child.wait()
+            }),
+        };
+
+        status.map_or(1, |status| status.code().unwrap_or(1))
     }
 
     fn say(&self, line: &str) {
@@ -116,11 +142,16 @@ fn repo_of(root: &Path, dir: &Path) -> Option<String> {
 /// Returns the exit code git sees. `root` is the workspaces root, `own` the command that runs overbridge.
 #[must_use]
 pub fn git_hook_main(args: &[String], root: std::path::PathBuf, own: Vec<String>) -> i32 {
+    let in_workspace = std::env::var("OVERBRIDGE_NAME").is_ok_and(|name| !name.is_empty());
+    let screened =
+        in_workspace && args.get(2).is_some_and(|hook| hook == "pre-push") && ob_proc::next_major();
     let site = GitHookSite {
         env: std::env::vars().collect(),
         cwd: std::env::current_dir().unwrap_or_default(),
-        in_workspace: std::env::var("OVERBRIDGE_NAME").is_ok_and(|name| !name.is_empty()),
+        in_workspace,
         own,
+        // an unreadable stdin screens as no refs, which git never sends for a push that moves something
+        pushed: screened.then(|| std::io::read_to_string(std::io::stdin()).unwrap_or_default()),
     };
 
     let process = Process::new(root, GIT_LIMIT);

@@ -84,10 +84,15 @@ impl Cache {
 #[must_use]
 pub fn ask_github(slug: &str) -> Option<Visibility> {
     let path = format!("repos/{slug}");
-    let args = ["api", path.as_str(), "--jq", ".visibility"];
-    let done = ob_spawn::capture(Command::new("gh").args(args), LIMIT).ok()?;
 
-    ob_meter::gh::spawned("gh", &args, done.success, &done.stderr);
+    ask("gh", &["api", path.as_str(), "--jq", ".visibility"])
+}
+
+/// Runs `program` itself: `ob-gh`'s runner brings an HTTP stack the hooks must not link.
+fn ask(program: &str, args: &[&str]) -> Option<Visibility> {
+    let done = ob_spawn::capture(Command::new(program).args(args), LIMIT).ok()?;
+
+    ob_meter::gh::spawned(program, args, done.success, &done.stderr);
 
     parse(done.success, &done.stdout)
 }

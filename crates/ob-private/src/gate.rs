@@ -74,7 +74,7 @@ pub enum Refusal {
 pub struct Named {
     pub field: String,
     pub matched: String,
-    /// What `overbridge private allow` takes.
+    /// What `private.allow` takes to let it through.
     pub id: String,
 }
 
@@ -87,7 +87,7 @@ impl core::fmt::Display for Refusal {
             ),
             Self::Binary(file, id) => write!(
                 f,
-                "{REFUSED}: {file} cannot be scanned as text (finding {id}). A person who has looked at it can let it through: `overbridge private allow {id}` in a terminal."
+                "{REFUSED}: {file} cannot be scanned as text (finding {id}). A person who has looked at it can let it through by adding `{id}` to `private.allow` in the root config.yml."
             ),
             Self::Config(why) => write!(f, "the `private:` config cannot be read: {why}"),
             Self::Found(found) => {
@@ -100,7 +100,7 @@ impl core::fmt::Display for Refusal {
                     )?;
                 }
                 f.write_str(
-                    "\nRemove it. Only a person can let a finding through: `overbridge private allow <finding>` in a terminal.",
+                    "\nRemove it. Only a person can let a finding through, by adding its id to `private.allow` in the root config.yml.",
                 )
             }
         }
@@ -112,7 +112,17 @@ impl core::error::Error for Refusal {}
 /// How a refusal for private content opens, so a record can name the reason without its text.
 pub const REFUSED: &str = "refused: private information";
 
-/// Where the cache and the allowed findings live.
+/// What a record of a refusal may keep: never the text that matched.
+#[must_use]
+pub fn recorded(reason: &str) -> &str {
+    if reason.starts_with(REFUSED) {
+        REFUSED
+    } else {
+        reason
+    }
+}
+
+/// Where the visibility cache lives.
 #[must_use]
 pub fn state_dir(root: &Path) -> PathBuf {
     root.join(".overbridge").join("private")
@@ -157,21 +167,6 @@ fn registered(root: &Path) -> Vec<(String, String)> {
         .collect()
 }
 
-/// Lets one finding through from now on. Only a person's command calls it.
-///
-/// # Errors
-/// The file could not be written.
-pub fn allow(root: &Path, id: &str) -> std::io::Result<()> {
-    let dir = state_dir(root);
-    let file = dir.join("allowed");
-    let mut text = std::fs::read_to_string(&file).unwrap_or_default();
-
-    text.push_str(id.trim());
-    text.push('\n');
-    std::fs::create_dir_all(&dir)?;
-    std::fs::write(file, text)
-}
-
 /// Stable for one target and term; says nothing about the term.
 fn finding_id(target: &str, matched: &str) -> String {
     let mut hash = Sha256::new();
@@ -199,7 +194,7 @@ impl Gate<'_> {
 
         let terms = self.terms(target, &mut cache)?;
         let target = target.unwrap_or_default();
-        let allowed = std::fs::read_to_string(dir.join("allowed")).unwrap_or_default();
+        let allowed = self.section()?.allow;
         let found: Vec<Named> = fields
             .iter()
             .flat_map(|&(field, text)| {
@@ -209,7 +204,7 @@ impl Gate<'_> {
                     matched: finding.matched,
                 })
             })
-            .filter(|named| !allowed.lines().any(|line| line == named.id))
+            .filter(|named| !allowed.contains(&named.id))
             .collect();
 
         if found.is_empty() {
@@ -227,11 +222,7 @@ impl Gate<'_> {
         let Some(write) = gh_args::write(args) else {
             return Ok(());
         };
-        let targets: Vec<Option<String>> = match write.repo {
-            Some(slug) => vec![Some(slug)],
-            None if write.from_folder => remotes(dir),
-            None => vec![None],
-        };
+        let targets = Self::targets(write.repo, write.from_folder, dir);
         let texts: Vec<(String, Option<String>)> = write
             .fields
             .into_iter()
@@ -268,6 +259,55 @@ impl Gate<'_> {
         Ok(())
     }
 
+    /// [`Gate::check_gh`] for a command a shell has yet to run: its heredocs are scanned, and a value the shell
+    /// fills in is unreadable unless a heredoc holds it.
+    ///
+    /// # Errors
+    /// As [`Gate::check_gh`].
+    pub fn check_shell(
+        &self,
+        args: &[&str],
+        dir: &Path,
+        heredocs: &[String],
+    ) -> Result<(), Refusal> {
+        let stdin = match heredocs {
+            [only] => Some(only.as_str()),
+            _ => None,
+        };
+        self.check_gh(args, dir, stdin)?;
+        let Some(write) = gh_args::write(args) else {
+            return Ok(());
+        };
+        let filled = write.fields.iter().find(|(_, source)| {
+            matches!(source, Source::Text(text) if text.starts_with('$') || text.contains("$("))
+        });
+        let docs: Vec<(&str, &str)> = heredocs
+            .iter()
+            .map(|doc| ("heredoc", doc.as_str()))
+            .collect();
+
+        for target in Self::targets(write.repo.clone(), write.from_folder, dir) {
+            let target = target.as_deref();
+            if let Some((field, _)) = filled
+                && docs.is_empty()
+                && !self.is_private(target)
+            {
+                return Err(Refusal::Unreadable(field.clone()));
+            }
+            self.check(target, &docs)?;
+        }
+
+        Ok(())
+    }
+
+    fn targets(named: Option<String>, from_folder: bool, dir: &Path) -> Vec<Option<String>> {
+        match named {
+            Some(slug) => vec![Some(slug)],
+            None if from_folder => remotes(dir),
+            None => vec![None],
+        }
+    }
+
     /// Whether `file` may be uploaded to `target`: text is scanned, anything else needs a person's leave.
     ///
     /// # Errors
@@ -287,9 +327,8 @@ impl Gate<'_> {
         }
         let digest = ob_fs::hex(&Sha256::digest(&bytes));
         let id = finding_id(target.unwrap_or_default(), &digest);
-        let allowed = std::fs::read_to_string(state_dir(self.root).join("allowed"));
 
-        if allowed.unwrap_or_default().lines().any(|line| line == id) {
+        if self.section()?.allow.contains(&id) {
             Ok(())
         } else {
             Err(Refusal::Binary(name.into_owned(), id))
@@ -304,9 +343,12 @@ impl Gate<'_> {
         target.is_some_and(|slug| cache.of(slug, self.lookup) == Some(Visibility::Private))
     }
 
+    fn section(&self) -> Result<PrivateSection, Refusal> {
+        PrivateSection::load(self.config).map_err(|error| Refusal::Config(error.to_string()))
+    }
+
     fn terms(&self, target: Option<&str>, cache: &mut Cache) -> Result<Terms, Refusal> {
-        let section = PrivateSection::load(self.config)
-            .map_err(|error| Refusal::Config(error.to_string()))?;
+        let section = self.section()?;
         let repos: Vec<Registered> = registered(self.root)
             .into_iter()
             .map(|(name, url)| {

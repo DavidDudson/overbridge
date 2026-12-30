@@ -4,7 +4,7 @@
 
 use std::time::UNIX_EPOCH;
 
-use ob_private::{Gate, Refusal, Visibility, gate};
+use ob_private::{Gate, Refusal, Visibility};
 use pretty_assertions::assert_eq;
 use rstest::rstest;
 use serde_json::json;
@@ -65,20 +65,21 @@ fn refuses_private_words_bound_for_a_public_repo(
 #[test]
 fn an_allowed_finding_passes() {
     let dir = workspace();
-    let config = json!({});
-    let gate = Gate {
-        root: dir.path(),
-        config: &config,
-        home: None,
-        user: None,
-        now: UNIX_EPOCH,
-        lookup: &github,
+    let check = |config: &serde_json::Value| {
+        Gate {
+            root: dir.path(),
+            config,
+            home: None,
+            user: None,
+            now: UNIX_EPOCH,
+            lookup: &github,
+        }
+        .check(Some("jdoe/tool"), &[("title", "vault")])
     };
-    let Err(Refusal::Found(found)) = gate.check(Some("jdoe/tool"), &[("title", "vault")]) else {
+    let Err(Refusal::Found(found)) = check(&json!({})) else {
         panic!("not refused");
     };
+    let id = &found.first().unwrap().id;
 
-    gate::allow(dir.path(), &found.first().unwrap().id).unwrap();
-
-    assert_eq!(gate.check(Some("jdoe/tool"), &[("title", "vault")]), Ok(()));
+    assert_eq!(check(&json!({"private": {"allow": [id]}})), Ok(()));
 }

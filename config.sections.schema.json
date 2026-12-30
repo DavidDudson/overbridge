@@ -1591,6 +1591,40 @@
       },
       "x-reload": "hot",
       "x-scope": "root"
+    },
+    "private": {
+      "additionalProperties": false,
+      "title": "PrivateSection",
+      "description": "The `private:` section: what else must stay out of public repos. Root-only, since `allow` loosens the check.",
+      "type": "object",
+      "properties": {
+        "terms": {
+          "description": "More words or phrases to refuse, matched whole and ignoring case.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": []
+        },
+        "patterns": {
+          "description": "More regular expressions to refuse, ignoring case.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": []
+        },
+        "allow": {
+          "description": "Derived or listed terms that are fine to publish, such as an owner name that is also an ordinary word, and the\nids of findings a person has let through.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": []
+        }
+      },
+      "x-reload": "hot",
+      "x-scope": "root"
     }
   }
 }

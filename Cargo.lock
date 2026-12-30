@@ -5542,6 +5542,7 @@ version = "0.1.0-dev"
 dependencies = [
  "ob-config",
  "ob-fs",
+ "ob-private",
  "ob-proc",
  "ob-proto",
  "ob-shellview",
@@ -6704,6 +6705,8 @@ dependencies = [
  "ob-config",
  "ob-fs",
  "ob-git",
+ "ob-private",
+ "ob-proc",
  "ob-proto",
  "ob-shellview",
  "ob-spawn",

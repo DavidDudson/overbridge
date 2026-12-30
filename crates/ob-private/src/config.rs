@@ -12,7 +12,8 @@ pub struct PrivateSection {
     pub terms: Vec<String>,
     /// More regular expressions to refuse, ignoring case.
     pub patterns: Vec<String>,
-    /// Derived or listed terms that are fine to publish, such as an owner name that is also an ordinary word.
+    /// Derived or listed terms that are fine to publish, such as an owner name that is also an ordinary word, and the
+    /// ids of findings a person has let through.
     pub allow: Vec<String>,
 }
 
