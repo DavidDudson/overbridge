@@ -16,7 +16,7 @@ ob-private = { path = "../ob-private" }
 ob-proc = { path = "../ob-proc" }
 ob-proto = { path = "../ob-proto" }
 ob-shellview = { path = "../ob-shellview" }
-ob-spawn = { path = "../ob-spawn" }
+ob-gitrun = { path = "../ob-gitrun" }
 regress.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true

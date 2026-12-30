@@ -24,6 +24,18 @@ pub struct GitOutput {
     pub stderr: String,
 }
 
+impl GitOutput {
+    /// Both streams without surrounding whitespace.
+    #[must_use]
+    pub fn trimmed(self) -> Self {
+        Self {
+            ok: self.ok,
+            stdout: self.stdout.trim().to_owned(),
+            stderr: self.stderr.trim().to_owned(),
+        }
+    }
+}
+
 /// [`GitOutput`] with the bytes and the exit code untouched.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GitBytes {

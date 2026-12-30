@@ -4,10 +4,10 @@
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::sync::{LazyLock, Mutex};
 use std::time::Duration;
 
+use ob_gitrun::Git;
 use ob_proto::state::State;
 use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};
 use regex::Regex;
@@ -428,13 +428,13 @@ pub fn current_branch(wt: &Path) -> Option<String> {
     if !wt.exists() {
         return None;
     }
-    let mut command = Command::new("git");
-    command.arg("-C").arg(wt).args(["branch", "--show-current"]);
-    let output = ob_spawn::output_within(&mut command, GIT_LIMIT).ok()?;
-    let out = String::from_utf8(output.stdout).ok()?;
+    let output = Git::at(wt)
+        .args(["branch", "--show-current"])
+        .run(GIT_LIMIT)
+        .ok()?;
 
     // `run` hands stdout back even on a failing exit; a failing git prints nothing there
-    Some(out.trim().to_owned()).filter(|second| !second.is_empty())
+    Some(output.stdout.trim().to_owned()).filter(|second| !second.is_empty())
 }
 
 /// `head_of(ws)` is the branch in that workspace's worktree of `repo`; workspaces are tried in name order.

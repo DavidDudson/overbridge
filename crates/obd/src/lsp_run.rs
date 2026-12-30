@@ -6,7 +6,6 @@
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant, SystemTime};
@@ -497,13 +496,14 @@ fn read_head(worktree: &Path) -> Option<String> {
 
 /// The files that differ between two commits, as absolute paths. None when git cannot say.
 fn changed_files(worktree: &Path, before: &str, after: &str) -> Option<Vec<PathBuf>> {
-    let mut command = Command::new("git");
-    command
+    let out = ob_git::GitCall::new()
         .args(["diff", "--name-only", "--no-renames", before, after])
-        .current_dir(worktree);
-    let out = ob_spawn::capture(&mut command, DIFF_LIMIT).ok()?;
+        .current_dir(worktree)
+        .run(DIFF_LIMIT)
+        .ok()?
+        .trimmed();
 
-    out.success
+    out.ok
         .then(|| out.stdout.lines().map(|line| worktree.join(line)).collect())
 }
 
