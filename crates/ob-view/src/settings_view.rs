@@ -53,16 +53,27 @@ fn row(entry: Entry) -> ConfigSetting {
     }
 }
 
-/// The shell of `name`: its own `repos.<name>.shell`, else the one every repo takes.
+/// The Repos page row for `name`.
 fn registered(input: &Input, name: &str, slug: Option<&String>) -> RegisteredRepo {
     let own = input
         .repos
         .iter()
         .find(|repo| repo.name == name)
-        .and_then(|repo| repo.settings.iter().find(|entry| entry.key == "shell"));
-    let shared = ["defaults.shell", "shell"]
-        .iter()
-        .find_map(|key| input.settings.iter().find(|entry| entry.key == *key));
+        // a mapping is listed as its leaves, of which `enter` is the shell
+        .and_then(|repo| {
+            repo.settings
+                .iter()
+                .find(|entry| ["shell", "shell.enter"].contains(&entry.key.as_str()))
+        });
+    let shared = [
+        "defaults.shell",
+        "defaults.shell.enter",
+        "shell",
+        "shell.enter",
+    ]
+    .iter()
+    .find_map(|key| input.settings.iter().find(|entry| entry.key == *key));
+    // its own shell, else the one every repo takes
     let shell = own.or(shared);
     let moved_to = input.moved.get(name).cloned();
     let github = match (slug, &moved_to) {
@@ -107,5 +118,33 @@ pub fn settings(input: Input) -> ConfigSettings {
                 settings: repo.settings.into_iter().map(row).collect(),
             })
             .collect(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_shell_written_as_a_mapping_is_its_enter_command() {
+        let entry = Entry {
+            key: "defaults.shell.enter".to_owned(),
+            value: "nix develop".into(),
+            source: ConfigSource::Config,
+            line: Some(3),
+            per_repo: true,
+            restart: false,
+        };
+        let input = Input {
+            settings: vec![entry],
+            ..Input::default()
+        };
+
+        let row = registered(&input, "web", None);
+
+        assert_eq!(
+            (row.shell.as_str(), row.shell_line),
+            ("nix develop", Some(3))
+        );
     }
 }

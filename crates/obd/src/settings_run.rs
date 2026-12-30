@@ -80,9 +80,11 @@ fn batch(changes: &str) -> Result<Batch, String> {
 
 /// Checks all of the batch, the app file's half with a child, then writes all of it.
 fn save(root: &Path, batch: &Batch, check: impl FnOnce(&str) -> Ran) -> Result<(), String> {
-    let registry = (!batch.drops.is_empty())
-        .then(|| registered::dropped(root, &meta_dir(root), &batch.drops))
-        .transpose()?;
+    let meta = meta_dir(root);
+
+    if !batch.drops.is_empty() {
+        registered::dropped(root, &meta, &batch.drops)?;
+    }
 
     if !batch.settings.is_empty() {
         let text = serde_json::to_string(&batch.settings).map_err(|why| why.to_string())?;
@@ -100,10 +102,13 @@ fn save(root: &Path, batch: &Batch, check: impl FnOnce(&str) -> Ran) -> Result<(
             .map_err(|why| why.to_string())?;
     }
 
-    registry.map_or(Ok(()), |text| registered::write(root, &text))
+    if batch.drops.is_empty() {
+        return Ok(());
+    }
+    registered::write(root, &meta, &batch.drops)
 }
 
-/// Carries out `settings-save`: the whole batch is checked, then all of it is written or none.
+/// Carries out `settings-save`: the whole batch is checked, before any of it is written.
 #[must_use]
 pub fn with_settings_saves(root: std::path::PathBuf, inner: Runner) -> Runner {
     Arc::new(move |words, scene| {

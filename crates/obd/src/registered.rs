@@ -1,5 +1,6 @@
 //! The registered repos for the Settings screen: what is read beside `config settings`, and the drop it saves.
 
+use ob_fs::{LockPolicy, StateLock, SystemPace};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
@@ -78,18 +79,32 @@ fn opens(line: &str, name: &str) -> bool {
         })
 }
 
-/// `text` without the tables of `names`, every other line as it was.
+/// `text` without the tables of `names`, every other line as it was, comments above a kept table included.
 fn without(text: &str, names: &BTreeSet<&str>) -> Result<String, String> {
-    let kept: String = text
-        .split_inclusive('\n')
-        .scan(false, |dropping, line| {
-            if line.trim_start().starts_with('[') {
-                *dropping = names.iter().any(|name| opens(line, name));
+    let (mut kept, held, _) = text.split_inclusive('\n').fold(
+        (String::new(), String::new(), false),
+        |(mut kept, mut held, mut dropping), line| {
+            let trimmed = line.trim_start();
+
+            if trimmed.starts_with('[') {
+                dropping = names.iter().any(|name| opens(line, name));
+                if !dropping {
+                    kept.push_str(&held);
+                }
+                held.clear();
             }
-            Some((!*dropping).then_some(line))
-        })
-        .flatten()
-        .collect();
+            if !dropping {
+                kept.push_str(line);
+            } else if trimmed.starts_with('#') || (trimmed.is_empty() && !held.is_empty()) {
+                held.push_str(line);
+            } else {
+                held.clear();
+            }
+
+            (kept, held, dropping)
+        },
+    );
+    kept.push_str(&held);
     let by_hand = || format!("{REGISTRY} could not be rewritten safely: edit it by hand");
     let mut wanted: toml::Table = text.parse().map_err(|why| format!("{REGISTRY}: {why}"))?;
 
@@ -147,8 +162,24 @@ pub(crate) fn dropped(
     without(&text, &drops.keys().map(String::as_str).collect())
 }
 
-pub(crate) fn write(root: &Path, text: &str) -> Result<(), String> {
-    ob_fs::write_atomic(&root.join(REGISTRY), text.as_bytes()).map_err(|why| why.to_string())
+/// Drops `drops` from `repos.toml` under the lock `repo add` takes.
+///
+/// # Errors
+/// As [`dropped`], or a lock or write that fails.
+pub(crate) fn write(
+    root: &Path,
+    meta: &Path,
+    drops: &BTreeMap<String, Vec<String>>,
+) -> Result<(), String> {
+    let _lock = StateLock::acquire(
+        &root.join(format!("{REGISTRY}.lock")),
+        LockPolicy::default(),
+        &SystemPace,
+    )
+    .map_err(|why| why.to_string())?;
+    let text = dropped(root, meta, drops)?;
+
+    ob_fs::write_shared(&root.join(REGISTRY), text.as_bytes()).map_err(|why| why.to_string())
 }
 
 #[cfg(test)]
@@ -184,6 +215,18 @@ mod tests {
         );
 
         assert_eq!(got.as_deref().map_err(String::as_str), want);
+    }
+
+    #[test]
+    fn a_comment_above_a_kept_table_survives_the_drop_before_it() {
+        let text = "[repos.web]\nurl = \"u\"\n\n# the old one\n\n[repos.old]\nurl = \"o\"\n";
+
+        let got = without(text, &BTreeSet::from(["web"]));
+
+        assert_eq!(
+            got,
+            Ok("# the old one\n\n[repos.old]\nurl = \"o\"\n".to_owned())
+        );
     }
 
     #[test]
