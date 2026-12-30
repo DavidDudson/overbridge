@@ -619,7 +619,9 @@ pub fn spawns_view(series: &Series, from: f64, to: f64) -> Option<Value> {
     let start = if from > 0.0 {
         from
     } else {
-        (first.at - 60_000.0).min(to - to_f64(SERIES_BUCKETS) * 60_000.0)
+        let shortest = to_f64(SERIES_BUCKETS) * 60_000.0;
+
+        (first.at - 60_000.0).min(to - shortest)
     };
     let size = (to - start) / to_f64(SERIES_BUCKETS);
     if size.is_nan() || size <= 0.0 {
