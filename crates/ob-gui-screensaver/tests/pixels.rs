@@ -233,6 +233,38 @@ fn each_mark_has_its_colour(#[case] mark: Mark, #[case] colour: palette::Colour)
     assert_eq!(image.get(2, 2), Some(colour));
 }
 
+#[rstest]
+#[case::whole_centre(640, 320.0, [(584, 175), (56, 175), (320, 307), (468, 175)])]
+#[case::half_pixel_centre(640, 320.5, [(585, 175), (57, 175), (321, 307), (469, 175)])]
+fn both_orbits_are_one_bitmap_dotted_round_the_centre(
+    #[case] width: u32,
+    #[case] across: f64,
+    #[case] dots: [(i32, i32); 4],
+) {
+    let mut sprites = Sprites::default();
+    let mut paint = |list: &mut DrawList, across| {
+        let centre = Point::new(across, 175.0);
+        sky::orbits(list, &mut sprites, centre, (width, 360), 0.0);
+    };
+    // a bitmap cached for another part of a pixel must not be reused
+    paint(&mut DrawList::default(), across + 0.5);
+    let mut list = DrawList::default();
+    paint(&mut list, across);
+    let mut image = Image::new(width, 360);
+    list.render(&mut image);
+
+    let bitmaps = list
+        .ops()
+        .iter()
+        .filter(|op| matches!(op, Op::Sprite { .. }))
+        .count();
+    assert_eq!(bitmaps, 1);
+    assert_eq!(
+        dots.map(|(col, row)| image.get(col, row)),
+        [Some(palette::ORBIT); 4]
+    );
+}
+
 #[test]
 fn only_the_current_backdrop_is_kept() {
     let mut sprites = Sprites::default();

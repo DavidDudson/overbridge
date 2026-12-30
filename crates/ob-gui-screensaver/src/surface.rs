@@ -129,6 +129,12 @@ pub enum SpriteKey {
         width: u32,
         height: u32,
     },
+    Orbits {
+        width: u32,
+        height: u32,
+        /// The bits of how far past a whole pixel, across and down, the centre is.
+        part: (u64, u64),
+    },
     /// Another bitmap at so many sixteenths of its size.
     Shrunk {
         of: Box<Self>,
@@ -166,19 +172,17 @@ pub struct Sprites {
     cached: HashMap<SpriteKey, Sprite>,
     /// Apart from the rest and one at a time: it is screen sized, so a resize must not pile them up.
     backdrop: Option<Sprite>,
+    /// Screen sized too, so held like the backdrop.
+    orbits: Option<Sprite>,
 }
 
 impl Sprites {
     pub(crate) fn backdrop_or(&mut self, key: SpriteKey, build: impl FnOnce() -> Image) -> Sprite {
-        if let Some(sprite) = self.backdrop.as_ref().filter(|sprite| sprite.key == key) {
-            return sprite.clone();
-        }
-        let sprite = Sprite {
-            key,
-            image: Arc::new(build()),
-        };
-        self.backdrop = Some(sprite.clone());
-        sprite
+        only(&mut self.backdrop, key, build)
+    }
+
+    pub(crate) fn orbits_or(&mut self, key: SpriteKey, build: impl FnOnce() -> Image) -> Sprite {
+        only(&mut self.orbits, key, build)
     }
 
     pub(crate) fn get_or(&mut self, key: SpriteKey, build: impl FnOnce() -> Image) -> Sprite {
@@ -195,6 +199,19 @@ impl Sprites {
         self.cached.insert(key, sprite.clone());
         sprite
     }
+}
+
+/// The one bitmap the slot holds, made again when the key changes.
+fn only(slot: &mut Option<Sprite>, key: SpriteKey, build: impl FnOnce() -> Image) -> Sprite {
+    if let Some(sprite) = slot.as_ref().filter(|sprite| sprite.key == key) {
+        return sprite.clone();
+    }
+    let sprite = Sprite {
+        key,
+        image: Arc::new(build()),
+    };
+    *slot = Some(sprite.clone());
+    sprite
 }
 
 pub trait Surface {
