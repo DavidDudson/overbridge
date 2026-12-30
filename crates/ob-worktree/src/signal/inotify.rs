@@ -291,7 +291,7 @@ fn judge(folder: Option<Folder>, events: ReadFlags, name: Option<&str>) -> Seen 
     let named = |wanted: &[&str]| name.is_some_and(|name| wanted.contains(&name));
     match folder {
         // the index may now track a file in a folder that is not watched
-        Folder::GitDir if named(&["index"]) => Seen::Stale,
+        Folder::GitDir if named(&["index", "config.worktree"]) => Seen::Stale,
         Folder::GitDir if named(&["HEAD"]) => Seen::Changed,
         Folder::GitDir => Seen::Quiet,
         Folder::Info => Seen::Stale,

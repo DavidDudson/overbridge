@@ -293,6 +293,21 @@ fn a_worktree_that_stops_being_watchable_gets_no_stamp_again() {
 }
 
 #[test]
+fn a_worktree_config_written_later_moves_the_stamp() {
+    let fixture = Fixture::new();
+    let (signal, run) = (Signal::default(), SystemGit::new(LIMIT));
+    let before = signal.stamp(&run, &fixture.repo);
+
+    put(
+        &fixture.repo,
+        ".git/config.worktree",
+        "[core]\n\tautocrlf = true\n",
+    );
+
+    assert_ne!(signal.stamp(&run, &fixture.repo), before);
+}
+
+#[test]
 fn a_soft_reset_is_read() {
     let fixture = Fixture::new();
     git(&fixture.repo, &["commit", "-qam", "two"]);

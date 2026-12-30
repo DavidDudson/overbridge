@@ -20,7 +20,9 @@ impl Outside {
             .run(root, &["config", "--list", "--show-origin", "-z"], "")
             .ok()?;
         let home = std::env::var_os("HOME").map(PathBuf::from);
+        // git takes an empty one as unset
         let config_home = std::env::var_os("XDG_CONFIG_HOME")
+            .filter(|dir| !dir.is_empty())
             .map(PathBuf::from)
             .or_else(|| home.as_ref().map(|home| home.join(".config")));
         let expand = |named: &str| match (named.strip_prefix("~/"), &home) {
