@@ -9,14 +9,10 @@ def spread: {n: length, p50: pct(0.5), p90: pct(0.9)};
 def ran: .conclusion != "skipped" and .started_at != null and .completed_at != null;
 def took: [(.completed_at | secs) - (.started_at | secs), 0] | max;
 def waited: [(.started_at | secs) - (.created_at | secs), 0] | max;
-# The runner's per-minute billing multiplier.
-def billing_multiplier:
-  (.labels // [] | map(ascii_downcase)) as $labels
-  | if any($labels[]; . == "self-hosted") then 0
-    elif any($labels[]; startswith("macos")) then 10
-    elif any($labels[]; startswith("windows")) then 2
-    else 1 end;
-def billed: ((took / 60) | ceil) * billing_multiplier;
+# GitHub rounds each job up to a whole minute; a self-hosted job is free.
+def billed:
+  if any(.labels // [] | .[] | ascii_downcase; . == "self-hosted") then 0
+  else (took / 60) | ceil end;
 def total(f): map(f) | add // 0;
 def failed: .conclusion == "failure" or .conclusion == "timed_out";
 

@@ -969,7 +969,7 @@ repos:
 | `sandbox`, `reclaim`, `reap` | [sandbox](#sandbox-observe-mode), [server](#the-server) |
 | `native-tools`, `gh-bulk` | [tools](#native-tools-ob-mcp), [bulk reads](#bulk-github-reads-overbridge-gh) |
 | `timeouts` | `refresh-seconds` (180) and `git-seconds` (30) for server children |
-| `prices`, `perf`, `pty`, `automation`, `logs` (ignored) | [history](#history), [PTY](#pty-host), logs |
+| `prices`, `runner-rates`, `perf`, `pty`, `automation`, `logs` (ignored) | [history](#history), [PTY](#pty-host), logs |
 | `release` | how each repo releases (top level or `repos.<name>`; never a repo file): `start`, `workflow`, `tag-pattern`, `ask-before-production`, `released-when`, `production-environment`, `staging-environment`, `stale-after`; without `start`, no release information ([generated reference](config-sections-reference.md#release)) |
 | `stack`, `armada`, `life`, `lsp`, `state`, `gui-views`, `gui-chat`, `screensaver` | [generated reference](config-sections-reference.md) |
 
@@ -1240,6 +1240,7 @@ Flags: `--ws`, `--hours`, `--tool bash|repl|poll|all`, `--slower-than`, `--large
 | `denials`, `errors`, `reviews`, `asks`, `gates` | refused calls, internal errors, reviews, questions asked, gates |
 
 - **Blocked** is a permission prompt or question; **idle** is a finished turn awaiting you; over 30 minutes is **away**.
+- **CI cost** is estimated at GitHub's list price: each job rounds up to a whole minute, standard runners have built-in rates, and root `runner-rates` (`{<label>: {usd-per-minute, vcpus, public-vcpus}}`) replaces or adds them. An unknown or larger-runner label is not priced; self-hosted is 0. Public repos pay nothing for standard runners.
 - **Cost** needs root `prices`: `{<model or prefix>: {input, output, cache-write-5m, cache-write-1h, cache-read}}` in USD per million tokens (`input` and `output` required). Unpriced turns show `n/a`.
 - `--idle` lists claims with no turn in `perf.idle-days` (7) days.
 - `perf.usage-interval-seconds` (60) sets the resource sample interval, `perf.live-export` the export.
