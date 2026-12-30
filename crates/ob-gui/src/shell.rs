@@ -854,13 +854,11 @@ impl Shell {
             || (self.diffs.loader(&ws), None),
             |switch| (switch.loader.clone(), switch.then.file.clone()),
         );
+        let pending = self.over.switches.get(&ws).map(|switch| &switch.then);
         let then = Then {
             file,
-            code: self
-                .over
-                .switches
-                .get(&ws)
-                .and_then(|switch| switch.then.code.clone()),
+            code: pending.and_then(|then| then.code.clone()),
+            or_edit: pending.is_some_and(|then| then.or_edit),
             opening: Some(from),
         };
         self.start_switch(ws, loader, then, cx);
@@ -1968,8 +1966,11 @@ impl Shell {
             .map(|(repo, path)| (repo.as_str(), path.as_str()));
         let shown =
             read.and_then(|loaded| self.diffs.show_read(&ws, loaded, file, opening.is_some()));
-        if let Some(code) = then.code.as_ref().filter(|_| shown.is_ok()) {
-            self.diffs.show_code(&ws, code);
+        if let Some(code) = then.code.as_ref().filter(|_| shown.is_ok())
+            && !self.diffs.show_code(&ws, code)
+            && then.or_edit
+        {
+            self.edit_code(&ws, code, window, cx);
         }
         match (shown, opening) {
             (Ok(()), _) => drop(self.switch_error.take_if(|(failed, _)| *failed == ws)),
@@ -2041,6 +2042,43 @@ impl Shell {
             };
             self.start_switch(ws.to_owned(), loader, then, cx);
         }
+    }
+
+    /// Shows the code in the diff of `ws`, and opens its file when the diff does not hold it.
+    fn show_code_or_edit(
+        &mut self,
+        ws: &str,
+        code: CodeRef,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        self.go_to(ws, window, cx);
+        if self.raise_diff(ws, cx) {
+            let loader = self.diffs.code_loader(ws, None);
+            let then = Then {
+                code: Some(code),
+                or_edit: true,
+                ..Then::default()
+            };
+            self.start_switch(ws.to_owned(), loader, then, cx);
+        } else {
+            self.edit_code(ws, &code, window, cx);
+        }
+    }
+
+    fn edit_code(
+        &mut self,
+        ws: &str,
+        code: &CodeRef,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let file = self.root.join(ws).join(&code.repo).join(&code.path);
+        let line = code
+            .lines
+            .as_ref()
+            .and_then(|lines| u32::try_from(*lines.start()).ok());
+        self.start_editor(ws, (&file, line), window, cx);
     }
 
     fn toggle_tab(&mut self, tab: Tab, window: &mut Window, cx: &mut Context<'_, Self>) {
@@ -7116,6 +7154,8 @@ struct Switch {
 struct Then {
     file: Option<(String, String)>,
     code: Option<CodeRef>,
+    /// Open the file of `code` when the diff does not hold it.
+    or_edit: bool,
     /// Set until the read that opens the pane lands, whichever switch carries it.
     opening: Option<Opening>,
 }

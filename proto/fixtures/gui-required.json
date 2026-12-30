@@ -41,6 +41,7 @@
   "RepoCheckout": ["dir", "repo"],
   "RepoState": [],
   "ArtifactKind": [],
+  "ArtifactProblem": ["line", "message", "path", "repo"],
   "ArtifactRow": ["at", "id", "kind", "source", "title", "ws"],
   "Artifacts": ["artifacts"],
   "BadgeColor": [],

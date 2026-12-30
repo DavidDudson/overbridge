@@ -1,6 +1,6 @@
 //! The `artifacts` views: what the scan of `overbridge artifacts` found, safe to draw.
 
-use ob_proto::gui::{ArtifactKind, ArtifactRow, Artifacts, Figure};
+use ob_proto::gui::{ArtifactKind, ArtifactProblem, ArtifactRow, Artifacts, Figure};
 use ob_termtext::strip_ansi;
 use serde::Deserialize;
 
@@ -25,6 +25,8 @@ pub struct Found {
     pub at: f64,
     #[serde(default)]
     pub text: Option<String>,
+    #[serde(default)]
+    pub problems: Vec<ArtifactProblem>,
 }
 
 #[must_use]
@@ -44,6 +46,16 @@ fn row(found: Found) -> ArtifactRow {
         path: found.path,
         at: Figure::from(found.at),
         text: found.text.map(|text| cut(drawable(&text))),
+        problems: found
+            .problems
+            .into_iter()
+            .map(|problem| ArtifactProblem {
+                repo: drawable(&problem.repo),
+                path: drawable(&problem.path),
+                line: problem.line,
+                message: drawable(&problem.message),
+            })
+            .collect(),
     }
 }
 

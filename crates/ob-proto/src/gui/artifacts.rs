@@ -137,6 +137,19 @@ pub struct ArtifactRow {
     /// Markdown; only the view of one artifact carries it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub text: Option<String>,
+    /// The places a failed check named; only the view of one artifact carries them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub problems: Vec<ArtifactProblem>,
+}
+
+/// A file and line of a repo of the workspace, and what a check said there.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct ArtifactProblem {
+    /// The repo folder.
+    pub repo: String,
+    pub path: String,
+    pub line: u32,
+    pub message: String,
 }
 
 /// `artifacts[/<ws>[/<id>]]`: newest first.

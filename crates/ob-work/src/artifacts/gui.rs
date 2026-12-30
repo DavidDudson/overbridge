@@ -46,7 +46,12 @@ pub fn gui_artifacts(root: &Path, wanted: Wanted<'_>, now_ms: f64) -> Option<Inp
     let artifacts = match wanted {
         Wanted::One(_, id) => {
             let one = listed.iter().find(|artifact| artifact.id == id)?;
-            vec![found(one, Some(scan::artifact_text(&dirs, one)))]
+            // the window draws the places itself, so its text leaves them out
+            let text = one
+                .body
+                .clone()
+                .unwrap_or_else(|| scan::artifact_text(&dirs, one));
+            vec![found(one, Some(text))]
         }
         Wanted::All | Wanted::Workspace(_) => listed
             .iter()
@@ -85,6 +90,9 @@ fn found(artifact: &Artifact, text: Option<String>) -> Found {
             .as_ref()
             .map(|path| path.to_string_lossy().into_owned()),
         at: artifact.at,
+        problems: text
+            .as_ref()
+            .map_or_else(Vec::new, |_| artifact.problems.clone()),
         text,
     }
 }

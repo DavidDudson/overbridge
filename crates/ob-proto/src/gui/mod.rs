@@ -26,7 +26,8 @@ mod severity;
 pub mod ws_checks;
 
 pub use artifacts::{
-    ArtifactCategory, ArtifactKind, ArtifactLine, ArtifactRow, Artifacts, artifact_lines,
+    ArtifactCategory, ArtifactKind, ArtifactLine, ArtifactProblem, ArtifactRow, Artifacts,
+    artifact_lines,
 };
 pub use automation::{Automation, AutomationOutcome, AutomationRow};
 pub use figure::Figure;
