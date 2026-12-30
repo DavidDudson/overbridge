@@ -478,9 +478,7 @@ impl Facts for World {
             GhRequest::Heads { .. } => "heads",
             GhRequest::Light { .. } => "light",
             GhRequest::Search { query, .. } if query.contains(" user:") => {
-                assert_eq!(*query, self.0["ownerQuery"].as_str().unwrap());
-
-                "search-owner"
+                return parse_reply(&self.0["ownerReplies"][query].to_string()).map_err(Refusal);
             }
             GhRequest::Search { .. } => "search",
             GhRequest::Api { .. } => "api",

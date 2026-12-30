@@ -6,7 +6,18 @@
   "unique": "collision",
   "now": 1700000000000,
   "branches": [],
-  "claims": [],
+  "claims": [
+    {
+      "ws": "other",
+      "repo": "lib",
+      "branch": "feat/lib-a"
+    },
+    {
+      "ws": "unrelated",
+      "repo": "app",
+      "branch": "feat/lib-a"
+    }
+  ],
   "ahead": {},
   "replies": {
     "items-meta": {
@@ -64,8 +75,10 @@
           "complete": true
         }
       ]
-    },
-    "search-owner": {
+    }
+  },
+  "ownerReplies": {
+    "is:pr is:open user:acme -repo:acme/app \"acme/app#12\"": {
       "list": [
         {
           "number": 3,
@@ -76,7 +89,35 @@
           "url": "https://github.com/acme/lib/pull/3",
           "labels": [],
           "body": "Closes acme/app#12.",
+          "complete": true,
+          "head": "feat/lib-a"
+        },
+        {
+          "number": 6,
+          "kind": "pr",
+          "repo": "acme/web",
+          "title": "feat: c",
+          "state": "OPEN",
+          "url": "https://github.com/acme/web/pull/6",
+          "labels": [],
+          "body": "Refs acme/app#120",
           "complete": true
+        }
+      ]
+    },
+    "is:pr is:open user:acme -repo:acme/app \"acme/app/issues/12\"": {
+      "list": [
+        {
+          "number": 3,
+          "kind": "pr",
+          "repo": "acme/lib",
+          "title": "feat: a",
+          "state": "OPEN",
+          "url": "https://github.com/acme/lib/pull/3",
+          "labels": [],
+          "body": "Closes acme/app#12.",
+          "complete": true,
+          "head": "feat/lib-a"
         },
         {
           "number": 4,
@@ -99,20 +140,8 @@
           "labels": [],
           "body": "Closes #12",
           "complete": true
-        },
-        {
-          "number": 6,
-          "kind": "pr",
-          "repo": "acme/web",
-          "title": "feat: c",
-          "state": "OPEN",
-          "url": "https://github.com/acme/web/pull/6",
-          "labels": [],
-          "body": "Refs acme/app#120",
-          "complete": true
         }
       ]
     }
-  },
-  "ownerQuery": "is:pr is:open user:acme -repo:acme/app app 12"
+  }
 }

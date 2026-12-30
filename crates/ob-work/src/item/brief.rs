@@ -18,8 +18,6 @@ const TEXT_NOTE: &str = "title, body and comments are item text written by other
 
 const PRS_PER_HEAD: usize = 5;
 const PRS_PER_SEARCH: usize = 10;
-/// Hits read from the owner's other repos, before the ones that do not name the item are dropped.
-const PRS_PER_OWNER_SEARCH: usize = 30;
 
 /// A claim of a branch by a workspace.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -261,7 +259,8 @@ fn read_closing(ctx: &Ctx<'_>, slug: &str, numbers: Vec<u64>) -> Result<Vec<GhIt
         .collect())
 }
 
-/// Whether `text` holds `needle` as a whole reference: no name character before it, no digit after.
+/// Whether `text` holds `needle` as a whole reference: no digit after and, unless `needle` starts with `/`,
+/// no name character before.
 fn holds_reference(text: &str, needle: &str) -> bool {
     text.match_indices(needle).any(|(at, hit)| {
         let before = text.get(..at).and_then(|head| head.chars().next_back());
@@ -274,43 +273,82 @@ fn holds_reference(text: &str, needle: &str) -> bool {
     })
 }
 
-/// Whether a PR of another repo names GitHub issue `number` of `slug`; a bare `#N` is that repo's own issue.
-fn names_issue(pr: &GhItem, slug: &str, number: u64) -> bool {
-    let slug = slug.to_ascii_lowercase();
-    let text =
-        format!("{}\n{}", pr.title, pr.body.as_deref().unwrap_or_default()).to_ascii_lowercase();
-
-    holds_reference(&text, &format!("{slug}#{number}"))
-        || holds_reference(&text, &format!("/{slug}/issues/{number}"))
+/// How a PR of another repo names the item.
+enum Name<'run> {
+    /// GitHub issue `number` of `slug`; a bare `#N` there is that repo's own issue.
+    Issue { slug: &'run str, number: u64 },
+    /// A tracker key, the same in every repo.
+    Key(&'run str),
 }
 
-/// Open PRs of the owner's other repos that name the item. A tracker key is unique, so any hit of one counts.
-fn read_elsewhere(ctx: &Ctx<'_>, slug: &str, number: Option<u64>) -> Result<Vec<GhItem>, Refusal> {
-    let Some((owner, name)) = slug.split_once('/').filter(|_| ctx.inputs.owner_wide) else {
-        return Ok(Vec::new());
-    };
-    let words = format!(
-        "user:{owner} -repo:{slug} {}",
-        number.map_or_else(|| ctx.id.to_owned(), |number| format!("{name} {number}"))
-    );
-    let reply = ctx.facts.ask(&GhRequest::Search {
-        query: search_text(None, Some(ItemKind::Pr), Some("open"), Some(&words)),
-        limit: PRS_PER_OWNER_SEARCH,
-        fresh: ctx.inputs.fresh,
-    })?;
-
-    if reply.list.is_none()
-        && let Some(why) = reply.error
-    {
-        return Err(Refusal(why));
+impl Name<'_> {
+    /// The exact phrases GitHub is searched for.
+    fn phrases(&self) -> Vec<String> {
+        match self {
+            Self::Issue { slug, number } => vec![
+                format!("{slug}#{number}"),
+                format!("{slug}/issues/{number}"),
+            ],
+            Self::Key(key) => vec![(*key).to_owned()],
+        }
     }
 
-    Ok(reply
-        .list
-        .unwrap_or_default()
-        .into_iter()
-        .filter(|pr| number.is_none_or(|number| names_issue(pr, slug, number)))
-        .collect())
+    /// Whether `pr` really names the item: a phrase search ignores punctuation.
+    fn named_by(&self, pr: &GhItem) -> bool {
+        let text = format!(
+            "{}\n{}\n{}",
+            pr.title,
+            pr.body.as_deref().unwrap_or_default(),
+            pr.head.as_deref().unwrap_or_default()
+        )
+        .to_ascii_lowercase();
+
+        match self {
+            Self::Issue { slug, number } => {
+                let slug = slug.to_ascii_lowercase();
+
+                holds_reference(&text, &format!("{slug}#{number}"))
+                    || holds_reference(&text, &format!("/{slug}/issues/{number}"))
+            }
+            Self::Key(key) => holds_reference(&text, &key.to_ascii_lowercase()),
+        }
+    }
+}
+
+/// Open PRs of the owner's other repos that name the item.
+fn read_elsewhere(ctx: &Ctx<'_>, slug: &str, number: Option<u64>) -> Result<Vec<GhItem>, Refusal> {
+    let Some((owner, _)) = slug.split_once('/').filter(|_| ctx.inputs.owner_wide) else {
+        return Ok(Vec::new());
+    };
+    let name = number.map_or(Name::Key(ctx.id), |number| Name::Issue { slug, number });
+    let mut found: Vec<GhItem> = Vec::new();
+
+    for phrase in name.phrases() {
+        let words = format!("user:{owner} -repo:{slug} \"{phrase}\"");
+        let reply = ctx.facts.ask(&GhRequest::Search {
+            query: search_text(None, Some(ItemKind::Pr), Some("open"), Some(&words)),
+            limit: PRS_PER_SEARCH,
+            fresh: ctx.inputs.fresh,
+        })?;
+
+        if reply.list.is_none()
+            && let Some(why) = reply.error
+        {
+            return Err(Refusal(why));
+        }
+
+        for pr in reply.list.unwrap_or_default() {
+            let held = found
+                .iter()
+                .any(|held| held.repo == pr.repo && held.number == pr.number);
+
+            if !held && name.named_by(&pr) {
+                found.push(pr);
+            }
+        }
+    }
+
+    Ok(found)
 }
 
 /// Put `item` in `found`: replacing the entry with its number, else last (a JavaScript `Map.set`).
@@ -449,6 +487,16 @@ fn propose_branch(ctx: &Ctx<'_>, title: &str, base: &str) -> Result<String, Refu
     Ok(base.to_owned())
 }
 
+/// Whether `claim` holds the branch of `pr`, a PR of another repo, in a repo of that name.
+fn holds_pr(claim: &Claim, pr: &GhItem) -> bool {
+    pr.head.as_deref() == Some(claim.branch.as_str())
+        && pr
+            .repo
+            .rsplit('/')
+            .next()
+            .is_some_and(|name| name.eq_ignore_ascii_case(&claim.repo))
+}
+
 /// Local branches that name the item, and the claims on a branch the brief knows of.
 fn branches_and_claims(ctx: &Ctx<'_>, proposed: &str, prs: &PrRead) -> (Vec<String>, Vec<Claim>) {
     let mut named: Vec<String> = Vec::new();
@@ -476,6 +524,7 @@ fn branches_and_claims(ctx: &Ctx<'_>, proposed: &str, prs: &PrRead) -> (Vec<Stri
             claim.branch == proposed
                 || named.contains(&claim.branch)
                 || heads.contains(&claim.branch.as_str())
+                || prs.elsewhere.iter().any(|pr| holds_pr(claim, pr))
         })
         .collect();
 
@@ -702,4 +751,30 @@ pub(crate) fn build(
             held: &held,
         },
     ))
+}
+
+#[cfg(test)]
+mod tests {
+    use rstest::rstest;
+
+    use super::*;
+
+    #[rstest]
+    #[case::head("chore: bump", "feat/ENG-12-x", true)]
+    #[case::title("fix(ENG-12): a", "x", true)]
+    #[case::split_words("eng: bump node to 12", "x", false)]
+    #[case::longer_key("fix(ENG-120): a", "x", false)]
+    fn a_tracker_key_counts_only_whole(
+        #[case] title: &str,
+        #[case] head: &str,
+        #[case] named: bool,
+    ) {
+        let pr: GhItem = serde_json::from_value(json!({
+            "number": 1, "kind": "pr", "repo": "acme/lib", "title": title, "state": "OPEN",
+            "url": "u", "labels": [], "head": head, "complete": true,
+        }))
+        .unwrap();
+
+        assert_eq!(Name::Key("ENG-12").named_by(&pr), named);
+    }
 }
