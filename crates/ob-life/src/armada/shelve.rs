@@ -7,7 +7,7 @@ use ob_fs::SystemPace;
 use ob_fs::inbox::{Once, holds_unread};
 use ob_inbox::push_once;
 use ob_proto::state::IceboxReason;
-use ob_ws::LaunchRole;
+use ob_ws::{LaunchRole, thaw_first_message};
 use serde_json::{Map, Value};
 
 use super::store;
@@ -15,6 +15,7 @@ use crate::Ctx;
 use crate::failure::Failure;
 use crate::icebox::{Freezing, Reclaim, freeze};
 use crate::journal;
+use crate::opening::{Opening, require_tab};
 use crate::order::pid_alive;
 use crate::relaunch::agent_running;
 use crate::state::{read_state_value, workspaces_of};
@@ -217,6 +218,18 @@ pub(super) fn carry_on(ctx: &mut Ctx<'_>, armada: &Armada, item: &Item) -> Resul
         journal(ctx).note(&note.target(&armada.name));
     } else if matches!(item.shelf, Some(Shelf::Asked(_))) {
         say(ctx, armada, (&ws, &key, "resume"), &body)?;
+    } else if matches!(item.shelf, Some(Shelf::Frozen))
+        && record_of(ctx, &ws)?.is_some_and(|record| reason_of(&record).is_none())
+    {
+        // a thaw drops the mark before it starts the agent, so one that failed there left none
+        let first = thaw_first_message(None);
+        let opening = Opening {
+            ws: &ws,
+            prompt: Some(&first),
+            resume: true,
+            role: LaunchRole::Implementer,
+        };
+        require_tab(ctx, &opening)?;
     }
 
     Ok(())
