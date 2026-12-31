@@ -7,7 +7,7 @@ use std::path::Path;
 use std::time::Duration;
 
 use ob_cli::Env;
-use ob_gh::{CliError, GhCall, GhProcess, GhRunner as _};
+use ob_gh::{CiRuns, CliError, GhCall, GhProcess, GhRunner as _, RunIds};
 use ob_ids::RepoSlug;
 use ob_refresh::worklist_board::js_trim;
 use ob_refresh::worklist_values::Values;
@@ -263,6 +263,7 @@ struct Act<'run> {
     /// The root whose findings and ship blockers hold a PR back; none before the next major release.
     findings_root: Option<std::path::PathBuf>,
     tree: &'run dyn Tree,
+    runs: CiRuns,
 }
 
 impl Act<'_> {
@@ -767,23 +768,12 @@ impl Act<'_> {
 
     fn rerun(&self, target: &Target<'_>, sha: &str) -> String {
         let number = target.number;
-        let list = self.gh.run(&[
-            "run".to_owned(),
-            "list".to_owned(),
-            "-R".to_owned(),
-            target.repo.to_owned(),
-            "--commit".to_owned(),
-            sha.to_owned(),
-            "--json".to_owned(),
-            "databaseId,conclusion".to_owned(),
-            "--limit".to_owned(),
-            "30".to_owned(),
-        ]);
+        let list = self.gh.run(&(self.runs.commit_runs)(target.repo, sha));
 
         if !ok(&list) {
             return format!("PR #{number}: {}", failure(&list));
         }
-        let Some(ids) = run_ids(&list.stdout) else {
+        let Some(ids) = (self.runs.failed_runs)(&list.stdout) else {
             return format!("PR #{number}: could not read the workflow runs");
         };
 
@@ -792,14 +782,13 @@ impl Act<'_> {
         }
 
         for id in &ids {
-            let reply = self.gh.run(&[
-                "run".to_owned(),
-                "rerun".to_owned(),
-                id.clone(),
-                "--failed".to_owned(),
-                "-R".to_owned(),
-                target.repo.to_owned(),
-            ]);
+            let mut words = (self.runs.rerun)(&RunIds {
+                run: id.clone(),
+                job: None,
+            });
+
+            words.extend(["-R".to_owned(), target.repo.to_owned()]);
+            let reply = self.gh.run(&words);
 
             if !ok(&reply) {
                 return format!("PR #{number}: {}", failure(&reply));
@@ -813,34 +802,6 @@ impl Act<'_> {
             if count == 1 { "" } else { "s" }
         )
     }
-}
-
-/// The ids of the failed workflow runs in `gh run list`'s reply; none when it is not a list of objects.
-fn run_ids(text: &str) -> Option<Vec<String>> {
-    let Value::Array(runs) = serde_json::from_str::<Value>(text).ok()? else {
-        return None;
-    };
-    let mut ids = Vec::new();
-
-    for item in &runs {
-        if item.is_null() {
-            return None;
-        }
-        let failed = matches!(
-            item.get("conclusion").and_then(Value::as_str),
-            Some("failure" | "timed_out" | "startup_failure")
-        );
-
-        if let (true, Some(id)) = (failed, item.get("databaseId")) {
-            ids.push(match id {
-                Value::Number(count) => count.to_string(),
-                Value::String(text) => text.clone(),
-                Value::Null | Value::Bool(_) | Value::Array(_) | Value::Object(_) => id.to_string(),
-            });
-        }
-    }
-
-    Some(ids)
 }
 
 fn digits_then(text: &str) -> Option<&str> {
@@ -884,11 +845,11 @@ fn succeeded(message: &str) -> bool {
 pub(crate) fn run(
     env: &Env,
     gh: &dyn Gh,
-    server: &dyn Server,
+    (server, runs): (&dyn Server, CiRuns),
     args: &[&str],
     io: &mut Io<'_>,
 ) -> Exit {
-    let message = act(env, gh, args, io.now_ms);
+    let message = act(env, gh, runs, args, io.now_ms);
 
     // the server's cache is stale after any action that reached `gh`; a stack action also writes other layers
     if let (Ok(_), Some((repo, number))) = (&message, args.get(1).and_then(|word| parse_ref(word)))
@@ -931,7 +892,13 @@ fn drafted(env: &Env, action: &str, (repo, number): (&str, u64), worktree: Optio
             || own.is_some_and(|ws| ob_fs::has_workspace_draft(&meta, ws)))
 }
 
-fn act(env: &Env, gh: &dyn Gh, args: &[&str], now_ms: u64) -> Result<String, ActError> {
+fn act(
+    env: &Env,
+    gh: &dyn Gh,
+    runs: CiRuns,
+    args: &[&str],
+    now_ms: u64,
+) -> Result<String, ActError> {
     let (Some(action), Some(reference)) = (args.first(), args.get(1)) else {
         return Err(ActError::Usage);
     };
@@ -973,6 +940,7 @@ fn act(env: &Env, gh: &dyn Gh, args: &[&str], now_ms: u64) -> Result<String, Act
         now_ms: i64::try_from(now_ms).unwrap_or(i64::MAX),
         findings_root: ob_proc::next_major().then(|| env.root.clone()),
         tree: &GitTree,
+        runs,
     };
 
     if matches!(*action, "merge" | "ready" | "auto" | "no-auto")
@@ -981,14 +949,14 @@ fn act(env: &Env, gh: &dyn Gh, args: &[&str], now_ms: u64) -> Result<String, Act
         return Ok(said);
     }
 
-    if *action == "automerge" {
-        let candidate = Candidate {
-            repo,
-            number,
-            head: sha.unwrap_or_default(),
-            worktree,
-        };
+    let candidate = Candidate {
+        repo,
+        number,
+        head: sha.unwrap_or_default(),
+        worktree,
+    };
 
+    if *action == "automerge" {
         return Ok(
             match pr_automerge::hold(run.gh, &GitCheckout, &candidate, &run.values, run.now_ms) {
                 Ok(()) => run.merge(&target),
@@ -998,24 +966,10 @@ fn act(env: &Env, gh: &dyn Gh, args: &[&str], now_ms: u64) -> Result<String, Act
     }
 
     if *action == "arm" {
-        let candidate = Candidate {
-            repo,
-            number,
-            head: sha.unwrap_or_default(),
-            worktree,
-        };
-
         return Ok(run.arm(&env.root, &candidate));
     }
 
     if *action == "ready-green" {
-        let candidate = Candidate {
-            repo,
-            number,
-            head: sha.unwrap_or_default(),
-            worktree,
-        };
-
         return Ok(
             match pr_automerge::hold_draft(
                 run.gh,
@@ -1052,6 +1006,7 @@ mod tests {
     use pretty_assertions::assert_eq;
 
     use super::*;
+    use ob_provider_github_actions_run::CI;
 
     /// Replays the scripted replies in order and keeps the calls, as a fake `gh`.
     struct Script {
@@ -1154,7 +1109,7 @@ mod tests {
             let exit = run(
                 &env,
                 &script,
-                &crate::NoServer,
+                (&crate::NoServer, CI.runs),
                 &words,
                 &mut Io {
                     now_ms: 1_700_000_000_000,
@@ -1216,7 +1171,7 @@ mod tests {
         let exit = run(
             &env,
             &script,
-            &crate::NoServer,
+            (&crate::NoServer, CI.runs),
             &["draft", "o/r#7"],
             &mut Io {
                 now_ms: 1,
@@ -1265,7 +1220,7 @@ mod tests {
         run(
             &env,
             &script,
-            &posts,
+            (&posts, CI.runs),
             &["draft", "o/r#7"],
             &mut Io {
                 now_ms: 1,
@@ -1304,6 +1259,7 @@ mod tests {
         };
         let run = Act {
             gh: &script,
+            runs: CI.runs,
             values: Values::new(&root.path().join(".overbridge")),
             now_ms: 1,
             findings_root: Some(root.path().to_path_buf()),
@@ -1372,6 +1328,7 @@ mod tests {
             now_ms: 1,
             findings_root: next_major.then(|| root.path().to_path_buf()),
             tree: &GitTree,
+            runs: CI.runs,
         };
 
         let said = run.disarm(&Target {
@@ -1414,6 +1371,7 @@ mod tests {
         };
         let run = Act {
             gh: &script,
+            runs: CI.runs,
             values: Values::new(&root.path().join(".overbridge")),
             now_ms: 1,
             findings_root: next_major.then(|| root.path().to_path_buf()),
@@ -1450,7 +1408,7 @@ mod tests {
         let exit = run(
             &env,
             &script,
-            &crate::NoServer,
+            (&crate::NoServer, CI.runs),
             &["draft", "o/r#7"],
             &mut Io {
                 now_ms: 1,

@@ -12,7 +12,7 @@ use ob_gitrun::Git as GitCall;
 use serde_json::json;
 
 use crate::bulk::{GhBulk, GraphQl};
-use crate::ci_logs::{LogStore, fetch_logs, render_sections};
+use crate::ci::{CiRuns, render_sections};
 use crate::context::{
     ContextProbe, Git, GitResult, LogTarget, PrContext, RawContext, context_query, parse_context,
 };
@@ -74,6 +74,7 @@ pub struct ContextReads<Transport: GraphQl> {
     meta: PathBuf,
     bare: BareOf,
     gate: Option<Arc<RateGate>>,
+    runs: CiRuns,
 }
 
 impl<Transport: GraphQl> ContextReads<Transport> {
@@ -84,12 +85,14 @@ impl<Transport: GraphQl> ContextReads<Transport> {
         meta: &Path,
         bare: BareOf,
         gate: Option<Arc<RateGate>>,
+        runs: CiRuns,
     ) -> Self {
         Self {
             bulk,
             meta: meta.to_path_buf(),
             bare,
             gate,
+            runs,
         }
     }
 }
@@ -119,15 +122,16 @@ impl<Transport: GraphQl> ContextDeps for ContextReads<Transport> {
     fn logs(
         &self,
         slug: &str,
-        target: &LogTarget,
-    ) -> impl Future<Output = Result<String, String>> + Send {
-        let read = fetch_logs(&LogStore::new(&self.meta), slug, target)
-            .map(|sections| render_sections(&sections, LOG_LINES))
+        link: &str,
+    ) -> Option<impl Future<Output = Result<String, String>> + Send> {
+        let target = LogTarget::from(&(self.runs.ids)(link)?);
+        let read = (self.runs.log)(&self.meta, slug, &target, &|| None)
+            .map(|found| render_sections(&found.sections, LOG_LINES))
             .map_err(|err| err.reason);
         if let (Err(text), Some(gate)) = (&read, &self.gate) {
             let _seen = gate.observe(text, RateBudget::Core);
         }
-        std::future::ready(read)
+        Some(std::future::ready(read))
     }
 
     fn git(&self, slug: &str) -> Option<BareGit> {
