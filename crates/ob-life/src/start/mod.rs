@@ -33,7 +33,7 @@ use crate::progress_facts::clear_local_facts;
 use crate::rm::{RemoveIo, remove_workspace};
 use crate::start_agent::{ItemRef, agent_for, new_agent, require_plugins};
 use crate::start_branch::{Probe, Unique, wants_stamp, workspace_of};
-use crate::state::{agent_of, read_state_value};
+use crate::state::{agent_of, read_state_value, with_state};
 use crate::tab::show_tab;
 use crate::watch_deliver::can_open;
 
@@ -43,10 +43,10 @@ mod stack;
 
 pub(crate) use many::read_pressure;
 
-const USAGE: &str = "usage: overbridge start <repo> <id> [--prompt text] [--here] [--unique] [--agent claude] | overbridge start <repo> --many <id1> <id2>... [--jobs n] [--wait-seconds n] [--stagger-seconds n] [--prompt text] [--agent claude] | overbridge start <repo> --stack <id1> <id2>... [--name slug] [--prompt text] [--agent claude] | overbridge start <repo> --task <slug> --prompt <text> [--agent claude] | overbridge start <repo> --fix-main [--agent claude]";
+const USAGE: &str = "usage: overbridge start <repo> <id> [--prompt text] [--here] [--unique] [--local-dir] [--agent claude] | overbridge start <repo> --many <id1> <id2>... [--jobs n] [--wait-seconds n] [--stagger-seconds n] [--prompt text] [--agent claude] | overbridge start <repo> --stack <id1> <id2>... [--name slug] [--prompt text] [--agent claude] | overbridge start <repo> --task <slug> --prompt <text> [--local-dir] [--agent claude] | overbridge start <repo> --fix-main [--agent claude]";
 
 /// How long a git call may run.
-const GIT_LIMIT: Duration = Duration::from_mins(15);
+pub(crate) const GIT_LIMIT: Duration = Duration::from_mins(15);
 
 /// The branch prefix of work with no item yet.
 const TASK_PREFIX: &str = "task/";
@@ -59,6 +59,8 @@ struct Flags<'flags> {
     agent: Option<&'flags str>,
     /// The branch of origin a new branch is cut from, instead of the default.
     base: Option<&'flags str>,
+    /// A new workspace may read `guard.local-dirs`.
+    local_dir: bool,
 }
 
 /// The prompt a caller passed, and the one a newly opened tab falls back to without it.
@@ -78,7 +80,11 @@ pub(crate) fn repo_config(ctx: &Ctx<'_>, repo: &str) -> Result<Value, Failure> {
 }
 
 /// The settings the item's repo resolves to: its committed `overbridge.yml` under the root config's layers.
-fn committed_config(ctx: &Ctx<'_>, spec: &RepoSpec, default: &str) -> Result<Value, Failure> {
+pub(crate) fn committed_config(
+    ctx: &Ctx<'_>,
+    spec: &RepoSpec,
+    default: &str,
+) -> Result<Value, Failure> {
     let file = format!("{}:{CONFIG_FILE}", spec.name);
     let bare = bare_path(&ctx.env.root, &spec.name);
     let mut show = Command::new("git");
@@ -109,7 +115,7 @@ fn committed_config(ctx: &Ctx<'_>, spec: &RepoSpec, default: &str) -> Result<Val
 }
 
 /// The `project-management` block of `repo`'s resolved settings.
-fn project_management<'config>(
+pub(crate) fn project_management<'config>(
     config: &'config Value,
     (repo, default): (&str, &str),
 ) -> Result<&'config Value, Failure> {
@@ -302,6 +308,7 @@ struct Opened<'open> {
     planning: bool,
     /// The branch of origin `branch` is cut from, instead of the default.
     base: Option<&'open str>,
+    local_dir: bool,
 }
 
 impl<'open> Opened<'open> {
@@ -424,6 +431,23 @@ fn record_planning(ctx: &mut Ctx<'_>, ws: &str, planning: bool) {
     }
 }
 
+fn new_only(ws: &str) -> String {
+    format!("{ws} already exists. --local-dir applies only to a new workspace")
+}
+
+fn record_local_dir(ctx: &mut Ctx<'_>, ws: &str) -> Result<(), Failure> {
+    with_state(ctx, |_ctx, state| {
+        let record = state
+            .get_mut("workspaces")
+            .and_then(|all| all.get_mut(ws))
+            .and_then(Value::as_object_mut)
+            .ok_or_else(|| Failure::say(format!("{ws} has no record")))?;
+        record.insert("localDir".to_owned(), Value::Bool(true));
+
+        Ok(())
+    })
+}
+
 /// Creates a workspace holding `repo` on `branch` and starts its agent, or starts the agent of the one already claiming it.
 fn open_workspace(ctx: &mut Ctx<'_>, at: &Opened<'_>) -> Result<(), Failure> {
     let Opened {
@@ -438,6 +462,9 @@ fn open_workspace(ctx: &mut Ctx<'_>, at: &Opened<'_>) -> Result<(), Failure> {
     let (name, branch) = (name.as_str(), branch.as_str());
 
     if let Some(held) = existing {
+        if at.local_dir {
+            return Err(Failure::say(new_only(name)));
+        }
         log(ctx, &format!("{name} already exists"));
         let runs = agent_of(&held)?;
 
@@ -480,6 +507,10 @@ fn open_workspace(ctx: &mut Ctx<'_>, at: &Opened<'_>) -> Result<(), Failure> {
         }
 
         return Err(fault);
+    }
+    if at.local_dir {
+        // before the scaffold, which writes the matching permissions
+        record_local_dir(ctx, name)?;
     }
     scaffold(ctx, name)?;
     record_planning(ctx, name, at.planning);
@@ -547,6 +578,9 @@ fn start(ctx: &mut Ctx<'_>, (repo, id): (&str, &str), flags: &Flags<'_>) -> Resu
             old.is_some_and(|name| name.starts_with(TASK_PREFIX)) && claim.get("pr").is_none();
 
         if old != Some(branch.as_str()) && (flags.here || task) {
+            if flags.local_dir {
+                return Err(Failure::say(new_only(ws)));
+            }
             rebind(ctx, (ws, repo), (id, &branch), claim)?;
 
             if flags.prompt.is_some_and(|text| !text.is_empty()) {
@@ -561,6 +595,9 @@ fn start(ctx: &mut Ctx<'_>, (repo, id): (&str, &str), flags: &Flags<'_>) -> Resu
 
     // a re-bind opens no tab, so the plugin check waits until the target is known
     if let Some(holder) = workspace_of(&state, (repo, &branch), ctx.now_ms, &id_of) {
+        if flags.local_dir {
+            return Err(Failure::say(new_only(&holder)));
+        }
         let agent = agent_for(ctx, &holder, flags.agent)?;
 
         require_plugins(ctx, &agent)?;
@@ -596,15 +633,30 @@ fn start(ctx: &mut Ctx<'_>, (repo, id): (&str, &str), flags: &Flags<'_>) -> Resu
             task: false,
             planning: true,
             base: flags.base,
+            local_dir: flags.local_dir,
         },
     )
 }
 
 /// Which flags make this start a mistake.
-fn refuse(parsed: &Parsed) -> Result<(), Failure> {
+fn refuse(parsed: &Parsed, under_agent: impl FnOnce() -> bool) -> Result<(), Failure> {
     check_agent(parsed.value("agent"))?;
 
     let single = !parsed.flag("many") && !parsed.flag("stack") && parsed.value("task").is_none();
+
+    if parsed.flag("local-dir") {
+        if parsed.flag("many") || parsed.flag("stack") || parsed.flag("fix-main") {
+            return Err(Failure::say(
+                "--local-dir only goes with one item or a --task",
+            ));
+        }
+
+        if under_agent() {
+            return Err(Failure::say(
+                "--local-dir needs the user's approval: ask with `overbridge request --why <reason> -- overbridge start ... --local-dir`",
+            ));
+        }
+    }
 
     if parsed.value("base").is_some() && !single {
         return Err(Failure::say("--base only goes with one item"));
@@ -665,6 +717,7 @@ fn start_task(
             task: true,
             planning,
             base: None,
+            local_dir: flags.local_dir,
         },
     )
 }
@@ -712,6 +765,7 @@ fn start_fix_main(ctx: &mut Ctx<'_>, parsed: &Parsed) -> Result<(), Failure> {
             unique: false,
             agent: parsed.value("agent"),
             base: None,
+            local_dir: false,
         },
         // whatever it has checked out by now, this is still the repo's one fix workspace
         &|_| true,
@@ -791,10 +845,10 @@ fn run_modes(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
             "stagger-seconds",
             "base",
         ],
-        &["stack", "here", "many", "unique", "fix-main"],
+        &["stack", "here", "many", "unique", "fix-main", "local-dir"],
     )?;
 
-    refuse(&parsed)?;
+    refuse(&parsed, ob_proc::under_agent)?;
     if parsed.flag("fix-main") {
         return start_fix_main(ctx, &parsed);
     }
@@ -826,6 +880,7 @@ fn run_modes(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
                 unique: false,
                 agent: parsed.value("agent"),
                 base: None,
+                local_dir: parsed.flag("local-dir"),
             },
             &|held| held.starts_with(TASK_PREFIX),
         );
@@ -843,6 +898,29 @@ fn run_modes(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
             unique: parsed.flag("unique"),
             agent: parsed.value("agent"),
             base: parsed.value("base"),
+            local_dir: parsed.flag("local-dir"),
         },
     )
+}
+
+#[cfg(test)]
+mod local_dir_tests {
+    use super::*;
+
+    #[rstest::rstest]
+    #[case::user(&["app", "5", "--local-dir"], false, true)]
+    #[case::agent(&["app", "5", "--local-dir"], true, false)]
+    #[case::agent_without_the_flag(&["app", "5"], true, true)]
+    #[case::user_many(&["app", "5", "6", "--many", "--local-dir"], false, false)]
+    fn local_dir_is_the_users_and_for_one_workspace(
+        #[case] words: &[&str],
+        #[case] agent: bool,
+        #[case] allowed: bool,
+    ) -> Result<(), Failure> {
+        let parsed = parse(words, &[], &["many", "local-dir"])?;
+
+        assert_eq!(refuse(&parsed, || agent).is_ok(), allowed);
+
+        Ok(())
+    }
 }

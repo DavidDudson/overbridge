@@ -4,6 +4,7 @@ pub mod collate;
 #[cfg(target_os = "linux")]
 pub mod connector;
 pub mod darwin;
+pub mod gpu;
 pub mod io;
 pub mod model;
 pub mod old_panes;

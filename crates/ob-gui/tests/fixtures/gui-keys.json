@@ -68,7 +68,8 @@
       ["Alt-M", "Perf"],
       ["Alt-O", "Artifacts"],
       ["Alt-K", "Tasks"],
-      ["Alt-U", "Inbox"]
+      ["Alt-U", "Inbox"],
+      ["Ctrl-,", "Settings"]
     ]
   },
   {
@@ -310,6 +311,14 @@
     "rows": [
       ["left", "Show what's new"],
       ["right", "Show the release notes"],
+      ["q", "Close"]
+    ]
+  },
+  {
+    "title": "Settings",
+    "rows": [
+      ["/", "Find a setting"],
+      ["Ctrl-S", "Save the changes"],
       ["q", "Close"]
     ]
   },

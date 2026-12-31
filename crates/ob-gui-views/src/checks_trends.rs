@@ -78,10 +78,20 @@ fn millis(value: f64) -> String {
     duration_text(format!("{value:.0}").parse().unwrap_or(0))
 }
 
-fn plots(found: &Trends, by: SplitBy) -> [Plot<'_>; 4] {
+fn plots(found: &Trends, by: SplitBy) -> Vec<Plot<'_>> {
     let groups = by.of(found);
-
-    [
+    // no reading, no graph
+    let gpu = found.gpu.iter().any(Option::is_some).then(|| Plot {
+        name: "GPU",
+        resource: Some(Resource::Gpu),
+        series: &found.gpu,
+        parts: groups
+            .iter()
+            .map(|group| (plain(&group.label), group.gpu.as_slice()))
+            .collect(),
+        show: percent,
+    });
+    let usage = [
         Plot {
             name: "CPU",
             resource: Some(Resource::Cpu),
@@ -99,6 +109,8 @@ fn plots(found: &Trends, by: SplitBy) -> [Plot<'_>; 4] {
             parts: Vec::new(),
             show: bytes,
         },
+    ];
+    let queue = [
         Plot {
             name: "Queue depth",
             resource: None,
@@ -116,15 +128,17 @@ fn plots(found: &Trends, by: SplitBy) -> [Plot<'_>; 4] {
             parts: Vec::new(),
             show: millis,
         },
-    ]
+    ];
+
+    usage.into_iter().chain(gpu).chain(queue).collect()
 }
 
-pub(crate) fn graphs(found: &Trends, by: SplitBy) -> [Graph; 4] {
+pub(crate) fn graphs(found: &Trends, by: SplitBy) -> Vec<Graph> {
     drawn((found.from, found.to), plots(found, by))
 }
 
 /// The picked target's own graphs.
-pub(crate) fn target_graphs(found: &TargetSeries) -> [Graph; 4] {
+pub(crate) fn target_graphs(found: &TargetSeries) -> Vec<Graph> {
     let plot = |name, series, show: fn(f64) -> String| Plot {
         name,
         resource: None,
@@ -143,7 +157,7 @@ pub(crate) fn target_graphs(found: &TargetSeries) -> [Graph; 4] {
 }
 
 /// The picked command's run times over the window, their spread and the load they ran under.
-pub(crate) fn spread_graphs(found: &Spread) -> [Graph; 4] {
+pub(crate) fn spread_graphs(found: &Spread) -> Vec<Graph> {
     let plot = |name, series, show: fn(f64) -> String| Plot {
         name,
         resource: None,
@@ -159,7 +173,7 @@ pub(crate) fn spread_graphs(found: &Spread) -> [Graph; 4] {
     ]
     .map(|plot| graph(span, plot));
 
-    [mean, p90, load, histogram(found)]
+    vec![mean, p90, load, histogram(found)]
 }
 
 fn runs_count(value: f64) -> String {
@@ -208,8 +222,8 @@ fn histogram(found: &Spread) -> Graph {
     }
 }
 
-fn drawn(span: (i64, i64), plots: [Plot<'_>; 4]) -> [Graph; 4] {
-    plots.map(|plot| graph(span, plot))
+fn drawn<'a>(span: (i64, i64), plots: impl IntoIterator<Item = Plot<'a>>) -> Vec<Graph> {
+    plots.into_iter().map(|plot| graph(span, plot)).collect()
 }
 
 /// The split's groups.
@@ -320,6 +334,7 @@ mod tests {
             to: 240_000,
             cpu: series([Some(1.0), Some(3.0)]),
             memory: series([Some(2_147_483_648.0), None]),
+            gpu: series([None, None]),
             waiting: series([None, None]),
             run_ms: series([Some(95_000.0), Some(5_000.0)]),
             by_kind: Vec::new(),
@@ -329,17 +344,39 @@ mod tests {
 
     #[test]
     fn only_the_cpu_and_memory_trends_are_tagged_with_a_resource() {
-        let tags = graphs(&trends(), SplitBy::Kind).map(|graph| graph.resource);
+        let tags = |found: &Trends| {
+            graphs(found, SplitBy::Kind)
+                .into_iter()
+                .map(|graph| graph.resource)
+                .collect::<Vec<_>>()
+        };
+        let read = Trends {
+            gpu: vec![Some(Figure::from(38.0)), None],
+            ..trends()
+        };
 
         assert_eq!(
-            tags,
+            tags(&trends()),
             [Some(Resource::Cpu), Some(Resource::Memory), None, None]
+        );
+        assert_eq!(
+            tags(&read),
+            [
+                Some(Resource::Cpu),
+                Some(Resource::Memory),
+                Some(Resource::Gpu),
+                None,
+                None
+            ]
         );
     }
 
     #[test]
     fn each_graph_says_its_last_value_and_its_window_figures() {
-        let shown = graphs(&trends(), SplitBy::Kind).map(|graph| (graph.latest, graph.summary));
+        let shown: Vec<_> = graphs(&trends(), SplitBy::Kind)
+            .into_iter()
+            .map(|graph| (graph.latest, graph.summary))
+            .collect();
         let text = |latest: &str, summary: &str| (latest.to_owned(), summary.to_owned());
 
         assert_eq!(
@@ -357,6 +394,7 @@ mod tests {
         Split {
             label: label.to_owned(),
             cpu: cpu.map(Figure::from).to_vec(),
+            gpu: [0.0, 0.0].map(Figure::from).to_vec(),
             waiting: [0.0, 0.0].map(Figure::from).to_vec(),
         }
     }
@@ -368,7 +406,9 @@ mod tests {
             ..trends()
         };
 
-        let [cpu, memory, ..] = graphs(&found, SplitBy::Workspace);
+        let [cpu, memory] = &graphs(&found, SplitBy::Workspace)[..2] else {
+            panic!("a CPU and a memory graph");
+        };
         let spans: Vec<(f32, f32, Token)> = cpu
             .series
             .iter()
@@ -409,7 +449,7 @@ mod tests {
             ..trends()
         };
 
-        let [_, _, queue, _] = graphs(&found, SplitBy::Workspace);
+        let queue = &graphs(&found, SplitBy::Workspace)[2];
 
         assert_eq!(
             (queue.marks, queue.reading(0).map(|read| read.rows)),
@@ -419,7 +459,7 @@ mod tests {
 
     #[test]
     fn a_bucket_is_headed_by_how_long_ago_it_was() {
-        let [cpu, ..] = graphs(&trends(), SplitBy::Kind);
+        let cpu = &graphs(&trends(), SplitBy::Kind)[0];
 
         assert_eq!(cpu.reading(0).map(|read| read.title), Some("3m ago"));
     }
@@ -431,7 +471,7 @@ mod tests {
             ..trends()
         };
 
-        let [cpu, ..] = graphs(&found, SplitBy::Workspace);
+        let cpu = &graphs(&found, SplitBy::Workspace)[0];
 
         assert_eq!(
             cpu.reading(0).map(|read| read.title),

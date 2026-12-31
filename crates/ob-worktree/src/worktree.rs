@@ -3,6 +3,7 @@
 //! Frontends and agents share the tree, so obd runs a worktree's actions one after another: two frontends that send
 //! the same hunk get one effect and one refusal from git.
 
+use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -14,6 +15,7 @@ use ob_proto::gui::{Inseparable, files_of, patch_path, within};
 use serde::{Deserialize, Serialize};
 
 use crate::error::Failure;
+use crate::reuse::{Key, Read, Reuse};
 use crate::runner::Git;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -50,7 +52,9 @@ pub struct PatchArgs {
 }
 
 type HeldReader = Box<dyn Fn(&str) -> Vec<HeldMark> + Send + Sync>;
-type RiskReader = Box<dyn Fn(&str) -> Vec<Risk> + Send + Sync>;
+/// Whether a file of the worktree at a folder differs from its `HEAD`.
+pub type Edited<'a> = dyn Fn(&Path, &str) -> bool + 'a;
+type RiskReader = Box<dyn Fn(&str, &Edited<'_>) -> Vec<Risk> + Send + Sync>;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RepoTrees {
@@ -72,6 +76,7 @@ pub struct DiffHost<G: Git> {
     locks: Mutex<HashMap<PathBuf, Arc<Mutex<()>>>>,
     held: HeldReader,
     risks: RiskReader,
+    reuse: Option<Reuse>,
 }
 
 fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -92,6 +97,11 @@ fn copy_index(from: &Path, to: &Path) -> std::io::Result<()> {
         .write(true)
         .open(to)?
         .set_modified(written)
+}
+
+/// A repo git cannot read has every file edited.
+fn lists(names: Option<&str>, file: &str) -> bool {
+    names.is_none_or(|names| names.split_terminator('\0').any(|name| name == file))
 }
 
 fn plain(name: &str) -> bool {
@@ -121,8 +131,19 @@ impl<G: Git> DiffHost<G> {
             context: Box::new(|_dir| GIT_CONTEXT),
             locks: Mutex::new(HashMap::new()),
             held: Box::new(|_| Vec::new()),
-            risks: Box::new(|_| Vec::new()),
+            risks: Box::new(|_, _| Vec::new()),
+            reuse: None,
         }
+    }
+
+    /// A view reads a worktree's diff again only after it changed; `head_of` names the commit its `HEAD` is at.
+    #[must_use]
+    pub fn with_reuse(
+        mut self,
+        head_of: impl Fn(&Path) -> Option<String> + Send + Sync + 'static,
+    ) -> Self {
+        self.reuse = Some(Reuse::new(head_of));
+        self
     }
 
     /// Never fewer lines of context than git's own.
@@ -143,7 +164,10 @@ impl<G: Git> DiffHost<G> {
     }
 
     #[must_use]
-    pub fn with_risks(mut self, risks: impl Fn(&str) -> Vec<Risk> + Send + Sync + 'static) -> Self {
+    pub fn with_risks(
+        mut self,
+        risks: impl Fn(&str, &Edited<'_>) -> Vec<Risk> + Send + Sync + 'static,
+    ) -> Self {
         self.risks = Box::new(risks);
         self
     }
@@ -197,21 +221,10 @@ impl<G: Git> DiffHost<G> {
                     vec![sha.unwrap_or("HEAD")]
                 }
             };
-            // One rev compares with the worktree, where a new file may not be added yet.
-            let read = match revs.as_slice() {
-                // A file that vanishes or cannot be read must not take the tracked changes with it.
-                [rev] => self
-                    .worktree_diff(&dir, rev)
-                    .or_else(|_| self.diff_of(&dir, None, &[rev])),
-                _ => self.diff_of(&dir, None, &revs),
+            let (diff, index, error) = match self.reused(&dir, &revs, scope == Scope::Uncommitted) {
+                Ok(Read { diff, index }) => (diff, index, None),
+                Err(failure) => (String::new(), None, Some(failure.to_string())),
             };
-            let (diff, error) = match read {
-                Ok(diff) => (diff, None),
-                Err(failure) => (String::new(), Some(failure.to_string())),
-            };
-            let index = (scope == Scope::Uncommitted && !diff.is_empty())
-                .then(|| self.index_of(&dir))
-                .flatten();
             repos.push(RepoDiff {
                 repo: name,
                 diff,
@@ -225,6 +238,69 @@ impl<G: Git> DiffHost<G> {
             repos,
             ..DiffView::default()
         })
+    }
+
+    /// Whether `file` of the worktree at `dir` differs from `HEAD`; `true` when git cannot say.
+    #[must_use]
+    pub fn edited(&self, dir: &Path, file: &str) -> bool {
+        lists(self.edited_files(dir).as_deref(), file)
+    }
+
+    /// The NUL-ended names that differ from `HEAD`; `None` when git cannot say.
+    fn edited_files(&self, dir: &Path) -> Option<String> {
+        let args = ["diff", "--name-only", "--no-renames", "-z", "HEAD"];
+        let names = self.through(dir, &args, false, || {
+            let diff = self.git.run(dir, &args, "")?;
+            Ok((Read { diff, index: None }, true))
+        });
+        names.ok().map(|read| read.diff)
+    }
+
+    fn reused(&self, dir: &Path, revs: &[&str], indexed: bool) -> Result<Read, Failure> {
+        self.through(dir, revs, indexed, || self.read_repo(dir, revs, indexed))
+    }
+
+    /// What `read` answers, or what it answered last while the worktree at `dir` is unchanged.
+    fn through(
+        &self,
+        dir: &Path,
+        revs: &[&str],
+        indexed: bool,
+        read: impl FnOnce() -> Result<(Read, bool), Failure>,
+    ) -> Result<Read, Failure> {
+        let at_head = self
+            .reuse
+            .as_ref()
+            .and_then(|reuse| Some((reuse, reuse.head(dir)?)));
+        let Some((reuse, head)) = at_head else {
+            return read().map(|(read, _)| read);
+        };
+        let key = Key {
+            dir: dir.to_path_buf(),
+            revs: revs.iter().map(|&rev| rev.to_owned()).collect(),
+            head,
+            context: (self.context)(dir),
+            indexed,
+        };
+        reuse.read(&self.git, key, read)
+    }
+
+    /// The diff of one repo, and whether git answered for every part of it.
+    fn read_repo(&self, dir: &Path, revs: &[&str], indexed: bool) -> Result<(Read, bool), Failure> {
+        let mut whole = true;
+        // One rev compares with the worktree, where a new file may not be added yet.
+        let diff = match revs {
+            // A file that vanishes or cannot be read must not take the tracked changes with it.
+            [rev] => self.worktree_diff(dir, rev).or_else(|_| {
+                whole = false;
+                self.diff_of(dir, None, &[rev])
+            })?,
+            _ => self.diff_of(dir, None, revs)?,
+        };
+        let listed = indexed && !diff.is_empty();
+        let index = listed.then(|| self.index_of(dir)).flatten();
+        whole &= !listed || index.is_some();
+        Ok((Read { diff, index }, whole))
     }
 
     /// A repo the workspace does not hold, and a tree that is no object id, are left out. A base of [`COMMITS_FROM_DEFAULT`] is
@@ -466,8 +542,20 @@ impl<G: Git> DiffHost<G> {
         let view = self.compare(ws, scope, pr_base)?;
         Ok(DiffView {
             held: (self.held)(ws),
-            risks: (self.risks)(ws),
+            risks: self.risks_of(ws),
             ..view
+        })
+    }
+
+    /// The risks of `ws`, asking git for each repo's edited files once.
+    fn risks_of(&self, ws: &str) -> Vec<Risk> {
+        let asked: RefCell<HashMap<PathBuf, Option<String>>> = RefCell::default();
+        (self.risks)(ws, &|dir, file| {
+            let mut asked = asked.borrow_mut();
+            let names = asked
+                .entry(dir.to_path_buf())
+                .or_insert_with(|| self.edited_files(dir));
+            lists(names.as_deref(), file)
         })
     }
 

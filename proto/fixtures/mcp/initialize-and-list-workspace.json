@@ -1559,7 +1559,7 @@
           },
           {
             "name": "item_edit",
-            "description": "Change a work item's title, body, labels or assignees. Pass at least one.",
+            "description": "Change a work item's title, body, labels, assignees or (Jira) estimate. Pass at least one.",
             "inputSchema": {
               "type": "object",
               "properties": {
@@ -1597,6 +1597,10 @@
                 "remove-assignee": {
                   "type": "string",
                   "description": "Logins to unassign, comma-separated [string, e.g. \"@me\"]"
+                },
+                "estimate": {
+                  "type": "string",
+                  "description": "Jira: write this to sync.estimate-field when it is blank; another value there is reported, not replaced [string, e.g. \"5\"]"
                 }
               },
               "required": [
@@ -2841,6 +2845,48 @@
                 "id": {
                   "type": "string",
                   "description": "Stable id: pushing the same id twice adds one event [string, e.g. \"123\"]"
+                }
+              },
+              "required": [],
+              "additionalProperties": false
+            },
+            "annotations": {
+              "readOnlyHint": false
+            }
+          },
+          {
+            "name": "inbox_ack",
+            "description": "Acknowledge inbox events once you have taken them into account. Delivery alone does not acknowledge.",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "ids": {
+                  "anyOf": [
+                    {
+                      "type": "array",
+                      "items": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "number"
+                          }
+                        ]
+                      }
+                    },
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "number"
+                    }
+                  ],
+                  "description": "Ids of delivered events to acknowledge [array of strings, or one comma-separated string]"
+                },
+                "all": {
+                  "type": "boolean",
+                  "description": "Every delivered event instead of ids [boolean, e.g. true]"
                 }
               },
               "required": [],

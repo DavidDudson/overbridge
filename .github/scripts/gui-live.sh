@@ -34,8 +34,12 @@ chmod +x "$root/bin/gh"
 
 pid=""
 cleanup() {
-  [ -z "$pid" ] || kill "$pid" 2>/dev/null || true
-  rm -rf "$root"
+  # obd writes under the root until it has exited, and a leftover temp dir must not fail the run.
+  if [ -n "$pid" ]; then
+    kill "$pid" 2>/dev/null || true
+    wait "$pid" 2>/dev/null || true
+  fi
+  rm -rf "$root" || true
 }
 trap cleanup EXIT
 

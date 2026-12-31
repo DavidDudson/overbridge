@@ -34,6 +34,23 @@ pub(crate) fn workspace_of(root: &Path, dir: &Path) -> Option<String> {
     (!first.starts_with('.')).then_some(first)
 }
 
+/// The workspace was started with `--local-dir`. Unreadable state counts as not.
+pub(crate) fn is_local_dir(meta: &Path, ws: &str) -> bool {
+    let Ok(text) = std::fs::read_to_string(meta.join("state.json")) else {
+        return false;
+    };
+    let Ok(state) = serde_json::from_str::<Value>(&text) else {
+        return false;
+    };
+
+    state
+        .get("workspaces")
+        .and_then(|all| all.get(ws))
+        .and_then(|record| record.get("localDir"))
+        .and_then(Value::as_bool)
+        == Some(true)
+}
+
 /// A state entry with a `review` key.
 ///
 /// An unusable state file counts as one for a workspace named like one, so the guard fails closed where it matters.

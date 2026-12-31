@@ -16,6 +16,7 @@ use regress::Regex;
 
 use crate::deny;
 use crate::gh_direct::GhDirect;
+use crate::local_dirs::Reach;
 use crate::refusals::{
     CI_WAIT_REASON, SLEEP_LOOP_REASON, check_wait_refusal, runner_refusal, runs_check,
     title_refusal, wrapper_refusal,
@@ -257,13 +258,14 @@ fn shell_reason(
         return block(reason);
     }
 
-    // last, so a blocked call is not recorded as a read
+    // last, so a blocked call is not recorded as a read. Advice only: a per-item read costs time, not safety
     match &ctx.gh_nudge {
         GhNudge::Off => None,
         GhNudge::Unrecorded => (!crate::gh_nudge::gh_reads(&view, cmd).is_empty())
             .then_some(Verdict::Deferred("gh nudge")),
         GhNudge::Record(name) => {
-            crate::gh_nudge::gh_nudge(&view, cmd, &ctx.ws, name).map(Verdict::Block)
+            advice.extend(crate::gh_nudge::gh_nudge(&view, cmd, &ctx.ws, name));
+            None
         }
     }
 }
@@ -361,6 +363,15 @@ fn path_reason(view: &str, scope: &Scope<'_>, cwd: &Path) -> Option<String> {
             return Some(format!("{}{hint}", outside(scope, &abs)));
         }
 
+        if !files_a_request(piece)
+            && let Some(reason) = dirs
+                .iter()
+                .flat_map(|dir| tokens.iter().map(move |token| scope.expand_in(dir, token)))
+                .find_map(|abs| crate::local_dirs::refusal(scope, &abs, Reach::Shell))
+        {
+            return Some(reason);
+        }
+
         lost |= cd_unresolved(piece);
 
         // a bare `cd` goes home
@@ -376,6 +387,13 @@ fn path_reason(view: &str, scope: &Scope<'_>, cwd: &Path) -> Option<String> {
                 return Some(outside(scope, bad));
             }
 
+            if let Some(reason) = moved
+                .iter()
+                .find_map(|to| crate::local_dirs::refusal(scope, to, Reach::Shell))
+            {
+                return Some(reason);
+            }
+
             dirs = if sep == Some("&&") && !is_match(&SCOPED_CD, piece) {
                 moved
             } else {
@@ -385,6 +403,19 @@ fn path_reason(view: &str, scope: &Scope<'_>, cwd: &Path) -> Option<String> {
     }
 
     None
+}
+
+/// `overbridge request ... -- <argv>` runs nothing here: the user approves it first. A redirect or substitution in it
+/// does run here.
+fn files_a_request(piece: &str) -> bool {
+    let mut words = piece.split_whitespace();
+
+    matches!(
+        (words.next(), words.next()),
+        (Some("overbridge" | "ob" | "ws"), Some("request"))
+    ) && !["<", ">", "|", "&", "`", "$("]
+        .iter()
+        .any(|run| piece.contains(run))
 }
 
 fn with_attached_value(token: &str) -> impl Iterator<Item = &str> {

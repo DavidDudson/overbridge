@@ -53,6 +53,7 @@ const GH_BULK_KEYS: &[&str] = &[
 const GUARD_KEYS: &[&str] = &[
     "read-paths",
     "read-root-config",
+    "local-dirs",
     "deny",
     "require-check",
     "require-check-scripts",
@@ -352,6 +353,29 @@ fn work_types(pred: &mut Problems, perf: &Obj) -> Option<Value> {
     Some(Value::Object(types))
 }
 
+/// Written only when set. An entry is a folder below the home folder, never the home folder itself.
+fn check_local_dirs(pred: &mut Problems, guard: &Obj, out: &mut Value) {
+    let Some(dirs) = pred.string_list(guard, "local-dirs", "guard") else {
+        return;
+    };
+    let below_home = |dir: &String| {
+        dir.strip_prefix("~/").is_some_and(|rest| {
+            let mut parts = rest.split('/').filter(|part| !part.is_empty()).peekable();
+
+            parts.peek().is_some() && parts.all(|part| part != "." && part != "..")
+        })
+    };
+
+    if dirs.iter().all(below_home) {
+        put(out, "localDirs", json!(dirs));
+    } else {
+        pred.add(
+            "guard.local-dirs",
+            "expected folders below the home folder, as ~/<folder>",
+        );
+    }
+}
+
 pub(super) fn parse_guard(pred: &mut Problems, raw: &Obj) -> Value {
     let mut out = default_root().remove("guard").unwrap_or_default();
     let Some(guard) = def(raw, "guard") else {
@@ -372,6 +396,7 @@ pub(super) fn parse_guard(pred: &mut Problems, raw: &Obj) -> Value {
                 .unwrap_or_default()
         ),
     );
+    check_local_dirs(pred, guard, &mut out);
     check_bool(pred, guard, "read-root-config", "guard");
     put(
         &mut out,

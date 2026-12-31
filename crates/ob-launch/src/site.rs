@@ -200,6 +200,7 @@ pub fn scaffold(site: &mut Site<'_>, ws: &str) -> Result<(), Failure> {
         name: ws,
         repos: &repos,
         admin: record.get("admin").is_some_and(|mark| !mark.is_null()),
+        local_dir: record.get("localDir").and_then(Value::as_bool) == Some(true),
     };
     read_repo_roles(&site.env.root, ws, &repos);
     let scaffolded = ob_ws::scaffold(&at, &facts, &warn);

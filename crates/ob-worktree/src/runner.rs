@@ -28,6 +28,14 @@ pub trait Git: Send + Sync {
         Err(Failure::new("this git runner cannot swap the index"))
     }
 
+    /// The NUL-ended paths of `paths` that git ignores.
+    ///
+    /// # Errors
+    /// As [`Self::run`].
+    fn ignored(&self, dir: &Path, paths: &str) -> Result<String, Failure> {
+        self.run(dir, &["check-ignore", "-z", "--stdin"], paths)
+    }
+
     /// The text of each object in `ids`' order, `None` where there is no blob of that name.
     ///
     /// # Errors
@@ -51,13 +59,13 @@ impl SystemGit {
         Self { timeout }
     }
 
-    fn bytes(
+    fn exec(
         &self,
         dir: &Path,
         index: Option<&Path>,
         args: &[&str],
         input: &str,
-    ) -> Result<Vec<u8>, Failure> {
+    ) -> Result<ob_spawn::Finished, Failure> {
         let mut command = Command::new("git");
         command
             .args(args)
@@ -73,16 +81,31 @@ impl SystemGit {
                 dir.display()
             )));
         }
+        Ok(done)
+    }
+
+    fn bytes(
+        &self,
+        dir: &Path,
+        index: Option<&Path>,
+        args: &[&str],
+        input: &str,
+    ) -> Result<Vec<u8>, Failure> {
+        let done = self.exec(dir, index, args, input)?;
         if done.status.success() {
             Ok(done.stdout)
         } else {
-            Err(Failure::new(format!(
-                "git {} failed: {}",
-                args.join(" "),
-                lossy(&done.stderr).trim()
-            )))
+            Err(failed(args, &done))
         }
     }
+}
+
+fn failed(args: &[&str], done: &ob_spawn::Finished) -> Failure {
+    Failure::new(format!(
+        "git {} failed: {}",
+        args.join(" "),
+        lossy(&done.stderr).trim()
+    ))
 }
 
 fn lossy(bytes: &[u8]) -> String {
@@ -129,6 +152,17 @@ impl Git for SystemGit {
     ) -> Result<String, Failure> {
         self.bytes(dir, Some(index), args, input)
             .map(|out| lossy(&out))
+    }
+
+    fn ignored(&self, dir: &Path, paths: &str) -> Result<String, Failure> {
+        let args = ["check-ignore", "-z", "--stdin"];
+        let done = self.exec(dir, None, &args, paths)?;
+        // exit 1 says that none is ignored
+        if done.status.success() || done.status.code() == Some(1) {
+            Ok(lossy(&done.stdout))
+        } else {
+            Err(failed(&args, &done))
+        }
     }
 
     fn blobs(&self, dir: &Path, ids: &[&str]) -> Result<Vec<Option<String>>, Failure> {

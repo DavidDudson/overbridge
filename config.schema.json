@@ -30,6 +30,23 @@
         }
       }
     },
+    "pr-label-rules": {
+      "description": "Labels to add to a PR from its work item, when `overbridge pr` (which `overbridge gh pr create` runs) first records it. Every rule that matches adds its labels, and existing labels are kept. A rule matches when each criterion it sets matches, ignoring case. Only an open PR of the signed-in user is labelled. Root-only. Builds without this key reject it: remove it before downgrading.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["add"],
+        "anyOf": [{ "required": ["labels"] }, { "required": ["priority"] }, { "required": ["parent"] }, { "required": ["fields"] }],
+        "properties": {
+          "add": { "description": "The labels to add.", "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 } },
+          "labels": { "description": "At least one of the item's labels.", "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 } },
+          "priority": { "description": "The item's priority name, such as Jira's Low. GitHub issues have no priority.", "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 } },
+          "parent": { "description": "The id of any item above it, as ENG-100 or owner/repo#42.", "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1, "not": { "pattern": "^\\s*#?\\d+\\s*$" } } },
+          "fields": { "description": "Field name to values, each name matching one of its values. Jira: the field's key, such as customfield_10001. GitHub: an issue field's name, type or milestone.", "type": "object", "minProperties": 1, "additionalProperties": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 } } }
+        }
+      }
+    },
     "defaults": {
       "description": "Applied under every repo's overbridge.yml.",
       "type": "object",
@@ -450,7 +467,7 @@
             "immutable-ttl-seconds": { "description": "How long a merged PR or closed item is served. Default: 0, which keeps it until evicted.", "type": "integer", "minimum": 0 },
             "low-remaining": { "description": "Below this many GraphQL points left, only items not held are read; held ones are served until the reset. Default: 300.", "type": "integer", "minimum": 0 },
             "max-entries": { "description": "Items kept. Default: 5000.", "type": "integer", "minimum": 1 },
-            "nudge": { "description": "The guard answers a second gh issue view / pr view / pr list of the same kind within window-seconds with the exact overbridge gh command (once per window), and refuses a loop or chain of them. Writes are never touched. Default: true.", "type": "boolean" },
+            "nudge": { "description": "The guard answers a second gh issue view / pr view / pr list of the same kind within window-seconds with the exact overbridge gh command (once per window), and names it for a loop or chain of them. The call always runs. Default: true.", "type": "boolean" },
             "window-seconds": { "description": "How close two per-item gh reads of one kind must be for the guard to nudge. Default: 120.", "type": "integer", "minimum": 1 }
           }
         }
@@ -491,6 +508,11 @@
           "description": "Paths under the root that any workspace may read (never write). Absolute or ~/-relative.",
           "type": "array",
           "items": { "type": "string", "minLength": 1 }
+        },
+        "local-dirs": {
+          "description": "Folders below the home folder, as ~/<folder>, that only a workspace started with `overbridge start --local-dir` may read, with its Read, Grep and Glob tools. Every other workspace is refused them, apart from its own saved tool results, and no workspace may reach them through Bash: change them with `overbridge request`. Empty by default.",
+          "type": "array",
+          "items": { "type": "string", "pattern": "^~/." }
         },
         "read-root-config": {
           "description": "Whether a workspace agent may read the root config.yml with its Read, Grep and Glob tools (never through Bash, never in a review environment), to write a `guard propose` diff against it. Keep secrets out of config.yml while this is on. Default: true.",
@@ -620,6 +642,8 @@
         "local-review": { "description": "Whether finished work waits for your local review before it ships. Root config.yml only (defaults, owners.<owner>, repos.<name>); wins over watch.local-review. Unset in both: off when your role on the repo is ADMIN (owner), on for MAINTAIN, WRITE or an unknown role.", "type": "boolean" },
         "pr-open": { "description": "How a new PR opens: draft (default), ready, or ready-on-green (a draft that the server, with the watch on, marks ready once its checks pass; a PR with no checks, no ready-on-green marker, or a ready or draft state ever changed, is left alone). Root config.yml only (defaults, owners.<owner>, repos.<name>).", "enum": ["draft", "ready", "ready-on-green"] },
         "auto-merge": { "description": "Turn on GitHub auto-merge for every open PR you authored in the repo, claimed or not, once it is not a draft. Needs the watch on and Allow auto-merge in the repo's GitHub settings. It never merges a PR itself. Root config.yml only (defaults, owners.<owner>, repos.<name>). Default false.", "type": "boolean" },
+        "commit-subject": { "description": "Template for commit subjects and PR titles, such as {type}({scope}): {id} {summary}. One line holding {summary}; the other placeholders are {type}, {scope} and {id} (the branch's work item). With {id} in it, the Refs <id> body line is left out. Unset: the repo's own convention.", "type": "string", "pattern": "\\{summary\\}" },
+        "attribution": { "description": "false leaves attribution lines out of commits and PR bodies. Default true.", "type": "boolean" },
         "close-fully": { "description": "Never partially close an item: a PR always closes it (Closes #N, or the Jira transition), and each criterion the PR leaves unmet becomes a new follow-up ticket listed in the PR body. Unset: on when your role on the repo is ADMIN (owner), off for MAINTAIN, WRITE or an unknown role.", "type": "boolean" }
       }
     },
@@ -716,6 +740,18 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
+        "enabled": {
+          "description": "Switches a hook off with false; a hook not named is on. The Settings screen writes this.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "post-add": { "type": "boolean" },
+            "post-checkout": { "type": "boolean" },
+            "post-pr": { "type": "boolean" },
+            "pre-remove": { "type": "boolean" },
+            "sync-conflict": { "type": "boolean" }
+          }
+        },
         "post-add": { "$ref": "#/$defs/command", "description": "After a repo's worktree is added to a workspace." },
         "post-checkout": { "$ref": "#/$defs/command", "description": "After overbridge checkout claims a branch or PR." },
         "post-pr": { "$ref": "#/$defs/command", "description": "After overbridge pr records an open PR." },

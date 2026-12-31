@@ -202,7 +202,7 @@ pub fn sample_machine(now: f64) -> Option<MachineRaw> {
 /// Each process's GPU share now, where the machine reports it.
 #[must_use]
 pub fn sample_processes() -> Option<BTreeMap<u32, f64>> {
-    gpu::processes(Path::new("/sys/class/drm"), &darwin::run)
+    ob_proc::gpu::processes(Path::new("/sys/class/drm"), &darwin::run)
 }
 
 /// The one-minute load average.

@@ -7,6 +7,7 @@ pub mod command;
 pub mod config;
 pub mod estimate;
 pub mod gate;
+mod gpu;
 pub mod hold;
 pub mod jobserver;
 pub mod pass;

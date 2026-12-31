@@ -33,13 +33,49 @@ pub(crate) fn read_optional(path: &Path) -> std::io::Result<Option<String>> {
     }
 }
 
+/// Where `app` holds anything under `hooks` but its on and off switches: the app never introduces a command to run.
+fn hook_command(app: &Map<String, Value>) -> Option<String> {
+    let defaults = app
+        .get("defaults")
+        .and_then(Value::as_object)
+        .map(|table| ("defaults.".to_owned(), table));
+    let repos = app
+        .get("repos")
+        .and_then(Value::as_object)
+        .into_iter()
+        .flatten()
+        .filter_map(|(name, table)| Some((format!("repos.{name}."), table.as_object()?)));
+
+    std::iter::once((String::new(), app))
+        .chain(defaults)
+        .chain(repos)
+        .find_map(|(above, table)| {
+            let hooks = table.get("hooks")?;
+            let Some(map) = hooks.as_object() else {
+                return Some(format!("{above}hooks"));
+            };
+
+            map.keys()
+                .find(|key| key.as_str() != "enabled")
+                .map(|key| format!("{above}hooks.{key}"))
+        })
+}
+
 fn checked(value: Json, file: &str) -> Result<Option<Json>, ConfigError> {
     match value {
         Value::Null => Ok(None),
         Value::Object(map) if map.contains_key("owners") => Err(ConfigError::Rejected(format!(
             "{file}: owners: only {ROOT_CONFIG_FILE} sets this"
         ))),
-        Value::Object(map) => Ok(Some(Value::Object(map))),
+        Value::Object(map) => {
+            if let Some(path) = hook_command(&map) {
+                return Err(ConfigError::Rejected(format!(
+                    "{file}: {path}: only {ROOT_CONFIG_FILE} sets a hook's command"
+                )));
+            }
+
+            Ok(Some(Value::Object(map)))
+        }
         Value::Bool(_) | Value::Number(_) | Value::String(_) | Value::Array(_) => Err(
             ConfigError::Rejected(format!("{file}: expected a mapping at the top level")),
         ),

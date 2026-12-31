@@ -460,6 +460,7 @@ mod tests {
             cleanup: None,
             admin: None,
             review: None,
+            local_dir: false,
             waits: None,
             repos: BTreeMap::new(),
             removing: None,

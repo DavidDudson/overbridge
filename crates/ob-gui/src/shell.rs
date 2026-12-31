@@ -62,10 +62,10 @@ use crate::bench::Usage;
 use crate::card_menu::pull_request;
 use crate::chords::{
     CHORDS, TabMove, is_close_tab, is_full_diff, is_help, is_leave, is_next_needed,
-    is_next_waiting, is_open_editor, is_resume, is_toggle_agent, is_toggle_artifacts,
-    is_toggle_composer, is_toggle_diff, is_toggle_perf, is_toggle_proposals, is_toggle_requests,
-    is_toggle_review, is_toggle_shell, is_toggle_top, is_toggle_turns, is_zoom_side, plain_alt,
-    requests_refused, tab_move, under_agent,
+    is_next_waiting, is_open_editor, is_resume, is_save, is_settings, is_toggle_agent,
+    is_toggle_artifacts, is_toggle_composer, is_toggle_diff, is_toggle_perf, is_toggle_proposals,
+    is_toggle_requests, is_toggle_review, is_toggle_shell, is_toggle_top, is_toggle_turns,
+    is_zoom_side, plain_alt, requests_refused, tab_move, under_agent,
 };
 use crate::click_log;
 use crate::composer_host::{ComposerHost, Send};
@@ -222,6 +222,8 @@ mod review_sidebar;
 mod reviews_host;
 #[path = "screensaver_host.rs"]
 mod screensaver_host;
+#[path = "settings_host.rs"]
+mod settings_host;
 #[path = "split_view.rs"]
 mod split_view;
 #[path = "view_mode_host.rs"]
@@ -534,6 +536,7 @@ pub(crate) struct Shell {
     daemon: Option<Daemon>,
     tabs: Tabs,
     changelog: changelog_host::State,
+    settings_screen: settings_host::State,
     work: WorkHost,
     search: list_search::ListSearch,
     agent_starts: agent_start::AgentStarts,
@@ -635,7 +638,6 @@ impl Shell {
         glyph_motion::configure(section.animate && !launch.options.report_frames, window, cx);
         let daemon = request_daemon(&launch.settings);
         let tab_actions = window_actions(&root, daemon.clone(), launch.stub.is_some());
-        let requests = requests_host(&root, daemon.clone(), launch.stub.as_ref());
         Self {
             needed: needed::Menu::default(),
             milestones: milestones::Menu::default(),
@@ -652,6 +654,7 @@ impl Shell {
             repos: ReposScreen::default(),
             list: listening_link(&launch.settings, cx),
             started: launch.started,
+            requests: requests_host(&root, daemon.clone(), launch.stub.as_ref()),
             stub: launch.stub,
             cover: Cover::None,
             gallery_scroll: ScrollHandle::new(),
@@ -662,7 +665,6 @@ impl Shell {
             perf_widgets: perf_view::Widgets::new(Self::perf_filter_field(window, cx)),
             shortcuts_by_key: false,
             _theme_task: theme_task(launch.theme_changes, cx),
-            requests,
             proposals: ProposalsHost::new(root.clone(), daemon.clone(), under_agent()),
             panel: PanelScroll::default(),
             reviews: ReviewsHost::new(root.clone(), daemon.clone(), keep.then(|| root.clone())),
@@ -688,6 +690,7 @@ impl Shell {
             daemon,
             tabs: Tabs::opened(entries, saved.armada),
             changelog,
+            settings_screen: settings_host::State::new(window, cx),
             tab_actions,
             more: MoreHost::default(),
             over: DiffOver::default(),
@@ -2744,6 +2747,7 @@ impl Shell {
             Overlay::Tab(Tab::Audit) => Place::Audit,
             Overlay::Tab(Tab::Armada) => Place::Armada,
             Overlay::Tab(Tab::Changelog) => Place::Changelog,
+            Overlay::Tab(Tab::Settings) => Place::Settings,
             Overlay::Tab(Tab::Orchestrator) => Place::Window,
             Overlay::None if self.turns_focused() => Place::Turns,
             Overlay::None if findings_host::focused(self) => Place::Findings,
@@ -2849,7 +2853,20 @@ impl Shell {
             .child(self.milestones_button(cx))
             .child(self.needed_button(cx));
 
-        TitleBar::new(items, self.active_screen(), &self.theme)
+        let settings = select.clone();
+        // the gear is the lit one, so no screen's tab is
+        let active = if settings_host::open(self) {
+            usize::MAX
+        } else {
+            self.active_screen()
+        };
+
+        TitleBar::new(items, active, &self.theme)
+            .settings_open(settings_host::open(self))
+            .on_settings(move |_, window, cx| {
+                let _gone =
+                    settings.update(cx, |shell, cx| settings_host::toggle(shell, window, cx));
+            })
             .trailing(trailing)
             .on_screen(move |index, window, cx| {
                 let _gone = select.update(cx, |shell, cx| shell.pick_screen(index, window, cx));
@@ -3329,7 +3346,9 @@ impl Shell {
         cx: &mut Context<'_, Self>,
     ) -> bool {
         let key = &key_of(keystroke);
-        if self.binding_prompt_key(tab, keystroke, cx) {
+        if self.binding_prompt_key(tab, keystroke, cx)
+            || settings_host::find_key(self, tab, &key.name, window, cx)
+        {
             return true;
         }
         if tab == Tab::Prs && reviews_host::review_diff_key(self, key, cx) {
@@ -3508,18 +3527,7 @@ impl Shell {
                     .map(Rc::new);
                 std::mem::replace(&mut self.components, found) != self.components
             }
-            Event::ChecksStale { queue } => {
-                if self.overlay == Overlay::Tab(Tab::Checks)
-                    && self.tabs.checks_shows_queue() == queue
-                {
-                    self.read_tab(Tab::Checks, cx);
-                }
-                let perf = self.tabs.perf_shown();
-                if !queue && self.overlay == Overlay::Tab(Tab::Perf) {
-                    self.read_view(perf.runs_key(), cx);
-                }
-                false
-            }
+            Event::ChecksStale { queue } => self.checks_stale(queue, cx),
             Event::Read(key @ (ViewKey::Apps | ViewKey::Procs), body) => {
                 let changed = if key == ViewKey::Procs {
                     self.tab_read(&key, body, cx);
@@ -3556,6 +3564,7 @@ impl Shell {
             }
             Event::Stale(ViewKey::Automation(_)) => self.reread_open(Tab::Audit, cx),
             Event::Stale(ViewKey::Releases) => self.reread_open(Tab::Changelog, cx),
+            Event::Stale(ViewKey::Settings) => self.reread_open(Tab::Settings, cx),
             Event::Stale(key @ (ViewKey::Repos | ViewKey::Checkout(_))) => {
                 repos_host::stale(self, &key, cx)
             }
@@ -3589,6 +3598,18 @@ impl Shell {
         }
 
         None
+    }
+
+    /// False, since only the read it asks for can change what is shown.
+    fn checks_stale(&self, queue: bool, cx: &Context<'_, Self>) -> bool {
+        if self.overlay == Overlay::Tab(Tab::Checks) && self.tabs.checks_shows_queue() == queue {
+            self.read_tab(Tab::Checks, cx);
+        }
+        let perf = self.tabs.perf_shown();
+        if !queue && self.overlay == Overlay::Tab(Tab::Perf) {
+            self.read_view(perf.runs_key(), cx);
+        }
+        false
     }
 
     fn on_column_read(&mut self, event: Event, cx: &mut Context<'_, Self>) -> Option<Event> {
@@ -4482,6 +4503,7 @@ impl Shell {
             Overlay::Tab(Tab::Audit) => return Some(self.audit_area(cx)),
             Overlay::Tab(Tab::Armada) => return Some(armada_host::area(self, cx)),
             Overlay::Tab(Tab::Changelog) => return Some(changelog_host::area(self, cx)),
+            Overlay::Tab(Tab::Settings) => return Some(settings_host::area(self, window, cx)),
             Overlay::Tab(Tab::Repos) => return Some(repos_host::area(self, cx)),
             Overlay::Tab(tab) => self.tabs.lines(tab),
             Overlay::None | Overlay::Composer | Overlay::Requests | Overlay::Proposals => {
@@ -5558,6 +5580,10 @@ impl Shell {
             self.toggle_turns(window, cx);
         } else if is_toggle_perf(event) {
             self.toggle_tab(Tab::Perf, window, cx);
+        } else if is_settings(event) {
+            settings_host::toggle(self, window, cx);
+        } else if settings_host::open(self) && is_save(event) {
+            settings_host::save(self, window, cx);
         } else {
             return self.on_view_chord(event, window, cx);
         }
@@ -6032,6 +6058,7 @@ impl Shell {
             || work_host::leave_levels(self, keystroke, window, cx)
             || self.leave_perf_filter(keystroke, window, cx)
             || list_search::search_key(self, keystroke, window, cx)
+            || settings_host::leave_find(self, keystroke, window, cx)
     }
 
     fn click_top(&mut self, click: Click, window: &mut Window, cx: &mut Context<'_, Self>) {

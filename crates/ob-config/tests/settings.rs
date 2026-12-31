@@ -66,7 +66,16 @@ fn the_report_names_each_value_and_where_it_comes_from() -> Fallible {
     )?;
 
     let report = read_settings(&root.config(), &registry(), &|_| None)?;
-    let shown = serde_json::to_value((&report.settings, &report.repos))?;
+    let set: Vec<_> = report
+        .settings
+        .iter()
+        .filter(|entry| {
+            !["defaults.check-queue.", "defaults.hooks.enabled."]
+                .iter()
+                .any(|listed| entry.key.starts_with(listed))
+        })
+        .collect();
+    let shown = serde_json::to_value((&set, &report.repos))?;
 
     assert_eq!(
         shown,
@@ -82,6 +91,105 @@ fn the_report_names_each_value_and_where_it_comes_from() -> Fallible {
             ]}],
         ])
     );
+
+    Ok(())
+}
+
+#[rstest]
+#[case::unset("", "defaults.check-queue.heavy-max-parallel", "1", "default")]
+#[case::no_default("", "defaults.check-queue.max-parallel", "null", "default")]
+#[case::set_under_defaults(
+    "defaults:\n  check-queue:\n    stall-seconds: 90\n",
+    "defaults.check-queue.stall-seconds",
+    "90",
+    "config"
+)]
+fn each_check_queue_key_is_listed_once(
+    #[case] config: &str,
+    #[case] key: &str,
+    #[case] value: &str,
+    #[case] source: &str,
+) -> Fallible {
+    let root = Root::new(config, None)?;
+
+    let report = read_settings(&root.config(), &Registry::default(), &|_| None)?;
+    let shown: Vec<_> = report
+        .settings
+        .iter()
+        .filter(|entry| entry.key == key)
+        .map(|entry| (entry.value.to_string(), serde_json::json!(entry.source)))
+        .collect();
+
+    assert_eq!(shown, [(value.to_owned(), json!(source))]);
+
+    Ok(())
+}
+
+#[rstest]
+#[case::on("", "true", "default")]
+#[case::off_in_the_app(
+    r#"{"defaults":{"hooks":{"enabled":{"post-add":false}}}}"#,
+    "false",
+    "app"
+)]
+fn a_hook_switch_is_listed_once(
+    #[case] app: &str,
+    #[case] value: &str,
+    #[case] source: &str,
+) -> Fallible {
+    let root = Root::new("", (!app.is_empty()).then_some(app))?;
+
+    let report = read_settings(&root.config(), &Registry::default(), &|_| None)?;
+    let shown: Vec<_> = report
+        .settings
+        .iter()
+        .filter(|entry| entry.key == "defaults.hooks.enabled.post-add")
+        .map(|entry| (entry.value.to_string(), json!(entry.source)))
+        .collect();
+
+    assert_eq!(shown, [(value.to_owned(), json!(source))]);
+
+    Ok(())
+}
+
+#[test]
+fn an_owner_hook_is_listed() -> Fallible {
+    let root = Root::new(
+        "owners:\n  acme:\n    hooks:\n      post-add: direnv allow\n",
+        None,
+    )?;
+
+    let report = read_settings(&root.config(), &Registry::default(), &|_| None)?;
+    let shown: Vec<_> = report
+        .settings
+        .iter()
+        .filter(|entry| entry.key.starts_with("owners."))
+        .map(|entry| (entry.key.as_str(), entry.value.clone(), entry.line))
+        .collect();
+
+    assert_eq!(
+        shown,
+        [("owners.acme.hooks.post-add", json!("direnv allow"), Some(4))]
+    );
+
+    Ok(())
+}
+
+#[rstest]
+#[case::a_command(json!({"key": "defaults.hooks.post-add", "value": "rm -rf ."}))]
+#[case::a_repo_command(json!({"key": "repos.web.hooks.post-pr", "value": "x"}))]
+#[case::a_whole_table(json!({"key": "defaults.hooks", "value": {"pre-remove": "x"}}))]
+#[case::inside_defaults(json!({"key": "defaults", "value": {"hooks": {"post-add": "x"}}}))]
+#[case::for_a_named_repo(json!({"key": "hooks.post-add", "repo": "web", "value": "x"}))]
+fn the_app_cannot_write_a_hook_command(#[case] change: Value) -> Fallible {
+    let root = Root::new("", None)?;
+    let batch = changes(json!([change]))?;
+    let batch: Vec<_> = batch.iter().map(SettingChange::borrowed).collect();
+
+    let saved = save_settings(&root.config(), &Registry::default(), &batch);
+
+    assert!(saved.is_err(), "{saved:?}");
+    assert_eq!(root.app(), None);
 
     Ok(())
 }
@@ -159,6 +267,11 @@ fn a_map_with_dotted_names_is_one_entry_and_startup_keys_say_restart() -> Fallib
     let shown: Vec<_> = report
         .settings
         .iter()
+        .filter(|entry| {
+            !["defaults.check-queue.", "defaults.hooks.enabled."]
+                .iter()
+                .any(|listed| entry.key.starts_with(listed))
+        })
         .map(|entry| (entry.key.as_str(), entry.value.to_string(), entry.restart))
         .collect();
 

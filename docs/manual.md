@@ -514,6 +514,8 @@ A mod is your own Claude Code plugin (a folder with `.claude-plugin/plugin.json`
 
 Workspaces run Claude Code (`claude`), the only value of the root `agent` key and of `--agent` on `start` and `new`. Without `--agent`, the root `agent-rules` picks by the item's `priority`, `labels` or `parent`.
 
+The root `pr-label-rules` adds labels to a PR from its work item when `overbridge pr` first records it (`overbridge gh pr create` runs it). Each rule has `add` and at least one of `labels`, `priority`, `parent` and `fields` (a Jira field key, or a GitHub issue field name, `type` or `milestone`). Every matching rule applies. Only an open PR you authored is labelled.
+
 ### Approvals
 
 `agent.approvals` sets which changes need your approval before they land. On, the agent submits them with `overbridge propose`; off, it edits directly.
@@ -856,6 +858,7 @@ defaults:
 | `project-management.issue-type` | `Task` | Jira type for new items |
 | `project-management.worklist-project` | none | GitHub Projects v2 board (`owner/number`) that the Work screen lists. Needs `gh auth refresh -s project` |
 | `project-management.worklist-statuses` | all but Done | board statuses to list |
+| `project-management.pr-scope` | `repo` | where `item brief` looks for open PRs naming the item. `owner` also searches the owner's other repos, where a GitHub issue must be named as `owner/repo#N` or by its URL |
 | `project-management.sync.assign` | `false` | GitHub only: obd assigns the open issue a workspace claims to you, once per claim; writes are in the automation log |
 | `project-management.sync.status` | — | GitHub only: `project` (`<owner>/<number>`) and the Status option per stage, `in-progress`, `in-review`, `done`, `todo`. obd writes only when the stage changes, from the claim and its PR state, so a Status set by hand stands until then. A release with no PR sets `todo` and removes the assignee obd added. A workspace removed while its PR is open gets no `done` write from obd: enable the board's "Item closed" workflow for that. Needs the `project` scope (`gh auth refresh -s project`) |
 | `project-management.worklist-join` | `true` | join a GitHub issue or PR naming a Jira key into that ticket's row |
@@ -917,6 +920,8 @@ defaults:
 | `review.ship-pr` | `true` | `ship-pr` runs `mob-review` before pushing |
 | `agent.approvals` | comments only | root only; [Approvals](#approvals) |
 | `agent.local-review` | unset | root only; [Local review](#local-review) |
+| `agent.commit-subject` | unset | commit subject and PR title template: `{summary}`, and optionally `{type}`, `{scope}`, `{id}`; no `$`, backtick, quote or `\` |
+| `agent.attribution` | `true` | `false` leaves attribution lines out of commits and PR bodies |
 | `agent.close-fully` | unset | never partially close an item; default on when you are ADMIN |
 | `ci.gates` | `[]` | root only: check-name regexes that wait on a person |
 | `branch.unique` | `collision` | stamp a branch name: `collision`, `always` or `never` |
@@ -957,6 +962,7 @@ repos:
 | --- | --- |
 | `defaults`, `owners`, `repos` | layers over repo files |
 | `agent`, `agent-rules`, `agent-roles`, `agent-launch`, `agent-gate` | agents |
+| `pr-label-rules` | [PR labels](#agent) |
 | `max-workspaces` | [capacity](#how-many-workspaces) |
 | `working-hours` | `{ days, start, end }`: hours the weekly usage projection counts |
 | `mods-dir`, `bundled-mods` | [mods](#mods) |
@@ -981,7 +987,7 @@ Keys that could loosen safety are read only from the root file.
 
 ### Hooks
 
-Shell commands at worktree lifecycle points, under `hooks` in `defaults`, `owners` or `repos`. Root only.
+Shell commands at worktree lifecycle points, under `hooks` in `defaults`, `owners` or `repos`. Root only. `hooks.enabled.<name>: false` switches one off without removing its command. The Settings window's Hooks page writes only that switch: commands stay hand-written in `config.yml`, and `app-settings.json` refuses them.
 
 | Hook | Runs |
 | --- | --- |
@@ -1462,7 +1468,9 @@ Many issues or PRs in one cached GraphQL call. `gh issues <n>...` (mixed; `--bod
 
 `overbridge gh pr create|edit|ready|merge [--in <repo>]` takes `gh pr`'s arguments and runs it in the repo's worktree (`--in` picks one when the workspace holds several). Each call is metered and drops the cached reads for the PR, and a created PR is recorded against the workspace. The guard rules for `gh pr` apply. The tools are `gh_pr_create`, `gh_pr_edit`, `gh_pr_ready` and `gh_pr_merge`.
 
-From the next major (`OVERBRIDGE_NEXT=1`) the guard refuses `gh issue view|list|create|edit|comment|close|reopen|status`, `gh pr view|diff <n>` and raw run or job log reads. The guard also refuses loops or chains of per-item `gh` reads, and answers a second similar read within `window-seconds` once with the bulk command.
+From the next major (`OVERBRIDGE_NEXT=1`) the guard refuses `gh issue view|list|create|edit|comment|close|reopen|status`, `gh pr view|diff <n>` and raw run or job log reads.
+
+A loop or chain of per-item `gh` reads runs with advice naming the bulk command, and so does, once, a second similar read within `window-seconds`.
 
 ```yaml
 gh-bulk:                         # root only; false turns cache and nudge off

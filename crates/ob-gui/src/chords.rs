@@ -93,6 +93,21 @@ pub(crate) fn is_resume(event: &KeyDownEvent) -> bool {
     event.keystroke.modifiers.alt && event.keystroke.modifiers.control && event.keystroke.key == "c"
 }
 
+/// Ctrl-comma: the Settings screen.
+pub(crate) fn is_settings(event: &KeyDownEvent) -> bool {
+    plain_ctrl(event) && event.keystroke.key == ","
+}
+
+/// Ctrl-S, which only the Settings screen takes.
+pub(crate) fn is_save(event: &KeyDownEvent) -> bool {
+    plain_ctrl(event) && event.keystroke.key == "s"
+}
+
+const fn plain_ctrl(event: &KeyDownEvent) -> bool {
+    let modifiers = &event.keystroke.modifiers;
+    modifiers.control && !modifiers.alt && !modifiers.shift && !modifiers.platform
+}
+
 pub(crate) fn is_toggle_composer(event: &KeyDownEvent) -> bool {
     event.keystroke.modifiers.alt && event.keystroke.key == "i"
 }
@@ -161,7 +176,7 @@ const fn chord(key: &'static str, does: &'static str, matches: fn(&KeyDownEvent)
 }
 
 /// Every chord the window takes before a terminal does.
-pub(crate) const CHORDS: [Chord; 26] = [
+pub(crate) const CHORDS: [Chord; 27] = [
     chord("alt-space", "Go to where you are needed", is_next_needed),
     chord("alt-w", "Next waiting workspace", is_next_waiting),
     chord("alt-]", "Next tab", is_next_tab),
@@ -192,6 +207,7 @@ pub(crate) const CHORDS: [Chord; 26] = [
     chord("alt-o", "Artifacts", is_toggle_artifacts),
     chord("alt-k", "Tasks", is_toggle_tasks),
     chord("alt-u", "Inbox", is_toggle_inbox),
+    chord("ctrl-,", "Settings", is_settings),
 ];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

@@ -1,3 +1,4 @@
+use std::collections::BTreeSet;
 use std::ffi::OsString;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -32,6 +33,8 @@ const BSD_TIME: &str = "/usr/bin/time";
 pub struct Usage {
     pub peak_bytes: u64,
     pub cpu_ms: u64,
+    /// Time of one whole GPU the run's processes used; none where it cannot be read.
+    pub gpu_ms: Option<u64>,
 }
 
 fn parse(text: &str) -> Option<Usage> {
@@ -40,6 +43,7 @@ fn parse(text: &str) -> Option<Usage> {
     Some(Usage {
         peak_bytes: peak.parse().ok()?,
         cpu_ms: usec.parse::<u64>().ok()?.checked_div(1_000)?,
+        gpu_ms: None,
     })
 }
 
@@ -70,6 +74,7 @@ fn parse_time(text: &str) -> Option<Usage> {
     Some(Usage {
         peak_bytes: peak.trim().parse().ok()?,
         cpu_ms: millis(before("user")?)?.checked_add(millis(before("sys")?)?)?,
+        gpu_ms: None,
     })
 }
 
@@ -119,13 +124,29 @@ impl Scope {
     }
 }
 
-pub(crate) fn take_scope(report: &Path) -> Option<Scope> {
+fn scope_file(report: &Path) -> PathBuf {
     let mut name = report.as_os_str().to_owned();
     name.push(".scope");
+
+    PathBuf::from(name)
+}
+
+pub(crate) fn take_scope(report: &Path) -> Option<Scope> {
+    let name = scope_file(report);
     let text = fs::read_to_string(&name).ok()?;
     drop(fs::remove_file(&name));
 
     Some(Scope(PathBuf::from(text.trim_end())))
+}
+
+/// The processes of a run that is still going, whichever process group each is in.
+pub(crate) fn members(report: &Path) -> BTreeSet<u32> {
+    fs::read_to_string(scope_file(report))
+        .and_then(|dir| fs::read_to_string(Path::new(dir.trim_end()).join("cgroup.procs")))
+        .map_or_else(
+            |_| BTreeSet::new(),
+            |text| text.lines().filter_map(|pid| pid.parse().ok()).collect(),
+        )
 }
 
 pub(crate) fn take(report: &Path) -> Option<Usage> {
@@ -200,7 +221,21 @@ pub fn scoped(cmd: &[String], report: &Path) -> Option<Vec<String>> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Usage, parse, parse_time};
+    use super::{BTreeSet, Usage, members, parse, parse_time};
+
+    #[test]
+    fn lists_the_processes_of_a_running_scope() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let report = dir.path().join("usage");
+        std::fs::write(dir.path().join("cgroup.procs"), "7\n9\n").expect("procs");
+        std::fs::write(
+            dir.path().join("usage.scope"),
+            format!("{}\n", dir.path().display()),
+        )
+        .expect("scope");
+
+        assert_eq!(members(&report), BTreeSet::from([7, 9]));
+    }
 
     #[test]
     fn reads_a_macos_time_report_in_either_locale() {
@@ -209,6 +244,7 @@ mod tests {
             Some(Usage {
                 peak_bytes: 1_234_944,
                 cpu_ms,
+                gpu_ms: None,
             })
         };
         let cases = [
@@ -240,6 +276,7 @@ mod tests {
                 Some(Usage {
                     peak_bytes: 1_048_576,
                     cpu_ms: 2_500,
+                    gpu_ms: None,
                 }),
             ),
             ("1048576 \n", None),

@@ -1,7 +1,7 @@
 use super::{
-    BRANCH_PLACEHOLDERS, Obj, PM_KEYS, PM_NAMES, Problems, SYNC_KEYS, SYNC_STATUSES, Value,
-    WORKLIST_SCOPES, WORKSPACE_PLACEHOLDERS, def, is_worklist_project, js_keys, json, present, put,
-    template_problems,
+    BRANCH_PLACEHOLDERS, Obj, PM_KEYS, PM_NAMES, PR_SCOPES, Problems, SYNC_KEYS, SYNC_STATUSES,
+    Value, WORKLIST_SCOPES, WORKSPACE_PLACEHOLDERS, def, is_worklist_project, js_keys, json,
+    present, put, template_problems,
 };
 
 fn template_key(pred: &mut Problems, pm: &Obj, key: &str, allowed: &[&str]) -> Option<String> {
@@ -59,21 +59,32 @@ fn check_worklist_project(pred: &mut Problems, value: Option<&String>) {
     }
 }
 
-/// The `sync.status` block: the board and the option each stage writes.
-fn sync_status(pred: &mut Problems, block: &Obj) -> Option<Value> {
+/// The `sync.status` block: the status each stage writes, and on GitHub the board that holds it. A block with a
+/// `project` names a GitHub board, so a jira repo that inherits one from root defaults ignores it.
+fn sync_status(pred: &mut Problems, block: &Obj, jira: bool) -> Option<Value> {
     let path = "project-management.sync.status";
     let Value::Object(status) = def(block, "status")? else {
         pred.add(path, "expected a mapping with project and status names");
 
         return None;
     };
+
+    if jira && def(status, "project").is_some() {
+        return None;
+    }
     let keys: Vec<&str> = std::iter::once("project")
         .chain(SYNC_STATUSES.iter().map(|(key, _)| *key))
         .collect();
     pred.unknown_keys(status, &keys, path);
-    let project = pred.string(status, "project", path, true)?;
+    let project = if jira {
+        None
+    } else {
+        Some(pred.string(status, "project", path, true)?)
+    };
 
-    if !project.contains('/') || !is_worklist_project(&project) {
+    if let Some(project) = &project
+        && (!project.contains('/') || !is_worklist_project(project))
+    {
         pred.add(&format!("{path}.project"), "expected <owner>/<number>");
     }
     let names = SYNC_STATUSES.iter().filter_map(|(key, name)| {
@@ -81,11 +92,31 @@ fn sync_status(pred: &mut Problems, block: &Obj) -> Option<Value> {
 
         Some(((*name).to_owned(), Value::from(option)))
     });
-    let out: Obj = std::iter::once(("project".to_owned(), Value::from(project)))
+    let out: Obj = project
+        .map(|project| ("project".to_owned(), Value::from(project)))
+        .into_iter()
         .chain(names.collect::<Vec<_>>())
         .collect();
 
-    Some(Value::Object(out))
+    (!out.is_empty()).then_some(Value::Object(out))
+}
+
+/// The `sync.fields` map: a Jira field id to the value a blank one takes.
+fn sync_fields(pred: &mut Problems, block: &Obj) -> Option<Value> {
+    let path = "project-management.sync.fields";
+    let Value::Object(fields) = def(block, "fields")? else {
+        pred.add(path, "expected a mapping of field id to value");
+
+        return None;
+    };
+
+    for (id, value) in fields {
+        if value.is_null() {
+            pred.add(&format!("{path}.{id}"), "expected a value");
+        }
+    }
+
+    (!fields.is_empty()).then(|| Value::Object(fields.clone()))
 }
 
 /// The `sync` block in its resolved form; none when it turns nothing on.
@@ -109,14 +140,29 @@ fn sync(pred: &mut Problems, pm: &Obj, name: Option<&str>) -> Option<Value> {
 
     let on: Obj = [
         ("assign", assign.then(|| Value::from(true))),
-        ("status", sync_status(pred, block)),
+        ("status", sync_status(pred, block, name == Some("jira"))),
+        (
+            "fields",
+            sync_fields(pred, block).filter(|_| name == Some("jira")),
+        ),
+        (
+            "estimateField",
+            pred.string(block, "estimate-field", path, false)
+                .filter(|field| name == Some("jira") && !field.is_empty())
+                .map(Value::from),
+        ),
+        (
+            "labels",
+            pred.string_list(block, "labels", path)
+                .filter(|labels| name == Some("jira") && !labels.is_empty())
+                .map(|labels| json!(labels)),
+        ),
     ]
     .into_iter()
     .filter_map(|(key, value)| Some((key.to_owned(), value?)))
     .collect();
 
-    // ignored, not refused: a jira repo inherits this block from root defaults
-    (!on.is_empty() && name != Some("jira")).then_some(Value::Object(on))
+    (!on.is_empty()).then_some(Value::Object(on))
 }
 
 pub(super) fn project_management(pred: &mut Problems, raw: &Obj, config: &mut Value) {
@@ -151,6 +197,12 @@ pub(super) fn project_management(pred: &mut Problems, raw: &Obj, config: &mut Va
         "project-management.worklist-scope",
     );
     let worklist_project = pred.string(pm, "worklist-project", path, false);
+    let pr_scope_text = pred.string(pm, "pr-scope", path, false);
+    let pr_scope = pred.one_of(
+        pr_scope_text.as_deref(),
+        PR_SCOPES,
+        "project-management.pr-scope",
+    );
 
     check_worklist_project(pred, worklist_project.as_ref());
 
@@ -182,6 +234,7 @@ pub(super) fn project_management(pred: &mut Problems, raw: &Obj, config: &mut Va
             worklist_statuses.map(|statuses| json!(statuses)),
         ),
         ("worklistJoin", (!joins).then(|| Value::from(false))),
+        ("prScope", pr_scope.map(Value::from)),
         ("sync", sync),
     ];
 

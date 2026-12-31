@@ -29,7 +29,7 @@ commands:
 # `commands.test`, or only the reached packages where the root config lists that recipe in `check-scope.full-suite-recipes` under `enforce`.
 check-changed:
   cargo:
-    typecheck: cargo clippy {packages} --all-targets --all-features --locked --profile ci -- -D warnings
+    typecheck: cargo clippy {packages} --all-targets --all-features --locked --profile ci --keep-going -- -D warnings
     test: cargo nextest run {packages} --locked --cargo-profile ci --no-tests pass
 
 # What each Rust gate reads, so a pass survives an edit elsewhere. Exclude a path only when the gate cannot read it:

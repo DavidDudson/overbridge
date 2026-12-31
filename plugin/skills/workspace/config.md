@@ -22,13 +22,7 @@ Each repo can carry an `overbridge.yml` (work-item provider, apps, check command
 - After a failure, rerun only what failed, never the full set.
 - Scope every run to what the branch changed: one file, one project, or the repo's affected-only mode. Examples are `nx affected -t <target> --base=origin/<base>` and `vitest run --changed origin/<base>`.
 - `<base>` is the PR's base: the stack base on a stacked layer, else the default branch. If the layer below is not on origin yet, use its local branch name.
-- CI runs the full suite. `overbridge check` refuses an unscoped run:
-  - `nx run-many` with no `-p`, a `-p` list over the cap, or a `*`/`tag:` pattern
-  - `nx affected --all`
-  - a `test`/`test:unit` target, or a vitest or jest run, with no `--changed`, `--related` or spec file path
-  - `--skip-nx-cache`
-  - under `check-scope.lint: changed`, a lint of whole projects. Run `overbridge check <repo> --changed --targets lint`
-- If it refuses the repo's configured command, scope that command as the message says. Add `--changed origin/<base>` (after `--` for a package script) or the changed spec paths; a refused whole-project lint takes only the `--changed --targets lint` form above. Do not work around the check.
+- CI runs the full suite. `overbridge check` refuses an unscoped run: scope it as the message says, and do not work around the check.
 
 ## Queue and cache
 

@@ -1661,7 +1661,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e35d6e78f4cebb90e51d543db8fe41528851d6deeef6ef21ebd4bfdc1e784776"
 dependencies = [
  "libc",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -5121,7 +5121,10 @@ version = "0.1.0-dev"
 dependencies = [
  "ob-fs",
  "pretty_assertions",
+ "ring",
  "rustix",
+ "rustls",
+ "rustls-native-certs",
  "serde_json",
  "tempfile",
  "thiserror 2.0.27",
@@ -5218,6 +5221,18 @@ dependencies = [
 [[package]]
 name = "ob-channel"
 version = "0.1.0-dev"
+
+[[package]]
+name = "ob-chat"
+version = "0.1.0-dev"
+dependencies = [
+ "ob-section",
+ "pretty_assertions",
+ "rstest",
+ "schemars",
+ "serde",
+ "serde_json",
+]
 
 [[package]]
 name = "ob-check"
@@ -5635,14 +5650,12 @@ dependencies = [
 name = "ob-gui-chat"
 version = "0.1.0-dev"
 dependencies = [
+ "ob-chat",
  "ob-diff",
  "ob-gui-api",
  "ob-gui-views",
- "ob-section",
  "pretty_assertions",
  "rstest",
- "schemars",
- "serde",
  "serde_json",
 ]
 
@@ -6661,6 +6674,7 @@ dependencies = [
  "pretty_assertions",
  "regex",
  "regress",
+ "reqwest",
  "rstest",
  "rustix",
  "schemars",
@@ -6700,6 +6714,7 @@ dependencies = [
  "ob-spawn",
  "pretty_assertions",
  "rstest",
+ "rustix",
  "serde",
  "serde_json",
  "tempfile",
@@ -6753,6 +6768,7 @@ dependencies = [
  "ob-bindings-run",
  "ob-browser",
  "ob-cache",
+ "ob-chat",
  "ob-checkq",
  "ob-checks",
  "ob-cli",
@@ -6766,7 +6782,6 @@ dependencies = [
  "ob-git",
  "ob-guard",
  "ob-guardprop",
- "ob-gui-chat",
  "ob-gui-views",
  "ob-history",
  "ob-history-native",
@@ -7235,6 +7250,12 @@ dependencies = [
  "is-wsl",
  "libc",
 ]
+
+[[package]]
+name = "openssl-probe"
+version = "0.2.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7e036b411754132fd6b74e94b74e9a13c5cf606fa93d1885c35860d3060820b1"
 
 [[package]]
 name = "option-ext"
@@ -7930,7 +7951,7 @@ dependencies = [
  "once_cell",
  "socket2",
  "tracing",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -8552,7 +8573,7 @@ dependencies = [
  "errno",
  "libc",
  "linux-raw-sys",
- "windows-sys 0.52.0",
+ "windows-sys 0.101.0",
 ]
 
 [[package]]
@@ -8578,6 +8599,18 @@ dependencies = [
  "rustls-webpki",
  "subtle",
  "zeroize",
+]
+
+[[package]]
+name = "rustls-native-certs"
+version = "0.8.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4a073f5dc7469f984c52ad2752b63b0807745133b6de880b7b64c1ac4c48aec4"
+dependencies = [
+ "openssl-probe",
+ "rustls-pki-types",
+ "schannel",
+ "security-framework",
 ]
 
 [[package]]
@@ -8635,6 +8668,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "schannel"
+version = "0.1.31"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9d6a5ee0111f29595ffb95fc780133e0761a4482075b081b45b35a75aa526078"
+
+[[package]]
 name = "schemars"
 version = "1.2.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -8677,6 +8716,29 @@ name = "seahash"
 version = "4.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1c107b6f4780854c8b126e228ea8869f4d7b71260f962fefb57b996b8959ba6b"
+
+[[package]]
+name = "security-framework"
+version = "3.7.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b7f4bc775c73d9a02cde8bf7b2ec4c9d12743edf609006c7facc23998404cd1d"
+dependencies = [
+ "bitflags 2.13.2",
+ "core-foundation",
+ "core-foundation-sys",
+ "libc",
+ "security-framework-sys",
+]
+
+[[package]]
+name = "security-framework-sys"
+version = "2.17.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6ce2691df843ecc5d231c0b14ece2acc3efb62c0a398c7e1d875f3983ce020e3"
+dependencies = [
+ "core-foundation-sys",
+ "libc",
+]
 
 [[package]]
 name = "self_cell"
@@ -9310,7 +9372,7 @@ dependencies = [
  "getrandom 0.4.4",
  "once_cell",
  "rustix",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -10621,7 +10683,7 @@ version = "0.1.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c2a7b1c03c876122aa43f3020e6c3c3ee5c05081c9a00739faf7503aeba10d22"
 dependencies = [
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

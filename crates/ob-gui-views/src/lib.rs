@@ -51,6 +51,9 @@ mod prs;
 mod requests;
 mod requests_pane;
 mod reviews;
+mod settings_pages;
+mod settings_pane;
+mod settings_repos;
 mod slot;
 mod stats;
 mod steps;
@@ -105,7 +108,7 @@ pub use finished::{
 };
 pub use graph_view::{GraphView, wheel_factor};
 pub use held::{HeldPane, Picked, Spot};
-pub use key::{PerfWindow, PrKind, ViewKey};
+pub use key::{PerfWindow, PrKind, ViewKey, plain};
 pub use level_fields::{LEVEL_FIELDS, LevelField, mapping_of};
 pub use lines::{Mark, Span, ViewLine};
 pub use lists::{Goto, PrsPane, WorkView, WorklistPane};
@@ -133,6 +136,14 @@ pub use reviews::{
     Bucket as ReviewBucket, PrCard, ReviewSection, ReviewTarget, RowChoice, Sort as ReviewSort,
     Standing,
 };
+pub use settings_pages::{
+    Control, Page, REPOS_PAGE, SETTINGS_GROUPS, SETTINGS_PAGES, Setting, SettingChoice,
+};
+pub use settings_pane::{
+    AddRepo, DocLine, HookCommand, Origin, RepoValue, ScopeChoice, SettingRow, SettingsPane,
+    StateOverride, StatePart,
+};
+pub use settings_repos::{Duplicate, RepoAct, RepoRow};
 pub use slot::{Slot, compat_notice};
 pub use stats::{StatLine, Which, idle, meter, percent, reasons, table};
 pub use steps::step_list;

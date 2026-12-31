@@ -1217,6 +1217,10 @@
             }
           ]
         },
+        "localDir": {
+          "description": "Started with `--local-dir`: it may read the folders of `guard.local-dirs`.",
+          "type": "boolean"
+        },
         "localReview": {
           "anyOf": [
             {

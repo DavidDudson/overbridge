@@ -27,6 +27,7 @@ ob-argv = 1
 ob-automation = 2
 ob-armada = 3
 ob-cli = 3
+ob-chat = 2                 # chat events and the transcript parser: `obd` reads them, `ob-gui-chat` draws them
 ob-daemon-http = 2
 ob-daemon-proto = 2
 ob-channel = 1
