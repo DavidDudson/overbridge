@@ -5068,6 +5068,7 @@ dependencies = [
  "ob-proc",
  "ob-propose",
  "ob-propose-ui",
+ "ob-proto",
  "ob-provider",
  "ob-provider-coderabbit",
  "ob-provider-copilot",
@@ -5818,6 +5819,7 @@ name = "ob-gui-views"
 version = "0.1.0-dev"
 dependencies = [
  "ob-action",
+ "ob-channel",
  "ob-gui-api",
  "ob-prlist",
  "ob-proto",

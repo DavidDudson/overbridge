@@ -1,13 +1,18 @@
-//! The welcome's window side: the page shown, and in `<root>/.overbridge/gui-welcome.json` that it was shown.
+//! The welcome's window side: the page shown, the profile it saves, and in `<root>/.overbridge/gui-welcome.json` that it
+//! was shown.
 
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
+use std::sync::Arc;
 
 use gpui::{AnyElement, Context, KeyDownEvent, Window};
-use ob_gui_views::WelcomeFlow;
+use ob_gui_views::{
+    ActionCall, ProfileChoice, WelcomeFlow, WelcomePage, profile_changes, profile_view,
+};
 use serde::Serialize;
 
 use super::{Cover, Overlay, Shell};
+use crate::actions;
 use crate::tabs::Tab;
 use crate::welcome_view::{self, Act, OnAct};
 
@@ -23,6 +28,10 @@ pub(crate) struct State {
     file: Option<PathBuf>,
     /// A new install: never shown, and no repo registered.
     due: bool,
+    /// The profile picked; none takes the preselected one.
+    picked: Option<ProfileChoice>,
+    /// A profile's save is in flight.
+    saving: bool,
 }
 
 impl State {
@@ -41,12 +50,15 @@ impl State {
             flow: WelcomeFlow::default(),
             file,
             due,
+            picked: None,
+            saving: false,
         }
     }
 
     /// Starts at the first page and records that the welcome was shown.
     fn shown(&mut self) {
         self.flow = WelcomeFlow::default();
+        self.picked = None;
         self.due = false;
         let Some(file) = &self.file else {
             return;
@@ -101,17 +113,71 @@ pub(super) fn takes_enter(shell: &Shell, event: &KeyDownEvent, window: &Window) 
         && event.keystroke.key == "enter"
 }
 
-/// Skip and the last page's Finish only close: neither changes a setting.
+/// Skip and Finish close. Only Next and Finish from the profile page save, and only the choice shown there.
 pub(super) fn act(shell: &mut Shell, asked: Act, window: &mut Window, cx: &mut Context<'_, Shell>) {
-    let flow = shell.welcome.flow;
-    let moved = match asked {
-        Act::Skip => None,
-        Act::Back => Some(flow.back()),
-        Act::Next => flow.next(),
-    };
-    match moved {
+    // the save decides where the flow goes next
+    if shell.welcome.saving && asked != Act::Skip {
+        return;
+    }
+    match asked {
+        Act::Skip => shell.toggle_tab(Tab::Welcome, window, cx),
+        Act::Back => shell.welcome.flow = shell.welcome.flow.back(),
+        Act::Pick(choice) => shell.welcome.picked = Some(choice),
+        Act::Next => match batch(shell) {
+            Some(call) => save(shell, call, window, cx),
+            None => advance(shell, window, cx),
+        },
+    }
+    cx.notify();
+}
+
+/// What leaving this page saves.
+fn batch(shell: &Shell) -> Option<ActionCall> {
+    if shell.welcome.flow.page() != Some(WelcomePage::Profile) {
+        return None;
+    }
+    let settings = shell.tabs.settings_shown().model()?;
+    let changes = profile_changes(settings, shell.welcome.picked)?;
+
+    Some(ActionCall::settings_save(&changes))
+}
+
+fn advance(shell: &mut Shell, window: &mut Window, cx: &mut Context<'_, Shell>) {
+    match shell.welcome.flow.next() {
         Some(flow) => shell.welcome.flow = flow,
         None => shell.toggle_tab(Tab::Welcome, window, cx),
+    }
+}
+
+fn save(shell: &mut Shell, call: ActionCall, window: &Window, cx: &Context<'_, Shell>) {
+    shell.welcome.saving = true;
+    let actions = Arc::clone(&shell.tab_actions);
+    cx.spawn_in(window, async move |this, cx| {
+        let result = cx
+            .background_executor()
+            .spawn(async move { actions::run_off_thread(&actions, &call) })
+            .await;
+        let _gone = this.update_in(cx, |shell, window, cx| saved(shell, result, window, cx));
+    })
+    .detach();
+}
+
+/// A refused save keeps the page, so the choice can be made again.
+fn saved(
+    shell: &mut Shell,
+    result: Result<String, String>,
+    window: &mut Window,
+    cx: &mut Context<'_, Shell>,
+) {
+    shell.welcome.saving = false;
+    if let Err(why) = result {
+        shell.report(why);
+    } else {
+        // worked out again from what is saved, so coming back never undoes a later change
+        shell.welcome.picked = None;
+        if open(shell) {
+            advance(shell, window, cx);
+        }
     }
     cx.notify();
 }
@@ -122,7 +188,13 @@ pub(super) fn area(shell: &Shell, cx: &Context<'_, Shell>) -> AnyElement {
         let _gone = weak.update(cx, |shell, cx| act(shell, asked, window, cx));
     });
 
-    welcome_view::screen(shell.welcome.flow, &shell.theme, &on_act)
+    let profile = shell
+        .tabs
+        .settings_shown()
+        .model()
+        .map(|settings| profile_view(settings, shell.welcome.picked));
+
+    welcome_view::screen(shell.welcome.flow, profile.as_ref(), &shell.theme, &on_act)
 }
 
 #[cfg(test)]
@@ -192,7 +264,7 @@ mod tests {
         let shell = made.expect("a shell");
         cx.run_until_parked();
 
-        let seen = ["ctrl-k", "enter", "ctrl-k"].map(|keys| {
+        let seen = ["ctrl-k", "enter", "enter", "ctrl-k"].map(|keys| {
             cx.simulate_keystrokes(keys);
             cx.run_until_parked();
             if keys == "ctrl-k" {
@@ -203,6 +275,6 @@ mod tests {
             shell.read_with(cx, |shell, _| open(shell))
         });
 
-        assert_eq!(seen, [true, false, true]);
+        assert_eq!(seen, [true, true, false, true]);
     }
 }
