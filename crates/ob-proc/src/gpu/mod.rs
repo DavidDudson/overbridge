@@ -1,17 +1,88 @@
-//! The NVIDIA cards under `/sys/class/drm` and each process's use of them, read without root and without waking
-//! a suspended card.
+//! The cards under `/sys/class/drm` and each process's use of the GPUs, read without root and without waking a
+//! suspended card.
+
+mod engines;
 
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::thread;
+use std::time::{Duration, Instant};
 
 use crate::darwin::Run;
 
 const NVIDIA: &str = "0x10de";
+const AMD: &str = "0x1002";
+/// How long engine time is counted for, as long as `nvidia-smi pmon` samples.
+const WINDOW: Duration = Duration::from_secs(1);
 
-/// Each process's share of the NVIDIA GPUs on Linux, summed over them; none when they cannot say, so no process
-/// shows a GPU figure. No other driver reports processes without scanning every one.
+/// What the per-process reading is taken from.
+struct Source<'a> {
+    drm: &'a Path,
+    proc: &'a Path,
+    macos: bool,
+    run: Run<'a>,
+    /// Waits, then gives the time since the first reading started.
+    wait: &'a dyn Fn() -> Duration,
+}
+
+/// Each process's share of the GPUs, summed over them; none where nothing can say, so no process shows a GPU figure.
+///
+/// NVIDIA on Linux, amdgpu, and Apple's GPU on macOS report processes. Reading the last two takes a second.
 pub fn processes(drm: &Path, run: Run<'_>) -> Option<BTreeMap<u32, f64>> {
+    let started = Instant::now();
+
+    read_processes(&Source {
+        drm,
+        proc: Path::new("/proc"),
+        macos: cfg!(target_os = "macos"),
+        run,
+        wait: &move || {
+            thread::park_timeout(WINDOW);
+            started.elapsed()
+        },
+    })
+}
+
+fn read_processes(source: &Source<'_>) -> Option<BTreeMap<u32, f64>> {
+    // first, so the window starts with the first reading
+    let counted = counted(source);
+    let green = nvidia_processes(source.drm, source.run);
+
+    match (green, counted) {
+        (Some(green), Some(counted)) => {
+            Some(counted.into_iter().fold(green, |mut shares, (pid, share)| {
+                *shares.entry(pid).or_insert(0.0) += share;
+                shares
+            }))
+        }
+        (green, counted) => green.or(counted),
+    }
+}
+
+/// The drivers that count each client's engine time; none where no client's can be read.
+fn counted(source: &Source<'_>) -> Option<BTreeMap<u32, f64>> {
+    if !source.macos && !cards(source.drm).any(|card| amd(&card)) {
+        return None;
+    }
+    let read = || {
+        if source.macos {
+            let args = ["-r", "-w0", "-c", "AGXDeviceUserClient"];
+            (source.run)("ioreg", &args).map_or_default(|text| engines::ioreg(&text))
+        } else {
+            engines::fdinfo(source.proc)
+        }
+    };
+    let before = read();
+    if before.is_empty() {
+        return None;
+    }
+    let window = (source.wait)();
+
+    Some(engines::shares(&before, &read(), window))
+}
+
+fn nvidia_processes(drm: &Path, run: Run<'_>) -> Option<BTreeMap<u32, f64>> {
     let (asleep, awake): (Vec<_>, Vec<_>) = cards(drm)
         .filter(|device| nvidia(device))
         .partition(|device| suspended(device));
@@ -62,6 +133,11 @@ pub fn read(device: &Path, file: &str) -> Option<String> {
 #[must_use]
 pub fn nvidia(device: &Path) -> bool {
     read(device, "vendor").as_deref() == Some(NVIDIA)
+}
+
+#[must_use]
+pub fn amd(device: &Path) -> bool {
+    read(device, "vendor").as_deref() == Some(AMD)
 }
 
 /// `nvidia-smi` would wake a suspended GPU.
@@ -132,5 +208,42 @@ mod tests {
         let asleep = drm(&[GREEN, ("power/runtime_status", "suspended\n")]);
         assert_eq!(processes(asleep.path(), &missing), Some(BTreeMap::new()));
         assert_eq!(processes(drm(&[INTEL]).path(), &pmon), None);
+    }
+
+    const RED: (&str, &str) = ("vendor", "0x1002\n");
+
+    /// A `/proc` where process 7 holds one amdgpu client that has run for `ns`.
+    fn client(proc: &Path, ns: u64) {
+        let dir = proc.join("7");
+        fs::create_dir_all(dir.join("fd")).unwrap();
+        fs::create_dir_all(dir.join("fdinfo")).unwrap();
+        if !dir.join("fd/3").is_symlink() {
+            std::os::unix::fs::symlink("/dev/dri/renderD128", dir.join("fd/3")).unwrap();
+        }
+        let text = format!(
+            "drm-driver:\tamdgpu\ndrm-client-id:\t1\ndrm-pdev:\t0000:03:00.0\ndrm-engine-gfx:\t{ns} ns\n"
+        );
+        fs::write(dir.join("fdinfo/3"), text).unwrap();
+    }
+
+    #[test]
+    fn amdgpu_shares_are_the_engine_time_gained_over_the_window() {
+        let dir = drm(&[RED]);
+        let proc = tempfile::tempdir().unwrap();
+        let wait = || {
+            client(proc.path(), 500_000_000);
+            Duration::from_secs(2)
+        };
+        let source = Source {
+            drm: dir.path(),
+            proc: proc.path(),
+            macos: false,
+            run: &missing,
+            wait: &wait,
+        };
+
+        assert_eq!(read_processes(&source), None);
+        client(proc.path(), 0);
+        assert_eq!(read_processes(&source), Some(BTreeMap::from([(7, 25.0)])));
     }
 }
