@@ -22,19 +22,10 @@ pub fn append_record<T: serde::Serialize>(file: &Path, record: &T) -> Result<(),
     ob_fs::append(file, &[record])?;
 
     if fs::metadata(file).is_ok_and(|meta| meta.len() > MAX_FILE_BYTES) {
-        drop(cut_to_newest_half(file));
+        drop(ob_fs::cut_to_newest_half(file));
     }
 
     Ok(())
-}
-
-fn cut_to_newest_half(file: &Path) -> std::io::Result<()> {
-    let text = fs::read_to_string(file)?;
-    let lines: Vec<&str> = text.split('\n').filter(|line| !line.is_empty()).collect();
-    let kept = lines.get(lines.len() / 2..).unwrap_or_default().join("\n");
-
-    ob_fs::write_atomic_mode(file, format!("{kept}\n").as_bytes(), 0o600)
-        .map_err(std::io::Error::other)
 }
 
 /// The fields of a record the folds read. Every other field, and every other kind, is ignored.

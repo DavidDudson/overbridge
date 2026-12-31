@@ -66,17 +66,8 @@ pub(super) fn append(dir: &Path, ws: &str, lines: &[Value]) -> bool {
 
 /// Cut a history file past `HISTORY_MAX_BYTES` to its newest half.
 pub(super) fn cut_history(file: &Path) {
-    if std::fs::metadata(file).is_ok_and(|found| found.len() > HISTORY_MAX_BYTES)
-        && let Ok(text) = std::fs::read_to_string(file)
-    {
-        let lines: Vec<&str> = text.split('\n').filter(|row| !row.is_empty()).collect();
-        let kept = lines.get(lines.len() / 2..).unwrap_or_default().join("\n");
-
-        drop(ob_fs::write_atomic_mode(
-            file,
-            format!("{kept}\n").as_bytes(),
-            0o600,
-        ));
+    if std::fs::metadata(file).is_ok_and(|found| found.len() > HISTORY_MAX_BYTES) {
+        drop(ob_fs::cut_to_newest_half(file));
     }
 }
 
