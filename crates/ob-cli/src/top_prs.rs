@@ -6,16 +6,17 @@
 use std::path::Path;
 use std::time::Duration;
 
+use jiff::Timestamp;
 use ob_ids::{GithubTarget, GithubUrl};
 use ob_job::ci::{self, Usual};
-use ob_prlist::{JobState, is_rabbit_check};
+use ob_prlist::{
+    Author, Bot, Check, Comment, JobState, Request, Review, ReviewerView, Thread, Unresolved,
+    count_threads, is_rabbit_check, reviewer_statuses,
+};
 use serde_json::Value;
 
 use crate::job_needs::{self, Workflow};
 use crate::prlist_refresh::Gh;
-use crate::prlist_status::{
-    Author, Check, Comment, Request, Review, Thread, View, count_threads, reviewer_statuses,
-};
 use crate::shared_read::{self, Shared};
 use crate::top_json::{Json, Unserved};
 
@@ -353,7 +354,7 @@ fn classify(view: &Value) -> &'static str {
 
 /// An ISO stamp in milliseconds; none for text JavaScript's `Date.parse` would not read.
 fn date_ms(text_value: &str) -> Option<i64> {
-    let stamp: jiff::Timestamp = text_value.parse().ok()?;
+    let stamp: Timestamp = text_value.parse().ok()?;
 
     Some(stamp.as_millisecond())
 }
@@ -372,22 +373,22 @@ fn author_of(node: &Value) -> Author {
 }
 
 /// The reviewer-status view of a `gh pr view --json` reply.
-fn reviewer_view(view: &Value, copilot_threads: u64, rabbit_threads: u64) -> View {
+fn reviewer_view(view: &Value, unresolved: Unresolved) -> ReviewerView {
     let list = |key: &str| {
         view.get(key)
             .and_then(Value::as_array)
             .map_or(&[][..], Vec::as_slice)
     };
 
-    View {
-        requests: list("reviewRequests")
+    ReviewerView {
+        review_requests: list("reviewRequests")
             .iter()
             .map(|node| Request {
                 login: string_of(node, "login"),
                 name: string_of(node, "name"),
             })
             .collect(),
-        reviews: list("latestReviews")
+        latest_reviews: list("latestReviews")
             .iter()
             .map(|node| Review {
                 author: author_of(node),
@@ -418,8 +419,7 @@ fn reviewer_view(view: &Value, copilot_threads: u64, rabbit_threads: u64) -> Vie
                 started_at: string_of(node, "startedAt"),
             })
             .collect(),
-        copilot_threads,
-        rabbit_threads,
+        unresolved,
     }
 }
 
@@ -451,8 +451,7 @@ fn threads_command(url: &str) -> Option<Vec<String>> {
 
 /// Copilot's and `CodeRabbit`'s open threads, and people's when the list was not cut short.
 struct ThreadCounts {
-    copilot: u64,
-    rabbit: u64,
+    bots: Unresolved,
     human: Option<u64>,
     /** Each bot with an open thread, in the order its first one appears. */
     unresolved: Vec<(&'static str, u64)>,
@@ -485,10 +484,10 @@ fn parse_threads(out: Option<&str>) -> Option<ThreadCounts> {
                 resolved: node
                     .get("isResolved")
                     .is_some_and(|flag| !matches!(flag, Value::Null | Value::Bool(false))),
-                login: author
-                    .and_then(|found| string_of(found, "login"))
-                    .unwrap_or_default(),
-                kind: author.and_then(|found| string_of(found, "__typename")),
+                opener: Author {
+                    login: author.and_then(|found| string_of(found, "login")),
+                    kind: author.and_then(|found| string_of(found, "__typename")),
+                },
             }
         })
         .collect();
@@ -499,8 +498,16 @@ fn parse_threads(out: Option<&str>) -> Option<ThreadCounts> {
         let seen = count_threads(listed.get(..upto).unwrap_or_default());
 
         for (name, now, total) in [
-            ("Copilot", seen.copilot, counts.copilot),
-            ("CodeRabbit", seen.rabbit, counts.rabbit),
+            (
+                Bot::Copilot.name(),
+                seen.unresolved.copilot,
+                counts.unresolved.copilot,
+            ),
+            (
+                Bot::CodeRabbit.name(),
+                seen.unresolved.coderabbit,
+                counts.unresolved.coderabbit,
+            ),
         ] {
             if now > 0 && !unresolved.iter().any(|(known, _)| *known == name) {
                 unresolved.push((name, total));
@@ -513,8 +520,7 @@ fn parse_threads(out: Option<&str>) -> Option<ThreadCounts> {
         == Some(true);
 
     Some(ThreadCounts {
-        copilot: counts.copilot,
-        rabbit: counts.rabbit,
+        bots: counts.unresolved,
         human: (!more).then_some(counts.human),
         unresolved,
     })
@@ -526,8 +532,10 @@ fn served_threads(view: &Value) -> Option<ThreadCounts> {
     let count = |name: &str| bots.get(name).and_then(Value::as_u64).unwrap_or_default();
 
     Some(ThreadCounts {
-        copilot: count("Copilot"),
-        rabbit: count("CodeRabbit"),
+        bots: Unresolved {
+            copilot: count(Bot::Copilot.name()),
+            coderabbit: count(Bot::CodeRabbit.name()),
+        },
         human: view.get("humanUnresolved").and_then(Value::as_u64),
         unresolved: Vec::new(),
     })
@@ -667,10 +675,10 @@ fn pr_link(reader: &Reader<'_>, at: &At<'_>, number: u64, view: &Value) -> Optio
         Asked::Served(counts) | Asked::Counted(counts) => Some(counts),
         Asked::No | Asked::Failed => None,
     };
-    let (copilot, rabbit) = threads.map_or((0, 0), |counts| (counts.copilot, counts.rabbit));
+    let bots = threads.map_or_else(Unresolved::default, |counts| counts.bots);
     let human = threads.and_then(|counts| counts.human);
     let status = classify(view);
-    let reviewers = reviewer_statuses(&reviewer_view(view, copilot, rabbit), url).ok()?;
+    let reviewers = reviewer_statuses(&reviewer_view(view, bots), url, Timestamp::now());
     let mut info = vec![
         pair("repo", Json::Str(at.claim.repo.clone())),
         pair("number", int(number)),

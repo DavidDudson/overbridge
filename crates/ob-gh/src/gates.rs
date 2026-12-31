@@ -2,11 +2,9 @@
 
 use std::collections::{BTreeSet, HashMap};
 
-use ob_prlist::{CheckFact, CheckOutcome, ci_ignoring_rabbit, is_rabbit_check};
+use ob_prlist::{Check, CheckFact, CheckOutcome, ci_ignoring_rabbit, is_rabbit_check};
 use regress::Regex;
 use serde_json::Value;
-
-use crate::reviewers::Check;
 
 /// Most failing checks a row names.
 pub const MAX_FAILING: usize = 10;

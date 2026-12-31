@@ -5,13 +5,14 @@
 
 use std::collections::BTreeMap;
 
+use jiff::Timestamp;
+use ob_prlist::{Bot, reviewer_statuses};
 use serde_json::{Map, Value};
 
 use crate::gates::{is_rabbit, is_running};
 use crate::prlist_read::PR_FRAGMENT;
 use crate::query::{nodes_of, obj_of, str_of};
 use crate::reply_error::ReplyError;
-use crate::reviewers::reviewer_statuses;
 use crate::rows::{checks_cut, map_pr};
 
 /// PRs per query: each asks for four connections of up to 100 nodes, so a larger repo is paged.
@@ -198,10 +199,10 @@ fn unresolved_json(node: &Value) -> Value {
     let counts = map_pr(node).reviewer.unresolved;
     let mut out = Map::new();
     if counts.copilot > 0 {
-        out.insert("Copilot".into(), counts.copilot.into());
+        out.insert(Bot::Copilot.name().into(), counts.copilot.into());
     }
     if counts.coderabbit > 0 {
-        out.insert("CodeRabbit".into(), counts.coderabbit.into());
+        out.insert(Bot::CodeRabbit.name().into(), counts.coderabbit.into());
     }
     Value::Object(out)
 }
@@ -291,10 +292,10 @@ pub fn settled(node: &Value) -> bool {
     }
     let url = str_of(node, "url").unwrap_or_default();
 
-    !reviewer_statuses(&mapped.reviewer, url)
+    !reviewer_statuses(&mapped.reviewer, url, Timestamp::now())
         .iter()
         .any(|status| {
-            status.get("name").and_then(Value::as_str) == Some("Copilot")
+            status.get("name").and_then(Value::as_str) == Some(Bot::Copilot.name())
                 && status.get("state").and_then(Value::as_str) == Some("reviewing")
         })
 }

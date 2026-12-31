@@ -1,7 +1,11 @@
 //! The reviews list: one GraphQL search per owner, a row per result. Who a request names (me or my team) tells direct from team;
 //! rows carry Copilot, `CodeRabbit`, CI and merge state.
 
-use ob_prlist::{Lookup, Reuse, insert_refs};
+use jiff::Timestamp;
+use ob_prlist::{
+    Check, Comment, Lookup, Request, Reuse, Review, ReviewerView, count_threads, insert_refs,
+    reviewer_statuses,
+};
 use std::collections::HashMap;
 
 use serde_json::{Map, Value};
@@ -13,10 +17,7 @@ use crate::gates::{ci_of_checks, pending_checks};
 use crate::probe::{REVIEW_PAGE_SIZE, dropped_search_string};
 use crate::query::{nodes_of, obj_of, str_of};
 use crate::reply_error::ReplyError;
-use crate::reviewers::{
-    Author, Check, Comment, Request, Review, ReviewerView, Thread, count_bot_unresolved,
-    count_human_unresolved, count_unresolved, reviewer_statuses,
-};
+use crate::reviewers::{author_of, check_of, threads_of};
 use ob_time::parse_utc;
 
 /// A review request PR's fields. `review-requested:<me>` matches me and my teams, so `reviewRequests` tells them apart.
@@ -125,7 +126,7 @@ fn view_of(node: &Value, checks: Vec<Check>) -> ReviewerView {
         latest_reviews: nodes_of(node.get("latestReviews"))
             .into_iter()
             .map(|review| Review {
-                author: Author::of(review),
+                author: author_of(review),
                 state: own(review, "state"),
                 submitted_at: own(review, "submittedAt"),
                 url: own(review, "url"),
@@ -134,14 +135,14 @@ fn view_of(node: &Value, checks: Vec<Check>) -> ReviewerView {
         comments: nodes_of(node.get("comments"))
             .into_iter()
             .map(|comment| Comment {
-                author: Author::of(comment),
+                author: author_of(comment),
                 body: own(comment, "body"),
                 created_at: own(comment, "createdAt"),
                 url: own(comment, "url"),
             })
             .collect(),
         checks,
-        unresolved: count_unresolved(&Thread::all(node.get("reviewThreads"))),
+        unresolved: count_threads(&threads_of(node.get("reviewThreads"))).unresolved,
     }
 }
 
@@ -181,10 +182,7 @@ pub(crate) fn row_from_node(node: &Value, me: &str) -> Value {
     let (asked_me, teams) = requested_of(node, me);
     let rollup = node.pointer("/commits/nodes/0/commit/statusCheckRollup");
     let contexts = rollup.and_then(|node| node.get("contexts"));
-    let view = view_of(
-        node,
-        nodes_of(contexts).into_iter().map(Check::of).collect(),
-    );
+    let view = view_of(node, nodes_of(contexts).into_iter().map(check_of).collect());
     let url = str_of(node, "url").unwrap_or("");
     let direct = asked_me || teams.is_empty();
     let mut row = Map::new();
@@ -215,7 +213,10 @@ pub(crate) fn row_from_node(node: &Value, me: &str) -> Value {
     let state = rollup.and_then(|node| str_of(node, "state"));
     let ci = ci_of_checks(state, &view.checks);
     row.insert("ci".into(), ci.into());
-    row.insert("bots".into(), Value::Array(reviewer_statuses(&view, url)));
+    row.insert(
+        "bots".into(),
+        Value::Array(reviewer_statuses(&view, url, Timestamp::now())),
+    );
     row.insert(
         "group".into(),
         if direct { "direct" } else { "team" }.into(),
@@ -246,11 +247,8 @@ pub(crate) fn row_from_node(node: &Value, me: &str) -> Value {
     if !direct {
         row.insert("via".into(), teams.join(", ").into());
     }
-    let threads = Thread::all(node.get("reviewThreads"));
-    for (key, count) in [
-        ("humanThreads", count_human_unresolved(&threads)),
-        ("botThreads", count_bot_unresolved(&threads)),
-    ] {
+    let threads = count_threads(&threads_of(node.get("reviewThreads")));
+    for (key, count) in [("humanThreads", threads.human), ("botThreads", threads.bot)] {
         if count > 0 {
             row.insert(key.into(), count.into());
         }
@@ -485,7 +483,7 @@ fn checks_of_node(node: &Value) -> (String, Vec<String>) {
     let rollup = node.pointer("/commits/nodes/0/commit/statusCheckRollup");
     let checks: Vec<Check> = nodes_of(rollup.and_then(|node| node.get("contexts")))
         .into_iter()
-        .map(Check::of)
+        .map(check_of)
         .collect();
     let state = rollup.and_then(|node| str_of(node, "state"));
     let ci = ci_of_checks(state, &checks).to_owned();
