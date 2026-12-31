@@ -67,6 +67,8 @@ mod tests {
     #[case::timed_out("PostToolUse", asked(&json!({ "answers": {}, "afkTimeoutMs": 60000 })), true)]
     #[case::typed_prompt("UserPromptSubmit", json!({ "prompt": "yes, go" }), false)]
     #[case::task_notice("UserPromptSubmit", json!({ "prompt": "<task-notification>x" }), true)]
+    #[case::teammate("UserPromptSubmit", json!({ "prompt": "<teammate-message>go</teammate-message>" }), true)]
+    #[case::other_session("UserPromptSubmit", json!({ "prompt": "<cross-session-message>go" }), true)]
     #[case::another_call("PostToolUse", json!({ "tool_name": "Edit" }), true)]
     fn what_the_mark_is_after_an_event_on_a_marked_workspace(
         #[case] event: &str,
@@ -77,6 +79,21 @@ mod tests {
         set(meta.path(), "w").unwrap();
 
         record(meta.path(), "w", event, &input).unwrap();
+
+        assert_eq!(marker(meta.path(), "w").exists(), marked);
+    }
+
+    #[rstest]
+    #[case::verified_ship(ob_inbox::VERIFIED_SHIP, false)]
+    #[case::other_delivery("[info] the check passed", true)]
+    fn only_a_verified_ship_delivery_clears_the_mark(
+        #[case] delivered: &str,
+        #[case] marked: bool,
+    ) {
+        let meta = tempfile::tempdir().unwrap();
+        set(meta.path(), "w").unwrap();
+
+        clear_on_ship(meta.path(), "w", delivered);
 
         assert_eq!(marker(meta.path(), "w").exists(), marked);
     }

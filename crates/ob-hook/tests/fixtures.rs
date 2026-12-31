@@ -510,6 +510,26 @@ fn a_turn_ending_on_a_question_in_text_marks_the_workspace_unless_it_offers_to_s
 }
 
 #[test]
+fn a_question_ending_a_stop_already_sent_back_still_marks_the_workspace() {
+    let folder = tempfile::tempdir().unwrap();
+    let transcript = folder.path().join("t.jsonl");
+    let line = serde_json::json!({
+        "type": "assistant",
+        "message": {"content": [{"type": "text", "text": "Should I drop the old table?"}]},
+    });
+    fs::write(&transcript, format!("{line}\n")).unwrap();
+    let input = serde_json::json!({
+        "hook_event_name": "Stop",
+        "stop_hook_active": true,
+        "transcript_path": transcript,
+    });
+
+    let (files, _) = record(&input).unwrap();
+
+    assert!(files.contains_key("agent/ws1.unanswered"));
+}
+
+#[test]
 fn a_plan_prompt_clears_on_the_next_finished_call() {
     let seed = format!(
         r#"{{"state":"waiting","at":{},"tool":"ExitPlanMode"}}"#,
