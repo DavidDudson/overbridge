@@ -35,6 +35,10 @@ The Finished screen opens with `F8` or the archive button at the foot of the sid
 
 {{<demo name="gui-finished-search" />}}
 
+The picked workspace opens on a summary: how it ended and who merged or closed it, its size and a link to the pull request, then **Outcome**, **What shipped** (the note the agent writes at ship time) and **What was left**. **Cost**, **Checks** and **Steps** fold below it, each closed one showing a one-line digest; **Checks** starts open when one failed or did not run, and **Expand all** opens every section. A figure that was never recorded reads **not recorded**.
+
+{{<demo name="gui-finished-summary" />}}
+
 ## Settings
 
 The Settings button in the title bar, or Ctrl-, opens Settings. Pick a page on the left, change values and save with Save or Ctrl-S; Discard drops unsaved changes, and a page or the whole screen can be reset to defaults. A value `config.yml` sets for all repos is read-only there and, with a workspace focused, opens the file at its line; a repo can still override it. The Check queue page sets how local checks are queued. The Repos page lists registered repos with their GitHub state and the shell set in `config.yml`, and adds one from a name and clone URL. A dropped repo is removed from `repos.toml` on Save, and one that a workspace uses asks you to confirm first. Its clone stays on disk, so adding the same name again needs the same URL. The Icebox, Cleanup, Stacking, Browser, Guard, Cached results, Sandbox, Language servers, Editor and shell, GitHub and skills, and Window pages each edit a few config keys, shown under each row. On the Guard page you list patterns to block; one added there is refused with "Blocked in Settings." With Settings for all repos, emptying a text value resets it. The Everything else page points to `config.yml` and the manual for settings that have no page. The Card states page gives each workspace state your own label and colour, which cards, badges and counts show after you save. "Find a setting" above the pages (`/`) lists the settings from every page whose name, key or description matches, with their controls; Escape ends the search.

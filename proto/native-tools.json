@@ -1490,7 +1490,13 @@
           "required": false
         }
       ],
-      "flags": [],
+      "flags": [
+        {
+          "name": "shipped",
+          "description": "What shipped, in a short paragraph the Finished screen shows",
+          "type": "string"
+        }
+      ],
       "readOnly": false,
       "scope": "workspace",
       "tool": "pr_record",

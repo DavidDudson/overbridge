@@ -13,17 +13,21 @@ use gpui_component::text::TextView;
 use gpui_component::{Icon, Sizable as _};
 use jiff::Timestamp;
 use jiff::tz::TimeZone;
-use ob_gui_api::control_ids::{FINISHED_LINK, FINISHED_SELECT};
+use ob_gui_api::control_ids::{FINISHED_FOLD, FINISHED_FOLD_ALL, FINISHED_LINK, FINISHED_SELECT};
 use ob_gui_api::metrics::{size, space, text};
 use ob_gui_api::{StepResult, Theme, Token};
 use ob_gui_views::{
-    FinishedPane, LinkTarget, child_of_row, cost_rows, day_group, found_elsewhere, header_lines,
-    link_target, row_age, step_state, total_rows,
+    FinishedPane, FinishedSection, LinkTarget, child_of_row, ci_line, cost_rows, day_group,
+    found_elsewhere, left_lines, link_target, local_checks, outcome_by, outcome_word, row_age,
+    row_facts, shipped_size, shipped_text, step_state, total_rows,
 };
-use ob_proto::gui::{FinishedCheck, FinishedLink, FinishedRow, FinishedStep, FinishedSummary};
+use ob_proto::gui::{
+    FinishedCheck, FinishedFacts, FinishedLink, FinishedRow, FinishedStep, FinishedSummary,
+};
 
 use crate::check_icon::check_icon;
 use crate::click_log::Press as _;
+use crate::controls::button::{Button, Variant};
 use crate::controls::clickable::Clickable as _;
 use crate::controls::icon_button::IconButton;
 use crate::controls::paint;
@@ -38,6 +42,14 @@ use crate::workspace_card::priority_named;
 use crate::{lines_view, status_bar, step_list};
 
 pub(crate) type OnSelect = Rc<dyn Fn(&str, &mut Window, &mut App)>;
+/// Opens or closes one section, or all of them with none named.
+pub(crate) type OnFold = Rc<dyn Fn(Option<FinishedSection>, &mut Window, &mut App)>;
+
+/// What the screen's presses do.
+pub(crate) struct Handlers {
+    pub(crate) select: OnSelect,
+    pub(crate) fold: OnFold,
+}
 
 fn ink(token: Token, value: impl Into<String>, theme: &Theme) -> Div {
     div()
@@ -302,60 +314,225 @@ fn step(ws: &str, step: &FinishedStep, theme: &Theme) -> Div {
         )
 }
 
-fn cost(summary: &FinishedSummary, theme: &Theme) -> Div {
-    let figures = cost_rows(&summary.facts)
+fn column(name: &str, theme: &Theme) -> Div {
+    div()
+        .flex()
+        .flex_col()
+        .flex_1()
+        .min_w_0()
+        .gap(px(f32::from(space::S4)))
+        .child(ink(Token::InkBright, name, theme).typeset(text::LABEL_STRONG))
+}
+
+fn outcome_token(facts: &FinishedFacts) -> Token {
+    match facts.pr_state.as_deref() {
+        Some("merged") => Token::StageMerged,
+        _ => Token::Ink,
+    }
+}
+
+/// The title line: ticket, title, priority, how it ended and by whom, its size and the way to its page.
+fn title_line(summary: &FinishedSummary, theme: &Theme) -> Div {
+    let facts = &summary.facts;
+    let title = summary.title.clone().unwrap_or_else(|| summary.ws.clone());
+    let ended = [outcome_by(facts), Some(when(summary.at))]
         .into_iter()
-        .chain(total_rows(summary));
-    let rows = figures.map(|(name, value)| {
-        div()
-            .flex()
-            .gap(px(f32::from(space::S8)))
-            .child(
-                ink(Token::InkMuted, name, theme)
-                    .flex_none()
-                    .w(px(f32::from(size::STEP_NAME))),
+        .flatten()
+        .collect::<Vec<_>>()
+        .join(", ");
+    let page = facts
+        .pr_url
+        .clone()
+        .filter(|url| matches!(link_target(url), Some(LinkTarget::Web(_))))
+        .map(|url| {
+            Button::new("finished-page", "Open pull request", theme)
+                .on_press(FINISHED_LINK, move |_, _, cx| cx.open_url(&url))
+        });
+
+    div()
+        .flex()
+        .flex_wrap()
+        .items_center()
+        .gap(px(f32::from(space::S8)))
+        .children(
+            facts
+                .item
+                .clone()
+                .map(|item| ink(Token::InkMuted, item, theme)),
+        )
+        .child(
+            ink(Token::InkBright, title, theme)
+                .typeset(text::READING)
+                .min_w_0(),
+        )
+        .children(facts.priority.as_deref().map(|name| {
+            let mark = priority_named(name);
+            let icon = Icon::new(mark.icon)
+                .with_size(px(f32::from(size::PRIORITY_ICON)))
+                .text_color(paint(theme, Some(mark.ink)));
+
+            Tooltip::new(
+                "finished-title-priority",
+                format!("{} priority", mark.name),
+                div().flex_none().child(icon),
+                theme,
             )
-            .child(ink(Token::Ink, value, theme))
-    });
+        }))
+        .child(ink(outcome_token(facts), outcome_word(summary), theme))
+        .child(ink(Token::InkMuted, ended, theme).flex_1())
+        .child(ink(Token::InkMuted, shipped_size(facts), theme))
+        .children(page)
+}
+
+/// The always open summary: the outcome, what shipped and what was left.
+fn card(summary: &FinishedSummary, theme: &Theme) -> Div {
+    let facts = &summary.facts;
+    let outcome = column("Outcome", theme)
+        .child(ink(outcome_token(facts), outcome_word(summary), theme))
+        .children(outcome_by(facts).map(|by| ink(Token::Ink, by, theme)))
+        .child(ink(Token::InkMuted, when(summary.at), theme))
+        .child(ink(
+            Token::InkMuted,
+            row_facts(&facts.repos, facts.priority.as_deref()),
+            theme,
+        ))
+        .children(
+            facts
+                .pr_title
+                .clone()
+                .map(|title| ink(Token::InkMuted, title, theme)),
+        );
+    let shipped = column("What shipped", theme)
+        .child(ink(Token::Ink, shipped_text(facts), theme))
+        .child(ink(Token::InkMuted, shipped_size(facts), theme));
+    let left = column("What was left", theme).children(
+        left_lines(facts)
+            .into_iter()
+            .map(|line| ink(Token::Ink, line, theme)),
+    );
+
+    div()
+        .flex()
+        .gap(px(f32::from(space::S16)))
+        .p(px(f32::from(space::S12)))
+        .border_1()
+        .border_color(paint(theme, Some(Token::Line)))
+        .child(outcome)
+        .child(shipped)
+        .child(left)
+}
+
+/// A folding section: its header with a one line digest, and its body while open.
+fn fold(
+    section: FinishedSection,
+    summary: &FinishedSummary,
+    open: bool,
+    theme: &Theme,
+    on_fold: &OnFold,
+) -> Div {
+    let on_fold = Rc::clone(on_fold);
+    let chevron = if open {
+        Lucide::ChevronDown
+    } else {
+        Lucide::ChevronRight
+    };
+    let head = div()
+        .flex()
+        .items_center()
+        .gap(px(f32::from(space::S8)))
+        .py(px(f32::from(space::S6)))
+        .child(
+            Icon::new(chevron)
+                .with_size(px(f32::from(size::ICON)))
+                .text_color(paint(theme, Some(Token::InkMuted))),
+        )
+        .child(ink(Token::InkBright, section.title(), theme).typeset(text::LABEL_STRONG))
+        .child(
+            ink(Token::InkMuted, section.digest(summary), theme)
+                .flex_1()
+                .min_w_0()
+                .truncate(),
+        )
+        .id(section.title())
+        .clickable(theme)
+        .on_press(FINISHED_FOLD, move |_, window, cx| {
+            on_fold(Some(section), window, cx);
+        });
 
     div()
         .flex()
         .flex_col()
-        .child(ink(Token::InkBright, "Cost", theme).typeset(text::LABEL_STRONG))
-        .children(rows)
+        .border_b_1()
+        .border_color(paint(theme, Some(Token::Line)))
+        .child(head)
+        .children(open.then(|| {
+            section_body(section, summary, theme)
+                .pl(px(f32::from(space::S16)))
+                .pb(px(f32::from(space::S8)))
+        }))
 }
 
-fn summary(summary: &FinishedSummary, theme: &Theme) -> Div {
-    let title = summary.title.clone().unwrap_or_else(|| summary.ws.clone());
-    let facts = format!("{} · {} · {}", summary.ws, summary.ended, when(summary.at));
+fn section_body(section: FinishedSection, summary: &FinishedSummary, theme: &Theme) -> Div {
+    let body = div().flex().flex_col().gap(px(f32::from(space::S4)));
+
+    match section {
+        FinishedSection::Cost => body.children(
+            cost_rows(&summary.facts)
+                .into_iter()
+                .chain(total_rows(summary))
+                .map(|(name, value)| {
+                    div()
+                        .flex()
+                        .gap(px(f32::from(space::S8)))
+                        .child(
+                            ink(Token::InkMuted, name, theme)
+                                .flex_none()
+                                .w(px(f32::from(size::STEP_NAME))),
+                        )
+                        .child(ink(Token::Ink, value, theme))
+                }),
+        ),
+        FinishedSection::Checks => {
+            let local: Vec<FinishedCheck> = local_checks(summary).cloned().collect();
+
+            body.child(ink(Token::Ink, ci_line(&summary.facts), theme))
+                .children(checks(&local, theme))
+        }
+        FinishedSection::Steps => body.gap(px(f32::from(space::S12))).children(
+            summary
+                .steps
+                .iter()
+                .map(|found| step(&summary.ws, found, theme)),
+        ),
+    }
+}
+
+fn summary(pane: &FinishedPane, summary: &FinishedSummary, theme: &Theme, on_fold: &OnFold) -> Div {
+    let all = Rc::clone(on_fold);
+    let label = if pane.all_open() {
+        "Collapse all"
+    } else {
+        "Expand all"
+    };
+    let toggle_all = Button::new("finished-fold-all", label, theme)
+        .variant(Variant::Ghost)
+        .on_press(FINISHED_FOLD_ALL, move |_, window, cx| {
+            all(None, window, cx);
+        });
 
     div()
         .flex()
         .flex_col()
         .gap(px(f32::from(space::S12)))
         .max_w(px(f32::from(size::READING)))
+        .child(title_line(summary, theme))
+        .child(card(summary, theme))
+        .child(div().flex().child(toggle_all))
         .child(
-            div()
-                .flex()
-                .flex_col()
-                .child(ink(Token::InkBright, title, theme).typeset(text::READING))
-                .child(ink(Token::InkMuted, facts, theme))
-                .children(header_lines(&summary.facts).map(|line| ink(Token::Ink, line, theme)))
-                .children(summary.facts.pr_url.clone().map(|url| {
-                    let github = FinishedLink {
-                        label: "Open on GitHub".to_owned(),
-                        target: url,
-                    };
-
-                    link(format!("finished-{}-github", summary.ws), &github, theme)
-                })),
-        )
-        .child(cost(summary, theme))
-        .children(
-            summary
-                .steps
-                .iter()
-                .map(|found| step(&summary.ws, found, theme)),
+            div().flex().flex_col().children(
+                FinishedSection::ALL
+                    .map(|section| fold(section, summary, pane.is_open(section), theme, on_fold)),
+            ),
         )
 }
 
@@ -386,7 +563,7 @@ pub(crate) fn screen(
     head: Header<'_>,
     scroll: &ScrollHandle,
     theme: &Theme,
-    on_select: &OnSelect,
+    on: &Handlers,
 ) -> impl IntoElement + use<> {
     for error in pane.errors() {
         lines_view::fault(error);
@@ -411,15 +588,15 @@ pub(crate) fn screen(
 
             heading = group;
             head.into_iter()
-                .chain([list_row(index, row, pane, theme, on_select).into_any_element()])
+                .chain([list_row(index, row, pane, theme, &on.select).into_any_element()])
         });
     let reading = || {
         (selected.is_some() && pane.errors().next().is_none())
-            .then(|| said("Reading the summary\u{2026}", theme))
+            .then(|| said("Reading this workspace\u{2026}", theme))
     };
     let shown = pane
         .summary()
-        .map_or_else(reading, |found| Some(summary(found, theme)));
+        .map_or_else(reading, |found| Some(summary(pane, found, theme, &on.fold)));
 
     div()
         .size_full()

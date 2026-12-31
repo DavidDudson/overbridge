@@ -421,6 +421,8 @@ controls! {
     DIFF_THREAD_FOLD => "diff.thread-fold",
     EMPTY_SUGGESTION => "empty.suggestion",
     FINISHED_BACK => "finished.back",
+    FINISHED_FOLD => "finished.fold",
+    FINISHED_FOLD_ALL => "finished.fold-all",
     FINISHED_LINK => "finished.link",
     FINISHED_SELECT => "finished.select",
     NEEDED_OPEN => "needed.open",
