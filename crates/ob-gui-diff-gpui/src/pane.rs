@@ -1531,11 +1531,14 @@ impl DiffPane {
                 flag,
                 text,
                 card: None,
-            } => self.thread_row(wide, flag.token(), text),
+                selected,
+            } => self.picked(self.thread_row(wide, flag.token(), text), *selected),
             RowView::Note {
                 card: Some(card), ..
             } => self.card_row(wide, card, gutter.on_pick),
-            RowView::Detail { text } => self.thread_row(wide, Token::Ink, text),
+            RowView::Detail { text, selected } => {
+                self.picked(self.thread_row(wide, Token::Ink, text), *selected)
+            }
             RowView::Thread {
                 head,
                 resolved,
@@ -1593,6 +1596,14 @@ impl DiffPane {
     }
 
     /// A finding's summary and detail, then the buttons that act on it.
+    fn picked(&self, row: Div, selected: bool) -> Div {
+        if selected {
+            row.bg(self.colour(Token::Selected))
+        } else {
+            row
+        }
+    }
+
     fn card_row(&self, wide: Div, card: &Card, on_pick: Option<&OnPick>) -> Div {
         let buttons = card.actions().map(|(act, label)| {
             let button = div()
@@ -1604,9 +1615,11 @@ impl DiffPane {
                 .child(display(label));
             self.clickable(button, Pick::Card(card.id, act), on_pick)
         });
-        wide.pl(px(f32::from(space::S8)))
+        let row = wide
+            .pl(px(f32::from(space::S8)))
             .gap(px(f32::from(space::S8)))
-            .children(buttons)
+            .children(buttons);
+        self.picked(row, card.selected)
     }
 
     fn item_row(&self, wide: Div, status: ItemStatus, text: &str) -> Div {

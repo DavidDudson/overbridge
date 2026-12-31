@@ -275,10 +275,13 @@ pub enum RowView {
         text: String,
         /// Set on the row of a card's buttons, which has no text.
         card: Option<Card>,
+        /// The host's cursor is on its card.
+        selected: bool,
     },
     /// A line of a card's detail.
     Detail {
         text: String,
+        selected: bool,
     },
     Thread {
         head: bool,
@@ -461,11 +464,13 @@ fn note(
 ) -> Option<RowView> {
     let held = findings.get(at)?;
     let flag = Flag::of(held);
+    let selected = findings.card(at).is_some_and(|card| card.selected);
     let Some(line) = part.checked_sub(1) else {
         return Some(RowView::Note {
             flag,
             text: format!("{} {}", flag.glyph(), finding_text(held, &place(held))),
             card: None,
+            selected,
         });
     };
     let card = findings.card(at)?;
@@ -474,8 +479,12 @@ fn note(
             flag,
             text: String::new(),
             card: Some(card.clone()),
+            selected,
         },
-        |text| RowView::Detail { text: text.clone() },
+        |text| RowView::Detail {
+            text: text.clone(),
+            selected,
+        },
     ))
 }
 
@@ -949,7 +958,7 @@ mod tests {
         let notes: Vec<&str> = rows
             .iter()
             .filter_map(|row| match row {
-                RowView::Note { text, .. } | RowView::Detail { text } => Some(text.as_str()),
+                RowView::Note { text, .. } | RowView::Detail { text, .. } => Some(text.as_str()),
                 RowView::File { .. }
                 | RowView::Outside
                 | RowView::Thread { .. }
