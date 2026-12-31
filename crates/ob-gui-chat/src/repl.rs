@@ -92,6 +92,17 @@ pub fn first_error(tool: &Tool) -> Option<&str> {
     let failed = calls(tool)
         .find(|call| call.failed)
         .or_else(|| tool.failed.then_some(tool))?;
+
+    error_line(failed)
+}
+
+/// The line of a call's own output that says why it failed; none while it has not.
+#[must_use]
+pub fn own_error(tool: &Tool) -> Option<&str> {
+    tool.failed.then_some(tool).and_then(error_line)
+}
+
+fn error_line(failed: &Tool) -> Option<&str> {
     let lines = || {
         failed
             .output
