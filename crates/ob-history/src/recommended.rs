@@ -359,7 +359,7 @@ mod tests {
         .map(|row| row.to_string())
         .join("\n");
 
-        std::fs::create_dir(meta.path().join("asks")).unwrap();
+        std::fs::create_dir_all(meta.path().join("asks")).unwrap();
         std::fs::write(meta.path().join("asks/ws.jsonl"), lines).unwrap();
 
         let logs = store::Files(meta.path());
