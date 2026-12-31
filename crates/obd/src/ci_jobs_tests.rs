@@ -6,7 +6,7 @@ use ob_proto::state::State;
 use pretty_assertions::assert_eq;
 use serde_json::{Value, json};
 
-use super::{Answer, refresh};
+use super::{Answer, EVERY_MS, refresh};
 
 const HOUR: u64 = 3_600_000;
 /// 2026-01-02T00:00:00Z
@@ -39,6 +39,14 @@ fn job(id: u64, attempt: u64, result: &str, minute: u8) -> Value {
     })
 }
 
+fn stacked(_: &str, branch: &str) -> Vec<String> {
+    if branch == "12-x" {
+        vec!["12-base".to_owned(), "12-x".to_owned()]
+    } else {
+        Vec::new()
+    }
+}
+
 /// Answers each run list with `runs` and each job list with `jobs`, noting the paths asked.
 fn pass(
     meta: &Path,
@@ -49,12 +57,14 @@ fn pass(
     let slugs = BTreeMap::from([("app".to_owned(), Some("o/app".to_owned()))]);
     let mut asked = Vec::new();
 
-    refresh(meta, now, state, &slugs, |path, etag| {
+    refresh(meta, now, state, &slugs, stacked, |path, etag| {
         asked.push(format!("{path} {}", etag.unwrap_or("-")));
         let body = if path.contains("/jobs?") {
             json!({ "jobs": jobs })
-        } else {
+        } else if path.contains("branch=12-x&") {
             json!({ "workflow_runs": runs })
+        } else {
+            json!({ "workflow_runs": [] })
         };
 
         Some(Answer {
@@ -77,23 +87,29 @@ fn kept(meta: &Path) -> Vec<(u64, u64, Option<u64>, String, String)> {
 #[test]
 fn only_owned_runs_are_read_and_a_rerun_adds_its_attempt() {
     let meta = tempfile::tempdir().unwrap();
-    let ours = |attempt| run(9, attempt, "o/app", "2026-01-01T01:00:00Z");
+    let ours = |attempt| run(9, attempt, "o/app", "2026-01-02T00:30:00Z");
     let others = [
-        run(7, 1, "fork/app", "2026-01-01T01:00:00Z"),
-        run(8, 1, "o/app", "2025-12-31T23:00:00Z"),
+        run(7, 1, "fork/app", "2026-01-02T00:30:00Z"),
+        run(8, 1, "o/app", "2026-01-01T23:00:00Z"),
     ];
     let list: Vec<Value> = others.iter().cloned().chain([ours(1)]).collect();
 
+    let seen = pass(meta.path(), NOW, &owning(), (Vec::new(), Vec::new()));
     let first = pass(
         meta.path(),
-        NOW,
+        NOW + HOUR,
         &owning(),
         (list, vec![job(1, 1, "cancelled", 0)]),
     );
-    let soon = pass(meta.path(), NOW + 1, &owning(), (Vec::new(), Vec::new()));
+    let soon = pass(
+        meta.path(),
+        NOW + HOUR + 1,
+        &owning(),
+        (Vec::new(), Vec::new()),
+    );
     let again = pass(
         meta.path(),
-        NOW + HOUR,
+        NOW + 2 * HOUR,
         &owning(),
         (
             vec![ours(2)],
@@ -102,16 +118,23 @@ fn only_owned_runs_are_read_and_a_rerun_adds_its_attempt() {
     );
 
     assert_eq!(
-        first,
+        seen,
         [
+            "/repos/o/app/actions/runs?branch=12-base&per_page=100 -",
             "/repos/o/app/actions/runs?branch=12-x&per_page=100 -",
+        ]
+    );
+    assert_eq!(
+        first[1..],
+        [
+            "/repos/o/app/actions/runs?branch=12-x&per_page=100 tag",
             "/repos/o/app/actions/runs/9/jobs?filter=all&per_page=100&page=1 -",
         ]
     );
     assert_eq!(soon, Vec::<String>::new());
     assert_eq!(
         again[0],
-        "/repos/o/app/actions/runs?branch=12-x&per_page=100 tag"
+        "/repos/o/app/actions/runs?branch=12-base&per_page=100 tag"
     );
     assert_eq!(
         kept(meta.path()),
@@ -130,20 +153,20 @@ fn a_removed_workspaces_runs_are_read_for_a_day() {
 
     pass(
         meta.path(),
-        NOW + HOUR,
+        NOW + 3 * HOUR,
         &gone,
         (
             vec![
-                run(9, 1, "o/app", "2026-01-01T01:00:00Z"),
+                run(9, 1, "o/app", "2026-01-02T00:30:00Z"),
                 // started after the claim went
-                run(10, 1, "o/app", "2026-01-02T02:00:00Z"),
+                run(10, 1, "o/app", "2026-01-02T04:00:00Z"),
             ],
             vec![job(1, 1, "success", 0)],
         ),
     );
     let later = pass(
         meta.path(),
-        NOW + 26 * HOUR,
+        NOW + 28 * HOUR,
         &gone,
         (Vec::new(), Vec::new()),
     );
@@ -153,4 +176,62 @@ fn a_removed_workspaces_runs_are_read_for_a_day() {
         [(1, 1, Some(14), "w1".to_owned(), "success".to_owned())]
     );
     assert_eq!(later, Vec::<String>::new());
+}
+
+#[test]
+fn a_run_from_before_the_claim_or_while_it_was_gone_is_not_recorded() {
+    let meta = tempfile::tempdir().unwrap();
+    let gone = state(&json!({}));
+    pass(meta.path(), NOW, &owning(), (Vec::new(), Vec::new()));
+    pass(meta.path(), NOW + HOUR, &gone, (Vec::new(), Vec::new()));
+    pass(
+        meta.path(),
+        NOW + 3 * HOUR,
+        &owning(),
+        (Vec::new(), Vec::new()),
+    );
+
+    pass(
+        meta.path(),
+        NOW + 4 * HOUR,
+        &owning(),
+        (
+            vec![
+                // before the claim was first seen, after the workspace was made
+                run(8, 1, "o/app", "2026-01-01T23:00:00Z"),
+                run(10, 1, "o/app", "2026-01-02T02:00:00Z"),
+            ],
+            vec![job(1, 1, "success", 0)],
+        ),
+    );
+
+    assert_eq!(kept(meta.path()), []);
+}
+
+#[test]
+fn a_branch_whose_read_fails_goes_last_next_pass() {
+    let meta = tempfile::tempdir().unwrap();
+    let slugs = BTreeMap::from([("app".to_owned(), Some("o/app".to_owned()))]);
+    let mut first = Vec::new();
+    refresh(meta.path(), NOW, &owning(), &slugs, stacked, |path, _| {
+        first.push(path.to_owned());
+
+        None
+    });
+
+    let next = pass(
+        meta.path(),
+        NOW + EVERY_MS,
+        &owning(),
+        (Vec::new(), Vec::new()),
+    );
+
+    assert_eq!(
+        first,
+        ["/repos/o/app/actions/runs?branch=12-base&per_page=100"]
+    );
+    assert_eq!(
+        next[0],
+        "/repos/o/app/actions/runs?branch=12-x&per_page=100 -"
+    );
 }

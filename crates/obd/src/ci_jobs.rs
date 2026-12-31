@@ -36,8 +36,11 @@ struct Owned {
     ws: String,
     branch: String,
     pr: Option<u64>,
-    /// When the workspace was made: an earlier run is someone else's work on the branch.
+    /// When the claim was first seen, less one pass: an earlier run is someone else's work on the branch.
     since: Option<u64>,
+    /// Spans the claim was gone before it came back.
+    #[serde(default)]
+    unowned: Vec<(u64, u64)>,
     /// When the claim went: a later run is someone else's too.
     gone: Option<u64>,
     #[serde(default)]
@@ -60,40 +63,62 @@ fn file(meta: &Path) -> PathBuf {
     meta.join("ci-jobs").join("owned.json")
 }
 
-fn key(slug: &str, branch: &str) -> String {
-    format!("{slug} {branch}")
+fn key(slug: &str, branch: &str, ws: &str) -> String {
+    format!("{slug} {branch} {ws}")
 }
 
-/// The claimed branches of workspaces that are not reviews of someone else's PR.
-fn claimed(state: &State, slugs: &BTreeMap<String, Option<String>>) -> BTreeMap<String, Owned> {
+/// The claimed branches, and their stack's `layers`, of workspaces that are not reviews of someone else's PR.
+fn claimed(
+    state: &State,
+    slugs: &BTreeMap<String, Option<String>>,
+    layers: impl Fn(&str, &str) -> Vec<String>,
+    now: u64,
+) -> BTreeMap<String, Owned> {
+    let layers = &layers;
+
     state
         .workspaces
         .iter()
         .filter(|(_, work)| work.review.is_none())
         .flat_map(|(ws, work)| {
-            let since = work
+            let created = work
                 .created
                 .as_deref()
                 .and_then(parse_utc_ms)
                 .and_then(|at| u64::try_from(at).ok());
+            // the claim may be up to one pass old when first seen
+            let since = now.saturating_sub(EVERY_MS).max(created.unwrap_or(0));
 
-            work.repos.iter().filter_map(move |(repo, claim)| {
-                let slug = slugs.get(repo)?.clone()?;
-                let branch = claim.branch.clone()?;
+            work.repos
+                .iter()
+                .filter_map(move |(repo, claim)| {
+                    let slug = slugs.get(repo)?.clone()?;
+                    let branch = claim.branch.clone()?;
 
-                Some((
-                    key(&slug, &branch),
-                    Owned {
-                        repo: repo.clone(),
-                        slug,
-                        ws: ws.clone(),
-                        branch,
-                        pr: claim.pr,
-                        since,
-                        ..Owned::default()
-                    },
-                ))
-            })
+                    Some((repo, slug, branch, claim.pr))
+                })
+                .flat_map(move |(repo, slug, branch, pr)| {
+                    layers(repo, &branch)
+                        .into_iter()
+                        .filter(|layer| *layer != branch)
+                        .map(|layer| (layer, None))
+                        .chain([(branch.clone(), pr)])
+                        .map(move |(branch, pr)| {
+                            (
+                                key(&slug, &branch, ws),
+                                Owned {
+                                    repo: repo.clone(),
+                                    slug: slug.clone(),
+                                    ws: ws.clone(),
+                                    branch,
+                                    pr,
+                                    since: Some(since),
+                                    ..Owned::default()
+                                },
+                            )
+                        })
+                        .collect::<Vec<_>>()
+                })
         })
         .collect()
 }
@@ -108,12 +133,16 @@ fn synced(
         .into_iter()
         .filter_map(|(key, old)| {
             let next = match claimed.remove(&key) {
-                Some(new) if new.ws == old.ws => Owned {
-                    pr: new.pr.or(old.pr),
-                    gone: None,
-                    ..old
-                },
-                Some(new) => new,
+                Some(new) => {
+                    let gap = old.gone.zip(new.since).filter(|(from, to)| from < to);
+
+                    Owned {
+                        pr: new.pr.or(old.pr),
+                        gone: None,
+                        unowned: old.unowned.iter().copied().chain(gap).collect(),
+                        ..old
+                    }
+                }
                 None => Owned {
                     gone: old.gone.or(Some(now)),
                     ..old
@@ -155,6 +184,10 @@ fn ours(owned: &Owned, run: &Value) -> bool {
     head.is_some_and(|head| head.eq_ignore_ascii_case(&owned.slug))
         && owned.since.is_none_or(|since| created >= since)
         && owned.gone.is_none_or(|gone| created <= gone)
+        && !owned
+            .unowned
+            .iter()
+            .any(|&(from, to)| created > from && created < to)
 }
 
 fn job_of(owned: &Owned, run: &Value, job: &Value) -> Option<Job> {
@@ -252,10 +285,14 @@ impl<Get: FnMut(&str, Option<&str>) -> Option<Answer>> Budget<Get> {
             owned.slug,
             encoded(&owned.branch)
         );
+        if self.failed || self.left == 0 {
+            return (owned, Vec::new());
+        }
+        // also on a failed read, so that branch goes last next pass
+        owned.tried = now;
         let Some(answer) = self.ask(&path, owned.etag.as_deref()) else {
             return (owned, Vec::new());
         };
-        owned.tried = now;
         let body = (answer.status == 200)
             .then(|| serde_json::from_str::<Value>(&answer.body).ok())
             .flatten();
@@ -298,6 +335,7 @@ pub(crate) fn refresh(
     now: u64,
     state: &State,
     slugs: &BTreeMap<String, Option<String>>,
+    layers: impl Fn(&str, &str) -> Vec<String>,
     get: impl FnMut(&str, Option<&str>) -> Option<Answer>,
 ) -> Option<bool> {
     let path = file(meta);
@@ -310,7 +348,7 @@ pub(crate) fn refresh(
         return None;
     }
 
-    let mut branches = synced(held.branches, claimed(state, slugs), now);
+    let mut branches = synced(held.branches, claimed(state, slugs, layers, now), now);
     if branches.is_empty() && !path.exists() {
         return None;
     }

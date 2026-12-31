@@ -364,7 +364,10 @@ impl Port<'_> {
         let Some(gh) = self.run.core.as_deref().and_then(Core::rest) else {
             return;
         };
-        let Some(Ok(slugs)) = self.run.meta.parent().map(repo_slugs) else {
+        let Some(root) = self.run.meta.parent() else {
+            return;
+        };
+        let Ok(slugs) = repo_slugs(root) else {
             return;
         };
         let read = crate::ci_jobs::refresh(
@@ -372,6 +375,7 @@ impl Port<'_> {
             epoch_ms(),
             &self.state(),
             &slugs,
+            |repo, branch| ob_stacks::stack_branches(root, repo, branch),
             |path, etag| {
                 let headers: Vec<(&str, &str)> =
                     etag.iter().map(|etag| ("if-none-match", *etag)).collect();
