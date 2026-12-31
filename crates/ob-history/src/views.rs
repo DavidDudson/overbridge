@@ -136,7 +136,7 @@ pub fn plan(opts: &Options) -> Result<Plan, PlanError> {
     let group = opts
         .group
         .as_deref()
-        .map_or(Some(ci_cost::Group::default()), ci_cost::Group::parse)
+        .map_or_else(|| Some(ci_cost::Group::default()), ci_cost::Group::parse)
         .ok_or(PlanError::Usage)?;
     let commands_filters = opts.by.as_deref() == Some("commands")
         && opts.tool.is_none()
@@ -389,8 +389,7 @@ fn by_ci(opts: &Options, point: &Plan, env: &Env<'_>, since: f64) -> Printed {
     let rows = Files(env.meta).lines("ci-jobs", "jobs");
     let rates = env
         .deps
-        .map(|data| data.runner_rates.clone())
-        .unwrap_or_default();
+        .map_or_else(Default::default, |data| data.runner_rates.clone());
     let filter = ci_cost::Filter {
         ws: opts.ws.as_deref(),
         workflow: opts.workflow.as_deref(),

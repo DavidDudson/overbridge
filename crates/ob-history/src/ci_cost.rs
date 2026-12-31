@@ -311,20 +311,21 @@ mod tests {
         assert_eq!(category(name), want);
     }
 
-    fn line(ws: &str, run: u64, name: &str, label: &str, minutes: u64, result: &str) -> String {
+    fn line((ws, run): (&str, u64), name: &str, label: &str, minutes: u64, result: &str) -> String {
         let row = json!({
             "ws": ws, "run": run, "workflow": "CI", "name": name, "labels": [label],
-            "startedMs": 1_000, "endedMs": 1_000 + minutes * 60_000, "result": result,
+            "startedMs": 1_000, "endedMs": minutes.saturating_mul(60_000).saturating_add(1_000),
+            "result": result,
         });
         format!("{row}\n")
     }
 
     fn jobs() -> String {
         [
-            line("a", 1, "lint", "ubuntu-latest", 2, "success"),
-            line("a", 1, "test", "ubuntu-latest", 10, "failure"),
-            line("b", 2, "test", "big-box", 5, "success"),
-            line("b", 2, "docs", "ubuntu-latest", 1, "skipped"),
+            line(("a", 1), "lint", "ubuntu-latest", 2, "success"),
+            line(("a", 1), "test", "ubuntu-latest", 10, "failure"),
+            line(("b", 2), "test", "big-box", 5, "success"),
+            line(("b", 2), "docs", "ubuntu-latest", 1, "skipped"),
         ]
         .concat()
     }

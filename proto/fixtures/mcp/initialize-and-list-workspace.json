@@ -2744,7 +2744,7 @@
               "properties": {
                 "by": {
                   "type": "string",
-                  "description": "Grouping: repo, commands, total, type, prs, skills, queue, usage, machine, denials, errors, reviews, patterns, output, retries, repl, chains, failures, scripts, gates, asks, flaky, cache, blocked, hooks, jobs, gh, calls, context, capacity [string, e.g. \"commands\"]"
+                  "description": "Grouping: repo, commands, total, type, prs, skills, queue, usage, machine, denials, errors, reviews, patterns, output, retries, repl, chains, failures, scripts, gates, asks, flaky, cache, blocked, hooks, jobs, gh, calls, context, capacity, ci (CI runs, minutes and estimated list-price USD) [string, e.g. \"commands\"]"
                 },
                 "hours": {
                   "anyOf": [
@@ -2784,6 +2784,18 @@
                 "retried": {
                   "type": "boolean",
                   "description": "With by=calls: keep calls the next call repeated [boolean, e.g. true]"
+                },
+                "group": {
+                  "type": "string",
+                  "description": "With by=ci: group by ws (default), workflow, job or check [string]"
+                },
+                "workflow": {
+                  "type": "string",
+                  "description": "With by=ci: keep this workflow [string]"
+                },
+                "job": {
+                  "type": "string",
+                  "description": "With by=ci: keep jobs of this name [string]"
                 },
                 "json": {
                   "type": "boolean",
