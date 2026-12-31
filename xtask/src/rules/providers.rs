@@ -54,31 +54,51 @@ pub fn deps(
         .collect()
 }
 
-/// Case-insensitive mentions of `name`. Lines that link a provider crate and Cargo's own `CARGO_*` variables are not
-/// mentions.
+/// `line` without the names of linked provider crates.
+fn unlinked(line: &str) -> String {
+    line.split("ob_provider_")
+        .enumerate()
+        .map(|(index, part)| match index {
+            0 => part,
+            _ => part.trim_start_matches(|ch: char| ch.is_ascii_alphanumeric() || ch == '_'),
+        })
+        .collect()
+}
+
+/// Whether a word boundary lies before byte `at`: an edge, a separator or a camel-case hump.
+fn boundary(line: &[u8], at: usize) -> bool {
+    let before = at.checked_sub(1).and_then(|at| line.get(at));
+
+    match (before, line.get(at)) {
+        (Some(before), Some(after)) => {
+            let joined = [before, after]
+                .iter()
+                .all(|byte| byte.is_ascii_alphanumeric());
+            let hump = before.is_ascii_lowercase() && after.is_ascii_uppercase();
+
+            !joined || hump
+        }
+        _ => true,
+    }
+}
+
+/// Case-insensitive mentions of `name`. Linked provider crates and Cargo's own `CARGO_*` variables are not mentions.
 fn mentions(text: &str, name: &str) -> usize {
     let whole = WHOLE_WORD.contains(&name);
 
     text.lines()
-        .filter(|line| !line.contains("ob_provider_"))
+        .map(unlinked)
         .map(|line| {
-            let lower = line.to_ascii_lowercase();
-            let bytes = lower.as_bytes();
-            let letter = |at: Option<usize>| {
-                at.and_then(|at| bytes.get(at))
-                    .is_some_and(u8::is_ascii_alphanumeric)
-            };
-
-            lower
+            line.to_ascii_lowercase()
                 .match_indices(name)
                 .filter(|(start, _)| {
                     let end = start.saturating_add(name.len());
                     let cargo_variable = line
                         .get(*start..)
                         .is_some_and(|rest| rest.starts_with("CARGO_"));
+                    let word = boundary(line.as_bytes(), *start) && boundary(line.as_bytes(), end);
 
-                    !cargo_variable
-                        && !(whole && (letter(start.checked_sub(1)) || letter(Some(end))))
+                    !cargo_variable && (!whole || word)
                 })
                 .count()
         })

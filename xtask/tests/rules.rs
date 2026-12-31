@@ -263,15 +263,15 @@ fn the_provider_name_count_only_goes_down() -> Result<(), String> {
     };
 
     assert_eq!(
-        run("bad/provider_names.rs", 2, 2)?,
+        run("bad/provider_names.rs", 3, 3)?,
         Vec::<String>::new(),
         "as recorded"
     );
     assert_eq!(
-        run("bad/provider_names.rs", 1, 3)?,
+        run("bad/provider_names.rs", 2, 4)?,
         [
-            "arch/arch.toml:1 provider-ratchet engine sources name `github` 2 times, above 1; move the provider code into an ob-provider-* crate",
-            "arch/arch.toml:1 provider-ratchet engine sources name `nx` 2 times, below 3; lower [provider-names] nx to 2",
+            "arch/arch.toml:1 provider-ratchet engine sources name `github` 3 times, above 2; move the provider code into an ob-provider-* crate",
+            "arch/arch.toml:1 provider-ratchet engine sources name `nx` 3 times, below 4; lower [provider-names] nx to 3",
         ],
         "moved"
     );
