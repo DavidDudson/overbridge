@@ -2748,6 +2748,24 @@ diff --git a/b.rs b/b.rs
     }
 
     #[test]
+    fn a_word_diff_row_is_as_tall_as_the_text_its_highlight_draws() {
+        let text = "diff --git a/a b/a\n--- a/a\n+++ b/a\n@@ -1 +1 @@\n-123\n+124\n";
+        let mut diff = DiffState::new(parse_diff(text).unwrap_or_default(), Mode::Words);
+        let columns = Columns {
+            line: 4,
+            half: 4,
+            words: 4,
+            note: 40,
+        };
+        diff.set_columns(Some(columns), 20);
+        // "1234" by character, "123124" by word.
+        let by_character = diff.lines(2);
+        diff.set_highlight(Highlight::Words, 20);
+
+        assert_eq!((by_character, diff.lines(2)), (1, 2));
+    }
+
+    #[test]
     fn cursor_hunk_patch_is_the_hunk_under_the_cursor() {
         let mut diff = state();
         assert_eq!(diff.cursor_hunk_patch(), None);
