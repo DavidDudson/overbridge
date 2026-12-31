@@ -3766,9 +3766,11 @@ fn a_proposal_decision_names_the_revision_that_was_drawn(cx: &mut TestAppContext
     );
 }
 
+type Covering = (&'static str, fn(&mut Shell, bool));
+
 #[gpui::test]
 fn a_covered_or_unread_proposal_is_not_approved(cx: &mut TestAppContext) {
-    let covers: [(&str, fn(&mut Shell, bool)); 2] = [
+    let covers: [Covering; 2] = [
         ("a view over the window", |shell, on| {
             shell.cover = if on { Cover::Gallery } else { Cover::None };
         }),
@@ -3787,6 +3789,7 @@ fn a_covered_or_unread_proposal_is_not_approved(cx: &mut TestAppContext) {
         shell.update(cx, |shell, _| cover(shell, true));
         assert!(!asks_after(&shell, cx, "a"), "{name}");
         shell.update(cx, |shell, _| cover(shell, false));
+        redraw(&shell, cx);
     }
     assert!(asks_after(&shell, cx, "a"));
     asks_after(&shell, cx, "escape");

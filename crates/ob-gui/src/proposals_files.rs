@@ -134,11 +134,13 @@ mod tests {
 
     use super::*;
 
+    type Case<'a> = (&'a str, bool, &'a [(LineKind, &'a str, usize)]);
+
     #[test]
     fn every_line_of_a_proposal_is_drawn() {
         use LineKind::{Added, Context, Removed};
 
-        let cases: [(&str, bool, &[(LineKind, &str, usize)]); 5] = [
+        let cases: [Case<'_>; 5] = [
             (
                 "--- a/A.md\n+++ b/A.md\n@@ -4 +4,2 @@\n x\n+y\n",
                 true,

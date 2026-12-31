@@ -333,7 +333,7 @@ pub(super) fn waiting_in(shell: &Shell, ws: &str) -> usize {
         .waiting(&RequestScope::Workspace(ws.to_owned()))
 }
 
-/// The head, notes and questions under the change while the last render drew the pane.
+/// The heading, notes and questions under the change while the last render drew the pane.
 pub(super) fn drawn(shell: &Shell) -> Option<Vec<ViewLine>> {
     (shell.changes.frame.get() != Frame::Absent)
         .then(|| [shell.proposals.head(), shell.proposals.foot()].concat())
@@ -580,8 +580,8 @@ pub(super) fn area(shell: &Shell, cx: &Context<'_, Shell>) -> AnyElement {
             .unwrap_or_default();
     });
     let buttons = shell.proposals.buttons();
-    let head = shell.proposals.head();
-    let named: String = head.iter().take(2).map(ViewLine::text).collect();
+    let heading = shell.proposals.head();
+    let named: String = heading.iter().take(2).map(ViewLine::text).collect();
 
     div()
         .size_full()
@@ -597,7 +597,7 @@ pub(super) fn area(shell: &Shell, cx: &Context<'_, Shell>) -> AnyElement {
                 .flex_none()
                 .max_h(relative(0.3))
                 .overflow_y_scroll()
-                .child(lines_view::wrapped_block(&head, &shell.theme)),
+                .child(lines_view::wrapped_block(&heading, &shell.theme)),
         )
         .children(change.map(|change| body(shell, change, cx)))
         .child(

@@ -4769,8 +4769,7 @@ impl Shell {
             return Some(picked);
         }
         let placement = self.placement(&workspace);
-        let Some(sides) = split_view::split_sides(self).filter(|_| placement != Placement::Full)
-        else {
+        let Some(_) = split_view::split_sides(self).filter(|_| placement != Placement::Full) else {
             let content = if split_view::turns_drawn(self) {
                 self.turns_content(&workspace, cx)
             } else {

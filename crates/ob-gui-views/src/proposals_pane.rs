@@ -127,6 +127,17 @@ pub struct EditTarget {
     pub diff: String,
 }
 
+/// What the last draw showed.
+#[derive(Debug, Default)]
+struct Seen {
+    /// The drawn cursor is on the pane's line, not on a header.
+    on_line: bool,
+    /// The change is on screen now, with nothing over it.
+    in_view: bool,
+    /// The changes whose every changed line was on screen.
+    read: BTreeSet<(ProposalSubject, String)>,
+}
+
 #[derive(Debug)]
 pub struct ProposalsPane {
     slot: Slot<Proposals>,
@@ -138,8 +149,6 @@ pub struct ProposalsPane {
     cursor: usize,
     /// The line of the text shown that the cursor is on.
     line: usize,
-    /// The drawn cursor is on that line, not on a header.
-    on_line: bool,
     picked: Option<Picked>,
     config: Option<PickedConfig>,
     all: Option<PickedAll>,
@@ -156,10 +165,7 @@ pub struct ProposalsPane {
     note: Option<String>,
     /// The text a line note is being typed against.
     frozen: Option<String>,
-    /// The change is on screen now, with nothing over it.
-    in_view: bool,
-    /// The changes whose every changed line was on screen.
-    read: BTreeSet<(ProposalSubject, String)>,
+    seen: Seen,
 }
 
 fn entries<'model>(
@@ -187,7 +193,6 @@ impl ProposalsPane {
             unlanded: false,
             cursor: 0,
             line: 0,
-            on_line: true,
             picked: None,
             config: None,
             all: None,
@@ -200,8 +205,7 @@ impl ProposalsPane {
             edit: None,
             note: None,
             frozen: None,
-            in_view: false,
-            read: BTreeSet::new(),
+            seen: Seen::default(),
         }
     }
 
@@ -276,7 +280,7 @@ impl ProposalsPane {
             entries(self.slot.model(), self.rules.model(), &RequestScope::Every)
                 .map(Entry::mark)
                 .collect();
-        self.read.retain(|mark| listed.contains(mark));
+        self.seen.read.retain(|mark| listed.contains(mark));
     }
 
     /// Forgets the line notes on proposals no longer listed, and counts those never sent.
@@ -348,7 +352,7 @@ impl ProposalsPane {
             (Some((found, seen)), _) => {
                 self.frozen = Some(seen);
                 self.line = found;
-                self.on_line = true;
+                self.seen.on_line = true;
                 (picked, Some(found), text)
             }
             (None, Some((_, _, name))) if !text.trim().is_empty() => {
@@ -480,7 +484,7 @@ impl ProposalsPane {
     pub fn place(&self) -> Option<DiffPlace> {
         let place = line_places(self.text()).get(self.line).copied()?;
 
-        place.filter(|_| self.on_line)
+        place.filter(|_| self.seen.on_line)
     }
 
     /// Follows the cursor of the drawn diff. A note being written keeps its line.
@@ -489,7 +493,7 @@ impl ProposalsPane {
             return;
         }
         let row = place.and_then(|place| self.row_at(place));
-        self.on_line = row.is_some();
+        self.seen.on_line = row.is_some();
         self.line = row.unwrap_or(self.line);
     }
 
@@ -501,22 +505,22 @@ impl ProposalsPane {
 
     /// Whether the change shown is on screen now, with nothing over it, which an approval needs.
     pub const fn set_in_view(&mut self, in_view: bool) {
-        self.in_view = in_view;
+        self.seen.in_view = in_view;
     }
 
     /// Every changed line of the change shown was on screen, which an approval needs.
     pub fn mark_read(&mut self) {
         let mark = self.entry().map(Entry::mark);
-        self.read.extend(mark);
+        self.seen.read.extend(mark);
     }
 
     /// Why the change shown cannot be approved yet.
     fn approval_refusal(&self) -> Option<&'static str> {
         let read = self
             .entry()
-            .is_some_and(|entry| self.read.contains(&entry.mark()));
+            .is_some_and(|entry| self.seen.read.contains(&entry.mark()));
 
-        match (self.in_view, read) {
+        match (self.seen.in_view, read) {
             (false, _) => Some(NOT_IN_VIEW),
             (true, false) => Some(UNREAD),
             (true, true) => None,
@@ -527,7 +531,7 @@ impl ProposalsPane {
     fn unread_in(&self, all: &PickedAll) -> Vec<Picked> {
         let unread = |picked: &&Picked| {
             self.row_of(picked)
-                .is_some_and(|row| !self.read.contains(&Entry::File(row).mark()))
+                .is_some_and(|row| !self.seen.read.contains(&Entry::File(row).mark()))
         };
 
         all.picks.iter().filter(unread).cloned().collect()
@@ -536,7 +540,7 @@ impl ProposalsPane {
     /// Says why when an approve-all names a change nobody read.
     fn refuse_all(&mut self, all: &PickedAll) -> bool {
         let unread = self.unread_in(all);
-        self.note = match (self.in_view, unread.is_empty()) {
+        self.note = match (self.seen.in_view, unread.is_empty()) {
             (false, _) => Some(NOT_IN_VIEW.to_owned()),
             (true, false) => Some(format!(
                 "Read {} to its last change first",
@@ -570,7 +574,7 @@ impl ProposalsPane {
 
     /// Puts the cursor on the first change of a whole file, else at the top.
     fn open(&mut self) {
-        self.on_line = true;
+        self.seen.on_line = true;
         self.line = self
             .row()
             .filter(|row| row.whole.is_some())
@@ -586,7 +590,7 @@ impl ProposalsPane {
             rows.into_iter().rev().find(|row| *row < self.line)
         };
         self.note = None;
-        self.on_line |= next.is_some();
+        self.seen.on_line |= next.is_some();
         self.line = next.unwrap_or(self.line);
     }
 
@@ -814,7 +818,7 @@ impl ProposalsPane {
     }
 
     fn discard_line_note(&mut self) {
-        let Some(row) = self.row().filter(|_| self.on_line) else {
+        let Some(row) = self.row().filter(|_| self.seen.on_line) else {
             return;
         };
         let key = (row.ws.clone(), row.id, row.rev);
@@ -1434,7 +1438,7 @@ mod tests {
     fn read_all(pane: &mut ProposalsPane) {
         pane.set_in_view(true);
         let marks: Vec<_> = pane.listed().map(Entry::mark).collect();
-        pane.read.extend(marks);
+        pane.seen.read.extend(marks);
     }
 
     fn on_line(no: usize) -> DiffPlace {
@@ -2149,7 +2153,7 @@ mod tests {
             press(&mut pane, &keys[..1]);
             pane.set_in_view(in_view);
             if !read {
-                pane.read.clear();
+                pane.seen.read.clear();
             }
 
             press(&mut pane, &keys[1..]);
@@ -2256,7 +2260,7 @@ mod tests {
         let mut blocked = config_pane("r1", Some("read-only"), false);
         press(&mut blocked, &["a", "y"]);
         let mut unread = config_pane("r1", None, false);
-        unread.read.clear();
+        unread.seen.read.clear();
         press(&mut unread, &["a", "y"]);
         let mut agent = config_pane("r1", None, true);
         press(&mut agent, &["a", "y"]);
