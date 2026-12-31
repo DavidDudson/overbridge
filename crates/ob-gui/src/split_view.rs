@@ -316,6 +316,7 @@ fn pick_content(
     cx: &mut Context<'_, Shell>,
 ) {
     shell.more.menu.sides.open = None;
+    content_host::replacing(shell, side, content);
     shell.diff_column.sides = shell.diff_column.sides.picked(side, content);
     shell.diff_column.reveal(side);
     shell.diff_column.blur();

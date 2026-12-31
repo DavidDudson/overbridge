@@ -9,7 +9,8 @@ use ob_gui_views::{FetchError, ViewKey};
 use ob_proto::gui::TaskStatus;
 
 use super::{
-    Cover, Overlay, Shell, feedback_host, header_host, inbox_host, panel_host, split_view,
+    Cover, Overlay, Shell, feedback_host, header_host, inbox_host, panel_host, popout_host,
+    split_view,
 };
 use crate::chords::{is_toggle_inbox, is_toggle_tasks};
 use crate::ci_view::{self, OnFold, OnOpen};
@@ -41,6 +42,14 @@ fn tasks_wanted(shell: &Shell, ws: &str) -> bool {
 fn on_screen(shell: &Shell, ws: &str, content: Content) -> Option<Side> {
     split_view::shows(shell, ws, content)
         .filter(|_| !shell.overlay.covers() && shell.placement(ws) != Placement::Full)
+}
+
+/// Notes what CI is about to cover, so its Hide can put it back.
+pub(super) fn replacing(shell: &mut Shell, side: Side, content: Content) {
+    let before = shell.diff_column.sides.of(side);
+    if content == Content::Ci && before != Content::Ci {
+        shell.contents.ci_replaced = Some(before);
+    }
 }
 
 /// Gives the content's side back when it is on screen, else brings it up on one.
@@ -123,7 +132,8 @@ fn toggle_ci(shell: &mut Shell, cx: &mut Context<'_, Shell>) {
     };
     let sides = shell.diff_column.sides;
     if let Some(side) = on_screen(shell, &ws, Content::Ci) {
-        let back = sides.restored(shell.contents.ci_replaced.take());
+        let before = shell.contents.ci_replaced.take();
+        let back = sides.restored(popout_host::in_column(shell, before));
         split_view::set_sides(shell, sides.picked(side, back), cx);
         picked(shell, None);
     } else {
@@ -134,9 +144,7 @@ fn toggle_ci(shell: &mut Shell, cx: &mut Context<'_, Shell>) {
                 .filter(|_| split_view::editor_runs(shell, &ws))
                 .map_or_else(|| sides.beside_agent(), Side::across)
         });
-        if sides.of(side) != Content::Ci {
-            shell.contents.ci_replaced = Some(sides.of(side));
-        }
+        replacing(shell, side, Content::Ci);
         split_view::set_sides(shell, sides.picked(side, Content::Ci), cx);
         shell.diff_column.reveal(side);
         picked(shell, Some(Content::Ci));

@@ -1,5 +1,5 @@
 //! The Feedback panel as a side across from the diff, so a picked row shows its code beside the list. A window too
-//! narrow to split docks it in the diff's place.
+//! narrow to split draws it in the pane's place.
 
 use std::rc::Rc;
 

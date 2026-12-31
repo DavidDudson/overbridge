@@ -167,16 +167,31 @@ impl Sides {
             Side::Right => (kept, content),
         };
         let under = if [left, right].contains(&Content::Tasks) {
-            if self.shows(Content::Tasks) {
-                self.under
-            } else {
-                self.under.or(Some(mine))
-            }
+            self.under_tasks(mine)
         } else {
-            self.under
-                .filter(|_| matches!(content, Content::Artifacts | Content::Browser))
+            self.under.filter(|_| {
+                matches!(
+                    content,
+                    Content::Artifacts
+                        | Content::Browser
+                        | Content::Ci
+                        | Content::Inbox
+                        | Content::Feedback
+                )
+            })
         };
         Self { left, right, under }
+    }
+
+    /// What the tasks give back once they take `mine`'s side; what only covered them is not kept.
+    fn under_tasks(self, mine: Content) -> Option<Content> {
+        if self.shows(Content::Tasks) {
+            return self.under;
+        }
+        self.under.or_else(|| {
+            Some(mine)
+                .filter(|mine| !matches!(mine, Content::Ci | Content::Inbox | Content::Feedback))
+        })
     }
 
     /// The tasks' side goes back to what it showed before them.
@@ -408,12 +423,14 @@ mod tests {
 
     #[test]
     fn a_pane_over_the_tasks_keeps_what_they_covered() {
-        let opened = Sides::default().with_tasks();
-        let back = opened
-            .picked(Side::Right, Content::Artifacts)
-            .picked(Side::Right, Content::Tasks);
+        for over in [Content::Artifacts, Content::Ci, Content::Inbox] {
+            let back = Sides::default()
+                .with_tasks()
+                .picked(Side::Right, over)
+                .picked(Side::Right, Content::Tasks);
 
-        assert_eq!(back.without_tasks(), Sides::default());
+            assert_eq!(back.without_tasks(), Sides::default(), "{over:?}");
+        }
     }
 
     #[test]

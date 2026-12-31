@@ -3840,6 +3840,29 @@ fn a_command_chord_is_never_the_bare_key() {
 }
 
 #[gpui::test]
+fn hiding_ci_picked_from_a_menu_gives_the_side_back(cx: &mut TestAppContext) {
+    const SIDEBAR: &str = include_str!("../../../proto/fixtures/gui/gui-sidebar.full.json");
+    let (shell, cx) = bare_shell(cx);
+    cx.simulate_resize(gpui::size(px(1600.0), px(900.0)));
+    shell.update(cx, |shell, cx| {
+        shell.take_sidebar(SIDEBAR, cx).expect("reads");
+        shell.controller.open_workspace("ws1");
+        cx.notify();
+    });
+    cx.run_until_parked();
+
+    let back = shell.update(cx, |shell, cx| {
+        shell.diff_column.sides = Sides::default().picked(Side::Right, Content::Shell);
+        content_host::replacing(shell, Side::Right, Content::Ci);
+        shell.diff_column.sides = shell.diff_column.sides.picked(Side::Right, Content::Ci);
+        content_host::toggle(shell, Content::Ci, cx);
+        shell.diff_column.sides.of(Side::Right)
+    });
+
+    assert_eq!(back, Content::Shell);
+}
+
+#[gpui::test]
 fn showing_the_ci_panel_closes_the_gallery(cx: &mut TestAppContext) {
     let (shell, cx) = bare_shell(cx);
 

@@ -61,7 +61,11 @@ impl DiffColumn {
             .single
             .filter(|&content| !saved.sides.shows(content))
             .map_or(saved.sides, |content| {
-                saved.sides.picked(saved.sides.beside_agent(), content)
+                if content == Content::Feedback {
+                    saved.sides.with_feedback()
+                } else {
+                    saved.sides.picked(saved.sides.beside_agent(), content)
+                }
             });
         Self {
             split: saved.split,
@@ -370,6 +374,19 @@ mod tests {
             single: Some(content),
             ..DiffColumn::default()
         }
+    }
+
+    #[test]
+    fn an_older_layouts_docked_feedback_leaves_the_diff_on_screen() {
+        let column = DiffColumn::new(Saved {
+            single: Some(Content::Feedback),
+            ..Saved::default()
+        });
+
+        assert_eq!(
+            [Content::Diff, Content::Feedback].map(|content| column.sides.side_of(content)),
+            [Some(Side::Right), Some(Side::Left)]
+        );
     }
 
     #[test]

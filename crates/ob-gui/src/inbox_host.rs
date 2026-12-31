@@ -1,5 +1,5 @@
 //! The Inbox as a split side: keeps its view read, and a press on a handled message shows its turn. A window too
-//! narrow to split docks the same panel in the diff's place.
+//! narrow to split draws it in the pane's place.
 
 use std::collections::BTreeMap;
 use std::rc::Rc;
