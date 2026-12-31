@@ -141,7 +141,6 @@ fn a_row_says_who_decided_and_how_and_offers_the_other_decisions() {
             vec![Actioned],
         ),
     ];
-    // only left or put off, so it can still be dismissed
     let put_off = [
         ("left-unfixed", "Left unfixed by the review"),
         ("deferred-followup", "Deferred by the review"),

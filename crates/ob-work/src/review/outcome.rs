@@ -256,12 +256,12 @@ fn record_decisions(
 ) {
     let store = meta.join("findings");
     let file = writers::file_of(&store, ws);
-    let users = by_user(&file);
-    let kept: BTreeSet<String> = declined(&file).union(&users).cloned().collect();
+    let user_decided = by_user(&file);
+    let kept: BTreeSet<String> = declined(&file).union(&user_decided).cloned().collect();
     let fixed: Vec<&str> = fixed
         .iter()
         .copied()
-        .filter(|id| !users.contains(*id))
+        .filter(|id| !user_decided.contains(*id))
         .collect();
     let actioned = fixed.iter().map(|id| {
         let note = notes.get(*id).map_or(FIXED_NOTE, String::as_str);
