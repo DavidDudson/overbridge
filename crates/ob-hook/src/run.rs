@@ -687,7 +687,7 @@ fn state(call: &Hook<'_>, (timer, ports): (&mut Timer, &Ports<'_>)) {
     });
 
     let bg = if next == State::Done {
-        (ports.background)()
+        timer.run("background", || (ports.background)())
     } else {
         Vec::new()
     };
@@ -830,7 +830,7 @@ pub fn run(env: &Env, input: &Value, ports: &Ports<'_>, timer: &mut Timer) -> Op
         drop(fs::remove_file(compact_marker(&meta, ws)));
     }
 
-    if let Some(reply) = stop_block(&call, ports) {
+    if let Some(reply) = timer.run("hold", || stop_block(&call, ports)) {
         if env.timing {
             timing::append(&meta, ws, &timer.finish((ports.now)()));
         }
@@ -854,7 +854,7 @@ pub fn run(env: &Env, input: &Value, ports: &Ports<'_>, timer: &mut Timer) -> Op
     let reply = advice(&call, (timer, ports));
 
     state(&call, (timer, ports));
-    login(&call);
+    timer.run("login", || login(&call));
 
     if let Some(name) = env.name.as_deref()
         && claim(&meta, name, (ports.now)())
@@ -863,7 +863,7 @@ pub fn run(env: &Env, input: &Value, ports: &Ports<'_>, timer: &mut Timer) -> Op
         (ports.spawn_refresh)(name);
     }
 
-    let reply = with_inbox(reply, &call);
+    let reply = timer.run("inbox", || with_inbox(reply, &call));
 
     if env.timing {
         timing::append(&meta, ws, &timer.finish((ports.now)()));

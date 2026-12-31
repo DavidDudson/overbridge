@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::ops::Range;
 
 use tree_sitter::{Node, Parser, Tree};
@@ -31,6 +32,53 @@ pub(crate) fn children(node: Node<'_>) -> Vec<Node<'_>> {
     let mut cursor = node.walk();
 
     node.children(&mut cursor).collect()
+}
+
+/// Where a node sits under its parent.
+#[derive(Clone, Copy)]
+struct Above<'a> {
+    parent: Node<'a>,
+    first: bool,
+    last: bool,
+}
+
+/// Every node's parent, from one walk of the tree: `Node::parent` re-descends from the root on each call, which costs the square
+/// of a long command's length.
+struct Links<'a>(HashMap<usize, Above<'a>>);
+
+impl<'a> Links<'a> {
+    fn of(root: Node<'a>) -> Self {
+        let mut out = HashMap::new();
+        let mut pending = vec![root];
+
+        while let Some(node) = pending.pop() {
+            let kids = children(node);
+            let end = kids.len().saturating_sub(1);
+
+            for (index, child) in kids.iter().enumerate() {
+                out.insert(
+                    child.id(),
+                    Above {
+                        parent: node,
+                        first: index == 0,
+                        last: index == end,
+                    },
+                );
+            }
+
+            pending.extend(kids);
+        }
+
+        Self(out)
+    }
+
+    fn above(&self, node: Node<'_>) -> Option<Above<'a>> {
+        self.0.get(&node.id()).copied()
+    }
+
+    fn parent(&self, node: Node<'_>) -> Option<Node<'a>> {
+        self.above(node).map(|above| above.parent)
+    }
 }
 
 fn unquote(word: &str) -> String {
@@ -93,27 +141,25 @@ fn operand_words<'a>(redirect: Node<'a>, source: &str) -> Vec<Node<'a>> {
     }
 }
 
-fn outer_operands<'a>(command: Node<'a>, source: &str) -> Vec<Node<'a>> {
+fn outer_operands<'a>(command: Node<'a>, links: &Links<'a>, source: &str) -> Vec<Node<'a>> {
     let mut out = Vec::new();
     let mut node = command;
 
-    while let Some(parent) = node.parent() {
-        let kids = children(parent);
-
-        match parent.kind() {
-            "redirected_statement" if kids.first().is_some_and(|first| first.id() == node.id()) => {
+    while let Some(above) = links.above(node) {
+        match above.parent.kind() {
+            "redirected_statement" if above.first => {
                 out.extend(
-                    kids.into_iter()
+                    children(above.parent)
+                        .into_iter()
                         .skip(1)
                         .flat_map(|redirect| operand_words(redirect, source)),
                 );
             }
-            "pipeline" | "list" | "negated_command"
-                if kids.last().is_some_and(|last| last.id() == node.id()) => {}
+            "pipeline" | "list" | "negated_command" if above.last => {}
             _ => break,
         }
 
-        node = parent;
+        node = above.parent;
     }
 
     out
@@ -127,7 +173,7 @@ fn word_of(node: Node<'_>, source: &str) -> String {
     }
 }
 
-fn words_of(node: Node<'_>, source: &str) -> Vec<String> {
+fn words_of<'a>(node: Node<'a>, links: &Links<'a>, source: &str) -> Vec<String> {
     match node.kind() {
         "command" | "declaration_command" | "unset_command" => {
             let mut words: Vec<_> = children(node)
@@ -141,7 +187,7 @@ fn words_of(node: Node<'_>, source: &str) -> Vec<String> {
                 })
                 .collect();
 
-            words.extend(outer_operands(node, source));
+            words.extend(outer_operands(node, links, source));
             words.sort_by_key(Node::start_byte);
             words
                 .into_iter()
@@ -150,7 +196,7 @@ fn words_of(node: Node<'_>, source: &str) -> Vec<String> {
         }
         "test_command" => text(node, source).split_whitespace().map(unquote).collect(),
         "variable_assignment" => {
-            let lone = node.parent().is_none_or(|parent| {
+            let lone = links.parent(node).is_none_or(|parent| {
                 !matches!(
                     parent.kind(),
                     "command" | "declaration_command" | "variable_assignments"
@@ -307,15 +353,15 @@ const SPANS_LINES: [&str; 23] = [
     "negated_command",
 ];
 
-fn is_simple(node: Node<'_>, source: &str) -> bool {
+fn is_simple(node: Node<'_>, links: &Links<'_>, source: &str) -> bool {
     match node.kind() {
         "expansion" => children(node)
             .iter()
             .all(|child| matches!(child.kind(), "${" | "variable_name" | "}")),
         "variable_name" | "special_variable_name" => true,
         "file_redirect" => {
-            let leading = node
-                .parent()
+            let leading = links
+                .parent(node)
                 .is_some_and(|parent| parent.kind() == "command");
             let many = text(node, source).contains('<') && destinations(node).len() > 1;
 
@@ -389,12 +435,13 @@ fn dropped(source: &str, from: usize, to: usize) -> bool {
     })
 }
 
-fn nodes(root: Node<'_>) -> Vec<(Node<'_>, bool)> {
+/// Every node with whether it is quoted and its parent's kind.
+fn nodes(root: Node<'_>) -> Vec<(Node<'_>, bool, Option<&str>)> {
     let mut out = Vec::new();
-    let mut pending = vec![(root, false)];
+    let mut pending = vec![(root, false, None)];
 
-    while let Some((node, quoted)) = pending.pop() {
-        out.push((node, quoted));
+    while let Some((node, quoted, parent)) = pending.pop() {
+        out.push((node, quoted, parent));
 
         let inside = quoted || is_quoted(node.kind());
 
@@ -402,7 +449,7 @@ fn nodes(root: Node<'_>) -> Vec<(Node<'_>, bool)> {
             children(node)
                 .into_iter()
                 .rev()
-                .map(|child| (child, inside)),
+                .map(|child| (child, inside, Some(node.kind()))),
         );
     }
 
@@ -439,11 +486,9 @@ fn leads(node: Node<'_>, source: &str) -> bool {
         })
 }
 
-fn regex_in_command(node: Node<'_>, source: &str) -> bool {
+fn regex_in_command(node: Node<'_>, parent: Option<&str>, source: &str) -> bool {
     node.kind() == "regex"
-        && node
-            .parent()
-            .is_some_and(|parent| parent.kind() != "binary_expression")
+        && parent.is_some_and(|kind| kind != "binary_expression")
         && text(node, source).contains([';', '&', '|', '`', '(', '<', '>'])
 }
 
@@ -510,11 +555,11 @@ fn misjoined(root: Node<'_>, source: &str) -> bool {
         return true;
     }
 
-    nodes(root).into_iter().any(|(node, quoted)| {
+    nodes(root).into_iter().any(|(node, quoted, parent)| {
         hides_substitution(node, source)
             || comment_inside_word(node, source)
             || (!quoted && spaced_expansion(node))
-            || (!quoted && regex_in_command(node, source))
+            || (!quoted && regex_in_command(node, parent, source))
             || (!quoted && named_descriptor(node, source))
             || (!quoted && line_swallowed(node, source))
     })
@@ -523,7 +568,7 @@ fn misjoined(root: Node<'_>, source: &str) -> bool {
 fn drops_text(root: Node<'_>, source: &str) -> bool {
     let mut covered = 0;
 
-    for (node, _) in nodes(root) {
+    for (node, _, _) in nodes(root) {
         if node.child_count() == 0 || is_quoted(node.kind()) {
             if dropped(source, covered, node.start_byte()) {
                 return true;
@@ -565,24 +610,8 @@ pub(crate) fn heredocs(source: &str) -> Option<Vec<Heredoc>> {
 pub(crate) struct Quoted {
     pub(crate) span: Range<usize>,
     pub(crate) command: Option<String>,
-    pub(crate) ends: Vec<usize>,
+    pub(crate) piped: bool,
     pub(crate) substitutions: Vec<Range<usize>>,
-}
-
-fn command_of(node: Node<'_>) -> Option<Node<'_>> {
-    let mut at = node;
-
-    while let Some(parent) = at.parent() {
-        match parent.kind() {
-            "command" => return Some(parent),
-            "command_substitution" | "process_substitution" | "variable_assignment" => {
-                return None;
-            }
-            _ => at = parent,
-        }
-    }
-
-    None
 }
 
 fn substitutions(node: Node<'_>) -> Vec<Range<usize>> {
@@ -600,31 +629,83 @@ fn substitutions(node: Node<'_>) -> Vec<Range<usize>> {
     out
 }
 
-pub(crate) fn quoted(source: &str) -> Option<Vec<Quoted>> {
-    let tree = sound_tree(source)?;
-    let mut out = Vec::new();
-    let mut pending = vec![tree.root_node()];
+/// The command a node sits in, and whether it or anything around it is a function or is piped to code.
+#[derive(Clone, Copy)]
+struct Within<'a> {
+    node: Node<'a>,
+    in_function: bool,
+    piped: bool,
+}
 
-    while let Some(node) = pending.pop() {
+#[derive(Clone, Copy, Default)]
+struct Around<'a> {
+    command: Option<Within<'a>>,
+    in_function: bool,
+    piped: bool,
+}
+
+impl<'a> Around<'a> {
+    fn inside(self, node: Node<'a>, piped: bool) -> Self {
+        let in_function = self.in_function || node.kind() == "function_definition";
+        let piped = self.piped || piped;
+        let command = match node.kind() {
+            "command" => Some(Within {
+                node,
+                in_function,
+                piped,
+            }),
+            "command_substitution" | "process_substitution" | "variable_assignment" => None,
+            _ => self.command,
+        };
+
+        Self {
+            command,
+            in_function,
+            piped,
+        }
+    }
+}
+
+/// `piped_to_code` reads the line from an operator on. Each quoted string is marked when a node around its command is followed by one it accepts.
+pub(crate) fn quoted(source: &str, piped_to_code: impl Fn(&str) -> bool) -> Option<Vec<Quoted>> {
+    let tree = sound_tree(source)?;
+    let operators: Vec<usize> = source
+        .match_indices([';', '&', '|', '\n'])
+        .map(|(at, _)| at)
+        .collect();
+    let followed = |node: Node<'_>| {
+        operators
+            .get(operators.partition_point(|at| *at < node.end_byte()))
+            .and_then(|at| source.get(*at..))
+            .is_some_and(&piped_to_code)
+    };
+    let mut out = Vec::new();
+    let mut pending = vec![(tree.root_node(), Around::default())];
+
+    while let Some((node, around)) = pending.pop() {
         if matches!(node.kind(), "string" | "raw_string") {
-            let command = command_of(node).filter(|found| {
-                !std::iter::successors(Some(*found), Node::parent)
-                    .any(|at| at.kind() == "function_definition")
-            });
+            let command = around.command.filter(|found| !found.in_function);
 
             out.push(Quoted {
                 span: node.byte_range(),
                 command: command
-                    .and_then(|found| found.child_by_field_name("name"))
+                    .and_then(|found| found.node.child_by_field_name("name"))
                     .map(|name| unquote(text(name, source))),
-                ends: std::iter::successors(command, Node::parent)
-                    .map(|at| at.end_byte())
-                    .collect(),
+                piped: command.is_some_and(|found| found.piped),
                 substitutions: substitutions(node),
             });
         }
 
-        pending.extend(children(node).into_iter().rev());
+        if node.child_count() > 0 {
+            let inside = around.inside(node, followed(node));
+
+            pending.extend(
+                children(node)
+                    .into_iter()
+                    .rev()
+                    .map(|child| (child, inside)),
+            );
+        }
     }
 
     Some(out)
@@ -640,19 +721,20 @@ fn walk(source: &str, depth: usize, script: &mut Script) {
 
     script.unparsed |= root.has_error() || misjoined(root, source) || drops_text(root, source);
 
+    let links = Links::of(root);
     let mut pending = vec![root];
 
     while let Some(node) = pending.pop() {
-        script.complex |= node.is_named() && !is_simple(node, source);
+        script.complex |= node.is_named() && !is_simple(node, &links, source);
         script.odd_redirect |= (leads(node, source)
-            || node.kind() == "file_redirect" && !is_simple(node, source))
+            || node.kind() == "file_redirect" && !is_simple(node, &links, source))
             && !plain_output(text(node, source));
 
         if let Some(found) = refusal(node, source) {
             script.refused.get_or_insert(found);
         }
 
-        let words = words_of(node, source);
+        let words = words_of(node, &links, source);
 
         if !words.is_empty() {
             script.commands.push(words);
