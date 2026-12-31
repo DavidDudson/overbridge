@@ -1,7 +1,7 @@
 description = "The overbridge window on sample data. The Feedback panel says who decided each review finding and how, and dismisses one that was left for the user."
 width = 1280
 height = 720
-video = "gui-finding-decide-30a1072a.mp4"
-video_sha256 = "30a1072a1375fe49f5514a129fa662ad2ac6885e96e2af764f91071f09b721cf"
-poster = "gui-finding-decide-9265844b.png"
-poster_sha256 = "9265844b3ba08d8215682fe355f123b96c8f01ee2ab96725e36327e7216dc9f3"
+video = "gui-finding-decide-985edf74.mp4"
+video_sha256 = "985edf7437346b94f857453504971a01b0e0dbac93ba8887463253ef290894ff"
+poster = "gui-finding-decide-374a4e03.png"
+poster_sha256 = "374a4e034ba7be7aee94e1979ec3b9041014092f1f98fe64e1c0580116a17708"
