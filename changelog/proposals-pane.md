@@ -5,5 +5,5 @@ date = 2026-12-31
 
 [extra]
 group = "changed"
-media = "demos/gui-proposals-pane"
+media = "demos/gui-proposals-pane-e6d9a4d9.mp4"
 +++

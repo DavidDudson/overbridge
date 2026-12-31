@@ -5,5 +5,5 @@ date = 2026-12-31
 
 [extra]
 group = "changed"
-media = "demos/gui-pending-takes-diff"
+media = "demos/gui-pending-takes-diff-c014dec5.mp4"
 +++
