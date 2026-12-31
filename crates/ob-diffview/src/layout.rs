@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use ob_diff::{DiffLine, FileDiff, Hunk, LineKind};
 
@@ -136,6 +136,8 @@ pub struct Extras<'a> {
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Layout {
+    /// Each removed or added line that has one on the other side of its block, at the same place.
+    partners: HashMap<(HunkId, usize), usize>,
     rows: Vec<Row>,
     file_starts: Vec<Option<usize>>,
 }
@@ -221,7 +223,7 @@ impl Layout {
                 let id = HunkId { file, hunk };
                 let folded = folds.contains(&id);
                 let header = layout.rows.len().saturating_add(1);
-                push_hunk(&mut layout.rows, id, body, (mode, folded), (mask, ends));
+                push_hunk(&mut layout, id, body, (mode, folded), (mask, ends));
                 layout.rows.splice(header..header, at(Some(hunk)));
             }
             if let Some(spots) = threads.get(file) {
@@ -256,6 +258,12 @@ impl Layout {
     #[must_use]
     pub fn row(&self, ix: usize) -> Option<&Row> {
         self.rows.get(ix)
+    }
+
+    /// The line a removed or added one is compared with, the same in every mode.
+    #[must_use]
+    pub fn partner(&self, id: HunkId, line: usize) -> Option<usize> {
+        self.partners.get(&(id, line)).copied()
     }
 
     /// Clamped to the end.
@@ -413,13 +421,13 @@ fn folded_over(file: &FileDiff, row: &Row, line: usize, old: bool) -> bool {
 
 /// A change block is flushed at each context line and at the end.
 fn push_hunk(
-    rows: &mut Vec<Row>,
+    layout: &mut Layout,
     id: HunkId,
     hunk: &Hunk,
     (mode, folded): (Mode, bool),
     (shown, ends): (Option<&[bool]>, bool),
 ) {
-    rows.push(Row::Hunk { id, folded });
+    layout.rows.push(Row::Hunk { id, folded });
     if folded {
         return;
     }
@@ -430,7 +438,7 @@ fn push_hunk(
     let (mut skipped, mut drawn) = (0_usize, false);
     for (line, text) in lines.iter().enumerate() {
         if shown.is_some_and(|shown| shown.get(line) == Some(&false)) {
-            flush(rows, id, mode, &mut removed, &mut added);
+            flush(layout, id, mode, &mut removed, &mut added);
             skipped = skipped.saturating_add(1);
             if text.kind != LineKind::Added {
                 old = old.saturating_add(1);
@@ -439,7 +447,7 @@ fn push_hunk(
         }
         if skipped > 0 && (drawn || ends) {
             let from = line.saturating_sub(skipped);
-            rows.push(Row::Gap {
+            layout.rows.push(Row::Gap {
                 id,
                 from,
                 lines: skipped,
@@ -453,16 +461,16 @@ fn push_hunk(
             }
             LineKind::Added => added.push(line),
             LineKind::Context => {
-                flush(rows, id, mode, &mut removed, &mut added);
-                rows.push(Row::Context { id, line, old });
+                flush(layout, id, mode, &mut removed, &mut added);
+                layout.rows.push(Row::Context { id, line, old });
                 old = old.saturating_add(1);
             }
         }
     }
-    flush(rows, id, mode, &mut removed, &mut added);
+    flush(layout, id, mode, &mut removed, &mut added);
     if skipped > 0 && ends {
         let from = lines.len().saturating_sub(skipped);
-        rows.push(Row::Gap {
+        layout.rows.push(Row::Gap {
             id,
             from,
             lines: skipped,
@@ -488,28 +496,38 @@ fn first_old(hunk: &Hunk) -> usize {
 }
 
 fn flush(
-    rows: &mut Vec<Row>,
+    layout: &mut Layout,
     id: HunkId,
     mode: Mode,
     removed: &mut Vec<usize>,
     added: &mut Vec<usize>,
 ) {
+    layout.partners.extend(
+        removed
+            .iter()
+            .zip(added.iter())
+            .flat_map(|(&old, &new)| [((id, old), new), ((id, new), old)]),
+    );
     match mode {
         Mode::Split => {
             let count = removed.len().max(added.len());
-            rows.extend((0..count).map(|ix| Row::Pair {
+            layout.rows.extend((0..count).map(|ix| Row::Pair {
                 id,
                 removed: removed.get(ix).copied(),
                 added: added.get(ix).copied(),
             }));
         }
         Mode::Inline => {
-            rows.extend(removed.iter().map(|&line| Row::Removed { id, line }));
-            rows.extend(added.iter().map(|&line| Row::Added { id, line }));
+            layout
+                .rows
+                .extend(removed.iter().map(|&line| Row::Removed { id, line }));
+            layout
+                .rows
+                .extend(added.iter().map(|&line| Row::Added { id, line }));
         }
         Mode::Words => {
             let paired = removed.len().min(added.len());
-            rows.extend(
+            layout.rows.extend(
                 removed
                     .iter()
                     .zip(added.iter())
@@ -519,13 +537,13 @@ fn flush(
                         added: Some(new),
                     }),
             );
-            rows.extend(
+            layout.rows.extend(
                 removed
                     .iter()
                     .skip(paired)
                     .map(|&line| Row::Removed { id, line }),
             );
-            rows.extend(
+            layout.rows.extend(
                 added
                     .iter()
                     .skip(paired)
@@ -627,6 +645,30 @@ diff --git a/b.rs b/b.rs
         assert_eq!(
             tags(&layout)[..7],
             ["F0", "H0.0", "C0/1", "P1:3", "P2:4", "+5", "C6/4"]
+        );
+    }
+
+    #[test]
+    fn a_line_hidden_by_a_view_ends_the_block_its_partners_come_from() {
+        let mask = vec![vec![true, true, false, true, true, true, true]];
+        let layout = Layout::build_noted(
+            &files(),
+            Mode::Inline,
+            &Folds::new(),
+            Extras {
+                shown: &[Shown::Lines(mask)],
+                ..Extras::default()
+            },
+        );
+        let id = HunkId { file: 0, hunk: 0 };
+        assert_eq!(
+            [1, 3, 4].map(|line| layout.partner(id, line)),
+            [None, None, None]
+        );
+        let whole = Layout::build(&files(), Mode::Inline, &Folds::new());
+        assert_eq!(
+            [1, 2, 3, 4, 5].map(|line| whole.partner(id, line)),
+            [Some(3), Some(4), Some(1), Some(2), None]
         );
     }
 

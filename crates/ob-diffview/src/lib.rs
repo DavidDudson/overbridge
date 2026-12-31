@@ -16,6 +16,6 @@ pub use chunk::{
 pub use layout::{Extras, Folds, HunkId, Layout, Mode, Row, Shown, ThreadSpot, line_of};
 pub use viewed::{Seen, Viewed, seen_of};
 pub use words::{
-    Change, Highlight, MAX_LINE_BYTES, Piece, Span, SpanCache, char_spans, merge_spans,
+    Change, Highlight, MAX_LINE_BYTES, Piece, Span, SpanCache, char_spans, line_spans, merge_spans,
     token_spans, word_spans,
 };

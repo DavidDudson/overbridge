@@ -88,7 +88,9 @@ pub fn char_spans(old: &str, new: &str) -> (Vec<Span>, Vec<Span>) {
 /// One replaced run: letter by letter when its two sides are alike, else each side whole.
 fn grow_replaced((left, gone): (&mut Vec<Span>, &str), (right, came): (&mut Vec<Span>, &str)) {
     let chars = TextDiff::from_chars(gone, came);
-    if chars.ratio() < SIMILAR {
+    // A re-indent marked letter by letter would be drawn at its old depth in a word diff.
+    let indent = |run: &str| !run.is_empty() && run.chars().all(char::is_whitespace);
+    if chars.ratio() < SIMILAR || (indent(gone) && indent(came)) {
         grow_changed(left, gone.len());
         grow_changed(right, came.len());
         return;
@@ -235,6 +237,15 @@ pub fn merge_spans(old: &str, new: &str, left: &[Span], right: &[Span]) -> (Stri
     (text, pieces)
 }
 
+/// [`char_spans`] or [`word_spans`], as `highlight` asks.
+#[must_use]
+pub fn line_spans(old: &str, new: &str, highlight: Highlight) -> (Vec<Span>, Vec<Span>) {
+    match highlight {
+        Highlight::Characters => char_spans(old, new),
+        Highlight::Words => word_spans(old, new),
+    }
+}
+
 /// Keyed by a hash of both lines and the highlight, so an entry never describes other text after a refresh; empties itself at its cap
 /// instead of evicting one by one.
 #[derive(Debug)]
@@ -265,10 +276,9 @@ impl SpanCache {
         if self.map.len() >= self.cap && !self.map.contains_key(&key) {
             self.map.clear();
         }
-        self.map.entry(key).or_insert_with(|| match highlight {
-            Highlight::Characters => char_spans(old, new),
-            Highlight::Words => word_spans(old, new),
-        })
+        self.map
+            .entry(key)
+            .or_insert_with(|| line_spans(old, new, highlight))
     }
 
     #[must_use]
@@ -322,6 +332,9 @@ mod tests {
             ("a two b", "a three b", &["two"], &["three"]),
             ("é1", "é2", &["1"], &["2"]),
         ];
+        let (old, new) = ("        x", "    x");
+        let (left, right) = char_spans(old, new);
+        assert_eq!(merge_spans(old, new, &left, &right).0, "    x", "a dedent");
         for (old, new, gone, came) in cases {
             let (left, right) = char_spans(old, new);
             let changed = |text, spans: &[Span]| -> Vec<String> {

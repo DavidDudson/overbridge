@@ -1992,7 +1992,7 @@ impl DiffPane {
                         self.state.files(),
                         self.state.findings(),
                         row,
-                        (mode, self.state.highlight()),
+                        (self.state.layout(), mode, self.state.highlight()),
                         (&mut self.cache, &mut self.syntax),
                     )
                     .map(|view| annotated(&self.state, row, view)),

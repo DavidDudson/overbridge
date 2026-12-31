@@ -7,8 +7,8 @@ use ob_action::HunkIndex;
 use ob_diff::{DiffLine, FileDiff, FileStatus, Hunk, LineKind};
 use ob_diffview::Highlight;
 use ob_diffview::{
-    Extras, Folds, HunkId, Layout, Mode, Row, Seen, Shown, ThreadSpot, Viewed, line_of,
-    merge_spans, word_spans,
+    Extras, Folds, HunkId, Layout, Mode, Row, Seen, Shown, ThreadSpot, Viewed, line_of, line_spans,
+    merge_spans,
 };
 use ob_proto::gui::{ItemNote, ItemStatus};
 
@@ -580,8 +580,7 @@ impl DiffState {
 
     /// The cursor stays on its line or file.
     pub fn set_view(&mut self, prefs: DiffPrefs, height: usize) {
-        // Colours only: no row moves.
-        self.highlight = prefs.highlight;
+        self.set_highlight(prefs.highlight, height);
         let now = (
             self.everything,
             self.relaxed,
@@ -1338,8 +1337,15 @@ impl DiffState {
         self.highlight
     }
 
-    pub const fn set_highlight(&mut self, highlight: Highlight) {
+    pub fn set_highlight(&mut self, highlight: Highlight, height: usize) {
+        if self.highlight == highlight {
+            return;
+        }
         self.highlight = highlight;
+        // A word-diff row draws other text by character, so it may wrap to other lines.
+        let height = height.max(1);
+        self.top = self.top.min(self.max_top(height));
+        self.reveal(height);
     }
 
     #[must_use]
@@ -2093,7 +2099,7 @@ impl DiffState {
             } if self.mode == Mode::Words => line_of(&self.files, id, removed)
                 .zip(line_of(&self.files, id, added))
                 .map_or(1, |(old, new)| {
-                    let (left, right) = word_spans(&old.text, &new.text);
+                    let (left, right) = line_spans(&old.text, &new.text, self.highlight);
                     let (text, _) = merge_spans(&old.text, &new.text, &left, &right);
                     line_count(&text, columns.words)
                 }),

@@ -278,7 +278,7 @@ pub fn apply(state: &mut DiffState, command: Command, height: usize) -> Effect {
         Command::Threads => state.toggle_threads(height),
         Command::ItemNames => state.toggle_item_names(height),
         Command::Signatures(signatures) => state.set_signatures(signatures, height),
-        Command::Highlight(highlight) => state.set_highlight(highlight),
+        Command::Highlight(highlight) => state.set_highlight(highlight, height),
         Command::ToggleRelaxed => state.toggle_relaxed(height),
         Command::Select => state.toggle_selection(),
         Command::Viewed => {

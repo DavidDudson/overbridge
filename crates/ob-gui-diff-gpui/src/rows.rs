@@ -1,7 +1,9 @@
 //! Pure: the element only maps these to colours and divs.
 
 use ob_diff::{DiffLine, FileDiff, FileStatus, LineKind};
-use ob_diffview::{Change, Highlight, HunkId, Mode, Row, Span, SpanCache, line_of, merge_spans};
+use ob_diffview::{
+    Change, Highlight, HunkId, Layout, Mode, Row, Span, SpanCache, line_of, merge_spans,
+};
 use ob_gui_api::Colour;
 use ob_gui_api::Token;
 use ob_gui_diff::{
@@ -563,33 +565,6 @@ fn flagged(mut view: RowView, file: usize, path: &str, findings: &Findings) -> R
     view
 }
 
-/// The line a unified row is compared with: the one at its place on the other side of its block.
-fn partner(files: &[FileDiff], id: HunkId, index: usize) -> Option<usize> {
-    let lines = &files.get(id.file)?.hunks.get(id.hunk)?.lines;
-    let changed = |line: &DiffLine| line.kind != LineKind::Context;
-    let start = lines
-        .get(..index)?
-        .iter()
-        .rposition(|line| !changed(line))
-        .map_or(0, |at| at.saturating_add(1));
-    let block = || {
-        lines
-            .iter()
-            .enumerate()
-            .skip(start)
-            .take_while(|(_, line)| changed(line))
-    };
-    let kind = lines.get(index)?.kind;
-    let place = block()
-        .take_while(|(at, _)| *at < index)
-        .filter(|(_, line)| line.kind == kind)
-        .count();
-    block()
-        .filter(|(_, line)| line.kind != kind)
-        .nth(place)
-        .map(|(at, _)| at)
-}
-
 /// By character the line's colour marks only what changed, so the rest reads as an unchanged line.
 fn marked(text: &str, spans: &[Span], highlight: Highlight) -> Vec<Segment> {
     let segments = cut(text, spans);
@@ -617,6 +592,9 @@ fn pair(
         return (None, None);
     };
     let (old_spans, new_spans) = cache.pair(&old.text, &new.text, highlight);
+    // Lines that differ in nothing drawn, such as by a final newline, are still coloured.
+    let same = !old_spans.iter().chain(new_spans).any(|span| span.changed);
+    let highlight = if same { Highlight::Words } else { highlight };
     let left = styled(
         files,
         id,
@@ -639,11 +617,11 @@ fn unified(
     files: &[FileDiff],
     id: HunkId,
     index: usize,
-    highlight: Highlight,
+    (layout, highlight): (&Layout, Highlight),
     (cache, syntax): (&mut SpanCache, &mut Syntax),
 ) -> Option<Cell> {
     let partnered = match highlight {
-        Highlight::Characters => partner(files, id, index),
+        Highlight::Characters => layout.partner(id, index),
         Highlight::Words => None,
     };
     let Some(other) = partnered else {
@@ -698,7 +676,7 @@ pub fn row_view(
     files: &[FileDiff],
     findings: &Findings,
     row: &Row,
-    (mode, highlight): (Mode, Highlight),
+    (layout, mode, highlight): (&Layout, Mode, Highlight),
     (cache, syntax): (&mut SpanCache, &mut Syntax),
 ) -> Option<RowView> {
     let file = match *row {
@@ -761,7 +739,7 @@ pub fn row_view(
             }
         }
         Row::Removed { id, line } => {
-            let cell = unified(files, id, line, highlight, (cache, syntax))?;
+            let cell = unified(files, id, line, (layout, highlight), (cache, syntax))?;
             RowView::Line {
                 old: Some(cell.number),
                 new: None,
@@ -769,7 +747,7 @@ pub fn row_view(
             }
         }
         Row::Added { id, line } => {
-            let cell = unified(files, id, line, highlight, (cache, syntax))?;
+            let cell = unified(files, id, line, (layout, highlight), (cache, syntax))?;
             RowView::Line {
                 old: None,
                 new: Some(cell.number),
@@ -799,7 +777,7 @@ pub fn row_view(
 mod tests {
     use ob_diff::parse_diff;
     use ob_diffview::Extras;
-    use ob_diffview::{Folds, Layout};
+    use ob_diffview::Folds;
     use pretty_assertions::assert_eq;
 
     use ob_gui_diff::FileFocus;
@@ -838,7 +816,7 @@ mod tests {
                     &files,
                     &Findings::default(),
                     row,
-                    (mode, highlight),
+                    (&layout, mode, highlight),
                     (&mut cache, &mut syntax),
                 )
             })
@@ -1065,7 +1043,7 @@ mod tests {
                     &files,
                     &findings,
                     row,
-                    (Mode::Split, Highlight::Words),
+                    (&layout, Mode::Split, Highlight::Words),
                     (&mut cache, &mut syntax),
                 )
             })
