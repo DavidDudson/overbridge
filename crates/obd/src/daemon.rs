@@ -693,6 +693,10 @@ async fn agent_ensure(core: &Arc<Core>, req: Request<Incoming>) -> Response<Body
         let encoded = crate::agent_run::named(&name)?;
         core.sessions()?.restored().await;
         // one driver: a message-stream session already takes this workspace's inbox
+        let _driver = match core.chat() {
+            Some(host) => Some(host.drivers.claim(encoded).await),
+            None => None,
+        };
         if core.chat().is_some_and(|host| host.chat.running(encoded)) {
             let id = ob_pty::agent_id(encoded);
 
@@ -743,7 +747,6 @@ async fn session(
         ));
     };
     handle.restored().await;
-    stop_chat_with(core, &call).await;
     if let Call::Attach(id) = &call {
         return match crate::session_run::attach(&handle, id) {
             Ok(stream) => Response::builder()
@@ -764,7 +767,17 @@ async fn session(
             &serde_json::json!({ "error": "bad body" }),
         ));
     };
-    reply(&crate::session_run::answer(&handle, &call, &bytes))
+    let core = Arc::clone(core);
+    // its own task: a client that goes away must not leave the chat stopped and the terminal running
+    let answered = tokio::spawn(async move {
+        stop_chat_with(&core, &call).await;
+        crate::session_run::answer(&handle, &call, &bytes)
+    })
+    .await;
+
+    reply(&answered.unwrap_or_else(|_| {
+        Reply::json(500, &serde_json::json!({ "error": "session call aborted" }))
+    }))
 }
 
 async fn posted(core: &Arc<Core>, route: &Route, req: Request<Incoming>) -> Response<Body> {

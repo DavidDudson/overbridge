@@ -899,6 +899,26 @@ mod tests {
         assert_eq!(go(&item, &Method::GET, "/view/chat/w1", &[]), read);
     }
 
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_persons_agent_stop_ends_the_chat_session() {
+        use crate::chat_run::tests::{GUARDED, fake};
+
+        let item = Arc::new(core("v1", None, false));
+        let chat = fake(GUARDED);
+        item.set_chat(crate::chat_route::Host {
+            chat: chat.clone(),
+            drivers: crate::chat_route::Drivers::default(),
+            root: PathBuf::from("."),
+            human: Arc::new(|_token| false),
+        });
+        chat.start("w1", false).await.unwrap();
+        let stopper = crate::session_run::agent_stopper(item);
+
+        let _sessionless = tokio::task::spawn_blocking(move || stopper("w1")).await;
+
+        assert!(!chat.running("w1"));
+    }
+
     #[test]
     fn hello_answers_any_build_and_a_draining_or_removed_daemon() {
         let item = core("v2.2.0", Some(1000.0), false);

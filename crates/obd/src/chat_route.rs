@@ -1,12 +1,15 @@
 //! `/chat/<ws>/*` writes to a workspace's message-stream session and `/view/chat/<ws>` reads it. A
 //! write can answer a permission prompt, so it needs the human token, as a decision does.
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, PoisonError};
 
 use hyper::Method;
 use ob_chat::{ChatCommand, ChatSection};
 use ob_section::Section as _;
 use serde_json::{Value, json};
+use tokio::sync::OwnedMutexGuard;
 
 use crate::action_run::Verifier;
 use crate::chat_run::{ChatHandle, CommandError};
@@ -71,10 +74,29 @@ pub struct Asked<'ask> {
     pub body: &'ask [u8],
 }
 
+/// One claim per workspace, held from the check that no other driver runs until this one does.
+#[derive(Debug, Clone, Default)]
+pub struct Drivers(Arc<Mutex<BTreeMap<String, Arc<tokio::sync::Mutex<()>>>>>);
+
+impl Drivers {
+    pub async fn claim(&self, ws: &str) -> OwnedMutexGuard<()> {
+        let claim = Arc::clone(
+            self.0
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .entry(ws.to_owned())
+                .or_default(),
+        );
+
+        claim.lock_owned().await
+    }
+}
+
 /// What the routes answer from.
 #[derive(Clone)]
 pub struct Host {
     pub chat: ChatHandle,
+    pub drivers: Drivers,
     pub root: PathBuf,
     pub human: Verifier,
 }
@@ -118,6 +140,7 @@ async fn start(host: &Host, sessions: Option<&SessionHandle>, ws: &str, body: &[
     if !spawn_run::exists(&host.root, ws) {
         return failure(404, &format!("no workspace {ws}"));
     }
+    let _driver = host.drivers.claim(ws).await;
     if in_terminal(sessions, ws) {
         return failure(409, &format!("a terminal agent runs {ws}"));
     }
@@ -176,6 +199,7 @@ pub fn enabled(root: &Path) -> bool {
 pub fn host(root: &Path, human: Verifier, publish: crate::chat_run::Publish) -> Host {
     Host {
         chat: ChatHandle::new(spawn_run::chat_launcher(root), publish),
+        drivers: Drivers::default(),
         root: root.to_path_buf(),
         human,
     }
@@ -183,8 +207,6 @@ pub fn host(root: &Path, human: Verifier, publish: crate::chat_run::Publish) -> 
 
 #[cfg(test)]
 mod tests {
-    use std::sync::Arc;
-
     use pretty_assertions::assert_eq;
     use rstest::rstest;
 

@@ -8,12 +8,12 @@ use rstest::rstest;
 
 use super::*;
 
-const GUARDED: &str = r#"{"type":"control_response","response":{"subtype":"success","request_id":"ob-settings","response":{"effective":{"hooks":{"PreToolUse":[{"matcher":"*","hooks":[{"args":["guard"]}]}]}}}}}"#;
+pub(crate) const GUARDED: &str = r#"{"type":"control_response","response":{"subtype":"success","request_id":"ob-settings","response":{"effective":{"hooks":{"PreToolUse":[{"matcher":"*","hooks":[{"args":["guard"]}]}]}}}}}"#;
 const BARE: &str = r#"{"type":"control_response","response":{"subtype":"success","request_id":"ob-settings","response":{"effective":{}}}}"#;
 const ASK: &str = r#"{"type":"control_request","request_id":"r1","request":{"subtype":"can_use_tool","tool_name":"Bash","input":{"command":"ls"}}}"#;
 const RESULT: &str = r#"{"type":"result","is_error":false}"#;
 
-fn fake(settings: &str) -> ChatHandle {
+pub(crate) fn fake(settings: &str) -> ChatHandle {
     let script = format!(
         r#"while IFS= read -r line; do
 case "$line" in

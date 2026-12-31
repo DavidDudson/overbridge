@@ -20,6 +20,9 @@ const HELD: usize = 20_000;
 /// The most lines that wait for an agent that is not reading.
 const QUEUED: usize = 256;
 
+/// How long each agent has to leave when the daemon does.
+const LEAVING_WAIT: Duration = Duration::from_secs(1);
+
 /// How to start `ws`'s agent; `true` asks for a new conversation.
 pub type Launch =
     Arc<dyn Fn(&str, bool) -> Result<AgentInvocation, ob_launch::Failure> + Send + Sync>;
@@ -438,7 +441,11 @@ impl ChatHandle {
         let names: Vec<String> = lock(&self.slots).keys().cloned().collect();
         let mut stops = JoinSet::new();
         for ws in names {
-            let host = self.clone();
+            // a replacing daemon kills this one after 5 s, so the group kill must come well before
+            let host = Self {
+                stop_wait: LEAVING_WAIT,
+                ..self.clone()
+            };
             stops.spawn(async move { host.stop(&ws).await });
         }
         stops.join_all().await;
@@ -547,4 +554,4 @@ async fn read(
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
