@@ -19,8 +19,8 @@ pub(crate) struct Model {
     /// None until the list in scope is read.
     rows: Option<Result<Vec<ArtifactRow>, String>>,
     picked: Option<Id>,
-    /// A workspace whose plan waits: its newest plan is picked as lists arrive, until a person picks.
-    plan_of: Option<String>,
+    /// The workspaces with a waiting plan, picked when theirs is the workspace shown.
+    follow_plans_of: BTreeSet<String>,
     /// The categories turned from how they start.
     flipped: BTreeSet<ArtifactCategory>,
     /// The artifact last asked for and the write time it had then.
@@ -95,12 +95,17 @@ impl Model {
                     return false;
                 }
                 self.note_written(rows.as_deref().unwrap_or_default());
+                let before: BTreeSet<Id> = self.rows().iter().map(id_of).collect();
                 self.rows = Some(rows);
                 let kept = self.row().is_some();
                 if !kept {
                     self.picked = self.first();
                 }
-                self.show_waiting_plan();
+                if let Some(plan) = self.waiting_plan()
+                    && (!kept || !before.contains(&plan))
+                {
+                    self.picked = Some(plan);
+                }
                 true
             }
             ViewKey::Artifact(ws, id) => {
@@ -218,22 +223,33 @@ impl Model {
         listed.or_else(|| self.rows().first()).map(id_of)
     }
 
-    /// Picks the newest plan-mode document of `ws`, now or once a list has it.
-    pub(crate) fn pick_plan(&mut self, ws: &str) {
-        self.plan_of = Some(ws.to_owned());
-        self.show_waiting_plan();
+    /// Takes the workspaces whose plan waits. With `swap`, a plan of the shown one that newly waits is picked now.
+    pub(crate) fn follow_plans(&mut self, waiting: &BTreeSet<String>, new: &[String], swap: bool) {
+        self.follow_plans_of.retain(|ws| waiting.contains(ws));
+        self.follow_plans_of.extend(new.iter().cloned());
+        let own = self.ws.as_ref().is_some_and(|ws| new.contains(ws));
+        if swap
+            && own
+            && let Some(plan) = self.waiting_plan()
+        {
+            self.picked = Some(plan);
+        }
     }
 
-    fn show_waiting_plan(&mut self) {
-        let found = self
-            .rows()
+    /// The newest plan-mode document of the workspace shown, while its plan waits.
+    fn waiting_plan(&self) -> Option<Id> {
+        let ws = self
+            .ws
+            .as_ref()
+            .filter(|ws| self.follow_plans_of.contains(*ws))?;
+
+        self.rows()
             .iter()
-            .filter(|row| Some(&row.ws) == self.plan_of.as_ref() && row.kind == ArtifactKind::Plan)
+            .filter(|row| {
+                &row.ws == ws && row.kind == ArtifactKind::Plan && row.source == "plan mode"
+            })
             .max_by(|one, other| one.at.get().total_cmp(&other.at.get()))
-            .map(id_of);
-        if found.is_some() {
-            self.picked = found;
-        }
+            .map(id_of)
     }
 
     /// Picks an artifact of the workspace shown.
@@ -241,7 +257,6 @@ impl Model {
         let found = self.own().find(|row| row.id == id).map(id_of);
         if found.is_some() {
             self.picked = found;
-            self.plan_of = None;
         }
     }
 
@@ -274,7 +289,6 @@ impl Model {
     pub(crate) fn pick(&mut self, index: usize) {
         if let Some(id) = self.rows().get(index).map(id_of) {
             self.picked = Some(id);
-            self.plan_of = None;
         }
     }
 
@@ -342,15 +356,20 @@ mod tests {
         );
     }
 
+    fn plans(rows: &[(&str, &str, u64)]) -> String {
+        list(rows).replace("\"tmp\"", "\"plan mode\"")
+    }
+
     #[test]
     fn a_waiting_plan_is_shown_when_its_list_arrives_after_it() {
         let mut model = Model::default();
         model.focus(Some("w1"));
-        model.pick_plan("w1");
-        model.apply(&of("w1"), Ok(&list(&[("w1", "old", 1), ("w1", "new", 2)])));
+        let waiting = BTreeSet::from(["w1".to_owned()]);
+        model.follow_plans(&waiting, &["w1".to_owned()], true);
+        model.apply(&of("w1"), Ok(&plans(&[("w1", "old", 1), ("w1", "new", 2)])));
         let shown = model.row().map(|row| row.id.clone());
         model.pick(0);
-        model.apply(&of("w1"), Ok(&list(&[("w1", "old", 1), ("w1", "new", 3)])));
+        model.apply(&of("w1"), Ok(&plans(&[("w1", "old", 1), ("w1", "new", 3)])));
         let picked = model.row().map(|row| row.id.clone());
 
         assert_eq!(

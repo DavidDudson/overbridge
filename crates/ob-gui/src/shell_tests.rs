@@ -1146,6 +1146,16 @@ fn a_plan_offers_approval_only_while_its_document_waits(cx: &mut TestAppContext)
         [false, true, false]
     );
 
+    // A plan waiting elsewhere never replaces the one on screen.
+    shell.update(cx, |shell, cx| {
+        let rows = r#"{"artifacts":[{"ws":"work","id":"a","kind":"plan","title":"Plan","source":"plan mode","at":1},{"ws":"other","id":"b","kind":"plan","title":"Other","source":"plan mode","at":2}]}"#;
+        let list = ViewKey::Artifacts(Some("work".to_owned()));
+        artifacts_host::read(shell, &list, &Ok(rows.to_owned()), cx);
+        cx.notify();
+    });
+    let both = r##"{"rows":[{"id":"chat:work:r1","ws":"work","argv":[],"cwd":"/","why":"","tainted":false,"taint":[],"createdAt":0,"expiresAt":1,"status":"pending","digest":"r1","kind":"prompt","prompt":{"request":"r1","plan":"# Plan"}},{"id":"chat:other:r2","ws":"other","argv":[],"cwd":"/","why":"","tainted":false,"taint":[],"createdAt":0,"expiresAt":1,"status":"pending","digest":"r2","kind":"prompt","prompt":{"request":"r2","plan":"# Other"}}]}"##;
+    assert!(offered(cx, both));
+
     // `y` answers: with no server the post fails, and only that failure shows the key took.
     offered(cx, waiting);
     cx.simulate_keystrokes("y");

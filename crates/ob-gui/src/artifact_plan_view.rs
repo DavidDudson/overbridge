@@ -27,14 +27,20 @@ pub(super) fn waits(shell: &Shell) -> bool {
     shown(shell).is_some_and(|(ws, text)| shell.artifacts.plans.waits(ws, text))
 }
 
-/// A read of the requests view arrived. A plan that newly waits becomes the artifact shown.
+/// A read of the requests view arrived. A plan that newly waits becomes the artifact shown, unless a waiting plan or a
+/// comment draft is on screen: swapping it would let a `y` on its way approve a plan not read.
 pub(in super::super) fn requests_read(shell: &mut Shell, body: &str) -> bool {
     let Some(new) = shell.artifacts.plans.read(body) else {
         return false;
     };
-    for ws in &new {
-        shell.artifacts.model.pick_plan(ws);
-    }
+    let drafting = shell.artifacts.model.row().is_some_and(|row| {
+        let id = (row.ws.clone(), row.id.clone());
+
+        shell.artifacts.comments.draft(&id).is_some()
+    });
+    let swap = !drafting && !waits(shell);
+    let waiting = shell.artifacts.plans.waiting_in();
+    shell.artifacts.model.follow_plans(&waiting, &new, swap);
 
     true
 }
@@ -108,7 +114,8 @@ fn press(
     }
 }
 
-/// The row under a plan: its approval buttons, or that it was approved. None for any other document.
+/// The row under a plan: its approval buttons, a hint while comments are pending, or that it was approved. None for
+/// any other document.
 pub(super) fn bar(shell: &Shell, cx: &Context<'_, Shell>) -> Option<AnyElement> {
     let (ws, text) = shown(shell)?;
     let row = shell.artifacts.model.row()?;
@@ -125,7 +132,8 @@ pub(super) fn bar(shell: &Shell, cx: &Context<'_, Shell>) -> Option<AnyElement> 
             .gap(px(f32::from(space::S8)))
             .p(px(PAD))
     };
-    if shell.artifacts.plans.approved(ws, text) {
+    let waits = shell.artifacts.plans.waits(ws, text);
+    if !waits && shell.artifacts.plans.approved(ws, text) {
         return Some(
             strip()
                 .text_color(muted)
@@ -133,7 +141,7 @@ pub(super) fn bar(shell: &Shell, cx: &Context<'_, Shell>) -> Option<AnyElement> 
                 .into_any_element(),
         );
     }
-    if !shell.artifacts.plans.waits(ws, text) {
+    if !waits {
         return None;
     }
     if shell.artifacts.comments.unsent(&id) > 0 || shell.artifacts.comments.draft(&id).is_some() {

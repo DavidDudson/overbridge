@@ -68,6 +68,12 @@ impl PlanApprovals {
         Some(new)
     }
 
+    /// The workspaces with a plan waiting.
+    #[must_use]
+    pub fn waiting_in(&self) -> BTreeSet<String> {
+        self.waiting.iter().map(|asked| asked.ws.clone()).collect()
+    }
+
     /// The request the document `text` of `ws` can answer now.
     fn asking(&self, ws: &str, text: &str) -> Option<&Waiting> {
         self.waiting.iter().find(|asked| {
