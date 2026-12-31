@@ -1585,6 +1585,7 @@ fn a_card_action_on_the_prs_screen_runs_on_its_workspace(cx: &mut TestAppContext
 
     let sent = cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
+            shell.controller.search("elsewhere");
             shell.show_screen(prs, window, cx);
             shell.choose("work", ob_gui_api::Action::Freeze, window, cx);
 

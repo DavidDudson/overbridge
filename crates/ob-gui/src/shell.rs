@@ -6437,10 +6437,10 @@ impl Shell {
         self.notice = None;
         self.focus_top(false);
         self.focus_turns(false);
-        // The PRs screen lists no workspace, so the action runs on the screen that does.
         if self.open_tab() == Some(Tab::Mine) {
             self.show(Screen::Fleet, window, cx);
             self.sync_screen();
+            list_search::clear(self, window, cx);
             self.go_to(ws, window, cx);
             if self.controller.collapsed() {
                 self.controller.toggle_sidebar();

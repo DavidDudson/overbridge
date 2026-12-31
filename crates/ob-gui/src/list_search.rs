@@ -76,6 +76,14 @@ fn open(shell: &mut Shell, window: &mut Window, cx: &mut Context<'_, Shell>) {
     }
 }
 
+pub(super) fn clear(shell: &mut Shell, window: &mut Window, cx: &mut Context<'_, Shell>) {
+    shell
+        .search
+        .field
+        .update(cx, |field, cx| field.set_value("", window, cx));
+    search(shell, "");
+}
+
 /// The keys the field leaves to the list; true when one was taken.
 pub(super) fn search_key(
     shell: &mut Shell,
@@ -88,11 +96,7 @@ pub(super) fn search_key(
     }
     match keystroke.key.as_str() {
         "escape" => {
-            shell
-                .search
-                .field
-                .update(cx, |field, cx| field.set_value("", window, cx));
-            search(shell, "");
+            clear(shell, window, cx);
             window.focus(&shell.focus, cx);
         }
         "up" | "down" if shell.open_tab().is_some_and(Tab::lists_prs) => {
