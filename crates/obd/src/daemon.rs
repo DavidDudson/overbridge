@@ -401,10 +401,7 @@ impl Daemon {
         ) == Hold::Held;
         stop_upstream(core.upstream(), ours);
         // the reply that told a client to go is still being written
-        let finish = async { while conns.join_next().await.is_some() {} };
-        if tokio::time::timeout(DRAIN_GRACE, finish).await.is_err() {
-            tracing::warn!("connections still open after the grace period");
-        }
+        finish_replies(&mut conns).await;
         files::release(&sock, &pid_file, bound_inode, core.pid());
     }
 }
@@ -719,6 +716,13 @@ async fn agent_ensure(core: &Arc<Core>, req: Request<Incoming>) -> Response<Body
 }
 
 /// Whatever ends a workspace's sessions ends its message-stream one too.
+async fn finish_replies(conns: &mut JoinSet<()>) {
+    let finish = async { while conns.join_next().await.is_some() {} };
+    if tokio::time::timeout(DRAIN_GRACE, finish).await.is_err() {
+        tracing::warn!("connections still open after the grace period");
+    }
+}
+
 async fn stop_chat_with(core: &Core, call: &crate::session_route::Call) {
     use crate::session_route::Call;
     let prefix = ob_pty::agent_id("");
