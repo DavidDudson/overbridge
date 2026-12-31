@@ -201,6 +201,8 @@
       ["d", "Deny"],
       ["N", "Deny with a note; enter sends it"],
       ["e", "Edit an asked command; enter keeps it"],
+      ["o", "Open a handed command's sign-in page"],
+      ["s", "Stop a handed command"],
       ["y", "Confirm"],
       ["esc", "Cancel"],
       ["q", "Close"]

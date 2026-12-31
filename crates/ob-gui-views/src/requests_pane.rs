@@ -317,7 +317,7 @@ fn running_buttons(handed: &RequestHanded) -> Vec<PaneButton> {
 }
 
 /// What happens now to a command handed to the user that no longer waits for them.
-fn handed_state(status: RequestStatus, handed: &RequestHanded) -> Option<&'static str> {
+const fn handed_state(status: RequestStatus, handed: &RequestHanded) -> Option<&'static str> {
     Some(match status {
         RequestStatus::Running if handed.stopped => "Stopping it.",
         RequestStatus::Running if handed.link.is_some() => "It is waiting for you to sign in.",
@@ -328,7 +328,11 @@ fn handed_state(status: RequestStatus, handed: &RequestHanded) -> Option<&'stati
         RequestStatus::Done => "Claude has the output and is carrying on.",
         RequestStatus::Failed => "The command failed. Claude has the output.",
         RequestStatus::Denied => "Claude has been told, and is looking for another way.",
-        _ => return None,
+        RequestStatus::Pending
+        | RequestStatus::Expired
+        | RequestStatus::Refused
+        | RequestStatus::Manual
+        | RequestStatus::Unknown => return None,
     })
 }
 
@@ -343,7 +347,11 @@ fn handed_card(
         RequestStatus::Done => "Done",
         RequestStatus::Failed => "Failed",
         RequestStatus::Denied => "Denied",
-        _ => "Claude needs you to run a command",
+        RequestStatus::Pending
+        | RequestStatus::Expired
+        | RequestStatus::Refused
+        | RequestStatus::Manual
+        | RequestStatus::Unknown => "Claude needs you to run a command",
     };
     let mut out = vec![ViewLine::plain(heading, Token::InkMuted)];
     out.extend(
@@ -355,15 +363,15 @@ fn handed_card(
     let asks = waits(row);
     let facts = [
         ("Why", shown.why.clone().filter(|_| asks)),
-        ("Why you", Some(handed.why_you.clone()).filter(|_| asks)),
+        ("Why you", asks.then(|| handed.why_you.clone())),
         ("Runs as", Some(format!("You, in {}", shown.cwd))),
         (
             "Claude gets",
-            Some("What the command prints. Nothing you type.".to_owned()).filter(|_| asks),
+            asks.then(|| "What the command prints. Nothing you type.".to_owned()),
         ),
         (
             "While you decide",
-            Some("Claude is paused.".to_owned()).filter(|_| asks),
+            asks.then(|| "Claude is paused.".to_owned()),
         ),
         ("Workspace", Some(shown.ws.clone())),
     ];
@@ -1280,7 +1288,7 @@ mod tests {
         }
         let mut pane = pane_with(vec![running], false);
 
-        let labels: Vec<_> = pane.sections().buttons.iter().map(|b| b.label).collect();
+        let labels: Vec<_> = pane.sections().buttons.iter().map(|button| button.label).collect();
         press(&mut pane, &["o", "s"]);
 
         assert_eq!(labels, ["Open the sign-in page", "Stop"]);

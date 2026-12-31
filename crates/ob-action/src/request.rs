@@ -1334,11 +1334,6 @@ pub fn argv(action: Action, args: &Map<String, Value>) -> Result<Vec<String>, Re
                 line.push("--workspace".to_owned());
             }
         }
-        Action::RequestStop => {
-            only(args, &["id", "digest"])?;
-            line.push(word(args, "id")?.to_owned());
-            line.push(word(args, "digest")?.to_owned());
-        }
         Action::RequestDeny => {
             only(args, &["id", "digest", "note"])?;
             line.push(word(args, "id")?.to_owned());
@@ -1347,7 +1342,7 @@ pub fn argv(action: Action, args: &Map<String, Value>) -> Result<Vec<String>, Re
                 line.extend(["--note".to_owned(), free_text(args, "note")?.to_owned()]);
             }
         }
-        Action::ProposalApply | Action::ProposalReject => {
+        Action::ProposalApply | Action::ProposalReject | Action::RequestStop => {
             only(args, &["id", "digest"])?;
             line.extend([word(args, "id")?, word(args, "digest")?].map(str::to_owned));
         }
@@ -1960,6 +1955,7 @@ mod tests {
     #[case("new", json!({"name": "spike", "repo": "app"}), &["new", "spike", "--repo", "app"])]
     #[case("request-approve", json!({"id": "ab12", "digest": "d1", "workspace": true}), &["request", "approve-shown", "ab12", "d1", "--workspace"])]
     #[case("request-deny", json!({"id": "ab12", "digest": "d1"}), &["request", "deny-shown", "ab12", "d1"])]
+    #[case("request-stop", json!({"id": "ab12", "digest": "d1"}), &["request", "stop-shown", "ab12", "d1"])]
     #[case("request-deny", json!({"id": "ab12", "digest": "d1", "note": "-use rg"}), &["request", "deny-shown", "ab12", "d1", "--note", "-use rg"])]
     #[case("ci-rerun", json!({"repo": "app", "pr": 12, "check": "lint / config-schema"}), &["ci", "rerun", "app", "--pr", "12", "--check", "lint / config-schema"])]
     #[case("ci-rerun", json!({"repo": "app", "check": "build"}), &["ci", "rerun", "app", "--check", "build"])]

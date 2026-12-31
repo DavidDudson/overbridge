@@ -314,7 +314,7 @@ mod tests {
 
     #[test]
     fn output_keeps_its_last_lines_without_colour_codes() {
-        let output = (0..31).fold(String::new(), |all, n| format!("{all}\x1b[1m{n}\x1b[0m\n"));
+        let output = (0..31).fold(String::new(), |all, row| format!("{all}\x1b[1m{row}\x1b[0m\n"));
 
         assert_eq!(
             output_lines(&output).first().map(String::as_str),
