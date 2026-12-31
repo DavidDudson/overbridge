@@ -1,0 +1,7 @@
+description = "The Finished screen on sample data: opening the turn log, then one turn, then reading the whole turn."
+width = 1280
+height = 720
+video = "gui-finished-turn-log-aca6fa4e.mp4"
+video_sha256 = "aca6fa4e19bfff570ffb702d44f58f5e3022b15efa6ceeed0156f306b67b500c"
+poster = "gui-finished-turn-log-05f239db.png"
+poster_sha256 = "05f239db3cf0e3319f60be4392b2657214d95be3b2e8cfe1574ef459844bed9b"
