@@ -7523,7 +7523,7 @@
     "yaml": "diff:\n  context: 0\n  wat: 1\n",
     "root": true,
     "expect": {
-      "err": "f.yml:\n  diff.wat: unknown key (allowed: generated, context, relaxed-context)\n  diff.context: expected a whole number from 1 up (got 0)"
+      "err": "f.yml:\n  diff.wat: unknown key (allowed: generated, context, relaxed-context, matters)\n  diff.context: expected a whole number from 1 up (got 0)"
     }
   },
   {
@@ -7533,7 +7533,33 @@
     "root": true,
     "partial": true,
     "expect": {
-      "err": "f.yml:\n  diff.wat: unknown key (allowed: generated, context, relaxed-context)\n  diff.context: expected a whole number from 1 up (got 0)"
+      "err": "f.yml:\n  diff.wat: unknown key (allowed: generated, context, relaxed-context, matters)\n  diff.context: expected a whole number from 1 up (got 0)"
+    }
+  },
+  {
+    "name": "root: diff matters bad",
+    "kind": "repo",
+    "yaml": "diff:\n  matters:\n    wat: 1\n    off: [instructions]\n",
+    "root": true,
+    "expect": {
+      "err": "f.yml:\n  diff.matters.wat: unknown key (allowed: paths, off)\n  diff.matters.off: instructions is not one of new-item, signature, tests-weakened, contract, paths"
+    }
+  },
+  {
+    "name": "root: diff matters not mapping",
+    "kind": "repo",
+    "yaml": "diff:\n  matters: x\n",
+    "root": true,
+    "expect": {
+      "err": "f.yml:\n  diff.matters: expected a mapping with paths, off"
+    }
+  },
+  {
+    "name": "repo file: diff matters is root-only",
+    "kind": "repo",
+    "yaml": "diff:\n  matters:\n    off: [contract]\n",
+    "expect": {
+      "err": "f.yml:\n  diff: only allowed in the root config.yml, so a checked-out branch can't hide its own files from a reviewer"
     }
   },
   {
@@ -7542,7 +7568,7 @@
     "yaml": "diff: x\n",
     "root": true,
     "expect": {
-      "err": "f.yml:\n  diff: expected a mapping with generated, context, relaxed-context"
+      "err": "f.yml:\n  diff: expected a mapping with generated, context, relaxed-context, matters"
     }
   },
   {
@@ -7552,7 +7578,7 @@
     "root": true,
     "partial": true,
     "expect": {
-      "err": "f.yml:\n  diff: expected a mapping with generated, context, relaxed-context"
+      "err": "f.yml:\n  diff: expected a mapping with generated, context, relaxed-context, matters"
     }
   },
   {
@@ -46142,7 +46168,7 @@
     "yaml": "{\"diff\":{\"nope\":[]}}",
     "root": true,
     "expect": {
-      "err": "f.yml:\n  diff.nope: unknown key (allowed: generated, context, relaxed-context)"
+      "err": "f.yml:\n  diff.nope: unknown key (allowed: generated, context, relaxed-context, matters)"
     }
   },
   {

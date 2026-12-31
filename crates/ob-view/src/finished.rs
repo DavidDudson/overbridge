@@ -9,8 +9,8 @@ use ob_fs::outcome::{
 };
 use ob_proto::gui::{
     CostTotals, Finished, FinishedCheck, FinishedDecision, FinishedFacts, FinishedLeft,
-    FinishedLink, FinishedRelease, FinishedRow, FinishedStep, FinishedSummary, ReleaseStep,
-    ReleaseStepState, StepStatus, Unreleased,
+    FinishedLink, FinishedRelease, FinishedRestart, FinishedRow, FinishedStep, FinishedSummary,
+    ReleaseStep, ReleaseStepState, StepStatus, Unreleased,
 };
 use ob_state::StepKey;
 use serde::Deserialize;
@@ -44,6 +44,8 @@ pub struct Input {
     /// Its totals, when anything of them is recorded.
     #[serde(default)]
     pub cost: Option<CostTotals>,
+    #[serde(default)]
+    pub restart: Option<FinishedRestart>,
     #[serde(default)]
     pub releases: Option<ReleasesIn>,
     #[serde(default)]
@@ -832,6 +834,7 @@ pub fn summary(input: &Input) -> FinishedSummary {
         facts: facts(&input.record, &input.tickets),
         cost: input.cost,
         steps,
+        restart: input.restart.clone(),
         release: release(&input.record, input.releases.as_ref(), input.now),
     }
 }

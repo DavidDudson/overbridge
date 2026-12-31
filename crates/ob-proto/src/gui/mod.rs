@@ -14,6 +14,7 @@ mod artifacts;
 mod automation;
 pub mod check_queue;
 pub mod checks;
+mod decider;
 mod figure;
 mod hide;
 mod hunk;
@@ -30,6 +31,7 @@ pub use artifacts::{
     artifact_lines,
 };
 pub use automation::{Automation, AutomationOutcome, AutomationRow};
+pub use decider::{ArchivedDecider, Decider, DeciderResolver};
 pub use figure::Figure;
 pub use hide::{ArchivedHideReason, HideReason, HideReasonResolver};
 pub use hunk::{HunkIndex, Inseparable, Side, files_of, patch_path, within};
@@ -402,6 +404,38 @@ pub struct BlockNote {
     /// A short detail of the reason, such as `count→total`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub note: Option<String>,
+    /// Names the block by its file, item and changed lines, so a verdict on it goes stale when any of them changes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub key: Option<String>,
+    /// Whether it matters and who said so; absent while nothing has judged it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub judged: Option<Judged>,
+}
+
+/// The folder under `<meta>` with each workspace's stored verdicts, `<ws>.json`: block key to [`Judged`].
+pub const VERDICTS_DIR: &str = "diff-verdicts";
+
+/// The verdict on one change block.
+#[derive(
+    Debug,
+    Clone,
+    PartialEq,
+    Eq,
+    Serialize,
+    Deserialize,
+    JsonSchema,
+    rkyv::Archive,
+    rkyv::Serialize,
+    rkyv::Deserialize,
+)]
+#[rkyv(derive(Debug))]
+pub struct Judged {
+    /// False only when an agent judged it routine.
+    pub matters: bool,
+    /// The rule id, such as `new-item` or `security`.
+    pub rule: String,
+    pub by: Decider,
+    pub why: String,
 }
 
 /// How much of a repo's diff there is, and how much is left to read.
@@ -801,9 +835,19 @@ pub struct FinishedSummary {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cost: Option<CostTotals>,
     pub steps: Vec<FinishedStep>,
+    /// Whether it can be started again; absent from a server that cannot say.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub restart: Option<FinishedRestart>,
     /// Absent when the release read names none of its pull requests.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub release: Option<FinishedRelease>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct FinishedRestart {
+    /// Why it cannot be; absent when it can.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub refused: Option<String>,
 }
 
 /// A local check of a finished workspace and how it last ended.

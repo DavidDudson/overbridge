@@ -183,6 +183,9 @@
     "ciUnpriced": false,
     "tokenUnpriced": false
   },
+  "restart": {
+    "refused": "app 12-fix (or its stack or issue) is claimed by workspace gh-app-13"
+  },
   "releases": {
     "at": 2000,
     "repos": [

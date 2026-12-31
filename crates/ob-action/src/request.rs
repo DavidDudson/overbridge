@@ -123,10 +123,12 @@ pub enum Action {
     FixMain,
     /// Stops a workspace's agent and keeps the workspace (a human decision).
     AgentStop,
+    /// Starts a finished workspace again under its name (a human decision).
+    FinishedRestart,
 }
 
 /// `parse` looks for a name in this order.
-const ALL: [Action; 73] = [
+const ALL: [Action; 74] = [
     Action::Start,
     Action::New,
     Action::Rm,
@@ -200,6 +202,7 @@ const ALL: [Action; 73] = [
     Action::LocalReviewClear,
     Action::FixMain,
     Action::AgentStop,
+    Action::FinishedRestart,
 ];
 
 impl Action {
@@ -284,6 +287,7 @@ impl Action {
             Self::AdminStart => "admin-start",
             Self::FixMain => "fix-main",
             Self::AgentStop => "agent-stop",
+            Self::FinishedRestart => "finished-restart",
             Self::LocalReviewClear => "local-review-clear",
         }
     }
@@ -335,6 +339,7 @@ impl Action {
                 | Self::LocalReviewClear
                 | Self::FixMain
                 | Self::AgentStop
+                | Self::FinishedRestart
         )
     }
 }
@@ -676,7 +681,8 @@ fn top_args(
         | Action::AdminStart
         | Action::LocalReviewClear
         | Action::FixMain
-        | Action::AgentStop => {}
+        | Action::AgentStop
+        | Action::FinishedRestart => {}
     }
     Ok(())
 }
@@ -1258,6 +1264,7 @@ fn command_words(action: Action) -> Vec<String> {
         Action::AdminStart => vec!["admin".to_owned(), "start".to_owned()],
         Action::RepoAdd => vec!["repo".to_owned(), "add".to_owned()],
         Action::FixMain => vec!["start".to_owned()],
+        Action::FinishedRestart => vec!["restart".to_owned()],
         Action::LocalReviewClear => vec!["local-review".to_owned(), "clear".to_owned()],
         Action::RmBackup => vec!["rm".to_owned()],
         Action::AppStart | Action::AppStop | Action::AppRestart => vec!["app".to_owned()],
@@ -1346,6 +1353,7 @@ pub fn argv(action: Action, args: &Map<String, Value>) -> Result<Vec<String>, Re
             words_args(action, args, &mut line)?;
         }
         Action::FixMain => fix_main_args(args, &mut line)?,
+        Action::FinishedRestart => restart_args(args, &mut line)?,
         Action::ArmadaFocus | Action::ArmadaPriority | Action::ArmadaRm => {
             armada_args(action, args, &mut line)?;
         }
@@ -1485,6 +1493,14 @@ fn fix_main_args(args: &Map<String, Value>, line: &mut Vec<String>) -> Result<()
     only(args, &["repo"])?;
     line.push(word(args, "repo")?.to_owned());
     line.push("--fix-main".to_owned());
+    Ok(())
+}
+
+/// `restart <ws> --at <ms>`, refused once the workspace has ended again since the one shown.
+fn restart_args(args: &Map<String, Value>, line: &mut Vec<String>) -> Result<(), Refusal> {
+    only(args, &["workspace", "at"])?;
+    line.push(word(args, "workspace")?.to_owned());
+    line.extend(["--at".to_owned(), word(args, "at")?.to_owned()]);
     Ok(())
 }
 
@@ -1965,6 +1981,7 @@ mod tests {
     #[case("inbox-retry", json!({"workspace": "w1", "id": "check-results-1"}), &["inbox-retry", "w1", "check-results-1"])]
     #[case("inbox-retry", json!({"workspace": "w1", "id": "x".repeat(300)}), &["inbox-retry", "w1", &"x".repeat(300)])]
     #[case("fix-main", json!({"repo": "web"}), &["start", "web", "--fix-main"])]
+    #[case("finished-restart", json!({"workspace": "gh-app-1", "at": "42"}), &["restart", "gh-app-1", "--at", "42"])]
     #[case("agent-stop", json!({"workspace": "w1"}), &["agent-stop", "w1"])]
     #[case("review-approve", json!({"workspace": "w1", "since": "2026-12-01T10:00:00Z"}), &["review", "approve", "w1", "2026-12-01T10:00:00Z"])]
     #[case("review-send", json!({"workspace": "w1", "event": "comment", "at": "t"}), &["review", "post", "--ws", "w1", "--at", "t"])]

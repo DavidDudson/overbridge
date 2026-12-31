@@ -13,7 +13,9 @@ use gpui_component::text::TextView;
 use gpui_component::{Icon, Sizable as _};
 use jiff::Timestamp;
 use jiff::tz::TimeZone;
-use ob_gui_api::control_ids::{FINISHED_FOLD, FINISHED_FOLD_ALL, FINISHED_LINK, FINISHED_SELECT};
+use ob_gui_api::control_ids::{
+    FINISHED_FOLD, FINISHED_FOLD_ALL, FINISHED_LINK, FINISHED_RESTART, FINISHED_SELECT,
+};
 use ob_gui_api::metrics::{size, space, text};
 use ob_gui_api::{StepResult, Theme, Token};
 use ob_gui_views::{
@@ -47,10 +49,14 @@ pub(crate) type OnSelect = Rc<dyn Fn(&str, &mut Window, &mut App)>;
 /// Opens or closes one section, or all of them with none named.
 pub(crate) type OnFold = Rc<dyn Fn(Option<FinishedSection>, &mut Window, &mut App)>;
 
+/// Asks to start the named workspace, which ended at the given time, again.
+pub(crate) type OnRestart = Rc<dyn Fn(&str, u64, &mut Window, &mut App)>;
+
 /// What the screen's presses do.
 pub(crate) struct Handlers {
     pub(crate) select: OnSelect,
     pub(crate) fold: OnFold,
+    pub(crate) restart: OnRestart,
     /// Opens the named repo's page.
     pub(crate) repo: OnRepo,
 }
@@ -376,6 +382,32 @@ fn outcome_token(facts: &FinishedFacts) -> Token {
     }
 }
 
+/// The button that starts the workspace again, and why it is off.
+fn restart_line(summary: &FinishedSummary, theme: &Theme, on_restart: &OnRestart) -> Option<Div> {
+    let restart = summary.restart.as_ref()?;
+    let act = Rc::clone(on_restart);
+    let (ws, at) = (summary.ws.clone(), summary.at);
+    let button = Button::new("finished-restart", "Start again", theme)
+        .disabled(restart.refused.is_some())
+        .on_press(FINISHED_RESTART, move |_, window, cx| {
+            act(&ws, at, window, cx);
+        });
+    let why = restart
+        .refused
+        .as_deref()
+        .map(|why| said(why, theme).min_w_0());
+
+    Some(
+        div()
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .gap(px(f32::from(space::S8)))
+            .child(button)
+            .children(why),
+    )
+}
+
 /// The title line: ticket, title, priority, how it ended and by whom, its size and the way to its page.
 fn title_line(summary: &FinishedSummary, theme: &Theme) -> Div {
     let facts = &summary.facts;
@@ -592,6 +624,7 @@ fn summary(pane: &FinishedPane, summary: &FinishedSummary, theme: &Theme, on: &H
         .gap(px(f32::from(space::S12)))
         .max_w(px(f32::from(size::READING)))
         .child(title_line(summary, theme))
+        .children(restart_line(summary, theme, &on.restart))
         .child(card(summary, theme))
         .children(
             summary

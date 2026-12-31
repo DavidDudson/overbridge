@@ -51,4 +51,4 @@ paths:
 - Call `git.fetchOnce` in `start`, `addWorktree` and `checkout`. Only `cleanup` fetches unconditionally.
 - Never store a read recorded for a later pass.
 - Keep the cleanup limits in the root-only `life.cleanup` config.
-- Create every workspace under a name from `names.rs` (`Origin::Fresh`). Only the watch bringing back its own removed workspace reuses a name (`Origin::Revive`). Join an existing workspace only when it holds the same claim.
+- Create every workspace under a name from `names.rs` (`Origin::Fresh`). Only the watch bringing back its own removed workspace, and `restart` (a person only) starting a finished one again, reuse a name (`Origin::Revive`). `restart` refuses or claims through the same checkout path as any other, and removes the workspace again when that fails. What it needs is `End.restart`, recorded at removal. Join an existing workspace only when it holds the same claim.

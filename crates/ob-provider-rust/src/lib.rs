@@ -11,6 +11,7 @@ pub const PROVIDER: Provider = Provider {
     facts: Facts {
         skills: &["persona-rust-best-practice"],
         heavy_programs: &["cargo"],
+        contract_globs: &["**/Cargo.toml"],
         lsp_servers: &[LspServer {
             lang: "rust",
             command: "rust-analyzer",
