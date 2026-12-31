@@ -2586,6 +2586,9 @@ fn three_questions_are_drawn_with_previews_and_answered_together(cx: &mut TestAp
     cx.run_until_parked();
     let previewed = cx.debug_bounds("sdk-ask-preview-0-0").is_some();
     let picture_only = cx.debug_bounds("sdk-ask-preview-0-1").is_some();
+    shell.update(cx, |shell, _| shell.overlay = Overlay::Composer);
+    cx.simulate_keystrokes("1");
+    shell.update(cx, |shell, _| shell.overlay = Overlay::None);
     cx.simulate_keystrokes("2");
     for option in ["sdk-ask-option-1-0", "sdk-ask-option-2-0"] {
         let at = cx.debug_bounds(option).expect("drawn").center();

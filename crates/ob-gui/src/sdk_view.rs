@@ -73,6 +73,8 @@ pub(super) struct SdkViews {
     chosen: BTreeSet<String>,
     panes: BTreeMap<String, Pane>,
     switching: BTreeSet<String>,
+    /// Whose questions this frame draws; only they take number keys.
+    drawn: Option<String>,
 }
 
 impl SdkViews {
@@ -201,17 +203,21 @@ fn unsent(shell: &mut Shell, ws: &str, id: &str, why: &str, cx: &mut Context<'_,
 
 /// Makes the text fields of the shown workspace's questions, which needs the window.
 pub(super) fn prepare(shell: &mut Shell, window: &mut Window, cx: &mut Context<'_, Shell>) {
+    shell.sdk.drawn = None;
     let Some(ws) = shell.controller.panel_workspace().map(str::to_owned) else {
         return;
     };
     let Some(pane) = shell.sdk.panes.get_mut(&ws) else {
         return;
     };
+    // kept while nothing is asked, so a refused answer comes back with its words
     let Some(id) = pane.ask.front().map(str::to_owned) else {
-        pane.fields = None;
         return;
     };
-    if pane.fields.as_ref().is_some_and(|fields| fields.id == id) {
+    if let Some(fields) = pane.fields.as_ref().filter(|fields| fields.id == id) {
+        if let Some(form) = pane.ask.form() {
+            fields.show(&form, window, cx);
+        }
         return;
     }
     let questions = pane.ask.form().map_or(0, |form| form.questions().len());
@@ -224,7 +230,7 @@ pub(super) fn ask_key(shell: &mut Shell, key: &Key, cx: &mut Context<'_, Shell>)
     let Some(ws) = shell.controller.panel_workspace().map(str::to_owned) else {
         return false;
     };
-    if !number || !shell.sdk.shows(&ws) {
+    if !number || shell.sdk.drawn.as_ref() != Some(&ws) {
         return false;
     }
     let taken =
@@ -437,6 +443,7 @@ pub(super) fn area(shell: &mut Shell, ws: &str, cx: &Context<'_, Shell>) -> Opti
             .child(start)
     });
 
+    shell.sdk.drawn = Some(ws.to_owned());
     let questions = ask_view::render(
         ws,
         &pane.ask,

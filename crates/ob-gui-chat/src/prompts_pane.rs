@@ -1,4 +1,4 @@
-use std::collections::{BTreeSet, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use ob_gui_api::{Key, KeyOutcome, Pane, Token, key_name};
 use ob_gui_views::{Span, ViewLine};
@@ -17,6 +17,8 @@ pub struct PromptPane {
     replies: VecDeque<Reply>,
     /// Answered here but still reported as waiting.
     answered: BTreeSet<String>,
+    /// Picks of waiting requests not at the front, or sent and perhaps refused.
+    kept: BTreeMap<String, Form>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -51,10 +53,16 @@ impl PromptPane {
         if queue == self.queue {
             return false;
         }
-        if queue.front() != self.queue.front() {
-            self.form = None;
+        let front = queue.front().map(|pending| pending.id.as_str());
+        if front != self.front() {
+            if let Some((old, form)) = self.front().map(str::to_owned).zip(self.form.take()) {
+                self.kept.insert(old, form);
+            }
+            self.form = front.and_then(|id| self.kept.remove(id));
             self.cursor = 0;
         }
+        self.kept
+            .retain(|id, _| waiting.iter().any(|pending| pending.id == *id));
         self.queue = queue;
 
         true
@@ -153,6 +161,9 @@ impl PromptPane {
 
     fn answer(&mut self, answer: Answer) {
         if let Some(done) = self.queue.pop_front() {
+            if let Some(form) = self.form.take() {
+                self.kept.insert(done.id.clone(), form);
+            }
             self.answered.insert(done.id.clone());
             self.replies.push_back(Reply {
                 id: done.id,
@@ -547,6 +558,7 @@ mod tests {
         pane.forget("q1");
         assert!(pane.sync(&waiting));
         assert_eq!(pane.front(), Some("q1"));
+        assert!(pane.form().is_some_and(|form| form.picked(0, 0)));
     }
 
     #[test]

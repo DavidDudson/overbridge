@@ -69,6 +69,16 @@ impl Fields {
             _changes: changes,
         }
     }
+
+    /// A pick replaces a pick-one question's own words, so the field follows the form.
+    pub(super) fn show(&self, form: &Form, window: &mut Window, cx: &mut Context<'_, Shell>) {
+        for (question, state) in self.own.iter().enumerate() {
+            let own = form.own(question).to_owned();
+            if state.read(cx).value().trim() != own {
+                state.update(cx, |field, cx| field.set_value(own, window, cx));
+            }
+        }
+    }
 }
 
 fn typed_own(

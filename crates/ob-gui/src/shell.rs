@@ -2222,7 +2222,8 @@ impl Shell {
     ) -> bool {
         if self.cover == Cover::None
             && !keystroke.modifiers.modified()
-            && self.open_tab().is_none()
+            && self.overlay == Overlay::None
+            && !self.turns_focused()
             && sdk_view::ask_key(self, key, cx)
         {
             return true;

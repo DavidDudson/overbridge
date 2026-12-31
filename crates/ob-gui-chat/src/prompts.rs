@@ -34,7 +34,7 @@ impl Choice {
     #[must_use]
     pub fn preview_text(&self) -> Option<String> {
         let preview = self.preview.as_deref()?;
-        let text = if preview.trim_start().starts_with('<') {
+        let text = if is_html(preview) {
             untagged(preview)
         } else {
             preview.to_owned()
@@ -50,6 +50,19 @@ impl Choice {
 
 /// Tags that end a line.
 const BLOCKS: [&str; 9] = ["br", "div", "p", "li", "tr", "pre", "h1", "h2", "h3"];
+
+/// What an HTML preview opens with; a component or other markup is shown as written.
+const HTML_STARTS: [&str; 12] = [
+    "div", "pre", "p", "table", "ul", "ol", "span", "section", "h1", "h2", "h3", "img",
+];
+
+fn is_html(preview: &str) -> bool {
+    preview
+        .trim_start()
+        .strip_prefix('<')
+        .and_then(|rest| rest.split(|ch: char| !ch.is_ascii_alphanumeric()).next())
+        .is_some_and(|name| HTML_STARTS.contains(&name))
+}
 
 /// The text between the tags, a line per block, with the common entities read.
 fn untagged(html: &str) -> String {
@@ -342,6 +355,10 @@ mod tests {
     #[case::html(
         "<div style=\"a:b\"><h1>Top</h1><p>a &lt; b</p></div>",
         Some("Top\na < b")
+    )]
+    #[case::component(
+        "<Button kind=\"a\">Go</Button>",
+        Some("<Button kind=\"a\">Go</Button>")
     )]
     #[case::picture_only("<div><img src=\"a.png\"></div>", None)]
     fn a_preview_is_drawn_as_text(#[case] preview: &str, #[case] want: Option<&str>) {
