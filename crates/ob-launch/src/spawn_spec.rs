@@ -80,8 +80,15 @@ const STREAM_FLAGS: [&str; 10] = [
 const REASONS: &str = "Give every Bash, REPL and Agent call a `description`: a few plain words on \
 why you make the call, not what the command is.";
 
-/// Claude keeps one appended prompt, so ours joins one already there.
+/// Claude keeps one appended prompt, so ours joins one already there. A prompt appended from a
+/// file is left alone, since the two forms cannot be given together.
 fn with_reasons(mut cmd: Vec<String>) -> Vec<String> {
+    if cmd
+        .iter()
+        .any(|arg| arg.starts_with("--append-system-prompt-file"))
+    {
+        return cmd;
+    }
     let flag = cmd.iter().rposition(|arg| {
         arg == "--append-system-prompt" || arg.starts_with("--append-system-prompt=")
     });
@@ -139,6 +146,7 @@ mod tests {
                 with_reasons(words(&["claude"])),
                 with_reasons(words(&["claude", "--append-system-prompt", "admin"])),
                 with_reasons(words(&["claude", "--append-system-prompt=admin"])),
+                with_reasons(words(&["claude", "--append-system-prompt-file", "p.md"])),
                 with_reasons(words(&[
                     "claude",
                     "--append-system-prompt",
@@ -151,6 +159,7 @@ mod tests {
                 words(&["claude", "--append-system-prompt", REASONS]),
                 words(&["claude", "--append-system-prompt", &joined]),
                 words(&["claude", &one_word]),
+                words(&["claude", "--append-system-prompt-file", "p.md"]),
                 words(&[
                     "claude",
                     "--append-system-prompt",

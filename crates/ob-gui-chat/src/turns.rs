@@ -38,7 +38,8 @@ pub fn turns(blocks: &[Block]) -> Vec<Range<usize>> {
         .collect()
 }
 
-/// A script counts as one call, failed once when it or any call in it failed. Its edits count.
+/// A script counts as one call, failed once when it or any call in it failed. Its edits count,
+/// and so does an error of the agent's own.
 #[must_use]
 pub fn sum(turn: &[Block]) -> Sum<'_> {
     turn.iter().fold(Sum::default(), |sum, block| match block {
@@ -54,7 +55,11 @@ pub fn sum(turn: &[Block]) -> Sum<'_> {
                 ..sum
             }
         }
-        Block::Thinking { .. } | Block::Error { .. } => sum,
+        Block::Error { .. } => Sum {
+            failed: sum.failed.saturating_add(1),
+            ..sum
+        },
+        Block::Thinking { .. } => sum,
     })
 }
 
@@ -163,6 +168,7 @@ mod tests {
             {"type":"tool-start","id":"i","parent":"s","name":"Bash"},
             {"type":"tool-end","id":"i","failed":true},
             {"type":"tool-end","id":"s","failed":true},
+            {"type":"error","text":"overloaded"},
             {"type":"assistant","id":"z","text":"Done."},
             {"type":"user","text":"thanks"}
         ]"#,
@@ -171,14 +177,14 @@ mod tests {
 
         let ranges = turns(blocks);
 
-        assert_eq!(ranges, [0..1, 1..6, 6..7]);
+        assert_eq!(ranges, [0..1, 1..7, 7..8]);
         assert_eq!(
-            sum(&blocks[1..6]),
+            sum(&blocks[1..7]),
             Sum {
                 asked: "fix it",
                 said: "Done.",
                 calls: 3,
-                failed: 2,
+                failed: 3,
                 added: 3,
                 removed: 1,
             }
