@@ -32,7 +32,7 @@ use std::path::Path;
 
 use serde_json::Value;
 
-pub use crate::dispose::fix_note;
+pub use crate::dispose::{NoteFault, fix_note};
 use crate::failure::Failure;
 use crate::record::Link;
 use crate::store::Store;

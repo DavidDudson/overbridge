@@ -207,16 +207,28 @@ fn disposition_from(raw: &Value, ws: &str, now: u64) -> Result<Disposition, Fail
 ///
 /// # Errors
 /// The note is too short or too long.
-pub fn fix_note(id: &str, note: &str) -> Result<String, String> {
+pub fn fix_note(id: &str, note: &str) -> Result<String, NoteFault> {
     let note = js::one_line(note);
     let object = Map::from_iter([("note".to_owned(), Value::String(note.clone()))]);
 
     match basics(&object, id, Some("actioned"), &note) {
-        Some(fault) => Err(fault),
+        Some(fault) => Err(NoteFault(fault)),
         None if holds_secret(&note) => Ok("[redacted]".to_owned()),
         None => Ok(note),
     }
 }
+
+/// Why a fix note was refused.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NoteFault(String);
+
+impl std::fmt::Display for NoteFault {
+    fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        out.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for NoteFault {}
 
 /// What became of the local review's findings, for the workspace's outcome record. Best effort.
 fn keep_outcome(done: &[Disposition], ws: &str, now: u64, store: &Store) {

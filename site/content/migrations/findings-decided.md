@@ -13,7 +13,7 @@ You have scripts or skill extensions that run `overbridge review outcome --fixed
 ## Steps
 
 1. Pass `--notes` with one line for every id in `--fixed`, saying how it was fixed: `--fixed a1b2c3d4 --notes '{"a1b2c3d4":"check the token first"}'`.
-2. Decide every finding of the branch before shipping it: actioned, or not actioned with a reason. `needs-human` is not a decision.
+2. Decide every finding of the branch before shipping it: actioned, or not actioned with a reason. `needs-human` is not a decision. A finding a later review rewords is listed again under a new id: dismiss the old one as a duplicate.
 
 ## Check
 

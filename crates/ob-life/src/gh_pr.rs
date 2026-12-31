@@ -80,7 +80,7 @@ fn absolute_files(verb: &str, words: Vec<String>, from: &Path) -> Vec<String> {
         .collect()
 }
 
-/// The branch these words ship, unless they only take something back: `--head`, else the one checked out.
+/// The branch these words ship (`--head`, else the one checked out); none for `edit`, `--undo` or `--disable-auto`.
 fn shipped_branch(words: &[String], checked_out: Option<String>) -> Option<String> {
     let takes_back = unclaimed(words).any(|(_, word)| matches!(word, "--undo" | "--disable-auto"));
     let head = unclaimed(words).find_map(|(at, word)| match word {
@@ -114,6 +114,27 @@ fn refusal(branch: &str, held: &[Undecided]) -> Option<String> {
             listed.join("\n")
         )
     })
+}
+
+/// A review thread names the repo as GitHub does, which the registered name may differ from.
+fn held_findings(
+    ctx: &Ctx<'_>,
+    dir: &Path,
+    ws: &str,
+    repo: &str,
+    branch: &str,
+) -> Result<Vec<Undecided>, Failure> {
+    let pr = read_state_value(ctx)?.and_then(|state| {
+        state
+            .pointer(&format!("/workspaces/{ws}/repos/{repo}/pr"))
+            .and_then(serde_json::Value::as_u64)
+    });
+    let slug = slug_of(dir);
+    let remote = slug.as_deref().and_then(|slug| slug.rsplit('/').next());
+    let names: Vec<&str> = [Some(repo), remote].into_iter().flatten().collect();
+    let meta = ctx.env.root.join(".overbridge");
+
+    Ok(ob_work::undecided(&meta, ws, &names, branch, pr))
 }
 
 /// The words that are not another flag's value.
@@ -236,10 +257,7 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, args: &[&str]) -> Result<i32, Failure> {
     if crate::next_major(ctx)
         && let Some((ws, repo)) = &held
         && let Some(branch) = shipped_branch(&words, current_branch(&dir))
-        && let Some(why) = refusal(
-            &branch,
-            &ob_work::undecided(&ctx.env.root.join(".overbridge"), ws, repo, &branch),
-        )
+        && let Some(why) = refusal(&branch, &held_findings(ctx, &dir, ws, repo, &branch)?)
     {
         return Err(Failure::say(why));
     }

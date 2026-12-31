@@ -121,7 +121,7 @@ pub(super) fn fix_notes(
     named
         .into_iter()
         .map(|(id, note)| {
-            let note = ob_findings::fix_note(&id, &note)?;
+            let note = ob_findings::fix_note(&id, &note).map_err(|fault| fault.to_string())?;
 
             Ok((id, note))
         })
