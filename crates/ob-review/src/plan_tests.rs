@@ -7,13 +7,13 @@
 use std::path::Path;
 use std::process::Command;
 
-use ob_cli::Env;
+use ob_env::Env;
 use ob_gh::GhOut;
 use pretty_assertions::assert_eq;
 use serde_json::Value;
 
 use super::plan::{Host, item_of, run_with};
-use crate::{Exit, Io};
+use ob_cmd::{Exit, Io};
 
 fn golden() -> Value {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/golden/review-plan/cases.json");

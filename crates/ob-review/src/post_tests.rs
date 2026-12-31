@@ -6,13 +6,13 @@
 use std::cell::{Cell, RefCell};
 use std::path::{Path, PathBuf};
 
-use ob_cli::Env;
+use ob_env::Env;
 use pretty_assertions::assert_eq;
 use serde_json::{Value, json};
 
 use super::post::{Sent, run};
 use super::run_as;
-use crate::{Exit, Io};
+use ob_cmd::{Exit, Io};
 
 fn golden() -> Value {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/golden/review-post.json");

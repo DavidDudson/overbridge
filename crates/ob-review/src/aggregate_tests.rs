@@ -5,14 +5,14 @@ use std::path::{Path, PathBuf};
 use pretty_assertions::assert_eq;
 use serde_json::Value;
 
-use ob_cli::Env;
+use ob_env::Env;
 
 use super::aggregate::{Input, Output, Plan, aggregate, similar_text};
 use super::aggregate_out::to_value;
 use super::aggregate_run::full_of;
 use super::locale;
 use super::run_as;
-use crate::{Exit, Io};
+use ob_cmd::{Exit, Io};
 
 fn golden() -> Vec<Value> {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/golden/review-aggregate.json");

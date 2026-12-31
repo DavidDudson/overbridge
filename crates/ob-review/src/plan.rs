@@ -14,7 +14,7 @@ use std::io::Write as _;
 use std::os::unix::fs::{DirBuilderExt as _, OpenOptionsExt as _};
 use std::path::{Path, PathBuf};
 
-use ob_cli::Env;
+use ob_env::Env;
 use ob_gh::GhItem;
 use regress::Regex;
 use serde::Serialize;
@@ -24,8 +24,8 @@ use super::context;
 use super::panel::{self, Config, Enabled, Entry, PersonaFile, Skipped, Source};
 use super::persona::{changed_files, frontmatter, whole};
 use super::{fail, print, progress, usage};
-use crate::git::{self, Out};
-use crate::{Exit, Io, Server};
+use ob_cmd::git::{self, Out};
+use ob_cmd::{Exit, Io};
 
 /// Marks a folder this tool made, so a later plan knows its `*.json` are its own to clear.
 const OUT_MARKER: &str = ".overbridge-review";
@@ -40,7 +40,7 @@ const CLEARLY_SMALLER_PERCENT: u64 = 80;
 const HARNESS_SUBAGENT_CAP: u64 = 20;
 
 /// A directory, the tracker project and an issue number, to that issue.
-type ReadIssue<'run> = dyn Fn(&Path, Option<&str>, u64) -> Option<GhItem> + 'run;
+pub type ReadIssue<'run> = dyn Fn(&Path, Option<&str>, u64) -> Option<GhItem> + 'run;
 
 /// What the plan reads from the machine, so a test can name it.
 pub(super) struct Host<'run> {
@@ -63,7 +63,7 @@ impl Host<'static> {
                 .map(PathBuf::from)
         };
         let exe = std::env::current_exe().ok();
-        let package = ob_cli::package_dir(&|key| std::env::var(key).ok(), exe.as_deref());
+        let package = ob_env::package_dir(&|key| std::env::var(key).ok(), exe.as_deref());
 
         let package = package.filter(|found| found.join("plugin-review").join("skills").is_dir());
 
@@ -459,16 +459,13 @@ fn is_own(dir: &Path, base: &str) -> bool {
 
 pub(super) fn run(
     env: &Env,
-    server: &dyn Server,
     providers: Registry,
     args: &[&str],
     io: &mut Io<'_>,
+    issue: &ReadIssue<'_>,
 ) -> Exit {
-    let issue = |dir: &Path, project: Option<&str>, number: u64| {
-        ob_workitem::read_issue(env, server, dir, project, number)
-    };
     let host = Host {
-        issue: &issue,
+        issue,
         ..Host::from_env(providers)
     };
     run_with(env, args, io, &host)
@@ -590,7 +587,11 @@ fn base_of(
 ) -> Option<String> {
     let default_branch = repo.map_or_else(
         || Some("main".to_owned()),
-        |name| crate::ahead::default_branch(env, &git::GitProc, name),
+        |name| {
+            ob_cmd::default_branch(env, name, |bare| {
+                git::run(bare, &["symbolic-ref", "--short", "HEAD"])
+            })
+        },
     )?;
 
     if let Some(named) = ask.base {
@@ -748,7 +749,7 @@ fn plan(env: &Env, ask: &Ask<'_>, io: &Io<'_>, host: &Host<'_>) -> Option<String
     if top.as_os_str().is_empty() {
         return None;
     }
-    let repo = ob_cli::env::repo_of(&env.root, &top);
+    let repo = ob_env::env::repo_of(&env.root, &top);
     let layers = ob_config::load_root_layers(&env.root.join("config.yml")).ok()?;
     let config =
         ob_config::load_config_file(&top.join("overbridge.yml"), repo.as_deref(), &layers, None)

@@ -7,8 +7,8 @@
 use std::convert::Infallible;
 use std::time::Duration;
 
-use ob_cli::Env;
 use ob_cli::worklist_board::js_trim;
+use ob_env::Env;
 use ob_fs::{LockPolicy, SystemPace, update_json};
 use ob_gh::{
     CliError, GhCall, GhProcess, GhRunner as _, LineComment, PendingNote, add_to_pending,
@@ -17,7 +17,7 @@ use ob_gh::{
 use serde_json::{Value, json};
 
 use super::{fail, hold, print, review_value, target, usage};
-use crate::{Exit, Io};
+use ob_cmd::{Exit, Io};
 use ob_findings::drafts::{self, Draft, Drafts};
 use ob_findings::held::{Finding, Held, Read, read_held};
 use ob_findings::human::{Note as Comment, record_notes};
@@ -615,12 +615,12 @@ pub(super) fn run(env: &Env, approve: bool, args: &[&str], io: &mut Io<'_>, gh: 
                 .map(|note| ("comment", note.body.as_str())),
         )
         .collect();
-    if let Err(why) = crate::private::fields(&env.root, Some(&held.slug), &texts) {
+    if let Err(why) = ob_cmd::private::fields(&env.root, Some(&held.slug), &texts) {
         return fail(io, &why);
     }
 
     match deliver(&send, gh) {
-        Err(NotSent(why)) => crate::audited::fail(io, &why),
+        Err(NotSent(why)) => ob_cmd::fail(io, &why),
         Ok((used, was_folded, pending, mine)) => {
             remember(env, &send, pending, io);
             finish(env, &send, &used, (was_folded, mine), io)
@@ -677,7 +677,7 @@ fn finish(
     io: &mut Io<'_>,
 ) -> Exit {
     if !record(env, send.ws, send.event) {
-        return crate::audited::fail(
+        return ob_cmd::fail(
             io,
             "the review was sent but its status could not be recorded",
         );

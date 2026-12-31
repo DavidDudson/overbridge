@@ -118,7 +118,7 @@ fn parsed(raw: &Value) -> Option<Map<String, Value>> {
 }
 
 /// Forget `ws`'s facts under the writers' lock, so new work does not inherit the last item's checks and reviews. Best effort.
-pub(crate) fn clear(meta: &Path, ws: &str) {
+pub fn clear(meta: &Path, ws: &str) {
     let file = path(meta, ws);
     let lock = PathBuf::from(format!("{}.lock", file.display()));
 

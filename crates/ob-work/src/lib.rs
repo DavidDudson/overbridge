@@ -36,7 +36,6 @@ mod gh_api;
 mod git;
 mod handoff;
 mod inbox;
-mod local_review;
 mod lsp;
 mod media;
 mod node_args;
@@ -59,7 +58,6 @@ mod pr_thread;
 mod prs_triage;
 mod registry;
 mod repo_unlock;
-mod review;
 mod scratch_tree;
 mod ship;
 pub mod ship_block;
@@ -241,6 +239,21 @@ fn pr_action(env: &Env, server: &dyn Server, asked: (&str, &[&str]), io: &mut Io
     }
 }
 
+/// `review plan`, with the work item read through the tracker.
+fn review_plan(
+    env: &Env,
+    server: &dyn Server,
+    providers: Registry,
+    rest: &[&str],
+    io: &mut Io<'_>,
+) -> Exit {
+    let issue = |dir: &std::path::Path, project: Option<&str>, number: u64| {
+        ob_workitem::read_issue(env, server, dir, project, number)
+    };
+
+    ob_review::run_plan(env, providers, rest, io, &issue)
+}
+
 /// Run `args` (the words from the command name on), asking `server` what a command reads from it.
 pub fn run_with(
     env: &Env,
@@ -279,8 +292,8 @@ pub fn run_with(
         ["review", "approve", ws, since] if !ws.starts_with('-') && !since.starts_with('-') => {
             Exit::Fallback
         }
-        ["review", "plan", rest @ ..] => review::run_plan(env, server, providers, rest, io),
-        ["review", rest @ ..] => review::run(env, providers, rest, io),
+        ["review", "plan", rest @ ..] => review_plan(env, server, providers, rest, io),
+        ["review", rest @ ..] => ob_review::run(env, providers, rest, io),
         ["ship", rest @ ..] => ship::run(env, &GitCli, providers, rest, io),
         ["stack", "policy", rest @ ..] => stack_policy::run(env, rest, io),
         ["stack", rest @ ..] => stack_verify::run(env, rest, io),
@@ -291,7 +304,7 @@ pub fn run_with(
         ["diff", "open", rest @ ..] => diff_open::run(env, &diff_open::Desktop, rest, io),
         ["diff", "panel", rest @ ..] => diff_panel::run(env, rest, io),
         ["diff", rest @ ..] => diff_show::run(env, &diff_git::Proc, rest, io),
-        ["local-review", "clear", rest @ ..] => local_review::clear(env, rest, io),
+        ["local-review", "clear", rest @ ..] => ob_review::clear_local(env, rest, io),
         ["app", rest @ ..] => app::run(env, &app::System, app::starter(), rest, io),
         ["artifacts", rest @ ..] => artifacts::run(env, &artifacts::Host::from_process(), rest, io),
         ["browser", rest @ ..] => browser::run(env, &browser::System, rest, io),

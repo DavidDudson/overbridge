@@ -12,13 +12,13 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 
-use ob_cli::Env;
+use ob_env::Env;
 use ob_fs::outcome::Disposition;
 use serde_json::{Value, json};
 
 use super::writers::{self, append, cut_history, safe_name};
 use super::{facts, fail, print, usage};
-use crate::{Exit, Io};
+use ob_cmd::{Exit, Io};
 
 /// The note a fixed finding's disposition carries when `--notes` names none; from the next major every one is named.
 const FIXED_NOTE: &str = "fixed in the mob-review apply step";
@@ -148,13 +148,15 @@ fn newest_decisions(file: &Path, span: Range<f64>) -> BTreeMap<String, bool> {
 }
 
 /// The file the decisions on `ws`'s findings are kept in.
-pub(crate) fn decisions_file(meta: &Path, ws: &str) -> PathBuf {
+#[must_use]
+pub fn decisions_file(meta: &Path, ws: &str) -> PathBuf {
     writers::file_of(&meta.join("findings"), ws)
 }
 
 /// The decisions on `ws`'s findings made in `span`, by finding id: true when fixed. The span ends where
 /// the next panel starts, whose findings can carry the same ids.
-pub(crate) fn decided(meta: &Path, ws: &str, span: Range<f64>) -> BTreeMap<String, bool> {
+#[must_use]
+pub fn decided(meta: &Path, ws: &str, span: Range<f64>) -> BTreeMap<String, bool> {
     newest_decisions(&decisions_file(meta, ws), span)
 }
 
@@ -358,7 +360,7 @@ pub(super) fn run(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
     if outcomes.is_empty() {
         return usage(io);
     }
-    let top = crate::git::run(&env.cwd, &["rev-parse", "--show-toplevel"]).unwrap_or_default();
+    let top = ob_cmd::git::run(&env.cwd, &["rev-parse", "--show-toplevel"]).unwrap_or_default();
     let record = if top.is_empty() {
         Some(true)
     } else {
@@ -397,7 +399,7 @@ pub(super) fn run(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
                 .join(format!("{}.jsonl", safe_name(ws))),
         );
     }
-    let head = crate::git::run(&env.cwd, &["rev-parse", "HEAD"]).filter(|sha| !sha.is_empty());
+    let head = ob_cmd::git::run(&env.cwd, &["rev-parse", "HEAD"]).filter(|sha| !sha.is_empty());
     let reviewed = plan
         .get("scope")
         .and_then(|scope| scope.get("head"))
