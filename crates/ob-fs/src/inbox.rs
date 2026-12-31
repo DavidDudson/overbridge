@@ -1326,8 +1326,8 @@ mod tests {
     #[test]
     fn a_quiet_nudge_leaves_an_unread_message_that_must_still_wake() {
         let meta = tempfile::tempdir().unwrap();
-        for notice in [Notice::Conflict, Notice::Info] {
-            let id = push(meta.path(), "w1", notice, "conflict", &SystemPace).unwrap();
+        for category in ["conflict", "info"] {
+            let id = note(meta.path(), "w1", category, false).unwrap();
             let groups = ["conflict:o/r#1".to_owned()];
             assert!(regroup(meta.path(), "w1", &id, &groups, &SystemPace));
         }
@@ -1338,7 +1338,7 @@ mod tests {
     #[test]
     fn causes_repeated_one_at_a_time_supersede_the_message_that_named_both() {
         let meta = tempfile::tempdir().unwrap();
-        let id = push(meta.path(), "w1", Notice::Ci, "both", &SystemPace).unwrap();
+        let id = note(meta.path(), "w1", "ci-failure", false).unwrap();
         let groups = ["conflict:o/r#1", "ci:o/r#1@a"].map(str::to_owned);
         assert!(regroup(meta.path(), "w1", &id, &groups, &SystemPace));
         let owed = |group: &str| {
