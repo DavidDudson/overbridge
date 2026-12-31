@@ -1,0 +1,66 @@
+{
+  "ws": "gh-ledger-4120",
+  "history": [
+    {
+      "kind": "turn",
+      "at": 61000,
+      "startedAt": 1000,
+      "session": "s-1"
+    },
+    {
+      "kind": "claude",
+      "event": "PreToolUse",
+      "tool": "Read",
+      "at": 2000
+    },
+    {
+      "kind": "check",
+      "exit": 0,
+      "at": 3000
+    },
+    {
+      "kind": "context",
+      "added": 8200,
+      "end": 9000,
+      "at": 61100
+    },
+    {
+      "kind": "turn",
+      "at": 200000,
+      "startedAt": 100000
+    }
+  ],
+  "ring": [
+    {
+      "at": 100000,
+      "endedAt": 200000,
+      "files": [
+        {
+          "repo": "ledger",
+          "path": "src/lib.rs",
+          "added": 12,
+          "deleted": 3
+        }
+      ]
+    }
+  ],
+  "typed": [
+    [
+      900,
+      "Plan chunked exports."
+    ]
+  ],
+  "said": [
+    {
+      "at": 1100,
+      "agent": false,
+      "text": "Plan chunked exports."
+    },
+    {
+      "at": 60000,
+      "agent": true,
+      "text": "The plan has 6 steps."
+    }
+  ],
+  "turn": 1000
+}

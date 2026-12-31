@@ -2387,6 +2387,52 @@ pub struct Turn {
     pub context_after: Option<u64>,
 }
 
+/// `GET /view/finished-turns/<ws>`: a finished workspace's turns, oldest first.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct FinishedTurns {
+    pub ws: String,
+    pub turns: Vec<FinishedTurn>,
+}
+
+/// One turn of a finished workspace. An absent figure was not recorded.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct FinishedTurn {
+    /// The turn's start, which names it.
+    pub at: u64,
+    pub ended_at: u64,
+    /// The first line the person typed, redacted.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub prompt: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub context_added: Option<i64>,
+    /// Most used first.
+    #[serde(default)]
+    pub tools: Vec<ToolCalls>,
+    /// Unset when the turn ran no check.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub checks: Option<TurnChecks>,
+    /// Absent for a turn whose changes are no longer kept.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub files: Option<Vec<TurnFile>>,
+    /// The first line of the agent's last message, while the conversation holds it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ending: Option<String>,
+    /// Whether the conversation still holds the turn's text.
+    #[serde(default)]
+    pub readable: bool,
+}
+
+/// `GET /view/finished-turn/<ws>/<at>`: one turn as the conversation holds it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct FinishedTurnText {
+    pub ws: String,
+    pub at: u64,
+    /// Empty once the conversation is gone.
+    #[serde(default)]
+    pub lines: Vec<String>,
+}
+
 /// A task still to do.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
