@@ -1,7 +1,7 @@
 use std::path::{Path, PathBuf};
 
 use ob_action::{DiffView, RepoDiff};
-use ob_cli::diff_settings::{Settings, settings_for};
+use ob_config_run::diff_settings::{Settings, settings_for};
 use ob_gh::{DiffCache, GhClient, GhError, open_pr_diff, pr_diff};
 
 use crate::diff_notes::notes_of;

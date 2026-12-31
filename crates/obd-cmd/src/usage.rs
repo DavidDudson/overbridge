@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 use std::time::Duration;
 
-use ob_cli::Env;
+use ob_env::Env;
 use ob_fs::{Pace, SystemPace};
 use ob_machine::usage_pass::{Against, COMPARABLE_MS, sample};
 use ob_machine::usage_record::sample_processes;

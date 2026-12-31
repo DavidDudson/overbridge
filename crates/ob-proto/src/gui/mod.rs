@@ -639,6 +639,9 @@ pub struct FinishedRow {
     /// Its PR titles and follow-ups, which a search reads.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub summary: Vec<String>,
+    /// Absent when the release read names none of its pull requests.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub release: Option<FinishedRelease>,
 }
 
 /// CI and token cost with their total, and CI and agent time with theirs. The CI cost is a list-price estimate. An absent
@@ -728,6 +731,37 @@ pub struct FinishedFacts {
     /// The tickets left for later; absent when none were recorded.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub follow_ups: Option<Vec<String>>,
+    /// Answered questions, decided review findings and decided proposals, oldest first and the undated last.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub decisions: Vec<FinishedDecision>,
+    /// Follow-up tickets, then findings still open.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub left: Vec<FinishedLeft>,
+}
+
+/// One thing decided while a finished workspace worked.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct FinishedDecision {
+    pub what: String,
+    /// `you` or `agent`; absent when not recorded.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub who: Option<String>,
+    /// Epoch ms; absent when not recorded.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at: Option<u64>,
+}
+
+/// One thing left for later.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct FinishedLeft {
+    /// The follow-up ticket; absent for an open finding.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
+    /// The ticket's title or the finding; absent when a ticket's title is not known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub url: Option<String>,
 }
 
 /// One finished workspace with what became of every step.
@@ -744,6 +778,9 @@ pub struct FinishedSummary {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cost: Option<CostTotals>,
     pub steps: Vec<FinishedStep>,
+    /// Absent when the release read names none of its pull requests.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub release: Option<FinishedRelease>,
 }
 
 /// A local check of a finished workspace and how it last ended.
@@ -2843,6 +2880,26 @@ pub struct Unreleased {
     /// Waiting longer than the repo's `release.stale-after`.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub stale: bool,
+    /// Merged after the commit the repo's release steps describe.
+    #[serde(
+        default,
+        rename = "afterSteps",
+        skip_serializing_if = "std::ops::Not::not"
+    )]
+    pub after_steps: bool,
+}
+
+/// Where a removed workspace's merged change is on the way to release. With no step and no release, it waits for
+/// the next one.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct FinishedRelease {
+    pub repo: String,
+    /// The steps that release it, in order.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub steps: Vec<ReleaseStep>,
+    /// The release that holds it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub released: Option<String>,
 }
 
 /// `GET /view/repos`: every registered repo, by name.

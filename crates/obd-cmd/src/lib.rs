@@ -1,9 +1,9 @@
 //! The commands the daemon owns, run as clients with their own stdio and exit code: each is a thin front over a pass or a
 //! read that `obd` runs.
 
-use ob_cli::Env;
+pub use ob_cmd::{Exit, Io};
+use ob_env::Env;
 use ob_provider::Registry;
-pub use ob_work::{Exit, Io};
 use std::collections::BTreeMap;
 use std::sync::Arc;
 

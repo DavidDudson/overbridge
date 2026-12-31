@@ -3,6 +3,7 @@
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 
+use ob_proto::state_view::{self, StateError, Workspaces};
 use serde_json::Value;
 
 use crate::paths::resolve;
@@ -34,44 +35,52 @@ pub(crate) fn workspace_of(root: &Path, dir: &Path) -> Option<String> {
     (!first.starts_with('.')).then_some(first)
 }
 
-/// The workspace was started with `--local-dir`. Unreadable state counts as not.
-pub(crate) fn is_local_dir(meta: &Path, ws: &str) -> bool {
-    let Ok(text) = std::fs::read_to_string(meta.join("state.json")) else {
-        return false;
-    };
-    let Ok(state) = serde_json::from_str::<Value>(&text) else {
-        return false;
-    };
-
-    state
-        .get("workspaces")
-        .and_then(|all| all.get(ws))
-        .and_then(|record| record.get("localDir"))
-        .and_then(Value::as_bool)
-        == Some(true)
+/// What `<meta>/state.json` says of one workspace.
+pub(crate) struct Facts {
+    /// Started with `--local-dir`.
+    pub local_dir: bool,
+    /// A state entry with a `review` key.
+    pub review: bool,
+    /// The claimed repos; `None` when there is no state to read them from.
+    pub repos: Option<Vec<String>>,
+    /// Why the state could not be read. The other fields then grant nothing.
+    pub fault: Option<StateError>,
 }
 
-/// A state entry with a `review` key.
-///
-/// An unusable state file counts as one for a workspace named like one, so the guard fails closed where it matters.
-pub(crate) fn is_review(meta: &Path, ws: &str) -> bool {
-    let by_name = ws.starts_with("review-");
-    let text = match std::fs::read_to_string(meta.join("state.json")) {
-        Ok(tail) => tail,
-        Err(err) if err.kind() == std::io::ErrorKind::NotFound => return false,
-        Err(_) => return by_name,
-    };
-    let Ok(Value::Object(state)) = serde_json::from_str::<Value>(&text) else {
-        return by_name;
-    };
-    let Some(Value::Object(workspaces)) = state.get("workspaces") else {
-        return by_name;
-    };
+/// An unusable state file counts as a review for a workspace named like one, so the guard fails closed where it matters.
+pub(crate) fn facts(meta: &Path, ws: &str) -> Facts {
+    read_facts(meta, ws).unwrap_or_else(|fault| Facts {
+        local_dir: false,
+        review: ws.starts_with("review-"),
+        repos: None,
+        fault: Some(fault),
+    })
+}
 
-    workspaces
-        .get(ws)
-        .and_then(Value::as_object)
-        .is_some_and(|word| word.contains_key("review"))
+fn read_facts(meta: &Path, ws: &str) -> Result<Facts, StateError> {
+    let none = |repos| Facts {
+        local_dir: false,
+        review: false,
+        repos,
+        fault: None,
+    };
+    let Some(state) = state_view::read(std::fs::read_to_string(meta.join("state.json")))? else {
+        return Ok(none(None));
+    };
+    let Some(record) = Workspaces::of(&state)?.record(ws)? else {
+        return Ok(none(Some(Vec::new())));
+    };
+    let fault = record.claims().err();
+
+    Ok(Facts {
+        local_dir: fault.is_none()
+            && record.fields().get("localDir").and_then(Value::as_bool) == Some(true),
+        review: record.has("review"),
+        repos: record
+            .repo_names()
+            .map(|names| names.into_iter().map(str::to_owned).collect()),
+        fault,
+    })
 }
 
 /// The `.mcp` marker of `key` names a live process.
@@ -83,21 +92,6 @@ pub(crate) fn mcp_loaded(meta: &Path, key: &str) -> bool {
 
     pid.and_then(|pid| u32::try_from(pid).ok())
         .is_some_and(ob_fs::liveness::pid_alive)
-}
-
-/// `None` when the state cannot be read.
-pub(crate) fn repos_of(meta: &Path, ws: &str) -> Option<Vec<String>> {
-    let text = std::fs::read_to_string(meta.join("state.json")).ok()?;
-    let state: Value = serde_json::from_str(&text).ok()?;
-
-    Some(
-        state
-            .get("workspaces")?
-            .get(ws)
-            .and_then(|word| word.get("repos"))
-            .and_then(Value::as_object)
-            .map_or_else(Vec::new, |repos| repos.keys().cloned().collect()),
-    )
 }
 
 #[cfg(test)]
@@ -120,7 +114,7 @@ mod tests {
         std::fs::create_dir_all(root.join(".overbridge")).unwrap();
         let meta = root.join(".overbridge");
 
-        assert!(!is_review(&meta, "ws1"), "no state file");
+        assert!(!facts(&meta, "ws1").review, "no state file");
 
         std::fs::write(
             meta.join("state.json"),
@@ -128,14 +122,60 @@ mod tests {
         )
         .unwrap();
         assert_eq!(
-            (is_review(&meta, "ws1"), is_review(&meta, "ws2")),
+            (facts(&meta, "ws1").review, facts(&meta, "ws2").review),
             (true, false)
         );
 
         std::fs::write(meta.join("state.json"), "{broken").unwrap();
         assert_eq!(
-            (is_review(&meta, "review-x"), is_review(&meta, "ws1")),
+            (facts(&meta, "review-x").review, facts(&meta, "ws1").review),
             (true, false)
+        );
+    }
+
+    #[test]
+    fn a_damaged_record_is_reported_and_grants_nothing() {
+        let (_dir, root) = root();
+        std::fs::create_dir_all(root.join(".overbridge")).unwrap();
+        let meta = root.join(".overbridge");
+        std::fs::write(
+            meta.join("state.json"),
+            r#"{"workspaces":{"ws1":{"localDir":true,"repos":[]}}}"#,
+        )
+        .unwrap();
+
+        let got = facts(&meta, "ws1");
+
+        assert_eq!(
+            (
+                got.local_dir,
+                got.repos,
+                got.fault.map(|why| why.to_string())
+            ),
+            (
+                false,
+                None,
+                Some("state.json: workspaces.ws1.repos is an array, not a mapping".to_owned())
+            )
+        );
+    }
+
+    #[test]
+    fn one_damaged_claim_keeps_the_names_and_the_review_mark() {
+        let (_dir, root) = root();
+        std::fs::create_dir_all(root.join(".overbridge")).unwrap();
+        let meta = root.join(".overbridge");
+        std::fs::write(
+            meta.join("state.json"),
+            r#"{"workspaces":{"ws1":{"review":{},"repos":{"app":{},"lib":1}}}}"#,
+        )
+        .unwrap();
+
+        let got = facts(&meta, "ws1");
+
+        assert_eq!(
+            (got.review, got.repos, got.fault.is_some()),
+            (true, Some(vec!["app".to_owned(), "lib".to_owned()]), true)
         );
     }
 

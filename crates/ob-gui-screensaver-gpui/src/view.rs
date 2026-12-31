@@ -133,11 +133,28 @@ impl Screensaver {
         let mut list = DrawList::default();
         self.sim.paint(&mut list, &mut self.sprites);
         self.scaled.begin_frame();
-        for op in list.ops() {
-            self.paint_op(op, art, times, window);
+        for run in list
+            .ops()
+            .chunk_by(|first, next| matches!((first, next), (Op::Quad { .. }, Op::Quad { .. })))
+        {
+            self.paint_run(run, art, times, window);
         }
         for image in self.scaled.trim() {
             drop(window.drop_image(image));
+        }
+    }
+
+    /// A run of quads shares one paint layer, so GPUI orders the run once rather than each of its hundreds of quads.
+    /// Sprites stay outside one: a layer draws by texture, not in the order painted.
+    fn paint_run(&mut self, run: &[Op], art: Placed, times: u32, window: &mut Window) {
+        let mut paint = |window: &mut Window| {
+            for op in run {
+                self.paint_op(op, art, times, window);
+            }
+        };
+        match run.first() {
+            Some(Op::Quad { .. }) => window.paint_layer(paint),
+            Some(Op::Sprite { .. }) | None => paint(window),
         }
     }
 

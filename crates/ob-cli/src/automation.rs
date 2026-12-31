@@ -1,9 +1,7 @@
 //! `overbridge automation`: read the log of what overbridge did on its own.
 
-use std::path::Path;
-
 use ob_argv::{ArgError, Opt, Parsed};
-use ob_automation::{Cursor, CursorError, Entry, Log, Outcome, Page, Query};
+use ob_automation::{Cursor, CursorError, Entry, Outcome, Page, Query};
 use ob_units::{Count, Duration, Millis};
 
 use crate::env::Env;
@@ -75,23 +73,13 @@ pub(crate) fn run(env: &Env, args: &[&str]) -> Result<String, Failure> {
     let args: Vec<String> = args.iter().map(|arg| (*arg).to_owned()).collect();
     let parsed = ob_argv::parse(&args, &OPTIONS).map_err(Failure::Args)?;
     let query = query(&parsed, now)?;
-    let page = automation_log(&env.root, &env.meta()).page(&query);
+    let page = ob_automation::root_log(&env.root, &env.meta()).page(&query);
 
     Ok(if parsed.flag("--json") {
         json(&page)
     } else {
         text(&page)
     })
-}
-
-/// The log that a part of overbridge records its own actions in, bounded as the root `config.yml` says.
-#[must_use]
-pub fn automation_log(root: &Path, meta: &Path) -> Log {
-    ob_automation::automation_log(
-        meta,
-        ob_config::read_root_text(&root.join("config.yml")),
-        |text| ob_config::parse_yaml(text, "config.yml").ok(),
-    )
 }
 
 /// `--since 2h` and `--until 1h` are ages before `now`.

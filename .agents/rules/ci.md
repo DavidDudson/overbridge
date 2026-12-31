@@ -3,6 +3,7 @@ paths:
   - "crates/ob-work/src/ci/**"
   - "crates/ob-work/src/ship/**"
   - "crates/ob-gh/src/ci.rs"
+  - "crates/ob-gh/src/failed_log.rs"
   - "crates/ob-watch/src/ci.rs"
   - "crates/ob-provider-github-actions-run/**"
   - "crates/ob-ws/src/precommit.rs"

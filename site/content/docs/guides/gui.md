@@ -35,9 +35,15 @@ The Finished screen opens with `F8` or the archive button at the foot of the sid
 
 {{<demo name="gui-finished-search" />}}
 
-The picked workspace opens on a summary: how it ended and who merged or closed it, its size and a link to the pull request, then **Outcome**, **What shipped** (the note the agent writes at ship time) and **What was left**. **Cost**, **Checks** and **Steps** fold below it, each closed one showing a one-line digest; **Checks** starts open when one failed or did not run, and **Expand all** opens every section. A figure that was never recorded reads **not recorded**.
+The picked workspace opens on a summary: how it ended and who merged or closed it, its size and a link to the pull request, then **Outcome**, **What shipped** (the note the agent writes at ship time) and **What was left**. **Decisions** (answered questions, settled review findings and proposals, each with who decided and when) and **Left for later** (follow-up tickets with their links, and findings still open) come next, both open and left out when empty. **Cost**, **Checks** and **Steps** fold below them, each closed one showing a one-line digest; **Checks** starts open when one failed or did not run, and **Expand all** opens every section. A figure that was never recorded reads **not recorded**.
 
 {{<demo name="gui-finished-summary" />}}
+
+{{<demo name="gui-finished-decisions" />}}
+
+For a repo whose `release` config says how it releases, the summary also says where the merged change is: released and in which release, waiting for the next one, or the steps still to run, with a button to the repo's page. The list says the same in a few words. Releasing itself stays with your CI: the screen never tags or approves. A change the latest release read no longer lists shows nothing.
+
+{{<demo name="gui-finished-release" />}}
 
 ## Settings
 
@@ -49,7 +55,7 @@ Settings for, above the pages, switches between all repos and one repo, with a c
 
 ## Welcome
 
-A new install, with no repo registered yet, opens a welcome that explains workspaces, the PR watch, the check queue and armadas, then offers a risk profile. Open it again from the command palette (`Tab: @welcome`), or from the More menu of an open workspace.
+A new install, with no repo registered yet, opens a welcome that explains workspaces, the PR watch, the check queue and armadas, then offers a risk profile. A review and approval page after it sets local review, which changes wait for your approval and plan approval. A last page asks how PRs open and what merges without you. Open it again from the command palette (`Tab: @welcome`), or from the More menu of an open workspace.
 
 | Profile | What it does |
 | --- | --- |
@@ -57,7 +63,7 @@ A new install, with no repo registered yet, opens a welcome that explains worksp
 | Standard | Puts every one of these settings back to its default |
 | Hands-off | No approvals, plans run unasked, PRs are marked ready once green, so work in your own repos can merge with no step from you |
 
-The page shows what each profile sets. **Finish** saves the chosen one as the default for every repo (a repo with its own setting keeps it), and **Skip** writes nothing. A value set in `config.yml` keeps that value. If your settings match no profile, **Keep my settings** is preselected. Change any of these later on the Lifecycle and Commenting pages of Settings.
+The page shows what each profile sets. **Next** saves the chosen one as the default for every repo (a repo with its own setting keeps it), and **Finish** on the last page saves what you picked there. **Skip** writes nothing more, and does not undo an earlier page's save. A value set in `config.yml` keeps that value. If your settings match no profile, **Keep my settings** is preselected. Change any of these later on the Lifecycle and Commenting pages of Settings.
 
 ## Screensaver
 
@@ -258,7 +264,7 @@ The PR header's details panel opens a reviewer's review and offers **Mark ready*
 
 ## Checks, Perf and Running
 
-- **Checks** has Queue, Check runs, Targets, By command, Bash calls, REPL calls and Tool calls views. `v` changes view and `w` the time window. The Queue and Check runs views graph check runs over the window, including CPU and memory use. A GPU graph joins them when a run has a reading, which needs Linux and an NVIDIA card. **By command** lists each command's mean, median, p90 and p95 run time, failure rate and the machine load it ran under, with the picked command's times over the window and their spread. `b` groups it by the exact command, by the command with its flags dropped, or by target. In the queue, sorted by queue order, `K`, `J`, `T` and `B` move a waiting check and `d` then `y` kills one.
+- **Checks** has Queue, Check runs, Targets, By command, Bash calls, REPL calls and Tool calls views. `v` changes view and `w` the time window. The Queue and Check runs views graph check runs over the window, including CPU and memory use. A GPU graph joins them when a run has a reading, which needs Linux and an NVIDIA or amdgpu card. The GPU figures of workspaces, processes and apps are read from NVIDIA cards, amdgpu and Apple GPUs on macOS, for the processes you may read without root; elsewhere they are left out. **By command** lists each command's mean, median, p90 and p95 run time, failure rate and the machine load it ran under, with the picked command's times over the window and their spread. `b` groups it by the exact command, by the command with its flags dropped, or by target. In the queue, sorted by queue order, `K`, `J`, `T` and `B` move a waiting check and `d` then `y` kills one.
 - **Perf** starts on a dashboard; `enter` opens a card's table, sorted by what matters. `v` steps through the views, `w` changes the window, `/` filters and `x` shows problems only.
 - **Perf → Button use** lists every button and control with its clicks in the window, the screen it was clicked on and when it was last used (over all time). The least used come first, so controls never clicked head the list with 0. `/` filters by name or screen.
 - Every graph in the window has a labelled y axis and, over time or buckets, x labels, except the small ones in the agent usage popover. A bucket with no data leaves a gap in a line. Hovering a graph marks the nearest bucket and reads each series' value there.

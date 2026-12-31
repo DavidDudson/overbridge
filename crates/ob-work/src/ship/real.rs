@@ -182,8 +182,12 @@ impl Real<'_> {
     }
 
     fn close_fully(&self) -> Option<bool> {
-        ob_cli::config_get::resolve(self.env, &ob_cli::GitCli, Some(&self.dir.to_string_lossy()))
-            .and_then(|found| ob_config::explicit_close_fully(&found))
+        ob_config_run::config_get::resolve(
+            self.env,
+            &ob_cli::GitCli,
+            Some(&self.dir.to_string_lossy()),
+        )
+        .and_then(|found| ob_config::explicit_close_fully(&found))
     }
 
     fn approvals(&self) -> Approvals {
@@ -413,7 +417,7 @@ pub(super) fn document(env: &Env, git: &dyn Git, providers: Registry) -> Result<
         .ok_or_else(|| Refusal("run this from inside a repo worktree".to_owned()))?;
     let repo = repo_of(&env.root, &dir);
     let dir_text = dir.to_string_lossy().into_owned();
-    let config = ob_cli::config_get::resolve(env, git, Some(&dir_text))
+    let config = ob_config_run::config_get::resolve(env, git, Some(&dir_text))
         .ok_or_else(|| Refusal(format!("cannot read the config of {dir_text}")))?;
     let proc = Proc(&dir);
     let provider = match config

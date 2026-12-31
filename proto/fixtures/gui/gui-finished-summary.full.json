@@ -24,6 +24,33 @@
     "shipped": "The list now loads from a cache.",
     "followUps": [
       "9"
+    ],
+    "decisions": [
+      {
+        "what": "Approved comment proposal for a.rs",
+        "who": "you",
+        "at": 600
+      },
+      {
+        "what": "Keep entries how long? → One day (for now)",
+        "who": "you",
+        "at": 700
+      },
+      {
+        "what": "Dismissed: f1 (left unfixed)",
+        "who": "agent",
+        "at": 800
+      }
+    ],
+    "left": [
+      {
+        "id": "9",
+        "text": "Expire cache entries",
+        "url": "https://example.com/issues/9"
+      },
+      {
+        "text": "No test for an empty list (a.rs:4)"
+      }
     ]
   },
   "cost": {
@@ -109,7 +136,7 @@
     {
       "key": "review",
       "label": "review and fixes",
-      "body": "1 finding(s) from correctness\n- major f1: dismissed, left unfixed",
+      "body": "2 finding(s) from correctness\n- major f1: dismissed, left unfixed\n- minor No test for an empty list (a.rs:4): open",
       "images": [],
       "links": []
     },
@@ -183,5 +210,31 @@
       "images": [],
       "links": []
     }
-  ]
+  ],
+  "release": {
+    "repo": "app",
+    "steps": [
+      {
+        "kind": "merged",
+        "state": "done"
+      },
+      {
+        "kind": "ci",
+        "state": "done"
+      },
+      {
+        "kind": "tag",
+        "state": "done",
+        "detail": "v1.4.0"
+      },
+      {
+        "kind": "build",
+        "state": "running"
+      },
+      {
+        "kind": "production",
+        "state": "not-reached"
+      }
+    ]
+  }
 }

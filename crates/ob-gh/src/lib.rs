@@ -16,6 +16,7 @@ mod context;
 mod context_files;
 mod context_reads;
 mod context_store;
+mod failed_log;
 mod failure;
 mod files;
 mod gates;
@@ -74,6 +75,9 @@ pub use context_files::{bundle_file, context_dir, list_stored, read_stored, writ
 pub use context_reads::{BareGit, BareOf, ContextReads};
 pub use context_store::{
     ContextDeps, ContextFailed, ContextOk, ContextReply, ContextStats, PrContextStore,
+};
+pub use failed_log::{
+    DEFAULT_TAIL, LogReply, MAX_JOBS, Shown, check_report, failed_log, render_failed, show_log,
 };
 pub use failure::GhFailure;
 pub use gates::{MAX_FAILING, carry_seen_at, failing_checks, gate_rows};

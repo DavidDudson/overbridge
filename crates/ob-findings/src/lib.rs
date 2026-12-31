@@ -7,6 +7,7 @@ mod args;
 pub mod asks;
 mod cluster;
 mod collate;
+mod decisions;
 mod dispose;
 pub mod drafts;
 mod failure;
@@ -34,6 +35,7 @@ use std::path::Path;
 
 use serde_json::Value;
 
+pub use crate::decisions::{decided, decisions_file, newest_decisions, safe_name};
 pub use crate::dispose::{NoteFault, fix_note};
 use crate::failure::Failure;
 use crate::record::Link;

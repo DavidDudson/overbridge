@@ -157,7 +157,7 @@ fn an_unreadable_state_fails_instead_of_falling_back() {
         (
             1,
             vec![
-                "overbridge: the workspace state or the repo's config could not be read".to_owned()
+                "overbridge: the workspace state or the repo's config could not be read: state.json: expected ident at line 1 column 2".to_owned()
             ]
         )
     );

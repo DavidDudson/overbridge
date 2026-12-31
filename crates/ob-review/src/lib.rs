@@ -32,7 +32,6 @@ mod mark;
 #[cfg(test)]
 mod mark_tests;
 mod outcome;
-pub use outcome::{decided, decisions_file};
 #[cfg(test)]
 mod outcome_tests;
 mod panel;
@@ -362,6 +361,24 @@ fn record_choices(
             (id, found.keep)
         })
         .collect();
+
+    let dropped: Vec<_> = chosen
+        .iter()
+        .filter(|(_, keep)| !keep)
+        .map(|(id, _)| {
+            let disposition = ob_fs::outcome::Disposition::Dismissed;
+
+            (id.as_str(), disposition, Some("user-dropped"))
+        })
+        .collect();
+    // best effort: the findings store is the record that gates a ship
+    drop(ob_fs::outcome::dispose(
+        meta,
+        ws,
+        now,
+        ob_fs::outcome::Decider::You,
+        &dropped,
+    ));
 
     ob_findings::human::record_decisions(meta, ws, now, &chosen)
 }

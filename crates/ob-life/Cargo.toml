@@ -13,6 +13,8 @@ publish.workspace = true
 name = "ob_life"
 
 [dependencies]
+ob-config-run = { path = "../ob-config-run" }
+ob-decor-run = { path = "../ob-decor-run" }
 ob-provider = { path = "../ob-provider" }
 ob-termtext = { path = "../ob-termtext" }
 ob-automation = { path = "../ob-automation" }

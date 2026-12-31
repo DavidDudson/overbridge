@@ -5,7 +5,8 @@ use std::collections::BTreeMap;
 
 use ob_gui_api::{Key, KeyOutcome, Modifiers, Query, StepMark};
 use ob_proto::gui::{
-    Finished, FinishedFacts, FinishedRow, FinishedStep, FinishedSummary, StepStatus,
+    Finished, FinishedDecision, FinishedFacts, FinishedLeft, FinishedRelease, FinishedRow,
+    FinishedStep, FinishedSummary, ReleaseStep, StepStatus,
 };
 
 use ob_time::age::SHORT_DAYS;
@@ -163,6 +164,23 @@ fn clean_row(row: &FinishedRow) -> FinishedRow {
         item: row.item.as_deref().map(plain),
         priority: row.priority.as_deref().map(plain),
         summary: row.summary.iter().map(|text| plain(text)).collect(),
+        release: row.release.as_ref().map(clean_release),
+    }
+}
+
+/// A tag name is the forge's text, as a step's detail is.
+fn clean_release(release: &FinishedRelease) -> FinishedRelease {
+    FinishedRelease {
+        repo: plain(&release.repo),
+        released: release.released.as_deref().map(plain),
+        steps: release
+            .steps
+            .iter()
+            .map(|step| ReleaseStep {
+                detail: step.detail.as_deref().map(plain),
+                ..step.clone()
+            })
+            .collect(),
     }
 }
 
@@ -205,6 +223,24 @@ fn clean_facts(facts: &FinishedFacts) -> FinishedFacts {
         pr_state: text(&facts.pr_state),
         by: text(&facts.by),
         shipped: facts.shipped.as_deref().map(prose),
+        decisions: facts
+            .decisions
+            .iter()
+            .map(|one| FinishedDecision {
+                what: plain(&one.what),
+                who: one.who.as_deref().map(plain),
+                at: one.at,
+            })
+            .collect(),
+        left: facts
+            .left
+            .iter()
+            .map(|one| FinishedLeft {
+                id: one.id.as_deref().map(plain),
+                text: one.text.as_deref().map(plain),
+                url: one.url.clone(),
+            })
+            .collect(),
         follow_ups: facts
             .follow_ups
             .as_ref()
@@ -219,6 +255,7 @@ fn clean_summary(summary: &FinishedSummary) -> FinishedSummary {
         ended: plain(&summary.ended),
         facts: clean_facts(&summary.facts),
         steps: summary.steps.iter().map(clean_step).collect(),
+        release: summary.release.as_ref().map(clean_release),
         ..summary.clone()
     }
 }
@@ -398,6 +435,7 @@ impl FinishedPane {
     pub fn all_open(&self) -> bool {
         FinishedSection::ALL
             .into_iter()
+            .filter(|section| self.summary().is_none_or(|summary| section.shown(summary)))
             .all(|section| self.is_open(section))
     }
 

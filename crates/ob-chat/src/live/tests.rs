@@ -46,7 +46,8 @@ fn streamed_text_is_not_repeated_by_the_full_message() {
                 id: "t1".to_owned(),
                 parent: None,
                 name: "Bash".to_owned(),
-                input: "ls".to_owned()
+                input: "ls".to_owned(),
+                reason: String::new()
             },
         ]
     );
@@ -62,7 +63,8 @@ fn a_subagent_shows_its_calls_under_the_parent_and_no_text() {
             id: "t2".to_owned(),
             parent: Some("a1".to_owned()),
             name: "Read".to_owned(),
-            input: "f".to_owned()
+            input: "f".to_owned(),
+            reason: String::new()
         }]
     );
 }

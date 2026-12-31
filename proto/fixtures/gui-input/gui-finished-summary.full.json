@@ -11,6 +11,9 @@
       "followUps": [
         "9"
       ],
+      "answers": [
+        { "at": 700, "question": "Keep entries how long?", "answer": "One day", "note": "for now" }
+      ],
       "steps": [
         {
           "key": "plan",
@@ -121,7 +124,16 @@
               "id": "f1",
               "severity": "major",
               "disposition": "dismissed",
-              "reason": "left unfixed"
+              "reason": "left unfixed",
+              "at": 800,
+              "by": "agent"
+            },
+            {
+              "id": "f2",
+              "severity": "minor",
+              "disposition": "open",
+              "summary": "No test for an empty list",
+              "location": "a.rs:4"
             }
           ]
         },
@@ -131,7 +143,8 @@
             "kind": "comment",
             "file": "a.rs",
             "why": "explains the bound",
-            "decision": "approved"
+            "decision": "approved",
+            "at": 600
           }
         ],
         "pr": {
@@ -155,6 +168,9 @@
   "texts": {
     "outcomes/w1.files/bb.md": "ok ![x](https://example.com/x.png)"
   },
+  "tickets": [
+    { "repo": "app", "id": "#9", "title": "Expire cache entries", "url": "https://example.com/issues/9" }
+  ],
   "cost": {
     "ciUsd": 0.412,
     "tokenUsd": 3.18,
@@ -166,5 +182,47 @@
     "timePartial": false,
     "ciUnpriced": false,
     "tokenUnpriced": false
-  }
+  },
+  "releases": {
+    "at": 2000,
+    "repos": [
+      {
+        "repo": "app",
+        "staleAfterMs": 604800000,
+        "latest": "v1.3.0",
+        "pending": [
+          {
+            "pr": 12,
+            "title": "Cache the list",
+            "url": "https://example.com/pr/12",
+            "at": 900
+          }
+        ],
+        "steps": [
+          {
+            "kind": "merged",
+            "state": "done"
+          },
+          {
+            "kind": "ci",
+            "state": "done"
+          },
+          {
+            "kind": "tag",
+            "state": "done",
+            "detail": "v1.4.0"
+          },
+          {
+            "kind": "build",
+            "state": "running"
+          },
+          {
+            "kind": "production",
+            "state": "not-reached"
+          }
+        ]
+      }
+    ]
+  },
+  "now": 2000
 }

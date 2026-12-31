@@ -1,6 +1,6 @@
 //! The noise analysis of one repo's diff as the wire carries it. `ob-diff` decides; this only maps its answer.
 
-use ob_cli::diff_settings::Settings;
+use ob_config_run::diff_settings::Settings;
 use ob_diff::{AnalyzedFile, AnalyzedHunk, Change, FocusOptions, Noise, Part, Stats};
 use ob_proto::gui::{
     BlockNote, DiffCounts, DiffNotes, FileNote, HiddenCount, HideReason, HunkNote,

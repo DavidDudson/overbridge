@@ -12,6 +12,7 @@ use super::composer::{Composer, Picker};
 use super::message::{Author, Message};
 use super::plan_list::{PlanList, Step, StepState};
 use super::tool_call::{Outcome, ToolCall};
+use super::turn::TurnLines;
 use crate::controls::select::Select;
 
 /// At the width a transcript gives it.
@@ -85,7 +86,21 @@ fn short_calls(theme: &Theme) -> Vec<AnyElement> {
                 theme,
             )
             .changed(57, 11)
-            .on_diff(|_, _, _| {}),
+            .on_diff(|_, _, _| {})
+            .on_edit(|_, _, _| {})
+            .on_web(|_, _, _| {}),
+        ),
+        wide(
+            TurnLines::new(
+                "gallery-turn",
+                (
+                    "Fix the retry",
+                    "Added backoff with jitter; one case still fails.",
+                ),
+                theme,
+                |_, _| {},
+            )
+            .outcome("4 calls \u{b7} +57 \u{2212}11", "1 failed"),
         ),
         wide(call(
             "gallery-call-passed",

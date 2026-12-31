@@ -166,6 +166,8 @@ fn a_skipped_default_keeps_a_reason_and_replaces_a_backed_out_fix() {
                 reason: None,
                 summary: None,
                 location: None,
+                at: None,
+                by: None,
             }),
         );
     })
@@ -308,7 +310,7 @@ fn a_report_reads_the_newest_decision_made_since_it_was_written() {
     ];
     std::fs::write(store.join("alpha.jsonl"), lines.join("\n")).expect("store");
 
-    let decided: Vec<(String, bool)> = super::decided(root.path(), "alpha", 10.0..40.0)
+    let decided: Vec<(String, bool)> = ob_findings::decided(root.path(), "alpha", 10.0..40.0)
         .into_iter()
         .collect();
 

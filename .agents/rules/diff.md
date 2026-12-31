@@ -5,6 +5,7 @@ paths:
   - "crates/ob-syntax/**"
   - "crates/ob-provider-*-syntax/**"
   - "crates/ob-worktree/**"
+  - "crates/ob-diff-panel/**"
   - "crates/ob-proto/src/gui/hunk.rs"
   - "crates/ob-proto/src/gui/scope.rs"
   - "crates/ob-items/**"

@@ -65,6 +65,7 @@ mod release;
 mod review_approve;
 mod review_dismiss;
 mod rm;
+mod rm_answers;
 mod rm_apps;
 mod rm_backup;
 mod rm_begin;
@@ -215,7 +216,7 @@ pub(crate) fn next_major(ctx: &Ctx<'_>) -> bool {
 
 /// Where lifecycle passes say what they did.
 pub(crate) fn journal(ctx: &Ctx<'_>) -> ob_automation::Log {
-    ob_cli::automation_log(&ctx.env.root, &ctx.env.meta())
+    ob_automation::root_log(&ctx.env.root, &ctx.env.meta())
 }
 
 /// The context a command runs in over `env` and `io`.
