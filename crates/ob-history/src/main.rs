@@ -63,6 +63,9 @@ struct Args {
     /// `--by ci`: only this job.
     #[arg(long)]
     job: Option<String>,
+    /// `--by cost`: only this armada's workspaces.
+    #[arg(long)]
+    armada: Option<String>,
     #[command(flatten)]
     calls: CallFlags,
     /// The meta directory; default `<OVERBRIDGE_ROOT or ~/workspaces>/.overbridge`.
@@ -129,6 +132,7 @@ fn run(args: Args) -> anyhow::Result<ExitCode> {
         group: args.group,
         workflow: args.workflow,
         job: args.job,
+        armada: args.armada,
         flags: views::Flags {
             failed: args.calls.failed,
             retried: args.calls.retried,

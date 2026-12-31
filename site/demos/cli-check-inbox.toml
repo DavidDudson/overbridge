@@ -1,0 +1,7 @@
+description = "In a terminal, overbridge check is refused while the workspace has an unacknowledged message, and runs once it is acknowledged."
+width = 1280
+height = 720
+video = "cli-check-inbox-a91c0323.mp4"
+video_sha256 = "a91c0323d192d4d7753d51860cd4b264c7ebb5f9488b5e4cbce262a151eb5c6c"
+poster = "cli-check-inbox-a39480e0.png"
+poster_sha256 = "a39480e06c3c5719eb15533c8df0c802397315334ec81f8ec149d629a351daca"

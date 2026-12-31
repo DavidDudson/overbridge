@@ -1,0 +1,7 @@
+description = "In a terminal, overbridge history --by cost adds CI cost to token cost and CI time to agent time per workspace."
+width = 1280
+height = 720
+video = "cli-cost-5ffa769a.mp4"
+video_sha256 = "5ffa769a4c84c37a84639c7345c3107c03d22a46a7240366da974bd9f32f8cca"
+poster = "cli-cost-b0d0ae17.png"
+poster_sha256 = "b0d0ae17e93293daf28a60efca34d0417380fdbda4ba7598d92bcac84c14fb98"
