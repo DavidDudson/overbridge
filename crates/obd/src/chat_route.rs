@@ -141,6 +141,7 @@ fn command(chat: &ChatHandle, ws: &str, body: &[u8]) -> Reply {
         Ok(()) => Reply::json(200, &json!({ "ok": true })),
         Err(error @ CommandError::NoSession) => failure(404, &error.to_string()),
         Err(error @ CommandError::Refused(_)) => failure(409, &error.to_string()),
+        Err(error @ CommandError::Stuck) => failure(503, &error.to_string()),
     }
 }
 

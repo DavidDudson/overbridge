@@ -388,6 +388,7 @@ impl Daemon {
         core.drain();
         drop(listener);
         core.events().close_all();
+        end_chats(&core).await;
         if let Some(sessions) = core.sessions() {
             sessions.detach_all();
         }
@@ -577,6 +578,13 @@ async fn prlist(core: &Arc<Core>, req: &Request<Incoming>) -> Response<Body> {
 fn sessions_busy(core: &Core) -> bool {
     core.sessions()
         .is_some_and(crate::session_run::SessionHandle::busy)
+}
+
+/// A message-stream agent is obd's own child, so it ends with obd.
+async fn end_chats(core: &Core) {
+    if let Some(host) = core.chat() {
+        host.chat.shutdown().await;
+    }
 }
 
 /// Whether a message-stream session runs, which keeps the daemon up too.

@@ -134,7 +134,6 @@ pub(crate) fn chat_launcher(root: &Path) -> crate::chat_run::Launch {
         on_site(&root, |site, process| {
             ob_launch::chat_spec(site, ws, fresh, process)
         })
-        .map_err(|fault| fault.to_string())
     })
 }
 
