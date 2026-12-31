@@ -1170,7 +1170,7 @@ fn open_config(shell: &mut Shell, window: &mut Window, cx: &mut Context<'_, Shel
     let Some(ws) = focused_workspace(shell) else {
         return;
     };
-    let file = shell.terminals.root().join("config.yml");
+    let file = shell.panes.terminals.root().join("config.yml");
     shell.start_editor(&ws, (&file, None), window, cx);
 }
 

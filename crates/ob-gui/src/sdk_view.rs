@@ -16,7 +16,7 @@ use ob_gui_chat::PromptPane;
 use ob_gui_views::{FetchError, ViewKey};
 use serde::Deserialize;
 
-use super::{PAD, Shell, agent_start};
+use super::{PAD, Shell, agent_start_glue};
 use crate::controls::button::{Button, Variant};
 use crate::daemon::Daemon;
 use crate::orchestrator_thread::OrchestratorThread;
@@ -194,8 +194,8 @@ fn answer(
         let Some(command) = reply.command() else {
             continue;
         };
-        let daemon = shell.daemon.clone();
-        let token = shell.actions.human_token();
+        let daemon = shell.reach.daemon.clone();
+        let token = shell.reach.actions.human_token();
         let (ws, id, body) = (ws.to_owned(), reply.id, command.to_string());
         cx.spawn(async move |this, cx| {
             let asked = ws.clone();
@@ -286,7 +286,7 @@ fn switch(shell: &mut Shell, ws: &str, sdk: bool, cx: &mut Context<'_, Shell>) {
     }
     if sdk {
         // held before asking, so nothing starts a terminal agent beside the chat session
-        shell.terminals.hold(ws);
+        shell.panes.terminals.hold(ws);
     }
     cx.notify();
     let ws = ws.to_owned();
@@ -327,8 +327,8 @@ fn switched(
     match next {
         After::Stay => {}
         After::Terminal => {
-            shell.terminals.release(ws);
-            agent_start::start(shell, ws, cx);
+            shell.panes.terminals.release(ws);
+            agent_start_glue::start(shell, ws, cx);
         }
         After::SdkView => refresh(shell, ws, cx),
     }

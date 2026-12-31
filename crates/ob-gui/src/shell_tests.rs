@@ -493,7 +493,7 @@ fn a_restored_follow_choice_starts_the_reload_loop(cx: &mut TestAppContext) {
     });
     cx.run_until_parked();
 
-    let looping = shell.update(cx, |shell, _| shell.follows.contains_key("work"));
+    let looping = shell.update(cx, |shell, _| shell.diffs.has_follow_loop("work"));
     let _removed = std::fs::remove_dir_all(&dir);
     assert!(looping);
 }
@@ -781,6 +781,7 @@ fn the_orchestrator_screen_asks_obd_for_the_session_and_a_workspace_leaves_it(
         cx.run_until_parked();
         shell.update(cx, |shell, _| {
             let asked = shell
+                .panes
                 .terminals
                 .take_failure(&Terminals::orchestrator_id())
                 .is_some_and(|message| message.contains("agent reply"));
@@ -920,7 +921,7 @@ pub(super) fn bare_shell(cx: &mut TestAppContext) -> (Entity<Shell>, &mut Visual
     let shell = made.expect("a shell");
     // A shown workspace attaches its terminal, which must never reach this machine's sessions.
     shell.update(cx, |shell, _| {
-        shell.terminals = Terminals::new(PathBuf::from("/dev/null/obg"), Theme::darcula());
+        shell.panes.terminals = Terminals::new(PathBuf::from("/dev/null/obg"), Theme::darcula());
         shell.diff_column.split = Split::default();
         shell.root = PathBuf::from("/dev/null/obg");
     });
@@ -1665,7 +1666,7 @@ fn a_card_action_on_the_prs_screen_runs_on_its_workspace(cx: &mut TestAppContext
             shell.choose("work", ob_gui_api::Action::Freeze, window, cx);
 
             (
-                shell.actions.sent(),
+                shell.reach.actions.sent(),
                 shell.controller.workspaces().focused().map(str::to_owned),
             )
         })
@@ -1685,7 +1686,7 @@ fn the_review_panel_attaches_to_a_running_session_and_starts_none(cx: &mut TestA
         let host = crate::test_ptyd::fake_host(&root, [crate::test_ptyd::Attach::Hold]);
         host.lock().expect("lock").running = running;
         shell.update(cx, |shell, cx| {
-            shell.terminals = Terminals::new(root.clone(), Theme::darcula());
+            shell.panes.terminals = Terminals::new(root.clone(), Theme::darcula());
             shell.reviews.agent = review_agent::ReviewAgent::default();
             shell
                 .tabs
@@ -1704,7 +1705,7 @@ fn the_review_panel_attaches_to_a_running_session_and_starts_none(cx: &mut TestA
         assert!(cx.debug_bounds("review-agent").is_some(), "{name}");
         assert_eq!(cx.debug_bounds("start-agent").is_some(), !running, "{name}");
         assert_eq!(
-            shell.read_with(cx, |shell, _| shell.terminals.has("agent-ws1")),
+            shell.read_with(cx, |shell, _| shell.panes.terminals.has("agent-ws1")),
             running,
             "{name}"
         );
@@ -1723,7 +1724,7 @@ fn the_review_panel_offers_a_start_once_its_session_ends(cx: &mut TestAppContext
     let exits = std::iter::repeat_with(|| crate::test_ptyd::Attach::Exit).take(1000);
     let host = crate::test_ptyd::fake_host(&root, exits);
     shell.update(cx, |shell, cx| {
-        shell.terminals = Terminals::new(root.clone(), Theme::darcula());
+        shell.panes.terminals = Terminals::new(root.clone(), Theme::darcula());
         shell
             .tabs
             .apply(&ViewKey::Prs(PrKind::Reviews), Ok(reviews.clone()));
@@ -1732,7 +1733,7 @@ fn the_review_panel_offers_a_start_once_its_session_ends(cx: &mut TestAppContext
     });
     let until = |cx: &mut VisualTestContext, has: bool| {
         let begun = Instant::now();
-        while shell.read_with(cx, |shell, _| shell.terminals.has("agent-ws1")) != has {
+        while shell.read_with(cx, |shell, _| shell.panes.terminals.has("agent-ws1")) != has {
             assert!(begun.elapsed() < Duration::from_secs(5), "attached: {has}");
             shell.update(cx, |shell, cx| shell.revive_agent(cx));
             cx.run_until_parked();
@@ -1741,7 +1742,11 @@ fn the_review_panel_offers_a_start_once_its_session_ends(cx: &mut TestAppContext
     };
     until(cx, true);
     shell.update_in(cx, |shell, window, cx| {
-        let pane = shell.terminals.focus_handle("agent-ws1", cx).expect("live");
+        let pane = shell
+            .panes
+            .terminals
+            .focus_handle("agent-ws1", cx)
+            .expect("live");
         window.focus(&pane, cx);
     });
     cx.run_until_parked();
@@ -1764,7 +1769,7 @@ fn opening_the_review_workspace_from_its_panel_keeps_the_keys(cx: &mut TestAppCo
     let root = PathBuf::from("/tmp").join(format!("obg-review-own-{}", std::process::id()));
     let _host = crate::test_ptyd::fake_host(&root, [crate::test_ptyd::Attach::Hold]);
     shell.update(cx, |shell, cx| {
-        shell.terminals = Terminals::new(root.clone(), Theme::darcula());
+        shell.panes.terminals = Terminals::new(root.clone(), Theme::darcula());
         shell
             .controller
             .apply_sidebar(&listed(&[("ws1", "idle")]))
@@ -1776,13 +1781,17 @@ fn opening_the_review_workspace_from_its_panel_keeps_the_keys(cx: &mut TestAppCo
         cx.notify();
     });
     let begun = Instant::now();
-    while !shell.read_with(cx, |shell, _| shell.terminals.has("agent-ws1")) {
+    while !shell.read_with(cx, |shell, _| shell.panes.terminals.has("agent-ws1")) {
         assert!(begun.elapsed() < Duration::from_secs(5), "never attached");
         cx.run_until_parked();
         std::thread::yield_now();
     }
     shell.update_in(cx, |shell, window, cx| {
-        let pane = shell.terminals.focus_handle("agent-ws1", cx).expect("live");
+        let pane = shell
+            .panes
+            .terminals
+            .focus_handle("agent-ws1", cx)
+            .expect("live");
         window.focus(&pane, cx);
     });
     cx.run_until_parked();
@@ -1792,6 +1801,7 @@ fn opening_the_review_workspace_from_its_panel_keeps_the_keys(cx: &mut TestAppCo
 
     let kept = shell.update_in(cx, |shell, window, cx| {
         shell
+            .panes
             .terminals
             .focus_handle("agent-ws1", cx)
             .is_some_and(|pane| pane.is_focused(window))
@@ -1809,7 +1819,7 @@ fn the_review_panel_retries_no_failed_attach_on_a_server_event(cx: &mut TestAppC
     let root = PathBuf::from("/tmp").join(format!("obg-review-refused-{}", std::process::id()));
     let _host = crate::test_ptyd::fake_host(&root, [crate::test_ptyd::Attach::Refuse]);
     shell.update(cx, |shell, cx| {
-        shell.terminals = Terminals::new(root.clone(), Theme::darcula());
+        shell.panes.terminals = Terminals::new(root.clone(), Theme::darcula());
         shell
             .tabs
             .apply(&ViewKey::Prs(PrKind::Reviews), Ok(reviews.clone()));
@@ -1831,10 +1841,14 @@ fn the_review_panel_retries_no_failed_attach_on_a_server_event(cx: &mut TestAppC
     settle(cx);
 
     // a retry would have attached: the host holds every attach after the refused one
-    assert!(
-        shell.update(cx, |shell, cx| shell.terminals.has("agent-ws1")
-            && shell.terminals.focus_handle("agent-ws1", cx).is_none())
-    );
+    assert!(shell.update(cx, |shell, cx| {
+        shell.panes.terminals.has("agent-ws1")
+            && shell
+                .panes
+                .terminals
+                .focus_handle("agent-ws1", cx)
+                .is_none()
+    }));
     assert!(cx.debug_bounds("start-agent").is_none());
     std::fs::remove_dir_all(&root).expect("removes");
 }
@@ -1980,15 +1994,15 @@ fn a_workspace_that_leaves_the_list_takes_its_held_state(cx: &mut TestAppContext
         let listed = shell.controller.workspaces().cards()[0].ws.clone();
         shell.diffs.set_cap(2);
         for ws in [listed.as_str(), "gone"] {
-            shell.shells.insert(ws.to_owned());
+            shell.panes.show_shell(ws.to_owned());
             shell.diffs.ensure(ws);
         }
         shell.root_composer();
         shell.forget_unlisted();
 
         (
-            [listed.as_str(), "gone"].map(|ws| (shell.shells.contains(ws), shell.diffs.has(ws))),
-            shell.composers.contains_key(ORCHESTRATOR),
+            [listed.as_str(), "gone"].map(|ws| (shell.panes.shows_shell(ws), shell.diffs.has(ws))),
+            shell.composers.has(ORCHESTRATOR),
         )
     });
 
@@ -2224,7 +2238,7 @@ fn the_tab_that_takes_over_from_a_removed_workspace_has_a_terminal(cx: &mut Test
     let started = shell.update(cx, |shell, _| {
         let id = session_id("ws1", shell.kind_of("ws1"));
 
-        !matches!(shell.terminals.view(&id), Err(message) if message == "Not started")
+        !matches!(shell.panes.terminals.view(&id), Err(message) if message == "Not started")
     });
 
     assert!(started);
@@ -2241,11 +2255,11 @@ fn an_agent_read_swaps_the_exited_pane_for_its_replacement(cx: &mut TestAppConte
     shell.update(cx, |shell, cx| {
         shell.take_sidebar(SIDEBAR, cx).expect("reads");
         shell.controller.open_workspace("ws1");
-        shell.terminals = Terminals::new(root.clone(), Theme::darcula());
-        shell.terminals.ensure("ws1", PaneKind::Claude, cx);
+        shell.panes.terminals = Terminals::new(root.clone(), Theme::darcula());
+        shell.panes.terminals.ensure("ws1", PaneKind::Claude, cx);
     });
     let begun = Instant::now();
-    while !shell.read_with(cx, |shell, _| shell.terminals.is_over("agent-ws1")) {
+    while !shell.read_with(cx, |shell, _| shell.panes.terminals.is_over("agent-ws1")) {
         assert!(begun.elapsed() < Duration::from_secs(5), "no exit");
         cx.run_until_parked();
         std::thread::yield_now();
@@ -2257,7 +2271,9 @@ fn an_agent_read_swaps_the_exited_pane_for_its_replacement(cx: &mut TestAppConte
     });
     cx.run_until_parked();
 
-    assert!(shell.read_with(cx, |shell, _| shell.terminals.type_into("agent-ws1", "")));
+    assert!(shell.read_with(cx, |shell, _| {
+        shell.panes.terminals.type_into("agent-ws1", "")
+    }));
     std::fs::remove_dir_all(&root).expect("removes");
 }
 
@@ -2281,7 +2297,7 @@ fn a_focus_move_on_the_orchestrator_screen_attaches_no_workspace_terminal(cx: &m
     cx.run_until_parked();
     let attached = shell.update(cx, |shell, _| {
         let id = session_id("ws1", shell.kind_of("ws1"));
-        shell.terminals.has(&id)
+        shell.panes.terminals.has(&id)
     });
 
     assert!(!attached);
@@ -2349,7 +2365,7 @@ fn a_composer_with_nothing_to_draw_for_the_new_focus_attaches_its_terminal(
     cx.run_until_parked();
     let attached = shell.update(cx, |shell, _| {
         let id = session_id("ws1", shell.kind_of("ws1"));
-        shell.terminals.has(&id)
+        shell.panes.terminals.has(&id)
     });
 
     assert!(attached);
@@ -2531,7 +2547,7 @@ fn a_turn_opens_the_full_diff_and_the_leader_keeps_a_side_shell(cx: &mut TestApp
 
     let seen = shell.update_in(cx, |shell, window, cx| {
         shell.leader_shell(window, cx);
-        let flagged = shell.shells.contains("ws1");
+        let flagged = shell.panes.shows_shell("ws1");
         shell.show_turn_diff("ws1", 1, None, cx);
         (flagged, shell.full_diff().map(str::to_owned))
     });
