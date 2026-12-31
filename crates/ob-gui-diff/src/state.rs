@@ -1802,7 +1802,9 @@ impl DiffState {
                 let lines = self.risks.get(risk).and_then(|risk| risk.lines);
                 Some((file, lines.and_then(|(from, _)| usize::try_from(from).ok())))
             }
-            Anchor::Note(file, note, _) => Some((file, self.findings.get(note).map(|held| held.line))),
+            Anchor::Note(file, note, _) => {
+                Some((file, self.findings.get(note).map(|held| held.line)))
+            }
             Anchor::Hunk(id) => {
                 let first = self
                     .source

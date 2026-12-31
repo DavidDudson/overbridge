@@ -2244,9 +2244,7 @@ const fn row_pick(view: &RowView, index: usize) -> Option<Pick> {
         | RowView::Note { .. }
         | RowView::Detail { .. }
         | RowView::Why { .. }
-        | RowView::Risk { .. } => {
-            None
-        }
+        | RowView::Risk { .. } => None,
     }
 }
 
