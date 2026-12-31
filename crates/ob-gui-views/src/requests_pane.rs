@@ -19,11 +19,12 @@ use crate::call::ActionCall;
 use crate::fetch::Fetch;
 use crate::key::ViewKey;
 use crate::lines::{Span, ViewLine, error_line, step};
-use crate::requests::{Choice, Inbox, Refusal, Seen, is_permission, waits};
+use crate::requests::{Choice, Inbox, PromptReply, Refusal, Seen, is_permission, waits};
 use crate::slot::Slot;
 
 const DENY_NOTE_MAX_CHARS: usize = 1000;
 const DENY_NOTE_ROW_CHARS: usize = 60;
+const COMMAND_MAX_CHARS: usize = 20_000;
 const FACT_LABEL: usize = 11;
 const EFFECT_LABEL: usize = 18;
 
@@ -41,6 +42,22 @@ fn note_rows(text: &str) -> Vec<ViewLine> {
         .collect();
 
     rows.push(ViewLine::plain("Deny with this note", Token::InkMuted));
+    rows
+}
+
+/// The command being edited, its own line breaks kept.
+fn command_rows(text: &str) -> Vec<ViewLine> {
+    let mut rows: Vec<ViewLine> = format!("{text}█")
+        .split('\n')
+        .enumerate()
+        .map(|(row, line)| {
+            let lead = if row == 0 { "run> " } else { "     " };
+
+            ViewLine::plain(format!("{lead}{line}"), Token::InkBright)
+        })
+        .collect();
+
+    rows.push(ViewLine::plain("Edit the command", Token::InkMuted));
     rows
 }
 
@@ -110,14 +127,31 @@ const fn button(label: &'static str, key: &'static str) -> PaneButton {
 }
 
 fn offered(row: &RequestRow, pending: Option<Choice>) -> Vec<PaneButton> {
+    let run = row.prompt.as_ref().map(|prompt| prompt.command.is_some());
     if let Some(choice) = pending {
-        let verb = match choice {
-            Choice::Approve { .. } => "Approve",
-            Choice::Deny => "Deny",
+        let verb = match (choice, run) {
+            (Choice::Approve { .. }, Some(true)) => "Run",
+            (Choice::Approve { .. }, Some(false)) => "Allow",
+            (Choice::Approve { .. }, None) => "Approve",
+            (Choice::Deny, _) => "Deny",
         };
         return vec![button(verb, "y"), button("Cancel", "escape")];
     }
     let deny_note = button("Deny with a note", "N");
+    match run {
+        Some(true) => {
+            return vec![
+                button("Run", "a"),
+                button("Edit", "e"),
+                button("Deny", "d"),
+                deny_note,
+            ];
+        }
+        Some(false) => {
+            return vec![button("Allow once", "a"), button("Deny", "d"), deny_note];
+        }
+        None => {}
+    }
 
     if row.status == RequestStatus::Manual {
         vec![button("Deny", "d"), deny_note]
@@ -134,6 +168,14 @@ fn offered(row: &RequestRow, pending: Option<Choice>) -> Vec<PaneButton> {
 }
 
 fn confirm_text(row: &RequestRow, choice: Choice) -> String {
+    if let Some(prompt) = &row.prompt {
+        let what = match choice {
+            Choice::Deny => "Deny this tool call",
+            Choice::Approve { .. } if prompt.command.is_some() => "Run exactly as shown",
+            Choice::Approve { .. } => "Allow this tool call once",
+        };
+        return format!("{what}?");
+    }
     let what = match (is_permission(row), choice) {
         (true, Choice::Deny) => "Deny this permission prompt",
         (true, Choice::Approve { .. }) => "Approve this tool call once",
@@ -148,6 +190,9 @@ fn confirm_text(row: &RequestRow, choice: Choice) -> String {
 }
 
 fn status_text(row: &RequestRow, now_ms: u64) -> String {
+    if row.prompt.is_some() {
+        return "the agent is paused until you decide".to_owned();
+    }
     if row.status == RequestStatus::Manual {
         return "manual".to_owned();
     }
@@ -180,14 +225,32 @@ fn padded(label: String, text: String, token: Token) -> ViewLine {
     }
 }
 
-fn card(row: &RequestRow, shown: &RequestShown, now_ms: u64) -> Vec<ViewLine> {
+fn card(
+    row: &RequestRow,
+    shown: &RequestShown,
+    edited: Option<&str>,
+    now_ms: u64,
+) -> Vec<ViewLine> {
     let mut out = vec![ViewLine::plain(shown.heading.clone(), Token::InkMuted)];
-    out.extend(
-        shown
-            .argv
-            .iter()
-            .map(|arg| ViewLine::plain(arg.clone(), Token::InkBright)),
-    );
+    let bright = |text: &str| ViewLine::plain(text.to_owned(), Token::InkBright);
+    let asked = row
+        .prompt
+        .as_ref()
+        .and_then(|prompt| prompt.command.as_ref());
+    match (edited, asked) {
+        (Some(edited), Some(asked)) => {
+            out.extend(edited.split('\n').map(bright));
+            // the input's other fields follow the command's lines
+            let rest = shown.argv.iter().skip(asked.split('\n').count());
+            out.extend(rest.map(|arg| bright(arg)));
+            out.push(ViewLine::plain("Edited by you", Token::StatusAttention));
+        }
+        _ => out.extend(shown.argv.iter().map(|arg| bright(arg))),
+    }
+    if let Some(refusal) = &shown.refusal {
+        out.push(ViewLine::plain("A hook asks first:", Token::InkMuted));
+        out.push(ViewLine::plain(refusal.clone(), Token::StatusAttention));
+    }
     if let Some(why) = &shown.why {
         out.push(ViewLine::plain(
             "reason (written by the agent, not verified):",
@@ -305,6 +368,10 @@ pub struct RequestsPane {
     cursor: usize,
     inbox: Inbox,
     noting: Option<String>,
+    editing: Option<String>,
+    /// The edited command held for confirmation.
+    edited: Option<String>,
+    reply: Option<PromptReply>,
     under_agent: bool,
     now_ms: u64,
     whole: bool,
@@ -343,6 +410,9 @@ impl RequestsPane {
             cursor: 0,
             inbox: Inbox::default(),
             noting: None,
+            editing: None,
+            edited: None,
+            reply: None,
             under_agent,
             now_ms: 0,
             whole: false,
@@ -369,8 +439,9 @@ impl RequestsPane {
         } else {
             let len = self.len();
             self.cursor = step(self.cursor, 0, len);
-            self.inbox.cancel();
+            self.drop_choice();
             self.noting = None;
+            self.editing = None;
         }
         self.land();
 
@@ -389,8 +460,9 @@ impl RequestsPane {
             self.cursor = index;
         } else {
             self.cursor = 0;
-            self.inbox.cancel();
+            self.drop_choice();
             self.noting = None;
+            self.editing = None;
             self.note = None;
             self.unlanded = true;
             self.land();
@@ -401,7 +473,7 @@ impl RequestsPane {
 
     /// Picks the first entry that waits, unless a choice or note is in progress.
     pub fn reland(&mut self) {
-        if self.noting.is_none() && self.inbox.pending().is_none() {
+        if !self.writing() && self.inbox.pending().is_none() {
             self.unlanded = true;
             self.land();
         }
@@ -417,8 +489,13 @@ impl RequestsPane {
         let found = listed(model, &self.scope).position(waits);
         if let Some(index) = found.filter(|index| *index != self.cursor) {
             self.cursor = index;
-            self.inbox.cancel();
+            self.drop_choice();
         }
+    }
+
+    fn drop_choice(&mut self) {
+        self.inbox.cancel();
+        self.edited = None;
     }
 
     fn position_of(&self, id: &str) -> Option<usize> {
@@ -453,7 +530,7 @@ impl RequestsPane {
 
     #[must_use]
     pub const fn wants_escape(&self) -> bool {
-        self.inbox.pending().is_some() || self.noting.is_some()
+        self.inbox.pending().is_some() || self.writing()
     }
 
     #[must_use]
@@ -499,7 +576,7 @@ impl RequestsPane {
 
     #[must_use]
     pub const fn writing(&self) -> bool {
-        self.noting.is_some()
+        self.noting.is_some() || self.editing.is_some()
     }
 
     pub fn insert(&mut self, text: &str) {
@@ -508,6 +585,50 @@ impl RequestsPane {
 
             note.extend(text.chars().filter(|ch| !ch.is_control()).take(room));
         }
+        if let Some(command) = &mut self.editing {
+            let room = COMMAND_MAX_CHARS.saturating_sub(command.len());
+            // printable ASCII alone, so an edited command reads as it runs
+            let typed = text.chars().filter(|ch| (' '..='~').contains(ch));
+
+            command.extend(typed.take(room));
+        }
+    }
+
+    /// The confirmed answer to a prompt, returned once.
+    pub const fn take_reply(&mut self) -> Option<PromptReply> {
+        self.reply.take()
+    }
+
+    fn start_edit(&mut self) {
+        let asked = self
+            .picked()
+            .and_then(|row| row.prompt.as_ref()?.command.clone());
+        let command = asked.map(|asked| self.edited.clone().unwrap_or(asked));
+        if command.is_some() {
+            self.drop_choice();
+            self.note = None;
+            self.editing = command;
+        }
+    }
+
+    fn finish_edit(&mut self) {
+        let Some(text) = self.editing.take() else {
+            return;
+        };
+        if text.trim().is_empty() {
+            self.note = Some("Write the command to run first");
+            self.editing = Some(text);
+            return;
+        }
+        if !self.choose(Choice::Approve { workspace: false }) {
+            // a refused choice keeps what was typed
+            self.editing = Some(text);
+            return;
+        }
+        let asked = self
+            .picked()
+            .and_then(|row| row.prompt.as_ref()?.command.as_ref());
+        self.edited = (asked != Some(&text)).then_some(text);
     }
 
     fn start_note(&mut self) {
@@ -527,8 +648,9 @@ impl RequestsPane {
         }
         self.confirm();
         if let Some(call) = &mut self.call {
-            call.args.insert("note".to_owned(), text.into());
+            call.args.insert("note".to_owned(), text.clone().into());
         }
+        self.reply = self.reply.take().map(|reply| reply.with("message", text));
     }
     fn shown_id(&self) -> Option<String> {
         self.picked().map(|row| row.id.clone())
@@ -537,7 +659,7 @@ impl RequestsPane {
     fn move_cursor(&mut self, delta: isize) {
         let len = self.len();
         self.cursor = step(self.cursor, delta, len);
-        self.inbox.cancel();
+        self.drop_choice();
     }
 
     fn picked(&self) -> Option<&RequestRow> {
@@ -546,6 +668,7 @@ impl RequestsPane {
 
     /// Whether the choice is now held for confirmation.
     fn choose(&mut self, choice: Choice) -> bool {
+        self.edited = None;
         let Some(row) = self
             .slot
             .model()
@@ -563,6 +686,12 @@ impl RequestsPane {
         let Some(model) = self.slot.model() else {
             return;
         };
+        let choice = self.inbox.pending();
+        let prompt = listed(model, &self.scope)
+            .nth(self.cursor)
+            .and_then(|row| Some((row.ws.clone(), row.prompt.clone()?)));
+        let held = prompt.zip(choice);
+        let edited = self.edited.take();
         match self.inbox.confirm(
             model,
             self.now_ms,
@@ -572,17 +701,36 @@ impl RequestsPane {
             },
         ) {
             Ok(call) => {
-                self.call = Some(call);
+                match held {
+                    Some(((ws, prompt), choice)) => {
+                        self.reply = Some(PromptReply::new(&ws, &prompt, choice, edited));
+                    }
+                    None => self.call = Some(call),
+                }
                 self.note = None;
             }
-            Err(refusal) => self.note = Some(refusal_text(refusal)),
+            Err(refusal) => {
+                self.note = Some(refusal_text(refusal));
+                if self.inbox.pending().is_some() {
+                    self.edited = edited;
+                } else {
+                    self.editing = edited;
+                }
+            }
         }
     }
 
     fn request_sections(&self, row: &RequestRow, out: &mut RequestSections) {
         if let Some(shown) = &row.shown {
-            out.card.extend(card(row, shown, self.now_ms));
+            out.card
+                .extend(card(row, shown, self.edited.as_deref(), self.now_ms));
             out.script = shown.script.as_ref().map_or_else(Vec::new, script_rows);
+            out.script.extend(
+                shown
+                    .more
+                    .iter()
+                    .map(|line| ViewLine::plain(line.clone(), Token::Ink)),
+            );
         } else {
             out.card.push(ViewLine::plain(
                 refusal_text(Refusal::NoText),
@@ -591,6 +739,8 @@ impl RequestsPane {
         }
         if let Some(text) = &self.noting {
             out.prompt.extend(note_rows(text));
+        } else if let Some(text) = &self.editing {
+            out.prompt.extend(command_rows(text));
         } else if waits(row) {
             out.buttons = offered(row, self.inbox.pending());
             out.prompt.extend(
@@ -670,6 +820,17 @@ impl Pane<Vec<ViewLine>> for RequestsPane {
             }
             return KeyOutcome::Consumed;
         }
+        if let Some(command) = &mut self.editing {
+            match name.as_str() {
+                "enter" => self.finish_edit(),
+                "escape" => self.editing = None,
+                "backspace" => {
+                    command.pop();
+                }
+                _other => {}
+            }
+            return KeyOutcome::Consumed;
+        }
         match name.as_str() {
             "j" | "down" => self.move_cursor(1),
             "k" | "up" => self.move_cursor(-1),
@@ -685,10 +846,11 @@ impl Pane<Vec<ViewLine>> for RequestsPane {
                 self.choose(Choice::Deny);
             }
             "N" => self.start_note(),
+            "e" => self.start_edit(),
             "y" => self.confirm(),
             "escape" => {
                 self.note = None;
-                self.inbox.cancel();
+                self.drop_choice();
             }
             _other => return KeyOutcome::Ignored,
         }
@@ -706,7 +868,9 @@ mod tests {
     use ob_gui_api::Modifiers;
     use pretty_assertions::assert_eq;
 
-    use ob_proto::gui::{RuleRow, ScriptLine};
+    use ob_proto::gui::{PromptRef, RuleRow, ScriptLine};
+    use rstest::rstest;
+    use serde_json::{Value, json};
 
     use super::*;
     use crate::call::{request_approve_call, request_deny_call};
@@ -1186,5 +1350,103 @@ mod tests {
                 "! The whole request is not in view. Scroll or enlarge the window to approve (deny still works)"
             )
         );
+    }
+
+    fn prompt_row(command: Option<&str>) -> RequestRow {
+        let mut row = row("chat:ws1:r1", "r1");
+        row.kind = Some("prompt".to_owned());
+        row.prompt = Some(PromptRef {
+            request: "r1".to_owned(),
+            command: command.map(str::to_owned),
+        });
+        if let (Some(shown), Some(command)) = (&mut row.shown, command) {
+            shown.argv = vec![command.to_owned()];
+        }
+
+        row
+    }
+
+    fn answered(pane: &mut RequestsPane, names: &[&str]) -> Option<Value> {
+        for name in names {
+            pane.key(&Key {
+                name: (*name).to_owned(),
+                modifiers: Modifiers::NONE,
+            });
+        }
+
+        pane.take_reply().map(|reply| reply.body)
+    }
+
+    #[rstest]
+    #[case::run(&["a", "y"], json!({"type":"permission-reply","request":"r1","verdict":"allow"}))]
+    #[case::deny(&["d", "y"], json!({"type":"permission-reply","request":"r1","verdict":"deny"}))]
+    #[case::edited(
+        &["e", "backspace", "enter", "y"],
+        json!({"type":"permission-reply","request":"r1","verdict":"allow","command":"git pus"})
+    )]
+    fn a_prompt_is_answered_to_its_session(#[case] keys: &[&str], #[case] want: Value) {
+        let mut pane = pane_with(vec![prompt_row(Some("git push"))], false);
+        pane.set_whole(true);
+
+        assert_eq!(answered(&mut pane, keys), Some(want));
+        assert_eq!(pane.take_call(), None);
+    }
+
+    #[test]
+    fn a_deny_note_goes_to_the_agent() {
+        let mut pane = pane_with(vec![prompt_row(Some("git push"))], false);
+        pane.key(&Key {
+            name: "N".to_owned(),
+            modifiers: Modifiers::NONE,
+        });
+        pane.insert("not yet");
+
+        assert_eq!(
+            answered(&mut pane, &["enter"]).map(|body| body["message"].clone()),
+            Some("not yet".into())
+        );
+    }
+
+    #[test]
+    fn an_edited_command_is_shown_before_it_is_confirmed() {
+        let mut pane = pane_with(vec![prompt_row(Some("git push"))], false);
+        pane.set_whole(true);
+        answered(&mut pane, &["e"]);
+        pane.insert(" -n");
+        answered(&mut pane, &["enter"]);
+
+        let card: Vec<String> = pane.sections().card.iter().map(ViewLine::text).collect();
+
+        assert_eq!(card.get(1).map(String::as_str), Some("git push -n"));
+    }
+
+    #[test]
+    fn a_refused_or_reopened_edit_keeps_the_typed_command() {
+        let mut pane = pane_with(vec![prompt_row(Some("git push"))], false);
+        pane.set_whole(false);
+        answered(&mut pane, &["e"]);
+        pane.insert(" -n");
+        answered(&mut pane, &["enter"]);
+        pane.set_whole(true);
+
+        let body = answered(&mut pane, &["enter", "e", "enter", "y"]);
+
+        assert_eq!(
+            body.map(|body| body["command"].clone()),
+            Some("git push -n".into())
+        );
+    }
+
+    #[rstest]
+    #[case::under_an_agent(true, true)]
+    #[case::not_whole(false, false)]
+    fn a_prompt_is_not_allowed_unseen_or_by_an_agent(
+        #[case] under_agent: bool,
+        #[case] whole: bool,
+    ) {
+        let mut pane = pane_with(vec![prompt_row(Some("git push"))], under_agent);
+        pane.set_whole(whole);
+
+        assert_eq!(answered(&mut pane, &["a", "y"]), None);
     }
 }
