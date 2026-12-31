@@ -25,10 +25,12 @@ use gpui::{
 };
 use ob_gui_api::control_ids::{
     ControlId, PRS_AUTO, PRS_MERGE, PRS_NO_AUTO, PRS_READY, PRS_RERUN, PRS_UPDATE, PRS_WAKE,
-    PRS_WATCH, REVIEW_ASK, REVIEW_CONFIRM_WRITE, REVIEW_FULL_DIFF, REVIEW_SPAN,
+    PRS_WATCH, REVIEW_ASK, REVIEW_ASK_CANCEL, REVIEW_ASK_SAVE, REVIEW_CONFIRM_WRITE,
+    REVIEW_FULL_DIFF, REVIEW_SPAN,
 };
 use ob_gui_api::metrics::{size, space, text};
 use ob_gui_api::{Key, KeyOutcome, Pane as _, Size, Token};
+use ob_gui_diff::{CardAct, CardId};
 use ob_gui_diff_gpui::{OnPick, Pick};
 use ob_gui_views::{ActionCall, PrAction, PrKind, RowAct, ViewLine, refresh_outcome};
 use std::path::PathBuf;
@@ -362,25 +364,66 @@ fn ask_box(this: &mut Shell, cx: &Context<'_, Shell>) -> Option<AnyElement> {
         .chain([line])
         .collect();
 
-    Some(
-        lines_view::listed_wrapping(&lines, &this.theme)
-            .id("review-ask")
+    let buttons = asking.then(|| {
+        let button = |id: &'static str, label: &'static str, control, key: &'static str| {
+            Button::new(id, label, &this.theme)
+                .in_bar()
+                .variant(Variant::Ghost)
+                .on_press(
+                    control,
+                    cx.listener(move |shell, _: &ClickEvent, _, cx| write_box(shell, key, cx)),
+                )
+        };
+        div()
+            .flex()
+            .flex_row()
             .flex_none()
-            .border_1()
-            .border_color(paint(
-                &this.theme,
-                Some(if asking { Token::Focus } else { Token::Line }),
+            .child(button("review-ask-save", "Save", REVIEW_ASK_SAVE, "enter"))
+            .child(button(
+                "review-ask-cancel",
+                "Cancel",
+                REVIEW_ASK_CANCEL,
+                "escape",
             ))
-            .clickable(&this.theme)
-            .on_press(
-                REVIEW_ASK,
-                cx.listener(|shell, _: &ClickEvent, _, cx| {
-                    shell.tabs.held().ask();
-                    cx.notify();
-                }),
-            )
+    });
+    let typed = lines_view::listed_wrapping(&lines, &this.theme)
+        .id("review-ask")
+        .flex_none()
+        .border_1()
+        .border_color(paint(
+            &this.theme,
+            Some(if asking { Token::Focus } else { Token::Line }),
+        ))
+        .clickable(&this.theme)
+        .on_press(
+            REVIEW_ASK,
+            cx.listener(|shell, _: &ClickEvent, _, cx| {
+                shell.tabs.held().ask();
+                cx.notify();
+            }),
+        );
+
+    Some(
+        div()
+            .flex()
+            .flex_col()
+            .flex_none()
+            .child(typed)
+            .children(buttons)
             .into_any_element(),
     )
+}
+
+/// What Enter and Escape do in the box, for the mouse.
+fn write_box(this: &mut Shell, key: &str, cx: &Context<'_, Shell>) {
+    this.tabs.held().write(key, None);
+    post_tab_calls(this, cx);
+}
+
+fn post_tab_calls(this: &mut Shell, cx: &Context<'_, Shell>) {
+    while let Some((from, call)) = this.tabs.take_call() {
+        this.post_tab_call(from, call, cx);
+    }
 }
 
 fn review_diff_area(
@@ -566,6 +609,9 @@ pub(super) fn pick_in_review_diff(
     window: &mut Window,
     cx: &mut Context<'_, Shell>,
 ) {
+    if let Pick::Card(id, act) = pick {
+        press_card(this, id, act, cx);
+    }
     if let Some(text) = this.reviews.diff.pick(pick) {
         cx.write_to_clipboard(ClipboardItem::new_string(text));
     }
@@ -573,12 +619,24 @@ pub(super) fn pick_in_review_diff(
     cx.notify();
 }
 
+/// A card's button does what the held pane does for it.
+fn press_card(this: &mut Shell, id: CardId, act: CardAct, cx: &Context<'_, Shell>) {
+    let held = this.tabs.held();
+    match (id, act) {
+        (CardId::Finding(id), CardAct::Toggle) => held.toggle_finding(id),
+        (CardId::Finding(id), CardAct::Comment) => held.comment_finding(id),
+        (CardId::Draft(id), CardAct::Edit) => held.edit_draft(id),
+        (CardId::Draft(id), CardAct::Discard) => held.discard_draft(id),
+        (CardId::Finding(_), CardAct::Edit | CardAct::Discard)
+        | (CardId::Draft(_), CardAct::Toggle | CardAct::Comment) => {}
+    }
+    post_tab_calls(this, cx);
+}
+
 /// Carries out what a key on either PR list left for the shell.
 pub(super) fn follow_list(this: &mut Shell, cx: &Context<'_, Shell>) {
     reveal_review(this);
-    while let Some((from, call)) = this.tabs.take_call() {
-        this.post_tab_call(from, call, cx);
-    }
+    post_tab_calls(this, cx);
     if let Some(call) = this.tabs.prs_mut().take_merge() {
         header_host::merge_row(this, &call, cx);
     }

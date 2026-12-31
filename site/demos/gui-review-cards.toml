@@ -1,0 +1,7 @@
+description = "The overbridge window on sample data: on the Reviews screen, held findings sit as cards in the diff, and one is dropped and kept again."
+width = 1280
+height = 720
+video = "gui-review-cards-210f2d07.mp4"
+video_sha256 = "210f2d073caf956c0534a289ab69636655310378ed14738dfa7a928e3ef77e05"
+poster = "gui-review-cards-7560e3da.png"
+poster_sha256 = "7560e3da66a2e67734b81ebf832ca3310822ab715ebcba64a2a6a804bcd8419c"

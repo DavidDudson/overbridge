@@ -202,26 +202,8 @@ impl HeldPane {
 
     /// A comment from the picked finding, else on the diff's line.
     fn comment(&mut self) -> bool {
-        if let Some(found) = self.picked_finding() {
-            let written = self
-                .drafts()
-                .iter()
-                .find(|draft| draft.finding == Some(found.id));
-            if let Some((id, body)) = written.map(|draft| (draft.id, draft.body.clone())) {
-                self.open(Writing::Edit(id), body);
-
-                return true;
-            }
-            let text = [found.summary.as_str(), found.suggestion.as_str()]
-                .into_iter()
-                .filter(|part| !part.is_empty())
-                .collect::<Vec<_>>()
-                .join(". ");
-            let writing = Writing::FromFinding(
-                found.id,
-                self.held().map_or_else(String::new, |held| held.at.clone()),
-            );
-            self.open(writing, text);
+        if let Some(id) = self.picked_finding().map(|found| found.id) {
+            self.comment_from(id);
         } else if let Some(spot) = self.spot.clone() {
             let text = spot
                 .quote
@@ -237,6 +219,77 @@ impl HeldPane {
         }
 
         true
+    }
+
+    /// Edits the comment written in place of finding `id`, else starts one from its words.
+    fn comment_from(&mut self, id: u64) {
+        let written = self.drafts().iter().find(|draft| draft.finding == Some(id));
+        if let Some((draft, body)) = written.map(|draft| (draft.id, draft.body.clone())) {
+            self.open(Writing::Edit(draft), body);
+
+            return;
+        }
+        let Some(held) = self.held() else {
+            return;
+        };
+        let Some(found) = held.findings.iter().find(|found| found.id == id) else {
+            return;
+        };
+        let text = [found.summary.as_str(), found.suggestion.as_str()]
+            .into_iter()
+            .filter(|part| !part.is_empty())
+            .collect::<Vec<_>>()
+            .join(". ");
+        let at = held.at.clone();
+        self.open(Writing::FromFinding(id, at), text);
+    }
+
+    /// A card's Comment button. What is being typed is never replaced.
+    pub fn comment_finding(&mut self, id: u64) {
+        if self.finish.is_none() && self.typing.is_none() {
+            self.comment_from(id);
+        }
+    }
+
+    /// A card's Keep or Drop button.
+    pub fn toggle_finding(&mut self, id: u64) {
+        if self.finish.is_some() || self.sent != Sent::Nothing {
+            return;
+        }
+        let (Some(ws), Some(held)) = (&self.ws, self.held()) else {
+            return;
+        };
+        if let Some(found) = held.findings.iter().find(|found| found.id == id) {
+            let call = review_toggle_call(ws, &id.to_string(), !found.send, &held.at);
+            self.send(call, Sent::Other);
+        }
+    }
+
+    /// A card's Edit button.
+    pub fn edit_draft(&mut self, id: u64) {
+        let found = self.drafts().iter().find(|draft| draft.id == id);
+        if let Some(body) = found.map(|draft| draft.body.clone())
+            && self.finish.is_none()
+            && self.typing.is_none()
+        {
+            self.open(Writing::Edit(id), body);
+        }
+    }
+
+    /// A card's Discard button.
+    pub fn discard_draft(&mut self, id: u64) {
+        let editing = matches!(&self.typing, Some((Writing::Edit(edited), _)) if *edited == id);
+        let Some(ws) = &self.ws else {
+            return;
+        };
+        if self.finish.is_none()
+            && !editing
+            && self.sent == Sent::Nothing
+            && self.drafts().iter().any(|draft| draft.id == id)
+        {
+            let call = review_draft_call(ws, [("id", id.into()), ("discard", Value::from(true))]);
+            self.send(call, Sent::Other);
+        }
     }
 
     fn overall(&mut self) -> bool {
@@ -264,16 +317,10 @@ impl HeldPane {
     }
 
     fn discard(&mut self) -> bool {
-        let (Some(ws), Some(draft)) = (&self.ws, self.picked_draft()) else {
+        let Some(id) = self.picked_draft().map(|draft| draft.id) else {
             return false;
         };
-        if self.sent == Sent::Nothing {
-            let call = review_draft_call(
-                ws,
-                [("id", draft.id.into()), ("discard", Value::from(true))],
-            );
-            self.send(call, Sent::Other);
-        }
+        self.discard_draft(id);
 
         true
     }
@@ -364,6 +411,12 @@ impl HeldPane {
     #[must_use]
     pub const fn holds_keys(&self) -> bool {
         self.finish.is_some() || self.focused
+    }
+
+    /// Whether the last thing sent was turned down.
+    #[must_use]
+    pub const fn refused(&self) -> bool {
+        self.refused.is_some()
     }
 
     /// Whether the box has the keyboard.
@@ -911,6 +964,73 @@ mod tests {
         }
 
         assert_eq!(pane.take_call(), Some(want));
+    }
+
+    #[test]
+    fn a_cards_buttons_act_on_their_own_row_wherever_the_cursor_is() {
+        let at = shown(HELD)
+            .model()
+            .and_then(|review| review.held.as_ref())
+            .map_or_else(String::new, |held| held.at.clone());
+        let act = |press: fn(&mut HeldPane)| {
+            let mut pane = shown(HELD);
+            press(&mut pane);
+            (pane.take_call(), pane.ask_place())
+        };
+
+        assert_eq!(
+            [
+                act(|pane| pane.toggle_finding(1)),
+                act(|pane| pane.discard_draft(2)),
+                act(|pane| pane.comment_finding(1)),
+                act(|pane| pane.comment_finding(0)),
+                act(|pane| pane.edit_draft(2)),
+                act(|pane| pane.toggle_finding(99)),
+            ],
+            [
+                (Some(review_toggle_call(WS, "1", true, &at)), None),
+                (
+                    Some(review_draft_call(
+                        WS,
+                        [("id", 2.into()), ("discard", Value::from(true))]
+                    )),
+                    None
+                ),
+                (
+                    None,
+                    Some("Your comment, sent instead of the finding".to_owned())
+                ),
+                // finding 0 already has one written in its place
+                (None, Some("Editing your comment".to_owned())),
+                (None, Some("Editing your comment".to_owned())),
+                (None, None),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_card_changes_nothing_under_the_finish_panel_or_its_own_edit_box() {
+        let mut finishing = shown(HELD);
+        finishing.key(&Key {
+            name: "f".to_owned(),
+            modifiers: Modifiers::SHIFT,
+        });
+        finishing.toggle_finding(1);
+        finishing.discard_draft(2);
+        finishing.comment_finding(1);
+        finishing.edit_draft(2);
+        let mut editing = shown(HELD);
+        editing.edit_draft(2);
+        editing.discard_draft(2);
+
+        assert_eq!(
+            (
+                finishing.take_call(),
+                finishing.asking(),
+                editing.take_call()
+            ),
+            (None, false, None)
+        );
     }
 
     #[test]
