@@ -455,7 +455,7 @@ impl TerminalView {
 
     fn dropped(&mut self, files: &ExternalPaths, window: &mut Window, cx: &mut Context<'_, Self>) {
         window.focus(&self.focus, cx);
-        if let Some(event) = incoming::of_paths(files.paths()) {
+        if let Some(event) = incoming::of_drop(files.paths()) {
             self.emit(event);
         }
     }
@@ -1400,7 +1400,7 @@ mod tests {
         assert_eq!(
             *seen.borrow(),
             [TerminalEvent::Paste(
-                "/tmp/a.png '/tmp/shot 1.png'".to_owned()
+                "/tmp/a.png '/tmp/shot 1.png' ".to_owned()
             )]
         );
         assert!(cx.update(|window, cx| view.read(cx).focus_handle().is_focused(window)));

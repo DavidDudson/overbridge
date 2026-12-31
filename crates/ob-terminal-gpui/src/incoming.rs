@@ -6,7 +6,7 @@ use ob_terminal::{Key, KeyEvent, Modifiers};
 
 use crate::view::TerminalEvent;
 
-pub(crate) fn of_paths(paths: &[PathBuf]) -> Option<TerminalEvent> {
+fn quoted(paths: &[PathBuf]) -> Option<String> {
     let words: Vec<String> = paths
         .iter()
         .filter_map(|path| path.to_str())
@@ -14,7 +14,11 @@ pub(crate) fn of_paths(paths: &[PathBuf]) -> Option<TerminalEvent> {
         .map(shell_quote)
         .collect();
 
-    (!words.is_empty()).then(|| TerminalEvent::Paste(words.join(" ")))
+    (!words.is_empty()).then(|| words.join(" "))
+}
+
+pub(crate) fn of_drop(paths: &[PathBuf]) -> Option<TerminalEvent> {
+    quoted(paths).map(|words| TerminalEvent::Paste(format!("{words} ")))
 }
 
 pub(crate) fn of_clipboard(item: &ClipboardItem) -> Option<TerminalEvent> {
@@ -23,7 +27,7 @@ pub(crate) fn of_clipboard(item: &ClipboardItem) -> Option<TerminalEvent> {
         ClipboardEntry::String(_) | ClipboardEntry::Image(_) => None,
     });
     if let Some(files) = files {
-        return of_paths(files);
+        return quoted(files).map(TerminalEvent::Paste);
     }
     let image = || {
         item.entries()
@@ -47,19 +51,19 @@ mod tests {
     }
 
     #[test]
-    fn paths_are_quoted_and_one_with_a_control_character_is_left_out() {
+    fn dropped_paths_are_quoted_and_end_with_a_space() {
         let cases: [(&[&str], _); 7] = [
-            (&["/tmp/a.png"], Some(paste("/tmp/a.png"))),
-            (&["/tmp/shot 1.png"], Some(paste("'/tmp/shot 1.png'"))),
-            (&["/tmp/it's.png"], Some(paste("'/tmp/it'\\''s.png'"))),
-            (&["/tmp/a", "/tmp/b c"], Some(paste("/tmp/a '/tmp/b c'"))),
-            (&["/tmp/a\nb", "/tmp/c"], Some(paste("/tmp/c"))),
+            (&["/tmp/a.png"], Some(paste("/tmp/a.png "))),
+            (&["/tmp/shot 1.png"], Some(paste("'/tmp/shot 1.png' "))),
+            (&["/tmp/it's.png"], Some(paste("'/tmp/it'\\''s.png' "))),
+            (&["/tmp/a", "/tmp/b c"], Some(paste("/tmp/a '/tmp/b c' "))),
+            (&["/tmp/a\nb", "/tmp/c"], Some(paste("/tmp/c "))),
             (&["/tmp/a\nb"], None),
             (&[], None),
         ];
         for (paths, expected) in cases {
             let dropped: Vec<PathBuf> = paths.iter().map(PathBuf::from).collect();
-            assert_eq!(of_paths(&dropped), expected, "{paths:?}");
+            assert_eq!(of_drop(&dropped), expected, "{paths:?}");
         }
     }
 
