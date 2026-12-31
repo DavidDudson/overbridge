@@ -29,7 +29,13 @@ impl State {
     /// A stub window and a test never read or write the real file.
     pub(crate) fn load(root: &Path, keep: bool) -> Self {
         let file = keep.then(|| root.join(".overbridge").join("gui-welcome.json"));
-        let due = file.as_deref().is_some_and(|file| !file.exists()) && !ob_config::has_repos(root);
+        let unseen = file.as_deref().filter(|file| !file.exists());
+        // an upgrader stays exempt after removing their last repo
+        let upgraded = unseen.is_some() && ob_config::has_repos(root);
+        if let Some(file) = unseen.filter(|_| upgraded) {
+            record(file);
+        }
+        let due = unseen.is_some() && !upgraded;
 
         Self {
             flow: WelcomeFlow::default(),
@@ -45,17 +51,7 @@ impl State {
         let Some(file) = &self.file else {
             return;
         };
-        // a new install has no meta folder yet
-        let saved = file
-            .parent()
-            .map_or(Ok(()), std::fs::create_dir_all)
-            .map_err(|error| error.to_string())
-            .and_then(|()| {
-                ob_fs::write_json(file, &Shown { shown: true }).map_err(|error| error.to_string())
-            });
-        if let Err(error) = saved {
-            log::warn!("welcome state not saved: {error}");
-        }
+        record(file);
     }
 }
 
@@ -75,6 +71,20 @@ pub(super) fn open_tab(shell: &mut Shell, window: &mut Window, cx: &mut Context<
 
 pub(super) fn opened(shell: &mut Shell) {
     shell.welcome.shown();
+}
+
+fn record(file: &Path) {
+    // a new install has no meta folder yet
+    let saved = file
+        .parent()
+        .map_or(Ok(()), std::fs::create_dir_all)
+        .map_err(|error| error.to_string())
+        .and_then(|()| {
+            ob_fs::write_json(file, &Shown { shown: true }).map_err(|error| error.to_string())
+        });
+    if let Err(error) = saved {
+        log::warn!("welcome state not saved: {error}");
+    }
 }
 
 pub(super) fn open(shell: &Shell) -> bool {
@@ -141,10 +151,15 @@ mod tests {
             State::load(fresh.path(), false).due,
         ];
         first.shown();
+        std::fs::remove_file(used.path().join("repos.toml")).expect("removes");
 
         assert_eq!(
-            (before, State::load(fresh.path(), true).due),
-            ([true, false, false], false)
+            (
+                before,
+                State::load(fresh.path(), true).due,
+                State::load(used.path(), true).due
+            ),
+            ([true, false, false], false, false)
         );
     }
 
