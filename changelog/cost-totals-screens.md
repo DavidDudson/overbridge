@@ -5,7 +5,7 @@ date = 2026-12-31
 
 [extra]
 group = "added"
-docs = "@/manual.md"
+docs = "docs/guides/gui.md"
 media = "demos/gui-cost-totals-eeea6189.mp4"
 +++
 
