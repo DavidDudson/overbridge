@@ -42,7 +42,11 @@ pub enum ChatCommand {
     },
     QuestionReply {
         request: String,
-        /// The chosen label by question text.
+        /// The chosen label, or the user's own words, by question text.
+        #[serde(default)]
         answers: BTreeMap<String, String>,
+        /// One reply in words instead of an answer to each question.
+        #[serde(default)]
+        response: Option<String>,
     },
 }

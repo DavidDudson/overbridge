@@ -90,18 +90,26 @@
           "type": "string"
         },
         "answers": {
-          "description": "The chosen label by question text.",
+          "description": "The chosen label, or the user's own words, by question text.",
           "type": "object",
           "additionalProperties": {
             "type": "string"
-          }
+          },
+          "default": {}
+        },
+        "response": {
+          "description": "One reply in words instead of an answer to each question.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
         }
       },
       "additionalProperties": false,
       "required": [
         "type",
-        "request",
-        "answers"
+        "request"
       ]
     }
   ],

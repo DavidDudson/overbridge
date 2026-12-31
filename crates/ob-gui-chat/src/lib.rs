@@ -3,6 +3,7 @@
 mod cards;
 mod cards_pane;
 mod composer;
+mod form;
 mod markdown;
 mod pane;
 mod prompts;
@@ -14,6 +15,7 @@ mod transcript;
 pub use cards::{Card, Edit, State, ToolCall, card, card_lines};
 pub use cards_pane::{CardsPane, HunkTarget};
 pub use composer::{Composer, ComposerView, Intent};
+pub use form::{Form, LEFT_TO_CLAUDE};
 pub use ob_chat::{ChatEvent, ChatSection};
 pub use pane::ChatPane;
 pub use prompts::{Answer, Choice, Pending, Prompt, Question, Reply};

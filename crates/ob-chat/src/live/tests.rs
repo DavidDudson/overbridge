@@ -119,11 +119,27 @@ fn a_question_reply_adds_the_answers_to_the_input() {
     let command = ChatCommand::QuestionReply {
         request: "r1".to_owned(),
         answers: [("Which?".to_owned(), "A".to_owned())].into(),
+        response: None,
     };
 
     assert_eq!(
         written(&mut stream, command)["response"]["response"]["updatedInput"],
         json!({"questions":[{"question":"Which?"}],"answers":{"Which?":"A"}})
+    );
+}
+
+#[test]
+fn a_reply_in_words_is_sent_as_the_response() {
+    let mut stream = asked("AskUserQuestion", &json!({"questions":[]}));
+    let command = ChatCommand::QuestionReply {
+        request: "r1".to_owned(),
+        answers: BTreeMap::new(),
+        response: Some("neither".to_owned()),
+    };
+
+    assert_eq!(
+        written(&mut stream, command)["response"]["response"]["updatedInput"],
+        json!({"questions":[],"answers":{},"response":"neither"})
     );
 }
 

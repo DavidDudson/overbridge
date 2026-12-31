@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use serde_json::Value;
 
 use crate::cards::{ToolCall, field, summary_of};
@@ -7,6 +9,23 @@ pub struct Choice {
     pub label: String,
     /// Empty when the agent gave none.
     pub description: String,
+}
+
+const SUGGESTED: &str = "(Recommended)";
+
+impl Choice {
+    /// The label without the agent's mark of the one it suggests.
+    #[must_use]
+    pub fn name(&self) -> &str {
+        self.label
+            .strip_suffix(SUGGESTED)
+            .map_or(self.label.as_str(), str::trim_end)
+    }
+
+    #[must_use]
+    pub fn suggested(&self) -> bool {
+        self.label.ends_with(SUGGESTED)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -26,7 +45,7 @@ pub enum Prompt {
         target: String,
         denial: Option<String>,
     },
-    /// Asked in order.
+    /// Answered together.
     Questions(Vec<Question>),
     Plan(String),
 }
@@ -41,8 +60,10 @@ pub struct Pending {
 pub enum Answer {
     Allow,
     Deny,
-    /// Per question, the picked option indexes, ascending.
-    Picked(Vec<Vec<usize>>),
+    /// By question text.
+    Answered(BTreeMap<String, String>),
+    /// One reply in words instead of an answer to each question.
+    Replied(String),
     Approve,
     Reject,
 }
