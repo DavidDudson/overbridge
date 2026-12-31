@@ -44,9 +44,19 @@ fn is_off(entry: &Value) -> bool {
     entry.get("off").and_then(Value::as_bool).unwrap_or(false)
 }
 
-/// `buttons` as `layout` orders them, the off ones kept in their place.
+/// `buttons` as `layout` orders them, the off ones kept in their place. A layout that turns none of them on gives
+/// no order, as config resolution reads it.
 fn ordered<'a>(buttons: &'a [ConfigButton], layout: &[Value]) -> Vec<&'a ConfigButton> {
     let mut found: Vec<&ConfigButton> = buttons.iter().collect();
+    let places = layout.iter().any(|entry| {
+        !is_off(entry)
+            && buttons
+                .iter()
+                .any(|button| id_of(entry) == Some(button.id.as_str()))
+    });
+    if !places {
+        return found;
+    }
     found.sort_by_key(|button| {
         layout
             .iter()
@@ -114,14 +124,44 @@ pub(crate) enum Change {
     Right,
 }
 
-/// The layout after `change` to `id`, and whether it says no more than the configured list does. A move swaps with
-/// the next button on the same side, so it always shows. Entries naming another scope's buttons are kept.
+/// The layout that draws `order` with `off` turned off: only the off ones while the order is the configured one, so
+/// another repo's own buttons keep their places. Entries naming another scope's buttons are kept.
+fn written(
+    buttons: &[ConfigButton],
+    order: &[&ConfigButton],
+    layout: &[Value],
+    off: impl Fn(&str) -> bool,
+) -> Vec<Value> {
+    let moved = order
+        .iter()
+        .zip(buttons)
+        .any(|(held, configured)| held.id != configured.id);
+    let others = layout
+        .iter()
+        .filter(|entry| id_of(entry).is_none_or(|id| buttons.iter().all(|button| button.id != id)));
+
+    order
+        .iter()
+        .filter_map(|button| {
+            if off(&button.id) {
+                Some(json!({ "id": button.id, "off": true }))
+            } else {
+                moved.then(|| json!({ "id": button.id }))
+            }
+        })
+        .chain(others.cloned())
+        .collect()
+}
+
+/// The layout to save after `change` to `id`, none when it draws what `inherited` already does. A move swaps with the
+/// next button on the same side, so it always shows.
 pub(crate) fn changed(
     buttons: &[ConfigButton],
     layout: &[Value],
+    inherited: &[Value],
     id: &str,
     change: Change,
-) -> (Vec<Value>, bool) {
+) -> Option<Vec<Value>> {
     let mut order = ordered(buttons, layout);
 
     if let Some(at) = order.iter().position(|button| button.id == id) {
@@ -138,29 +178,14 @@ pub(crate) fn changed(
         }
     }
 
-    let off = |button: &str| {
+    let next = written(buttons, &order, layout, |button| {
         turned_off(layout, button) != (matches!(change, Change::Toggle) && button == id)
-    };
-    let others: Vec<&Value> = layout
-        .iter()
-        .filter(|entry| id_of(entry).is_none_or(|id| buttons.iter().all(|button| button.id != id)))
-        .collect();
-    let natural = others.is_empty()
-        && order.iter().zip(buttons).all(|(held, configured)| held.id == configured.id)
-        && buttons.iter().all(|button| !off(&button.id));
-    let next = order
-        .iter()
-        .map(|button| {
-            if off(&button.id) {
-                json!({ "id": button.id, "off": true })
-            } else {
-                json!({ "id": button.id })
-            }
-        })
-        .chain(others.into_iter().cloned())
-        .collect();
+    });
+    let kept = written(buttons, &ordered(buttons, inherited), inherited, |button| {
+        turned_off(inherited, button)
+    });
 
-    (next, natural)
+    (next != kept).then_some(next)
 }
 
 #[cfg(test)]
@@ -186,35 +211,53 @@ mod tests {
     }
 
     #[rstest]
-    #[case::past_the_other_side("c", Change::Left, json!([{"id":"c"},{"id":"b"},{"id":"a"}]))]
-    #[case::off("a", Change::Toggle, json!([{"id":"a","off":true},{"id":"b"},{"id":"c"}]))]
-    #[case::no_neighbour("b", Change::Right, json!([{"id":"a"},{"id":"b"},{"id":"c"}]))]
-    fn an_edit_writes_every_id_in_order(
+    #[case::past_the_other_side("c", Change::Left, Some(json!([{"id":"c"},{"id":"b"},{"id":"a"}])))]
+    #[case::off_says_only_that("a", Change::Toggle, Some(json!([{"id":"a","off":true}])))]
+    #[case::no_neighbour("b", Change::Right, None)]
+    fn an_edit_writes_what_it_changes(
         #[case] id: &str,
         #[case] change: Change,
-        #[case] want: Value,
+        #[case] want: Option<Value>,
     ) {
-        let (next, _) = changed(&three(), &[], id, change);
+        let next = changed(&three(), &[], &[], id, change);
 
-        assert_eq!(Value::from(next), want);
+        assert_eq!(next.map(Value::from), want);
     }
 
-    #[test]
-    fn turning_a_button_back_on_says_nothing_again() {
-        let off = [json!({"id": "a", "off": true})];
+    #[rstest]
+    #[case::back_on(json!([{"id":"a","off":true}]), json!([]), "a", Change::Toggle)]
+    #[case::moved_back(json!([{"id":"c"},{"id":"b"},{"id":"a"}]), json!([]), "c", Change::Right)]
+    #[case::back_to_the_inherited(
+        json!([{"id":"a","off":true},{"id":"b","off":true}]),
+        json!([{"id":"a","off":true}]),
+        "b",
+        Change::Toggle
+    )]
+    fn undoing_an_edit_saves_nothing(
+        #[case] layout: Value,
+        #[case] inherited: Value,
+        #[case] id: &str,
+        #[case] change: Change,
+    ) {
+        let entries = |value: Value| value.as_array().cloned().unwrap_or_default();
 
-        let (_, natural) = changed(&three(), &off, "a", Change::Toggle);
+        let next = changed(&three(), &entries(layout), &entries(inherited), id, change);
 
-        assert!(natural);
+        assert_eq!(next, None);
     }
 
     #[test]
     fn an_entry_for_another_repos_button_is_kept() {
         let layout = [json!({"id": "elsewhere", "off": true})];
 
-        let (next, natural) = changed(&three(), &layout, "a", Change::Toggle);
+        let next = changed(&three(), &layout, &[], "a", Change::Toggle);
 
-        assert_eq!(next.last(), Some(&json!({"id": "elsewhere", "off": true})));
-        assert!(!natural);
+        assert_eq!(
+            next,
+            Some(vec![
+                json!({"id": "a", "off": true}),
+                json!({"id": "elsewhere", "off": true})
+            ])
+        );
     }
 }

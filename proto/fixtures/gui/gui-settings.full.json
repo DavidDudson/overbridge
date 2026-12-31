@@ -81,6 +81,12 @@
           "status": true,
           "left": false
         }
+      ],
+      "ownerLayout": [
+        {
+          "id": "logs",
+          "off": true
+        }
       ]
     },
     {
@@ -99,6 +105,12 @@
           "kind": "run",
           "status": false,
           "left": false
+        }
+      ],
+      "ownerLayout": [
+        {
+          "id": "logs",
+          "off": true
         }
       ]
     }

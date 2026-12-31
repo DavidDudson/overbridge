@@ -97,6 +97,8 @@ pub struct ButtonLists {
     pub defaults: Vec<ButtonEntry>,
     pub owners: BTreeMap<String, Vec<ButtonEntry>>,
     pub repos: BTreeMap<String, Vec<ButtonEntry>>,
+    /// Each owner's `button-layout`.
+    pub layouts: BTreeMap<String, Value>,
 }
 
 fn button_entry(button: &Value) -> Option<ButtonEntry> {
@@ -143,6 +145,11 @@ fn button_lists(layers: &RootLayers) -> ButtonLists {
         owners: named([&Map::new(), &layers.owners]),
         // a later table wins a name, as `config.yml`'s `repos` does over the app file's
         repos: named([&layers.app_repos, &layers.repos]),
+        layouts: layers
+            .owners
+            .iter()
+            .filter_map(|(owner, layer)| Some((owner.clone(), layer.get("button-layout")?.clone())))
+            .collect(),
     }
 }
 

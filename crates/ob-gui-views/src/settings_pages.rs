@@ -1,9 +1,9 @@
 //! The Settings screen's pages: which keys each shows and with which control. A new row is a data entry; a page with
 //! no rows points at `config.yml`.
 
-/// The left nav's groups, in order.
 use crate::settings_buttons::BUTTON_LAYOUT;
 
+/// The left nav's groups, in order.
 pub const SETTINGS_GROUPS: [&str; 3] = ["How work gets done", "Checks and safety", "The app"];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

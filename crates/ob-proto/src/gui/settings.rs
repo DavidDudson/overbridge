@@ -56,6 +56,16 @@ pub struct ButtonList {
     pub repo: Option<String>,
     /// As configured, before `button-layout`.
     pub buttons: Vec<ConfigButton>,
+    /// The `button-layout` of the repo's owner, which it takes in place of the one for all repos.
+    #[serde(default, rename = "ownerLayout", skip_serializing_if = "Option::is_none")]
+    pub owner_layout: Option<Vec<ButtonPlace>>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct ButtonPlace {
+    pub id: String,
+    #[serde(default)]
+    pub off: bool,
 }
 
 wire_enum! {

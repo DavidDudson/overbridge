@@ -3,7 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use ob_proto::gui::{
-    ButtonList, ConfigButton, ConfigButtonKind, ConfigSetting, ConfigSettings, ConfigSource,
+    ButtonList, ButtonPlace, ConfigButton, ConfigButtonKind, ConfigSetting, ConfigSettings, ConfigSource,
     RegisteredRepo, RepoConfig, RepoOnGithub,
 };
 use serde::Deserialize;
@@ -33,6 +33,8 @@ pub struct ButtonsIn {
     pub defaults: Vec<ButtonIn>,
     pub owners: BTreeMap<String, Vec<ButtonIn>>,
     pub repos: BTreeMap<String, Vec<ButtonIn>>,
+    /// Each owner's `button-layout`.
+    pub layouts: BTreeMap<String, Vec<ButtonPlace>>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -120,8 +122,13 @@ fn registered(input: &Input, name: &str, slug: Option<&String>) -> RegisteredRep
     }
 }
 
-fn button_list(repo: Option<&str>, buttons: &[ButtonIn]) -> ButtonList {
+fn button_list(
+    repo: Option<&str>,
+    buttons: &[ButtonIn],
+    owner_layout: Option<&Vec<ButtonPlace>>,
+) -> ButtonList {
     ButtonList {
+        owner_layout: owner_layout.cloned(),
         repo: repo.map(str::to_owned),
         buttons: buttons
             .iter()
@@ -152,10 +159,17 @@ fn button_lists(input: &Input) -> Vec<ButtonList> {
                 .map(|(_, buttons)| buttons)
         });
 
-        button_list(Some(name), buttons.unwrap_or(&held.defaults))
+        let layout = owner.as_deref().and_then(|owner| {
+            held.layouts
+                .iter()
+                .find(|(login, _)| login.to_lowercase() == owner)
+                .map(|(_, layout)| layout)
+        });
+
+        button_list(Some(name), buttons.unwrap_or(&held.defaults), layout)
     };
 
-    std::iter::once(button_list(None, &held.defaults))
+    std::iter::once(button_list(None, &held.defaults, None))
         .chain(
             input
                 .registry

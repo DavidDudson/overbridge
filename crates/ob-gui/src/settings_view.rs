@@ -418,7 +418,8 @@ fn source(row: &SettingRow, repo: Option<&str>, theme: &Theme, on_act: &OnAct) -
     let key = row.setting.key;
     let line = div().flex().items_center().gap(space_px(space::S8));
     let said = |text: SharedString| ink(theme, text::CAPTION, Token::InkMuted).child(text);
-    let global = || match row.replaces.as_deref() {
+    let listed = row.setting.control != Control::Buttons;
+    let global = || match row.replaces.as_deref().filter(|_| listed) {
         None | Some("") => "Set for this repo".into(),
         Some(value) => format!("Global is {value}").into(),
     };
@@ -478,7 +479,11 @@ fn different(row: &SettingRow, theme: &Theme, on_act: &OnAct) -> Option<Div> {
             .children(row.differs.iter().enumerate().map(|(at, other)| {
                 button(
                     SharedString::from(format!("settings-differs-{key}-{at}")),
-                    format!("{}: {}", plain(&other.repo), other.value),
+                    if row.setting.control == Control::Buttons {
+                        plain(&other.repo)
+                    } else {
+                        format!("{}: {}", plain(&other.repo), other.value)
+                    },
                     theme,
                     (SETTINGS_SCOPE, Act::Scope(Some(other.repo.clone()))),
                     on_act,

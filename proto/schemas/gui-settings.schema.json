@@ -9,6 +9,16 @@
           },
           "type": "array"
         },
+        "ownerLayout": {
+          "description": "The `button-layout` of the repo's owner, which it takes in place of the one for all repos.",
+          "items": {
+            "$ref": "#/$defs/ButtonPlace"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
         "repo": {
           "description": "None is the list every repo takes.",
           "type": [
@@ -19,6 +29,21 @@
       },
       "required": [
         "buttons"
+      ],
+      "type": "object"
+    },
+    "ButtonPlace": {
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "off": {
+          "default": false,
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id"
       ],
       "type": "object"
     },

@@ -32,6 +32,7 @@
     }
   ],
   "buttons": {
+    "layouts": { "Acme": [{ "id": "logs", "off": true }] },
     "defaults": [
       { "id": "docs", "label": "Docs", "kind": "url", "status": true },
       { "id": "logs", "label": "Logs", "kind": "run", "status": false }

@@ -88,6 +88,7 @@
   "ButtonList": ["buttons"],
   "ConfigButton": ["id", "label", "kind"],
   "ConfigButtonKind": [],
+  "ButtonPlace": ["id"],
   "ConfigSettings": ["file", "settings", "repos"],
   "RepoConfig": ["name", "settings"],
   "RegisteredRepo": ["name", "github", "shell", "ownShell", "workspaces"],
