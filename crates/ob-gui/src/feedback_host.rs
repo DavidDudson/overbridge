@@ -133,7 +133,13 @@ fn press(shell: &mut Shell, ws: &str, id: &str, cx: &mut Context<'_, Shell>) {
 }
 
 /// Posts the person's decision; the panel reads again when the findings change.
-pub(super) fn decide(shell: &mut Shell, ws: &str, id: &str, offer: Decide, cx: &mut Context<'_, Shell>) {
+pub(super) fn decide(
+    shell: &mut Shell,
+    ws: &str,
+    id: &str,
+    offer: Decide,
+    cx: &mut Context<'_, Shell>,
+) {
     // two sends for one finding could land out of press order
     if let Some(next) = shell
         .feedback

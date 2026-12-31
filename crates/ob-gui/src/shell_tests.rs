@@ -6,9 +6,9 @@ use pretty_assertions::assert_eq;
 
 use super::popout_host::{self, Panel};
 use super::*;
-use crate::feedback_panel::Decide;
 use crate::agent_picker;
 use crate::agent_picker_view::PickerPress;
+use crate::feedback_panel::Decide;
 use crate::matches_panel::LevelsPress;
 use crate::pr_header_view::Press;
 use crate::review_diff::ReadDiffs;
