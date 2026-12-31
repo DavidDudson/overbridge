@@ -84,6 +84,7 @@ mcp__overbridge__item_reopen [workspace]        overbridge item reopen
 mcp__overbridge__config_get [any]               overbridge config get
 mcp__overbridge__config_show [any]              overbridge config show
 mcp__overbridge__config_check [any]             overbridge config check
+mcp__overbridge__providers_ls [any]             overbridge providers ls
 mcp__overbridge__review_plan [workspace]        overbridge review plan
 mcp__overbridge__review_aggregate [workspace]   overbridge review aggregate
 mcp__overbridge__review_status [workspace]      overbridge review status

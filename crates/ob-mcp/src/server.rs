@@ -1,3 +1,4 @@
+use std::collections::BTreeSet;
 use std::fmt;
 use std::sync::atomic::AtomicBool;
 
@@ -253,12 +254,26 @@ pub struct Server {
     table: Table,
     exec: Box<dyn Exec>,
     spill: Box<dyn Spill>,
+    withheld: Withheld,
 }
+
+/// The tools to leave out of a workspace's listing, read on each `tools/list`. A call is still served.
+pub type Withheld = fn() -> BTreeSet<&'static str>;
 
 impl Server {
     #[must_use]
     pub fn new(table: Table, exec: Box<dyn Exec>, spill: Box<dyn Spill>) -> Self {
-        Self { table, exec, spill }
+        Self {
+            table,
+            exec,
+            spill,
+            withheld: BTreeSet::new,
+        }
+    }
+
+    #[must_use]
+    pub fn withholding(self, withheld: Withheld) -> Self {
+        Self { withheld, ..self }
     }
 
     pub fn tools_for(&self, who: Who) -> impl Iterator<Item = &Spec> {
@@ -390,8 +405,13 @@ impl Server {
             }
             Some("ping") => reply(id, "result", Json::Obj(Vec::new())),
             Some("tools/list") => {
+                let withheld = match who {
+                    Who::Workspace => (self.withheld)(),
+                    Who::Orchestrator => BTreeSet::new(),
+                };
                 let tools = self
                     .tools_for(who)
+                    .filter(|spec| !withheld.contains(spec.tool.as_str()))
                     .map(|string| definition(&self.table, string))
                     .collect();
 

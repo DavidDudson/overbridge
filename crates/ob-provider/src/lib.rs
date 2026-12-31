@@ -2,8 +2,10 @@
 //! `ob`, `obd` and `ob-hook` each build their own list, in the order output must follow.
 
 mod activate;
+mod offer;
 
 pub use activate::{Activation, Evidence, Overrides, Source, activate};
+pub use offer::{disabled_skills, withheld_tools};
 
 use ob_section::SectionInfo;
 use serde::Serialize;
@@ -41,10 +43,18 @@ pub enum Marker {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub struct Facts {
     pub programs: &'static [&'static str],
+    /// MCP tools that are of no use without the provider.
+    pub tools: &'static [&'static str],
+    /// Plugin skills that are of no use without the provider.
+    pub skills: &'static [&'static str],
 }
 
 impl Facts {
-    pub const NONE: Self = Self { programs: &[] };
+    pub const NONE: Self = Self {
+        programs: &[],
+        tools: &[],
+        skills: &[],
+    };
 }
 
 #[derive(Debug, Clone, Copy, Serialize)]

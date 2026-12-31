@@ -8,5 +8,8 @@ pub const PROVIDER: Provider = Provider {
     detect: &[Marker::File("Cargo.toml")],
     requires: &[],
     section: None,
-    facts: Facts::NONE,
+    facts: Facts {
+        skills: &["persona-rust-best-practice"],
+        ..Facts::NONE
+    },
 };

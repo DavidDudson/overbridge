@@ -1721,6 +1721,28 @@
             }
           },
           {
+            "name": "providers_ls",
+            "description": "Which providers a checkout uses (languages, CI, reviewers, trackers), whether each is active and why.",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "path": {
+                  "type": "string",
+                  "description": "Checkout folder; default the current one [string]"
+                },
+                "json": {
+                  "type": "boolean",
+                  "description": "Accepted and ignored: this tool always answers in JSON"
+                }
+              },
+              "required": [],
+              "additionalProperties": false
+            },
+            "annotations": {
+              "readOnlyHint": true
+            }
+          },
+          {
             "name": "review_plan",
             "description": "mob-review's scope as JSON: writes diff.patch and files.txt, says whose code it is, picks the panel.",
             "inputSchema": {

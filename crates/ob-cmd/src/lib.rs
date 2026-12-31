@@ -43,6 +43,12 @@ pub trait Server: Sync {
     fn get(&self, _path: &str) -> Option<(u16, String)> {
         None
     }
+
+    /// The plugin skills the checkout at `dir` turns off, each with the provider that is off. Read from the
+    /// binary's own providers, not the server.
+    fn disabled_skills(&self, _dir: &Path) -> Vec<(&'static str, &'static str)> {
+        Vec::new()
+    }
 }
 
 /// No server: every ask goes unanswered.

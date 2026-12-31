@@ -20,6 +20,8 @@ Free text, all optional: a repo (`owner/name`, default: this worktree's), a work
 
 ## 1. Collect
 
+First run `mcp__overbridge__providers_ls {}`. When `github-actions` is not active, say this skill audits GitHub Actions runs only, and stop.
+
 Put every file in the scratchpad. Sample finished pull request runs:
 
 ```sh
