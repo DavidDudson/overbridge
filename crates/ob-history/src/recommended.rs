@@ -347,22 +347,24 @@ mod tests {
     #[test]
     fn each_window_counts_only_the_asks_since_its_start() {
         let meta = tempfile::tempdir().unwrap();
-        let asked = |id: &str, at: u64| {
-            json!({ "event": "asked", "id": id, "at": at, "questions": [asked("H", "")] })
-        };
-        let answered = |id: &str| {
-            json!({ "event": "answered", "id": id, "answers": [{ "answer": "B" }] })
-        };
-        let lines = [asked("a", 1000), answered("a"), asked("b", 5000), answered("b")]
-            .map(|row| row.to_string())
-            .join("\n");
+        let asked = |id: &str, at: u64| json!({ "event": "asked", "id": id, "at": at, "questions": [asked("H", "")] });
+        let answered =
+            |id: &str| json!({ "event": "answered", "id": id, "answers": [{ "answer": "B" }] });
+        let lines = [
+            asked("a", 1000),
+            answered("a"),
+            asked("b", 5000),
+            answered("b"),
+        ]
+        .map(|row| row.to_string())
+        .join("\n");
 
         std::fs::create_dir(meta.path().join("asks")).unwrap();
         std::fs::write(meta.path().join("asks/ws.jsonl"), lines).unwrap();
 
         let logs = store::Files(meta.path());
-        let counted = windows(meta.path(), &logs, [3000.0, 0.0])
-            .map(|report| report.total.counted());
+        let counted =
+            windows(meta.path(), &logs, [3000.0, 0.0]).map(|report| report.total.counted());
 
         assert_eq!(counted, [1, 2]);
     }
