@@ -70,6 +70,13 @@ impl Fields {
         }
     }
 
+    #[cfg(test)]
+    pub(super) fn text(&self, question: usize, cx: &gpui::App) -> Option<String> {
+        self.own
+            .get(question)
+            .map(|field| field.read(cx).value().to_string())
+    }
+
     /// A pick replaces a pick-one question's own words, so the field follows the form.
     pub(super) fn show(&self, form: &Form, window: &mut Window, cx: &mut Context<'_, Shell>) {
         for (question, state) in self.own.iter().enumerate() {

@@ -2590,6 +2590,13 @@ fn three_questions_are_drawn_with_previews_and_answered_together(cx: &mut TestAp
     cx.simulate_keystrokes("1");
     shell.update(cx, |shell, _| shell.overlay = Overlay::None);
     cx.simulate_keystrokes("2");
+    shell.update(cx, |shell, cx| {
+        shell.sdk.write("ws1", 1, "mine");
+        cx.notify();
+    });
+    cx.run_until_parked();
+    let field = |shell: &Shell, cx: &App| shell.sdk.own_field("ws1", 1, cx);
+    let typed = shell.read_with(cx, field);
     for option in ["sdk-ask-option-1-0", "sdk-ask-option-2-0"] {
         let at = cx.debug_bounds(option).expect("drawn").center();
         cx.simulate_click(at, gpui::Modifiers::default());
@@ -2599,6 +2606,7 @@ fn three_questions_are_drawn_with_previews_and_answered_together(cx: &mut TestAp
     let picked = [("One?", "b"), ("Two?", "c"), ("Three?", "d")];
 
     assert_eq!((previewed, picture_only), (true, false));
+    assert_eq!(typed.as_deref(), Some("mine"));
     assert_eq!(
         answers,
         Some(

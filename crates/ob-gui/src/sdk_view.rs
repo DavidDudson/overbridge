@@ -78,6 +78,18 @@ pub(super) struct SdkViews {
 }
 
 impl SdkViews {
+    #[cfg(test)]
+    pub(super) fn write(&mut self, ws: &str, question: usize, text: &str) {
+        if let Some(pane) = self.panes.get_mut(ws) {
+            pane.ask.write(question, text);
+        }
+    }
+
+    #[cfg(test)]
+    pub(super) fn own_field(&self, ws: &str, question: usize, cx: &gpui::App) -> Option<String> {
+        self.panes.get(ws)?.fields.as_ref()?.text(question, cx)
+    }
+
     pub(super) fn new(offered: bool, chosen: BTreeSet<String>) -> Self {
         Self {
             offered,
