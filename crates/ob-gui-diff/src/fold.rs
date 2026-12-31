@@ -163,10 +163,7 @@ struct Spot<'a> {
     at: usize,
     kind: LineKind,
     noisy: bool,
-    attribute: bool,
-    /// A blank line or closing brace: what stands above it is not the next item's.
-    /// A blank line or closing brace: what stands above it is not the next item's.
-    boundary: bool,
+    text: &'a str,
     shown: &'a mut bool,
 }
 
@@ -181,20 +178,60 @@ impl Spot<'_> {
     }
 }
 
-/// Whether `spots`, the lines of the item at `span`, hold a change to read. A removed attribute or decorator
-/// right above what is left of the item was its own.
-fn touched(spots: &[Spot<'_>], span: &RangeInclusive<usize>) -> bool {
+fn indent(text: &str) -> usize {
+    text.len().saturating_sub(text.trim_start().len())
+}
+
+/// A removed attribute or decorator right above what is left of the item at `span` was its own. A blank line or
+/// closing brace outside its brackets ends it.
+fn lost_attribute(spots: &[Spot<'_>], span: &RangeInclusive<usize>) -> bool {
     let above = spots
         .iter()
         .take_while(|spot| spot.at == *span.start() && spot.kind == LineKind::Removed)
         .count();
-    let dropped = spots
+    spots
         .iter()
         .take(above)
         .rev()
-        .take_while(|spot| !spot.boundary)
-        .any(|spot| spot.attribute && !spot.noisy);
-    dropped
+        .scan(0_isize, |open, spot| {
+            let outside = *open <= 0;
+            for bracket in spot.text.chars() {
+                match bracket {
+                    ')' | ']' | '}' => *open = open.saturating_add(1),
+                    '(' | '[' | '{' => *open = open.saturating_sub(1),
+                    _ => {}
+                }
+            }
+            Some((outside, spot))
+        })
+        .take_while(|(outside, spot)| !(*outside && matches!(spot.text.trim(), "" | "}")))
+        .any(|(_, spot)| {
+            let text = spot.text.trim_start();
+            !spot.noisy && (text.starts_with("#[") || text.starts_with('@'))
+        })
+}
+
+/// What was removed right below the item was its end when it sat deeper than the item's header line.
+fn lost_tail(after: &[Spot<'_>], end: usize, header: usize) -> bool {
+    after
+        .iter()
+        .take_while(|spot| spot.at == end.saturating_add(1) && spot.kind == LineKind::Removed)
+        .find(|spot| !spot.text.trim().is_empty())
+        .is_some_and(|spot| !spot.noisy && indent(spot.text) > header)
+}
+
+/// Whether the item at `span` holds a change to read. `spots` are its lines and `after` what follows them.
+fn touched(
+    spots: &[Spot<'_>],
+    after: &[Spot<'_>],
+    span: &RangeInclusive<usize>,
+    header: usize,
+) -> bool {
+    let tail = spots
+        .iter()
+        .find(|spot| spot.at == header && spot.kind != LineKind::Removed)
+        .is_some_and(|spot| lost_tail(after, *span.end(), indent(spot.text)));
+    tail || lost_attribute(spots, span)
         || spots
             .iter()
             .any(|spot| spot.inside(span) && spot.changed() && !spot.noisy)
@@ -229,9 +266,7 @@ pub(crate) fn fold(
             at,
             kind: text.kind,
             noisy,
-            attribute: text.text.trim_start().starts_with("#[")
-                || text.text.trim_start().starts_with('@'),
-            boundary: matches!(text.text.trim(), "" | "}"),
+            text: &text.text,
             shown,
         })
         .collect();
@@ -248,14 +283,17 @@ pub(crate) fn fold(
             continue;
         }
         let run = within(&spots, &span);
-        let Some(inside) = spots.get_mut(run) else {
+        let Some((head, after)) = spots.split_at_mut_checked(run.end) else {
+            continue;
+        };
+        let Some(inside) = head.get_mut(run) else {
             continue;
         };
         let header = line(item.header);
         if item.container {
             let named = match signatures {
                 Signatures::On => true,
-                Signatures::Changed => touched(inside, &span),
+                Signatures::Changed => touched(inside, after, &span, header),
                 Signatures::Off => false,
             };
             for spot in inside.iter_mut().filter(|spot| !spot.changed()) {
@@ -264,7 +302,7 @@ pub(crate) fn fold(
             continue;
         }
         folded_to = *span.end();
-        let read = touched(inside, &span);
+        let read = touched(inside, after, &span, header);
         let long = span.end().saturating_sub(*span.start()) >= ITEM_LIMIT;
         let named = match signatures {
             Signatures::On => true,
@@ -403,12 +441,33 @@ mod tests {
         let cases = [
             ("-#[must_use]\n", 3, "G3 4 - 5 6 7 8 G4"),
             ("-#[cfg_attr(\n-    test\n-)]\n", 5, "G3 4 - - - 5 6 7 8 G4"),
+            (
+                "-#[cfg_attr(\n-    test,\n-\n-    must_use\n-)]\n",
+                7,
+                "G3 4 - - - - - 5 6 7 8 G4",
+            ),
             ("-}\n", 3, "G3 4 - G8"),
         ];
         for (removed, old, want) in cases {
             let diff = format!("@@ -4,{old} +4,2 @@\n l4\n{removed} l5\n");
 
             let state = focused(&diff, source(12, &[(1, 3), (5, 8)]), &[None]);
+
+            assert_eq!(drawn(&state), want, "{removed}");
+        }
+    }
+
+    #[test]
+    fn a_removal_below_an_item_is_its_own_only_when_indented_under_its_header() {
+        let cases = [("  gone", "G4 5 6 7 - 8 G4"), ("gone", "G7 - 8 G4")];
+        for (removed, want) in cases {
+            let diff = format!("@@ -7,2 +7,1 @@\n   l7\n-{removed}\n");
+            let mut note = source(12, &[(5, 7)]);
+            for line in note.lines.iter_mut().skip(5).take(2) {
+                line.insert_str(0, "  ");
+            }
+
+            let state = focused(&diff, note, &[None]);
 
             assert_eq!(drawn(&state), want, "{removed}");
         }
