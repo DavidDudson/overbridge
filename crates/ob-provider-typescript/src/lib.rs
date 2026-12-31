@@ -185,6 +185,8 @@ pub const PROVIDER: Provider = Provider {
                 delegates: &[],
             }],
             task_runners: &["turbo"],
+            spec_runners: &["vitest", "jest", "bun test"],
+            whole_by_default: &["tsc", "vitest", "jest", "oxlint", "knip"],
             ..ToolFacts::NONE
         },
         ..Facts::NONE

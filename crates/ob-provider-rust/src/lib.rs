@@ -56,6 +56,7 @@ pub const PROVIDER: Provider = Provider {
                 ],
                 delegates: &["xtask"],
             }],
+            whole_by_default: &["cargo"],
             ..ToolFacts::NONE
         },
         ..Facts::NONE

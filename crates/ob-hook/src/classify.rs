@@ -6,6 +6,7 @@ use ob_shellview::js::{self, group, is_match, trim};
 use ob_shellview::running_segment;
 use regress::Regex;
 
+use crate::providers::PROVIDERS;
 use crate::util::cut;
 
 const PASSIVE: &[&str] = &[
@@ -30,8 +31,8 @@ const SUBCOMMAND_PROGRAMS: &[&str] = &[
     "overbridge",
     "tmux",
 ];
-const TASK_RUNNERS: &[&str] = &["just", "make", "task", "nx", "turbo", "mise"];
-const PACKAGE_MANAGERS: &[&str] = &["bun", "npm", "pnpm", "yarn"];
+/// Task runners no provider owns.
+const TASK_RUNNERS: &[&str] = &["just", "make", "task", "mise"];
 const VALUE_FLAGS: &[&str] = &[
     "-C",
     "-f",
@@ -95,6 +96,10 @@ static TASK_STOP: LazyLock<Regex> = LazyLock::new(|| js::re(r#"[='"$]"#, ""));
 
 fn is_assignment(word: &str) -> bool {
     is_match(&ASSIGNMENT, word)
+}
+
+fn runs_tasks(program: &str) -> bool {
+    TASK_RUNNERS.contains(&program) || PROVIDERS.vocabulary().runs_named_tasks(program)
 }
 
 fn classify_command(command: &str) -> &'static str {
@@ -174,12 +179,12 @@ pub(crate) fn command_group(command: &str) -> String {
         .collect();
     let at = words
         .iter()
-        .position(|word| TASK_RUNNERS.contains(word) || PACKAGE_MANAGERS.contains(word));
+        .position(|word| runs_tasks(word) || PROVIDERS.vocabulary().is_package_manager(word));
 
     if let Some(at) = at {
         let rest = runner_args(words.get(at.saturating_add(1)..).unwrap_or_default());
         let runner = words.get(at).copied().unwrap_or("");
-        let task = if PACKAGE_MANAGERS.contains(&runner)
+        let task = if PROVIDERS.vocabulary().is_package_manager(runner)
             && rest.first().is_some_and(|word| EXEC_WORDS.contains(word))
         {
             rest.get(1)
@@ -229,7 +234,7 @@ pub(crate) fn bash_label(command: &str) -> String {
         return String::new();
     }
 
-    if TASK_RUNNERS.contains(&program.as_str()) || PACKAGE_MANAGERS.contains(&program.as_str()) {
+    if runs_tasks(&program) || PROVIDERS.vocabulary().is_package_manager(&program) {
         let task = command_group(&running);
 
         return if is_match(&SUBCOMMAND, &task) && task != program {

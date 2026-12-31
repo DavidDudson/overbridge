@@ -17,7 +17,8 @@ const CARGO_VALUE_FLAGS: [&str; 6] = [
     "-C",
 ];
 /// Programs whose plain arguments name spec files.
-const SPEC_RUNNERS: [&str; 4] = ["vitest", "jest", "pytest", "bun test"];
+/// Test runners no provider owns whose arguments name spec files.
+const SPEC_RUNNERS: [&str; 1] = ["pytest"];
 const SPEC_VALUE_FLAGS: [&str; 19] = [
     "-c",
     "-k",
@@ -197,7 +198,7 @@ fn spec_file(word: &str) -> Option<String> {
     is_source.then(|| name(file)).flatten()
 }
 
-fn of(call: &Invocation) -> (String, Vec<String>) {
+fn of(call: &Invocation, vocabulary: Vocabulary) -> (String, Vec<String>) {
     let program = call.program.rsplit('/').next().unwrap_or_default();
 
     if let Some(manager) = call.manager.as_deref().filter(|_| call.is_package_script) {
@@ -217,7 +218,7 @@ fn of(call: &Invocation) -> (String, Vec<String>) {
 
             (format!("{program} {recipe}"), Vec::new())
         }
-        runner if SPEC_RUNNERS.contains(&runner) => (
+        runner if SPEC_RUNNERS.contains(&runner) || vocabulary.names_spec_files(runner) => (
             runner.to_owned(),
             positionals(&call.args, &SPEC_VALUE_FLAGS)
                 .into_iter()
@@ -237,7 +238,7 @@ pub(crate) fn targets_of(command: &str, vocabulary: Vocabulary) -> Option<Target
     let call = command_invocations(&blanked, vocabulary)
         .into_iter()
         .find(|call| !SKIPPED_PROGRAMS.contains(&call.program.as_str()))?;
-    let (tool, found) = of(&call);
+    let (tool, found) = of(&call, vocabulary);
     let tool = tool.trim_end();
     let plain = tool
         .split(' ')

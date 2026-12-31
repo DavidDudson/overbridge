@@ -47,8 +47,8 @@ const NARROWS: &[&str] = &["--changed", "--related", "--since", "--base", "affec
 /// Flags that widen a run to everything.
 const WIDENS: &[&str] = &["--workspace", "--all"];
 
-/// Programs that run the whole repo when nothing narrows them.
-const WHOLE_BY_DEFAULT: &[&str] = &["cargo", "tsc", "vitest", "jest", "pytest", "oxlint", "knip"];
+/// Programs no provider owns that run the whole repo when nothing narrows them.
+const WHOLE_BY_DEFAULT: &[&str] = &["pytest"];
 
 fn flag(word: &str) -> &str {
     word.split_once('=').map_or(word, |(name, _)| name)
@@ -152,7 +152,7 @@ fn nx_scope(words: &[&str]) -> Option<CheckScope> {
     }
 }
 
-fn scope_of(words: &[&str]) -> CheckScope {
+fn scope_of(words: &[&str], vocabulary: Vocabulary) -> CheckScope {
     let is_mode = |word: &&str| MODES.iter().any(|(mode, _)| mode == word);
     if words
         .iter()
@@ -190,7 +190,11 @@ fn scope_of(words: &[&str]) -> CheckScope {
         return CheckScope::Unknown;
     }
     match words {
-        [program, ..] if WHOLE_BY_DEFAULT.contains(program) => CheckScope::Full,
+        [program, ..]
+            if WHOLE_BY_DEFAULT.contains(program) || vocabulary.runs_whole_repo(program) =>
+        {
+            CheckScope::Full
+        }
         _ => CheckScope::Unknown,
     }
 }
@@ -217,7 +221,7 @@ impl CheckIcon {
             kind: drawn_as(ob_shellview::check_kind(command, &[], vocabulary))
                 .or_else(mode)
                 .unwrap_or(CheckKind::Other),
-            scope: scope_of(&words),
+            scope: scope_of(&words, vocabulary),
         }
     }
 

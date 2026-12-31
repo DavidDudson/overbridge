@@ -68,7 +68,7 @@ fn describes_commands(
     #[case] cls: CommandClass,
 ) {
     assert_eq!(command_label(command), label);
-    assert_eq!(command_group(command), group);
+    assert_eq!(command_group(command, WORDS), group);
     assert_eq!(classify_command(command, &[], WORDS), cls);
 }
 

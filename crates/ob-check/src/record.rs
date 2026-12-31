@@ -26,8 +26,8 @@ use crate::targets::targets_of;
 /// A history file is cut to its newest half past this many bytes.
 pub const MAX_FILE_BYTES: u64 = 4 * 1024 * 1024;
 
-const TASK_RUNNERS: &[&str] = &["just", "make", "task", "nx", "turbo", "mise"];
-const PACKAGE_MANAGERS: &[&str] = &["bun", "npm", "pnpm", "yarn"];
+/// Task runners no provider owns.
+const TASK_RUNNERS: &[&str] = &["just", "make", "task", "mise"];
 const VALUE_FLAGS: &[&str] = &[
     "-C",
     "-f",
@@ -120,18 +120,20 @@ fn runner_args<'a>(words: &[&'a str]) -> Vec<&'a str> {
 
 /// The task a runner runs, else the command's label.
 #[must_use]
-pub fn command_group(command: &str) -> String {
+pub fn command_group(command: &str, vocabulary: Vocabulary) -> String {
     let all: Vec<&str> = words(command)
         .filter(|writer| !is_assignment(writer))
         .collect();
-    let at = all
-        .iter()
-        .position(|writer| TASK_RUNNERS.contains(writer) || PACKAGE_MANAGERS.contains(writer));
+    let at = all.iter().position(|writer| {
+        TASK_RUNNERS.contains(writer)
+            || vocabulary.runs_named_tasks(writer)
+            || vocabulary.is_package_manager(writer)
+    });
 
     if let Some(at) = at {
         let rest = runner_args(all.get(at.saturating_add(1)..).unwrap_or_default());
         let runner = all.get(at).copied().unwrap_or("");
-        let task = if PACKAGE_MANAGERS.contains(&runner)
+        let task = if vocabulary.is_package_manager(runner)
             && rest
                 .first()
                 .is_some_and(|writer| EXEC_WORDS.contains(writer))
@@ -337,7 +339,7 @@ pub fn build(run: &Run<'_>) -> CheckRecord {
         repo: me.repo.clone(),
         command: command_label(&me.command),
         full: Some(redact_command(&me.command)),
-        group: Some(command_group(&me.command)),
+        group: Some(command_group(&me.command, run.vocabulary)),
         cls: classify_command(&me.command, run.recipes, run.vocabulary),
         classifier: Some(CLASSIFIER),
         queued_ms: Number::from(queued_ms),
@@ -520,7 +522,7 @@ pub fn reuse(
         repo: repo.to_owned(),
         command: command_label(command),
         full: Some(redact_command(command)),
-        group: Some(command_group(command)),
+        group: Some(command_group(command, vocabulary)),
         cls: classify_command(command, recipes, vocabulary),
         classifier: Some(CLASSIFIER),
         outcome,

@@ -62,6 +62,10 @@ pub struct ToolFacts {
     pub grammars: &'static [Grammar],
     /// Runners whose arguments name the tasks they run.
     pub task_runners: &'static [&'static str],
+    /// Test runners whose arguments name spec files.
+    pub spec_runners: &'static [&'static str],
+    /// Programs that run the whole repo when nothing narrows them.
+    pub whole_by_default: &'static [&'static str],
 }
 
 impl ToolFacts {
@@ -75,6 +79,8 @@ impl ToolFacts {
         kind_programs: &[],
         grammars: &[],
         task_runners: &[],
+        spec_runners: &[],
+        whole_by_default: &[],
     };
 }
 
@@ -140,5 +146,29 @@ impl Vocabulary {
     pub(crate) fn is_task_runner(self, program: &str) -> bool {
         self.each(|facts| facts.task_runners)
             .any(|runner| *runner == program)
+    }
+
+    #[must_use]
+    pub fn is_package_manager(self, program: &str) -> bool {
+        self.package_manager(program).is_some()
+    }
+
+    /// A provider's program whose arguments name the tasks it runs.
+    #[must_use]
+    pub fn runs_named_tasks(self, program: &str) -> bool {
+        self.is_task_runner(program)
+            || matches!(self.grammar(program), Some(Grammar::Targets { .. }))
+    }
+
+    #[must_use]
+    pub fn names_spec_files(self, program: &str) -> bool {
+        self.each(|facts| facts.spec_runners)
+            .any(|runner| *runner == program)
+    }
+
+    #[must_use]
+    pub fn runs_whole_repo(self, program: &str) -> bool {
+        self.each(|facts| facts.whole_by_default)
+            .any(|known| *known == program)
     }
 }
