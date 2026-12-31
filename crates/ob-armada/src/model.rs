@@ -1,5 +1,7 @@
 //! What `<meta>/armada/<name>.json` holds.
 
+use std::collections::BTreeSet;
+
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -208,10 +210,20 @@ pub struct Armada {
     /// Set only on the record of a closed armada.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub closed_at: Option<u64>,
+    /// Every workspace an item has had, also one the list has since forgotten.
+    #[serde(skip_serializing_if = "BTreeSet::is_empty")]
+    pub workspaces: BTreeSet<String>,
     pub items: Vec<Item>,
 }
 
 impl Armada {
+    /// Add each item's workspace to [`Armada::workspaces`].
+    pub fn keep_workspaces(&mut self) {
+        let held = self.items.iter().filter_map(|item| item.workspace.clone());
+
+        self.workspaces.extend(held);
+    }
+
     #[must_use]
     pub fn item(&self, key: &str) -> Option<&Item> {
         self.items.iter().find(|item| item.key() == key)
