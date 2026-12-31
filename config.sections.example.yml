@@ -173,6 +173,8 @@ gui-views:
 gui-chat:
   # Whether the shell offers the structured chat pane; off keeps only the terminal Claude pane.
   enabled: false
+  # Whether obd may run a workspace's agent as a message stream instead of a terminal.
+  sessions: false
   # How many lines of a tool call's output show before the rest folds into a count.
   tool-output-lines: 8
   # How many sent messages the composer remembers for recall with up.

@@ -113,6 +113,14 @@ impl LiveStream {
         }
     }
 
+    /// Closes what waits: the agent that asked is gone.
+    pub fn abandon(&mut self) -> Vec<ChatEvent> {
+        std::mem::take(&mut self.pending)
+            .into_keys()
+            .map(|request| ChatEvent::RequestClosed { request })
+            .collect()
+    }
+
     fn take(&mut self, request: &str, question: bool) -> Result<Pending, Refused> {
         let kind_matches = self
             .pending
