@@ -463,8 +463,11 @@ fn the_diff_menu_holds_the_scope_and_item_names_and_the_bar_names_another_scope(
     let (_, names) = shell.update(cx, |shell, _| state(shell));
     let unnamed = cx.debug_bounds("diff-scope").is_none();
     // Item names first: the scope's word narrows the bar, which moves the layouts into the menu.
-    // Three scopes, the context width and three signature choices sit above them.
-    pick(cx, "down down down down down down down down enter");
+    // Three scopes, the context width, three signature and two highlight choices sit above them.
+    pick(
+        cx,
+        "down down down down down down down down down down enter",
+    );
     pick(cx, "down down enter");
     let labelled = cx.debug_bounds("diff-scope").is_some();
     let shown = shell.update(cx, |shell, _| state(shell));
