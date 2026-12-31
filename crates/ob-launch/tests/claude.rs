@@ -2,7 +2,7 @@
 
 use std::path::Path;
 
-use ob_cli::Env;
+use ob_env::Env;
 use ob_launch::{InvocationError, Site, Vars, first_session_args, launch_of};
 use pretty_assertions::assert_eq;
 use serde_json::{Value, json};

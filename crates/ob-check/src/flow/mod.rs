@@ -35,7 +35,7 @@ use crate::changed::lint;
 use ob_checkq::ticket::{Ticket, file_name};
 use ob_checkq::timeout::{self, limit_for};
 use ob_checkq::watch::{KILL_GRACE_ENV, kill_grace_ms, timeout_refusal};
-use ob_cli::Env;
+use ob_env::Env;
 use ob_shellview::{runner_in, shell_quote};
 use serde_json::Value;
 use tokio::runtime::Builder;

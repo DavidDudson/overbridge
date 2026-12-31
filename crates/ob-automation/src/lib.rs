@@ -15,5 +15,19 @@ pub use note::Note;
 pub use read::{Cursor, CursorError, Page, Query};
 pub use store::Log;
 
+use std::path::Path;
+
+use serde_json::Value;
+
+/// The log in `meta`, held to the limits of the root config: `config` is its text, parsed with `parse`.
+#[must_use]
+pub fn automation_log(
+    meta: &Path,
+    config: std::io::Result<String>,
+    parse: impl FnOnce(&str) -> Option<Value>,
+) -> Log {
+    Log::new(meta, AutomationSection::of_root(config, parse))
+}
+
 #[cfg(test)]
 mod tests;

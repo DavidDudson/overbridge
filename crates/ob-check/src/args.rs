@@ -4,8 +4,8 @@
 
 use std::path::{Path, PathBuf};
 
-use ob_cli::Env;
 use ob_config::{ConfigError, Json, load_config_file, load_root_layers};
+use ob_env::Env;
 use ob_shellview::CheckKind;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -559,7 +559,7 @@ pub(crate) fn repo_config(env: &Env, dir: &Path, repo: &str) -> Result<Json, Sto
         load_root_layers(&env.root.join("config.yml")).map_err(|error| config_stop(&error))?;
 
     // an owner layer applies by the repo's registered remote, which lives in repos.toml
-    let owner = ob_cli::repos::owner_of(env, &layers, repo)
+    let owner = ob_env::repos::owner_of(env, layers.to_json(), repo)
         .ok_or_else(|| Stop::Refuse("repos.toml could not be read".to_owned()))?;
 
     load_config_file(

@@ -826,7 +826,7 @@ pub(crate) fn run(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
     let owner_of = |layers: &RootLayers| {
         repo_name
             .as_deref()
-            .and_then(|name| ob_cli::repos::owner_of(env, layers, name).flatten())
+            .and_then(|name| ob_cli::repos::owner_of(env, layers.to_json(), name).flatten())
     };
     let configured = configured_rebase(&env.root, dir, repo_name.as_deref(), owner_of);
     let configured_rebase = matches!(configured, Ok(true));

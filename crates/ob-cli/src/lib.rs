@@ -7,7 +7,6 @@ pub mod bun_hash;
 mod config_cmd;
 pub mod config_get;
 pub mod diff_settings;
-pub mod env;
 pub mod env_vars;
 pub mod ext;
 pub mod gh_facts;
@@ -18,20 +17,18 @@ mod js_text;
 mod locale;
 mod logs;
 pub mod native_tools;
-mod package;
 pub use ob_state::natural;
+pub use ob_termtext::table;
 pub mod prlist_refresh;
 pub mod prlist_rows;
 #[cfg(test)]
 mod prlist_rows_tests;
 pub mod prlist_status;
 pub mod refresh;
-pub mod repos;
 pub mod shared_read;
 pub mod stack;
 mod status;
 mod status_facts;
-pub mod table;
 mod top_buttons;
 mod top_item;
 pub mod top_json;
@@ -53,11 +50,10 @@ pub mod worklist_values;
 mod worklist_waits;
 
 pub use automation::automation_log;
-pub use env::Env;
 pub use git::{Cli as GitCli, Git};
 pub use job_needs::needs_at;
 pub use ob_config::{Registry, SectionInfo, load_root_layers, parse_yaml};
-pub use package::package_dir;
+pub use ob_env::{Env, env, package_dir, repos};
 
 /// The commands served here, as the leading words `ob` routes on.
 pub const PORTED: &[&[&str]] = &[

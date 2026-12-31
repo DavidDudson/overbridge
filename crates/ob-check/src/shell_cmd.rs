@@ -7,7 +7,7 @@
 use std::io::Write as _;
 use std::process::Command;
 
-use ob_cli::Env;
+use ob_env::Env;
 
 use crate::args::{self, Parse, Stop, Target, shell};
 use crate::flow::Exit;

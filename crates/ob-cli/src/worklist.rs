@@ -259,7 +259,7 @@ fn load_queues(
         };
         let Some(branch) = branch else { continue };
 
-        let owner = crate::repos::owner_of(env, &layers, name)?;
+        let owner = crate::repos::owner_of(env, layers.to_json(), name)?;
 
         if let Some(config) = committed(
             git,
