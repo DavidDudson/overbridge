@@ -252,6 +252,8 @@ fn a_decision_the_user_made_is_never_replaced() {
         "\n",
         r#"{"kind":"disposition","at":1,"ws":"alpha","id":"b","outcome":"actioned","by":"user"}"#,
         "\n",
+        r#"{"kind":"disposition","at":0,"ws":"alpha","id":"b","outcome":"actioned","by":"review-outcome"}"#,
+        "\n",
     );
     std::fs::write(findings.join("alpha.jsonl"), stored).expect("findings");
 

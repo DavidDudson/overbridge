@@ -152,6 +152,7 @@ fn disposed(table: &Table, args: &Value) -> Changes {
     let Some(item) = undecided else {
         return Vec::new();
     };
+    let was_open = item.get("state").and_then(Value::as_str) == Some("open");
     item.insert("state".to_owned(), json!(state));
     item.insert("by".to_owned(), json!("user"));
     let note = match reason {
@@ -160,12 +161,31 @@ fn disposed(table: &Table, args: &Value) -> Changes {
     };
     item.insert("note".to_owned(), json!(note));
     item.remove("how");
+    item.remove("fix");
     match reason {
         Some(reason) => item.insert("reason".to_owned(), json!(reason)),
         None => item.remove("reason"),
     };
+    let sidebar = was_open.then(|| settled_one(table, ws)).flatten();
 
-    vec![(path, feedback)]
+    std::iter::once((path, feedback)).chain(sidebar).collect()
+}
+
+/// The sidebar with one of `ws`'s open findings counted as settled.
+fn settled_one(table: &Table, ws: &str) -> Option<(String, Value)> {
+    let mut sidebar = view(table, "/view/sidebar")?;
+    let counts = sidebar
+        .get_mut("workspaces")?
+        .as_array_mut()?
+        .iter_mut()
+        .find(|row| is(row, "ws", ws))?
+        .get_mut("feedback")?;
+    let count = |key: &str| counts.get(key).and_then(Value::as_u64).unwrap_or_default();
+    let (open, settled) = (count("open"), count("settled"));
+    set(counts, "open", json!(open.saturating_sub(1)));
+    set(counts, "settled", json!(settled.saturating_add(1)));
+
+    Some(("/view/sidebar".to_owned(), sidebar))
 }
 
 /// The message is back in line, so it no longer reads as given up.

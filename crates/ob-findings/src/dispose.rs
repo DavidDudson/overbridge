@@ -271,7 +271,7 @@ fn keep_outcome(done: &[Disposition], ws: &str, now: u64, store: &Store) {
     drop(outcome::dispose(store.meta(), ws, now, &became));
 }
 
-/// All items or none, decided by `by`.
+/// All items or none, decided by `by`. An agent leaving a finding undone never replaces the user's decision.
 pub(crate) fn dispose(
     items: &[Value],
     ws: &str,
@@ -308,7 +308,10 @@ pub(crate) fn dispose(
     if !problems.is_empty() {
         return Err(Failure(problems.join("\n")));
     }
+    let mut kept: BTreeSet<String> = BTreeSet::new();
+
     for (holder, known) in &holders {
+        let user_decided = store.user_decided(holder);
         let theirs: Vec<Disposition> = items
             .iter()
             .filter_map(|raw| disposition_from(raw, holder, now, by).ok())
@@ -320,15 +323,30 @@ pub(crate) fn dispose(
                             .placement(ws, &found.id)
                             .is_none_or(|ours| store.placement(holder, &found.id) == Some(ours)))
             })
+            .filter(|found| {
+                let replaces = by == "agent"
+                    && found.outcome == "not-actioned"
+                    && user_decided.contains(&found.id);
+
+                if replaces {
+                    kept.insert(found.id.clone());
+                }
+                !replaces
+            })
             .collect();
 
         store.append(holder, &theirs)?;
         keep_outcome(&theirs, holder, now, store);
     }
+    done.retain(|found| !kept.contains(&found.id));
     let count = |outcome: &str| done.iter().filter(|found| found.outcome == outcome).count();
+    let left = match kept.len() {
+        0 => String::new(),
+        held => format!("; {held} kept the user's decision"),
+    };
 
     Ok(format!(
-        "recorded {} disposition(s): {} actioned, {} not actioned",
+        "recorded {} disposition(s): {} actioned, {} not actioned{left}",
         done.len(),
         count("actioned"),
         count("not-actioned")
@@ -389,6 +407,33 @@ mod tests {
         let held = crate::undecided::undecided(root.path(), "there", &["app"], "theirs", None);
 
         assert_eq!(held.len(), 1);
+    }
+
+    #[test]
+    fn an_agent_skip_never_replaces_the_users_decision() {
+        let root = tempfile::tempdir().expect("root");
+        let store = Store::new(root.path());
+        let finding = json!({"kind": "finding", "id": "a", "at": 1, "ws": "w", "thread": "T"});
+
+        store
+            .append("w", &[finding])
+            .map_err(|failure| failure.0)
+            .expect("stored");
+        let user = json!({"id": "a", "outcome": "actioned", "note": "long enough note"});
+
+        dispose(&[user], "w", 2, "user", &store)
+            .map_err(|failure| failure.0)
+            .expect("user");
+        let agent = json!({"id": "T", "outcome": "not-actioned", "reason": "outdated",
+            "note": "long enough note"});
+        let said = dispose(&[agent], "w", 3, "agent", &store)
+            .map_err(|failure| failure.0)
+            .expect("agent");
+
+        assert_eq!(
+            said,
+            "recorded 0 disposition(s): 0 actioned, 0 not actioned; 1 kept the user's decision"
+        );
     }
 
     #[test]

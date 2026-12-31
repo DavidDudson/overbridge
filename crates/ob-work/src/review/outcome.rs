@@ -175,13 +175,21 @@ fn by_user(file: &Path) -> BTreeSet<String> {
                 .filter(|line| line.get("kind").and_then(Value::as_str) == Some("disposition"))
                 .filter_map(|line| {
                     let user = line.get("by").and_then(Value::as_str) == Some("user");
+                    let at = line.get("at").and_then(Value::as_u64).unwrap_or_default();
 
-                    Some((line.get("id")?.as_str()?.to_owned(), user))
+                    Some((line.get("id")?.as_str()?.to_owned(), (at, user)))
                 })
-                .collect::<BTreeMap<_, _>>()
+                .fold(BTreeMap::new(), |mut newest, (id, (at, user))| {
+                    let held = newest.entry(id).or_insert((at, user));
+
+                    if at >= held.0 {
+                        *held = (at, user);
+                    }
+                    newest
+                })
         })
         .into_iter()
-        .filter_map(|(id, user)| user.then_some(id))
+        .filter_map(|(id, (_, user))| user.then_some(id))
         .collect()
 }
 

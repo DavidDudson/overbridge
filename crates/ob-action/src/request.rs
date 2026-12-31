@@ -951,7 +951,7 @@ fn finding_args(args: &Map<String, Value>, line: &mut Vec<String>) -> Result<(),
             "args.outcome must be actioned or dismissed".to_owned(),
         ));
     }
-    line.extend([word(args, "workspace")?, word(args, "id")?, outcome].map(str::to_owned));
+    line.extend([word(args, "workspace")?, text(args, "id")?, outcome].map(str::to_owned));
     Ok(())
 }
 
@@ -2012,6 +2012,7 @@ mod tests {
     #[case("pending-submit", json!({"repo": "o/r", "number": 7, "event": "approve", "body": ""}), &["pending-submit", "o/r", "7", "APPROVE", ""])]
     #[case("thread-resolve", json!({"thread": "PRRT_a1"}), &["thread-resolve", "PRRT_a1"])]
     #[case("finding-decide", json!({"workspace": "w1", "id": "a1", "outcome": "dismissed"}), &["finding-decide", "w1", "a1", "dismissed"])]
+    #[case("finding-decide", json!({"workspace": "w1", "id": "finding 1", "outcome": "actioned"}), &["finding-decide", "w1", "finding 1", "actioned"])]
     #[case("settings-save", json!({"changes": r#"[{"key":"max-workspaces","value":4}]"#}), &["settings-save", r#"[{"key":"max-workspaces","value":4}]"#])]
     #[case("repo-add", json!({"name": "web", "url": "git@github.com:o/web.git"}), &["repo", "add", "web", "git@github.com:o/web.git"])]
     #[case("pr-merge", json!({"ref": "acme/app#12", "head": "abc123"}), &["prs", "act", "merge", "acme/app#12", "--head", "abc123"])]

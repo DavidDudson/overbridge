@@ -2312,6 +2312,7 @@ impl Shell {
         let peeked = header_host::peeked_view(self).as_ref() == Some(key);
         let wanted = artifacts_host::wants(self, key)
             || findings_glue::wants(self, key)
+            || feedback_host::wants(self, key)
             || self.tabs.wants(key, self.open_tab());
         let showing = screensaver_host::wants(self, key);
         if self.tabs.gates.finish(key) && (peeked || wanted || showing) {

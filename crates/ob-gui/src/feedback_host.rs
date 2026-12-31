@@ -1,6 +1,7 @@
 //! The Feedback panel as a side across from the diff, so a picked row shows its code beside the list. A window too
 //! narrow to split draws it in the pane's place.
 
+use std::collections::BTreeSet;
 use std::rc::Rc;
 
 use gpui::{AnyElement, Context};
@@ -20,6 +21,8 @@ pub(super) struct FeedbackHost {
     picked: Option<(String, String)>,
     /// The workspace last asked for, so a failed read is not asked again on every frame.
     asked: Option<String>,
+    /// The findings, by workspace and id, with a decision on its way.
+    sending: BTreeSet<(String, String)>,
     /// The sides before the panel opened, to put back when it closes.
     replaced: Option<Sides>,
 }
@@ -54,6 +57,11 @@ pub(super) fn stale(shell: &Shell, ws: &str, cx: &Context<'_, Shell>) {
     if let Some(asked) = asked.filter(|asked| ws.is_empty() || asked == ws) {
         shell.read_view(ViewKey::Feedback(asked), cx);
     }
+}
+
+/// Whether the panel still shows what `key` reads.
+pub(super) fn wants(shell: &Shell, key: &ViewKey) -> bool {
+    matches!(key, ViewKey::Feedback(ws) if shell.feedback.asked.as_deref() == Some(ws.as_str()))
 }
 
 /// Keeps a reply for the focused workspace; true when it changed what is drawn.
@@ -126,6 +134,14 @@ fn press(shell: &mut Shell, ws: &str, id: &str, cx: &mut Context<'_, Shell>) {
 
 /// Posts the person's decision; the panel reads again when the findings change.
 fn decide(shell: &mut Shell, ws: &str, id: &str, offer: Decide, cx: &mut Context<'_, Shell>) {
+    // two sends for one finding could land out of press order
+    if shell
+        .feedback
+        .sending
+        .contains(&(ws.to_owned(), id.to_owned()))
+    {
+        return;
+    }
     let call = finding_decide_call(ws, id, offer.outcome());
     let prepared = shell
         .tab_actions
@@ -140,20 +156,31 @@ fn decide(shell: &mut Shell, ws: &str, id: &str, offer: Decide, cx: &mut Context
             return;
         }
     };
+    let finding = (ws.to_owned(), id.to_owned());
+    shell.feedback.sending.insert(finding.clone());
     cx.spawn(async move |this, cx| {
         let sent = cx
             .background_executor()
             .spawn(async move { pending.send() })
             .await;
-        if let Err(why) = sent {
-            this.update(cx, |shell, cx| {
-                shell.report(why);
-                cx.notify();
-            })
+        this.update(cx, |shell, cx| landed(shell, &finding, sent.err(), cx))
             .unwrap_or_default();
-        }
     })
     .detach();
+}
+
+/// The decision's send ended, so the finding takes another.
+fn landed(
+    shell: &mut Shell,
+    finding: &(String, String),
+    failed: Option<String>,
+    cx: &mut Context<'_, Shell>,
+) {
+    shell.feedback.sending.remove(finding);
+    if let Some(why) = failed {
+        shell.report(why);
+        cx.notify();
+    }
 }
 
 pub(super) fn element(

@@ -1,6 +1,6 @@
 //! The durable store of findings: one JSON line per record in `<meta>/findings/<ws>.jsonl` (0600).
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs::DirBuilder;
 use std::os::unix::fs::DirBuilderExt as _;
 use std::path::{Path, PathBuf};
@@ -122,6 +122,35 @@ impl Store {
         }
 
         names
+    }
+
+    /// The ids and threads whose newest decision is the user's.
+    pub(crate) fn user_decided(&self, ws: &str) -> BTreeSet<String> {
+        let mut records = self.records(ws);
+        records.sort_by_key(|record| record.get("at").and_then(Value::as_u64));
+        let newest: BTreeMap<&str, bool> = records
+            .iter()
+            .filter(|record| text(record, "kind") == Some("disposition"))
+            .filter_map(|record| Some((text(record, "id")?, text(record, "by") == Some("user"))))
+            .collect();
+        let threads = records
+            .iter()
+            .filter(|record| text(record, "kind") == Some("finding"))
+            .filter_map(|record| {
+                let pair = [text(record, "id")?, text(record, "thread")?];
+
+                pair.iter()
+                    .any(|name| newest.get(name) == Some(&true))
+                    .then_some(pair)
+            })
+            .flatten();
+
+        newest
+            .iter()
+            .filter_map(|(id, user)| user.then_some(*id))
+            .chain(threads)
+            .map(str::to_owned)
+            .collect()
     }
 
     /// The repo, branch and PR of the finding `id` names, by its id or thread.
