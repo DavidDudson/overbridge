@@ -2552,6 +2552,64 @@ fn a_wide_window_draws_the_sdk_view_on_the_agent_side(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn three_questions_are_drawn_with_previews_and_answered_together(cx: &mut TestAppContext) {
+    const SIDEBAR: &str = include_str!("../../../proto/fixtures/gui/gui-sidebar.full.json");
+    let ask = serde_json::json!({ "state": "running", "next": 1, "events": [{
+        "type": "question",
+        "request": "r1",
+        "questions": [
+            { "question": "One?", "options": [
+                { "label": "a", "preview": "<div><h1>A</h1></div>" },
+                { "label": "b", "preview": "<img src=x>" },
+            ] },
+            { "question": "Two?", "options": [{ "label": "c" }] },
+            { "question": "Three?", "options": [{ "label": "d" }] },
+        ],
+    }] });
+    let (shell, cx) = bare_shell(cx);
+    cx.simulate_resize(gpui::size(px(1600.0), px(900.0)));
+    shell.update(cx, |shell, cx| {
+        shell.take_sidebar(SIDEBAR, cx).expect("reads");
+        shell.sdk = sdk_view::SdkViews::new(true, ["ws1".to_owned()].into());
+        shell.controller.open_workspace("ws1");
+        cx.notify();
+    });
+    cx.run_until_parked();
+    shell.update(cx, |shell, cx| {
+        sdk_view::read(
+            shell,
+            &ViewKey::Chat("ws1".to_owned()),
+            Ok(&ask.to_string()),
+            cx,
+        );
+    });
+    cx.run_until_parked();
+    let previewed = cx.debug_bounds("sdk-ask-preview-0-0").is_some();
+    let picture_only = cx.debug_bounds("sdk-ask-preview-0-1").is_some();
+    for option in [
+        "sdk-ask-option-0-1",
+        "sdk-ask-option-1-0",
+        "sdk-ask-option-2-0",
+    ] {
+        let at = cx.debug_bounds(option).expect("drawn").center();
+        cx.simulate_click(at, gpui::Modifiers::default());
+        cx.run_until_parked();
+    }
+    let answers = shell.read_with(cx, |shell, _| shell.sdk.answers("ws1"));
+    let picked = [("One?", "b"), ("Two?", "c"), ("Three?", "d")];
+
+    assert_eq!((previewed, picture_only), (true, false));
+    assert_eq!(
+        answers,
+        Some(
+            picked
+                .map(|(asked, label)| (asked.to_owned(), label.to_owned()))
+                .into()
+        )
+    );
+}
+
+#[gpui::test]
 fn dragging_the_divider_resizes_the_split_and_a_double_click_resets_it(cx: &mut TestAppContext) {
     const SIDEBAR: &str = include_str!("../../../proto/fixtures/gui/gui-sidebar.full.json");
     let root = tempfile::tempdir().expect("a root");

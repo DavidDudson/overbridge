@@ -1,6 +1,7 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
-use serde_json::Value;
+use ob_chat::ChatEvent;
+use serde_json::{Value, json};
 
 use crate::cards::{ToolCall, field, summary_of};
 
@@ -9,6 +10,8 @@ pub struct Choice {
     pub label: String,
     /// Empty when the agent gave none.
     pub description: String,
+    /// Markdown, or HTML from an agent asked for that.
+    pub preview: Option<String>,
 }
 
 const SUGGESTED: &str = "(Recommended)";
@@ -26,6 +29,58 @@ impl Choice {
     pub fn suggested(&self) -> bool {
         self.label.ends_with(SUGGESTED)
     }
+
+    /// The preview as text to draw: HTML, which nothing here renders, loses its tags. `None` when nothing is left.
+    #[must_use]
+    pub fn preview_text(&self) -> Option<String> {
+        let preview = self.preview.as_deref()?;
+        let text = if preview.trim_start().starts_with('<') {
+            untagged(preview)
+        } else {
+            preview.to_owned()
+        };
+        let text: String = text
+            .chars()
+            .filter(|ch| matches!(ch, '\n' | '\t') || !ch.is_control())
+            .collect();
+
+        (!text.trim().is_empty()).then(|| text.trim_end().to_owned())
+    }
+}
+
+/// Tags that end a line.
+const BLOCKS: [&str; 9] = ["br", "div", "p", "li", "tr", "pre", "h1", "h2", "h3"];
+
+/// The text between the tags, a line per block, with the common entities read.
+fn untagged(html: &str) -> String {
+    let text: String = html
+        .split('<')
+        .enumerate()
+        .flat_map(|(index, part)| {
+            if index == 0 {
+                return ["", part];
+            }
+            let Some((tag, after)) = part.split_once('>') else {
+                return ["", ""];
+            };
+            let name = tag
+                .trim_start_matches('/')
+                .split(|ch: char| !ch.is_ascii_alphanumeric())
+                .next()
+                .unwrap_or_default();
+            let ends = (tag.starts_with('/') || name == "br")
+                && BLOCKS.iter().any(|block| name.eq_ignore_ascii_case(block));
+
+            [if ends { "\n" } else { "" }, after]
+        })
+        .collect();
+
+    text.replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&quot;", "\"")
+        .replace("&#39;", "'")
+        .replace("&nbsp;", " ")
+        .replace("&amp;", "&")
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -74,10 +129,28 @@ pub struct Reply {
     pub answer: Answer,
 }
 
+impl Reply {
+    /// The chat command that answers a question; `None` for a permission or plan answer.
+    #[must_use]
+    pub fn command(&self) -> Option<Value> {
+        let request = &self.id;
+        match &self.answer {
+            Answer::Answered(answers) => {
+                Some(json!({"type": "question-reply", "request": request, "answers": answers}))
+            }
+            Answer::Replied(words) => {
+                Some(json!({"type": "question-reply", "request": request, "response": words}))
+            }
+            Answer::Allow | Answer::Deny | Answer::Approve | Answer::Reject => None,
+        }
+    }
+}
+
 fn choice_of(option: &Value) -> Option<Choice> {
     Some(Choice {
         label: field(option, "label")?.to_owned(),
         description: field(option, "description").unwrap_or_default().to_owned(),
+        preview: field(option, "preview").map(str::to_owned),
     })
 }
 
@@ -131,6 +204,41 @@ impl Pending {
         })
     }
 
+    /// The questions `events` asked and have not closed, oldest first, each known by its request.
+    #[must_use]
+    pub fn waiting_questions(events: &[ChatEvent]) -> Vec<Self> {
+        let closed: BTreeSet<&str> = events
+            .iter()
+            .filter_map(|event| {
+                if let ChatEvent::RequestClosed { request } = event {
+                    Some(request.as_str())
+                } else {
+                    None
+                }
+            })
+            .collect();
+
+        events
+            .iter()
+            .filter_map(|event| {
+                let ChatEvent::Question { request, questions } = event else {
+                    return None;
+                };
+                if closed.contains(request.as_str()) {
+                    return None;
+                }
+
+                Self::from_call(&ToolCall {
+                    id: request.clone(),
+                    name: "AskUserQuestion".to_owned(),
+                    input: json!({ "questions": questions }),
+                    response: None,
+                    failed: false,
+                })
+            })
+            .collect()
+    }
+
     #[must_use]
     pub fn permission(call: &ToolCall, denial: Option<&str>) -> Self {
         Self {
@@ -176,6 +284,7 @@ mod tests {
         let choice = |label: &str, description: &str| Choice {
             label: label.to_owned(),
             description: description.to_owned(),
+            preview: None,
         };
         assert_eq!(
             got,
@@ -197,6 +306,52 @@ mod tests {
                 ]),
             })
         );
+    }
+
+    #[test]
+    fn waiting_questions_drop_the_closed_and_a_reply_names_its_request() {
+        let asked = |request: &str| ChatEvent::Question {
+            request: request.to_owned(),
+            questions: json!([{ "question": "Go?", "options": [{ "label": "y" }] }]),
+        };
+        let events = [
+            asked("r1"),
+            asked("r2"),
+            ChatEvent::RequestClosed {
+                request: "r1".to_owned(),
+            },
+        ];
+
+        let ids: Vec<String> = Pending::waiting_questions(&events)
+            .into_iter()
+            .map(|pending| pending.id)
+            .collect();
+        assert_eq!(ids, ["r2"]);
+        let reply = Reply {
+            id: "r2".to_owned(),
+            answer: Answer::Replied("no".to_owned()),
+        };
+        assert_eq!(
+            reply.command(),
+            Some(json!({"type": "question-reply", "request": "r2", "response": "no"}))
+        );
+    }
+
+    #[rstest::rstest]
+    #[case::markdown("```\n+--+\n```", Some("```\n+--+\n```"))]
+    #[case::html(
+        "<div style=\"a:b\"><h1>Top</h1><p>x &lt; y</p></div>",
+        Some("Top\nx < y")
+    )]
+    #[case::picture_only("<div><img src=\"a.png\"></div>", None)]
+    fn a_preview_is_drawn_as_text(#[case] preview: &str, #[case] want: Option<&str>) {
+        let choice = Choice {
+            label: "a".to_owned(),
+            description: String::new(),
+            preview: Some(preview.to_owned()),
+        };
+
+        assert_eq!(choice.preview_text().as_deref(), want);
     }
 
     #[test]

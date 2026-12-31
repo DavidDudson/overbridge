@@ -495,7 +495,7 @@ fn window(leader: Option<&str>) -> Group {
     rows.push(binding(
         ANSWER,
         "1-9".to_owned(),
-        "Answer the orchestrator's question",
+        "Answer a question in the thread",
     ));
     if let Some(leader) = leader {
         rows.push(binding(

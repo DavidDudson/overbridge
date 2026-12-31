@@ -15,7 +15,7 @@
       ["F11", "Armada"],
       ["Ctrl-K", "Command palette"],
       ["?", "Keyboard shortcuts"],
-      ["1-9", "Answer the orchestrator's question"],
+      ["1-9", "Answer a question in the thread"],
       ["Ctrl-Space", "Prefix for top button keys"],
       ["Ctrl-Space b", "Show or hide the browser"],
       ["esc", "Take the browser back from the agent, with its page focused"],

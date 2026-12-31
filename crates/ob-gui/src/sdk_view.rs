@@ -6,11 +6,13 @@ use std::time::Duration;
 
 use gpui::{
     AnyElement, Context, InteractiveElement as _, IntoElement as _, ParentElement as _,
-    Styled as _, div, px, rgb,
+    Styled as _, Window, div, px, rgb,
 };
-use ob_gui_api::Token;
 use ob_gui_api::control_ids::{SDK_VIEW_START, SDK_VIEW_TOGGLE};
 use ob_gui_api::metrics::space;
+use ob_gui_api::{Key, KeyOutcome};
+use ob_gui_api::{Pane as _, Token};
+use ob_gui_chat::PromptPane;
 use ob_gui_views::{FetchError, ViewKey};
 use serde::Deserialize;
 
@@ -19,6 +21,9 @@ use crate::controls::button::{Button, Variant};
 use crate::daemon::Daemon;
 use crate::orchestrator_thread::OrchestratorThread;
 use crate::terminals::Terminals;
+
+#[path = "sdk_ask.rs"]
+mod ask_view;
 
 /// Taking over waits for the terminal agent to leave and for `claude` to start.
 const LIMIT: Duration = Duration::from_secs(90);
@@ -41,6 +46,8 @@ struct Read {
 struct Pane {
     thread: OrchestratorThread,
     session: Session,
+    ask: PromptPane,
+    fields: Option<ask_view::Fields>,
 }
 
 impl Pane {
@@ -52,7 +59,10 @@ impl Pane {
             .map_or(self.session, |read| read.state);
         let moved = std::mem::replace(&mut self.session, session) != session;
 
-        self.thread.apply(body) || moved
+        let drawn = self.thread.apply(body);
+        let asked = self.ask.sync(self.thread.waiting());
+
+        drawn || asked || moved
     }
 }
 
@@ -100,6 +110,18 @@ impl SdkViews {
     pub(super) fn thread_mut(&mut self, ws: &str) -> Option<&mut OrchestratorThread> {
         self.panes.get_mut(ws).map(|pane| &mut pane.thread)
     }
+
+    #[cfg(test)]
+    pub(super) fn answers(&self, ws: &str) -> Option<BTreeMap<String, String>> {
+        self.panes.get(ws)?.ask.form()?.answers()
+    }
+
+    /// Changes what is picked for `ws`'s questions.
+    fn asked(&mut self, ws: &str, change: impl FnOnce(&mut PromptPane)) {
+        if let Some(pane) = self.panes.get_mut(ws) {
+            change(&mut pane.ask);
+        }
+    }
 }
 
 /// Asks obd to hand the workspace's conversation to the other driver.
@@ -109,6 +131,10 @@ fn ask(daemon: &Daemon, token: &str, ws: &str, sdk: bool) -> Result<(), String> 
     } else {
         ("stop", r#"{"idle":true}"#)
     };
+    post(daemon, token, ws, verb, body)
+}
+
+fn post(daemon: &Daemon, token: &str, ws: &str, verb: &str, body: &str) -> Result<(), String> {
     let reply = daemon
         .post_as_human(&format!("/chat/{ws}/{verb}"), token, body)
         .map_err(|error| error.to_string())?;
@@ -120,6 +146,96 @@ fn ask(daemon: &Daemon, token: &str, ws: &str, sdk: bool) -> Result<(), String> 
         .ok()
         .and_then(|body| body.get("error")?.as_str().map(str::to_owned))
         .unwrap_or_else(|| format!("status {}", reply.status)))
+}
+
+/// Changes `ws`'s questions and sends whatever that answered.
+fn answer(
+    shell: &mut Shell,
+    ws: &str,
+    change: impl FnOnce(&mut PromptPane),
+    cx: &mut Context<'_, Shell>,
+) {
+    shell.sdk.asked(ws, change);
+    let replies: Vec<_> = shell
+        .sdk
+        .panes
+        .get_mut(ws)
+        .into_iter()
+        .flat_map(|pane| std::iter::from_fn(|| pane.ask.take_reply()))
+        .collect();
+    for reply in replies {
+        let Some(command) = reply.command() else {
+            continue;
+        };
+        let daemon = shell.daemon.clone();
+        let token = shell.actions.human_token();
+        let (ws, id, body) = (ws.to_owned(), reply.id, command.to_string());
+        cx.spawn(async move |this, cx| {
+            let asked = ws.clone();
+            let sent = cx
+                .background_executor()
+                .spawn(async move {
+                    let daemon = daemon.ok_or("no server")?;
+                    let token = token.ok_or("no human token: only a person's window may answer")?;
+                    post(&daemon, &token, &asked, "command", &body)
+                })
+                .await;
+            if let Err(why) = sent {
+                this.update(cx, |shell, cx| unsent(shell, &ws, &id, &why, cx))
+                    .unwrap_or_default();
+            }
+        })
+        .detach();
+    }
+    cx.notify();
+}
+
+fn unsent(shell: &mut Shell, ws: &str, id: &str, why: &str, cx: &mut Context<'_, Shell>) {
+    shell.report(format!("{ws}: answer not sent: {why}"));
+    if let Some(pane) = shell.sdk.panes.get_mut(ws) {
+        pane.ask.forget(id);
+        pane.ask.sync(pane.thread.waiting());
+    }
+    cx.notify();
+}
+
+/// Makes the text fields of the shown workspace's questions, which needs the window.
+pub(super) fn prepare(shell: &mut Shell, window: &mut Window, cx: &mut Context<'_, Shell>) {
+    let Some(ws) = shell.controller.panel_workspace().map(str::to_owned) else {
+        return;
+    };
+    let Some(pane) = shell.sdk.panes.get_mut(&ws) else {
+        return;
+    };
+    let Some(id) = pane.ask.front().map(str::to_owned) else {
+        pane.fields = None;
+        return;
+    };
+    if pane.fields.as_ref().is_some_and(|fields| fields.id == id) {
+        return;
+    }
+    let questions = pane.ask.form().map_or(0, |form| form.questions().len());
+    pane.fields = Some(ask_view::Fields::new(&ws, id, questions, window, cx));
+}
+
+/// A number key picks in the shown workspace's current question.
+pub(super) fn ask_key(shell: &mut Shell, key: &Key, cx: &mut Context<'_, Shell>) -> bool {
+    let number = key.name.parse::<usize>().is_ok_and(|number| number > 0);
+    let Some(ws) = shell.controller.panel_workspace().map(str::to_owned) else {
+        return false;
+    };
+    if !number || !shell.sdk.shows(&ws) {
+        return false;
+    }
+    let taken =
+        shell.sdk.panes.get_mut(&ws).is_some_and(|pane| {
+            pane.ask.form().is_some() && pane.ask.key(key) == KeyOutcome::Consumed
+        });
+    if taken {
+        cx.notify();
+    }
+
+    taken
 }
 
 fn switch(shell: &mut Shell, ws: &str, sdk: bool, cx: &mut Context<'_, Shell>) {
@@ -321,6 +437,14 @@ pub(super) fn area(shell: &mut Shell, ws: &str, cx: &Context<'_, Shell>) -> Opti
             .child(start)
     });
 
+    let questions = ask_view::render(
+        ws,
+        &pane.ask,
+        pane.fields.as_ref(),
+        &shell.theme,
+        &cx.weak_entity(),
+    );
+
     Some(
         div()
             .debug_selector(|| "sdk-view-pane".to_owned())
@@ -329,6 +453,7 @@ pub(super) fn area(shell: &mut Shell, ws: &str, cx: &Context<'_, Shell>) -> Opti
             .flex_col()
             .children(thread.map(|thread| div().flex_1().min_h_0().child(thread)))
             .children(empty)
+            .children(questions)
             .children(footer)
             .into_any_element(),
     )

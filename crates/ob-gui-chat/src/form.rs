@@ -207,6 +207,7 @@ mod tests {
                 .map(|label| Choice {
                     label: (*label).to_owned(),
                     description: String::new(),
+                    preview: None,
                 })
                 .collect(),
             multi,

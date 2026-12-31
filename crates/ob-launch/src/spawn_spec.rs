@@ -95,6 +95,11 @@ pub fn chat_spec(
     let mut launch = first_launch_in(site, ws, &extra, process_env)
         .map_err(|fault| Failure::say(fault.to_string()))?;
     launch.cmd = guarded(site.var, ws, launch.cmd);
+    // without it an agent over pipes sends no option previews
+    launch
+        .env
+        .entry("CLAUDE_CODE_QUESTION_PREVIEW_FORMAT".to_owned())
+        .or_insert_with(|| "markdown".to_owned());
 
     Ok(launch)
 }

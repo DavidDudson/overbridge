@@ -1,4 +1,4 @@
-use std::collections::VecDeque;
+use std::collections::{BTreeSet, VecDeque};
 
 use ob_gui_api::{Key, KeyOutcome, Pane, Token, key_name};
 use ob_gui_views::{Span, ViewLine};
@@ -15,6 +15,8 @@ pub struct PromptPane {
     /// A row among the options of every question.
     cursor: usize,
     replies: VecDeque<Reply>,
+    /// Answered here but still reported as waiting.
+    answered: BTreeSet<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -35,6 +37,73 @@ impl PromptPane {
             return;
         }
         self.queue.push_back(pending);
+    }
+
+    /// Makes the queue what `waiting` still asks, oldest first, leaving out what was answered here. True when the queue changed.
+    pub fn sync(&mut self, waiting: &[Pending]) -> bool {
+        self.answered
+            .retain(|id| waiting.iter().any(|pending| pending.id == *id));
+        let queue: VecDeque<Pending> = waiting
+            .iter()
+            .filter(|pending| !self.answered.contains(&pending.id))
+            .cloned()
+            .collect();
+        if queue == self.queue {
+            return false;
+        }
+        if queue.front() != self.queue.front() {
+            self.form = None;
+            self.cursor = 0;
+        }
+        self.queue = queue;
+
+        true
+    }
+
+    /// An answer that did not arrive: the next `sync` asks it again.
+    pub fn forget(&mut self, id: &str) {
+        self.answered.remove(id);
+    }
+
+    /// The id of what is asked now.
+    #[must_use]
+    pub fn front(&self) -> Option<&str> {
+        self.queue.front().map(|pending| pending.id.as_str())
+    }
+
+    /// The question number keys pick in.
+    #[must_use]
+    pub fn current(&self) -> Option<usize> {
+        row_at(&self.form()?, self.cursor).map(|(question, _)| question)
+    }
+
+    /// Picks or, on a pick-any question, flips `option` of `question`.
+    pub fn pick(&mut self, question: usize, option: usize) {
+        let Some(form) = self.form() else {
+            return;
+        };
+        self.cursor =
+            first_row(&form, question).map_or(self.cursor, |row| row.saturating_add(option));
+        self.form = Some(form.with_toggled(question, option));
+    }
+
+    /// Fills in the suggested picks.
+    pub fn fill(&mut self) {
+        self.form = self.form().map(Form::with_suggestions);
+    }
+
+    /// Sends once every question has an answer.
+    pub fn send(&mut self) {
+        if let Some(answers) = self.form().and_then(|form| form.answers()) {
+            self.answer(Answer::Answered(answers));
+        }
+    }
+
+    /// Sends, leaving each open question to the agent.
+    pub fn send_leaving_rest(&mut self) {
+        if let Some(form) = self.form() {
+            self.answer(Answer::Answered(form.answers_leaving_rest()));
+        }
     }
 
     /// Keeps the workspace `waiting`.
@@ -69,14 +138,9 @@ impl PromptPane {
         }
     }
 
-    /// The user's own words for the question under the cursor.
-    pub fn write(&mut self, text: &str) {
-        let Some(form) = self.form() else {
-            return;
-        };
-        if let Some((question, _)) = row_at(&form, self.cursor) {
-            self.form = Some(form.with_own(question, text));
-        }
+    /// The user's own words for `question`.
+    pub fn write(&mut self, question: usize, text: &str) {
+        self.form = self.form().map(|form| form.with_own(question, text));
     }
 
     /// One reply in words to all the questions waiting at the front.
@@ -89,6 +153,7 @@ impl PromptPane {
 
     fn answer(&mut self, answer: Answer) {
         if let Some(done) = self.queue.pop_front() {
+            self.answered.insert(done.id.clone());
             self.replies.push_back(Reply {
                 id: done.id,
                 answer,
@@ -139,12 +204,6 @@ impl PromptPane {
             .or_else(|| first_row(&form, question).map(|first| first.saturating_add(option)))
             .unwrap_or(self.cursor);
         self.form = Some(form);
-    }
-
-    fn send_leaving_rest(&mut self) {
-        if let Some(form) = self.form() {
-            self.answer(Answer::Answered(form.answers_leaving_rest()));
-        }
     }
 
     /// Takes the row under the cursor for an unanswered pick-one question, then sends once every
@@ -342,7 +401,7 @@ impl Pane<Vec<ViewLine>> for PromptPane {
                     "up" | "k" => self.move_cursor(-1),
                     " " => self.toggle(),
                     "enter" => self.commit(),
-                    "f" => self.form = self.form().map(Form::with_suggestions),
+                    "f" => self.fill(),
                     "r" => self.send_leaving_rest(),
                     other => match other.parse::<usize>() {
                         Ok(number @ 1..=9) => self.number(number.saturating_sub(1)),
@@ -457,7 +516,7 @@ mod tests {
 
         press(&mut pane, &["f", "r"]);
         pane.reply_in_words(" neither ");
-        pane.write("mine");
+        pane.write(0, "mine");
         press(&mut pane, &["r"]);
 
         let replies: Vec<Answer> = std::iter::from_fn(|| pane.take_reply())
@@ -471,6 +530,23 @@ mod tests {
                 answered(&[("One?", "mine"), ("Two?", LEFT_TO_CLAUDE)]),
             ]
         );
+    }
+
+    #[test]
+    fn a_sync_keeps_picks_and_never_asks_an_answered_question_again() {
+        let question = json!([{ "question": "One?", "options": [{ "label": "a" }] }]);
+        let waiting = [ask("q1", &question), ask("q2", &question)];
+        let mut pane = PromptPane::new();
+
+        assert!(pane.sync(&waiting[..1]));
+        pane.pick(0, 0);
+        assert!(pane.sync(&waiting));
+        pane.send();
+        assert!(!pane.sync(&waiting));
+        assert_eq!(pane.front(), Some("q2"));
+        pane.forget("q1");
+        assert!(pane.sync(&waiting));
+        assert_eq!(pane.front(), Some("q1"));
     }
 
     #[test]
