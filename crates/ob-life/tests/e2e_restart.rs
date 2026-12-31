@@ -295,3 +295,23 @@ fn a_base_deleted_since_is_dropped_and_the_local_dir_permission_returns() -> Res
 
     Ok(())
 }
+
+#[test]
+fn a_local_dir_permission_that_was_off_stays_off() -> Res<()> {
+    let obd = server()?;
+    let world = world("rmrestartnolocal")?;
+    let mut state = read(&world, "state.json")?;
+    object(&mut state, "/workspaces/w1")?.insert("localDir".to_owned(), json!(false));
+    write(&world, "state.json", &state)?;
+    let at = finished(&obd, &world)?;
+
+    let ran = run(&obd, &world, &["restart", "w1", "--at", &at], &[])?;
+
+    assert_eq!(ran.code, 0, "{}", ran.err);
+    assert_eq!(
+        read(&world, "state.json")?.pointer("/workspaces/w1/localDir"),
+        None
+    );
+
+    Ok(())
+}
