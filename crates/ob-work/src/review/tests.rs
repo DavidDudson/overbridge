@@ -11,7 +11,7 @@ use ob_cli::Env;
 use pretty_assertions::assert_eq;
 use serde_json::Value;
 
-use super::{retired, run_as};
+use super::{refused, retired, run_as};
 use crate::{Exit, Io};
 
 fn golden() -> Value {
@@ -285,4 +285,20 @@ fn the_next_major_leaves_a_review_to_the_window(
     #[case] wanted: bool,
 ) {
     assert_eq!(retired(verb, &|| agent), wanted);
+}
+
+#[rstest]
+#[case::typed(true, None, true)]
+#[case::an_empty_mark_is_typed(true, Some(""), true)]
+#[case::before_the_next_major(false, None, false)]
+#[case::run_by_the_window(true, Some("1"), false)]
+fn only_a_typed_verb_under_the_next_major_is_refused(
+    #[case] next_major: bool,
+    #[case] from_action: Option<&str>,
+    #[case] wanted: bool,
+) {
+    assert_eq!(
+        refused(&["post", "w"], next_major, from_action, &|| false),
+        wanted
+    );
 }

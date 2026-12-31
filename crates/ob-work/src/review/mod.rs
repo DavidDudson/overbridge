@@ -373,19 +373,30 @@ pub(crate) fn run_plan(
 
 /// Run `review <words>` (the words after `review`).
 pub(crate) fn run(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
-    let from_action = std::env::var(ob_action::LOCAL_VAR).is_ok_and(|set| !set.is_empty());
+    let from_action = std::env::var(ob_action::LOCAL_VAR).ok();
     let agent = crate::audited::is_agent;
 
-    match args {
-        [verb, ..] if ob_proc::next_major() && !from_action && retired(verb, &agent) => {
-            fail(io, RETIRED)
-        }
-        _ => run_as(env, args, io, &agent),
+    if refused(args, ob_proc::next_major(), from_action.as_deref(), &agent) {
+        return fail(io, RETIRED);
     }
+
+    run_as(env, args, io, &agent)
+}
+
+/// Whether `args` name a verb the next major retired, typed rather than run by a window action.
+fn refused(
+    args: &[&str],
+    next_major: bool,
+    from_action: Option<&str>,
+    under_agent: &dyn Fn() -> bool,
+) -> bool {
+    let typed = next_major && from_action.is_none_or(str::is_empty);
+
+    matches!(args, [verb, ..] if typed && retired(verb, under_agent))
 }
 
 /// Whether the next major leaves `verb` to the window's actions. An agent still stores the overall
-/// comment when asked, and its other attempts are refused as before.
+/// comment when asked.
 fn retired(verb: &str, under_agent: &dyn Fn() -> bool) -> bool {
     match verb {
         "toggle" | "post" | "approve" | "draft" => true,
