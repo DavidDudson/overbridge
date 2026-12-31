@@ -236,6 +236,8 @@ mod review_sidebar;
 mod reviews_host;
 #[path = "screensaver_host.rs"]
 mod screensaver_host;
+#[path = "sdk_jump.rs"]
+pub(crate) mod sdk_jump;
 #[path = "sdk_view.rs"]
 mod sdk_view;
 #[path = "settings_host.rs"]
