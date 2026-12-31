@@ -17,16 +17,17 @@ use ob_proto::gui::{
 };
 use ob_request::{Kind, Record, Status, Store, shown};
 use ob_section::Section as _;
-use ob_state::{Group, KindWords, Registry, StateSection, StepFacts, check_kind};
+use ob_shellview::check_kind;
+use ob_state::{Group, KindWords, Registry, StateSection, StepFacts};
 use serde::Deserialize as _;
 use serde_json::{Map, Value, json};
 
 use crate::hold::Holds;
 use crate::sidebar::{self, AgentIn, AgentInput, CheckIn, StateIn, TopIn};
 use crate::{
-    armada_summary, armadas, automation, caches, components, departures, facts, feedback, find,
-    finished, held, inbox, progress, proposals, prs, reading, releases, repos, requests, script,
-    state as card, steps, tasks, top, turns, worklist,
+    armada_summary, armadas, automation, caches, components, cost, departures, facts, feedback,
+    find, finished, held, inbox, progress, proposals, prs, reading, releases, repos, requests,
+    script, state as card, steps, tasks, top, turns, worklist,
 };
 use ob_state::{Gauge, gauge_of};
 
@@ -571,7 +572,17 @@ fn finished_list(meta: &Path) -> Result<Value, ViewError> {
     model(&finished::list(&finished::ListInput { records, live }))
 }
 
-fn finished_summary(meta: &Path, ws: &str) -> Result<Value, ViewError> {
+/// The rows of the cached work list that name a ticket.
+fn tickets(worklist: Option<&Value>) -> Vec<finished::Ticket> {
+    worklist
+        .and_then(|held| held.get("rows")?.as_array())
+        .into_iter()
+        .flatten()
+        .filter_map(|row| finished::Ticket::deserialize(row).ok())
+        .collect()
+}
+
+fn finished_summary(meta: &Path, ws: &str, worklist: Option<&Value>) -> Result<Value, ViewError> {
     let missing = || ViewError::NoWorkspace(ws.to_owned());
     let record = Some(ws)
         .filter(|ws| is_name(ws))
@@ -598,11 +609,17 @@ fn finished_summary(meta: &Path, ws: &str) -> Result<Value, ViewError> {
         })
         .collect();
 
+    let cost = cost::breakdown(meta, Some(&BTreeSet::from([ws.to_owned()])), 0.0)
+        .and_then(|found| found.rows.into_iter().next())
+        .map(|found| found.cost);
+
     model(&finished::summary(&finished::Input {
+        cost,
         ws: ws.to_owned(),
         meta: meta.display().to_string(),
         record,
         texts,
+        tickets: tickets(worklist),
     }))
 }
 
@@ -645,6 +662,8 @@ fn armada_summary_view(
         })
         .ok_or_else(missing)?;
     let live: BTreeSet<String> = workspace_names(meta)?.into_iter().collect();
+    let names: BTreeSet<String> = armada_summary::used_workspaces(&armada).cloned().collect();
+    let cost = cost::breakdown(meta, Some(&names), 0.0).unwrap_or_default();
     let work = armada
         .items
         .iter()
@@ -668,6 +687,7 @@ fn armada_summary_view(
         .collect();
 
     model(&armada_summary::summary(&armada_summary::Input {
+        cost,
         armada,
         work,
         slugs: armadas_view(meta).slugs,
@@ -791,16 +811,34 @@ fn state_check(checks: &[ob_state::CheckFacts]) -> Option<StateCheck> {
     let shown = running.or_else(|| checks.first())?;
 
     Some(StateCheck {
-        kind: match check_kind(&shown.command) {
-            ob_state::CheckKind::Lint => CheckKind::Lint,
-            ob_state::CheckKind::Types => CheckKind::Types,
-            ob_state::CheckKind::Format => CheckKind::Format,
-            ob_state::CheckKind::Test => CheckKind::Test,
-            ob_state::CheckKind::Build => CheckKind::Build,
-            ob_state::CheckKind::Other => CheckKind::Other,
-        },
+        kind: wire_kind(
+            shown
+                .kind
+                .as_deref()
+                .and_then(ob_shellview::CheckKind::from_name)
+                .unwrap_or_else(|| check_kind(&shown.command, &[])),
+        ),
         running: running.is_some(),
     })
+}
+
+const fn wire_kind(kind: ob_shellview::CheckKind) -> CheckKind {
+    use ob_shellview::CheckKind as Kind;
+
+    match kind {
+        Kind::Test => CheckKind::Test,
+        Kind::Lint => CheckKind::Lint,
+        Kind::Typecheck => CheckKind::Types,
+        Kind::Format => CheckKind::Format,
+        Kind::Build => CheckKind::Build,
+        Kind::Budget => CheckKind::Budget,
+        Kind::Deps => CheckKind::Deps,
+        Kind::Visual => CheckKind::Visual,
+        Kind::Docs => CheckKind::Docs,
+        Kind::Codegen => CheckKind::Codegen,
+        Kind::Git => CheckKind::Git,
+        Kind::Other => CheckKind::Other,
+    }
 }
 
 fn waiting_requests(meta: &Path, now: u64) -> BTreeMap<String, u32> {
@@ -1198,6 +1236,8 @@ fn inbox_view(meta: &Path, ws: String, now_ms: u64) -> Result<Value, ViewError> 
             summary: event.summary,
             at_ms: event.at_ms,
             read_at_ms: event.read_at_ms,
+            acked_at_ms: event.acked_at_ms,
+            superseded_at_ms: event.superseded_at_ms,
             turn_at: event.extra.get("turnAt").and_then(Value::as_u64),
             gave_up_at_ms: event.gave_up_at_ms,
             why: event.why,
@@ -1700,7 +1740,7 @@ pub fn view_with(
             automation_view(meta, settings.automation, &query)
         }
         ("finished", None) => finished_list(meta),
-        ("finished", Some(ws)) => finished_summary(meta, ws),
+        ("finished", Some(ws)) => finished_summary(meta, ws, settings.worklist.as_deref()),
         ("find", Some(query)) => find_view(meta, query, probe.now_ms),
         ("armadas", None) => model(&armadas::armadas(armadas_view(meta))),
         ("armadas", Some(name)) => armada_summary_view(meta, name, &draw, probe),

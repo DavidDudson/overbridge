@@ -160,6 +160,8 @@ fn a_disposition_lands_on_the_finding_and_a_second_panel_keeps_it() {
                     reason: None,
                     summary: Some("unused import".to_owned()),
                     location: Some("a.rs:3".to_owned()),
+                    at: None,
+                    by: None,
                 }],
             );
         })
@@ -171,6 +173,7 @@ fn a_disposition_lands_on_the_finding_and_a_second_panel_keeps_it() {
         meta.path(),
         "w",
         2,
+        Decider::You,
         &[("a1", Disposition::Dismissed, Some("by design"))],
     )
     .unwrap();
@@ -190,6 +193,8 @@ fn a_disposition_lands_on_the_finding_and_a_second_panel_keeps_it() {
                 reason: Some("by design".to_owned()),
                 summary: Some("unused import".to_owned()),
                 location: Some("a.rs:3".to_owned()),
+                at: Some(2),
+                by: Some("you".to_owned()),
             }],
         })
     );
@@ -228,6 +233,7 @@ fn a_decision_lands_on_the_layer_that_first_held_the_proposal() {
         file: "a.md".to_owned(),
         why: "w".to_owned(),
         decision: decision.to_owned(),
+        at: None,
     };
 
     state("one");
@@ -237,7 +243,13 @@ fn a_decision_lands_on_the_layer_that_first_held_the_proposal() {
 
     let layers = read(meta.path(), "w").unwrap().unwrap().layers;
     assert_eq!(layers.keys().collect::<Vec<_>>(), ["app@one"]);
-    assert_eq!(layers["app@one"].proposals, Some(vec![found("approved")]));
+    assert_eq!(
+        layers["app@one"].proposals,
+        Some(vec![Proposal {
+            at: Some(2),
+            ..found("approved")
+        }])
+    );
 }
 
 #[test]

@@ -5,7 +5,7 @@
    "reply": "{\"data\":{\"repository\":{\"pullRequest\":{\"title\":\"feat: x\",\"state\":\"OPEN\",\"url\":\"https://github.com/o/r/pull/5\",\"headRefOid\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"baseRefName\":\"main\",\"baseRefOid\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"mergeable\":\"MERGEABLE\",\"mergeStateStatus\":\"CLEAN\",\"updatedAt\":\"2026-03-01T11:00:00Z\",\"reviewThreads\":{\"pageInfo\":{\"hasNextPage\":false},\"nodes\":[]},\"reviews\":{\"pageInfo\":{\"hasPreviousPage\":false},\"nodes\":[]},\"reviewRequests\":{\"pageInfo\":{\"hasNextPage\":false},\"nodes\":[]},\"commits\":{\"nodes\":[{\"commit\":{\"statusCheckRollup\":{\"contexts\":{\"pageInfo\":{\"hasNextPage\":false},\"nodes\":[{\"__typename\":\"CheckRun\",\"name\":\"build\",\"status\":\"COMPLETED\",\"conclusion\":\"SUCCESS\",\"detailsUrl\":\"https://github.com/o/r/actions/runs/9/job/11\",\"startedAt\":\"2026-03-01T09:00:00Z\"}]}}}}]}}},\"rateLimit\":{\"cost\":1,\"remaining\":4000,\"resetAt\":\"2099-01-01T00:00:00Z\"}}}",
    "expected": {
     "ok": {
-     "v": 3,
+     "v": 4,
      "slug": "o/r",
      "pr": 5,
      "title": "feat: x",
@@ -38,7 +38,7 @@
    "reply": "{\"data\":{\"repository\":{\"pullRequest\":{\"title\":\"feat: x\",\"state\":\"OPEN\",\"url\":\"https://github.com/o/r/pull/5\",\"headRefOid\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"baseRefName\":\"main\",\"baseRefOid\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"mergeable\":\"MERGEABLE\",\"mergeStateStatus\":\"CLEAN\",\"updatedAt\":\"2026-03-01T11:00:00Z\",\"reviewThreads\":{\"pageInfo\":{\"hasNextPage\":false},\"nodes\":[{\"id\":\"t1\",\"isResolved\":false,\"isOutdated\":false,\"path\":\"src/a.ts\",\"line\":7,\"originalLine\":5,\"comments\":{\"pageInfo\":{\"hasNextPage\":false},\"nodes\":[{\"id\":\"ct1\",\"body\":\"please fix\\nsecond line\",\"createdAt\":\"2026-03-01T10:00:00Z\",\"updatedAt\":\"2026-03-01T10:00:00Z\",\"diffHunk\":\"@@ -1 +1 @@\\n-a\\n+b\",\"author\":{\"__typename\":\"User\",\"login\":\"alice\"}}]}},{\"id\":\"t2\",\"isResolved\":true,\"isOutdated\":false,\"path\":\"src/a.ts\",\"line\":7,\"originalLine\":5,\"comments\":{\"pageInfo\":{\"hasNextPage\":false},\"nodes\":[{\"id\":\"ct2\",\"body\":\"please fix\\nsecond line\",\"createdAt\":\"2026-03-01T10:00:00Z\",\"updatedAt\":\"2026-03-01T10:00:00Z\",\"diffHunk\":\"@@ -1 +1 @@\\n-a\\n+b\",\"author\":{\"__typename\":\"User\",\"login\":\"alice\"}}]}},{\"id\":\"t3\",\"isResolved\":false,\"isOutdated\":true,\"path\":\"src/a.ts\",\"line\":null,\"originalLine\":5,\"comments\":{\"pageInfo\":{\"hasNextPage\":false},\"nodes\":[{\"id\":\"c9\",\"body\":\"bot says\",\"createdAt\":\"2026-03-04T00:00:00Z\",\"updatedAt\":\"2026-03-04T00:00:00Z\",\"diffHunk\":\"@@ -1 +1 @@\\n-a\\n+b\",\"author\":{\"__typename\":\"Bot\",\"login\":\"coderabbit\"}},{\"id\":\"c10\",\"body\":\"ghost reply\",\"createdAt\":\"2026-03-05T00:00:00Z\",\"updatedAt\":\"2026-03-05T00:00:00Z\",\"diffHunk\":\"@@ -1 +1 @@\\n-a\\n+b\",\"author\":null}]}},{\"id\":\"t4\",\"isResolved\":false,\"isOutdated\":false,\"path\":\"src/a.ts\",\"line\":7,\"originalLine\":5,\"comments\":{\"pageInfo\":{\"hasNextPage\":true},\"nodes\":[]}}]},\"reviews\":{\"pageInfo\":{\"hasPreviousPage\":true},\"nodes\":[{\"id\":\"r1\",\"state\":\"APPROVED\",\"body\":\"ok\",\"submittedAt\":\"2026-03-02T00:00:00Z\",\"author\":{\"__typename\":\"User\",\"login\":\"bob\"}},{\"id\":\"r2\",\"state\":\"PENDING\",\"body\":\"draft\",\"submittedAt\":\"\",\"author\":{\"__typename\":\"User\",\"login\":\"me\"}},{\"id\":\"r3\",\"state\":\"COMMENTED\",\"body\":\"\",\"submittedAt\":\"2026-03-03T00:00:00Z\",\"author\":null}]},\"reviewRequests\":{\"pageInfo\":{\"hasNextPage\":false},\"nodes\":[{\"requestedReviewer\":{\"__typename\":\"Bot\",\"login\":\"copilot\"}},{\"requestedReviewer\":{\"__typename\":\"Team\",\"name\":\"core\"}},{\"requestedReviewer\":null}]},\"commits\":{\"nodes\":[{\"commit\":{\"statusCheckRollup\":{\"contexts\":{\"pageInfo\":{\"hasNextPage\":false},\"nodes\":[{\"__typename\":\"CheckRun\",\"name\":\"build\",\"status\":\"COMPLETED\",\"conclusion\":\"SUCCESS\",\"detailsUrl\":\"https://github.com/o/r/actions/runs/9/job/11\",\"startedAt\":\"2026-03-01T09:00:00Z\"}]}}}}]}}},\"rateLimit\":{\"cost\":1,\"remaining\":4000,\"resetAt\":\"2099-01-01T00:00:00Z\"}}}",
    "expected": {
     "ok": {
-     "v": 3,
+     "v": 4,
      "slug": "o/r",
      "pr": 5,
      "title": "feat: x",
@@ -157,7 +157,7 @@
    "reply": "{\"data\":{\"repository\":{\"pullRequest\":{\"title\":\"feat: x\",\"state\":\"OPEN\",\"url\":\"https://github.com/o/r/pull/5\",\"headRefOid\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"baseRefName\":\"main\",\"baseRefOid\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"mergeable\":\"MERGEABLE\",\"mergeStateStatus\":\"CLEAN\",\"updatedAt\":\"2026-03-01T11:00:00Z\",\"reviewThreads\":{\"pageInfo\":{\"hasNextPage\":true},\"nodes\":[]},\"reviews\":{\"pageInfo\":{\"hasPreviousPage\":false},\"nodes\":[]},\"reviewRequests\":{\"pageInfo\":{\"hasNextPage\":false},\"nodes\":[]},\"commits\":{\"nodes\":[{\"commit\":{\"statusCheckRollup\":{\"contexts\":{\"pageInfo\":{\"hasNextPage\":false},\"nodes\":[{\"__typename\":\"CheckRun\",\"name\":\"build\",\"status\":\"COMPLETED\",\"conclusion\":\"SUCCESS\",\"detailsUrl\":\"https://github.com/o/r/actions/runs/9/job/11\",\"startedAt\":\"2026-03-01T09:00:00Z\"}]}}}}]}}},\"rateLimit\":{\"cost\":1,\"remaining\":4000,\"resetAt\":\"2099-01-01T00:00:00Z\"}}}",
    "expected": {
     "ok": {
-     "v": 3,
+     "v": 4,
      "slug": "o/r",
      "pr": 5,
      "title": "feat: x",
@@ -192,7 +192,7 @@
    "reply": "{\"data\":{\"repository\":{\"pullRequest\":{\"title\":\"feat: x\",\"state\":\"OPEN\",\"url\":\"https://github.com/o/r/pull/5\",\"headRefOid\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"baseRefName\":\"main\",\"baseRefOid\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"mergeable\":\"MERGEABLE\",\"mergeStateStatus\":\"CLEAN\",\"updatedAt\":\"2026-03-01T11:00:00Z\",\"reviewThreads\":{\"pageInfo\":{\"hasNextPage\":false},\"nodes\":[]},\"reviews\":{\"pageInfo\":{\"hasPreviousPage\":false},\"nodes\":[]},\"reviewRequests\":{\"pageInfo\":{\"hasNextPage\":false},\"nodes\":[]},\"commits\":{\"nodes\":[{\"commit\":{\"statusCheckRollup\":{\"contexts\":{\"pageInfo\":{\"hasNextPage\":false},\"nodes\":[{\"__typename\":\"CheckRun\",\"name\":\"test\",\"status\":\"COMPLETED\",\"conclusion\":\"FAILURE\",\"detailsUrl\":\"https://github.com/o/r/actions/runs/9/job/11\",\"startedAt\":\"2026-03-01T08:00:00Z\"},{\"__typename\":\"CheckRun\",\"name\":\"test\",\"status\":\"COMPLETED\",\"conclusion\":\"SUCCESS\",\"detailsUrl\":\"https://github.com/o/r/actions/runs/9/job/11\",\"startedAt\":\"2026-03-01T09:00:00Z\"},{\"__typename\":\"CheckRun\",\"name\":\"lint\",\"status\":\"IN_PROGRESS\",\"conclusion\":null,\"detailsUrl\":\"https://github.com/o/r/actions/runs/9/job/11\",\"startedAt\":null},{\"__typename\":\"StatusContext\",\"context\":\"ci/legacy\",\"state\":\"FAILURE\",\"targetUrl\":\"https://ci/1\"},{\"__typename\":\"CheckRun\",\"name\":\"skip\",\"status\":\"COMPLETED\",\"conclusion\":\"SKIPPED\",\"detailsUrl\":\"https://github.com/o/r/actions/runs/9/job/11\",\"startedAt\":\"2026-03-01T07:00:00Z\"},{\"__typename\":\"CheckRun\",\"name\":\"gone\",\"status\":\"COMPLETED\",\"conclusion\":\"CANCELLED\",\"detailsUrl\":\"https://github.com/o/r/actions/runs/9/job/11\",\"startedAt\":\"2026-03-01T07:00:00Z\"}]}}}}]}}},\"rateLimit\":{\"cost\":1,\"remaining\":4000,\"resetAt\":\"2099-01-01T00:00:00Z\"}}}",
    "expected": {
     "ok": {
-     "v": 3,
+     "v": 4,
      "slug": "o/r",
      "pr": 5,
      "title": "feat: x",
@@ -249,7 +249,7 @@
    "reply": "{\"data\":{\"repository\":{\"pullRequest\":{\"title\":\"feat: x\",\"state\":\"OPEN\",\"url\":\"https://github.com/o/r/pull/5\",\"headRefOid\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"baseRefName\":\"main\",\"baseRefOid\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"mergeable\":\"MERGEABLE\",\"mergeStateStatus\":\"CLEAN\",\"updatedAt\":\"2026-03-01T11:00:00Z\",\"reviewThreads\":{\"pageInfo\":{\"hasNextPage\":false},\"nodes\":[]},\"reviews\":{\"pageInfo\":{\"hasPreviousPage\":false},\"nodes\":[]},\"reviewRequests\":{\"pageInfo\":{\"hasNextPage\":false},\"nodes\":[]},\"commits\":{\"nodes\":[{\"commit\":{\"statusCheckRollup\":{\"contexts\":{\"pageInfo\":{\"hasNextPage\":false},\"nodes\":[]}}}}]}}},\"rateLimit\":{\"cost\":1,\"remaining\":4000,\"resetAt\":\"2099-01-01T00:00:00Z\"}}}",
    "expected": {
     "ok": {
-     "v": 3,
+     "v": 4,
      "slug": "o/r",
      "pr": 5,
      "title": "feat: x",
@@ -275,7 +275,7 @@
    "reply": "{\"data\":{\"repository\":{\"pullRequest\":{\"title\":\"feat: x\",\"state\":\"OPEN\",\"url\":\"https://github.com/o/r/pull/5\",\"headRefOid\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"baseRefName\":\"main\",\"baseRefOid\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"mergeable\":\"MERGEABLE\",\"mergeStateStatus\":\"CLEAN\",\"updatedAt\":\"2026-03-01T11:00:00Z\",\"reviewThreads\":{\"pageInfo\":{\"hasNextPage\":false},\"nodes\":[]},\"reviews\":{\"pageInfo\":{\"hasPreviousPage\":false},\"nodes\":[]},\"reviewRequests\":{\"pageInfo\":{\"hasNextPage\":false},\"nodes\":[]},\"commits\":{\"nodes\":[{\"commit\":{\"statusCheckRollup\":{\"contexts\":{\"pageInfo\":{\"hasNextPage\":true},\"nodes\":[{\"__typename\":\"CheckRun\",\"name\":\"a\",\"status\":\"COMPLETED\",\"conclusion\":\"SUCCESS\",\"detailsUrl\":\"https://github.com/o/r/actions/runs/9/job/11\",\"startedAt\":\"1\"}]}}}}]}}},\"rateLimit\":{\"cost\":1,\"remaining\":4000,\"resetAt\":\"2099-01-01T00:00:00Z\"}}}",
    "expected": {
     "ok": {
-     "v": 3,
+     "v": 4,
      "slug": "o/r",
      "pr": 5,
      "title": "feat: x",
@@ -324,7 +324,7 @@
   {
    "name": "ready",
    "bundle": {
-    "v": 3,
+    "v": 4,
     "slug": "o/r",
     "pr": 5,
     "title": "feat: x",
@@ -410,7 +410,7 @@
   {
    "name": "merged",
    "bundle": {
-    "v": 3,
+    "v": 4,
     "slug": "o/r",
     "pr": 5,
     "title": "feat: x",
@@ -490,7 +490,7 @@
   {
    "name": "conflict",
    "bundle": {
-    "v": 3,
+    "v": 4,
     "slug": "o/r",
     "pr": 5,
     "title": "feat: x",
@@ -576,7 +576,7 @@
   {
    "name": "dirty unknown",
    "bundle": {
-    "v": 3,
+    "v": 4,
     "slug": "o/r",
     "pr": 5,
     "title": "feat: x",
@@ -653,7 +653,7 @@
   {
    "name": "behind",
    "bundle": {
-    "v": 3,
+    "v": 4,
     "slug": "o/r",
     "pr": 5,
     "title": "feat: x",
@@ -733,7 +733,7 @@
   {
    "name": "unpushed",
    "bundle": {
-    "v": 3,
+    "v": 4,
     "slug": "o/r",
     "pr": 5,
     "title": "feat: x",
@@ -814,7 +814,7 @@
   {
    "name": "pushed",
    "bundle": {
-    "v": 3,
+    "v": 4,
     "slug": "o/r",
     "pr": 5,
     "title": "feat: x",
@@ -895,7 +895,7 @@
   {
    "name": "infra rerun",
    "bundle": {
-    "v": 3,
+    "v": 4,
     "slug": "o/r",
     "pr": 5,
     "title": "feat: x",
@@ -998,7 +998,7 @@
   {
    "name": "infra spent",
    "bundle": {
-    "v": 3,
+    "v": 4,
     "slug": "o/r",
     "pr": 5,
     "title": "feat: x",
@@ -1101,7 +1101,7 @@
   {
    "name": "real failure",
    "bundle": {
-    "v": 3,
+    "v": 4,
     "slug": "o/r",
     "pr": 5,
     "title": "feat: x",
@@ -1219,7 +1219,7 @@
   {
    "name": "bot threads",
    "bundle": {
-    "v": 3,
+    "v": 4,
     "slug": "o/r",
     "pr": 5,
     "title": "feat: x",
@@ -1354,7 +1354,7 @@
   {
    "name": "human threads",
    "bundle": {
-    "v": 3,
+    "v": 4,
     "slug": "o/r",
     "pr": 5,
     "title": "feat: x",
@@ -1462,7 +1462,7 @@
   {
    "name": "changes requested",
    "bundle": {
-    "v": 3,
+    "v": 4,
     "slug": "o/r",
     "pr": 5,
     "title": "feat: x",
@@ -1578,7 +1578,7 @@
   {
    "name": "waiting",
    "bundle": {
-    "v": 3,
+    "v": 4,
     "slug": "o/r",
     "pr": 5,
     "title": "feat: x",
@@ -1684,7 +1684,7 @@
   {
    "name": "stale refresh",
    "bundle": {
-    "v": 3,
+    "v": 4,
     "slug": "o/r",
     "pr": 5,
     "title": "feat: x",
@@ -1766,7 +1766,7 @@
   {
    "name": "stale fresh",
    "bundle": {
-    "v": 3,
+    "v": 4,
     "slug": "o/r",
     "pr": 5,
     "title": "feat: x",
@@ -1848,7 +1848,7 @@
   {
    "name": "truncated",
    "bundle": {
-    "v": 3,
+    "v": 4,
     "slug": "o/r",
     "pr": 5,
     "title": "feat: x",
@@ -1934,7 +1934,7 @@
   {
    "name": "blocked",
    "bundle": {
-    "v": 3,
+    "v": 4,
     "slug": "o/r",
     "pr": 5,
     "title": "feat: x",

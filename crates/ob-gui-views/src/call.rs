@@ -272,6 +272,28 @@ pub(crate) fn armada_priority_call(name: &str, priority: u32) -> ActionCall {
     )
 }
 
+/// `call`, a send or a thaw, carrying the review comments in its text so they are stored as findings.
+#[must_use]
+pub fn with_notes(mut call: ActionCall, notes: Option<&str>) -> ActionCall {
+    // notes that would get the whole request refused are left out: the comments still reach the agent
+    let typed: usize = call
+        .args
+        .values()
+        .filter_map(Value::as_str)
+        .map(str::len)
+        .sum();
+    let fits = |notes: &&str| {
+        notes.len() <= ob_action::BODY_MAX / 2
+            && typed.saturating_add(notes.len()) <= ob_action::BODY_MAX / 4 * 3
+    };
+    call.args.extend(
+        notes
+            .filter(fits)
+            .map(|notes| ("notes".to_owned(), notes.into())),
+    );
+    call
+}
+
 /// The composer's message.
 #[must_use]
 pub fn send_call(workspace: &str, text: &str) -> ActionCall {
@@ -447,6 +469,18 @@ pub fn review_ask_call(
             .extend(line.map(|line| ("line".to_owned(), line.into())));
     }
     call
+}
+
+#[must_use]
+pub fn finding_decide_call(workspace: &str, id: &str, outcome: &str) -> ActionCall {
+    ActionCall::new(
+        Action::FindingDecide,
+        [
+            ("workspace", workspace.into()),
+            ("id", id.into()),
+            ("outcome", outcome.into()),
+        ],
+    )
 }
 
 #[must_use]

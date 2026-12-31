@@ -6,7 +6,7 @@ use std::io::Write as _;
 use gpui::App;
 use ob_gui_views::{REPOS_PAGE, SettingsPane, ViewLine};
 
-use super::{Overlay, Shell};
+use super::{Overlay, Shell, pending_side, proposals_side, requests_side};
 use crate::diff_column::Placement;
 use crate::layout::Shows;
 use crate::screens::Screen;
@@ -36,6 +36,8 @@ fn facts(shell: &mut Shell, cx: &App) -> Vec<String> {
     facts.extend(focused.iter().map(|ws| format!("focus {ws}")));
 
     facts.extend(overlay_facts(shell));
+    facts.extend(request_facts(shell));
+    facts.extend(proposal_facts(shell));
     if !matches!(screen, Screen::Fleet | Screen::Reviews) {
         return facts;
     }
@@ -68,6 +70,7 @@ fn facts(shell: &mut Shell, cx: &App) -> Vec<String> {
     if let Some(ws) = focused
         && let placement = shell.placement(&ws)
         && placement != Placement::Hidden
+        && pending_side::covering(shell, &ws).is_none()
         && let Some(pane) = shell.diffs.get(&ws)
     {
         facts.push(if wide {
@@ -86,24 +89,35 @@ fn facts(shell: &mut Shell, cx: &App) -> Vec<String> {
     facts
 }
 
+/// What the requests pane draws.
+fn request_facts(shell: &Shell) -> Vec<String> {
+    if !requests_side::drawn(shell) {
+        return Vec::new();
+    }
+    let sections = shell.requests.sections();
+    let lines = [&sections.card, &sections.queue, &sections.decided];
+
+    lines
+        .into_iter()
+        .flatten()
+        .map(|line| format!("requests {}", text(line)))
+        .collect()
+}
+
+/// What the proposals pane says of the change.
+fn proposal_facts(shell: &Shell) -> Vec<String> {
+    proposals_side::drawn(shell)
+        .into_iter()
+        .flatten()
+        .map(|line| format!("proposals {}", text(&line)))
+        .collect()
+}
+
 /// What a screen over the pane draws.
-fn overlay_facts(shell: &mut Shell) -> Vec<String> {
+fn overlay_facts(shell: &Shell) -> Vec<String> {
     match shell.overlay {
-        Overlay::Requests => {
-            let sections = shell.requests.sections();
-            let lines = [&sections.card, &sections.queue, &sections.decided];
-            lines
-                .into_iter()
-                .flatten()
-                .map(|line| format!("requests {}", text(line)))
-                .collect()
-        }
         Overlay::Tab(Tab::Settings) => settings_facts(shell.tabs.settings_shown()),
-        Overlay::None
-        | Overlay::Tab(_)
-        | Overlay::Proposals
-        | Overlay::Review
-        | Overlay::Composer => Vec::new(),
+        Overlay::None | Overlay::Tab(_) | Overlay::Review | Overlay::Composer => Vec::new(),
     }
 }
 
@@ -139,7 +153,22 @@ fn settings_facts(pane: &SettingsPane) -> Vec<String> {
         .flatten()
         .map(|repo| format!("repo {} {}", repo.name, repo.on_github));
 
-    head.into_iter().chain(rows).chain(repos).collect()
+    let buttons = (pane.page().id == "buttons")
+        .then(|| pane.button_items())
+        .into_iter()
+        .flatten()
+        .enumerate()
+        .map(|(at, item)| {
+            let on = if item.on { "on" } else { "off" };
+
+            format!("button {} {} {on}", at.saturating_add(1), item.id)
+        });
+
+    head.into_iter()
+        .chain(rows)
+        .chain(repos)
+        .chain(buttons)
+        .collect()
 }
 
 fn text(line: &ViewLine) -> String {

@@ -29,7 +29,7 @@ fn served(reply: Option<Reply>) -> Served {
                 (None, Some(found)) => Served::Found(found),
                 (None, None) => Served::Failed("the server's reply holds no light read".to_owned()),
             },
-            Err(why) => Served::Failed(why),
+            Err(why) => Served::Failed(why.to_string()),
         },
         Some(Reply { status: 500, body }) => Served::Failed(
             serde_json::from_str::<Value>(&body)

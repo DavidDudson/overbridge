@@ -60,6 +60,7 @@ pub(crate) const fn chips_of(view: PerfView, by: SessionsBy) -> &'static [PerfCh
         | PerfView::Reclaimed
         | PerfView::Idle
         | PerfView::QueueHours
+        | PerfView::CostTotals
         | PerfView::Findings => &[],
     }
 }
@@ -90,6 +91,7 @@ pub(crate) const fn has_problems(view: PerfView, by: SessionsBy) -> bool {
         | PerfView::Reclaimed
         | PerfView::Idle
         | PerfView::QueueHours
+        | PerfView::CostTotals
         | PerfView::Findings => false,
     }
 }

@@ -1,0 +1,16 @@
+[package]
+name = "ob-provider-github-issues"
+description = "The provider descriptor of GitHub Issues"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+ob-provider = { path = "../ob-provider" }
+
+[lints]
+workspace = true

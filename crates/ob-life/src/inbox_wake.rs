@@ -192,7 +192,7 @@ pub(crate) fn tell_blocker(
         priority,
         summary,
         body: prompt,
-        sender: ob_fs::inbox::Sender::Watch,
+        sender: ob_inbox::Sender::Watch.key(),
     };
 
     let told = holds(&ctx.env.meta(), ws, &id);

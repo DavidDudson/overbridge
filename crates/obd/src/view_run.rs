@@ -11,14 +11,16 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, LazyLock, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use ob_cli::{Env, GitCli};
+use ob_artifacts::{Wanted as ArtifactsWanted, gui_artifacts};
+use ob_decor_run::{pr_decor, worklist_decor, worklist_facts};
+use ob_env::Env;
 use ob_fs::liveness::pid_alive;
+use ob_git::worktree::Cli as GitCli;
 use ob_prlist::Lists;
 use ob_proto::gui::{BindingRow, Bindings, Component, Figure, Restore, RuleRow, WorkRow};
 use ob_state::Finisher;
 use ob_view::read::{Probe, Settings, Tops, ViewError, view_with};
 use ob_view::worklist::Facts;
-use ob_work::{ArtifactsWanted, gui_artifacts, pr_decor, worklist_decor, worklist_facts};
 use serde_json::{Value, json};
 
 use crate::analytics_run::AnalyticsHandle;
@@ -358,6 +360,24 @@ pub(crate) fn with_restore(reply: Reply, restore: &Restore) -> Reply {
     };
     if let (Some(fields), Ok(found)) = (model.as_object_mut(), serde_json::to_value(restore)) {
         fields.insert("restore".to_owned(), found);
+    }
+
+    Reply::json(reply.status, &model)
+}
+
+/// Puts `prompts` ahead of the rows of a `requests` reply: their agents are paused on them.
+pub(crate) fn with_prompts(reply: Reply, prompts: &[ob_proto::gui::RequestRow]) -> Reply {
+    if reply.status != 200 || prompts.is_empty() {
+        return reply;
+    }
+    let Ok(mut model) = serde_json::from_str::<Value>(&reply.body) else {
+        return reply;
+    };
+    if let Some(rows) = model.get_mut("rows").and_then(Value::as_array_mut) {
+        let found = prompts
+            .iter()
+            .filter_map(|row| serde_json::to_value(row).ok());
+        rows.splice(0..0, found);
     }
 
     Reply::json(reply.status, &model)

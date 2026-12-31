@@ -1,12 +1,12 @@
 //! `send <workspace> <text>`: put a message in a workspace's inbox, which its agent's hooks deliver.
 
 use ob_fs::SystemPace;
-use ob_fs::inbox::Notice;
-use ob_inbox::{push, push_fresh};
+use ob_inbox::{Notice, push};
 use ob_proc::tree::runs_agent;
 
 use crate::Ctx;
 use crate::failure::Failure;
+use crate::notes::recorded;
 use crate::state::held_phrase;
 use crate::state::read_workspace;
 
@@ -20,20 +20,6 @@ pub(crate) fn tell(
     text: &str,
 ) -> Result<(), Failure> {
     if push(&ctx.env.meta(), workspace, notice, text, &SystemPace) {
-        return Ok(());
-    }
-
-    Err(Failure::say(format!("could not write {workspace}'s inbox")))
-}
-
-/// [`tell`] for a task that should start a new conversation in an iceboxed workspace.
-pub(crate) fn tell_fresh(
-    ctx: &Ctx<'_>,
-    workspace: &str,
-    notice: Notice,
-    text: &str,
-) -> Result<(), Failure> {
-    if push_fresh(&ctx.env.meta(), workspace, notice, text, &SystemPace) {
         return Ok(());
     }
 
@@ -54,6 +40,10 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
 fn deliver(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
     let Some((name, rest)) = words.split_first() else {
         return Err(Failure::say(USAGE));
+    };
+    let (notes, rest) = match rest {
+        ["--notes", notes, rest @ ..] => (Some(*notes), rest),
+        other => (None, other),
     };
     let text = rest.strip_prefix(&["--"]).unwrap_or(rest).join(" ");
     let message = text.trim();
@@ -80,7 +70,11 @@ fn deliver(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
             "{name} is {held}, so no agent is running. Thaw it first with `overbridge thaw {name}`"
         )));
     }
-    tell(ctx, name, Notice::Message(ob_inbox::caller()), message)?;
+    let message = notes.map_or_else(
+        || message.to_owned(),
+        |notes| recorded(ctx, name, notes, message),
+    );
+    tell(ctx, name, Notice::Message(ob_inbox::caller()), &message)?;
     drop(writeln!(ctx.out, "sent to {name}'s inbox"));
 
     Ok(())

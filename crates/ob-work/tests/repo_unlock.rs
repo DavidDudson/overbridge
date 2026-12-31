@@ -3,6 +3,7 @@
 
 mod common;
 
+use ob_provider_github_actions_run::CI;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -44,6 +45,7 @@ fn shown(world: &World, name: Option<&str>, cwd: &str, args: &[&str]) -> Res<Str
     let exit = run(
         &env,
         &words,
+        (ob_provider::Registry::new(&[]), CI.runs),
         &mut Io {
             now_ms,
             out: &mut out,

@@ -1,0 +1,29 @@
+[package]
+name = "ob-env"
+description = "The process context a command runs in: the root and workspace folders, the repo registry's owners and the package folder"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+ob-fs = { path = "../ob-fs" }
+ob-ids = { path = "../ob-ids" }
+ob-meter = { path = "../ob-meter" }
+ob-proto = { path = "../ob-proto" }
+ob-spawn = { path = "../ob-spawn" }
+ob-termtext = { path = "../ob-termtext" }
+serde_json.workspace = true
+toml.workspace = true
+
+[dev-dependencies]
+ob-config = { path = "../ob-config" }
+pretty_assertions.workspace = true
+rstest.workspace = true
+tempfile.workspace = true
+
+[lints]
+workspace = true

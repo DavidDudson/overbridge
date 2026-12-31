@@ -7,17 +7,20 @@ mod args;
 pub mod asks;
 mod cluster;
 mod collate;
+mod decisions;
 mod dispose;
 pub mod drafts;
 mod failure;
 pub mod feedback;
 mod fields;
 pub mod held;
+pub mod human;
 mod ids;
 mod ingest;
 mod js;
 mod list;
 mod number;
+pub mod proof;
 mod reasons;
 mod record;
 mod render;
@@ -26,19 +29,23 @@ mod stats;
 mod store;
 mod summary;
 mod triage;
+mod undecided;
 
 use std::path::Path;
 
 use serde_json::Value;
 
+pub use crate::decisions::{decided, decisions_file, newest_decisions, safe_name};
+pub use crate::dispose::{NoteFault, fix_note};
 use crate::failure::Failure;
 use crate::record::Link;
 use crate::store::Store;
+pub use crate::undecided::{Undecided, refusal, undecided, undecided_anywhere};
 
 const USAGE: &str = "usage: overbridge findings taxonomy
        overbridge findings ingest [<repo>] [--pr <n>] [--fresh]
        overbridge findings dispose --items '<{id,outcome,reason,note}|[...]>'
-       overbridge findings add --items '<{source,reviewer,file,line,severity,summary,recommendation}|[...]>'
+       overbridge findings add --items '<{source,reviewer,file,line,severity,summary,recommendation,bug,proof}|[...]>'
        overbridge findings triage --items '<{id,category,recommend}|[...]>'
        overbridge findings link <id> <id>... [--key <name>]
        overbridge findings ls [--days <n>] [--source <s>] [--open] [--full] [--ws <name>] [--repo <name>] [--json]
@@ -170,7 +177,7 @@ fn answer(sub: &str, rest: &[String], env: &Env<'_>) -> Result<Reply, Failure> {
     let text = if sub == "dispose" {
         let list = items(words.items.as_deref(), dispose::EXAMPLE)?;
 
-        dispose::dispose(&list, ws, env.now_ms, &store)?
+        dispose::dispose(&list, ws, env.now_ms, "agent", &store)?
     } else if sub == "triage" {
         let list = items(words.items.as_deref(), triage::EXAMPLE)?;
 

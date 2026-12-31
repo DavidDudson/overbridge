@@ -6,6 +6,7 @@
 
 mod blocker;
 mod cause;
+mod ci;
 mod cleanup_mark;
 mod comments;
 mod config;
@@ -27,11 +28,14 @@ pub use blocker::{
     block_actions, describe_blocker, gone_blocks, parse_pr_blocker, pr_block_refusal,
     pr_block_verdict, pr_blocked, pr_blocked_next, pr_changed_prompt, pr_merged_prompt, seen_of,
 };
-pub use cause::{Cause, CauseKind, causes_of_layers, causes_of_triggers};
+pub use cause::{
+    Cause, CauseKind, causes_closed, causes_gone, causes_of_layers, causes_of_triggers,
+};
+pub use ci::{CiProvider, MainStatuses};
 pub use cleanup_mark::{MarkWait, mark_waits, marks_waiting, stale_marks};
 pub use comments::{
-    CommentLedger, CommentTarget, PostedComment, PrLedger, comment_body, comment_summary,
-    comment_targets, comments_query, fresh_comments, parse_comments, task_comment,
+    CommentLedger, CommentTarget, Older, PostedComment, PrLedger, PrPage, Source, comment_body,
+    comment_summary, comment_targets, comments_query, fresh_comments, parse_comments, task_comment,
 };
 pub use config::{LastSession, NudgeConfig, Session, Sessions, WatchConfig};
 pub use digest::{DigestSource, age_text, digest_of};
@@ -58,7 +62,8 @@ pub use tick::{
 };
 pub use trigger::{
     OPEN_GATE, PUSH_AND_STOP, TaskLayer, Trigger, TriggerGate, TriggerKind, WATCH_MARKER, Wants,
-    manual_triggers, mark_fired, new_bot_activity, prompt_for, rearm_fired, triggers_for, wants_of,
+    manual_triggers, mark_fired, mark_sent, new_bot_activity, prompt_for, rearm_fired,
+    triggers_for, wants_of,
 };
 pub use unreadable::{
     RepoReaders, RepoReads, UNREADABLE_AFTER_MS, Unreadable, UnreadableNotice, UnreadableRepos,

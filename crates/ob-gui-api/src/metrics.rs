@@ -150,7 +150,6 @@ values! {
     SPLIT_DIFF_MIN = 320,
     /// What the review diff keeps beside its Claude panel.
     REVIEW_DIFF_MIN = 560,
-    RIGHT_DRAWER_MIN = 320,
     /// The width of the area that drags the split's divider.
     SPLIT_HANDLE = 6,
         SPLIT_RAIL = 32,
@@ -287,6 +286,12 @@ pub mod settings {
     pub const BAR: f32 = 48.0;
     pub const NUMBER_FIELD: f32 = 112.0;
     pub const REPO_ACTION: f32 = 120.0;
+    /// The column of an Agents row's name and reset.
+    pub const ROLE: f32 = 112.0;
+}
+
+pub mod welcome {
+    pub const PAGE_MAX: f32 = 920.0;
 }
 
 pub mod running {

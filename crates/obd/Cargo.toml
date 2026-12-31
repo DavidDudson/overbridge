@@ -18,6 +18,30 @@ name = "obd"
 path = "src/main.rs"
 
 [dependencies]
+ob-config-run = { path = "../ob-config-run" }
+ob-env = { path = "../ob-env" }
+ob-cmd = { path = "../ob-cmd" }
+ob-decor-run = { path = "../ob-decor-run" }
+ob-diff-panel = { path = "../ob-diff-panel" }
+ob-artifacts = { path = "../ob-artifacts" }
+ob-workitem = { path = "../ob-workitem" }
+ob-detect = { path = "../ob-detect" }
+ob-provider-rust = { path = "../ob-provider-rust" }
+ob-provider-rust-syntax = { path = "../ob-provider-rust-syntax" }
+ob-provider-typescript-syntax = { path = "../ob-provider-typescript-syntax" }
+ob-syntax = { path = "../ob-syntax" }
+ob-provider-typescript = { path = "../ob-provider-typescript" }
+ob-provider-nx = { path = "../ob-provider-nx" }
+ob-provider-js-package-managers = { path = "../ob-provider-js-package-managers" }
+ob-provider-github = { path = "../ob-provider-github" }
+ob-provider-github-issues = { path = "../ob-provider-github-issues" }
+ob-provider-github-actions = { path = "../ob-provider-github-actions" }
+ob-provider-github-actions-run = { path = "../ob-provider-github-actions-run" }
+ob-provider-jira = { path = "../ob-provider-jira" }
+ob-provider-copilot = { path = "../ob-provider-copilot" }
+ob-provider-coderabbit = { path = "../ob-provider-coderabbit" }
+ob-provider-git-hooks = { path = "../ob-provider-git-hooks" }
+ob-provider = { path = "../ob-provider" }
 ob-automation = { path = "../ob-automation" }
 ob-daemon-proto = { path = "../ob-daemon-proto" }
 ob-ids = { path = "../ob-ids" }
@@ -41,7 +65,7 @@ ob-apps = { path = "../ob-apps" }
 ob-cache = { path = "../ob-cache" }
 ob-checkq = { path = "../ob-checkq" }
 ob-checks = { path = "../ob-checks" }
-ob-cli = { path = "../ob-cli" }
+ob-refresh = { path = "../ob-refresh" }
 ob-bindings = { path = "../ob-bindings" }
 ob-bindings-run = { path = "../ob-bindings-run" }
 ob-browser = { path = "../ob-browser" }
@@ -54,7 +78,8 @@ ob-fs = { path = "../ob-fs" }
 getrandom.workspace = true
 ob-finish = { path = "../ob-finish" }
 ob-git = { path = "../ob-git" }
-ob-gui-chat = { path = "../ob-gui-chat" }
+ob-chat = { path = "../ob-chat" }
+ob-request = { path = "../ob-request" }
 ob-section = { path = "../ob-section" }
 ob-guard = { path = "../ob-guard" }
 ob-guardprop = { path = "../ob-guardprop" }
@@ -85,7 +110,6 @@ ob-stacks = { path = "../ob-stacks" }
 ob-sweep = { path = "../ob-sweep" }
 ob-release = { path = "../ob-release" }
 ob-watch = { path = "../ob-watch" }
-ob-work = { path = "../ob-work" }
 ob-ws = { path = "../ob-ws" }
 sha2.workspace = true
 num-traits.workspace = true

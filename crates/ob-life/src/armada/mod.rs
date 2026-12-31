@@ -174,6 +174,7 @@ fn create(ctx: &mut Ctx<'_>, name: &str, parsed: &Parsed) -> Result<(), Failure>
         priority,
         created_at: Some(ctx.now_ms),
         closed_at: None,
+        workspaces: std::collections::BTreeSet::new(),
         items: items_of(listed)?,
     };
     let focus = parsed

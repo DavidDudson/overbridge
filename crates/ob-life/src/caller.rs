@@ -4,15 +4,13 @@ use std::io::IsTerminal as _;
 use std::path::Path;
 use std::process::Command;
 
-use serde_json::Value;
-
 use ob_pty::supervise::read_launcher;
 
 use crate::Ctx;
 use crate::failure::Failure;
 use crate::layout::is_tab;
 use crate::order::{PS_LIMIT, pid_alive};
-use crate::state::read_state_value;
+use crate::state::{read_state_value, workspaces_in};
 
 const MAX_ANCESTORS: usize = 64;
 
@@ -73,9 +71,8 @@ pub(crate) fn current_caller(ctx: &Ctx<'_>) -> Result<Caller, Failure> {
     let state = read_state_value(ctx)?;
     let names: Vec<String> = state
         .as_ref()
-        .and_then(|root| root.get("workspaces"))
-        .and_then(Value::as_object)
-        .map_or_default(|all| all.keys().cloned().collect());
+        .and_then(workspaces_in)
+        .map_or_default(|all| all.fields().keys().cloned().collect());
     let meta = ctx.env.meta();
     let chain = ancestry(std::process::id());
     let above = names.into_iter().find(|name| {

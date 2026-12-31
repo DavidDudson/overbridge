@@ -8,6 +8,7 @@ pub mod capacity;
 mod cast;
 mod claude;
 pub mod closeness;
+mod drafts;
 mod error;
 mod gitdir;
 pub mod gui_focus;
@@ -25,6 +26,7 @@ mod readonly;
 mod rolling;
 mod shared;
 mod stamp;
+mod trim;
 
 pub use armada_items::armada_items;
 pub use atomic::{
@@ -36,6 +38,7 @@ pub use cast::{
     usize_from_f64,
 };
 pub use claude::{claude_project_folder, own_claude_projects};
+pub use drafts::{DRAFT_HOLD, has_pr_draft, has_workspace_draft};
 pub use error::{FsError, LockError};
 pub use gitdir::{bare_head_branch, git_index_path};
 pub use hex::hex;
@@ -47,3 +50,4 @@ pub use readonly::is_read_only;
 pub use rolling::{FILE_MAX_BYTES, FILES_KEPT, RollingLog};
 pub use shared::{link_target, write_shared};
 pub use stamp::{ReadCache, Stamp};
+pub use trim::{Trimmed, cut_to_newest_half, trimmed};

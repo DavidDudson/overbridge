@@ -1,3 +1,4 @@
+use ob_provider_github_actions_run::CI;
 use std::cell::RefCell;
 
 use pretty_assertions::assert_eq;
@@ -31,6 +32,10 @@ impl Host for Logs {
     }
 
     fn pause(&self, _: u64) {}
+
+    fn runs(&self) -> ob_gh::CiRuns {
+        CI.runs
+    }
 }
 
 #[test]

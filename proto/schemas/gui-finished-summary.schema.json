@@ -1,5 +1,65 @@
 {
   "$defs": {
+    "CostTotals": {
+      "description": "CI and token cost with their total, and CI and agent time with theirs. The CI cost is a list-price estimate. An absent\npart was not recorded; a partial total left something out.",
+      "properties": {
+        "agentMs": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "ciMs": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "ciUnpriced": {
+          "default": false,
+          "description": "Some CI job ran on a runner with no price.",
+          "type": "boolean"
+        },
+        "ciUsd": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "costPartial": {
+          "default": false,
+          "type": "boolean"
+        },
+        "ms": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "timePartial": {
+          "default": false,
+          "type": "boolean"
+        },
+        "tokenUnpriced": {
+          "default": false,
+          "description": "Some turn used a model with no price.",
+          "type": "boolean"
+        },
+        "tokenUsd": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "usd": {
+          "type": [
+            "number",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
     "FinishedCheck": {
       "description": "A local check of a finished workspace and how it last ended.",
       "properties": {
@@ -25,6 +85,34 @@
         "command",
         "passed",
         "detail"
+      ],
+      "type": "object"
+    },
+    "FinishedDecision": {
+      "description": "One thing decided while a finished workspace worked.",
+      "properties": {
+        "at": {
+          "description": "Epoch ms; absent when not recorded.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "what": {
+          "type": "string"
+        },
+        "who": {
+          "description": "`you` or `agent`; absent when not recorded.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "what"
       ],
       "type": "object"
     },
@@ -80,11 +168,35 @@
             "null"
           ]
         },
+        "decisions": {
+          "description": "Answered questions, decided review findings and decided proposals, oldest first and the undated last.",
+          "items": {
+            "$ref": "#/$defs/FinishedDecision"
+          },
+          "type": "array"
+        },
+        "followUps": {
+          "description": "The tickets left for later; absent when none were recorded.",
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
         "item": {
           "type": [
             "string",
             "null"
           ]
+        },
+        "left": {
+          "description": "Follow-up tickets, then findings still open.",
+          "items": {
+            "$ref": "#/$defs/FinishedLeft"
+          },
+          "type": "array"
         },
         "prState": {
           "description": "`merged` or `closed`.",
@@ -125,6 +237,13 @@
           },
           "type": "array"
         },
+        "shipped": {
+          "description": "The agent's note of what shipped, a paragraph a layer.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "toolCalls": {
           "format": "uint64",
           "minimum": 0,
@@ -138,6 +257,32 @@
           "minimum": 0,
           "type": [
             "integer",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "FinishedLeft": {
+      "description": "One thing left for later.",
+      "properties": {
+        "id": {
+          "description": "The follow-up ticket; absent for an open finding.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "text": {
+          "description": "The ticket's title or the finding; absent when a ticket's title is not known.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "url": {
+          "type": [
+            "string",
             "null"
           ]
         }
@@ -240,6 +385,17 @@
       "format": "uint64",
       "minimum": 0,
       "type": "integer"
+    },
+    "cost": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/CostTotals"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Absent when neither history nor the CI ledger holds anything of it."
     },
     "ended": {
       "type": "string"

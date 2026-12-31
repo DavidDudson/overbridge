@@ -347,7 +347,7 @@ async fn invalidate_call<Transport: GraphQl>(
         query_value(raw, "numbers").as_deref(),
     ) {
         Ok(scope) => scope,
-        Err(problem) => return Reply::json(400, &json!({ "error": problem })),
+        Err(problem) => return Reply::json(400, &json!({ "error": problem.to_string() })),
     };
     let answer = handle_invalidate_with(
         &bulk,
@@ -376,7 +376,7 @@ async fn read_body<Transport: GraphQl>(
 ) -> Reply {
     let request = match parse_request(body) {
         Ok(request) => request,
-        Err(problem) => return Reply::json(400, &json!({ "error": problem })),
+        Err(problem) => return Reply::json(400, &json!({ "error": problem.to_string() })),
     };
     if let Some(problem) = request_problem(&request) {
         return Reply::json(400, &json!({ "error": problem }));
@@ -384,7 +384,7 @@ async fn read_body<Transport: GraphQl>(
     let request = if live_read { live(request) } else { request };
     match run_gh_request(bulk, &request).await {
         Ok(reply) => Reply::json(200, &serde_json::to_value(reply).unwrap_or(Value::Null)),
-        Err(err) => Reply::json(500, &json!({ "error": err })),
+        Err(err) => Reply::json(500, &json!({ "error": err.to_string() })),
     }
 }
 

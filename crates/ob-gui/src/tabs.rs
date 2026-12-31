@@ -23,8 +23,6 @@ pub(crate) enum Tab {
     Work,
     /// `@prs`: your pull requests and the ones asked of you.
     Prs,
-    /// `@requests`: what waits on the user's decision.
-    Requests,
     Running,
     /// Every repo's main CI.
     Repos,
@@ -41,6 +39,8 @@ pub(crate) enum Tab {
     Changelog,
     /// `config.yml` and the settings the app sets.
     Settings,
+    /// The first-run pages.
+    Welcome,
     Orchestrator,
 }
 
@@ -48,7 +48,6 @@ impl Tab {
     pub(crate) const ALL: [Self; 13] = [
         Self::Work,
         Self::Prs,
-        Self::Requests,
         Self::Running,
         Self::Repos,
         Self::Perf,
@@ -58,6 +57,7 @@ impl Tab {
         Self::Armada,
         Self::Changelog,
         Self::Settings,
+        Self::Welcome,
         Self::Orchestrator,
     ];
 
@@ -66,7 +66,6 @@ impl Tab {
         match self {
             Self::Work => "@work",
             Self::Prs => "@prs",
-            Self::Requests => "@requests",
             Self::Running => "@running",
             Self::Repos => "@repos",
             Self::Perf => "@perf",
@@ -76,6 +75,7 @@ impl Tab {
             Self::Armada => "@armada",
             Self::Changelog => "@changelog",
             Self::Settings => "@settings",
+            Self::Welcome => "@welcome",
             Self::Orchestrator => ORCHESTRATOR,
         }
     }
@@ -84,7 +84,6 @@ impl Tab {
         match self {
             Self::Work => "Work",
             Self::Prs => "PRs",
-            Self::Requests => "Requests",
             Self::Running => "Running",
             Self::Repos => "Repos",
             Self::Perf => "Perf",
@@ -94,6 +93,7 @@ impl Tab {
             Self::Armada => "Armada",
             Self::Changelog => "Changelog",
             Self::Settings => "Settings",
+            Self::Welcome => "Welcome",
             Self::Orchestrator => "Orchestrator",
         }
     }
@@ -106,7 +106,6 @@ impl Tab {
         match self {
             Self::Work => vec![ViewKey::Worklist, ViewKey::Bindings],
             Self::Prs => vec![ViewKey::Prs(PrKind::Prs), ViewKey::Prs(PrKind::Reviews)],
-            Self::Requests => vec![ViewKey::Requests],
             Self::Finished => vec![ViewKey::Finished],
             Self::Audit => vec![ViewKey::Automation(String::new())],
             Self::Armada => vec![
@@ -118,6 +117,7 @@ impl Tab {
             Self::Changelog => vec![ViewKey::Releases],
             Self::Settings => vec![ViewKey::Settings, ViewKey::Repos],
             Self::Running => vec![ViewKey::Apps, ViewKey::AppsUsage],
+            Self::Welcome => vec![ViewKey::Settings],
             Self::Perf | Self::Orchestrator | Self::Checks => Vec::new(),
         }
     }
@@ -330,7 +330,7 @@ impl Tabs {
             ViewKey::Finished | ViewKey::FinishedSummary(_) => open == Some(Tab::Finished),
             ViewKey::Automation(_) => open == Some(Tab::Audit),
             ViewKey::Releases => open == Some(Tab::Changelog),
-            ViewKey::Settings => open == Some(Tab::Settings),
+            ViewKey::Settings => matches!(open, Some(Tab::Settings | Tab::Welcome)),
             ViewKey::ArmadaSummary(_) => open == Some(Tab::Armada),
             ViewKey::AppsUsage => open == Some(Tab::Running),
             ViewKey::Repos => matches!(open, Some(Tab::Repos | Tab::Settings)),
@@ -365,10 +365,12 @@ impl Tabs {
             | ViewKey::Artifacts(_)
             | ViewKey::Artifact(..)
             | ViewKey::Thread => true,
-            // the open popover asks for these itself
-            ViewKey::Tasks(_) | ViewKey::Inbox(_) | ViewKey::Feedback(_) | ViewKey::WsChecks(_) => {
-                false
-            }
+            // the open popover or the SDK view asks for these itself
+            ViewKey::Tasks(_)
+            | ViewKey::Inbox(_)
+            | ViewKey::Feedback(_)
+            | ViewKey::WsChecks(_)
+            | ViewKey::Chat(_) => false,
         }
     }
 
@@ -386,7 +388,7 @@ impl Tabs {
                 .into_iter()
                 .chain(self.armada.summary_key())
                 .collect(),
-            Tab::Prs | Tab::Requests | Tab::Running | Tab::Repos | Tab::Orchestrator => tab.views(),
+            Tab::Prs | Tab::Running | Tab::Repos | Tab::Welcome | Tab::Orchestrator => tab.views(),
         }
     }
 
@@ -468,7 +470,8 @@ impl Tabs {
             | ViewKey::WsChecks(_)
             | ViewKey::Artifacts(_)
             | ViewKey::Artifact(..)
-            | ViewKey::Thread => false,
+            | ViewKey::Thread
+            | ViewKey::Chat(_) => false,
         }
     }
 
@@ -554,12 +557,12 @@ impl Tabs {
             Tab::Armada => self.armada.posted(result.map(drop)),
             Tab::Settings => self.settings.posted(result.map(drop)),
             Tab::Work
-            | Tab::Requests
             | Tab::Running
             | Tab::Repos
             | Tab::Finished
             | Tab::Audit
             | Tab::Changelog
+            | Tab::Welcome
             | Tab::Orchestrator => {
                 self.work.posted(result.map(drop));
             }
@@ -581,11 +584,11 @@ impl Tabs {
             Tab::Finished => self.finished.key(key),
             Tab::Armada => self.armada.key(key),
             Tab::Changelog => self.changelog.key(key),
-            Tab::Requests
-            | Tab::Running
+            Tab::Running
             | Tab::Repos
             | Tab::Audit
             | Tab::Settings
+            | Tab::Welcome
             | Tab::Orchestrator => KeyOutcome::Ignored,
         }
     }
@@ -596,7 +599,6 @@ impl Tabs {
             Tab::Prs => self.prs.view(),
             Tab::Perf => self.perf.view(),
             Tab::Checks
-            | Tab::Requests
             | Tab::Running
             | Tab::Repos
             | Tab::Finished
@@ -604,6 +606,7 @@ impl Tabs {
             | Tab::Armada
             | Tab::Changelog
             | Tab::Settings
+            | Tab::Welcome
             | Tab::Orchestrator => Vec::new(),
         }
     }
@@ -633,7 +636,6 @@ mod tests {
             [
                 "Tab: @work Work",
                 "Tab: @prs PRs",
-                "Tab: @requests Requests",
                 "Tab: @running Running",
                 "Tab: @repos Repos",
                 "Tab: @perf Perf",
@@ -643,6 +645,7 @@ mod tests {
                 "Tab: @armada Armada",
                 "Tab: @changelog Changelog",
                 "Tab: @settings Settings",
+                "Tab: @welcome Welcome",
                 "Tab: @root Orchestrator",
             ]
         );

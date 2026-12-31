@@ -14,6 +14,12 @@ use ob_proto::history::ReclaimRecord;
 use pretty_assertions::assert_eq;
 use serde_json::{Value, json};
 
+const PROVIDERS: ob_provider::Registry = ob_provider::Registry::new(&[
+    ob_provider_rust::PROVIDER,
+    ob_provider_nx::PROVIDER,
+    ob_provider_typescript::PROVIDER,
+]);
+
 type Log = Rc<RefCell<Vec<String>>>;
 
 struct FakeOs {
@@ -119,6 +125,7 @@ fn reclaim_ends_the_heavy_tree_children_first_and_kills_what_survives_the_term()
         streaks: [("mid".to_owned(), Streak { cpu: 2, mem: 0 })].into(),
     };
     let deps = ReclaimDeps {
+        providers: PROVIDERS,
         config: &cfg,
         snapshot: &snap,
         cpu_measured: true,
@@ -163,6 +170,7 @@ fn reclaim_never_signals_a_protected_pid() -> Res<()> {
         streaks: [("mid".to_owned(), Streak { cpu: 2, mem: 0 })].into(),
     };
     let deps = ReclaimDeps {
+        providers: PROVIDERS,
         config: &cfg,
         snapshot: &snap,
         cpu_measured: true,
@@ -192,6 +200,7 @@ fn a_reclaim_dry_run_touches_nothing_and_stores_nothing() -> Res<()> {
         streaks: [("mid".to_owned(), Streak { cpu: 2, mem: 0 })].into(),
     };
     let deps = ReclaimDeps {
+        providers: PROVIDERS,
         config: &cfg,
         snapshot: &snap,
         cpu_measured: true,
@@ -270,6 +279,7 @@ fn run(
         force_dry,
     } = start;
     let deps = PressureDeps {
+        providers: PROVIDERS,
         config: cfg,
         raw: Some(raw),
         snapshot: snap,

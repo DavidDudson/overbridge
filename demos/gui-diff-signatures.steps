@@ -1,0 +1,25 @@
+# The clicks of demos/gui-diff-signatures.sh, in window pixels at 1280x720.
+wait 1500
+key alt+shift+d
+wait 3500
+# the header's menu, then every signature
+move 1258 63
+click
+wait 1200
+move 1075 224
+click
+wait 3500
+# none
+move 1258 63
+click
+wait 1200
+move 1083 284
+click
+wait 3500
+# the default again
+move 1258 63
+click
+wait 1200
+move 1109 254
+click
+wait 3000

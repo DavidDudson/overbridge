@@ -7,6 +7,27 @@ const READ: Duration = Duration::from_secs(5);
 const HAND: Duration = Duration::from_secs(30);
 const REFRESH: Duration = Duration::from_secs(120);
 
+/// `worklist guess` and `worklist levels`: the printed text or the failure's message; None for other words.
+pub(crate) fn answer(env: &Env, words: &[String]) -> Option<Result<String, String>> {
+    let words: Vec<&str> = words.iter().map(String::as_str).collect();
+
+    match words.as_slice() {
+        ["worklist", "guess", rest @ ..] => Some(
+            ob_refresh::worklist_guess::run(
+                &env.meta(),
+                rest,
+                ob_proc::under_agent(),
+                &ob_refresh::worklist_board::CommandRunner,
+            )
+            .map_err(|err| err.to_string()),
+        ),
+        ["worklist", "levels", rest @ ..] => {
+            Some(ob_refresh::worklist_levels::run(&env.meta(), rest).map_err(|err| err.to_string()))
+        }
+        _ => None,
+    }
+}
+
 type Call<'a> = dyn Fn(&str, &str) -> Option<(u16, String)> + 'a;
 
 fn call(method: &str, path: &str, body: Option<String>, limit: Duration) -> Option<(u16, String)> {
@@ -157,10 +178,12 @@ pub(crate) fn show(env: &Env) -> Result<String, &'static str> {
 
         call(method, path, None, limit)
     };
-    let cache = rows_to_show(&asked, &|| ob_cli::worklist_refresh::read_now(env, &GitCli))
-        .ok_or("worklist: the work list is unavailable")?;
+    let cache = rows_to_show(&asked, &|| {
+        ob_refresh::worklist_refresh::read_now(env, &GitCli)
+    })
+    .ok_or("worklist: the work list is unavailable")?;
 
-    Ok(ob_cli::worklist::show(env, &GitCli, &cache))
+    Ok(ob_refresh::worklist::show(env, &GitCli, &cache))
 }
 
 #[cfg(test)]

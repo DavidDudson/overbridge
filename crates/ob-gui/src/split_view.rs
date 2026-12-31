@@ -10,15 +10,15 @@ use ob_gui_api::metrics::space;
 use ob_terminal_gpui::{PaneKind, session_id};
 
 use super::{
-    Overlay, PAD, Shell, artifacts_host, browser_host, changes_host, docked_host, feedback_host,
-    findings_host, inbox_host, view_mode_host,
+    Overlay, PAD, Shell, artifacts_host, browser_host, changes_host, content_host, feedback_host,
+    findings_glue, inbox_host, pending_side, proposals_side, requests_side, sdk_view,
+    view_mode_host,
 };
-use crate::controls::button::{Button, Variant};
+use crate::controls::button::Button;
 use crate::controls::icon_button::IconButton;
 use crate::diff_column::{Placement, Width};
 use crate::layout::Shows;
 use crate::lines_view;
-use crate::lucide::Lucide;
 use crate::overlays::context_menu::{Dropped, Entry, Item};
 use crate::sides::{Content, Side, Sides};
 use crate::top_state::TurnsKeys;
@@ -45,21 +45,31 @@ pub(super) fn editor_covers(shell: &Shell, ws: &str, side: Side) -> bool {
         && split_sides(shell).is_some_and(|sides| sides.editor_host() == Some(side))
 }
 
-/// The sides of a wide split that are on screen: a side panel or a hidden column leaves one.
+/// The sides of a wide split that are on screen: a hidden column leaves one.
 pub(super) fn drawn_sides(shell: &Shell, ws: &str) -> Vec<Side> {
     match split_sides(shell) {
-        None => Vec::new(),
+        None => single_side(shell, ws).into_iter().collect(),
         Some(_) if view_mode_host::on(shell, ws).is_some() => view_mode_host::on(shell, ws)
             .map(|(side, _)| side)
             .into_iter()
             .collect(),
-        Some(sides) if shell.overlay.is_panel() || docked_host::shown(shell).is_some() => {
-            vec![sides.beside_panel()]
-        }
         Some(_) if shell.right_only(ws) => vec![Side::Right],
         Some(_) if shell.placement(ws) == Placement::Column => vec![Side::Left, Side::Right],
         Some(_) => vec![Side::Left],
     }
+}
+
+/// The side a one-pane window draws in its terminal's place. An overlay, the full diff and a diff the
+/// agent opened draw over it.
+pub(super) fn single_side(shell: &Shell, ws: &str) -> Option<Side> {
+    let covered = shell.overlay != Overlay::None
+        || shell.over.peek.state.open(ws).is_some()
+        || shell.placement(ws) == Placement::Full;
+    shell
+        .diff_column
+        .single
+        .filter(|_| shell.diff_column.width() == Width::Narrow && !covered)
+        .and_then(|content| shell.diff_column.sides.side_of(content))
 }
 
 /// The side of the split that draws `content` itself, not under a followed diff or an editor.
@@ -162,6 +172,9 @@ fn side_session(shell: &Shell, ws: &str, side: Side) -> Option<String> {
         | Content::Inbox
         | Content::Tasks
         | Content::KeyChanges
+        | Content::Ci
+        | Content::Requests
+        | Content::Proposals
         | Content::Feedback => None,
     }
 }
@@ -177,7 +190,7 @@ pub(super) fn sessions_shown(shell: &Shell, ws: &str) -> Vec<String> {
         return Vec::new();
     }
     if split_sides(shell).is_none() {
-        if turns_drawn(shell) || docked_host::shown(shell).is_some() {
+        if turns_drawn(shell) || single_side(shell, ws).is_some() {
             return Vec::new();
         }
         let editor = shell
@@ -199,7 +212,7 @@ pub(super) fn terminals_shown(shell: &Shell, ws: &str) -> Vec<PaneKind> {
         return Vec::new();
     }
     if split_sides(shell).is_none() {
-        let covered = turns_drawn(shell) || docked_host::shown(shell).is_some();
+        let covered = turns_drawn(shell) || single_side(shell, ws).is_some();
         return (!editor_runs(shell, ws) && !covered)
             .then(|| shell.kind_of(ws))
             .into_iter()
@@ -220,6 +233,9 @@ pub(super) fn terminals_shown(shell: &Shell, ws: &str) -> Vec<PaneKind> {
             | Content::Inbox
             | Content::Tasks
             | Content::KeyChanges
+            | Content::Ci
+            | Content::Requests
+            | Content::Proposals
             | Content::Feedback => None,
         })
         .collect()
@@ -246,9 +262,6 @@ pub(super) fn focus_shell_side(
         return false;
     };
     shell.leave_orchestrator();
-    if shell.overlay.is_panel() {
-        shell.overlay = Overlay::None;
-    }
     if let Some(side) = shell.diff_column.sides.side_of(Content::Shell) {
         shell.diff_column.reveal(side);
     }
@@ -272,7 +285,7 @@ pub(super) fn diff_chord_on_sides(
     let Some(ws) = shell.controller.workspaces().focused().map(str::to_owned) else {
         return false;
     };
-    if shell.overlay.is_panel() || shell.placement(&ws) == Placement::Full {
+    if shell.placement(&ws) == Placement::Full {
         return false;
     }
     // the diff is hidden under a mode: the chord shows it
@@ -302,17 +315,49 @@ fn pick_content(
     cx: &mut Context<'_, Shell>,
 ) {
     shell.more.menu.sides.open = None;
+    if content == Content::Diff {
+        pending_side::dismiss(shell);
+    }
+    content_host::replacing(shell, side, content);
     shell.diff_column.sides = shell.diff_column.sides.picked(side, content);
     shell.diff_column.reveal(side);
     shell.diff_column.blur();
     shell.focus_turns(false);
     shell.save_layout(cx);
-    if content == Content::Findings {
-        findings_host::take_keys(shell, window, cx);
-    } else {
-        shell.focus_tab(window, cx);
+    match content {
+        Content::Findings => findings_glue::take_keys(shell, window, cx),
+        Content::Requests => {
+            requests_side::opened(shell, cx);
+            requests_side::take_keys(shell, window, cx);
+        }
+        Content::Proposals => {
+            proposals_side::opened(shell, cx);
+            proposals_side::take_keys(shell, window, cx);
+        }
+        Content::Claude
+        | Content::Diff
+        | Content::Browser
+        | Content::Shell
+        | Content::Editor
+        | Content::Turns
+        | Content::Artifacts
+        | Content::Inbox
+        | Content::Tasks
+        | Content::Feedback
+        | Content::KeyChanges
+        | Content::Ci => shell.focus_tab(window, cx),
     }
     cx.notify();
+}
+
+/// What the focused workspace's `side` draws, a pane in the diff's place included.
+fn drawn_content(shell: &Shell, side: Side) -> Content {
+    let focused = shell.controller.workspaces().focused();
+
+    focused.map_or_else(
+        || shell.diff_column.sides.of(side),
+        |ws| pending_side::content_of(shell, ws, side),
+    )
 }
 
 fn click_side(shell: &mut Shell, side: Side, window: &mut Window, cx: &mut Context<'_, Shell>) {
@@ -320,20 +365,19 @@ fn click_side(shell: &mut Shell, side: Side, window: &mut Window, cx: &mut Conte
         cx.notify();
         return;
     }
-    let shown = shell.diff_column.sides.of(side);
+    let shown = drawn_content(shell, side);
     let entries: Vec<Entry> = Content::ALL
         .into_iter()
         .map(|content| {
             let weak = cx.weak_entity();
-            let mark = if content == shown { "✓ " } else { "" };
-            Entry::Item(Item::new(format!("{mark}{}", content.label())).on_press(
-                content.control(),
-                move |window, cx| {
-                    let _gone = weak.update(cx, |shell, cx| {
-                        pick_content(shell, side, content, window, cx);
-                    });
-                },
-            ))
+            let item = Item::new(content.label())
+                .checked(content == shown)
+                .icon(content.icon());
+            Entry::Item(item.on_press(content.control(), move |window, cx| {
+                let _gone = weak.update(cx, |shell, cx| {
+                    pick_content(shell, side, content, window, cx);
+                });
+            }))
         })
         .collect();
     let menu = Dropped::open(&entries, &shell.theme, window, cx, |shell, cx| {
@@ -344,7 +388,7 @@ fn click_side(shell: &mut Shell, side: Side, window: &mut Window, cx: &mut Conte
     cx.notify();
 }
 
-/// The header button that names a side's content and changes it.
+/// The header button that shows a side's content and changes it.
 pub(super) fn side_picker(shell: &Shell, side: Side, cx: &Context<'_, Shell>) -> AnyElement {
     let (id, menu_id) = match side {
         Side::Left => ("side-left", "side-left-picker"),
@@ -354,32 +398,14 @@ pub(super) fn side_picker(shell: &Shell, side: Side, cx: &Context<'_, Shell>) ->
     let press = move |_: &ClickEvent, window: &mut Window, cx: &mut App| {
         let _gone = weak.update(cx, |shell, cx| click_side(shell, side, window, cx));
     };
-    // The agent heading names itself, and needs the width for its chips.
-    let button = match shell.diff_column.sides.of(side) {
-        Content::Claude => IconButton::new(
-            id,
-            Lucide::ChevronDown,
-            "Change what this side shows",
-            &shell.theme,
-        )
-        .on_press(SPLIT_CONTENT, press)
-        .into_any_element(),
-        content @ (Content::Diff
-        | Content::Browser
-        | Content::Shell
-        | Content::Editor
-        | Content::Turns
-        | Content::Artifacts
-        | Content::Findings
-        | Content::Inbox
-        | Content::Tasks
-        | Content::KeyChanges
-        | Content::Feedback) => Button::new(id, content.label(), &shell.theme)
-            .variant(Variant::Ghost)
-            .icon(Lucide::ChevronDown)
-            .on_press(SPLIT_CONTENT, press)
-            .into_any_element(),
-    };
+    let content = drawn_content(shell, side);
+    let button = IconButton::new(
+        id,
+        content.icon(),
+        format!("{}: change what this side shows", content.label()),
+        &shell.theme,
+    )
+    .on_press(SPLIT_CONTENT, press);
     let pressed = cx.weak_entity();
     let open = shell
         .more
@@ -409,6 +435,11 @@ pub(super) fn side_picker(shell: &Shell, side: Side, cx: &Context<'_, Shell>) ->
 }
 
 fn terminal_content(shell: &mut Shell, ws: &str, id: &str, cx: &Context<'_, Shell>) -> AnyElement {
+    if id == session_id(ws, PaneKind::Claude)
+        && let Some(view) = sdk_view::area(shell, ws, cx)
+    {
+        return view;
+    }
     match shell.terminals.element(id) {
         Ok(view) => view,
         Err(message) => {
@@ -450,7 +481,7 @@ pub(super) fn side_pane(
     side: Side,
     cx: &Context<'_, Shell>,
 ) -> AnyElement {
-    let content = shell.diff_column.sides.of(side);
+    let content = pending_side::content_of(shell, ws, side);
     let panel = peeks(shell, ws, side);
     let editor = shell
         .editors
@@ -476,9 +507,12 @@ pub(super) fn side_pane(
         (None, Content::Editor) => no_editor(shell, ws, cx),
         (None, Content::Turns) => shell.turns_content(ws, cx),
         (None, Content::Artifacts) => artifacts_host::area(shell, ws, cx),
-        (None, Content::Findings) => findings_host::area(shell, cx),
+        (None, Content::Findings) => findings_glue::area(shell, cx),
         (None, Content::Inbox) => inbox_host::area(shell, ws, cx),
-        (None, Content::Tasks) => docked_host::tasks(shell, ws, cx),
+        (None, Content::Tasks) => content_host::tasks(shell, ws, cx),
+        (None, Content::Ci) => content_host::ci(shell, cx),
+        (None, Content::Requests) => requests_side::area(shell, cx),
+        (None, Content::Proposals) => proposals_side::area(shell, cx),
         (None, Content::Feedback) => feedback_host::area(shell, ws, cx),
         (None, Content::KeyChanges) => changes_host::area(shell, ws, cx),
         (None, Content::Diff) => div().into_any_element(),
@@ -488,7 +522,9 @@ pub(super) fn side_pane(
     }
     if !diff {
         let keyboard = content == Content::Browser && browser_host::has_keyboard(shell)
-            || content == Content::Findings && findings_host::focused(shell);
+            || content == Content::Findings && findings_glue::focused(shell)
+            || content == Content::Requests && requests_side::focused(shell)
+            || content == Content::Proposals && proposals_side::focused(shell);
         return shell.framed_pane(ws, Some((side, keyboard)), body, cx);
     }
     let keyboard = shell

@@ -221,14 +221,8 @@ mod tests {
     fn a_delivery_marks_only_the_events_it_names() {
         let meta = tempfile::tempdir().unwrap();
         let push = |text: &str| {
-            ob_fs::inbox::push(
-                meta.path(),
-                "w1",
-                ob_fs::inbox::Notice::Info,
-                text,
-                &SystemPace,
-            )
-            .unwrap()
+            ob_inbox::store::push(meta.path(), "w1", ob_inbox::Notice::Info, text, &SystemPace)
+                .unwrap()
         };
         let (sent, other) = (push("sent"), push("other"));
         let receipt = serde_json::json!({ "meta": meta.path(), "ws": "w1", "ids": [sent] });

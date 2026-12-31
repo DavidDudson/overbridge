@@ -28,12 +28,12 @@ pub(crate) fn config_of(
     repo: &str,
 ) -> Result<Value, String> {
     let layers = layers.as_ref().map_err(Clone::clone)?;
-    let env = ob_cli::Env {
+    let env = ob_env::Env {
         root: root.to_path_buf(),
         cwd: root.to_path_buf(),
         name: None,
     };
-    let owner = ob_cli::repos::owner_of(&env, layers, repo)
+    let owner = ob_env::repos::owner_of(&env, layers.to_json(), repo)
         .ok_or_else(|| "cannot read the repo registry".to_owned())?;
     let file = root.join(ws).join(repo).join("overbridge.yml");
 

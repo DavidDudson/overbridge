@@ -13,7 +13,7 @@ use std::collections::HashSet;
 
 use crate::repo_apps::apps;
 use crate::repo_browser::browser;
-use crate::repo_buttons::validate_button;
+use crate::repo_buttons::{laid_out, validate_button, validate_layout};
 
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Options {
@@ -32,6 +32,7 @@ const LOCAL_REVIEW_ROOT_ONLY: &str =
 
 const TOP_KEYS: &[&str] = &[
     "version",
+    "providers",
     "project-management",
     "board",
     "apps",
@@ -59,8 +60,10 @@ const TOP_KEYS: &[&str] = &[
     "diff",
     "hooks",
     "buttons",
+    "button-layout",
     "mcp-servers",
     "agent",
+    "comments",
 ];
 const PM_NAMES: &[&str] = &["github", "jira"];
 const PM_KEYS: &[&str] = &[
@@ -80,7 +83,7 @@ const PM_KEYS: &[&str] = &[
     "pr-scope",
     "sync",
 ];
-const SYNC_KEYS: &[&str] = &["assign", "status"];
+const SYNC_KEYS: &[&str] = &["assign", "status", "fields", "labels", "estimate-field"];
 /// The `sync.status` keys that name a board option, with their resolved names.
 const SYNC_STATUSES: &[(&str, &str)] = &[
     ("todo", "todo"),
@@ -126,6 +129,8 @@ const AGENT_SETTING_KEYS: &[&str] = &[
     "local-review",
     "pr-open",
 ];
+const COMMENT_MODES: &[&str] = &["all", "proposal", "none"];
+const COMMENTS_ROOT_ONLY: &str = "only allowed in the root config.yml, so a checked-out branch can't let its agent post comments";
 const AUTO_MERGE_ROOT_ONLY: &str =
     "only allowed in the root config.yml, so a checked-out branch can't turn on its own merging";
 const PR_OPEN_ROOT_ONLY: &str =
@@ -396,15 +401,18 @@ pub fn validate_config(
     check_assertions(&mut pred, raw, &mut config, root);
     diff(&mut pred, raw, &mut config, root);
     agent(&mut pred, raw, &mut config, root);
+    comments(&mut pred, raw, &mut config, root);
     check_inputs(&mut pred, raw, &mut config);
     check_verify_only(&mut pred, raw, &mut config);
     check_defer(&mut pred, raw, &mut config);
     check_kinds(&mut pred, raw, &mut config);
     mcp_servers_and_buttons(&mut pred, raw, &mut config, root);
+    button_layout(&mut pred, raw, &mut config, root);
     commands(&mut pred, raw, &mut config);
     review(&mut pred, raw, &mut config);
     ci(&mut pred, raw, &mut config, root);
     loop_config(&mut pred, raw, &mut config);
+    crate::providers::check_providers(&mut pred, raw);
     sync_config(&mut pred, raw, &mut config);
     branch(&mut pred, raw, &mut config);
     icebox(&mut pred, raw, &mut config);
@@ -872,6 +880,32 @@ fn agent(pred: &mut Problems, raw: &Obj, config: &mut Value, root: bool) {
     }
 }
 
+fn comments(pred: &mut Problems, raw: &Obj, config: &mut Value, root: bool) {
+    let Some(value) = def(raw, "comments") else {
+        return;
+    };
+
+    if !root {
+        pred.add("comments", COMMENTS_ROOT_ONLY);
+
+        return;
+    }
+    let Value::Object(block) = value else {
+        pred.add("comments", "expected a mapping with mode");
+
+        return;
+    };
+
+    pred.unknown_keys(block, &["mode"], "comments");
+
+    if let Some(mode) = def(block, "mode") {
+        match mode.as_str().filter(|name| COMMENT_MODES.contains(name)) {
+            Some(name) => config["comments"] = json!({ "mode": name }),
+            None => pred.add("comments.mode", "expected all, proposal or none"),
+        }
+    }
+}
+
 fn commit_style(pred: &mut Problems, settings: &Obj, config: &mut Value) {
     if let Some(subject) = def(settings, "commit-subject") {
         match subject.as_str().filter(|text| valid_subject(text)) {
@@ -1017,6 +1051,27 @@ fn mcp_servers_and_buttons(pred: &mut Problems, raw: &Obj, config: &mut Value, r
     }
 
     put(config, "buttons", Value::Array(out));
+}
+
+fn button_layout(pred: &mut Problems, raw: &Obj, config: &mut Value, root: bool) {
+    let Some(layout) = def(raw, "button-layout") else {
+        return;
+    };
+
+    if !root {
+        pred.add(
+            "button-layout",
+            "only allowed in the root config.yml, so a checked-out branch can't hide your buttons",
+        );
+
+        return;
+    }
+
+    let layout = validate_layout(pred, layout);
+
+    if let Some(Value::Array(buttons)) = config.get_mut("buttons") {
+        *buttons = laid_out(buttons, &layout);
+    }
 }
 
 fn commands(pred: &mut Problems, raw: &Obj, config: &mut Value) {

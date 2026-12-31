@@ -15,6 +15,7 @@ mod parent;
 mod refs;
 mod reply;
 mod reuse;
+mod reviewers;
 mod stage;
 
 pub use ci::{CheckFact, CheckOutcome, ci_ignoring_rabbit, is_rabbit_check};
@@ -35,4 +36,8 @@ pub use parent::merged_parent;
 pub use refs::insert_refs;
 pub use reply::RestReply;
 pub use reuse::{Listed, Reuse, split_reuse};
+pub use reviewers::{
+    Author, Bot, Check, Comment, Request, Review, ReviewerView, Status, Thread, Threads,
+    Unresolved, count_threads, reviewer_statuses,
+};
 pub use stage::{PrAction, Stage, StageFacts, actions_of, stage_of};

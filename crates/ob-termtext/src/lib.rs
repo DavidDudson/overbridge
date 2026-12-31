@@ -5,6 +5,7 @@ mod boxes;
 mod color;
 mod input;
 mod paste;
+pub mod table;
 mod width;
 mod words;
 

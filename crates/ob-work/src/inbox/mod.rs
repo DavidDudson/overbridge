@@ -1,7 +1,7 @@
 //! The workspace inbox, in `ob_fs::inbox`'s file.
 //!
 //! `overbridge inbox ls [--unread] [--json] | wait [--timeout <seconds>] [--json] | read [--peek] [--json] |
-//! push --category <c> --summary <text> [--body <text>] [--id <id>]`.
+//! push --category <c> --summary <text> [--body <text>] [--id <id>] | ack <id>... | ack --all`.
 
 #[cfg(test)]
 mod tests;
@@ -11,8 +11,9 @@ use std::path::Path;
 use std::time::{Duration, UNIX_EPOCH};
 
 use ob_cli::Env;
-use ob_fs::inbox::{Event, Route, Sender, holds, read as read_events, update};
+use ob_fs::inbox::{Event, Route, acknowledge, holds, read as read_events, update};
 use ob_fs::{Pace, SystemPace};
+use ob_inbox::Sender;
 use ob_inbox::{Raise, kind_of, raise};
 use serde_json::json;
 
@@ -24,7 +25,7 @@ const WAIT_DEFAULT_S: u64 = 300;
 const WAIT_MAX_S: u64 = 540;
 const WAIT_POLL: Duration = Duration::from_millis(500);
 
-const USAGE: &str = "usage: overbridge inbox ls [--unread] [--json] [--ws name]\n       overbridge inbox wait [--timeout <seconds, at most 540>] [--json] [--ws name]\n       overbridge inbox read [--peek] [--json] [--ws name]\n       overbridge inbox push --category <conflict|ci-failure|review-feedback|check-result|agent-done|next-stack|info> --summary <text> [--body <text>] [--id <id>] [--ws name]";
+const USAGE: &str = "usage: overbridge inbox ls [--unread] [--json] [--ws name]\n       overbridge inbox wait [--timeout <seconds, at most 540>] [--json] [--ws name]\n       overbridge inbox read [--peek] [--json] [--ws name]\n       overbridge inbox push --category <conflict|ci-failure|review-feedback|check-result|agent-done|next-stack|info> --summary <text> [--body <text>] [--id <id>] [--ws name]\n       overbridge inbox ack <id>... | --all [--ws name]";
 
 /// The unread events, most urgent first, then oldest first.
 fn unread(events: &[Event]) -> Vec<Event> {
@@ -60,10 +61,10 @@ fn render(events: &[Event]) -> String {
                 .filter(|path| !path.is_empty())
                 .map_or_else(String::new, |path| format!("\nfull output: {path}"));
 
-            let seen = if event.read_at_ms.is_some() {
-                " (read)"
-            } else {
-                ""
+            let seen = match (event.read_at_ms, event.awaits_ack()) {
+                (_, true) => format!(" (unacknowledged: {})", event.id),
+                (Some(_), false) => " (read)".to_owned(),
+                (None, false) => String::new(),
             };
 
             format!(
@@ -87,6 +88,9 @@ struct Flags {
     unread: bool,
     json: bool,
     defer_read: bool,
+    all: bool,
+    /// The words that are not options.
+    ids: Vec<String>,
     timeout: Option<String>,
     category: Option<String>,
     summary: Option<String>,
@@ -112,7 +116,10 @@ fn parse(words: &[&str]) -> Option<Flags> {
     let mut rest = words.iter().copied();
 
     while let Some(word) = rest.next() {
-        let named = word.strip_prefix("--")?;
+        let Some(named) = word.strip_prefix("--") else {
+            flags.ids.push(word.to_owned());
+            continue;
+        };
         let (name, inline) = match named.split_once('=') {
             Some((name, value)) => (name, Some(value.to_owned())),
             None => (named, None),
@@ -139,6 +146,7 @@ fn switch<'flags>(flags: &'flags mut Flags, name: &str) -> Option<&'flags mut bo
         "unread" => Some(&mut flags.unread),
         "json" => Some(&mut flags.json),
         "defer-read" => Some(&mut flags.defer_read),
+        "all" => Some(&mut flags.all),
         _ => None,
     }
 }
@@ -156,9 +164,20 @@ pub(crate) fn run(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
         .map_or((None, &[][..]), |(sub, rest)| (Some(*sub), rest));
     let flags = parse(rest);
 
-    let (Some(flags), Some(sub @ ("ls" | "wait" | "read" | "push"))) = (flags, sub) else {
+    let (Some(flags), Some(sub @ ("ls" | "wait" | "read" | "push" | "ack"))) = (flags, sub) else {
         return refuse(io, USAGE);
     };
+    // `ack` alone takes ids, or `--all` instead of them
+    let named = !flags.ids.is_empty();
+    let fits = if sub == "ack" {
+        named != flags.all
+    } else {
+        !named && !flags.all
+    };
+
+    if !fits {
+        return refuse(io, USAGE);
+    }
     let Some(ws) = flags.ws.clone().or_else(|| env.name.clone()) else {
         return refuse(
             io,
@@ -173,6 +192,7 @@ pub(crate) fn run(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
         "ls" => ls(&env.meta(), &ws, &flags, io),
         "wait" => wait(&env.meta(), &ws, &flags, &SystemPace, io),
         "read" => read(&env.meta(), &ws, &flags, io),
+        "ack" => ack(&env.meta(), &ws, &flags, io),
         _ => push(&env.meta(), &ws, flags, io),
     }
 }
@@ -309,6 +329,44 @@ fn read(meta: &Path, ws: &str, flags: &Flags, io: &mut Io<'_>) -> Exit {
     Exit::Code(0)
 }
 
+fn ack(meta: &Path, ws: &str, flags: &Flags, io: &mut Io<'_>) -> Exit {
+    let ids = (!flags.all).then_some(flags.ids.as_slice());
+    let Some(done) = acknowledge(meta, ws, ids, &SystemPace) else {
+        return refuse(io, "the inbox is locked. Try again");
+    };
+    let asked = ids.unwrap_or_default();
+    let unknown: Vec<&str> = asked
+        .iter()
+        .filter(|id| !holds(meta, ws, id))
+        .map(String::as_str)
+        .collect();
+    let unseen: Vec<String> = read_events(meta, ws)
+        .into_iter()
+        .filter(|event| event.awaits_ack() && asked.contains(&event.id))
+        .map(|event| event.id)
+        .collect();
+
+    drop(writeln!(io.out, "inbox: acknowledged {}", done.len()));
+
+    if !unknown.is_empty() {
+        return refuse(
+            io,
+            &format!("overbridge: no such event: {}", unknown.join(" ")),
+        );
+    }
+    if unseen.is_empty() {
+        return Exit::Code(0);
+    }
+
+    refuse(
+        io,
+        &format!(
+            "overbridge: not delivered yet, read them first with `overbridge inbox read`: {}",
+            unseen.join(" ")
+        ),
+    )
+}
+
 fn push(meta: &Path, ws: &str, flags: Flags, io: &mut Io<'_>) -> Exit {
     let (Some(category), Some(summary)) = (
         flags.category.filter(|text| !text.is_empty()),
@@ -328,13 +386,14 @@ fn push(meta: &Path, ws: &str, flags: Flags, io: &mut Io<'_>) -> Exit {
         return refuse(io, USAGE);
     };
     // a command agents and their scripts run; a person sends with `send`
-    let event = event.from_sender(Sender::Agent);
+    let event = event.from_sender(Sender::Agent.key());
     let priority = event.priority();
     let fresh = !holds(meta, ws, &event.id);
     let asked = kind_of(&category).map(|kind| Raise {
         source: event.id.clone(),
         kind,
         title: event.summary.clone(),
+        automated: true,
     });
 
     let stored = update(meta, ws, &SystemPace, |mut all| {

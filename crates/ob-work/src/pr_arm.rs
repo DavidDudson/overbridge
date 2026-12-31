@@ -1,6 +1,6 @@
 //! `prs act arm`: turn on GitHub auto-merge for one PR. It never merges a PR itself.
 
-use ob_cli::worklist_values::Values;
+use ob_refresh::worklist_values::Values;
 use serde_json::Value;
 
 use crate::pr_act::Gh;

@@ -5,31 +5,52 @@ use std::path::PathBuf;
 use std::rc::Rc;
 
 use gpui::{
-    App, Div, InteractiveElement as _, IntoElement, ParentElement as _, ScrollHandle,
+    App, Div, Entity, InteractiveElement as _, IntoElement, ParentElement as _, ScrollHandle,
     StatefulInteractiveElement as _, Styled as _, Window, div, img, px,
 };
+use gpui_component::input::InputState;
 use gpui_component::text::TextView;
+use gpui_component::{Icon, Sizable as _};
 use jiff::Timestamp;
 use jiff::tz::TimeZone;
-use ob_gui_api::control_ids::{FINISHED_LINK, FINISHED_SELECT};
+use ob_gui_api::control_ids::{FINISHED_FOLD, FINISHED_FOLD_ALL, FINISHED_LINK, FINISHED_SELECT};
 use ob_gui_api::metrics::{size, space, text};
 use ob_gui_api::{StepResult, Theme, Token};
 use ob_gui_views::{
-    FinishedPane, LinkTarget, age_group, child_of_row, cost_rows, header_lines, link_target,
-    row_facts, step_state,
+    FinishedPane, FinishedSection, LinkTarget, child_of_row, ci_line, cost_rows, day_group,
+    decided_by, found_elsewhere, left_line, left_lines, link_target, local_checks, outcome_by,
+    outcome_word, row_age, row_facts, shipped_size, shipped_text, step_state, total_rows,
 };
-use ob_proto::gui::{FinishedCheck, FinishedLink, FinishedRow, FinishedStep, FinishedSummary};
+use ob_proto::gui::{
+    FinishedCheck, FinishedFacts, FinishedLeft, FinishedLink, FinishedRow, FinishedStep,
+    FinishedSummary,
+};
 
 use crate::check_icon::check_icon;
 use crate::click_log::Press as _;
+use crate::controls::button::{Button, Variant};
 use crate::controls::clickable::Clickable as _;
+use crate::controls::icon_button::IconButton;
 use crate::controls::paint;
+use crate::controls::text_field::TextField;
 use crate::fonts::Typeset as _;
+use crate::lucide::Lucide;
+use crate::match_text::marked;
+use crate::overlays::tooltip::Tooltip;
 use crate::requests_host::wall_time;
 use crate::worker::open_link;
+use crate::workspace_card::priority_named;
 use crate::{lines_view, status_bar, step_list};
 
 pub(crate) type OnSelect = Rc<dyn Fn(&str, &mut Window, &mut App)>;
+/// Opens or closes one section, or all of them with none named.
+pub(crate) type OnFold = Rc<dyn Fn(Option<FinishedSection>, &mut Window, &mut App)>;
+
+/// What the screen's presses do.
+pub(crate) struct Handlers {
+    pub(crate) select: OnSelect,
+    pub(crate) fold: OnFold,
+}
 
 fn ink(token: Token, value: impl Into<String>, theme: &Theme) -> Div {
     div()
@@ -45,23 +66,13 @@ fn when(at: u64) -> String {
     wall_time(at, status_bar::epoch_ms(), &TimeZone::system())
 }
 
-/// Calendar days from `at` to now, in the local zone.
-fn days_ago(at: u64, zone: &TimeZone) -> i32 {
-    let date = |ms: u64| {
-        let ms = i64::try_from(ms).ok()?;
-
-        Some(
-            Timestamp::from_millisecond(ms)
-                .ok()?
-                .to_zoned_datetime(zone.clone())
-                .date(),
-        )
-    };
-
-    date(at)
-        .zip(date(status_bar::epoch_ms()))
-        .and_then(|(then, now)| Some(then.until(now).ok()?.get_days()))
-        .unwrap_or(i32::MAX)
+fn group_of(at: u64, zone: &TimeZone) -> &'static str {
+    day_group(at, status_bar::epoch_ms(), |ms| {
+        i64::try_from(ms)
+            .ok()
+            .and_then(|ms| Timestamp::from_millisecond(ms).ok())
+            .map_or(0, |at| zone.to_offset(at).seconds() / 60)
+    })
 }
 
 /// The list child that draws the row `row`, past the day headings.
@@ -71,7 +82,7 @@ pub(crate) fn list_child(pane: &FinishedPane, row: usize) -> usize {
         .rows()
         .unwrap_or_default()
         .iter()
-        .map(|row| age_group(days_ago(row.at, &zone)));
+        .map(|row| group_of(row.at, &zone));
 
     child_of_row(groups, row)
 }
@@ -79,14 +90,40 @@ pub(crate) fn list_child(pane: &FinishedPane, row: usize) -> usize {
 fn list_row(
     index: usize,
     row: &FinishedRow,
-    picked: bool,
+    pane: &FinishedPane,
     theme: &Theme,
     on_select: &OnSelect,
 ) -> impl IntoElement + use<> {
     let ws = row.ws.clone();
+    let query = pane.query();
+    let picked = pane.selected() == Some(row.ws.as_str());
     let on_select = Rc::clone(on_select);
     let title = row.title.clone().unwrap_or_else(|| row.ws.clone());
-    let ticket = row.item.clone().unwrap_or_else(|| row.ws.clone());
+    let repos = if row.repos.is_empty() {
+        "repo not recorded".to_owned()
+    } else {
+        row.repos.join(", ")
+    };
+    let priority = row.priority.as_deref().map(|name| {
+        let mark = priority_named(name);
+        let icon = Icon::new(mark.icon)
+            .with_size(px(f32::from(size::PRIORITY_ICON)))
+            .text_color(paint(theme, Some(mark.ink)));
+        let label = format!("{} priority", mark.name);
+
+        Tooltip::new(
+            gpui::SharedString::from(format!("finished-priority-{index}")),
+            label,
+            div().flex_none().child(icon),
+            theme,
+        )
+    });
+    let part = |token: Token, value: String| {
+        div()
+            .text_color(paint(theme, Some(token)))
+            .child(marked(value, query))
+    };
+    let gap = px(f32::from(space::S6));
 
     div()
         .flex()
@@ -94,26 +131,43 @@ fn list_row(
         .px(px(f32::from(space::S8)))
         .py(px(f32::from(space::S6)))
         .child(
-            ink(Token::InkBright, title, theme)
-                .typeset(text::LABEL_STRONG)
-                .truncate(),
+            div()
+                .flex()
+                .items_center()
+                .gap(gap)
+                .children(
+                    row.item
+                        .clone()
+                        .map(|ticket| part(Token::InkMuted, ticket).flex_none()),
+                )
+                .children(priority)
+                .child(
+                    part(Token::InkBright, title)
+                        .typeset(text::LABEL_STRONG)
+                        .flex_1()
+                        .min_w_0()
+                        .truncate(),
+                ),
         )
-        .child(ink(Token::Ink, row.ended.clone(), theme).truncate())
         .child(
-            ink(
-                Token::InkMuted,
-                row_facts(&row.repos, row.priority.as_deref()),
-                theme,
-            )
-            .truncate(),
+            div()
+                .flex()
+                .items_center()
+                .gap(gap)
+                .child(part(Token::InkMuted, repos).flex_1().min_w_0().truncate())
+                .child(
+                    ink(
+                        Token::InkMuted,
+                        row_age(row.at, status_bar::epoch_ms()),
+                        theme,
+                    )
+                    .flex_none(),
+                ),
         )
-        .child(
-            ink(
-                Token::InkMuted,
-                format!("{ticket} · {}", when(row.at)),
-                theme,
-            )
-            .truncate(),
+        .child(part(Token::Ink, row.ended.clone()).truncate())
+        .children(
+            found_elsewhere(query, row)
+                .map(|found| part(Token::InkMuted, found.to_owned()).truncate()),
         )
         .id(("finished-row", index))
         .clickable_unless(picked, theme)
@@ -147,6 +201,28 @@ fn link(id: String, link: &FinishedLink, theme: &Theme) -> gpui::AnyElement {
             None => {}
         })
         .into_any_element()
+}
+
+/// A follow-up's ticket opens its page where the page is known.
+fn left_row(at: usize, left: &FinishedLeft, theme: &Theme) -> Div {
+    let row = div().flex().items_start().gap(px(f32::from(space::S8)));
+
+    match (&left.id, &left.url) {
+        (Some(id), Some(url)) => {
+            let ticket = FinishedLink {
+                label: id.clone(),
+                target: url.clone(),
+            };
+
+            row.child(link(format!("finished-left-{at}"), &ticket, theme))
+                .children(
+                    left.text
+                        .clone()
+                        .map(|text| ink(Token::Ink, text, theme).flex_1().min_w_0()),
+                )
+        }
+        _ => row.child(ink(Token::Ink, left_line(left), theme).flex_1().min_w_0()),
+    }
 }
 
 /// The step's checks, each layer under its name.
@@ -261,65 +337,278 @@ fn step(ws: &str, step: &FinishedStep, theme: &Theme) -> Div {
         )
 }
 
-fn cost(summary: &FinishedSummary, theme: &Theme) -> Div {
-    let rows = cost_rows(&summary.facts).map(|(name, value)| {
-        div()
-            .flex()
-            .gap(px(f32::from(space::S8)))
-            .child(
-                ink(Token::InkMuted, name, theme)
-                    .flex_none()
-                    .w(px(f32::from(size::STEP_NAME))),
+fn column(name: &str, theme: &Theme) -> Div {
+    div()
+        .flex()
+        .flex_col()
+        .flex_1()
+        .min_w_0()
+        .gap(px(f32::from(space::S4)))
+        .child(ink(Token::InkBright, name, theme).typeset(text::LABEL_STRONG))
+}
+
+fn outcome_token(facts: &FinishedFacts) -> Token {
+    match facts.pr_state.as_deref() {
+        Some("merged") => Token::StageMerged,
+        _ => Token::Ink,
+    }
+}
+
+/// The title line: ticket, title, priority, how it ended and by whom, its size and the way to its page.
+fn title_line(summary: &FinishedSummary, theme: &Theme) -> Div {
+    let facts = &summary.facts;
+    let title = summary.title.clone().unwrap_or_else(|| summary.ws.clone());
+    let ended = [outcome_by(facts), Some(when(summary.at))]
+        .into_iter()
+        .flatten()
+        .collect::<Vec<_>>()
+        .join(", ");
+    let page = facts
+        .pr_url
+        .clone()
+        .filter(|url| matches!(link_target(url), Some(LinkTarget::Web(_))))
+        .map(|url| {
+            Button::new("finished-page", "Open pull request", theme)
+                .on_press(FINISHED_LINK, move |_, _, cx| cx.open_url(&url))
+        });
+
+    div()
+        .flex()
+        .flex_wrap()
+        .items_center()
+        .gap(px(f32::from(space::S8)))
+        .children(
+            facts
+                .item
+                .clone()
+                .map(|item| ink(Token::InkMuted, item, theme)),
+        )
+        .child(
+            ink(Token::InkBright, title, theme)
+                .typeset(text::READING)
+                .min_w_0(),
+        )
+        .children(facts.priority.as_deref().map(|name| {
+            let mark = priority_named(name);
+            let icon = Icon::new(mark.icon)
+                .with_size(px(f32::from(size::PRIORITY_ICON)))
+                .text_color(paint(theme, Some(mark.ink)));
+
+            Tooltip::new(
+                "finished-title-priority",
+                format!("{} priority", mark.name),
+                div().flex_none().child(icon),
+                theme,
             )
-            .child(ink(Token::Ink, value, theme))
-    });
+        }))
+        .child(ink(outcome_token(facts), outcome_word(summary), theme))
+        .child(ink(Token::InkMuted, ended, theme).flex_1())
+        .child(ink(Token::InkMuted, shipped_size(facts), theme))
+        .children(page)
+}
+
+/// The always open summary: the outcome, what shipped and what was left.
+fn card(summary: &FinishedSummary, theme: &Theme) -> Div {
+    let facts = &summary.facts;
+    let outcome = column("Outcome", theme)
+        .child(ink(outcome_token(facts), outcome_word(summary), theme))
+        .children(outcome_by(facts).map(|by| ink(Token::Ink, by, theme)))
+        .child(ink(Token::InkMuted, when(summary.at), theme))
+        .child(ink(
+            Token::InkMuted,
+            row_facts(&facts.repos, facts.priority.as_deref()),
+            theme,
+        ))
+        .children(
+            facts
+                .pr_title
+                .clone()
+                .map(|title| ink(Token::InkMuted, title, theme)),
+        );
+    let shipped = column("What shipped", theme)
+        .child(ink(Token::Ink, shipped_text(facts), theme))
+        .child(ink(Token::InkMuted, shipped_size(facts), theme));
+    let left = column("What was left", theme).children(
+        left_lines(facts)
+            .into_iter()
+            .map(|line| ink(Token::Ink, line, theme)),
+    );
+
+    div()
+        .flex()
+        .gap(px(f32::from(space::S16)))
+        .p(px(f32::from(space::S12)))
+        .border_1()
+        .border_color(paint(theme, Some(Token::Line)))
+        .child(outcome)
+        .child(shipped)
+        .child(left)
+}
+
+/// A folding section: its header with a one line digest, and its body while open.
+fn fold(
+    section: FinishedSection,
+    summary: &FinishedSummary,
+    open: bool,
+    theme: &Theme,
+    on_fold: &OnFold,
+) -> Div {
+    let on_fold = Rc::clone(on_fold);
+    let chevron = if open {
+        Lucide::ChevronDown
+    } else {
+        Lucide::ChevronRight
+    };
+    let head = div()
+        .flex()
+        .items_center()
+        .gap(px(f32::from(space::S8)))
+        .py(px(f32::from(space::S6)))
+        .child(
+            Icon::new(chevron)
+                .with_size(px(f32::from(size::ICON)))
+                .text_color(paint(theme, Some(Token::InkMuted))),
+        )
+        .child(ink(Token::InkBright, section.title(), theme).typeset(text::LABEL_STRONG))
+        .child(
+            ink(Token::InkMuted, section.digest(summary), theme)
+                .flex_1()
+                .min_w_0()
+                .truncate(),
+        )
+        .id(section.title())
+        .clickable(theme)
+        .on_press(FINISHED_FOLD, move |_, window, cx| {
+            on_fold(Some(section), window, cx);
+        });
 
     div()
         .flex()
         .flex_col()
-        .child(ink(Token::InkBright, "Cost", theme).typeset(text::LABEL_STRONG))
-        .children(rows)
+        .border_b_1()
+        .border_color(paint(theme, Some(Token::Line)))
+        .child(head)
+        .children(open.then(|| {
+            section_body(section, summary, theme)
+                .pl(px(f32::from(space::S16)))
+                .pb(px(f32::from(space::S8)))
+        }))
 }
 
-fn summary(summary: &FinishedSummary, theme: &Theme) -> Div {
-    let title = summary.title.clone().unwrap_or_else(|| summary.ws.clone());
-    let facts = format!("{} · {} · {}", summary.ws, summary.ended, when(summary.at));
+fn section_body(section: FinishedSection, summary: &FinishedSummary, theme: &Theme) -> Div {
+    let body = div().flex().flex_col().gap(px(f32::from(space::S4)));
+
+    match section {
+        FinishedSection::Decisions => {
+            let now = status_bar::epoch_ms();
+
+            body.children(summary.facts.decisions.iter().map(|one| {
+                div()
+                    .flex()
+                    .items_start()
+                    .gap(px(f32::from(space::S16)))
+                    .child(ink(Token::Ink, one.what.clone(), theme).flex_1().min_w_0())
+                    .child(ink(Token::InkMuted, decided_by(one, now), theme).flex_none())
+            }))
+        }
+        FinishedSection::Left => body.children(
+            summary
+                .facts
+                .left
+                .iter()
+                .enumerate()
+                .map(|(at, one)| left_row(at, one, theme)),
+        ),
+        FinishedSection::Cost => body.children(
+            cost_rows(&summary.facts)
+                .into_iter()
+                .chain(total_rows(summary))
+                .map(|(name, value)| {
+                    div()
+                        .flex()
+                        .gap(px(f32::from(space::S8)))
+                        .child(
+                            ink(Token::InkMuted, name, theme)
+                                .flex_none()
+                                .w(px(f32::from(size::STEP_NAME))),
+                        )
+                        .child(ink(Token::Ink, value, theme))
+                }),
+        ),
+        FinishedSection::Checks => {
+            let local: Vec<FinishedCheck> = local_checks(summary).cloned().collect();
+
+            body.child(ink(Token::Ink, ci_line(&summary.facts), theme))
+                .children(checks(&local, theme))
+        }
+        FinishedSection::Steps => body.gap(px(f32::from(space::S12))).children(
+            summary
+                .steps
+                .iter()
+                .map(|found| step(&summary.ws, found, theme)),
+        ),
+    }
+}
+
+fn summary(pane: &FinishedPane, summary: &FinishedSummary, theme: &Theme, on_fold: &OnFold) -> Div {
+    let all = Rc::clone(on_fold);
+    let label = if pane.all_open() {
+        "Collapse all"
+    } else {
+        "Expand all"
+    };
+    let toggle_all = Button::new("finished-fold-all", label, theme)
+        .variant(Variant::Ghost)
+        .on_press(FINISHED_FOLD_ALL, move |_, window, cx| {
+            all(None, window, cx);
+        });
 
     div()
         .flex()
         .flex_col()
         .gap(px(f32::from(space::S12)))
         .max_w(px(f32::from(size::READING)))
+        .child(title_line(summary, theme))
+        .child(card(summary, theme))
+        .child(div().flex().child(toggle_all))
         .child(
-            div()
-                .flex()
-                .flex_col()
-                .child(ink(Token::InkBright, title, theme).typeset(text::READING))
-                .child(ink(Token::InkMuted, facts, theme))
-                .children(header_lines(&summary.facts).map(|line| ink(Token::Ink, line, theme)))
-                .children(summary.facts.pr_url.clone().map(|url| {
-                    let github = FinishedLink {
-                        label: "Open on GitHub".to_owned(),
-                        target: url,
-                    };
+            div().flex().flex_col().children(
+                FinishedSection::ALL
+                    .into_iter()
+                    .filter(|section| section.shown(summary))
+                    .map(|section| fold(section, summary, pane.is_open(section), theme, on_fold)),
+            ),
+        )
+}
 
-                    link(format!("finished-{}-github", summary.ws), &github, theme)
-                })),
-        )
-        .child(cost(summary, theme))
-        .children(
-            summary
-                .steps
-                .iter()
-                .map(|found| step(&summary.ws, found, theme)),
-        )
+/// What heads the list: the way back and the find field.
+pub(crate) struct Header<'a> {
+    pub(crate) back: IconButton,
+    pub(crate) find: &'a Entity<InputState>,
+}
+
+fn header(found: Header<'_>, theme: &Theme) -> Div {
+    let field = TextField::new(found.find, "", theme)
+        .bare()
+        .icon(Lucide::Search);
+
+    div()
+        .flex()
+        .flex_none()
+        .items_center()
+        .gap(px(f32::from(space::S8)))
+        .p(px(f32::from(space::S8)))
+        .child(found.back)
+        .child(ink(Token::InkBright, "Finished", theme).typeset(text::LABEL_STRONG))
+        .child(div().flex_1().min_w_0().child(field))
 }
 
 pub(crate) fn screen(
     pane: &FinishedPane,
+    head: Header<'_>,
     scroll: &ScrollHandle,
     theme: &Theme,
-    on_select: &OnSelect,
+    on: &Handlers,
 ) -> impl IntoElement + use<> {
     for error in pane.errors() {
         lines_view::fault(error);
@@ -327,8 +616,9 @@ pub(crate) fn screen(
     let rows = pane.rows();
     let list_note = match rows {
         None if pane.errors().next().is_none() => Some("Reading finished workspaces\u{2026}"),
-        Some([]) => Some("No workspace has finished yet"),
-        None | Some(_) => None,
+        Some([]) if !pane.nothing_matches() => Some("No workspace has finished yet"),
+        Some(_) => pane.nothing_matches().then_some("Nothing matches."),
+        None => None,
     };
     let selected = pane.selected();
     let zone = TimeZone::system();
@@ -338,42 +628,44 @@ pub(crate) fn screen(
         .iter()
         .enumerate()
         .flat_map(|(index, row)| {
-            let group = age_group(days_ago(row.at, &zone));
+            let group = group_of(row.at, &zone);
             let head = (group != heading).then(|| said(group, theme).into_any_element());
 
             heading = group;
-            head.into_iter().chain([list_row(
-                index,
-                row,
-                selected == Some(row.ws.as_str()),
-                theme,
-                on_select,
-            )
-            .into_any_element()])
+            head.into_iter()
+                .chain([list_row(index, row, pane, theme, &on.select).into_any_element()])
         });
     let reading = || {
         (selected.is_some() && pane.errors().next().is_none())
-            .then(|| said("Reading the summary\u{2026}", theme))
+            .then(|| said("Reading this workspace\u{2026}", theme))
     };
     let shown = pane
         .summary()
-        .map_or_else(reading, |found| Some(summary(found, theme)));
+        .map_or_else(reading, |found| Some(summary(pane, found, theme, &on.fold)));
 
     div()
         .size_full()
         .flex()
         .child(
             div()
-                .id("finished-list")
+                .flex()
+                .flex_col()
                 .flex_none()
                 .w(px(f32::from(size::SIDEBAR)))
                 .h_full()
-                .overflow_y_scroll()
-                .track_scroll(scroll)
                 .border_r_1()
                 .border_color(paint(theme, Some(Token::Line)))
-                .children(list)
-                .children(list_note.map(|note| said(note, theme))),
+                .child(header(head, theme))
+                .child(
+                    div()
+                        .id("finished-list")
+                        .flex_1()
+                        .min_h_0()
+                        .overflow_y_scroll()
+                        .track_scroll(scroll)
+                        .children(list)
+                        .children(list_note.map(|note| said(note, theme))),
+                ),
         )
         .child(
             // a new pick starts at the top

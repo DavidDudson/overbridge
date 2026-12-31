@@ -76,7 +76,7 @@ pub fn check(
     out
 }
 
-fn dep_line(manifest: &str, dep: &str) -> usize {
+pub(crate) fn dep_line(manifest: &str, dep: &str) -> usize {
     manifest
         .lines()
         .position(|line| {

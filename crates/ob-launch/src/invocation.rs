@@ -3,12 +3,12 @@
 use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use ob_config::load_root_layers;
 use ob_devshell::{CaptureError, Deps, Invocation as ShellRun, Spec, Stop, System, invocation};
 use ob_fs::planning::Planning;
+use ob_gitrun::{Git, GitOutput};
 use ob_proto::gui::{AgentSettings, SettingSource};
 use ob_proto::state::AgentLaunch;
 use ob_pty::policy::launch_args;
@@ -128,6 +128,15 @@ fn workspace_role(
     over(implementer, wake)
 }
 
+/// The repo whose `agent-roles` the workspace follows: the first it was given.
+fn first_repo(record: &serde_json::Map<String, Value>) -> Option<&str> {
+    record
+        .get("repos")
+        .and_then(Value::as_object)
+        .and_then(|repos| repos.keys().next())
+        .map(String::as_str)
+}
+
 /// The workspace's own launch settings override the root's `agent-launch`.
 fn launch_of_workspace(
     site: &Site<'_>,
@@ -147,8 +156,9 @@ fn launch_of_workspace(
 
     let role = (agent == "claude")
         .then(|| {
-            let planning = planning::at_launch(&site.env.meta(), ws, layers.to_json(), now_ms());
-            workspace_role(layers.to_json(), planning.as_ref(), role)
+            let roles = layers.json_for_repo(first_repo(record));
+            let planning = planning::at_launch(&site.env.meta(), ws, &roles, now_ms());
+            workspace_role(&roles, planning.as_ref(), role)
         })
         .flatten();
 
@@ -159,7 +169,7 @@ fn launch_of_workspace(
 ///
 /// # Errors
 /// An unreadable config, state or workspace.
-pub fn agent_settings(env: &ob_cli::Env, ws: &str) -> Result<Option<AgentSettings>, Failure> {
+pub fn agent_settings(env: &ob_env::Env, ws: &str) -> Result<Option<AgentSettings>, Failure> {
     if ws == "@root" {
         return orchestrator_settings(env).map(Some);
     }
@@ -170,7 +180,7 @@ pub fn agent_settings(env: &ob_cli::Env, ws: &str) -> Result<Option<AgentSetting
     }
     let parsed = load_root_layers(&env.root.join("config.yml"))
         .map_err(|fault| Failure::say(fault.to_string()))?;
-    let layers = parsed.to_json();
+    let layers = &parsed.json_for_repo(first_repo(&record));
     let root: Option<AgentLaunch> = layers
         .pointer("/agentLaunch/claude")
         .and_then(|found| serde_json::from_value(found.clone()).ok());
@@ -187,7 +197,7 @@ pub fn agent_settings(env: &ob_cli::Env, ws: &str) -> Result<Option<AgentSetting
     Ok(Some(settings))
 }
 
-fn orchestrator_settings(env: &ob_cli::Env) -> Result<AgentSettings, Failure> {
+fn orchestrator_settings(env: &ob_env::Env) -> Result<AgentSettings, Failure> {
     let parsed = load_root_layers(&env.root.join("config.yml"))
         .map_err(|fault| Failure::say(fault.to_string()))?;
 
@@ -307,12 +317,14 @@ impl Deps for ShellDeps<'_> {
 }
 
 fn git_in(env: &Vars, dir: &Path, args: &[&str]) -> Option<String> {
-    let mut command = Command::new("git");
-    command.arg("-C").arg(dir).args(args).env_clear().envs(env);
-
-    ob_spawn::capture(&mut command, GIT_READ_LIMIT)
+    Git::at(dir)
+        .args(args)
+        .env_clear()
+        .envs(env)
+        .run(GIT_READ_LIMIT)
         .ok()
-        .filter(|found| found.success)
+        .map(GitOutput::trimmed)
+        .filter(|found| found.ok)
         .map(|found| found.stdout)
 }
 
@@ -520,6 +532,7 @@ pub fn invoke(
         .collect();
     let own = own_command(site.var);
     let at = GitSite {
+        providers: site.providers,
         root: &root,
         ws,
         own: &own,
@@ -645,6 +658,14 @@ mod tests {
         assert_eq!(got.unwrap_or_default(), want);
 
         Ok(())
+    }
+
+    #[test]
+    fn a_workspace_follows_the_first_repo_added_to_it() {
+        let record = json!({"repos": {"web": {}, "api": {}}});
+
+        assert_eq!(record.as_object().and_then(first_repo), Some("web"));
+        assert_eq!(first_repo(&serde_json::Map::new()), None);
     }
 
     #[test]

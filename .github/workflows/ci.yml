@@ -87,11 +87,15 @@ jobs:
       - run: nix develop .#docs -c just docs-check
 
   rs-test:
-    name: rust / test
+    name: rust / test (${{ matrix.shard }}/2)
     needs: changes
     if: needs.changes.outputs.rust == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
     steps:
       - uses: actions/checkout@v7
       - uses: extractions/setup-just@v4
@@ -102,7 +106,7 @@ jobs:
       - uses: taiki-e/install-action@v2
         with:
           tool: cargo-nextest@0.9.149
-      - run: just rs-test
+      - run: just rs-test --partition hash:${{ matrix.shard }}/2
 
   gui:
     name: rust / gui

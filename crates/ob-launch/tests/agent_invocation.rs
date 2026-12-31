@@ -4,7 +4,7 @@ use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use ob_cli::Env;
+use ob_env::Env;
 use ob_launch::{Site, Vars, first_launch_in};
 use pretty_assertions::assert_eq;
 use serde_json::{Value, json};
@@ -169,6 +169,7 @@ fn launched(case: &Value) -> Res<Value> {
     let lookup = vars.clone();
     let result = first_launch_in(
         &mut Site {
+            providers: ob_provider::Registry::new(&[ob_provider_git_hooks::PROVIDER]),
             env: &env,
             var: &|key| lookup.get(key).cloned(),
             err: &mut err,

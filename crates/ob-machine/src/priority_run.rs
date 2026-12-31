@@ -335,7 +335,7 @@ impl priority::Effects for SystemPriority<'_> {
     }
 
     fn noted(&mut self, plan: &priority::Plan) {
-        let log = ob_cli::automation_log(self.meta.parent().unwrap_or(&self.meta), &self.meta);
+        let log = ob_automation::root_log(self.meta.parent().unwrap_or(&self.meta), &self.meta);
 
         journal(&log, plan);
     }
@@ -412,7 +412,7 @@ mod tests {
     #[test]
     fn a_renice_is_logged_per_workspace_and_a_still_pass_logs_its_scan() {
         let tmp = tempfile::tempdir().unwrap();
-        let log = ob_cli::automation_log(tmp.path(), tmp.path());
+        let log = ob_automation::root_log(tmp.path(), tmp.path());
         let still = priority::Plan {
             moved: Vec::new(),
             restored: 0,

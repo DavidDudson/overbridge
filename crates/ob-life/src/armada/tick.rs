@@ -17,6 +17,7 @@ use ob_armada::{
     observe, plan, standing, start_failed, stuck,
 };
 use ob_cli::git::Cli;
+use ob_decor_run::worklist_facts;
 use ob_fs::armada_priority::DEFAULT;
 use ob_fs::closeness;
 use ob_fs::inbox::Once;
@@ -26,7 +27,6 @@ use ob_inbox::push_once;
 use ob_proto::gui::WorkRow;
 use ob_stack::{StackSection, Style};
 use ob_stacks::worktree_path;
-use ob_work::worklist_facts;
 use serde_json::Value;
 
 use super::read::{Asked, Wanted, asked, facts};
@@ -44,7 +44,7 @@ use crate::relaunch::agent_running;
 use crate::rm_unsaved::work_list;
 use crate::start::{read_pressure, repo_config};
 use crate::start_many::cap_for;
-use crate::state::{read_state_value, with_state, workspace};
+use crate::state::{read_state_value, record_in, with_state, workspace, workspaces_in};
 use crate::{Ctx, SessionApi};
 
 /// The inbox the orchestrator reads.
@@ -181,7 +181,7 @@ fn gather(ctx: &Ctx<'_>, armada: &Armada) -> Result<landing::Checked, Failure> {
     let record = |ws: &str| {
         state
             .as_ref()
-            .and_then(|state| state.get("workspaces")?.get(ws))
+            .and_then(|state| workspaces_in(state)?.fields().get(ws))
     };
 
     for item in &armada.items {
@@ -256,7 +256,7 @@ fn tell(ctx: &Ctx<'_>, ws: &str, (id, body): (&str, &str)) -> Result<(), Failure
         priority: 5,
         summary: "your armada moved",
         body,
-        sender: ob_fs::inbox::Sender::Orchestrator,
+        sender: ob_inbox::Sender::Orchestrator.key(),
     };
 
     let told = holds(&ctx.env.meta(), ws, id);
@@ -279,7 +279,8 @@ fn set_claim_base(
     (ws, repo): (&str, &str),
     base: Option<&str>,
 ) -> Result<(), Failure> {
-    let was = ob_cli::env::claim_base(&ctx.env.root, ws, repo);
+    // a damaged value counts as a change: the write below replaces it
+    let was = ob_cli::env::claim_base(&ctx.env.root, ws, repo).ok();
     with_state(ctx, |_ctx, state| {
         // a removed workspace has no claim to change
         let Ok(found) = workspace(state, ws) else {
@@ -299,7 +300,7 @@ fn set_claim_base(
 
         Ok(())
     })?;
-    if was.as_deref() != base {
+    if was.as_ref().map(Option::as_deref) != Some(base) {
         let why = base.map_or_else(
             || "claim base cleared".to_owned(),
             |base| format!("claim based on {base}"),
@@ -442,8 +443,10 @@ fn start_item(
         }
     };
     let branch = read_state_value(ctx)?.and_then(|state| {
-        state
-            .pointer(&format!("/workspaces/{ws}/repos/{}/branch", item.repo))?
+        record_in(&state, &ws)?
+            .get("repos")?
+            .get(&item.repo)?
+            .get("branch")?
             .as_str()
             .map(str::to_owned)
     });
@@ -525,7 +528,9 @@ fn rebase_claims(ctx: &mut Ctx<'_>, armada: &Armada) -> Result<(), Failure> {
             continue;
         };
 
-        if ob_cli::env::claim_base(&ctx.env.root, ws, &item.repo).as_ref() != Some(&base.branch) {
+        let held = ob_cli::env::claim_base(&ctx.env.root, ws, &item.repo);
+
+        if !matches!(&held, Ok(Some(held)) if *held == base.branch) {
             set_claim_base(ctx, &armada.name, (ws, &item.repo), Some(&base.branch))?;
         }
     }
@@ -844,7 +849,7 @@ fn tell_closed(ctx: &Ctx<'_>, armada: &Armada) -> Result<(), Failure> {
         priority: 5,
         summary: "an armada closed",
         body: &body,
-        sender: ob_fs::inbox::Sender::Orchestrator,
+        sender: ob_inbox::Sender::Orchestrator.key(),
     };
 
     if !push_once(&ctx.env.meta(), ORCHESTRATOR, &once, &SystemPace) {
@@ -972,7 +977,7 @@ fn tell_stuck(ctx: &Ctx<'_>, name: &str) -> Result<Vec<String>, Failure> {
                 priority: 1,
                 summary: "an armada item is stuck",
                 body: &one.body,
-                sender: ob_fs::inbox::Sender::Orchestrator,
+                sender: ob_inbox::Sender::Orchestrator.key(),
             };
 
             !push_once(&ctx.env.meta(), ORCHESTRATOR, &once, &SystemPace)

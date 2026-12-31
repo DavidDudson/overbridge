@@ -552,6 +552,9 @@ pub struct Task {
     /// What raised it, such as `ci:owner/repo#12`; none for a task the agent added.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub source: Option<String>,
+    /// An inbox message the person did not send opened it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub automated: bool,
     /// The review comments a triage task answers for.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub comments: Vec<TaskComment>,
@@ -681,6 +684,9 @@ pub struct WatchFired {
     pub ci: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub conflict: Option<String>,
+    /// The conflicting files the last conflict task named.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub conflict_files: Option<Vec<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub threads: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

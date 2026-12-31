@@ -200,6 +200,7 @@
       ["w", "Approve for the workspace"],
       ["d", "Deny"],
       ["N", "Deny with a note; enter sends it"],
+      ["e", "Edit an asked command; enter keeps it"],
       ["y", "Confirm"],
       ["esc", "Cancel"],
       ["q", "Close"]
@@ -319,6 +320,13 @@
     "rows": [
       ["/", "Find a setting"],
       ["Ctrl-S", "Save the changes"],
+      ["q", "Close"]
+    ]
+  },
+  {
+    "title": "Welcome",
+    "rows": [
+      ["enter", "Go to the next page"],
       ["q", "Close"]
     ]
   },

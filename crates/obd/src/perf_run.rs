@@ -211,7 +211,10 @@ impl Inner {
             .map_err(|why| why.0)?;
 
         self.fold_picks();
-        self.views.keep(text)
+        self.views.keep(text)?;
+        self.views.reread_costs(&self.meta);
+
+        Ok(())
     }
 
     fn fold_picks(&self) {

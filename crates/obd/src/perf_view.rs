@@ -1,14 +1,15 @@
 //! `GET /view/perf/<window>` and `GET /view/procs` answered in obd.
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::{BTreeMap, HashMap, VecDeque};
+use std::path::Path;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use ob_perf::gui::{perf_of, procs_of};
 use ob_perf::{UsageSnapshot, Views, WINDOWS};
 use ob_proc::usage::{GroupKind, Snapshot};
-use ob_proto::gui::Figure;
-use ob_proto::gui::perf::{Perf, PerfProcPoint, ProcKind, Procs};
+use ob_proto::gui::perf::{MAX_ROWS, Perf, PerfProcPoint, ProcKind, Procs};
+use ob_proto::gui::{CostBreakdown, Figure};
 use serde::Serialize;
 use serde_json::json;
 
@@ -104,6 +105,8 @@ pub(crate) struct Folded {
     views: Arc<Views>,
     /// The `stats` reply body, built by the first request after a rebuild. Findings written since show after the next one.
     stats: Arc<Mutex<Option<String>>>,
+    /// Each window's totals: read by the first request for a window, then again behind each rebuild.
+    costs: Arc<Mutex<BTreeMap<&'static str, CostBreakdown>>>,
 }
 
 #[derive(Debug, Default)]
@@ -113,13 +116,28 @@ impl PerfViews {
     pub(crate) fn keep(&self, text: String) -> Result<(), String> {
         let views = Views::parse(&text).map_err(|err| err.to_string())?;
 
-        *self.0.lock().unwrap_or_else(PoisonError::into_inner) = Folded {
+        let mut held = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        *held = Folded {
             text: text.into(),
             views: Arc::new(views),
             stats: Arc::default(),
+            costs: Arc::clone(&held.costs),
         };
+        drop(held);
 
         Ok(())
+    }
+
+    /// Reads the totals of each window asked for so far; the held ones answer until then.
+    pub(crate) fn reread_costs(&self, meta: &Path) {
+        let costs = self.last().costs;
+        let kept = || costs.lock().unwrap_or_else(PoisonError::into_inner);
+        let asked: Vec<&'static str> = kept().keys().copied().collect();
+        for window in asked {
+            if let Some(found) = read_costs(meta, window) {
+                kept().insert(window, found);
+            }
+        }
     }
 
     fn last(&self) -> Folded {
@@ -187,18 +205,43 @@ pub(crate) fn window_secs(window: &str) -> Option<i64> {
     }
 }
 
+/// The window's totals, the dearest rows kept.
+fn read_costs(meta: &Path, window: &str) -> Option<CostBreakdown> {
+    let since = window_secs(window).map_or(0, |secs| {
+        crate::perf_run::now_ms().saturating_sub(secs.saturating_mul(1000))
+    });
+    let mut found = ob_view::cost::breakdown(meta, None, ob_history::num::to_f64(since))?;
+    found.rows.truncate(MAX_ROWS);
+
+    Some(found)
+}
+
+/// The held totals; only a window with none held waits for a read, and a failed one is tried again.
+fn costs_of(meta: &Path, folded: &Folded, window: &'static str) -> Option<CostBreakdown> {
+    let kept = || folded.costs.lock().unwrap_or_else(PoisonError::into_inner);
+    let held = kept().get(window).cloned();
+    if held.is_some() {
+        return held;
+    }
+    let found = read_costs(meta, window)?;
+    kept().insert(window, found.clone());
+
+    Some(found)
+}
+
 async fn window_reply(handle: &PerfHandle, events: &Events, window: &'static str) -> Option<Reply> {
-    let views = current(handle, events).await.views;
+    let folded = current(handle, events).await;
     let problem = handle.last_error();
 
     blocking(handle, move |found| {
         let thresholds = perf_thresholds::of(found.root());
 
         model(&Perf {
+            cost_totals: costs_of(found.meta(), &folded, window),
             controls: found.controls(window_secs(window)),
             controls_at: Some(crate::perf_run::now_ms()),
             picks: found.picks(window),
-            ..perf_of(window, &views, problem, &thresholds)
+            ..perf_of(window, &folded.views, problem, &thresholds)
         })
     })
     .await
@@ -322,6 +365,39 @@ mod tests {
                 r#"{{"at":{now},"windows":{{"all":{{"errors":[{row}]}}}}}}"#
             ))
             .expect("views");
+    }
+
+    #[test]
+    fn a_rebuild_rereads_the_held_totals_behind_the_reply() {
+        let (dir, handle) = root();
+        let meta = meta_dir(dir.path());
+        kept_error(&handle);
+        let held = handle.views().last();
+        assert_eq!(costs_of(&meta, &held, "all").expect("totals").rows.len(), 0);
+
+        std::fs::create_dir_all(meta.join("ci-jobs")).expect("ledger dir");
+        std::fs::write(
+            meta.join("ci-jobs/jobs.jsonl"),
+            concat!(
+                r#"{"ws":"w","run":1,"workflow":"CI","name":"test","labels":["ubuntu-latest"],"#,
+                r#""startedMs":1000,"endedMs":61000,"result":"success"}"#,
+                "\n"
+            ),
+        )
+        .expect("ledger");
+        kept_error(&handle);
+        let rebuilt = handle.views().last();
+        assert_eq!(
+            costs_of(&meta, &rebuilt, "all").expect("held").rows.len(),
+            0
+        );
+
+        handle.views().reread_costs(&meta);
+
+        assert_eq!(
+            costs_of(&meta, &rebuilt, "all").expect("reread").rows.len(),
+            1
+        );
     }
 
     async fn get(handle: &PerfHandle, rest: &str) -> (u16, Value) {
@@ -569,7 +645,7 @@ mod tests {
         usage.keep(Snapshot {
             at: 7.0,
             groups: Vec::new(),
-            cpu_seconds: std::collections::BTreeMap::new(),
+            cpu_seconds: BTreeMap::new(),
         });
 
         assert_eq!(

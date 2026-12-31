@@ -9,13 +9,16 @@
       "file": "src/auth.ts",
       "line": 42,
       "summary": "Token is logged",
-      "detail": "The access token reaches the log. Redact it.",
+      "detail": "The access token reaches the log. Redact it.\n\nProof: Sign in with debug logging on. The log shows the access token.",
       "category": "other",
       "recommend": "fix",
       "repo": "app",
       "origin": "abc1234",
       "state": "fixed",
-      "fix": "def5678"
+      "fix": "def5678",
+      "by": "agent",
+      "note": "The header is redacted before it is logged",
+      "how": "as-suggested"
     },
     {
       "id": "c3d4",
@@ -31,7 +34,9 @@
       "repo": "app",
       "origin": "abc1234",
       "state": "skipped",
-      "reason": "The library already rejects it"
+      "reason": "wont-fix",
+      "by": "agent",
+      "note": "The library already rejects it"
     },
     {
       "id": "e5f6",
@@ -46,7 +51,9 @@
       "recommend": "reply",
       "repo": "app",
       "origin": "def5678",
-      "state": "open"
+      "state": "needs-human",
+      "by": "agent",
+      "note": "Injecting the store changes a public API"
     },
     {
       "id": "bot1",
@@ -56,7 +63,7 @@
       "file": "src/auth.ts",
       "line": 1,
       "summary": "Retry ignores the status",
-      "detail": "Only retry a 429 or 503.",
+      "detail": "Only retry a 429 or 503.\n\nUnproven: no trigger steps",
       "category": "bug",
       "recommend": "ask",
       "repo": "app",

@@ -11,7 +11,7 @@ use crate::args::parse_strict_short;
 use crate::failure::Failure;
 use crate::names;
 use crate::opening::{Opening, require_tab};
-use crate::state::{read_state_value, with_state, workspaces_of};
+use crate::state::{read_state_value, with_state, workspaces_in, workspaces_mut, workspaces_of};
 
 const USAGE: &str = "usage: overbridge new <name> [-r repo]... [--agent claude] (name it for its work item, e.g. ENG-123 or gh-app-12)";
 
@@ -79,10 +79,9 @@ pub(crate) fn create_workspace(
     };
     let known = match read_state_value(ctx)? {
         None => false,
-        Some(state) => state
-            .get("workspaces")
-            .and_then(Value::as_object)
+        Some(state) => workspaces_in(&state)
             .ok_or_else(|| Failure::say("state.json: \"workspaces\" is not an object"))?
+            .fields()
             .contains_key(name),
     };
 
@@ -107,7 +106,7 @@ pub(crate) fn create_workspace(
 
     let created = i64::try_from(ctx.now_ms)
         .ok()
-        .and_then(ob_cli::prlist_rows::iso)
+        .and_then(ob_refresh::prlist_rows::iso)
         .ok_or_else(|| Failure::say("the clock is outside the range of timestamps"))?;
 
     std::fs::create_dir_all(&root).map_err(|fault| Failure::say(fault.to_string()))?;
@@ -151,9 +150,7 @@ pub(crate) fn create_workspace(
         if let Origin::Fresh(Some(topic)) = origin {
             record.insert("topic".to_owned(), json!(topic));
         }
-        state
-            .get_mut("workspaces")
-            .and_then(Value::as_object_mut)
+        workspaces_mut(state)
             .ok_or_else(|| Failure::say("state.json: \"workspaces\" is not an object"))?
             .insert(name.to_owned(), Value::Object(record));
 
@@ -164,7 +161,7 @@ pub(crate) fn create_workspace(
     if finished.is_err() {
         // a workspace that did not get built is not left claimed
         drop(with_state(ctx, |_ctx, state| {
-            if let Some(held) = state.get_mut("workspaces").and_then(Value::as_object_mut) {
+            if let Some(held) = workspaces_mut(state) {
                 held.remove(name);
             }
 

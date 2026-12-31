@@ -279,7 +279,7 @@ impl Inner {
         ob_job::append(&self.meta, record, ob_job::JOB_HISTORY_MAX_BYTES).unwrap_or_default();
         if let Err(why) = &done {
             let why = why.clone();
-            let log = ob_cli::automation_log(&self.root, &self.meta);
+            let log = ob_automation::root_log(&self.root, &self.meta);
             tokio::task::spawn_blocking(move || log.note(&Note::idle(("sweep", "child"), &why)))
                 .await
                 .unwrap_or_default();

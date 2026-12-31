@@ -1,6 +1,8 @@
 //! The Settings screen's pages: which keys each shows and with which control. A new row is a data entry; a page with
 //! no rows points at `config.yml`.
 
+use crate::settings_buttons::BUTTON_LAYOUT;
+
 /// The left nav's groups, in order.
 pub const SETTINGS_GROUPS: [&str; 3] = ["How work gets done", "Checks and safety", "The app"];
 
@@ -14,6 +16,8 @@ pub struct SettingChoice {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Control {
+    /// On or off, with neither picked while unset.
+    ByRole,
     Number {
         unit: &'static str,
         min: u64,
@@ -23,12 +27,20 @@ pub enum Control {
         optional: bool,
     },
     Toggle,
+    /// A list of `{pattern, reason}` whose patterns are edited; a new one takes this reason.
+    Patterns {
+        reason: &'static str,
+    },
     Segmented(&'static [SettingChoice]),
+    /// One of many, in a drop-down, or a value the files hold that is none of them.
+    Choice(&'static [SettingChoice]),
     Radio(&'static [SettingChoice]),
     Text,
     List,
     /// The table of card states, each with its own label and colour.
     States,
+    /// The configured buttons, each on or off and in order, under a preview of the header.
+    Buttons,
     /// A hook's on and off switch, under the command `command` holds, which is read-only.
     Hook {
         command: &'static str,
@@ -178,6 +190,146 @@ const CHECK_QUEUE: &[Setting] = &[
     ),
 ];
 
+const MODELS: &[SettingChoice] = &[
+    choice("opus", "Opus"),
+    choice("sonnet", "Sonnet"),
+    choice("haiku", "Haiku"),
+    choice("fable", "Fable"),
+];
+
+const EFFORTS: &[SettingChoice] = &[
+    choice("low", "Low"),
+    choice("medium", "Medium"),
+    choice("high", "High"),
+    choice("xhigh", "Extra high"),
+    choice("max", "Max"),
+];
+
+/// Two rows for each role, its model then its effort, which the Agents table draws as one line.
+macro_rules! roles {
+    ($(($role:literal, $name:literal, $does:literal)),+ $(,)?) => {
+        &[$(
+            Setting {
+                key: concat!("agent-roles.", $role, ".model"),
+                title: concat!($name, " model"),
+                detail: $does,
+                control: Control::Choice(MODELS),
+            },
+            Setting {
+                key: concat!("agent-roles.", $role, ".effort"),
+                title: concat!($name, " effort"),
+                detail: $does,
+                control: Control::Choice(EFFORTS),
+            },
+        )+]
+    };
+}
+
+const AGENTS: &[Setting] = roles![
+    (
+        "orchestrator",
+        "Orchestrator",
+        "Runs the fleet. One for every repo."
+    ),
+    ("implementer", "Implementer", "Works in each workspace."),
+    ("reviewer", "Reviewer", "Runs the review panel."),
+    (
+        "check-wake",
+        "Check wake",
+        "Reopened by a finished check. Unset takes the implementer's."
+    ),
+    (
+        "planning",
+        "Planning",
+        "A run that starts with a plan. Unset takes the implementer's."
+    ),
+];
+
+const fn toggle(key: &'static str, title: &'static str, detail: &'static str) -> Setting {
+    row(key, title, detail, Control::Toggle)
+}
+
+const LIFECYCLE: &[Setting] = &[
+    row(
+        "defaults.agent.local-review",
+        "Review locally before shipping",
+        "With neither picked, each repo follows your role in it.",
+        Control::ByRole,
+    ),
+    toggle(
+        "defaults.agent.approvals.comments",
+        "You approve code comments",
+        "Agents propose them and wait.",
+    ),
+    toggle(
+        "defaults.agent.approvals.agent-files",
+        "You approve agent files",
+        "Agents propose changes and wait.",
+    ),
+    toggle(
+        "defaults.agent.approvals.readmes",
+        "You approve READMEs",
+        "Agents propose changes and wait.",
+    ),
+    toggle(
+        "defaults.agent.approvals.docs",
+        "You approve docs",
+        "Agents propose changes and wait.",
+    ),
+    row(
+        "defaults.loop.approve",
+        "Plan approval",
+        "Whether an item run waits for you to approve its plan.",
+        Control::Segmented(&[choice("ask", "You approve"), choice("auto", "Automatic")]),
+    ),
+    row(
+        "defaults.agent.pr-open",
+        "New PRs open",
+        "The state agents open a pull request in.",
+        Control::Segmented(&[
+            choice("draft", "Draft"),
+            choice("ready", "Ready"),
+            choice("ready-on-green", "Ready on green"),
+        ]),
+    ),
+    toggle(
+        "watch.automerge",
+        "Merge ready PRs in your own repos",
+        "The PR watch merges them with no step from you.",
+    ),
+    toggle(
+        "defaults.agent.auto-merge",
+        "Auto-merge on all your PRs",
+        "Turns it on for every open pull request you authored, once it is not a draft.",
+    ),
+];
+
+/// The page drawn as a table of roles.
+pub const AGENTS_PAGE: &str = "agents";
+
+const COMMENTS: &[Setting] = &[Setting {
+    key: "defaults.comments.mode",
+    title: "Comments on GitHub and Jira",
+    detail: "What agents may write on PRs, issues and tickets.",
+    control: Control::Radio(&[
+        SettingChoice {
+            value: "none",
+            label: "None",
+            detail: "Agents post no comments. They tell you what they would have said.",
+        },
+        SettingChoice {
+            value: "all",
+            label: "All",
+            detail: "Agents comment and reply directly.",
+        },
+        SettingChoice {
+            value: "proposal",
+            label: "Pre-merge proposal",
+            detail: "Agents draft comments in Proposals. You approve each one before it is posted, and merges wait.",
+        },
+    ]),
+}];
+
 /// The key the card states table edits: a list of rows, each a `key` with what it changes.
 pub(crate) const STATE_ROWS: &str = "state.rows";
 
@@ -188,13 +340,223 @@ const CARD_STATES: &[Setting] = &[Setting {
     control: Control::States,
 }];
 
+const fn row(
+    key: &'static str,
+    title: &'static str,
+    detail: &'static str,
+    control: Control,
+) -> Setting {
+    Setting {
+        key,
+        title,
+        detail,
+        control,
+    }
+}
+
+const fn count(unit: &'static str, min: u64, optional: bool) -> Control {
+    Control::Number {
+        unit,
+        min,
+        at_most: None,
+        optional,
+    }
+}
+
+const fn choice(value: &'static str, label: &'static str) -> SettingChoice {
+    SettingChoice {
+        value,
+        label,
+        detail: "",
+    }
+}
+
+const fn page(
+    id: &'static str,
+    group: usize,
+    title: &'static str,
+    detail: &'static str,
+    settings: &'static [Setting],
+) -> Page {
+    Page {
+        id,
+        group,
+        title,
+        detail,
+        warning: "",
+        settings,
+    }
+}
+
+const ICEBOX: &[Setting] = &[row(
+    "defaults.icebox.idle-days",
+    "Suggest freezing after",
+    "Counts from the last activity, when every PR in the workspace is a draft. Empty turns it off.",
+    count("days", 1, true),
+)];
+
+const CLEANUP: &[Setting] = &[
+    row(
+        "life.sweep-interval",
+        "Look for merged PRs every",
+        "Cleans up a workspace once its PR has merged. A time such as 1m.",
+        Control::Text,
+    ),
+    row(
+        "life.branches.interval",
+        "Prune local branches every",
+        "Only branches whose work has landed. A time such as 6h.",
+        Control::Text,
+    ),
+    row(
+        "life.branches.remote.repos",
+        "Prune remote branches in",
+        "Off until you list a repo here.",
+        Control::List,
+    ),
+];
+
+const STACKING: &[Setting] = &[row(
+    "stack.max-depth",
+    "PRs in one stack",
+    "The deepest a stack can go. 0 means no limit.",
+    count("", 0, false),
+)];
+
+const BROWSER: &[Setting] = &[row(
+    "guard.browser-mcp",
+    "Let agents use the browser",
+    "The workspace's agent can click, type and read the page. It can't reach other workspaces' browsers.",
+    Control::Toggle,
+)];
+
+const GUARD: &[Setting] = &[row(
+    "guard.deny",
+    "Also block",
+    "Patterns matched against each command, checked after the built-in rules.",
+    Control::Patterns {
+        reason: "Blocked in Settings.",
+    },
+)];
+
+const CACHED_RESULTS: &[Setting] = &[
+    row(
+        "checkq.cache.failure-max-age",
+        "Reuse a failure for",
+        "Any check except tests. A time such as 10m.",
+        Control::Text,
+    ),
+    row(
+        "checkq.cache.test-failure-max-age",
+        "Reuse a test failure for",
+        "Shorter, because tests can be flaky. A time such as 2m.",
+        Control::Text,
+    ),
+];
+
+const SANDBOX: &[Setting] = &[row(
+    "sandbox.mode",
+    "Sandbox",
+    "Observe records what a sandbox would have blocked. It changes no call.",
+    Control::Segmented(&[choice("off", "Off"), choice("observe", "Observe")]),
+)];
+
+const LANGUAGE_SERVERS: &[Setting] = &[row(
+    "lsp.enabled",
+    "Host language servers",
+    "One per repo, instead of one per agent.",
+    Control::Toggle,
+)];
+
+const EDITOR: &[Setting] = &[
+    row(
+        "defaults.ide",
+        "Editor",
+        "Used by the editor button and by file links.",
+        Control::Segmented(&[
+            choice("vscode", "VS Code"),
+            choice("zed", "Zed"),
+            choice("webstorm", "WebStorm"),
+            choice("none", "None"),
+        ]),
+    ),
+    row(
+        "defaults.shell",
+        "Shell",
+        "Every command runs through this. One a file sets as a mapping is shown, not edited.",
+        Control::Text,
+    ),
+];
+
+const GITHUB: &[Setting] = &[
+    row(
+        "github-orgs",
+        "GitHub owners",
+        "The pull request lists search only these owners.",
+        Control::List,
+    ),
+    row(
+        "skill-extensions",
+        "Skill folders",
+        "Your own additions to the skills.",
+        Control::List,
+    ),
+];
+
+const WINDOW: &[Setting] = &[
+    row(
+        "gui-views.list-width",
+        "List width",
+        "The widest the workspace list gets.",
+        count("px", 1, false),
+    ),
+    row(
+        "gui-chat.enabled",
+        "Chat pane",
+        "Shows the agent as a structured chat instead of a terminal.",
+        Control::Toggle,
+    ),
+];
+
+const TOP_BUTTONS: &[Setting] = &[row(
+    BUTTON_LAYOUT,
+    "Buttons",
+    "Turn each on or off and move it. What a button runs is set in config.yml.",
+    Control::Buttons,
+)];
+
 /// In nav order within each group.
 pub const SETTINGS_PAGES: [Page; 21] = [
-    empty("lifecycle", 0, "Lifecycle"),
+    page(
+        "lifecycle",
+        0,
+        "Lifecycle",
+        "How a task is reviewed, shipped and merged.",
+        LIFECYCLE,
+    ),
     empty("release", 0, "Releases"),
-    empty("agents", 0, "Agents"),
-    empty("comments", 0, "Comments"),
-    empty("buttons", 0, "Top buttons"),
+    page(
+        AGENTS_PAGE,
+        0,
+        "Agents",
+        "Model and effort per kind of agent. A change applies the next time that agent starts or is relaunched; running agents keep theirs, also through an automatic restart. A workspace with several repos starts with the first added one's; a review takes the reviewed repo's.",
+        AGENTS,
+    ),
+    Page {
+        id: "comments",
+        group: 0,
+        title: "Commenting",
+        detail: "Choose what agents may write on GitHub and Jira.",
+        warning: "",
+        settings: COMMENTS,
+    },
+    page(
+        "buttons",
+        0,
+        "Top buttons",
+        "Buttons at the top of every workspace, in this order.",
+        TOP_BUTTONS,
+    ),
     Page {
         id: "hooks",
         group: 0,
@@ -203,9 +565,27 @@ pub const SETTINGS_PAGES: [Page; 21] = [
         warning: "A hook runs on this machine with your permissions. With the pre-remove hook off, workspaces are removed without its check.",
         settings: HOOKS,
     },
-    empty("icebox", 0, "Icebox"),
-    empty("cleanup", 0, "Cleanup"),
-    empty("stack", 0, "Stacking"),
+    page(
+        "icebox",
+        0,
+        "Icebox",
+        "Suggests freezing work that has gone quiet. It never freezes a workspace by itself.",
+        ICEBOX,
+    ),
+    page(
+        "cleanup",
+        0,
+        "Cleanup",
+        "Removes merged work and prunes branches.",
+        CLEANUP,
+    ),
+    page(
+        "stack",
+        0,
+        "Stacking",
+        "How many PRs one stack can hold.",
+        STACKING,
+    ),
     Page {
         id: "check-queue",
         group: 1,
@@ -214,11 +594,41 @@ pub const SETTINGS_PAGES: [Page; 21] = [
         warning: "",
         settings: CHECK_QUEUE,
     },
-    empty("browser", 1, "Browser"),
-    empty("guard", 1, "Guard"),
-    empty("cached-results", 1, "Cached results"),
-    empty("sandbox", 1, "Sandbox"),
-    empty("lsp", 1, "Language servers"),
+    page(
+        "browser",
+        1,
+        "Browser",
+        "The browser that shows your dev servers beside the agent.",
+        BROWSER,
+    ),
+    page(
+        "guard",
+        1,
+        "Guard",
+        "Commands agents can't run. Yours are added to the built-in ones.",
+        GUARD,
+    ),
+    page(
+        "cached-results",
+        1,
+        "Cached results",
+        "Reuses a recent check result instead of running it again.",
+        CACHED_RESULTS,
+    ),
+    page(
+        "sandbox",
+        1,
+        "Sandbox",
+        "Records what a sandbox would have blocked.",
+        SANDBOX,
+    ),
+    page(
+        "lsp",
+        1,
+        "Language servers",
+        "Lets the server host language servers, so agents share them.",
+        LANGUAGE_SERVERS,
+    ),
     Page {
         id: REPOS_PAGE,
         group: 2,
@@ -227,9 +637,27 @@ pub const SETTINGS_PAGES: [Page; 21] = [
         warning: "",
         settings: &[],
     },
-    empty("editor", 2, "Editor and shell"),
-    empty("github", 2, "GitHub and skills"),
-    empty("window", 2, "Window"),
+    page(
+        "editor",
+        2,
+        "Editor and shell",
+        "What the editor button opens, and how commands get the repo's environment.",
+        EDITOR,
+    ),
+    page(
+        "github",
+        2,
+        "GitHub and skills",
+        "Settings that apply to the whole app.",
+        GITHUB,
+    ),
+    page(
+        "window",
+        2,
+        "Window",
+        "The workspace list, and which parts of the window are on.",
+        WINDOW,
+    ),
     Page {
         id: "states",
         group: 2,
@@ -238,11 +666,20 @@ pub const SETTINGS_PAGES: [Page; 21] = [
         warning: "",
         settings: CARD_STATES,
     },
-    empty("refresh", 2, "Refresh rates"),
+    page(
+        OTHER_PAGE,
+        2,
+        "Everything else",
+        "These sections have no page of their own yet. Edit them in config.yml.",
+        &[],
+    ),
 ];
 
 /// The page that lists the registered repos instead of rows.
 pub const REPOS_PAGE: &str = "repos";
+
+/// The page that points at `config.yml` and the manual for what has no page.
+pub const OTHER_PAGE: &str = "other";
 
 /// The page open when the screen first shows.
 pub(crate) const FIRST_PAGE: &str = "check-queue";

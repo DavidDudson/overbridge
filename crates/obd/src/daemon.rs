@@ -1,6 +1,6 @@
 //! Start, serve and exit: the pid-file lock, the bound socket and the loop between them.
 
-use ob_cli::worklist_board::Scope;
+use ob_refresh::worklist_board::Scope;
 use std::ffi::OsStr;
 use std::fs;
 use std::os::unix::fs::PermissionsExt as _;
@@ -192,6 +192,7 @@ impl Daemon {
             watch: cfg.watch.clone().map(|shim| {
                 Arc::new(crate::watch_run::WatchTimer::new(
                     crate::watch_run::WatchRunner {
+                        fetched: Arc::default(),
                         meta: meta_dir(&cfg.root),
                         pid: cfg.pid,
                         shim,
@@ -232,7 +233,12 @@ impl Daemon {
     /// True when nothing was asked for `idle_exit` and no connection or session is open.
     fn idle_expired(&self, conns: &JoinSet<()>) -> bool {
         let idle = self.core.idle_for(Instant::now()) >= self.idle_exit;
-        if idle && conns.is_empty() && !sessions_busy(&self.core) && !lsp_busy(&self.core) {
+        if idle
+            && conns.is_empty()
+            && !sessions_busy(&self.core)
+            && !lsp_busy(&self.core)
+            && !chat_busy(&self.core)
+        {
             tracing::info!("idle; exiting");
             return true;
         }
@@ -382,6 +388,7 @@ impl Daemon {
         core.drain();
         drop(listener);
         core.events().close_all();
+        end_chats(&core).await;
         if let Some(sessions) = core.sessions() {
             sessions.detach_all();
         }
@@ -394,10 +401,7 @@ impl Daemon {
         ) == Hold::Held;
         stop_upstream(core.upstream(), ours);
         // the reply that told a client to go is still being written
-        let finish = async { while conns.join_next().await.is_some() {} };
-        if tokio::time::timeout(DRAIN_GRACE, finish).await.is_err() {
-            tracing::warn!("connections still open after the grace period");
-        }
+        finish_replies(&mut conns).await;
         files::release(&sock, &pid_file, bound_inode, core.pid());
     }
 }
@@ -492,7 +496,8 @@ async fn respond(core: &Arc<Core>, req: Request<Incoming>) -> Response<Body> {
         | Route::AgentEnsure
         | Route::Action
         | Route::DiffView
-        | Route::Lsp(_)) => item_route(core, &item, req).await,
+        | Route::Lsp(_)
+        | Route::Chat(_)) => item_route(core, &item, req).await,
         refreshing @ (Route::Worklist | Route::Top | Route::Perf | Route::View) => {
             refresh(core, &refreshing, req, now).await
         }
@@ -572,9 +577,67 @@ fn sessions_busy(core: &Core) -> bool {
         .is_some_and(crate::session_run::SessionHandle::busy)
 }
 
+/// A message-stream agent is obd's own child, so it ends with obd.
+async fn end_chats(core: &Core) {
+    if let Some(host) = core.chat() {
+        host.chat.shutdown().await;
+    }
+}
+
+/// Whether a message-stream session runs, which keeps the daemon up too.
+fn chat_busy(core: &Core) -> bool {
+    core.chat().is_some_and(|host| host.chat.busy())
+}
+
 /// Whether a language server runs, which keeps the daemon up like a session does.
 fn lsp_busy(core: &Core) -> bool {
     core.lsp().is_some_and(crate::lsp_run::LspHandle::busy)
+}
+
+/// `/chat/<ws>/*` and `/view/chat/<ws>`. Its own task, so a client that goes away does not cut a
+/// start or a stop short.
+async fn chat(
+    core: &Arc<Core>,
+    call: &crate::chat_route::Call,
+    req: Request<Incoming>,
+) -> Response<Body> {
+    let (core, call) = (Arc::clone(core), call.clone());
+    let query = req.uri().query().unwrap_or_default().to_owned();
+    let token = req
+        .headers()
+        .get(crate::chat_route::TOKEN_HEADER)
+        .and_then(|value| value.to_str().ok())
+        .map(str::to_owned);
+    let Ok(bytes) = Limited::new(req.into_body(), crate::chat_route::BODY_MAX)
+        .collect()
+        .await
+        .map(http_body_util::Collected::to_bytes)
+    else {
+        return reply(&Reply::json(
+            400,
+            &serde_json::json!({ "error": "bad body" }),
+        ));
+    };
+    let answered = tokio::spawn(async move {
+        if let Some(sessions) = core.sessions() {
+            sessions.restored().await;
+        }
+        let asked = crate::chat_route::Asked {
+            query: &query,
+            token: token.as_deref(),
+            body: &bytes,
+        };
+
+        Some(crate::chat_route::answer(core.chat()?, core.sessions(), &call, asked).await)
+    })
+    .await
+    .ok()
+    .flatten();
+
+    reply(
+        &answered
+            .unwrap_or_else(|| Reply::json(500, &serde_json::json!({ "error": "chat aborted" }))),
+    )
 }
 
 /// `/lsp/*`. A query may wait for a server to start, so it runs on a blocking thread.
@@ -626,6 +689,19 @@ async fn agent_ensure(core: &Arc<Core>, req: Request<Incoming>) -> Response<Body
     let answered = tokio::spawn(async move {
         let encoded = crate::agent_run::named(&name)?;
         core.sessions()?.restored().await;
+        // one driver: a message-stream session already takes this workspace's inbox
+        let _driver = match core.chat() {
+            Some(host) => Some(host.drivers.claim(encoded).await),
+            None => None,
+        };
+        if core.chat().is_some_and(|host| host.chat.running(encoded)) {
+            let id = ob_pty::agent_id(encoded);
+
+            return Some(Reply::json(
+                200,
+                &serde_json::json!({ "id": id, "started": false }),
+            ));
+        }
 
         Some(crate::agent_run::answer(core.sessions()?, core.view()?, encoded, &bytes).await)
     })
@@ -637,6 +713,27 @@ async fn agent_ensure(core: &Arc<Core>, req: Request<Incoming>) -> Response<Body
         &answered
             .unwrap_or_else(|| Reply::json(500, &serde_json::json!({ "error": "ensure aborted" }))),
     )
+}
+
+/// Whatever ends a workspace's sessions ends its message-stream one too.
+async fn finish_replies(conns: &mut JoinSet<()>) {
+    let finish = async { while conns.join_next().await.is_some() {} };
+    if tokio::time::timeout(DRAIN_GRACE, finish).await.is_err() {
+        tracing::warn!("connections still open after the grace period");
+    }
+}
+
+async fn stop_chat_with(core: &Core, call: &crate::session_route::Call) {
+    use crate::session_route::Call;
+    let prefix = ob_pty::agent_id("");
+    let ws = match call {
+        Call::ReapWorkspace(ws) => Some(ws.as_str()),
+        Call::Signal(id) | Call::Reap(id) => id.strip_prefix(prefix.as_str()),
+        Call::Spawn | Call::List | Call::Attach(_) | Call::Input(_) | Call::Resize(_) => None,
+    };
+    if let Some((host, ws)) = core.chat().zip(ws) {
+        host.chat.stop(ws).await;
+    }
 }
 
 /// `/session/*`. Attach streams until the session ends or the client goes; the session stays either
@@ -674,7 +771,17 @@ async fn session(
             &serde_json::json!({ "error": "bad body" }),
         ));
     };
-    reply(&crate::session_run::answer(&handle, &call, &bytes))
+    let core = Arc::clone(core);
+    // its own task: a client that goes away must not leave the chat stopped and the terminal running
+    let answered = tokio::spawn(async move {
+        stop_chat_with(&core, &call).await;
+        crate::session_run::answer(&handle, &call, &bytes)
+    })
+    .await;
+
+    reply(&answered.unwrap_or_else(|_| {
+        Reply::json(500, &serde_json::json!({ "error": "session call aborted" }))
+    }))
 }
 
 async fn posted(core: &Arc<Core>, route: &Route, req: Request<Incoming>) -> Response<Body> {
@@ -834,7 +941,9 @@ async fn action(core: &Arc<Core>, req: Request<Incoming>) -> Response<Body> {
 }
 
 async fn actions(core: &Arc<Core>, route: &Route, req: Request<Incoming>) -> Response<Body> {
-    if matches!(route, Route::Action) {
+    if let Route::Chat(call) = route {
+        chat(core, call, req).await
+    } else if matches!(route, Route::Action) {
         action(core, req).await
     } else if matches!(route, Route::AgentEnsure) {
         agent_ensure(core, req).await
@@ -870,9 +979,34 @@ async fn diff_view(core: &Arc<Core>, req: &Request<Incoming>) -> Response<Body> 
     } else if let Some((handle, ws)) = menu {
         crate::menu_run::answer(handle.root().to_path_buf(), ws).await
     } else {
-        other_view(core, path, query).await
+        providers_or_other(core, path, query).await
     };
     reply(&answered)
+}
+
+async fn providers_or_other(core: &Core, path: &str, query: Option<&str>) -> Reply {
+    match core.diffs().zip(crate::providers_run::providers_of(path)) {
+        Some((handle, (ws, repo))) => providers_view(handle, ws, repo).await,
+        None => other_view(core, path, query).await,
+    }
+}
+
+/// `GET /view/providers/<ws>/<repo>`. It reads files and runs git, so on a blocking thread.
+async fn providers_view(
+    handle: &crate::diff_run::DiffHandle,
+    ws: ob_ids::WorkspaceName,
+    repo: ob_ids::RepoName,
+) -> Reply {
+    let root = handle.root().to_path_buf();
+    let answered =
+        tokio::task::spawn_blocking(move || crate::providers_run::answer(&root, &ws, &repo)).await;
+
+    answered.unwrap_or_else(|_| {
+        Reply::json(
+            500,
+            &serde_json::json!({ "error": "providers read aborted" }),
+        )
+    })
 }
 
 async fn other_view(core: &Core, path: &str, query: Option<&str>) -> Reply {
@@ -948,7 +1082,9 @@ async fn item_route(core: &Arc<Core>, route: &Route, req: Request<Incoming>) -> 
         Route::WatchWake => watch_wake(core).await,
         Route::Sweep | Route::Analytics | Route::History => local_read(core, route, req).await,
         Route::GhRead => gh_read(core, req).await,
-        Route::Action | Route::DiffView | Route::AgentEnsure => actions(core, route, req).await,
+        Route::Action | Route::DiffView | Route::AgentEnsure | Route::Chat(_) => {
+            actions(core, route, req).await
+        }
         Route::Lsp(call) => lsp(core, *call, req).await,
         Route::Reply(_)
         | Route::Status
@@ -1110,6 +1246,14 @@ async fn cached_view(core: &Core, rest: &str, scope: Option<Scope>) -> Option<Re
     };
     let answered =
         crate::view_run::answer(core.view()?, rest.to_owned(), listed, lists, tops).await?;
+    let prompts = core
+        .chat()
+        .filter(|_| rest == "requests")
+        .map(|host| crate::chat_prompts::rows(host.chat.permissions()));
+    let answered = match prompts {
+        Some(prompts) => crate::view_run::with_prompts(answered, &prompts),
+        None => answered,
+    };
     let restore = core
         .sessions()
         .filter(|_| rest == "sidebar")

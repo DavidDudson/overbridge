@@ -1448,6 +1448,28 @@
             }
           },
           {
+            "name": "providers_ls",
+            "description": "Which providers a checkout uses (languages, CI, reviewers, trackers), whether each is active and why.",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "path": {
+                  "type": "string",
+                  "description": "Checkout folder; default the current one [string]"
+                },
+                "json": {
+                  "type": "boolean",
+                  "description": "Accepted and ignored: this tool always answers in JSON"
+                }
+              },
+              "required": [],
+              "additionalProperties": false
+            },
+            "annotations": {
+              "readOnlyHint": true
+            }
+          },
+          {
             "name": "propose_add",
             "description": "Propose a rules, docs, markdown or comment change (CLAUDE.md, AGENTS.md, skills, README and docs, any .md file, comment-only) for the user to approve instead of making it. Pass one file's unified diff, which must apply to the file as it is now, and why it earns its place. Works in or out of a workspace. dir is the folder the diff's paths are relative to (default: current repo, else current folder), so a dotfile or another repo works too. Inside a workspace, a change that touches code or needs no approval there (agent.approvals) is refused: edit directly. Outside it, propose any change, since the user approves each. Pass applied=true if the diff is already in the working tree: approving keeps it, denying reverts it. Nothing is applied until propose_review.",
             "inputSchema": {
@@ -1701,7 +1723,7 @@
               "properties": {
                 "by": {
                   "type": "string",
-                  "description": "Grouping: repo, commands, total, type, prs, skills, queue, usage, machine, denials, errors, reviews, patterns, output, retries, repl, chains, failures, scripts, gates, asks, flaky, cache, blocked, hooks, jobs, gh, calls, context, capacity [string, e.g. \"commands\"]"
+                  "description": "Grouping: repo, commands, total, type, prs, skills, queue, usage, machine, denials, errors, reviews, patterns, output, retries, repl, chains, failures, scripts, gates, asks, recommended, flaky, cache, blocked, hooks, jobs, gh, calls, context, capacity, ci (CI runs, minutes and estimated list-price USD), cost (CI estimate plus token cost and agent plus CI time per workspace) [string, e.g. \"commands\"]"
                 },
                 "hours": {
                   "anyOf": [
@@ -1741,6 +1763,26 @@
                 "retried": {
                   "type": "boolean",
                   "description": "With by=calls: keep calls the next call repeated [boolean, e.g. true]"
+                },
+                "group": {
+                  "type": "string",
+                  "description": "With by=ci: group by ws (default), workflow, job or check [string]"
+                },
+                "workflow": {
+                  "type": "string",
+                  "description": "With by=ci: keep this workflow [string]"
+                },
+                "job": {
+                  "type": "string",
+                  "description": "With by=ci: keep jobs of this name [string]"
+                },
+                "ws": {
+                  "type": "string",
+                  "description": "With by=ci or cost: keep this workspace [string]"
+                },
+                "armada": {
+                  "type": "string",
+                  "description": "With by=cost: keep this armada's workspaces [string]"
                 },
                 "json": {
                   "type": "boolean",

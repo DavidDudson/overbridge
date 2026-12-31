@@ -2,7 +2,10 @@
 
 use std::path::PathBuf;
 
-use ob_config::{Registry, SettingChange, check_settings, read_settings, save_settings};
+use ob_config::{
+    CommentMode, Registry, SettingChange, SettingSource, check_settings, comment_mode,
+    load_root_layers, read_settings, save_settings,
+};
 use ob_section::{Reload, Scope, Section, SectionInfo};
 use pretty_assertions::assert_eq;
 use rstest::rstest;
@@ -57,6 +60,59 @@ fn changes(list: Value) -> Result<Vec<SettingChange>, serde_json::Error> {
 }
 
 #[test]
+fn every_role_has_a_cell_and_only_the_orchestrator_has_none_per_repo() -> Fallible {
+    let root = Root::new("agent-roles:\n  reviewer:\n    model: opus\n", None)?;
+
+    let report = read_settings(&root.config(), &Registry::default(), &|_| None)?;
+    let cells: Vec<_> = report
+        .settings
+        .iter()
+        .filter(|entry| entry.key.rsplit('.').next() == Some("model"))
+        .map(|entry| (entry.key.as_str(), entry.value.to_string(), entry.per_repo))
+        .collect();
+
+    assert_eq!(
+        cells,
+        [
+            ("agent-roles.reviewer.model", r#""opus""#.to_owned(), true),
+            ("agent-roles.orchestrator.model", "null".to_owned(), false),
+            ("agent-roles.implementer.model", "null".to_owned(), true),
+            ("agent-roles.check-wake.model", "null".to_owned(), true),
+            ("agent-roles.planning.model", "null".to_owned(), true),
+        ]
+    );
+
+    Ok(())
+}
+
+#[rstest]
+#[case::no_repo(None, "g", "high")]
+#[case::other_repo(Some("api"), "g", "high")]
+#[case::field_by_field(Some("web"), "app", "low")]
+#[case::config_over_app(Some("cli"), "cfg", "high")]
+fn a_repo_lays_its_roles_over_the_global_ones(
+    #[case] repo: Option<&str>,
+    #[case] model: &str,
+    #[case] effort: &str,
+) -> Fallible {
+    let root = Root::new(
+        "agent-roles:\n  implementer:\n    model: g\n    effort: high\nrepos:\n  web:\n    agent-roles:\n      implementer:\n        effort: low\n  cli:\n    agent-roles:\n      implementer:\n        model: cfg\n",
+        Some(
+            r#"{"repos":{"web":{"agent-roles":{"implementer":{"model":"app"}}},"cli":{"agent-roles":{"implementer":{"model":"app"}}}}}"#,
+        ),
+    )?;
+
+    let roles = load_root_layers(&root.config())?.json_for_repo(repo);
+
+    assert_eq!(
+        roles.pointer("/agentRoles/implementer"),
+        Some(&json!({"model": model, "effort": effort}))
+    );
+
+    Ok(())
+}
+
+#[test]
 fn the_report_names_each_value_and_where_it_comes_from() -> Fallible {
     let root = Root::new(
         "stack:\n  max-depth: 4\nrepos:\n  web:\n    commands:\n      test: a\n",
@@ -70,10 +126,15 @@ fn the_report_names_each_value_and_where_it_comes_from() -> Fallible {
         .settings
         .iter()
         .filter(|entry| {
-            !["defaults.check-queue.", "defaults.hooks.enabled."]
-                .iter()
-                .any(|listed| entry.key.starts_with(listed))
+            ![
+                "defaults.check-queue.",
+                "defaults.hooks.enabled.",
+                "defaults.comments.",
+            ]
+            .iter()
+            .any(|listed| entry.key.starts_with(listed))
         })
+        .filter(|entry| entry.source != SettingSource::Default || entry.key.starts_with("stack."))
         .collect();
     let shown = serde_json::to_value((&set, &report.repos))?;
 
@@ -121,6 +182,50 @@ fn each_check_queue_key_is_listed_once(
         .collect();
 
     assert_eq!(shown, [(value.to_owned(), json!(source))]);
+
+    Ok(())
+}
+
+#[rstest]
+#[case::unset("", "defaults.shell", json!([null, "default"]))]
+#[case::unset_list("", "guard.deny", json!([[], "default"]))]
+#[case::set("guard:\n  browser-mcp: true\n", "guard.browser-mcp", json!([true, "config"]))]
+#[case::mapping_stays_whole(
+    "defaults:\n  ide:\n    name: zed\n",
+    "defaults.ide",
+    json!([{"name": "zed"}, "config"])
+)]
+fn a_key_with_a_row_is_listed_once_set_or_not(
+    #[case] config: &str,
+    #[case] key: &str,
+    #[case] expected: Value,
+) -> Fallible {
+    let root = Root::new(config, None)?;
+
+    let report = read_settings(&root.config(), &Registry::default(), &|_| None)?;
+    let shown: Vec<_> = report
+        .settings
+        .iter()
+        .filter(|entry| entry.key == key)
+        .map(|entry| json!([entry.value, entry.source]))
+        .collect();
+
+    assert_eq!(shown, [expected]);
+
+    Ok(())
+}
+
+#[rstest]
+#[case::editor(json!({"key": "defaults.ide", "value": "zed"}))]
+#[case::idle_days(json!({"key": "defaults.icebox.idle-days", "value": 7}))]
+#[case::denies(json!({"key": "guard.deny", "value": [{"pattern": "rm -rf", "reason": "no"}]}))]
+fn a_row_key_outside_the_sections_saves(#[case] change: Value) -> Fallible {
+    let root = Root::new("", None)?;
+
+    let batch = changes(json!([change]))?;
+    let batch: Vec<_> = batch.iter().map(SettingChange::borrowed).collect();
+
+    check_settings(&root.config(), &Registry::default(), &batch)?;
 
     Ok(())
 }
@@ -267,11 +372,7 @@ fn a_map_with_dotted_names_is_one_entry_and_startup_keys_say_restart() -> Fallib
     let shown: Vec<_> = report
         .settings
         .iter()
-        .filter(|entry| {
-            !["defaults.check-queue.", "defaults.hooks.enabled."]
-                .iter()
-                .any(|listed| entry.key.starts_with(listed))
-        })
+        .filter(|entry| entry.source != SettingSource::Default)
         .map(|entry| (entry.key.as_str(), entry.value.to_string(), entry.restart))
         .collect();
 
@@ -283,6 +384,30 @@ fn a_map_with_dotted_names_is_one_entry_and_startup_keys_say_restart() -> Fallib
             ("watch.webhooks.port", "9000".to_owned(), true),
         ]
     );
+
+    Ok(())
+}
+
+#[test]
+fn a_saved_comment_mode_changes_what_agents_may_post() -> Fallible {
+    let root = Root::new("", None)?;
+    let dir = root.0.path();
+    let save = |change: Value| -> Fallible {
+        let batch = changes(json!([change]))?;
+        let batch: Vec<_> = batch.iter().map(SettingChange::borrowed).collect();
+
+        Ok(save_settings(&root.config(), &Registry::default(), &batch)?)
+    };
+    let modes = || (comment_mode(dir, ["app"]), comment_mode(dir, ["lib"]));
+
+    save(json!({"key": "defaults.comments.mode", "value": "none"}))?;
+    assert_eq!(modes(), (CommentMode::None, CommentMode::None));
+
+    save(json!({"key": "comments.mode", "repo": "app", "value": "all"}))?;
+    assert_eq!(modes(), (CommentMode::All, CommentMode::None));
+
+    save(json!({"key": "comments.mode", "repo": "app"}))?;
+    assert_eq!(modes(), (CommentMode::None, CommentMode::None));
 
     Ok(())
 }

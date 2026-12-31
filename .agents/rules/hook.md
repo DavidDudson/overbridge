@@ -6,6 +6,8 @@ paths:
   - "crates/ob-hook/**"
   - "crates/ob-guard/**"
   - "crates/ob-shellview/**"
+  - "crates/ob-inbox/src/ship.rs"
+  - "crates/ob-inbox/src/store.rs"
   - "proto/fixtures/guard/**"
   - "proto/fixtures/hook/**"
   - "proto/fixtures/orchestrator/**"
@@ -21,7 +23,7 @@ paths:
 ---
 
 - Dispatch `git-hook` first in `crates/ob/src/main.rs`, before any other command loads, so a git hook starts fast.
-- Add a newly recognised hook to `detect_run` in `crates/ob-ws/src/precommit.rs` with a test case.
+- A newly recognised hook framework is a `hook_frameworks` fact of its `ob-provider-*` crate, with a `detect_run` test case in `crates/ob-ws/src/precommit.rs`.
 - Make a hook script run the repo's own hook when overbridge is gone. Give each script its own folder so a hook under another root never loops.
 
 - Keep hook latency records in `<meta>/hook-timing/<ws>.jsonl`, never in the Claude history, so volume does not shorten it.
@@ -37,9 +39,11 @@ paths:
 - Do not add imports to files the hook loads without reading the hook's load list.
 - Keep `guard.lone-poll` (`lone_poll.rs`) fail-open: a `Poll` it cannot place in the transcript, or an unreadable config, is never refused by it.
 - A refused wait names its replacement (`overbridge wait`, a notification, `Monitor` or a background command). Refuse a sleep in a loop only where `ob_shellview::shell_waits_in_loop` or `script_wait` says the loop waits, never for short pauses or pacing.
+- Answer a per-item `gh` read (`gh_nudge.rs`) with advice, never a refusal: it costs time, not safety.
 - A rule that must see quoted scripts (`bash -c '...'`) reads `shellView`, never `pathView`.
 - `backtickedData` refuses a message flag whose double-quoted value holds a backtick pair. Steer to `--body-file`, `-F` or single quotes.
 - Scan every shell word that holds a `/` for a foreign path, not only rooted ones. Fail closed on a relative path after a `cd` the guard cannot resolve.
+- Read a relative `ln -s` target from the link's folder (`ln.rs`), every other word from the working directory. After any command but `cd` or `mkdir`, check the target from both.
 - Refuse `git rebase` and rebasing `git pull` against a shared checkout (any path under the root outside the workspace and its scratch folder). `read-paths` never relaxes this. `crates/ob-guard/tests/no_shared_rebase.rs` fails when overbridge's own sources add a `git rebase` other than `sync-main --rebase`.
 - Keep the guard's Bash rules in `BASH_RULES` and advice in `native.rs` over `proto/native-tools.json`. A dropped advice must still yield when a later rule blocks.
 - Keep `guard apply|reject` and `admin` user-only in `BASH_RULES`.
@@ -50,7 +54,7 @@ paths:
 - Exit 0 from the recording hook on every failure, unknown event and non-object payload. Only the guard path exits 2.
 - Start a login outage only from `StopFailure` with `authentication_failed`, and end it through `ob_fs::login::recover`. While `ob_fs::login::expired`, wake, start and deliver to no agent; only reopening the focused Claude pane stays. Never read a credential.
 - Deliver the inbox as `additionalContext` to Claude's main session only, never a subagent, and wake an idle one with the `asyncRewake` `inbox-wait` hook. It marks events read only while its Claude is alive and no newer waiter replaced it.
-- Sign a ship request only with `ob_fs::inbox::push_typed`, called from a person's key press or the daemon's `ship-request` action, never from a command an agent can run (`send`, `inbox push`). A delivery that holds a valid one starts with `VERIFIED_SHIP`.
+- Sign a ship request only with `ob_inbox::push_typed` for a person's key press (it signs nothing under an agent) or `ob_inbox::store::push_typed` for the daemon's `ship-request` action, never from a command an agent can run (`send`, `inbox push`). A delivery that holds a valid one starts with `VERIFIED_SHIP`.
 - Keep writing `<meta>/inbox/<ws>.waiter`: it says the session can be woken, and the watch restarts one that has none.
 - `obd-client` is blocking and std-only. Every failure returns `None`/`false` so the caller takes its own path. Never panic or block past `timeout + 200 ms`.
 - Throttle server starts to one per 30 s across clients, by the mtime of `<meta>/server.start`. The throttle is spent even when the spawn fails.
@@ -77,6 +81,7 @@ paths:
 - Cap each check's threads with `check-queue.threads`, keep the nx daemon off and share one nx cache per repo (`checkEnv`).
 
 - Block a turn that ends on a plain-text question once with `ASK_TOOL_REASON`, so the agent asks through `AskUserQuestion` and shows `waiting`.
+- Mark a workspace unanswered (`ob_guard::unanswered`) on a question that timed out (`tool_response.afkTimeoutMs`) or a plain-text question that offers no ship. Only an answered `AskUserQuestion`, a verified ship request or a typed prompt clears it (a scheduled firing is told apart by the transcript's `turnOrigin`), and the guard refuses every way of shipping meanwhile.
 - While a card waits on `AskUserQuestion`, only that tool's own `PostToolUse`, a new prompt or a turn end may leave `waiting`. A script's or subagent's other calls finish while the question is open.
 
 - Raise a permission prompt, never a block, for an agent's `start` or `new` past `max-workspaces` (`crates/ob-guard/src/capacity.rs`); a block wins over it. For those calls only, the hook takes the limit from `<meta>/capacity.json`, never folding the history into it, and counts active workspaces with `ob_fs::capacity::active`, which reads state, the check queue, agent records and subagent markers, never history.

@@ -6,8 +6,8 @@ mod rows;
 mod syntax;
 
 pub use keys::{Command, Effect, Event, SCOPES, apply, command, next_scope, scope_label};
-pub use ob_diffview::Mode;
-pub use ob_gui_diff::{DiffPrefs, Seen, Viewed};
+pub use ob_diffview::{HunkId, Mode};
+pub use ob_gui_diff::{DiffPrefs, Seen, Signatures, Viewed};
 pub use pane::{DiffConfig, DiffPane, OnPick, Pick};
 pub use rows::{Cell, Flag, HiddenFile, RowView, Segment, Tone, row_view};
-pub use syntax::{Painter, Syntax};
+pub use syntax::Syntax;

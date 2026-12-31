@@ -13,6 +13,7 @@ use crate::bulk::{
     BulkReply, GhBulk, GhBulkPolicy, GraphQl, ItemRead, ListValue, Need, ReadOptions,
 };
 use crate::client::{ClientConfig, GhClient};
+use crate::failure::GhFailure;
 use crate::item::GhItem;
 use crate::light::{build_light_queries, light_repository};
 use crate::passthrough::{ApiOut, api_read, read_api, run_gh};
@@ -164,20 +165,17 @@ impl GhRequest {
 ///
 /// # Errors
 /// The body is not a reply.
-pub fn parse_reply(body: &str) -> Result<GhReply, String> {
-    serde_json::from_str(body)
-        .map_err(|entry| format!("the server's reply is not a gh reply: {entry}"))
+pub fn parse_reply(body: &str) -> Result<GhReply, GhFailure> {
+    serde_json::from_str(body).map_err(GhFailure::Decode)
 }
 
 /// Run one request against a store of this process alone, when no server serves one.
 ///
 /// # Errors
 /// GitHub cannot be reached (no token, no network), or the request's problem.
-pub async fn read_locally(result: &GhRequest) -> Result<GhReply, String> {
+pub async fn read_locally(result: &GhRequest) -> Result<GhReply, GhFailure> {
     let gate = Arc::new(RateGate::for_process(system_clock()));
-    let client = GhClient::connect(ClientConfig::default(), Arc::clone(&gate))
-        .await
-        .map_err(|entry| entry.to_string())?;
+    let client = GhClient::connect(ClientConfig::default(), Arc::clone(&gate)).await?;
     let bulk = GhBulk::new(
         client,
         gate,
@@ -295,8 +293,8 @@ fn flag(value: &Value, key: &str) -> bool {
 ///
 /// # Errors
 /// The body is not JSON, or lacks what its `op` needs.
-pub fn parse_request(body: &str) -> Result<GhRequest, String> {
-    let bad = || "body must be a JSON request".to_owned();
+pub fn parse_request(body: &str) -> Result<GhRequest, GhFailure> {
+    let bad = || GhFailure::Usage("body must be a JSON request".to_owned());
     let value: Value = serde_json::from_str(body).ok().ok_or_else(bad)?;
     let limit = |value: &Value| match value.get("limit").and_then(Value::as_i64) {
         Some(limit_value) if limit_value < 1 => 1,
@@ -314,11 +312,15 @@ pub fn parse_request(body: &str) -> Result<GhRequest, String> {
                 .iter()
                 .map(|number| number.as_u64().filter(|number| *number > 0))
                 .collect::<Option<Vec<u64>>>()
-                .ok_or_else(|| format!("numbers must be 1 to {MAX_NUMBERS} positive integers"))?;
+                .ok_or_else(|| {
+                    GhFailure::Usage(format!(
+                        "numbers must be 1 to {MAX_NUMBERS} positive integers"
+                    ))
+                })?;
             let need = match value.get("need").and_then(Value::as_str) {
                 Some("meta") => Need::Meta,
                 Some("state") => Need::State,
-                _ => return Err("need must be meta or state".into()),
+                _ => return Err(GhFailure::Usage("need must be meta or state".into())),
             };
             let heads = value
                 .get("heads")
@@ -399,7 +401,7 @@ async fn read_heads<Transport: GraphQl>(
     heads: &[String],
     (state, limit): (&str, usize),
     fresh: bool,
-) -> Result<GhReply, String> {
+) -> Result<GhReply, GhFailure> {
     let (owner, name) = repo.split_once('/').unwrap_or((repo, ""));
     let states = pr_states(state).unwrap_or(&[]);
     let key = format!("heads:{repo}:{state}:{limit}:{}", heads.join(","));
@@ -416,7 +418,7 @@ async fn read_heads<Transport: GraphQl>(
         })
         .await?;
     let ListValue::Heads(by_head) = got.value else {
-        return Err("list read returned another kind".into());
+        return Err(GhFailure::Missing("list read returned another kind".into()));
     };
     Ok(GhReply {
         list: Some(
@@ -439,9 +441,9 @@ async fn read_heads<Transport: GraphQl>(
 pub async fn run_gh_request<Transport: GraphQl>(
     bulk: &GhBulk<Transport>,
     request: &GhRequest,
-) -> Result<GhReply, String> {
+) -> Result<GhReply, GhFailure> {
     if let Some(problem) = request_problem(request) {
-        return Err(problem);
+        return Err(GhFailure::Usage(problem));
     }
     match request {
         GhRequest::Items {
@@ -480,7 +482,9 @@ pub async fn run_gh_request<Transport: GraphQl>(
             branches,
             fresh,
         } => read_light(bulk, repo, (numbers, branches), *fresh).await,
-        GhRequest::Api { args, fresh } => read_api(bulk, args, *fresh, run_gh).await,
+        GhRequest::Api { args, fresh } => read_api(bulk, args, *fresh, run_gh)
+            .await
+            .map_err(GhFailure::Failed),
         GhRequest::Search {
             query,
             limit,
@@ -499,7 +503,7 @@ pub async fn run_gh_request<Transport: GraphQl>(
                 })
                 .await?;
             let ListValue::Search(search) = got.value else {
-                return Err("list read returned another kind".into());
+                return Err(GhFailure::Missing("list read returned another kind".into()));
             };
             Ok(GhReply {
                 list: Some(search.items),
@@ -518,7 +522,7 @@ async fn read_light<Transport: GraphQl>(
     repo: &str,
     (numbers, branches): (&[u64], &[String]),
     fresh: bool,
-) -> Result<GhReply, String> {
+) -> Result<GhReply, GhFailure> {
     let (owner, name) = repo.split_once('/').unwrap_or((repo, ""));
     let vars = json!({ "owner": owner, "name": name });
     let mut found = Map::new();
@@ -537,7 +541,7 @@ async fn read_light<Transport: GraphQl>(
             })
             .await?;
         let ListValue::Raw(reply) = got.value else {
-            return Err("list read returned another kind".into());
+            return Err(GhFailure::Missing("list read returned another kind".into()));
         };
         found.extend(light_repository(&reply)?);
         age_ms = got.age_ms.max(age_ms);
@@ -555,14 +559,14 @@ async fn read_light<Transport: GraphQl>(
 pub async fn handle_read<Transport: GraphQl>(bulk: &GhBulk<Transport>, body: &str) -> (u16, Value) {
     let request = match parse_request(body) {
         Ok(request) => request,
-        Err(err) => return (400, json!({ "error": err })),
+        Err(err) => return (400, json!({ "error": err.to_string() })),
     };
     if let Some(problem) = request_problem(&request) {
         return (400, json!({ "error": problem }));
     }
     match run_gh_request(bulk, &request).await {
         Ok(reply) => (200, serde_json::to_value(reply).unwrap_or(Value::Null)),
-        Err(err) => (500, json!({ "error": err })),
+        Err(err) => (500, json!({ "error": err.to_string() })),
     }
 }
 
@@ -593,12 +597,12 @@ pub fn parse_invalidation(
     repo: Option<&str>,
     ws: Option<&str>,
     numbers: Option<&str>,
-) -> Result<Invalidation, String> {
+) -> Result<Invalidation, GhFailure> {
     if repo.is_some_and(|repo_name| repo_name.parse::<RepoSlug>().is_err()) {
-        return Err("repo must be owner/name".into());
+        return Err(GhFailure::Usage("repo must be owner/name".into()));
     }
     if ws.is_some_and(|ws_name| !is_ws_name(ws_name)) {
-        return Err("ws is not a workspace name".into());
+        return Err(GhFailure::Usage("ws is not a workspace name".into()));
     }
     Ok(Invalidation {
         repo: repo

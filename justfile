@@ -58,8 +58,8 @@ rs-check-nodev:
     cargo check --workspace --exclude ob-gui --exclude ob-terminal-gpui --exclude ob-gui-diff-gpui --exclude ob-gui-screensaver-gpui --exclude ob-gui-drive --locked --profile ci
 
 # cargo-nextest runs one process per test and kills a hung one (.config/nextest.toml). It skips doctests; add `cargo test --doc` if a crate gains one.
-rs-test:
-    cargo nextest run --workspace --exclude ob-gui --exclude ob-terminal-gpui --exclude ob-gui-diff-gpui --exclude ob-gui-screensaver-gpui --exclude ob-gui-drive --locked --cargo-profile ci
+rs-test *args:
+    cargo nextest run --workspace --exclude ob-gui --exclude ob-terminal-gpui --exclude ob-gui-diff-gpui --exclude ob-gui-screensaver-gpui --exclude ob-gui-drive --locked --cargo-profile ci {{args}}
 
 rs-fmt:
     cargo fmt --all --check
@@ -114,7 +114,7 @@ gui-dev-live:
 
 # The stub scenarios `gui-dev` and `gui-run` take; the palette (ctrl-k, "Scenario: ") switches them in the open window.
 gui-scenarios:
-    @echo "full empty many long unicode waiting login-expired ci-failing action-fails errors old-server offline groups requests vacant restoring headers orchestrator finished armada-running armada-blocked armada-finished loop-running audit changelog bench armada-fleet key-changes screensaver"
+    @echo "full empty many long unicode waiting login-expired ci-failing action-fails errors old-server offline groups requests vacant restoring headers orchestrator finished armada-running armada-blocked armada-finished loop-running audit changelog bench armada-fleet key-changes signatures screensaver"
 
 # A PNG of the window on a stub scenario, rendered headless (cage, grim and lavapipe: no display, no GPU), at a window size.
 # `just gui-shot many 1920x1080` writes target/gui-shots/many-1920x1080.png. The dev shell has the tools; OB_GUI_ICD names
@@ -139,7 +139,7 @@ demo-gui name:
     .github/scripts/demo.sh record gui {{name}}
 
 demo-tui name:
-    cargo build -p ob -p ob-hook
+    cargo build -p ob -p ob-hook -p obd
     .github/scripts/demo.sh record tui {{name}}
 
 # Uploads the recorded media to the `demos` release; the manifest in site/demos/ is what you commit.
@@ -156,7 +156,7 @@ demo-gif name:
 # A PNG of each scenario at the default size, for a look at all of them at once.
 gui-shots:
     cargo build -p ob-gui
-    for scenario in full empty many long unicode waiting login-expired ci-failing action-fails errors old-server offline groups requests vacant restoring headers orchestrator finished armada-running armada-blocked armada-finished loop-running audit changelog checks perf work running demo bench armada-fleet key-changes screensaver held-review; do .github/scripts/gui-shot.sh "$scenario" "target/gui-shots/$scenario-1280x720.png" || exit 1; done
+    for scenario in full empty many long unicode waiting login-expired ci-failing action-fails errors old-server offline groups requests vacant restoring headers orchestrator finished armada-running armada-blocked armada-finished loop-running audit changelog checks perf work running demo bench armada-fleet key-changes signatures screensaver held-review; do .github/scripts/gui-shot.sh "$scenario" "target/gui-shots/$scenario-1280x720.png" || exit 1; done
 
 # Startup, idle renders and CPU, and memory per round of workspace visits, headless (see .github/scripts/gui-bench.sh).
 gui-bench scenario="bench" idle_seconds="10" rounds="3":

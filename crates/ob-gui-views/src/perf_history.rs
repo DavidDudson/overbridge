@@ -104,6 +104,7 @@ impl History {
             | PerfView::Reclaimed
             | PerfView::Idle
             | PerfView::QueueHours
+            | PerfView::CostTotals
             | PerfView::Findings => None,
         }
     }

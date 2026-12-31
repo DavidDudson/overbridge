@@ -58,6 +58,7 @@ pub fn refill(held: Option<&Armada>, items: &[Item], at_once: u32) -> Armada {
         priority: held.and_then(|armada| armada.priority),
         created_at: None,
         closed_at: None,
+        workspaces: held.map_or_else(Default::default, |armada| armada.workspaces.clone()),
         items: started.into_iter().chain(queued).collect(),
     }
 }
@@ -76,6 +77,8 @@ mod tests {
         put(&mut held, "2", Status::Running);
         let listed = armada(Mode::Pr, &[("2", &[]), ("4", &[]), ("4", &[])]).items;
 
+        held.workspaces.insert("landed".to_owned());
+
         let found = refill(Some(&held), &listed, 2);
 
         let items: Vec<(String, Status)> = found
@@ -91,6 +94,7 @@ mod tests {
             ]
         );
         assert_eq!((found.name.as_str(), found.at_once), ("loop", Some(2)));
+        assert!(found.workspaces.contains("landed"));
     }
 
     #[test]

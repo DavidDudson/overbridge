@@ -1,0 +1,25 @@
+[package]
+name = "ob-cmd"
+description = "What the command crates share: exit, output streams, the server port, the comment and private-text gates"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+ob-config = { path = "../ob-config" }
+ob-env = { path = "../ob-env" }
+ob-fs = { path = "../ob-fs" }
+ob-git = { path = "../ob-git" }
+ob-ids = { path = "../ob-ids" }
+ob-private = { path = "../ob-private" }
+ob-proc = { path = "../ob-proc" }
+serde_json.workspace = true
+toml.workspace = true
+
+
+[lints]
+workspace = true

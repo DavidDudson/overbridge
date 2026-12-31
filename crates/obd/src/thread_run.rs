@@ -3,8 +3,8 @@ use std::io::{self, Read as _, Seek as _, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
+use ob_chat::{ChatSection, claude_events};
 use ob_fs::MetaDir;
-use ob_gui_chat::{ChatSection, claude_events};
 use ob_section::Section as _;
 use serde_json::{Value, json};
 
@@ -42,7 +42,7 @@ fn last_bytes(path: &Path, limit: u64) -> io::Result<(String, bool)> {
     Ok((whole, false))
 }
 
-fn tail(path: &Path) -> io::Result<String> {
+pub(crate) fn tail(path: &Path) -> io::Result<String> {
     let mut limit = TAIL;
     loop {
         let (text, all) = last_bytes(path, limit)?;

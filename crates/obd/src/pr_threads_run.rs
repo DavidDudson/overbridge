@@ -17,7 +17,7 @@ pub(crate) const PATH: &str = "/view/pr-threads";
 
 const QUERY: &str = "query($owner:String!,$name:String!,$pr:Int!){ repository(owner:$owner,name:$name){ pullRequest(number:$pr){ \
 reviewThreads(first:100){ pageInfo{hasNextPage} nodes{ id isResolved isOutdated path line startLine diffSide \
-comments(first:50){ pageInfo{hasNextPage} nodes{ id body createdAt state author{__typename login} } } } } } } \
+comments(first:50){ pageInfo{hasNextPage} nodes{ id body createdAt state originalLine originalCommit{oid} author{__typename login} } } } } } } \
 rateLimit{cost remaining resetAt} }";
 
 fn text(node: &Value, pointer: &str) -> Option<String> {
@@ -105,6 +105,11 @@ fn narrowed(found: PrThreads, since: Option<&str>) -> PrThreads {
     }
 }
 
+fn pending_variables(repo: &str, number: u64) -> Value {
+    let (owner, name) = repo.split_once('/').unwrap_or_default();
+    json!({ "owner": owner, "name": name, "pr": number })
+}
+
 async fn read(gh: &GhClient, repo: &str, number: u64) -> PrThreads {
     let Some((owner, name)) = repo.split_once('/') else {
         return failed(format!("not a repository: {repo}"));
@@ -149,8 +154,10 @@ struct Pending {
 fn pending(run: Graphql<'_>, args: &str) -> Result<(), String> {
     let asked: Pending = serde_json::from_str(args).map_err(|error| error.to_string())?;
     match (&asked.id, &asked.file, asked.line) {
-        (Some(id), ..) if asked.discard => discard_pending(run, &asked.repo, asked.number, id),
-        (Some(id), ..) => edit_pending(run, id, &asked.body),
+        (Some(id), ..) if asked.discard => {
+            discard_pending(run, &asked.repo, asked.number, id).map_err(String::from)
+        }
+        (Some(id), ..) => edit_pending(run, id, &asked.body).map_err(String::from),
         (None, Some(path), Some(line)) => add_pending(
             run,
             &asked.repo,
@@ -165,7 +172,8 @@ fn pending(run: Graphql<'_>, args: &str) -> Result<(), String> {
                 left: asked.left,
             },
         )
-        .map(drop),
+        .map(drop)
+        .map_err(String::from),
         _ => Err("a new comment names a file and a line".to_owned()),
     }
 }
@@ -183,7 +191,7 @@ fn submit(
     let review = find_pending(run, repo, number)?
         .review
         .ok_or_else(|| format!("you have no pending comments on {repo}#{number}"))?;
-    submit_pending(run, &review.id, event, body)
+    submit_pending(run, &review.id, event, body).map_err(String::from)
 }
 
 fn written(run: Graphql<'_>, write: ThreadWrite<'_>) -> Result<(), String> {
@@ -245,12 +253,29 @@ pub fn writer(core: Arc<Core>) -> ThreadWriter {
                 .map_err(|error| error.to_string())
         };
         if ob_proc::next_major() {
-            let root = ob_work::private::root()?;
+            let root = ob_cmd::private::root()?;
             publishable(&run, write, &|slug, text| {
-                ob_work::private::fields(&root, slug, &[("body", text)])
+                ob_cmd::private::fields(&root, slug, &[("body", text)])
             })?;
         }
+        let posting = match write {
+            ThreadWrite::Submit {
+                repo, number, body, ..
+            } => number.parse().ok().map(|number| {
+                let variables = pending_variables(repo, number);
+                let mut notes =
+                    crate::pr_feedback::pending_notes(&run, QUERY, &variables, repo, number);
+                notes.extend(crate::pr_feedback::body_note(repo, number, body));
+                (repo, number, notes)
+            }),
+            ThreadWrite::Reply { .. }
+            | ThreadWrite::Resolve { .. }
+            | ThreadWrite::Pending { .. } => None,
+        };
         written(&run, write)?;
+        if let Some((repo, number, notes)) = posting {
+            crate::pr_feedback::keep(repo, number, &notes);
+        }
         // a submitted review changes what the cached lists and items say
         if let (ThreadWrite::Submit { repo, number, .. }, Some(cached)) = (write, core.gh()) {
             let query = format!("repo={repo}&numbers={number}");

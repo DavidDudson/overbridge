@@ -5,9 +5,9 @@ use gpui::{
     StatefulInteractiveElement as _, Styled as _, Window, deferred, div, px,
 };
 use ob_gui_api::control_ids::{
-    APPS_MENU, HEADER_BROWSER, PR_CHECKS_PIN, PR_COPY_LINK, PR_DETAILS, PR_FAILED_LOG,
-    PR_LOG_CLOSE, PR_LOG_COPY, PR_MERGE, PR_OPEN, PR_REVIEWER, PR_ROW_DRAFT, PR_ROW_MERGE,
-    TURNS_TOGGLE,
+    APPS_MENU, HEADER_BROWSER, HEADER_PROPOSALS, HEADER_REQUESTS, PR_CHECKS_PIN, PR_COPY_LINK,
+    PR_DETAILS, PR_FAILED_LOG, PR_LOG_CLOSE, PR_LOG_COPY, PR_MERGE, PR_OPEN, PR_REVIEWER,
+    PR_ROW_DRAFT, PR_ROW_MERGE, TURNS_TOGGLE,
 };
 use ob_gui_api::metrics::{radius, size, space, text};
 use ob_gui_api::{CiMark, Header, HeaderPr, Theme, Token};
@@ -32,18 +32,21 @@ use crate::overlays::tooltip::Tooltip;
 use crate::pr_header::{self, CARD_ROW, ROW};
 use crate::pr_log::{PrLog, State};
 use crate::pr_merge::RowActions;
+use crate::sides::Content;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Press {
     Toggle,
     Close,
+    Requests,
+    Proposals,
     OverDetails(bool),
     OverChecks(bool),
     /// A click on the CI mark, which pins its popover.
     PinChecks,
     OverChecksPanel(bool),
     CloseChecks,
-    /// The popover's way to the docked CI panel.
+    /// The popover's way to the CI content.
     CiPanel,
     Merge,
     /// The URL of the PR to merge.
@@ -109,6 +112,9 @@ pub(crate) struct Bar<'a> {
     pub(crate) browser: Option<bool>,
     /// Whether the turns are on screen.
     pub(crate) turns: bool,
+    /// How many requests of the workspace wait; none hides the button.
+    pub(crate) requests: usize,
+    pub(crate) proposals: usize,
     /// The open indicator popover.
     pub(crate) peek: Option<(Kind, &'a Body)>,
 }
@@ -209,6 +215,7 @@ fn title_row(
             bar.checks
                 .map(|(strip, _)| local_checks_view::strip(strip, ROW, theme, &on_check(on_press))),
         )
+        .children(waiting_buttons(&bar, theme, on_press))
         .child(marks(bar.indicators, theme, on_press))
         .child(turns_button(bar.turns, theme, on_press))
         .children(artifacts)
@@ -252,6 +259,61 @@ fn checks_mark(pr: &HeaderPr, theme: &Theme, on_press: &OnPress) -> Option<AnyEl
             .child(mark)
             .into_any_element(),
     )
+}
+
+#[derive(Debug, Clone, Copy)]
+enum Waiting {
+    Requests,
+    Proposals,
+}
+
+fn waiting_buttons(
+    bar: &Bar<'_>,
+    theme: &Theme,
+    on_press: &OnPress,
+) -> impl Iterator<Item = impl IntoElement + use<>> {
+    [
+        (Waiting::Requests, bar.requests),
+        (Waiting::Proposals, bar.proposals),
+    ]
+    .into_iter()
+    .filter_map(move |(kind, count)| waiting_button(kind, count, theme, on_press))
+}
+
+fn waiting_button(
+    kind: Waiting,
+    count: usize,
+    theme: &Theme,
+    on_press: &OnPress,
+) -> Option<impl IntoElement + use<>> {
+    let (id, icon, control, press) = match kind {
+        Waiting::Requests => (
+            "header-requests",
+            Content::Requests.icon(),
+            HEADER_REQUESTS,
+            Press::Requests,
+        ),
+        Waiting::Proposals => (
+            "header-proposals",
+            Content::Proposals.icon(),
+            HEADER_PROPOSALS,
+            Press::Proposals,
+        ),
+    };
+    let on_press = Rc::clone(on_press);
+
+    (count > 0).then(|| {
+        let button = Button::new(id, count.to_string(), theme)
+            .in_bar()
+            .icon(icon)
+            .on_press(control, move |_, window, cx| {
+                on_press(press.clone(), window, cx);
+            });
+        div()
+            .flex_none()
+            .debug_selector(move || id.to_owned())
+            .child(button)
+    })
 }
 
 fn turns_button(on: bool, theme: &Theme, on_press: &OnPress) -> impl IntoElement {

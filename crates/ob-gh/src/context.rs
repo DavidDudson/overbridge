@@ -7,11 +7,11 @@ use ob_prlist::is_rabbit_check;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::checks::{CheckBucket, CheckRow, Context, newest_per_name, row_of, run_ids};
+use crate::checks::{CheckBucket, CheckRow, Context, RunIds, newest_per_name, row_of};
 use crate::query::{Parsed, finish, nodes_of, obj_of, str_of};
 
 /// Bundle layout version; a stored bundle of another version reads as none.
-pub const CONTEXT_VERSION: u64 = 3;
+pub const CONTEXT_VERSION: u64 = 4;
 /// Threads read per PR.
 pub const MAX_THREADS: usize = 100;
 /// Comments kept per thread.
@@ -76,6 +76,9 @@ pub struct ContextReview {
     pub body: String,
     /// When submitted.
     pub submitted_at: String,
+    /// The commit reviewed, empty when GitHub names none.
+    #[serde(skip_serializing_if = "String::is_empty", default)]
+    pub commit: String,
 }
 
 /// A failing check, with its log tail when it could be read.
@@ -238,7 +241,7 @@ repository(owner:$owner,name:$name){{ pullRequest(number:$pr){{
 title state url headRefOid baseRefName baseRefOid mergeable mergeStateStatus updatedAt
 reviewThreads(first:{MAX_THREADS}){{ pageInfo{{hasNextPage}} nodes{{ id isResolved isOutdated path line originalLine
 comments(first:{MAX_COMMENTS}){{ pageInfo{{hasNextPage}} nodes{{ id body createdAt updatedAt diffHunk originalCommit{{oid}} author{{__typename login}} }} }} }} }}
-reviews(last:30){{ pageInfo{{hasPreviousPage}} nodes{{ id state body submittedAt author{{__typename login}} }} }}
+reviews(last:30){{ pageInfo{{hasPreviousPage}} nodes{{ id state body submittedAt commit{{oid}} author{{__typename login}} }} }}
 reviewRequests(first:20){{ pageInfo{{hasNextPage}} nodes{{ requestedReviewer{{ __typename ...on User{{login}} ...on Bot{{login}} ...on Team{{name}} }} }} }}
 commits(last:1){{ nodes{{ commit{{ statusCheckRollup{{ contexts(first:100){{ pageInfo{{hasNextPage}} nodes{{ __typename ...on CheckRun{{name status conclusion detailsUrl startedAt completedAt}} ...on StatusContext{{context state targetUrl}} }} }} }} }} }} }}
 }} }}
@@ -380,6 +383,11 @@ fn review_of(row: &Value) -> Option<ContextReview> {
         state,
         body: text(row, "body"),
         submitted_at: text(row, "submittedAt"),
+        commit: row
+            .pointer("/commit/oid")
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_owned(),
     })
 }
 
@@ -469,13 +477,13 @@ pub enum LogTarget {
     Run(String),
 }
 
-/// The run or job of a check, when its link is an Actions page.
-#[must_use]
-pub(crate) fn log_target_of(link: &str) -> Option<LogTarget> {
-    run_ids(link).map(|ids| match ids.job {
-        Some(job) => LogTarget::Job(job),
-        None => LogTarget::Run(ids.run),
-    })
+impl From<&RunIds> for LogTarget {
+    /// The job's log, else the whole run's.
+    fn from(ids: &RunIds) -> Self {
+        ids.job
+            .clone()
+            .map_or_else(|| Self::Run(ids.run.clone()), Self::Job)
+    }
 }
 
 /// The output of one git run.

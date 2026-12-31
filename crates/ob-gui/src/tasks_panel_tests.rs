@@ -91,6 +91,25 @@ fn the_task_in_progress_waits_on_you_while_the_workspace_asks() {
 }
 
 #[test]
+fn only_a_task_an_automated_message_opened_is_marked() {
+    let read = status(
+        r#"{"id":1,"title":"CI","kind":"ci","source":"ci:o/r#1","automated":true},
+        {"id":2,"title":"Mine","kind":"ack","source":"message:1"},
+        {"id":3,"title":"Added","kind":"impl"}"#,
+        "",
+    );
+
+    let Body::Listed { tasks, .. } =
+        panel(Some(&read), Activity::Idle, at("2026-01-01T10:00:00Z")).body
+    else {
+        panic!("no rows");
+    };
+
+    let got: Vec<_> = tasks.iter().map(|row| row.automated).collect();
+    assert_eq!(got, [true, false, false]);
+}
+
+#[test]
 fn without_a_list_the_panel_says_why() {
     let cases = [
         (None, "", Body::Said("Loading")),

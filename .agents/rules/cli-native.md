@@ -1,7 +1,15 @@
 ---
 paths:
   - "crates/ob-cli/**"
+  - "crates/ob-config-run/**"
+  - "crates/ob-refresh/**"
   - "crates/ob-work/**"
+  - "crates/ob-artifacts/**"
+  - "crates/ob-decor-run/**"
+  - "crates/ob-diff-panel/**"
+  - "crates/ob-workitem/**"
+  - "crates/ob-cmd/**"
+  - "crates/ob-review/**"
   - "crates/ob-life/**"
   - "crates/ob-check/**"
   - "crates/ob-prlist/**"
@@ -13,19 +21,19 @@ paths:
 - A command only a person at a terminal calls joins `ob::front`, which refuses it from the next major release. A command an agent, hook, skill, script or window action calls goes in both `help.txt` and `help-next.txt`.
 - A new native `ob-cli` command needs a `PORTED` row, a `run` arm and a golden case; `every_ported_command_has_a_golden_case` fails without one.
 - Command goldens under `crates/*/tests/golden` are frozen: edit them by hand with the behaviour change. Record a golden from the reference implementation before deleting it.
-- Commands that own their stdio (`ob-check`, `ob-work`, `ob-life`) are clients routed through `CLIENTS` or the crate's `ROUTES` in `crates/ob/src`. Commands that return text are `ob_cli::PORTED` rows.
+- Commands that own their stdio (`ob-check`, `ob-work`, `ob-life`) are clients routed through `CLIENTS` or the crate's `ROUTES` in `crates/ob/src`. Commands that return text are `ob_cli::PORTED` rows; one that needs `ob-refresh` is an `ob::ANSWERS` row with its arm in `ob`'s `worklist_cmd::answer`.
 - Keep git, gh, clock and process reads behind an injected trait (`Git`, `Gh`, `Host`, `Io`) and test the rules with a fake. Bound every `gh` and `git` call with a time limit.
-- Run a `git -C` call through `ob_git::run_git` or `git_text`: it is time-limited and metered.
+- Run every `git` call through `ob_git` (`run_git`, `git_text`, or `GitCall` for env, stdin or an output cap), or through `ob-gitrun` in a crate below `ob-git`'s layer: it is time-limited and metered. `cargo xtask arch` refuses a literal `Command::new("git")` anywhere else, with `// arch-allow(git-spawn): <reason>` as the exception. It does not check argv runners: mark a new one `// Unchecked git spawn: <reason>`.
 - Ask whether a pid is alive only through `ob_fs::liveness::pid_alive`: it spawns nothing and needs no `/proc`.
 - Write a failure as `overbridge: <message>` on stderr with exit 1.
-- Record CI job times only in `ob-cli`'s `job_times.rs` (`<meta>/ci-durations.json`), and put `expectedMs` and `tailMs` only on unfinished top jobs.
+- Record CI jobs only through `ob_job::ci` (`<meta>/ci-jobs/jobs.jsonl`, which derives `<meta>/ci-durations.json`); only obd's `ci_jobs.rs` writes them. Put `expectedMs` and `tailMs` only on unfinished top jobs.
 - Write the root and workspace state files through `ob_fs::update_json` (lock, atomic rename, key order kept). Write nothing when the change fails.
 - Keep `serde_json`'s `preserve_order` on workspace-wide: config key order depends on it.
-- `ob-check` is layer 4, `ob` layer 7; nothing depends on `ob`. A crate may depend only on strictly lower layers.
+- `ob-check` is layer 6, `ob` layer 9; nothing depends on `ob`. A crate may depend only on strictly lower layers.
 - `ob-check` flow stays in step with the queue contract: `flow` prints through `log` and `out`, never directly. A new `check` mode is validated in `args_mode.rs` and run in `flow/modes.rs`.
-- `ob-prlist` is the one place CodeRabbit's state is classified (`coderabbit.rs`, `classify`). CodeRabbit stays advisory: keep its checks out of the CI rollup, and read its state only through `classify`.
+- `ob-prlist` is the one place review bots are recognised and classified (`reviewers.rs`; `coderabbit.rs`, `classify`): in a crate that depends on `ob-prlist`, match a reviewer's login or check name only through `Bot`. CodeRabbit stays advisory: keep its checks out of the CI rollup, and read its state only through `classify`.
 - Share pure PR-list logic (hints, gates, notification verdict) in `ob-prlist`. Do not copy it into `ob-cli`, `ob-gh` or `obd`.
 - Keep the worklist class logic in step with `ob-check`'s `record.rs` until they share a crate.
-- A new app, decorator or diff command in `ob-work` that touches the machine goes through its `Host` trait.
+- A new app, decorator or diff command in `ob-work`, `ob-decor-run` or `ob-diff-panel` that touches the machine goes through its `Host` trait.
 - Keep the programs of `render` and `frames` inside `media/sandbox.rs`: no network, and only `<scratch>/media` writable. Never run one outside it, also not as a fallback.
 - Run the `ob` binary tests after changing a routed command: `cargo test -p ob`.

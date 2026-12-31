@@ -39,8 +39,8 @@ use crate::watch_host::{Heads, SystemGit, agent_up, claims_from_state, git_clean
 use crate::watch_nudge::StackLayer;
 use crate::watch_stacks::{holder, repo_slugs, stack_facts};
 use crate::watch_tick::{
-    AgentInfo, HeldContext, WATCH_ROWS_MAX_AGE_MS, WatchActs, WatchAgents, WatchJournal, WatchPrs,
-    WatchReport, WatchRepos, WatchRows, WatchStore, WsCache, watch_tick,
+    AgentInfo, HeldContext, WATCH_ROWS_MAX_AGE_MS, WatchActs, WatchAgents, WatchGit, WatchJournal,
+    WatchPrs, WatchReport, WatchRepos, WatchRows, WatchStore, WsCache, watch_tick,
 };
 use ob_fs::liveness::pid_alive;
 use ob_machine::reclaim_run::iso;
@@ -51,6 +51,7 @@ use ob_ws::open_proposals;
 const READ_MS: u64 = 60_000;
 /// A delivery may recreate a workspace (fetch, checkout, scaffold).
 const DELIVER_MS: u64 = 300_000;
+const CONFLICT_GIT_TIMEOUT: Duration = Duration::from_secs(15);
 /// The pre and post ticks run the local review, the check wake, the blockers and the review environments.
 const EXTRA_MS: u64 = 300_000;
 /// The read of the default branches' checks.
@@ -233,6 +234,8 @@ pub(crate) struct WatchRunner {
     pub tops: TopStore,
     /// Where the shared GitHub client is found once it is installed.
     pub core: Option<Arc<Core>>,
+    /// When each base branch was last fetched for a conflict test.
+    pub fetched: Arc<crate::watch_conflicts::Fetched>,
 }
 
 struct Port<'a> {
@@ -257,6 +260,7 @@ impl Port<'_> {
         exec_any(self.rt, &argv, MAIN_RED_MS)
     }
 
+    // Unchecked git spawn: git goes through `exec_any`: time-limited by GIT_MS, not counted
     /// The `needs` edges of a default branch's checks, from the bare clone; its own branch when the head is not fetched.
     fn main_needs(&self, root: &Path, slug: &str, read: &MainRead) -> Vec<Vec<String>> {
         let Some(bare) = crate::context_run::bare_of(root, slug) else {
@@ -290,7 +294,7 @@ impl Port<'_> {
             })
             .collect();
 
-        ob_cli::needs_at(git, &revs, &checks)
+        ob_refresh::needs_at(git, &revs, &checks)
     }
 
     fn deliver_comments(&self) {
@@ -356,6 +360,58 @@ impl Port<'_> {
                 "the read failed, so the last rows stay"
             };
             self.record(&Note::idle(("watch", "main-ci"), why));
+        }
+    }
+
+    fn record_ci_jobs(&self) {
+        // only through the daemon's client: REST with ETags, inside the shared rate gate
+        let Some(gh) = self.run.core.as_deref().and_then(Core::rest) else {
+            return;
+        };
+        let Some(root) = self.run.meta.parent() else {
+            return;
+        };
+        let Ok(slugs) = repo_slugs(root) else {
+            return;
+        };
+        let read = crate::ci_jobs::refresh(
+            &self.run.meta,
+            epoch_ms(),
+            &crate::ci_jobs::Claims {
+                state: &self.state(),
+                slugs: &slugs,
+                layers: |repo: &str, branch: &str| ob_stacks::stack_branches(root, repo, branch),
+            },
+            |path, etag| {
+                let headers: Vec<(&str, &str)> =
+                    etag.iter().map(|etag| ("if-none-match", *etag)).collect();
+                let call = tokio::time::timeout(
+                    Duration::from_millis(MAIN_RED_MS),
+                    gh.rest_get(path, &headers, false),
+                );
+                let reply = self.rt.block_on(call).ok()?.ok()?;
+                let etag = reply
+                    .headers
+                    .iter()
+                    .find(|(name, _)| name.eq_ignore_ascii_case("etag"))
+                    .map(|(_, value)| value.clone());
+
+                // a rate limit is an error above; any other status is the branch's answer
+                Some(crate::ci_jobs::Answer {
+                    status: reply.status,
+                    etag,
+                    body: reply.body,
+                })
+            },
+        );
+
+        if let Some(read) = read {
+            let why = if read {
+                "recorded the CI jobs of owned branches"
+            } else {
+                "a read failed, so the rest waits for the next pass"
+            };
+            self.record(&Note::idle(("watch", "ci-jobs"), why));
         }
     }
 
@@ -503,6 +559,29 @@ impl WatchPrs for Port<'_> {
     }
 }
 
+impl WatchGit for Port<'_> {
+    fn conflict_files(&self, repo: &str, base: Option<&str>, head: &str) -> Option<Vec<String>> {
+        let root = self.run.meta.parent()?;
+        let clone = root.join(".bare").join(format!("{repo}.git"));
+        // the tick waits on this, so a slow remote gets less time than other git calls
+        let git = |dir: &Path, args: &[&str]| {
+            ob_git::run_git(Some(dir), args, CONFLICT_GIT_TIMEOUT)
+                .map_or((false, String::new()), |output| (output.ok, output.stdout))
+        };
+        let base = base.map(str::to_owned).or_else(|| {
+            let (ok, out) = git(&clone, &["symbolic-ref", "--short", "HEAD"]);
+            ok.then(|| out.trim().to_owned())
+        })?;
+
+        crate::watch_conflicts::conflicting(
+            &git,
+            &self.run.fetched,
+            (&clone, &base, head),
+            epoch_ms(),
+        )
+    }
+}
+
 impl WatchAgents for Port<'_> {
     fn agent(&self, ws: &str) -> AgentInfo {
         let arg = self.ws(ws).map(|writer| &writer.agent);
@@ -625,6 +704,13 @@ impl WatchActs for Port<'_> {
             DELIVER_MS,
         )
         .map(|value| value.as_str().unwrap_or("sent").to_owned())
+    }
+    fn clear(&mut self, ws: &str, gone: &[Cause]) {
+        let gone: Vec<String> = gone.iter().map(Cause::group).collect();
+
+        if !ob_fs::inbox::clear_groups(&self.run.meta, ws, &gone, &SystemPace) {
+            tracing::warn!("watch: could not clear {ws}'s settled messages");
+        }
     }
     fn nudge(
         &mut self,
@@ -853,7 +939,7 @@ fn tick(run: &WatchRunner, rt: &Handle) -> Beat {
         rt,
         facts: Facts::default(),
         woken: BTreeSet::new(),
-        journal: ob_cli::automation_log(run.meta.parent().unwrap_or(&run.meta), &run.meta),
+        journal: ob_automation::root_log(run.meta.parent().unwrap_or(&run.meta), &run.meta),
         heads: Heads::default(),
     };
     port.soft("local-review", "the local review tick");
@@ -887,6 +973,7 @@ fn tick(run: &WatchRunner, rt: &Handle) -> Beat {
     }
     // above the gates below: the window shows release notes with the watch off too
     port.refresh_releases();
+    port.record_ci_jobs();
     let enabled = port.config().enabled;
     if !enabled && !port.facts.reviews_on {
         wake_from_inbox(&port, &run.meta, enabled);
@@ -1001,6 +1088,7 @@ mod tests {
             lists: PrListStore::default(),
             tops: TopStore::default(),
             core: None,
+            fetched: Arc::default(),
         };
         (dir, run)
     }

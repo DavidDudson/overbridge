@@ -124,7 +124,7 @@ pub(crate) fn section(env: &Env, dir: &Path) -> Result<StackSection, String> {
         Some(name) => {
             let layers = ob_cli::load_root_layers(&root_file).map_err(|fault| fault.to_string())?;
 
-            ob_cli::repos::owner_of(env, &layers, name).ok_or("cannot read repos.toml")?
+            ob_cli::repos::owner_of(env, layers.to_json(), name).ok_or("cannot read repos.toml")?
         }
         None => None,
     };

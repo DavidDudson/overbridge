@@ -325,7 +325,7 @@ pub enum PrStatus {
     Unknown,
 }
 
-/// GitHub's review decision; `None` is the empty string, a PR that needs no review.
+/// The PR's review decision; `None` is the empty string, a PR that needs no review.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Decision {
     #[serde(rename = "APPROVED")]
@@ -336,13 +336,6 @@ pub enum Decision {
     ReviewRequired,
     #[serde(rename = "")]
     None,
-}
-
-/// The AI reviewers the bar knows.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-pub enum ReviewerName {
-    Copilot,
-    CodeRabbit,
 }
 
 /// Where an AI reviewer is.
@@ -360,10 +353,13 @@ pub enum ReviewerState {
 }
 
 /// One AI reviewer on a PR.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Reviewer {
-    pub name: ReviewerName,
+    pub name: String,
     pub state: ReviewerState,
+    /// Its running review is never a stage the PR waits in.
+    #[serde(default)]
+    pub advisory: bool,
 }
 
 /// One claimed PR, as the bar reads it. An unset option means the fact was not read.
@@ -703,12 +699,12 @@ fn people_cells(pr: Option<&ProgressPr>, merged: bool, grid: &mut Grid) {
             .iter()
             .filter(|reviewer| !is_silent(reviewer.state))
             .collect();
-        // CodeRabbit is advisory: its running review is never a stage the PR waits in
         let ai_review = if active.is_empty() {
             Cell::NotApplicable
-        } else if active.iter().any(|reviewer| {
-            reviewer.state == ReviewerState::Reviewing && reviewer.name != ReviewerName::CodeRabbit
-        }) {
+        } else if active
+            .iter()
+            .any(|reviewer| reviewer.state == ReviewerState::Reviewing && !reviewer.advisory)
+        {
             Cell::Running
         } else {
             Cell::Done
@@ -846,10 +842,7 @@ fn reviewer_names(facts: &ProgressFacts, states: &[ReviewerState]) -> String {
         pr.reviewers
             .iter()
             .filter(|reviewer| states.contains(&reviewer.state))
-            .map(|reviewer| match reviewer.name {
-                ReviewerName::Copilot => "Copilot",
-                ReviewerName::CodeRabbit => "CodeRabbit",
-            })
+            .map(|reviewer| reviewer.name.as_str())
             .collect::<Vec<_>>()
             .join(", ")
     })
@@ -1190,11 +1183,6 @@ const CHECK_TOOLS: [(&str, bool); 15] = [
     ("pytest", false),
     ("mypy", false),
 ];
-
-/// Whether `name` is a tool or package manager whose arguments say what it runs.
-pub(crate) fn is_check_runner(name: &str) -> bool {
-    PACKAGE_MANAGERS.contains(&name) || CHECK_TOOLS.iter().any(|(tool, _)| *tool == name)
-}
 
 /// What a check runs, whatever its arguments: `cargo test`, `just check`, `nx lint`, `vitest`. A later pass of the same
 /// family covers a failure. A command with no known tool is its own family, so only its own pass covers it. So is one whose

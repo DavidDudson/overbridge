@@ -7,20 +7,21 @@ use std::path::Path;
 use std::time::Duration;
 
 use ob_cli::Env;
-use ob_cli::worklist_board::js_trim;
-use ob_cli::worklist_values::Values;
-use ob_gh::{CliError, GhCall, GhProcess, GhRunner as _};
+use ob_gh::{CiRuns, CliError, GhCall, GhProcess, GhRunner as _, RunIds};
 use ob_ids::RepoSlug;
+use ob_refresh::worklist_board::js_trim;
+use ob_refresh::worklist_values::Values;
 use serde_json::Value;
 
 use crate::pr_arm;
 use crate::pr_automerge::{self, Candidate, GitCheckout};
+use crate::ship_block::{self, GitTree, PR_FIELDS, ReadError, Reads, Tree};
 use crate::{Exit, Io, Server};
 
 /// How long one `gh` call may run.
 pub(crate) const LIMIT: Duration = Duration::from_mins(15);
 const SETTINGS_TTL_MS: i64 = 60 * 60_000;
-const ACTIONS: [&str; 10] = [
+const ACTIONS: [&str; 11] = [
     "merge",
     "ready",
     "draft",
@@ -31,6 +32,7 @@ const ACTIONS: [&str; 10] = [
     "automerge",
     "ready-green",
     "arm",
+    "disarm",
 ];
 const USAGE: &str = "usage: overbridge prs act <merge|ready|draft|update|rerun|auto|no-auto> <owner/repo#n> [--head <sha>]";
 /// Most layers one stack walk follows.
@@ -258,6 +260,10 @@ struct Act<'run> {
     gh: &'run dyn Gh,
     values: Values,
     now_ms: i64,
+    /// The root whose findings and ship blockers hold a PR back; none before the next major release.
+    findings_root: Option<std::path::PathBuf>,
+    tree: &'run dyn Tree,
+    runs: CiRuns,
 }
 
 impl Act<'_> {
@@ -267,6 +273,117 @@ impl Act<'_> {
         words.extend(args.iter().map(|word| (*word).to_owned()));
         words.extend(["-R".to_owned(), target.repo.to_owned()]);
         self.gh.run(&words)
+    }
+
+    /// Why `target` may not ship yet: its findings, review feedback, base or checks. What cannot be read holds
+    /// it back.
+    fn held(&self, target: &Target<'_>) -> Option<String> {
+        let root = self.findings_root.as_deref()?;
+        let (pr, branch) = match self.shipping(target, PR_FIELDS) {
+            Ok(read) => read,
+            Err(why) => return Some(format!("could not read it to check what blocks it: {why}")),
+        };
+
+        Self::findings(root, target, &branch).or_else(|| self.blocked(root, target.repo, &pr))
+    }
+
+    /// The PR's `gh pr view --json` of `fields` and its head branch, or why they were not read.
+    fn shipping(&self, target: &Target<'_>, fields: &str) -> Result<(Value, String), String> {
+        let number = target.number.to_string();
+        let reply = self.pr(target, &["view", &number, "--json", fields]);
+
+        serde_json::from_str::<Value>(&reply.stdout)
+            .ok()
+            .filter(|_| ok(&reply))
+            .and_then(|pr| {
+                let branch = pr.get("headRefName")?.as_str()?.to_owned();
+
+                Some((pr, branch))
+            })
+            .ok_or_else(|| failure(&reply))
+    }
+
+    fn findings(root: &Path, target: &Target<'_>, branch: &str) -> Option<String> {
+        // a finding names the repo as registered or as GitHub does
+        let registered: Vec<String> = ob_config::registry(root)
+            .into_iter()
+            .filter(|(_, slug)| slug.eq_ignore_ascii_case(target.repo))
+            .map(|(name, _)| name)
+            .collect();
+        let names: Vec<&str> = registered
+            .iter()
+            .map(String::as_str)
+            .chain(target.repo.rsplit('/').next())
+            .collect();
+        let meta = root.join(".overbridge");
+
+        ob_findings::refusal(
+            branch,
+            &ob_findings::undecided_anywhere(&meta, &names, branch, Some(target.number)),
+        )
+    }
+
+    /// Why the word of `gh` or origin on `pr` holds it back.
+    fn blocked(&self, root: &Path, repo: &str, pr: &Value) -> Option<String> {
+        ship_block::blocked(&self.blockers(root, repo, pr, ship_block::pr_blockers))
+    }
+
+    /// `read` over this action's `gh`, `git` and clone.
+    fn blockers(
+        &self,
+        root: &Path,
+        repo: &str,
+        pr: &Value,
+        read: fn(Reads<'_>, Option<&ship_block::At>, &Value) -> Vec<String>,
+    ) -> Vec<String> {
+        let gh = |args: &[&str]| {
+            let words: Vec<String> = args.iter().map(|word| (*word).to_owned()).collect();
+            let reply = self.gh.run(&words);
+
+            if ok(&reply) {
+                Ok(reply.stdout)
+            } else {
+                Err(ReadError::Gh(failure(&reply)))
+            }
+        };
+        let at = ship_block::locate(self.tree, root, None, repo);
+        let reads = Reads {
+            gh: &gh,
+            tree: self.tree,
+            repo,
+        };
+
+        read(reads, at.as_ref(), pr)
+    }
+
+    /// Turns auto-merge off on a PR something now blocks. Only a blocker that was read counts: a failed read
+    /// leaves auto-merge on, since nothing turns it on again.
+    fn disarm(&self, target: &Target<'_>) -> String {
+        let number = target.number;
+        let held = |why: &str| format!("PR #{number}: held: {why}");
+        let Some(root) = self.findings_root.as_deref() else {
+            return held(
+                "auto-merge is only checked when it is armed before the next major release",
+            );
+        };
+        let fields = format!("{PR_FIELDS},autoMergeRequest");
+        let (pr, branch) = match self.shipping(target, &fields) {
+            Ok(read) => read,
+            Err(why) => return held(&format!("could not read it: {why}")),
+        };
+        if !pr.get("autoMergeRequest").is_some_and(Value::is_object) {
+            return held("auto-merge is off");
+        }
+        let blockers: Vec<String> = Self::findings(root, target, &branch)
+            .into_iter()
+            .chain(self.blockers(root, target.repo, &pr, ship_block::found_blockers))
+            .collect();
+        if blockers.is_empty() {
+            return held("nothing read blocks it");
+        }
+        let said = self.auto(target, false);
+
+        format!("{said}, since {}", blockers.join("; "))
     }
 
     fn settings_key(target: &Target<'_>) -> String {
@@ -402,6 +519,9 @@ impl Act<'_> {
 
     /// `gh pr merge` with the method the repo allows; the first error line, none on success.
     fn merge_call(&self, target: &Target<'_>, extra: &[&str]) -> Option<String> {
+        if let Some(why) = self.held(target) {
+            return Some(why);
+        }
         let flag = merge_flag(self.settings(target, SETTINGS_TTL_MS));
         let Some(flag) = flag else {
             return Some("could not tell which merge method the repo allows".to_owned());
@@ -442,6 +562,14 @@ impl Act<'_> {
 
         if !ob_config::auto_merge_slugs(root).contains(&candidate.repo.to_ascii_lowercase()) {
             return format!("PR #{number}: held: agent.auto-merge is off for this repo");
+        }
+        let target = Target {
+            repo: candidate.repo,
+            number,
+            head: None,
+        };
+        if let Some(why) = self.held(&target) {
+            return format!("PR #{number}: held: {why}");
         }
         match pr_arm::arm(self.gh, &GitCheckout, candidate, &self.values, self.now_ms) {
             Ok(()) => format!("PR #{number}: auto-merge on"),
@@ -604,6 +732,9 @@ impl Act<'_> {
 
     fn ready(&self, target: &Target<'_>) -> String {
         let number = target.number;
+        if let Some(why) = self.held(target) {
+            return format!("PR #{number}: {why}");
+        }
         let reply = self.pr(target, &["ready", &number.to_string()]);
 
         if ok(&reply) {
@@ -637,23 +768,12 @@ impl Act<'_> {
 
     fn rerun(&self, target: &Target<'_>, sha: &str) -> String {
         let number = target.number;
-        let list = self.gh.run(&[
-            "run".to_owned(),
-            "list".to_owned(),
-            "-R".to_owned(),
-            target.repo.to_owned(),
-            "--commit".to_owned(),
-            sha.to_owned(),
-            "--json".to_owned(),
-            "databaseId,conclusion".to_owned(),
-            "--limit".to_owned(),
-            "30".to_owned(),
-        ]);
+        let list = self.gh.run(&(self.runs.commit_runs)(target.repo, sha));
 
         if !ok(&list) {
             return format!("PR #{number}: {}", failure(&list));
         }
-        let Some(ids) = run_ids(&list.stdout) else {
+        let Some(ids) = (self.runs.failed_runs)(&list.stdout) else {
             return format!("PR #{number}: could not read the workflow runs");
         };
 
@@ -662,14 +782,13 @@ impl Act<'_> {
         }
 
         for id in &ids {
-            let reply = self.gh.run(&[
-                "run".to_owned(),
-                "rerun".to_owned(),
-                id.clone(),
-                "--failed".to_owned(),
-                "-R".to_owned(),
-                target.repo.to_owned(),
-            ]);
+            let mut words = (self.runs.rerun)(&RunIds {
+                run: id.clone(),
+                job: None,
+            });
+
+            words.extend(["-R".to_owned(), target.repo.to_owned()]);
+            let reply = self.gh.run(&words);
 
             if !ok(&reply) {
                 return format!("PR #{number}: {}", failure(&reply));
@@ -683,34 +802,6 @@ impl Act<'_> {
             if count == 1 { "" } else { "s" }
         )
     }
-}
-
-/// The ids of the failed workflow runs in `gh run list`'s reply; none when it is not a list of objects.
-fn run_ids(text: &str) -> Option<Vec<String>> {
-    let Value::Array(runs) = serde_json::from_str::<Value>(text).ok()? else {
-        return None;
-    };
-    let mut ids = Vec::new();
-
-    for item in &runs {
-        if item.is_null() {
-            return None;
-        }
-        let failed = matches!(
-            item.get("conclusion").and_then(Value::as_str),
-            Some("failure" | "timed_out" | "startup_failure")
-        );
-
-        if let (true, Some(id)) = (failed, item.get("databaseId")) {
-            ids.push(match id {
-                Value::Number(count) => count.to_string(),
-                Value::String(text) => text.clone(),
-                Value::Null | Value::Bool(_) | Value::Array(_) | Value::Object(_) => id.to_string(),
-            });
-        }
-    }
-
-    Some(ids)
 }
 
 fn digits_then(text: &str) -> Option<&str> {
@@ -754,11 +845,11 @@ fn succeeded(message: &str) -> bool {
 pub(crate) fn run(
     env: &Env,
     gh: &dyn Gh,
-    server: &dyn Server,
+    (server, runs): (&dyn Server, CiRuns),
     args: &[&str],
     io: &mut Io<'_>,
 ) -> Exit {
-    let message = act(env, gh, args, io.now_ms);
+    let message = act(env, gh, runs, args, io.now_ms);
 
     // the server's cache is stale after any action that reached `gh`; a stack action also writes other layers
     if let (Ok(_), Some((repo, number))) = (&message, args.get(1).and_then(|word| parse_ref(word)))
@@ -791,7 +882,23 @@ enum ActError {
     NotRef(String),
 }
 
-fn act(env: &Env, gh: &dyn Gh, args: &[&str], now_ms: u64) -> Result<String, ActError> {
+/// A merge of a PR, or of the workspace whose worktree it ships from, waits for the drafted comments.
+fn drafted(env: &Env, action: &str, (repo, number): (&str, u64), worktree: Option<&Path>) -> bool {
+    let meta = env.meta();
+    let own = worktree.and_then(|dir| dir.parent()?.file_name()?.to_str());
+
+    matches!(action, "merge" | "auto" | "automerge" | "arm")
+        && (ob_fs::has_pr_draft(&meta, repo, number)
+            || own.is_some_and(|ws| ob_fs::has_workspace_draft(&meta, ws)))
+}
+
+fn act(
+    env: &Env,
+    gh: &dyn Gh,
+    runs: CiRuns,
+    args: &[&str],
+    now_ms: u64,
+) -> Result<String, ActError> {
     let (Some(action), Some(reference)) = (args.first(), args.get(1)) else {
         return Err(ActError::Usage);
     };
@@ -824,10 +931,16 @@ fn act(env: &Env, gh: &dyn Gh, args: &[&str], now_ms: u64) -> Result<String, Act
     {
         return Ok(format!("PR #{number}: no head commit known. Refresh first"));
     }
+    if drafted(env, action, (repo, number), worktree.as_deref()) {
+        return Ok(format!("PR #{number}: held: {}", ob_fs::DRAFT_HOLD));
+    }
     let run = Act {
         gh,
         values: Values::new(&env.meta()),
         now_ms: i64::try_from(now_ms).unwrap_or(i64::MAX),
+        findings_root: ob_proc::next_major().then(|| env.root.clone()),
+        tree: &GitTree,
+        runs,
     };
 
     if matches!(*action, "merge" | "ready" | "auto" | "no-auto")
@@ -836,14 +949,14 @@ fn act(env: &Env, gh: &dyn Gh, args: &[&str], now_ms: u64) -> Result<String, Act
         return Ok(said);
     }
 
-    if *action == "automerge" {
-        let candidate = Candidate {
-            repo,
-            number,
-            head: sha.unwrap_or_default(),
-            worktree,
-        };
+    let candidate = Candidate {
+        repo,
+        number,
+        head: sha.unwrap_or_default(),
+        worktree,
+    };
 
+    if *action == "automerge" {
         return Ok(
             match pr_automerge::hold(run.gh, &GitCheckout, &candidate, &run.values, run.now_ms) {
                 Ok(()) => run.merge(&target),
@@ -853,24 +966,10 @@ fn act(env: &Env, gh: &dyn Gh, args: &[&str], now_ms: u64) -> Result<String, Act
     }
 
     if *action == "arm" {
-        let candidate = Candidate {
-            repo,
-            number,
-            head: sha.unwrap_or_default(),
-            worktree,
-        };
-
         return Ok(run.arm(&env.root, &candidate));
     }
 
     if *action == "ready-green" {
-        let candidate = Candidate {
-            repo,
-            number,
-            head: sha.unwrap_or_default(),
-            worktree,
-        };
-
         return Ok(
             match pr_automerge::hold_draft(
                 run.gh,
@@ -895,6 +994,7 @@ fn act(env: &Env, gh: &dyn Gh, args: &[&str], now_ms: u64) -> Result<String, Act
             |head| run.rerun(&target, head),
         ),
         "auto" => run.auto(&target, true),
+        "disarm" => run.disarm(&target),
         _ => run.auto(&target, false),
     })
 }
@@ -906,6 +1006,7 @@ mod tests {
     use pretty_assertions::assert_eq;
 
     use super::*;
+    use ob_provider_github_actions_run::CI;
 
     /// Replays the scripted replies in order and keeps the calls, as a fake `gh`.
     struct Script {
@@ -1008,7 +1109,7 @@ mod tests {
             let exit = run(
                 &env,
                 &script,
-                &crate::NoServer,
+                (&crate::NoServer, CI.runs),
                 &words,
                 &mut Io {
                     now_ms: 1_700_000_000_000,
@@ -1070,7 +1171,7 @@ mod tests {
         let exit = run(
             &env,
             &script,
-            &crate::NoServer,
+            (&crate::NoServer, CI.runs),
             &["draft", "o/r#7"],
             &mut Io {
                 now_ms: 1,
@@ -1119,7 +1220,7 @@ mod tests {
         run(
             &env,
             &script,
-            &posts,
+            (&posts, CI.runs),
             &["draft", "o/r#7"],
             &mut Io {
                 now_ms: 1,
@@ -1135,6 +1236,156 @@ mod tests {
                 "/gh/invalidate?repo=o/r"
             ]
         );
+    }
+
+    #[test]
+    fn a_merge_is_held_by_a_failing_check_on_its_head() {
+        let root = tempfile::tempdir().unwrap();
+        let reply = |stdout: &str| Reply {
+            code: 0,
+            stdout: stdout.to_owned(),
+            stderr: String::new(),
+        };
+        let script = Script {
+            replies: vec![
+                reply(
+                    r#"{"headRefName":"feat","number":7,"state":"OPEN","mergeable":"CONFLICTING","baseRefName":"main","statusCheckRollup":[{"name":"test","status":"COMPLETED","conclusion":"FAILURE"}]}"#,
+                ),
+                reply(
+                    r#"{"data":{"repository":{"pullRequest":{"reviewThreads":{"pageInfo":{"hasNextPage":false},"nodes":[]}}}}}"#,
+                ),
+            ],
+            calls: RefCell::new(Vec::new()),
+        };
+        let run = Act {
+            gh: &script,
+            runs: CI.runs,
+            values: Values::new(&root.path().join(".overbridge")),
+            now_ms: 1,
+            findings_root: Some(root.path().to_path_buf()),
+            tree: &GitTree,
+        };
+
+        let said = run.merge(&Target {
+            repo: "o/r",
+            number: 7,
+            head: None,
+        });
+
+        assert_eq!(
+            said,
+            "PR #7: not shipped: conflicts with its base `main`; failing check(s) on the head: test. Fix this first; pushing a fix is allowed"
+        );
+        assert_eq!(script.calls.into_inner().len(), 2);
+    }
+
+    #[rstest::rstest]
+    #[case::blocked(
+        true,
+        r#""CONFLICTING""#,
+        r#"{"enabledAt":"x"}"#,
+        "PR #7: auto-merge off, since conflicts with its base `main`"
+    )]
+    #[case::unread_is_left_armed(
+        true,
+        r#""UNKNOWN""#,
+        r#"{"enabledAt":"x"}"#,
+        "PR #7: held: nothing read blocks it"
+    )]
+    #[case::not_armed(true, r#""CONFLICTING""#, "null", "PR #7: held: auto-merge is off")]
+    #[case::stable(
+        false,
+        r#""CONFLICTING""#,
+        r#"{"enabledAt":"x"}"#,
+        "PR #7: held: auto-merge is only checked when it is armed before the next major release"
+    )]
+    fn auto_merge_goes_off_only_for_a_blocker_that_was_read(
+        #[case] next_major: bool,
+        #[case] mergeable: &str,
+        #[case] armed: &str,
+        #[case] want: &str,
+    ) {
+        let root = tempfile::tempdir().unwrap();
+        let reply = |stdout: String| Reply {
+            code: 0,
+            stdout,
+            stderr: String::new(),
+        };
+        // the thread read fails: its reply names no list
+        let script = Script {
+            replies: vec![
+                reply(format!(
+                    r#"{{"headRefName":"feat","number":7,"state":"OPEN","mergeable":{mergeable},"baseRefName":"main","statusCheckRollup":[],"autoMergeRequest":{armed}}}"#
+                )),
+                reply("{}".to_owned()),
+                reply(String::new()),
+            ],
+            calls: RefCell::new(Vec::new()),
+        };
+        let run = Act {
+            gh: &script,
+            values: Values::new(&root.path().join(".overbridge")),
+            now_ms: 1,
+            findings_root: next_major.then(|| root.path().to_path_buf()),
+            tree: &GitTree,
+            runs: CI.runs,
+        };
+
+        let said = run.disarm(&Target {
+            repo: "o/r",
+            number: 7,
+            head: None,
+        });
+
+        assert_eq!(said, want);
+    }
+
+    #[rstest::rstest]
+    #[case::stable(false, "merged PR #7", 2)]
+    #[case::next(true, "PR #7: feat has 1 undecided finding(s):", 1)]
+    fn a_merge_is_held_by_a_finding_of_its_head_branch(
+        #[case] next_major: bool,
+        #[case] want: &str,
+        #[case] calls: usize,
+    ) {
+        let root = tempfile::tempdir().unwrap();
+        let findings = root.path().join(".overbridge/findings");
+        std::fs::create_dir_all(&findings).unwrap();
+        std::fs::write(
+            findings.join("gone.jsonl"),
+            r#"{"kind":"finding","id":"a1","at":1,"ws":"gone","repo":"r","branch":"feat","file":"a.rs","line":3}"#,
+        )
+        .unwrap();
+        let reply = |stdout: &str| Reply {
+            code: 0,
+            stdout: stdout.to_owned(),
+            stderr: String::new(),
+        };
+        let script = Script {
+            replies: if next_major {
+                vec![reply(r#"{"headRefName":"feat"}"#)]
+            } else {
+                vec![reply(r#"{"squashMergeAllowed":true}"#), reply("")]
+            },
+            calls: RefCell::new(Vec::new()),
+        };
+        let run = Act {
+            gh: &script,
+            runs: CI.runs,
+            values: Values::new(&root.path().join(".overbridge")),
+            now_ms: 1,
+            findings_root: next_major.then(|| root.path().to_path_buf()),
+            tree: &GitTree,
+        };
+
+        let said = run.merge(&Target {
+            repo: "o/r",
+            number: 7,
+            head: None,
+        });
+
+        assert_eq!(said.lines().next(), Some(want));
+        assert_eq!(script.calls.into_inner().len(), calls);
     }
 
     #[test]
@@ -1157,7 +1408,7 @@ mod tests {
         let exit = run(
             &env,
             &script,
-            &crate::NoServer,
+            (&crate::NoServer, CI.runs),
             &["draft", "o/r#7"],
             &mut Io {
                 now_ms: 1,

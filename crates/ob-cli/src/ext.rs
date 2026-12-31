@@ -7,8 +7,8 @@ use std::path::{Path, PathBuf};
 
 use ob_config::load_root_layers;
 
+use crate::Git;
 use crate::env::{Env, absolute};
-use crate::git::Git;
 
 const REPO_EXT_DIR: &str = ".overbridge/ext";
 

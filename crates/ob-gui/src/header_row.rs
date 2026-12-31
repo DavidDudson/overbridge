@@ -74,6 +74,11 @@ pub(super) fn more(
         .into_any_element()
 }
 
+/// Whether a header's menu hangs over what is under it.
+pub(super) const fn menu_open(this: &Shell) -> bool {
+    this.header_row.open.is_some()
+}
+
 /// A second press on the button closes the menu its first one opened.
 fn click(
     this: &mut Shell,

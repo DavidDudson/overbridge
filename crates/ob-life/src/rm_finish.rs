@@ -24,7 +24,7 @@ use crate::rm_outcome::{Removal, ending_of};
 use crate::rm_recheck::{Kept, Subject, cleanable, created_ms, field_truthy, recorded_stage};
 use crate::rm_types::{RemoveError, failed, from_failure, orchestration_refusal};
 use crate::rm_unsaved::{Site, no_unsaved_work, refresh};
-use crate::state::update_state;
+use crate::state::{record_mut, update_state};
 use crate::up::headless;
 
 /// The cause a removal is credited to when its mark names none.
@@ -158,12 +158,7 @@ fn attempt(ctx: &mut Ctx<'_>, job: &Job<'_>) -> Result<(), RemoveError> {
 fn restore(ctx: &mut Ctx<'_>, ws: &str, error: &str) {
     let meta = ctx.env.meta();
     let kept = update_state(&meta, |state| {
-        let Some(found) = state
-            .get_mut("workspaces")
-            .and_then(Value::as_object_mut)
-            .and_then(|all| all.get_mut(ws))
-            .and_then(Value::as_object_mut)
-        else {
+        let Some(found) = record_mut(state, ws) else {
             return Ok(false);
         };
         let failures = found
@@ -215,12 +210,7 @@ fn restore(ctx: &mut Ctx<'_>, ws: &str, error: &str) {
 
     log(ctx, &hint);
     let noted = update_state(&meta, |state| {
-        if let Some(found) = state
-            .get_mut("workspaces")
-            .and_then(Value::as_object_mut)
-            .and_then(|all| all.get_mut(ws))
-            .and_then(Value::as_object_mut)
-        {
+        if let Some(found) = record_mut(state, ws) {
             found.insert(
                 "removeError".to_owned(),
                 Value::from(format!("{error} ({hint})")),

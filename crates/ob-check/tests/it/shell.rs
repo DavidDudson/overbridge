@@ -2,7 +2,7 @@
 
 use crate::support::Fixture;
 use ob_check::{run_fmt, run_shell};
-use ob_cli::Env;
+use ob_env::Env;
 use pretty_assertions::assert_eq;
 use rstest::rstest;
 

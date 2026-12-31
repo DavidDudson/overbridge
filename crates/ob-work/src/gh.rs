@@ -4,27 +4,20 @@
 //! Output is held until success, so a failure (usage, unreadable claim, GitHub unreachable) is only
 //! `overbridge: <message>` on stderr, exit 1.
 
-use std::path::Path;
 use std::sync::Mutex;
 
 use ob_cli::{Env, Git};
 use ob_gh::{
-    ClaimedPr, GhDeps, GhReply, GhRequest, gh_command, parse_reply, pr_diff_locally, read_locally,
+    ClaimedPr, GhDeps, GhFailure, GhReply, GhRequest, gh_command, parse_reply, pr_diff_locally,
+    read_locally,
 };
-use ob_ids::GithubRepo;
 use serde_json::Value;
 
 use crate::git::run as git_out;
 use crate::skill::refuse;
 use crate::{Exit, Io, Server};
 
-/// `owner/name` of the repo checked out in `dir`, from its `origin`.
-pub(crate) fn slug_of_dir(dir: &Path) -> Option<String> {
-    git_out(dir, &["remote", "get-url", "origin"])?
-        .parse::<GithubRepo>()
-        .ok()
-        .map(|repo| repo.to_string())
-}
+pub(crate) use ob_cmd::slug_of_dir;
 
 /// One repo claim: name, branch and PR.
 pub(crate) type Claim = (String, Option<String>, Option<u64>);
@@ -70,7 +63,7 @@ impl Deps<'_> {
 }
 
 impl GhDeps for Deps<'_> {
-    async fn ask(&self, req: &GhRequest) -> Result<GhReply, String> {
+    async fn ask(&self, req: &GhRequest) -> Result<GhReply, GhFailure> {
         let served = self
             .server
             .post("/gh/read", &req.to_body())
@@ -188,7 +181,7 @@ pub(crate) fn run(
     };
     let code = match runtime.block_on(gh_command(&words, &deps)) {
         Ok(code) => code,
-        Err(why) => return refuse(io, &why),
+        Err(why) => return refuse(io, &why.to_string()),
     };
     let text = |msg: &Mutex<String>| {
         msg.lock()

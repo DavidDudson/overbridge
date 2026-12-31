@@ -12,7 +12,7 @@ publish.workspace = true
 [dependencies]
 ob-spawn = { path = "../ob-spawn" }
 ob-argv = { path = "../ob-argv" }
-ob-cli = { path = "../ob-cli" }
+ob-env = { path = "../ob-env" }
 ob-config = { path = "../ob-config" }
 ob-fs = { path = "../ob-fs" }
 ob-guard = { path = "../ob-guard" }

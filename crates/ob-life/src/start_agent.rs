@@ -14,7 +14,7 @@ use crate::add::package_dir;
 use crate::failure::Failure;
 use crate::new::non_empty;
 use crate::opening::log;
-use crate::state::{agent_of, read_state_value};
+use crate::state::{agent_of, read_state_value, record_in};
 
 /// How long `claude plugin marketplace list` may run.
 const PROBE_LIMIT: Duration = Duration::from_mins(15);
@@ -103,11 +103,7 @@ fn choose_agent(
     item: Option<&ItemRef<'_>>,
 ) -> Result<(String, bool), Failure> {
     let state = read_state_value(ctx)?;
-    let existing = state
-        .as_ref()
-        .and_then(|root| root.get("workspaces"))
-        .and_then(|all| all.get(name))
-        .and_then(Value::as_object);
+    let existing = state.as_ref().and_then(|root| record_in(root, name));
 
     if let Some(record) = existing {
         return Ok((agent_of(record)?, true));

@@ -48,10 +48,13 @@ pub enum Row {
     Note {
         file: usize,
         note: usize,
+        /// 0 is the note's own row.
+        part: usize,
     },
     /// At the top, for a note no file of the diff takes; `None` heads them.
     Loose {
         note: Option<usize>,
+        part: usize,
     },
     Thread {
         file: Option<usize>,
@@ -117,7 +120,11 @@ pub struct ThreadSpot {
 pub struct Extras<'a> {
     pub shown: &'a [Shown],
     pub notes: &'a [Vec<usize>],
+    /// Each `(note, line)` puts a [`Row::Note`] under that new-file line, or under the header of a file without it.
+    pub under: &'a [Vec<(usize, usize)>],
     pub loose: &'a [usize],
+    /// By note index, the rows it takes after its own.
+    pub parts: &'a [usize],
     pub hidden: &'a [usize],
     pub why: &'a [usize],
     pub risks: &'a [Vec<(Option<usize>, usize)>],
@@ -149,7 +156,9 @@ impl Layout {
         let Extras {
             shown,
             notes,
+            under: below,
             loose,
+            parts,
             hidden,
             why,
             risks,
@@ -159,10 +168,16 @@ impl Layout {
         } = extras;
         let mut layout = Self::default();
         if !loose.is_empty() {
-            layout.rows.push(Row::Loose { note: None });
-            layout
-                .rows
-                .extend(loose.iter().map(|&note| Row::Loose { note: Some(note) }));
+            layout.rows.push(Row::Loose {
+                note: None,
+                part: 0,
+            });
+            layout.rows.extend(loose.iter().flat_map(|&note| {
+                note_parts(parts, note).map(move |part| Row::Loose {
+                    note: Some(note),
+                    part,
+                })
+            }));
         }
         for spot in loose_threads {
             layout.rows.extend(thread_rows(None, spot));
@@ -186,7 +201,7 @@ impl Layout {
             let under = notes.get(file).map_or(&[][..], Vec::as_slice);
             layout
                 .rows
-                .extend(under.iter().map(|&note| Row::Note { file, note }));
+                .extend(under.iter().flat_map(|&note| note_rows(file, note, parts)));
             let flagged = risks.get(file).map_or(&[][..], Vec::as_slice);
             let at = |hunk: Option<usize>| {
                 flagged
@@ -211,6 +226,9 @@ impl Layout {
             }
             if let Some(spots) = threads.get(file) {
                 place_threads(&mut layout.rows, top, (file, diff), spots);
+            }
+            if let Some(notes) = below.get(file) {
+                place_notes(&mut layout.rows, top, (file, diff), (notes, parts));
             }
         }
         if !hidden.is_empty() {
@@ -305,25 +323,65 @@ fn place_threads(
     (file, diff): (usize, &FileDiff),
     spots: &[ThreadSpot],
 ) {
+    let wanted: Vec<_> = spots.iter().map(|spot| (spot.line, spot.old)).collect();
+    place_under(rows, top, diff, &wanted, |at| {
+        spots
+            .get(at)
+            .into_iter()
+            .flat_map(move |spot| thread_rows(Some(file), spot))
+    });
+}
+
+fn place_notes(
+    rows: &mut Vec<Row>,
+    top: usize,
+    (file, diff): (usize, &FileDiff),
+    (notes, parts): (&[(usize, usize)], &[usize]),
+) {
+    let wanted: Vec<_> = notes.iter().map(|&(_, line)| (Some(line), false)).collect();
+    place_under(rows, top, diff, &wanted, |at| {
+        notes
+            .get(at)
+            .into_iter()
+            .flat_map(move |&(note, _)| note_rows(file, note, parts))
+    });
+}
+
+fn note_parts(parts: &[usize], note: usize) -> impl Iterator<Item = usize> {
+    0..=parts.get(note).copied().unwrap_or(0)
+}
+
+fn note_rows(file: usize, note: usize, parts: &[usize]) -> impl Iterator<Item = Row> {
+    note_parts(parts, note).map(move |part| Row::Note { file, note, part })
+}
+
+/// Puts the rows of each `(line, old)` of `wanted` under its row at or past `top`, or at `top` without one.
+fn place_under<Rows: IntoIterator<Item = Row>>(
+    rows: &mut Vec<Row>,
+    top: usize,
+    diff: &FileDiff,
+    wanted: &[(Option<usize>, bool)],
+    below: impl Fn(usize) -> Rows,
+) {
     let body = rows.split_off(top);
-    let placed: Vec<Option<usize>> = spots
+    let placed: Vec<Option<usize>> = wanted
         .iter()
-        .map(|spot| {
-            let line = spot.line?;
+        .map(|&(line, old)| {
+            let line = line?;
             body.iter()
-                .position(|row| holds(diff, row, line, spot.old))
+                .position(|row| holds(diff, row, line, old))
                 .or_else(|| {
                     body.iter()
-                        .position(|row| folded_over(diff, row, line, spot.old))
+                        .position(|row| folded_over(diff, row, line, old))
                 })
         })
         .collect();
     let under = |at: Option<usize>| {
-        spots
+        placed
             .iter()
-            .zip(&placed)
+            .enumerate()
             .filter(move |(_, have)| **have == at)
-            .flat_map(move |(spot, _)| thread_rows(Some(file), spot))
+            .flat_map(|(wanted, _)| below(wanted))
     };
     rows.extend(under(None));
     for (at, row) in body.into_iter().enumerate() {
@@ -517,7 +575,7 @@ diff --git a/b.rs b/b.rs
         match row {
             Row::File { file } => format!("F{file}"),
             Row::Note { note, .. } => format!("N{note}"),
-            Row::Loose { note } => note.map_or_else(|| "L".to_owned(), |num| format!("L{num}")),
+            Row::Loose { note, .. } => note.map_or_else(|| "L".to_owned(), |num| format!("L{num}")),
             Row::Thread { thread, part, .. } => format!("T{thread}.{part}"),
             Row::Hunk { id, folded } => {
                 format!("H{}.{}{}", id.file, id.hunk, if *folded { "!" } else { "" })
@@ -614,6 +672,25 @@ diff --git a/b.rs b/b.rs
         assert_eq!(tags(&layout)[..3], ["L", "L1", "F0"]);
         assert_eq!(tags(&layout)[12..16], ["F1", "N2", "N0", "H1.0"]);
         assert_eq!(layout.file_row(1), Some(12));
+    }
+
+    #[test]
+    fn a_note_of_several_rows_stays_whole_under_its_line_and_above_the_files() {
+        let layout = Layout::build_noted(
+            &files(),
+            Mode::Split,
+            &Folds::new(),
+            Extras {
+                under: &[vec![(0, 1)]],
+                loose: &[1],
+                parts: &[2, 1],
+                ..Extras::default()
+            },
+        );
+        assert_eq!(
+            tags(&layout)[..9],
+            ["L", "L1", "L1", "F0", "H0.0", "C0/1", "N0", "N0", "N0"]
+        );
     }
 
     #[test]

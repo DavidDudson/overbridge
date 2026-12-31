@@ -1,0 +1,7 @@
+description = "In a terminal, overbridge gh pr create refuses a branch with an undecided review finding, names it and says how to decide it."
+width = 1280
+height = 720
+video = "cli-findings-decided-47225a62.mp4"
+video_sha256 = "47225a620b6014d8102da00fa689ea2d623031bbf46fb7612d55449df8ec1b85"
+poster = "cli-findings-decided-a6eb7713.png"
+poster_sha256 = "a6eb7713541740a811b4afdb273dc18eeb06d901922ad0633c7a99b2a15a6b2b"

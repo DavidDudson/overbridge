@@ -17,11 +17,11 @@ paths:
 - Keep `WorkspaceName` and `RepoName` validation equal to the workspace-name rules the CLI has always used, and `BranchName` to the `git check-ref-format` rules.
 - Keep each `quantity!`/`id!` macro under 60 lines, with an expansion test on a fresh type.
 - Give every `FromStr`/`TryFrom` a `ob-testkit::laws` call (`fromstr_display_roundtrip`, `fromstr_table`, `tryfrom_table`) with literal accept and reject tables. Laws tests return `Result<(), LawViolation>` and use `?`.
-- Keep both crates core: each carries its `clippy.core.toml` copy.
+- Keep both crates in `[core]` of `arch/arch.toml`.
 
 - Resolve the workspaces root only through `ob_fs::resolve_root` or `find_root`, so every binary agrees and an empty `OVERBRIDGE_ROOT` is unset.
 - Write shared files only through `ob-fs`: no `fs::rename` outside it (`rg 'fs::rename\(' crates` finds only `ob-fs`). A crate that writes a shared file depends on `ob-fs`. Rewrite a file a person or another program also owns (`.claude.json`, the root `config.yml`) with `write_shared`, which keeps its mode and symlink, under a `StateLock`. Clear a stale lock only through `set_stale_aside`, never by removing it in place.
-- Each tool writes its own section of the outcome record (`ob_fs::outcome`) as its step finishes: best effort, redacted by the writer, within the module's bounds, and never copied into history, stats or perf. An absent section reads as not recorded.
+- Each tool writes its own section of the outcome record (`ob_fs::outcome`) as its step finishes: best effort, redacted by the writer, within the module's bounds, and never copied into history, stats or perf. An absent section reads as not recorded. `end.answers` holds question wording: keep it out of the list's search text too.
 - Keep `ob-fs` byte-compatible with the files an earlier release wrote, because old and new processes can write one file at once.
 - Lock: `create_new` on `<meta>/state.lock`, stale after 60 s by mtime, retried every 50 ms for 15 s. Inject the clock and sleep through `Pace` so tests never wait.
 - Name temp files `<path>.<n>.<pid>.tmp`: the reaper reads the last segment as the pid, and the counter keeps unlocked writers apart. Use `write_atomic_mode` for 0600 files so they are never wider. Use `move_path` for moves.

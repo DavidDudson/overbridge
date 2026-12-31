@@ -134,7 +134,7 @@ fn startup(ws: Option<&str>) -> Vec<ViewKey> {
     // The window's chords work before the @work tab is ever opened.
     keys.push(ViewKey::Bindings);
     match ws {
-        // a docked panel may be up from the saved layout
+        // a side of the saved layout may show one
         Some(ws) => keys.extend([
             ViewKey::Tasks(ws.to_owned()),
             ViewKey::Inbox(ws.to_owned()),
@@ -283,6 +283,8 @@ impl Worker {
                     && self.stale(ViewKey::Releases)
                     && self.stale(ViewKey::Settings)
                     && self.stale(ViewKey::Departures)
+                    && self.stale(ViewKey::Chat(String::new()))
+                    && self.stale(ViewKey::Feedback(String::new()))
                     && self.read_all()
                     && self.checks_stale(true)
                     && self.checks_stale(false)
@@ -309,8 +311,16 @@ impl Worker {
                             | ViewKey::FinishedSummary(_)
                             | ViewKey::ArmadaSummary(_)
                             | ViewKey::Artifacts(_)
+                            | ViewKey::Chat(_)
                     )
                 ) =>
+            {
+                ViewKey::from_changed(&name).is_none_or(|key| self.stale(key))
+            }
+            // a workspace's thread reads it; the list's thread watches no workspace, so it tells the shell
+            Update::Changed(name)
+                if self.ws.is_none()
+                    && matches!(ViewKey::from_changed(&name), Some(ViewKey::Feedback(_))) =>
             {
                 ViewKey::from_changed(&name).is_none_or(|key| self.stale(key))
             }
@@ -578,7 +588,7 @@ mod tests {
         };
 
         assert!(
-            ["perf", "stats"]
+            ["perf", "stats", "feedback:ws1"]
                 .into_iter()
                 .all(|name| worker.reread(Update::Changed(name.to_owned())))
         );
@@ -586,7 +596,10 @@ mod tests {
         assert_eq!(queued.try_iter().collect::<Vec<_>>(), []);
         let told: Vec<_> = std::iter::from_fn(|| arrived.try_recv().ok()).collect();
         assert!(
-            matches!(told.as_slice(), [Event::Stale(ViewKey::Stats)]),
+            matches!(
+                told.as_slice(),
+                [Event::Stale(ViewKey::Stats), Event::Stale(ViewKey::Feedback(ws))] if ws == "ws1"
+            ),
             "{told:?}"
         );
     }

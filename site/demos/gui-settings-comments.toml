@@ -1,0 +1,7 @@
+description = "The overbridge window on sample data: the Commenting page of Settings switches to Pre-merge proposal, then turns comments off for one repo."
+width = 1280
+height = 720
+video = "gui-settings-comments-2cf30003.mp4"
+video_sha256 = "2cf300037ed4f5805f3be5cb7176c8728b7de0bd1d677f608055c89cc34aaac0"
+poster = "gui-settings-comments-193b1781.png"
+poster_sha256 = "193b1781a62427aa0a8725d4295a01cc6e0e55804a8cfd173398fb6a7955f431"

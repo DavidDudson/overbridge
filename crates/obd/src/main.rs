@@ -211,7 +211,7 @@ async fn main() -> anyhow::Result<ExitCode> {
     ));
     install_lsp(&daemon.core(), &cfg);
     install_diffs(&daemon.core(), &cfg);
-    install_thread(&daemon.core(), &cfg);
+    install_gui_chat(&daemon.core(), &cfg);
     let gui_watch = {
         let core = daemon.core();
 
@@ -296,6 +296,7 @@ fn action_host(
     let runner = obd::action_run::command_runner(base.clone());
     let runner = obd::action_run::with_ship_requests(meta.clone(), runner);
     let runner = obd::action_run::with_inbox_retries(meta.clone(), runner);
+    let runner = obd::action_run::with_finding_decisions(meta.clone(), runner);
     let runner = obd::action_run::with_binding_runs(root.to_path_buf(), base, runner);
     let stopper = obd::session_run::agent_stopper(std::sync::Arc::clone(core));
     let runner = obd::action_run::with_agent_stops(stopper, runner);
@@ -319,6 +320,31 @@ fn install_diffs(core: &std::sync::Arc<obd::handler::Core>, cfg: &Config) {
     core.set_diffs(handle);
 }
 
+fn install_gui_chat(core: &std::sync::Arc<obd::handler::Core>, cfg: &Config) {
+    install_thread(core, cfg);
+    install_chat(core, cfg);
+}
+
+/// Answer `/chat/*`, only while `gui-chat.sessions`.
+fn install_chat(core: &std::sync::Arc<obd::handler::Core>, cfg: &Config) {
+    if !obd::chat_route::enabled(&cfg.root) {
+        return;
+    }
+    let path = obd::files::meta_dir(&cfg.root).join(ob_action::HUMAN_TOKEN_FILE);
+    if let Err(error) = obd::action_run::ensure_token(&path) {
+        tracing::warn!(error = %error, "no human token, so no chat sessions");
+        return;
+    }
+    let events = std::sync::Arc::clone(core);
+    core.set_chat(obd::chat_route::host(
+        &cfg.root,
+        obd::action_run::token_verifier(path),
+        std::sync::Arc::new(move |key: &str| {
+            events.events().publish(key);
+        }),
+    ));
+}
+
 fn install_thread(core: &std::sync::Arc<obd::handler::Core>, cfg: &Config) {
     if !obd::thread_run::enabled(&cfg.root) {
         return;
@@ -336,7 +362,10 @@ fn install_lsp(core: &std::sync::Arc<obd::handler::Core>, cfg: &Config) {
     let Ok(layers) = ob_config::load_root_layers(&cfg.root.join("config.yml")) else {
         return;
     };
-    let section = match ob_lsp::config::LspSection::from_config(layers.to_json()) {
+    let section = match ob_lsp::config::LspSection::from_config(
+        layers.to_json(),
+        obd::providers::PROVIDERS,
+    ) {
         Ok(section) if section.enabled => section,
         Ok(_) => return,
         Err(error) => {

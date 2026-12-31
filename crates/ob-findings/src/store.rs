@@ -1,6 +1,6 @@
 //! The durable store of findings: one JSON line per record in `<meta>/findings/<ws>.jsonl` (0600).
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs::DirBuilder;
 use std::os::unix::fs::DirBuilderExt as _;
 use std::path::{Path, PathBuf};
@@ -15,7 +15,7 @@ use crate::record::Finding;
 const KINDS: [&str; 4] = ["finding", "disposition", "finding-link", "finding-triage"];
 
 /// Every UTF-16 unit outside `[\w@.-]` becomes `_`.
-fn safe(ws: &str) -> String {
+pub(crate) fn safe(ws: &str) -> String {
     ws.chars()
         .map(|ch| {
             if ch.is_ascii_alphanumeric() || matches!(ch, '_' | '@' | '.' | '-') {
@@ -84,6 +84,14 @@ impl Store {
 
     /// Files in name order: the folder listing order is undefined.
     pub(crate) fn read_all(&self) -> Vec<Object> {
+        self.workspaces()
+            .iter()
+            .flat_map(|stem| self.read(stem))
+            .collect()
+    }
+
+    /// Every workspace with a file, in name order.
+    pub(crate) fn workspaces(&self) -> Vec<String> {
         let Ok(entries) = std::fs::read_dir(&self.dir) else {
             return Vec::new();
         };
@@ -94,8 +102,7 @@ impl Store {
             .collect();
 
         stems.sort();
-
-        stems.iter().flat_map(|stem| self.read(stem)).collect()
+        stems
     }
 
     /// What a disposition or link may name.
@@ -115,6 +122,44 @@ impl Store {
         }
 
         names
+    }
+
+    /// The ids and threads whose newest decision is the user's.
+    pub(crate) fn user_decided(&self, ws: &str) -> BTreeSet<String> {
+        let mut records = self.records(ws);
+        records.sort_by_key(|record| record.get("at").and_then(Value::as_u64));
+        let newest: BTreeMap<&str, bool> = records
+            .iter()
+            .filter(|record| text(record, "kind") == Some("disposition"))
+            .filter_map(|record| Some((text(record, "id")?, text(record, "by") == Some("user"))))
+            .collect();
+        let threads = records
+            .iter()
+            .filter(|record| text(record, "kind") == Some("finding"))
+            .filter_map(|record| {
+                let pair = [text(record, "id")?, text(record, "thread")?];
+
+                pair.iter()
+                    .any(|name| newest.get(name) == Some(&true))
+                    .then_some(pair)
+            })
+            .flatten();
+
+        newest
+            .iter()
+            .filter_map(|(id, user)| user.then_some(*id))
+            .chain(threads)
+            .map(str::to_owned)
+            .collect()
+    }
+
+    /// The repo, branch and PR of the finding `id` names, by its id or thread.
+    pub(crate) fn placement(&self, ws: &str, id: &str) -> Option<[Option<Value>; 3]> {
+        self.records(ws)
+            .into_iter()
+            .filter(|record| text(record, "kind") == Some("finding"))
+            .find(|record| text(record, "id") == Some(id) || text(record, "thread") == Some(id))
+            .map(|record| ["repo", "branch", "pr"].map(|key| record.get(key).cloned()))
     }
 
     /// One write; a new folder is made private (0700). Nothing to append makes no file.

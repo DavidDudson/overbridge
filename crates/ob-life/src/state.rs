@@ -6,12 +6,38 @@ use serde_json::{Value, json};
 
 use ob_fs::{FsError, LockError, LockPolicy, SystemPace, UpdateError, update_json};
 use ob_proto::state::{Standing, record_standing};
+use ob_proto::state_view::Workspaces;
 
 use crate::Ctx;
 use crate::failure::Failure;
 
 use ob_launch::describe;
 pub(crate) use ob_launch::{Record, agent_of, js_key_order, repo_names, workspaces_of};
+
+/// The workspaces of `state`; none when it has no such mapping.
+pub(crate) fn workspaces_in(state: &Value) -> Option<Workspaces<'_>> {
+    Workspaces::of(state).ok()
+}
+
+/// The record of workspace `name` in `state`; none when there is no such mapping.
+pub(crate) fn record_in<'state>(state: &'state Value, name: &str) -> Option<&'state Record> {
+    workspaces_in(state)?
+        .find(name)
+        .map(ob_proto::state_view::Record::fields)
+}
+
+/// The workspaces of `state`, to change.
+pub(crate) fn workspaces_mut(state: &mut Value) -> Option<&mut Record> {
+    state.get_mut("workspaces")?.as_object_mut()
+}
+
+/// The record of workspace `name`, to change.
+pub(crate) fn record_mut<'state>(
+    state: &'state mut Value,
+    name: &str,
+) -> Option<&'state mut Record> {
+    workspaces_mut(state)?.get_mut(name)?.as_object_mut()
+}
 
 /// The workspace to act on: `--ws`, else the bound one; it must be in `state.json`.
 pub(crate) fn require_ws(ctx: &Ctx<'_>, explicit: Option<&str>) -> Result<String, Failure> {
@@ -58,9 +84,7 @@ pub(crate) fn workspace<'state>(
     name: &str,
 ) -> Result<&'state mut Record, Failure> {
     workspaces_of(state)?;
-    let found = state
-        .get_mut("workspaces")
-        .and_then(Value::as_object_mut)
+    let found = workspaces_mut(state)
         .and_then(|all| all.get_mut(name))
         .ok_or_else(|| Failure::say(format!("no workspace '{name}'")))?;
     let shown = describe(Some(found));

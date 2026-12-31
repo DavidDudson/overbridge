@@ -139,5 +139,36 @@
   "slugs": {
     "overbridge": "acme/app"
   },
-  "now": 10000
+  "now": 10000,
+  "cost": {
+    "total": {
+      "ciUsd": 0.412,
+      "tokenUsd": 3.18,
+      "usd": 3.592,
+      "ciMs": 600000,
+      "agentMs": 3720000,
+      "ms": 4320000,
+      "costPartial": false,
+      "timePartial": false,
+      "ciUnpriced": false,
+      "tokenUnpriced": false
+    },
+    "rows": [
+      {
+        "ws": "gh-app-1",
+        "cost": {
+          "ciUsd": 0.412,
+          "tokenUsd": 3.18,
+          "usd": 3.592,
+          "ciMs": 600000,
+          "agentMs": 3720000,
+          "ms": 4320000,
+          "costPartial": false,
+          "timePartial": false,
+          "ciUnpriced": false,
+          "tokenUnpriced": false
+        }
+      }
+    ]
+  }
 }

@@ -14,6 +14,7 @@ ob-fs = { path = "../ob-fs" }
 ob-ids = { path = "../ob-ids" }
 ob-meter = { path = "../ob-meter" }
 ob-section = { path = "../ob-section" }
+ob-gitrun = { path = "../ob-gitrun" }
 ob-spawn = { path = "../ob-spawn" }
 regress.workspace = true
 schemars.workspace = true

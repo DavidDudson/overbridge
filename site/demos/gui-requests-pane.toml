@@ -1,0 +1,7 @@
+description = "The overbridge window on sample data. The Requests pane opens beside the agent with its pending request, which is approved after a confirmation."
+width = 1280
+height = 720
+video = "gui-requests-pane-d22f176c.mp4"
+video_sha256 = "d22f176cba5ec529651650f4be69cd82ce70817910ecdccdfc0f5307cc511b1c"
+poster = "gui-requests-pane-e9fba102.png"
+poster_sha256 = "e9fba10205b0b89c9b806de50154de9e9ef7e1e03e39ba714d77de3e24042a9f"

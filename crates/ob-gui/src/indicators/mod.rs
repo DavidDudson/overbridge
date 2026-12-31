@@ -374,6 +374,7 @@ fn feedback_body(feedback: &Feedback) -> Body {
 
     listed(
         vec![
+            ("Needs you", run(FeedbackState::NeedsHuman, Mark::Stuck)),
             ("Open", run(FeedbackState::Open, Mark::Open)),
             ("Skipped", run(FeedbackState::Skipped, Mark::Blocked)),
             ("Fixed", run(FeedbackState::Fixed, Mark::Done)),

@@ -38,7 +38,7 @@ use crate::rm_begin::{Begin, BeginIo, begin_removal, worker_spawner};
 use crate::rm_cache::{Record as SharedTop, claimed_cache, has_merged, held_top};
 use crate::rm_types::RemoveError;
 use crate::rm_unsaved::{Site, no_unsaved_work, read_again};
-use crate::state::{read_state_value, update_state, workspaces_of};
+use crate::state::{read_state_value, record_mut, update_state, workspaces_of};
 
 type Record = Map<String, Value>;
 
@@ -215,11 +215,7 @@ fn apply_blocks(ctx: &mut Ctx<'_>, state: &State, verdicts: &BTreeMap<String, Ve
         .collect();
     let written = update_state(&ctx.env.meta(), |root| {
         for (ws, blocked) in &changed {
-            let Some(record) = root
-                .get_mut("workspaces")
-                .and_then(|all| all.get_mut(ws))
-                .and_then(Value::as_object_mut)
-            else {
+            let Some(record) = record_mut(root, ws) else {
                 continue;
             };
 
@@ -306,11 +302,7 @@ fn apply_marks(
         .collect();
     let written = update_state(&ctx.env.meta(), |root| {
         for (ws, mark) in &changed {
-            let Some(record) = root
-                .get_mut("workspaces")
-                .and_then(|all| all.get_mut(ws))
-                .and_then(Value::as_object_mut)
-            else {
+            let Some(record) = record_mut(root, ws) else {
                 continue;
             };
 
@@ -399,11 +391,7 @@ fn settle_check_waits(
     }
     let written = update_state(&ctx.env.meta(), |root| {
         for ws in &kept {
-            if let Some(record) = root
-                .get_mut("workspaces")
-                .and_then(|all| all.get_mut(ws.as_str()))
-                .and_then(Value::as_object_mut)
-            {
+            if let Some(record) = record_mut(root, ws.as_str()) {
                 record.shift_remove("markedForRemoval");
             }
         }
@@ -420,9 +408,7 @@ fn settle_check_waits(
 fn mark_gone(ctx: &mut Ctx<'_>, ws: &str, why: &str) {
     let at = ob_time::iso_text(ctx.now_ms);
     let written = update_state(&ctx.env.meta(), |root| {
-        if let Some(blocked) = root
-            .get_mut("workspaces")
-            .and_then(|all| all.get_mut(ws))
+        if let Some(blocked) = record_mut(root, ws)
             .and_then(|record| record.get_mut("iceboxed"))
             .and_then(|frozen| frozen.get_mut("blocked"))
             .and_then(Value::as_object_mut)

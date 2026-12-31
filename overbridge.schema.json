@@ -56,16 +56,18 @@
         "sync": {
           "type": "object",
           "additionalProperties": false,
-          "description": "GitHub only: what overbridge writes to the tracker for the items workspaces claim. Off unless set.",
+          "description": "What overbridge writes to the tracker for the items workspaces claim. Off unless set. See the README for what Jira needs.",
           "properties": {
-            "assign": { "type": "boolean", "description": "Assign a claimed open issue to you." },
+            "assign": { "type": "boolean", "description": "Assign a claimed open item to you when nobody holds it (GitHub: add you)." },
+            "fields": { "type": "object", "description": "Jira only: field id to the value a blank field takes on a claimed or filed ticket. active-sprint names the board's active sprint." },
+            "labels": { "type": "array", "items": { "type": "string" }, "description": "Jira only: labels added to a claimed or filed ticket. None is removed." },
+            "estimate-field": { "type": "string", "description": "Jira only: the field id scope-item writes its estimate to, when blank." },
             "status": {
               "type": "object",
               "additionalProperties": false,
-              "required": ["project"],
-              "description": "The Projects board whose Status follows the workspace. A stage with no option named is not written.",
+              "description": "The status that follows the workspace: the option of a GitHub Projects board, or a Jira status name. A stage with none named is not written.",
               "properties": {
-                "project": { "type": "string", "description": "The board, <owner>/<number>." },
+                "project": { "type": "string", "description": "GitHub only, required there: the board, <owner>/<number>. A block that names one is ignored for Jira." },
                 "todo": { "type": "string", "description": "Released with no PR." },
                 "in-progress": { "type": "string", "description": "Claimed, with no PR or only draft PRs." },
                 "in-review": { "type": "string", "description": "A PR is ready for review." },
@@ -195,6 +197,15 @@
           "dependentRequired": { "key": ["env"] }
         }
       ]
+    },
+    "providers": {
+      "description": "Switches providers (languages, build tools, reviewers, CI, trackers) on or off by name. Unlisted ones are detected from the repo's files, origin and config; `overbridge providers ls` shows the result and why. The root config (under defaults, owners or repos) wins over a repo file, a declared project-management.name decides the tracker over both, and a repo file cannot disable a review, CI or ticket provider.",
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": { "enabled": { "type": "boolean" } }
+      }
     },
     "loop": {
       "description": "Settings for the `loop-item` skill. Every key is optional.",

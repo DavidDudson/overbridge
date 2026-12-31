@@ -3,9 +3,13 @@ paths:
   - "crates/ob-state/**"
   - "crates/ob-view/**"
   - "crates/ob-task/**"
+  - "crates/ob-proto/src/state_view.rs"
+  - "crates/ob-life/src/state.rs"
 ---
 
-- Keep `ob-state` at layer 2: `serde`, `schemars` and `ob-section` only.
+- Read workspaces and claims from `state.json` through `ob_proto::state_view`, not by walking the JSON keys. Report a `StateError`; never turn one into a default.
+
+- Keep `ob-state` at layer 3: `serde`, `schemars` and `ob-section` only.
 - `step(state, event, at)` is pure: reject an illegal event with `Illegal` and never mutate the input.
 - A new state is a row in `registry.rs` plus an item in `card.rs`.
 - A `state:` config row whose key names no registry row is refused. The section is read only from the root `config.yml`.
@@ -35,3 +39,4 @@ paths:
 - Write transition tests as tables with literal expectations; add replay tests from recorded history.
 - Keep a review comment's outcome only on its triage task (`Task.comments`). A fix task is met with `--commit`; a declined comment keeps its reason.
 - Change a task list only through `ob_task` under the state lock (`ob_inbox::change_tasks`). Ask for a task from an event through `ob_inbox`, keyed by a `source` that repeats for the same problem.
+- Keep `Task.automated` true on a task an inbox message opened, unless the person sent it.

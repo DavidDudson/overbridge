@@ -7,6 +7,7 @@ use std::time::{Duration, Instant};
 
 use hyper::Method;
 use hyper::header::HeaderMap;
+use ob_gh::GhClient;
 use serde_json::{Value, json};
 use tokio::sync::Notify;
 
@@ -68,6 +69,7 @@ pub struct Core {
     actions: OnceLock<ActionHandle>,
     diffs: OnceLock<DiffHandle>,
     gh: OnceLock<GhHandle>,
+    rest: OnceLock<GhClient>,
     context: OnceLock<ContextHandle>,
     pr_diff: OnceLock<PrDiffHandle>,
     batch: OnceLock<BatchHandle>,
@@ -92,6 +94,8 @@ pub struct Core {
     sessions: OnceLock<SessionHandle>,
     /// Set when `lsp.enabled`.
     lsp: OnceLock<LspHandle>,
+    /// Set when `gui-chat.sessions`.
+    chat: OnceLock<crate::chat_route::Host>,
     /// An upgrade that deletes this executable leaves a daemon no client can trust to start work.
     worker_file: Option<PathBuf>,
     started: Instant,
@@ -134,6 +138,7 @@ impl Core {
             actions: OnceLock::new(),
             diffs: OnceLock::new(),
             gh: OnceLock::new(),
+            rest: OnceLock::new(),
             context: OnceLock::new(),
             pr_diff: OnceLock::new(),
             batch: OnceLock::new(),
@@ -156,6 +161,7 @@ impl Core {
             wake: OnceLock::new(),
             sessions: OnceLock::new(),
             lsp: OnceLock::new(),
+            chat: OnceLock::new(),
             worker_file: None,
             started,
             last_request: std::sync::Mutex::new(started),
@@ -198,6 +204,15 @@ impl Core {
     /// Answer `/gh/read` and `/gh/invalidate` in obd; the first handle set stays.
     pub fn set_gh(&self, handle: GhHandle) {
         let _first = self.gh.set(handle).is_ok();
+    }
+
+    /// The client the watch reads GitHub's REST API through; the first one set stays.
+    pub(crate) fn set_rest(&self, client: GhClient) {
+        let _first = self.rest.set(client).is_ok();
+    }
+
+    pub(crate) fn rest(&self) -> Option<&GhClient> {
+        self.rest.get()
     }
 
     /// Answer `GET /pr-context` in obd; the first handle set stays.
@@ -386,6 +401,16 @@ impl Core {
         self.lsp.get()
     }
 
+    /// Drive message-stream sessions in obd; the first host set stays.
+    pub fn set_chat(&self, host: crate::chat_route::Host) {
+        let _first = self.chat.set(host).is_ok();
+    }
+
+    #[must_use]
+    pub fn chat(&self) -> Option<&crate::chat_route::Host> {
+        self.chat.get()
+    }
+
     #[must_use]
     pub fn sessions(&self) -> Option<&SessionHandle> {
         self.sessions.get()
@@ -512,7 +537,7 @@ pub enum Route {
     Silence,
     /// `POST /v1/action`, a mutation a frontend forwards.
     Action,
-    /// `GET /view/diff/<ws>` and `/view/local/<ws>`, the worktree reads.
+    /// `GET /view/diff/<ws>`, `/view/local/<ws>` and `/view/providers/<ws>/<repo>`, the worktree reads.
     DiffView,
     /// `POST /gh/read`, through the item store.
     GhRead,
@@ -554,6 +579,8 @@ pub enum Route {
     Session(Call),
     /// `/lsp/*`, the language server host.
     Lsp(lsp_route::Call),
+    /// `/chat/<ws>/*` and `/view/chat/<ws>`, the message-stream sessions.
+    Chat(crate::chat_route::Call),
     /// Everything else goes to the TS server.
     Proxy,
 }
@@ -620,6 +647,16 @@ fn agent_route(core: &Core, method: &Method, path: &str) -> Option<Route> {
     .then_some(Route::AgentEnsure)
 }
 
+/// Ahead of the views, which would answer `/view/chat/<ws>` themselves.
+fn chat_route(core: &Core, method: &Method, path: &str) -> Option<Route> {
+    (core.chat().is_some() && crate::chat_route::is_route(path)).then(|| {
+        crate::chat_route::parse(method, path).map_or_else(
+            || Route::Reply(Reply::json(404, &json!({ "error": "not found" }))),
+            Route::Chat,
+        )
+    })
+}
+
 fn read_route(core: &Core, method: &Method, path: &str) -> Option<Route> {
     match (method, path) {
         (&Method::GET, PR_CONTEXT) if core.context().is_some() => Some(Route::PrContext),
@@ -678,6 +715,7 @@ fn reads_worktrees(path: &str) -> bool {
         || crate::diff_panel_run::panel_of(path).is_some()
         || local_of(path).is_some()
         || menu_of(path).is_some()
+        || crate::providers_run::providers_of(path).is_some()
         || path == crate::thread_run::PATH
 }
 
@@ -703,6 +741,7 @@ pub fn route(core: &Core, method: &Method, path: &str, headers: &HeaderMap, now:
 
     if let Some(found) = gh_route(core, method, path)
         .or_else(|| agent_route(core, method, path))
+        .or_else(|| chat_route(core, method, path))
         .or_else(|| read_route(core, method, path))
         .or_else(|| watch_hint_route(core, method, path))
     {
@@ -839,6 +878,46 @@ mod tests {
         #[case] want: Route,
     ) {
         assert_eq!(go(&core("v1", None, upstream), &method, path, &[]), want);
+    }
+
+    #[test]
+    fn chat_routes_exist_only_once_the_chat_host_is_set() {
+        let item = core("v1", None, false);
+        let read = Route::Chat(crate::chat_route::Call {
+            ws: "w1".to_owned(),
+            verb: crate::chat_route::Verb::Read,
+        });
+        let unrouted = go(&item, &Method::GET, "/view/chat/w1", &[]);
+        assert_ne!(unrouted, read);
+
+        let dir = tempfile::tempdir().unwrap();
+        item.set_chat(crate::chat_route::host(
+            dir.path(),
+            Arc::new(|_token| false),
+            Arc::new(|_key| {}),
+        ));
+
+        assert_eq!(go(&item, &Method::GET, "/view/chat/w1", &[]), read);
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_persons_agent_stop_ends_the_chat_session() {
+        use crate::chat_run::tests::{GUARDED, fake};
+
+        let item = Arc::new(core("v1", None, false));
+        let chat = fake(GUARDED);
+        item.set_chat(crate::chat_route::Host {
+            chat: chat.clone(),
+            drivers: crate::chat_route::Drivers::default(),
+            root: PathBuf::from("."),
+            human: Arc::new(|_token| false),
+        });
+        chat.start("w1", false).await.unwrap();
+        let stopper = crate::session_run::agent_stopper(item);
+
+        let _sessionless = tokio::task::spawn_blocking(move || stopper("w1")).await;
+
+        assert!(!chat.running("w1"));
     }
 
     #[test]

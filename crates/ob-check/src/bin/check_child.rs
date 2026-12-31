@@ -5,7 +5,7 @@ use std::io::Write as _;
 use std::process::ExitCode;
 
 use ob_check::{Exit, Sources, run};
-use ob_cli::Env;
+use ob_env::Env;
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -19,6 +19,7 @@ fn main() -> ExitCode {
         &env,
         &args,
         Sources {
+            providers: ob_provider::Registry::new(&[]),
             vars: &lookup,
             worklist: || None,
         },

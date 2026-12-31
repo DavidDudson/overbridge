@@ -14,6 +14,7 @@ pub(crate) fn armada(mode: Mode, items: &[(&str, &[&str])]) -> Armada {
         priority: None,
         created_at: None,
         closed_at: None,
+        workspaces: std::collections::BTreeSet::new(),
         items: items
             .iter()
             .map(|(id, after)| Item {

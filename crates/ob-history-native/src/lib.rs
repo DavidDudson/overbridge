@@ -10,12 +10,14 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use ob_gitrun::Git;
 use serde::Deserialize;
 use serde_json::Value;
 
+use ob_history::ci_prices::RunnerRates;
+use ob_history::cost_total::Pricing;
 use ob_history::deps::{Claim, Deps, Zone};
 use ob_history::ordered::Ordered;
 pub use ob_history::perf::Parts;
@@ -66,6 +68,10 @@ pub(crate) fn parse(argv: &[String]) -> Option<Options> {
             "--tool" => opts.tool = Some(words.next()?.to_owned()),
             "--slower-than" => opts.slower_than = Some(words.next()?.to_owned()),
             "--larger-than" => opts.larger_than = Some(words.next()?.to_owned()),
+            "--group" => opts.group = Some(words.next()?.to_owned()),
+            "--workflow" => opts.workflow = Some(words.next()?.to_owned()),
+            "--job" => opts.job = Some(words.next()?.to_owned()),
+            "--armada" => opts.armada = Some(words.next()?.to_owned()),
             "--hours" => {
                 let hours = words.next()?.trim().parse::<f64>().ok()?;
                 if !(hours > 0.0 && hours.is_finite()) {
@@ -98,18 +104,17 @@ struct Settings {
     working_hours: Option<Value>,
     idle_days: f64,
     work_types: ob_history::work_type::Labels,
+    runner_rates: RunnerRates,
 }
 
 fn settings(root: &Path) -> Settings {
     let layers = ob_config::load_root_layers(&root.join(ob_config::ROOT_CONFIG_FILE)).ok();
     let json = layers.as_ref().map(ob_config::RootLayers::to_json);
-    let prices = json
-        .and_then(|job| job.get("prices"))
-        .filter(|text| text.as_object().is_some_and(|found| !found.is_empty()))
-        .and_then(|text| serde_json::from_value(text.clone()).ok());
+    let pricing = json.map_or_default(Pricing::of);
 
     Settings {
-        prices,
+        runner_rates: pricing.runner_rates,
+        prices: pricing.prices,
         work_types: json
             .and_then(|job| job.get("perf")?.get("workTypes").cloned())
             .and_then(|types| serde_json::from_value(types).ok())
@@ -377,6 +382,7 @@ fn fold_held(
         idle_days: settings.idle_days,
         claims: claims(meta).unwrap_or_default(),
         work_types: settings.work_types,
+        runner_rates: settings.runner_rates,
         listed: listed(meta),
         zone: Some(Zone(std::env::var("TZ").ok())),
     };
@@ -475,14 +481,13 @@ fn remote_slug(dir: &Path) -> Option<String> {
     if !dir.is_dir() {
         return None;
     }
-    let mut command = Command::new("git");
-    command
-        .arg("-C")
-        .arg(dir)
-        .args(["remote", "get-url", "origin"]);
-    let out = ob_spawn::capture(&mut command, GIT_LIMIT).ok()?;
+    let out = Git::at(dir)
+        .args(["remote", "get-url", "origin"])
+        .run(GIT_LIMIT)
+        .ok()?
+        .trimmed();
 
-    out.success.then(|| {
+    out.ok.then(|| {
         out.stdout
             .parse::<ob_ids::GithubRepo>()
             .ok()
@@ -641,6 +646,7 @@ fn answer(
         idle_days: settings.idle_days,
         claims,
         work_types: settings.work_types.clone(),
+        runner_rates: settings.runner_rates.clone(),
         listed: listed(meta),
         zone: None,
     };
@@ -811,6 +817,112 @@ mod tests {
                 ),
             ]
         );
+    }
+
+    #[test]
+    fn by_ci_prices_the_recorded_jobs_with_the_configured_rates() {
+        let dir = tempfile::tempdir().unwrap();
+        let meta = dir.path().join(".overbridge");
+        std::fs::create_dir_all(&meta).unwrap();
+        std::fs::write(
+            dir.path().join("config.yml"),
+            "runner-rates:\n  big-box:\n    usd-per-minute: 0.5\n    vcpus: 16\n",
+        )
+        .unwrap();
+        let job = ob_job::ci::Job {
+            repo: "app".to_owned(),
+            slug: "o/app".to_owned(),
+            ws: "a".to_owned(),
+            pr: None,
+            branch: "1-x".to_owned(),
+            run: 9,
+            job: 1,
+            workflow: "CI".to_owned(),
+            name: "test".to_owned(),
+            labels: vec!["big-box".to_owned()],
+            attempt: 1,
+            started_ms: Some(0),
+            ended_ms: Some(120_000),
+            result: "success".to_owned(),
+            private: Some(true),
+        };
+        ob_job::ci::append(&meta, vec![job], ob_job::ci::CI_JOBS_MAX_BYTES).unwrap();
+        let probe = Probe {
+            offset: &|| Some(0.0),
+            slug: &|_| None,
+            tops: &|_| None,
+        };
+
+        let served = serve_ran(
+            &words("history --by ci --group job --workflow CI --job test --json"),
+            &meta,
+            &store::Files(&meta),
+            1_000.0,
+            &probe,
+        );
+        let got: Value = serde_json::from_str(&served.out).unwrap();
+
+        assert_eq!(
+            got["rows"],
+            serde_json::json!([{"key": "CI / test", "runs": 1, "jobs": 1, "billedMinutes": 2,
+                "vcpuMinutes": 32, "usd": 1, "notPriced": 0}])
+        );
+    }
+
+    #[rstest::rstest]
+    #[case::whole(false)]
+    #[case::cut(true)]
+    fn by_cost_marks_a_total_whose_history_was_cut(#[case] cut: bool) {
+        let dir = tempfile::tempdir().unwrap();
+        let meta = dir.path().join(".overbridge");
+        let history = meta.join("history");
+        std::fs::create_dir_all(&history).unwrap();
+        let file = history.join("w1.jsonl");
+        std::fs::write(
+            &file,
+            "{\"kind\":\"claude\",\"event\":\"UserPromptSubmit\",\"at\":100}\n\
+             {\"kind\":\"claude\",\"event\":\"UserPromptSubmit\",\"at\":200}\n\
+             {\"kind\":\"claude\",\"event\":\"Stop\",\"at\":300}\n",
+        )
+        .unwrap();
+        if cut {
+            ob_fs::cut_to_newest_half(&file).unwrap();
+        }
+        let job = ob_job::ci::Job {
+            repo: "app".to_owned(),
+            slug: "o/app".to_owned(),
+            ws: "w1".to_owned(),
+            pr: None,
+            branch: "1-x".to_owned(),
+            run: 1,
+            job: 1,
+            workflow: "CI".to_owned(),
+            name: "test".to_owned(),
+            labels: vec!["ubuntu-latest".to_owned()],
+            attempt: 1,
+            started_ms: Some(100),
+            ended_ms: Some(200),
+            result: "success".to_owned(),
+            private: None,
+        };
+        ob_job::ci::append(&meta, vec![job], ob_job::ci::CI_JOBS_MAX_BYTES).unwrap();
+        let probe = Probe {
+            offset: &|| Some(0.0),
+            slug: &|_| None,
+            tops: &|_| None,
+        };
+
+        let served = serve_ran(
+            &words("history --by cost --json"),
+            &meta,
+            &store::Files(&meta),
+            1_000.0,
+            &probe,
+        );
+        let got: Value = serde_json::from_str(&served.out).unwrap();
+
+        // no tokens were recorded, so the cost is partial either way: only the time side tells a cut from a gap
+        assert_eq!(got["total"]["time"]["partial"], cut);
     }
 
     #[test]

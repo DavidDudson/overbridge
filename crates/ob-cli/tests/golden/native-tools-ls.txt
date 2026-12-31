@@ -84,6 +84,7 @@ mcp__overbridge__item_reopen [workspace]        overbridge item reopen
 mcp__overbridge__config_get [any]               overbridge config get
 mcp__overbridge__config_show [any]              overbridge config show
 mcp__overbridge__config_check [any]             overbridge config check
+mcp__overbridge__providers_ls [any]             overbridge providers ls
 mcp__overbridge__review_plan [workspace]        overbridge review plan
 mcp__overbridge__review_aggregate [workspace]   overbridge review aggregate
 mcp__overbridge__review_status [workspace]      overbridge review status
@@ -120,6 +121,7 @@ mcp__overbridge__history [any]                  overbridge history
 mcp__overbridge__logs_ls [any]                  overbridge logs ls
 mcp__overbridge__inbox_read [workspace]         overbridge inbox read
 mcp__overbridge__inbox_push [workspace]         overbridge inbox push
+mcp__overbridge__inbox_ack [workspace]          overbridge inbox ack
 mcp__overbridge__inbox_ls [workspace]           overbridge inbox ls
 mcp__overbridge__inbox_wait [workspace]         overbridge inbox wait
 mcp__overbridge__logs_tail [any]                overbridge logs tail
@@ -137,6 +139,7 @@ mcp__overbridge__gh_diff [any]                  overbridge gh diff
 mcp__overbridge__gh_pr_create [workspace]       overbridge gh pr create
 mcp__overbridge__gh_pr_edit [workspace]         overbridge gh pr edit
 mcp__overbridge__gh_pr_ready [workspace]        overbridge gh pr ready
+mcp__overbridge__gh_stack_submit [workspace]    overbridge gh stack submit
 mcp__overbridge__gh_pr_merge [workspace]        overbridge gh pr merge
 mcp__overbridge__lsp_status [workspace]         overbridge lsp status
 mcp__overbridge__lsp_enable [workspace]         overbridge lsp enable

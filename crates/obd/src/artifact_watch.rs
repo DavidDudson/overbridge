@@ -60,7 +60,7 @@ pub(crate) fn plan(read: Vec<(String, PathBuf)>, exists: &dyn Fn(&Path) -> bool)
 
 /// The folders to watch under `root` now.
 pub(crate) fn folders(root: &Path) -> Folders {
-    plan(ob_work::artifact_folders(root), &Path::is_dir)
+    plan(ob_artifacts::artifact_folders(root), &Path::is_dir)
 }
 
 /// The keys of the workspaces whose watched artifact folders came or went between `old` and

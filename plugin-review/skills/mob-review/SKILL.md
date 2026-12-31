@@ -39,12 +39,12 @@ Each stage is a file in this skill's base directory (shown when it loads). Read 
 
 Call `ReportFindings` a single time with the aggregated, ranked findings:
 
-- Report the change-requested and future findings of `findings` (`summary.top` holds the first), most-severe first. Nits get no entry: after the table below, print one line per reviewer from `summary.nits`, `<reviewer>: <count> nits (<ids>)`. The full list stays in `findings` and `aggregate.json`.
+- Report every finding of `findings` (`summary.top` holds only the first), nits included, most-severe first. Never give a count in place of a finding.
 - A finding several reviewers raised (`reviewers`) is one row naming them all.
 - `summary`: prefix the tier and persona (`coderabbit-cli` for CodeRabbit), e.g. `[Change Requested] (a11y) icon button has no accessible name`.
 - `category`: the persona slug (so findings group by reviewer in the UI).
 - `file`, `line`: from the finding.
-- `failure_scenario`: the finding's `detail`, plus `suggestion`. Keep the personas' GitHub links to `main` intact. If a finding cites out-of-diff code as a bare `path:line`, convert it to a link first (resolve the line on `origin/main`).
+- `failure_scenario`: the finding's `detail`, plus `suggestion`, then `Proof: <proof>`, or `Unproven: no trigger steps` on a finding marked `unproven`. Keep the personas' GitHub links to `main` intact. If a finding cites out-of-diff code as a bare `path:line`, convert it to a link first (resolve the line on `origin/main`).
 
 Then print the `table` from Step 4's output as it is (a code block), and each line of `notes` under it. Counts in the table are before triage: when triage dropped or downgraded anything, add one line, `Triage dropped N and downgraded M (<persona>: n, …).`, and when later PRs in the stack fixed anything, `Fixed later in the stack: N (<PR title>: n, …).` Don't list the findings themselves.
 
@@ -57,7 +57,7 @@ A review environment (a workspace named `review-<repo>-<n>`, started with a prom
 1. Skip Step 6 even though the branch is not yours to fix: edit, commit, push and post nothing.
 2. Write `<SCRATCH>/notes.json`: `{"does": "<two or three sentences: what the PR does>", "checked": [{"check": "<what you checked>", "result": "<what you found>", "ok": true, "command": "<the local check you ran>"}], "skim": "<which files or lines are safe to skim, and why>", "changes": [{"file": "<path in the repo>", "lines": [<first>, <last>], "why": "<what changes here and why it matters>"}]}`. `changes` are the few key changes of the PR, most important first, with line numbers of the PR head; leave `lines` out for a whole file. List only checks the panel or you did, with `ok: false` where one found a gap. Add `command` only when the check was a local test, lint, typecheck, format or build run: the command that ran, without its `overbridge check <repo> --` prefix, such as `cargo test -p app`, with no secrets. Leave `skim` empty when nothing is safe to skim.
 3. Call `mcp__overbridge__review_hold {"dir": "<SCRATCH>", "summary": "<two or three sentences: the panel's overall take>"}`. The summary is posted as the review's body; `notes.json` is never posted. It keeps the findings for the user, who toggles, approves or posts them from the window.
-4. Stop. Never run `gh pr review`, `gh pr comment` or `overbridge gh api` writes: `overbridge review post` is the only way feedback leaves, and the user triggers it.
+4. Stop. Never run `gh pr review`, `gh pr comment` or `overbridge gh api` writes: the user sends the held review from the window's Reviews screen, and that is the only way feedback leaves.
 
 ## Notes
 

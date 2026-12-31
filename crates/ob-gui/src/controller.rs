@@ -819,6 +819,10 @@ impl Controller {
 
     /// The search field takes the keyboard, so one press both expands the list and reaches it.
     fn reach_search(&mut self) -> Outcome {
+        // Finished has its own field beside no sidebar
+        if self.screen == Screen::Finished {
+            return Outcome::Search;
+        }
         self.expand_for(Action::Filter);
         match self.column_shown() {
             Column::List if self.screen != Screen::Armada => Outcome::Search,

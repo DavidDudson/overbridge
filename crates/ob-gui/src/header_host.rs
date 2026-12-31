@@ -5,7 +5,6 @@ use crate::app_log;
 use crate::apps_menu::{self, AppsMenu};
 use crate::chords::under_agent;
 use crate::daemon::Daemon;
-use crate::docked::Docked;
 use crate::indicators::{self, Kind};
 use crate::indicators_view;
 use crate::local_checks_view;
@@ -15,6 +14,7 @@ use crate::pr_header::{self, HeaderAction};
 use crate::pr_header_view::{self, AppsBar, Bar, Failures, MergeButton, OnPress, Press};
 use crate::pr_log::{self, PrLog, Source};
 use crate::pr_merge::{self, Merges, Target as MergeTarget};
+use crate::sides::Content;
 use crate::status_bar;
 use crate::tabs::Tab;
 use gpui::{AnyElement, ClipboardItem, Context, KeyDownEvent, Window};
@@ -25,7 +25,9 @@ use std::rc::Rc;
 use std::time::Instant;
 
 use super::{APP_LIMIT, Cover, REMOVAL_LIMIT, Shell, key_of, merge_actions, more_host};
-use super::{artifacts_host, browser_host, docked_host, inbox_host, popover_host};
+use super::{
+    artifacts_host, browser_host, content_host, popover_host, proposals_side, requests_side,
+};
 
 /// What the PR header keeps in the window.
 #[derive(Default)]
@@ -370,7 +372,7 @@ pub(super) fn header_press(this: &mut Shell, press: Press, cx: &mut Context<'_, 
         }
         Press::CiPanel => {
             popover_host::feed(this, Input::PressedOutside, cx);
-            docked_host::show(this, Docked::Ci, cx);
+            content_host::show(this, Content::Ci, cx);
         }
         Press::OverDetails(over) => {
             if let Some(top) = this.top.as_mut() {
@@ -381,8 +383,8 @@ pub(super) fn header_press(this: &mut Shell, press: Press, cx: &mut Context<'_, 
         Press::Open(url) => cx.open_url(&url),
         Press::Copy(url) => cx.write_to_clipboard(ClipboardItem::new_string(url)),
         Press::Apps => header_action(this, HeaderAction::Apps, cx),
-        // Both need the window, which `header_bar` has.
-        Press::Browser | Press::Turns => {}
+        // These need the window, which `header_bar` has.
+        Press::Browser | Press::Turns | Press::Requests | Press::Proposals => {}
         Press::CloseApps => {
             this.header.apps.close_from_outside();
         }
@@ -475,12 +477,12 @@ pub(super) fn peek_indicator(
         // an icon opens its panel; the popover stays for the pointer
         indicators_view::Act::Press(kind) => {
             close_panels(this);
-            let docked = match kind {
-                Kind::Inbox => Docked::Inbox,
-                Kind::Tasks | Kind::Criteria => Docked::Tasks,
-                Kind::Feedback => Docked::Feedback,
+            let content = match kind {
+                Kind::Inbox => Content::Inbox,
+                Kind::Tasks | Kind::Criteria => Content::Tasks,
+                Kind::Feedback => Content::Feedback,
             };
-            inbox_host::toggle_panel(this, docked, cx);
+            content_host::toggle(this, content, cx);
             Input::Dismiss
         }
         indicators_view::Act::OverButton(kind, over) => Input::Over(Target::Indicator(kind), over),
@@ -501,6 +503,10 @@ pub(super) fn header_bar(this: &Shell, cx: &Context<'_, Shell>) -> Option<AnyEle
                     browser_host::toggle(shell, window, cx);
                 } else if press == Press::Turns {
                     shell.press_turns(window, cx);
+                } else if press == Press::Requests {
+                    requests_side::press(shell, window, cx);
+                } else if press == Press::Proposals {
+                    proposals_side::press(shell, window, cx);
                 } else {
                     header_press(shell, press, cx);
                 }
@@ -557,6 +563,8 @@ pub(super) fn header_bar(this: &Shell, cx: &Context<'_, Shell>) -> Option<AnyEle
         peek: peek.as_ref().map(|(kind, body)| (*kind, body)),
         browser: browser_host::offered(this),
         turns: this.turns_shown(),
+        requests: requests_side::waiting_in(this, workspace),
+        proposals: proposals_side::waiting_in(this, workspace),
         open: top.details_open,
         failures: if this.popover.open() == Some(&Target::Checks) {
             Failures::Shown(status_bar::epoch_ms())

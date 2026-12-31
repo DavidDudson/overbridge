@@ -7,6 +7,7 @@
       "summary": "Read an hour ago",
       "atMs": 1800000000000,
       "readAtMs": 1800000100000,
+      "ackedAtMs": 1800000200000,
       "id": "info-1",
       "sender": "watch",
       "route": "turn-end"

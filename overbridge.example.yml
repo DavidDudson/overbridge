@@ -21,14 +21,19 @@ project-management:
   # worklist-jql: "sprint in openSprints()"   # Jira only: narrows the @work list; default: open sprint or in progress; "" lists all
   # worklist-project: DavidDudson/2      # GitHub only: list this Projects v2 board (owner/number) in @work, not just issues assigned to you
   # worklist-statuses: [Backlog, Ready]  # with worklist-project: Status values to list; default: all but Done
-  # sync:                                # GitHub only, written by obd; default: nothing is written
-  #   assign: true                       # assign a claimed open issue to you
-  #   status:                            # a Projects board Status that follows the workspace
-  #     project: acme/3
+  # sync:                                # written by obd; default: nothing is written
+  #   assign: true                       # assign a claimed open item to you
+  #   status:                            # the status that follows the workspace
+  #     project: acme/3                  # GitHub only, required there: the Projects board; leave it out for Jira
   #     todo: Todo                       # released with no PR
   #     in-progress: In Progress
   #     in-review: In Review
   #     done: Done
+  #   fields:                            # Jira only: what a blank field takes on a claimed or filed ticket
+  #     customfield_10020: active-sprint # active-sprint: the board's active sprint
+  #     priority: { name: Medium }
+  #   labels: [agent]                    # Jira only: added to a claimed or filed ticket
+  #   estimate-field: customfield_10016  # Jira only: scope-item writes its estimate here when blank
   # worklist-join: true                  # false: GitHub issues and PRs naming a Jira key are not joined into that ticket; default: true
   # pr-scope: repo                       # repo | owner: also look for the item's open PRs in the owner's other repos; default: repo
 
@@ -150,6 +155,12 @@ check-queue:
   #   - { priority: low, label: "^tech-debt$" }
   #   - { priority: low, branch: "^chore/" }
 
+# Providers are detected per repo (`overbridge providers ls` shows why). Switch one on or off by name; the root config
+# wins, and a repo file cannot disable a review, CI or ticket provider.
+# providers:
+#   nx:
+#     enabled: false
+
 # `loop-item` stops for plan approval unless approve: auto, which self-approves its plan and scope (for overnight
 # runs); a scope SPLIT or CLARIFY still stops it. After self-review it opens the PR (default) or, with pr: false,
 # stops at a committed, reviewed branch. `/loop-item <id> --no-pr` and `--pr` override pr for one run.
@@ -203,6 +214,11 @@ icebox:
 # under `defaults.agent`, `owners.<owner>.agent` or `repos.<name>.agent`; a repo's overbridge.yml cannot set it. Defaults:
 # agent:
 #   approvals: { agent-files: false, readmes: false, docs: false, comments: true }
+#
+# Whether agents may write comments and reviews on GitHub and Jira: all (default), proposal or none. Root config.yml only,
+# under `defaults`, `owners.<owner>` or `repos.<name>`.
+# comments:
+#   mode: none
 #
 # Close-fully rule: a PR always closes its item, and each unmet criterion becomes a new follow-up ticket.
 # Unset: on when you are the repo's ADMIN (owner), off for MAINTAIN, WRITE or an unknown role.

@@ -18,7 +18,7 @@ pub(super) struct Said {
 
 impl Said {
     /// Why it failed: its stderr, else its exit.
-    fn why(&self) -> String {
+    pub(super) fn why(&self) -> String {
         if self.stderr.is_empty() {
             format!(
                 "exit {}",
@@ -41,7 +41,7 @@ pub(super) trait Run {
     fn viewer(&self) -> Option<String>;
     /// The viewer's role on the repo of the working folder, as `gh` printed it.
     fn viewer_permission(&self) -> Said {
-        self.gh(&ob_cli::gh_facts::ROLE)
+        self.gh(&ob_refresh::gh_facts::ROLE)
     }
 }
 
@@ -59,6 +59,10 @@ pub(super) trait Lookup {
     fn item_from_branch(&self, branch: &str) -> Option<String>;
     fn item_title(&self, id: &str) -> Option<String>;
     fn item_link(&self, id: &str) -> String;
+    /// Why the branch may not ship yet, by its open PR, else into `base`; none before the next major.
+    fn blockers(&self, _branch: &str, _base: &str) -> Option<Vec<String>> {
+        None
+    }
 }
 
 /// What config and state said, read before the document is shaped.
@@ -111,7 +115,7 @@ fn ownership(
 }
 
 /// `gh pr view` says this, with a failing exit, when the branch has no PR yet: that is an answer, not a failure.
-fn no_pr(stderr: &str) -> bool {
+pub(super) fn no_pr(stderr: &str) -> bool {
     let lower = stderr.to_ascii_lowercase();
 
     lower.contains("no pull request found") || lower.contains("no pull requests found")
@@ -204,6 +208,18 @@ fn setting_fields(
     .map(|(key, value)| (key.to_owned(), value))
 }
 
+/// The `blockers` entry of the branch, from the next major.
+fn blockers_field(
+    lookup: &dyn Lookup,
+    branch: Option<&str>,
+    base: &str,
+) -> Option<(String, Value)> {
+    let base = base.strip_prefix("origin/").unwrap_or(base);
+    let found = lookup.blockers(branch?, base)?;
+
+    Some(("blockers".to_owned(), json!(found)))
+}
+
 /// The document, its keys in the order the goldens hold.
 pub(super) fn prepare(run: &dyn Run, lookup: &dyn Lookup, plain: &Plain) -> Value {
     let errors: RefCell<Vec<String>> = RefCell::new(Vec::new());
@@ -272,6 +288,7 @@ pub(super) fn prepare(run: &dyn Run, lookup: &dyn Lookup, plain: &Plain) -> Valu
         .and_then(Value::as_str)
         .map(str::to_owned);
     let watch = plain.watch && (pr.is_null() || author == run.viewer());
+    let blockers = blockers_field(lookup, branch.as_deref(), &base);
     let mut out = Map::new();
 
     out.insert("repo".to_owned(), json!(plain.repo));
@@ -294,6 +311,7 @@ pub(super) fn prepare(run: &dyn Run, lookup: &dyn Lookup, plain: &Plain) -> Valu
     out.insert("ahead".to_owned(), Value::Array(ahead));
     out.insert("dirty".to_owned(), json!(dirty));
     out.insert("pr".to_owned(), pr);
+    out.extend(blockers);
     out.extend(setting_fields(
         plain,
         close_fully_value(plain.close_fully, permission_read, &permission),

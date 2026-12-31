@@ -1,11 +1,13 @@
 //! What each side of the main split shows. One choice for every workspace.
 
 use ob_gui_api::control_ids::{
-    ControlId, SPLIT_ARTIFACTS, SPLIT_BROWSER, SPLIT_CLAUDE, SPLIT_DIFF, SPLIT_EDITOR,
-    SPLIT_FEEDBACK, SPLIT_FINDINGS, SPLIT_INBOX, SPLIT_KEY_CHANGES, SPLIT_SHELL, SPLIT_TASKS,
-    SPLIT_TURNS,
+    ControlId, SPLIT_ARTIFACTS, SPLIT_BROWSER, SPLIT_CI, SPLIT_CLAUDE, SPLIT_DIFF, SPLIT_EDITOR,
+    SPLIT_FEEDBACK, SPLIT_FINDINGS, SPLIT_INBOX, SPLIT_KEY_CHANGES, SPLIT_PROPOSALS,
+    SPLIT_REQUESTS, SPLIT_SHELL, SPLIT_TASKS, SPLIT_TURNS,
 };
 use serde::{Deserialize, Serialize};
+
+use crate::lucide::Lucide;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -22,6 +24,9 @@ pub(crate) enum Content {
     Tasks,
     Feedback,
     KeyChanges,
+    Ci,
+    Requests,
+    Proposals,
 }
 
 impl Content {
@@ -39,10 +44,13 @@ impl Content {
             Self::Tasks => SPLIT_TASKS,
             Self::Feedback => SPLIT_FEEDBACK,
             Self::KeyChanges => SPLIT_KEY_CHANGES,
+            Self::Ci => SPLIT_CI,
+            Self::Requests => SPLIT_REQUESTS,
+            Self::Proposals => SPLIT_PROPOSALS,
         }
     }
 
-    pub(crate) const ALL: [Self; 12] = [
+    pub(crate) const ALL: [Self; 15] = [
         Self::Claude,
         Self::Diff,
         Self::Browser,
@@ -55,7 +63,31 @@ impl Content {
         Self::Tasks,
         Self::Feedback,
         Self::KeyChanges,
+        Self::Ci,
+        Self::Requests,
+        Self::Proposals,
     ];
+
+    /// What shows for the content where there is no room to name it, one of its own each.
+    pub(crate) const fn icon(self) -> Lucide {
+        match self {
+            Self::Claude => Lucide::Asterisk,
+            Self::Diff => Lucide::FileDiff,
+            Self::Browser => Lucide::Globe,
+            Self::Shell => Lucide::Terminal,
+            Self::Editor => Lucide::Pencil,
+            Self::Turns => Lucide::History,
+            Self::Artifacts => Lucide::Artifacts,
+            Self::Findings => Lucide::Search,
+            Self::Inbox => Lucide::Inbox,
+            Self::Tasks => Lucide::ListChecks,
+            Self::Feedback => Lucide::MessageSquare,
+            Self::KeyChanges => Lucide::Target,
+            Self::Ci => Lucide::Workflow,
+            Self::Requests => Lucide::ShieldQuestion,
+            Self::Proposals => Lucide::FileText,
+        }
+    }
 
     pub(crate) const fn label(self) -> &'static str {
         match self {
@@ -71,6 +103,9 @@ impl Content {
             Self::Tasks => "Tasks",
             Self::Feedback => "Feedback",
             Self::KeyChanges => "Key changes",
+            Self::Ci => "CI",
+            Self::Requests => "Requests",
+            Self::Proposals => "Proposals",
         }
     }
 }
@@ -142,16 +177,41 @@ impl Sides {
             Side::Right => (kept, content),
         };
         let under = if [left, right].contains(&Content::Tasks) {
-            if self.shows(Content::Tasks) {
-                self.under
-            } else {
-                self.under.or(Some(mine))
-            }
+            self.under_tasks(mine)
         } else {
-            self.under
-                .filter(|_| matches!(content, Content::Artifacts | Content::Browser))
+            self.under.filter(|_| {
+                matches!(
+                    content,
+                    Content::Artifacts
+                        | Content::Browser
+                        | Content::Ci
+                        | Content::Inbox
+                        | Content::Feedback
+                        | Content::Requests
+                        | Content::Proposals
+                )
+            })
         };
         Self { left, right, under }
+    }
+
+    /// What the tasks give back once they take `mine`'s side; what only covered them is not kept.
+    fn under_tasks(self, mine: Content) -> Option<Content> {
+        if self.shows(Content::Tasks) {
+            return self.under;
+        }
+        self.under.or_else(|| {
+            Some(mine).filter(|mine| {
+                !matches!(
+                    mine,
+                    Content::Ci
+                        | Content::Inbox
+                        | Content::Feedback
+                        | Content::Requests
+                        | Content::Proposals
+                )
+            })
+        })
     }
 
     /// The tasks' side goes back to what it showed before them.
@@ -181,7 +241,7 @@ impl Sides {
             .unwrap_or(Content::Shell)
     }
 
-    /// The one side left beside a side panel: Claude's, else the one that is not the diff.
+    /// Claude's side, else the one that is not the diff.
     pub(crate) fn beside_panel(self) -> Side {
         let not_diff = if self.left == Content::Diff {
             Side::Right
@@ -324,6 +384,22 @@ mod tests {
     }
 
     #[test]
+    fn no_two_contents_share_an_icon() {
+        let shared: Vec<(Content, Content)> = Content::ALL
+            .iter()
+            .enumerate()
+            .flat_map(|(at, &one)| {
+                Content::ALL[at + 1..]
+                    .iter()
+                    .map(move |&other| (one, other))
+            })
+            .filter(|(one, other)| one.icon() == other.icon())
+            .collect();
+
+        assert_eq!(shared, []);
+    }
+
+    #[test]
     fn the_tasks_give_their_side_back_to_what_it_showed() {
         let cases = [
             sides(Claude, Diff),
@@ -367,12 +443,20 @@ mod tests {
 
     #[test]
     fn a_pane_over_the_tasks_keeps_what_they_covered() {
-        let opened = Sides::default().with_tasks();
-        let back = opened
-            .picked(Side::Right, Content::Artifacts)
-            .picked(Side::Right, Content::Tasks);
+        for over in [
+            Content::Artifacts,
+            Content::Ci,
+            Content::Inbox,
+            Content::Requests,
+            Content::Proposals,
+        ] {
+            let back = Sides::default()
+                .with_tasks()
+                .picked(Side::Right, over)
+                .picked(Side::Right, Content::Tasks);
 
-        assert_eq!(back.without_tasks(), Sides::default());
+            assert_eq!(back.without_tasks(), Sides::default(), "{over:?}");
+        }
     }
 
     #[test]
