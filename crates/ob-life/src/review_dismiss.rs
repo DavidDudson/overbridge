@@ -10,7 +10,7 @@ use crate::args::parse;
 use crate::failure::Failure;
 use crate::hosted::SessionApi;
 use crate::rm_cache::held_value;
-use crate::state::update_state;
+use crate::state::{record_in, update_state};
 use crate::{Begin, BeginIo, Io, begin_removal, worker_spawner};
 
 const USAGE: &str = "usage: overbridge review dismiss [--ws <name>]";
@@ -24,7 +24,7 @@ fn review_key(slug: &str, pr: i64) -> String {
 
 /// The key of the review environment `ws` holds in `state`; none when it holds none or the record is not that shape.
 fn key_of(state: &Value, ws: &str) -> Option<String> {
-    let review = state.get("workspaces")?.get(ws)?.get("review")?;
+    let review = record_in(state, ws)?.get("review")?;
 
     Some(review_key(
         review.get("slug")?.as_str()?,

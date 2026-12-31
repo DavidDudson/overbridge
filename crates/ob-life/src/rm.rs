@@ -29,7 +29,7 @@ use crate::rm_stop::{report_leftover, stop_agent, stop_leftover};
 pub use crate::rm_types::RemoveError;
 use crate::rm_types::{Claim, Guard, Plan, failed, from_failure, orchestration_refusal, tree};
 use crate::rm_unsaved::{Site, refuse_unsaved};
-use crate::state::update_state;
+use crate::state::{update_state, workspaces_in};
 
 type Record = Map<String, Value>;
 
@@ -87,9 +87,8 @@ pub(crate) fn listed_workspaces(env: &Env) -> Result<Record, RemoveError> {
     state.map_or_else(
         || Ok(Record::new()),
         |root| {
-            root.get("workspaces")
-                .and_then(Value::as_object)
-                .cloned()
+            workspaces_in(&root)
+                .map(|all| all.fields().clone())
                 .ok_or_else(|| failed("state.json has no workspaces mapping"))
         },
     )

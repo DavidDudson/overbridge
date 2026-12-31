@@ -44,7 +44,7 @@ use crate::relaunch::agent_running;
 use crate::rm_unsaved::work_list;
 use crate::start::{read_pressure, repo_config};
 use crate::start_many::cap_for;
-use crate::state::{read_state_value, with_state, workspace};
+use crate::state::{read_state_value, record_in, with_state, workspace, workspaces_in};
 use crate::{Ctx, SessionApi};
 
 /// The inbox the orchestrator reads.
@@ -181,7 +181,7 @@ fn gather(ctx: &Ctx<'_>, armada: &Armada) -> Result<landing::Checked, Failure> {
     let record = |ws: &str| {
         state
             .as_ref()
-            .and_then(|state| state.get("workspaces")?.get(ws))
+            .and_then(|state| workspaces_in(state)?.fields().get(ws))
     };
 
     for item in &armada.items {
@@ -443,8 +443,10 @@ fn start_item(
         }
     };
     let branch = read_state_value(ctx)?.and_then(|state| {
-        state
-            .pointer(&format!("/workspaces/{ws}/repos/{}/branch", item.repo))?
+        record_in(&state, &ws)?
+            .get("repos")?
+            .get(&item.repo)?
+            .get("branch")?
             .as_str()
             .map(str::to_owned)
     });

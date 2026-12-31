@@ -14,7 +14,7 @@ use crate::Ctx;
 use crate::add::read_repos;
 use crate::failure::Failure;
 use crate::order::is_removing;
-use crate::state::read_state_value;
+use crate::state::{read_state_value, workspaces_in};
 
 /// The file in the meta folder listing every name a workspace has had, one a line.
 const LEDGER: &str = "ws-names";
@@ -109,10 +109,7 @@ fn branches(root: &Path) -> Result<BTreeSet<String>, Failure> {
 /// Whether `name` is spent: a workspace holds or held it, its folder is there, or a branch is named `name` or `task/name`.
 pub(crate) fn is_taken(ctx: &Ctx<'_>, name: &str) -> Result<bool, Failure> {
     let listed = read_state_value(ctx)?.is_some_and(|state| {
-        state
-            .get("workspaces")
-            .and_then(|all| all.get(name))
-            .is_some()
+        workspaces_in(&state).is_some_and(|all| all.fields().contains_key(name))
     });
 
     let used = used_before(&ctx.env.meta(), name)
@@ -192,17 +189,13 @@ pub(crate) fn holds_claim(record: &Map<String, Value>, wanted: Wanted<'_>, now_m
 
 /// The workspace made for `wanted`'s topic that still has its claim, whatever it is named.
 pub(crate) fn working_on(state: &Value, wanted: Wanted<'_>, now_ms: u64) -> Option<String> {
-    state
-        .get("workspaces")?
-        .as_object()?
-        .iter()
+    workspaces_in(state)?
+        .records()
         .find(|(_name, record)| {
-            record.as_object().is_some_and(|fields| {
-                fields.get("topic").and_then(Value::as_str) == Some(wanted.topic)
-                    && holds_claim(fields, wanted, now_ms)
-            })
+            record.text("topic") == Some(wanted.topic)
+                && holds_claim(record.fields(), wanted, now_ms)
         })
-        .map(|(name, _record)| name.clone())
+        .map(|(name, _record)| name.to_owned())
 }
 
 #[cfg(test)]

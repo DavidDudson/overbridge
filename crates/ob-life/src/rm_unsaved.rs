@@ -1,6 +1,7 @@
 //! The check before a removal: does the workspace hold work that would be lost.
 
 use crate::hosted::SessionApi;
+use crate::state::record_in;
 use std::cell::Cell;
 use std::io::Write;
 use std::path::Path;
@@ -36,9 +37,7 @@ fn merged_heads(site: &Site<'_>, top: Option<&Record>) -> Option<Record> {
 pub(crate) fn review_head(meta: &Path, ws: &str) -> Option<String> {
     let state: Value = ob_fs::read_json(&meta.join("state.json")).ok().flatten()?;
 
-    state
-        .get("workspaces")?
-        .get(ws)?
+    record_in(&state, ws)?
         .get("review")?
         .get("head")?
         .as_str()

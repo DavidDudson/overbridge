@@ -6,12 +6,25 @@ use serde_json::{Value, json};
 
 use ob_fs::{FsError, LockError, LockPolicy, SystemPace, UpdateError, update_json};
 use ob_proto::state::{Standing, record_standing};
+use ob_proto::state_view::Workspaces;
 
 use crate::Ctx;
 use crate::failure::Failure;
 
 use ob_launch::describe;
 pub(crate) use ob_launch::{Record, agent_of, js_key_order, repo_names, workspaces_of};
+
+/// The workspaces of `state`; none when it has no such mapping.
+pub(crate) fn workspaces_in(state: &Value) -> Option<Workspaces<'_>> {
+    Workspaces::of(state).ok()
+}
+
+/// The record of workspace `name` in `state`; none when there is no such mapping.
+pub(crate) fn record_in<'state>(state: &'state Value, name: &str) -> Option<&'state Record> {
+    workspaces_in(state)?
+        .find(name)
+        .map(ob_proto::state_view::Record::fields)
+}
 
 /// The workspace to act on: `--ws`, else the bound one; it must be in `state.json`.
 pub(crate) fn require_ws(ctx: &Ctx<'_>, explicit: Option<&str>) -> Result<String, Failure> {
