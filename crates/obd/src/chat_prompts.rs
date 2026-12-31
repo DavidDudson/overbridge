@@ -96,6 +96,7 @@ fn row(waiting: Waiting) -> RequestRow {
         digest: permission.request.clone(),
         kind: Some("prompt".to_owned()),
         shown: Some(RequestShown {
+            handed: None,
             heading: format!("Claude asks to use {tool}:"),
             argv: text.lines,
             line,

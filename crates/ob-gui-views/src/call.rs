@@ -740,6 +740,14 @@ pub(crate) fn request_deny_call(id: &str, digest: &str) -> ActionCall {
     )
 }
 
+/// Stops a handed command that is running.
+pub(crate) fn request_stop_call(id: &str, digest: &str) -> ActionCall {
+    ActionCall::new(
+        Action::RequestStop,
+        [("id", id.into()), ("digest", digest.into())],
+    )
+}
+
 pub(crate) fn proposal_call(action: Action, id: &str, digest: &str) -> ActionCall {
     ActionCall::new(action, [("id", id.into()), ("digest", digest.into())])
 }

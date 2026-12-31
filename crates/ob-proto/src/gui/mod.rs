@@ -2719,6 +2719,24 @@ pub struct RequestShown {
     /// Long input shown under the card, which need not be in view to approve.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub more: Vec<String>,
+    /// Set on a command handed to the user to run.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub handed: Option<RequestHanded>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct RequestHanded {
+    #[serde(rename = "whyYou")]
+    pub why_you: String,
+    /// What the command has printed so far, its last lines.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub output: Vec<String>,
+    /// The first web address the command printed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub link: Option<String>,
+    /// The user asked it to stop.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub stopped: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
