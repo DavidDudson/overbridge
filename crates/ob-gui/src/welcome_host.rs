@@ -308,7 +308,7 @@ mod tests {
         cx.simulate_keystrokes("enter enter");
         cx.run_until_parked();
         shell.update_in(cx, |shell, window, cx| {
-            act(shell, Act::Settings, window, cx)
+            act(shell, Act::Settings, window, cx);
         });
         cx.run_until_parked();
 

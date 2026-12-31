@@ -50,7 +50,7 @@ impl AutomationKey {
         match self {
             Self::PrOpen => "New PRs open",
             Self::OwnRepos => "Merge ready PRs in your own repos",
-            Self::AutoMerge => "GitHub auto-merge",
+            Self::AutoMerge => "Auto-merge",
         }
     }
 
@@ -167,7 +167,7 @@ fn merges(rows: &[AutomationRow]) -> Vec<&'static str> {
             "A PR from a workspace in your own repo, once it is ready, green and has no open review thread, requested change or bot review in progress.",
         ),
         auto.then_some(
-            "Any non-draft PR you authored in a repo that allows auto-merge, once GitHub's requirements pass.",
+            "Any non-draft PR you authored in a repo that allows auto-merge, once the repo's requirements pass.",
         ),
         Some(drafts),
     ]
