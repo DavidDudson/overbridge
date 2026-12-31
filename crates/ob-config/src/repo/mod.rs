@@ -32,6 +32,7 @@ const LOCAL_REVIEW_ROOT_ONLY: &str =
 
 const TOP_KEYS: &[&str] = &[
     "version",
+    "providers",
     "project-management",
     "board",
     "apps",
@@ -411,6 +412,7 @@ pub fn validate_config(
     review(&mut pred, raw, &mut config);
     ci(&mut pred, raw, &mut config, root);
     loop_config(&mut pred, raw, &mut config);
+    crate::providers::check_providers(&mut pred, raw);
     sync_config(&mut pred, raw, &mut config);
     branch(&mut pred, raw, &mut config);
     icebox(&mut pred, raw, &mut config);

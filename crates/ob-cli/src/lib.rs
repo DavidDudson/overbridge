@@ -53,6 +53,7 @@ pub mod worklist_values;
 mod worklist_waits;
 
 pub use automation::automation_log;
+pub use config_cmd::{ProviderConfig, provider_config};
 pub use env::Env;
 pub use git::{Cli as GitCli, Git};
 pub use job_needs::needs_at;

@@ -48,6 +48,7 @@ pub struct DiffHandle {
     pub(crate) host: Arc<DiffHost<SystemGit>>,
     lists: PrListStore,
     notes: Arc<NotesCache>,
+    pub(crate) detected: Arc<crate::providers_run::Detected>,
 }
 
 impl std::fmt::Debug for DiffHandle {
@@ -76,6 +77,7 @@ impl DiffHandle {
             root,
             lists: PrListStore::default(),
             notes: Arc::default(),
+            detected: Arc::default(),
         }
     }
 

@@ -198,6 +198,15 @@
         }
       ]
     },
+    "providers": {
+      "description": "Switches providers (languages, build tools, reviewers, CI, trackers) on or off by name. Unlisted ones are detected from the repo's files, origin and config; `overbridge providers ls` shows the result and why. The root config wins over a repo file, and a repo file cannot disable a review, CI or ticket provider.",
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": { "enabled": { "type": "boolean" } }
+      }
+    },
     "loop": {
       "description": "Settings for the `loop-item` skill. Every key is optional.",
       "type": "object",

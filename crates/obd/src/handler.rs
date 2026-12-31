@@ -524,7 +524,7 @@ pub enum Route {
     Silence,
     /// `POST /v1/action`, a mutation a frontend forwards.
     Action,
-    /// `GET /view/diff/<ws>` and `/view/local/<ws>`, the worktree reads.
+    /// `GET /view/diff/<ws>`, `/view/local/<ws>` and `/view/providers/<ws>/<repo>`, the worktree reads.
     DiffView,
     /// `POST /gh/read`, through the item store.
     GhRead,
@@ -690,6 +690,7 @@ fn reads_worktrees(path: &str) -> bool {
         || crate::diff_panel_run::panel_of(path).is_some()
         || local_of(path).is_some()
         || menu_of(path).is_some()
+        || crate::providers_run::providers_of(path).is_some()
         || path == crate::thread_run::PATH
 }
 

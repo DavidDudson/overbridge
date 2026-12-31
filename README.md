@@ -34,6 +34,10 @@ pr-label-rules:
     fields: { customfield_10001: [Payments] } # also: labels, priority, parent
 ```
 
+## Providers
+
+overbridge detects the languages, build tools, reviewers, CI and trackers of each repo from its files, its origin and its config. `overbridge providers ls [path]` shows which are active and why. Override one by name under `providers` (`providers: { nx: { enabled: false } }`): the root config wins over the repo file, the repo file over detection, and a declared `project-management.name` decides the tracker. A repo file cannot disable a review, CI or ticket provider. Detection runs nothing the repo chose and never loosens a guard rule.
+
 ## Tracker sync
 
 `project-management.sync` in a repo's `overbridge.yml` keeps the items workspaces claim in step: `assign: true` assigns an unassigned one to you, and `status` names what each stage (`todo`, `in-progress`, `in-review`, `done`) writes. On GitHub, `status.project` names the Projects board.

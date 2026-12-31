@@ -3,11 +3,11 @@
 use std::path::{Path, PathBuf};
 
 use ob_config::{
-    ConfigError, Json, Layer, Registry, RootLayers, SettingChange, app_settings_file,
+    ConfigError, Json, Layer, ProviderOverrides, Registry, RootLayers, SettingChange, app_settings_file,
     binding_conflicts, check_settings, dead_keys, get_config_value, layers_for, load_config_file,
-    load_root_layers, new_conflicts, parse_config_value, parse_yaml, read_app_settings,
-    read_settings, render_value, resolve_config, root_layers_beside_app, root_layers_from,
-    set_yaml_value, unknown_key_problem, with_app,
+    load_root_layers, new_conflicts, parse_config_value, parse_yaml, provider_overrides,
+    read_app_settings, read_settings, render_value, resolve_config, root_layers_beside_app,
+    root_layers_from, set_yaml_value, unknown_key_problem, with_app,
 };
 
 use crate::Outcome;
@@ -106,6 +106,53 @@ fn target(
     };
 
     Ok(Target { file, repo, owner })
+}
+
+/// What detecting the providers of one worktree reads from config.
+#[derive(Debug)]
+pub struct ProviderConfig {
+    pub dir: PathBuf,
+    pub config: Json,
+    pub overrides: ProviderOverrides,
+}
+
+/// The resolved config and `providers` entries of the checkout at `arg`, or of the working folder.
+///
+/// # Errors
+/// The root or repo config does not load.
+pub fn provider_config(
+    env: &Env,
+    git: &dyn Git,
+    arg: Option<&str>,
+) -> Result<ProviderConfig, String> {
+    let read = || {
+        let layers = root_layers(env)?;
+        let found = target(env, git, &layers, arg)?;
+        let config = resolved(&layers, &found)?;
+        let raw = std::fs::read_to_string(&found.file)
+            .ok()
+            .map(|text| parse_yaml(&text, &found.file.display().to_string()))
+            .transpose()
+            .map_err(|error| failure(&error))?;
+        let overrides = provider_overrides(
+            raw.as_ref(),
+            found.repo.as_deref(),
+            &layers,
+            found.owner.as_deref(),
+        );
+        let dir = found
+            .file
+            .parent()
+            .map_or_else(|| env.cwd.clone(), Path::to_path_buf);
+
+        Ok(ProviderConfig {
+            dir,
+            config,
+            overrides,
+        })
+    };
+
+    read().map_err(|refusal: Refusal| refusal.to_string())
 }
 
 fn root_file(env: &Env) -> PathBuf {

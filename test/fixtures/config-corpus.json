@@ -1761,6 +1761,14 @@
     }
   },
   {
+    "name": "providers enabled maybe",
+    "kind": "repo",
+    "yaml": "providers:\n  x:\n    enabled: maybe\n",
+    "expect": {
+      "err": "f.yml:\n  providers.x.enabled: expected true or false"
+    }
+  },
+  {
     "name": "loop plan maybe",
     "kind": "repo",
     "yaml": "loop:\n  plan: maybe\n",
