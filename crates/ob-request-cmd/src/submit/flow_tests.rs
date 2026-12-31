@@ -4,10 +4,10 @@ use std::fs;
 use pretty_assertions::assert_eq;
 use serde_json::{Value, json};
 
-use super::submit;
+use super::{hand_over, submit};
 use crate::reply::Facts;
-use crate::run::RunCtx;
 use crate::run::testkit::{ID, NOW, Rig, finished, lines, rig, strings, with_allowed, with_runner};
+use crate::run::{Decision, RunCtx};
 use crate::store::{Status, add_grant, read_request};
 use ob_request::argv_key;
 
@@ -237,6 +237,128 @@ fn an_allowed_argv_runs_at_once_on_an_untainted_turn() {
         ))
     );
     assert_eq!(started["decision"], "allowed");
+}
+
+/// `for-you`, with the user approving at the first wait, as their panel would.
+fn hand(rig: &Rig, ctx: &RunCtx<'_>, args: &[&str], answer: &dyn Fn(&str)) -> (i32, String) {
+    let clock = Cell::new(NOW);
+    let now = || clock.get();
+    let sleep = |ms: i64| {
+        clock.set(clock.get().saturating_add(ms));
+
+        if let Some(found) = read_request(&rig.meta, ID) {
+            answer(&found.digest);
+        }
+    };
+    let facts = Facts {
+        meta: &rig.meta,
+        ws: Some("w1"),
+        now: &now,
+        sleep: &sleep,
+        enabled: true,
+        under_agent: true,
+        admin: false,
+        confirm: None,
+        runner: ctx,
+    };
+    let reply = hand_over(&strings(args), &facts).expect("a reply");
+
+    (reply.code, reply.text)
+}
+
+#[test]
+fn a_handed_command_skips_allow_and_waits_until_the_user_runs_it() {
+    let rig = rig();
+    origin(&rig, &[]);
+    let allow = vec![strings(&["tool", "go"])];
+    let reply = with_allowed(&rig, &finished(Some(0), "signed in\n"), &allow, |ctx| {
+        let answer = |digest: &str| {
+            drop(crate::run::approve(
+                ID,
+                Decision::Once,
+                digest,
+                ctx,
+                &|| NOW,
+            ));
+        };
+
+        hand(
+            &rig,
+            ctx,
+            &[
+                "--why",
+                "x",
+                "--why-you",
+                "needs a browser",
+                "--",
+                "tool",
+                "go",
+            ],
+            &answer,
+        )
+    });
+
+    assert_eq!(
+        reply,
+        (
+            0,
+            "signed in\n[request 0e1bb590: done, exit 0, 7 ms]".to_owned()
+        )
+    );
+}
+
+#[test]
+fn a_handed_command_nobody_answers_ends_when_it_expires() {
+    let rig = rig();
+    let reply = with_runner(&rig, &finished(Some(0), ""), |ctx| {
+        hand(
+            &rig,
+            ctx,
+            &["--why", "x", "--why-you", "y", "--", "tool"],
+            &|_| {},
+        )
+    });
+
+    assert_eq!((reply.0, rig.calls.borrow().len()), (76, 0));
+}
+
+#[test]
+fn a_handed_sudo_command_is_shown_and_never_run() {
+    let rig = rig();
+    let sudo = rig.bin.join("sudo");
+
+    fs::write(&sudo, "#!/bin/sh\n").expect("sudo");
+    fs::set_permissions(&sudo, std::os::unix::fs::PermissionsExt::from_mode(0o755))
+        .expect("executable");
+    let reply = with_runner(&rig, &finished(Some(0), ""), |ctx| {
+        hand(
+            &rig,
+            ctx,
+            &["--why", "x", "--why-you", "y", "--", "sudo", "ls"],
+            &|_| {},
+        )
+    });
+    let status = read_request(&rig.meta, ID).map(|found| found.status);
+
+    assert_eq!(
+        (reply.0, status, rig.calls.borrow().len()),
+        (77, Some(Status::Manual), 0)
+    );
+}
+
+#[test]
+fn why_you_is_for_the_handed_form_only() {
+    let rig = rig();
+    let reply = with_runner(&rig, &finished(Some(0), ""), |ctx| {
+        ask(
+            &rig,
+            ctx,
+            Some("w1"),
+            &["--why", "x", "--why-you", "y", "--", "tool"],
+        )
+    });
+
+    assert_eq!((reply, read_request(&rig.meta, ID).is_none()), (None, true));
 }
 
 #[test]

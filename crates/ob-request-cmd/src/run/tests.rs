@@ -2,7 +2,7 @@ use pretty_assertions::assert_eq;
 
 use super::testkit::{ID, NOW, clock, finished, lines, rig, store, strings, with_runner};
 use super::{
-    Decision, ExecInput, Plan, RequestEnv, RunCtx, approve, execute, preflight, safe_path,
+    Decision, ExecInput, Plan, RequestEnv, RunCtx, approve, execute, preflight, publish, safe_path,
     scrubbed_env,
 };
 use crate::store::{Finished, Status, list_grants, read_request};
@@ -203,8 +203,12 @@ fn a_permission_prompt_is_allowed_once_and_runs_nothing() {
     );
 }
 
+fn execute_quietly(input: &ExecInput) -> Finished {
+    execute(input, &|_| false)
+}
+
 fn spawn(script: &str, timeout_ms: i64) -> Finished {
-    execute(&ExecInput {
+    execute_quietly(&ExecInput {
         program: "/bin/sh".to_owned(),
         name: "sh".to_owned(),
         args: strings(&["-c", script]),
@@ -241,6 +245,79 @@ fn a_real_spawn_that_dies_of_a_signal_reports_it() {
 }
 
 #[test]
+fn a_real_spawn_hands_over_its_output_and_stops_when_told() {
+    let script = "echo open https://example.test; sleep 30";
+    let seen = std::cell::RefCell::new(String::new());
+    let watch = |output: &str| {
+        output.clone_into(&mut seen.borrow_mut());
+
+        !output.is_empty()
+    };
+    let result = execute(
+        &ExecInput {
+            program: "/bin/sh".to_owned(),
+            name: "sh".to_owned(),
+            args: strings(&["-c", script]),
+            cwd: "/".to_owned(),
+            env: RequestEnv::from([("PATH".to_owned(), std::env::var("PATH").unwrap_or_default())]),
+            timeout_ms: 20_000,
+            output_bytes: 64,
+        },
+        &watch,
+    );
+
+    assert_eq!(
+        (result.timed_out, result.exit, seen.into_inner()),
+        (false, Some(137), "open https://example.test\n".to_owned())
+    );
+}
+
+#[test]
+fn a_real_spawn_gets_nothing_on_stdin() {
+    let result = spawn("cat; echo end", 10_000);
+
+    assert_eq!(result.output, "end\n");
+}
+
+#[test]
+fn a_handed_command_publishes_redacted_output_and_hears_the_stop() {
+    let rig = rig();
+    let record = store(&rig, |found| found.why_you = Some("a browser".to_owned()));
+    let patch = [("status", serde_json::json!("running"))];
+    let running = crate::store::transition(&rig.meta, ID, &[Status::Pending], &patch, NOW)
+        .expect("stored")
+        .expect("pending");
+    let digest = record.digest;
+    let (before, stopping, after) = with_runner(&rig, &finished(Some(0), ""), |ctx| {
+        let before = publish(&running, "token=hunter2\n", ctx, NOW);
+        let facts = crate::reply::Facts {
+            meta: &rig.meta,
+            ws: Some("w1"),
+            now: &|| NOW,
+            sleep: &|_| {},
+            enabled: true,
+            under_agent: false,
+            admin: false,
+            confirm: None,
+            runner: ctx,
+        };
+        let stopping = crate::decide::stop_shown(&strings(&[ID, &digest]), &facts, NOW).code;
+
+        (
+            before,
+            stopping,
+            publish(&running, "token=hunter2\n", ctx, NOW),
+        )
+    });
+    let file = std::fs::read_to_string(rig.meta.join(format!("requests/{ID}.json"))).expect("file");
+
+    assert_eq!(
+        (before, stopping, after, file.contains("hunter2")),
+        (false, 0, true, false)
+    );
+}
+
+#[test]
 fn a_real_spawn_past_its_timeout_is_killed_with_no_exit() {
     let result = spawn("sleep 30", 200);
 
@@ -256,7 +333,7 @@ fn a_real_spawn_cuts_output_at_the_limit_and_says_so() {
 
 #[test]
 fn a_real_spawn_of_a_missing_program_says_it_could_not_start() {
-    let result = execute(&ExecInput {
+    let result = execute_quietly(&ExecInput {
         program: "/nonexistent/prog".to_owned(),
         name: "prog".to_owned(),
         args: Vec::new(),

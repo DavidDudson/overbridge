@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use serde_json::{Value, json};
 use tempfile::TempDir;
 
-use super::{ExecInput, RequestEnv, RunCtx};
+use super::{ExecInput, RequestEnv, RunCtx, Watch};
 use crate::store::{Finished, Limits, Record, Status, digest_of};
 use ob_request::argv_key;
 
@@ -85,7 +85,8 @@ pub(crate) fn with_allowed<Out>(
             .to_string_lossy()
             .into_owned()
     };
-    let spawn = |input: &ExecInput| {
+    let spawn = |input: &ExecInput, watch: Watch<'_>| {
+        watch(&result.output);
         rig.calls
             .borrow_mut()
             .push((input.name.clone(), input.args.clone(), input.env.clone()));
@@ -144,6 +145,8 @@ pub(crate) fn store(rig: &Rig, edit: impl FnOnce(&mut Record)) -> Record {
         refusal: None,
         note: None,
         result: None,
+        why_you: None,
+        stop: false,
     };
 
     edit(&mut record);
@@ -154,6 +157,10 @@ pub(crate) fn store(rig: &Rig, edit: impl FnOnce(&mut Record)) -> Record {
         "argvKey": argv_key(&record.argv), "digest": record.digest, "createdAt": record.created_at,
         "expiresAt": record.expires_at, "timeoutMs": record.timeout_ms,
     });
+
+    if let Some(why_you) = &record.why_you {
+        file["whyYou"] = json!(why_you);
+    }
 
     if record.permission {
         file["kind"] = json!("permission");

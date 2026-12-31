@@ -17,6 +17,8 @@ pub(crate) enum CommandError {
         USAGE = USAGE
     )]
     WhyMissing,
+    #[error("--why-you is required: say why the user has to run it")]
+    WhyYouMissing,
     #[error("--why is longer than {WHY_MAX} characters", WHY_MAX = WHY_MAX)]
     WhyLong,
     #[error("{name} is longer than {CLAIM_MAX} characters", CLAIM_MAX = CLAIM_MAX)]

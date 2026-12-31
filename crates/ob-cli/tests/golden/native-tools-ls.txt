@@ -155,6 +155,7 @@ mcp__overbridge__lsp_rename_preview [workspace] overbridge lsp rename-preview
 mcp__overbridge__browser_status [workspace]     overbridge browser status
 mcp__overbridge__browser_open [workspace]       overbridge browser open
 mcp__overbridge__browser_close [workspace]      overbridge browser close
+mcp__overbridge__request_for_you [workspace]    overbridge request for-you
 (stays Bash)                                    overbridge shot gui: it runs a freshly built window in the caller's dev shell: a tool call would run agent-built code outside the sandbox
 (stays Bash)                                    overbridge check: it runs the repo's heavy command in its dev shell, streams output and is killed by process group on a timeout: that is a Bash call, not a request/response tool
 (stays Bash)                                    overbridge shell: it runs an arbitrary command line in the repo's dev shell, which only the Bash tool can express
