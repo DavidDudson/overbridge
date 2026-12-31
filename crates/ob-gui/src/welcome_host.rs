@@ -304,5 +304,14 @@ mod tests {
         });
 
         assert_eq!(seen, [true, true, true, false, true]);
+
+        cx.simulate_keystrokes("enter enter");
+        cx.run_until_parked();
+        shell.update_in(cx, |shell, window, cx| {
+            act(shell, Act::Settings, window, cx)
+        });
+        cx.run_until_parked();
+
+        assert!(shell.read_with(cx, |shell, _| shell.overlay == Overlay::Tab(Tab::Settings)));
     }
 }
