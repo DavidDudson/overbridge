@@ -943,6 +943,7 @@ mod tests {
             vec![Effect::Run(Outbound::Type {
                 ws: "w1".to_owned(),
                 text: "The user's local review asks for changes. (1) repo/a.rs @@ -1,3 +1,4 @@ [-two | +TWO | +extra]: fix Make them, commit, then mark the work with local_review_ready again.".to_owned(),
+                notes: Some(r#"[{"repo":"repo","file":"a.rs","line":1,"note":"fix"}]"#.to_owned()),
             })]
         );
         pane.delivered(Ok(()));
@@ -954,6 +955,7 @@ mod tests {
             vec![Effect::Run(Outbound::Type {
                 ws: "w1".to_owned(),
                 text: "/ship-pr".to_owned(),
+                notes: None,
             })]
         );
         pane.delivered(Ok(()));
@@ -1052,6 +1054,7 @@ mod tests {
             vec![Effect::Run(Outbound::Thaw {
                 ws: "w1".to_owned(),
                 prompt: "/ship-pr".to_owned(),
+                notes: None,
             })]
         );
 

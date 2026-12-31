@@ -243,7 +243,7 @@ fn copy_from(pane: &mut DiffPane, cx: &Context<'_, Shell>) -> Option<Mode> {
                 Effect::None
                 | Effect::Patch { .. }
                 | Effect::Scope(_)
-                | Effect::Send(_)
+                | Effect::Send { .. }
                 | Effect::Turn(_)
                 | Effect::Follow
                 | Effect::Reload

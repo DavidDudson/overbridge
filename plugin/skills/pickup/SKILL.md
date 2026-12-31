@@ -144,12 +144,12 @@ Read nothing more. The bundle from "Where the facts come from" holds each unreso
 If a thread shows `outdated`, read the code as it is now before deciding whether the finding still applies. A `cut short by GitHub's page size`
 line means more exist: say so and rerun with `--fresh` after you resolve this batch.
 
-No unresolved threads and no review body asking for something: say so and stop. The bundle holds review threads and review summaries, not plain PR conversation comments. If the task or the user points at one, take its text from them rather than concluding there is no feedback.
+No unresolved threads and no review body asking for something: run step 1b, say so and stop. The bundle holds review threads and review summaries, not plain PR conversation comments. If the task or the user points at one, take its text from them rather than concluding there is no feedback.
 
 ## 1b. Record the findings
 
 Right after reading the bundle, before any reply or resolve, call `mcp__overbridge__findings_ingest {}` (`"pr": "<n>"` when you gave one). It stores each unresolved thread, bot or human (source `human`), as a finding with the reviewer's full text and the commit it was found in, and prints each finding's `id` and `thread`. The review-noise stats and `audit-history` reviews mode read that text. It is safe to
-run again (same comment, same id). Add a finding the threads do not hold (a review-body comment from a bot or a person, an outside-diff nitpick) with `findings add` (set `bug` and `proof`, the trigger steps and what the user sees, on a possible bug), with source `human` for a person, and its commit as `sha`.
+run again (same comment, same id). It also stores each person's review body. Add a finding neither holds (a bot's review-body comment, an outside-diff nitpick) with `findings add` (set `bug` and `proof`, the trigger steps and what the user sees, on a possible bug), and its commit as `sha`.
 
 ## 2. Categorise each comment
 

@@ -765,7 +765,7 @@ impl ReviewDiff {
             | Effect::Layout(_)
             | Effect::Patch { .. }
             | Effect::Scope(_)
-            | Effect::Send(_)
+            | Effect::Send { .. }
             | Effect::Turn(_)
             | Effect::Follow
             | Effect::Reload
@@ -845,7 +845,7 @@ impl ReviewDiff {
                 Effect::None
                 | Effect::Patch { .. }
                 | Effect::Scope(_)
-                | Effect::Send(_)
+                | Effect::Send { .. }
                 | Effect::Turn(_)
                 | Effect::Follow
                 | Effect::Reload

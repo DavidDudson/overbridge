@@ -13,6 +13,7 @@ mod failure;
 pub mod feedback;
 mod fields;
 pub mod held;
+pub mod human;
 mod ids;
 mod ingest;
 mod js;
