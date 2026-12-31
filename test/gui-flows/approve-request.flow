@@ -4,14 +4,11 @@ size 1280x720
 
 expect screen fleet
 wait 800
-move 844 21
-click
+key alt+r
 expect requests [1] "git push --force-with-lease"
 wait 1500
-move 922 539
-click
+key a
 wait 800
-move 905 539
-click
+key y
 expect requests ✓
 wait 2000

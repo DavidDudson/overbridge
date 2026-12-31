@@ -247,8 +247,6 @@ mod tests {
             (Some(Tab::Work), true, 3),
             (Some(Tab::Repos), false, 4),
             (Some(Tab::Running), false, 5),
-            (Some(Tab::Requests), false, 1),
-            (Some(Tab::Requests), true, 2),
             (Some(Tab::Checks), false, 6),
             (Some(Tab::Finished), false, 7),
             (Some(Tab::Perf), false, 8),

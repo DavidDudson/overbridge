@@ -33,8 +33,7 @@ use ob_gui_api::control_ids::{
     ControlId, DIFF_CLOSE, DIFF_SCOPE_BRANCH, DIFF_SCOPE_TURN, DIFF_SCOPE_UNCOMMITTED,
     DRAWER_RESET, EMPTY_ASK_ORCHESTRATOR, EMPTY_OPEN_WORK, EMPTY_START_SUGGESTED, EMPTY_SUGGESTION,
     ORCHESTRATOR_SWITCH, PROPOSAL_NOTE_LINE, SIDEBAR_TOGGLE, SPLIT_RESET, STATUS_CHANGELOG,
-    TITLE_MILESTONES, TITLE_NEEDED, TITLE_PROPOSALS, TITLE_REQUESTS, TURNS_ROW, WORKSPACE_REMOVE,
-    WORKSPACE_REMOVE_OTHER,
+    TITLE_MILESTONES, TITLE_NEEDED, TURNS_ROW, WORKSPACE_REMOVE, WORKSPACE_REMOVE_OTHER,
 };
 use ob_gui_api::metrics::{motion, size, space, text};
 use ob_gui_api::{
@@ -64,8 +63,8 @@ use crate::chords::{
     CHORDS, TabMove, is_close_tab, is_full_diff, is_help, is_leave, is_next_needed,
     is_next_waiting, is_open_editor, is_resume, is_save, is_settings, is_toggle_agent,
     is_toggle_artifacts, is_toggle_composer, is_toggle_diff, is_toggle_perf, is_toggle_proposals,
-    is_toggle_requests, is_toggle_review, is_toggle_shell, is_toggle_top, is_toggle_turns,
-    is_zoom_side, plain_alt, requests_refused, tab_move, under_agent,
+    is_toggle_review, is_toggle_shell, is_toggle_top, is_toggle_turns, is_zoom_side, plain_alt,
+    requests_refused, tab_move, under_agent,
 };
 use crate::click_log;
 use crate::composer_host::{ComposerHost, Send};
@@ -215,6 +214,8 @@ mod popover_host;
 mod probe_host;
 #[path = "repos_host.rs"]
 mod repos_host;
+#[path = "requests_side.rs"]
+mod requests_side;
 #[path = "review_agent.rs"]
 mod review_agent;
 #[path = "review_sidebar.rs"]
@@ -342,7 +343,6 @@ pub(crate) struct Launch {
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Overlay {
     None,
-    Requests,
     Proposals,
     Review,
     Composer,
@@ -351,7 +351,7 @@ enum Overlay {
 
 impl Overlay {
     const fn is_panel(self) -> bool {
-        matches!(self, Self::Requests | Self::Proposals)
+        matches!(self, Self::Proposals)
     }
 
     const fn covers(self) -> bool {
@@ -360,7 +360,6 @@ impl Overlay {
 }
 
 struct PanelScroll {
-    handle: ScrollHandle,
     anchor: Option<(&'static str, usize, usize)>,
     /// The proposal's text, drawn only where it is on screen since it can be a whole file.
     proposal: VirtualList,
@@ -375,7 +374,6 @@ const LIST_OVERDRAW: f32 = 200.0;
 impl Default for PanelScroll {
     fn default() -> Self {
         Self {
-            handle: ScrollHandle::default(),
             anchor: None,
             foot: ScrollHandle::new(),
             said: Vec::new(),
@@ -517,6 +515,7 @@ pub(crate) struct Shell {
     editors: HashMap<String, Vec<String>>,
     diffs: Diffs,
     requests: RequestsHost,
+    asks: requests_side::RequestsSide,
     proposals: ProposalsHost,
     panel: PanelScroll,
     overlay: Overlay,
@@ -657,6 +656,7 @@ impl Shell {
             started: launch.started,
             requests: requests_host(&root, daemon.clone(), launch.stub.as_ref()),
             stub: launch.stub,
+            asks: requests_side::RequestsSide::default(),
             cover: Cover::None,
             gallery_scroll: ScrollHandle::new(),
             list_scroll: ScrollHandle::new(),
@@ -1355,7 +1355,7 @@ impl Shell {
                 return;
             }
             Overlay::Review | Overlay::Tab(_) => return,
-            Overlay::None | Overlay::Composer | Overlay::Requests | Overlay::Proposals => {}
+            Overlay::None | Overlay::Composer | Overlay::Proposals => {}
         }
         let Some(workspace) = self.controller.workspaces().focused().map(str::to_owned) else {
             return;
@@ -1654,7 +1654,6 @@ impl Shell {
 
     const fn open_tab(&self) -> Option<Tab> {
         match self.overlay {
-            Overlay::Requests => Some(Tab::Requests),
             Overlay::Tab(tab) => Some(tab),
             Overlay::None | Overlay::Proposals | Overlay::Review | Overlay::Composer => None,
         }
@@ -1786,13 +1785,14 @@ impl Shell {
             && split_view::turns_drawn(self)
     }
 
-    /// The turns or the findings table has the keys.
+    /// The turns, the findings table or the requests have the keys.
     fn side_list_focused(&self) -> bool {
-        self.turns_focused() || findings_glue::focused(self)
+        self.turns_focused() || findings_glue::focused(self) || requests_side::focused(self)
     }
 
     fn focus_turns(&mut self, focused: bool) {
         findings_glue::release(self);
+        requests_side::release(self);
         if focused {
             self.diff_column.blur();
         }
@@ -2130,11 +2130,7 @@ impl Shell {
     }
 
     fn toggle_tab(&mut self, tab: Tab, window: &mut Window, cx: &mut Context<'_, Self>) {
-        let target = if tab == Tab::Requests {
-            Overlay::Requests
-        } else {
-            Overlay::Tab(tab)
-        };
+        let target = Overlay::Tab(tab);
         if self.overlay == target && !self.panel_idle() {
             self.overlay = Overlay::None;
             self.focus_tab(window, cx);
@@ -2146,12 +2142,10 @@ impl Shell {
         window.focus(&self.focus, cx);
         if tab == Tab::Orchestrator {
             self.thread.show_terminal(false);
+            requests_side::leave_root(self);
             self.controller.release();
             self.terminals.ensure_orchestrator(self.daemon.as_ref(), cx);
             self.focus_overlay(window, cx);
-        } else if tab == Tab::Requests {
-            self.take_panel_keyboard();
-            Self::run_job(self.requests.reader(), cx);
         } else {
             if tab == Tab::Changelog {
                 changelog_host::open(self);
@@ -2163,6 +2157,7 @@ impl Shell {
     fn focus_overlay(&self, window: &mut Window, cx: &mut Context<'_, Self>) {
         if self.overlay == Overlay::Tab(Tab::Orchestrator)
             && !self.thread_shown()
+            && !requests_side::on_root(self)
             && let Some(handle) = self
                 .terminals
                 .focus_handle(&Terminals::orchestrator_id(), cx)
@@ -2178,7 +2173,9 @@ impl Shell {
     }
 
     fn root_prompted(&self) -> bool {
-        self.overlay == Overlay::Tab(Tab::Orchestrator) && self.thread_shown()
+        self.overlay == Overlay::Tab(Tab::Orchestrator)
+            && self.thread_shown()
+            && !requests_side::on_root(self)
     }
 
     fn root_composer(&mut self) -> &mut ComposerHost {
@@ -2711,7 +2708,10 @@ impl Shell {
             (popup, Field::Popup),
             (self.reviews.pane.noting(), Field::Note),
             (self.proposals.writing(), Field::Change),
-            (self.requests.writing(), Field::Denial),
+            (
+                self.requests.writing() && requests_side::focused(self),
+                Field::Denial,
+            ),
             (
                 self.comment_workspace().is_some()
                     || self.writing_reply()
@@ -2735,28 +2735,22 @@ impl Shell {
             Overlay::Review if self.reviews.pane.reading() => Place::Chunks,
             Overlay::Review => Place::LocalReview,
             Overlay::Proposals => Place::Proposals,
-            Overlay::Requests | Overlay::Tab(Tab::Requests) => Place::Requests,
-            Overlay::Tab(Tab::Work) => Place::Work,
-            Overlay::Tab(Tab::Prs) => Place::Reviews,
-            Overlay::Tab(Tab::Perf) => Place::Perf,
-            Overlay::Tab(Tab::Checks) => Place::Checks,
-            Overlay::Tab(Tab::Running) => Place::Running,
-            Overlay::Tab(Tab::Repos) => Place::Repos,
-            Overlay::Tab(Tab::Finished) => Place::Finished,
-            Overlay::Tab(Tab::Audit) => Place::Audit,
-            Overlay::Tab(Tab::Armada) => Place::Armada,
-            Overlay::Tab(Tab::Changelog) => Place::Changelog,
-            Overlay::Tab(Tab::Settings) => Place::Settings,
-            Overlay::Tab(Tab::Orchestrator) => Place::Window,
-            Overlay::None if self.turns_focused() => Place::Turns,
-            Overlay::None if findings_glue::focused(self) => Place::Findings,
-            Overlay::None if self.top_focused => Place::Top,
-            Overlay::None if self.diff_workspace().is_some() => Place::Diff,
-            Overlay::None if artifacts_host::comments_view::live(self).is_some() => {
-                Place::Artifacts
-            }
-            Overlay::None if browser_host::comments_view::live(self).is_some() => Place::Browser,
-            Overlay::None => Place::List,
+            _ if requests_side::focused(self) => Place::Requests,
+            Overlay::Tab(tab) => tab_place(tab),
+            Overlay::None => self.bare_place(),
+        }
+    }
+
+    /// Where a key lands with no screen over the pane.
+    fn bare_place(&self) -> Place {
+        match () {
+            () if self.turns_focused() => Place::Turns,
+            () if findings_glue::focused(self) => Place::Findings,
+            () if self.top_focused => Place::Top,
+            () if self.diff_workspace().is_some() => Place::Diff,
+            () if artifacts_host::comments_view::live(self).is_some() => Place::Artifacts,
+            () if browser_host::comments_view::live(self).is_some() => Place::Browser,
+            () => Place::List,
         }
     }
 
@@ -2841,14 +2835,12 @@ impl Shell {
         let select = cx.entity().downgrade();
         let help = select.clone();
         let screensaver = select.clone();
-        let waiting = self.waiting_buttons(cx);
         let trailing = div()
             .flex()
             .flex_none()
             .self_stretch()
             .items_center()
             .gap(px(f32::from(space::S4)))
-            .child(waiting)
             .child(self.milestones_button(cx))
             .child(self.needed_button(cx));
 
@@ -2877,50 +2869,6 @@ impl Shell {
             .on_help(move |_, window, cx| {
                 let _gone = help.update(cx, |shell, cx| shell.toggle_shortcuts(window, cx));
             })
-    }
-
-    fn waiting_buttons(&self, cx: &Context<'_, Self>) -> Div {
-        let row = div().flex().flex_none().gap(px(f32::from(space::S4)));
-        let Some(ws) = self.controller.workspaces().focused() else {
-            return row;
-        };
-        let buttons = [
-            (
-                "title-requests",
-                "Requests",
-                TITLE_REQUESTS,
-                Overlay::Requests,
-                self.requests.waiting_in(ws),
-            ),
-            (
-                "title-proposals",
-                "Proposals",
-                TITLE_PROPOSALS,
-                Overlay::Proposals,
-                self.proposals.waiting_in(ws),
-            ),
-        ];
-
-        row.children(buttons.into_iter().filter(|(.., count)| *count > 0).map(
-            |(id, label, control, overlay, count)| {
-                Button::new(id, format!("{label} {count}"), &self.theme)
-                    .on_press(control, Self::opens(overlay, cx))
-            },
-        ))
-    }
-
-    fn opens(
-        overlay: Overlay,
-        cx: &Context<'_, Self>,
-    ) -> impl Fn(&ClickEvent, &mut Window, &mut App) + 'static {
-        let shell = cx.entity().downgrade();
-
-        move |_, window, cx| {
-            let _gone = shell.update(cx, |shell, cx| {
-                shell.toggle_overlay(overlay, window, cx);
-                cx.notify();
-            });
-        }
     }
 
     fn shortcuts_layer(&self, cx: &Context<'_, Self>) -> Option<Shortcuts> {
@@ -2962,7 +2910,6 @@ impl Shell {
             Overlay::Composer => self.toggle_composer(window, cx),
             Overlay::Review => reviews_host::toggle_review(self, window, cx),
             Overlay::Proposals => self.toggle_proposals(window, cx),
-            Overlay::Requests => self.toggle_tab(Tab::Requests, window, cx),
             Overlay::Tab(tab) => self.toggle_tab(tab, window, cx),
             Overlay::None => {}
         }
@@ -2994,7 +2941,6 @@ impl Shell {
 
     fn select_in_panels(&mut self) {
         if let Some(ws) = self.controller.workspaces().focused() {
-            self.requests.select_workspace(ws);
             self.proposals.select_workspace(ws);
         }
     }
@@ -3326,9 +3272,7 @@ impl Shell {
         typed: Option<&str>,
         cx: &Context<'_, Self>,
     ) -> KeyOutcome {
-        self.requests.set_whole(
-            self.cover == Cover::None && requests_view::card_in_view(&self.panel.handle),
-        );
+        requests_side::settle(self);
         let (outcome, job) = self.requests.key(key, typed);
         if let Some(job) = job {
             Self::run_job(job, cx);
@@ -3367,8 +3311,6 @@ impl Shell {
         let sort_before = self.perf_sort();
         let outcome = if tab == Tab::Running {
             self.running_key(key, window, cx)
-        } else if tab == Tab::Requests {
-            self.requests_key(key, keystroke.key_char.as_deref(), cx)
         } else {
             let outcome = self.tabs.key(tab, key);
             if let Some((from, call)) = self.tabs.take_call() {
@@ -4295,6 +4237,10 @@ impl Shell {
                 self.over.full = None;
                 content_host::show(self, Content::Ci, cx);
             }
+            Choice::Requests => {
+                self.over.full = None;
+                requests_side::show(self, window, cx);
+            }
             Choice::PauseArmada { name, pause } => self.pause_armada(&name, pause, cx),
             Choice::More(what) => {
                 if let Some(ws) = self.controller.workspaces().focused().map(str::to_owned) {
@@ -4505,7 +4451,7 @@ impl Shell {
             Overlay::Tab(Tab::Settings) => return Some(settings_host::area(self, window, cx)),
             Overlay::Tab(Tab::Repos) => return Some(repos_host::area(self, cx)),
             Overlay::Tab(tab) => self.tabs.lines(tab),
-            Overlay::None | Overlay::Composer | Overlay::Requests | Overlay::Proposals => {
+            Overlay::None | Overlay::Composer | Overlay::Proposals => {
                 return None;
             }
         };
@@ -4523,12 +4469,17 @@ impl Shell {
 
     fn orchestrator_area(&mut self, window: &Window, cx: &Context<'_, Self>) -> AnyElement {
         let id = Terminals::orchestrator_id();
-        let keyboard = self
-            .terminals
-            .focus_handle(&id, cx)
-            .is_some_and(|handle| handle.contains_focused(window, cx));
+        let asked = requests_side::on_root(self);
+        let keyboard = requests_side::focused(self)
+            || self
+                .terminals
+                .focus_handle(&id, cx)
+                .is_some_and(|handle| handle.contains_focused(window, cx));
         let shown = self.thread_shown();
-        let content = if shown {
+        let content = if asked {
+            self.terminals.hide_all();
+            requests_side::area(self, cx)
+        } else if shown {
             self.terminals.hide_all();
             let thread = self.thread.render(&self.theme, &cx.weak_entity());
             let rows = self.root_composer().lines();
@@ -4568,10 +4519,12 @@ impl Shell {
                 .into_any_element()
         });
 
+        let waiting = requests_side::header_buttons(self, cx);
         let tools = div()
             .flex()
             .items_center()
             .gap(px(f32::from(space::S8)))
+            .children(waiting)
             .children(switch)
             .children(picker)
             .into_any_element();
@@ -5008,13 +4961,6 @@ impl Shell {
         cx.notify();
     }
 
-    fn scroll_panel(&mut self, title: &'static str, anchor: usize, cursor: usize) {
-        if self.panel.anchor != Some((title, anchor, cursor)) {
-            self.panel.anchor = Some((title, anchor, cursor));
-            self.panel.handle.scroll_to_top_of_item(anchor);
-        }
-    }
-
     /// The proposal's head and question stay put around its scrolled text.
     fn proposal_panel(&mut self, cx: &Context<'_, Self>) -> AnyElement {
         self.panel.show(self.proposals.body());
@@ -5106,14 +5052,6 @@ impl Shell {
         cx: &Context<'_, Self>,
     ) -> Option<AnyElement> {
         let (title, content) = match self.overlay {
-            Overlay::Requests => {
-                let sections = self.requests.sections();
-                self.scroll_panel("Requests", 0, self.requests.cursor());
-                let on_press = request_presses(cx.entity().downgrade());
-                let content =
-                    requests_view::panel(&sections, &self.theme, &self.panel.handle, &on_press);
-                ("Requests", content)
-            }
             Overlay::Proposals => ("Proposals", self.proposal_panel(cx)),
             Overlay::None | Overlay::Review | Overlay::Composer | Overlay::Tab(_) => return None,
         };
@@ -5464,7 +5402,6 @@ impl Shell {
             return;
         }
         match self.drawers.right.shows {
-            Some(RightPanel::Requests) => self.toggle_tab(Tab::Requests, window, cx),
             Some(RightPanel::Proposals) => self.toggle_proposals(window, cx),
             None => {}
         }
@@ -5478,7 +5415,6 @@ impl Shell {
     /// A screen that covers the right drawer leaves what it holds.
     fn track_drawers(&mut self, cx: &Context<'_, Self>) {
         let shows = match self.overlay {
-            Overlay::Requests => Some(RightPanel::Requests),
             Overlay::Proposals => Some(RightPanel::Proposals),
             Overlay::None => None,
             Overlay::Review | Overlay::Composer | Overlay::Tab(_) => self.drawers.right.shows,
@@ -5601,10 +5537,8 @@ impl Shell {
             self.resume_in_shell(window, cx);
         } else if is_toggle_artifacts(event) {
             artifacts_host::chord(self, window, cx);
-        } else if let Some(content) = content_host::chord(event) {
-            content_host::toggle(self, content, cx);
         } else {
-            return false;
+            return content_host::on_chord(self, event, window, cx);
         }
         true
     }
@@ -6027,12 +5961,12 @@ impl Shell {
     }
 
     fn panel_wants_escape(&self) -> bool {
-        !self.panel_left()
-            && match self.overlay {
-                Overlay::Requests => self.requests.wants_escape(),
-                Overlay::Proposals => self.proposals.wants_escape(),
-                Overlay::None | Overlay::Review | Overlay::Composer | Overlay::Tab(_) => false,
-            }
+        requests_side::wants_escape(self)
+            || !self.panel_left()
+                && match self.overlay {
+                    Overlay::Proposals => self.proposals.wants_escape(),
+                    Overlay::None | Overlay::Review | Overlay::Composer | Overlay::Tab(_) => false,
+                }
     }
 
     /// Escape in any filter field; true when one took it.
@@ -6128,7 +6062,9 @@ impl Shell {
             cx.notify();
             return;
         }
-        if self.thread_key(&key, keystroke, window, cx) {
+        if requests_side::key(self, &key, keystroke.key_char.as_deref(), window, cx)
+            || self.thread_key(&key, keystroke, window, cx)
+        {
             return;
         }
         if self.root_prompted() && self.root_key(&key, keystroke.key_char.as_deref(), window, cx) {
@@ -7410,14 +7346,31 @@ enum Field {
     Comment,
 }
 
-/// A note left open in an overlay that is not showing does not count.
+const fn tab_place(tab: Tab) -> Place {
+    match tab {
+        Tab::Work => Place::Work,
+        Tab::Prs => Place::Reviews,
+        Tab::Perf => Place::Perf,
+        Tab::Checks => Place::Checks,
+        Tab::Running => Place::Running,
+        Tab::Repos => Place::Repos,
+        Tab::Finished => Place::Finished,
+        Tab::Audit => Place::Audit,
+        Tab::Armada => Place::Armada,
+        Tab::Changelog => Place::Changelog,
+        Tab::Settings => Place::Settings,
+        Tab::Orchestrator => Place::Window,
+    }
+}
+
+/// A note left open in an overlay that is not showing does not count. A denial is listed only while its pane has
+/// the keyboard.
 fn is_typing(overlay: Overlay, open: &[Field]) -> bool {
     overlay == Overlay::Composer
         || open.iter().any(|field| match field {
-            Field::Popup | Field::Comment => true,
+            Field::Popup | Field::Comment | Field::Denial => true,
             Field::Note => overlay == Overlay::Review,
             Field::Change => overlay == Overlay::Proposals,
-            Field::Denial => matches!(overlay, Overlay::Requests | Overlay::Tab(Tab::Requests)),
         })
 }
 
@@ -7445,7 +7398,7 @@ pub(crate) fn key_of(keystroke: &gpui::Keystroke) -> Key {
     Key { name, modifiers }
 }
 
-/// I the chat composer, L work waiting for local review, P proposals, R requests waiting on the user.
+/// I the chat composer, L work waiting for local review, P proposals.
 fn overlay_chord(event: &KeyDownEvent) -> Option<Overlay> {
     if is_toggle_composer(event) {
         Some(Overlay::Composer)
@@ -7453,8 +7406,6 @@ fn overlay_chord(event: &KeyDownEvent) -> Option<Overlay> {
         Some(Overlay::Review)
     } else if is_toggle_proposals(event) {
         Some(Overlay::Proposals)
-    } else if is_toggle_requests(event) {
-        Some(Overlay::Requests)
     } else {
         None
     }
@@ -7634,6 +7585,7 @@ impl Render for Shell {
             browser_host::sync(self, window, cx);
         }
         popover_host::prune(self, cx);
+        requests_side::sync(self);
         if let Some(ws) = self.focus_channel.take() {
             cx.defer_in(window, move |shell, window, cx| {
                 screensaver_host::close(shell, window, cx);

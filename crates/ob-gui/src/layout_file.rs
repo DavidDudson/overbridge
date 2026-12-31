@@ -170,6 +170,24 @@ mod tests {
     }
 
     #[test]
+    fn a_drawer_naming_requests_keeps_its_width_and_shows_nothing() {
+        let root = tempfile::tempdir().expect("a root");
+        std::fs::create_dir_all(root.path().join(".overbridge")).expect("meta");
+        std::fs::write(
+            file(root.path()),
+            r#"{"right-drawer":{"size":400.0,"shows":"requests"},"one-pane":"ci"}"#,
+        )
+        .expect("writes");
+
+        let loaded = load(root.path());
+
+        assert_eq!(
+            (loaded.right, loaded.single),
+            (Right::default().dragged(400.0, 1000.0), Some(Content::Ci))
+        );
+    }
+
+    #[test]
     fn a_file_with_only_a_split_shows_claude_and_the_diff() {
         let root = tempfile::tempdir().expect("a root");
         std::fs::create_dir_all(root.path().join(".overbridge")).expect("meta");

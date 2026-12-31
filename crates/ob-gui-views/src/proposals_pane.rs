@@ -281,6 +281,18 @@ impl ProposalsPane {
         })
     }
 
+    /// What waits and none of `listed` owns.
+    #[must_use]
+    pub fn waiting_outside(&self, listed: &BTreeSet<String>) -> usize {
+        self.slot.model().map_or(0, |model| {
+            model
+                .rows
+                .iter()
+                .filter(|row| !listed.contains(&row.ws) && row.status == "pending")
+                .count()
+        })
+    }
+
     #[must_use]
     pub const fn wants_escape(&self) -> bool {
         self.picked.is_some() || self.all.is_some() || self.noting.is_some()

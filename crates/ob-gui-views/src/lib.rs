@@ -132,7 +132,7 @@ pub use prs::{
     stacks, stage_of, start_workspace,
 };
 pub use requests::{Choice, Command, Inbox, Refusal, Seen};
-pub use requests_pane::{PaneButton, RequestSections, RequestsPane};
+pub use requests_pane::{PaneButton, RequestScope, RequestSections, RequestsPane};
 pub use reviews::{
     Bucket as ReviewBucket, PrCard, ReviewSection, ReviewTarget, RowChoice, Sort as ReviewSort,
     Standing,

@@ -24,8 +24,8 @@ use ob_gui_views::ViewKey;
 use std::rc::Rc;
 use std::time::Instant;
 
-use super::{APP_LIMIT, Cover, REMOVAL_LIMIT, Shell, key_of, merge_actions, more_host};
-use super::{artifacts_host, browser_host, content_host, popover_host};
+use super::{APP_LIMIT, Cover, Overlay, REMOVAL_LIMIT, Shell, key_of, merge_actions, more_host};
+use super::{artifacts_host, browser_host, content_host, popover_host, requests_side};
 
 /// What the PR header keeps in the window.
 #[derive(Default)]
@@ -382,7 +382,7 @@ pub(super) fn header_press(this: &mut Shell, press: Press, cx: &mut Context<'_, 
         Press::Copy(url) => cx.write_to_clipboard(ClipboardItem::new_string(url)),
         Press::Apps => header_action(this, HeaderAction::Apps, cx),
         // Both need the window, which `header_bar` has.
-        Press::Browser | Press::Turns => {}
+        Press::Browser | Press::Turns | Press::Requests | Press::Proposals => {}
         Press::CloseApps => {
             this.header.apps.close_from_outside();
         }
@@ -501,6 +501,10 @@ pub(super) fn header_bar(this: &Shell, cx: &Context<'_, Shell>) -> Option<AnyEle
                     browser_host::toggle(shell, window, cx);
                 } else if press == Press::Turns {
                     shell.press_turns(window, cx);
+                } else if press == Press::Requests {
+                    requests_side::press(shell, window, cx);
+                } else if press == Press::Proposals {
+                    shell.toggle_overlay(Overlay::Proposals, window, cx);
                 } else {
                     header_press(shell, press, cx);
                 }
@@ -557,6 +561,8 @@ pub(super) fn header_bar(this: &Shell, cx: &Context<'_, Shell>) -> Option<AnyEle
         peek: peek.as_ref().map(|(kind, body)| (*kind, body)),
         browser: browser_host::offered(this),
         turns: this.turns_shown(),
+        requests: requests_side::waiting_in(this, workspace),
+        proposals: this.proposals.waiting_in(workspace),
         open: top.details_open,
         failures: if this.popover.open() == Some(&Target::Checks) {
             Failures::Shown(status_bar::epoch_ms())

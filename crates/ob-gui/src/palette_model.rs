@@ -27,6 +27,7 @@ pub(crate) enum Choice {
     Screensaver,
     Findings,
     CiPanel,
+    Requests,
     /// A key of the window or of the pane that has the keyboard.
     Key(String),
     /// A workspace list key, wherever the keyboard is.
@@ -240,6 +241,12 @@ impl Builder {
         self.choices.insert(id, Choice::CiPanel);
     }
 
+    fn requests(&mut self) {
+        let id = "requests-pane".to_owned();
+        self.actions.push(entry(&id, "Show requests", None, None));
+        self.choices.insert(id, Choice::Requests);
+    }
+
     fn screensaver(&mut self) {
         let id = "screensaver".to_owned();
         self.actions
@@ -347,6 +354,7 @@ pub(crate) fn model(state: &State<'_>) -> Model {
     builder.screensaver();
     builder.findings(state.focused);
     builder.ci_panel(state.focused);
+    builder.requests();
     builder.armadas(state.armadas, state.server);
     builder.header(state.header, state.leader);
     builder.more(state.more, state.leader, state.buttons);
@@ -726,6 +734,7 @@ mod tests {
                 | Choice::Screensaver
                 | Choice::Findings
                 | Choice::CiPanel
+                | Choice::Requests
                 | Choice::PauseArmada { .. } => None,
             })
             .filter(|key| {
