@@ -378,7 +378,7 @@ struct Mapped {
     check_jobs: Vec<Value>,
 }
 
-/// Each check of the head commit but `CodeRabbit`'s, shaped as `ob_proto::gui::TopJob`.
+/// Each check of the head commit but the advisory bot's, shaped as `ob_proto::gui::TopJob`.
 fn check_jobs(node: &Obj) -> Vec<Value> {
     nodes(contexts(node))
         .into_iter()
