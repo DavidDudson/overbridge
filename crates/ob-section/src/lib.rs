@@ -99,7 +99,7 @@ fn defaults_of<S: Section>() -> Value {
 
 impl SectionInfo {
     #[must_use]
-    pub fn of<S: Section>() -> Self {
+    pub const fn of<S: Section>() -> Self {
         Self {
             name: S::NAME,
             reload: S::RELOAD,

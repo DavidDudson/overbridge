@@ -3,7 +3,7 @@
 # dependencies; dev-dependencies are free). Layers are set by what a crate is for, not by how deep its
 # dependencies run: put a crate in the layer that names its job, and a back-edge then fails the check.
 [layer-names]
-0 = "leaves: matching primitives the pure parsers build on, and ob-fs, the shared on-disk protocol"
+0 = "leaves: matching primitives the pure parsers build on, ob-fs, the shared on-disk protocol, and the config section contract"
 1 = "values: ids, units, wire types and pure parsers"
 2 = "runners: the one bounded, metered spawn of an external program that ports share"
 3 = "ports: adapters to files, processes, git, GitHub, config and history"
@@ -116,11 +116,27 @@ ob-units = 1
 ob-table = 1
 ob-time = 0
 ob-perf = 4
-ob-section = 1
+ob-section = 0
+ob-provider = 1
 obd = 6
 obd-client = 7
 obd-cmd = 7
 xtask = 1
+
+# Only these crates may depend on an ob-provider-* crate: they build the registry. Providers may depend on each other.
+[providers]
+roots = ["ob", "obd", "ob-hook"]
+
+# How often engine sources name each provider (every crate's src but ob-provider-* and xtask). The count must equal the
+# number here: a change that removes names lowers it, and nothing raises it.
+[provider-names]
+github = 1485
+jira = 563
+copilot = 211
+coderabbit = 356
+typescript = 170
+nx = 604
+cargo = 517
 
 # Functional-core crates. They get the strict rules (bare-primitive, fallible-new, conversion-fn,
 # mut-self, dyn-in-core) and must carry the clippy.core.toml copy as their clippy.toml.

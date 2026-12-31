@@ -18,6 +18,7 @@ name = "obd"
 path = "src/main.rs"
 
 [dependencies]
+ob-provider = { path = "../ob-provider" }
 ob-automation = { path = "../ob-automation" }
 ob-daemon-proto = { path = "../ob-daemon-proto" }
 ob-ids = { path = "../ob-ids" }

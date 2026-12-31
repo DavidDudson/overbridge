@@ -5067,6 +5067,7 @@ dependencies = [
  "ob-proc",
  "ob-propose",
  "ob-propose-ui",
+ "ob-provider",
  "ob-prs-run",
  "ob-release",
  "ob-request-cmd",
@@ -5838,6 +5839,7 @@ dependencies = [
  "ob-inbox",
  "ob-proc",
  "ob-proto",
+ "ob-provider",
  "ob-request",
  "ob-sandbox",
  "ob-section",
@@ -6225,6 +6227,14 @@ dependencies = [
  "schemars",
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "ob-provider"
+version = "0.1.0-dev"
+dependencies = [
+ "ob-section",
+ "serde",
 ]
 
 [[package]]
@@ -6817,6 +6827,7 @@ dependencies = [
  "ob-prlist",
  "ob-proc",
  "ob-proto",
+ "ob-provider",
  "ob-pty",
  "ob-release",
  "ob-section",

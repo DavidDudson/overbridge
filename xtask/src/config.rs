@@ -14,6 +14,18 @@ pub struct Arch {
     /// Every layer in `layers` needs a name, so a layer is an intent.
     #[serde(default, rename = "layer-names")]
     pub layer_names: BTreeMap<String, String>,
+    #[serde(default)]
+    pub providers: Providers,
+    /// How often engine sources may name each provider.
+    #[serde(default, rename = "provider-names")]
+    pub provider_names: BTreeMap<String, usize>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+pub struct Providers {
+    /// The only crates that may depend on an `ob-provider-*` crate.
+    #[serde(default)]
+    pub roots: BTreeSet<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
