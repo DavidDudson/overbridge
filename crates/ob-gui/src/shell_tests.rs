@@ -1977,6 +1977,22 @@ fn the_filter_key_searches_the_list_arrows_move_in_it_and_escape_clears(cx: &mut
     assert!(kept);
 }
 
+#[gpui::test]
+fn the_search_key_on_finished_finds_in_its_list(cx: &mut TestAppContext) {
+    let (shell, cx) = bare_shell(cx);
+
+    cx.update(|window, cx| {
+        shell.update(cx, |shell, cx| shell.show(Screen::Finished, window, cx));
+    });
+    cx.run_until_parked();
+    cx.simulate_keystrokes("/");
+    cx.run_until_parked();
+    let typing =
+        cx.update(|window, cx| shell.update(cx, |shell, cx| shell.finished.typing(window, cx)));
+
+    assert!(typing);
+}
+
 /// Own workspaces in this order, each with its attention group.
 fn listed(rows: &[(&str, &str)]) -> String {
     let rows: Vec<_> = rows
