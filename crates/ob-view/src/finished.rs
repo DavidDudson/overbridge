@@ -9,7 +9,7 @@ use ob_fs::outcome::{
 };
 use ob_proto::gui::{
     CostTotals, Finished, FinishedCheck, FinishedFacts, FinishedLink, FinishedRelease, FinishedRow,
-    FinishedStep, FinishedSummary, StepStatus, Unreleased,
+    FinishedStep, FinishedSummary, ReleaseStep, ReleaseStepState, StepStatus, Unreleased,
 };
 use ob_state::StepKey;
 use serde::Deserialize;
@@ -198,37 +198,63 @@ fn summary_texts(record: &Outcome) -> Vec<String> {
     titles.chain(follow_ups).collect()
 }
 
-/// How far `record`'s change has got, from the pull request least far along.
+/// Where `record`'s change is, from its pull request that most needs a look; none while nothing speaks for them all.
 fn release(record: &Outcome, releases: Option<&ReleasesIn>, now: u64) -> Option<FinishedRelease> {
     record
         .layers
         .values()
         .filter_map(|layer| {
-            let url = layer.pr.as_ref()?.url.as_deref()?;
+            let pr = layer.pr.as_ref()?;
+            let url = pr.url.as_deref()?;
+            // a closed PR never releases
+            if pr.state.as_deref() == Some("closed") {
+                return None;
+            }
+
             let read = repos::release_of(&layer.repo, releases, now)?;
             let is_it = |merge: &&Unreleased| merge.url == url;
-            let waiting = read.pending.iter().flatten().find(is_it);
-            let (rank, steps, shipped_as) = match waiting {
-                Some(merge) if merge.after_steps => (0, Vec::new(), None),
-                Some(_) => (1, read.steps.clone(), None),
-                None => {
-                    read.last.iter().find(is_it)?;
-                    (2, Vec::new(), Some(read.latest.clone()?))
-                }
+            let found = |steps: Vec<ReleaseStep>, released: Option<String>| FinishedRelease {
+                repo: layer.repo.clone(),
+                steps,
+                released,
             };
-            let repo = layer.repo.clone();
 
-            Some((
-                rank,
-                FinishedRelease {
-                    repo,
-                    steps,
-                    released: shipped_as,
-                },
-            ))
+            Some(match read.pending.iter().flatten().find(is_it) {
+                Some(merge) if merge.after_steps => ((0, 0), Some(found(Vec::new(), None))),
+                Some(_) => (
+                    (1, urgency(&read.steps)),
+                    Some(found(read.steps.clone(), None)),
+                ),
+                None => read
+                    .last
+                    .iter()
+                    .find(is_it)
+                    .and_then(|_| read.latest.clone())
+                    // a PR the read does not name: nothing may claim the whole record is out
+                    .map_or(((2, 0), None), |latest| {
+                        ((3, 0), Some(found(Vec::new(), Some(latest))))
+                    }),
+            })
         })
         .min_by_key(|(rank, _)| *rank)
-        .map(|(_, found)| found)
+        .and_then(|(_, found)| found)
+}
+
+/// Sorts first the steps that most need a look: a failure, then an approval, then the earliest unfinished.
+fn urgency(steps: &[ReleaseStep]) -> usize {
+    let has = |state: ReleaseStepState| steps.iter().any(|step| step.state == state);
+    match (
+        has(ReleaseStepState::Failed),
+        has(ReleaseStepState::Waiting),
+    ) {
+        (true, _) => 0,
+        (false, true) => 1,
+        (false, false) => steps
+            .iter()
+            .take_while(|step| step.state == ReleaseStepState::Done)
+            .count()
+            .saturating_add(2),
+    }
 }
 
 #[must_use]
@@ -628,9 +654,12 @@ mod tests {
     #[case::out(&["/1"], 1000, Some((Some("v2"), 0)))]
     #[case::in_the_steps(&["/2"], 1000, Some((None, 1)))]
     #[case::after_the_tag_is_furthest_behind(&["/1", "/2", "/3"], 1000, Some((None, 0)))]
+    #[case::one_pr_unaccounted_for(&["/1", "/9"], 1000, None)]
+    #[case::waiting_beside_one_unaccounted_for(&["/2", "/9"], 1000, Some((None, 1)))]
+    #[case::another_repo_failed(&["/2", "/lib"], 1000, Some((None, 2)))]
     #[case::not_in_the_read(&["/9"], 1000, None)]
     #[case::old_read(&["/2"], 100_000_000, None)]
-    fn the_release_of_a_record_is_that_of_its_pr_least_far_along(
+    fn the_release_of_a_record_is_that_of_the_pr_most_needing_a_look(
         #[case] urls: &[&str],
         #[case] now: u64,
         #[case] expected: Option<(Option<&str>, usize)>,
@@ -638,7 +667,8 @@ mod tests {
         let layers: serde_json::Map<String, serde_json::Value> = urls
             .iter()
             .map(|url| {
-                let layer = serde_json::json!({ "repo": "app", "pr": { "number": 1, "url": url } });
+                let repo = if *url == "/lib" { "lib" } else { "app" };
+                let layer = serde_json::json!({ "repo": repo, "pr": { "number": 1, "url": url } });
                 (format!("app@{url}"), layer)
             })
             .collect();
@@ -649,6 +679,9 @@ mod tests {
                 "repo": "app", "staleAfterMs": 1, "latest": "v2",
                 "pending": [merge("/3", true), merge("/2", false)], "last": [merge("/1", false)],
                 "steps": [{ "kind": "merged", "state": "done" }]
+            }, {
+                "repo": "lib", "staleAfterMs": 1, "pending": [merge("/lib", false)],
+                "steps": [{ "kind": "merged", "state": "done" }, { "kind": "ci", "state": "failed" }]
             }] }
         }))
         .expect("an input");

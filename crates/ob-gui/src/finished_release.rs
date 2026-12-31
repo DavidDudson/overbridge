@@ -30,7 +30,7 @@ pub(crate) fn words(release: &FinishedRelease) -> (String, Token) {
     (words, state_token(state))
 }
 
-/// The words, the way to the repo's page and the steps still to come.
+/// The words, a button to the repo's page and the strip of release steps.
 pub(crate) fn block(release: &FinishedRelease, theme: &Theme, on_repo: &OnRepo) -> Div {
     let (words, token) = words(release);
     let repo = release.repo.clone();
