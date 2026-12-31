@@ -164,13 +164,7 @@ fn switched(
     if let Err(why) = answer {
         shell.report(format!("{ws}: not switched: {why}"));
     }
-    // a failed start may have stopped the terminal agent already
-    let terminal = match (answer, sdk) {
-        (Ok(()), true) => false,
-        (Ok(()), false) => true,
-        (Err(_), true) => !shell.sdk.shows(ws),
-        (Err(_), false) => return,
-    };
+    let next = After::of(answer.is_ok(), sdk, shell.sdk.shows(ws));
     if answer.is_ok() {
         if sdk {
             shell.sdk.chosen.insert(ws.to_owned());
@@ -180,11 +174,33 @@ fn switched(
         shell.sdk.panes.remove(ws);
         shell.save_layout(cx);
     }
-    if terminal {
-        shell.terminals.release(ws);
-        agent_start::start(shell, ws, cx);
-    } else {
-        refresh(shell, ws, cx);
+    match next {
+        After::Stay => {}
+        After::Terminal => {
+            shell.terminals.release(ws);
+            agent_start::start(shell, ws, cx);
+        }
+        After::SdkView => refresh(shell, ws, cx),
+    }
+}
+
+/// What the pane turns to once obd has answered a switch.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum After {
+    Stay,
+    Terminal,
+    SdkView,
+}
+
+impl After {
+    /// A refused or failed start may have stopped the terminal agent already, so it is started again.
+    const fn of(done: bool, sdk: bool, shown: bool) -> Self {
+        match (done, sdk) {
+            (true, true) => Self::SdkView,
+            (true, false) => Self::Terminal,
+            (false, true) if !shown => Self::Terminal,
+            (false, _) => Self::Stay,
+        }
     }
 }
 
@@ -396,6 +412,20 @@ mod tests {
                 (want, Some(line), body)
             );
             assert!(head.contains(&"x-overbridge-human-token: s3cret".to_owned()));
+        }
+    }
+
+    #[test]
+    fn a_switch_leaves_exactly_one_driver_for_the_pane() {
+        let cases = [
+            ((true, true, false), After::SdkView),
+            ((true, false, true), After::Terminal),
+            ((false, true, false), After::Terminal),
+            ((false, true, true), After::Stay),
+            ((false, false, true), After::Stay),
+        ];
+        for ((done, sdk, shown), want) in cases {
+            assert_eq!(After::of(done, sdk, shown), want, "{done} {sdk} {shown}");
         }
     }
 
