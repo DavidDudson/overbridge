@@ -11,27 +11,40 @@ use ob_launch::AgentInvocation;
 use rustix::process::{Pid, Signal, kill_process_group};
 use tokio::io::{AsyncBufReadExt as _, AsyncWriteExt as _, BufReader, Lines};
 use tokio::process::{Child, ChildStdin, ChildStdout, Command};
-use tokio::sync::mpsc;
+use tokio::sync::{Notify, mpsc, watch};
+use tokio::task::{JoinError, JoinSet};
 
 /// The most events a session holds; older ones are dropped.
 const HELD: usize = 20_000;
 
+/// The most lines that wait for an agent that is not reading.
+const QUEUED: usize = 256;
+
 /// How to start `ws`'s agent; `true` asks for a new conversation.
-pub type Launch = Arc<dyn Fn(&str, bool) -> Result<AgentInvocation, String> + Send + Sync>;
+pub type Launch =
+    Arc<dyn Fn(&str, bool) -> Result<AgentInvocation, ob_launch::Failure> + Send + Sync>;
 pub type Publish = Arc<dyn Fn(&str) + Send + Sync>;
 
-#[derive(Debug, thiserror::Error, PartialEq, Eq)]
+#[derive(Debug, thiserror::Error)]
 pub enum StartError {
     #[error("could not start the agent: {0}")]
-    Launch(String),
+    Launch(#[source] ob_launch::Failure),
+    #[error("could not start the agent: {0}")]
+    Spawn(#[source] std::io::Error),
+    #[error("could not start the agent: {0}")]
+    Join(#[from] JoinError),
     #[error("start refused: the workspace settings did not load (no guard hook)")]
     Unguarded,
+    #[error("stopped while starting")]
+    Stopped,
 }
 
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
 pub enum CommandError {
     #[error("no session")]
     NoSession,
+    #[error("the agent is not reading")]
+    Stuck,
     #[error(transparent)]
     Refused(#[from] ob_chat::Refused),
 }
@@ -48,45 +61,120 @@ pub struct Events {
 struct Log {
     stream: LiveStream,
     events: Vec<ChatEvent>,
-    /// How many events were dropped before the first held one.
+    /// The cursor of the first held event.
     dropped: usize,
+    /// Dropped events that still hold: the session and the requests that wait.
+    kept: Vec<ChatEvent>,
 }
 
 impl Log {
+    const fn next(&self) -> usize {
+        self.dropped.saturating_add(self.events.len())
+    }
+
     fn push(&mut self, events: Vec<ChatEvent>) {
+        for closed in events.iter().filter_map(closed) {
+            self.kept.retain(|kept| request(kept) != Some(closed));
+        }
         self.events.extend(events);
         let over = self.events.len().saturating_sub(HELD);
-        self.events.drain(..over);
+        for event in self.events.drain(..over) {
+            keep(&mut self.kept, event);
+        }
         self.dropped = self.dropped.saturating_add(over);
+    }
+
+    fn since(&self, from: usize) -> Vec<ChatEvent> {
+        let kept = if from < self.dropped {
+            self.kept.as_slice()
+        } else {
+            &[]
+        };
+
+        kept.iter()
+            .chain(self.events.iter().skip(from.saturating_sub(self.dropped)))
+            .cloned()
+            .collect()
+    }
+}
+
+/// Holds on to a dropped `event` that still says something about the session.
+fn keep(kept: &mut Vec<ChatEvent>, event: ChatEvent) {
+    let session = matches!(event, ChatEvent::Session { .. });
+    if session {
+        kept.retain(|kept| !matches!(kept, ChatEvent::Session { .. }));
+    }
+    if session || request(&event).is_some() {
+        kept.push(event);
+    }
+}
+
+/// The request `event` opens.
+fn request(event: &ChatEvent) -> Option<&str> {
+    if let ChatEvent::PermissionRequest { request, .. } | ChatEvent::Question { request, .. } =
+        event
+    {
+        Some(request)
+    } else {
+        None
+    }
+}
+
+const fn closed(event: &ChatEvent) -> Option<&str> {
+    if let ChatEvent::RequestClosed { request } = event {
+        Some(request.as_str())
+    } else {
+        None
     }
 }
 
 struct Session {
     log: Mutex<Log>,
     /// Lines for the agent's stdin; `None` once it is asked to stop.
-    input: Mutex<Option<mpsc::UnboundedSender<String>>>,
+    input: Mutex<Option<mpsc::Sender<String>>>,
     group: Option<Pid>,
-    running: Mutex<bool>,
+    running: watch::Sender<bool>,
 }
 
 impl Session {
     fn say(&self, line: String) -> bool {
         lock(&self.input)
             .as_ref()
-            .is_some_and(|input| input.send(line).is_ok())
+            .is_some_and(|input| input.try_send(line).is_ok())
     }
 
     fn running(&self) -> bool {
-        *lock(&self.running)
+        *self.running.borrow()
     }
 
-    fn signal(&self, signal: Signal) {
+    async fn left(&self) {
+        let mut running = self.running.subscribe();
+        // the sender lives as long as the session
+        let _left = running.wait_for(|running| !running).await;
+    }
+
+    /// Closes the agent's input and kills what has not left in `wait`.
+    async fn end(&self, wait: Duration) {
+        lock(&self.input).take();
+        if tokio::time::timeout(wait, self.left()).await.is_ok() {
+            return;
+        }
         if let Some(group) = self.group
             && self.running()
         {
             // the group may have ended between the two
-            let _gone = kill_process_group(group, signal);
+            let _gone = kill_process_group(group, Signal::KILL);
         }
+        let _left = tokio::time::timeout(wait, self.left()).await;
+    }
+}
+
+/// Ends the session however its reader ends.
+struct Ending(Arc<Session>);
+
+impl Drop for Ending {
+    fn drop(&mut self) {
+        self.0.running.send_replace(false);
     }
 }
 
@@ -94,8 +182,16 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
+/// A start under way.
+struct Starting {
+    /// The ended session it replaces, read until the new one is live.
+    old: Option<Arc<Session>>,
+    cancel: Notify,
+    done: watch::Sender<bool>,
+}
+
 enum Slot {
-    Starting,
+    Starting(Arc<Starting>),
     Live(Arc<Session>),
 }
 
@@ -138,7 +234,7 @@ impl ChatHandle {
     #[must_use]
     pub fn busy(&self) -> bool {
         lock(&self.slots).values().any(|slot| match slot {
-            Slot::Starting => true,
+            Slot::Starting(_) => true,
             Slot::Live(session) => session.running(),
         })
     }
@@ -146,64 +242,89 @@ impl ChatHandle {
     #[must_use]
     pub fn running(&self, ws: &str) -> bool {
         match lock(&self.slots).get(ws) {
-            Some(Slot::Starting) => true,
+            Some(Slot::Starting(_)) => true,
             Some(Slot::Live(session)) => session.running(),
             None => false,
         }
     }
 
-    fn live(&self, ws: &str) -> Option<Arc<Session>> {
+    /// The session to read or write: the live one, or the one a start has yet to replace.
+    fn session(&self, ws: &str) -> Option<Arc<Session>> {
         match lock(&self.slots).get(ws) {
             Some(Slot::Live(session)) => Some(Arc::clone(session)),
-            Some(Slot::Starting) | None => None,
+            Some(Slot::Starting(starting)) => starting.old.clone(),
+            None => None,
         }
     }
 
     /// Starts `ws`'s agent; `false` when it already runs.
     ///
     /// # Errors
-    /// The launch cannot be built or run, or the agent did not load the guard hook.
+    /// The launch cannot be built or run, the agent did not load the guard hook, or it was stopped.
     pub async fn start(&self, ws: &str, fresh: bool) -> Result<bool, StartError> {
-        if !self.claim(ws) {
+        let Some(starting) = self.claim(ws) else {
             return Ok(false);
-        }
-        let started = self.spawn(ws, fresh).await;
-        self.settle(ws, started.as_ref().ok());
+        };
+        let (host, ws) = (self.clone(), ws.to_owned());
+
+        // its own task: a caller that goes away must not leave the slot claimed
+        tokio::spawn(async move { host.launched(&ws, fresh, &starting).await }).await?
+    }
+
+    async fn launched(
+        &self,
+        ws: &str,
+        fresh: bool,
+        starting: &Starting,
+    ) -> Result<bool, StartError> {
+        let started = self.spawn(ws, fresh, starting).await;
+        self.settle(ws, starting, started.as_ref().ok());
         started?;
         (self.publish)(&key(ws));
 
         Ok(true)
     }
 
-    /// Marks `ws` as starting; `false` when it already starts or runs.
-    fn claim(&self, ws: &str) -> bool {
+    /// Marks `ws` as starting; `None` when it already starts or runs.
+    fn claim(&self, ws: &str) -> Option<Arc<Starting>> {
         let mut slots = lock(&self.slots);
-        let taken = match slots.get(ws) {
-            Some(Slot::Starting) => true,
-            Some(Slot::Live(session)) => session.running(),
-            None => false,
+        let old = match slots.get(ws) {
+            Some(Slot::Starting(_)) => return None,
+            Some(Slot::Live(session)) if session.running() => return None,
+            Some(Slot::Live(session)) => Some(Arc::clone(session)),
+            None => None,
         };
-        if !taken {
-            slots.insert(ws.to_owned(), Slot::Starting);
-        }
+        let starting = Arc::new(Starting {
+            old,
+            cancel: Notify::new(),
+            done: watch::Sender::new(false),
+        });
+        slots.insert(ws.to_owned(), Slot::Starting(Arc::clone(&starting)));
+        drop(slots);
 
-        !taken
+        Some(starting)
     }
 
-    fn settle(&self, ws: &str, session: Option<&Arc<Session>>) {
+    fn settle(&self, ws: &str, starting: &Starting, session: Option<&Arc<Session>>) {
         let mut slots = lock(&self.slots);
-        match session {
+        match session.or(starting.old.as_ref()) {
             Some(session) => slots.insert(ws.to_owned(), Slot::Live(Arc::clone(session))),
             None => slots.remove(ws),
         };
+        drop(slots);
+        starting.done.send_replace(true);
     }
 
-    async fn spawn(&self, ws: &str, fresh: bool) -> Result<Arc<Session>, StartError> {
+    async fn spawn(
+        &self,
+        ws: &str,
+        fresh: bool,
+        starting: &Starting,
+    ) -> Result<Arc<Session>, StartError> {
         let launch = Arc::clone(&self.launch);
         let name = ws.to_owned();
         let invocation = tokio::task::spawn_blocking(move || launch(&name, fresh))
-            .await
-            .map_err(|error| StartError::Launch(error.to_string()))?
+            .await?
             .map_err(StartError::Launch)?;
         let (mut child, mut stdin, stdout) = piped(&invocation)?;
         let group = child
@@ -212,23 +333,31 @@ impl ChatHandle {
             .and_then(Pid::from_raw);
         let mut lines = BufReader::new(stdout).lines();
 
-        let gated = tokio::time::timeout(self.gate_wait, gate(&mut stdin, &mut lines))
-            .await
-            .unwrap_or(false);
-        if !gated {
+        let gated = tokio::select! {
+            gated = tokio::time::timeout(self.gate_wait, gate(&mut stdin, &mut lines)) => {
+                gated.unwrap_or(false).then_some(()).ok_or(StartError::Unguarded)
+            }
+            () = starting.cancel.notified() => Err(StartError::Stopped),
+        };
+        if let Err(refused) = gated {
             if let Some(group) = group {
                 let _gone = kill_process_group(group, Signal::KILL);
             }
             let _status = child.wait().await;
 
-            return Err(StartError::Unguarded);
+            return Err(refused);
         }
-        let (input, queue) = mpsc::unbounded_channel();
+        let (input, queue) = mpsc::channel(QUEUED);
+        // cursors carry on from the session this one replaces
+        let log = Log {
+            dropped: starting.old.as_ref().map_or(0, |old| lock(&old.log).next()),
+            ..Log::default()
+        };
         let session = Arc::new(Session {
-            log: Mutex::default(),
+            log: Mutex::new(log),
             input: Mutex::new(Some(input)),
             group,
-            running: Mutex::new(true),
+            running: watch::Sender::new(true),
         });
         tokio::spawn(write(stdin, queue));
         tokio::spawn(read(
@@ -243,17 +372,23 @@ impl ChatHandle {
     }
 
     /// # Errors
-    /// No agent runs for `ws`, or the reply answers nothing that waits.
+    /// No agent runs for `ws`, it is not reading, or the reply answers nothing that waits.
     pub fn command(&self, ws: &str, command: ChatCommand) -> Result<(), CommandError> {
         let session = self
-            .live(ws)
+            .session(ws)
             .filter(|session| session.running())
             .ok_or(CommandError::NoSession)?;
+        let input = lock(&session.input)
+            .clone()
+            .ok_or(CommandError::NoSession)?;
+        // held first, so a refused write leaves the request waiting
+        let room = input.try_reserve().map_err(|error| match error {
+            mpsc::error::TrySendError::Full(()) => CommandError::Stuck,
+            mpsc::error::TrySendError::Closed(()) => CommandError::NoSession,
+        })?;
         let mut log = lock(&session.log);
         let (line, events) = log.stream.command(command)?;
-        if !session.say(line) {
-            return Err(CommandError::NoSession);
-        }
+        room.send(line);
         let changed = !events.is_empty();
         log.push(events);
         drop(log);
@@ -267,37 +402,46 @@ impl ChatHandle {
     /// What `ws`'s session said from the cursor `from` on; `None` when it has had none.
     #[must_use]
     pub fn events(&self, ws: &str, from: usize) -> Option<Events> {
-        let session = self.live(ws)?;
+        let session = self.session(ws)?;
         let log = lock(&session.log);
 
         Some(Events {
             running: session.running(),
-            next: log.dropped.saturating_add(log.events.len()),
-            events: log
-                .events
-                .iter()
-                .skip(from.saturating_sub(log.dropped))
-                .cloned()
-                .collect(),
+            next: log.next(),
+            events: log.since(from),
         })
     }
 
-    /// Closes the agent's input and kills what has not left in time; `false` when none runs.
+    /// Ends `ws`'s agent, a starting one too; `false` when none ran.
     pub async fn stop(&self, ws: &str) -> bool {
-        let Some(session) = self.live(ws).filter(|session| session.running()) else {
-            return false;
+        let starting = match lock(&self.slots).get(ws) {
+            Some(Slot::Starting(starting)) => Some(Arc::clone(starting)),
+            Some(Slot::Live(_)) | None => None,
         };
-        lock(&session.input).take();
-        let left = async {
-            while session.running() {
-                tokio::time::sleep(Duration::from_millis(20)).await;
-            }
-        };
-        if tokio::time::timeout(self.stop_wait, left).await.is_err() {
-            session.signal(Signal::KILL);
+        if let Some(starting) = &starting {
+            starting.cancel.notify_one();
+            let mut done = starting.done.subscribe();
+            let _done = done.wait_for(|done| *done).await;
         }
+        let Some(session) = self.session(ws).filter(|session| session.running()) else {
+            return starting.is_some();
+        };
+        let wait = self.stop_wait;
+        // its own task, so the kill happens even if the caller goes away
+        let _ended = tokio::spawn(async move { session.end(wait).await }).await;
 
         true
+    }
+
+    /// Ends every session, for a daemon that is leaving.
+    pub async fn shutdown(&self) {
+        let names: Vec<String> = lock(&self.slots).keys().cloned().collect();
+        let mut stops = JoinSet::new();
+        for ws in names {
+            let host = self.clone();
+            stops.spawn(async move { host.stop(&ws).await });
+        }
+        stops.join_all().await;
     }
 }
 
@@ -306,12 +450,15 @@ fn key(ws: &str) -> String {
 }
 
 fn piped(invocation: &AgentInvocation) -> Result<(Child, ChildStdin, ChildStdout), StartError> {
-    let failed = |why: &str| StartError::Launch(why.to_owned());
+    let failed = |why: &str| StartError::Spawn(std::io::Error::other(why.to_owned()));
     let (program, args) = invocation
         .cmd
         .split_first()
         .ok_or_else(|| failed("an empty command"))?;
-    let mut child = Command::new(program)
+    let mut command = Command::new(program);
+    // an agent must not read itself as a child of the session obd was started from
+    ob_spawn::scrub_command(command.as_std_mut());
+    let mut child = command
         .args(args)
         .current_dir(&invocation.cwd)
         .envs(&invocation.env)
@@ -321,7 +468,7 @@ fn piped(invocation: &AgentInvocation) -> Result<(Child, ChildStdin, ChildStdout
         .process_group(0)
         .kill_on_drop(true)
         .spawn()
-        .map_err(|error| StartError::Launch(error.to_string()))?;
+        .map_err(StartError::Spawn)?;
     let stdin = child.stdin.take().ok_or_else(|| failed("no stdin"))?;
     let stdout = child.stdout.take().ok_or_else(|| failed("no stdout"))?;
 
@@ -351,7 +498,7 @@ async fn gate(stdin: &mut ChildStdin, lines: &mut Lines<BufReader<ChildStdout>>)
 }
 
 /// Ends, closing the agent's stdin, once the session drops its sender.
-async fn write(mut stdin: ChildStdin, mut queue: mpsc::UnboundedReceiver<String>) {
+async fn write(mut stdin: ChildStdin, mut queue: mpsc::Receiver<String>) {
     while let Some(line) = queue.recv().await {
         if send(&mut stdin, line).await.is_err() {
             break;
@@ -366,6 +513,8 @@ async fn read(
     publish: Publish,
     key: String,
 ) {
+    let ending = Ending(session);
+    let session = &ending.0;
     while let Ok(Some(line)) = lines.next_line().await {
         let mut log = lock(&session.log);
         let heard = log.stream.hear(&line);
@@ -382,13 +531,18 @@ async fn read(
     let status = child.wait().await;
     let asked = lock(&session.input).take().is_none();
     let failed = !asked && !status.as_ref().is_ok_and(std::process::ExitStatus::success);
-    if failed {
+    let error = failed.then(|| {
         let why = status.map_or_else(|error| error.to_string(), |status| status.to_string());
-        lock(&session.log).push(vec![ChatEvent::Error {
+        ChatEvent::Error {
             text: format!("the agent stopped: {why}"),
-        }]);
-    }
-    *lock(&session.running) = false;
+        }
+    });
+    let mut log = lock(&session.log);
+    let mut last = log.stream.abandon();
+    last.extend(error);
+    log.push(last);
+    drop(log);
+    drop(ending);
     publish(&key);
 }
 

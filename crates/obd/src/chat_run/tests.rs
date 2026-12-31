@@ -8,7 +8,7 @@ use rstest::rstest;
 
 use super::*;
 
-const GUARDED: &str = r#"{"type":"control_response","response":{"subtype":"success","request_id":"ob-settings","response":{"effective":{"hooks":{"PreToolUse":[{"hooks":[{"args":["guard"]}]}]}}}}}"#;
+const GUARDED: &str = r#"{"type":"control_response","response":{"subtype":"success","request_id":"ob-settings","response":{"effective":{"hooks":{"PreToolUse":[{"matcher":"*","hooks":[{"args":["guard"]}]}]}}}}}"#;
 const BARE: &str = r#"{"type":"control_response","response":{"subtype":"success","request_id":"ob-settings","response":{"effective":{}}}}"#;
 const ASK: &str = r#"{"type":"control_request","request_id":"r1","request":{"subtype":"can_use_tool","tool_name":"Bash","input":{"command":"ls"}}}"#;
 const RESULT: &str = r#"{"type":"result","is_error":false}"#;
@@ -102,19 +102,12 @@ async fn a_second_start_leaves_the_running_session_and_a_stop_ends_it() {
 
     assert_eq!(
         (
-            first,
-            second,
+            (first.unwrap(), second.unwrap()),
             stopped,
             chat.busy(),
             chat.command("w1", mode)
         ),
-        (
-            Ok(true),
-            Ok(false),
-            true,
-            false,
-            Err(CommandError::NoSession)
-        )
+        ((true, false), true, false, Err(CommandError::NoSession))
     );
 }
 
@@ -127,8 +120,46 @@ async fn a_session_without_the_guard_hook_is_refused(#[case] settings: &str) {
 
     let started = chat.start("w1", false).await;
 
+    assert!(matches!(started, Err(StartError::Unguarded)));
+    assert!(!chat.running("w1"));
+}
+
+#[tokio::test]
+async fn a_stop_during_a_start_leaves_no_agent() {
+    let chat = fake("not json");
+    let starting = chat.clone();
+    let started = tokio::spawn(async move { starting.start("w1", false).await });
+    while !chat.running("w1") {
+        tokio::task::yield_now().await;
+    }
+
+    let stopped = chat.stop("w1").await;
+
+    assert!(matches!(started.await.unwrap(), Err(StartError::Stopped)));
+    assert_eq!((stopped, chat.busy()), (true, false));
+}
+
+#[tokio::test]
+async fn an_ended_session_closes_what_waited_and_a_restart_keeps_the_cursor() {
+    let chat = fake(GUARDED);
+    chat.start("w1", false).await.unwrap();
+    let send = ChatCommand::Send {
+        text: "list".to_owned(),
+    };
+    chat.command("w1", send).unwrap();
+    heard(&chat, 0, 2).await;
+    chat.stop("w1").await;
+    let ended = chat.events("w1", 2).unwrap();
+
+    chat.start("w1", false).await.unwrap();
+
     assert_eq!(
-        (started, chat.running("w1")),
-        (Err(StartError::Unguarded), false)
+        (ended.events, chat.events("w1", 0).unwrap().next),
+        (
+            vec![ChatEvent::RequestClosed {
+                request: "r1".to_owned()
+            }],
+            3
+        )
     );
 }
