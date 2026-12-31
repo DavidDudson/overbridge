@@ -600,9 +600,10 @@ impl RequestsPane {
     }
 
     fn start_edit(&mut self) {
-        let command = self
+        let asked = self
             .picked()
             .and_then(|row| row.prompt.as_ref()?.command.clone());
+        let command = asked.map(|asked| self.edited.clone().unwrap_or(asked));
         if command.is_some() {
             self.drop_choice();
             self.note = None;
@@ -619,12 +620,15 @@ impl RequestsPane {
             self.editing = Some(text);
             return;
         }
-        if self.choose(Choice::Approve { workspace: false }) {
-            let asked = self
-                .picked()
-                .and_then(|row| row.prompt.as_ref()?.command.as_ref());
-            self.edited = (asked != Some(&text)).then_some(text);
+        if !self.choose(Choice::Approve { workspace: false }) {
+            // a refused choice keeps what was typed
+            self.editing = Some(text);
+            return;
         }
+        let asked = self
+            .picked()
+            .and_then(|row| row.prompt.as_ref()?.command.as_ref());
+        self.edited = (asked != Some(&text)).then_some(text);
     }
 
     fn start_note(&mut self) {
@@ -705,7 +709,14 @@ impl RequestsPane {
                 }
                 self.note = None;
             }
-            Err(refusal) => self.note = Some(refusal_text(refusal)),
+            Err(refusal) => {
+                self.note = Some(refusal_text(refusal));
+                if self.inbox.pending().is_some() {
+                    self.edited = edited;
+                } else {
+                    self.editing = edited;
+                }
+            }
         }
     }
 
@@ -1407,6 +1418,23 @@ mod tests {
         let card: Vec<String> = pane.sections().card.iter().map(ViewLine::text).collect();
 
         assert_eq!(card.get(1).map(String::as_str), Some("git push -n"));
+    }
+
+    #[test]
+    fn a_refused_or_reopened_edit_keeps_the_typed_command() {
+        let mut pane = pane_with(vec![prompt_row(Some("git push"))], false);
+        pane.set_whole(false);
+        answered(&mut pane, &["e"]);
+        pane.insert(" -n");
+        answered(&mut pane, &["enter"]);
+        pane.set_whole(true);
+
+        let body = answered(&mut pane, &["enter", "e", "enter", "y"]);
+
+        assert_eq!(
+            body.map(|body| body["command"].clone()),
+            Some("git push -n".into())
+        );
     }
 
     #[rstest]
