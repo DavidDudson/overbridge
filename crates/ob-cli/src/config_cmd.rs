@@ -119,12 +119,24 @@ pub struct ProviderConfig {
 /// The resolved config and `providers` entries of the checkout at `arg`, or of the working folder.
 ///
 /// # Errors
-/// The root or repo config does not load.
+/// The path does not exist, or the root or repo config does not load.
 pub fn provider_config(
     env: &Env,
     git: &dyn Git,
     arg: Option<&str>,
 ) -> Result<ProviderConfig, String> {
+    let given = arg.map(|part| absolute(&env.cwd, Path::new(part)));
+
+    if let Some(missing) = given.as_ref().filter(|path| !path.exists()) {
+        return Err(format!("no such path: {}", missing.display()));
+    }
+
+    // a folder inside a checkout means that checkout
+    let top = given
+        .filter(|path| path.is_dir())
+        .and_then(|path| git.toplevel(&path))
+        .and_then(|top| top.to_str().map(str::to_owned));
+    let arg = top.as_deref().or(arg);
     let read = || {
         let layers = root_layers(env)?;
         let found = target(env, git, &layers, arg)?;

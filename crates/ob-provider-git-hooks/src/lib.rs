@@ -8,6 +8,9 @@ pub const PROVIDER: Provider = Provider {
     detect: &[
         Marker::File(".pre-commit-config.yaml"),
         Marker::File("lefthook.yml"),
+        Marker::File("lefthook.yaml"),
+        Marker::File(".lefthook.yml"),
+        Marker::File(".lefthook.yaml"),
         Marker::File(".husky/*"),
     ],
     requires: &[],

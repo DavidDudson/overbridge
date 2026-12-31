@@ -1,4 +1,5 @@
-//! Which providers a project uses: the root's override, the repo's, what the project shows, then off.
+//! Which providers a project uses: a declared config value, then the root's override, the repo's, what the project
+//! shows, then off.
 
 use std::collections::BTreeMap;
 
@@ -62,7 +63,7 @@ fn shows(evidence: &impl Evidence, marker: Marker) -> bool {
         Marker::RemoteHost(host) => evidence.has_remote_host(host),
         Marker::ConfigKey(key) => evidence.setting(key).is_some(),
         Marker::Setting(key, value) => evidence.setting(key) == Some(value),
-        // nothing records activity yet
+        // no evidence source reports logins, so this marker never matches
         Marker::BotLogin(_) => false,
     }
 }
@@ -88,7 +89,11 @@ fn declared(provider: &Provider, evidence: &impl Evidence) -> Option<Declaration
     })
 }
 
-fn one(provider: &Provider, evidence: &impl Evidence, overrides: &Overrides) -> Activation {
+fn activation_of(
+    provider: &Provider,
+    evidence: &impl Evidence,
+    overrides: &Overrides,
+) -> Activation {
     let repo = overrides.repo.get(provider.id).copied();
     let refused = repo == Some(false) && is_gate(provider.kind);
     let repo = repo.filter(|_| !refused);
@@ -130,7 +135,7 @@ pub fn activate(
     registry
         .providers()
         .iter()
-        .map(move |provider| one(provider, evidence, overrides))
+        .map(move |provider| activation_of(provider, evidence, overrides))
 }
 
 #[cfg(test)]

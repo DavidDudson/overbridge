@@ -998,11 +998,8 @@ async fn providers_view(
     repo: ob_ids::RepoName,
 ) -> Reply {
     let root = handle.root().to_path_buf();
-    let detected = Arc::clone(&handle.detected);
-    let answered = tokio::task::spawn_blocking(move || {
-        crate::providers_run::answer(&root, &detected, &ws, &repo)
-    })
-    .await;
+    let answered =
+        tokio::task::spawn_blocking(move || crate::providers_run::answer(&root, &ws, &repo)).await;
 
     answered.unwrap_or_else(|_| {
         Reply::json(

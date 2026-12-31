@@ -68,7 +68,7 @@ overbridge detects the languages, build tools, reviewers, CI and trackers a chec
 overbridge providers ls
 ```
 
-To correct what it detects, set `providers.<id>.enabled` in `overbridge.yml` or the root `config.yml`:
+To correct what it detects, set `providers.<id>.enabled` in `overbridge.yml`, or in `config.yml` under `defaults`, `owners.<owner>` or `repos.<name>`:
 
 ```yaml
 providers:
@@ -76,7 +76,7 @@ providers:
     enabled: false
 ```
 
-The root `config.yml` wins over the repo file, and the repo file wins over detection. A repo file can switch a review, CI or ticket provider on, never off.
+The root `config.yml` wins over the repo file, and the repo file wins over detection. A repo file can switch a review, CI or ticket provider on, never off. A declared `project-management.name` decides the tracker over both. For now these settings change only what `providers ls` reports.
 
 ## How a repo releases
 

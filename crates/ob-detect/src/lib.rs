@@ -1,5 +1,5 @@
 //! What a worktree shows of the providers it uses. It lists files, reads `package.json` and asks git for the
-//! origin and `HEAD`; nothing the repo chose runs.
+//! origin; nothing the repo chose runs.
 
 use std::collections::BTreeSet;
 use std::io::Read as _;
@@ -82,12 +82,6 @@ fn git(dir: &Path, args: &[&str]) -> Option<String> {
     ob_gitrun::git_text(dir, args, GIT_LIMIT).filter(|text| !text.is_empty())
 }
 
-/// The commit checked out in `dir`, the key a caller caches [`gather`] by.
-#[must_use]
-pub fn head(dir: &Path) -> Option<String> {
-    git(dir, &["rev-parse", "HEAD"])
-}
-
 #[must_use]
 pub fn gather(registry: Registry, dir: &Path) -> Found {
     let markers = || {
@@ -125,7 +119,7 @@ pub fn gather(registry: Registry, dir: &Path) -> Found {
             | Marker::Setting(..) => None,
         })
         .collect();
-    let host = git(dir, &["config", "--get", "remote.origin.url"]).and_then(|url| host_of(&url));
+    let host = git(dir, &["remote", "get-url", "origin"]).and_then(|url| host_of(&url));
 
     Found {
         files,
@@ -160,7 +154,6 @@ impl Evidence for Project<'_> {
     }
 }
 
-/// Config is read fresh each time, so only [`Found`] is worth caching.
 #[must_use]
 pub fn report(
     registry: Registry,

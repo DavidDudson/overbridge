@@ -35,8 +35,8 @@ fn parse(words: &[String]) -> Option<Flags<'_>> {
     )
 }
 
-fn reason(found: &Activation) -> String {
-    let why = match (found.source, found.marker) {
+fn reason(row: &Activation) -> String {
+    let why = match (row.source, row.marker) {
         (Source::Declared, Some(Marker::Setting(key, value))) => format!("{key} is {value}"),
         (Source::Declared, _) => "the config names another".to_owned(),
         (Source::Root, _) => "set by the root config".to_owned(),
@@ -45,7 +45,7 @@ fn reason(found: &Activation) -> String {
         (Source::Detected | Source::Default, _) => "no marker".to_owned(),
     };
 
-    if found.refused {
+    if row.refused {
         format!("{why} (the repo file cannot disable it)")
     } else {
         why
@@ -63,14 +63,14 @@ fn shown(marker: Marker) -> String {
     }
 }
 
-fn table(found: &Report) -> String {
-    let width = found
+fn table(listing: &Report) -> String {
+    let width = listing
         .providers
         .iter()
         .map(|row| row.id.len())
         .max()
         .unwrap_or_default();
-    let rows = found.providers.iter().map(|row| {
+    let rows = listing.providers.iter().map(|row| {
         let state = if row.active { "active" } else { "inactive" };
         let kind = serde_json::to_value(row.kind)
             .ok()
@@ -79,10 +79,10 @@ fn table(found: &Report) -> String {
 
         format!("{:width$}  {kind:8}  {state:8}  {}\n", row.id, reason(row))
     });
-    let unknown = found
+    let unknown = listing
         .unknown
         .iter()
-        .map(|name| format!("providers.{name}: no such provider\n"));
+        .map(|name| format!("providers.{}: no such provider\n", name.escape_debug()));
 
     rows.chain(unknown).collect()
 }
@@ -90,7 +90,7 @@ fn table(found: &Report) -> String {
 fn list(env: &Env, words: &[String]) -> Result<String, String> {
     let flags = parse(words).ok_or_else(|| USAGE.to_owned())?;
     let read = ob_cli::provider_config(env, &GitCli, flags.path)?;
-    let found = report(
+    let listing = report(
         PROVIDERS,
         &gather(PROVIDERS, &read.dir),
         &read.config,
@@ -98,11 +98,11 @@ fn list(env: &Env, words: &[String]) -> Result<String, String> {
     );
 
     if flags.json {
-        serde_json::to_string(&found)
+        serde_json::to_string(&listing)
             .map(|text| format!("{text}\n"))
             .map_err(|why| why.to_string())
     } else {
-        Ok(table(&found))
+        Ok(table(&listing))
     }
 }
 

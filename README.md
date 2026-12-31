@@ -36,7 +36,7 @@ pr-label-rules:
 
 ## Providers
 
-overbridge detects the languages, build tools, reviewers, CI and trackers of each repo from its files, its origin and its config. `overbridge providers ls [path]` shows which are active and why. Override one by name under `providers` (`providers: { nx: { enabled: false } }`): the root config wins over the repo file, the repo file over detection, and a declared `project-management.name` decides the tracker. A repo file cannot disable a review, CI or ticket provider. Detection runs nothing the repo chose and never loosens a guard rule.
+overbridge detects the languages, build tools, reviewers, CI and trackers of each repo from its files, its origin and its config. `overbridge providers ls [path]` shows which are active and why. Override one by name under `providers` (`providers: { nx: { enabled: false } }`), in the repo file or in `config.yml` under `defaults`, `owners.<owner>` or `repos.<name>`: the root config wins over the repo file, the repo file over detection, and a declared `project-management.name` decides the tracker. A repo file cannot disable a review, CI or ticket provider. For now the result only changes what `providers ls` reports. Detection runs nothing the repo chose and never loosens a guard rule.
 
 ## Tracker sync
 
