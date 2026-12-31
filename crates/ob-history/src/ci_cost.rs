@@ -11,7 +11,7 @@ use crate::num::{num, to_f64, to_fixed};
 use crate::report::{pad_end, pad_start};
 
 /// What every output says the money is.
-const BASIS: &str = "estimate at GitHub list price for standard runners, not an invoice";
+pub(crate) const BASIS: &str = "estimate at GitHub list price for standard runners, not an invoice";
 
 /// The fields read of one recorded job attempt.
 #[derive(Debug, Clone, Deserialize)]
@@ -122,8 +122,19 @@ impl Filter<'_> {
     }
 }
 
+/// What one group's recorded jobs add up to.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct CiSpent {
+    /// None when no job had a price.
+    pub(crate) usd: Option<f64>,
+    /// Job runtime; parallel jobs add up.
+    pub(crate) ms: u64,
+    pub(crate) not_priced: u64,
+}
+
 #[derive(Debug, Default)]
 struct Tally {
+    ms: u64,
     runs: BTreeSet<u64>,
     jobs: u64,
     billed_minutes: u64,
@@ -144,6 +155,9 @@ impl Tally {
         let cost = rates.job_cost(&labels, took, repo);
 
         self.runs.insert(job.run);
+        self.ms = self
+            .ms
+            .saturating_add(u64::try_from(took.as_millis()).unwrap_or(u64::MAX));
         self.jobs = self.jobs.saturating_add(1);
         self.billed_minutes = self
             .billed_minutes
@@ -238,6 +252,21 @@ pub(crate) fn report(
 }
 
 impl Report {
+    /// Each group's money and runtime, for a view that adds them to something else.
+    pub(crate) fn spent(&self) -> BTreeMap<String, CiSpent> {
+        self.rows
+            .iter()
+            .map(|(key, tally)| {
+                let spent = CiSpent {
+                    usd: (tally.jobs > tally.not_priced).then_some(tally.usd),
+                    ms: tally.ms,
+                    not_priced: tally.not_priced,
+                };
+                (key.clone(), spent)
+            })
+            .collect()
+    }
+
     pub(crate) fn to_json(&self) -> Value {
         let rows: Vec<Value> = self
             .rows

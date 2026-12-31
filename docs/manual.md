@@ -1278,11 +1278,12 @@ apps:
 
 `overbridge history` reports where time went, from `<meta>/history/<workspace>.jsonl` (4 MB cap). Prompts and command text are never stored; check command lines are, with secrets blanked on a best-effort basis (a bare positional secret is kept). `--by asks` questions and answers are kept in `<meta>/asks/` (0600, secrets blanked) unless `OVERBRIDGE_NO_HUMAN_TEXT` is set.
 
-Flags: `--ws`, `--hours`, `--group ws|workflow|job|check`, `--workflow`, `--job` (all three with `--by ci`), `--tool bash|repl|poll|all`, `--slower-than`, `--larger-than`, `--failed`, `--retried`, `--idle`, `--json`, `--by`:
+Flags: `--ws`, `--hours`, `--group ws|workflow|job|check`, `--workflow`, `--job` (all three with `--by ci`), `--armada` (with `--by cost`), `--tool bash|repl|poll|all`, `--slower-than`, `--larger-than`, `--failed`, `--retried`, `--idle`, `--json`, `--by`:
 
 | `--by` | Shows |
 | --- | --- |
 | `ci` | runs, billed minutes, vCPU-minutes and estimated USD (GitHub list price, `runner-rates`) of the CI runs of this machine's workspaces, by `--group`; not-priced jobs are counted |
+| `cost` | per workspace and in total: CI estimate plus token cost, and CI job runtime plus agent time (waiting on you left out); a part nobody recorded reads "not recorded" and marks the total partial; `--armada <name>` keeps one armada's workspaces |
 | `total`, `repo`, `commands`, `calls`, `prs`, `skills` | time by total, repo check runs, command, call, PR and skill |
 | `queue`, `blocked`, `cache`, `capacity` | queue pressure, waits, Nx cache, workspace capacity |
 | `flaky` | commands that failed and passed on the same tree, and the time spent rerunning after a failure |
