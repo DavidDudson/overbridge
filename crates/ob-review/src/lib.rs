@@ -1,4 +1,5 @@
-//! `overbridge review status|show|toggle`: the panel's reviewer outputs and the feedback held for the user.
+//! Review handling: `overbridge review` and `local-review clear`, over the panel's reviewer outputs and the
+//! feedback held for the user.
 //!
 //! A refusal is `overbridge: <message>` on stderr and exit 1; a command line that fits no subcommand prints the usage.
 
@@ -14,7 +15,7 @@ mod coderabbit_run;
 mod coderabbit_tests;
 mod context;
 mod draft;
-pub(crate) mod facts;
+pub mod facts;
 #[cfg(test)]
 mod glob_tests;
 mod hold;
@@ -24,18 +25,21 @@ mod infer;
 mod infer_run;
 #[cfg(test)]
 mod infer_tests;
+mod local_review;
+pub use local_review::clear as clear_local;
 mod locale;
 mod mark;
 #[cfg(test)]
 mod mark_tests;
 mod outcome;
-pub(crate) use outcome::{decided, decisions_file};
+pub use outcome::{decided, decisions_file};
 #[cfg(test)]
 mod outcome_tests;
 mod panel;
 mod persona;
-pub(crate) use persona::is_persona_name;
+pub use persona::is_persona_name;
 mod plan;
+pub use plan::ReadIssue;
 #[cfg(test)]
 mod plan_tests;
 mod post;
@@ -52,12 +56,12 @@ mod writers;
 #[cfg(test)]
 mod writers_tests;
 
-use ob_cli::Env;
+use ob_cmd::{Exit, Io};
+use ob_env::Env;
 use ob_proto::state::{Standing, record_standing};
 use serde_json::Value;
 use std::path::Path;
 
-use crate::{Exit, Io};
 use ob_findings::held::{Held, Read, Which, kept, read_held, toggled, write_held};
 
 const NOTES: &str = "notes.json";
@@ -85,14 +89,14 @@ const USAGE: &str = "usage: overbridge review plan [--base <ref>] [--out <dir>] 
        overbridge review approve [--with-comments] [--dry-run] [--force] [--at <held at>] [--rev <n>] [--ws <name>]";
 
 /// The refusal `overbridge: <message>` and exit 1.
-pub(super) fn fail(io: &mut Io<'_>, message: &str) -> Exit {
+pub(crate) fn fail(io: &mut Io<'_>, message: &str) -> Exit {
     drop(writeln!(io.err, "overbridge: {message}"));
 
     Exit::Code(1)
 }
 
 /// A command line that fits no subcommand.
-pub(super) fn usage(io: &mut Io<'_>) -> Exit {
+pub(crate) fn usage(io: &mut Io<'_>) -> Exit {
     fail(io, USAGE)
 }
 
@@ -361,20 +365,15 @@ fn record_choices(
     ob_findings::human::record_decisions(meta, ws, now, &chosen)
 }
 
-/// `review plan` with a server to read the work item through.
-pub(crate) fn run_plan(
-    env: &Env,
-    server: &dyn crate::Server,
-    args: &[&str],
-    io: &mut Io<'_>,
-) -> Exit {
-    plan::run(env, server, args, io)
+/// `review plan`, reading the work item through `issue`.
+pub fn run_plan(env: &Env, args: &[&str], io: &mut Io<'_>, issue: &ReadIssue<'_>) -> Exit {
+    plan::run(env, args, io, issue)
 }
 
 /// Run `review <words>` (the words after `review`).
-pub(crate) fn run(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
+pub fn run(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
     let from_action = std::env::var(ob_action::LOCAL_VAR).ok();
-    let agent = crate::audited::is_agent;
+    let agent = ob_cmd::is_agent;
 
     if refused(args, ob_proc::next_major(), from_action.as_deref(), &agent) {
         return fail(io, RETIRED);
@@ -413,7 +412,7 @@ fn run_as(env: &Env, args: &[&str], io: &mut Io<'_>, under_agent: &dyn Fn() -> b
     match args {
         ["status", rest @ ..] => status::run(rest, io),
         ["show", rest @ ..] => show(env, rest, io),
-        ["plan", rest @ ..] => plan::run(env, &crate::NoServer, rest, io),
+        ["plan", rest @ ..] => plan::run(env, rest, io, &|_, _, _| None),
         ["coderabbit", rest @ ..] => coderabbit_run::run(env, rest, io),
         ["outcome", rest @ ..] => outcome::run(env, rest, io),
         ["aggregate", rest @ ..] => aggregate_run::run(env, rest, io),

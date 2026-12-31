@@ -4,7 +4,7 @@ use std::path::Path;
 
 use serde_json::{Value, json};
 
-use crate::{Exit, Io};
+use ob_cmd::{Exit, Io};
 
 /// JavaScript's truthiness of a JSON value.
 fn truthy(value: Option<&Value>) -> bool {

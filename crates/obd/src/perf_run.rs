@@ -178,7 +178,10 @@ impl Inner {
             )
             .map_err(|why| why.0)?;
 
-        self.views.keep(text)
+        self.views.keep(text)?;
+        self.views.reread_costs(&self.meta);
+
+        Ok(())
     }
 
     async fn rebuild(self: Arc<Self>, events: Events) -> Result<i64, String> {

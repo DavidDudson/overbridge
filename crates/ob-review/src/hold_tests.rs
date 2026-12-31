@@ -4,12 +4,12 @@
 
 use std::path::{Path, PathBuf};
 
-use ob_cli::Env;
+use ob_env::Env;
 use pretty_assertions::assert_eq;
 use serde_json::{Value, json};
 
 use super::hold::run;
-use crate::{Exit, Io};
+use ob_cmd::{Exit, Io};
 
 const NOW_MS: u64 = 1_800_000_000_000;
 const NOW_ISO: &str = "2027-01-15T08:00:00.000Z";

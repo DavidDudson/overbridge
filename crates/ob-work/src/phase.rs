@@ -10,9 +10,9 @@ use ob_state::gauge_of;
 use serde_json::{Map, Value, json};
 
 use crate::config::WorkSection;
-use crate::review::facts;
 use crate::skill::{refuse, unknown_option};
 use crate::{Exit, Io};
+use ob_review::facts;
 
 const PHASES: [&str; 3] = ["plan", "implement", "mob-review"];
 

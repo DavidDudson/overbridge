@@ -5,12 +5,12 @@
 
 use std::path::{Path, PathBuf};
 
-use ob_cli::Env;
+use ob_env::Env;
 use ob_turn::snapshot::{Options, Seed, worktree_tree};
 use serde_json::{Map, Value};
 
 use super::{facts, fail, print, usage, writers};
-use crate::{Exit, Io};
+use ob_cmd::{Exit, Io};
 
 /// What mark reads from git and the worktree.
 pub(super) struct Repo<'run> {
@@ -23,7 +23,7 @@ pub(super) struct Repo<'run> {
 /// The real git, time-limited, and the snapshot seeded from HEAD.
 pub(super) fn process() -> Repo<'static> {
     Repo {
-        git: &|dir, args| crate::git::run(dir, args),
+        git: &|dir, args| ob_cmd::git::run(dir, args),
         snapshot: &|dir| {
             worktree_tree(
                 dir,

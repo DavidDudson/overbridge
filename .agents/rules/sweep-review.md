@@ -2,7 +2,7 @@
 paths:
   - "crates/ob-sweep/**"
   - "proto/fixtures/sweep/**"
-  - "crates/ob-work/src/review/**"
+  - "crates/ob-review/src/**"
   - "crates/ob-sweep/src/review.rs"
   - "crates/ob-work/src/audited.rs"
   - "crates/ob-proto/src/history/ops.rs"
@@ -33,14 +33,14 @@ paths:
 - Keep a review workspace you removed (`rm`, `rm --begin`, `review dismiss`) in `reviewDismissed` until a complete list no longer asks for it. The sweep's own removals never add to it.
 - Open no review workspace for a PR you silenced, and remove the one it has unless it holds unsent review comments. A team request's silence by default does not count.
 - Count a review workspace's commits as unsaved only when the reviewed head does not hold them, and run nothing from its repo config.
-- Post a held review only from `review/post.rs`, with `gh` injected. It submits the viewer's pending review with it. Without a held review, obd's `pending-submit` submits it.
+- Post a held review only from `crates/ob-review/src/post.rs`, with `gh` injected. It submits the viewer's pending review with it. Without a held review, obd's `pending-submit` submits it.
 - Keep `post|approve|toggle|dismiss|ask|draft` and `summary --write` user-only in `BASH_RULES`; an agent stores an overall comment only when asked. `GuardCtx.review` blocks `gh` writes.
 - Put any new posting path behind a confirm step.
 - Skip a review workspace (`WorkspaceState.review`) in the merge sweep, Cleanup and the watch.
 - Word a failed send in Rust. Never rerun a send, since it could post twice.
 - Write `review-held` files two-space JSON, 0600, atomic.
 - Give every reviewer the plan chose a `reason` in the panel record when it has no result. A skill that leaves one out writes its result stub.
-- Replay review output from the goldens in `crates/ob-work/tests/golden/` and keep them in step with the Rust rule.
+- Replay review output from the goldens in `crates/ob-review/tests/golden/` and keep them in step with the Rust rule.
 
 - Give a new audited command an action in `AuditAction` (`crates/ob-proto/src/history/ops.rs`), a refusal test, and a line in the README and the workspace skill.
 - Split each audited command into a pure refusal and an I/O half over injected deps. Write the `AuditRecord`, refusals included.

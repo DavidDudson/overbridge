@@ -19,7 +19,7 @@ use ob_gui_api::{StepResult, Theme, Token};
 use ob_gui_views::{
     FinishedPane, FinishedSection, LinkTarget, child_of_row, ci_line, cost_rows, day_group,
     found_elsewhere, left_lines, link_target, local_checks, outcome_by, outcome_word, row_age,
-    row_facts, shipped_size, shipped_text, step_state,
+    row_facts, shipped_size, shipped_text, step_state, total_rows,
 };
 use ob_proto::gui::{
     FinishedCheck, FinishedFacts, FinishedLink, FinishedRow, FinishedStep, FinishedSummary,
@@ -476,17 +476,22 @@ fn section_body(section: FinishedSection, summary: &FinishedSummary, theme: &The
     let body = div().flex().flex_col().gap(px(f32::from(space::S4)));
 
     match section {
-        FinishedSection::Cost => body.children(cost_rows(&summary.facts).map(|(name, value)| {
-            div()
-                .flex()
-                .gap(px(f32::from(space::S8)))
-                .child(
-                    ink(Token::InkMuted, name, theme)
-                        .flex_none()
-                        .w(px(f32::from(size::STEP_NAME))),
-                )
-                .child(ink(Token::Ink, value, theme))
-        })),
+        FinishedSection::Cost => body.children(
+            cost_rows(&summary.facts)
+                .into_iter()
+                .chain(total_rows(summary))
+                .map(|(name, value)| {
+                    div()
+                        .flex()
+                        .gap(px(f32::from(space::S8)))
+                        .child(
+                            ink(Token::InkMuted, name, theme)
+                                .flex_none()
+                                .w(px(f32::from(size::STEP_NAME))),
+                        )
+                        .child(ink(Token::Ink, value, theme))
+                }),
+        ),
         FinishedSection::Checks => {
             let local: Vec<FinishedCheck> = local_checks(summary).cloned().collect();
 

@@ -3,6 +3,7 @@
 use ob_proto::gui::{FinishedCheck, FinishedFacts, FinishedSummary, StepStatus};
 use ob_time::duration::brief_millis;
 
+use crate::cost_words::money;
 use crate::finished::UNRECORDED;
 
 /// A folding section under the summary card, in the order drawn.
@@ -44,7 +45,7 @@ impl FinishedSection {
     #[must_use]
     pub fn digest(self, summary: &FinishedSummary) -> String {
         match self {
-            Self::Cost => cost_digest(&summary.facts),
+            Self::Cost => cost_digest(summary),
             Self::Checks => checks_digest(summary),
             Self::Steps => steps_digest(summary),
         }
@@ -99,8 +100,11 @@ pub fn cost_rows(facts: &FinishedFacts) -> [(&'static str, String); 4] {
     ]
 }
 
-fn cost_digest(facts: &FinishedFacts) -> String {
+fn cost_digest(summary: &FinishedSummary) -> String {
+    let facts = &summary.facts;
+    let usd = summary.cost.and_then(|cost| cost.usd);
     let parts: Vec<String> = [
+        usd.map(|_| format!("{} total", money(usd.as_ref(), false))),
         facts
             .agent_ms
             .map(|ms| format!("{} agent", brief_millis(ms))),
@@ -282,5 +286,12 @@ mod tests {
                 vec!["9".to_owned()],
             )
         );
+    }
+    #[test]
+    fn a_closed_cost_section_leads_with_the_total() {
+        let mut costed = summary(&serde_json::json!({}), &[]);
+        costed.cost = serde_json::from_str(r#"{"usd":3.5}"#).expect("totals");
+
+        assert_eq!(FinishedSection::Cost.digest(&costed), "$3.50 total");
     }
 }

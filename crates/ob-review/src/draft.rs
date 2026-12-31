@@ -1,14 +1,14 @@
 //! `review draft` (the user's) and `review summary` (the user's, and the agent's when asked): the user's own
 //! review comments, held until the review is sent.
 
-use ob_cli::Env;
+use ob_env::Env;
 use ob_findings::drafts::{Draft, Drafts, Replaced, read, write};
 use ob_findings::held::{Read, read_held};
 use ob_fs::SystemPace;
 use ob_inbox::Notice;
 
 use super::{NAME_ONE, fail, hold, print, review_of, review_value, target, usage};
-use crate::{Exit, Io};
+use ob_cmd::{Exit, Io};
 
 const BODY_LIMIT: usize = 8000;
 

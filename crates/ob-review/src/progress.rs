@@ -1,6 +1,6 @@
 use std::path::{Path, PathBuf};
 
-use ob_cli::Env;
+use ob_env::Env;
 use serde_json::{Value, json};
 
 use super::{is_review_environment, status};
@@ -38,7 +38,7 @@ pub(super) fn start(env: &Env, dir: &Path, plan: &str) {
 mod tests {
     use std::path::Path;
 
-    use ob_cli::Env;
+    use ob_env::Env;
     use pretty_assertions::assert_eq;
     use serde_json::{Value, json};
 

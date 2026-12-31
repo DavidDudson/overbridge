@@ -10,6 +10,7 @@ use ob_proto::gui::{
 
 use ob_time::age::SHORT_DAYS;
 
+use crate::cost_words;
 use crate::fetch::Fetch;
 use crate::finished_sections::FinishedSection;
 use crate::key::{ViewKey, is_hidden, plain, workspace};
@@ -137,6 +138,12 @@ pub fn row_facts(repos: &[String], priority: Option<&str>) -> String {
     let priority = or_unrecorded(priority.map(str::to_owned), "priority");
 
     format!("{repos} · {priority}")
+}
+
+/// The CI and token totals, each by its name.
+#[must_use]
+pub fn total_rows(summary: &FinishedSummary) -> [(&'static str, String); 4] {
+    cost_words::rows(summary.cost.as_ref())
 }
 
 /// Markdown keeps its lines.

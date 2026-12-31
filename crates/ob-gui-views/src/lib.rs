@@ -17,6 +17,7 @@ mod checks_pane;
 mod checks_screen;
 mod checks_trends;
 mod config;
+mod cost_words;
 mod epic_graph;
 mod fetch;
 mod findings_pane;
@@ -107,7 +108,7 @@ pub use findings_pane::{FINDING_COLUMNS, FindingAt, FindingsPane};
 pub use finish::FinishAs;
 pub use finished::{
     FinishedPane, LinkTarget, child_of_row, day_group, found_elsewhere, link_target, row_age,
-    row_facts, step_state,
+    row_facts, step_state, total_rows,
 };
 pub use finished_sections::{
     FinishedSection, ci_line, cost_rows, left_lines, local_checks, outcome_by, outcome_word,
