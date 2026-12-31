@@ -70,6 +70,8 @@ struct Pane {
     queued: Vec<String>,
     turning: bool,
     mode: Option<String>,
+    errors: usize,
+    refused: usize,
     inputs: Option<composer::Inputs>,
 }
 
@@ -80,6 +82,11 @@ impl Pane {
             .ok()
             .and_then(|body| serde_json::from_str::<Read>(body).ok());
         let moved = read.is_some_and(|read| {
+            self.errors = read
+                .events
+                .iter()
+                .filter(|said| said.kind == "error")
+                .count();
             let mode = read
                 .events
                 .into_iter()
@@ -165,6 +172,21 @@ impl SdkViews {
             .map(String::as_str)
     }
 
+    pub(super) fn running(&self, ws: &str) -> bool {
+        self.shows(ws)
+            && self
+                .panes
+                .get(ws)
+                .is_some_and(|pane| pane.session == Session::Running)
+    }
+
+    /// A command was refused, so what was picked may not be what runs.
+    fn refused(&mut self, ws: &str) {
+        if let Some(pane) = self.panes.get_mut(ws) {
+            pane.refused = pane.refused.saturating_add(1);
+        }
+    }
+
     fn keep(&mut self, ws: &str, inputs: composer::Inputs) {
         if let Some(pane) = self.panes.get_mut(ws) {
             pane.inputs = Some(inputs);
@@ -247,6 +269,7 @@ pub(super) fn tell(
     cx.spawn(async move |this, cx| {
         let Err(why) = asked.await else { return };
         this.update(cx, |shell, cx| {
+            shell.sdk.refused(&ws);
             shell.report(format!("{ws}: {why}"));
             cx.notify();
         })
@@ -569,6 +592,7 @@ pub(super) fn area(shell: &mut Shell, ws: &str, cx: &Context<'_, Shell>) -> Opti
             queued: pane.queued.clone(),
             turning: pane.turning,
             mode: pane.mode.clone(),
+            failures: pane.errors.saturating_add(pane.refused),
         }
         .into_any_element()
     });
@@ -709,13 +733,14 @@ mod tests {
         pane.apply(Ok(
             r#"{"state":"running","turning":true,"queued":["next"],"events":[
             {"type":"session","id":"s","model":"m","mode":"default"},
+            {"type":"error","text":"no"},
             {"type":"session","id":"s","model":"m","mode":"plan"}]}"#
                 .to_owned(),
         ));
 
         assert_eq!(
-            (pane.queued, pane.turning, pane.mode),
-            (vec!["next".to_owned()], true, Some("plan".to_owned()))
+            (pane.queued, pane.turning, pane.mode, pane.errors),
+            (vec!["next".to_owned()], true, Some("plan".to_owned()), 1)
         );
     }
 

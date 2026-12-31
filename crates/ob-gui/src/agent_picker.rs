@@ -115,11 +115,23 @@ pub(crate) fn orchestrator(settings: &AgentSettings) -> Picker {
     Picker { from, ..shown }
 }
 
-/// The model and effort in use after `call`; none is Claude's default.
-pub(crate) fn chosen(
+/// The model and effort `call` changes, worded for `set-model`; none keeps the session's.
+pub(crate) fn changes(
     settings: &AgentSettings,
     call: &ActionCall,
 ) -> (Option<String>, Option<String>) {
+    let (model, effort) = chosen(settings, call);
+    let named = |field: Field, value: Option<String>| {
+        call.args
+            .get(field.arg())
+            .map(|_| value.unwrap_or_else(|| CLEAR.to_owned()))
+    };
+
+    (named(Field::Model, model), named(Field::Effort, effort))
+}
+
+/// The model and effort in use after `call`; none is Claude's default.
+fn chosen(settings: &AgentSettings, call: &ActionCall) -> (Option<String>, Option<String>) {
     let next = |setting: &ob_proto::gui::Setting, field: Field| match call
         .args
         .get(field.arg())
@@ -281,6 +293,26 @@ mod tests {
             error: None,
             reason: None,
         }
+    }
+
+    #[test]
+    fn a_running_session_hears_only_what_a_pick_changes() {
+        use SettingSource::{Role, Workspace};
+        let picked = settings(
+            setting(Some("haiku"), Workspace, None),
+            setting(Some("high"), Role, None),
+        );
+
+        assert_eq!(
+            [
+                changes(&picked, &call("w", &[("effort", "max")])),
+                changes(&picked, &call("w", &[("model", CLEAR)])),
+            ],
+            [
+                (None, Some("max".to_owned())),
+                (Some("default".to_owned()), None)
+            ]
+        );
     }
 
     #[test]

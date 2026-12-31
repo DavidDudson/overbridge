@@ -151,7 +151,7 @@ pub(super) fn picker_press(
             this.focus_overlay(window, cx);
             ask_orchestrator_restart(this, call, window, cx);
         }
-        Some(call) if send_model(this, &call) && this.sdk.shows(&ws) => {
+        Some(call) if send_model(this, &call) && this.sdk.running(&ws) => {
             tell_session(this, &ws, &call, cx);
         }
         Some(_) | None => {}
@@ -175,12 +175,8 @@ fn tell_session(this: &mut Shell, ws: &str, call: &ActionCall, cx: &mut Context<
     let Some(settings) = this.settings_of(ws) else {
         return;
     };
-    let (model, effort) = agent_picker::chosen(settings, call);
-    let body = serde_json::json!({
-        "type": "set-model",
-        "model": model.unwrap_or_else(|| "default".to_owned()),
-        "effort": effort.unwrap_or_else(|| "default".to_owned()),
-    });
+    let (model, effort) = agent_picker::changes(settings, call);
+    let body = serde_json::json!({"type": "set-model", "model": model, "effort": effort});
     super::sdk_view::tell(this, ws, &body, cx);
 }
 

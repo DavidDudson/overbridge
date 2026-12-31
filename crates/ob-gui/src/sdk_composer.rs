@@ -142,6 +142,8 @@ pub(super) struct Dock {
     pub(super) turning: bool,
     /// The session's mode, once it has said one.
     pub(super) mode: Option<String>,
+    /// Refusals so far; a new one puts the session's mode back on the select.
+    pub(super) failures: usize,
 }
 
 impl RenderOnce for Dock {
@@ -154,16 +156,18 @@ impl RenderOnce for Dock {
             inputs
         });
         // the session's word wins over the last pick; a mode not offered shows none
-        let said = window.use_keyed_state(("sdk-mode", inputs.mode.entity_id()), cx, |_, _| None);
-        if *said.read(cx) != self.mode {
+        let said =
+            window.use_keyed_state(("sdk-mode", inputs.mode.entity_id()), cx, |_, _| (None, 0));
+        let now = (self.mode, self.failures);
+        if *said.read(cx) != now {
             let row = MODES
                 .iter()
-                .position(|&(mode, _)| Some(mode) == self.mode.as_deref())
+                .position(|&(mode, _)| Some(mode) == now.0.as_deref())
                 .map(|row| IndexPath::default().row(row));
             inputs
                 .mode
                 .update(cx, |state, cx| state.set_selected_index(row, window, cx));
-            said.update(cx, |said, _| said.clone_from(&self.mode));
+            said.update(cx, |said, _| *said = now);
         }
         let permission = Picker {
             state: inputs.mode.clone(),
