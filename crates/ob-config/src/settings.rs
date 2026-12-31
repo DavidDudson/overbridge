@@ -11,6 +11,7 @@ use crate::app_settings::{Change, locked_line, read_app_settings, read_optional}
 use crate::error::ConfigError;
 use crate::layering::overlay;
 use crate::repo::{CHECK_QUEUE_KEYS, default_config};
+use crate::root::ROLES;
 use crate::schema::unknown_key_problem;
 use crate::sections::{Registry, Source, layers_for, leaves, with_app};
 use crate::{ROOT_CONFIG_FILE, load_root_layers, parse_yaml};
@@ -252,6 +253,16 @@ impl Files<'_> {
             .collect()
     }
 
+    /// Each role's model and effort no file sets, so the Settings screen has a cell for it.
+    fn role_defaults(&self, set: &[SettingEntry]) -> Vec<SettingEntry> {
+        ROLES
+            .iter()
+            .flat_map(|role| ["model", "effort"].map(|field| format!("agent-roles.{role}.{field}")))
+            .filter(|key| set.iter().all(|entry| entry.key != *key))
+            .map(|key| self.entry(key, Value::Null, SettingSource::Default, None))
+            .collect()
+    }
+
     fn listed(&self, repo: Option<&str>, merged: Option<&Value>) -> Vec<SettingEntry> {
         let mut found = Vec::new();
 
@@ -323,6 +334,7 @@ pub fn read_settings(
     let mut settings = files.section_settings(env);
     settings.extend(files.other_settings());
     settings.extend(files.queue_defaults(&settings));
+    settings.extend(files.role_defaults(&settings));
 
     Ok(SettingsReport {
         file,

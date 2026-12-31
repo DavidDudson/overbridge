@@ -137,7 +137,7 @@ pub use reviews::{
     Standing,
 };
 pub use settings_pages::{
-    Control, Page, REPOS_PAGE, SETTINGS_GROUPS, SETTINGS_PAGES, Setting, SettingChoice,
+    AGENTS_PAGE, Control, Page, REPOS_PAGE, SETTINGS_GROUPS, SETTINGS_PAGES, Setting, SettingChoice,
 };
 pub use settings_pane::{
     AddRepo, DocLine, Origin, RepoValue, ScopeChoice, SettingRow, SettingsPane, StateOverride,

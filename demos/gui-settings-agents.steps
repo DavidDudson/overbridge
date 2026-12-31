@@ -1,0 +1,24 @@
+# The clicks of demos/gui-settings-agents.sh, in window pixels at 1280x720.
+wait 1500
+key ctrl+comma
+wait 3000
+# the Agents page
+move 401 513
+click
+wait 3000
+# pick the orchestrator's model and save it
+move 795 351
+click
+wait 1500
+key Down
+wait 600
+key Down
+wait 600
+key Return
+wait 2500
+key ctrl+s
+wait 3000
+# the same table for one repo
+move 390 285
+click
+wait 4000

@@ -33,6 +33,7 @@ controls! {
     SETTINGS_UP => "settings.up",
     SETTINGS_TOGGLE => "settings.toggle",
     SETTINGS_SEGMENT => "settings.segment",
+    SETTINGS_SELECT => "settings.select",
     SETTINGS_RADIO => "settings.radio",
     SETTINGS_SWATCH => "settings.swatch",
     SETTINGS_STATE_RESET => "settings.state-reset",

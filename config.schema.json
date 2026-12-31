@@ -65,7 +65,7 @@
       "type": "object",
       "additionalProperties": {
         "type": ["object", "null"],
-        "properties": { "agent": { "$ref": "#/$defs/agent-settings" }, "hooks": { "$ref": "#/$defs/hooks" }, "buttons": { "$ref": "#/$defs/buttons" }, "mcp-servers": { "$ref": "#/$defs/mcp-servers" }, "check-scope": { "$ref": "#/$defs/check-scope" }, "check-assertions": { "$ref": "#/$defs/check-assertions" }, "diff": { "$ref": "#/$defs/diff" }, "ci": { "$ref": "#/$defs/ci" }, "release": { "$ref": "#/$defs/release" } }
+        "properties": { "agent": { "$ref": "#/$defs/agent-settings" }, "hooks": { "$ref": "#/$defs/hooks" }, "buttons": { "$ref": "#/$defs/buttons" }, "mcp-servers": { "$ref": "#/$defs/mcp-servers" }, "check-scope": { "$ref": "#/$defs/check-scope" }, "check-assertions": { "$ref": "#/$defs/check-assertions" }, "diff": { "$ref": "#/$defs/diff" }, "ci": { "$ref": "#/$defs/ci" }, "release": { "$ref": "#/$defs/release" }, "agent-roles": { "$ref": "#/$defs/repo-agent-roles" } }
       }
     },
     "skill-extensions": {
@@ -93,25 +93,7 @@
         "implementer": { "$ref": "#/$defs/agent-role" },
         "reviewer": { "$ref": "#/$defs/agent-role" },
         "check-wake": { "$ref": "#/$defs/agent-role" },
-        "planning": {
-          "description": "Over implementer, for a run that starts with planning: a workspace started for an item or with start --task, and any launch while the phase is plan. Unset: planning runs start like any other.",
-          "type": "object",
-          "additionalProperties": false,
-          "properties": {
-            "model": { "$ref": "#/$defs/agent-role/properties/model" },
-            "effort": { "$ref": "#/$defs/agent-role/properties/effort" },
-            "high-usage": {
-              "description": "The effort to use once the fuller of the 5-hour and weekly limits is at or above 'at' percent. With no current reading, 'effort' above applies.",
-              "type": "object",
-              "additionalProperties": false,
-              "required": ["at", "effort"],
-              "properties": {
-                "at": { "type": "integer", "minimum": 1, "maximum": 100 },
-                "effort": { "$ref": "#/$defs/agent-role/properties/effort" }
-              }
-            }
-          }
-        }
+        "planning": { "$ref": "#/$defs/planning-role" }
       }
     },
     "mods-dir": {
@@ -653,6 +635,36 @@
       "properties": {
         "model": { "description": "Model name or alias, such as opus or claude-opus-5-6.", "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/\\[\\]-]*$" },
         "effort": { "description": "Effort level passed as --effort.", "enum": ["low", "medium", "high", "xhigh", "max"] }
+      }
+    },
+    "planning-role": {
+      "description": "Over implementer, for a run that starts with planning: a workspace started for an item or with start --task, and any launch while the phase is plan. Unset: planning runs start like any other.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "model": { "$ref": "#/$defs/agent-role/properties/model" },
+        "effort": { "$ref": "#/$defs/agent-role/properties/effort" },
+        "high-usage": {
+          "description": "The effort to use once the fuller of the 5-hour and weekly limits is at or above 'at' percent. With no current reading, 'effort' above applies.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["at", "effort"],
+          "properties": {
+            "at": { "type": "integer", "minimum": 1, "maximum": 100 },
+            "effort": { "$ref": "#/$defs/agent-role/properties/effort" }
+          }
+        }
+      }
+    },
+    "repo-agent-roles": {
+      "description": "This repo's agent roles, over the top-level agent-roles field by field. A workspace with several repos follows its first. The orchestrator has none.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "implementer": { "$ref": "#/$defs/agent-role" },
+        "reviewer": { "$ref": "#/$defs/agent-role" },
+        "check-wake": { "$ref": "#/$defs/agent-role" },
+        "planning": { "$ref": "#/$defs/planning-role" }
       }
     },
     "agent-launch": {

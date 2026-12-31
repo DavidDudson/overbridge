@@ -259,7 +259,11 @@ agent-roles:
 | `check-wake` | a finished check thawing or reopening an agent; unset fields come from `implementer` |
 | `planning` | a planning, spike or design run, over `implementer`; `high-usage: { at, effort }` swaps the effort once the 5-hour or weekly limit is `at`% used |
 
-A role takes effect when an agent starts. `overbridge model`, `relaunch -- --effort x` or `agent-launch` args replace it. Unset roles change nothing.
+`repos.<name>.agent-roles` sets any role but `orchestrator` for one repo, field by field over the global one. A workspace with several repos follows the first it claimed.
+
+The GUI's Settings > Agents page edits the same keys, for every repo or one.
+
+A role takes effect when an agent starts or is relaunched. `overbridge model`, `relaunch -- --effort x` or `agent-launch` args replace it. Unset roles change nothing.
 
 ## Cleanup scan
 

@@ -14,7 +14,7 @@ const NATIVE_TOOLS_KEYS: &[&str] = &["mode", "allow"];
 
 const NATIVE_MODES: &[&str] = &["off", "nudge", "ban"];
 
-const ROLES: &[&str] = &[
+pub(crate) const ROLES: &[&str] = &[
     "orchestrator",
     "implementer",
     "reviewer",
@@ -334,6 +334,24 @@ pub(super) fn parse_agent_roles(pred: &mut Problems, raw: Option<&Value>) -> Opt
     }
 
     Some(Value::Object(out))
+}
+
+/// `repos.<name>.agent-roles`, as [`parse_agent_roles`] reads the global block.
+pub(super) fn parse_repo_roles(pred: &mut Problems, raw: Option<&Value>) -> Option<Value> {
+    if raw.and_then(|value| value.get("orchestrator")).is_some() {
+        pred.add(
+            "agent-roles.orchestrator",
+            "the orchestrator serves every repo, so set it at the top level",
+        );
+    }
+    let roles: Option<Value> = raw.cloned().map(|mut value| {
+        if let Some(map) = value.as_object_mut() {
+            map.shift_remove("orchestrator");
+        }
+        value
+    });
+
+    parse_agent_roles(pred, roles.as_ref())
 }
 
 /// `agent-roles.planning.high-usage`: the effort from `at` percent of either usage limit on. Both keys are needed.

@@ -2,7 +2,9 @@
 
 use std::path::PathBuf;
 
-use ob_config::{Registry, SettingChange, check_settings, read_settings, save_settings};
+use ob_config::{
+    Registry, SettingChange, check_settings, load_root_layers, read_settings, save_settings,
+};
 use ob_section::{Reload, Scope, Section, SectionInfo};
 use pretty_assertions::assert_eq;
 use rstest::rstest;
@@ -56,6 +58,66 @@ fn changes(list: Value) -> Result<Vec<SettingChange>, serde_json::Error> {
     serde_json::from_value(list)
 }
 
+/// Keys the report lists even when no file sets them.
+fn is_listed_unset(key: &str) -> bool {
+    ["defaults.check-queue.", "agent-roles."]
+        .iter()
+        .any(|prefix| key.starts_with(prefix))
+}
+
+#[test]
+fn every_role_has_a_cell_and_only_the_orchestrator_has_none_per_repo() -> Fallible {
+    let root = Root::new("agent-roles:\n  reviewer:\n    model: opus\n", None)?;
+
+    let report = read_settings(&root.config(), &Registry::default(), &|_| None)?;
+    let cells: Vec<_> = report
+        .settings
+        .iter()
+        .filter(|entry| entry.key.rsplit('.').next() == Some("model"))
+        .map(|entry| (entry.key.as_str(), entry.value.to_string(), entry.per_repo))
+        .collect();
+
+    assert_eq!(
+        cells,
+        [
+            ("agent-roles.reviewer.model", r#""opus""#.to_owned(), true),
+            ("agent-roles.orchestrator.model", "null".to_owned(), false),
+            ("agent-roles.implementer.model", "null".to_owned(), true),
+            ("agent-roles.check-wake.model", "null".to_owned(), true),
+            ("agent-roles.planning.model", "null".to_owned(), true),
+        ]
+    );
+
+    Ok(())
+}
+
+#[rstest]
+#[case::no_repo(None, "g", "high")]
+#[case::other_repo(Some("api"), "g", "high")]
+#[case::field_by_field(Some("web"), "app", "low")]
+#[case::config_over_app(Some("cli"), "cfg", "high")]
+fn a_repo_lays_its_roles_over_the_global_ones(
+    #[case] repo: Option<&str>,
+    #[case] model: &str,
+    #[case] effort: &str,
+) -> Fallible {
+    let root = Root::new(
+        "agent-roles:\n  implementer:\n    model: g\n    effort: high\nrepos:\n  web:\n    agent-roles:\n      implementer:\n        effort: low\n  cli:\n    agent-roles:\n      implementer:\n        model: cfg\n",
+        Some(
+            r#"{"repos":{"web":{"agent-roles":{"implementer":{"model":"app"}}},"cli":{"agent-roles":{"implementer":{"model":"app"}}}}}"#,
+        ),
+    )?;
+
+    let roles = load_root_layers(&root.config())?.json_for_repo(repo);
+
+    assert_eq!(
+        roles.pointer("/agentRoles/implementer"),
+        Some(&json!({"model": model, "effort": effort}))
+    );
+
+    Ok(())
+}
+
 #[test]
 fn the_report_names_each_value_and_where_it_comes_from() -> Fallible {
     let root = Root::new(
@@ -69,7 +131,7 @@ fn the_report_names_each_value_and_where_it_comes_from() -> Fallible {
     let set: Vec<_> = report
         .settings
         .iter()
-        .filter(|entry| !entry.key.starts_with("defaults.check-queue."))
+        .filter(|entry| !is_listed_unset(&entry.key))
         .collect();
     let shown = serde_json::to_value((&set, &report.repos))?;
 
@@ -194,7 +256,7 @@ fn a_map_with_dotted_names_is_one_entry_and_startup_keys_say_restart() -> Fallib
     let shown: Vec<_> = report
         .settings
         .iter()
-        .filter(|entry| !entry.key.starts_with("defaults.check-queue."))
+        .filter(|entry| !is_listed_unset(&entry.key))
         .map(|entry| (entry.key.as_str(), entry.value.to_string(), entry.restart))
         .collect();
 

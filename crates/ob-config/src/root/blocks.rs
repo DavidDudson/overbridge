@@ -1,3 +1,4 @@
+use crate::layering::{AGENT_ROLES, without_roles};
 use serde_json::json;
 
 use crate::js::def;
@@ -6,8 +7,8 @@ use super::{
     ConfigError, Obj, Options, Problems, RootLayers, Value, not_false, parse_agent_gate,
     parse_agent_launch, parse_agent_roles, parse_bindings, parse_check_wake, parse_decorators,
     parse_gh_bulk, parse_logs, parse_native_tools, parse_perf, parse_prices, parse_reclaim,
-    parse_request, parse_review_env, parse_runner_rates, parse_timeouts, parse_watch,
-    parse_working_hours, validate_config,
+    parse_repo_roles, parse_request, parse_review_env, parse_runner_rates, parse_timeouts,
+    parse_watch, parse_working_hours, validate_config,
 };
 
 pub(super) fn assemble(
@@ -167,7 +168,11 @@ pub(super) fn validate_layers(
     }
 
     for (name, line) in repos {
-        validate_config(Some(line), &format!("{file} (repos.{name})"), layer)?;
+        let label = format!("{file} (repos.{name})");
+        let mut pred = Problems::new(false);
+        parse_repo_roles(&mut pred, line.get(AGENT_ROLES));
+        pred.finish(&label)?;
+        validate_config(Some(&without_roles(line)), &label, layer)?;
     }
 
     Ok(())
