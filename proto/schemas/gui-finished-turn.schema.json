@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "`GET /view/finished-turn/<ws>/<at>`: one turn as the conversation holds it.",
+  "properties": {
+    "at": {
+      "format": "uint64",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "lines": {
+      "default": [],
+      "description": "Empty once the conversation is gone.",
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "ws": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "ws",
+    "at"
+  ],
+  "title": "FinishedTurnText",
+  "type": "object"
+}

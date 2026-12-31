@@ -21,7 +21,7 @@ const POLL: Duration = Duration::from_secs(1);
 
 type Var = dyn Fn(&str) -> Option<String>;
 
-fn env_var(name: &str) -> Option<String> {
+pub(crate) fn env_var(name: &str) -> Option<String> {
     std::env::var(name).ok()
 }
 
