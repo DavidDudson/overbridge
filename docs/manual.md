@@ -408,6 +408,7 @@ Every workspace and orchestration Claude loads both plugins from the installed o
 | `workspace`, `workspace-admin` | work inside and across workspaces |
 | `armada`, `whip`, `cleanup` | orchestrator: run sets of items; message workspaces with outstanding work (`--revisit`: ask about branches ahead of main; `--dry-run`); remove finished ones (`--dry-run`) |
 | `update-library`, `audit-vulns`, `audit-arch` | dependencies (`audit-vulns` needs a GitHub repo) and architecture |
+| `audit-everything` | every audit above and below, plus a security review of the default branch, merged into one ranked report. Files nothing before approval |
 | `audit-ci` | read recorded CI runs: a ranked plan to cut wall clock, runner minutes and failures. Reports only |
 | `audit-history` | review noise, preventing recurring findings, time and context use, slow tools, unneeded questions |
 | `writing`, `distill` | writing rules; shorten agent instruction files |
@@ -870,6 +871,7 @@ defaults:
 | `project-management.worklist-join` | `true` | join a GitHub issue or PR naming a Jira key into that ticket's row |
 | `project-management.worklist-jql` | `(sprint in openSprints() OR statusCategory = "In Progress")` | Jira filter; `""` lists all open tickets |
 | `project-management.worklist-scope` | `assigned` | GitHub: `assigned`, `unassigned` or `all`. The GUI Work list hides blocked tickets until **Show blocked** is on; the graph always draws them |
+| `providers` | detected | `providers.<id>.enabled` overrides what detection finds; `overbridge providers ls` shows why. A repo file cannot switch off a review, CI or ticket provider |
 | `board.columns` | none | map Projects v2 `Status` names to `todo`, `in-progress`, `blocked`, `done`. Needs `read:project` |
 | `loop.approve` | `ask` | `auto` treats plan and scope as approved (`SPLIT` and `CLARIFY` still stop) |
 | `loop.pr` | `true` | `false` stops after self-review, work committed (`--no-pr`, `--pr`) |
@@ -1285,7 +1287,7 @@ Flags: `--ws`, `--hours`, `--group ws|workflow|job|check`, `--workflow`, `--job`
 | `--by` | Shows |
 | --- | --- |
 | `ci` | runs, billed minutes, vCPU-minutes and estimated USD (GitHub list price, `runner-rates`) of the CI runs of this machine's workspaces, by `--group`; not-priced jobs are counted |
-| `cost` | per workspace and in total: CI estimate plus token cost, and CI job runtime plus agent time (waiting on you left out); a part nobody recorded reads "not recorded" and marks the total partial; `--armada <name>` keeps one armada's workspaces. A recorded part with no price reads "not priced". Totals cover only the records still kept (a history file past 4 MiB and the CI ledger past 32 MiB drop their oldest), and `--armada` counts the items the armada record holds now, so a refilled loop leaves out landed ones; neither marks the total partial |
+| `cost` | per workspace and in total: CI estimate plus token cost, and CI job runtime plus agent time (waiting on you left out); a part nobody recorded reads "not recorded" and marks the total partial; `--armada <name>` keeps one armada's workspaces. A recorded part with no price reads "not priced". Totals cover only the records still kept (a history file past 4 MiB and the CI ledger past 32 MiB drop their oldest), and a total that lost records inside the window that way is marked partial (a cut made by an earlier version is not known). `--armada` counts the items the armada record holds now, so a refilled loop leaves out landed ones without marking the total |
 | `total`, `repo`, `commands`, `calls`, `prs`, `skills` | time by total, repo check runs, command, call, PR and skill |
 | `queue`, `blocked`, `cache`, `capacity` | queue pressure, waits, Nx cache, workspace capacity |
 | `flaky` | commands that failed and passed on the same tree, and the time spent rerunning after a failure |
@@ -1300,7 +1302,7 @@ Flags: `--ws`, `--hours`, `--group ws|workflow|job|check`, `--workflow`, `--job`
 - `perf.usage-interval-seconds` (60) sets the resource sample interval, `perf.live-export` the export.
 - `overbridge history --by type` groups check time, queue wait, failures, tokens and cost by work type: the linked item's title prefix (`feat(x):`), else a label `perf.work-types` maps (`{ debt: [tech-debt] }`, none built in), else the PR title's prefix, else `unknown`.
 
-**Perf** (`F9` or `Alt-M`): `v` switches views (dashboard, sessions, usage, machine, commands, denials, errors, procs, queue and call views); `j`/`k`, `g`/`G` move; `w` window, `b` grouping, `r` reload. `overbridge usage [--json]` prints process usage by workspace; in **procs**, red rows are a stray session or a gone workspace, `t` toggles trees.
+**Perf** (`F9` or `Alt-M`): the dashboard's CI and token totals card opens Cost totals, one row per workspace in the window. `v` switches views (dashboard, sessions, usage, machine, commands, denials, errors, procs, queue and call views); `j`/`k`, `g`/`G` move; `w` window, `b` grouping, `r` reload. `overbridge usage [--json]` prints process usage by workspace; in **procs**, red rows are a stray session or a gone workspace, `t` toggles trees.
 
 #### Stats export
 
@@ -1334,7 +1336,7 @@ A red repo has a **Fix main** button. It starts one agent for that repo in a `fi
 
 ### Finished screen
 
-GUI F8, or the button at the sidebar foot: removed workspaces under Today, This week and Earlier, each with its ticket, priority, repo, how it ended and its age. `/` searches ticket, title, repo, state, PR titles and follow-ups. The picked one shows who merged or closed its PR, its size, what it cost (agent time, waiting on you, tool calls, context used, checks), then its steps, outputs and links. A fact that was never captured reads "not recorded".
+GUI F8, or the button at the sidebar foot: removed workspaces under Today, This week and Earlier, each with its ticket, priority, repo, how it ended and its age. `/` searches ticket, title, repo, state, PR titles and follow-ups. The picked one shows who merged or closed its PR, its size, what it cost (agent time, waiting on you, tool calls, context used, checks), its CI cost (a list-price estimate), token cost, total cost and total time, then its steps, outputs and links. A fact that was never captured reads "not recorded".
 
 ### Audit screen
 
@@ -1344,7 +1346,11 @@ outcome and time. A workspace or PR that still exists is a link. "Load older" re
 
 ### Armada screen
 
-GUI F11, or a click on an armada in the workspace list: each armada's remaining work, progress and dependency order. Pause or resume it, retry a stalled item, right-click an armada to pause, disband or remove it, and open an item's workspace or PR. The dependency diagram and the item list are panels: drag the divider to resize them (a double-click evens them), press a title to fold one, or maximise one; the layout is kept. `s` or Summary totals the armada's steps, PRs, checks, tokens and time, with a row per ticket; a closed armada stays listed and shows it.
+GUI F11, or a click on an armada in the workspace list: each armada's remaining work, progress and dependency order. Pause or resume it, retry a stalled item, right-click an armada to pause, disband or remove it, and open an item's workspace or PR. The dependency diagram and the item list are panels: drag the divider to resize them (a double-click evens them), press a title to fold one, or maximise one; the layout is kept. `s` or Summary totals the armada's steps, PRs, checks, tokens and time, and the CI cost (a list-price estimate), token cost, total cost and total time, with a row per ticket; a closed armada stays listed and shows it.
+
+### Welcome
+
+A new install (no repo registered yet) opens the welcome in the GUI, which explains the main features and offers a risk profile (Careful, Standard or Hands-off). **Finish** saves the chosen profile as the default settings for every repo, leaving out values `config.yml` sets. **Skip** changes no setting. Open it again from the command palette (`Tab: @welcome`), or from the More menu of an open workspace.
 
 ### Changelog screen
 

@@ -35,6 +35,10 @@ The Finished screen opens with `F8` or the archive button at the foot of the sid
 
 {{<demo name="gui-finished-search" />}}
 
+The picked workspace opens on a summary: how it ended and who merged or closed it, its size and a link to the pull request, then **Outcome**, **What shipped** (the note the agent writes at ship time) and **What was left**. **Cost**, **Checks** and **Steps** fold below it, each closed one showing a one-line digest; **Checks** starts open when one failed or did not run, and **Expand all** opens every section. A figure that was never recorded reads **not recorded**.
+
+{{<demo name="gui-finished-summary" />}}
+
 ## Settings
 
 The Settings button in the title bar, or Ctrl-, opens Settings. Pick a page on the left, change values and save with Save or Ctrl-S; Discard drops unsaved changes, and a page or the whole screen can be reset to defaults. A value `config.yml` sets for all repos is read-only there and, with a workspace focused, opens the file at its line; a repo can still override it. The Check queue page sets how local checks are queued. The Repos page lists registered repos with their GitHub state and the shell set in `config.yml`, and adds one from a name and clone URL. A dropped repo is removed from `repos.toml` on Save, and one that a workspace uses asks you to confirm first. Its clone stays on disk, so adding the same name again needs the same URL. The Icebox, Cleanup, Stacking, Browser, Guard, Cached results, Sandbox, Language servers, Editor and shell, GitHub and skills, and Window pages each edit a few config keys, shown under each row. On the Guard page you list patterns to block; one added there is refused with "Blocked in Settings." With Settings for all repos, emptying a text value resets it. The Everything else page points to `config.yml` and the manual for settings that have no page. The Card states page gives each workspace state your own label and colour, which cards, badges and counts show after you save. "Find a setting" above the pages (`/`) lists the settings from every page whose name, key or description matches, with their controls; Escape ends the search.
@@ -42,6 +46,18 @@ The Settings button in the title bar, or Ctrl-, opens Settings. Pick a page on t
 Top buttons lists the buttons `config.yml` defines. Turn one off or move it left or right; the preview shows the header as a workspace will draw it, and saving writes `button-layout`. A button without a `status` command is only in the ⋯ menu. What a button runs is set in `config.yml`, never in the app.
 
 Settings for, above the pages, switches between all repos and one repo, with a count of what each repo changes. For one repo only the pages it can override are listed, each value reads Same as global until you change it, and Reset to global removes the override. A global value links to the repos where it differs. If your `bindings.gui` already binds `ctrl-,`, your binding keeps the key until the next major release, and the button still opens Settings.
+
+## Welcome
+
+A new install, with no repo registered yet, opens a welcome that explains workspaces, the PR watch, the check queue and armadas, then offers a risk profile. Open it again from the command palette (`Tab: @welcome`), or from the More menu of an open workspace.
+
+| Profile | What it does |
+| --- | --- |
+| Careful | Local review on, you approve comments, agent files, READMEs, docs and plans, PRs open as drafts and nothing merges on its own |
+| Standard | Puts every one of these settings back to its default |
+| Hands-off | No approvals, plans run unasked, PRs are marked ready once green, so work in your own repos can merge with no step from you |
+
+The page shows what each profile sets. **Finish** saves the chosen one as the default for every repo (a repo with its own setting keeps it), and **Skip** writes nothing. A value set in `config.yml` keeps that value. If your settings match no profile, **Keep my settings** is preselected. Change any of these later on the Lifecycle and Commenting pages of Settings.
 
 ## Screensaver
 
@@ -158,7 +174,7 @@ Added text is green and removed text red, with no background behind the line. Ch
 
 ## Diff header
 
-The diff header switches the layout. **Churn** shows how many files and hunks are hidden; press it to show everything, each hidden file and hunk labelled with why, and again to hide them. Its ⋯ menu switches what is compared (branch, uncommitted or last turn) and holds context lines, turn and edit, follow, threads, folds and item names; the header names the compared scope when it is not the branch. Item names, off until you turn it on, lists each file's changed functions and types under its header and names them on hunks. What a narrow column cannot fit is also in that menu. Refresh in that menu, or `r` off a review thread, rereads the diff after a change the window did not see, such as a hand edit. The view, context, thread, follow and item name choices stay after a restart.
+The diff header switches the layout. **Churn** shows how many files and hunks are hidden; press it to show everything, each hidden file and hunk labelled with why, and again to hide them. Its ⋯ menu switches what is compared (branch, uncommitted or last turn) and holds context lines, turn and edit, follow, threads, folds, signatures and item names; the header names the compared scope when it is not the branch. **Signatures** picks which function, type and impl lines show beyond the diff's own: changed only (the default) names what holds a change, all names every one, none adds none; a changed function under 200 lines is drawn whole either way. Item names, off until you turn it on, lists each file's changed functions and types under its header and names them on hunks. What a narrow column cannot fit is also in that menu. Refresh in that menu, or `r` off a review thread, rereads the diff after a change the window did not see, such as a hand edit. The view, context, thread, follow, signature and item name choices stay after a restart.
 
 {{<demo name="gui-diff-menu" />}}
 

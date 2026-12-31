@@ -7,13 +7,14 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
-use ob_cli::worklist_values::Values;
-use ob_cli::{Env, gh_facts};
+use ob_cli::Env;
 use ob_fs::{LockPolicy, StateLock, SystemPace};
 use ob_gh::{
     ClientConfig, GhClient, NotifSource as _, RateGate, is_github_item, scan_mentions, system_clock,
 };
 use ob_prlist::Lists;
+use ob_refresh::gh_facts;
+use ob_refresh::worklist_values::Values;
 use ob_time::parse_utc;
 use serde_json::{Map, Value, json};
 
@@ -561,7 +562,7 @@ fn toggle_store(
     let mentions = read_mentions(meta).by_url;
     let now = i64::try_from(now_ms)
         .ok()
-        .and_then(ob_cli::prlist_rows::iso)
+        .and_then(ob_refresh::prlist_rows::iso)
         .ok_or("the clock is out of range")?;
     // with no list to compare against, keep every entry rather than drop what an unread list holds
     let mut next: Store = listed_urls(prs, held).map_or_else(

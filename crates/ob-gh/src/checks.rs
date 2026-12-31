@@ -210,16 +210,3 @@ pub struct RunIds {
     /// Job id, when the link names one.
     pub job: Option<String>,
 }
-
-static RUN_LINK: LazyLock<Option<Regex>> =
-    LazyLock::new(|| Regex::new(r"/actions/runs/(\d+)(?:/jobs?/(\d+))?").ok());
-
-/// The ids in `link`; none for any other link.
-#[must_use]
-pub fn run_ids(link: &str) -> Option<RunIds> {
-    let caps = RUN_LINK.as_ref()?.captures(link)?;
-    Some(RunIds {
-        run: caps.get(1)?.as_str().to_owned(),
-        job: caps.get(2).map(|matched| matched.as_str().to_owned()),
-    })
-}

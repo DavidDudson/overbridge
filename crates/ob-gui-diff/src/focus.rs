@@ -6,6 +6,7 @@ use ob_diffview::{HunkId, Shown};
 use ob_proto::gui::{FileNote, HideReason, HunkNote};
 
 use crate::fold::{Own, fold, places};
+use crate::prefs::Signatures;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FileFocus {
@@ -69,13 +70,20 @@ pub const fn safe_to_skip(reason: HideReason) -> Option<&'static str> {
 /// A run of new-side lines the user opened in a file, by path and which of that path it is.
 pub(crate) type Opened = BTreeSet<((String, usize), usize, usize)>;
 
+/// The view choices the mask is built from.
+#[derive(Clone, Copy)]
+pub(crate) struct Choices {
+    pub(crate) relaxed: bool,
+    pub(crate) signatures: Signatures,
+}
+
 /// `padded` marks the files drawn by function, whose hunks [`crate::fold::pad`] grew.
 #[must_use]
 pub(crate) fn shown(
     files: &[FileDiff],
     focus: &[Option<FileFocus>],
     padded: &[Option<Own>],
-    relaxed: bool,
+    choices: Choices,
     opened: &Opened,
 ) -> Vec<Shown> {
     files
@@ -88,7 +96,7 @@ pub(crate) fn shown(
             if focus.note.hidden {
                 return Shown::Hidden;
             }
-            let context = if relaxed {
+            let context = if choices.relaxed {
                 focus.relaxed_context
             } else {
                 focus.context
@@ -111,7 +119,7 @@ pub(crate) fn shown(
                     .enumerate()
                     .map(|(at, hunk)| noise(hunk, focus.note.hunks.get(at)))
                     .collect();
-                fold(file, &mut mask, &noise, &source.items);
+                fold(file, &mut mask, &noise, &source.items, choices.signatures);
             }
             let before = files.iter().take(index);
             let nth = before.filter(|one| one.path == file.path).count();

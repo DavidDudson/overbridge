@@ -20,7 +20,23 @@
     "toolCalls": 57,
     "contextPct": 46,
     "checksPassed": 4,
-    "checksFailed": 0
+    "checksFailed": 0,
+    "shipped": "The list now loads from a cache.",
+    "followUps": [
+      "9"
+    ]
+  },
+  "cost": {
+    "ciUsd": 0.412,
+    "tokenUsd": 3.18,
+    "usd": 3.592,
+    "ciMs": 600000,
+    "agentMs": 3720000,
+    "ms": 4320000,
+    "costPartial": false,
+    "timePartial": false,
+    "ciUnpriced": false,
+    "tokenUnpriced": false
   },
   "steps": [
     {

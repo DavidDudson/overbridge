@@ -45,13 +45,15 @@ paths:
 - Keep `Cargo.lock` committed. Keep the toolchain pin only in `rust-toolchain.toml`; the dev shell and CI read it.
 - To reproduce a CI job, run its recipe on its own: `overbridge check overbridge -- just <rs-fmt|rs-clippy|rs-doc|rs-deny|rs-machete|rs-test|rs-fixture|rs-check-nodev>`.
 - Add a CI gate as a step of an existing job; a new job waits for its own runner.
-- Register a new `ob` command as a row in `ob_cli::PORTED` plus a golden case.
+- Register a new `ob` command as a row in `ob_cli::PORTED` plus a golden case. One that needs a crate above `ob-cli` registers in `ob` with a binary test.
 
 - Run `cargo xtask arch` (`just rs-arch`) and `cargo xtask budget` (`just rust-budget`) through `overbridge check`. `cargo test -p xtask` runs the arch rules too.
 - Put arch data in `arch/arch.toml` (layer map, `[layer-names]`, `[core]`, `raw-ok`). Keep per-crate numeric ceilings out of it: a rule that needs a number to be bumped in every PR is not an arch rule.
 - A new crate needs a layer in `arch/arch.toml`. Set layers by role, not dependency depth. A crate may depend only on strictly lower layers.
 - Escape one finding with `// arch-allow(<rule>): <reason>` on the line above the item.
 - Put provider-specific code in an `ob-provider-*` crate. Only the `[providers] roots` binaries depend on one; each registers it in its `src/providers.rs`, after the providers it requires.
+- List a tool of one provider only in its `Facts::tools`, a plugin skill of one in `Facts::skills`. That narrows what is offered (`tools/list`, the review panel) and never refuses a call.
+- Keep a provider's `detect` markers as data that `ob-detect` can answer by reading: no marker runs a command the repo chose. Detection turns parsers, planners and hints on and never removes a refusal. A new gate `Kind` (one a repo file cannot disable) goes in `is_gate`.
 - When a change removes a provider name from engine sources, lower that `[provider-names]` count to the number `just rs-arch` prints. Never raise one: move the code instead.
 - Give every new xtask rule a fixture pair in `xtask/tests/fixtures/{ok,bad}` and a test with the literal expected output (`path:line rule-id message`).
 - Keep checks syntactic (`syn`). Do not add dylint or rustdoc-JSON rules unless the rule needs type information.

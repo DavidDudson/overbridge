@@ -109,19 +109,21 @@ pub(crate) fn work_list(obd: Option<&dyn SessionApi>) -> Option<Value> {
 /// `err`.
 pub(crate) fn read_again(env: &Env, ws: &str, obd: Option<&dyn SessionApi>) -> Option<Record> {
     let unread = Cell::new(false);
-    let found = ob_cli::top_refresh::read_live(env, &["--ws", ws], &|| work_list(obd), &|held| {
-        let answer = obd.and_then(|api| api.call("GET", &format!("/view/top-data/{held}"), None));
+    let found =
+        ob_refresh::top_refresh::read_live(env, &["--ws", ws], &|| work_list(obd), &|held| {
+            let answer =
+                obd.and_then(|api| api.call("GET", &format!("/view/top-data/{held}"), None));
 
-        unread.set(
-            !answer
-                .as_ref()
-                .is_some_and(|reply| matches!(reply.status, 200 | 404)),
-        );
+            unread.set(
+                !answer
+                    .as_ref()
+                    .is_some_and(|reply| matches!(reply.status, 200 | 404)),
+            );
 
-        answer
-            .filter(|reply| reply.status == 200)
-            .and_then(|reply| serde_json::from_str(&reply.body).ok())
-    })?;
+            answer
+                .filter(|reply| reply.status == 200)
+                .and_then(|reply| serde_json::from_str(&reply.body).ok())
+        })?;
 
     if !unread.get()
         && let (Some(api), Ok(body)) = (obd, serde_json::to_vec(&found.cache))

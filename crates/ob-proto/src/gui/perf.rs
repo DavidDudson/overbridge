@@ -9,7 +9,7 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use super::Figure;
+use super::{CostBreakdown, Figure};
 
 wire_enum! {
     /// What a group of processes belongs to.
@@ -737,6 +737,9 @@ pub struct Perf {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub problem: Option<String>,
     pub dashboard: PerfDashboard,
+    /// The window's CI and token totals by workspace.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cost_totals: Option<CostBreakdown>,
     pub workspaces: Vec<PerfWorkspace>,
     pub repos: Vec<PerfRepo>,
     pub commands: Vec<PerfCommand>,

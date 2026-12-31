@@ -1234,6 +1234,7 @@ fn filed(world: &World, ws: &str, id: &str) -> Option<String> {
             },
             obd: None,
             stdin: &String::new,
+            providers: ob_provider::Registry::new(&[]),
             before_window: &|| Ok(()),
         },
     )

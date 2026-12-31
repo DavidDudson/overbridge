@@ -1,6 +1,6 @@
 //! Start, serve and exit: the pid-file lock, the bound socket and the loop between them.
 
-use ob_cli::worklist_board::Scope;
+use ob_refresh::worklist_board::Scope;
 use std::ffi::OsStr;
 use std::fs;
 use std::os::unix::fs::PermissionsExt as _;
@@ -979,9 +979,34 @@ async fn diff_view(core: &Arc<Core>, req: &Request<Incoming>) -> Response<Body> 
     } else if let Some((handle, ws)) = menu {
         crate::menu_run::answer(handle.root().to_path_buf(), ws).await
     } else {
-        other_view(core, path, query).await
+        providers_or_other(core, path, query).await
     };
     reply(&answered)
+}
+
+async fn providers_or_other(core: &Core, path: &str, query: Option<&str>) -> Reply {
+    match core.diffs().zip(crate::providers_run::providers_of(path)) {
+        Some((handle, (ws, repo))) => providers_view(handle, ws, repo).await,
+        None => other_view(core, path, query).await,
+    }
+}
+
+/// `GET /view/providers/<ws>/<repo>`. It reads files and runs git, so on a blocking thread.
+async fn providers_view(
+    handle: &crate::diff_run::DiffHandle,
+    ws: ob_ids::WorkspaceName,
+    repo: ob_ids::RepoName,
+) -> Reply {
+    let root = handle.root().to_path_buf();
+    let answered =
+        tokio::task::spawn_blocking(move || crate::providers_run::answer(&root, &ws, &repo)).await;
+
+    answered.unwrap_or_else(|_| {
+        Reply::json(
+            500,
+            &serde_json::json!({ "error": "providers read aborted" }),
+        )
+    })
 }
 
 async fn other_view(core: &Core, path: &str, query: Option<&str>) -> Reply {
@@ -1221,6 +1246,14 @@ async fn cached_view(core: &Core, rest: &str, scope: Option<Scope>) -> Option<Re
     };
     let answered =
         crate::view_run::answer(core.view()?, rest.to_owned(), listed, lists, tops).await?;
+    let prompts = core
+        .chat()
+        .filter(|_| rest == "requests")
+        .map(|host| crate::chat_prompts::rows(host.chat.permissions()));
+    let answered = match prompts {
+        Some(prompts) => crate::view_run::with_prompts(answered, &prompts),
+        None => answered,
+    };
     let restore = core
         .sessions()
         .filter(|_| rest == "sidebar")

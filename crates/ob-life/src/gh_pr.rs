@@ -1,6 +1,7 @@
 //! `gh pr <create|edit|ready|merge> [--in <repo>] ...`: the real `gh pr` in the repo's worktree, metered. A write
 //! drops what the server's cache holds, and a new PR is recorded against the workspace. From the next major, a PR
-//! is not opened, readied or merged while a finding of its head branch is undecided.
+//! is not opened, readied or merged while a finding of its head branch is undecided, or while review feedback, a
+//! base conflict or a failing check blocks it.
 
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -10,6 +11,7 @@ use ob_guard::gh_write::{Write, pr_write, takes_value};
 use ob_ids::GithubRepo;
 use ob_stacks::{current_branch, worktree_path};
 use ob_work::Undecided;
+use ob_work::ship_block::{self, At, GitTree, PR_FIELDS, ReadError, Reads};
 
 use crate::Ctx;
 use crate::failure::Failure;
@@ -20,7 +22,10 @@ use crate::state::{read_state_value, record_in, repo_names, require_ws, workspac
 /// A merge waits on GitHub, and a create may push first.
 const LIMIT: Duration = Duration::from_secs(600);
 /// The words for `gh`, and the repo `--in` names.
-fn split_in(verb: &str, words: &[&str]) -> Result<(Vec<String>, Option<String>), Failure> {
+pub(crate) fn split_in(
+    verb: &str,
+    words: &[&str],
+) -> Result<(Vec<String>, Option<String>), Failure> {
     let mut kept = vec!["pr".to_owned(), verb.to_owned()];
     let mut named = None;
     let mut rest = words.iter();
@@ -229,6 +234,97 @@ fn held_findings(
     })
 }
 
+/// The base `create` names.
+fn base_flag(words: &[String]) -> Option<&str> {
+    unclaimed(words).find_map(|(at, word)| match word {
+        "-B" | "--base" => words.get(at.saturating_add(1)).map(String::as_str),
+        other => other.strip_prefix("--base=").or_else(|| {
+            other
+                .strip_prefix("-B")
+                .map(|branch| branch.trim_start_matches('='))
+        }),
+    })
+}
+
+/// Why these words may not ship for the review feedback, conflicts or failing checks of what they ship.
+/// `--undo`, `--disable-auto` and `edit` ship nothing. `heads` is the repo the worktree's origin is.
+fn ship_hold(
+    words: &[String],
+    reads: Reads<'_>,
+    (at, heads): (Option<&At>, Option<&str>),
+    checked_out: impl FnOnce() -> Option<String>,
+) -> Option<String> {
+    let verb = words.get(1).map(String::as_str)?;
+    let takes_back = unclaimed(words).any(|(_, word)| matches!(word, "--undo" | "--disable-auto"));
+
+    if takes_back || !matches!(verb, "create" | "ready" | "merge") {
+        return None;
+    }
+    let blockers = if verb == "create" {
+        match (shipped_branch(words, checked_out()), at, heads) {
+            (Some(branch), Some(at), Some(heads)) => {
+                ship_block::branch_blockers(reads, at, heads, &branch, base_flag(words))
+            }
+            _ => return Some("could not tell which branch this ships, or where".to_owned()),
+        }
+    } else {
+        let selector = unclaimed(words)
+            .skip(2)
+            .map(|(_, word)| word)
+            .find(|word| !word.starts_with('-'))
+            .map(str::to_owned)
+            .or_else(checked_out);
+        let Some(selector) = selector else {
+            return Some("could not tell which PR this ships".to_owned());
+        };
+        let read = (reads.gh)(&[
+            "pr", "view", &selector, "-R", reads.repo, "--json", PR_FIELDS,
+        ])
+        .and_then(|reply| {
+            serde_json::from_str(&reply).map_err(|err| ReadError::Reply(err.to_string()))
+        });
+
+        match read {
+            Ok(pr) => ship_block::pr_blockers(reads, at, &pr),
+            Err(why) => return Some(format!("could not read that PR to check it: {why}")),
+        }
+    };
+
+    ship_block::blocked(&blockers)
+}
+
+/// [`ship_hold`] over the real `gh` and `git`.
+fn live_ship_hold(root: &Path, dir: &Path, words: &[String], path: Option<&str>) -> Option<String> {
+    let gh = |args: &[&str]| {
+        let call = GhCall::new(args, LIMIT).in_dir(dir).with_path(path);
+
+        GhProcess::default()
+            .run(&call)
+            .map(|out| out.stdout)
+            .map_err(|failure| ReadError::Gh(failure.to_string()))
+    };
+    // the repo `gh` itself picks, which in a fork is not the origin
+    let slug = url_repo(words)
+        .or_else(|| repo_flag(words).map(str::to_owned))
+        .or_else(|| ship_block::base_repo(&gh));
+    let Some(slug) = slug else {
+        return Some("could not tell which repo this ships to".to_owned());
+    };
+    // a new PR's head is in the worktree, which the base repo's own clone lacks
+    let creates = words.get(1).is_some_and(|verb| verb == "create");
+    let at =
+        ship_block::locate(&GitTree, root, Some(dir), &slug).filter(|at| !creates || at.dir == dir);
+    let reads = Reads {
+        gh: &gh,
+        tree: &GitTree,
+        repo: &slug,
+    };
+
+    ship_hold(words, reads, (at.as_ref(), slug_of(dir).as_deref()), || {
+        current_branch(dir)
+    })
+}
+
 /// The words that are not another flag's value.
 fn unclaimed(words: &[String]) -> impl Iterator<Item = (usize, &str)> {
     let verb = words.get(1).map_or("", String::as_str);
@@ -284,7 +380,7 @@ pub(crate) fn invalidate_path(slug: &str, ws: Option<&str>, write: &Write) -> St
 
 /// Where `gh` runs, and the workspace and repo that is: `--in`, else the worktree the caller is in, else the
 /// workspace's only repo.
-fn target(
+pub(crate) fn target(
     ctx: &Ctx<'_>,
     named: Option<&str>,
 ) -> Result<(PathBuf, Option<(String, String)>), Failure> {
@@ -374,6 +470,11 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, args: &[&str]) -> Result<i32, Failure> {
     )? {
         return Err(Failure::say(why));
     }
+    if crate::next_major(ctx)
+        && let Some(why) = live_ship_hold(&ctx.env.root, &dir, &words, path.as_deref())
+    {
+        return Err(Failure::say(why));
+    }
     let input = reads_stdin(&words).then(|| (ctx.stdin)());
     let line: Vec<&str> = words.iter().map(String::as_str).collect();
     ob_work::private::gh(&ctx.env.root, &line, &dir, input.as_deref()).map_err(Failure::say)?;
@@ -421,6 +522,73 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, args: &[&str]) -> Result<i32, Failure> {
 
 #[cfg(test)]
 mod tests {
+    use ob_work::ship_block::Tree;
+
+    /// Conflicts with every base; `git` is the process boundary.
+    struct Conflicted;
+
+    impl Tree for Conflicted {
+        fn remote_of(&self, _: &Path, _: &str) -> Result<Option<String>, ReadError> {
+            Ok(None)
+        }
+
+        fn conflicts(
+            &self,
+            _: &Path,
+            _: Option<&str>,
+            _: &str,
+            _: &str,
+        ) -> Result<bool, ReadError> {
+            Ok(true)
+        }
+
+        fn remote_tip(&self, _: &Path, _: &str, _: &str) -> Result<Option<String>, ReadError> {
+            Ok(None)
+        }
+
+        fn local_tip(&self, _: &Path, branch: &str) -> Result<String, ReadError> {
+            Ok(branch.to_owned())
+        }
+    }
+
+    #[rstest::rstest]
+    #[case::create("pr create -B main", Some("conflicts with its base `main`"))]
+    #[case::ready("pr ready 7", Some("conflicts with its base `main`"))]
+    #[case::merge("pr merge --squash", Some("conflicts with its base `main`"))]
+    #[case::undo("pr ready 7 --undo", None)]
+    #[case::disarm("pr merge 7 --disable-auto", None)]
+    #[case::edit("pr edit 7", None)]
+    fn only_words_that_ship_are_blocked(#[case] line: &str, #[case] want: Option<&str>) {
+        let words: Vec<String> = line.split(' ').map(str::to_owned).collect();
+        let gh = |args: &[&str]| {
+            Ok(if args.first() == Some(&"pr") {
+                r#"{"number":7,"state":"OPEN","headRefOid":"abc","baseRefName":"main","statusCheckRollup":[]}"#
+            } else {
+                r#"{"data":{"repository":{"pullRequest":{"reviewThreads":{"pageInfo":{"hasNextPage":false},"nodes":[]}}}}}"#
+            }
+            .to_owned())
+        };
+
+        let reads = Reads {
+            gh: &gh,
+            tree: &Conflicted,
+            repo: "o/r",
+        };
+        let at = At {
+            dir: ".".into(),
+            remote: "origin".to_owned(),
+        };
+
+        let said = ship_hold(&words, reads, (Some(&at), Some("o/r")), || {
+            Some("feat".to_owned())
+        });
+
+        assert_eq!(
+            said,
+            want.map(|why| format!("not shipped: {why}. Fix this first; pushing a fix is allowed"))
+        );
+    }
+
     use pretty_assertions::assert_eq;
     use rstest::rstest;
 

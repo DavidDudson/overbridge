@@ -243,6 +243,10 @@ pub(super) fn beside(
 }
 
 fn panel_content(this: &mut Shell, ws: &str, id: &str, cx: &Context<'_, Shell>) -> AnyElement {
+    if let Some(view) = super::sdk_view::area(this, ws, cx) {
+        this.terminals.hide_all();
+        return view;
+    }
     if this.terminals.has(id) {
         return this.terminals.view(id).unwrap_or_else(|why| {
             div()

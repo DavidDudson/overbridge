@@ -1,4 +1,5 @@
 {
+  "PromptRef": ["request"],
   "Agent": ["agent", "ws"],
   "AgentSettings": ["effort", "model"],
   "AgentState": [],
@@ -23,6 +24,9 @@
   "ArmadaSummary": ["name", "rows", "totals"],
   "ArmadaSummaryRow": ["key", "status", "title"],
   "ArmadaTotals": ["checks", "needs", "prs", "prsFailing", "steps", "tokens"],
+  "CostBreakdown": ["rows", "total"],
+  "CostTotals": [],
+  "WorkspaceCost": ["cost", "ws"],
   "ClosedArmada": ["closedAt", "name", "total"],
   "DepartureOutcome": [],
   "Departure": ["atMs", "outcome", "ws"],

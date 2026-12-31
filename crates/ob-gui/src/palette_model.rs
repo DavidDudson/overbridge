@@ -300,7 +300,8 @@ impl Builder {
     }
 
     fn more(&mut self, rows: &[MoreRow], leader: Option<&str>, listed: &[Command]) {
-        for row in rows {
+        // the welcome is already listed as its tab
+        for row in rows.iter().filter(|row| !matches!(row.what, More::Welcome)) {
             if let More::Button(button) = &row.what
                 && listed
                     .iter()

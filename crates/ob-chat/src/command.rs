@@ -39,6 +39,9 @@ pub enum ChatCommand {
         /// Why it was denied.
         #[serde(default)]
         message: Option<String>,
+        /// Runs this in place of the command asked for.
+        #[serde(default)]
+        command: Option<String>,
     },
     QuestionReply {
         request: String,

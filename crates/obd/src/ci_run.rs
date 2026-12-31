@@ -2,7 +2,7 @@
 //!
 //! The body is `{slug, job}` or `{slug, run}` (one id, digits). The reply is `{ok: true, sections,
 //! cached, live, conclusion?}` or `{ok: false, reason, paused?}`, always 200; a body that is not a
-//! request is a 400. Logs come from `ob_gh::fetch_gated` behind the shared rate gate: a pause
+//! request is a 400. Logs come from the CI port behind the shared rate gate: a pause
 //! answers without calling GitHub (a cached job log is still served), and a failure that reads as a
 //! rate limit pauses the gate. `gh` runs on a blocking thread.
 
@@ -11,12 +11,13 @@ use std::sync::{Arc, mpsc};
 use std::time::{Duration, Instant};
 
 use ob_gh::LogTarget;
-use ob_gh::{Fetched, LogError, LogStore, RateBudget, RateGate, fetch_gated};
+use ob_gh::{Fetched, LogError, RateBudget, RateGate};
 use ob_ids::RepoSlug;
 use serde_json::{Map, Value, json};
 
 use crate::batch_run::BatchHandle;
 use crate::handler::Reply;
+use crate::providers::CI;
 
 pub(crate) const ROUTE: &str = "/ci/logs";
 
@@ -101,7 +102,7 @@ fn gated(
     target: &LogTarget,
 ) -> Result<Fetched, LogError> {
     let paused = || gate.message();
-    let found = fetch_gated(&LogStore::new(meta), slug, target, &paused);
+    let found = (CI.runs.log)(meta, slug, target, &paused);
     // a failure that reads as a rate limit pauses the gate for everyone
     if let Err(err) = &found
         && err.paused
@@ -154,7 +155,7 @@ fn within(
 fn failed_text(meta: &Path, gate: &Arc<RateGate>, slug: &str, view: &Value, number: u64) -> String {
     let started = Instant::now();
 
-    ob_work::failed_log(view, number, &|target| {
+    ob_work::failed_log(view, number, CI.runs, &|target| {
         let (meta, gate) = (meta.to_path_buf(), Arc::clone(gate));
         let (slug, target) = (slug.to_owned(), target.clone());
 

@@ -1,0 +1,41 @@
+[package]
+name = "ob-refresh"
+description = "The work list, PR list and top refresh engines"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+ob-ids = { path = "../ob-ids" }
+ob-job = { path = "../ob-job" }
+jiff.workspace = true
+ob-config = { path = "../ob-config" }
+ob-env = { path = "../ob-env" }
+ob-fs = { path = "../ob-fs" }
+ob-git = { path = "../ob-git" }
+ob-meter = { path = "../ob-meter" }
+ob-prlist = { path = "../ob-prlist" }
+ob-proto = { path = "../ob-proto" }
+ob-spawn = { path = "../ob-spawn" }
+ob-stacks = { path = "../ob-stacks" }
+ob-time = { path = "../ob-time" }
+regress.workspace = true
+serde.workspace = true
+serde-saphyr.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+sha1.workspace = true
+toml.workspace = true
+url.workspace = true
+
+[dev-dependencies]
+pretty_assertions.workspace = true
+rstest.workspace = true
+tempfile.workspace = true
+
+[lints]
+workspace = true

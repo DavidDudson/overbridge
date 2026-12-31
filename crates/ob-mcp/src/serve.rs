@@ -20,6 +20,13 @@ fn send<Writer: Write>(out: &Mutex<Writer>, reply: &Json) -> bool {
     false
 }
 
+fn list_changed() -> Json {
+    Json::object([
+        ("jsonrpc", Json::from("2.0")),
+        ("method", Json::from("notifications/tools/list_changed")),
+    ])
+}
+
 /// The stop flags of the cancellable calls still running, by request id.
 #[derive(Default)]
 struct Running(Mutex<BTreeMap<String, Arc<AtomicBool>>>);
@@ -98,10 +105,15 @@ fn answer<Writer: Write>(
     }
     if let Some(reply) = reply
         && send(out, &reply)
-        && !stopped()
-        && let Some(receipt) = until.receipt
     {
-        server.delivered(&receipt);
+        if server.relists(who, req) {
+            let _sent = send(out, &list_changed());
+        }
+        if !stopped()
+            && let Some(receipt) = until.receipt
+        {
+            server.delivered(&receipt);
+        }
     }
 }
 
@@ -263,6 +275,25 @@ mod tests {
     }
 
     const LIMIT: Duration = Duration::from_secs(5);
+
+    #[test]
+    fn a_checkout_tells_the_client_to_list_the_tools_again() {
+        let server = Server::new(
+            Table::embedded().unwrap(),
+            Box::new(Echo),
+            Box::new(NoSpill),
+        );
+        let sink = Sink::default();
+        let request = r#"{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"checkout","arguments":{"repo":"r","ref":"b"}}}"#;
+
+        serve(&server, Who::Workspace, Cursor::new(request), sink.clone()).unwrap();
+
+        let written = String::from_utf8(sink.0.lock().unwrap().clone()).unwrap();
+        assert_eq!(
+            written.lines().nth(1),
+            Some(r#"{"jsonrpc":"2.0","method":"notifications/tools/list_changed"}"#)
+        );
+    }
 
     #[test]
     fn a_cancelled_inbox_wait_is_stopped_and_gets_no_reply() {

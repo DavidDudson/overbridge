@@ -10,9 +10,9 @@ use std::path::Path;
 use std::time::Duration;
 
 use ob_cli::Env;
-use ob_cli::prlist_refresh::{CommandGh, Held, Kind, run_with as refresh_in_process};
-use ob_cli::prlist_rows::iso;
 use ob_proto::state::{Standing, record_standing};
+use ob_refresh::prlist_refresh::{CommandGh, Held, Kind, run_with as refresh_in_process};
+use ob_refresh::prlist_rows::iso;
 use ob_stacks::{cover, display_stacks};
 use ob_time::parse_utc;
 use ob_view::read::Probe;
@@ -407,8 +407,8 @@ fn refresh_list(env: &Env, server: &dyn Server) -> (Option<String>, Option<Value
     };
     let (exit, line) = refresh_in_process(env, &CommandGh, Kind::Prs, &[], held);
     let error = match exit {
-        ob_cli::refresh::Exit::Code(0) => None,
-        ob_cli::refresh::Exit::Code(_) | ob_cli::refresh::Exit::Fallback => {
+        ob_refresh::refresh::Exit::Code(0) => None,
+        ob_refresh::refresh::Exit::Code(_) | ob_refresh::refresh::Exit::Fallback => {
             Some(line.unwrap_or_default())
         }
     };

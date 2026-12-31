@@ -5,7 +5,8 @@
 //! user never approves what they did not read. Nothing here runs: the decision is an [`ActionCall`] (`request-approve` or
 //! `request-deny`).
 
-use ob_proto::gui::{RequestRow, RequestStatus, Requests};
+use ob_proto::gui::{PromptRef, RequestRow, RequestStatus, Requests};
+use serde_json::{Value, json};
 
 use crate::call::{ActionCall, request_approve_call, request_deny_call};
 
@@ -68,6 +69,50 @@ pub(crate) fn is_permission(row: &RequestRow) -> bool {
     row.kind.as_deref() == Some("permission")
 }
 
+/// The answer to a message-stream agent's prompt, for its workspace's session.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PromptReply {
+    pub ws: String,
+    /// The chat command, as its route reads it.
+    pub body: Value,
+}
+
+impl PromptReply {
+    pub(crate) fn new(
+        ws: &str,
+        prompt: &PromptRef,
+        choice: Choice,
+        edited: Option<String>,
+    ) -> Self {
+        let verdict = match choice {
+            Choice::Approve { .. } => "allow",
+            Choice::Deny => "deny",
+        };
+        let body = json!({
+            "type": "permission-reply",
+            "request": prompt.request,
+            "verdict": verdict,
+        });
+        let reply = Self {
+            ws: ws.to_owned(),
+            body,
+        };
+
+        match edited {
+            Some(edited) => reply.with("command", edited),
+            None => reply,
+        }
+    }
+
+    pub(crate) fn with(mut self, field: &str, value: String) -> Self {
+        if let Some(fields) = self.body.as_object_mut() {
+            fields.insert(field.to_owned(), value.into());
+        }
+
+        self
+    }
+}
+
 fn refused(row: &RequestRow, choice: Choice, whole: bool) -> Option<Refusal> {
     let Choice::Approve { workspace } = choice else {
         return None;
@@ -79,7 +124,7 @@ fn refused(row: &RequestRow, choice: Choice, whole: bool) -> Option<Refusal> {
         Some(Refusal::NoText)
     } else if !whole {
         Some(Refusal::NotWhole)
-    } else if workspace && is_permission(row) {
+    } else if workspace && (is_permission(row) || row.prompt.is_some()) {
         Some(Refusal::PermissionOnce)
     } else if workspace && row.tainted {
         Some(Refusal::TaintedOnce)
@@ -192,7 +237,10 @@ mod tests {
                 undo: None,
                 waiting: None,
                 script: None,
+                refusal: None,
+                more: Vec::new(),
             }),
+            prompt: None,
         }
     }
 

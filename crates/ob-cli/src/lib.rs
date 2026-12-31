@@ -3,65 +3,32 @@
 //! `run` answers a command or says it cannot: an odd file shape, a record it cannot label, a name whose sort order is not known here.
 
 mod automation;
-pub mod bun_hash;
 mod config_cmd;
 pub mod config_get;
 pub mod diff_settings;
 pub mod env_vars;
 pub mod ext;
-pub mod gh_facts;
-pub mod git;
 pub mod help;
-mod job_needs;
-mod js_text;
 mod locale;
 mod logs;
 pub mod native_tools;
 pub use ob_state::natural;
 pub use ob_termtext::table;
-pub mod prlist_refresh;
-pub mod prlist_rows;
-#[cfg(test)]
-mod prlist_rows_tests;
-pub mod prlist_status;
-pub mod refresh;
-pub mod shared_read;
 pub mod stack;
 mod status;
 mod status_facts;
-mod top_buttons;
-mod top_item;
-pub mod top_json;
-mod top_outcome;
-mod top_prs;
-pub mod top_refresh;
-pub mod worklist;
-pub mod worklist_board;
-mod worklist_detail;
-pub mod worklist_guess;
-pub mod worklist_jira;
-mod worklist_join;
-pub mod worklist_levels;
-pub mod worklist_link;
-mod worklist_merged;
-mod worklist_pr;
-pub mod worklist_refresh;
-pub mod worklist_values;
-mod worklist_waits;
 
 pub use automation::automation_log;
-pub use git::{Cli as GitCli, Git};
-pub use job_needs::needs_at;
+pub use config_cmd::{ProviderConfig, provider_config};
 pub use ob_config::{Registry, SectionInfo, load_root_layers, parse_yaml};
 pub use ob_env::{Env, env, package_dir, repos};
+pub use ob_git::worktree::{self as git, Cli as GitCli, Git};
 
 /// The commands served here, as the leading words `ob` routes on.
 pub const PORTED: &[&[&str]] = &[
     &["status"],
     &["config"],
     &["ext"],
-    &["worklist", "guess"],
-    &["worklist", "levels"],
     &["logs"],
     &["automation"],
     &["help"],
@@ -111,16 +78,6 @@ pub fn run_with_sections(
                 |failure| Outcome::Failed(failure.to_string()),
                 Outcome::Done,
             );
-        }
-        ["worklist", "guess", rest @ ..] => {
-            let runner = worklist_board::CommandRunner;
-
-            return worklist_guess::run(&env.meta(), rest, ob_proc::under_agent(), &runner)
-                .map_or_else(|err| Outcome::Failed(err.to_string()), Outcome::Done);
-        }
-        ["worklist", "levels", rest @ ..] => {
-            return worklist_levels::run(&env.meta(), rest)
-                .map_or_else(|err| Outcome::Failed(err.to_string()), Outcome::Done);
         }
         ["automation", rest @ ..] => {
             return automation::run(env, rest)

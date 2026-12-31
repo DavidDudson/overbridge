@@ -7,9 +7,9 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use ob_automation::{Log, Note};
-use ob_cli::gh_facts;
-use ob_cli::worklist_values::Values;
 use ob_cli::{Env, GitCli};
+use ob_refresh::gh_facts;
+use ob_refresh::worklist_values::Values;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 

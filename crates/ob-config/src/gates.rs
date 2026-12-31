@@ -34,6 +34,19 @@ pub fn registry(root: &Path) -> Vec<(String, String)> {
         .collect()
 }
 
+/// Whether `repos.toml` registers any repo. A file that cannot be read or parsed counts as holding some.
+#[must_use]
+pub fn has_repos(root: &Path) -> bool {
+    match std::fs::read_to_string(root.join("repos.toml")) {
+        Ok(text) => toml::from_str::<toml::Table>(&text).map_or(true, |data| {
+            data.get("repos")
+                .and_then(toml::Value::as_table)
+                .is_some_and(|repos| !repos.is_empty())
+        }),
+        Err(error) => error.kind() != std::io::ErrorKind::NotFound,
+    }
+}
+
 /// None when the config will not resolve.
 fn gate_patterns(layers: &RootLayers, repo: Option<&str>, owner: &str) -> Vec<String> {
     resolve_config(None, repo, layers.file(), layers, Some(owner))

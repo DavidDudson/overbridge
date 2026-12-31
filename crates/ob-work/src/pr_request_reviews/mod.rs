@@ -7,7 +7,7 @@ use ob_prlist::{
     Bot, CodeRabbitState, DEFAULT_PENDING, RabbitCheck, RabbitComment, RabbitReview, RabbitSignals,
     classify,
 };
-use serde::Serialize;
+use serde::{Serialize, Serializer};
 use serde_json::Value;
 
 use crate::pr_act::{Gh, GhProc, Reply};
@@ -28,8 +28,24 @@ struct Verdict {
 struct Report {
     ok: bool,
     pr: u64,
-    copilot: Verdict,
-    coderabbit: Verdict,
+    #[serde(flatten)]
+    verdicts: Verdicts,
+}
+
+/// Each bot's verdict by [`Bot::id`], in the order the report prints them.
+#[derive(Debug)]
+struct Verdicts(Vec<(&'static str, Verdict)>);
+
+impl Serialize for Verdicts {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.collect_map(self.0.iter().map(|(id, verdict)| (id, verdict)))
+    }
+}
+
+impl Report {
+    fn any_requested(&self) -> bool {
+        self.verdicts.0.iter().any(|(_, verdict)| verdict.requested)
+    }
 }
 
 fn asked(why: impl Into<String>) -> Verdict {
@@ -100,7 +116,7 @@ fn copilot_requests(gh: &dyn Gh, target: &Target) -> Result<Vec<Option<Timestamp
     Ok(reply
         .stdout
         .lines()
-        .filter(|line| Bot::Copilot.matches(line))
+        .filter(|line| Bot::COPILOT.matches(line))
         .map(|line| {
             line.split_whitespace()
                 .last()
@@ -129,7 +145,7 @@ fn copilot_seen(view: &Value) -> Option<&'static str> {
     let head = text(view, "/headRefOid");
     let reviewed = list(view, "reviews")
         .iter()
-        .filter(|node| by(node, Bot::Copilot))
+        .filter(|node| by(node, Bot::COPILOT))
         .map(|node| text(node, "/commit/oid"))
         .any(|oid| oid.is_empty() || head.is_empty() || oid == head);
 
@@ -138,7 +154,7 @@ fn copilot_seen(view: &Value) -> Option<&'static str> {
     }
     let waiting = list(view, "reviewRequests")
         .iter()
-        .any(|node| Bot::Copilot.matches(text(node, "/login")));
+        .any(|node| Bot::COPILOT.matches(text(node, "/login")));
 
     waiting.then_some("already requested")
 }
@@ -180,7 +196,7 @@ fn asked_for_head(
 ) -> Result<bool, String> {
     let answered = list(view, "reviews")
         .iter()
-        .filter(|node| by(node, Bot::Copilot))
+        .filter(|node| by(node, Bot::COPILOT))
         .filter_map(|node| text(node, "/submittedAt").parse::<Timestamp>().ok())
         .max();
     let head = text(view, "/headRefOid");
@@ -214,7 +230,7 @@ fn copilot(gh: &dyn Gh, target: &Target, view: &Value) -> Verdict {
 fn comments(view: &Value) -> Vec<(&str, &str)> {
     let mut found: Vec<(&str, &str)> = list(view, "comments")
         .iter()
-        .filter(|node| by(node, Bot::CodeRabbit))
+        .filter(|node| by(node, Bot::CODE_RABBIT))
         .map(|node| (text(node, "/body"), text(node, "/createdAt")))
         .collect();
 
@@ -225,7 +241,7 @@ fn comments(view: &Value) -> Vec<(&str, &str)> {
 fn rabbit_check(checks: &[Value]) -> Option<&Value> {
     checks
         .iter()
-        .find(|node| Bot::CodeRabbit.matches(text(node, "/name")))
+        .find(|node| Bot::CODE_RABBIT.matches(text(node, "/name")))
 }
 
 struct Signals<'a> {
@@ -240,7 +256,7 @@ impl<'a> Signals<'a> {
             comments: comments(view),
             reviewed: list(view, "reviews")
                 .iter()
-                .any(|node| by(node, Bot::CodeRabbit)),
+                .any(|node| by(node, Bot::CODE_RABBIT)),
             check: rabbit_check(checks),
         }
     }
@@ -317,7 +333,7 @@ fn already(view: &Value, signals: &Signals<'_>) -> Option<&'static str> {
     }
     let asked = list(view, "comments")
         .iter()
-        .any(|node| !by(node, Bot::CodeRabbit) && text(node, "/body").contains(ASK));
+        .any(|node| !by(node, Bot::CODE_RABBIT) && text(node, "/body").contains(ASK));
 
     asked.then_some("already requested")
 }
@@ -396,8 +412,13 @@ fn report(gh: &dyn Gh, target: &Target, repo: Repo, now: Timestamp) -> Result<Re
     Ok(Report {
         ok: true,
         pr: target.pr,
-        copilot: copilot(gh, target, &view),
-        coderabbit: coderabbit(gh, target, &view, repo, now),
+        verdicts: Verdicts(vec![
+            (Bot::COPILOT.id, copilot(gh, target, &view)),
+            (
+                Bot::CODE_RABBIT.id,
+                coderabbit(gh, target, &view, repo, now),
+            ),
+        ]),
     })
 }
 
@@ -491,7 +512,7 @@ pub(crate) fn run(
     io: &mut Io<'_>,
 ) -> Exit {
     let done = answer(env, git, args, Timestamp::now()).and_then(|report| {
-        if report.copilot.requested || report.coderabbit.requested {
+        if report.any_requested() {
             let ws = env.name.as_deref().unwrap_or_default();
             let path = format!("/gh/invalidate?ws={ws}&numbers={}", report.pr);
 

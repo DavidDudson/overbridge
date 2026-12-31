@@ -8,7 +8,7 @@ use ob_fs::outcome::{
     Receipt,
 };
 use ob_proto::gui::{
-    Finished, FinishedCheck, FinishedFacts, FinishedLink, FinishedRow, FinishedStep,
+    CostTotals, Finished, FinishedCheck, FinishedFacts, FinishedLink, FinishedRow, FinishedStep,
     FinishedSummary, StepStatus,
 };
 use ob_state::StepKey;
@@ -33,6 +33,9 @@ pub struct Input {
     /// The text of each retained text receipt, by its path in the record.
     #[serde(default)]
     pub texts: BTreeMap<String, String>,
+    /// Its totals, when anything of them is recorded.
+    #[serde(default)]
+    pub cost: Option<CostTotals>,
 }
 
 /// Which of a record's files are shown as text in place.
@@ -140,7 +143,19 @@ fn facts(record: &Outcome) -> FinishedFacts {
         (!ci.is_empty()).then(|| ci.iter().map(|one| count(one)).fold(0, u64::saturating_add))
     };
 
+    // stacked PR numbers rise from the bottom layer up
+    let mut layers: Vec<_> = record.layers.values().collect();
+    layers.sort_by_key(|layer| layer.pr.as_ref().map(|pr| pr.number));
+    let shipped: Vec<&str> = layers
+        .iter()
+        .filter_map(|layer| layer.shipped.as_deref())
+        .collect();
+
     FinishedFacts {
+        shipped: (!shipped.is_empty()).then(|| shipped.join("\n\n")),
+        follow_ups: end
+            .map(|end| end.follow_ups.clone())
+            .filter(|ids| !ids.is_empty()),
         repos: repos(record),
         item: end.and_then(|end| end.item.clone()),
         priority: end.and_then(|end| end.priority.clone()),
@@ -551,6 +566,7 @@ pub fn summary(input: &Input) -> FinishedSummary {
         ended: ended(&input.record),
         at: ended_at(&input.record),
         facts: facts(&input.record),
+        cost: input.cost,
         steps,
     }
 }
@@ -561,6 +577,22 @@ mod tests {
     use rstest::rstest;
 
     use super::{Input, shown, summary};
+
+    #[test]
+    fn what_shipped_reads_from_the_bottom_of_a_stack_up() {
+        let input: Input = serde_json::from_value(serde_json::json!({
+            "ws": "w", "meta": "/m", "record": { "layers": {
+                "app@a-ui": { "repo": "app", "shipped": "The screen.", "pr": { "number": 4 } },
+                "app@b-model": { "repo": "app", "shipped": "The model.", "pr": { "number": 3 } }
+            } }
+        }))
+        .expect("an input");
+
+        assert_eq!(
+            summary(&input).facts.shipped.as_deref(),
+            Some("The model.\n\nThe screen.")
+        );
+    }
 
     #[test]
     fn an_older_record_knows_only_its_repos() {

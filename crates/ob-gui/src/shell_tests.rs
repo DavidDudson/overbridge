@@ -463,8 +463,8 @@ fn the_diff_menu_holds_the_scope_and_item_names_and_the_bar_names_another_scope(
     let (_, names) = shell.update(cx, |shell, _| state(shell));
     let unnamed = cx.debug_bounds("diff-scope").is_none();
     // Item names first: the scope's word narrows the bar, which moves the layouts into the menu.
-    // Three scopes and the context width sit above them.
-    pick(cx, "down down down down down enter");
+    // Three scopes, the context width and three signature choices sit above them.
+    pick(cx, "down down down down down down down down enter");
     pick(cx, "down down enter");
     let labelled = cx.debug_bounds("diff-scope").is_some();
     let shown = shell.update(cx, |shell, _| state(shell));
@@ -2529,6 +2529,26 @@ fn the_armada_panels_resize_fold_and_maximise_and_the_layout_is_kept(cx: &mut Te
                 .toggled_maximise(ArmadaPanel::Diagram),
         )
     );
+}
+
+#[gpui::test]
+fn a_wide_window_draws_the_sdk_view_on_the_agent_side(cx: &mut TestAppContext) {
+    const SIDEBAR: &str = include_str!("../../../proto/fixtures/gui/gui-sidebar.full.json");
+    let (shell, cx) = bare_shell(cx);
+    cx.simulate_resize(gpui::size(px(1600.0), px(900.0)));
+    shell.update(cx, |shell, cx| {
+        shell.take_sidebar(SIDEBAR, cx).expect("reads");
+        shell.sdk = sdk_view::SdkViews::new(true, ["ws1".to_owned()].into());
+        shell.controller.open_workspace("ws1");
+        cx.notify();
+    });
+    cx.run_until_parked();
+
+    assert!(
+        cx.debug_bounds("split-handle").is_some(),
+        "the split layout"
+    );
+    assert!(cx.debug_bounds("sdk-view-pane").is_some());
 }
 
 #[gpui::test]

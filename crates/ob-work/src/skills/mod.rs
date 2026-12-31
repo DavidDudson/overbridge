@@ -20,7 +20,7 @@ use std::path::{Path, PathBuf};
 use regex::Regex;
 use serde_json::Value;
 
-use crate::review::is_persona_name;
+use ob_review::is_persona_name;
 
 /// One problem: `file:line: message`.
 #[derive(Debug, Clone, PartialEq, Eq)]

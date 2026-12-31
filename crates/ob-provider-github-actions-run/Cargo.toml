@@ -1,0 +1,27 @@
+[package]
+name = "ob-provider-github-actions-run"
+description = "The CI port implemented over GitHub Actions: logs, reruns and default-branch status"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+ob-fs = { path = "../ob-fs" }
+ob-gh = { path = "../ob-gh" }
+ob-termtext = { path = "../ob-termtext" }
+ob-watch = { path = "../ob-watch" }
+regex.workspace = true
+serde.workspace = true
+serde_json = { workspace = true, features = ["preserve_order"] }
+
+[dev-dependencies]
+pretty_assertions.workspace = true
+rstest.workspace = true
+tempfile.workspace = true
+
+[lints]
+workspace = true

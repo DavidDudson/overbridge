@@ -12,11 +12,12 @@ pub(crate) use self::real::{Real, registered_slug, repo_by_slug, shadowed};
 #[cfg(test)]
 mod tests;
 
+use ob_gh::CiRuns;
 use std::io::Read as _;
 use std::path::Path;
 
-use ob_cli::worklist_board::js_trim;
 use ob_cli::{Env, Git};
+use ob_refresh::worklist_board::js_trim;
 use serde_json::Value;
 
 use self::facts::{Op, REPLY_MARKER, Thread, refusal, thread_from};
@@ -313,7 +314,7 @@ fn parse<'args>(args: &[&'args str]) -> Result<Words<'args>, Refusal> {
 pub(crate) fn run(
     env: &Env,
     git: &dyn Git,
-    server: &dyn Server,
+    (server, runs): (&dyn Server, CiRuns),
     (sub, args): (&str, &[&str]),
     io: &mut Io<'_>,
 ) -> Exit {
@@ -355,7 +356,12 @@ pub(crate) fn run(
         now_ms: io.now_ms,
         action: if reply { "pr-reply" } else { "pr-resolve" },
     };
-    let host = Real { env, git, server };
+    let host = Real {
+        env,
+        git,
+        server,
+        runs,
+    };
     let request = Request {
         ws,
         op: if reply { Op::Reply } else { Op::Resolve },

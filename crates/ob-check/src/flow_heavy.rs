@@ -1,5 +1,6 @@
 //! Which commands count as heavy: they wait in the check queue.
 
+use ob_provider::Registry;
 use ob_shellview::invocations;
 
 /// Package scripts that are heavy.
@@ -14,28 +15,6 @@ const HEAVY_SCRIPTS: [&str; 10] = [
     "verify",
     "ci",
     "tsc",
-];
-/// Programs that compile or bundle code or run a test suite.
-const HEAVY_PROGRAMS: &[&str] = &[
-    "ng",
-    "ngc",
-    "ng-packagr",
-    "nx",
-    "tsc",
-    "vue-tsc",
-    "karma",
-    "cypress",
-    "playwright",
-    "webpack",
-    "vite",
-    "esbuild",
-    "rollup",
-    "rspack",
-    "turbo",
-    "storybook",
-    "vitest",
-    "jest",
-    "bun test",
 ];
 /// `nx` subcommands that only read the project graph or configuration.
 const LIGHT_NX: &[&str] = &[
@@ -175,7 +154,7 @@ pub(crate) fn uses_cargo(argv: &[String]) -> bool {
 }
 
 /// Whether the command compiles or runs a whole toolchain.
-pub(crate) fn is_heavy(argv: &[String]) -> bool {
+pub(crate) fn is_heavy(providers: Registry, argv: &[String]) -> bool {
     invocations(argv, 0).iter().any(|inv| {
         if inv.is_package_script {
             let script = inv.program.split(':').next().unwrap_or_default();
@@ -186,7 +165,10 @@ pub(crate) fn is_heavy(argv: &[String]) -> bool {
         match inv.program.as_str() {
             "cargo" => !is_light_cargo(&inv.args),
             "just" => !is_light_just(&inv.args),
-            program => HEAVY_PROGRAMS.contains(&program) && !is_light(program, &inv.args),
+            program => {
+                providers.heavy_programs().any(|heavy| heavy == program)
+                    && !is_light(program, &inv.args)
+            }
         }
     })
 }

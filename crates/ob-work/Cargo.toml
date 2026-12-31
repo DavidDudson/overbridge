@@ -1,6 +1,6 @@
 [package]
 name = "ob-work"
-description = "The work-item commands of the CLI (whoami, phase, ahead, then item, pr, ship, review and the rest) as native clients with their own stdio and exit code"
+description = "The work-item commands of the CLI (whoami, phase, ahead, then pr, ship and the rest) as native clients with their own stdio and exit code"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -13,33 +13,33 @@ publish.workspace = true
 name = "ob_work"
 
 [dependencies]
+ob-provider = { path = "../ob-provider" }
 ob-ids = { path = "../ob-ids" }
 ob-action = { path = "../ob-action" }
 ob-apps = { path = "../ob-apps" }
 ob-argv = { path = "../ob-argv" }
 ob-browser = { path = "../ob-browser" }
 ob-cli = { path = "../ob-cli" }
+ob-refresh = { path = "../ob-refresh" }
 ob-cmd = { path = "../ob-cmd" }
 ob-workitem = { path = "../ob-workitem" }
 ob-config = { path = "../ob-config" }
 ob-decor = { path = "../ob-decor" }
 ob-diff = { path = "../ob-diff" }
 ob-git = { path = "../ob-git" }
-ob-glob = { path = "../ob-glob" }
 ob-findings = { path = "../ob-findings" }
 ob-fs = { path = "../ob-fs" }
 ob-meter = { path = "../ob-meter" }
 ob-state = { path = "../ob-state" }
 ob-section = { path = "../ob-section" }
+ob-review = { path = "../ob-review" }
 schemars.workspace = true
 ob-prlist = { path = "../ob-prlist" }
 ob-private = { path = "../ob-private" }
-ob-history = { path = "../ob-history" }
 ob-history-native = { path = "../ob-history-native" }
 ob-gh = { path = "../ob-gh" }
 ob-time = { path = "../ob-time" }
 ob-inbox = { path = "../ob-inbox" }
-ob-localreview = { path = "../ob-localreview" }
 ob-proto = { path = "../ob-proto" }
 ob-termtext = { path = "../ob-termtext" }
 ob-worklist = { path = "../ob-worklist" }
@@ -68,6 +68,9 @@ tokio.workspace = true
 url.workspace = true
 
 [dev-dependencies]
+ob-provider-git-hooks = { path = "../ob-provider-git-hooks" }
+ob-provider-github-actions-run = { path = "../ob-provider-github-actions-run" }
+ob-provider-typescript = { path = "../ob-provider-typescript" }
 serde_json.workspace = true
 pretty_assertions.workspace = true
 rstest.workspace = true

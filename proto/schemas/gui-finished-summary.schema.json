@@ -1,5 +1,65 @@
 {
   "$defs": {
+    "CostTotals": {
+      "description": "CI and token cost with their total, and CI and agent time with theirs. The CI cost is a list-price estimate. An absent\npart was not recorded; a partial total left something out.",
+      "properties": {
+        "agentMs": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "ciMs": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "ciUnpriced": {
+          "default": false,
+          "description": "Some CI job ran on a runner with no price.",
+          "type": "boolean"
+        },
+        "ciUsd": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "costPartial": {
+          "default": false,
+          "type": "boolean"
+        },
+        "ms": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "timePartial": {
+          "default": false,
+          "type": "boolean"
+        },
+        "tokenUnpriced": {
+          "default": false,
+          "description": "Some turn used a model with no price.",
+          "type": "boolean"
+        },
+        "tokenUsd": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "usd": {
+          "type": [
+            "number",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
     "FinishedCheck": {
       "description": "A local check of a finished workspace and how it last ended.",
       "properties": {
@@ -80,6 +140,16 @@
             "null"
           ]
         },
+        "followUps": {
+          "description": "The tickets left for later; absent when none were recorded.",
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
         "item": {
           "type": [
             "string",
@@ -124,6 +194,13 @@
             "type": "string"
           },
           "type": "array"
+        },
+        "shipped": {
+          "description": "The agent's note of what shipped, a paragraph a layer.",
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "toolCalls": {
           "format": "uint64",
@@ -240,6 +317,17 @@
       "format": "uint64",
       "minimum": 0,
       "type": "integer"
+    },
+    "cost": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/CostTotals"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Absent when neither history nor the CI ledger holds anything of it."
     },
     "ended": {
       "type": "string"

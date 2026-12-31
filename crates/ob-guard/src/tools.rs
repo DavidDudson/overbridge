@@ -215,8 +215,11 @@ impl<'a> Scope<'a> {
     }
 }
 
-/// The `gh pr` command a `gh_pr_*` tool call runs, for the rules that read commands.
+/// The `gh` command a `gh_pr_*` or `gh_stack_submit` tool call runs, for the rules that read commands.
 pub(crate) fn pr_tool_command(tool: &str, input: &Map<String, Value>) -> Option<String> {
+    if tool == "mcp__overbridge__gh_stack_submit" {
+        return Some("gh stack submit".to_owned());
+    }
     let verb = tool.strip_prefix("mcp__overbridge__gh_pr_")?;
     // quoted only when a shell would need it, so deny rules match as they do on `gh`
     let quoted = |text: &str| {

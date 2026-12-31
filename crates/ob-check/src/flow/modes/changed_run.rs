@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use ob_checkq::run::system_clock_ms;
 use ob_env::Env;
 use ob_proto::history::CheckRunMode;
+use ob_provider::Registry;
 use serde_json::Value;
 
 use crate::args::Parsed;
@@ -26,6 +27,7 @@ pub(super) struct Runner<'run> {
     pub(super) repo: &'run str,
     /// Where the step output files go.
     pub(super) dir: PathBuf,
+    pub(super) providers: Registry,
     pub(super) vars: &'run dyn Fn(&str) -> Option<String>,
     pub(super) worklist: crate::worklist_facts::Worklist,
     pub(super) log: RefCell<&'run mut dyn FnMut(&str)>,
@@ -100,6 +102,7 @@ impl Deps for Runner<'_> {
         let exit = {
             let mut sink = |line: &str| route(line, &mut held, &|text| self.log(text));
             let io = Io {
+                providers: self.providers,
                 vars: self.vars,
                 worklist: self.worklist,
                 stdout_file: (!self.direct).then_some(file.as_path()),

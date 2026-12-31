@@ -1,6 +1,7 @@
 //! `ob-work` against `tests/golden`: what `overbridge` prints over the fixture root there (frozen; edit by
 //! hand).
 
+use ob_provider_github_actions_run::CI;
 use std::error::Error;
 use std::path::{Path, PathBuf};
 
@@ -8,6 +9,11 @@ use ob_cli::{Env, GitCli};
 use ob_work::skill::{Host, begin, prereqs};
 use ob_work::{Exit, Io, ROUTES, run};
 use pretty_assertions::assert_eq;
+
+const PROVIDERS: ob_provider::Registry = ob_provider::Registry::new(&[
+    ob_provider_typescript::PROVIDER,
+    ob_provider_git_hooks::PROVIDER,
+]);
 
 type Res<T> = Result<T, Box<dyn Error>>;
 
@@ -123,7 +129,7 @@ fn printed(world: &World, args: &[&str]) -> Res<String> {
 
                 begin(&world.env, &GitCli, &world.host, &rest, &mut io)
             }
-            _ => run(&world.env, &args, &mut io),
+            _ => run(&world.env, &args, (PROVIDERS, CI.runs), &mut io),
         }
     };
 
@@ -239,6 +245,7 @@ fn init_and_repo_add_write_what_typescript_writes() -> Res<()> {
         let exit = run(
             &writer.env,
             &args,
+            (PROVIDERS, CI.runs),
             &mut Io {
                 now_ms: 0,
                 out: &mut out,
@@ -372,6 +379,7 @@ fn gh_prints_what_typescript_prints() -> Res<()> {
             &ws.env,
             &words,
             &Replay(reply.clone()),
+            (PROVIDERS, CI.runs),
             &mut Io {
                 now_ms: 0,
                 out: &mut out,
@@ -487,6 +495,7 @@ fn stack_verify_prints_what_typescript_prints() -> Res<()> {
         let exit = run(
             &ws_w.env,
             &words,
+            (PROVIDERS, CI.runs),
             &mut Io {
                 now_ms: 0,
                 out: &mut out,
@@ -516,6 +525,7 @@ fn stack_verify_stops_a_stack_past_max_depth() -> Res<()> {
     let exit = run(
         &ws_w.env,
         &words,
+        (PROVIDERS, CI.runs),
         &mut Io {
             now_ms: 0,
             out: &mut out,
@@ -741,7 +751,7 @@ fn every_route_has_a_golden_case() {
             // `ship prepare` is replayed from tests/golden/ship by the unit test in src/ship/tests.rs
             "ship",
             "prepare",
-            // `review status|show|toggle|hold|post|approve` are replayed from tests/golden/review*.json by the unit tests in src/review
+            // `review status|show|toggle|hold|post|approve` are replayed from ob-review/tests/golden/review*.json by the unit tests in ob-review
             "review",
             "show",
             "toggle",
@@ -749,13 +759,13 @@ fn every_route_has_a_golden_case() {
             "mark",
             "post",
             "approve",
-            // `review ask|answer` are pinned by the unit tests in src/review/ask.rs
+            // `review ask|answer` are pinned by the unit tests in ob-review/src/ask.rs
             "ask",
             "answer",
-            // `review draft|summary` are pinned by the unit tests in src/review/draft.rs
+            // `review draft|summary` are pinned by the unit tests in ob-review/src/draft.rs
             "draft",
             "summary",
-            // `review coderabbit` is replayed from tests/golden/review-coderabbit.json by the unit tests in src/review/coderabbit_tests.rs
+            // `review coderabbit` is replayed from ob-review/tests/golden/review-coderabbit.json by the unit tests in ob-review/src/coderabbit_tests.rs
             "coderabbit",
             // `prs triage` is replayed from tests/golden/prs-triage by tests/prs_triage.rs
             "triage",
@@ -765,7 +775,7 @@ fn every_route_has_a_golden_case() {
             // `whip plan` verdicts are pinned by the unit tests in src/whip_plan.rs
             "whip",
             "plan",
-            // `review stats|outcome|aggregate` are replayed from tests/golden/review-*.json by the unit tests in src/review
+            // `review stats|outcome|aggregate` are replayed from ob-review/tests/golden/review-*.json by the unit tests in ob-review
             "stats",
             "outcome",
             "aggregate",
@@ -835,6 +845,7 @@ fn silence(env: &Env, server: &dyn ob_work::Server, args: &[&str]) -> Res<(Exit,
         env,
         &words,
         &server,
+        (PROVIDERS, CI.runs),
         &mut Io {
             now_ms: 1_797_425_304_901,
             out: &mut out,
@@ -861,6 +872,7 @@ fn local_review_clear_drops_only_the_mark_that_was_shown() -> Res<()> {
             &env,
             &words,
             &ob_work::NoServer,
+            (PROVIDERS, CI.runs),
             &mut Io {
                 now_ms: 1_797_425_304_901,
                 out: &mut out,
@@ -954,6 +966,7 @@ fn silence_toggle_refuses_an_unlisted_url_while_the_work_list_is_unknown() -> Re
         &env,
         &["silence".to_owned(), "toggle".to_owned(), url.to_owned()],
         &ob_work::NoServer,
+        (PROVIDERS, CI.runs),
         &mut Io {
             now_ms: 1_797_425_304_901,
             out: &mut out,

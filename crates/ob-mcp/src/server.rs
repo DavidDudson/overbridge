@@ -1,3 +1,4 @@
+use std::collections::BTreeSet;
 use std::fmt;
 use std::sync::atomic::AtomicBool;
 
@@ -253,12 +254,26 @@ pub struct Server {
     table: Table,
     exec: Box<dyn Exec>,
     spill: Box<dyn Spill>,
+    withheld: Withheld,
 }
+
+/// The tools to leave out of a workspace's listing, read on each `tools/list`. A call is still served.
+pub type Withheld = fn() -> BTreeSet<&'static str>;
 
 impl Server {
     #[must_use]
     pub fn new(table: Table, exec: Box<dyn Exec>, spill: Box<dyn Spill>) -> Self {
-        Self { table, exec, spill }
+        Self {
+            table,
+            exec,
+            spill,
+            withheld: BTreeSet::new,
+        }
+    }
+
+    #[must_use]
+    pub fn withholding(self, withheld: Withheld) -> Self {
+        Self { withheld, ..self }
     }
 
     pub fn tools_for(&self, who: Who) -> impl Iterator<Item = &Spec> {
@@ -350,6 +365,20 @@ impl Server {
                 .any(|spec| spec.cancellable && Some(spec.tool.as_str()) == name)
     }
 
+    /// Whether `req` can change which tools are listed: a checkout can bring a provider into the workspace.
+    #[must_use]
+    pub fn relists(&self, who: Who, req: &Request) -> bool {
+        let name = req
+            .params
+            .as_ref()
+            .and_then(|params| params.get("name"))
+            .and_then(Json::as_str);
+
+        who == Who::Workspace
+            && req.method.as_deref() == Some("tools/call")
+            && name == Some("checkout")
+    }
+
     #[must_use]
     /// None for a notification.
     pub fn handle(&self, who: Who, req: &Request) -> Option<Json> {
@@ -375,7 +404,10 @@ impl Server {
                     ),
                     (
                         "capabilities",
-                        Json::object([("tools", Json::Obj(Vec::new()))]),
+                        Json::object([(
+                            "tools",
+                            Json::object([("listChanged", Json::Bool(true))]),
+                        )]),
                     ),
                     (
                         "serverInfo",
@@ -390,8 +422,13 @@ impl Server {
             }
             Some("ping") => reply(id, "result", Json::Obj(Vec::new())),
             Some("tools/list") => {
+                let withheld = match who {
+                    Who::Workspace => (self.withheld)(),
+                    Who::Orchestrator => BTreeSet::new(),
+                };
                 let tools = self
                     .tools_for(who)
+                    .filter(|spec| !withheld.contains(spec.tool.as_str()))
                     .map(|string| definition(&self.table, string))
                     .collect();
 

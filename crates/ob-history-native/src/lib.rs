@@ -17,6 +17,7 @@ use serde::Deserialize;
 use serde_json::Value;
 
 use ob_history::ci_prices::RunnerRates;
+use ob_history::cost_total::Pricing;
 use ob_history::deps::{Claim, Deps, Zone};
 use ob_history::ordered::Ordered;
 pub use ob_history::perf::Parts;
@@ -109,17 +110,11 @@ struct Settings {
 fn settings(root: &Path) -> Settings {
     let layers = ob_config::load_root_layers(&root.join(ob_config::ROOT_CONFIG_FILE)).ok();
     let json = layers.as_ref().map(ob_config::RootLayers::to_json);
-    let prices = json
-        .and_then(|job| job.get("prices"))
-        .filter(|text| text.as_object().is_some_and(|found| !found.is_empty()))
-        .and_then(|text| serde_json::from_value(text.clone()).ok());
+    let pricing = json.map_or_default(Pricing::of);
 
     Settings {
-        runner_rates: json
-            .and_then(|job| job.get("runnerRates").cloned())
-            .and_then(|rates| serde_json::from_value(rates).ok())
-            .unwrap_or_default(),
-        prices,
+        runner_rates: pricing.runner_rates,
+        prices: pricing.prices,
         work_types: json
             .and_then(|job| job.get("perf")?.get("workTypes").cloned())
             .and_then(|types| serde_json::from_value(types).ok())
@@ -872,6 +867,62 @@ mod tests {
             serde_json::json!([{"key": "CI / test", "runs": 1, "jobs": 1, "billedMinutes": 2,
                 "vcpuMinutes": 32, "usd": 1, "notPriced": 0}])
         );
+    }
+
+    #[rstest::rstest]
+    #[case::whole(false)]
+    #[case::cut(true)]
+    fn by_cost_marks_a_total_whose_history_was_cut(#[case] cut: bool) {
+        let dir = tempfile::tempdir().unwrap();
+        let meta = dir.path().join(".overbridge");
+        let history = meta.join("history");
+        std::fs::create_dir_all(&history).unwrap();
+        let file = history.join("w1.jsonl");
+        std::fs::write(
+            &file,
+            "{\"kind\":\"claude\",\"event\":\"UserPromptSubmit\",\"at\":100}\n\
+             {\"kind\":\"claude\",\"event\":\"UserPromptSubmit\",\"at\":200}\n\
+             {\"kind\":\"claude\",\"event\":\"Stop\",\"at\":300}\n",
+        )
+        .unwrap();
+        if cut {
+            ob_fs::cut_to_newest_half(&file).unwrap();
+        }
+        let job = ob_job::ci::Job {
+            repo: "app".to_owned(),
+            slug: "o/app".to_owned(),
+            ws: "w1".to_owned(),
+            pr: None,
+            branch: "1-x".to_owned(),
+            run: 1,
+            job: 1,
+            workflow: "CI".to_owned(),
+            name: "test".to_owned(),
+            labels: vec!["ubuntu-latest".to_owned()],
+            attempt: 1,
+            started_ms: Some(100),
+            ended_ms: Some(200),
+            result: "success".to_owned(),
+            private: None,
+        };
+        ob_job::ci::append(&meta, vec![job], ob_job::ci::CI_JOBS_MAX_BYTES).unwrap();
+        let probe = Probe {
+            offset: &|| Some(0.0),
+            slug: &|_| None,
+            tops: &|_| None,
+        };
+
+        let served = serve_ran(
+            &words("history --by cost --json"),
+            &meta,
+            &store::Files(&meta),
+            1_000.0,
+            &probe,
+        );
+        let got: Value = serde_json::from_str(&served.out).unwrap();
+
+        // no tokens were recorded, so the cost is partial either way: only the time side tells a cut from a gap
+        assert_eq!(got["total"]["time"]["partial"], cut);
     }
 
     #[test]

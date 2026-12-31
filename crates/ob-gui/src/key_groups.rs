@@ -31,6 +31,7 @@ pub(crate) enum Place {
     Armada,
     Changelog,
     Settings,
+    Welcome,
     Top,
     Turns,
     Diff,
@@ -205,6 +206,7 @@ const REQUESTS: &[Row] = &[
     row(&["w"], "Approve for the workspace"),
     row(&["d"], "Deny"),
     row(&["N"], "Deny with a note; enter sends it"),
+    row(&["e"], "Edit an asked command; enter keeps it"),
     row(&["y"], "Confirm"),
     row(&["escape"], "Cancel"),
     CLOSE,
@@ -388,6 +390,7 @@ const FINISHED: &[Row] = &[DOWN, UP, CLOSE];
 const ARMADA: &[Row] = &[DOWN, UP, row(&["s"], "Show the summary or the work"), CLOSE];
 const REPOS: &[Row] = &[CLOSE];
 const AUDIT: &[Row] = &[CLOSE];
+const WELCOME: &[Row] = &[row(&["enter"], "Go to the next page"), CLOSE];
 const CHANGELOG: &[Row] = &[
     row(&["left"], "Show what's new"),
     row(&["right"], "Show the release notes"),
@@ -401,7 +404,7 @@ const SETTINGS: &[Row] = &[
 ];
 
 /// Listed after the window's own groups.
-const PANES: [(Place, &str, &[Row]); 23] = [
+const PANES: [(Place, &str, &[Row]); 24] = [
     (Place::Work, "Work", WORK),
     (Place::Reviews, "Reviews", REVIEWS),
     (Place::Finish, "Finish review", FINISH),
@@ -415,6 +418,7 @@ const PANES: [(Place, &str, &[Row]); 23] = [
     (Place::Armada, "Armada", ARMADA),
     (Place::Changelog, "Changelog", CHANGELOG),
     (Place::Settings, "Settings", SETTINGS),
+    (Place::Welcome, "Welcome", WELCOME),
     (Place::Top, "Top pane", TOP),
     (Place::Turns, "Turns", TURNS),
     (Place::Diff, "Diff", DIFF),
@@ -826,7 +830,8 @@ mod tests {
                     ChangelogPane::default().key(key) == KeyOutcome::Consumed
                 }),
             ),
-            // ctrl-s is a chord the window takes, not a key the pane reads
+            // enter and ctrl-s are keys the window takes, not ones a pane reads
+            (Place::Welcome, ["enter", "q"].map(str::to_owned).into()),
             (
                 Place::Settings,
                 BTreeSet::from(["/", "ctrl-s", "q"].map(str::to_owned)),
@@ -926,9 +931,9 @@ mod tests {
         let from_window = titles(Place::Window);
         let from_diff = titles(Place::Diff);
 
-        assert_eq!(from_window.len(), 26);
+        assert_eq!(from_window.len(), 27);
         assert_eq!(from_diff[..3], ["Diff", "Screens", "Panes and tabs"]);
-        assert_eq!(from_diff.len(), 26);
+        assert_eq!(from_diff.len(), 27);
     }
 
     #[test]
