@@ -12,7 +12,7 @@ use crate::coderabbit::{
 };
 
 /// Reads one bot's status off a PR; `None` when the bot never showed up.
-type Status = fn(&ReviewerView, &str, Timestamp) -> Option<Map<String, Value>>;
+pub type Status = fn(&ReviewerView, &str, Timestamp) -> Option<Map<String, Value>>;
 
 /// A reviewer with a status of its own: one row of [`Bot::ALL`].
 #[derive(Debug, Clone, Copy)]
@@ -23,7 +23,8 @@ pub struct Bot {
     pub name: &'static str,
     /// Its running review is never waited for.
     pub advisory: bool,
-    status: Status,
+    /// Reads this bot's status off a PR.
+    pub status: Status,
 }
 
 impl Bot {
@@ -253,6 +254,7 @@ fn review_state(review: &Review) -> &'static str {
     }
 }
 
+#[expect(clippy::unnecessary_wraps, reason = "a `Status` may return `None`")]
 /// Copilot has no check of its own, so its state is its review: landed, requested and pending, or neither.
 fn copilot(view: &ReviewerView, pr: &str, _now: Timestamp) -> Option<Map<String, Value>> {
     if let Some(row) = view

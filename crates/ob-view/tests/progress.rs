@@ -110,33 +110,7 @@ struct Case {
     cell: (usize, &'static str),
 }
 
-fn cases() -> Vec<Case> {
-    let failing_ci = top_cache(
-        &[link(
-            1,
-            "failing",
-            &json!({"head": "b", "ciFailedHead": "b", "hasChecks": true}),
-        )],
-        &json!({}),
-    );
-    let two = top_cache(
-        &[
-            link(1, "mergeable", &json!({"decision": "APPROVED"})),
-            link(2, "pending", &json!({"checksPending": true})),
-        ],
-        &json!({}),
-    );
-    let unclaimed = top_cache(
-        &[
-            link(1, "mergeable", &json!({"decision": "APPROVED"})),
-            link(
-                2,
-                "pending",
-                &json!({"checksPending": true, "claimed": false}),
-            ),
-        ],
-        &json!({}),
-    );
+fn reviewer_cases() -> Vec<Case> {
     let reviewing = |name: &str| {
         let reviewers = json!([{"name": "Unheard", "state": "reviewing"},
             {"name": name, "state": "reviewing"}]);
@@ -166,6 +140,37 @@ fn cases() -> Vec<Case> {
             text: "mergeable",
             cell: (9, "done"),
         },
+    ]
+}
+
+fn cases() -> Vec<Case> {
+    let failing_ci = top_cache(
+        &[link(
+            1,
+            "failing",
+            &json!({"head": "b", "ciFailedHead": "b", "hasChecks": true}),
+        )],
+        &json!({}),
+    );
+    let two = top_cache(
+        &[
+            link(1, "mergeable", &json!({"decision": "APPROVED"})),
+            link(2, "pending", &json!({"checksPending": true})),
+        ],
+        &json!({}),
+    );
+    let unclaimed = top_cache(
+        &[
+            link(1, "mergeable", &json!({"decision": "APPROVED"})),
+            link(
+                2,
+                "pending",
+                &json!({"checksPending": true, "claimed": false}),
+            ),
+        ],
+        &json!({}),
+    );
+    vec![
         Case {
             name: "no files is the work before a PR",
             cache: None,
@@ -268,7 +273,7 @@ fn the_checks_step_lists_each_recorded_command_the_failing_ones_first() -> Res {
 
 #[test]
 fn the_card_carries_the_bar_the_files_compute() -> Res {
-    for case in cases() {
+    for case in cases().into_iter().chain(reviewer_cases()) {
         let dir = temp_dir()?;
         let meta = dir.path();
 
