@@ -83,12 +83,17 @@ fn counted(source: &Source<'_>) -> Option<BTreeMap<u32, f64>> {
     Some(engines::shares(&before, &read(), window))
 }
 
+/// The open driver, which has no `nvidia-smi` to ask.
+fn nouveau(device: &Path) -> bool {
+    read(device, "uevent").is_some_and(|text| text.lines().any(|line| line == "DRIVER=nouveau"))
+}
+
 /// An awake NVIDIA card that `nvidia-smi` could not read.
 struct Unread;
 
 fn nvidia_processes(drm: &Path, run: Run<'_>) -> Result<Option<BTreeMap<u32, f64>>, Unread> {
     let (asleep, awake): (Vec<_>, Vec<_>) = cards(drm)
-        .filter(|device| nvidia(device))
+        .filter(|device| nvidia(device) && !nouveau(device))
         .partition(|device| suspended(device));
     if awake.is_empty() {
         // asleep, so nothing uses it: the same zero the machine reads, unless another GPU goes unread
@@ -292,5 +297,8 @@ mod tests {
         fs::create_dir_all(&green).unwrap();
         fs::write(green.join("vendor"), GREEN.1).unwrap();
         assert_eq!(read_processes(&source), None);
+        fs::write(green.join("uevent"), "DRIVER=nouveau\n").unwrap();
+        client(proc.path(), 0);
+        assert_eq!(read_processes(&source), Some(BTreeMap::from([(7, 25.0)])));
     }
 }
