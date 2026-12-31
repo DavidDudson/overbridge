@@ -95,7 +95,7 @@ const WORDS: [(CheckKind, &[&str]); 10] = [
     ),
     (
         CheckKind::Typecheck,
-        &["typecheck", "types", "tsc", "mypy", "pyright"],
+        &["typecheck", "types", "tsc", "tsgo", "mypy", "pyright"],
     ),
     (
         CheckKind::Lint,
@@ -108,6 +108,8 @@ const WORDS: [(CheckKind, &[&str]); 10] = [
             "biome",
             "shellcheck",
             "statix",
+            "stylelint",
+            "vet",
         ],
     ),
     (
@@ -138,11 +140,18 @@ const PROGRAMS: [(CheckKind, &[&str]); 11] = [
     ),
     (
         CheckKind::Typecheck,
-        &["tsc", "vue-tsc", "svelte-check", "mypy", "pyright"],
+        &["tsc", "tsgo", "vue-tsc", "svelte-check", "mypy", "pyright"],
     ),
     (
         CheckKind::Lint,
-        &["eslint", "oxlint", "shellcheck", "statix", "actionlint"],
+        &[
+            "eslint",
+            "oxlint",
+            "shellcheck",
+            "statix",
+            "actionlint",
+            "stylelint",
+        ],
     ),
     (
         CheckKind::Format,
@@ -212,7 +221,10 @@ const SHELLS: [&str; 5] = ["sh", "bash", "zsh", "dash", "ksh"];
 /// The kind a task, script or CI job name says it is.
 #[must_use]
 pub fn kind_of_name(name: &str) -> Option<CheckKind> {
-    let lower = name.to_ascii_lowercase().replace("type-check", "typecheck");
+    let lower = name
+        .to_ascii_lowercase()
+        .replace("type-check", "typecheck")
+        .replace("type_check", "typecheck");
     let parts: Vec<&str> = lower
         .split(|ch: char| !ch.is_ascii_alphanumeric())
         .collect();
@@ -514,6 +526,10 @@ mod tests {
     #[case("prettier --check docs", CheckKind::Format)]
     #[case("rg build src", CheckKind::Other)]
     #[case("echo test", CheckKind::Other)]
+    #[case("tsgo --noEmit", CheckKind::Typecheck)]
+    #[case("npm run type_check", CheckKind::Typecheck)]
+    #[case("stylelint src/a.css", CheckKind::Lint)]
+    #[case("just vet", CheckKind::Lint)]
     #[case("just check", CheckKind::Other)]
     #[case("git status", CheckKind::Git)]
     #[case("pnpm ng test", CheckKind::Test)]

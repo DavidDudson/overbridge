@@ -134,7 +134,7 @@
     "ws": "w",
     "code": 1,
     "stdout": "",
-    "stderr": "overbridge: usage: overbridge findings taxonomy\n       overbridge findings ingest [<repo>] [--pr <n>] [--fresh]\n       overbridge findings dispose --items '<{id,outcome,reason,note}|[...]>'\n       overbridge findings add --items '<{source,reviewer,file,line,severity,summary,recommendation}|[...]>'\n       overbridge findings triage --items '<{id,category,recommend}|[...]>'\n       overbridge findings link <id> <id>... [--key <name>]\n       overbridge findings ls [--days <n>] [--source <s>] [--open] [--full] [--ws <name>] [--repo <name>] [--json]\n       overbridge findings stats [--days <n>] [--ws <name>] [--repo <name>] [--json]\n",
+    "stderr": "overbridge: usage: overbridge findings taxonomy\n       overbridge findings ingest [<repo>] [--pr <n>] [--fresh]\n       overbridge findings dispose --items '<{id,outcome,reason,note}|[...]>'\n       overbridge findings add --items '<{source,reviewer,file,line,severity,summary,recommendation,bug,proof}|[...]>'\n       overbridge findings triage --items '<{id,category,recommend}|[...]>'\n       overbridge findings link <id> <id>... [--key <name>]\n       overbridge findings ls [--days <n>] [--source <s>] [--open] [--full] [--ws <name>] [--repo <name>] [--json]\n       overbridge findings stats [--days <n>] [--ws <name>] [--repo <name>] [--json]\n",
     "after": {}
   },
   {
@@ -149,7 +149,7 @@
     "ws": "w",
     "code": 1,
     "stdout": "",
-    "stderr": "overbridge: usage: overbridge findings taxonomy\n       overbridge findings ingest [<repo>] [--pr <n>] [--fresh]\n       overbridge findings dispose --items '<{id,outcome,reason,note}|[...]>'\n       overbridge findings add --items '<{source,reviewer,file,line,severity,summary,recommendation}|[...]>'\n       overbridge findings triage --items '<{id,category,recommend}|[...]>'\n       overbridge findings link <id> <id>... [--key <name>]\n       overbridge findings ls [--days <n>] [--source <s>] [--open] [--full] [--ws <name>] [--repo <name>] [--json]\n       overbridge findings stats [--days <n>] [--ws <name>] [--repo <name>] [--json]\n",
+    "stderr": "overbridge: usage: overbridge findings taxonomy\n       overbridge findings ingest [<repo>] [--pr <n>] [--fresh]\n       overbridge findings dispose --items '<{id,outcome,reason,note}|[...]>'\n       overbridge findings add --items '<{source,reviewer,file,line,severity,summary,recommendation,bug,proof}|[...]>'\n       overbridge findings triage --items '<{id,category,recommend}|[...]>'\n       overbridge findings link <id> <id>... [--key <name>]\n       overbridge findings ls [--days <n>] [--source <s>] [--open] [--full] [--ws <name>] [--repo <name>] [--json]\n       overbridge findings stats [--days <n>] [--ws <name>] [--repo <name>] [--json]\n",
     "after": {}
   },
   {
@@ -164,7 +164,7 @@
     "ws": "w",
     "code": 1,
     "stdout": "",
-    "stderr": "overbridge: usage: overbridge findings taxonomy\n       overbridge findings ingest [<repo>] [--pr <n>] [--fresh]\n       overbridge findings dispose --items '<{id,outcome,reason,note}|[...]>'\n       overbridge findings add --items '<{source,reviewer,file,line,severity,summary,recommendation}|[...]>'\n       overbridge findings triage --items '<{id,category,recommend}|[...]>'\n       overbridge findings link <id> <id>... [--key <name>]\n       overbridge findings ls [--days <n>] [--source <s>] [--open] [--full] [--ws <name>] [--repo <name>] [--json]\n       overbridge findings stats [--days <n>] [--ws <name>] [--repo <name>] [--json]\n",
+    "stderr": "overbridge: usage: overbridge findings taxonomy\n       overbridge findings ingest [<repo>] [--pr <n>] [--fresh]\n       overbridge findings dispose --items '<{id,outcome,reason,note}|[...]>'\n       overbridge findings add --items '<{source,reviewer,file,line,severity,summary,recommendation,bug,proof}|[...]>'\n       overbridge findings triage --items '<{id,category,recommend}|[...]>'\n       overbridge findings link <id> <id>... [--key <name>]\n       overbridge findings ls [--days <n>] [--source <s>] [--open] [--full] [--ws <name>] [--repo <name>] [--json]\n       overbridge findings stats [--days <n>] [--ws <name>] [--repo <name>] [--json]\n",
     "after": {}
   },
   {

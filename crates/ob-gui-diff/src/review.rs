@@ -2,7 +2,8 @@
 
 use std::collections::{BTreeMap, HashMap};
 
-use ob_diffview::{Chunk, ChunkNote, SHIP_PROMPT, change_request};
+use ob_action::SHIP_PROMPT;
+use ob_diffview::{Chunk, ChunkNote, change_request};
 use ob_proto::gui::ReviewRow;
 
 use crate::state::{Move, shifted};

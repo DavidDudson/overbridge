@@ -93,6 +93,9 @@ fn a_stage_has_its_body(#[case] stage: &str, #[case] body: Body) {
 #[case::tests(json!({ "kind": "test", "running": true }), Body::Test)]
 #[case::build(json!({ "kind": "build", "running": true }), Body::Build)]
 #[case::other(json!({ "kind": "other", "running": true }), Body::Other)]
+#[case::deps(json!({ "kind": "deps", "running": true }), Body::Lint)]
+#[case::visual(json!({ "kind": "visual", "running": true }), Body::Test)]
+#[case::docs(json!({ "kind": "docs", "running": true }), Body::Other)]
 fn a_check_takes_the_ship(#[case] check: Value, #[case] body: Body) {
     let ship = only(row("implement", json!({ "state": { "check": check } })));
     assert_eq!(ship.place, Place::At(body));

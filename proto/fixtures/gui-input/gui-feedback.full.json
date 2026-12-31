@@ -16,6 +16,8 @@
       "line": 42,
       "summary": "Token is logged",
       "recommendation": "The access token reaches the log. Redact it.",
+      "bug": true,
+      "proof": "Sign in with debug logging on. The log shows the access token.",
       "sha": "abc1234"
     },
     {

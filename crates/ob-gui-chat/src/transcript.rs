@@ -1,4 +1,4 @@
-use crate::event::ChatEvent;
+use ob_chat::ChatEvent;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Tool {

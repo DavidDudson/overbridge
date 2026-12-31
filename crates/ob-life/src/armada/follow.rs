@@ -2,7 +2,8 @@
 
 use ob_armada::{Armada, Item, check, follow, works_in};
 use ob_fs::SystemPace;
-use ob_fs::inbox::{Once, Sender};
+use ob_fs::inbox::Once;
+use ob_inbox::Sender;
 use ob_inbox::push_once;
 use ob_work::Filed;
 use serde_json::Value;
@@ -166,7 +167,7 @@ pub(crate) fn join(ctx: &Ctx<'_>, ticket: &Filed<'_>) -> Option<String> {
                 priority: 5,
                 summary: "a follow-up ticket was left out of its armada",
                 body: &said,
-                sender: Sender::Orchestrator,
+                sender: Sender::Orchestrator.key(),
             };
 
             if !push_once(&ctx.env.meta(), ORCHESTRATOR, &message, &SystemPace) {

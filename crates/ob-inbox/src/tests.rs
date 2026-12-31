@@ -50,7 +50,7 @@ fn a_repeated_once_event_leaves_one_task_and_one_event() {
         priority: 5,
         summary: "your blocker merged",
         body: "carry on",
-        sender: Sender::Watch,
+        sender: Sender::Watch.key(),
     };
 
     let pushed = [(), ()].map(|()| push_once(meta.path(), "w1", &once, &SystemPace));

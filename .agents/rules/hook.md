@@ -6,6 +6,8 @@ paths:
   - "crates/ob-hook/**"
   - "crates/ob-guard/**"
   - "crates/ob-shellview/**"
+  - "crates/ob-inbox/src/ship.rs"
+  - "crates/ob-inbox/src/store.rs"
   - "proto/fixtures/guard/**"
   - "proto/fixtures/hook/**"
   - "proto/fixtures/orchestrator/**"
@@ -37,6 +39,7 @@ paths:
 - Do not add imports to files the hook loads without reading the hook's load list.
 - Keep `guard.lone-poll` (`lone_poll.rs`) fail-open: a `Poll` it cannot place in the transcript, or an unreadable config, is never refused by it.
 - A refused wait names its replacement (`overbridge wait`, a notification, `Monitor` or a background command). Refuse a sleep in a loop only where `ob_shellview::shell_waits_in_loop` or `script_wait` says the loop waits, never for short pauses or pacing.
+- Answer a per-item `gh` read (`gh_nudge.rs`) with advice, never a refusal: it costs time, not safety.
 - A rule that must see quoted scripts (`bash -c '...'`) reads `shellView`, never `pathView`.
 - `backtickedData` refuses a message flag whose double-quoted value holds a backtick pair. Steer to `--body-file`, `-F` or single quotes.
 - Scan every shell word that holds a `/` for a foreign path, not only rooted ones. Fail closed on a relative path after a `cd` the guard cannot resolve.
@@ -50,7 +53,7 @@ paths:
 - Exit 0 from the recording hook on every failure, unknown event and non-object payload. Only the guard path exits 2.
 - Start a login outage only from `StopFailure` with `authentication_failed`, and end it through `ob_fs::login::recover`. While `ob_fs::login::expired`, wake, start and deliver to no agent; only reopening the focused Claude pane stays. Never read a credential.
 - Deliver the inbox as `additionalContext` to Claude's main session only, never a subagent, and wake an idle one with the `asyncRewake` `inbox-wait` hook. It marks events read only while its Claude is alive and no newer waiter replaced it.
-- Sign a ship request only with `ob_fs::inbox::push_typed`, called from a person's key press or the daemon's `ship-request` action, never from a command an agent can run (`send`, `inbox push`). A delivery that holds a valid one starts with `VERIFIED_SHIP`.
+- Sign a ship request only with `ob_inbox::push_typed` for a person's key press (it signs nothing under an agent) or `ob_inbox::store::push_typed` for the daemon's `ship-request` action, never from a command an agent can run (`send`, `inbox push`). A delivery that holds a valid one starts with `VERIFIED_SHIP`.
 - Keep writing `<meta>/inbox/<ws>.waiter`: it says the session can be woken, and the watch restarts one that has none.
 - `obd-client` is blocking and std-only. Every failure returns `None`/`false` so the caller takes its own path. Never panic or block past `timeout + 200 ms`.
 - Throttle server starts to one per 30 s across clients, by the mtime of `<meta>/server.start`. The throttle is spent even when the spawn fails.

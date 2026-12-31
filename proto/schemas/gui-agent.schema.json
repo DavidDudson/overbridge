@@ -82,6 +82,12 @@
         "format",
         "test",
         "build",
+        "budget",
+        "deps",
+        "visual",
+        "docs",
+        "codegen",
+        "git",
         "other",
         "unknown"
       ],

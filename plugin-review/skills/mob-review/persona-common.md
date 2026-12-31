@@ -16,4 +16,4 @@ Verify every finding against the changed lines. No speculation. Call `ReportFind
 
 **Code references.** Code you cite that is not a changed line of this diff must be a markdown link to that line on the default branch. [code-references.md](code-references.md) has the format and how to get the line numbers; skip it when the caller's prompt already gave them.
 
-**When `mob-review` (or any caller) asks for JSON:** do not call `ReportFindings`. Return only the persona's JSON line, in the shape its `SKILL.md` shows, with `detail` and `suggestion` in place of `failure_scenario`.
+**When `mob-review` (or any caller) asks for JSON:** do not call `ReportFindings`. Return only the persona's JSON line, in the shape its `SKILL.md` shows, with `detail` and `suggestion` in place of `failure_scenario`. Add `bug` (true for a possible bug a user can trigger) and, on a bug, `proof`: the steps or input that trigger it, and what the user sees. A bug you cannot prove is still reported, with `proof` empty.

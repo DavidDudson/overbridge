@@ -3,7 +3,7 @@
 Rust CLI. `just check` = docs allowlist lint + skills lint + config and mod specs + the Rust gates. It leaves out the GUI, docs-site, macOS clippy and Nix jobs that CI also runs (`.github/workflows/ci.yml`). The required check is `ci-ok`.
 
 Area rules live in `.agents/rules/*.md` (`.claude/rules` links to it), each scoped by `paths:` globs so it loads only when you touch those paths. When you change an area's contract, update its rule file in the same PR; a rule states what to do, never how things are or were. Don't add area rules here: this file loads on every call of every session and subagent.
-- Don't write decision records, ADRs, spike docs, architecture notes or internal porting notes; user-facing upgrade guides live only in `site/content/migrations`. Put a spike's outcome and a decision in the GitHub issue or epic; put a binding rule in `.agents/rules`. `docs/` holds only the files listed in `.github/scripts/docs-allowlist.sh`, which `just lint` enforces.
+- Don't write decision records, ADRs, spike docs, architecture notes or internal porting notes; user-facing upgrade guides live only in `site/content/migrations`. Put a spike's outcome and a decision in the GitHub issue or epic; put a binding rule in `.agents/rules`.
 
 Rules that apply everywhere:
 
@@ -19,4 +19,4 @@ Rules that apply everywhere:
 - Neither `plugin.json` has a `version`, on purpose: Claude Code then versions each plugin by its git commit. A new review persona needs a row in the panel table in `plugin-review/skills/mob-review/panel.md`.
 - After a PR merges to `main`, bump the `ws` input in nix-home (`nix flake update ws`, its own commit and PR).
 
-Rust (`Cargo.toml`, `crates/`, `xtask/`): style rules are in [docs/rust-style.md](docs/rust-style.md) and `.agents/rules/rust-build.md`; through `overbridge check`, run `cargo clippy -p <crate> --all-targets -- -D warnings`, `cargo test -p <crate>` and `just rust-budget`. Leave `just rs-check` to CI. Dependency and proc-macro caps live in `arch/budget.toml`.
+Rust (`Cargo.toml`, `crates/`, `xtask/`): style rules are in [docs/rust-style.md](docs/rust-style.md) and `.agents/rules/rust-build.md`; through `overbridge check`, run `cargo clippy -p <crate> --all-targets --keep-going -- -D warnings`, `cargo test -p <crate>` and `just rust-budget`, naming every changed crate in one command (`-p a -p b`). Leave `just rs-check` to CI. Dependency and proc-macro caps live in `arch/budget.toml`.

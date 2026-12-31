@@ -1,7 +1,7 @@
 description = "The overbridge window on sample data. The feedback icon opens every review comment from the panel, bots and people, with its category and recommended outcome, and a click on a fixed one shows the diff from the commit it was found in to the commit that fixed it."
 width = 1280
 height = 720
-video = "gui-feedback-db6b4a26.mp4"
-video_sha256 = "db6b4a269373e8c77e97d9f63151e57ae390eb7b38d12146fccf77c18f370c60"
-poster = "gui-feedback-99e192ff.png"
-poster_sha256 = "99e192ffba28f8d7776c4117b77becb57f171bc19da8cc63ea3819afcf890da9"
+video = "gui-feedback-9b617890.mp4"
+video_sha256 = "9b61789080a8143bf5e49bb165fd543f9e2c9297f2d2f22cb6cc2fc461334714"
+poster = "gui-feedback-1d61a38a.png"
+poster_sha256 = "1d61a38a9410c37252f1d21d0007562bfa1bad2fe24ccb0289ddc0d019519ffb"

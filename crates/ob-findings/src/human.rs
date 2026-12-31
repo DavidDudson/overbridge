@@ -58,6 +58,8 @@ fn finding(note: &Note, ws: &str, now: u64) -> Finding {
         thread: None,
         dedupe_key: None,
         sha,
+        bug: None,
+        proof: None,
     }
 }
 

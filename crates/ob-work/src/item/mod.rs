@@ -52,6 +52,7 @@ const VALUE_OPTIONS: &[&str] = &[
     "add-assignee",
     "remove-assignee",
     "status",
+    "estimate",
 ];
 
 /// The `item` options that are bare flags.
@@ -75,6 +76,7 @@ struct Parsed {
     add_assignees: Vec<String>,
     remove_assignees: Vec<String>,
     status: Option<String>,
+    estimate: Option<String>,
     positionals: Vec<String>,
 }
 
@@ -155,6 +157,7 @@ fn parse(args: &[&str], values: &[&str], flags: &[&str]) -> Result<Parsed, Refus
                 "add-assignee" => parsed.add_assignees.extend(listed(&value)),
                 "remove-assignee" => parsed.remove_assignees.extend(listed(&value)),
                 "status" => parsed.status = Some(value),
+                "estimate" => parsed.estimate = Some(value),
                 "parent" => parsed.parent = Some(value),
                 "gap" => parsed.gap = Some(value),
                 "gap-file" => parsed.gap_file = Some(value),
@@ -270,19 +273,7 @@ fn act(
                 labels: parsed.labels.clone(),
                 parent: parsed.parent.clone().filter(|text| !text.is_empty()),
             };
-            let made = if parsed.tech_debt {
-                provider.create_tech_debt_item(&item)?
-            } else {
-                provider.create_item(&item)?
-            };
-
-            let mut printed = made.json();
-
-            if let Some(fields) = printed.as_object_mut() {
-                fields.insert("note".to_owned(), Value::String(filed_note(&made.id)));
-            }
-
-            Ok(printed.to_string())
+            file_item(provider, &item, parsed.tech_debt)
         }
         "edit" => {
             let id = require_id()?;
@@ -298,16 +289,7 @@ fn act(
                 add_assignees: parsed.add_assignees.clone(),
                 remove_assignees: parsed.remove_assignees.clone(),
             };
-            if edit == Edit::default() {
-                return Err(Refusal(
-                    "overbridge item edit: pass --title, --body, --body-file, --add-label, --remove-label, --add-assignee or --remove-assignee"
-                        .to_owned(),
-                ));
-            }
-
-            provider.edit_item(id, &edit)?;
-
-            Ok(String::new())
+            apply_edit(provider, id, &edit, parsed.estimate.as_deref())
         }
         "comment" => {
             let id = require_id()?;
@@ -332,6 +314,51 @@ fn act(
         )
         .to_string()),
     }
+}
+
+/// File `item` and print it, with what Jira left unset on it.
+fn file_item(provider: &Provider<'_>, item: &NewItem, tech_debt: bool) -> Result<String, Refusal> {
+    let made = if tech_debt {
+        provider.create_tech_debt_item(item)?
+    } else {
+        provider.create_item(item)?
+    };
+    let skipped = provider.fill_new(&made.id);
+    let mut printed = made.json();
+
+    if let Some(fields) = printed.as_object_mut() {
+        fields.insert("note".to_owned(), Value::String(filed_note(&made.id)));
+
+        if !skipped.is_empty() {
+            fields.insert("skipped".to_owned(), skipped.into());
+        }
+    }
+
+    Ok(printed.to_string())
+}
+
+/// Make `edit` and write `estimate`; prints what became of the estimate.
+fn apply_edit(
+    provider: &Provider<'_>,
+    id: &str,
+    edit: &Edit,
+    estimate: Option<&str>,
+) -> Result<String, Refusal> {
+    if *edit == Edit::default() && estimate.is_none() {
+        return Err(Refusal(
+            "overbridge item edit: pass --title, --body, --body-file, --add-label, --remove-label, --add-assignee, --remove-assignee or --estimate"
+                .to_owned(),
+        ));
+    }
+
+    if *edit != Edit::default() {
+        provider.edit_item(id, edit)?;
+    }
+
+    estimate.map_or_else(
+        || Ok(String::new()),
+        |value| provider.write_estimate(id, value),
+    )
 }
 
 /// What `item create` tells the agent: only it knows whether filing was the whole task, so code never marks.

@@ -2,7 +2,8 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use ob_diffview::{Chunk, ChunkKind, ChunkNote, SHIP_PROMPT, Seen, Viewed, risk_of, seen_of};
+use ob_action::SHIP_PROMPT;
+use ob_diffview::{Chunk, ChunkKind, ChunkNote, Seen, Viewed, risk_of, seen_of};
 use ob_gui_api::{Action, Key, KeyOutcome, Pane, Size, key_name, resolve};
 use ob_proto::gui::ReviewRow;
 

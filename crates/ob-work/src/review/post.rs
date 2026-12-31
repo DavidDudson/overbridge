@@ -153,7 +153,7 @@ fn comment_body(found: &Finding) -> String {
 
     [
         format!("**{}** · {}", found.severity.label(), found.summary),
-        js_trim(&found.detail).to_owned(),
+        ob_findings::proof::without_mark(js_trim(&found.detail)).to_owned(),
         suggested,
     ]
     .into_iter()

@@ -11,7 +11,7 @@ use ob_terminal_gpui::{PaneKind, session_id};
 
 use super::{
     Overlay, PAD, Shell, artifacts_host, browser_host, changes_host, docked_host, feedback_host,
-    findings_host, inbox_host, view_mode_host,
+    findings_glue, inbox_host, view_mode_host,
 };
 use crate::controls::button::{Button, Variant};
 use crate::controls::icon_button::IconButton;
@@ -308,7 +308,7 @@ fn pick_content(
     shell.focus_turns(false);
     shell.save_layout(cx);
     if content == Content::Findings {
-        findings_host::take_keys(shell, window, cx);
+        findings_glue::take_keys(shell, window, cx);
     } else {
         shell.focus_tab(window, cx);
     }
@@ -476,7 +476,7 @@ pub(super) fn side_pane(
         (None, Content::Editor) => no_editor(shell, ws, cx),
         (None, Content::Turns) => shell.turns_content(ws, cx),
         (None, Content::Artifacts) => artifacts_host::area(shell, ws, cx),
-        (None, Content::Findings) => findings_host::area(shell, cx),
+        (None, Content::Findings) => findings_glue::area(shell, cx),
         (None, Content::Inbox) => inbox_host::area(shell, ws, cx),
         (None, Content::Tasks) => docked_host::tasks(shell, ws, cx),
         (None, Content::Feedback) => feedback_host::area(shell, ws, cx),
@@ -488,7 +488,7 @@ pub(super) fn side_pane(
     }
     if !diff {
         let keyboard = content == Content::Browser && browser_host::has_keyboard(shell)
-            || content == Content::Findings && findings_host::focused(shell);
+            || content == Content::Findings && findings_glue::focused(shell);
         return shell.framed_pane(ws, Some((side, keyboard)), body, cx);
     }
     let keyboard = shell

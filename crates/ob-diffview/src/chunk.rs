@@ -3,7 +3,6 @@
 use ob_diff::FileDiff;
 use ob_proto::gui::Risk;
 
-pub const SHIP_PROMPT: &str = "/ship-pr";
 const QUOTED_LINES: usize = 3;
 const QUOTED_CHARS: usize = 80;
 

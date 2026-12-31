@@ -186,6 +186,8 @@ mod diff_header;
 mod docked_host;
 #[path = "feedback_host.rs"]
 mod feedback_host;
+#[path = "findings_glue.rs"]
+mod findings_glue;
 #[path = "findings_host.rs"]
 mod findings_host;
 #[path = "focus_host.rs"]
@@ -1789,11 +1791,11 @@ impl Shell {
 
     /// The turns or the findings table has the keys.
     fn side_list_focused(&self) -> bool {
-        self.turns_focused() || findings_host::focused(self)
+        self.turns_focused() || findings_glue::focused(self)
     }
 
     fn focus_turns(&mut self, focused: bool) {
-        findings_host::release(self);
+        findings_glue::release(self);
         if focused {
             self.diff_column.blur();
         }
@@ -2314,7 +2316,7 @@ impl Shell {
     fn finish_read(&self, key: &ViewKey, cx: &Context<'_, Self>) {
         let peeked = header_host::peeked_view(self).as_ref() == Some(key);
         let wanted = artifacts_host::wants(self, key)
-            || findings_host::wants(self, key)
+            || findings_glue::wants(self, key)
             || self.tabs.wants(key, self.open_tab());
         let showing = screensaver_host::wants(self, key);
         if self.tabs.gates.finish(key) && (peeked || wanted || showing) {
@@ -2453,7 +2455,7 @@ impl Shell {
         if *key == ViewKey::Prs(PrKind::Reviews) {
             self.reviews.diff.stale();
             self.tabs.held().stale();
-            findings_host::stale(self);
+            findings_glue::stale(self);
         }
         // the server names one key for every scope's list
         let chosen = self.tabs.work().view_key();
@@ -2471,7 +2473,7 @@ impl Shell {
         let repos = self.repos_read(key, &body);
         let apps = self.apps_read(key, &body, cx);
         let artifacts = artifacts_host::read(self, key, &body, cx);
-        let findings = findings_host::read(self, key, &body);
+        let findings = findings_glue::read(self, key, &body);
         if *key == ViewKey::Apps {
             self.tail_log(cx);
         }
@@ -2750,7 +2752,7 @@ impl Shell {
             Overlay::Tab(Tab::Settings) => Place::Settings,
             Overlay::Tab(Tab::Orchestrator) => Place::Window,
             Overlay::None if self.turns_focused() => Place::Turns,
-            Overlay::None if findings_host::focused(self) => Place::Findings,
+            Overlay::None if findings_glue::focused(self) => Place::Findings,
             Overlay::None if self.top_focused => Place::Top,
             Overlay::None if self.diff_workspace().is_some() => Place::Diff,
             Overlay::None if artifacts_host::comments_view::live(self).is_some() => {
@@ -3554,7 +3556,7 @@ impl Shell {
                 self.tab_read(&ViewKey::Worklist, body.clone(), cx);
                 return Some(Event::Read(ViewKey::Worklist, body));
             }
-            Event::Stale(ViewKey::Held(ws)) => findings_host::changed(self, &ws),
+            Event::Stale(ViewKey::Held(ws)) => findings_glue::changed(self, &ws),
             Event::Stale(ViewKey::Stats) => {
                 if self.open_tab() == Some(Tab::Perf) {
                     self.read_view(ViewKey::Stats, cx);
@@ -4291,7 +4293,7 @@ impl Shell {
             Choice::NewWorkspace => new_workspace::open(self, window, cx),
             Choice::NewAdminWorkspace => act_dialogs::admin(self, window, cx),
             Choice::Screensaver => screensaver_host::open(self, window, cx),
-            Choice::Findings => findings_host::open(self, window, cx),
+            Choice::Findings => findings_glue::open(self, window, cx),
             Choice::CiPanel => {
                 self.over.full = None;
                 docked_host::show(self, Docked::Ci, cx);
@@ -6183,7 +6185,7 @@ impl Shell {
             cx.notify();
             return;
         }
-        if findings_host::key(self, &key, window, cx) || self.route_to_turns(&key, window, cx) {
+        if findings_glue::key(self, &key, window, cx) || self.route_to_turns(&key, window, cx) {
             cx.notify();
             return;
         }
@@ -7638,7 +7640,7 @@ impl Render for Shell {
         self.watch_needed(cx);
         popout_host::sync(self, cx);
         artifacts_host::sync(self, cx);
-        findings_host::sync(self, cx);
+        findings_glue::sync(self, cx);
         inbox_host::sync(self, cx);
         feedback_host::sync(self, cx);
         // a browser in its own window is synced by that window

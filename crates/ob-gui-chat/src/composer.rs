@@ -5,7 +5,7 @@ use std::collections::VecDeque;
 use ob_gui_api::{Key, KeyOutcome, Modifiers, Pane, Size, Token, key_name};
 use ob_gui_views::{Span, ViewLine};
 
-use crate::config::ChatSection;
+use ob_chat::ChatSection;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Intent {
