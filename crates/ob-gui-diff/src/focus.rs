@@ -669,11 +669,10 @@ mod tests {
         {
             block.judged = Some(judged(matters));
         }
-        let mut state = DiffState::new(parse_diff(DIFF).unwrap_or_default(), Mode::Inline);
-        state.set_focus(
-            vec![Some(first), Some(focus("Cargo.lock", false, &[None]))],
-            80,
-        );
+        let files = parse_diff(DIFF).unwrap_or_default();
+        let lock = files.get(1).map(|file| focus(&file.path, false, &[None]));
+        let mut state = DiffState::new(files, Mode::Inline);
+        state.set_focus(vec![Some(first), lock], 80);
         let hunk = HunkId { file: 0, hunk: 0 };
         let before = rows(&state);
 
