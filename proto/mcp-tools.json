@@ -4338,7 +4338,7 @@
         },
         {
           "name": "why-you",
-          "description": "Why the user has to run it, not you",
+          "description": "Required. Why the user has to run it, not you",
           "type": "string",
           "example": "It opens a browser to sign in"
         },
