@@ -979,34 +979,9 @@ async fn diff_view(core: &Arc<Core>, req: &Request<Incoming>) -> Response<Body> 
     } else if let Some((handle, ws)) = menu {
         crate::menu_run::answer(handle.root().to_path_buf(), ws).await
     } else {
-        providers_or_other(core, path, query).await
+        other_view(core, path, query).await
     };
     reply(&answered)
-}
-
-async fn providers_or_other(core: &Core, path: &str, query: Option<&str>) -> Reply {
-    match core.diffs().zip(crate::providers_run::providers_of(path)) {
-        Some((handle, (ws, repo))) => providers_view(handle, ws, repo).await,
-        None => other_view(core, path, query).await,
-    }
-}
-
-/// `GET /view/providers/<ws>/<repo>`. It reads files and runs git, so on a blocking thread.
-async fn providers_view(
-    handle: &crate::diff_run::DiffHandle,
-    ws: ob_ids::WorkspaceName,
-    repo: ob_ids::RepoName,
-) -> Reply {
-    let root = handle.root().to_path_buf();
-    let answered =
-        tokio::task::spawn_blocking(move || crate::providers_run::answer(&root, &ws, &repo)).await;
-
-    answered.unwrap_or_else(|_| {
-        Reply::json(
-            500,
-            &serde_json::json!({ "error": "providers read aborted" }),
-        )
-    })
 }
 
 async fn other_view(core: &Core, path: &str, query: Option<&str>) -> Reply {
