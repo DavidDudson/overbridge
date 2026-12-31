@@ -35,7 +35,7 @@ The Finished screen opens with `F8` or the archive button at the foot of the sid
 
 {{<demo name="gui-finished-search" />}}
 
-The picked workspace opens on a summary: how it ended and who merged or closed it, its size and a link to GitHub, then **Outcome**, **What shipped** (the note the agent writes at ship time) and **What was left**. **Cost**, **Checks** and **Steps** fold below it, each closed one showing a one-line digest; **Checks** starts open when one failed or did not run, and **Expand all** opens every section. A figure that was never recorded reads **not recorded**.
+The picked workspace opens on a summary: how it ended and who merged or closed it, its size and a link to the pull request, then **Outcome**, **What shipped** (the note the agent writes at ship time) and **What was left**. **Cost**, **Checks** and **Steps** fold below it, each closed one showing a one-line digest; **Checks** starts open when one failed or did not run, and **Expand all** opens every section. A figure that was never recorded reads **not recorded**.
 
 {{<demo name="gui-finished-summary" />}}
 

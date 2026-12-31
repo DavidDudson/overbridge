@@ -331,7 +331,7 @@ fn outcome_token(facts: &FinishedFacts) -> Token {
     }
 }
 
-/// The title line: ticket, title, priority, how it ended and by whom, its size and the way to GitHub.
+/// The title line: ticket, title, priority, how it ended and by whom, its size and the way to its page.
 fn title_line(summary: &FinishedSummary, theme: &Theme) -> Div {
     let facts = &summary.facts;
     let title = summary.title.clone().unwrap_or_else(|| summary.ws.clone());
@@ -340,12 +340,12 @@ fn title_line(summary: &FinishedSummary, theme: &Theme) -> Div {
         .flatten()
         .collect::<Vec<_>>()
         .join(", ");
-    let github = facts
+    let page = facts
         .pr_url
         .clone()
         .filter(|url| matches!(link_target(url), Some(LinkTarget::Web(_))))
         .map(|url| {
-            Button::new("finished-github", "Open on GitHub", theme)
+            Button::new("finished-page", "Open pull request", theme)
                 .on_press(FINISHED_LINK, move |_, _, cx| cx.open_url(&url))
         });
 
@@ -381,7 +381,7 @@ fn title_line(summary: &FinishedSummary, theme: &Theme) -> Div {
         .child(ink(outcome_token(facts), outcome_word(summary), theme))
         .child(ink(Token::InkMuted, ended, theme).flex_1())
         .child(ink(Token::InkMuted, shipped_size(facts), theme))
-        .children(github)
+        .children(page)
 }
 
 /// The always open summary: the outcome, what shipped and what was left.
