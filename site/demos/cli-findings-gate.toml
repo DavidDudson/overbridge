@@ -1,0 +1,7 @@
+description = "In a terminal, merging a pull request by number, or with the window's merge action, is refused while its head branch has an undecided review finding."
+width = 1280
+height = 720
+video = "cli-findings-gate-09adea3f.mp4"
+video_sha256 = "09adea3f107581bfb330709a417bbead915b5a806acd49f4bd62d11a1ae3e99c"
+poster = "cli-findings-gate-0e51640d.png"
+poster_sha256 = "0e51640dfc9209667149680bb2597c74c4295f41e1c186f15158a4ef2d654f3a"
