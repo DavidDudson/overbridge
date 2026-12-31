@@ -330,6 +330,7 @@ mod tests {
                         .map(|reason| BlockNote {
                             reason: *reason,
                             note: None,
+                            judged: None,
                         })
                         .collect(),
                     item: None,

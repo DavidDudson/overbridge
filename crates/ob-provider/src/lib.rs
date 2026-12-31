@@ -138,6 +138,8 @@ pub struct Facts {
     pub lsp_servers: &'static [LspServer],
     /// Globs of test, mock, fixture and story files.
     pub test_globs: &'static [&'static str],
+    /// Globs of the files others build against: manifests and CI workflows.
+    pub contract_globs: &'static [&'static str],
     pub hook_frameworks: &'static [HookFramework],
 }
 
@@ -151,6 +153,7 @@ impl Facts {
         check_env: &[],
         lsp_servers: &[],
         test_globs: &[],
+        contract_globs: &[],
         hook_frameworks: &[],
     };
 }
@@ -220,6 +223,10 @@ impl Registry {
 
     pub fn test_globs(self) -> impl Iterator<Item = &'static str> {
         self.facts(|facts| facts.test_globs).copied()
+    }
+
+    pub fn contract_globs(self) -> impl Iterator<Item = &'static str> {
+        self.facts(|facts| facts.contract_globs).copied()
     }
 
     pub fn hook_frameworks(self) -> impl Iterator<Item = &'static HookFramework> {

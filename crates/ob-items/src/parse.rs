@@ -197,6 +197,7 @@ impl Walk<'_> {
                     container: place.container.to_owned(),
                     lines: start..=line(span.end_position().row),
                     header,
+                    body: found.body.map(|body| line(body.start_position().row)),
                 },
                 parent: place.parent,
                 signature: reader.signature,

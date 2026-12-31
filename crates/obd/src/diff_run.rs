@@ -152,11 +152,11 @@ impl DiffHandle {
 
 /// The notes of a repo's diff, and whether git answered for every part of them.
 fn analysed(source: Source<'_>) -> (Option<DiffNotes>, bool) {
-    let mut notes = notes_of(source.diff, source.settings.clone());
+    let mut notes = notes_of(source.diff, source.settings);
     let git = SystemGit::new(GIT_LIMIT);
     let whole = notes
         .as_mut()
-        .is_none_or(|notes| add_items(source.dir, source.diff, notes, &git));
+        .is_none_or(|notes| add_items((source.dir, source.diff, source.settings), notes, &git));
     (notes, whole)
 }
 

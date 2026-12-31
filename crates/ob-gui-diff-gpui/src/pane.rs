@@ -2850,7 +2850,11 @@ Binary files a/i.png and b/i.png differ
             "diff --git a/a.rs b/a.rs\n--- a/a.rs\n+++ b/a.rs\n@@ -1,3 +1,3 @@\n-use a;\n+use b;\n one\n-two\n+three\n",
         )
         .unwrap_or_default();
-        let block = |reason| BlockNote { reason, note: None };
+        let block = |reason| BlockNote {
+            reason,
+            note: None,
+            judged: None,
+        };
         let focus = vec![Some(FileFocus {
             note: FileNote {
                 path: "a.rs".to_owned(),
@@ -3105,10 +3109,12 @@ Binary files a/i.png and b/i.png differ
                     BlockNote {
                         reason: None,
                         note: None,
+                        judged: None,
                     },
                     BlockNote {
                         reason: None,
                         note: None,
+                        judged: None,
                     },
                 ],
                 item: None,

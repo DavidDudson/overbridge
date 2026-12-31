@@ -25,6 +25,7 @@ pub mod daemon;
 mod daemon_beats;
 mod diff_cache;
 mod diff_items;
+mod diff_matters;
 mod diff_notes;
 mod diff_panel_run;
 pub mod diff_run;
