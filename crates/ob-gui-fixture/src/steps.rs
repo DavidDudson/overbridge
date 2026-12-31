@@ -273,6 +273,10 @@ fn saved(table: &Table, args: &Value) -> Changes {
             .map(|change| (setting, change))
     }) {
         let value = field(change, "value");
+        // a reset of a default keeps the value the server would still report
+        if value.is_null() && is(setting, "source", "default") {
+            continue;
+        }
         let source = if value.is_null() { "default" } else { "app" };
         set(setting, "value", value.to_string().into());
         set(setting, "source", source.into());
