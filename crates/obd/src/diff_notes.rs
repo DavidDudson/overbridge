@@ -61,6 +61,7 @@ fn block_note(change: &Change, rules: &FileRules) -> BlockNote {
     BlockNote {
         reason: change.noise.map(reason_of),
         note: change.note.clone(),
+        key: None,
         judged: rules.block(change),
     }
 }
@@ -129,6 +130,7 @@ mod tests {
         BlockNote {
             reason: None,
             note: None,
+            key: None,
             judged: None,
         }
     }
@@ -137,6 +139,7 @@ mod tests {
         BlockNote {
             reason: Some(reason),
             note: None,
+            key: None,
             judged: None,
         }
     }
@@ -145,6 +148,7 @@ mod tests {
         BlockNote {
             reason: Some(HideReason::Identifiers),
             note: Some("before\u{2192}after".to_owned()),
+            key: None,
             judged: None,
         }
     }

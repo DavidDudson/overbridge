@@ -30,6 +30,7 @@ mod diff_notes;
 mod diff_panel_run;
 pub mod diff_run;
 mod diff_turn;
+mod diff_verdicts;
 pub mod events;
 mod export;
 mod export_run;
