@@ -44,7 +44,7 @@ Call `ReportFindings` a single time with the aggregated, ranked findings:
 - `summary`: prefix the tier and persona (`coderabbit-cli` for CodeRabbit), e.g. `[Change Requested] (a11y) icon button has no accessible name`.
 - `category`: the persona slug (so findings group by reviewer in the UI).
 - `file`, `line`: from the finding.
-- `failure_scenario`: the finding's `detail`, plus `suggestion`. Keep the personas' GitHub links to `main` intact. If a finding cites out-of-diff code as a bare `path:line`, convert it to a link first (resolve the line on `origin/main`).
+- `failure_scenario`: the finding's `detail`, plus `suggestion`, then `Proof: <proof>`, or `Unproven: no trigger steps` on a finding marked `unproven`. Keep the personas' GitHub links to `main` intact. If a finding cites out-of-diff code as a bare `path:line`, convert it to a link first (resolve the line on `origin/main`).
 
 Then print the `table` from Step 4's output as it is (a code block), and each line of `notes` under it. Counts in the table are before triage: when triage dropped or downgraded anything, add one line, `Triage dropped N and downgraded M (<persona>: n, …).`, and when later PRs in the stack fixed anything, `Fixed later in the stack: N (<PR title>: n, …).` Don't list the findings themselves.
 
