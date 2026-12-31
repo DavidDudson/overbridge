@@ -74,6 +74,7 @@ mod tests {
         advisory: true,
         status: |_, _, _| None,
         classifier: None,
+        requester: None,
     }]);
 
     fn fact(name: &str, outcome: CheckOutcome) -> CheckFact<'_> {

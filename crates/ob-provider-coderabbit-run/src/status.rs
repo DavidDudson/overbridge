@@ -19,6 +19,7 @@ pub const BOT: ReviewBot = ReviewBot {
         classify,
         pending: DEFAULT_PENDING,
     }),
+    requester: Some(crate::request::REQUESTER),
 };
 
 /// `CodeRabbit` reports through a check and a summary comment; [`classify`] reads both. None when it never showed up.

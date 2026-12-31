@@ -165,8 +165,8 @@ roots = ["ob", "obd", "ob-hook", "ob-gui"]
 [provider-names]
 github = 1471
 jira = 552
-copilot = 94
-coderabbit = 111
+copilot = 59
+coderabbit = 90
 typescript = 144
 nx = 629
 cargo = 524

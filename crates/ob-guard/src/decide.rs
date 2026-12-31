@@ -1,6 +1,7 @@
 //! The guard's decision for a call.
 
 use ob_proto::state_view::{self, StateError, Workspaces};
+use ob_provider::Registry;
 use std::path::{Path, PathBuf};
 
 use ob_proto::hook;
@@ -155,7 +156,7 @@ fn claude_config(vars: &dyn Vars, home: &Path) -> PathBuf {
 }
 
 #[must_use]
-pub fn decide(input: &hook::Input, vars: &dyn Vars, now_ms: u64) -> Decision {
+pub fn decide(input: &hook::Input, vars: &dyn Vars, providers: Registry, now_ms: u64) -> Decision {
     let none = |verdict| Decision {
         ws: None,
         verdict,
@@ -223,6 +224,7 @@ pub fn decide(input: &hook::Input, vars: &dyn Vars, now_ms: u64) -> Decision {
                 read_root_config: cfg.read_root_config,
                 setting: Setting::from(review),
                 deny: cfg.deny,
+                bot_reviewers: providers.bot_reviewers().collect(),
                 require_check: cfg.require_check,
                 require_check_scripts: cfg.require_check_scripts,
                 check_wake: cfg.check_wake,

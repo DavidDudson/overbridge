@@ -1,6 +1,8 @@
 //! Copilot behind the comment reviewer port, where its comments on a PR dedupe the panel's findings, and behind the
 //! review bot port.
 
+mod request;
+
 use jiff::Timestamp;
 use ob_prlist::{ReviewBot, ReviewerView};
 use ob_review::CommentReviewer;
@@ -20,6 +22,7 @@ pub const BOT: ReviewBot = ReviewBot {
     advisory: false,
     status: copilot,
     classifier: None,
+    requester: Some(request::REQUESTER),
 };
 
 #[expect(clippy::unnecessary_wraps, reason = "a `Status` may return `None`")]
