@@ -17,10 +17,12 @@ use ob_stack::StackSection;
 use ob_state::StateSection;
 use ob_work::config::WorkSection;
 
+use crate::providers::PROVIDERS;
+
 /// In `config show` order.
 #[must_use]
 pub fn all() -> Vec<SectionInfo> {
-    vec![
+    let engine = [
         SectionInfo::of::<CheckqSection>(),
         SectionInfo::of::<WarmSection>(),
         SectionInfo::of::<LifeSection>(),
@@ -36,7 +38,9 @@ pub fn all() -> Vec<SectionInfo> {
         SectionInfo::of::<ReleaseSection>(),
         SectionInfo::of::<WorkSection>(),
         SectionInfo::of::<PrivateSection>(),
-    ]
+    ];
+
+    engine.into_iter().chain(PROVIDERS.sections()).collect()
 }
 
 #[must_use]

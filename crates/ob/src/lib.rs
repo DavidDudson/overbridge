@@ -2,6 +2,7 @@
 //!
 //! Porting a command only adds a registry row.
 
+pub mod providers;
 pub mod sections;
 
 use std::ffi::OsString;
