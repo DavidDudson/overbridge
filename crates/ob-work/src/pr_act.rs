@@ -3,6 +3,7 @@
 //! Its message goes to stderr; success exits 0, failure 1. A non-integer run id or a `gh` that cannot start is
 //! a plain failure message.
 
+use ob_prlist::Bots;
 use std::path::Path;
 use std::time::Duration;
 
@@ -257,6 +258,7 @@ struct Target<'run> {
 }
 
 struct Act<'run> {
+    bots: Bots,
     gh: &'run dyn Gh,
     values: Values,
     now_ms: i64,
@@ -348,6 +350,7 @@ impl Act<'_> {
         };
         let at = ship_block::locate(self.tree, root, None, repo);
         let reads = Reads {
+            bots: self.bots,
             gh: &gh,
             tree: self.tree,
             repo,
@@ -843,13 +846,13 @@ fn succeeded(message: &str) -> bool {
 
 /// `prs act`: `args` are the words after `act`.
 pub(crate) fn run(
-    env: &Env,
+    (env, bots): (&Env, Bots),
     gh: &dyn Gh,
     (server, runs): (&dyn Server, CiRuns),
     args: &[&str],
     io: &mut Io<'_>,
 ) -> Exit {
-    let message = act(env, gh, runs, args, io.now_ms);
+    let message = act((env, bots), gh, runs, args, io.now_ms);
 
     // the server's cache is stale after any action that reached `gh`; a stack action also writes other layers
     if let (Ok(_), Some((repo, number))) = (&message, args.get(1).and_then(|word| parse_ref(word)))
@@ -893,7 +896,7 @@ fn drafted(env: &Env, action: &str, (repo, number): (&str, u64), worktree: Optio
 }
 
 fn act(
-    env: &Env,
+    (env, bots): (&Env, Bots),
     gh: &dyn Gh,
     runs: CiRuns,
     args: &[&str],
@@ -935,6 +938,7 @@ fn act(
         return Ok(format!("PR #{number}: held: {}", ob_fs::DRAFT_HOLD));
     }
     let run = Act {
+        bots,
         gh,
         values: Values::new(&env.meta()),
         now_ms: i64::try_from(now_ms).unwrap_or(i64::MAX),
@@ -1107,7 +1111,7 @@ mod tests {
             };
             let (mut out, mut err) = (Vec::new(), Vec::new());
             let exit = run(
-                &env,
+                (&env, crate::testkit_bots::BOTS),
                 &script,
                 (&crate::NoServer, CI.runs),
                 &words,
@@ -1169,7 +1173,7 @@ mod tests {
         };
         let (mut out, mut err) = (Vec::new(), Vec::new());
         let exit = run(
-            &env,
+            (&env, crate::testkit_bots::BOTS),
             &script,
             (&crate::NoServer, CI.runs),
             &["draft", "o/r#7"],
@@ -1218,7 +1222,7 @@ mod tests {
         let (mut out, mut err) = (Vec::new(), Vec::new());
 
         run(
-            &env,
+            (&env, crate::testkit_bots::BOTS),
             &script,
             (&posts, CI.runs),
             &["draft", "o/r#7"],
@@ -1258,6 +1262,7 @@ mod tests {
             calls: RefCell::new(Vec::new()),
         };
         let run = Act {
+            bots: crate::testkit_bots::BOTS,
             gh: &script,
             runs: CI.runs,
             values: Values::new(&root.path().join(".overbridge")),
@@ -1323,6 +1328,7 @@ mod tests {
             calls: RefCell::new(Vec::new()),
         };
         let run = Act {
+            bots: crate::testkit_bots::BOTS,
             gh: &script,
             values: Values::new(&root.path().join(".overbridge")),
             now_ms: 1,
@@ -1370,6 +1376,7 @@ mod tests {
             calls: RefCell::new(Vec::new()),
         };
         let run = Act {
+            bots: crate::testkit_bots::BOTS,
             gh: &script,
             runs: CI.runs,
             values: Values::new(&root.path().join(".overbridge")),
@@ -1406,7 +1413,7 @@ mod tests {
         };
         let (mut out, mut err) = (Vec::new(), Vec::new());
         let exit = run(
-            &env,
+            (&env, crate::testkit_bots::BOTS),
             &script,
             (&crate::NoServer, CI.runs),
             &["draft", "o/r#7"],

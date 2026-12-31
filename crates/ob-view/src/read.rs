@@ -10,6 +10,7 @@ use std::sync::Arc;
 
 use ob_fs::outcome::EndStep;
 use ob_ids::GithubRepo;
+use ob_prlist::Bots;
 use ob_proto::agent::TurnSummary;
 use ob_proto::gui::{
     BrowserCard, CheckKind, Component, Components, ContextUse, FeedbackCounts, Figure,
@@ -760,7 +761,13 @@ fn armada_summary_view(
 fn live_steps(draw: &Draw<'_>, ws: &str, probe: Probe<'_>) -> Vec<EndStep> {
     let busy = agent_detail(draw.meta, ws, probe)
         .is_some_and(|file| file.state == ob_proto::agent::AgentState::Busy);
-    let drawn = progress::of(draw.meta, ws, draw.held(ws), busy, &draw.step_facts(ws));
+    let drawn = progress::of(
+        (draw.bots, draw.meta),
+        ws,
+        draw.held(ws),
+        busy,
+        &draw.step_facts(ws),
+    );
 
     serde_json::to_value(drawn)
         .ok()
@@ -802,6 +809,7 @@ fn state_in(meta: &Path) -> Result<StateIn, ViewError> {
 
 /// A busy agent turns a failed current stage into a running one.
 struct Draw<'a> {
+    bots: Bots,
     look: &'a Registry,
     meta: &'a Path,
     now: u64,
@@ -851,13 +859,13 @@ fn card_of(
     let mut drawn = card::card(seen, draw.now, draw.look);
 
     drawn.progress = Some(progress::of(
-        draw.meta,
+        (draw.bots, draw.meta),
         ws,
         draw.held(ws),
         busy,
         &draw.step_facts(ws),
     ));
-    let problems = progress::problems(draw.meta, ws, draw.held(ws), draw.prs());
+    let problems = progress::problems(draw.bots, draw.meta, ws, draw.held(ws), draw.prs());
     drawn.problems = (problems > 0).then(|| u64::from(problems));
     drawn.check = state_check(&seen.checks);
     drawn
@@ -1480,8 +1488,8 @@ fn sidebar_view(
 ///
 /// `NoView` for an unknown view, bad name or unwanted argument; `NoWorkspace` when not in `state.json`;
 /// `State` for an unparsable `state.json` or unreadable record.
-pub fn view(meta: &Path, path: &str, probe: Probe<'_>) -> Result<Value, ViewError> {
-    view_with(meta, path, probe, &Settings::default(), &|_| {
+pub fn view(meta: &Path, path: &str, probe: Probe<'_>, bots: Bots) -> Result<Value, ViewError> {
+    view_with(meta, path, (probe, bots), &Settings::default(), &|_| {
         worklist::Facts::default()
     })
 }
@@ -1750,7 +1758,7 @@ fn agent_view(
 pub fn view_with(
     meta: &Path,
     path: &str,
-    probe: Probe<'_>,
+    (probe, bots): (Probe<'_>, Bots),
     settings: &Settings,
     facts: worklist::FactsOf<'_>,
 ) -> Result<Value, ViewError> {
@@ -1758,6 +1766,7 @@ pub fn view_with(
     let (name, arg, extra) = (parts.next().unwrap_or_default(), parts.next(), parts.next());
     let no_view = || ViewError::NoView(path.to_owned());
     let draw = Draw {
+        bots,
         look: &settings.look,
         meta,
         now: probe.now_ms,

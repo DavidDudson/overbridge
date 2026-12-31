@@ -9,6 +9,7 @@ use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use ob_gitrun::Git as GitCall;
+use ob_prlist::Bots;
 use serde_json::json;
 
 use crate::bulk::{GhBulk, GraphQl};
@@ -75,6 +76,7 @@ pub struct ContextReads<Transport: GraphQl> {
     bare: BareOf,
     gate: Option<Arc<RateGate>>,
     runs: CiRuns,
+    bots: Bots,
 }
 
 impl<Transport: GraphQl> ContextReads<Transport> {
@@ -85,7 +87,7 @@ impl<Transport: GraphQl> ContextReads<Transport> {
         meta: &Path,
         bare: BareOf,
         gate: Option<Arc<RateGate>>,
-        runs: CiRuns,
+        (runs, bots): (CiRuns, Bots),
     ) -> Self {
         Self {
             bulk,
@@ -93,6 +95,7 @@ impl<Transport: GraphQl> ContextReads<Transport> {
             bare,
             gate,
             runs,
+            bots,
         }
     }
 }
@@ -103,13 +106,14 @@ impl<Transport: GraphQl> ContextDeps for ContextReads<Transport> {
     async fn graphql(&self, slug: &str, pr: u64) -> Result<Parsed<RawContext>, String> {
         let (owner, name) = slug.split_once('/').unwrap_or((slug, ""));
         let slug_text = slug.to_owned();
+        let bots = self.bots;
 
         self.bulk
             .query(
                 &context_query(),
                 &json!({ "owner": owner, "name": name, "pr": pr }),
                 false,
-                |reply| parse_context(reply, &slug_text, pr),
+                |reply| parse_context(bots, reply, &slug_text, pr),
             )
             .await
             .map_err(|error| error.to_string())

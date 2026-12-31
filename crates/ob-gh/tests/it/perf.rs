@@ -111,6 +111,7 @@ fn warm_pr_status_latency() {
             fresh: false,
             age_ms: 1000,
             note: None,
+            bots: crate::bots::BOTS,
         };
         let out = serde_json::to_string(&ob_gh::status_of(&held, &facts)).unwrap();
         assert!(out.contains("resolve-feedback"));

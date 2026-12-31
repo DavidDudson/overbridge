@@ -3,7 +3,7 @@
 
 use std::collections::HashMap;
 
-use ob_prlist::{CheckFact, CheckOutcome, ci_ignoring_rabbit};
+use ob_prlist::{Bots, CheckFact, CheckOutcome};
 use ob_proto::gui::{ReviewerState, WorkChecks, WorkComment, WorkPr, WorkPrState, WorkReviewer};
 use serde_json::{Value, json};
 
@@ -99,7 +99,7 @@ pub(crate) fn add_issue_facts(
         let pr = number_of(row)
             .and_then(|number| worklist_detail::id_of(picks.get(&number)?))
             .and_then(|id| details.get(&id))
-            .and_then(pr_of);
+            .and_then(|pr| pr_of(ctx.bots, pr));
 
         set(row, None, pr);
     }
@@ -168,7 +168,7 @@ pub(crate) fn add_key_facts(
     for (row, pick) in rows.iter_mut().zip(picks) {
         let pr = pick
             .and_then(|pick| details.get(&worklist_detail::id_of(&pick)?))
-            .and_then(pr_of)
+            .and_then(|pr| pr_of(ctx.bots, pr))
             .filter(|pr| !(repo_unread && pr.state == WorkPrState::Merged));
 
         set(row, None, pr);
@@ -484,7 +484,7 @@ fn names(text: &str, key: &str) -> bool {
 /// The pull request to show: an open one over a merged one, then the latest updated. A closed unmerged one is none.
 #[cfg(test)]
 fn pick<'a>(prs: impl Iterator<Item = &'a Value>) -> Option<WorkPr> {
-    best_of(prs, |pr| pr).and_then(pr_of)
+    best_of(prs, |pr| pr).and_then(|pr| pr_of(crate::testkit_bots::BOTS, pr))
 }
 
 fn best_of<T>(items: impl Iterator<Item = T>, pr: impl Fn(&T) -> &Value) -> Option<T> {
@@ -498,7 +498,7 @@ fn best_of<T>(items: impl Iterator<Item = T>, pr: impl Fn(&T) -> &Value) -> Opti
         })
 }
 
-fn pr_of(pr: &Value) -> Option<WorkPr> {
+fn pr_of(bots: Bots, pr: &Value) -> Option<WorkPr> {
     // a detail read can find a PR closed since the light one picked it
     let state = match text(pr, "/state").as_deref() {
         Some("MERGED") => WorkPrState::Merged,
@@ -511,7 +511,7 @@ fn pr_of(pr: &Value) -> Option<WorkPr> {
         number: pr.get("number")?.as_u64()?,
         url: text(pr, "/url")?,
         state,
-        checks: checks_of(pr),
+        checks: checks_of(bots, pr),
         conflict: state != WorkPrState::Merged
             && text(pr, "/mergeable").as_deref() == Some("CONFLICTING"),
         reviewers: reviewers_of(pr),
@@ -519,7 +519,7 @@ fn pr_of(pr: &Value) -> Option<WorkPr> {
     })
 }
 
-fn checks_of(pr: &Value) -> Option<WorkChecks> {
+fn checks_of(bots: Bots, pr: &Value) -> Option<WorkChecks> {
     const ROLLUP: &str = "/commits/nodes/0/commit/statusCheckRollup";
     let contexts: Vec<(String, CheckOutcome)> = nodes(pr, &format!("{ROLLUP}/contexts/nodes"))
         .filter_map(|check| {
@@ -559,7 +559,7 @@ fn checks_of(pr: &Value) -> Option<WorkChecks> {
         })
         .collect();
 
-    match ci_ignoring_rabbit(text(pr, &format!("{ROLLUP}/state")).as_deref(), &facts) {
+    match bots.ci_rollup(text(pr, &format!("{ROLLUP}/state")).as_deref(), &facts) {
         "success" => Some(WorkChecks::Success),
         "failure" => Some(WorkChecks::Failure),
         "pending" => Some(WorkChecks::Pending),
@@ -737,6 +737,7 @@ mod tests {
         let vars = |_: &str| None;
         let now = || 1_000;
         let ctx = Ctx {
+            bots: crate::testkit_bots::BOTS,
             runner,
             values: &values,
             vars: &vars,
@@ -984,6 +985,7 @@ mod tests {
         let vars = |_: &str| None;
         let now = || 1_000;
         let ctx = Ctx {
+            bots: crate::testkit_bots::BOTS,
             runner: &runner,
             values: &values,
             vars: &vars,
@@ -1086,6 +1088,7 @@ mod tests {
     #[test]
     fn a_failing_coderabbit_check_does_not_fail_the_pr() {
         let found = checks_of(
+            crate::testkit_bots::BOTS,
             &json!({ "commits": { "nodes": [{ "commit": { "statusCheckRollup": {
             "state": "FAILURE",
             "contexts": { "nodes": [

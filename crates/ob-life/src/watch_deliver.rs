@@ -186,6 +186,7 @@ fn respawn(ctx: &mut Ctx<'_>, entry: &WatchEntry) -> Result<(), Failure> {
 
     if let Err(fault) = held {
         let mut io = RemoveIo {
+            bots: ctx.bots,
             err: &mut *ctx.err,
             var: ctx.var,
             obd: ctx.obd.map(|api| -> &dyn SessionApi { api }),
@@ -404,6 +405,7 @@ pub(crate) fn deliver(
 
         if sync && auto_sync(ctx, entry) {
             let mut io = RemoveIo {
+                bots: ctx.bots,
                 err: &mut *ctx.err,
                 var: ctx.var,
                 obd: ctx.obd.map(|api| -> &dyn SessionApi { api }),

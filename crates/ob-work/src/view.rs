@@ -6,6 +6,7 @@
 use ob_cli::Env;
 use ob_cli::git::Cli;
 use ob_fs::liveness::pid_alive;
+use ob_prlist::Bots;
 use ob_proto::gui::WorkRow;
 use ob_view::read::{Probe, Settings, view_with};
 
@@ -13,7 +14,13 @@ use crate::{Exit, Io, Server, held_lists, held_worklist, worklist_facts};
 
 const USAGE: &str = "usage: overbridge view sidebar|requests|worklist|prs [reviews]|agent <workspace>|top <workspace>|turns <workspace>";
 
-pub(crate) fn run(env: &Env, server: &dyn Server, args: &[&str], io: &mut Io<'_>) -> Exit {
+pub(crate) fn run(
+    env: &Env,
+    bots: Bots,
+    server: &dyn Server,
+    args: &[&str],
+    io: &mut Io<'_>,
+) -> Exit {
     if args.is_empty() || args.len() > 2 {
         drop(writeln!(io.err, "overbridge: {USAGE}"));
 
@@ -40,7 +47,13 @@ pub(crate) fn run(env: &Env, server: &dyn Server, args: &[&str], io: &mut Io<'_>
 
     let facts = |rows: &[WorkRow]| worklist_facts(env, &Cli, rows);
 
-    match view_with(&env.meta(), &args.join("/"), probe, &settings, &facts) {
+    match view_with(
+        &env.meta(),
+        &args.join("/"),
+        (probe, bots),
+        &settings,
+        &facts,
+    ) {
         Ok(model) => match writeln!(io.out, "{model}") {
             Ok(()) => Exit::Code(0),
             Err(_) => Exit::Code(1),
@@ -73,6 +86,7 @@ mod tests {
         let (mut out, mut err) = (Vec::new(), Vec::new());
         let exit = run(
             &env,
+            crate::testkit_bots::BOTS,
             &crate::NoServer,
             words,
             &mut Io {

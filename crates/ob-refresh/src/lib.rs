@@ -11,6 +11,8 @@ mod prlist_rows_tests;
 pub mod prlist_status;
 pub mod refresh;
 pub mod shared_read;
+#[cfg(test)]
+mod testkit_bots;
 mod top_buttons;
 mod top_item;
 pub mod top_json;

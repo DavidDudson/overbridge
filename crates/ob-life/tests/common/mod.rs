@@ -8,6 +8,12 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use ob_cli::Env;
 use ob_life::Io;
 
+/// The bots the binaries link.
+pub(crate) const BOTS: ob_prlist::Bots = ob_prlist::Bots(&[
+    ob_provider_copilot_run::BOT,
+    ob_provider_coderabbit_run::BOT,
+]);
+
 pub(crate) type Res<Out> = Result<Out, Box<dyn Error>>;
 
 /// A world on disk: its folder is removed when this drops.
@@ -112,6 +118,7 @@ pub(crate) fn drive_with(
         &env,
         words,
         &mut Io {
+            bots: BOTS,
             now_ms,
             out: &mut out,
             err: &mut err,

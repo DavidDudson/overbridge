@@ -6,6 +6,7 @@ use rstest::rstest;
 use serde_json::json;
 
 use super::*;
+use crate::testkit_bots::BOTS;
 
 struct Fake {
     timeline: &'static str,
@@ -85,7 +86,7 @@ fn target() -> Target {
 const CONFIGURED: Repo = Repo {
     configured: true,
     drafts: false,
-    pending: DEFAULT_PENDING,
+    pending: None,
     comment_refusal: None,
 };
 
@@ -108,7 +109,7 @@ fn rabbit(fake: &Fake, repo: Repo) -> Result<(bool, String), String> {
     let now = "2026-12-01T10:01:00Z"
         .parse()
         .map_err(|fault| format!("{fault}"))?;
-    let done = report(fake, &target(), repo, now)?;
+    let done = report(fake, BOTS, &target(), repo, now)?;
 
     done.verdicts
         .0
@@ -183,7 +184,7 @@ fn copilot_is_requested_once(
         post,
         ..Fake::new(draft(&[], &[]))
     };
-    let got = copilot(&fake, &target(), &fake.view);
+    let got = copilot(&fake, BOTS.by_id("copilot").unwrap(), &target(), &fake.view);
 
     assert_eq!((got.requested, got.why.as_str()), (requested, why));
     assert_eq!(fake.writes().len(), writes);
@@ -216,7 +217,7 @@ fn copilot_is_requested_once_a_head(
         after_post: "Copilot 2026-12-01T08:00:00Z\nCopilot 2026-12-01T10:00:00Z",
         ..Fake::new(view)
     };
-    let got = copilot(&fake, &target(), &fake.view);
+    let got = copilot(&fake, BOTS.by_id("copilot").unwrap(), &target(), &fake.view);
 
     assert_eq!((got.requested, got.why.as_str()), (requested, why));
     assert_eq!(fake.writes().len(), writes);

@@ -5,7 +5,7 @@
 use std::fs;
 use std::path::Path;
 
-use ob_prlist::Bot;
+use ob_prlist::Bots;
 use ob_proto::gui::{PrStatus, StateBarCell, StateProgress, TopLink};
 use ob_state::{
     CheckOutcome, Decision, Layer, LocalFacts, LocalPhase, PhaseRecord, PrStatus as BarStatus,
@@ -139,7 +139,7 @@ fn reviewer_state(text: &str) -> Option<ReviewerState> {
 }
 
 /// None without a PR or for a stack the workspace does not claim; unknown reviewers are left out.
-fn pr_of(link: &TopLink) -> Option<ProgressPr> {
+fn pr_of(bots: Bots, link: &TopLink) -> Option<ProgressPr> {
     let pr = link
         .pr
         .as_ref()
@@ -153,7 +153,7 @@ fn pr_of(link: &TopLink) -> Option<ProgressPr> {
             .iter()
             .flatten()
             .filter_map(|each| {
-                let bot = Bot::named(&each.name)?;
+                let bot = bots.named(&each.name)?;
                 Some(Reviewer {
                     name: bot.name.to_owned(),
                     state: reviewer_state(&each.state)?,
@@ -179,7 +179,7 @@ fn pr_of(link: &TopLink) -> Option<ProgressPr> {
 }
 
 /// `rows` is your PR list, the one place bot threads are counted.
-fn problem_of(link: &TopLink, rows: &[CheckIn]) -> Option<ProblemPr> {
+fn problem_of(bots: Bots, link: &TopLink, rows: &[CheckIn]) -> Option<ProblemPr> {
     let top = link.pr.as_ref()?;
     let row = rows
         .iter()
@@ -189,7 +189,7 @@ fn problem_of(link: &TopLink, rows: &[CheckIn]) -> Option<ProblemPr> {
     Some(ProblemPr {
         repo: top.repo.clone(),
         conflicting: top.conflicting == Some(true),
-        pr: pr_of(link)?,
+        pr: pr_of(bots, link)?,
         failing: u32::try_from(failing).unwrap_or(u32::MAX),
         bot_threads: row
             .and_then(|row| row.bot_threads)
@@ -227,7 +227,7 @@ fn model(progress: &Progress, facts: &StepFacts) -> StateProgress {
 /// running one.
 #[must_use]
 pub(crate) fn of(
-    meta: &Path,
+    (bots, meta): (Bots, &Path),
     ws: &str,
     held: Option<&Value>,
     busy: bool,
@@ -247,7 +247,11 @@ pub(crate) fn of(
         merged: false,
         busy,
     };
-    let prs: Vec<ProgressPr> = cache.links.iter().filter_map(pr_of).collect();
+    let prs: Vec<ProgressPr> = cache
+        .links
+        .iter()
+        .filter_map(|link| pr_of(bots, link))
+        .collect();
 
     if merged || prs.is_empty() {
         return model(&progress_of(&ProgressFacts { merged, ..base }), facts);
@@ -280,7 +284,13 @@ pub(crate) fn of(
 
 /// The count of problems over every claimed PR, else over pre-PR work.
 #[must_use]
-pub(crate) fn problems(meta: &Path, ws: &str, held: Option<&Value>, rows: &[CheckIn]) -> u32 {
+pub(crate) fn problems(
+    bots: Bots,
+    meta: &Path,
+    ws: &str,
+    held: Option<&Value>,
+    rows: &[CheckIn],
+) -> u32 {
     let cache = caches::top(held, ws).cache;
     let base = ProgressFacts {
         phase: phase_record(meta, ws),
@@ -292,7 +302,7 @@ pub(crate) fn problems(meta: &Path, ws: &str, held: Option<&Value>, rows: &[Chec
     let prs: Vec<ProblemPr> = cache
         .links
         .iter()
-        .filter_map(|link| problem_of(link, rows))
+        .filter_map(|link| problem_of(bots, link, rows))
         .collect();
 
     problem_count(&base, &prs)

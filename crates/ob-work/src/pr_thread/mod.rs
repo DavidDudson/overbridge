@@ -13,6 +13,7 @@ pub(crate) use self::real::{Real, registered_slug, repo_by_slug, shadowed};
 mod tests;
 
 use ob_gh::CiRuns;
+use ob_prlist::Bots;
 use std::io::Read as _;
 use std::path::Path;
 
@@ -312,7 +313,7 @@ fn parse<'args>(args: &[&'args str]) -> Result<Words<'args>, Refusal> {
 
 /// `overbridge pr reply|resolve <thread-id>`; `sub` is the word after `pr`.
 pub(crate) fn run(
-    env: &Env,
+    (env, bots): (&Env, Bots),
     git: &dyn Git,
     (server, runs): (&dyn Server, CiRuns),
     (sub, args): (&str, &[&str]),
@@ -357,6 +358,7 @@ pub(crate) fn run(
         action: if reply { "pr-reply" } else { "pr-resolve" },
     };
     let host = Real {
+        bots,
         env,
         git,
         server,

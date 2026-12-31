@@ -44,6 +44,8 @@ mod silence;
 mod state;
 mod steps;
 pub mod tasks;
+#[cfg(test)]
+mod testkit_bots;
 pub mod top;
 pub mod turns;
 mod whole;
