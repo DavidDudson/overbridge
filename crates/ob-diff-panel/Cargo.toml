@@ -1,0 +1,23 @@
+[package]
+name = "ob-diff-panel"
+description = "The diff focus and diff panel state: their commands and what obd reads of them"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+ob-cmd = { path = "../ob-cmd" }
+ob-env = { path = "../ob-env" }
+ob-fs = { path = "../ob-fs" }
+serde_json.workspace = true
+[dev-dependencies]
+pretty_assertions.workspace = true
+rstest.workspace = true
+tempfile.workspace = true
+
+[lints]
+workspace = true

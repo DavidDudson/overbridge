@@ -6,7 +6,7 @@ paths:
   - "crates/ob-life/src/watch_*.rs"
   - "crates/obd/src/webhook*.rs"
   - "proto/fixtures/webhook/**"
-  - "crates/ob-work/src/silence.rs"
+  - "crates/ob-decor-run/src/silence.rs"
   - "crates/ob-work/src/prs_triage.rs"
   - "crates/ob-stacks/**"
 ---
@@ -46,7 +46,7 @@ paths:
 - Never import the receiver from the hook.
 - Keep `config.schema.json` and the README's Webhooks paragraph in step with `WEBHOOK_EVENTS`.
 
-- Keep `silenced.json` and `mentions.json` writes byte-identical in `crates/ob-work/src/silence.rs`. Keep each item's place.
+- Keep `silenced.json` and `mentions.json` writes byte-identical in `crates/ob-decor-run/src/silence.rs`. Keep each item's place.
 - Never overwrite a file you cannot parse.
 - Write `mentions.json` only from `silence refresh`. Record a scan the server tried and failed as failed.
 - Let silence mute badges only. It never stops a watch.

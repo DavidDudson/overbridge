@@ -356,7 +356,7 @@ pub(crate) fn cull_after_rm(
 
         match done {
             Ok(report) => {
-                let log = ob_cli::automation_log(&plan.env.root, &plan.env.meta());
+                let log = ob_automation::root_log(&plan.env.root, &plan.env.meta());
                 record_cull(&log, repo, &report);
                 say_rm(repo, &report, err);
             }

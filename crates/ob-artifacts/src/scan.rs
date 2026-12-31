@@ -708,7 +708,7 @@ fn newest_first(list: &mut [Artifact]) {
 /// Every artifact of `ws`, newest first.
 pub(super) fn scan_workspace(dirs: &Dirs<'_>, ws: &str) -> Vec<Artifact> {
     let tmp = dirs.tmp(ws);
-    let decisions = ob_review::decisions_file(&dirs.meta(), ws);
+    let decisions = ob_findings::decisions_file(&dirs.meta(), ws);
     let reviews = entries(&tmp)
         .into_iter()
         .filter(|name| tmp.join(name).join("plan.json").exists())
@@ -806,7 +806,7 @@ fn render_review(dirs: &Dirs<'_>, artifact: &Artifact, aggregate: &Value) -> Str
         .and_then(|path| {
             let span = written(path)?..next_report(path).unwrap_or(f64::INFINITY);
 
-            Some(ob_review::decided(&dirs.meta(), &artifact.ws, span))
+            Some(ob_findings::decided(&dirs.meta(), &artifact.ws, span))
         })
         .unwrap_or_default();
 
@@ -971,7 +971,7 @@ mod tests {
             format!(r#"{{"kind":"disposition","at":{at},"id":"{id}","outcome":"actioned"}}"#)
         };
         touch(
-            &ob_review::decisions_file(&dirs.meta(), "w"),
+            &ob_findings::decisions_file(&dirs.meta(), "w"),
             &[line("a", 1_500_000), line("b", 2_500_000)].join("\n"),
             3000,
         )?;

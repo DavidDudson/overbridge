@@ -4,27 +4,33 @@ use std::collections::{HashMap, HashSet};
 
 /// What the words held: the options seen and the positional words.
 #[derive(Debug, Default, PartialEq, Eq)]
-pub(crate) struct Parsed {
+#[expect(
+    clippy::partial_pub_fields,
+    reason = "options are read through `value` and `has`"
+)]
+pub struct Parsed {
     seen: HashSet<String>,
     given: HashMap<String, String>,
-    pub(crate) positionals: Vec<String>,
+    pub positionals: Vec<String>,
 }
 
 impl Parsed {
     /// The value of the option `name`, when it was given.
-    pub(crate) fn value(&self, name: &str) -> Option<&str> {
+    #[must_use]
+    pub fn value(&self, name: &str) -> Option<&str> {
         self.given.get(name).map(String::as_str)
     }
 
     /// Whether the option `name` (without dashes) was given.
-    pub(crate) fn has(&self, name: &str) -> bool {
+    #[must_use]
+    pub fn has(&self, name: &str) -> bool {
         self.seen.contains(name)
     }
 }
 
 /// What Node's parser says is wrong, as the message after `overbridge: `.
 #[derive(Debug, PartialEq, Eq)]
-pub(crate) struct ArgError(pub(crate) String);
+pub struct ArgError(pub String);
 
 fn unknown(shown: &str) -> ArgError {
     ArgError(format!(
@@ -47,7 +53,11 @@ fn next_value<'a>(name: &str, next: Option<&'a str>) -> Result<&'a str, ArgError
 }
 
 /// The words after the command parsed against `spec`; the error text follows `overbridge: `.
-pub(crate) fn parse(args: &[&str], flags: &[&str], values: &[&str]) -> Result<Parsed, ArgError> {
+///
+/// # Errors
+///
+/// An unknown option, or a value option without its value.
+pub fn parse(args: &[&str], flags: &[&str], values: &[&str]) -> Result<Parsed, ArgError> {
     let mut found = Parsed::default();
     let mut words = args.iter().copied();
 

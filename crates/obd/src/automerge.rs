@@ -414,7 +414,7 @@ fn record(root: &Path, candidate: &Candidate, merged: bool, said: &str) {
     let note = ws.as_deref().map_or(note, |name| note.ws(name));
     let note = repo.as_deref().map_or(note, |name| note.repo(name));
 
-    ob_cli::automation_log(root, &meta_dir(root)).note(&note);
+    ob_automation::root_log(root, &meta_dir(root)).note(&note);
 }
 
 async fn off_thread(
@@ -684,7 +684,7 @@ mod tests {
         };
 
         record(root.path(), &candidate, merged, said);
-        let entries = ob_cli::automation_log(root.path(), &meta_dir(root.path()))
+        let entries = ob_automation::root_log(root.path(), &meta_dir(root.path()))
             .page(&Query::default())
             .entries;
         let found: Vec<_> = entries

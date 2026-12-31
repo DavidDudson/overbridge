@@ -5047,6 +5047,7 @@ dependencies = [
  "ob-checks",
  "ob-cli",
  "ob-config",
+ "ob-config-run",
  "ob-detect",
  "ob-fs",
  "ob-guard",
@@ -5168,9 +5169,31 @@ dependencies = [
 ]
 
 [[package]]
+name = "ob-artifacts"
+version = "0.1.0-dev"
+dependencies = [
+ "ob-cmd",
+ "ob-env",
+ "ob-findings",
+ "ob-fs",
+ "ob-proto",
+ "ob-termtext",
+ "ob-time",
+ "ob-view",
+ "pretty_assertions",
+ "regex",
+ "rstest",
+ "rustix",
+ "serde_json",
+ "sha1",
+ "tempfile",
+]
+
+[[package]]
 name = "ob-automation"
 version = "0.1.0-dev"
 dependencies = [
+ "ob-config",
  "ob-fs",
  "ob-ids",
  "ob-section",
@@ -5341,6 +5364,7 @@ dependencies = [
  "ob-argv",
  "ob-automation",
  "ob-config",
+ "ob-config-run",
  "ob-env",
  "ob-fs",
  "ob-git",
@@ -5409,6 +5433,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "ob-config-run"
+version = "0.1.0-dev"
+dependencies = [
+ "ob-config",
+ "ob-env",
+ "ob-git",
+ "serde_json",
+]
+
+[[package]]
 name = "ob-daemon-http"
 version = "0.1.0-dev"
 dependencies = [
@@ -5436,6 +5470,33 @@ dependencies = [
  "ob-termtext",
  "pretty_assertions",
  "serde_json",
+]
+
+[[package]]
+name = "ob-decor-run"
+version = "0.1.0-dev"
+dependencies = [
+ "ob-apps",
+ "ob-cmd",
+ "ob-config",
+ "ob-decor",
+ "ob-env",
+ "ob-fs",
+ "ob-gh",
+ "ob-git",
+ "ob-prlist",
+ "ob-proto",
+ "ob-refresh",
+ "ob-termtext",
+ "ob-time",
+ "ob-view",
+ "ob-worklist",
+ "pretty_assertions",
+ "rstest",
+ "serde_json",
+ "sha1",
+ "tempfile",
+ "tokio",
 ]
 
 [[package]]
@@ -5474,6 +5535,19 @@ dependencies = [
  "regex",
  "serde_json",
  "thiserror 2.0.27",
+]
+
+[[package]]
+name = "ob-diff-panel"
+version = "0.1.0-dev"
+dependencies = [
+ "ob-cmd",
+ "ob-env",
+ "ob-fs",
+ "pretty_assertions",
+ "rstest",
+ "serde_json",
+ "tempfile",
 ]
 
 [[package]]
@@ -6010,8 +6084,10 @@ dependencies = [
  "ob-checkq",
  "ob-cli",
  "ob-config",
+ "ob-config-run",
  "ob-daemon-http",
  "ob-daemon-proto",
+ "ob-decor-run",
  "ob-findings",
  "ob-fs",
  "ob-gh",
@@ -6919,12 +6995,15 @@ dependencies = [
  "ob-action",
  "ob-apps",
  "ob-argv",
+ "ob-artifacts",
  "ob-browser",
  "ob-cli",
  "ob-cmd",
  "ob-config",
- "ob-decor",
+ "ob-config-run",
+ "ob-decor-run",
  "ob-diff",
+ "ob-diff-panel",
  "ob-findings",
  "ob-fs",
  "ob-gh",
@@ -6956,7 +7035,6 @@ dependencies = [
  "ob-view",
  "ob-watch",
  "ob-workitem",
- "ob-worklist",
  "ob-ws",
  "png",
  "pretty_assertions",
@@ -6967,7 +7045,6 @@ dependencies = [
  "schemars",
  "serde",
  "serde_json",
- "sha1",
  "tempfile",
  "thiserror 2.0.27",
  "tokio",
@@ -6980,9 +7057,10 @@ name = "ob-workitem"
 version = "0.1.0-dev"
 dependencies = [
  "ob-automation",
- "ob-cli",
  "ob-cmd",
  "ob-config",
+ "ob-config-run",
+ "ob-env",
  "ob-fs",
  "ob-gh",
  "ob-git",
@@ -7077,6 +7155,7 @@ dependencies = [
  "ob-action",
  "ob-analytics",
  "ob-apps",
+ "ob-artifacts",
  "ob-automation",
  "ob-bindings",
  "ob-bindings-run",
@@ -7085,11 +7164,15 @@ dependencies = [
  "ob-chat",
  "ob-checkq",
  "ob-checks",
- "ob-cli",
+ "ob-cmd",
  "ob-config",
+ "ob-config-run",
  "ob-daemon-proto",
+ "ob-decor-run",
  "ob-detect",
  "ob-diff",
+ "ob-diff-panel",
+ "ob-env",
  "ob-findings",
  "ob-finish",
  "ob-fs",
@@ -7144,7 +7227,7 @@ dependencies = [
  "ob-units",
  "ob-view",
  "ob-watch",
- "ob-work",
+ "ob-workitem",
  "ob-worktree",
  "ob-ws",
  "percent-encoding",
@@ -7188,7 +7271,8 @@ dependencies = [
 name = "obd-cmd"
 version = "0.1.0-dev"
 dependencies = [
- "ob-cli",
+ "ob-cmd",
+ "ob-env",
  "ob-fs",
  "ob-ids",
  "ob-machine",
@@ -7197,7 +7281,6 @@ dependencies = [
  "ob-provider-nx",
  "ob-provider-rust",
  "ob-provider-typescript",
- "ob-work",
  "pretty_assertions",
  "serde_json",
  "tempfile",

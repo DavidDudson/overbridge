@@ -14,7 +14,7 @@ use std::path::Path;
 use std::time::Duration;
 
 use ob_cli::Env;
-pub(crate) use ob_cli::diff_settings::{Settings, settings_for};
+pub(crate) use ob_config_run::diff_settings::{Settings, settings_for};
 use ob_diff::{FocusOptions, Noise, focused_diff, focused_stats};
 use ob_turn::diffcache::{MIN_CONTEXT, focused_diff_args, read_cached_diff, write_cached_diff};
 use ob_turn::snapshot::read_start;

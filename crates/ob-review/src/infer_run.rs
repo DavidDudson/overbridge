@@ -10,8 +10,9 @@ use super::infer::{
     Current, INFER_MAX_AGE_MS, Pending, changed_ranges, infer_outcomes, pending_findings,
     previous_panel, still_open,
 };
-use super::writers::{append, append_history, safe_name};
+use super::writers::{append, append_history};
 use crate::Io;
+use ob_findings::safe_name;
 
 /// The note an inferred disposition carries.
 const INFERRED_NOTE: &str = "inferred: its lines changed before the next panel on this branch";

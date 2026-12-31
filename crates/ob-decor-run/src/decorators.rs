@@ -4,7 +4,7 @@
 //! `run` is `decorators_run` (the detached run obd and the list panes start). This crate words every
 //! failure.
 
-use ob_cli::Env;
+use ob_env::Env;
 use std::path::PathBuf;
 
 use ob_config::{ConfigError, load_root_layers};
@@ -24,7 +24,8 @@ struct Ran {
 }
 
 /// Why the decorators cannot be read: the config's own words, or a shape this crate does not read.
-pub(crate) enum SpecError {
+#[derive(Debug)]
+pub enum SpecError {
     Load(ConfigError),
     Shape(PathBuf),
 }
@@ -43,7 +44,11 @@ impl std::fmt::Display for SpecError {
 }
 
 /// The root config's decorators in config order; none when there is no `config.yml`.
-pub(crate) fn specs(env: &Env) -> Result<Vec<Spec>, SpecError> {
+///
+/// # Errors
+///
+/// A config that does not load, or a `decorators` shape this crate does not read.
+pub fn specs(env: &Env) -> Result<Vec<Spec>, SpecError> {
     let file = env.root.join("config.yml");
 
     if !file.is_file() && !ob_config::app_settings_file(&file).is_file() {
@@ -86,7 +91,8 @@ pub(crate) fn specs(env: &Env) -> Result<Vec<Spec>, SpecError> {
 }
 
 /// A decorator id, as `DECORATOR_ID_RE` reads it.
-pub(crate) fn id_ok(id: &str) -> bool {
+#[must_use]
+pub fn id_ok(id: &str) -> bool {
     let mut chars = id.chars();
 
     chars.next().is_some_and(|ch| ch.is_ascii_alphanumeric())
@@ -113,7 +119,8 @@ fn read_record(env: &Env, name: &str) -> Option<Ran> {
     Some(Ran { at, rows, error })
 }
 
-pub(crate) fn refresh_at(env: &Env, id: &str) -> Option<f64> {
+#[must_use]
+pub fn refresh_at(env: &Env, id: &str) -> Option<f64> {
     let text = std::fs::read_to_string(
         env.meta()
             .join("decorators")
@@ -257,7 +264,8 @@ fn usage(io: &mut Io<'_>) -> Exit {
 }
 
 /// Run `decorators` with `args` (the words after the command name).
-pub(crate) fn run(env: &Env, host: &Host, args: &[&str], io: &mut Io<'_>) -> Exit {
+#[must_use]
+pub fn run(env: &Env, host: &Host, args: &[&str], io: &mut Io<'_>) -> Exit {
     let (action, id, rest) = (
         args.first().copied(),
         args.get(1).copied(),

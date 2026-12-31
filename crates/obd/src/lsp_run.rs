@@ -235,7 +235,7 @@ impl LspHandle {
     }
 
     fn journal(&self) -> ob_automation::Log {
-        ob_cli::automation_log(&self.root, &self.meta)
+        ob_automation::root_log(&self.root, &self.meta)
     }
 
     fn record_stop(&self, action: &'static str, key: &Key, why: &str) {
@@ -791,7 +791,7 @@ mod tests {
             event(EventKind::OverMemory),
         ]);
 
-        let mut found: Vec<_> = ob_cli::automation_log(dir.path(), &meta)
+        let mut found: Vec<_> = ob_automation::root_log(dir.path(), &meta)
             .page(&ob_automation::Query::default())
             .entries
             .into_iter()

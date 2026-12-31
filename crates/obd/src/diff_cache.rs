@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::SystemTime;
 
-use ob_cli::diff_settings::Settings;
+use ob_config_run::diff_settings::Settings;
 use ob_proto::gui::DiffNotes;
 
 /// Repo diffs held, the most recently read first.

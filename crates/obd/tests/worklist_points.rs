@@ -5,7 +5,7 @@ mod points;
 
 use std::cell::{Cell, RefCell};
 
-use ob_cli::Env;
+use ob_env::Env;
 use ob_git::worktree::Cli;
 use ob_refresh::worklist_board::{Out, Runner};
 use ob_refresh::worklist_refresh::{Ports, run_with};

@@ -127,7 +127,7 @@ impl ReapPort for World<'_> {
             top: &|held| held_value(self.obd, held),
         };
 
-        let log = ob_cli::automation_log(&self.env.root, &self.env.meta());
+        let log = ob_automation::root_log(&self.env.root, &self.env.meta());
         let what = ("keep", "remove");
 
         self.acted.set(true);
