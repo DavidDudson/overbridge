@@ -45,7 +45,7 @@ impl State {
     }
 
     /// Keeps the review page's presses: going Back and Next saves the same profile again.
-    fn save_done(&mut self) {
+    const fn save_done(&mut self) {
         self.saving = false;
         // worked out again from what is saved, so coming back never undoes a later change
         self.picked = None;
