@@ -441,8 +441,8 @@ persona-dirs:
 | `overbridge review stats [--days n] [--repo r] [--ws w] [--json]` | runs, times, findings, fixed and duplicate rates, cost |
 | `overbridge review coderabbit <dir>` | run the CodeRabbit CLI on the planned diff; needs CLI 0.9+ and `coderabbit auth login`. Limited, signed out or failed runs show as skipped or failed, never clean |
 | `overbridge review ask [--ws <ws>] [--file <path>] [--line <n>] -- <question>` | yours only: ask a review workspace's agent (the GUI's "Ask about this change"); it answers with `review answer <id> --body <text>` |
-| `overbridge review draft` (`--file <path> --line <n> [--left]` or `--finding <id>`) `--body <text>` | your own line comment; `review draft <id> (--body <text> \| --discard)` edits it |
-| `overbridge review summary --body <text>` (`--write` asks the agent) | the review's overall comment |
+| `overbridge review draft` (`--file <path> --line <n> [--left]` or `--finding <id>`) `--body <text>` | your own line comment; `review draft <id> (--body <text> \| --discard)` edits it. From the next major, comment on the Reviews screen instead |
+| `overbridge review summary --body <text>` (`--write` asks the agent) | the review's overall comment. From the next major only an agent runs it, when asked; write it on the Reviews screen |
 | `overbridge skills lint [dir...]` | check skill files, including a `SKILL.md` body over 25,000 bytes, hidden characters, piped downloads and approval-bypass flags; `skills-lint: allow <rule>` on a line allows an intended command |
 
 ### Workflow commands

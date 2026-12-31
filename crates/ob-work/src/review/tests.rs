@@ -4,13 +4,14 @@
 //! Answering nothing (`Exit::Code(1)`): a failing run, an id JavaScript reads but plain digits do not
 //! (padding, exponent, hex, empty), and two odd plans (a persona with no string name).
 
+use rstest::rstest;
 use std::path::{Path, PathBuf};
 
 use ob_cli::Env;
 use pretty_assertions::assert_eq;
 use serde_json::Value;
 
-use super::run_as;
+use super::{retired, run_as};
 use crate::{Exit, Io};
 
 fn golden() -> Value {
@@ -267,4 +268,21 @@ fn under_an_agent_a_toggle_is_left_to_typescript_which_refuses_it() {
         Exit::Code(1)
     );
     assert_eq!(out, Vec::<u8>::new());
+}
+
+#[rstest]
+#[case::post("post", false, true)]
+#[case::approve("approve", false, true)]
+#[case::toggle("toggle", false, true)]
+#[case::draft("draft", true, true)]
+#[case::summary("summary", false, true)]
+#[case::summary_the_agent_was_asked_for("summary", true, false)]
+#[case::show("show", false, false)]
+#[case::ask("ask", false, false)]
+fn the_next_major_leaves_a_review_to_the_window(
+    #[case] verb: &str,
+    #[case] agent: bool,
+    #[case] wanted: bool,
+) {
+    assert_eq!(retired(verb, &|| agent), wanted);
 }

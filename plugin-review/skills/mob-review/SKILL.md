@@ -57,7 +57,7 @@ A review environment (a workspace named `review-<repo>-<n>`, started with a prom
 1. Skip Step 6 even though the branch is not yours to fix: edit, commit, push and post nothing.
 2. Write `<SCRATCH>/notes.json`: `{"does": "<two or three sentences: what the PR does>", "checked": [{"check": "<what you checked>", "result": "<what you found>", "ok": true, "command": "<the local check you ran>"}], "skim": "<which files or lines are safe to skim, and why>", "changes": [{"file": "<path in the repo>", "lines": [<first>, <last>], "why": "<what changes here and why it matters>"}]}`. `changes` are the few key changes of the PR, most important first, with line numbers of the PR head; leave `lines` out for a whole file. List only checks the panel or you did, with `ok: false` where one found a gap. Add `command` only when the check was a local test, lint, typecheck, format or build run: the command that ran, without its `overbridge check <repo> --` prefix, such as `cargo test -p app`, with no secrets. Leave `skim` empty when nothing is safe to skim.
 3. Call `mcp__overbridge__review_hold {"dir": "<SCRATCH>", "summary": "<two or three sentences: the panel's overall take>"}`. The summary is posted as the review's body; `notes.json` is never posted. It keeps the findings for the user, who toggles, approves or posts them from the window.
-4. Stop. Never run `gh pr review`, `gh pr comment` or `overbridge gh api` writes: `overbridge review post` is the only way feedback leaves, and the user triggers it.
+4. Stop. Never run `gh pr review`, `gh pr comment` or `overbridge gh api` writes: the user sends the held review from the window's Reviews screen, and that is the only way feedback leaves.
 
 ## Notes
 

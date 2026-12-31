@@ -64,6 +64,9 @@ const NOTES: &str = "notes.json";
 
 const USERS: &str = "posting, approving and dismissing a review are the user's: run this from a terminal outside Claude";
 
+const RETIRED: &str =
+    "this is no longer a command to type: finish the review on the window's Reviews screen";
+
 const USAGE: &str = "usage: overbridge review plan [--base <ref>] [--out <dir>] [--trigger ship-pr|review-pr|manual]
        overbridge review aggregate <dir> [--own | --theirs]
        overbridge review coderabbit <dir>
@@ -370,7 +373,25 @@ pub(crate) fn run_plan(
 
 /// Run `review <words>` (the words after `review`).
 pub(crate) fn run(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
-    run_as(env, args, io, &crate::audited::is_agent)
+    let from_action = std::env::var(ob_action::LOCAL_VAR).is_ok_and(|set| !set.is_empty());
+    let agent = crate::audited::is_agent;
+
+    match args {
+        [verb, ..] if ob_proc::next_major() && !from_action && retired(verb, &agent) => {
+            fail(io, RETIRED)
+        }
+        _ => run_as(env, args, io, &agent),
+    }
+}
+
+/// Whether the next major leaves `verb` to the window's actions. An agent still stores the overall
+/// comment when asked, and its other attempts are refused as before.
+fn retired(verb: &str, under_agent: &dyn Fn() -> bool) -> bool {
+    match verb {
+        "toggle" | "post" | "approve" | "draft" => true,
+        "summary" => !under_agent(),
+        _ => false,
+    }
 }
 
 /// `run` with the agent check injected.
