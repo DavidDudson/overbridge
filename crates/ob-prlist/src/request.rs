@@ -119,11 +119,22 @@ impl std::fmt::Debug for Ask<'_> {
     }
 }
 
+/// Why a bot's settings in the checkout could not be read.
+#[derive(Debug, thiserror::Error)]
+#[error("{0}")]
+pub struct RepoError(#[source] Box<dyn std::error::Error + Send + Sync>);
+
+impl RepoError {
+    pub fn new(cause: impl std::error::Error + Send + Sync + 'static) -> Self {
+        Self(Box::new(cause))
+    }
+}
+
 /// How one bot is asked for a review.
 #[derive(Debug, Clone, Copy)]
 pub struct Requester {
     /// Reads the checkout, before `gh` runs.
-    pub repo: fn(&Path) -> Result<BotRepo, String>,
+    pub repo: fn(&Path) -> Result<BotRepo, RepoError>,
     /// Asks, unless the PR shows there is no need.
     pub request: fn(&Ask<'_>, BotRepo) -> Verdict,
 }

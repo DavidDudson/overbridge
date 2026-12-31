@@ -32,7 +32,7 @@ pub use notif::{
 pub use parent::merged_parent;
 pub use refs::insert_refs;
 pub use reply::RestReply;
-pub use request::{Ask, BotRepo, Gh, GhReply, Requester, Verdict, list, text};
+pub use request::{Ask, BotRepo, Gh, GhReply, RepoError, Requester, Verdict, list, text};
 pub use reuse::{Listed, Reuse, split_reuse};
 pub use reviewers::{
     Author, Bots, Check, Comment, Request, Review, ReviewBot, ReviewerView, Status, Thread,

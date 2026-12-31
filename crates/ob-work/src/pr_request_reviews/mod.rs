@@ -57,11 +57,13 @@ fn askers(bots: Bots, dir: &Path) -> Result<Vec<Asker>, String> {
     bots.all()
         .filter_map(|bot| bot.requester.map(|requester| (bot.id, requester)))
         .map(|(id, requester)| {
-            (requester.repo)(dir).map(|repo| Asker {
-                id,
-                requester,
-                repo,
-            })
+            (requester.repo)(dir)
+                .map(|repo| Asker {
+                    id,
+                    requester,
+                    repo,
+                })
+                .map_err(|fault| fault.to_string())
         })
         .collect()
 }

@@ -4,8 +4,8 @@ use std::path::Path;
 
 use jiff::{SignedDuration, Timestamp};
 use ob_prlist::{
-    Ask, BotCheck, BotComment, BotRepo, BotReview, BotSignals, BotState, Classifier, Requester,
-    Verdict, list, text,
+    Ask, BotCheck, BotComment, BotRepo, BotReview, BotSignals, BotState, Classifier, RepoError,
+    Requester, Verdict, list, text,
 };
 use serde_json::Value;
 
@@ -15,14 +15,14 @@ const ASK: &str = "@coderabbitai review";
 
 pub(crate) const REQUESTER: Requester = Requester { repo, request };
 
-fn repo(dir: &Path) -> Result<BotRepo, String> {
+fn repo(dir: &Path) -> Result<BotRepo, RepoError> {
     for name in [".coderabbit.yaml", ".coderabbit.yml"] {
         let file = dir.join(name);
         let Ok(body) = std::fs::read_to_string(&file) else {
             continue;
         };
-        let parsed = ob_config::parse_yaml(&body, &file.display().to_string())
-            .map_err(|fault| fault.to_string())?;
+        let parsed =
+            ob_config::parse_yaml(&body, &file.display().to_string()).map_err(RepoError::new)?;
         let drafts = parsed
             .pointer("/reviews/auto_review/drafts")
             .and_then(Value::as_bool);
