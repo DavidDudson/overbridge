@@ -6,7 +6,7 @@ use std::rc::Rc;
 
 use gpui::{
     App, Div, Entity, InteractiveElement as _, IntoElement, ParentElement as _, ScrollHandle,
-    StatefulInteractiveElement as _, Styled as _, Window, div, img, px,
+    StatefulInteractiveElement as _, Styled as _, Window, div, img, px, relative,
 };
 use gpui_component::input::InputState;
 use gpui_component::text::TextView;
@@ -181,7 +181,10 @@ fn list_row(
                 .children(row.release.as_ref().map(|release| {
                     let (words, token) = finished_release::words(release);
 
-                    ink(token, words, theme).flex_none()
+                    ink(token, words, theme)
+                        .max_w(relative(0.6))
+                        .min_w_0()
+                        .truncate()
                 })),
         )
         .children(

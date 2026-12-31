@@ -377,21 +377,20 @@ fn release(record: &Outcome, releases: Option<&ReleasesIn>, now: u64) -> Option<
         .values()
         .filter_map(|layer| {
             let pr = layer.pr.as_ref()?;
-            let url = pr.url.as_deref()?;
             // a closed PR never releases
             if pr.state.as_deref() == Some("closed") {
                 return None;
             }
 
             let read = repos::release_of(&layer.repo, releases, now)?;
-            let is_it = |merge: &&Unreleased| merge.url == url;
+            let is_it = |merge: &&Unreleased| Some(merge.url.as_str()) == pr.url.as_deref();
             let found = |steps: Vec<ReleaseStep>, released: Option<String>| FinishedRelease {
                 repo: layer.repo.clone(),
                 steps,
                 released,
             };
 
-            Some(match read.pending.iter().flatten().find(is_it) {
+            let ranked = match read.pending.iter().flatten().find(is_it) {
                 Some(merge) if merge.after_steps => ((0, 0), Some(found(Vec::new(), None))),
                 Some(_) => (
                     (1, urgency(&read.steps)),
@@ -406,10 +405,32 @@ fn release(record: &Outcome, releases: Option<&ReleasesIn>, now: u64) -> Option<
                     .map_or(((2, 0), None), |latest| {
                         ((3, 0), Some(found(Vec::new(), Some(latest))))
                     }),
-            })
+            };
+
+            Some((layer.repo.as_str(), ranked))
         })
-        .min_by_key(|(rank, _)| *rank)
+        // one answer a repository first, then the repository that most needs a look
+        .fold(BTreeMap::new(), |mut repos, (repo, ranked)| {
+            let kept = repos.entry(repo).or_insert_with(|| ranked.clone());
+            if ranked.0 < kept.0 {
+                *kept = ranked;
+            }
+
+            repos
+        })
+        .into_values()
+        .min_by_key(|(rank, _)| across_repos(*rank))
         .and_then(|(_, found)| found)
+}
+
+/// A failure or an approval in one repository outranks a merge that only waits in another.
+const fn across_repos(rank: (usize, usize)) -> (usize, usize) {
+    match rank {
+        (1, urgency @ (0 | 1)) => (0, urgency),
+        (0, _) => (1, 0),
+        (1, urgency) => (2, urgency),
+        (after, within) => (after.saturating_add(1), within),
+    }
 }
 
 /// Sorts first the steps that most need a look: a failure, then an approval, then the earliest unfinished.
@@ -830,6 +851,8 @@ mod tests {
     #[case::waiting_beside_one_unaccounted_for(&["/2", "/9"], 1000, Some((None, 1)))]
     #[case::another_repo_failed(&["/2", "/lib"], 1000, Some((None, 2)))]
     #[case::not_in_the_read(&["/9"], 1000, None)]
+    #[case::released_beside_one_with_no_link(&["/1", ""], 1000, None)]
+    #[case::another_repo_failed_beside_one_after_the_tag(&["/3", "/lib"], 1000, Some((None, 2)))]
     #[case::old_read(&["/2"], 100_000_000, None)]
     fn the_release_of_a_record_is_that_of_the_pr_most_needing_a_look(
         #[case] urls: &[&str],
@@ -840,7 +863,7 @@ mod tests {
             .iter()
             .map(|url| {
                 let repo = if *url == "/lib" { "lib" } else { "app" };
-                let layer = serde_json::json!({ "repo": repo, "pr": { "number": 1, "url": url } });
+                let layer = serde_json::json!({ "repo": repo, "pr": { "number": 1, "url": (!url.is_empty()).then_some(url) } });
                 (format!("app@{url}"), layer)
             })
             .collect();
