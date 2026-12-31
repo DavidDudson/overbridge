@@ -246,13 +246,25 @@ fn fill(files: &[FileDiff], texts: &[Sides], notes: &mut [FileNote], settings: &
             };
             said.item = ob_items::enclosing(items, line).map(|item| full_name(path, item));
         }
-        judge_items(file, note, &found.changes, settings);
+        judge_items(
+            file,
+            note,
+            &found.changes,
+            [text.old_path, text.new_path],
+            settings,
+        );
     }
     room
 }
 
 /// Adds the item rules to each block no path rule judged; nothing when the blocks do not line up.
-fn judge_items(file: &FileDiff, note: &mut FileNote, changes: &[Change], settings: &Settings) {
+fn judge_items(
+    file: &FileDiff,
+    note: &mut FileNote,
+    changes: &[Change],
+    sides: [&str; 2],
+    settings: &Settings,
+) {
     for (hunk, said) in file.hunks.iter().zip(&mut note.hunks) {
         let blocks = blocks_of(hunk);
         if blocks.len() != said.blocks.len() {
@@ -260,7 +272,7 @@ fn judge_items(file: &FileDiff, note: &mut FileNote, changes: &[Change], setting
         }
         for (lines, block) in blocks.iter().zip(&mut said.blocks) {
             if block.judged.is_none() {
-                block.judged = item_rule(lines, changes, settings);
+                block.judged = item_rule(lines, changes, sides, settings);
             }
         }
     }

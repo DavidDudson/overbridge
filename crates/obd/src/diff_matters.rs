@@ -4,7 +4,7 @@
 use ob_config_run::diff_settings::Settings;
 use ob_diff::{AnalyzedFile, Change, Hunk, LineKind};
 use ob_glob::Paths;
-use ob_items::{Change as ItemChange, Edit, Item, Kind, Status};
+use ob_items::{Change as ItemChange, Edit, Item, Kind, Located, Status};
 use ob_proto::gui::{Decider, Judged};
 
 use crate::providers::PROVIDERS;
@@ -22,14 +22,29 @@ const CONTRACT: &[&str] = &[
 
 /// What an added line says to switch a test off.
 const SKIPS: &[&str] = &[
-    ".skip(",
-    ".todo(",
+    "it.skip(",
+    "test.skip(",
+    "describe.skip(",
+    "pytest.skip(",
+    "it.todo(",
+    "test.todo(",
     "xit(",
     "xdescribe(",
     "#[ignore",
     "@pytest.mark.skip",
     "t.Skip(",
 ];
+
+/// True when `line` holds `skip` as a word of its own, so `exit(` is not `xit(`.
+fn skips(line: &str) -> bool {
+    let part = |c: char| c.is_alphanumeric() || c == '_';
+
+    SKIPS.iter().any(|skip| {
+        line.match_indices(skip).any(|(at, _)| {
+            !skip.starts_with(part) || !line.get(..at).is_some_and(|head| head.ends_with(part))
+        })
+    })
+}
 
 fn on(settings: &Settings, rule: &str) -> bool {
     !settings.matters_off.iter().any(|off| off == rule)
@@ -60,8 +75,11 @@ pub(crate) struct FileRules(Vec<Hit>);
 
 impl FileRules {
     pub(crate) fn of(file: &AnalyzedFile, settings: &Settings) -> Self {
-        let listed: Vec<&str> = settings.matters_paths.iter().map(String::as_str).collect();
-        let listed = Paths::new(&listed);
+        let listed: Vec<Paths> = settings
+            .matters_paths
+            .iter()
+            .map(|glob| Paths::new(&[glob]))
+            .collect();
         let contract: Vec<&str> = CONTRACT
             .iter()
             .copied()
@@ -81,7 +99,7 @@ impl FileRules {
             ),
             (
                 Hit::Listed,
-                on(settings, "paths") && any(&|path| listed.is_match(path)),
+                on(settings, "paths") && any(&|path| listed.iter().any(|glob| glob.is_match(path))),
             ),
         ];
 
@@ -93,9 +111,9 @@ impl FileRules {
     }
 
     pub(crate) fn block(&self, change: &Change) -> Option<Judged> {
-        let skips = |line: &String| SKIPS.iter().any(|skip| line.contains(skip));
-        let weakened =
-            || change.removed.len() > change.added.len() || change.added.iter().any(skips);
+        let weakened = || {
+            change.removed.len() > change.added.len() || change.added.iter().any(|line| skips(line))
+        };
 
         self.0.iter().find_map(|hit| match hit {
             Hit::Instructions => Some(judged("instructions", "agent instruction file")),
@@ -143,6 +161,7 @@ pub(crate) fn blocks_of(hunk: &Hunk) -> Vec<Lines> {
 pub(crate) fn item_rule(
     lines: &Lines,
     changes: &[ItemChange],
+    sides: [&str; 2],
     settings: &Settings,
 ) -> Option<Judged> {
     let added = on(settings, "new-item")
@@ -159,7 +178,11 @@ pub(crate) fn item_rule(
 
     added.or_else(|| {
         let item = on(settings, "signature")
-            .then(|| changes.iter().find_map(|change| resigned(lines, change)))
+            .then(|| {
+                changes
+                    .iter()
+                    .find_map(|change| resigned(lines, change, sides))
+            })
             .flatten()?;
 
         Some(judged(
@@ -170,23 +193,39 @@ pub(crate) fn item_rule(
 }
 
 /// The item whose signature `change` edited, when the block at `lines` is part of that signature.
-fn resigned<'a>(lines: &Lines, change: &'a ItemChange) -> Option<&'a Item> {
+fn resigned<'a>(lines: &Lines, change: &'a ItemChange, sides: [&str; 2]) -> Option<&'a Item> {
     if change.edit != Some(Edit::Signature) {
         return None;
     }
 
-    [(&change.old, &lines.old), (&change.new, &lines.new)]
-        .into_iter()
-        .find_map(|(side, changed)| {
-            let item = &side.as_ref()?.item;
-            let end = item.body.unwrap_or_else(|| *item.lines.end());
-            let header = *item.lines.start()..=end;
+    let [old, new] = sides;
 
-            changed
-                .iter()
-                .any(|line| header.contains(line))
-                .then_some(item)
-        })
+    [
+        (&change.old, &lines.old, old),
+        (&change.new, &lines.new, new),
+    ]
+    .into_iter()
+    .find_map(|(side, changed, path)| {
+        let Located { item, .. } = side.as_ref().filter(|side| side.path == path)?;
+        // A Python body opens on its first statement, which is not part of the signature.
+        let indented = path.ends_with(".py");
+        let end = item.body.map_or_else(
+            || *item.lines.end(),
+            |body| {
+                if indented && body > item.header {
+                    body.saturating_sub(1)
+                } else {
+                    body
+                }
+            },
+        );
+        let header = *item.lines.start()..=end;
+
+        changed
+            .iter()
+            .any(|line| header.contains(line))
+            .then_some(item)
+    })
 }
 
 const fn noun(kind: Kind) -> &'static str {
@@ -239,6 +278,7 @@ mod tests {
         Some("tests-weakened")
     )]
     #[case::an_edited_test_line("tests/a.rs", EDIT, None)]
+    #[case::a_test_that_calls_exit("tests/a.rs", "@@ -1 +1 @@\n-a\n+exit(1)\n", None)]
     #[case::a_listed_path("src/auth/a.rs", EDIT, Some("paths"))]
     #[case::any_other_change("src/a.rs", EDIT, None)]
     fn a_path_rule_marks_the_block(
@@ -247,7 +287,7 @@ mod tests {
         #[case] want: Option<&str>,
     ) {
         let settings = Settings {
-            matters_paths: vec!["src/auth/**".to_owned()],
+            matters_paths: vec!["[".to_owned(), "src/auth/**".to_owned()],
             ..Settings::defaults()
         };
 
@@ -255,6 +295,40 @@ mod tests {
             rules_of(&diff_of(path, hunk), &settings),
             vec![want.map(str::to_owned)]
         );
+    }
+
+    #[rstest]
+    #[case::the_signature_of_this_file("a.py", 1, true)]
+    #[case::the_first_line_of_a_python_body("a.py", 2, false)]
+    #[case::a_line_of_the_file_it_moved_from("b.py", 1, false)]
+    fn only_a_line_of_this_signature_is_resigned(
+        #[case] old: &str,
+        #[case] line: usize,
+        #[case] want: bool,
+    ) {
+        let change = ItemChange {
+            status: Status::Changed,
+            edit: Some(Edit::Signature),
+            old: Some(Located {
+                path: old.to_owned(),
+                item: Item {
+                    kind: Kind::Function,
+                    name: "f".to_owned(),
+                    container: String::new(),
+                    lines: 1..=3,
+                    header: 1,
+                    body: Some(2),
+                },
+            }),
+            new: None,
+            guess: false,
+        };
+        let lines = Lines {
+            old: vec![line],
+            new: Vec::new(),
+        };
+
+        assert_eq!(resigned(&lines, &change, ["a.py", "a.py"]).is_some(), want);
     }
 
     #[test]
