@@ -24,6 +24,12 @@ In the More menu, **Wake the workspace** sends a watched pull request's workspac
 
 To review someone else's pull request, run `/mob-review` with its URL or number.
 
+## Findings are decided before shipping
+
+Every review finding ends actioned, with a note of how it was fixed, or dismissed with a reason. From the next major release (`OVERBRIDGE_NEXT=1` turns it on now), `overbridge gh pr create`, `ready` and `merge` refuse a branch with an undecided finding and list each one. See the [upgrade guide](@/migrations/findings-decided.md).
+
+{{<demo name="cli-findings-decided" />}}
+
 ## Next
 
 [Clean up and drive day to day](@/docs/guides/daily.md).

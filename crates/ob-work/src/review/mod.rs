@@ -348,6 +348,7 @@ fn record_choices(
                 found.severity.name(),
                 &found.file,
                 found.line,
+                &found.summary,
             );
 
             (id, found.keep)

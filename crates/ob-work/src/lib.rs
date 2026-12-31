@@ -84,6 +84,7 @@ pub use artifacts::{Wanted as ArtifactsWanted, artifact_folders, artifact_roots,
 pub use ci::failed_log;
 pub use decorators_list::decorate_list;
 pub use item::{ItemFacts, ItemNames, NameFault, TrackerWrite, branch_stamp, sync_tracker};
+pub use ob_findings::{Undecided, undecided};
 pub use pr_thread::proposed::{QuotedThread, post_reply, reply_quote};
 pub use skills::run as skills_lint;
 pub use ticket_decor::{decorate_tickets, worklist_decor};

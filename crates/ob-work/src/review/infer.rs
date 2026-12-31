@@ -83,26 +83,48 @@ pub(super) fn previous_panel<'a>(
     best.map(|(_, record)| record)
 }
 
-fn findings(panel: &Value) -> impl Iterator<Item = &Value> {
+fn reported(panel: &Value) -> impl Iterator<Item = (&str, &Value)> {
     panel
         .get("reviewers")
         .and_then(Value::as_array)
         .into_iter()
         .flatten()
         .flat_map(|tally| {
+            let name = text(tally, "name").unwrap_or_default();
+
             tally
                 .get("findings")
                 .and_then(Value::as_array)
                 .into_iter()
                 .flatten()
+                .map(move |one| (name, one))
         })
 }
 
-/// The ids of the findings a panel reports as still open.
-pub(super) fn open_ids(panel: &Value) -> BTreeSet<&str> {
-    findings(panel)
-        .filter(|one| text(one, "outcome") == Some("open"))
-        .filter_map(|one| text(one, "id"))
+fn findings(panel: &Value) -> impl Iterator<Item = &Value> {
+    reported(panel).map(|(_, one)| one)
+}
+
+/// The reviewer, severity, file and line of a finding.
+fn spot<'a>(
+    (name, one): (&'a str, &'a Value),
+) -> (&'a str, Option<&'a str>, Option<&'a str>, Option<i64>) {
+    let line = one.get("line").and_then(Value::as_i64);
+
+    (name, text(one, "severity"), text(one, "file"), line)
+}
+
+/// The ids of `earlier`'s findings whose spot `current` still reports as open. The spot, not the id, so that a
+/// finding the reviewer words differently this time is not taken as fixed.
+pub(super) fn still_open<'a>(earlier: &'a Value, current: &Value) -> BTreeSet<&'a str> {
+    let open: BTreeSet<_> = reported(current)
+        .filter(|(_, one)| text(one, "outcome") == Some("open"))
+        .map(spot)
+        .collect();
+
+    reported(earlier)
+        .filter(|found| open.contains(&spot(*found)))
+        .filter_map(|(_, one)| text(one, "id"))
         .collect()
 }
 
