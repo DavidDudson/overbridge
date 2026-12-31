@@ -1,0 +1,7 @@
+description = "In a terminal under the next major release, overbridge review post and approve are refused and point to the Reviews screen."
+width = 1280
+height = 720
+video = "cli-review-retired-21391d02.mp4"
+video_sha256 = "21391d027e95c9c07543e06a8172859a7ffc366af64140a8108e864d7a657990"
+poster = "cli-review-retired-af735a65.png"
+poster_sha256 = "af735a655fec769fc387aaab39111de86a5e3c8a31ec30ea1b675a19c18717a4"
