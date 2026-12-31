@@ -149,8 +149,8 @@ fn icebox_mark(
                 .as_u64()
         })
         .max()?;
-    let quiet = top.get("prActiveAt").and_then(Value::as_f64);
-    if quiet.is_some_and(|at| {
+    let pr_active_at = top.get("prActiveAt").and_then(Value::as_f64);
+    if pr_active_at.is_some_and(|at| {
         now_ms - at
             <= ob_time::span::days_ms(f64::from(u32::try_from(after_days).unwrap_or(u32::MAX)))
     }) {

@@ -587,7 +587,7 @@ fn decor_of(input: &Input, ws: &str) -> Option<RowDecor> {
 
 const DAY_MS: u64 = 86_400_000;
 
-/// Whole days a draft-only workspace has been idle past its `icebox.idle-days`; a hint, nothing acts on it.
+/// Whole days a draft-only workspace has been idle, once past `icebox.idle-days`; a hint, nothing acts on it.
 fn idle_days(input: &Input, ws: &str, work: &WorkspaceIn, mark: IceboxMark) -> Option<u64> {
     let top = input.tops.get(ws).filter(|top| top.draft_only)?;
     let agent = input.agents.get(ws);

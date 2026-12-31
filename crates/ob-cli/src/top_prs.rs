@@ -88,6 +88,7 @@ pub(crate) struct Gathered {
     pub active_at: Option<i64>,
     pub merged_heads: Vec<(String, String)>,
     pub stack_unmerged: usize,
+    pub stack_ready: bool,
     pub unread: usize,
     /** Each claimed PR's view as the buttons see it: the reply, plus its thread counts. */
     pub views: Vec<(String, Option<Value>)>,
@@ -931,13 +932,37 @@ fn count_peers(
     }
 
     for number in peers.iter().filter_map(|(_, pr)| *pr) {
-        let merged = views
-            .of(number)
-            .is_some_and(|row| text(&row, "state") == Some("MERGED"));
+        count_layer(gathered, views.of(number).as_ref());
+    }
+}
 
-        if !merged {
-            gathered.stack_unmerged = gathered.stack_unmerged.saturating_add(1);
-        }
+/// A stack layer with its own PR: a ready one means the workspace is not draft-only.
+fn count_layer(gathered: &mut Gathered, view: Option<&Value>) {
+    let state = view.and_then(|row| text(row, "state"));
+
+    if state != Some("MERGED") {
+        gathered.stack_unmerged = gathered.stack_unmerged.saturating_add(1);
+    }
+
+    if state == Some("OPEN") && !is_draft(view) {
+        gathered.stack_ready = true;
+    }
+
+    note_activity(gathered, view);
+}
+
+fn is_draft(view: Option<&Value>) -> bool {
+    view.and_then(|row| row.get("isDraft"))
+        .and_then(Value::as_bool)
+        == Some(true)
+}
+
+fn note_activity(gathered: &mut Gathered, view: Option<&Value>) {
+    if let Some(updated) = view
+        .and_then(|row| text(row, "updatedAt"))
+        .and_then(date_ms)
+    {
+        gathered.active_at = Some(gathered.active_at.map_or(updated, |at| at.max(updated)));
     }
 }
 
@@ -947,23 +972,14 @@ fn count_pr(gathered: &mut Gathered, claim: &Claim, view: Option<&Value>) {
     if state == Some("OPEN") {
         gathered.open = gathered.open.saturating_add(1);
 
-        if view
-            .and_then(|row| row.get("isDraft"))
-            .and_then(Value::as_bool)
-            == Some(true)
-        {
+        if is_draft(view) {
             gathered.draft = gathered.draft.saturating_add(1);
         }
     } else if state == Some("MERGED") {
         gathered.merged = gathered.merged.saturating_add(1);
     }
 
-    if let Some(updated) = view
-        .and_then(|row| text(row, "updatedAt"))
-        .and_then(date_ms)
-    {
-        gathered.active_at = Some(gathered.active_at.map_or(updated, |at| at.max(updated)));
-    }
+    note_activity(gathered, view);
     let head = view
         .filter(|_| {
             claim
@@ -1156,6 +1172,25 @@ mod tests {
         fn now(&self) -> i64 {
             0
         }
+    }
+
+    #[rstest]
+    #[case::merged(json!({"state": "MERGED", "isDraft": false}), 0, false)]
+    #[case::draft(json!({"state": "OPEN", "isDraft": true}), 1, false)]
+    #[case::ready(json!({"state": "OPEN", "isDraft": false}), 1, true)]
+    fn a_stack_layer_counts_as_ready_only_while_open_and_out_of_draft(
+        #[case] view: Value,
+        #[case] unmerged: usize,
+        #[case] ready: bool,
+    ) {
+        let mut gathered = Gathered::default();
+
+        count_layer(&mut gathered, Some(&view));
+
+        assert_eq!(
+            (gathered.stack_unmerged, gathered.stack_ready),
+            (unmerged, ready)
+        );
     }
 
     #[rstest]
