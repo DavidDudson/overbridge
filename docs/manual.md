@@ -1267,6 +1267,7 @@ Flags: `--ws`, `--hours`, `--tool bash|repl|poll|all`, `--slower-than`, `--large
 | `patterns`, `output`, `retries`, `repl`, `chains`, `failures`, `scripts` | how agents used tools |
 | `usage`, `machine`, `jobs`, `hooks`, `gh`, `lsp`, `context` | resource, server and context cost |
 | `denials`, `errors`, `reviews`, `asks`, `gates` | refused calls, internal errors, reviews, questions asked, gates |
+| `recommended` | how often an answered question took the option marked "(Recommended)", by skill and header |
 
 - **Blocked** is a permission prompt or question; **idle** is a finished turn awaiting you; over 30 minutes is **away**.
 - **CI cost** is estimated at GitHub's list price: each job rounds up to a whole minute, standard runners have built-in rates, and root `runner-rates` (`{<label>: {usd-per-minute, vcpus, public-vcpus}}`) replaces or adds them. An unknown or larger-runner label is not priced; self-hosted is 0. Public repos pay nothing for standard runners.

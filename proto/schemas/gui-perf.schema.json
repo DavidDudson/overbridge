@@ -1080,6 +1080,75 @@
       },
       "type": "object"
     },
+    "PerfPick": {
+      "description": "One row of [`PerfPicks`]: `noted` is part of `recommended`; `unmarked` and `multi` are outside `rate`.",
+      "properties": {
+        "custom": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "multi": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "noted": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "other": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "rate": {
+          "description": "Whole percent; none when nothing counts.",
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "recommended": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "skill": {
+          "type": "string"
+        },
+        "unmarked": {
+          "format": "int64",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "skill",
+        "recommended",
+        "noted",
+        "other",
+        "custom",
+        "unmarked",
+        "multi"
+      ],
+      "type": "object"
+    },
+    "PerfPicks": {
+      "description": "The answered questions of the window by what was picked, over every skill and per skill.",
+      "properties": {
+        "skills": {
+          "items": {
+            "$ref": "#/$defs/PerfPick"
+          },
+          "type": "array"
+        },
+        "total": {
+          "$ref": "#/$defs/PerfPick"
+        }
+      },
+      "required": [
+        "total",
+        "skills"
+      ],
+      "type": "object"
+    },
     "PerfPr": {
       "description": "One pull request of the window.",
       "properties": {
@@ -2455,6 +2524,17 @@
           "type": "null"
         }
       ]
+    },
+    "picks": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/PerfPicks"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "How often the recommended option was picked in the window; absent when nothing was answered."
     },
     "problem": {
       "type": [

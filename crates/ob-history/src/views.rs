@@ -22,8 +22,8 @@ use crate::report::{
 };
 use crate::store::{Files, Logs};
 use crate::{
-    asks, blocked, cache, context_view, faults, flaky, jobs, pr_view, queue, review_report, spend,
-    usage_view, work_type,
+    asks, blocked, cache, context_view, faults, flaky, jobs, pr_view, queue, recommended,
+    review_report, spend, usage_view, work_type,
 };
 use crate::{
     capacity, loops, perf, pressure, prs, reclaims, repos, reviews, series, stages, store, summary,
@@ -32,18 +32,68 @@ use crate::{
 pub use crate::error::USAGE;
 
 /// Every accepted `--by`.
-const VIEWS: [&str; 32] = [
-    "repo", "commands", "total", "type", "prs", "skills", "queue", "usage", "machine", "denials",
-    "errors", "reviews", "calls", "cache", "blocked", "hooks", "lsp", "jobs", "gh", "context",
-    "patterns", "output", "retries", "repl", "chains", "failures", "scripts", "gates", "asks",
-    "capacity", "flaky", "",
+const VIEWS: [&str; 33] = [
+    "repo",
+    "commands",
+    "total",
+    "type",
+    "prs",
+    "skills",
+    "queue",
+    "usage",
+    "machine",
+    "denials",
+    "errors",
+    "reviews",
+    "calls",
+    "cache",
+    "blocked",
+    "hooks",
+    "lsp",
+    "jobs",
+    "gh",
+    "context",
+    "patterns",
+    "output",
+    "retries",
+    "repl",
+    "chains",
+    "failures",
+    "scripts",
+    "gates",
+    "asks",
+    "recommended",
+    "capacity",
+    "flaky",
+    "",
 ];
 
 /// The views folded here (`hooks` and `lsp` have their own modules).
-const PORTED: [&str; 23] = [
-    "repo", "commands", "total", "type", "hooks", "lsp", "calls", "cache", "blocked", "context",
-    "jobs", "queue", "denials", "errors", "skills", "prs", "reviews", "usage", "machine", "asks",
-    "gh", "capacity", "flaky",
+const PORTED: [&str; 24] = [
+    "repo",
+    "commands",
+    "total",
+    "type",
+    "hooks",
+    "lsp",
+    "calls",
+    "cache",
+    "blocked",
+    "context",
+    "jobs",
+    "queue",
+    "denials",
+    "errors",
+    "skills",
+    "prs",
+    "reviews",
+    "usage",
+    "machine",
+    "asks",
+    "gh",
+    "capacity",
+    "flaky",
+    "recommended",
 ];
 
 /// The usage gap when no deps file says otherwise.
@@ -378,6 +428,20 @@ fn by_asks(opts: &Options, env: &Env<'_>, since: f64) -> Printed {
         out.out.push_str("no asks recorded\n");
     } else {
         lines(&mut out.out, &asks::lines(&found, env.now));
+    }
+    out
+}
+
+/// `--by recommended`: how often the recommended option was picked.
+fn by_recommended(opts: &Options, env: &Env<'_>, since: f64) -> Printed {
+    let report = recommended::read(env.meta, env.logs, opts.ws.as_deref(), since);
+    let mut out = Printed::default();
+    if opts.json {
+        out.out = format!("{}\n", pretty(&recommended::to_json(&report)));
+    } else if report == recommended::Report::default() {
+        out.out.push_str("no answered asks\n");
+    } else {
+        lines(&mut out.out, &recommended::lines(&report));
     }
     out
 }
@@ -870,6 +934,9 @@ pub fn run(opts: &Options, point: &Plan, env: &Env<'_>) -> Result<Ran, HistoryEr
     }
     if by == Some("asks") {
         return Ok(Ran::Printed(by_asks(opts, env, since)));
+    }
+    if by == Some("recommended") {
+        return Ok(Ran::Printed(by_recommended(opts, env, since)));
     }
     if by == Some("errors") {
         return Ok(Ran::Printed(by_errors(opts, env, since)));

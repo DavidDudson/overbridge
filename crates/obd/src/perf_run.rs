@@ -12,7 +12,9 @@ use std::sync::{Mutex, OnceLock, PoisonError};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use ob_cache::{Cache, CacheError, GetOptions, Got, Options, Served};
-use ob_proto::gui::perf::PerfControl;
+use ob_history::recommended::Tally;
+use ob_history::store::{Files, Logs};
+use ob_proto::gui::perf::{PerfControl, PerfPick, PerfPicks};
 use serde_json::{Map, Value, json};
 
 use crate::analytics_run::AnalyticsHandle;
@@ -127,6 +129,27 @@ impl PerfHandle {
         )
     }
 
+    /// How the questions of the last `secs`, or of all time, were answered; none when none was.
+    pub(crate) fn picks(&self, secs: Option<i64>) -> Option<PerfPicks> {
+        let since = secs.map_or(0, |secs| now_ms().saturating_sub(secs.saturating_mul(1000)));
+        let files = Files(self.meta());
+        let logs: &dyn Logs = match self.inner.analytics.get().filter(|found| found.caught_up()) {
+            Some(analytics) => analytics,
+            None => &files,
+        };
+        let report =
+            ob_history::recommended::read(self.meta(), logs, None, ob_history::num::to_f64(since));
+
+        (!report.skills.is_empty()).then(|| PerfPicks {
+            total: pick("All skills", report.total),
+            skills: report
+                .skills
+                .into_iter()
+                .map(|(skill, tally)| pick(&skill, tally))
+                .collect(),
+        })
+    }
+
     pub(crate) fn views(&self) -> &PerfViews {
         &self.inner.views
     }
@@ -147,6 +170,21 @@ impl PerfHandle {
         };
 
         self.inner.cache.get("perf", fetch, opts).await
+    }
+}
+
+fn pick(skill: &str, tally: Tally) -> PerfPick {
+    let count = |value: u64| i64::try_from(value).unwrap_or(i64::MAX);
+
+    PerfPick {
+        skill: skill.to_owned(),
+        recommended: count(tally.recommended),
+        noted: count(tally.noted),
+        other: count(tally.other),
+        custom: count(tally.custom),
+        unmarked: count(tally.unmarked),
+        multi: count(tally.multi),
+        rate: tally.rate().map(count),
     }
 }
 

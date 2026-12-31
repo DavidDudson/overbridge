@@ -143,6 +143,8 @@
   "Perf": ["commands", "dashboard", "denials", "errors", "repos", "usage", "window", "workspaces"],
   "PerfCall": ["at", "failed", "id", "large", "retried", "slow", "tool", "ws"],
   "PerfControl": ["count", "id", "lastMs", "screen"],
+  "PerfPick": ["custom", "multi", "noted", "other", "recommended", "skill", "unmarked"],
+  "PerfPicks": ["skills", "total"],
   "PerfCheckGroup": ["count", "failed", "meanMs", "ms", "name", "queuedMs"],
   "PerfChip": [],
   "PerfCommand": ["count", "failed", "fulls", "kind", "label", "maxMs", "ms", "queuedMs", "source"],

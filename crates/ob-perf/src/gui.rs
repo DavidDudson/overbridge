@@ -4,10 +4,10 @@ use ob_proto::gui::Figure;
 use ob_proto::gui::perf::{
     MAX_ROWS, Perf, PerfCall, PerfCheckGroup, PerfCommand, PerfCompaction, PerfControl, PerfCost,
     PerfCycle, PerfDashboard, PerfDenial, PerfError, PerfErrorOp, PerfHour, PerfHuman, PerfIdle,
-    PerfLimit, PerfLimits, PerfMachine, PerfMarks, PerfPr, PerfPressure, PerfProc, PerfProcGroup,
-    PerfReclaim, PerfRepo, PerfRepoGroup, PerfSkill, PerfStage, PerfStat, PerfSubagent,
-    PerfSubagents, PerfSummary, PerfTally, PerfThreshold, PerfTokens, PerfUsage, PerfWaits,
-    PerfWorkspace, ProcKind, Procs,
+    PerfLimit, PerfLimits, PerfMachine, PerfMarks, PerfPicks, PerfPr, PerfPressure, PerfProc,
+    PerfProcGroup, PerfReclaim, PerfRepo, PerfRepoGroup, PerfSkill, PerfStage, PerfStat,
+    PerfSubagent, PerfSubagents, PerfSummary, PerfTally, PerfThreshold, PerfTokens, PerfUsage,
+    PerfWaits, PerfWorkspace, ProcKind, Procs,
 };
 use serde::Deserialize;
 
@@ -49,6 +49,8 @@ pub struct Input {
     pub thresholds: Vec<PerfThreshold>,
     #[serde(default)]
     pub controls: Option<Vec<PerfControl>>,
+    #[serde(default)]
+    pub picks: Option<PerfPicks>,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -588,6 +590,7 @@ fn error(found: &ErrorRow, now: i64) -> PerfError {
 pub fn perf(input: Input) -> Perf {
     Perf {
         controls: input.controls,
+        picks: input.picks,
         ..perf_of(
             &input.window,
             &input.views,
@@ -638,6 +641,7 @@ pub fn perf_of(
         calls: data.calls.iter().map(call).collect(),
         controls: None,
         controls_at: None,
+        picks: None,
         window: window.to_owned(),
     }
 }

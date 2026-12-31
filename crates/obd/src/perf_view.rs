@@ -197,6 +197,7 @@ async fn window_reply(handle: &PerfHandle, events: &Events, window: &'static str
         model(&Perf {
             controls: found.controls(window_secs(window)),
             controls_at: Some(crate::perf_run::now_ms()),
+            picks: found.picks(window_secs(window)),
             ..perf_of(window, &views, problem, &thresholds)
         })
     })
