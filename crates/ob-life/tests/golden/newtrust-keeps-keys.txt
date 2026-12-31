@@ -720,7 +720,7 @@ access to other workspaces and direct branch switching. Do not work around it.
 - One workspace per work item. For a different item, do not switch this one. Run
   `overbridge start <repo> <id>`, which opens the item's own workspace and tab.
 - Stacked PRs (`gh stack`): a claim covers every layer of its stack. `gh stack init/add/up/down/top/bottom`,
-  `push`, `submit`, `rebase` and `sync` work as normal. Pull an existing stack with `overbridge checkout <repo> #<pr>`
+  `push`, `rebase` and `sync` work as normal; submit with `overbridge gh stack submit`, never `gh stack submit`. Pull an existing stack with `overbridge checkout <repo> #<pr>`
   (never `gh stack checkout` or `gh stack trunk`). Run `overbridge pr <repo>` after moving between layers or submitting.
 - Run lint, typecheck, test and build commands through `overbridge check <repo> -- <cmd>`, which queues them across all workspaces.
   It kills a run over its time limit (exit 124) or stalled (exit 137): split it into smaller checks. If it cannot start within a short wait, it keeps its place in the queue, exits 75 and delivers its result to this session when it ends.

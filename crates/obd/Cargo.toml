@@ -20,6 +20,9 @@ path = "src/main.rs"
 [dependencies]
 ob-detect = { path = "../ob-detect" }
 ob-provider-rust = { path = "../ob-provider-rust" }
+ob-provider-rust-syntax = { path = "../ob-provider-rust-syntax" }
+ob-provider-typescript-syntax = { path = "../ob-provider-typescript-syntax" }
+ob-syntax = { path = "../ob-syntax" }
 ob-provider-typescript = { path = "../ob-provider-typescript" }
 ob-provider-nx = { path = "../ob-provider-nx" }
 ob-provider-js-package-managers = { path = "../ob-provider-js-package-managers" }

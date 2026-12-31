@@ -380,6 +380,12 @@ impl SettingsPane {
         self.read.model().is_some()
     }
 
+    /// The settings as last read, without the edits.
+    #[must_use]
+    pub const fn model(&self) -> Option<&ConfigSettings> {
+        self.read.model()
+    }
+
     /// The `config.yml` the lines are in.
     #[must_use]
     pub fn file(&self) -> &str {
@@ -733,6 +739,7 @@ impl SettingsPane {
                     let bound = match setting.control {
                         Control::Number { at_most, .. } => at_most,
                         Control::Toggle
+                        | Control::ByRole
                         | Control::Segmented(_)
                         | Control::Choice(_)
                         | Control::Radio(_)
@@ -855,6 +862,7 @@ impl SettingsPane {
                         Control::Hook { command } => Some(self.hook_command(command, setting.key)),
                         Control::Number { .. }
                         | Control::Toggle
+                        | Control::ByRole
                         | Control::Segmented(_)
                         | Control::Choice(_)
                         | Control::Radio(_)

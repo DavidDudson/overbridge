@@ -113,6 +113,7 @@ pub(crate) fn own_gh(args: &[String]) -> Option<&[String]> {
             {
                 Some(rest)
             }
+            [stack, verb, ..] if stack == "stack" && verb == "submit" => Some(rest),
             _ => None,
         },
         _ => None,
