@@ -14,7 +14,6 @@ ob-ids = { path = "../ob-ids" }
 serde_json.workspace = true
 
 [dev-dependencies]
-pretty_assertions.workspace = true
 rstest.workspace = true
 
 [lints]

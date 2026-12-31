@@ -675,8 +675,7 @@ pub(crate) fn build(
         facts,
         inputs,
     };
-    let number = provider
-        .is_github()
+    let number = (provider.is_github() && ob_tickets::is_digits(id))
         .then(|| ob_tickets::github::issue_number(id))
         .flatten();
     let mut done: Vec<&'static str> = Vec::new();

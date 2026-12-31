@@ -12,7 +12,6 @@ publish.workspace = true
 [dependencies]
 ob-tickets = { path = "../ob-tickets" }
 ob-fs = { path = "../ob-fs" }
-ob-ids = { path = "../ob-ids" }
 ob-proto = { path = "../ob-proto" }
 ob-table = { path = "../ob-table" }
 ob-termtext = { path = "../ob-termtext" }

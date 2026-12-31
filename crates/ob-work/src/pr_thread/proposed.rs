@@ -22,17 +22,6 @@ enum Target<'id> {
     Ticket,
 }
 
-fn jira_key(id: &str) -> bool {
-    id.split_once('-').is_some_and(|(project, number)| {
-        project.starts_with(|ch: char| ch.is_ascii_uppercase())
-            && project
-                .chars()
-                .all(|ch| ch.is_ascii_uppercase() || ch.is_ascii_digit() || ch == '_')
-            && !number.is_empty()
-            && number.chars().all(|ch| ch.is_ascii_digit())
-    })
-}
-
 fn target_of(id: &str) -> Option<Target<'_>> {
     let named = |part: &str| {
         !part.is_empty()
@@ -51,7 +40,7 @@ fn target_of(id: &str) -> Option<Target<'_>> {
             .map(|number| Target::Issue { slug, number });
     }
 
-    if jira_key(id) {
+    if ob_tickets::jira::is_written_key(id) {
         return Some(Target::Ticket);
     }
 

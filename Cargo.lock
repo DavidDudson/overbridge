@@ -6876,7 +6876,6 @@ name = "ob-tickets"
 version = "0.1.0-dev"
 dependencies = [
  "ob-ids",
- "pretty_assertions",
  "rstest",
  "serde_json",
 ]
@@ -7044,6 +7043,7 @@ dependencies = [
  "ob-state",
  "ob-task",
  "ob-termtext",
+ "ob-tickets",
  "ob-time",
  "ob-turn",
  "ob-view",
@@ -7101,7 +7101,6 @@ version = "0.1.0-dev"
 dependencies = [
  "jiff 1.1.1",
  "ob-fs",
- "ob-ids",
  "ob-proto",
  "ob-table",
  "ob-termtext",

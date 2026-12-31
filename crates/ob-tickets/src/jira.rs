@@ -21,6 +21,19 @@ pub const fn view(key: &str) -> [&str; 4] {
     ["issue", "view", key, "--raw"]
 }
 
+// arch-allow(bare-primitive): reads raw id text
+/// Whether `id` is a key as a ticket's URL writes it: capitals only, and a one-letter project passes.
+#[must_use]
+pub fn is_written_key(id: &str) -> bool {
+    id.split_once('-').is_some_and(|(project, number)| {
+        project.starts_with(|ch: char| ch.is_ascii_uppercase())
+            && project
+                .chars()
+                .all(|ch| ch.is_ascii_uppercase() || ch.is_ascii_digit() || ch == '_')
+            && crate::is_digits(number)
+    })
+}
+
 /// What the raw view says of a ticket.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Ticket {

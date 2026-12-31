@@ -4,7 +4,7 @@ use serde_json::Value;
 
 use super::facts::issue_api_target;
 use super::write::said;
-use super::{Kind, Provider, Ran, Refusal, WorkItem};
+use super::{Kind, Provider, Ran, Refusal, WorkItem, view};
 
 /// How many items a GitHub body search lists at most.
 const SEARCH_LIMIT: &str = "5";
@@ -367,7 +367,7 @@ fn find_ticket(provider: &Provider<'_>, phrase: &str) -> Result<Option<WorkItem>
         let Some(key) = row.get("key").and_then(Value::as_str) else {
             continue;
         };
-        let viewed = provider.cli.run("jira", &["issue", "view", key, "--raw"]);
+        let viewed = provider.cli.run("jira", &view(key));
 
         // a failed read must stop the step: "not found" would file the gap again
         if !viewed.ok {
