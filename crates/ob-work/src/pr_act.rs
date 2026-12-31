@@ -21,7 +21,7 @@ use crate::{Exit, Io, Server};
 /// How long one `gh` call may run.
 pub(crate) const LIMIT: Duration = Duration::from_mins(15);
 const SETTINGS_TTL_MS: i64 = 60 * 60_000;
-const ACTIONS: [&str; 10] = [
+const ACTIONS: [&str; 11] = [
     "merge",
     "ready",
     "draft",
@@ -32,6 +32,7 @@ const ACTIONS: [&str; 10] = [
     "automerge",
     "ready-green",
     "arm",
+    "disarm",
 ];
 const USAGE: &str = "usage: overbridge prs act <merge|ready|draft|update|rerun|auto|no-auto> <owner/repo#n> [--head <sha>]";
 /// Most layers one stack walk follows.
@@ -277,22 +278,31 @@ impl Act<'_> {
     /// it back.
     fn held(&self, target: &Target<'_>) -> Option<String> {
         let root = self.findings_root.as_deref()?;
+        let (pr, branch) = match self.shipping(target, PR_FIELDS) {
+            Ok(read) => read,
+            Err(why) => return Some(format!("could not read it to check what blocks it: {why}")),
+        };
+
+        Self::findings(root, target, &branch).or_else(|| self.blocked(root, target.repo, &pr))
+    }
+
+    /// The PR's `gh pr view --json` of `fields` and its head branch, or why they were not read.
+    fn shipping(&self, target: &Target<'_>, fields: &str) -> Result<(Value, String), String> {
         let number = target.number.to_string();
-        let reply = self.pr(target, &["view", &number, "--json", PR_FIELDS]);
-        let read = serde_json::from_str::<Value>(&reply.stdout)
+        let reply = self.pr(target, &["view", &number, "--json", fields]);
+
+        serde_json::from_str::<Value>(&reply.stdout)
             .ok()
             .filter(|_| ok(&reply))
             .and_then(|pr| {
                 let branch = pr.get("headRefName")?.as_str()?.to_owned();
 
                 Some((pr, branch))
-            });
-        let Some((pr, branch)) = read else {
-            return Some(format!(
-                "could not read it to check what blocks it: {}",
-                failure(&reply)
-            ));
-        };
+            })
+            .ok_or_else(|| failure(&reply))
+    }
+
+    fn findings(root: &Path, target: &Target<'_>, branch: &str) -> Option<String> {
         // a finding names the repo as registered or as GitHub does
         let registered: Vec<String> = ob_config::registry(root)
             .into_iter()
@@ -307,14 +317,24 @@ impl Act<'_> {
         let meta = root.join(".overbridge");
 
         ob_findings::refusal(
-            &branch,
-            &ob_findings::undecided_anywhere(&meta, &names, &branch, Some(target.number)),
+            branch,
+            &ob_findings::undecided_anywhere(&meta, &names, branch, Some(target.number)),
         )
-        .or_else(|| self.blocked(root, target.repo, &pr))
     }
 
     /// Why the word of `gh` or origin on `pr` holds it back.
     fn blocked(&self, root: &Path, repo: &str, pr: &Value) -> Option<String> {
+        ship_block::blocked(&self.blockers(root, repo, pr, ship_block::pr_blockers))
+    }
+
+    /// `read` over this action's `gh`, `git` and clone.
+    fn blockers(
+        &self,
+        root: &Path,
+        repo: &str,
+        pr: &Value,
+        read: fn(Reads<'_>, Option<&ship_block::At>, &Value) -> Vec<String>,
+    ) -> Vec<String> {
         let gh = |args: &[&str]| {
             let words: Vec<String> = args.iter().map(|word| (*word).to_owned()).collect();
             let reply = self.gh.run(&words);
@@ -332,7 +352,37 @@ impl Act<'_> {
             repo,
         };
 
-        ship_block::blocked(&ship_block::pr_blockers(reads, at.as_ref(), pr))
+        read(reads, at.as_ref(), pr)
+    }
+
+    /// Turns auto-merge off on a PR something now blocks. Only a blocker that was read counts: a failed read
+    /// leaves auto-merge on, since nothing turns it on again.
+    fn disarm(&self, target: &Target<'_>) -> String {
+        let number = target.number;
+        let held = |why: &str| format!("PR #{number}: held: {why}");
+        let Some(root) = self.findings_root.as_deref() else {
+            return held(
+                "auto-merge is only checked when it is armed before the next major release",
+            );
+        };
+        let fields = format!("{PR_FIELDS},autoMergeRequest");
+        let (pr, branch) = match self.shipping(target, &fields) {
+            Ok(read) => read,
+            Err(why) => return held(&format!("could not read it: {why}")),
+        };
+        if !pr.get("autoMergeRequest").is_some_and(Value::is_object) {
+            return held("auto-merge is off");
+        }
+        let blockers: Vec<String> = Self::findings(root, target, &branch)
+            .into_iter()
+            .chain(self.blockers(root, target.repo, &pr, ship_block::found_blockers))
+            .collect();
+        if blockers.is_empty() {
+            return held("nothing read blocks it");
+        }
+        let said = self.auto(target, false);
+
+        format!("{said}, since {}", blockers.join("; "))
     }
 
     fn settings_key(target: &Target<'_>) -> String {
@@ -990,6 +1040,7 @@ fn act(env: &Env, gh: &dyn Gh, args: &[&str], now_ms: u64) -> Result<String, Act
             |head| run.rerun(&target, head),
         ),
         "auto" => run.auto(&target, true),
+        "disarm" => run.disarm(&target),
         _ => run.auto(&target, false),
     })
 }
@@ -1270,6 +1321,66 @@ mod tests {
             "PR #7: not shipped: conflicts with its base `main`; failing check(s) on the head: test. Fix this first; pushing a fix is allowed"
         );
         assert_eq!(script.calls.into_inner().len(), 2);
+    }
+
+    #[rstest::rstest]
+    #[case::blocked(
+        true,
+        r#""CONFLICTING""#,
+        r#"{"enabledAt":"x"}"#,
+        "PR #7: auto-merge off, since conflicts with its base `main`"
+    )]
+    #[case::unread_is_left_armed(
+        true,
+        r#""UNKNOWN""#,
+        r#"{"enabledAt":"x"}"#,
+        "PR #7: held: nothing read blocks it"
+    )]
+    #[case::not_armed(true, r#""CONFLICTING""#, "null", "PR #7: held: auto-merge is off")]
+    #[case::stable(
+        false,
+        r#""CONFLICTING""#,
+        r#"{"enabledAt":"x"}"#,
+        "PR #7: held: auto-merge is only checked when it is armed before the next major release"
+    )]
+    fn auto_merge_goes_off_only_for_a_blocker_that_was_read(
+        #[case] next_major: bool,
+        #[case] mergeable: &str,
+        #[case] armed: &str,
+        #[case] want: &str,
+    ) {
+        let root = tempfile::tempdir().unwrap();
+        let reply = |stdout: String| Reply {
+            code: 0,
+            stdout,
+            stderr: String::new(),
+        };
+        // the thread read fails: its reply names no list
+        let script = Script {
+            replies: vec![
+                reply(format!(
+                    r#"{{"headRefName":"feat","number":7,"state":"OPEN","mergeable":{mergeable},"baseRefName":"main","statusCheckRollup":[],"autoMergeRequest":{armed}}}"#
+                )),
+                reply("{}".to_owned()),
+                reply(String::new()),
+            ],
+            calls: RefCell::new(Vec::new()),
+        };
+        let run = Act {
+            gh: &script,
+            values: Values::new(&root.path().join(".overbridge")),
+            now_ms: 1,
+            findings_root: next_major.then(|| root.path().to_path_buf()),
+            tree: &GitTree,
+        };
+
+        let said = run.disarm(&Target {
+            repo: "o/r",
+            number: 7,
+            head: None,
+        });
+
+        assert_eq!(said, want);
     }
 
     #[rstest::rstest]

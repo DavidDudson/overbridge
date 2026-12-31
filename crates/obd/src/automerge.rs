@@ -92,6 +92,45 @@ fn ready(row: &Value) -> bool {
         .all(|key| !on(row, key))
 }
 
+/// An armed PR that shows a blocker auto-merge may merge past. `prs act disarm` re-reads it live.
+fn blocked(row: &Value) -> bool {
+    on(row, "autoMerge")
+        && !on(row, "merged")
+        && !on(row, "queued")
+        && (text(row, "ci") == "failure"
+            || text(row, "mergeState") == "DIRTY"
+            || text(row, "decision") == "CHANGES_REQUESTED"
+            || on(row, "humanThreads")
+            || on(row, "botThreads"))
+}
+
+/// Whether the PR's head branch has an undecided finding.
+fn has_findings(root: &Path, row: &Value) -> bool {
+    let slug = text(row, "repo");
+    let registered: Vec<String> = ob_config::registry(root)
+        .into_iter()
+        .filter(|(_, known)| known.eq_ignore_ascii_case(slug))
+        .map(|(name, _)| name)
+        .collect();
+    let names: Vec<&str> = registered
+        .iter()
+        .map(String::as_str)
+        .chain(slug.rsplit('/').next())
+        .collect();
+    let number = row.get("number").and_then(Value::as_u64);
+
+    !ob_findings::undecided_anywhere(&meta_dir(root), &names, text(row, "branch"), number)
+        .is_empty()
+}
+
+/// What the watch may do by itself.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct May {
+    pub merge: bool,
+    /// Turn auto-merge off on a blocked PR, from the next major release.
+    pub disarm: bool,
+}
+
 /// A draft whose checks passed. `prs act ready-green` does not re-read the checks.
 fn green_draft(row: &Value) -> bool {
     on(row, "draft")
@@ -212,16 +251,18 @@ pub(crate) fn candidates(
     state: &State,
     slugs: &Slugs,
     rows: &[Value],
-    automerge: bool,
+    may: May,
 ) -> Vec<Candidate> {
     let opted = ob_config::auto_merge_slugs(root);
 
     rows.iter()
         .filter(|row| !text(row, "head").is_empty())
         .filter_map(|row| {
-            let merges = automerge && ready(row);
+            let merges = may.merge && ready(row);
             let arms = !merges && armable(&opted, row);
-            if !merges && !arms && !green_draft(row) {
+            let armed = may.disarm && on(row, "autoMerge");
+            let disarms = armed && (blocked(row) || has_findings(root, row));
+            if !merges && !arms && !disarms && !green_draft(row) {
                 return None;
             }
             let owned = claimed(root, state, slugs, row);
@@ -229,12 +270,18 @@ pub(crate) fn candidates(
             if arms && owned.is_none() && set_aside(state, slugs, row) {
                 return None;
             }
+            // turning auto-merge off is safe on a set-aside PR too
+            let anyones = arms
+                || (disarms
+                    && (opted.contains(&text(row, "repo").to_ascii_lowercase())
+                        || set_aside(state, slugs, row)));
             let worktree = match owned {
                 Some(found) => found.worktree,
-                None if arms => None,
+                None if anyones => None,
                 None => return None,
             };
             let verb = match merges {
+                _ if disarms => "disarm",
                 true => "automerge",
                 false if arms => "arm",
                 false if opens_on_green(root, slugs, row) => "ready-green",
@@ -276,7 +323,10 @@ fn current(root: &Path, lists: &PrListStore) -> Vec<Candidate> {
         &state,
         &slugs,
         &lists.rows(PrListKind::Prs),
-        automerge,
+        May {
+            merge: automerge,
+            disarm: ob_proc::next_major(),
+        },
     )
 }
 
@@ -315,6 +365,7 @@ async fn merge(program: &OsStr, root: &Path, candidate: &Candidate) {
                 let pass = match candidate.verb {
                     "automerge" => "prs act automerge",
                     "arm" => "prs act arm",
+                    "disarm" => "prs act disarm",
                     _ => "prs act ready-green",
                 };
                 crate::meter::child(pass, started, &mut out.stderr);
@@ -353,6 +404,7 @@ fn record(root: &Path, candidate: &Candidate, merged: bool, said: &str) {
     let names = match candidate.verb {
         "automerge" => ("merge", "merge"),
         "arm" => ("merge", "auto-merge"),
+        "disarm" => ("merge", "auto-merge off"),
         _ => ("ready", "ready"),
     };
     let note = Note::new(names, outcome, why).target(&candidate.reference);
@@ -405,6 +457,13 @@ mod tests {
         .expect("state")
     }
 
+    fn merging(merge: bool) -> May {
+        May {
+            merge,
+            disarm: false,
+        }
+    }
+
     fn slugs() -> Slugs {
         Slugs::from([("app".to_owned(), Some("me/app".to_owned()))])
     }
@@ -436,7 +495,7 @@ mod tests {
             &state(),
             &slugs(),
             &[row(key, value)],
-            true,
+            merging(true),
         );
 
         assert_eq!(found.len(), want);
@@ -459,7 +518,7 @@ mod tests {
             &state,
             &slugs(),
             &[row("ci", json!("success"))],
-            true,
+            merging(true),
         );
 
         assert_eq!(
@@ -491,7 +550,7 @@ mod tests {
         draft["ci"] = json!(ci);
         draft["mergeState"] = json!("DRAFT");
 
-        let found = candidates(dir.path(), &state(), &slugs(), &[draft], false);
+        let found = candidates(dir.path(), &state(), &slugs(), &[draft], merging(false));
         let verbs: Vec<&str> = found.iter().map(|candidate| candidate.verb).collect();
 
         assert_eq!(verbs, want);
@@ -510,7 +569,7 @@ mod tests {
             &state,
             &slugs(),
             &[row("repo", json!(slug))],
-            true,
+            merging(true),
         );
 
         assert_eq!(found, Vec::new());
@@ -543,7 +602,40 @@ mod tests {
         open["mergeState"] = json!("BLOCKED");
         open[key] = value;
 
-        let found = candidates(dir.path(), &state, &slugs(), &[open], false);
+        let found = candidates(dir.path(), &state, &slugs(), &[open], merging(false));
+        let verbs: Vec<&str> = found.iter().map(|candidate| candidate.verb).collect();
+
+        assert_eq!(verbs, want);
+    }
+
+    #[rstest]
+    #[case::failing("ci", json!("failure"), true, &["disarm"])]
+    #[case::conflicting("mergeState", json!("DIRTY"), true, &["disarm"])]
+    #[case::changes_requested("decision", json!("CHANGES_REQUESTED"), true, &["disarm"])]
+    #[case::open_thread("humanThreads", json!(1), true, &["disarm"])]
+    #[case::pending("ci", json!("pending"), true, &[])]
+    #[case::queued("queued", json!(true), true, &[])]
+    #[case::unclaimed("branch", json!("feat/other"), true, &[])]
+    #[case::stable("ci", json!("failure"), false, &[])]
+    fn an_armed_pr_that_shows_a_blocker_is_disarmed(
+        #[case] key: &str,
+        #[case] value: Value,
+        #[case] disarm: bool,
+        #[case] want: &[&str],
+    ) {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let mut open = row("autoMerge", json!(true));
+        open["ci"] = json!("failure");
+        if key != "ci" && key != "branch" {
+            open["ci"] = json!("pending");
+        }
+        open[key] = value;
+        let may = May {
+            merge: true,
+            disarm,
+        };
+
+        let found = candidates(dir.path(), &state(), &slugs(), &[open], may);
         let verbs: Vec<&str> = found.iter().map(|candidate| candidate.verb).collect();
 
         assert_eq!(verbs, want);

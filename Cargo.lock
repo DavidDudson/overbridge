@@ -5603,14 +5603,12 @@ name = "ob-guard"
 version = "0.1.0-dev"
 dependencies = [
  "ob-config",
- "ob-findings",
  "ob-fs",
  "ob-gitrun",
  "ob-private",
  "ob-proc",
  "ob-proto",
  "ob-shellview",
- "ob-stacks",
  "ob-testkit",
  "pretty_assertions",
  "regress",
