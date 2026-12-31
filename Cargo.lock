@@ -5620,7 +5620,6 @@ dependencies = [
  "ob-units",
  "pretty_assertions",
  "rkyv",
- "rstest",
  "serde",
  "serde_json",
  "tempfile",

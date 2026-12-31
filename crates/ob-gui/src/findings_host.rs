@@ -266,7 +266,6 @@ mod tests {
     use ob_gui_api::{Key, Modifiers};
     use ob_gui_views::{FindingAt, ViewKey};
     use pretty_assertions::assert_eq;
-    use rstest::rstest;
     use serde_json::{Value, json};
 
     use super::{Effect, FindingsHost, Press, Then};
@@ -309,17 +308,22 @@ mod tests {
         )
     }
 
-    #[rstest]
-    #[case::a_move_shows_the_code(&["j"], Some(vec![shows(Then::Stay)]))]
-    #[case::enter_hands_the_diff_the_keys(&["j", "enter"], Some(vec![shows(Then::Diff)]))]
-    #[case::escape_leaves(&["escape"], Some(vec![Effect::Leave]))]
-    #[case::an_unknown_key_passes(&["x"], None)]
-    fn a_key_asks_the_shell(#[case] keys: &[&str], #[case] want: Option<Vec<Effect>>) {
-        let mut host = loaded();
+    #[test]
+    fn a_key_asks_the_shell() {
+        let cases: [(&[&str], Option<Vec<Effect>>); 4] = [
+            (&["j"], Some(vec![shows(Then::Stay)])),
+            (&["j", "enter"], Some(vec![shows(Then::Diff)])),
+            (&["escape"], Some(vec![Effect::Leave])),
+            (&["x"], None),
+        ];
 
-        let last = keys.iter().map(|name| pressed(&mut host, name)).last();
+        for (keys, want) in cases {
+            let mut host = loaded();
 
-        assert_eq!(last, Some(want));
+            let last = keys.iter().map(|name| pressed(&mut host, name)).last();
+
+            assert_eq!(last, Some(want), "{keys:?}");
+        }
     }
 
     #[test]
@@ -332,10 +336,10 @@ mod tests {
         assert!(matches!(effect, Some(Effect::Post { ws, .. }) if ws == WS));
     }
 
-    #[rstest]
-    #[case::read_workspace(WS, true)]
-    #[case::another("app-review-8", false)]
-    fn it_has_the_keys_only_over_the_rows_it_read(#[case] free: &str, #[case] want: bool) {
-        assert_eq!(loaded().focused(free), want);
+    #[test]
+    fn it_has_the_keys_only_over_the_rows_it_read() {
+        for (free, want) in [(WS, true), ("app-review-8", false)] {
+            assert_eq!(loaded().focused(free), want, "{free}");
+        }
     }
 }
