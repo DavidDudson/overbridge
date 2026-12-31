@@ -16,10 +16,10 @@ use ob_state::StepRecord;
 use ob_ws::{pre_commit_replacement, with_base};
 use serde_json::Value;
 
-use super::prepare::{Lookup, Plain, Run, Said, prepare};
+use super::prepare::{Lookup, Plain, Run, Said, no_pr, prepare};
 use super::record::{base_of, ship_facts};
 use crate::item::{Proc, Provider, Refusal, Settings};
-use crate::ship_block::{self, GitTree, PR_FIELDS, Reads};
+use crate::ship_block::{self, GitTree, PR_FIELDS, ReadError, Reads};
 
 /// How long one `git` or `gh` call may run.
 const LIMIT: Duration = Duration::from_secs(60);
@@ -109,6 +109,66 @@ pub(super) struct Real<'run> {
 }
 
 impl Real<'_> {
+    fn read_blockers(&self, branch: &str, base: &str) -> Vec<String> {
+        let gh = |args: &[&str]| {
+            let said = Run::gh(self, args);
+
+            if said.ok {
+                Ok(said.stdout)
+            } else {
+                Err(ReadError::Gh(said.why()))
+            }
+        };
+        let Some(slug) = ship_block::base_repo(&gh) else {
+            return vec!["could not tell which repo this ships to".to_owned()];
+        };
+        let at = ship_block::locate(&GitTree, &self.env.root, Some(self.dir), &slug);
+        let reads = Reads {
+            gh: &gh,
+            tree: &GitTree,
+            repo: &slug,
+        };
+        let pr = match gh(&["pr", "view", "--json", PR_FIELDS]) {
+            Ok(reply) => serde_json::from_str::<Value>(&reply)
+                .map(Some)
+                .map_err(|err| err.to_string()),
+            Err(why) if no_pr(&why.to_string()) => Ok(None),
+            Err(why) => Err(why.to_string()),
+        };
+        let open = pr
+            .as_ref()
+            .ok()
+            .and_then(Option::as_ref)
+            .filter(|found| found.get("state").and_then(Value::as_str) == Some("OPEN"));
+        let number = open.and_then(|found| found.get("number")?.as_u64());
+        let names: Vec<&str> = self
+            .repo
+            .as_deref()
+            .into_iter()
+            .chain(slug.rsplit('/').next())
+            .collect();
+        let findings = self.env.name.as_deref().map_or_else(Vec::new, |ws| {
+            ob_findings::undecided(&self.env.meta(), ws, &names, branch, number)
+        });
+        let heads = ob_git::Git::default()
+            .remote_url(self.dir)
+            .and_then(|url| url.parse::<GithubRepo>().ok())
+            .map(|repo| repo.to_string());
+        let blockers = match (open, &pr, at.as_ref(), heads.as_deref()) {
+            (Some(found), ..) => ship_block::pr_blockers(reads, at.as_ref(), found),
+            (None, Err(why), ..) => vec![format!("could not read the PR: {why}")],
+            (None, Ok(_), Some(at), Some(heads)) => {
+                ship_block::branch_blockers(reads, at, heads, branch, Some(base))
+            }
+            _ => vec!["could not tell where this ships from".to_owned()],
+        };
+
+        ob_findings::refusal(branch, &findings)
+            .into_iter()
+            .chain(blockers)
+            .collect()
+    }
+
     fn workspace(&self) -> Option<&Value> {
         self.state.get("workspaces")?.get(self.env.name.as_deref()?)
     }
@@ -279,64 +339,8 @@ impl Run for Real<'_> {
 }
 
 impl Lookup for Real<'_> {
-    fn blockers(&self, pr: &Value, branch: &str, base: &str) -> Option<Vec<String>> {
-        if !ob_proc::next_major() {
-            return None;
-        }
-        let gh = |args: &[&str]| {
-            let said = Run::gh(self, args);
-
-            if said.ok {
-                Ok(said.stdout)
-            } else {
-                Err(said.stderr.lines().next().unwrap_or("gh failed").to_owned())
-            }
-        };
-        let slug = ob_git::Git::default()
-            .remote_url(self.dir)
-            .and_then(|url| url.parse::<GithubRepo>().ok())
-            .map(|repo| repo.to_string());
-        let Some(slug) = slug else {
-            return Some(vec!["could not tell which repo this ships to".to_owned()]);
-        };
-        let number = pr.get("number").and_then(Value::as_u64);
-        let names: Vec<&str> = self
-            .repo
-            .as_deref()
-            .into_iter()
-            .chain(slug.rsplit('/').next())
-            .collect();
-        let found = self.env.name.as_deref().map_or_else(Vec::new, |ws| {
-            ob_findings::undecided(&self.env.meta(), ws, &names, branch, number)
-        });
-        let reads = Reads {
-            gh: &gh,
-            tree: &GitTree,
-            repo: &slug,
-        };
-        let of_pr = |number: u64| {
-            let number = number.to_string();
-
-            gh(&["pr", "view", &number, "--json", PR_FIELDS])
-                .and_then(|reply| {
-                    serde_json::from_str::<Value>(&reply).map_err(|err| err.to_string())
-                })
-                .map_or_else(
-                    |why| vec![format!("could not read the PR: {why}")],
-                    |found| ship_block::pr_blockers(reads, Some(self.dir), &found),
-                )
-        };
-        let blockers = number.map_or_else(
-            || ship_block::branch_blockers(reads, self.dir, branch, Some(base)),
-            of_pr,
-        );
-
-        Some(
-            ob_findings::refusal(branch, &found)
-                .into_iter()
-                .chain(blockers)
-                .collect(),
-        )
+    fn blockers(&self, branch: &str, base: &str) -> Option<Vec<String>> {
+        ob_proc::next_major().then(|| self.read_blockers(branch, base))
     }
 
     fn local_review(&self, repo: Option<&str>, permission: Option<&str>) -> bool {

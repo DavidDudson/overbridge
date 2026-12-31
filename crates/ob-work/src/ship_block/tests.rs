@@ -4,20 +4,24 @@ use std::process::Command;
 use rstest::rstest;
 use serde_json::{Value, json};
 
-use super::{GhRead, GitTree, Reads, Tree, branch_blockers, pr_blockers};
+use super::{At, GhRead, GitTree, ReadError, Reads, Tree, branch_blockers, pr_blockers};
 
 /// A tree that answers what it is told: `gh` and `git` are the process boundary.
 struct Said {
-    conflicts: Result<bool, String>,
-    tip: Result<Option<String>, String>,
+    conflicts: Result<bool, ReadError>,
+    tip: Result<Option<String>, ReadError>,
 }
 
 impl Tree for Said {
-    fn conflicts(&self, _: &Path, _: &str, _: &str) -> Result<bool, String> {
+    fn remote_of(&self, _: &Path, _: &str) -> Result<Option<String>, ReadError> {
+        Ok(None)
+    }
+
+    fn conflicts(&self, _: &Path, _: Option<&str>, _: &str, _: &str) -> Result<bool, ReadError> {
         self.conflicts.clone()
     }
 
-    fn remote_tip(&self, _: &Path, _: &str) -> Result<Option<String>, String> {
+    fn remote_tip(&self, _: &Path, _: &str, _: &str) -> Result<Option<String>, ReadError> {
         self.tip.clone()
     }
 }
@@ -26,6 +30,13 @@ const CLEAN: Said = Said {
     conflicts: Ok(false),
     tip: Ok(None),
 };
+
+fn at() -> At {
+    At {
+        dir: ".".into(),
+        remote: "origin".to_owned(),
+    }
+}
 
 fn reads<'a>(gh: &'a GhRead<'a>, tree: &'a Said) -> Reads<'a> {
     Reads {
@@ -70,18 +81,18 @@ fn threads(resolved: bool) -> String {
 fn a_pr_is_blocked_by_what_it_says(#[case] with: Value, #[case] want: &[&str]) {
     let gh = |_: &[&str]| Ok(threads(true));
 
-    let found = pr_blockers(reads(&gh, &CLEAN), Some(Path::new(".")), &pr(&with));
+    let found = pr_blockers(reads(&gh, &CLEAN), Some(&at()), &pr(&with));
 
     assert_eq!(found, want);
 }
 
 #[rstest]
 #[case::open_thread(Ok(threads(false)), Ok(false), true, "1 unresolved review thread(s)")]
-#[case::unread_threads(Err("down".to_owned()), Ok(false), true, "could not read its review threads: down")]
+#[case::unread_threads(Err(ReadError::Gh("down".to_owned())), Ok(false), true, "could not read its review threads: down")]
 #[case::retest(Ok(threads(true)), Ok(true), true, "conflicts with its base `main`")]
 #[case::fetch_failed(
     Ok(threads(true)),
-    Err("no origin".to_owned()),
+    Err(ReadError::Git("no origin".to_owned())),
     true,
     "could not read its merge with its base: no origin"
 )]
@@ -92,8 +103,8 @@ fn a_pr_is_blocked_by_what_it_says(#[case] with: Value, #[case] want: &[&str]) {
     "could not read its merge with its base: there is no clone of the repo to re-test the merge in"
 )]
 fn a_pr_is_blocked_by_what_is_read_beside_it(
-    #[case] reply: Result<String, String>,
-    #[case] conflicts: Result<bool, String>,
+    #[case] reply: Result<String, ReadError>,
+    #[case] conflicts: Result<bool, ReadError>,
     #[case] cloned: bool,
     #[case] want: &str,
 ) {
@@ -103,11 +114,7 @@ fn a_pr_is_blocked_by_what_is_read_beside_it(
         tip: Ok(None),
     };
 
-    let found = pr_blockers(
-        reads(&gh, &tree),
-        cloned.then(|| Path::new(".")),
-        &pr(&json!({})),
-    );
+    let found = pr_blockers(reads(&gh, &tree), cloned.then(at).as_ref(), &pr(&json!({})));
 
     assert_eq!(found, [want]);
 }
@@ -116,11 +123,11 @@ fn a_pr_is_blocked_by_what_is_read_beside_it(
 #[case::unpushed(Ok(None), &[])]
 #[case::failed_head(Ok(Some("abc".to_owned())), &["failing check(s) on the head: lint"])]
 #[case::unreadable(
-    Err("offline".to_owned()),
+    Err(ReadError::Git("offline".to_owned())),
     &["could not read its merge with its base: offline", "could not read its checks: offline"]
 )]
 fn a_new_pr_is_blocked_by_its_pushed_head(
-    #[case] tip: Result<Option<String>, String>,
+    #[case] tip: Result<Option<String>, ReadError>,
     #[case] want: &[&str],
 ) {
     let gh = |_: &[&str]| {
@@ -137,9 +144,29 @@ fn a_new_pr_is_blocked_by_its_pushed_head(
         tip,
     };
 
-    let found = branch_blockers(reads(&gh, &tree), Path::new("."), "feat", Some("main"));
+    let found = branch_blockers(reads(&gh, &tree), &at(), "o/r", "feat", Some("main"));
 
     assert_eq!(found, want);
+}
+
+#[test]
+fn threads_past_the_first_page_are_read() {
+    let gh = |args: &[&str]| {
+        let page = if args.contains(&"after=next") {
+            json!({"pageInfo": {"hasNextPage": false}, "nodes": [{"isResolved": false}]})
+        } else {
+            json!({
+                "pageInfo": {"hasNextPage": true, "endCursor": "next"},
+                "nodes": [{"isResolved": true}],
+            })
+        };
+
+        Ok(json!({"data": {"repository": {"pullRequest": {"reviewThreads": page}}}}).to_string())
+    };
+
+    let found = pr_blockers(reads(&gh, &CLEAN), Some(&at()), &pr(&json!({})));
+
+    assert_eq!(found, ["1 unresolved review thread(s)"]);
 }
 
 fn run(dir: &Path, args: &[&str]) {
@@ -182,5 +209,8 @@ fn moved_base(file: &str) -> (tempfile::TempDir, PathBuf) {
 fn the_merge_is_tested_against_the_base_origin_has_now(#[case] file: &str, #[case] want: bool) {
     let (_root, clone) = moved_base(file);
 
-    assert_eq!(GitTree.conflicts(&clone, "main", "HEAD"), Ok(want));
+    assert_eq!(
+        GitTree.conflicts(&clone, Some("origin"), "main", "HEAD"),
+        Ok(want)
+    );
 }

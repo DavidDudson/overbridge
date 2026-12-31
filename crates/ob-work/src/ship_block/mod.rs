@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use ob_git::{GitCall, run_git};
+use ob_ids::GithubRepo;
 use ob_prlist::Check;
 use serde_json::Value;
 
@@ -14,9 +15,9 @@ pub const PR_FIELDS: &str =
 
 const LIMIT: Duration = Duration::from_secs(120);
 
-const THREADS: &str = "query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){pullRequest(number:$number){reviewThreads(first:100){pageInfo{hasNextPage} nodes{isResolved}}}}}";
+const THREADS: &str = "query($owner:String!,$name:String!,$number:Int!,$after:String){repository(owner:$owner,name:$name){pullRequest(number:$number){reviewThreads(first:100,after:$after){pageInfo{hasNextPage endCursor} nodes{isResolved}}}}}";
 
-const ROLLUP: &str = "query($owner:String!,$name:String!,$oid:GitObjectID!){repository(owner:$owner,name:$name){object(oid:$oid){... on Commit{statusCheckRollup{contexts(first:100){pageInfo{hasNextPage} nodes{... on CheckRun{name status conclusion} ... on StatusContext{context state}}}}}}}}}";
+const ROLLUP: &str = "query($owner:String!,$name:String!,$oid:GitObjectID!,$after:String){repository(owner:$owner,name:$name){object(oid:$oid){... on Commit{statusCheckRollup{contexts(first:100,after:$after){pageInfo{hasNextPage endCursor} nodes{... on CheckRun{name status conclusion} ... on StatusContext{context state}}}}}}}}}";
 
 /// The bare clone of the registered repo whose origin is `slug`.
 #[must_use]
@@ -28,8 +29,51 @@ pub fn clone_of(root: &Path, slug: &str) -> Option<PathBuf> {
         .filter(|path| path.exists())
 }
 
+/// Most pages of one list read, 100 rows each.
+const PAGES: usize = 50;
+
+/// Why something the gate needs could not be read.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum ReadError {
+    #[error("{0}")]
+    Gh(String),
+    #[error("{0}")]
+    Git(String),
+    #[error("unreadable gh reply: {0}")]
+    Reply(String),
+    #[error("{0}")]
+    Missing(&'static str),
+}
+
 /// `gh`'s stdout for these words, or why there is none.
-pub type GhRead<'a> = dyn Fn(&[&str]) -> Result<String, String> + 'a;
+pub type GhRead<'a> = dyn Fn(&[&str]) -> Result<String, ReadError> + 'a;
+
+/// A clone to test the merge in, and its remote of the repo the PR is into.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct At {
+    pub dir: PathBuf,
+    pub remote: String,
+}
+
+/// The clone to test a merge into `repo` in: `worktree` when it has a remote of it, else its bare clone.
+#[must_use]
+pub fn locate(tree: &dyn Tree, root: &Path, worktree: Option<&Path>, repo: &str) -> Option<At> {
+    let own = worktree.and_then(|dir| {
+        let remote = tree.remote_of(dir, repo).ok()??;
+
+        Some(At {
+            dir: dir.to_path_buf(),
+            remote,
+        })
+    });
+
+    own.or_else(|| {
+        clone_of(root, repo).map(|dir| At {
+            dir,
+            remote: "origin".to_owned(),
+        })
+    })
+}
 
 /// Where a gate reads from: `gh`, `git` and the `owner/name` it asks about.
 #[derive(Clone, Copy)]
@@ -49,46 +93,87 @@ impl std::fmt::Debug for Reads<'_> {
 
 /// The git reads the gate makes, in a clone of the repo.
 pub trait Tree {
-    /// Whether merging `head` into `base`, as origin has it now, conflicts.
+    /// The name of the clone's remote of `repo`.
+    ///
+    /// # Errors
+    /// The remotes could not be listed.
+    fn remote_of(&self, dir: &Path, repo: &str) -> Result<Option<String>, ReadError>;
+
+    /// Whether merging `head` into `base` conflicts: `base` as `remote` has it now, else the local branch.
     ///
     /// # Errors
     /// The fetch or the trial merge failed.
-    fn conflicts(&self, dir: &Path, base: &str, head: &str) -> Result<bool, String>;
+    fn conflicts(
+        &self,
+        dir: &Path,
+        remote: Option<&str>,
+        base: &str,
+        head: &str,
+    ) -> Result<bool, ReadError>;
 
-    /// The commit origin has for `branch`; none when it is not pushed.
+    /// The commit `remote` has for `branch`; none when it is not pushed.
     ///
     /// # Errors
-    /// Origin could not be asked.
-    fn remote_tip(&self, dir: &Path, branch: &str) -> Result<Option<String>, String>;
+    /// The remote could not be asked.
+    fn remote_tip(
+        &self,
+        dir: &Path,
+        remote: &str,
+        branch: &str,
+    ) -> Result<Option<String>, ReadError>;
 }
 
 /// The real `git`, time-limited.
 #[derive(Debug, Clone, Copy)]
 pub struct GitTree;
 
-fn git(dir: &Path, args: &[&str]) -> Result<String, String> {
-    let done = run_git(Some(dir), args, LIMIT).map_err(|fault| fault.to_string())?;
+fn git(dir: &Path, args: &[&str]) -> Result<String, ReadError> {
+    let done =
+        run_git(Some(dir), args, LIMIT).map_err(|fault| ReadError::Git(fault.to_string()))?;
 
     if done.ok {
         Ok(done.stdout.trim().to_owned())
     } else {
-        Err(done
-            .stderr
-            .lines()
-            .next()
-            .unwrap_or("git failed")
-            .to_owned())
+        let why = done.stderr.lines().next().unwrap_or("git failed");
+
+        Err(ReadError::Git(why.to_owned()))
     }
 }
 
 impl Tree for GitTree {
-    fn conflicts(&self, dir: &Path, base: &str, head: &str) -> Result<bool, String> {
-        let tracked = format!("refs/remotes/origin/{base}");
-        let refspec = format!("+refs/heads/{base}:{tracked}");
+    fn remote_of(&self, dir: &Path, repo: &str) -> Result<Option<String>, ReadError> {
+        let listed = git(dir, &["remote", "-v"])?;
 
-        git(dir, &["fetch", "--quiet", "--no-tags", "origin", &refspec])?;
+        Ok(listed.lines().find_map(|line| {
+            let mut words = line.split_whitespace();
+            let (name, url) = (words.next()?, words.next()?);
+            let found = url.parse::<GithubRepo>().ok()?.to_string();
+
+            found.eq_ignore_ascii_case(repo).then(|| name.to_owned())
+        }))
+    }
+
+    fn conflicts(
+        &self,
+        dir: &Path,
+        remote: Option<&str>,
+        base: &str,
+        head: &str,
+    ) -> Result<bool, ReadError> {
+        let tracked = match remote {
+            Some(remote) => {
+                let tracked = format!("refs/remotes/{remote}/{base}");
+                let refspec = format!("+refs/heads/{base}:{tracked}");
+
+                git(dir, &["fetch", "--quiet", "--no-tags", remote, &refspec])?;
+                tracked
+            }
+            None => format!("refs/heads/{base}"),
+        };
         if git(dir, &["cat-file", "-e", &format!("{head}^{{commit}}")]).is_err() {
-            git(dir, &["fetch", "--quiet", "--no-tags", "origin", head])?;
+            let from = remote.unwrap_or("origin");
+
+            git(dir, &["fetch", "--quiet", "--no-tags", from, head])?;
         }
         let trial = GitCall::at(dir)
             .args([
@@ -99,18 +184,25 @@ impl Tree for GitTree {
                 head,
             ])
             .output(LIMIT)
-            .map_err(|fault| fault.to_string())?;
+            .map_err(|fault| ReadError::Git(fault.to_string()))?;
 
         match trial.code {
             Some(0) => Ok(false),
             Some(1) => Ok(true),
-            _ => Err(String::from_utf8_lossy(&trial.stderr).trim().to_owned()),
+            _ => Err(ReadError::Git(
+                String::from_utf8_lossy(&trial.stderr).trim().to_owned(),
+            )),
         }
     }
 
-    fn remote_tip(&self, dir: &Path, branch: &str) -> Result<Option<String>, String> {
+    fn remote_tip(
+        &self,
+        dir: &Path,
+        remote: &str,
+        branch: &str,
+    ) -> Result<Option<String>, ReadError> {
         let name = format!("refs/heads/{branch}");
-        let listed = git(dir, &["ls-remote", "origin", &name])?;
+        let listed = git(dir, &["ls-remote", remote, &name])?;
 
         Ok(listed.lines().find_map(|line| {
             let (sha, found) = line.split_once('\t')?;
@@ -125,37 +217,76 @@ fn text<'a>(value: &'a Value, key: &str) -> &'a str {
     value.get(key).and_then(Value::as_str).unwrap_or("")
 }
 
-fn graphql(gh: &GhRead<'_>, query: &str, repo: &str, variable: [&str; 2]) -> Result<Value, String> {
-    let (owner, name) = repo.split_once('/').ok_or("the repo is not owner/name")?;
-    let [flag, pair] = variable;
-    let reply = gh(&[
-        "api",
-        "graphql",
-        "-f",
-        &format!("query={query}"),
-        "-f",
-        &format!("owner={owner}"),
-        "-f",
-        &format!("name={name}"),
-        flag,
-        pair,
-    ])?;
+fn graphql(
+    gh: &GhRead<'_>,
+    query: &str,
+    repo: &str,
+    variables: &[&str],
+) -> Result<Value, ReadError> {
+    let (owner, name) = repo
+        .split_once('/')
+        .ok_or(ReadError::Missing("the repo is not owner/name"))?;
+    let fixed = [
+        format!("query={query}"),
+        format!("owner={owner}"),
+        format!("name={name}"),
+    ];
+    let args: Vec<&str> = ["api", "graphql"]
+        .into_iter()
+        .chain(fixed.iter().flat_map(|pair| ["-f", pair]))
+        .chain(variables.iter().copied())
+        .collect();
 
-    serde_json::from_str(&reply).map_err(|err| format!("unreadable gh reply: {err}"))
+    serde_json::from_str(&gh(&args)?).map_err(|err| ReadError::Reply(err.to_string()))
 }
 
-/// A connection's nodes, when this page holds them all.
-fn all_nodes(connection: Option<&Value>) -> Option<&Vec<Value>> {
-    connection
-        .filter(|found| found.pointer("/pageInfo/hasNextPage") == Some(&Value::Bool(false)))?
-        .get("nodes")?
-        .as_array()
+/// Every node of a paged connection: `page` reads it after a cursor, none when GitHub has none of it.
+fn all_nodes(
+    page: impl Fn(&[&str]) -> Result<Option<Value>, ReadError>,
+) -> Result<Vec<Value>, ReadError> {
+    let torn = ReadError::Missing("a page of it was not read");
+    let mut nodes = Vec::new();
+    let mut after: Option<String> = None;
+
+    for _ in 0..PAGES {
+        let cursor = after.as_ref().map(|cursor| format!("after={cursor}"));
+        let variables: Vec<&str> = cursor.iter().flat_map(|pair| ["-f", pair]).collect();
+        let Some(connection) = page(&variables)? else {
+            return Ok(nodes);
+        };
+        let found = connection.get("nodes").and_then(Value::as_array);
+
+        nodes.extend(found.ok_or_else(|| torn.clone())?.iter().cloned());
+        match connection.pointer("/pageInfo/hasNextPage") {
+            Some(Value::Bool(false)) => return Ok(nodes),
+            Some(Value::Bool(true)) => {
+                after = connection
+                    .pointer("/pageInfo/endCursor")
+                    .and_then(Value::as_str)
+                    .map(str::to_owned);
+            }
+            _ => return Err(torn),
+        }
+        if after.is_none() {
+            return Err(torn);
+        }
+    }
+
+    Err(ReadError::Missing("it has too many pages"))
 }
 
-fn open_threads(gh: &GhRead<'_>, repo: &str, number: u64) -> Result<Option<String>, String> {
-    let reply = graphql(gh, THREADS, repo, ["-F", &format!("number={number}")])?;
-    let nodes = all_nodes(reply.pointer("/data/repository/pullRequest/reviewThreads"))
-        .ok_or("not every review thread was read")?;
+fn open_threads(gh: &GhRead<'_>, repo: &str, number: u64) -> Result<Option<String>, ReadError> {
+    let number = format!("number={number}");
+    let nodes = all_nodes(|cursor| {
+        let variables = [&["-F", number.as_str()], cursor].concat();
+        let reply = graphql(gh, THREADS, repo, &variables)?;
+
+        reply
+            .pointer("/data/repository/pullRequest/reviewThreads")
+            .cloned()
+            .ok_or(ReadError::Missing("gh named none"))
+            .map(Some)
+    })?;
     let open = nodes
         .iter()
         .filter(|thread| thread.get("isResolved") != Some(&Value::Bool(true)))
@@ -184,30 +315,29 @@ fn failing(rollup: &[Value]) -> Option<String> {
 
 fn conflict(
     tree: &dyn Tree,
-    dir: Option<&Path>,
+    dir: &Path,
+    remote: Option<&str>,
     base: &str,
     head: &str,
-) -> Result<Option<String>, String> {
-    let dir = dir.ok_or("there is no clone of the repo to re-test the merge in")?;
-
+) -> Result<Option<String>, ReadError> {
     if base.is_empty() || head.is_empty() {
-        return Err("the base or head is unknown".to_owned());
+        return Err(ReadError::Missing("the base or head is unknown"));
     }
 
     Ok(tree
-        .conflicts(dir, base, head)?
+        .conflicts(dir, remote, base, head)?
         .then(|| format!("conflicts with its base `{base}`")))
 }
 
 /// One read as reasons: what it found, or why it could not look.
-fn reason(what: &str, read: Result<Option<String>, String>) -> Option<String> {
+fn reason(what: &str, read: Result<Option<String>, ReadError>) -> Option<String> {
     read.unwrap_or_else(|why| Some(format!("could not read its {what}: {why}")))
 }
 
 /// Why the PR in `pr`, a `gh pr view --json` of [`PR_FIELDS`], may not ship. A PR that is not open is left to
 /// `gh`.
 #[must_use]
-pub fn pr_blockers(reads: Reads<'_>, dir: Option<&Path>, pr: &Value) -> Vec<String> {
+pub fn pr_blockers(reads: Reads<'_>, at: Option<&At>, pr: &Value) -> Vec<String> {
     let Reads { gh, tree, repo } = reads;
     match text(pr, "state") {
         "OPEN" => {}
@@ -219,18 +349,25 @@ pub fn pr_blockers(reads: Reads<'_>, dir: Option<&Path>, pr: &Value) -> Vec<Stri
     let threads = pr
         .get("number")
         .and_then(Value::as_u64)
-        .ok_or_else(|| "gh named no number".to_owned())
+        .ok_or(ReadError::Missing("gh named no number"))
         .and_then(|number| open_threads(gh, repo, number));
     let base = text(pr, "baseRefName");
     let merged = if text(pr, "mergeable") == "CONFLICTING" {
         Ok(Some(format!("conflicts with its base `{base}`")))
     } else {
-        conflict(tree, dir, base, text(pr, "headRefOid"))
+        at.ok_or(ReadError::Missing(
+            "there is no clone of the repo to re-test the merge in",
+        ))
+        .and_then(|at| {
+            let head = text(pr, "headRefOid");
+
+            conflict(tree, &at.dir, Some(&at.remote), base, head)
+        })
     };
     let checks = pr
         .get("statusCheckRollup")
         .and_then(Value::as_array)
-        .ok_or_else(|| "gh listed none".to_owned())
+        .ok_or(ReadError::Missing("gh listed none"))
         .map(|rollup| failing(rollup));
 
     [
@@ -244,51 +381,58 @@ pub fn pr_blockers(reads: Reads<'_>, dir: Option<&Path>, pr: &Value) -> Vec<Stri
     .collect()
 }
 
-fn head_checks(gh: &GhRead<'_>, repo: &str, sha: &str) -> Result<Option<String>, String> {
-    let reply = graphql(gh, ROLLUP, repo, ["-f", &format!("oid={sha}")])?;
-    let commit = reply
-        .pointer("/data/repository/object")
-        .ok_or("gh named no commit")?;
+fn head_checks(gh: &GhRead<'_>, repo: &str, sha: &str) -> Result<Option<String>, ReadError> {
+    let oid = format!("oid={sha}");
+    let nodes = all_nodes(|cursor| {
+        let variables = [&["-f", oid.as_str()], cursor].concat();
+        let reply = graphql(gh, ROLLUP, repo, &variables)?;
+        let commit = reply
+            .pointer("/data/repository/object")
+            .ok_or(ReadError::Missing("gh named no commit"))?;
 
-    match commit.get("statusCheckRollup") {
-        // a commit GitHub does not have, or one nothing has checked
-        None | Some(Value::Null) => Ok(None),
-        Some(rollup) => all_nodes(rollup.get("contexts"))
-            .map(|nodes| failing(nodes))
-            .ok_or_else(|| "not every check was read".to_owned()),
-    }
+        // a commit GitHub does not have, or one nothing has checked, has no rollup
+        Ok(commit.pointer("/statusCheckRollup/contexts").cloned())
+    })?;
+
+    Ok(failing(&nodes))
 }
 
-/// Why no PR may be opened from `branch` into `base`, else the default branch.
+/// The default branch of `repo`.
+fn default_branch(gh: &GhRead<'_>, repo: &str) -> Result<String, ReadError> {
+    let reply = gh(&["repo", "view", repo, "--json", "defaultBranchRef"])?;
+    let found: Option<Value> = serde_json::from_str(&reply).ok();
+
+    found
+        .as_ref()
+        .and_then(|info| info.pointer("/defaultBranchRef/name")?.as_str())
+        .map(str::to_owned)
+        .ok_or(ReadError::Missing("gh named no default branch"))
+}
+
+/// Why no PR may be opened from `branch`, which the clone's `origin` (`head_repo`) holds, into `base`, else the
+/// default branch.
 #[must_use]
 pub fn branch_blockers(
     reads: Reads<'_>,
-    dir: &Path,
+    at: &At,
+    head_repo: &str,
     branch: &str,
     base: Option<&str>,
 ) -> Vec<String> {
     let Reads { gh, tree, repo } = reads;
-    let base = base.map_or_else(
-        || {
-            let reply = gh(&["repo", "view", repo, "--json", "defaultBranchRef"])?;
-            let found: Option<Value> = serde_json::from_str(&reply).ok();
-
-            found
-                .as_ref()
-                .and_then(|info| info.pointer("/defaultBranchRef/name")?.as_str())
-                .map(str::to_owned)
-                .ok_or_else(|| "gh named no default branch".to_owned())
-        },
-        |named| Ok(named.to_owned()),
-    );
-    let tip = tree.remote_tip(dir, branch);
+    let base = base.map_or_else(|| default_branch(gh, repo), |named| Ok(named.to_owned()));
+    let tip = tree.remote_tip(&at.dir, "origin", branch);
     let merged = base.and_then(|base| {
         let pushed = tip.clone()?;
         let head = pushed.unwrap_or_else(|| format!("refs/heads/{branch}"));
+        // a stack parent may not be pushed yet
+        let known = tree.remote_tip(&at.dir, &at.remote, &base)?;
+        let remote = known.map(|_| at.remote.as_str());
 
-        conflict(tree, Some(dir), &base, &head)
+        conflict(tree, &at.dir, remote, &base, &head)
     });
-    let checks = tip.and_then(|pushed| pushed.map_or(Ok(None), |sha| head_checks(gh, repo, &sha)));
+    let checks =
+        tip.and_then(|pushed| pushed.map_or(Ok(None), |sha| head_checks(gh, head_repo, &sha)));
 
     [
         reason("merge with its base", merged),
@@ -297,6 +441,15 @@ pub fn branch_blockers(
     .into_iter()
     .flatten()
     .collect()
+}
+
+/// The repo `gh` opens and merges PRs in from its working folder.
+#[must_use]
+pub fn base_repo(gh: &GhRead<'_>) -> Option<String> {
+    let reply = gh(&["repo", "view", "--json", "nameWithOwner"]).ok()?;
+    let found: Value = serde_json::from_str(&reply).ok()?;
+
+    Some(found.get("nameWithOwner")?.as_str()?.to_owned())
 }
 
 /// The refusal a ship path prints; none when nothing blocks.

@@ -22,11 +22,14 @@ You open, ready or merge pull requests through `overbridge gh pr create|ready|me
 
 `overbridge ship prepare` lists them under `blockers`. Pushing stays allowed.
 
+`gh stack submit` is not refused for these. Auto-merge is checked when it is armed, not when GitHub later merges; a required check or branch protection covers that.
+
 ## Steps
 
 1. Resolve review threads and get a new review where changes were requested.
 2. Merge or rebase the base to clear a conflict, and fix failing checks.
 3. Merge a pull request of a repo that is not registered with overbridge on GitHub: there is no clone to test it in.
+4. A fork pull request is tested in the worktree through its remote of the base repo; add that remote if it is missing.
 
 ## Check
 

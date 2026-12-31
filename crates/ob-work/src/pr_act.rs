@@ -15,7 +15,7 @@ use serde_json::Value;
 
 use crate::pr_arm;
 use crate::pr_automerge::{self, Candidate, GitCheckout};
-use crate::ship_block::{self, GitTree, PR_FIELDS, Reads, Tree};
+use crate::ship_block::{self, GitTree, PR_FIELDS, ReadError, Reads, Tree};
 use crate::{Exit, Io, Server};
 
 /// How long one `gh` call may run.
@@ -322,17 +322,17 @@ impl Act<'_> {
             if ok(&reply) {
                 Ok(reply.stdout)
             } else {
-                Err(failure(&reply))
+                Err(ReadError::Gh(failure(&reply)))
             }
         };
-        let clone = ship_block::clone_of(root, repo);
+        let at = ship_block::locate(self.tree, root, None, repo);
         let reads = Reads {
             gh: &gh,
             tree: self.tree,
             repo,
         };
 
-        ship_block::blocked(&ship_block::pr_blockers(reads, clone.as_deref(), pr))
+        ship_block::blocked(&ship_block::pr_blockers(reads, at.as_ref(), pr))
     }
 
     fn settings_key(target: &Target<'_>) -> String {

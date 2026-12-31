@@ -11,7 +11,7 @@ use ob_guard::gh_write::{Write, pr_write, takes_value};
 use ob_ids::GithubRepo;
 use ob_stacks::{current_branch, worktree_path};
 use ob_work::Undecided;
-use ob_work::ship_block::{self, GhRead, GitTree, PR_FIELDS, Reads, Tree};
+use ob_work::ship_block::{self, At, GitTree, PR_FIELDS, ReadError, Reads};
 
 use crate::Ctx;
 use crate::failure::Failure;
@@ -244,13 +244,12 @@ fn base_flag(words: &[String]) -> Option<&str> {
 }
 
 /// Why these words may not ship for the review feedback, conflicts or failing checks of what they ship.
-/// `--undo`, `--disable-auto` and `edit` ship nothing.
+/// `--undo`, `--disable-auto` and `edit` ship nothing. `heads` is the repo the worktree's origin is.
 fn ship_hold(
     words: &[String],
-    (repo, dir): (Option<&str>, Option<&Path>),
+    reads: Reads<'_>,
+    (at, heads): (Option<&At>, Option<&str>),
     checked_out: impl FnOnce() -> Option<String>,
-    gh: &GhRead<'_>,
-    tree: &dyn Tree,
 ) -> Option<String> {
     let verb = words.get(1).map(String::as_str)?;
     let takes_back = unclaimed(words).any(|(_, word)| matches!(word, "--undo" | "--disable-auto"));
@@ -258,18 +257,12 @@ fn ship_hold(
     if takes_back || !matches!(verb, "create" | "ready" | "merge") {
         return None;
     }
-    let Some(repo) = repo else {
-        return Some("could not tell which repo this ships to".to_owned());
-    };
-    let reads = Reads { gh, tree, repo };
     let blockers = if verb == "create" {
-        let branch = shipped_branch(words, checked_out());
-
-        match (branch, dir) {
-            (Some(branch), Some(dir)) => {
-                ship_block::branch_blockers(reads, dir, &branch, base_flag(words))
+        match (shipped_branch(words, checked_out()), at, heads) {
+            (Some(branch), Some(at), Some(heads)) => {
+                ship_block::branch_blockers(reads, at, heads, &branch, base_flag(words))
             }
-            _ => return Some("could not tell which branch this ships".to_owned()),
+            _ => return Some("could not tell which branch this ships, or where".to_owned()),
         }
     } else {
         let selector = unclaimed(words)
@@ -281,11 +274,15 @@ fn ship_hold(
         let Some(selector) = selector else {
             return Some("could not tell which PR this ships".to_owned());
         };
-        let read = gh(&["pr", "view", &selector, "-R", repo, "--json", PR_FIELDS])
-            .and_then(|reply| serde_json::from_str(&reply).map_err(|err| err.to_string()));
+        let read = (reads.gh)(&[
+            "pr", "view", &selector, "-R", reads.repo, "--json", PR_FIELDS,
+        ])
+        .and_then(|reply| {
+            serde_json::from_str(&reply).map_err(|err| ReadError::Reply(err.to_string()))
+        });
 
         match read {
-            Ok(pr) => ship_block::pr_blockers(reads, dir, &pr),
+            Ok(pr) => ship_block::pr_blockers(reads, at, &pr),
             Err(why) => return Some(format!("could not read that PR to check it: {why}")),
         }
     };
@@ -301,27 +298,28 @@ fn live_ship_hold(root: &Path, dir: &Path, words: &[String], path: Option<&str>)
         GhProcess::default()
             .run(&call)
             .map(|out| out.stdout)
-            .map_err(|failure| failure.to_string())
+            .map_err(|failure| ReadError::Gh(failure.to_string()))
     };
-    let own = slug_of(dir);
+    // the repo `gh` itself picks, which in a fork is not the origin
     let slug = url_repo(words)
         .or_else(|| repo_flag(words).map(str::to_owned))
-        .or_else(|| own.clone());
-    // another repo's merge is re-tested in that repo's clone
-    let clone = if slug == own {
-        Some(dir.to_path_buf())
-    } else {
-        slug.as_deref()
-            .and_then(|slug| ship_block::clone_of(root, slug))
+        .or_else(|| ship_block::base_repo(&gh));
+    let Some(slug) = slug else {
+        return Some("could not tell which repo this ships to".to_owned());
+    };
+    // a new PR's head is in the worktree, which the base repo's own clone lacks
+    let creates = words.get(1).is_some_and(|verb| verb == "create");
+    let at =
+        ship_block::locate(&GitTree, root, Some(dir), &slug).filter(|at| !creates || at.dir == dir);
+    let reads = Reads {
+        gh: &gh,
+        tree: &GitTree,
+        repo: &slug,
     };
 
-    ship_hold(
-        words,
-        (slug.as_deref(), clone.as_deref()),
-        || current_branch(dir),
-        &gh,
-        &GitTree,
-    )
+    ship_hold(words, reads, (at.as_ref(), slug_of(dir).as_deref()), || {
+        current_branch(dir)
+    })
 }
 
 /// The words that are not another flag's value.
@@ -521,15 +519,27 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, args: &[&str]) -> Result<i32, Failure> {
 
 #[cfg(test)]
 mod tests {
+    use ob_work::ship_block::Tree;
+
     /// Conflicts with every base; `git` is the process boundary.
     struct Conflicted;
 
     impl Tree for Conflicted {
-        fn conflicts(&self, _: &Path, _: &str, _: &str) -> Result<bool, String> {
+        fn remote_of(&self, _: &Path, _: &str) -> Result<Option<String>, ReadError> {
+            Ok(None)
+        }
+
+        fn conflicts(
+            &self,
+            _: &Path,
+            _: Option<&str>,
+            _: &str,
+            _: &str,
+        ) -> Result<bool, ReadError> {
             Ok(true)
         }
 
-        fn remote_tip(&self, _: &Path, _: &str) -> Result<Option<String>, String> {
+        fn remote_tip(&self, _: &Path, _: &str, _: &str) -> Result<Option<String>, ReadError> {
             Ok(None)
         }
     }
@@ -552,13 +562,19 @@ mod tests {
             .to_owned())
         };
 
-        let said = ship_hold(
-            &words,
-            (Some("o/r"), Some(Path::new("."))),
-            || Some("feat".to_owned()),
-            &gh,
-            &Conflicted,
-        );
+        let reads = Reads {
+            gh: &gh,
+            tree: &Conflicted,
+            repo: "o/r",
+        };
+        let at = At {
+            dir: ".".into(),
+            remote: "origin".to_owned(),
+        };
+
+        let said = ship_hold(&words, reads, (Some(&at), Some("o/r")), || {
+            Some("feat".to_owned())
+        });
 
         assert_eq!(
             said,

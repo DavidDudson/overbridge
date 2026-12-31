@@ -18,7 +18,7 @@ pub(super) struct Said {
 
 impl Said {
     /// Why it failed: its stderr, else its exit.
-    fn why(&self) -> String {
+    pub(super) fn why(&self) -> String {
         if self.stderr.is_empty() {
             format!(
                 "exit {}",
@@ -59,8 +59,8 @@ pub(super) trait Lookup {
     fn item_from_branch(&self, branch: &str) -> Option<String>;
     fn item_title(&self, id: &str) -> Option<String>;
     fn item_link(&self, id: &str) -> String;
-    /// Why the branch may not ship yet, its PR when it has one, else into `base`; none before the next major.
-    fn blockers(&self, _pr: &Value, _branch: &str, _base: &str) -> Option<Vec<String>> {
+    /// Why the branch may not ship yet, by its open PR, else into `base`; none before the next major.
+    fn blockers(&self, _branch: &str, _base: &str) -> Option<Vec<String>> {
         None
     }
 }
@@ -115,7 +115,7 @@ fn ownership(
 }
 
 /// `gh pr view` says this, with a failing exit, when the branch has no PR yet: that is an answer, not a failure.
-fn no_pr(stderr: &str) -> bool {
+pub(super) fn no_pr(stderr: &str) -> bool {
     let lower = stderr.to_ascii_lowercase();
 
     lower.contains("no pull request found") || lower.contains("no pull requests found")
@@ -211,12 +211,11 @@ fn setting_fields(
 /// The `blockers` entry of the branch, from the next major.
 fn blockers_field(
     lookup: &dyn Lookup,
-    pr: &Value,
     branch: Option<&str>,
     base: &str,
 ) -> Option<(String, Value)> {
     let base = base.strip_prefix("origin/").unwrap_or(base);
-    let found = lookup.blockers(pr, branch?, base)?;
+    let found = lookup.blockers(branch?, base)?;
 
     Some(("blockers".to_owned(), json!(found)))
 }
@@ -289,7 +288,7 @@ pub(super) fn prepare(run: &dyn Run, lookup: &dyn Lookup, plain: &Plain) -> Valu
         .and_then(Value::as_str)
         .map(str::to_owned);
     let watch = plain.watch && (pr.is_null() || author == run.viewer());
-    let blockers = blockers_field(lookup, &pr, branch.as_deref(), &base);
+    let blockers = blockers_field(lookup, branch.as_deref(), &base);
     let mut out = Map::new();
 
     out.insert("repo".to_owned(), json!(plain.repo));
