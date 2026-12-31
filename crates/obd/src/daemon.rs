@@ -1246,6 +1246,14 @@ async fn cached_view(core: &Core, rest: &str, scope: Option<Scope>) -> Option<Re
     };
     let answered =
         crate::view_run::answer(core.view()?, rest.to_owned(), listed, lists, tops).await?;
+    let prompts = core
+        .chat()
+        .filter(|_| rest == "requests")
+        .map(|host| crate::chat_prompts::rows(host.chat.permissions()));
+    let answered = match prompts {
+        Some(prompts) => crate::view_run::with_prompts(answered, &prompts),
+        None => answered,
+    };
     let restore = core
         .sessions()
         .filter(|_| rest == "sidebar")
