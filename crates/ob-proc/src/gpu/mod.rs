@@ -227,6 +227,32 @@ mod tests {
     }
 
     #[test]
+    fn macos_reads_the_registry_and_shows_nothing_without_engine_time() {
+        let none = drm(&[]);
+        let registry = |_: &str, _: &[&str]| {
+            Some(
+                r#"+-o AGXDeviceUserClient  <class AGXDeviceUserClient, id 0x1>
+  "IOUserClientCreator" = "pid 7, app"
+  "AppUsage" = ({"accumulatedGPUTime"=5})"#
+                    .to_owned(),
+            )
+        };
+        let second = || Duration::from_secs(1);
+        let mac = |run| {
+            read_processes(&Source {
+                drm: none.path(),
+                proc: none.path(),
+                macos: true,
+                run,
+                wait: &second,
+            })
+        };
+
+        assert_eq!(mac(&registry), Some(BTreeMap::from([(7, 0.0)])));
+        assert_eq!(mac(&missing), None);
+    }
+
+    #[test]
     fn amdgpu_shares_are_the_engine_time_gained_over_the_window() {
         let dir = drm(&[RED]);
         let proc = tempfile::tempdir().unwrap();
