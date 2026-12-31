@@ -341,6 +341,15 @@ fn due(root: &Path, lists: &PrListStore) -> Vec<Candidate> {
         .collect()
 }
 
+fn pass_of(verb: &str) -> &'static str {
+    match verb {
+        "automerge" => "prs act automerge",
+        "arm" => "prs act arm",
+        "disarm" => "prs act disarm",
+        _ => "prs act ready-green",
+    }
+}
+
 async fn merge(program: &OsStr, root: &Path, candidate: &Candidate) {
     ob_meter::count_spawn(program, ["prs"]);
     let mut cmd = tokio::process::Command::new(program);
@@ -362,13 +371,7 @@ async fn merge(program: &OsStr, root: &Path, candidate: &Candidate) {
     let (merged, said) =
         match tokio::time::timeout(CHILD_LIMIT, crate::meter::ask(&mut cmd).output()).await {
             Ok(Ok(mut out)) => {
-                let pass = match candidate.verb {
-                    "automerge" => "prs act automerge",
-                    "arm" => "prs act arm",
-                    "disarm" => "prs act disarm",
-                    _ => "prs act ready-green",
-                };
-                crate::meter::child(pass, started, &mut out.stderr);
+                crate::meter::child(pass_of(candidate.verb), started, &mut out.stderr);
                 let said = String::from_utf8_lossy(&out.stderr).trim().to_owned();
 
                 (out.status.success(), said)

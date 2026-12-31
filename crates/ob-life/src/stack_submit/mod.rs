@@ -67,7 +67,7 @@ fn layered(reads: Reads<'_>, submit: &Submit<'_>, layer: &Layer) -> Result<Layer
         match own().find(|pr| state(pr).as_deref() == Some("OPEN")) {
             Some(pr) if pr.get("isDraft") == Some(&Value::Bool(false)) => Layered::Ready,
             Some(pr) => Layered::Draft(pr.clone()),
-            None if own().any(|pr| merged(pr)) => Layered::Merged,
+            None if own().any(merged) => Layered::Merged,
             None => Layered::New,
         },
     )
@@ -109,7 +109,7 @@ fn stack_hold(
         }
         let blockers = match found {
             Layered::New => ship_block::local_blockers(reads, at, heads, branch, base),
-            // readied as GitHub has it, and pushed as it is here
+            // readied as the remote has it, and pushed as it is here
             Layered::Draft(pr) if readies => Some(ship_block::pr_blockers(reads, Some(at), &pr))
                 .filter(|found| !found.is_empty())
                 .unwrap_or_else(|| ship_block::local_blockers(reads, at, heads, branch, base)),

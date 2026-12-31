@@ -61,7 +61,7 @@ fn hold(low: &str, drafts: Drafts, checks: Checks, conflicting: &'static str) ->
         if args.iter().any(|word| word.contains("reviewThreads")) {
             return Ok(
                 json!({"data": {"repository": {"pullRequest": {"reviewThreads": {
-                    "pageInfo": {"hasNextPage": false}, "nodes": [{"isResolved": args.iter().any(|word| *word == "number=2")}],
+                    "pageInfo": {"hasNextPage": false}, "nodes": [{"isResolved": args.contains(&"number=2")}],
                 }}}}})
                 .to_string(),
             );
