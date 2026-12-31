@@ -5,8 +5,8 @@ paths:
   - "crates/ob-work/src/skill.rs"
   - "crates/ob-work/tests/golden/skill-begin*"
   - "crates/ob-work/tests/golden/prereqs-missing.txt"
-  - "crates/ob-work/src/item/**"
-  - "crates/ob-work/tests/golden/item/**"
+  - "crates/ob-workitem/src/**"
+  - "crates/ob-workitem/tests/golden/item/**"
 ---
 
 - Never store prompt or command text in a context record. Keep a memory file's path shortened to `~/`.

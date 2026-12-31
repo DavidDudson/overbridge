@@ -271,7 +271,7 @@ impl Report {
     }
 }
 
-/// The workspaces of the armada `name`: its live record, else its latest closed one.
+/// Every workspace the armada `name` has used: its live record, else its latest closed one.
 pub(crate) fn armada_workspaces(meta: &Path, name: &str) -> Result<BTreeSet<String>, HistoryError> {
     let unknown = || HistoryError::UnknownArmada(name.to_owned());
     if name.is_empty() || name.starts_with('.') || name.contains(['/', '\\']) {
@@ -309,12 +309,19 @@ pub(crate) fn armada_workspaces(meta: &Path, name: &str) -> Result<BTreeSet<Stri
     let record: Value =
         serde_json::from_slice(&text).map_err(|source| HistoryError::Parse { path, source })?;
 
-    Ok(record
-        .get("items")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .filter_map(|item| item.get("workspace")?.as_str().map(str::to_owned))
+    let listed = |field: &str| {
+        record
+            .get(field)
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+    };
+    // a record no change has touched since an earlier release has only its items
+    let held = listed("items").filter_map(|item| item.get("workspace"));
+
+    Ok(listed("workspaces")
+        .chain(held)
+        .filter_map(|ws| ws.as_str().map(str::to_owned))
         .collect())
 }
 

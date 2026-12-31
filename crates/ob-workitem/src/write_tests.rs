@@ -8,7 +8,7 @@ use rstest::rstest;
 
 use super::pm::Ran;
 use super::{Cli, Refusal, Seams, run};
-use crate::{Exit, Io, NoServer, Server};
+use ob_cmd::{Exit, Io, NoServer, Server};
 
 const GITHUB: &str = "version: 1\nproject-management:\n  name: github\n  project: acme/app\n  tech-debt: label:debt\n";
 const GITHUB_PARENT: &str =

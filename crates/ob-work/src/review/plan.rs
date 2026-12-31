@@ -456,7 +456,7 @@ fn is_own(dir: &Path, base: &str) -> bool {
 
 pub(super) fn run(env: &Env, server: &dyn Server, args: &[&str], io: &mut Io<'_>) -> Exit {
     let issue = |dir: &Path, project: Option<&str>, number: u64| {
-        crate::item::read_issue(env, server, dir, project, number)
+        ob_workitem::read_issue(env, server, dir, project, number)
     };
     let host = Host {
         issue: &issue,

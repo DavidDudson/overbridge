@@ -121,12 +121,15 @@ fn a_recorded_part_without_a_price_reads_not_priced() {
 
 #[rstest::rstest]
 #[case::live("night", &["a"])]
+#[case::forgotten_items("loop", &["a", "gone"])]
 #[case::latest_closed("done", &["new"])]
 fn an_armada_names_its_workspaces(#[case] name: &str, #[case] want: &[&str]) {
     let meta = tempfile::tempdir().unwrap();
     let dir = meta.path().join("armada");
     std::fs::create_dir_all(dir.join("closed")).unwrap();
     let record = |ws: &str| json!({"items": [{"workspace": ws}, {}]}).to_string();
+    let used = json!({"workspaces": ["gone", "a"], "items": [{"workspace": "a"}]}).to_string();
+    std::fs::write(dir.join("loop.json"), used).unwrap();
     std::fs::write(dir.join("night.json"), record("a")).unwrap();
     std::fs::write(dir.join("closed/done.5.json"), record("old")).unwrap();
     std::fs::write(dir.join("closed/done.12.json"), record("new")).unwrap();
@@ -134,5 +137,5 @@ fn an_armada_names_its_workspaces(#[case] name: &str, #[case] want: &[&str]) {
     let got = armada_workspaces(meta.path(), name).unwrap();
 
     assert_eq!(got.iter().map(String::as_str).collect::<Vec<_>>(), want);
-    armada_workspaces(meta.path(), "gone").unwrap_err();
+    armada_workspaces(meta.path(), "never").unwrap_err();
 }

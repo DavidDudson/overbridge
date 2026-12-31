@@ -18,7 +18,7 @@ use super::brief::{Claim, Facts};
 use super::brief_run::World as RealWorld;
 use super::pm::{Ran, branch_type, render, slug, template_fits, trailing_number};
 use super::{Cli, FLAG_OPTIONS, Proc, Seams, VALUE_OPTIONS, parse, run};
-use crate::{Exit, Io, NoServer};
+use ob_cmd::{Exit, Io, NoServer};
 
 const GITHUB: &str = "version: 1\nproject-management:\n  name: github\n  project: acme/app\n";
 const GITHUB_OWNER: &str =

@@ -1,0 +1,330 @@
+//! The stream-json of a running `claude -p`, read into [`ChatEvent`]s and written from
+//! [`ChatCommand`]s.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use serde_json::{Value, json};
+
+use crate::claude::{Scripts, field, flag, with_parent};
+use crate::command::{ChatCommand, Verdict};
+use crate::event::ChatEvent;
+
+const QUESTION_TOOL: &str = "AskUserQuestion";
+
+/// What one line of output means.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct Heard {
+    pub events: Vec<ChatEvent>,
+    /// A line to write back, for a request this host cannot serve.
+    pub reply: Option<String>,
+}
+
+#[derive(Debug, thiserror::Error, PartialEq, Eq)]
+pub enum Refused {
+    #[error("no request {0} waits")]
+    NotWaiting(String),
+}
+
+#[derive(Debug)]
+struct Pending {
+    tool: String,
+    input: Value,
+}
+
+#[derive(Debug, Default)]
+pub struct LiveStream {
+    pending: BTreeMap<String, Pending>,
+    requests: u64,
+    /// The message whose deltas arrive now.
+    streaming: String,
+    /// Messages already reported delta by delta.
+    streamed: BTreeSet<String>,
+    session: Option<ChatEvent>,
+    scripts: Scripts,
+}
+
+impl LiveStream {
+    pub fn hear(&mut self, line: &str) -> Heard {
+        let Ok(value) = serde_json::from_str::<Value>(line) else {
+            return Heard::default();
+        };
+        let events = match field(&value, "type") {
+            "control_request" => return self.requested(&value),
+            "control_cancel_request" => self.close(field(&value, "request_id")),
+            "control_response" => failed_control(&value),
+            "system" => self.system(&value),
+            "stream_event" => self.delta(&value),
+            "assistant" | "user" | "attachment" => self.message(&value),
+            "result" => result(&value),
+            _other => Vec::new(),
+        };
+
+        Heard {
+            events,
+            reply: None,
+        }
+    }
+
+    /// The lines to write for `command`, and what it changes.
+    ///
+    /// # Errors
+    /// A reply to a request that does not wait, or of the wrong kind.
+    pub fn command(&mut self, command: ChatCommand) -> Result<(String, Vec<ChatEvent>), Refused> {
+        match command {
+            ChatCommand::Send { text } => Ok((
+                json!({"type": "user", "message": {"role": "user", "content": text}}).to_string(),
+                Vec::new(),
+            )),
+            ChatCommand::Interrupt => {
+                Ok((self.control(&json!({"subtype": "interrupt"})), Vec::new()))
+            }
+            ChatCommand::SetPermissionMode { mode } => Ok((
+                self.control(&json!({"subtype": "set_permission_mode", "mode": mode})),
+                Vec::new(),
+            )),
+            ChatCommand::PermissionReply {
+                request,
+                verdict,
+                message,
+            } => {
+                let pending = self.take(&request, false)?;
+                let response = match verdict {
+                    Verdict::Allow => json!({"behavior": "allow", "updatedInput": pending.input}),
+                    Verdict::Deny => json!({
+                        "behavior": "deny",
+                        "message": message.unwrap_or_else(|| "Denied by the user".to_owned()),
+                    }),
+                };
+
+                Ok(answered(request, &response))
+            }
+            ChatCommand::QuestionReply { request, answers } => {
+                let pending = self.take(&request, true)?;
+                let mut input = pending.input;
+                if let Some(fields) = input.as_object_mut() {
+                    fields.insert("answers".to_owned(), json!(answers));
+                }
+
+                Ok(answered(
+                    request,
+                    &json!({"behavior": "allow", "updatedInput": input}),
+                ))
+            }
+        }
+    }
+
+    /// Closes what waits: the agent that asked is gone.
+    pub fn abandon(&mut self) -> Vec<ChatEvent> {
+        std::mem::take(&mut self.pending)
+            .into_keys()
+            .map(|request| ChatEvent::RequestClosed { request })
+            .collect()
+    }
+
+    fn take(&mut self, request: &str, question: bool) -> Result<Pending, Refused> {
+        let kind_matches = self
+            .pending
+            .get(request)
+            .is_some_and(|pending| (pending.tool == QUESTION_TOOL) == question);
+
+        kind_matches
+            .then(|| self.pending.remove(request))
+            .flatten()
+            .ok_or_else(|| Refused::NotWaiting(request.to_owned()))
+    }
+
+    fn control(&mut self, request: &Value) -> String {
+        self.requests = self.requests.saturating_add(1);
+
+        json!({
+            "type": "control_request",
+            "request_id": format!("ob-{}", self.requests),
+            "request": request,
+        })
+        .to_string()
+    }
+
+    fn requested(&mut self, value: &Value) -> Heard {
+        let id = field(value, "request_id").to_owned();
+        let request = value.get("request").unwrap_or(&Value::Null);
+        if field(request, "subtype") != "can_use_tool" {
+            let reply = json!({
+                "type": "control_response",
+                "response": {"subtype": "error", "request_id": id, "error": "not supported"},
+            });
+            return Heard {
+                events: Vec::new(),
+                reply: Some(reply.to_string()),
+            };
+        }
+        let tool = field(request, "tool_name").to_owned();
+        let input = request["input"].clone();
+        let event = if tool == QUESTION_TOOL {
+            ChatEvent::Question {
+                request: id.clone(),
+                questions: input.get("questions").cloned().unwrap_or_default(),
+            }
+        } else {
+            ChatEvent::PermissionRequest {
+                request: id.clone(),
+                tool: tool.clone(),
+                input: input.clone(),
+            }
+        };
+        self.pending.insert(id, Pending { tool, input });
+
+        Heard {
+            events: vec![event],
+            reply: None,
+        }
+    }
+
+    fn close(&mut self, request: &str) -> Vec<ChatEvent> {
+        self.pending
+            .remove(request)
+            .map(|_| ChatEvent::RequestClosed {
+                request: request.to_owned(),
+            })
+            .into_iter()
+            .collect()
+    }
+
+    fn system(&mut self, value: &Value) -> Vec<ChatEvent> {
+        let mode = field(value, "permissionMode");
+        let session = match (field(value, "subtype"), &self.session) {
+            ("init", _) => ChatEvent::Session {
+                id: field(value, "session_id").to_owned(),
+                model: field(value, "model").to_owned(),
+                mode: mode.to_owned(),
+            },
+            // a mode change mid-turn is told only here
+            ("status", Some(ChatEvent::Session { id, model, .. })) if !mode.is_empty() => {
+                ChatEvent::Session {
+                    id: id.clone(),
+                    model: model.clone(),
+                    mode: mode.to_owned(),
+                }
+            }
+            _other => return Vec::new(),
+        };
+        // `init` repeats every turn
+        if self.session.as_ref() == Some(&session) {
+            return Vec::new();
+        }
+        self.session = Some(session.clone());
+
+        vec![session]
+    }
+
+    fn delta(&mut self, value: &Value) -> Vec<ChatEvent> {
+        if value["parent_tool_use_id"].is_string() {
+            return Vec::new();
+        }
+        let event = &value["event"];
+        if field(event, "type") == "message_start" {
+            field(&event["message"], "id").clone_into(&mut self.streaming);
+            return Vec::new();
+        }
+        let delta = &event["delta"];
+        let id = self.streaming.clone();
+        let found = match field(delta, "type") {
+            "text_delta" => Some(ChatEvent::Assistant {
+                id: id.clone(),
+                text: field(delta, "text").to_owned(),
+            }),
+            "thinking_delta" => Some(ChatEvent::Thinking {
+                id: id.clone(),
+                text: field(delta, "thinking").to_owned(),
+            }),
+            _other => None,
+        };
+        if found.is_some() {
+            self.streamed.insert(id);
+        }
+
+        found.into_iter().collect()
+    }
+
+    fn message(&mut self, value: &Value) -> Vec<ChatEvent> {
+        if flag(value, "isSynthetic") {
+            return Vec::new();
+        }
+        let parent = value["parent_tool_use_id"].as_str();
+        let streamed = self.streamed.contains(field(&value["message"], "id"));
+        // live lines name it in snake case, the transcript in camel case
+        let mut line = value.clone();
+        if let Some(fields) = line.as_object_mut()
+            && let Some(result) = fields.get("tool_use_result").cloned()
+        {
+            fields.insert("toolUseResult".to_owned(), result);
+        }
+
+        self.scripts
+            .read(&line)
+            .into_iter()
+            .filter(|event| {
+                let spoken = matches!(
+                    event,
+                    ChatEvent::Assistant { .. } | ChatEvent::Thinking { .. }
+                );
+                let own = matches!(event, ChatEvent::User { .. }) || spoken;
+
+                // a subagent's words stay out, as in the transcript
+                !((own && parent.is_some()) || (spoken && streamed))
+            })
+            .map(|event| match parent {
+                Some(_) => with_parent(event, parent),
+                None => event,
+            })
+            .collect()
+    }
+}
+
+fn answered(request: String, response: &Value) -> (String, Vec<ChatEvent>) {
+    let line = json!({
+        "type": "control_response",
+        "response": {"subtype": "success", "request_id": request, "response": response},
+    });
+
+    (line.to_string(), vec![ChatEvent::RequestClosed { request }])
+}
+
+fn failed_control(value: &Value) -> Vec<ChatEvent> {
+    let response = &value["response"];
+
+    (field(response, "subtype") == "error" && field(response, "request_id").starts_with("ob-"))
+        .then(|| ChatEvent::Error {
+            text: field(response, "error").to_owned(),
+        })
+        .into_iter()
+        .collect()
+}
+
+fn result(value: &Value) -> Vec<ChatEvent> {
+    let failed = flag(value, "is_error");
+    failed
+        .then(|| ChatEvent::Error { text: why(value) })
+        .into_iter()
+        .chain([ChatEvent::TurnEnd { failed }])
+        .collect()
+}
+
+fn why(value: &Value) -> String {
+    let errors = value
+        .get("errors")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .collect::<Vec<_>>()
+        .join("\n");
+
+    [field(value, "result"), &errors, field(value, "subtype")]
+        .into_iter()
+        .find(|text| !text.is_empty())
+        .unwrap_or("the turn failed")
+        .to_owned()
+}
+
+#[cfg(test)]
+mod tests;
