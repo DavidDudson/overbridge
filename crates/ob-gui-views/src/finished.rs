@@ -168,7 +168,7 @@ fn clean_row(row: &FinishedRow) -> FinishedRow {
     }
 }
 
-/// A tag name is GitHub's text, as a step's detail is.
+/// A tag name is the forge's text, as a step's detail is.
 fn clean_release(release: &FinishedRelease) -> FinishedRelease {
     FinishedRelease {
         repo: plain(&release.repo),
