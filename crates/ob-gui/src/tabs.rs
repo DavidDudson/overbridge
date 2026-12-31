@@ -365,10 +365,12 @@ impl Tabs {
             | ViewKey::Artifacts(_)
             | ViewKey::Artifact(..)
             | ViewKey::Thread => true,
-            // the open popover asks for these itself
-            ViewKey::Tasks(_) | ViewKey::Inbox(_) | ViewKey::Feedback(_) | ViewKey::WsChecks(_) => {
-                false
-            }
+            // the open popover or the SDK view asks for these itself
+            ViewKey::Tasks(_)
+            | ViewKey::Inbox(_)
+            | ViewKey::Feedback(_)
+            | ViewKey::WsChecks(_)
+            | ViewKey::Chat(_) => false,
         }
     }
 
@@ -468,7 +470,8 @@ impl Tabs {
             | ViewKey::WsChecks(_)
             | ViewKey::Artifacts(_)
             | ViewKey::Artifact(..)
-            | ViewKey::Thread => false,
+            | ViewKey::Thread
+            | ViewKey::Chat(_) => false,
         }
     }
 

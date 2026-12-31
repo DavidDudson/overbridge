@@ -261,6 +261,7 @@ impl AppsMenu {
             | ViewKey::WsChecks(_)
             | ViewKey::Checkout(_)
             | ViewKey::Thread
+            | ViewKey::Chat(_)
             | ViewKey::Artifacts(_)
             | ViewKey::Artifact(..)
             | ViewKey::Checks => false,

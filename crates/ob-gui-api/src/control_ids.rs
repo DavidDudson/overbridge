@@ -142,6 +142,8 @@ controls! {
     WORKSPACE_ADMIN => "workspace.admin",
     WORKSPACE_START_ITEM => "workspace.start-item",
     AGENT_START => "agent.start",
+    SDK_VIEW_TOGGLE => "agent.view",
+    SDK_VIEW_START => "agent.view-start",
     AGENT_PICKER => "agent.picker",
     AGENT_PICK_MODEL => "agent.pick-model",
     AGENT_PICK_EFFORT_LOW => "agent.pick-effort.low",
