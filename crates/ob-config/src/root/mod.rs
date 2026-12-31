@@ -163,10 +163,10 @@ impl RootLayers {
             .flat_map(|name| [self.app_repos.get(name), self.repos.get(name)])
             .flatten()
             // each layer passed this parse when it loaded
-            .filter_map(|layer| {
-                parse_repo_roles(&mut Problems::new(false), layer.get(AGENT_ROLES))
-            })
-            .fold(global, |under, over| overlay(under.as_ref(), Some(&over)));
+            .filter_map(|layer| layer.get(AGENT_ROLES))
+            .fold(None, |under, over| overlay(under.as_ref(), Some(over)))
+            .and_then(|raw| parse_repo_roles(&mut Problems::new(false), Some(&raw)))
+            .map_or_else(|| global.clone(), |roles| overlay(global.as_ref(), Some(&roles)));
         let mut json = self.json.clone();
 
         if let (Some(map), Some(roles)) = (json.as_object_mut(), roles) {

@@ -23,12 +23,30 @@ use crate::settings_view::{Act, OnAct, button, control, different, ink, origin, 
 /// What a pick in the drop-down writes; none resets the key.
 type Picks = Vec<(SharedString, Option<Value>)>;
 
+/// Marks a held value spelled like another entry.
+const CUSTOM: &str = " (custom)";
+
+fn custom_label(held: &str, choices: &[SettingChoice]) -> String {
+    let taken =
+        ["Default", "Global"].contains(&held) || choices.iter().any(|choice| choice.label == held);
+
+    if taken {
+        format!("{held}{CUSTOM}")
+    } else {
+        held.to_owned()
+    }
+}
+
 /// The entry for no value, the choices, and the held value when it is none of them.
 fn picks(value: &Value, choices: &[SettingChoice], unset: &str) -> (Picks, usize) {
     let held = value.as_str();
     let other = held
         .filter(|held| choices.iter().all(|choice| choice.value != *held))
-        .map(|held| (SharedString::from(held.to_owned()), Some(value.clone())));
+        .map(|held| {
+            let label = SharedString::from(custom_label(held, choices));
+
+            (label, Some(value.clone()))
+        });
     let picks: Picks = std::iter::once((SharedString::from(unset.to_owned()), None))
         .chain(choices.iter().map(|choice| {
             (
@@ -51,19 +69,27 @@ fn picks(value: &Value, choices: &[SettingChoice], unset: &str) -> (Picks, usize
 /// What the drop-down's confirmed entry asks for.
 fn act(
     key: &'static str,
-    picks: &Picks,
+    choices: &[SettingChoice],
     event: &SelectEvent<SearchableVec<SharedString>>,
 ) -> Option<Act> {
     let SelectEvent::Confirm(label) = event;
-    let (_, value) = picks
-        .iter()
-        .find(|(held, _)| Some(held) == label.as_ref())?;
+    let label = label.as_ref()?.as_ref();
 
-    Some(
-        value
-            .clone()
-            .map_or(Act::Reset(key), |value| Act::Set(key, value)),
-    )
+    if ["Default", "Global"].contains(&label) {
+        return Some(Act::Reset(key));
+    }
+    let value = choices
+        .iter()
+        .find(|choice| choice.label == label)
+        .map(|choice| choice.value)
+        .or_else(|| {
+            label
+                .strip_suffix(CUSTOM)
+                .filter(|held| custom_label(held, choices) == label)
+        })
+        .unwrap_or(label);
+
+    Some(Act::Set(key, Value::from(value)))
 }
 
 /// What a drop-down is built from.
@@ -71,7 +97,7 @@ struct Listed {
     key: &'static str,
     options: Vec<SharedString>,
     selected: usize,
-    picks: Picks,
+    choices: &'static [SettingChoice],
     on_act: OnAct,
 }
 
@@ -85,12 +111,12 @@ fn selector(
         key,
         options,
         selected,
-        picks,
+        choices,
         on_act,
     } = listed;
     let state = Select::state(SETTINGS_SELECT, &options, selected, window, cx);
     cx.subscribe_in(&state, window, move |_, _, event, window, cx| {
-        if let Some(act) = act(key, &picks, event) {
+        if let Some(act) = act(key, choices, event) {
             on_act(act, window, cx);
         }
     })
@@ -103,6 +129,7 @@ fn selector(
 struct Choice {
     key: &'static str,
     title: &'static str,
+    choices: &'static [SettingChoice],
     picks: Picks,
     selected: usize,
     theme: Theme,
@@ -110,26 +137,53 @@ struct Choice {
     on_act: OnAct,
 }
 
+/// Selects `selected` in the drop-down, after giving it `options` when they changed.
+fn show(
+    state: &mut select::State,
+    options: Option<&Vec<SharedString>>,
+    selected: usize,
+    window: &mut Window,
+    cx: &mut Context<'_, select::State>,
+) {
+    if let Some(options) = options {
+        state.set_items(SearchableVec::new(options.clone()), window, cx);
+    }
+    state.set_selected_index(Some(IndexPath::default().row(selected)), window, cx);
+}
+
 impl RenderOnce for Choice {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let options: Vec<SharedString> =
             self.picks.iter().map(|(label, _)| label.clone()).collect();
-        // only new choices make a new select: one replaced on a pick would drop the keyboard it holds
-        let id = SharedString::from(format!("settings-{}-{}", self.key, options.join("\u{1f}")));
+        // the id never follows the options: a select replaced on a pick would drop the keyboard it holds
+        let id = SharedString::from(format!("settings-{}", self.key));
         let listed = Listed {
             key: self.key,
             options: options.clone(),
             selected: self.selected,
-            picks: self.picks,
+            choices: self.choices,
             on_act: self.on_act,
         };
         let state = window.use_keyed_state(id, cx, |window, cx| selector(listed, window, cx));
         let state = state.read(cx).clone();
-        let held = options.get(self.selected);
-        if state.read(cx).selected_value() != held {
-            let row = IndexPath::default().row(self.selected);
+        let listed = window.use_keyed_state(
+            SharedString::from(format!("settings-options-{}", self.key)),
+            cx,
+            |_, _| options.clone(),
+        );
+        let changed = *listed.read(cx) != options;
+        if changed {
+            listed.update(cx, |listed, _| listed.clone_from(&options));
+        }
+        if changed || state.read(cx).selected_value() != options.get(self.selected) {
             state.update(cx, |state, cx| {
-                state.set_selected_index(Some(row), window, cx);
+                show(
+                    state,
+                    changed.then_some(&options),
+                    self.selected,
+                    window,
+                    cx,
+                );
             });
         }
 
@@ -152,6 +206,7 @@ pub(crate) fn choice(
     Choice {
         key: row.setting.key,
         title: row.setting.title,
+        choices,
         picks,
         selected,
         theme: theme.clone(),
@@ -279,6 +334,18 @@ mod tests {
         label: "Low",
         detail: "",
     }];
+
+    #[test]
+    fn a_held_value_spelled_like_an_entry_keeps_its_own_value() {
+        for (held, label) in [("Low", "Low (custom)"), ("Global", "Global (custom)")] {
+            let (picks, at) = picks(&json!(held), CHOICES, "Default");
+            let shown = picks[at].0.clone();
+            let asked = act("key", CHOICES, &SelectEvent::Confirm(Some(shown.clone())));
+
+            assert_eq!(shown, label);
+            assert!(matches!(asked, Some(Act::Set("key", value)) if value == held));
+        }
+    }
 
     #[test]
     fn the_held_value_is_the_one_shown() {

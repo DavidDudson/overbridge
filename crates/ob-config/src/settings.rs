@@ -377,7 +377,9 @@ impl Files<'_> {
                     .any(|entry| at_or_under(&entry.key, key) || at_or_under(&entry.key, plain))
             })
             .map(|(key, value)| {
-                self.entry((*key).to_owned(), value(), SettingSource::Default, None)
+                let line = self.line(None, key);
+
+                self.entry((*key).to_owned(), value(), SettingSource::Default, line)
             })
     }
 

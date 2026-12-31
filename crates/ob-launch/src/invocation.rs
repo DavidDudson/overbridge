@@ -128,7 +128,7 @@ fn workspace_role(
     over(implementer, wake)
 }
 
-/// The repo whose `agent-roles` the workspace follows: the first it claimed.
+/// The repo whose `agent-roles` the workspace follows: the first it was given.
 fn first_repo(record: &serde_json::Map<String, Value>) -> Option<&str> {
     record
         .get("repos")
