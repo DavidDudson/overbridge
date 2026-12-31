@@ -146,6 +146,10 @@ impl RequestsHost {
         self.pane.show(scope)
     }
 
+    pub(crate) fn reland(&mut self) {
+        self.pane.reland();
+    }
+
     pub(crate) fn waiting(&self, scope: &RequestScope) -> usize {
         self.pane.waiting(scope)
     }

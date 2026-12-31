@@ -2226,6 +2226,7 @@ impl Shell {
 
     fn switch_thread(&mut self, terminal: bool, window: &mut Window, cx: &mut Context<'_, Self>) {
         self.thread.show_terminal(terminal);
+        requests_side::leave_root(self);
         self.focus_overlay(window, cx);
         cx.notify();
     }

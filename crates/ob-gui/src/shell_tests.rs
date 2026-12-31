@@ -3410,8 +3410,7 @@ fn the_turns_take_a_side_persist_and_give_way_to_a_narrow_window(cx: &mut TestAp
     assert_eq!(asked_for_diff, (Content::Diff, Content::Turns, false));
 }
 
-#[gpui::test]
-fn alt_r_opens_the_requests_on_a_side_and_approves_only_a_card_in_view(cx: &mut TestAppContext) {
+fn requests_shell(cx: &mut TestAppContext) -> (Entity<Shell>, &mut VisualTestContext) {
     let theme = Theme::darcula();
     cx.update(|cx| kit::init(&theme, cx));
     let mut controller = Controller::new(Workspaces::new(Vec::new()), Vec::new());
@@ -3445,6 +3444,14 @@ fn alt_r_opens_the_requests_on_a_side_and_approves_only_a_card_in_view(cx: &mut 
         gpui_component::Root::new(shell, window, cx)
     });
     let shell = made.expect("a shell");
+
+    (shell, cx)
+}
+
+#[gpui::test]
+fn alt_r_opens_the_requests_on_a_side_and_approves_only_a_card_in_view(cx: &mut TestAppContext) {
+    let (shell, cx) = requests_shell(cx);
+    let ws = "ws1".to_owned();
     let rows = include_str!("../../../proto/fixtures/gui/gui-requests.full.json").to_owned();
     let on_side = |shell: &Shell| shell.diff_column.sides.side_of(Content::Requests).is_some();
     let shown = |shell: &Shell| {
@@ -3474,7 +3481,7 @@ fn alt_r_opens_the_requests_on_a_side_and_approves_only_a_card_in_view(cx: &mut 
     assert_eq!((opened, closed), ((true, false, 2, 0), false));
     assert_eq!(moved, [0, 1]);
 
-    cx.simulate_keystrokes("alt-r");
+    cx.simulate_keystrokes("alt-r j");
     cx.run_until_parked();
     let mut armed = |height: f32| {
         cx.simulate_resize(gpui::size(px(1600.0), px(height)));
@@ -3516,6 +3523,26 @@ fn alt_r_opens_the_requests_on_a_side_and_approves_only_a_card_in_view(cx: &mut 
     let covered = shell.read_with(cx, |shell, _| shell.requests.wants_escape());
 
     assert_eq!([repeated, covered], [true, false]);
+}
+
+#[gpui::test]
+fn a_header_menu_over_the_requests_blocks_an_approval(cx: &mut TestAppContext) {
+    let (shell, cx) = requests_shell(cx);
+    let rows = include_str!("../../../proto/fixtures/gui/gui-requests.full.json").to_owned();
+    shell.update(cx, |shell, _| {
+        shell.requests = RequestsHost::new(std::env::temp_dir(), None, false);
+    });
+    cx.simulate_resize(gpui::size(px(1600.0), px(1000.0)));
+    cx.simulate_keystrokes("alt-r");
+    shell.update(cx, |shell, _| shell.requests.apply(Ok(rows)));
+    cx.run_until_parked();
+    shell.update(cx, |shell, cx| {
+        shell.top.as_mut().expect("a header").details_open = true;
+        shell.press_request("a", cx);
+    });
+    let under_menu = shell.read_with(cx, |shell, _| shell.requests.wants_escape());
+
+    assert!(!under_menu);
 
     assert_proposal_clicks(&shell, cx);
 }
@@ -3551,7 +3578,7 @@ fn press_header(cx: &mut VisualTestContext) {
     cx.run_until_parked();
 }
 
-/// The listed entries: the keys of the picked one's buttons, and whether any other waits under it.
+/// The listed entries: the keys of the picked one's buttons, and whether it is the only one that waits.
 fn listed_entries(shell: &Shell) -> (Vec<&'static str>, bool) {
     let sections = shell.requests.sections();
     let keys = sections.buttons.iter().map(|button| button.key).collect();

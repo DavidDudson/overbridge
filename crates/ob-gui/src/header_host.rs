@@ -381,7 +381,7 @@ pub(super) fn header_press(this: &mut Shell, press: Press, cx: &mut Context<'_, 
         Press::Open(url) => cx.open_url(&url),
         Press::Copy(url) => cx.write_to_clipboard(ClipboardItem::new_string(url)),
         Press::Apps => header_action(this, HeaderAction::Apps, cx),
-        // Both need the window, which `header_bar` has.
+        // These need the window, which `header_bar` has.
         Press::Browser | Press::Turns | Press::Requests | Press::Proposals => {}
         Press::CloseApps => {
             this.header.apps.close_from_outside();

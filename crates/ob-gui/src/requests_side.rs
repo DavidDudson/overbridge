@@ -11,7 +11,7 @@ use ob_gui_api::control_ids::{HEADER_PROPOSALS, HEADER_REQUESTS};
 use ob_gui_api::{Key, KeyOutcome, Modifiers};
 use ob_gui_views::RequestScope;
 
-use super::{Cover, Overlay, Shell, content_host, request_presses};
+use super::{Cover, Overlay, Shell, content_host, header_host, request_presses};
 use crate::controls::button::Button;
 use crate::requests_view;
 use crate::sides::Content;
@@ -107,6 +107,7 @@ pub(super) fn opened(shell: &mut Shell, cx: &Context<'_, Shell>) {
     shell.asks.keys = true;
     shell.asks.scroll = ScrollHandle::new();
     shell.asks.anchor = None;
+    shell.requests.reland();
     Shell::run_job(shell.requests.reader(), cx);
 }
 
@@ -163,6 +164,8 @@ pub(super) fn wants_escape(shell: &Shell) -> bool {
 pub(super) fn whole(shell: &Shell) -> bool {
     shell.asks.drawn.get()
         && shell.cover == Cover::None
+        && shell.popover.open().is_none()
+        && !header_host::menu_shown(shell)
         && requests_view::card_in_view(&shell.asks.scroll)
 }
 
@@ -224,7 +227,7 @@ pub(super) fn header_buttons(shell: &Shell, cx: &Context<'_, Shell>) -> Vec<AnyE
     let listed = listed(shell);
     let proposals = shell.proposals.waiting_outside(&listed);
     let requests = shell.requests.waiting(&RequestScope::Outside(listed));
-    let asked = (requests > 0 || on_root(shell)).then(|| {
+    let requests_button = (requests > 0 || on_root(shell)).then(|| {
         let held = cx.weak_entity();
         let button = Button::new(
             "header-requests",
@@ -243,7 +246,7 @@ pub(super) fn header_buttons(shell: &Shell, cx: &Context<'_, Shell>) -> Vec<AnyE
             .child(button)
             .into_any_element()
     });
-    let proposed = (proposals > 0).then(|| {
+    let proposals_button = (proposals > 0).then(|| {
         let held = cx.weak_entity();
         let button = Button::new(
             "header-proposals",
@@ -254,6 +257,8 @@ pub(super) fn header_buttons(shell: &Shell, cx: &Context<'_, Shell>) -> Vec<AnyE
         .on_press(HEADER_PROPOSALS, move |_, window, cx| {
             let _gone = held.update(cx, |shell, cx| {
                 shell.toggle_overlay(Overlay::Proposals, window, cx);
+                let owned = self::listed(shell);
+                shell.proposals.select_outside(&owned);
                 cx.notify();
             });
         });
@@ -263,7 +268,10 @@ pub(super) fn header_buttons(shell: &Shell, cx: &Context<'_, Shell>) -> Vec<AnyE
             .into_any_element()
     });
 
-    asked.into_iter().chain(proposed).collect()
+    requests_button
+        .into_iter()
+        .chain(proposals_button)
+        .collect()
 }
 
 /// How many of `ws`'s requests wait.

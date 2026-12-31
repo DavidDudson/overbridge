@@ -245,6 +245,10 @@ impl ProposalsHost {
         self.pane.writing()
     }
 
+    pub(crate) fn select_outside(&mut self, listed: &BTreeSet<String>) {
+        self.pane.select_outside(listed);
+    }
+
     pub(crate) fn select_workspace(&mut self, ws: &str) {
         self.pane.select_workspace(ws);
     }

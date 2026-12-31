@@ -508,6 +508,14 @@ impl RequestsPane {
         true
     }
 
+    /// Picks the first entry that waits, unless a choice or note is in progress.
+    pub fn reland(&mut self) {
+        if self.noting.is_none() && self.inbox.pending().is_none() {
+            self.unlanded = true;
+            self.land();
+        }
+    }
+
     fn land(&mut self) {
         let Some(model) = self.slot.model() else {
             return;
@@ -1029,6 +1037,19 @@ mod tests {
 
         assert_eq!(pane.cursor(), 0);
         assert_eq!(pane.take_call(), None);
+    }
+
+    #[test]
+    fn landing_again_picks_what_waits_but_keeps_a_choice_in_progress() {
+        let mut pane = pane_with(vec![row("aaaa", "d1"), row("bbbb", "d2")], false);
+
+        press(&mut pane, &["j", "a"]);
+        pane.reland();
+        let kept = pane.cursor();
+        press(&mut pane, &["escape"]);
+        pane.reland();
+
+        assert_eq!((kept, pane.cursor()), (1, 0));
     }
 
     #[rstest::rstest]
