@@ -681,6 +681,9 @@ pub struct WatchFired {
     pub ci: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub conflict: Option<String>,
+    /// The conflicting files the last conflict task named.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub conflict_files: Option<Vec<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub threads: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

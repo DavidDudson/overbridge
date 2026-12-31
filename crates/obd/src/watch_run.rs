@@ -39,8 +39,8 @@ use crate::watch_host::{Heads, SystemGit, agent_up, claims_from_state, git_clean
 use crate::watch_nudge::StackLayer;
 use crate::watch_stacks::{holder, repo_slugs, stack_facts};
 use crate::watch_tick::{
-    AgentInfo, HeldContext, WATCH_ROWS_MAX_AGE_MS, WatchActs, WatchAgents, WatchJournal, WatchPrs,
-    WatchReport, WatchRepos, WatchRows, WatchStore, WsCache, watch_tick,
+    AgentInfo, HeldContext, WATCH_ROWS_MAX_AGE_MS, WatchActs, WatchAgents, WatchGit, WatchJournal,
+    WatchPrs, WatchReport, WatchRepos, WatchRows, WatchStore, WsCache, watch_tick,
 };
 use ob_fs::liveness::pid_alive;
 use ob_machine::reclaim_run::iso;
@@ -51,6 +51,7 @@ use ob_ws::open_proposals;
 const READ_MS: u64 = 60_000;
 /// A delivery may recreate a workspace (fetch, checkout, scaffold).
 const DELIVER_MS: u64 = 300_000;
+const CONFLICT_GIT_TIMEOUT: Duration = Duration::from_secs(15);
 /// The pre and post ticks run the local review, the check wake, the blockers and the review environments.
 const EXTRA_MS: u64 = 300_000;
 /// The read of the default branches' checks.
@@ -233,6 +234,8 @@ pub(crate) struct WatchRunner {
     pub tops: TopStore,
     /// Where the shared GitHub client is found once it is installed.
     pub core: Option<Arc<Core>>,
+    /// When each base branch was last fetched for a conflict test.
+    pub fetched: Arc<crate::watch_conflicts::Fetched>,
 }
 
 struct Port<'a> {
@@ -503,6 +506,29 @@ impl WatchPrs for Port<'_> {
     }
 }
 
+impl WatchGit for Port<'_> {
+    fn conflict_files(&self, repo: &str, base: Option<&str>, head: &str) -> Option<Vec<String>> {
+        let root = self.run.meta.parent()?;
+        let clone = root.join(".bare").join(format!("{repo}.git"));
+        // the tick waits on this, so a slow remote gets less time than other git calls
+        let git = |dir: &Path, args: &[&str]| {
+            ob_git::run_git(Some(dir), args, CONFLICT_GIT_TIMEOUT)
+                .map_or((false, String::new()), |output| (output.ok, output.stdout))
+        };
+        let base = base.map(str::to_owned).or_else(|| {
+            let (ok, out) = git(&clone, &["symbolic-ref", "--short", "HEAD"]);
+            ok.then(|| out.trim().to_owned())
+        })?;
+
+        crate::watch_conflicts::conflicting(
+            &git,
+            &self.run.fetched,
+            (&clone, &base, head),
+            epoch_ms(),
+        )
+    }
+}
+
 impl WatchAgents for Port<'_> {
     fn agent(&self, ws: &str) -> AgentInfo {
         let arg = self.ws(ws).map(|writer| &writer.agent);
@@ -625,6 +651,13 @@ impl WatchActs for Port<'_> {
             DELIVER_MS,
         )
         .map(|value| value.as_str().unwrap_or("sent").to_owned())
+    }
+    fn clear(&mut self, ws: &str, gone: &[Cause]) {
+        let gone: Vec<String> = gone.iter().map(Cause::group).collect();
+
+        if !ob_fs::inbox::clear_groups(&self.run.meta, ws, &gone, &SystemPace) {
+            tracing::warn!("watch: could not clear {ws}'s settled messages");
+        }
     }
     fn nudge(
         &mut self,
@@ -1001,6 +1034,7 @@ mod tests {
             lists: PrListStore::default(),
             tops: TopStore::default(),
             core: None,
+            fetched: Arc::default(),
         };
         (dir, run)
     }

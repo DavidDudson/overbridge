@@ -20,6 +20,7 @@ paths:
 - Read a worktree's branch in a tick through the pass's `Heads` (`watch_host.rs`), never a `git branch` spawn.
 - Fire a retarget once per head for a PR whose base branch's newest PR merged (`parentMerged`), drafts included; the agent retargets, the watch never does.
 - Fire a trigger once per bot activity, head and thread count. A webhook never bypasses `triggersFor`.
+- Fire a conflict again on the same head when the merge test names a file the last conflict task did not. Measure with a time-limited fetch of the base and `git merge-tree` in the bare clone, never a `gh` call.
 - Send a bot thread's text into a task digest, never a human's. Keep the digest on one line.
 - Deliver each posted comment of another author, bot or human, once: one inbox event per GitHub node id (`ob-watch` `comments.rs`, `obd` `pr_comments.rs`). Quote its text line by line under the line that says it is data. Read a PR's comments only after its `updatedAt` moved. Send it in a category that wakes and thaws nothing.
 - File each delivered comment on the PR's `review:<owner/name>#<n>` task, the one the review cause raises. Hold it in the ledger while the workspace has no record.
