@@ -251,6 +251,45 @@ fn comments_mode_decides_a_comment(#[case] mode: &str, #[case] block: bool) {
 }
 
 #[rstest]
+#[case::named_repo("Bash", serde_json::json!({ "command": "gh pr comment 5 -R o/quiet -b hi" }), true)]
+#[case::other_repo("Bash", serde_json::json!({ "command": "gh pr comment 5 -R o/loud -b hi" }), false)]
+#[case::env_repo("Bash", serde_json::json!({ "command": "GH_REPO=o/quiet gh pr comment 5 -b hi" }), true)]
+#[case::host_repo("Bash", serde_json::json!({ "command": "gh pr comment 5 -R github.com/o/quiet -b hi" }), true)]
+#[case::mcp_resolve("mcp__github__resolve_review_thread", serde_json::json!({ "owner": "o", "repo": "quiet" }), false)]
+#[case::mcp_comment("mcp__github__add_issue_comment", serde_json::json!({ "owner": "o", "repo": "quiet" }), true)]
+#[case::mcp_read("mcp__github__get_issue_comments", serde_json::json!({ "owner": "o", "repo": "quiet" }), false)]
+fn a_repo_set_to_none_takes_no_comment(
+    #[case] tool: &str,
+    #[case] tool_input: Value,
+    #[case] block: bool,
+) {
+    let root = tempfile::tempdir().unwrap();
+    let path = root.path().to_str().unwrap();
+    std::fs::write(
+        root.path().join("config.yml"),
+        "version: 1\nrepos:\n  quiet:\n    comments: { mode: none }\n",
+    )
+    .unwrap();
+    std::fs::write(
+        root.path().join("repos.toml"),
+        "[repos.quiet]\nurl = 'git@github.com:o/quiet.git'\n",
+    )
+    .unwrap();
+    let input: hook::Input = serde_json::from_value(serde_json::json!({
+        "hook_event_name": "PreToolUse",
+        "cwd": format!("{path}/ws1/app"),
+        "tool_name": tool,
+        "tool_input": tool_input
+    }))
+    .unwrap();
+    let ctx = serde_json::json!({ "root": path, "ws": "ws1", "home": "/home/u" });
+
+    let verdict = check(&input, &ctx_of(&ctx, root.path()));
+
+    assert_eq!(matches!(verdict, Verdict::Block(_)), block, "{verdict:?}");
+}
+
+#[rstest]
 #[case::comment_quote("ls # it's\ncat /w/ws2/x\n# '", true)]
 #[case::quoted_redirect("ls > \"sub dir/../../../ws2/x\"", true)]
 #[case::quoted_redirect_inside("ls > \"sub dir/x\"", false)]

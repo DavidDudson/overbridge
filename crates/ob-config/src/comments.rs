@@ -19,10 +19,18 @@ pub fn agents_may_comment<Name: AsRef<str>>(
     };
     let owners = registry(root);
     let allows = |repo: Option<&str>| {
-        let owner = owners
-            .iter()
-            .find(|(name, _slug)| Some(name.as_str()) == repo)
-            .and_then(|(_name, slug)| slug.split('/').next());
+        // `repo` is a registered name, or the `owner/name` a command named.
+        let known = owners.iter().find(|(name, slug)| {
+            repo.is_some_and(|repo| name.as_str() == repo || slug.eq_ignore_ascii_case(repo))
+        });
+        let owner = known
+            .map(|(_name, slug)| slug.as_str())
+            .or_else(|| repo.filter(|repo| repo.contains('/')))
+            .and_then(|slug| slug.split('/').next());
+        // an unregistered slug must not borrow a same-named repo's setting
+        let repo = known
+            .map(|(name, _slug)| name.as_str())
+            .or_else(|| repo.filter(|repo| !repo.contains('/')));
 
         // No repo file layer: a checked-out branch must not loosen its own rule.
         resolve_config(None, repo, layers.file(), &layers, owner).is_ok_and(|found| {
@@ -56,6 +64,21 @@ mod tests {
         &["app", "lib"],
         false
     )]
+    #[case::named_by_slug(
+        "repos:\n  lib:\n    comments: { mode: none }\n",
+        &["app", "o/lib"],
+        false
+    )]
+    #[case::named_by_owner(
+        "owners:\n  o:\n    comments: { mode: none }\n",
+        &["o/lib"],
+        false
+    )]
+    #[case::stranger_with_a_known_name(
+        "defaults:\n  comments: { mode: none }\nrepos:\n  lib:\n    comments: { mode: all }\n",
+        &["stranger/lib"],
+        false
+    )]
     #[case::unreadable("defaults: [", &["app"], false)]
     fn the_mode_decides_who_may_comment(
         #[case] config: &str,
@@ -66,6 +89,12 @@ mod tests {
         std::fs::write(
             root.path().join("config.yml"),
             format!("version: 1\n{config}"),
+        )
+        .unwrap();
+
+        std::fs::write(
+            root.path().join("repos.toml"),
+            "[repos.lib]\nurl = 'git@github.com:o/lib.git'\n",
         )
         .unwrap();
 

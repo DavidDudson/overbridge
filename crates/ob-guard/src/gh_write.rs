@@ -227,10 +227,72 @@ pub(crate) fn gh_call(args: &[String]) -> Option<Write> {
 pub fn posts_comment(command: &str) -> bool {
     gh_calls(command).iter().any(|args| gh_comments(args))
         || command.contains("jira")
-            && command_invocations(command).iter().any(|call| {
-                call.program == "jira"
-                    && matches!(call.args.as_slice(), [issue, comment, ..] if issue == "issue" && comment == "comment")
-            })
+            && command_invocations(command)
+                .iter()
+                .any(|call| call.program == "jira" && jira_comments(&call.args))
+}
+
+fn jira_comments(args: &[String]) -> bool {
+    match args {
+        [issue, comment, ..] if issue == "issue" && comment == "comment" => true,
+        [issue, verb, rest @ ..] if issue == "issue" && verb == "move" => rest
+            .iter()
+            .any(|word| word.split('=').next() == Some("--comment")),
+        _ => false,
+    }
+}
+
+/// The `owner/name` of every repo `command` names outright: its own setting counts, not only the
+/// workspace's.
+pub(crate) fn named_repos(command: &str) -> Vec<String> {
+    let from_env: Vec<String> = command_invocations(command)
+        .iter()
+        .flat_map(|call| &call.env)
+        .filter_map(|var| var.strip_prefix("GH_REPO="))
+        .filter_map(slug)
+        .collect();
+
+    gh_calls(command)
+        .iter()
+        .flat_map(|args| {
+            let flagged = args.windows(2).filter_map(|pair| match pair {
+                [flag, value] if flag == "-R" || flag == "--repo" => Some(value.as_str()),
+                _ => None,
+            });
+            let attached = args.iter().filter_map(|word| {
+                word.strip_prefix("--repo=")
+                    .or_else(|| word.strip_prefix("-R"))
+                    .or_else(|| word.strip_prefix("https://github.com/"))
+                    .or_else(|| api_path(word).strip_prefix("repos/"))
+            });
+
+            flagged.chain(attached).filter_map(slug)
+        })
+        .chain(from_env)
+        .collect()
+}
+
+/// `owner/name` out of `[host/]owner/name[/...]`.
+fn slug(value: &str) -> Option<String> {
+    let value = value.strip_prefix("github.com/").unwrap_or(value);
+    let mut parts = value.split('/');
+    let (owner, name) = (parts.next()?, parts.next()?);
+
+    (!owner.is_empty() && !name.is_empty()).then(|| format!("{owner}/{name}"))
+}
+
+fn api_path(word: &str) -> &str {
+    word.strip_prefix("https://api.github.com")
+        .unwrap_or(word)
+        .trim_start_matches('/')
+}
+
+/// Whether `flag` passes a comment to a close or reopen, `-c` also inside a cluster such as `-dc`.
+fn comment_flag(flag: &str) -> bool {
+    flag.split('=').next() == Some("--comment")
+        || flag
+            .strip_prefix('-')
+            .is_some_and(|short| !short.starts_with('-') && short.contains('c'))
 }
 
 fn gh_comments(args: &[String]) -> bool {
@@ -238,9 +300,9 @@ fn gh_comments(args: &[String]) -> bool {
 
     match words.as_slice() {
         ["issue" | "pr", "comment", ..] | ["pr", "review", ..] => true,
-        ["issue" | "pr", "close" | "reopen", rest @ ..] => rest
-            .iter()
-            .any(|word| word.starts_with("-c") || word.split('=').next() == Some("--comment")),
+        ["issue" | "pr", "close" | "reopen", rest @ ..] => {
+            rest.iter().any(|word| comment_flag(word))
+        }
         ["api", rest @ ..] => api_write(rest).is_some() && api_comments(rest),
         _ => false,
     }
@@ -259,8 +321,7 @@ fn api_comments(words: &[&str]) -> bool {
         if graphql {
             unseen_query(word) || MUTATIONS.iter().any(|name| word.contains(name))
         } else {
-            word.trim_start_matches('/').starts_with("repos/")
-                && PATHS.iter().any(|path| word.contains(path))
+            api_path(word).starts_with("repos/") && PATHS.iter().any(|path| word.contains(path))
         }
     })
 }
@@ -362,6 +423,13 @@ mod tests {
     )]
     #[case::jira("jira issue comment add ENG-1 hi", true)]
     #[case::jira_view("jira issue view ENG-1 --comments 5", false)]
+    #[case::jira_move("jira issue move ENG-1 Done --comment shipped", true)]
+    #[case::jira_move_alone("jira issue move ENG-1 Done", false)]
+    #[case::short_cluster("gh pr close 7 -dc done", true)]
+    #[case::full_url(
+        "gh api https://api.github.com/repos/o/r/issues/6/comments -f body=hi",
+        true
+    )]
     #[case::quoted("git commit -m 'gh pr comment 1'", false)]
     fn a_comment_is_told_apart(#[case] command: &str, #[case] want: bool) {
         assert_eq!(posts_comment(command), want);
