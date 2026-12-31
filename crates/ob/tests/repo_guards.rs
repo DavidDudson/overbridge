@@ -739,6 +739,11 @@ fn areas(paths: &[&str], env: &[(&str, &str)]) -> Result<[String; 3], String> {
 #[case::toolchain_reaches_nix(&["rust-toolchain.toml"], ["true", "true", "true"])]
 #[case::gui_crate(&["crates/ob-gui/src/shell.rs"], ["true", "false", "true"])]
 #[case::crate_the_gui_links(&["crates/ob-proto/src/lib.rs"], ["true", "false", "true"])]
+#[case::highlight_crate(
+    &["crates/ob-provider-languages-highlight/src/lib.rs"],
+    ["true", "false", "true"]
+)]
+#[case::grammar_contract(&["crates/ob-syntax/src/lib.rs"], ["true", "false", "true"])]
 #[case::skills_feed_rust(&["plugin/skills/whip/SKILL.md"], ["true", "false", "false"])]
 #[case::mods_feed_rust(&["mods/compact-work/hooks/a.mjs"], ["true", "false", "false"])]
 #[case::proto_feeds_rust(&["proto/native-tools.json"], ["true", "false", "false"])]

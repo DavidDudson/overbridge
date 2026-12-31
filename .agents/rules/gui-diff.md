@@ -2,6 +2,8 @@
 paths:
   - "crates/ob-gui-diff/**"
   - "crates/ob-gui-diff-gpui/**"
+  - "crates/ob-syntax/**"
+  - "crates/ob-provider-*-highlight/**"
   - "crates/ob-gui/src/diff_column.rs"
   - "crates/ob-gui/src/diffs.rs"
   - "crates/ob-gui/src/full_diff.rs"
