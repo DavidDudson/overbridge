@@ -170,11 +170,11 @@ impl Drawn<'_> {
                                     .child("Claude would pick this")
                             })),
                     )
-                    .child(
+                    .children((!choice.description.is_empty()).then(|| {
                         div()
                             .text_color(self.colour(Token::InkMuted))
-                            .child(clean(&choice.description)),
-                    )
+                            .child(clean(&choice.description))
+                    }))
                     .children(preview),
             )
             .clickable(self.theme)
