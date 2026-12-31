@@ -188,6 +188,15 @@ fn automation(view: Option<&AutomationView>, theme: &Theme, on_act: &OnAct) -> D
                     .map(|locked| words(text::CAPTION, theme, Token::InkMuted, locked)),
             );
 
+        let per_repo = (row.key == AutomationKey::AutoMerge).then(|| {
+            let on_act = Rc::clone(on_act);
+            Button::new("welcome-settings", "Finish and set per repo", theme)
+                .variant(Variant::Secondary)
+                .on_press(WELCOME_SETTINGS, move |_, window, cx| {
+                    on_act(Act::Settings, window, cx);
+                })
+        });
+
         div()
             .flex()
             .items_center()
@@ -196,6 +205,7 @@ fn automation(view: Option<&AutomationView>, theme: &Theme, on_act: &OnAct) -> D
             .border_b_1()
             .border_color(rgb(theme.color(Token::Line).hex()))
             .child(about)
+            .children(per_repo.map(|button| div().flex_none().child(button)))
             .child(div().flex_none().child(segments))
     });
     let merges = div()
@@ -217,24 +227,12 @@ fn automation(view: Option<&AutomationView>, theme: &Theme, on_act: &OnAct) -> D
                 .iter()
                 .map(|says| words(text::READING, theme, Token::Ink, *says)),
         );
-    let on_act = Rc::clone(on_act);
-    let settings = Button::new(
-        "welcome-settings",
-        "Finish and set per repo in Settings",
-        theme,
-    )
-    .variant(Variant::Secondary)
-    .on_press(WELCOME_SETTINGS, move |_, window, cx| {
-        on_act(Act::Settings, window, cx);
-    });
-
     div()
         .flex()
         .flex_col()
         .gap(space_px(space::S12))
         .children(rows)
         .child(merges)
-        .child(div().flex().child(settings))
 }
 
 fn footer(flow: WelcomeFlow, theme: &Theme, on_act: &OnAct) -> Div {

@@ -6,4 +6,5 @@ date = 2026-12-31
 [extra]
 group = "added"
 docs = "docs/guides/gui.md"
+media = "demos/gui-welcome-7e28d33a.mp4"
 +++
