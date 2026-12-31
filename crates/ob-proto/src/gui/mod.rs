@@ -813,6 +813,7 @@ pub struct FeedbackCounts {
 wire_enum! {
     FeedbackState {
         Open => "open",
+        NeedsHuman => "needs-human",
         Fixed => "fixed",
         Skipped => "skipped",
     }
@@ -867,9 +868,18 @@ pub struct FeedbackItem {
     /// The commit that fixed it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fix: Option<String>,
-    /// Why it is not fixed.
+    /// The reason code of a dismissed finding.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
+    /// Who decided it: `agent`, `user` or `aggregate`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub by: Option<String>,
+    /// The line saying why or how.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
+    /// `as-suggested` or `different`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub how: Option<String>,
 }
 
 /// `GET /view/feedback/<ws>`: every review finding, oldest first.

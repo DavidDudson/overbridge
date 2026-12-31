@@ -4,13 +4,13 @@
 use std::rc::Rc;
 
 use gpui::{AnyElement, Context};
-use ob_gui_views::{FetchError, ViewKey};
+use ob_gui_views::{FetchError, ViewKey, finding_decide_call};
 use ob_proto::gui::Feedback;
 
 use super::{Overlay, Shell, docked_host, split_view};
 use crate::docked::{Docked, Read};
-use crate::feedback_panel;
-use crate::feedback_panel_view::{self, OnRow};
+use crate::feedback_panel::{self, Decide};
+use crate::feedback_panel_view::{self, OnDecide, OnRow};
 use crate::sides::{Content, Side, Sides};
 
 #[derive(Debug, Default)]
@@ -121,6 +121,35 @@ fn press(shell: &mut Shell, ws: &str, id: &str, cx: &mut Context<'_, Shell>) {
     cx.notify();
 }
 
+/// Posts the person's decision; the panel reads again when the findings change.
+fn decide(shell: &mut Shell, ws: &str, id: &str, offer: Decide, cx: &mut Context<'_, Shell>) {
+    let pending = match shell
+        .actions
+        .prepare(&finding_decide_call(ws, id, offer.outcome()))
+    {
+        Ok(pending) => pending,
+        Err(why) => {
+            shell.report(why);
+            cx.notify();
+            return;
+        }
+    };
+    cx.spawn(async move |this, cx| {
+        let sent = cx
+            .background_executor()
+            .spawn(async move { pending.send() })
+            .await;
+        if let Err(why) = sent {
+            this.update(cx, |shell, cx| {
+                shell.report(why);
+                cx.notify();
+            })
+            .unwrap_or_default();
+        }
+    })
+    .detach();
+}
+
 pub(super) fn element(
     shell: &Shell,
     ws: &str,
@@ -135,12 +164,17 @@ pub(super) fn element(
         .map(|(_, id)| id.as_str());
     let model = feedback_panel::panel(shell.feedback.read.of(ws), picked);
     let weak = cx.weak_entity();
+    let deciding = weak.clone();
+    let decided = ws.to_owned();
+    let on_decide: OnDecide = Rc::new(move |id, offer, _, cx| {
+        let _gone = deciding.update(cx, |shell, cx| decide(shell, &decided, id, offer, cx));
+    });
     let asked = ws.to_owned();
     let on_row: OnRow = Rc::new(move |id, _, cx| {
         let _gone = weak.update(cx, |shell, cx| press(shell, &asked, id, cx));
     });
 
-    feedback_panel_view::view(&model, &shell.theme, &on_row, hide)
+    feedback_panel_view::view(&model, &shell.theme, &on_row, &on_decide, hide)
 }
 
 /// The side's content, whose Hide gives the side back.

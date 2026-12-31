@@ -1,6 +1,6 @@
 ## Step 6: Apply the simple findings (own code only)
 
-**On your own code** (the plan's `own`, Step 1), fix what is small and clear-cut, then report it. Pick only from the aggregate's `summary.apply`: every change-requested finding, plus a nit only when a change-requested finding sits on the same spot (same file, within 3 lines). Never apply a nit-only spot; it stays in the report's nit lines.
+**On your own code** (the plan's `own`, Step 1), fix what is small and clear-cut, then report it. Pick only from the aggregate's `summary.apply`: every change-requested finding, plus a nit only when a change-requested finding sits on the same spot (same file, within 3 lines). Never apply a nit-only spot; it stays in the report.
 
 **On someone else's code, apply nothing.** Report and stop; editing another person's branch needs their invitation. Say in one line that fixes were withheld because the branch isn't yours.
 
@@ -54,5 +54,5 @@ Then, in order:
 
    **One round, hard cap.** Drop its findings Copilot already raised (Step 4's filter), apply the same size-and-certainty judgement to the rest, then report whatever remains rather than spawning a third round.
 5. Commit as one commit in the repo's commit convention (Conventional Commits by default, e.g. `refactor(<scope>): act on mob-review findings`, or `fix(...)` if behaviour changed), body listing what changed and why. When `mcp__overbridge__ship_prepare` prints `commitSubject` or `attribution`, the `ship-pr` skill's "Commit style" wins over this. Then call `mcp__overbridge__review_mark {}`, so a repeat panel run on this tree reports `alreadyReviewed` and stops, and each fixed finding records this commit. Push if the branch already has a PR, unless the caller said not to (`ship-pr` pushes after its own checks).
-6. In the final summary, mark every finding `applied` / `left for you`.
+6. In the final summary, give every finding its own line, nits included, never a count: its id, its summary and `applied` (how) / `left for you` or `dismissed` (why).
 

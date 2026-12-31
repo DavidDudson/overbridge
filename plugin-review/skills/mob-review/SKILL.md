@@ -39,7 +39,7 @@ Each stage is a file in this skill's base directory (shown when it loads). Read 
 
 Call `ReportFindings` a single time with the aggregated, ranked findings:
 
-- Report the change-requested and future findings of `findings` (`summary.top` holds the first), most-severe first. Nits get no entry: after the table below, print one line per reviewer from `summary.nits`, `<reviewer>: <count> nits (<ids>)`. The full list stays in `findings` and `aggregate.json`.
+- Report every finding of `findings` (`summary.top` holds only the first), nits included, most-severe first. Never give a count in place of a finding.
 - A finding several reviewers raised (`reviewers`) is one row naming them all.
 - `summary`: prefix the tier and persona (`coderabbit-cli` for CodeRabbit), e.g. `[Change Requested] (a11y) icon button has no accessible name`.
 - `category`: the persona slug (so findings group by reviewer in the UI).

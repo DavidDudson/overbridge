@@ -104,11 +104,7 @@ const MEANINGS: [(&str, bool, &str); 18] = [
         false,
         "not fixed by the apply step, no reason given yet. A more specific reason replaces it",
     ),
-    (
-        "user-dropped",
-        true,
-        "the user dropped it from a held review",
-    ),
+    ("user-dropped", true, "the user dropped or dismissed it"),
     (
         "ignored",
         true,

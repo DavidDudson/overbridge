@@ -46,6 +46,8 @@ pub enum Action {
     ThreadResolve,
     PendingComment,
     PendingSubmit,
+    /// The user marking a review finding actioned or dismissing it.
+    FindingDecide,
     /// Register a repo and clone it. A human decision: a frontend only; an agent runs `repo add` itself.
     RepoAdd,
     /// Save a batch of changes to the app settings. A human decision.
@@ -124,7 +126,7 @@ pub enum Action {
 }
 
 /// `parse` looks for a name in this order.
-const ALL: [Action; 72] = [
+const ALL: [Action; 73] = [
     Action::Start,
     Action::New,
     Action::Rm,
@@ -149,6 +151,7 @@ const ALL: [Action; 72] = [
     Action::ThreadResolve,
     Action::PendingComment,
     Action::PendingSubmit,
+    Action::FindingDecide,
     Action::SettingsSave,
     Action::RepoAdd,
     Action::WatchToggle,
@@ -233,6 +236,7 @@ impl Action {
             Self::ThreadResolve => "thread-resolve",
             Self::PendingComment => "pending-comment",
             Self::PendingSubmit => "pending-submit",
+            Self::FindingDecide => "finding-decide",
             Self::SettingsSave => "settings-save",
             Self::RepoAdd => "repo-add",
             Self::WatchToggle => "watch-toggle",
@@ -303,6 +307,7 @@ impl Action {
                 | Self::ThreadResolve
                 | Self::PendingComment
                 | Self::PendingSubmit
+                | Self::FindingDecide
                 | Self::SettingsSave
                 | Self::RepoAdd
                 | Self::ProposalDecide
@@ -630,6 +635,7 @@ fn top_args(
         | Action::ThreadResolve
         | Action::PendingComment
         | Action::PendingSubmit
+        | Action::FindingDecide
         | Action::SettingsSave
         | Action::RepoAdd
         | Action::RequestApprove
@@ -935,6 +941,20 @@ fn thread_args(
     Ok(())
 }
 
+fn finding_args(args: &Map<String, Value>, line: &mut Vec<String>) -> Result<(), Refusal> {
+    only(args, &["workspace", "id", "outcome"])?;
+    let outcome = word(args, "outcome")?;
+
+    if !matches!(outcome, "actioned" | "dismissed") {
+        return Err(refused(
+            400,
+            "args.outcome must be actioned or dismissed".to_owned(),
+        ));
+    }
+    line.extend([word(args, "workspace")?, word(args, "id")?, outcome].map(str::to_owned));
+    Ok(())
+}
+
 fn thaw_args(args: &Map<String, Value>, line: &mut Vec<String>) -> Result<(), Refusal> {
     only(args, &["workspace", "prompt", "notes"])?;
     line.push(word(args, "workspace")?.to_owned());
@@ -1228,6 +1248,7 @@ fn command_words(action: Action) -> Vec<String> {
         | Action::ThreadResolve
         | Action::PendingComment
         | Action::PendingSubmit
+        | Action::FindingDecide
         | Action::SettingsSave
         | Action::Block
         | Action::Add
@@ -1336,6 +1357,7 @@ pub fn argv(action: Action, args: &Map<String, Value>) -> Result<Vec<String>, Re
         Action::BindingRun => binding_args(args, &mut line)?,
         Action::ThreadReply | Action::ThreadResolve => thread_args(action, args, &mut line)?,
         Action::PendingComment | Action::PendingSubmit => pending_args(action, args, &mut line)?,
+        Action::FindingDecide => finding_args(args, &mut line)?,
         Action::SettingsSave => settings_args(args, &mut line)?,
         Action::RepoAdd => {
             only(args, &["name", "url"])?;
@@ -1989,6 +2011,7 @@ mod tests {
     #[case("pending-comment", json!({"repo": "o/r", "number": 7, "file": "a.rs", "line": 3, "body": "-why"}), &["pending-comment", r#"{"repo":"o/r","number":7,"file":"a.rs","line":3,"body":"-why"}"#])]
     #[case("pending-submit", json!({"repo": "o/r", "number": 7, "event": "approve", "body": ""}), &["pending-submit", "o/r", "7", "APPROVE", ""])]
     #[case("thread-resolve", json!({"thread": "PRRT_a1"}), &["thread-resolve", "PRRT_a1"])]
+    #[case("finding-decide", json!({"workspace": "w1", "id": "a1", "outcome": "dismissed"}), &["finding-decide", "w1", "a1", "dismissed"])]
     #[case("settings-save", json!({"changes": r#"[{"key":"max-workspaces","value":4}]"#}), &["settings-save", r#"[{"key":"max-workspaces","value":4}]"#])]
     #[case("repo-add", json!({"name": "web", "url": "git@github.com:o/web.git"}), &["repo", "add", "web", "git@github.com:o/web.git"])]
     #[case("pr-merge", json!({"ref": "acme/app#12", "head": "abc123"}), &["prs", "act", "merge", "acme/app#12", "--head", "abc123"])]
@@ -2035,6 +2058,8 @@ mod tests {
     #[case("thread-reply", json!({"thread": "--all", "body": "x"}), 400)]
     #[case("thread-resolve", json!({"thread": "PRRT_a1", "body": "x"}), 400)]
     #[case("thread-resolve", json!({"thread": "PRRT_a1"}), 403)]
+    #[case("finding-decide", json!({"workspace": "w1", "id": "a1", "outcome": "fixed"}), 400)]
+    #[case("finding-decide", json!({"workspace": "w1", "id": "a1", "outcome": "actioned"}), 403)]
     #[case("pending-comment", json!({"repo": "r", "number": 7, "file": "a", "line": 1, "body": "x"}), 400)]
     #[case("pending-comment", json!({"repo": "o/r", "number": 7, "discard": true}), 400)]
     #[case("pending-comment", json!({"repo": "o/r", "number": 7, "id": "C1"}), 400)]

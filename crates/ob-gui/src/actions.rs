@@ -172,6 +172,7 @@ impl Actions {
                 | Action::ThreadResolve
                 | Action::PendingComment
                 | Action::PendingSubmit
+                | Action::FindingDecide
                 | Action::ArmadaPause
                 | Action::ArmadaResume
                 | Action::ArmadaRetry

@@ -61,12 +61,16 @@ fn recommend(said: Option<&str>, severity: &str, category: FeedbackCategory) -> 
 
 fn row(item: Item, only: Option<&str>) -> FeedbackItem {
     let (state, fix, reason) = match item.outcome {
-        Outcome::Open { reason } => (FeedbackState::Open, None, reason),
+        Outcome::Open => (FeedbackState::Open, None, None),
+        Outcome::NeedsHuman => (FeedbackState::NeedsHuman, None, None),
         Outcome::Fixed { sha } => (FeedbackState::Fixed, sha, None),
         Outcome::Skipped { reason } => (FeedbackState::Skipped, None, reason),
     };
 
     let kind = category(&item.category, &item.detail);
+    let (by, note, how) = item
+        .decision
+        .map_or((None, None, None), |made| (made.by, made.note, made.how));
     let advised = recommend(item.recommend.as_deref(), &item.severity, kind);
 
     FeedbackItem {
@@ -85,6 +89,9 @@ fn row(item: Item, only: Option<&str>) -> FeedbackItem {
         state,
         fix,
         reason,
+        by,
+        note,
+        how,
     }
 }
 
@@ -112,7 +119,7 @@ pub fn counts(records: &[Value]) -> Option<FeedbackCounts> {
         .into_iter()
         .fold(FeedbackCounts::default(), |counts, item| {
             match item.outcome {
-                Outcome::Open { .. } => FeedbackCounts {
+                Outcome::Open | Outcome::NeedsHuman => FeedbackCounts {
                     open: counts.open.saturating_add(1),
                     ..counts
                 },

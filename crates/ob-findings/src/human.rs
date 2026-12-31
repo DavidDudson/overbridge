@@ -2,6 +2,9 @@
 
 use std::path::Path;
 
+use serde_json::json;
+
+use crate::dispose::dispose;
 use crate::ids::bot_id;
 use crate::js;
 use crate::record::{Disposition, Finding, commit_sha};
@@ -118,10 +121,26 @@ pub fn record_decisions(
         .map_err(|failure| StoreError(failure.0))
 }
 
+/// Records the user marking the finding `id` actioned (`true`) or dismissing it.
+///
+/// # Errors
+/// No workspace stores the finding, or the store cannot be written.
+pub fn decide(meta: &Path, ws: &str, now: u64, id: &str, actioned: bool) -> Result<(), StoreError> {
+    let item = if actioned {
+        json!({"id": id, "outcome": "actioned", "note": "marked actioned by the user"})
+    } else {
+        json!({"id": id, "outcome": "not-actioned", "reason": "user-dropped", "note": "dismissed by the user"})
+    };
+
+    dispose(&[item], ws, now, "user", &Store::new(meta))
+        .map(drop)
+        .map_err(|failure| StoreError(failure.0))
+}
+
 #[cfg(test)]
 mod tests {
     use pretty_assertions::assert_eq;
-    use serde_json::{Value, json};
+    use serde_json::Value;
 
     use super::*;
 
@@ -164,6 +183,25 @@ mod tests {
                 &json!(3),
                 &json!("abcdef1"),
                 &json!("handle the empty list")
+            )
+        );
+    }
+
+    #[test]
+    fn a_user_decision_is_the_findings_newest_and_an_unknown_id_is_refused() {
+        let meta = tempfile::tempdir().expect("a folder");
+        let ids = record_notes(meta.path(), "w", 7, &[note("abcdef1")]).expect("stored");
+
+        decide(meta.path(), "w", 8, &ids[0], false).expect("dismissed");
+        assert!(decide(meta.path(), "w", 9, "nope", true).is_err());
+
+        let last = stored(meta.path()).pop().expect("a line");
+        assert_eq!(
+            (&last["outcome"], &last["by"], &last["reason"]),
+            (
+                &json!("not-actioned"),
+                &json!("user"),
+                &json!("user-dropped")
             )
         );
     }

@@ -217,6 +217,33 @@ pub fn with_inbox_retries(meta: PathBuf, inner: Runner) -> Runner {
     })
 }
 
+/// `inner`, with a person's decision on a review finding done here, so no command line can ask for it.
+#[must_use]
+pub fn with_finding_decisions(meta: PathBuf, inner: Runner) -> Runner {
+    Arc::new(move |words, scene| {
+        let [name, ws, id, outcome] = words else {
+            return inner(words, scene);
+        };
+        if name != ob_action::Action::FindingDecide.name() {
+            return inner(words, scene);
+        }
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |since| {
+                u64::try_from(since.as_millis()).unwrap_or(u64::MAX)
+            });
+        let error = ob_findings::human::decide(&meta, ws, now, id, outcome == "actioned")
+            .err()
+            .map_or_else(String::new, |why| why.to_string());
+
+        Ran {
+            ok: error.is_empty(),
+            output: String::new(),
+            error,
+        }
+    })
+}
+
 pub type AgentStopper = Arc<dyn Fn(&str) -> Result<(), String> + Send + Sync>;
 
 /// `inner`, with a person's agent stop done here: the session is signalled, so it stays down and the workspace stays.

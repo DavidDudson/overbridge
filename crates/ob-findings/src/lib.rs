@@ -175,7 +175,7 @@ fn answer(sub: &str, rest: &[String], env: &Env<'_>) -> Result<Reply, Failure> {
     let text = if sub == "dispose" {
         let list = items(words.items.as_deref(), dispose::EXAMPLE)?;
 
-        dispose::dispose(&list, ws, env.now_ms, &store)?
+        dispose::dispose(&list, ws, env.now_ms, "agent", &store)?
     } else if sub == "triage" {
         let list = items(words.items.as_deref(), triage::EXAMPLE)?;
 

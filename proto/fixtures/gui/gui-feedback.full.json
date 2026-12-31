@@ -15,7 +15,10 @@
       "repo": "app",
       "origin": "abc1234",
       "state": "fixed",
-      "fix": "def5678"
+      "fix": "def5678",
+      "by": "agent",
+      "note": "The header is redacted before it is logged",
+      "how": "as-suggested"
     },
     {
       "id": "c3d4",
@@ -31,7 +34,9 @@
       "repo": "app",
       "origin": "abc1234",
       "state": "skipped",
-      "reason": "The library already rejects it"
+      "reason": "wont-fix",
+      "by": "agent",
+      "note": "The library already rejects it"
     },
     {
       "id": "e5f6",
@@ -46,7 +51,9 @@
       "recommend": "reply",
       "repo": "app",
       "origin": "def5678",
-      "state": "open"
+      "state": "needs-human",
+      "by": "agent",
+      "note": "Injecting the store changes a public API"
     },
     {
       "id": "bot1",
