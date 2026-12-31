@@ -213,6 +213,11 @@ impl Finish {
         Some(call)
     }
 
+    /// Lets go of a failed send; true when there was one to let go of.
+    pub(crate) fn reread(&mut self) -> bool {
+        std::mem::take(&mut self.spent)
+    }
+
     pub(crate) fn posted(&mut self, result: &Result<String, String>) {
         if let Some(sending) = self.sending.take() {
             let dismissing = sending == Sending::Dismiss;

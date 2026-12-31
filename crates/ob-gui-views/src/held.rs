@@ -63,11 +63,23 @@ pub struct Bar {
 /// A review the user is being asked to send.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Submission {
-    pub ws: String,
-    pub title: String,
-    pub message: String,
-    pub verdict: FinishAs,
-    pub call: ActionCall,
+    ws: String,
+    title: String,
+    message: String,
+    verdict: FinishAs,
+    call: ActionCall,
+}
+
+impl Submission {
+    #[must_use]
+    pub fn title(&self) -> &str {
+        &self.title
+    }
+
+    #[must_use]
+    pub fn message(&self) -> &str {
+        &self.message
+    }
 }
 
 fn counted(count: usize, word: &str) -> String {
@@ -145,9 +157,11 @@ impl HeldPane {
             return false;
         }
         let changed = self.review.refresh(fetch, &ViewKey::Held(ws.to_owned()));
+        // A failed send may be tried again once the review has been read since.
+        let retried = self.review.error().is_none() && self.finish.reread();
         self.cursor = self.cursor.min(self.rows().saturating_sub(1));
 
-        changed
+        changed || retried
     }
 
     #[must_use]
@@ -193,8 +207,7 @@ impl HeldPane {
         });
         let counts = sent
             .into_iter()
-            .chain((!review.drafts.is_empty()).then(|| counted(review.drafts.len(), "comment")))
-            .chain((self.pending > 0).then(|| counted(self.pending, "pending comment")))
+            .chain(self.comment_counts(review))
             .collect::<Vec<_>>();
         let overall = review
             .summary
@@ -224,19 +237,36 @@ impl HeldPane {
             overall,
             status,
             force: self.finish.force(review),
-            choices: FinishAs::ALL.map(|verdict| (verdict, self.finish.takes(verdict, review))),
+            choices: FinishAs::ALL.map(|verdict| {
+                let idle = self.sent == Sent::Nothing;
+                (verdict, idle && self.finish.takes(verdict, review))
+            }),
         })
+    }
+
+    fn comment_counts(&self, review: &HeldReview) -> impl Iterator<Item = String> {
+        let drafts = (!review.drafts.is_empty()).then(|| counted(review.drafts.len(), "comment"));
+        let pending = (self.pending > 0).then(|| counted(self.pending, "pending comment"));
+
+        drafts.into_iter().chain(pending)
     }
 
     /// What submitting `verdict` would send now, to hold while the user is asked.
     #[must_use]
     pub fn submission(&self, verdict: FinishAs) -> Option<Submission> {
-        let ws = self.ws.clone()?;
+        let ws = self.ws.clone().filter(|_| self.sent == Sent::Nothing)?;
         let review = self.review.model()?;
         let call = self.finish.call(verdict, review)?;
         let message = match verdict {
             FinishAs::Dismiss => "This removes the review workspace.".to_owned(),
-            FinishAs::Approve => "Sends it to GitHub as you. The findings are left out.".to_owned(),
+            FinishAs::Approve => {
+                let also = self.comment_counts(review).collect::<Vec<_>>();
+                let also = (!also.is_empty()).then(|| format!(" Also sends {}.", also.join(", ")));
+                format!(
+                    "Sends it to GitHub as you. The findings are left out.{}",
+                    also.unwrap_or_default()
+                )
+            }
             FinishAs::Comment | FinishAs::RequestChanges => {
                 format!("Sends it to GitHub as you. {}.", self.bar()?.counts)
             }
@@ -256,7 +286,7 @@ impl HeldPane {
         let Submission {
             ws, verdict, call, ..
         } = submission;
-        if self.in_flight.contains_key(&ws) {
+        if self.sent != Sent::Nothing || self.in_flight.contains_key(&ws) {
             return;
         }
         if self.ws.as_ref() == Some(&ws) {
@@ -395,16 +425,26 @@ impl HeldPane {
         self.open(Writing::FromFinding(id, at), text);
     }
 
+    /// Whether a write of the pane's, or a send of the shown review, is under way.
+    fn busy(&self) -> bool {
+        let sending = self
+            .ws
+            .as_ref()
+            .is_some_and(|ws| self.in_flight.contains_key(ws));
+
+        self.sent != Sent::Nothing || sending
+    }
+
     /// A card's Comment button. What is being typed is never replaced.
     pub fn comment_finding(&mut self, id: u64) {
-        if self.finish.is_none() && self.typing.is_none() {
+        if !self.finishing && self.typing.is_none() {
             self.comment_from(id);
         }
     }
 
     /// A card's Keep or Drop button.
     pub fn toggle_finding(&mut self, id: u64) {
-        if self.finish.is_some() || self.sent != Sent::Nothing {
+        if self.finishing || self.busy() {
             return;
         }
         let (Some(ws), Some(held)) = (&self.ws, self.held()) else {
@@ -420,7 +460,7 @@ impl HeldPane {
     pub fn edit_draft(&mut self, id: u64) {
         let found = self.drafts().iter().find(|draft| draft.id == id);
         if let Some(body) = found.map(|draft| draft.body.clone())
-            && self.finish.is_none()
+            && !self.finishing
             && self.typing.is_none()
         {
             self.open(Writing::Edit(id), body);
@@ -433,9 +473,9 @@ impl HeldPane {
         let Some(ws) = &self.ws else {
             return;
         };
-        if self.finish.is_none()
+        if !self.finishing
             && !editing
-            && self.sent == Sent::Nothing
+            && !self.busy()
             && self.drafts().iter().any(|draft| draft.id == id)
         {
             let call = review_draft_call(ws, [("id", id.into()), ("discard", Value::from(true))]);
@@ -505,7 +545,7 @@ impl HeldPane {
     }
 
     fn toggle(&mut self, all: bool) {
-        if self.sent != Sent::Nothing {
+        if self.busy() {
             return;
         }
         let (Some(ws), Some(held)) = (&self.ws, self.held()) else {
@@ -1199,6 +1239,30 @@ mod tests {
                 true,
                 None
             )
+        );
+    }
+
+    #[test]
+    fn nothing_is_submitted_over_a_write_and_a_failed_send_is_retried_after_a_read() {
+        let mut pane = shown(HELD);
+        pane.toggle_force();
+        pane.toggle_finding(1);
+        let while_writing = pane.submission(FinishAs::Approve);
+        pane.posted(&Ok(String::new()));
+        let asked = pane.submission(FinishAs::Approve).expect("forced");
+        pane.send_submission(asked);
+        pane.finished("app-review-7", &Err("no network".to_owned()));
+        let spent = pane.submission(FinishAs::Approve);
+        pane.apply("app-review-7", &Served(HELD.to_owned()));
+        pane.toggle_force();
+
+        assert_eq!(
+            (
+                while_writing,
+                spent,
+                pane.submission(FinishAs::Approve).is_some()
+            ),
+            (None, None, true)
         );
     }
 

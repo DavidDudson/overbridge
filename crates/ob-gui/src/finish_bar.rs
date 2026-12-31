@@ -72,8 +72,8 @@ fn finish_button(this: &Shell, verdict: FinishAs, open: bool, cx: &Context<'_, S
                     return;
                 };
                 let entity = cx.entity().downgrade();
-                let message = asked.message.clone();
-                let dialog = ConfirmDialog::new(asked.title.clone(), message, verdict.label());
+                let message = asked.message().to_owned();
+                let dialog = ConfirmDialog::new(asked.title().to_owned(), message, verdict.label());
                 let dialog = if verdict == FinishAs::Dismiss {
                     dialog.destructive()
                 } else {
