@@ -1,6 +1,8 @@
 //! Which change blocks matter by syntax alone. A rule here only ever says a block matters: routine is an agent's
 //! verdict.
 
+use std::path::Path;
+
 use ob_config_run::diff_settings::Settings;
 use ob_diff::{AnalyzedFile, Change, Hunk, LineKind};
 use ob_glob::Paths;
@@ -37,7 +39,7 @@ const SKIPS: &[&str] = &[
 
 /// True when `line` holds `skip` as a word of its own, so `exit(` is not `xit(`.
 fn skips(line: &str) -> bool {
-    let part = |c: char| c.is_alphanumeric() || c == '_';
+    let part = |ch: char| ch.is_alphanumeric() || ch == '_';
 
     SKIPS.iter().any(|skip| {
         line.match_indices(skip).any(|(at, _)| {
@@ -208,7 +210,9 @@ fn resigned<'a>(lines: &Lines, change: &'a ItemChange, sides: [&str; 2]) -> Opti
     .find_map(|(side, changed, path)| {
         let Located { item, .. } = side.as_ref().filter(|side| side.path == path)?;
         // A Python body opens on its first statement, which is not part of the signature.
-        let indented = path.ends_with(".py");
+        let indented = Path::new(path)
+            .extension()
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("py"));
         let end = item.body.map_or_else(
             || *item.lines.end(),
             |body| {
