@@ -363,24 +363,6 @@ pub(crate) fn with_restore(reply: Reply, restore: &Restore) -> Reply {
     Reply::json(reply.status, &model)
 }
 
-/// Puts `prompts` ahead of the rows of a `requests` reply: their agents are paused on them.
-pub(crate) fn with_prompts(reply: Reply, prompts: &[ob_proto::gui::RequestRow]) -> Reply {
-    if reply.status != 200 || prompts.is_empty() {
-        return reply;
-    }
-    let Ok(mut model) = serde_json::from_str::<Value>(&reply.body) else {
-        return reply;
-    };
-    if let Some(rows) = model.get_mut("rows").and_then(Value::as_array_mut) {
-        let found = prompts
-            .iter()
-            .filter_map(|row| serde_json::to_value(row).ok());
-        rows.splice(0..0, found);
-    }
-
-    Reply::json(reply.status, &model)
-}
-
 /// `GET /view/components`; `server` is this daemon's hello.
 pub(crate) async fn components(handle: &ViewHandle, server: Value) -> Option<Reply> {
     let meta = Arc::clone(&handle.meta);

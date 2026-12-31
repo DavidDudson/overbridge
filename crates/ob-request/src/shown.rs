@@ -11,9 +11,6 @@ pub fn escape_arg(text: &str) -> String {
         .collect()
 }
 
-/// The most lines of one long input field a prompt shows.
-const FIELD_LINES: usize = 500;
-
 /// Printable ASCII as it is, every other UTF-16 unit as `\u` hex.
 #[must_use]
 pub fn ascii(text: &str) -> String {
@@ -66,12 +63,7 @@ pub fn prompt_text(input: &serde_json::Value) -> PromptText {
                 let count = text.split('\n').count();
                 out.lines.push(format!("{name}: {count} lines, below"));
                 out.more.push(format!("{name}:"));
-                out.more
-                    .extend(text.split('\n').take(FIELD_LINES).map(ascii));
-                if count > FIELD_LINES {
-                    let cut = count.saturating_sub(FIELD_LINES);
-                    out.more.push(format!("({cut} more lines not shown)"));
-                }
+                out.more.extend(text.split('\n').map(ascii));
             }
             Some(text) => out.lines.push(format!("{name}: {}", escape_arg(text))),
             None => out
