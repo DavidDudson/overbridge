@@ -1,6 +1,5 @@
 //! `--notes` of `send` and `thaw`: the review comments the user wrote in the window, stored as findings before the agent reads them.
 
-use std::io::Write as _;
 use std::path::{Component, Path};
 
 use ob_findings::human::{Note, record_notes};

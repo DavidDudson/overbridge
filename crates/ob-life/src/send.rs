@@ -85,10 +85,10 @@ fn deliver(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
             "{name} is {held}, so no agent is running. Thaw it first with `overbridge thaw {name}`"
         )));
     }
-    let message = match notes {
-        Some(notes) => recorded(ctx, name, notes, message),
-        None => message.to_owned(),
-    };
+    let message = notes.map_or_else(
+        || message.to_owned(),
+        |notes| recorded(ctx, name, notes, message),
+    );
     tell(ctx, name, Notice::Message(ob_inbox::caller()), &message)?;
     drop(writeln!(ctx.out, "sent to {name}'s inbox"));
 
