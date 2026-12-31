@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 
 use ob_shellview::{Invocation, command_invocations};
 
+use crate::paths::named_in;
 use crate::tools::Scope;
 
 /// Where the links of one `ln -s` go and what they point at.
@@ -100,7 +101,10 @@ fn wrapped<'a>(
 ) -> Option<(PathBuf, &'a [String])> {
     // `overbridge shell` is read as the command it runs, `request` is not
     let argv = if call.program == "ln" {
-        call.args.as_slice()
+        // a wrapper such as `env -C` may change folders before `ln`
+        let mut after = piece.split_whitespace().skip_while(|word| *word != "--");
+
+        (after.nth(1) == Some("ln")).then_some(call.args.as_slice())?
     } else {
         let split = call.args.iter().position(|arg| arg == "--")?;
         let (program, argv) = call.args.get(split.checked_add(1)?..)?.split_first()?;
@@ -113,10 +117,17 @@ fn wrapped<'a>(
         .take_while(|word| *word != "--")
         .map(|word| word.trim_matches(['"', '\'']))
         .collect();
+    // as the CLI reads it: `--flag value` or `--flag=value`, the last one winning
     let value = |flag: &str| {
-        own.iter()
-            .position(|word| *word == flag)
-            .and_then(|at| own.get(at.checked_add(1)?))
+        own.iter().enumerate().rev().find_map(|(at, word)| {
+            let rest = word.strip_prefix(flag)?;
+
+            if rest.is_empty() {
+                own.get(at.checked_add(1)?).copied()
+            } else {
+                rest.strip_prefix('=')
+            }
+        })
     };
     let cwd = match (own.first()?, own.get(1)) {
         (&"shell", Some(repo)) if !repo.starts_with('-') => {
@@ -141,7 +152,7 @@ fn parse(words_of_ln: &[String]) -> Option<Args<'_>> {
         if word == "--" {
             args.operands.extend(words.by_ref());
         } else if let Some(option) = word.strip_prefix("--") {
-            long(&mut args, option, &mut words);
+            long(&mut args, option, &mut words)?;
         } else if let Some(cluster) = word.strip_prefix('-').filter(|rest| !rest.is_empty()) {
             short(&mut args, cluster, &mut words);
         } else {
@@ -153,7 +164,12 @@ fn parse(words_of_ln: &[String]) -> Option<Args<'_>> {
     (args.has('s') && !args.has('r')).then_some(args)
 }
 
-fn long<'a>(args: &mut Args<'a>, option: &'a str, words: &mut impl Iterator<Item = &'a str>) {
+/// `None` for a name it does not know in full: GNU `ln` also takes abbreviations.
+fn long<'a>(
+    args: &mut Args<'a>,
+    option: &'a str,
+    words: &mut impl Iterator<Item = &'a str>,
+) -> Option<()> {
     match option
         .split_once('=')
         .map_or((option, None), |(name, value)| (name, Some(value)))
@@ -166,8 +182,10 @@ fn long<'a>(args: &mut Args<'a>, option: &'a str, words: &mut impl Iterator<Item
         ("relative", _) => args.flags.push('r'),
         ("no-target-directory", _) => args.flags.push('T'),
         ("no-dereference", _) => args.flags.push('n'),
-        _ => {}
+        ("backup" | "force" | "interactive" | "logical" | "physical" | "verbose", _) => {}
+        _ => return None,
     }
+    Some(())
 }
 
 fn short<'a>(args: &mut Args<'a>, cluster: &'a str, words: &mut impl Iterator<Item = &'a str>) {
@@ -204,7 +222,7 @@ fn place(args: &Args<'_>, scope: &Scope<'_>, cwd: &Path) -> Option<Links> {
             ),
             [targets @ .., last] => {
                 let link = scope.expand_in(cwd, last);
-                let linked_dir = args.has('n') && cwd.join(last).is_symlink();
+                let linked_dir = args.has('n') && named_in(&scope.ctx.home, cwd, last).is_symlink();
                 let into = targets.len() > 1
                     || (!args.has('T') && !linked_dir && (last.ends_with('/') || link.is_dir()));
                 let from = if into {

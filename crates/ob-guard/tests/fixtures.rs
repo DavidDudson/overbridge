@@ -339,6 +339,21 @@ fn a_repo_set_to_none_takes_no_comment(
 #[case::after_mkdir("mkdir -p new/links && ln -s ../../docs/x new/links/x", false)]
 #[case::after_another_command("ln -s .. new && ln -s ../../docs/x new/links/x", true)]
 #[case::after_a_piped_command("mkdir a | ln -s .. new && ln -s ../../docs/x new/links/x", true)]
+#[case::abbreviated_flag("ln -s --rel ../../ws2/x config/links/x", true)]
+#[case::wrapper_in_shell("overbridge shell app -- env -C .. ln -s ../../ws2/x config/y", true)]
+#[case::shell_dir_attached(
+    "overbridge shell app --dir=config/links -- ln -s ../../docs/x x",
+    false
+)]
+#[case::shell_dir_attached_climbs_out(
+    "overbridge shell app --dir=.. -- ln -s ../../ws2/x app/y",
+    true
+)]
+#[case::request_cwd_attached(
+    "overbridge request --why new --cwd=config/links -- ln -s ../../docs/x x",
+    false
+)]
+#[case::replaces_a_home_link("ln -sfn ../../ws2 ~/ws1/app/up", true)]
 #[case::shell_dir(
     "overbridge shell app --dir config/links -- ln -s ../../docs/x x",
     false
@@ -369,7 +384,7 @@ fn a_link_target_is_read_from_the_links_folder(#[case] command: &str, #[case] bl
         "tool_input": { "command": command.replace("ROOT", path) }
     }))
     .unwrap();
-    let ctx = serde_json::json!({ "root": path, "ws": "ws1", "home": "/home/u" });
+    let ctx = serde_json::json!({ "root": path, "ws": "ws1", "home": path });
 
     let verdict = check(&input, &ctx_of(&ctx, root.path()));
 
