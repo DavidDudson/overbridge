@@ -124,6 +124,15 @@ impl Store {
         names
     }
 
+    /// The repo, branch and PR of the finding `id` names, by its id or thread.
+    pub(crate) fn placement(&self, ws: &str, id: &str) -> Option<[Option<Value>; 3]> {
+        self.records(ws)
+            .into_iter()
+            .filter(|record| text(record, "kind") == Some("finding"))
+            .find(|record| text(record, "id") == Some(id) || text(record, "thread") == Some(id))
+            .map(|record| ["repo", "branch", "pr"].map(|key| record.get(key).cloned()))
+    }
+
     /// One write; a new folder is made private (0700). Nothing to append makes no file.
     pub(crate) fn append<Record: Serialize>(
         &self,

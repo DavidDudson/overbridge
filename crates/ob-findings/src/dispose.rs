@@ -306,12 +306,19 @@ pub(crate) fn dispose(
         let theirs: Vec<Disposition> = items
             .iter()
             .filter_map(|raw| disposition_from(raw, holder, now).ok())
-            .filter(|found| known.contains(&found.id))
+            .filter(|found| {
+                // panel ids name no branch, so another branch's finding may share one
+                known.contains(&found.id)
+                    && (holder.as_str() == ws
+                        || store
+                            .placement(ws, &found.id)
+                            .is_none_or(|ours| store.placement(holder, &found.id) == Some(ours)))
+            })
             .collect();
 
         store.append(holder, &theirs)?;
+        keep_outcome(&theirs, holder, now, store);
     }
-    keep_outcome(&done, ws, now, store);
     let count = |outcome: &str| done.iter().filter(|found| found.outcome == outcome).count();
 
     Ok(format!(
@@ -351,6 +358,31 @@ mod tests {
             crate::undecided::undecided(root.path(), "gone", &["app"], "feat", None),
             []
         );
+    }
+
+    #[test]
+    fn a_decision_leaves_another_branchs_finding_of_the_same_id_open() {
+        let root = tempfile::tempdir().expect("root");
+        let store = Store::new(root.path());
+
+        for (ws, branch) in [("here", "mine"), ("there", "theirs")] {
+            let finding = json!({"kind": "finding", "id": "same", "at": 1, "ws": ws,
+                "repo": "app", "branch": branch, "file": "a.rs", "line": 3});
+
+            store
+                .append(ws, &[finding])
+                .map_err(|failure| failure.0)
+                .expect("stored");
+        }
+        let item = json!({"id": "same", "outcome": "actioned", "note": "long enough note"});
+
+        dispose(&[item], "here", 2, &store)
+            .map_err(|failure| failure.0)
+            .expect("disposed");
+
+        let held = crate::undecided::undecided(root.path(), "there", &["app"], "theirs", None);
+
+        assert_eq!(held.len(), 1);
     }
 
     #[test]
