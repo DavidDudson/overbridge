@@ -350,7 +350,7 @@ fn escape_closes_only_the_diff_panel_and_a_followed_diff_holds_under_it(cx: &mut
     });
     assert_eq!(scrolled, Some(("work".to_owned(), 2)));
     shell.update(cx, |shell, _| {
-        if let Some(daemon) = &shell.daemon {
+        if let Some(daemon) = &shell.reach.daemon {
             daemon.set_down(false);
         }
     });
@@ -2294,7 +2294,7 @@ fn the_orchestrators_model_is_sent_only_once_its_restart_is_confirmed(cx: &mut T
     let setting = serde_json::json!({"value": "opus", "source": "role"});
     view["settings"] = serde_json::json!({"model": setting, "effort": setting});
     let (shell, cx) = bare_shell(cx);
-    let sent = |cx: &mut VisualTestContext| shell.update(cx, |shell, _| shell.actions.sent());
+    let sent = |cx: &mut VisualTestContext| shell.update(cx, |shell, _| shell.reach.actions.sent());
     let choose = |cx: &mut VisualTestContext| {
         shell.update_in(cx, |shell, window, cx| {
             shell.overlay = Overlay::Tab(Tab::Orchestrator);
@@ -2825,7 +2825,7 @@ fn typing_under_the_thread_sends_the_message_to_the_orchestrator(cx: &mut TestAp
     shell.update(cx, |shell, cx| {
         shell.chat.enabled = true;
         shell.root.clone_from(&dir);
-        shell.daemon = Some(daemon);
+        shell.reach.daemon = Some(daemon);
         shell.thread_read(Ok(r#"{"events":[{"type":"user","text":"hi"}]}"#.to_owned()));
         cx.notify();
     });
@@ -2970,7 +2970,7 @@ fn the_running_count_in_the_status_bar_opens_the_running_screen(cx: &mut TestApp
     });
     let shell = made.expect("a shell");
     shell.update(cx, |shell, cx| {
-        shell.running_apps = Some(2);
+        shell.link.apps = Some(2);
         cx.notify();
     });
     cx.run_until_parked();
@@ -3125,7 +3125,7 @@ fn an_armada_head_and_its_rail_plate_offer_disbanding_it(cx: &mut TestAppContext
                 "title": "t", "status": "running", "workspace": "one"}]}]});
         assert!(shell.controller.apply_armadas(&armadas.to_string()));
         // a menu offers nothing while the server is down
-        shell.link = ServerLink::new(Server::Connecting);
+        shell.link.server = ServerLink::new(Server::Connecting);
         cx.notify();
     });
     cx.run_until_parked();
@@ -3181,7 +3181,7 @@ fn the_armada_sidebar_card_offers_disbanding_and_folds_with_its_section(cx: &mut
             assert!(shell.controller.apply_armadas(&read));
             shell.tabs.armada().refresh(&Night);
             // a menu offers nothing while the server is down
-            shell.link = ServerLink::new(Server::Connecting);
+            shell.link.server = ServerLink::new(Server::Connecting);
             shell.show(Screen::Armada, window, cx);
         });
     });
@@ -3298,8 +3298,8 @@ fn the_empty_screen_button_and_the_fixture_scenario_open_the_orchestrator(cx: &m
         cx.run_until_parked();
         if click {
             shell.update(cx, |shell, cx| {
-                shell.list_state = ListState::Ready;
-                shell.link = ServerLink::new(Server::Connecting);
+                shell.link.list = ListState::Ready;
+                shell.link.server = ServerLink::new(Server::Connecting);
                 cx.notify();
             });
             cx.run_until_parked();
@@ -3336,7 +3336,7 @@ fn change_levels_edits_the_mapping_until_saved_or_escaped(cx: &mut TestAppContex
     let (shell, cx) = bare_shell(cx);
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
-            shell.daemon = Some(Daemon::new(sock.clone(), Duration::from_secs(2)));
+            shell.reach.daemon = Some(Daemon::new(sock.clone(), Duration::from_secs(2)));
             shell.toggle_tab(Tab::Work, window, cx);
         });
     });
@@ -4378,7 +4378,7 @@ fn the_reviews_screen_reads_the_selected_reviews_diff_and_d_fills_the_window(
     let shell = made.expect("a shell");
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
-            shell.daemon = Some(Daemon::new(sock.clone(), Duration::from_secs(2)));
+            shell.reach.daemon = Some(Daemon::new(sock.clone(), Duration::from_secs(2)));
             shell.toggle_tab(Tab::Prs, window, cx);
         });
     });
@@ -4445,7 +4445,7 @@ fn a_suggestions_button_posts_its_start(cx: &mut TestAppContext) {
     let shell = made.expect("a shell");
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
-            shell.daemon = Some(Daemon::new(sock.clone(), Duration::from_secs(2)));
+            shell.reach.daemon = Some(Daemon::new(sock.clone(), Duration::from_secs(2)));
             shell.toggle_tab(Tab::Work, window, cx);
         });
     });
@@ -4510,7 +4510,7 @@ fn the_perf_window_key_reads_the_new_window_and_reload_needs_a_server(cx: &mut T
     let without_server = shell.update(cx, |shell, _| newest_error(shell));
 
     shell.update(cx, |shell, _| {
-        shell.daemon = Some(Daemon::new(sock.clone(), Duration::from_secs(2)));
+        shell.reach.daemon = Some(Daemon::new(sock.clone(), Duration::from_secs(2)));
     });
     cx.simulate_keystrokes("w");
     cx.run_until_parked();
@@ -4585,7 +4585,7 @@ fn only_the_latest_decision_pressed_during_a_send_goes_out_after_it(cx: &mut Tes
     actions.use_stub();
 
     shell.update(cx, |shell, cx| {
-        shell.tab_actions = Arc::new(Mutex::new(actions));
+        shell.reach.tab_actions = Arc::new(Mutex::new(actions));
         for offer in [Decide::Actioned, Decide::Actioned, Decide::Dismissed] {
             feedback_host::decide(shell, "ws1", "f1", offer, cx);
         }

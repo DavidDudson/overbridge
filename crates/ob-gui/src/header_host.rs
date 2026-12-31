@@ -114,7 +114,7 @@ fn header_refusal(this: &Shell, action: HeaderAction, header: &Header) -> Option
         return Some("No local checks are running or queued");
     }
     action.blocked(header, merge_refusal(this)).or_else(|| {
-        let down = this.daemon.as_ref().is_none_or(Daemon::is_down);
+        let down = this.reach.down();
         (action == HeaderAction::FailedLog && down).then_some(DOWN)
     })
 }
@@ -123,9 +123,7 @@ fn header_refusal(this: &Shell, action: HeaderAction, header: &Header) -> Option
 pub(super) fn apps_refusal(this: &Shell) -> Option<&'static str> {
     let workspace = this.controller.panel_workspace()?;
 
-    this.header
-        .apps
-        .refusal(workspace, this.daemon.as_ref().is_none_or(Daemon::is_down))
+    this.header.apps.refusal(workspace, this.reach.down())
 }
 
 fn toggle_apps(this: &mut Shell, cx: &Context<'_, Shell>) {
@@ -153,7 +151,7 @@ pub(super) fn send_app(
     row: Option<(&'static str, apps_menu::Row)>,
     cx: &Context<'_, Shell>,
 ) {
-    let mut actions = Actions::new(this.root.clone(), this.daemon.clone());
+    let mut actions = Actions::new(this.root.clone(), this.reach.daemon.clone());
     cx.spawn(async move |this, cx| {
         let done = cx
             .background_executor()
@@ -186,9 +184,11 @@ fn app_pressed(
 }
 
 fn show_log(this: &mut Shell, header: &Header, cx: &Context<'_, Shell>) {
-    let (Some(target), Some(daemon), Some(top)) =
-        (pr_log::target(header), &this.daemon, this.top.as_mut())
-    else {
+    let (Some(target), Some(daemon), Some(top)) = (
+        pr_log::target(header),
+        &this.reach.daemon,
+        this.top.as_mut(),
+    ) else {
         return;
     };
     top.details_open = false;
@@ -526,6 +526,7 @@ pub(super) fn header_bar(this: &Shell, cx: &Context<'_, Shell>) -> Option<AnyEle
         });
 
     let down = this
+        .reach
         .daemon
         .as_ref()
         .is_none_or(Daemon::is_down)
@@ -581,7 +582,7 @@ pub(super) fn header_bar(this: &Shell, cx: &Context<'_, Shell>) -> Option<AnyEle
             menu: &menu,
             uses: uses.as_deref(),
             open: this.header.apps.is_open(workspace),
-            down: this.daemon.as_ref().is_none_or(Daemon::is_down),
+            down: this.reach.down(),
             note: this.header.apps.note(&menu),
         },
     };
@@ -635,7 +636,7 @@ fn close_details(this: &mut Shell) -> bool {
 }
 
 pub(super) fn send_pr(this: &mut Shell, ws: &str, call: &ActionCall, cx: &Context<'_, Shell>) {
-    let pending = match this.actions.prepare(call) {
+    let pending = match this.reach.actions.prepare(call) {
         Ok(pending) => pending.within(REMOVAL_LIMIT),
         Err(message) => {
             this.report(message);

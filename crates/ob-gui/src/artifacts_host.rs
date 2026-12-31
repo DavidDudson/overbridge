@@ -412,7 +412,7 @@ fn paste_link(shell: &mut Shell, cx: &mut Context<'_, Shell>) {
         cx.notify();
         return;
     };
-    let pending = match shell.actions.prepare(&artifact_link_call(&ws, url)) {
+    let pending = match shell.reach.actions.prepare(&artifact_link_call(&ws, url)) {
         Ok(pending) => pending,
         Err(why) => return shell.report(why),
     };

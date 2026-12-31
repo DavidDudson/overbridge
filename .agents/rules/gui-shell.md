@@ -1,6 +1,7 @@
 ---
 paths:
   - "crates/ob-gui/src/shell.rs"
+  - "crates/ob-gui/src/link_glue.rs"
   - "crates/ob-gui/src/main.rs"
   - "crates/ob-gui/src/layout.rs"
   - "crates/ob-gui/src/screens.rs"

@@ -268,10 +268,15 @@ pub(super) fn ask_key(shell: &mut Shell, key: &Key, cx: &mut Context<'_, Shell>)
 }
 
 fn switch(shell: &mut Shell, ws: &str, sdk: bool, cx: &mut Context<'_, Shell>) {
-    let Some(daemon) = shell.daemon.as_ref().map(|daemon| daemon.within(LIMIT)) else {
+    let Some(daemon) = shell
+        .reach
+        .daemon
+        .as_ref()
+        .map(|daemon| daemon.within(LIMIT))
+    else {
         return;
     };
-    let Some(token) = shell.actions.human_token() else {
+    let Some(token) = shell.reach.actions.human_token() else {
         shell.report("Not switched: no human token, so only a person's window may switch");
         cx.notify();
         return;
@@ -397,7 +402,7 @@ pub(super) fn changed(shell: &mut Shell, ws: &str, cx: &Context<'_, Shell>) {
 
 /// The header's button to the other view.
 pub(super) fn toggle(shell: &Shell, ws: &str, cx: &Context<'_, Shell>) -> Option<AnyElement> {
-    if !shell.sdk.offered || shell.daemon.is_none() {
+    if !shell.sdk.offered || shell.reach.daemon.is_none() {
         return None;
     }
     let sdk = !shell.sdk.shows(ws);
