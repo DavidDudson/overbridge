@@ -172,21 +172,25 @@ A failed check or lint lists each place its output named, as `file:line` and mes
 
 **Comment** in the panel's header, or `c`, turns on picking (while an artifact is shown, `c` no longer folds a group in the workspace list; `Enter` still does): click a paragraph, heading, list item, table or code block, type what should change and press `Enter`. Each comment gets a numbered pin and a line under the document, marked **Not sent**. **Send** or `Ctrl-Enter` sends the unsent ones to the workspace's agent with the file and each quoted block, and marks them **With the agent**; a send that fails keeps them and shows under the status bar's error icon. Comments last until the window closes.
 
+A plan that waits for approval in the SDK view is the document shown when you open its workspace's artifacts, unless another waiting plan is already on screen. **Approve, ask me first** (`y`) lets the agent carry on and asks before each edit; **Approve, edit freely** accepts its edits as they come. With comments not yet sent, send them first (`y` sends them too): they go back to the agent without approving, so it stays in plan mode. The document then says **Plan approved** once you approve.
+
+{{<demo name="gui-plan-approval" />}}
+
 ## Diff colours
 
-Added text is green and removed text red, with no background behind the line. Changed words are bold, as in a git word diff.
+Added text is green and removed text red, with no background behind the line. On a changed line only the characters that differ are coloured and bold, so `123` becoming `124` shows a red `3` and a green `4`. **Highlight: words** in the ⋯ menu colours the whole line and bolds the changed words instead, as in a git word diff.
 
 {{<demo name="gui-diff-colours" />}}
 
 ## Diff header
 
-The diff header switches the layout. **Churn** shows how many files and hunks are hidden; press it to show everything, each hidden file and hunk labelled with why, and again to hide them. Its ⋯ menu switches what is compared (branch, uncommitted or last turn) and holds context lines, turn and edit, follow, threads, folds, signatures and item names; the header names the compared scope when it is not the branch. **Signatures** picks which function, type and impl lines show beyond the diff's own: changed only (the default) names what holds a change, all names every one, none adds none; a changed function under 200 lines is drawn whole either way. Item names, off until you turn it on, lists each file's changed functions and types under its header and names them on hunks. What a narrow column cannot fit is also in that menu. Refresh in that menu, or `r` off a review thread, rereads the diff after a change the window did not see, such as a hand edit. The view, context, thread, follow, signature and item name choices stay after a restart.
+The diff header switches the layout. **Churn** shows how many files and hunks are hidden; press it to show everything, each hidden file and hunk labelled with why, and again to hide them. Its ⋯ menu switches what is compared (branch, uncommitted or last turn) and holds context lines, turn and edit, follow, threads, folds, signatures, highlight and item names; the header names the compared scope when it is not the branch. **Signatures** picks which function, type and impl lines show beyond the diff's own: changed only (the default) names what holds a change, all names every one, none adds none; a changed function under 200 lines is drawn whole either way. Item names, off until you turn it on, lists each file's changed functions and types under its header and names them on hunks. What a narrow column cannot fit is also in that menu. Refresh in that menu, or `r` off a review thread, rereads the diff after a change the window did not see, such as a hand edit. The view, context, thread, follow, signature, highlight and item name choices stay after a restart.
 
 {{<demo name="gui-diff-menu" />}}
 
 ## Your pull requests
 
-The Reviews screen's sidebar lists the reviews asked of you, and your own pull requests under **Yours**, as cards in folding sections. A card shows the selected pull request's change beside the sidebar, and its menu holds the actions of the pull request and of its workspace. Review workspaces that no listed pull request names follow under **Other reviews**. On your list, `enter` opens a pull request, `x` silences it or brings it back, `space` unfolds or folds a stack or section and `r` reads the list again. A silenced card is muted, and an action that fails stays on screen until the next one.
+The Reviews screen's sidebar lists the reviews asked of you, and the PRs screen (`F12`) lists your own pull requests, as cards in folding sections. Your card shows its CI mark, and pointing at or pressing it shows the job graph. A card shows the selected pull request's change beside the sidebar, and its menu holds the actions of the pull request and of its workspace. Review workspaces that no listed pull request names follow under **Other reviews**. On your list, `enter` opens its workspace, or the pull request when it has none, `x` silences it or brings it back, `space` unfolds or folds a stack or section and `r` reads the list again. A silenced card is muted, and an action that fails stays on screen until the next one.
 
 {{<demo name="gui-review-sidebar" />}}
 

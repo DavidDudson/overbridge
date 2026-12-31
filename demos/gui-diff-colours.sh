@@ -1,7 +1,7 @@
 # A GUI demo: the diff's colours. `just demo-gui gui-diff-colours`.
 kind=gui
-scenario=full
-description="The full diff on sample data. Removed text is red and added text green with no background, and the word diff bolds the changed words."
+scenario=signatures
+description="The full diff on sample data. Removed text is red and added text green with no background, and on a changed line only the changed characters are coloured."
 poster_at_seconds=8
 
 play() {

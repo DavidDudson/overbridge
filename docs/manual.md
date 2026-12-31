@@ -1294,6 +1294,7 @@ Flags: `--ws`, `--hours`, `--group ws|workflow|job|check`, `--workflow`, `--job`
 | `patterns`, `output`, `retries`, `repl`, `chains`, `failures`, `scripts` | how agents used tools |
 | `usage`, `machine`, `jobs`, `hooks`, `gh`, `lsp`, `context` | resource, server and context cost |
 | `denials`, `errors`, `reviews`, `asks`, `gates` | refused calls, internal errors, reviews, questions asked, gates |
+| `recommended` | how often an answered question took the option marked "(Recommended)", by skill and header |
 
 - **Blocked** is a permission prompt or question; **idle** is a finished turn awaiting you; over 30 minutes is **away**.
 - **CI cost** is estimated at GitHub's list price: each job rounds up to a whole minute, standard runners have built-in rates, and root `runner-rates` (`{<label>: {usd-per-minute, vcpus, public-vcpus}}`) replaces or adds them. An unknown or larger-runner label is not priced; self-hosted is 0. Public repos pay nothing for standard runners, but their figure is still the list price.
@@ -1392,7 +1393,7 @@ The bar turns cyan when mergeable, purple when merged. The least advanced claime
 
 ### Pull requests
 
-**Reviews** (`F3`) lists in its sidebar the PRs waiting for your review and your open PRs (`tab` switches), as cards in folding sections. A card's menu holds its PR actions and its workspace's. PR actions for a workspace are also in its More menu.
+**Reviews** (`F3`) lists in its sidebar the PRs waiting for your review, and **PRs** (`F12`) lists your open PRs full width, each with its CI, as cards in folding sections. A card's menu holds its PR actions and its workspace's. PR actions for a workspace are also in its More menu.
 
 In a window with room for both, the diff of a PR that has a review workspace sits beside a **Claude** panel: that workspace's own session. Click it to type. It attaches to a session that already runs, else it offers **Start agent**. The session starts like any review agent's, so it loads nothing from the pull request's checkout.
 

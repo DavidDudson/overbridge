@@ -29,4 +29,5 @@ paths:
 - With `gui-chat.enabled` and `gui-chat.sessions`, the agent pane heading switches a workspace between the terminal and the SDK view (`sdk_view.rs`), which draws `/view/chat/<ws>` and re-reads it on `chat:<ws>`. Switch only through `/chat/<ws>/start` with `takeover` and `/chat/<ws>/stop` with `idle`, and report why obd refused.
 - Hold a workspace's terminal agent (`Terminals::hold`) while its SDK view is chosen or being switched to. The choice is `sdk-view` in `gui-layout.json`.
 - Draw the SDK view's pending `AskUserQuestion` under its thread (`sdk_ask.rs`) from `PromptPane`, which holds the picks, and answer it only with a `question-reply` to `/chat/<ws>/command`. Draw an option's preview as text, without tags when it is HTML.
+- Approve a waiting plan only on the document whose text is the prompt's plan (`PlanApprovals`), once per request, with no button when none waits. Unsent comments go first, as a deny note, so the agent stays in plan mode; an approval sets the mode in the same reply.
 - `gui-chat.enabled` stays off by default.

@@ -36,6 +36,9 @@ pub enum ChatCommand {
     PermissionReply {
         request: String,
         verdict: Verdict,
+        /// The permission mode an allow moves the session to, as when a plan is approved.
+        #[serde(default)]
+        mode: Option<PermissionMode>,
         /// Why it was denied.
         #[serde(default)]
         message: Option<String>,

@@ -2,7 +2,6 @@ use ob_fs::armada_priority::{armada_part, unclassed_part};
 use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet};
 
-use ob_ids::is_jira_key;
 use ob_proto::gui::{Frees, WorkLinkKind, WorkRow, WorkStatus};
 use serde::Deserialize;
 
@@ -43,11 +42,7 @@ pub fn row_repos(row: &WorkRow) -> Vec<&str> {
 /// A Jira key is unique on its own; a bare number needs its repo.
 #[must_use]
 pub fn key_of(row: &WorkRow) -> String {
-    if is_jira_key(&row.id) {
-        row.id.clone()
-    } else {
-        format!("{}#{}", row.repo, row.id)
-    }
+    ob_tickets::item_key(&row.repo, &row.id)
 }
 
 /// Rows sharing a key can still differ in repos, labels or type, hence class.

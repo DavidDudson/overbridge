@@ -40,6 +40,7 @@ ob-daemon-proto = 3
 ob-channel = 1
 ob-comments = 3
 ob-config = 2
+ob-tickets = 2
 ob-diff = 1
 ob-diffview = 3
 ob-env = 2
@@ -156,8 +157,8 @@ roots = ["ob", "obd", "ob-hook"]
 # How often engine sources name each provider (every crate's src but ob-provider-* and xtask). The count must equal the
 # number here: a change that removes names lowers it, and nothing raises it.
 [provider-names]
-github = 1477
-jira = 563
+github = 1472
+jira = 552
 copilot = 163
 coderabbit = 285
 typescript = 159

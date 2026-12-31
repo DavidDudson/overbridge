@@ -2043,6 +2043,12 @@ pub struct PrRow {
     pub merged: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ci: Option<String>,
+    /// Each check of the head commit, for the job graph.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub check_jobs: Option<Vec<TopJob>>,
+    /// The head commit has more checks than were read.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub checks_cut: Option<bool>,
     /// The pending checks are all gates, so `ci` reads as passing though the PR cannot merge yet.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub gated: Option<bool>,
@@ -2594,6 +2600,9 @@ pub struct PromptRef {
     /// The command as shown, only when it holds nothing escaped, so it can be edited and run exactly.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub command: Option<String>,
+    /// The plan an `ExitPlanMode` prompt asks to leave plan mode with, as its document reads.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub plan: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]

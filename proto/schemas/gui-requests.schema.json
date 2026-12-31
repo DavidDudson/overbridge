@@ -34,6 +34,13 @@
             "null"
           ]
         },
+        "plan": {
+          "description": "The plan an `ExitPlanMode` prompt asks to leave plan mode with, as its document reads.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "request": {
           "type": "string"
         }

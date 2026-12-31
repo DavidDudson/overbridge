@@ -3,6 +3,9 @@ default: check
 # CI jobs call the recipes below. `check` leaves out the GUI, docs-site, macOS clippy and Nix jobs (`rs-check` has the GUI gates, `docs-check` the site).
 check: lint lint-skills lint-config version-check test-mods rs-check-nodev rs-test rs-fmt rs-clippy rs-doc rs-deny rs-machete rs-arch rs-fixture rust-budget
 
+harness-poll-check:
+    bash .github/scripts/harness-poll.sh run
+
 # The config contract and the mod specs. The Rust suite is `rs-test`.
 test: lint-config test-mods
 
@@ -114,7 +117,7 @@ gui-dev-live:
 
 # The stub scenarios `gui-dev` and `gui-run` take; the palette (ctrl-k, "Scenario: ") switches them in the open window.
 gui-scenarios:
-    @echo "full empty many long unicode waiting login-expired ci-failing action-fails errors old-server offline groups requests vacant restoring headers orchestrator finished armada-running armada-blocked armada-finished loop-running audit changelog bench armada-fleet key-changes signatures screensaver"
+    @echo "full empty many long unicode waiting login-expired ci-failing action-fails errors old-server offline groups requests vacant restoring headers orchestrator finished armada-running armada-blocked armada-finished loop-running audit changelog bench armada-fleet key-changes signatures plan-approval screensaver"
 
 # A PNG of the window on a stub scenario, rendered headless (cage, grim and lavapipe: no display, no GPU), at a window size.
 # `just gui-shot many 1920x1080` writes target/gui-shots/many-1920x1080.png. The dev shell has the tools; OB_GUI_ICD names
@@ -156,7 +159,7 @@ demo-gif name:
 # A PNG of each scenario at the default size, for a look at all of them at once.
 gui-shots:
     cargo build -p ob-gui
-    for scenario in full empty many long unicode waiting login-expired ci-failing action-fails errors old-server offline groups requests vacant restoring headers orchestrator finished armada-running armada-blocked armada-finished loop-running audit changelog checks perf work running demo bench armada-fleet key-changes signatures screensaver held-review; do .github/scripts/gui-shot.sh "$scenario" "target/gui-shots/$scenario-1280x720.png" || exit 1; done
+    for scenario in full empty many long unicode waiting login-expired ci-failing action-fails errors old-server offline groups requests vacant restoring headers orchestrator finished armada-running armada-blocked armada-finished loop-running audit changelog checks perf work running demo bench armada-fleet key-changes signatures plan-approval screensaver held-review; do .github/scripts/gui-shot.sh "$scenario" "target/gui-shots/$scenario-1280x720.png" || exit 1; done
 
 # Startup, idle renders and CPU, and memory per round of workspace visits, headless (see .github/scripts/gui-bench.sh).
 gui-bench scenario="bench" idle_seconds="10" rounds="3":

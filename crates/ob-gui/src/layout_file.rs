@@ -4,7 +4,7 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use ob_gui_diff_gpui::Mode;
-use ob_gui_diff_gpui::{DiffPrefs, Signatures};
+use ob_gui_diff_gpui::{DiffPrefs, Highlight, Signatures};
 use ob_gui_views::ArmadaPanels;
 use serde::{Deserialize, Serialize};
 
@@ -84,6 +84,15 @@ struct SavedPrefs {
     item_names: bool,
     #[serde(default, with = "SavedSignatures")]
     signatures: Signatures,
+    #[serde(default, with = "SavedHighlight")]
+    highlight: Highlight,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(remote = "Highlight", rename_all = "kebab-case")]
+enum SavedHighlight {
+    Characters,
+    Words,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -141,6 +150,7 @@ mod tests {
                 follow: true,
                 item_names: true,
                 signatures: Signatures::Off,
+                highlight: Highlight::Words,
             },
             page: PageSize {
                 preset: Preset::Custom,

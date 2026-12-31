@@ -2013,3 +2013,52 @@ fn audit_ci_computes(#[case] at: &str, #[case] want: &str) -> Result<(), String>
     );
     Ok(())
 }
+
+const PROBED_REPL: &str =
+    r#"{"hook_event_name":"PreToolUse","tool_name":"REPL","tool_use_id":"toolu_1"}"#;
+const HARNESS_DELIVERY: &str =
+    r#"{"message":{"content":[{"type":"tool_result","tool_use_id":"poll_1"}]}}"#;
+
+#[rstest]
+#[case::holds(&[PROBED_REPL], HARNESS_DELIVERY, 0)]
+#[case::the_models_own_poll(
+    &[PROBED_REPL, r#"{"hook_event_name":"PreToolUse","tool_name":"Poll","tool_use_id":"toolu_2"}"#],
+    HARNESS_DELIVERY,
+    0
+)]
+#[case::hook_before_a_harness_poll(
+    &[PROBED_REPL, r#"{"hook_event_name":"PreToolUse","tool_name":"Poll","tool_use_id":"poll_1"}"#],
+    HARNESS_DELIVERY,
+    1
+)]
+#[case::hook_under_a_new_id_prefix(
+    &[PROBED_REPL, r#"{"hook_event_name":"PostToolUse","tool_name":"Poll","tool_use_id":"harness_1"}"#],
+    "{}",
+    1
+)]
+#[case::unreadable_poll_id(
+    &[PROBED_REPL, r#"{"hook_event_name":"PreToolUse","tool_name":"Poll","tool_use_id":123}"#],
+    HARNESS_DELIVERY,
+    2
+)]
+#[case::hooks_never_loaded(&[], HARNESS_DELIVERY, 2)]
+#[case::no_harness_poll(&[PROBED_REPL], "{}", 2)]
+fn the_harness_poll_check_judges_a_probe(
+    #[case] hooks: &[&str],
+    #[case] transcript: &str,
+    #[case] code: i32,
+) -> Result<(), String> {
+    let dir = tempfile::tempdir().map_err(|error| error.to_string())?;
+    let (log, session) = (dir.path().join("hooks"), dir.path().join("session"));
+    fs::write(&log, hooks.join("\n")).map_err(|error| error.to_string())?;
+    fs::write(&session, transcript).map_err(|error| error.to_string())?;
+    let (got, _, stderr) = run_script(
+        "harness-poll.sh",
+        &[Path::new("judge"), &log, &session],
+        "",
+        &[],
+    )?;
+
+    assert_eq!(got, code, "{stderr}");
+    Ok(())
+}

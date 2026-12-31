@@ -14,7 +14,7 @@ use ob_gui_api::control_ids::{
 use ob_gui_api::metrics::{radius, size, space, text};
 use ob_gui_api::{Theme, Token};
 use ob_gui_diff::CodeRef;
-use ob_gui_views::{FetchError, ViewKey, artifact_link_call};
+use ob_gui_views::{FetchError, PlanApprovals, ViewKey, artifact_link_call};
 use ob_proto::gui::{ArtifactCategory, ArtifactLine, ArtifactRow};
 
 use super::popout_host::{self, Panel};
@@ -36,11 +36,14 @@ use crate::tab_strip::{TabItem, TabStrip};
 
 #[path = "artifact_comments_view.rs"]
 pub(super) mod comments_view;
+#[path = "artifact_plan_view.rs"]
+pub(super) mod plan_view;
 
 #[derive(Default)]
 pub(super) struct ArtifactsHost {
     model: Model,
     pub(super) comments: Comments,
+    plans: PlanApprovals,
     /// What the artifacts side replaced, to put back when it closes.
     replaced: Option<Content>,
     scroll: ScrollHandle,
@@ -80,6 +83,7 @@ pub(super) fn sync(shell: &mut Shell, cx: &Context<'_, Shell>) {
     if gone {
         shell.artifacts.hover = Hover::default();
     }
+    plan_view::show_waiting(shell);
     let out = popout_host::out(shell, Panel::Artifacts);
     if focused.is_some_and(|ws| out || drawn(shell, &ws).is_some())
         && let Some(key) = shell.artifacts.model.wanted_text()
@@ -821,6 +825,7 @@ pub(super) fn area(shell: &Shell, ws: &str, cx: &Context<'_, Shell>) -> AnyEleme
             .flex()
             .flex_col()
             .child(document(shell, cx))
+            .children(plan_view::bar(shell, cx))
             .children(comments_view::panel(shell, cx))
             .into_any_element(),
     };

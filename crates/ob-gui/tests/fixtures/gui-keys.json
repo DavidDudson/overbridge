@@ -5,6 +5,7 @@
       ["F1", "Orchestrator"],
       ["F2", "Fleet"],
       ["F3", "Reviews"],
+      ["F12", "PRs"],
       ["F4", "Work"],
       ["F5", "Repos"],
       ["F6", "Running"],
@@ -173,7 +174,6 @@
       ["A", "Turn auto-merge on or off"],
       ["w", "Watch or pause the PR"],
       ["W", "Wake the PR's workspace"],
-      ["tab", "Yours or asked of you"],
       ["q", "Close"]
     ]
   },
@@ -478,6 +478,7 @@
     "rows": [
       ["c", "Click a paragraph to comment on it"],
       ["Ctrl-Enter", "Send the comments to the agent"],
+      ["y", "Approve the waiting plan, after sending your comments"],
       ["esc", "Drop the comment, stop picking, or show the agent"],
       ["C", "Cinema: hide the agent"],
       ["F", "Full: only a small bar stays"]
