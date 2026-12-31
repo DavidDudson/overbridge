@@ -7,9 +7,7 @@ poster_at_seconds=8
 
 play() {
   pause 2
-  press -s 500 -k F3 -s 300
-  press -s 500 -k F3 -s 300
-  press -s 500 -k Tab -s 300
+  press -s 500 -k F12 -s 300
   pause 3
   type_text "j"
   pause 1

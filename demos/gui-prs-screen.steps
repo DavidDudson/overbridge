@@ -1,0 +1,10 @@
+# The input of demos/gui-prs-screen.sh, in window pixels at 1280x720.
+wait 1500
+key F12
+wait 2500
+move 94 276
+wait 3500
+move 94 160
+wait 3500
+move 600 500
+wait 1500
