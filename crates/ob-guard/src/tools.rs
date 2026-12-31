@@ -310,8 +310,8 @@ fn rules(input: &hook::Input, ctx: &Ctx) -> Verdict {
             .zip(string_field(ti, "repo"))
             .map(|(owner, repo)| format!("{owner}/{repo}"));
 
-        if !crate::bash::may_comment(ctx, named.into_iter().collect()) {
-            return Verdict::Block(ob_config::COMMENT_REFUSAL.to_owned());
+        if let Some(why) = crate::bash::comment_refusal(ctx, named.into_iter().collect()) {
+            return Verdict::Block(why.to_owned());
         }
     }
 

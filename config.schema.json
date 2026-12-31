@@ -599,7 +599,7 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "mode": { "description": "all: agents post comments and reviews. none: agents post none; the guard and the posting commands refuse them.", "enum": ["all", "none"], "default": "all" }
+        "mode": { "description": "all: agents post comments and reviews. proposal: agents draft them in Proposals and only your approval posts them. none: agents write none. Unset: all, and proposal from the next major release.", "enum": ["all", "proposal", "none"], "default": "all" }
       }
     },
     "agent-settings": {

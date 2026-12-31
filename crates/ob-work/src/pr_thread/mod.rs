@@ -52,6 +52,9 @@ pub(crate) trait Host {
     fn publishable(&self, _slug: &str, _fields: &[(&str, &str)]) -> Result<(), String> {
         Ok(())
     }
+    fn jira(&self, _args: &[&str]) -> Result<(), String> {
+        Err("jira is not available here".to_owned())
+    }
     /// Whether the file at `path` may be uploaded to `slug`.
     fn publishable_file(&self, _slug: &str, _path: &str) -> Result<(), String> {
         Ok(())

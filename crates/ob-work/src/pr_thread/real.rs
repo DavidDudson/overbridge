@@ -1,5 +1,6 @@
 //! The real process boundary of `pr reply|resolve`: `gh`, the workspace's claims and the PR's bundle.
 
+use crate::item::{Cli as _, Proc};
 use std::collections::BTreeSet;
 use std::time::Duration;
 
@@ -71,6 +72,12 @@ impl Host for Real<'_> {
 
     fn publishable_file(&self, slug: &str, path: &str) -> Result<(), String> {
         crate::private::file(&self.env.root, slug, std::path::Path::new(path))
+    }
+
+    fn jira(&self, args: &[&str]) -> Result<(), String> {
+        let ran = Proc(&self.env.root).run("jira", args);
+
+        ran.ok.then_some(()).ok_or(ran.stderr)
     }
 
     fn upload(&self, args: &[&str]) -> GhOut {

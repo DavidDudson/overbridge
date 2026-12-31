@@ -209,7 +209,7 @@ icebox:
 # agent:
 #   approvals: { agent-files: false, readmes: false, docs: false, comments: true }
 #
-# Whether agents may write comments and reviews on GitHub and Jira: all (default) or none. Root config.yml only,
+# Whether agents may write comments and reviews on GitHub and Jira: all (default), proposal or none. Root config.yml only,
 # under `defaults`, `owners.<owner>` or `repos.<name>`.
 # comments:
 #   mode: none

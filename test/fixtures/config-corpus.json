@@ -5127,7 +5127,7 @@
     "kind": "root",
     "yaml": "defaults:\n  comments:\n    mode: maybe\n",
     "expect": {
-      "err": "config.yml (defaults):\n  comments.mode: expected all or none"
+      "err": "config.yml (defaults):\n  comments.mode: expected all, proposal or none"
     }
   },
   {
