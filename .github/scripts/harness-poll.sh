@@ -9,10 +9,19 @@ judge() {
     return 2
   fi
 
-  if jq -es 'any(.[]; .tool_name == "Poll" and ((.tool_use_id // "") | startswith("toolu_") | not))' "$hooks" >/dev/null; then
-    echo "changed: a hook ran on the harness's own Poll; set guard.lone-poll to off" >&2
-    return 1
-  fi
+  local status=0
+  jq -es 'any(.[]; .tool_name == "Poll" and ((.tool_use_id // "") | startswith("toolu_") | not))' "$hooks" >/dev/null || status=$?
+  case $status in
+    0)
+      echo "changed: a hook ran on the harness's own Poll; set guard.lone-poll to off" >&2
+      return 1
+      ;;
+    1) ;;
+    *)
+      echo "inconclusive: cannot read the Poll hooks" >&2
+      return 2
+      ;;
+  esac
 
   if ! jq -es 'any(.[] | .. | objects; (.tool_use_id? // "") | tostring | startswith("poll_"))' "$transcript" >/dev/null 2>&1; then
     echo "inconclusive: the transcript holds no harness Poll (poll_ id)" >&2
@@ -24,6 +33,10 @@ judge() {
 
 run() {
   local out log settings prompt command transcript
+  if [[ $OSTYPE != linux* ]]; then
+    echo "inconclusive: the probe needs Linux (util-linux script)" >&2
+    return 2
+  fi
   out=$(mktemp -d) || return 2
   log=$out/hooks.jsonl
   settings=$out/settings.json

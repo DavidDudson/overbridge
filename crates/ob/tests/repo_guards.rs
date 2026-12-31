@@ -2023,6 +2023,11 @@ const HARNESS_DELIVERY: &str =
     "{}",
     1
 )]
+#[case::unreadable_poll_id(
+    &[PROBED_REPL, r#"{"hook_event_name":"PreToolUse","tool_name":"Poll","tool_use_id":123}"#],
+    HARNESS_DELIVERY,
+    2
+)]
 #[case::hooks_never_loaded(&[], HARNESS_DELIVERY, 2)]
 #[case::no_harness_poll(&[PROBED_REPL], "{}", 2)]
 fn the_harness_poll_check_judges_a_probe(
