@@ -3,12 +3,12 @@
 use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use ob_config::load_root_layers;
 use ob_devshell::{CaptureError, Deps, Invocation as ShellRun, Spec, Stop, System, invocation};
 use ob_fs::planning::Planning;
+use ob_gitrun::{Git, GitOutput};
 use ob_proto::gui::{AgentSettings, SettingSource};
 use ob_proto::state::AgentLaunch;
 use ob_pty::policy::launch_args;
@@ -307,12 +307,14 @@ impl Deps for ShellDeps<'_> {
 }
 
 fn git_in(env: &Vars, dir: &Path, args: &[&str]) -> Option<String> {
-    let mut command = Command::new("git");
-    command.arg("-C").arg(dir).args(args).env_clear().envs(env);
-
-    ob_spawn::capture(&mut command, GIT_READ_LIMIT)
+    Git::at(dir)
+        .args(args)
+        .env_clear()
+        .envs(env)
+        .run(GIT_READ_LIMIT)
         .ok()
-        .filter(|found| found.success)
+        .map(GitOutput::trimmed)
+        .filter(|found| found.ok)
         .map(|found| found.stdout)
 }
 

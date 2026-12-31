@@ -11,7 +11,7 @@ use ob_gui_diff::{
 };
 use ob_gui_views::{
     ActionCall, Fetch as _, FetchError, ViewKey, ViewLine, local_review_clear_call,
-    review_approve_call, send_call, ship_request_call, thaw_call, thaw_prompt_call,
+    review_approve_call, send_call, ship_request_call, thaw_call, thaw_prompt_call, with_notes,
 };
 use ob_proto::gui::{DiffView, Review};
 
@@ -85,9 +85,11 @@ fn load_chunks(daemon: Option<&Daemon>, ws: &str) -> Result<Vec<Chunk>, String> 
 
 fn call_of(out: Outbound) -> ActionCall {
     match out {
-        Outbound::Type { ws, text } if text == SHIP_PROMPT => ship_request_call(&ws),
-        Outbound::Type { ws, text } => send_call(&ws, &text),
-        Outbound::Thaw { ws, prompt } => thaw_prompt_call(&ws, &prompt),
+        Outbound::Type { ws, text, .. } if text == SHIP_PROMPT => ship_request_call(&ws),
+        Outbound::Type { ws, text, notes } => with_notes(send_call(&ws, &text), notes.as_deref()),
+        Outbound::Thaw { ws, prompt, notes } => {
+            with_notes(thaw_prompt_call(&ws, &prompt), notes.as_deref())
+        }
         Outbound::Approve { ws, since } => review_approve_call(&ws, &since),
         Outbound::Clear { ws, since } => local_review_clear_call(&ws, &since),
     }

@@ -5,6 +5,7 @@ use std::process::{Command, Stdio};
 use std::time::Duration;
 
 use ob_config::{load_config_file, load_root_layers, load_root_raw};
+use ob_git::{GitCall, GitRunError};
 
 use crate::git_env::Env;
 use crate::git_hook::{GitHookHost, GitHookSite, run_git_hook};
@@ -40,22 +41,22 @@ impl Process {
 
 impl GitHookHost for Process {
     fn git(&self, env: &Env, cwd: &Path, args: &[&str]) -> Option<String> {
-        let mut command = Command::new("git");
-        command
+        let out = GitCall::new()
             .args(args)
             .current_dir(cwd)
             .env_clear()
             .envs(env)
-            .env("GIT_OPTIONAL_LOCKS", "0");
-        let out = ob_spawn::capture(&mut command, self.git_limit)
+            .env("GIT_OPTIONAL_LOCKS", "0")
+            .run(self.git_limit)
             .inspect_err(|err| {
-                if err.kind() == std::io::ErrorKind::TimedOut {
+                if matches!(err, GitRunError::TimedOut) {
                     self.timed_out.set(true);
                 }
             })
-            .ok()?;
+            .ok()?
+            .trimmed();
 
-        out.success.then_some(out.stdout)
+        out.ok.then_some(out.stdout)
     }
 
     fn pre_commit(&self, top: &Path) -> Option<(bool, Option<String>)> {

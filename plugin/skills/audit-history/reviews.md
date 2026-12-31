@@ -13,7 +13,7 @@ mcp__overbridge__findings_taxonomy {}                      # what each reason me
 
 Source row keys are not `--source` values: `findings ls --source` takes the stored source (`panel`, `other-bot`, ...).
 
-No findings: say so and stop. Panels record theirs at `review aggregate`, bot and human threads at `findings ingest` (pickup runs it), and decisions at `findings dispose`.
+No findings: say so and stop. Panels record theirs at `review aggregate`, bot and human threads at `findings ingest` (pickup runs it), and decisions at `findings dispose`. The user's own comments (window `send` and `thaw`, `review send`, a submitted review) are stored as `human` findings too, and their keep or drop of a held finding is a decision `by` `user`; one of theirs left open on a PR no agent works on is not a missed capture.
 
 Reading the numbers:
 

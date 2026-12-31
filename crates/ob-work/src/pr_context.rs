@@ -103,6 +103,8 @@ struct ReviewView {
     bot: bool,
     state: String,
     body: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    commit: String,
 }
 
 #[derive(Serialize)]
@@ -184,6 +186,7 @@ fn view_of(bundle: &PrContext, options: &RenderOptions) -> View {
                 bot: review.bot,
                 state: review.state.clone(),
                 body: body_of(&review.body, options),
+                commit: review.commit.clone(),
             })
             .collect(),
         requested: bundle

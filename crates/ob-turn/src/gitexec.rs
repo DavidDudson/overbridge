@@ -1,8 +1,7 @@
 use std::path::Path;
-use std::process::Command;
 use std::time::Duration;
 
-use ob_spawn::Group;
+use ob_gitrun::Git;
 
 /// Stdout of `git -C dir args` on exit 0; `None` when it cannot run, fails or exceeds `timeout`. `index` becomes
 /// `GIT_INDEX_FILE`.
@@ -12,16 +11,13 @@ pub(crate) fn run(
     index: Option<&Path>,
     timeout: Duration,
 ) -> Option<String> {
-    let mut cmd = Command::new("git");
-    cmd.arg("-C").arg(dir).args(args);
+    let done = Git::at(dir)
+        .args(args)
+        .envs(index.map(|path| ("GIT_INDEX_FILE", path)))
+        .run(timeout)
+        .ok()?;
 
-    if let Some(index) = index {
-        cmd.env("GIT_INDEX_FILE", index);
-    }
-    let done = ob_spawn::run(&mut cmd, &[], timeout, Group::Shared).ok()?;
-
-    (!done.timed_out && done.status.success())
-        .then(|| String::from_utf8_lossy(&done.stdout).into_owned())
+    done.ok.then_some(done.stdout)
 }
 
 pub(crate) fn run_trim(

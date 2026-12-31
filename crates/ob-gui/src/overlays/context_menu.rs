@@ -32,6 +32,7 @@ pub(crate) struct Item {
     destructive: bool,
     /// Set on a setting's entry, which draws a tick while it is on.
     checked: Option<bool>,
+    icon: Option<Lucide>,
     on_click: Option<OnClick>,
 }
 
@@ -42,6 +43,7 @@ impl Item {
             reason: None,
             destructive: false,
             checked: None,
+            icon: None,
             on_click: None,
         }
     }
@@ -59,6 +61,11 @@ impl Item {
 
     pub(crate) const fn destructive(mut self) -> Self {
         self.destructive = true;
+        self
+    }
+
+    pub(crate) const fn icon(mut self, icon: Lucide) -> Self {
+        self.icon = Some(icon);
         self
     }
 
@@ -106,6 +113,10 @@ fn row(item: &Item, theme: &Theme) -> Div {
                 checked.then(|| Icon::new(Lucide::Check).with_size(px(f32::from(size::ICON)))),
             )
         }))
+        .children(
+            item.icon
+                .map(|icon| Icon::new(icon).with_size(px(f32::from(size::ICON)))),
+        )
         .child(item.label.clone())
         .children(item.reason.clone().map(|reason| {
             div()

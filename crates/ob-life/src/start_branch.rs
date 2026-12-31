@@ -1,10 +1,9 @@
 //! The branch `start` puts an item on, and the workspace that already holds it.
 
 use std::path::Path;
-use std::process::Command;
 use std::time::Duration;
 
-use ob_spawn::capture;
+use ob_git::GitCall;
 use serde_json::{Map, Value};
 
 use crate::order::is_removing;
@@ -100,18 +99,11 @@ pub(crate) struct Probe<'probe> {
 impl Probe<'_> {
     /// `ref_name` exists in the bare clone.
     pub(crate) fn has_ref(&self, ref_name: &str) -> bool {
-        let mut command = Command::new("git");
-
-        command
-            .arg("-C")
-            .arg(self.bare)
-            .args(["show-ref", "--verify", "--quiet", ref_name]);
-
-        if let Some(path) = (self.var)("PATH") {
-            command.env("PATH", path);
-        }
-
-        capture(&mut command, LIMIT).is_ok_and(|done| done.success)
+        GitCall::at(self.bare)
+            .args(["show-ref", "--verify", "--quiet", ref_name])
+            .envs((self.var)("PATH").map(|path| ("PATH", path)))
+            .run(LIMIT)
+            .is_ok_and(|done| done.ok)
     }
 
     /// `branch` exists locally or on origin.

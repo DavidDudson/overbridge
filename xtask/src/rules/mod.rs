@@ -5,3 +5,4 @@ pub mod layers;
 pub mod manifest;
 pub mod primitives;
 pub mod shape;
+pub mod spawns;

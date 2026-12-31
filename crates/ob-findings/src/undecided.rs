@@ -29,8 +29,85 @@ pub fn undecided(
     branch: &str,
     pr: Option<u64>,
 ) -> Vec<Undecided> {
+    held(Store::new(meta).read(ws), repos, branch, pr)
+}
+
+/// [`undecided`] over every workspace, for a PR that may be another workspace's or a removed one's.
+///
+/// A finding counts only when it names one of `repos` and either this branch or PR, or its workspace claims the branch.
+#[must_use]
+pub fn undecided_anywhere(
+    meta: &Path,
+    repos: &[&str],
+    branch: &str,
+    pr: Option<u64>,
+) -> Vec<Undecided> {
+    let store = Store::new(meta);
+    let state: Value = std::fs::read_to_string(meta.join("state.json"))
+        .ok()
+        .and_then(|text| serde_json::from_str(&text).ok())
+        .unwrap_or_default();
+
+    store
+        .workspaces()
+        .iter()
+        .flat_map(|ws| {
+            let claims = state
+                .get("workspaces")
+                .and_then(|all| all.get(ws)?.get("repos")?.as_object())
+                .is_some_and(|claimed| {
+                    claimed.iter().any(|(repo, claim)| {
+                        named(repos, repo)
+                            && claim.get("branch").and_then(Value::as_str) == Some(branch)
+                    })
+                });
+            let relevant = store
+                .read(ws)
+                .into_iter()
+                .filter(|record| {
+                    let of = record.get("pr").and_then(Value::as_u64);
+                    let placed = record.contains_key("branch") || of.is_some();
+                    let same_pr = of.zip(pr).is_none_or(|(of, pr)| of == pr);
+
+                    text(record, "kind") != Some("finding")
+                        || same_pr && (claims || placed && record.contains_key("repo"))
+                })
+                .collect();
+
+            held(relevant, repos, branch, pr)
+        })
+        .collect()
+}
+
+fn named(repos: &[&str], found: &str) -> bool {
+    repos.iter().any(|repo| repo.eq_ignore_ascii_case(found))
+}
+
+/// Why `branch` may not ship while `held` has findings.
+#[must_use]
+pub fn refusal(branch: &str, held: &[Undecided]) -> Option<String> {
+    let listed: Vec<String> = held
+        .iter()
+        .map(|found| format!("  {} {}:{}", found.id, found.file, found.line))
+        .collect();
+
+    (!held.is_empty()).then(|| {
+        format!(
+            "{branch} has {} undecided finding(s):\n{}\nDecide each with the findings_dispose tool: actioned, or not-actioned with a reason. needs-human is not a decision.",
+            held.len(),
+            listed.join("\n")
+        )
+    })
+}
+
+fn held(
+    records: Vec<Map<String, Value>>,
+    repos: &[&str],
+    branch: &str,
+    pr: Option<u64>,
+) -> Vec<Undecided> {
     let shipped = |record: &Map<String, Value>| {
-        let ours = text(record, "repo").is_none_or(|found| repos.contains(&found));
+        let ours = text(record, "repo").is_none_or(|found| named(repos, found));
         let here = text(record, "branch").map_or_else(
             || {
                 record
@@ -44,7 +121,7 @@ pub fn undecided(
         ours && here
     };
 
-    resolve(Store::new(meta).read(ws), 0.0)
+    resolve(records, 0.0)
         .findings
         .into_iter()
         .filter(|found| shipped(&found.record))
@@ -114,5 +191,59 @@ mod tests {
                 .collect();
 
         assert_eq!(held, ["open", "thread", "human", "own-pr"]);
+    }
+
+    #[test]
+    fn every_workspace_counts_what_names_the_branch_or_pr() {
+        let root = tempfile::tempdir().expect("root");
+        let store = Store::new(root.path());
+
+        let claim = json!({"workspaces": {"c": {"repos": {"app": {"branch": "feat"}}}}});
+
+        std::fs::write(root.path().join("state.json"), claim.to_string()).expect("state");
+
+        for (ws, line) in [
+            (
+                "c",
+                json!({"kind": "finding", "id": "claimed", "at": 1, "ws": "c", "repo": "app"}),
+            ),
+            (
+                "a",
+                json!({"kind": "finding", "id": "earlier-pr", "at": 1, "ws": "a", "repo": "app", "branch": "feat", "pr": 3}),
+            ),
+            (
+                "a",
+                json!({"kind": "finding", "id": "no-repo", "at": 1, "ws": "a", "pr": 7}),
+            ),
+            (
+                "a",
+                json!({"kind": "finding", "id": "there", "at": 1, "ws": "a", "repo": "app", "branch": "feat"}),
+            ),
+            (
+                "b",
+                json!({"kind": "finding", "id": "thread", "at": 1, "ws": "b", "repo": "app", "pr": 7}),
+            ),
+            (
+                "b",
+                json!({"kind": "finding", "id": "nowhere", "at": 1, "ws": "b", "repo": "app"}),
+            ),
+            (
+                "b",
+                json!({"kind": "finding", "id": "other-repo", "at": 1, "ws": "b", "repo": "lib", "branch": "feat"}),
+            ),
+        ] {
+            store
+                .append(ws, &[line])
+                .map_err(|failure| failure.0)
+                .expect("stored");
+        }
+
+        let held: Vec<String> = undecided_anywhere(root.path(), &["App"], "feat", Some(7))
+            .into_iter()
+            .map(|found| found.id)
+            .collect();
+
+        assert_eq!(held, ["there", "thread", "claimed"]);
+        assert_eq!(refusal("feat", &[]), None);
     }
 }

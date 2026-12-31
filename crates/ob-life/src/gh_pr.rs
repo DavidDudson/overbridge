@@ -1,11 +1,11 @@
 //! `gh pr <create|edit|ready|merge> [--in <repo>] ...`: the real `gh pr` in the repo's worktree, metered. A write
 //! drops what the server's cache holds, and a new PR is recorded against the workspace. From the next major, a PR
-//! is not opened, readied or merged while a finding of its branch is undecided.
+//! is not opened, readied or merged while a finding of its head branch is undecided.
 
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use ob_gh::{GhCall, GhProcess, RateGate, system_clock};
+use ob_gh::{GhCall, GhProcess, GhRunner as _, RateGate, system_clock};
 use ob_guard::gh_write::{Write, pr_write, takes_value};
 use ob_ids::GithubRepo;
 use ob_stacks::{current_branch, worktree_path};
@@ -100,41 +100,131 @@ fn shipped_branch(words: &[String], checked_out: Option<String>) -> Option<Strin
     })?
 }
 
-/// Why `branch` may not ship yet.
-fn refusal(branch: &str, held: &[Undecided]) -> Option<String> {
-    let listed: Vec<String> = held
-        .iter()
-        .map(|found| format!("  {} {}:{}", found.id, found.file, found.line))
-        .collect();
+/// The `gh pr view` that names the head branch of the PR these words ready or merge, when they name one.
+fn named_view(words: &[String]) -> Option<Vec<String>> {
+    let verb = words.get(1)?;
+    let takes_back = unclaimed(words).any(|(_, word)| matches!(word, "--undo" | "--disable-auto"));
+    let (_, selector) = unclaimed(words)
+        .skip(2)
+        .find(|(_, word)| !word.starts_with('-'))?;
+    let repo = repo_flag(words).map(|slug| ["-R", slug]);
 
-    (!held.is_empty()).then(|| {
-        format!(
-            "{branch} has {} undecided finding(s):\n{}\nDecide each with the findings_dispose tool: actioned, or not-actioned with a reason. needs-human is not a decision.",
-            held.len(),
-            listed.join("\n")
-        )
+    (!takes_back && matches!(verb.as_str(), "ready" | "merge")).then(|| {
+        ["pr", "view", selector, "--json", "headRefName,number"]
+            .into_iter()
+            .chain(repo.into_iter().flatten())
+            .map(str::to_owned)
+            .collect()
     })
 }
 
-/// A review thread names the repo as GitHub does, which the registered name may differ from.
+/// The head branch and number in that view's reply.
+fn head_of(reply: &str) -> Option<(String, u64)> {
+    let pr: serde_json::Value = serde_json::from_str(reply).ok()?;
+
+    Some((
+        pr.get("headRefName")?.as_str()?.to_owned(),
+        pr.get("number")?.as_u64()?,
+    ))
+}
+
+/// What is shipped: a PR the words name, else a branch of the workspace's own.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Shipped {
+    Named { branch: String, number: u64 },
+    Own(String),
+}
+
+impl Shipped {
+    fn branch(&self) -> &str {
+        match self {
+            Self::Named { branch, .. } | Self::Own(branch) => branch,
+        }
+    }
+}
+
+/// Why these words may not run yet.
+fn gate(
+    next_major: bool,
+    words: &[String],
+    checked_out: impl FnOnce() -> Option<String>,
+    view: impl FnOnce(&[String]) -> Result<String, String>,
+    held: impl FnOnce(&Shipped) -> Result<Vec<Undecided>, Failure>,
+) -> Result<Option<String>, Failure> {
+    if !next_major {
+        return Ok(None);
+    }
+    let shipped = match named_view(words) {
+        Some(args) => {
+            let read = view(&args)
+                .and_then(|reply| head_of(&reply).ok_or_else(|| "gh named no branch".to_owned()));
+            let (branch, number) = match read {
+                Ok(found) => found,
+                Err(why) => {
+                    return Ok(Some(format!(
+                        "could not read the head branch of that PR, so its findings cannot be checked: {why}"
+                    )));
+                }
+            };
+
+            Some(Shipped::Named { branch, number })
+        }
+        None => shipped_branch(words, checked_out()).map(Shipped::Own),
+    };
+    let Some(shipped) = shipped else {
+        return Ok(None);
+    };
+
+    Ok(ob_work::refusal(shipped.branch(), &held(&shipped)?))
+}
+
+/// A review thread names the repo as GitHub does, which the registered name may differ from. A named PR may be
+/// another workspace's, and `-R` may point it at another repo.
 fn held_findings(
     ctx: &Ctx<'_>,
     dir: &Path,
-    ws: &str,
-    repo: &str,
-    branch: &str,
+    claim: Option<&(String, String)>,
+    words: &[String],
+    shipped: &Shipped,
 ) -> Result<Vec<Undecided>, Failure> {
-    let pr = read_state_value(ctx)?.and_then(|state| {
-        state
-            .pointer(&format!("/workspaces/{ws}/repos/{repo}/pr"))
-            .and_then(serde_json::Value::as_u64)
-    });
-    let slug = slug_of(dir);
+    let elsewhere = url_repo(words).or_else(|| repo_flag(words).map(str::to_owned));
+    let own = elsewhere.is_none();
+    let slug = elsewhere.or_else(|| slug_of(dir));
     let remote = slug.as_deref().and_then(|slug| slug.rsplit('/').next());
-    let names: Vec<&str> = [Some(repo), remote].into_iter().flatten().collect();
+    let registered: Vec<String> = ob_config::registry(&ctx.env.root)
+        .into_iter()
+        .filter(|(_, known)| {
+            slug.as_deref()
+                .is_some_and(|slug| known.eq_ignore_ascii_case(slug))
+        })
+        .map(|(name, _)| name)
+        .collect();
+    let names: Vec<&str> = claim
+        .filter(|_| own)
+        .map(|(_, repo)| repo.as_str())
+        .into_iter()
+        .chain(registered.iter().map(String::as_str))
+        .chain(remote)
+        .collect();
     let meta = ctx.env.root.join(".overbridge");
 
-    Ok(ob_work::undecided(&meta, ws, &names, branch, pr))
+    Ok(match shipped {
+        Shipped::Named { branch, number } => {
+            ob_work::undecided_anywhere(&meta, &names, branch, Some(*number))
+        }
+        Shipped::Own(branch) => {
+            let Some((ws, repo)) = claim else {
+                return Ok(Vec::new());
+            };
+            let pr = read_state_value(ctx)?.and_then(|state| {
+                state
+                    .pointer(&format!("/workspaces/{ws}/repos/{repo}/pr"))
+                    .and_then(serde_json::Value::as_u64)
+            });
+
+            ob_work::undecided(&meta, ws, &names, branch, pr)
+        }
+    })
 }
 
 /// The words that are not another flag's value.
@@ -254,17 +344,29 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, args: &[&str]) -> Result<i32, Failure> {
         return Err(Failure::say(hold.reason));
     }
     let words = absolute_files(verb, words, &ctx.env.cwd);
-    if crate::next_major(ctx)
-        && let Some((ws, repo)) = &held
-        && let Some(branch) = shipped_branch(&words, current_branch(&dir))
-        && let Some(why) = refusal(&branch, &held_findings(ctx, &dir, ws, repo, &branch)?)
-    {
+    let path = (ctx.var)("PATH");
+
+    if let Some(why) = gate(
+        crate::next_major(ctx),
+        &words,
+        || current_branch(&dir),
+        |args| {
+            let call = GhCall::new(args, LIMIT)
+                .in_dir(&dir)
+                .with_path(path.as_deref());
+
+            GhProcess::default()
+                .run(&call)
+                .map(|out| out.stdout)
+                .map_err(|failure| failure.to_string())
+        },
+        |shipped| held_findings(ctx, &dir, held.as_ref(), &words, shipped),
+    )? {
         return Err(Failure::say(why));
     }
     let input = reads_stdin(&words).then(|| (ctx.stdin)());
     let line: Vec<&str> = words.iter().map(String::as_str).collect();
     ob_work::private::gh(&ctx.env.root, &line, &dir, input.as_deref()).map_err(Failure::say)?;
-    let path = (ctx.var)("PATH");
     let call = GhCall::new(&words, LIMIT)
         .in_dir(&dir)
         .with_path(path.as_deref())
@@ -331,19 +433,57 @@ mod tests {
         );
     }
 
-    #[test]
-    fn an_undecided_finding_is_named_in_the_refusal() {
-        let held = [Undecided {
+    #[rstest]
+    #[case::stable(false, "pr merge 12", None)]
+    #[case::by_number(true, "pr merge 12 -s", Some("theirs has 1"))]
+    #[case::by_url(true, "pr ready https://github.com/o/r/pull/12", Some("theirs has 1"))]
+    #[case::by_branch(true, "pr merge --squash theirs", Some("theirs has 1"))]
+    #[case::checked_out(true, "pr ready", Some("here has 1"))]
+    #[case::created(true, "pr create --fill", Some("here has 1"))]
+    #[case::back_to_draft(true, "pr ready 12 --undo", None)]
+    fn refuses_the_branch_it_ships(
+        #[case] next_major: bool,
+        #[case] line: &str,
+        #[case] want: Option<&str>,
+    ) {
+        let words: Vec<String> = line.split(' ').map(str::to_owned).collect();
+        let found = Undecided {
             id: "a1b2c3d4".to_owned(),
             file: "a.rs".to_owned(),
             line: 3,
-        }];
+        };
 
-        assert_eq!(refusal("feat", &[]), None);
+        let got = gate(
+            next_major,
+            &words,
+            || Some("here".to_owned()),
+            |_| Ok(r#"{"headRefName":"theirs","number":12}"#.to_owned()),
+            |_| Ok(vec![found]),
+        )
+        .ok()
+        .unwrap();
+
         assert_eq!(
-            refusal("feat", &held).map(|why| why.contains("a1b2c3d4 a.rs:3")),
-            Some(true)
+            got.as_deref()
+                .and_then(|why| why.split(" undecided").next()),
+            want
         );
+    }
+
+    #[test]
+    fn a_named_pr_that_cannot_be_read_is_refused() {
+        let words = owned(&["pr", "merge", "12"]);
+        let got = gate(
+            true,
+            &words,
+            || None,
+            |_| Err("no such PR".to_owned()),
+            |_| Ok(Vec::new()),
+        )
+        .ok()
+        .unwrap();
+
+        assert_eq!(got.map(|why| why.ends_with(": no such PR")), Some(true));
     }
 
     #[rstest]

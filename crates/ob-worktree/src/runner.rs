@@ -1,10 +1,9 @@
 //! Running `git`: one bounded call, with its stdin and the stderr of a failure.
 
 use std::path::Path;
-use std::process::Command;
 use std::time::Duration;
 
-use ob_spawn::Group;
+use ob_gitrun::{Git as GitCall, GitBytes, GitRunError};
 
 use crate::error::Failure;
 
@@ -65,23 +64,21 @@ impl SystemGit {
         index: Option<&Path>,
         args: &[&str],
         input: &str,
-    ) -> Result<ob_spawn::Finished, Failure> {
-        let mut command = Command::new("git");
-        command
+    ) -> Result<GitBytes, Failure> {
+        GitCall::new()
             .args(args)
             .current_dir(dir)
-            .envs(index.map(|path| ("GIT_INDEX_FILE", path)));
-        ob_meter::count_spawn("git", args);
-        let done = ob_spawn::run(&mut command, input.as_bytes(), self.timeout, Group::Shared)
-            .map_err(Failure::from)?;
-        if done.timed_out {
-            return Err(Failure::new(format!(
-                "git {} in {} timed out",
-                args.join(" "),
-                dir.display()
-            )));
-        }
-        Ok(done)
+            .envs(index.map(|path| ("GIT_INDEX_FILE", path)))
+            .input(input)
+            .output(self.timeout)
+            .map_err(|fault| match fault {
+                GitRunError::Start(error) => Failure::from(error),
+                GitRunError::TimedOut | GitRunError::TooLarge(_) => Failure::new(format!(
+                    "git {} in {} {fault}",
+                    args.join(" "),
+                    dir.display()
+                )),
+            })
     }
 
     fn bytes(
@@ -92,7 +89,7 @@ impl SystemGit {
         input: &str,
     ) -> Result<Vec<u8>, Failure> {
         let done = self.exec(dir, index, args, input)?;
-        if done.status.success() {
+        if done.ok {
             Ok(done.stdout)
         } else {
             Err(failed(args, &done))
@@ -100,7 +97,7 @@ impl SystemGit {
     }
 }
 
-fn failed(args: &[&str], done: &ob_spawn::Finished) -> Failure {
+fn failed(args: &[&str], done: &GitBytes) -> Failure {
     Failure::new(format!(
         "git {} failed: {}",
         args.join(" "),
@@ -158,7 +155,7 @@ impl Git for SystemGit {
         let args = ["check-ignore", "-z", "--stdin"];
         let done = self.exec(dir, None, &args, paths)?;
         // exit 1 says that none is ignored
-        if done.status.success() || done.status.code() == Some(1) {
+        if done.ok || done.code == Some(1) {
             Ok(lossy(&done.stdout))
         } else {
             Err(failed(&args, &done))

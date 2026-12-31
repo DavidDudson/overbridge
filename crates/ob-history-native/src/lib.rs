@@ -10,9 +10,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use ob_gitrun::Git;
 use serde::Deserialize;
 use serde_json::Value;
 
@@ -485,14 +485,13 @@ fn remote_slug(dir: &Path) -> Option<String> {
     if !dir.is_dir() {
         return None;
     }
-    let mut command = Command::new("git");
-    command
-        .arg("-C")
-        .arg(dir)
-        .args(["remote", "get-url", "origin"]);
-    let out = ob_spawn::capture(&mut command, GIT_LIMIT).ok()?;
+    let out = Git::at(dir)
+        .args(["remote", "get-url", "origin"])
+        .run(GIT_LIMIT)
+        .ok()?
+        .trimmed();
 
-    out.success.then(|| {
+    out.ok.then(|| {
         out.stdout
             .parse::<ob_ids::GithubRepo>()
             .ok()

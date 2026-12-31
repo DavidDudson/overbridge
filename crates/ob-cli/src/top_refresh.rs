@@ -357,7 +357,7 @@ fn pr_facts(
         Json::Bool(count > 0 && open > 0 && open.saturating_add(gathered.merged) == count),
     )];
 
-    if count > 0 && open == count && gathered.draft == count {
+    if count > 0 && open == count && gathered.draft == count && !gathered.stack_ready {
         facts.push(("draftOnly".to_owned(), Json::Bool(true)));
     }
 

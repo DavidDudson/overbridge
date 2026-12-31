@@ -906,7 +906,7 @@ defaults:
 | `pre-commit.skip` | `true` | replace the pre-commit hook in agent commits |
 | `pre-commit.run` | detected | the replacement; `{base}` is the comparison ref |
 | `pr-artifacts` | `false` | allow `pr receipts` to publish |
-| `icebox.idle-days` | none | accepted, no effect |
+| `icebox.idle-days` | none | card hint on a draft-only workspace idle longer than this; the largest of its repos' values |
 | `icebox.prune` | `[]` | paths `icebox --prune` deletes |
 | `review.personas` | auto | reviewers to run |
 | `review.exclude` | `[]` | skip after selection |
@@ -1032,6 +1032,16 @@ defaults:
 | `url` or `run` | open a URL (`{ws}`, `{repo}`, `{branch}`, `{pr}`, `{item}`) or run a detached command; not both |
 | `status` | command run on refresh; prints text, or `{ "text", "color" }` (`red`, `green`, `yellow`, `blue`, `purple`, `cyan`, `grey`). The button is hidden until it prints |
 | `side` | `right` (default) or `left`: after or before the lineage chips in the header row |
+
+`button-layout` (same layers, root only) orders and hides buttons by `id`, and Settings > Top buttons edits it. A button it does not name keeps its place after those it does.
+
+```yaml
+defaults:
+  button-layout:
+    - id: docs
+    - id: chromatic
+      off: true
+```
 
 Commands get `OVERBRIDGE_NAME`, `OVERBRIDGE_REPO`, `OVERBRIDGE_BRANCH`, `OVERBRIDGE_PR`, `OVERBRIDGE_ITEM` and `OVERBRIDGE_PR_JSON` (a file with the PR as `gh pr view --json` reports it, plus `unresolved` and `humanUnresolved`). A `status` result is kept up to 5 minutes while the PR is unchanged; `r` reruns. Buttons have no keys.
 

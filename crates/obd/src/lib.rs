@@ -57,6 +57,7 @@ mod perf_thresholds;
 mod perf_view;
 mod pr_comments;
 mod pr_diff_run;
+mod pr_feedback;
 pub mod pr_threads_run;
 mod prlist_files;
 pub mod prlist_run;

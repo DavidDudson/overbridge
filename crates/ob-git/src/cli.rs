@@ -2,12 +2,11 @@
 
 use std::collections::HashSet;
 use std::path::Path;
-use std::process::Command;
 use std::time::Duration;
 
 use crate::prune::Tracked;
-use crate::run::capture;
 use crate::{GitRead, GitWrite, Numstat, parse_numstat};
+use ob_gitrun::Git as GitCall;
 
 const DEFAULT_TIMEOUT: Duration = Duration::from_secs(10);
 const FETCH_TIMEOUT: Duration = Duration::from_secs(60);
@@ -302,16 +301,15 @@ fn comparable(patch: &str) -> String {
 
 /// `None` when it could not run or timed out.
 fn exec(cwd: Option<&Path>, args: &[&str], timeout: Duration) -> Option<Run> {
-    let mut cmd = Command::new("git");
-    cmd.args(args)
+    let call = GitCall::new()
+        .args(args)
         .env("GIT_OPTIONAL_LOCKS", "0")
         .env("GIT_TERMINAL_PROMPT", "0");
-
-    if let Some(dir) = cwd {
-        cmd.current_dir(dir);
-    }
-    ob_meter::count_spawn("git", args);
-    let output = capture(cmd, timeout).ok()?;
+    let call = match cwd {
+        Some(dir) => call.current_dir(dir),
+        None => call,
+    };
+    let output = call.run(timeout).ok()?;
 
     Some(Run {
         ok: output.ok,

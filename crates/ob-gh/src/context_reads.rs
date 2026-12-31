@@ -5,10 +5,10 @@
 //! caller decides where a clone is (`bare`).
 
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use ob_gitrun::Git as GitCall;
 use serde_json::json;
 
 use crate::bulk::{GhBulk, GraphQl};
@@ -35,24 +35,22 @@ pub struct BareGit {
 
 impl BareGit {
     fn out(&self, args: &[&str]) -> GitResult {
-        let mut command = Command::new("git");
-
-        command
+        GitCall::new()
             .arg("--git-dir")
             .arg(&self.dir)
             .args(args)
-            .env("GIT_TERMINAL_PROMPT", "0");
-
-        ob_spawn::capture(&mut command, GIT_LIMIT).map_or(
-            GitResult {
-                ok: false,
-                stdout: String::new(),
-            },
-            |said| GitResult {
-                ok: said.success,
-                stdout: said.stdout,
-            },
-        )
+            .env("GIT_TERMINAL_PROMPT", "0")
+            .run(GIT_LIMIT)
+            .map_or(
+                GitResult {
+                    ok: false,
+                    stdout: String::new(),
+                },
+                |said| GitResult {
+                    ok: said.ok,
+                    stdout: said.stdout.trim().to_owned(),
+                },
+            )
     }
 }
 

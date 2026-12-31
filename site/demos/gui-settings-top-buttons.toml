@@ -1,0 +1,7 @@
+description = "The overbridge window on sample data: on the Top buttons page one button is turned off, another is moved left, the preview follows, and the order is saved."
+width = 1280
+height = 720
+video = "gui-settings-top-buttons-d4d05f6a.mp4"
+video_sha256 = "d4d05f6aa9cd807031e396a2cfd64f5e27733253419caae12cccac819fe95175"
+poster = "gui-settings-top-buttons-3ea1ba8b.png"
+poster_sha256 = "3ea1ba8b554c073f91503a72ba2812b720241164aa2f76e647a66a969f7a0a23"

@@ -13,7 +13,7 @@ use std::collections::HashSet;
 
 use crate::repo_apps::apps;
 use crate::repo_browser::browser;
-use crate::repo_buttons::validate_button;
+use crate::repo_buttons::{laid_out, validate_button, validate_layout};
 
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Options {
@@ -59,6 +59,7 @@ const TOP_KEYS: &[&str] = &[
     "diff",
     "hooks",
     "buttons",
+    "button-layout",
     "mcp-servers",
     "agent",
 ];
@@ -401,6 +402,7 @@ pub fn validate_config(
     check_defer(&mut pred, raw, &mut config);
     check_kinds(&mut pred, raw, &mut config);
     mcp_servers_and_buttons(&mut pred, raw, &mut config, root);
+    button_layout(&mut pred, raw, &mut config, root);
     commands(&mut pred, raw, &mut config);
     review(&mut pred, raw, &mut config);
     ci(&mut pred, raw, &mut config, root);
@@ -1017,6 +1019,27 @@ fn mcp_servers_and_buttons(pred: &mut Problems, raw: &Obj, config: &mut Value, r
     }
 
     put(config, "buttons", Value::Array(out));
+}
+
+fn button_layout(pred: &mut Problems, raw: &Obj, config: &mut Value, root: bool) {
+    let Some(layout) = def(raw, "button-layout") else {
+        return;
+    };
+
+    if !root {
+        pred.add(
+            "button-layout",
+            "only allowed in the root config.yml, so a checked-out branch can't hide your buttons",
+        );
+
+        return;
+    }
+
+    let layout = validate_layout(pred, layout);
+
+    if let Some(Value::Array(buttons)) = config.get_mut("buttons") {
+        *buttons = laid_out(buttons, &layout);
+    }
 }
 
 fn commands(pred: &mut Problems, raw: &Obj, config: &mut Value) {

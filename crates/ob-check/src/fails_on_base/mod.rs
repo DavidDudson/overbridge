@@ -13,8 +13,9 @@ use ob_cli::Env;
 use ob_spawn::wait_within;
 
 use crate::assertions::{GateError, TestPaths, test_paths};
-use crate::flow_git::{git_in, run_bounded};
+use crate::flow_git::run_bounded;
 use modules::{link_modules, with_local_bins};
+use ob_git::GitCall;
 use verdict::{Verdict, base_verdict};
 
 /// The hidden command the queued check runs.
@@ -66,10 +67,11 @@ fn say(text: &str) {
 }
 
 fn git(dir: &Path, args: &[&str]) -> Result<String, Error> {
-    let mut cmd = git_in(dir);
-    cmd.args(["-c", "core.hooksPath=/dev/null"]).args(args);
+    let call = GitCall::at(dir)
+        .args(["-c", "core.hooksPath=/dev/null"])
+        .args(args);
 
-    run_bounded(cmd, GIT_TIMEOUT_MS, GIT_MAX_BYTES).ok_or_else(|| Error::Git {
+    run_bounded(call, GIT_TIMEOUT_MS, GIT_MAX_BYTES).ok_or_else(|| Error::Git {
         args: args.join(" "),
         dir: dir.to_path_buf(),
     })
