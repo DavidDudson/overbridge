@@ -2,10 +2,12 @@
 //! diff; the verdicts are kept under `<meta>`, where obd reads them back.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::convert::Infallible;
 use std::io::Write as _;
 
 use ob_cli::Env;
 use ob_diff::{DiffLine, Hunk, LineKind};
+use ob_fs::{LockPolicy, SystemPace, UpdateError, update_json};
 use ob_proto::gui::{Decider, DiffView, HunkNote, Judged, RepoDiff, VERDICTS_DIR};
 use serde::{Deserialize, Serialize};
 
@@ -175,19 +177,25 @@ fn judge(env: Option<&Env>, json: &str) -> Result<String, String> {
         verdicts.into_iter().map(judged).collect::<Result<_, _>>()?;
     let count = new.len();
     let path = env.meta().join(VERDICTS_DIR).join(format!("{ws}.json"));
-    let mut all: BTreeMap<String, Judged> = std::fs::read(&path)
-        .ok()
-        .and_then(|bytes| serde_json::from_slice(&bytes).ok())
-        .unwrap_or_default();
-    all.extend(new);
-
-    let bytes = serde_json::to_vec(&all).map_err(|err| err.to_string())?;
 
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir).map_err(|err| err.to_string())?;
     }
 
-    ob_fs::write_atomic(&path, &bytes).map_err(|err| err.to_string())?;
+    update_json(
+        &path,
+        (&path.with_extension("lock"), LockPolicy::default()),
+        &SystemPace,
+        BTreeMap::new,
+        |all: &mut BTreeMap<String, Judged>| {
+            all.extend(new);
+            Ok::<_, Infallible>(())
+        },
+    )
+    .map_err(|err| match err {
+        UpdateError::Aborted(never) => match never {},
+        UpdateError::Fs(fault) => format!("{}: {fault}", path.display()),
+    })?;
 
     Ok(format!("recorded {count}"))
 }
