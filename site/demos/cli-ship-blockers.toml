@@ -1,0 +1,7 @@
+description = "In a terminal, overbridge gh pr merge is refused because a review thread is open, the base conflicts and a check failed."
+width = 1280
+height = 720
+video = "cli-ship-blockers-ba12011f.mp4"
+video_sha256 = "ba12011fc4077eb78bcfed7f59c21a749c09e6682b982b00e7e60d75df17bfc9"
+poster = "cli-ship-blockers-ced0da88.png"
+poster_sha256 = "ced0da88dd95703318be1afa9abeadd0f3b3413f75201edba0ce2d1fc5ff392a"
