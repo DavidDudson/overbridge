@@ -55,9 +55,13 @@ fn damage(meta: &Path) -> Option<StateError> {
             return Ok(());
         };
 
-        Workspaces::of(&state)?
-            .records()
-            .try_for_each(|(_, record)| record.claims().map(drop))
+        let workspaces = Workspaces::of(&state)?;
+
+        workspaces.fields().keys().try_for_each(|name| {
+            workspaces
+                .record(name)?
+                .map_or(Ok(()), |record| record.claims().map(drop))
+        })
     };
 
     whole().err()
@@ -287,6 +291,17 @@ mod tests {
         assert_eq!(
             damage(dir.path()).map(|why| why.to_string()),
             Some("state.json: workspaces is an array, not a mapping".to_owned())
+        );
+
+        std::fs::write(
+            dir.path().join("state.json"),
+            r#"{"workspaces":{"ws1":[]}}"#,
+        )
+        .unwrap_or_else(|err| panic!("{err}"));
+
+        assert_eq!(
+            damage(dir.path()).map(|why| why.to_string()),
+            Some("state.json: workspaces.ws1 is an array, not a mapping".to_owned())
         );
     }
 }
