@@ -1,0 +1,13 @@
+{
+  "version": "2026.12.96",
+  "assets": {
+    "x86_64-linux": {
+      "url": "https://github.com/DavidDudson/overbridge/releases/download/v2026.12.96/overbridge-v2026.12.96-x86_64-linux.tar.gz",
+      "hash": "sha256-rVFVyTFHNqy6BoG5YQzf6nAz07hfXWFKF4vvM29mZ+Y="
+    },
+    "aarch64-linux": {
+      "url": "https://github.com/DavidDudson/overbridge/releases/download/v2026.12.96/overbridge-v2026.12.96-aarch64-linux.tar.gz",
+      "hash": "sha256-V/J0FpYfSr+b/Q4nGki8ffT1Gw52RNTmsI+JyTWUUso="
+    }
+  }
+}
