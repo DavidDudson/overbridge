@@ -100,6 +100,7 @@ ob-spawn = 1
 ob-smoke = 1
 ob-stacks = 3
 ob-stack = 4
+ob-refresh = 4                      # the work list, PR list and top refresh engines `ob` and `obd` run
 ob-release = 4
 ob-sweep = 6
 ob-work = 6

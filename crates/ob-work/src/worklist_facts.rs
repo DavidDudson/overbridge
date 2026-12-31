@@ -2,8 +2,8 @@
 
 use ob_cli::Env;
 use ob_cli::git::Git;
-use ob_cli::worklist::{Row, classes};
 use ob_proto::gui::WorkRow;
+use ob_refresh::worklist::{Row, classes};
 use ob_view::worklist::{Facts, RowClass};
 
 fn row_of(row: &WorkRow) -> Row {

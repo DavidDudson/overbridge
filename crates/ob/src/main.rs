@@ -375,7 +375,7 @@ fn check(args: &[std::ffi::OsString]) -> Option<i32> {
         {
             return Some(show_worklist(&env));
         }
-        let server = ob_cli::refresh::Server {
+        let server = ob_refresh::refresh::Server {
             fetch: &worklist_cmd::fetch,
             ready: &worklist_cmd::reach,
             hand: &worklist_cmd::hand,
@@ -383,16 +383,16 @@ fn check(args: &[std::ffi::OsString]) -> Option<i32> {
             hand_list: &worklist_cmd::hand_list,
             top: &worklist_cmd::old_top,
             hand_top: &worklist_cmd::hand_top,
-            shared: ob_cli::shared_read::Shared {
+            shared: ob_refresh::shared_read::Shared {
                 get: &worklist_cmd::shared_get,
                 post: &worklist_cmd::shared_post,
             },
         };
-        let mut serve = || match ob_cli::refresh::run(&env, &GitCli, &all, &server, &mut log) {
-            ob_cli::refresh::Exit::Code(code) => Some(code),
-            ob_cli::refresh::Exit::Fallback => None,
+        let mut serve = || match ob_refresh::refresh::run(&env, &GitCli, &all, &server, &mut log) {
+            ob_refresh::refresh::Exit::Code(code) => Some(code),
+            ob_refresh::refresh::Exit::Fallback => None,
         };
-        let Some(job) = ob_cli::refresh::job_of(&all) else {
+        let Some(job) = ob_refresh::refresh::job_of(&all) else {
             return serve();
         };
 
@@ -1265,6 +1265,16 @@ fn native(args: &[std::ffi::OsString]) -> Option<Native> {
     }
 
     let env = Env::from_process()?;
+
+    if let Some(answer) = worklist_cmd::answer(&env, &words) {
+        return Some(match answer {
+            Ok(text) => Native::Printed {
+                text,
+                notes: String::new(),
+            },
+            Err(message) => Native::Failed(message),
+        });
+    }
 
     if route(PORTED, args) != Route::Rust {
         return None;

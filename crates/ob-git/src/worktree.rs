@@ -5,7 +5,7 @@
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use ob_git::GitRead as _;
+use crate::GitRead as _;
 
 /// Most paths `changed` lists: a worktree with thousands of changes names the first of them.
 pub const CHANGED_MAX: usize = 50;
@@ -37,7 +37,7 @@ pub struct Cli;
 
 impl Git for Cli {
     fn head(&self, wt: &Path) -> String {
-        ob_git::Git::default().head(wt)
+        crate::Git::default().head(wt)
     }
 
     fn changed(&self, wt: &Path) -> Vec<String> {
@@ -89,7 +89,7 @@ pub fn changed_lines(out: &str) -> Vec<String> {
 }
 
 fn run(dir: &Path, args: &[&str]) -> Option<String> {
-    ob_git::git_text(dir, args, LIMIT)
+    crate::git_text(dir, args, LIMIT)
 }
 
 #[cfg(test)]

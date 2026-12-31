@@ -6,10 +6,11 @@ mod parity {
     use std::path::{Path, PathBuf};
     use std::process::Command;
 
-    use ob_cli::refresh::Exit;
-    use ob_cli::worklist_board::{Out, Runner};
-    use ob_cli::worklist_refresh::{Ports, merge, run_with};
-    use ob_cli::{Env, Git};
+    use ob_env::Env;
+    use ob_git::worktree::Git;
+    use ob_refresh::refresh::Exit;
+    use ob_refresh::worklist_board::{Out, Runner};
+    use ob_refresh::worklist_refresh::{Ports, merge, run_with};
     use pretty_assertions::assert_eq;
 
     fn fixture() -> PathBuf {

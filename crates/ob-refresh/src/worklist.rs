@@ -11,9 +11,9 @@ use ob_fs::armada_priority::{DEFAULT, Priorities, armada_part, sorted, unclassed
 use ob_ids::is_jira_key;
 use serde_json::Value;
 
-use crate::env::Env;
-use crate::git::Git;
 use crate::js_text::cmp_utf16;
+use ob_env::env::Env;
+use ob_git::worktree::Git;
 
 const STATUSES: [&str; 4] = ["todo", "in-progress", "blocked", "done"];
 
@@ -259,7 +259,7 @@ fn load_queues(
         };
         let Some(branch) = branch else { continue };
 
-        let owner = crate::repos::owner_of(env, layers.to_json(), name)?;
+        let owner = ob_env::repos::owner_of(env, layers.to_json(), name)?;
 
         if let Some(config) = committed(
             git,

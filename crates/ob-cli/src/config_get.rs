@@ -5,8 +5,8 @@ use std::path::Path;
 use ob_config::{get_config_value, load_config_file, load_root_layers, render_value};
 use serde_json::Value;
 
+use crate::Git;
 use crate::env::{Env, absolute, repo_of};
-use crate::git::Git;
 
 /// The value of `key` as the text `String(value)` or `JSON.stringify` gives, for the config of `path` (default: the git root of the working folder).
 ///

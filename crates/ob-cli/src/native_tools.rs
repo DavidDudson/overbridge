@@ -3,7 +3,7 @@
 
 use serde_json::Value;
 
-use crate::worklist_board::{CommandRunner, Runner};
+use ob_env::calls::{CommandRunner, Runner};
 
 /// `json` prints this as it is.
 const TABLE: &str = include_str!("../../../proto/native-tools.json");
@@ -375,7 +375,7 @@ fn report(table: &Value, counts: &[(String, u64)]) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::worklist_board::Out;
+    use ob_env::calls::Out;
     use pretty_assertions::assert_eq;
 
     struct Fake(String, std::cell::RefCell<Vec<String>>);

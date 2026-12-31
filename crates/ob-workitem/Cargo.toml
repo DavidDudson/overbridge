@@ -12,6 +12,7 @@ publish.workspace = true
 [dependencies]
 ob-automation = { path = "../ob-automation" }
 ob-cli = { path = "../ob-cli" }
+ob-refresh = { path = "../ob-refresh" }
 ob-cmd = { path = "../ob-cmd" }
 ob-config = { path = "../ob-config" }
 ob-fs = { path = "../ob-fs" }

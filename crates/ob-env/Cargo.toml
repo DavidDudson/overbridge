@@ -12,6 +12,7 @@ publish.workspace = true
 [dependencies]
 ob-fs = { path = "../ob-fs" }
 ob-ids = { path = "../ob-ids" }
+ob-meter = { path = "../ob-meter" }
 ob-proto = { path = "../ob-proto" }
 ob-spawn = { path = "../ob-spawn" }
 ob-termtext = { path = "../ob-termtext" }
