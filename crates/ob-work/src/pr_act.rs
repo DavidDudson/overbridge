@@ -313,7 +313,7 @@ impl Act<'_> {
         .or_else(|| self.blocked(root, target.repo, &pr))
     }
 
-    /// Why GitHub's or origin's word on `pr` holds it back.
+    /// Why the word of `gh` or origin on `pr` holds it back.
     fn blocked(&self, root: &Path, repo: &str, pr: &Value) -> Option<String> {
         let gh = |args: &[&str]| {
             let words: Vec<String> = args.iter().map(|word| (*word).to_owned()).collect();

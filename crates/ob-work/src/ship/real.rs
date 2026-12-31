@@ -10,7 +10,6 @@ use ob_cli::stack::{containing, read_stacks};
 use ob_cli::worklist_values::Values;
 use ob_cli::{Env, Git};
 use ob_config::{Approvals, CommitStyle};
-use ob_ids::GithubRepo;
 use ob_spawn::Group;
 use ob_state::StepRecord;
 use ob_ws::{pre_commit_replacement, with_base};
@@ -64,9 +63,10 @@ fn owner_of(root: &Path, repo: &str) -> Option<String> {
     let text = std::fs::read_to_string(root.join("repos.toml")).ok()?;
     let data: toml::Table = toml::from_str(&text).ok()?;
     let url = data.get("repos")?.get(repo)?.get("url")?.as_str()?;
-    let repo = url.parse::<GithubRepo>().ok()?;
+    let slug = ship_block::slug(url)?;
 
-    Some(repo.owner().as_ref().to_ascii_lowercase())
+    slug.split_once('/')
+        .map(|(owner, _)| owner.to_ascii_lowercase())
 }
 
 /// The default branch of `repo`: its registered one, else what its bare clone's HEAD names; `main` with no repo.
@@ -152,8 +152,7 @@ impl Real<'_> {
         });
         let heads = ob_git::Git::default()
             .remote_url(self.dir)
-            .and_then(|url| url.parse::<GithubRepo>().ok())
-            .map(|repo| repo.to_string());
+            .and_then(|url| ship_block::slug(&url));
         let blockers = match (open, &pr, at.as_ref(), heads.as_deref()) {
             (Some(found), ..) => ship_block::pr_blockers(reads, at.as_ref(), found),
             (None, Err(why), ..) => vec![format!("could not read the PR: {why}")],

@@ -70,7 +70,7 @@ fn threads(resolved: bool) -> String {
 #[case::merged(json!({"state": "MERGED", "reviewDecision": "CHANGES_REQUESTED"}), &[])]
 #[case::no_state(json!({"state": null}), &["could not read the state of the PR"])]
 #[case::changes(json!({"reviewDecision": "CHANGES_REQUESTED"}), &["a reviewer requested changes"])]
-#[case::github_conflict(json!({"mergeable": "CONFLICTING"}), &["conflicts with its base `main`"])]
+#[case::reported_conflict(json!({"mergeable": "CONFLICTING"}), &["conflicts with its base `main`"])]
 #[case::failed_run(
     json!({"statusCheckRollup": [{"name": "test", "status": "COMPLETED", "conclusion": "FAILURE"}]}),
     &["failing check(s) on the head: test"]

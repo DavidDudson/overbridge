@@ -5,7 +5,6 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use ob_git::{GitCall, run_git};
-use ob_ids::GithubRepo;
 use ob_prlist::Check;
 use serde_json::Value;
 
@@ -147,7 +146,7 @@ impl Tree for GitTree {
         Ok(listed.lines().find_map(|line| {
             let mut words = line.split_whitespace();
             let (name, url) = (words.next()?, words.next()?);
-            let found = url.parse::<GithubRepo>().ok()?.to_string();
+            let found = slug(url)?;
 
             found.eq_ignore_ascii_case(repo).then(|| name.to_owned())
         }))
@@ -240,7 +239,7 @@ fn graphql(
     serde_json::from_str(&gh(&args)?).map_err(|err| ReadError::Reply(err.to_string()))
 }
 
-/// Every node of a paged connection: `page` reads it after a cursor, none when GitHub has none of it.
+/// Every node of a paged connection: `page` reads it after a cursor, none when there is none of it.
 fn all_nodes(
     page: impl Fn(&[&str]) -> Result<Option<Value>, ReadError>,
 ) -> Result<Vec<Value>, ReadError> {
@@ -390,7 +389,7 @@ fn head_checks(gh: &GhRead<'_>, repo: &str, sha: &str) -> Result<Option<String>,
             .pointer("/data/repository/object")
             .ok_or(ReadError::Missing("gh named no commit"))?;
 
-        // a commit GitHub does not have, or one nothing has checked, has no rollup
+        // a commit the remote repo lacks, or one nothing has checked, has no rollup
         Ok(commit.pointer("/statusCheckRollup/contexts").cloned())
     })?;
 
@@ -441,6 +440,14 @@ pub fn branch_blockers(
     .into_iter()
     .flatten()
     .collect()
+}
+
+/// `owner/name` of a remote URL.
+#[must_use]
+pub fn slug(url: &str) -> Option<String> {
+    url.parse::<ob_ids::GithubRepo>()
+        .ok()
+        .map(|repo| repo.to_string())
 }
 
 /// The repo `gh` opens and merges PRs in from its working folder.
