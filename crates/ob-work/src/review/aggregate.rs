@@ -69,6 +69,21 @@ pub(super) struct Finding {
     pub(super) summary: String,
     pub(super) detail: String,
     pub(super) suggestion: String,
+    /// Whether the reviewer calls it a possible bug.
+    pub(super) bug: Option<bool>,
+    pub(super) proof: String,
+}
+
+impl Finding {
+    /// The same finding, with what another report of it proved when it says nothing itself.
+    fn proved_by(mut self, other: &Self) -> Self {
+        if self.proof.is_empty() {
+            self.proof.clone_from(&other.proof);
+        }
+        self.bug = self.bug.or(other.bug);
+
+        self
+    }
 }
 
 /// One persona's output file.
@@ -161,6 +176,19 @@ pub(super) struct Kept {
     pub(super) persona: String,
     pub(super) finding: Finding,
     pub(super) reviewers: Vec<String>,
+}
+
+impl Kept {
+    /// Another reviewer raised it too: named once, its proof kept.
+    fn said_again(&mut self, name: &str, finding: &Finding) {
+        if same_problem(&self.finding, finding) {
+            self.finding = self.finding.clone().proved_by(finding);
+        }
+
+        if !self.reviewers.iter().any(|reviewer| reviewer == name) {
+            self.reviewers.push(name.to_owned());
+        }
+    }
 }
 
 #[derive(Default)]
@@ -268,6 +296,8 @@ fn parse_finding(
         summary: text_of(object, "summary"),
         detail: text_of(object, "detail"),
         suggestion: text_of(object, "suggestion"),
+        bug: object.get("bug").and_then(Value::as_bool),
+        proof: text_of(object, "proof"),
     }))
 }
 
@@ -574,10 +604,8 @@ impl State<'_> {
                 self.dropped.coderabbit = self.dropped.coderabbit.saturating_add(1);
             }
 
-            if let Some(found) = self.kept.get_mut(said)
-                && !found.reviewers.iter().any(|reviewer| reviewer == name)
-            {
-                found.reviewers.push(name.to_owned());
+            if let Some(found) = self.kept.get_mut(said) {
+                found.said_again(name, finding);
             }
             record(&mut self.records, name, finding, "duplicate");
 
@@ -740,7 +768,13 @@ pub(super) fn aggregate(input: &Input<'_>) -> Result<Aggregate, Unsupported> {
         if let Some(lead) = judged.get(one_group.lead) {
             state.kept.push(Kept {
                 persona: lead.persona.clone(),
-                finding: lead.finding.clone(),
+                finding: one_group
+                    .members
+                    .iter()
+                    .filter_map(|member| judged.get(*member))
+                    .fold(lead.finding.clone(), |kept, one| {
+                        kept.proved_by(&one.finding)
+                    }),
                 reviewers: one_group
                     .members
                     .iter()

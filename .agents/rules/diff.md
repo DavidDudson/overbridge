@@ -14,6 +14,7 @@ paths:
 ---
 
 - Keep `ob-items` pure and out of anything the hook loads: it links the grammars. It yields a whole list or `None`, never a partial one, and a match by similarity sets `guess`, on which no view hides code. Each side is parsed once, in `changes`, which also returns both item lists; a caller never parses a side again. Analyse the files of a diff in parallel, never one after another. A new language is a `Language` variant, its grammar and its node kinds in `parse`.
+- Reuse a worktree diff only through `DiffHost::with_reuse` (`ob-worktree` `reuse`, `signal`), and only for a view a person reads. A guard against losing work always runs git. A new input a diff is read from joins `reuse::Key` or the watched folders; where the signal cannot tell, give no stamp. It is inotify, drained on the reading thread, so never move it to a watcher thread or an asynchronous backend.
 - Run git for a worktree diff or patch only in `ob-worktree`, which only obd and `ob-life` depend on. `Scope`, `HunkIndex` and the view types live in `ob_proto::gui`; `ob_action` re-exports them for clients.
 - Keep `ob-diff` pure and deterministic: no I/O, no async. Match paths through `ob_glob::Paths`, never a regex or a hand-written matcher. It is the one diff crate; GUI diff views take `AnalyzedFile`/`SideRow` from it.
 - Exempt agent instruction files (`rules::is_instruction_file`) from every noise rule: add a new tool's file name or folder to the patterns there.
@@ -28,6 +29,8 @@ paths:
 - Run writes through the `git` CLI under a hard time limit (`CliGit`). Never write through gix.
 - A `GixGit` read returns `None` when gix cannot tell, and `Git` then asks the CLI.
 - Keep the guards against losing work (`has_unpushed`, `has_stash`, `contained_in_pr_head`) fail-safe on a git error. A missing worktree gets a neutral answer.
+- In the watch and finish clean checks run `has_stash`, then `has_unpushed`, then `is_dirty`, so `git status` starts only when nothing cheaper decides. Never answer `is_dirty` from a cached read.
+- Read the index path and a bare repo's HEAD branch with `ob_fs::git_index_path` and `ob_fs::bare_head_branch`, asking git only on `None`; the hook takes no gix.
 - Pick the gix or CLI backend per operation in `Backends::BENCHMARKED`. Keep gix only when its p50 is at most half the CLI's (`cargo run --release -p ob-git --example bench -- <repo>`). Stay on the CLI for `has_unpushed`, `commits_past`, `is_dirty` and `changed_files`.
 - Add a case to `tests/it/parity.rs` for every gix read: build a fixture repo with the real CLI and assert the same literal answer from both backends.
 - Keep gix at `default-features = false, features = ["revision"]`.

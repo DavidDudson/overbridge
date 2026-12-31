@@ -16,7 +16,8 @@ paths:
 - Keep `overbridge.schema.json` and `overbridge.example.yml` in step with the repo-file keys, and `config.schema.json` with the root keys. Name every new key in the README too.
 - Read config that can loosen safety (`hooks`, `buttons`, `guard`, `timeouts`, `check-scope`, `native-tools`, `logs`, `gh-bulk`, the queue limits) only from the root `config.yml`. Reject it in a repo file in `validate_config`.
 - Resolve layers as `defaults` < repo file < `repos.<name>`. Load repo config through `loadRepoConfig`/`loadConfigFile`.
-- `app-settings.json` (the Settings screen's file) sits under `config.yml`; its `repos.<name>` sits between the repo file and `config.yml`'s `repos`. Read the root config through `load_root_layers` or `read_root_text`, never `config.yml` alone, and write the app file only through `save_setting`. `migrate` and `guard propose` work on `config.yml` itself.
+- `app-settings.json` (the Settings screen's file) sits under `config.yml`; its `repos.<name>` sits between the repo file and `config.yml`'s `repos`. Read the root config through `load_root_layers` or `read_root_text`, never `config.yml` alone, and write the app file only through `save_setting` or `save_settings`. `GET /view/settings` and the `settings-save` check run `config settings` in a child, the only process that knows every section. `migrate` and `guard propose` work on `config.yml` itself.
+- Keep hook commands out of `app-settings.json`: of `hooks` it takes `enabled` alone, so the app never introduces a command to run.
 - Pass top-level `x-*` keys through untouched.
 - Call `runHooks` outside `withState` so a hook can run overbridge.
 - Add a case to `test/fixtures/config-corpus.json` for each new key or rule.

@@ -3,15 +3,19 @@
 //! Frontends and agents share the tree, so obd runs a worktree's actions one after another: two frontends that send
 //! the same hunk get one effect and one refusal from git.
 
+use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
 
-use ob_proto::gui::{DiffView, FileIndex, HeldMark, RepoDiff, Risk, Scope, Side};
+use ob_proto::gui::{
+    COMMITS_FROM_DEFAULT, DiffView, FileIndex, HeldMark, RepoDiff, Risk, Scope, Side,
+};
 use ob_proto::gui::{Inseparable, files_of, patch_path, within};
 use serde::{Deserialize, Serialize};
 
 use crate::error::Failure;
+use crate::reuse::{Key, Read, Reuse};
 use crate::runner::Git;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -48,7 +52,9 @@ pub struct PatchArgs {
 }
 
 type HeldReader = Box<dyn Fn(&str) -> Vec<HeldMark> + Send + Sync>;
-type RiskReader = Box<dyn Fn(&str) -> Vec<Risk> + Send + Sync>;
+/// Whether a file of the worktree at a folder differs from its `HEAD`.
+pub type Edited<'a> = dyn Fn(&Path, &str) -> bool + 'a;
+type RiskReader = Box<dyn Fn(&str, &Edited<'_>) -> Vec<Risk> + Send + Sync>;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RepoTrees {
@@ -70,6 +76,7 @@ pub struct DiffHost<G: Git> {
     locks: Mutex<HashMap<PathBuf, Arc<Mutex<()>>>>,
     held: HeldReader,
     risks: RiskReader,
+    reuse: Option<Reuse>,
 }
 
 fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -90,6 +97,11 @@ fn copy_index(from: &Path, to: &Path) -> std::io::Result<()> {
         .write(true)
         .open(to)?
         .set_modified(written)
+}
+
+/// A repo git cannot read has every file edited.
+fn lists(names: Option<&str>, file: &str) -> bool {
+    names.is_none_or(|names| names.split_terminator('\0').any(|name| name == file))
 }
 
 fn plain(name: &str) -> bool {
@@ -119,8 +131,19 @@ impl<G: Git> DiffHost<G> {
             context: Box::new(|_dir| GIT_CONTEXT),
             locks: Mutex::new(HashMap::new()),
             held: Box::new(|_| Vec::new()),
-            risks: Box::new(|_| Vec::new()),
+            risks: Box::new(|_, _| Vec::new()),
+            reuse: None,
         }
+    }
+
+    /// A view reads a worktree's diff again only after it changed; `head_of` names the commit its `HEAD` is at.
+    #[must_use]
+    pub fn with_reuse(
+        mut self,
+        head_of: impl Fn(&Path) -> Option<String> + Send + Sync + 'static,
+    ) -> Self {
+        self.reuse = Some(Reuse::new(head_of));
+        self
     }
 
     /// Never fewer lines of context than git's own.
@@ -141,7 +164,10 @@ impl<G: Git> DiffHost<G> {
     }
 
     #[must_use]
-    pub fn with_risks(mut self, risks: impl Fn(&str) -> Vec<Risk> + Send + Sync + 'static) -> Self {
+    pub fn with_risks(
+        mut self,
+        risks: impl Fn(&str, &Edited<'_>) -> Vec<Risk> + Send + Sync + 'static,
+    ) -> Self {
         self.risks = Box::new(risks);
         self
     }
@@ -175,7 +201,7 @@ impl<G: Git> DiffHost<G> {
         for (name, dir) in self.repos(ws)? {
             let found = match scope {
                 Scope::Uncommitted | Scope::Turn | Scope::Commits => None,
-                Scope::Branch | Scope::Committed => self.merge_base(&dir, &name, pr_base),
+                Scope::Branch | Scope::Committed => self.merge_base(&dir, &name, pr_base, "HEAD"),
             };
             let (base, sha) = found.unzip();
             let revs = match (scope, sha.as_deref()) {
@@ -195,21 +221,10 @@ impl<G: Git> DiffHost<G> {
                     vec![sha.unwrap_or("HEAD")]
                 }
             };
-            // One rev compares with the worktree, where a new file may not be added yet.
-            let read = match revs.as_slice() {
-                // A file that vanishes or cannot be read must not take the tracked changes with it.
-                [rev] => self
-                    .worktree_diff(&dir, rev)
-                    .or_else(|_| self.diff_of(&dir, None, &[rev])),
-                _ => self.diff_of(&dir, None, &revs),
+            let (diff, index, error) = match self.reused(&dir, &revs, scope == Scope::Uncommitted) {
+                Ok(Read { diff, index }) => (diff, index, None),
+                Err(failure) => (String::new(), None, Some(failure.to_string())),
             };
-            let (diff, error) = match read {
-                Ok(diff) => (diff, None),
-                Err(failure) => (String::new(), Some(failure.to_string())),
-            };
-            let index = (scope == Scope::Uncommitted && !diff.is_empty())
-                .then(|| self.index_of(&dir))
-                .flatten();
             repos.push(RepoDiff {
                 repo: name,
                 diff,
@@ -225,7 +240,71 @@ impl<G: Git> DiffHost<G> {
         })
     }
 
-    /// A repo the workspace does not hold, and a tree that is no object id, are left out.
+    /// Whether `file` of the worktree at `dir` differs from `HEAD`; `true` when git cannot say.
+    #[must_use]
+    pub fn edited(&self, dir: &Path, file: &str) -> bool {
+        lists(self.edited_files(dir).as_deref(), file)
+    }
+
+    /// The NUL-ended names that differ from `HEAD`; `None` when git cannot say.
+    fn edited_files(&self, dir: &Path) -> Option<String> {
+        let args = ["diff", "--name-only", "--no-renames", "-z", "HEAD"];
+        let names = self.through(dir, &args, false, || {
+            let diff = self.git.run(dir, &args, "")?;
+            Ok((Read { diff, index: None }, true))
+        });
+        names.ok().map(|read| read.diff)
+    }
+
+    fn reused(&self, dir: &Path, revs: &[&str], indexed: bool) -> Result<Read, Failure> {
+        self.through(dir, revs, indexed, || self.read_repo(dir, revs, indexed))
+    }
+
+    /// What `read` answers, or what it answered last while the worktree at `dir` is unchanged.
+    fn through(
+        &self,
+        dir: &Path,
+        revs: &[&str],
+        indexed: bool,
+        read: impl FnOnce() -> Result<(Read, bool), Failure>,
+    ) -> Result<Read, Failure> {
+        let at_head = self
+            .reuse
+            .as_ref()
+            .and_then(|reuse| Some((reuse, reuse.head(dir)?)));
+        let Some((reuse, head)) = at_head else {
+            return read().map(|(read, _)| read);
+        };
+        let key = Key {
+            dir: dir.to_path_buf(),
+            revs: revs.iter().map(|&rev| rev.to_owned()).collect(),
+            head,
+            context: (self.context)(dir),
+            indexed,
+        };
+        reuse.read(&self.git, key, read)
+    }
+
+    /// The diff of one repo, and whether git answered for every part of it.
+    fn read_repo(&self, dir: &Path, revs: &[&str], indexed: bool) -> Result<(Read, bool), Failure> {
+        let mut whole = true;
+        // One rev compares with the worktree, where a new file may not be added yet.
+        let diff = match revs {
+            // A file that vanishes or cannot be read must not take the tracked changes with it.
+            [rev] => self.worktree_diff(dir, rev).or_else(|_| {
+                whole = false;
+                self.diff_of(dir, None, &[rev])
+            })?,
+            _ => self.diff_of(dir, None, revs)?,
+        };
+        let listed = indexed && !diff.is_empty();
+        let index = listed.then(|| self.index_of(dir)).flatten();
+        whole &= !listed || index.is_some();
+        Ok((Read { diff, index }, whole))
+    }
+
+    /// A repo the workspace does not hold, and a tree that is no object id, are left out. A base of [`COMMITS_FROM_DEFAULT`] is
+    /// where `against` left the default branch.
     ///
     /// # Errors
     /// The workspace name is not plain or its folder cannot be read. A repo git cannot compare (a pruned tree, say) says
@@ -238,10 +317,19 @@ impl<G: Git> DiffHost<G> {
             let Some((name, dir)) = dirs.iter().find(|(name, _)| *name == pair.repo) else {
                 continue;
             };
-            if !object(&pair.base) || !object(&pair.against) {
+            if !object(&pair.against) {
                 continue;
             }
-            let (diff, error) = match self.diff_of(dir, None, &[&pair.base, &pair.against]) {
+            let base = match pair.base.as_str() {
+                COMMITS_FROM_DEFAULT => self
+                    .merge_base(dir, name, None, &pair.against)
+                    .map(|(_, sha)| sha),
+                id => object(id).then(|| id.to_owned()),
+            };
+            let Some(base) = base else {
+                continue;
+            };
+            let (diff, error) = match self.diff_of(dir, None, &[&base, &pair.against]) {
                 Ok(diff) => (diff, None),
                 Err(failure) => (String::new(), Some(failure.to_string())),
             };
@@ -292,14 +380,21 @@ impl<G: Git> DiffHost<G> {
             return self.diff_of(dir, None, &[rev]);
         }
 
-        let own = self.git.run(
-            dir,
-            &["rev-parse", "--path-format=absolute", "--git-path", "index"],
-            "",
-        )?;
+        let own = match ob_fs::git_index_path(dir) {
+            Some(path) => path,
+            None => PathBuf::from(
+                self.git
+                    .run(
+                        dir,
+                        &["rev-parse", "--path-format=absolute", "--git-path", "index"],
+                        "",
+                    )?
+                    .trim_end_matches('\n'),
+            ),
+        };
         let folder = tempfile::tempdir()?;
         let index = folder.path().join("index");
-        copy_index(Path::new(own.trim_end_matches('\n')), &index)?;
+        copy_index(&own, &index)?;
         self.git.run_indexed(
             dir,
             &index,
@@ -380,6 +475,10 @@ impl<G: Git> DiffHost<G> {
             .filter(|branch| !branch.is_empty());
         named.or_else(|| {
             let bare = self.root.join(".bare").join(format!("{repo}.git"));
+
+            if let Some(branch) = ob_fs::bare_head_branch(&bare) {
+                return Some(branch);
+            }
             self.git
                 .run(&bare, &["symbolic-ref", "--short", "HEAD"], "")
                 .ok()
@@ -394,6 +493,7 @@ impl<G: Git> DiffHost<G> {
         dir: &Path,
         repo: &str,
         pr_base: Option<&str>,
+        tip: &str,
     ) -> Option<(String, String)> {
         // The full ref name keeps a PR base from reading as a git flag.
         let listed = pr_base.map(|base| {
@@ -412,7 +512,7 @@ impl<G: Git> DiffHost<G> {
         listed.into_iter().chain(defaults).find_map(|(name, rev)| {
             let sha = self
                 .git
-                .run(dir, &["merge-base", "HEAD", &rev], "")
+                .run(dir, &["merge-base", tip, &rev], "")
                 .ok()?
                 .trim()
                 .to_owned();
@@ -442,8 +542,20 @@ impl<G: Git> DiffHost<G> {
         let view = self.compare(ws, scope, pr_base)?;
         Ok(DiffView {
             held: (self.held)(ws),
-            risks: (self.risks)(ws),
+            risks: self.risks_of(ws),
             ..view
+        })
+    }
+
+    /// The risks of `ws`, asking git for each repo's edited files once.
+    fn risks_of(&self, ws: &str) -> Vec<Risk> {
+        let asked: RefCell<HashMap<PathBuf, Option<String>>> = RefCell::default();
+        (self.risks)(ws, &|dir, file| {
+            let mut asked = asked.borrow_mut();
+            let names = asked
+                .entry(dir.to_path_buf())
+                .or_insert_with(|| self.edited_files(dir));
+            lists(names.as_deref(), file)
         })
     }
 
@@ -1106,6 +1218,42 @@ mod tests {
                 .collect::<Vec<_>>(),
             [("broken", false, true), ("r", true, false)]
         );
+    }
+
+    #[test]
+    fn a_range_from_the_default_branch_starts_where_its_end_left_it() {
+        let (_root, host, repo) = fixture();
+        let commit = |name: &str| {
+            std::fs::write(repo.join(name), "x\n").expect("write");
+            git(&repo, &["add", name]);
+            git(
+                &repo,
+                &["-c", "commit.gpgsign=false", "commit", "-q", "-m", name],
+            );
+        };
+        git(&repo, &["update-ref", "refs/remotes/origin/main", "HEAD"]);
+        commit("found.txt");
+        let found = git(&repo, &["rev-parse", "HEAD"]).trim().to_owned();
+        commit("later.txt");
+        let pair = RepoTrees {
+            repo: "r".to_owned(),
+            base: COMMITS_FROM_DEFAULT.to_owned(),
+            against: found,
+        };
+
+        let got: Vec<_> = host
+            .between("w", &[pair])
+            .expect("view")
+            .into_iter()
+            .map(|part| {
+                (
+                    part.diff.contains("b/found.txt"),
+                    part.diff.contains("b/later.txt"),
+                )
+            })
+            .collect();
+
+        assert_eq!(got, [(true, false)]);
     }
 
     #[test]

@@ -4,6 +4,7 @@
 use std::path::{Path, PathBuf};
 
 use crate::gh_direct::GhDirect;
+use crate::local_dirs::{Reach, glob_base};
 
 use ob_proto::hook;
 use serde_json::{Map, Value};
@@ -27,6 +28,7 @@ pub struct Ctx {
     pub ws: String,
     pub home: PathBuf,
     pub read_paths: Vec<String>,
+    pub local: crate::local_dirs::LocalAccess,
     /// `false` takes the root config.yml off the read tools' list.
     pub read_root_config: Option<bool>,
     pub setting: Setting,
@@ -113,6 +115,7 @@ const BASH_TOOL: &str = "Bash";
 const BROWSER_MCP_PREFIX: &str = "mcp__chrome-devtools__";
 const BROWSER_MCP_REASON: &str = "Driving the browser panel through chrome-devtools is off. The root config.yml needs `guard.browser-mcp: true`. Propose it with the `guard_propose` tool. The user applies it.";
 const GLOB_TOOL: &str = "Glob";
+const READ_TOOL: &str = "Read";
 const REPL_TOOL: &str = "REPL";
 
 pub(crate) const PROPOSE_CALL: &str = "the `guard_propose` tool (`overbridge guard propose --why <reason> --diff <unified diff of config.yml>`)";
@@ -199,6 +202,10 @@ impl<'a> Scope<'a> {
         is_inside(abs, &self.root_path) && !is_inside(abs, &self.ws_path) && !self.in_tmp(abs)
     }
 
+    pub(crate) fn under_root(&self, abs: &Path) -> bool {
+        is_inside(abs, &self.root_path)
+    }
+
     /// `read-paths` only relax reads, never writes.
     pub(crate) fn foreign(&self, abs: &Path) -> bool {
         is_inside(abs, &self.root_path)
@@ -209,7 +216,7 @@ impl<'a> Scope<'a> {
 }
 
 /// The `gh pr` command a `gh_pr_*` tool call runs, for the rules that read commands.
-fn pr_tool_command(tool: &str, input: &Map<String, Value>) -> Option<String> {
+pub(crate) fn pr_tool_command(tool: &str, input: &Map<String, Value>) -> Option<String> {
     let verb = tool.strip_prefix("mcp__overbridge__gh_pr_")?;
     // quoted only when a shell would need it, so deny rules match as they do on `gh`
     let quoted = |text: &str| {
@@ -252,6 +259,16 @@ fn pr_tool_command(tool: &str, input: &Map<String, Value>) -> Option<String> {
 /// A payload with no `cwd` runs in the workspace folder.
 #[must_use]
 pub fn check(input: &hook::Input, ctx: &Ctx) -> Verdict {
+    let verdict = rules(input, ctx);
+
+    if !ctx.next_major || matches!(verdict, Verdict::Block(_)) {
+        return verdict;
+    }
+
+    crate::private::refusal(input, ctx).map_or(verdict, Verdict::Block)
+}
+
+fn rules(input: &hook::Input, ctx: &Ctx) -> Verdict {
     let scope = Scope::new(input, ctx);
     let tool = input.tool_name.as_deref().unwrap_or("");
     let empty = Map::new();
@@ -298,6 +315,12 @@ pub fn check(input: &hook::Input, ctx: &Ctx) -> Verdict {
         return Verdict::Allow;
     }
 
+    path_verdict(tool, ti, &scope, is_write)
+}
+
+/// The verdict on the paths a file tool names.
+fn path_verdict(tool: &str, ti: &Map<String, Value>, scope: &Scope<'_>, is_write: bool) -> Verdict {
+    let ctx = scope.ctx;
     let root_cfg = root_config(&ctx.root);
     let reads_root_config = ctx.read_root_config != Some(false) && ctx.setting == Setting::Own;
     let readable_root = reads_root_config.then_some(root_cfg.as_path());
@@ -306,9 +329,10 @@ pub fn check(input: &hook::Input, ctx: &Ctx) -> Verdict {
         let abs = scope.expand(path);
         let named = scope.named(path);
         let refusal = if is_write {
-            write_refusal(tool, &scope, &abs, &named, &root_cfg)
+            write_refusal(tool, scope, &abs, &named, &root_cfg)
         } else {
-            read_refusal(&scope, &abs, &named, readable_root)
+            read_refusal(scope, &abs, &named, readable_root)
+                .or_else(|| local_refusal(tool, scope, path, abs))
         };
 
         if let Some(reason) = refusal {
@@ -317,6 +341,21 @@ pub fn check(input: &hook::Input, ctx: &Ctx) -> Verdict {
     }
 
     Verdict::Allow
+}
+
+fn local_refusal(tool: &str, scope: &Scope<'_>, path: &str, abs: PathBuf) -> Option<String> {
+    let reach = if tool == READ_TOOL {
+        Reach::File
+    } else {
+        Reach::Search
+    };
+    let abs = if tool == GLOB_TOOL {
+        scope.expand(&glob_base(path))
+    } else {
+        abs
+    };
+
+    crate::local_dirs::refusal(scope, &abs, reach)
 }
 
 pub(crate) const FETCH_TOOL: &str = "WebFetch";
@@ -340,10 +379,15 @@ fn tool_paths(tool: &str, ti: &Map<String, Value>) -> Vec<String> {
     }
 
     if tool == GLOB_TOOL
-        && let Some(pattern) =
-            string_field(ti, "pattern").filter(|path| path.starts_with(['~', '/']))
+        && let Some(pattern) = string_field(ti, "pattern")
     {
-        paths.push(pattern.to_owned());
+        if pattern.starts_with(['~', '/']) {
+            paths.push(pattern.to_owned());
+        } else if pattern.split('/').any(|part| part == "..") {
+            let base = string_field(ti, "path").unwrap_or(".");
+
+            paths.push(format!("{base}/{}", glob_base(pattern)));
+        }
     }
 
     paths
@@ -476,6 +520,25 @@ mod tests {
         let blocked = matches!(verdict, Verdict::Block(_));
 
         assert_eq!((said, blocked), (true, refused), "{verdict:?}");
+    }
+
+    #[rstest::rstest]
+    #[case::next(true, true)]
+    #[case::stable(false, false)]
+    fn skipping_the_push_scan_is_refused_only_on_the_next_major(
+        #[case] next_major: bool,
+        #[case] refused: bool,
+    ) {
+        let ctx = Ctx {
+            next_major,
+            ..ctx(Path::new("/w"))
+        };
+        let verdict = check(
+            &call("Bash", &json!({ "command": "git push --no-verify" })),
+            &ctx,
+        );
+
+        assert_eq!(matches!(verdict, Verdict::Block(_)), refused, "{verdict:?}");
     }
 
     fn call(tool: &str, input: &Value) -> hook::Input {

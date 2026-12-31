@@ -324,7 +324,7 @@ dependencies = [
  "futures-util",
  "getrandom 0.4.4",
  "serde",
- "zbus 6.10.0",
+ "zbus 6.11.0",
 ]
 
 [[package]]
@@ -565,7 +565,7 @@ dependencies = [
  "num-traits",
  "pastey 0.1.1",
  "rayon",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
  "v_frame",
  "y4m",
 ]
@@ -1381,7 +1381,7 @@ version = "1.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "71958f69fb2de856c5dd51ac9377e986ca1aa5919f931bf5395a807277f889a0"
 dependencies = [
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
 ]
 
 [[package]]
@@ -1661,7 +1661,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e35d6e78f4cebb90e51d543db8fe41528851d6deeef6ef21ebd4bfdc1e784776"
 dependencies = [
  "libc",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -2911,7 +2911,7 @@ dependencies = [
  "hashbrown 0.16.1",
  "log",
  "presser",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
  "windows 0.62.2",
 ]
 
@@ -2973,7 +2973,7 @@ dependencies = [
  "spin 0.10.1",
  "strum",
  "taffy",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
  "tiny-skia-path",
  "ttf-parser",
  "unicode-segmentation",
@@ -3217,7 +3217,7 @@ dependencies = [
  "pathfinder_geometry",
  "serde_json",
  "smallvec",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
  "zed-font-kit",
 ]
 
@@ -3502,11 +3502,10 @@ dependencies = [
 
 [[package]]
 name = "granit-parser"
-version = "3.1.0"
+version = "3.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "bfca8de6ceb4723d6793dd7af8e5afbcff4232e619b4314bb060ed80e36e477c"
+checksum = "0c0c9c8d86604ffb2ea33fd74af1c56902afeabd6570996f27088cd56cbcdaec"
 dependencies = [
- "arraydeque",
  "smallvec",
 ]
 
@@ -4345,9 +4344,9 @@ checksum = "7a79a3332a6609480d7d0c9eab957bca6b455b91bb84e66d19f5ff66294b85b8"
 
 [[package]]
 name = "libc"
-version = "0.2.191"
+version = "0.2.192"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "65cd87c9a6d60536580b316ad985726104730a5151c99845f2490428ef91240a"
+checksum = "8cccbe505377e09edd634cc071be482879f2a2c6e8503a71693da34dba924308"
 
 [[package]]
 name = "libfuzzer-sys"
@@ -4759,7 +4758,7 @@ dependencies = [
  "once_cell",
  "rustc-hash 1.1.0",
  "spirv",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
  "unicode-ident",
 ]
 
@@ -4878,7 +4877,7 @@ dependencies = [
  "mac-notification-sys",
  "serde",
  "tauri-winrt-notification",
- "zbus 6.10.0",
+ "zbus 6.11.0",
 ]
 
 [[package]]
@@ -5059,10 +5058,12 @@ dependencies = [
  "ob-job",
  "ob-life",
  "ob-lsp",
+ "ob-machine",
  "ob-mcp",
  "ob-meter",
  "ob-migrate",
  "ob-mods",
+ "ob-private",
  "ob-proc",
  "ob-propose",
  "ob-propose-ui",
@@ -5120,10 +5121,13 @@ version = "0.1.0-dev"
 dependencies = [
  "ob-fs",
  "pretty_assertions",
+ "ring",
  "rustix",
+ "rustls",
+ "rustls-native-certs",
  "serde_json",
  "tempfile",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
  "url",
 ]
 
@@ -5132,7 +5136,7 @@ name = "ob-argv"
 version = "0.1.0-dev"
 dependencies = [
  "pretty_assertions",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
 ]
 
 [[package]]
@@ -5202,7 +5206,7 @@ dependencies = [
  "rustix",
  "serde_json",
  "tempfile",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
 ]
 
 [[package]]
@@ -5219,6 +5223,18 @@ name = "ob-channel"
 version = "0.1.0-dev"
 
 [[package]]
+name = "ob-chat"
+version = "0.1.0-dev"
+dependencies = [
+ "ob-section",
+ "pretty_assertions",
+ "rstest",
+ "schemars",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "ob-check"
 version = "0.1.0-dev"
 dependencies = [
@@ -5230,6 +5246,7 @@ dependencies = [
  "ob-fs",
  "ob-git",
  "ob-glob",
+ "ob-meter",
  "ob-proc",
  "ob-proto",
  "ob-section",
@@ -5246,7 +5263,7 @@ dependencies = [
  "rstest",
  "serde_json",
  "tempfile",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
  "tokio",
  "toml 1.2.3+spec-1.1.0",
 ]
@@ -5256,6 +5273,7 @@ name = "ob-checkq"
 version = "0.1.0-dev"
 dependencies = [
  "ob-fs",
+ "ob-meter",
  "ob-proc",
  "ob-section",
  "ob-shellview",
@@ -5271,7 +5289,7 @@ dependencies = [
  "serde_json",
  "sha2",
  "tempfile",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
 ]
 
 [[package]]
@@ -5291,7 +5309,7 @@ dependencies = [
  "serde",
  "serde_json",
  "tempfile",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
 ]
 
 [[package]]
@@ -5320,11 +5338,11 @@ dependencies = [
  "regress",
  "rstest",
  "serde",
- "serde-saphyr 3.1.0",
+ "serde-saphyr 3.2.0",
  "serde_json",
  "sha1",
  "tempfile",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
  "toml 1.2.3+spec-1.1.0",
  "url",
 ]
@@ -5342,7 +5360,7 @@ dependencies = [
 name = "ob-config"
 version = "0.1.0-dev"
 dependencies = [
- "granit-parser 3.1.0",
+ "granit-parser 3.1.1",
  "ob-channel",
  "ob-fs",
  "ob-ids",
@@ -5355,10 +5373,10 @@ dependencies = [
  "rstest",
  "schemars",
  "serde",
- "serde-saphyr 3.1.0",
+ "serde-saphyr 3.2.0",
  "serde_json",
  "tempfile",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
  "toml 1.2.3+spec-1.1.0",
 ]
 
@@ -5402,7 +5420,7 @@ dependencies = [
  "ob-spawn",
  "serde_json",
  "sha2",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
 ]
 
 [[package]]
@@ -5414,7 +5432,7 @@ dependencies = [
  "pretty_assertions",
  "regex",
  "serde_json",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
 ]
 
 [[package]]
@@ -5469,14 +5487,13 @@ name = "ob-frame"
 version = "0.1.0-dev"
 dependencies = [
  "pretty_assertions",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
 ]
 
 [[package]]
 name = "ob-fs"
 version = "0.1.0-dev"
 dependencies = [
- "hmac",
  "pretty_assertions",
  "rstest",
  "rustix",
@@ -5484,7 +5501,7 @@ dependencies = [
  "serde_json",
  "sha2",
  "tempfile",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
 ]
 
 [[package]]
@@ -5509,7 +5526,7 @@ dependencies = [
  "serde_json",
  "similar 3.3.0",
  "tempfile",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
  "tokio",
  "tracing",
 ]
@@ -5519,13 +5536,14 @@ name = "ob-git"
 version = "0.1.0-dev"
 dependencies = [
  "gix",
+ "ob-fs",
  "ob-meter",
  "ob-spawn",
  "pretty_assertions",
  "rstest",
  "rustix",
  "tempfile",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
 ]
 
 [[package]]
@@ -5543,6 +5561,7 @@ version = "0.1.0-dev"
 dependencies = [
  "ob-config",
  "ob-fs",
+ "ob-private",
  "ob-proc",
  "ob-proto",
  "ob-shellview",
@@ -5553,7 +5572,7 @@ dependencies = [
  "rstest",
  "serde_json",
  "tempfile",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
 ]
 
 [[package]]
@@ -5631,14 +5650,12 @@ dependencies = [
 name = "ob-gui-chat"
 version = "0.1.0-dev"
 dependencies = [
+ "ob-chat",
  "ob-diff",
  "ob-gui-api",
  "ob-gui-views",
- "ob-section",
  "pretty_assertions",
  "rstest",
- "schemars",
- "serde",
  "serde_json",
 ]
 
@@ -5748,7 +5765,7 @@ dependencies = [
  "schemars",
  "serde",
  "serde_json",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
 ]
 
 [[package]]
@@ -5773,7 +5790,7 @@ dependencies = [
  "serde_json",
  "sha2",
  "tempfile",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
 ]
 
 [[package]]
@@ -5833,13 +5850,15 @@ dependencies = [
  "ob-testkit",
  "pretty_assertions",
  "rstest",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
 ]
 
 [[package]]
 name = "ob-inbox"
 version = "0.1.0-dev"
 dependencies = [
+ "hmac",
+ "ob-action",
  "ob-fs",
  "ob-history",
  "ob-proc",
@@ -5849,8 +5868,9 @@ dependencies = [
  "pretty_assertions",
  "rstest",
  "serde_json",
+ "sha2",
  "tempfile",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
 ]
 
 [[package]]
@@ -5899,7 +5919,7 @@ dependencies = [
  "serde",
  "serde_json",
  "tempfile",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
 ]
 
 [[package]]
@@ -5951,7 +5971,7 @@ dependencies = [
  "serde",
  "serde_json",
  "tempfile",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
  "toml 1.2.3+spec-1.1.0",
 ]
 
@@ -5968,7 +5988,7 @@ dependencies = [
  "serde",
  "serde_json",
  "tempfile",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
 ]
 
 [[package]]
@@ -5982,7 +6002,7 @@ dependencies = [
  "schemars",
  "serde",
  "serde_json",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
 ]
 
 [[package]]
@@ -5995,6 +6015,7 @@ dependencies = [
  "ob-config",
  "ob-fs",
  "ob-history",
+ "ob-inbox",
  "ob-meter",
  "ob-proc",
  "ob-proto",
@@ -6022,6 +6043,7 @@ dependencies = [
  "ob-fs",
  "ob-guardprop",
  "ob-history-native",
+ "ob-inbox",
  "ob-job",
  "ob-localreview",
  "ob-proc",
@@ -6036,7 +6058,7 @@ dependencies = [
  "serde",
  "serde_json",
  "tempfile",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
 ]
 
 [[package]]
@@ -6057,10 +6079,10 @@ dependencies = [
  "pretty_assertions",
  "rstest",
  "serde",
- "serde-saphyr 3.1.0",
+ "serde-saphyr 3.2.0",
  "serde_json",
  "tempfile",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
  "toml 1.2.3+spec-1.1.0",
 ]
 
@@ -6095,7 +6117,27 @@ dependencies = [
  "rstest",
  "serde",
  "serde_json",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
+]
+
+[[package]]
+name = "ob-private"
+version = "0.1.0-dev"
+dependencies = [
+ "ob-fs",
+ "ob-ids",
+ "ob-meter",
+ "ob-section",
+ "ob-spawn",
+ "pretty_assertions",
+ "regress",
+ "rstest",
+ "schemars",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tempfile",
+ "toml 1.2.3+spec-1.1.0",
 ]
 
 [[package]]
@@ -6121,6 +6163,7 @@ dependencies = [
  "ob-spawn",
  "pretty_assertions",
  "rstest",
+ "rustix",
  "serde",
  "serde_json",
  "tempfile",
@@ -6143,7 +6186,7 @@ dependencies = [
  "serde",
  "serde_json",
  "tempfile",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
 ]
 
 [[package]]
@@ -6207,7 +6250,7 @@ dependencies = [
  "serde",
  "serde_json",
  "tempfile",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
 ]
 
 [[package]]
@@ -6246,7 +6289,7 @@ dependencies = [
  "serde_json",
  "sha2",
  "tempfile",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
 ]
 
 [[package]]
@@ -6272,7 +6315,7 @@ dependencies = [
  "rustix",
  "serde_json",
  "tempfile",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
 ]
 
 [[package]]
@@ -6307,7 +6350,7 @@ dependencies = [
  "schemars",
  "serde",
  "serde_json",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
 ]
 
 [[package]]
@@ -6319,7 +6362,7 @@ dependencies = [
  "rstest",
  "serde",
  "serde_json",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
  "tree-sitter",
  "tree-sitter-bash",
  "tree-sitter-typescript",
@@ -6339,7 +6382,7 @@ dependencies = [
  "serde",
  "serde_json",
  "tempfile",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
  "tokio",
  "tracing",
  "tracing-subscriber",
@@ -6406,7 +6449,7 @@ dependencies = [
  "rstest",
  "serde",
  "serde_json",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
 ]
 
 [[package]]
@@ -6426,7 +6469,7 @@ dependencies = [
  "rstest",
  "serde",
  "serde_json",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
 ]
 
 [[package]]
@@ -6437,7 +6480,7 @@ dependencies = [
  "ob-frame",
  "pretty_assertions",
  "serde_json",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
 ]
 
 [[package]]
@@ -6467,7 +6510,7 @@ dependencies = [
  "pretty_assertions",
  "serde_json",
  "tempfile",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
 ]
 
 [[package]]
@@ -6529,7 +6572,7 @@ dependencies = [
  "schemars",
  "serde",
  "serde_json",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
 ]
 
 [[package]]
@@ -6540,6 +6583,7 @@ dependencies = [
  "ob-armada",
  "ob-automation",
  "ob-config",
+ "ob-findings",
  "ob-fs",
  "ob-history",
  "ob-ids",
@@ -6565,7 +6609,7 @@ dependencies = [
  "serde",
  "serde_json",
  "tempfile",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
  "toml 1.2.3+spec-1.1.0",
 ]
 
@@ -6585,7 +6629,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sha1",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
 ]
 
 [[package]]
@@ -6614,6 +6658,7 @@ dependencies = [
  "ob-inbox",
  "ob-localreview",
  "ob-meter",
+ "ob-private",
  "ob-prlist",
  "ob-proc",
  "ob-proto",
@@ -6635,6 +6680,7 @@ dependencies = [
  "pretty_assertions",
  "regex",
  "regress",
+ "reqwest",
  "rstest",
  "rustix",
  "schemars",
@@ -6642,7 +6688,7 @@ dependencies = [
  "serde_json",
  "sha1",
  "tempfile",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
  "tokio",
  "toml 1.2.3+spec-1.1.0",
  "url",
@@ -6668,10 +6714,13 @@ dependencies = [
 name = "ob-worktree"
 version = "0.1.0-dev"
 dependencies = [
+ "ob-fs",
+ "ob-meter",
  "ob-proto",
  "ob-spawn",
  "pretty_assertions",
  "rstest",
+ "rustix",
  "serde",
  "serde_json",
  "tempfile",
@@ -6685,6 +6734,8 @@ dependencies = [
  "ob-config",
  "ob-fs",
  "ob-git",
+ "ob-private",
+ "ob-proc",
  "ob-proto",
  "ob-shellview",
  "ob-spawn",
@@ -6695,7 +6746,7 @@ dependencies = [
  "serde_json",
  "sha2",
  "tempfile",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
  "toml 1.2.3+spec-1.1.0",
 ]
 
@@ -6723,6 +6774,7 @@ dependencies = [
  "ob-bindings-run",
  "ob-browser",
  "ob-cache",
+ "ob-chat",
  "ob-checkq",
  "ob-checks",
  "ob-cli",
@@ -6736,7 +6788,6 @@ dependencies = [
  "ob-git",
  "ob-guard",
  "ob-guardprop",
- "ob-gui-chat",
  "ob-gui-views",
  "ob-history",
  "ob-history-native",
@@ -6780,7 +6831,7 @@ dependencies = [
  "sha1",
  "sha2",
  "tempfile",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
  "tikv-jemallocator",
  "tokio",
  "toml 1.2.3+spec-1.1.0",
@@ -7185,7 +7236,7 @@ dependencies = [
  "serde_bytes",
  "sha2",
  "subtle",
- "zbus 6.10.0",
+ "zbus 6.11.0",
  "zeroize",
  "zgvariant",
 ]
@@ -7205,6 +7256,12 @@ dependencies = [
  "is-wsl",
  "libc",
 ]
+
+[[package]]
+name = "openssl-probe"
+version = "0.2.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7e036b411754132fd6b74e94b74e9a13c5cf606fa93d1885c35860d3060820b1"
 
 [[package]]
 name = "option-ext"
@@ -7723,9 +7780,9 @@ dependencies = [
 
 [[package]]
 name = "proc-macro2"
-version = "1.0.107"
+version = "1.0.113"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "985e7ec9bb745e6ce6535b544d84d6cd6f7ad8bd711c398938ae983b91a766d9"
+checksum = "00f528c9ee4b908f08eb962dc889d0131b4f10de6eecd9e83c18fbaee1bef229"
 dependencies = [
  "unicode-ident",
 ]
@@ -7861,7 +7918,7 @@ dependencies = [
  "rustc-hash 2.1.4",
  "rustls",
  "socket2",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
  "tokio",
  "tracing",
  "web-time",
@@ -7883,7 +7940,7 @@ dependencies = [
  "rustls",
  "rustls-pki-types",
  "slab",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
  "tinyvec",
  "tracing",
  "web-time",
@@ -7900,7 +7957,7 @@ dependencies = [
  "once_cell",
  "socket2",
  "tracing",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -8069,7 +8126,7 @@ dependencies = [
  "rand 0.9.5",
  "rand_chacha 0.9.0",
  "simd_helpers",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
  "v_frame",
  "wasm-bindgen",
 ]
@@ -8188,7 +8245,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "60dc65c0ff1a7ae1294b0c67b9f14baf70b644404010370171787bfac1038fc0"
 dependencies = [
  "libredox",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
 ]
 
 [[package]]
@@ -8514,15 +8571,15 @@ dependencies = [
 
 [[package]]
 name = "rustix"
-version = "1.1.6"
+version = "1.1.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e5e76742e5294153d4dde1207dbec5bdd81eef6fabdc0d2118babadabfd858aa"
+checksum = "78fc28619c8989d5a51b5e9d2aa50debdfbb0ede0659b117f31a1bf800072f51"
 dependencies = [
  "bitflags 2.13.2",
  "errno",
  "libc",
  "linux-raw-sys",
- "windows-sys 0.52.0",
+ "windows-sys 0.101.0",
 ]
 
 [[package]]
@@ -8548,6 +8605,18 @@ dependencies = [
  "rustls-webpki",
  "subtle",
  "zeroize",
+]
+
+[[package]]
+name = "rustls-native-certs"
+version = "0.8.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4a073f5dc7469f984c52ad2752b63b0807745133b6de880b7b64c1ac4c48aec4"
+dependencies = [
+ "openssl-probe",
+ "rustls-pki-types",
+ "schannel",
+ "security-framework",
 ]
 
 [[package]]
@@ -8605,6 +8674,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "schannel"
+version = "0.1.31"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9d6a5ee0111f29595ffb95fc780133e0761a4482075b081b45b35a75aa526078"
+
+[[package]]
 name = "schemars"
 version = "1.2.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -8647,6 +8722,29 @@ name = "seahash"
 version = "4.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1c107b6f4780854c8b126e228ea8869f4d7b71260f962fefb57b996b8959ba6b"
+
+[[package]]
+name = "security-framework"
+version = "3.7.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b7f4bc775c73d9a02cde8bf7b2ec4c9d12743edf609006c7facc23998404cd1d"
+dependencies = [
+ "bitflags 2.13.2",
+ "core-foundation",
+ "core-foundation-sys",
+ "libc",
+ "security-framework-sys",
+]
+
+[[package]]
+name = "security-framework-sys"
+version = "2.17.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6ce2691df843ecc5d231c0b14ece2acc3efb62c0a398c7e1d875f3983ce020e3"
+dependencies = [
+ "core-foundation-sys",
+ "libc",
+]
 
 [[package]]
 name = "self_cell"
@@ -8693,13 +8791,13 @@ dependencies = [
 
 [[package]]
 name = "serde-saphyr"
-version = "3.1.0"
+version = "3.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5587fbafefea75483aab6909a20bb990d235b20b98e9d021e41c761cc9b38d02"
+checksum = "34d6267b8456f3b735f8b11b9ac358f269f18fddcc948ec588f0fa64cfc230fe"
 dependencies = [
  "annotate-snippets",
  "encoding_rs_io",
- "granit-parser 3.1.0",
+ "granit-parser 3.1.1",
  "num-traits",
  "serde_core",
  "smallvec",
@@ -9265,7 +9363,7 @@ version = "0.8.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f37a6c354fd28fc9e322ed9bd47e3959576dad28c9d58ea1cf888cce1c7ccb36"
 dependencies = [
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
  "windows 0.62.2",
  "windows-version",
 ]
@@ -9277,10 +9375,10 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "32497e9a4c7b38532efcdebeef879707aa9f794296a4f0244f6f69e9bc8574bd"
 dependencies = [
  "fastrand",
- "getrandom 0.3.4",
+ "getrandom 0.4.4",
  "once_cell",
  "rustix",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -9320,11 +9418,11 @@ dependencies = [
 
 [[package]]
 name = "thiserror"
-version = "2.0.21"
+version = "2.0.27"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "09e52cb86a36cede5cb101bf8908837b3e4c6e5e59fe7fd85c23fb56200d189e"
+checksum = "ea02127266918ef4da7ab8c4599b7fbd21e7bc6627fc2454b9834b3a17cfb7c6"
 dependencies = [
- "thiserror-impl 2.0.21",
+ "thiserror-impl 2.0.27",
 ]
 
 [[package]]
@@ -9340,13 +9438,14 @@ dependencies = [
 
 [[package]]
 name = "thiserror-impl"
-version = "2.0.21"
+version = "2.0.27"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "fe5197923287db20a58125f0bc85c062f7f2c892de97b18c356f9efb14b28524"
+checksum = "8affb847cf9e2042115052c2c7103652ebffd3a83225849e2434b0266e7a0e1f"
 dependencies = [
  "proc-macro2",
  "quote",
  "syn 3.0.10",
+ "unicode-ident",
 ]
 
 [[package]]
@@ -9475,9 +9574,9 @@ checksum = "fd3ca314f692efd6c868f8408f53fe444634a845f96c028b97d35f6a1f79f0ee"
 
 [[package]]
 name = "tokio"
-version = "1.54.2"
+version = "1.55.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f7702d3d4e86c25d85d951165f46c3ca888d603a63ed730268bec62f60d67312"
+checksum = "a24fcb985fb3225094813ef0a31bf46ac93c9cae3c875f0930cf111b55c347ec"
 dependencies = [
  "bytes",
  "libc",
@@ -9487,7 +9586,7 @@ dependencies = [
  "socket2",
  "tokio-macros",
  "tracing",
- "windows-sys 0.61.2",
+ "windows-link 0.101.0",
 ]
 
 [[package]]
@@ -9753,7 +9852,7 @@ checksum = "b1ff52625bbb5d8fa6ce19c083dbb6ac2fa2a3b15655344acc598675014156b2"
 dependencies = [
  "regex",
  "streaming-iterator",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
  "tree-sitter",
 ]
 
@@ -10407,7 +10506,7 @@ dependencies = [
  "rustc-hash 1.1.0",
  "scopeguard",
  "smallvec",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
  "wgpu-core-deps-apple",
  "wgpu-core-deps-emscripten",
  "wgpu-core-deps-linux-android-bsd",
@@ -10506,7 +10605,7 @@ dependencies = [
  "scopeguard",
  "smallvec",
  "static_assertions",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
  "wasm-bindgen",
  "wayland-sys",
  "web-sys",
@@ -10590,7 +10689,7 @@ version = "0.1.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c2a7b1c03c876122aa43f3020e6c3c3ee5c05081c9a00739faf7503aeba10d22"
 dependencies = [
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -10642,7 +10741,7 @@ checksum = "3a4df73e95feddb9ec1a7e9c2ca6323b8c97d5eeeff78d28f1eccdf19c882b24"
 dependencies = [
  "parking_lot 0.12.5",
  "rayon",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
  "windows 0.61.3",
  "windows-future 0.2.1",
 ]
@@ -11147,7 +11246,7 @@ dependencies = [
  "serde",
  "serde_json",
  "syn 3.0.10",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
  "toml 1.2.3+spec-1.1.0",
 ]
 
@@ -11246,9 +11345,9 @@ dependencies = [
 
 [[package]]
 name = "zbus"
-version = "6.10.0"
+version = "6.11.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "864b30029321e952c93213b115aa6d5f66380f0ae60d2b754acabcf5917cec74"
+checksum = "8be2b504253f0d71dd7b6ac3c8e192b8074715b8a1ab368be6701223a8f35788"
 dependencies = [
  "async-trait",
  "bitflags 2.13.2",
@@ -11268,7 +11367,7 @@ dependencies = [
  "zbus_macros 6.11.0",
  "zbus_utils",
  "zcheapstr",
- "zocket 0.2.1",
+ "zocket",
  "zoter",
  "zruntime",
 ]
@@ -11585,16 +11684,6 @@ checksum = "29666d0abbfad1e3dc4dcf6144730dd3a3ab225bbbdac83319345b1b44ccfc1b"
 
 [[package]]
 name = "zocket"
-version = "0.2.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5c1011bb7a399425406a26c6f596feccb54832e0aa26faec7281561a5c514cc1"
-dependencies = [
- "libc",
- "windows-sys 0.61.2",
-]
-
-[[package]]
-name = "zocket"
 version = "0.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "be8eafa6d56f6eb4297814ce6df32f8a08a4f48a045e6afcc64704ef7c5cb291"
@@ -11605,13 +11694,13 @@ dependencies = [
 
 [[package]]
 name = "zoter"
-version = "0.3.0"
+version = "0.3.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f443372a23cd604c033c0ada0ac496fab76f72d77bc994ab6a25b71a293bb71b"
+checksum = "b726c9307cab4f40398255f35c4fcab7388ab2a842a1833cef0c33d25c7e35b8"
 dependencies = [
  "libc",
  "tracing",
- "zocket 0.2.1",
+ "zocket",
 ]
 
 [[package]]
@@ -11625,7 +11714,7 @@ dependencies = [
  "libc",
  "tracing",
  "windows-sys 0.101.0",
- "zocket 0.3.0",
+ "zocket",
 ]
 
 [[package]]

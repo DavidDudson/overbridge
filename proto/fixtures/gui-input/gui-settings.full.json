@@ -1,0 +1,49 @@
+{
+  "file": "/srv/ob/config.yml",
+  "settings": [
+    {
+      "key": "checkq.max-parallel",
+      "value": 4,
+      "source": "config",
+      "line": 12,
+      "perRepo": false,
+      "restart": true
+    },
+    {
+      "key": "defaults.commands.lint",
+      "value": "just lint",
+      "source": "app",
+      "perRepo": true,
+      "restart": false
+    }
+  ],
+  "repos": [
+    {
+      "name": "web",
+      "settings": [
+        {
+          "key": "sync.strategy",
+          "value": "rebase",
+          "source": "app",
+          "perRepo": true,
+          "restart": false
+        }
+      ]
+    }
+  ],
+  "registry": {
+    "web": "acme/web",
+    "web-old": "acme/web-old"
+  },
+  "seen": [
+    "web"
+  ],
+  "moved": {
+    "web-old": "acme/web"
+  },
+  "workspaces": {
+    "web": [
+      "w1"
+    ]
+  }
+}

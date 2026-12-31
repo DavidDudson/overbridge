@@ -40,6 +40,10 @@ The [watch](@/docs/concepts/watch.md) drives it. [`armada.mode` and `armada.max-
 
 Full command list: [manual](@/docs/reference/manual.md#armada).
 
+## Sidebar
+
+On the Armada screen the sidebar lists every armada as a card, in folding sections: Needs you, Running, Paused, Unreadable, Done and Closed. The last two start folded. Click a card to show that armada; right-click it to pause, disband or remove it. Collapsed, the sidebar shows one flag per open armada.
+
 ## Summary
 
 Press `s` on the Armada screen, or its Summary button, to see the armada as a whole: steps done, pull requests with their CI and review state, checks run and failed, tokens, time taken and what needs you. A row per ticket opens its workspace, or its finished record once the workspace is removed. A closed armada stays in the list and shows its summary.
@@ -103,7 +107,7 @@ The GUI offers Pause and Resume in the menu of an armada's head in the workspace
 
 ## Disband or remove
 
-Right-click an armada's head, its flag in the collapsed sidebar or its line on the Armada screen. Both choices ask first.
+Right-click an armada's head, its flag in the collapsed sidebar or its card on the Armada screen. Both choices ask first.
 
 - **Disband** drops the grouping and keeps the workspaces (`overbridge armada rm <name>`). Paused or blocked ones carry on.
 - **Remove** also removes its unlanded workspaces (`overbridge armada rm <name> --workspaces`). One with uncommitted or unpushed work, one you iceboxed or blocked yourself, and admin and review workspaces stay, and pull requests stay open.

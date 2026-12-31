@@ -14,7 +14,8 @@ use std::process::{Command, Stdio};
 
 use ob_automation::Note;
 use ob_fs::SystemPace;
-use ob_fs::inbox::{Notice, push};
+use ob_inbox::Notice;
+use ob_inbox::store::push;
 use ob_proc::Procs;
 use ob_proc::model::ProcInfo;
 use ob_proc::usage::{self, GroupKind};
@@ -84,7 +85,7 @@ impl Os for SystemOs {
         match spawned {
             // reaped when it ends, so it never lingers as a zombie while the daemon lives; it outlives the daemon on purpose
             Ok(mut child) => {
-                ob_meter::count_child();
+                ob_meter::count_spawn("sh", [""; 0]);
                 std::thread::spawn(move || child.wait());
             }
             Err(err) => tracing::warn!(error = %err, "could not start the SIGCONT watchdog"),

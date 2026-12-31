@@ -50,6 +50,8 @@ pub struct ScaffoldWorkspace<'ws> {
     /// In claim order.
     pub repos: &'ws [String],
     pub admin: bool,
+    /// Started with `--local-dir`.
+    pub local_dir: bool,
 }
 
 const fn hook_warning() -> &'static str {
@@ -156,6 +158,20 @@ fn root_ide(
     Ide::from_env(site.ide_env)
 }
 
+fn local_reads(ws: &ScaffoldWorkspace<'_>, layers: &Result<RootLayers, String>) -> Vec<String> {
+    let dirs = || {
+        let json = layers.as_ref().ok()?.to_json();
+
+        json.pointer("/guard/localDirs")?
+            .as_array()?
+            .iter()
+            .map(|dir| dir.as_str().map(str::to_owned))
+            .collect::<Option<Vec<_>>>()
+    };
+
+    ws.local_dir.then(dirs).flatten().unwrap_or_default()
+}
+
 fn repos_cache(site: &ScaffoldSite<'_>) -> PathBuf {
     site.cache_home
         .filter(|dir| !dir.is_empty())
@@ -204,6 +220,7 @@ fn write_claude_settings(
         scratch: &scratch,
         plugins: &plugins,
         admin: ws.admin,
+        local_reads: &local_reads(ws, layers),
         hooks: &hooks,
         mcp_servers: &mcp_servers,
         bash_timeout_ms: bash_timeout_ms(ws.repos, layers, owner_of),
@@ -300,7 +317,26 @@ pub fn orchestrator_system_prompt(site: &ScaffoldSite<'_>, warn: &dyn Fn(&str)) 
         load_root_layers(&site.root.join("config.yml")).map_err(|fault| fault.to_string());
     let ide = root_ide(site, &layers, warn);
 
-    orchestrator_prompt(site.root, &file_link_section(ide.as_ref()))
+    let sections = format!(
+        "{}{}",
+        file_link_section(ide.as_ref()),
+        chat_section(layers.as_ref().ok().map(RootLayers::to_json))
+    );
+
+    orchestrator_prompt(site.root, &sections)
+}
+
+/// The GUI chat thread heads a `REPL` row with the call's `description`.
+fn chat_section(root: Option<&Json>) -> &'static str {
+    let enabled = root
+        .and_then(|json| json.pointer("/gui-chat/enabled"))
+        .and_then(Json::as_bool)
+        .unwrap_or_default();
+    if enabled {
+        "\nGive every `REPL` call a `description` saying in a few words why it runs.\n"
+    } else {
+        ""
+    }
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -560,7 +596,18 @@ fn prompt_seconds(json: &Json) -> Option<u64> {
 mod tests {
     use serde_json::json;
 
-    use super::{bash_call_ms, repo_approvals};
+    use super::{bash_call_ms, chat_section, repo_approvals};
+
+    #[rstest::rstest]
+    #[case::on(serde_json::json!({ "gui-chat": { "enabled": true } }), true)]
+    #[case::off(serde_json::json!({ "gui-chat": { "enabled": false } }), false)]
+    #[case::unset(serde_json::json!({}), false)]
+    fn a_script_description_is_asked_for_only_with_the_chat_on(
+        #[case] root: serde_json::Value,
+        #[case] asked: bool,
+    ) {
+        assert_eq!(chat_section(Some(&root)).contains("`description`"), asked);
+    }
 
     #[rstest::rstest]
     #[case::short_limits_keep_ten_minutes(serde_json::json!({ "checkQueue": { "timeoutSeconds": 120 } }), 30, 600_000)]

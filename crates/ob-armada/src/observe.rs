@@ -35,6 +35,8 @@ pub enum Fact {
     Waiting(bool),
     /// Whether the workspace is iceboxed by its armada's pause.
     Shelved(bool),
+    /// An agent runs in a workspace that is not iceboxed.
+    Awake,
 }
 
 /// Apply `facts`, keyed by item: a line for each item that changed status.
@@ -80,9 +82,10 @@ pub fn observe(armada: &mut Armada, facts: &[(String, Fact)]) -> Vec<String> {
 /// What a read of the workspace's icebox makes of `shelf`.
 const fn shelf_after(shelf: Option<Shelf>, (shelved, paused): (bool, bool)) -> Option<Shelf> {
     match (shelved, shelf) {
-        (true, _) => Some(Shelf::Frozen),
         (false, Some(Shelf::Frozen | Shelf::Woken)) if paused => Some(Shelf::Woken),
-        (false, Some(Shelf::Frozen | Shelf::Woken) | None) => None,
+        // only a resume clears it, so one that died half way is planned again
+        (true, _) | (false, Some(Shelf::Frozen)) => Some(Shelf::Frozen),
+        (false, Some(Shelf::Woken) | None) => None,
         (false, asked @ Some(Shelf::Asked(_))) => asked,
     }
 }
@@ -154,6 +157,12 @@ fn apply(item: &mut Item, fact: &Fact) {
         Fact::Waiting(waiting) => item.waiting = *waiting,
         // the pause is applied before the item's own facts
         Fact::Shelved(_) => {}
+        // thawed by hand, so no resume is owed
+        Fact::Awake => {
+            if item.shelf == Some(Shelf::Frozen) {
+                item.shelf = None;
+            }
+        }
         Fact::WorkspaceGone => {
             item.waiting = false;
             if item.status == Status::Running || item.held {
@@ -237,6 +246,7 @@ mod tests {
     #[case::thawed_by_hand_while_paused(Some(Shelf::Frozen), false, true, Some(Shelf::Woken))]
     #[case::stays_woken(Some(Shelf::Woken), false, true, Some(Shelf::Woken))]
     #[case::gone_once_resumed(Some(Shelf::Woken), false, false, None)]
+    #[case::a_resume_not_yet_done_stays(Some(Shelf::Frozen), false, false, Some(Shelf::Frozen))]
     #[case::asked_waits_for_its_freeze(Some(Shelf::Asked(5)), false, true, Some(Shelf::Asked(5)))]
     #[case::an_iceboxed_one_of_another_kind(None, false, true, None)]
     fn the_shelf_follows_the_icebox(
@@ -246,6 +256,16 @@ mod tests {
         #[case] want: Option<Shelf>,
     ) {
         assert_eq!(shelf_after(was, (shelved, paused)), want);
+    }
+
+    #[test]
+    fn a_frozen_item_thawed_by_hand_is_no_longer_shelved() {
+        let mut fleet = armada(Mode::Pr, &[("1", &[])]);
+        fleet.items[0].shelf = Some(Shelf::Frozen);
+
+        observe(&mut fleet, &[("app#1".to_owned(), Fact::Awake)]);
+
+        assert_eq!(fleet.items[0].shelf, None);
     }
 
     #[rstest]

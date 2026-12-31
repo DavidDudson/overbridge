@@ -228,6 +228,7 @@ impl AppsMenu {
             }),
             ViewKey::Sidebar
             | ViewKey::Armadas
+            | ViewKey::Milestones
             | ViewKey::Repos
             | ViewKey::Departures
             | ViewKey::Agent(_)
@@ -236,6 +237,7 @@ impl AppsMenu {
             | ViewKey::WorklistScope(_)
             | ViewKey::Automation(_)
             | ViewKey::Releases
+            | ViewKey::Settings
             | ViewKey::Bindings
             | ViewKey::Prs(_)
             | ViewKey::Stats
@@ -255,6 +257,7 @@ impl AppsMenu {
             | ViewKey::ArmadaSummary(_)
             | ViewKey::Tasks(_)
             | ViewKey::Inbox(_)
+            | ViewKey::Feedback(_)
             | ViewKey::WsChecks(_)
             | ViewKey::Checkout(_)
             | ViewKey::Thread

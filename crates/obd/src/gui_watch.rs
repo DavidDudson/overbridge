@@ -12,7 +12,7 @@ use std::time::{Duration, Instant};
 use crate::artifact_watch;
 
 /// The folders watched, relative to the meta dir (`""` is the meta dir itself).
-const WATCHED_DIRS: [&str; 22] = [
+const WATCHED_DIRS: [&str; 23] = [
     "",
     "agent",
     "armada",
@@ -20,6 +20,7 @@ const WATCHED_DIRS: [&str; 22] = [
     "holders",
     "context",
     "diff-panel",
+    "findings",
     "check-queue",
     "history",
     "inbox",
@@ -73,21 +74,26 @@ fn root_keys(name: &str) -> Vec<String> {
             "agent:@root".to_owned(),
             "departures".to_owned(),
             "repos".to_owned(),
+            "settings".to_owned(),
         ],
         "worklist-guesses.json" | "level-mapping.json" => vec!["worklist".to_owned()],
+        "milestones.json" => vec!["milestones".to_owned()],
         "silenced.json" | "mentions.json" => vec![
             "worklist".to_owned(),
             "prs:prs".to_owned(),
             "prs:reviews".to_owned(),
         ],
         "limits.json" | "reclaim.json" => vec!["sidebar".to_owned()],
-        "main-ci.json" => vec!["sidebar".to_owned(), "repos".to_owned()],
+        "main-ci.json" => ["sidebar", "repos", "settings"].map(str::to_owned).to_vec(),
         "unreleased.json" => vec!["repos".to_owned()],
         "releases.json" => vec!["releases".to_owned()],
         ob_fs::gui_focus::ASKED => vec!["focus".to_owned()],
         _ => Vec::new(),
     }
 }
+
+/// The workspaces root, named from the meta dir inside it.
+const ROOT_DIR: &str = "..";
 
 fn prs_keys() -> Vec<String> {
     ["prs:prs", "prs:reviews"].map(str::to_owned).to_vec()
@@ -182,6 +188,13 @@ fn decorator_keys(name: &str) -> Vec<String> {
 fn view_keys(dir: &str, name: &str) -> Vec<String> {
     match dir {
         "" => root_keys(name),
+        ROOT_DIR if matches!(name, ob_config::ROOT_CONFIG_FILE | "app-settings.json") => {
+            // `state.rows` restyles the sidebar's groups
+            vec!["settings".to_owned(), "sidebar".to_owned()]
+        }
+        ROOT_DIR if name == "repos.toml" => {
+            vec!["settings".to_owned()]
+        }
         "agent" | "context" if matches!(name, "@root.json" | "@root.turn.json") => {
             vec!["agent:@root".to_owned()]
         }
@@ -205,6 +218,9 @@ fn view_keys(dir: &str, name: &str) -> Vec<String> {
         }
         "inbox" => agent_workspace(name).map_or_else(Vec::new, |ws| {
             vec!["sidebar".to_owned(), format!("inbox:{ws}")]
+        }),
+        "findings" => name.strip_suffix(".jsonl").map_or_else(Vec::new, |ws| {
+            vec!["sidebar".to_owned(), format!("feedback:{ws}")]
         }),
         "outcomes" => agent_workspace(name).map_or_else(Vec::new, finished_keys),
         "propose" => agent_workspace(name).map_or_else(Vec::new, proposal_keys),
@@ -385,7 +401,7 @@ mod native {
         Config, Event, EventKind, EventKindMask, PathOp, RecommendedWatcher, Watcher as _,
     };
 
-    use super::{KeyBatch, STOP_CHECK, WATCHED_DIRS, artifact_watch, keys_in};
+    use super::{KeyBatch, ROOT_DIR, STOP_CHECK, WATCHED_DIRS, artifact_watch, keys_in};
 
     /// How often a rescan looks again for folders that appeared while it added watches.
     const SETTLE: usize = 4;
@@ -497,7 +513,7 @@ mod native {
             .map_err(|err| tracing::warn!("gui watch: file events are not available: {err}"))
             .ok()?;
         let meta = canonical(meta);
-        let dirs: BTreeMap<PathBuf, &'static str> = WATCHED_DIRS
+        let mut dirs: BTreeMap<PathBuf, &'static str> = WATCHED_DIRS
             .into_iter()
             .filter_map(|dir| {
                 let path = meta.join(dir);
@@ -515,6 +531,7 @@ mod native {
                     .map(|()| (canonical(&path), dir))
             })
             .collect();
+        dirs.extend(meta.parent().map(|root| (root.to_path_buf(), ROOT_DIR)));
         let roots = recursive_roots(&meta);
         let mut watching = Watching {
             watcher,
@@ -752,14 +769,15 @@ mod tests {
     #[case(
         "",
         "state.json",
-        &["apps", "sidebar", "review", "prs:prs", "prs:reviews", "requests", "agent:@root", "departures", "repos"]
+        &["apps", "sidebar", "review", "prs:prs", "prs:reviews", "requests", "agent:@root", "departures", "repos", "settings"]
     )]
     #[case("", "silenced.json", &["worklist", "prs:prs", "prs:reviews"])]
     #[case("", "mentions.json", &["worklist", "prs:prs", "prs:reviews"])]
     #[case("", "worklist-guesses.json", &["worklist"])]
     #[case("", "level-mapping.json", &["worklist"])]
+    #[case("", "milestones.json", &["milestones"])]
     #[case("", "limits.json", &["sidebar"])]
-    #[case("", "main-ci.json", &["sidebar", "repos"])]
+    #[case("", "main-ci.json", &["sidebar", "repos", "settings"])]
     #[case("", "reclaim.json", &["sidebar"])]
     #[case("", "gui-focus.json", &["focus"])]
     #[case("", "gui-current.json", &[])]
@@ -783,6 +801,8 @@ mod tests {
     #[case("context", "ws1.json", &[])]
     #[case("inbox", "ws1.json", &["sidebar", "inbox:ws1"])]
     #[case("inbox", "ws1.json.tmp", &[])]
+    #[case("findings", "ws1.jsonl", &["sidebar", "feedback:ws1"])]
+    #[case("findings", "ws1.lock", &[])]
     #[case("automation", "events.1.jsonl", &["automation"])]
     #[case("automation", "idle-open.json", &["automation"])]
     #[case("automation", "lock", &[])]
@@ -819,6 +839,10 @@ mod tests {
     #[case("check-queue", "000000000001000-7.json.tmp", &[])]
     #[case("history", "ws1.jsonl", &["checks:history", "artifacts:ws1", "artifacts"])]
     #[case("elsewhere", "state.json", &[])]
+    #[case("..", "config.yml", &["settings", "sidebar"])]
+    #[case("..", "app-settings.json", &["settings", "sidebar"])]
+    #[case("..", "repos.toml", &["settings"])]
+    #[case("..", "state.json", &[])]
     fn a_write_makes_stale_only_the_views_that_read_it(
         #[case] dir: &str,
         #[case] name: &str,

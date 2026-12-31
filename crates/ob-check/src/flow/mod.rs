@@ -30,6 +30,8 @@ use ob_checkq::run::{
     Finished, Launch, Limits, kill_group, supervise, system_clock_ms, usage_report_path,
 };
 use ob_checkq::scope::{find_refusal, refusal_message};
+
+use crate::changed::lint;
 use ob_checkq::ticket::{Ticket, file_name};
 use ob_checkq::timeout::{self, limit_for};
 use ob_checkq::watch::{KILL_GRACE_ENV, kill_grace_ms, timeout_refusal};
@@ -640,6 +642,9 @@ fn scope_check(
         max,
         (!full_allowed).then_some(full_suite.as_slice()),
         &inherited,
+        // `--changed` plans `nx run` only for a lint target that is not ESLint
+        !(full_allowed && matches!(argv, [nx, run, ..] if nx == "nx" && run == "run"))
+            && lint::changed_only(config, ob_proc::next_major()),
     ) else {
         return Ok(());
     };

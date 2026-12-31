@@ -4,9 +4,9 @@ use std::time::Duration;
 use ob_history::runout::{LimitSpan, Risk, outlook};
 use ob_proto::agent::TurnSummary;
 use ob_proto::gui::{
-    Agent, AgentSettings, AgentState, BrowserCard, ClaimJobs, ContextUse, Figure, Hold,
-    HoldStanding, LimitRisk, LimitWindow, MainCi, Priority, RepoClaim, RowAgent, RowDecor, Sidebar,
-    SidebarDecorator, SidebarRow, StateCard, TopJob, UsageLimits,
+    Agent, AgentSettings, AgentState, BrowserCard, ClaimJobs, ContextUse, FeedbackCounts, Figure,
+    GroupLook, Hold, HoldStanding, LimitRisk, LimitWindow, MainCi, Priority, RepoClaim, RowAgent,
+    RowDecor, Sidebar, SidebarDecorator, SidebarRow, StateCard, TopJob, UsageLimits,
 };
 use ob_state::{
     Finish, Flags, Gauge, GroupFacts, Headline, Held, Limit, Limits, busy_headline, card_id,
@@ -253,6 +253,8 @@ pub struct Input {
     /// Unread events delivery gave up on, by workspace.
     #[serde(default)]
     pub stuck: BTreeMap<String, u64>,
+    #[serde(default)]
+    pub feedback: BTreeMap<String, FeedbackCounts>,
     /// Only fresh readings.
     #[serde(default)]
     pub contexts: BTreeMap<String, Gauge>,
@@ -275,6 +277,8 @@ pub struct Input {
     /// In config order.
     #[serde(default)]
     pub decorators: Vec<SidebarDecorator>,
+    #[serde(default)]
+    pub groups: Vec<GroupLook>,
     /// By id.
     #[serde(default)]
     pub records: BTreeMap<String, DecorRecordIn>,
@@ -577,6 +581,7 @@ pub fn sidebar(input: &Input) -> Sidebar {
         mains: mains_of(input.mains.as_ref(), input.now),
         server_version: input.version.clone(),
         decorators: input.decorators.clone(),
+        groups: input.groups.clone(),
         workspaces: input
             .state
             .workspaces
@@ -635,6 +640,7 @@ pub fn sidebar(input: &Input) -> Sidebar {
                     waiting_since,
                     tasks: ob_task::counts_of(work.tasks.as_array().map_or(&[], Vec::as_slice)),
                     tasks_done: ob_task::done_of(work.tasks.as_array().map_or(&[], Vec::as_slice)),
+                    feedback: input.feedback.get(ws).copied(),
                     decor: decor_of(input, ws),
                     hold,
                 }

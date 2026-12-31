@@ -8,7 +8,9 @@ use ob_gui_api::{Activity, Folds};
 use ob_gui_views::{FetchError, ViewKey};
 use ob_proto::gui::TaskStatus;
 
-use super::{Cover, Overlay, Shell, header_host, inbox_host, panel_host, split_view};
+use super::{
+    Cover, Overlay, Shell, feedback_host, header_host, inbox_host, panel_host, split_view,
+};
 use crate::chords::{is_toggle_inbox, is_toggle_tasks};
 use crate::ci_view::{self, OnFold, OnOpen};
 use crate::diff_column::{Placement, Width};
@@ -167,13 +169,13 @@ pub(super) fn apply(
     body: &Result<String, FetchError>,
     cx: &mut Context<'_, Shell>,
 ) {
-    let (ViewKey::Tasks(ws) | ViewKey::Inbox(ws)) = key else {
+    let (ViewKey::Tasks(ws) | ViewKey::Inbox(ws) | ViewKey::Feedback(ws)) = key else {
         return;
     };
-    let changed = if matches!(key, ViewKey::Inbox(_)) {
-        inbox_host::apply(shell, ws, body)
-    } else {
-        tasks_read(shell, ws, body)
+    let changed = match () {
+        () if matches!(key, ViewKey::Inbox(_)) => inbox_host::apply(shell, ws, body),
+        () if matches!(key, ViewKey::Feedback(_)) => feedback_host::apply(shell, ws, body),
+        () => tasks_read(shell, ws, body),
     };
     if changed {
         cx.notify();
@@ -218,6 +220,7 @@ pub(super) fn element(shell: &Shell, ws: &str, cx: &Context<'_, Shell>) -> Optio
     Some(match docked {
         Docked::Tasks => task_list(shell, ws, hide),
         Docked::Inbox => inbox_host::element(shell, ws, hide, cx),
+        Docked::Feedback => feedback_host::element(shell, ws, hide, cx),
         Docked::Ci => ci(shell, hide, cx),
     })
 }
@@ -256,10 +259,11 @@ fn task_list(
     hide: impl Fn(&mut Window, &mut gpui::App) + 'static,
 ) -> AnyElement {
     let cards = shell.controller.workspaces().cards();
-    let asking = cards
+    let activity = cards
         .iter()
-        .any(|card| card.ws == ws && card.activity == Activity::Waiting);
-    let model = tasks_panel::panel(shell.docked.tasks.of(ws), asking, Timestamp::now());
+        .find(|card| card.ws == ws)
+        .map_or(Activity::Away, |card| card.activity);
+    let model = tasks_panel::panel(shell.docked.tasks.of(ws), activity, Timestamp::now());
 
     tasks_panel_view::view(&model, &shell.theme, hide).into_any_element()
 }

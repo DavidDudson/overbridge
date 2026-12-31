@@ -33,7 +33,7 @@ use ob_gui_api::control_ids::{
     ControlId, DIFF_CLOSE, DIFF_SCOPE_BRANCH, DIFF_SCOPE_TURN, DIFF_SCOPE_UNCOMMITTED,
     DRAWER_RESET, EMPTY_ASK_ORCHESTRATOR, EMPTY_OPEN_WORK, EMPTY_START_SUGGESTED, EMPTY_SUGGESTION,
     ORCHESTRATOR_SWITCH, PROPOSAL_NOTE_LINE, SIDEBAR_TOGGLE, SPLIT_RESET, STATUS_CHANGELOG,
-    TITLE_NEEDED, TITLE_PROPOSALS, TITLE_REQUESTS, TURNS_ROW, WORKSPACE_REMOVE,
+    TITLE_MILESTONES, TITLE_NEEDED, TITLE_PROPOSALS, TITLE_REQUESTS, TURNS_ROW, WORKSPACE_REMOVE,
     WORKSPACE_REMOVE_OTHER,
 };
 use ob_gui_api::metrics::{motion, size, space, text};
@@ -62,10 +62,10 @@ use crate::bench::Usage;
 use crate::card_menu::pull_request;
 use crate::chords::{
     CHORDS, TabMove, is_close_tab, is_full_diff, is_help, is_leave, is_next_needed,
-    is_next_waiting, is_open_editor, is_resume, is_toggle_agent, is_toggle_artifacts,
-    is_toggle_composer, is_toggle_diff, is_toggle_perf, is_toggle_proposals, is_toggle_requests,
-    is_toggle_review, is_toggle_shell, is_toggle_top, is_toggle_turns, is_zoom_side, plain_alt,
-    requests_refused, tab_move, under_agent,
+    is_next_waiting, is_open_editor, is_resume, is_save, is_settings, is_toggle_agent,
+    is_toggle_artifacts, is_toggle_composer, is_toggle_diff, is_toggle_perf, is_toggle_proposals,
+    is_toggle_requests, is_toggle_review, is_toggle_shell, is_toggle_top, is_toggle_turns,
+    is_zoom_side, plain_alt, requests_refused, tab_move, under_agent,
 };
 use crate::click_log;
 use crate::composer_host::{ComposerHost, Send};
@@ -92,6 +92,8 @@ use crate::layout::{Fit, Right, RightPanel, Shows, Split, fit};
 use crate::layout_file::{self, DiffLayout, Saved};
 use crate::lines_view;
 use crate::lucide::Lucide;
+use crate::milestones;
+use crate::milestones_view;
 use crate::more_menu;
 use crate::needed::{self, Needed, Spot};
 use crate::needed_view;
@@ -166,6 +168,8 @@ mod act_dialogs;
 mod agent_start;
 #[path = "armada_host.rs"]
 mod armada_host;
+#[path = "armada_sidebar.rs"]
+mod armada_sidebar;
 #[path = "artifacts_host.rs"]
 mod artifacts_host;
 #[path = "browser_host.rs"]
@@ -180,6 +184,10 @@ mod chords_host;
 mod diff_header;
 #[path = "docked_host.rs"]
 mod docked_host;
+#[path = "feedback_host.rs"]
+mod feedback_host;
+#[path = "findings_glue.rs"]
+mod findings_glue;
 #[path = "findings_host.rs"]
 mod findings_host;
 #[path = "focus_host.rs"]
@@ -216,6 +224,8 @@ mod review_sidebar;
 mod reviews_host;
 #[path = "screensaver_host.rs"]
 mod screensaver_host;
+#[path = "settings_host.rs"]
+mod settings_host;
 #[path = "split_view.rs"]
 mod split_view;
 #[path = "view_mode_host.rs"]
@@ -286,6 +296,13 @@ fn show_loaded(
             .update(cx, |shell, cx| shell.follow_loaded(name, loaded, cx))
             .is_ok()
     })
+}
+
+fn theme_task(
+    changes: Option<async_channel::Receiver<Theme>>,
+    cx: &Context<'_, Shell>,
+) -> Option<Task<()>> {
+    changes.map(|changes| watch_themes(changes, cx))
 }
 
 fn watch_themes(changes: async_channel::Receiver<Theme>, cx: &Context<'_, Shell>) -> Task<()> {
@@ -465,6 +482,7 @@ pub(crate) struct Shell {
     notice: Option<String>,
     errors: ErrorLog,
     needed: needed::Menu,
+    milestones: milestones::Menu,
     palette: Option<PaletteState>,
     /// Newest first.
     recents: Vec<SharedString>,
@@ -520,6 +538,7 @@ pub(crate) struct Shell {
     daemon: Option<Daemon>,
     tabs: Tabs,
     changelog: changelog_host::State,
+    settings_screen: settings_host::State,
     work: WorkHost,
     search: list_search::ListSearch,
     agent_starts: agent_start::AgentStarts,
@@ -529,6 +548,7 @@ pub(crate) struct Shell {
     diff_column: DiffColumn,
     docked: docked_host::DockedReads,
     inbox: inbox_host::InboxHost,
+    feedback: feedback_host::FeedbackHost,
     drawers: Drawers,
     more: MoreHost,
     over: DiffOver,
@@ -620,10 +640,9 @@ impl Shell {
         glyph_motion::configure(section.animate && !launch.options.report_frames, window, cx);
         let daemon = request_daemon(&launch.settings);
         let tab_actions = window_actions(&root, daemon.clone(), launch.stub.is_some());
-        let requests = requests_host(&root, daemon.clone(), launch.stub.as_ref());
-        let proposals = ProposalsHost::new(root.clone(), daemon.clone(), under_agent());
         Self {
             needed: needed::Menu::default(),
+            milestones: milestones::Menu::default(),
             work: WorkHost::new(window, cx),
             search: list_search::ListSearch::new(window, cx),
             palette: None,
@@ -637,6 +656,7 @@ impl Shell {
             repos: ReposScreen::default(),
             list: listening_link(&launch.settings, cx),
             started: launch.started,
+            requests: requests_host(&root, daemon.clone(), launch.stub.as_ref()),
             stub: launch.stub,
             cover: Cover::None,
             gallery_scroll: ScrollHandle::new(),
@@ -646,11 +666,8 @@ impl Shell {
             shortcuts_scroll: ScrollHandle::new(),
             perf_widgets: perf_view::Widgets::new(Self::perf_filter_field(window, cx)),
             shortcuts_by_key: false,
-            _theme_task: launch
-                .theme_changes
-                .map(|changes| watch_themes(changes, cx)),
-            requests,
-            proposals,
+            _theme_task: theme_task(launch.theme_changes, cx),
+            proposals: ProposalsHost::new(root.clone(), daemon.clone(), under_agent()),
             panel: PanelScroll::default(),
             reviews: ReviewsHost::new(root.clone(), daemon.clone(), keep.then(|| root.clone())),
             overlay: Overlay::None,
@@ -675,11 +692,13 @@ impl Shell {
             daemon,
             tabs: Tabs::opened(entries, saved.armada),
             changelog,
+            settings_screen: settings_host::State::new(window, cx),
             tab_actions,
             more: MoreHost::default(),
             over: DiffOver::default(),
             docked: docked_host::DockedReads::default(),
             inbox: inbox_host::InboxHost::default(),
+            feedback: feedback_host::FeedbackHost::default(),
             window: window.window_handle(),
             edit_request: None,
             diff_error: None,
@@ -1772,11 +1791,11 @@ impl Shell {
 
     /// The turns or the findings table has the keys.
     fn side_list_focused(&self) -> bool {
-        self.turns_focused() || findings_host::focused(self)
+        self.turns_focused() || findings_glue::focused(self)
     }
 
     fn focus_turns(&mut self, focused: bool) {
-        findings_host::release(self);
+        findings_glue::release(self);
         if focused {
             self.diff_column.blur();
         }
@@ -2297,7 +2316,7 @@ impl Shell {
     fn finish_read(&self, key: &ViewKey, cx: &Context<'_, Self>) {
         let peeked = header_host::peeked_view(self).as_ref() == Some(key);
         let wanted = artifacts_host::wants(self, key)
-            || findings_host::wants(self, key)
+            || findings_glue::wants(self, key)
             || self.tabs.wants(key, self.open_tab());
         let showing = screensaver_host::wants(self, key);
         if self.tabs.gates.finish(key) && (peeked || wanted || showing) {
@@ -2436,7 +2455,7 @@ impl Shell {
         if *key == ViewKey::Prs(PrKind::Reviews) {
             self.reviews.diff.stale();
             self.tabs.held().stale();
-            findings_host::stale(self);
+            findings_glue::stale(self);
         }
         // the server names one key for every scope's list
         let chosen = self.tabs.work().view_key();
@@ -2454,7 +2473,7 @@ impl Shell {
         let repos = self.repos_read(key, &body);
         let apps = self.apps_read(key, &body, cx);
         let artifacts = artifacts_host::read(self, key, &body, cx);
-        let findings = findings_host::read(self, key, &body);
+        let findings = findings_glue::read(self, key, &body);
         if *key == ViewKey::Apps {
             self.tail_log(cx);
         }
@@ -2730,9 +2749,10 @@ impl Shell {
             Overlay::Tab(Tab::Audit) => Place::Audit,
             Overlay::Tab(Tab::Armada) => Place::Armada,
             Overlay::Tab(Tab::Changelog) => Place::Changelog,
+            Overlay::Tab(Tab::Settings) => Place::Settings,
             Overlay::Tab(Tab::Orchestrator) => Place::Window,
             Overlay::None if self.turns_focused() => Place::Turns,
-            Overlay::None if findings_host::focused(self) => Place::Findings,
+            Overlay::None if findings_glue::focused(self) => Place::Findings,
             Overlay::None if self.top_focused => Place::Top,
             Overlay::None if self.diff_workspace().is_some() => Place::Diff,
             Overlay::None if artifacts_host::comments_view::live(self).is_some() => {
@@ -2832,9 +2852,23 @@ impl Shell {
             .items_center()
             .gap(px(f32::from(space::S4)))
             .child(waiting)
+            .child(self.milestones_button(cx))
             .child(self.needed_button(cx));
 
-        TitleBar::new(items, self.active_screen(), &self.theme)
+        let settings = select.clone();
+        // the gear is the lit one, so no screen's tab is
+        let active = if settings_host::open(self) {
+            usize::MAX
+        } else {
+            self.active_screen()
+        };
+
+        TitleBar::new(items, active, &self.theme)
+            .settings_open(settings_host::open(self))
+            .on_settings(move |_, window, cx| {
+                let _gone =
+                    settings.update(cx, |shell, cx| settings_host::toggle(shell, window, cx));
+            })
             .trailing(trailing)
             .on_screen(move |index, window, cx| {
                 let _gone = select.update(cx, |shell, cx| shell.pick_screen(index, window, cx));
@@ -3314,7 +3348,9 @@ impl Shell {
         cx: &mut Context<'_, Self>,
     ) -> bool {
         let key = &key_of(keystroke);
-        if self.binding_prompt_key(tab, keystroke, cx) {
+        if self.binding_prompt_key(tab, keystroke, cx)
+            || settings_host::find_key(self, tab, &key.name, window, cx)
+        {
             return true;
         }
         if tab == Tab::Prs && reviews_host::review_diff_key(self, key, cx) {
@@ -3483,6 +3519,7 @@ impl Shell {
             }
             Event::Read(ViewKey::Review, body) => self.reviews.pane.apply(body),
             Event::Read(ViewKey::Proposals, body) => self.proposals.apply(body),
+            Event::Read(ViewKey::Milestones, body) => self.milestones.apply(body.ok()),
             Event::Read(ViewKey::Requests, body) => self.requests.apply(body),
             Event::Read(ViewKey::Thread, body) => self.thread_read(body),
             Event::Read(ViewKey::Components, body) => {
@@ -3492,18 +3529,7 @@ impl Shell {
                     .map(Rc::new);
                 std::mem::replace(&mut self.components, found) != self.components
             }
-            Event::ChecksStale { queue } => {
-                if self.overlay == Overlay::Tab(Tab::Checks)
-                    && self.tabs.checks_shows_queue() == queue
-                {
-                    self.read_tab(Tab::Checks, cx);
-                }
-                let perf = self.tabs.perf_shown();
-                if !queue && self.overlay == Overlay::Tab(Tab::Perf) {
-                    self.read_view(perf.runs_key(), cx);
-                }
-                false
-            }
+            Event::ChecksStale { queue } => self.checks_stale(queue, cx),
             Event::Read(key @ (ViewKey::Apps | ViewKey::Procs), body) => {
                 let changed = if key == ViewKey::Procs {
                     self.tab_read(&key, body, cx);
@@ -3530,7 +3556,7 @@ impl Shell {
                 self.tab_read(&ViewKey::Worklist, body.clone(), cx);
                 return Some(Event::Read(ViewKey::Worklist, body));
             }
-            Event::Stale(ViewKey::Held(ws)) => findings_host::changed(self, &ws),
+            Event::Stale(ViewKey::Held(ws)) => findings_glue::changed(self, &ws),
             Event::Stale(ViewKey::Stats) => {
                 if self.open_tab() == Some(Tab::Perf) {
                     self.read_view(ViewKey::Stats, cx);
@@ -3540,6 +3566,7 @@ impl Shell {
             }
             Event::Stale(ViewKey::Automation(_)) => self.reread_open(Tab::Audit, cx),
             Event::Stale(ViewKey::Releases) => self.reread_open(Tab::Changelog, cx),
+            Event::Stale(ViewKey::Settings) => self.reread_open(Tab::Settings, cx),
             Event::Stale(key @ (ViewKey::Repos | ViewKey::Checkout(_))) => {
                 repos_host::stale(self, &key, cx)
             }
@@ -3573,6 +3600,18 @@ impl Shell {
         }
 
         None
+    }
+
+    /// False, since only the read it asks for can change what is shown.
+    fn checks_stale(&self, queue: bool, cx: &Context<'_, Self>) -> bool {
+        if self.overlay == Overlay::Tab(Tab::Checks) && self.tabs.checks_shows_queue() == queue {
+            self.read_tab(Tab::Checks, cx);
+        }
+        let perf = self.tabs.perf_shown();
+        if !queue && self.overlay == Overlay::Tab(Tab::Perf) {
+            self.read_view(perf.runs_key(), cx);
+        }
+        false
     }
 
     fn on_column_read(&mut self, event: Event, cx: &mut Context<'_, Self>) -> Option<Event> {
@@ -3655,7 +3694,11 @@ impl Shell {
         let Some(event) = self.on_column_read(event, cx) else {
             return;
         };
-        if let Event::Read(key @ (ViewKey::Tasks(_) | ViewKey::Inbox(_)), body) = event {
+        if let Event::Read(
+            key @ (ViewKey::Tasks(_) | ViewKey::Inbox(_) | ViewKey::Feedback(_)),
+            body,
+        ) = event
+        {
             self.tab_read(&key, body, cx);
             return;
         }
@@ -3813,9 +3856,11 @@ impl Shell {
 
     /// Taken before the panes, so a focused terminal never passes the key on to its agent.
     fn close_needed_on_escape(&mut self, event: &KeyDownEvent) -> bool {
-        let closes = self.needed.open && key_of(&event.keystroke).name == "escape";
+        let closes =
+            (self.needed.open || self.milestones.open) && key_of(&event.keystroke).name == "escape";
         if closes {
             self.needed.open = false;
+            self.milestones.open = false;
         }
 
         closes
@@ -3839,7 +3884,11 @@ impl Shell {
 
     fn open_needed(&mut self, item: &Needed, window: &mut Window, cx: &mut Context<'_, Self>) {
         self.needed.open = false;
-        match &item.target {
+        self.open_spot(&item.target, window, cx);
+    }
+
+    fn open_spot(&mut self, spot: &Spot, window: &mut Window, cx: &mut Context<'_, Self>) {
+        match spot {
             Spot::Workspace(ws) => self.follow(Goto::Workspace(ws.clone()), window, cx),
             Spot::Url(url) => self.follow(Goto::Url(url.clone()), window, cx),
             Spot::Orchestrator => {
@@ -3908,6 +3957,80 @@ impl Shell {
                         });
                     }),
             )
+    }
+
+    fn milestones_button(&self, cx: &Context<'_, Self>) -> Stateful<Div> {
+        let shell = cx.entity().downgrade();
+        let hover = shell.clone();
+
+        div()
+            .id("milestones-hover")
+            .flex_none()
+            .on_hover(move |&over, _, cx| {
+                let _gone = hover.update(cx, |shell, _| shell.milestones.over_button = over);
+            })
+            .child(
+                Button::new("title-milestones", "", &self.theme)
+                    .icon(Lucide::Milestone)
+                    .on_press(TITLE_MILESTONES, move |_, _, cx| {
+                        let _gone = shell.update(cx, |shell, cx| {
+                            shell.milestones.open = !shell.milestones.open;
+                            cx.notify();
+                        });
+                    }),
+            )
+    }
+
+    fn press_milestones(
+        &mut self,
+        press: milestones_view::Press,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        match press {
+            milestones_view::Press::Close if self.milestones.over_button => return,
+            milestones_view::Press::Close => self.milestones.open = false,
+            milestones_view::Press::Open(spot) => {
+                self.milestones.open = false;
+                self.open_spot(&spot, window, cx);
+            }
+        }
+        cx.notify();
+    }
+
+    fn milestones_layer(&self, cx: &Context<'_, Self>) -> Option<Deferred> {
+        self.milestones.open.then(|| {
+            let shell = cx.entity().downgrade();
+            let on_press: milestones_view::OnPress = Rc::new(move |press, window, cx| {
+                let _gone = shell.update(cx, |shell, cx| shell.press_milestones(press, window, cx));
+            });
+            let listed: Vec<&str> = self
+                .controller
+                .workspaces()
+                .cards()
+                .iter()
+                .map(|card| card.ws.as_str())
+                .collect();
+            let now = SystemTime::now()
+                .duration_since(SystemTime::UNIX_EPOCH)
+                .map_or(0, |since| {
+                    u64::try_from(since.as_millis()).unwrap_or(u64::MAX)
+                });
+            let lines = self
+                .milestones
+                .entries
+                .iter()
+                .map(|entry| milestones::line(entry, now, &listed))
+                .collect();
+
+            deferred(
+                div()
+                    .absolute()
+                    .top(px(f32::from(size::TITLE_BAR)))
+                    .right(px(f32::from(space::S8)))
+                    .child(milestones_view::panel(lines, &self.theme, &on_press)),
+            )
+        })
     }
 
     /// Under the title bar's right end, over the panes.
@@ -4170,7 +4293,7 @@ impl Shell {
             Choice::NewWorkspace => new_workspace::open(self, window, cx),
             Choice::NewAdminWorkspace => act_dialogs::admin(self, window, cx),
             Choice::Screensaver => screensaver_host::open(self, window, cx),
-            Choice::Findings => findings_host::open(self, window, cx),
+            Choice::Findings => findings_glue::open(self, window, cx),
             Choice::CiPanel => {
                 self.over.full = None;
                 docked_host::show(self, Docked::Ci, cx);
@@ -4382,6 +4505,7 @@ impl Shell {
             Overlay::Tab(Tab::Audit) => return Some(self.audit_area(cx)),
             Overlay::Tab(Tab::Armada) => return Some(armada_host::area(self, cx)),
             Overlay::Tab(Tab::Changelog) => return Some(changelog_host::area(self, cx)),
+            Overlay::Tab(Tab::Settings) => return Some(settings_host::area(self, window, cx)),
             Overlay::Tab(Tab::Repos) => return Some(repos_host::area(self, cx)),
             Overlay::Tab(tab) => self.tabs.lines(tab),
             Overlay::None | Overlay::Composer | Overlay::Requests | Overlay::Proposals => {
@@ -5458,6 +5582,10 @@ impl Shell {
             self.toggle_turns(window, cx);
         } else if is_toggle_perf(event) {
             self.toggle_tab(Tab::Perf, window, cx);
+        } else if is_settings(event) {
+            settings_host::toggle(self, window, cx);
+        } else if settings_host::open(self) && is_save(event) {
+            settings_host::save(self, window, cx);
         } else {
             return self.on_view_chord(event, window, cx);
         }
@@ -5932,6 +6060,7 @@ impl Shell {
             || work_host::leave_levels(self, keystroke, window, cx)
             || self.leave_perf_filter(keystroke, window, cx)
             || list_search::search_key(self, keystroke, window, cx)
+            || settings_host::leave_find(self, keystroke, window, cx)
     }
 
     fn click_top(&mut self, click: Click, window: &mut Window, cx: &mut Context<'_, Self>) {
@@ -6056,7 +6185,7 @@ impl Shell {
             cx.notify();
             return;
         }
-        if findings_host::key(self, &key, window, cx) || self.route_to_turns(&key, window, cx) {
+        if findings_glue::key(self, &key, window, cx) || self.route_to_turns(&key, window, cx) {
             cx.notify();
             return;
         }
@@ -6813,17 +6942,46 @@ impl Shell {
             .border_r_1()
             .border_color(rgb(self.theme.color(Token::Line).hex()))
             .children(problem)
-            .child(div().flex_1().min_h_0().w_full().child(rail::plates(
-                self.controller.workspaces(),
-                &self.theme,
-                &pick,
-                &pointer,
-                rail::Marks {
-                    restore: self.controller.restore(),
-                    leaving: &self.removals.leaving,
+            .child(div().flex_1().min_h_0().w_full().child(
+                if self.controller.screen() == Screen::Armada {
+                    self.armada_rail(&pointer.armada, cx)
+                } else {
+                    rail::plates(
+                        self.controller.workspaces(),
+                        &self.theme,
+                        &pick,
+                        &pointer,
+                        rail::Marks {
+                            restore: self.controller.restore(),
+                            leaving: &self.removals.leaving,
+                        },
+                    )
+                    .into_any_element()
                 },
-            )))
+            ))
             .child(self.sidebar_toggle(cx))
+    }
+
+    fn armada_rail(
+        &self,
+        hands: &workspace_list::ArmadaHands,
+        cx: &Context<'_, Self>,
+    ) -> AnyElement {
+        let shell = cx.entity().downgrade();
+        let pick: rail::Pick = Rc::new(move |name, window, cx| {
+            let _gone = shell.update(cx, |shell, cx| {
+                armada_host::select(shell, name, window, cx);
+            });
+        });
+
+        rail::armadas(
+            self.controller.workspaces(),
+            self.tabs.armada_shown().selected(),
+            &self.theme,
+            &pick,
+            hands,
+        )
+        .into_any_element()
     }
 
     fn show(&mut self, screen: Screen, window: &mut Window, cx: &mut Context<'_, Self>) {
@@ -6833,6 +6991,8 @@ impl Shell {
     }
 
     fn list_column(&self, width: f32, window: &Window, cx: &Context<'_, Self>) -> Div {
+        let armada = self.controller.screen() == Screen::Armada;
+
         div()
             .w(px(width))
             .h_full()
@@ -6841,13 +7001,22 @@ impl Shell {
             .flex_none()
             .border_r_1()
             .border_color(rgb(self.theme.color(Token::Line).hex()))
-            .child(self.search.row(&self.theme))
-            .children(self.list_status())
+            // the armada list has no search and says nothing of workspaces
+            .children((!armada).then(|| self.search.row(&self.theme)))
+            .children((!armada).then(|| self.list_status()).flatten())
             .child(div().flex_1().min_h_0().overflow_hidden().child(
-                if self.controller.screen() == Screen::Reviews {
-                    self.review_list(width, window, cx)
-                } else {
-                    self.workspace_list(window, cx)
+                match self.controller.screen() {
+                    Screen::Reviews => self.review_list(width, window, cx),
+                    Screen::Armada => armada_sidebar::body(self, cx),
+                    Screen::Fleet
+                    | Screen::Orchestrator
+                    | Screen::Work
+                    | Screen::Repos
+                    | Screen::Running
+                    | Screen::Checks
+                    | Screen::Finished
+                    | Screen::Audit
+                    | Screen::Perf => self.workspace_list(window, cx),
                 },
             ))
             .children(self.list_note())
@@ -7128,6 +7297,7 @@ impl Shell {
             .child(main)
             .children(full.is_none().then(|| self.status_bar(cx)))
             .children(self.needed_layer(cx))
+            .children(self.milestones_layer(cx))
             .children(self.gallery_layer())
             .children(self.shortcuts_layer(cx))
             .child(screensaver_host::watcher(self))
@@ -7470,8 +7640,9 @@ impl Render for Shell {
         self.watch_needed(cx);
         popout_host::sync(self, cx);
         artifacts_host::sync(self, cx);
-        findings_host::sync(self, cx);
+        findings_glue::sync(self, cx);
         inbox_host::sync(self, cx);
+        feedback_host::sync(self, cx);
         // a browser in its own window is synced by that window
         if !popout_host::out(self, popout_host::Panel::Browser) {
             browser_host::sync(self, window, cx);

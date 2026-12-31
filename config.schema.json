@@ -30,6 +30,23 @@
         }
       }
     },
+    "pr-label-rules": {
+      "description": "Labels to add to a PR from its work item, when `overbridge pr` (which `overbridge gh pr create` runs) first records it. Every rule that matches adds its labels, and existing labels are kept. A rule matches when each criterion it sets matches, ignoring case. Only an open PR of the signed-in user is labelled. Root-only. Builds without this key reject it: remove it before downgrading.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["add"],
+        "anyOf": [{ "required": ["labels"] }, { "required": ["priority"] }, { "required": ["parent"] }, { "required": ["fields"] }],
+        "properties": {
+          "add": { "description": "The labels to add.", "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 } },
+          "labels": { "description": "At least one of the item's labels.", "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 } },
+          "priority": { "description": "The item's priority name, such as Jira's Low. GitHub issues have no priority.", "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 } },
+          "parent": { "description": "The id of any item above it, as ENG-100 or owner/repo#42.", "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1, "not": { "pattern": "^\\s*#?\\d+\\s*$" } } },
+          "fields": { "description": "Field name to values, each name matching one of its values. Jira: the field's key, such as customfield_10001. GitHub: an issue field's name, type or milestone.", "type": "object", "minProperties": 1, "additionalProperties": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 } } }
+        }
+      }
+    },
     "defaults": {
       "description": "Applied under every repo's overbridge.yml.",
       "type": "object",
@@ -136,6 +153,20 @@
           "cache-write-5m": { "description": "Cache writes with the five-minute lifetime.", "type": "number", "minimum": 0 },
           "cache-write-1h": { "description": "Cache writes with the one-hour lifetime.", "type": "number", "minimum": 0 },
           "cache-read": { "description": "Tokens served from the cache.", "type": "number", "minimum": 0 }
+        }
+      }
+    },
+    "runner-rates": {
+      "description": "What a CI job costs per minute, by GitHub Actions runner label, for estimates at list price. An entry replaces the built-in rate of a standard runner or prices a label with none, such as a larger runner; a label is matched whole, ignoring case. A job on an unpriced label is shown as not priced, never 0, and a self-hosted job is 0. Root-only. Builds without this key reject it: remove it before downgrading.",
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["usd-per-minute", "vcpus"],
+        "properties": {
+          "usd-per-minute": { "description": "List price in USD per minute.", "type": "number", "minimum": 0 },
+          "vcpus": { "description": "vCPUs of the runner on a private repo.", "type": "integer", "minimum": 1 },
+          "public-vcpus": { "description": "vCPUs on a public repo, when it differs. Default: vcpus.", "type": "integer", "minimum": 1 }
         }
       }
     },
@@ -436,7 +467,7 @@
             "immutable-ttl-seconds": { "description": "How long a merged PR or closed item is served. Default: 0, which keeps it until evicted.", "type": "integer", "minimum": 0 },
             "low-remaining": { "description": "Below this many GraphQL points left, only items not held are read; held ones are served until the reset. Default: 300.", "type": "integer", "minimum": 0 },
             "max-entries": { "description": "Items kept. Default: 5000.", "type": "integer", "minimum": 1 },
-            "nudge": { "description": "The guard answers a second gh issue view / pr view / pr list of the same kind within window-seconds with the exact overbridge gh command (once per window), and refuses a loop or chain of them. Writes are never touched. Default: true.", "type": "boolean" },
+            "nudge": { "description": "The guard answers a second gh issue view / pr view / pr list of the same kind within window-seconds with the exact overbridge gh command (once per window), and names it for a loop or chain of them. The call always runs. Default: true.", "type": "boolean" },
             "window-seconds": { "description": "How close two per-item gh reads of one kind must be for the guard to nudge. Default: 120.", "type": "integer", "minimum": 1 }
           }
         }
@@ -478,6 +509,11 @@
           "type": "array",
           "items": { "type": "string", "minLength": 1 }
         },
+        "local-dirs": {
+          "description": "Folders below the home folder, as ~/<folder>, that only a workspace started with `overbridge start --local-dir` may read, with its Read, Grep and Glob tools. Every other workspace is refused them, apart from its own saved tool results, and no workspace may reach them through Bash: change them with `overbridge request`. Empty by default.",
+          "type": "array",
+          "items": { "type": "string", "pattern": "^~/." }
+        },
         "read-root-config": {
           "description": "Whether a workspace agent may read the root config.yml with its Read, Grep and Glob tools (never through Bash, never in a review environment), to write a `guard propose` diff against it. Keep secrets out of config.yml while this is on. Default: true.",
           "type": "boolean"
@@ -485,6 +521,10 @@
         "browser-mcp": {
           "description": "Whether a workspace agent may drive its own browser panel through chrome-devtools-mcp over the panel's debugging pipe (the `chrome-devtools` MCP server, started by `overbridge browser mcp`). When off, the server is not configured and the guard blocks every `mcp__chrome-devtools__*` call. When on, the window also shares its browser with the agent. Default: false.",
           "type": "boolean"
+        },
+        "lone-poll": {
+          "description": "What the guard does with a model `Poll` sent in a reply with no `REPL` call: `refuse` blocks it and tells the agent to end its turn, `record` only counts what would be refused, and each call it cannot place (`history --by denials`, source `would-deny`). A call it cannot place in the transcript is allowed. Default: off. Builds without this key reject it: remove it before downgrading.",
+          "enum": ["off", "record", "refuse"]
         },
         "require-check": {
           "description": "Programs a workspace agent may run only through `overbridge check`, so they queue with every workspace's checks: run directly, or through npx, bunx, pnpm exec or yarn, the call is blocked. An empty list turns the rule off. Default: tsc, vue-tsc, eslint, oxlint, vitest, jest, nx, playwright, ng, ngc, ng-packagr, karma, cypress, webpack, vite, esbuild, rollup, rspack, turbo, storybook, bun test. Builds without this key reject it: remove it before downgrading.",
@@ -602,6 +642,8 @@
         "local-review": { "description": "Whether finished work waits for your local review before it ships. Root config.yml only (defaults, owners.<owner>, repos.<name>); wins over watch.local-review. Unset in both: off when your role on the repo is ADMIN (owner), on for MAINTAIN, WRITE or an unknown role.", "type": "boolean" },
         "pr-open": { "description": "How a new PR opens: draft (default), ready, or ready-on-green (a draft that the server, with the watch on, marks ready once its checks pass; a PR with no checks, no ready-on-green marker, or a ready or draft state ever changed, is left alone). Root config.yml only (defaults, owners.<owner>, repos.<name>).", "enum": ["draft", "ready", "ready-on-green"] },
         "auto-merge": { "description": "Turn on GitHub auto-merge for every open PR you authored in the repo, claimed or not, once it is not a draft. Needs the watch on and Allow auto-merge in the repo's GitHub settings. It never merges a PR itself. Root config.yml only (defaults, owners.<owner>, repos.<name>). Default false.", "type": "boolean" },
+        "commit-subject": { "description": "Template for commit subjects and PR titles, such as {type}({scope}): {id} {summary}. One line holding {summary}; the other placeholders are {type}, {scope} and {id} (the branch's work item). With {id} in it, the Refs <id> body line is left out. Unset: the repo's own convention.", "type": "string", "pattern": "\\{summary\\}" },
+        "attribution": { "description": "false leaves attribution lines out of commits and PR bodies. Default true.", "type": "boolean" },
         "close-fully": { "description": "Never partially close an item: a PR always closes it (Closes #N, or the Jira transition), and each criterion the PR leaves unmet becomes a new follow-up ticket listed in the PR body. Unset: on when your role on the repo is ADMIN (owner), off for MAINTAIN, WRITE or an unknown role.", "type": "boolean" }
       }
     },
@@ -656,7 +698,8 @@
       "properties": {
         "mode": { "description": "enforce refuses the command (exit 1); warn prints why and runs it; off skips the check. Default enforce.", "enum": ["enforce", "warn", "off"] },
         "max-projects": { "description": "`nx run-many` with a longer -p/--projects list counts as unscoped. Default 5.", "type": "integer", "minimum": 1 },
-        "full-suite-recipes": { "description": "`just` recipes that run the whole suite; `overbridge check` counts one as unscoped, and under enforce `--changed` runs the reached Cargo packages instead of one. Default none.", "type": "array", "items": { "type": "string", "minLength": 1 } }
+        "full-suite-recipes": { "description": "`just` recipes that run the whole suite; `overbridge check` counts one as unscoped, and under enforce `--changed` runs the reached Cargo packages instead of one. Default none.", "type": "array", "items": { "type": "string", "minLength": 1 } },
+        "lint": { "description": "`changed` refuses a whole-project lint (`eslint .`, `nx lint`, `-t lint`), and `--changed` lints only the branch's changed files under their nearest flat ESLint config (ESLint 9 or later), with typed rules off and nothing built. `project` keeps the lint targets as they are. Default project; changed from the next major release. Builds without this key reject it: remove it before downgrading.", "enum": ["project", "changed"] }
       }
     },
     "check-assertions": {
@@ -697,6 +740,18 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
+        "enabled": {
+          "description": "Switches a hook off with false; a hook not named is on. The Settings screen writes this.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "post-add": { "type": "boolean" },
+            "post-checkout": { "type": "boolean" },
+            "post-pr": { "type": "boolean" },
+            "pre-remove": { "type": "boolean" },
+            "sync-conflict": { "type": "boolean" }
+          }
+        },
         "post-add": { "$ref": "#/$defs/command", "description": "After a repo's worktree is added to a workspace." },
         "post-checkout": { "$ref": "#/$defs/command", "description": "After overbridge checkout claims a branch or PR." },
         "post-pr": { "$ref": "#/$defs/command", "description": "After overbridge pr records an open PR." },

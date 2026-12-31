@@ -2,6 +2,7 @@ mod project_management;
 
 use self::project_management::project_management;
 use crate::approvals::APPROVAL_KINDS;
+use crate::commit_style::valid_subject;
 use crate::error::ConfigError;
 use crate::js::{Json, Obj, def, is_extension_key, js_keys, put, put_in, stringify};
 use crate::pr_open::PrOpen;
@@ -76,9 +77,10 @@ const PM_KEYS: &[&str] = &[
     "worklist-project",
     "worklist-statuses",
     "worklist-join",
+    "pr-scope",
     "sync",
 ];
-const SYNC_KEYS: &[&str] = &["assign", "status"];
+const SYNC_KEYS: &[&str] = &["assign", "status", "fields", "labels", "estimate-field"];
 /// The `sync.status` keys that name a board option, with their resolved names.
 const SYNC_STATUSES: &[(&str, &str)] = &[
     ("todo", "todo"),
@@ -87,27 +89,40 @@ const SYNC_STATUSES: &[(&str, &str)] = &[
     ("done", "done"),
 ];
 const WORKLIST_SCOPES: &[&str] = &["assigned", "unassigned", "all"];
+const PR_SCOPES: &[&str] = &["repo", "owner"];
 const BRANCH_PLACEHOLDERS: &[&str] = &["id", "number", "slug", "type"];
 const WORKSPACE_PLACEHOLDERS: &[&str] = &["id", "number", "repo"];
 const WORK_STATUSES: &[&str] = &["todo", "in-progress", "blocked", "done"];
 const COMMAND_NAMES: &[&str] = &["lint", "typecheck", "test", "build", "format"];
-const HOOK_NAMES: &[&str] = &[
+const HOOK_ENABLED: &str = "enabled";
+const HOOK_KEYS: &[&str] = &[
+    "post-add",
+    "post-checkout",
+    "post-pr",
+    "pre-remove",
+    "sync-conflict",
+    HOOK_ENABLED,
+];
+pub(crate) const HOOK_NAMES: &[&str] = &[
     "post-add",
     "post-checkout",
     "post-pr",
     "pre-remove",
     "sync-conflict",
 ];
-const CHECK_SCOPE_KEYS: &[&str] = &["mode", "max-projects", "full-suite-recipes"];
+const CHECK_SCOPE_KEYS: &[&str] = &["mode", "max-projects", "full-suite-recipes", "lint"];
 const CHECK_SCOPE_MODES: &[&str] = &["enforce", "warn", "off"];
+const CHECK_SCOPE_LINT: &[&str] = &["project", "changed"];
 const CHECK_ASSERTIONS_KEYS: &[&str] = &["mode", "helpers"];
 const GATE_MODES: &[&str] = &["fail", "warn", "off"];
 const CHECK_CHANGED_KEYS: &[&str] = &["split", "test-args", "cargo", "reach"];
 const DIFF_KEYS: &[&str] = &["generated", "context", "relaxed-context"];
 const AGENT_SETTING_KEYS: &[&str] = &[
     "approvals",
+    "attribution",
     "auto-merge",
     "close-fully",
+    "commit-subject",
     "local-review",
     "pr-open",
 ];
@@ -131,7 +146,7 @@ const PRE_COMMIT_KEYS: &[&str] = &["skip", "run"];
 const SHELL_KEYS: &[&str] = &["enter", "env", "key"];
 const IDES: &[&str] = &["vscode", "zed", "webstorm", "none"];
 const IDE_KEYS: &[&str] = &["name", "link", "github"];
-const CHECK_QUEUE_KEYS: &[&str] = &[
+pub(crate) const CHECK_QUEUE_KEYS: &[&str] = &[
     "max-load-percent",
     "max-cpu-percent",
     "max-parallel",
@@ -186,7 +201,7 @@ pub(crate) fn default_classes() -> Value {
     ])
 }
 
-fn default_config() -> Value {
+pub(crate) fn default_config() -> Value {
     json!({
         "version": CONFIG_VERSION,
         "boardColumns": {},
@@ -468,15 +483,15 @@ fn board(pred: &mut Problems, raw: &Obj, config: &mut Value) {
 }
 
 fn hooks(pred: &mut Problems, raw: &Obj, config: &mut Value, root: bool) {
-    let Some(hooks) = def(raw, "hooks") else {
-        return;
-    };
-
-    if !root {
+    if !root && raw.contains_key("hooks") {
         pred.add("hooks", ROOT_ONLY);
 
         return;
     }
+
+    let Some(hooks) = def(raw, "hooks") else {
+        return;
+    };
 
     let Value::Object(hooks) = hooks else {
         pred.add(
@@ -487,7 +502,8 @@ fn hooks(pred: &mut Problems, raw: &Obj, config: &mut Value, root: bool) {
         return;
     };
 
-    pred.unknown_keys(hooks, HOOK_NAMES, "hooks");
+    pred.unknown_keys(hooks, HOOK_KEYS, "hooks");
+    let off = hooks_off(pred, hooks);
     let mut out = Obj::new();
 
     for name in HOOK_NAMES {
@@ -504,7 +520,7 @@ fn hooks(pred: &mut Problems, raw: &Obj, config: &mut Value, root: bool) {
         } else {
             pred.string_list(hooks, name, "hooks")
         };
-        if let Some(list) = list.filter(|line| !line.is_empty()) {
+        if let Some(list) = list.filter(|line| !line.is_empty() && !off.contains(name)) {
             out.insert((*name).into(), json!(list));
         }
     }
@@ -512,6 +528,34 @@ fn hooks(pred: &mut Problems, raw: &Obj, config: &mut Value, root: bool) {
     if !out.is_empty() {
         put(config, "hooks", Value::Object(out));
     }
+}
+
+/// The hooks `hooks.enabled` switches off. A hook it does not name is on.
+fn hooks_off(pred: &mut Problems, hooks: &Obj) -> Vec<&'static str> {
+    let Some(value) = def(hooks, HOOK_ENABLED) else {
+        return Vec::new();
+    };
+    let path = "hooks.enabled";
+    let Value::Object(enabled) = value else {
+        pred.add(path, "expected a mapping of hook name to true or false");
+
+        return Vec::new();
+    };
+
+    pred.unknown_keys(enabled, HOOK_NAMES, path);
+
+    HOOK_NAMES
+        .iter()
+        .copied()
+        .filter(|name| match def(enabled, name) {
+            None | Some(Value::Bool(true)) => false,
+            Some(Value::Bool(false)) => true,
+            Some(_) => {
+                pred.add(&format!("{path}.{name}"), "expected true or false");
+                false
+            }
+        })
+        .collect()
 }
 
 /// YAML 1.1 reads a bare `off` mode as false.
@@ -556,6 +600,12 @@ fn check_scope(pred: &mut Problems, raw: &Obj, config: &mut Value, root: bool) {
     let mode = mode_of(pred, scope, "check-scope", CHECK_SCOPE_MODES);
     let max_projects = pred.positive_int(scope, "max-projects", "check-scope", None);
     let full_suite = pred.string_list(scope, "full-suite-recipes", "check-scope");
+    let lint = pred.string(scope, "lint", "check-scope", false);
+    let lint = pred.one_of(lint.as_deref(), CHECK_SCOPE_LINT, "check-scope.lint");
+
+    if let Some(lint) = lint {
+        put_in(config, &["checkScope", "lint"], lint.into());
+    }
 
     if let Some(mode) = mode {
         put_in(config, &["checkScope", "mode"], mode.into());
@@ -801,6 +851,8 @@ fn agent(pred: &mut Problems, raw: &Obj, config: &mut Value, root: bool) {
         }
     }
 
+    commit_style(pred, settings, config);
+
     if let Some(review) = def(settings, "local-review") {
         match review.as_bool() {
             _ if !root => pred.add("agent.local-review", LOCAL_REVIEW_ROOT_ONLY),
@@ -816,6 +868,25 @@ fn agent(pred: &mut Problems, raw: &Obj, config: &mut Value, root: bool) {
             _ if !root => pred.add("agent.pr-open", PR_OPEN_ROOT_ONLY),
             Some(mode) => put_in(config, &["agent", "prOpen"], mode.name().into()),
             None => pred.add("agent.pr-open", "expected draft, ready or ready-on-green"),
+        }
+    }
+}
+
+fn commit_style(pred: &mut Problems, settings: &Obj, config: &mut Value) {
+    if let Some(subject) = def(settings, "commit-subject") {
+        match subject.as_str().filter(|text| valid_subject(text)) {
+            Some(text) => put_in(config, &["agent", "commitSubject"], text.into()),
+            None => pred.add(
+                "agent.commit-subject",
+                "expected one line holding {summary}, without $, backtick, quote or backslash, with no placeholder but {type}, {scope}, {id} and {summary}",
+            ),
+        }
+    }
+
+    if let Some(attribution) = def(settings, "attribution") {
+        match attribution.as_bool() {
+            Some(on) => put_in(config, &["agent", "attribution"], on.into()),
+            None => pred.add("agent.attribution", "expected true or false"),
         }
     }
 }
@@ -916,15 +987,15 @@ fn mcp_servers_and_buttons(pred: &mut Problems, raw: &Obj, config: &mut Value, r
         }
     }
 
-    let Some(buttons) = def(raw, "buttons") else {
-        return;
-    };
-
-    if !root {
+    if !root && raw.contains_key("buttons") {
         pred.add("buttons", ROOT_ONLY);
 
         return;
     }
+
+    let Some(buttons) = def(raw, "buttons") else {
+        return;
+    };
 
     let Value::Array(buttons) = buttons else {
         pred.add("buttons", "expected a list");

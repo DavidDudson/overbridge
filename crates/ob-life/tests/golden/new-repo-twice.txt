@@ -113,7 +113,11 @@ comments
         "hooks": [
           {
             "type": "command",
-            "command": "/opt/ob-hook guard --record",
+            "command": "/opt/ob-hook",
+            "args": [
+              "guard",
+              "--record"
+            ],
             "timeout": 30
           }
         ]
@@ -123,7 +127,12 @@ comments
         "hooks": [
           {
             "type": "command",
-            "command": "/opt/ob-hook agent-gate --wait-seconds 600",
+            "command": "/opt/ob-hook",
+            "args": [
+              "agent-gate",
+              "--wait-seconds",
+              "600"
+            ],
             "timeout": 630
           }
         ]
@@ -135,11 +144,15 @@ comments
           {
             "type": "command",
             "command": "/opt/ob-hook",
+            "args": [],
             "timeout": 60
           },
           {
             "type": "command",
-            "command": "/opt/ob-hook inbox-wait",
+            "command": "/opt/ob-hook",
+            "args": [
+              "inbox-wait"
+            ],
             "asyncRewake": true,
             "timeout": 604800
           }
@@ -152,11 +165,15 @@ comments
           {
             "type": "command",
             "command": "/opt/ob-hook",
+            "args": [],
             "timeout": 60
           },
           {
             "type": "command",
-            "command": "/opt/ob-hook inbox-wait",
+            "command": "/opt/ob-hook",
+            "args": [
+              "inbox-wait"
+            ],
             "asyncRewake": true,
             "timeout": 604800
           }
@@ -169,6 +186,7 @@ comments
           {
             "type": "command",
             "command": "/opt/ob-hook",
+            "args": [],
             "timeout": 60
           }
         ]
@@ -180,6 +198,7 @@ comments
           {
             "type": "command",
             "command": "/opt/ob-hook",
+            "args": [],
             "timeout": 60
           }
         ]
@@ -191,6 +210,7 @@ comments
           {
             "type": "command",
             "command": "/opt/ob-hook",
+            "args": [],
             "timeout": 60
           }
         ]
@@ -202,6 +222,7 @@ comments
           {
             "type": "command",
             "command": "/opt/ob-hook",
+            "args": [],
             "timeout": 60
           }
         ]
@@ -213,11 +234,15 @@ comments
           {
             "type": "command",
             "command": "/opt/ob-hook",
+            "args": [],
             "timeout": 60
           },
           {
             "type": "command",
-            "command": "/opt/ob-hook inbox-wait",
+            "command": "/opt/ob-hook",
+            "args": [
+              "inbox-wait"
+            ],
             "asyncRewake": true,
             "timeout": 604800
           }
@@ -230,6 +255,7 @@ comments
           {
             "type": "command",
             "command": "/opt/ob-hook",
+            "args": [],
             "timeout": 60
           }
         ]
@@ -241,6 +267,7 @@ comments
           {
             "type": "command",
             "command": "/opt/ob-hook",
+            "args": [],
             "timeout": 60
           }
         ]
@@ -253,11 +280,16 @@ comments
           {
             "type": "command",
             "command": "/opt/ob-hook",
+            "args": [],
             "timeout": 15
           },
           {
             "type": "command",
-            "command": "/opt/ob-hook inbox-wait --if-none",
+            "command": "/opt/ob-hook",
+            "args": [
+              "inbox-wait",
+              "--if-none"
+            ],
             "asyncRewake": true,
             "timeout": 604800
           }
@@ -271,6 +303,7 @@ comments
           {
             "type": "command",
             "command": "/opt/ob-hook",
+            "args": [],
             "timeout": 15
           }
         ]
@@ -283,6 +316,7 @@ comments
           {
             "type": "command",
             "command": "/opt/ob-hook",
+            "args": [],
             "timeout": 15
           }
         ]
@@ -294,6 +328,7 @@ comments
           {
             "type": "command",
             "command": "/opt/ob-hook",
+            "args": [],
             "timeout": 60
           }
         ]
@@ -305,6 +340,7 @@ comments
           {
             "type": "command",
             "command": "/opt/ob-hook",
+            "args": [],
             "timeout": 60
           }
         ]
@@ -316,6 +352,7 @@ comments
           {
             "type": "command",
             "command": "/opt/ob-hook",
+            "args": [],
             "timeout": 60
           }
         ]

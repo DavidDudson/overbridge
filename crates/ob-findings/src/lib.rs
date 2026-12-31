@@ -1,4 +1,4 @@
-//! The `findings_*` tools as library code (`taxonomy|dispose|add|link|ls|stats` over `<meta>/findings/<workspace>.jsonl`); no CLI subcommand, the MCP server calls [`run`].
+//! The `findings_*` tools as library code (`taxonomy|dispose|triage|add|link|ls|stats` over `<meta>/findings/<workspace>.jsonl`); no CLI subcommand, the MCP server calls [`run`].
 //!
 //! `ingest` reads a PR through `pr context`, which only the caller can run: it gets the words from [`ingest_request`] and hands the output to [`ingest_record`].
 
@@ -10,6 +10,7 @@ mod collate;
 mod dispose;
 pub mod drafts;
 mod failure;
+pub mod feedback;
 mod fields;
 pub mod held;
 mod ids;
@@ -17,6 +18,7 @@ mod ingest;
 mod js;
 mod list;
 mod number;
+pub mod proof;
 mod reasons;
 mod record;
 mod render;
@@ -24,6 +26,7 @@ mod resolve;
 mod stats;
 mod store;
 mod summary;
+mod triage;
 
 use std::path::Path;
 
@@ -36,7 +39,8 @@ use crate::store::Store;
 const USAGE: &str = "usage: overbridge findings taxonomy
        overbridge findings ingest [<repo>] [--pr <n>] [--fresh]
        overbridge findings dispose --items '<{id,outcome,reason,note}|[...]>'
-       overbridge findings add --items '<{source,reviewer,file,line,severity,summary,recommendation}|[...]>'
+       overbridge findings add --items '<{source,reviewer,file,line,severity,summary,recommendation,bug,proof}|[...]>'
+       overbridge findings triage --items '<{id,category,recommend}|[...]>'
        overbridge findings link <id> <id>... [--key <name>]
        overbridge findings ls [--days <n>] [--source <s>] [--open] [--full] [--ws <name>] [--repo <name>] [--json]
        overbridge findings stats [--days <n>] [--ws <name>] [--repo <name>] [--json]";
@@ -168,6 +172,10 @@ fn answer(sub: &str, rest: &[String], env: &Env<'_>) -> Result<Reply, Failure> {
         let list = items(words.items.as_deref(), dispose::EXAMPLE)?;
 
         dispose::dispose(&list, ws, env.now_ms, &store)?
+    } else if sub == "triage" {
+        let list = items(words.items.as_deref(), triage::EXAMPLE)?;
+
+        triage::triage(&list, ws, env.now_ms, &store)?
     } else {
         let list = items(words.items.as_deref(), add::EXAMPLE)?;
 
@@ -228,7 +236,7 @@ pub fn ingest_record(context: &Context<'_>, env: &Env<'_>) -> Reply {
     answered.map_or_else(|failure| Reply::failed(&failure), |text| Reply::line(&text))
 }
 
-/// `argv` is `["findings", <sub>, <words>...]`. Answers `taxonomy`, `dispose`, `add`, `link`, `ls` and `stats`; any other word is none.
+/// `argv` is `["findings", <sub>, <words>...]`. Answers `taxonomy`, `dispose`, `triage`, `add`, `link`, `ls` and `stats`; any other word is none.
 #[must_use]
 pub fn run(argv: &[String], env: &Env<'_>) -> Option<Reply> {
     let [command, sub, rest @ ..] = argv else {
@@ -238,7 +246,7 @@ pub fn run(argv: &[String], env: &Env<'_>) -> Option<Reply> {
     if command != "findings"
         || !matches!(
             sub.as_str(),
-            "taxonomy" | "dispose" | "add" | "link" | "ls" | "stats"
+            "taxonomy" | "dispose" | "triage" | "add" | "link" | "ls" | "stats"
         )
     {
         return None;

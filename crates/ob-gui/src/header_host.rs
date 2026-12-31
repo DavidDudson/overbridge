@@ -439,6 +439,7 @@ pub(super) fn close_menus(this: &mut Shell) {
         top.log = None;
     }
     this.needed.open = false;
+    this.milestones.open = false;
     this.more.menu.open = None;
     this.more.picker.open = None;
 }
@@ -477,6 +478,7 @@ pub(super) fn peek_indicator(
             let docked = match kind {
                 Kind::Inbox => Docked::Inbox,
                 Kind::Tasks | Kind::Criteria => Docked::Tasks,
+                Kind::Feedback => Docked::Feedback,
             };
             inbox_host::toggle_panel(this, docked, cx);
             Input::Dismiss

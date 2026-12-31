@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 
 use assert_cmd::Command;
 use pretty_assertions::assert_eq;
+use rstest::rstest;
 use serde_json::{Value, json};
 
 struct World {
@@ -224,4 +225,57 @@ fn a_payload_that_is_not_json_is_blocked() {
         .write_stdin("nope")
         .assert()
         .code(2);
+}
+
+#[rstest]
+#[case::refuse_a_lone_poll("refuse", "lone", 2, &["guard"])]
+#[case::refuse_passes_a_paired_poll("refuse", "paired", 0, &[])]
+#[case::refuse_passes_a_call_it_cannot_place("refuse", "absent", 0, &[])]
+#[case::record_only_counts_a_lone_poll("record", "lone", 0, &["would-deny"])]
+#[case::record_counts_a_call_it_cannot_place("record", "absent", 0, &["would-deny"])]
+#[case::off("off", "lone", 0, &[])]
+fn a_lone_poll_follows_the_root_setting(
+    #[case] mode: &str,
+    #[case] id: &str,
+    #[case] code: i32,
+    #[case] denials: &[&str],
+) {
+    let ws = World::new().unwrap();
+    let transcript = ws.root.join("ws1/session.jsonl");
+    let call = |message: &str, id: &str, name: &str| {
+        json!({ "message": { "id": message, "content": [{ "type": "tool_use", "id": id, "name": name }] } })
+            .to_string()
+    };
+
+    fs::write(
+        ws.root.join("config.yml"),
+        format!("version: 1\nguard:\n  lone-poll: \"{mode}\"\n"),
+    )
+    .unwrap();
+    fs::write(
+        &transcript,
+        [
+            call("m1", "lone", "Poll"),
+            call("m2", "r", "REPL"),
+            call("m2", "paired", "Poll"),
+        ]
+        .join("\n"),
+    )
+    .unwrap();
+
+    ws.call(
+        &["--record"],
+        &json!({ "hook_event_name": "PreToolUse", "tool_name": "Poll", "tool_use_id": id, "tool_input": {}, "cwd": ws.root.join("ws1/app"), "transcript_path": transcript }),
+        &[],
+    )
+    .code(code);
+
+    let sources: Vec<String> = ws
+        .lines("history/ws1.jsonl")
+        .iter()
+        .filter(|record| record["kind"] == "denial")
+        .filter_map(|record| record["source"].as_str().map(str::to_owned))
+        .collect();
+
+    assert_eq!(sources, denials);
 }

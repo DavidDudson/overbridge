@@ -40,6 +40,7 @@ use crate::failure::Failure;
 use crate::layout::own_command;
 use crate::light_read;
 use crate::order::pid_alive;
+use crate::relaunch::agent_running;
 use crate::rm_unsaved::work_list;
 use crate::start::{read_pressure, repo_config};
 use crate::start_many::cap_for;
@@ -203,6 +204,9 @@ fn gather(ctx: &Ctx<'_>, armada: &Armada) -> Result<landing::Checked, Failure> {
 
                 found.extend(fact.map(|fact| (item.key(), fact)));
                 found.push((item.key(), Fact::Shelved(shelve::shelved(record))));
+                if !iceboxed && item.shelf == Some(Shelf::Frozen) && agent_running(ctx, ws) {
+                    found.push((item.key(), Fact::Awake));
+                }
             }
         }
     }
@@ -252,7 +256,7 @@ fn tell(ctx: &Ctx<'_>, ws: &str, (id, body): (&str, &str)) -> Result<(), Failure
         priority: 5,
         summary: "your armada moved",
         body,
-        sender: ob_fs::inbox::Sender::Orchestrator,
+        sender: ob_inbox::Sender::Orchestrator.key(),
     };
 
     let told = holds(&ctx.env.meta(), ws, id);
@@ -840,7 +844,7 @@ fn tell_closed(ctx: &Ctx<'_>, armada: &Armada) -> Result<(), Failure> {
         priority: 5,
         summary: "an armada closed",
         body: &body,
-        sender: ob_fs::inbox::Sender::Orchestrator,
+        sender: ob_inbox::Sender::Orchestrator.key(),
     };
 
     if !push_once(&ctx.env.meta(), ORCHESTRATOR, &once, &SystemPace) {
@@ -968,7 +972,7 @@ fn tell_stuck(ctx: &Ctx<'_>, name: &str) -> Result<Vec<String>, Failure> {
                 priority: 1,
                 summary: "an armada item is stuck",
                 body: &one.body,
-                sender: ob_fs::inbox::Sender::Orchestrator,
+                sender: ob_inbox::Sender::Orchestrator.key(),
             };
 
             !push_once(&ctx.env.meta(), ORCHESTRATOR, &once, &SystemPace)

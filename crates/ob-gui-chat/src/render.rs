@@ -128,6 +128,9 @@ mod tests {
             input: "ls\n-la".to_owned(),
             output: output.map(str::to_owned),
             failed,
+            script: None,
+            changed: None,
+            millis: None,
             children,
         })
     }

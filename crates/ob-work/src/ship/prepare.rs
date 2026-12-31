@@ -4,7 +4,7 @@
 
 use std::cell::RefCell;
 
-use ob_config::{Approvals, PrOpen};
+use ob_config::{Approvals, CommitStyle, PrOpen};
 use serde_json::{Map, Value, json};
 
 /// What one `git` or `gh` call said.
@@ -69,6 +69,7 @@ pub(super) struct Plain {
     pub review_ship_pr: bool,
     pub approvals: Approvals,
     pub close_fully: Option<bool>,
+    pub commit_style: CommitStyle,
     pub pr_open: PrOpen,
     pub watch: bool,
 }
@@ -178,6 +179,31 @@ fn stack_base(branch: &str, stack: Option<&[String]>) -> Option<String> {
     layers.get(at.saturating_sub(1)).cloned()
 }
 
+/// What the settings say the agent does; a commit setting left at its default is left out.
+fn setting_fields(
+    plain: &Plain,
+    close_fully: Value,
+    watch: bool,
+) -> impl Iterator<Item = (String, Value)> {
+    let style = &plain.commit_style;
+
+    [
+        Some(("reviewShipPr", json!(plain.review_ship_pr))),
+        Some(("approvals", plain.approvals.to_json())),
+        Some(("closeFully", close_fully)),
+        style
+            .subject
+            .as_ref()
+            .map(|subject| ("commitSubject", json!(subject))),
+        (!style.attribution).then(|| ("attribution", json!(false))),
+        Some(("prOpen", json!(plain.pr_open.name()))),
+        Some(("watch", json!(watch))),
+    ]
+    .into_iter()
+    .flatten()
+    .map(|(key, value)| (key.to_owned(), value))
+}
+
 /// The document, its keys in the order the goldens hold.
 pub(super) fn prepare(run: &dyn Run, lookup: &dyn Lookup, plain: &Plain) -> Value {
     let errors: RefCell<Vec<String>> = RefCell::new(Vec::new());
@@ -268,14 +294,11 @@ pub(super) fn prepare(run: &dyn Run, lookup: &dyn Lookup, plain: &Plain) -> Valu
     out.insert("ahead".to_owned(), Value::Array(ahead));
     out.insert("dirty".to_owned(), json!(dirty));
     out.insert("pr".to_owned(), pr);
-    out.insert("reviewShipPr".to_owned(), json!(plain.review_ship_pr));
-    out.insert("approvals".to_owned(), plain.approvals.to_json());
-    out.insert(
-        "closeFully".to_owned(),
+    out.extend(setting_fields(
+        plain,
         close_fully_value(plain.close_fully, permission_read, &permission),
-    );
-    out.insert("prOpen".to_owned(), json!(plain.pr_open.name()));
-    out.insert("watch".to_owned(), json!(watch));
+        watch,
+    ));
     out.insert("errors".to_owned(), json!(errors.into_inner()));
 
     if let Some(parent) = claimed_base {

@@ -102,6 +102,7 @@ fn views(ws: Option<&str>) -> Vec<ViewKey> {
             vec![
                 ViewKey::Sidebar,
                 ViewKey::Armadas,
+                ViewKey::Milestones,
                 ViewKey::Components,
                 ViewKey::Apps,
                 ViewKey::Procs,
@@ -118,6 +119,7 @@ fn views(ws: Option<&str>) -> Vec<ViewKey> {
                 ViewKey::Top(ws.to_owned()),
                 ViewKey::Turns(ws.to_owned()),
                 ViewKey::Apps,
+                ViewKey::Milestones,
                 ViewKey::Agent(ws.to_owned()),
                 ViewKey::DiffPanel(ws.to_owned()),
                 ViewKey::WsChecks(ws.to_owned()),
@@ -133,7 +135,11 @@ fn startup(ws: Option<&str>) -> Vec<ViewKey> {
     keys.push(ViewKey::Bindings);
     match ws {
         // a docked panel may be up from the saved layout
-        Some(ws) => keys.extend([ViewKey::Tasks(ws.to_owned()), ViewKey::Inbox(ws.to_owned())]),
+        Some(ws) => keys.extend([
+            ViewKey::Tasks(ws.to_owned()),
+            ViewKey::Inbox(ws.to_owned()),
+            ViewKey::Feedback(ws.to_owned()),
+        ]),
         None => keys.extend([ViewKey::Checks, ViewKey::Worklist]),
     }
 
@@ -275,6 +281,7 @@ impl Worker {
                     && self.stale(ViewKey::Artifacts(None))
                     && self.stale(ViewKey::Automation(String::new()))
                     && self.stale(ViewKey::Releases)
+                    && self.stale(ViewKey::Settings)
                     && self.stale(ViewKey::Departures)
                     && self.read_all()
                     && self.checks_stale(true)
@@ -298,6 +305,7 @@ impl Worker {
                             | ViewKey::Repos
                             | ViewKey::Automation(_)
                             | ViewKey::Releases
+                            | ViewKey::Settings
                             | ViewKey::FinishedSummary(_)
                             | ViewKey::ArmadaSummary(_)
                             | ViewKey::Artifacts(_)
@@ -690,6 +698,7 @@ mod tests {
             || path == "/view/thread"
             || path == "/v1/hello"
             || path == "/view/requests"
+            || path == "/view/milestones"
             || path == "/view/proposals"
             || path == "/view/agent/@root"
             || path.starts_with("/view/prs")
@@ -740,6 +749,7 @@ mod tests {
                 Event::Read(
                     ViewKey::Apps
                     | ViewKey::Armadas
+                    | ViewKey::Milestones
                     | ViewKey::Bindings
                     | ViewKey::Components
                     | ViewKey::Procs

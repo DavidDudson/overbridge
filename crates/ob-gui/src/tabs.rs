@@ -8,8 +8,8 @@ use std::collections::HashMap;
 use ob_gui_api::{Command, Key, KeyOutcome, Pane as _, Target};
 use ob_gui_views::{
     ActionCall, ArmadaPane, ArmadaPanels, AuditPane, ChangelogPane, ChecksPane, Fetch as _,
-    FetchError, FinishedPane, Goto, HeldPane, PerfPane, PrKind, PrsPane, ReviewTarget, ViewKey,
-    ViewLine, WorklistPane,
+    FetchError, FinishedPane, Goto, HeldPane, PerfPane, PrKind, PrsPane, ReviewTarget,
+    SettingsPane, ViewKey, ViewLine, WorklistPane,
 };
 
 use crate::daemon::Daemon;
@@ -39,11 +39,13 @@ pub(crate) enum Tab {
     Armada,
     /// What changed, for the user and technically.
     Changelog,
+    /// `config.yml` and the settings the app sets.
+    Settings,
     Orchestrator,
 }
 
 impl Tab {
-    pub(crate) const ALL: [Self; 12] = [
+    pub(crate) const ALL: [Self; 13] = [
         Self::Work,
         Self::Prs,
         Self::Requests,
@@ -55,6 +57,7 @@ impl Tab {
         Self::Audit,
         Self::Armada,
         Self::Changelog,
+        Self::Settings,
         Self::Orchestrator,
     ];
 
@@ -72,6 +75,7 @@ impl Tab {
             Self::Audit => "@audit",
             Self::Armada => "@armada",
             Self::Changelog => "@changelog",
+            Self::Settings => "@settings",
             Self::Orchestrator => ORCHESTRATOR,
         }
     }
@@ -89,6 +93,7 @@ impl Tab {
             Self::Audit => "Audit",
             Self::Armada => "Armada",
             Self::Changelog => "Changelog",
+            Self::Settings => "Settings",
             Self::Orchestrator => "Orchestrator",
         }
     }
@@ -111,6 +116,7 @@ impl Tab {
             ],
             Self::Repos => vec![ViewKey::Repos],
             Self::Changelog => vec![ViewKey::Releases],
+            Self::Settings => vec![ViewKey::Settings, ViewKey::Repos],
             Self::Running => vec![ViewKey::Apps, ViewKey::AppsUsage],
             Self::Perf | Self::Orchestrator | Self::Checks => Vec::new(),
         }
@@ -168,6 +174,7 @@ pub(crate) struct Tabs {
     audit: AuditPane,
     armada: ArmadaPane,
     changelog: ChangelogPane,
+    settings: SettingsPane,
     pub(crate) gates: ReadGates,
 }
 
@@ -232,6 +239,14 @@ impl Tabs {
 
     pub(crate) const fn changelog_shown(&self) -> &ChangelogPane {
         &self.changelog
+    }
+
+    pub(crate) const fn settings_pane(&mut self) -> &mut SettingsPane {
+        &mut self.settings
+    }
+
+    pub(crate) const fn settings_shown(&self) -> &SettingsPane {
+        &self.settings
     }
 
     pub(crate) const fn prompting(&self, tab: Tab) -> bool {
@@ -315,9 +330,11 @@ impl Tabs {
             ViewKey::Finished | ViewKey::FinishedSummary(_) => open == Some(Tab::Finished),
             ViewKey::Automation(_) => open == Some(Tab::Audit),
             ViewKey::Releases => open == Some(Tab::Changelog),
+            ViewKey::Settings => open == Some(Tab::Settings),
             ViewKey::ArmadaSummary(_) => open == Some(Tab::Armada),
             ViewKey::AppsUsage => open == Some(Tab::Running),
-            ViewKey::Repos | ViewKey::Checkout(_) => open == Some(Tab::Repos),
+            ViewKey::Repos => matches!(open, Some(Tab::Repos | Tab::Settings)),
+            ViewKey::Checkout(_) => open == Some(Tab::Repos),
             ViewKey::Perf(window) => open == Some(Tab::Perf) && *window == self.perf.window(),
             ViewKey::CheckViews(_) => match open {
                 Some(Tab::Checks) => *key == self.checks.view_key(),
@@ -327,6 +344,7 @@ impl Tabs {
             ViewKey::Sidebar
             | ViewKey::Departures
             | ViewKey::Armadas
+            | ViewKey::Milestones
             | ViewKey::Apps
             | ViewKey::Components
             | ViewKey::Agent(_)
@@ -348,7 +366,9 @@ impl Tabs {
             | ViewKey::Artifact(..)
             | ViewKey::Thread => true,
             // the open popover asks for these itself
-            ViewKey::Tasks(_) | ViewKey::Inbox(_) | ViewKey::WsChecks(_) => false,
+            ViewKey::Tasks(_) | ViewKey::Inbox(_) | ViewKey::Feedback(_) | ViewKey::WsChecks(_) => {
+                false
+            }
         }
     }
 
@@ -359,6 +379,7 @@ impl Tabs {
             Tab::Finished => self.finished.view_keys(),
             Tab::Audit => self.audit.view_keys(),
             Tab::Changelog => self.changelog.view_keys(),
+            Tab::Settings => self.settings.view_keys(),
             Tab::Work => vec![self.work.view_key(), ViewKey::Bindings],
             Tab::Armada => tab
                 .views()
@@ -425,7 +446,9 @@ impl Tabs {
             ViewKey::ArmadaSummary(_) => self.armada.refresh_summary(&fetch, key),
             ViewKey::Sidebar => self.armada.refresh_source(&fetch, key),
             ViewKey::Releases => self.changelog.refresh(&fetch, key),
-            ViewKey::Repos
+            ViewKey::Settings => self.settings.refresh(&fetch),
+            ViewKey::Repos => self.settings.refresh_repos(&fetch),
+            ViewKey::Milestones
             | ViewKey::Departures
             | ViewKey::Checkout(_)
             | ViewKey::Apps
@@ -441,6 +464,7 @@ impl Tabs {
             | ViewKey::DiffPanel(_)
             | ViewKey::Tasks(_)
             | ViewKey::Inbox(_)
+            | ViewKey::Feedback(_)
             | ViewKey::WsChecks(_)
             | ViewKey::Artifacts(_)
             | ViewKey::Artifact(..)
@@ -461,6 +485,9 @@ impl Tabs {
         }
         if let Some(call) = self.armada.take_call() {
             return Some((Tab::Armada, call));
+        }
+        if let Some(call) = self.settings.take_call() {
+            return Some((Tab::Settings, call));
         }
         self.held
             .take_call()
@@ -525,6 +552,7 @@ impl Tabs {
             Tab::Perf => self.perf.checks_mut().posted(result.map(drop)),
             Tab::Checks => self.checks.posted(result.map(drop)),
             Tab::Armada => self.armada.posted(result.map(drop)),
+            Tab::Settings => self.settings.posted(result.map(drop)),
             Tab::Work
             | Tab::Requests
             | Tab::Running
@@ -553,9 +581,12 @@ impl Tabs {
             Tab::Finished => self.finished.key(key),
             Tab::Armada => self.armada.key(key),
             Tab::Changelog => self.changelog.key(key),
-            Tab::Requests | Tab::Running | Tab::Repos | Tab::Audit | Tab::Orchestrator => {
-                KeyOutcome::Ignored
-            }
+            Tab::Requests
+            | Tab::Running
+            | Tab::Repos
+            | Tab::Audit
+            | Tab::Settings
+            | Tab::Orchestrator => KeyOutcome::Ignored,
         }
     }
 
@@ -572,6 +603,7 @@ impl Tabs {
             | Tab::Audit
             | Tab::Armada
             | Tab::Changelog
+            | Tab::Settings
             | Tab::Orchestrator => Vec::new(),
         }
     }
@@ -610,6 +642,7 @@ mod tests {
                 "Tab: @audit Audit",
                 "Tab: @armada Armada",
                 "Tab: @changelog Changelog",
+                "Tab: @settings Settings",
                 "Tab: @root Orchestrator",
             ]
         );

@@ -9,6 +9,7 @@ mod cast;
 mod claude;
 pub mod closeness;
 mod error;
+mod gitdir;
 pub mod gui_focus;
 mod hex;
 pub mod inbox;
@@ -34,8 +35,9 @@ pub use cast::{
     f64_from_i64, f64_from_u64, f64_from_usize, i64_from_f64, u32_from_f64, u64_from_f64,
     usize_from_f64,
 };
-pub use claude::claude_project_folder;
+pub use claude::{claude_project_folder, own_claude_projects};
 pub use error::{FsError, LockError};
+pub use gitdir::{bare_head_branch, git_index_path};
 pub use hex::hex;
 pub use jsonl::{append, read};
 pub use lock::{LockPolicy, Pace, StateLock, SystemPace, set_stale_aside};

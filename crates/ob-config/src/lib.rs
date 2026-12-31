@@ -10,10 +10,12 @@ mod app_settings;
 mod approvals;
 mod bindings;
 mod close_fully;
+mod commit_style;
 mod dead;
 mod error;
 mod gates;
 mod item;
+mod jira_cli;
 mod js;
 mod layering;
 mod local_review;
@@ -31,20 +33,23 @@ mod schema;
 mod sections;
 mod sections_docs;
 mod set;
+mod settings;
 mod validate;
 mod window_keys;
 
 pub use app_settings::{
-    APP_SETTINGS_FILE, Change, Origin, Setting, app_settings_file, read_app_settings,
-    read_root_text, save_setting, setting_origin,
+    APP_SETTINGS_FILE, Change, Origin, Setting, app_settings_file, check_settings,
+    read_app_settings, read_root_text, save_setting, save_settings, setting_origin,
 };
 pub use approvals::{APPROVAL_KINDS, Approvals};
 pub use bindings::{binding_conflicts, key_owner, new_conflicts};
 pub use close_fully::{CloseFully, CloseSource, close_fully, explicit_close_fully};
+pub use commit_style::CommitStyle;
 pub use dead::dead_keys;
 pub use error::ConfigError;
 pub use gates::{gate_flags, gate_lookup, registry};
 pub use item::{Tracker, is_owner_repo, item_id_of, template_fits, tracker};
+pub use jira_cli::{JiraAccount, jira_account};
 pub use js::Json;
 pub use layering::{get_config_value, overlay, resolve_config};
 pub use local_review::{local_review, needs_local_review, repo_roles_path, wants_repo_role};
@@ -59,6 +64,9 @@ pub use sections::{
 };
 pub use sections_docs::{example_yaml, reference_markdown};
 pub use set::{SetError, parse_config_value, render_value, set_yaml_value};
+pub use settings::{
+    RepoOverrides, SettingChange, SettingEntry, SettingSource, SettingsReport, read_settings,
+};
 pub use window_keys::is_window_chord;
 
 use std::path::Path;
@@ -96,6 +104,26 @@ pub fn load_root_layers(path: &Path) -> Result<RootLayers, ConfigError> {
         .transpose()?;
 
     root_layers_beside_app(raw.as_ref(), path)
+}
+
+/// The root `config.yml` as written, over the app file beside it. A crate section is read from this:
+/// [`RootLayers::to_json`] holds none.
+///
+/// # Errors
+/// A config that cannot be read or parsed.
+pub fn load_root_raw(path: &Path) -> Result<Json, ConfigError> {
+    let text = match read_root_text(path) {
+        Ok(text) => text,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Json::Null),
+        Err(error) => {
+            return Err(ConfigError::Rejected(format!(
+                "{}: {error}",
+                path.display()
+            )));
+        }
+    };
+
+    parse_yaml(&text, &path.display().to_string())
 }
 
 /// The root layers of `config.yml` at `path`, parsed as `raw`, with the app file beside it under them.

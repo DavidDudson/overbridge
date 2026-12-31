@@ -292,6 +292,12 @@
             "null"
           ]
         },
+        "gpuMs": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
         "group": {
           "type": [
             "string",
@@ -1964,6 +1970,76 @@
       ],
       "type": "object"
     },
+    "SpawnCount": {
+      "additionalProperties": true,
+      "description": "One program's starts in a spawns record. Never an argument: `word` is a known subcommand or absent.",
+      "properties": {
+        "bucket": {
+          "description": "`overbridge`, `check`, `agent` or `other`.",
+          "type": "string"
+        },
+        "caller": {
+          "type": "string"
+        },
+        "count": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "program": {
+          "type": "string"
+        },
+        "word": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "program",
+        "caller",
+        "bucket",
+        "count"
+      ],
+      "type": "object"
+    },
+    "SpawnsRecord": {
+      "additionalProperties": true,
+      "description": "The processes started since the writer's last record.",
+      "properties": {
+        "at": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "lost": {
+          "description": "Times the kernel dropped events.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "rows": {
+          "items": {
+            "$ref": "#/$defs/SpawnCount"
+          },
+          "type": "array"
+        },
+        "source": {
+          "description": "`kernel` for every process on the machine, `sites` for only some of overbridge's own spawns.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "at",
+        "source",
+        "rows"
+      ],
+      "type": "object"
+    },
     "StageRecord": {
       "additionalProperties": true,
       "description": "The workspace's progress bar moved to another stage.",
@@ -2822,6 +2898,23 @@
           "properties": {
             "kind": {
               "const": "limit-sample"
+            }
+          },
+          "required": [
+            "kind"
+          ]
+        }
+      ]
+    },
+    {
+      "allOf": [
+        {
+          "$ref": "#/$defs/SpawnsRecord"
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "spawns"
             }
           },
           "required": [

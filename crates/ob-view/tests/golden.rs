@@ -41,6 +41,90 @@ fn build<In: DeserializeOwned, Out: Serialize>(
     serde_json::to_value(make(typed)).map_err(|err| format!("{name}: {err}"))
 }
 
+fn built(input: &Value, file: &str) -> Result<Value, String> {
+    match file.split('.').next().unwrap_or_default() {
+        "gui-sidebar" => build(input, file, |index: sidebar::Input| -> Sidebar {
+            sidebar(&index)
+        }),
+        "gui-agent" => build(input, file, |index: AgentInput| -> Agent { agent(index) }),
+        "gui-top" => build(input, file, |index: top::Input| -> Top { top(index) }),
+        "gui-worklist" => build(input, file, |index: worklist::Input| -> Worklist {
+            worklist(index)
+        }),
+        "gui-prs" => build(input, file, |index: prs::Input| -> Prs { prs(index) }),
+        "gui-turns" => build(input, file, |index: turns::Input| -> Turns { turns(index) }),
+        "gui-requests" => build(input, file, |index: requests::Input| -> Requests {
+            requests(index)
+        }),
+        "gui-armadas" => build(input, file, |index: armadas::Input| -> Armadas {
+            armadas(index)
+        }),
+        "gui-armada-summary" => build(input, file, |index: ob_view::armada_summary::Input| {
+            ob_view::armada_summary::summary(&index)
+        }),
+        "gui-repos" => build(input, file, |index: ob_view::repos::Input| {
+            ob_view::repos::repos(index)
+        }),
+        "gui-artifacts" => build(input, file, |index: artifacts::Input| -> Artifacts {
+            artifacts(index)
+        }),
+        "gui-proposals" => build(input, file, |index: proposals::Input| -> Proposals {
+            proposals(index)
+        }),
+        "gui-components" => build(input, file, |index: Components| -> Components {
+            components(index.server, index.mcp, index.holders)
+        }),
+        "gui-checkout" => build(input, file, |index: checkout::Input| -> RepoCheckout {
+            checkout::checkout(index)
+        }),
+        "gui-apps" => build(input, file, |index: apps::Input| -> Apps { apps(index) }),
+        "gui-apps-usage" => build(input, file, |index: apps_usage::Input| -> AppsUsage {
+            apps_usage(index)
+        }),
+        "gui-tasks" => build(input, file, |index: tasks::Input| -> TaskStatus {
+            tasks(&index)
+        }),
+        "gui-automation" => build(input, file, |index: ob_view::automation::Input| {
+            ob_view::automation::automation(index)
+        }),
+        "gui-departures" => build(input, file, |index: ob_view::departures::Input| {
+            ob_view::departures::departures(&index)
+        }),
+        "gui-releases" => build(input, file, |index: ob_view::releases::Input| {
+            ob_view::releases::releases(index)
+        }),
+        "gui-settings" => build(input, file, |index: ob_view::settings_view::Input| {
+            ob_view::settings_view::settings(index)
+        }),
+        "gui-finished" => build(input, file, |index: finished::ListInput| {
+            finished::list(&index)
+        }),
+        "gui-finished-summary" => build(input, file, |index: finished::Input| {
+            finished::summary(&index)
+        }),
+        "gui-milestones" => build(input, file, ob_view::milestones::milestones),
+        "gui-inbox" => build(input, file, |index: inbox::Input| -> Inbox {
+            inbox(&index)
+        }),
+        "gui-feedback" => build(input, file, |index: ob_view::feedback::Input| {
+            ob_view::feedback::feedback(index)
+        }),
+        "gui-held" => build(input, file, |index: held::Input| -> HeldReview {
+            held(index)
+        }),
+        "gui-review" => build(input, file, |index: review::Input| -> Review {
+            review(index)
+        }),
+        "gui-perf" => build(input, file, |index: perf_views::Input| -> Perf {
+            perf_views::perf(index)
+        }),
+        "gui-procs" => build(input, file, |index: perf_views::ProcsInput| -> Procs {
+            perf_views::procs(index)
+        }),
+        other => Err(format!("{file}: no builder for {other}")),
+    }
+}
+
 #[test]
 fn every_input_builds_the_model_the_typescript_builder_made() -> Result<(), String> {
     let mut names: Vec<String> = std::fs::read_dir(fixture("gui-input"))
@@ -59,84 +143,7 @@ fn every_input_builds_the_model_the_typescript_builder_made() -> Result<(), Stri
     for file in names {
         let input = read_json(&fixture("gui-input").join(&file))?;
         let want = read_json(&fixture("gui").join(&file))?;
-        let got = match file.split('.').next().unwrap_or_default() {
-            "gui-sidebar" => build(&input, &file, |index: sidebar::Input| -> Sidebar {
-                sidebar(&index)
-            }),
-            "gui-agent" => build(&input, &file, |index: AgentInput| -> Agent { agent(index) }),
-            "gui-top" => build(&input, &file, |index: top::Input| -> Top { top(index) }),
-            "gui-worklist" => build(&input, &file, |index: worklist::Input| -> Worklist {
-                worklist(index)
-            }),
-            "gui-prs" => build(&input, &file, |index: prs::Input| -> Prs { prs(index) }),
-            "gui-turns" => build(&input, &file, |index: turns::Input| -> Turns {
-                turns(index)
-            }),
-            "gui-requests" => build(&input, &file, |index: requests::Input| -> Requests {
-                requests(index)
-            }),
-            "gui-armadas" => build(&input, &file, |index: armadas::Input| -> Armadas {
-                armadas(index)
-            }),
-            "gui-armada-summary" => {
-                build(&input, &file, |index: ob_view::armada_summary::Input| {
-                    ob_view::armada_summary::summary(&index)
-                })
-            }
-            "gui-repos" => build(&input, &file, |index: ob_view::repos::Input| {
-                ob_view::repos::repos(index)
-            }),
-            "gui-artifacts" => build(&input, &file, |index: artifacts::Input| -> Artifacts {
-                artifacts(index)
-            }),
-            "gui-proposals" => build(&input, &file, |index: proposals::Input| -> Proposals {
-                proposals(index)
-            }),
-            "gui-components" => build(&input, &file, |index: Components| -> Components {
-                components(index.server, index.mcp, index.holders)
-            }),
-            "gui-checkout" => build(&input, &file, |index: checkout::Input| -> RepoCheckout {
-                checkout::checkout(index)
-            }),
-            "gui-apps" => build(&input, &file, |index: apps::Input| -> Apps { apps(index) }),
-            "gui-apps-usage" => build(&input, &file, |index: apps_usage::Input| -> AppsUsage {
-                apps_usage(index)
-            }),
-            "gui-tasks" => build(&input, &file, |index: tasks::Input| -> TaskStatus {
-                tasks(&index)
-            }),
-            "gui-automation" => build(&input, &file, |index: ob_view::automation::Input| {
-                ob_view::automation::automation(index)
-            }),
-            "gui-departures" => build(&input, &file, |index: ob_view::departures::Input| {
-                ob_view::departures::departures(&index)
-            }),
-            "gui-releases" => build(&input, &file, |index: ob_view::releases::Input| {
-                ob_view::releases::releases(index)
-            }),
-            "gui-finished" => build(&input, &file, |index: finished::ListInput| {
-                finished::list(&index)
-            }),
-            "gui-finished-summary" => build(&input, &file, |index: finished::Input| {
-                finished::summary(&index)
-            }),
-            "gui-inbox" => build(&input, &file, |index: inbox::Input| -> Inbox {
-                inbox(&index)
-            }),
-            "gui-held" => build(&input, &file, |index: held::Input| -> HeldReview {
-                held(index)
-            }),
-            "gui-review" => build(&input, &file, |index: review::Input| -> Review {
-                review(index)
-            }),
-            "gui-perf" => build(&input, &file, |index: perf_views::Input| -> Perf {
-                perf_views::perf(index)
-            }),
-            "gui-procs" => build(&input, &file, |index: perf_views::ProcsInput| -> Procs {
-                perf_views::procs(index)
-            }),
-            other => Err(format!("{file}: no builder for {other}")),
-        }?;
+        let got = built(&input, &file)?;
         assert_eq!(got, want, "{file}");
     }
     Ok(())

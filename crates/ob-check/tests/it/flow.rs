@@ -700,3 +700,27 @@ fn a_scoped_check_records_its_peak_memory_and_cpu_time() {
     );
     assert!(record["cpuMs"].is_u64(), "{record}");
 }
+
+#[test]
+fn a_ticket_carries_the_kind_the_repo_names() {
+    let file = Fixture::new("check-kinds:\n  find: visual\n");
+    let queue = file.meta().join("check-queue");
+    let seen = file.root().join("seen.json");
+
+    let res = file.check(&[
+        "--",
+        "find",
+        &queue.to_string_lossy(),
+        "-name",
+        "*.json",
+        "-exec",
+        "cp",
+        "{}",
+        &seen.to_string_lossy(),
+        ";",
+    ]);
+
+    let ticket: Value = serde_json::from_str(&std::fs::read_to_string(&seen).unwrap()).unwrap();
+    assert_eq!(res.exit, Exit::Code(0));
+    assert_eq!(ticket["kind"], "visual");
+}

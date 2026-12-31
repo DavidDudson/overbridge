@@ -10,10 +10,11 @@ paths:
 ---
 
 - Keep `ob-history` free of `ob-config`. `ob-history-native` (layer 2) reads config, state and the local UTC offset and calls `ob-history`; `ob` and `ob mcp` ask obd first (`ob/src/history_serve.rs`) and fall back to `serve_cli`.
-- Deny `as_conversions` and `wildcard_enum_match_arm` in `ob-history`. Cast through the checked helpers in `num.rs`. Print numbers the way JavaScript does.
+- Cast through the checked helpers in `num.rs`, never `as`. Print numbers the way JavaScript does.
 - Keep output byte-identical to the goldens in `crates/ob-history/tests/golden` (`views`, `edge`, `rec`, `idle`, `perf`, `claimed`, `export`). Change a golden only with a deliberate output change, by hand or re-recorded from `ob history`; never edit output to fit a golden.
 - Add a view as a module beside `hooks.rs`, a `views.rs` arm and a golden case. A view that `run` does not fold returns `Ran::NotPorted` (exit 3).
 - End a workspace's open stage span at its `removed` record, or at its last record when `state.json` does not list it.
+- Price a CI job only through `ci_prices.rs`: an unpriced runner is `None`, never 0.
 - Keep the capacity rule pure in `capacity.rs` and the active count in `ob-fs/src/capacity.rs`. `<meta>/capacity.json` is derived from the history and safe to delete.
 - Fold the perf views from per-source parts (`parts.rs`), with a stored log or the files alike. A part must answer for any later `now` without its lines, keeping whole records only for the longest bounded window and compact projections for all time. Hold a `Record` under 256 bytes (box a large variant, put a rare hook field in `Rare`) and share the strings held records repeat; `examples/perf_mem_bench.rs` in `obd` measures what a rebuild keeps. Bake only prices into a part and drop the parts when they change. Parse at most `WIDTH` sources at once.
 - Keep `Logs::stamp` changing on every append and prune, and answer none when the source cannot tell without reading; hold no part without a stamp. Keep `tests/perf_parts.rs` green.
@@ -46,3 +47,4 @@ paths:
 - A sample covers at most `GAP_INTERVALS` intervals; never fill a gap.
 - A new field on `WindowView` or the export needs `docs/stats-export.md` and its sample updated in the same PR. `WindowView.limits` is required in the perf views.
 - The usage interval is the root-only `perf.usage-interval-seconds`.
+- Keep process spawns in the usage store (`@spawns`, `ob-machine` `spawns_record.rs`): program, known subcommand word, caller and bucket, never an argument, path or environment value. A word is kept only when `ob_meter::spawns` lists it. Count a new spawn site with `ob_meter::count_spawn`.

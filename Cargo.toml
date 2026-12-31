@@ -43,6 +43,12 @@ tikv-jemallocator = { version = "0.8", default-features = false, features = [
 ] }
 # HTTP client for GitHub: rustls only (deny.toml bans native TLS), HTTP/2 so one connection serves a burst.
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "http2", "json"] }
+# TLS for the https ready check, on a std socket with no runtime; already in the graph through reqwest.
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+# The system trust store for that check, so a locally installed development CA counts.
+rustls-native-certs = { version = "0.8", default-features = false }
+# Signs the throwaway certificate of the TLS test; already in the graph through rustls.
+ring = { version = "0.17", default-features = false, features = ["alloc"] }
 # HTTP/1.1 over the daemon's unix socket.
 hyper = { version = "1.13", default-features = false, features = ["http1", "server", "client"] }
 hyper-util = { version = "0.1", default-features = false, features = ["tokio"] }

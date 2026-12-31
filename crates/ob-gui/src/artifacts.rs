@@ -114,6 +114,7 @@ impl Model {
             }
             ViewKey::Sidebar
             | ViewKey::Armadas
+            | ViewKey::Milestones
             | ViewKey::Apps
             | ViewKey::AppsUsage
             | ViewKey::Components
@@ -142,10 +143,12 @@ impl Model {
             | ViewKey::ArmadaSummary(_)
             | ViewKey::Tasks(_)
             | ViewKey::Inbox(_)
+            | ViewKey::Feedback(_)
             | ViewKey::WsChecks(_)
             | ViewKey::Checkout(_)
             | ViewKey::Artifacts(_)
             | ViewKey::Releases
+            | ViewKey::Settings
             | ViewKey::Repos
             | ViewKey::Departures => false,
         }

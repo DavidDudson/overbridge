@@ -3,20 +3,17 @@
 use crate::armada_screen::{self, ArmadaInput, Hands};
 use crate::armadas::{self, Ending};
 use crate::daemon::Daemon;
-use crate::overlays::context_menu::ContextMenu;
 use crate::overlays::dialog::Dialog;
 use crate::screens::Screen;
 use crate::tabs::Tab;
 use crate::work_graph::{GraphInput, OnInput};
-use crate::workspace_list;
-use gpui::{AnyElement, Context, IntoElement as _, SharedString, Window};
+use gpui::{AnyElement, Context, Window};
 use ob_gui_views::{ArmadaPanels, Goto, armada_rm_call};
 use std::rc::Rc;
 
-use super::{Reply, Shell, armada_hands, header_row};
+use super::{Reply, Shell, header_row};
 use ob_gui_api::ArmadaHead;
 use ob_gui_api::control_ids::{ARMADA_DISBAND, ARMADA_REMOVE};
-use ob_gui_api::metrics::size;
 
 pub(super) fn area(this: &Shell, cx: &Context<'_, Shell>) -> AnyElement {
     let shell = cx.entity().downgrade();
@@ -27,21 +24,8 @@ pub(super) fn area(this: &Shell, cx: &Context<'_, Shell>) -> AnyElement {
     });
     let down = this.daemon.as_ref().is_none_or(Daemon::is_down);
 
-    let inset = f32::from(size::STEP_NAME);
-    let draw = |header| header_row::draw(this, "armada", header, inset, cx);
+    let draw = |header| header_row::draw(this, "armada", header, 0.0, cx);
     let input = graph_sender(cx);
-
-    let hands = armada_hands(cx, this.link.state());
-    let menu = |name: &str, line: AnyElement| match head_of(this, name) {
-        Some(head) => ContextMenu::new(
-            SharedString::from(format!("armada-list-menu-{name}")),
-            line,
-            workspace_list::armada_menu(head, &hands),
-            &this.theme,
-        )
-        .into_any_element(),
-        None => line,
-    };
 
     armada_screen::screen(
         this.tabs.armada_shown(),
@@ -51,9 +35,18 @@ pub(super) fn area(this: &Shell, cx: &Context<'_, Shell>) -> AnyElement {
             input: &input,
             on: &on,
             draw: &draw,
-            menu: &menu,
         },
     )
+}
+
+/// A click on an armada's card or rail plate.
+pub(super) fn select(
+    this: &mut Shell,
+    name: &str,
+    window: &mut Window,
+    cx: &mut Context<'_, Shell>,
+) {
+    on_armada(this, ArmadaInput::Select(name.to_owned()), window, cx);
 }
 
 /// Confirms an ending of the armada `name`, then posts it.
@@ -68,6 +61,7 @@ pub(super) fn end(
         return;
     };
     let ask = armadas::ending_ask(head, ending);
+    let created = head.created;
     let (name, shell) = (name.to_owned(), cx.weak_entity());
     let (control, workspaces) = match ending {
         Ending::Disband => (ARMADA_DISBAND, false),
@@ -82,7 +76,7 @@ pub(super) fn end(
 
     dialog
         .on_press(control, move |_, cx| {
-            let call = armada_rm_call(&name, workspaces);
+            let call = armada_rm_call(&name, workspaces, created);
             let _gone = shell.update(cx, |shell, cx| shell.post_reply(Reply::Armada, call, cx));
         })
         .open(&this.theme, window, cx);

@@ -565,6 +565,10 @@ pub(crate) fn freeze(
     with_state(ctx, |ctx, state| {
         let current = workspace(state, ws)?;
 
+        // a removal may have claimed it since `refuse` read the record
+        if is_removing(current, ctx.now_ms) {
+            return Err(Failure::say(format!("{ws} is being removed")));
+        }
         if current.contains_key("iceboxed") {
             let held = held_phrase(&ctx.env.meta(), current);
 

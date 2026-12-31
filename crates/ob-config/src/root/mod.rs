@@ -7,6 +7,7 @@ mod hours;
 mod limits;
 mod machine;
 mod notify;
+mod pr_labels;
 
 use self::agent::{
     parse_agent_gate, parse_agent_launch, parse_agent_roles, parse_agent_rules, parse_check_wake,
@@ -16,9 +17,12 @@ use self::bindings::parse_bindings;
 use self::blocks::{assemble, parse_blocks, parse_more, validate_layers};
 use self::decorators::parse_decorators;
 use self::hours::parse_working_hours;
-use self::limits::{parse_gh_bulk, parse_guard, parse_perf, parse_prices, parse_timeouts};
+use self::limits::{
+    parse_gh_bulk, parse_guard, parse_perf, parse_prices, parse_runner_rates, parse_timeouts,
+};
 use self::machine::{parse_reclaim, parse_request, parse_review_env};
 use self::notify::parse_watch;
+use self::pr_labels::parse_pr_label_rules;
 use crate::error::ConfigError;
 use crate::js::{Json, Obj, def, js_keys, stringify};
 use crate::problems::Problems;
@@ -40,6 +44,7 @@ const ROOT_KEYS: &[&str] = &[
     "priority-classes",
     "agent",
     "agent-rules",
+    "pr-label-rules",
     "agent-launch",
     "agent-roles",
     "cpu-priority",
@@ -49,6 +54,7 @@ const ROOT_KEYS: &[&str] = &[
     "bundled-mods",
     "tmux-conf",
     "prices",
+    "runner-rates",
     "perf",
     "timeouts",
     "watch",
@@ -444,6 +450,11 @@ fn parse_root_agent_settings(pred: &mut Problems, raw: &Obj, out: &mut Obj) -> O
         "agentRules".into(),
         Value::Array(parse_agent_rules(pred, raw.get("agent-rules"))),
     );
+    let label_rules = parse_pr_label_rules(pred, raw.get("pr-label-rules"));
+
+    if !label_rules.is_empty() {
+        out.insert("prLabelRules".into(), Value::Array(label_rules));
+    }
 
     for (key, field) in [("cpu-priority", "cpuPriority"), ("reap", "reap")] {
         if let Some(val) = raw.get(key)

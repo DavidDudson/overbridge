@@ -177,6 +177,7 @@ fn write_spend(meta: Option<&std::path::Path>) {
     // the ledger is a report: a write that fails changes nothing about the command
     if let Some(meta) = meta {
         ob_job::append_spend(meta, ob_meter::gh::ledger(), now).unwrap_or_default();
+        ob_machine::spawns_record::flush_sites(meta, now).unwrap_or_default();
     }
 }
 
@@ -442,9 +443,11 @@ fn changes_the_orchestrator(words: &[String]) -> bool {
     matches!(words, [command, rest @ ..] if command == "model" && rest.len() > 1 && rest.iter().any(|word| word == "@root"))
 }
 
-/// An agent's `send` runs in its own process: the daemon's child cannot tell that an agent asked.
+/// An agent's `send` or `start --local-dir` runs in its own process: the daemon's child cannot tell that an agent asked.
 fn stays_local(words: &[String], under_agent: impl FnOnce() -> bool) -> bool {
-    words.first().is_some_and(|command| command == "send") && under_agent()
+    words.first().is_some_and(|command| {
+        command == "send" || (command == "start" && words.iter().any(|word| word == "--local-dir"))
+    }) && under_agent()
 }
 
 /// None when not handled here (nothing was printed or changed).
@@ -857,7 +860,7 @@ fn propose_ui(args: &[std::ffi::OsString]) -> Handled {
     let meta = env.meta();
     let alive = ob_fs::liveness::pid_alive;
     let type_text = |text: &str| {
-        let notice = ob_fs::inbox::Notice::Proposal;
+        let notice = ob_inbox::Notice::Proposal;
 
         ob_inbox::push(&meta, &ws, notice, text, &ob_fs::SystemPace)
     };
@@ -1379,8 +1382,10 @@ mod stays_local_tests {
     use super::stays_local;
 
     #[test]
-    fn only_an_agents_send_skips_the_daemon() {
-        let cases: [(&[&str], bool, bool); 3] = [
+    fn only_an_agents_send_and_local_dir_start_skip_the_daemon() {
+        let cases: [(&[&str], bool, bool); 5] = [
+            (&["start", "app", "5", "--local-dir"], true, true),
+            (&["start", "app", "5"], true, false),
             (&["send", "w1", "hi"], true, true),
             (&["send", "w1", "hi"], false, false),
             (&["icebox", "w1"], true, false),

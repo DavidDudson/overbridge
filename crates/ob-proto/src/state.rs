@@ -648,6 +648,9 @@ pub struct Workspace {
     pub marked_for_removal: Option<MarkedForRemoval>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub iceboxed: Option<Iceboxed>,
+    /// Started with `--local-dir`: it may read the folders of `guard.local-dirs`.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub local_dir: bool,
     /// The agent the workspace runs; Claude when unset.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub agent: Option<AgentKind>,

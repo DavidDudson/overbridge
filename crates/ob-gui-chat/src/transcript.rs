@@ -1,4 +1,4 @@
-use crate::event::ChatEvent;
+use ob_chat::ChatEvent;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Tool {
@@ -8,6 +8,10 @@ pub struct Tool {
     /// `None` while it runs.
     pub output: Option<String>,
     pub failed: bool,
+    /// Boxed, as is `changed` narrow, to keep a `Block` small.
+    pub script: Option<Box<str>>,
+    pub changed: Option<(u32, u32)>,
+    pub millis: Option<u64>,
     pub children: Vec<Block>,
 }
 
@@ -64,10 +68,23 @@ impl Transcript {
                     input,
                     output: None,
                     failed: false,
+                    script: None,
+                    changed: None,
+                    millis: None,
                     children: Vec::new(),
                 },
             )?,
             ChatEvent::ToolEnd { id, output, failed } => self.end(&id, output, failed)?,
+            ChatEvent::Detail {
+                id,
+                script,
+                changed,
+                millis,
+            } => self.amend(&id, |tool| {
+                tool.script = script.map(Into::into).or_else(|| tool.script.take());
+                tool.changed = changed.or(tool.changed);
+                tool.millis = millis.or(tool.millis);
+            })?,
         };
         self.stamp(touched);
 
@@ -118,10 +135,15 @@ impl Transcript {
     }
 
     fn end(&mut self, id: &str, output: String, failed: bool) -> Option<usize> {
+        self.amend(id, |tool| {
+            tool.output = Some(output);
+            tool.failed = failed;
+        })
+    }
+
+    fn amend(&mut self, id: &str, change: impl FnOnce(&mut Tool)) -> Option<usize> {
         let path = find_path(&self.blocks, id)?;
-        let tool = tool_at(&mut self.blocks, &path)?;
-        tool.output = Some(output);
-        tool.failed = failed;
+        change(tool_at(&mut self.blocks, &path)?);
 
         path.first().copied()
     }
@@ -200,6 +222,9 @@ mod tests {
             input: "ls".to_owned(),
             output: output.map(str::to_owned),
             failed,
+            script: None,
+            changed: None,
+            millis: None,
             children,
         })
     }

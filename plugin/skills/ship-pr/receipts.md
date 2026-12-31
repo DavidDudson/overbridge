@@ -57,9 +57,13 @@ Fix each gap by capturing what is missing or fixing the change.
 
 When a `screenshot` or `recording` needs pointer or keyboard input that no capture tool in this session can send, waive it without asking. First move any state that can be captured into its own entry. Then set `"waived": "not captured: <the input the tool cannot send>"` on the entry. It is not unmet and does not block the push: list it in the pre-push report as waived, and name it in the PR body as `TEMPLATE.md` says (Receipts). When every entry is waived, omit the receipts marker and skip Publish.
 
+A `transcript` or benchmark that only needs a second build (the `before`, from a scratch tree) is not a reason to ask: build it and capture it.
+
 For any other gap, list it in the pre-push report and ask with `AskUserQuestion`. Only the user waives it: then set `"waived": "<their reason>"`. Never weaken `kind`, `changed` or a `target` to pass.
 
 ## Publish
+
+On a public repo, capture from fixtures or isolated data only. A binary file is refused there until a person has looked at it: ask with `AskUserQuestion` for them to add the finding id to `private.allow`, then run again. Never attach the file another way.
 
 Once the PR exists, run the same command without `--check` (the `pr_receipts` tool), with `--pr <n>` for a stack layer. It publishes the `receipts` artifact, adds `receipts-interactive` (side by side, swipe, fade and highlighted changes) for still-image pairs up to 1.5 MiB in total (the rest show both pictures in the body), links it from the body beside the new still, and puts screenshots, recordings and benchmarks at the `<!-- receipts -->` marker in the body.
 

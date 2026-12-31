@@ -24,6 +24,7 @@ pub const SECTION_NAMES: &[&str] = &[
     "automation",
     "release",
     "work",
+    "private",
 ];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -414,6 +415,11 @@ impl Registry {
     #[must_use]
     pub const fn is_empty(&self) -> bool {
         self.sections.is_empty()
+    }
+
+    #[must_use]
+    pub fn find(&self, name: &str) -> Option<&SectionInfo> {
+        self.sections.iter().find(|info| info.name() == name)
     }
 
     /// In registration order.

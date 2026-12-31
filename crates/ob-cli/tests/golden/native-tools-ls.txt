@@ -92,6 +92,7 @@ mcp__overbridge__review_stats [workspace]       overbridge review stats
 mcp__overbridge__review_outcome [workspace]     overbridge review outcome
 mcp__overbridge__findings_ingest [workspace]    overbridge findings ingest
 mcp__overbridge__findings_dispose [workspace]   overbridge findings dispose
+mcp__overbridge__findings_triage [workspace]    overbridge findings triage
 mcp__overbridge__findings_add [workspace]       overbridge findings add
 mcp__overbridge__findings_link [workspace]      overbridge findings link
 mcp__overbridge__findings_ls [workspace]        overbridge findings ls
@@ -119,6 +120,7 @@ mcp__overbridge__history [any]                  overbridge history
 mcp__overbridge__logs_ls [any]                  overbridge logs ls
 mcp__overbridge__inbox_read [workspace]         overbridge inbox read
 mcp__overbridge__inbox_push [workspace]         overbridge inbox push
+mcp__overbridge__inbox_ack [workspace]          overbridge inbox ack
 mcp__overbridge__inbox_ls [workspace]           overbridge inbox ls
 mcp__overbridge__inbox_wait [workspace]         overbridge inbox wait
 mcp__overbridge__logs_tail [any]                overbridge logs tail

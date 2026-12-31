@@ -14,7 +14,7 @@ use ob_gui_api::control_ids::GALLERY;
 use ob_gui_api::metrics::size;
 use ob_gui_api::{
     Action, Activity, Card, ContextUse, Face, Key, Modifiers, Pane as _, Priority, Progress, Size,
-    Theme, Token,
+    StateLook, Theme, Token,
 };
 use ob_gui_diff::{FindingSeverity, Findings, HeldMark};
 use ob_gui_diff_gpui::DiffPane;
@@ -32,7 +32,10 @@ use crate::controls::button::{Bell, Button, Variant};
 use crate::controls::checkbox::Checkbox;
 use crate::controls::clickable::Clickable as _;
 use crate::controls::icon_button::IconButton;
+use crate::controls::list_field::ListField;
+use crate::controls::number_field::NumberField;
 use crate::controls::paint;
+use crate::controls::radio_group::RadioGroup;
 use crate::controls::segmented_control::SegmentedControl;
 use crate::controls::select::Select;
 use crate::controls::switch::Switch;
@@ -90,7 +93,7 @@ const TERMINAL_HEIGHT: f32 = 216.0;
 
 type Widget = (&'static str, fn(&Theme) -> Vec<AnyElement>);
 
-const WIDGETS: [Widget; 39] = [
+const WIDGETS: [Widget; 42] = [
     ("Button", buttons),
     ("Clickable", clickables),
     ("IconButton", icon_buttons),
@@ -100,6 +103,9 @@ const WIDGETS: [Widget; 39] = [
     ("SegmentedControl", segmented_controls),
     ("ViewHeader", view_headers),
     ("TextField", text_fields),
+    ("NumberField", number_fields),
+    ("RadioGroup", radio_groups),
+    ("ListField", list_fields),
     ("Select", selects),
     ("Tag", tags),
     ("Icon", icons),
@@ -249,6 +255,55 @@ fn switches(theme: &Theme) -> Vec<AnyElement> {
             .disabled(true)
             .into_any_element(),
         switch("gallery-switch-disabled-on", "Disabled on", true)
+            .disabled(true)
+            .into_any_element(),
+    ]
+}
+
+fn number_fields(theme: &Theme) -> Vec<AnyElement> {
+    let field = |id: &'static str, value: &'static str| NumberField::new(id, value, theme);
+    vec![
+        field("gallery-number", "2")
+            .unit("at once")
+            .into_any_element(),
+        field("gallery-number-empty", "").into_any_element(),
+        field("gallery-number-error", "9")
+            .error(Some("This can't be more than 8.".to_owned()))
+            .into_any_element(),
+        field("gallery-number-disabled", "4")
+            .disabled(true)
+            .into_any_element(),
+    ]
+}
+
+fn radio_groups(theme: &Theme) -> Vec<AnyElement> {
+    let group = |id: &'static str, selected| {
+        let options = [("Ask", "Wait for an answer."), ("Never", "")];
+        RadioGroup::new(id, options, selected, theme)
+    };
+    vec![
+        group("gallery-radio", Some(0))
+            .on_press(GALLERY, |_, _, _| {})
+            .into_any_element(),
+        group("gallery-radio-none", None).into_any_element(),
+        group("gallery-radio-disabled", Some(1))
+            .disabled(true)
+            .into_any_element(),
+    ]
+}
+
+fn list_fields(theme: &Theme) -> Vec<AnyElement> {
+    let list = |id: &'static str, items: &[&str]| {
+        ListField::new(
+            id,
+            items.iter().map(|item| (*item).to_owned()).collect(),
+            theme,
+        )
+    };
+    vec![
+        list("gallery-list", &["lint", "typecheck"]).into_any_element(),
+        list("gallery-list-empty", &[]).into_any_element(),
+        list("gallery-list-disabled", &["lint"])
             .disabled(true)
             .into_any_element(),
     ]
@@ -516,6 +571,7 @@ fn block_heads(theme: &Theme) -> Vec<AnyElement> {
     let shown = |block, open, ringed, badges| {
         let head = Head {
             icon: None,
+            ink: None,
             block,
             name: block_name(block),
             open,
@@ -537,10 +593,12 @@ fn block_heads(theme: &Theme) -> Vec<AnyElement> {
         vec![
             Badge {
                 group: SidebarGroup::BurningTokens,
+                look: StateLook::default(),
                 names: vec!["ws1".to_owned(), "ws2".to_owned()],
             },
             Badge {
                 group: SidebarGroup::WaitingOnOthers,
+                look: StateLook::default(),
                 names: vec!["ws3".to_owned()],
             },
         ]

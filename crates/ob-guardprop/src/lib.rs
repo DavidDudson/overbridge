@@ -1,6 +1,7 @@
 //! `overbridge guard` proposals under `<meta>/proposals`; `ls` and `show` are also the user's terminal commands, and the agent tools answer them in process.
 
 mod args;
+mod cache;
 mod caller;
 mod decide;
 mod env;
@@ -18,6 +19,7 @@ use crate::patch::try_patch;
 use crate::store::{Proposal, list, read_config};
 use crate::view::{describe, line};
 
+pub use crate::cache::PatchCache;
 pub use crate::caller::{Caller, caller};
 pub use crate::env::{Env, Reply};
 pub use crate::open::{Open, open};
@@ -61,14 +63,14 @@ fn shown_diff(env: &Env<'_>, found: &Proposal) -> Result<Option<String>, Failure
 
     Ok(Some(match try_patch(&current, patch) {
         Ok(applied) => applied.diff,
-        Err(reason) => format!("(this patch no longer applies: {})", reason.0),
+        Err(reason) => format!("(this patch no longer applies: {})", reason.text),
     }))
 }
 
 fn show(env: &Env<'_>, prefix: Option<&str>) -> Reply {
     let found = match find(env, prefix) {
         Ok(found) => found,
-        Err(failure) => return Reply::said(1, &failure.0),
+        Err(failure) => return Reply::said(1, &failure.text),
     };
 
     match shown_diff(env, &found) {
@@ -80,7 +82,7 @@ fn show(env: &Env<'_>, prefix: Option<&str>) -> Reply {
             }
             Reply::said(0, &rows.join("\n"))
         }
-        Err(failure) => Reply::thrown(&failure.0),
+        Err(failure) => Reply::thrown(&failure.text),
     }
 }
 
@@ -89,8 +91,8 @@ fn show(env: &Env<'_>, prefix: Option<&str>) -> Reply {
 /// # Errors
 /// The proposal is unknown or the root config cannot be read.
 pub fn shown_digest(env: &Env<'_>, prefix: &str) -> Result<String, String> {
-    let found = find(env, Some(prefix)).map_err(|failure| failure.0)?;
-    let diff = shown_diff(env, &found).map_err(|failure| failure.0)?;
+    let found = find(env, Some(prefix)).map_err(|failure| failure.text)?;
+    let diff = shown_diff(env, &found).map_err(|failure| failure.text)?;
 
     Ok(decide::digest_of(diff.as_deref().unwrap_or_default()))
 }

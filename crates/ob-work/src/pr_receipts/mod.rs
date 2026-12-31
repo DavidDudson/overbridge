@@ -376,6 +376,17 @@ fn publish(
         .flatten()
         .map(|media| media.path.as_str())
         .collect();
+    // the paths are local ones that the upload replaces, so they are not part of the text
+    let shown = files.iter().fold(markdown(sections, None), |text, path| {
+        text.replace(path, "")
+    });
+    host.publishable(&at.slug, &[("receipts", &shown)])
+        .and_then(|()| {
+            files
+                .iter()
+                .try_for_each(|path| host.publishable_file(&at.slug, path))
+        })
+        .map_err(Refusal)?;
     let mut seen = BTreeSet::new();
     let attach: Vec<&str> = files
         .iter()
@@ -547,7 +558,12 @@ fn post(env: &Env, host: &dyn Host, ws: &str, words: &Words<'_>, io: &mut Io<'_>
         .and_then(|at| deliver(env, host, ws, words, (&at, io.now_ms)).map(|url| (at, url)));
     let (subject, ok, detail) = match &outcome {
         Ok((at, url)) => (format!("{}#{}", at.slug, at.pr), true, url.clone()),
-        Err(Refusal(why)) => (words.repo.to_owned(), false, why.clone()),
+        // the finding stays out of the audit record
+        Err(Refusal(why)) => (
+            words.repo.to_owned(),
+            false,
+            ob_private::gate::recorded(why).to_owned(),
+        ),
     };
     let mut err = Vec::new();
 

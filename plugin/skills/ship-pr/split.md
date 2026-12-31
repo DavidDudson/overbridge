@@ -33,10 +33,10 @@ Turn one big branch into a stack of smaller PRs, one slice per layer. The `-pres
    ```sh
    gh stack init                                 # adopt L1 as the bottom of a new stack (see the gh-stack skill for flags)
    bring_in <L1 files>
-   git commit -m "<type>(<scope>): <L1 summary>"
+   git commit -m '<L1 subject: Commit style, with the item id of this slice>'
    gh stack add "<L2-branch>"
    bring_in <L2 files>
-   git commit -m "<type>(<scope>): <L2 summary>"
+   git commit -m '<L2 subject>'
    ```
    Repeat to the top. When the source was already part of a stack, build on `origin/<lower-stack-branch>` instead. A hunk-level layer (only if unavoidable):
    1. Run `bring_in <file>`, `git add -p <file>` and commit.
@@ -47,5 +47,5 @@ Turn one big branch into a stack of smaller PRs, one slice per layer. The `-pres
    git diff "<Ln-branch>" "$SRC" --stat     # expect empty
    ```
    Non-empty means a file was missed or misassigned. Fix the layer before submitting; never open PRs on an incomplete split.
-7. **Submit.** Run `mob-review` (step 5) on each layer, bottom first, against the layer below. When it commits fixes on a layer, run `gh stack rebase --upstack` from that layer before reviewing the next. The step 6 tree check no longer holds once fixes land. Then run step 5a on each layer when `preCommit` is set. Then run the lower-branch checks from `stacked.md` when the stack sits on an existing branch. Then run `gh stack push` and `gh stack submit --auto` (adding `--open` or readying new PRs as `stacked.md`, "Submit", says for `prOpen`). Fill every layer's description from the template, scoped to that layer. Call `mcp__overbridge__pr_record {"repo": "<repo>"}`. Report the bottom→top list of PR links, which is the base of which, and that the bottom PR merges first.
+7. **Submit.** Run `mob-review` (step 5) on each layer, bottom first, against the layer below. When it commits fixes on a layer, run `gh stack rebase --upstack` from that layer before reviewing the next. The step 6 tree check no longer holds once fixes land. Then run step 5a on each layer when `preCommit` is set. Then run the lower-branch checks from `stacked.md` when the stack sits on an existing branch. Then run `gh stack push` and `gh stack submit --auto` (adding `--open` or readying new PRs as `stacked.md`, "Submit", says for `prOpen`). Fill every layer's description from the template, scoped to that layer. With `commitSubject` set, then set each layer's PR title to the filled template with that layer's item id (`SKILL.md` → Commit style), with `mcp__overbridge__gh_pr_edit`. Call `mcp__overbridge__pr_record {"repo": "<repo>"}`. Report the bottom→top list of PR links, which is the base of which, and that the bottom PR merges first.
 8. Request Copilot and, where the repo uses it, CodeRabbit (step 11) on each PR, bottom first. Then stop: the watch follows every PR of the split.

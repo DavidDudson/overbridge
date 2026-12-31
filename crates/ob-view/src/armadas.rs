@@ -163,6 +163,7 @@ pub fn armadas(input: Input) -> Armadas {
                 name: stored.name,
                 mode: stored.mode,
                 paused: stored.paused,
+                created_at: stored.created_at,
                 focus: stored.focus,
                 at_once: stored.at_once,
                 priority: stored.priority,

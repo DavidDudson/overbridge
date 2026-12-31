@@ -117,6 +117,18 @@ impl ProcFs {
         read_lossy(&self.file(pid, "stat"))
     }
 
+    /// A process's parent, comm and command line words.
+    #[must_use]
+    pub fn command(&self, pid: u32) -> Option<(u32, String, Vec<String>)> {
+        let proc = self.read_proc(pid)?;
+        let args = read_lossy(&self.file(pid, "cmdline"))
+            .unwrap_or_default()
+            .split_terminator('\0')
+            .map(str::to_owned)
+            .collect();
+        Some((proc.ppid, proc.comm, args))
+    }
+
     #[must_use]
     pub fn read_proc(&self, pid: u32) -> Option<Proc> {
         parse::proc_stat(pid, &self.stat(pid)?)
@@ -311,11 +323,21 @@ impl ProcFs {
 
     #[must_use]
     pub fn group_members(&self, pgid: u32) -> Vec<GroupProc> {
-        self.pids()
-            .into_iter()
-            .filter_map(|pid| parse::group_stat(&self.stat(pid)?))
-            .filter(|group| group.pgid == pgid && !group.state.starts_with('Z'))
-            .collect()
+        self.try_group_members(pgid).unwrap_or_default()
+    }
+
+    /// `None` when the table cannot be listed, which is not the same as an empty group.
+    #[must_use]
+    pub fn try_group_members(&self, pgid: u32) -> Option<Vec<GroupProc>> {
+        let entries = std::fs::read_dir(&self.root).ok()?;
+
+        Some(
+            entries
+                .filter_map(|entry| entry.ok()?.file_name().to_str()?.parse().ok())
+                .filter_map(|pid| parse::group_stat(&self.stat(pid)?))
+                .filter(|group| group.pgid == pgid && !group.state.starts_with('Z'))
+                .collect(),
+        )
     }
 }
 

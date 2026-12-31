@@ -17,7 +17,8 @@ paths:
 
 - Read `timeout-seconds`, `timeout-rules`, `heavy-timeout-seconds`, `timeout-headroom`, `max-timeout-seconds`, `check-scope` and `priority-classes` only from the root config. A `--timeout-seconds` flag may only lower the limit.
 - Add every new scope refusal to `scopeRefusal` (`crates/ob-checkq/src/scope.rs`), never to `check()`, so a checked-out branch cannot loosen it.
-- Let only the cargo and `just` full-suite rules pass a `--changed` step and a detached holder; keep every other scope rule on them.
+- Under `check-scope.lint: changed`, lint only changed files with typed rules off, and build nothing before it (`crates/ob-check/src/changed/lint.rs`, `eslint_changed.mjs`).
+- Let only the cargo and `just` full-suite rules pass a `--changed` step and a detached holder, plus the lint rule for an `nx run` step; keep every other scope rule on them.
 - Never let `check --changed` plan a `check-scope.full-suite-recipes` recipe for a Cargo target under `enforce`: narrow to the reached packages. Keep the full run when the changes or packages cannot be listed.
 - Apply `check-defer` only to a direct run, never a `--changed` step or a detached holder; `--force` overrides it (`crates/ob-check/src/flow/defer.rs`).
 - Add a new command wrapper (`direnv exec`, `nix develop -c` and the like) to `wrapped_command` in `crates/ob-shellview/src/invocations.rs`; never unwrap `overbridge check`.
@@ -33,6 +34,7 @@ paths:
 - Attribute a queue-order wait in `headMs` by running `decide` on the first unstarted ticket ahead; add no ticket field for it.
 - Gate heavy checks on `MemAvailable` less the recorded peak, never on swap in use or memory PSI alone. Never hold a check with no recorded peak, or the first run of an idle queue.
 - Measure a check only from its own cgroup scope, or on macOS `/usr/bin/time -l` (`crates/ob-checkq/src/cgroup.rs`; its peak is the largest single process); where the probe fails, run the command unwrapped and record no usage.
+- Sample a measured check's GPU time only off the supervise loop (`crates/ob-checkq/src/gpu.rs`), count the processes in its cgroup scope, whichever process group each is in, and record no `gpuMs` where no per-process reading exists.
 - Kill a check's scope (`cgroup.kill`) wherever its group is killed for a timeout, stall or signal, or for a dead owner; never after a normal exit. A daemon that the killed run started dies with it.
 - Start the sccache server (`crates/ob-checkq/src/sccache.rs`) from the check process before the run's scope, never inside it, and only when nothing answers: a second server takes over a Unix socket. Count its process group's CPU against the stall of a run that uses it.
 - Give every run its own jobserver FIFO (`crates/ob-checkq/src/jobserver.rs`) and count a run's tokens only while its record is locked; never share one FIFO, which a killed run drains.
@@ -42,7 +44,7 @@ paths:
 - Add a heavy program to `HEAVY_PROGRAMS` in `crates/ob-check/src/flow_heavy.rs` and `crates/ob-machine/src/reclaim.rs`.
 - Write a check-command command key only after `record::redact_command` redacts it.
 - Key a reuse of a check on the worktree tree, or on `check-inputs` globs (`inputs:` prefix; no match means no reuse).
-- Salt a `check-inputs` stamp with the worktree path, except for a command in `check-verify-only` whose matches are all files.
+- Namespace a `check-inputs` stamp with the worktree path, except for a command in `check-verify-only` whose matches are all files.
 - Record a check answered from the pass or failure store as `check-reuse`; a `check` record is a command that ran.
 - Keep only plain relative names in a check record's `tool` and `targets` (`crates/ob-check/src/targets.rs`), and take `counts` only from output the run already keeps; never pipe a run just to count.
 - In this repo's `check-inputs`, only exclude a path the gate cannot read, and pin it in `crates/ob/tests/repo_guards.rs`.

@@ -41,7 +41,14 @@ fn label(card: &Card, attaching: bool) -> String {
 
     match card.group.as_deref().and_then(Group::from_key) {
         _ if attaching => format!("{title}: attaching to agent\u{2026}"),
-        Some(group) => format!("{title}: {}", group.label()),
+        Some(group) => format!(
+            "{title}: {}",
+            card.face
+                .state_look
+                .label
+                .as_deref()
+                .unwrap_or_else(|| group.label())
+        ),
         None => title,
     }
 }
@@ -56,11 +63,13 @@ fn plate(
     let name = card.ws.clone();
     let pick = Rc::clone(pick);
     let state = if standing.removing {
-        StatePlate::new(theme, CardLook::removing(card).plate())
+        CardLook::removing(card).state_plate(theme)
     } else if standing.attaching {
-        StatePlate::new(theme, CardLook::attaching(card).plate()).icon(Lucide::Ellipsis)
+        CardLook::attaching(card)
+            .state_plate(theme)
+            .icon(Lucide::Ellipsis)
     } else {
-        StatePlate::new(theme, CardLook::of(card).plate())
+        CardLook::of(card).state_plate(theme)
     };
     let shown = card.ws.clone();
     let face = div()
@@ -83,6 +92,7 @@ fn plate(
 /// A click opens the state's first workspace in list order.
 fn count(block: &str, badge: &Badge, theme: &Theme, pick: &Pick) -> impl IntoElement {
     let state = PlateState::of(badge.group);
+    let state_ink = badge.ink();
     let key = badge.group.key();
     let pick = Rc::clone(pick);
     let first = badge.names.first().cloned().unwrap_or_default();
@@ -100,7 +110,7 @@ fn count(block: &str, badge: &Badge, theme: &Theme, pick: &Pick) -> impl IntoEle
         .child(
             div()
                 .debug_selector(move || format!("rail-{key}-icon"))
-                .child(StateGlyph::new(state.glyph(), ink(theme, state.ink()))),
+                .child(StateGlyph::new(state.glyph(), ink(theme, state_ink))),
         )
         .child(
             count_badge(badge.names.len())
@@ -113,27 +123,65 @@ fn count(block: &str, badge: &Badge, theme: &Theme, pick: &Pick) -> impl IntoEle
 
     Tooltip::new(
         SharedString::from(format!("rail-badge-{block}-{}", badge.group.key())),
-        format!("{}: {}", badge.group.label(), badge.names.join(", ")),
+        format!("{}: {}", badge.label(), badge.names.join(", ")),
         face,
         theme,
     )
 }
 
+/// The Armada screen's rail: one plate per armada, picked by name.
+pub(crate) fn armadas(
+    workspaces: &Workspaces,
+    selected: Option<&str>,
+    theme: &Theme,
+    pick: &Pick,
+    hands: &ArmadaHands,
+) -> impl IntoElement {
+    div()
+        .id("rail")
+        .flex()
+        .flex_col()
+        .items_center()
+        .gap(px(f32::from(space::S4)))
+        .size_full()
+        .py(px(f32::from(space::S8)))
+        .overflow_y_scroll()
+        .children(workspaces.armadas().iter().map(|head| {
+            let press = (head.name.clone(), Rc::clone(pick));
+            let lit = selected == Some(head.name.as_str());
+
+            armada_plate(head, workspaces, (lit, Some(press)), theme, hands)
+        }))
+}
+
 /// A click opens the armada's first workspace in list order.
-fn armada_plate(
+fn opening_plate(
     head: &ArmadaHead,
     workspaces: &Workspaces,
     theme: &Theme,
     pick: &Pick,
     hands: &ArmadaHands,
 ) -> impl IntoElement {
-    let pick = Rc::clone(pick);
-    let cards = workspaces.cards();
     let focused = workspaces.focused();
-    let first = cards
+    let lit = focused.is_some_and(|ws| head.members.contains(ws));
+    // With no workspace listed there is nothing to open.
+    let press = workspaces
+        .cards()
         .iter()
         .find(|card| head.members.contains(&card.ws))
-        .map(|card| card.ws.clone());
+        .map(|card| (card.ws.clone(), Rc::clone(pick)));
+
+    armada_plate(head, workspaces, (lit, press), theme, hands)
+}
+
+fn armada_plate(
+    head: &ArmadaHead,
+    workspaces: &Workspaces,
+    (lit, press): (bool, Option<(String, Pick)>),
+    theme: &Theme,
+    hands: &ArmadaHands,
+) -> impl IntoElement {
+    let cards = workspaces.cards();
     let shown = head.name.clone();
     let face = div()
         .id(SharedString::from(format!(
@@ -146,18 +194,14 @@ fn armada_plate(
         .rounded(px(f32::from(radius::CONTROL)))
         .child(
             StatePlate::new(theme, armadas::worst(head, cards))
+                .recolored(theme, armadas::worst_ink(head, cards))
                 .icon(Lucide::Flag)
-                .numbered(
-                    theme,
-                    None,
-                    focused.is_some_and(|ws| head.members.contains(ws)),
-                ),
+                .numbered(theme, None, lit),
         );
-    // With no workspace listed there is nothing to open.
-    let face = match first {
-        Some(first) => face
+    let face = match press {
+        Some((target, pick)) => face
             .clickable(theme)
-            .on_press(RAIL_ARMADA, move |_, window, cx| pick(&first, window, cx)),
+            .on_press(RAIL_ARMADA, move |_, window, cx| pick(&target, window, cx)),
         None => face,
     };
 
@@ -198,7 +242,7 @@ pub(crate) fn plates(
     let heads: Vec<_> = workspaces
         .armadas()
         .iter()
-        .map(|head| armada_plate(head, workspaces, theme, pick, &pointer.armada))
+        .map(|head| opening_plate(head, workspaces, theme, pick, &pointer.armada))
         .collect();
     let rule = (!heads.is_empty()).then(|| div().flex_none().w_full().h(px(1.0)).bg(line));
 

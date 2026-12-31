@@ -179,6 +179,7 @@ async fn main() -> anyhow::Result<ExitCode> {
         return Ok(ExitCode::SUCCESS);
     };
     tracing::info!(sock = %cfg.sock().display(), "serving");
+    let old_panes = tokio::spawn(obd::tmux_run::stop_old(obd::files::meta_dir(&cfg.root)));
 
     let sessions = std::env::current_exe().map_or_else(
         |_| {
@@ -219,6 +220,7 @@ async fn main() -> anyhow::Result<ExitCode> {
             std::sync::Arc::new(move |key: &str| core.events().publish(key)),
         )
     };
+    let _spawns_watch = obd::spawns_run::start(obd::files::meta_dir(&cfg.root));
     let apps_watch = obd::apps_watch::start(cfg.root.clone(), daemon.core());
     // its own task: retrying a busy port must not delay serving
     let receiver = {
@@ -246,6 +248,8 @@ async fn main() -> anyhow::Result<ExitCode> {
     }
     apps_watch.abort();
     drop(gui_watch);
+    // a shutdown inside the grace must still send the kill
+    drop(old_panes.await);
     Ok(ExitCode::SUCCESS)
 }
 
@@ -297,6 +301,7 @@ fn action_host(
     let runner = obd::action_run::with_agent_stops(stopper, runner);
     let writer = obd::pr_threads_run::writer(std::sync::Arc::clone(core));
     let runner = obd::action_run::with_thread_writes(writer, runner);
+    let runner = obd::settings_run::with_settings_saves(root.to_path_buf(), runner);
     let host = obd::action_run::ActionHandle::new(runner)
         .with_ledger_file(meta.join(ob_action::LEDGER_FILE));
     let path = meta.join(ob_action::HUMAN_TOKEN_FILE);

@@ -24,11 +24,12 @@ mod pick;
 mod runner;
 mod screencast;
 mod session;
+mod steps;
 mod sway;
 mod xdotool;
 
 pub use adapter::Adapter;
-pub use bridge::{Bridge, Pumped};
+pub use bridge::{Bridge, Drive, Pumped, Step};
 pub use cdp::{DecodeError, Decoder, MAX_MESSAGE_BYTES, Message, encode, encode_in};
 pub use child::ChildProcess;
 pub use compositor::{Compositor, CompositorError, CompositorSurface, Hyprland, Runner};
@@ -52,7 +53,7 @@ pub use input::{
 pub use launch::{BROWSER_TMPDIR, Cdp, Launch, NameError, args, profile_dir, window_class};
 pub use macos::Osascript;
 pub use pane::{BrowserPane, BrowserView, Frame};
-pub use pick::{Answer, Area, Element, Probed, Query};
+pub use pick::{Answer, Area, Element, Probed, Query, Target};
 pub use runner::{CommandRunner, DEFAULT_RUNNER_LIMIT_MS};
 pub use screencast::{CastCommand, CastEvent, Screencast, ScreencastConfig};
 pub use session::{CdpSession, SessionError};

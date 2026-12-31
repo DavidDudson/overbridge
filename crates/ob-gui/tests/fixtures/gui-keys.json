@@ -18,6 +18,7 @@
       ["1-9", "Answer the orchestrator's question"],
       ["Ctrl-Space", "Prefix for top button keys"],
       ["Ctrl-Space b", "Show or hide the browser"],
+      ["esc", "Take the browser back from the agent, with its page focused"],
       ["Ctrl-Space s", "Collapse or expand the sidebar"],
       ["Ctrl-Space .", "Open the More menu"],
       ["Ctrl-Space 1-9", "Start or stop an app"],
@@ -67,7 +68,8 @@
       ["Alt-M", "Perf"],
       ["Alt-O", "Artifacts"],
       ["Alt-K", "Tasks"],
-      ["Alt-U", "Inbox"]
+      ["Alt-U", "Inbox"],
+      ["Ctrl-,", "Settings"]
     ]
   },
   {
@@ -309,6 +311,14 @@
     "rows": [
       ["left", "Show what's new"],
       ["right", "Show the release notes"],
+      ["q", "Close"]
+    ]
+  },
+  {
+    "title": "Settings",
+    "rows": [
+      ["/", "Find a setting"],
+      ["Ctrl-S", "Save the changes"],
       ["q", "Close"]
     ]
   },

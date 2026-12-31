@@ -10,6 +10,7 @@ use ob_gui_screensaver::ScreensaverSection;
 use ob_gui_views::GuiViewsSection;
 use ob_life::config::LifeSection;
 use ob_lsp::config::LspSection;
+use ob_private::PrivateSection;
 use ob_release::ReleaseSection;
 use ob_sandbox::SandboxSection;
 use ob_stack::StackSection;
@@ -34,6 +35,7 @@ pub fn all() -> Vec<SectionInfo> {
         SectionInfo::of::<AutomationSection>(),
         SectionInfo::of::<ReleaseSection>(),
         SectionInfo::of::<WorkSection>(),
+        SectionInfo::of::<PrivateSection>(),
     ]
 }
 

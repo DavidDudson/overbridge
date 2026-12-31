@@ -56,12 +56,14 @@ const CHECKS_COMMANDS: &str = include_str!("../../../proto/fixtures/gui/gui-chec
 const CHECKS_CALLS: &str = include_str!("../../../proto/fixtures/gui/gui-checks.calls.json");
 const TASKS: &str = include_str!("../../../proto/fixtures/gui/gui-tasks.full.json");
 const INBOX: &str = include_str!("../../../proto/fixtures/gui/gui-inbox.full.json");
+const FEEDBACK: &str = include_str!("../../../proto/fixtures/gui/gui-feedback.full.json");
 const APPS_USAGE: &str = include_str!("../../../proto/fixtures/gui/gui-apps-usage.full.json");
 const FINISHED: &str = include_str!("../../../proto/fixtures/gui/gui-finished.full.json");
 const AUTOMATION: &str = include_str!("../../../proto/fixtures/gui/gui-automation.full.json");
 const RELEASES: &str = include_str!("../../../proto/fixtures/gui/gui-releases.full.json");
 const FINISHED_SUMMARY: &str =
     include_str!("../../../proto/fixtures/gui/gui-finished-summary.full.json");
+const SETTINGS: &str = r#"{"file":"/srv/ob/config.yml","repos":[{"name":"api","settings":[{"key":"check-queue.stall-seconds","value":"30","source":"app","perRepo":true,"restart":false}]}],"settings":[{"key":"defaults.check-queue.max-parallel","value":"8","source":"config","line":14,"perRepo":true,"restart":false},{"key":"defaults.check-queue.heavy-max-parallel","value":"2","source":"default","perRepo":true,"restart":false},{"key":"defaults.check-queue.max-load-percent","value":"150","source":"app","perRepo":true,"restart":false},{"key":"defaults.check-queue.stall-seconds","value":"90","source":"default","perRepo":true,"restart":false},{"key":"defaults.check-queue.timeout-seconds","value":"1800","source":"default","perRepo":true,"restart":false},{"key":"defaults.check-queue.wait-seconds","value":"600","source":"default","perRepo":true,"restart":false},{"key":"state.rows","value":"[]","source":"default","perRepo":false,"restart":false},{"key":"defaults.hooks.post-add","value":"\"direnv allow\"","source":"config","line":22,"perRepo":true,"restart":false},{"key":"defaults.hooks.pre-remove","value":"[\"just check-pushed\"]","source":"config","line":23,"perRepo":true,"restart":false},{"key":"defaults.hooks.enabled.post-add","value":"true","source":"default","perRepo":true,"restart":false},{"key":"defaults.hooks.enabled.post-checkout","value":"true","source":"default","perRepo":true,"restart":false},{"key":"defaults.hooks.enabled.post-pr","value":"true","source":"default","perRepo":true,"restart":false},{"key":"defaults.hooks.enabled.pre-remove","value":"true","source":"default","perRepo":true,"restart":false},{"key":"defaults.hooks.enabled.sync-conflict","value":"true","source":"default","perRepo":true,"restart":false},{"key":"defaults.icebox.idle-days","value":"null","source":"default","perRepo":true,"restart":false},{"key":"life.sweep-interval","value":"\"1m\"","source":"default","perRepo":false,"restart":false},{"key":"life.branches.interval","value":"\"6h\"","source":"default","perRepo":false,"restart":false},{"key":"life.branches.remote.repos","value":"[]","source":"default","perRepo":false,"restart":false},{"key":"stack.max-depth","value":"4","source":"app","perRepo":false,"restart":false},{"key":"guard.browser-mcp","value":"false","source":"default","perRepo":false,"restart":false},{"key":"guard.deny","value":"[{\"pattern\":\"terraform apply\",\"reason\":\"Ask me first.\"}]","source":"app","perRepo":false,"restart":false},{"key":"checkq.cache.failure-max-age","value":"\"10m\"","source":"default","perRepo":false,"restart":false},{"key":"checkq.cache.test-failure-max-age","value":"\"2m\"","source":"default","perRepo":false,"restart":false},{"key":"sandbox.mode","value":"\"observe\"","source":"default","perRepo":false,"restart":false},{"key":"lsp.enabled","value":"false","source":"default","perRepo":false,"restart":false},{"key":"defaults.ide","value":"\"zed\"","source":"app","perRepo":true,"restart":false},{"key":"defaults.shell","value":"null","source":"default","perRepo":true,"restart":false},{"key":"github-orgs","value":"[\"acme\"]","source":"app","perRepo":false,"restart":false},{"key":"skill-extensions","value":"[]","source":"default","perRepo":false,"restart":false},{"key":"gui-views.list-width","value":"360","source":"default","perRepo":false,"restart":false},{"key":"gui-chat.enabled","value":"false","source":"default","perRepo":false,"restart":false}],"registered":[{"name":"app","github":"found","slug":"acme/app","shell":"nix develop","ownShell":true,"workspaces":["ws1"]},{"name":"lib","github":"found","slug":"acme/lib","shell":"","ownShell":false,"workspaces":[]},{"name":"old-app","github":"moved","slug":"acme/old-app","movedTo":"acme/app","shell":"","ownShell":false,"workspaces":[]}]}"#;
 const PROCS: &str = r#"{"at":1,"groups":[{"name":"ws1","kind":"workspace","urgent":false,"procs":3,"cpuPct":15,"rssKb":3250586,"roots":[{"pid":4100,"comm":"claude","label":"claude","cpuPct":6,"rssKb":620000,"elapsedSeconds":11040,"children":[{"pid":4188,"comm":"cargo","label":"cargo test -p audit","cpuPct":8.4,"rssKb":2630586,"elapsedSeconds":64,"children":[]}]}],"series":[{"cpuPct":6,"rssKb":2100000},{"cpuPct":42,"rssKb":2500000},{"cpuPct":30,"rssKb":3100000},{"cpuPct":61,"rssKb":3400000},{"cpuPct":15,"rssKb":3250586}],"subagents":[{"id":"a1","kind":"explore"},{"id":"a2","kind":"review"}]}]}"#;
 pub(crate) const ACTION_PATH: &str = "/v1/action";
 pub(crate) const ARMADAS_PATH: &str = "/view/armadas";
@@ -114,15 +116,37 @@ struct Views {
     automation: Value,
     releases: Value,
     repos: Value,
+    settings: Value,
 }
 
 fn load(text: &str) -> Value {
     serde_json::from_str(text).unwrap_or(Value::Null)
 }
 
+/// The sample sidebar with the first workspace's review findings counted.
+fn sidebar_with_feedback() -> Value {
+    let mut sidebar = load(SIDEBAR);
+    if let Some(row) = sidebar.pointer_mut("/workspaces/0") {
+        set(row, "feedback", json!({"open": 3, "settled": 2}));
+    }
+    sidebar
+}
+
+/// The sample findings, on lines the sample diff changes.
+fn feedback() -> Value {
+    let mut feedback = load(FEEDBACK);
+    for (index, line) in [21, 23, 19, 20, 22].into_iter().enumerate() {
+        if let Some(item) = feedback.pointer_mut(&format!("/items/{index}")) {
+            set(item, "file", json!("src/planner/retry.rs"));
+            set(item, "line", json!(line));
+        }
+    }
+    feedback
+}
+
 fn full() -> Views {
     Views {
-        sidebar: load(SIDEBAR),
+        sidebar: sidebar_with_feedback(),
         armadas: load(ARMADAS_EMPTY),
         top: load(TOP),
         turns: load(TURNS),
@@ -140,6 +164,7 @@ fn full() -> Views {
         automation: load(AUTOMATION),
         releases: load(RELEASES),
         repos: load(REPOS),
+        settings: load(SETTINGS),
     }
 }
 
@@ -766,6 +791,31 @@ fn reply(body: &Value) -> Reply {
     }
 }
 
+const MILESTONE_NEWEST_MS: u64 = 1_798_560_000_000;
+
+/// The milestone log, at constant times.
+fn milestones() -> Value {
+    let entry = |minutes: u64,
+                 kind: &str,
+                 number: u64,
+                 title: &str,
+                 ws: Option<&str>,
+                 by: Option<&str>| {
+        json!({
+            "atMs": MILESTONE_NEWEST_MS.saturating_sub(minutes.saturating_mul(60_000)), "kind": kind, "repo": "owner/app",
+            "number": number, "title": title, "url": format!("https://github.com/owner/app/pull/{number}"),
+            "ws": ws, "by": by,
+        })
+    };
+
+    json!({"entries": [
+        entry(3, "approved", 41, "feat: saved filters", Some("ws1"), Some("alice")),
+        entry(26, "review-requested", 52, "fix: retry the upload", None, Some("bob")),
+        entry(95, "merged", 38, "chore: bump the toolchain", None, None),
+        entry(180, "opened", 41, "feat: saved filters", Some("ws1"), None),
+    ]})
+}
+
 /// Workspace-scoped views are served once per sidebar workspace.
 fn serve(views: &Views) -> Table {
     let mut table = Table::new();
@@ -797,12 +847,14 @@ fn serve(views: &Views) -> Table {
     put("/view/requests".to_owned(), &views.requests);
     put("/view/proposals".to_owned(), &views.proposals);
     put(ARMADAS_PATH.to_owned(), &views.armadas);
+    put("/view/milestones".to_owned(), &milestones());
     put(format!("{ARMADAS_PATH}/night"), &load(ARMADA_SUMMARY));
     put("/view/review".to_owned(), &views.review);
     put("/view/apps-usage".to_owned(), &views.apps_usage);
     put("/view/procs".to_owned(), &views.procs);
     put("/view/tasks/ws1".to_owned(), &load(TASKS));
     put("/view/inbox/ws1".to_owned(), &load(INBOX));
+    put("/view/feedback/ws1".to_owned(), &feedback());
     put("/view/ws-checks/ws1".to_owned(), &load(WS_CHECKS));
     put("/view/checks/queue".to_owned(), &load(CHECKS_QUEUE));
     put("/view/checks/runs".to_owned(), &load(CHECKS_RUNS));
@@ -830,6 +882,7 @@ fn serve(views: &Views) -> Table {
         put(path.to_owned(), &views.automation);
     }
     put("/view/releases".to_owned(), &views.releases);
+    put("/view/settings".to_owned(), &views.settings);
     put("/view/finished".to_owned(), &views.finished);
     put("/view/repos".to_owned(), &views.repos);
     put("/view/checkout/web".to_owned(), &load(CHECKOUT));
@@ -1262,6 +1315,7 @@ mod tests {
                 "/view/components",
                 "/view/diff/ws1",
                 "/view/diff/ws2",
+                "/view/feedback/ws1",
                 "/view/finished",
                 "/view/finished/w1",
                 "/view/finished/w2",
@@ -1272,6 +1326,7 @@ mod tests {
                 "/view/local/ws2",
                 "/view/menu/ws1",
                 "/view/menu/ws2",
+                "/view/milestones",
                 "/view/perf/1h",
                 "/view/perf/24h",
                 "/view/perf/7d",
@@ -1287,6 +1342,7 @@ mod tests {
                 "/view/repos",
                 "/view/requests",
                 "/view/review",
+                "/view/settings",
                 "/view/sidebar",
                 "/view/stats",
                 "/view/tasks/ws1",

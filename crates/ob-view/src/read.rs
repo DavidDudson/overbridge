@@ -12,20 +12,21 @@ use ob_fs::outcome::EndStep;
 use ob_ids::GithubRepo;
 use ob_proto::agent::TurnSummary;
 use ob_proto::gui::{
-    BrowserCard, CheckKind, Component, Components, ContextUse, Figure, RequestRow, RequestScript,
-    SidebarDecorator, StateCheck,
+    BrowserCard, CheckKind, Component, Components, ContextUse, FeedbackCounts, Figure, GroupLook,
+    RequestRow, RequestScript, SidebarDecorator, StateCheck,
 };
 use ob_request::{Kind, Record, Status, Store, shown};
 use ob_section::Section as _;
-use ob_state::{KindWords, Registry, StateSection, StepFacts, check_kind};
+use ob_shellview::check_kind;
+use ob_state::{Group, KindWords, Registry, StateSection, StepFacts};
 use serde::Deserialize as _;
 use serde_json::{Map, Value, json};
 
 use crate::hold::Holds;
 use crate::sidebar::{self, AgentIn, AgentInput, CheckIn, StateIn, TopIn};
 use crate::{
-    armada_summary, armadas, automation, caches, components, departures, facts, find, finished,
-    held, inbox, progress, proposals, prs, reading, releases, repos, requests, script,
+    armada_summary, armadas, automation, caches, components, departures, facts, feedback, find,
+    finished, held, inbox, progress, proposals, prs, reading, releases, repos, requests, script,
     state as card, steps, tasks, top, turns, worklist,
 };
 use ob_state::{Gauge, gauge_of};
@@ -791,16 +792,34 @@ fn state_check(checks: &[ob_state::CheckFacts]) -> Option<StateCheck> {
     let shown = running.or_else(|| checks.first())?;
 
     Some(StateCheck {
-        kind: match check_kind(&shown.command) {
-            ob_state::CheckKind::Lint => CheckKind::Lint,
-            ob_state::CheckKind::Types => CheckKind::Types,
-            ob_state::CheckKind::Format => CheckKind::Format,
-            ob_state::CheckKind::Test => CheckKind::Test,
-            ob_state::CheckKind::Build => CheckKind::Build,
-            ob_state::CheckKind::Other => CheckKind::Other,
-        },
+        kind: wire_kind(
+            shown
+                .kind
+                .as_deref()
+                .and_then(ob_shellview::CheckKind::from_name)
+                .unwrap_or_else(|| check_kind(&shown.command, &[])),
+        ),
         running: running.is_some(),
     })
+}
+
+const fn wire_kind(kind: ob_shellview::CheckKind) -> CheckKind {
+    use ob_shellview::CheckKind as Kind;
+
+    match kind {
+        Kind::Test => CheckKind::Test,
+        Kind::Lint => CheckKind::Lint,
+        Kind::Typecheck => CheckKind::Types,
+        Kind::Format => CheckKind::Format,
+        Kind::Build => CheckKind::Build,
+        Kind::Budget => CheckKind::Budget,
+        Kind::Deps => CheckKind::Deps,
+        Kind::Visual => CheckKind::Visual,
+        Kind::Docs => CheckKind::Docs,
+        Kind::Codegen => CheckKind::Codegen,
+        Kind::Git => CheckKind::Git,
+        Kind::Other => CheckKind::Other,
+    }
 }
 
 fn waiting_requests(meta: &Path, now: u64) -> BTreeMap<String, u32> {
@@ -1166,6 +1185,19 @@ fn tasks_view(meta: &Path, ws: String) -> Result<Value, ViewError> {
     model(&tasks::tasks(&tasks::Input { ws, tasks }))
 }
 
+fn feedback_view(meta: &Path, ws: String) -> Result<Value, ViewError> {
+    let state = state(meta)?;
+    let repos = state
+        .get("workspaces")
+        .and_then(|all| all.get(&ws)?.get("repos")?.as_object())
+        .into_iter()
+        .flat_map(|repos| repos.keys().cloned())
+        .collect();
+    let records = ob_findings::feedback::records(meta, &ws);
+
+    model(&feedback::feedback(feedback::Input { ws, repos, records }))
+}
+
 /// A stored key as its wire name.
 fn named<T: serde::de::DeserializeOwned>(key: String) -> Option<T> {
     serde_json::from_value(Value::String(key)).ok()
@@ -1205,6 +1237,17 @@ fn waited(checks: &[ob_state::CheckFacts]) -> Vec<String> {
         .iter()
         .filter(|check| check.status != "failed")
         .filter_map(|check| check.group.clone())
+        .collect()
+}
+
+fn feedback_counts(meta: &Path, names: &[String]) -> BTreeMap<String, FeedbackCounts> {
+    names
+        .iter()
+        .filter_map(|ws| {
+            let records = ob_findings::feedback::records(meta, ws);
+
+            feedback::counts(&records).map(|counts| (ws.clone(), counts))
+        })
         .collect()
 }
 
@@ -1291,6 +1334,7 @@ fn sidebar_view(
         checks: draw.prs().to_vec(),
         inbox,
         stuck,
+        feedback: feedback_counts(meta, &names),
         marks,
         holds,
         armadas,
@@ -1315,6 +1359,7 @@ fn sidebar_view(
             })
             .collect(),
         decorators: settings.decorators.clone(),
+        groups: settings.groups.clone(),
     }))
 }
 
@@ -1333,6 +1378,8 @@ pub fn view(meta: &Path, path: &str, probe: Probe<'_>) -> Result<Value, ViewErro
 #[derive(Debug, Default)]
 pub struct Settings {
     pub look: Registry,
+    /// What the root config renames or recolours of the sidebar's groups.
+    pub groups: Vec<GroupLook>,
     /// The root config's extra words for each kind of work.
     pub kinds: Vec<KindWords>,
     pub decorators: Vec<SidebarDecorator>,
@@ -1360,6 +1407,7 @@ impl Settings {
     pub fn of(root: &Value) -> Self {
         Self {
             look: look(root),
+            groups: group_looks(root),
             kinds: StateSection::load(root).map_or_default(|section| section.kinds),
             decorators: decorators(root),
             review_env: Some(root.pointer("/review-env/enabled") == Some(&Value::Bool(true))),
@@ -1386,6 +1434,26 @@ fn working_hours(root: &Value) -> Option<Value> {
 /// A bad `state:` section draws the compiled-in rows: `config show` reports it, and a card must still draw.
 fn look(root: &Value) -> Registry {
     StateSection::registry(root).unwrap_or_default()
+}
+
+/// Empty for a bad section, as its cards draw the compiled-in rows.
+fn group_looks(root: &Value) -> Vec<GroupLook> {
+    let rows = StateSection::registry(root)
+        .and_then(|_| StateSection::load(root))
+        .map_or_default(|section| section.rows);
+
+    Group::ALL
+        .into_iter()
+        .filter_map(|group| {
+            let (label, color) = group.restyled(&rows)?;
+
+            Some(GroupLook {
+                key: group.key().to_owned(),
+                label,
+                color,
+            })
+        })
+        .collect()
 }
 
 /// An id that is not a plain file name is left out, since it names a record file.
@@ -1634,8 +1702,14 @@ pub fn view_with(
         }
         ("tasks", _) => tasks_view(meta, for_ws()?),
         ("inbox", _) => inbox_view(meta, for_ws()?, probe.now_ms),
+        ("feedback", _) => feedback_view(meta, for_ws()?),
         ("held", _) => held_view(meta, for_ws()?, settings.lists.get("reviews")),
         ("requests", None) => requests_view(meta, probe.now_ms),
+        ("milestones", None) => model(&crate::milestones::milestones(
+            json_file(&meta.join(crate::milestones::FILE))
+                .and_then(|raw| serde_json::from_value(raw).ok())
+                .unwrap_or_default(),
+        )),
         ("releases", None) => releases_view(meta),
         ("departures", None) => departures_view(meta),
         ("automation", arg) => {

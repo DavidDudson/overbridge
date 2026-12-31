@@ -5,7 +5,7 @@ use ob_cli::Env;
 use ob_findings::drafts::{Draft, Drafts, Replaced, read, write};
 use ob_findings::held::{Read, read_held};
 use ob_fs::SystemPace;
-use ob_fs::inbox::Notice;
+use ob_inbox::Notice;
 
 use super::{NAME_ONE, fail, hold, print, review_of, review_value, target, usage};
 use crate::{Exit, Io};

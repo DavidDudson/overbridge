@@ -24,10 +24,12 @@
           craneLib = (crane.mkLib pkgs).overrideToolchain (p: p.rust-bin.fromRustupToolchainFile ./rust-toolchain.toml);
           src = pkgs.lib.cleanSourceWith {
             src = ./.;
-            filter = path: type: craneLib.filterCargoSources path type || builtins.match ".*/(clippy|rustfmt|deny)\\.toml$" path != null || builtins.match ".*/proto(/.*)?$" path != null || builtins.match ".*/changelog(/.*)?$" path != null || builtins.match ".*/(config|overbridge)\\.schema\\.json$" path != null || builtins.match ".*/(README\\.md|docs(/(rust-style|manual)\\.md)?)$" path != null || builtins.match ".*/crates/[^/]+/src/([^/]+\\.md|.*\\.html)$" path != null || builtins.match ".*/(crates/[^/]+|xtask)/tests/.*" path != null || builtins.match ".*/test(/fixtures(/config-corpus\\.json)?)?$" path != null || builtins.match ".*/\\.github(/scripts(/.*)?)?$" path != null || builtins.match ".*/plugin(-review)?(/.*)?$" path != null || builtins.match ".*/crates/ob-gui/assets(/.*)?$" path != null || builtins.match ".*/(\\.github/workflows(/pages\\.yml)?|site(/scripts(/(gen-reference|changelog-pages)\\.sh)?)?)$" path != null;
+            filter = path: type: craneLib.filterCargoSources path type || builtins.match ".*/(clippy|rustfmt|deny)\\.toml$" path != null || builtins.match ".*/proto(/.*)?$" path != null || builtins.match ".*/changelog(/.*)?$" path != null || builtins.match ".*/(config|overbridge)\\.schema\\.json$" path != null || builtins.match ".*/(README\\.md|docs(/(rust-style|manual)\\.md)?)$" path != null || builtins.match ".*/crates/[^/]+/src/([^/]+\\.md|.*\\.html|.*\\.mjs)$" path != null || builtins.match ".*/(crates/[^/]+|xtask)/tests/.*" path != null || builtins.match ".*/test(/fixtures(/config-corpus\\.json)?)?$" path != null || builtins.match ".*/\\.github(/scripts(/.*)?)?$" path != null || builtins.match ".*/plugin(-review)?(/.*)?$" path != null || builtins.match ".*/crates/ob-gui/assets(/.*)?$" path != null || builtins.match ".*/(\\.github/workflows(/pages\\.yml)?|site(/scripts(/(gen-reference|changelog-pages)\\.sh)?)?)$" path != null;
             name = "source";
           };
-          common = { inherit src; strictDeps = true; cargoExtraArgs = "--locked --workspace --exclude ob-gui --exclude ob-terminal-gpui --exclude ob-gui-diff-gpui --exclude ob-gui-screensaver-gpui --exclude ob-gui-drive"; pname = "overbridge-rust"; inherit version; nativeCheckInputs = [ pkgs.git pkgs.jq ]; };
+          # CI sets the variable on pull requests to build the packages without the release optimiser. Only `--impure` reads it.
+          fast = pkgs.lib.optionalAttrs (builtins.getEnv "OVERBRIDGE_NIX_FAST" == "1") { CARGO_PROFILE_RELEASE_LTO = "off"; CARGO_PROFILE_RELEASE_CODEGEN_UNITS = "16"; };
+          common = fast // { inherit src; strictDeps = true; cargoExtraArgs = "--locked --workspace --exclude ob-gui --exclude ob-terminal-gpui --exclude ob-gui-diff-gpui --exclude ob-gui-screensaver-gpui --exclude ob-gui-drive"; pname = "overbridge-rust"; inherit version; nativeCheckInputs = [ pkgs.git pkgs.jq ]; };
           # crane swaps every source for an empty stub and strips `[lints]`, so Cargo reports each dependency as unused there.
           # The builds that follow run the lint on the real sources.
           buildDeps = args: craneLib.buildDepsOnly (args // { CARGO_BUILD_WARNINGS = "allow"; });
@@ -114,7 +116,8 @@
               wrapProgram $out/bin/ob-gui ${pkgs.lib.optionalString (self ? rev) "--set OB_GUI_BUILD_VERSION v${version} --set OB_GUI_BUILD_TIME ${toString self.lastModified}"} ${pkgs.lib.optionalString isLinux "--prefix LD_LIBRARY_PATH : ${pkgs.lib.makeLibraryPath guiNative} --suffix LD_LIBRARY_PATH : /run/opengl-driver/lib --suffix XDG_DATA_DIRS : /run/opengl-driver/share"}
             '';
           sourceGui = r.craneLib.buildPackage (guiCommon // {
-            cargoArtifacts = r.buildDeps guiCommon;
+            # As for `sourceBins`: a release build reads no `cargo check` or test-build output.
+            cargoArtifacts = r.buildDeps (guiCommon // { cargoCheckCommand = "true"; doCheck = false; });
             doCheck = false;
             nativeBuildInputs = guiCommon.nativeBuildInputs ++ pkgs.lib.optional isLinux pkgs.desktop-file-utils;
             postInstall = guiInstall;
@@ -134,6 +137,18 @@
             meta.mainProgram = "ob-gui";
           };
           gui = if r.asset == null then sourceGui else releaseGui;
+          install = extra: pkgs.symlinkJoin {
+            name = "overbridge-${version}";
+            paths = [ self.packages.${s}.overbridge self.packages.${s}.ob self.packages.${s}.obd self.packages.${s}.ob-hook self.packages.${s}.share ] ++ extra;
+            # symlinkJoin links every file of share, and Claude's plugin cache copy drops symlinks, leaving each skill unknown: ship real files.
+            postBuild = ''
+              rm -rf $out/share/overbridge
+              mkdir -p $out/share
+              cp -r ${self.packages.${s}.share}/share/overbridge $out/share/overbridge
+              chmod -R u+w $out/share/overbridge
+            '';
+            meta.mainProgram = "overbridge";
+          };
         in {
         # Release build of the whole Rust workspace.
         rust = r.craneLib.buildPackage (r.common // { inherit (r) cargoArtifacts; doCheck = false; });
@@ -165,18 +180,9 @@
         '';
         inherit gui;
         # What `overbridge`, `ob`, `obd`, `ob-hook` and `ob-gui` install together, so each finds the others on `PATH`.
-        default = pkgs.symlinkJoin {
-          name = "overbridge-${version}";
-          paths = [ self.packages.${s}.overbridge self.packages.${s}.ob self.packages.${s}.obd self.packages.${s}.ob-hook self.packages.${s}.share gui ];
-          # symlinkJoin links every file of share, and Claude's plugin cache copy drops symlinks, leaving each skill unknown: ship real files.
-          postBuild = ''
-            rm -rf $out/share/overbridge
-            mkdir -p $out/share
-            cp -r ${self.packages.${s}.share}/share/overbridge $out/share/overbridge
-            chmod -R u+w $out/share/overbridge
-          '';
-          meta.mainProgram = "overbridge";
-        };
+        default = install [ gui ];
+        # `default` without the window, so a pull request runs the join where the CLI is built.
+        default-cli = install [ ];
       });
 
       homeManagerModules.default = import ./nix/home-manager.nix self;

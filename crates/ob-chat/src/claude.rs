@@ -3,6 +3,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde_json::Value;
 
 use crate::event::ChatEvent;
+use crate::patch::changed_lines;
 
 const HIDDEN: [&str; 4] = [
     "isMeta",
@@ -44,6 +45,8 @@ struct Scripts {
     repls: BTreeSet<String>,
     polls: BTreeSet<String>,
     evals: BTreeMap<u64, String>,
+    /// Scripts whose end has been given to their call.
+    ended: BTreeSet<u64>,
     /// Since the agent last spoke. `None` is a script whose call is not in the transcript.
     delivered: BTreeSet<Option<String>>,
     /// Calls were read since the last delivery, so the next one starts afresh.
@@ -52,7 +55,8 @@ struct Scripts {
 
 impl Scripts {
     fn read(&mut self, line: &Value) -> Vec<ChatEvent> {
-        let events = line_events(line);
+        let mut events = line_events(line);
+        events.extend(edited(line));
         if flag(line, "isVirtual") {
             self.spent = true;
             let owner = self.owner();
@@ -63,8 +67,8 @@ impl Scripts {
         }
         match field(line, "type") {
             "assistant" => self.called(line),
-            "user" => self.answered(line),
-            "attachment" => self.attached(line),
+            "user" => events = self.answered(line, events),
+            "attachment" => events.extend(self.attached(line)),
             _other => {}
         }
 
@@ -91,45 +95,125 @@ impl Scripts {
         }
     }
 
-    fn answered(&mut self, line: &Value) {
+    /// A `REPL` receipt ends nothing, and a `Poll` result loses the ends shown under their own calls.
+    fn answered(&mut self, line: &Value, mut events: Vec<ChatEvent>) -> Vec<ChatEvent> {
         for block in blocks(line) {
             let id = field(block, "tool_use_id");
             if self.polls.contains(id) {
                 let text = block.get("content").map_or_default(result_text);
-                self.report(&text);
-            } else if self.repls.contains(id) {
-                self.returned(line, id);
+                let rest = self.without_ends(&text);
+                replace_output(&mut events, id, &rest);
+                events.extend(self.report(&text));
+            } else if self.repls.contains(id)
+                && let Some(interrupted) = self.returned(line, id)
+            {
+                events.retain(
+                    |event| !matches!(event, ChatEvent::ToolEnd { id: own, .. } if own == id),
+                );
+                events.extend(interrupted);
             }
         }
+
+        events
     }
 
-    /// An asynchronous call returns a receipt, a synchronous one its script's result.
-    fn returned(&mut self, line: &Value, id: &str) {
+    /// An asynchronous call returns a receipt (`Some`), a synchronous one its script's result.
+    fn returned(&mut self, line: &Value, id: &str) -> Option<Vec<ChatEvent>> {
         let receipt = line
             .get("toolUseResult")
             .filter(|result| flag(result, "asyncDispatched"))
             .and_then(|result| result.get("evalId")?.as_u64());
         let Some(eval) = receipt else {
             self.deliver([Some(id.to_owned())]);
-            return;
+            return None;
+        };
+        let interrupted = if self.evals.contains_key(&eval) {
+            self.restarted()
+        } else {
+            Vec::new()
         };
         self.evals.insert(eval, id.to_owned());
+
+        Some(interrupted)
     }
 
-    fn attached(&mut self, line: &Value) {
+    /// A number given out again means the script runner restarted, so what still ran is gone.
+    fn restarted(&mut self) -> Vec<ChatEvent> {
+        let ended = std::mem::take(&mut self.ended);
+
+        std::mem::take(&mut self.evals)
+            .into_iter()
+            .filter(|(eval, _)| !ended.contains(eval))
+            .map(|(_, id)| ChatEvent::ToolEnd {
+                id,
+                output: "Interrupted".to_owned(),
+                failed: true,
+            })
+            .collect()
+    }
+
+    fn attached(&mut self, line: &Value) -> Vec<ChatEvent> {
         let envelopes = line
             .pointer("/attachment/envelopes")
             .and_then(Value::as_array);
-        for envelope in envelopes.into_iter().flatten() {
-            self.report(envelope.as_str().unwrap_or_default());
-        }
+
+        envelopes
+            .into_iter()
+            .flatten()
+            .flat_map(|envelope| self.report(envelope.as_str().unwrap_or_default()))
+            .collect()
     }
 
-    fn report(&mut self, text: &str) {
-        let owners: Vec<_> = ended(text)
-            .map(|eval| self.evals.get(&eval).cloned())
+    /// Ends the calls of the scripts `text` reports.
+    fn report(&mut self, text: &str) -> Vec<ChatEvent> {
+        let found: Vec<_> = ended(text).collect();
+        let owners: Vec<_> = found
+            .iter()
+            .map(|end| self.evals.get(&end.eval).cloned())
             .collect();
         self.deliver(owners);
+
+        found
+            .into_iter()
+            .filter_map(|end| {
+                let id = self.evals.get(&end.eval)?.clone();
+                self.ended.insert(end.eval).then_some((id, end))
+            })
+            .flat_map(|(id, end)| {
+                [
+                    ChatEvent::ToolEnd {
+                        id: id.clone(),
+                        output: end.output,
+                        failed: end.failed,
+                    },
+                    ChatEvent::Detail {
+                        id,
+                        script: None,
+                        changed: None,
+                        millis: end.millis,
+                    },
+                ]
+            })
+            .collect()
+    }
+
+    fn without_ends(&self, text: &str) -> String {
+        let mut cut = false;
+        let kept: Vec<&str> = text
+            .lines()
+            .filter(|line| {
+                cut &= !line.starts_with("<event ");
+                cut |= end_header(line).is_some_and(|end| {
+                    self.evals.contains_key(&end.eval) && !self.ended.contains(&end.eval)
+                });
+                let keep = !cut;
+                cut &= *line != "</event>";
+
+                keep
+            })
+            .collect();
+
+        kept.join("\n")
     }
 
     fn deliver(&mut self, owners: impl IntoIterator<Item = Option<String>>) {
@@ -142,14 +226,96 @@ impl Scripts {
     }
 }
 
-/// The scripts whose end `text` reports. A script's own output is escaped, so it cannot forge one.
-fn ended(text: &str) -> impl Iterator<Item = u64> {
-    text.lines()
-        .filter(|line| line.starts_with("<event ") && line.contains(r#" kind="repl-eval" "#))
-        .filter_map(|line| {
-            let (_, rest) = line.split_once(r#" eval=""#)?;
-            rest.split('"').next()?.parse().ok()
+fn replace_output(events: &mut [ChatEvent], id: &str, rest: &str) {
+    for event in events {
+        if let ChatEvent::ToolEnd {
+            id: own, output, ..
+        } = event
+            && own == id
+        {
+            rest.clone_into(output);
+        }
+    }
+}
+
+struct End {
+    eval: u64,
+    millis: Option<u64>,
+    output: String,
+    failed: bool,
+}
+
+fn attribute<T: std::str::FromStr>(line: &str, name: &str) -> Option<T> {
+    let (_, rest) = line.split_once(&format!(r#" {name}=""#))?;
+
+    rest.split('"').next()?.parse().ok()
+}
+
+fn end_header(line: &str) -> Option<End> {
+    let header = line.starts_with("<event ") && line.contains(r#" kind="repl-eval" "#);
+
+    header.then(|| {
+        Some(End {
+            eval: attribute(line, "eval")?,
+            millis: attribute(line, "ms"),
+            output: String::new(),
+            failed: false,
         })
+    })?
+}
+
+/// The scripts whose end `text` reports. A script's own output is escaped, so it cannot forge one.
+fn ended(text: &str) -> impl Iterator<Item = End> {
+    let mut lines = text.lines().peekable();
+
+    std::iter::from_fn(move || {
+        let mut end = lines.by_ref().find_map(end_header)?;
+        // An event cut short stops at the next one.
+        let mut body: Vec<&str> =
+            std::iter::from_fn(|| lines.next_if(|line| !line.starts_with("<event ")))
+                .take_while(|line| *line != "</event>")
+                .collect();
+        let error = body.iter().position(|line| line.starts_with("<error>"));
+        end.failed = error.is_some();
+        // The error leads, ahead of what the script logged.
+        body.rotate_left(error.unwrap_or_default());
+        end.output = plain(&body);
+
+        Some(end)
+    })
+}
+
+/// The event's body without its tags and escapes.
+fn plain(body: &[&str]) -> String {
+    const TAGS: [&str; 6] = [
+        "<log>",
+        "</log>",
+        "<result>",
+        "</result>",
+        "<error>",
+        "</error>",
+    ];
+    let text = TAGS
+        .iter()
+        .fold(body.join("\n"), |text, tag| text.replace(tag, ""));
+
+    text.replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&amp;", "&")
+        .trim()
+        .to_owned()
+}
+
+fn edited(line: &Value) -> Option<ChatEvent> {
+    let changed = changed_lines(line.get("toolUseResult")?)?;
+    let block = blocks(line).find(|block| field(block, "type") == "tool_result")?;
+
+    Some(ChatEvent::Detail {
+        id: field(block, "tool_use_id").to_owned(),
+        script: None,
+        changed: Some(changed),
+        millis: None,
+    })
 }
 
 fn with_parent(mut event: ChatEvent, owner: Option<&str>) -> ChatEvent {
@@ -198,7 +364,7 @@ fn line_events(line: &Value) -> Vec<ChatEvent> {
         "assistant" => {
             let id = field(message, "id");
             blocks(line)
-                .filter_map(|block| agent_block(id, block))
+                .flat_map(|block| agent_block(id, block).into_iter().chain(script_of(block)))
                 .collect()
         }
         _other => Vec::new(),
@@ -249,10 +415,29 @@ fn agent_block(id: &str, block: &Value) -> Option<ChatEvent> {
             id: field(block, "id").to_owned(),
             parent: None,
             name: field(block, "name").to_owned(),
-            input: block.get("input").map_or_default(argument),
+            input: match field(block, "name") {
+                // Its row never shows the code as its reason.
+                "REPL" => block
+                    .get("input")
+                    .map_or_default(|input| field(input, "description").to_owned()),
+                _other => block.get("input").map_or_default(argument),
+            },
         }),
         _other => None,
     }
+}
+
+fn script_of(block: &Value) -> Option<ChatEvent> {
+    (field(block, "type") == "tool_use" && field(block, "name") == "REPL").then(|| {
+        ChatEvent::Detail {
+            id: field(block, "id").to_owned(),
+            script: block
+                .get("input")
+                .map(|input| field(input, "code").to_owned()),
+            changed: None,
+            millis: None,
+        }
+    })
 }
 
 fn result_text(content: &Value) -> String {
@@ -279,7 +464,6 @@ fn argument(input: &Value) -> String {
         "url",
         "query",
         "description",
-        "code",
     ]
     .into_iter()
     .map(|key| field(input, key))
@@ -397,6 +581,56 @@ mod tests {
         let lines = [two_scripts(), delivery, vec![inner("x")]].concat();
 
         assert_eq!(parent_of_inner(&lines).as_deref(), want);
+    }
+
+    fn ends(lines: &[String]) -> Vec<(String, String, bool)> {
+        claude_events(&lines.join("\n"))
+            .into_iter()
+            .filter_map(|event| {
+                let ChatEvent::ToolEnd { id, output, failed } = event else {
+                    return None;
+                };
+                Some((id, output, failed))
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_failed_script_leads_with_its_error_and_keeps_late_output_under_poll() {
+        let event = |body: &str| format!("{}\n{body}\n</event>", end_of(1));
+        let lines = [
+            call("a", "REPL"),
+            result("a", "(dispatched #1)", Some(1)),
+            call("p", "Poll"),
+            result(
+                "p",
+                &event("<log>checking</log>\n<error>boom</error>"),
+                None,
+            ),
+            call("q", "Poll"),
+            result("q", &event("<log>late</log>"), None),
+        ];
+
+        let got = ends(&lines);
+
+        assert_eq!(got[0], ("p".to_owned(), String::new(), false));
+        assert_eq!(got[1], ("a".to_owned(), "boom\nchecking".to_owned(), true));
+        assert_eq!(got[2], ("q".to_owned(), event("<log>late</log>"), false));
+    }
+
+    #[test]
+    fn a_reused_script_number_ends_what_was_still_running() {
+        let lines = [
+            call("a", "REPL"),
+            result("a", "(dispatched #1)", Some(1)),
+            call("b", "REPL"),
+            result("b", "(dispatched #1)", Some(1)),
+        ];
+
+        assert_eq!(
+            ends(&lines),
+            vec![("a".to_owned(), "Interrupted".to_owned(), true)]
+        );
     }
 
     #[rstest]

@@ -15,6 +15,7 @@ mod call_text;
 mod call_views;
 pub mod calls;
 pub mod capacity;
+pub mod ci_prices;
 mod context_view;
 pub mod deps;
 mod error;

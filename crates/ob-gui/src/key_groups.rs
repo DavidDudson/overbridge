@@ -30,6 +30,7 @@ pub(crate) enum Place {
     Audit,
     Armada,
     Changelog,
+    Settings,
     Top,
     Turns,
     Diff,
@@ -393,8 +394,14 @@ const CHANGELOG: &[Row] = &[
     CLOSE,
 ];
 
+const SETTINGS: &[Row] = &[
+    row(&["/"], "Find a setting"),
+    row(&["ctrl-s"], "Save the changes"),
+    CLOSE,
+];
+
 /// Listed after the window's own groups.
-const PANES: [(Place, &str, &[Row]); 22] = [
+const PANES: [(Place, &str, &[Row]); 23] = [
     (Place::Work, "Work", WORK),
     (Place::Reviews, "Reviews", REVIEWS),
     (Place::Finish, "Finish review", FINISH),
@@ -407,6 +414,7 @@ const PANES: [(Place, &str, &[Row]); 22] = [
     (Place::Audit, "Audit", AUDIT),
     (Place::Armada, "Armada", ARMADA),
     (Place::Changelog, "Changelog", CHANGELOG),
+    (Place::Settings, "Settings", SETTINGS),
     (Place::Top, "Top pane", TOP),
     (Place::Turns, "Turns", TURNS),
     (Place::Diff, "Diff", DIFF),
@@ -495,6 +503,11 @@ fn window(leader: Option<&str>) -> Group {
             TOGGLE_BROWSER_COMMAND,
             format!("{} {TOGGLE_BROWSER_KEY}", key_label(leader)),
             "Show or hide the browser",
+        ));
+        rows.push(binding(
+            "browser-stop",
+            "esc".to_owned(),
+            "Take the browser back from the agent, with its page focused",
         ));
         rows.push(binding(
             TOGGLE_SIDEBAR_COMMAND,
@@ -813,6 +826,11 @@ mod tests {
                     ChangelogPane::default().key(key) == KeyOutcome::Consumed
                 }),
             ),
+            // ctrl-s is a chord the window takes, not a key the pane reads
+            (
+                Place::Settings,
+                BTreeSet::from(["/", "ctrl-s", "q"].map(str::to_owned)),
+            ),
             (Place::Perf, perf_taken()),
             (
                 Place::Checks,
@@ -905,9 +923,9 @@ mod tests {
         let from_window = titles(Place::Window);
         let from_diff = titles(Place::Diff);
 
-        assert_eq!(from_window.len(), 25);
+        assert_eq!(from_window.len(), 26);
         assert_eq!(from_diff[..3], ["Diff", "Screens", "Panes and tabs"]);
-        assert_eq!(from_diff.len(), 25);
+        assert_eq!(from_diff.len(), 26);
     }
 
     #[test]

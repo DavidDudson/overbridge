@@ -10,7 +10,8 @@ use ob_gui_api::{Key, Modifiers, Token};
 
 use super::popout_host::{self, Panel};
 use super::{
-    Cover, Overlay, Shell, artifacts_host, browser_host, docked_host, inbox_host, split_view,
+    Cover, Overlay, Shell, artifacts_host, browser_host, docked_host, feedback_host, inbox_host,
+    split_view,
 };
 use crate::controls::button::{Button, Variant};
 use crate::controls::icon_button::IconButton;
@@ -19,7 +20,6 @@ use crate::diff_column::Placement;
 use crate::lucide::Lucide;
 use crate::screens::Screen;
 use crate::sides::{Content, Side};
-use crate::state_plate::StatePlate;
 use crate::title_bar::TitleBar;
 use crate::view_mode::{self, Enlarged, Mode};
 use crate::workspace_card::{CardLook, one_line};
@@ -245,7 +245,7 @@ fn agent(shell: &Shell, ws: &str, content: Content, cx: &Context<'_, Shell>) -> 
         .overflow_hidden()
         .items_center()
         .gap(px(f32::from(space::S4)))
-        .children(card.map(|card| StatePlate::new(&shell.theme, CardLook::of(card).plate())))
+        .children(card.map(|card| CardLook::of(card).state_plate(&shell.theme)))
         .child(show)
         .into_any_element()
 }
@@ -264,7 +264,8 @@ pub(super) fn bar(shell: &Shell, ws: &str, side: Side, cx: &Context<'_, Shell>) 
         | Content::Findings
         | Content::Inbox
         | Content::Tasks
-        | Content::KeyChanges => artifacts_host::location(shell),
+        | Content::KeyChanges
+        | Content::Feedback => artifacts_host::location(shell),
     };
     let comment = (content == Content::Artifacts)
         .then(|| artifacts_host::comments_view::pick_button(shell, cx))
@@ -306,6 +307,7 @@ pub(super) fn area(shell: &Shell, ws: &str, side: Side, cx: &Context<'_, Shell>)
         | Content::KeyChanges
         | Content::Artifacts => artifacts_host::area(shell, ws, cx),
         Content::Inbox => inbox_host::area(shell, ws, cx),
+        Content::Feedback => feedback_host::area(shell, ws, cx),
     };
 
     div()

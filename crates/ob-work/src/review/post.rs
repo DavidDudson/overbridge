@@ -152,7 +152,7 @@ fn comment_body(found: &Finding) -> String {
 
     [
         format!("**{}** · {}", found.severity.label(), found.summary),
-        js_trim(&found.detail).to_owned(),
+        ob_findings::proof::without_mark(js_trim(&found.detail)).to_owned(),
         suggested,
     ]
     .into_iter()
@@ -591,6 +591,26 @@ pub(super) fn run(env: &Env, approve: bool, args: &[&str], io: &mut Io<'_>, gh: 
             io,
             &format!("would post to {}#{}\n{shown}", held.slug, held.pr),
         );
+    }
+
+    let payload = built(
+        &Parts {
+            held: &held,
+            drafts: &drafts,
+        },
+        event,
+        send.with_comments,
+    );
+    let texts: Vec<(&str, &str)> = core::iter::once(("body", payload.body.as_str()))
+        .chain(
+            payload
+                .comments
+                .iter()
+                .map(|note| ("comment", note.body.as_str())),
+        )
+        .collect();
+    if let Err(why) = crate::private::fields(&env.root, Some(&held.slug), &texts) {
+        return fail(io, &why);
     }
 
     match deliver(&send, gh) {

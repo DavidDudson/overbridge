@@ -50,6 +50,12 @@
         "format",
         "test",
         "build",
+        "budget",
+        "deps",
+        "visual",
+        "docs",
+        "codegen",
+        "git",
         "other",
         "unknown"
       ],
@@ -102,6 +108,52 @@
       "required": [
         "pct",
         "compacted"
+      ],
+      "type": "object"
+    },
+    "FeedbackCounts": {
+      "description": "How many review findings of a workspace are undecided or decided.",
+      "properties": {
+        "open": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "settled": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "open",
+        "settled"
+      ],
+      "type": "object"
+    },
+    "GroupLook": {
+      "description": "What `state.rows` changes of one sidebar group.",
+      "properties": {
+        "color": {
+          "description": "A colour name, as a `StateLine` carries.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "key": {
+          "description": "The group's key, as a row's `group` names it.",
+          "type": "string"
+        },
+        "label": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "key"
       ],
       "type": "object"
     },
@@ -812,6 +864,17 @@
           ],
           "description": "What the root config's decorators last said of it; absent when none gave a sort or a group."
         },
+        "feedback": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FeedbackCounts"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Panel findings; absent with none."
+        },
         "group": {
           "description": "The sidebar group's key (`comment-proposals`, `burning-tokens`, ...); absent from a server that predates it.",
           "type": [
@@ -1436,6 +1499,13 @@
       "description": "The configured decorators, in config order.",
       "items": {
         "$ref": "#/$defs/SidebarDecorator"
+      },
+      "type": "array"
+    },
+    "groups": {
+      "description": "The groups `state.rows` renames or recolours.",
+      "items": {
+        "$ref": "#/$defs/GroupLook"
       },
       "type": "array"
     },

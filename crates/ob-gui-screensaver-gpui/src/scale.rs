@@ -31,25 +31,33 @@ pub(crate) fn grid((width, height): (u32, u32)) -> Grid {
 pub(crate) fn upscale(image: &Image, times: u32, alpha: u8) -> Vec<u8> {
     let repeat = usize::try_from(times).unwrap_or(1);
     let across = usize::try_from(image.width()).unwrap_or(0).max(1);
-    let pixels: Vec<[u8; 4]> = image
-        .rgba()
-        .collect::<Vec<_>>()
-        .as_chunks::<4>()
-        .0
-        .iter()
-        .map(|&[red, green, blue, painted]| [blue, green, red, painted.min(alpha)])
-        .collect();
-    pixels
-        .chunks(across)
-        .flat_map(|line| {
-            let wide: Vec<u8> = line
-                .iter()
-                .flat_map(|pixel| std::iter::repeat_n(*pixel, repeat))
-                .flatten()
-                .collect();
-            std::iter::repeat_n(wide, repeat).flatten()
-        })
-        .collect()
+    let mut rgba = image.rgba();
+    let pixels: Vec<[u8; 4]> = std::iter::from_fn(|| {
+        let (red, green, blue, painted) = (rgba.next()?, rgba.next()?, rgba.next()?, rgba.next()?);
+        Some([blue, green, red, painted.min(alpha)])
+    })
+    .collect();
+    let row = across.saturating_mul(repeat).saturating_mul(4);
+    let mut bytes = Vec::with_capacity(
+        pixels
+            .len()
+            .saturating_mul(4)
+            .saturating_mul(repeat)
+            .saturating_mul(repeat),
+    );
+    // a frame makes these, so each scaled row is written once and copied whole
+    for line in pixels.chunks(across) {
+        let from = bytes.len();
+        for pixel in line {
+            for _ in 0..repeat {
+                bytes.extend_from_slice(pixel);
+            }
+        }
+        for _ in 1..repeat {
+            bytes.extend_from_within(from..from.saturating_add(row));
+        }
+    }
+    bytes
 }
 
 #[cfg(test)]

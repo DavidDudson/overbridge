@@ -472,6 +472,8 @@ pub(super) struct Full<'text> {
     pub(super) summary: &'text str,
     pub(super) detail: &'text str,
     pub(super) suggestion: &'text str,
+    pub(super) bug: Option<bool>,
+    pub(super) proof: &'text str,
 }
 
 /// Where a panel ran, for the stored findings.
@@ -566,6 +568,27 @@ fn add_meta(stored: &mut Value, meta: &PanelMeta<'_>) {
     }
 }
 
+/// What the reviewer said of a possible bug, on a stored finding; each only when said.
+fn add_proof(stored: &mut Value, full: &Full<'_>) {
+    let fields = [
+        ("bug", full.bug.map(|bug| json!(bug))),
+        (
+            "proof",
+            Some(full.proof)
+                .filter(|proof| !proof.is_empty())
+                .map(|proof| json!(proof)),
+        ),
+    ];
+
+    if let Some(object) = stored.as_object_mut() {
+        object.extend(
+            fields
+                .into_iter()
+                .filter_map(|(key, value)| Some((key.to_owned(), value?))),
+        );
+    }
+}
+
 /// Findings-store records for one panel: every reviewer finding, and a disposition for each the aggregate
 /// dropped.
 ///
@@ -614,6 +637,7 @@ pub(super) fn panel_records<'text>(
                 "recommendation": recommendation(&whole),
             });
 
+            add_proof(&mut stored, &whole);
             add_meta(&mut stored, meta);
             out.push(stored);
 

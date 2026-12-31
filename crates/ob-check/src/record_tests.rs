@@ -98,6 +98,7 @@ fn ticket(command: &str, kind: Kind) -> Ticket {
         requeued_at_ms: None,
         armada: None,
         behind: None,
+        kind: None,
     }
 }
 
@@ -140,6 +141,7 @@ fn appends_the_bytes_the_typescript_writer_wrote() {
             usage: Some(Usage {
                 peak_bytes: 2048,
                 cpu_ms: 15,
+                gpu_ms: None,
             }),
             tree: Some("9f2c"),
             load_percent: Some(85),

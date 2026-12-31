@@ -6,7 +6,7 @@ use std::io::ErrorKind;
 use std::path::Path;
 use std::time::SystemTime;
 
-use ob_fs::inbox::{self, Notice, Once, Sender};
+use ob_fs::inbox::{self, Once};
 use ob_fs::{LockPolicy, Pace, UpdateError, update_json_then};
 use ob_history::store::file_for;
 use ob_proto::Extra;
@@ -17,8 +17,13 @@ use ob_task::New;
 use ob_time::iso_text;
 use serde_json::{Value, json};
 
+mod ship;
+pub mod store;
 #[cfg(test)]
 mod tests;
+
+pub use ship::{VERIFIED_SHIP, peek_unread, take_unread};
+pub use store::{Label, Notice, Sender};
 
 /// Max characters of a one-line title.
 const TITLE_MAX: usize = 80;
@@ -231,25 +236,25 @@ pub fn file_comments(
 /// A watch task opens no task here: its causes do.
 #[must_use]
 pub fn push(meta: &Path, ws: &str, notice: Notice, body: &str, pace: &impl Pace) -> bool {
-    inbox::push(meta, ws, notice, body, pace)
+    store::push(meta, ws, notice, body, pace)
         .is_some_and(|id| ask(meta, ws, (notice, body), id, pace))
 }
 
-/// [`push`] for a task that should start a new conversation (`ob_fs::inbox::push_fresh`).
+/// [`push`] for a task that should start a new conversation ([`store::push_fresh`]).
 #[must_use]
 pub fn push_fresh(meta: &Path, ws: &str, notice: Notice, body: &str, pace: &impl Pace) -> bool {
-    inbox::push_fresh(meta, ws, notice, body, pace)
+    store::push_fresh(meta, ws, notice, body, pace)
         .is_some_and(|id| ask(meta, ws, (notice, body), id, pace))
 }
 
-/// [`push`] for the message a person typed or pressed in a frontend, signing a ship request (`ob_fs::inbox::push_typed`).
+/// [`push`] for the message a person typed or pressed in a frontend, signing a ship request ([`store::push_typed`]).
 /// A frontend an agent runs signs nothing: its key presses are the agent's.
 #[must_use]
 pub fn push_typed(meta: &Path, ws: &str, body: &str, pace: &impl Pace) -> bool {
     if ob_proc::under_agent() {
         return push(meta, ws, Notice::Message(Sender::Agent), body, pace);
     }
-    inbox::push_typed(meta, ws, body, pace)
+    store::push_typed(meta, ws, body, pace)
         .is_some_and(|id| ask(meta, ws, (Notice::Message(Sender::You), body), id, pace))
 }
 

@@ -60,6 +60,8 @@ impl PerfWindow {
 pub enum ViewKey {
     Sidebar,
     Armadas,
+    /// The log beside the title bar's bell.
+    Milestones,
     Repos,
     /// The workspaces removed lately, read while the screensaver shows.
     Departures,
@@ -96,6 +98,8 @@ pub enum ViewKey {
     Artifact(String, String),
     /// A page of the automation log: the filters and cursor as the path writes them, empty for the newest of all.
     Automation(String),
+    /// Every setting with where it comes from.
+    Settings,
     /// The releases' technical notes.
     Releases,
     /// The removed workspaces.
@@ -107,6 +111,8 @@ pub enum ViewKey {
     Tasks(String),
     /// A workspace's inbox, read while an indicator popover shows it.
     Inbox(String),
+    /// A workspace's panel findings, read while the Feedback panel is shown.
+    Feedback(String),
     /// A workspace's running and queued checks, read while its header is shown.
     WsChecks(String),
 }
@@ -134,7 +140,8 @@ fn artifacts_place(name: &str) -> Option<String> {
 }
 
 /// Drops control characters, line and paragraph separators, and invisible format characters that flip direction or hide text.
-pub(crate) fn plain(text: &str) -> String {
+#[must_use]
+pub fn plain(text: &str) -> String {
     text.chars().filter(|ch| !is_hidden(*ch)).collect()
 }
 
@@ -163,6 +170,7 @@ impl ViewKey {
         match (head, arg) {
             ("sidebar", None) => Some(Self::Sidebar),
             ("armadas", None) => Some(Self::Armadas),
+            ("milestones", None) => Some(Self::Milestones),
             ("departures", None) => Some(Self::Departures),
             ("repos", None) => Some(Self::Repos),
             ("checkout", Some(repo)) => workspace(repo).map(Self::Checkout),
@@ -182,6 +190,7 @@ impl ViewKey {
             ("checks", None) => Some(Self::Checks),
             ("automation", None) => Some(Self::Automation(String::new())),
             ("releases", None) => Some(Self::Releases),
+            ("settings", None) => Some(Self::Settings),
             ("finished", None) => Some(Self::Finished),
             ("finished", Some(ws)) => workspace(ws).map(Self::FinishedSummary),
             ("prs" | "prlist", Some(kind)) => PrKind::of(kind).map(Self::Prs),
@@ -192,6 +201,7 @@ impl ViewKey {
             ("held", Some(ws)) => workspace(ws).map(Self::Held),
             ("tasks", Some(ws)) => workspace(ws).map(Self::Tasks),
             ("inbox", Some(ws)) => workspace(ws).map(Self::Inbox),
+            ("feedback", Some(ws)) => workspace(ws).map(Self::Feedback),
             ("diff", Some(ws)) => workspace(ws).map(Self::Diff),
             ("diff-panel", Some(ws)) => workspace(ws).map(Self::DiffPanel),
             _unknown => None,
@@ -209,6 +219,7 @@ impl ViewKey {
         match self {
             Self::Sidebar => "/view/sidebar".to_owned(),
             Self::Armadas => "/view/armadas".to_owned(),
+            Self::Milestones => "/view/milestones".to_owned(),
             Self::Departures => "/view/departures".to_owned(),
             Self::Repos => "/view/repos".to_owned(),
             Self::Checkout(repo) => format!("/view/checkout/{repo}"),
@@ -240,11 +251,13 @@ impl ViewKey {
             Self::Automation(arg) if arg.is_empty() => "/view/automation".to_owned(),
             Self::Automation(arg) => format!("/view/automation/{arg}"),
             Self::Releases => "/view/releases".to_owned(),
+            Self::Settings => "/view/settings".to_owned(),
             Self::Finished => "/view/finished".to_owned(),
             Self::FinishedSummary(ws) => format!("/view/finished/{ws}"),
             Self::ArmadaSummary(name) => format!("/view/armadas/{name}"),
             Self::Tasks(ws) => format!("/view/tasks/{ws}"),
             Self::Inbox(ws) => format!("/view/inbox/{ws}"),
+            Self::Feedback(ws) => format!("/view/feedback/{ws}"),
             Self::WsChecks(ws) => format!("/view/ws-checks/{ws}"),
         }
     }
@@ -280,6 +293,7 @@ mod tests {
     #[case::departures("departures", Some(ViewKey::Departures))]
     #[case::automation("automation", Some(ViewKey::Automation(String::new())))]
     #[case::releases("releases", Some(ViewKey::Releases))]
+    #[case::settings("settings", Some(ViewKey::Settings))]
     #[case::finished("finished", Some(ViewKey::Finished))]
     #[case::finished_summary("finished:w1", Some(ViewKey::FinishedSummary("w1".to_owned())))]
     #[case::finished_path("finished:../x", None)]
@@ -306,6 +320,7 @@ mod tests {
     #[rstest]
     #[case::sidebar(ViewKey::Sidebar, "/view/sidebar")]
     #[case::armadas(ViewKey::Armadas, "/view/armadas")]
+    #[case::milestones(ViewKey::Milestones, "/view/milestones")]
     #[case::repos(ViewKey::Repos, "/view/repos")]
     #[case::apps(ViewKey::Apps, "/view/apps")]
     #[case::checkout(ViewKey::Checkout("web".to_owned()), "/view/checkout/web")]

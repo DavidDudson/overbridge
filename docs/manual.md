@@ -514,6 +514,8 @@ A mod is your own Claude Code plugin (a folder with `.claude-plugin/plugin.json`
 
 Workspaces run Claude Code (`claude`), the only value of the root `agent` key and of `--agent` on `start` and `new`. Without `--agent`, the root `agent-rules` picks by the item's `priority`, `labels` or `parent`.
 
+The root `pr-label-rules` adds labels to a PR from its work item when `overbridge pr` first records it (`overbridge gh pr create` runs it). Each rule has `add` and at least one of `labels`, `priority`, `parent` and `fields` (a Jira field key, or a GitHub issue field name, `type` or `milestone`). Every matching rule applies. Only an open PR you authored is labelled.
+
 ### Approvals
 
 `agent.approvals` sets which changes need your approval before they land. On, the agent submits them with `overbridge propose`; off, it edits directly.
@@ -768,6 +770,7 @@ check-kinds:
 - `--skip-nx-cache`, `NX_SKIP_NX_CACHE`
 - `cargo test`, `nextest` or `clippy` with `--workspace` or `--all` (use `-p`)
 - a `just` recipe named in `full-suite-recipes`
+- under `lint: changed`, a lint of whole projects: `eslint` without file paths, `nx lint`, `nx run <p>:lint`, `-t lint`
 
 A narrow `--include` names a file stem (`**/a.spec.ts`) or a literal folder two levels deep (`libs/app/**`). `check-scope` is root only (`defaults`, `owners`, `repos`):
 
@@ -777,7 +780,10 @@ defaults:
     mode: enforce      # enforce (default) | warn | off
     max-projects: 5
     full-suite-recipes: []
+    lint: project      # project (default) | changed; changed is the default from the next major release
 ```
+
+**Changed-only lint.** With `lint: changed`, `overbridge check <repo> --changed --targets lint` lints only the files the branch changed, each under its nearest flat ESLint config (ESLint 9 or later). Rules that need type information are off, unused disable directives are not reported and nothing is built; CI keeps the typed lint. A config that loads a built file of a library needs that library built first. Without Nx, it replaces `commands.lint` only when that command is a whole-project `eslint` or `nx` lint, and every part of it is one; it also runs when `commands.lint` is unset in a repo with a root ESLint config. A changed source file under no flat config fails the run, so set `lint: project` for a repo without one. A Cargo lint, and an Nx `lint` target that is not ESLint, still run beside it. The replaced command's flags, such as `--max-warnings`, are not applied: CI enforces them.
 
 **Warm cache.** The server builds each new default-branch commit of the repos named here, so a check on a branch that changes no library finds every library build in the shared nx cache:
 
@@ -852,6 +858,7 @@ defaults:
 | `project-management.issue-type` | `Task` | Jira type for new items |
 | `project-management.worklist-project` | none | GitHub Projects v2 board (`owner/number`) that the Work screen lists. Needs `gh auth refresh -s project` |
 | `project-management.worklist-statuses` | all but Done | board statuses to list |
+| `project-management.pr-scope` | `repo` | where `item brief` looks for open PRs naming the item. `owner` also searches the owner's other repos, where a GitHub issue must be named as `owner/repo#N` or by its URL |
 | `project-management.sync.assign` | `false` | GitHub only: obd assigns the open issue a workspace claims to you, once per claim; writes are in the automation log |
 | `project-management.sync.status` | — | GitHub only: `project` (`<owner>/<number>`) and the Status option per stage, `in-progress`, `in-review`, `done`, `todo`. obd writes only when the stage changes, from the claim and its PR state, so a Status set by hand stands until then. A release with no PR sets `todo` and removes the assignee obd added. A workspace removed while its PR is open gets no `done` write from obd: enable the board's "Item closed" workflow for that. Needs the `project` scope (`gh auth refresh -s project`) |
 | `project-management.worklist-join` | `true` | join a GitHub issue or PR naming a Jira key into that ticket's row |
@@ -913,6 +920,8 @@ defaults:
 | `review.ship-pr` | `true` | `ship-pr` runs `mob-review` before pushing |
 | `agent.approvals` | comments only | root only; [Approvals](#approvals) |
 | `agent.local-review` | unset | root only; [Local review](#local-review) |
+| `agent.commit-subject` | unset | commit subject and PR title template: `{summary}`, and optionally `{type}`, `{scope}`, `{id}`; no `$`, backtick, quote or `\` |
+| `agent.attribution` | `true` | `false` leaves attribution lines out of commits and PR bodies |
 | `agent.close-fully` | unset | never partially close an item; default on when you are ADMIN |
 | `ci.gates` | `[]` | root only: check-name regexes that wait on a person |
 | `branch.unique` | `collision` | stamp a branch name: `collision`, `always` or `never` |
@@ -953,6 +962,7 @@ repos:
 | --- | --- |
 | `defaults`, `owners`, `repos` | layers over repo files |
 | `agent`, `agent-rules`, `agent-roles`, `agent-launch`, `agent-gate` | agents |
+| `pr-label-rules` | [PR labels](#agent) |
 | `max-workspaces` | [capacity](#how-many-workspaces) |
 | `working-hours` | `{ days, start, end }`: hours the weekly usage projection counts |
 | `mods-dir`, `bundled-mods` | [mods](#mods) |
@@ -969,7 +979,7 @@ repos:
 | `sandbox`, `reclaim`, `reap` | [sandbox](#sandbox-observe-mode), [server](#the-server) |
 | `native-tools`, `gh-bulk` | [tools](#native-tools-ob-mcp), [bulk reads](#bulk-github-reads-overbridge-gh) |
 | `timeouts` | `refresh-seconds` (180) and `git-seconds` (30) for server children |
-| `prices`, `perf`, `pty`, `automation`, `logs` (ignored) | [history](#history), [PTY](#pty-host), logs |
+| `prices`, `runner-rates`, `perf`, `pty`, `automation`, `logs` (ignored) | [history](#history), [PTY](#pty-host), logs |
 | `release` | how each repo releases (top level or `repos.<name>`; never a repo file): `start`, `workflow`, `tag-pattern`, `ask-before-production`, `released-when`, `production-environment`, `staging-environment`, `stale-after`; without `start`, no release information ([generated reference](config-sections-reference.md#release)) |
 | `stack`, `armada`, `life`, `lsp`, `state`, `gui-views`, `gui-chat`, `screensaver` | [generated reference](config-sections-reference.md) |
 
@@ -977,7 +987,7 @@ Keys that could loosen safety are read only from the root file.
 
 ### Hooks
 
-Shell commands at worktree lifecycle points, under `hooks` in `defaults`, `owners` or `repos`. Root only.
+Shell commands at worktree lifecycle points, under `hooks` in `defaults`, `owners` or `repos`. Root only. `hooks.enabled.<name>: false` switches one off without removing its command. The Settings window's Hooks page writes only that switch: commands stay hand-written in `config.yml`, and `app-settings.json` refuses them.
 
 | Hook | Runs |
 | --- | --- |
@@ -1122,8 +1132,27 @@ A root `guard` block applies to every workspace.
 | `read-paths` | absolute or `~/` paths under the root any workspace may read (a Bash command may name them) |
 | `read-root-config` | default `true`: agents may Read, Grep and Glob the root `config.yml`; keep secrets out of it |
 | `deny` | `{ pattern, reason }` regexes on Bash commands |
+| `lone-poll` | `off` (default), `record` or `refuse`: a model `Poll` with no `REPL` call in the same reply. `record` only counts it, and each `Poll` it cannot place (`history --by denials`, source `would-deny`) |
 | `require-check`, `require-check-scripts` | [check queue](#check-queue) enforcement |
 | `browser-mcp` | default `false`: an agent may drive its browser panel with `chrome-devtools` tools; it cannot open or close it. The window then shares its browser with the agent |
+
+#### Private information
+
+From the next major (`OVERBRIDGE_NEXT=1`), nothing private to you or your organisation may go to a public GitHub repo. A repo that cannot be read counts as public.
+
+Checked: overbridge's own item, PR, reply, review and receipt writes; an agent's `gh` writes, GitHub MCP writes and text typed into a browser; and an agent's push (commit and tag messages, ref names, added lines and paths). An agent's `git push --no-verify` and `core.hooksPath` changes are refused. Text that cannot be read, and files that are not text, are refused too.
+
+Private words are the names and owners of registered private repos, your Jira hosts and issue keys, your user name and home and workspaces paths, and what you list:
+
+```yaml
+# <root>/config.yml (root only)
+private:
+  terms: [Initech]        # whole words, ignoring case
+  patterns: ['\bacme-\d+\b']
+  allow: [tool]           # words that are fine, or the id of a finding
+```
+
+A refusal names the field, the text and a finding id. To let one through, add its id to `private.allow`. An agent cannot edit that file.
 
 ```yaml
 guard:
@@ -1240,6 +1269,7 @@ Flags: `--ws`, `--hours`, `--tool bash|repl|poll|all`, `--slower-than`, `--large
 | `denials`, `errors`, `reviews`, `asks`, `gates` | refused calls, internal errors, reviews, questions asked, gates |
 
 - **Blocked** is a permission prompt or question; **idle** is a finished turn awaiting you; over 30 minutes is **away**.
+- **CI cost** is estimated at GitHub's list price: each job rounds up to a whole minute, standard runners have built-in rates, and root `runner-rates` (`{<label>: {usd-per-minute, vcpus, public-vcpus}}`) replaces or adds them. An unknown or larger-runner label is not priced; self-hosted is 0. Public repos pay nothing for standard runners.
 - **Cost** needs root `prices`: `{<model or prefix>: {input, output, cache-write-5m, cache-write-1h, cache-read}}` in USD per million tokens (`input` and `output` required). Unpriced turns show `n/a`.
 - `--idle` lists claims with no turn in `perf.idle-days` (7) days.
 - `perf.usage-interval-seconds` (60) sets the resource sample interval, `perf.live-export` the export.
@@ -1438,7 +1468,9 @@ Many issues or PRs in one cached GraphQL call. `gh issues <n>...` (mixed; `--bod
 
 `overbridge gh pr create|edit|ready|merge [--in <repo>]` takes `gh pr`'s arguments and runs it in the repo's worktree (`--in` picks one when the workspace holds several). Each call is metered and drops the cached reads for the PR, and a created PR is recorded against the workspace. The guard rules for `gh pr` apply. The tools are `gh_pr_create`, `gh_pr_edit`, `gh_pr_ready` and `gh_pr_merge`.
 
-From the next major (`OVERBRIDGE_NEXT=1`) the guard refuses `gh issue view|list|create|edit|comment|close|reopen|status`, `gh pr view|diff <n>` and raw run or job log reads. The guard also refuses loops or chains of per-item `gh` reads, and answers a second similar read within `window-seconds` once with the bulk command.
+From the next major (`OVERBRIDGE_NEXT=1`) the guard refuses `gh issue view|list|create|edit|comment|close|reopen|status`, `gh pr view|diff <n>` and raw run or job log reads.
+
+A loop or chain of per-item `gh` reads runs with advice naming the bulk command, and so does, once, a second similar read within `window-seconds`.
 
 ```yaml
 gh-bulk:                         # root only; false turns cache and nudge off
@@ -1487,7 +1519,7 @@ Advisory context from the hook, never blocking: partial reads with `cat`, `head`
 
 ## Review findings
 
-Every finding (with its recommendation text) is kept in `<meta>/findings/<ws>.jsonl`. Sources: `panel`, `coderabbit-cli`, `coderabbit`, `copilot`, `other-bot`, `human`. A finding keeps the commit it was found in (`sha`), and an actioned one the commit that fixed it (`fixSha`), where known. MCP tools only: `findings_add`, `findings_ingest`, `findings_dispose` (`actioned`, or `not-actioned` with a reason and note), `findings_taxonomy`, `findings_link`, `findings_ls`, `findings_stats` (also in `review stats` and Perf's `findings` view).
+Every finding (with its recommendation text) is kept in `<meta>/findings/<ws>.jsonl`. Sources: `panel`, `coderabbit-cli`, `coderabbit`, `copilot`, `other-bot`, `human`. A finding keeps the commit it was found in (`sha`), and an actioned one the commit that fixed it (`fixSha`), where known. MCP tools only: `findings_add`, `findings_ingest`, `findings_triage` (category, and `fix`, `reply`, `decline` or `ask`), `findings_dispose` (`actioned`, or `not-actioned` with a reason and note), `findings_taxonomy`, `findings_link`, `findings_ls`, `findings_stats` (also in `review stats` and Perf's `findings` view).
 
 ## Extending
 

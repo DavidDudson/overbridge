@@ -1,0 +1,174 @@
+{
+  "$defs": {
+    "ConfigSetting": {
+      "properties": {
+        "key": {
+          "description": "Dotted, as a change names it.",
+          "type": "string"
+        },
+        "line": {
+          "description": "The line of `config.yml` that sets it; the app cannot change it then.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "perRepo": {
+          "description": "Whether one repo may override it.",
+          "type": "boolean"
+        },
+        "restart": {
+          "description": "Whether a saved value waits for the daemon to restart.",
+          "type": "boolean"
+        },
+        "source": {
+          "$ref": "#/$defs/ConfigSource"
+        },
+        "value": {
+          "description": "The value as JSON text.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "key",
+        "value",
+        "source",
+        "perRepo",
+        "restart"
+      ],
+      "type": "object"
+    },
+    "ConfigSource": {
+      "examples": [
+        "config",
+        "app",
+        "default",
+        "env",
+        "unknown"
+      ],
+      "type": "string"
+    },
+    "RegisteredRepo": {
+      "properties": {
+        "github": {
+          "$ref": "#/$defs/RepoOnGithub"
+        },
+        "movedTo": {
+          "description": "The `owner/name` GitHub redirects `slug` to.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "name": {
+          "type": "string"
+        },
+        "ownShell": {
+          "description": "Whether the shell is set for this repo, not for all of them.",
+          "type": "boolean"
+        },
+        "shell": {
+          "description": "The shell its commands run in; empty for none.",
+          "type": "string"
+        },
+        "shellLine": {
+          "description": "The line of `config.yml` that sets that shell.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "slug": {
+          "description": "The `owner/name` its URL gives.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "workspaces": {
+          "description": "The workspaces that hold it.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "name",
+        "github",
+        "shell",
+        "ownShell",
+        "workspaces"
+      ],
+      "type": "object"
+    },
+    "RepoConfig": {
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "settings": {
+          "items": {
+            "$ref": "#/$defs/ConfigSetting"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "name",
+        "settings"
+      ],
+      "type": "object"
+    },
+    "RepoOnGithub": {
+      "examples": [
+        "found",
+        "moved",
+        "no-remote",
+        "not-read",
+        "unknown"
+      ],
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "file": {
+      "description": "The `config.yml` the lines are in.",
+      "type": "string"
+    },
+    "registered": {
+      "default": [],
+      "description": "Every repo in `repos.toml`, by name.",
+      "items": {
+        "$ref": "#/$defs/RegisteredRepo"
+      },
+      "type": "array"
+    },
+    "repos": {
+      "description": "What `repos.<name>` overrides.",
+      "items": {
+        "$ref": "#/$defs/RepoConfig"
+      },
+      "type": "array"
+    },
+    "settings": {
+      "description": "Every section key, and every other key `config.yml` or the app sets.",
+      "items": {
+        "$ref": "#/$defs/ConfigSetting"
+      },
+      "type": "array"
+    }
+  },
+  "required": [
+    "file",
+    "settings",
+    "repos"
+  ],
+  "title": "ConfigSettings",
+  "type": "object"
+}

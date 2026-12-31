@@ -49,7 +49,7 @@ fn run(
 #[case::prompt(r#"{"hook_event_name":"UserPromptSubmit","prompt":"hi"}"#, &[], true)]
 #[case::not_json("not json at all", &[], false)]
 #[case::missing_file(r#"{"hook_event_name":"PostToolUseFailure","tool_name":"Read","error":"File does not exist."}"#, &[], true)]
-#[case::recorded(r#"{"hook_event_name":"PreToolUse","tool_name":"Read"}"#, &[], true)]
+#[case::recorded(r#"{"hook_event_name":"PostToolUse","tool_name":"Read"}"#, &[], true)]
 fn only_a_known_event_is_recorded(
     #[case] stdin: &str,
     #[case] env: &[(&str, &str)],
@@ -62,6 +62,18 @@ fn only_a_known_event_is_recorded(
     if !recorded {
         assert_eq!(stdout, "", "nothing is printed for a dropped event");
     }
+
+    Ok(())
+}
+
+#[test]
+fn a_tool_call_that_reaches_a_bare_hook_is_blocked() -> Result<(), Box<dyn Error>> {
+    let mut cmd = Command::cargo_bin("ob-hook")?;
+
+    cmd.env_clear()
+        .write_stdin(r#"{"hook_event_name":"PreToolUse","tool_name":"Bash"}"#)
+        .assert()
+        .code(2);
 
     Ok(())
 }

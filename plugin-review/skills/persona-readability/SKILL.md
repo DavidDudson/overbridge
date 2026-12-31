@@ -41,7 +41,7 @@ The comment rules apply to every language, KDoc/Javadoc and `.properties` includ
 
 ## What you review
 
-For every Nit under Names and placement and under Types, this overrides the rule and the Severity section: report it only when the name or type would mislead a reader or hide what the value is, not when another one is merely nicer.
+For every Nit under Names and placement and under Types, and every Nit about how a comment is worded, this overrides the rule and the Severity section: report it only when the name, type or wording would mislead a reader or hide what the value or code does, not when another one is merely nicer.
 
 ### Comments
 

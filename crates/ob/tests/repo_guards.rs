@@ -129,6 +129,13 @@ fn skill_reads_pr_state_from_the_bundle(#[case] path: &str) -> Result<(), String
 ])]
 #[case("workspace/SKILL.md", &["tasks.md"])]
 #[case("ship-pr/SKILL.md", &["../workspace/tasks.md", "\"kind\": \"ac\"", "finish rule"])]
+#[case("ship-pr/SKILL.md", &[
+    "### Commit style",
+    "is the item of the branch or stack layer you are on",
+    "needs no `Refs <id>` line",
+    "`attribution: false`: add no attribution line",
+    "The length limit applies to the filled subject",
+])]
 #[case("ship-pr/check.md", &["acs.open", "a migration guide", "the demo"])]
 #[case("ship-pr/TEMPLATE.md", &["Not user-facing: <reason>", "Migration: no action needed"])]
 #[case("pickup/SKILL.md", &["../workspace/tasks.md", "\"kind\": \"conflict\"", "one task per unresolved thread", "finish rule"])]
@@ -280,6 +287,11 @@ const RAW_PRESSES: &[(&str, usize, &str)] = &[
         "ob-gui/src/controls/icon_button.rs",
         1,
         "the library button, its handler wrapped to record",
+    ),
+    (
+        "ob-gui/src/controls/radio_group.rs",
+        1,
+        "the library radio, its handler wrapped to record",
     ),
     (
         "ob-gui/src/controls/segmented_control.rs",
@@ -1946,10 +1958,11 @@ fn the_cleanup_table_lists_every_reason() -> Result<(), String> {
 
 const CI_RUNS: &str = r#"[
   {"databaseId":1,"workflowName":"ci","headBranch":"a","headSha":"s1","conclusion":"success","createdAt":"2026-01-01T00:00:00Z"},
-  {"databaseId":2,"workflowName":"ci","headBranch":"b","headSha":"s2","conclusion":"failure","createdAt":"2026-01-01T01:00:00Z"}
+  {"databaseId":2,"workflowName":"ci","headBranch":"b","headSha":"s2","conclusion":"failure","createdAt":"2026-01-01T01:00:00Z"},
+  {"databaseId":3,"workflowName":"ci","headBranch":"c","headSha":"s3","conclusion":"cancelled","createdAt":"2026-01-01T02:00:00Z"}
 ]"#;
 
-/// Run 1 is green: lint, then build. Run 2 fails its test once and passes on the second attempt.
+/// Run 1 is green: lint, then build. Run 2 fails its test once and passes on the second attempt. Run 3 was cancelled with a job still queued.
 const CI_JOBS: &str = r#"
 {"id":11,"run_id":1,"run_attempt":1,"name":"lint","conclusion":"success","labels":["ubuntu-latest"],"created_at":"2026-01-01T00:00:00Z","started_at":"2026-01-01T00:01:00Z","completed_at":"2026-01-01T00:02:00Z"}
 {"id":12,"run_id":1,"run_attempt":1,"name":"build","conclusion":"success","labels":["macos-14"],"created_at":"2026-01-01T00:02:00Z","started_at":"2026-01-01T00:03:00Z","completed_at":"2026-01-01T00:07:30Z"}
@@ -1958,19 +1971,24 @@ const CI_JOBS: &str = r#"
 {"id":23,"run_id":2,"run_attempt":1,"name":"ok","conclusion":"failure","labels":["ubuntu-latest"],"created_at":"2026-01-01T01:03:00Z","started_at":"2026-01-01T01:03:00Z","completed_at":"2026-01-01T01:03:10Z"}
 {"id":24,"run_id":2,"run_attempt":1,"name":"lint","conclusion":"success","labels":["ubuntu-latest"],"created_at":"2026-01-01T01:00:00Z","started_at":"2026-01-01T01:00:00Z","completed_at":"2026-01-01T01:01:00Z"}
 {"id":25,"run_id":2,"run_attempt":2,"name":"lint","conclusion":"success","labels":["ubuntu-latest"],"created_at":"2026-01-01T01:10:00Z","started_at":"2026-01-01T01:00:00Z","completed_at":"2026-01-01T01:01:00Z"}
+{"id":26,"run_id":2,"run_attempt":1,"name":"bench","conclusion":"cancelled","labels":["ubuntu-latest"],"created_at":"2026-01-01T01:00:00Z","started_at":"2026-01-01T01:00:00Z","completed_at":"2026-01-01T01:02:00Z","steps":[{"name":"bench","conclusion":"cancelled"}]}
 {"id":22,"run_id":2,"run_attempt":2,"name":"test","conclusion":"success","labels":["ubuntu-latest"],"created_at":"2026-01-01T01:10:00Z","started_at":"2026-01-01T01:10:00Z","completed_at":"2026-01-01T01:13:00Z"}
+{"id":31,"run_id":3,"run_attempt":1,"name":"lint","conclusion":"success","labels":["ubuntu-latest"],"created_at":"2026-01-01T02:00:00Z","started_at":"2026-01-01T02:00:00Z","completed_at":"2026-01-01T02:01:00Z"}
+{"id":32,"run_id":3,"run_attempt":1,"name":"gui","conclusion":"cancelled","labels":["macos-14"],"created_at":"2026-01-01T02:00:00Z","started_at":"2026-01-01T02:00:00Z","completed_at":"2026-01-01T02:15:00Z","steps":[]}
 "#;
 
 #[rstest]
 #[case::wall_includes_queueing("/workflows/0/wall/p50", "7.5")]
 #[case::critical_path_is_execution_of_the_chain("/workflows/0/critical_path/p50", "5.5")]
 #[case::half_the_finished_runs_are_red("/workflows/0/red_rate", "0.5")]
-#[case::skipped_and_carried_over_jobs_are_left_out("/sample/jobs", "6")]
-#[case::macos_minutes_round_up_times_ten("/workflows/0/billed_minutes", "59")]
-#[case::billed_minutes_per_pr("/per_pr/billed_minutes/p90", "51")]
+#[case::skipped_and_carried_over_jobs_are_left_out("/sample/jobs", "8")]
+#[case::each_job_rounds_up_to_a_minute("/workflows/0/billed_minutes", "17")]
+#[case::billed_minutes_per_pr("/per_pr/billed_minutes/p90", "10")]
 #[case::failure_names_its_step("/failures/0/step", "\"cargo test\"")]
 #[case::lone_failure("/failures/0/sole", "1")]
 #[case::passed_on_the_same_commit("/failures/0/flaky", "1")]
+#[case::only_cancelled_jobs_that_ran_take_time("/workflows/0/cancelled_minutes", "2")]
+#[case::a_run_with_a_job_cancelled_in_the_queue_is_not_green("/workflows/0/wall/n", "1")]
 fn audit_ci_computes(#[case] at: &str, #[case] want: &str) -> Result<(), String> {
     let dir = tempfile::tempdir().map_err(|error| error.to_string())?;
     let (runs, jobs) = (dir.path().join("runs"), dir.path().join("jobs"));

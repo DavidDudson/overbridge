@@ -22,6 +22,7 @@ mod item_status;
 pub mod perf;
 mod releases;
 mod scope;
+mod settings;
 mod severity;
 pub mod ws_checks;
 
@@ -36,6 +37,9 @@ pub use hunk::{HunkIndex, Inseparable, Side, files_of, patch_path, within};
 pub use item_status::{ArchivedItemStatus, ItemStatus, ItemStatusResolver};
 pub use releases::{Release, Releases};
 pub use scope::Scope;
+pub use settings::{
+    ConfigSetting, ConfigSettings, ConfigSource, RegisteredRepo, RepoConfig, RepoOnGithub,
+};
 pub use severity::{ArchivedFindingSeverity, FindingSeverity, FindingSeverityResolver};
 
 wire_enum! {
@@ -749,6 +753,12 @@ wire_enum! {
         Format => "format",
         Test => "test",
         Build => "build",
+        Budget => "budget",
+        Deps => "deps",
+        Visual => "visual",
+        Docs => "docs",
+        Codegen => "codegen",
+        Git => "git",
         Other => "other",
     }
 }
@@ -787,6 +797,85 @@ pub struct TaskCounts {
     pub acs_met: u64,
     pub acs_skipped: u64,
     pub acs_open: u64,
+}
+
+/// A commit range's `from` that means where its `to` left the default branch.
+pub const COMMITS_FROM_DEFAULT: &str = "default";
+
+/// How many review findings of a workspace are undecided or decided.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct FeedbackCounts {
+    pub open: u64,
+    pub settled: u64,
+}
+
+wire_enum! {
+    FeedbackState {
+        Open => "open",
+        Fixed => "fixed",
+        Skipped => "skipped",
+    }
+}
+
+wire_enum! {
+    FeedbackCategory {
+        Bug => "bug",
+        Security => "security",
+        Design => "design",
+        Test => "test",
+        Docs => "docs",
+        Style => "style",
+        Question => "question",
+        Other => "other",
+    }
+}
+
+wire_enum! {
+    FeedbackRecommend {
+        Fix => "fix",
+        Reply => "reply",
+        Decline => "decline",
+        Ask => "ask",
+    }
+}
+
+/// One review finding: a panel's, a bot's or a person's.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct FeedbackItem {
+    pub id: String,
+    pub source: String,
+    pub reviewer: String,
+    pub severity: String,
+    pub file: String,
+    /// Zero for a finding about no line.
+    pub line: u64,
+    pub summary: String,
+    /// The reviewer's full text: the problem and what to do about it.
+    pub detail: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub category: Option<FeedbackCategory>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub recommend: Option<FeedbackRecommend>,
+    /// The repo folder; absent when none is known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub repo: Option<String>,
+    /// The commit it was found in.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub origin: Option<String>,
+    pub state: FeedbackState,
+    /// The commit that fixed it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fix: Option<String>,
+    /// Why it is not fixed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+}
+
+/// `GET /view/feedback/<ws>`: every review finding, oldest first.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Feedback {
+    pub ws: String,
+    pub items: Vec<FeedbackItem>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -902,6 +991,9 @@ pub struct SidebarRow {
     /// Tasks resolved done, acceptance criteria aside; absent with no task list.
     #[serde(default, rename = "tasksDone", skip_serializing_if = "Option::is_none")]
     pub tasks_done: Option<u64>,
+    /// Panel findings; absent with none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub feedback: Option<FeedbackCounts>,
     /// Why the last removal failed, until the next one begins.
     #[serde(
         default,
@@ -1151,6 +1243,18 @@ pub struct BreakingMerge {
     pub on_top: u64,
 }
 
+/// What `state.rows` changes of one sidebar group.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct GroupLook {
+    /// The group's key, as a row's `group` names it.
+    pub key: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
+    /// A colour name, as a `StateLine` carries.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color: Option<String>,
+}
+
 /// `GET /gui/sidebar`: every workspace the sidebar lists, in its order.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
@@ -1167,6 +1271,9 @@ pub struct Sidebar {
     /// The configured decorators, in config order.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub decorators: Vec<SidebarDecorator>,
+    /// The groups `state.rows` renames or recolours.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub groups: Vec<GroupLook>,
     /// Present only while the server is still taking over the agents a previous one left running.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub restore: Option<Restore>,
@@ -2530,6 +2637,9 @@ pub struct Armada {
     pub name: String,
     pub mode: ArmadaMode,
     pub paused: bool,
+    /// When it was created, so a removal can tell it from a later one of the same name.
+    #[serde(rename = "createdAt", default, skip_serializing_if = "Option::is_none")]
+    pub created_at: Option<u64>,
     /// The key of the item to finish first.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub focus: Option<String>,
@@ -2759,6 +2869,42 @@ pub struct ArmadaSummary {
     pub closed_at: Option<u64>,
     pub totals: ArmadaTotals,
     pub rows: Vec<ArmadaSummaryRow>,
+}
+
+wire_enum! {
+    /// What a milestone says happened to a PR.
+    MilestoneKind {
+        Opened => "opened",
+        Merged => "merged",
+        Approved => "approved",
+        ReviewRequested => "review-requested",
+    }
+}
+
+/// One entry of the milestone log.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct Milestone {
+    /// When the server saw it, in milliseconds since the epoch.
+    pub at_ms: u64,
+    pub kind: MilestoneKind,
+    /// `owner/name`.
+    pub repo: String,
+    pub number: u64,
+    pub title: String,
+    pub url: String,
+    /// The workspace that claimed the PR's branch when it was seen.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ws: Option<String>,
+    /// Who approved, or whose PR asks for your review.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub by: Option<String>,
+}
+
+/// `GET /view/milestones`: the newest first.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Milestones {
+    pub entries: Vec<Milestone>,
 }
 
 /// `GET /view/armadas`: every armada, by name.

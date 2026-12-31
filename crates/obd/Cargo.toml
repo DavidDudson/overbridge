@@ -54,7 +54,7 @@ ob-fs = { path = "../ob-fs" }
 getrandom.workspace = true
 ob-finish = { path = "../ob-finish" }
 ob-git = { path = "../ob-git" }
-ob-gui-chat = { path = "../ob-gui-chat" }
+ob-chat = { path = "../ob-chat" }
 ob-section = { path = "../ob-section" }
 ob-guard = { path = "../ob-guard" }
 ob-guardprop = { path = "../ob-guardprop" }

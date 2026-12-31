@@ -4,7 +4,7 @@ use std::error::Error;
 use std::fs;
 use std::path::Path;
 
-use ob_guardprop::{Env, open, run, shown_digest};
+use ob_guardprop::{Env, PatchCache, open, run, shown_digest};
 use pretty_assertions::assert_eq;
 
 type Res<Item> = Result<Item, Box<dyn Error>>;
@@ -119,7 +119,10 @@ fn a_frontend_lists_an_open_proposal_with_the_digest_that_applies_it() -> Res<()
     world(dir.path())?;
     let (meta, config) = (dir.path().join("meta"), dir.path().join("config.yml"));
 
-    let listed = open(&meta, &config);
+    let cache = PatchCache::default();
+
+    let listed = open(&meta, &config, &cache);
+    assert_eq!(open(&meta, &config, &cache), listed);
     let [found] = listed.as_slice() else {
         return Err("one open proposal".into());
     };
@@ -131,7 +134,7 @@ fn a_frontend_lists_an_open_proposal_with_the_digest_that_applies_it() -> Res<()
     assert!(found.diff.contains("+    - /srv/more"), "{}", found.diff);
     let (code, _text) = call(dir.path(), false, &["apply-shown", ID, &found.digest])?;
     assert_eq!(code, 0);
-    assert_eq!(open(&meta, &config), []);
+    assert_eq!(open(&meta, &config, &cache), []);
 
     Ok(())
 }

@@ -14,6 +14,8 @@ const PRICE_KEYS: &[&str] = &[
     "cache-read",
 ];
 
+const RUNNER_RATE_KEYS: &[&str] = &["usd-per-minute", "vcpus", "public-vcpus"];
+
 const TIMEOUT_KEYS: &[&str] = &[
     "pass-seconds",
     "job-seconds",
@@ -51,11 +53,15 @@ const GH_BULK_KEYS: &[&str] = &[
 const GUARD_KEYS: &[&str] = &[
     "read-paths",
     "read-root-config",
+    "local-dirs",
     "deny",
     "require-check",
     "require-check-scripts",
     "browser-mcp",
+    "lone-poll",
 ];
+
+const LONE_POLL_MODES: &[&str] = &["off", "record", "refuse"];
 
 pub(super) fn parse_prices(pred: &mut Problems, raw: Option<&Value>) -> Value {
     let Some(raw) = raw.filter(|result| !result.is_null()) else {
@@ -122,6 +128,72 @@ pub(super) fn parse_prices(pred: &mut Problems, raw: Option<&Value>) -> Value {
         }
 
         out.insert(model.clone(), Value::Object(price));
+    }
+
+    Value::Object(out)
+}
+
+/// `runner-rates`, keyed by runner label. `ob-history` holds the built-in rates these replace.
+pub(super) fn parse_runner_rates(pred: &mut Problems, raw: &Value) -> Value {
+    const SHAPE: &str = "expected a mapping with usd-per-minute, vcpus and optionally public-vcpus";
+    let Value::Object(raw) = raw else {
+        pred.add(
+            "runner-rates",
+            "expected a mapping of runner label to { usd-per-minute, vcpus, public-vcpus }",
+        );
+
+        return json!({});
+    };
+    let mut out = Obj::new();
+
+    for label in js_keys(raw) {
+        let at = format!("runner-rates.{label}");
+        let Value::Object(entry) = &raw[label.as_str()] else {
+            pred.add(&at, SHAPE);
+
+            continue;
+        };
+
+        pred.unknown_keys(entry, RUNNER_RATE_KEYS, &at);
+        let usd =
+            def(entry, "usd-per-minute").filter(|val| val.as_f64().is_some_and(|usd| usd >= 0.0));
+
+        if usd.is_none() {
+            pred.add(
+                &format!("{at}.usd-per-minute"),
+                "expected USD per minute, 0 or more",
+            );
+        }
+        let mut vcpus = |key: &str, required: bool| -> Option<Value> {
+            let found = def(entry, key);
+            let valid = found.filter(|val| {
+                val.as_u64()
+                    .is_some_and(|count| count >= 1 && u32::try_from(count).is_ok())
+            });
+
+            if valid.is_none() && (required || found.is_some()) {
+                pred.add(
+                    &format!("{at}.{key}"),
+                    "expected a whole number of vCPUs, 1 or more",
+                );
+            }
+
+            valid.cloned()
+        };
+        let private = vcpus("vcpus", true);
+        let public = vcpus("public-vcpus", false);
+        let (Some(usd), Some(private)) = (usd, private) else {
+            continue;
+        };
+        let mut rate = Obj::new();
+        rate.insert("usdPerMinute".into(), usd.clone());
+        rate.insert("vcpus".into(), private);
+
+        if let Some(public) = public {
+            rate.insert("publicVcpus".into(), public);
+        }
+
+        out.insert(label.clone(), Value::Object(rate));
     }
 
     Value::Object(out)
@@ -281,6 +353,29 @@ fn work_types(pred: &mut Problems, perf: &Obj) -> Option<Value> {
     Some(Value::Object(types))
 }
 
+/// Written only when set. An entry is a folder below the home folder, never the home folder itself.
+fn check_local_dirs(pred: &mut Problems, guard: &Obj, out: &mut Value) {
+    let Some(dirs) = pred.string_list(guard, "local-dirs", "guard") else {
+        return;
+    };
+    let below_home = |dir: &String| {
+        dir.strip_prefix("~/").is_some_and(|rest| {
+            let mut parts = rest.split('/').filter(|part| !part.is_empty()).peekable();
+
+            parts.peek().is_some() && parts.all(|part| part != "." && part != "..")
+        })
+    };
+
+    if dirs.iter().all(below_home) {
+        put(out, "localDirs", json!(dirs));
+    } else {
+        pred.add(
+            "guard.local-dirs",
+            "expected folders below the home folder, as ~/<folder>",
+        );
+    }
+}
+
 pub(super) fn parse_guard(pred: &mut Problems, raw: &Obj) -> Value {
     let mut out = default_root().remove("guard").unwrap_or_default();
     let Some(guard) = def(raw, "guard") else {
@@ -301,6 +396,7 @@ pub(super) fn parse_guard(pred: &mut Problems, raw: &Obj) -> Value {
                 .unwrap_or_default()
         ),
     );
+    check_local_dirs(pred, guard, &mut out);
     check_bool(pred, guard, "read-root-config", "guard");
     put(
         &mut out,
@@ -314,6 +410,14 @@ pub(super) fn parse_guard(pred: &mut Problems, raw: &Obj) -> Value {
         "browserMcp",
         (def(guard, "browser-mcp") == Some(&Value::Bool(true))).into(),
     );
+
+    match def(guard, "lone-poll").map(Value::as_str) {
+        None | Some(Some("off")) => {}
+        Some(Some(mode)) if LONE_POLL_MODES.contains(&mode) => {
+            put(&mut out, "lonePoll", mode.into());
+        }
+        Some(_) => pred.add("guard.lone-poll", "expected off, record or refuse"),
+    }
 
     if let Some(list) = pred.string_list(guard, "require-check", "guard") {
         put(&mut out, "requireCheck", json!(list));
@@ -358,8 +462,26 @@ pub(super) fn parse_guard(pred: &mut Problems, raw: &Obj) -> Value {
 
 #[cfg(test)]
 mod tests {
-    use super::{Problems, parse_timeouts};
+    use super::{Problems, parse_runner_rates, parse_timeouts};
     use serde_json::json;
+
+    #[test]
+    fn a_runner_rate_keeps_valid_entries_and_reports_the_rest() {
+        let raw = json!({
+            "big": { "usd-per-minute": 0.5, "vcpus": 8, "public-vcpus": 16 },
+            "no-price": { "vcpus": 2 },
+            "half-a-cpu": { "usd-per-minute": 1, "vcpus": 0.5 },
+        });
+        let mut pred = Problems::new(false);
+
+        let got = parse_runner_rates(&mut pred, &raw);
+
+        assert_eq!(
+            got,
+            json!({ "big": { "usdPerMinute": 0.5, "vcpus": 8, "publicVcpus": 16 } })
+        );
+        assert_eq!(pred.list.len(), 2, "{:?}", pred.list);
+    }
 
     #[test]
     fn only_the_next_major_refuses_a_timeout_nothing_reads() {

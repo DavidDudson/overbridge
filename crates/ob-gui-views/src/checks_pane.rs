@@ -552,7 +552,7 @@ impl ChecksPane {
     }
 
     /// The queue's trends, else the picked target's.
-    fn graphs_shown(&self, model: Option<&Checks>, rows: &[ChecksRow]) -> Option<[Graph; 4]> {
+    fn graphs_shown(&self, model: Option<&Checks>, rows: &[ChecksRow]) -> Option<Vec<Graph>> {
         model
             .and_then(|model| model.trends.as_ref())
             .map(|found| graphs(found, self.split))
@@ -1166,8 +1166,8 @@ mod tests {
             screen
                 .graphs
                 .as_ref()
-                .map(|graphs| graphs.each_ref().map(|graph| graph.name.as_ref())),
-            Some(["Mean run", "p90 run", "Load", "Spread"])
+                .map(|graphs| graphs.iter().map(|graph| graph.name.as_ref()).collect()),
+            Some(vec!["Mean run", "p90 run", "Load", "Spread"])
         );
     }
 }

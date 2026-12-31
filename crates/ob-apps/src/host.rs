@@ -1,11 +1,16 @@
 //! The machine an app runs on: [`Procs`], [`Probe`], [`Shell`], [`Pace`] and the real [`System`].
 
-use std::io::{ErrorKind, Read as _, Write as _};
+use std::cell::Cell;
+use std::io::{ErrorKind, Read, Write};
 use std::net::{Ipv6Addr, SocketAddr, TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::Arc;
 use std::time::Duration;
 
+use rustls::crypto::CryptoProvider;
+use rustls::pki_types::ServerName;
+use rustls::{ClientConfig, ClientConnection, RootCertStore, StreamOwned};
 use url::{Position, Url};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -194,54 +199,39 @@ fn open_log_append(log: &Path) -> Option<std::fs::File> {
     std::fs::OpenOptions::new().append(true).open(log).ok()
 }
 
-/// `url` as a plain HTTP page. An empty port (no port known to fill in) is no page, where [`Url`] would read 80.
+/// `url` as an HTTP or HTTPS page. An empty port (no port known to fill in) is no page, where [`Url`] would read the default.
 fn http_page(url: &str) -> Option<Url> {
-    let authority = url.strip_prefix("http://")?.split(['/', '?', '#']).next()?;
+    let rest = url
+        .strip_prefix("http://")
+        .or_else(|| url.strip_prefix("https://"))?;
+    let authority = rest.split(['/', '?', '#']).next()?;
 
     (!authority.ends_with(':'))
         .then(|| Url::parse(url).ok())
         .flatten()
 }
 
-/// Any status within a second counts.
+/// Any status within a second counts; a redirect is not followed.
 fn http_answers(url: &str) -> bool {
-    if url.starts_with("https://") {
-        return https_answers(url);
-    }
     let Some(page) = http_page(url) else {
         return false;
     };
     let authority = &page[Position::BeforeHost..Position::AfterPort];
     let path = &page[Position::BeforePath..Position::AfterQuery];
     let request = format!("GET {path} HTTP/1.1\r\nHost: {authority}\r\nConnection: close\r\n\r\n");
+    let found = page.socket_addrs(|| None).unwrap_or_default();
 
-    page.socket_addrs(|| None)
-        .is_ok_and(|found| any_answers(&found, &request))
-}
-
-/// A name can resolve to both loopbacks while the app listens on one.
-fn any_answers(addrs: &[SocketAddr], request: &str) -> bool {
-    addrs.iter().any(|addr| answers_at(*addr, request))
-}
-
-fn answers_at(addr: SocketAddr, request: &str) -> bool {
-    let Ok(mut stream) = TcpStream::connect_timeout(&addr, Duration::from_secs(1)) else {
-        return false;
-    };
-    let second = Some(Duration::from_secs(1));
-
-    stream.set_read_timeout(second).unwrap_or_default();
-    stream.set_write_timeout(second).unwrap_or_default();
-
-    stream.write_all(request.as_bytes()).is_ok() && {
-        let mut first = [0_u8; 1];
-
-        stream.read(&mut first).is_ok_and(|count| count > 0)
+    if page.scheme() == "http" {
+        return any_answers(&found, |stream| exchange(stream, &request).unwrap_or(false));
     }
+
+    client_config(system_roots())
+        .and_then(|config| https_answers(&page, &found, &request, &config))
+        .unwrap_or_else(|| curl_answers(url))
 }
 
-/// Any status within a second counts; a redirect is not followed (what `curl` does by default).
-fn https_answers(url: &str) -> bool {
+/// `curl` accepts what rustls refuses (a trusted self-signed certificate marked as a CA) and resolves `*.localhost`.
+fn curl_answers(url: &str) -> bool {
     Command::new("curl")
         .args([
             "--silent",
@@ -259,6 +249,82 @@ fn https_answers(url: &str) -> bool {
         .is_ok_and(|status| status.success())
 }
 
+/// The certificates this machine trusts, a locally installed development CA included.
+fn system_roots() -> RootCertStore {
+    let mut roots = RootCertStore::empty();
+
+    roots.add_parsable_certificates(rustls_native_certs::load_native_certs().certs);
+    roots
+}
+
+#[expect(
+    deprecated,
+    reason = "the ring provider reqwest already brings; the other one is a C build"
+)]
+fn provider() -> Arc<CryptoProvider> {
+    Arc::new(rustls::crypto::ring::default_provider())
+}
+
+fn client_config(roots: RootCertStore) -> Option<Arc<ClientConfig>> {
+    let builder = ClientConfig::builder_with_provider(provider())
+        .with_safe_default_protocol_versions()
+        .ok()?;
+
+    Some(Arc::new(
+        builder.with_root_certificates(roots).with_no_client_auth(),
+    ))
+}
+
+/// `None` when this cannot judge: the name did not resolve, or TLS refused what answered.
+fn https_answers(
+    page: &Url,
+    addrs: &[SocketAddr],
+    request: &str,
+    config: &Arc<ClientConfig>,
+) -> Option<bool> {
+    let host = page.host_str()?.trim_matches(['[', ']']).to_owned();
+    let name = ServerName::try_from(host).ok()?;
+    let refused = Cell::new(addrs.is_empty());
+    let answered = any_answers(addrs, |stream| {
+        ClientConnection::new(Arc::clone(config), name.clone())
+            .map_err(std::io::Error::other)
+            .and_then(|session| exchange(StreamOwned::new(session, stream), request))
+            .unwrap_or_else(|error| {
+                let tls = error
+                    .get_ref()
+                    .is_some_and(<dyn std::error::Error + Send + Sync>::is::<rustls::Error>);
+
+                refused.set(refused.get() || tls);
+                false
+            })
+    });
+
+    (answered || !refused.get()).then_some(answered)
+}
+
+/// A name can resolve to both loopbacks while the app listens on one.
+fn any_answers(addrs: &[SocketAddr], ask: impl Fn(TcpStream) -> bool) -> bool {
+    addrs.iter().any(|addr| connect(*addr).is_some_and(&ask))
+}
+
+/// Connected, with every read and write bounded to a second.
+fn connect(addr: SocketAddr) -> Option<TcpStream> {
+    let second = Duration::from_secs(1);
+    let stream = TcpStream::connect_timeout(&addr, second).ok()?;
+
+    stream.set_read_timeout(Some(second)).unwrap_or_default();
+    stream.set_write_timeout(Some(second)).unwrap_or_default();
+    Some(stream)
+}
+
+/// Whether anything comes back for `request`.
+fn exchange(mut stream: impl Read + Write, request: &str) -> std::io::Result<bool> {
+    let mut first = [0_u8; 1];
+
+    stream.write_all(request.as_bytes())?;
+    Ok(stream.read(&mut first)? > 0)
+}
+
 #[must_use]
 pub fn with_port(text: &str, port: Option<u16>) -> String {
     // built in two pieces: a literal `{port}` reads as a format string to clippy
@@ -271,6 +337,10 @@ pub fn with_port(text: &str, port: Option<u16>) -> String {
 
 #[cfg(test)]
 mod tests {
+    use ring::rand::SystemRandom;
+    use ring::signature::{Ed25519KeyPair, KeyPair as _};
+    use rustls::pki_types::{CertificateDer, PrivateKeyDer};
+
     use super::*;
 
     #[test]
@@ -280,6 +350,7 @@ mod tests {
             ("http://localhost/up", Some(Some(80))),
             ("http://localhost:/up", None),
             ("http://localhost:", None),
+            ("https://localhost/up", Some(Some(443))),
             ("ftp://localhost/up", None),
             ("http://[::1]/", Some(Some(80))),
         ];
@@ -316,7 +387,134 @@ mod tests {
             SocketAddr::from(([127, 0, 0, 1], port)),
         ];
 
-        assert!(any_answers(&addrs, "GET / HTTP/1.1\r\n\r\n"));
+        assert!(any_answers(&addrs, |stream| exchange(
+            stream,
+            "GET / HTTP/1.1\r\n\r\n"
+        )
+        .unwrap_or(false)));
         server.join().unwrap();
+    }
+
+    fn serve_404(server: &Arc<rustls::ServerConfig>, stream: TcpStream) {
+        let session = rustls::ServerConnection::new(Arc::clone(server)).unwrap();
+        let mut tls = StreamOwned::new(session, stream);
+
+        // the client that distrusts the certificate ends the handshake
+        if tls.read(&mut [0_u8; 256]).is_ok() {
+            tls.write_all(b"HTTP/1.1 404 Not Found\r\n\r\n").unwrap();
+        }
+    }
+
+    /// One DER value: tag, length, content.
+    fn der(tag: u8, parts: &[&[u8]]) -> Vec<u8> {
+        let body = parts.concat();
+        let [high, low] = u16::try_from(body.len()).unwrap().to_be_bytes();
+        let length = match body.len() {
+            0..=127 => vec![low],
+            128..=255 => vec![0x81, low],
+            _ => vec![0x82, high, low],
+        };
+
+        [vec![tag], length, body].concat()
+    }
+
+    /// A certificate for `localhost` with a key made now, so the repo holds neither.
+    fn self_signed_localhost(ca: bool) -> (CertificateDer<'static>, PrivateKeyDer<'static>) {
+        let pkcs8 = Ed25519KeyPair::generate_pkcs8(&SystemRandom::new()).unwrap();
+        let pair = Ed25519KeyPair::from_pkcs8(pkcs8.as_ref()).unwrap();
+        let algorithm = der(0x30, &[&der(0x06, &[&[0x2b, 0x65, 0x70]])]);
+        let common_name = der(
+            0x30,
+            &[&der(0x06, &[&[0x55, 0x04, 0x03]]), &der(0x0c, &[b"test"])],
+        );
+        let name = der(0x30, &[&der(0x31, &[&common_name])]);
+        let validity = der(
+            0x30,
+            &[
+                &der(0x17, &[b"200101000000Z"]),
+                &der(0x18, &[b"99991231235959Z"]),
+            ],
+        );
+        let public = der(0x03, &[&[0], pair.public_key().as_ref()]);
+        let alt_names = der(0x30, &[&der(0x82, &[b"localhost"])]);
+        let extension = der(
+            0x30,
+            &[
+                &der(0x06, &[&[0x55, 0x1d, 0x11]]),
+                &der(0x04, &[&alt_names]),
+            ],
+        );
+        // `openssl req -x509` marks its certificate a CA
+        let is_ca = der(0x30, &[&der(0x01, &[&[if ca { 0xff } else { 0 }]])]);
+        let constraints = der(
+            0x30,
+            &[&der(0x06, &[&[0x55, 0x1d, 0x13]]), &der(0x04, &[&is_ca])],
+        );
+        let body = der(
+            0x30,
+            &[
+                &der(0xa0, &[&der(0x02, &[&[2]])]),
+                &der(0x02, &[&[1]]),
+                &algorithm,
+                &name,
+                &validity,
+                &name,
+                &der(0x30, &[&algorithm, &public]),
+                &der(0xa3, &[&der(0x30, &[&extension, &constraints])]),
+            ],
+        );
+        let signature = der(0x03, &[&[0], pair.sign(&body).as_ref()]);
+        let cert = der(0x30, &[&body, &algorithm, &signature]);
+
+        (
+            CertificateDer::from(cert),
+            PrivateKeyDer::try_from(pkcs8.as_ref().to_vec()).unwrap(),
+        )
+    }
+
+    /// What the probe makes of a server holding a certificate, when it trusts that certificate or nothing.
+    #[expect(
+        clippy::fn_params_excessive_bools,
+        clippy::unwrap_in_result,
+        reason = "a test helper: each case is a row of the table below, and a broken setup must fail"
+    )]
+    fn probed(ca: bool, trust: bool) -> Option<bool> {
+        let (cert, key) = self_signed_localhost(ca);
+        let server = Arc::new(
+            rustls::ServerConfig::builder_with_provider(provider())
+                .with_safe_default_protocol_versions()
+                .unwrap()
+                .with_no_client_auth()
+                .with_single_cert(vec![cert.clone()], key)
+                .unwrap(),
+        );
+        let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let serving = std::thread::spawn(move || {
+            serve_404(&server, listener.accept().unwrap().0);
+        });
+        let page = http_page(&format!("https://localhost:{port}/up")).unwrap();
+        let addrs = [SocketAddr::from(([127, 0, 0, 1], port))];
+        let mut roots = RootCertStore::empty();
+
+        if trust {
+            roots.add(cert).unwrap();
+        }
+        let config = client_config(roots).unwrap();
+        let answered = https_answers(&page, &addrs, "GET /up HTTP/1.1\r\n\r\n", &config);
+
+        serving.join().unwrap();
+        answered
+    }
+
+    #[test]
+    fn an_https_app_is_judged_in_process_unless_its_certificate_is_refused() {
+        for (ca, trust, expected) in [
+            (false, true, Some(true)),
+            (false, false, None),
+            (true, true, None),
+        ] {
+            assert_eq!(probed(ca, trust), expected, "ca {ca}, trust {trust}");
+        }
     }
 }

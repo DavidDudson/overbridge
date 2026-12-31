@@ -1,0 +1,82 @@
+{
+  "ws": "ws1",
+  "items": [
+    {
+      "id": "a1b2",
+      "source": "panel",
+      "reviewer": "persona-security",
+      "severity": "change-requested",
+      "file": "src/auth.ts",
+      "line": 42,
+      "summary": "Token is logged",
+      "detail": "The access token reaches the log. Redact it.\n\nProof: Sign in with debug logging on. The log shows the access token.",
+      "category": "other",
+      "recommend": "fix",
+      "repo": "app",
+      "origin": "abc1234",
+      "state": "fixed",
+      "fix": "def5678"
+    },
+    {
+      "id": "c3d4",
+      "source": "panel",
+      "reviewer": "persona-tests",
+      "severity": "nit",
+      "file": "src/auth.test.ts",
+      "line": 7,
+      "summary": "No case for an expired token",
+      "detail": "Add an expired token case.",
+      "category": "other",
+      "recommend": "fix",
+      "repo": "app",
+      "origin": "abc1234",
+      "state": "skipped",
+      "reason": "The library already rejects it"
+    },
+    {
+      "id": "e5f6",
+      "source": "panel",
+      "reviewer": "persona-architecture",
+      "severity": "future",
+      "file": "src/session.ts",
+      "line": 12,
+      "summary": "Session store is global",
+      "detail": "Inject the store.",
+      "category": "other",
+      "recommend": "reply",
+      "repo": "app",
+      "origin": "def5678",
+      "state": "open"
+    },
+    {
+      "id": "bot1",
+      "source": "coderabbit",
+      "reviewer": "coderabbitai[bot]",
+      "severity": "nit",
+      "file": "src/auth.ts",
+      "line": 1,
+      "summary": "Retry ignores the status",
+      "detail": "Only retry a 429 or 503.\n\nUnproven: no trigger steps",
+      "category": "bug",
+      "recommend": "ask",
+      "repo": "app",
+      "origin": "def5678",
+      "state": "open"
+    },
+    {
+      "id": "human1",
+      "source": "human",
+      "reviewer": "reviewer-a",
+      "severity": "unrated",
+      "file": "src/session.ts",
+      "line": 3,
+      "summary": "Why is the retry unbounded?",
+      "detail": "Why is the retry unbounded?",
+      "category": "question",
+      "recommend": "reply",
+      "repo": "app",
+      "origin": "def5678",
+      "state": "open"
+    }
+  ]
+}

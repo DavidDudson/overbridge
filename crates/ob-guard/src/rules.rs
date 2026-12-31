@@ -104,6 +104,10 @@ pub(crate) static BASH_RULES: LazyLock<Vec<(Regex, String)>> = LazyLock::new(|| 
         ),
         (r"\b(?:overbridge|ob|ws)\s+admin\b".to_owned(), "an admin workspace is started by the user, not by an agent".to_owned()),
         (
+            concat!(cmd!(), r"(?:overbridge|ob|ws)\s+start\b[^;&|\n]*--local-dir\b").to_owned(),
+            "a local-dir workspace needs the user's approval: ask with `overbridge request --why <reason> -- overbridge start ... --local-dir`".to_owned(),
+        ),
+        (
             r"\b(?:overbridge|ob|ws)\s+request\s+(?:approve|deny|revoke|ls|show|grants)\b".to_owned(),
             "approving, denying and listing requests are the user's: ask with `overbridge request --why <reason> -- <argv...>` and wait".to_owned(),
         ),

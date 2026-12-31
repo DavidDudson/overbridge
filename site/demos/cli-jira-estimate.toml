@@ -1,0 +1,7 @@
+description = "In a terminal, overbridge item edit writes an estimate to a blank Jira field, then reports a different new estimate without overwriting it."
+width = 1280
+height = 720
+video = "cli-jira-estimate-870dbee2.mp4"
+video_sha256 = "870dbee2d747357109247c007b21146b8007ac76d4d5db8607e1ef7eb003383a"
+poster = "cli-jira-estimate-abfa8123.png"
+poster_sha256 = "abfa8123ce7280dc693403d3fd78fb3052cfbaa3e9421231048018a5c066ff97"

@@ -16,9 +16,21 @@ pub struct Deny {
     pub reason: String,
 }
 
+/// `guard.lone-poll`: what happens to a model `Poll` sent in a reply of its own.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum LonePoll {
+    #[default]
+    Off,
+    /// Count what `Refuse` would refuse.
+    Record,
+    Refuse,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Config {
     pub read_paths: Vec<String>,
+    /// `guard.local-dirs`.
+    pub local_dirs: Vec<String>,
     /// Only `false` turns the exception off.
     pub read_root_config: Option<bool>,
     pub deny: Vec<Deny>,
@@ -36,6 +48,8 @@ pub struct Config {
     pub gh_window_ms: u64,
     /// `guard.browser-mcp`.
     pub browser_mcp: BrowserMcp,
+    /// `guard.lone-poll`.
+    pub lone_poll: LonePoll,
 }
 
 /// The guard config: the root config at `config`, parsed by `ob-config`.
@@ -127,6 +141,16 @@ fn deny_rules(guard: &serde_json::Map<String, Value>) -> Option<Vec<Deny>> {
         .collect()
 }
 
+/// Absent is off.
+fn lone_poll(guard: &serde_json::Map<String, Value>) -> Option<LonePoll> {
+    match guard.get("lonePoll").map(Value::as_str) {
+        None => Some(LonePoll::Off),
+        Some(Some("record")) => Some(LonePoll::Record),
+        Some(Some("refuse")) => Some(LonePoll::Refuse),
+        Some(_) => None,
+    }
+}
+
 /// Anything of the wrong shape is `None`.
 fn decode_layers(layers: &Value) -> Option<Config> {
     let guard = layers.get("guard")?.as_object()?;
@@ -143,6 +167,7 @@ fn decode_layers(layers: &Value) -> Option<Config> {
 
     Some(Config {
         read_paths,
+        local_dirs: optional_strings(guard, "localDirs")?,
         read_root_config,
         deny,
         require_check: optional_strings(guard, "requireCheck")?,
@@ -153,6 +178,7 @@ fn decode_layers(layers: &Value) -> Option<Config> {
         native_allow: native_allow(layers)?,
         gh_window_ms: gh_window_ms(layers)?,
         browser_mcp,
+        lone_poll: lone_poll(guard)?,
     })
 }
 
@@ -169,6 +195,7 @@ mod tests {
     fn expected() -> Config {
         Config {
             read_paths: vec!["/shared".into()],
+            local_dirs: Vec::new(),
             read_root_config: Some(false),
             deny: vec![Deny {
                 regex: "rm -rf".into(),
@@ -183,6 +210,7 @@ mod tests {
             native_allow: vec!["status".into()],
             gh_window_ms: 120_000,
             browser_mcp: BrowserMcp::Off,
+            lone_poll: LonePoll::Off,
         }
     }
 

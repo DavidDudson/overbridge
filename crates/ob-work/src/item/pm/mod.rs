@@ -14,12 +14,18 @@ use serde_json::{Value, json};
 
 mod board;
 mod facts;
+mod jira_fill;
+mod jira_rest;
+mod jira_sync;
 mod lifecycle;
 mod write;
 pub use facts::ItemFacts;
 pub(crate) use facts::facts;
 
 pub(super) use board::set_status;
+pub(super) use jira_fill::{fill, write_estimate};
+pub(super) use jira_rest::{Rest, RouteFile};
+pub(super) use jira_sync::JiraSync;
 pub(super) use lifecycle::{
     add_comment, close_item, comment_item, find_by_body, is_done, parent_of, reopen_item,
 };
@@ -83,6 +89,11 @@ fn run_program(dir: &Path, path: Option<&str>, program: &str, args: &[&str]) -> 
         stdout: String::new(),
         stderr,
     };
+    if program == "gh"
+        && let Err(why) = crate::private::gh_here(args, dir)
+    {
+        return failed(why);
+    }
     let done = match ob_spawn::run(&mut command, &[], LIMIT, Group::Shared) {
         Ok(done) => done,
         Err(why) => return failed(why.to_string()),

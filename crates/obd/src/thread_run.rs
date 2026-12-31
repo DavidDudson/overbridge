@@ -3,8 +3,8 @@ use std::io::{self, Read as _, Seek as _, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
+use ob_chat::{ChatSection, claude_events};
 use ob_fs::MetaDir;
-use ob_gui_chat::{ChatSection, claude_events};
 use ob_section::Section as _;
 use serde_json::{Value, json};
 

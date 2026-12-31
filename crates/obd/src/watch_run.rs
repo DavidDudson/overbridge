@@ -35,7 +35,7 @@ use crate::top_store::TopStore;
 use crate::wake_live;
 use crate::wake_run::Refusal;
 use crate::watch_facts::{agent_facts, claimed_cache, pending_wakes};
-use crate::watch_host::{SystemGit, agent_up, claims_from_state, git_clean};
+use crate::watch_host::{Heads, SystemGit, agent_up, claims_from_state, git_clean};
 use crate::watch_nudge::StackLayer;
 use crate::watch_stacks::{holder, repo_slugs, stack_facts};
 use crate::watch_tick::{
@@ -44,6 +44,7 @@ use crate::watch_tick::{
 };
 use ob_fs::liveness::pid_alive;
 use ob_machine::reclaim_run::iso;
+use ob_stacks::Layer;
 use ob_ws::open_proposals;
 
 /// How long the snapshot, a read or a one-line effect may run.
@@ -58,7 +59,7 @@ const GIT_MS: u64 = 10_000;
 /// How long a removal mark hides the workspace before its worker has written its pid.
 const REMOVING_GRACE_MS: u64 = 30_000;
 
-fn epoch_ms() -> u64 {
+pub(crate) fn epoch_ms() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |data| {
@@ -240,6 +241,7 @@ struct Port<'a> {
     facts: Facts,
     woken: BTreeSet<String>,
     journal: Log,
+    heads: Heads,
 }
 
 impl Port<'_> {
@@ -566,7 +568,7 @@ impl WatchAgents for Port<'_> {
         let state: Option<Value> = read_json(&self.state_file()).ok().flatten();
         state
             .and_then(|text_s| claims_from_state(&text_s, root, ws))
-            .is_some_and(|claims| git_clean(&claims, &SystemGit))
+            .is_some_and(|claims| git_clean(&claims, &SystemGit, &self.heads))
     }
     fn has_agent_up(&self, ws: &str) -> bool {
         self.ws(ws).is_none_or(|writer| writer.has_agent_pane)
@@ -627,7 +629,14 @@ impl WatchRepos for Port<'_> {
     }
     fn holder(&self, repo: &str, branch: &str, pr: u64) -> Result<Option<String>, String> {
         let root = self.run.meta.parent().ok_or("the meta dir has no parent")?;
-        holder(root, &self.state(), repo, branch, Some(pr)).map_err(|error| error.to_string())
+        let layer = Layer {
+            branch: branch.to_owned(),
+            pr: Some(pr),
+        };
+        holder(root, &self.state(), repo, &layer, &|wt| {
+            self.heads.branch(wt)
+        })
+        .map_err(|error| error.to_string())
     }
 }
 
@@ -891,6 +900,7 @@ fn tick(run: &WatchRunner, rt: &Handle) -> Beat {
         facts: Facts::default(),
         woken: BTreeSet::new(),
         journal: ob_cli::automation_log(run.meta.parent().unwrap_or(&run.meta), &run.meta),
+        heads: Heads::default(),
     };
     port.soft("local-review", "the local review tick");
     port.soft("prs", "the @prs refresh");

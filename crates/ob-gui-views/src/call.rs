@@ -57,6 +57,23 @@ pub struct ActionCall {
 }
 
 impl ActionCall {
+    /// `changes` is the batch `settings-save` takes: each a key, with no value for a reset.
+    #[must_use]
+    pub fn settings_save(changes: &Value) -> Self {
+        Self::new(
+            Action::SettingsSave,
+            [("changes", Value::from(changes.to_string()))],
+        )
+    }
+
+    #[must_use]
+    pub fn repo_add(name: &str, url: &str) -> Self {
+        Self::new(
+            Action::RepoAdd,
+            [("name", Value::from(name)), ("url", Value::from(url))],
+        )
+    }
+
     #[must_use]
     pub fn thread_reply(thread: &str, body: &str) -> Self {
         Self::new(
@@ -215,12 +232,16 @@ pub fn armada_pause_call(name: &str, pause: bool) -> ActionCall {
     ActionCall::new(action, [("name", name.into())])
 }
 
-/// `workspaces` removes the armada's workspaces too.
+/// `workspaces` removes the armada's workspaces too. `created` is the armada the person confirmed.
 #[must_use]
-pub fn armada_rm_call(name: &str, workspaces: bool) -> ActionCall {
+pub fn armada_rm_call(name: &str, workspaces: bool, created: u64) -> ActionCall {
     ActionCall::new(
         Action::ArmadaRm,
-        [("name", name.into()), ("workspaces", workspaces.into())],
+        [
+            ("name", name.into()),
+            ("workspaces", workspaces.into()),
+            ("created", created.to_string().into()),
+        ],
     )
 }
 

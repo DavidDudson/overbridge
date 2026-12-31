@@ -8,7 +8,7 @@
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, LazyLock, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use ob_cli::{Env, GitCli};
@@ -36,13 +36,15 @@ pub(crate) const ROUTE_PREFIX: &str = "/view/";
 
 pub(crate) const COMPONENTS: &str = "components";
 
-const BUILT: [&str; 32] = [
+const BUILT: [&str; 35] = [
     "armadas",
+    "milestones",
     "departures",
     "repos",
     "artifacts",
     "automation",
     "releases",
+    "settings",
     "finished",
     "apps",
     "apps-usage",
@@ -64,6 +66,7 @@ const BUILT: [&str; 32] = [
     "config",
     "tasks",
     "inbox",
+    "feedback",
     "perf",
     "procs",
     "usage",
@@ -260,9 +263,12 @@ fn facts_of(root: &Path, rows: &[WorkRow], decorate: bool) -> Facts {
     facts
 }
 
+/// Outlives a view build, so an unchanged proposal runs no git on the next one.
+static PATCHES: LazyLock<ob_guardprop::PatchCache> = LazyLock::new(Default::default);
+
 /// `ob-view` may not read the proposal store (`ob-guardprop` is in its layer), so obd joins it.
 fn with_rules(root: &Path, meta: &Path, model: &mut Value) {
-    let rules: Vec<RuleRow> = ob_guardprop::open(meta, &root.join("config.yml"))
+    let rules: Vec<RuleRow> = ob_guardprop::open(meta, &root.join("config.yml"), &PATCHES)
         .into_iter()
         .map(|found| RuleRow {
             id: found.id,
@@ -440,6 +446,7 @@ pub(crate) async fn answer(
     let finisher = Arc::clone(&handle.finisher);
     let analytics = handle.analytics.clone();
     let held = Arc::clone(&handle.checks);
+    let program = handle.program.clone();
     let machine = handle.machine.as_ref().map(|store| store.view());
     let built = crate::meter::blocking("view", rest.clone(), move || {
         let probe = Probe {
@@ -449,6 +456,7 @@ pub(crate) async fn answer(
 
         let mut built = match rest.as_str() {
             "apps" => apps(&meta, &root),
+            "settings" => crate::settings_run::view(&program, &root).map_err(ViewError::State),
             _ if rest.split('/').next() == Some("artifacts") => artifacts(&root, &rest),
             "bindings" => bindings(&root),
             _ if rest.starts_with(checks_view::PREFIX) => checks(&meta, &rest, analytics, &held),

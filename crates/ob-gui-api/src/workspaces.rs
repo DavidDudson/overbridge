@@ -1,4 +1,5 @@
 use crate::HoldFace;
+use crate::theme::Token;
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::armada::ArmadaHead;
@@ -110,6 +111,10 @@ pub struct Tallies {
     pub acs_open: u64,
     /// Met or skipped.
     pub acs_settled: u64,
+    /// Review findings nothing has decided yet.
+    pub feedback_open: u64,
+    /// Fixed or skipped.
+    pub feedback_settled: u64,
 }
 
 /// Each part is absent when the server does not know it.
@@ -138,6 +143,19 @@ pub struct Face {
     pub tallies: Tallies,
     /// None for a running workspace, or from a server that predates it.
     pub hold: Option<HoldFace>,
+    pub state_look: StateLook,
+}
+
+/// What the user's config renames or recolours of the card's state group; empty keeps the compiled-in look.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct StateLook {
+    pub label: Option<String>,
+    pub ink: Option<Token>,
+    /// The colours set for the states a plate can borrow from another group: a stalled card, an attaching one and a
+    /// finished armada.
+    pub stuck: Option<Token>,
+    pub idle: Option<Token>,
+    pub done: Option<Token>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
