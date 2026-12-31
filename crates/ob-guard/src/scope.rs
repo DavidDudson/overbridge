@@ -70,17 +70,16 @@ fn read_facts(meta: &Path, ws: &str) -> Result<Facts, StateError> {
     let Some(record) = Workspaces::of(&state)?.record(ws)? else {
         return Ok(none(Some(Vec::new())));
     };
-    let repos = record
-        .claims()?
-        .into_iter()
-        .map(|claim| claim.repo().to_owned())
-        .collect();
+    let fault = record.claims().err();
 
     Ok(Facts {
-        local_dir: record.fields().get("localDir").and_then(Value::as_bool) == Some(true),
+        local_dir: fault.is_none()
+            && record.fields().get("localDir").and_then(Value::as_bool) == Some(true),
         review: record.has("review"),
-        repos: Some(repos),
-        fault: None,
+        repos: record
+            .repo_names()
+            .map(|names| names.into_iter().map(str::to_owned).collect()),
+        fault,
     })
 }
 
@@ -158,6 +157,25 @@ mod tests {
                 None,
                 Some("state.json: workspaces.ws1.repos is an array, not a mapping".to_owned())
             )
+        );
+    }
+
+    #[test]
+    fn one_damaged_claim_keeps_the_names_and_the_review_mark() {
+        let (_dir, root) = root();
+        std::fs::create_dir_all(root.join(".overbridge")).unwrap();
+        let meta = root.join(".overbridge");
+        std::fs::write(
+            meta.join("state.json"),
+            r#"{"workspaces":{"ws1":{"review":{},"repos":{"app":{},"lib":1}}}}"#,
+        )
+        .unwrap();
+
+        let got = facts(&meta, "ws1");
+
+        assert_eq!(
+            (got.review, got.repos, got.fault.is_some()),
+            (true, Some(vec!["app".to_owned(), "lib".to_owned()]), true)
         );
     }
 

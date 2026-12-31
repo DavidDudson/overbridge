@@ -171,6 +171,15 @@ impl<'state> Record<'state> {
         self.fields.contains_key(field)
     }
 
+    /// The claimed repo names, a damaged claim's included; none when `repos` is not a mapping.
+    #[must_use]
+    pub fn repo_names(self) -> Option<Vec<&'state str>> {
+        self.fields.get("repos").map_or_else(
+            || Some(Vec::new()),
+            |repos| Some(repos.as_object()?.keys().map(String::as_str).collect()),
+        )
+    }
+
     /// Every claim, in the order written; empty when the record writes no `repos`.
     ///
     /// # Errors

@@ -15,8 +15,8 @@ pub const SHIP_DIRECT_REASON: &str = "Do not ask whether to ship, push or open t
 
 #[must_use]
 pub fn needs_review(root: &Path, meta: &Path, ws: &str) -> bool {
-    // a damaged state names no repo; `claimed` callers report why
-    ob_config::needs_local_review(root, claimed(meta, ws).unwrap_or_default())
+    // a damaged state may hide a repo that wants the review; `claimed` callers report why
+    claimed(meta, ws).map_or(true, |repos| ob_config::needs_local_review(root, repos))
 }
 
 /// The repos `ws` claims.
@@ -239,6 +239,18 @@ mod tests {
     fn the_question_text_decides(#[case] text: &str, #[case] ship: bool) {
         assert_eq!(asks(&json!({ "question": text })), ship);
         assert_eq!(asks(&json!({ "question": "x", "header": text })), ship);
+    }
+
+    #[test]
+    fn a_damaged_claim_wants_the_local_review() {
+        let dir = tempfile::tempdir().unwrap_or_else(|err| panic!("{err}"));
+        std::fs::write(
+            dir.path().join("state.json"),
+            r#"{"workspaces":{"ws1":{"repos":{"app":null}}}}"#,
+        )
+        .unwrap_or_else(|err| panic!("{err}"));
+
+        assert!(needs_review(dir.path(), dir.path(), "ws1"));
     }
 
     #[test]

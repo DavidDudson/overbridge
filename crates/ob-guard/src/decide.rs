@@ -1,6 +1,6 @@
 //! The guard's decision for a call.
 
-use ob_proto::state_view::{self, StateError};
+use ob_proto::state_view::{self, StateError, Workspaces};
 use std::path::{Path, PathBuf};
 
 use ob_proto::hook;
@@ -45,6 +45,22 @@ fn safe_rm_target(input: &hook::Input, root: &Path, meta: &Path) -> Option<Strin
     };
 
     target.filter(|ws| rm_allow::verdict(root, meta, ws).is_ok())
+}
+
+/// The first thing in `state.json` that cannot be read, in any workspace's claims.
+fn damage(meta: &Path) -> Option<StateError> {
+    let whole = || -> Result<(), StateError> {
+        let Some(state) = state_view::read(std::fs::read_to_string(meta.join("state.json")))?
+        else {
+            return Ok(());
+        };
+
+        Workspaces::of(&state)?
+            .records()
+            .try_for_each(|(_, record)| record.claims().map(drop))
+    };
+
+    whole().err()
 }
 
 /// `verdict` with the reason `state.json` could not be read.
@@ -167,7 +183,7 @@ pub fn decide(input: &hook::Input, vars: &dyn Vars, now_ms: u64) -> Decision {
         let listed = cfg
             .as_ref()
             .map_or(&[][..], |cfg| cfg.local_dirs.as_slice());
-        let fault = state_view::read(std::fs::read_to_string(meta.join("state.json"))).err();
+        let fault = damage(&meta);
         let verdict = noted(tab_verdict(input, vars, &ctx, listed), fault.as_ref());
         let allow_rm = matches!(verdict, Verdict::Allow | Verdict::Advice(_))
             .then(|| safe_rm_target(input, &root, &meta))
@@ -240,7 +256,7 @@ pub fn decide(input: &hook::Input, vars: &dyn Vars, now_ms: u64) -> Decision {
 
 #[cfg(test)]
 mod tests {
-    use super::{Verdict, noted};
+    use super::{Verdict, damage, noted};
     use ob_proto::state_view::{self, Workspaces};
     use pretty_assertions::assert_eq;
     use rstest::rstest;
@@ -260,5 +276,17 @@ mod tests {
             .and_then(|state| Workspaces::of(&state).err());
 
         assert_eq!(noted(verdict, fault.as_ref()), want);
+    }
+
+    #[test]
+    fn a_wrong_shape_is_damage_too() {
+        let dir = tempfile::tempdir().unwrap_or_else(|err| panic!("{err}"));
+        std::fs::write(dir.path().join("state.json"), r#"{"workspaces":[]}"#)
+            .unwrap_or_else(|err| panic!("{err}"));
+
+        assert_eq!(
+            damage(dir.path()).map(|why| why.to_string()),
+            Some("state.json: workspaces is an array, not a mapping".to_owned())
+        );
     }
 }
