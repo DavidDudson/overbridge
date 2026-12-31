@@ -102,10 +102,19 @@ fn of_workspace(meta: &Path, logs: &dyn store::Logs, ws: &str, since: f64) -> Ve
         .filter(|row| string(row, "event") != "asked")
         .map(|row| (string(row, "id"), row))
         .collect();
+    let asked: Vec<&Value> = all
+        .iter()
+        .filter(|row| string(row, "event") == "asked" && at(row) >= since)
+        .collect();
+
+    if asked.is_empty() {
+        return Vec::new();
+    }
+
     let changes = skills(meta, logs, ws);
 
-    all.iter()
-        .filter(|row| string(row, "event") == "asked" && at(row) >= since)
+    asked
+        .into_iter()
         .map(|asked| {
             let ended = ends.get(string(asked, "id")).copied();
             let mut ask = Map::new();
