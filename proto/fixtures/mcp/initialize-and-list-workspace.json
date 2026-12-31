@@ -918,6 +918,37 @@
             }
           },
           {
+            "name": "diff_blocks",
+            "description": "The change blocks of this workspace's branch diff that no rule, mark or earlier verdict decided, as JSON: key, repo, path, item and the removed and added lines. Judge each with diff_judge.",
+            "inputSchema": {
+              "type": "object",
+              "properties": {},
+              "required": [],
+              "additionalProperties": false
+            },
+            "annotations": {
+              "readOnlyHint": true
+            }
+          },
+          {
+            "name": "diff_judge",
+            "description": "Record whether change blocks from diff_blocks matter to a reviewer. A verdict holds until its block changes. All are recorded or none.",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "verdicts": {
+                  "type": "string",
+                  "description": "A JSON array, one per block: {\"key\",\"matters\",\"why\",\"rule\"}. why is one line. rule is security, errors, concurrency, performance or core, and only a block that matters has one [string, e.g. \"[{\\\"key\\\":\\\"0f3a9c2b1d4e5f60\\\",\\\"matters\\\":false,\\\"why\\\":\\\"renames a local\\\"}]\"]"
+                }
+              },
+              "required": [],
+              "additionalProperties": false
+            },
+            "annotations": {
+              "readOnlyHint": false
+            }
+          },
+          {
             "name": "local_review_status",
             "description": "Say whether the user's Local review screen lists this workspace and, if not, why. Use it when a marked workspace is missing from the screen.",
             "inputSchema": {

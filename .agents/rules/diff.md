@@ -45,6 +45,7 @@ paths:
 - Decide what the Local review tab lists only in `ob_localreview::review_row`: the GUI list and `local_review_status` share it, and a new drop is an `Unlisted` variant.
 - `diff.context`, `diff.relaxed-context`, `diff.generated` and `diff.matters` are root-only config.
 - A syntax rule of `diff.matters` (`obd::diff_matters`) only ever marks a block as mattering; routine is an agent's verdict. A block with no verdict is shown.
+- Key a stored verdict by its block's content (`obd::diff_verdicts`) and apply it after the notes cache. A mark (key change, held finding) only ever says a block matters, and outranks a stored verdict.
 - Keep the terminal row modules (`term`, `words`, `rows`) free of I/O.
 - Read `review-held` files only through `ob_findings::held`, which `ob-work` and obd share. obd puts them on every diff view but a turn, naming the repo of their PR.
 - A new `RingTurn` field goes in `ob_turn::ring` and the turns panel. A new turn `Category` goes in `Category` and `classify` in `ob_turn::category`.

@@ -2852,6 +2852,7 @@ Binary files a/i.png and b/i.png differ
         let block = |reason| BlockNote {
             reason,
             note: None,
+            key: None,
             judged: None,
         };
         let focus = vec![Some(FileFocus {
@@ -3108,11 +3109,13 @@ Binary files a/i.png and b/i.png differ
                     BlockNote {
                         reason: None,
                         note: None,
+                        key: None,
                         judged: None,
                     },
                     BlockNote {
                         reason: None,
                         note: None,
+                        key: None,
                         judged: None,
                     },
                 ],
