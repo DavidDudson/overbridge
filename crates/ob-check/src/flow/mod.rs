@@ -946,7 +946,11 @@ pub fn run(
 
 fn unacknowledged(env: &Env, at: &Parsed, nested: bool) -> Option<String> {
     let ws = at.ws.as_ref().or(env.name.as_ref()).filter(|_| !nested)?;
-    inbox_gate::refusal(&ob_fs::inbox::read(&env.meta(), ws), ob_proc::next_major())
+    inbox_gate::refusal(
+        &ob_fs::inbox::read(&env.meta(), ws),
+        ob_proc::next_major(),
+        at.ws.as_deref(),
+    )
 }
 
 fn run_plain(

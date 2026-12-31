@@ -15,7 +15,7 @@ You or a script runs `overbridge check` in a workspace whose inbox holds a messa
 
 Until the next major release this is off. Turn it on early with `OVERBRIDGE_NEXT=1`.
 
-- Read the messages with `overbridge inbox read`.
+- See the messages with `overbridge inbox ls --json`, which marks nothing. Read an unread one with `overbridge inbox read`; inside an agent session it arrives on its own.
 - Run `overbridge inbox ack <id>...`, or `overbridge inbox ack --all`.
 - Run the check again. A check already queued or running is not cancelled.
 

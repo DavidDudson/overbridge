@@ -30,7 +30,7 @@ fn a_new_check_waits_for_the_message_to_be_acknowledged() {
     let (file, out) = check_with_a_pending_message("");
 
     assert_eq!(out.status.code(), Some(1));
-    assert!(String::from_utf8_lossy(&out.stderr).contains("m1 [message] stop"));
+    assert!(String::from_utf8_lossy(&out.stderr).contains("m1 [message] (unread) stop"));
     assert_eq!(file.history().len(), 0);
 }
 

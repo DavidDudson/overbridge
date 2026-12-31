@@ -3,7 +3,7 @@
 use ob_fs::inbox::Event;
 
 /// Why a new check may not start: every message still to acknowledge, and how to.
-pub(super) fn refusal(events: &[Event], next_major: bool) -> Option<String> {
+pub(super) fn refusal(events: &[Event], next_major: bool, ws: Option<&str>) -> Option<String> {
     let pending: Vec<String> = events
         .iter()
         .filter(|event| next_major && event.awaits_ack())
@@ -14,13 +14,17 @@ pub(super) fn refusal(events: &[Event], next_major: bool) -> Option<String> {
                 .filter(|char| !char.is_control())
                 .collect();
 
-            format!("  {} [{}] {summary}", event.id, event.category())
+            let unread = event.read_at_ms.map_or(" (unread)", |_| "");
+
+            format!("  {} [{}]{unread} {summary}", event.id, event.category())
         })
         .collect();
 
+    let ws = ws.map_or_else(String::new, |ws| format!(" --ws {ws}"));
+
     (!pending.is_empty()).then(|| {
         format!(
-            "check refused: inbox messages are not acknowledged:\n{}\nRead them with `overbridge inbox read`, then run `overbridge inbox ack <id>...` (or `--all`) and run this check again.",
+            "check refused: inbox messages are not acknowledged:\n{}\n`overbridge inbox ls --json{ws}` shows their text and marks nothing. Acknowledge them with `overbridge inbox ack <id>...{ws}` (or `--all`), then run this check again. An unread one cannot be acknowledged until it is delivered: the agent gets it on its own, or with `overbridge inbox read{ws}`.",
             pending.join("\n")
         )
     })
@@ -55,7 +59,10 @@ mod tests {
         #[case] next_major: bool,
         #[case] refused: bool,
     ) {
-        assert_eq!(refusal(&[event(category)], next_major).is_some(), refused);
+        assert_eq!(
+            refusal(&[event(category)], next_major, None).is_some(),
+            refused
+        );
     }
 
     #[test]
@@ -63,14 +70,14 @@ mod tests {
         let mut acked = event("message");
         acked.acked_at_ms = Some(2);
 
-        assert_eq!(refusal(&[acked], true), None);
+        assert_eq!(refusal(&[acked], true, None), None);
     }
 
     #[test]
     fn the_refusal_names_each_message_and_how_to_acknowledge_it() {
         assert_eq!(
-            refusal(&[event("message")], true).expect("refused"),
-            "check refused: inbox messages are not acknowledged:\n  e1 [message] anotice\nRead them with `overbridge inbox read`, then run `overbridge inbox ack <id>...` (or `--all`) and run this check again."
+            refusal(&[event("message")], true, Some("w2")).expect("refused"),
+            "check refused: inbox messages are not acknowledged:\n  e1 [message] (unread) anotice\n`overbridge inbox ls --json --ws w2` shows their text and marks nothing. Acknowledge them with `overbridge inbox ack <id>... --ws w2` (or `--all`), then run this check again. An unread one cannot be acknowledged until it is delivered: the agent gets it on its own, or with `overbridge inbox read --ws w2`."
         );
     }
 }
