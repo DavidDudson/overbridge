@@ -513,6 +513,7 @@ fn life_local(
             var: &|key| std::env::var(key).ok(),
             obd: obd.as_ref(),
             providers: providers::PROVIDERS,
+            trackers: providers::TRACKERS,
             before_window: &|| obd_client::ensure_server(&mut std::io::stderr()),
             stdin: &|| {
                 let mut text = String::new();
@@ -1055,6 +1056,7 @@ fn follow_up(filed: &ob_work::Filed<'_>) -> Option<String> {
             var: &|key| std::env::var(key).ok(),
             obd: None,
             providers: providers::PROVIDERS,
+            trackers: providers::TRACKERS,
             before_window: &|| Ok(()),
             stdin: &String::new,
         },

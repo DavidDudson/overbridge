@@ -4,8 +4,10 @@
 pub mod github;
 pub mod jira;
 mod names;
+mod port;
 
 pub use names::{render, trailing_number};
+pub use port::{Done, Run, Said, StatusProvider};
 
 /// Which tracker a repo uses.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

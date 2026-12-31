@@ -1,0 +1,16 @@
+[package]
+name = "ob-provider-github-issues-run"
+description = "The tracker ports implemented over GitHub Issues"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+ob-tickets = { path = "../ob-tickets" }
+
+[lints]
+workspace = true

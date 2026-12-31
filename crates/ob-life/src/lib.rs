@@ -174,6 +174,8 @@ pub struct Io<'io> {
     /// Run just before the GUI window opens: `ob` starts or replaces obd here, and its error keeps the window shut.
     pub before_window: &'io dyn Fn() -> Result<(), String>,
     pub providers: Registry,
+    /// The linked trackers' status reads.
+    pub trackers: &'io [ob_tickets::StatusProvider],
 }
 
 impl std::fmt::Debug for Io<'_> {
@@ -194,6 +196,7 @@ pub(crate) struct Ctx<'ctx> {
     pub(crate) obd: Option<&'ctx SocketApi>,
     pub(crate) stdin: &'ctx dyn Fn() -> String,
     pub(crate) before_window: &'ctx dyn Fn() -> Result<(), String>,
+    pub(crate) trackers: &'ctx [ob_tickets::StatusProvider],
     pub(crate) providers: Registry,
 }
 
@@ -231,6 +234,7 @@ pub(crate) fn ctx_of<'ctx>(env: &'ctx Env, io: &'ctx mut Io<'_>) -> Ctx<'ctx> {
         stdin: io.stdin,
         before_window: io.before_window,
         providers: io.providers,
+        trackers: io.trackers,
     }
 }
 

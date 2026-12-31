@@ -1,6 +1,7 @@
 //! The providers `ob` links, in the order output follows.
 
 use ob_provider::Registry;
+use ob_tickets::StatusProvider;
 use ob_watch::CiProvider;
 
 pub const PROVIDERS: Registry = Registry::new(&[
@@ -18,6 +19,11 @@ pub const PROVIDERS: Registry = Registry::new(&[
 ]);
 
 pub const CI: CiProvider = ob_provider_github_actions_run::CI;
+
+pub const TRACKERS: &[StatusProvider] = &[
+    ob_provider_github_issues_run::STATUS,
+    ob_provider_jira_run::STATUS,
+];
 
 #[cfg(test)]
 mod tests {

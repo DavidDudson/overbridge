@@ -5078,7 +5078,9 @@ dependencies = [
  "ob-provider-github-actions",
  "ob-provider-github-actions-run",
  "ob-provider-github-issues",
+ "ob-provider-github-issues-run",
  "ob-provider-jira",
+ "ob-provider-jira-run",
  "ob-provider-js-package-managers",
  "ob-provider-nx",
  "ob-provider-rust",
@@ -5091,6 +5093,7 @@ dependencies = [
  "ob-stack",
  "ob-state",
  "ob-testkit",
+ "ob-tickets",
  "ob-top-run",
  "ob-view",
  "ob-watch",
@@ -6105,6 +6108,8 @@ dependencies = [
  "ob-proc",
  "ob-proto",
  "ob-provider",
+ "ob-provider-github-issues-run",
+ "ob-provider-jira-run",
  "ob-pty",
  "ob-refresh",
  "ob-section",
@@ -6445,10 +6450,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "ob-provider-github-issues-run"
+version = "0.1.0-dev"
+dependencies = [
+ "ob-tickets",
+]
+
+[[package]]
 name = "ob-provider-jira"
 version = "0.1.0-dev"
 dependencies = [
  "ob-provider",
+]
+
+[[package]]
+name = "ob-provider-jira-run"
+version = "0.1.0-dev"
+dependencies = [
+ "ob-tickets",
 ]
 
 [[package]]

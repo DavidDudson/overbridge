@@ -64,6 +64,8 @@ thiserror.workspace = true
 toml.workspace = true
 
 [dev-dependencies]
+ob-provider-github-issues-run = { path = "../ob-provider-github-issues-run" }
+ob-provider-jira-run = { path = "../ob-provider-jira-run" }
 pretty_assertions.workspace = true
 rstest.workspace = true
 regex.workspace = true
