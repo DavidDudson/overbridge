@@ -7,8 +7,9 @@ use std::sync::Arc;
 
 use gpui::{AnyElement, Context, KeyDownEvent, Window};
 use ob_gui_views::{
-    ActionCall, ProfileChoice, ReviewPicks, WelcomeFlow, WelcomePage, profile_changes,
-    profile_view, review_changes, review_view,
+    ActionCall, AutomationPicks, ProfileChoice, ReviewPicks, WelcomeFlow, WelcomePage,
+    automation_changes, automation_view, profile_changes, profile_view, review_changes,
+    review_view,
 };
 use serde::Serialize;
 
@@ -31,10 +32,13 @@ pub(crate) struct State {
     due: bool,
     /// The profile picked; none takes the preselected one.
     picked: Option<ProfileChoice>,
+    automation: AutomationPicks,
     /// The review page's segments pressed and not yet saved.
     review: ReviewPicks,
     /// A page's save is in flight.
     saving: bool,
+    /// Finishing opens Settings.
+    then_settings: bool,
 }
 
 impl State {
@@ -42,6 +46,7 @@ impl State {
     fn pick(&mut self, choice: ProfileChoice) {
         self.picked = Some(choice);
         self.review = ReviewPicks::default();
+        self.automation = AutomationPicks::default();
     }
 
     /// Keeps the review page's presses: going Back and Next saves the same profile again.
@@ -67,8 +72,10 @@ impl State {
             file,
             due,
             picked: None,
+            automation: AutomationPicks::default(),
             review: ReviewPicks::default(),
             saving: false,
+            then_settings: false,
         }
     }
 
@@ -76,6 +83,7 @@ impl State {
     fn shown(&mut self) {
         self.flow = WelcomeFlow::default();
         self.picked = None;
+        self.automation = AutomationPicks::default();
         self.review = ReviewPicks::default();
         self.due = false;
         let Some(file) = &self.file else {
@@ -144,10 +152,16 @@ pub(super) fn act(shell: &mut Shell, asked: Act, window: &mut Window, cx: &mut C
         Act::Set(key, segment) => {
             shell.welcome.review = std::mem::take(&mut shell.welcome.review).with(key, segment);
         }
-        Act::Next => match batch(shell) {
-            Some(call) => save(shell, call, window, cx),
-            None => advance(shell, window, cx),
-        },
+        Act::Automation(key, choice) => {
+            shell.welcome.automation = shell.welcome.automation.with(key, choice);
+        }
+        Act::Next | Act::Settings => {
+            shell.welcome.then_settings = asked == Act::Settings;
+            match batch(shell) {
+                Some(call) => save(shell, call, window, cx),
+                None => advance(shell, window, cx),
+            }
+        }
     }
     cx.notify();
 }
@@ -160,6 +174,7 @@ fn batch(shell: &Shell) -> Option<ActionCall> {
         WelcomePage::Features => None,
         WelcomePage::Profile => profile_changes(settings, shell.welcome.picked),
         WelcomePage::Review => review_changes(settings, &shell.welcome.review),
+        WelcomePage::Automation => automation_changes(settings, shell.welcome.automation),
     }?;
 
     Some(ActionCall::settings_save(&changes))
@@ -168,6 +183,7 @@ fn batch(shell: &Shell) -> Option<ActionCall> {
 fn advance(shell: &mut Shell, window: &mut Window, cx: &mut Context<'_, Shell>) {
     match shell.welcome.flow.next() {
         Some(flow) => shell.welcome.flow = flow,
+        None if shell.welcome.then_settings => shell.toggle_tab(Tab::Settings, window, cx),
         None => shell.toggle_tab(Tab::Welcome, window, cx),
     }
 }
@@ -198,6 +214,7 @@ fn saved(
     } else {
         shell.welcome.save_done();
         if open(shell) {
+            shell.reread_open(Tab::Welcome, cx);
             advance(shell, window, cx);
         }
     }
@@ -218,6 +235,7 @@ pub(super) fn area(shell: &Shell, cx: &Context<'_, Shell>) -> AnyElement {
             .map_or_else(welcome_view::Read::default, |settings| welcome_view::Read {
                 profile: Some(profile_view(settings, shell.welcome.picked)),
                 review: Some(review_view(settings, &shell.welcome.review)),
+                automation: Some(automation_view(settings, shell.welcome.automation)),
             });
 
     welcome_view::screen(shell.welcome.flow, &read, &shell.theme, &on_act)
@@ -304,7 +322,7 @@ mod tests {
         let shell = made.expect("a shell");
         cx.run_until_parked();
 
-        let seen = ["ctrl-k", "enter", "enter", "enter", "ctrl-k"].map(|keys| {
+        let seen = ["ctrl-k", "enter", "enter", "enter", "enter", "ctrl-k"].map(|keys| {
             cx.simulate_keystrokes(keys);
             cx.run_until_parked();
             if keys == "ctrl-k" {
@@ -315,6 +333,15 @@ mod tests {
             shell.read_with(cx, |shell, _| open(shell))
         });
 
-        assert_eq!(seen, [true, true, true, false, true]);
+        assert_eq!(seen, [true, true, true, true, false, true]);
+
+        cx.simulate_keystrokes("enter enter enter");
+        cx.run_until_parked();
+        shell.update_in(cx, |shell, window, cx| {
+            act(shell, Act::Settings, window, cx);
+        });
+        cx.run_until_parked();
+
+        assert!(shell.read_with(cx, |shell, _| shell.overlay == Overlay::Tab(Tab::Settings)));
     }
 }

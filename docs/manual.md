@@ -1350,7 +1350,7 @@ GUI F11, or a click on an armada in the workspace list: each armada's remaining 
 
 ### Welcome
 
-A new install (no repo registered yet) opens the welcome in the GUI, which explains the main features and offers a risk profile (Careful, Standard or Hands-off). **Finish** saves the chosen profile as the default settings for every repo, leaving out values `config.yml` sets. **Skip** changes no setting. Open it again from the command palette (`Tab: @welcome`), or from the More menu of an open workspace.
+A new install (no repo registered yet) opens the welcome in the GUI, which explains the main features, offers a risk profile (Careful, Standard or Hands-off), then a review and approval page and an Automation page: how new PRs open, merging ready PRs in your own repos and GitHub auto-merge, with what merges without you. **Next** on the profile saves it as the default settings for every repo, and **Finish** saves what you picked on the Automation page, both leaving out values `config.yml` sets. **Skip** changes no setting. Open it again from the command palette (`Tab: @welcome`), or from the More menu of an open workspace.
 
 ### Changelog screen
 

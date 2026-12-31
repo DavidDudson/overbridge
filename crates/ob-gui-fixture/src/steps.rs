@@ -710,6 +710,23 @@ mod tests {
     }
 
     #[test]
+    fn resetting_a_default_keeps_its_value() {
+        let mut table = data::table(Scenario::Full);
+        let held = |table: &Table| {
+            view(table, "/view/settings").and_then(|view| view.get("settings").cloned())
+        };
+        let before = held(&table);
+
+        apply(
+            &mut table,
+            On::Action("settings-save"),
+            &json!({"changes": json!([{"key": "watch.automerge"}]).to_string()}),
+        );
+
+        assert_eq!(held(&table), before);
+    }
+
+    #[test]
     fn a_repo_save_and_reset_stay_under_that_repo() {
         let mut table = data::table(Scenario::Demo);
         let key = "check-queue.heavy-max-parallel";
