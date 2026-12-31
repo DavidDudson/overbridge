@@ -352,6 +352,10 @@ const ARTIFACTS: &[Row] = &[
     row(&["c"], "Click a paragraph to comment on it"),
     row(&["ctrl-enter"], "Send the comments to the agent"),
     row(
+        &["y"],
+        "Approve the waiting plan, after sending your comments",
+    ),
+    row(
         &["escape"],
         "Drop the comment, stop picking, or show the agent",
     ),
@@ -750,7 +754,9 @@ mod tests {
             comments.key(&id, &typed, Some(name).filter(|name| name.len() == 1));
         }
 
-        comments.key(&id, key, None) != Pressed::Ignored || Mode::of_key(key).is_some()
+        comments.key(&id, key, None) != Pressed::Ignored
+            || Mode::of_key(key).is_some()
+            || crate::artifact_comments::approves(key)
     }
 
     fn held_takes(key: &Key) -> bool {

@@ -7,6 +7,7 @@ use gpui::{
 use ob_gui_api::Key;
 use ob_gui_api::control_ids::{ARTIFACTS_BLOCK, ARTIFACTS_COMMENT, ARTIFACTS_PICK, ARTIFACTS_SEND};
 use ob_gui_api::metrics::space;
+use ob_gui_views::PlanAnswer;
 
 use super::super::{Cover, Overlay, Shell};
 use crate::artifact_comments::{Block, Id, blocks};
@@ -84,7 +85,7 @@ fn press(
         return false;
     };
     match shell.artifacts.comments.key(&id, key, typed) {
-        Pressed::Ignored => false,
+        Pressed::Ignored => super::plan_view::key(shell, &id, key, cx),
         Pressed::Changed => true,
         Pressed::Send => {
             send(shell, cx);
@@ -93,7 +94,7 @@ fn press(
     }
 }
 
-fn send(shell: &mut Shell, cx: &Context<'_, Shell>) {
+pub(super) fn send(shell: &mut Shell, cx: &Context<'_, Shell>) {
     let model = &shell.artifacts.model;
     let Some((row, body)) = model.row().zip(model.text()) else {
         return;
@@ -112,6 +113,14 @@ fn send(shell: &mut Shell, cx: &Context<'_, Shell>) {
     let Some(message) = shell.artifacts.comments.send(&id, name, &blocks(body)) else {
         return;
     };
+    // a waiting plan takes its comments as the reason it was not approved
+    if super::plan_view::waits(shell) {
+        let comments = PlanAnswer::Comments(message);
+        super::plan_view::answer(shell, comments, cx, |shell, sent| {
+            shell.artifacts.comments.settle(sent);
+        });
+        return;
+    }
     let pending = match shell.diffs.prepare_send(&ws, &message) {
         Ok(pending) => pending,
         Err(why) => return sent(shell, &ws, Err(why)),

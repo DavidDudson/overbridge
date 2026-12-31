@@ -6,6 +6,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use ob_proto::gui::{PromptRef, RequestRow, RequestShown, RequestStatus};
 use ob_request::shown::{ascii, prompt_text};
+use ob_view::artifacts::drawable;
 use serde_json::{Map, Value};
 
 use crate::chat_run::Waiting;
@@ -73,6 +74,11 @@ fn row(waiting: Waiting) -> RequestRow {
         .get("description")
         .and_then(Value::as_str)
         .map(ascii);
+    // as a document view draws it, so the two can be compared
+    let plan = (permission.tool == "ExitPlanMode")
+        .then(|| permission.input.get("plan").and_then(Value::as_str))
+        .flatten()
+        .map(drawable);
 
     RequestRow {
         id: format!("chat:{ws}:{}", permission.request),
@@ -107,6 +113,7 @@ fn row(waiting: Waiting) -> RequestRow {
         prompt: Some(PromptRef {
             request: permission.request,
             command: text.command,
+            plan,
         }),
     }
 }

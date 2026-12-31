@@ -3360,6 +3360,16 @@ impl Shell {
         self.read_tab(Tab::Perf, cx);
     }
 
+    /// The requests view holds what waits for a decision: config changes, requests and plans.
+    fn requests_read(&mut self, body: Result<String, FetchError>) -> bool {
+        let rules = self.proposals.apply_rules(body.clone());
+        let plans = body
+            .as_deref()
+            .is_ok_and(|body| artifacts_host::plan_view::requests_read(self, body));
+
+        self.requests.apply(body) || rules || plans
+    }
+
     /// None when it took the read, else gives the event back.
     fn on_overlay_read(&mut self, event: Event, cx: &mut Context<'_, Self>) -> Option<Event> {
         let changed = match event {
@@ -3375,10 +3385,7 @@ impl Shell {
             Event::Read(ViewKey::Review, body) => self.reviews.pane.apply(body),
             Event::Read(ViewKey::Proposals, body) => self.proposals.apply(body),
             Event::Read(ViewKey::Milestones, body) => self.milestones.apply(body.ok()),
-            Event::Read(ViewKey::Requests, body) => {
-                let rules = self.proposals.apply_rules(body.clone());
-                self.requests.apply(body) || rules
-            }
+            Event::Read(ViewKey::Requests, body) => self.requests_read(body),
             Event::Read(ViewKey::Thread, body) => self.thread_read(body),
             Event::Read(ViewKey::Components, body) => {
                 let found = body

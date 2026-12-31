@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use ob_gui_views::ViewKey;
 use ob_proto::gui::{
-    ArtifactCategory, ArtifactLine, ArtifactRow, Artifacts, Figure, artifact_lines,
+    ArtifactCategory, ArtifactKind, ArtifactLine, ArtifactRow, Artifacts, Figure, artifact_lines,
 };
 
 /// A workspace and an artifact id, which is unique only within it.
@@ -213,6 +213,19 @@ impl Model {
         });
 
         listed.or_else(|| self.rows().first()).map(id_of)
+    }
+
+    /// Picks the newest plan-mode document of `ws`, when the list shown has it.
+    pub(crate) fn pick_plan(&mut self, ws: &str) {
+        let found = self
+            .rows()
+            .iter()
+            .filter(|row| row.ws == ws && row.kind == ArtifactKind::Plan)
+            .max_by(|one, other| one.at.get().total_cmp(&other.at.get()))
+            .map(id_of);
+        if found.is_some() {
+            self.picked = found;
+        }
     }
 
     /// Picks an artifact of the workspace shown.

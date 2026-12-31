@@ -63,6 +63,18 @@
         "verdict": {
           "$ref": "#/$defs/Verdict"
         },
+        "mode": {
+          "description": "The permission mode an allow moves the session to, as when a plan is approved.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PermissionMode"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "message": {
           "description": "Why it was denied.",
           "type": [
