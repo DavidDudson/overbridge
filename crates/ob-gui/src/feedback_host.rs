@@ -1,7 +1,7 @@
 //! The Feedback panel as a side across from the diff, so a picked row shows its code beside the list. A window too
 //! narrow to split draws it in the pane's place.
 
-use std::collections::BTreeSet;
+use std::collections::BTreeMap;
 use std::rc::Rc;
 
 use gpui::{AnyElement, Context};
@@ -21,8 +21,8 @@ pub(super) struct FeedbackHost {
     picked: Option<(String, String)>,
     /// The workspace last asked for, so a failed read is not asked again on every frame.
     asked: Option<String>,
-    /// The findings, by workspace and id, with a decision on its way.
-    sending: BTreeSet<(String, String)>,
+    /// The findings, by workspace and id, with a decision on its way, and the last one pressed meanwhile.
+    sending: BTreeMap<(String, String), Option<Decide>>,
     /// The sides before the panel opened, to put back when it closes.
     replaced: Option<Sides>,
 }
@@ -133,13 +133,20 @@ fn press(shell: &mut Shell, ws: &str, id: &str, cx: &mut Context<'_, Shell>) {
 }
 
 /// Posts the person's decision; the panel reads again when the findings change.
-fn decide(shell: &mut Shell, ws: &str, id: &str, offer: Decide, cx: &mut Context<'_, Shell>) {
+pub(super) fn decide(
+    shell: &mut Shell,
+    ws: &str,
+    id: &str,
+    offer: Decide,
+    cx: &mut Context<'_, Shell>,
+) {
     // two sends for one finding could land out of press order
-    if shell
+    if let Some(next) = shell
         .feedback
         .sending
-        .contains(&(ws.to_owned(), id.to_owned()))
+        .get_mut(&(ws.to_owned(), id.to_owned()))
     {
+        *next = Some(offer);
         return;
     }
     let call = finding_decide_call(ws, id, offer.outcome());
@@ -157,7 +164,7 @@ fn decide(shell: &mut Shell, ws: &str, id: &str, offer: Decide, cx: &mut Context
         }
     };
     let finding = (ws.to_owned(), id.to_owned());
-    shell.feedback.sending.insert(finding.clone());
+    shell.feedback.sending.insert(finding.clone(), None);
     cx.spawn(async move |this, cx| {
         let sent = cx
             .background_executor()
@@ -176,10 +183,14 @@ fn landed(
     failed: Option<String>,
     cx: &mut Context<'_, Shell>,
 ) {
-    shell.feedback.sending.remove(finding);
+    let next = shell.feedback.sending.remove(finding).flatten();
     if let Some(why) = failed {
         shell.report(why);
         cx.notify();
+    }
+    if let Some(offer) = next {
+        let (ws, id) = finding;
+        decide(shell, ws, id, offer, cx);
     }
 }
 
