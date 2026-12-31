@@ -40,8 +40,8 @@ pub fn claude_events(jsonl: &str) -> Vec<ChatEvent> {
 
 /// Ties a `REPL` script's calls to the `REPL` call: Claude Code writes them, unnamed, after the line
 /// that delivers the script's end.
-#[derive(Default)]
-struct Scripts {
+#[derive(Debug, Default)]
+pub(crate) struct Scripts {
     repls: BTreeSet<String>,
     polls: BTreeSet<String>,
     evals: BTreeMap<u64, String>,
@@ -54,7 +54,7 @@ struct Scripts {
 }
 
 impl Scripts {
-    fn read(&mut self, line: &Value) -> Vec<ChatEvent> {
+    pub(crate) fn read(&mut self, line: &Value) -> Vec<ChatEvent> {
         let mut events = line_events(line);
         events.extend(edited(line));
         if flag(line, "isVirtual") {
@@ -318,7 +318,7 @@ fn edited(line: &Value) -> Option<ChatEvent> {
     })
 }
 
-fn with_parent(mut event: ChatEvent, owner: Option<&str>) -> ChatEvent {
+pub(crate) fn with_parent(mut event: ChatEvent, owner: Option<&str>) -> ChatEvent {
     if let ChatEvent::ToolStart { parent, .. } = &mut event {
         *parent = owner.map(str::to_owned);
     }
@@ -333,15 +333,15 @@ fn blocks(line: &Value) -> impl Iterator<Item = &Value> {
         .flatten()
 }
 
-fn flag(value: &Value, key: &str) -> bool {
+pub(crate) fn flag(value: &Value, key: &str) -> bool {
     value.get(key).and_then(Value::as_bool).unwrap_or_default()
 }
 
-fn field<'a>(value: &'a Value, key: &str) -> &'a str {
+pub(crate) fn field<'a>(value: &'a Value, key: &str) -> &'a str {
     value.get(key).and_then(Value::as_str).unwrap_or_default()
 }
 
-fn line_events(line: &Value) -> Vec<ChatEvent> {
+pub(crate) fn line_events(line: &Value) -> Vec<ChatEvent> {
     let kind = field(line, "type");
     if kind == "attachment" {
         return line
