@@ -675,10 +675,10 @@ pub(crate) fn build(
         facts,
         inputs,
     };
-    let number =
-        (provider.is_github() && !id.is_empty() && id.bytes().all(|byte| byte.is_ascii_digit()))
-            .then(|| id.parse::<u64>().ok())
-            .flatten();
+    let number = provider
+        .is_github()
+        .then(|| ob_tickets::github::issue_number(id))
+        .flatten();
     let mut done: Vec<&'static str> = Vec::new();
     let (title, issue) = guarded(
         "item",

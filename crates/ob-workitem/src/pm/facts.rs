@@ -125,11 +125,9 @@ fn rest_issue(provider: &Provider<'_>, path: &str) -> Option<Value> {
 }
 
 fn issue_facts(provider: &Provider<'_>, id: &str) -> Result<Option<ItemFacts>, Refusal> {
-    let number = id.strip_prefix('#').unwrap_or(id);
-
-    if !is_digits(number) {
+    let Some(number) = ob_tickets::github::number(id) else {
         return Ok(None);
-    }
+    };
     let repo = provider.repo()?;
     let Some(issue) = rest_issue(provider, &format!("repos/{repo}/issues/{number}")) else {
         return Ok(None);

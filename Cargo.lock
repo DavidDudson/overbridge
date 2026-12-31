@@ -5949,6 +5949,7 @@ dependencies = [
  "ob-history",
  "ob-ids",
  "ob-job",
+ "ob-tickets",
  "ob-time",
  "pretty_assertions",
  "rstest",
@@ -6112,6 +6113,7 @@ dependencies = [
  "ob-stacks",
  "ob-sweep",
  "ob-termtext",
+ "ob-tickets",
  "ob-time",
  "ob-units",
  "ob-view",
@@ -6560,6 +6562,7 @@ dependencies = [
  "ob-proto",
  "ob-spawn",
  "ob-stacks",
+ "ob-tickets",
  "ob-time",
  "pretty_assertions",
  "regress",
@@ -6662,6 +6665,7 @@ dependencies = [
  "ob-spawn",
  "ob-stacks",
  "ob-termtext",
+ "ob-tickets",
  "ob-time",
  "ob-turn",
  "pretty_assertions",
@@ -6868,6 +6872,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "ob-tickets"
+version = "0.1.0-dev"
+dependencies = [
+ "ob-ids",
+ "pretty_assertions",
+ "rstest",
+ "serde_json",
+]
+
+[[package]]
 name = "ob-time"
 version = "0.1.0-dev"
 dependencies = [
@@ -7070,6 +7084,7 @@ dependencies = [
  "ob-refresh",
  "ob-shellview",
  "ob-spawn",
+ "ob-tickets",
  "pretty_assertions",
  "reqwest",
  "rstest",
@@ -7090,6 +7105,7 @@ dependencies = [
  "ob-proto",
  "ob-table",
  "ob-termtext",
+ "ob-tickets",
  "ob-time",
  "pretty_assertions",
  "serde",

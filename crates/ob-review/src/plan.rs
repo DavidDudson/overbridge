@@ -9,6 +9,7 @@
 //! non-GitHub work-item provider, a non-review folder, a plan that would record itself in the history.
 
 use ob_provider::Registry;
+use ob_tickets::Kind;
 use std::fs::OpenOptions;
 use std::io::Write as _;
 use std::os::unix::fs::{DirBuilderExt as _, OpenOptionsExt as _};
@@ -548,9 +549,9 @@ pub(super) fn item_of(config: &Value, branch: &str, title: Option<&str>) -> Opti
         .and_then(|found| found.get("name"))
         .and_then(Value::as_str)?;
 
-    match provider {
-        "github" => github_item(branch).or_else(|| title.and_then(titled_item)),
-        "jira" => {
+    match Kind::from_name(provider)? {
+        Kind::Github => github_item(branch).or_else(|| title.and_then(titled_item)),
+        Kind::Jira => {
             let project = config
                 .get("projectManagement")
                 .and_then(|found| found.get("project"))
@@ -562,7 +563,6 @@ pub(super) fn item_of(config: &Value, branch: &str, title: Option<&str>) -> Opti
 
             key(branch).or_else(|| title.and_then(key))
         }
-        _ => None,
     }
 }
 
@@ -912,7 +912,7 @@ fn without_body(mut pr: Value) -> (Value, Option<String>) {
 
 /// The issue of the work item, when its id is a number.
 fn issue_of(host: &Host<'_>, top: &Path, config: &Value, item: Option<&str>) -> Option<GhItem> {
-    let number = item?.parse().ok()?;
+    let number = ob_tickets::github::issue_number(item?)?;
 
     (host.issue)(top, project_of(config), number)
 }
