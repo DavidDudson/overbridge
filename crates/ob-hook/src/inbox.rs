@@ -8,6 +8,8 @@ use std::time::Duration;
 
 use ob_fs::Pace;
 use ob_fs::inbox::Route;
+
+use crate::unanswered;
 use serde_json::Value;
 
 use crate::env::Env;
@@ -60,6 +62,8 @@ pub(crate) fn context(
         pace,
     )
     .ok()??;
+
+    unanswered::clear_on_ship(&env.meta(), ws, &events);
 
     Some(format!("{HEADER}\n{events}"))
 }
@@ -170,6 +174,8 @@ pub fn wait(waiting: &Waiter<'_>, pace: &impl Pace) -> Option<String> {
                 now(),
                 &Activity::default(),
             ));
+
+            unanswered::clear_on_ship(meta, ws, &events);
 
             return Some(format!("{HEADER}\n{events}"));
         }

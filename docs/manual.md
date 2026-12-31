@@ -971,6 +971,7 @@ repos:
 | `watch` | [watch](#watch) and [automerge](#automerge): `enabled`, `idle-minutes`, `bots`, `nudge`, `nudge-cooldown-minutes`, `nudge-max`, `nudge-thaw`, `draft-hold-hours`, `skip-main-red`, `auto-sync`, `session`, `auto-idle-minutes`, `auto-context-tokens`, `automerge`, `landed-refresh` (refresh a PR chip as soon as it merges), `conditional-poll`, `reconcile-minutes`, `local-review`, `local-review-idle-minutes`, `webhooks` |
 | `review-env` | [review environments](#review-environments) |
 | `request` | [requests](#requests) |
+| `question-timeout` | [questions](#questions) |
 | `guard` | [guard additions](#guard-additions) |
 | `hooks`, `buttons`, `decorators`, `bindings`, `mcp-servers` | your commands and servers |
 | `check-queue`, `check-scope`, `check-assertions`, `check-wake`, `priority-classes`, `cpu-priority` | [checks](#check-queue) |
@@ -1173,6 +1174,12 @@ guard:
 ```
 
 If the root `config.yml` can't be read, the guard blocks every tool call.
+
+### Questions
+
+A question an agent asks waits for your answer. `question-timeout` (root `config.yml`: `never` by default, `60s`, `5m`, `10m`) sets Claude Code's `askUserQuestionTimeout` for every session overbridge starts, over your own Claude settings.
+
+A question that timed out, or was asked in plain text, marks the workspace unanswered: the guard refuses commit, push, PR create, ready and merge, and the local-review mark. An answered question or a prompt you type clears it.
 
 ### Requests
 

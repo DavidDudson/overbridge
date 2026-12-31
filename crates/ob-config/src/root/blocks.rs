@@ -99,8 +99,26 @@ pub(super) fn parse_blocks(pred: &mut Problems, raw: &Obj, out: &mut Obj) {
     out.insert("reclaim".into(), parse_reclaim(pred, raw.get("reclaim")));
     out.insert("ghBulk".into(), parse_gh_bulk(pred, raw.get("gh-bulk")));
     out.insert("request".into(), parse_request(pred, raw.get("request")));
+    // Absent unless set: a question then never times out.
+    if let Some(wait) = def(raw, "question-timeout") {
+        match wait
+            .as_str()
+            .filter(|text| QUESTION_TIMEOUTS.contains(text))
+        {
+            Some(wait) => {
+                out.insert("questionTimeout".into(), wait.into());
+            }
+            None => pred.add(
+                "question-timeout",
+                &format!("expected one of {}", QUESTION_TIMEOUTS.join(", ")),
+            ),
+        }
+    }
     out.insert("logs".into(), parse_logs(pred, raw.get("logs")));
 }
+
+/// What Claude Code's `askUserQuestionTimeout` takes.
+const QUESTION_TIMEOUTS: &[&str] = &["never", "60s", "5m", "10m"];
 
 const PTY_KEYS: &[&str] = &["scrollback-kib"];
 

@@ -38,6 +38,54 @@ static SHIP_WORDS: LazyLock<Regex> = LazyLock::new(|| {
     )
 });
 
+/// An offer of the agent's own to ship, as opposed to a question that only mentions shipping.
+static SHIP_OFFER: LazyLock<Regex> = LazyLock::new(|| {
+    re(
+        r"(?:want me to|do you want me to|would you like me to|shall i|should i|ready to|let me know (?:if|when) (?:you want me )?to|say the word and i(?:'ll| will))\s+(?:go ahead and |now )?(?:ship|push|commit|(?:open|raise|create|submit) (?:a |the )?(?:pr|pull request)|merge (?:it|this|the pr))\b",
+        "i",
+    )
+});
+
+/// Whether all `text` asks is to ship: each sentence ending in `?` offers to, or with none, `text` offers to.
+#[must_use]
+pub fn offers_ship(text: &str) -> bool {
+    let mut questions = text
+        .split_inclusive(['.', '?', '!', '\n'])
+        .filter(|sentence| sentence.trim_end().ends_with('?'))
+        .peekable();
+
+    if questions.peek().is_none() {
+        return is_match(&SHIP_OFFER, text);
+    }
+
+    questions.all(|sentence| {
+        let start = sentence.trim_start_matches(|first: char| !first.is_alphanumeric());
+
+        SHIP_OFFER
+            .find(start)
+            .is_some_and(|found| found.start() == 0)
+    })
+}
+
+#[cfg(test)]
+mod offer_tests {
+    use rstest::rstest;
+
+    use super::offers_ship;
+
+    #[rstest]
+    #[case::offer("Want me to ship it?", true)]
+    #[case::after_a_report("Done. Should I open a PR?", true)]
+    #[case::no_mark("Say the word and I'll push.", true)]
+    #[case::before_shipping("Should I drop the column before I push it?", false)]
+    #[case::which("Which schema should I use before I open a PR?", false)]
+    #[case::two("Should I rename the table? Want me to ship it?", false)]
+    #[case::merge_data("Should I merge the two tables?", false)]
+    fn only_a_pure_offer(#[case] text: &str, #[case] want: bool) {
+        assert_eq!(offers_ship(text), want);
+    }
+}
+
 /// Any question's text or header.
 pub fn asks_to_ship(ti: &Map<String, Value>) -> bool {
     ti.get("questions")

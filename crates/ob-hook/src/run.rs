@@ -38,10 +38,11 @@ use crate::state::{
     set_action, subagent_ids, waiting_tool,
 };
 use crate::stop::{
-    ASK_TOOL_REASON, ASK_TOOL_SHIP_REASON, COMPACT_RESTART_REASON, asked_in_text,
+    ASK_HELD_NOTE, ASK_TOOL_REASON, ASK_TOOL_SHIP_REASON, COMPACT_RESTART_REASON, asked_in_text,
     take_compact_restart, transcript_records,
 };
 use crate::timing::{self, Timer};
+use crate::unanswered;
 use crate::util::str_field;
 use crate::{edits, hold, inbox, origin, schedule, tooling, turn};
 use ob_shellview::{output_size, shell_view};
@@ -383,6 +384,10 @@ fn advice(call: &Hook<'_>, (timer, ports): (&mut Timer, &Ports<'_>)) -> Option<R
         && let Some(text) = approvals_advice(&env.root, meta, ws, input)
     {
         reply = Some(Reply::append(reply, &text));
+    }
+
+    if named && unanswered::timed_out(event, input) {
+        reply = Some(Reply::append(reply, unanswered::TIMED_OUT));
     }
 
     reply
@@ -765,23 +770,37 @@ fn stop_block(call: &Hook<'_>, ports: &Ports<'_>) -> Option<Reply> {
         hold::reset(meta, ws);
     }
 
+    let asked = env.name.as_ref().and_then(|_| {
+        str_field(input, "transcript_path")
+            .filter(|path| !path.is_empty())
+            .and_then(asked_in_text)
+    });
+
+    // an offer to ship assumes nothing: the agent is told to ship or mark it
+    let marked = asked
+        .as_deref()
+        .is_some_and(|text| !ob_guard::ship_ask::offers_ship(text));
+
+    if marked {
+        drop(ob_guard::unanswered::set(meta, ws));
+    }
+
     let reason = if first && take_compact_restart(meta, ws, now) {
         COMPACT_RESTART_REASON.to_owned()
-    } else if first
-        && env.name.is_some()
-        && str_field(input, "transcript_path")
-            .is_some_and(|path| !path.is_empty() && asked_in_text(path))
-    {
+    } else if first && asked.is_some() {
         let review = env
             .name
             .as_deref()
             .is_none_or(|name| ob_guard::ship_ask::needs_review(&env.root, meta, name));
 
-        if review {
-            ASK_TOOL_REASON.to_owned()
+        let reason = if review {
+            ASK_TOOL_REASON
         } else {
-            ASK_TOOL_SHIP_REASON.to_owned()
-        }
+            ASK_TOOL_SHIP_REASON
+        };
+        let held = if marked { ASK_HELD_NOTE } else { "" };
+
+        format!("{reason}{held}")
     } else {
         env.name.as_ref()?;
         hold::take(&hold::Stop {
@@ -850,6 +869,10 @@ pub fn run(env: &Env, input: &Value, ports: &Ports<'_>, timer: &mut Timer) -> Op
     }
 
     bookkeeping(&call, ports, timer);
+
+    if env.name.is_some() {
+        drop(unanswered::record(&meta, ws, event, input));
+    }
 
     let reply = advice(&call, (timer, ports));
 

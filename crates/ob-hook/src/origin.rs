@@ -13,7 +13,7 @@ use crate::util::{plain_dir, str_field, test};
 
 const TRIES: usize = 3;
 
-const MESSAGE_MARKERS: [&str; 3] = [
+pub(crate) const MESSAGE_MARKERS: [&str; 3] = [
     "<teammate-message",
     "<task-notification",
     "<cross-session-message",

@@ -56,6 +56,22 @@ fn check_call_ms(vars: &dyn Vars) -> Option<u64> {
         .and_then(|ms| ms.parse().ok())
 }
 
+/// The guard's rules, after the refusal to ship while a question is unanswered.
+fn answered_check(input: &hook::Input, ctx: &Ctx, meta: &Path) -> Verdict {
+    let tool = input.tool_name.as_deref().unwrap_or_default();
+
+    let transcript = input
+        .extra
+        .get("transcript_path")
+        .and_then(serde_json::Value::as_str);
+
+    crate::unanswered::refusal(tool, input.tool_input.as_ref(), meta, &ctx.ws, transcript)
+        .map_or_else(
+            || check(input, ctx),
+            |reason| Verdict::Block(reason.to_owned()),
+        )
+}
+
 /// Why an `AskUserQuestion` that asks to ship is refused here, if it is.
 fn ship_ask(
     input: &hook::Input,
@@ -198,7 +214,7 @@ pub fn decide(input: &hook::Input, vars: &dyn Vars, now_ms: u64) -> Decision {
                 browser_mcp: cfg.browser_mcp,
             };
 
-            check(input, &ctx)
+            answered_check(input, &ctx, &meta)
         }
         Err(err) => Verdict::Block(format!("internal error, blocking to be safe: {err}")),
     };
