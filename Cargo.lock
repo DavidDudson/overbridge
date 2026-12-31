@@ -6746,7 +6746,6 @@ dependencies = [
  "ob-proc",
  "ob-proto",
  "ob-shellview",
- "ob-spawn",
  "ob-time",
  "ob-turn",
  "pretty_assertions",
