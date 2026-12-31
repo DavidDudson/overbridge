@@ -1,6 +1,7 @@
 ---
 paths:
   - "crates/ob-cli/**"
+  - "crates/ob-config-run/**"
   - "crates/ob-refresh/**"
   - "crates/ob-work/**"
   - "crates/ob-artifacts/**"

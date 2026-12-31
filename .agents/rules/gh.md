@@ -16,6 +16,7 @@ paths:
   - "crates/ob-life/src/**"
   - "crates/ob-launch/src/site.rs"
   - "crates/ob-work/src/**"
+  - "crates/ob-decor-run/src/**"
   - "crates/ob-workitem/src/**"
   - "crates/ob-cmd/src/**"
   - "crates/ob-review/src/**"
