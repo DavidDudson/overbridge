@@ -5537,11 +5537,8 @@ dependencies = [
  "gix",
  "ob-fs",
  "ob-gitrun",
- "ob-meter",
- "ob-spawn",
  "pretty_assertions",
  "rstest",
- "rustix",
  "tempfile",
  "thiserror 2.0.27",
 ]
