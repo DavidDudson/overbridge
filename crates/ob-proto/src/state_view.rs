@@ -13,7 +13,7 @@ pub enum StateError {
     /// The file is there and could not be read.
     Unreadable(std::io::Error),
     /// The text is not JSON.
-    Syntax(Box<dyn std::error::Error + Send + Sync>),
+    Syntax(serde_json::Error),
     /// The top level is not a mapping.
     Root(&'static str),
     /// The value at `at` is not the kind the view reads there.
@@ -37,15 +37,7 @@ impl fmt::Display for StateError {
     }
 }
 
-impl std::error::Error for StateError {
-    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
-        match self {
-            Self::Unreadable(why) => Some(why),
-            Self::Syntax(why) => Some(&**why),
-            Self::Root(_) | Self::Shape { .. } => None,
-        }
-    }
-}
+impl std::error::Error for StateError {}
 
 /// How a message names the kind of `value`.
 #[must_use]
@@ -64,7 +56,7 @@ pub const fn describe(value: Option<&Value>) -> &'static str {
 /// # Errors
 /// `text` is not JSON.
 pub fn parse(text: &str) -> Result<Value, StateError> {
-    serde_json::from_str(text).map_err(|fault| StateError::Syntax(Box::new(fault)))
+    serde_json::from_str(text).map_err(StateError::Syntax)
 }
 
 fn mapping(at: impl FnOnce() -> String, value: &Value) -> Result<&Map<String, Value>, StateError> {
