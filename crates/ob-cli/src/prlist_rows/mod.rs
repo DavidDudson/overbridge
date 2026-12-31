@@ -3,13 +3,14 @@
 //! A value JavaScript would print or order differently from `serde_json` is [`Bad::Unsupported`]:
 //! the refresh writes nothing. A reply of the wrong shape is a failed read (`shape()`).
 
-use ob_prlist::{JobState, Listed, is_rabbit_check, job_counts, merged_parent};
+use jiff::Timestamp;
+use ob_prlist::{
+    Author, Check, Comment, JobState, Listed, Request, Review, ReviewerView, Thread, count_threads,
+    is_rabbit_check, job_counts, merged_parent, reviewer_statuses,
+};
 use serde_json::{Map, Value, json};
 
-use crate::prlist_status::{
-    Author, Bad, Check, Comment, Request, Review, Thread, View, ci_of_checks, count_threads,
-    failing_checks, pending_checks, reviewer_statuses, sorted16,
-};
+use crate::prlist_status::{Bad, ci_of_checks, failing_checks, pending_checks, sorted16};
 
 mod review;
 
@@ -367,7 +368,7 @@ fn head_pushed_at(node: &Obj, checks: &[Check]) -> Option<String> {
 
 /// What a row reads of a detail node.
 struct Mapped {
-    view: View,
+    view: ReviewerView,
     merge_state: Option<String>,
     head: Option<String>,
     pushed_at: Option<String>,
@@ -393,11 +394,7 @@ fn map_pr(node: &Obj) -> Mapped {
 
             Thread {
                 resolved: item.get("isResolved") == Some(&Value::Bool(true)),
-                login: first
-                    .as_ref()
-                    .and_then(|arg| arg.login.clone())
-                    .unwrap_or_default(),
-                kind: first.and_then(|arg| arg.kind),
+                opener: first.unwrap_or_default(),
             }
         })
         .collect();
@@ -406,9 +403,9 @@ fn map_pr(node: &Obj) -> Mapped {
     Mapped {
         pushed_at: head_pushed_at(node, &checks),
         requested: requests.len(),
-        view: View {
-            requests,
-            reviews: nodes(node.get("latestReviews"))
+        view: ReviewerView {
+            review_requests: requests,
+            latest_reviews: nodes(node.get("latestReviews"))
                 .into_iter()
                 .map(|result| Review {
                     author: author_of(result),
@@ -427,8 +424,7 @@ fn map_pr(node: &Obj) -> Mapped {
                 })
                 .collect(),
             checks,
-            copilot_threads: counts.copilot,
-            rabbit_threads: counts.rabbit,
+            unresolved: counts.unresolved,
         },
         merge_state: owned(node, "mergeStateStatus"),
         head: owned(node, "headRefOid"),
@@ -460,10 +456,10 @@ pub fn is_index(key_k: &str) -> bool {
 }
 
 /// Each bot login's newest review or comment time, in the order JavaScript's `Object.fromEntries` lists them.
-fn activity_of(view: &View) -> Result<Option<Obj>, Bad> {
+fn activity_of(view: &ReviewerView) -> Result<Option<Obj>, Bad> {
     let mut events: Vec<(&str, &str)> = Vec::new();
     let reviews = view
-        .reviews
+        .latest_reviews
         .iter()
         .map(|result| (&result.author, result.submitted_at.as_deref()));
     let comments = view
@@ -652,7 +648,7 @@ fn open_row(node: &Obj) -> Result<Option<Value>, Bad> {
     );
     row.insert(
         "bots".into(),
-        Value::Array(reviewer_statuses(&module.view, url)?),
+        Value::Array(reviewer_statuses(&module.view, url, Timestamp::now())),
     );
 
     insert_state_fields(&mut row, &module, ci, state.as_deref());

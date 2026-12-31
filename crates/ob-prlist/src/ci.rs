@@ -1,5 +1,7 @@
 //! `CodeRabbit` is advisory: its running, failed or cancelled check never makes a PR pending or red.
 
+use crate::reviewers::Bot;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CheckOutcome {
     /// Queued or in progress.
@@ -18,7 +20,7 @@ pub struct CheckFact<'text> {
 /// Whether a check or status is `CodeRabbit`'s.
 #[must_use]
 pub fn is_rabbit_check(name: &str) -> bool {
-    name.to_ascii_lowercase().contains("coderabbit")
+    Bot::CodeRabbit.matches(name)
 }
 
 /// GitHub's rollup state, recomputed without `CodeRabbit`'s checks when not yet green.

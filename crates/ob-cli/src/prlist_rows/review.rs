@@ -1,11 +1,14 @@
 //! The review search's rows.
 
-use ob_prlist::insert_refs;
+use jiff::Timestamp;
+use ob_prlist::{
+    Author, Check, Comment, Request, Review, ReviewerView, Thread, count_threads, insert_refs,
+    reviewer_statuses,
+};
 use serde_json::{Value, json};
 
 use super::{
-    Author, Bad, Check, Comment, Obj, Request, Review, Thread, View, check_of, ci_of_checks,
-    count_threads, cut_short, exact, first_error, object, owned, pending_checks, reviewer_statuses,
+    Bad, Obj, check_of, ci_of_checks, cut_short, exact, first_error, object, owned, pending_checks,
     shape, text,
 };
 
@@ -137,7 +140,7 @@ fn raw_rollup(node: &Obj) -> Result<Option<&Obj>, Bad> {
 }
 
 /// The reviews and comments of a review-search node.
-fn raw_view(node: &Obj, checks: Vec<Check>, threads: &[Thread]) -> Result<View, Bad> {
+fn raw_view(node: &Obj, checks: Vec<Check>, threads: &[Thread]) -> Result<ReviewerView, Bad> {
     let mut requests = Vec::new();
 
     for name_n in raw_nodes(node.get("reviewRequests"))? {
@@ -184,13 +187,12 @@ fn raw_view(node: &Obj, checks: Vec<Check>, threads: &[Thread]) -> Result<View, 
     }
     let counts = count_threads(threads);
 
-    Ok(View {
-        requests,
-        reviews,
+    Ok(ReviewerView {
+        review_requests: requests,
+        latest_reviews: reviews,
         comments,
         checks,
-        copilot_threads: counts.copilot,
-        rabbit_threads: counts.rabbit,
+        unresolved: counts.unresolved,
     })
 }
 
@@ -214,8 +216,7 @@ fn raw_threads(node: &Obj) -> Result<Vec<Thread>, Bad> {
 
         threads.push(Thread {
             resolved: *resolved,
-            login: login.unwrap_or_default(),
-            kind,
+            opener: Author { login, kind },
         });
     }
 
@@ -326,7 +327,10 @@ fn review_row(node: &Obj, me: &str) -> Result<Value, Bad> {
     );
     let ci = ci_of_checks(state.as_deref(), &view.checks);
     row.insert("ci".into(), json!(ci));
-    row.insert("bots".into(), Value::Array(reviewer_statuses(&view, url)?));
+    row.insert(
+        "bots".into(),
+        Value::Array(reviewer_statuses(&view, url, Timestamp::now())),
+    );
     row.insert(
         "group".into(),
         json!(if is_direct { "direct" } else { "team" }),

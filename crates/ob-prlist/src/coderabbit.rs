@@ -6,7 +6,7 @@ use std::sync::LazyLock;
 use jiff::{SignedDuration, Timestamp};
 use regex::Regex;
 
-const RATE_LIMIT_MARKER: &str = "rate limited by coderabbit.ai";
+pub(crate) const RATE_LIMIT_MARKER: &str = "rate limited by coderabbit.ai";
 const FAILURE_MARKER: &str = "failure by coderabbit.ai";
 /// `CodeRabbit`'s pause notice; its status check title is `Review paused`.
 const PAUSED_WORDS: [&str; 2] = ["review paused", "reviews paused"];

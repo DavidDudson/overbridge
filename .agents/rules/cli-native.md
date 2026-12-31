@@ -23,7 +23,7 @@ paths:
 - Keep `serde_json`'s `preserve_order` on workspace-wide: config key order depends on it.
 - `ob-check` is layer 5, `ob` layer 8; nothing depends on `ob`. A crate may depend only on strictly lower layers.
 - `ob-check` flow stays in step with the queue contract: `flow` prints through `log` and `out`, never directly. A new `check` mode is validated in `args_mode.rs` and run in `flow/modes.rs`.
-- `ob-prlist` is the one place CodeRabbit's state is classified (`coderabbit.rs`, `classify`). CodeRabbit stays advisory: keep its checks out of the CI rollup, and read its state only through `classify`.
+- `ob-prlist` is the one place review bots are recognised and classified (`reviewers.rs`; `coderabbit.rs`, `classify`): match a bot login only through `Bot`. CodeRabbit stays advisory: keep its checks out of the CI rollup, and read its state only through `classify`.
 - Share pure PR-list logic (hints, gates, notification verdict) in `ob-prlist`. Do not copy it into `ob-cli`, `ob-gh` or `obd`.
 - Keep the worklist class logic in step with `ob-check`'s `record.rs` until they share a crate.
 - A new app, decorator or diff command in `ob-work` that touches the machine goes through its `Host` trait.

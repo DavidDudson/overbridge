@@ -2,14 +2,15 @@
 
 use serde_json::{Map, Value, json};
 
-use ob_prlist::{JobState, is_rabbit_check, job_counts, merged_parent};
+use jiff::Timestamp;
+use ob_prlist::{
+    Check, Comment, JobState, Request, Review, ReviewerView, count_threads, is_rabbit_check,
+    job_counts, merged_parent, reviewer_statuses,
+};
 
 use crate::gates::{ci_of_checks, failing_checks, pending_checks};
 use crate::query::{nodes_of, obj_of, str_of};
-use crate::reviewers::{
-    Author, Check, Comment, Request, Review, ReviewerView, Thread, count_bot_unresolved,
-    count_human_unresolved, count_unresolved, reviewer_statuses,
-};
+use crate::reviewers::{author_of, check_of, threads_of};
 
 /// A PR node as the rows read it (what `gh pr view --json ...` would have printed).
 #[derive(Debug, Clone, Default)]
@@ -19,9 +20,9 @@ pub struct PrView {
     /// GitHub's `mergeStateStatus`.
     pub merge_state_status: Option<String>,
     /// Unresolved threads people opened.
-    pub human_unresolved: usize,
+    pub human_unresolved: u64,
     /// Unresolved threads bots opened.
-    pub bot_unresolved: usize,
+    pub bot_unresolved: u64,
     /// The head commit.
     pub head_ref_oid: Option<String>,
     /// When the head was last pushed, as near as the reply shows.
@@ -108,11 +109,8 @@ fn head_pushed_at(node: &Value, checks: &[Check]) -> Option<String> {
 /// One reply node as the rows read the PR.
 #[must_use]
 pub(crate) fn map_pr(node: &Value) -> PrView {
-    let checks: Vec<Check> = nodes_of(contexts(node))
-        .into_iter()
-        .map(Check::of)
-        .collect();
-    let threads = Thread::all(node.get("reviewThreads"));
+    let checks: Vec<Check> = nodes_of(contexts(node)).into_iter().map(check_of).collect();
+    let threads = count_threads(&threads_of(node.get("reviewThreads")));
     let review_requests = nodes_of(node.get("reviewRequests"))
         .into_iter()
         .filter_map(|node| obj_of(node, "requestedReviewer"))
@@ -124,7 +122,7 @@ pub(crate) fn map_pr(node: &Value) -> PrView {
     let latest_reviews = nodes_of(node.get("latestReviews"))
         .into_iter()
         .map(|review| Review {
-            author: Author::of(review),
+            author: author_of(review),
             state: own(review, "state"),
             submitted_at: own(review, "submittedAt"),
             url: own(review, "url"),
@@ -133,7 +131,7 @@ pub(crate) fn map_pr(node: &Value) -> PrView {
     let comments = nodes_of(node.get("comments"))
         .into_iter()
         .map(|comment| Comment {
-            author: Author::of(comment),
+            author: author_of(comment),
             body: own(comment, "body"),
             created_at: own(comment, "createdAt"),
             url: own(comment, "url"),
@@ -141,15 +139,15 @@ pub(crate) fn map_pr(node: &Value) -> PrView {
         .collect();
     PrView {
         merge_state_status: own(node, "mergeStateStatus"),
-        human_unresolved: count_human_unresolved(&threads),
-        bot_unresolved: count_bot_unresolved(&threads),
+        human_unresolved: threads.human,
+        bot_unresolved: threads.bot,
         head_ref_oid: own(node, "headRefOid"),
         head_pushed_at: head_pushed_at(node, &checks),
         reviewer: ReviewerView {
             review_requests,
             latest_reviews,
             comments,
-            unresolved: count_unresolved(&threads),
+            unresolved: threads.unresolved,
             checks,
         },
     }
@@ -231,7 +229,7 @@ pub(crate) fn open_row_of(node: &Value) -> Option<Value> {
     );
     row.insert(
         "bots".into(),
-        Value::Array(reviewer_statuses(&view.reviewer, url)),
+        Value::Array(reviewer_statuses(&view.reviewer, url, Timestamp::now())),
     );
     let mut put = |key: &str, value: Option<Value>| {
         if let Some(present) = value {
@@ -244,7 +242,7 @@ pub(crate) fn open_row_of(node: &Value) -> Option<Value> {
             .filter(|text| !text.is_empty())
             .map(|text| json!(text))
     };
-    let count = |size: usize| (size > 0).then(|| json!(size));
+    let count = |size: u64| (size > 0).then(|| json!(size));
     let flag = |on: bool| on.then(|| json!(true));
     put("mergeState", text(&view.merge_state_status));
     let failing = failing_checks(&view.reviewer.checks);
