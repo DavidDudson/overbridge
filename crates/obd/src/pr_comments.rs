@@ -3,18 +3,18 @@
 
 use std::path::{Path, PathBuf};
 
-use ob_fs::inbox::{Once, priority_of, push_once};
+use ob_fs::inbox::{Once, priority_of, push_once, regroup};
 use ob_fs::{SystemPace, read_json, write_atomic};
 use ob_inbox::Sender;
 use ob_inbox::file_comments;
-use ob_proto::state::State;
+use ob_proto::state::{State, TaskComment};
 use ob_watch::{
-    CommentLedger, CommentTarget, PrFacts, PrLedger, comment_body, comment_summary,
+    CommentLedger, CommentTarget, PrFacts, PrLedger, PrPage, comment_body, comment_summary,
     comment_targets, comments_query, fresh_comments, parse_comments, task_comment,
 };
 
-/// Wakes and thaws nothing: a comment waits for a workspace someone set aside.
-const CATEGORY: &str = "info";
+/// PR feedback wakes and thaws its workspace, and awaits acknowledgement.
+const CATEGORY: &str = "review-feedback";
 
 /// What the pass did for one PR.
 #[derive(Debug, PartialEq, Eq)]
@@ -52,12 +52,12 @@ pub(crate) fn run(
     let replies = if targets.is_empty() {
         Vec::new()
     } else {
-        parse_comments(&read(&comments_query(&targets)), targets.len())
+        parse_comments(&read(&comments_query(&targets)), &targets)
     };
     let delivered: Vec<Delivered> = targets
         .into_iter()
         .zip(replies)
-        .map(|(target, comments)| {
+        .map(|(target, page)| {
             let started = ledger.started;
             let held = ledger
                 .prs
@@ -67,14 +67,22 @@ pub(crate) fn run(
                     ..PrLedger::default()
                 });
             held.tried = now;
-            let sent = comments.and_then(|comments| {
+            let sent = page.and_then(|PrPage { comments, older }| {
+                // the page just read is done; identical cursors are asked once
+                held.older.retain(|held| Some(held) != target.older.as_ref());
+                let added: Vec<_> = older
+                    .into_iter()
+                    .filter(|page| !held.older.contains(page))
+                    .collect();
+                held.older.extend(added);
                 let fresh: Vec<_> =
-                    fresh_comments(&comments, started.max(held.from), Some(&held.seen)).collect();
+                    fresh_comments(&comments, started.max(held.from), &held.seen).collect();
+                let group = [format!("review:{}#{}", target.slug, target.pr)];
                 let written: Vec<&&_> = fresh
                     .iter()
                     .filter(|comment| {
                         let once = Once {
-                            id: &format!("comment:{}", comment.id),
+                            id: &format!("comment:{}", comment.key()),
                             category: CATEGORY,
                             priority: priority_of(CATEGORY).unwrap_or_default(),
                             summary: &comment_summary(&target.slug, target.pr, comment),
@@ -82,6 +90,7 @@ pub(crate) fn run(
                             sender: Sender::Watch.key(),
                         };
                         push_once(meta, &target.ws, &once, &SystemPace)
+                            && regroup(meta, &target.ws, once.id, &group, &SystemPace)
                     })
                     .collect();
                 let all = written.len() == fresh.len();
@@ -92,11 +101,15 @@ pub(crate) fn run(
                     .map(|comment| {
                         let filed = task_comment(&target.slug, target.pr, comment);
 
-                        (comment.id.clone(), filed)
+                        (comment.key(), filed)
                     })
                     .unzip();
                 held.seen.extend(ids);
-                held.comments.extend(filed);
+                let new: Vec<_> = filed
+                    .into_iter()
+                    .filter(|one: &TaskComment| held.comments.iter().all(|old| old.id != one.id))
+                    .collect();
+                held.comments.extend(new);
                 all.then_some(count)
             });
             if sent.is_some() {
