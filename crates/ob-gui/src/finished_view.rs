@@ -42,7 +42,7 @@ use crate::workspace_card::priority_named;
 use crate::{lines_view, status_bar, step_list};
 
 pub(crate) type OnSelect = Rc<dyn Fn(&str, &mut Window, &mut App)>;
-/// Folds one section, or all of them with none named.
+/// Opens or closes one section, or all of them with none named.
 pub(crate) type OnFold = Rc<dyn Fn(Option<FinishedSection>, &mut Window, &mut App)>;
 
 /// What the screen's presses do.
@@ -588,11 +588,6 @@ pub(crate) fn screen(
     let reading = || {
         (selected.is_some() && pane.errors().next().is_none())
             .then(|| said("Reading this workspace\u{2026}", theme))
-            .or_else(|| {
-                selected
-                    .is_some()
-                    .then(|| said("Could not read this workspace", theme))
-            })
     };
     let shown = pane
         .summary()

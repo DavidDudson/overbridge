@@ -140,9 +140,11 @@ fn facts(record: &Outcome) -> FinishedFacts {
         (!ci.is_empty()).then(|| ci.iter().map(|one| count(one)).fold(0, u64::saturating_add))
     };
 
-    let shipped: Vec<&str> = record
-        .layers
-        .values()
+    // stacked PR numbers rise from the bottom layer up
+    let mut layers: Vec<_> = record.layers.values().collect();
+    layers.sort_by_key(|layer| layer.pr.as_ref().map(|pr| pr.number));
+    let shipped: Vec<&str> = layers
+        .iter()
         .filter_map(|layer| layer.shipped.as_deref())
         .collect();
 
@@ -571,6 +573,22 @@ mod tests {
     use rstest::rstest;
 
     use super::{Input, shown, summary};
+
+    #[test]
+    fn what_shipped_reads_from_the_bottom_of_a_stack_up() {
+        let input: Input = serde_json::from_value(serde_json::json!({
+            "ws": "w", "meta": "/m", "record": { "layers": {
+                "app@a-ui": { "repo": "app", "shipped": "The screen.", "pr": { "number": 4 } },
+                "app@b-model": { "repo": "app", "shipped": "The model.", "pr": { "number": 3 } }
+            } }
+        }))
+        .expect("an input");
+
+        assert_eq!(
+            summary(&input).facts.shipped.as_deref(),
+            Some("The model.\n\nThe screen.")
+        );
+    }
 
     #[test]
     fn an_older_record_knows_only_its_repos() {

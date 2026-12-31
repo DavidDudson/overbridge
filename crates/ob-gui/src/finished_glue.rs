@@ -13,7 +13,6 @@ pub(super) fn search(shell: &mut Shell, typed: &str, cx: &Context<'_, Shell>) {
     }
 }
 
-/// Folds one section of the summary, or all of them with none named.
 pub(super) fn fold(
     shell: &mut Shell,
     section: Option<FinishedSection>,

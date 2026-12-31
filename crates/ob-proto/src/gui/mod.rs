@@ -682,7 +682,7 @@ pub struct FinishedFacts {
     /// The agent's note of what shipped, a paragraph a layer.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub shipped: Option<String>,
-    /// The tickets left for later; empty when there were none.
+    /// The tickets left for later; absent when none were recorded.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub follow_ups: Option<Vec<String>>,
 }

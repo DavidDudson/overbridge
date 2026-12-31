@@ -133,7 +133,7 @@ After the PR exists (step 9), publish the manifest as `receipts.md` says.
 
 Read `body.md` now. Every run.
 
-Once a PR exists, record what shipped for the Finished screen: `mcp__overbridge__pr_record {"repo": "<repo>", "shipped": "<note>"}`, on every layer of a stack. The note is one short paragraph in plain words on what a user of the product now gets, by the `writing` skill, with no PR numbers, file names or secrets.
+Once a PR exists, record what shipped for the Finished screen: `mcp__overbridge__pr_record {"repo": "<repo>", "shipped": "<note>"}`. It is kept on the branch checked out, so on a stack move to each layer (`gh stack up`/`down`) and record that layer's own note. The note is one short paragraph in plain words on what a user of the product now gets, by the `writing` skill, with no PR numbers, file names or secrets.
 
 ## 10-11. Hand the PR to the watch and stop
 

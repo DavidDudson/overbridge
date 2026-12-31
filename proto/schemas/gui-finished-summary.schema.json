@@ -81,7 +81,7 @@
           ]
         },
         "followUps": {
-          "description": "The tickets left for later; empty when there were none.",
+          "description": "The tickets left for later; absent when none were recorded.",
           "items": {
             "type": "string"
           },
