@@ -737,6 +737,63 @@ fn demo(views: &mut Views) {
     set(&mut views.sidebar, "workspaces", Value::Array(cards));
 }
 
+fn handed(views: &mut Views) {
+    demo(views);
+    let rows = vec![
+        handed_row("a1", "pending", "gh auth login --web", &json!({})),
+        handed_row(
+            "b2",
+            "running",
+            "aws sso login --profile dev",
+            &json!({
+                "output": ["Attempting to open your default browser.", "Then enter the code: QXNP-FLRT"],
+                "link": "https://device.sso.eu-west-1.amazonaws.com/",
+            }),
+        ),
+    ];
+    set(&mut views.requests, "rows", Value::Array(rows));
+}
+
+fn handed_row(id: &str, status: &str, line: &str, run: &Value) -> Value {
+    let argv: Vec<String> = line
+        .split(' ')
+        .enumerate()
+        .map(|(at, arg)| format!("[{at}] \"{arg}\""))
+        .collect();
+    let mut handed = json!({ "whyYou": "It opens your browser and waits for you to sign in." });
+    if let (Some(into), Some(from)) = (handed.as_object_mut(), run.as_object()) {
+        into.extend(from.clone());
+    }
+
+    json!({
+        "id": id,
+        "ws": "ws1",
+        "argv": line.split(' ').collect::<Vec<_>>(),
+        "cwd": "/w/ws1/app",
+        "why": "I need a signed-in session to read the pipeline.",
+        "tainted": false,
+        "taint": [],
+        "createdAt": 1_760_000_000_000_u64,
+        "expiresAt": 4_000_000_000_000_u64,
+        "timeoutMs": 600_000,
+        "status": status,
+        "digest": format!("digest-{id}"),
+        "shown": {
+            "heading": "command (exact argv, run with no shell):",
+            "argv": argv,
+            "line": format!("\"{line}\""),
+            "cwd": "/w/ws1/app",
+            "ws": "ws1",
+            "origin": [],
+            "why": "I need a signed-in session to read the pipeline.",
+            "reaches": "not stated",
+            "undo": "not stated",
+            "waiting": "Claude is paused",
+            "handed": handed,
+        }
+    })
+}
+
 /// Sets the open requests a card with a request entry shows, dropping the entry at none. False for a card without one.
 pub(crate) fn count_requests(card: &mut Value, open: usize) -> bool {
     let Some(pending) = card
@@ -1223,6 +1280,7 @@ pub(crate) fn table(scenario: Scenario) -> Table {
         | Scenario::Work
         | Scenario::Running => {}
         Scenario::HeldReview => review_workspace(&mut views),
+        Scenario::Handed => handed(&mut views),
         Scenario::SharedBrowser => {
             if let Some(apps) = views.apps.as_object_mut() {
                 apps.insert("browserDrive".to_owned(), json!(true));
