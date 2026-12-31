@@ -136,8 +136,8 @@ roots = ["ob", "obd", "ob-hook"]
 [provider-names]
 github = 1485
 jira = 563
-copilot = 211
-coderabbit = 356
+copilot = 163
+coderabbit = 285
 typescript = 170
 nx = 636
 cargo = 527

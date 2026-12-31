@@ -197,14 +197,15 @@ fn list<'a>(node: &'a Value, key: &str) -> Vec<&'a Value> {
 
 fn unresolved_json(node: &Value) -> Value {
     let counts = map_pr(node).reviewer.unresolved;
-    let mut out = Map::new();
-    if counts.copilot > 0 {
-        out.insert(Bot::Copilot.name().into(), counts.copilot.into());
-    }
-    if counts.coderabbit > 0 {
-        out.insert(Bot::CodeRabbit.name().into(), counts.coderabbit.into());
-    }
-    Value::Object(out)
+    Value::Object(
+        Bot::ALL
+            .into_iter()
+            .filter_map(|bot| {
+                let count = counts.of(bot);
+                (count > 0).then(|| (bot.name.to_owned(), count.into()))
+            })
+            .collect(),
+    )
 }
 
 /// One reply node as `gh pr view --json ...` would have printed that PR.
@@ -295,7 +296,7 @@ pub fn settled(node: &Value) -> bool {
     !reviewer_statuses(&mapped.reviewer, url, Timestamp::now())
         .iter()
         .any(|status| {
-            status.get("name").and_then(Value::as_str) == Some(Bot::Copilot.name())
+            status.get("name").and_then(Value::as_str) == Some(Bot::COPILOT.name)
                 && status.get("state").and_then(Value::as_str) == Some("reviewing")
         })
 }
