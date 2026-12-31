@@ -19,8 +19,10 @@ pub(crate) struct Model {
     /// None until the list in scope is read.
     rows: Option<Result<Vec<ArtifactRow>, String>>,
     picked: Option<Id>,
-    /// The workspaces with a waiting plan, picked when theirs is the workspace shown.
-    follow_plans_of: BTreeSet<String>,
+    /// The workspaces with a waiting plan.
+    plans_waiting: BTreeSet<String>,
+    /// The plan last picked for its wait, so one is picked once while its workspace stays shown.
+    plan_picked: Option<Id>,
     /// The categories turned from how they start.
     flipped: BTreeSet<ArtifactCategory>,
     /// The artifact last asked for and the write time it had then.
@@ -47,6 +49,9 @@ impl Model {
 
     /// The list to read, only when the workspace or scope asks for another one.
     pub(crate) fn focus(&mut self, ws: Option<&str>) -> Option<ViewKey> {
+        if self.ws.as_deref() != ws {
+            self.plan_picked = None;
+        }
         self.ws = ws.map(str::to_owned);
         let wanted = self.list_key();
         if self.listed == wanted {
@@ -95,16 +100,10 @@ impl Model {
                     return false;
                 }
                 self.note_written(rows.as_deref().unwrap_or_default());
-                let before: BTreeSet<Id> = self.rows().iter().map(id_of).collect();
                 self.rows = Some(rows);
                 let kept = self.row().is_some();
                 if !kept {
                     self.picked = self.first();
-                }
-                if let Some(plan) = self.waiting_plan()
-                    && (!kept || !before.contains(&plan))
-                {
-                    self.picked = Some(plan);
                 }
                 true
             }
@@ -223,16 +222,18 @@ impl Model {
         listed.or_else(|| self.rows().first()).map(id_of)
     }
 
-    /// Takes the workspaces whose plan waits. With `swap`, a plan of the shown one that newly waits is picked now.
-    pub(crate) fn follow_plans(&mut self, waiting: &BTreeSet<String>, new: &[String], swap: bool) {
-        self.follow_plans_of.retain(|ws| waiting.contains(ws));
-        self.follow_plans_of.extend(new.iter().cloned());
-        let own = self.ws.as_ref().is_some_and(|ws| new.contains(ws));
-        if swap
-            && own
-            && let Some(plan) = self.waiting_plan()
-        {
-            self.picked = Some(plan);
+    pub(crate) fn set_plans_waiting(&mut self, waiting: BTreeSet<String>) {
+        self.plans_waiting = waiting;
+    }
+
+    /// Picks the waiting plan of the workspace shown, once.
+    pub(crate) fn pick_waiting_plan(&mut self) {
+        let found = self
+            .waiting_plan()
+            .filter(|plan| self.plan_picked.as_ref() != Some(plan));
+        if let Some(plan) = found {
+            self.picked = Some(plan.clone());
+            self.plan_picked = Some(plan);
         }
     }
 
@@ -241,7 +242,7 @@ impl Model {
         let ws = self
             .ws
             .as_ref()
-            .filter(|ws| self.follow_plans_of.contains(*ws))?;
+            .filter(|ws| self.plans_waiting.contains(*ws))?;
 
         self.rows()
             .iter()
@@ -361,15 +362,16 @@ mod tests {
     }
 
     #[test]
-    fn a_waiting_plan_is_shown_when_its_list_arrives_after_it() {
+    fn a_waiting_plan_is_picked_once_when_its_list_has_it() {
         let mut model = Model::default();
         model.focus(Some("w1"));
-        let waiting = BTreeSet::from(["w1".to_owned()]);
-        model.follow_plans(&waiting, &["w1".to_owned()], true);
+        model.set_plans_waiting(BTreeSet::from(["w1".to_owned()]));
+        model.pick_waiting_plan();
         model.apply(&of("w1"), Ok(&plans(&[("w1", "old", 1), ("w1", "new", 2)])));
+        model.pick_waiting_plan();
         let shown = model.row().map(|row| row.id.clone());
         model.pick(0);
-        model.apply(&of("w1"), Ok(&plans(&[("w1", "old", 1), ("w1", "new", 3)])));
+        model.pick_waiting_plan();
         let picked = model.row().map(|row| row.id.clone());
 
         assert_eq!(

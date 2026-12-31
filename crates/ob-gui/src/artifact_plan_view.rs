@@ -27,22 +27,28 @@ pub(super) fn waits(shell: &Shell) -> bool {
     shown(shell).is_some_and(|(ws, text)| shell.artifacts.plans.waits(ws, text))
 }
 
-/// A read of the requests view arrived. A plan that newly waits becomes the artifact shown, unless a waiting plan or a
-/// comment draft is on screen: swapping it would let a `y` on its way approve a plan not read.
+/// A read of the requests view arrived.
 pub(in super::super) fn requests_read(shell: &mut Shell, body: &str) -> bool {
-    let Some(new) = shell.artifacts.plans.read(body) else {
+    if shell.artifacts.plans.read(body).is_none() {
         return false;
-    };
+    }
+    let waiting = shell.artifacts.plans.waiting_in();
+    shell.artifacts.model.set_plans_waiting(waiting);
+
+    true
+}
+
+/// Shows a plan that waits, unless a waiting plan or a comment draft is on screen: swapping it would let a `y` on its
+/// way approve a plan not read.
+pub(super) fn show_waiting(shell: &mut Shell) {
     let drafting = shell.artifacts.model.row().is_some_and(|row| {
         let id = (row.ws.clone(), row.id.clone());
 
         shell.artifacts.comments.draft(&id).is_some()
     });
-    let swap = !drafting && !waits(shell);
-    let waiting = shell.artifacts.plans.waiting_in();
-    shell.artifacts.model.follow_plans(&waiting, &new, swap);
-
-    true
+    if !drafting && !waits(shell) {
+        shell.artifacts.model.pick_waiting_plan();
+    }
 }
 
 /// `y` on a waiting plan: sends the comments not yet sent, else approves.

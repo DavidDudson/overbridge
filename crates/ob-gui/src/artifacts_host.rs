@@ -83,6 +83,7 @@ pub(super) fn sync(shell: &mut Shell, cx: &Context<'_, Shell>) {
     if gone {
         shell.artifacts.hover = Hover::default();
     }
+    plan_view::show_waiting(shell);
     let out = popout_host::out(shell, Panel::Artifacts);
     if focused.is_some_and(|ws| out || drawn(shell, &ws).is_some())
         && let Some(key) = shell.artifacts.model.wanted_text()
