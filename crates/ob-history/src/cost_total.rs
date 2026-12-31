@@ -13,12 +13,14 @@ use crate::report::{duration, pad_end, pad_start};
 use crate::summary::Summary;
 
 const MISSING: &str = "not recorded";
+const UNPRICED: &str = "not priced";
 
 /// One side of a total. `short` says some of what was recorded could not be counted.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 struct Part {
     value: Option<f64>,
     short: bool,
+    unpriced: bool,
 }
 
 impl Part {
@@ -29,6 +31,7 @@ impl Part {
                 (first, second) => first.or(second),
             },
             short: self.short || other.short,
+            unpriced: self.unpriced || other.unpriced,
         }
     }
 }
@@ -89,7 +92,10 @@ impl Pair {
     }
 
     fn cells(self, show: impl Fn(f64) -> String) -> [String; 3] {
-        let cell = |value: Option<f64>| value.map_or_else(|| MISSING.to_owned(), &show);
+        let cell = |part: Part| {
+            let absent = if part.unpriced { UNPRICED } else { MISSING };
+            part.value.map_or_else(|| absent.to_owned(), &show)
+        };
         let mark = if self.partial() && self.sum().is_some() {
             "*"
         } else {
@@ -97,9 +103,9 @@ impl Pair {
         };
 
         [
-            cell(self.ci.value),
-            cell(self.agent.value),
-            format!("{}{mark}", cell(self.sum())),
+            cell(self.ci),
+            cell(self.agent),
+            format!("{}{mark}", cell(self.ci.plus(self.agent))),
         ]
     }
 }
@@ -121,6 +127,7 @@ impl Spent {
                 value: (priced > 0.0).then_some(turns.usd + subagents.cost.usd),
                 short: turns.unpriced + subagents.cost.unpriced > 0.0
                     || subagents.measured < subagents.tally.count,
+                unpriced: turns.unpriced + subagents.cost.unpriced > 0.0,
             }
         });
         let agent = history
@@ -129,6 +136,7 @@ impl Spent {
         let estimate = ci.map_or_else(Part::default, |found| Part {
             value: found.usd,
             short: found.not_priced > 0,
+            unpriced: found.not_priced > 0,
         });
         let runtime = ci.map(|found| to_f64(found.ms));
 
@@ -137,11 +145,11 @@ impl Spent {
             time: Pair::of(
                 Part {
                     value: runtime,
-                    short: false,
+                    ..Part::default()
                 },
                 Part {
                     value: agent,
-                    short: false,
+                    ..Part::default()
                 },
             ),
         }

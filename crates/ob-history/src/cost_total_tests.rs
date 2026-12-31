@@ -107,6 +107,18 @@ fn a_gap_in_one_workspace_marks_the_sum_and_reads_not_recorded() {
     );
 }
 
+#[test]
+fn a_recorded_part_without_a_price_reads_not_priced() {
+    let mut found = history(1.0, 0.0, 0.0);
+    found.cost.unpriced = 1.0;
+    let rows = [("a".to_owned(), found)];
+    let jobs = BTreeMap::from([("a".to_owned(), ci(None, 1))]);
+
+    let lines = report(&rows, &jobs).lines();
+
+    assert_eq!(lines[3].matches("not priced").count(), 3);
+}
+
 #[rstest::rstest]
 #[case::live("night", &["a"])]
 #[case::latest_closed("done", &["new"])]

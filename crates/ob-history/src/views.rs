@@ -71,7 +71,7 @@ pub struct Options {
     pub group: Option<String>,
     pub workflow: Option<String>,
     pub job: Option<String>,
-    /// With `--by total`: only this armada's workspaces.
+    /// With `--by cost`: only this armada's workspaces.
     pub armada: Option<String>,
     pub flags: Flags,
 }
