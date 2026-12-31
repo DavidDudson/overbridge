@@ -1,6 +1,6 @@
 //! `POST /refresh/worklist[?force=1]` answered in obd.
 //!
-//! One run per window however many panes ask: the plan (`ob_cli::plan_boards`), one cached read per
+//! One run per window however many panes ask: the plan (`ob_refresh::worklist_refresh::plan_boards`), one cached read per
 //! board (key `Board::key`, 60 s, stale for 10 min after a failure, 4 at a time), then
 //! the reads merged into the list obd holds. A failed read that has an earlier one
 //! serves it with a note; with none it adds a note and no rows, and the repo's last good rows stay
