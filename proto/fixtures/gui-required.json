@@ -107,6 +107,7 @@
   "FinishedFacts": [],
   "FinishedLeft": [],
   "FinishedLink": ["label", "target"],
+  "FinishedRelease": ["repo"],
   "FinishedRow": ["at", "ended", "ws"],
   "FinishedStep": ["body", "images", "key", "label", "links"],
   "FinishedSummary": ["at", "ended", "steps", "ws"],

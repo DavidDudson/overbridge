@@ -182,5 +182,47 @@
     "timePartial": false,
     "ciUnpriced": false,
     "tokenUnpriced": false
-  }
+  },
+  "releases": {
+    "at": 2000,
+    "repos": [
+      {
+        "repo": "app",
+        "staleAfterMs": 604800000,
+        "latest": "v1.3.0",
+        "pending": [
+          {
+            "pr": 12,
+            "title": "Cache the list",
+            "url": "https://example.com/pr/12",
+            "at": 900
+          }
+        ],
+        "steps": [
+          {
+            "kind": "merged",
+            "state": "done"
+          },
+          {
+            "kind": "ci",
+            "state": "done"
+          },
+          {
+            "kind": "tag",
+            "state": "done",
+            "detail": "v1.4.0"
+          },
+          {
+            "kind": "build",
+            "state": "running"
+          },
+          {
+            "kind": "production",
+            "state": "not-reached"
+          }
+        ]
+      }
+    ]
+  },
+  "now": 2000
 }

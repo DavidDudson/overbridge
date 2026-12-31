@@ -210,5 +210,31 @@
       "images": [],
       "links": []
     }
-  ]
+  ],
+  "release": {
+    "repo": "app",
+    "steps": [
+      {
+        "kind": "merged",
+        "state": "done"
+      },
+      {
+        "kind": "ci",
+        "state": "done"
+      },
+      {
+        "kind": "tag",
+        "state": "done",
+        "detail": "v1.4.0"
+      },
+      {
+        "kind": "build",
+        "state": "running"
+      },
+      {
+        "kind": "production",
+        "state": "not-reached"
+      }
+    ]
+  }
 }

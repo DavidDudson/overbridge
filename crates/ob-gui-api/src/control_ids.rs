@@ -436,6 +436,7 @@ controls! {
     FINISHED_FOLD => "finished.fold",
     FINISHED_FOLD_ALL => "finished.fold-all",
     FINISHED_LINK => "finished.link",
+    FINISHED_REPO => "finished.repo",
     FINISHED_SELECT => "finished.select",
     NEEDED_OPEN => "needed.open",
     MILESTONE_OPEN => "milestones.open",
