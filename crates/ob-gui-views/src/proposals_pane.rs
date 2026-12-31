@@ -1976,6 +1976,7 @@ mod tests {
                 file: "README.md",
                 text: "@@ -1 +1,2 @@\n a\n+b",
                 prose: false,
+                whole: false,
             })
         );
     }
