@@ -724,3 +724,17 @@ fn a_ticket_carries_the_kind_the_repo_names() {
     assert_eq!(res.exit, Exit::Code(0));
     assert_eq!(ticket["kind"], "visual");
 }
+
+#[test]
+fn a_wrong_shaped_claim_base_stops_the_check() {
+    let file = Fixture::new("commands:\n  test: \"true\"\n");
+    std::fs::write(
+        file.meta().join("state.json"),
+        r#"{"version":1,"workspaces":{"cq":{"repos":{"app":{"branch":"main","base":5}}}}}"#,
+    )
+    .unwrap();
+    let res = file.check(&["--changed", "--targets", "test"]);
+
+    assert_ne!(res.exit, Exit::Code(0), "{:?}", res.log);
+    assert!(res.said("state.json"), "{:?}", res.log);
+}
