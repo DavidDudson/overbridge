@@ -119,6 +119,8 @@ pub(crate) struct CardLook {
     tasks: Option<String>,
     /// On a card that needs the user.
     ask: Option<String>,
+    /// The hint to icebox it.
+    idle: Option<String>,
     /// Empty when the server does not know it.
     bar: Vec<(StageGroup, Segment)>,
     /// Stands in for the bar.
@@ -179,6 +181,12 @@ fn priority_of(priority: &Priority) -> PriorityMark {
     }
 }
 
+fn idle_hint(days: u64) -> String {
+    let unit = if days == 1 { "day" } else { "days" };
+
+    format!("Drafts idle {days} {unit}. Icebox it?")
+}
+
 /// Errors in the last turn come before a context window running full.
 fn warning(card: &Card) -> Option<(String, Token)> {
     let errors = card.face.errors;
@@ -230,6 +238,7 @@ impl CardLook {
             detail_ink,
             tasks: card.tasks.clone(),
             ask: face.ask.as_deref().filter(|_| needs_you).map(one_line),
+            idle: face.idle_days.map(idle_hint),
             bar: face
                 .progress
                 .as_ref()
@@ -359,6 +368,7 @@ impl CardLook {
             hold: None,
             tasks: None,
             ask: None,
+            idle: None,
             bar: Vec::new(),
             steps: None,
             ci: None,
@@ -431,6 +441,13 @@ fn hold_mark(hold: (Lucide, Token), theme: &Theme) -> Icon {
         .text_color(ink(theme, hold.1))
 }
 
+fn idle_line(hint: String, group: &SharedString, theme: &Theme) -> Div {
+    line(group, Token::InkMuted, theme)
+        .truncate()
+        .typeset(text::CAPTION)
+        .child(hint)
+}
+
 /// Names what a search found in text the card does not draw.
 fn found_line(look: &CardLook, group: &SharedString, theme: &Theme) -> Option<Div> {
     look.elsewhere.as_ref().map(|found| {
@@ -494,6 +511,7 @@ fn compact_body(ws: &str, look: &CardLook, group: &SharedString, theme: &Theme) 
         .flex_1()
         .min_w_0()
         .child(row)
+        .children(look.idle.clone().map(|hint| idle_line(hint, group, theme)))
         .children(found_line(look, group, theme))
 }
 
@@ -598,6 +616,7 @@ fn full_body(ws: &str, look: CardLook, group: &SharedString, theme: &Theme) -> D
         .children(elsewhere)
         .child(second)
         .children(third)
+        .children(look.idle.map(|hint| idle_line(hint, group, theme)))
 }
 
 /// A second box behind it says there is more than one PR.
@@ -965,6 +984,29 @@ mod tests {
         }
         let look = CardLook::of(&ticketed).searched(&ticketed, &Query::new("search"), true);
         assert_eq!(look.elsewhere.as_deref(), Some("title Add search"));
+    }
+
+    #[test]
+    fn a_card_words_the_icebox_hint_only_when_the_server_sends_days() {
+        let card = |idle_days| {
+            workspace(
+                "idle",
+                "waiting",
+                Face {
+                    idle_days,
+                    ..Face::default()
+                },
+            )
+        };
+        let cases = [
+            (None, None),
+            (Some(1), Some("Drafts idle 1 day. Icebox it?")),
+            (Some(21), Some("Drafts idle 21 days. Icebox it?")),
+        ];
+
+        for (days, want) in cases {
+            assert_eq!(CardLook::of(&card(days)).idle.as_deref(), want, "{days:?}");
+        }
     }
 
     #[test]

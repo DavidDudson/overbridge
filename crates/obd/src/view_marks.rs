@@ -1,10 +1,12 @@
 //! What the sidebar view needs of git and the reaper, which `ob-view` does not read.
 
+use std::cell::LazyCell;
 use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::{Mutex, PoisonError};
 
 use ob_finish::{GitFacts, claims_of, default_base};
+use ob_git::GitRead as _;
 use ob_guard::ship_ask::mark_live;
 use ob_proto::gui::{HoldMeter, HoldReading};
 use ob_state::{Finish, Finisher};
@@ -12,10 +14,12 @@ use ob_view::cache_shape::top_cache_fault;
 use ob_view::hold::Holds;
 use ob_view::read::Tops;
 use ob_view::reaper::read_reap_marks;
-use ob_view::sidebar::Marks;
+use ob_view::sidebar::{IceboxMark, Marks};
 use serde::Deserialize as _;
 use serde_json::Value;
 
+use crate::view_apps::{config_of, root_layers};
+use ob_config::RootLayers;
 use ob_machine::pressure::MachineConfig;
 use ob_machine::pressure_state::PressureState;
 use ob_machine::usage_record::MachineSample;
@@ -120,6 +124,54 @@ fn readings(limits: &MachineConfig, last: &MachineSample) -> Vec<HoldReading> {
         .collect()
 }
 
+/// What `ob-view` needs to hint at an icebox. Only a draft-only workspace whose PRs have been quiet for
+/// `icebox.idle-days` (the largest of its repos') is worth a git call.
+fn icebox_mark(
+    from: Sources<'_>,
+    layers: &LazyCell<Result<RootLayers, String>, impl FnOnce() -> Result<RootLayers, String>>,
+    ws: &str,
+    record: &Value,
+    now_ms: f64,
+) -> Option<IceboxMark> {
+    let top = from
+        .tops
+        .get(ws)
+        .filter(|top| top.get("draftOnly") == Some(&Value::Bool(true)))?;
+    let root = from.root;
+    let repos = record.get("repos")?.as_object()?;
+    let after_days = repos
+        .keys()
+        .filter_map(|repo| {
+            config_of(root, layers, ws, repo)
+                .ok()?
+                .get("icebox")?
+                .get("idleDays")?
+                .as_u64()
+        })
+        .max()?;
+    let quiet = top.get("prActiveAt").and_then(Value::as_f64);
+    if quiet.is_some_and(|at| {
+        now_ms - at
+            <= ob_time::span::days_ms(f64::from(u32::try_from(after_days).unwrap_or(u32::MAX)))
+    }) {
+        return Some(IceboxMark {
+            after_days,
+            head_at: None,
+        });
+    }
+    let git = ob_git::Git::default();
+    let head_at = repos
+        .keys()
+        .filter_map(|repo| git.head_time_ms(&root.join(ws).join(repo)))
+        .filter_map(|at| u64::try_from(at).ok())
+        .max();
+
+    Some(IceboxMark {
+        after_days,
+        head_at,
+    })
+}
+
 /// The marks of every workspace in `state.json`.
 pub(crate) fn marks(
     from: Sources<'_>,
@@ -154,6 +206,7 @@ pub(crate) fn marks(
             .map(|held| Value::clone(held))
             .filter(|raw| top_cache_fault(raw).is_none())
     }));
+    let layers = LazyCell::new(|| root_layers(root));
     let verdicts = finisher
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
@@ -168,6 +221,7 @@ pub(crate) fn marks(
                 cleanup_live: live(root, ws, record, "cleanup"),
                 local_review_live: live(root, ws, record, "localReview"),
                 checks: false,
+                icebox: icebox_mark(from, &layers, ws, record, now_ms),
             };
 
             (ws.clone(), found)
@@ -177,6 +231,8 @@ pub(crate) fn marks(
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Arc;
+
     use serde_json::json;
 
     use super::*;
@@ -238,6 +294,45 @@ mod tests {
         assert_eq!(
             (unsaved(2000.0), unsaved(90_000.0)),
             (vec!["a".to_owned(), "b".to_owned()], Vec::new())
+        );
+    }
+
+    #[test]
+    fn a_quiet_draft_only_workspace_is_marked_only_where_idle_days_is_set() {
+        let root = tempfile::tempdir().expect("tempdir");
+        let state = json!({ "workspaces": {
+            "set": { "repos": { "app": {} } },
+            "unset": { "repos": { "lib": {} } }
+        } });
+        std::fs::write(root.path().join("state.json"), state.to_string()).expect("write");
+        for (ws, repo, config) in [
+            ("set", "app", "version: 1\nicebox:\n  idle-days: 14\n"),
+            ("unset", "lib", "version: 1\n"),
+        ] {
+            let dir = root.path().join(ws).join(repo);
+            std::fs::create_dir_all(&dir).expect("dir");
+            std::fs::write(dir.join("overbridge.yml"), config).expect("write");
+        }
+        let top = Arc::new(json!({ "draftOnly": true, "prActiveAt": 0 }));
+        let tops = Tops::from([
+            ("set".to_owned(), Arc::clone(&top)),
+            ("unset".to_owned(), top),
+        ]);
+        let from = Sources {
+            root: root.path(),
+            meta: root.path(),
+            machine: None,
+            tops: &tops,
+        };
+
+        let found: Vec<(String, Option<u64>)> = marks(from, &Mutex::default(), 2_000_000_000.0)
+            .into_iter()
+            .map(|(ws, marks)| (ws, marks.icebox.map(|mark| mark.after_days)))
+            .collect();
+
+        assert_eq!(
+            found,
+            [("set".to_owned(), Some(14)), ("unset".to_owned(), None)]
         );
     }
 }

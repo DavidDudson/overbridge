@@ -111,6 +111,16 @@ pub struct Marks {
     pub local_review_live: bool,
     /// A check is queued or running.
     pub checks: bool,
+    /// Set where `icebox.idle-days` may apply.
+    pub icebox: Option<IceboxMark>,
+}
+
+/// `icebox.idle-days` and the newest commit of the claimed worktrees.
+#[derive(Debug, Clone, Copy, Default, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct IceboxMark {
+    pub after_days: u64,
+    pub head_at: Option<u64>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -170,6 +180,11 @@ pub struct TopIn {
     /// The cache's link rows: the item and its parents, then the pull requests.
     #[serde(default)]
     pub links: Vec<LinkIn>,
+    /// Every claimed branch has an open draft pull request.
+    #[serde(default)]
+    pub draft_only: bool,
+    #[serde(default)]
+    pub pr_active_at: Option<u64>,
 }
 
 /// A link row of a top cache; only an item row names an item.
@@ -570,6 +585,33 @@ fn decor_of(input: &Input, ws: &str) -> Option<RowDecor> {
     (decor != RowDecor::default()).then_some(decor)
 }
 
+const DAY_MS: u64 = 86_400_000;
+
+/// Whole days a draft-only workspace has been idle past its `icebox.idle-days`; a hint, nothing acts on it.
+fn idle_days(input: &Input, ws: &str, work: &WorkspaceIn, mark: IceboxMark) -> Option<u64> {
+    let top = input.tops.get(ws).filter(|top| top.draft_only)?;
+    let agent = input.agents.get(ws);
+    let set_aside = work.iceboxed.is_some() || !work.review.is_null() || !work.admin.is_null();
+    let working = agent.is_some_and(|agent| {
+        matches!(
+            agent.state,
+            ob_proto::agent::AgentState::Busy | ob_proto::agent::AgentState::Bg
+        )
+    });
+    let last = [
+        top.pr_active_at,
+        mark.head_at,
+        agent.and_then(|agent| agent.since),
+        input.turns.get(ws).and_then(|turn| turn.ended_at),
+    ]
+    .into_iter()
+    .flatten()
+    .max()?;
+    let age = input.now.checked_sub(last)?;
+
+    (!set_aside && !working && age > mark.after_days.saturating_mul(DAY_MS)).then_some(age / DAY_MS)
+}
+
 /// In `state.json` order.
 #[must_use]
 pub fn sidebar(input: &Input) -> Sidebar {
@@ -643,6 +685,9 @@ pub fn sidebar(input: &Input) -> Sidebar {
                     feedback: input.feedback.get(ws).copied(),
                     decor: decor_of(input, ws),
                     hold,
+                    idle_days: marks
+                        .icebox
+                        .and_then(|mark| idle_days(input, ws, work, mark)),
                 }
             })
             .collect(),
@@ -705,6 +750,62 @@ mod tests {
                 ("web".to_owned(), Vec::new()),
             ]
         );
+    }
+
+    #[test]
+    fn only_a_quiet_draft_only_workspace_carries_its_idle_days() {
+        let day = DAY_MS;
+        let now = 100 * day;
+        let row = |top: Value, more: Value| {
+            let mut input = json!({
+                "now": now,
+                "state": { "workspaces": { "w1": {} } },
+                "tops": { "w1": top },
+                "marks": { "w1": { "icebox": { "afterDays": 14 } } }
+            });
+            for (key, value) in more.as_object().unwrap() {
+                input[key] = value.clone();
+            }
+            let input: Input = serde_json::from_value(input).unwrap();
+
+            sidebar(&input).workspaces[0].idle_days
+        };
+        let draft =
+            |days_ago: u64| json!({ "draftOnly": true, "prActiveAt": now - days_ago * day });
+        let agent = |state: &str, days_ago: u64| json!({ "agents": { "w1": { "state": state, "since": now - days_ago * day } } });
+        let head = |days_ago: u64| json!({ "marks": { "w1": { "icebox": { "afterDays": 14, "headAt": now - days_ago * day } } } });
+
+        let cases = [
+            ("past the limit", draft(21), json!({}), Some(21)),
+            ("at the limit", draft(14), json!({}), None),
+            (
+                "a ready pull request",
+                json!({ "prActiveAt": 0 }),
+                json!({}),
+                None,
+            ),
+            ("key unset", draft(21), json!({ "marks": {} }), None),
+            ("a newer commit", draft(21), head(2), None),
+            ("an older commit", draft(21), head(30), Some(21)),
+            ("a newer agent state", draft(21), agent("idle", 3), None),
+            (
+                "a newer turn",
+                draft(21),
+                json!({ "turns": { "w1": { "endedAt": now - day } } }),
+                None,
+            ),
+            ("a working agent", draft(21), agent("busy", 21), None),
+            (
+                "iceboxed",
+                draft(21),
+                json!({ "state": { "workspaces": { "w1": { "iceboxed": { "since": "x" } } } } }),
+                None,
+            ),
+        ];
+
+        for (name, top, more, want) in cases {
+            assert_eq!(row(top, more), want, "{name}");
+        }
     }
 
     #[test]

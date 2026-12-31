@@ -1,0 +1,7 @@
+description = "The overbridge window on sample data: a workspace card says its draft pull requests have been idle 21 days and asks whether to icebox it."
+width = 1280
+height = 720
+video = "gui-icebox-hint-f7bd1f2e.mp4"
+video_sha256 = "f7bd1f2edfee5539222b5877505aaa05a14ff79c870f09ea9bf83d1c634ede8b"
+poster = "gui-icebox-hint-9d2fc7a6.png"
+poster_sha256 = "9d2fc7a60a8d0198e9c1ae49a22ed1a61b2e00e03998eac5d65d9ffb4d1f0f62"
