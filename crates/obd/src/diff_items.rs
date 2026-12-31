@@ -4,7 +4,7 @@ use std::collections::{BTreeSet, HashMap};
 use std::path::Path;
 
 use ob_config_run::diff_settings::Settings;
-use ob_diff::{FileDiff, FileStatus, Grammar, Hunk, LineKind, MAX_WHOLE_BYTES};
+use ob_diff::{DiffLine, FileDiff, FileStatus, Grammar, LineKind, MAX_WHOLE_BYTES};
 use ob_items::{Change, Edit, FileText, Item, Kind, Status};
 use ob_proto::gui::{DiffNotes, FileNote, ItemNote, ItemSpan, ItemStatus, SourceNote};
 use ob_syntax::Language;
@@ -12,6 +12,7 @@ use ob_units::Bytes;
 use ob_worktree::Git;
 
 use crate::diff_matters::{blocks_of, item_rule};
+use crate::diff_verdicts::key_hunk;
 use crate::providers::LANGUAGES;
 
 /// Over this many files of a known language, no lists.
@@ -235,16 +236,18 @@ fn fill(files: &[FileDiff], texts: &[Sides], notes: &mut [FileNote], settings: &
                 .as_ref()
                 .map_or(0, |_| text.new.map_or(0, str::len)),
         );
-        for (hunk, said) in file.hunks.iter().zip(&mut note.hunks) {
-            let Some((old, line)) = first_change(hunk) else {
-                continue;
-            };
+        let enclosing = |lines: &[DiffLine]| {
+            let (old, line) = first_change(lines)?;
             let (path, items) = if old {
                 (text.old_path, &found.old)
             } else {
                 (text.new_path, &found.new)
             };
-            said.item = ob_items::enclosing(items, line).map(|item| full_name(path, item));
+            ob_items::enclosing(items, line).map(|item| full_name(path, item))
+        };
+        for (hunk, said) in file.hunks.iter().zip(&mut note.hunks) {
+            said.item = enclosing(&hunk.lines);
+            key_hunk(&file.path, &hunk.lines, said, enclosing);
         }
         judge_items(
             file,
@@ -300,9 +303,9 @@ fn item_span(item: &Item) -> ItemSpan {
 }
 
 /// The first added line of a hunk's first change block, else its first removed one; `true` for the old side.
-fn first_change(hunk: &Hunk) -> Option<(bool, usize)> {
+fn first_change(lines: &[DiffLine]) -> Option<(bool, usize)> {
     let block = || {
-        hunk.lines
+        lines
             .iter()
             .skip_while(|line| line.kind == LineKind::Context)
             .take_while(|line| line.kind != LineKind::Context)
@@ -560,7 +563,7 @@ index 1111111..2222222 100644
                 .unwrap_or_default()
                 .first()
                 .and_then(|file| file.hunks.first())
-                .and_then(first_change)
+                .and_then(|hunk| first_change(&hunk.lines))
         };
 
         assert_eq!(

@@ -12,7 +12,21 @@ type Res = Result<(), Box<dyn Error>>;
 #[case::recorded(
     r#"[{"key":"a1","matters":true,"rule":"errors","why":"drops the error"},{"key":"b2","matters":false,"why":"renames a local"}]"#,
     0,
-    Some(r#"{"a1":{"matters":true,"rule":"errors","by":"agent","why":"drops the error"},"b2":{"matters":false,"rule":"routine","by":"agent","why":"renames a local"}}"#)
+    Some(r#"{
+  "a1": {
+    "matters": true,
+    "rule": "errors",
+    "by": "agent",
+    "why": "drops the error"
+  },
+  "b2": {
+    "matters": false,
+    "rule": "routine",
+    "by": "agent",
+    "why": "renames a local"
+  }
+}
+"#)
 )]
 #[case::unknown_rule(
     r#"[{"key":"a1","matters":false,"why":"fine"},{"key":"b2","matters":true,"rule":"style","why":"x"}]"#,
