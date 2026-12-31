@@ -2,7 +2,9 @@
 
 use std::rc::Rc;
 
-use gpui::{AnyElement, Div, IntoElement as _, ParentElement as _, SharedString, Styled as _, div, px};
+use gpui::{
+    AnyElement, Div, IntoElement as _, ParentElement as _, SharedString, Styled as _, div, px,
+};
 use ob_gui_api::control_ids::{
     SETTINGS_BUTTON_LEFT, SETTINGS_BUTTON_RIGHT, SETTINGS_BUTTON_TOGGLE,
 };
@@ -80,9 +82,19 @@ fn row(item: &ButtonItem, locked: bool, theme: &Theme, on_act: &OnAct) -> Div {
     let arrow = |left: bool| {
         let (on_act, id) = (Rc::clone(on_act), item.id.clone());
         let (icon, word, control, can) = if left {
-            (Lucide::ArrowLeft, "left", SETTINGS_BUTTON_LEFT, item.moves.left)
+            (
+                Lucide::ArrowLeft,
+                "left",
+                SETTINGS_BUTTON_LEFT,
+                item.moves.left,
+            )
         } else {
-            (Lucide::ArrowRight, "right", SETTINGS_BUTTON_RIGHT, item.moves.right)
+            (
+                Lucide::ArrowRight,
+                "right",
+                SETTINGS_BUTTON_RIGHT,
+                item.moves.right,
+            )
         };
 
         IconButton::new(
@@ -115,7 +127,12 @@ fn row(item: &ButtonItem, locked: bool, theme: &Theme, on_act: &OnAct) -> Div {
         .child(arrow(false))
 }
 
-pub(crate) fn table(pane: &SettingsPane, locked: bool, theme: &Theme, on_act: &OnAct) -> AnyElement {
+pub(crate) fn table(
+    pane: &SettingsPane,
+    locked: bool,
+    theme: &Theme,
+    on_act: &OnAct,
+) -> AnyElement {
     let items = pane.button_items();
     let none = items
         .is_empty()
@@ -127,11 +144,7 @@ pub(crate) fn table(pane: &SettingsPane, locked: bool, theme: &Theme, on_act: &O
         .flex_col()
         .gap(gap(space::S12))
         .child(preview(&items, theme))
-        .children(
-            items
-                .iter()
-                .map(|item| row(item, locked, theme, on_act)),
-        )
+        .children(items.iter().map(|item| row(item, locked, theme, on_act)))
         .children(none)
         .into_any_element()
 }

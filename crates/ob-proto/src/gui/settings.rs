@@ -57,7 +57,11 @@ pub struct ButtonList {
     /// As configured, before `button-layout`.
     pub buttons: Vec<ConfigButton>,
     /// The `button-layout` of the repo's owner, which it takes in place of the one for all repos.
-    #[serde(default, rename = "ownerLayout", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        rename = "ownerLayout",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub owner_layout: Option<Vec<ButtonPlace>>,
 }
 

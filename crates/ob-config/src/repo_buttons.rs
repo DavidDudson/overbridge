@@ -127,7 +127,9 @@ pub(crate) fn laid_out(buttons: &[Value], layout: &[(String, bool)]) -> Vec<Valu
     let place = |button: &Value| {
         let id = button.get("id").and_then(Value::as_str);
 
-        layout.iter().position(|(named, _)| Some(named.as_str()) == id)
+        layout
+            .iter()
+            .position(|(named, _)| Some(named.as_str()) == id)
     };
     let mut shown: Vec<(usize, &Value)> = buttons
         .iter()
@@ -143,7 +145,10 @@ pub(crate) fn laid_out(buttons: &[Value], layout: &[(String, bool)]) -> Vec<Valu
         .collect();
     shown.sort_by_key(|(at, _)| *at);
 
-    shown.into_iter().map(|(_, button)| button.clone()).collect()
+    shown
+        .into_iter()
+        .map(|(_, button)| button.clone())
+        .collect()
 }
 
 /// A button needs exactly one of run or url, or at least a status.

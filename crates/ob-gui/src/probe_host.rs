@@ -150,7 +150,11 @@ fn settings_facts(pane: &SettingsPane) -> Vec<String> {
             format!("button {} {} {on}", at.saturating_add(1), item.id)
         });
 
-    head.into_iter().chain(rows).chain(repos).chain(buttons).collect()
+    head.into_iter()
+        .chain(rows)
+        .chain(repos)
+        .chain(buttons)
+        .collect()
 }
 
 fn text(line: &ViewLine) -> String {

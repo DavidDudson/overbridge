@@ -3,8 +3,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use ob_proto::gui::{
-    ButtonList, ButtonPlace, ConfigButton, ConfigButtonKind, ConfigSetting, ConfigSettings, ConfigSource,
-    RegisteredRepo, RepoConfig, RepoOnGithub,
+    ButtonList, ButtonPlace, ConfigButton, ConfigButtonKind, ConfigSetting, ConfigSettings,
+    ConfigSource, RegisteredRepo, RepoConfig, RepoOnGithub,
 };
 use serde::Deserialize;
 use serde_json::Value;
