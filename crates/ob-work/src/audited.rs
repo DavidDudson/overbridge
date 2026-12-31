@@ -114,12 +114,7 @@ pub(crate) fn cut_to_newest_half(file: &Path) -> std::io::Result<()> {
     if std::fs::metadata(file)?.len() <= MAX_HISTORY_BYTES {
         return Ok(());
     }
-    let text = std::fs::read_to_string(file)?;
-    let lines: Vec<&str> = text.lines().filter(|line| !line.is_empty()).collect();
-    let kept = lines.get(lines.len() / 2..).unwrap_or_default();
-
-    ob_fs::write_atomic_mode(file, format!("{}\n", kept.join("\n")).as_bytes(), 0o600)
-        .map_err(Into::into)
+    ob_fs::cut_to_newest_half(file)
 }
 
 pub(crate) fn fail(io: &mut Io<'_>, why: &str) -> Exit {

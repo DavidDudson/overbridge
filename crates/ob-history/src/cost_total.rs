@@ -1,5 +1,6 @@
 //! `--by cost`: each workspace's token cost and agent time from its history, joined with the estimate and runtime of
-//! its recorded CI jobs. A part nobody recorded stays absent and marks the total partial; it is never zero.
+//! its recorded CI jobs. A part nobody recorded stays absent and marks the total partial; it is never zero. So does
+//! a part whose log was cut inside the window.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -10,6 +11,7 @@ use crate::ci_cost::{self, CiSpent};
 use crate::error::HistoryError;
 use crate::num::{num, to_f64, to_fixed};
 use crate::report::{duration, pad_end, pad_start};
+use crate::store;
 use crate::summary::Summary;
 
 const MISSING: &str = "not recorded";
@@ -116,7 +118,58 @@ struct Spent {
     time: Pair,
 }
 
+/// The workspaces whose history or CI jobs were cut away from the window, as the markers beside the logs say.
+#[derive(Debug, Default)]
+pub(crate) struct Lost {
+    history: BTreeSet<String>,
+    ci: BTreeSet<String>,
+}
+
+impl Lost {
+    /// `oldest` holds each workspace's oldest history line that was read, infinite when none was: the server's store
+    /// may still hold what its file dropped.
+    pub(crate) fn find<'a>(
+        meta: &Path,
+        oldest: impl IntoIterator<Item = (&'a str, f64)>,
+        since: f64,
+        wanted: impl Fn(&str) -> bool,
+    ) -> Self {
+        let history = oldest
+            .into_iter()
+            .filter(|(ws, oldest)| {
+                ob_fs::trimmed(&store::file_for(&meta.join("history"), ws))
+                    .is_some_and(|cut| cut.to >= since && *oldest > cut.from)
+            })
+            .map(|(ws, _)| ws.to_owned())
+            .collect();
+        let ci = ob_fs::trimmed(&store::file_for(&meta.join("ci-jobs"), "jobs"))
+            .into_iter()
+            .flat_map(|cut| cut.ws)
+            .filter(|(ws, newest)| *newest >= since && wanted(ws))
+            .map(|(ws, _)| ws)
+            .collect();
+
+        Self { history, ci }
+    }
+}
+
 impl Spent {
+    /// Marks the agent side when its history lost lines, which leaves what remains too low.
+    fn with_history_cut(mut self, cut: bool) -> Self {
+        for pair in [&mut self.cost, &mut self.time] {
+            pair.agent.short |= cut;
+        }
+        self
+    }
+
+    /// Marks the CI side when the ledger lost jobs.
+    fn with_jobs_cut(mut self, cut: bool) -> Self {
+        for pair in [&mut self.cost, &mut self.time] {
+            pair.ci.short |= cut;
+        }
+        self
+    }
+
     fn of(history: Option<&Summary>, ci: Option<CiSpent>) -> Self {
         let tokens = history.map_or_else(Part::default, |found| {
             let turns = &found.cost;
@@ -192,7 +245,11 @@ pub(crate) struct Report {
 }
 
 /// Joins the folded history of each workspace with its recorded CI jobs.
-pub(crate) fn report(history: &[(String, Summary)], ci: &BTreeMap<String, CiSpent>) -> Report {
+pub(crate) fn report(
+    history: &[(String, Summary)],
+    ci: &BTreeMap<String, CiSpent>,
+    lost: &Lost,
+) -> Report {
     let history: BTreeMap<&str, &Summary> = history
         .iter()
         .map(|(ws, summary)| (ws.as_str(), summary))
@@ -205,7 +262,9 @@ pub(crate) fn report(history: &[(String, Summary)], ci: &BTreeMap<String, CiSpen
     let mut rows: Vec<(String, Spent)> = names
         .into_iter()
         .map(|ws| {
-            let spent = Spent::of(history.get(ws).copied(), ci.get(ws).copied());
+            let spent = Spent::of(history.get(ws).copied(), ci.get(ws).copied())
+                .with_history_cut(lost.history.contains(ws))
+                .with_jobs_cut(lost.ci.contains(ws));
             (ws.to_owned(), spent)
         })
         .filter(|(_, spent)| spent.recorded())
@@ -219,7 +278,10 @@ pub(crate) fn report(history: &[(String, Summary)], ci: &BTreeMap<String, CiSpen
         .iter()
         .map(|(_, spent)| *spent)
         .reduce(Spent::plus)
-        .unwrap_or_default();
+        .unwrap_or_default()
+        // a workspace whose every job was cut has no row to carry its mark
+        .with_history_cut(!lost.history.is_empty())
+        .with_jobs_cut(!lost.ci.is_empty());
 
     Report { rows, total }
 }

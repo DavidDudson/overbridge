@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use pretty_assertions::assert_eq;
 use serde_json::{Value, json};
 
-use super::{armada_workspaces, report};
+use super::{Lost, armada_workspaces, report};
 use crate::ci_cost::CiSpent;
 use crate::summary::Summary;
 
@@ -39,7 +39,7 @@ fn folded(rows: &[(&str, Summary)], jobs: &[(&str, CiSpent)]) -> Value {
         .map(|(ws, found)| ((*ws).to_owned(), *found))
         .collect();
 
-    report(&rows, &jobs).to_json()
+    report(&rows, &jobs, &Lost::default()).to_json()
 }
 
 #[test]
@@ -86,7 +86,7 @@ fn a_gap_in_one_workspace_marks_the_sum_and_reads_not_recorded() {
         .into_iter()
         .map(|(ws, found)| (ws.to_owned(), found))
         .collect();
-    let report = report(&rows, &jobs);
+    let report = report(&rows, &jobs, &Lost::default());
 
     assert_eq!(report.to_json()["total"]["cost"]["partial"], true);
     assert_eq!(
@@ -114,7 +114,7 @@ fn a_recorded_part_without_a_price_reads_not_priced() {
     let rows = [("a".to_owned(), found)];
     let jobs = BTreeMap::from([("a".to_owned(), ci(None, 1))]);
 
-    let lines = report(&rows, &jobs).lines();
+    let lines = report(&rows, &jobs, &Lost::default()).lines();
 
     assert_eq!(lines[3].matches("not priced").count(), 3);
 }
@@ -135,4 +135,46 @@ fn an_armada_names_its_workspaces(#[case] name: &str, #[case] want: &[&str]) {
 
     assert_eq!(got.iter().map(String::as_str).collect::<Vec<_>>(), want);
     armada_workspaces(meta.path(), "gone").unwrap_err();
+}
+
+/// History lines at 100 and 200, a CI job of `gone` ending at 100 and one of `a` at 200, the older half of each log cut.
+fn cut_logs() -> tempfile::TempDir {
+    let meta = tempfile::tempdir().unwrap();
+    let log = |dir: &str, name: &str, lines: &str| {
+        std::fs::create_dir_all(meta.path().join(dir)).unwrap();
+        let file = meta.path().join(dir).join(name);
+        std::fs::write(&file, lines).unwrap();
+        ob_fs::cut_to_newest_half(&file).unwrap();
+    };
+    log("history", "a.jsonl", "{\"at\":100}\n{\"at\":200}\n");
+    log(
+        "ci-jobs",
+        "jobs.jsonl",
+        "{\"ws\":\"gone\",\"endedMs\":100}\n{\"ws\":\"a\",\"endedMs\":200}\n",
+    );
+    meta
+}
+
+#[rstest::rstest]
+#[case::history_lost(200.0, 50.0, "a", true, false)]
+#[case::server_store_still_holds_it(100.0, 50.0, "a", false, false)]
+#[case::nothing_read(f64::INFINITY, 50.0, "a", true, false)]
+#[case::cut_before_the_window(200.0, 150.0, "a", false, false)]
+#[case::jobs_lost(100.0, 50.0, "gone", false, true)]
+fn a_log_cut_inside_the_window_marks_the_total(
+    #[case] oldest: f64,
+    #[case] since: f64,
+    #[case] ws: &str,
+    #[case] history_cut: bool,
+    #[case] jobs_cut: bool,
+) {
+    let meta = cut_logs();
+    let lost = Lost::find(meta.path(), [("a", oldest)], since, |found| found == ws);
+    // `a` has both parts, so only a cut can mark the total
+    let rows = [("a".to_owned(), history(1.0, 1.0, 1.0))];
+    let jobs = BTreeMap::from([("a".to_owned(), ci(Some(0.25), 0))]);
+    let got = report(&rows, &jobs, &lost).to_json();
+
+    assert_eq!(got["total"]["cost"]["partial"], history_cut || jobs_cut);
+    assert_eq!(got["total"]["time"]["partial"], history_cut || jobs_cut);
 }
