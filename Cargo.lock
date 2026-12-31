@@ -7058,6 +7058,7 @@ dependencies = [
  "ob-provider-typescript",
  "ob-pty",
  "ob-release",
+ "ob-request",
  "ob-section",
  "ob-shellview",
  "ob-spawn",
