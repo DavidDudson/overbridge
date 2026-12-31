@@ -102,9 +102,12 @@ fn a_row_leads_to_its_turn_only_once_it_is_handled() {
 fn read_messages_are_told_apart_by_acknowledgement() {
     let mut acked = event("message", "acked", 1, true);
     acked["ackedAtMs"] = json!(300_000);
+    let mut replaced = event("ci-failure", "replaced", 1, true);
+    replaced["superseded"] = json!(true);
     let read = inbox(
         &json!([
             acked,
+            replaced,
             event("message", "new", 1, false),
             event("message", "seen", 1, true)
         ]),
@@ -117,6 +120,7 @@ fn read_messages_are_told_apart_by_acknowledgement() {
             ("Unread", vec![("new".to_owned(), true)]),
             ("Delivered", vec![("seen".to_owned(), false)]),
             ("Acknowledged", vec![("acked".to_owned(), false)]),
+            ("Superseded", vec![("replaced".to_owned(), false)]),
         ]
     );
     let Body::Listed(runs) = panel(Some(&read), &BTreeMap::new(), now()).body else {

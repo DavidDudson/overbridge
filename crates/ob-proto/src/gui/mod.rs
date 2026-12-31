@@ -2440,6 +2440,9 @@ pub struct InboxRow {
     /// When the agent acknowledged it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub acked_at_ms: Option<u64>,
+    /// Replaced, or its cause gone, so it no longer awaits an acknowledgement.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub superseded: bool,
     /// The start of the turn that handled it, where one was running or claimed it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub turn_at: Option<u64>,

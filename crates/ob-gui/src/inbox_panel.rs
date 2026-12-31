@@ -1,4 +1,4 @@
-//! What the Inbox panel says: its counts, and a row for each message under "Unread", "Delivered" and "Acknowledged".
+//! What the Inbox panel says: its counts, and a row for each message under "Unread", "Delivered", "Acknowledged" and "Superseded".
 
 use std::cmp::Reverse;
 use std::collections::BTreeMap;
@@ -70,14 +70,17 @@ enum Stage {
     /// Read, and not acknowledged.
     Delivered,
     Acknowledged,
+    /// Replaced by a newer one, or about something that is gone.
+    Superseded,
 }
 
 impl Stage {
     const fn of(event: &InboxRow) -> Self {
-        match (event.read, event.acked_at_ms) {
-            (false, _) => Self::Unread,
-            (true, None) => Self::Delivered,
-            (true, Some(_)) => Self::Acknowledged,
+        match (event.read, event.acked_at_ms, event.superseded) {
+            (false, ..) => Self::Unread,
+            (true, Some(_), _) => Self::Acknowledged,
+            (true, None, true) => Self::Superseded,
+            (true, None, false) => Self::Delivered,
         }
     }
 }
@@ -120,6 +123,7 @@ pub(crate) fn panel(
         ("Unread", run(Stage::Unread)),
         ("Delivered", run(Stage::Delivered)),
         ("Acknowledged", run(Stage::Acknowledged)),
+        ("Superseded", run(Stage::Superseded)),
     ]
     .into_iter()
     .filter(|(_, rows)| !rows.is_empty())
@@ -249,6 +253,7 @@ const fn delivery(event: &InboxRow) -> &'static str {
         (true, _, Some(InboxRoute::Prompt)) => "delivered with a prompt",
         (true, _, Some(InboxRoute::Wait)) => "delivered to a waiting call",
         (true, _, Some(InboxRoute::Wake)) => "delivered by waking the agent",
+        (true, _, None) if event.superseded => "superseded before delivery",
         (true, _, Some(InboxRoute::Unknown) | None) => "handled",
     }
 }

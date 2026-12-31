@@ -91,6 +91,10 @@
         "summary": {
           "type": "string"
         },
+        "superseded": {
+          "description": "Replaced, or its cause gone, so it no longer awaits an acknowledgement.",
+          "type": "boolean"
+        },
         "turnAt": {
           "description": "The start of the turn that handled it, where one was running or claimed it.",
           "format": "uint64",
