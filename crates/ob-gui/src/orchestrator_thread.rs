@@ -33,6 +33,12 @@ pub(crate) enum Answering {
     Typing,
 }
 
+/// A press on a call's row, by the call's id.
+pub(crate) enum Press {
+    Open(String, bool),
+    All(String),
+}
+
 /// What a call's closed row says.
 struct Row {
     verb: String,
@@ -102,6 +108,8 @@ pub(crate) struct OrchestratorThread {
     sent: Option<String>,
     scroll: ScrollHandle,
     pub(crate) facts: Facts,
+    /// The workspace whose SDK view this is; none for `@root`.
+    of: Option<String>,
 }
 
 pub(crate) fn clean(text: &str) -> String {
@@ -111,6 +119,13 @@ pub(crate) fn clean(text: &str) -> String {
 }
 
 impl OrchestratorThread {
+    pub(crate) fn of(ws: &str) -> Self {
+        Self {
+            of: Some(ws.to_owned()),
+            ..Self::default()
+        }
+    }
+
     /// The pending question's text, while one waits for an answer.
     pub(crate) fn question(&self) -> Option<String> {
         Asked::pending(self.transcript.blocks())?
@@ -179,7 +194,8 @@ impl OrchestratorThread {
     pub(crate) fn render(&self, theme: &Theme, shell: &WeakEntity<Shell>) -> AnyElement {
         let blocks = self.transcript.blocks();
         let first = blocks.len().saturating_sub(SHOWN);
-        let asked = Asked::pending(blocks);
+        // only `@root` takes an answer from its thread
+        let asked = Asked::pending(blocks).filter(|_| self.of.is_none());
         let settled = blocks.len().saturating_sub(usize::from(asked.is_some()));
         let turns = blocks
             .iter()
@@ -266,24 +282,30 @@ impl OrchestratorThread {
         }
         let (toggled, expanded) = (shell.clone(), shell.clone());
         let (first, second) = (tool.id.clone(), tool.id.clone());
+        let (of, shown) = (self.of.clone(), self.of.clone());
 
         call.on_press(TOOL_CALL_TOGGLE, move |open, _, cx| {
             let _gone = toggled.update(cx, |shell, cx| {
-                shell.thread.set_open(first.clone(), open);
-                cx.notify();
+                shell.in_thread(of.as_deref(), Press::Open(first.clone(), open), cx);
             });
         })
         .on_show_all(move |_, _, cx| {
             let _gone = expanded.update(cx, |shell, cx| {
-                shell.thread.all.insert(second.clone());
-                cx.notify();
+                shell.in_thread(shown.as_deref(), Press::All(second.clone()), cx);
             });
         })
     }
 
-    fn set_open(&mut self, id: String, open: bool) {
-        self.open.remove(&(id.clone(), !open));
-        self.open.insert((id, open));
+    pub(crate) fn press(&mut self, press: Press) {
+        match press {
+            Press::Open(id, open) => {
+                self.open.remove(&(id.clone(), !open));
+                self.open.insert((id, open));
+            }
+            Press::All(id) => {
+                self.all.insert(id);
+            }
+        }
     }
 }
 

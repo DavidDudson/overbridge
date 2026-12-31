@@ -145,6 +145,22 @@ impl Daemon {
             .map(|raw| raw.reply)
     }
 
+    /// A POST only the person at the window may make.
+    pub(crate) fn post_as_human(
+        &self,
+        path: &str,
+        token: &str,
+        body: &str,
+    ) -> Result<Reply, FetchError> {
+        let headers = [
+            ("content-type", "application/json"),
+            ("x-overbridge-human-token", token),
+        ];
+
+        self.exchange("POST", path, &headers, body)
+            .map(|raw| raw.reply)
+    }
+
     fn exchange(
         &self,
         method: &str,

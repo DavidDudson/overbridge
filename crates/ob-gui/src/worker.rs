@@ -310,6 +310,7 @@ impl Worker {
                             | ViewKey::FinishedSummary(_)
                             | ViewKey::ArmadaSummary(_)
                             | ViewKey::Artifacts(_)
+                            | ViewKey::Chat(_)
                     )
                 ) =>
             {
