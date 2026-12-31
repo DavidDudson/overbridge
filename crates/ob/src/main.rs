@@ -76,7 +76,12 @@ fn main() -> Result<()> {
 
         let root = Env::from_process().map_or_default(|env| env.root);
 
-        std::process::exit(ob_ws::git_hook_main(&words, root, self_command()));
+        std::process::exit(ob_ws::git_hook_main(
+            &words,
+            root,
+            self_command(),
+            providers::PROVIDERS,
+        ));
     }
 
     let args = fronted(args);
@@ -429,6 +434,7 @@ fn check(args: &[std::ffi::OsString]) -> Option<i32> {
         &env,
         &words,
         ob_check::Sources {
+            providers: providers::PROVIDERS,
             vars: &vars,
             worklist: worklist_cmd::fetch,
         },
@@ -504,6 +510,7 @@ fn life_local(
             err,
             var: &|key| std::env::var(key).ok(),
             obd: obd.as_ref(),
+            providers: providers::PROVIDERS,
             before_window: &|| obd_client::ensure_server(&mut std::io::stderr()),
             stdin: &|| {
                 let mut text = String::new();
@@ -1042,6 +1049,7 @@ fn follow_up(filed: &ob_work::Filed<'_>) -> Option<String> {
             err: &mut err,
             var: &|key| std::env::var(key).ok(),
             obd: None,
+            providers: providers::PROVIDERS,
             before_window: &|| Ok(()),
             stdin: &String::new,
         },
@@ -1076,7 +1084,7 @@ fn work(args: &[std::ffi::OsString]) -> Option<i32> {
             &env,
             &words,
             (&server, providers::CI.runs),
-            &|filed| follow_up(filed),
+            (providers::PROVIDERS, &|filed| follow_up(filed)),
             &mut ob_work::Io {
                 now_ms,
                 out: &mut stdout,
@@ -1156,7 +1164,10 @@ fn daemon_command(args: &[std::ffi::OsString]) -> Option<i32> {
             err: &mut stderr,
         },
         &stored_usage,
-        (&top_cmd::machine_view, &top_cmd::top_views),
+        (
+            (&top_cmd::machine_view, &top_cmd::top_views),
+            providers::PROVIDERS,
+        ),
     );
     std::io::stdout().flush().unwrap_or_default();
 

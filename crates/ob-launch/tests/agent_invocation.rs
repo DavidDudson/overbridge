@@ -169,6 +169,7 @@ fn launched(case: &Value) -> Res<Value> {
     let lookup = vars.clone();
     let result = first_launch_in(
         &mut Site {
+            providers: ob_provider::Registry::new(&[ob_provider_git_hooks::PROVIDER]),
             env: &env,
             var: &|key| lookup.get(key).cloned(),
             err: &mut err,

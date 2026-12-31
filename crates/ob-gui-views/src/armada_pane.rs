@@ -1347,6 +1347,7 @@ mod tests {
                 "5 checks, 1 failed",
                 "1000 tokens",
                 "took 9.0s",
+                "CI est. not recorded \u{b7} token cost not recorded \u{b7} total cost not recorded \u{b7} total time not recorded",
                 "needs you: 0"
             ]
         );

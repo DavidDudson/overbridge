@@ -5264,6 +5264,10 @@ dependencies = [
  "ob-glob",
  "ob-proc",
  "ob-proto",
+ "ob-provider",
+ "ob-provider-nx",
+ "ob-provider-rust",
+ "ob-provider-typescript",
  "ob-section",
  "ob-shellview",
  "ob-spawn",
@@ -5375,6 +5379,7 @@ dependencies = [
  "ob-private",
  "ob-proc",
  "serde_json",
+ "toml 1.2.3+spec-1.1.0",
 ]
 
 [[package]]
@@ -5986,6 +5991,8 @@ dependencies = [
  "ob-gitrun",
  "ob-proc",
  "ob-proto",
+ "ob-provider",
+ "ob-provider-git-hooks",
  "ob-pty",
  "ob-spawn",
  "ob-state",
@@ -6025,6 +6032,7 @@ dependencies = [
  "ob-meter",
  "ob-proc",
  "ob-proto",
+ "ob-provider",
  "ob-pty",
  "ob-section",
  "ob-shellview",
@@ -6072,6 +6080,9 @@ dependencies = [
 name = "ob-lsp"
 version = "0.1.0-dev"
 dependencies = [
+ "ob-provider",
+ "ob-provider-rust",
+ "ob-provider-typescript",
  "ob-section",
  "ob-units",
  "pretty_assertions",
@@ -6095,6 +6106,10 @@ dependencies = [
  "ob-meter",
  "ob-proc",
  "ob-proto",
+ "ob-provider",
+ "ob-provider-nx",
+ "ob-provider-rust",
+ "ob-provider-typescript",
  "ob-spawn",
  "ob-time",
  "pretty_assertions",
@@ -6505,6 +6520,43 @@ dependencies = [
 ]
 
 [[package]]
+name = "ob-review"
+version = "0.1.0-dev"
+dependencies = [
+ "jiff 1.1.1",
+ "ob-action",
+ "ob-cli",
+ "ob-cmd",
+ "ob-config",
+ "ob-env",
+ "ob-findings",
+ "ob-fs",
+ "ob-gh",
+ "ob-glob",
+ "ob-history",
+ "ob-history-native",
+ "ob-inbox",
+ "ob-localreview",
+ "ob-proc",
+ "ob-proto",
+ "ob-provider",
+ "ob-provider-typescript",
+ "ob-shellview",
+ "ob-spawn",
+ "ob-stacks",
+ "ob-termtext",
+ "ob-time",
+ "ob-turn",
+ "pretty_assertions",
+ "regex",
+ "regress",
+ "rstest",
+ "serde",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "ob-sandbox"
 version = "0.1.0-dev"
 dependencies = [
@@ -6829,18 +6881,19 @@ dependencies = [
  "ob-fs",
  "ob-gh",
  "ob-git",
- "ob-glob",
- "ob-history",
  "ob-history-native",
  "ob-ids",
  "ob-inbox",
- "ob-localreview",
  "ob-meter",
  "ob-private",
  "ob-prlist",
  "ob-proc",
  "ob-proto",
+ "ob-provider",
+ "ob-provider-git-hooks",
  "ob-provider-github-actions-run",
+ "ob-provider-typescript",
+ "ob-review",
  "ob-section",
  "ob-shellview",
  "ob-spawn",
@@ -6941,6 +6994,8 @@ dependencies = [
  "ob-private",
  "ob-proc",
  "ob-proto",
+ "ob-provider",
+ "ob-provider-git-hooks",
  "ob-shellview",
  "ob-time",
  "ob-turn",
@@ -7083,6 +7138,10 @@ dependencies = [
  "ob-ids",
  "ob-machine",
  "ob-proc",
+ "ob-provider",
+ "ob-provider-nx",
+ "ob-provider-rust",
+ "ob-provider-typescript",
  "ob-work",
  "pretty_assertions",
  "serde_json",

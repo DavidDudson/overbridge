@@ -105,6 +105,7 @@ ob-sweep = 6
 ob-work = 6
 ob-workitem = 5
 ob-worktree = 3
+ob-review = 5
 ob-frame = 1                        # the attach-stream codec; ob-terminal reads it
 ob-terminal = 3
 ob-terminal-gpui = 4
@@ -151,9 +152,9 @@ github = 1481
 jira = 563
 copilot = 163
 coderabbit = 285
-typescript = 168
-nx = 636
-cargo = 527
+typescript = 165
+nx = 629
+cargo = 524
 
 # Functional-core crates. They get the strict rules (bare-primitive, fallible-new, conversion-fn,
 # mut-self, dyn-in-core) and must carry the clippy.core.toml copy as their clippy.toml.

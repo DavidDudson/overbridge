@@ -56,17 +56,9 @@ impl Row {
 
 /// The default branch of `repo`: its `repos.toml` entry, else the bare clone's HEAD. None when the repo is not registered or has none.
 pub(crate) fn default_branch(env: &Env, git: &dyn AheadGit, repo: &str) -> Option<String> {
-    let text = std::fs::read_to_string(env.root.join("repos.toml")).ok()?;
-    let data: toml::Table = toml::from_str(&text).ok()?;
-    let spec = data.get("repos")?.as_table()?.get(repo)?.as_table()?;
-
-    if let Some(toml::Value::String(branch)) = spec.get("default_branch") {
-        return Some(branch.clone()).filter(|branch| !branch.is_empty());
-    }
-    let bare = env.root.join(".bare").join(format!("{repo}.git"));
-
-    git.out(&bare, &["symbolic-ref", "--short", "HEAD"])
-        .filter(|branch| !branch.is_empty())
+    ob_cmd::default_branch(env, repo, |bare| {
+        git.out(bare, &["symbolic-ref", "--short", "HEAD"])
+    })
 }
 
 fn count(git: &dyn AheadGit, wt: &Path, range: &str) -> Option<u64> {

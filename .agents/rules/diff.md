@@ -9,7 +9,7 @@ paths:
   - "crates/ob-git/**"
   - "crates/obd/src/diff_items.rs"
   - "crates/ob-work/src/viewer/**"
-  - "crates/ob-work/src/local_review/**"
+  - "crates/ob-review/src/local_review.rs"
   - "crates/ob-localreview/**"
 ---
 

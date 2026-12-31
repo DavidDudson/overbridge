@@ -45,7 +45,7 @@ fn shown(world: &World, name: Option<&str>, cwd: &str, args: &[&str]) -> Res<Str
     let exit = run(
         &env,
         &words,
-        CI.runs,
+        (ob_provider::Registry::new(&[]), CI.runs),
         &mut Io {
             now_ms,
             out: &mut out,

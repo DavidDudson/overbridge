@@ -81,7 +81,7 @@ fn printed(env: &Env, server: &Canned, args: &[&str]) -> Res<(Exit, String, Stri
         env,
         &words,
         server,
-        CI.runs,
+        (ob_provider::Registry::new(&[]), CI.runs),
         &mut Io {
             now_ms: 0,
             out: &mut out,

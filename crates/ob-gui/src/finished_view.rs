@@ -18,7 +18,7 @@ use ob_gui_api::metrics::{size, space, text};
 use ob_gui_api::{StepResult, Theme, Token};
 use ob_gui_views::{
     FinishedPane, LinkTarget, child_of_row, cost_rows, day_group, found_elsewhere, header_lines,
-    link_target, row_age, step_state,
+    link_target, row_age, step_state, total_rows,
 };
 use ob_proto::gui::{FinishedCheck, FinishedLink, FinishedRow, FinishedStep, FinishedSummary};
 
@@ -303,7 +303,10 @@ fn step(ws: &str, step: &FinishedStep, theme: &Theme) -> Div {
 }
 
 fn cost(summary: &FinishedSummary, theme: &Theme) -> Div {
-    let rows = cost_rows(&summary.facts).map(|(name, value)| {
+    let figures = cost_rows(&summary.facts)
+        .into_iter()
+        .chain(total_rows(summary));
+    let rows = figures.map(|(name, value)| {
         div()
             .flex()
             .gap(px(f32::from(space::S8)))

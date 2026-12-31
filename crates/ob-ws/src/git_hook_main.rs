@@ -6,6 +6,7 @@ use std::time::Duration;
 
 use ob_config::{load_config_file, load_root_layers, load_root_raw};
 use ob_git::{GitCall, GitRunError};
+use ob_provider::Registry;
 
 use crate::git_env::Env;
 use crate::git_hook::{GitHookHost, GitHookSite, run_git_hook};
@@ -141,7 +142,12 @@ fn repo_of(root: &Path, dir: &Path) -> Option<String> {
 
 /// Returns the exit code git sees. `root` is the workspaces root, `own` the command that runs overbridge.
 #[must_use]
-pub fn git_hook_main(args: &[String], root: std::path::PathBuf, own: Vec<String>) -> i32 {
+pub fn git_hook_main(
+    args: &[String],
+    root: std::path::PathBuf,
+    own: Vec<String>,
+    providers: Registry,
+) -> i32 {
     let in_workspace = std::env::var("OVERBRIDGE_NAME").is_ok_and(|name| !name.is_empty());
     let screened =
         in_workspace && args.get(2).is_some_and(|hook| hook == "pre-push") && ob_proc::next_major();
@@ -150,6 +156,7 @@ pub fn git_hook_main(args: &[String], root: std::path::PathBuf, own: Vec<String>
         cwd: std::env::current_dir().unwrap_or_default(),
         in_workspace,
         own,
+        providers,
         // an unreadable stdin screens as no refs, which git never sends for a push that moves something
         pushed: screened.then(|| std::io::read_to_string(std::io::stdin()).unwrap_or_default()),
     };
