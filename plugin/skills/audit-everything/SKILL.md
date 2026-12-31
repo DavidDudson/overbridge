@@ -35,13 +35,14 @@ Each row is one audit. Paths are relative to this file's folder.
 
 These skills cannot be invoked by name from here: read each file and follow it.
 
-Start one subagent per audit, except `arch`, all in one message. Then run `arch` in this session, where its queued checks report back.
+Start one subagent per audit, except `arch`, all in one message. Then run `arch` in this session, where its queued checks report back. The rules below bind `arch` too: stop after its Step 3, ask nothing and keep its findings as rows.
 
 Give each subagent the absolute paths of its files (or the Security review section as written), the repo and any focus, and these rules:
 
 - Read-only: create, edit, file and rerun nothing on GitHub or in the repo. Scratch files are fine.
 - Stop at the audit's report: ask no questions and run no filing or fix step. Where it would ask which mode or option, take its default.
 - Return the findings as rows of: finding, evidence with links, impact (high, medium, low), cost (high, medium, low), suggested change. Add what was not checked and why.
+- `vulns` also returns its proposed items as Phase 4 lists them: packages with versions and route, alert links and breaking-change flags.
 - When the audit cannot run or finish, say `failed` and why. Never fill the gap with guesses.
 
 Do not rerun a failed audit more than once.
@@ -76,7 +77,8 @@ Publish it as a page when the session can, keeping it private, and link it. A se
 
 Only for the approved rows:
 
-- Dependency rows: `audit-vulns` Phase 5.
-- Any other row: file it as `audit-arch` Step 4 does. In a public repo, ask before filing a security finding, and offer a private advisory instead.
+- Dependency rows: `audit-vulns` Phase 5, from the items it returned. First call `mcp__overbridge__skill_begin {"skill": "audit-vulns", "phase": "create-item,prose"}` and follow the `ext` text it returns.
+- Unfixed security findings in a public repo: no issue or PR. Offer a private security advisory.
+- Any other row: file it as `audit-arch` Step 4 does.
 
 With nothing approved, or nothing left to run here, finish as `audit-vulns`' Rules say for an audit that ships no PR.
