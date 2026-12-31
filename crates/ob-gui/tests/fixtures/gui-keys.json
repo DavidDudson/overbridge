@@ -291,6 +291,7 @@
     "rows": [
       ["j down", "Move down"],
       ["k up", "Move up"],
+      ["d", "Open the whole diff"],
       ["q", "Close"]
     ]
   },

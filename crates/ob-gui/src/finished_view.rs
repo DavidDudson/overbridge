@@ -14,8 +14,8 @@ use gpui_component::{Icon, Sizable as _};
 use jiff::Timestamp;
 use jiff::tz::TimeZone;
 use ob_gui_api::control_ids::{
-    FINISHED_FOLD, FINISHED_FOLD_ALL, FINISHED_LINK, FINISHED_RESTART, FINISHED_SELECT,
-    FINISHED_TURN, FINISHED_TURN_READ,
+    FINISHED_DIFF_OPEN, FINISHED_FOLD, FINISHED_FOLD_ALL, FINISHED_LINK, FINISHED_RESTART,
+    FINISHED_SELECT, FINISHED_TURN, FINISHED_TURN_READ,
 };
 use ob_gui_api::metrics::{size, space, text};
 use ob_gui_api::{StepResult, Theme, Token};
@@ -37,6 +37,7 @@ use crate::controls::clickable::Clickable as _;
 use crate::controls::icon_button::IconButton;
 use crate::controls::paint;
 use crate::controls::text_field::TextField;
+use crate::finished_files::{Listed, file_count};
 use crate::finished_release::{self, OnRepo};
 use crate::fonts::Typeset as _;
 use crate::lucide::Lucide;
@@ -56,6 +57,8 @@ pub(crate) type OnRestart = Rc<dyn Fn(&str, u64, &mut Window, &mut App)>;
 
 pub(crate) type OnTurn = Rc<dyn Fn(TurnAct, &mut Window, &mut App)>;
 
+pub(crate) type OnWhole = Rc<dyn Fn(&mut Window, &mut App)>;
+
 /// What the screen's presses do.
 pub(crate) struct Handlers {
     pub(crate) select: OnSelect,
@@ -64,7 +67,12 @@ pub(crate) struct Handlers {
     /// Opens the named repo's page.
     pub(crate) repo: OnRepo,
     pub(crate) turn: OnTurn,
+    /// Opens the whole diff.
+    pub(crate) whole: OnWhole,
 }
+
+/// The rows a layer of the Diff section lists before it only counts the rest.
+const FILES_SHOWN: usize = 200;
 
 fn ink(token: Token, value: impl Into<String>, theme: &Theme) -> Div {
     div()
@@ -414,7 +422,11 @@ fn restart_line(summary: &FinishedSummary, theme: &Theme, on_restart: &OnRestart
 }
 
 /// The title line: ticket, title, priority, how it ended and by whom, its size and the way to its page.
-fn title_line(summary: &FinishedSummary, theme: &Theme) -> Div {
+fn title_line(summary: &FinishedSummary, theme: &Theme, on_whole: &OnWhole) -> Div {
+    let whole = Rc::clone(on_whole);
+    let size = Button::new("finished-size", shipped_size(&summary.facts), theme)
+        .variant(Variant::Ghost)
+        .on_press(FINISHED_DIFF_OPEN, move |_, window, cx| whole(window, cx));
     let facts = &summary.facts;
     let title = summary.title.clone().unwrap_or_else(|| summary.ws.clone());
     let ended = [outcome_by(facts), Some(when(summary.at))]
@@ -462,7 +474,7 @@ fn title_line(summary: &FinishedSummary, theme: &Theme) -> Div {
         }))
         .child(ink(outcome_token(facts), outcome_word(summary), theme))
         .child(ink(Token::InkMuted, ended, theme).flex_1())
-        .child(ink(Token::InkMuted, shipped_size(facts), theme))
+        .child(size)
         .children(page)
 }
 
@@ -587,16 +599,85 @@ fn opened(open: OpenTurn<'_>, theme: &Theme, on_turn: &OnTurn) -> Div {
     body.child(div().flex().child(read))
 }
 
+/// What stands where the diff goes until there is one; why it failed is behind the error icon.
+pub(crate) fn waiting_for_diff(pane: &FinishedPane) -> &'static str {
+    if pane.diff_failed() {
+        "The diff could not be read"
+    } else {
+        "Reading the diff\u{2026}"
+    }
+}
+
+/// The files of each layer, with the way to the whole diff.
+fn diff_body(body: Div, with: &Folding<'_>) -> Div {
+    let (listed, theme, on_whole) = (with.listed, with.theme, &with.on.whole);
+    let waiting = waiting_for_diff(with.pane);
+    let Some(listed) = listed else {
+        return body.child(ink(Token::InkMuted, waiting, theme));
+    };
+    let whole = Rc::clone(on_whole);
+    let open = Button::new("finished-diff-open", "Open the whole diff", theme)
+        .on_press(FINISHED_DIFF_OPEN, move |_, window, cx| whole(window, cx));
+    let layers = listed.layers.iter().map(|layer| {
+        let rows = layer.files.iter().take(FILES_SHOWN).map(|file| {
+            div()
+                .flex()
+                .gap(px(f32::from(space::S8)))
+                .child(
+                    ink(Token::Ink, file.path.clone(), theme)
+                        .flex_1()
+                        .min_w_0()
+                        .truncate(),
+                )
+                .child(ink(
+                    Token::InkMuted,
+                    format!("+{} \u{2212}{}", file.added, file.removed),
+                    theme,
+                ))
+        });
+        let more = layer.files.len().saturating_sub(FILES_SHOWN);
+
+        div()
+            .flex()
+            .flex_col()
+            .child(ink(Token::InkMuted, layer.label.clone(), theme))
+            .children(
+                layer
+                    .error
+                    .clone()
+                    .map(|error| ink(Token::Ink, error, theme)),
+            )
+            .children(rows)
+            .children((more > 0).then(|| ink(Token::InkMuted, format!("{more} more"), theme)))
+    });
+
+    body.children(listed.note.clone().map(|note| ink(Token::Ink, note, theme)))
+        .children(layers)
+        .child(div().flex().child(open))
+}
+
+/// What the folding sections are drawn with.
+struct Folding<'a> {
+    pane: &'a FinishedPane,
+    listed: Option<&'a Listed>,
+    theme: &'a Theme,
+    on: &'a Handlers,
+}
+
 /// A folding section: its header with a one line digest, and its body while open.
-fn fold(
-    section: FinishedSection,
-    pane: &FinishedPane,
-    summary: &FinishedSummary,
-    theme: &Theme,
-    on: &Handlers,
-) -> Div {
-    let open = pane.is_open(section);
-    let on_fold = Rc::clone(&on.fold);
+fn fold(section: FinishedSection, summary: &FinishedSummary, with: &Folding<'_>) -> Div {
+    let theme = with.theme;
+    let open = with.pane.is_open(section);
+    let on_fold = Rc::clone(&with.on.fold);
+    let files = with
+        .listed
+        .filter(|_| section == FinishedSection::Diff)
+        .and_then(|listed| file_count(&listed.layers))
+        .map(|count| match count {
+            1 => ", 1 file".to_owned(),
+            many => format!(", {many} files"),
+        });
+    let digest = section.digest(summary, with.pane.turns()) + files.as_deref().unwrap_or_default();
     let chevron = if open {
         Lucide::ChevronDown
     } else {
@@ -614,14 +695,10 @@ fn fold(
         )
         .child(ink(Token::InkBright, section.title(), theme).typeset(text::LABEL_STRONG))
         .child(
-            ink(
-                Token::InkMuted,
-                section.digest(summary, pane.turns()),
-                theme,
-            )
-            .flex_1()
-            .min_w_0()
-            .truncate(),
+            ink(Token::InkMuted, digest, theme)
+                .flex_1()
+                .min_w_0()
+                .truncate(),
         )
         .id(section.title())
         .clickable(theme)
@@ -636,20 +713,16 @@ fn fold(
         .border_color(paint(theme, Some(Token::Line)))
         .child(head)
         .children(open.then(|| {
-            section_body(section, pane.turns(), summary, theme, &on.turn)
+            section_body(section, summary, with)
                 .pl(px(f32::from(space::S16)))
                 .pb(px(f32::from(space::S8)))
         }))
 }
 
-fn section_body(
-    section: FinishedSection,
-    log: &TurnLog,
-    summary: &FinishedSummary,
-    theme: &Theme,
-    on_turn: &OnTurn,
-) -> Div {
+fn section_body(section: FinishedSection, summary: &FinishedSummary, with: &Folding<'_>) -> Div {
+    let (log, on_turn) = (with.pane.turns(), &with.on.turn);
     let body = div().flex().flex_col().gap(px(f32::from(space::S4)));
+    let theme = with.theme;
 
     match section {
         FinishedSection::Decisions => {
@@ -672,6 +745,7 @@ fn section_body(
                 .enumerate()
                 .map(|(at, one)| left_row(at, one, theme)),
         ),
+        FinishedSection::Diff => diff_body(body, with),
         FinishedSection::Cost => body.children(
             cost_rows(&summary.facts)
                 .into_iter()
@@ -712,10 +786,10 @@ fn section_body(
     }
 }
 
-fn summary(pane: &FinishedPane, summary: &FinishedSummary, theme: &Theme, on: &Handlers) -> Div {
-    let on_fold = &on.fold;
-    let all = Rc::clone(on_fold);
-    let label = if pane.all_open() {
+fn summary(summary: &FinishedSummary, with: &Folding<'_>) -> Div {
+    let theme = with.theme;
+    let all = Rc::clone(&with.on.fold);
+    let label = if with.pane.all_open() {
         "Collapse all"
     } else {
         "Expand all"
@@ -731,14 +805,14 @@ fn summary(pane: &FinishedPane, summary: &FinishedSummary, theme: &Theme, on: &H
         .flex_col()
         .gap(px(f32::from(space::S12)))
         .max_w(px(f32::from(size::READING)))
-        .child(title_line(summary, theme))
-        .children(restart_line(summary, theme, &on.restart))
+        .child(title_line(summary, theme, &with.on.whole))
+        .children(restart_line(summary, theme, &with.on.restart))
         .child(card(summary, theme))
         .children(
             summary
                 .release
                 .as_ref()
-                .map(|release| finished_release::block(release, theme, &on.repo)),
+                .map(|release| finished_release::block(release, theme, &with.on.repo)),
         )
         .child(div().flex().child(toggle_all))
         .child(
@@ -746,7 +820,7 @@ fn summary(pane: &FinishedPane, summary: &FinishedSummary, theme: &Theme, on: &H
                 FinishedSection::ALL
                     .into_iter()
                     .filter(|section| section.shown(summary))
-                    .map(|section| fold(section, pane, summary, theme, on)),
+                    .map(|section| fold(section, summary, with)),
             ),
         )
 }
@@ -773,8 +847,14 @@ fn header(found: Header<'_>, theme: &Theme) -> Div {
         .child(div().flex_1().min_w_0().child(field))
 }
 
+/// What the screen shows: the pane, and the picked one's changed files once read.
+pub(crate) struct Shown<'a> {
+    pub(crate) pane: &'a FinishedPane,
+    pub(crate) listed: Option<&'a Listed>,
+}
+
 pub(crate) fn screen(
-    pane: &FinishedPane,
+    Shown { pane, listed }: Shown<'_>,
     head: Header<'_>,
     scroll: &ScrollHandle,
     theme: &Theme,
@@ -809,9 +889,15 @@ pub(crate) fn screen(
         (selected.is_some() && pane.errors().next().is_none())
             .then(|| said("Reading this workspace\u{2026}", theme))
     };
+    let with = Folding {
+        pane,
+        listed,
+        theme,
+        on,
+    };
     let shown = pane
         .summary()
-        .map_or_else(reading, |found| Some(summary(pane, found, theme, on)));
+        .map_or_else(reading, |found| Some(summary(found, &with)));
 
     div()
         .size_full()
