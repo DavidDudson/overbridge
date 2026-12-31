@@ -62,6 +62,9 @@ pub struct Restart {
     pub topic: Option<String>,
     /// A review, admin or orchestration workspace: only its kind is recorded.
     pub never: bool,
+    /// It was started with `--local-dir`.
+    #[serde(default)]
+    pub local_dir: bool,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]

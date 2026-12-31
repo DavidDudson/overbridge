@@ -44,12 +44,14 @@ fn next_branch(branch: &str, taken: impl Fn(&str) -> bool) -> String {
         .unwrap_or_else(|| branch.to_owned())
 }
 
-fn has_ref(tree: &Path, name: &str) -> bool {
-    ["refs/heads", "refs/remotes/origin"].iter().any(|space| {
-        let full = format!("{space}/{name}");
+fn resolves(tree: &Path, full: &str) -> bool {
+    ob_git::git_text(tree, &["rev-parse", "-q", "--verify", full], GIT_LIMIT).is_some()
+}
 
-        ob_git::git_text(tree, &["rev-parse", "-q", "--verify", &full], GIT_LIMIT).is_some()
-    })
+fn has_ref(tree: &Path, name: &str) -> bool {
+    ["refs/heads", "refs/remotes/origin"]
+        .iter()
+        .any(|space| resolves(tree, &format!("{space}/{name}")))
 }
 
 /// The record with every pull request that merged since the removal marked so.
@@ -100,7 +102,10 @@ fn restore(ctx: &mut Ctx<'_>, ws: &str, record: &Outcome, claim: &EndClaim) -> R
     let base = claim
         .base
         .as_deref()
-        .map(|base| format!("origin/{}", base.strip_prefix("origin/").unwrap_or(base)));
+        .map(|base| base.strip_prefix("origin/").unwrap_or(base))
+        // a base deleted since leaves the default branch
+        .filter(|base| resolves(&tree, &format!("refs/remotes/origin/{base}")))
+        .map(|base| format!("origin/{base}"));
     let options = Options {
         base: base.as_deref(),
         ..plain
@@ -142,6 +147,10 @@ fn refill(ctx: &mut Ctx<'_>, ws: &str, record: &Outcome, held: &Restart) -> Resu
             if let (Some(repo), Some(pr)) = (repo, claim.pr) {
                 repo.insert("pr".to_owned(), Value::from(pr));
             }
+        }
+
+        if held.local_dir {
+            entry.insert("localDir".to_owned(), Value::Bool(true));
         }
 
         if let Some(launch) = &held.launch {

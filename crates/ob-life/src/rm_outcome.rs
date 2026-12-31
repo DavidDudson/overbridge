@@ -85,6 +85,7 @@ fn restartable(ws: &str, record: &Record) -> Restart {
         launch: record.get("launch").cloned(),
         topic: text(record.get("topic")),
         never: false,
+        local_dir: record.contains_key("localDir"),
     }
 }
 

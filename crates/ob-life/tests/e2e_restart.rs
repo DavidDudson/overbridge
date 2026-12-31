@@ -12,7 +12,9 @@ use serde_json::{Map, Value, json};
 
 fn run(obd: &FakeObd, world: &World, words: &[&str], extra: &[(&str, &str)]) -> Res<Ran> {
     let home = world.root.join("home").to_string_lossy().into_owned();
+    let path = stub_path(world);
     let mut env = vec![
+        ("PATH", path.as_str()),
         ("HOME", home.as_str()),
         ("OVERBRIDGE_HOOK_BIN", "/opt/ob-hook"),
     ];
@@ -55,6 +57,7 @@ fn object<'a>(value: &'a mut Value, at: &str) -> Res<&'a mut Map<String, Value>>
 
 /// `w1` removed, with its conversation still held; returns when it ended.
 fn finished(obd: &FakeObd, world: &World) -> Res<String> {
+    gh_says(world, "OPEN")?;
     let removed = run(obd, world, &["rm", "w1"], &[])?;
     assert_eq!(removed.code, 0, "{}", removed.err);
     let ran_in = world.root.join("w1/app");
@@ -190,14 +193,7 @@ fn a_pull_request_merged_since_the_removal_is_left_behind_and_a_claim_keeps_its_
     let at = finished(&obd, &world)?;
     reclaim(&world, "pr", json!(3))?;
     gh_says(&world, "MERGED")?;
-    let path = stub_path(&world);
-
-    let ran = run(
-        &obd,
-        &world,
-        &["restart", "w1", "--at", &at],
-        &[("PATH", &path)],
-    )?;
+    let ran = run(&obd, &world, &["restart", "w1", "--at", &at], &[])?;
 
     assert_eq!(ran.code, 0, "{}", ran.err);
     assert_eq!(branch_of(&world)?, "feat/x-2");
@@ -235,14 +231,7 @@ fn a_branch_that_is_gone_is_not_cut_empty_for_its_pull_request() -> Res<()> {
     reclaim(&world, "branch", json!("pr-12"))?;
     reclaim(&world, "pr", json!(12))?;
     gh_says(&world, "OPEN")?;
-    let path = stub_path(&world);
-
-    let ran = run(
-        &obd,
-        &world,
-        &["restart", "w1", "--at", &at],
-        &[("PATH", &path)],
-    )?;
+    let ran = run(&obd, &world, &["restart", "w1", "--at", &at], &[])?;
 
     assert_eq!(ran.code, 1);
     assert!(
@@ -279,6 +268,30 @@ fn a_restart_that_cannot_run_creates_nothing(
     assert_eq!(ran.code, 1);
     assert!(ran.err.contains(said), "{}", ran.err);
     assert!(!world.root.join("w1").exists());
+
+    Ok(())
+}
+
+#[test]
+fn a_base_deleted_since_is_dropped_and_the_local_dir_permission_returns() -> Res<()> {
+    let obd = server()?;
+    let world = world("rmrestartgonebase")?;
+    let mut state = read(&world, "state.json")?;
+    object(&mut state, "/workspaces/w1")?.insert("localDir".to_owned(), json!(true));
+    write(&world, "state.json", &state)?;
+    let at = finished(&obd, &world)?;
+    reclaim(&world, "pr", json!(3))?;
+    reclaim(&world, "base", json!("gone"))?;
+    gh_says(&world, "MERGED")?;
+
+    let ran = run(&obd, &world, &["restart", "w1", "--at", &at], &[])?;
+
+    assert_eq!(ran.code, 0, "{}", ran.err);
+    assert_eq!(branch_of(&world)?, "feat/x-2");
+    assert_eq!(
+        read(&world, "state.json")?.pointer("/workspaces/w1/localDir"),
+        Some(&json!(true))
+    );
 
     Ok(())
 }
