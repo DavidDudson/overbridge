@@ -25,7 +25,7 @@ use crate::new::valid_name;
 use crate::start_agent::{ItemRef, agent_for, new_agent};
 use crate::start_branch::Unique;
 use crate::start_branch::{Probe, workspace_of};
-use crate::state::{read_state_value, record_in};
+use crate::state::read_state_value;
 
 /// Suffix of the workspace name derived from the bottom item.
 const STACK_SUFFIX: &str = "-stack";
@@ -157,8 +157,9 @@ fn holder_of(
         .filter(|holder| chosen.is_none_or(|asked| holder == asked))
         // one still being built has no claim yet: opening it by name says what of the flags it ignores
         .filter(|holder| {
-            record_in(state, holder)
-                .and_then(|record| record.get("repos")?.get(wanted.repo)?.get("branch"))
+            state
+                .get("workspaces")
+                .and_then(|all| all.get(holder)?.get("repos")?.get(wanted.repo)?.get("branch"))
                 .is_some()
         })
         .or_else(|| {
@@ -168,8 +169,9 @@ fn holder_of(
             .filter(|holder| chosen.map_or_else(|| holder.starts_with(name), |asked| holder == asked))
             // a workspace made for another stack is not this one's, though it holds the bottom item
             .filter(|holder| {
-                record_in(state, holder)
-                    .and_then(|record| record.get("topic")?.as_str())
+                state
+                    .get("workspaces")
+                    .and_then(|all| all.get(holder)?.get("topic")?.as_str())
                     .is_none_or(|topic| topic == wanted.topic)
             })
         })

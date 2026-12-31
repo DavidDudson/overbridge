@@ -6,14 +6,16 @@ use serde_json::{Map, Value};
 
 use crate::Io;
 use crate::failure::Failure;
-use crate::state::{record_in, update_state};
+use crate::state::update_state;
 
 const USAGE: &str = "usage: overbridge review approve <workspace> <since>";
 const USER_ONLY: &str = "approving a review is the user's: run this from a terminal outside Claude";
 
 /// Approve `ws`'s mark at `since`. An icebox is listed by freeze time, so an earlier mark is approved by its own time, which a thaw keeps.
 fn approve_in(state: &mut Value, ws: &str, since: &str) {
-    let approved = record_in(state, ws)
+    let approved = state
+        .get("workspaces")
+        .and_then(|all| all.get(ws))
         .and_then(|record| record.get("localReview"))
         .and_then(|mark| mark.get("at"))
         .and_then(Value::as_str)
