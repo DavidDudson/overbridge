@@ -29,6 +29,8 @@ pub enum Origin {
     Env,
     /// The open repo does not override it.
     Global,
+    /// The open repo does not override it, and its owner sets it in `config.yml`.
+    Owner,
 }
 
 impl Origin {
@@ -97,6 +99,8 @@ pub struct ScopeChoice {
     pub changes: usize,
     pub open: bool,
 }
+
+const COMMENT_MODE: &str = "comments.mode";
 
 /// What an edit writes. A repo's key is spelled without `defaults.`, as `repos.<name>` takes it.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
@@ -608,7 +612,27 @@ impl SettingsPane {
             .map_or(Value::Null, |entry| self.value(None, &entry.key))
     }
 
-    /// What a repo takes for a key it does not set: its owner's button layout, else what every repo takes.
+    /// What the repo's owner sets for `key`: only `comments.mode` is layered here.
+    fn owner_value(&self, repo: &str, key: &str) -> Option<Value> {
+        let key = spelled(Some(repo), key).key;
+        let model = self.read.model()?;
+        let slug = model
+            .registered
+            .iter()
+            .find(|listed| listed.name == repo)?
+            .slug
+            .as_deref()?;
+        let (owner, _) = slug.split_once('/')?;
+
+        (key == COMMENT_MODE).then_some(())?;
+        model.settings.iter().find_map(|setting| {
+            let (name, rest) = setting.key.strip_prefix("owners.")?.split_once('.')?;
+
+            (rest == key && name.eq_ignore_ascii_case(owner)).then(|| parsed(setting))
+        })
+    }
+
+    /// What a repo takes for a key it does not set: what its owner sets, else what every repo takes.
     fn beneath(&self, repo: &str, key: &str) -> Value {
         let owners = self
             .read
@@ -622,7 +646,13 @@ impl SettingsPane {
             })
             .and_then(|list| list.owner_layout.as_ref());
 
-        owners.map_or_else(|| self.inherited(key), |places| json!(places))
+        owners.map_or_else(
+            || {
+                self.owner_value(repo, key)
+                    .unwrap_or_else(|| self.inherited(key))
+            },
+            |places| json!(places),
+        )
     }
 
     /// What a key comes to in a scope, without that scope's own edit.
@@ -648,6 +678,7 @@ impl SettingsPane {
     fn origin(&self, target: &Target) -> Origin {
         match (self.held(target), target.repo.as_deref()) {
             (Some(entry), _) => Origin::of(entry),
+            (None, Some(repo)) if self.owner_value(repo, &target.key).is_some() => Origin::Owner,
             (None, Some(_)) => Origin::Global,
             (None, None) => Origin::Default,
         }
@@ -728,7 +759,22 @@ impl SettingsPane {
         })
     }
 
+    /// The owners whose repos take their own comment mode over every repo's.
+    fn owner_modes(&self) -> Option<String> {
+        let said: Vec<_> = self
+            .set_by(COMMENT_MODE)
+            .into_iter()
+            .filter(|(name, _)| name.ends_with(OWNER))
+            .map(|(name, value)| format!("{name} sets {}", text_of(&value)))
+            .collect();
+
+        (!said.is_empty()).then(|| format!("In config.yml, {}.", said.join(", ")))
+    }
+
     fn note_of(&self, setting: &Setting) -> Option<String> {
+        if spelled(Some(""), setting.key).key == COMMENT_MODE && self.scope.is_none() {
+            return self.owner_modes();
+        }
         let Control::Number { unit, .. } = setting.control else {
             return None;
         };
@@ -1795,6 +1841,31 @@ mod tests {
         assert_eq!(
             (row, pane.unsaved()),
             (Some((Origin::Config(3), json!(12), false)), 0)
+        );
+    }
+
+    #[test]
+    fn a_repo_takes_its_owners_comment_mode() {
+        const MODE: &str = "defaults.comments.mode";
+        let mut pane = SettingsPane::default();
+        let body = json!({"file": "/r/config.yml", "repos": [], "settings": [
+            row(MODE, "\"all\"", "default", None),
+            row("owners.Acme.comments.mode", "\"none\"", "config", Some(2)),
+        ], "registered": [{"name": "app", "github": "found", "slug": "acme/app", "movedTo": null,
+            "shell": "", "ownShell": false, "workspaces": []}]});
+        pane.refresh(&Body(body));
+        pane.show("comments");
+        pane.show_scope(Some("app"));
+
+        let shown = row_of(&pane, MODE).map(|row| (row.value, row.origin));
+        pane.set(MODE, json!("all"));
+
+        assert_eq!(
+            (shown, sent_changes(&mut pane)),
+            (
+                Some((json!("none"), Origin::Owner)),
+                Some(json!([{"key": "comments.mode", "repo": "app", "value": "all"}]))
+            )
         );
     }
 
