@@ -1,7 +1,7 @@
 //! Shares from cumulative engine time, for the drivers that count it per client: amdgpu's `fdinfo` and Apple's
 //! `IORegistry`. A share is what a client's counter gained between two readings.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::Path;
 use std::time::Duration;
@@ -17,14 +17,21 @@ pub(super) struct Client {
 pub(super) type Reading = BTreeMap<Client, (u32, u64)>;
 
 /// Each process's share between two readings `window` apart: on each card its busiest engine, summed over the cards.
-/// A client only the second reading holds counts as idle.
+/// A client only the second reading holds counts as idle. amdgpu names an engine only once it has run, so a known
+/// client's new engine counts from zero; its empty-named entry says it was known.
 pub(super) fn shares(before: &Reading, after: &Reading, window: Duration) -> BTreeMap<u32, f64> {
     let engines = after
         .iter()
         .fold(BTreeMap::new(), |mut engines, (client, &(pid, total))| {
-            let gained = before
+            let known = Client {
+                engine: String::new(),
+                ..client.clone()
+            };
+            let earlier = before
                 .get(client)
-                .map_or(0, |&(_, earlier)| total.saturating_sub(earlier));
+                .map(|&(_, earlier)| earlier)
+                .or_else(|| before.contains_key(&known).then_some(0));
+            let gained = earlier.map_or(0, |earlier| total.saturating_sub(earlier));
             let percent = Duration::from_nanos(gained).as_secs_f64() / window.as_secs_f64() * 100.0;
             *engines
                 .entry((pid, client.card.as_str(), client.engine.as_str()))
@@ -49,33 +56,47 @@ pub(super) fn shares(before: &Reading, after: &Reading, window: Duration) -> BTr
 }
 
 /// Every amdgpu client of the processes under `proc` that may be read: this user's, without root. A client that two
-/// processes hold counts for the higher pid, the one it was handed to.
+/// processes hold counts for the higher pid, the one it was handed to, unless its parent holds it too: a forked
+/// child only inherited it.
 pub(super) fn fdinfo(proc: &Path) -> Reading {
     let mut pids: Vec<u32> = entries(proc).collect();
     pids.sort_unstable();
 
-    pids.into_iter()
-        .flat_map(|pid| {
-            let dir = proc.join(pid.to_string());
-            entries(&dir.join("fd"))
-                .filter(move |fd| {
-                    fs::read_link(dir.join("fd").join(fd.to_string()))
-                        .is_ok_and(|target| target.starts_with("/dev/dri"))
-                })
-                .filter_map(move |fd| {
-                    let file = proc
-                        .join(pid.to_string())
-                        .join("fdinfo")
-                        .join(fd.to_string());
-                    fs::read_to_string(file).ok()
-                })
-                .flat_map(move |text| {
-                    amdgpu_engines(&text)
-                        .into_iter()
-                        .map(move |(client, ns)| (client, (pid, ns)))
-                })
-        })
-        .collect()
+    let held = pids.into_iter().flat_map(|pid| {
+        let dir = proc.join(pid.to_string());
+        let clients: Vec<_> = entries(&dir.join("fd"))
+            .filter(|fd| {
+                fs::read_link(dir.join("fd").join(fd.to_string()))
+                    .is_ok_and(|target| target.starts_with("/dev/dri"))
+            })
+            .filter_map(|fd| fs::read_to_string(dir.join("fdinfo").join(fd.to_string())).ok())
+            .flat_map(|text| amdgpu_engines(&text))
+            .collect();
+        let parent = (!clients.is_empty()).then(|| parent(&dir)).flatten();
+
+        clients
+            .into_iter()
+            .map(move |(client, ns)| (client, pid, parent, ns))
+    });
+    let (reading, _) = held.fold(
+        (Reading::new(), BTreeSet::new()),
+        |(mut reading, mut holders), (client, pid, parent, ns)| {
+            if !parent.is_some_and(|parent| holders.contains(&(client.clone(), parent))) {
+                reading.insert(client.clone(), (pid, ns));
+            }
+            holders.insert((client, pid));
+            (reading, holders)
+        },
+    );
+
+    reading
+}
+
+fn parent(dir: &Path) -> Option<u32> {
+    fs::read_to_string(dir.join("status"))
+        .ok()?
+        .lines()
+        .find_map(|line| line.strip_prefix("PPid:")?.trim().parse().ok())
 }
 
 /// The numbered entries of a folder; none where it may not be read.
@@ -98,19 +119,18 @@ fn amdgpu_engines(text: &str) -> Vec<(Client, u64)> {
     };
     let card = fields.get("drm-pdev").copied().unwrap_or_default();
 
-    fields
-        .iter()
-        .filter_map(|(key, value)| {
-            let engine = key.strip_prefix("drm-engine-")?;
-            let ns = value.strip_suffix(" ns")?.parse().ok()?;
-            let client = Client {
-                card: card.to_owned(),
-                engine: engine.to_owned(),
-                id,
-            };
-            Some((client, ns))
-        })
-        .collect()
+    let client = |engine: &str| Client {
+        card: card.to_owned(),
+        engine: engine.to_owned(),
+        id,
+    };
+    let engines = fields.iter().filter_map(|(key, value)| {
+        let engine = key.strip_prefix("drm-engine-")?;
+        let ns = value.strip_suffix(" ns")?.parse().ok()?;
+        Some((client(engine), ns))
+    });
+
+    std::iter::once((client(""), 0)).chain(engines).collect()
 }
 
 /// The clients in `ioreg -r -w0 -c AGXDeviceUserClient`. A node's properties come in no set order, and some macOS
@@ -179,6 +199,7 @@ mod tests {
             ("a", "gfx", 2, 7, 0),
             ("a", "dec", 1, 7, 0),
             ("b", "gfx", 3, 7, 0),
+            ("c", "", 5, 8, 0),
         ]);
         let after = reading(&[
             ("a", "gfx", 1, 7, 100_000_000),
@@ -186,11 +207,13 @@ mod tests {
             ("a", "dec", 1, 7, 250_000_000),
             ("b", "gfx", 3, 7, 50_000_000),
             ("a", "gfx", 4, 9, 900_000_000),
+            ("c", "", 5, 8, 0),
+            ("c", "compute", 5, 8, 300_000_000),
         ]);
 
         assert_eq!(
             shares(&before, &after, Duration::from_secs(1)),
-            BTreeMap::from([(7, 35.0), (9, 0.0)])
+            BTreeMap::from([(7, 35.0), (8, 30.0), (9, 0.0)])
         );
     }
 

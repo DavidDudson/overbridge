@@ -47,7 +47,8 @@ pub fn processes(drm: &Path, run: Run<'_>) -> Option<BTreeMap<u32, f64>> {
 fn read_processes(source: &Source<'_>) -> Option<BTreeMap<u32, f64>> {
     // first, so the window starts with the first reading
     let counted = counted(source);
-    let green = nvidia_processes(source.drm, source.run);
+    // a card that fails to answer would leave its processes at 0
+    let green = nvidia_processes(source.drm, source.run).ok()?;
 
     match (green, counted) {
         (Some(green), Some(counted)) => {
@@ -82,20 +83,24 @@ fn counted(source: &Source<'_>) -> Option<BTreeMap<u32, f64>> {
     Some(engines::shares(&before, &read(), window))
 }
 
-fn nvidia_processes(drm: &Path, run: Run<'_>) -> Option<BTreeMap<u32, f64>> {
+/// An awake NVIDIA card that `nvidia-smi` could not read.
+struct Unread;
+
+fn nvidia_processes(drm: &Path, run: Run<'_>) -> Result<Option<BTreeMap<u32, f64>>, Unread> {
     let (asleep, awake): (Vec<_>, Vec<_>) = cards(drm)
         .filter(|device| nvidia(device))
         .partition(|device| suspended(device));
     if awake.is_empty() {
         // asleep, so nothing uses it: the same zero the machine reads, unless another GPU goes unread
-        return (!asleep.is_empty() && asleep.len() == cards(drm).count()).then(BTreeMap::new);
+        let idle = !asleep.is_empty() && asleep.len() == cards(drm).count();
+        return Ok(idle.then(BTreeMap::new));
     }
     let id = naming(&awake, !asleep.is_empty());
     let mut args = vec!["pmon", "-c", "1", "-s", "u"];
     args.extend(id.as_deref());
-    let text = run("nvidia-smi", &args)?;
+    let text = run("nvidia-smi", &args).ok_or(Unread)?;
 
-    Some(
+    Ok(Some(
         text.lines()
             .filter(|line| !line.starts_with('#'))
             .filter_map(|line| {
@@ -109,7 +114,7 @@ fn nvidia_processes(drm: &Path, run: Run<'_>) -> Option<BTreeMap<u32, f64>> {
                 *shares.entry(pid).or_insert(0.0) += percent;
                 shares
             }),
-    )
+    ))
 }
 
 /// The device folder of each card under `drm`.
@@ -271,5 +276,21 @@ mod tests {
         assert_eq!(read_processes(&source), None);
         client(proc.path(), 0);
         assert_eq!(read_processes(&source), Some(BTreeMap::from([(7, 25.0)])));
+
+        // a forked child holds the same client
+        client(proc.path(), 0);
+        let fork = proc.path().join("8");
+        fs::create_dir_all(fork.join("fd")).unwrap();
+        fs::create_dir_all(fork.join("fdinfo")).unwrap();
+        std::os::unix::fs::symlink("/dev/dri/renderD128", fork.join("fd/3")).unwrap();
+        fs::copy(proc.path().join("7/fdinfo/3"), fork.join("fdinfo/3")).unwrap();
+        fs::write(fork.join("status"), "PPid:\t7\n").unwrap();
+        assert_eq!(read_processes(&source), Some(BTreeMap::from([(7, 25.0)])));
+
+        // an NVIDIA card beside it that does not answer
+        let green = dir.path().join("card1").join("device");
+        fs::create_dir_all(&green).unwrap();
+        fs::write(green.join("vendor"), GREEN.1).unwrap();
+        assert_eq!(read_processes(&source), None);
     }
 }
