@@ -165,7 +165,7 @@ const LINES: [Line; 7] = [
 ];
 
 /// The entry for `key` in either spelling, the one `config.yml` or the environment sets first.
-fn entry<'a>(settings: &'a ConfigSettings, key: &str) -> Option<&'a ConfigSetting> {
+pub(crate) fn entry<'a>(settings: &'a ConfigSettings, key: &str) -> Option<&'a ConfigSetting> {
     let plain = key.strip_prefix("defaults.").unwrap_or(key);
     let named = || {
         settings
@@ -190,7 +190,7 @@ fn entry<'a>(settings: &'a ConfigSettings, key: &str) -> Option<&'a ConfigSettin
         .or_else(|| named().next())
 }
 
-fn locked(setting: &ConfigSetting) -> bool {
+pub(crate) fn locked(setting: &ConfigSetting) -> bool {
     setting.line.is_some() || setting.source == ConfigSource::Env
 }
 

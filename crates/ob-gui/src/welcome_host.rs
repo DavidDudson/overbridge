@@ -7,7 +7,8 @@ use std::sync::Arc;
 
 use gpui::{AnyElement, Context, KeyDownEvent, Window};
 use ob_gui_views::{
-    ActionCall, ProfileChoice, WelcomeFlow, WelcomePage, profile_changes, profile_view,
+    ActionCall, AutomationPicks, ProfileChoice, WelcomeFlow, WelcomePage, automation_changes,
+    automation_view, profile_changes, profile_view,
 };
 use serde::Serialize;
 
@@ -30,8 +31,11 @@ pub(crate) struct State {
     due: bool,
     /// The profile picked; none takes the preselected one.
     picked: Option<ProfileChoice>,
-    /// A profile's save is in flight.
+    automation: AutomationPicks,
+    /// A page's save is in flight.
     saving: bool,
+    /// Finishing opens Settings.
+    then_settings: bool,
 }
 
 impl State {
@@ -51,7 +55,9 @@ impl State {
             file,
             due,
             picked: None,
+            automation: AutomationPicks::default(),
             saving: false,
+            then_settings: false,
         }
     }
 
@@ -59,6 +65,7 @@ impl State {
     fn shown(&mut self) {
         self.flow = WelcomeFlow::default();
         self.picked = None;
+        self.automation = AutomationPicks::default();
         self.due = false;
         let Some(file) = &self.file else {
             return;
@@ -113,7 +120,7 @@ pub(super) fn takes_enter(shell: &Shell, event: &KeyDownEvent, window: &Window) 
         && event.keystroke.key == "enter"
 }
 
-/// Skip and Finish close. Only Next and Finish from the profile page save, and only the choice shown there.
+/// Skip and Finish close. Only Next and Finish save, and only what their page shows.
 pub(super) fn act(shell: &mut Shell, asked: Act, window: &mut Window, cx: &mut Context<'_, Shell>) {
     // the save decides where the flow goes next
     if shell.welcome.saving && asked != Act::Skip {
@@ -123,21 +130,28 @@ pub(super) fn act(shell: &mut Shell, asked: Act, window: &mut Window, cx: &mut C
         Act::Skip => shell.toggle_tab(Tab::Welcome, window, cx),
         Act::Back => shell.welcome.flow = shell.welcome.flow.back(),
         Act::Pick(choice) => shell.welcome.picked = Some(choice),
-        Act::Next => match batch(shell) {
-            Some(call) => save(shell, call, window, cx),
-            None => advance(shell, window, cx),
-        },
+        Act::Set(key, choice) => {
+            shell.welcome.automation = shell.welcome.automation.with(key, choice);
+        }
+        Act::Next | Act::Settings => {
+            shell.welcome.then_settings = asked == Act::Settings;
+            match batch(shell) {
+                Some(call) => save(shell, call, window, cx),
+                None => advance(shell, window, cx),
+            }
+        }
     }
     cx.notify();
 }
 
 /// What leaving this page saves.
 fn batch(shell: &Shell) -> Option<ActionCall> {
-    if shell.welcome.flow.page() != Some(WelcomePage::Profile) {
-        return None;
-    }
     let settings = shell.tabs.settings_shown().model()?;
-    let changes = profile_changes(settings, shell.welcome.picked)?;
+    let changes = match shell.welcome.flow.page()? {
+        WelcomePage::Features => None,
+        WelcomePage::Profile => profile_changes(settings, shell.welcome.picked),
+        WelcomePage::Automation => automation_changes(settings, shell.welcome.automation),
+    }?;
 
     Some(ActionCall::settings_save(&changes))
 }
@@ -145,6 +159,7 @@ fn batch(shell: &Shell) -> Option<ActionCall> {
 fn advance(shell: &mut Shell, window: &mut Window, cx: &mut Context<'_, Shell>) {
     match shell.welcome.flow.next() {
         Some(flow) => shell.welcome.flow = flow,
+        None if shell.welcome.then_settings => shell.toggle_tab(Tab::Settings, window, cx),
         None => shell.toggle_tab(Tab::Welcome, window, cx),
     }
 }
@@ -175,6 +190,7 @@ fn saved(
     } else {
         // worked out again from what is saved, so coming back never undoes a later change
         shell.welcome.picked = None;
+        shell.welcome.automation = AutomationPicks::default();
         if open(shell) {
             advance(shell, window, cx);
         }
@@ -194,7 +210,19 @@ pub(super) fn area(shell: &Shell, cx: &Context<'_, Shell>) -> AnyElement {
         .model()
         .map(|settings| profile_view(settings, shell.welcome.picked));
 
-    welcome_view::screen(shell.welcome.flow, profile.as_ref(), &shell.theme, &on_act)
+    let automation = shell
+        .tabs
+        .settings_shown()
+        .model()
+        .map(|settings| automation_view(settings, shell.welcome.automation));
+
+    welcome_view::screen(
+        shell.welcome.flow,
+        profile.as_ref(),
+        automation.as_ref(),
+        &shell.theme,
+        &on_act,
+    )
 }
 
 #[cfg(test)]
@@ -264,7 +292,7 @@ mod tests {
         let shell = made.expect("a shell");
         cx.run_until_parked();
 
-        let seen = ["ctrl-k", "enter", "enter", "ctrl-k"].map(|keys| {
+        let seen = ["ctrl-k", "enter", "enter", "enter", "ctrl-k"].map(|keys| {
             cx.simulate_keystrokes(keys);
             cx.run_until_parked();
             if keys == "ctrl-k" {
@@ -275,6 +303,6 @@ mod tests {
             shell.read_with(cx, |shell, _| open(shell))
         });
 
-        assert_eq!(seen, [true, true, false, true]);
+        assert_eq!(seen, [true, true, true, false, true]);
     }
 }

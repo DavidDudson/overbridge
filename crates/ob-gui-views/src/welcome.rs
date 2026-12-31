@@ -5,16 +5,18 @@
 pub enum WelcomePage {
     Features,
     Profile,
+    Automation,
 }
 
 impl WelcomePage {
-    pub const ALL: &[Self] = &[Self::Features, Self::Profile];
+    pub const ALL: &[Self] = &[Self::Features, Self::Profile, Self::Automation];
 
     #[must_use]
     pub const fn title(self) -> &'static str {
         match self {
             Self::Features => "One item, one workspace",
             Self::Profile => "Choose a risk profile",
+            Self::Automation => "Automation",
         }
     }
 
@@ -22,7 +24,7 @@ impl WelcomePage {
     #[must_use]
     pub const fn features(self) -> &'static [(&'static str, &'static str)] {
         match self {
-            Self::Profile => &[],
+            Self::Profile | Self::Automation => &[],
             Self::Features => &[
                 (
                     "Workspaces",

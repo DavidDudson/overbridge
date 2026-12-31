@@ -7,12 +7,17 @@ use gpui::{
     ParentElement as _, SharedString, StatefulInteractiveElement as _, Styled as _, Window, div,
     px, rgb,
 };
-use ob_gui_api::control_ids::{WELCOME_BACK, WELCOME_NEXT, WELCOME_PROFILE, WELCOME_SKIP};
+use ob_gui_api::control_ids::{
+    WELCOME_AUTOMATION, WELCOME_BACK, WELCOME_NEXT, WELCOME_PROFILE, WELCOME_SETTINGS, WELCOME_SKIP,
+};
 use ob_gui_api::metrics::{TextStyle, radius, space, text, welcome};
 use ob_gui_api::{Theme, Token};
-use ob_gui_views::{ProfileChoice, ProfileView, WelcomeFlow, WelcomePage};
+use ob_gui_views::{
+    AutomationKey, AutomationView, ProfileChoice, ProfileView, WelcomeFlow, WelcomePage,
+};
 
 use crate::controls::button::{Button, Variant};
+use crate::controls::segmented_control::SegmentedControl;
 use crate::settings_view::space_px;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -21,6 +26,10 @@ pub(crate) enum Act {
     Back,
     Next,
     Pick(ProfileChoice),
+    /// The choice picked on an automation control.
+    Set(AutomationKey, usize),
+    /// Finishes, then opens Settings.
+    Settings,
 }
 
 pub(crate) type OnAct = Rc<dyn Fn(Act, &mut Window, &mut App)>;
@@ -67,12 +76,7 @@ fn table_row(theme: &Theme, first: Div, cells: impl IntoIterator<Item = Div>) ->
 
 fn profile(view: Option<&ProfileView>, theme: &Theme, on_act: &OnAct) -> Div {
     let Some(view) = view else {
-        return words(
-            text::READING,
-            theme,
-            Token::InkMuted,
-            "Reading your settings…",
-        );
+        return reading(theme);
     };
     let choices = view.choices.iter().map(|&choice| {
         let on_act = Rc::clone(on_act);
@@ -136,6 +140,103 @@ fn profile(view: Option<&ProfileView>, theme: &Theme, on_act: &OnAct) -> Div {
         .children(lines)
 }
 
+fn reading(theme: &Theme) -> Div {
+    words(
+        text::READING,
+        theme,
+        Token::InkMuted,
+        "Reading your settings…",
+    )
+}
+
+fn automation(view: Option<&AutomationView>, theme: &Theme, on_act: &OnAct) -> Div {
+    let Some(view) = view else {
+        return reading(theme);
+    };
+    let rows = view.rows.iter().map(|row| {
+        let segments = SegmentedControl::new(
+            SharedString::from(format!("welcome-{}", row.label)),
+            row.choices.iter().copied(),
+            row.selected.unwrap_or(row.choices.len()),
+            theme,
+        );
+        let segments = if row.locked.is_some() {
+            segments
+        } else {
+            let (key, on_act) = (row.key, Rc::clone(on_act));
+            segments.on_press(
+                &vec![WELCOME_AUTOMATION; row.choices.len()],
+                move |choice, window, cx| on_act(Act::Set(key, choice), window, cx),
+            )
+        };
+        let about = div()
+            .flex()
+            .flex_col()
+            .flex_1()
+            .min_w_0()
+            .gap(space_px(space::S4))
+            .child(words(
+                text::LABEL_STRONG,
+                theme,
+                Token::InkBright,
+                row.label,
+            ))
+            .child(words(text::CAPTION, theme, Token::InkMuted, row.says))
+            .children(
+                row.locked
+                    .as_deref()
+                    .map(|locked| words(text::CAPTION, theme, Token::InkMuted, locked)),
+            );
+
+        div()
+            .flex()
+            .items_center()
+            .gap(space_px(space::S16))
+            .pb(space_px(space::S12))
+            .border_b_1()
+            .border_color(rgb(theme.color(Token::Line).hex()))
+            .child(about)
+            .child(div().flex_none().child(segments))
+    });
+    let merges = div()
+        .flex()
+        .flex_col()
+        .gap(space_px(space::S4))
+        .p(space_px(space::S12))
+        .border_1()
+        .border_color(rgb(theme.color(Token::Line).hex()))
+        .rounded(space_px(radius::CONTROL))
+        .child(words(
+            text::LABEL_STRONG,
+            theme,
+            Token::InkBright,
+            "What merges without you",
+        ))
+        .children(
+            view.merges
+                .iter()
+                .map(|says| words(text::READING, theme, Token::Ink, *says)),
+        );
+    let on_act = Rc::clone(on_act);
+    let settings = Button::new(
+        "welcome-settings",
+        "Finish and set per repo in Settings",
+        theme,
+    )
+    .variant(Variant::Secondary)
+    .on_press(WELCOME_SETTINGS, move |_, window, cx| {
+        on_act(Act::Settings, window, cx);
+    });
+
+    div()
+        .flex()
+        .flex_col()
+        .gap(space_px(space::S12))
+        .children(rows)
+        .child(merges)
+        .child(div().flex().child(settings))
+}
+
 fn footer(flow: WelcomeFlow, theme: &Theme, on_act: &OnAct) -> Div {
     let button = |id: &'static str, label: &'static str, variant, control, act| {
         let on_act = Rc::clone(on_act);
@@ -192,6 +293,7 @@ fn footer(flow: WelcomeFlow, theme: &Theme, on_act: &OnAct) -> Div {
 pub(crate) fn screen(
     flow: WelcomeFlow,
     profile_shown: Option<&ProfileView>,
+    automation_shown: Option<&AutomationView>,
     theme: &Theme,
     on_act: &OnAct,
 ) -> AnyElement {
@@ -241,6 +343,7 @@ pub(crate) fn screen(
                         .children(flow.page().map(|page| match page {
                             WelcomePage::Features => features(page, theme),
                             WelcomePage::Profile => profile(profile_shown, theme, on_act),
+                            WelcomePage::Automation => automation(automation_shown, theme, on_act),
                         })),
                 )
                 .child(footer(flow, theme, on_act)),

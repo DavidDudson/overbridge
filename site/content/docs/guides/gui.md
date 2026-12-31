@@ -49,7 +49,7 @@ Settings for, above the pages, switches between all repos and one repo, with a c
 
 ## Welcome
 
-A new install, with no repo registered yet, opens a welcome that explains workspaces, the PR watch, the check queue and armadas, then offers a risk profile. Open it again from the command palette (`Tab: @welcome`), or from the More menu of an open workspace.
+A new install, with no repo registered yet, opens a welcome that explains workspaces, the PR watch, the check queue and armadas, offers a risk profile, then asks how PRs open and what merges without you. Open it again from the command palette (`Tab: @welcome`), or from the More menu of an open workspace.
 
 | Profile | What it does |
 | --- | --- |

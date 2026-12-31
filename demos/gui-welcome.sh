@@ -1,7 +1,7 @@
-# A GUI demo: the welcome, opened from the command palette, through its features and risk profile pages. `just demo-gui gui-welcome`.
+# A GUI demo: the welcome, opened from the command palette, through its features, risk profile and automation pages. `just demo-gui gui-welcome`.
 kind=gui
 scenario=full
-description="The overbridge window on sample data: the command palette opens the welcome, which explains workspaces, the PR watch, the check queue and armadas, then offers a risk profile."
+description="The overbridge window on sample data: the command palette opens the welcome, which explains workspaces, the PR watch, the check queue and armadas, offers a risk profile, then shows what merges without you."
 poster_at_seconds=10
 
 play() {
@@ -12,6 +12,8 @@ play() {
   pause 1.5
   press -k Return
   pause 3
+  press -k Return
+  pause 6
   press -k Return
   pause 6
   press -k Return
