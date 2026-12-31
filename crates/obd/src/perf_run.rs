@@ -6,6 +6,7 @@
 //! new way, publishes `perf` and `stats`, whoever asked for it. The reply is `{served, error?}`,
 //! or 202 `{queued: "perf"}` under `async=1`, with `error` when the last rebuild failed.
 
+use std::collections::BTreeMap;
 use std::pin::Pin;
 use std::sync::Arc;
 use std::sync::{Mutex, OnceLock, PoisonError};
@@ -14,6 +15,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use ob_cache::{Cache, CacheError, GetOptions, Got, Options, Served};
 use ob_history::recommended::Tally;
 use ob_history::store::{Files, Logs};
+use ob_perf::WINDOWS;
 use ob_proto::gui::perf::{PerfControl, PerfPick, PerfPicks};
 use serde_json::{Map, Value, json};
 
@@ -21,7 +23,7 @@ use crate::analytics_run::AnalyticsHandle;
 use crate::events::Events;
 use crate::files::meta_dir;
 use crate::handler::Reply;
-use crate::perf_view::PerfViews;
+use crate::perf_view::{PerfViews, window_secs};
 use crate::top_store::TopStore;
 
 pub(crate) const ROUTE: &str = "/refresh/perf";
@@ -39,6 +41,8 @@ struct Inner {
     analytics: OnceLock<AnalyticsHandle>,
     parts: ob_history_native::Parts,
     tops: OnceLock<TopStore>,
+    /// The Recommended picks of each window, folded with the views.
+    picks: Mutex<BTreeMap<&'static str, PerfPicks>>,
 }
 
 #[derive(Clone)]
@@ -68,6 +72,7 @@ impl PerfHandle {
                 analytics: OnceLock::new(),
                 parts: ob_history_native::Parts::default(),
                 tops: OnceLock::new(),
+                picks: Mutex::default(),
             }),
         }
     }
@@ -129,25 +134,14 @@ impl PerfHandle {
         )
     }
 
-    /// How the questions of the last `secs`, or of all time, were answered; none when none was.
-    pub(crate) fn picks(&self, secs: Option<i64>) -> Option<PerfPicks> {
-        let since = secs.map_or(0, |secs| now_ms().saturating_sub(secs.saturating_mul(1000)));
-        let files = Files(self.meta());
-        let logs: &dyn Logs = match self.inner.analytics.get().filter(|found| found.caught_up()) {
-            Some(analytics) => analytics,
-            None => &files,
-        };
-        let report =
-            ob_history::recommended::read(self.meta(), logs, None, ob_history::num::to_f64(since));
-
-        (!report.skills.is_empty()).then(|| PerfPicks {
-            total: pick("All skills", report.total),
-            skills: report
-                .skills
-                .into_iter()
-                .map(|(skill, tally)| pick(&skill, tally))
-                .collect(),
-        })
+    /// How the questions of `window` were answered, as of the last rebuild; none when none was.
+    pub(crate) fn picks(&self, window: &str) -> Option<PerfPicks> {
+        self.inner
+            .picks
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(window)
+            .cloned()
     }
 
     pub(crate) fn views(&self) -> &PerfViews {
@@ -216,7 +210,42 @@ impl Inner {
             )
             .map_err(|why| why.0)?;
 
+        self.fold_picks();
         self.views.keep(text)
+    }
+
+    fn fold_picks(&self) {
+        let now = now_ms();
+        let sinces = WINDOWS.map(|window| {
+            let since = window_secs(window)
+                .map_or(0, |secs| now.saturating_sub(secs.saturating_mul(1000)));
+
+            ob_history::num::to_f64(since)
+        });
+        let files = Files(&self.meta);
+        let logs: &dyn Logs = match self.analytics.get().filter(|found| found.caught_up()) {
+            Some(analytics) => analytics,
+            None => &files,
+        };
+        let held = WINDOWS
+            .into_iter()
+            .zip(ob_history::recommended::windows(&self.meta, logs, sinces))
+            .filter(|(_, report)| !report.skills.is_empty())
+            .map(|(window, report)| {
+                let picks = PerfPicks {
+                    total: pick("All skills", report.total),
+                    skills: report
+                        .skills
+                        .into_iter()
+                        .map(|(skill, tally)| pick(&skill, tally))
+                        .collect(),
+                };
+
+                (window, picks)
+            })
+            .collect();
+
+        *self.picks.lock().unwrap_or_else(PoisonError::into_inner) = held;
     }
 
     async fn rebuild(self: Arc<Self>, events: Events) -> Result<i64, String> {

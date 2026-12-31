@@ -12,6 +12,8 @@ const MARK: &str = "(recommended)";
 /// A header with fewer counted answers than this is summed into [`OTHER`].
 const HEADER_FLOOR: u64 = 5;
 const OTHER: &str = "(other)";
+/// The hook cuts an option label to this many UTF-16 units, and an answer much later.
+const LABEL_CUT: usize = 300;
 
 /// One answered question, by what was picked.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -105,7 +107,7 @@ fn pick(question: &Value) -> Option<Pick> {
         .and_then(Value::as_array)
         .into_iter()
         .flatten()
-        .map(|option| string(option, "label"))
+        .map(|option| whole(string(option, "label"), answer))
         .collect();
     let marked = |label: &str| label.to_ascii_lowercase().contains(MARK);
 
@@ -122,6 +124,18 @@ fn pick(question: &Value) -> Option<Pick> {
             (true, false) => Pick::Custom,
         },
     )
+}
+
+/// `answer` in place of a label the hook cut short of it.
+fn whole<'a>(label: &'a str, answer: &'a str) -> &'a str {
+    // A cut never splits a surrogate pair, so it can stop one unit short.
+    let cut = label.encode_utf16().count() >= LABEL_CUT.saturating_sub(1);
+
+    if cut && answer.starts_with(label) {
+        answer
+    } else {
+        label
+    }
 }
 
 fn grouped<'a>(picks: impl Iterator<Item = (&'a str, Pick)>) -> BTreeMap<&'a str, Tally> {
@@ -147,9 +161,9 @@ fn ranked(groups: impl Iterator<Item = (String, Tally)>) -> Vec<(String, Tally)>
 }
 
 /// The counts over `asks` as [`asks::read`] gives them.
-fn tally(asks: &[Value]) -> Report {
+fn tally<'a>(asks: impl IntoIterator<Item = &'a Value>) -> Report {
     let picks: Vec<(&str, &str, Pick)> = asks
-        .iter()
+        .into_iter()
         .flat_map(|ask| {
             let skill = Some(string(ask, "skill"))
                 .filter(|name| !name.is_empty())
@@ -195,6 +209,24 @@ fn tally(asks: &[Value]) -> Report {
 #[must_use]
 pub fn read(meta: &Path, logs: &dyn store::Logs, ws: Option<&str>, since: f64) -> Report {
     tally(&asks::read(meta, logs, ws, since))
+}
+
+/// A report over every workspace for each of `sinces`, reading the asks once.
+#[must_use]
+pub fn windows<const N: usize>(
+    meta: &Path,
+    logs: &dyn store::Logs,
+    sinces: [f64; N],
+) -> [Report; N] {
+    let first = sinces.into_iter().fold(f64::INFINITY, f64::min);
+    let asks = asks::read(meta, logs, None, first);
+
+    sinces.map(|since| {
+        tally(
+            asks.iter()
+                .filter(|ask| ask.get("at").and_then(Value::as_f64) >= Some(since)),
+        )
+    })
 }
 
 fn model(name: Option<&str>, tally: Tally) -> Value {
@@ -270,6 +302,17 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+
+    #[test]
+    fn a_label_the_hook_cut_still_matches_its_answer() {
+        let answer = format!("{} (Recommended)", "a".repeat(300));
+        let cut = json!({
+            "options": [{ "label": "a".repeat(300) }, { "label": "B" }],
+            "answer": answer,
+        });
+
+        assert_eq!(pick(&cut), Some(Pick::Recommended { noted: false }));
+    }
 
     fn asked(header: &str, answer: &str) -> Value {
         json!({
