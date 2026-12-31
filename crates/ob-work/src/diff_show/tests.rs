@@ -3,13 +3,13 @@ use rstest::rstest;
 
 use super::*;
 
-/// Git as a script: the diff and numstat it prints, and what it says of the default branch.
 const LANGUAGES: Languages = Languages::new(&[
     ob_provider_rust::DIFF,
     ob_provider_typescript::DIFF,
     ob_provider_languages::DIFF,
 ]);
 
+/// Git as a script: the diff and numstat it prints, and what it says of the default branch.
 struct Fake {
     diff: Option<&'static str>,
     numstat: &'static str,

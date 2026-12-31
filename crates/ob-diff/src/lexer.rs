@@ -15,8 +15,8 @@ use crate::patterns::Patterns;
 /// A language's rules with their patterns compiled.
 pub(crate) struct Lang {
     pub(crate) rules: &'static LineRules,
-    pub(crate) imports: Option<Regex>,
-    pub(crate) opener: Option<Regex>,
+    pub(crate) imports: Option<&'static Regex>,
+    pub(crate) opener: Option<&'static Regex>,
 }
 
 /// Unknown files: whitespace at the start of a line may matter, nothing is a comment.
@@ -25,16 +25,17 @@ static UNKNOWN: LineRules = LineRules {
     ..LineRules::PLAIN
 };
 
-/// Each pattern is compiled once: a regex takes long enough to show in a diff's read.
-static COMPILED: LazyLock<Mutex<HashMap<&str, Regex>>> = LazyLock::new(Mutex::default);
+/// Each pattern is compiled once and shared: a regex takes long enough to show in a diff's read, and a
+/// clone starts with a cold match cache.
+static COMPILED: LazyLock<Mutex<HashMap<&str, &Regex>>> = LazyLock::new(Mutex::default);
 
-fn compiled(pattern: &'static str) -> Result<Regex, DiffError> {
+fn compiled(pattern: &'static str) -> Result<&'static Regex, DiffError> {
     let mut known = COMPILED.lock().unwrap_or_else(PoisonError::into_inner);
 
     match known.entry(pattern) {
-        Entry::Occupied(entry) => Ok(entry.get().clone()),
+        Entry::Occupied(entry) => Ok(entry.get()),
         Entry::Vacant(entry) => Regex::new(pattern)
-            .map(|regex| entry.insert(regex).clone())
+            .map(|regex| *entry.insert(Box::leak(Box::new(regex))))
             .map_err(|source| DiffError::Pattern {
                 name: "a language's imports",
                 source,
