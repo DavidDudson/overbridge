@@ -5,28 +5,36 @@ use std::path::PathBuf;
 use std::rc::Rc;
 
 use gpui::{
-    App, Div, InteractiveElement as _, IntoElement, ParentElement as _, ScrollHandle,
+    App, Div, Entity, InteractiveElement as _, IntoElement, ParentElement as _, ScrollHandle,
     StatefulInteractiveElement as _, Styled as _, Window, div, img, px,
 };
+use gpui_component::input::InputState;
 use gpui_component::text::TextView;
+use gpui_component::{Icon, Sizable as _};
 use jiff::Timestamp;
 use jiff::tz::TimeZone;
 use ob_gui_api::control_ids::{FINISHED_LINK, FINISHED_SELECT};
 use ob_gui_api::metrics::{size, space, text};
 use ob_gui_api::{StepResult, Theme, Token};
 use ob_gui_views::{
-    FinishedPane, LinkTarget, age_group, child_of_row, cost_rows, header_lines, link_target,
-    row_facts, step_state, total_rows,
+    FinishedPane, LinkTarget, child_of_row, cost_rows, day_group, found_elsewhere, header_lines,
+    link_target, row_age, step_state, total_rows,
 };
 use ob_proto::gui::{FinishedCheck, FinishedLink, FinishedRow, FinishedStep, FinishedSummary};
 
 use crate::check_icon::check_icon;
 use crate::click_log::Press as _;
 use crate::controls::clickable::Clickable as _;
+use crate::controls::icon_button::IconButton;
 use crate::controls::paint;
+use crate::controls::text_field::TextField;
 use crate::fonts::Typeset as _;
+use crate::lucide::Lucide;
+use crate::match_text::marked;
+use crate::overlays::tooltip::Tooltip;
 use crate::requests_host::wall_time;
 use crate::worker::open_link;
+use crate::workspace_card::priority_named;
 use crate::{lines_view, status_bar, step_list};
 
 pub(crate) type OnSelect = Rc<dyn Fn(&str, &mut Window, &mut App)>;
@@ -45,23 +53,13 @@ fn when(at: u64) -> String {
     wall_time(at, status_bar::epoch_ms(), &TimeZone::system())
 }
 
-/// Calendar days from `at` to now, in the local zone.
-fn days_ago(at: u64, zone: &TimeZone) -> i32 {
-    let date = |ms: u64| {
-        let ms = i64::try_from(ms).ok()?;
-
-        Some(
-            Timestamp::from_millisecond(ms)
-                .ok()?
-                .to_zoned_datetime(zone.clone())
-                .date(),
-        )
-    };
-
-    date(at)
-        .zip(date(status_bar::epoch_ms()))
-        .and_then(|(then, now)| Some(then.until(now).ok()?.get_days()))
-        .unwrap_or(i32::MAX)
+fn group_of(at: u64, zone: &TimeZone) -> &'static str {
+    day_group(at, status_bar::epoch_ms(), |ms| {
+        i64::try_from(ms)
+            .ok()
+            .and_then(|ms| Timestamp::from_millisecond(ms).ok())
+            .map_or(0, |at| zone.to_offset(at).seconds() / 60)
+    })
 }
 
 /// The list child that draws the row `row`, past the day headings.
@@ -71,7 +69,7 @@ pub(crate) fn list_child(pane: &FinishedPane, row: usize) -> usize {
         .rows()
         .unwrap_or_default()
         .iter()
-        .map(|row| age_group(days_ago(row.at, &zone)));
+        .map(|row| group_of(row.at, &zone));
 
     child_of_row(groups, row)
 }
@@ -79,14 +77,40 @@ pub(crate) fn list_child(pane: &FinishedPane, row: usize) -> usize {
 fn list_row(
     index: usize,
     row: &FinishedRow,
-    picked: bool,
+    pane: &FinishedPane,
     theme: &Theme,
     on_select: &OnSelect,
 ) -> impl IntoElement + use<> {
     let ws = row.ws.clone();
+    let query = pane.query();
+    let picked = pane.selected() == Some(row.ws.as_str());
     let on_select = Rc::clone(on_select);
     let title = row.title.clone().unwrap_or_else(|| row.ws.clone());
-    let ticket = row.item.clone().unwrap_or_else(|| row.ws.clone());
+    let repos = if row.repos.is_empty() {
+        "repo not recorded".to_owned()
+    } else {
+        row.repos.join(", ")
+    };
+    let priority = row.priority.as_deref().map(|name| {
+        let mark = priority_named(name);
+        let icon = Icon::new(mark.icon)
+            .with_size(px(f32::from(size::PRIORITY_ICON)))
+            .text_color(paint(theme, Some(mark.ink)));
+        let label = format!("{} priority", mark.name);
+
+        Tooltip::new(
+            gpui::SharedString::from(format!("finished-priority-{index}")),
+            label,
+            div().flex_none().child(icon),
+            theme,
+        )
+    });
+    let part = |token: Token, value: String| {
+        div()
+            .text_color(paint(theme, Some(token)))
+            .child(marked(value, query))
+    };
+    let gap = px(f32::from(space::S6));
 
     div()
         .flex()
@@ -94,26 +118,43 @@ fn list_row(
         .px(px(f32::from(space::S8)))
         .py(px(f32::from(space::S6)))
         .child(
-            ink(Token::InkBright, title, theme)
-                .typeset(text::LABEL_STRONG)
-                .truncate(),
+            div()
+                .flex()
+                .items_center()
+                .gap(gap)
+                .children(
+                    row.item
+                        .clone()
+                        .map(|ticket| part(Token::InkMuted, ticket).flex_none()),
+                )
+                .children(priority)
+                .child(
+                    part(Token::InkBright, title)
+                        .typeset(text::LABEL_STRONG)
+                        .flex_1()
+                        .min_w_0()
+                        .truncate(),
+                ),
         )
-        .child(ink(Token::Ink, row.ended.clone(), theme).truncate())
         .child(
-            ink(
-                Token::InkMuted,
-                row_facts(&row.repos, row.priority.as_deref()),
-                theme,
-            )
-            .truncate(),
+            div()
+                .flex()
+                .items_center()
+                .gap(gap)
+                .child(part(Token::InkMuted, repos).flex_1().min_w_0().truncate())
+                .child(
+                    ink(
+                        Token::InkMuted,
+                        row_age(row.at, status_bar::epoch_ms()),
+                        theme,
+                    )
+                    .flex_none(),
+                ),
         )
-        .child(
-            ink(
-                Token::InkMuted,
-                format!("{ticket} · {}", when(row.at)),
-                theme,
-            )
-            .truncate(),
+        .child(part(Token::Ink, row.ended.clone()).truncate())
+        .children(
+            found_elsewhere(query, row)
+                .map(|found| part(Token::InkMuted, found.to_owned()).truncate()),
         )
         .id(("finished-row", index))
         .clickable_unless(picked, theme)
@@ -318,8 +359,31 @@ fn summary(summary: &FinishedSummary, theme: &Theme) -> Div {
         )
 }
 
+/// What heads the list: the way back and the find field.
+pub(crate) struct Header<'a> {
+    pub(crate) back: IconButton,
+    pub(crate) find: &'a Entity<InputState>,
+}
+
+fn header(found: Header<'_>, theme: &Theme) -> Div {
+    let field = TextField::new(found.find, "", theme)
+        .bare()
+        .icon(Lucide::Search);
+
+    div()
+        .flex()
+        .flex_none()
+        .items_center()
+        .gap(px(f32::from(space::S8)))
+        .p(px(f32::from(space::S8)))
+        .child(found.back)
+        .child(ink(Token::InkBright, "Finished", theme).typeset(text::LABEL_STRONG))
+        .child(div().flex_1().min_w_0().child(field))
+}
+
 pub(crate) fn screen(
     pane: &FinishedPane,
+    head: Header<'_>,
     scroll: &ScrollHandle,
     theme: &Theme,
     on_select: &OnSelect,
@@ -330,8 +394,9 @@ pub(crate) fn screen(
     let rows = pane.rows();
     let list_note = match rows {
         None if pane.errors().next().is_none() => Some("Reading finished workspaces\u{2026}"),
-        Some([]) => Some("No workspace has finished yet"),
-        None | Some(_) => None,
+        Some([]) if !pane.nothing_matches() => Some("No workspace has finished yet"),
+        Some(_) => pane.nothing_matches().then_some("Nothing matches."),
+        None => None,
     };
     let selected = pane.selected();
     let zone = TimeZone::system();
@@ -341,18 +406,12 @@ pub(crate) fn screen(
         .iter()
         .enumerate()
         .flat_map(|(index, row)| {
-            let group = age_group(days_ago(row.at, &zone));
+            let group = group_of(row.at, &zone);
             let head = (group != heading).then(|| said(group, theme).into_any_element());
 
             heading = group;
-            head.into_iter().chain([list_row(
-                index,
-                row,
-                selected == Some(row.ws.as_str()),
-                theme,
-                on_select,
-            )
-            .into_any_element()])
+            head.into_iter()
+                .chain([list_row(index, row, pane, theme, on_select).into_any_element()])
         });
     let reading = || {
         (selected.is_some() && pane.errors().next().is_none())
@@ -367,16 +426,24 @@ pub(crate) fn screen(
         .flex()
         .child(
             div()
-                .id("finished-list")
+                .flex()
+                .flex_col()
                 .flex_none()
                 .w(px(f32::from(size::SIDEBAR)))
                 .h_full()
-                .overflow_y_scroll()
-                .track_scroll(scroll)
                 .border_r_1()
                 .border_color(paint(theme, Some(Token::Line)))
-                .children(list)
-                .children(list_note.map(|note| said(note, theme))),
+                .child(header(head, theme))
+                .child(
+                    div()
+                        .id("finished-list")
+                        .flex_1()
+                        .min_h_0()
+                        .overflow_y_scroll()
+                        .track_scroll(scroll)
+                        .children(list)
+                        .children(list_note.map(|note| said(note, theme))),
+                ),
         )
         .child(
             // a new pick starts at the top

@@ -70,12 +70,7 @@ pub(crate) fn append_trim(path: &Path, record: &Value, max: u64) -> std::io::Res
     append(path, std::slice::from_ref(record)).map_err(std::io::Error::other)?;
 
     if fs::metadata(path).is_ok_and(|modified_meta| modified_meta.len() > max) {
-        let text = fs::read_to_string(path)?;
-        let lines: Vec<&str> = text.split('\n').filter(|line| !line.is_empty()).collect();
-        let kept = lines.get(lines.len() / 2..).unwrap_or_default().join("\n");
-
-        ob_fs::write_atomic_mode(path, format!("{kept}\n").as_bytes(), 0o600)
-            .map_err(std::io::Error::other)?;
+        ob_fs::cut_to_newest_half(path)?;
     }
 
     Ok(())

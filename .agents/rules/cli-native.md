@@ -2,6 +2,8 @@
 paths:
   - "crates/ob-cli/**"
   - "crates/ob-work/**"
+  - "crates/ob-workitem/**"
+  - "crates/ob-cmd/**"
   - "crates/ob-life/**"
   - "crates/ob-check/**"
   - "crates/ob-prlist/**"
@@ -21,7 +23,7 @@ paths:
 - Record CI jobs only through `ob_job::ci` (`<meta>/ci-jobs/jobs.jsonl`, which derives `<meta>/ci-durations.json`); only obd's `ci_jobs.rs` writes them. Put `expectedMs` and `tailMs` only on unfinished top jobs.
 - Write the root and workspace state files through `ob_fs::update_json` (lock, atomic rename, key order kept). Write nothing when the change fails.
 - Keep `serde_json`'s `preserve_order` on workspace-wide: config key order depends on it.
-- `ob-check` is layer 5, `ob` layer 8; nothing depends on `ob`. A crate may depend only on strictly lower layers.
+- `ob-check` is layer 6, `ob` layer 9; nothing depends on `ob`. A crate may depend only on strictly lower layers.
 - `ob-check` flow stays in step with the queue contract: `flow` prints through `log` and `out`, never directly. A new `check` mode is validated in `args_mode.rs` and run in `flow/modes.rs`.
 - `ob-prlist` is the one place review bots are recognised and classified (`reviewers.rs`; `coderabbit.rs`, `classify`): in a crate that depends on `ob-prlist`, match a reviewer's login or check name only through `Bot`. CodeRabbit stays advisory: keep its checks out of the CI rollup, and read its state only through `classify`.
 - Share pure PR-list logic (hints, gates, notification verdict) in `ob-prlist`. Do not copy it into `ob-cli`, `ob-gh` or `obd`.

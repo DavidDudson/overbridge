@@ -396,8 +396,7 @@ fn runner_rates(env: &Env<'_>) -> RunnerRates {
 
 /// The recorded CI jobs of the selection, priced and grouped.
 fn ci_report(opts: &Options, env: &Env<'_>, since: f64, group: ci_cost::Group) -> ci_cost::Report {
-    // not through `env.logs`: the server's store keeps no CI rows
-    let rows = Files(env.meta).lines("ci-jobs", "jobs");
+    let rows = cost_total::ci_jobs(env.meta);
     let rates = runner_rates(env);
     let filter = ci_cost::Filter {
         ws: opts.ws.as_deref(),

@@ -27,6 +27,8 @@ pub struct Stored {
     #[serde(default)]
     priority: Option<u32>,
     #[serde(default)]
+    pub(crate) workspaces: std::collections::BTreeSet<String>,
+    #[serde(default)]
     pub(crate) items: Vec<StoredItem>,
 }
 
@@ -334,6 +336,7 @@ mod tests {
             priority: None,
             created_at: None,
             closed_at: None,
+            workspaces: std::collections::BTreeSet::default(),
             items: vec![ob_armada::Item {
                 repo: "app".to_owned(),
                 id: "9".to_owned(),

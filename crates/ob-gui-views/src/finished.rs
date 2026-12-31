@@ -1,11 +1,12 @@
 //! The Finished screen: the removed workspaces, and what became of each step of the picked one. It holds the reads and the
 //! selection; the renderer draws them.
 
-use ob_gui_api::{Key, KeyOutcome, Modifiers, StepMark};
+use ob_gui_api::{Key, KeyOutcome, Modifiers, Query, StepMark};
 use ob_proto::gui::{
     Finished, FinishedFacts, FinishedRow, FinishedStep, FinishedSummary, StepStatus,
 };
 
+use ob_time::age::SHORT_DAYS;
 use ob_time::duration::brief_millis;
 
 use crate::cost_words;
@@ -62,12 +63,65 @@ pub fn child_of_row<'a>(groups: impl Iterator<Item = &'a str>, row: usize) -> us
 
 /// The day heading of a row removed `days` calendar days ago.
 #[must_use]
-pub const fn age_group(days: i32) -> &'static str {
+const fn age_group(days: i32) -> &'static str {
     match days {
         ..=0 => "Today",
         1..=6 => "This week",
         _ => "Earlier",
     }
+}
+
+/// The heading of a row that ended at `at`, seen at `now`; `offset` is the minutes east of UTC at an instant.
+#[must_use]
+pub fn day_group(at: u64, now: u64, offset: impl Fn(u64) -> i32) -> &'static str {
+    let day = |ms: u64| {
+        i64::try_from(ms)
+            .unwrap_or(i64::MAX)
+            .saturating_add(i64::from(offset(ms)).saturating_mul(60_000))
+            .div_euclid(86_400_000)
+    };
+
+    age_group(i32::try_from(day(now).saturating_sub(day(at))).unwrap_or(i32::MAX))
+}
+
+/// How long ago a row ended.
+#[must_use]
+pub fn row_age(at: u64, now: u64) -> String {
+    format!("{} ago", SHORT_DAYS.unsigned_ms(now.saturating_sub(at)))
+}
+
+fn found(query: &Query, row: &FinishedRow) -> bool {
+    let texts: Vec<&str> = [row.item.as_deref(), row.title.as_deref()]
+        .into_iter()
+        .flatten()
+        .chain([row.ws.as_str(), row.ended.as_str()])
+        .chain(row.repos.iter().chain(&row.summary).map(String::as_str))
+        .collect();
+
+    query.finds(&texts)
+}
+
+/// The first text a search hit that the row does not draw.
+#[must_use]
+pub fn found_elsewhere<'a>(query: &Query, row: &'a FinishedRow) -> Option<&'a str> {
+    // the name stands in for a missing title
+    let hidden_ws = row.title.is_some().then_some(row.ws.as_str());
+
+    let drawn: Vec<&str> = [
+        row.item.as_deref(),
+        Some(row.title.as_deref().unwrap_or(&row.ws)),
+        Some(row.ended.as_str()),
+    ]
+    .into_iter()
+    .flatten()
+    .chain(row.repos.iter().map(String::as_str))
+    .collect();
+    let missing = query.missing_from(&drawn);
+
+    hidden_ws
+        .into_iter()
+        .chain(row.summary.iter().map(String::as_str))
+        .find(|text| !missing.ranges(text).is_empty())
 }
 
 fn or_unrecorded(value: Option<String>, what: &str) -> String {
@@ -160,6 +214,7 @@ fn clean_row(row: &FinishedRow) -> FinishedRow {
         repos: row.repos.iter().map(|repo| plain(repo)).collect(),
         item: row.item.as_deref().map(plain),
         priority: row.priority.as_deref().map(plain),
+        summary: row.summary.iter().map(|text| plain(text)).collect(),
     }
 }
 
@@ -219,7 +274,10 @@ fn clean_summary(summary: &FinishedSummary) -> FinishedSummary {
 pub struct FinishedPane {
     list: Slot<Finished>,
     summary: Slot<FinishedSummary>,
+    all: Vec<FinishedRow>,
+    /// Those of `all` the search finds.
     rows: Vec<FinishedRow>,
+    query: Query,
     shown: Option<FinishedSummary>,
     selected: Option<String>,
 }
@@ -243,16 +301,49 @@ impl FinishedPane {
     fn refresh_list(&mut self, fetch: &dyn Fetch) -> bool {
         let changed = self.list.refresh(fetch, &ViewKey::Finished);
         if changed && let Some(list) = self.list.model() {
-            self.rows = list
+            self.all = list
                 .rows
                 .iter()
                 .filter(|row| workspace(&row.ws).is_some())
                 .map(clean_row)
                 .collect();
-            self.keep_selection();
+            self.filter();
         }
 
         changed
+    }
+
+    fn filter(&mut self) {
+        self.rows = self
+            .all
+            .iter()
+            .filter(|row| found(&self.query, row))
+            .cloned()
+            .collect();
+        self.keep_selection();
+    }
+
+    /// Lists what `typed` finds. Returns whether that changed.
+    pub fn search(&mut self, typed: &str) -> bool {
+        let query = Query::new(typed);
+        let changed = query != self.query;
+        if changed {
+            self.query = query;
+            self.filter();
+        }
+
+        changed
+    }
+
+    #[must_use]
+    pub const fn query(&self) -> &Query {
+        &self.query
+    }
+
+    /// Whether workspaces have finished but the search finds none.
+    #[must_use]
+    pub const fn nothing_matches(&self) -> bool {
+        self.rows.is_empty() && !self.all.is_empty()
     }
 
     fn keep_selection(&mut self) {
@@ -281,8 +372,9 @@ impl FinishedPane {
         moves
     }
 
-    /// Picks a workspace before the list that names it has been read.
+    /// Picks a workspace before the list that names it has been read, dropping the search that could hide it.
     pub fn want(&mut self, ws: &str) {
+        self.search("");
         self.pick(Some(ws.to_owned()));
     }
 
@@ -318,7 +410,7 @@ impl FinishedPane {
         self.selected.as_deref()
     }
 
-    /// None until the list has been read.
+    /// The listed rows; none until the list has been read.
     #[must_use]
     pub fn rows(&self) -> Option<&[FinishedRow]> {
         self.list.model().map(|_| self.rows.as_slice())
@@ -473,6 +565,94 @@ mod tests {
     #[case(7, "Earlier")]
     fn rows_group_by_age(#[case] days: i32, #[case] group: &str) {
         assert_eq!(age_group(days), group);
+    }
+
+    const DAY: u64 = 86_400_000;
+    /// Noon of the hundredth day after the epoch.
+    const NOW: u64 = 100 * DAY + DAY / 2;
+
+    #[rstest]
+    #[case::now(NOW, 0, "Today")]
+    #[case::midnight(100 * DAY, 0, "Today")]
+    #[case::just_before_midnight(100 * DAY - 1, 0, "This week")]
+    #[case::sixth_day(94 * DAY, 0, "This week")]
+    #[case::seventh_day(94 * DAY - 1, 0, "Earlier")]
+    #[case::ahead_of_the_clock(NOW + DAY, 0, "Today")]
+    #[case::east_moves_midnight(100 * DAY - 1, 60, "Today")]
+    #[case::west_moves_midnight(100 * DAY, -60, "This week")]
+    fn a_row_groups_by_local_calendar_day(
+        #[case] at: u64,
+        #[case] offset: i32,
+        #[case] group: &str,
+    ) {
+        assert_eq!(day_group(at, NOW, |_| offset), group);
+    }
+
+    #[test]
+    fn a_row_says_how_long_ago_it_ended() {
+        assert_eq!(row_age(NOW - 3 * 3_600_000, NOW), "3h ago");
+    }
+
+    const SEARCHED: &str = r#"{"rows":[
+        {"ws":"w2","title":"Name the queue","ended":"merged","at":2,"item":"LED-207","repos":["payouts"]},
+        {"ws":"w1","title":"Store attempts","ended":"ended with no PR: spike","at":1,"item":"LED-210","repos":["ledger"],"summary":["Retry counts"]}]}"#;
+
+    #[rstest]
+    #[case::empty("", &["w2", "w1"])]
+    #[case::ticket("207", &["w2"])]
+    #[case::title("attempts", &["w1"])]
+    #[case::repo("ledger", &["w1"])]
+    #[case::state("spike", &["w1"])]
+    #[case::summary("retry", &["w1"])]
+    #[case::fuzzy("nmqu", &["w2"])]
+    #[case::every_term("store payouts", &[])]
+    fn a_search_lists_what_it_finds(#[case] typed: &'static str, #[case] want: &[&str]) {
+        let mut pane = FinishedPane::default();
+        pane.refresh(&Served(SEARCHED), &ViewKey::Finished);
+
+        pane.search(typed);
+
+        let listed: Vec<&str> = pane
+            .rows()
+            .unwrap_or_default()
+            .iter()
+            .map(|row| row.ws.as_str())
+            .collect();
+        assert_eq!(listed, want);
+        assert_eq!(pane.nothing_matches(), want.is_empty());
+    }
+
+    #[test]
+    fn the_selection_and_keys_follow_the_listed_rows() {
+        let mut pane = listed();
+
+        pane.search("cache");
+        assert_eq!((pane.selected(), pane.position()), (Some("w1"), Some(0)));
+        press(&mut pane, "j");
+        assert_eq!(pane.selected(), Some("w1"));
+
+        pane.search("no such thing");
+        assert_eq!((pane.selected(), pane.unread()), (None, None));
+
+        pane.search("");
+        press(&mut pane, "j");
+        assert_eq!(pane.selected(), Some("w1"));
+    }
+
+    #[rstest]
+    #[case::one_term("retry")]
+    #[case::past_a_term_the_row_draws("1 retry")]
+    fn a_hit_the_row_does_not_draw_is_named(#[case] typed: &str) {
+        let mut pane = FinishedPane::default();
+        pane.refresh(&Served(SEARCHED), &ViewKey::Finished);
+        pane.search(typed);
+
+        let row = pane.rows().and_then(<[_]>::first);
+
+        assert_eq!(
+            row.and_then(|row| found_elsewhere(pane.query(), row)),
+            Some("Retry counts")
+        );
     }
 
     #[rstest]

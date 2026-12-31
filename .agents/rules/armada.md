@@ -13,6 +13,7 @@ paths:
 - While a focus has not landed, start and thaw only its chain (`ob-armada/src/focus.rs`); let other items fill slots only when nothing in the chain can move: stalled, blocked, or its workspace waiting on the user or iceboxed. An open PR awaiting review still counts as moving. Never stop a running workspace for it.
 - Order by `(armada priority, ticket class)`, lower first, as two integers. Only among equals, order by closeness to shipping (`ob_fs::closeness`), across armadas by `ob_armada::standing`. Outside `ob-life` read it only through `ob_fs::armada_priority`: a workspace in no armada counts as the default. Never write it to a tracker or to a ticket's own priority.
 - Change an armada file only through `armada/store.rs`. Run one pass at a time, under `<meta>/armada/tick.lock`.
+- Never remove a name from a record's `workspaces`: `history --by cost --armada` totals it. The store fills it, and `ob_armada::refill` carries it over.
 - Start workspaces by running `overbridge start` as a child with `OVERBRIDGE_NAME` unset.
 - Start an item only when the server can run its agent.
 - Retry a start that failed for a passing reason with backoff (`ob-armada/src/retry.rs`); stall only one that cannot pass.

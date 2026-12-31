@@ -499,10 +499,7 @@ pub fn append(
         .open(&path)?
         .write_all(line.as_bytes())?;
     if fs::metadata(&path)?.len() > max_bytes {
-        let text = fs::read_to_string(&path)?;
-        let lines: Vec<&str> = text.lines().filter(|item| !item.is_empty()).collect();
-        let kept = lines.get(lines.len() / 2..).unwrap_or_default().join("\n");
-        ob_fs::write_atomic_mode(&path, format!("{kept}\n").as_bytes(), 0o600)?;
+        ob_fs::cut_to_newest_half(&path)?;
     }
     Ok(())
 }

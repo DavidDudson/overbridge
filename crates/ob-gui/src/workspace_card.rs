@@ -165,9 +165,13 @@ pub(crate) fn priority_mark(face: &Face) -> Option<PriorityMark> {
 }
 
 fn priority_of(priority: &Priority) -> PriorityMark {
+    priority_named(&priority.name)
+}
+
+pub(crate) fn priority_named(wanted: &str) -> PriorityMark {
     let (icon, strong) = PRIORITIES
         .iter()
-        .find(|(name, ..)| name.eq_ignore_ascii_case(&priority.name))
+        .find(|(name, ..)| name.eq_ignore_ascii_case(wanted))
         .map_or((Lucide::Equal, false), |&(_, icon, strong)| (icon, strong));
 
     PriorityMark {
@@ -177,7 +181,7 @@ fn priority_of(priority: &Priority) -> PriorityMark {
         } else {
             Token::InkMuted
         },
-        name: priority.name.clone(),
+        name: wanted.to_owned(),
     }
 }
 

@@ -4,8 +4,8 @@ use std::collections::BTreeMap;
 
 use ob_fs::outcome::{CheckResult, EndStep, Outcome};
 use ob_proto::gui::{
-    ArmadaStatus, ArmadaSummary, ArmadaSummaryRow, ArmadaTotals, CostBreakdown, SummaryChecks,
-    SummaryPr, SummarySteps,
+    ArmadaStatus, ArmadaSummary, ArmadaSummaryRow, ArmadaTotals, CostBreakdown, CostTotals,
+    SummaryChecks, SummaryPr, SummarySteps,
 };
 use serde::Deserialize;
 
@@ -203,6 +203,29 @@ fn totals(rows: &[ArmadaSummaryRow], took_ms: Option<u64>) -> ArmadaTotals {
     totals
 }
 
+/// Every workspace the armada has used, abandoned attempts included.
+pub(crate) fn used_workspaces(armada: &Stored) -> impl Iterator<Item = &String> {
+    let held = armada
+        .items
+        .iter()
+        .filter_map(|item| item.workspace.as_ref());
+
+    armada.workspaces.iter().chain(held)
+}
+
+/// The armada's total, marked partial when a workspace it used recorded nothing.
+fn total_cost(input: &Input) -> Option<CostTotals> {
+    let rows = &input.cost.rows;
+    let unrecorded =
+        used_workspaces(&input.armada).any(|ws| rows.iter().all(|found| found.ws != *ws));
+
+    (!rows.is_empty()).then_some(CostTotals {
+        cost_partial: input.cost.total.cost_partial || unrecorded,
+        time_partial: input.cost.total.time_partial || unrecorded,
+        ..input.cost.total
+    })
+}
+
 #[must_use]
 pub fn summary(input: &Input) -> ArmadaSummary {
     let armada = &input.armada;
@@ -215,9 +238,31 @@ pub fn summary(input: &Input) -> ArmadaSummary {
         name: armada.name.clone(),
         closed_at: armada.closed_at,
         totals: ArmadaTotals {
-            cost: (!input.cost.rows.is_empty()).then_some(input.cost.total),
+            cost: total_cost(input),
             ..totals(&rows, took)
         },
         rows,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_used_workspace_with_nothing_recorded_marks_the_total_partial() {
+        let rows = serde_json::json!([{"ws": "kept", "cost": {"usd": 5.0}}]);
+        for (used, partial) in [(vec!["kept"], false), (vec!["kept", "abandoned"], true)] {
+            let input: Input = serde_json::from_value(serde_json::json!({
+                "armada": {"name": "a", "items": [], "workspaces": used},
+                "cost": {"rows": rows, "total": {"usd": 5.0}},
+                "now": 0,
+            }))
+            .expect("input");
+
+            let total = summary(&input).totals.cost.expect("total");
+
+            assert_eq!((total.cost_partial, total.time_partial), (partial, partial));
+        }
     }
 }

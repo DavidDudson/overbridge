@@ -636,6 +636,9 @@ pub struct FinishedRow {
     pub item: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub priority: Option<String>,
+    /// Its PR titles and follow-ups, which a search reads.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub summary: Vec<String>,
 }
 
 /// CI and token cost with their total, and CI and agent time with theirs. The CI cost is a list-price estimate. An absent

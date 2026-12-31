@@ -1,8 +1,10 @@
 //! One JSON object each, tagged by `type`.
 
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize, JsonSchema)]
 #[serde(tag = "type", rename_all = "kebab-case")]
 pub enum ChatEvent {
     User {
@@ -47,6 +49,31 @@ pub enum ChatEvent {
         /// How long the script ran.
         #[serde(default)]
         millis: Option<u64>,
+    },
+    /// What a live session runs with; the latest one holds.
+    Session {
+        id: String,
+        model: String,
+        mode: String,
+    },
+    /// A tool waits to be allowed.
+    PermissionRequest {
+        request: String,
+        tool: String,
+        input: Value,
+    },
+    /// The agent waits for answers; `questions` is the `AskUserQuestion` list.
+    Question {
+        request: String,
+        questions: Value,
+    },
+    /// The request no longer waits: it was answered or withdrawn.
+    RequestClosed {
+        request: String,
+    },
+    TurnEnd {
+        #[serde(default)]
+        failed: bool,
     },
     /// Not one tool's failure.
     Error {

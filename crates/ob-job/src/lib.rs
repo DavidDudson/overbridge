@@ -102,12 +102,7 @@ fn append_lines(file: &Path, lines: &str, max_bytes: u64) -> io::Result<()> {
         .write_all(lines.as_bytes())?;
 
     if fs::metadata(file)?.len() > max_bytes {
-        let text = fs::read_to_string(file)?;
-        let all: Vec<&str> = text.lines().filter(|left| !left.is_empty()).collect();
-        let kept = all.get(all.len() / 2..).unwrap_or_default();
-        let mut out = kept.join("\n");
-        out.push('\n');
-        ob_fs::write_atomic_mode(file, out.as_bytes(), 0o600)?;
+        ob_fs::cut_to_newest_half(file)?;
     }
     Ok(())
 }

@@ -8,8 +8,8 @@
       "ciMs": 600000,
       "agentMs": 3720000,
       "ms": 4320000,
-      "costPartial": false,
-      "timePartial": false,
+      "costPartial": true,
+      "timePartial": true,
       "ciUnpriced": false,
       "tokenUnpriced": false
     },

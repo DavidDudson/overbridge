@@ -1,6 +1,6 @@
 //! The real process boundary of `pr reply|resolve`: `gh`, the workspace's claims and the PR's bundle.
 
-use crate::item::{Cli as _, Proc};
+use ob_workitem::{Cli as _, Proc};
 use std::collections::BTreeSet;
 use std::time::Duration;
 

@@ -651,11 +651,7 @@ fn armada_summary_view(
         })
         .ok_or_else(missing)?;
     let live: BTreeSet<String> = workspace_names(meta)?.into_iter().collect();
-    let names: BTreeSet<String> = armada
-        .items
-        .iter()
-        .filter_map(|item| item.workspace.clone())
-        .collect();
+    let names: BTreeSet<String> = armada_summary::used_workspaces(&armada).cloned().collect();
     let cost = cost::breakdown(meta, Some(&names), 0.0).unwrap_or_default();
     let work = armada
         .items
