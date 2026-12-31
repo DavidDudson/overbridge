@@ -423,11 +423,11 @@ pub const VERDICTS_DIR: &str = "diff-verdicts";
     Eq,
     Serialize,
     Deserialize,
-    JsonSchema,
     rkyv::Archive,
     rkyv::Serialize,
     rkyv::Deserialize,
 )]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[rkyv(derive(Debug))]
 pub struct Judged {
     /// False only when an agent judged it routine.
@@ -843,7 +843,8 @@ pub struct FinishedSummary {
     pub release: Option<FinishedRelease>,
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct FinishedRestart {
     /// Why it cannot be; absent when it can.
     #[serde(default, skip_serializing_if = "Option::is_none")]
