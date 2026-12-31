@@ -188,6 +188,8 @@ mod feedback_host;
 mod findings_glue;
 #[path = "findings_host.rs"]
 mod findings_host;
+#[path = "finish_bar.rs"]
+mod finish_bar;
 #[path = "finished_glue.rs"]
 mod finished_glue;
 #[path = "finished_host.rs"]
@@ -224,6 +226,8 @@ mod repos_host;
 mod requests_side;
 #[path = "review_agent.rs"]
 mod review_agent;
+#[path = "review_brief.rs"]
+mod review_brief;
 #[path = "review_sidebar.rs"]
 mod review_sidebar;
 #[path = "reviews_host.rs"]

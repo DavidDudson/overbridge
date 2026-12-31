@@ -24,7 +24,7 @@ mod wrap;
 
 pub use code_ref::{CodeRef, CommitRange, Missed};
 pub use comments::{Comment, Comments, Side, Typed, locate, type_into};
-pub use findings::Findings;
+pub use findings::{Card, CardAct, CardId, Findings};
 pub use focus::{FileFocus, reasons, safe_to_skip, why_hidden};
 pub use items::item_label;
 pub use list::{ListRow, PrHead, RepoSection, head_parts, list_rows, repo_of};

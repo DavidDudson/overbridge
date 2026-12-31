@@ -340,6 +340,8 @@ fn path_reason(view: &str, scope: &Scope<'_>, cwd: &Path) -> Option<String> {
     let mut from = 0;
     // after a `cd` the guard cannot resolve, a relative path names an unknown folder
     let mut lost = false;
+    // only `cd` and `mkdir` leave the folders a link goes into as they are on disk now
+    let mut settled = true;
     let mut pieces: Vec<(&str, Option<&str>)> = Vec::new();
 
     for sep in SEPARATOR.find_iter(&shown) {
@@ -356,7 +358,7 @@ fn path_reason(view: &str, scope: &Scope<'_>, cwd: &Path) -> Option<String> {
         let quoted = REDIRECT_TARGET
             .find_iter(piece)
             .filter_map(|matched| group(&matched, piece, 1).or_else(|| group(&matched, piece, 2)));
-        let tokens: Vec<&str> = PATH_TOKEN
+        let mut tokens: Vec<&str> = PATH_TOKEN
             .find_iter(piece)
             .filter_map(|matched| group(&matched, piece, 1))
             .flat_map(with_attached_value)
@@ -368,12 +370,15 @@ fn path_reason(view: &str, scope: &Scope<'_>, cwd: &Path) -> Option<String> {
             ));
         }
 
-        let named = dirs
+        let linked = crate::ln::named(piece, scope, &dirs, &mut tokens, &mut settled);
+
+        let paths: Vec<PathBuf> = dirs
             .iter()
             .flat_map(|dir| tokens.iter().map(move |token| scope.expand_in(dir, token)))
-            .find(|abs| scope.foreign(abs));
+            .chain(linked)
+            .collect();
 
-        if let Some(abs) = named {
+        if let Some(abs) = paths.iter().find(|abs| scope.foreign(abs)).cloned() {
             let hint = if abs == root_config(&scope.ctx.root) {
                 format!(
                     ". Read the root config.yml with the Read tool. {}",
@@ -387,10 +392,9 @@ fn path_reason(view: &str, scope: &Scope<'_>, cwd: &Path) -> Option<String> {
         }
 
         if !files_a_request(piece)
-            && let Some(reason) = dirs
+            && let Some(reason) = paths
                 .iter()
-                .flat_map(|dir| tokens.iter().map(move |token| scope.expand_in(dir, token)))
-                .find_map(|abs| crate::local_dirs::refusal(scope, &abs, Reach::Shell))
+                .find_map(|abs| crate::local_dirs::refusal(scope, abs, Reach::Shell))
         {
             return Some(reason);
         }

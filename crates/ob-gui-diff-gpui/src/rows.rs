@@ -5,7 +5,7 @@ use ob_diffview::{Change, HunkId, Mode, Row, Span, SpanCache, line_of, merge_spa
 use ob_gui_api::Colour;
 use ob_gui_api::Token;
 use ob_gui_diff::{
-    DiffState, FindingSeverity, Findings, HeldMark, HunkIndex, finding_text, item_label,
+    Card, DiffState, FindingSeverity, Findings, HeldMark, HunkIndex, finding_text, item_label,
     line_breaks, risk_text, why_hidden, why_text,
 };
 use ob_proto::gui::ItemStatus;
@@ -273,6 +273,15 @@ pub enum RowView {
         flag: Flag,
         /// Line, tier and summary.
         text: String,
+        /// Set on the row of a card's buttons, which has no text.
+        card: Option<Card>,
+        /// The host's cursor is on its card.
+        selected: bool,
+    },
+    /// A line of a card's detail.
+    Detail {
+        text: String,
+        selected: bool,
     },
     Thread {
         head: bool,
@@ -448,12 +457,35 @@ fn file_header(file: &FileDiff) -> RowView {
 }
 
 /// `place` says where it is when no file header above does.
-fn note(held: &HeldMark, place: &str) -> RowView {
+fn note(
+    findings: &Findings,
+    (at, part): (usize, usize),
+    place: impl Fn(&HeldMark) -> String,
+) -> Option<RowView> {
+    let held = findings.get(at)?;
     let flag = Flag::of(held);
-    RowView::Note {
-        flag,
-        text: format!("{} {}", flag.glyph(), finding_text(held, place)),
-    }
+    let selected = findings.card(at).is_some_and(|card| card.selected);
+    let Some(line) = part.checked_sub(1) else {
+        return Some(RowView::Note {
+            flag,
+            text: format!("{} {}", flag.glyph(), finding_text(held, &place(held))),
+            card: None,
+            selected,
+        });
+    };
+    let card = findings.card(at)?;
+    Some(card.detail.get(line).map_or_else(
+        || RowView::Note {
+            flag,
+            text: String::new(),
+            card: Some(card.clone()),
+            selected,
+        },
+        |text| RowView::Detail {
+            text: text.clone(),
+            selected,
+        },
+    ))
 }
 
 /// The visual lines of one cell, broken where the state counted them.
@@ -520,6 +552,7 @@ fn flagged(mut view: RowView, file: usize, path: &str, findings: &Findings) -> R
         | RowView::Hunk { .. }
         | RowView::Gap { .. }
         | RowView::Note { .. }
+        | RowView::Detail { .. }
         | RowView::Thread { .. }
         | RowView::Hidden { .. }
         | RowView::Why { .. }
@@ -605,7 +638,9 @@ pub fn row_view(
     (cache, syntax): (&mut SpanCache, &mut Syntax),
 ) -> Option<RowView> {
     let file = match *row {
-        Row::Note { note: at, .. } => return findings.get(at).map(|held| note(held, "")),
+        Row::Note { note: at, part, .. } => {
+            return note(findings, (at, part), |_| String::new());
+        }
         Row::Hidden { .. }
         | Row::Why { .. }
         | Row::Risk { .. }
@@ -613,11 +648,12 @@ pub fn row_view(
         | Row::Thread { .. } => {
             return None;
         }
-        Row::Loose { note: None } => return Some(RowView::Outside),
-        Row::Loose { note: Some(at) } => {
-            return findings
-                .get(at)
-                .map(|held| note(held, &format!("{} ", held.file)));
+        Row::Loose { note: None, .. } => return Some(RowView::Outside),
+        Row::Loose {
+            note: Some(at),
+            part,
+        } => {
+            return note(findings, (at, part), |held| format!("{} ", held.file));
         }
         Row::File { file } => file,
         Row::Hunk { id, .. }
@@ -808,6 +844,7 @@ mod tests {
                 | RowView::Gap { .. }
                 | RowView::Hunk { .. }
                 | RowView::Note { .. }
+                | RowView::Detail { .. }
                 | RowView::Outside
                 | RowView::Thread { .. }
                 | RowView::Split { .. }
@@ -921,7 +958,7 @@ mod tests {
         let notes: Vec<&str> = rows
             .iter()
             .filter_map(|row| match row {
-                RowView::Note { text, .. } => Some(text.as_str()),
+                RowView::Note { text, .. } | RowView::Detail { text, .. } => Some(text.as_str()),
                 RowView::File { .. }
                 | RowView::Outside
                 | RowView::Thread { .. }
@@ -952,7 +989,8 @@ mod tests {
                 | RowView::Hidden { .. }
                 | RowView::Why { .. }
                 | RowView::Risk { .. }
-                | RowView::Item { .. } => None,
+                | RowView::Item { .. }
+                | RowView::Detail { .. } => None,
             })
             .collect();
         let flag = |tier, keep| Flag { tier, keep };

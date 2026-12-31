@@ -7,9 +7,9 @@ use ob_diffview::{HunkId, Row};
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Anchor {
     File(usize),
-    Note(usize, usize),
+    Note(usize, usize, usize),
     /// In the findings section above the files.
-    Loose(Option<usize>),
+    Loose(Option<usize>, usize),
     Hidden(Option<usize>),
     Why(usize),
     Risk(usize, usize),
@@ -45,8 +45,8 @@ pub(crate) const fn hunk_of(row: &Row) -> Option<HunkId> {
 pub(crate) const fn anchor_of(row: &Row) -> Anchor {
     match row {
         Row::File { file } => Anchor::File(*file),
-        Row::Note { file, note } => Anchor::Note(*file, *note),
-        Row::Loose { note } => Anchor::Loose(*note),
+        Row::Note { file, note, part } => Anchor::Note(*file, *note, *part),
+        Row::Loose { note, part } => Anchor::Loose(*note, *part),
         Row::Hidden { file } => Anchor::Hidden(*file),
         Row::Why { file } => Anchor::Why(*file),
         Row::Thread { file, thread, part } => Anchor::Thread(*file, *thread, *part),
@@ -69,13 +69,14 @@ fn holds(row: &Row, anchor: Anchor) -> bool {
         (Anchor::File(file), Row::File { file: have })
         | (Anchor::Why(file), Row::Why { file: have }) => file == *have,
         (
-            Anchor::Note(file, item),
+            Anchor::Note(file, item, at),
             Row::Note {
                 file: in_file,
                 note: have,
+                part,
             },
-        )
-        | (
+        ) => file == *in_file && item == *have && at == *part,
+        (
             Anchor::Risk(file, item),
             Row::Risk {
                 file: in_file,
@@ -89,7 +90,7 @@ fn holds(row: &Row, anchor: Anchor) -> bool {
                 item: have,
             },
         ) => file == *in_file && item == *have,
-        (Anchor::Loose(note), Row::Loose { note: have }) => note == *have,
+        (Anchor::Loose(note, at), Row::Loose { note: have, part }) => note == *have && at == *part,
         (
             Anchor::Thread(_, thread, part),
             Row::Thread {
@@ -133,13 +134,13 @@ impl Anchor {
     pub(crate) const fn file(self) -> Option<usize> {
         match self {
             Self::Line(id, _) | Self::Hunk(id) => Some(id.file),
-            Self::Note(file, _)
+            Self::Note(file, ..)
             | Self::File(file)
             | Self::Why(file)
             | Self::Risk(file, _)
             | Self::Item(file, _) => Some(file),
             Self::Hidden(file) | Self::Thread(file, _, _) => file,
-            Self::Loose(_) => None,
+            Self::Loose(..) => None,
         }
     }
 }
@@ -213,7 +214,7 @@ pub(crate) fn find(rows: &[Row], anchor: Anchor) -> Option<usize> {
     position(anchor)
         .or_else(|| match anchor {
             Anchor::Line(id, _) => position(Anchor::Hunk(id)),
-            Anchor::Note(file, _) | Anchor::Risk(file, _) | Anchor::Item(file, _) => {
+            Anchor::Note(file, ..) | Anchor::Risk(file, _) | Anchor::Item(file, _) => {
                 position(Anchor::File(file))
             }
             Anchor::Why(file) => {
@@ -222,7 +223,7 @@ pub(crate) fn find(rows: &[Row], anchor: Anchor) -> Option<usize> {
             Anchor::Thread(file, thread, _) => {
                 position(Anchor::Thread(file, thread, 0)).or_else(|| position(Anchor::File(file?)))
             }
-            Anchor::File(_) | Anchor::Loose(_) | Anchor::Hidden(_) | Anchor::Hunk(_) => None,
+            Anchor::File(_) | Anchor::Loose(..) | Anchor::Hidden(_) | Anchor::Hunk(_) => None,
         })
         .or_else(|| match anchor {
             Anchor::Line(id, _) | Anchor::Hunk(id) => position(Anchor::File(id.file)),
@@ -230,7 +231,7 @@ pub(crate) fn find(rows: &[Row], anchor: Anchor) -> Option<usize> {
             | Anchor::Note(..)
             | Anchor::Risk(..)
             | Anchor::Item(..)
-            | Anchor::Loose(_)
+            | Anchor::Loose(..)
             | Anchor::Hidden(_)
             | Anchor::Why(_)
             | Anchor::Thread(..) => None,

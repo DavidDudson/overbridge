@@ -11,17 +11,18 @@ use ob_action::{Scope, TurnSpan};
 use ob_diff::FileDiff;
 use ob_diffview::{HunkId, Mode, Row, SpanCache};
 use ob_gui_api::control_ids::{
-    ControlId, DIFF_CANCEL_DRAFT, DIFF_COMMAND, DIFF_COMMENT, DIFF_EXTEND, DIFF_FILE,
-    DIFF_FILE_LIST, DIFF_GAP, DIFF_HIDDEN, DIFF_HUNK, DIFF_ITEM, DIFF_LINE, DIFF_LIST_ROW,
-    DIFF_MINIMAP, DIFF_REPLY, DIFF_RESOLVE_THREAD, DIFF_SAVE_DRAFT, DIFF_SEND_COMMENTS,
-    DIFF_SUBMIT_REVIEW, DIFF_THREAD_FOLD, DIFF_THREADS,
+    ControlId, DIFF_CANCEL_DRAFT, DIFF_CARD_COMMENT, DIFF_CARD_DISCARD, DIFF_CARD_EDIT,
+    DIFF_CARD_TOGGLE, DIFF_COMMAND, DIFF_COMMENT, DIFF_EXTEND, DIFF_FILE, DIFF_FILE_LIST, DIFF_GAP,
+    DIFF_HIDDEN, DIFF_HUNK, DIFF_ITEM, DIFF_LINE, DIFF_LIST_ROW, DIFF_MINIMAP, DIFF_REPLY,
+    DIFF_RESOLVE_THREAD, DIFF_SAVE_DRAFT, DIFF_SEND_COMMENTS, DIFF_SUBMIT_REVIEW, DIFF_THREAD_FOLD,
+    DIFF_THREADS,
 };
 use ob_gui_api::metrics::space;
 use ob_gui_api::{Key, KeyOutcome, Pane, Size, Theme, Token};
 use ob_gui_diff::{
-    CodeRef, Columns, Comment, DiffPrefs, DiffState, FileFocus, Findings, HunkIndex, ListRow, Mark,
-    PatchAction, RepoSection, Risks, Side, TAB_COLUMNS, Threads, Trail, Typed, Viewed, head_parts,
-    line_breaks, list_rows, pending_only, repo_of, type_into,
+    Card, CardAct, CardId, CodeRef, Columns, Comment, DiffPrefs, DiffState, FileFocus, Findings,
+    HunkIndex, ListRow, Mark, PatchAction, RepoSection, Risks, Side, TAB_COLUMNS, Threads, Trail,
+    Typed, Viewed, head_parts, line_breaks, list_rows, pending_only, repo_of, type_into,
 };
 use ob_proto::gui::ItemStatus;
 
@@ -183,6 +184,8 @@ pub enum Pick {
     Gap(usize),
     Thread(usize),
     Threads,
+    /// A button of a finding's card, which the host carries out.
+    Card(CardId, CardAct),
     Comment(usize, Side),
     Send,
     /// A row the cursor moves to.
@@ -216,6 +219,12 @@ impl Pick {
             Self::Row(_) => Some(DIFF_LIST_ROW),
             Self::File(_) => Some(DIFF_FILE),
             Self::Hidden(_) => Some(DIFF_HIDDEN),
+            Self::Card(_, act) => Some(match act {
+                CardAct::Toggle => DIFF_CARD_TOGGLE,
+                CardAct::Comment => DIFF_CARD_COMMENT,
+                CardAct::Edit => DIFF_CARD_EDIT,
+                CardAct::Discard => DIFF_CARD_DISCARD,
+            }),
             Self::Item(_) => Some(DIFF_ITEM),
             Self::Gap(_) => Some(DIFF_GAP),
             Self::Thread(_) => Some(DIFF_THREAD_FOLD),
@@ -894,6 +903,7 @@ impl DiffPane {
                 self.drag_to(row);
                 comment_box::open_box_here(self, None);
             }
+            Pick::Card(..) => {}
             Pick::SaveDraft => comment_box::save_box(self),
             Pick::CancelDraft => comment_box::close_box(self),
             Pick::Submit(event) => comment_box::submit(self, event),
@@ -1517,7 +1527,18 @@ impl DiffPane {
                 .pl(px(f32::from(space::S8)))
                 .text_color(self.colour(Token::InkBright))
                 .child(display("Findings outside this diff")),
-            RowView::Note { flag, text } => self.thread_row(wide, flag.token(), text),
+            RowView::Note {
+                flag,
+                text,
+                card: None,
+                selected,
+            } => self.picked(self.thread_row(wide, flag.token(), text), *selected),
+            RowView::Note {
+                card: Some(card), ..
+            } => self.card_row(wide, card, gutter.on_pick),
+            RowView::Detail { text, selected } => {
+                self.picked(self.thread_row(wide, Token::Ink, text), *selected)
+            }
             RowView::Thread {
                 head,
                 resolved,
@@ -1572,6 +1593,33 @@ impl DiffPane {
             .pl(px(f32::from(space::S8)))
             .text_color(self.colour(token))
             .children(self.wrapped(text, self.note_columns()))
+    }
+
+    /// A finding's summary and detail, then the buttons that act on it.
+    fn picked(&self, row: Div, selected: bool) -> Div {
+        if selected {
+            row.bg(self.colour(Token::Selected))
+        } else {
+            row
+        }
+    }
+
+    fn card_row(&self, wide: Div, card: &Card, on_pick: Option<&OnPick>) -> Div {
+        let buttons = card.actions().map(|(act, label)| {
+            let button = div()
+                .h(px(f32::from(self.config.row_height)))
+                .px(px(f32::from(space::S8)))
+                .border_1()
+                .border_color(self.colour(Token::Line))
+                .text_color(self.colour(Token::InkBright))
+                .child(display(label));
+            self.clickable(button, Pick::Card(card.id, act), on_pick)
+        });
+        let row = wide
+            .pl(px(f32::from(space::S8)))
+            .gap(px(f32::from(space::S8)))
+            .children(buttons);
+        self.picked(row, card.selected)
     }
 
     fn item_row(&self, wide: Div, status: ItemStatus, text: &str) -> Div {
@@ -2205,9 +2253,11 @@ const fn row_pick(view: &RowView, index: usize) -> Option<Pick> {
         | RowView::Thread { .. }
         | RowView::Line { .. }
         | RowView::Split { .. } => Some(Pick::Line(index)),
-        RowView::Outside | RowView::Note { .. } | RowView::Why { .. } | RowView::Risk { .. } => {
-            None
-        }
+        RowView::Outside
+        | RowView::Note { .. }
+        | RowView::Detail { .. }
+        | RowView::Why { .. }
+        | RowView::Risk { .. } => None,
     }
 }
 
