@@ -2,6 +2,11 @@
 
 use ob_provider::{Facts, Kind, LspServer, Marker, Provider};
 
+pub const EXTENSIONS: &[&str] = &["rs"];
+
+/// Every list of extensions a window colours.
+pub const COLOURED: &[&[&str]] = &[EXTENSIONS];
+
 pub const PROVIDER: Provider = Provider {
     id: "rust",
     kind: Kind::Language,

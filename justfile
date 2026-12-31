@@ -58,11 +58,11 @@ test-mods:
 # CI runs the rs-* gates as jobs or job steps behind `ci-ok`; agents run them as `overbridge check overbridge -- just rs-<gate>`.
 # Libs and bins without dev-dependencies, so a feature only a dev-dependency turns on cannot hide a compile error.
 rs-check-nodev:
-    cargo check --workspace --exclude ob-gui --exclude ob-terminal-gpui --exclude ob-gui-diff-gpui --exclude ob-gui-screensaver-gpui --exclude ob-gui-drive --locked --profile ci
+    cargo check --workspace --exclude ob-gui --exclude ob-terminal-gpui --exclude ob-gui-diff-gpui --exclude ob-gui-screensaver-gpui --exclude ob-gui-drive --exclude ob-provider-languages-highlight --exclude ob-provider-typescript-highlight --locked --profile ci
 
 # cargo-nextest runs one process per test and kills a hung one (.config/nextest.toml). It skips doctests; add `cargo test --doc` if a crate gains one.
 rs-test *args:
-    cargo nextest run --workspace --exclude ob-gui --exclude ob-terminal-gpui --exclude ob-gui-diff-gpui --exclude ob-gui-screensaver-gpui --exclude ob-gui-drive --locked --cargo-profile ci {{args}}
+    cargo nextest run --workspace --exclude ob-gui --exclude ob-terminal-gpui --exclude ob-gui-diff-gpui --exclude ob-gui-screensaver-gpui --exclude ob-gui-drive --exclude ob-provider-languages-highlight --exclude ob-provider-typescript-highlight --locked --cargo-profile ci {{args}}
 
 rs-fmt:
     cargo fmt --all --check
@@ -78,19 +78,19 @@ rs-fmt-fix:
     taplo fmt
 
 rs-clippy:
-    cargo clippy --workspace --exclude ob-gui --exclude ob-terminal-gpui --exclude ob-gui-diff-gpui --exclude ob-gui-screensaver-gpui --exclude ob-gui-drive --all-targets --all-features --locked --profile ci -- -D warnings
+    cargo clippy --workspace --exclude ob-gui --exclude ob-terminal-gpui --exclude ob-gui-diff-gpui --exclude ob-gui-screensaver-gpui --exclude ob-gui-drive --exclude ob-provider-languages-highlight --exclude ob-provider-typescript-highlight --all-targets --all-features --locked --profile ci -- -D warnings
 
 # rs-clippy for macOS, from any host: zig compiles the C dependencies. Needs the aarch64-apple-darwin target, zig and cargo-zigbuild.
 rs-clippy-mac:
-    cargo-zigbuild clippy --workspace --exclude ob-gui --exclude ob-terminal-gpui --exclude ob-gui-diff-gpui --exclude ob-gui-screensaver-gpui --exclude ob-gui-drive --all-targets --all-features --locked --profile ci --target aarch64-apple-darwin -- -D warnings
+    cargo-zigbuild clippy --workspace --exclude ob-gui --exclude ob-terminal-gpui --exclude ob-gui-diff-gpui --exclude ob-gui-screensaver-gpui --exclude ob-gui-drive --exclude ob-provider-languages-highlight --exclude ob-provider-typescript-highlight --all-targets --all-features --locked --profile ci --target aarch64-apple-darwin -- -D warnings
 
 rs-doc:
-    RUSTDOCFLAGS="-D warnings" cargo doc --workspace --exclude ob-gui --exclude ob-terminal-gpui --exclude ob-gui-diff-gpui --exclude ob-gui-screensaver-gpui --exclude ob-gui-drive --no-deps --document-private-items --locked --profile ci
+    RUSTDOCFLAGS="-D warnings" cargo doc --workspace --exclude ob-gui --exclude ob-terminal-gpui --exclude ob-gui-diff-gpui --exclude ob-gui-screensaver-gpui --exclude ob-gui-drive --exclude ob-provider-languages-highlight --exclude ob-provider-typescript-highlight --no-deps --document-private-items --locked --profile ci
 
 # The GUI crate links the system's display, font and GPU libraries, so the gates above leave it out and these two cover it
 # (CI installs the libraries; the dev shell carries them). Its crate and proc-macro budget is the [gui] section of arch/budget.toml.
 gui-clippy:
-    cargo clippy -p ob-gui -p ob-terminal-gpui -p ob-gui-diff-gpui -p ob-gui-screensaver-gpui -p ob-gui-drive --all-targets --locked --profile ci -- -D warnings
+    cargo clippy -p ob-gui -p ob-terminal-gpui -p ob-gui-diff-gpui -p ob-gui-screensaver-gpui -p ob-gui-drive -p ob-provider-languages-highlight -p ob-provider-typescript-highlight --all-targets --locked --profile ci -- -D warnings
 
 # The window against a real obd on a throwaway root: it must draw and list the seeded workspaces. Needs a display.
 gui-smoke:
@@ -123,22 +123,22 @@ gui-scenarios:
 # `just gui-shot many 1920x1080` writes target/gui-shots/many-1920x1080.png. The dev shell has the tools; OB_GUI_ICD names
 # the lavapipe ICD when /run/opengl-driver has none. `GUI_SHOT_STEPS=<file>` plays pointer and keyboard steps first.
 gui-shot scenario="full" size="1280x720":
-    cargo build -p ob-gui -p ob-gui-drive
+    cargo build -p ob-gui -p ob-gui-drive -p ob-provider-languages-highlight -p ob-provider-typescript-highlight
     .github/scripts/gui-shot.sh {{scenario}} target/gui-shots/{{scenario}}-{{size}}.png {{size}}
 
 # Every checked-in flow played headless with nothing recorded, four at a time: a step whose expected state is not drawn fails. CI runs this.
 gui-flows profile="dev":
-    cargo build -p ob-gui -p ob-gui-drive --locked --profile {{profile}}
+    cargo build -p ob-gui -p ob-gui-drive -p ob-provider-languages-highlight -p ob-provider-typescript-highlight --locked --profile {{profile}}
     printf '%s\n' test/gui-flows/*.flow | GUI_RECORD_BIN=target/{{ if profile == "dev" { "debug" } else { profile } }}/ob-gui xargs -P 4 -n 1 .github/scripts/gui-record.sh --check
 
 # A flow file (test/gui-flows) played headless and recorded: target/gui-flows/<name>.mp4, .gif and .png.
 gui-record flow:
-    cargo build -p ob-gui -p ob-gui-drive
+    cargo build -p ob-gui -p ob-gui-drive -p ob-provider-languages-highlight -p ob-provider-typescript-highlight
     .github/scripts/gui-record.sh test/gui-flows/{{flow}}.flow
 
 # A feature demo: demos/<name>.sh played headless against stub data (.github/scripts/demo.sh). Run in the dev shell.
 demo-gui name:
-    cargo build -p ob-gui -p ob-gui-drive
+    cargo build -p ob-gui -p ob-gui-drive -p ob-provider-languages-highlight -p ob-provider-typescript-highlight
     .github/scripts/demo.sh record gui {{name}}
 
 demo-tui name:
@@ -175,7 +175,7 @@ gui-golden:
 
 # Scripted pointer and keyboard input against the real window: a click, drag, scroll, text or key step must redraw it.
 gui-input:
-    cargo build -p ob-gui -p ob-gui-drive
+    cargo build -p ob-gui -p ob-gui-drive -p ob-provider-languages-highlight -p ob-provider-typescript-highlight
     GUI_SHOT_STEPS=test/gui-input/smoke.steps .github/scripts/gui-shot.sh full target/gui-shots/input.png
 
 gui-golden-bless:
@@ -184,10 +184,10 @@ gui-golden-bless:
     for scenario in full empty many waiting armada-running screensaver; do .github/scripts/gui-shot.sh "$scenario" "test/gui-golden/$scenario.png" || exit 1; done
 
 gui-test:
-    cargo test -p ob-gui -p ob-terminal-gpui -p ob-gui-diff-gpui -p ob-gui-screensaver-gpui -p ob-gui-drive --locked --profile ci
+    cargo test -p ob-gui -p ob-terminal-gpui -p ob-gui-diff-gpui -p ob-gui-screensaver-gpui -p ob-gui-drive -p ob-provider-languages-highlight -p ob-provider-typescript-highlight --locked --profile ci
 
 rs-deny:
-    cargo deny --locked --exclude ob-gui --exclude ob-terminal-gpui --exclude ob-gui-diff-gpui --exclude ob-gui-screensaver-gpui --exclude ob-gui-drive check
+    cargo deny --locked --exclude ob-gui --exclude ob-terminal-gpui --exclude ob-gui-diff-gpui --exclude ob-gui-screensaver-gpui --exclude ob-gui-drive --exclude ob-provider-languages-highlight --exclude ob-provider-typescript-highlight check
 
 gui-deny:
     cargo deny --locked --manifest-path crates/ob-gui/Cargo.toml --config deny.gui.toml check
@@ -197,7 +197,7 @@ gui-deny:
 # Speed knobs live in Cargo.toml: [profile.dev], [profile.dev.package."*"], [profile.ci] and [profile.release].
 # flake.nix builds the packages in `release` and the `rust-clippy` and `rust-test` checks in `ci`.
 build-timings:
-    cargo build --workspace --exclude ob-gui --exclude ob-terminal-gpui --exclude ob-gui-diff-gpui --exclude ob-gui-screensaver-gpui --exclude ob-gui-drive --locked --timings
+    cargo build --workspace --exclude ob-gui --exclude ob-terminal-gpui --exclude ob-gui-diff-gpui --exclude ob-gui-screensaver-gpui --exclude ob-gui-drive --exclude ob-provider-languages-highlight --exclude ob-provider-typescript-highlight --locked --timings
 
 # Compile-time and dependency budget (arch/budget.toml): clean-check time, unique crates, proc-macro crates. Crate count and proc-macros block; the time cap follows `time-mode`.
 # Options: --runs N (median of N clean checks), --skip-time, --enforce (fail on a breach whatever the mode)

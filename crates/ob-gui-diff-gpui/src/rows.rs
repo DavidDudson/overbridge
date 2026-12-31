@@ -807,7 +807,7 @@ mod tests {
         let files = parse_diff(diff).unwrap_or_default();
         let layout = Layout::build(&files, mode, &Folds::new());
         let mut cache = SpanCache::new(16);
-        let mut syntax = Syntax::new(0);
+        let mut syntax = Syntax::new(0, ob_syntax::Highlights::NONE);
         layout
             .window(0, layout.len())
             .iter()
@@ -1034,7 +1034,10 @@ mod tests {
                 ..Extras::default()
             },
         );
-        let (mut cache, mut syntax) = (SpanCache::new(16), Syntax::new(0));
+        let (mut cache, mut syntax) = (
+            SpanCache::new(16),
+            Syntax::new(0, ob_syntax::Highlights::NONE),
+        );
         let rows: Vec<RowView> = layout
             .window(0, layout.len())
             .iter()

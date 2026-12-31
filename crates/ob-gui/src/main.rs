@@ -103,6 +103,7 @@ mod pr_log;
 mod pr_merge;
 mod proposals_files;
 mod proposals_host;
+mod providers;
 mod rail;
 mod recent;
 mod removal;

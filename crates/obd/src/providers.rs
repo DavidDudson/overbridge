@@ -27,6 +27,13 @@ pub const LANGUAGES: Languages = Languages::new(&[
     ob_provider_typescript_syntax::TSX,
 ]);
 
+/// The extensions the window colours, one list per provider, without linking its grammars.
+pub const COLOURED: &[&[&[&str]]] = &[
+    ob_provider_rust::COLOURED,
+    ob_provider_typescript::COLOURED,
+    ob_provider_languages::COLOURED,
+];
+
 #[cfg(test)]
 mod tests {
     use super::*;

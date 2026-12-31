@@ -2,6 +2,13 @@
 
 use ob_provider::{EnvValue, EnvVar, Facts, Kind, LspServer, Marker, Provider};
 
+pub const EXTENSIONS: &[&str] = &["ts", "mts", "cts"];
+pub const TSX_EXTENSIONS: &[&str] = &["tsx"];
+pub const JAVASCRIPT_EXTENSIONS: &[&str] = &["js", "mjs", "cjs", "jsx"];
+
+/// Every list of extensions a window colours.
+pub const COLOURED: &[&[&str]] = &[EXTENSIONS, TSX_EXTENSIONS, JAVASCRIPT_EXTENSIONS];
+
 pub const PROVIDER: Provider = Provider {
     id: "typescript",
     kind: Kind::Language,
