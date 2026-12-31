@@ -77,6 +77,10 @@ impl AutomationKey {
     }
 }
 
+/// Positions in `Choices::labels` and `Choices::values`.
+const ON: usize = 0;
+const READY_ON_GREEN: usize = 2;
+
 /// The choice picked on each control; none leaves what is held.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct AutomationPicks([Option<usize>; 3]);
@@ -139,21 +143,23 @@ fn held(settings: &ConfigSettings, key: AutomationKey) -> (Option<usize>, Option
     (index, by)
 }
 
+const READY_ON_GREEN_MERGES: &str = "A ready-on-green draft is marked ready once checks pass, then merges too. Needs the PR watch on; a repo or owner setting can differ.";
+
 fn merges(rows: &[AutomationRow]) -> Vec<&'static str> {
     let selected = |key| {
         rows.iter()
             .find(|row| row.key == key)
             .and_then(|row| row.selected)
     };
-    let own = selected(AutomationKey::OwnRepos) == Some(0);
-    let auto = selected(AutomationKey::AutoMerge) == Some(0);
+    let own = selected(AutomationKey::OwnRepos) == Some(ON);
+    let auto = selected(AutomationKey::AutoMerge) == Some(ON);
     if !own && !auto {
-        return vec!["Nothing: you merge every PR."];
+        return vec!["Nothing by default: you merge every PR. A repo or owner setting can differ."];
     }
-    let drafts = if selected(AutomationKey::PrOpen) == Some(2) {
-        "A ready-on-green draft is marked ready once its checks pass, then merges too."
+    let drafts = if selected(AutomationKey::PrOpen) == Some(READY_ON_GREEN) {
+        READY_ON_GREEN_MERGES
     } else {
-        "Drafts wait for you."
+        "Drafts wait for you. Needs the PR watch on; a repo or owner setting can differ."
     };
 
     [
@@ -297,10 +303,10 @@ mod tests {
             automation_view(&settings(), picks).merges
         };
 
-        assert_eq!(merged(1, 0), ["Nothing: you merge every PR."]);
         assert_eq!(
-            merged(0, 2).last(),
-            Some(&"A ready-on-green draft is marked ready once its checks pass, then merges too.")
+            merged(1, 0),
+            ["Nothing by default: you merge every PR. A repo or owner setting can differ."]
         );
+        assert_eq!(merged(0, 2).last(), Some(&READY_ON_GREEN_MERGES));
     }
 }
