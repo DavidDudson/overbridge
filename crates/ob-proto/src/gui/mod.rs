@@ -636,6 +636,9 @@ pub struct FinishedRow {
     pub item: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub priority: Option<String>,
+    /// Its PR titles and follow-ups, which a search reads.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub summary: Vec<String>,
 }
 
 /// What a removed workspace left of itself; an absent fact was not recorded.

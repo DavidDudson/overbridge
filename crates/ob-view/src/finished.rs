@@ -161,6 +161,17 @@ fn facts(record: &Outcome) -> FinishedFacts {
     }
 }
 
+/// The record's words a search reads that the row does not draw.
+fn summary_texts(record: &Outcome) -> Vec<String> {
+    let titles = record
+        .layers
+        .values()
+        .filter_map(|layer| layer.pr.as_ref()?.title.clone());
+    let follow_ups = record.end.iter().flat_map(|end| end.follow_ups.clone());
+
+    titles.chain(follow_ups).collect()
+}
+
 #[must_use]
 pub fn list(input: &ListInput) -> Finished {
     let mut rows: Vec<FinishedRow> = input
@@ -175,6 +186,7 @@ pub fn list(input: &ListInput) -> Finished {
             repos: repos(record),
             item: record.end.as_ref().and_then(|end| end.item.clone()),
             priority: record.end.as_ref().and_then(|end| end.priority.clone()),
+            summary: summary_texts(record),
         })
         .collect();
 
