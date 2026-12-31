@@ -760,6 +760,10 @@
           },
           "type": "array"
         },
+        "automated": {
+          "description": "An inbox message the person did not send opened it.",
+          "type": "boolean"
+        },
         "comments": {
           "description": "The review comments a triage task answers for.",
           "items": {

@@ -1,6 +1,6 @@
 //! The column layout of CLI tables.
 
-use ob_termtext::{cell as padded, text_width as width};
+use crate::{cell as padded, text_width as width};
 
 /// `header` and `rows` padded to their column widths, two spaces apart, each line trimmed at the end.
 #[must_use]

@@ -148,11 +148,22 @@ pub fn add(tasks: &mut Vec<Task>, new: &New<'_>, now: &str) -> Result<u64, Refus
         started_at: None,
         resolution: None,
         source: None,
+        automated: false,
         comments: Vec::new(),
         extra: Extra::new(),
     });
 
     Ok(id)
+}
+
+/// Says whether an inbox message the person did not send opened task `id`.
+///
+/// # Errors
+/// There is no such task.
+pub fn set_automated(tasks: &mut [Task], id: u64, automated: bool) -> Result<(), Refusal> {
+    find_mut(tasks, id)?.automated = automated;
+
+    Ok(())
 }
 
 /// The task `source` asks for: added when new, reopened when resolved, left alone while open.

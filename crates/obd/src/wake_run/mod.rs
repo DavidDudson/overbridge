@@ -216,6 +216,7 @@ fn failed_checks(ready: &[Batch]) -> Vec<Raise> {
                 source: format!("check:{repo}:{command}"),
                 kind: TaskKind::Ci,
                 title: format!("fix the failed check in {repo}: {command}"),
+                automated: true,
             }
         })
         .collect()

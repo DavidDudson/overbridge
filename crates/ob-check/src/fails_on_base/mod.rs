@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Duration;
 
-use ob_cli::Env;
+use ob_env::Env;
 use ob_spawn::wait_within;
 
 use crate::assertions::{GateError, TestPaths, test_paths};

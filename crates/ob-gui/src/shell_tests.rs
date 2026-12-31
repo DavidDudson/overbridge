@@ -3725,6 +3725,218 @@ fn the_proposals_pane_lists_the_shown_workspaces_and_the_orchestrator_the_rest(
     );
 }
 
+/// `work` with nothing waiting, its diff beside the agent when `width` has room for both.
+fn quiet_shell(cx: &mut TestAppContext, width: f32) -> (Entity<Shell>, &mut VisualTestContext) {
+    let (shell, cx) = bare_shell(cx);
+    cx.simulate_resize(gpui::size(px(width), px(1000.0)));
+    cx.update(|window, cx| {
+        shell.update(cx, |shell, cx| {
+            shell.requests = RequestsHost::new(std::env::temp_dir(), None, false);
+            shell.proposals = ProposalsHost::new(std::env::temp_dir(), None, false);
+            shell.controller.apply_sidebar(ONE_AGENT).expect("reads");
+            shell.controller.open_workspace("work");
+            window.focus(&shell.focus, cx);
+            cx.notify();
+        });
+    });
+    redraw(&shell, cx);
+
+    (shell, cx)
+}
+
+/// The requests named wait in `work`, and one proposal when `proposed`. What is then drawn over the diff.
+fn set_waiting(
+    shell: &Entity<Shell>,
+    cx: &mut VisualTestContext,
+    requests: &[&str],
+    proposed: bool,
+) -> Option<Content> {
+    let fixture = include_str!("../../../proto/fixtures/gui/gui-requests.full.json");
+    let mut asked: serde_json::Value = serde_json::from_str(fixture).expect("json");
+    let rows: Vec<serde_json::Value> = requests
+        .iter()
+        .map(|name| {
+            let mut row = asked["rows"][1].clone();
+            row["ws"] = "work".into();
+            row["id"] = name.repeat(32).into();
+            row
+        })
+        .collect();
+    asked["rows"] = rows.into();
+    let proposals = if proposed {
+        PROPOSALS.replace("\"ws1\"", "\"work\"")
+    } else {
+        r#"{"rows":[]}"#.to_owned()
+    };
+    shell.update(cx, |shell, _| {
+        shell.requests.apply(Ok(asked.to_string()));
+        shell.proposals.apply(Ok(proposals));
+    });
+
+    over_diff(shell, cx)
+}
+
+fn over_diff(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> Option<Content> {
+    redraw(shell, cx);
+    shell.read_with(cx, |shell, _| pending_side::covering(shell, "work"))
+}
+
+fn diff_has_keys(shell: &Entity<Shell>, cx: &VisualTestContext) -> bool {
+    shell.read_with(cx, |shell, _| {
+        shell
+            .diff_column
+            .has_keyboard("work", shell.diff_column.width())
+    })
+}
+
+#[gpui::test]
+fn a_request_takes_the_diffs_place_without_the_keyboard_until_none_waits(cx: &mut TestAppContext) {
+    let (shell, cx) = quiet_shell(cx, 1600.0);
+    shell.update(cx, |shell, _| shell.diff_column.focus("work"));
+    let state = |cx: &VisualTestContext| {
+        shell.read_with(cx, |shell, _| {
+            (requests_side::focused(shell), shell.requests.wants_escape())
+        })
+    };
+
+    assert_eq!(
+        set_waiting(&shell, cx, &["a"], false),
+        Some(Content::Requests)
+    );
+    assert!(cx.debug_bounds("requests-pane").is_some());
+    cx.simulate_keystrokes("a y");
+    assert_eq!(
+        (diff_has_keys(&shell, cx), state(cx)),
+        (true, (false, false))
+    );
+    assert_eq!(
+        shell.read_with(cx, |shell, _| popout_host::saved_sides(shell)),
+        Sides::default()
+    );
+
+    let pressed = [(), ()].map(|()| {
+        let approve = cx.debug_bounds("request-button-0").expect("a button");
+        cx.simulate_click(approve.center(), gpui::Modifiers::default());
+        cx.run_until_parked();
+        state(cx)
+    });
+    assert_eq!(pressed, [(true, false), (true, true)]);
+
+    assert_eq!(set_waiting(&shell, cx, &[], false), None);
+    assert!(diff_has_keys(&shell, cx));
+}
+
+#[gpui::test]
+fn only_a_new_item_covers_a_diff_the_user_went_back_to(cx: &mut TestAppContext) {
+    let (shell, cx) = quiet_shell(cx, 1600.0);
+
+    let first = [(&[][..], true), (&["a"][..], true), (&[][..], true)]
+        .map(|(requests, proposed)| set_waiting(&shell, cx, requests, proposed));
+    assert_eq!(
+        first,
+        [Content::Proposals, Content::Requests, Content::Proposals].map(Some)
+    );
+
+    cx.update(|window, cx| shell.update(cx, |shell, cx| shell.toggle_diff(window, cx)));
+    let back = over_diff(&shell, cx);
+    assert_eq!((back, diff_has_keys(&shell, cx)), (None, true));
+    assert_eq!(
+        set_waiting(&shell, cx, &["a"], true),
+        Some(Content::Requests)
+    );
+    cx.simulate_keystrokes("alt-r");
+    assert!(shell.read_with(cx, |shell, _| requests_side::focused(shell)));
+    cx.simulate_keystrokes("alt-r");
+    assert_eq!(over_diff(&shell, cx), None);
+
+    shell.update(cx, |shell, _| {
+        shell.diff_column.sides = Sides::default().picked(Side::Right, Content::Tasks);
+    });
+    assert_eq!(set_waiting(&shell, cx, &["a", "b"], true), None);
+    shell.update(cx, |shell, _| shell.diff_column.sides = Sides::default());
+    assert_eq!(over_diff(&shell, cx), None);
+    assert_eq!(
+        set_waiting(&shell, cx, &["a", "b", "c"], true),
+        Some(Content::Requests)
+    );
+}
+
+#[gpui::test]
+fn a_diff_being_commented_on_is_covered_only_after_the_note(cx: &mut TestAppContext) {
+    let (shell, cx) = quiet_shell(cx, 1600.0);
+    let writing = shell.update(cx, |shell, _| {
+        let read = crate::proposals_files::files("a.txt", "@@ -1 +1,2 @@\n x\n+y\n");
+        shell.diffs.ensure("work");
+        let pane = shell.diffs.get("work").expect("a pane");
+        pane.set_files(read.files, Vec::new());
+        pane.pick(Pick::Line(3));
+        pane.pick(Pick::Command(Command::Comment(ob_gui_diff::Side::New)));
+        shell.diffs.writing("work")
+    });
+
+    assert!(writing);
+    assert_eq!(set_waiting(&shell, cx, &["a"], false), None);
+    shell.update(cx, |shell, _| shell.diffs.retain(|_| false));
+    assert_eq!(over_diff(&shell, cx), Some(Content::Requests));
+
+    shell.update(cx, |shell, _| {
+        let read = crate::proposals_files::files("a.txt", "@@ -1 +1,2 @@\n x\n+y\n");
+        shell.diffs.ensure("work");
+        let pane = shell.diffs.get("work").expect("a pane");
+        pane.set_files(read.files, Vec::new());
+        pane.pick(Pick::Line(3));
+        pane.pick(Pick::Command(Command::Comment(ob_gui_diff::Side::New)));
+    });
+    assert_eq!(over_diff(&shell, cx), None);
+}
+
+#[gpui::test]
+fn a_diff_asked_for_before_the_next_draw_is_not_covered(cx: &mut TestAppContext) {
+    let (shell, cx) = quiet_shell(cx, 1600.0);
+    assert_eq!(
+        set_waiting(&shell, cx, &["a"], false),
+        Some(Content::Requests)
+    );
+    cx.update(|window, cx| shell.update(cx, |shell, cx| shell.toggle_diff(window, cx)));
+    assert_eq!(set_waiting(&shell, cx, &[], false), None);
+
+    shell.update(cx, |shell, _| {
+        let asked = include_str!("../../../proto/fixtures/gui/gui-requests.full.json");
+        let mut asked: serde_json::Value = serde_json::from_str(asked).expect("json");
+        let mut row = asked["rows"][1].clone();
+        row["ws"] = "work".into();
+        row["id"] = "b".repeat(32).into();
+        asked["rows"] = vec![row].into();
+        shell.requests.apply(Ok(asked.to_string()));
+        pending_side::dismiss(shell);
+    });
+
+    assert_eq!(over_diff(&shell, cx), None);
+}
+
+#[gpui::test]
+fn in_one_pane_a_request_covers_the_diff_and_never_the_terminal(cx: &mut TestAppContext) {
+    let (shell, cx) = quiet_shell(cx, 700.0);
+    let drawn = |cx: &mut VisualTestContext| {
+        let pane = cx.debug_bounds("requests-pane").is_some();
+        let placement = shell.read_with(cx, |shell, _| shell.placement("work"));
+        (pane, placement)
+    };
+
+    set_waiting(&shell, cx, &["a"], false);
+    assert_eq!(drawn(cx), (false, Placement::Hidden));
+
+    shell.update(cx, |shell, _| shell.diff_column.open_full("work"));
+    assert_eq!(over_diff(&shell, cx), None);
+    set_waiting(&shell, cx, &["a", "b"], false);
+    cx.simulate_keystrokes("a y");
+    let armed = shell.read_with(cx, |shell, _| shell.requests.wants_escape());
+    assert_eq!((drawn(cx), armed), ((true, Placement::Full), false));
+
+    set_waiting(&shell, cx, &[], false);
+    assert_eq!(drawn(cx), (false, Placement::Full));
+}
+
 #[gpui::test]
 fn a_proposal_decision_names_the_revision_that_was_drawn(cx: &mut TestAppContext) {
     let dir = PathBuf::from("/tmp").join(format!("obg-prop-side-{}", std::process::id()));

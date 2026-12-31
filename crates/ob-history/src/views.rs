@@ -22,7 +22,7 @@ use crate::report::{
 };
 use crate::store::{Files, Logs};
 use crate::{
-    asks, blocked, cache, ci_cost, context_view, faults, flaky, jobs, pr_view, queue,
+    asks, blocked, cache, ci_cost, context_view, cost_total, faults, flaky, jobs, pr_view, queue,
     review_report, spend, usage_view, work_type,
 };
 use crate::{
@@ -32,18 +32,18 @@ use crate::{
 pub use crate::error::USAGE;
 
 /// Every accepted `--by`.
-const VIEWS: [&str; 33] = [
+const VIEWS: [&str; 34] = [
     "repo", "commands", "total", "type", "prs", "skills", "queue", "usage", "machine", "denials",
     "errors", "reviews", "calls", "cache", "blocked", "hooks", "lsp", "jobs", "gh", "context",
     "patterns", "output", "retries", "repl", "chains", "failures", "scripts", "gates", "asks",
-    "capacity", "flaky", "ci", "",
+    "capacity", "flaky", "ci", "cost", "",
 ];
 
 /// The views folded here (`hooks` and `lsp` have their own modules).
-const PORTED: [&str; 24] = [
+const PORTED: [&str; 25] = [
     "repo", "commands", "total", "type", "hooks", "lsp", "calls", "cache", "blocked", "context",
     "jobs", "queue", "denials", "errors", "skills", "prs", "reviews", "usage", "machine", "asks",
-    "gh", "capacity", "flaky", "ci",
+    "gh", "capacity", "flaky", "ci", "cost",
 ];
 
 /// The usage gap when no deps file says otherwise.
@@ -71,6 +71,8 @@ pub struct Options {
     pub group: Option<String>,
     pub workflow: Option<String>,
     pub job: Option<String>,
+    /// With `--by cost`: only this armada's workspaces.
+    pub armada: Option<String>,
     pub flags: Flags,
 }
 
@@ -132,6 +134,9 @@ pub fn plan(opts: &Options) -> Result<Plan, PlanError> {
     let ci_only = opts.group.is_some() || opts.workflow.is_some() || opts.job.is_some();
     if ci_only && opts.by.as_deref() != Some("ci") {
         return Err(PlanError::CiFlagWithoutCi);
+    }
+    if opts.armada.is_some() && opts.by.as_deref() != Some("cost") {
+        return Err(PlanError::ArmadaWithoutCost);
     }
     let group = opts
         .group
@@ -383,8 +388,8 @@ fn by_jobs(opts: &Options, env: &Env<'_>, since: f64) -> Printed {
     out
 }
 
-/// `--by ci`: what the recorded CI jobs cost at list price.
-fn by_ci(opts: &Options, point: &Plan, env: &Env<'_>, since: f64) -> Printed {
+/// The recorded CI jobs of the selection, priced and grouped.
+fn ci_report(opts: &Options, env: &Env<'_>, since: f64, group: ci_cost::Group) -> ci_cost::Report {
     // not through `env.logs`: the server's store keeps no CI rows
     let rows = Files(env.meta).lines("ci-jobs", "jobs");
     let rates = env
@@ -396,7 +401,12 @@ fn by_ci(opts: &Options, point: &Plan, env: &Env<'_>, since: f64) -> Printed {
         job: opts.job.as_deref(),
         since,
     };
-    let report = ci_cost::report(&rows, &rates, filter, point.group);
+    ci_cost::report(&rows, &rates, filter, group)
+}
+
+/// `--by ci`: what the recorded CI jobs cost at list price.
+fn by_ci(opts: &Options, point: &Plan, env: &Env<'_>, since: f64) -> Printed {
+    let report = ci_report(opts, env, since, point.group);
     let mut out = Printed::default();
     if opts.json {
         out.out = format!("{}\n", pretty(&report.to_json()));
@@ -404,6 +414,35 @@ fn by_ci(opts: &Options, point: &Plan, env: &Env<'_>, since: f64) -> Printed {
         lines(&mut out.out, &report.lines());
     }
     out
+}
+
+/// `--by cost`: each workspace's CI estimate and token cost, and its CI runtime and agent time.
+fn by_cost(opts: &Options, env: &Env<'_>, since: f64) -> Result<Printed, HistoryError> {
+    let members = opts
+        .armada
+        .as_deref()
+        .map(|name| cost_total::armada_workspaces(env.meta, name))
+        .transpose()?;
+    let wanted = |ws: &str| members.as_ref().is_none_or(|names| names.contains(ws));
+    let history: Vec<(String, summary::Summary)> = read(env, opts.ws.as_deref(), since)?
+        .into_iter()
+        .filter(|(ws, _)| wanted(ws))
+        .map(|(ws, records)| {
+            let within: Vec<&Record> = records.iter().filter(|rec| rec.at() >= since).collect();
+            (ws, summary::fold(&within, env.prices))
+        })
+        .collect();
+    let mut ci = ci_report(opts, env, since, ci_cost::Group::Ws).spent();
+    ci.retain(|ws, _| wanted(ws));
+    let report = cost_total::report(&history, &ci);
+    let mut out = Printed::default();
+
+    if opts.json {
+        out.out = format!("{}\n", pretty(&report.to_json()));
+    } else {
+        lines(&mut out.out, &report.lines());
+    }
+    Ok(out)
 }
 
 /// `--by asks`: every question put to the user and what came back.
@@ -908,6 +947,9 @@ pub fn run(opts: &Options, point: &Plan, env: &Env<'_>) -> Result<Ran, HistoryEr
     }
     if by == Some("ci") {
         return Ok(Ran::Printed(by_ci(opts, point, env, since)));
+    }
+    if by == Some("cost") {
+        return Ok(Ran::Printed(by_cost(opts, env, since)?));
     }
     if by == Some("asks") {
         return Ok(Ran::Printed(by_asks(opts, env, since)));

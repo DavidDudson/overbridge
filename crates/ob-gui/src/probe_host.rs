@@ -6,7 +6,7 @@ use std::io::Write as _;
 use gpui::App;
 use ob_gui_views::{REPOS_PAGE, SettingsPane, ViewLine};
 
-use super::{Overlay, Shell, proposals_side, requests_side};
+use super::{Overlay, Shell, pending_side, proposals_side, requests_side};
 use crate::diff_column::Placement;
 use crate::layout::Shows;
 use crate::screens::Screen;
@@ -70,6 +70,7 @@ fn facts(shell: &mut Shell, cx: &App) -> Vec<String> {
     if let Some(ws) = focused
         && let placement = shell.placement(&ws)
         && placement != Placement::Hidden
+        && pending_side::covering(shell, &ws).is_none()
         && let Some(pane) = shell.diffs.get(&ws)
     {
         facts.push(if wide {

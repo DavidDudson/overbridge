@@ -1,0 +1,7 @@
+description = "The overbridge window on sample data. A pending request takes the diff's place beside the agent, and the diff key brings the diff back."
+width = 1280
+height = 720
+video = "gui-pending-takes-diff-c014dec5.mp4"
+video_sha256 = "c014dec5de5b55ee311aba2518ba728c910ccb14b41c89a6dbe2d4bd0d421e37"
+poster = "gui-pending-takes-diff-241debef.png"
+poster_sha256 = "241debeff26b585c975ba2dd14c890eaa5fdd4f3edaebfe9f797aebc6ef8351e"

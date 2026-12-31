@@ -394,7 +394,7 @@ pub fn run_reported(
             meta,
             &log_lines(&report, &reaped_dir(meta).to_string_lossy()),
         );
-        journal(&ob_cli::automation_log(root, meta), &report);
+        journal(&crate::automation_log(root, meta), &report);
         // a hook killed at its timeout between write and rename leaves its temp file behind
         sweep_dead_tmp(
             &meta.join("agent"),
@@ -422,7 +422,7 @@ mod tests {
     #[test]
     fn a_pass_logs_each_action_and_an_empty_one_logs_its_scan() {
         let root = tempfile::tempdir().unwrap();
-        let log = ob_cli::automation_log(root.path(), root.path());
+        let log = crate::automation_log(root.path(), root.path());
         let empty = reap::Report {
             orphans: Vec::new(),
             husks: Vec::new(),

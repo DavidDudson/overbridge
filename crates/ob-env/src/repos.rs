@@ -1,18 +1,17 @@
 //! `overbridge repo ls`, from `repos.toml`.
 
-use ob_config::RootLayers;
 use ob_ids::GithubRepo;
+use ob_termtext::table;
 
 use crate::env::Env;
-use crate::table;
 
-/// The lower-cased GitHub owner of the remote of `repo`, read through the root `owners` layers.
+/// The lower-cased GitHub owner of the remote of `repo`, read through the `owners` of `layers`, the
+/// root config layers as JSON.
 ///
 /// None when no layer needs one, the repo is not registered or its remote is not on GitHub. The
 /// outer None is a registry or remote this cannot judge (TOML, a non-ASCII URL).
-pub fn owner_of(env: &Env, layers: &RootLayers, repo: &str) -> Option<Option<String>> {
+pub fn owner_of(env: &Env, layers: &serde_json::Value, repo: &str) -> Option<Option<String>> {
     if layers
-        .to_json()
         .get("owners")
         .and_then(serde_json::Value::as_object)
         .is_none_or(serde_json::Map::is_empty)
@@ -99,6 +98,7 @@ fn rows(env: &Env, text: &str) -> Option<Vec<Vec<String>>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use ob_config::RootLayers;
     use pretty_assertions::assert_eq;
 
     fn env(root: &std::path::Path) -> Env {
@@ -154,7 +154,7 @@ mod tests {
             "[repos.a]\nurl = \"git@github.com:Acme/a.git\"\n[repos.b]\nurl = \"https://gitlab.com/acme/b\"\n[repos.c]\nurl = \"https://github.com/acme/c/\"\n",
         )
         .unwrap();
-        let owner = |result: &str| owner_of(&env(dir.path()), &layers, result);
+        let owner = |result: &str| owner_of(&env(dir.path()), layers.to_json(), result);
 
         assert_eq!(
             [owner("a"), owner("b"), owner("c"), owner("none")],
@@ -173,7 +173,10 @@ mod tests {
         std::fs::write(dir.path().join("repos.toml"), "not toml [").unwrap();
         let layers = ob_config::load_root_layers(&dir.path().join("config.yml")).unwrap();
 
-        assert_eq!(owner_of(&env(dir.path()), &layers, "a"), Some(None));
+        assert_eq!(
+            owner_of(&env(dir.path()), layers.to_json(), "a"),
+            Some(None)
+        );
     }
 
     #[test]
@@ -187,8 +190,14 @@ mod tests {
         .unwrap();
 
         // `\w` is ASCII in JavaScript, so a letter like é ends the slug and nothing matches
-        assert_eq!(owner_of(&env(dir.path()), &layers, "a"), Some(None));
-        assert_eq!(owner_of(&env(dir.path()), &layers, "b"), Some(None));
+        assert_eq!(
+            owner_of(&env(dir.path()), layers.to_json(), "a"),
+            Some(None)
+        );
+        assert_eq!(
+            owner_of(&env(dir.path()), layers.to_json(), "b"),
+            Some(None)
+        );
     }
 
     #[test]
