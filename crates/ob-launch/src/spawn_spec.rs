@@ -82,8 +82,14 @@ why you make the call, not what the command is.";
 
 /// Claude keeps one appended prompt, so ours joins one already there.
 fn with_reasons(mut cmd: Vec<String>) -> Vec<String> {
-    let flag = cmd.iter().position(|arg| arg == "--append-system-prompt");
-    match flag.and_then(|at| cmd.get_mut(at.saturating_add(1))) {
+    let flag = cmd.iter().rposition(|arg| {
+        arg == "--append-system-prompt" || arg.starts_with("--append-system-prompt=")
+    });
+    let at = flag.map(|at| match cmd.get(at).map(String::as_str) {
+        Some("--append-system-prompt") => at.saturating_add(1),
+        _ => at,
+    });
+    match at.and_then(|at| cmd.get_mut(at)) {
         Some(prompt) => {
             prompt.push_str("\n\n");
             prompt.push_str(REASONS);
@@ -126,14 +132,32 @@ mod tests {
         let words = |args: &[&str]| args.iter().map(|arg| (*arg).to_owned()).collect::<Vec<_>>();
         let joined = format!("admin\n\n{REASONS}");
 
+        let one_word = format!("--append-system-prompt={joined}");
+
         assert_eq!(
             [
                 with_reasons(words(&["claude"])),
                 with_reasons(words(&["claude", "--append-system-prompt", "admin"])),
+                with_reasons(words(&["claude", "--append-system-prompt=admin"])),
+                with_reasons(words(&[
+                    "claude",
+                    "--append-system-prompt",
+                    "first",
+                    "--append-system-prompt",
+                    "admin",
+                ])),
             ],
             [
                 words(&["claude", "--append-system-prompt", REASONS]),
                 words(&["claude", "--append-system-prompt", &joined]),
+                words(&["claude", &one_word]),
+                words(&[
+                    "claude",
+                    "--append-system-prompt",
+                    "first",
+                    "--append-system-prompt",
+                    &joined,
+                ]),
             ]
         );
     }

@@ -38,7 +38,7 @@ pub fn turns(blocks: &[Block]) -> Vec<Range<usize>> {
         .collect()
 }
 
-/// A script counts as one call, and its failed or editing calls count toward the turn.
+/// A script counts as one call, failed once when it or any call in it failed. Its edits count.
 #[must_use]
 pub fn sum(turn: &[Block]) -> Sum<'_> {
     turn.iter().fold(Sum::default(), |sum, block| match block {
@@ -48,7 +48,7 @@ pub fn sum(turn: &[Block]) -> Sum<'_> {
             let (failed, added, removed) = tally(tool);
             Sum {
                 calls: sum.calls.saturating_add(1),
-                failed: sum.failed.saturating_add(failed),
+                failed: sum.failed.saturating_add(usize::from(failed)),
                 added: sum.added.saturating_add(added),
                 removed: sum.removed.saturating_add(removed),
                 ..sum
@@ -58,13 +58,13 @@ pub fn sum(turn: &[Block]) -> Sum<'_> {
     })
 }
 
-fn tally(tool: &Tool) -> (usize, u32, u32) {
+fn tally(tool: &Tool) -> (bool, u32, u32) {
     let (added, removed) = tool.changed.unwrap_or_default();
-    let own = (usize::from(tool.failed), added, removed);
+    let own = (tool.failed, added, removed);
 
     children(tool).map(tally).fold(own, |all, one| {
         (
-            all.0.saturating_add(one.0),
+            all.0 || one.0,
             all.1.saturating_add(one.1),
             all.2.saturating_add(one.2),
         )
@@ -81,20 +81,25 @@ fn children(tool: &Tool) -> impl Iterator<Item = &Tool> {
     })
 }
 
-/// Every call, in the order made.
-fn calls(blocks: &[Block]) -> Vec<&Tool> {
-    fn walk<'a>(tool: &'a Tool, into: &mut Vec<&'a Tool>) {
-        into.push(tool);
-        children(tool).for_each(|child| walk(child, into));
-    }
-    let mut found = Vec::new();
-    for block in blocks {
-        if let Block::Tool(tool) = block {
-            walk(tool, &mut found);
-        }
+/// Every call in tree order, each with whether it sits inside another.
+fn calls(blocks: &[Block]) -> Vec<(&Tool, bool)> {
+    fn walk(tool: &Tool, nested: bool) -> Vec<(&Tool, bool)> {
+        std::iter::once((tool, nested))
+            .chain(children(tool).flat_map(|child| walk(child, true)))
+            .collect()
     }
 
-    found
+    blocks
+        .iter()
+        .filter_map(|block| match block {
+            Block::Tool(tool) => Some(walk(tool, false)),
+            Block::User { .. }
+            | Block::Assistant { .. }
+            | Block::Thinking { .. }
+            | Block::Error { .. } => None,
+        })
+        .flatten()
+        .collect()
 }
 
 /// The file an edit changed, and the line in it while no later edit can have moved it.
@@ -108,16 +113,16 @@ pub struct EditAt<'a> {
 #[must_use]
 pub fn edit_at<'a>(blocks: &'a [Block], id: &str) -> Option<EditAt<'a>> {
     let calls = calls(blocks);
-    let at = calls.iter().position(|tool| tool.id == id)?;
-    let tool = calls.get(at)?;
+    let at = calls.iter().position(|(tool, _)| tool.id == id)?;
+    let (tool, _) = calls.get(at)?;
     if !EDITS.contains(&tool.name.as_str()) || tool.changed.is_none() {
         return None;
     }
     let path = tool.input.as_str();
-    let moved = calls
-        .iter()
-        .skip(at.saturating_add(1))
-        .any(|later| later.input == path && later.changed.is_some());
+    // A call inside another may have run after this one, wherever it sits in the tree.
+    let moved = calls.iter().enumerate().any(|(index, (other, nested))| {
+        index != at && (index > at || *nested) && other.input == path && other.changed.is_some()
+    });
 
     Some(EditAt {
         path,
@@ -154,6 +159,10 @@ mod tests {
             {"type":"detail","id":"e","changed":[3,1]},
             {"type":"tool-start","id":"b","name":"Bash"},
             {"type":"tool-end","id":"b","failed":true},
+            {"type":"tool-start","id":"s","name":"REPL"},
+            {"type":"tool-start","id":"i","parent":"s","name":"Bash"},
+            {"type":"tool-end","id":"i","failed":true},
+            {"type":"tool-end","id":"s","failed":true},
             {"type":"assistant","id":"z","text":"Done."},
             {"type":"user","text":"thanks"}
         ]"#,
@@ -162,19 +171,36 @@ mod tests {
 
         let ranges = turns(blocks);
 
-        assert_eq!(ranges, [0..1, 1..5, 5..6]);
+        assert_eq!(ranges, [0..1, 1..6, 6..7]);
         assert_eq!(
-            sum(&blocks[1..5]),
+            sum(&blocks[1..6]),
             Sum {
                 asked: "fix it",
                 said: "Done.",
-                calls: 2,
-                failed: 1,
+                calls: 3,
+                failed: 2,
                 added: 3,
                 removed: 1,
             }
         );
         assert_eq!(turns(&[]), Vec::<Range<usize>>::new());
+    }
+
+    #[test]
+    fn an_edit_inside_an_earlier_script_holds_back_a_later_line() {
+        let thread = thread(
+            r#"[
+            {"type":"tool-start","id":"r","name":"REPL"},
+            {"type":"tool-start","id":"top","name":"Edit","input":"/w/a.rs"},
+            {"type":"detail","id":"top","changed":[1,0],"line":7},
+            {"type":"tool-start","id":"in","parent":"r","name":"Edit","input":"/w/a.rs"},
+            {"type":"detail","id":"in","changed":[1,0],"line":2}
+        ]"#,
+        );
+
+        let got = edit_at(thread.blocks(), "top").map(|at| at.line);
+
+        assert_eq!(got, Some(None));
     }
 
     #[test]
