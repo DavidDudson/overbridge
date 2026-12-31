@@ -134,6 +134,7 @@ pub use prs::{
     Entry, Layer, RowAct, Section, Stage, actions_of, listing, offers, refresh_outcome, sections,
     stacks, stage_of, start_workspace,
 };
+pub use requests::PromptReply;
 pub use requests::{Choice, Command, Inbox, Refusal, Seen};
 pub use requests_pane::{PaneButton, RequestScope, RequestSections, RequestsPane};
 pub use reviews::{

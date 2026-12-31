@@ -213,6 +213,23 @@ impl Daemon {
         }
     }
 
+    /// A JSON write that carries the human token in `header`.
+    pub(crate) fn post_human(
+        &self,
+        path: &str,
+        header: (&str, &str),
+        body: &str,
+    ) -> Result<(), FetchError> {
+        let headers = [("content-type", "application/json"), header];
+        let reply = self.exchange("POST", path, &headers, body)?.reply;
+
+        if (200..300).contains(&reply.status) {
+            Ok(())
+        } else {
+            Err(failure(reply))
+        }
+    }
+
     /// The server answers with a 2xx.
     pub(crate) fn post(&self, path: &str) -> Result<(), FetchError> {
         self.post_reply(path).map(drop)
