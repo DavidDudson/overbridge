@@ -1,6 +1,6 @@
 use serde_json::{Value, json};
 
-use crate::code::{DIFF_PATCH, SIGNATURES_PATCH, SIGNATURES_SOURCE, patched_source};
+use crate::code::{DIFF_PATCH, MATTERS_PATCH, SIGNATURES_PATCH, SIGNATURES_SOURCE, patched_source};
 use crate::reply::{Reply, Table};
 use crate::scenario::Scenario;
 
@@ -1037,6 +1037,27 @@ fn served_with(views: &Views, add: fn(&Views, &mut Table)) -> Table {
     served
 }
 
+/// Each workspace's diff again, with a routine change and one that matters, both judged.
+fn serve_matters(views: &Views, table: &mut Table) {
+    let judged = |matters: bool, rule: &str, why: &str| json!({"blocks": [{"judged": {"matters": matters, "rule": rule, "by": "agent", "why": why}}]});
+    let notes = json!({
+        "files": [{"path": "src/planner/retry.rs", "hidden": false, "hunks": [
+            judged(false, "routine", "log wording"),
+            judged(true, "errors", "honours Retry-After"),
+        ]}],
+        "counts": {"files": 1, "filesToRead": 1, "lines": 4, "linesToRead": 4, "hidden": []},
+    });
+    let diff = reply(&json!({"repos": [{"repo": "app", "diff": MATTERS_PATCH, "notes": notes}]}));
+
+    table.extend(
+        rows(&views.sidebar, "workspaces")
+            .into_iter()
+            .filter_map(|item| Some(format!("/view/diff/{}", item.get("ws")?.as_str()?)))
+            .map(|path| (path, diff.clone())),
+    );
+    table.insert("/view/pr-diff".to_owned(), diff);
+}
+
 /// Gives each workspace a one-line change among unchanged items, with the file's text and item spans in its notes.
 fn serve_signatures(views: &Views, table: &mut Table) {
     let item = |start: u32, end: u32, container: bool| json!({"start": start, "header": start, "end": end, "container": container});
@@ -1216,6 +1237,7 @@ pub(crate) fn table(scenario: Scenario) -> Table {
         }
         Scenario::KeyChanges => return served_with(&views, serve_key_changes),
         Scenario::Signatures => return served_with(&views, serve_signatures),
+        Scenario::Matters => return served_with(&views, serve_matters),
         Scenario::Empty => views = empty(),
         Scenario::Many => many(&mut views),
         Scenario::Long => each_view(&mut views, |value| {

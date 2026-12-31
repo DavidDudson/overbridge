@@ -77,11 +77,13 @@ pub enum Scenario {
     Signatures,
     /// `full`, with the first workspace's plan waiting for approval.
     PlanApproval,
+    /// `full`, with agent verdicts on the changes of each diff.
+    Matters,
 }
 
 impl Scenario {
     /// In palette order.
-    pub const ALL: [Self; 40] = [
+    pub const ALL: [Self; 41] = [
         Self::Full,
         Self::SharedBrowser,
         Self::Empty,
@@ -120,6 +122,7 @@ impl Scenario {
         Self::KeyChanges,
         Self::Signatures,
         Self::PlanApproval,
+        Self::Matters,
         Self::Screensaver,
         Self::HeldReview,
     ];
@@ -166,6 +169,7 @@ impl Scenario {
             Self::KeyChanges => "key-changes",
             Self::Signatures => "signatures",
             Self::PlanApproval => "plan-approval",
+            Self::Matters => "matters",
             Self::Screensaver => "screensaver",
             Self::HeldReview => "held-review",
         }
@@ -218,7 +222,7 @@ mod tests {
         assert_eq!(Scenario::parse("nope"), None);
         assert_eq!(
             Scenario::names(),
-            "full, shared-browser, empty, many, long, unicode, waiting, login-expired, ci-failing, action-fails, errors, old-server, offline, groups, requests, vacant, restoring, headers, orchestrator, finished, armada-running, armada-blocked, armada-finished, loop-running, audit, changelog, checks, perf, work, running, demo, bench, prs, stuck, armada-fleet, key-changes, signatures, plan-approval, screensaver, held-review"
+            "full, shared-browser, empty, many, long, unicode, waiting, login-expired, ci-failing, action-fails, errors, old-server, offline, groups, requests, vacant, restoring, headers, orchestrator, finished, armada-running, armada-blocked, armada-finished, loop-running, audit, changelog, checks, perf, work, running, demo, bench, prs, stuck, armada-fleet, key-changes, signatures, plan-approval, matters, screensaver, held-review"
         );
     }
 }

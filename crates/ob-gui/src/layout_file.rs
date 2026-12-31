@@ -86,6 +86,8 @@ struct SavedPrefs {
     signatures: Signatures,
     #[serde(default, with = "SavedHighlight")]
     highlight: Highlight,
+    #[serde(default)]
+    matters: bool,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -151,6 +153,7 @@ mod tests {
                 item_names: true,
                 signatures: Signatures::Off,
                 highlight: Highlight::Words,
+                matters: true,
             },
             page: PageSize {
                 preset: Preset::Custom,

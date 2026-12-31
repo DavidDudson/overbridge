@@ -229,6 +229,7 @@ controls! {
     DIFF_SCOPE_UNCOMMITTED => "diff.scope.uncommitted",
     DIFF_SCOPE_TURN => "diff.scope.turn",
     DIFF_CHURN => "diff.churn",
+    DIFF_MATTERS => "diff.matters",
     DIFF_CONTEXT => "diff.context",
     DIFF_ITEM_NAMES => "diff.item-names",
     DIFF_SIGNATURES_ON => "diff.signatures.on",
