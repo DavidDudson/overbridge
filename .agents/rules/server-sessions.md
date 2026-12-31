@@ -30,7 +30,9 @@ paths:
 - Use `POST /session/agent-<ws>/input` only to forward the user's own keyboard. Put every message overbridge has for an agent in the workspace's inbox.
 - Host a message-stream agent only in `chat_run`, over pipes, while the root's `gui-chat.sessions` is on (off by default). Its lifetime is obd's, not a client's, and it keeps obd from idling out.
 - Refuse a start unless `claude` reports the workspace's guard hook among its effective settings.
-- Keep one driver per workspace: refuse a chat start while the terminal agent runs, and start no terminal agent while a chat session runs.
+- Keep one driver per workspace: start no terminal agent while a chat session runs, and refuse a chat start while the terminal agent runs unless it asks to `takeover`.
+- Take over, and stop on `{idle: true}`, only between turns with no prompt open; answer 409 with why. A plain stop ends the session whatever it does.
+- Begin a resumed chat session with the end of its transcript; give each started agent a new `run` on `/view/chat/<ws>`.
 - Require the human token on every `/chat/*` write, since one can answer a permission prompt.
 - List a chat session's waiting permission prompts as `prompt` rows of `/view/requests`, publish `requests` when one opens or closes, and mark its workspace `waiting` meanwhile (`chat_prompts.rs`); headless `claude` fires no hook for it. Answer one only through `/chat/<ws>/command`.
 - Show a prompt's text only as `ob_request::shown` phrased it, and offer to edit a command only when it is shown unescaped, so what is approved is what runs.

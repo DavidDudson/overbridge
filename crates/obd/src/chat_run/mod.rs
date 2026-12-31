@@ -2,12 +2,15 @@
 //! owns the child and what it said, so a session outlives the window that started it.
 
 use std::collections::BTreeMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Stdio;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
-use ob_chat::{ChatCommand, ChatEvent, LiveStream, Permission, gate_answer, gate_requests};
+use ob_chat::{
+    ChatCommand, ChatEvent, LiveStream, Permission, claude_events, gate_answer, gate_requests,
+};
 use ob_launch::AgentInvocation;
 use rustix::process::{Pid, Signal, kill_process_group};
 use tokio::io::{AsyncBufReadExt as _, AsyncWriteExt as _, BufReader, Lines};
@@ -57,14 +60,25 @@ pub enum CommandError {
 
 #[derive(Debug, PartialEq, Eq)]
 pub struct Events {
+    /// Changes with each agent started, so a reader knows to begin again.
+    pub run: u64,
     pub running: bool,
     /// The cursor to read from next.
     pub next: usize,
     pub events: Vec<ChatEvent>,
 }
 
+/// What keeps a session from being left now.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Held {
+    Turn,
+    Prompt,
+}
+
 #[derive(Default)]
 struct Log {
+    /// A message was sent or heard and its turn has not ended.
+    turning: bool,
     stream: LiveStream,
     events: Vec<ChatEvent>,
     /// The cursor of the first held event.
@@ -81,6 +95,22 @@ impl Log {
     fn push(&mut self, events: Vec<ChatEvent>) {
         for closed in events.iter().filter_map(closed) {
             self.kept.retain(|kept| request(kept) != Some(closed));
+        }
+        for event in &events {
+            match event {
+                ChatEvent::User { .. }
+                | ChatEvent::Assistant { .. }
+                | ChatEvent::Thinking { .. }
+                | ChatEvent::ToolStart { .. } => self.turning = true,
+                ChatEvent::TurnEnd { .. } => self.turning = false,
+                ChatEvent::ToolEnd { .. }
+                | ChatEvent::Detail { .. }
+                | ChatEvent::Session { .. }
+                | ChatEvent::PermissionRequest { .. }
+                | ChatEvent::Question { .. }
+                | ChatEvent::RequestClosed { .. }
+                | ChatEvent::Error { .. } => {}
+            }
         }
         self.events.extend(events);
         let over = self.events.len().saturating_sub(HELD);
@@ -181,6 +211,7 @@ impl Told {
 
 struct Session {
     cwd: PathBuf,
+    run: u64,
     log: Mutex<Log>,
     /// Lines for the agent's stdin; `None` once it is asked to stop.
     input: Mutex<Option<mpsc::Sender<String>>>,
@@ -250,6 +281,8 @@ enum Slot {
 #[derive(Clone)]
 pub struct ChatHandle {
     slots: Arc<Mutex<BTreeMap<String, Slot>>>,
+    /// Sessions started so far.
+    runs: Arc<AtomicU64>,
     launch: Launch,
     publish: Publish,
     meta: Option<PathBuf>,
@@ -270,6 +303,7 @@ impl ChatHandle {
     pub fn new(launch: Launch, publish: Publish) -> Self {
         Self {
             slots: Arc::default(),
+            runs: Arc::default(),
             launch,
             publish,
             meta: None,
@@ -444,12 +478,19 @@ impl ChatHandle {
         }
         let (input, queue) = mpsc::channel(QUEUED);
         // cursors carry on from the session this one replaces
-        let log = Log {
+        let mut log = Log {
             dropped: starting.old.as_ref().map_or(0, |old| lock(&old.log).next()),
             ..Log::default()
         };
+        if !fresh {
+            let from = invocation.clone();
+            // a resumed agent does not say again what was said before
+            log.push(tokio::task::spawn_blocking(move || history(&from)).await?);
+            log.turning = false;
+        }
         let session = Arc::new(Session {
             cwd: invocation.cwd.clone(),
+            run: self.runs.fetch_add(1, Ordering::Relaxed).saturating_add(1),
             log: Mutex::new(log),
             input: Mutex::new(Some(input)),
             group,
@@ -476,9 +517,11 @@ impl ChatHandle {
             mpsc::error::TrySendError::Full(()) => CommandError::Stuck,
             mpsc::error::TrySendError::Closed(()) => CommandError::NoSession,
         })?;
+        let sends = matches!(command, ChatCommand::Send { .. });
         let mut log = lock(&session.log);
         let (line, events) = log.stream.command(command)?;
         room.send(line);
+        log.turning |= sends;
         log.push(events.clone());
         drop(log);
         self.told(ws).said(&session, &events, Rest::Busy);
@@ -493,10 +536,23 @@ impl ChatHandle {
         let log = lock(&session.log);
 
         Some(Events {
+            run: session.run,
             running: session.running(),
             next: log.next(),
             events: log.since(from),
         })
+    }
+
+    /// Why `ws`'s running session should be left to go on.
+    #[must_use]
+    pub fn held(&self, ws: &str) -> Option<Held> {
+        let session = self.session(ws).filter(|session| session.running())?;
+        let log = lock(&session.log);
+        if log.stream.waiting() {
+            return Some(Held::Prompt);
+        }
+
+        log.turning.then_some(Held::Turn)
     }
 
     /// Ends `ws`'s agent, a starting one too; `false` when none ran.
@@ -538,6 +594,32 @@ impl ChatHandle {
 
 fn key(ws: &str) -> String {
     format!("chat:{ws}")
+}
+
+/// What the conversation `--continue` picks up already said: the end of the newest transcript of the
+/// launch's folder.
+fn history(invocation: &AgentInvocation) -> Vec<ChatEvent> {
+    let var = |name: &str| {
+        invocation
+            .env
+            .get(name)
+            .cloned()
+            .or_else(|| std::env::var(name).ok())
+    };
+
+    ob_launch::transcript_dir(&var, &invocation.cwd.to_string_lossy())
+        .and_then(|dir| newest_transcript(&dir))
+        .and_then(|path| crate::thread_run::tail(&path).ok())
+        .map_or_default(|text| claude_events(&text))
+}
+
+fn newest_transcript(dir: &Path) -> Option<PathBuf> {
+    std::fs::read_dir(dir)
+        .ok()?
+        .filter_map(Result::ok)
+        .map(|entry| entry.path())
+        .filter(|path| path.extension().is_some_and(|ext| ext == "jsonl"))
+        .max_by_key(|path| path.metadata().and_then(|found| found.modified()).ok())
 }
 
 fn piped(invocation: &AgentInvocation) -> Result<(Child, ChildStdin, ChildStdout), StartError> {

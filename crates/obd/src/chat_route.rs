@@ -4,6 +4,7 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Duration;
 
 use hyper::Method;
 use ob_chat::{ChatCommand, ChatSection};
@@ -12,7 +13,7 @@ use serde_json::{Value, json};
 use tokio::sync::OwnedMutexGuard;
 
 use crate::action_run::Verifier;
-use crate::chat_run::{ChatHandle, CommandError};
+use crate::chat_run::{ChatHandle, CommandError, Held};
 use crate::handler::Reply;
 use crate::session_run::SessionHandle;
 use crate::spawn_run;
@@ -23,6 +24,10 @@ pub const BODY_MAX: usize = 1024 * 1024;
 
 const WRITE: &str = "/chat/";
 const READ: &str = "/view/chat/";
+const TURN_RUNS: &str = "a turn is running";
+const PROMPT_OPEN: &str = "a prompt is waiting for an answer";
+/// How long the terminal agent has to leave before it is killed.
+const STOP_WAIT: Duration = Duration::from_secs(10);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Verb {
@@ -129,11 +134,46 @@ fn read(chat: &ChatHandle, ws: &str, query: &str) -> Reply {
         |found| {
             let state = if found.running { "running" } else { "ended" };
 
-            json!({ "state": state, "next": found.next, "events": found.events })
+            json!({ "state": state, "run": found.run, "next": found.next, "events": found.events })
         },
     );
 
     Reply::json(200, &body)
+}
+
+fn flag(body: &[u8], name: &str) -> bool {
+    serde_json::from_slice::<Value>(body)
+        .ok()
+        .and_then(|body| body.get(name)?.as_bool())
+        .unwrap_or_default()
+}
+
+/// Why the terminal agent of `ws` must not be stopped now.
+fn terminal_busy(root: &Path, ws: &str) -> Option<&'static str> {
+    let meta = ob_fs::MetaDir::open(root).ok()?;
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0.0, |since| since.as_secs_f64() * 1000.0);
+    let state = ob_fs::liveness::agent_state(meta.as_ref(), ws, now, &ob_fs::liveness::pid_alive)?;
+
+    match state.as_str() {
+        "busy" => Some(TURN_RUNS),
+        "waiting" => Some(PROMPT_OPEN),
+        "bg" => Some("background work is running"),
+        _other => None,
+    }
+}
+
+/// Ends the terminal agent of `ws`, only between its turns.
+async fn take_over(host: &Host, sessions: &SessionHandle, ws: &str) -> Result<(), Reply> {
+    if let Some(why) = terminal_busy(&host.root, ws) {
+        return Err(failure(409, why));
+    }
+    if !sessions.end_agent(&ob_pty::agent_id(ws), STOP_WAIT).await {
+        return Err(failure(502, "the terminal agent did not stop"));
+    }
+
+    Ok(())
 }
 
 async fn start(host: &Host, sessions: Option<&SessionHandle>, ws: &str, body: &[u8]) -> Reply {
@@ -142,17 +182,39 @@ async fn start(host: &Host, sessions: Option<&SessionHandle>, ws: &str, body: &[
     }
     let _driver = host.drivers.claim(ws).await;
     if in_terminal(sessions, ws) {
-        return failure(409, &format!("a terminal agent runs {ws}"));
+        let Some(sessions) = sessions.filter(|_| flag(body, "takeover")) else {
+            return failure(409, &format!("a terminal agent runs {ws}"));
+        };
+        if let Err(refused) = take_over(host, sessions, ws).await {
+            return refused;
+        }
     }
-    let fresh = serde_json::from_slice::<Value>(body)
-        .ok()
-        .and_then(|body| body.get("fresh")?.as_bool())
-        .unwrap_or_default();
 
-    match host.chat.start(ws, fresh).await {
+    match host.chat.start(ws, flag(body, "fresh")).await {
         Ok(started) => Reply::json(200, &json!({ "started": started })),
         Err(error) => failure(502, &error.to_string()),
     }
+}
+
+/// With `idle`, only between turns and with no prompt open.
+async fn stop(host: &Host, ws: &str, body: &[u8]) -> Reply {
+    // an unconditional stop must not wait for a start it is there to cancel
+    let idle = flag(body, "idle");
+    let _driver = if idle {
+        Some(host.drivers.claim(ws).await)
+    } else {
+        None
+    };
+    if idle && let Some(held) = host.chat.held(ws) {
+        let why = match held {
+            Held::Turn => TURN_RUNS,
+            Held::Prompt => PROMPT_OPEN,
+        };
+
+        return failure(409, why);
+    }
+
+    Reply::json(200, &json!({ "stopped": host.chat.stop(ws).await }))
 }
 
 fn command(chat: &ChatHandle, ws: &str, body: &[u8]) -> Reply {
@@ -183,7 +245,7 @@ pub async fn answer(
         Verb::Read => read(&host.chat, ws, asked.query),
         Verb::Start => start(host, sessions, ws, asked.body).await,
         Verb::Command => command(&host.chat, ws, asked.body),
-        Verb::Stop => Reply::json(200, &json!({ "stopped": host.chat.stop(ws).await })),
+        Verb::Stop => stop(host, ws, asked.body).await,
     }
 }
 
@@ -240,6 +302,56 @@ mod tests {
         std::fs::write(dir.path().join("config.yml"), config).unwrap();
 
         assert_eq!(enabled(dir.path()), want);
+    }
+
+    #[rstest]
+    #[case::busy("busy", Some(TURN_RUNS))]
+    #[case::asking("waiting", Some(PROMPT_OPEN))]
+    #[case::between_turns("done", None)]
+    fn a_terminal_agent_is_taken_over_only_between_turns(
+        #[case] state: &str,
+        #[case] want: Option<&str>,
+    ) {
+        let dir = tempfile::tempdir().unwrap();
+        let agent = dir.path().join(".overbridge").join("agent");
+        std::fs::create_dir_all(&agent).unwrap();
+        std::fs::write(agent.join("w1.json"), json!({ "state": state }).to_string()).unwrap();
+
+        assert_eq!(terminal_busy(dir.path(), "w1"), want);
+    }
+
+    #[rstest]
+    #[case::idle_only(r#"{"idle":true}"#, 409, true)]
+    #[case::either_way("", 200, false)]
+    #[tokio::test]
+    async fn a_stop_waits_for_the_turn_only_when_asked(
+        #[case] body: &str,
+        #[case] status: u16,
+        #[case] still_runs: bool,
+    ) {
+        let mut host = host(Path::new("."), Arc::new(|_token| true), Arc::new(|_key| {}));
+        host.chat = crate::chat_run::tests::fake(crate::chat_run::tests::GUARDED);
+        host.chat.start("w1", false).await.unwrap();
+        let send = ChatCommand::Send {
+            text: "list".to_owned(),
+        };
+        host.chat.command("w1", send).unwrap();
+        let call = Call {
+            ws: "w1".to_owned(),
+            verb: Verb::Stop,
+        };
+        let asked = Asked {
+            query: "",
+            token: Some("yes"),
+            body: body.as_bytes(),
+        };
+
+        let reply = answer(&host, None, &call, asked).await;
+
+        assert_eq!(
+            (reply.status, host.chat.running("w1")),
+            (status, still_runs)
+        );
     }
 
     #[rstest]

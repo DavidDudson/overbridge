@@ -150,6 +150,12 @@ impl LiveStream {
         }
     }
 
+    /// Whether a permission request or a question waits for a reply.
+    #[must_use]
+    pub fn waiting(&self) -> bool {
+        !self.pending.is_empty()
+    }
+
     /// Closes what waits: the agent that asked is gone.
     pub fn abandon(&mut self) -> Vec<ChatEvent> {
         std::mem::take(&mut self.pending)
