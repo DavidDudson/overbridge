@@ -1346,6 +1346,10 @@ outcome and time. A workspace or PR that still exists is a link. "Load older" re
 
 GUI F11, or a click on an armada in the workspace list: each armada's remaining work, progress and dependency order. Pause or resume it, retry a stalled item, right-click an armada to pause, disband or remove it, and open an item's workspace or PR. The dependency diagram and the item list are panels: drag the divider to resize them (a double-click evens them), press a title to fold one, or maximise one; the layout is kept. `s` or Summary totals the armada's steps, PRs, checks, tokens and time, with a row per ticket; a closed armada stays listed and shows it.
 
+### Welcome
+
+A new install (no repo registered yet) opens the welcome in the GUI, which explains the main features. **Skip** changes no setting. Open it again from the command palette (`Tab: @welcome`), or from the More menu of an open workspace.
+
 ### Changelog screen
 
 Click the version in the GUI's status bar. "What's new" lists the [user-facing entries](https://daviddudson.github.io/overbridge/changelog/) built into the window; "Release notes" lists the technical notes of the last releases, which the server reads from GitHub and keeps for offline use. A dot marks what you have not seen.
