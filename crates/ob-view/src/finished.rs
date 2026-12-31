@@ -133,7 +133,8 @@ fn ended_at(record: &Outcome) -> u64 {
 }
 
 /// The repos `record` held; an older record names them only on its layers.
-fn repos(record: &Outcome) -> Vec<String> {
+#[must_use]
+pub fn repos(record: &Outcome) -> Vec<String> {
     let held = record.end.iter().flat_map(|end| end.repos.iter().cloned());
     let layered = record.layers.values().map(|layer| layer.repo.clone());
     let named: BTreeSet<String> = held

@@ -3,12 +3,13 @@
 
 use std::collections::BTreeMap;
 use std::fs;
+use std::ops::Range;
 use std::path::Path;
 
 use ob_proto::gui::{
     FinishedTurn, FinishedTurnText, FinishedTurns, ToolCalls, TurnChecks, TurnFile,
 };
-use ob_turn::timeline::{Record, RingTurn, entries_of, record_of};
+use ob_turn::timeline::{Record, RecordKind, RingTurn, entries_of, record_of};
 use serde::Deserialize;
 use serde_json::Value;
 
@@ -110,7 +111,7 @@ pub fn sessions(input: &Input) -> Vec<String> {
 }
 
 /// Start to end of every turn the history or the ring names. A turn that never stopped runs to its
-/// last record before the next one.
+/// last call, check or usage record before the next one.
 fn spans(input: &Input) -> BTreeMap<u64, u64> {
     let ringed = input.ring.iter().map(|turn| (turn.at, turn.ended_at));
     let recorded = input
@@ -128,7 +129,9 @@ fn spans(input: &Input) -> BTreeMap<u64, u64> {
     let mut seen: Vec<u64> = input
         .history
         .iter()
-        .filter_map(|line| whole_number(line, "at"))
+        .filter_map(record_of)
+        .filter(|record| record.kind != RecordKind::Other)
+        .map(|record| record.at)
         .collect();
 
     seen.sort_unstable();
@@ -149,22 +152,45 @@ fn spans(input: &Input) -> BTreeMap<u64, u64> {
         .collect()
 }
 
+fn next_turn(spans: &BTreeMap<u64, u64>, at: u64) -> Option<u64> {
+    spans
+        .range(at.saturating_add(1)..)
+        .next()
+        .map(|(next, _)| *next)
+}
+
+/// The earliest a prompt of the turn at `at` was typed; never as early as the turn before it.
+fn prompts_from(spans: &BTreeMap<u64, u64>, at: u64) -> u64 {
+    let skewed = at.saturating_sub(PROMPT_SKEW_MS);
+
+    spans
+        .range(..at)
+        .next_back()
+        .map_or(skewed, |(before, _)| skewed.max(before.saturating_add(1)))
+}
+
+/// When a prompt of the turn at `at` could have been typed.
+fn prompts_of(spans: &BTreeMap<u64, u64>, at: u64) -> Range<u64> {
+    let until = next_turn(spans, at).map_or(u64::MAX, |next| prompts_from(spans, next));
+
+    prompts_from(spans, at)..until
+}
+
 /// The messages of the turn at `at`. A prompt may be stamped just before its turn; a reply never is.
 fn within<'said>(
     said: &'said [Said],
     spans: &BTreeMap<u64, u64>,
     at: u64,
 ) -> impl DoubleEndedIterator<Item = &'said Said> {
-    let next = spans
-        .range(at.saturating_add(1)..)
-        .next()
-        .map(|(next, _)| *next);
+    let replies = at..next_turn(spans, at).unwrap_or(u64::MAX);
+    let prompts = prompts_of(spans, at);
 
     said.iter().filter(move |message| {
-        let skew = if message.agent { 0 } else { PROMPT_SKEW_MS };
-
-        message.at >= at.saturating_sub(skew)
-            && next.is_none_or(|next| message.at < next.saturating_sub(skew))
+        if message.agent {
+            replies.contains(&message.at)
+        } else {
+            prompts.contains(&message.at)
+        }
     })
 }
 
@@ -208,17 +234,11 @@ pub fn turns(input: &Input, said: &[Said]) -> FinishedTurns {
         .into_iter()
         .map(|entry| {
             let at = entry.at;
-            let from = at.saturating_sub(PROMPT_SKEW_MS);
+            let window = prompts_of(&spans, at);
             let prompt = input
                 .typed
                 .iter()
-                .find(|(typed, _)| {
-                    *typed >= from
-                        && spans
-                            .range(at.saturating_add(1)..)
-                            .next()
-                            .is_none_or(|(next, _)| *typed < next.saturating_sub(PROMPT_SKEW_MS))
-                })
+                .find(|(typed, _)| window.contains(typed))
                 .and_then(|(_, text)| first_line(text));
 
             FinishedTurn {
@@ -270,14 +290,34 @@ pub fn turn(input: &Input, said: &[Said], at: u64) -> FinishedTurnText {
                 .map(move |line| format!("{mark}{}", printable(line)))
                 .chain([String::new()])
         })
-        .take(MAX_TURN_LINES)
         .collect();
 
     FinishedTurnText {
         ws: input.ws.clone(),
         at,
-        lines,
+        lines: capped(lines),
     }
+}
+
+/// The head and the tail of a long turn, so its final reply stays.
+fn capped(lines: Vec<String>) -> Vec<String> {
+    let Some(left_out) = lines
+        .len()
+        .checked_sub(MAX_TURN_LINES)
+        .filter(|over| *over > 0)
+    else {
+        return lines;
+    };
+    let half = MAX_TURN_LINES / 2;
+    let tail = lines.len().saturating_sub(half);
+
+    lines
+        .iter()
+        .take(half)
+        .cloned()
+        .chain([format!("… {left_out} lines left out …")])
+        .chain(lines.iter().skip(tail).cloned())
+        .collect()
 }
 
 #[cfg(test)]
@@ -374,6 +414,7 @@ mod tests {
         let cut = Input {
             history: vec![
                 json!({"kind": "claude", "event": "PreToolUse", "tool": "Read", "at": 7_000}),
+                json!({"kind": "teardown", "at": 900_000}),
             ],
             ring: vec![Changed {
                 at: 1_000,
@@ -385,6 +426,40 @@ mod tests {
         let first = &turns(&cut, &[]).turns[0];
 
         assert_eq!((first.ended_at, first.tools.len()), (7_000, 1));
+    }
+
+    #[test]
+    fn turns_close_together_keep_their_own_prompt() {
+        let ring = |at| Changed {
+            at,
+            ended_at: None,
+            files: None,
+        };
+        let quick = Input {
+            ring: vec![ring(10_000), ring(11_000)],
+            typed: vec![(10_000, "One.".to_owned()), (11_000, "Two.".to_owned())],
+            ..Input::default()
+        };
+
+        assert_eq!(
+            turns(&quick, &[])
+                .turns
+                .iter()
+                .map(|turn| turn.prompt.as_deref())
+                .collect::<Vec<_>>(),
+            [Some("One."), Some("Two.")]
+        );
+    }
+
+    #[test]
+    fn a_long_turn_keeps_its_head_and_its_final_reply() {
+        let long = format!("{}Done.", "line\n".repeat(2_500));
+        let lines = turn(&input(), &[said(10_100, true, &long)], 10_000).lines;
+
+        assert_eq!(
+            (lines.len(), lines[1_000].as_str(), lines[1_999].as_str()),
+            (2_001, "… 502 lines left out …", "Done.")
+        );
     }
 
     #[test]
