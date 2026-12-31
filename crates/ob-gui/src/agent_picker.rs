@@ -115,8 +115,11 @@ pub(crate) fn orchestrator(settings: &AgentSettings) -> Picker {
     Picker { from, ..shown }
 }
 
-/// What the orchestrator would run on after `call`, in words.
-pub(crate) fn after(settings: &AgentSettings, call: &ActionCall) -> String {
+/// The model and effort in use after `call`; none is Claude's default.
+pub(crate) fn chosen(
+    settings: &AgentSettings,
+    call: &ActionCall,
+) -> (Option<String>, Option<String>) {
     let next = |setting: &ob_proto::gui::Setting, field: Field| match call
         .args
         .get(field.arg())
@@ -127,10 +130,19 @@ pub(crate) fn after(settings: &AgentSettings, call: &ActionCall) -> String {
         Some(value) => Some(value.to_owned()),
     };
 
+    (
+        next(&settings.model, Field::Model),
+        next(&settings.effort, Field::Effort),
+    )
+}
+
+/// What the orchestrator would run on after `call`, in words.
+pub(crate) fn after(settings: &AgentSettings, call: &ActionCall) -> String {
+    let (model, effort) = chosen(settings, call);
+
     both(
-        next(&settings.model, Field::Model)
-            .map_or_else(|| UNSET.to_owned(), |value| model_name(&value)),
-        next(&settings.effort, Field::Effort).map(|value| effort_name(&value)),
+        model.map_or_else(|| UNSET.to_owned(), |value| model_name(&value)),
+        effort.map(|value| effort_name(&value)),
     )
 }
 

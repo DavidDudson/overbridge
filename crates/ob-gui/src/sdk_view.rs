@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use gpui::{
     AnyElement, Context, InteractiveElement as _, IntoElement as _, ParentElement as _,
-    Styled as _, Window, div, px, rgb,
+    Styled as _, Task, Window, div, px, rgb,
 };
 use ob_gui_api::control_ids::{SDK_VIEW_START, SDK_VIEW_TOGGLE};
 use ob_gui_api::metrics::space;
@@ -17,6 +17,9 @@ use ob_gui_views::{FetchError, ViewKey};
 use serde::Deserialize;
 
 use super::{PAD, Shell, agent_start_glue};
+
+#[path = "sdk_composer.rs"]
+mod composer;
 use crate::controls::button::{Button, Variant};
 use crate::daemon::Daemon;
 use crate::orchestrator_thread::OrchestratorThread;
@@ -40,6 +43,21 @@ enum Session {
 #[derive(Deserialize)]
 struct Read {
     state: Session,
+    #[serde(default)]
+    queued: Vec<String>,
+    #[serde(default)]
+    turning: bool,
+    #[serde(default)]
+    events: Vec<Said>,
+}
+
+/// The one thing the message box reads from the events: the mode a session says.
+#[derive(Deserialize)]
+struct Said {
+    #[serde(rename = "type")]
+    kind: String,
+    #[serde(default)]
+    mode: Option<String>,
 }
 
 #[derive(Default)]
@@ -49,16 +67,29 @@ struct Pane {
     ask: PromptPane,
     /// Per waiting request, so a refused answer finds its words again.
     fields: BTreeMap<String, ask_view::Fields>,
+    queued: Vec<String>,
+    turning: bool,
+    mode: Option<String>,
+    inputs: Option<composer::Inputs>,
 }
 
 impl Pane {
     fn apply(&mut self, body: Result<String, String>) -> bool {
-        let session = body
+        let read = body
             .as_deref()
             .ok()
-            .and_then(|body| serde_json::from_str::<Read>(body).ok())
-            .map_or(self.session, |read| read.state);
-        let moved = std::mem::replace(&mut self.session, session) != session;
+            .and_then(|body| serde_json::from_str::<Read>(body).ok());
+        let moved = read.is_some_and(|read| {
+            let mode = read
+                .events
+                .into_iter()
+                .rfind(|said| said.kind == "session")
+                .and_then(|said| said.mode);
+            self.queued = read.queued;
+            self.turning = read.turning;
+            self.mode = mode;
+            std::mem::replace(&mut self.session, read.state) != read.state
+        });
 
         let drawn = self.thread.apply(body);
         let asked = self.ask.sync(self.thread.waiting());
@@ -134,6 +165,12 @@ impl SdkViews {
             .map(String::as_str)
     }
 
+    fn keep(&mut self, ws: &str, inputs: composer::Inputs) {
+        if let Some(pane) = self.panes.get_mut(ws) {
+            pane.inputs = Some(inputs);
+        }
+    }
+
     pub(super) fn thread_mut(&mut self, ws: &str) -> Option<&mut OrchestratorThread> {
         self.panes.get_mut(ws).map(|pane| &mut pane.thread)
     }
@@ -173,6 +210,49 @@ fn post(daemon: &Daemon, token: &str, ws: &str, verb: &str, body: &str) -> Resul
         .ok()
         .and_then(|body| body.get("error")?.as_str().map(str::to_owned))
         .unwrap_or_else(|| format!("status {}", reply.status)))
+}
+
+/// Asks `ws`'s session to do `body` off the window's thread; none, with why reported, when it cannot.
+fn post_command(
+    shell: &mut Shell,
+    ws: &str,
+    body: &serde_json::Value,
+    cx: &Context<'_, Shell>,
+) -> Option<Task<Result<(), String>>> {
+    let daemon = shell.reach.daemon.clone()?;
+    let Some(token) = shell.reach.actions.human_token() else {
+        shell.report("Not sent: no human token, so only a person's window may steer a session");
+        return None;
+    };
+    let (ws, body) = (ws.to_owned(), body.to_string());
+
+    Some(
+        cx.background_executor()
+            .spawn(async move { post(&daemon, &token, &ws, "command", &body) }),
+    )
+}
+
+/// [`post_command`] that only reports a refusal.
+pub(super) fn tell(
+    shell: &mut Shell,
+    ws: &str,
+    body: &serde_json::Value,
+    cx: &mut Context<'_, Shell>,
+) {
+    let Some(asked) = post_command(shell, ws, body, cx) else {
+        cx.notify();
+        return;
+    };
+    let ws = ws.to_owned();
+    cx.spawn(async move |this, cx| {
+        let Err(why) = asked.await else { return };
+        this.update(cx, |shell, cx| {
+            shell.report(format!("{ws}: {why}"));
+            cx.notify();
+        })
+        .unwrap_or_default();
+    })
+    .detach();
 }
 
 /// Changes `ws`'s questions and sends whatever that answered.
@@ -480,6 +560,19 @@ pub(super) fn area(shell: &mut Shell, ws: &str, cx: &Context<'_, Shell>) -> Opti
         &cx.weak_entity(),
     );
 
+    let dock = (pane.session == Session::Running).then(|| {
+        composer::Dock {
+            ws: ws.to_owned(),
+            shell: cx.weak_entity(),
+            theme: shell.theme.clone(),
+            inputs: pane.inputs.clone(),
+            queued: pane.queued.clone(),
+            turning: pane.turning,
+            mode: pane.mode.clone(),
+        }
+        .into_any_element()
+    });
+
     Some(
         div()
             .debug_selector(|| "sdk-view-pane".to_owned())
@@ -490,6 +583,7 @@ pub(super) fn area(shell: &mut Shell, ws: &str, cx: &Context<'_, Shell>) -> Opti
             .children(empty)
             .children(questions)
             .children(footer)
+            .children(dock)
             .into_any_element(),
     )
 }
@@ -605,6 +699,23 @@ mod tests {
         assert!(
             views.chosen().contains("w1"),
             "kept for when it is offered again"
+        );
+    }
+
+    #[test]
+    fn a_pane_takes_the_queue_the_turn_and_the_latest_mode_from_a_read() {
+        let mut pane = Pane::default();
+
+        pane.apply(Ok(
+            r#"{"state":"running","turning":true,"queued":["next"],"events":[
+            {"type":"session","id":"s","model":"m","mode":"default"},
+            {"type":"session","id":"s","model":"m","mode":"plan"}]}"#
+                .to_owned(),
+        ));
+
+        assert_eq!(
+            (pane.queued, pane.turning, pane.mode),
+            (vec!["next".to_owned()], true, Some("plan".to_owned()))
         );
     }
 
