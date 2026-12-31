@@ -14,6 +14,8 @@ meta="$root/.overbridge"
 mkdir -p "$meta/agent" "$root/bin" "$root/home" "$root/xdg"
 
 jq '.state' "$input" >"$meta/state.json"
+# a seeded root is not a new install
+echo '{"shown":true}' >"$meta/gui-welcome.json"
 for ws in $(jq -r '.agents | keys[]' "$input"); do
   jq --arg ws "$ws" '.agents[$ws]' "$input" >"$meta/agent/$ws.json"
 done

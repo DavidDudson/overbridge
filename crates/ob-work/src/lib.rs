@@ -59,6 +59,7 @@ mod registry;
 mod repo_unlock;
 mod scratch_tree;
 mod ship;
+pub mod ship_block;
 mod shot;
 mod silence;
 pub mod skill;

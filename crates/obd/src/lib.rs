@@ -63,6 +63,7 @@ mod prlist_files;
 pub mod prlist_run;
 pub mod prlist_store;
 pub mod providers;
+mod providers_run;
 mod registered;
 mod releases;
 pub mod session_route;

@@ -870,6 +870,7 @@ defaults:
 | `project-management.worklist-join` | `true` | join a GitHub issue or PR naming a Jira key into that ticket's row |
 | `project-management.worklist-jql` | `(sprint in openSprints() OR statusCategory = "In Progress")` | Jira filter; `""` lists all open tickets |
 | `project-management.worklist-scope` | `assigned` | GitHub: `assigned`, `unassigned` or `all`. The GUI Work list hides blocked tickets until **Show blocked** is on; the graph always draws them |
+| `providers` | detected | `providers.<id>.enabled` overrides what detection finds; `overbridge providers ls` shows why. A repo file cannot switch off a review, CI or ticket provider |
 | `board.columns` | none | map Projects v2 `Status` names to `todo`, `in-progress`, `blocked`, `done`. Needs `read:project` |
 | `loop.approve` | `ask` | `auto` treats plan and scope as approved (`SPLIT` and `CLARIFY` still stop) |
 | `loop.pr` | `true` | `false` stops after self-review, work committed (`--no-pr`, `--pr`) |
@@ -1345,6 +1346,10 @@ outcome and time. A workspace or PR that still exists is a link. "Load older" re
 ### Armada screen
 
 GUI F11, or a click on an armada in the workspace list: each armada's remaining work, progress and dependency order. Pause or resume it, retry a stalled item, right-click an armada to pause, disband or remove it, and open an item's workspace or PR. The dependency diagram and the item list are panels: drag the divider to resize them (a double-click evens them), press a title to fold one, or maximise one; the layout is kept. `s` or Summary totals the armada's steps, PRs, checks, tokens and time, with a row per ticket; a closed armada stays listed and shows it.
+
+### Welcome
+
+A new install (no repo registered yet) opens the welcome in the GUI, which explains the main features. **Skip** changes no setting. Open it again from the command palette (`Tab: @welcome`), or from the More menu of an open workspace.
 
 ### Changelog screen
 
