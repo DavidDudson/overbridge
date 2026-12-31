@@ -4,7 +4,7 @@ use std::time::Duration;
 use jiff::{SignedDuration, Timestamp};
 use ob_cli::{Env, Git};
 use ob_prlist::{
-    CodeRabbitState, DEFAULT_PENDING, RabbitCheck, RabbitComment, RabbitReview, RabbitSignals,
+    Bot, CodeRabbitState, DEFAULT_PENDING, RabbitCheck, RabbitComment, RabbitReview, RabbitSignals,
     classify,
 };
 use serde::Serialize;
@@ -75,10 +75,8 @@ fn list<'a>(node: &'a Value, key: &str) -> &'a [Value] {
         .map_or(&[], Vec::as_slice)
 }
 
-fn by(node: &Value, who: &str) -> bool {
-    text(node, "/author/login")
-        .to_ascii_lowercase()
-        .contains(who)
+fn by(node: &Value, bot: Bot) -> bool {
+    bot.matches(text(node, "/author/login"))
 }
 
 /// When each review was asked of Copilot; `None` for a time that does not parse.
@@ -102,7 +100,7 @@ fn copilot_requests(gh: &dyn Gh, target: &Target) -> Result<Vec<Option<Timestamp
     Ok(reply
         .stdout
         .lines()
-        .filter(|line| line.to_ascii_lowercase().contains("copilot"))
+        .filter(|line| Bot::Copilot.matches(line))
         .map(|line| {
             line.split_whitespace()
                 .last()
@@ -131,18 +129,16 @@ fn copilot_seen(view: &Value) -> Option<&'static str> {
     let head = text(view, "/headRefOid");
     let reviewed = list(view, "reviews")
         .iter()
-        .filter(|node| by(node, "copilot"))
+        .filter(|node| by(node, Bot::Copilot))
         .map(|node| text(node, "/commit/oid"))
         .any(|oid| oid.is_empty() || head.is_empty() || oid == head);
 
     if reviewed {
         return Some("already reviewed");
     }
-    let waiting = list(view, "reviewRequests").iter().any(|node| {
-        text(node, "/login")
-            .to_ascii_lowercase()
-            .contains("copilot")
-    });
+    let waiting = list(view, "reviewRequests")
+        .iter()
+        .any(|node| Bot::Copilot.matches(text(node, "/login")));
 
     waiting.then_some("already requested")
 }
@@ -184,7 +180,7 @@ fn asked_for_head(
 ) -> Result<bool, String> {
     let answered = list(view, "reviews")
         .iter()
-        .filter(|node| by(node, "copilot"))
+        .filter(|node| by(node, Bot::Copilot))
         .filter_map(|node| text(node, "/submittedAt").parse::<Timestamp>().ok())
         .max();
     let head = text(view, "/headRefOid");
@@ -218,7 +214,7 @@ fn copilot(gh: &dyn Gh, target: &Target, view: &Value) -> Verdict {
 fn comments(view: &Value) -> Vec<(&str, &str)> {
     let mut found: Vec<(&str, &str)> = list(view, "comments")
         .iter()
-        .filter(|node| by(node, "coderabbit"))
+        .filter(|node| by(node, Bot::CodeRabbit))
         .map(|node| (text(node, "/body"), text(node, "/createdAt")))
         .collect();
 
@@ -227,11 +223,9 @@ fn comments(view: &Value) -> Vec<(&str, &str)> {
 }
 
 fn rabbit_check(checks: &[Value]) -> Option<&Value> {
-    checks.iter().find(|node| {
-        text(node, "/name")
-            .to_ascii_lowercase()
-            .contains("coderabbit")
-    })
+    checks
+        .iter()
+        .find(|node| Bot::CodeRabbit.matches(text(node, "/name")))
 }
 
 struct Signals<'a> {
@@ -246,7 +240,7 @@ impl<'a> Signals<'a> {
             comments: comments(view),
             reviewed: list(view, "reviews")
                 .iter()
-                .any(|node| by(node, "coderabbit")),
+                .any(|node| by(node, Bot::CodeRabbit)),
             check: rabbit_check(checks),
         }
     }
@@ -323,7 +317,7 @@ fn already(view: &Value, signals: &Signals<'_>) -> Option<&'static str> {
     }
     let asked = list(view, "comments")
         .iter()
-        .any(|node| !by(node, "coderabbit") && text(node, "/body").contains(ASK));
+        .any(|node| !by(node, Bot::CodeRabbit) && text(node, "/body").contains(ASK));
 
     asked.then_some("already requested")
 }
