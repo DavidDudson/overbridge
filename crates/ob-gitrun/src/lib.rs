@@ -4,7 +4,7 @@ use std::ffi::OsStr;
 use std::io::{self, Read, Write as _};
 use std::path::Path;
 use std::process::{Command, Stdio};
-use std::sync::mpsc;
+use std::sync::{Arc, Mutex, PoisonError, mpsc};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -38,7 +38,7 @@ pub struct GitBytes {
 pub enum GitRunError {
     #[error(transparent)]
     Start(#[from] io::Error),
-    #[error("timed out")]
+    #[error("git timed out")]
     TimedOut,
     #[error("stdout passed {0} bytes")]
     TooLarge(usize),
@@ -157,7 +157,7 @@ impl Git {
             u64::try_from(bytes).map_or(u64::MAX, |bytes| bytes.saturating_add(1))
         });
         let stdout = drain(child.stdout.take().map(|pipe| pipe.take(most)));
-        let stderr = drain(child.stderr.take());
+        let (stderr, stderr_read) = drain_kept(child.stderr.take());
 
         if let Some(mut pipe) = child.stdin.take() {
             // a git that exits before it reads closes the pipe: its status says why
@@ -175,15 +175,15 @@ impl Git {
             return Err(GitRunError::TooLarge(bytes));
         }
 
+        // a failure's reason is kept even when a descendant never closes stderr
+        stderr_read.recv_timeout(READ_GRACE).unwrap_or_default();
+        let stderr = std::mem::take(&mut *stderr.lock().unwrap_or_else(PoisonError::into_inner));
+
         Ok(GitBytes {
             ok: status.success(),
             code: status.code(),
             stdout,
-            stderr: stderr
-                .recv_timeout(READ_GRACE)
-                .ok()
-                .and_then(Result::ok)
-                .unwrap_or_default(),
+            stderr,
         })
     }
 
@@ -234,6 +234,45 @@ fn drain(pipe: Option<impl Read + Send + 'static>) -> mpsc::Receiver<io::Result<
     rx
 }
 
+#[derive(Clone, Default)]
+struct Kept(Arc<Mutex<Vec<u8>>>);
+
+impl io::Write for Kept {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        self.0
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .extend_from_slice(bytes);
+
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+/// [`drain`] whose bytes can be read before the pipe closes.
+fn drain_kept(
+    pipe: Option<impl Read + Send + 'static>,
+) -> (Arc<Mutex<Vec<u8>>>, mpsc::Receiver<()>) {
+    let (tx, rx) = mpsc::channel();
+    let kept = Kept::default();
+    let bytes = Arc::clone(&kept.0);
+
+    thread::spawn(move || {
+        let mut kept = kept;
+
+        if let Some(mut pipe) = pipe {
+            // an unreadable stderr leaves what was read, and the status still stands
+            io::copy(&mut pipe, &mut kept).unwrap_or_default();
+        }
+        tx.send(()).unwrap_or_default();
+    });
+
+    (bytes, rx)
+}
+
 fn terminate(pid: u32) {
     if let Some(pid) = i32::try_from(pid).ok().and_then(Pid::from_raw) {
         kill_process(pid, Signal::TERM).unwrap_or_default();
@@ -281,6 +320,24 @@ mod tests {
         assert_eq!(sh("sleep 1.2 & echo out").run(LIMIT)?.stdout, "out\n");
 
         Ok(())
+    }
+
+    #[test]
+    fn a_descendant_holding_stderr_keeps_what_was_said() -> Result<(), GitRunError> {
+        assert_eq!(
+            sh("sleep 3 >/dev/null & echo fatal >&2").run(LIMIT)?.stderr,
+            "fatal\n"
+        );
+
+        Ok(())
+    }
+
+    #[test]
+    fn a_descendant_holding_stdout_past_the_limit_fails_the_call() {
+        assert!(matches!(
+            sh("sleep 5 & echo out").run(Duration::from_secs(1)),
+            Err(GitRunError::TimedOut)
+        ));
     }
 
     #[test]

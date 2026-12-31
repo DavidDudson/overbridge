@@ -40,7 +40,7 @@ pub fn push_commit(wt: &Path, sha: &str, branch: &str, limit: Duration) -> Resul
     must(Some(wt), &["push", "--quiet", "origin", &refspec], limit).map(drop)
 }
 
-/// Killed past `limit`; trimmed stdout.
+/// Stopped past `limit`; trimmed stdout.
 pub(crate) fn must(
     cwd: Option<&Path>,
     args: &[&str],
