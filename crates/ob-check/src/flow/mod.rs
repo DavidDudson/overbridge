@@ -45,6 +45,7 @@ use tokio::sync::oneshot;
 mod agent;
 pub(crate) use agent::WakeRun;
 mod defer;
+mod inbox_gate;
 mod modes;
 mod nested;
 mod session;
@@ -919,19 +920,33 @@ pub fn run(
     if args == ["--warm"] {
         return warm::run(env, sources, log);
     }
+    // a queued or running check's own steps are not new runs
+    let nested = set(sources.vars, HELD_ENV) || set(sources.vars, HOLD_ENV);
     let parsed = match args::parse(args) {
         Parse::Run(pred) => *pred,
-        Parse::Mode(mode) => return modes::run(env, &mode, sources, log),
+        Parse::Mode(mode) => {
+            return match unacknowledged(env, &mode.at, nested) {
+                Some(why) => refused(log, &why),
+                None => modes::run(env, &mode, sources, log),
+            };
+        }
         Parse::Refuse(message) => return refused(log, &message),
     };
 
-    let nested = set(sources.vars, HELD_ENV) || set(sources.vars, HOLD_ENV);
+    if let Some(why) = unacknowledged(env, &parsed, nested) {
+        return refused(log, &why);
+    }
     let split = (!nested).then(|| modes::split_of(env, &parsed)).flatten();
 
     match split {
         Some(split) => modes::split(env, &parsed, split, sources, log),
         None => run_plain(env, &parsed, None, sources, log),
     }
+}
+
+fn unacknowledged(env: &Env, at: &Parsed, nested: bool) -> Option<String> {
+    let ws = at.ws.as_ref().or(env.name.as_ref()).filter(|_| !nested)?;
+    inbox_gate::refusal(&ob_fs::inbox::read(&env.meta(), ws), ob_proc::next_major())
 }
 
 fn run_plain(
