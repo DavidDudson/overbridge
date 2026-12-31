@@ -123,10 +123,10 @@ gui-shot scenario="full" size="1280x720":
     cargo build -p ob-gui -p ob-gui-drive
     .github/scripts/gui-shot.sh {{scenario}} target/gui-shots/{{scenario}}-{{size}}.png {{size}}
 
-# Every checked-in flow played headless with nothing recorded: a step whose expected state is not drawn fails. CI runs this.
+# Every checked-in flow played headless with nothing recorded, four at a time: a step whose expected state is not drawn fails. CI runs this.
 gui-flows profile="dev":
     cargo build -p ob-gui -p ob-gui-drive --locked --profile {{profile}}
-    for flow in test/gui-flows/*.flow; do GUI_RECORD_BIN=target/{{ if profile == "dev" { "debug" } else { profile } }}/ob-gui .github/scripts/gui-record.sh --check "$flow" || exit 1; done
+    printf '%s\n' test/gui-flows/*.flow | GUI_RECORD_BIN=target/{{ if profile == "dev" { "debug" } else { profile } }}/ob-gui xargs -P 4 -n 1 .github/scripts/gui-record.sh --check
 
 # A flow file (test/gui-flows) played headless and recorded: target/gui-flows/<name>.mp4, .gif and .png.
 gui-record flow:
