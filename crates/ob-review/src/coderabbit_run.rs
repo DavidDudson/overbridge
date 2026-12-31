@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::{Duration, Instant};
 
-use ob_cli::Env;
+use ob_env::Env;
 use ob_spawn::Group;
 use serde_json::{Value, json};
 
@@ -20,7 +20,7 @@ use super::coderabbit::{
 };
 use super::panel::CODERABBIT;
 use super::print;
-use crate::{Exit, Io};
+use ob_cmd::{Exit, Io};
 
 /// The reviewer's result file, and the raw event stream kept beside it (not `.json`, so the aggregate does not read it).
 const RESULT_FILE: &str = "coderabbit-cli.json";
@@ -274,12 +274,12 @@ pub(super) fn run(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
         return fail(io, USAGE);
     }
     let top =
-        PathBuf::from(crate::git::run_out(&env.cwd, &["rev-parse", "--show-toplevel"]).stdout);
+        PathBuf::from(ob_cmd::git::run_out(&env.cwd, &["rev-parse", "--show-toplevel"]).stdout);
 
     if top.as_os_str().is_empty() {
         return fail(io, "not inside a git repository");
     }
-    let repo = ob_cli::env::repo_of(&env.root, &top);
+    let repo = ob_env::env::repo_of(&env.root, &top);
     let Some(config) = ob_config::load_root_layers(&env.root.join("config.yml"))
         .ok()
         .and_then(|layers| {
@@ -337,7 +337,7 @@ pub(super) fn run(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
     let clock = Instant::now();
     let exec = |argv: &[String], limit: Duration| exec_in(&top, argv, limit);
     let merge_base = |base: &str| {
-        let out = crate::git::run_out(&top, &["merge-base", base, "HEAD"]);
+        let out = ob_cmd::git::run_out(&top, &["merge-base", base, "HEAD"]);
 
         (out.ok && !out.stdout.is_empty()).then_some(out.stdout)
     };

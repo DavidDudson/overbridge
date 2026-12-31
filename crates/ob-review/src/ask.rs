@@ -1,12 +1,12 @@
 //! `review ask` (the user's) and `review answer` (the agent's): a question about the PR under review.
 
-use ob_cli::Env;
+use ob_env::Env;
 use ob_findings::asks::{Ask, answered, asked, read, write};
 use ob_fs::SystemPace;
 use ob_inbox::Notice;
 
 use super::{fail, hold, review_of, target, usage};
-use crate::{Exit, Io};
+use ob_cmd::{Exit, Io};
 
 const QUESTION_LIMIT: usize = 2000;
 const ANSWER_LIMIT: usize = 8000;

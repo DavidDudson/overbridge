@@ -73,7 +73,7 @@ fn inferred(
         let file = pending.iter().find(|one| one.id == id)?.file.as_str();
         let range = format!("{since}..{}", scene.current.get("head")?.as_str()?);
 
-        crate::git::run(
+        ob_cmd::git::run(
             Path::new(scene.top),
             &[
                 "log",
@@ -156,7 +156,7 @@ pub(super) fn settle(scene: &Scene<'_>, io: &mut Io<'_>) {
     if pending.is_empty() {
         return;
     }
-    let diff = crate::git::run_out(
+    let diff = ob_cmd::git::run_out(
         Path::new(top),
         &[
             "diff",

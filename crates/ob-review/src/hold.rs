@@ -7,12 +7,12 @@ use std::convert::Infallible;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
-use ob_cli::Env;
+use ob_env::Env;
 use ob_fs::{LockPolicy, StateLock, SystemPace, update_json};
 use serde_json::{Value, json};
 
 use super::{NOTES, fail, print, progress, review_of, usage};
-use crate::{Exit, Io};
+use ob_cmd::{Exit, Io};
 use ob_findings::held::{
     Change, Check, Finding, Held, Severity, changes_of, checks_of, write_held,
 };
@@ -153,9 +153,9 @@ fn mark_ready(meta: &Path, ws: &str, head: &str) -> bool {
 /// The commit checked out in the repository worktree that holds `cwd`.
 pub(super) fn head_of(cwd: &Path) -> Option<String> {
     let top =
-        crate::git::run(cwd, &["rev-parse", "--show-toplevel"]).filter(|dir| !dir.is_empty())?;
+        ob_cmd::git::run(cwd, &["rev-parse", "--show-toplevel"]).filter(|dir| !dir.is_empty())?;
 
-    crate::git::run(&PathBuf::from(top), &["rev-parse", "HEAD"]).filter(|head| !head.is_empty())
+    ob_cmd::git::run(&PathBuf::from(top), &["rev-parse", "HEAD"]).filter(|head| !head.is_empty())
 }
 
 pub(super) fn run(
