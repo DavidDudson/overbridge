@@ -1021,7 +1021,7 @@ fn served_with(views: &Views, add: fn(&Views, &mut Table)) -> Table {
     served
 }
 
-/// Each workspace's diff again, with the changed file's text and item spans in its notes.
+/// Gives each workspace a one-line change among unchanged items, with the file's text and item spans in its notes.
 fn serve_signatures(views: &Views, table: &mut Table) {
     let item = |start: u32, end: u32, container: bool| json!({"start": start, "header": start, "end": end, "container": container});
     let source = json!({

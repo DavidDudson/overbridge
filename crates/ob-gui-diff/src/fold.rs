@@ -1,5 +1,6 @@
 //! Focus by function: each hunk is padded with its file's unchanged text, so a changed item is drawn whole and the
-//! others fold to the line that names them. Patches are still built from the unpadded hunks.
+//! others fold away, `Signatures` picking which of their naming lines stay. Patches are still built from the
+//! unpadded hunks.
 
 use std::cmp::Reverse;
 use std::ops::{Range, RangeInclusive};
@@ -162,6 +163,7 @@ struct Spot<'a> {
     at: usize,
     kind: LineKind,
     noisy: bool,
+    attribute: bool,
     shown: &'a mut bool,
 }
 
@@ -174,6 +176,20 @@ impl Spot<'_> {
     fn inside(&self, lines: &RangeInclusive<usize>) -> bool {
         lines.contains(&self.at) && (self.kind != LineKind::Removed || self.at > *lines.start())
     }
+}
+
+/// Whether `spots`, the lines of the item at `span`, hold a change to read. A removed attribute or decorator
+/// right above what is left of the item was its own.
+fn touched(spots: &[Spot<'_>], span: &RangeInclusive<usize>) -> bool {
+    let dropped = spots
+        .iter()
+        .take_while(|spot| spot.at == *span.start() && spot.kind == LineKind::Removed)
+        .last()
+        .is_some_and(|spot| spot.attribute && !spot.noisy);
+    dropped
+        || spots
+            .iter()
+            .any(|spot| spot.inside(span) && spot.changed() && !spot.noisy)
 }
 
 /// Items by where they start, outermost first.
@@ -205,6 +221,8 @@ pub(crate) fn fold(
             at,
             kind: text.kind,
             noisy,
+            attribute: text.text.trim_start().starts_with("#[")
+                || text.text.trim_start().starts_with('@'),
             shown,
         })
         .collect();
@@ -228,9 +246,7 @@ pub(crate) fn fold(
         if item.container {
             let named = match signatures {
                 Signatures::On => true,
-                Signatures::Changed => inside
-                    .iter()
-                    .any(|spot| spot.inside(&span) && spot.changed() && !spot.noisy),
+                Signatures::Changed => touched(inside, &span),
                 Signatures::Off => false,
             };
             for spot in inside.iter_mut().filter(|spot| !spot.changed()) {
@@ -239,9 +255,7 @@ pub(crate) fn fold(
             continue;
         }
         folded_to = *span.end();
-        let read = inside
-            .iter()
-            .any(|spot| spot.inside(&span) && spot.changed() && !spot.noisy);
+        let read = touched(inside, &span);
         let long = span.end().saturating_sub(*span.start()) >= ITEM_LIMIT;
         let named = match signatures {
             Signatures::On => true,
@@ -373,6 +387,18 @@ mod tests {
         let state = focused(ONE_LINE, source(20, &[(1, 5), (7, 14), (16, 19)]), &[None]);
 
         assert_eq!(drawn(&state), "G6 7 8 9 - 10 11 12 13 14 G6");
+    }
+
+    #[test]
+    fn a_removed_attribute_names_the_function_below_it_and_a_removed_brace_does_not() {
+        let cases = [("#[must_use]", "G3 4 - 5 6 7 8 G4"), ("}", "G3 4 - G8")];
+        for (removed, want) in cases {
+            let diff = format!("@@ -4,3 +4,2 @@\n l4\n-{removed}\n l5\n");
+
+            let state = focused(&diff, source(12, &[(1, 3), (5, 8)]), &[None]);
+
+            assert_eq!(drawn(&state), want, "{removed}");
+        }
     }
 
     #[test]
