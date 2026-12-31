@@ -936,7 +936,7 @@ fn count_peers(
     }
 }
 
-/// A stack layer with its own PR: a ready one means the workspace is not draft-only.
+/// A stack layer with its own PR: a ready or unread one means the workspace is not draft-only.
 fn count_layer(gathered: &mut Gathered, view: Option<&Value>) {
     let state = view.and_then(|row| text(row, "state"));
 
@@ -944,7 +944,7 @@ fn count_layer(gathered: &mut Gathered, view: Option<&Value>) {
         gathered.stack_unmerged = gathered.stack_unmerged.saturating_add(1);
     }
 
-    if state == Some("OPEN") && !is_draft(view) {
+    if view.is_none() || (state == Some("OPEN") && !is_draft(view)) {
         gathered.stack_ready = true;
     }
 
@@ -1175,17 +1175,18 @@ mod tests {
     }
 
     #[rstest]
-    #[case::merged(json!({"state": "MERGED", "isDraft": false}), 0, false)]
-    #[case::draft(json!({"state": "OPEN", "isDraft": true}), 1, false)]
-    #[case::ready(json!({"state": "OPEN", "isDraft": false}), 1, true)]
+    #[case::merged(Some(json!({"state": "MERGED", "isDraft": false})), 0, false)]
+    #[case::draft(Some(json!({"state": "OPEN", "isDraft": true})), 1, false)]
+    #[case::ready(Some(json!({"state": "OPEN", "isDraft": false})), 1, true)]
+    #[case::unread(None, 1, true)]
     fn a_stack_layer_counts_as_ready_only_while_open_and_out_of_draft(
-        #[case] view: Value,
+        #[case] view: Option<Value>,
         #[case] unmerged: usize,
         #[case] ready: bool,
     ) {
         let mut gathered = Gathered::default();
 
-        count_layer(&mut gathered, Some(&view));
+        count_layer(&mut gathered, view.as_ref());
 
         assert_eq!(
             (gathered.stack_unmerged, gathered.stack_ready),
