@@ -227,6 +227,7 @@ fn refused(command: &str) -> Result<bool, Box<dyn std::error::Error>> {
 
 #[rstest]
 #[case::off("none", true)]
+#[case::drafted("proposal", true)]
 #[case::on("all", false)]
 fn comments_mode_decides_a_comment(#[case] mode: &str, #[case] block: bool) {
     let root = tempfile::tempdir().unwrap();
@@ -248,6 +249,38 @@ fn comments_mode_decides_a_comment(#[case] mode: &str, #[case] block: bool) {
     let verdict = check(&input, &ctx_of(&ctx, root.path()));
 
     assert_eq!(matches!(verdict, Verdict::Block(_)), block);
+}
+
+#[rstest]
+#[case::merge("gh pr merge 5 --squash", "pending", true)]
+#[case::disarm("gh pr merge 5 --disable-auto", "pending", false)]
+#[case::decided("gh pr merge 5 --squash", "approved", false)]
+fn a_waiting_draft_holds_a_merge(#[case] command: &str, #[case] status: &str, #[case] block: bool) {
+    let root = tempfile::tempdir().unwrap();
+    let path = root.path().to_str().unwrap();
+    std::fs::create_dir_all(root.path().join(".overbridge/propose")).unwrap();
+    std::fs::write(
+        root.path().join(".overbridge/propose/ws1.json"),
+        serde_json::json!({"proposals": [{"status": status, "file": "o/r#5", "reply": {"holds":true}}]})
+            .to_string(),
+    )
+    .unwrap();
+    let input: hook::Input = serde_json::from_value(serde_json::json!({
+        "hook_event_name": "PreToolUse",
+        "cwd": format!("{path}/ws1/app"),
+        "tool_name": "Bash",
+        "tool_input": { "command": command }
+    }))
+    .unwrap();
+    let ctx = serde_json::json!({ "root": path, "ws": "ws1", "home": "/home/u" });
+
+    let verdict = check(&input, &ctx_of(&ctx, root.path()));
+
+    assert_eq!(
+        matches!(&verdict, Verdict::Block(why) if why == ob_fs::DRAFT_HOLD),
+        block,
+        "{verdict:?}"
+    );
 }
 
 #[rstest]

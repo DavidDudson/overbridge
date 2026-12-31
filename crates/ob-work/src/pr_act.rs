@@ -841,6 +841,16 @@ enum ActError {
     NotRef(String),
 }
 
+/// A merge of a PR, or of the workspace whose worktree it ships from, waits for the drafted comments.
+fn drafted(env: &Env, action: &str, (repo, number): (&str, u64), worktree: Option<&Path>) -> bool {
+    let meta = env.meta();
+    let own = worktree.and_then(|dir| dir.parent()?.file_name()?.to_str());
+
+    matches!(action, "merge" | "auto" | "automerge" | "arm")
+        && (ob_fs::has_pr_draft(&meta, repo, number)
+            || own.is_some_and(|ws| ob_fs::has_workspace_draft(&meta, ws)))
+}
+
 fn act(env: &Env, gh: &dyn Gh, args: &[&str], now_ms: u64) -> Result<String, ActError> {
     let (Some(action), Some(reference)) = (args.first(), args.get(1)) else {
         return Err(ActError::Usage);
@@ -873,6 +883,9 @@ fn act(env: &Env, gh: &dyn Gh, args: &[&str], now_ms: u64) -> Result<String, Act
     ) && sha.is_none()
     {
         return Ok(format!("PR #{number}: no head commit known. Refresh first"));
+    }
+    if drafted(env, action, (repo, number), worktree.as_deref()) {
+        return Ok(format!("PR #{number}: held: {}", ob_fs::DRAFT_HOLD));
     }
     let run = Act {
         gh,

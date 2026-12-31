@@ -8,6 +8,7 @@ pub mod capacity;
 mod cast;
 mod claude;
 pub mod closeness;
+mod drafts;
 mod error;
 mod gitdir;
 pub mod gui_focus;
@@ -36,6 +37,7 @@ pub use cast::{
     usize_from_f64,
 };
 pub use claude::{claude_project_folder, own_claude_projects};
+pub use drafts::{DRAFT_HOLD, has_pr_draft, has_workspace_draft};
 pub use error::{FsError, LockError};
 pub use gitdir::{bare_head_branch, git_index_path};
 pub use hex::hex;

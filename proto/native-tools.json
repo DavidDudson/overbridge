@@ -2698,7 +2698,7 @@
       "positionals": [
         {
           "name": "thread_id",
-          "description": "Review thread id (the threadId of the pickup listing)",
+          "description": "Review thread id (the threadId of the pickup listing), owner/repo#number or a Jira key",
           "required": true,
           "example": "PRRT_kwDOAbc123"
         }
@@ -2724,7 +2724,7 @@
         "propose",
         "reply"
       ],
-      "description": "Propose a reply to a pull request review thread of a PR this workspace claims, posted under the user's GitHub login only if they approve it. Pass the thread id, the reply text and why. overbridge reads the thread from GitHub and shows it beside your reply. Nothing is posted until the user approves it in propose_review. To change one, propose_withdraw it and submit a new one."
+      "description": "Propose a comment or reply, posted under the user's login only if they approve it. Pass where it goes (the id of a review thread on a PR this workspace claims, owner/repo#number or a Jira key), the text and why. A thread is shown beside your reply. A PR with a waiting draft does not merge. Nothing is posted until the user approves it in propose_review. To change one, propose_withdraw it and submit a new one."
     },
     {
       "positionals": [

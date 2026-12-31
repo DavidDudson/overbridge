@@ -345,6 +345,14 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, args: &[&str]) -> Result<i32, Failure> {
     {
         return Err(Failure::say(hold.reason));
     }
+    if verb == "merge"
+        && !words.iter().any(|word| word == "--disable-auto")
+        && held
+            .as_ref()
+            .is_some_and(|(ws, _)| ob_fs::has_workspace_draft(&ctx.env.meta(), ws))
+    {
+        return Err(Failure::say(ob_fs::DRAFT_HOLD));
+    }
     let words = absolute_files(verb, words, &ctx.env.cwd);
     let path = (ctx.var)("PATH");
 

@@ -146,6 +146,7 @@ mod tests {
             comments: vec![("ann".to_owned(), "why?".to_owned())],
             body: "because".to_owned(),
             why: "answers it".to_owned(),
+            holds: false,
         };
 
         update_batch::<ModelError>(meta, WS, |batch| Ok(add_reply(&batch, new).0)).expect("seed");

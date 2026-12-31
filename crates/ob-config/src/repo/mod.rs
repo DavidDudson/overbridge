@@ -128,7 +128,7 @@ const AGENT_SETTING_KEYS: &[&str] = &[
     "local-review",
     "pr-open",
 ];
-const COMMENT_MODES: &[&str] = &["all", "none"];
+const COMMENT_MODES: &[&str] = &["all", "proposal", "none"];
 const COMMENTS_ROOT_ONLY: &str = "only allowed in the root config.yml, so a checked-out branch can't let its agent post comments";
 const AUTO_MERGE_ROOT_ONLY: &str =
     "only allowed in the root config.yml, so a checked-out branch can't turn on its own merging";
@@ -899,7 +899,7 @@ fn comments(pred: &mut Problems, raw: &Obj, config: &mut Value, root: bool) {
     if let Some(mode) = def(block, "mode") {
         match mode.as_str().filter(|name| COMMENT_MODES.contains(name)) {
             Some(name) => config["comments"] = json!({ "mode": name }),
-            None => pred.add("comments.mode", "expected all or none"),
+            None => pred.add("comments.mode", "expected all, proposal or none"),
         }
     }
 }

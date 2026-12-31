@@ -45,7 +45,7 @@ pub use app_settings::{
 pub use approvals::{APPROVAL_KINDS, Approvals};
 pub use bindings::{binding_conflicts, key_owner, new_conflicts};
 pub use close_fully::{CloseFully, CloseSource, close_fully, explicit_close_fully};
-pub use comments::{COMMENT_REFUSAL, agents_may_comment};
+pub use comments::{COMMENT_PROPOSE, COMMENT_REFUSAL, CommentMode, comment_mode};
 pub use commit_style::CommitStyle;
 pub use dead::dead_keys;
 pub use error::ConfigError;

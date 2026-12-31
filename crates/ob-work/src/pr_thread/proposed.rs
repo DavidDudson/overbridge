@@ -1,6 +1,7 @@
 use std::path::Path;
 
 use ob_cli::{Env, GitCli};
+use ob_config::CommentMode;
 use serde_json::Value;
 
 use super::facts::{REPLY_MARKER, thread_from, unclaimed};
@@ -12,23 +13,75 @@ const QUOTE_QUERY: &str = "query($id:ID!){ viewer{ login } node(id:$id){ __typen
   pullRequest{ number headRefName isCrossRepository repository{ nameWithOwner } }
   comments(first:100){ totalCount nodes{ body author{ login __typename } } } } } }";
 
+/// What a drafted comment answers.
+#[derive(Debug, PartialEq, Eq)]
+enum Target<'id> {
+    Thread,
+    Issue { slug: &'id str, number: u64 },
+    Ticket,
+}
+
+fn jira_key(id: &str) -> bool {
+    id.split_once('-').is_some_and(|(project, number)| {
+        project.starts_with(|ch: char| ch.is_ascii_uppercase())
+            && project
+                .chars()
+                .all(|ch| ch.is_ascii_uppercase() || ch.is_ascii_digit() || ch == '_')
+            && !number.is_empty()
+            && number.chars().all(|ch| ch.is_ascii_digit())
+    })
+}
+
+fn target_of(id: &str) -> Option<Target<'_>> {
+    let named = |part: &str| {
+        !part.is_empty()
+            && !part.starts_with(['-', '.'])
+            && part
+                .chars()
+                .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '-' | '_' | '.'))
+    };
+
+    if let Some((slug, number)) = id.split_once('#') {
+        let (owner, name) = slug.split_once('/')?;
+
+        return (named(owner) && named(name))
+            .then(|| number.parse().ok())
+            .flatten()
+            .map(|number| Target::Issue { slug, number });
+    }
+
+    if jira_key(id) {
+        return Some(Target::Ticket);
+    }
+
+    id_ok(id).then_some(Target::Thread)
+}
+
 #[derive(Debug, PartialEq, Eq)]
 pub struct QuotedThread {
     pub place: String,
     pub comments: Vec<(String, String)>,
+    pub holds: bool,
 }
 
 fn quote(host: &dyn Host, ws: &str, id: &str) -> Result<QuotedThread, String> {
-    if !id_ok(id) {
-        return Err(
-            "expected a review thread id (the `threadId` of the pickup listing)".to_owned(),
-        );
-    }
+    let target = target_of(id).ok_or_else(|| {
+        "expected a review thread id (the `threadId` of the pickup listing), owner/repo#number or a Jira key"
+            .to_owned()
+    })?;
 
     if host.is_review(ws) {
         return Err(
             "this is a review environment: nothing is posted to GitHub from here".to_owned(),
         );
+    }
+
+    if target != Target::Thread {
+        return Ok(QuotedThread {
+            place: id.to_owned(),
+            comments: Vec::new(),
+            holds: false,
+        });
     }
     let query = format!("query={QUOTE_QUERY}");
     let said = host.gh(&["api", "graphql", "-f", &query, "-f", &format!("id={id}")]);
@@ -81,6 +134,7 @@ fn quote(host: &dyn Host, ws: &str, id: &str) -> Result<QuotedThread, String> {
             node.get("path").and_then(Value::as_str).unwrap_or_default()
         ),
         comments,
+        holds: false,
     })
 }
 
@@ -96,25 +150,95 @@ fn post(
     if quote(host, ws, id)?.comments != seen {
         return Err("the thread changed since this reply was written: nothing was sent".to_owned());
     }
-    let said = host.gh(&[
-        "api",
-        "graphql",
-        "-f",
-        &format!("query={REPLY}"),
-        "-f",
-        &format!("id={id}"),
-        "-f",
-        &format!("body={body}{SEPARATOR}{REPLY_MARKER}"),
-    ]);
+    let unconfirmed =
+        |why: &str| format!("the post was not confirmed, so check before approving again: {why}");
+
+    let said = match target_of(id) {
+        Some(Target::Ticket) => {
+            return host
+                .jira(&["issue", "comment", "add", "--no-input", "--", id, body])
+                .map_err(|why| unconfirmed(&why));
+        }
+        Some(Target::Issue { slug, number }) => {
+            host.publishable(slug, &[("body", body)])?;
+            host.gh(&[
+                "api",
+                &format!("repos/{slug}/issues/{number}/comments"),
+                "-f",
+                &format!("body={body}"),
+            ])
+        }
+        _ => host.gh(&[
+            "api",
+            "graphql",
+            "-f",
+            &format!("query={REPLY}"),
+            "-f",
+            &format!("id={id}"),
+            "-f",
+            &format!("body={body}{SEPARATOR}{REPLY_MARKER}"),
+        ]),
+    };
 
     if said.ok {
         Ok(())
     } else {
-        Err(format!(
-            "GitHub did not confirm the reply, so check the PR before approving again: {}",
-            first_line(&said)
-        ))
+        Err(unconfirmed(&first_line(&said)))
     }
+}
+
+/// Turns auto-merge off on the workspace's own PRs, which would otherwise merge past the draft.
+fn disarm(host: &dyn Host, ws: &str) -> Result<(), String> {
+    let held = host.held(ws).map_err(|refusal| refusal.0)?;
+
+    held.iter()
+        .flat_map(|repo| repo.prs.iter().map(move |pr| (&repo.slug, pr.to_string())))
+        .try_for_each(|(slug, number)| {
+            let view = [
+                "pr",
+                "view",
+                &number,
+                "-R",
+                slug,
+                "--json",
+                "autoMergeRequest",
+                "--jq",
+                ".autoMergeRequest != null",
+            ];
+            let armed = host.gh(&view);
+            let said = if armed.ok && armed.stdout.trim() == "true" {
+                host.gh(&["pr", "merge", &number, "-R", slug, "--disable-auto"])
+            } else {
+                armed
+            };
+
+            said.ok.then_some(()).ok_or_else(|| {
+                format!(
+                    "could not turn off auto-merge on {slug}#{number}, so nothing was drafted: {}",
+                    first_line(&said)
+                )
+            })
+        })
+}
+
+/// The quote of a draft, holding merges under `comments.mode: proposal`.
+fn held_quote(
+    host: &dyn Host,
+    mode: CommentMode,
+    ws: &str,
+    id: &str,
+) -> Result<QuotedThread, String> {
+    let quoted = quote(host, ws, id)?;
+
+    if mode != CommentMode::Proposal {
+        return Ok(quoted);
+    }
+    disarm(host, ws)?;
+
+    Ok(QuotedThread {
+        holds: true,
+        ..quoted
+    })
 }
 
 #[expect(
@@ -122,8 +246,10 @@ fn post(
     reason = "comments need the user's approval"
 )]
 pub fn reply_quote(env: &Env, ws: &str, id: &str) -> Result<QuotedThread, String> {
-    if let Some(why) = crate::audited::comment_refusal(env, ob_proc::under_agent()) {
-        return Err(why.to_owned());
+    let mode = crate::audited::comment_mode(env, ob_proc::under_agent());
+
+    if mode == CommentMode::None {
+        return Err(ob_config::COMMENT_REFUSAL.to_owned());
     }
     let host = Real {
         env,
@@ -131,7 +257,7 @@ pub fn reply_quote(env: &Env, ws: &str, id: &str) -> Result<QuotedThread, String
         server: &NoServer,
     };
 
-    quote(&host, ws, id)
+    held_quote(&host, mode, ws, id)
 }
 
 #[must_use]
@@ -184,12 +310,32 @@ mod tests {
 
     struct World {
         claimed_pr: u64,
+        stuck: bool,
         sent: RefCell<Vec<String>>,
+    }
+
+    impl World {
+        fn pr(&self, verb: &str, args: &[&str]) -> GhOut {
+            let merge = verb == "merge";
+            self.sent.borrow_mut().extend(merge.then(|| args.join(" ")));
+
+            GhOut {
+                ok: !merge || !self.stuck,
+                code: None,
+                stdout: "true\n".to_owned(),
+                stderr: String::new(),
+            }
+        }
     }
 
     impl Host for World {
         fn gh(&self, args: &[&str]) -> GhOut {
-            let mutation = args.iter().any(|arg| arg.starts_with("query=mutation"));
+            if let ["pr", verb, ..] = args {
+                return self.pr(verb, args);
+            }
+            let mutation = args
+                .iter()
+                .any(|arg| arg.starts_with("query=mutation") || arg.starts_with("repos/"));
 
             if mutation {
                 self.sent
@@ -212,6 +358,12 @@ mod tests {
             }
         }
 
+        fn jira(&self, args: &[&str]) -> Result<(), String> {
+            self.sent.borrow_mut().push(args.join(" "));
+
+            Ok(())
+        }
+
         fn held(&self, _ws: &str) -> Result<Vec<Held>, Refusal> {
             Ok(vec![Held {
                 slug: "o/r".to_owned(),
@@ -232,6 +384,7 @@ mod tests {
     fn world(claimed_pr: u64) -> World {
         World {
             claimed_pr,
+            stuck: false,
             sent: RefCell::new(Vec::new()),
         }
     }
@@ -243,7 +396,48 @@ mod tests {
             Ok(QuotedThread {
                 place: "o/r#7 src/a.rs:4".to_owned(),
                 comments: vec![("ann".to_owned(), "why?".to_owned())],
+                holds: false,
             })
+        );
+    }
+
+    #[rstest]
+    #[case::an_issue_or_pr("o/r#9", &["body=done"])]
+    #[case::a_jira_key("ENG-12", &["issue comment add --no-input -- ENG-12 done"])]
+    #[case::no_target("o/r#x", &[])]
+    #[case::a_path_in_the_slug("o/..#1", &[])]
+    fn a_drafted_comment_is_posted_where_it_names(#[case] target: &str, #[case] want: &[&str]) {
+        let host = world(7);
+        let sent = post(&host, false, "ws1", (target, "done", &[]));
+
+        assert_eq!(
+            (sent.is_ok(), host.sent.into_inner()),
+            (
+                !want.is_empty(),
+                want.iter().map(|body| (*body).to_owned()).collect()
+            )
+        );
+    }
+
+    #[rstest]
+    #[case::proposal(CommentMode::Proposal, false, Some(true), &["pr merge 7 -R o/r --disable-auto"])]
+    #[case::all(CommentMode::All, false, Some(false), &[])]
+    #[case::stuck(CommentMode::Proposal, true, None, &["pr merge 7 -R o/r --disable-auto"])]
+    fn only_a_proposal_holds_and_disarms_the_workspaces_prs(
+        #[case] mode: CommentMode,
+        #[case] stuck: bool,
+        #[case] holds: Option<bool>,
+        #[case] want: &[&str],
+    ) {
+        let host = World { stuck, ..world(7) };
+        let quoted = held_quote(&host, mode, "ws1", "other/repo#3");
+
+        assert_eq!(
+            (
+                quoted.ok().map(|quoted| quoted.holds),
+                host.sent.into_inner()
+            ),
+            (holds, want.iter().map(|call| (*call).to_owned()).collect())
         );
     }
 

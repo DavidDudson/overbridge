@@ -26,6 +26,8 @@ use crate::shared_git;
 use crate::suggest::{suggest_check, unchecked_tool};
 use crate::tools::{GhNudge, Scope, Setting, Verdict, propose_hint, root_config};
 
+static PR_MERGE: LazyLock<Regex> =
+    LazyLock::new(|| re(r"\bgh\b[^|;&\n]*\s(?:pr|stack)\s+merge\b", ""));
 static PATH_TOKEN: LazyLock<Regex> = LazyLock::new(|| {
     re(
         r#"(?:^|[\s=:'"(<>])((?:~|\.\.)[^\s'";|&()<>]*|/[^\s'";|&()<>]*|[^\s'";|&()<>=:]+/[^\s'";|&()<>]*)"#,
@@ -274,13 +276,21 @@ fn post_refusal(cmd: &str, ctx: &crate::tools::Ctx) -> Option<&'static str> {
         return Some(REVIEW_BLOCK);
     }
 
-    (crate::gh_write::posts_comment(cmd) && !may_comment(ctx, crate::gh_write::named_repos(cmd)))
-        .then_some(ob_config::COMMENT_REFUSAL)
+    if is_match(&PR_MERGE, cmd)
+        && !cmd.contains("--disable-auto")
+        && ob_fs::has_workspace_draft(&ctx.root.join(".overbridge"), &ctx.ws)
+    {
+        return Some(ob_fs::DRAFT_HOLD);
+    }
+
+    crate::gh_write::posts_comment(cmd)
+        .then(|| comment_refusal(ctx, crate::gh_write::named_repos(cmd)))
+        .flatten()
 }
 
-/// Whether the workspace's repos and every repo named outright allow a comment.
-pub(crate) fn may_comment(ctx: &crate::tools::Ctx, named: Vec<String>) -> bool {
-    ob_config::agents_may_comment(&ctx.root, ctx.repos.iter().flatten().cloned().chain(named))
+/// Why the workspace's repos or a repo named outright refuse a posted comment, if one does.
+pub(crate) fn comment_refusal(ctx: &crate::tools::Ctx, named: Vec<String>) -> Option<&'static str> {
+    ob_config::comment_mode(&ctx.root, ctx.repos.iter().flatten().cloned().chain(named)).refusal()
 }
 
 /// Raw `gh` calls a native command answers, unless `gh-bulk.nudge` is off: refused on the next
