@@ -734,6 +734,21 @@ impl RequestsPane {
         }
     }
 
+    /// Whether `id` is a handed command that has run, so its card says how it ended.
+    #[must_use]
+    pub fn handed_ran(&self, id: &str) -> bool {
+        self.slot.model().is_some_and(|model| {
+            model.rows.iter().any(|row| {
+                row.id == id
+                    && row.status != RequestStatus::Pending
+                    && row
+                        .shown
+                        .as_ref()
+                        .is_some_and(|shown| shown.handed.is_some())
+            })
+        })
+    }
+
     /// The sign-in page the user asked to open, returned once.
     pub const fn take_link(&mut self) -> Option<String> {
         self.link.take()
