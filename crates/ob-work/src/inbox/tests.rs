@@ -1,7 +1,7 @@
 use std::cell::{Cell, RefCell};
 use std::time::SystemTime;
 
-use ob_fs::inbox::Notice;
+use ob_inbox::Notice;
 use pretty_assertions::assert_eq;
 use rstest::rstest;
 
@@ -40,7 +40,7 @@ impl Pace for Fake {
 }
 
 fn say(meta: &Path, text: &str) {
-    assert!(ob_fs::inbox::push(meta, "w1", Notice::Info, text, &SystemPace).is_some());
+    assert!(ob_inbox::store::push(meta, "w1", Notice::Info, text, &SystemPace).is_some());
 }
 
 fn newest(meta: &Path) -> String {

@@ -81,8 +81,8 @@ pub fn set_baseline(meta: &Path, status: &str) -> std::io::Result<()> {
     fs::write(dir(meta).join(BASELINE), status)
 }
 
-/// End the outage and tell each waiting agent through its inbox; the workspaces told. Only one caller wins.
-pub fn recover(meta: &Path, pace: &impl Pace) -> Vec<String> {
+/// End the outage and tell each waiting agent through its inbox as `sender`; the workspaces told. Only one caller wins.
+pub fn recover(meta: &Path, sender: &str, pace: &impl Pace) -> Vec<String> {
     let names = waiting(meta);
 
     if names.is_empty() {
@@ -105,7 +105,7 @@ pub fn recover(meta: &Path, pace: &impl Pace) -> Vec<String> {
         priority: inbox::priority_of(CATEGORY).unwrap_or(0),
         summary: "the Claude login works again: continue where your last turn failed",
         body: "",
-        sender: inbox::Sender::Watch,
+        sender,
     };
 
     for name in &names {
@@ -132,10 +132,10 @@ mod tests {
         report(meta, "a").unwrap();
 
         assert_eq!([claim_notice(meta), claim_notice(meta)], [true, false]);
-        assert_eq!(recover(meta, &SystemPace), ["a", "b"]);
+        assert_eq!(recover(meta, "watch", &SystemPace), ["a", "b"]);
         assert!(!expired(meta));
         assert!(inbox::has_unread(meta, "a") && inbox::has_unread(meta, "b"));
-        assert_eq!(recover(meta, &SystemPace), Vec::<String>::new());
+        assert_eq!(recover(meta, "watch", &SystemPace), Vec::<String>::new());
     }
 
     #[test]

@@ -860,7 +860,7 @@ fn propose_ui(args: &[std::ffi::OsString]) -> Handled {
     let meta = env.meta();
     let alive = ob_fs::liveness::pid_alive;
     let type_text = |text: &str| {
-        let notice = ob_fs::inbox::Notice::Proposal;
+        let notice = ob_inbox::Notice::Proposal;
 
         ob_inbox::push(&meta, &ws, notice, text, &ob_fs::SystemPace)
     };

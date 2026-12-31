@@ -572,7 +572,7 @@ fn report_background(meta: &Path, ws: &str, id: &str) {
         priority,
         summary: &format!("background agent finished: {description}"),
         body: "",
-        sender: ob_fs::inbox::Sender::Agent,
+        sender: ob_inbox::Sender::Agent.key(),
     };
 
     let _stored = ob_inbox::push_once(meta, ws, &once, &SystemPace);
@@ -903,7 +903,7 @@ fn login(call: &Hook<'_>) {
     };
 
     if works {
-        ob_fs::login::recover(meta, &SystemPace);
+        ob_fs::login::recover(meta, ob_inbox::Sender::Watch.key(), &SystemPace);
     }
 }
 
