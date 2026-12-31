@@ -25,6 +25,17 @@
             }
           ]
         },
+        "cost": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CostTotals"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Its workspace's totals."
+        },
         "key": {
           "type": "string"
         },
@@ -102,6 +113,17 @@
         "checks": {
           "$ref": "#/$defs/SummaryChecks"
         },
+        "cost": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CostTotals"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The totals of the tickets' workspaces."
+        },
         "needs": {
           "format": "uint32",
           "minimum": 0,
@@ -143,6 +165,66 @@
         "tokens",
         "needs"
       ],
+      "type": "object"
+    },
+    "CostTotals": {
+      "description": "CI and token cost with their total, and CI and agent time with theirs. The CI cost is a list-price estimate. An absent\npart was not recorded; a partial total left something out.",
+      "properties": {
+        "agentMs": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "ciMs": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "ciUnpriced": {
+          "default": false,
+          "description": "Some CI job ran on a runner with no price.",
+          "type": "boolean"
+        },
+        "ciUsd": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "costPartial": {
+          "default": false,
+          "type": "boolean"
+        },
+        "ms": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "timePartial": {
+          "default": false,
+          "type": "boolean"
+        },
+        "tokenUnpriced": {
+          "default": false,
+          "description": "Some turn used a model with no price.",
+          "type": "boolean"
+        },
+        "tokenUsd": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "usd": {
+          "type": [
+            "number",
+            "null"
+          ]
+        }
+      },
       "type": "object"
     },
     "SummaryChecks": {

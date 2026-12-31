@@ -17,6 +17,7 @@ use serde::Deserialize;
 use serde_json::Value;
 
 use ob_history::ci_prices::RunnerRates;
+use ob_history::cost_total::Pricing;
 use ob_history::deps::{Claim, Deps, Zone};
 use ob_history::ordered::Ordered;
 pub use ob_history::perf::Parts;
@@ -109,17 +110,11 @@ struct Settings {
 fn settings(root: &Path) -> Settings {
     let layers = ob_config::load_root_layers(&root.join(ob_config::ROOT_CONFIG_FILE)).ok();
     let json = layers.as_ref().map(ob_config::RootLayers::to_json);
-    let prices = json
-        .and_then(|job| job.get("prices"))
-        .filter(|text| text.as_object().is_some_and(|found| !found.is_empty()))
-        .and_then(|text| serde_json::from_value(text.clone()).ok());
+    let pricing = json.map_or_default(Pricing::of);
 
     Settings {
-        runner_rates: json
-            .and_then(|job| job.get("runnerRates").cloned())
-            .and_then(|rates| serde_json::from_value(rates).ok())
-            .unwrap_or_default(),
-        prices,
+        runner_rates: pricing.runner_rates,
+        prices: pricing.prices,
         work_types: json
             .and_then(|job| job.get("perf")?.get("workTypes").cloned())
             .and_then(|types| serde_json::from_value(types).ok())

@@ -18,7 +18,7 @@ pub mod capacity;
 pub mod ci_cost;
 pub mod ci_prices;
 mod context_view;
-mod cost_total;
+pub mod cost_total;
 pub mod deps;
 mod error;
 pub use error::{HistoryError, PlanError};
