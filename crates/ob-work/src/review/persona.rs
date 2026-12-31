@@ -297,8 +297,7 @@ pub(super) fn changed_files(patch: &str, names: &[&str]) -> Vec<ChangedFile> {
     files
 }
 
-/// Globs of test, mock, fixture and story files.
-/// Test files of no one language; each provider adds its own.
+/// Globs of test, mock, fixture and story files of no one language; each provider adds its own.
 const TEST_GLOBS: [&str; 9] = [
     "**/*_test.*",
     "**/test_*.py",
