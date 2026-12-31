@@ -258,6 +258,8 @@ struct Act<'run> {
     gh: &'run dyn Gh,
     values: Values,
     now_ms: i64,
+    /// The root whose findings hold a PR back; none before the next major release.
+    gate: Option<std::path::PathBuf>,
 }
 
 impl Act<'_> {
@@ -267,6 +269,40 @@ impl Act<'_> {
         words.extend(args.iter().map(|word| (*word).to_owned()));
         words.extend(["-R".to_owned(), target.repo.to_owned()]);
         self.gh.run(&words)
+    }
+
+    /// Why the head branch of `target` may not ship yet. One that cannot be read holds it back.
+    fn held(&self, target: &Target<'_>) -> Option<String> {
+        let root = self.gate.as_deref()?;
+        let number = target.number.to_string();
+        let reply = self.pr(target, &["view", &number, "--json", "headRefName"]);
+        let branch = serde_json::from_str::<Value>(&reply.stdout)
+            .ok()
+            .filter(|_| ok(&reply))
+            .and_then(|pr| pr.get("headRefName")?.as_str().map(str::to_owned));
+        let Some(branch) = branch else {
+            return Some(format!(
+                "could not read its head branch to check its findings: {}",
+                failure(&reply)
+            ));
+        };
+        // a finding names the repo as registered or as GitHub does
+        let registered: Vec<String> = ob_config::registry(root)
+            .into_iter()
+            .filter(|(_, slug)| slug.eq_ignore_ascii_case(target.repo))
+            .map(|(name, _)| name)
+            .collect();
+        let names: Vec<&str> = registered
+            .iter()
+            .map(String::as_str)
+            .chain(target.repo.rsplit('/').next())
+            .collect();
+        let meta = root.join(".overbridge");
+
+        ob_findings::refusal(
+            &branch,
+            &ob_findings::undecided_anywhere(&meta, &names, &branch, Some(target.number)),
+        )
     }
 
     fn settings_key(target: &Target<'_>) -> String {
@@ -402,6 +438,9 @@ impl Act<'_> {
 
     /// `gh pr merge` with the method the repo allows; the first error line, none on success.
     fn merge_call(&self, target: &Target<'_>, extra: &[&str]) -> Option<String> {
+        if let Some(why) = self.held(target) {
+            return Some(why);
+        }
         let flag = merge_flag(self.settings(target, SETTINGS_TTL_MS));
         let Some(flag) = flag else {
             return Some("could not tell which merge method the repo allows".to_owned());
@@ -442,6 +481,14 @@ impl Act<'_> {
 
         if !ob_config::auto_merge_slugs(root).contains(&candidate.repo.to_ascii_lowercase()) {
             return format!("PR #{number}: held: agent.auto-merge is off for this repo");
+        }
+        let target = Target {
+            repo: candidate.repo,
+            number,
+            head: None,
+        };
+        if let Some(why) = self.held(&target) {
+            return format!("PR #{number}: held: {why}");
         }
         match pr_arm::arm(self.gh, &GitCheckout, candidate, &self.values, self.now_ms) {
             Ok(()) => format!("PR #{number}: auto-merge on"),
@@ -604,6 +651,9 @@ impl Act<'_> {
 
     fn ready(&self, target: &Target<'_>) -> String {
         let number = target.number;
+        if let Some(why) = self.held(target) {
+            return format!("PR #{number}: {why}");
+        }
         let reply = self.pr(target, &["ready", &number.to_string()]);
 
         if ok(&reply) {
@@ -828,6 +878,7 @@ fn act(env: &Env, gh: &dyn Gh, args: &[&str], now_ms: u64) -> Result<String, Act
         gh,
         values: Values::new(&env.meta()),
         now_ms: i64::try_from(now_ms).unwrap_or(i64::MAX),
+        gate: ob_proc::next_major().then(|| env.root.clone()),
     };
 
     if matches!(*action, "merge" | "ready" | "auto" | "no-auto")
@@ -1135,6 +1186,52 @@ mod tests {
                 "/gh/invalidate?repo=o/r"
             ]
         );
+    }
+
+    #[rstest::rstest]
+    #[case::stable(false, "merged PR #7", 2)]
+    #[case::next(true, "PR #7: feat has 1 undecided finding(s):", 1)]
+    fn a_merge_is_held_by_a_finding_of_its_head_branch(
+        #[case] next_major: bool,
+        #[case] want: &str,
+        #[case] calls: usize,
+    ) {
+        let root = tempfile::tempdir().unwrap();
+        let findings = root.path().join(".overbridge/findings");
+        std::fs::create_dir_all(&findings).unwrap();
+        std::fs::write(
+            findings.join("gone.jsonl"),
+            r#"{"kind":"finding","id":"a1","at":1,"ws":"gone","repo":"r","branch":"feat","file":"a.rs","line":3}"#,
+        )
+        .unwrap();
+        let reply = |stdout: &str| Reply {
+            code: 0,
+            stdout: stdout.to_owned(),
+            stderr: String::new(),
+        };
+        let script = Script {
+            replies: if next_major {
+                vec![reply(r#"{"headRefName":"feat"}"#)]
+            } else {
+                vec![reply(r#"{"squashMergeAllowed":true}"#), reply("")]
+            },
+            calls: RefCell::new(Vec::new()),
+        };
+        let run = Act {
+            gh: &script,
+            values: Values::new(&root.path().join(".overbridge")),
+            now_ms: 1,
+            gate: next_major.then(|| root.path().to_path_buf()),
+        };
+
+        let said = run.merge(&Target {
+            repo: "o/r",
+            number: 7,
+            head: None,
+        });
+
+        assert_eq!(said.lines().next(), Some(want));
+        assert_eq!(script.calls.into_inner().len(), calls);
     }
 
     #[test]

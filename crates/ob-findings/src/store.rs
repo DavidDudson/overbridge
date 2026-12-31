@@ -84,6 +84,14 @@ impl Store {
 
     /// Files in name order: the folder listing order is undefined.
     pub(crate) fn read_all(&self) -> Vec<Object> {
+        self.workspaces()
+            .iter()
+            .flat_map(|stem| self.read(stem))
+            .collect()
+    }
+
+    /// Every workspace with a file, in name order.
+    pub(crate) fn workspaces(&self) -> Vec<String> {
         let Ok(entries) = std::fs::read_dir(&self.dir) else {
             return Vec::new();
         };
@@ -94,8 +102,7 @@ impl Store {
             .collect();
 
         stems.sort();
-
-        stems.iter().flat_map(|stem| self.read(stem)).collect()
+        stems
     }
 
     /// What a disposition or link may name.

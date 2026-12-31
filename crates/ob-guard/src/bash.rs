@@ -243,11 +243,10 @@ fn shell_reason(
         ));
     }
 
-    if let Some(reason) = path_reason(&view, scope, cwd) {
-        return block(reason);
-    }
-
-    if let Some(reason) = raw_gh_reason(&view, cmd, scope, cwd, advice) {
+    if let Some(reason) = path_reason(&view, scope, cwd)
+        .or_else(|| raw_gh_reason(&view, cmd, scope, cwd, advice))
+        .or_else(|| crate::stack_gate::refusal(cmd, scope, cwd))
+    {
         return block(reason);
     }
 
