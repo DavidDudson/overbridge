@@ -1,6 +1,6 @@
-//! The Nx monorepo tool: what it is and how a project shows it uses it.
+//! What the engine needs to know about an Nx workspace.
 
-use ob_provider::{Facts, Kind, Marker, Provider};
+use ob_provider::{EnvValue, EnvVar, Facts, Kind, Marker, Provider};
 
 pub const PROVIDER: Provider = Provider {
     id: "nx",
@@ -8,5 +8,22 @@ pub const PROVIDER: Provider = Provider {
     detect: &[Marker::File("nx.json"), Marker::Dependency("nx")],
     requires: &[],
     section: None,
-    facts: Facts::NONE,
+    facts: Facts {
+        heavy_programs: &["nx"],
+        check_env: &[
+            EnvVar {
+                name: "NX_DAEMON",
+                value: EnvValue::Fixed("false"),
+            },
+            EnvVar {
+                name: "NX_PARALLEL",
+                value: EnvValue::Threads,
+            },
+            EnvVar {
+                name: "NX_CACHE_DIRECTORY",
+                value: EnvValue::CacheDir("nx-cache"),
+            },
+        ],
+        ..Facts::NONE
+    },
 };

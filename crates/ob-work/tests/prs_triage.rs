@@ -63,6 +63,7 @@ fn did(source: &str, args: &[&str]) -> Res<String> {
         &env,
         &words,
         &Listed(env.meta()),
+        ob_provider::Registry::new(&[]),
         &mut Io {
             now_ms: 1_797_425_304_901,
             out: &mut out,

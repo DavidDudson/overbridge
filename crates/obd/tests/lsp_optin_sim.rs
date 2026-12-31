@@ -75,7 +75,7 @@ fn pool() -> (Host<Machine>, Arc<Counts>) {
     let counts = Arc::new(Counts::default());
     let section = LspSection {
         enabled: true,
-        ..LspSection::default()
+        ..LspSection::default().with_provider_servers(obd::providers::PROVIDERS)
     };
 
     (Host::new(Machine(Arc::clone(&counts)), section), counts)

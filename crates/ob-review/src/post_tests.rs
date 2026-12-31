@@ -322,7 +322,13 @@ fn under_an_agent_post_and_approve_are_left_to_typescript_which_refuses_them() {
         };
 
         assert_eq!(
-            run_as(&env, &[word], &mut io, &|| true),
+            run_as(
+                &env,
+                ob_provider::Registry::new(&[]),
+                &[word],
+                &mut io,
+                &|| true
+            ),
             Exit::Code(1),
             "{word}"
         );

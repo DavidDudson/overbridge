@@ -14,6 +14,8 @@ use ob_proc::usage::{self, GroupKind, ProcNode};
 use serde::{Deserialize, Serialize};
 
 use crate::pressure_state::{Paused, PressureState, Sleeper};
+use ob_provider::Registry;
+
 use crate::reclaim::{Machine, clip, is_heavy_proc, is_protected, kb, program_of};
 use crate::usage_record::MachineSample;
 
@@ -253,12 +255,12 @@ fn is_check_label(label: &str) -> bool {
 }
 
 /// Whether a heavy tool, a benchmark or a check runs below `node`.
-fn heavy_below(node: &ProcNode) -> bool {
+fn heavy_below(providers: Registry, node: &ProcNode) -> bool {
     node.children.iter().any(|item| {
-        is_heavy_proc(item)
+        is_heavy_proc(providers, item)
             || is_bench(&item.label)
             || is_check_label(&item.label)
-            || heavy_below(item)
+            || heavy_below(providers, item)
     })
 }
 
@@ -304,7 +306,7 @@ fn victims_below(
     wrapper: Option<&ProcNode>,
     ws: &str,
     machine: Machine,
-    min_share: f64,
+    (providers, min_share): (Registry, f64),
 ) -> Vec<Victim> {
     if is_browser_panel(&node.label) {
         return browser_victim(node, ws, machine).into_iter().collect();
@@ -314,17 +316,17 @@ fn victims_below(
         return node
             .children
             .iter()
-            .flat_map(|item| victims_below(item, Some(node), ws, machine, min_share))
+            .flat_map(|item| victims_below(item, Some(node), ws, machine, (providers, min_share)))
             .collect();
     }
 
     let bench = is_bench(&node.label);
-    let heavy = is_heavy_proc(node) || bench;
+    let heavy = is_heavy_proc(providers, node) || bench;
     // a shell, or anything with a build tool below it, is walked through: the tool below is the victim, not its parent
     let generic = !is_protected(node)
         && !is_generic(&node.label)
         && !SHELLS.contains(&program.as_str())
-        && !heavy_below(node);
+        && !heavy_below(providers, node);
 
     if heavy || generic {
         let members = unprotected(node);
@@ -366,7 +368,7 @@ fn victims_below(
     }
     node.children
         .iter()
-        .flat_map(|item| victims_below(item, wrapper, ws, machine, min_share))
+        .flat_map(|item| victims_below(item, wrapper, ws, machine, (providers, min_share)))
         .collect()
 }
 
@@ -375,17 +377,23 @@ fn victims_below(
 /// The topmost heavy tool or benchmark of each tree, plus any other tree big enough to matter. A
 /// check's wrapper (`overbridge check`) is walked through, and goes in `stop_pids`.
 #[must_use]
-pub fn victims_of(group: &usage::Group, machine: Machine, min_share: f64) -> Vec<Victim> {
+pub fn victims_of(
+    providers: Registry,
+    group: &usage::Group,
+    machine: Machine,
+    min_share: f64,
+) -> Vec<Victim> {
     group
         .roots
         .iter()
-        .flat_map(|reply| victims_below(reply, None, &group.name, machine, min_share))
+        .flat_map(|reply| victims_below(reply, None, &group.name, machine, (providers, min_share)))
         .collect()
 }
 
 /// What the planner needs to pick victims.
 #[derive(Clone, Copy)]
 pub struct Candidates<'a> {
+    pub providers: Registry,
     pub groups: &'a [usage::Group],
     pub machine: Machine,
     /// A workspace's place in line, its armada priority then its class (`ob_fs::armada_priority::sorted`): lower goes first. Unknown classes are the default's.
@@ -451,7 +459,7 @@ fn all_victims(item: &Candidates<'_>) -> Vec<Victim> {
     item.groups
         .iter()
         .filter(|guard| guard.kind == GroupKind::Workspace && !is_protected_ws(&guard.name, item))
-        .flat_map(|guard| victims_of(guard, item.machine, item.config.min_share))
+        .flat_map(|guard| victims_of(item.providers, guard, item.machine, item.config.min_share))
         .collect()
 }
 

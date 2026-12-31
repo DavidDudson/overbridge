@@ -6,6 +6,12 @@ use ob_machine::usage_record::MachineSample;
 use ob_proc::usage::{Group, GroupKind, ProcNode};
 use pretty_assertions::assert_eq;
 
+const PROVIDERS: ob_provider::Registry = ob_provider::Registry::new(&[
+    ob_provider_rust::PROVIDER,
+    ob_provider_nx::PROVIDER,
+    ob_provider_typescript::PROVIDER,
+]);
+
 const PANEL: &str = "chromium --app=http://localhost:3000/ --class=overbridge-browser-ws1 --user-data-dir=/meta/browser/r/ws1";
 
 fn node(pid: u32, label: &str, cpu_percent: f64, rss_kb: u64, children: Vec<ProcNode>) -> ProcNode {
@@ -59,6 +65,7 @@ fn first_action(groups: &[Group], state: &PressureState) -> Result<Vec<Action>, 
     };
     let rank = |_: &str| 0;
     let candidates = Candidates {
+        providers: PROVIDERS,
         groups,
         machine: Machine {
             cores: 4,
@@ -90,6 +97,7 @@ fn a_small_panel_is_a_browser_victim() {
         vec![node(11, "chromium --type=renderer", 1.0, 50_000, vec![])],
     );
     let victims = pressure::victims_of(
+        PROVIDERS,
         &group(vec![panel]),
         Machine {
             cores: 4,
@@ -162,6 +170,7 @@ fn a_command_that_only_quotes_the_flag_is_not_a_panel() {
         vec![],
     );
     let victims = pressure::victims_of(
+        PROVIDERS,
         &group(vec![quoting]),
         Machine {
             cores: 4,

@@ -398,6 +398,7 @@ mod tests {
         let (mut out, mut err) = (Vec::new(), Vec::new());
         let exit = run_as(
             &env,
+            ob_provider::Registry::new(&[]),
             args,
             &mut Io {
                 now_ms: 0,

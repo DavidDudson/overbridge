@@ -10,6 +10,7 @@ repository.workspace = true
 publish.workspace = true
 
 [dependencies]
+ob-provider = { path = "../ob-provider" }
 ob-env = { path = "../ob-env" }
 ob-config = { path = "../ob-config" }
 ob-devshell = { path = "../ob-devshell" }
@@ -27,6 +28,7 @@ serde_json.workspace = true
 thiserror.workspace = true
 
 [dev-dependencies]
+ob-provider-git-hooks = { path = "../ob-provider-git-hooks" }
 tempfile.workspace = true
 pretty_assertions.workspace = true
 rstest.workspace = true
