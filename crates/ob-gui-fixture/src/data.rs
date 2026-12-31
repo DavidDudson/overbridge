@@ -740,7 +740,7 @@ fn demo(views: &mut Views) {
 fn handed(views: &mut Views) {
     demo(views);
     let rows = vec![
-        handed_row("a1", "pending", "gh auth login --web", &json!({})),
+        handed_row("a1", "pending", "gcloud auth login", &json!({})),
         handed_row(
             "b2",
             "running",
