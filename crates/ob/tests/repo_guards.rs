@@ -335,7 +335,7 @@ const RAW_PRESSES: &[(&str, usize, &str)] = &[
     ),
     (
         "ob-gui/src/shell.rs",
-        2,
+        1,
         "a divider records only its double click",
     ),
     (
