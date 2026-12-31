@@ -8,7 +8,7 @@ use ob_gui_views::ArmadaPanels;
 use serde::{Deserialize, Serialize};
 
 use crate::browser_panel::PageSize;
-use crate::layout::{Right, Split};
+use crate::layout::Split;
 use crate::sides::{Content, Sides};
 
 /// The diff layout the user picked.
@@ -50,8 +50,6 @@ pub(crate) struct Saved {
     /// The content a one-pane window draws; an older file names it `docked`.
     #[serde(default, rename = "one-pane", alias = "docked")]
     pub(crate) single: Option<Content>,
-    #[serde(default, rename = "right-drawer")]
-    pub(crate) right: Right,
     /// None while the width of each diff picks it.
     #[serde(default, rename = "diff-layout")]
     pub(crate) diff: Option<DiffLayout>,
@@ -109,7 +107,6 @@ mod tests {
     use pretty_assertions::assert_eq;
 
     use super::*;
-    use crate::layout::RightPanel;
     use crate::sides::Side;
 
     #[test]
@@ -121,9 +118,6 @@ mod tests {
             sides: Sides::default()
                 .picked(Side::Left, Content::Shell)
                 .picked(Side::Right, Content::Tasks),
-            right: Right::default()
-                .dragged(400.0, 1000.0)
-                .showing(Some(RightPanel::Proposals)),
             single: Some(Content::Tasks),
             diff: Some(DiffLayout::Unified),
             view: DiffPrefs {
@@ -170,20 +164,21 @@ mod tests {
     }
 
     #[test]
-    fn a_drawer_naming_requests_keeps_its_width_and_shows_nothing() {
+    fn a_file_with_a_drawer_loads_the_rest() {
         let root = tempfile::tempdir().expect("a root");
         std::fs::create_dir_all(root.path().join(".overbridge")).expect("meta");
         std::fs::write(
             file(root.path()),
-            r#"{"right-drawer":{"size":400.0,"shows":"requests"},"one-pane":"ci"}"#,
+            r#"{"right-drawer":{"size":400.0,"shows":"proposals"},"one-pane":"ci"}"#,
         )
         .expect("writes");
 
-        let loaded = load(root.path());
-
         assert_eq!(
-            (loaded.right, loaded.single),
-            (Right::default().dragged(400.0, 1000.0), Some(Content::Ci))
+            load(root.path()),
+            Saved {
+                single: Some(Content::Ci),
+                ..Saved::default()
+            }
         );
     }
 
@@ -199,7 +194,6 @@ mod tests {
                 split: Split::dragged(500.0, 1000.0),
                 sides: Sides::default(),
                 single: None,
-                right: Right::default(),
                 diff: None,
                 view: DiffPrefs::default(),
                 page: PageSize::default(),

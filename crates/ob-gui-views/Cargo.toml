@@ -11,7 +11,6 @@ publish.workspace = true
 
 [dependencies]
 ob-action = { path = "../ob-action" }
-ob-diffview = { path = "../ob-diffview" }
 ob-gui-api = { path = "../ob-gui-api" }
 ob-prlist = { path = "../ob-prlist" }
 ob-proto = { path = "../ob-proto" }

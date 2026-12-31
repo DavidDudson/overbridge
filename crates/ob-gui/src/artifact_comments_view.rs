@@ -37,7 +37,7 @@ pub(in super::super) fn writing(shell: &Shell) -> bool {
 pub(in super::super) fn beside_agent(shell: &Shell) -> bool {
     shell.controller.screen() == Screen::Fleet
         && shell.cover == Cover::None
-        && (shell.overlay == Overlay::None && shell.open_tab().is_none() || shell.panel_idle())
+        && shell.overlay == Overlay::None
         && shell.full_diff().is_none()
         && !shell.top_focused
         && !shell.side_list_focused()
@@ -297,7 +297,6 @@ pub(in super::super) fn take_keys(
     shell.focus_top(false);
     shell.focus_turns(false);
     shell.diff_column.blur();
-    shell.drawers.idle = shell.overlay.is_panel();
     window.focus(&shell.focus, cx);
 }
 

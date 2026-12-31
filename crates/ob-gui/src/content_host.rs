@@ -1,4 +1,4 @@
-//! Picks the tasks, inbox, feedback and CI on a side, draws the tasks and CI, and keeps the views read.
+//! Picks the tasks, inbox, feedback, CI, requests and proposals on a side, draws the tasks and CI, and keeps the views read.
 
 use std::rc::Rc;
 
@@ -10,9 +10,9 @@ use ob_proto::gui::TaskStatus;
 
 use super::{
     Cover, Overlay, Shell, feedback_host, header_host, inbox_host, panel_host, popout_host,
-    requests_side, split_view,
+    proposals_side, requests_side, split_view,
 };
-use crate::chords::{is_toggle_inbox, is_toggle_requests, is_toggle_tasks};
+use crate::chords::{is_toggle_inbox, is_toggle_proposals, is_toggle_requests, is_toggle_tasks};
 use crate::ci_view::{self, OnFold, OnOpen};
 use crate::diff_column::{Placement, Width};
 use crate::sides::{Content, Side};
@@ -49,11 +49,12 @@ fn covered_by(shell: &mut Shell, content: Content) -> Option<&mut Option<Content
     match () {
         () if content == Content::Ci => Some(&mut shell.contents.ci_replaced),
         () if content == Content::Requests => Some(&mut shell.asks.replaced),
+        () if content == Content::Proposals => Some(&mut shell.changes.replaced),
         () => None,
     }
 }
 
-/// Notes what CI or the requests are about to cover, so closing them can put it back.
+/// Notes what CI, the requests or the proposals are about to cover, so closing them can put it back.
 pub(super) fn replacing(shell: &mut Shell, side: Side, content: Content) {
     let before = shell.diff_column.sides.of(side);
     if before != content
@@ -75,6 +76,12 @@ pub(super) fn toggle(shell: &mut Shell, content: Content, cx: &mut Context<'_, S
         Content::Requests => {
             if toggle_over(shell, Content::Requests, cx) {
                 requests_side::opened(shell, cx);
+                shell.contents.return_keys = true;
+            }
+        }
+        Content::Proposals => {
+            if toggle_over(shell, Content::Proposals, cx) {
+                proposals_side::opened(shell, cx);
                 shell.contents.return_keys = true;
             }
         }
@@ -186,6 +193,8 @@ pub(super) fn on_chord(
         toggle(shell, content, cx);
     } else if is_toggle_requests(event) {
         requests_side::press(shell, window, cx);
+    } else if is_toggle_proposals(event) {
+        proposals_side::press(shell, window, cx);
     } else {
         return false;
     }
@@ -271,6 +280,7 @@ pub(super) fn single(shell: &Shell, ws: &str, cx: &Context<'_, Shell>) -> Option
         Content::Feedback => feedback_host::area(shell, ws, cx),
         Content::Ci => ci(shell, cx),
         Content::Requests => requests_side::area(shell, cx),
+        Content::Proposals => proposals_side::area(shell, cx),
         Content::Tasks => tasks(shell, ws, cx),
         Content::Claude
         | Content::Diff

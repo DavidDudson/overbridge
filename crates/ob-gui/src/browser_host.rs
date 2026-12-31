@@ -275,7 +275,7 @@ fn note_hide(shell: &mut Shell, shown: Option<&str>) {
     }
 }
 
-/// The browser lost its side, or the other side was given the whole split; a panel over it is neither.
+/// The browser lost its side, or the other side was given the whole split.
 fn put_away(shell: &Shell, ws: &str) -> bool {
     let Some(sides) = split_view::split_sides(shell) else {
         return false;
@@ -286,7 +286,6 @@ fn put_away(shell: &Shell, ws: &str) -> bool {
 
     view_mode_host::on(shell, ws).is_none()
         && shell.placement(ws) != Placement::Full
-        && !shell.overlay.is_panel()
         && !split_view::drawn_sides(shell, ws).contains(&side)
 }
 

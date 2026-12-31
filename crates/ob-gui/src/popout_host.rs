@@ -44,6 +44,7 @@ impl Panel {
             | Content::KeyChanges
             | Content::Ci
             | Content::Requests
+            | Content::Proposals
             | Content::Feedback => None,
         }
     }

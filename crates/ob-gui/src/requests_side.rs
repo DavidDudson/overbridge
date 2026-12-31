@@ -11,7 +11,10 @@ use ob_gui_api::control_ids::{HEADER_PROPOSALS, HEADER_REQUESTS};
 use ob_gui_api::{Key, KeyOutcome, Modifiers};
 use ob_gui_views::RequestScope;
 
-use super::{Cover, Dialog, Overlay, Shell, content_host, header_host, request_presses};
+use super::{
+    Cover, Dialog, Overlay, Shell, content_host, header_host, header_row, proposals_side,
+    request_presses,
+};
 use crate::controls::button::Button;
 use crate::requests_view;
 use crate::sides::Content;
@@ -37,7 +40,8 @@ fn listed(shell: &Shell) -> BTreeSet<String> {
     cards.iter().map(|card| card.ws.clone()).collect()
 }
 
-fn scope(shell: &Shell) -> RequestScope {
+/// What the screen shown lists.
+pub(super) fn scope(shell: &Shell) -> RequestScope {
     if shell.overlay == Overlay::Tab(Tab::Orchestrator) {
         return RequestScope::Outside(listed(shell));
     }
@@ -144,6 +148,7 @@ pub(super) fn show(shell: &mut Shell, window: &mut Window, cx: &mut Context<'_, 
 fn show_on_root(shell: &mut Shell, show: bool, window: &mut Window, cx: &mut Context<'_, Shell>) {
     shell.asks.root = show;
     if show {
+        proposals_side::leave_root(shell);
         opened(shell, cx);
         window.focus(&shell.focus, cx);
     } else {
@@ -160,16 +165,21 @@ pub(super) fn wants_escape(shell: &Shell) -> bool {
     focused(shell) && shell.requests.wants_escape()
 }
 
-/// Whether the whole card can be seen, which an approval needs.
-pub(super) fn whole(shell: &Shell) -> bool {
-    shell.asks.drawn.get()
-        && shell.cover == Cover::None
+/// Nothing floats over the pane, which an approval needs.
+pub(super) fn uncovered(shell: &Shell) -> bool {
+    shell.cover == Cover::None
         && shell.dialog == Dialog::Closed
         && !shell.needed.open
         && !shell.milestones.open
         && shell.popover.open().is_none()
         && !header_host::menu_shown(shell)
-        && requests_view::card_in_view(&shell.asks.scroll)
+        && !header_row::menu_open(shell)
+        && shell.more.menu.sides.open.is_none()
+}
+
+/// Whether the whole card can be seen, which an approval needs.
+pub(super) fn whole(shell: &Shell) -> bool {
+    shell.asks.drawn.get() && uncovered(shell) && requests_view::card_in_view(&shell.asks.scroll)
 }
 
 /// True when the pane used it.
@@ -227,9 +237,9 @@ pub(super) fn area(shell: &Shell, cx: &Context<'_, Shell>) -> AnyElement {
 
 /// What waits and no listed workspace owns, counted on the orchestrator's header.
 pub(super) fn header_buttons(shell: &Shell, cx: &Context<'_, Shell>) -> Vec<AnyElement> {
-    let listed = listed(shell);
-    let proposals = shell.proposals.waiting_outside(&listed);
-    let requests = shell.requests.waiting(&RequestScope::Outside(listed));
+    let outside = RequestScope::Outside(listed(shell));
+    let proposals = shell.proposals.waiting(&outside);
+    let requests = shell.requests.waiting(&outside);
     let requests_button = (requests > 0 || on_root(shell)).then(|| {
         let held = cx.weak_entity();
         let button = Button::new(
@@ -249,7 +259,7 @@ pub(super) fn header_buttons(shell: &Shell, cx: &Context<'_, Shell>) -> Vec<AnyE
             .child(button)
             .into_any_element()
     });
-    let proposals_button = (proposals > 0).then(|| {
+    let proposals_button = (proposals > 0 || proposals_side::on_root(shell)).then(|| {
         let held = cx.weak_entity();
         let button = Button::new(
             "header-proposals",
@@ -259,9 +269,7 @@ pub(super) fn header_buttons(shell: &Shell, cx: &Context<'_, Shell>) -> Vec<AnyE
         .in_bar()
         .on_press(HEADER_PROPOSALS, move |_, window, cx| {
             let _gone = held.update(cx, |shell, cx| {
-                shell.toggle_overlay(Overlay::Proposals, window, cx);
-                let owned = self::listed(shell);
-                shell.proposals.select_outside(&owned);
+                proposals_side::press(shell, window, cx);
                 cx.notify();
             });
         });

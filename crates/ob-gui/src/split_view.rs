@@ -11,7 +11,7 @@ use ob_terminal_gpui::{PaneKind, session_id};
 
 use super::{
     Overlay, PAD, Shell, artifacts_host, browser_host, changes_host, content_host, feedback_host,
-    findings_glue, inbox_host, requests_side, view_mode_host,
+    findings_glue, inbox_host, proposals_side, requests_side, view_mode_host,
 };
 use crate::controls::button::Button;
 use crate::controls::icon_button::IconButton;
@@ -44,7 +44,7 @@ pub(super) fn editor_covers(shell: &Shell, ws: &str, side: Side) -> bool {
         && split_sides(shell).is_some_and(|sides| sides.editor_host() == Some(side))
 }
 
-/// The sides of a wide split that are on screen: a side panel or a hidden column leaves one.
+/// The sides of a wide split that are on screen: a hidden column leaves one.
 pub(super) fn drawn_sides(shell: &Shell, ws: &str) -> Vec<Side> {
     match split_sides(shell) {
         None => single_side(shell, ws).into_iter().collect(),
@@ -52,16 +52,13 @@ pub(super) fn drawn_sides(shell: &Shell, ws: &str) -> Vec<Side> {
             .map(|(side, _)| side)
             .into_iter()
             .collect(),
-        Some(sides) if shell.overlay.is_panel() => {
-            vec![sides.beside_panel()]
-        }
         Some(_) if shell.right_only(ws) => vec![Side::Right],
         Some(_) if shell.placement(ws) == Placement::Column => vec![Side::Left, Side::Right],
         Some(_) => vec![Side::Left],
     }
 }
 
-/// The side a one-pane window draws in its terminal's place. A drawer, the full diff and a diff the
+/// The side a one-pane window draws in its terminal's place. An overlay, the full diff and a diff the
 /// agent opened draw over it.
 pub(super) fn single_side(shell: &Shell, ws: &str) -> Option<Side> {
     let covered = shell.overlay != Overlay::None
@@ -176,6 +173,7 @@ fn side_session(shell: &Shell, ws: &str, side: Side) -> Option<String> {
         | Content::KeyChanges
         | Content::Ci
         | Content::Requests
+        | Content::Proposals
         | Content::Feedback => None,
     }
 }
@@ -236,6 +234,7 @@ pub(super) fn terminals_shown(shell: &Shell, ws: &str) -> Vec<PaneKind> {
             | Content::KeyChanges
             | Content::Ci
             | Content::Requests
+            | Content::Proposals
             | Content::Feedback => None,
         })
         .collect()
@@ -262,9 +261,6 @@ pub(super) fn focus_shell_side(
         return false;
     };
     shell.leave_orchestrator();
-    if shell.overlay.is_panel() {
-        shell.overlay = Overlay::None;
-    }
     if let Some(side) = shell.diff_column.sides.side_of(Content::Shell) {
         shell.diff_column.reveal(side);
     }
@@ -288,7 +284,7 @@ pub(super) fn diff_chord_on_sides(
     let Some(ws) = shell.controller.workspaces().focused().map(str::to_owned) else {
         return false;
     };
-    if shell.overlay.is_panel() || shell.placement(&ws) == Placement::Full {
+    if shell.placement(&ws) == Placement::Full {
         return false;
     }
     // the diff is hidden under a mode: the chord shows it
@@ -329,6 +325,10 @@ fn pick_content(
         Content::Requests => {
             requests_side::opened(shell, cx);
             requests_side::take_keys(shell, window, cx);
+        }
+        Content::Proposals => {
+            proposals_side::opened(shell, cx);
+            proposals_side::take_keys(shell, window, cx);
         }
         Content::Claude
         | Content::Diff
@@ -493,6 +493,7 @@ pub(super) fn side_pane(
         (None, Content::Tasks) => content_host::tasks(shell, ws, cx),
         (None, Content::Ci) => content_host::ci(shell, cx),
         (None, Content::Requests) => requests_side::area(shell, cx),
+        (None, Content::Proposals) => proposals_side::area(shell, cx),
         (None, Content::Feedback) => feedback_host::area(shell, ws, cx),
         (None, Content::KeyChanges) => changes_host::area(shell, ws, cx),
         (None, Content::Diff) => div().into_any_element(),
@@ -503,7 +504,8 @@ pub(super) fn side_pane(
     if !diff {
         let keyboard = content == Content::Browser && browser_host::has_keyboard(shell)
             || content == Content::Findings && findings_glue::focused(shell)
-            || content == Content::Requests && requests_side::focused(shell);
+            || content == Content::Requests && requests_side::focused(shell)
+            || content == Content::Proposals && proposals_side::focused(shell);
         return shell.framed_pane(ws, Some((side, keyboard)), body, cx);
     }
     let keyboard = shell

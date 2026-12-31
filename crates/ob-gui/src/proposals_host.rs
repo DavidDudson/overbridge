@@ -1,14 +1,14 @@
 //! No window types. A decision is a [`Job`] that the shell runs off the window's thread; its [`Done`] returns to
 //! [`ProposalsHost::finish`], which shows why obd refused it and takes in the proposals read afterwards.
 
-use std::collections::{BTreeSet, HashSet};
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use ob_gui_api::{Key, KeyOutcome, Pane as _};
-use ob_gui_diff_gpui::{DiffConfig, Painter};
 use ob_gui_views::{
-    ActionCall, EditTarget, FetchError, PaneButton, ProposalsPane, ViewKey, ViewLine,
+    ActionCall, DiffPlace, EditTarget, FetchError, PaneButton, ProposalShown, ProposalsPane,
+    RequestScope, ViewKey, ViewLine,
 };
 use serde_json::Value;
 
@@ -23,6 +23,8 @@ pub(crate) struct Job {
     actions: Arc<Mutex<Actions>>,
     daemon: Option<Daemon>,
     edit: Option<Edit>,
+    /// Reads the changes of the root config too.
+    rules: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -70,6 +72,7 @@ pub(crate) struct Done {
     /// The workspace, id and revision of each decision obd did not take.
     refused: Vec<Decision>,
     body: Result<String, FetchError>,
+    rules: Option<Result<String, FetchError>>,
 }
 
 impl Job {
@@ -81,10 +84,14 @@ impl Job {
         } else {
             (None, Vec::new())
         };
-        let body = self.daemon.as_ref().map_or_else(
-            || Err(FetchError::Unavailable("no server socket".to_owned())),
-            |daemon| ob_gui_views::Fetch::get(daemon, &ViewKey::Proposals.path()),
-        );
+        let read = |key: &ViewKey| {
+            self.daemon.as_ref().map_or_else(
+                || Err(FetchError::Unavailable("no server socket".to_owned())),
+                |daemon| ob_gui_views::Fetch::get(daemon, &key.path()),
+            )
+        };
+        let body = read(&ViewKey::Proposals);
+        let rules = self.rules.then(|| read(&ViewKey::Requests));
 
         let applied = note.is_none()
             || call
@@ -97,6 +104,7 @@ impl Job {
             note,
             refused,
             body,
+            rules,
         }
     }
 }
@@ -160,12 +168,10 @@ pub(crate) struct ProposalsHost {
 }
 
 impl ProposalsHost {
-    /// `under_agent`: an agent runs this process.
-    pub(crate) fn new(root: PathBuf, daemon: Option<Daemon>, under_agent: bool) -> Self {
+    /// `refused`: the pane takes no decision (`chords::requests_refused`).
+    pub(crate) fn new(root: PathBuf, daemon: Option<Daemon>, refused: bool) -> Self {
         Self {
-            pane: ProposalsPane::new(under_agent).with_highlight(Box::new(Painter::new(
-                DiffConfig::default().syntax_max_bytes,
-            ))),
+            pane: ProposalsPane::new(refused),
             actions: Arc::new(Mutex::new(Actions::new(root, daemon.clone()))),
             daemon,
             note: None,
@@ -174,8 +180,18 @@ impl ProposalsHost {
         }
     }
 
+    pub(crate) fn on_stub<T>(self, stub: Option<&T>) -> Self {
+        if stub.is_some()
+            && let Ok(mut actions) = self.actions.lock()
+        {
+            actions.use_stub();
+        }
+        self
+    }
+
     fn job(&self, calls: Vec<ActionCall>) -> Job {
         Job {
+            rules: calls.is_empty() || calls.iter().any(|call| decision_of(call).is_none()),
             calls,
             actions: Arc::clone(&self.actions),
             daemon: self.daemon.clone(),
@@ -236,46 +252,49 @@ impl ProposalsHost {
         self.pane.buttons()
     }
 
-    pub(crate) fn note_at(&mut self, shown: usize) {
+    pub(crate) fn note_at(&mut self, place: DiffPlace) {
         self.note = None;
-        self.pane.note_at(shown);
+        self.pane.note_at(place);
+    }
+
+    pub(crate) fn shown(&self) -> Option<ProposalShown<'_>> {
+        self.pane.shown()
+    }
+
+    pub(crate) fn place(&self) -> Option<DiffPlace> {
+        self.pane.place()
+    }
+
+    pub(crate) fn point(&mut self, place: Option<DiffPlace>) {
+        self.pane.point(place);
+    }
+
+    pub(crate) const fn set_in_view(&mut self, in_view: bool) {
+        self.pane.set_in_view(in_view);
+    }
+
+    pub(crate) fn mark_read(&mut self) {
+        self.pane.mark_read();
     }
 
     pub(crate) const fn writing(&self) -> bool {
         self.pane.writing()
     }
 
-    pub(crate) fn select_outside(&mut self, listed: &BTreeSet<String>) {
-        self.pane.select_outside(listed);
+    pub(crate) fn show(&mut self, scope: RequestScope) {
+        self.pane.show(scope);
     }
 
-    pub(crate) fn select_workspace(&mut self, ws: &str) {
-        self.pane.select_workspace(ws);
+    pub(crate) fn reland(&mut self) {
+        self.pane.reland();
     }
 
-    pub(crate) fn waiting_in(&self, ws: &str) -> usize {
-        self.pane.waiting_in(ws)
-    }
-
-    pub(crate) fn waiting_outside(&self, listed: &BTreeSet<String>) -> usize {
-        self.pane.waiting_outside(listed)
+    pub(crate) fn waiting(&self, scope: &RequestScope) -> usize {
+        self.pane.waiting(scope)
     }
 
     pub(crate) const fn wants_escape(&self) -> bool {
         self.pane.wants_escape()
-    }
-
-    pub(crate) const fn cursor(&self) -> usize {
-        self.pane.cursor()
-    }
-
-    /// The row of [`Self::body`] to scroll to.
-    pub(crate) fn anchor(&self) -> usize {
-        self.pane.anchor()
-    }
-
-    pub(crate) fn whole(&self) -> bool {
-        self.pane.whole()
     }
 
     /// Returns whether to redraw.
@@ -288,6 +307,16 @@ impl ProposalsHost {
         self.pane.refresh(&fetch)
     }
 
+    /// Takes the changes of the root config from a read of the requests. Returns whether to redraw.
+    pub(crate) fn apply_rules(&mut self, body: Result<String, FetchError>) -> bool {
+        let fetch = Prefetched {
+            path: ViewKey::Requests.path(),
+            body,
+        };
+
+        self.pane.refresh_rules(&fetch)
+    }
+
     pub(crate) fn finish(&mut self, done: Done) -> Option<Edit> {
         if done.decided {
             self.note = done.note;
@@ -295,16 +324,15 @@ impl ProposalsHost {
         // Before the read, so line notes that did not arrive are counted if the read drops them.
         self.pane.refused(&done.refused);
         self.apply(done.body);
+        if let Some(rules) = done.rules {
+            self.apply_rules(rules);
+        }
 
         done.edit
     }
 
     pub(crate) fn head(&self) -> Vec<ViewLine> {
         self.pane.head()
-    }
-
-    pub(crate) fn body(&self) -> Vec<ViewLine> {
-        self.pane.body()
     }
 
     pub(crate) fn foot(&self) -> Vec<ViewLine> {
@@ -318,7 +346,7 @@ impl ProposalsHost {
 
     #[cfg(test)]
     fn lines(&self) -> Vec<ViewLine> {
-        [self.head(), self.body(), self.foot()].concat()
+        [self.head(), self.foot()].concat()
     }
 }
 
@@ -358,6 +386,14 @@ mod tests {
             .last()
     }
 
+    fn read_all(host: &mut ProposalsHost) {
+        host.set_in_view(true);
+        for step in ["]", "["] {
+            host.mark_read();
+            press(host, &[(step, None)]);
+        }
+    }
+
     fn host_in(dir: &Path, post: &'static str) -> (ProposalsHost, Arc<Mutex<Vec<Value>>>) {
         let (daemon, posted) = fake_obd(dir, post, PROPOSALS);
         std::fs::create_dir_all(dir.join(".overbridge")).expect("meta");
@@ -365,6 +401,7 @@ mod tests {
         let mut host = ProposalsHost::new(dir.to_owned(), Some(daemon), false);
         let first = host.reader().run();
         host.finish(first);
+        read_all(&mut host);
 
         (host, posted)
     }
@@ -436,6 +473,7 @@ mod tests {
             "]}",
             r#",{"ws":"ws1","id":4,"rev":1,"file":"a.md","kind":"docs","why":"w","diff":"+a","status":"pending"}]}"#,
         )));
+        read_all(&mut host);
 
         let job = press(
             &mut host,
@@ -450,6 +488,7 @@ mod tests {
                 actions: Arc::clone(&host.actions),
                 daemon: None,
                 edit: None,
+                rules: false,
             }
             .run(),
         );
@@ -504,6 +543,7 @@ mod tests {
                 r#""diff":"@@ -1 +1 @@\n+b""#,
                 r#""dir":"/w/repo","diff":"--- a/README.md\n+++ b/README.md\n@@ -11,2 +11,3 @@\n a\n+b\n c""#,
             )));
+            read_all(&mut host);
 
             let job = press(
                 &mut host,

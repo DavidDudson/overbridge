@@ -1,6 +1,7 @@
 use gpui::{MouseButton, MouseUpEvent, TestAppContext, VisualTestContext};
 use ob_gui_api::Workspaces;
 use ob_gui_diff_gpui::Command;
+use ob_gui_views::ProposalSubject;
 use pretty_assertions::assert_eq;
 
 use super::popout_host::{self, Panel};
@@ -3230,14 +3231,13 @@ fn the_ticket_filter_takes_typing_until_escape_or_enter(cx: &mut TestAppContext)
 
 #[test]
 fn a_question_mark_is_text_only_while_a_field_has_the_keyboard() {
-    let cases: [(Overlay, &[Field], bool); 9] = [
+    let cases: [(Overlay, &[Field], bool); 8] = [
         (Overlay::None, &[], false),
         (Overlay::None, &[Field::Popup], true),
         (Overlay::Composer, &[], true),
         (Overlay::Review, &[], false),
         (Overlay::Review, &[Field::Note], true),
-        (Overlay::Proposals, &[], false),
-        (Overlay::Proposals, &[Field::Change], true),
+        (Overlay::None, &[Field::Change], true),
         (Overlay::None, &[Field::Note], false),
         (Overlay::None, &[Field::Denial], true),
     ];
@@ -3245,87 +3245,6 @@ fn a_question_mark_is_text_only_while_a_field_has_the_keyboard() {
     for (overlay, open, expect) in cases {
         assert_eq!(is_typing(overlay, open), expect, "{open:?}");
     }
-}
-
-#[gpui::test]
-fn the_right_drawer_is_dragged_reset_and_opened_again_from_the_saved_layout(
-    cx: &mut TestAppContext,
-) {
-    let root = tempfile::tempdir().expect("a root");
-    std::fs::create_dir_all(root.path().join(".overbridge")).expect("meta");
-    let (shell, cx) = bare_shell(cx);
-    cx.simulate_resize(gpui::size(px(1600.0), px(900.0)));
-    shell.update(cx, |shell, _| {
-        shell.root = root.path().to_path_buf();
-        shell.proposals = ProposalsHost::new(std::env::temp_dir(), None, false);
-        shell.controller = Controller::new(Workspaces::new(Vec::new()), Vec::new());
-        shell
-            .controller
-            .apply_sidebar(include_str!(
-                "../../../proto/fixtures/gui/gui-sidebar.full.json"
-            ))
-            .expect("reads the fixture");
-        shell.controller.open_workspace("ws1");
-    });
-    cx.simulate_keystrokes("alt-p");
-    cx.run_until_parked();
-    let right_edge = |cx: &mut VisualTestContext| {
-        cx.run_until_parked();
-        let handle = cx.debug_bounds("right-handle").expect("a handle").center();
-        (1600.0 - f32::from(handle.x)).round()
-    };
-
-    let before = right_edge(cx);
-    let from = cx.debug_bounds("right-handle").expect("a handle").center();
-    let to = gpui::point(px(1000.0), from.y);
-    let held = Some(MouseButton::Left);
-    cx.simulate_mouse_down(from, MouseButton::Left, gpui::Modifiers::default());
-    cx.simulate_mouse_move(to, held, gpui::Modifiers::default());
-    cx.simulate_mouse_move(to, held, gpui::Modifiers::default());
-    cx.simulate_mouse_up(to, MouseButton::Left, gpui::Modifiers::default());
-    let dragged = right_edge(cx);
-    let saved = layout_file::load(root.path());
-    cx.simulate_keystrokes("alt-p");
-    cx.run_until_parked();
-    let shut = layout_file::load(root.path()).right.shows;
-    cx.update(|window, cx| {
-        shell.update(cx, |shell, cx| {
-            shell.drawers.right = saved.right;
-            shell.reopen_right_drawer(window, cx);
-            cx.notify();
-        });
-    });
-    let reopened = right_edge(cx);
-    let left_on_list = shell.read_with(cx, |shell, _| shell.panel_left());
-    let handle = cx.debug_bounds("right-handle").expect("a handle").center();
-    for click_count in [2, 2] {
-        cx.simulate_event(gpui::MouseDownEvent {
-            position: handle,
-            button: MouseButton::Left,
-            click_count,
-            ..Default::default()
-        });
-        cx.simulate_event(MouseUpEvent {
-            position: handle,
-            button: MouseButton::Left,
-            click_count,
-            ..Default::default()
-        });
-    }
-    let reset = right_edge(cx);
-
-    assert!(left_on_list);
-    assert_eq!(
-        (before, dragged, saved.right.shows, shut, reopened, reset),
-        (
-            432.0,
-            600.0,
-            Some(RightPanel::Proposals),
-            None,
-            600.0,
-            432.0
-        )
-    );
 }
 
 #[gpui::test]
@@ -3590,8 +3509,6 @@ fn a_header_menu_over_the_requests_blocks_an_approval(cx: &mut TestAppContext) {
     });
     assert!(shell.read_with(cx, |shell, _| shell.requests.wants_escape()));
     cx.simulate_keystrokes("escape");
-
-    assert_proposal_clicks(&shell, cx);
 }
 
 const ONE_AGENT: &str = r#"{"workspaces":[{"ws":"work","agent":{"state":"idle"},"repos":[],"iceboxed":false,"blocked":false},{"ws":"side","agent":{"state":"idle"},"repos":[],"iceboxed":false,"blocked":false}]}"#;
@@ -3667,42 +3584,221 @@ fn the_orchestrator_counts_and_lists_what_no_workspace_owns(cx: &mut TestAppCont
     let (keys, alone) = shell.update(cx, |shell, _| listed_entries(shell));
 
     assert!(shell.read_with(cx, |shell, _| requests_side::on_root(shell)));
-    assert!(!alone, "the ws2 rule waits under the root's request");
+    assert!(alone);
     assert!(keys.len() > 2, "{keys:?}");
 }
 
-/// The proposals panel by mouse, in the window the requests test built.
-fn assert_proposal_clicks(shell: &Entity<Shell>, cx: &mut VisualTestContext) {
-    shell.update(cx, |shell, _| {
-        shell.cover = Cover::None;
-        shell.proposals = ProposalsHost::new(std::env::temp_dir(), None, false);
-    });
-    cx.simulate_keystrokes("alt-r alt-p");
-    shell.update(cx, |shell, cx| {
-        let rows = include_str!("../../../proto/fixtures/gui/gui-proposals.full.json");
-        shell.proposals.apply(Ok(rows.to_owned()));
-        cx.notify();
-    });
-    cx.simulate_resize(gpui::size(px(1600.0), px(1000.0)));
-    cx.run_until_parked();
-    let mut click = |selector: &'static str| {
-        let at = cx.debug_bounds(selector).expect(selector).center();
-        cx.simulate_click(at, gpui::Modifiers::default());
+const PROPOSALS: &str = include_str!("../../../proto/fixtures/gui/gui-proposals.full.json");
+
+/// The change is laid out over a few frames: its room, its columns, then its lines.
+fn redraw(shell: &Entity<Shell>, cx: &mut VisualTestContext) {
+    for _ in 0..4 {
+        shell.update(cx, |_, cx| cx.notify());
         cx.run_until_parked();
+    }
+}
+
+/// The proposals of `host` on a side of `ws1`, drawn whole.
+fn open_proposals(shell: &Entity<Shell>, cx: &mut VisualTestContext, host: ProposalsHost) {
+    shell.update(cx, |shell, _| shell.proposals = host);
+    cx.simulate_resize(gpui::size(px(1600.0), px(1000.0)));
+    cx.simulate_keystrokes("alt-p");
+    shell.update(cx, |shell, _| {
+        shell.proposals.apply(Ok(PROPOSALS.to_owned()));
+    });
+    redraw(shell, cx);
+}
+
+/// Presses `name` on the proposals pane. Whether it asks to confirm a decision.
+fn asks_after(shell: &Entity<Shell>, cx: &mut VisualTestContext, name: &str) -> bool {
+    let key = Key {
+        name: name.to_owned(),
+        modifiers: Modifiers::NONE,
+    };
+    cx.update(|window, cx| {
+        shell.update(cx, |shell, cx| {
+            proposals_side::key(shell, &key, Some(name), window, cx);
+            shell.proposals.wants_escape()
+        })
+    })
+}
+
+#[gpui::test]
+fn the_proposals_pane_takes_clicks_on_its_buttons_and_on_a_line(cx: &mut TestAppContext) {
+    let (shell, cx) = requests_shell(cx);
+    open_proposals(
+        &shell,
+        cx,
+        ProposalsHost::new(std::env::temp_dir(), None, false),
+    );
+    let state = |cx: &mut VisualTestContext| {
         shell.read_with(cx, |shell, _| {
             (shell.proposals.wants_escape(), shell.proposals.writing())
         })
     };
+    let click = |cx: &mut VisualTestContext, selector: &'static str| {
+        let at = cx.debug_bounds(selector).expect(selector).center();
+        cx.simulate_click(at, gpui::Modifiers::default());
+        cx.run_until_parked();
+        state(cx)
+    };
 
-    // Approve, cancel it, then note the added line under the three header lines of the diff.
+    let approve = click(cx, "proposal-button-0");
+    let cancel = click(cx, "proposal-button-1");
+    // The added line, under the heads of the file and the hunk and one unchanged line.
+    shell.update(cx, |shell, cx| {
+        proposals_side::picked(shell, Pick::Line(3), cx);
+    });
+    let noting = state(cx);
+
     assert_eq!(
-        [
-            click("proposal-button-0"),
-            click("proposal-button-1"),
-            click("proposal-line-4")
-        ],
+        [approve, cancel, noting],
         [(true, false), (false, false), (true, true)]
     );
+}
+
+#[gpui::test]
+fn the_proposals_pane_lists_the_shown_workspaces_and_the_orchestrator_the_rest(
+    cx: &mut TestAppContext,
+) {
+    let (shell, cx) = asked_shell(cx, "work", "work");
+    let rows = PROPOSALS
+        .replacen("\"ws1\"", "\"work\"", 1)
+        .replacen("\"ws1\"", "\"side\"", 1);
+    let rules = include_str!("../../../proto/fixtures/gui/gui-requests.full.json").to_owned();
+    shell.update(cx, |shell, cx| {
+        shell.proposals = ProposalsHost::new(std::env::temp_dir(), None, false);
+        shell.proposals.apply(Ok(rows));
+        shell.proposals.apply_rules(Ok(rules));
+        cx.notify();
+    });
+    cx.run_until_parked();
+    let press = |cx: &mut VisualTestContext| {
+        let button = cx.debug_bounds("header-proposals").expect("a count");
+        cx.simulate_click(button.center(), gpui::Modifiers::default());
+        cx.run_until_parked();
+    };
+    let listed = |cx: &mut VisualTestContext| {
+        shell.read_with(cx, |shell, _| {
+            shell.proposals.shown().map(|shown| shown.subject)
+        })
+    };
+
+    press(cx);
+    let own = listed(cx);
+    shell.update(cx, |shell, cx| {
+        shell.controller.open_workspace("side");
+        cx.notify();
+    });
+    cx.run_until_parked();
+    let other = listed(cx);
+    cx.update(|window, cx| {
+        shell.update(cx, |shell, cx| {
+            shell.toggle_tab(Tab::Orchestrator, window, cx);
+            cx.notify();
+        });
+    });
+    cx.run_until_parked();
+    press(cx);
+    let unowned = listed(cx);
+
+    assert!(shell.read_with(cx, |shell, _| proposals_side::on_root(shell)));
+    assert_eq!(
+        [own, other, unowned],
+        [
+            Some(ProposalSubject::File {
+                ws: "work".to_owned(),
+                id: 1,
+                rev: 1,
+            }),
+            Some(ProposalSubject::File {
+                ws: "side".to_owned(),
+                id: 2,
+                rev: 3,
+            }),
+            Some(ProposalSubject::Config {
+                id: "fedcba9876543210fedcba9876543210".to_owned(),
+                digest: "b4c1".to_owned(),
+            }),
+        ]
+    );
+}
+
+#[gpui::test]
+fn a_proposal_decision_names_the_revision_that_was_drawn(cx: &mut TestAppContext) {
+    let dir = PathBuf::from("/tmp").join(format!("obg-prop-side-{}", std::process::id()));
+    let (daemon, posted) =
+        crate::test_obd::fake_obd(&dir, r#"{"id":"act-1","status":"ok"}"#, PROPOSALS);
+    std::fs::create_dir_all(dir.join(".overbridge")).expect("meta");
+    let token = dir.join(".overbridge").join(ob_action::HUMAN_TOKEN_FILE);
+    std::fs::write(token, "s3cret\n").expect("token");
+    let (shell, cx) = requests_shell(cx);
+    open_proposals(
+        &shell,
+        cx,
+        ProposalsHost::new(dir.clone(), Some(daemon), false),
+    );
+
+    let revised = PROPOSALS
+        .replacen("\"rev\": 1", "\"rev\": 2", 1)
+        .replacen("+y", "+z", 1);
+    shell.update(cx, |shell, _| shell.proposals.apply(Ok(revised)));
+    let undrawn = asks_after(&shell, cx, "a");
+    shell.update(cx, |shell, _| {
+        shell.proposals.apply(Ok(PROPOSALS.to_owned()));
+    });
+    redraw(&shell, cx);
+    let drawn = asks_after(&shell, cx, "a");
+    asks_after(&shell, cx, "y");
+    cx.run_until_parked();
+
+    let sent: Vec<serde_json::Value> = posted
+        .lock()
+        .expect("lock")
+        .iter()
+        .map(|body| body["args"].clone())
+        .collect();
+    std::fs::remove_dir_all(&dir).unwrap_or_default();
+    assert_eq!([undrawn, drawn], [false, true]);
+    assert_eq!(
+        sent,
+        [serde_json::json!({"workspace": "ws1", "id": 1, "rev": 1, "verdict": "approve"})]
+    );
+}
+
+#[gpui::test]
+fn a_covered_or_unread_proposal_is_not_approved(cx: &mut TestAppContext) {
+    let covers: [(&str, fn(&mut Shell, bool)); 2] = [
+        ("a view over the window", |shell, on| {
+            shell.cover = if on { Cover::Gallery } else { Cover::None };
+        }),
+        ("the header's menu", |shell, on| {
+            shell.top.as_mut().expect("a header").details_open = on;
+        }),
+    ];
+    let (shell, cx) = requests_shell(cx);
+    open_proposals(
+        &shell,
+        cx,
+        ProposalsHost::new(std::env::temp_dir(), None, false),
+    );
+
+    for (name, cover) in covers {
+        shell.update(cx, |shell, _| cover(shell, true));
+        assert!(!asks_after(&shell, cx, "a"), "{name}");
+        shell.update(cx, |shell, _| cover(shell, false));
+    }
+    assert!(asks_after(&shell, cx, "a"));
+    asks_after(&shell, cx, "escape");
+
+    let long = "+y\\n".repeat(200);
+    let cut = PROPOSALS
+        .replacen("\"rev\": 1", "\"rev\": 2", 1)
+        .replacen("+1,2 @@", "+1,201 @@", 1)
+        .replacen("+y\\n", &long, 1);
+    shell.update(cx, |shell, _| shell.proposals.apply(Ok(cut)));
+    redraw(&shell, cx);
+    assert!(!asks_after(&shell, cx, "a"), "the end is below the pane");
 }
 
 #[gpui::test]

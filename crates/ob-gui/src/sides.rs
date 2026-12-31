@@ -2,8 +2,8 @@
 
 use ob_gui_api::control_ids::{
     ControlId, SPLIT_ARTIFACTS, SPLIT_BROWSER, SPLIT_CI, SPLIT_CLAUDE, SPLIT_DIFF, SPLIT_EDITOR,
-    SPLIT_FEEDBACK, SPLIT_FINDINGS, SPLIT_INBOX, SPLIT_KEY_CHANGES, SPLIT_REQUESTS, SPLIT_SHELL,
-    SPLIT_TASKS, SPLIT_TURNS,
+    SPLIT_FEEDBACK, SPLIT_FINDINGS, SPLIT_INBOX, SPLIT_KEY_CHANGES, SPLIT_PROPOSALS,
+    SPLIT_REQUESTS, SPLIT_SHELL, SPLIT_TASKS, SPLIT_TURNS,
 };
 use serde::{Deserialize, Serialize};
 
@@ -26,6 +26,7 @@ pub(crate) enum Content {
     KeyChanges,
     Ci,
     Requests,
+    Proposals,
 }
 
 impl Content {
@@ -45,10 +46,11 @@ impl Content {
             Self::KeyChanges => SPLIT_KEY_CHANGES,
             Self::Ci => SPLIT_CI,
             Self::Requests => SPLIT_REQUESTS,
+            Self::Proposals => SPLIT_PROPOSALS,
         }
     }
 
-    pub(crate) const ALL: [Self; 14] = [
+    pub(crate) const ALL: [Self; 15] = [
         Self::Claude,
         Self::Diff,
         Self::Browser,
@@ -63,6 +65,7 @@ impl Content {
         Self::KeyChanges,
         Self::Ci,
         Self::Requests,
+        Self::Proposals,
     ];
 
     /// What shows for the content where there is no room to name it, one of its own each.
@@ -82,6 +85,7 @@ impl Content {
             Self::KeyChanges => Lucide::Target,
             Self::Ci => Lucide::Workflow,
             Self::Requests => Lucide::ShieldQuestion,
+            Self::Proposals => Lucide::FileText,
         }
     }
 
@@ -101,6 +105,7 @@ impl Content {
             Self::KeyChanges => "Key changes",
             Self::Ci => "CI",
             Self::Requests => "Requests",
+            Self::Proposals => "Proposals",
         }
     }
 }
@@ -183,6 +188,7 @@ impl Sides {
                         | Content::Inbox
                         | Content::Feedback
                         | Content::Requests
+                        | Content::Proposals
                 )
             })
         };
@@ -198,7 +204,11 @@ impl Sides {
             Some(mine).filter(|mine| {
                 !matches!(
                     mine,
-                    Content::Ci | Content::Inbox | Content::Feedback | Content::Requests
+                    Content::Ci
+                        | Content::Inbox
+                        | Content::Feedback
+                        | Content::Requests
+                        | Content::Proposals
                 )
             })
         })
@@ -231,7 +241,7 @@ impl Sides {
             .unwrap_or(Content::Shell)
     }
 
-    /// The one side left beside a side panel: Claude's, else the one that is not the diff.
+    /// Claude's side, else the one that is not the diff.
     pub(crate) fn beside_panel(self) -> Side {
         let not_diff = if self.left == Content::Diff {
             Side::Right
@@ -438,6 +448,7 @@ mod tests {
             Content::Ci,
             Content::Inbox,
             Content::Requests,
+            Content::Proposals,
         ] {
             let back = Sides::default()
                 .with_tasks()

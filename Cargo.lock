@@ -5762,7 +5762,6 @@ name = "ob-gui-views"
 version = "0.1.0-dev"
 dependencies = [
  "ob-action",
- "ob-diffview",
  "ob-gui-api",
  "ob-prlist",
  "ob-proto",

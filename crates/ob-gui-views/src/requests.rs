@@ -5,10 +5,9 @@
 //! user never approves what they did not read. Nothing here runs: the decision is an [`ActionCall`] (`request-approve` or
 //! `request-deny`).
 
-use ob_action::Action;
-use ob_proto::gui::{RequestRow, RequestStatus, Requests, RuleRow};
+use ob_proto::gui::{RequestRow, RequestStatus, Requests};
 
-use crate::call::{ActionCall, proposal_call, request_approve_call, request_deny_call};
+use crate::call::{ActionCall, request_approve_call, request_deny_call};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Choice {
@@ -33,8 +32,6 @@ pub enum Refusal {
     NotWhole,
     PermissionOnce,
     TaintedOnce,
-    /// A rule change with nothing that can be written.
-    Blocked,
 }
 
 /// `overbridge` arguments the PRs pane asks the shell to run.
@@ -91,30 +88,7 @@ fn refused(row: &RequestRow, choice: Choice, whole: bool) -> Option<Refusal> {
     }
 }
 
-const fn refused_rule(row: &RuleRow, choice: Choice, whole: bool) -> Option<Refusal> {
-    match choice {
-        Choice::Approve { .. } if row.blocked.is_some() => Some(Refusal::Blocked),
-        Choice::Approve { .. } if !whole => Some(Refusal::NotWhole),
-        Choice::Approve { .. } | Choice::Deny => None,
-    }
-}
-
 impl Inbox {
-    /// Approving a rule change applies it, denying rejects it.
-    pub fn choose_rule(&mut self, row: &RuleRow, choice: Choice, whole: bool) -> Option<Refusal> {
-        self.step = Step::Idle;
-        if let Some(refusal) = refused_rule(row, choice, whole) {
-            return Some(refusal);
-        }
-        self.step = Step::Confirming {
-            id: row.id.clone(),
-            digest: row.digest.clone(),
-            choice,
-        };
-
-        None
-    }
-
     pub fn choose(&mut self, row: &RequestRow, choice: Choice, whole: bool) -> Option<Refusal> {
         self.step = Step::Idle;
         if !waits(row) {
@@ -162,21 +136,6 @@ impl Inbox {
             return Err(Refusal::NotAsked);
         };
         self.step = Step::Idle;
-        let rule = model
-            .rules
-            .iter()
-            .find(|rule| rule.id == id && rule.digest == digest);
-        if let Some(rule) = rule {
-            if let Some(refusal) = refused_rule(rule, choice, whole) {
-                return Err(refusal);
-            }
-            let action = match choice {
-                Choice::Approve { .. } => Action::ProposalApply,
-                Choice::Deny => Action::ProposalReject,
-            };
-
-            return Ok(proposal_call(action, &id, &digest));
-        }
         let row = model
             .rows
             .iter()

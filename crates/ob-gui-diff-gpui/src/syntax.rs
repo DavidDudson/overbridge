@@ -9,7 +9,7 @@ use std::sync::{Arc, OnceLock};
 
 use ob_diff::{FileDiff, Grammar, LineKind, MAX_WHOLE_BYTES};
 use ob_diffview::HunkId;
-use ob_gui_api::{Colour, Highlight, Token};
+use ob_gui_api::{Colour, Token};
 use tree_sitter_highlight::{HighlightConfiguration, HighlightEvent, Highlighter};
 
 /// Capture names the grammar queries are matched against, each with its colour slot.
@@ -429,44 +429,6 @@ fn side(
     found
 }
 
-/// [`Syntax`] as the port a toolkit-free pane takes, keeping its last answer.
-#[derive(Debug)]
-pub struct Painter(RefCell<Painted>);
-
-#[derive(Debug)]
-struct Painted {
-    syntax: Syntax,
-    last: HashMap<(String, String), Vec<Vec<Colour>>>,
-}
-
-/// Texts a [`Painter`] keeps before it starts over.
-const PAINTED: usize = 64;
-
-impl Painter {
-    #[must_use]
-    pub fn new(max_bytes: usize) -> Self {
-        Self(RefCell::new(Painted {
-            syntax: Syntax::new(max_bytes.min(MAX_WHOLE_BYTES)),
-            last: HashMap::new(),
-        }))
-    }
-}
-
-impl Highlight for Painter {
-    fn highlight(&self, path: &str, lines: &[&str]) -> Vec<Vec<Colour>> {
-        let Ok(mut painted) = self.0.try_borrow_mut() else {
-            return Vec::new();
-        };
-        let Painted { syntax, last } = &mut *painted;
-        if last.len() >= PAINTED {
-            last.clear();
-        }
-        last.entry((path.to_owned(), lines.join("\n")))
-            .or_insert_with(|| syntax.engine.lines(path, lines))
-            .clone()
-    }
-}
-
 /// Innermost colour of each run, in order, not overlapping.
 fn colours(
     highlighter: &mut Highlighter,
@@ -589,17 +551,7 @@ mod tests {
     #[test]
     fn every_grammar_colours_its_own_text() {
         use Token::{SyntaxComment as Comment, SyntaxKeyword as Keyword, SyntaxString as Text};
-        let painter = Painter::new(10_000);
-        let long = "let a = 1;\n".repeat(7_000);
-        let lines: Vec<&str> = long.lines().collect();
-        assert_eq!(
-            Painter::new(usize::MAX)
-                .highlight("a.rs", &lines)
-                .into_iter()
-                .flatten()
-                .count(),
-            0
-        );
+        let mut engine = Engine::new(10_000);
         let cases = [
             ("a.rs", "let a = 1;", Keyword),
             ("a.ts", "const a: string = 'x';", Keyword),
@@ -617,8 +569,8 @@ mod tests {
         let plain: Vec<(&str, &str)> = cases
             .iter()
             .filter(|(path, line, token)| {
-                !painter
-                    .highlight(path, &[line])
+                !engine
+                    .lines(path, &[line])
                     .iter()
                     .flatten()
                     .any(|colour| colour.token == *token)
