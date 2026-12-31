@@ -29,6 +29,12 @@ The search field above the workspace list, which `/` focuses, filters the list b
 
 `?` lists every key, with the current screen's first. `Ctrl-K` opens the command palette: the same actions, and a jump to a workspace. It matches the same way and lists the closest match first. An entry that can't run says why.
 
+## Finished workspaces
+
+The Finished screen opens with `F8` or the archive button at the foot of the sidebar. It lists removed workspaces under Today, This week and Earlier, each with its ticket, priority, repo, how it ended and its age. The find field, which `/` focuses, filters by ticket, title, repo, state, pull request title or follow-up and marks what matched. The arrows move through what is left and Esc clears it.
+
+{{<demo name="gui-finished-search" />}}
+
 ## Settings
 
 The Settings button in the title bar, or Ctrl-, opens Settings. Pick a page on the left, change values and save with Save or Ctrl-S; Discard drops unsaved changes, and a page or the whole screen can be reset to defaults. A value `config.yml` sets for all repos is read-only there and, with a workspace focused, opens the file at its line; a repo can still override it. The Check queue page sets how local checks are queued. The Repos page lists registered repos with their GitHub state and the shell set in `config.yml`, and adds one from a name and clone URL. A dropped repo is removed from `repos.toml` on Save, and one that a workspace uses asks you to confirm first. Its clone stays on disk, so adding the same name again needs the same URL. The Icebox, Cleanup, Stacking, Browser, Guard, Cached results, Sandbox, Language servers, Editor and shell, GitHub and skills, and Window pages each edit a few config keys, shown under each row. On the Guard page you list patterns to block; one added there is refused with "Blocked in Settings." With Settings for all repos, emptying a text value resets it. The Everything else page points to `config.yml` and the manual for settings that have no page. The Card states page gives each workspace state your own label and colour, which cards, badges and counts show after you save. "Find a setting" above the pages (`/`) lists the settings from every page whose name, key or description matches, with their controls; Escape ends the search.
