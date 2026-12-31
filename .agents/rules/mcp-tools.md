@@ -41,7 +41,7 @@ paths:
 - Keep `config.schema.json` and the README in step with the root-only `native-tools` block (`mode`, `allow`).
 
 - Keep `ob-proto` I/O-free: serde, schemars and rkyv only. New wire types go in it and in `schema::all()`; then run `OB_PROTO_BLESS=1 cargo test -p ob-proto --test proto` to regenerate `proto/schemas/*.schema.json`.
-- Derive the schema of an `ob-proto` type only behind the `schema` feature (`#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]`, and the same around `#[schemars(..)]` and manual impls): only the tests export schemas, and the derives slow every build.
+- Derive the schema of an `ob-proto` type only behind the `schema` feature (`#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]`, and the same around `#[schemars(..)]` and manual impls). Verify with `cargo check -p ob-proto` and no target flags, since tests turn the feature on.
 - Edit `proto/fixtures/**` by hand in the same PR as the behaviour change. Fixtures are frozen; inputs are synthetic.
 - Give every stored record struct an `extra` map for unnamed fields. Make its string-union enums `open_enum!` with an `Unrecognized` variant, so an older reader never drops a newer writer's value.
 - Never put a stored record or an `extra` map in an `ob_proto::gui` type. Give it a wire struct with the named fields, converted by a `From` that destructures the stored one.
