@@ -6,8 +6,18 @@ use ob_shellview::js::{group, is_match, is_ws, re};
 use ob_shellview::{Invocation, LONG_WAIT_SECONDS, ScriptWait, runner_in, script_wait};
 use regress::Regex;
 
+/// The question every refused wait puts to the user, so no session sits on a long one.
+macro_rules! ask_about_wait {
+    () => {
+        "Waiting over 60 s on a result the user wants is their call: ask with AskUserQuestion (header `Waiting`, question `<what> is still running. What now?`), options in this order: `Wake me when it finishes` (recommended: `overbridge wait <workspace> --until <condition>`, such as run-done:<repo>/<workflow>@<ref>, or pr-passes:<pr> plus pr-broken:<pr>, then end the turn, and overbridge starts it again with the result), `Check again in 5 minutes` (`--until after:5m`, then end the turn), `Carry on without it` (start the next task). A subagent cannot ask: it reports what it waits on and ends. In an unattended run, ask nothing: end the turn where the PR watch covers the wait, else take `Wake me when it finishes`"
+    };
+}
+
 /// Nothing waits on CI: an agent stops after the push and the watch takes every PR it owns.
-pub(crate) const CI_WAIT_REASON: &str = "do not wait on CI. Push, make sure the PR is open and everything is pushed, then stop. If CI fails on any PR of this workspace (every layer of a stack), a conflict appears or a review bot comments, overbridge's watch brings the workspace back. To read the checks once, use `overbridge pr checks` (the `pr_checks` tool)";
+pub(crate) const CI_WAIT_REASON: &str = concat!(
+    "do not wait on CI. Push, make sure the PR is open and everything is pushed, then stop. If CI fails on any PR of this workspace (every layer of a stack), a conflict appears or a review bot comments, overbridge's watch brings the workspace back. To read the checks once, use `overbridge pr checks` (the `pr_checks` tool). ",
+    ask_about_wait!()
+);
 
 /// `overbridge ci wait`, `gh pr checks --watch` and `gh run watch`.
 pub(crate) fn waits_on_ci(calls: &[Invocation]) -> bool {
@@ -154,9 +164,18 @@ pub(crate) fn title_refusal(calls: &[Invocation]) -> Option<String> {
 
 const CHECK_WAIT_REASON: &str = "do not wait on a check. `overbridge check` waits briefly for its turn, then keeps its place in the queue and delivers its result to this session when it ends. Run it in the foreground (no run_in_background). If it says it is queued, end your turn. Do not sleep, poll or read its output";
 const CHECK_LOOP_REASON: &str = "do not run `overbridge check` inside a for, while or until loop. Each check waits for its turn in a shared queue, so a loop holds a Bash call for the sum of the waits. A retry loop requeues a check that already gave up (exit 75). Queue each check as its own call. If it says it is queued, end your turn";
-const LONG_SLEEP_REASON: &str = "do not sleep 30s or more in a tool call. End your turn instead. overbridge delivers queued check results to this session. Its watch brings the session back when CI fails, a conflict appears or a review bot comments. For anything else use `overbridge wait <workspace> --until <condition>` (such as after:30m or pr-passes:<pr>)";
-pub(crate) const SLEEP_LOOP_REASON: &str = "do not wait in a sleep loop. End your turn and let an event wake you: `overbridge wait <workspace> --until <condition>` (such as pr-passes:<pr>, main-passes:<repo> or after:30m), or the notification of a subagent or background command. For a server or GUI to be ready, use the `Monitor` tool or a background command that exits when it is ready";
-const LONG_SCRIPT_SLEEP_REASON: &str = "do not sleep 30s or more in a REPL script. End your turn and let an event wake you: `overbridge wait <workspace> --until <condition>` (such as after:30m or pr-passes:<pr>), or the notification of a subagent or background command";
+const LONG_SLEEP_REASON: &str = concat!(
+    "do not sleep 30s or more in a tool call. End your turn instead. overbridge delivers queued check results to this session. Its watch brings the session back when CI fails, a conflict appears or a review bot comments. For anything else use `overbridge wait <workspace> --until <condition>` (such as after:30m or pr-passes:<pr>). ",
+    ask_about_wait!()
+);
+pub(crate) const SLEEP_LOOP_REASON: &str = concat!(
+    "do not wait in a sleep loop. End your turn and let an event wake you: `overbridge wait <workspace> --until <condition>` (such as pr-passes:<pr>, main-passes:<repo> or after:30m), or the notification of a subagent or background command. For a server or GUI to be ready, use the `Monitor` tool or a background command that exits when it is ready. ",
+    ask_about_wait!()
+);
+const LONG_SCRIPT_SLEEP_REASON: &str = concat!(
+    "do not sleep 30s or more in a REPL script. End your turn and let an event wake you: `overbridge wait <workspace> --until <condition>` (such as after:30m or pr-passes:<pr>), or the notification of a subagent or background command. ",
+    ask_about_wait!()
+);
 
 /// The `code` of a REPL call. Its `$` commands reach the Bash rules on their own.
 pub(crate) fn script_wait_refusal(code: &str) -> Option<&'static str> {
