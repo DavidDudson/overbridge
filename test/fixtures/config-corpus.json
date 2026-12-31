@@ -11552,6 +11552,14 @@
     }
   },
   {
+    "name": "agent-roles per repo",
+    "kind": "root",
+    "yaml": "repos:\n  web:\n    agent-roles:\n      orchestrator: { model: opus }\n      reviewer: { effort: huge }\n",
+    "expect": {
+      "err": "config.yml (repos.web):\n  agent-roles.orchestrator: the orchestrator serves every repo, so set it at the top level\n  agent-roles.reviewer.effort: expected one of low, medium, high, xhigh, max (got \"huge\")"
+    }
+  },
+  {
     "name": "agent-roles planning bad",
     "kind": "root",
     "yaml": "agent-roles:\n  implementer: { high-usage: {} }\n  planning: { high-usage: { at: 0, effort: huge } }\n",

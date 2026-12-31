@@ -139,7 +139,8 @@ pub use reviews::{
 };
 pub use settings_buttons::{ButtonItem, ButtonMoves, ButtonSide};
 pub use settings_pages::{
-    Control, OTHER_PAGE, Page, REPOS_PAGE, SETTINGS_GROUPS, SETTINGS_PAGES, Setting, SettingChoice,
+    AGENTS_PAGE, Control, OTHER_PAGE, Page, REPOS_PAGE, SETTINGS_GROUPS, SETTINGS_PAGES, Setting,
+    SettingChoice,
 };
 pub use settings_pane::{
     AddRepo, DocLine, HookCommand, Origin, RepoValue, ScopeChoice, SettingRow, SettingsPane,

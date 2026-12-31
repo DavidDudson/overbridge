@@ -703,6 +703,7 @@ impl SettingsPane {
                         Control::Number { at_most, .. } => at_most,
                         Control::Toggle
                         | Control::Segmented(_)
+                        | Control::Choice(_)
                         | Control::Radio(_)
                         | Control::Text
                         | Control::List
@@ -809,6 +810,7 @@ impl SettingsPane {
                         Control::Number { .. }
                         | Control::Toggle
                         | Control::Segmented(_)
+                        | Control::Choice(_)
                         | Control::Radio(_)
                         | Control::Text
                         | Control::List
