@@ -1,6 +1,7 @@
 //! `ob-work` against `tests/golden`: what `overbridge` prints over the fixture root there (frozen; edit by
 //! hand).
 
+use ob_provider_github_actions_run::CI;
 use std::error::Error;
 use std::path::{Path, PathBuf};
 
@@ -123,7 +124,7 @@ fn printed(world: &World, args: &[&str]) -> Res<String> {
 
                 begin(&world.env, &GitCli, &world.host, &rest, &mut io)
             }
-            _ => run(&world.env, &args, &mut io),
+            _ => run(&world.env, &args, CI.runs, &mut io),
         }
     };
 
@@ -239,6 +240,7 @@ fn init_and_repo_add_write_what_typescript_writes() -> Res<()> {
         let exit = run(
             &writer.env,
             &args,
+            CI.runs,
             &mut Io {
                 now_ms: 0,
                 out: &mut out,
@@ -372,6 +374,7 @@ fn gh_prints_what_typescript_prints() -> Res<()> {
             &ws.env,
             &words,
             &Replay(reply.clone()),
+            CI.runs,
             &mut Io {
                 now_ms: 0,
                 out: &mut out,
@@ -487,6 +490,7 @@ fn stack_verify_prints_what_typescript_prints() -> Res<()> {
         let exit = run(
             &ws_w.env,
             &words,
+            CI.runs,
             &mut Io {
                 now_ms: 0,
                 out: &mut out,
@@ -516,6 +520,7 @@ fn stack_verify_stops_a_stack_past_max_depth() -> Res<()> {
     let exit = run(
         &ws_w.env,
         &words,
+        CI.runs,
         &mut Io {
             now_ms: 0,
             out: &mut out,
@@ -835,6 +840,7 @@ fn silence(env: &Env, server: &dyn ob_work::Server, args: &[&str]) -> Res<(Exit,
         env,
         &words,
         &server,
+        CI.runs,
         &mut Io {
             now_ms: 1_797_425_304_901,
             out: &mut out,
@@ -861,6 +867,7 @@ fn local_review_clear_drops_only_the_mark_that_was_shown() -> Res<()> {
             &env,
             &words,
             &ob_work::NoServer,
+            CI.runs,
             &mut Io {
                 now_ms: 1_797_425_304_901,
                 out: &mut out,
@@ -954,6 +961,7 @@ fn silence_toggle_refuses_an_unlisted_url_while_the_work_list_is_unknown() -> Re
         &env,
         &["silence".to_owned(), "toggle".to_owned(), url.to_owned()],
         &ob_work::NoServer,
+        CI.runs,
         &mut Io {
             now_ms: 1_797_425_304_901,
             out: &mut out,

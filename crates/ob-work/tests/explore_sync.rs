@@ -3,6 +3,7 @@
 
 mod common;
 
+use ob_provider_github_actions_run::CI;
 use std::path::{Path, PathBuf};
 
 use common::{Res, World, git, world};
@@ -41,6 +42,7 @@ fn sync(world: &World, repo: &str) -> Res<(i32, String)> {
     let exit = run(
         &env,
         &words,
+        CI.runs,
         &mut Io {
             now_ms: 0,
             out: &mut out,

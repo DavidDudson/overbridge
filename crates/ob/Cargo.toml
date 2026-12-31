@@ -22,6 +22,7 @@ ob-provider-js-package-managers = { path = "../ob-provider-js-package-managers" 
 ob-provider-github = { path = "../ob-provider-github" }
 ob-provider-github-issues = { path = "../ob-provider-github-issues" }
 ob-provider-github-actions = { path = "../ob-provider-github-actions" }
+ob-provider-github-actions-run = { path = "../ob-provider-github-actions-run" }
 ob-provider-jira = { path = "../ob-provider-jira" }
 ob-provider-copilot = { path = "../ob-provider-copilot" }
 ob-provider-coderabbit = { path = "../ob-provider-coderabbit" }
@@ -64,6 +65,7 @@ ob-top-run = { path = "../ob-top-run" }
 ob-request-cmd = { path = "../ob-request-cmd" }
 ob-sandbox = { path = "../ob-sandbox" }
 ob-work = { path = "../ob-work" }
+ob-watch = { path = "../ob-watch" }
 obd-client = { path = "../obd-client" }
 obd-cmd = { path = "../obd-cmd" }
 rustix.workspace = true

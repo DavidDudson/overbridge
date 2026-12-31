@@ -7,7 +7,7 @@ use std::process::Command;
 use anyhow::{Context as _, Result};
 use ob::{
     CLIENTS, DAEMON, Front, GUARD, LIFE, MIGRATE, MODS, PORTED, PROPOSE, PROPOSE_UI, REQUEST,
-    Route, SERVER, WORK, front, is_mcp, migrates_first, route,
+    Route, SERVER, WORK, front, is_mcp, migrates_first, providers, route,
 };
 use ob_cli::{Env, GitCli, Outcome};
 use ob_job::calls::CallRoute;
@@ -786,7 +786,7 @@ fn propose(args: &[std::ffi::OsString]) -> Handled {
         open: &open,
     };
     let quote = |thread: &str| {
-        ob_work::reply_quote(&env, ws, thread).map(|quoted| ob_propose::Quote {
+        ob_work::reply_quote(&env, providers::CI.runs, ws, thread).map(|quoted| ob_propose::Quote {
             place: quoted.place,
             comments: quoted.comments,
             holds: quoted.holds,
@@ -871,7 +871,7 @@ fn propose_ui(args: &[std::ffi::OsString]) -> Handled {
     let send = |reply: &ob_propose::ReplyTarget| {
         ob_work::post_reply(
             &env,
-            &meta,
+            (&meta, providers::CI.runs),
             (&ws, epoch_ms()),
             ob_proc::under_agent(),
             (&reply.thread, &reply.body, &reply.seen),
@@ -1075,7 +1075,7 @@ fn work(args: &[std::ffi::OsString]) -> Option<i32> {
         let exit = ob_work::run_filing(
             &env,
             &words,
-            &server,
+            (&server, providers::CI.runs),
             &|filed| follow_up(filed),
             &mut ob_work::Io {
                 now_ms,

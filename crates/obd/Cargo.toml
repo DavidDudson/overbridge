@@ -26,6 +26,7 @@ ob-provider-js-package-managers = { path = "../ob-provider-js-package-managers" 
 ob-provider-github = { path = "../ob-provider-github" }
 ob-provider-github-issues = { path = "../ob-provider-github-issues" }
 ob-provider-github-actions = { path = "../ob-provider-github-actions" }
+ob-provider-github-actions-run = { path = "../ob-provider-github-actions-run" }
 ob-provider-jira = { path = "../ob-provider-jira" }
 ob-provider-copilot = { path = "../ob-provider-copilot" }
 ob-provider-coderabbit = { path = "../ob-provider-coderabbit" }

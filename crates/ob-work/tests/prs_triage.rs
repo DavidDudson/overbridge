@@ -1,5 +1,6 @@
 //! `prs triage` against frozen TypeScript output in `tests/golden/prs-triage` (stdout and `pr-triage.json` over its fixture roots; `record.sh`).
 
+use ob_provider_github_actions_run::CI;
 use std::error::Error;
 use std::path::{Path, PathBuf};
 
@@ -63,6 +64,7 @@ fn did(source: &str, args: &[&str]) -> Res<String> {
         &env,
         &words,
         &Listed(env.meta()),
+        CI.runs,
         &mut Io {
             now_ms: 1_797_425_304_901,
             out: &mut out,

@@ -1,4 +1,5 @@
 use ob_cli::Env;
+use ob_provider_github_actions_run::CI;
 use ob_work::{Exit, Io, run};
 use pretty_assertions::assert_eq;
 
@@ -14,6 +15,7 @@ fn ship_prepare_gets_past_its_usage_check() -> Result<(), Box<dyn std::error::Er
     let exit = run(
         &env,
         &["ship".to_owned(), "prepare".to_owned()],
+        CI.runs,
         &mut Io {
             now_ms: 0,
             out: &mut out,

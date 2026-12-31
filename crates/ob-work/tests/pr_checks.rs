@@ -3,6 +3,7 @@
 //! A workspace claims PR 7 on a real worktree, a fake server replays golden answers, and the golden rows are
 //! `tests/golden/pr-checks-*.txt`, also replayed in the unit tests.
 
+use ob_provider_github_actions_run::CI;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::{Mutex, PoisonError};
@@ -80,6 +81,7 @@ fn printed(env: &Env, server: &Canned, args: &[&str]) -> Res<(Exit, String, Stri
         env,
         &words,
         server,
+        CI.runs,
         &mut Io {
             now_ms: 0,
             out: &mut out,

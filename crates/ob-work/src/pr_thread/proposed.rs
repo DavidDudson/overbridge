@@ -1,3 +1,4 @@
+use ob_gh::CiRuns;
 use std::path::Path;
 
 use ob_cli::{Env, GitCli};
@@ -245,7 +246,7 @@ fn held_quote(
     clippy::missing_errors_doc,
     reason = "comments need the user's approval"
 )]
-pub fn reply_quote(env: &Env, ws: &str, id: &str) -> Result<QuotedThread, String> {
+pub fn reply_quote(env: &Env, runs: CiRuns, ws: &str, id: &str) -> Result<QuotedThread, String> {
     let mode = crate::audited::comment_mode(env, ob_proc::under_agent());
 
     if mode == CommentMode::None {
@@ -255,6 +256,7 @@ pub fn reply_quote(env: &Env, ws: &str, id: &str) -> Result<QuotedThread, String
         env,
         git: &GitCli,
         server: &NoServer,
+        runs,
     };
 
     held_quote(&host, mode, ws, id)
@@ -263,7 +265,7 @@ pub fn reply_quote(env: &Env, ws: &str, id: &str) -> Result<QuotedThread, String
 #[must_use]
 pub fn post_reply(
     env: &Env,
-    meta: &Path,
+    (meta, runs): (&Path, CiRuns),
     (ws, now_ms): (&str, u64),
     under_agent: bool,
     (id, body, seen): (&str, &str, &[(String, String)]),
@@ -272,6 +274,7 @@ pub fn post_reply(
         env,
         git: &GitCli,
         server: &NoServer,
+        runs,
     };
     let outcome = post(&host, under_agent, ws, (id, body, seen));
     let audit = Audit {

@@ -5074,6 +5074,7 @@ dependencies = [
  "ob-provider-git-hooks",
  "ob-provider-github",
  "ob-provider-github-actions",
+ "ob-provider-github-actions-run",
  "ob-provider-github-issues",
  "ob-provider-jira",
  "ob-provider-js-package-managers",
@@ -5089,6 +5090,7 @@ dependencies = [
  "ob-testkit",
  "ob-top-run",
  "ob-view",
+ "ob-watch",
  "ob-work",
  "ob-ws",
  "obd-client",
@@ -5572,9 +5574,9 @@ dependencies = [
  "ob-ids",
  "ob-meter",
  "ob-prlist",
+ "ob-provider-github-actions-run",
  "ob-shellview",
  "ob-spawn",
- "ob-termtext",
  "ob-time",
  "pretty_assertions",
  "regex",
@@ -6331,6 +6333,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "ob-provider-github-actions-run"
+version = "0.1.0-dev"
+dependencies = [
+ "ob-fs",
+ "ob-gh",
+ "ob-termtext",
+ "ob-watch",
+ "pretty_assertions",
+ "regex",
+ "rstest",
+ "serde",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "ob-provider-github-issues"
 version = "0.1.0-dev"
 dependencies = [
@@ -6822,6 +6840,7 @@ dependencies = [
  "ob-prlist",
  "ob-proc",
  "ob-proto",
+ "ob-provider-github-actions-run",
  "ob-section",
  "ob-shellview",
  "ob-spawn",
@@ -6995,6 +7014,7 @@ dependencies = [
  "ob-provider-git-hooks",
  "ob-provider-github",
  "ob-provider-github-actions",
+ "ob-provider-github-actions-run",
  "ob-provider-github-issues",
  "ob-provider-jira",
  "ob-provider-js-package-managers",

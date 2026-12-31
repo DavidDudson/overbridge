@@ -5,6 +5,7 @@
     reason = "test helpers outside a #[test] fn: a failure should abort the test with the error"
 )]
 
+use ob_provider_github_actions_run::CI;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::Mutex;
@@ -77,6 +78,7 @@ fn printed(env: &Env, server: &Canned, args: &[&str]) -> (Exit, String, String) 
         env,
         &words,
         server,
+        CI.runs,
         &mut Io {
             now_ms: 0,
             out: &mut out,

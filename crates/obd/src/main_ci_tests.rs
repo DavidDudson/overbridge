@@ -12,7 +12,7 @@ fn refresh(
     now: u64,
     state: &State,
     slugs: &BTreeMap<String, Option<String>>,
-    run: impl FnOnce(&str) -> String,
+    run: impl FnMut(&str) -> String,
 ) -> Option<bool> {
     refresh_with(
         meta,
@@ -122,7 +122,7 @@ fn a_check_is_stored_with_the_jobs_it_needs() {
         &state(),
         &slugs(),
         (
-            |_: &str| reply,
+            |_: &str| reply.clone(),
             |_: &str, _: &MainRead| vec![Vec::new(), vec!["changes".to_owned()]],
         ),
     );
