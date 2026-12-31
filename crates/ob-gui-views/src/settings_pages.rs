@@ -216,7 +216,7 @@ pub const SETTINGS_PAGES: [Page; 21] = [
         id: AGENTS_PAGE,
         group: 0,
         title: "Agents",
-        detail: "Model and effort per kind of agent. A change applies the next time that agent starts or is relaunched; running agents keep theirs. A workspace with several repos follows its first.",
+        detail: "Model and effort per kind of agent. A change applies the next time that agent starts or is relaunched; running agents keep theirs. A workspace with several repos starts with its first repo's; a review takes the reviewed repo's.",
         settings: AGENTS,
     },
     empty("comments", 0, "Comments"),
