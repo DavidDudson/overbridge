@@ -100,7 +100,7 @@ fn target(
     };
     let repo = repo_of(&env.root, &folder);
     let owner = match repo.as_deref() {
-        Some(name) => crate::repos::owner_of(env, layers, name)
+        Some(name) => crate::repos::owner_of(env, layers.to_json(), name)
             .ok_or_else(|| Refusal::of("cannot read repos.toml"))?,
         None => None,
     };
@@ -247,7 +247,7 @@ fn resolve(env: &Env, rest: &[&str]) -> Result<Outcome, Refusal> {
     if owner.is_none()
         && let Some(name) = repo
     {
-        owner = crate::repos::owner_of(env, &layers, name)
+        owner = crate::repos::owner_of(env, layers.to_json(), name)
             .ok_or_else(|| Refusal::of("cannot read repos.toml"))?;
     }
 

@@ -5,7 +5,7 @@
 [layer-names]
 0 = "leaves: matching primitives the pure parsers build on, and ob-fs, the shared on-disk protocol"
 1 = "values: ids, units, wire types and pure parsers"
-2 = "runners: the one bounded, metered spawn of an external program that ports share"
+2 = "shared by ports: the bounded, metered spawn of an external program, the process context and the root config"
 3 = "ports: adapters to files, processes, git, GitHub, config and history"
 4 = "policy: decisions and views built on ports"
 5 = "commands: the logic of one CLI command"
@@ -33,9 +33,10 @@ ob-daemon-http = 3
 ob-daemon-proto = 3
 ob-channel = 1
 ob-comments = 3
-ob-config = 3
+ob-config = 2
 ob-diff = 1
 ob-diffview = 3
+ob-env = 2
 ob-gui-diff = 4
 ob-gui-diff-gpui = 5
 ob-gui-screensaver-gpui = 5 # paints ob-gui-screensaver (4)

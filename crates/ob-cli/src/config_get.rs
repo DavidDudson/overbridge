@@ -36,7 +36,7 @@ pub fn resolve(env: &Env, git: &dyn Git, path: Option<&str>) -> Option<Value> {
 
     // an owner layer applies by the repo's registered remote, which lives in repos.toml
     let owner = match repo.as_deref() {
-        Some(name) => crate::repos::owner_of(env, &layers, name)?,
+        Some(name) => crate::repos::owner_of(env, layers.to_json(), name)?,
         None => None,
     };
 

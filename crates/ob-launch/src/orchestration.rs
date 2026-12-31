@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 
 use crate::chosen::{Chosen, chosen_orchestrator};
 use crate::invocation::hyperlink_default;
-use ob_cli::load_root_layers;
+use ob_config::load_root_layers;
 use ob_proc::tree::ORCHESTRATION_ENV;
 use ob_proto::state::AgentLaunch;
 use ob_ws::ORCHESTRATOR_LAUNCH_PROMPT;
