@@ -110,12 +110,12 @@ mod tests {
 
     use pretty_assertions::assert_eq;
 
-    use super::{Effect, LinkHost};
+    use super::{Effect, FocusChannel, LinkHost};
     use crate::worker::Signal;
 
     #[test]
     fn a_stream_asks_the_shell_only_for_what_changed() {
-        let mut link = LinkHost::new(None, None, Default::default());
+        let mut link = LinkHost::new(None, None, FocusChannel::default());
         let at = Instant::now();
 
         let effects = [
