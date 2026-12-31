@@ -152,7 +152,10 @@ fn disposed(table: &Table, args: &Value) -> Changes {
     let Some(item) = undecided else {
         return Vec::new();
     };
-    let was_open = item.get("state").and_then(Value::as_str) == Some("open");
+    let was_open = matches!(
+        item.get("state").and_then(Value::as_str),
+        Some("open" | "needs-human")
+    );
     item.insert("state".to_owned(), json!(state));
     item.insert("by".to_owned(), json!("user"));
     let note = match reason {
@@ -678,7 +681,18 @@ mod tests {
             )
         });
 
-        assert_eq!(pressed, [vec!["/view/feedback/ws1".to_owned()], Vec::new()]);
+        assert_eq!(
+            pressed,
+            [
+                vec!["/view/feedback/ws1".to_owned(), "/view/sidebar".to_owned()],
+                Vec::new()
+            ]
+        );
+        let sidebar = view(&table, "/view/sidebar").unwrap_or_default();
+        assert_eq!(
+            sidebar.pointer("/workspaces/0/feedback"),
+            Some(&json!({"open": 2, "settled": 3}))
+        );
     }
 
     #[test]
