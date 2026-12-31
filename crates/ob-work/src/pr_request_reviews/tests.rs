@@ -110,7 +110,12 @@ fn rabbit(fake: &Fake, repo: Repo) -> Result<(bool, String), String> {
         .map_err(|fault| format!("{fault}"))?;
     let done = report(fake, &target(), repo, now)?;
 
-    Ok((done.coderabbit.requested, done.coderabbit.why))
+    done.verdicts
+        .0
+        .into_iter()
+        .find(|(id, _)| *id == "coderabbit")
+        .map(|(_, verdict)| (verdict.requested, verdict.why))
+        .ok_or_else(|| "no coderabbit verdict".to_owned())
 }
 
 #[rstest]

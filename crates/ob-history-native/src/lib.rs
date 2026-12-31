@@ -874,6 +874,62 @@ mod tests {
         );
     }
 
+    #[rstest::rstest]
+    #[case::whole(false)]
+    #[case::cut(true)]
+    fn by_cost_marks_a_total_whose_history_was_cut(#[case] cut: bool) {
+        let dir = tempfile::tempdir().unwrap();
+        let meta = dir.path().join(".overbridge");
+        let history = meta.join("history");
+        std::fs::create_dir_all(&history).unwrap();
+        let file = history.join("w1.jsonl");
+        std::fs::write(
+            &file,
+            "{\"kind\":\"claude\",\"event\":\"UserPromptSubmit\",\"at\":100}\n\
+             {\"kind\":\"claude\",\"event\":\"UserPromptSubmit\",\"at\":200}\n\
+             {\"kind\":\"claude\",\"event\":\"Stop\",\"at\":300}\n",
+        )
+        .unwrap();
+        if cut {
+            ob_fs::cut_to_newest_half(&file).unwrap();
+        }
+        let job = ob_job::ci::Job {
+            repo: "app".to_owned(),
+            slug: "o/app".to_owned(),
+            ws: "w1".to_owned(),
+            pr: None,
+            branch: "1-x".to_owned(),
+            run: 1,
+            job: 1,
+            workflow: "CI".to_owned(),
+            name: "test".to_owned(),
+            labels: vec!["ubuntu-latest".to_owned()],
+            attempt: 1,
+            started_ms: Some(100),
+            ended_ms: Some(200),
+            result: "success".to_owned(),
+            private: None,
+        };
+        ob_job::ci::append(&meta, vec![job], ob_job::ci::CI_JOBS_MAX_BYTES).unwrap();
+        let probe = Probe {
+            offset: &|| Some(0.0),
+            slug: &|_| None,
+            tops: &|_| None,
+        };
+
+        let served = serve_ran(
+            &words("history --by cost --json"),
+            &meta,
+            &store::Files(&meta),
+            1_000.0,
+            &probe,
+        );
+        let got: Value = serde_json::from_str(&served.out).unwrap();
+
+        // no tokens were recorded, so the cost is partial either way: only the time side tells a cut from a gap
+        assert_eq!(got["total"]["time"]["partial"], cut);
+    }
+
     #[test]
     fn an_empty_history_says_so_on_stderr_and_exits_0() {
         let dir = tempfile::tempdir().unwrap();
