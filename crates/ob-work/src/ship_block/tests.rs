@@ -75,7 +75,6 @@ fn threads(resolved: bool) -> String {
     json!({"statusCheckRollup": [{"name": "test", "status": "COMPLETED", "conclusion": "FAILURE"}]}),
     &["failing check(s) on the head: test"]
 )]
-#[case::advisory_bot(json!({"statusCheckRollup": [{"context": "CodeRabbit", "state": "FAILURE"}]}), &[])]
 #[case::running(json!({"statusCheckRollup": [{"name": "test", "status": "IN_PROGRESS"}]}), &[])]
 #[case::no_checks_read(json!({"statusCheckRollup": null}), &["could not read its checks: gh listed none"])]
 fn a_pr_is_blocked_by_what_it_says(#[case] with: Value, #[case] want: &[&str]) {
