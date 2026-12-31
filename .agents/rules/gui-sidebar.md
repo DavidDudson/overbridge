@@ -53,5 +53,6 @@ paths:
 - Mark an armada's focus item with `Token::FocusItem` and, so colour is never the only marker, the target icon and the word "focus", in the sidebar, the graph and the item table. A card still attaching or being removed keeps its muted title.
 - The foot of the sidebar, the rail included, holds the way to the Finished screen beside the collapse toggle.
 - Finished draws its own list and find field (`finished_view.rs`, `finished_host.rs`): `FinishedPane` filters, groups by calendar day and keeps the selection on a listed row.
+- A section of the Finished page is a `FinishedSection` variant (`finished_sections.rs`) with its title, default, digest and whether it has anything to show.
 - A search of the workspace list (`Workspaces::search`) changes only what is listed: every section draws open without changing its fold, and tabs, counts, numbers and the rail ignore it. A new searchable field is an entry in `Card::searched`.
 - Give a search field that marks its matches the matcher `ob_gui_api::Query` (the one nucleo wrapper: never call `nucleo-matcher` elsewhere or write another) and mark what it found with `match_text::marked`. Rank with `Query::score` only where the list has no order of its own. A match in text a card does not draw gets its own line.

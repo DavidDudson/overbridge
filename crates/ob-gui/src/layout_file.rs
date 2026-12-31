@@ -1,9 +1,10 @@
 //! The window layout, kept across restarts in `<root>/.overbridge/gui-layout.json`.
 
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
-use ob_gui_diff_gpui::DiffPrefs;
 use ob_gui_diff_gpui::Mode;
+use ob_gui_diff_gpui::{DiffPrefs, Signatures};
 use ob_gui_views::ArmadaPanels;
 use serde::{Deserialize, Serialize};
 
@@ -41,7 +42,7 @@ impl From<Mode> for DiffLayout {
 }
 
 /// What the window keeps. An older file lacks keys, which take defaults.
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Default)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub(crate) struct Saved {
     #[serde(flatten)]
     pub(crate) split: Split,
@@ -62,6 +63,9 @@ pub(crate) struct Saved {
     /// The Armada screen's diagram and list.
     #[serde(default, rename = "armada-panels")]
     pub(crate) armada: ArmadaPanels,
+    /// The workspaces shown in the SDK view rather than the terminal.
+    #[serde(default, rename = "sdk-view")]
+    pub(crate) sdk: BTreeSet<String>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -78,6 +82,16 @@ struct SavedPrefs {
     follow: bool,
     #[serde(default)]
     item_names: bool,
+    #[serde(default, with = "SavedSignatures")]
+    signatures: Signatures,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(remote = "Signatures", rename_all = "kebab-case")]
+enum SavedSignatures {
+    On,
+    Changed,
+    Off,
 }
 
 fn file(root: &Path) -> PathBuf {
@@ -94,8 +108,8 @@ pub(crate) fn load(root: &Path) -> Saved {
         .unwrap_or_default()
 }
 
-pub(crate) fn save(root: &Path, saved: Saved) {
-    if let Err(error) = ob_fs::write_json(&file(root), &saved) {
+pub(crate) fn save(root: &Path, saved: &Saved) {
+    if let Err(error) = ob_fs::write_json(&file(root), saved) {
         log::warn!("layout not saved: {error}");
     }
 }
@@ -126,6 +140,7 @@ mod tests {
                 threads_hidden: true,
                 follow: true,
                 item_names: true,
+                signatures: Signatures::Off,
             },
             page: PageSize {
                 preset: Preset::Custom,
@@ -134,10 +149,11 @@ mod tests {
             armada: ArmadaPanels::default()
                 .resized(0.3)
                 .toggled_maximise(ArmadaPanel::List),
+            sdk: BTreeSet::from(["w1".to_owned()]),
         };
 
         let missing = load(root.path());
-        save(root.path(), layout);
+        save(root.path(), &layout);
         let saved = load(root.path());
         std::fs::write(file(root.path()), "{").expect("writes");
         let bad = load(root.path());
@@ -198,6 +214,7 @@ mod tests {
                 view: DiffPrefs::default(),
                 page: PageSize::default(),
                 armada: ArmadaPanels::default(),
+                sdk: BTreeSet::new(),
             }
         );
     }

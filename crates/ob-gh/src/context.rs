@@ -7,7 +7,7 @@ use ob_prlist::is_rabbit_check;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::checks::{CheckBucket, CheckRow, Context, newest_per_name, row_of, run_ids};
+use crate::checks::{CheckBucket, CheckRow, Context, RunIds, newest_per_name, row_of};
 use crate::query::{Parsed, finish, nodes_of, obj_of, str_of};
 
 /// Bundle layout version; a stored bundle of another version reads as none.
@@ -477,13 +477,13 @@ pub enum LogTarget {
     Run(String),
 }
 
-/// The run or job of a check, when its link is an Actions page.
-#[must_use]
-pub(crate) fn log_target_of(link: &str) -> Option<LogTarget> {
-    run_ids(link).map(|ids| match ids.job {
-        Some(job) => LogTarget::Job(job),
-        None => LogTarget::Run(ids.run),
-    })
+impl From<&RunIds> for LogTarget {
+    /// The job's log, else the whole run's.
+    fn from(ids: &RunIds) -> Self {
+        ids.job
+            .clone()
+            .map_or_else(|| Self::Run(ids.run.clone()), Self::Job)
+    }
 }
 
 /// The output of one git run.

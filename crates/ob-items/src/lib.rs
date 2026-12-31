@@ -1,9 +1,8 @@
-//! Lists the items of Rust, TypeScript and TSX files by syntax alone, and how a diff changed them.
+//! Lists the items of files of a registered language by syntax alone, and how a diff changed them.
 //! Pure: the caller reads the files. Not for the hook: it links the grammars.
 
 mod changes;
 mod fan;
-mod language;
 mod parse;
 
 use std::ops::RangeInclusive;
@@ -11,25 +10,12 @@ use std::ops::RangeInclusive;
 use ob_units::Bytes;
 
 pub use changes::{Change, Edit, FileItems, FileText, Located, Status, changes};
-pub use language::Language;
+pub use ob_syntax::Kind;
 
 /// A side over this size yields no items.
 #[must_use]
 pub fn default_limit() -> Bytes {
     Bytes::from(512 * 1024)
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum Kind {
-    Function,
-    Method,
-    Struct,
-    Enum,
-    Trait,
-    Impl,
-    Class,
-    Interface,
-    TypeAlias,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

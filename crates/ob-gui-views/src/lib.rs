@@ -17,11 +17,13 @@ mod checks_pane;
 mod checks_screen;
 mod checks_trends;
 mod config;
+mod cost_words;
 mod epic_graph;
 mod fetch;
 mod findings_pane;
 mod finish;
 mod finished;
+mod finished_sections;
 mod graph_view;
 mod held;
 mod key;
@@ -63,6 +65,10 @@ mod top_pane;
 mod turns;
 mod turns_pane;
 mod usage_chips;
+mod welcome;
+mod welcome_automation;
+mod welcome_profile;
+mod welcome_review;
 mod work_decor;
 mod work_detail;
 mod work_graph;
@@ -104,8 +110,12 @@ pub use fetch::{Fetch, FetchError, LoadError, load};
 pub use findings_pane::{FINDING_COLUMNS, FindingAt, FindingsPane};
 pub use finish::FinishAs;
 pub use finished::{
-    FinishedPane, LinkTarget, child_of_row, cost_rows, day_group, found_elsewhere, header_lines,
-    link_target, row_age, row_facts, step_state,
+    FinishedPane, LinkTarget, child_of_row, day_group, found_elsewhere, link_target, row_age,
+    row_facts, step_state, total_rows,
+};
+pub use finished_sections::{
+    FinishedSection, ci_line, cost_rows, decided_by, left_line, left_lines, local_checks,
+    outcome_by, outcome_word, shipped_size, shipped_text,
 };
 pub use graph_view::{GraphView, wheel_factor};
 pub use held::{Bar, Brief, HeldPane, Listed, Picked, Spot, Submission};
@@ -132,6 +142,7 @@ pub use prs::{
     Entry, Layer, RowAct, Section, Stage, actions_of, listing, offers, refresh_outcome, sections,
     stacks, stage_of, start_workspace,
 };
+pub use requests::PromptReply;
 pub use requests::{Choice, Command, Inbox, Refusal, Seen};
 pub use requests_pane::{PaneButton, RequestScope, RequestSections, RequestsPane};
 pub use reviews::{
@@ -163,6 +174,15 @@ pub use turns_pane::{DiffTarget, Selected, TurnsIntent, TurnsPane};
 pub use usage_chips::{
     Heat, Measure, ProcessLine, UsageChip, UsageDetail, UsageGraph, usage_chips, usage_detail,
 };
+pub use welcome::{WelcomeFlow, WelcomePage};
+pub use welcome_automation::{
+    AutomationKey, AutomationPicks, AutomationRow, AutomationView, automation_changes,
+    automation_view,
+};
+pub use welcome_profile::{
+    ProfileChoice, ProfileLine, ProfileView, RiskProfile, profile_changes, profile_view,
+};
+pub use welcome_review::{ReviewLine, ReviewPicks, review_changes, review_view};
 pub use work_detail::{DetailLine, WorkDetail};
 pub use work_graph::{EdgeKind, GraphEdge, GraphFrame, GraphNode, WorkGraph};
 pub use work_groups::{GroupHead, Grouping};

@@ -8,9 +8,15 @@
 
 use std::path::{Path, PathBuf};
 
-use ob_cli::Env;
+use ob_env::Env;
 use obd_cmd::{Exit, Io, ROUTES, run};
 use pretty_assertions::assert_eq;
+
+const PROVIDERS: ob_provider::Registry = ob_provider::Registry::new(&[
+    ob_provider_rust::PROVIDER,
+    ob_provider_nx::PROVIDER,
+    ob_provider_typescript::PROVIDER,
+]);
 
 fn golden() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/golden")
@@ -67,7 +73,7 @@ fn printed(args: &[&str]) -> (Exit, String, String) {
             err: &mut err,
         },
         &|| None,
-        (&|| Some(view_of(&root)), &|| None),
+        ((&|| Some(view_of(&root)), &|| None), PROVIDERS),
     );
 
     (
@@ -139,7 +145,7 @@ fn watch_words_print_and_write_what_typescript_does() {
                 err: &mut err,
             },
             &|| None,
-            (&|| Some(view_of(&root)), &|| None),
+            ((&|| Some(view_of(&root)), &|| None), PROVIDERS),
         );
         let printed = format!(
             "{}{}",

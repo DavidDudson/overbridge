@@ -344,7 +344,7 @@ fn more_from_menu(
     more_action(this, ws, what, window, cx);
     if !matches!(
         what,
-        More::CleanUp | More::Model | More::Hold | More::AddRepo
+        More::CleanUp | More::Model | More::Hold | More::AddRepo | More::Welcome
     ) {
         this.focus_pane(window, cx);
     }
@@ -427,6 +427,7 @@ pub(super) fn more_action(
             this.carry_out(outcome, window, cx);
         }
         More::CleanUp => clean_up_press(this, ws, window, cx),
+        More::Welcome => super::welcome_host::open_tab(this, window, cx),
     }
 }
 

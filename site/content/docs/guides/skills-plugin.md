@@ -19,6 +19,7 @@ Every workspace and orchestrator Claude loads two plugins: `overbridge` (`plugin
 | maintain dependencies and architecture | `update-library`, `audit-vulns`, `audit-arch` |
 | speed up and cheapen CI | `audit-ci` |
 | learn from recorded history | `audit-history` |
+| check everything at once | `audit-everything` |
 | write and shorten text | `writing`, `distill` |
 
 ## `overbridge-review`

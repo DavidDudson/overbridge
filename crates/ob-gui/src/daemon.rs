@@ -145,6 +145,22 @@ impl Daemon {
             .map(|raw| raw.reply)
     }
 
+    /// A POST only the person at the window may make.
+    pub(crate) fn post_as_human(
+        &self,
+        path: &str,
+        token: &str,
+        body: &str,
+    ) -> Result<Reply, FetchError> {
+        let headers = [
+            ("content-type", "application/json"),
+            ("x-overbridge-human-token", token),
+        ];
+
+        self.exchange("POST", path, &headers, body)
+            .map(|raw| raw.reply)
+    }
+
     fn exchange(
         &self,
         method: &str,
@@ -210,6 +226,23 @@ impl Daemon {
         match raw.archive {
             Some(bytes) => wire::decode(&bytes).map_err(|error| error.to_string()),
             None => serde_json::from_str(&raw.reply.body).map_err(|error| error.to_string()),
+        }
+    }
+
+    /// A JSON write that carries the human token in `header`.
+    pub(crate) fn post_human(
+        &self,
+        path: &str,
+        header: (&str, &str),
+        body: &str,
+    ) -> Result<(), FetchError> {
+        let headers = [("content-type", "application/json"), header];
+        let reply = self.exchange("POST", path, &headers, body)?.reply;
+
+        if (200..300).contains(&reply.status) {
+            Ok(())
+        } else {
+            Err(failure(reply))
         }
     }
 

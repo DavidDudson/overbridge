@@ -5,6 +5,7 @@
 
 #![deny(clippy::as_conversions, clippy::wildcard_enum_match_arm)]
 
+use ob_provider::Registry;
 use std::io::Write;
 
 use ob_cli::Env;
@@ -64,6 +65,7 @@ mod release;
 mod review_approve;
 mod review_dismiss;
 mod rm;
+mod rm_answers;
 mod rm_apps;
 mod rm_backup;
 mod rm_begin;
@@ -84,6 +86,7 @@ mod run_read;
 mod send;
 mod session_agent;
 mod spawn_spec;
+mod stack_submit;
 mod start;
 mod start_agent;
 mod start_branch;
@@ -147,6 +150,7 @@ pub const ROUTES: &[&[&str]] = &[
     &["model"],
     &["pr"],
     &["gh", "pr"],
+    &["gh", "stack"],
     &["review", "approve"],
     &["review", "dismiss"],
     &["top", "sweep"],
@@ -169,6 +173,7 @@ pub struct Io<'io> {
     pub stdin: &'io dyn Fn() -> String,
     /// Run just before the GUI window opens: `ob` starts or replaces obd here, and its error keeps the window shut.
     pub before_window: &'io dyn Fn() -> Result<(), String>,
+    pub providers: Registry,
 }
 
 impl std::fmt::Debug for Io<'_> {
@@ -189,12 +194,14 @@ pub(crate) struct Ctx<'ctx> {
     pub(crate) obd: Option<&'ctx SocketApi>,
     pub(crate) stdin: &'ctx dyn Fn() -> String,
     pub(crate) before_window: &'ctx dyn Fn() -> Result<(), String>,
+    pub(crate) providers: Registry,
 }
 
 impl Ctx<'_> {
     /// What an agent's launch reads and says, over this context.
     pub(crate) fn site(&mut self) -> ob_launch::Site<'_> {
         ob_launch::Site {
+            providers: self.providers,
             env: self.env,
             var: self.var,
             err: &mut *self.err,
@@ -209,7 +216,7 @@ pub(crate) fn next_major(ctx: &Ctx<'_>) -> bool {
 
 /// Where lifecycle passes say what they did.
 pub(crate) fn journal(ctx: &Ctx<'_>) -> ob_automation::Log {
-    ob_cli::automation_log(&ctx.env.root, &ctx.env.meta())
+    ob_automation::root_log(&ctx.env.root, &ctx.env.meta())
 }
 
 /// The context a command runs in over `env` and `io`.
@@ -223,6 +230,7 @@ pub(crate) fn ctx_of<'ctx>(env: &'ctx Env, io: &'ctx mut Io<'_>) -> Ctx<'ctx> {
         obd: io.obd,
         stdin: io.stdin,
         before_window: io.before_window,
+        providers: io.providers,
     }
 }
 
@@ -246,6 +254,11 @@ pub fn run(env: &Env, args: &[String], io: &mut Io<'_>) -> Option<i32> {
 
     if let ["gh", "pr", rest @ ..] = words.as_slice() {
         let done = gh_pr::run(&mut ctx, rest);
+
+        return finish(&mut ctx, done);
+    }
+    if let ["gh", "stack", rest @ ..] = words.as_slice() {
+        let done = stack_submit::run(&mut ctx, rest);
 
         return finish(&mut ctx, done);
     }

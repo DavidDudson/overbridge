@@ -6,7 +6,7 @@ paths:
   - "crates/ob-workitem/src/**"
   - "crates/ob-work/src/pr_thread/**"
   - "crates/ob-work/src/pr_receipts/**"
-  - "crates/ob-work/src/review/post.rs"
+  - "crates/ob-review/src/post.rs"
   - "crates/ob-life/src/gh_pr.rs"
   - "crates/obd/src/pr_threads_run.rs"
 ---

@@ -9,7 +9,7 @@ use std::borrow::Cow;
 use std::path::Path;
 use std::time::Duration;
 
-use ob_cli::Env;
+use ob_env::Env;
 use ob_ws::LaunchRole;
 use percent_encoding::percent_decode_str;
 use serde_json::{Value, json};
@@ -110,6 +110,7 @@ fn on_site<Out>(
     process.insert("OVERBRIDGE_CALLER".to_owned(), "daemon".to_owned());
     let mut warnings = std::io::sink();
     let mut site = ob_launch::Site {
+        providers: crate::providers::PROVIDERS,
         env: &env,
         var: &var,
         err: &mut warnings,

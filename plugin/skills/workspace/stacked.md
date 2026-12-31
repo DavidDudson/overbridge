@@ -11,7 +11,7 @@ mcp__overbridge__checkout {"repo": "<repo>", "ref": "#123"}  # 123 is stacked â†
 gh stack init feat/auth          # start a stack here (from a claimed or detached worktree)
 gh stack add feat/api            # new layer on top
 gh stack up | down | top | bottom
-gh stack submit --auto           # push + open/update every PR (drafts; see ship-pr for `prOpen`)
+mcp__overbridge__gh_stack_submit {"auto": true}  # push + open/update every PR (drafts; see ship-pr for `prOpen`)
 ```
 ```text
 mcp__overbridge__pr_record {"repo": "<repo>"}                                                                                         # claim follows HEAD to the current layer, records its PR
@@ -21,7 +21,7 @@ Use the `gh-stack` skill for non-interactive flags and the rebase/conflict flow.
 
 ## Conflicts (exit 3)
 
-`gh stack rebase`, `rebase --upstack`, `push` and `submit` exit 3 when a layer conflicts with its base.
+`gh stack rebase`, `rebase --upstack`, `push` and `mcp__overbridge__gh_stack_submit` exit 3 when a layer conflicts with its base.
 1. Read the exit-3 output: it names the layer and the files. Do not retry the same command.
 2. Resolve the files, then `git add <files>` (an unstaged resolved file makes `--continue` exit 3 again).
 3. `gh stack rebase --continue`. Repeat for each layer it stops on.

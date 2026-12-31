@@ -230,8 +230,11 @@ impl RemoteDeps for Reads<'_> {
     }
 
     fn tracker(&self, _repo: &str, wt: &Path) -> Option<Tracker> {
-        let config =
-            ob_cli::config_get::resolve(self.env, &ob_cli::GitCli, Some(&wt.to_string_lossy()))?;
+        let config = ob_config_run::config_get::resolve(
+            self.env,
+            &ob_cli::GitCli,
+            Some(&wt.to_string_lossy()),
+        )?;
 
         Tracker::from_config(&config, wt)
     }

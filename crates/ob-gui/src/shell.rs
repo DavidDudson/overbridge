@@ -97,7 +97,7 @@ use crate::needed::{self, Needed, Spot};
 use crate::needed_view;
 use crate::options::Options;
 use crate::orchestrator;
-use crate::orchestrator_thread::{Answering, OrchestratorThread};
+use crate::orchestrator_thread::{Answering, OrchestratorThread, Press};
 use crate::overlays::command_palette::{self, CommandPalette};
 use crate::overlays::context_menu::{Entry, Item};
 use crate::overlays::popover::{Input, Target as Hung};
@@ -236,12 +236,16 @@ mod review_sidebar;
 mod reviews_host;
 #[path = "screensaver_host.rs"]
 mod screensaver_host;
+#[path = "sdk_view.rs"]
+mod sdk_view;
 #[path = "settings_host.rs"]
 mod settings_host;
 #[path = "split_view.rs"]
 mod split_view;
 #[path = "view_mode_host.rs"]
 mod view_mode_host;
+#[path = "welcome_host.rs"]
+mod welcome_host;
 #[path = "work_host.rs"]
 mod work_host;
 use diff_header::DiffHeader;
@@ -475,11 +479,13 @@ pub(crate) struct Shell {
     pub(crate) thread: OrchestratorThread,
     /// The composer exists only when it is enabled.
     chat: ChatSection,
+    sdk: sdk_view::SdkViews,
     root: PathBuf,
     daemon: Option<Daemon>,
     tabs: Tabs,
     changelog: changelog_host::State,
     settings_screen: settings_host::State,
+    welcome: welcome_host::State,
     work: WorkHost,
     search: list_search::ListSearch,
     finished: finished_host::FinishedFind,
@@ -540,6 +546,22 @@ fn chat_section(sock: Option<&Path>) -> ChatSection {
     sock.map_or_else(ChatSection::default, worker::load_chat)
 }
 
+/// The server the window asks, and the actions its tabs post through it.
+fn reaching(root: &Path, launch: &Launch) -> (Option<Daemon>, Arc<Mutex<Actions>>) {
+    let daemon = request_daemon(&launch.settings);
+    let actions = window_actions(root, daemon.clone(), launch.stub.is_some());
+
+    (daemon, actions)
+}
+
+fn opened_layout(root: &Path, launch: &Launch) -> (Saved, ChatSection, sdk_view::SdkViews) {
+    let saved = kept_layout(launch.stub.is_some(), root);
+    let chat = chat_section(launch.settings.sock.as_deref());
+    let sdk = sdk_view::SdkViews::new(chat.enabled && chat.sessions, saved.sdk.clone());
+
+    (saved, chat, sdk)
+}
+
 fn window_terminals(root: PathBuf, launch: &Launch, section: &GuiViewsSection) -> Terminals {
     let mut terminals = Terminals::new(root, launch.theme.clone());
     terminals.configure(section, launch.settings.sock.as_deref());
@@ -564,16 +586,14 @@ impl Shell {
         cx: &mut Context<'_, Self>,
     ) -> Self {
         let root = root_from(|name| std::env::var(name).ok());
-        let saved = kept_layout(launch.stub.is_some(), &root);
         let keep = launch.stub.is_none() && !cfg!(test);
         let (entries, changelog) = changelog_host::load(&root, keep);
         let focus_channel = focus_host::FocusChannel::new(launch.stub.is_some(), &root);
-        let section = views_section(&launch.settings, launch.options);
-        glyph_motion::configure(section.animate && !launch.options.report_frames, window, cx);
-        let daemon = request_daemon(&launch.settings);
-        let tab_actions = window_actions(&root, daemon.clone(), launch.stub.is_some());
+        let section = animated_section(&launch, window, cx);
+        let (daemon, tab_actions) = reaching(&root, &launch);
+        let (saved, chat, sdk) = opened_layout(&root, &launch);
         Self {
-            terminals: window_terminals(root.clone(), &launch, &section),
+            terminals: sdk.hold_all(window_terminals(root.clone(), &launch, &section)),
             needed: needed::Menu::default(),
             milestones: milestones::Menu::default(),
             work: WorkHost::new(window, cx),
@@ -592,6 +612,7 @@ impl Shell {
             started: launch.started,
             requests: requests_host(&root, daemon.clone(), launch.stub.as_ref()),
             proposals: proposals_host(&root, daemon.clone(), launch.stub.as_ref()),
+            tab_actions,
             stub: launch.stub,
             asks: requests_side::RequestsSide::default(),
             cover: Cover::None,
@@ -618,17 +639,18 @@ impl Shell {
             popover: PopoverHost::default(),
             screensaver: screensaver_host::ScreensaverHost::new(&launch.settings, window, cx),
             thread: OrchestratorThread::default(),
-            chat: chat_section(launch.settings.sock.as_deref()),
+            chat,
+            sdk,
             composers: HashMap::new(),
             diffs: capped_diffs(&root, &launch.theme, daemon.clone(), section.pane_cap),
             actions: Actions::new(root.clone(), daemon.clone()),
-            diff_column: DiffColumn::new(saved),
+            diff_column: DiffColumn::new(&saved),
+            welcome: welcome_host::State::load(&root, keep),
             root,
             daemon,
             tabs: Tabs::opened(entries, saved.armada),
             changelog,
             settings_screen: settings_host::State::new(window, cx),
-            tab_actions,
             more: MoreHost::default(),
             over: DiffOver::default(),
             contents: content_host::ContentReads::default(),
@@ -2095,6 +2117,9 @@ impl Shell {
             if tab == Tab::Changelog {
                 changelog_host::open(self);
             }
+            if tab == Tab::Welcome {
+                welcome_host::opened(self);
+            }
             self.read_tab(tab, cx);
         }
     }
@@ -2157,6 +2182,18 @@ impl Shell {
         self.root_composer();
 
         self.host_key(ORCHESTRATOR, key, text, cx)
+    }
+
+    /// Changes the thread of `ws`'s SDK view, or `@root`'s, and redraws.
+    pub(crate) fn in_thread(&mut self, ws: Option<&str>, press: Press, cx: &mut Context<'_, Self>) {
+        let thread = match ws {
+            Some(ws) => self.sdk.thread_mut(ws),
+            None => Some(&mut self.thread),
+        };
+        if let Some(thread) = thread {
+            thread.press(press);
+            cx.notify();
+        }
     }
 
     fn thread_read(&mut self, body: Result<String, FetchError>) -> bool {
@@ -2245,6 +2282,7 @@ impl Shell {
                 .await;
             this.update(cx, |shell, cx| {
                 screensaver_host::on_read(shell, &key, body.as_deref().ok(), cx);
+                sdk_view::read(shell, &key, body.as_deref(), cx);
                 shell.tab_read(&key, body, cx);
                 shell.finish_read(&key, cx);
             })
@@ -2258,7 +2296,8 @@ impl Shell {
         let wanted = artifacts_host::wants(self, key)
             || findings_glue::wants(self, key)
             || feedback_host::wants(self, key)
-            || self.tabs.wants(key, self.open_tab());
+            || self.tabs.wants(key, self.open_tab())
+            || sdk_view::wants(self, key);
         let showing = screensaver_host::wants(self, key);
         if self.tabs.gates.finish(key) && (peeked || wanted || showing) {
             self.read_view(key.clone(), cx);
@@ -2504,6 +2543,15 @@ impl Shell {
         });
 
         let shell = cx.entity().downgrade();
+        let on_fold: finished_view::OnFold = Rc::new(move |section, _, cx| {
+            shell
+                .update(cx, |shell, cx| {
+                    finished_glue::fold(shell, section, cx);
+                })
+                .unwrap_or_default();
+        });
+
+        let shell = cx.entity().downgrade();
         let back = IconButton::new(
             "finished-back",
             Lucide::ArrowLeft,
@@ -2522,7 +2570,10 @@ impl Shell {
             },
             &self.pane_scrolls.finished,
             &self.theme,
-            &on_select,
+            &finished_view::Handlers {
+                select: on_select,
+                fold: on_fold,
+            },
         )
         .into_any_element()
     }
@@ -3377,7 +3428,9 @@ impl Shell {
             }
             Event::Stale(ViewKey::Automation(_)) => self.reread_open(Tab::Audit, cx),
             Event::Stale(ViewKey::Releases) => self.reread_open(Tab::Changelog, cx),
-            Event::Stale(ViewKey::Settings) => self.reread_open(Tab::Settings, cx),
+            Event::Stale(ViewKey::Settings) => {
+                self.reread_open(Tab::Settings, cx) || self.reread_open(Tab::Welcome, cx)
+            }
             Event::Stale(key @ (ViewKey::Repos | ViewKey::Checkout(_))) => {
                 repos_host::stale(self, &key, cx)
             }
@@ -3441,6 +3494,11 @@ impl Shell {
                 Ok(text) => self.apply_agent(ws, text, cx),
                 Err(_) => {}
             }
+            return None;
+        }
+
+        if let Event::Stale(ViewKey::Chat(ws)) = event {
+            sdk_view::changed(self, &ws, cx);
             return None;
         }
 
@@ -4327,6 +4385,7 @@ impl Shell {
             Overlay::Tab(Tab::Armada) => return Some(armada_host::area(self, cx)),
             Overlay::Tab(Tab::Changelog) => return Some(changelog_host::area(self, cx)),
             Overlay::Tab(Tab::Settings) => return Some(settings_host::area(self, window, cx)),
+            Overlay::Tab(Tab::Welcome) => return Some(welcome_host::area(self, cx)),
             Overlay::Tab(Tab::Repos) => return Some(repos_host::area(self, cx)),
             Overlay::Tab(tab) => self.tabs.lines(tab),
             Overlay::None | Overlay::Composer => return None,
@@ -5076,6 +5135,7 @@ impl Shell {
             view: self.diff_header.prefs,
             page: self.browser.size,
             armada: self.tabs.armada_shown().panels(),
+            sdk: self.sdk.chosen().clone(),
         };
         let root = self.root.clone();
         let previous = self.diff_column.saving.take();
@@ -5083,7 +5143,7 @@ impl Shell {
             if let Some(previous) = previous {
                 previous.await;
             }
-            layout_file::save(&root, saved);
+            layout_file::save(&root, &saved);
         }));
     }
 
@@ -5126,6 +5186,11 @@ impl Shell {
             .and_then(|stack| stack.last())
             .cloned()
             .unwrap_or_else(|| session_id(workspace, self.kind_of(workspace)));
+        if id == session_id(workspace, PaneKind::Claude)
+            && let Some(area) = sdk_view::area(self, workspace, cx)
+        {
+            return area;
+        }
         match self.terminals.view(&id) {
             Ok(view) => view,
             Err(message) => {
@@ -5170,6 +5235,8 @@ impl Shell {
             settings_host::toggle(self, window, cx);
         } else if settings_host::open(self) && is_save(event) {
             settings_host::save(self, window, cx);
+        } else if welcome_host::takes_enter(self, event, window) {
+            welcome_host::act(self, crate::welcome_view::Act::Next, window, cx);
         } else {
             return self.on_view_chord(event, window, cx);
         }
@@ -5571,6 +5638,9 @@ impl Shell {
                 .into_any_element()
         };
         let buttons = side.map_or_else(Vec::new, |side| self.header_buttons(ws, side, cx));
+        let view = (claude && self.shows_agent(ws))
+            .then(|| sdk_view::toggle(self, ws, cx))
+            .flatten();
         let menus = anchor.then(|| more_host::menu_column(self, ws, cx));
         let header = div()
             .flex()
@@ -5586,6 +5656,7 @@ impl Shell {
                     .overflow_hidden()
                     .child(heading),
             )
+            .children(view)
             .children(buttons)
             .children(menus);
 
@@ -6129,6 +6200,7 @@ impl Shell {
         if !self.reported {
             self.reported = true;
             self.open_stub_screen(window, cx);
+            welcome_host::first_run(self, window, cx);
             let started = self.started;
             let options = self.options;
             window.on_next_frame(move |_, cx| on_first_frame(options, started, cx));
@@ -6998,6 +7070,7 @@ const fn tab_place(tab: Tab) -> Place {
         Tab::Armada => Place::Armada,
         Tab::Changelog => Place::Changelog,
         Tab::Settings => Place::Settings,
+        Tab::Welcome => Place::Welcome,
         Tab::Orchestrator => Place::Window,
     }
 }
@@ -7251,6 +7324,17 @@ fn window_actions(root: &Path, daemon: Option<Daemon>, stub: bool) -> Arc<Mutex<
     }
 
     Arc::new(Mutex::new(actions))
+}
+
+fn animated_section(
+    launch: &Launch,
+    window: &Window,
+    cx: &mut Context<'_, Shell>,
+) -> GuiViewsSection {
+    let section = views_section(&launch.settings, launch.options);
+    glyph_motion::configure(section.animate && !launch.options.report_frames, window, cx);
+
+    section
 }
 
 fn views_section(settings: &Settings, options: Options) -> GuiViewsSection {

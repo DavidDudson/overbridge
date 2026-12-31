@@ -11,6 +11,12 @@ use ob_machine::reclaim::{self, Machine};
 use ob_machine::usage_record::MachineSample;
 use ob_proc::usage;
 
+const PROVIDERS: ob_provider::Registry = ob_provider::Registry::new(&[
+    ob_provider_rust::PROVIDER,
+    ob_provider_nx::PROVIDER,
+    ob_provider_typescript::PROVIDER,
+]);
+
 const WARMUP: usize = 200;
 const COUNT: usize = 2_000;
 
@@ -71,6 +77,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let time = Instant::now();
         let now = f64::from(u32::try_from(index)?).mul_add(20_000.0, 5_000_000.0);
         let plan = reclaim::plan(&reclaim::Input {
+            providers: PROVIDERS,
             groups: &groups,
             machine,
             cpu_measured: true,
@@ -80,6 +87,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         });
         let ladder = pressure::plan(&pressure::Input {
             candidates: Candidates {
+                providers: PROVIDERS,
                 groups: &groups,
                 machine,
                 class_rank: &rank,

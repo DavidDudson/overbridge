@@ -15,6 +15,12 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Map, Value, json};
 
+const PROVIDERS: ob_provider::Registry = ob_provider::Registry::new(&[
+    ob_provider_rust::PROVIDER,
+    ob_provider_nx::PROVIDER,
+    ob_provider_typescript::PROVIDER,
+]);
+
 type Res<T> = Result<T, Box<dyn std::error::Error>>;
 
 fn cases() -> Res<Value> {
@@ -180,7 +186,7 @@ fn heavy_roots_match_ts() -> Res<()> {
     for item in cases()?["heavy"].as_array().ok_or("list")? {
         let group: usage::Group = de(&item["group"])?;
         assert_eq!(
-            ser(&heavy_roots(&group))?,
+            ser(&heavy_roots(PROVIDERS, &group))?,
             norm(item["roots"].clone())?,
             "{}",
             group.name
@@ -197,6 +203,7 @@ fn reclaim_streaks_and_hogs_match_ts() -> Res<()> {
         let config: reclaim::Config = de(&index["config"])?;
         let state: reclaim::State = de(&index["state"])?;
         let plan = reclaim::plan(&reclaim::Input {
+            providers: PROVIDERS,
             groups: &groups,
             machine: machine(&index["machine"])?,
             cpu_measured: index["cpuMeasured"].as_bool().ok_or("bool")?,
@@ -233,6 +240,7 @@ fn victims_and_their_order_match_ts() -> Res<()> {
         let entry = machine(&json!({"cores": 4, "memKb": 16_000_000}))?;
         let rank = class_rank(&item["classes"])?;
         let cand = Candidates {
+            providers: PROVIDERS,
             groups: &groups,
             machine: entry,
             class_rank: &rank,
@@ -245,7 +253,7 @@ fn victims_and_their_order_match_ts() -> Res<()> {
             .iter()
             .zip(item["perGroup"].as_array().ok_or("list")?)
         {
-            let value = victims_of(guard, entry, config.min_share);
+            let value = victims_of(PROVIDERS, guard, entry, config.min_share);
             assert_eq!(
                 ser(&value)?,
                 norm(want["victims"].clone())?,
@@ -310,6 +318,7 @@ fn every_rung_of_the_ladder_matches_ts() -> Res<()> {
         };
         let plan = pressure::plan(&pressure::Input {
             candidates: Candidates {
+                providers: PROVIDERS,
                 groups: &groups,
                 machine: machine(&index["machine"])?,
                 class_rank: &rank,
@@ -401,9 +410,10 @@ fn cargo_trees_are_heavy_and_a_just_recipe_is_not_by_itself() {
         children: Vec::new(),
     };
 
-    assert!(is_heavy_proc(&node(
-        "/nix/store/x/bin/cargo build --locked"
-    )));
-    assert!(!is_heavy_proc(&node("just deploy")));
-    assert!(!is_heavy_proc(&node("bash")));
+    assert!(is_heavy_proc(
+        PROVIDERS,
+        &node("/nix/store/x/bin/cargo build --locked")
+    ));
+    assert!(!is_heavy_proc(PROVIDERS, &node("just deploy")));
+    assert!(!is_heavy_proc(PROVIDERS, &node("bash")));
 }

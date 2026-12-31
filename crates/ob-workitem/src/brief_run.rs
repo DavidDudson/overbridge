@@ -3,7 +3,7 @@
 
 use std::path::Path;
 
-use ob_cli::Env;
+use ob_env::Env;
 use ob_gh::{GhReply, GhRequest, parse_reply, read_locally};
 use serde_json::{Value, json};
 

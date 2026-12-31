@@ -2,7 +2,8 @@
 
 use std::cell::RefCell;
 
-use ob_cli::{Env, GitCli};
+use ob_env::Env;
+use ob_git::worktree::Cli as GitCli;
 use pretty_assertions::assert_eq;
 use rstest::rstest;
 

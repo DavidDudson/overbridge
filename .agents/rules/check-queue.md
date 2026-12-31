@@ -7,7 +7,7 @@ paths:
   - "crates/ob-machine/src/reclaim*.rs"
   - "crates/ob-meter/**"
   - "crates/ob-job/**"
-  - "crates/ob-cli/src/refresh.rs"
+  - "crates/ob-refresh/src/refresh.rs"
   - "crates/ob/tests/job_rows.rs"
   - "crates/ob-machine/src/priority_run.rs"
   - "crates/ob-machine/src/reap_run.rs"
@@ -42,7 +42,7 @@ paths:
 - Treat only exit 0 as a recorded run time for `skip-queue-seconds`.
 - Use `ob_checkq::predict` only for what is shown (ETAs); the gate and the time limit read exact run times (`recorded_for`). Mark an estimate taken from similar commands.
 - Let a heavy check skip the queue only through `heavy_skips_queue` (`crates/ob-checkq/src/gate.rs`): every kept run quick, the memory floor held, running heavy checks within `heavy-max-parallel`.
-- Add a heavy program to `HEAVY_PROGRAMS` in `crates/ob-check/src/flow_heavy.rs` and `crates/ob-machine/src/reclaim.rs`.
+- Add a heavy program to the `heavy_programs` fact of its `ob-provider-*` crate, or to `heavy_processes` when only reclaim treats it as heavy. Add a check's env variable to `check_env`.
 - Write a check-command command key only after `record::redact_command` redacts it.
 - Key a reuse of a check on the worktree tree, or on `check-inputs` globs (`inputs:` prefix; no match means no reuse).
 - Namespace a `check-inputs` stamp with the worktree path, except for a command in `check-verify-only` whose matches are all files.
@@ -63,7 +63,7 @@ paths:
 - Record each pressure step as a `reclaim` history record with `action`.
 - Keep `config.schema.json` and the README in step with `MACHINE_KEYS`.
 
-- Add a new periodic child command to `ob_cli::refresh::job_of`.
+- Add a new periodic child command to `ob_refresh::refresh::job_of`.
 - Call `markJobFailed()`/`ob_meter::mark_failed()` where a job exits 0 but keeps cached rows after an error.
 - Keep `ob-meter` at layer 1 (rustix and `ob-fs` only) and `ob-job` at layer 3.
 - Tag Rust job rows `impl: "rust"`.

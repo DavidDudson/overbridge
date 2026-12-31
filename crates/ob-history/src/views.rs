@@ -10,6 +10,7 @@ use serde_json::{Map, Value};
 use crate::call_text::call_lines as view_lines;
 use crate::call_views::{call_rows, call_view_json, is_call_view};
 use crate::calls::{self, call_lines};
+use crate::ci_prices::RunnerRates;
 use crate::deps::Deps;
 use crate::error::{HistoryError, PlanError};
 use crate::filter::{self, Criteria, parse_duration, parse_size};
@@ -388,13 +389,15 @@ fn by_jobs(opts: &Options, env: &Env<'_>, since: f64) -> Printed {
     out
 }
 
+fn runner_rates(env: &Env<'_>) -> RunnerRates {
+    env.deps
+        .map_or_else(Default::default, |data| data.runner_rates.clone())
+}
+
 /// The recorded CI jobs of the selection, priced and grouped.
 fn ci_report(opts: &Options, env: &Env<'_>, since: f64, group: ci_cost::Group) -> ci_cost::Report {
-    // not through `env.logs`: the server's store keeps no CI rows
-    let rows = Files(env.meta).lines("ci-jobs", "jobs");
-    let rates = env
-        .deps
-        .map_or_else(Default::default, |data| data.runner_rates.clone());
+    let rows = cost_total::ci_jobs(env.meta);
+    let rates = runner_rates(env);
     let filter = ci_cost::Filter {
         ws: opts.ws.as_deref(),
         workflow: opts.workflow.as_deref(),
@@ -423,18 +426,22 @@ fn by_cost(opts: &Options, env: &Env<'_>, since: f64) -> Result<Printed, History
         .as_deref()
         .map(|name| cost_total::armada_workspaces(env.meta, name))
         .transpose()?;
-    let wanted = |ws: &str| members.as_ref().is_none_or(|names| names.contains(ws));
-    let history: Vec<(String, summary::Summary)> = read(env, opts.ws.as_deref(), since)?
-        .into_iter()
-        .filter(|(ws, _)| wanted(ws))
-        .map(|(ws, records)| {
-            let within: Vec<&Record> = records.iter().filter(|rec| rec.at() >= since).collect();
-            (ws, summary::fold(&within, env.prices))
-        })
-        .collect();
-    let mut ci = ci_report(opts, env, since, ci_cost::Group::Ws).spent();
-    ci.retain(|ws, _| wanted(ws));
-    let report = cost_total::report(&history, &ci);
+    let names = match (opts.ws.as_deref(), members) {
+        (Some(ws), members) => Some(
+            std::iter::once(ws.to_owned())
+                .filter(|ws| members.as_ref().is_none_or(|names| names.contains(ws)))
+                .collect(),
+        ),
+        (None, members) => members,
+    };
+    let runner_rates = runner_rates(env);
+    let source = cost_total::Source {
+        meta: env.meta,
+        logs: env.logs,
+        prices: env.prices,
+        runner_rates: &runner_rates,
+    };
+    let report = cost_total::joined(source, since, names.as_ref())?;
     let mut out = Printed::default();
 
     if opts.json {

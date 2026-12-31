@@ -23,7 +23,7 @@ paths:
 ---
 
 - Dispatch `git-hook` first in `crates/ob/src/main.rs`, before any other command loads, so a git hook starts fast.
-- Add a newly recognised hook to `detect_run` in `crates/ob-ws/src/precommit.rs` with a test case.
+- A newly recognised hook framework is a `hook_frameworks` fact of its `ob-provider-*` crate, with a `detect_run` test case in `crates/ob-ws/src/precommit.rs`.
 - Make a hook script run the repo's own hook when overbridge is gone. Give each script its own folder so a hook under another root never loops.
 
 - Keep hook latency records in `<meta>/hook-timing/<ws>.jsonl`, never in the Claude history, so volume does not shorten it.

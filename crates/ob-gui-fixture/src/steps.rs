@@ -273,6 +273,10 @@ fn saved(table: &Table, args: &Value) -> Changes {
             .map(|change| (setting, change))
     }) {
         let value = field(change, "value");
+        // a reset of a default keeps the value the server would still report
+        if value.is_null() && is(setting, "source", "default") {
+            continue;
+        }
         let source = if value.is_null() { "default" } else { "app" };
         set(setting, "value", value.to_string().into());
         set(setting, "source", source.into());
@@ -703,6 +707,23 @@ mod tests {
         let replaced = apply(&mut table, On::Action("pending-comment"), &args);
 
         assert_eq!(replaced, ["/view/pr-threads"]);
+    }
+
+    #[test]
+    fn resetting_a_default_keeps_its_value() {
+        let mut table = data::table(Scenario::Full);
+        let held = |table: &Table| {
+            view(table, "/view/settings").and_then(|view| view.get("settings").cloned())
+        };
+        let before = held(&table);
+
+        apply(
+            &mut table,
+            On::Action("settings-save"),
+            &json!({"changes": json!([{"key": "watch.automerge"}]).to_string()}),
+        );
+
+        assert_eq!(held(&table), before);
     }
 
     #[test]

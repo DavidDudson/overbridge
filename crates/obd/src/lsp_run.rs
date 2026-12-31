@@ -235,7 +235,7 @@ impl LspHandle {
     }
 
     fn journal(&self) -> ob_automation::Log {
-        ob_cli::automation_log(&self.root, &self.meta)
+        ob_automation::root_log(&self.root, &self.meta)
     }
 
     fn record_stop(&self, action: &'static str, key: &Key, why: &str) {
@@ -772,7 +772,11 @@ mod tests {
     #[test]
     fn idle_and_oversize_stops_are_logged_and_a_crash_is_not() {
         let (dir, meta) = world();
-        let handle = LspHandle::new(LspSection::default(), dir.path().to_owned(), meta.clone());
+        let handle = LspHandle::new(
+            LspSection::default().with_provider_servers(crate::providers::PROVIDERS),
+            dir.path().to_owned(),
+            meta.clone(),
+        );
         let event = |kind| Event {
             key: Key {
                 root: dir.path().join("live").join("repo"),
@@ -787,7 +791,7 @@ mod tests {
             event(EventKind::OverMemory),
         ]);
 
-        let mut found: Vec<_> = ob_cli::automation_log(dir.path(), &meta)
+        let mut found: Vec<_> = ob_automation::root_log(dir.path(), &meta)
             .page(&ob_automation::Query::default())
             .entries
             .into_iter()
@@ -852,7 +856,11 @@ mod tests {
     #[test]
     fn a_bad_body_is_a_400_and_starts_nothing() {
         let (dir, meta) = world();
-        let pool = handle(LspSection::default(), dir.path(), &meta);
+        let pool = handle(
+            LspSection::default().with_provider_servers(crate::providers::PROVIDERS),
+            dir.path(),
+            &meta,
+        );
 
         assert_eq!(answer(&pool, Call::Query, b"nope").status, 400);
         assert_eq!(
@@ -870,7 +878,11 @@ mod tests {
     #[test]
     fn a_path_outside_every_worktree_or_in_an_iceboxed_workspace_is_refused() {
         let (dir, meta) = world();
-        let pool = handle(LspSection::default(), dir.path(), &meta);
+        let pool = handle(
+            LspSection::default().with_provider_servers(crate::providers::PROVIDERS),
+            dir.path(),
+            &meta,
+        );
         let outside = br#"{"lang":"rust","file":"/etc/passwd","method":"m"}"#;
 
         assert_eq!(answer(&pool, Call::Query, outside).status, 403);
@@ -882,7 +894,11 @@ mod tests {
     #[test]
     fn diagnostics_are_refused_without_the_opt_in_and_checked_like_a_query() {
         let (dir, meta) = world();
-        let pool = handle(LspSection::default(), dir.path(), &meta);
+        let pool = handle(
+            LspSection::default().with_provider_servers(crate::providers::PROVIDERS),
+            dir.path(),
+            &meta,
+        );
         let ask = |ws: &str| {
             let file = dir.path().join(ws).join("repo/src/lib.rs");
 
@@ -911,7 +927,11 @@ mod tests {
     fn an_unreadable_state_serves_nothing() {
         let (dir, meta) = world();
         std::fs::remove_file(meta.join("state.json")).unwrap();
-        let pool = handle(LspSection::default(), dir.path(), &meta);
+        let pool = handle(
+            LspSection::default().with_provider_servers(crate::providers::PROVIDERS),
+            dir.path(),
+            &meta,
+        );
 
         assert_eq!(ask(&pool, dir.path(), "live").status, 403);
     }
@@ -921,7 +941,7 @@ mod tests {
         let (dir, meta) = world();
         let mut section = LspSection {
             polite: false,
-            ..LspSection::default()
+            ..LspSection::default().with_provider_servers(crate::providers::PROVIDERS)
         };
         section.servers[0].command = "obd-lsp-test-no-such-program".into();
         let pool = handle(section, dir.path(), &meta);
@@ -938,7 +958,11 @@ mod tests {
         for ws in ["live", "ice", "gone"] {
             std::fs::create_dir_all(meta.join("lsp").join(ws).join("target")).unwrap();
         }
-        let pool = handle(LspSection::default(), dir.path(), &meta);
+        let pool = handle(
+            LspSection::default().with_provider_servers(crate::providers::PROVIDERS),
+            dir.path(),
+            &meta,
+        );
 
         let stopped = pool.sweep();
 
@@ -955,7 +979,11 @@ mod tests {
         for ws in ["ice", "plain"] {
             std::fs::write(meta.join("lsp-optin").join(ws), b"").unwrap();
         }
-        let pool = handle(LspSection::default(), dir.path(), &meta);
+        let pool = handle(
+            LspSection::default().with_provider_servers(crate::providers::PROVIDERS),
+            dir.path(),
+            &meta,
+        );
 
         let _stopped = pool.sweep();
 
@@ -967,7 +995,11 @@ mod tests {
     #[test]
     fn status_lists_who_opted_in_and_the_bounds() {
         let (dir, meta) = world();
-        let pool = handle(LspSection::default(), dir.path(), &meta);
+        let pool = handle(
+            LspSection::default().with_provider_servers(crate::providers::PROVIDERS),
+            dir.path(),
+            &meta,
+        );
 
         let reply = answer(&pool, Call::Status, b"");
 
@@ -985,7 +1017,7 @@ mod tests {
         std::fs::create_dir_all(repo.join("target/debug")).unwrap();
         std::fs::write(repo.join("target/debug/gen.rs"), "x").unwrap();
         std::fs::write(repo.join("src/notes.md"), "x").unwrap();
-        let section = LspSection::default();
+        let section = LspSection::default().with_provider_servers(crate::providers::PROVIDERS);
         let entry = section.server("rust").unwrap();
 
         let scan = scan_tree(&repo, entry, &section).unwrap();
@@ -1004,7 +1036,7 @@ mod tests {
         let repo = dir.path().join("live/repo");
         let section = LspSection {
             watch_max_files: 1,
-            ..LspSection::default()
+            ..LspSection::default().with_provider_servers(crate::providers::PROVIDERS)
         };
         let entry = section.server("rust").unwrap();
 

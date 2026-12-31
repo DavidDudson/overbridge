@@ -458,17 +458,6 @@ fn io_error(path: &Path, source: io::Error) -> FsError {
     }
 }
 
-fn cut_to_newest_half(path: &Path) -> io::Result<()> {
-    let text = fs::read_to_string(path)?;
-    let lines: Vec<&str> = text
-        .split('\n')
-        .filter(|lhs_line| !lhs_line.is_empty())
-        .collect();
-    let kept = lines.get(lines.len() / 2..).unwrap_or_default().join("\n");
-
-    ob_fs::write_atomic_mode(path, format!("{kept}\n").as_bytes(), 0o600).map_err(Into::into)
-}
-
 /// Append one line to `ws`'s history file under `history_dir` (folder mode 0700, file 0600) and cut the file to its newest half past `max_bytes`.
 ///
 /// # Errors
@@ -492,7 +481,7 @@ pub fn append_line(
     ob_fs::append(&path, std::slice::from_ref(line))?;
 
     if fs::metadata(&path).is_ok_and(|msg| msg.len() > max_bytes) {
-        cut_to_newest_half(&path).map_err(|source| io_error(&path, source))?;
+        ob_fs::cut_to_newest_half(&path).map_err(|source| io_error(&path, source))?;
     }
 
     Ok(())

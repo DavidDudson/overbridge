@@ -18,15 +18,15 @@ use crate::copy::rows_text;
 use crate::edited::{Spot, edited_line, remembered};
 use crate::findings::Findings;
 use crate::focus::{
-    FileFocus, Opened, hidden, hides_change, reason_in, reasons, safe_to_skip, shown, unpadded,
-    why_hidden,
+    Choices, FileFocus, Opened, hidden, hides_change, reason_in, reasons, safe_to_skip, shown,
+    unpadded, why_hidden,
 };
 use crate::fold::{Own, pad, places};
 use crate::items::item_label;
 use crate::list::{ListRow, RepoSection, list_rows, repo_of};
 use crate::marks::{Mark, gutter, minimap};
 use crate::patch::{self, PatchRefusal};
-use crate::prefs::DiffPrefs;
+use crate::prefs::{DiffPrefs, Signatures};
 use crate::risks::Risks;
 use crate::threads::{Placed, Thread, Threads, toggle_key};
 use crate::viewing::Viewing;
@@ -133,6 +133,7 @@ pub struct DiffState {
     toggled_threads: HashSet<String>,
     threads_hidden: bool,
     item_names: bool,
+    signatures: Signatures,
     risks: Risks,
     /// `None` until the renderer has measured itself: no row wraps.
     columns: Option<Columns>,
@@ -175,6 +176,7 @@ impl DiffState {
             toggled_threads: HashSet::new(),
             threads_hidden: false,
             item_names: false,
+            signatures: Signatures::default(),
             risks: Risks::default(),
             columns: None,
             edited: BTreeMap::new(),
@@ -210,6 +212,7 @@ impl DiffState {
         next.threads.clone_from(&self.threads);
         next.threads_hidden = self.threads_hidden;
         next.item_names = self.item_names;
+        next.signatures = self.signatures;
         next.columns = self.columns;
         next.since_view = self.since_view;
         next.viewing = Viewing::carrying(self.opened_viewed());
@@ -578,12 +581,14 @@ impl DiffState {
             self.relaxed,
             self.threads_hidden,
             self.item_names,
+            self.signatures,
         );
         let next = (
             prefs.everything,
             prefs.relaxed,
             prefs.threads_hidden,
             prefs.item_names,
+            prefs.signatures,
         );
         if next != now {
             (
@@ -591,6 +596,7 @@ impl DiffState {
                 self.relaxed,
                 self.threads_hidden,
                 self.item_names,
+                self.signatures,
             ) = next;
             self.relayout(height);
         }
@@ -1322,6 +1328,19 @@ impl DiffState {
     }
 
     #[must_use]
+    pub const fn signatures(&self) -> Signatures {
+        self.signatures
+    }
+
+    /// The cursor stays on its line or file.
+    pub fn set_signatures(&mut self, signatures: Signatures, height: usize) {
+        if self.signatures != signatures {
+            self.signatures = signatures;
+            self.relayout(height);
+        }
+    }
+
+    #[must_use]
     pub fn thread_open(&self, index: usize) -> bool {
         self.threads.is_open(index, &self.toggled_threads)
     }
@@ -1846,7 +1865,10 @@ impl DiffState {
             &self.files,
             &self.focus,
             &self.padded,
-            self.relaxed,
+            Choices {
+                relaxed: self.relaxed,
+                signatures: self.signatures,
+            },
             &self.opened_lines,
         );
         let mut plain: Vec<Shown> = self

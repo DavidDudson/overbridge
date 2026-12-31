@@ -1,5 +1,84 @@
 {
   "$defs": {
+    "CostBreakdown": {
+      "description": "The totals of some workspaces, the dearest first, and their sum.",
+      "properties": {
+        "rows": {
+          "items": {
+            "$ref": "#/$defs/WorkspaceCost"
+          },
+          "type": "array"
+        },
+        "total": {
+          "$ref": "#/$defs/CostTotals"
+        }
+      },
+      "required": [
+        "total",
+        "rows"
+      ],
+      "type": "object"
+    },
+    "CostTotals": {
+      "description": "CI and token cost with their total, and CI and agent time with theirs. The CI cost is a list-price estimate. An absent\npart was not recorded; a partial total left something out.",
+      "properties": {
+        "agentMs": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "ciMs": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "ciUnpriced": {
+          "default": false,
+          "description": "Some CI job ran on a runner with no price.",
+          "type": "boolean"
+        },
+        "ciUsd": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "costPartial": {
+          "default": false,
+          "type": "boolean"
+        },
+        "ms": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "timePartial": {
+          "default": false,
+          "type": "boolean"
+        },
+        "tokenUnpriced": {
+          "default": false,
+          "description": "Some turn used a model with no price.",
+          "type": "boolean"
+        },
+        "tokenUsd": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "usd": {
+          "type": [
+            "number",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
     "PerfCall": {
       "properties": {
         "at": {
@@ -2379,6 +2458,22 @@
         "stages"
       ],
       "type": "object"
+    },
+    "WorkspaceCost": {
+      "description": "One workspace's totals.",
+      "properties": {
+        "cost": {
+          "$ref": "#/$defs/CostTotals"
+        },
+        "ws": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "ws",
+        "cost"
+      ],
+      "type": "object"
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -2420,6 +2515,17 @@
         "integer",
         "null"
       ]
+    },
+    "costTotals": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/CostBreakdown"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "The window's CI and token totals by workspace."
     },
     "dashboard": {
       "$ref": "#/$defs/PerfDashboard"

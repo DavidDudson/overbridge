@@ -10,7 +10,8 @@ use jiff::Timestamp;
 use jiff::tz::TimeZone;
 use ob_gui_api::{Key, KeyOutcome, Pane as _};
 use ob_gui_views::{
-    ActionCall, FetchError, RequestScope, RequestSections, RequestsPane, ViewKey, ViewLine,
+    ActionCall, FetchError, PromptReply, RequestScope, RequestSections, RequestsPane, ViewKey,
+    ViewLine,
 };
 
 use crate::actions::Actions;
@@ -20,9 +21,14 @@ use crate::top_host::Prefetched;
 
 /// Blocking: run it on a background thread. Posts the decision, if any, before the read.
 pub(crate) struct Job {
-    call: Option<ActionCall>,
+    call: Option<Decision>,
     actions: Arc<Mutex<Actions>>,
     daemon: Option<Daemon>,
+}
+
+enum Decision {
+    Action(ActionCall),
+    Prompt(PromptReply),
 }
 
 pub(crate) struct Done {
@@ -35,7 +41,10 @@ impl Job {
         let note = self.call.and_then(|call| {
             self.actions.lock().map_or_else(
                 |_| Some("Actions unavailable: action state lock failed".to_owned()),
-                |mut actions| actions.post(&call).err(),
+                |mut actions| match &call {
+                    Decision::Action(call) => actions.post(call).err(),
+                    Decision::Prompt(reply) => actions.answer_prompt(reply).err(),
+                },
             )
         });
         let body = self.daemon.as_ref().map_or_else(
@@ -129,7 +138,12 @@ impl RequestsHost {
         } else {
             self.pane.key(key)
         };
-        let job = self.pane.take_call().map(|call| Job {
+        let decided = self
+            .pane
+            .take_call()
+            .map(Decision::Action)
+            .or_else(|| self.pane.take_reply().map(Decision::Prompt));
+        let job = decided.map(|call| Job {
             call: Some(call),
             actions: Arc::clone(&self.actions),
             daemon: self.daemon.clone(),

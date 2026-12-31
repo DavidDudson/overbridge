@@ -1,5 +1,6 @@
 //! `ob-hook`: the agent hook, the guard and the subagent gate for Claude.
 
+use std::cell::OnceCell;
 use std::io::{Read as _, Write as _};
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -175,8 +176,18 @@ fn with_ports<Output>(
     };
     let notify = |ws: &str| client.notify_refresh(ws, &NotifyOptions::default());
     let spawn = |ws: &str| ob_hook::spawn_refresh(&env.self_cmd, ws, home);
-    let background =
-        || ob_hook::background_shells(std::process::id(), env.bg_scope == ob_hook::BgScope::Parent);
+    // the process table is read once a run: a `Stop` asks both for its task hold and for its card
+    let shells = OnceCell::new();
+    let background = || {
+        shells
+            .get_or_init(|| {
+                ob_hook::background_shells(
+                    std::process::id(),
+                    env.bg_scope == ob_hook::BgScope::Parent,
+                )
+            })
+            .clone()
+    };
 
     file(&Ports {
         now: &now_ms,

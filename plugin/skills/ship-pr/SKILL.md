@@ -51,6 +51,7 @@ One JSON blob for steps 1 and 2:
 - `closeFully` (`{on, reason}`): when `on`, the PR closes its item; read `close-fully.md` now.
 - `prOpen`: how a new PR opens, `draft`, `ready` or `ready-on-green` (step 9, `stacked.md`).
 - `preCommit` (step 5a): absent when commits run the repo's pre-commit hook.
+- `blockers` (from the next major release): what blocks a ship of this layer. Push for a conflict or a failing check; resolve a fixed bot thread with `/pickup`; decide a finding with `findings_dispose`. A human thread, a requested change or an unreadable entry may not be yours to clear: push, then report who it waits on. While any is listed, do not open, ready or merge: `gh pr create|ready|merge` and `mcp__overbridge__gh_stack_submit` refuse.
 - `errors`: reads that failed. When it is not empty, `pr`, `dirty` or `own` may be wrong, so retry or say so rather than acting on them.
 
 Confirm `claimed` is true (not `detached`, not `onDefault`). On the default branch or detached, ask for a branch name and call `mcp__overbridge__checkout {"repo": "<repo>", "ref": "<branch>"}`; uncommitted changes carry over. If `stack` is set, or the branch was cut from another feature branch with its own open PR, this is a stacked PR. It must target its stack base, not the default branch (say so if the user did not ask for a stack). Read `stacked.md`.
@@ -132,6 +133,8 @@ After the PR exists (step 9), publish the manifest as `receipts.md` says.
 ## 8-9. Fill the PR body, create the PR
 
 Read `body.md` now. Every run.
+
+Once a PR exists, record what shipped for the Finished screen: `mcp__overbridge__pr_record {"repo": "<repo>", "shipped": "<note>"}`. It is kept on the branch checked out, so on a stack move to each layer (`gh stack up`/`down`) and record that layer's own note. The note is one short paragraph in plain words on what a user of the product now gets, by the `writing` skill, with no PR numbers, file names or secrets.
 
 ## 10-11. Hand the PR to the watch and stop
 

@@ -35,7 +35,7 @@ pub use ob_diffview::{
     seen_of,
 };
 pub use patch::{PatchAction, PatchRefusal, hunk_patch};
-pub use prefs::DiffPrefs;
+pub use prefs::{DiffPrefs, Signatures};
 pub use review::{Outbound, ReviewList, ThawError, notes_in};
 pub use review_pane::{BodyLine, ChunkView, Effect, LineKind, ListLine, ReviewPane, ReviewView};
 pub use risks::Risks;

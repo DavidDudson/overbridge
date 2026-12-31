@@ -458,6 +458,7 @@ pub async fn install(cfg: Config, core: Arc<Core>) {
             Box::new(move |slug: &str| bare_of(&root, slug))
         },
         Some(Arc::clone(&gate)),
+        crate::providers::CI.runs,
     );
     let context = ContextHandle::new(PrContextStore::new(reads));
     core.set_context(context.clone());
@@ -496,7 +497,7 @@ pub async fn install(cfg: Config, core: Arc<Core>) {
         },
     ));
     let lists = core.prlists().clone();
-    let log = ob_cli::automation_log(&cfg.root, &meta_dir(&cfg.root));
+    let log = ob_automation::root_log(&cfg.root, &meta_dir(&cfg.root));
     let root = cfg.root.clone();
     let deps = LiveDeps::new(
         gh.for_caller("pr lists"),

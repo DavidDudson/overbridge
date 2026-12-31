@@ -1,0 +1,37 @@
+[package]
+name = "ob-decor-run"
+description = "What is laid over the lists a person reads: decorator runs, ticket and PR decoration, work-list facts and silences"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+ob-apps = { path = "../ob-apps" }
+ob-cmd = { path = "../ob-cmd" }
+ob-config = { path = "../ob-config" }
+ob-decor = { path = "../ob-decor" }
+ob-env = { path = "../ob-env" }
+ob-fs = { path = "../ob-fs" }
+ob-gh = { path = "../ob-gh" }
+ob-git = { path = "../ob-git" }
+ob-prlist = { path = "../ob-prlist" }
+ob-proto = { path = "../ob-proto" }
+ob-refresh = { path = "../ob-refresh" }
+ob-termtext = { path = "../ob-termtext" }
+ob-time = { path = "../ob-time" }
+ob-view = { path = "../ob-view" }
+ob-worklist = { path = "../ob-worklist" }
+serde_json.workspace = true
+sha1.workspace = true
+tokio.workspace = true
+[dev-dependencies]
+pretty_assertions.workspace = true
+rstest.workspace = true
+tempfile.workspace = true
+
+[lints]
+workspace = true

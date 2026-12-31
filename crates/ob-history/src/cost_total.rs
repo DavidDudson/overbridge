@@ -1,5 +1,7 @@
-//! `--by cost`: each workspace's token cost and agent time from its history, joined with the estimate and runtime of
-//! its recorded CI jobs. A part nobody recorded stays absent and marks the total partial; it is never zero.
+//! Each workspace's cost and time, from its history and its recorded CI jobs.
+//!
+//! `--by cost` joins token cost and agent time with the estimate and runtime of the CI jobs. A part nobody recorded
+//! stays absent and marks the total partial; it is never zero. So does a part whose log was cut inside the window.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -7,10 +9,14 @@ use std::path::Path;
 use serde_json::{Value, json};
 
 use crate::ci_cost::{self, CiSpent};
+use crate::ci_prices::RunnerRates;
 use crate::error::HistoryError;
 use crate::num::{num, to_f64, to_fixed};
+use crate::prices::Prices;
+use crate::record::Record;
 use crate::report::{duration, pad_end, pad_start};
-use crate::summary::Summary;
+use crate::store::{self, Files, Logs};
+use crate::summary::{self, Summary};
 
 const MISSING: &str = "not recorded";
 const UNPRICED: &str = "not priced";
@@ -116,7 +122,61 @@ struct Spent {
     time: Pair,
 }
 
+/// The workspaces whose history or CI jobs were cut away from the window, as the markers beside the logs say.
+#[derive(Debug, Default)]
+pub(crate) struct Lost {
+    history: BTreeSet<String>,
+    ci: BTreeSet<String>,
+}
+
+impl Lost {
+    /// `read` holds the times of each workspace's history lines that were read. The server's store may still hold
+    /// what the file dropped, which takes both ends of the dropped range: it may have missed the newer lines.
+    pub(crate) fn find<'a>(
+        meta: &Path,
+        read: impl IntoIterator<Item = (&'a str, Vec<f64>)>,
+        since: f64,
+        wanted: impl Fn(&str) -> bool,
+    ) -> Self {
+        let history = read
+            .into_iter()
+            .filter(|(ws, times)| {
+                ob_fs::trimmed(&store::file_for(&meta.join("history"), ws)).is_some_and(|cut| {
+                    let held = times.iter().any(|at| *at <= cut.from)
+                        && times.iter().any(|at| (*at - cut.to).abs() < f64::EPSILON);
+                    cut.to >= since && !held
+                })
+            })
+            .map(|(ws, _)| ws.to_owned())
+            .collect();
+        let ci = ob_fs::trimmed(&store::file_for(&meta.join("ci-jobs"), "jobs"))
+            .into_iter()
+            .flat_map(|cut| cut.ws)
+            .filter(|(ws, newest)| *newest >= since && wanted(ws))
+            .map(|(ws, _)| ws)
+            .collect();
+
+        Self { history, ci }
+    }
+}
+
 impl Spent {
+    /// Marks the agent side when its history lost lines, which leaves what remains too low.
+    fn with_history_cut(mut self, cut: bool) -> Self {
+        for pair in [&mut self.cost, &mut self.time] {
+            pair.agent.short |= cut;
+        }
+        self
+    }
+
+    /// Marks the CI side when the ledger lost jobs.
+    fn with_jobs_cut(mut self, cut: bool) -> Self {
+        for pair in [&mut self.cost, &mut self.time] {
+            pair.ci.short |= cut;
+        }
+        self
+    }
+
     fn of(history: Option<&Summary>, ci: Option<CiSpent>) -> Self {
         let tokens = history.map_or_else(Part::default, |found| {
             let turns = &found.cost;
@@ -166,6 +226,23 @@ impl Spent {
         self.cost.sum().is_some() || self.time.sum().is_some()
     }
 
+    fn figures(self) -> Figures {
+        let Self { cost, time } = self;
+
+        Figures {
+            ci_usd: cost.ci.value,
+            token_usd: cost.agent.value,
+            usd: cost.sum(),
+            ci_ms: time.ci.value,
+            agent_ms: time.agent.value,
+            ms: time.sum(),
+            cost_partial: cost.partial(),
+            time_partial: time.partial(),
+            ci_unpriced: cost.ci.unpriced,
+            token_unpriced: cost.agent.unpriced,
+        }
+    }
+
     fn to_json(self) -> Value {
         json!({
             "cost": self.cost.to_json(["ciUsd", "tokenUsd", "usd"]),
@@ -184,15 +261,144 @@ impl Spent {
     }
 }
 
+/// What the root `config.yml` says tokens and CI runners cost.
+#[derive(Debug, Clone, Default)]
+pub struct Pricing {
+    pub prices: Option<Prices>,
+    pub runner_rates: RunnerRates,
+}
+
+impl Pricing {
+    /// From the parsed root config; a block that does not parse counts as absent.
+    #[must_use]
+    pub fn of(config: &Value) -> Self {
+        Self {
+            prices: config
+                .get("prices")
+                .filter(|found| found.as_object().is_some_and(|found| !found.is_empty()))
+                .and_then(|found| serde_json::from_value(found.clone()).ok()),
+            runner_rates: config
+                .get("runnerRates")
+                .and_then(|found| serde_json::from_value(found.clone()).ok())
+                .unwrap_or_default(),
+        }
+    }
+}
+
+/// The figures of one workspace, or of several summed. An absent part was not recorded.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "four independent facts about two sums"
+)]
+pub struct Figures {
+    pub ci_usd: Option<f64>,
+    pub token_usd: Option<f64>,
+    pub usd: Option<f64>,
+    pub ci_ms: Option<f64>,
+    pub agent_ms: Option<f64>,
+    pub ms: Option<f64>,
+    pub cost_partial: bool,
+    pub time_partial: bool,
+    pub ci_unpriced: bool,
+    pub token_unpriced: bool,
+}
+
+/// Each workspace's figures, the dearest first, and their total.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Totals {
+    pub rows: Vec<(String, Figures)>,
+    pub total: Figures,
+}
+
+/// Where the two sides of a total are read from.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Source<'a> {
+    pub(crate) meta: &'a Path,
+    pub(crate) logs: &'a dyn Logs,
+    pub(crate) prices: Option<&'a Prices>,
+    pub(crate) runner_rates: &'a RunnerRates,
+}
+
+/// The totals `history --by cost` prints, for the workspaces in `names` (all of them without it).
+///
+/// # Errors
+///
+/// When a history file cannot be read.
+pub fn totals(
+    meta: &Path,
+    pricing: &Pricing,
+    since: f64,
+    names: Option<&BTreeSet<String>>,
+) -> Result<Totals, HistoryError> {
+    let source = Source {
+        meta,
+        logs: &Files(meta),
+        prices: pricing.prices.as_ref(),
+        runner_rates: &pricing.runner_rates,
+    };
+
+    joined(source, since, names).map(|found| found.totals())
+}
+
+pub(crate) fn joined(
+    source: Source<'_>,
+    since: f64,
+    names: Option<&BTreeSet<String>>,
+) -> Result<Report, HistoryError> {
+    let records: Vec<(String, Vec<Record>)> = match names {
+        Some(names) => names
+            .iter()
+            .map(|ws| {
+                let records = store::records_since(source.logs, "history", ws, since);
+                (ws.clone(), records)
+            })
+            .collect(),
+        None => crate::perf::read_all(source.logs, "history", since)?,
+    };
+    let times = records
+        .iter()
+        .map(|(ws, records)| (ws.as_str(), records.iter().map(Record::at).collect()));
+    let lost = Lost::find(source.meta, times, since, |ws| {
+        names.is_none_or(|names| names.contains(ws))
+    });
+    let history: Vec<(String, Summary)> = records
+        .into_iter()
+        .map(|(ws, records)| {
+            let within: Vec<&Record> = records.iter().filter(|rec| rec.at() >= since).collect();
+            (ws, summary::fold(&within, source.prices))
+        })
+        .collect();
+    let jobs = ci_jobs(source.meta);
+    let filter = ci_cost::Filter {
+        since,
+        ..ci_cost::Filter::default()
+    };
+    let mut ci = ci_cost::report(&jobs, source.runner_rates, filter, ci_cost::Group::Ws).spent();
+    ci.retain(|ws, _| names.is_none_or(|names| names.contains(ws)));
+
+    Ok(report(&history, &ci, &lost))
+}
+
+/// The CI ledger, read from its file and never through a `Logs`: the server's store keeps no CI rows.
+pub(crate) fn ci_jobs(meta: &Path) -> Vec<u8> {
+    Files(meta).lines("ci-jobs", "jobs")
+}
+
 /// One row per workspace, the dearest first, and their total.
 #[derive(Debug)]
 pub(crate) struct Report {
     rows: Vec<(String, Spent)>,
     total: Spent,
+    cut: bool,
 }
 
 /// Joins the folded history of each workspace with its recorded CI jobs.
-pub(crate) fn report(history: &[(String, Summary)], ci: &BTreeMap<String, CiSpent>) -> Report {
+pub(crate) fn report(
+    history: &[(String, Summary)],
+    ci: &BTreeMap<String, CiSpent>,
+    lost: &Lost,
+) -> Report {
     let history: BTreeMap<&str, &Summary> = history
         .iter()
         .map(|(ws, summary)| (ws.as_str(), summary))
@@ -205,7 +411,9 @@ pub(crate) fn report(history: &[(String, Summary)], ci: &BTreeMap<String, CiSpen
     let mut rows: Vec<(String, Spent)> = names
         .into_iter()
         .map(|ws| {
-            let spent = Spent::of(history.get(ws).copied(), ci.get(ws).copied());
+            let spent = Spent::of(history.get(ws).copied(), ci.get(ws).copied())
+                .with_history_cut(lost.history.contains(ws))
+                .with_jobs_cut(lost.ci.contains(ws));
             (ws.to_owned(), spent)
         })
         .filter(|(_, spent)| spent.recorded())
@@ -219,12 +427,28 @@ pub(crate) fn report(history: &[(String, Summary)], ci: &BTreeMap<String, CiSpen
         .iter()
         .map(|(_, spent)| *spent)
         .reduce(Spent::plus)
-        .unwrap_or_default();
+        .unwrap_or_default()
+        // a workspace whose every job was cut has no row to carry its mark
+        .with_history_cut(!lost.history.is_empty())
+        .with_jobs_cut(!lost.ci.is_empty());
 
-    Report { rows, total }
+    let cut = !lost.history.is_empty() || !lost.ci.is_empty();
+
+    Report { rows, total, cut }
 }
 
 impl Report {
+    fn totals(&self) -> Totals {
+        Totals {
+            rows: self
+                .rows
+                .iter()
+                .map(|(ws, spent)| (ws.clone(), spent.figures()))
+                .collect(),
+            total: self.total.figures(),
+        }
+    }
+
     pub(crate) fn to_json(&self) -> Value {
         let rows: Vec<Value> = self
             .rows
@@ -242,6 +466,12 @@ impl Report {
     }
 
     pub(crate) fn lines(&self) -> Vec<String> {
+        if self.rows.is_empty() && self.cut {
+            return vec![
+                "nothing left for this selection: records inside the window were trimmed"
+                    .to_owned(),
+            ];
+        }
         if self.rows.is_empty() {
             return vec!["no cost or time recorded for this selection".to_owned()];
         }

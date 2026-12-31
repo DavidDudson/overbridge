@@ -6,6 +6,8 @@
 
 use std::path::{Path, PathBuf};
 
+use ob_provider::Registry;
+
 use crate::git_env::{Env, without_hooks_path};
 use crate::precommit::{pre_commit_replacement, repo_hooks_dir, resolve, runnable};
 
@@ -21,6 +23,7 @@ pub(crate) struct GitHookSite {
     pub in_workspace: bool,
     /// The command that runs overbridge again.
     pub own: Vec<String>,
+    pub providers: Registry,
     /// The `pre-push` lines from stdin, read when an agent's push is screened for private information.
     pub pushed: Option<String>,
 }
@@ -81,8 +84,9 @@ pub(crate) fn run_git_hook(args: &[String], site: &GitHookSite, host: &dyn GitHo
     let top = top();
     // a config that cannot load leaves every hook as the repo wrote it
     let replacement = if hook == SKIPPED_HOOK || hook == PUSH_HOOK {
-        host.pre_commit(&top)
-            .and_then(|(skip, run)| pre_commit_replacement(&top, skip, run.as_deref(), &git))
+        host.pre_commit(&top).and_then(|(skip, run)| {
+            pre_commit_replacement(site.providers, &top, skip, run.as_deref(), &git)
+        })
     } else {
         None
     };
@@ -234,6 +238,7 @@ mod tests {
             cwd: top.to_path_buf(),
             in_workspace: true,
             own: words(&["overbridge"]),
+            providers: Registry::new(&[ob_provider_git_hooks::PROVIDER]),
             pushed: None,
         }
     }

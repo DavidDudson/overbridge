@@ -151,6 +151,7 @@ impl SystemDeps {
                 Ok(())
             }
             (pass::Name::Reclaim, Some(procs)) => reclaim_run::run_reported(&reclaim_run::Pass {
+                providers: crate::providers::PROVIDERS,
                 root: &self.root,
                 meta: &self.meta,
                 rt: &self.rt,

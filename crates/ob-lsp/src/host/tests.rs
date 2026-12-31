@@ -92,6 +92,10 @@ impl Spawner for Ports {
     }
 }
 
+fn ob_providers() -> ob_provider::Registry {
+    ob_provider::Registry::new(&[ob_provider_rust::PROVIDER, ob_provider_typescript::PROVIDER])
+}
+
 fn host(max_servers: u32) -> (Host<Ports>, Arc<World>) {
     host_with(max_servers, OnFull::Refuse)
 }
@@ -104,7 +108,7 @@ fn host_with(max_servers: u32, on_full: OnFull) -> (Host<Ports>, Arc<World>) {
         enabled: true,
         max_servers,
         on_full,
-        ..LspSection::default()
+        ..LspSection::default().with_provider_servers(ob_providers())
     };
 
     (Host::new(Ports(Arc::clone(&world)), section), world)
