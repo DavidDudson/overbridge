@@ -257,7 +257,7 @@ impl Port<'_> {
         exec_any(self.rt, &argv, MAIN_RED_MS)
     }
 
-    // arch-allow(git-spawn): git goes through `exec_any`: time-limited by GIT_MS, not counted
+    // Unchecked git spawn: git goes through `exec_any`: time-limited by GIT_MS, not counted
     /// The `needs` edges of a default branch's checks, from the bare clone; its own branch when the head is not fetched.
     fn main_needs(&self, root: &Path, slug: &str, read: &MainRead) -> Vec<Vec<String>> {
         let Some(bare) = crate::context_run::bare_of(root, slug) else {
