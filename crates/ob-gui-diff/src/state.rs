@@ -5,6 +5,7 @@ use std::ops::{Range, RangeInclusive};
 
 use ob_action::HunkIndex;
 use ob_diff::{DiffLine, FileDiff, FileStatus, Hunk, LineKind};
+use ob_diffview::Highlight;
 use ob_diffview::{
     Extras, Folds, HunkId, Layout, Mode, Row, Seen, Shown, ThreadSpot, Viewed, line_of,
     merge_spans, word_spans,
@@ -134,6 +135,7 @@ pub struct DiffState {
     threads_hidden: bool,
     item_names: bool,
     signatures: Signatures,
+    highlight: Highlight,
     risks: Risks,
     /// `None` until the renderer has measured itself: no row wraps.
     columns: Option<Columns>,
@@ -177,6 +179,7 @@ impl DiffState {
             threads_hidden: false,
             item_names: false,
             signatures: Signatures::default(),
+            highlight: Highlight::default(),
             risks: Risks::default(),
             columns: None,
             edited: BTreeMap::new(),
@@ -213,6 +216,7 @@ impl DiffState {
         next.threads_hidden = self.threads_hidden;
         next.item_names = self.item_names;
         next.signatures = self.signatures;
+        next.highlight = self.highlight;
         next.columns = self.columns;
         next.since_view = self.since_view;
         next.viewing = Viewing::carrying(self.opened_viewed());
@@ -576,6 +580,8 @@ impl DiffState {
 
     /// The cursor stays on its line or file.
     pub fn set_view(&mut self, prefs: DiffPrefs, height: usize) {
+        // Colours only: no row moves.
+        self.highlight = prefs.highlight;
         let now = (
             self.everything,
             self.relaxed,
@@ -1325,6 +1331,15 @@ impl DiffState {
     pub fn toggle_item_names(&mut self, height: usize) {
         self.item_names = !self.item_names;
         self.relayout(height);
+    }
+
+    #[must_use]
+    pub const fn highlight(&self) -> Highlight {
+        self.highlight
+    }
+
+    pub const fn set_highlight(&mut self, highlight: Highlight) {
+        self.highlight = highlight;
     }
 
     #[must_use]

@@ -170,13 +170,13 @@ A failed check or lint lists each place its output named, as `file:line` and mes
 
 ## Diff colours
 
-Added text is green and removed text red, with no background behind the line. Changed words are bold, as in a git word diff.
+Added text is green and removed text red, with no background behind the line. On a changed line only the characters that differ are coloured and bold, so `123` becoming `124` shows a red `3` and a green `4`. **Highlight: words** in the ⋯ menu colours the whole line and bolds the changed words instead, as in a git word diff.
 
 {{<demo name="gui-diff-colours" />}}
 
 ## Diff header
 
-The diff header switches the layout. **Churn** shows how many files and hunks are hidden; press it to show everything, each hidden file and hunk labelled with why, and again to hide them. Its ⋯ menu switches what is compared (branch, uncommitted or last turn) and holds context lines, turn and edit, follow, threads, folds, signatures and item names; the header names the compared scope when it is not the branch. **Signatures** picks which function, type and impl lines show beyond the diff's own: changed only (the default) names what holds a change, all names every one, none adds none; a changed function under 200 lines is drawn whole either way. Item names, off until you turn it on, lists each file's changed functions and types under its header and names them on hunks. What a narrow column cannot fit is also in that menu. Refresh in that menu, or `r` off a review thread, rereads the diff after a change the window did not see, such as a hand edit. The view, context, thread, follow, signature and item name choices stay after a restart.
+The diff header switches the layout. **Churn** shows how many files and hunks are hidden; press it to show everything, each hidden file and hunk labelled with why, and again to hide them. Its ⋯ menu switches what is compared (branch, uncommitted or last turn) and holds context lines, turn and edit, follow, threads, folds, signatures, highlight and item names; the header names the compared scope when it is not the branch. **Signatures** picks which function, type and impl lines show beyond the diff's own: changed only (the default) names what holds a change, all names every one, none adds none; a changed function under 200 lines is drawn whole either way. Item names, off until you turn it on, lists each file's changed functions and types under its header and names them on hunks. What a narrow column cannot fit is also in that menu. Refresh in that menu, or `r` off a review thread, rereads the diff after a change the window did not see, such as a hand edit. The view, context, thread, follow, signature, highlight and item name choices stay after a restart.
 
 {{<demo name="gui-diff-menu" />}}
 

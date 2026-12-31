@@ -223,6 +223,8 @@ controls! {
     DIFF_SIGNATURES_ON => "diff.signatures.on",
     DIFF_SIGNATURES_CHANGED => "diff.signatures.changed",
     DIFF_SIGNATURES_OFF => "diff.signatures.off",
+    DIFF_HIGHLIGHT_CHARACTERS => "diff.highlight.characters",
+    DIFF_HIGHLIGHT_WORDS => "diff.highlight.words",
     DIFF_RELOAD => "diff.reload",
     DIFF_OLDER_TURN => "diff.older-turn",
     DIFF_NEWER_TURN => "diff.newer-turn",

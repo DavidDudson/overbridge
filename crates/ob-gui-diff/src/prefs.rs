@@ -1,3 +1,5 @@
+use ob_diffview::Highlight;
+
 /// Which signature lines of items are drawn beyond what the diff itself holds.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum Signatures {
@@ -28,4 +30,5 @@ pub struct DiffPrefs {
     /// List each file's changed items and name hunks by them.
     pub item_names: bool,
     pub signatures: Signatures,
+    pub highlight: Highlight,
 }

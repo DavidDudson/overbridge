@@ -4,10 +4,27 @@ use std::collections::HashMap;
 use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash as _, Hasher as _};
 
-use similar::{ChangeTag, TextDiff};
+use similar::{ChangeTag, DiffTag, TextDiff};
 
 /// A longer line (bytes, either side) is marked changed whole: a word diff of a minified bundle would stall the frame.
 pub const MAX_LINE_BYTES: usize = 2000;
+
+/// How finely a changed line pair is compared.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+pub enum Highlight {
+    /// Only the characters that differ.
+    #[default]
+    Characters,
+    /// The words that differ, on lines coloured whole.
+    Words,
+}
+
+impl Highlight {
+    pub const ALL: [Self; 2] = [Self::Characters, Self::Words];
+}
+
+/// Below this share of common characters two replaced runs are marked whole, not letter by letter.
+const SIMILAR: f32 = 0.5;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Span {
@@ -45,6 +62,55 @@ pub fn word_spans(old: &str, new: &str) -> (Vec<Span>, Vec<Span>) {
 pub fn token_spans(old: &str, new: &str) -> (Vec<Span>, Vec<Span>) {
     let (before, after) = (tokens(old), tokens(new));
     spans_of(old, new, || TextDiff::from_slices(&before, &after))
+}
+
+/// Like [`token_spans`], then narrowed to the differing characters inside each replaced run that is alike enough.
+#[must_use]
+pub fn char_spans(old: &str, new: &str) -> (Vec<Span>, Vec<Span>) {
+    let (mut left, mut right): (Vec<Span>, Vec<Span>) = (Vec::new(), Vec::new());
+    if old == new || old.len() > MAX_LINE_BYTES || new.len() > MAX_LINE_BYTES {
+        return word_spans(old, new);
+    }
+    let (before, after) = (tokens(old), tokens(new));
+    for op in TextDiff::from_slices(&before, &after).ops() {
+        let gone = before.get(op.old_range()).unwrap_or_default().concat();
+        let came = after.get(op.new_range()).unwrap_or_default().concat();
+        if op.tag() == DiffTag::Equal {
+            grow(&mut left, gone.len(), false);
+            grow(&mut right, came.len(), false);
+            continue;
+        }
+        grow_replaced((&mut left, &gone), (&mut right, &came));
+    }
+    (left, right)
+}
+
+/// One replaced run: letter by letter when its two sides are alike, else each side whole.
+fn grow_replaced((left, gone): (&mut Vec<Span>, &str), (right, came): (&mut Vec<Span>, &str)) {
+    let chars = TextDiff::from_chars(gone, came);
+    if chars.ratio() < SIMILAR {
+        grow_changed(left, gone.len());
+        grow_changed(right, came.len());
+        return;
+    }
+    for change in chars.iter_all_changes() {
+        let len = change.value().len();
+        match change.tag() {
+            ChangeTag::Equal => {
+                grow(left, len, false);
+                grow(right, len, false);
+            }
+            ChangeTag::Delete => grow(left, len, true),
+            ChangeTag::Insert => grow(right, len, true),
+        }
+    }
+}
+
+/// A side an insertion or removal has nothing of takes no empty span.
+fn grow_changed(spans: &mut Vec<Span>, len: usize) {
+    if len > 0 {
+        grow(spans, len, true);
+    }
 }
 
 fn tokens(text: &str) -> Vec<&str> {
@@ -115,7 +181,7 @@ pub struct Piece {
 }
 
 /// One copy of a line pair, as wdiff draws it: unchanged text once, then at each change the removed words and the
-/// added ones. `left` and `right` are the pair's [`word_spans`].
+/// added ones. `left` and `right` are the pair's [`word_spans`] or [`char_spans`].
 #[must_use]
 pub fn merge_spans(old: &str, new: &str, left: &[Span], right: &[Span]) -> (String, Vec<Piece>) {
     let mut text = String::new();
@@ -169,7 +235,7 @@ pub fn merge_spans(old: &str, new: &str, left: &[Span], right: &[Span]) -> (Stri
     (text, pieces)
 }
 
-/// Keyed by a hash of both lines, so an entry never describes other text after a refresh; empties itself at its cap
+/// Keyed by a hash of both lines and the highlight, so an entry never describes other text after a refresh; empties itself at its cap
 /// instead of evicting one by one.
 #[derive(Debug)]
 pub struct SpanCache {
@@ -177,8 +243,9 @@ pub struct SpanCache {
     map: HashMap<u64, (Vec<Span>, Vec<Span>)>,
 }
 
-fn key_of(old: &str, new: &str) -> u64 {
+fn key_of(old: &str, new: &str, highlight: Highlight) -> u64 {
     let mut hasher = DefaultHasher::new();
+    highlight.hash(&mut hasher);
     old.hash(&mut hasher);
     new.hash(&mut hasher);
     hasher.finish()
@@ -193,12 +260,15 @@ impl SpanCache {
         }
     }
 
-    pub fn pair(&mut self, old: &str, new: &str) -> &(Vec<Span>, Vec<Span>) {
-        let key = key_of(old, new);
+    pub fn pair(&mut self, old: &str, new: &str, highlight: Highlight) -> &(Vec<Span>, Vec<Span>) {
+        let key = key_of(old, new, highlight);
         if self.map.len() >= self.cap && !self.map.contains_key(&key) {
             self.map.clear();
         }
-        self.map.entry(key).or_insert_with(|| word_spans(old, new))
+        self.map.entry(key).or_insert_with(|| match highlight {
+            Highlight::Characters => char_spans(old, new),
+            Highlight::Words => word_spans(old, new),
+        })
     }
 
     #[must_use]
@@ -240,6 +310,30 @@ mod tests {
             .iter()
             .map(|span| (text.get(span.start..span.end).unwrap_or(""), span.changed))
             .collect()
+    }
+
+    #[test]
+    fn marks_only_the_differing_characters() {
+        type Case<'a> = (&'a str, &'a str, &'a [&'a str], &'a [&'a str]);
+        let cases: [Case<'_>; 5] = [
+            ("123", "124", &["3"], &["4"]),
+            ("(foo)", "(foo, bar)", &[], &[", bar"]),
+            ("let x = 2023;", "let x = 2024;", &["3"], &["4"]),
+            ("a two b", "a three b", &["two"], &["three"]),
+            ("é1", "é2", &["1"], &["2"]),
+        ];
+        for (old, new, gone, came) in cases {
+            let (left, right) = char_spans(old, new);
+            let changed = |text, spans: &[Span]| -> Vec<String> {
+                marked(text, spans)
+                    .into_iter()
+                    .filter(|(_, changed)| *changed)
+                    .map(|(part, _)| part.to_owned())
+                    .collect()
+            };
+            assert_eq!(changed(old, &left), gone, "{old} / {new}");
+            assert_eq!(changed(new, &right), came, "{old} / {new}");
+        }
     }
 
     #[test]
@@ -331,16 +425,16 @@ mod tests {
     #[test]
     fn cache_keys_on_text_and_empties_when_full() {
         let mut cache = SpanCache::new(2);
-        cache.pair("a b", "a c");
-        cache.pair("a b", "a c");
-        cache.pair("a", "b");
+        cache.pair("a b", "a c", Highlight::Words);
+        cache.pair("a b", "a c", Highlight::Words);
+        cache.pair("a", "b", Highlight::Words);
         assert_eq!(cache.len(), 2);
         assert_eq!(
-            marked("a b", &cache.pair("a b", "a c").0),
+            marked("a b", &cache.pair("a b", "a c", Highlight::Words).0),
             [("a ", false), ("b", true)]
         );
         assert_eq!(
-            marked("a x", &cache.pair("a x", "a c").0),
+            marked("a x", &cache.pair("a x", "a c", Highlight::Words).0),
             [("a ", false), ("x", true)]
         );
         assert_eq!(cache.len(), 1);
