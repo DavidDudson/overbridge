@@ -5047,6 +5047,7 @@ dependencies = [
  "ob-checks",
  "ob-cli",
  "ob-config",
+ "ob-detect",
  "ob-fs",
  "ob-guard",
  "ob-guardprop",
@@ -5068,6 +5069,17 @@ dependencies = [
  "ob-propose",
  "ob-propose-ui",
  "ob-provider",
+ "ob-provider-coderabbit",
+ "ob-provider-copilot",
+ "ob-provider-git-hooks",
+ "ob-provider-github",
+ "ob-provider-github-actions",
+ "ob-provider-github-issues",
+ "ob-provider-jira",
+ "ob-provider-js-package-managers",
+ "ob-provider-nx",
+ "ob-provider-rust",
+ "ob-provider-typescript",
  "ob-prs-run",
  "ob-release",
  "ob-request-cmd",
@@ -5424,6 +5436,19 @@ dependencies = [
  "ob-termtext",
  "pretty_assertions",
  "serde_json",
+]
+
+[[package]]
+name = "ob-detect"
+version = "0.1.0-dev"
+dependencies = [
+ "ob-config",
+ "ob-gitrun",
+ "ob-glob",
+ "ob-provider",
+ "serde",
+ "serde_json",
+ "tempfile",
 ]
 
 [[package]]
@@ -6271,6 +6296,83 @@ dependencies = [
 ]
 
 [[package]]
+name = "ob-provider-coderabbit"
+version = "0.1.0-dev"
+dependencies = [
+ "ob-provider",
+]
+
+[[package]]
+name = "ob-provider-copilot"
+version = "0.1.0-dev"
+dependencies = [
+ "ob-provider",
+]
+
+[[package]]
+name = "ob-provider-git-hooks"
+version = "0.1.0-dev"
+dependencies = [
+ "ob-provider",
+]
+
+[[package]]
+name = "ob-provider-github"
+version = "0.1.0-dev"
+dependencies = [
+ "ob-provider",
+]
+
+[[package]]
+name = "ob-provider-github-actions"
+version = "0.1.0-dev"
+dependencies = [
+ "ob-provider",
+]
+
+[[package]]
+name = "ob-provider-github-issues"
+version = "0.1.0-dev"
+dependencies = [
+ "ob-provider",
+]
+
+[[package]]
+name = "ob-provider-jira"
+version = "0.1.0-dev"
+dependencies = [
+ "ob-provider",
+]
+
+[[package]]
+name = "ob-provider-js-package-managers"
+version = "0.1.0-dev"
+dependencies = [
+ "ob-provider",
+]
+
+[[package]]
+name = "ob-provider-nx"
+version = "0.1.0-dev"
+dependencies = [
+ "ob-provider",
+]
+
+[[package]]
+name = "ob-provider-rust"
+version = "0.1.0-dev"
+dependencies = [
+ "ob-provider",
+]
+
+[[package]]
+name = "ob-provider-typescript"
+version = "0.1.0-dev"
+dependencies = [
+ "ob-provider",
+]
+
+[[package]]
 name = "ob-prs-cmd"
 version = "0.1.0-dev"
 dependencies = [
@@ -6862,6 +6964,7 @@ dependencies = [
  "ob-cli",
  "ob-config",
  "ob-daemon-proto",
+ "ob-detect",
  "ob-diff",
  "ob-findings",
  "ob-finish",
@@ -6887,6 +6990,17 @@ dependencies = [
  "ob-proc",
  "ob-proto",
  "ob-provider",
+ "ob-provider-coderabbit",
+ "ob-provider-copilot",
+ "ob-provider-git-hooks",
+ "ob-provider-github",
+ "ob-provider-github-actions",
+ "ob-provider-github-issues",
+ "ob-provider-jira",
+ "ob-provider-js-package-managers",
+ "ob-provider-nx",
+ "ob-provider-rust",
+ "ob-provider-typescript",
  "ob-pty",
  "ob-release",
  "ob-section",

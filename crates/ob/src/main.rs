@@ -15,6 +15,7 @@ use ob_job::calls::CallRoute;
 mod check_queue_cmd;
 mod find_cmd;
 mod history_serve;
+mod providers_cmd;
 mod sandbox_cmd;
 mod top_cmd;
 mod worklist_cmd;
@@ -23,7 +24,7 @@ mod worklist_cmd;
 type Handled = Option<i32>;
 
 fn rust_command(args: &[std::ffi::OsString]) -> Handled {
-    let handlers: [fn(&[std::ffi::OsString]) -> Handled; 20] = [
+    let handlers: [fn(&[std::ffi::OsString]) -> Handled; 21] = [
         shell_command,
         fails_on_base,
         check,
@@ -44,6 +45,7 @@ fn rust_command(args: &[std::ffi::OsString]) -> Handled {
         skills,
         sandbox_cmd::run,
         find_cmd::run,
+        providers_cmd::run,
     ];
 
     handlers.iter().find_map(|handler| handler(args))

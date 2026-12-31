@@ -155,6 +155,12 @@ check-queue:
   #   - { priority: low, label: "^tech-debt$" }
   #   - { priority: low, branch: "^chore/" }
 
+# Providers are detected per repo (`overbridge providers ls` shows why). Switch one on or off by name; the root config
+# wins, and a repo file cannot disable a review, CI or ticket provider.
+# providers:
+#   nx:
+#     enabled: false
+
 # `loop-item` stops for plan approval unless approve: auto, which self-approves its plan and scope (for overnight
 # runs); a scope SPLIT or CLARIFY still stops it. After self-review it opens the PR (default) or, with pr: false,
 # stops at a committed, reviewed branch. `/loop-item <id> --no-pr` and `--pr` override pr for one run.

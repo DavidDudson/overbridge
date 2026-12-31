@@ -52,6 +52,7 @@ paths:
 - A new crate needs a layer in `arch/arch.toml`. Set layers by role, not dependency depth. A crate may depend only on strictly lower layers.
 - Escape one finding with `// arch-allow(<rule>): <reason>` on the line above the item.
 - Put provider-specific code in an `ob-provider-*` crate. Only the `[providers] roots` binaries depend on one; each registers it in its `src/providers.rs`, after the providers it requires.
+- Keep a provider's `detect` markers as data that `ob-detect` can answer by reading: no marker runs a command the repo chose. Detection turns parsers, planners and hints on and never removes a refusal. A new gate `Kind` (one a repo file cannot disable) goes in `is_gate`.
 - When a change removes a provider name from engine sources, lower that `[provider-names]` count to the number `just rs-arch` prints. Never raise one: move the code instead.
 - Give every new xtask rule a fixture pair in `xtask/tests/fixtures/{ok,bad}` and a test with the literal expected output (`path:line rule-id message`).
 - Keep checks syntactic (`syn`). Do not add dylint or rustdoc-JSON rules unless the rule needs type information.
