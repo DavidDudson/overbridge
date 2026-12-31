@@ -69,7 +69,8 @@ pub(crate) fn run(
             held.tried = now;
             let sent = page.and_then(|PrPage { comments, older }| {
                 // the page just read is done; identical cursors are asked once
-                held.older.retain(|held| Some(held) != target.older.as_ref());
+                held.older
+                    .retain(|held| Some(held) != target.older.as_ref());
                 let added: Vec<_> = older
                     .into_iter()
                     .filter(|page| !held.older.contains(page))

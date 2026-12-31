@@ -18,7 +18,8 @@ const PRS_PER_READ: usize = 5;
 /// Characters of a comment an event carries; the link has the rest.
 const BODY_KEPT: usize = 1500;
 
-const FIELDS: &str = "id url body publishedAt lastEditedAt viewerDidAuthor author{__typename login}";
+const FIELDS: &str =
+    "id url body publishedAt lastEditedAt viewerDidAuthor author{__typename login}";
 const PAGE_INFO: &str = "pageInfo{hasPreviousPage startCursor}";
 
 /// Which connection of a PR an earlier page belongs to.
@@ -128,10 +129,8 @@ impl PostedComment {
     /// What `seen` holds: a later edit is a new key.
     #[must_use]
     pub fn key(&self) -> String {
-        self.edited_ms.map_or_else(
-            || self.id.clone(),
-            |edited| format!("{}@{edited}", self.id),
-        )
+        self.edited_ms
+            .map_or_else(|| self.id.clone(), |edited| format!("{}@{edited}", self.id))
     }
 
     fn is_fresh(&self, floor: u64, seen: &BTreeSet<String>) -> bool {
@@ -201,12 +200,18 @@ fn is_name(text: &str) -> bool {
 
 fn connection(source: &Source, before: Option<&str>) -> String {
     let after = before
-        .filter(|cursor| cursor.bytes().all(|byte| byte.is_ascii_graphic() && byte != b'"' && byte != b'\\'))
+        .filter(|cursor| {
+            cursor
+                .bytes()
+                .all(|byte| byte.is_ascii_graphic() && byte != b'"' && byte != b'\\')
+        })
         .map_or_else(String::new, |cursor| format!(",before:\"{cursor}\""));
 
     match source {
         Source::Comments => format!("comments(last:50{after}){{{PAGE_INFO} nodes{{{FIELDS}}}}}"),
-        Source::Reviews => format!("reviews(last:30{after}){{{PAGE_INFO} nodes{{state {FIELDS}}}}}"),
+        Source::Reviews => {
+            format!("reviews(last:30{after}){{{PAGE_INFO} nodes{{state {FIELDS}}}}}")
+        }
         Source::Threads => format!(
             "reviewThreads(last:100{after}){{{PAGE_INFO} nodes{{id path line originalLine \
              comments(last:20){{{PAGE_INFO} nodes{{{FIELDS}}}}}}}}}"
@@ -398,7 +403,9 @@ pub fn parse_comments(reply: &str, targets: &[CommentTarget]) -> Vec<Option<PrPa
                 }
             });
 
-            Some(merged(std::iter::once(pull_page(newest, target)).chain(older)))
+            Some(merged(
+                std::iter::once(pull_page(newest, target)).chain(older),
+            ))
         })
         .collect()
 }
@@ -624,9 +631,21 @@ mod tests {
         let query = comments_query(std::slice::from_ref(&asking));
         let read = parse_comments(&next, &[asking]);
 
-        assert_eq!(queued.iter().flatten().map(|page| &page.older).collect::<Vec<_>>(), [&vec![older]]);
-        assert!(query.contains("o0:repository") && query.contains("comments(last:50,before:\"CUR\")"));
-        assert_eq!(read.iter().flatten().map(ids).collect::<Vec<_>>(), [["earlier"]]);
+        assert_eq!(
+            queued
+                .iter()
+                .flatten()
+                .map(|page| &page.older)
+                .collect::<Vec<_>>(),
+            [&vec![older]]
+        );
+        assert!(
+            query.contains("o0:repository") && query.contains("comments(last:50,before:\"CUR\")")
+        );
+        assert_eq!(
+            read.iter().flatten().map(ids).collect::<Vec<_>>(),
+            [["earlier"]]
+        );
     }
 
     #[test]
