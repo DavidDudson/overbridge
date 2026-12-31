@@ -148,6 +148,8 @@ impl Model {
             | ViewKey::Automation(_)
             | ViewKey::Finished
             | ViewKey::FinishedSummary(_)
+            | ViewKey::FinishedTurns(_)
+            | ViewKey::FinishedTurn(..)
             | ViewKey::ArmadaSummary(_)
             | ViewKey::Tasks(_)
             | ViewKey::Inbox(_)

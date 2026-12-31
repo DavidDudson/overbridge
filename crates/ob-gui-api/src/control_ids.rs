@@ -450,6 +450,8 @@ controls! {
     FINISHED_REPO => "finished.repo",
     FINISHED_RESTART => "finished.restart",
     FINISHED_SELECT => "finished.select",
+    FINISHED_TURN => "finished.turn",
+    FINISHED_TURN_READ => "finished.turn-read",
     NEEDED_OPEN => "needed.open",
     MILESTONE_OPEN => "milestones.open",
     ORCHESTRATOR_ANSWER => "orchestrator.answer",

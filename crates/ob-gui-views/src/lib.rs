@@ -24,6 +24,7 @@ mod findings_pane;
 mod finish;
 mod finished;
 mod finished_sections;
+mod finished_turns;
 mod graph_view;
 mod held;
 mod key;
@@ -118,6 +119,7 @@ pub use finished_sections::{
     FinishedSection, ci_line, cost_rows, decided_by, left_line, left_lines, local_checks,
     outcome_by, outcome_word, shipped_size, shipped_text,
 };
+pub use finished_turns::{OpenTurn, TurnAct, TurnLog, TurnLogRow};
 pub use graph_view::{GraphView, wheel_factor};
 pub use held::{Bar, Brief, HeldPane, Listed, Picked, Spot, Submission};
 pub use key::{PerfWindow, PrKind, ViewKey, plain};

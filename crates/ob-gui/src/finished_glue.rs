@@ -2,7 +2,7 @@
 
 use gpui::{Context, Window};
 use ob_gui_api::control_ids::FINISHED_RESTART;
-use ob_gui_views::{FinishedSection, finished_restart_call};
+use ob_gui_views::{FinishedSection, TurnAct, finished_restart_call};
 
 use super::{Reply, Shell, key_of};
 use crate::overlays::dialog::Dialog;
@@ -49,6 +49,12 @@ pub(super) fn restart(
         let _gone = weak.update(cx, |shell, cx| shell.post_reply(Reply::Restarted, call, cx));
     })
     .open(&shell.theme, window, cx);
+}
+
+pub(super) fn turn(shell: &mut Shell, act: TurnAct, cx: &mut Context<'_, Shell>) {
+    shell.tabs.finished_pane().act_turn(act);
+    shell.read_picked_summary(cx);
+    cx.notify();
 }
 
 /// The keys the field leaves to the list; true when one was taken.

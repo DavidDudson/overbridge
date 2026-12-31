@@ -2458,10 +2458,10 @@ impl Shell {
 
     /// A newly picked finished workspace has no summary yet.
     fn read_picked_summary(&self, cx: &Context<'_, Self>) {
-        if self.open_tab() == Some(Tab::Finished)
-            && let Some(view) = self.tabs.finished_shown().unread()
-        {
-            self.read_view(view, cx);
+        if self.open_tab() == Some(Tab::Finished) {
+            for view in self.tabs.finished_shown().unread() {
+                self.read_view(view, cx);
+            }
         }
     }
 
@@ -2568,6 +2568,13 @@ impl Shell {
             let _gone = shell.update(cx, |shell, cx| shell.show(Screen::Fleet, window, cx));
         });
 
+        let shell = cx.entity().downgrade();
+        let on_turn: finished_view::OnTurn = Rc::new(move |act, _, cx| {
+            shell
+                .update(cx, |shell, cx| finished_glue::turn(shell, act, cx))
+                .unwrap_or_default();
+        });
+
         finished_view::screen(
             self.tabs.finished_shown(),
             finished_view::Header {
@@ -2581,6 +2588,7 @@ impl Shell {
                 fold: on_fold,
                 restart: on_restart,
                 repo: on_repo,
+                turn: on_turn,
             },
         )
         .into_any_element()
@@ -3463,7 +3471,7 @@ impl Shell {
                 repos_host::stale(self, &key, cx)
             }
             Event::Stale(ViewKey::Finished) => self.reread_open(Tab::Finished, cx),
-            Event::Stale(key @ ViewKey::FinishedSummary(_)) => {
+            Event::Stale(key) if key.of_a_finished_pick() => {
                 if self.open_tab() == Some(Tab::Finished)
                     && self.tabs.finished_shown().view_keys().contains(&key)
                 {

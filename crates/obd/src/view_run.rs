@@ -595,6 +595,8 @@ mod tests {
             ViewKey::Prs(PrKind::Reviews),
             ViewKey::Stats,
             ViewKey::Turns(ws()),
+            ViewKey::FinishedTurns(ws()),
+            ViewKey::FinishedTurn(ws(), 1),
             ViewKey::Requests,
             ViewKey::Proposals,
             ViewKey::Review,
