@@ -357,6 +357,52 @@ impl Port<'_> {
         }
     }
 
+    fn record_ci_jobs(&self) {
+        // only through the daemon's client: REST with ETags, inside the shared rate gate
+        let Some(gh) = self.run.core.as_deref().and_then(Core::rest) else {
+            return;
+        };
+        let Some(Ok(slugs)) = self.run.meta.parent().map(repo_slugs) else {
+            return;
+        };
+        let read = crate::ci_jobs::refresh(
+            &self.run.meta,
+            epoch_ms(),
+            &self.state(),
+            &slugs,
+            |path, etag| {
+                let headers: Vec<(&str, &str)> =
+                    etag.iter().map(|etag| ("if-none-match", *etag)).collect();
+                let call = tokio::time::timeout(
+                    Duration::from_millis(MAIN_RED_MS),
+                    gh.rest_get(path, &headers, false),
+                );
+                let reply = self.rt.block_on(call).ok()?.ok()?;
+                let etag = reply
+                    .headers
+                    .iter()
+                    .find(|(name, _)| name.eq_ignore_ascii_case("etag"))
+                    .map(|(_, value)| value.clone());
+
+                // a rate limit is an error above; any other status is the branch's answer
+                Some(crate::ci_jobs::Answer {
+                    status: reply.status,
+                    etag,
+                    body: reply.body,
+                })
+            },
+        );
+
+        if let Some(read) = read {
+            let why = if read {
+                "recorded the CI jobs of owned branches"
+            } else {
+                "a read failed, so the rest waits for the next pass"
+            };
+            self.record(&Note::idle(("watch", "ci-jobs"), why));
+        }
+    }
+
     fn refresh_releases(&self) {
         // only through the daemon's client: this runs above the gates, where a `gh` spawn would reach tests
         if self.run.core.as_deref().and_then(Core::gh).is_none() {
@@ -877,6 +923,7 @@ fn tick(run: &WatchRunner, rt: &Handle) -> Beat {
     }
     // above the gates below: the window shows release notes with the watch off too
     port.refresh_releases();
+    port.record_ci_jobs();
     let enabled = port.config().enabled;
     if !enabled && !port.facts.reviews_on {
         wake_from_inbox(&port, &run.meta, enabled);

@@ -17,6 +17,7 @@ mod button_run;
 mod checkout_view;
 mod checks_cache;
 mod checks_view;
+mod ci_jobs;
 mod ci_run;
 mod claims;
 pub mod context_run;

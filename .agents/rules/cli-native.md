@@ -18,7 +18,7 @@ paths:
 - Run a `git -C` call through `ob_git::run_git` or `git_text`: it is time-limited and metered.
 - Ask whether a pid is alive only through `ob_fs::liveness::pid_alive`: it spawns nothing and needs no `/proc`.
 - Write a failure as `overbridge: <message>` on stderr with exit 1.
-- Record CI job times only in `ob-cli`'s `job_times.rs` (`<meta>/ci-durations.json`), and put `expectedMs` and `tailMs` only on unfinished top jobs.
+- Record CI jobs only through `ob_job::ci` (`<meta>/ci-jobs/jobs.jsonl`, which derives `<meta>/ci-durations.json`); only obd's `ci_jobs.rs` writes them. Put `expectedMs` and `tailMs` only on unfinished top jobs.
 - Write the root and workspace state files through `ob_fs::update_json` (lock, atomic rename, key order kept). Write nothing when the change fails.
 - Keep `serde_json`'s `preserve_order` on workspace-wide: config key order depends on it.
 - `ob-check` is layer 4, `ob` layer 7; nothing depends on `ob`. A crate may depend only on strictly lower layers.

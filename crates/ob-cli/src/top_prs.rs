@@ -7,11 +7,11 @@ use std::path::Path;
 use std::time::Duration;
 
 use ob_ids::{GithubTarget, GithubUrl};
+use ob_job::ci::{self, Usual};
 use ob_prlist::{JobState, is_rabbit_check};
 use serde_json::Value;
 
 use crate::job_needs::{self, Workflow};
-use crate::job_times::{self, Usual};
 use crate::prlist_refresh::Gh;
 use crate::prlist_status::{
     Author, Check, Comment, Request, Review, Thread, View, count_threads, reviewer_statuses,
@@ -698,7 +698,7 @@ fn pr_link(reader: &Reader<'_>, at: &At<'_>, number: u64, view: &Value) -> Optio
         human,
         (
             &workflows_at(reader, at.dir, view),
-            &job_times::keep(reader.meta, &at.claim.repo, checks_of(view)),
+            &ci::usual(reader.meta, &at.claim.repo),
         ),
     )?);
 

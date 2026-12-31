@@ -5305,6 +5305,7 @@ dependencies = [
  "ob-fs",
  "ob-git",
  "ob-ids",
+ "ob-job",
  "ob-meter",
  "ob-prlist",
  "ob-proc",
@@ -5873,6 +5874,7 @@ dependencies = [
  "ob-proto",
  "pretty_assertions",
  "rstest",
+ "serde",
  "serde_json",
  "tempfile",
 ]

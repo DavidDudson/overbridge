@@ -478,6 +478,7 @@ pub async fn install(cfg: Config, core: Arc<Core>) {
     ));
     core.set_worklist(WorklistHandle::new(&cfg.root, Arc::clone(&gate)));
     core.set_ci(CiHandle::new(meta_dir(&cfg.root), Arc::clone(&gate)));
+    core.set_rest(gh.for_caller("ci jobs"));
     core.set_gh(GhHandle::new(
         bulk(gh.for_caller("gh reads")),
         {
