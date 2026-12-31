@@ -460,7 +460,7 @@ fn join_pending(
         &send.held.slug,
         send.held.pr.try_into().unwrap_or_default(),
     )
-    .map_err(not_sent)?
+    .map_err(|why| not_sent(why.into()))?
     .review
     .ok_or_else(|| not_sent("the pending review is gone".to_owned()))?;
     let (mut placed, mut unplaced, mut added) = (Vec::new(), Vec::new(), Vec::new());
@@ -480,7 +480,7 @@ fn join_pending(
                 placed.push(note);
             }
             Err(why) if unplaceable(&why) => unplaced.push(note),
-            Err(why) => return Err(taken_back(&run, &added, &why)),
+            Err(why) => return Err(taken_back(&run, &added, &why.to_string())),
         }
     }
     let was_folded = !unplaced.is_empty();
@@ -494,6 +494,7 @@ fn join_pending(
             send.held.pr.try_into().unwrap_or_default(),
         )
         .is_ok_and(|found| found.review.is_some_and(|review| review.id == pending.id));
+        let why = why.to_string();
         return Err(if still_pending {
             taken_back(&run, &added, &why)
         } else {

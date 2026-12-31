@@ -18,6 +18,7 @@ ob-gh = { path = "../ob-gh" }
 ob-proc = { path = "../ob-proc" }
 ob-proto = { path = "../ob-proto" }
 ob-pty = { path = "../ob-pty" }
+ob-gitrun = { path = "../ob-gitrun" }
 ob-spawn = { path = "../ob-spawn" }
 ob-state = { path = "../ob-state" }
 ob-ws = { path = "../ob-ws" }

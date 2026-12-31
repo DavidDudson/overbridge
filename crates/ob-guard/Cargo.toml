@@ -17,6 +17,7 @@ ob-private = { path = "../ob-private" }
 ob-proc = { path = "../ob-proc" }
 ob-proto = { path = "../ob-proto" }
 ob-shellview = { path = "../ob-shellview" }
+ob-gitrun = { path = "../ob-gitrun" }
 ob-spawn = { path = "../ob-spawn" }
 ob-stacks = { path = "../ob-stacks" }
 regress.workspace = true

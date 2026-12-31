@@ -9,6 +9,7 @@ use serde_json::{Map, Value, json};
 
 use crate::api::{GhReply, GhRequest};
 use crate::bulk::{ItemRead, Need, Source};
+use crate::failure::GhFailure;
 use crate::item::{
     DEFAULT_FIELDS, GhItem, ITEM_FIELDS, ItemKind, PR_ONLY_FIELDS, STATE_FIELDS, age_text,
     item_line, linked_lines, pick,
@@ -41,7 +42,7 @@ pub struct ClaimedPr {
 /// What the command needs from outside.
 pub trait GhDeps: Sync {
     /// Answer a request: the server's reply, or a local one-shot store's when no server answers.
-    fn ask(&self, req: &GhRequest) -> impl Future<Output = Result<GhReply, String>> + Send;
+    fn ask(&self, req: &GhRequest) -> impl Future<Output = Result<GhReply, GhFailure>> + Send;
     /// The default repo: this directory's, else the workspace's only one.
     fn repo(&self) -> Option<String>;
     /// This workspace's claimed PR and the local head.
@@ -72,8 +73,8 @@ fn all_fields() -> Vec<String> {
 ///
 /// # Errors
 /// The token is no number, or names no repo and there is no default.
-pub(crate) fn parse_ref(token: &str, repo: Option<&str>) -> Result<(String, u64), String> {
-    let bad = || format!("'{token}' is not an issue or PR number");
+pub(crate) fn parse_ref(token: &str, repo: Option<&str>) -> Result<(String, u64), GhFailure> {
+    let bad = || GhFailure::Usage(format!("'{token}' is not an issue or PR number"));
     let (slug, rest) = match token.rsplit_once('#') {
         Some((slug, number)) if !slug.is_empty() => (Some(slug), number),
         Some((_, number)) => (None, number),
@@ -87,9 +88,9 @@ pub(crate) fn parse_ref(token: &str, repo: Option<&str>) -> Result<(String, u64)
     }
     let number: u64 = rest.parse().ok().ok_or_else(bad)?;
     let Some(slug) = slug.or(repo) else {
-        return Err(format!(
+        return Err(GhFailure::Usage(format!(
             "no repo for '{token}': pass --repo owner/name, or run inside a repo"
-        ));
+        )));
     };
     if number == 0 {
         return Err(bad());
@@ -104,7 +105,7 @@ pub(crate) fn parse_ref(token: &str, repo: Option<&str>) -> Result<(String, u64)
 pub(crate) fn group_refs(
     tokens: &[String],
     repo: Option<&str>,
-) -> Result<Vec<(String, Vec<u64>)>, String> {
+) -> Result<Vec<(String, Vec<u64>)>, GhFailure> {
     let mut out: Vec<(String, Vec<u64>)> = Vec::new();
     for text in tokens {
         let (slug, number) = parse_ref(text, repo)?;
@@ -120,7 +121,7 @@ pub(crate) fn group_refs(
     Ok(out)
 }
 
-fn fields_of(raw: Option<&str>, fallback: &[&str], body: bool) -> Result<Vec<String>, String> {
+fn fields_of(raw: Option<&str>, fallback: &[&str], body: bool) -> Result<Vec<String>, GhFailure> {
     let mut list: Vec<String> = raw.map_or_else(
         || fallback.iter().map(|text| (*text).to_owned()).collect(),
         |names| {
@@ -134,7 +135,10 @@ fn fields_of(raw: Option<&str>, fallback: &[&str], body: bool) -> Result<Vec<Str
     );
     let all = all_fields();
     if let Some(bad) = list.iter().find(|field| !all.contains(field)) {
-        return Err(format!("unknown field '{bad}'; fields: {}", all.join(", ")));
+        return Err(GhFailure::Usage(format!(
+            "unknown field '{bad}'; fields: {}",
+            all.join(", ")
+        )));
     }
     if body && !list.iter().any(|field| field == "body") {
         list.push("body".into());
@@ -393,11 +397,11 @@ struct Flags {
     limit: Option<String>,
 }
 
-fn parse_flags(args: &[String]) -> Result<(Flags, Vec<String>), String> {
+fn parse_flags(args: &[String]) -> Result<(Flags, Vec<String>), GhFailure> {
     let mut flags = Flags::default();
     let mut positionals = Vec::new();
     let mut it = args.iter();
-    let usage = |msg: String| format!("{msg}\n{GH_USAGE}");
+    let usage = |msg: String| GhFailure::Usage(format!("{msg}\n{GH_USAGE}"));
     while let Some(arg) = it.next() {
         let Some(flag) = arg.strip_prefix("--").filter(|text| !text.is_empty()) else {
             positionals.push(arg.clone());
@@ -448,15 +452,6 @@ fn parse_flags(args: &[String]) -> Result<(Flags, Vec<String>), String> {
     Ok((flags, positionals))
 }
 
-/// Why a subcommand stopped: the text `gh_command` hands back.
-struct CmdError(String);
-
-impl From<String> for CmdError {
-    fn from(text: String) -> Self {
-        Self(text)
-    }
-}
-
 struct Run<'a, Deps: GhDeps> {
     deps: &'a Deps,
     flags: Flags,
@@ -469,7 +464,7 @@ impl<Deps: GhDeps> Run<'_, Deps> {
         tokens: &[String],
         need: Need,
         fields: &[String],
-    ) -> Result<i32, CmdError> {
+    ) -> Result<i32, GhFailure> {
         let groups = group_refs(tokens, self.repo.as_deref())?;
         let mut replies = Vec::new();
         for (repo, numbers) in groups {
@@ -572,12 +567,23 @@ enum PlanError {
     NoRepo,
     Type,
     State,
+    Failure(GhFailure),
     Other(String),
 }
 
-impl From<String> for PlanError {
-    fn from(message: String) -> Self {
-        Self::Other(message)
+impl From<GhFailure> for PlanError {
+    fn from(failure: GhFailure) -> Self {
+        Self::Failure(failure)
+    }
+}
+
+impl From<PlanError> for GhFailure {
+    fn from(error: PlanError) -> Self {
+        if let PlanError::Failure(failure) = error {
+            failure
+        } else {
+            Self::Usage(error.into())
+        }
     }
 }
 
@@ -593,6 +599,7 @@ impl From<PlanError> for String {
             PlanError::NoRepo => "no repo: pass --repo owner/name, or run inside a repo".into(),
             PlanError::Type => "--type takes issues or prs".into(),
             PlanError::State => "--state takes open, closed or all".into(),
+            PlanError::Failure(failure) => failure.to_string(),
             PlanError::Other(message) => message,
         }
     }
@@ -986,9 +993,9 @@ fn print_linked<Deps: GhDeps>(
 ///
 /// # Errors
 /// A usage error (bad flag, bad number, no repo), or a failed read.
-pub async fn gh_command<Deps: GhDeps>(args: &[String], deps: &Deps) -> Result<i32, String> {
+pub async fn gh_command<Deps: GhDeps>(args: &[String], deps: &Deps) -> Result<i32, GhFailure> {
     let Some((sub, rest)) = args.split_first() else {
-        return Err(GH_USAGE.into());
+        return Err(GhFailure::Usage(GH_USAGE.into()));
     };
     let (flags, positionals) = parse_flags(rest)?;
     let limit = limit_of(&flags)?;
@@ -1000,10 +1007,7 @@ pub async fn gh_command<Deps: GhDeps>(args: &[String], deps: &Deps) -> Result<i3
             tokens,
             need,
             fields,
-        } => run
-            .items(&tokens, need, &fields)
-            .await
-            .map_err(|CmdError(text)| text),
+        } => run.items(&tokens, need, &fields).await,
         Plan::Diff { repo, number } => {
             let diff = deps.diff(&repo, number, run.flags.fresh).await?;
             deps.out(&diff);

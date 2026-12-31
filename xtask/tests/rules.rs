@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use xtask::config::Arch;
 use xtask::rules::layers::{self, CrateInfo};
-use xtask::rules::{constructors, manifest, primitives, shape};
+use xtask::rules::{constructors, manifest, primitives, shape, spawns};
 use xtask::source;
 use xtask::workspace::parse_metadata;
 use xtask::{Violation, run_arch};
@@ -214,6 +214,40 @@ fn layers_point_downward() -> Result<(), String> {
         ],
         "bad"
     );
+    Ok(())
+}
+
+#[test]
+fn git_spawn() -> Result<(), String> {
+    assert_eq!(
+        show(spawns::check(&[source("ok/git_spawn.rs")?])),
+        Vec::<String>::new(),
+        "ok fixture"
+    );
+    assert_eq!(
+        show(spawns::check(&[source("bad/git_spawn.rs")?])),
+        [
+            "bad/git_spawn.rs:2 git-spawn `git` spawned directly; use `ob_git::run_git` or `GitCall`, which limit and count it"
+        ],
+        "bad fixture"
+    );
+    Ok(())
+}
+
+#[test]
+fn a_test_module_file_may_spawn_git() -> Result<(), String> {
+    let parse = |path: &str, text: &str| {
+        source::File::parse(path, text).map_err(|violation| violation.to_string())
+    };
+    let files = [
+        parse("src/item.rs", "#[cfg(test)]\nmod tests;\n")?,
+        parse(
+            "src/item/tests.rs",
+            "fn repo() { Command::new(\"git\"); }\n",
+        )?,
+    ];
+
+    assert_eq!(show(spawns::check(&files)), Vec::<String>::new());
     Ok(())
 }
 

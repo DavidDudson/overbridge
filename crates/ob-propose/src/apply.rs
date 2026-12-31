@@ -1,8 +1,7 @@
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::time::Duration;
 
-use ob_spawn::capture;
+use ob_gitrun::{Git, GitOutput};
 
 const APPLY_LIMIT: Duration = Duration::from_secs(30);
 
@@ -38,18 +37,16 @@ impl ApplyMode {
 struct Refused(String);
 
 fn attempt(dir: &Path, patch: &Path, mode: ApplyMode, context: &[&str]) -> Result<(), Refused> {
-    let mut command = Command::new("git");
-
-    command
-        .arg("-C")
-        .arg(dir)
+    let ran = Git::at(dir)
         .args(["apply", "--recount", "--whitespace=nowarn"])
         .args(mode.flags())
         .args(context)
-        .arg(patch);
+        .arg(patch)
+        .run(APPLY_LIMIT)
+        .map(GitOutput::trimmed);
 
-    match capture(&mut command, APPLY_LIMIT) {
-        Ok(done) if done.success => Ok(()),
+    match ran {
+        Ok(done) if done.ok => Ok(()),
         Ok(done) => {
             let said = if done.stderr.is_empty() {
                 done.stdout
@@ -99,16 +96,12 @@ pub fn apply_diff(dir: &Path, diff: &str, mode: ApplyMode) -> Option<String> {
 
 #[must_use]
 pub fn repo_root(dir: &Path) -> Option<PathBuf> {
-    let mut command = Command::new("git");
-
-    command
-        .arg("-C")
-        .arg(dir)
-        .args(["rev-parse", "--show-toplevel"]);
-
-    let done = capture(&mut command, APPLY_LIMIT)
+    let done = Git::at(dir)
+        .args(["rev-parse", "--show-toplevel"])
+        .run(APPLY_LIMIT)
         .ok()
-        .filter(|done| done.success)?;
+        .map(GitOutput::trimmed)
+        .filter(|done| done.ok)?;
 
     (!done.stdout.is_empty()).then(|| PathBuf::from(done.stdout))
 }

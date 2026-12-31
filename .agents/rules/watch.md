@@ -20,8 +20,9 @@ paths:
 - Read a worktree's branch in a tick through the pass's `Heads` (`watch_host.rs`), never a `git branch` spawn.
 - Fire a retarget once per head for a PR whose base branch's newest PR merged (`parentMerged`), drafts included; the agent retargets, the watch never does.
 - Fire a trigger once per bot activity, head and thread count. A webhook never bypasses `triggersFor`.
+- Fire a conflict again on the same head when the merge test names a file the last conflict task did not. Measure with a time-limited fetch of the base and `git merge-tree` in the bare clone, never a `gh` call.
 - Send a bot thread's text into a task digest, never a human's. Keep the digest on one line.
-- Deliver each posted comment of another author, bot or human, once: one inbox event per GitHub node id (`ob-watch` `comments.rs`, `obd` `pr_comments.rs`). Quote its text line by line under the line that says it is data. Read a PR's comments only after its `updatedAt` moved. Send it in a category that wakes and thaws nothing.
+- Deliver each posted comment of another author, bot or human, once: one inbox event per GitHub node id and edit time (`ob-watch` `comments.rs`, `obd` `pr_comments.rs`). Quote its text line by line under the line that says it is data. Read a PR's comments only after its `updatedAt` moved. Send it as `review-feedback` in the PR's review group, so it wakes and thaws the workspace and awaits acknowledgement. Count a bodyless approval or changes-requested review, and read earlier pages on later passes until every new comment is delivered. Never redeliver a bot's conversation comment for an edit: it rewrites its summary on every push.
 - File each delivered comment on the PR's `review:<owner/name>#<n>` task, the one the review cause raises. Hold it in the ledger while the workspace has no record.
 - Nudge through the workspace's inbox. Never reopen or recreate a workspace to nudge. Restart a session only when no inbox waiter can wake it: once, and never one that is working or focused.
 - Never remove an idle `--local-dir` workspace: a revival loses the user's grant.

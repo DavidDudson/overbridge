@@ -7,7 +7,6 @@ use crate::Ctx;
 use crate::failure::Failure;
 use crate::icebox::{Freezing, Reclaim, freeze};
 use crate::inbox_wake;
-use crate::send::tell;
 use crate::state::read_workspace;
 use crate::watch_deliver::{
     deliver, deliver_to, notice_of, raise_causes, refuse_logged_out, refuse_paused,
@@ -49,24 +48,32 @@ fn field<'input>(input: &'input Value, name: &str) -> Result<&'input str, Effect
 fn label_and_tell(
     ctx: &Ctx<'_>,
     ws: &str,
-    notice: Notice,
+    (notice, causes): (Notice, &[Cause]),
     input: &Value,
 ) -> Result<(), EffectError> {
     let prompt = field(input, "prompt")?;
     let text = |key: &str| input.get("label")?.get(key)?.as_str();
+    let groups: Vec<String> = causes.iter().map(Cause::group).collect();
+    let meta = ctx.env.meta();
     let Some((summary, why)) = text("summary").zip(text("why")) else {
-        return tell(ctx, ws, notice, prompt).map_err(said);
-    };
+        let said = (notice, prompt, false);
 
-    push_labelled(
-        &ctx.env.meta(),
+        return ob_inbox::push_grouped(&meta, ws, said, &groups, &SystemPace)
+            .then_some(())
+            .ok_or_else(|| EffectError(format!("could not write {ws}'s inbox")));
+    };
+    let id = push_labelled(
+        &meta,
         ws,
         (notice, prompt),
         Label { summary, why },
         &SystemPace,
     )
-    .map(drop)
-    .ok_or_else(|| EffectError(format!("could not write {ws}'s inbox")))
+    .ok_or_else(|| EffectError(format!("could not write {ws}'s inbox")))?;
+    // the message is stored: without its group it only stays beside the older ones
+    let _grouped = ob_fs::inbox::regroup(&meta, ws, &id, &groups, &SystemPace);
+
+    Ok(())
 }
 
 /// The reasons of a watch message; none from an older server.
@@ -175,7 +182,7 @@ fn effect(ctx: &mut Ctx<'_>, kind: &str, input: &Value) -> Result<Value, EffectE
                 Notice::Info
             };
 
-            label_and_tell(ctx, ws, notice, input)?;
+            label_and_tell(ctx, ws, (notice, &causes), input)?;
 
             Ok(Value::Bool(true))
         }
