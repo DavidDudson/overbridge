@@ -38,7 +38,7 @@ use crate::fonts::Typeset as _;
 use crate::lines_view;
 use crate::lucide::Lucide;
 use crate::match_text::marked;
-use crate::settings_states;
+use crate::{settings_buttons, settings_states};
 
 #[path = "settings_repos_view.rs"]
 mod repos;
@@ -58,6 +58,9 @@ pub(crate) enum Act {
     /// A part of a card state's row; None is the default.
     State(&'static str, StatePart, Option<&'static str>),
     ResetState(&'static str),
+    ToggleButton(String),
+    /// A button moved left (true) or right.
+    MoveButton(String, bool),
     ResetPage,
     Manual,
     ResetAll,
@@ -305,6 +308,7 @@ fn control(pane: &SettingsPane, row: &SettingRow, theme: &Theme, on_act: &OnAct)
         Control::List => list(id, row, theme, on_act),
         Control::Patterns { reason } => patterns(id, row, reason, theme, on_act),
         Control::States => settings_states::table(pane, locked, theme, on_act),
+        Control::Buttons => settings_buttons::table(pane, locked, theme, on_act),
     }
 }
 
@@ -455,7 +459,8 @@ fn source(row: &SettingRow, repo: Option<&str>, theme: &Theme, on_act: &OnAct) -
     let key = row.setting.key;
     let line = div().flex().items_center().gap(space_px(space::S8));
     let said = |text: SharedString| ink(theme, text::CAPTION, Token::InkMuted).child(text);
-    let global = || match row.replaces.as_deref() {
+    let listed = row.setting.control != Control::Buttons;
+    let global = || match row.replaces.as_deref().filter(|_| listed) {
         None | Some("") => "Set for this repo".into(),
         Some(value) => format!("Global is {value}").into(),
     };
@@ -566,7 +571,11 @@ fn different(row: &SettingRow, theme: &Theme, on_act: &OnAct) -> Option<Div> {
             .children(row.differs.iter().enumerate().map(|(at, other)| {
                 button(
                     SharedString::from(format!("settings-differs-{key}-{at}")),
-                    format!("{}: {}", plain(&other.repo), other.value),
+                    if row.setting.control == Control::Buttons {
+                        plain(&other.repo)
+                    } else {
+                        format!("{}: {}", plain(&other.repo), other.value)
+                    },
                     theme,
                     (SETTINGS_SCOPE, Act::Scope(Some(other.repo.clone()))),
                     on_act,
