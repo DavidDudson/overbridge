@@ -67,14 +67,24 @@ fn key(slug: &str, branch: &str, ws: &str) -> String {
     format!("{slug} {branch} {ws}")
 }
 
-/// The claimed branches, and their stack's `layers`, of workspaces that are not reviews of someone else's PR.
-fn claimed(
-    state: &State,
-    slugs: &BTreeMap<String, Option<String>>,
-    layers: impl Fn(&str, &str) -> Vec<String>,
+/// What says which branches are owned.
+pub(crate) struct Claims<'a, L> {
+    pub(crate) state: &'a State,
+    pub(crate) slugs: &'a BTreeMap<String, Option<String>>,
+    /// The branches of a branch's stack.
+    pub(crate) layers: L,
+}
+
+/// The claimed branches, and their stack's layers, of workspaces that are not reviews of someone else's PR.
+fn claimed<L: Fn(&str, &str) -> Vec<String>>(
+    claims: &Claims<'_, L>,
     now: u64,
 ) -> BTreeMap<String, Owned> {
-    let layers = &layers;
+    let Claims {
+        state,
+        slugs,
+        layers,
+    } = claims;
 
     state
         .workspaces
@@ -333,9 +343,7 @@ impl<Get: FnMut(&str, Option<&str>) -> Option<Answer>> Budget<Get> {
 pub(crate) fn refresh(
     meta: &Path,
     now: u64,
-    state: &State,
-    slugs: &BTreeMap<String, Option<String>>,
-    layers: impl Fn(&str, &str) -> Vec<String>,
+    claims: &Claims<'_, impl Fn(&str, &str) -> Vec<String>>,
     get: impl FnMut(&str, Option<&str>) -> Option<Answer>,
 ) -> Option<bool> {
     let path = file(meta);
@@ -348,7 +356,7 @@ pub(crate) fn refresh(
         return None;
     }
 
-    let mut branches = synced(held.branches, claimed(state, slugs, layers, now), now);
+    let mut branches = synced(held.branches, claimed(claims, now), now);
     if branches.is_empty() && !path.exists() {
         return None;
     }

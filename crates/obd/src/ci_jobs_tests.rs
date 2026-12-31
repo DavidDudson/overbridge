@@ -6,7 +6,7 @@ use ob_proto::state::State;
 use pretty_assertions::assert_eq;
 use serde_json::{Value, json};
 
-use super::{Answer, EVERY_MS, refresh};
+use super::{Answer, Claims, EVERY_MS, refresh};
 
 const HOUR: u64 = 3_600_000;
 /// 2026-01-02T00:00:00Z
@@ -57,7 +57,12 @@ fn pass(
     let slugs = BTreeMap::from([("app".to_owned(), Some("o/app".to_owned()))]);
     let mut asked = Vec::new();
 
-    refresh(meta, now, state, &slugs, stacked, |path, etag| {
+    let claims = Claims {
+        state,
+        slugs: &slugs,
+        layers: stacked,
+    };
+    refresh(meta, now, &claims, |path, etag| {
         asked.push(format!("{path} {}", etag.unwrap_or("-")));
         let body = if path.contains("/jobs?") {
             json!({ "jobs": jobs })
@@ -213,7 +218,12 @@ fn a_branch_whose_read_fails_goes_last_next_pass() {
     let meta = tempfile::tempdir().unwrap();
     let slugs = BTreeMap::from([("app".to_owned(), Some("o/app".to_owned()))]);
     let mut first = Vec::new();
-    refresh(meta.path(), NOW, &owning(), &slugs, stacked, |path, _| {
+    let claims = Claims {
+        state: &owning(),
+        slugs: &slugs,
+        layers: stacked,
+    };
+    refresh(meta.path(), NOW, &claims, |path, _| {
         first.push(path.to_owned());
 
         None

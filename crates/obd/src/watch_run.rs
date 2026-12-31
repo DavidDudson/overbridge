@@ -373,9 +373,11 @@ impl Port<'_> {
         let read = crate::ci_jobs::refresh(
             &self.run.meta,
             epoch_ms(),
-            &self.state(),
-            &slugs,
-            |repo, branch| ob_stacks::stack_branches(root, repo, branch),
+            &crate::ci_jobs::Claims {
+                state: &self.state(),
+                slugs: &slugs,
+                layers: |repo: &str, branch: &str| ob_stacks::stack_branches(root, repo, branch),
+            },
             |path, etag| {
                 let headers: Vec<(&str, &str)> =
                     etag.iter().map(|etag| ("if-none-match", *etag)).collect();
