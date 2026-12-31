@@ -323,6 +323,7 @@ pub(super) fn area(shell: &mut Shell, ws: &str, cx: &Context<'_, Shell>) -> Opti
 
     Some(
         div()
+            .debug_selector(|| "sdk-view-pane".to_owned())
             .size_full()
             .flex()
             .flex_col()
