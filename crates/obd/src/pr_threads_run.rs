@@ -149,8 +149,10 @@ struct Pending {
 fn pending(run: Graphql<'_>, args: &str) -> Result<(), String> {
     let asked: Pending = serde_json::from_str(args).map_err(|error| error.to_string())?;
     match (&asked.id, &asked.file, asked.line) {
-        (Some(id), ..) if asked.discard => discard_pending(run, &asked.repo, asked.number, id),
-        (Some(id), ..) => edit_pending(run, id, &asked.body),
+        (Some(id), ..) if asked.discard => {
+            discard_pending(run, &asked.repo, asked.number, id).map_err(String::from)
+        }
+        (Some(id), ..) => edit_pending(run, id, &asked.body).map_err(String::from),
         (None, Some(path), Some(line)) => add_pending(
             run,
             &asked.repo,
@@ -165,7 +167,8 @@ fn pending(run: Graphql<'_>, args: &str) -> Result<(), String> {
                 left: asked.left,
             },
         )
-        .map(drop),
+        .map(drop)
+        .map_err(String::from),
         _ => Err("a new comment names a file and a line".to_owned()),
     }
 }
@@ -183,7 +186,7 @@ fn submit(
     let review = find_pending(run, repo, number)?
         .review
         .ok_or_else(|| format!("you have no pending comments on {repo}#{number}"))?;
-    submit_pending(run, &review.id, event, body)
+    submit_pending(run, &review.id, event, body).map_err(String::from)
 }
 
 fn written(run: Graphql<'_>, write: ThreadWrite<'_>) -> Result<(), String> {

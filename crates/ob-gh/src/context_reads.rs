@@ -111,6 +111,7 @@ impl<Transport: GraphQl> ContextDeps for ContextReads<Transport> {
                 |reply| parse_context(reply, &slug_text, pr),
             )
             .await
+            .map_err(|error| error.to_string())
     }
 
     fn probe(&self, slug: &str, pr: u64) -> Option<ContextProbe> {

@@ -267,7 +267,7 @@ impl<Item: GraphQl + NotifSource> PrListDeps for LiveDeps<Item> {
     }
 
     async fn read_full(&self, req: &FullRead<'_>) -> Result<Vec<Value>, String> {
-        read_full_rows(&self.gh, req).await
+        read_full_rows(&self.gh, req).await.map_err(String::from)
     }
 
     fn with_gates(&self, cache: PrListCache) -> PrListCache {
