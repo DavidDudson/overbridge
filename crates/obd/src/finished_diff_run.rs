@@ -163,7 +163,7 @@ fn view(root: &Path, reads: Vec<Read>) -> DiffView {
             };
 
             RepoDiff {
-                notes: notes_of(&diff, settings_of(root, &read.named)),
+                notes: notes_of(&diff, &settings_of(root, &read.named)),
                 repo: read.label,
                 diff,
                 base: None,
