@@ -237,6 +237,8 @@ mod settings_host;
 mod split_view;
 #[path = "view_mode_host.rs"]
 mod view_mode_host;
+#[path = "welcome_host.rs"]
+mod welcome_host;
 #[path = "work_host.rs"]
 mod work_host;
 use diff_header::DiffHeader;
@@ -475,6 +477,7 @@ pub(crate) struct Shell {
     tabs: Tabs,
     changelog: changelog_host::State,
     settings_screen: settings_host::State,
+    welcome: welcome_host::State,
     work: WorkHost,
     search: list_search::ListSearch,
     agent_starts: agent_start::AgentStarts,
@@ -566,7 +569,6 @@ impl Shell {
         let terminals = window_terminals(root.clone(), &launch, &section);
         glyph_motion::configure(section.animate && !launch.options.report_frames, window, cx);
         let daemon = request_daemon(&launch.settings);
-        let tab_actions = window_actions(&root, daemon.clone(), launch.stub.is_some());
         Self {
             needed: needed::Menu::default(),
             milestones: milestones::Menu::default(),
@@ -585,6 +587,7 @@ impl Shell {
             started: launch.started,
             requests: requests_host(&root, daemon.clone(), launch.stub.as_ref()),
             proposals: proposals_host(&root, daemon.clone(), launch.stub.as_ref()),
+            tab_actions: window_actions(&root, daemon.clone(), launch.stub.is_some()),
             stub: launch.stub,
             asks: requests_side::RequestsSide::default(),
             cover: Cover::None,
@@ -616,12 +619,12 @@ impl Shell {
             diffs: capped_diffs(&root, &launch.theme, daemon.clone(), section.pane_cap),
             actions: Actions::new(root.clone(), daemon.clone()),
             diff_column: DiffColumn::new(saved),
+            welcome: welcome_host::State::load(&root, keep),
             root,
             daemon,
             tabs: Tabs::opened(entries, saved.armada),
             changelog,
             settings_screen: settings_host::State::new(window, cx),
-            tab_actions,
             more: MoreHost::default(),
             over: DiffOver::default(),
             contents: content_host::ContentReads::default(),
@@ -2088,6 +2091,9 @@ impl Shell {
         } else {
             if tab == Tab::Changelog {
                 changelog_host::open(self);
+            }
+            if tab == Tab::Welcome {
+                welcome_host::opened(self);
             }
             self.read_tab(tab, cx);
         }
@@ -4300,6 +4306,7 @@ impl Shell {
             Overlay::Tab(Tab::Armada) => return Some(armada_host::area(self, cx)),
             Overlay::Tab(Tab::Changelog) => return Some(changelog_host::area(self, cx)),
             Overlay::Tab(Tab::Settings) => return Some(settings_host::area(self, window, cx)),
+            Overlay::Tab(Tab::Welcome) => return Some(welcome_host::area(self, cx)),
             Overlay::Tab(Tab::Repos) => return Some(repos_host::area(self, cx)),
             Overlay::Tab(tab) => self.tabs.lines(tab),
             Overlay::None | Overlay::Composer => return None,
@@ -5143,6 +5150,11 @@ impl Shell {
             settings_host::toggle(self, window, cx);
         } else if settings_host::open(self) && is_save(event) {
             settings_host::save(self, window, cx);
+        } else if welcome_host::open(self)
+            && self.focus.is_focused(window)
+            && event.keystroke.key == "enter"
+        {
+            welcome_host::act(self, crate::welcome_view::Act::Next, window, cx);
         } else {
             return self.on_view_chord(event, window, cx);
         }
@@ -6098,6 +6110,7 @@ impl Shell {
         if !self.reported {
             self.reported = true;
             self.open_stub_screen(window, cx);
+            welcome_host::first_run(self, window, cx);
             let started = self.started;
             let options = self.options;
             window.on_next_frame(move |_, cx| on_first_frame(options, started, cx));
@@ -6950,6 +6963,7 @@ const fn tab_place(tab: Tab) -> Place {
         Tab::Armada => Place::Armada,
         Tab::Changelog => Place::Changelog,
         Tab::Settings => Place::Settings,
+        Tab::Welcome => Place::Welcome,
         Tab::Orchestrator => Place::Window,
     }
 }

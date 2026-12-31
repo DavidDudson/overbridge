@@ -49,7 +49,7 @@ pub use comments::{COMMENT_PROPOSE, COMMENT_REFUSAL, CommentMode, comment_mode};
 pub use commit_style::CommitStyle;
 pub use dead::dead_keys;
 pub use error::ConfigError;
-pub use gates::{gate_flags, gate_lookup, registry};
+pub use gates::{gate_flags, gate_lookup, has_repos, registry};
 pub use item::{Tracker, is_owner_repo, item_id_of, template_fits, tracker};
 pub use jira_cli::{JiraAccount, jira_account};
 pub use js::Json;

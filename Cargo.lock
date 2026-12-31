@@ -5636,6 +5636,7 @@ dependencies = [
  "log",
  "ob-action",
  "ob-browser",
+ "ob-config",
  "ob-daemon-http",
  "ob-diff",
  "ob-feed",

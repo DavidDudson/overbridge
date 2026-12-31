@@ -323,6 +323,13 @@
     ]
   },
   {
+    "title": "Welcome",
+    "rows": [
+      ["enter", "Go to the next page"],
+      ["q", "Close"]
+    ]
+  },
+  {
     "title": "Top pane",
     "rows": [
       ["r", "Refresh"],

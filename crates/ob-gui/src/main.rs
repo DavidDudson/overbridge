@@ -155,6 +155,7 @@ mod versions;
 mod view_mode;
 mod view_read;
 mod viewed_file;
+mod welcome_view;
 mod work_bar;
 mod work_detail;
 mod work_graph;

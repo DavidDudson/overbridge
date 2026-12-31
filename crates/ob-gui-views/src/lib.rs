@@ -63,6 +63,7 @@ mod top_pane;
 mod turns;
 mod turns_pane;
 mod usage_chips;
+mod welcome;
 mod work_decor;
 mod work_detail;
 mod work_graph;
@@ -163,6 +164,7 @@ pub use turns_pane::{DiffTarget, Selected, TurnsIntent, TurnsPane};
 pub use usage_chips::{
     Heat, Measure, ProcessLine, UsageChip, UsageDetail, UsageGraph, usage_chips, usage_detail,
 };
+pub use welcome::{WelcomeFlow, WelcomePage};
 pub use work_detail::{DetailLine, WorkDetail};
 pub use work_graph::{EdgeKind, GraphEdge, GraphFrame, GraphNode, WorkGraph};
 pub use work_groups::{GroupHead, Grouping};
