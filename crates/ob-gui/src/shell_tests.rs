@@ -4140,11 +4140,11 @@ fn only_the_latest_decision_pressed_during_a_send_goes_out_after_it(cx: &mut Tes
     let dir = std::env::temp_dir().join(format!("obg-decide-{}", std::process::id()));
     let (daemon, posted) = crate::test_obd::fake_obd(&dir, r#"{"id":"act-1","status":"ok"}"#, "{}");
     let (shell, cx) = bare_shell(cx);
-    let mut actions = crate::actions::Actions::new(dir.clone(), Some(daemon));
+    let mut actions = Actions::new(dir, Some(daemon));
     actions.use_stub();
 
     shell.update(cx, |shell, cx| {
-        shell.tab_actions = std::sync::Arc::new(std::sync::Mutex::new(actions));
+        shell.tab_actions = Arc::new(Mutex::new(actions));
         for offer in [Decide::Actioned, Decide::Actioned, Decide::Dismissed] {
             feedback_host::decide(shell, "ws1", "f1", offer, cx);
         }
