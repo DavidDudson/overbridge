@@ -13,6 +13,8 @@ use ob_gh::{
 };
 use serde_json::Value;
 
+use ob_proto::state_view::{StateError, Workspaces};
+
 use crate::git::run as git_out;
 use crate::skill::refuse;
 use crate::{Exit, Io, Server};
@@ -22,30 +24,27 @@ pub(crate) use ob_cmd::slug_of_dir;
 /// One repo claim: name, branch and PR.
 pub(crate) type Claim = (String, Option<String>, Option<u64>);
 
-/// This workspace's repo claims in `state.json`.
-pub(crate) fn claims(env: &Env, ws: &str) -> Option<Vec<Claim>> {
-    let state: Value =
-        serde_json::from_str(&std::fs::read_to_string(env.meta().join("state.json")).ok()?).ok()?;
-    let repos = state
-        .get("workspaces")?
-        .get(ws)?
-        .get("repos")?
-        .as_object()?;
+/// This workspace's repo claims in `state.json`; none when there is no such workspace.
+pub(crate) fn claims(env: &Env, ws: &str) -> Result<Option<Vec<Claim>>, StateError> {
+    let Some(state) = crate::state::load(&env.meta())? else {
+        return Ok(None);
+    };
+    let Some(record) = Workspaces::of(&state)?.record(ws)? else {
+        return Ok(None);
+    };
 
-    Some(
-        repos
-            .iter()
-            .map(|(name, ch)| {
-                (
-                    name.clone(),
-                    ch.get("branch").and_then(Value::as_str).map(str::to_owned),
-                    ch.get("pr")
-                        .and_then(Value::as_u64)
-                        .filter(|count| *count > 0),
-                )
-            })
-            .collect(),
-    )
+    record
+        .claims()?
+        .into_iter()
+        .map(|claim| {
+            Ok((
+                claim.repo().to_owned(),
+                claim.branch()?.map(str::to_owned),
+                claim.pr()?.filter(|count| *count > 0),
+            ))
+        })
+        .collect::<Result<_, _>>()
+        .map(Some)
 }
 
 struct Deps<'a> {
@@ -59,6 +58,21 @@ struct Deps<'a> {
 impl Deps<'_> {
     fn worktree(&self, ws: &str, repo: &str) -> std::path::PathBuf {
         self.env.root.join(ws).join(repo)
+    }
+
+    fn tell(&self, why: &StateError) {
+        if let Ok(mut err) = self.err.lock() {
+            err.extend(["overbridge: ", &why.to_string(), "\n"]);
+        }
+    }
+
+    /// The claims of `ws`; a damaged state is told on stderr.
+    fn claimed_by(&self, ws: &str) -> Option<Vec<Claim>> {
+        claims(self.env, ws).unwrap_or_else(|why| {
+            self.tell(&why);
+
+            None
+        })
     }
 }
 
@@ -98,7 +112,7 @@ impl GhDeps for Deps<'_> {
             return Some(here);
         }
         let ws = self.env.name.as_deref()?;
-        let claims = claims(self.env, ws)?;
+        let claims = self.claimed_by(ws)?;
 
         match claims.as_slice() {
             [(name, ..)] => slug_of_dir(&self.worktree(ws, name)),
@@ -108,7 +122,8 @@ impl GhDeps for Deps<'_> {
 
     fn claimed(&self) -> Option<ClaimedPr> {
         let ws = self.env.name.as_deref()?;
-        let with_pr: Vec<_> = claims(self.env, ws)?
+        let with_pr: Vec<_> = self
+            .claimed_by(ws)?
             .into_iter()
             .filter(|(.., pr)| pr.is_some())
             .collect();
@@ -308,5 +323,25 @@ mod tests {
 
         assert_eq!((exit, out), (Exit::Code(1), String::new()));
         assert!(err.starts_with(said), "{err}");
+    }
+    #[test]
+    fn a_damaged_state_is_not_read_as_no_claims() {
+        let root = tempfile::tempdir().unwrap();
+        let env = Env {
+            root: root.path().to_path_buf(),
+            cwd: root.path().to_path_buf(),
+            name: Some("ws1".to_owned()),
+        };
+        std::fs::create_dir_all(env.meta()).unwrap();
+        std::fs::write(
+            env.meta().join("state.json"),
+            r#"{"workspaces":{"ws1":{"repos":[]}}}"#,
+        )
+        .unwrap();
+
+        assert_eq!(
+            claims(&env, "ws1").map_err(|why| why.to_string()),
+            Err("state.json: workspaces.ws1.repos is an array, not a mapping".to_owned())
+        );
     }
 }

@@ -223,9 +223,15 @@ fn copilot_is_requested_once_a_head(
 }
 
 #[rstest]
-#[case::review(Some(r#"{"workspaces":{"w":{"review":{"pr":1}}}}"#), true)]
-#[case::own(Some(r#"{"workspaces":{"w":{}}}"#), false)]
-#[case::unreadable(None, true)]
-fn a_review_workspace_is_refused(#[case] state: Option<&str>, #[case] held: bool) {
-    assert_eq!(held_for_review(state, "w"), held);
+#[case::review(Some(r#"{"workspaces":{"w":{"review":{"pr":1}}}}"#), Some(true))]
+#[case::own(Some(r#"{"workspaces":{"w":{}}}"#), Some(false))]
+#[case::no_file(None, Some(true))]
+#[case::damaged(Some("{"), None)]
+fn a_review_workspace_is_refused(#[case] state: Option<&str>, #[case] held: Option<bool>) {
+    let dir = tempfile::tempdir().unwrap();
+    if let Some(state) = state {
+        std::fs::write(dir.path().join("state.json"), state).unwrap();
+    }
+
+    assert_eq!(held_for_review(dir.path(), "w").ok(), held);
 }

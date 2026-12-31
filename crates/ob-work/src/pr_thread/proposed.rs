@@ -71,7 +71,7 @@ fn quote(host: &dyn Host, ws: &str, id: &str) -> Result<QuotedThread, String> {
             .to_owned()
     })?;
 
-    if host.is_review(ws) {
+    if host.is_review(ws).map_err(|why| why.to_string())? {
         return Err(
             "this is a review environment: nothing is posted to GitHub from here".to_owned(),
         );
@@ -301,6 +301,7 @@ mod tests {
     use std::collections::BTreeSet;
 
     use ob_gh::GhOut;
+    use ob_proto::state_view::StateError;
     use pretty_assertions::assert_eq;
     use rstest::rstest;
     use serde_json::json;
@@ -375,8 +376,8 @@ mod tests {
             }])
         }
 
-        fn is_review(&self, _ws: &str) -> bool {
-            false
+        fn is_review(&self, _ws: &str) -> Result<bool, StateError> {
+            Ok(false)
         }
 
         fn refresh(&self, _slug: &str, _pr: u64) -> String {

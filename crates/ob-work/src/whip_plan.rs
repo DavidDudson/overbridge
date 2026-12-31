@@ -8,6 +8,7 @@ use std::path::Path;
 
 use ob_cli::stack::{containing, read_stacks};
 use ob_cli::{Env, GitCli, natural};
+use ob_proto::state_view::StateError;
 use serde_json::{Map, Value, json};
 
 use crate::git::{AheadGit, GitProc};
@@ -422,47 +423,48 @@ fn facts(
     git: &dyn AheadGit,
     hold_hours: i64,
     now_ms: u64,
-) -> Option<Vec<WsFact>> {
-    let state: Value =
-        serde_json::from_str(&std::fs::read_to_string(env.meta().join("state.json")).ok()?).ok()?;
+) -> Result<Vec<WsFact>, String> {
+    let damaged = |why: StateError| why.to_string();
+    let state = crate::state::load(&env.meta())
+        .map_err(damaged)?
+        .ok_or_else(|| "the state file could not be read".to_owned())?;
     let sources = Sources { env, server, git };
-    let workspaces = state.get("workspaces")?.as_object()?;
-    let mut names: Vec<&String> = workspaces.keys().collect();
+    let mut records = crate::state::records(&state).map_err(damaged)?;
 
-    names.sort_by(|left, right| natural::compare(left, right));
+    records.sort_by(|left, right| natural::compare(left.name(), right.name()));
 
-    names
+    records
         .into_iter()
-        .map(|name| {
-            let entry = workspaces.get(name)?;
-            let claims = entry
-                .get("repos")
-                .and_then(Value::as_object)
-                .map_or_default(|repos| {
-                    repos
-                        .iter()
-                        .map(|(repo, claim)| {
-                            claim_fact(
-                                sources,
-                                name,
-                                (
-                                    repo,
-                                    text(claim, "branch"),
-                                    claim.get("pr").and_then(Value::as_u64),
-                                ),
-                                (hold_hours, now_ms),
-                            )
-                        })
-                        .collect()
-                });
+        .map(|record| {
+            let name = record.name();
+            let claims = record
+                .claims()
+                .map_err(damaged)?
+                .into_iter()
+                .map(|claim| {
+                    let branch = claim.branch().map_err(damaged)?;
 
-            Some(WsFact {
-                name: name.clone(),
-                agent: Some(text(entry, "agent"))
+                    Ok(claim_fact(
+                        sources,
+                        name,
+                        (
+                            claim.repo(),
+                            branch.unwrap_or_default(),
+                            claim.pr().map_err(damaged)?,
+                        ),
+                        (hold_hours, now_ms),
+                    ))
+                })
+                .collect::<Result<_, String>>()?;
+
+            Ok(WsFact {
+                name: name.to_owned(),
+                agent: record
+                    .text("agent")
                     .filter(|agent| !agent.is_empty())
                     .unwrap_or("claude")
                     .to_owned(),
-                held: held_of(&env.meta(), entry),
+                held: held_of(&env.meta(), record),
                 proposals: open_proposals(env, name),
                 claims,
             })
@@ -486,13 +488,13 @@ pub(crate) fn run(env: &Env, server: &dyn Server, args: &[&str], io: &mut Io<'_>
             _ => return usage(io),
         }
     }
-    let Some(rows) = facts(env, server, &GitProc, hold, io.now_ms) else {
-        drop(writeln!(
-            io.err,
-            "overbridge: whip plan: the state file could not be read"
-        ));
+    let rows = match facts(env, server, &GitProc, hold, io.now_ms) {
+        Ok(rows) => rows,
+        Err(why) => {
+            drop(writeln!(io.err, "overbridge: whip plan: {why}"));
 
-        return Exit::Code(1);
+            return Exit::Code(1);
+        }
     };
 
     match io.out.write_all(render(&rows, json_out).as_bytes()) {

@@ -102,6 +102,7 @@ fn parse<'args>(args: &[&'args str]) -> Result<Words<'args>, Refusal> {
 fn target(env: &Env, host: &dyn Host, ws: &str, words: &Words<'_>) -> Result<Target, Refusal> {
     let repo = words.repo;
     let claim = claims(env, ws)
+        .map_err(|why| Refusal(why.to_string()))?
         .unwrap_or_default()
         .into_iter()
         .find(|(name, ..)| name == repo)
@@ -543,11 +544,15 @@ fn check(env: &Env, ws: &str, words: &Words<'_>, now_ms: u64) -> Result<String, 
 }
 
 fn post(env: &Env, host: &dyn Host, ws: &str, words: &Words<'_>, io: &mut Io<'_>) -> Exit {
-    if host.is_review(ws) {
-        return fail(
-            io,
-            "this is a review environment: nothing is posted to GitHub from here",
-        );
+    match host.is_review(ws) {
+        Ok(false) => {}
+        Ok(true) => {
+            return fail(
+                io,
+                "this is a review environment: nothing is posted to GitHub from here",
+            );
+        }
+        Err(why) => return fail(io, &why.to_string()),
     }
     let audit = Audit {
         history: env.meta().join("history"),
@@ -629,8 +634,11 @@ pub(crate) fn run(
     io: &mut Io<'_>,
 ) -> Exit {
     let ws = match bound_workspace(env) {
-        Ok(ws) if claims(env, ws).is_some() => ws,
-        Ok(ws) => return fail(io, &format!("no workspace '{ws}'")),
+        Ok(ws) => match crate::state::exists(&env.meta(), ws) {
+            Ok(true) => ws,
+            Ok(false) => return fail(io, &format!("no workspace '{ws}'")),
+            Err(why) => return fail(io, &why.to_string()),
+        },
         Err(Failed(why)) => return fail(io, &why),
     };
 

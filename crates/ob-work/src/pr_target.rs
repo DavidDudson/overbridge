@@ -119,7 +119,9 @@ pub(crate) fn resolve(env: &Env, git: &dyn Git, flags: &Flags) -> Result<Target,
     let ws = flags.ws.as_deref().or(env.name.as_deref()).ok_or_else(|| {
         Refusal::new("not inside a workspace. Either cd into one or pass --ws <name>")
     })?;
-    let all = claims(env, ws).ok_or_else(|| Refusal::new(format!("no workspace '{ws}'")))?;
+    let all = claims(env, ws)
+        .map_err(|why| Refusal::new(why.to_string()))?
+        .ok_or_else(|| Refusal::new(format!("no workspace '{ws}'")))?;
     let candidates: Vec<_> = all
         .iter()
         .filter(|(name, _, pr)| match (&flags.repo, &flags.pr) {
