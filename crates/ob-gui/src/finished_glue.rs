@@ -10,7 +10,7 @@ use crate::tabs::Tab;
 
 pub(super) fn search(shell: &mut Shell, typed: &str, cx: &Context<'_, Shell>) {
     if shell.tabs.finished_pane().search(typed) {
-        shell.read_picked_summary(cx);
+        shell.read_picked_unread(cx);
         shell.reveal_finished();
     }
 }
@@ -53,7 +53,7 @@ pub(super) fn restart(
 
 pub(super) fn turn(shell: &mut Shell, act: TurnAct, cx: &mut Context<'_, Shell>) {
     shell.tabs.finished_pane().act_turn(act);
-    shell.read_picked_summary(cx);
+    shell.read_picked_unread(cx);
     cx.notify();
 }
 
@@ -75,7 +75,7 @@ pub(super) fn find_key(
         }
         "up" | "down" => {
             shell.tabs.key(Tab::Finished, &key_of(keystroke));
-            shell.read_picked_summary(cx);
+            shell.read_picked_unread(cx);
             shell.reveal_finished();
         }
         _ => return false,

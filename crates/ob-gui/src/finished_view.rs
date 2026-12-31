@@ -505,7 +505,7 @@ fn card(summary: &FinishedSummary, theme: &Theme) -> Div {
 }
 
 /// One turn: its figures, and under the open one its files and the way to read it.
-fn turn(at: usize, row: &TurnLogRow, log: &TurnLog, theme: &Theme, on_turn: &OnTurn) -> Div {
+fn turn(index: usize, row: &TurnLogRow, log: &TurnLog, theme: &Theme, on_turn: &OnTurn) -> Div {
     let started = row.at;
     let press = Rc::clone(on_turn);
     let figure = |value: &str, token: Token| ink(token, value, theme).flex_none();
@@ -513,7 +513,10 @@ fn turn(at: usize, row: &TurnLogRow, log: &TurnLog, theme: &Theme, on_turn: &OnT
         .flex()
         .items_start()
         .gap(px(f32::from(space::S8)))
-        .child(figure(&at.saturating_add(1).to_string(), Token::InkMuted))
+        .child(figure(
+            &index.saturating_add(1).to_string(),
+            Token::InkMuted,
+        ))
         .child(
             div()
                 .flex()
@@ -539,7 +542,7 @@ fn turn(at: usize, row: &TurnLogRow, log: &TurnLog, theme: &Theme, on_turn: &OnT
             },
         ))
         .child(figure(&row.diff, Token::Ink))
-        .id(("finished-turn", at))
+        .id(("finished-turn", index))
         .clickable(theme)
         .on_press(FINISHED_TURN, move |_, window, cx| {
             press(TurnAct::Toggle(started), window, cx);
@@ -704,7 +707,7 @@ fn section_body(
                     .unwrap_or_default()
                     .iter()
                     .enumerate()
-                    .map(|(at, row)| turn(at, row, log, theme, on_turn)),
+                    .map(|(index, row)| turn(index, row, log, theme, on_turn)),
             ),
     }
 }

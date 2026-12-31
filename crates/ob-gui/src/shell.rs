@@ -2449,15 +2449,15 @@ impl Shell {
             && (*key != ViewKey::Procs || self.open_tab() == Some(Tab::Perf));
         changelog_host::read(self, key);
         if *key == ViewKey::Finished {
-            self.read_picked_summary(cx);
+            self.read_picked_unread(cx);
         }
         if changed || suggested || apps || heads || repos || artifacts || findings {
             cx.notify();
         }
     }
 
-    /// A newly picked finished workspace has no summary yet.
-    fn read_picked_summary(&self, cx: &Context<'_, Self>) {
+    /// Fetches what the picked finished workspace has not read yet.
+    fn read_picked_unread(&self, cx: &Context<'_, Self>) {
         if self.open_tab() == Some(Tab::Finished) {
             for view in self.tabs.finished_shown().unread() {
                 self.read_view(view, cx);
@@ -2467,7 +2467,7 @@ impl Shell {
 
     fn pick_finished(&mut self, ws: &str, cx: &mut Context<'_, Self>) {
         if self.tabs.finished_pane().select(ws) {
-            self.read_picked_summary(cx);
+            self.read_picked_unread(cx);
             cx.notify();
         }
     }
@@ -3109,7 +3109,7 @@ impl Shell {
             armada_host::reread(self, cx);
         }
         if tab == Tab::Finished && outcome != KeyOutcome::Ignored {
-            self.read_picked_summary(cx);
+            self.read_picked_unread(cx);
             self.reveal_finished();
         }
     }
@@ -3947,7 +3947,7 @@ impl Shell {
                 self.tabs.finished_pane().want(&ws);
                 self.finished.clear(window, cx);
                 self.show(Screen::Finished, window, cx);
-                self.read_picked_summary(cx);
+                self.read_picked_unread(cx);
             }
             Goto::WorkspaceOr(ws, url) => {
                 let goto = if self.controller.open_workspace(&ws) {
