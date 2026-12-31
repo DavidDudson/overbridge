@@ -2586,11 +2586,8 @@ fn three_questions_are_drawn_with_previews_and_answered_together(cx: &mut TestAp
     cx.run_until_parked();
     let previewed = cx.debug_bounds("sdk-ask-preview-0-0").is_some();
     let picture_only = cx.debug_bounds("sdk-ask-preview-0-1").is_some();
-    for option in [
-        "sdk-ask-option-0-1",
-        "sdk-ask-option-1-0",
-        "sdk-ask-option-2-0",
-    ] {
+    cx.simulate_keystrokes("2");
+    for option in ["sdk-ask-option-1-0", "sdk-ask-option-2-0"] {
         let at = cx.debug_bounds(option).expect("drawn").center();
         cx.simulate_click(at, gpui::Modifiers::default());
         cx.run_until_parked();
