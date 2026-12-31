@@ -119,6 +119,12 @@ pub(super) fn area(shell: &Shell, cx: &Context<'_, Shell>) -> AnyElement {
 mod tests {
     use pretty_assertions::assert_eq;
 
+    use std::time::Instant;
+
+    use gpui::{AppContext as _, TestAppContext};
+    use ob_gui_api::{Theme, Workspaces};
+
+    use super::super::{Controller, Launch, Options, Settings, kit};
     use super::*;
 
     const REPOS: &str = "[repos.app]\nurl = \"git@example.com:acme/app.git\"\n";
@@ -140,5 +146,48 @@ mod tests {
             (before, State::load(fresh.path(), true).due),
             ([true, false, false], false)
         );
+    }
+
+    #[gpui::test]
+    fn the_palette_reopens_the_welcome_after_enter_closes_it(cx: &mut TestAppContext) {
+        let theme = Theme::darcula();
+        cx.update(|cx| kit::init(&theme, cx));
+        let mut made = None;
+        let (_, cx) = cx.add_window_view(|window, cx| {
+            let launch = Launch {
+                started: Instant::now(),
+                options: Options {
+                    exit_after_first_frame: false,
+                    report_first_frame: false,
+                    idle_seconds: None,
+                    visit_rounds: 0,
+                    watch_theme: false,
+                    report_frames: false,
+                },
+                theme,
+                settings: Settings { sock: None },
+                stub: None,
+                theme_changes: None,
+            };
+            let controller = Controller::new(Workspaces::new(Vec::new()), Vec::new());
+            let shell = cx.new(|cx| Shell::new(launch, controller, cx.focus_handle(), window, cx));
+            made = Some(shell.clone());
+            gpui_component::Root::new(shell, window, cx)
+        });
+        let shell = made.expect("a shell");
+        cx.run_until_parked();
+
+        let seen = ["ctrl-k", "enter", "ctrl-k"].map(|keys| {
+            cx.simulate_keystrokes(keys);
+            cx.run_until_parked();
+            if keys == "ctrl-k" {
+                cx.simulate_input("@welcome");
+                cx.simulate_keystrokes("enter");
+                cx.run_until_parked();
+            }
+            shell.read_with(cx, |shell, _| open(shell))
+        });
+
+        assert_eq!(seen, [true, false, true]);
     }
 }
