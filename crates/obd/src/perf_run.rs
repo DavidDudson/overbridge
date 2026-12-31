@@ -217,8 +217,8 @@ impl Inner {
     fn fold_picks(&self) {
         let now = now_ms();
         let sinces = WINDOWS.map(|window| {
-            let since = window_secs(window)
-                .map_or(0, |secs| now.saturating_sub(secs.saturating_mul(1000)));
+            let since =
+                window_secs(window).map_or(0, |secs| now.saturating_sub(secs.saturating_mul(1000)));
 
             ob_history::num::to_f64(since)
         });
