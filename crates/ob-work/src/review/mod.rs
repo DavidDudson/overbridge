@@ -318,7 +318,10 @@ fn toggle(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
         return fail(io, &format!("could not write the feedback held for {ws}"));
     }
     if let Err(why) = record_choices(&meta, &ws, &next, &which, io.now_ms) {
-        return fail(io, &format!("the choice is kept but not recorded: {why}"));
+        drop(writeln!(
+            io.err,
+            "overbridge: the choice was not recorded: {why}"
+        ));
     }
 
     print(io, &show_text(&next))
@@ -331,7 +334,7 @@ fn record_choices(
     held: &Held,
     which: &Which,
     now: u64,
-) -> Result<(), String> {
+) -> Result<(), ob_findings::human::StoreError> {
     let chosen: Vec<(String, bool)> = held
         .findings
         .iter()

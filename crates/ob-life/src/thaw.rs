@@ -308,7 +308,12 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
 
     let prompt = parsed.value("prompt").filter(|text| !text.is_empty());
     let prompt = match (parsed.value("notes"), prompt) {
-        (Some(notes), Some(prompt)) => Some(recorded(ctx, &ws, notes, prompt)?),
+        // a workspace that cannot be thawed has no agent to tell the ids to
+        (Some(notes), Some(prompt))
+            if record.get("iceboxed").is_some_and(|mark| !mark.is_null()) =>
+        {
+            Some(recorded(ctx, &ws, notes, prompt))
+        }
         (_, prompt) => prompt.map(str::to_owned),
     };
 

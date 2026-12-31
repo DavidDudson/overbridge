@@ -155,12 +155,18 @@ impl Comments {
         self.items
             .iter()
             .map(|item| {
-                serde_json::json!({
+                let mut note = serde_json::json!({
                     "repo": item.repo,
                     "file": item.path,
                     "line": line_now(files, repos, item).unwrap_or(item.no),
                     "note": item.body,
-                })
+                });
+                if item.side == Side::Old {
+                    if let Some(fields) = note.as_object_mut() {
+                        fields.insert("left".to_owned(), true.into());
+                    }
+                }
+                note
             })
             .collect::<serde_json::Value>()
             .to_string()

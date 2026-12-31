@@ -634,10 +634,18 @@ fn remember(env: &Env, send: &Outgoing<'_>, io: &mut Io<'_>) {
             file: draft.file.clone(),
             line: u64::try_from(draft.line).unwrap_or_default(),
             body: draft.body.clone(),
-            sha: Some(draft.head.clone()),
+            sha: (!draft.left).then(|| draft.head.clone()),
             repo: repo.clone(),
             pr: u64::try_from(send.held.pr).ok(),
         })
+        .chain(send.drafts.summary.as_ref().map(|summary| Comment {
+            file: String::new(),
+            line: 0,
+            body: summary.clone(),
+            sha: Some(send.held.head.clone()),
+            repo: repo.clone(),
+            pr: u64::try_from(send.held.pr).ok(),
+        }))
         .collect();
 
     if let Err(why) = record_notes(&env.meta(), send.ws, io.now_ms, &notes) {

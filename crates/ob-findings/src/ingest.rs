@@ -2,6 +2,8 @@
 //!
 //! The caller runs `pr context --full --json` ([`request`] builds its words); [`record`] stores each finding once.
 
+use std::collections::BTreeSet;
+
 use serde::Serialize;
 use serde_json::Value;
 
@@ -206,9 +208,12 @@ fn review_from(review: &Value, ws: &str, repo: &str, pr: u64, now_ms: u64) -> Op
     }
     let author = text(review, "author");
 
+    let sha = commit_sha(text(review, "commit"));
+    let said = format!("{pr}\0{}\0{body}", sha.as_deref().unwrap_or_default());
+
     Some(Stored {
         kind: "finding",
-        id: bot_id("human", author, "", "0", body),
+        id: bot_id("human", author, "", "0", &said),
         at: now_ms,
         ws: ws.to_owned(),
         source: "human",
@@ -222,29 +227,35 @@ fn review_from(review: &Value, ws: &str, repo: &str, pr: u64, now_ms: u64) -> Op
         recommendation: body.to_owned(),
         repo: (!repo.is_empty()).then(|| repo.to_owned()),
         pr: Some(pr),
-        sha: commit_sha(text(review, "commit")),
+        sha,
     })
 }
 
 /// A comment the user posted from the window is stored already: its thread takes that id, so it stays one finding.
-fn known_as(found: Stored, have: &[Object]) -> Stored {
+fn known_as(found: Stored, have: &[Object], taken: &mut BTreeSet<String>) -> Stored {
     let same = |record: &&Object| {
         fields::text(record, "reviewer") == Some("user")
             && fields::text(record, "file") == Some(found.file.as_str())
+            && record.get("line").and_then(Value::as_u64) == Some(found.line)
             && fields::text(record, "recommendation") == Some(found.recommendation.as_str())
             && record.get("pr").and_then(Value::as_u64) == found.pr
     };
     let id = have
         .iter()
         .filter(|_| found.source == "human")
-        .find(same)
-        .and_then(|record| fields::text(record, "id"));
+        .filter(same)
+        .filter_map(|record| fields::text(record, "id"))
+        .find(|id| !taken.contains(*id));
 
     match id {
-        Some(id) => Stored {
-            id: id.to_owned(),
-            ..found
-        },
+        Some(id) => {
+            taken.insert(id.to_owned());
+
+            Stored {
+                id: id.to_owned(),
+                ..found
+            }
+        }
         None => found,
     }
 }
@@ -280,15 +291,16 @@ pub(crate) fn record(
         .and_then(Value::as_array)
         .map_or(&[][..], Vec::as_slice);
     let records = store.read(ws);
+    let mut taken = BTreeSet::new();
     let found: Vec<Stored> = threads
         .iter()
         .filter_map(|thread| stored_from(thread, ws, repo, pr, now_ms))
-        .map(|found| known_as(found, &records))
         .chain(
             reviews
                 .iter()
                 .filter_map(|review| review_from(review, ws, repo, pr, now_ms)),
         )
+        .map(|found| known_as(found, &records, &mut taken))
         .collect();
     let have = store.finding_ids(ws);
     // a comment stored from the window has no thread yet, so it is written again with one

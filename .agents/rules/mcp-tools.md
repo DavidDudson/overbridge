@@ -28,7 +28,7 @@ paths:
 - `comment-recommend` reads whether comments need approval from the `<meta>/agent/<ws>.approvals` marker, not from config. Keep it so.
 - `local-review` writers keep the `localReview` key order `summary`, `at`, `heads`, `risks` and write through `ob_fs::update_json`.
 - Give a finding line its origin `sha` and an actioned disposition its `fixSha`, whatever the source (panel, bot, human). Append; never rewrite a stored line.
-- Store a person's review comment as a `human` finding where it is sent or posted (`send` and `thaw` `--notes`, `review send`, a submitted pending review, `findings ingest`), through `ob_findings::human`, before the agent reads it. Record their keep or drop of a held finding as a disposition by `user`.
+- Store a person's review comment as a `human` finding where it is sent or posted (`send` and `thaw` `--notes`, `review send`, a submitted review, `findings ingest`), before the agent reads it. All but `findings ingest` go through `ob_findings::human`. Record their keep or drop of a held finding as a disposition by `user`.
 - Triage a finding with its own `finding-triage` line (`findings triage`); the fold keeps the reviewer's stored `category` for the stats.
 - `findings` stores `<meta>/findings/<safe ws>.jsonl` with folder 0700 and file 0600. Keep the reasons table in `crates/ob-findings/src/reasons.rs` in step with the `taxonomy` golden.
 

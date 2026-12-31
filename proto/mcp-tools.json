@@ -2421,7 +2421,7 @@
         "findings",
         "ingest"
       ],
-      "description": "Record the PR's unresolved review threads (bot and human) as findings with their full text and origin commit. Run it before replying to or resolving threads; returns each finding's id and thread id."
+      "description": "Record the PR's unresolved review threads (bot and human) and each person's review body as findings with their full text and origin commit. Run it before replying to or resolving threads; returns each finding's id and thread id."
     },
     {
       "positionals": [],
@@ -2478,7 +2478,7 @@
         "findings",
         "add"
       ],
-      "description": "Record a finding the ingest could not see (a review-body comment, an outside-diff nitpick): source, reviewer, file, line, severity, summary and the reviewer's full recommendation text."
+      "description": "Record a finding the ingest could not see (a bot's review-body comment, an outside-diff nitpick): source, reviewer, file, line, severity, summary and the reviewer's full recommendation text."
     },
     {
       "positionals": [

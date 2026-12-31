@@ -1,5 +1,6 @@
 //! `--notes` of `send` and `thaw`: the review comments the user wrote in the window, stored as findings before the agent reads them.
 
+use std::io::Write as _;
 use std::path::{Component, Path};
 
 use ob_findings::human::{Note, record_notes};
@@ -8,7 +9,6 @@ use serde::Deserialize;
 
 use crate::Ctx;
 use crate::add::GIT_LIMIT;
-use crate::failure::Failure;
 
 #[derive(Debug, Deserialize)]
 struct Asked {
@@ -19,6 +19,9 @@ struct Asked {
     #[serde(default)]
     line: u64,
     note: String,
+    /// A removed line: HEAD's numbering does not hold it.
+    #[serde(default)]
+    left: bool,
 }
 
 fn one_folder(name: &str) -> bool {
@@ -42,15 +45,18 @@ fn folder_of(ws: &Path, asked: &str) -> Option<String> {
     worktrees.next().filter(|_| worktrees.next().is_none())
 }
 
-/// `message` with the ids of the findings `notes` were stored as.
-pub(crate) fn recorded(
-    ctx: &Ctx<'_>,
-    workspace: &str,
-    notes: &str,
-    message: &str,
-) -> Result<String, Failure> {
+/// `message` with the ids of the findings `notes` were stored as; a failure warns and leaves it as it is, so it is still delivered.
+pub(crate) fn recorded(ctx: &mut Ctx<'_>, workspace: &str, notes: &str, message: &str) -> String {
+    stored(ctx, workspace, notes, message).unwrap_or_else(|why| {
+        drop(writeln!(ctx.err, "overbridge: {why}"));
+
+        message.to_owned()
+    })
+}
+
+fn stored(ctx: &Ctx<'_>, workspace: &str, notes: &str, message: &str) -> Result<String, String> {
     let asked: Vec<Asked> = serde_json::from_str(notes)
-        .map_err(|error| Failure::say(format!("--notes is not a list of comments: {error}")))?;
+        .map_err(|error| format!("--notes is not a list of comments: {error}"))?;
     let dir = ctx.env.root.join(workspace);
     let notes: Vec<Note> = asked
         .into_iter()
@@ -58,6 +64,7 @@ pub(crate) fn recorded(
             let repo = folder_of(&dir, &asked.repo);
             let sha = repo
                 .as_deref()
+                .filter(|_| !asked.left)
                 .and_then(|repo| git_text(&dir.join(repo), &["rev-parse", "HEAD"], GIT_LIMIT));
 
             Note {
@@ -71,7 +78,7 @@ pub(crate) fn recorded(
         })
         .collect();
     let ids = record_notes(&ctx.env.meta(), workspace, ctx.now_ms, &notes)
-        .map_err(|why| Failure::say(format!("the comments were not recorded: {why}")))?;
+        .map_err(|why| format!("the comments were not recorded: {why}"))?;
     let numbered: Vec<String> = ids
         .iter()
         .enumerate()

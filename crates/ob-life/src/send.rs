@@ -86,7 +86,7 @@ fn deliver(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
         )));
     }
     let message = match notes {
-        Some(notes) => recorded(ctx, name, notes, message)?,
+        Some(notes) => recorded(ctx, name, notes, message),
         None => message.to_owned(),
     };
     tell(ctx, name, Notice::Message(ob_inbox::caller()), &message)?;

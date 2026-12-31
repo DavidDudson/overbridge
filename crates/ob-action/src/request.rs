@@ -471,7 +471,6 @@ fn head_sha<'a>(args: &'a Map<String, Value>, key: &str) -> Result<&'a str, Refu
         .ok_or_else(|| refused(400, format!("args.{key} must be a commit hash")))
 }
 
-/// The text goes after `--` when it starts with a dash.
 /// The review comments to store as findings, a JSON list.
 fn push_notes(args: &Map<String, Value>, line: &mut Vec<String>) -> Result<(), Refusal> {
     if args.contains_key("notes") {
@@ -480,6 +479,7 @@ fn push_notes(args: &Map<String, Value>, line: &mut Vec<String>) -> Result<(), R
     Ok(())
 }
 
+/// The text goes after `--` when it starts with a dash.
 fn push_typed(args: &Map<String, Value>, line: &mut Vec<String>) -> Result<(), Refusal> {
     let typed = free_text(args, "text")?;
     if typed.starts_with('-') {

@@ -111,6 +111,29 @@ fn review_comments_are_stored_as_findings_and_the_agent_gets_their_ids() -> Res<
 }
 
 #[test]
+fn a_comment_that_cannot_be_recorded_is_still_delivered() -> Res<()> {
+    let world = world("send")?;
+    std::fs::write(world.root.join(".overbridge/findings"), "not a folder")?;
+    let notes = r#"[{"file":"src/a.rs","line":4,"note":"handle the empty case"}]"#;
+
+    let ran = drive(
+        &world,
+        None,
+        &args(&["send", "w3", "--notes", notes, "fix it."]),
+        &[],
+    )?;
+
+    assert_eq!(ran.code, 0, "{}", ran.err);
+    assert!(ran.err.contains("not recorded"), "{}", ran.err);
+    assert_eq!(
+        inbox(&world.root)?,
+        [("message".to_owned(), "fix it.".to_owned())]
+    );
+
+    Ok(())
+}
+
+#[test]
 fn a_message_reaches_the_orchestrator_which_has_no_workspace_record() -> Res<()> {
     let world = world("send")?;
 

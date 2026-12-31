@@ -8,6 +8,18 @@ use crate::record::{Disposition, Finding, commit_sha};
 use crate::store::Store;
 use crate::summary::summary_of;
 
+/// The findings store could not be written.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StoreError(String);
+
+impl std::fmt::Display for StoreError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for StoreError {}
+
 /// A comment the user wrote.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Note {
@@ -58,13 +70,13 @@ pub fn record_notes(
     ws: &str,
     now: u64,
     notes: &[Note],
-) -> Result<Vec<String>, String> {
+) -> Result<Vec<String>, StoreError> {
     let found: Vec<Finding> = notes.iter().map(|note| finding(note, ws, now)).collect();
     let ids = found.iter().map(|each| each.id.clone()).collect();
 
     Store::new(meta)
         .append_findings(ws, found)
-        .map_err(|failure| failure.0)?;
+        .map_err(|failure| StoreError(failure.0))?;
 
     Ok(ids)
 }
@@ -78,7 +90,7 @@ pub fn record_decisions(
     ws: &str,
     now: u64,
     decided: &[(String, bool)],
-) -> Result<(), String> {
+) -> Result<(), StoreError> {
     let lines: Vec<Disposition> = decided
         .iter()
         .map(|(id, keep)| Disposition {
@@ -101,7 +113,7 @@ pub fn record_decisions(
 
     Store::new(meta)
         .append(ws, &lines)
-        .map_err(|failure| failure.0)
+        .map_err(|failure| StoreError(failure.0))
 }
 
 #[cfg(test)]

@@ -30,9 +30,10 @@ fn notes_of(reply: &Value, repo: &str, number: u64) -> Vec<Note> {
                         .and_then(Value::as_str)
                         .unwrap_or_default()
                         .to_owned(),
-                    line: thread
-                        .pointer("/line")
+                    line: comment
+                        .pointer("/originalLine")
                         .and_then(Value::as_u64)
+                        .or_else(|| thread.pointer("/line").and_then(Value::as_u64))
                         .unwrap_or_default(),
                     body: comment
                         .pointer("/body")
@@ -49,6 +50,18 @@ fn notes_of(reply: &Value, repo: &str, number: u64) -> Vec<Note> {
         })
         .filter(|note| !note.body.trim().is_empty())
         .collect()
+}
+
+/// The comment a submitted review carries on no line.
+pub(crate) fn body_note(repo: &str, number: u64, body: &str) -> Option<Note> {
+    (!body.trim().is_empty()).then(|| Note {
+        file: String::new(),
+        line: 0,
+        body: body.to_owned(),
+        sha: None,
+        repo: repo.rsplit('/').next().map(str::to_owned),
+        pr: Some(number),
+    })
 }
 
 /// The review workspace of the PR, else one with a claim recorded on it.
@@ -110,6 +123,7 @@ pub(crate) fn keep(repo: &str, number: u64, notes: &[Note]) {
             crate::view_run::now_ms(),
             notes,
         )
+        .map_err(|error| error.to_string())
     });
 
     if let Err(error) = stored {

@@ -17,7 +17,7 @@ pub(crate) const PATH: &str = "/view/pr-threads";
 
 const QUERY: &str = "query($owner:String!,$name:String!,$pr:Int!){ repository(owner:$owner,name:$name){ pullRequest(number:$pr){ \
 reviewThreads(first:100){ pageInfo{hasNextPage} nodes{ id isResolved isOutdated path line startLine diffSide \
-comments(first:50){ pageInfo{hasNextPage} nodes{ id body createdAt state originalCommit{oid} author{__typename login} } } } } } } \
+comments(first:50){ pageInfo{hasNextPage} nodes{ id body createdAt state originalLine originalCommit{oid} author{__typename login} } } } } } } \
 rateLimit{cost remaining resetAt} }";
 
 fn text(node: &Value, pointer: &str) -> Option<String> {
@@ -256,13 +256,14 @@ pub fn writer(core: Arc<Core>) -> ThreadWriter {
             })?;
         }
         let posting = match write {
-            ThreadWrite::Submit { repo, number, .. } => number.parse().ok().map(|number| {
+            ThreadWrite::Submit {
+                repo, number, body, ..
+            } => number.parse().ok().map(|number| {
                 let variables = pending_variables(repo, number);
-                (
-                    repo,
-                    number,
-                    crate::pr_feedback::pending_notes(&run, QUERY, &variables, repo, number),
-                )
+                let mut notes =
+                    crate::pr_feedback::pending_notes(&run, QUERY, &variables, repo, number);
+                notes.extend(crate::pr_feedback::body_note(repo, number, body));
+                (repo, number, notes)
             }),
             ThreadWrite::Reply { .. }
             | ThreadWrite::Resolve { .. }
