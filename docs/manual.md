@@ -408,6 +408,7 @@ Every workspace and orchestration Claude loads both plugins from the installed o
 | `workspace`, `workspace-admin` | work inside and across workspaces |
 | `armada`, `whip`, `cleanup` | orchestrator: run sets of items; message workspaces with outstanding work (`--revisit`: ask about branches ahead of main; `--dry-run`); remove finished ones (`--dry-run`) |
 | `update-library`, `audit-vulns`, `audit-arch` | dependencies (`audit-vulns` needs a GitHub repo) and architecture |
+| `audit-everything` | every audit above and below, plus a security review of the default branch, merged into one ranked report. Files nothing before approval |
 | `audit-ci` | read recorded CI runs: a ranked plan to cut wall clock, runner minutes and failures. Reports only |
 | `audit-history` | review noise, preventing recurring findings, time and context use, slow tools, unneeded questions |
 | `writing`, `distill` | writing rules; shorten agent instruction files |
