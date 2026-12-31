@@ -2,7 +2,7 @@
 
 use gpui::{Context, Window};
 use ob_gui_api::control_ids::FINISHED_RESTART;
-use ob_gui_views::{FinishedSection, finished_restart_call};
+use ob_gui_views::{FinishedSection, TurnAct, finished_restart_call};
 
 use super::{Reply, Shell, key_of};
 use crate::overlays::dialog::Dialog;
@@ -10,7 +10,7 @@ use crate::tabs::Tab;
 
 pub(super) fn search(shell: &mut Shell, typed: &str, cx: &Context<'_, Shell>) {
     if shell.tabs.finished_pane().search(typed) {
-        shell.read_picked_summary(cx);
+        shell.read_picked_unread(cx);
         shell.reveal_finished();
     }
 }
@@ -51,6 +51,12 @@ pub(super) fn restart(
     .open(&shell.theme, window, cx);
 }
 
+pub(super) fn turn(shell: &mut Shell, act: TurnAct, cx: &mut Context<'_, Shell>) {
+    shell.tabs.finished_pane().act_turn(act);
+    shell.read_picked_unread(cx);
+    cx.notify();
+}
+
 /// The keys the field leaves to the list; true when one was taken.
 pub(super) fn find_key(
     shell: &mut Shell,
@@ -69,7 +75,7 @@ pub(super) fn find_key(
         }
         "up" | "down" => {
             shell.tabs.key(Tab::Finished, &key_of(keystroke));
-            shell.read_picked_summary(cx);
+            shell.read_picked_unread(cx);
             shell.reveal_finished();
         }
         _ => return false,

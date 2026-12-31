@@ -7,6 +7,7 @@ use ob_time::duration::brief_millis;
 
 use crate::cost_words::money;
 use crate::finished::{UNRECORDED, row_age};
+use crate::finished_turns::TurnLog;
 
 /// A folding section under the summary card, in the order drawn.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -18,15 +19,18 @@ pub enum FinishedSection {
     Checks,
     /// What became of each step.
     Steps,
+    /// How the work went, turn by turn.
+    Turns,
 }
 
 impl FinishedSection {
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 6] = [
         Self::Decisions,
         Self::Left,
         Self::Cost,
         Self::Checks,
         Self::Steps,
+        Self::Turns,
     ];
 
     /// Whether `summary` has anything to show in it: an empty list of decisions or of what was left is not drawn.
@@ -35,7 +39,7 @@ impl FinishedSection {
         match self {
             Self::Decisions => !summary.facts.decisions.is_empty(),
             Self::Left => !summary.facts.left.is_empty(),
-            Self::Cost | Self::Checks | Self::Steps => true,
+            Self::Cost | Self::Checks | Self::Steps | Self::Turns => true,
         }
     }
 
@@ -47,6 +51,7 @@ impl FinishedSection {
             Self::Cost => "Cost",
             Self::Checks => "Checks",
             Self::Steps => "Steps",
+            Self::Turns => "Turn log",
         }
     }
 
@@ -56,7 +61,7 @@ impl FinishedSection {
     pub fn opens_first(self, summary: &FinishedSummary) -> bool {
         match self {
             Self::Decisions | Self::Left => true,
-            Self::Cost | Self::Steps => false,
+            Self::Cost | Self::Steps | Self::Turns => false,
             Self::Checks => {
                 let local = local_checks(summary).count();
                 let ran = local > 0 || summary.facts.checks_passed.is_some();
@@ -68,13 +73,14 @@ impl FinishedSection {
 
     /// The line a closed section still shows.
     #[must_use]
-    pub fn digest(self, summary: &FinishedSummary) -> String {
+    pub fn digest(self, summary: &FinishedSummary, turns: &TurnLog) -> String {
         match self {
             Self::Decisions => summary.facts.decisions.len().to_string(),
             Self::Left => summary.facts.left.len().to_string(),
             Self::Cost => cost_digest(summary),
             Self::Checks => checks_digest(summary),
             Self::Steps => steps_digest(summary),
+            Self::Turns => turns.digest(summary.facts.agent_ms),
         }
     }
 }
@@ -287,13 +293,14 @@ mod tests {
         let found = summary(&serde_json::json!({}), &[]);
 
         assert_eq!(
-            FinishedSection::ALL.map(|section| section.digest(&found)),
+            FinishedSection::ALL.map(|section| section.digest(&found, &TurnLog::default())),
             [
                 "0",
                 "0",
                 "not recorded",
                 "local checks not recorded · CI: not recorded",
                 "not recorded",
+                "reading\u{2026}",
             ]
         );
         assert_eq!(
@@ -361,8 +368,15 @@ mod tests {
         assert_eq!(
             (drawn(&none), drawn(&some), left_lines(&some.facts)),
             (
-                vec!["Cost", "Checks", "Steps"],
-                vec!["Decisions", "Left for later", "Cost", "Checks", "Steps"],
+                vec!["Cost", "Checks", "Steps", "Turn log"],
+                vec![
+                    "Decisions",
+                    "Left for later",
+                    "Cost",
+                    "Checks",
+                    "Steps",
+                    "Turn log"
+                ],
                 vec!["9 Purge old rows".to_owned(), "No test (a.rs:4)".to_owned()]
             )
         );
@@ -383,6 +397,9 @@ mod tests {
         let mut costed = summary(&serde_json::json!({}), &[]);
         costed.cost = serde_json::from_str(r#"{"usd":3.5}"#).expect("totals");
 
-        assert_eq!(FinishedSection::Cost.digest(&costed), "$3.50 total");
+        assert_eq!(
+            FinishedSection::Cost.digest(&costed, &TurnLog::default()),
+            "$3.50 total"
+        );
     }
 }

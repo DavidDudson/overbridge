@@ -339,7 +339,10 @@ impl Tabs {
     pub(crate) fn wants(&self, key: &ViewKey, open: Option<Tab>) -> bool {
         match key {
             ViewKey::Stats => open == Some(Tab::Perf),
-            ViewKey::Finished | ViewKey::FinishedSummary(_) => open == Some(Tab::Finished),
+            ViewKey::Finished
+            | ViewKey::FinishedSummary(_)
+            | ViewKey::FinishedTurns(_)
+            | ViewKey::FinishedTurn(..) => open == Some(Tab::Finished),
             ViewKey::Automation(_) => open == Some(Tab::Audit),
             ViewKey::Releases => open == Some(Tab::Changelog),
             ViewKey::Settings => matches!(open, Some(Tab::Settings | Tab::Welcome)),
@@ -456,7 +459,10 @@ impl Tabs {
                 self.prs.refresh(&fetch, *kind) || cards
             }
             ViewKey::Held(ws) => self.held.apply(ws, &fetch),
-            ViewKey::Finished | ViewKey::FinishedSummary(_) => self.finished.refresh(&fetch, key),
+            ViewKey::Finished
+            | ViewKey::FinishedSummary(_)
+            | ViewKey::FinishedTurns(_)
+            | ViewKey::FinishedTurn(..) => self.finished.refresh(&fetch, key),
             ViewKey::Automation(_) => self.audit.refresh(&fetch, key),
             ViewKey::Armadas => self.armada.refresh(&fetch),
             ViewKey::ArmadaSummary(_) => self.armada.refresh_summary(&fetch, key),

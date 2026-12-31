@@ -14,6 +14,7 @@ use ob_time::age::SHORT_DAYS;
 use crate::cost_words;
 use crate::fetch::Fetch;
 use crate::finished_sections::FinishedSection;
+use crate::finished_turns::{TurnAct, TurnLog};
 use crate::key::{ViewKey, is_hidden, plain, workspace};
 use crate::slot::Slot;
 
@@ -272,6 +273,7 @@ pub struct FinishedPane {
     selected: Option<String>,
     /// The sections opened or closed by hand; the rest keep their default.
     folds: BTreeMap<FinishedSection, bool>,
+    log: TurnLog,
 }
 
 impl FinishedPane {
@@ -279,6 +281,9 @@ impl FinishedPane {
     pub fn refresh(&mut self, fetch: &dyn Fetch, key: &ViewKey) -> bool {
         if *key == ViewKey::Finished {
             return self.refresh_list(fetch);
+        }
+        if let ViewKey::FinishedTurns(ws) | ViewKey::FinishedTurn(ws, _) = key {
+            return self.selected.as_ref() == Some(ws) && self.log.refresh(fetch, key);
         }
         let picked =
             matches!(key, ViewKey::FinishedSummary(ws) if self.selected.as_ref() == Some(ws));
@@ -351,6 +356,7 @@ impl FinishedPane {
             self.summary = Slot::new();
             self.shown = None;
             self.folds = BTreeMap::new();
+            self.log = TurnLog::default();
         }
     }
 
@@ -449,27 +455,46 @@ impl FinishedPane {
             .collect();
     }
 
+    #[must_use]
+    pub const fn turns(&self) -> &TurnLog {
+        &self.log
+    }
+
+    pub fn act_turn(&mut self, act: TurnAct) {
+        self.log.act(act);
+    }
+
     /// The reads this screen shows.
     #[must_use]
     pub fn view_keys(&self) -> Vec<ViewKey> {
-        std::iter::once(ViewKey::Finished)
-            .chain(self.selected.clone().map(ViewKey::FinishedSummary))
-            .collect()
+        let picked = self.selected.iter().flat_map(|ws| {
+            std::iter::once(ViewKey::FinishedSummary(ws.clone())).chain(self.log.keys(ws))
+        });
+
+        std::iter::once(ViewKey::Finished).chain(picked).collect()
     }
 
-    /// The summary read a newly picked workspace still owes.
+    /// The reads the picked workspace still owes.
     #[must_use]
-    pub fn unread(&self) -> Option<ViewKey> {
+    pub fn unread(&self) -> Vec<ViewKey> {
         let unread = self.summary.model().is_none() && self.summary.error().is_none();
 
         self.selected
-            .clone()
-            .filter(|_| unread)
-            .map(ViewKey::FinishedSummary)
+            .iter()
+            .flat_map(|ws| {
+                let summary = unread.then(|| ViewKey::FinishedSummary(ws.clone()));
+
+                summary.into_iter().chain(self.log.unread(ws))
+            })
+            .collect()
     }
 
     pub fn errors(&self) -> impl Iterator<Item = &str> {
-        self.list.error().into_iter().chain(self.summary.error())
+        self.list
+            .error()
+            .into_iter()
+            .chain(self.summary.error())
+            .chain(self.log.errors())
     }
 }
 
@@ -509,7 +534,7 @@ mod tests {
     #[test]
     fn it_is_loading_until_read_and_an_empty_list_picks_nothing() {
         let mut pane = FinishedPane::default();
-        assert_eq!((pane.rows(), pane.unread()), (None, None));
+        assert_eq!((pane.rows(), pane.unread()), (None, Vec::new()));
 
         pane.refresh(&Served(r#"{"rows":[]}"#), &ViewKey::Finished);
 
@@ -543,12 +568,15 @@ mod tests {
         press(&mut pane, "down");
         assert_eq!(
             pane.unread(),
-            Some(ViewKey::FinishedSummary("w1".to_owned()))
+            [
+                ViewKey::FinishedSummary("w1".to_owned()),
+                ViewKey::FinishedTurns("w1".to_owned())
+            ]
         );
         assert!(pane.refresh(&Served(SUMMARY), &ViewKey::FinishedSummary("w1".to_owned())));
         assert_eq!(
             (pane.unread(), pane.summary().map(|found| found.steps.len())),
-            (None, Some(17))
+            (vec![ViewKey::FinishedTurns("w1".to_owned())], Some(17))
         );
         assert!(!pane.refresh(&Served(SUMMARY), &ViewKey::FinishedSummary("w2".to_owned())));
 
@@ -682,7 +710,7 @@ mod tests {
         assert_eq!(pane.selected(), Some("w1"));
 
         pane.search("no such thing");
-        assert_eq!((pane.selected(), pane.unread()), (None, None));
+        assert_eq!((pane.selected(), pane.unread()), (None, Vec::new()));
 
         pane.search("");
         press(&mut pane, "j");

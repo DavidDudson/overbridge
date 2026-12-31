@@ -15,13 +15,15 @@ use jiff::Timestamp;
 use jiff::tz::TimeZone;
 use ob_gui_api::control_ids::{
     FINISHED_FOLD, FINISHED_FOLD_ALL, FINISHED_LINK, FINISHED_RESTART, FINISHED_SELECT,
+    FINISHED_TURN, FINISHED_TURN_READ,
 };
 use ob_gui_api::metrics::{size, space, text};
 use ob_gui_api::{StepResult, Theme, Token};
 use ob_gui_views::{
-    FinishedPane, FinishedSection, LinkTarget, child_of_row, ci_line, cost_rows, day_group,
-    decided_by, found_elsewhere, left_line, left_lines, link_target, local_checks, outcome_by,
-    outcome_word, row_age, row_facts, shipped_size, shipped_text, step_state, total_rows,
+    FinishedPane, FinishedSection, LinkTarget, OpenTurn, TurnAct, TurnLog, TurnLogRow,
+    child_of_row, ci_line, cost_rows, day_group, decided_by, found_elsewhere, left_line,
+    left_lines, link_target, local_checks, outcome_by, outcome_word, row_age, row_facts,
+    shipped_size, shipped_text, step_state, total_rows,
 };
 use ob_proto::gui::{
     FinishedCheck, FinishedFacts, FinishedLeft, FinishedLink, FinishedRow, FinishedStep,
@@ -52,6 +54,8 @@ pub(crate) type OnFold = Rc<dyn Fn(Option<FinishedSection>, &mut Window, &mut Ap
 /// Asks to start the named workspace, which ended at the given time, again.
 pub(crate) type OnRestart = Rc<dyn Fn(&str, u64, &mut Window, &mut App)>;
 
+pub(crate) type OnTurn = Rc<dyn Fn(TurnAct, &mut Window, &mut App)>;
+
 /// What the screen's presses do.
 pub(crate) struct Handlers {
     pub(crate) select: OnSelect,
@@ -59,6 +63,7 @@ pub(crate) struct Handlers {
     pub(crate) restart: OnRestart,
     /// Opens the named repo's page.
     pub(crate) repo: OnRepo,
+    pub(crate) turn: OnTurn,
 }
 
 fn ink(token: Token, value: impl Into<String>, theme: &Theme) -> Div {
@@ -499,15 +504,99 @@ fn card(summary: &FinishedSummary, theme: &Theme) -> Div {
         .child(left)
 }
 
+/// One turn: its figures, and under the open one its files and the way to read it.
+fn turn(index: usize, row: &TurnLogRow, log: &TurnLog, theme: &Theme, on_turn: &OnTurn) -> Div {
+    let started = row.at;
+    let press = Rc::clone(on_turn);
+    let figure = |value: &str, token: Token| ink(token, value, theme).flex_none();
+    let head = div()
+        .flex()
+        .items_start()
+        .gap(px(f32::from(space::S8)))
+        .child(figure(
+            &index.saturating_add(1).to_string(),
+            Token::InkMuted,
+        ))
+        .child(
+            div()
+                .flex()
+                .flex_col()
+                .flex_1()
+                .min_w_0()
+                .child(ink(Token::Ink, row.prompt.clone(), theme).truncate())
+                .children(
+                    row.ending
+                        .clone()
+                        .map(|line| ink(Token::InkMuted, line, theme).truncate()),
+                ),
+        )
+        .child(figure(&row.time, Token::InkMuted))
+        .child(figure(&row.context, Token::InkMuted))
+        .child(figure(&row.tools, Token::InkMuted))
+        .child(figure(
+            &row.checks,
+            if row.failed {
+                step_list::check_token(StepResult::Failed)
+            } else {
+                Token::InkMuted
+            },
+        ))
+        .child(figure(&row.diff, Token::Ink))
+        .id(("finished-turn", index))
+        .clickable(theme)
+        .on_press(FINISHED_TURN, move |_, window, cx| {
+            press(TurnAct::Toggle(started), window, cx);
+        });
+
+    div().flex().flex_col().child(head).children(
+        log.opened(row.at)
+            .map(|open| opened(open, theme, on_turn).pl(px(f32::from(space::S16)))),
+    )
+}
+
+fn opened(open: OpenTurn<'_>, theme: &Theme, on_turn: &OnTurn) -> Div {
+    let body = div()
+        .flex()
+        .flex_col()
+        .gap(px(f32::from(space::S4)))
+        .children(
+            open.files
+                .into_iter()
+                .map(|line| ink(Token::InkMuted, line, theme)),
+        );
+    if !open.readable || open.text.is_some_and(<[_]>::is_empty) {
+        return body.child(ink(Token::InkMuted, TurnLog::gone_line(), theme));
+    }
+    if let Some(lines) = open.text {
+        return body.children(
+            lines
+                .iter()
+                .map(|line| ink(Token::Ink, line.clone(), theme).min_h(px(f32::from(space::S8)))),
+        );
+    }
+    if open.reading {
+        return body.child(ink(Token::InkMuted, "Reading the turn\u{2026}", theme));
+    }
+    let press = Rc::clone(on_turn);
+    let read = Button::new("finished-turn-read", "Read the whole turn", theme)
+        .variant(Variant::Ghost)
+        .on_press(FINISHED_TURN_READ, move |_, window, cx| {
+            press(TurnAct::Read, window, cx);
+        });
+
+    body.child(div().flex().child(read))
+}
+
 /// A folding section: its header with a one line digest, and its body while open.
 fn fold(
     section: FinishedSection,
+    pane: &FinishedPane,
     summary: &FinishedSummary,
-    open: bool,
     theme: &Theme,
-    on_fold: &OnFold,
+    on: &Handlers,
 ) -> Div {
-    let on_fold = Rc::clone(on_fold);
+    let open = pane.is_open(section);
+    let on_fold = Rc::clone(&on.fold);
     let chevron = if open {
         Lucide::ChevronDown
     } else {
@@ -525,10 +614,14 @@ fn fold(
         )
         .child(ink(Token::InkBright, section.title(), theme).typeset(text::LABEL_STRONG))
         .child(
-            ink(Token::InkMuted, section.digest(summary), theme)
-                .flex_1()
-                .min_w_0()
-                .truncate(),
+            ink(
+                Token::InkMuted,
+                section.digest(summary, pane.turns()),
+                theme,
+            )
+            .flex_1()
+            .min_w_0()
+            .truncate(),
         )
         .id(section.title())
         .clickable(theme)
@@ -543,13 +636,19 @@ fn fold(
         .border_color(paint(theme, Some(Token::Line)))
         .child(head)
         .children(open.then(|| {
-            section_body(section, summary, theme)
+            section_body(section, pane.turns(), summary, theme, &on.turn)
                 .pl(px(f32::from(space::S16)))
                 .pb(px(f32::from(space::S8)))
         }))
 }
 
-fn section_body(section: FinishedSection, summary: &FinishedSummary, theme: &Theme) -> Div {
+fn section_body(
+    section: FinishedSection,
+    log: &TurnLog,
+    summary: &FinishedSummary,
+    theme: &Theme,
+    on_turn: &OnTurn,
+) -> Div {
     let body = div().flex().flex_col().gap(px(f32::from(space::S4)));
 
     match section {
@@ -601,6 +700,15 @@ fn section_body(section: FinishedSection, summary: &FinishedSummary, theme: &The
                 .iter()
                 .map(|found| step(&summary.ws, found, theme)),
         ),
+        FinishedSection::Turns => body
+            .children(log.gone().map(|line| ink(Token::InkMuted, line, theme)))
+            .children(
+                log.rows()
+                    .unwrap_or_default()
+                    .iter()
+                    .enumerate()
+                    .map(|(index, row)| turn(index, row, log, theme, on_turn)),
+            ),
     }
 }
 
@@ -638,7 +746,7 @@ fn summary(pane: &FinishedPane, summary: &FinishedSummary, theme: &Theme, on: &H
                 FinishedSection::ALL
                     .into_iter()
                     .filter(|section| section.shown(summary))
-                    .map(|section| fold(section, summary, pane.is_open(section), theme, on_fold)),
+                    .map(|section| fold(section, pane, summary, theme, on)),
             ),
         )
 }

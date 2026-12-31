@@ -63,6 +63,9 @@ const AUTOMATION: &str = include_str!("../../../proto/fixtures/gui/gui-automatio
 const RELEASES: &str = include_str!("../../../proto/fixtures/gui/gui-releases.full.json");
 const FINISHED_SUMMARY: &str =
     include_str!("../../../proto/fixtures/gui/gui-finished-summary.full.json");
+const FINISHED_TURNS: &str =
+    include_str!("../../../proto/fixtures/gui/gui-finished-turns.full.json");
+const FINISHED_TURN: &str = include_str!("../../../proto/fixtures/gui/gui-finished-turn.full.json");
 const SETTINGS: &str = r#"{"file":"/srv/ob/config.yml","repos":[{"name":"api","settings":[{"key":"check-queue.stall-seconds","value":"30","source":"app","perRepo":true,"restart":false},{"key":"agent-roles.implementer.effort","value":"\"max\"","source":"app","perRepo":true,"restart":false}]}],"settings":[{"key":"defaults.comments.mode","value":"\"all\"","source":"default","perRepo":true,"restart":false},{"key":"defaults.agent.local-review","value":"null","source":"default","perRepo":true,"restart":false},{"key":"defaults.agent.approvals.comments","value":"true","source":"default","perRepo":true,"restart":false},{"key":"defaults.agent.approvals.agent-files","value":"false","source":"default","perRepo":true,"restart":false},{"key":"defaults.agent.approvals.readmes","value":"false","source":"default","perRepo":true,"restart":false},{"key":"defaults.agent.approvals.docs","value":"false","source":"default","perRepo":true,"restart":false},{"key":"defaults.loop.approve","value":"\"ask\"","source":"default","perRepo":true,"restart":false},{"key":"defaults.agent.pr-open","value":"\"draft\"","source":"default","perRepo":true,"restart":false},{"key":"defaults.agent.auto-merge","value":"false","source":"default","perRepo":true,"restart":false},{"key":"watch.automerge","value":"true","source":"default","perRepo":false,"restart":false},{"key":"defaults.check-queue.max-parallel","value":"8","source":"config","line":14,"perRepo":true,"restart":false},{"key":"defaults.check-queue.heavy-max-parallel","value":"2","source":"default","perRepo":true,"restart":false},{"key":"defaults.check-queue.max-load-percent","value":"150","source":"app","perRepo":true,"restart":false},{"key":"defaults.check-queue.stall-seconds","value":"90","source":"default","perRepo":true,"restart":false},{"key":"defaults.check-queue.timeout-seconds","value":"1800","source":"default","perRepo":true,"restart":false},{"key":"defaults.check-queue.wait-seconds","value":"600","source":"default","perRepo":true,"restart":false},{"key":"state.rows","value":"[]","source":"default","perRepo":false,"restart":false},{"key":"defaults.hooks.post-add","value":"\"direnv allow\"","source":"config","line":22,"perRepo":true,"restart":false},{"key":"defaults.hooks.pre-remove","value":"[\"just check-pushed\"]","source":"config","line":23,"perRepo":true,"restart":false},{"key":"defaults.hooks.enabled.post-add","value":"true","source":"default","perRepo":true,"restart":false},{"key":"defaults.hooks.enabled.post-checkout","value":"true","source":"default","perRepo":true,"restart":false},{"key":"defaults.hooks.enabled.post-pr","value":"true","source":"default","perRepo":true,"restart":false},{"key":"defaults.hooks.enabled.pre-remove","value":"true","source":"default","perRepo":true,"restart":false},{"key":"defaults.hooks.enabled.sync-conflict","value":"true","source":"default","perRepo":true,"restart":false},{"key":"defaults.icebox.idle-days","value":"null","source":"default","perRepo":true,"restart":false},{"key":"life.sweep-interval","value":"\"1m\"","source":"default","perRepo":false,"restart":false},{"key":"life.branches.interval","value":"\"6h\"","source":"default","perRepo":false,"restart":false},{"key":"life.branches.remote.repos","value":"[]","source":"default","perRepo":false,"restart":false},{"key":"stack.max-depth","value":"4","source":"app","perRepo":false,"restart":false},{"key":"guard.browser-mcp","value":"false","source":"default","perRepo":false,"restart":false},{"key":"guard.deny","value":"[{\"pattern\":\"terraform apply\",\"reason\":\"Ask me first.\"}]","source":"app","perRepo":false,"restart":false},{"key":"checkq.cache.failure-max-age","value":"\"10m\"","source":"default","perRepo":false,"restart":false},{"key":"checkq.cache.test-failure-max-age","value":"\"2m\"","source":"default","perRepo":false,"restart":false},{"key":"sandbox.mode","value":"\"observe\"","source":"default","perRepo":false,"restart":false},{"key":"lsp.enabled","value":"false","source":"default","perRepo":false,"restart":false},{"key":"defaults.ide","value":"\"zed\"","source":"app","perRepo":true,"restart":false},{"key":"defaults.shell","value":"null","source":"default","perRepo":true,"restart":false},{"key":"github-orgs","value":"[\"acme\"]","source":"app","perRepo":false,"restart":false},{"key":"skill-extensions","value":"[]","source":"default","perRepo":false,"restart":false},{"key":"gui-views.list-width","value":"360","source":"default","perRepo":false,"restart":false},{"key":"gui-chat.enabled","value":"false","source":"default","perRepo":false,"restart":false},{"key":"defaults.button-layout","value":"[]","source":"default","perRepo":true,"restart":false},{"key":"agent-roles.orchestrator.model","value":"null","source":"default","perRepo":false,"restart":false},{"key":"agent-roles.orchestrator.effort","value":"null","source":"default","perRepo":false,"restart":false},{"key":"agent-roles.implementer.model","value":"\"opus\"","source":"app","perRepo":true,"restart":false},{"key":"agent-roles.implementer.effort","value":"\"high\"","source":"config","line":9,"perRepo":true,"restart":false},{"key":"agent-roles.reviewer.model","value":"\"opus\"","source":"app","perRepo":true,"restart":false},{"key":"agent-roles.reviewer.effort","value":"null","source":"default","perRepo":true,"restart":false},{"key":"agent-roles.check-wake.model","value":"null","source":"default","perRepo":true,"restart":false},{"key":"agent-roles.check-wake.effort","value":"\"low\"","source":"app","perRepo":true,"restart":false},{"key":"agent-roles.planning.model","value":"null","source":"default","perRepo":true,"restart":false},{"key":"agent-roles.planning.effort","value":"null","source":"default","perRepo":true,"restart":false}],"registered":[{"name":"app","github":"found","slug":"acme/app","shell":"nix develop","ownShell":true,"workspaces":["ws1"]},{"name":"lib","github":"found","slug":"acme/lib","shell":"","ownShell":false,"workspaces":[]},{"name":"old-app","github":"moved","slug":"acme/old-app","movedTo":"acme/app","shell":"","ownShell":false,"workspaces":[]}],"buttons":[{"buttons":[{"id":"docs","label":"Docs","kind":"url","status":true},{"id":"preview","label":"Preview","kind":"run","status":true,"left":true},{"id":"logs","label":"Logs","kind":"run","status":true},{"id":"tail","label":"Tail","kind":"run","status":false}]}]}"#;
 const PROCS: &str = r#"{"at":1,"groups":[{"name":"ws1","kind":"workspace","urgent":false,"procs":3,"cpuPct":15,"rssKb":3250586,"roots":[{"pid":4100,"comm":"claude","label":"claude","cpuPct":6,"rssKb":620000,"elapsedSeconds":11040,"children":[{"pid":4188,"comm":"cargo","label":"cargo test -p audit","cpuPct":8.4,"rssKb":2630586,"elapsedSeconds":64,"children":[]}]}],"series":[{"cpuPct":6,"rssKb":2100000},{"cpuPct":42,"rssKb":2500000},{"cpuPct":30,"rssKb":3100000},{"cpuPct":61,"rssKb":3400000},{"cpuPct":15,"rssKb":3250586}],"subagents":[{"id":"a1","kind":"explore"},{"id":"a2","kind":"review"}]}]}"#;
 pub(crate) const ACTION_PATH: &str = "/v1/action";
@@ -890,9 +893,18 @@ fn serve(views: &Views) -> Table {
     }
     put("/view/releases".to_owned(), &views.releases);
     put("/view/settings".to_owned(), &views.settings);
-    put("/view/finished".to_owned(), &views.finished);
     put("/view/repos".to_owned(), &views.repos);
     put("/view/checkout/web".to_owned(), &load(CHECKOUT));
+    serve_workspaces(views, &mut table);
+    serve_artifacts(views, &mut table);
+    serve_finished(views, &mut table);
+    table
+}
+
+/// The finished list, and each listed workspace's summary and turns.
+fn serve_finished(views: &Views, table: &mut Table) {
+    table.insert("/view/finished".to_owned(), reply(&views.finished));
+    let turns = load(FINISHED_TURNS);
     for (index, row) in rows(&views.finished, "rows").into_iter().enumerate() {
         let Some(ws) = row.get("ws").and_then(Value::as_str) else {
             continue;
@@ -906,11 +918,19 @@ fn serve(views: &Views) -> Table {
                 summary.insert("restart".to_owned(), json!({}));
             }
         }
-        put(format!("/view/finished/{ws}"), &summary);
+        table.insert(format!("/view/finished/{ws}"), reply(&summary));
+        table.insert(format!("/view/finished-turns/{ws}"), reply(&turns));
+        serve_turns(ws, &turns, table);
     }
-    serve_workspaces(views, &mut table);
-    serve_artifacts(views, &mut table);
-    table
+}
+
+fn serve_turns(ws: &str, turns: &Value, table: &mut Table) {
+    let started = rows(turns, "turns");
+    for at in started.iter().filter_map(|turn| turn.get("at")?.as_u64()) {
+        let mut text = load(FINISHED_TURN);
+        set(&mut text, "at", json!(at));
+        table.insert(format!("/view/finished-turn/{ws}/{at}"), reply(&text));
+    }
 }
 
 /// A message-stream agent asks to leave plan mode with the plan the artifacts list first.
@@ -1343,8 +1363,12 @@ mod tests {
     #[test]
     fn the_full_scenario_serves_every_view_and_each_workspace() {
         let table = table(Scenario::Full);
-        let paths: Vec<&str> = table.keys().map(String::as_str).collect();
+        let (turns, paths): (Vec<&str>, Vec<&str>) = table
+            .keys()
+            .map(String::as_str)
+            .partition(|path| path.starts_with("/view/finished-turn"));
 
+        assert_eq!(turns.len(), 9);
         assert_eq!(
             paths,
             vec![

@@ -39,6 +39,10 @@ The picked workspace opens on a summary: how it ended and who merged or closed i
 
 {{<demo name="gui-finished-summary" />}}
 
+The **Turn log** section, closed at first, names the number of turns and the agent time. Each turn shows the first line you typed, redacted, how long it took, the context it added, its tool calls and checks, the lines it changed and how it ended. Open one for its files and **Read the whole turn**, which reads the conversation file. Once that file is pruned the figures stay and the turn says the text is gone.
+
+{{<demo name="gui-finished-turn-log" />}}
+
 {{<demo name="gui-finished-decisions" />}}
 
 For a repo whose `release` config says how it releases, the summary also says where the merged change is: released and in which release, waiting for the next one, or the steps still to run, with a button to the repo's page. The list says the same in a few words. Releasing itself stays with your CI: the screen never tags or approves. A change the latest release read no longer lists shows nothing.
