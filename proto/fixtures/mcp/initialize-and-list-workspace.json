@@ -4024,7 +4024,7 @@
                 },
                 "why-you": {
                   "type": "string",
-                  "description": "Why the user has to run it, not you [string, e.g. \"It opens a browser to sign in\"]"
+                  "description": "Required. Why the user has to run it, not you [string, e.g. \"It opens a browser to sign in\"]"
                 },
                 "cwd": {
                   "type": "string",

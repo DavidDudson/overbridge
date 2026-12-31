@@ -26,6 +26,7 @@ fn approving_once_runs_the_program_and_records_the_result() {
         (Status::Done, Some("built token=***\n".to_owned()))
     );
     assert_eq!((name.as_str(), args), ("tool", &strings(&["go"])));
+    assert_eq!(env.get("DISPLAY"), None);
     assert_eq!(
         (
             env.get("PATH"),
@@ -289,7 +290,7 @@ fn a_handed_command_publishes_redacted_output_and_hears_the_stop() {
         .expect("pending");
     let digest = record.digest;
     let (before, stopping, after) = with_runner(&rig, &finished(Some(0), ""), |ctx| {
-        let before = publish(&running, "token=hunter2\n", ctx, NOW);
+        let before = publish(&running, "token=hunter2\ngot hvs.hunt", ctx, NOW);
         let facts = crate::reply::Facts {
             meta: &rig.meta,
             ws: Some("w1"),
@@ -314,6 +315,39 @@ fn a_handed_command_publishes_redacted_output_and_hears_the_stop() {
     assert_eq!(
         (before, stopping, after, file.contains("hunter2")),
         (false, 0, true, false)
+    );
+}
+
+#[test]
+fn only_a_handed_command_gets_the_desktop_session() {
+    let rig = rig();
+    let record = store(&rig, |found| found.why_you = Some("a browser".to_owned()));
+
+    with_runner(&rig, &finished(Some(0), ""), |ctx| {
+        approve(ID, Decision::Once, &record.digest, ctx, &clock)
+    })
+    .expect("approved");
+    let calls = rig.calls.borrow();
+    let (_, _, env) = calls.first().expect("one spawn");
+
+    assert_eq!(env.get("DISPLAY").map(String::as_str), Some(":0"));
+}
+
+#[test]
+fn a_handed_command_is_never_approved_for_the_workspace() {
+    let rig = rig();
+    let record = store(&rig, |found| found.why_you = Some("a browser".to_owned()));
+
+    let outcome = with_runner(&rig, &finished(Some(0), ""), |ctx| {
+        approve(ID, Decision::Workspace, &record.digest, ctx, &clock)
+    });
+
+    assert_eq!(
+        (outcome.err(), rig.calls.borrow().len()),
+        (
+            Some("a command handed to you can only be approved once".to_owned()),
+            0
+        )
     );
 }
 

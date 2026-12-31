@@ -140,6 +140,29 @@ const GIT_HARDENING: [(&str, &str); 12] = [
     ("sequence.editor", "true"),
 ];
 
+/// What a command needs to open a browser in the user's desktop session.
+const DESKTOP: [&str; 6] = [
+    "DISPLAY",
+    "WAYLAND_DISPLAY",
+    "XAUTHORITY",
+    "XDG_RUNTIME_DIR",
+    "DBUS_SESSION_BUS_ADDRESS",
+    "BROWSER",
+];
+
+fn run_env(ctx: &RunCtx<'_>, record: &Record) -> RequestEnv {
+    let desktop = record.why_you.iter().flat_map(|_| {
+        DESKTOP
+            .iter()
+            .filter_map(|key| Some(((*key).to_owned(), (ctx.env)(key)?)))
+    });
+    let mut out = scrubbed_env(ctx, &record.ws);
+
+    out.extend(desktop);
+
+    out
+}
+
 /// Only a few identity variables and a PATH without workspace folders survive.
 pub(crate) fn scrubbed_env(ctx: &RunCtx<'_>, ws: &str) -> RequestEnv {
     let mut out = RequestEnv::new();
@@ -496,7 +519,6 @@ pub(crate) fn execute(input: &ExecInput, watch: Watch<'_>) -> Finished {
     )
 }
 
-/// At the limit kills the group and reaps it; the bool says the limit was hit.
 fn due(watched: &mut Instant) -> bool {
     let due = watched.elapsed() >= WATCH_EVERY;
 
@@ -507,6 +529,7 @@ fn due(watched: &mut Instant) -> bool {
     due
 }
 
+/// At the limit kills the group and reaps it; the bool says the limit was hit.
 fn wait_or_kill(
     child: &mut std::process::Child,
     (started, limit): (Instant, Duration),
@@ -661,7 +684,7 @@ pub(crate) fn run_now(
             .map_or_else(String::new, |name| name.to_string_lossy().into_owned()),
         args: record.argv.iter().skip(1).cloned().collect(),
         cwd: record.cwd.clone(),
-        env: scrubbed_env(ctx, &record.ws),
+        env: run_env(ctx, record),
         timeout_ms: record.timeout_ms,
         output_bytes: ctx.output_bytes,
     };
@@ -689,7 +712,12 @@ fn publish(running: &Record, output: &str, ctx: &RunCtx<'_>, now: i64) -> bool {
     if running.why_you.is_none() {
         return false;
     }
-    let shown = cut_chars(&redact_output(output), ctx.output_bytes);
+    // a half-written last line could hold the start of a secret no pattern matches yet
+    let whole: String = output
+        .split_inclusive('\n')
+        .filter(|line| line.ends_with('\n'))
+        .collect();
+    let shown = cut_chars(&redact_output(&whole), ctx.output_bytes);
     let patch = [("output", json!(shown))];
 
     // a lost write only delays what the panel shows
@@ -797,6 +825,10 @@ pub(crate) fn approve(
 
     if scope == Decision::Workspace && record.tainted {
         return Err("a tainted request can only be approved once".to_owned());
+    }
+
+    if scope == Decision::Workspace && record.why_you.is_some() {
+        return Err("a command handed to you can only be approved once".to_owned());
     }
 
     if record.permission {

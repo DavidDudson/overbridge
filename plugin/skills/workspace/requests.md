@@ -26,7 +26,7 @@ overbridge request --why "<what it is for, and why you cannot do it yourself>" -
 When a command needs the user themself, such as a sign-in that opens a browser, hand it over with the `request_for_you` tool instead of asking them to type a `!` command: `command` (one word per argument), `why`, `why-you`, and `cwd` when it is not the current folder.
 
 - They run it from the requests panel and can stop it. You get what it prints, never what they type: it has no input.
-- The call returns when the command has finished, was denied or expired. If the call is cut short, `overbridge request wait <id>` waits again.
+- The call returns when the command has finished, was denied or expired. If the call is cut short, do not call it again: the first request may still be running. Tell the user.
 - The refusals above apply. It never runs on an allow list or a grant.
 
 ## Changing the root config.yml

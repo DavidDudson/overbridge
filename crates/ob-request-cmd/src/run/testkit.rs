@@ -78,6 +78,7 @@ pub(crate) fn with_allowed<Out>(
         "PATH" => Some(path.clone()),
         "HOME" => Some("/home/me".to_owned()),
         "SECRET_TOKEN" => Some("leak".to_owned()),
+        "DISPLAY" => Some(":0".to_owned()),
         _ => None,
     };
     let real = |text: &str| {
