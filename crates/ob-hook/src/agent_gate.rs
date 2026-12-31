@@ -433,7 +433,7 @@ pub fn wait_for_gate(
 
     // ends on a start or after wait_seconds, whether or not the lock was free
     loop {
-        // the lock-free count decides whether the 500 ms sample is worth taking: an idle machine starts at once
+        // the lock-free count decides whether the CPU sample is worth taking: an idle machine starts at once
         let now = (ports.now)();
         let sampled = sample_anyway
             || needs_cpu(
