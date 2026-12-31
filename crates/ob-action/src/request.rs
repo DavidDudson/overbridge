@@ -130,7 +130,7 @@ pub enum Action {
 }
 
 /// `parse` looks for a name in this order.
-const ALL: [Action; 74] = [
+const ALL: [Action; 75] = [
     Action::Start,
     Action::New,
     Action::Rm,
