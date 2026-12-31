@@ -1,3 +1,4 @@
+use std::cell::OnceCell;
 use std::collections::HashMap;
 use std::ops::Range;
 
@@ -669,15 +670,17 @@ impl<'a> Around<'a> {
 /// `piped_to_code` reads the line from an operator on. Each quoted string is marked when a node around its command is followed by one it accepts.
 pub(crate) fn quoted(source: &str, piped_to_code: impl Fn(&str) -> bool) -> Option<Vec<Quoted>> {
     let tree = sound_tree(source)?;
-    let operators: Vec<usize> = source
+    // many nodes share their next operator, so each is answered once
+    let operators: Vec<(usize, OnceCell<bool>)> = source
         .match_indices([';', '&', '|', '\n'])
-        .map(|(at, _)| at)
+        .map(|(at, _)| (at, OnceCell::new()))
         .collect();
     let followed = |node: Node<'_>| {
         operators
-            .get(operators.partition_point(|at| *at < node.end_byte()))
-            .and_then(|at| source.get(*at..))
-            .is_some_and(&piped_to_code)
+            .get(operators.partition_point(|(at, _)| *at < node.end_byte()))
+            .is_some_and(|(at, known)| {
+                *known.get_or_init(|| source.get(*at..).is_some_and(&piped_to_code))
+            })
     };
     let mut out = Vec::new();
     let mut pending = vec![(tree.root_node(), Around::default())];

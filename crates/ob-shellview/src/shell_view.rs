@@ -70,7 +70,6 @@ fn unquote_ends(word: &str) -> &str {
     word.strip_suffix(['\'', '"']).unwrap_or(word)
 }
 
-/// An unclear receiver counts as one that executes, so the body stays visible.
 /// Whether the rest of the line pipes this command into a shell or other code receiver: its first operator is that pipe.
 fn piped_to_code(rest: &str) -> bool {
     let Some(pipe) = rest
@@ -107,6 +106,7 @@ const DATA_FLAG_REACH: usize = 32;
 /// Longer than `>&`.
 const REDIRECT_REACH: usize = 4;
 
+/// An unclear receiver counts as one that executes, so the body stays visible.
 fn receives_code(before: &str, after: &str) -> bool {
     if is_match(&CODE_PIPE, after) {
         return true;
