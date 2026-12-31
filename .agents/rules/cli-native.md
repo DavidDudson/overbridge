@@ -15,7 +15,7 @@ paths:
 - Command goldens under `crates/*/tests/golden` are frozen: edit them by hand with the behaviour change. Record a golden from the reference implementation before deleting it.
 - Commands that own their stdio (`ob-check`, `ob-work`, `ob-life`) are clients routed through `CLIENTS` or the crate's `ROUTES` in `crates/ob/src`. Commands that return text are `ob_cli::PORTED` rows.
 - Keep git, gh, clock and process reads behind an injected trait (`Git`, `Gh`, `Host`, `Io`) and test the rules with a fake. Bound every `gh` and `git` call with a time limit.
-- Run every `git` call through `ob_git` (`run_git`, `git_text`, or `GitCall` for env, stdin or an output cap), or through `ob-gitrun` in a crate below `ob-git`'s layer: it is time-limited and metered.
+- Run every `git` call through `ob_git` (`run_git`, `git_text`, or `GitCall` for env, stdin or an output cap), or through `ob-gitrun` in a crate below `ob-git`'s layer: it is time-limited and metered. `cargo xtask arch` refuses a literal `Command::new("git")` anywhere else, with `// arch-allow(git-spawn): <reason>` as the exception. It does not check argv runners: mark a new one `// Unchecked git spawn: <reason>`.
 - Ask whether a pid is alive only through `ob_fs::liveness::pid_alive`: it spawns nothing and needs no `/proc`.
 - Write a failure as `overbridge: <message>` on stderr with exit 1.
 - Record CI jobs only through `ob_job::ci` (`<meta>/ci-jobs/jobs.jsonl`, which derives `<meta>/ci-durations.json`); only obd's `ci_jobs.rs` writes them. Put `expectedMs` and `tailMs` only on unfinished top jobs.
