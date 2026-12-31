@@ -5,7 +5,7 @@ use ob_diffview::{Change, HunkId, Mode, Row, Span, SpanCache, line_of, merge_spa
 use ob_gui_api::Colour;
 use ob_gui_api::Token;
 use ob_gui_diff::{
-    DiffState, FindingSeverity, Findings, HeldMark, HunkIndex, finding_text, item_label,
+    Card, DiffState, FindingSeverity, Findings, HeldMark, HunkIndex, finding_text, item_label,
     line_breaks, risk_text, why_hidden, why_text,
 };
 use ob_proto::gui::ItemStatus;
@@ -273,6 +273,7 @@ pub enum RowView {
         flag: Flag,
         /// Line, tier and summary.
         text: String,
+        card: Option<Card>,
     },
     Thread {
         head: bool,
@@ -448,12 +449,14 @@ fn file_header(file: &FileDiff) -> RowView {
 }
 
 /// `place` says where it is when no file header above does.
-fn note(held: &HeldMark, place: &str) -> RowView {
+fn note(findings: &Findings, at: usize, place: impl Fn(&HeldMark) -> String) -> Option<RowView> {
+    let held = findings.get(at)?;
     let flag = Flag::of(held);
-    RowView::Note {
+    Some(RowView::Note {
         flag,
-        text: format!("{} {}", flag.glyph(), finding_text(held, place)),
-    }
+        text: format!("{} {}", flag.glyph(), finding_text(held, &place(held))),
+        card: findings.card(at).cloned(),
+    })
 }
 
 /// The visual lines of one cell, broken where the state counted them.
@@ -605,7 +608,7 @@ pub fn row_view(
     (cache, syntax): (&mut SpanCache, &mut Syntax),
 ) -> Option<RowView> {
     let file = match *row {
-        Row::Note { note: at, .. } => return findings.get(at).map(|held| note(held, "")),
+        Row::Note { note: at, .. } => return note(findings, at, |_| String::new()),
         Row::Hidden { .. }
         | Row::Why { .. }
         | Row::Risk { .. }
@@ -615,9 +618,7 @@ pub fn row_view(
         }
         Row::Loose { note: None } => return Some(RowView::Outside),
         Row::Loose { note: Some(at) } => {
-            return findings
-                .get(at)
-                .map(|held| note(held, &format!("{} ", held.file)));
+            return note(findings, at, |held| format!("{} ", held.file));
         }
         Row::File { file } => file,
         Row::Hunk { id, .. }

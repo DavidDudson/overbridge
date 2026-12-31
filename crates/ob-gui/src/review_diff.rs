@@ -4,7 +4,7 @@ use std::path::PathBuf;
 use ob_action::{DiffView, HeldMark};
 use ob_diff::parse_diff;
 use ob_gui_api::{Key, KeyOutcome, Modifiers, Pane as _, Theme};
-use ob_gui_diff::{CodeRef, Findings, PrHead, RepoSection, Thread, Threads};
+use ob_gui_diff::{Card, CardId, CodeRef, Findings, PrHead, RepoSection, Thread, Threads};
 use ob_gui_diff_gpui::{DiffPane, Effect, Event, Mode, Pick, Viewed};
 use ob_gui_views::{Fetch as _, HeldPane, Picked, ReviewTarget, Spot};
 use ob_proto::gui::{DiffNotes, FindingSeverity, HeldReview, PrThreads};
@@ -176,26 +176,42 @@ fn findings_of(review: Option<&HeldReview>, sections: &[(String, u64, usize)]) -
         .held
         .iter()
         .flat_map(|held| &held.findings)
-        .map(|found| HeldMark {
-            repo: review.slug.clone(),
-            file: found.file.clone(),
-            line: usize::try_from(found.line).unwrap_or(0),
-            severity: found.severity,
-            keep: found.send && !replaced(found.id),
-            stale: review.new_commits == Some(true),
-            summary: found.summary.clone(),
+        .map(|found| {
+            let mark = HeldMark {
+                repo: review.slug.clone(),
+                file: found.file.clone(),
+                line: usize::try_from(found.line).unwrap_or(0),
+                severity: found.severity,
+                keep: found.send && !replaced(found.id),
+                stale: review.new_commits == Some(true),
+                summary: found.summary.clone(),
+            };
+            let card = Card {
+                id: CardId::Finding(found.id),
+                send: found.send,
+                detail: vec![found.detail.clone(), found.suggestion.clone()],
+            };
+            (mark, card)
         });
     // A removed line has no number on the new side, so it is listed above the diff.
-    let own = review.drafts.iter().map(|draft| HeldMark {
-        repo: review.slug.clone(),
-        file: draft.file.clone(),
-        line: usize::try_from(draft.line).unwrap_or(0),
-        severity: FindingSeverity::Nit,
-        keep: true,
-        stale: draft.stale || draft.left || review.new_commits == Some(true),
-        summary: format!("Your comment: {}", draft.body),
+    let own = review.drafts.iter().map(|draft| {
+        let mark = HeldMark {
+            repo: review.slug.clone(),
+            file: draft.file.clone(),
+            line: usize::try_from(draft.line).unwrap_or(0),
+            severity: FindingSeverity::Nit,
+            keep: true,
+            stale: draft.stale || draft.left || review.new_commits == Some(true),
+            summary: format!("Your comment: {}", draft.body),
+        };
+        let card = Card {
+            id: CardId::Draft(draft.id),
+            send: true,
+            detail: Vec::new(),
+        };
+        (mark, card)
     });
-    let marks = found.chain(own).collect();
+    let cards = found.chain(own).collect();
     let files = sections
         .iter()
         .flat_map(|(repo, number, files)| {
@@ -209,7 +225,7 @@ fn findings_of(review: Option<&HeldReview>, sections: &[(String, u64, usize)]) -
         })
         .collect();
 
-    Findings::new(marks).in_repos(files)
+    Findings::with_cards(cards).in_repos(files)
 }
 
 fn threads_key(target: &ReviewTarget) -> String {
@@ -972,6 +988,29 @@ mod tests {
         assert_eq!(
             (moved, marked(&review)),
             ([false, false, false], [false, false, true])
+        );
+    }
+
+    #[test]
+    fn a_held_finding_and_a_draft_are_cards_that_name_their_rows() {
+        let review: HeldReview = serde_json::from_str(include_str!(
+            "../../../proto/fixtures/gui/gui-held.full.json"
+        ))
+        .expect("fixture");
+        let findings = findings_of(Some(&review), &[]);
+        let cards: Vec<_> = (0..4)
+            .filter_map(|at| findings.card(at))
+            .map(|card| (card.id, card.send))
+            .collect();
+
+        assert_eq!(
+            cards,
+            [
+                (CardId::Finding(0), true),
+                (CardId::Finding(1), false),
+                (CardId::Draft(1), true),
+                (CardId::Draft(2), true),
+            ]
         );
     }
 

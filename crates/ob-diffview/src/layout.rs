@@ -117,6 +117,8 @@ pub struct ThreadSpot {
 pub struct Extras<'a> {
     pub shown: &'a [Shown],
     pub notes: &'a [Vec<usize>],
+    /// Each `(note, line)` puts a [`Row::Note`] under that new-file line, or under the header of a file without it.
+    pub under: &'a [Vec<(usize, usize)>],
     pub loose: &'a [usize],
     pub hidden: &'a [usize],
     pub why: &'a [usize],
@@ -149,6 +151,7 @@ impl Layout {
         let Extras {
             shown,
             notes,
+            under: below,
             loose,
             hidden,
             why,
@@ -211,6 +214,9 @@ impl Layout {
             }
             if let Some(spots) = threads.get(file) {
                 place_threads(&mut layout.rows, top, (file, diff), spots);
+            }
+            if let Some(notes) = below.get(file) {
+                place_notes(&mut layout.rows, top, (file, diff), notes);
             }
         }
         if !hidden.is_empty() {
@@ -305,25 +311,54 @@ fn place_threads(
     (file, diff): (usize, &FileDiff),
     spots: &[ThreadSpot],
 ) {
+    let wanted: Vec<_> = spots.iter().map(|spot| (spot.line, spot.old)).collect();
+    place_under(rows, top, diff, &wanted, |at| {
+        spots
+            .get(at)
+            .into_iter()
+            .flat_map(move |spot| thread_rows(Some(file), spot))
+    });
+}
+
+fn place_notes(
+    rows: &mut Vec<Row>,
+    top: usize,
+    (file, diff): (usize, &FileDiff),
+    notes: &[(usize, usize)],
+) {
+    let wanted: Vec<_> = notes.iter().map(|&(_, line)| (Some(line), false)).collect();
+    place_under(rows, top, diff, &wanted, |at| {
+        notes.get(at).map(|&(note, _)| Row::Note { file, note })
+    });
+}
+
+/// Puts the rows of each `(line, old)` of `wanted` under its row at or past `top`, or at `top` without one.
+fn place_under<Rows: IntoIterator<Item = Row>>(
+    rows: &mut Vec<Row>,
+    top: usize,
+    diff: &FileDiff,
+    wanted: &[(Option<usize>, bool)],
+    below: impl Fn(usize) -> Rows,
+) {
     let body = rows.split_off(top);
-    let placed: Vec<Option<usize>> = spots
+    let placed: Vec<Option<usize>> = wanted
         .iter()
-        .map(|spot| {
-            let line = spot.line?;
+        .map(|&(line, old)| {
+            let line = line?;
             body.iter()
-                .position(|row| holds(diff, row, line, spot.old))
+                .position(|row| holds(diff, row, line, old))
                 .or_else(|| {
                     body.iter()
-                        .position(|row| folded_over(diff, row, line, spot.old))
+                        .position(|row| folded_over(diff, row, line, old))
                 })
         })
         .collect();
     let under = |at: Option<usize>| {
-        spots
+        placed
             .iter()
-            .zip(&placed)
+            .enumerate()
             .filter(move |(_, have)| **have == at)
-            .flat_map(move |(spot, _)| thread_rows(Some(file), spot))
+            .flat_map(|(wanted, _)| below(wanted))
     };
     rows.extend(under(None));
     for (at, row) in body.into_iter().enumerate() {

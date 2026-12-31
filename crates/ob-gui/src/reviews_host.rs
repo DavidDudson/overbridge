@@ -29,6 +29,7 @@ use ob_gui_api::control_ids::{
 };
 use ob_gui_api::metrics::{size, space, text};
 use ob_gui_api::{Key, KeyOutcome, Pane as _, Size, Token};
+use ob_gui_diff::{CardAct, CardId};
 use ob_gui_diff_gpui::{OnPick, Pick};
 use ob_gui_views::{ActionCall, PrAction, PrKind, RowAct, ViewLine, refresh_outcome};
 use std::path::PathBuf;
@@ -566,11 +567,30 @@ pub(super) fn pick_in_review_diff(
     window: &mut Window,
     cx: &mut Context<'_, Shell>,
 ) {
+    if let Pick::Card(id, act) = pick {
+        press_card(this, id, act, cx);
+    }
     if let Some(text) = this.reviews.diff.pick(pick) {
         cx.write_to_clipboard(ClipboardItem::new_string(text));
     }
     ask_thread_write(this, window, cx);
     cx.notify();
+}
+
+/// A card's button does what the held pane does for it.
+fn press_card(this: &mut Shell, id: CardId, act: CardAct, cx: &Context<'_, Shell>) {
+    let held = this.tabs.held();
+    match (id, act) {
+        (CardId::Finding(id), CardAct::Toggle) => held.toggle_finding(id),
+        (CardId::Finding(id), CardAct::Comment) => held.comment_finding(id),
+        (CardId::Draft(id), CardAct::Edit) => held.edit_draft(id),
+        (CardId::Draft(id), CardAct::Discard) => held.discard_draft(id),
+        (CardId::Finding(_), CardAct::Edit | CardAct::Discard)
+        | (CardId::Draft(_), CardAct::Toggle | CardAct::Comment) => {}
+    }
+    while let Some((from, call)) = this.tabs.take_call() {
+        this.post_tab_call(from, call, cx);
+    }
 }
 
 /// Carries out what a key on either PR list left for the shell.

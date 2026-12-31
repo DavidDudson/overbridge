@@ -1906,10 +1906,12 @@ impl DiffState {
                 listed.map_or(0, |focus| focus.note.items.len())
             })
             .collect();
+        let (headed, under) = self.findings.placed(notes);
         let extras = Extras {
             items: &items,
             shown: applied,
-            notes: &notes,
+            notes: &headed,
+            under: &under,
             loose: &loose,
             hidden: listed,
             why: &self.group_heads(listed),
@@ -2017,6 +2019,15 @@ impl DiffState {
         let note = |text: &str| line_count(text, columns.note);
         // A glyph and a space lead a finding.
         let finding = |text: &str| note(&format!("* {text}"));
+        // A card's detail, then its buttons.
+        let card = |at: usize| {
+            self.findings.card(at).map_or(0, |card| {
+                card.detail
+                    .iter()
+                    .map(|text| note(text))
+                    .fold(1, usize::saturating_add)
+            })
+        };
         match *row {
             Row::Context { id, line, .. } => code(
                 id,
@@ -2058,12 +2069,11 @@ impl DiffState {
                 .lines(thread, self.thread_open(thread))
                 .get(part)
                 .map_or(1, |text| note(text)),
-            Row::Note { note: at, .. } => self
-                .findings
-                .get(at)
-                .map_or(1, |held| finding(&finding_text(held, ""))),
+            Row::Note { note: at, .. } => self.findings.get(at).map_or(1, |held| {
+                finding(&finding_text(held, "")).saturating_add(card(at))
+            }),
             Row::Loose { note: Some(at) } => self.findings.get(at).map_or(1, |held| {
-                finding(&finding_text(held, &format!("{} ", held.file)))
+                finding(&finding_text(held, &format!("{} ", held.file))).saturating_add(card(at))
             }),
             Row::Risk { risk, .. } => self
                 .risks
@@ -2126,6 +2136,7 @@ mod tests {
     use pretty_assertions::assert_eq;
 
     use super::*;
+    use crate::findings::{Card, CardId};
 
     // Split rows: 0 file, 1 hunk, 2 context, 3-5 pairs, 6 context, 7 hunk, 8 pair, 9 context, 10 file, 11 hunk, 12 pair, 13 context.
     const DIFF: &str = "diff --git a/a.rs b/a.rs
@@ -2690,6 +2701,54 @@ diff --git a/b.rs b/b.rs
             Some(
                 "diff --git a/a.rs b/a.rs\n--- a/a.rs\n+++ b/a.rs\n@@ -20,2 +21,2 @@\n-x\n+y\n z\n"
             )
+        );
+    }
+
+    #[test]
+    fn a_card_sits_under_its_line_and_takes_a_row_for_its_buttons() {
+        let mark = HeldMark {
+            repo: String::new(),
+            stale: false,
+            file: "a.rs".to_owned(),
+            line: 22,
+            severity: FindingSeverity::Nit,
+            keep: true,
+            summary: "s".to_owned(),
+        };
+        let card = Card {
+            id: CardId::Finding(1),
+            send: true,
+            detail: vec!["why".to_owned()],
+        };
+        let mut diff = state();
+        diff.set_columns(
+            Some(Columns {
+                line: 80,
+                half: 40,
+                words: 80,
+                note: 80,
+            }),
+            20,
+        );
+        diff.set_findings(Findings::with_cards(vec![(mark, card)]), 20);
+        let rows: Vec<_> = (0..diff.layout().len())
+            .filter_map(|at| diff.layout().row(at).map(|row| (at, *row)))
+            .collect();
+        let note = rows
+            .iter()
+            .find(|(_, row)| matches!(row, Row::Note { .. }))
+            .map_or(0, |&(at, _)| at);
+        let above = diff.layout().row(note.saturating_sub(1));
+
+        assert_eq!(
+            (
+                matches!(
+                    above,
+                    Some(Row::Pair { .. } | Row::Added { .. } | Row::Context { .. })
+                ),
+                diff.lines(note)
+            ),
+            (true, 3)
         );
     }
 
