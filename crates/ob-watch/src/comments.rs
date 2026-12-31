@@ -196,7 +196,9 @@ pub fn comment_targets(
                     older: held.and_then(|held| held.older.first().cloned()),
                     floor: ledger.started,
                     seen: held.map_or_default(|held| held.seen.clone()),
-                    moved: held.is_none_or(|held| held.updated != row.updated_at.clone().unwrap_or_default()),
+                    moved: held.is_none_or(|held| {
+                        held.updated != row.updated_at.clone().unwrap_or_default()
+                    }),
                     edits_from: ledger.edits_from,
                 };
                 let from = held.map_or(target.turn_at, |held| held.from);
@@ -342,9 +344,7 @@ fn page_of(
         .flatten()
         .filter_map(|node| comment_of(node, place))
         .collect();
-    let more = comments
-        .first()
-        .is_some_and(|oldest| oldest.is_new(target));
+    let more = comments.first().is_some_and(|oldest| oldest.is_new(target));
 
     PrPage {
         older: older_of(list, source, more).into_iter().collect(),
@@ -431,7 +431,11 @@ pub fn parse_comments(reply: &str, targets: &[CommentTarget]) -> Vec<Option<PrPa
             let newest = pull_page(newest, target);
             // an unmoved PR is read for its earlier pages alone, or they would be queued for ever
             let newest = PrPage {
-                older: if target.moved { newest.older } else { Vec::new() },
+                older: if target.moved {
+                    newest.older
+                } else {
+                    Vec::new()
+                },
                 ..newest
             };
 
@@ -709,8 +713,14 @@ mod tests {
             ..target(None)
         };
 
-        let all = [edited("before", false), edited("summary", true), edited("unseen", false)];
-        let got: Vec<_> = fresh_comments(&all, &asked).map(PostedComment::key).collect();
+        let all = [
+            edited("before", false),
+            edited("summary", true),
+            edited("unseen", false),
+        ];
+        let got: Vec<_> = fresh_comments(&all, &asked)
+            .map(PostedComment::key)
+            .collect();
 
         assert_eq!(got, ["unseen@6000"]);
     }
