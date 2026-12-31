@@ -788,10 +788,12 @@ fn stop_block(call: &Hook<'_>, ports: &Ports<'_>) -> Option<Reply> {
     let reason = if first && take_compact_restart(meta, ws, now) {
         COMPACT_RESTART_REASON.to_owned()
     } else if first && asked.is_some() {
-        let review = env
-            .name
-            .as_deref()
-            .is_none_or(|name| ob_guard::ship_ask::needs_review(&env.root, meta, name));
+        let name = env.name.as_deref();
+        let review =
+            name.is_none_or(|name| ob_guard::ship_ask::needs_review(&env.root, meta, name));
+        let fault = name
+            .and_then(|name| ob_guard::ship_ask::claimed(meta, name).err())
+            .map_or_default(|fault| format!(" {fault}"));
 
         let reason = if review {
             ASK_TOOL_REASON
@@ -800,7 +802,7 @@ fn stop_block(call: &Hook<'_>, ports: &Ports<'_>) -> Option<Reply> {
         };
         let held = if marked { ASK_HELD_NOTE } else { "" };
 
-        format!("{reason}{held}")
+        format!("{reason}{held}{fault}")
     } else {
         env.name.as_ref()?;
         hold::take(&hold::Stop {

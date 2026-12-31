@@ -39,6 +39,18 @@ impl fmt::Display for StateError {
 
 impl std::error::Error for StateError {}
 
+/// The state from the result of reading its file; none when there is no file. The caller does the read.
+///
+/// # Errors
+/// The file could not be read, or is not JSON.
+pub fn read(text: std::io::Result<String>) -> Result<Option<Value>, StateError> {
+    match text {
+        Ok(text) => parse(&text).map(Some),
+        Err(fault) if fault.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(fault) => Err(StateError::Unreadable(fault)),
+    }
+}
+
 /// How a message names the kind of `value`.
 #[must_use]
 pub const fn describe(value: Option<&Value>) -> &'static str {
@@ -147,6 +159,39 @@ impl<'state> Record<'state> {
         self.fields.get(field).and_then(Value::as_str)
     }
 
+    /// The workspace's name.
+    #[must_use]
+    pub const fn name(self) -> &'state str {
+        self.name
+    }
+
+    /// Whether the record writes `field`, whatever its value.
+    #[must_use]
+    pub fn has(self, field: &str) -> bool {
+        self.fields.contains_key(field)
+    }
+
+    /// Every claim, in the order written; empty when the record writes no `repos`.
+    ///
+    /// # Errors
+    /// `repos` or a claim is not a mapping.
+    pub fn claims(self) -> Result<Vec<Claim<'state>>, StateError> {
+        let name = self.name;
+        let Some(repos) = self.fields.get("repos") else {
+            return Ok(Vec::new());
+        };
+
+        mapping(|| format!("workspaces.{name}.repos"), repos)?
+            .iter()
+            .map(|(repo, value)| {
+                let at = || format!("workspaces.{name}.repos.{repo}");
+                let fields = mapping(at, value)?;
+
+                Ok(Claim { name, repo, fields })
+            })
+            .collect()
+    }
+
     /// The claim of `repo`; none when the workspace holds none.
     ///
     /// # Errors
@@ -178,6 +223,18 @@ pub struct Claim<'state> {
 }
 
 impl<'state> Claim<'state> {
+    /// The repo claimed.
+    #[must_use]
+    pub const fn repo(self) -> &'state str {
+        self.repo
+    }
+
+    /// Whether the claim writes `field`, whatever its value.
+    #[must_use]
+    pub fn has(self, field: &str) -> bool {
+        self.fields.contains_key(field)
+    }
+
     /// The claimed branch.
     ///
     /// # Errors

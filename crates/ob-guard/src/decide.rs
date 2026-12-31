@@ -1,5 +1,6 @@
 //! The guard's decision for a call.
 
+use ob_proto::state_view::{self, StateError};
 use std::path::{Path, PathBuf};
 
 use ob_proto::hook;
@@ -8,7 +9,7 @@ use crate::config;
 use crate::local_dirs::LocalAccess;
 use crate::orchestrator::{self, OrchCtx};
 use crate::rm_allow;
-use crate::scope::{Vars, is_local_dir, is_review, mcp_loaded, repos_of, root_of, workspace_of};
+use crate::scope::{Vars, facts, mcp_loaded, root_of, workspace_of};
 use crate::tools::{Ctx, GhNudge, NativeMode, Setting, Verdict, check};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -44,6 +45,20 @@ fn safe_rm_target(input: &hook::Input, root: &Path, meta: &Path) -> Option<Strin
     };
 
     target.filter(|ws| rm_allow::verdict(root, meta, ws).is_ok())
+}
+
+/// `verdict` with the reason `state.json` could not be read.
+fn noted(verdict: Verdict, fault: Option<&StateError>) -> Verdict {
+    let Some(fault) = fault else {
+        return verdict;
+    };
+
+    match verdict {
+        Verdict::Allow => Verdict::Advice(fault.to_string()),
+        Verdict::Advice(advice) => Verdict::Advice(format!("{advice}\n{fault}")),
+        Verdict::Block(reason) => Verdict::Block(format!("{reason}\n{fault}")),
+        deferred @ Verdict::Deferred(_) => deferred,
+    }
 }
 
 /// In code mode a timeout backgrounds the command rather than ending it.
@@ -96,11 +111,11 @@ fn local_access(
     vars: &dyn Vars,
     home: &Path,
     dirs: Vec<String>,
-    // the state folder and workspace whose record may grant access; none for a review
-    record: Option<(&Path, &str)>,
+    // the workspace's record grants access; false for a review
+    local_dir: bool,
 ) -> LocalAccess {
     LocalAccess {
-        granted: !dirs.is_empty() && record.is_some_and(|(meta, ws)| is_local_dir(meta, ws)),
+        granted: !dirs.is_empty() && local_dir,
         dirs,
         claude_config: claude_config(vars, home),
     }
@@ -152,7 +167,8 @@ pub fn decide(input: &hook::Input, vars: &dyn Vars, now_ms: u64) -> Decision {
         let listed = cfg
             .as_ref()
             .map_or(&[][..], |cfg| cfg.local_dirs.as_slice());
-        let verdict = tab_verdict(input, vars, &ctx, listed);
+        let fault = state_view::read(std::fs::read_to_string(meta.join("state.json"))).err();
+        let verdict = noted(tab_verdict(input, vars, &ctx, listed), fault.as_ref());
         let allow_rm = matches!(verdict, Verdict::Allow | Verdict::Advice(_))
             .then(|| safe_rm_target(input, &root, &meta))
             .flatten();
@@ -175,15 +191,11 @@ pub fn decide(input: &hook::Input, vars: &dyn Vars, now_ms: u64) -> Decision {
     };
     let verdict = match config::load(&config_file) {
         Ok(cfg) => {
-            let review = is_review(&meta, &ws);
+            let record = facts(&meta, &ws);
+            let review = record.review;
             let ship_ask = ship_ask(input, &root, &meta, &ws, review);
             let ctx = Ctx {
-                local: local_access(
-                    vars,
-                    &home,
-                    cfg.local_dirs,
-                    (!review).then_some((meta.as_path(), ws.as_str())),
-                ),
+                local: local_access(vars, &home, cfg.local_dirs, !review && record.local_dir),
                 root,
                 ws: ws.clone(),
                 home,
@@ -195,7 +207,7 @@ pub fn decide(input: &hook::Input, vars: &dyn Vars, now_ms: u64) -> Decision {
                 require_check_scripts: cfg.require_check_scripts,
                 check_wake: cfg.check_wake,
                 check_call_ms: check_call_ms(vars),
-                repos: repos_of(&meta, &ws),
+                repos: record.repos,
                 native: cfg.native,
                 native_allow: cfg.native_allow,
                 native_loaded: mcp_loaded(&meta, &ws),
@@ -214,7 +226,7 @@ pub fn decide(input: &hook::Input, vars: &dyn Vars, now_ms: u64) -> Decision {
                 browser_mcp: cfg.browser_mcp,
             };
 
-            answered_check(input, &ctx, &meta)
+            noted(answered_check(input, &ctx, &meta), record.fault.as_ref())
         }
         Err(err) => Verdict::Block(format!("internal error, blocking to be safe: {err}")),
     };

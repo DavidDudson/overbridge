@@ -8,6 +8,7 @@ use std::sync::LazyLock;
 use std::time::Duration;
 
 use ob_gitrun::Git;
+use ob_proto::state_view::{self, StateError, Workspaces};
 use ob_shellview::split_command;
 use regress::Regex;
 use serde_json::{Map, Value};
@@ -132,6 +133,9 @@ fn open_proposals(meta: &Path, ws: &str) -> usize {
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum Refusal {
+    /// `state.json` could not be read.
+    #[error("{0}")]
+    State(String),
     #[error("no workspace named {0}")]
     Unknown(String),
     #[error("an admin workspace is removed by the user")]
@@ -170,15 +174,16 @@ pub fn marked(root: &Path, ws: &str, workspace: &Map<String, Value>) -> bool {
 /// Returns the reason removing `ws` still needs the prompt: no such workspace, or it is not marked ready for cleanup,
 /// or it has uncommitted or unpushed work.
 pub fn verdict(root: &Path, meta: &Path, ws: &str) -> Result<(), Refusal> {
-    let state: Value = std::fs::read_to_string(meta.join("state.json"))
-        .ok()
-        .and_then(|text| serde_json::from_str(&text).ok())
+    let damaged = |fault: StateError| Refusal::State(fault.to_string());
+    let state = state_view::read(std::fs::read_to_string(meta.join("state.json")))
+        .map_err(damaged)?
         .ok_or_else(|| Refusal::Unknown(ws.to_owned()))?;
-    let workspace = state
-        .get("workspaces")
-        .and_then(|all| all.get(ws))
-        .and_then(Value::as_object)
+    let record = Workspaces::of(&state)
+        .and_then(|all| all.record(ws))
+        .map_err(damaged)?
         .ok_or_else(|| Refusal::Unknown(ws.to_owned()))?;
+    record.claims().map_err(damaged)?;
+    let workspace = record.fields();
     let repos = workspace
         .get("repos")
         .and_then(Value::as_object)

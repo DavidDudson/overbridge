@@ -1,7 +1,6 @@
 //! Where the root, the current workspace and the working folder come from.
 
 use std::ffi::OsStr;
-use std::io::ErrorKind;
 use std::path::{Component, Path, PathBuf};
 
 use ob_proto::state_view::{self, StateError, Workspaces};
@@ -57,12 +56,10 @@ impl Env {
 /// # Errors
 /// `state.json` cannot be read or is malformed on the way to the claim.
 pub fn claim_base(root: &Path, ws: &str, repo: &str) -> Result<Option<String>, StateError> {
-    let text = match std::fs::read_to_string(root.join(".overbridge").join("state.json")) {
-        Ok(text) => text,
-        Err(fault) if fault.kind() == ErrorKind::NotFound => return Ok(None),
-        Err(fault) => return Err(StateError::Unreadable(fault)),
+    let text = std::fs::read_to_string(root.join(".overbridge").join("state.json"));
+    let Some(state) = state_view::read(text)? else {
+        return Ok(None);
     };
-    let state = state_view::parse(&text)?;
     let Some(record) = Workspaces::of(&state)?.record(ws)? else {
         return Ok(None);
     };
