@@ -109,36 +109,63 @@ pub fn sessions(input: &Input) -> Vec<String> {
     found
 }
 
-/// Start to end of every turn the history or the ring names.
+/// Start to end of every turn the history or the ring names. A turn that never stopped runs to its
+/// last record before the next one.
 fn spans(input: &Input) -> BTreeMap<u64, u64> {
-    let ringed = input
-        .ring
-        .iter()
-        .map(|turn| (turn.at, turn.ended_at.unwrap_or(turn.at)));
+    let ringed = input.ring.iter().map(|turn| (turn.at, turn.ended_at));
     let recorded = input
         .history
         .iter()
         .filter(|line| line.get("kind").and_then(Value::as_str) == Some("turn"))
-        .filter_map(|line| Some((whole_number(line, "startedAt")?, whole_number(line, "at")?)));
-
+        .filter_map(|line| {
+            Some((
+                whole_number(line, "startedAt")?,
+                Some(whole_number(line, "at")?),
+            ))
+        });
     // a later record of the same start wins
-    ringed.chain(recorded).collect()
+    let ends: BTreeMap<u64, Option<u64>> = ringed.chain(recorded).collect();
+    let mut seen: Vec<u64> = input
+        .history
+        .iter()
+        .filter_map(|line| whole_number(line, "at"))
+        .collect();
+
+    seen.sort_unstable();
+
+    ends.iter()
+        .map(|(&at, &ended)| {
+            let next = ends
+                .range(at.saturating_add(1)..)
+                .next()
+                .map_or(u64::MAX, |(next, _)| *next);
+            let last = seen
+                .get(..seen.partition_point(|&record| record < next))
+                .and_then(<[u64]>::last)
+                .map_or(at, |&record| record.max(at));
+
+            (at, ended.unwrap_or(last))
+        })
+        .collect()
 }
 
-/// The messages from the turn at `at` up to the next turn.
+/// The messages of the turn at `at`. A prompt may be stamped just before its turn; a reply never is.
 fn within<'said>(
     said: &'said [Said],
     spans: &BTreeMap<u64, u64>,
     at: u64,
 ) -> impl DoubleEndedIterator<Item = &'said Said> {
-    let from = at.saturating_sub(PROMPT_SKEW_MS);
-    let until = spans
+    let next = spans
         .range(at.saturating_add(1)..)
         .next()
-        .map_or(u64::MAX, |(next, _)| next.saturating_sub(PROMPT_SKEW_MS));
+        .map(|(next, _)| *next);
 
-    said.iter()
-        .filter(move |message| message.at >= from && message.at < until)
+    said.iter().filter(move |message| {
+        let skew = if message.agent { 0 } else { PROMPT_SKEW_MS };
+
+        message.at >= at.saturating_sub(skew)
+            && next.is_none_or(|next| message.at < next.saturating_sub(skew))
+    })
 }
 
 fn printable(line: &str) -> String {
@@ -331,6 +358,33 @@ mod tests {
             ["> Go.", "", "Done.", ""]
         );
         assert_eq!(turn(&input(), &said, 1).lines, Vec::<String>::new());
+    }
+
+    #[test]
+    fn a_reply_just_before_the_next_prompt_stays_in_its_turn() {
+        let said = [said(49_500, true, "Done."), said(49_600, false, "Go.")];
+        let found = turns(&input(), &said);
+
+        assert_eq!(found.turns[0].ending.as_deref(), Some("Done."));
+        assert_eq!(turn(&input(), &said, 50_000).lines, ["> Go.", ""]);
+    }
+
+    #[test]
+    fn a_turn_that_never_stopped_keeps_its_calls() {
+        let cut = Input {
+            history: vec![
+                json!({"kind": "claude", "event": "PreToolUse", "tool": "Read", "at": 7_000}),
+            ],
+            ring: vec![Changed {
+                at: 1_000,
+                ended_at: None,
+                files: None,
+            }],
+            ..Input::default()
+        };
+        let first = &turns(&cut, &[]).turns[0];
+
+        assert_eq!((first.ended_at, first.tools.len()), (7_000, 1));
     }
 
     #[test]

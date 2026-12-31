@@ -4,6 +4,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use ob_chat::ChatEvent;
 use ob_view::finished_turns::{self, Input, Said};
 use ob_view::read::ViewError;
 use serde::Serialize;
@@ -14,46 +15,33 @@ use crate::thread_run::env_var;
 pub(crate) const LOG: &str = "finished-turns";
 pub(crate) const ONE: &str = "finished-turn";
 
-fn text_of(content: &Value) -> String {
-    content.as_str().map_or_else(
-        || {
-            content
-                .as_array()
-                .into_iter()
-                .flatten()
-                .filter(|block| block.get("type").is_some_and(|kind| kind == "text"))
-                .filter_map(|block| block.get("text")?.as_str())
-                .collect::<Vec<_>>()
-                .join("\n")
-        },
-        str::to_owned,
-    )
+/// The words of `event` and whether the agent said them.
+fn spoken(event: ChatEvent) -> Option<(bool, String)> {
+    if let ChatEvent::User { text } = event {
+        return Some((false, text));
+    }
+
+    if let ChatEvent::Assistant { text, .. } = event {
+        return Some((true, text));
+    }
+
+    None
 }
 
-/// The messages with words of one conversation file: no tool result, side chain or injected text.
+/// What was typed and said in one conversation file, as the thread view reads it.
 fn said_in(jsonl: &str) -> impl Iterator<Item = Said> {
-    jsonl.lines().filter_map(|line| {
-        let line: Value = serde_json::from_str(line).ok()?;
-        let agent = match line.get("type")?.as_str()? {
-            "assistant" => true,
-            "user" => false,
-            _ => return None,
-        };
+    jsonl.lines().flat_map(|line| {
+        let at = serde_json::from_str::<Value>(line)
+            .ok()
+            .and_then(|value| ob_time::parse_utc_ms(value.get("timestamp")?.as_str()?))
+            .and_then(|at| u64::try_from(at).ok());
 
-        if ["isMeta", "isSidechain", "isCompactSummary"]
-            .iter()
-            .any(|flag| line.get(*flag).is_some_and(|set| set == true))
-        {
-            return None;
-        }
-
-        let at = ob_time::parse_utc_ms(line.get("timestamp")?.as_str()?)?;
-        let text = text_of(line.get("message")?.get("content")?);
-
-        (!text.trim().is_empty()).then(|| Said {
-            at: u64::try_from(at).unwrap_or_default(),
-            agent,
-            text,
+        at.into_iter().flat_map(move |at| {
+            ob_chat::claude_events(line)
+                .into_iter()
+                .filter_map(spoken)
+                .filter(|(_, text)| !text.trim().is_empty())
+                .map(move |(agent, text)| Said { at, agent, text })
         })
     })
 }
@@ -189,6 +177,7 @@ mod tests {
             [
                 json!({"type": "user", "timestamp": "1970-01-01T00:00:01.100Z", "message": {"content": "Go."}}),
                 json!({"type": "user", "isMeta": true, "timestamp": "1970-01-01T00:00:01.200Z", "message": {"content": "injected"}}),
+                json!({"type": "user", "timestamp": "1970-01-01T00:00:01.300Z", "message": {"content": "<task-notification>done</task-notification>"}}),
                 json!({"type": "assistant", "timestamp": "1970-01-01T00:00:04Z", "message": {"content": [{"type": "text", "text": "Done."}]}}),
             ]
             .map(|line| line.to_string())
