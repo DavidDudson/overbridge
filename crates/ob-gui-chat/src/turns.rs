@@ -1,0 +1,209 @@
+//! A thread as turns: one per user message, each summed up for its folded two lines.
+
+use std::ops::Range;
+
+use crate::transcript::{Block, Tool};
+
+const EDITS: [&str; 3] = ["Edit", "Write", "MultiEdit"];
+
+/// What a folded turn says.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub struct Sum<'a> {
+    /// The message that opened it; empty before the first one.
+    pub asked: &'a str,
+    /// The agent's last words in it.
+    pub said: &'a str,
+    pub calls: usize,
+    pub failed: usize,
+    pub added: u32,
+    pub removed: u32,
+}
+
+/// The blocks of each turn, oldest first.
+#[must_use]
+pub fn turns(blocks: &[Block]) -> Vec<Range<usize>> {
+    let starts: Vec<usize> = blocks
+        .iter()
+        .enumerate()
+        .filter(|(index, block)| *index == 0 || matches!(block, Block::User { .. }))
+        .map(|(index, _)| index)
+        .collect();
+    let ends = starts.iter().skip(1).copied().chain([blocks.len()]);
+
+    starts
+        .iter()
+        .copied()
+        .zip(ends)
+        .map(|(from, to)| from..to)
+        .collect()
+}
+
+/// A script counts as one call, and its failed or editing calls count toward the turn.
+#[must_use]
+pub fn sum(turn: &[Block]) -> Sum<'_> {
+    turn.iter().fold(Sum::default(), |sum, block| match block {
+        Block::User { text } => Sum { asked: text, ..sum },
+        Block::Assistant { text, .. } => Sum { said: text, ..sum },
+        Block::Tool(tool) => {
+            let (failed, added, removed) = tally(tool);
+            Sum {
+                calls: sum.calls.saturating_add(1),
+                failed: sum.failed.saturating_add(failed),
+                added: sum.added.saturating_add(added),
+                removed: sum.removed.saturating_add(removed),
+                ..sum
+            }
+        }
+        Block::Thinking { .. } | Block::Error { .. } => sum,
+    })
+}
+
+fn tally(tool: &Tool) -> (usize, u32, u32) {
+    let (added, removed) = tool.changed.unwrap_or_default();
+    let own = (usize::from(tool.failed), added, removed);
+
+    children(tool).map(tally).fold(own, |all, one| {
+        (
+            all.0.saturating_add(one.0),
+            all.1.saturating_add(one.1),
+            all.2.saturating_add(one.2),
+        )
+    })
+}
+
+fn children(tool: &Tool) -> impl Iterator<Item = &Tool> {
+    tool.children.iter().filter_map(|block| match block {
+        Block::Tool(child) => Some(child.as_ref()),
+        Block::User { .. }
+        | Block::Assistant { .. }
+        | Block::Thinking { .. }
+        | Block::Error { .. } => None,
+    })
+}
+
+/// Every call, in the order made.
+fn calls(blocks: &[Block]) -> Vec<&Tool> {
+    fn walk<'a>(tool: &'a Tool, into: &mut Vec<&'a Tool>) {
+        into.push(tool);
+        children(tool).for_each(|child| walk(child, into));
+    }
+    let mut found = Vec::new();
+    for block in blocks {
+        if let Block::Tool(tool) = block {
+            walk(tool, &mut found);
+        }
+    }
+
+    found
+}
+
+/// The file an edit changed, and the line in it while no later edit can have moved it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EditAt<'a> {
+    pub path: &'a str,
+    pub line: Option<u32>,
+}
+
+/// `None` unless `id` is an edit that changed its file.
+#[must_use]
+pub fn edit_at<'a>(blocks: &'a [Block], id: &str) -> Option<EditAt<'a>> {
+    let calls = calls(blocks);
+    let at = calls.iter().position(|tool| tool.id == id)?;
+    let tool = calls.get(at)?;
+    if !EDITS.contains(&tool.name.as_str()) || tool.changed.is_none() {
+        return None;
+    }
+    let path = tool.input.as_str();
+    let moved = calls
+        .iter()
+        .skip(at.saturating_add(1))
+        .any(|later| later.input == path && later.changed.is_some());
+
+    Some(EditAt {
+        path,
+        line: tool.line.filter(|_| !moved),
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use ob_chat::ChatEvent;
+    use pretty_assertions::assert_eq;
+
+    use super::*;
+    use crate::transcript::Transcript;
+
+    fn thread(events: &str) -> Transcript {
+        let events: Vec<ChatEvent> = serde_json::from_str(events).expect("events");
+        let mut transcript = Transcript::new();
+        for event in events {
+            transcript.apply(event);
+        }
+
+        transcript
+    }
+
+    #[test]
+    fn a_turn_runs_to_the_next_message_and_counts_what_failed_and_changed() {
+        let thread = thread(
+            r#"[
+            {"type":"assistant","id":"a","text":"Resumed."},
+            {"type":"user","text":"fix it"},
+            {"type":"tool-start","id":"r","name":"REPL"},
+            {"type":"tool-start","id":"e","parent":"r","name":"Edit","input":"/w/a.rs"},
+            {"type":"detail","id":"e","changed":[3,1]},
+            {"type":"tool-start","id":"b","name":"Bash"},
+            {"type":"tool-end","id":"b","failed":true},
+            {"type":"assistant","id":"z","text":"Done."},
+            {"type":"user","text":"thanks"}
+        ]"#,
+        );
+        let blocks = thread.blocks();
+
+        let ranges = turns(blocks);
+
+        assert_eq!(ranges, [0..1, 1..5, 5..6]);
+        assert_eq!(
+            sum(&blocks[1..5]),
+            Sum {
+                asked: "fix it",
+                said: "Done.",
+                calls: 2,
+                failed: 1,
+                added: 3,
+                removed: 1,
+            }
+        );
+        assert_eq!(turns(&[]), Vec::<Range<usize>>::new());
+    }
+
+    #[test]
+    fn a_line_is_given_only_while_no_later_edit_of_the_file_moved_it() {
+        let thread = thread(
+            r#"[
+            {"type":"tool-start","id":"one","name":"Edit","input":"/w/a.rs"},
+            {"type":"detail","id":"one","changed":[1,0],"line":7},
+            {"type":"tool-start","id":"other","name":"Edit","input":"/w/b.rs"},
+            {"type":"detail","id":"other","changed":[1,0],"line":2},
+            {"type":"tool-start","id":"two","name":"Write","input":"/w/a.rs"},
+            {"type":"detail","id":"two","changed":[1,1],"line":9},
+            {"type":"tool-start","id":"read","name":"Read","input":"/w/a.rs"}
+        ]"#,
+        );
+        let blocks = thread.blocks();
+
+        let got = ["one", "other", "two", "read", "nope"]
+            .map(|id| edit_at(blocks, id).map(|at| (at.path, at.line)));
+
+        assert_eq!(
+            got,
+            [
+                Some(("/w/a.rs", None)),
+                Some(("/w/b.rs", Some(2))),
+                Some(("/w/a.rs", Some(9))),
+                None,
+                None,
+            ]
+        );
+    }
+}

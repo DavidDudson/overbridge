@@ -10,6 +10,7 @@ mod prompts_pane;
 mod render;
 mod repl;
 mod transcript;
+mod turns;
 
 pub use cards::{Card, Edit, State, ToolCall, card, card_lines};
 pub use cards_pane::{CardsPane, HunkTarget};
@@ -21,3 +22,4 @@ pub use prompts_pane::PromptPane;
 pub use render::{Options, block_lines};
 pub use repl::{Summary, first_error, summary};
 pub use transcript::{Block, Tool, Transcript};
+pub use turns::{EditAt, Sum, edit_at, sum, turns};

@@ -169,17 +169,19 @@ mod tests {
     const TWO: &str = r#"{"questions":[{"question":"A?","options":[{"label":"a"}]},{"question":"B?","options":[{"label":"b"}]}]}"#;
 
     fn call(name: &str, input: &str, output: Option<&str>) -> Block {
-        Block::Tool(Tool {
+        Block::Tool(Box::new(Tool {
             id: "t1".to_owned(),
             name: name.to_owned(),
             input: input.to_owned(),
+            reason: "".into(),
+            line: None,
             output: output.map(str::to_owned),
             failed: false,
             script: None,
             changed: None,
             millis: None,
             children: Vec::new(),
-        })
+        }))
     }
 
     #[test]

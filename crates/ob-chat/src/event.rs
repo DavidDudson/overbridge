@@ -29,6 +29,9 @@ pub enum ChatEvent {
         /// One line or block of text.
         #[serde(default)]
         input: String,
+        /// Why the agent says it made the call.
+        #[serde(default)]
+        reason: String,
     },
     ToolEnd {
         id: String,
@@ -46,6 +49,9 @@ pub enum ChatEvent {
         /// Lines added and removed by an edit.
         #[serde(default)]
         changed: Option<(u32, u32)>,
+        /// The first line an edit changed, counted in the file it left.
+        #[serde(default)]
+        line: Option<u32>,
         /// How long the script ran.
         #[serde(default)]
         millis: Option<u64>,
@@ -97,6 +103,7 @@ mod tests {
             parent: None,
             name: "Bash".to_owned(),
             input: String::new(),
+            reason: String::new(),
         }
     )]
     #[case::tool_end_failed(

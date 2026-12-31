@@ -3,7 +3,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde_json::Value;
 
 use crate::event::ChatEvent;
-use crate::patch::changed_lines;
+use crate::patch::{changed_lines, first_changed};
 
 const HIDDEN: [&str; 4] = [
     "isMeta",
@@ -190,6 +190,7 @@ impl Scripts {
                         id,
                         script: None,
                         changed: None,
+                        line: None,
                         millis: end.millis,
                     },
                 ]
@@ -314,6 +315,7 @@ fn edited(line: &Value) -> Option<ChatEvent> {
         id: field(block, "tool_use_id").to_owned(),
         script: None,
         changed: Some(changed),
+        line: line.get("toolUseResult").and_then(first_changed),
         millis: None,
     })
 }
@@ -422,6 +424,13 @@ fn agent_block(id: &str, block: &Value) -> Option<ChatEvent> {
                     .map_or_default(|input| field(input, "description").to_owned()),
                 _other => block.get("input").map_or_default(argument),
             },
+            // a `REPL` call's description is its input
+            reason: match field(block, "name") {
+                "REPL" => String::new(),
+                _other => block
+                    .get("input")
+                    .map_or_default(|input| field(input, "description").to_owned()),
+            },
         }),
         _other => None,
     }
@@ -435,6 +444,7 @@ fn script_of(block: &Value) -> Option<ChatEvent> {
                 .get("input")
                 .map(|input| field(input, "code").to_owned()),
             changed: None,
+            line: None,
             millis: None,
         }
     })
@@ -494,7 +504,7 @@ mod tests {
     )]
     #[case::call(
         r#"{"type":"assistant","message":{"id":"m1","content":[{"type":"tool_use","id":"t1","name":"Bash","input":{"command":"ls","description":"List"}}]}}"#,
-        vec![ChatEvent::ToolStart { id: "t1".to_owned(), parent: None, name: "Bash".to_owned(), input: "ls".to_owned() }]
+        vec![ChatEvent::ToolStart { id: "t1".to_owned(), parent: None, name: "Bash".to_owned(), input: "ls".to_owned(), reason: "List".to_owned() }]
     )]
     #[case::failed_result(
         r#"{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"t1","is_error":true,"content":[{"type":"text","text":"a"},{"type":"text","text":"b"}]}]}}"#,

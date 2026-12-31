@@ -76,6 +76,24 @@ const STREAM_FLAGS: [&str; 10] = [
     "stdio",
 ];
 
+/// The thread draws a call as one line that leads with why it was made.
+const REASONS: &str = "Give every Bash, REPL and Agent call a `description`: a few plain words on \
+why you make the call, not what the command is.";
+
+/// Claude keeps one appended prompt, so ours joins one already there.
+fn with_reasons(mut cmd: Vec<String>) -> Vec<String> {
+    let flag = cmd.iter().position(|arg| arg == "--append-system-prompt");
+    match flag.and_then(|at| cmd.get_mut(at.saturating_add(1))) {
+        Some(prompt) => {
+            prompt.push_str("\n\n");
+            prompt.push_str(REASONS);
+        }
+        None => cmd.extend(["--append-system-prompt".to_owned(), REASONS.to_owned()]),
+    }
+
+    cmd
+}
+
 /// The workspace's own launch, driven over pipes instead of a terminal. `fresh` starts a new
 /// conversation instead of resuming the latest.
 ///
@@ -94,7 +112,7 @@ pub fn chat_spec(
         .collect();
     let mut launch = first_launch_in(site, ws, &extra, process_env)
         .map_err(|fault| Failure::say(fault.to_string()))?;
-    launch.cmd = guarded(site.var, ws, launch.cmd);
+    launch.cmd = guarded(site.var, ws, with_reasons(launch.cmd));
 
     Ok(launch)
 }
@@ -102,6 +120,23 @@ pub fn chat_spec(
 #[cfg(test)]
 mod tests {
     use pretty_assertions::assert_eq;
+
+    #[test]
+    fn the_ask_for_reasons_joins_a_prompt_already_appended() {
+        let words = |args: &[&str]| args.iter().map(|arg| (*arg).to_owned()).collect::<Vec<_>>();
+        let joined = format!("admin\n\n{REASONS}");
+
+        assert_eq!(
+            [
+                with_reasons(words(&["claude"])),
+                with_reasons(words(&["claude", "--append-system-prompt", "admin"])),
+            ],
+            [
+                words(&["claude", "--append-system-prompt", REASONS]),
+                words(&["claude", "--append-system-prompt", &joined]),
+            ]
+        );
+    }
 
     use super::*;
 

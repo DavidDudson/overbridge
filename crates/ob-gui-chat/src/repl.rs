@@ -47,7 +47,7 @@ impl Summary {
 
 fn calls(tool: &Tool) -> impl Iterator<Item = &Tool> {
     tool.children.iter().filter_map(|block| match block {
-        Block::Tool(child) => Some(child),
+        Block::Tool(child) => Some(child.as_ref()),
         Block::User { .. }
         | Block::Assistant { .. }
         | Block::Thinking { .. }
@@ -119,6 +119,8 @@ mod tests {
             id: input.to_owned(),
             name: name.to_owned(),
             input: input.to_owned(),
+            reason: "".into(),
+            line: None,
             output: Some(output.to_owned()),
             failed,
             script: None,
@@ -130,7 +132,10 @@ mod tests {
 
     fn repl(children: Vec<Tool>) -> Tool {
         Tool {
-            children: children.into_iter().map(Block::Tool).collect(),
+            children: children
+                .into_iter()
+                .map(|tool| Block::Tool(Box::new(tool)))
+                .collect(),
             ..tool("REPL", "why", "", false)
         }
     }
@@ -211,7 +216,7 @@ mod tests {
             .blocks()
             .iter()
             .filter_map(|block| match block {
-                Block::Tool(tool) => Some(tool.clone()),
+                Block::Tool(tool) => Some(tool.as_ref().clone()),
                 Block::User { .. }
                 | Block::Assistant { .. }
                 | Block::Thinking { .. }
