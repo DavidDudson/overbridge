@@ -38,7 +38,7 @@ paths:
 - Keep `ob-guard` rule changes and their fixtures in one PR: a rule or reason change edits its case in `proto/fixtures/guard` by hand. `crates/ob-guard/tests/fixtures.rs` replays every case.
 - Do not add imports to files the hook loads without reading the hook's load list.
 - Keep `guard.lone-poll` (`lone_poll.rs`) fail-open: a `Poll` it cannot place in the transcript, or an unreadable config, is never refused by it.
-- A refused wait names its replacement (`overbridge wait`, a notification, `Monitor` or a background command). Refuse a sleep in a loop only where `ob_shellview::shell_waits_in_loop` or `script_wait` says the loop waits, never for short pauses or pacing.
+- A refused wait names its replacement (`overbridge wait`, a notification, `Monitor` or a background command), and a refused CI wait or long sleep prescribes the `Waiting` question (`ask_about_wait!`, and the same options in the mod's `poll-gate.mjs`). Refuse a sleep in a loop only where `ob_shellview::shell_waits_in_loop` or `script_wait` says the loop waits, never for short pauses or pacing.
 - Answer a per-item `gh` read (`gh_nudge.rs`) with advice, never a refusal: it costs time, not safety.
 - A rule that must see quoted scripts (`bash -c '...'`) reads `shellView`, never `pathView`.
 - `backtickedData` refuses a message flag whose double-quoted value holds a backtick pair. Steer to `--body-file`, `-F` or single quotes.
