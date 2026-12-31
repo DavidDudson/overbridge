@@ -1,9 +1,9 @@
 ---
 paths:
   - "crates/ob-private/**"
-  - "crates/ob-work/src/private.rs"
+  - "crates/ob-cmd/src/private.rs"
   - "crates/ob-guard/src/private.rs"
-  - "crates/ob-work/src/item/**"
+  - "crates/ob-workitem/src/**"
   - "crates/ob-work/src/pr_thread/**"
   - "crates/ob-work/src/pr_receipts/**"
   - "crates/ob-work/src/review/post.rs"

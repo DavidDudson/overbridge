@@ -21,16 +21,32 @@ use std::path::PathBuf;
 use ob_cli::{Env, Git};
 use serde_json::Value;
 
-pub(crate) use pm::{Cli, Proc, Provider, Settings};
+pub use pm::{Cli, Proc, Provider, Ran, Settings};
+/// A work item `item create` just filed, from the repo folder `dir`.
+#[derive(Debug, Clone, Copy)]
+pub struct Filed<'run> {
+    pub dir: &'run std::path::Path,
+    pub id: &'run str,
+    pub title: &'run str,
+    pub parent: Option<&'run str>,
+}
+
+/// Told each filed item; what it answers is printed with the item. `ob` supplies the real one
+/// (`ob-life`, a layer above).
+pub type OnFiled<'run> = dyn Fn(&Filed<'_>) -> Option<String> + 'run;
+
+/// How long one git call may run before it is killed and read as failed.
+const GIT_LIMIT: std::time::Duration = std::time::Duration::from_secs(10);
+
 use pm::{Edit, NewItem};
 pub use start_names::{ItemFacts, ItemNames, NameFault, branch_stamp};
 pub use tracker::{Written as TrackerWrite, sync_tracker};
 
-use crate::{Exit, Io, Server};
+use ob_cmd::{Exit, Io, Server};
 
 /// Why an `item` command stopped, as the message after `overbridge: `.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct Refusal(pub(crate) String);
+pub struct Refusal(pub String);
 
 impl From<String> for Refusal {
     fn from(message: String) -> Self {
@@ -242,7 +258,7 @@ fn act(
         // a branch that names no item is an answer, not an error: print null and exit 0
         "from-branch" => {
             let branch = id.map_or_else(reach.current_branch, str::to_owned);
-            let found = ob_ws::item_id_of(Some(pm), Some(&branch));
+            let found = ob_config::item_id_of(Some(pm), Some(&branch));
 
             Ok(if found.is_empty() {
                 "null".to_owned()
@@ -373,12 +389,12 @@ fn told(
     mut made: Value,
     dir: &std::path::Path,
     parsed: &Parsed,
-    on_filed: Option<&crate::OnFiled<'_>>,
+    on_filed: Option<&OnFiled<'_>>,
 ) -> String {
     let said = on_filed
         .zip(made.get("id").and_then(Value::as_str))
         .and_then(|(on_filed, id)| {
-            on_filed(&crate::Filed {
+            on_filed(&Filed {
                 dir,
                 id,
                 title: parsed.title.as_deref().unwrap_or_default(),
@@ -396,13 +412,13 @@ fn told(
 /// The repo holding the items: the tracker project when it is `owner/repo`, else the folder's.
 fn tracker_repo(project: Option<&str>, local: impl FnOnce() -> Option<String>) -> Option<String> {
     project
-        .filter(|name| ob_ws::is_owner_repo(name))
+        .filter(|name| ob_config::is_owner_repo(name))
         .map(str::to_owned)
         .or_else(local)
 }
 
 /// Issue `number` with its body and comments, through the server's cache.
-pub(crate) fn read_issue(
+pub fn read_issue(
     env: &Env,
     server: &dyn Server,
     dir: &std::path::Path,
@@ -410,7 +426,7 @@ pub(crate) fn read_issue(
     number: u64,
 ) -> Option<ob_gh::GhItem> {
     let request = ob_gh::GhRequest::Items {
-        repo: tracker_repo(project, || crate::gh::slug_of_dir(dir))?,
+        repo: tracker_repo(project, || ob_cmd::slug_of_dir(dir))?,
         numbers: vec![number],
         need: ob_gh::Need::Meta,
         fresh: false,
@@ -432,18 +448,24 @@ pub(crate) type Reader<'read> = dyn Fn(&str) -> Result<String, Refusal> + 'read;
 
 /// What a run reads through, in place of the real programs: `gh` and `jira`, and the brief's facts.
 #[derive(Clone, Copy)]
-pub(crate) struct Seams<'run> {
-    pub cli: Option<&'run dyn Cli>,
-    pub facts: Option<&'run dyn brief::Facts>,
+pub struct Seams<'run> {
+    pub(crate) cli: Option<&'run dyn Cli>,
+    pub(crate) facts: Option<&'run dyn brief::Facts>,
     /// The text of a file, or of stdin for `-`, in place of the real ones.
-    pub read: Option<&'run Reader<'run>>,
-    pub server: &'run dyn Server,
-    pub on_filed: Option<&'run crate::OnFiled<'run>>,
+    pub(crate) read: Option<&'run Reader<'run>>,
+    pub(crate) server: &'run dyn Server,
+    pub(crate) on_filed: Option<&'run OnFiled<'run>>,
+}
+
+impl std::fmt::Debug for Seams<'_> {
+    fn fmt(&self, file: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        file.debug_struct("Seams").finish_non_exhaustive()
+    }
 }
 
 impl<'run> Seams<'run> {
     /// The real programs, asking `server` what a read needs from it.
-    pub(crate) const fn real(server: &'run dyn Server) -> Self {
+    pub const fn real(server: &'run dyn Server) -> Self {
         Self {
             cli: None,
             facts: None,
@@ -451,6 +473,13 @@ impl<'run> Seams<'run> {
             server,
             on_filed: None,
         }
+    }
+
+    /// These seams, telling `on_filed` of an item `item create` files.
+    #[must_use]
+    pub const fn filing(mut self, on_filed: &'run OnFiled<'run>) -> Self {
+        self.on_filed = Some(on_filed);
+        self
     }
 }
 
@@ -517,13 +546,7 @@ fn brief(env: &Env, git: &dyn Git, seams: Seams<'_>, rest: &[&str], io: &mut Io<
 }
 
 /// `item <action> ...` for `view`, `from-branch`, `branch`, `assigned` and `brief`; `args` start at the action.
-pub(crate) fn run(
-    env: &Env,
-    git: &dyn Git,
-    seams: Seams<'_>,
-    args: &[&str],
-    io: &mut Io<'_>,
-) -> Exit {
+pub fn run(env: &Env, git: &dyn Git, seams: Seams<'_>, args: &[&str], io: &mut Io<'_>) -> Exit {
     let Some((action, rest)) = args.split_first() else {
         return refuse(io, "usage: overbridge item <action>");
     };
@@ -532,7 +555,7 @@ pub(crate) fn run(
         return brief(env, git, seams, rest, io);
     }
     if (*action == "comment" || *action == "close" && rest.contains(&"--partial"))
-        && let Some(why) = crate::audited::comment_refusal(env, ob_proc::under_agent())
+        && let Some(why) = ob_cmd::comment_refusal(env, ob_proc::under_agent())
     {
         return refuse(io, why);
     }
@@ -561,7 +584,8 @@ pub(crate) fn run(
         Ok(parsed) => parsed,
         Err(message) => return refuse(io, &message.0),
     };
-    let current = || crate::git::run(&dir, &["branch", "--show-current"]).unwrap_or_default();
+    let current =
+        || ob_git::git_text(&dir, &["branch", "--show-current"], GIT_LIMIT).unwrap_or_default();
     let real = |file: &str| read_text(&env.cwd, file);
     let reach = Reach {
         current_branch: &current,
