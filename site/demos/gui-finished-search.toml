@@ -1,0 +1,7 @@
+description = "The Finished screen on sample data. The slash key focuses the find field, typing filters the list and marks what matched, the arrows move through the matches and Escape clears it."
+width = 1280
+height = 720
+video = "gui-finished-search-5d3a865b.mp4"
+video_sha256 = "5d3a865b63e57da97a122e7214bda6a3152a71cfff9dc85fbdd8afc60c515b2d"
+poster = "gui-finished-search-8b5218ae.png"
+poster_sha256 = "8b5218aec5a1544534fe48b0cf6338513fe3d2617bc1599bab67f25c9f13c430"

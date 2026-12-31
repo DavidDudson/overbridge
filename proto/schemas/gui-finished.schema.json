@@ -32,6 +32,13 @@
           },
           "type": "array"
         },
+        "summary": {
+          "description": "Its PR titles and follow-ups, which a search reads.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
         "title": {
           "type": [
             "string",
