@@ -257,12 +257,10 @@ fn drain_kept(
     pipe: Option<impl Read + Send + 'static>,
 ) -> (Arc<Mutex<Vec<u8>>>, mpsc::Receiver<()>) {
     let (tx, rx) = mpsc::channel();
-    let sink = Kept::default();
+    let mut sink = Kept::default();
     let bytes = Arc::clone(&sink.0);
 
     thread::spawn(move || {
-        let mut sink = sink;
-
         if let Some(mut pipe) = pipe {
             // an unreadable stderr leaves what was read, and the status still stands
             io::copy(&mut pipe, &mut sink).unwrap_or_default();
