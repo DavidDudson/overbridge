@@ -72,7 +72,7 @@ A repo that was not read never shows as passing. It says **No GitHub repository*
 
 ## Panes
 
-Alt chords move between workspaces and tabs and show each side pane. [Panes and tabs](@/docs/reference/gui-keys.md#panes-and-tabs) lists them, and [Workspace list](@/docs/reference/gui-keys.md#workspace-list) has the list's own keys.
+Each side of the split is headed by the icon of what it shows. Point at the icon for the name, and click it to show something else. Alt chords move between workspaces and tabs and show each side pane. [Panes and tabs](@/docs/reference/gui-keys.md#panes-and-tabs) lists them, and [Workspace list](@/docs/reference/gui-keys.md#workspace-list) has the list's own keys.
 
 ## Browser
 
