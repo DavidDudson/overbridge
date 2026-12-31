@@ -562,13 +562,16 @@ mod tests {
             .iter()
             .filter_map(|block| match block {
                 Block::Tool(tool) => Some(Row::of(tool)),
-                _ => None,
+                Block::User { .. }
+                | Block::Assistant { .. }
+                | Block::Thinking { .. }
+                | Block::Error { .. } => None,
             })
             .map(|row| {
                 let done = match &row.outcome {
                     Outcome::Done(words) => words.clone().unwrap_or_default().to_string(),
                     Outcome::Failed(words) => words.to_string(),
-                    _ => String::new(),
+                    Outcome::Live(_) | Outcome::Waiting(_) | Outcome::Passed(_) => String::new(),
                 };
                 (row.reason, row.argument, done, row.error)
             })
