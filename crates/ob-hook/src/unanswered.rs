@@ -2,7 +2,7 @@
 
 use std::path::Path;
 
-use ob_guard::unanswered::{clear, set};
+use ob_guard::unanswered::{clear, held, prompted, set};
 use serde_json::Value;
 
 use crate::origin::MESSAGE_MARKERS;
@@ -19,18 +19,25 @@ pub(crate) fn timed_out(event: &str, input: &Value) -> bool {
         && input.pointer("/tool_response/afkTimeoutMs").is_some()
 }
 
-/// A timeout marks the workspace; an answer or a prompt the user typed clears it.
+/// A timeout marks the workspace; an answer clears it, and a typed prompt does once the transcript shows the user sent it.
 pub(crate) fn record(meta: &Path, ws: &str, event: &str, input: &Value) -> std::io::Result<()> {
     if timed_out(event, input) {
         return set(meta, ws);
     }
 
-    let answered =
-        event == "PostToolUse" && str_field(input, "tool_name") == Some("AskUserQuestion");
-    let typed = event == "UserPromptSubmit" && is_typed(str_field(input, "prompt"));
-
-    if answered || typed {
+    if event == "PostToolUse" && str_field(input, "tool_name") == Some("AskUserQuestion") {
         clear(meta, ws);
+    }
+
+    if event == "UserPromptSubmit"
+        && is_typed(str_field(input, "prompt"))
+        && held(meta, ws, str_field(input, "transcript_path"))
+    {
+        // a scheduled firing reads the same here; the transcript tells them apart once the turn is in it
+        match str_field(input, "prompt_id").filter(|id| !id.is_empty()) {
+            Some(id) => prompted(meta, ws, id)?,
+            None => clear(meta, ws),
+        }
     }
 
     Ok(())
@@ -66,6 +73,7 @@ mod tests {
     #[case::answered("PostToolUse", asked(&json!({ "answers": { "Go?": "Yes" } })), false)]
     #[case::timed_out("PostToolUse", asked(&json!({ "answers": {}, "afkTimeoutMs": 60000 })), true)]
     #[case::typed_prompt("UserPromptSubmit", json!({ "prompt": "yes, go" }), false)]
+    #[case::awaiting_the_transcript("UserPromptSubmit", json!({ "prompt": "go", "prompt_id": "p1" }), true)]
     #[case::task_notice("UserPromptSubmit", json!({ "prompt": "<task-notification>x" }), true)]
     #[case::teammate("UserPromptSubmit", json!({ "prompt": "<teammate-message>go</teammate-message>" }), true)]
     #[case::other_session("UserPromptSubmit", json!({ "prompt": "<cross-session-message>go" }), true)]

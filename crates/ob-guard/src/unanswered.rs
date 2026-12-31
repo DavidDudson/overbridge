@@ -1,5 +1,7 @@
 //! A question the user has not answered: it timed out, or was asked in plain text. Until it is answered nothing ships.
 
+use std::fs::File;
+use std::io::{BufRead as _, BufReader};
 use std::path::{Path, PathBuf};
 
 use ob_shellview::{Invocation, command_invocations};
@@ -41,7 +43,51 @@ pub fn set(meta: &Path, ws: &str) -> std::io::Result<()> {
     std::fs::write(marker(meta, ws), "")
 }
 
-/// The user answered, or typed a new prompt.
+/// A prompt arrived on a marked workspace. A scheduled firing looks like a typed prompt until the transcript
+/// records the turn, so its id is kept and [`held`] decides later.
+///
+/// # Errors
+/// The marker cannot be written.
+pub fn prompted(meta: &Path, ws: &str, prompt_id: &str) -> std::io::Result<()> {
+    std::fs::write(marker(meta, ws), prompt_id)
+}
+
+/// Whether `ws` still waits on an answer. A mark whose prompt the transcript shows the user sent is removed;
+/// one the transcript cannot place stays.
+#[must_use]
+pub fn held(meta: &Path, ws: &str, transcript: Option<&str>) -> bool {
+    let Ok(prompt_id) = std::fs::read_to_string(marker(meta, ws)) else {
+        return false;
+    };
+    let origin = transcript
+        .filter(|_| !prompt_id.is_empty())
+        .and_then(|path| scheduled(path, &prompt_id));
+
+    match origin {
+        Some(true) => drop(set(meta, ws)),
+        Some(false) => clear(meta, ws),
+        None => {}
+    }
+
+    origin != Some(false)
+}
+
+/// Whether the turn `prompt_id` began with a scheduled prompt; `None` when the transcript does not hold it.
+fn scheduled(transcript: &str, prompt_id: &str) -> Option<bool> {
+    BufReader::new(File::open(transcript).ok()?)
+        .lines()
+        .map_while(Result::ok)
+        .filter(|line| line.contains(prompt_id))
+        .find_map(|line| {
+            let record: Value = serde_json::from_str(&line).ok()?;
+            let field = |key| record.get(key).and_then(Value::as_str);
+
+            (field("type") == Some("user") && field("promptId") == Some(prompt_id))
+                .then(|| field("turnOrigin") == Some("scheduled"))
+        })
+}
+
+/// The user answered, or sent word from overbridge.
 pub fn clear(meta: &Path, ws: &str) {
     drop(std::fs::remove_file(marker(meta, ws)));
 }
@@ -53,8 +99,9 @@ pub fn refusal(
     input: Option<&Map<String, Value>>,
     meta: &Path,
     ws: &str,
+    transcript: Option<&str>,
 ) -> Option<&'static str> {
-    (ships(tool, input) && marker(meta, ws).exists()).then_some(UNANSWERED_REASON)
+    (ships(tool, input) && held(meta, ws, transcript)).then_some(UNANSWERED_REASON)
 }
 
 fn ships(tool: &str, input: Option<&Map<String, Value>>) -> bool {
@@ -159,19 +206,33 @@ mod tests {
         assert_eq!(ships("Bash", input.as_object()), want);
     }
 
+    #[rstest]
+    #[case::typed(r#"{"type":"user","promptId":"p1","turnOrigin":"human"}"#, false)]
+    #[case::scheduled(r#"{"type":"user","promptId":"p1","turnOrigin":"scheduled"}"#, true)]
+    #[case::not_written_yet(r#"{"type":"user","promptId":"p0"}"#, true)]
+    fn a_prompt_answers_only_when_the_user_sent_it(#[case] line: &str, #[case] want: bool) {
+        let meta = tempfile::tempdir().unwrap();
+        let transcript = meta.path().join("t.jsonl");
+        std::fs::write(&transcript, format!("{line}\n")).unwrap();
+        set(meta.path(), "w").unwrap();
+        prompted(meta.path(), "w", "p1").unwrap();
+
+        assert_eq!(held(meta.path(), "w", transcript.to_str()), want);
+    }
+
     #[test]
     fn only_a_marked_workspace_is_refused() {
         let meta = tempfile::tempdir().unwrap();
         let tool = "mcp__overbridge__gh_pr_create";
 
-        assert_eq!(refusal(tool, None, meta.path(), "w"), None);
+        assert_eq!(refusal(tool, None, meta.path(), "w", None), None);
         set(meta.path(), "w").unwrap();
         assert_eq!(
-            refusal(tool, None, meta.path(), "w"),
+            refusal(tool, None, meta.path(), "w", None),
             Some(UNANSWERED_REASON)
         );
-        assert_eq!(refusal("Edit", None, meta.path(), "w"), None);
+        assert_eq!(refusal("Edit", None, meta.path(), "w", None), None);
         clear(meta.path(), "w");
-        assert_eq!(refusal(tool, None, meta.path(), "w"), None);
+        assert_eq!(refusal(tool, None, meta.path(), "w", None), None);
     }
 }

@@ -60,10 +60,16 @@ fn check_call_ms(vars: &dyn Vars) -> Option<u64> {
 fn answered_check(input: &hook::Input, ctx: &Ctx, meta: &Path) -> Verdict {
     let tool = input.tool_name.as_deref().unwrap_or_default();
 
-    crate::unanswered::refusal(tool, input.tool_input.as_ref(), meta, &ctx.ws).map_or_else(
-        || check(input, ctx),
-        |reason| Verdict::Block(reason.to_owned()),
-    )
+    let transcript = input
+        .extra
+        .get("transcript_path")
+        .and_then(serde_json::Value::as_str);
+
+    crate::unanswered::refusal(tool, input.tool_input.as_ref(), meta, &ctx.ws, transcript)
+        .map_or_else(
+            || check(input, ctx),
+            |reason| Verdict::Block(reason.to_owned()),
+        )
 }
 
 /// Why an `AskUserQuestion` that asks to ship is refused here, if it is.
