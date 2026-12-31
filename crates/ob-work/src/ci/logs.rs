@@ -23,6 +23,7 @@ pub(super) fn one_log(
         tail,
         hint: Hint { pr: None, run },
         check: &|job| job.to_owned(),
+        runs: host.runs(),
     };
     let mut out = String::new();
     let code = show_log(&host.log(slug, target), &shown, &mut out);
@@ -63,7 +64,7 @@ pub(super) fn logs_with(
         Err(why) => return (format!("could not read the PR's checks: {}\n", why.0), 1),
     };
 
-    render_failed(&rows, target.pr, tail, &|wanted| {
+    render_failed(&rows, target.pr, tail, host.runs(), &|wanted| {
         host.log(&target.slug, wanted)
     })
 }

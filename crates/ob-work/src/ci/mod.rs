@@ -14,7 +14,7 @@ mod tests;
 use std::path::Path;
 
 use ob_cli::{Env, Git};
-use ob_gh::{CheckRow, LogTarget};
+use ob_gh::{CheckRow, CiRuns, LogTarget};
 
 use crate::gh::{claims, slug_of_dir};
 use crate::pr_target::{Flags, Refusal, parse_with, resolve};
@@ -41,6 +41,8 @@ pub(super) trait Host {
     fn log(&self, slug: &str, target: &LogTarget) -> Reply;
     /// Wait `millis`.
     fn pause(&self, millis: u64);
+    /// The CI provider's run links and reruns.
+    fn runs(&self) -> CiRuns;
 }
 
 /// `message` as `overbridge: <message>` on stderr and exit 1.
@@ -106,7 +108,7 @@ fn slug_for_run(env: &Env, flags: &Flags) -> Result<String, Refusal> {
 pub(crate) fn run(
     env: &Env,
     git: &dyn Git,
-    server: &dyn Server,
+    (server, runs): (&dyn Server, CiRuns),
     args: &[&str],
     io: &mut Io<'_>,
 ) -> Exit {
@@ -126,7 +128,7 @@ pub(crate) fn run(
         Ok(_) => return refuse(io, USAGE),
         Err(refusal) => return refuse(io, &refusal.0),
     };
-    let host = real::Real::new(server, env.meta());
+    let host = real::Real::new(server, env.meta(), runs);
 
     match sub {
         Some("rerun") => rerun::command(env, git, &host, &flags, io),

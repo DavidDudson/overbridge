@@ -244,7 +244,7 @@ fn shell_reason(
 
     if let Some(reason) = path_reason(&view, scope, cwd)
         .or_else(|| raw_gh_reason(&view, cmd, scope, cwd, advice))
-        .or_else(|| crate::stack_gate::refusal(cmd, scope, cwd))
+        .or_else(|| crate::stack_gate::refusal(cmd, scope.ctx.next_major))
     {
         return block(reason);
     }

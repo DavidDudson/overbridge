@@ -53,3 +53,23 @@ fn a_named_pr_is_held_outside_a_workspace_by_its_registered_name() -> std::io::R
     assert_eq!(merged("0")?.status.success(), true);
     Ok(())
 }
+
+#[test]
+fn a_stack_submit_reaches_its_gate_through_the_binary() -> std::io::Result<()> {
+    let root = tempfile::tempdir()?;
+    let out = Command::new(env!("CARGO_BIN_EXE_ob"))
+        .args(["gh", "stack", "submit", "--auto"])
+        .current_dir(root.path())
+        .env_clear()
+        .env("HOME", root.path())
+        .env("OVERBRIDGE_ROOT", root.path())
+        .env("OVERBRIDGE_NO_SERVER", "1")
+        .env("OVERBRIDGE_NEXT", "1")
+        .output()?;
+    let said = String::from_utf8_lossy(&out.stderr);
+
+    assert_eq!(out.status.success(), false, "{said}");
+    assert!(!said.contains("gh issues"), "{said}");
+    assert!(said.contains("workspace"), "{said}");
+    Ok(())
+}

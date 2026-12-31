@@ -9,6 +9,7 @@ pub const PROVIDER: Provider = Provider {
     requires: &[],
     section: None,
     facts: Facts {
+        skills: &["persona-rust-best-practice"],
         heavy_programs: &["cargo"],
         lsp_servers: &[LspServer {
             lang: "rust",

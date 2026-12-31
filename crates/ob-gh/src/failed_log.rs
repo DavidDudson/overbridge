@@ -6,8 +6,8 @@ use std::fmt::Write as _;
 use serde_json::Value;
 
 use crate::{
-    CheckBucket, CheckRow, Context, Fetched, Hint, LogError, LogTarget, bucket_of, newest_per_name,
-    render_hinted, row_of, run_ids,
+    CheckBucket, CheckRow, CiRuns, Context, Fetched, Hint, LogError, LogTarget, bucket_of,
+    newest_per_name, render_hinted, row_of,
 };
 
 /// Lines of each failing step printed unless a `--tail` says otherwise.
@@ -68,6 +68,7 @@ pub struct Shown<'name> {
     pub tail: usize,
     pub hint: Hint<'name>,
     pub check: &'name dyn Fn(&str) -> String,
+    pub runs: CiRuns,
 }
 
 /// One log as lines of `out`; 1 when the read failed.
@@ -101,7 +102,13 @@ pub fn show_log(reply: &LogReply, shown: &Shown<'_>, out: &mut String) -> i32 {
 
         return 0;
     }
-    let text = render_hinted(&found.sections, shown.tail, shown.hint, shown.check);
+    let text = render_hinted(
+        &found.sections,
+        shown.tail,
+        shown.hint,
+        shown.check,
+        shown.runs.rerun,
+    );
 
     writeln!(out, "{} [{how}]\n{text}", shown.label).unwrap_or_default();
 
@@ -114,6 +121,7 @@ pub fn render_failed(
     rows: &[CheckRow],
     pr: u64,
     tail: usize,
+    runs: CiRuns,
     fetch: &dyn Fn(&LogTarget) -> LogReply,
 ) -> (String, i32) {
     let bad: Vec<_> = rows
@@ -139,7 +147,7 @@ pub fn render_failed(
     let mut code = 0;
 
     for row in bad {
-        let Some(ids) = run_ids(&row.link) else {
+        let Some(ids) = (runs.ids)(&row.link) else {
             let link = if row.link.is_empty() {
                 "no link"
             } else {
@@ -160,10 +168,7 @@ pub fn render_failed(
         if !seen.insert(key) || seen.len() > MAX_JOBS {
             continue;
         }
-        let log_target = ids.job.as_ref().map_or_else(
-            || LogTarget::Run(ids.run.clone()),
-            |job| LogTarget::Job(job.clone()),
-        );
+        let log_target = LogTarget::from(&ids);
         let name = row.name.clone();
         let shown = Shown {
             label: format!("check '{}'", row.name),
@@ -173,6 +178,7 @@ pub fn render_failed(
                 run: Some(&ids.run),
             },
             check: &|_| name.clone(),
+            runs,
         };
 
         code = code.max(show_log(&fetch(&log_target), &shown, &mut out));
@@ -195,10 +201,11 @@ pub fn render_failed(
 pub fn failed_log(
     view: &Value,
     pr: u64,
+    runs: CiRuns,
     fetch: &dyn Fn(&LogTarget) -> Result<Fetched, LogError>,
 ) -> String {
     let head = view.get("headRefOid").and_then(Value::as_str);
     let (rows, _) = check_report(view, head.unwrap_or_default());
 
-    render_failed(&rows, pr, DEFAULT_TAIL, fetch).0
+    render_failed(&rows, pr, DEFAULT_TAIL, runs, fetch).0
 }

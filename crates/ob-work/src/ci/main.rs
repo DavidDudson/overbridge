@@ -3,7 +3,7 @@
 use std::fmt::Write as _;
 use std::path::Path;
 
-use ob_gh::{LogTarget, run_ids};
+use ob_gh::LogTarget;
 use serde_json::Value;
 
 use super::logs::one_log;
@@ -84,7 +84,7 @@ fn line_of(row: &Value, now: u64) -> String {
 /// The failing step output of each failed check of `row` that is an Actions job.
 fn logs_of(host: &dyn Host, row: &Value, tail: usize) -> (String, i32) {
     failed_checks(row)
-        .filter_map(|check| run_ids(str_of(check, "url"))?.job)
+        .filter_map(|check| (host.runs().ids)(str_of(check, "url"))?.job)
         .take(ob_gh::MAX_JOBS)
         .map(|job| one_log(host, str_of(row, "slug"), &LogTarget::Job(job), tail))
         .fold((String::new(), 0), |(out, code), (text, failed)| {

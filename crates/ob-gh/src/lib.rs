@@ -8,7 +8,7 @@
 mod api;
 mod bulk;
 mod checks;
-mod ci_logs;
+mod ci;
 mod cli;
 mod client;
 mod cmd;
@@ -57,11 +57,11 @@ pub use bulk::{
 };
 pub use checks::{
     CheckBucket, CheckRow, Context, FailClass, RERUN_BUDGET, RunIds, bucket_of, newest_per_name,
-    row_of, run_ids,
+    row_of,
 };
-pub use ci_logs::{
-    Fetched, GhOut, Hint, LogError, LogStore, Section, fetch_detail, fetch_gated, gh_run,
-    gh_run_within, render_hinted,
+pub use ci::{
+    CiRuns, Fetched, GhOut, Hint, LogError, ReadLog, Section, gh_run, gh_run_within, render_hinted,
+    render_sections,
 };
 pub use cli::{CliError, GhBytes, GhCall, GhExit, GhOutput, GhProcess, GhRunner};
 pub use client::{ClientConfig, ClientStats, GhClient, GhError, RestReply, Token};
@@ -91,7 +91,7 @@ pub use notif::{
     NotifAnswer, NotifSource, NotifState, NotifVerdict, WatchKeys, judge_notifs, probe_notifs,
     read_notif_state, write_notif_state,
 };
-pub(crate) use ob_meter::gh::is_rate_limited;
+pub use ob_meter::gh::is_rate_limited;
 pub use ob_prlist::{Author, Check, Comment, Request, Review, ReviewerView, Thread, Unresolved};
 pub use passthrough::{ApiOut, ApiRead, api_endpoint, api_read};
 pub use pending::{

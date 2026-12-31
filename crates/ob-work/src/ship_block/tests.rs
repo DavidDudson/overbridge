@@ -24,6 +24,10 @@ impl Tree for Said {
     fn remote_tip(&self, _: &Path, _: &str, _: &str) -> Result<Option<String>, ReadError> {
         self.tip.clone()
     }
+
+    fn local_tip(&self, _: &Path, branch: &str) -> Result<String, ReadError> {
+        Ok(branch.to_owned())
+    }
 }
 
 const CLEAN: Said = Said {
@@ -68,7 +72,7 @@ fn threads(resolved: bool) -> String {
 #[rstest]
 #[case::clean(json!({}), &[])]
 #[case::merged(json!({"state": "MERGED", "reviewDecision": "CHANGES_REQUESTED"}), &[])]
-#[case::no_state(json!({"state": null}), &["could not read the state of the PR"])]
+#[case::no_state(json!({"state": null}), &["could not read its state: gh named no state"])]
 #[case::changes(json!({"reviewDecision": "CHANGES_REQUESTED"}), &["a reviewer requested changes"])]
 #[case::reported_conflict(json!({"mergeable": "CONFLICTING"}), &["conflicts with its base `main`"])]
 #[case::failed_run(

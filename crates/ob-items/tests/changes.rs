@@ -1,7 +1,12 @@
 use ob_items::{Change, Edit, FileText, Item, Kind, Status, changes, default_limit, enclosing};
+use ob_provider_rust_syntax::RUST;
+use ob_provider_typescript_syntax::{TSX, TYPESCRIPT};
+use ob_syntax::Languages;
 use ob_units::Bytes;
 use pretty_assertions::assert_eq;
 use rstest::rstest;
+
+const LANGUAGES: Languages = Languages::new(&[RUST, TYPESCRIPT, TSX]);
 
 /// `Status[edit] old -> new[?]`, a side written `path:container::name`.
 fn show(change: &Change) -> String {
@@ -36,7 +41,7 @@ fn one(path: &str, old: &str, new: &str) -> Vec<String> {
         old: Some(old),
         new: Some(new),
     };
-    changes(&[file], default_limit())
+    changes(LANGUAGES, &[file], default_limit())
         .into_iter()
         .flat_map(|found| found.unwrap_or_default().changes)
         .map(|change| show(&change))
@@ -155,7 +160,7 @@ fn moves_across_files(#[case] new: &str, #[case] expected: &[&str]) {
             new: Some(new),
         },
     ];
-    let shown: Vec<String> = changes(&files, default_limit())
+    let shown: Vec<String> = changes(LANGUAGES, &files, default_limit())
         .into_iter()
         .flat_map(|found| found.unwrap_or_default().changes)
         .map(|change| show(&change))
@@ -178,7 +183,7 @@ fn a_renamed_file_keeps_its_items_in_place() {
         old: Some("fn a() {}"),
         new: Some("fn a() {}"),
     };
-    let found = changes(&[file], default_limit());
+    let found = changes(LANGUAGES, &[file], default_limit());
     assert_eq!(
         found
             .first()
@@ -211,7 +216,7 @@ fn a_file_that_cannot_be_read_has_no_list(
             new: Some("fn y() {}"),
         },
     ];
-    let result = changes(&files, default_limit());
+    let result = changes(LANGUAGES, &files, default_limit());
     assert_eq!(result.first(), Some(&None));
     assert_eq!(
         result
@@ -233,7 +238,7 @@ fn outline(path: &str, source: &str, limit: Bytes) -> Option<Vec<Item>> {
         old: None,
         new: Some(source),
     };
-    changes(&[file], limit)
+    changes(LANGUAGES, &[file], limit)
         .pop()
         .flatten()
         .map(|found| found.new)
@@ -267,7 +272,7 @@ fn status_of_an_added_item() {
         old: None,
         new: Some("type T = u8;"),
     };
-    let lists = changes(&[file], default_limit());
+    let lists = changes(LANGUAGES, &[file], default_limit());
     let change = lists
         .first()
         .and_then(Option::as_ref)

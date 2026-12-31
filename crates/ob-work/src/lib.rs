@@ -13,6 +13,7 @@ use ob_decor_run::{
     decorators, decorators_run, held_list, held_lists, held_worklist, silence, worklist_facts,
 };
 use ob_diff_panel::{diff, diff_panel, diff_ws, node_args};
+use ob_gh::CiRuns;
 use ob_provider::Registry;
 
 mod ahead;
@@ -154,7 +155,7 @@ pub const ROUTES: &[&[&str]] = &[
 pub fn run_filing(
     env: &Env,
     args: &[String],
-    server: &dyn Server,
+    (server, runs): (&dyn Server, CiRuns),
     (providers, on_filed): (Registry, &OnFiled<'_>),
     io: &mut Io<'_>,
 ) -> Exit {
@@ -166,17 +167,17 @@ pub fn run_filing(
 
             ob_workitem::run(env, &GitCli, seams, rest, io)
         }
-        _ => run_with(env, args, server, providers, io),
+        _ => run_with(env, args, server, (providers, runs), io),
     }
 }
 
 /// Run `args` (the words from the command name on) with no server to ask.
-pub fn run(env: &Env, args: &[String], providers: Registry, io: &mut Io<'_>) -> Exit {
-    run_with(env, args, &NoServer, providers, io)
+pub fn run(env: &Env, args: &[String], ports: (Registry, CiRuns), io: &mut Io<'_>) -> Exit {
+    run_with(env, args, &NoServer, ports, io)
 }
 
 /// `prs act`, run from HOME when the working folder is gone.
-fn prs_act(env: &Env, server: &dyn Server, rest: &[&str], io: &mut Io<'_>) -> Exit {
+fn prs_act(env: &Env, server: &dyn Server, runs: CiRuns, rest: &[&str], io: &mut Io<'_>) -> Exit {
     let cwd = if env.cwd.exists() {
         env.cwd.clone()
     } else {
@@ -188,18 +189,24 @@ fn prs_act(env: &Env, server: &dyn Server, rest: &[&str], io: &mut Io<'_>) -> Ex
             cwd: &cwd,
             limit: pr_act::LIMIT,
         },
-        server,
+        (server, runs),
         rest,
         io,
     )
 }
 
-fn pr_action(env: &Env, server: &dyn Server, asked: (&str, &[&str]), io: &mut Io<'_>) -> Exit {
+fn pr_action(
+    env: &Env,
+    server: &dyn Server,
+    runs: CiRuns,
+    asked: (&str, &[&str]),
+    io: &mut Io<'_>,
+) -> Exit {
     match asked {
-        ("receipts", rest) => pr_receipts::run(env, &GitCli, server, rest, io),
+        ("receipts", rest) => pr_receipts::run(env, &GitCli, (server, runs), rest, io),
         ("body", rest) => pr_body::run(rest, &mut std::io::stdin(), io),
         ("request-reviews", rest) => pr_request_reviews::run(env, &GitCli, server, rest, io),
-        _ => pr_thread::run(env, &GitCli, server, asked, io),
+        _ => pr_thread::run(env, &GitCli, (server, runs), asked, io),
     }
 }
 
@@ -215,7 +222,13 @@ fn review_plan(
         ob_workitem::read_issue(env, server, dir, project, number)
     };
 
-    ob_review::run_plan(env, providers, rest, io, &issue)
+    let disabled = |dir: &std::path::Path| server.disabled_skills(dir);
+    let reads = ob_review::Reads {
+        issue: &issue,
+        disabled: &disabled,
+    };
+
+    ob_review::run_plan(env, providers, rest, io, &reads)
 }
 
 /// Run `args` (the words from the command name on), asking `server` what a command reads from it.
@@ -223,7 +236,7 @@ pub fn run_with(
     env: &Env,
     args: &[String],
     server: &dyn Server,
-    providers: Registry,
+    (providers, runs): (Registry, CiRuns),
     io: &mut Io<'_>,
 ) -> Exit {
     let words: Vec<&str> = args.iter().map(String::as_str).collect();
@@ -231,16 +244,16 @@ pub fn run_with(
     match words.as_slice() {
         ["gh", "api", rest @ ..] => gh_api::run(env, server, rest, io),
         // ob-life serves the PR writes
-        ["gh", "pr", ..] => Exit::Fallback,
+        ["gh", "pr" | "stack", ..] => Exit::Fallback,
         ["gh", rest @ ..] => gh::run(env, &GitCli, server, rest, io),
         ["pr", "checks", rest @ ..] => pr_checks::run(env, &GitCli, server, rest, io),
-        ["pr", "context", rest @ ..] => pr_context::run(env, &GitCli, server, rest, io),
-        ["pr", "status", rest @ ..] => pr_status::run(env, &GitCli, server, rest, io),
+        ["pr", "context", rest @ ..] => pr_context::run(env, &GitCli, (server, runs), rest, io),
+        ["pr", "status", rest @ ..] => pr_status::run(env, &GitCli, (server, runs), rest, io),
         [
             "pr",
             sub @ ("reply" | "resolve" | "receipts" | "body" | "request-reviews"),
             rest @ ..,
-        ] if !pr_thread::shadowed(env, sub) => pr_action(env, server, (sub, rest), io),
+        ] if !pr_thread::shadowed(env, sub) => pr_action(env, server, runs, (sub, rest), io),
         ["plan", "page", rest @ ..] => plan_page::run(env, rest, io),
         ["shot", rest @ ..] => shot::run(env, rest, io),
         ["item", rest @ ..] => match rest {
@@ -251,7 +264,7 @@ pub fn run_with(
             ] => ob_workitem::run(env, &GitCli, ob_workitem::Seams::real(server), rest, io),
             _ => Exit::Fallback,
         },
-        ["ci", rest @ ..] => ci::run(env, &GitCli, server, rest, io),
+        ["ci", rest @ ..] => ci::run(env, &GitCli, (server, runs), rest, io),
         // `review approve <ws> <since>` approves a local review, which `ob-life` owns; the flag forms approve a PR review.
         ["review", "approve", ws, since] if !ws.starts_with('-') && !since.starts_with('-') => {
             Exit::Fallback
@@ -299,7 +312,7 @@ pub fn run_with(
         ["render", rest @ ..] => media::run(env, &media::System, media::Kind::Render, rest, io),
         ["frames", rest @ ..] => media::run(env, &media::System, media::Kind::Frames, rest, io),
         ["prs", "triage", rest @ ..] => prs_triage::run(env, server, rest, io),
-        ["prs", "act", rest @ ..] => prs_act(env, server, rest, io),
+        ["prs", "act", rest @ ..] => prs_act(env, server, runs, rest, io),
         ["explore", rest @ ..] => explore_sync::run(env, rest, io),
         ["sync-main", rest @ ..] => sync_main::run(env, rest, io),
         ["view", rest @ ..] => view::run(env, server, rest, io),
@@ -325,6 +338,7 @@ pub fn run_with(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use ob_provider_github_actions_run::CI;
 
     #[test]
     fn a_local_review_approval_is_left_to_the_lifecycle_commands() {
@@ -338,7 +352,7 @@ mod tests {
         let exit = run(
             &env,
             &words,
-            Registry::new(&[]),
+            (Registry::new(&[]), CI.runs),
             &mut Io {
                 now_ms: 0,
                 out: &mut out,
@@ -405,7 +419,7 @@ mod tests {
             let args: Vec<String> = route.iter().map(|ws| (*ws).to_owned()).collect();
 
             assert_eq!(
-                run(&env, &args, Registry::new(&[]), &mut io),
+                run(&env, &args, (Registry::new(&[]), CI.runs), &mut io),
                 Exit::Fallback,
                 "{route:?}"
             );

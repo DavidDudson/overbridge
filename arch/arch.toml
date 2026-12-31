@@ -128,14 +128,18 @@ ob-time = 0
 ob-perf = 4
 ob-section = 0
 ob-provider = 1
+ob-syntax = 1
 ob-detect = 4
 ob-provider-rust = 2
+ob-provider-rust-syntax = 2
+ob-provider-typescript-syntax = 2
 ob-provider-typescript = 2
 ob-provider-nx = 2
 ob-provider-js-package-managers = 2
 ob-provider-github = 2
 ob-provider-github-issues = 2
 ob-provider-github-actions = 2
+ob-provider-github-actions-run = 5
 ob-provider-jira = 2
 ob-provider-copilot = 2
 ob-provider-coderabbit = 2
@@ -152,11 +156,11 @@ roots = ["ob", "obd", "ob-hook"]
 # How often engine sources name each provider (every crate's src but ob-provider-* and xtask). The count must equal the
 # number here: a change that removes names lowers it, and nothing raises it.
 [provider-names]
-github = 1481
+github = 1477
 jira = 563
 copilot = 163
 coderabbit = 285
-typescript = 167
+typescript = 159
 nx = 629
 cargo = 524
 

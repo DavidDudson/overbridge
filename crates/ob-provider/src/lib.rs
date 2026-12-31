@@ -2,8 +2,10 @@
 //! `ob`, `obd` and `ob-hook` each build their own list, in the order output must follow.
 
 mod activate;
+mod offer;
 
 pub use activate::{Activation, Evidence, Overrides, Source, activate};
+pub use offer::{disabled_skills, withheld_tools};
 
 use ob_section::SectionInfo;
 use serde::Serialize;
@@ -124,6 +126,10 @@ impl HookFramework {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub struct Facts {
     pub programs: &'static [&'static str],
+    /// MCP tools that are of no use without the provider.
+    pub tools: &'static [&'static str],
+    /// Plugin skills that are of no use without the provider.
+    pub skills: &'static [&'static str],
     /// Programs that compile, bundle or run a test suite.
     pub heavy_programs: &'static [&'static str],
     /// Heavy only as a running process: helpers no one types.
@@ -138,6 +144,8 @@ pub struct Facts {
 impl Facts {
     pub const NONE: Self = Self {
         programs: &[],
+        tools: &[],
+        skills: &[],
         heavy_programs: &[],
         heavy_processes: &[],
         check_env: &[],
