@@ -412,6 +412,7 @@ controls! {
     DIFF_SUBMIT_REVIEW => "diff.submit-review",
     DIFF_THREAD_FOLD => "diff.thread-fold",
     EMPTY_SUGGESTION => "empty.suggestion",
+    FINISHED_BACK => "finished.back",
     FINISHED_LINK => "finished.link",
     FINISHED_SELECT => "finished.select",
     NEEDED_OPEN => "needed.open",
