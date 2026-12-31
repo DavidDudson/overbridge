@@ -154,20 +154,7 @@ impl Comments {
     pub fn notes(&self, files: &[FileDiff], repos: &[RepoSection]) -> String {
         self.items
             .iter()
-            .map(|item| {
-                let mut note = serde_json::json!({
-                    "repo": item.repo,
-                    "file": item.path,
-                    "line": line_now(files, repos, item).unwrap_or(item.no),
-                    "note": item.body,
-                });
-                if item.side == Side::Old {
-                    if let Some(fields) = note.as_object_mut() {
-                        fields.insert("left".to_owned(), true.into());
-                    }
-                }
-                note
-            })
+            .map(|item| note_of(item, line_now(files, repos, item).unwrap_or(item.no)))
             .collect::<serde_json::Value>()
             .to_string()
     }
@@ -212,6 +199,20 @@ impl Comments {
             asks.join(" ")
         )))
     }
+}
+
+/// One entry of `send --notes`; `left` marks a removed line.
+fn note_of(item: &Comment, line: usize) -> serde_json::Value {
+    let mut note = serde_json::json!({
+        "repo": item.repo,
+        "file": item.path,
+        "line": line,
+        "note": item.body,
+    });
+    if let (Side::Old, Some(fields)) = (item.side, note.as_object_mut()) {
+        fields.insert("left".to_owned(), true.into());
+    }
+    note
 }
 
 fn line_now(files: &[FileDiff], repos: &[RepoSection], item: &Comment) -> Option<usize> {
