@@ -105,6 +105,7 @@ ob-sweep = 6
 ob-work = 6
 ob-workitem = 5
 ob-worktree = 3
+ob-review = 5
 ob-frame = 1                # the attach-stream codec; ob-terminal reads it
 ob-terminal = 3
 ob-terminal-gpui = 4

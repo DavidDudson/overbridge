@@ -4,12 +4,12 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use ob_cli::Env;
+use ob_env::Env;
 use pretty_assertions::assert_eq;
 use serde_json::Value;
 
 use super::mark::run;
-use crate::{Exit, Io};
+use ob_cmd::{Exit, Io};
 
 const NOW_MS: u64 = 1_800_000_000_000;
 

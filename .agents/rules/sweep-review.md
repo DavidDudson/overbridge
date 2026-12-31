@@ -2,7 +2,7 @@
 paths:
   - "crates/ob-sweep/**"
   - "proto/fixtures/sweep/**"
-  - "crates/ob-work/src/review/**"
+  - "crates/ob-review/src/**"
   - "crates/ob-sweep/src/review.rs"
   - "crates/ob-work/src/audited.rs"
   - "crates/ob-proto/src/history/ops.rs"

@@ -1,8 +1,7 @@
 //! `overbridge local-review clear`, which the GUI's drop control starts.
 
-use ob_cli::Env;
-
-use crate::{Exit, Io};
+use ob_cmd::{Exit, Io};
+use ob_env::Env;
 
 fn clear_mark(env: &Env, now_ms: u64, flags: &[&str]) -> ob_localreview::Reply {
     let argv: Vec<String> = ["local-review", "clear"]
@@ -24,7 +23,7 @@ fn clear_mark(env: &Env, now_ms: u64, flags: &[&str]) -> ob_localreview::Reply {
 }
 
 /// Run `local-review clear`.
-pub(crate) fn clear(env: &Env, flags: &[&str], io: &mut Io<'_>) -> Exit {
+pub fn clear(env: &Env, flags: &[&str], io: &mut Io<'_>) -> Exit {
     let reply = clear_mark(env, io.now_ms, flags);
     drop(io.out.write_all(reply.stdout.as_bytes()));
     drop(io.err.write_all(reply.stderr.as_bytes()));

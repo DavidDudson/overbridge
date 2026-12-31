@@ -4,6 +4,7 @@ paths:
   - "crates/ob-work/**"
   - "crates/ob-workitem/**"
   - "crates/ob-cmd/**"
+  - "crates/ob-review/**"
   - "crates/ob-life/**"
   - "crates/ob-check/**"
   - "crates/ob-prlist/**"

@@ -1,0 +1,50 @@
+[package]
+name = "ob-review"
+description = "Review handling: the panel's outputs, the held feedback, posting it, and `local-review clear`"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lib]
+name = "ob_review"
+
+[dependencies]
+ob-action = { path = "../ob-action" }
+ob-cli = { path = "../ob-cli" }
+ob-cmd = { path = "../ob-cmd" }
+ob-config = { path = "../ob-config" }
+ob-env = { path = "../ob-env" }
+ob-findings = { path = "../ob-findings" }
+ob-fs = { path = "../ob-fs" }
+ob-gh = { path = "../ob-gh" }
+ob-glob = { path = "../ob-glob" }
+ob-history = { path = "../ob-history" }
+ob-history-native = { path = "../ob-history-native" }
+ob-inbox = { path = "../ob-inbox" }
+ob-localreview = { path = "../ob-localreview" }
+ob-proc = { path = "../ob-proc" }
+ob-proto = { path = "../ob-proto" }
+ob-shellview = { path = "../ob-shellview" }
+ob-spawn = { path = "../ob-spawn" }
+ob-stacks = { path = "../ob-stacks" }
+ob-termtext = { path = "../ob-termtext" }
+ob-time = { path = "../ob-time" }
+ob-turn = { path = "../ob-turn" }
+jiff.workspace = true
+regex.workspace = true
+regress.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+pretty_assertions.workspace = true
+rstest.workspace = true
+serde_json.workspace = true
+tempfile.workspace = true
+
+[lints]
+workspace = true

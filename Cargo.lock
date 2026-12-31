@@ -5361,6 +5361,7 @@ dependencies = [
  "ob-private",
  "ob-proc",
  "serde_json",
+ "toml 1.2.3+spec-1.1.0",
 ]
 
 [[package]]
@@ -6384,6 +6385,41 @@ dependencies = [
 ]
 
 [[package]]
+name = "ob-review"
+version = "0.1.0-dev"
+dependencies = [
+ "jiff 1.1.1",
+ "ob-action",
+ "ob-cli",
+ "ob-cmd",
+ "ob-config",
+ "ob-env",
+ "ob-findings",
+ "ob-fs",
+ "ob-gh",
+ "ob-glob",
+ "ob-history",
+ "ob-history-native",
+ "ob-inbox",
+ "ob-localreview",
+ "ob-proc",
+ "ob-proto",
+ "ob-shellview",
+ "ob-spawn",
+ "ob-stacks",
+ "ob-termtext",
+ "ob-time",
+ "ob-turn",
+ "pretty_assertions",
+ "regex",
+ "regress",
+ "rstest",
+ "serde",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "ob-sandbox"
 version = "0.1.0-dev"
 dependencies = [
@@ -6708,17 +6744,15 @@ dependencies = [
  "ob-fs",
  "ob-gh",
  "ob-git",
- "ob-glob",
- "ob-history",
  "ob-history-native",
  "ob-ids",
  "ob-inbox",
- "ob-localreview",
  "ob-meter",
  "ob-private",
  "ob-prlist",
  "ob-proc",
  "ob-proto",
+ "ob-review",
  "ob-section",
  "ob-shellview",
  "ob-spawn",

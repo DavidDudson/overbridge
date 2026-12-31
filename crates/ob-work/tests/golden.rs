@@ -741,7 +741,7 @@ fn every_route_has_a_golden_case() {
             // `ship prepare` is replayed from tests/golden/ship by the unit test in src/ship/tests.rs
             "ship",
             "prepare",
-            // `review status|show|toggle|hold|post|approve` are replayed from tests/golden/review*.json by the unit tests in src/review
+            // `review status|show|toggle|hold|post|approve` are replayed from ob-review/tests/golden/review*.json by the unit tests in ob-review
             "review",
             "show",
             "toggle",
@@ -749,13 +749,13 @@ fn every_route_has_a_golden_case() {
             "mark",
             "post",
             "approve",
-            // `review ask|answer` are pinned by the unit tests in src/review/ask.rs
+            // `review ask|answer` are pinned by the unit tests in ob-review/ask.rs
             "ask",
             "answer",
-            // `review draft|summary` are pinned by the unit tests in src/review/draft.rs
+            // `review draft|summary` are pinned by the unit tests in ob-review/draft.rs
             "draft",
             "summary",
-            // `review coderabbit` is replayed from tests/golden/review-coderabbit.json by the unit tests in src/review/coderabbit_tests.rs
+            // `review coderabbit` is replayed from ob-review/tests/golden/review-coderabbit.json by the unit tests in ob-review/coderabbit_tests.rs
             "coderabbit",
             // `prs triage` is replayed from tests/golden/prs-triage by tests/prs_triage.rs
             "triage",
@@ -765,7 +765,7 @@ fn every_route_has_a_golden_case() {
             // `whip plan` verdicts are pinned by the unit tests in src/whip_plan.rs
             "whip",
             "plan",
-            // `review stats|outcome|aggregate` are replayed from tests/golden/review-*.json by the unit tests in src/review
+            // `review stats|outcome|aggregate` are replayed from ob-review/tests/golden/review-*.json by the unit tests in ob-review
             "stats",
             "outcome",
             "aggregate",

@@ -8,7 +8,7 @@
 use std::path::Path;
 use std::time::UNIX_EPOCH;
 
-use ob_cli::Env;
+use ob_env::Env;
 use serde_json::Value;
 
 use super::aggregate::{Aggregate, Input, Output, Plan, aggregate};
@@ -18,7 +18,7 @@ use super::writers::{
     panel_records, review_record,
 };
 use super::{NOTES, facts, fail, infer_run, outcome, print, usage};
-use crate::{Exit, Io};
+use ob_cmd::{Exit, Io};
 
 struct Ask<'a> {
     dir: &'a str,
@@ -168,7 +168,7 @@ struct Panel<'a> {
 
 /// The records of a run in workspace `ws`. None when the config does not load or a record holds U+FFFD.
 fn prepare<'a>(env: &Env, ws: &'a str, panel: &Panel<'_>, now: u64) -> Option<Recording<'a>> {
-    let top = crate::git::run(&env.cwd, &["rev-parse", "--show-toplevel"]).unwrap_or_default();
+    let top = ob_cmd::git::run(&env.cwd, &["rev-parse", "--show-toplevel"]).unwrap_or_default();
     let recorded = if top.is_empty() {
         true
     } else {
@@ -177,7 +177,7 @@ fn prepare<'a>(env: &Env, ws: &'a str, panel: &Panel<'_>, now: u64) -> Option<Re
     let repo = if top.is_empty() {
         None
     } else {
-        ob_cli::env::repo_of(&env.root, Path::new(&top))
+        ob_env::env::repo_of(&env.root, Path::new(&top))
     };
     let tally = tally_values(panel.found, panel.plan);
     let record = review_record(
