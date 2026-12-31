@@ -59,6 +59,7 @@ mod writers_tests;
 use ob_cmd::{Exit, Io};
 use ob_env::Env;
 use ob_proto::state::{Standing, record_standing};
+use ob_provider::Registry;
 use serde_json::Value;
 use std::path::Path;
 
@@ -366,12 +367,18 @@ fn record_choices(
 }
 
 /// `review plan`, reading the work item through `issue`.
-pub fn run_plan(env: &Env, args: &[&str], io: &mut Io<'_>, issue: &ReadIssue<'_>) -> Exit {
-    plan::run(env, args, io, issue)
+pub fn run_plan(
+    env: &Env,
+    providers: Registry,
+    args: &[&str],
+    io: &mut Io<'_>,
+    issue: &ReadIssue<'_>,
+) -> Exit {
+    plan::run(env, providers, args, io, issue)
 }
 
 /// Run `review <words>` (the words after `review`).
-pub fn run(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
+pub fn run(env: &Env, providers: Registry, args: &[&str], io: &mut Io<'_>) -> Exit {
     let from_action = std::env::var(ob_action::LOCAL_VAR).ok();
     let agent = ob_cmd::is_agent;
 
@@ -379,7 +386,7 @@ pub fn run(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
         return fail(io, RETIRED);
     }
 
-    run_as(env, args, io, &agent)
+    run_as(env, providers, args, io, &agent)
 }
 
 /// Whether `args` name a verb the next major retired, typed rather than run by a window action.
@@ -408,11 +415,17 @@ fn retired(verb: &str, under_agent: &dyn Fn() -> bool) -> bool {
 ///
 /// Held feedback is the user's: under an agent `toggle`, `post` and `approve` are refused (an agent can clear
 /// `CLAUDECODE`, but not the `claude` process it runs under).
-fn run_as(env: &Env, args: &[&str], io: &mut Io<'_>, under_agent: &dyn Fn() -> bool) -> Exit {
+fn run_as(
+    env: &Env,
+    providers: Registry,
+    args: &[&str],
+    io: &mut Io<'_>,
+    under_agent: &dyn Fn() -> bool,
+) -> Exit {
     match args {
         ["status", rest @ ..] => status::run(rest, io),
         ["show", rest @ ..] => show(env, rest, io),
-        ["plan", rest @ ..] => plan::run(env, rest, io, &|_, _, _| None),
+        ["plan", rest @ ..] => plan::run(env, providers, rest, io, &|_, _, _| None),
         ["coderabbit", rest @ ..] => coderabbit_run::run(env, rest, io),
         ["outcome", rest @ ..] => outcome::run(env, rest, io),
         ["aggregate", rest @ ..] => aggregate_run::run(env, rest, io),

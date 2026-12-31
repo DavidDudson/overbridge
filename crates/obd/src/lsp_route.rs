@@ -364,6 +364,7 @@ mod tests {
 
     fn entry(lang: &str) -> ServerEntry {
         LspSection::default()
+            .with_provider_servers(crate::providers::PROVIDERS)
             .server(lang)
             .cloned()
             .unwrap_or_else(|| ServerEntry {

@@ -11,6 +11,7 @@ use std::path::Path;
 
 use ob_proc::usage;
 use ob_proto::history::{HistoryRecord, ReclaimRecord};
+use ob_provider::Registry;
 use serde_json::Number;
 
 use crate::pressure::{self, Candidates, MachineConfig, Victim, describe_action, machine_line};
@@ -90,6 +91,7 @@ pub struct ReclaimReport {
 /// Everything the per-workspace pass reads.
 #[derive(Debug, Clone, Copy)]
 pub struct ReclaimDeps<'a> {
+    pub providers: Registry,
     pub config: &'a reclaim::Config,
     pub snapshot: &'a usage::Snapshot,
     /// False when the sample had no earlier one to measure CPU against: only memory counts then.
@@ -134,6 +136,7 @@ pub fn reclaim_pass(
     store: &dyn Fn(&reclaim::State),
 ) -> ReclaimReport {
     let plan = reclaim::plan(&reclaim::Input {
+        providers: deps.providers,
         groups: &deps.snapshot.groups,
         machine: deps.machine,
         cpu_measured: deps.cpu_measured,
@@ -208,6 +211,7 @@ pub fn history_line(record: &ReclaimRecord) -> Option<String> {
 
 /// Everything the machine loop reads.
 pub struct PressureDeps<'a> {
+    pub providers: Registry,
     pub config: &'a reclaim::Config,
     /// A fresh read of the machine; `None` off Linux, where there is nothing to read.
     pub raw: Option<MachineRaw>,
@@ -362,6 +366,7 @@ pub fn pressure_pass(
 
     let plan = pressure::plan(&pressure::Input {
         candidates: Candidates {
+            providers: deps.providers,
             groups: &snapshot.groups,
             machine: deps.machine,
             class_rank: deps.class_rank,

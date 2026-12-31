@@ -4,6 +4,12 @@ use rstest::rstest;
 use super::*;
 use crate::flow_heavy::uses_cargo;
 
+const PROVIDERS: Registry = Registry::new(&[
+    ob_provider_rust::PROVIDER,
+    ob_provider_nx::PROVIDER,
+    ob_provider_typescript::PROVIDER,
+]);
+
 fn words(text: &str) -> Vec<String> {
     text.split_whitespace().map(str::to_owned).collect()
 }
@@ -46,7 +52,7 @@ fn words(text: &str) -> Vec<String> {
 #[case("just --list", false)]
 #[case("nix develop -c just check", true)]
 fn knows_heavy_commands(#[case] command: &str, #[case] heavy: bool) {
-    assert_eq!(is_heavy(&words(command)), heavy, "{command}");
+    assert_eq!(is_heavy(PROVIDERS, &words(command)), heavy, "{command}");
 }
 
 #[rstest]
@@ -131,7 +137,7 @@ const WHO: Who<'static> = Who {
 
 #[test]
 fn caps_every_tool_and_shares_one_nx_cache_per_repo() {
-    let env = check_env(&CAPS, &WHO, Path::new("/m"), &vars(&[]));
+    let env = check_env(PROVIDERS, &CAPS, &WHO, Path::new("/m"), &vars(&[]));
 
     assert_eq!(
         pairs(&env),
@@ -142,9 +148,9 @@ fn caps_every_tool_and_shares_one_nx_cache_per_repo() {
             ("NX_DAEMON", "false"),
             ("NX_PARALLEL", "2"),
             ("NG_BUILD_MAX_WORKERS", "2"),
+            ("VITEST_MAX_WORKERS", "2"),
             ("GOMAXPROCS", "2"),
             ("UV_THREADPOOL_SIZE", "2"),
-            ("VITEST_MAX_WORKERS", "2"),
             ("NX_CACHE_DIRECTORY", "/m/nx-cache/app"),
         ]
     );
@@ -153,6 +159,7 @@ fn caps_every_tool_and_shares_one_nx_cache_per_repo() {
 #[test]
 fn a_review_workspace_gets_its_own_cache_and_a_heavy_run_its_own_width_and_memory() {
     let env = check_env(
+        PROVIDERS,
         &CAPS,
         &Who {
             heavy: true,
@@ -172,9 +179,9 @@ fn a_review_workspace_gets_its_own_cache_and_a_heavy_run_its_own_width_and_memor
             ("NX_DAEMON", "false"),
             ("NX_PARALLEL", "1"),
             ("NG_BUILD_MAX_WORKERS", "1"),
+            ("VITEST_MAX_WORKERS", "1"),
             ("GOMAXPROCS", "1"),
             ("UV_THREADPOOL_SIZE", "1"),
-            ("VITEST_MAX_WORKERS", "1"),
             ("NX_CACHE_DIRECTORY", "/m/nx-cache/app/w"),
             ("NODE_OPTIONS", "--trace-warnings --max-old-space-size=4096"),
         ]
@@ -184,6 +191,7 @@ fn a_review_workspace_gets_its_own_cache_and_a_heavy_run_its_own_width_and_memor
 #[test]
 fn an_exported_cache_stays_and_zero_threads_adds_only_memory() {
     let kept = check_env(
+        PROVIDERS,
         &CAPS,
         &WHO,
         Path::new("/m"),
@@ -195,12 +203,14 @@ fn an_exported_cache_stays_and_zero_threads_adds_only_memory() {
         ..CAPS
     };
     let heavy = check_env(
+        PROVIDERS,
         &zero,
         &Who { heavy: true, ..WHO },
         Path::new("/m"),
         &vars(&[]),
     );
     let own = check_env(
+        PROVIDERS,
         &CAPS,
         &Who { heavy: true, ..WHO },
         Path::new("/m"),
@@ -222,6 +232,7 @@ fn an_exported_cache_stays_and_zero_threads_adds_only_memory() {
 #[test]
 fn an_exported_cargo_variable_stays() {
     let env = check_env(
+        PROVIDERS,
         &CAPS,
         &WHO,
         Path::new("/m"),

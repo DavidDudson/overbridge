@@ -2,6 +2,7 @@
 
 use std::collections::BTreeMap;
 
+use ob_provider::Registry;
 use serde::Serialize;
 
 use super::persona::{ChangedFile, Guard, Model, match_guard, parse_guard};
@@ -67,6 +68,7 @@ pub(super) enum Enabled {
 }
 
 pub(super) struct Config<'a> {
+    pub(super) providers: Registry,
     pub(super) personas: Option<&'a [String]>,
     pub(super) exclude: &'a [String],
     pub(super) coderabbit: Enabled,
@@ -138,10 +140,10 @@ fn judge(
     name: &str,
     persona: &Parsed<'_>,
     files: &[ChangedFile],
-    has_item: bool,
+    (providers, has_item): (Registry, bool),
     addenda: &[&Parsed<'_>],
 ) -> Result<Result<Entry, Skipped>, Refusal> {
-    let verdict = match_guard(&persona.guard, files, has_item).ok_or(Refusal::Glob)?;
+    let verdict = match_guard(providers, &persona.guard, files, has_item).ok_or(Refusal::Glob)?;
     let for_it: Vec<&&Parsed<'_>> = addenda
         .iter()
         .filter(|one| one.guard.extends.as_deref() == Some(name))
@@ -151,7 +153,7 @@ fn judge(
     if !verdict.run {
         for one in &for_it {
             if one.guard.declared
-                && match_guard(&one.guard, files, has_item)
+                && match_guard(providers, &one.guard, files, has_item)
                     .ok_or(Refusal::Glob)?
                     .run
             {
@@ -251,7 +253,7 @@ pub(super) fn select(
             continue;
         }
 
-        match judge(name, persona, files, has_item, &addenda)? {
+        match judge(name, persona, files, (config.providers, has_item), &addenda)? {
             Ok(entry) => personas.push(entry),
             Err(skip) => skips.push(skip),
         }

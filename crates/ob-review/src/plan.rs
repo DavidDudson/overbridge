@@ -8,6 +8,7 @@
 //! possible: another flag, a failed git or gh call, a panel naming no persona, an uncompilable glob, a
 //! non-GitHub work-item provider, a non-review folder, a plan that would record itself in the history.
 
+use ob_provider::Registry;
 use std::fs::OpenOptions;
 use std::io::Write as _;
 use std::os::unix::fs::{DirBuilderExt as _, OpenOptionsExt as _};
@@ -43,6 +44,7 @@ pub type ReadIssue<'run> = dyn Fn(&Path, Option<&str>, u64) -> Option<GhItem> + 
 
 /// What the plan reads from the machine, so a test can name it.
 pub(super) struct Host<'run> {
+    pub(super) providers: Registry,
     /// `gh <args>` in a directory.
     pub(super) gh: &'run dyn Fn(&Path, &[&str]) -> ob_gh::GhOut,
     /// The issue with that number in the tracker project or the directory's repo.
@@ -54,7 +56,7 @@ pub(super) struct Host<'run> {
 }
 
 impl Host<'static> {
-    fn from_env() -> Self {
+    fn from_env(providers: Registry) -> Self {
         let named = |key: &str| {
             std::env::var_os(key)
                 .filter(|value| !value.is_empty())
@@ -66,6 +68,7 @@ impl Host<'static> {
         let package = package.filter(|found| found.join("plugin-review").join("skills").is_dir());
 
         Self {
+            providers,
             gh: &|dir, args| ob_gh::gh_run(Some(dir), args),
             issue: &|_, _, _| None,
             package,
@@ -454,10 +457,16 @@ fn is_own(dir: &Path, base: &str) -> bool {
     !me.is_empty() && !authors.is_empty() && authors.iter().all(|author| *author == me)
 }
 
-pub(super) fn run(env: &Env, args: &[&str], io: &mut Io<'_>, issue: &ReadIssue<'_>) -> Exit {
+pub(super) fn run(
+    env: &Env,
+    providers: Registry,
+    args: &[&str],
+    io: &mut Io<'_>,
+    issue: &ReadIssue<'_>,
+) -> Exit {
     let host = Host {
         issue,
-        ..Host::from_env()
+        ..Host::from_env(providers)
     };
     run_with(env, args, io, &host)
 }
@@ -758,6 +767,7 @@ fn plan(env: &Env, ask: &Ask<'_>, io: &Io<'_>, host: &Host<'_>) -> Option<String
     let local_files = local_personas(env, host, &layers, &top.join(&review.local_dir));
     let panel = panel::select(
         &Config {
+            providers: host.providers,
             personas: review.personas.as_deref(),
             exclude: &review.exclude,
             coderabbit: review.coderabbit,
@@ -790,8 +800,7 @@ fn plan(env: &Env, ask: &Ask<'_>, io: &Io<'_>, host: &Host<'_>) -> Option<String
     let own = diff.working_tree || is_own(&top, &diff.base);
 
     write_inputs(&io_dir, &diff, &names)?;
-    let number = item.as_deref().and_then(|id| id.parse().ok());
-    let issue = number.and_then(|number| (host.issue)(&top, project_of(&config), number));
+    let issue = issue_of(host, &top, &config, item.as_deref());
     write_context(&io_dir, pr.as_ref(), pr_body.as_deref(), issue.as_ref())?;
     let copilot = copilot_file(host, &top, &io_dir, pr.as_ref(), diff.working_tree);
     let changed: usize = files.iter().map(|file| file.lines.len()).sum();
@@ -864,6 +873,13 @@ fn without_body(mut pr: Value) -> (Value, Option<String>) {
         .and_then(|held| held.shift_remove("body"))
         .and_then(|body| body.as_str().map(str::to_owned));
     (pr, body)
+}
+
+/// The issue of the work item, when its id is a number.
+fn issue_of(host: &Host<'_>, top: &Path, config: &Value, item: Option<&str>) -> Option<GhItem> {
+    let number = item?.parse().ok()?;
+
+    (host.issue)(top, project_of(config), number)
 }
 
 fn project_of(config: &Value) -> Option<&str> {

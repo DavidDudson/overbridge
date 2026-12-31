@@ -5,6 +5,7 @@
 
 use std::collections::BTreeMap;
 
+use ob_provider::{LspServer, Registry as Providers};
 use ob_section::{Reload, Scope, Section, SectionError};
 use ob_units::{ByteSize, Bytes, Duration, Millis};
 use schemars::JsonSchema;
@@ -110,6 +111,29 @@ pub struct ServerEntry {
 }
 
 impl ServerEntry {
+    fn of(server: &LspServer) -> Self {
+        let owned = |words: &[&str]| words.iter().map(|word| (*word).to_owned()).collect();
+
+        Self {
+            lang: server.lang.to_owned(),
+            max_rss: None,
+            command: server.command.to_owned(),
+            args: owned(server.args),
+            root_markers: owned(server.root_markers),
+            extensions: owned(server.extensions),
+            outermost_root: server.outermost_root,
+            ready_after_handshake: server.ready_after_handshake,
+            init_options: server
+                .init_options
+                .and_then(|text| serde_json::from_str(text).ok()),
+            language_ids: server
+                .language_ids
+                .iter()
+                .map(|(extension, id)| ((*extension).to_owned(), (*id).to_owned()))
+                .collect(),
+        }
+    }
+
     #[must_use]
     pub fn language_id(&self, path: &std::path::Path) -> String {
         path.extension()
@@ -157,53 +181,7 @@ impl Default for LspSection {
             .to_vec(),
             restart: Restart::default(),
             polite: true,
-            servers: vec![
-                ServerEntry {
-                    lang: "rust".into(),
-                    max_rss: None,
-                    init_options: Some(serde_json::json!({
-                        "checkOnSave": false,
-                        "cargo": {"targetDir": "{target-dir}"},
-                        "files": {"watcher": "server"},
-                    })),
-                    command: "rust-analyzer".into(),
-                    args: Vec::new(),
-                    root_markers: vec!["Cargo.toml".into()],
-                    extensions: vec!["rs".into()],
-                    outermost_root: true,
-                    ready_after_handshake: false,
-                    language_ids: BTreeMap::new(),
-                },
-                ServerEntry {
-                    lang: "typescript".into(),
-                    max_rss: None,
-                    // the syntax-only first phase answers references with the definition alone; the full server waits for the project
-                    init_options: Some(
-                        serde_json::json!({"tsserver": {"useSyntaxServer": "never"}}),
-                    ),
-                    command: "typescript-language-server".into(),
-                    args: vec!["--stdio".into()],
-                    root_markers: vec![
-                        "tsconfig.json".into(),
-                        "jsconfig.json".into(),
-                        "package.json".into(),
-                    ],
-                    extensions: ["ts", "tsx", "mts", "cts", "js", "jsx", "mjs", "cjs"]
-                        .map(String::from)
-                        .to_vec(),
-                    outermost_root: false,
-                    ready_after_handshake: true,
-                    language_ids: [
-                        ("tsx", "typescriptreact"),
-                        ("js", "javascript"),
-                        ("mjs", "javascript"),
-                        ("cjs", "javascript"),
-                        ("jsx", "javascriptreact"),
-                    ]
-                    .map(|(extension, id)| (extension.to_owned(), id.to_owned()))
-                    .into(),
-                },
-            ],
+            servers: Vec::new(),
         }
     }
 }
@@ -216,12 +194,30 @@ impl Section for LspSection {
 }
 
 impl LspSection {
-    /// Defaults when the section is absent.
+    /// The section with the servers the providers bring, in registry order.
+    #[must_use]
+    pub fn with_provider_servers(self, providers: Providers) -> Self {
+        Self {
+            servers: providers.lsp_servers().map(ServerEntry::of).collect(),
+            ..self
+        }
+    }
+
+    /// Defaults when the section is absent; without `lsp.servers` the providers' servers.
     ///
     /// # Errors
     /// The value does not fit: an unknown key, a wrong type, a bad unit, a count below 1 or two servers for one language.
-    pub fn from_config(root: &serde_json::Value) -> Result<Self, SectionError> {
-        let section = <Self as Section>::load(root)?;
+    pub fn from_config(
+        root: &serde_json::Value,
+        providers: Providers,
+    ) -> Result<Self, SectionError> {
+        let loaded = <Self as Section>::load(root)?;
+        let listed = root.pointer("/lsp/servers").is_some();
+        let section = if listed {
+            loaded
+        } else {
+            loaded.with_provider_servers(providers)
+        };
         let refuse = |message: String| Err(SectionError::new("lsp", message));
 
         if section.max_servers == 0 {
@@ -263,6 +259,13 @@ mod tests {
     use rstest::rstest;
     use serde_json::json;
 
+    const PROVIDERS: Providers =
+        Providers::new(&[ob_provider_rust::PROVIDER, ob_provider_typescript::PROVIDER]);
+
+    fn defaults() -> LspSection {
+        LspSection::default().with_provider_servers(PROVIDERS)
+    }
+
     use super::*;
 
     #[rstest]
@@ -272,7 +275,7 @@ mod tests {
     #[case::unknown("/a/notes.txt", None)]
     #[case::no_extension("/a/Makefile", None)]
     fn a_file_extension_picks_the_server(#[case] path: &str, #[case] want: Option<&str>) {
-        let section = LspSection::default();
+        let section = defaults();
         let got = section
             .server_for(std::path::Path::new(path))
             .map(|entry| entry.lang.as_str());
@@ -287,7 +290,7 @@ mod tests {
     #[case::jsx("/a/x.jsx", "javascriptreact")]
     #[case::rust("/a/x.rs", "rust")]
     fn a_document_is_opened_under_its_language_id(#[case] path: &str, #[case] want: &str) {
-        let section = LspSection::default();
+        let section = defaults();
         let entry = section
             .server_for(std::path::Path::new(path))
             .expect("a server");
@@ -297,7 +300,7 @@ mod tests {
 
     #[test]
     fn only_typescript_is_ready_once_it_answers_initialize() {
-        let section = LspSection::default();
+        let section = defaults();
 
         assert_eq!(
             section
@@ -312,7 +315,7 @@ mod tests {
     #[test]
     fn defaults_match_the_spike_numbers() {
         assert_eq!(
-            serde_json::to_value(LspSection::default()).unwrap_or_default(),
+            serde_json::to_value(defaults()).unwrap_or_default(),
             json!({
                 "enabled": false, "max-servers": 2, "on-full": "refuse", "idle-timeout": "3m", "max-rss": "4GiB", "max-target-size": "12GiB",
                 "start-wait": "5s", "query-timeout": "30s", "polite": true,
@@ -337,8 +340,11 @@ mod tests {
 
     #[test]
     fn a_server_entry_may_carry_its_own_memory_cap() {
-        let got = LspSection::from_config(&json!({"lsp": {"servers": [
-            {"lang": "go", "command": "gopls", "max-rss": "1GiB"}]}}))
+        let got = LspSection::from_config(
+            &json!({"lsp": {"servers": [
+            {"lang": "go", "command": "gopls", "max-rss": "1GiB"}]}}),
+            PROVIDERS,
+        )
         .expect("loads");
 
         assert_eq!(
@@ -352,12 +358,15 @@ mod tests {
 
     #[test]
     fn a_set_key_overrides_one_default_only() {
-        let got = LspSection::from_config(&json!({"lsp": {"enabled": true, "max-servers": 2}}))
-            .expect("loads");
+        let got = LspSection::from_config(
+            &json!({"lsp": {"enabled": true, "max-servers": 2}}),
+            PROVIDERS,
+        )
+        .expect("loads");
 
         assert!(got.enabled);
         assert_eq!(got.max_servers, 2);
-        assert_eq!(got.idle_timeout, LspSection::default().idle_timeout);
+        assert_eq!(got.idle_timeout, defaults().idle_timeout);
     }
 
     #[rstest]
@@ -369,6 +378,6 @@ mod tests {
     #[case::duplicate_language(json!({"servers": [
         {"lang": "rust", "command": "a"}, {"lang": "rust", "command": "b"}]}))]
     fn a_bad_value_is_refused(#[case] section: serde_json::Value) {
-        LspSection::from_config(&json!({"lsp": section})).unwrap_err();
+        LspSection::from_config(&json!({"lsp": section}), PROVIDERS).unwrap_err();
     }
 }
