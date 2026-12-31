@@ -2797,6 +2797,10 @@
                   "type": "string",
                   "description": "With by=ci: keep jobs of this name [string]"
                 },
+                "ws": {
+                  "type": "string",
+                  "description": "With by=ci: keep this workspace [string]"
+                },
                 "json": {
                   "type": "boolean",
                   "description": "Accepted and ignored: this tool always answers in JSON"

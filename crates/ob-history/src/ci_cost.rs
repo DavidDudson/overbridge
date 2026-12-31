@@ -259,7 +259,7 @@ impl Report {
 
     pub(crate) fn lines(&self) -> Vec<String> {
         if self.rows.is_empty() {
-            return vec!["no CI jobs recorded".to_owned()];
+            return vec!["no CI jobs recorded for this selection".to_owned()];
         }
         let width = self
             .rows

@@ -3123,6 +3123,11 @@
           "name": "job",
           "description": "With by=ci: keep jobs of this name",
           "type": "string"
+        },
+        {
+          "name": "ws",
+          "description": "With by=ci: keep this workspace",
+          "type": "string"
         }
       ],
       "readOnly": true,
