@@ -618,7 +618,6 @@ impl HeldPane {
         self.finishing || self.focused
     }
 
-
     /// Whether the box has the keyboard.
     #[must_use]
     pub const fn asking(&self) -> bool {
