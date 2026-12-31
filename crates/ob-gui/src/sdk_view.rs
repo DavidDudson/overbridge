@@ -1,0 +1,471 @@
+//! A workspace's SDK view: its agent run as a message stream, in the pane the terminal otherwise has.
+//! One driver at a time, so a switch stops one before the other starts.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::time::Duration;
+
+use gpui::{
+    AnyElement, Context, InteractiveElement as _, IntoElement as _, ParentElement as _,
+    Styled as _, div, px, rgb,
+};
+use ob_gui_api::Token;
+use ob_gui_api::control_ids::{SDK_VIEW_START, SDK_VIEW_TOGGLE};
+use ob_gui_api::metrics::space;
+use ob_gui_views::{FetchError, ViewKey};
+use serde::Deserialize;
+
+use super::{PAD, Shell, agent_start};
+use crate::controls::button::{Button, Variant};
+use crate::daemon::Daemon;
+use crate::orchestrator_thread::OrchestratorThread;
+use crate::terminals::Terminals;
+
+/// Taking over waits for the terminal agent to leave and for `claude` to start.
+const LIMIT: Duration = Duration::from_secs(90);
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum Session {
+    #[default]
+    None,
+    Running,
+    Ended,
+}
+
+#[derive(Deserialize)]
+struct Read {
+    state: Session,
+}
+
+#[derive(Default)]
+struct Pane {
+    thread: OrchestratorThread,
+    session: Session,
+}
+
+impl Pane {
+    fn apply(&mut self, body: Result<String, String>) -> bool {
+        let session = body
+            .as_deref()
+            .ok()
+            .and_then(|body| serde_json::from_str::<Read>(body).ok())
+            .map_or(self.session, |read| read.state);
+        let moved = std::mem::replace(&mut self.session, session) != session;
+
+        self.thread.apply(body) || moved
+    }
+}
+
+#[derive(Default)]
+pub(super) struct SdkViews {
+    /// Both `gui-chat` settings are on.
+    offered: bool,
+    chosen: BTreeSet<String>,
+    panes: BTreeMap<String, Pane>,
+    switching: BTreeSet<String>,
+}
+
+impl SdkViews {
+    pub(super) fn new(offered: bool, chosen: BTreeSet<String>) -> Self {
+        Self {
+            offered,
+            chosen,
+            ..Self::default()
+        }
+    }
+
+    pub(super) fn hold_all(&self, mut terminals: Terminals) -> Terminals {
+        for ws in self.held() {
+            terminals.hold(ws);
+        }
+        terminals
+    }
+
+    pub(super) fn shows(&self, ws: &str) -> bool {
+        self.offered && self.chosen.contains(ws)
+    }
+
+    pub(super) const fn chosen(&self) -> &BTreeSet<String> {
+        &self.chosen
+    }
+
+    /// The workspaces no terminal agent may start for.
+    pub(super) fn held(&self) -> impl Iterator<Item = &str> {
+        self.chosen
+            .iter()
+            .filter(|_| self.offered)
+            .map(String::as_str)
+    }
+
+    pub(super) fn thread_mut(&mut self, ws: &str) -> Option<&mut OrchestratorThread> {
+        self.panes.get_mut(ws).map(|pane| &mut pane.thread)
+    }
+}
+
+/// Asks obd to hand the workspace's conversation to the other driver.
+fn ask(daemon: &Daemon, token: &str, ws: &str, sdk: bool) -> Result<(), String> {
+    let (verb, body) = if sdk {
+        ("start", r#"{"takeover":true}"#)
+    } else {
+        ("stop", r#"{"idle":true}"#)
+    };
+    let reply = daemon
+        .post_as_human(&format!("/chat/{ws}/{verb}"), token, body)
+        .map_err(|error| error.to_string())?;
+    if reply.status == 200 {
+        return Ok(());
+    }
+
+    Err(serde_json::from_str::<serde_json::Value>(&reply.body)
+        .ok()
+        .and_then(|body| body.get("error")?.as_str().map(str::to_owned))
+        .unwrap_or_else(|| format!("status {}", reply.status)))
+}
+
+fn switch(shell: &mut Shell, ws: &str, sdk: bool, cx: &mut Context<'_, Shell>) {
+    let Some(daemon) = shell.daemon.as_ref().map(|daemon| daemon.within(LIMIT)) else {
+        return;
+    };
+    let Some(token) = shell.actions.human_token() else {
+        shell.report("Not switched: no human token, so only a person's window may switch");
+        cx.notify();
+        return;
+    };
+    if !shell.sdk.switching.insert(ws.to_owned()) {
+        return;
+    }
+    if sdk {
+        // held before asking, so nothing starts a terminal agent beside the chat session
+        shell.terminals.hold(ws);
+    }
+    cx.notify();
+    let ws = ws.to_owned();
+    cx.spawn(async move |this, cx| {
+        let asked = ws.clone();
+        let answer = cx
+            .background_executor()
+            .spawn(async move { ask(&daemon, &token, &asked, sdk) })
+            .await;
+        this.update(cx, |shell, cx| switched(shell, &ws, sdk, &answer, cx))
+            .unwrap_or_default();
+    })
+    .detach();
+}
+
+fn switched(
+    shell: &mut Shell,
+    ws: &str,
+    sdk: bool,
+    answer: &Result<(), String>,
+    cx: &mut Context<'_, Shell>,
+) {
+    shell.sdk.switching.remove(ws);
+    cx.notify();
+    if let Err(why) = answer {
+        shell.report(format!("{ws}: not switched: {why}"));
+    }
+    let next = After::of((answer.is_ok(), sdk), shell.sdk.shows(ws));
+    if answer.is_ok() {
+        if sdk {
+            shell.sdk.chosen.insert(ws.to_owned());
+        } else {
+            shell.sdk.chosen.remove(ws);
+        }
+        shell.sdk.panes.remove(ws);
+        shell.save_layout(cx);
+    }
+    match next {
+        After::Stay => {}
+        After::Terminal => {
+            shell.terminals.release(ws);
+            agent_start::start(shell, ws, cx);
+        }
+        After::SdkView => refresh(shell, ws, cx),
+    }
+}
+
+/// What the pane turns to once obd has answered a switch.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum After {
+    Stay,
+    Terminal,
+    SdkView,
+}
+
+impl After {
+    /// A refused or failed start may have stopped the terminal agent already, so it is started again.
+    const fn of(asked: (bool, bool), shown: bool) -> Self {
+        match asked {
+            (true, true) => Self::SdkView,
+            (true, false) => Self::Terminal,
+            (false, true) if !shown => Self::Terminal,
+            (false, _) => Self::Stay,
+        }
+    }
+}
+
+fn refresh(shell: &mut Shell, ws: &str, cx: &Context<'_, Shell>) {
+    shell
+        .sdk
+        .panes
+        .entry(ws.to_owned())
+        .or_insert_with(|| Pane {
+            thread: OrchestratorThread::of(ws),
+            ..Pane::default()
+        });
+    shell.read_view(ViewKey::Chat(ws.to_owned()), cx);
+}
+
+/// A read of `/view/chat/<ws>` arrived.
+pub(super) fn read(
+    shell: &mut Shell,
+    key: &ViewKey,
+    body: Result<&str, &FetchError>,
+    cx: &mut Context<'_, Shell>,
+) {
+    if let ViewKey::Chat(ws) = key
+        && let Some(pane) = shell.sdk.panes.get_mut(ws)
+        && pane.apply(body.map(str::to_owned).map_err(ToString::to_string))
+    {
+        cx.notify();
+    }
+}
+
+/// Whether a change that arrived during a read is still worth reading.
+pub(super) fn wants(shell: &Shell, key: &ViewKey) -> bool {
+    matches!(key, ViewKey::Chat(ws) if shell.sdk.shows(ws))
+}
+
+/// obd published `chat:<ws>`. An empty `ws` asks again about every open view, after events were missed.
+pub(super) fn changed(shell: &mut Shell, ws: &str, cx: &Context<'_, Shell>) {
+    let open: Vec<String> = shell
+        .sdk
+        .panes
+        .keys()
+        .filter(|open| (ws.is_empty() || *open == ws) && shell.sdk.shows(open))
+        .cloned()
+        .collect();
+    for ws in open {
+        refresh(shell, &ws, cx);
+    }
+}
+
+/// The header's button to the other view.
+pub(super) fn toggle(shell: &Shell, ws: &str, cx: &Context<'_, Shell>) -> Option<AnyElement> {
+    if !shell.sdk.offered || shell.daemon.is_none() {
+        return None;
+    }
+    let sdk = !shell.sdk.shows(ws);
+    let label = if sdk { "SDK view" } else { "Claude Code view" };
+    let weak = cx.weak_entity();
+    let ws = ws.to_owned();
+    let button = Button::new("sdk-view", label, &shell.theme)
+        .disabled(shell.sdk.switching.contains(&ws))
+        .on_press(SDK_VIEW_TOGGLE, move |_, window, cx| {
+            let _gone = weak.update(cx, |shell, cx| {
+                if sdk {
+                    window.focus(&shell.focus, cx);
+                }
+                switch(shell, &ws, sdk, cx);
+            });
+        });
+
+    Some(
+        div()
+            .debug_selector(|| "sdk-view".into())
+            .child(button)
+            .into_any_element(),
+    )
+}
+
+/// What stands in the terminal's place, unless the workspace is in the terminal view.
+pub(super) fn area(shell: &mut Shell, ws: &str, cx: &Context<'_, Shell>) -> Option<AnyElement> {
+    let muted = rgb(shell.theme.color(Token::InkMuted).hex());
+    let note = |words: &'static str| div().p(px(PAD)).text_color(muted).child(words);
+    if shell.sdk.switching.contains(ws) {
+        return Some(note("Switching\u{2026}").into_any_element());
+    }
+    if !shell.sdk.shows(ws) {
+        return None;
+    }
+    if !shell.sdk.panes.contains_key(ws) {
+        refresh(shell, ws, cx);
+    }
+    let Some(pane) = shell.sdk.panes.get(ws) else {
+        return Some(note("No server").into_any_element());
+    };
+    let stopped = match pane.session {
+        Session::Running => None,
+        Session::Ended => Some("The session ended."),
+        Session::None => Some("No session runs."),
+    };
+    let thread = pane
+        .thread
+        .has_thread()
+        .then(|| pane.thread.render(&shell.theme, &cx.weak_entity()));
+    let empty = (thread.is_none() && stopped.is_none()).then(|| note("No messages yet."));
+    let footer = stopped.map(|words| {
+        let weak = cx.weak_entity();
+        let ws = ws.to_owned();
+        let start = Button::new("sdk-view-start", "Start", &shell.theme)
+            .variant(Variant::Primary)
+            .on_press(SDK_VIEW_START, move |_, _, cx| {
+                let _gone = weak.update(cx, |shell, cx| switch(shell, &ws, true, cx));
+            });
+
+        div()
+            .flex()
+            .items_center()
+            .gap(px(f32::from(space::S8)))
+            .child(note(words))
+            .child(start)
+    });
+
+    Some(
+        div()
+            .debug_selector(|| "sdk-view-pane".to_owned())
+            .size_full()
+            .flex()
+            .flex_col()
+            .children(thread.map(|thread| div().flex_1().min_h_0().child(thread)))
+            .children(empty)
+            .children(footer)
+            .into_any_element(),
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io::{BufRead as _, BufReader, Read as _, Write as _};
+    use std::os::unix::net::{UnixListener, UnixStream};
+    use std::path::Path;
+    use std::thread::JoinHandle;
+
+    use pretty_assertions::assert_eq;
+
+    use super::*;
+
+    /// The request line and headers, lowercased.
+    fn head_of(reader: &mut BufReader<UnixStream>) -> Vec<String> {
+        reader
+            .lines()
+            .map(|line| line.expect("a header").to_lowercase())
+            .take_while(|line| !line.is_empty())
+            .collect()
+    }
+
+    /// Answers one request with `status` and `reply`, and returns its head lines and body.
+    fn serve(
+        sock: &Path,
+        status: &'static str,
+        reply: &'static str,
+    ) -> JoinHandle<(Vec<String>, String)> {
+        let listener = UnixListener::bind(sock).expect("binds");
+
+        std::thread::spawn(move || {
+            let (stream, _) = listener.accept().expect("accepts");
+            let mut reader = BufReader::new(stream);
+            let head = head_of(&mut reader);
+            let length = head
+                .iter()
+                .find_map(|line| line.strip_prefix("content-length: ")?.parse().ok())
+                .unwrap_or(0);
+            let mut sent = vec![0; length];
+            reader.read_exact(&mut sent).expect("a body");
+            write!(
+                reader.get_mut(),
+                "HTTP/1.1 {status}\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{reply}",
+                reply.len()
+            )
+            .expect("replies");
+
+            (head, String::from_utf8(sent).expect("text"))
+        })
+    }
+
+    #[test]
+    fn a_switch_asks_as_the_user_and_says_why_it_was_refused() {
+        let cases = [
+            (
+                (true, "200 OK", "{}"),
+                (
+                    "post /chat/w1/start http/1.1",
+                    r#"{"takeover":true}"#,
+                    Ok(()),
+                ),
+            ),
+            (
+                (false, "200 OK", "{}"),
+                ("post /chat/w1/stop http/1.1", r#"{"idle":true}"#, Ok(())),
+            ),
+            (
+                (false, "409 Conflict", r#"{"error":"a turn is running"}"#),
+                (
+                    "post /chat/w1/stop http/1.1",
+                    r#"{"idle":true}"#,
+                    Err("a turn is running".to_owned()),
+                ),
+            ),
+        ];
+        for ((sdk, status, reply), (line, body, want)) in cases {
+            let dir = tempfile::tempdir_in("/tmp").expect("a short dir");
+            let sock = dir.path().join("s.sock");
+            let served = serve(&sock, status, reply);
+
+            let got = ask(&Daemon::new(sock, LIMIT), "s3cret", "w1", sdk);
+            let (head, sent) = served.join().expect("served");
+
+            assert_eq!(
+                (got, head.first().map(String::as_str), sent.as_str()),
+                (want, Some(line), body)
+            );
+            assert!(head.contains(&"x-overbridge-human-token: s3cret".to_owned()));
+        }
+    }
+
+    #[test]
+    fn a_switch_leaves_exactly_one_driver_for_the_pane() {
+        let cases = [
+            ((true, true, false), After::SdkView),
+            ((true, false, true), After::Terminal),
+            ((false, true, false), After::Terminal),
+            ((false, true, true), After::Stay),
+            ((false, false, true), After::Stay),
+        ];
+        for ((done, sdk, shown), want) in cases {
+            assert_eq!(After::of((done, sdk), shown), want, "{done} {sdk} {shown}");
+        }
+    }
+
+    #[test]
+    fn a_saved_choice_holds_nothing_while_the_view_is_not_offered() {
+        let views = SdkViews::new(false, BTreeSet::from(["w1".to_owned()]));
+
+        assert!(!views.shows("w1"));
+        assert!(
+            views.chosen().contains("w1"),
+            "kept for when it is offered again"
+        );
+    }
+
+    #[test]
+    fn a_pane_follows_its_session_and_keeps_it_while_the_server_is_away() {
+        let mut pane = Pane::default();
+
+        let got = [
+            Ok(r#"{"state":"running","events":[{"type":"user","text":"hi"}]}"#.to_owned()),
+            Err("down".to_owned()),
+            Ok(r#"{"state":"ended","events":[{"type":"user","text":"hi"}]}"#.to_owned()),
+        ]
+        .map(|body| (pane.apply(body), pane.session));
+
+        assert_eq!(
+            got,
+            [
+                (true, Session::Running),
+                (false, Session::Running),
+                (true, Session::Ended)
+            ]
+        );
+    }
+}

@@ -11,7 +11,8 @@ use ob_terminal_gpui::{PaneKind, session_id};
 
 use super::{
     Overlay, PAD, Shell, artifacts_host, browser_host, changes_host, content_host, feedback_host,
-    findings_glue, inbox_host, pending_side, proposals_side, requests_side, view_mode_host,
+    findings_glue, inbox_host, pending_side, proposals_side, requests_side, sdk_view,
+    view_mode_host,
 };
 use crate::controls::button::Button;
 use crate::controls::icon_button::IconButton;
@@ -434,6 +435,11 @@ pub(super) fn side_picker(shell: &Shell, side: Side, cx: &Context<'_, Shell>) ->
 }
 
 fn terminal_content(shell: &mut Shell, ws: &str, id: &str, cx: &Context<'_, Shell>) -> AnyElement {
+    if id == session_id(ws, PaneKind::Claude)
+        && let Some(view) = sdk_view::area(shell, ws, cx)
+    {
+        return view;
+    }
     match shell.terminals.element(id) {
         Ok(view) => view,
         Err(message) => {

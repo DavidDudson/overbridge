@@ -65,6 +65,7 @@ mod release;
 mod review_approve;
 mod review_dismiss;
 mod rm;
+mod rm_answers;
 mod rm_apps;
 mod rm_backup;
 mod rm_begin;

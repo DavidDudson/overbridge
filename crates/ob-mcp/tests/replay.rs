@@ -159,3 +159,29 @@ fn every_recorded_transcript_replays_identically() -> io::Result<()> {
     );
     Ok(())
 }
+
+#[test]
+fn a_withheld_tool_is_left_out_of_a_workspace_listing_only() -> io::Result<()> {
+    let tmp = temp_dir().map_err(io::Error::other)?;
+    let server = Server::new(
+        Table::embedded().map_err(io::Error::other)?,
+        Box::new(Fake(None)),
+        Box::new(FileSpill::new(tmp.path().to_path_buf())),
+    )
+    .withholding(|| ["status"].into());
+    let list = Json::parse(r#"{"jsonrpc":"2.0","id":1,"method":"tools/list"}"#)
+        .map_err(io::Error::other)?;
+    let request = Request::from_json(&list).ok_or_else(|| io::Error::other("request"))?;
+    let listed = |who| {
+        server
+            .handle(who, &request)
+            .is_some_and(|reply| reply.stringify().contains(r#""name":"status""#))
+    };
+
+    assert_eq!(
+        (listed(Who::Workspace), listed(Who::Orchestrator)),
+        (false, true)
+    );
+
+    Ok(())
+}

@@ -408,6 +408,7 @@ Every workspace and orchestration Claude loads both plugins from the installed o
 | `workspace`, `workspace-admin` | work inside and across workspaces |
 | `armada`, `whip`, `cleanup` | orchestrator: run sets of items; message workspaces with outstanding work (`--revisit`: ask about branches ahead of main; `--dry-run`); remove finished ones (`--dry-run`) |
 | `update-library`, `audit-vulns`, `audit-arch` | dependencies (`audit-vulns` needs a GitHub repo) and architecture |
+| `audit-everything` | every audit above and below, plus a security review of the default branch, merged into one ranked report. Files nothing before approval |
 | `audit-ci` | read recorded CI runs: a ranked plan to cut wall clock, runner minutes and failures. Reports only |
 | `audit-history` | review noise, preventing recurring findings, time and context use, slow tools, unneeded questions |
 | `writing`, `distill` | writing rules; shorten agent instruction files |
@@ -1349,7 +1350,7 @@ GUI F11, or a click on an armada in the workspace list: each armada's remaining 
 
 ### Welcome
 
-A new install (no repo registered yet) opens the welcome in the GUI, which explains the main features, offers a risk profile (Careful, Standard or Hands-off), then an Automation page: how new PRs open, merging ready PRs in your own repos and GitHub auto-merge, with what merges without you. **Next** on the profile saves it as the default settings for every repo, and **Finish** saves what you changed on the Automation page, both leaving out values `config.yml` sets. **Skip** changes no setting. Open it again from the command palette (`Tab: @welcome`), or from the More menu of an open workspace.
+A new install (no repo registered yet) opens the welcome in the GUI, which explains the main features, offers a risk profile (Careful, Standard or Hands-off), then a review and approval page and an Automation page: how new PRs open, merging ready PRs in your own repos and GitHub auto-merge, with what merges without you. **Next** on the profile saves it as the default settings for every repo, and **Finish** saves what you changed on the Automation page, both leaving out values `config.yml` sets. **Skip** changes no setting. Open it again from the command palette (`Tab: @welcome`), or from the More menu of an open workspace.
 
 ### Changelog screen
 

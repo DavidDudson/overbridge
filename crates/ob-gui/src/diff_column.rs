@@ -55,7 +55,7 @@ pub(crate) struct DiffColumn {
 }
 
 impl DiffColumn {
-    pub(crate) fn new(saved: Saved) -> Self {
+    pub(crate) fn new(saved: &Saved) -> Self {
         // an older layout's docked panel is on no side
         let sides = saved
             .single
@@ -378,7 +378,7 @@ mod tests {
 
     #[test]
     fn an_older_layouts_docked_feedback_leaves_the_diff_on_screen() {
-        let column = DiffColumn::new(Saved {
+        let column = DiffColumn::new(&Saved {
             single: Some(Content::Feedback),
             ..Saved::default()
         });
@@ -417,7 +417,7 @@ mod tests {
 
     #[test]
     fn a_saved_pick_that_is_on_no_side_takes_the_one_beside_the_agent() {
-        let column = DiffColumn::new(Saved {
+        let column = DiffColumn::new(&Saved {
             single: Some(Content::Inbox),
             ..Saved::default()
         });

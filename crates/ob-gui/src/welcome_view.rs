@@ -8,12 +8,13 @@ use gpui::{
     px, rgb,
 };
 use ob_gui_api::control_ids::{
-    WELCOME_AUTOMATION, WELCOME_BACK, WELCOME_NEXT, WELCOME_PROFILE, WELCOME_SETTINGS, WELCOME_SKIP,
+    WELCOME_AUTOMATION, WELCOME_BACK, WELCOME_NEXT, WELCOME_PROFILE, WELCOME_REVIEW,
+    WELCOME_SETTINGS, WELCOME_SKIP,
 };
 use ob_gui_api::metrics::{TextStyle, radius, space, text, welcome};
 use ob_gui_api::{Theme, Token};
 use ob_gui_views::{
-    AutomationKey, AutomationView, ProfileChoice, ProfileView, WelcomeFlow, WelcomePage,
+    AutomationKey, AutomationView, ProfileChoice, ProfileView, ReviewLine, WelcomeFlow, WelcomePage,
 };
 
 use crate::controls::button::{Button, Variant};
@@ -26,8 +27,10 @@ pub(crate) enum Act {
     Back,
     Next,
     Pick(ProfileChoice),
+    /// A key's segment on the review page.
+    Set(&'static str, usize),
     /// The choice picked on an automation control.
-    Set(AutomationKey, usize),
+    Automation(AutomationKey, usize),
     /// Finishes, then opens Settings.
     Settings,
 }
@@ -140,6 +143,14 @@ fn profile(view: Option<&ProfileView>, theme: &Theme, on_act: &OnAct) -> Div {
         .children(lines)
 }
 
+/// What the pages after the features read from the settings; none until they are read.
+#[derive(Debug, Default)]
+pub(crate) struct Read {
+    pub(crate) profile: Option<ProfileView>,
+    pub(crate) review: Option<Vec<ReviewLine>>,
+    pub(crate) automation: Option<AutomationView>,
+}
+
 fn reading(theme: &Theme) -> Div {
     words(
         text::READING,
@@ -147,6 +158,67 @@ fn reading(theme: &Theme) -> Div {
         Token::InkMuted,
         "Reading your settings…",
     )
+}
+
+fn review_row(line: &ReviewLine, theme: &Theme, on_act: &OnAct) -> Div {
+    let about = div()
+        .flex()
+        .flex_col()
+        .child(words(text::READING, theme, Token::InkBright, line.label))
+        .children(
+            (!line.detail.is_empty())
+                .then(|| words(text::CAPTION, theme, Token::InkMuted, line.detail)),
+        )
+        .children(
+            line.locked
+                .as_deref()
+                .map(|locked| words(text::CAPTION, theme, Token::InkMuted, locked)),
+        );
+    let segments = SegmentedControl::new(
+        SharedString::from(format!("welcome-{}", line.key)),
+        line.segments.iter().copied(),
+        line.selected,
+        theme,
+    );
+    let control = if line.locked.is_some() {
+        segments
+    } else {
+        let (key, on_act) = (line.key, Rc::clone(on_act));
+        segments.on_press(
+            &vec![WELCOME_REVIEW; line.segments.len()],
+            move |index, window: &mut Window, cx: &mut App| {
+                on_act(Act::Set(key, index), window, cx);
+            },
+        )
+    };
+
+    div()
+        .flex()
+        .items_center()
+        .justify_between()
+        .gap(space_px(space::S16))
+        .py(space_px(space::S4))
+        .border_b_1()
+        .border_color(rgb(theme.color(Token::Line).hex()))
+        .child(about.flex_1().min_w_0())
+        .child(div().flex_none().child(control))
+}
+
+fn review(lines: Option<&[ReviewLine]>, theme: &Theme, on_act: &OnAct) -> Div {
+    let Some(lines) = lines else {
+        return reading(theme);
+    };
+
+    div()
+        .flex()
+        .flex_col()
+        .children(lines.iter().map(|line| review_row(line, theme, on_act)))
+        .child(words(
+            text::CAPTION,
+            theme,
+            Token::InkMuted,
+            "A repo's overbridge.yml can override plan approval. Per-repo values live in Settings.",
+        ))
 }
 
 fn automation(view: Option<&AutomationView>, theme: &Theme, on_act: &OnAct) -> Div {
@@ -166,7 +238,7 @@ fn automation(view: Option<&AutomationView>, theme: &Theme, on_act: &OnAct) -> D
             let (key, on_act) = (row.key, Rc::clone(on_act));
             segments.on_press(
                 &vec![WELCOME_AUTOMATION; row.choices.len()],
-                move |choice, window, cx| on_act(Act::Set(key, choice), window, cx),
+                move |choice, window, cx| on_act(Act::Automation(key, choice), window, cx),
             )
         };
         let about = div()
@@ -288,13 +360,7 @@ fn footer(flow: WelcomeFlow, theme: &Theme, on_act: &OnAct) -> Div {
         )
 }
 
-pub(crate) fn screen(
-    flow: WelcomeFlow,
-    profile_shown: Option<&ProfileView>,
-    automation_shown: Option<&AutomationView>,
-    theme: &Theme,
-    on_act: &OnAct,
-) -> AnyElement {
+pub(crate) fn screen(flow: WelcomeFlow, read: &Read, theme: &Theme, on_act: &OnAct) -> AnyElement {
     let (at, of) = flow.position();
     let head = div()
         .flex()
@@ -340,8 +406,11 @@ pub(crate) fn screen(
                         .overflow_y_scroll()
                         .children(flow.page().map(|page| match page {
                             WelcomePage::Features => features(page, theme),
-                            WelcomePage::Profile => profile(profile_shown, theme, on_act),
-                            WelcomePage::Automation => automation(automation_shown, theme, on_act),
+                            WelcomePage::Profile => profile(read.profile.as_ref(), theme, on_act),
+                            WelcomePage::Review => review(read.review.as_deref(), theme, on_act),
+                            WelcomePage::Automation => {
+                                automation(read.automation.as_ref(), theme, on_act)
+                            }
                         })),
                 )
                 .child(footer(flow, theme, on_act)),

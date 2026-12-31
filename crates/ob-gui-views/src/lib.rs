@@ -68,6 +68,7 @@ mod usage_chips;
 mod welcome;
 mod welcome_automation;
 mod welcome_profile;
+mod welcome_review;
 mod work_decor;
 mod work_detail;
 mod work_graph;
@@ -113,8 +114,8 @@ pub use finished::{
     row_facts, step_state, total_rows,
 };
 pub use finished_sections::{
-    FinishedSection, ci_line, cost_rows, left_lines, local_checks, outcome_by, outcome_word,
-    shipped_size, shipped_text,
+    FinishedSection, ci_line, cost_rows, decided_by, left_line, left_lines, local_checks,
+    outcome_by, outcome_word, shipped_size, shipped_text,
 };
 pub use graph_view::{GraphView, wheel_factor};
 pub use held::{Bar, Brief, HeldPane, Listed, Picked, Spot, Submission};
@@ -181,6 +182,7 @@ pub use welcome_automation::{
 pub use welcome_profile::{
     ProfileChoice, ProfileLine, ProfileView, RiskProfile, profile_changes, profile_view,
 };
+pub use welcome_review::{ReviewLine, ReviewPicks, review_changes, review_view};
 pub use work_detail::{DetailLine, WorkDetail};
 pub use work_graph::{EdgeKind, GraphEdge, GraphFrame, GraphNode, WorkGraph};
 pub use work_groups::{GroupHead, Grouping};

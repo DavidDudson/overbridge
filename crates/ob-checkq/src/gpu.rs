@@ -1,5 +1,5 @@
 //! The GPU time of a measured check: its processes' shares, sampled while it runs, on the machines that
-//! report use per process (Linux with NVIDIA).
+//! report use per process (Linux with NVIDIA or amdgpu).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -58,11 +58,12 @@ pub(crate) struct Meter {
 }
 
 impl Meter {
-    /// None where this machine has no NVIDIA card to ask.
+    /// None where this machine has no NVIDIA or amdgpu card to ask.
     pub(crate) fn start(report: PathBuf) -> Option<Self> {
         let drm = Path::new(DRM);
         let readable = cfg!(target_os = "linux")
-            && ob_proc::gpu::cards(drm).any(|card| ob_proc::gpu::nvidia(&card));
+            && ob_proc::gpu::cards(drm)
+                .any(|card| ob_proc::gpu::nvidia(&card) || ob_proc::gpu::amd(&card));
         if !readable {
             return None;
         }

@@ -3,7 +3,7 @@
 use std::path::{Path, PathBuf};
 
 use ob_cli::{Env, Git};
-use ob_gh::{CheckBucket, CheckRow, run_ids};
+use ob_gh::{CheckBucket, CheckRow};
 use serde_json::{Map, Value, json};
 
 use super::{Host, USAGE, refuse, target_of};
@@ -84,14 +84,13 @@ const fn failed(row: &CheckRow) -> bool {
 
 /// Rerun the job `row` failed in; false when its link is no Actions run or `gh` refused.
 fn rerun_row(host: &dyn Host, row: &CheckRow, dir: &Path) -> bool {
-    let Some(ids) = run_ids(&row.link) else {
+    let runs = host.runs();
+    let Some(ids) = (runs.ids)(&row.link) else {
         return false;
     };
+    let words = (runs.rerun)(&ids);
 
-    match ids.job.as_deref() {
-        Some(job) => host.gh_ok(dir, &["run", "rerun", "--job", job]),
-        None => host.gh_ok(dir, &["run", "rerun", &ids.run, "--failed"]),
-    }
+    host.gh_ok(dir, &words.iter().map(String::as_str).collect::<Vec<_>>())
 }
 
 fn settle(host: &dyn Host, target: &Target, check: &str, old_link: &str, wait: Settle) {

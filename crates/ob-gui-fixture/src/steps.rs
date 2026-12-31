@@ -273,12 +273,8 @@ fn saved(table: &Table, args: &Value) -> Changes {
             .map(|change| (setting, change))
     }) {
         let value = field(change, "value");
-        // a real report keeps the default's value when a default is reset
-        if value.is_null()
-            && setting
-                .get("source")
-                .is_some_and(|source| source == "default")
-        {
+        // a reset of a default keeps the value the server would still report
+        if value.is_null() && is(setting, "source", "default") {
             continue;
         }
         let source = if value.is_null() { "default" } else { "app" };

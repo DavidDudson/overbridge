@@ -10,8 +10,8 @@ use serde::Serialize;
 use tokio::sync::watch;
 
 use crate::context::{
-    ConflictFacts, ContextCheck, ContextProbe, FailingCheck, Git, LogTarget, PrContext, RawContext,
-    conflict_of, context_key_of, failing_rows, is_fresh, log_target_of,
+    ConflictFacts, ContextCheck, ContextProbe, FailingCheck, Git, PrContext, RawContext,
+    conflict_of, context_key_of, failing_rows, is_fresh,
 };
 use crate::query::Parsed;
 
@@ -33,11 +33,12 @@ pub trait ContextDeps: Send + Sync + 'static {
     /// What the item store knows of the PR.
     fn probe(&self, slug: &str, pr: u64) -> Option<ContextProbe>;
     /// The log tail of a failing check, already rendered to `LOG_LINES` lines, or why it could not be read.
+    /// None when `link` is no CI run, so there is no log to read.
     fn logs(
         &self,
         slug: &str,
-        target: &LogTarget,
-    ) -> impl Future<Output = Result<String, String>> + Send;
+        link: &str,
+    ) -> Option<impl Future<Output = Result<String, String>> + Send>;
     /// Git in the server's clone of `slug`; none when no clone is registered.
     fn git(&self, slug: &str) -> Option<Self::Clone>;
     /// The stored bundle.
@@ -374,8 +375,8 @@ impl<Deps: ContextDeps> PrContextStore<Deps> {
             });
             if let Some(tail) = kept.and_then(|check| check.log_tail.clone()) {
                 check.log_tail = Some(tail);
-            } else if let Some(target) = log_target_of(&row.link) {
-                match deps.logs(slug, &target).await {
+            } else if let Some(read) = deps.logs(slug, &row.link) {
+                match read.await {
                     Ok(tail) => check.log_tail = Some(tail),
                     Err(why) => check.log_error = Some(why),
                 }

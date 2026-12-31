@@ -1,4 +1,4 @@
-//! The welcome's window side: the page shown, the profile it saves, and in `<root>/.overbridge/gui-welcome.json` that it
+//! The welcome's window side: the page shown, the settings it saves, and in `<root>/.overbridge/gui-welcome.json` that it
 //! was shown.
 
 use std::path::{Path, PathBuf};
@@ -7,8 +7,9 @@ use std::sync::Arc;
 
 use gpui::{AnyElement, Context, KeyDownEvent, Window};
 use ob_gui_views::{
-    ActionCall, AutomationPicks, ProfileChoice, WelcomeFlow, WelcomePage, automation_changes,
-    automation_view, profile_changes, profile_view,
+    ActionCall, AutomationPicks, ProfileChoice, ReviewPicks, WelcomeFlow, WelcomePage,
+    automation_changes, automation_view, profile_changes, profile_view, review_changes,
+    review_view,
 };
 use serde::Serialize;
 
@@ -32,6 +33,8 @@ pub(crate) struct State {
     /// The profile picked; none takes the preselected one.
     picked: Option<ProfileChoice>,
     automation: AutomationPicks,
+    /// The review page's segments pressed and not yet saved.
+    review: ReviewPicks,
     /// A page's save is in flight.
     saving: bool,
     /// Finishing opens Settings.
@@ -39,6 +42,20 @@ pub(crate) struct State {
 }
 
 impl State {
+    /// A profile writes the review page's keys, so an earlier press there would undo it.
+    fn pick(&mut self, choice: ProfileChoice) {
+        self.picked = Some(choice);
+        self.review = ReviewPicks::default();
+        self.automation = AutomationPicks::default();
+    }
+
+    /// Keeps the review page's presses: going Back and Next saves the same profile again.
+    const fn save_done(&mut self) {
+        self.saving = false;
+        // worked out again from what is saved, so coming back never undoes a later change
+        self.picked = None;
+    }
+
     /// A stub window and a test never read or write the real file.
     pub(crate) fn load(root: &Path, keep: bool) -> Self {
         let file = keep.then(|| root.join(".overbridge").join("gui-welcome.json"));
@@ -56,6 +73,7 @@ impl State {
             due,
             picked: None,
             automation: AutomationPicks::default(),
+            review: ReviewPicks::default(),
             saving: false,
             then_settings: false,
         }
@@ -66,6 +84,7 @@ impl State {
         self.flow = WelcomeFlow::default();
         self.picked = None;
         self.automation = AutomationPicks::default();
+        self.review = ReviewPicks::default();
         self.due = false;
         let Some(file) = &self.file else {
             return;
@@ -129,8 +148,11 @@ pub(super) fn act(shell: &mut Shell, asked: Act, window: &mut Window, cx: &mut C
     match asked {
         Act::Skip => shell.toggle_tab(Tab::Welcome, window, cx),
         Act::Back => shell.welcome.flow = shell.welcome.flow.back(),
-        Act::Pick(choice) => shell.welcome.picked = Some(choice),
-        Act::Set(key, choice) => {
+        Act::Pick(choice) => shell.welcome.pick(choice),
+        Act::Set(key, segment) => {
+            shell.welcome.review = std::mem::take(&mut shell.welcome.review).with(key, segment);
+        }
+        Act::Automation(key, choice) => {
             shell.welcome.automation = shell.welcome.automation.with(key, choice);
         }
         Act::Next | Act::Settings => {
@@ -146,10 +168,12 @@ pub(super) fn act(shell: &mut Shell, asked: Act, window: &mut Window, cx: &mut C
 
 /// What leaving this page saves.
 fn batch(shell: &Shell) -> Option<ActionCall> {
+    let page = shell.welcome.flow.page()?;
     let settings = shell.tabs.settings_shown().model()?;
-    let changes = match shell.welcome.flow.page()? {
+    let changes = match page {
         WelcomePage::Features => None,
         WelcomePage::Profile => profile_changes(settings, shell.welcome.picked),
+        WelcomePage::Review => review_changes(settings, &shell.welcome.review),
         WelcomePage::Automation => automation_changes(settings, shell.welcome.automation),
     }?;
 
@@ -184,13 +208,11 @@ fn saved(
     window: &mut Window,
     cx: &mut Context<'_, Shell>,
 ) {
-    shell.welcome.saving = false;
     if let Err(why) = result {
+        shell.welcome.saving = false;
         shell.report(why);
     } else {
-        // worked out again from what is saved, so coming back never undoes a later change
-        shell.welcome.picked = None;
-        shell.welcome.automation = AutomationPicks::default();
+        shell.welcome.save_done();
         if open(shell) {
             advance(shell, window, cx);
         }
@@ -204,25 +226,18 @@ pub(super) fn area(shell: &Shell, cx: &Context<'_, Shell>) -> AnyElement {
         let _gone = weak.update(cx, |shell, cx| act(shell, asked, window, cx));
     });
 
-    let profile = shell
-        .tabs
-        .settings_shown()
-        .model()
-        .map(|settings| profile_view(settings, shell.welcome.picked));
+    let read =
+        shell
+            .tabs
+            .settings_shown()
+            .model()
+            .map_or_else(welcome_view::Read::default, |settings| welcome_view::Read {
+                profile: Some(profile_view(settings, shell.welcome.picked)),
+                review: Some(review_view(settings, &shell.welcome.review)),
+                automation: Some(automation_view(settings, shell.welcome.automation)),
+            });
 
-    let automation = shell
-        .tabs
-        .settings_shown()
-        .model()
-        .map(|settings| automation_view(settings, shell.welcome.automation));
-
-    welcome_view::screen(
-        shell.welcome.flow,
-        profile.as_ref(),
-        automation.as_ref(),
-        &shell.theme,
-        &on_act,
-    )
+    welcome_view::screen(shell.welcome.flow, &read, &shell.theme, &on_act)
 }
 
 #[cfg(test)]
@@ -263,6 +278,20 @@ mod tests {
         );
     }
 
+    #[test]
+    fn a_review_press_outlives_a_save_until_a_profile_is_picked() {
+        let pressed = ReviewPicks::default().with("defaults.agent.approvals.docs", 0);
+        let mut state = State {
+            review: pressed.clone(),
+            ..State::default()
+        };
+        state.save_done();
+        let saved = state.review.clone();
+        state.pick(ProfileChoice::Keep);
+
+        assert_eq!((saved, state.review), (pressed, ReviewPicks::default()));
+    }
+
     #[gpui::test]
     fn the_palette_reopens_the_welcome_after_enter_closes_it(cx: &mut TestAppContext) {
         let theme = Theme::darcula();
@@ -292,7 +321,7 @@ mod tests {
         let shell = made.expect("a shell");
         cx.run_until_parked();
 
-        let seen = ["ctrl-k", "enter", "enter", "enter", "ctrl-k"].map(|keys| {
+        let seen = ["ctrl-k", "enter", "enter", "enter", "enter", "ctrl-k"].map(|keys| {
             cx.simulate_keystrokes(keys);
             cx.run_until_parked();
             if keys == "ctrl-k" {
@@ -303,9 +332,9 @@ mod tests {
             shell.read_with(cx, |shell, _| open(shell))
         });
 
-        assert_eq!(seen, [true, true, true, false, true]);
+        assert_eq!(seen, [true, true, true, true, false, true]);
 
-        cx.simulate_keystrokes("enter enter");
+        cx.simulate_keystrokes("enter enter enter");
         cx.run_until_parked();
         shell.update_in(cx, |shell, window, cx| {
             act(shell, Act::Settings, window, cx);

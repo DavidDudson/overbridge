@@ -2,6 +2,7 @@
 
 mod common;
 
+use ob_provider_github_actions_run::CI;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -34,7 +35,7 @@ fn drive(world: &World, name: Option<&str>, cwd: &Path, words: &[&str]) -> Res<R
     let exit = run(
         &env,
         &args,
-        ob_provider::Registry::new(&[]),
+        (ob_provider::Registry::new(&[]), CI.runs),
         &mut Io {
             now_ms,
             out: &mut out,

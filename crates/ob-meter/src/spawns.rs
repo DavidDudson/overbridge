@@ -74,6 +74,7 @@ const OB_WORDS: &[&str] = &[
     "prereqs",
     "priority",
     "propose",
+    "providers",
     "prs",
     "reclaim",
     "relaunch",
