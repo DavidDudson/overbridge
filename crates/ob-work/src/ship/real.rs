@@ -1,5 +1,6 @@
 //! The real git, `gh`, config and state behind `ship prepare`.
 
+use ob_provider::Registry;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Duration;
@@ -99,6 +100,7 @@ fn default_of(root: &Path, repo: Option<&str>) -> Result<String, Refusal> {
 }
 
 pub(super) struct Real<'run> {
+    providers: Registry,
     dir: &'run Path,
     env: &'run Env,
     repo: Option<String>,
@@ -296,7 +298,7 @@ impl Run for Real<'_> {
             .pointer("/preCommit/run")
             .and_then(Value::as_str);
 
-        pre_commit_replacement(self.dir, skip, run, &crate::git::run)
+        pre_commit_replacement(self.providers, self.dir, skip, run, &crate::git::run)
             .map(|replacement| with_base(&replacement, base))
     }
 
@@ -405,7 +407,7 @@ impl Lookup for Real<'_> {
 }
 
 /// The document for the repo folder of the working directory, as the text to print.
-pub(super) fn document(env: &Env, git: &dyn Git) -> Result<String, Refusal> {
+pub(super) fn document(env: &Env, git: &dyn Git, providers: Registry) -> Result<String, Refusal> {
     let dir: PathBuf = git
         .toplevel(&env.cwd)
         .ok_or_else(|| Refusal("run this from inside a repo worktree".to_owned()))?;
@@ -426,6 +428,7 @@ pub(super) fn document(env: &Env, git: &dyn Git) -> Result<String, Refusal> {
         .and_then(|text| serde_json::from_str::<Value>(&text).ok())
         .unwrap_or(Value::Null);
     let real = Real {
+        providers,
         dir: &dir,
         env,
         repo: repo.clone(),
@@ -459,6 +462,7 @@ mod tests {
 
     fn real(env: &Env, state: Value) -> Real<'_> {
         Real {
+            providers: Registry::new(&[ob_provider_git_hooks::PROVIDER]),
             dir: &env.cwd,
             env,
             repo: Some("app".to_owned()),

@@ -34,6 +34,7 @@ fn drive(world: &World, name: Option<&str>, cwd: &Path, words: &[&str]) -> Res<R
     let exit = run(
         &env,
         &args,
+        ob_provider::Registry::new(&[]),
         &mut Io {
             now_ms,
             out: &mut out,

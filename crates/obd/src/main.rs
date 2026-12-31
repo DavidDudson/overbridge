@@ -362,7 +362,10 @@ fn install_lsp(core: &std::sync::Arc<obd::handler::Core>, cfg: &Config) {
     let Ok(layers) = ob_config::load_root_layers(&cfg.root.join("config.yml")) else {
         return;
     };
-    let section = match ob_lsp::config::LspSection::from_config(layers.to_json()) {
+    let section = match ob_lsp::config::LspSection::from_config(
+        layers.to_json(),
+        obd::providers::PROVIDERS,
+    ) {
         Ok(section) if section.enabled => section,
         Ok(_) => return,
         Err(error) => {

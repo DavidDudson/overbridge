@@ -2782,6 +2782,52 @@
       }
     }
   },
+  "costTotals": {
+    "total": {
+      "ciUsd": 0.824,
+      "tokenUsd": 9.54,
+      "usd": 10.364,
+      "ciMs": 1200000,
+      "agentMs": 11160000,
+      "ms": 12360000,
+      "costPartial": false,
+      "timePartial": false,
+      "ciUnpriced": false,
+      "tokenUnpriced": false
+    },
+    "rows": [
+      {
+        "ws": "app-cache",
+        "cost": {
+          "ciUsd": 0.412,
+          "tokenUsd": 6.36,
+          "usd": 6.772,
+          "ciMs": 600000,
+          "agentMs": 7440000,
+          "ms": 8040000,
+          "costPartial": false,
+          "timePartial": false,
+          "ciUnpriced": false,
+          "tokenUnpriced": false
+        }
+      },
+      {
+        "ws": "api-limits",
+        "cost": {
+          "ciUsd": 0.412,
+          "tokenUsd": 3.18,
+          "usd": 3.592,
+          "ciMs": 600000,
+          "agentMs": 3720000,
+          "ms": 4320000,
+          "costPartial": false,
+          "timePartial": false,
+          "ciUnpriced": false,
+          "tokenUnpriced": false
+        }
+      }
+    ]
+  },
   "controls": [
     {
       "id": "split.diff",

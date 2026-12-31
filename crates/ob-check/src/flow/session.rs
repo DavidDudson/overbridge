@@ -332,7 +332,7 @@ impl Session<'_, '_> {
             review: is_review(meta, &plan.target.ws),
             heavy: plan.heavy,
         };
-        let mut env = check_env(&plan.caps, &who, meta, self.ctx.vars);
+        let mut env = check_env(self.ctx.providers, &plan.caps, &who, meta, self.ctx.vars);
         env.extend(plan.inv.env.iter().cloned());
         env.push((HELD_ENV.to_owned(), "1".to_owned()));
         // a profile the caller asked for is theirs: leave it alone

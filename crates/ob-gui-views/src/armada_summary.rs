@@ -6,6 +6,7 @@ use ob_proto::gui::{
 };
 
 use crate::armada_pane::{number_of, status_span};
+use crate::cost_words;
 use crate::key::plain;
 use crate::lines::Span;
 use crate::perf_fmt;
@@ -35,6 +36,8 @@ pub struct SummaryLine {
     pub checks: Span,
     pub tokens: String,
     pub took: String,
+    /// Its CI and token totals.
+    pub cost: String,
     /// What waits on the user; empty when nothing does.
     pub needs: String,
     pub workspace: Option<String>,
@@ -129,6 +132,7 @@ fn line(row: &ArmadaSummaryRow) -> SummaryLine {
             |tokens| perf_fmt::tokens(figure(tokens)),
         ),
         took: took(row.took_ms),
+        cost: cost_words::line(row.cost.as_ref()),
         needs: row.needs.as_deref().map_or_else(String::new, plain),
         workspace: row.workspace.clone(),
         removed: row.removed,
@@ -167,6 +171,7 @@ fn totals(totals: &ArmadaTotals, tickets: usize) -> Vec<Span> {
             Token::Ink,
         ),
         Span::new(format!("took {}", took(totals.took_ms)), Token::Ink),
+        Span::new(cost_words::line(totals.cost.as_ref()), Token::Ink),
         Span::new(
             format!("needs you: {}", totals.needs),
             if totals.needs > 0 {

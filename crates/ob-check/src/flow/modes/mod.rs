@@ -8,6 +8,7 @@ use std::time::Duration;
 use ob_env::Env;
 use ob_git::{GitFailure, RepoSpec};
 use ob_proto::history::CheckRunMode;
+use ob_provider::Registry;
 use serde_json::Value;
 
 use ob_checkq::run::system_clock_ms;
@@ -175,6 +176,7 @@ fn assertions(env: &Env, args: &ModeRun, log: &mut dyn FnMut(&str)) -> Exit {
 struct Plain<'run> {
     env: &'run Env,
     at: &'run Parsed,
+    providers: Registry,
     vars: &'run dyn Fn(&str) -> Option<String>,
     worklist: Worklist,
     log: RefCell<&'run mut dyn FnMut(&str)>,
@@ -200,6 +202,7 @@ impl Steps for Plain<'_> {
             &parsed,
             stdout,
             Sources {
+                providers: self.providers,
                 vars: self.vars,
                 worklist: self.worklist,
             },
@@ -262,6 +265,7 @@ fn graph(
     let steps = Plain {
         env,
         at: &args.at,
+        providers: sources.providers,
         vars: sources.vars,
         worklist: sources.worklist,
         log: RefCell::new(log),
@@ -431,6 +435,7 @@ fn changed(env: &Env, args: &ModeRun, sources: Sources<'_>, log: &mut dyn FnMut(
         ws: &target.ws,
         repo: &target.repo,
         dir,
+        providers: sources.providers,
         vars: sources.vars,
         worklist: sources.worklist,
         log: RefCell::new(log),
@@ -521,6 +526,7 @@ pub(super) fn split(
         ws: &target.ws,
         repo: &target.repo,
         dir,
+        providers: sources.providers,
         vars: sources.vars,
         worklist: sources.worklist,
         log: RefCell::new(log),

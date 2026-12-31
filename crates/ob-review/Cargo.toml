@@ -27,6 +27,7 @@ ob-history-native = { path = "../ob-history-native" }
 ob-inbox = { path = "../ob-inbox" }
 ob-localreview = { path = "../ob-localreview" }
 ob-proc = { path = "../ob-proc" }
+ob-provider = { path = "../ob-provider" }
 ob-proto = { path = "../ob-proto" }
 ob-shellview = { path = "../ob-shellview" }
 ob-spawn = { path = "../ob-spawn" }
@@ -41,6 +42,7 @@ serde.workspace = true
 serde_json.workspace = true
 
 [dev-dependencies]
+ob-provider-typescript = { path = "../ob-provider-typescript" }
 pretty_assertions.workspace = true
 rstest.workspace = true
 serde_json.workspace = true

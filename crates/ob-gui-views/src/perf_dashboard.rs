@@ -5,6 +5,7 @@ use ob_proto::gui::perf::{
 
 use ob_proto::gui::Figure;
 
+use crate::cost_words;
 use crate::perf_fmt::{ago, counted, duration, number, percent, split_tokens, tokens, usd};
 use crate::perf_pane::PerfView;
 
@@ -41,6 +42,23 @@ pub struct DashSection {
     pub wide: bool,
     pub items: Vec<DashItem>,
     pub notes: Vec<String>,
+}
+
+/// The window's CI and token totals; the card opens them by workspace.
+fn totals_section(perf: &Perf) -> Option<DashSection> {
+    let found = perf
+        .cost_totals
+        .as_ref()
+        .filter(|found| !found.rows.is_empty())?;
+    let items = cost_words::rows(Some(&found.total))
+        .map(|(name, value)| item(name, value, ""))
+        .to_vec();
+
+    Some(section(
+        "CI and token totals",
+        Some(opens(PerfView::CostTotals, "Cost")),
+        items,
+    ))
 }
 
 /// The table a card opens, sorted by the card's measure, largest first.
@@ -840,6 +858,7 @@ pub fn dashboard(perf: &Perf) -> Dashboard {
         Some(time(summary)),
         token_section(summary),
         costs(summary),
+        totals_section(perf),
         Some(section(
             "Top skills by real tokens",
             Some(opens(PerfView::Skills, "Real tokens")),
@@ -885,6 +904,31 @@ mod tests {
 
     fn built(text: &str) -> Dashboard {
         dashboard(&serde_json::from_str(text).unwrap_or_else(|error| panic!("{error}")))
+    }
+
+    #[test]
+    fn recorded_totals_get_a_section_that_opens_them_by_workspace() {
+        let mut perf: serde_json::Value = serde_json::from_str(FULL).expect("json");
+        perf["costTotals"] = serde_json::from_str(r#"{"total":{"ciUsd":0.5,"tokenUsd":3.0,"usd":3.5,"ciMs":60000,"agentMs":120000,"ms":180000},"rows":[{"ws":"a","cost":{"tokenUsd":3.0,"usd":3.0,"costPartial":true}}]}"#).expect("json");
+
+        let section = built(&perf.to_string())
+            .sections
+            .into_iter()
+            .find(|section| section.title == "CI and token totals")
+            .expect("section");
+
+        assert_eq!(
+            section.opens.map(|opens| opens.view),
+            Some(PerfView::CostTotals)
+        );
+        assert_eq!(
+            section
+                .items
+                .iter()
+                .map(|item| item.value.as_str())
+                .collect::<Vec<_>>(),
+            ["$0.50", "$3.00", "$3.50", "3m00s"]
+        );
     }
 
     #[test]
@@ -936,6 +980,7 @@ mod tests {
                     "Cost, compaction, subagents",
                     Some((PerfView::Tokens, "Cost"))
                 ),
+                ("CI and token totals", Some((PerfView::CostTotals, "Cost"))),
                 (
                     "Top skills by real tokens",
                     Some((PerfView::Skills, "Real tokens"))

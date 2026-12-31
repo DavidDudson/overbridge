@@ -8,6 +8,7 @@
 
 use ob_cli::Env;
 use ob_cli::GitCli;
+use ob_provider::Registry;
 
 mod ahead;
 mod app;
@@ -190,7 +191,7 @@ pub fn run_filing(
     env: &Env,
     args: &[String],
     server: &dyn Server,
-    on_filed: &OnFiled<'_>,
+    (providers, on_filed): (Registry, &OnFiled<'_>),
     io: &mut Io<'_>,
 ) -> Exit {
     let words: Vec<&str> = args.iter().map(String::as_str).collect();
@@ -201,13 +202,13 @@ pub fn run_filing(
 
             ob_workitem::run(env, &GitCli, seams, rest, io)
         }
-        _ => run_with(env, args, server, io),
+        _ => run_with(env, args, server, providers, io),
     }
 }
 
 /// Run `args` (the words from the command name on) with no server to ask.
-pub fn run(env: &Env, args: &[String], io: &mut Io<'_>) -> Exit {
-    run_with(env, args, &NoServer, io)
+pub fn run(env: &Env, args: &[String], providers: Registry, io: &mut Io<'_>) -> Exit {
+    run_with(env, args, &NoServer, providers, io)
 }
 
 /// `prs act`, run from HOME when the working folder is gone.
@@ -239,16 +240,28 @@ fn pr_action(env: &Env, server: &dyn Server, asked: (&str, &[&str]), io: &mut Io
 }
 
 /// `review plan`, with the work item read through the tracker.
-fn review_plan(env: &Env, server: &dyn Server, rest: &[&str], io: &mut Io<'_>) -> Exit {
+fn review_plan(
+    env: &Env,
+    server: &dyn Server,
+    providers: Registry,
+    rest: &[&str],
+    io: &mut Io<'_>,
+) -> Exit {
     let issue = |dir: &std::path::Path, project: Option<&str>, number: u64| {
         ob_workitem::read_issue(env, server, dir, project, number)
     };
 
-    ob_review::run_plan(env, rest, io, &issue)
+    ob_review::run_plan(env, providers, rest, io, &issue)
 }
 
 /// Run `args` (the words from the command name on), asking `server` what a command reads from it.
-pub fn run_with(env: &Env, args: &[String], server: &dyn Server, io: &mut Io<'_>) -> Exit {
+pub fn run_with(
+    env: &Env,
+    args: &[String],
+    server: &dyn Server,
+    providers: Registry,
+    io: &mut Io<'_>,
+) -> Exit {
     let words: Vec<&str> = args.iter().map(String::as_str).collect();
 
     match words.as_slice() {
@@ -279,9 +292,9 @@ pub fn run_with(env: &Env, args: &[String], server: &dyn Server, io: &mut Io<'_>
         ["review", "approve", ws, since] if !ws.starts_with('-') && !since.starts_with('-') => {
             Exit::Fallback
         }
-        ["review", "plan", rest @ ..] => review_plan(env, server, rest, io),
-        ["review", rest @ ..] => ob_review::run(env, rest, io),
-        ["ship", rest @ ..] => ship::run(env, &GitCli, rest, io),
+        ["review", "plan", rest @ ..] => review_plan(env, server, providers, rest, io),
+        ["review", rest @ ..] => ob_review::run(env, providers, rest, io),
+        ["ship", rest @ ..] => ship::run(env, &GitCli, providers, rest, io),
         ["stack", "policy", rest @ ..] => stack_policy::run(env, rest, io),
         ["stack", rest @ ..] => stack_verify::run(env, rest, io),
         ["decorators", rest @ ..] => {
@@ -361,6 +374,7 @@ mod tests {
         let exit = run(
             &env,
             &words,
+            Registry::new(&[]),
             &mut Io {
                 now_ms: 0,
                 out: &mut out,
@@ -426,7 +440,11 @@ mod tests {
         }) {
             let args: Vec<String> = route.iter().map(|ws| (*ws).to_owned()).collect();
 
-            assert_eq!(run(&env, &args, &mut io), Exit::Fallback, "{route:?}");
+            assert_eq!(
+                run(&env, &args, Registry::new(&[]), &mut io),
+                Exit::Fallback,
+                "{route:?}"
+            );
         }
     }
 }

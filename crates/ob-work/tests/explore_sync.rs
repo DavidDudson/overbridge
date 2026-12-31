@@ -41,6 +41,7 @@ fn sync(world: &World, repo: &str) -> Res<(i32, String)> {
     let exit = run(
         &env,
         &words,
+        ob_provider::Registry::new(&[]),
         &mut Io {
             now_ms: 0,
             out: &mut out,

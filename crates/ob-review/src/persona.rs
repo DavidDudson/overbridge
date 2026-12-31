@@ -1,6 +1,7 @@
 //! Persona skill frontmatter guards, so `review plan` picks the panel from changed files and lines. Pure. An unjudgeable glob or expression
 //! defers the whole plan.
 
+use ob_provider::Registry;
 use std::collections::BTreeMap;
 
 use regress::Regex;
@@ -297,21 +298,16 @@ pub(super) fn changed_files(patch: &str, names: &[&str]) -> Vec<ChangedFile> {
     files
 }
 
-/// Globs of test, mock, fixture and story files.
-const TEST_GLOBS: [&str; 14] = [
-    "**/*.test.*",
-    "**/*.spec.*",
+/// Globs of test, mock, fixture and story files of no one language; each provider adds its own.
+const TEST_GLOBS: [&str; 9] = [
     "**/*_test.*",
     "**/test_*.py",
     "**/test/**",
     "**/tests/**",
-    "**/__tests__/**",
-    "**/__mocks__/**",
     "**/*Test.kt",
     "**/*Test.java",
     "**/*IT.kt",
     "**/*IT.java",
-    "**/*.stories.*",
     "**/fixtures/**",
 ];
 
@@ -326,9 +322,10 @@ fn matches_any(path: &str, patterns: &[String]) -> Option<bool> {
     Some(found)
 }
 
-fn is_test_file(path: &str) -> bool {
+fn is_test_file(providers: Registry, path: &str) -> bool {
     TEST_GLOBS
-        .iter()
+        .into_iter()
+        .chain(providers.test_globs())
         .any(|pattern| ob_glob::bun(pattern).is_some_and(|glob| glob.is_match(path)))
 }
 
@@ -352,7 +349,12 @@ const fn skip(reason: String) -> Verdict {
 }
 
 /// Whether a persona with `guard` has work on `files`. None when a glob does not compile.
-pub(super) fn match_guard(guard: &Guard, files: &[ChangedFile], has_item: bool) -> Option<Verdict> {
+pub(super) fn match_guard(
+    providers: Registry,
+    guard: &Guard,
+    files: &[ChangedFile],
+    has_item: bool,
+) -> Option<Verdict> {
     if guard.item && !has_item {
         return Some(skip("no work item resolves for this branch".to_owned()));
     }
@@ -373,7 +375,7 @@ pub(super) fn match_guard(guard: &Guard, files: &[ChangedFile], has_item: bool) 
             return Some(run());
         }
     }
-    let candidates = candidates(guard, files)?;
+    let candidates = candidates(providers, guard, files)?;
 
     if guard.files.is_empty() || candidates.is_empty() {
         return Some(skip("no changed file matches its guard".to_owned()));
@@ -392,6 +394,7 @@ pub(super) fn match_guard(guard: &Guard, files: &[ChangedFile], has_item: bool) 
 
 /// The files its `files` globs pick, less `exclude` and the kinds of file `tests` leaves out. None when a glob does not compile.
 fn candidates<'files>(
+    providers: Registry,
     guard: &Guard,
     files: &'files [ChangedFile],
 ) -> Option<Vec<&'files ChangedFile>> {
@@ -405,7 +408,7 @@ fn candidates<'files>(
         if matches_any(&file.path, &guard.exclude)? {
             continue;
         }
-        let test = is_test_file(&file.path);
+        let test = is_test_file(providers, &file.path);
         let keep = match guard.tests {
             Tests::Only => test,
             Tests::Exclude => !test,

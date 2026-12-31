@@ -31,4 +31,4 @@ paths:
 - Use 1-based positions at the CLI and in replies, 0-based on the wire.
 - Keep the CLI (`crates/ob-work/src/lsp.rs`), the `lsp_*` rows in `proto/native-tools.json` and `proto/mcp-tools.json`, and the `plugin/skills/workspace/tools.md` output in step.
 - Run the hook's post-edit diagnostics rule (`crates/ob-hook/src/lsp_diagnostics.rs`) only in a workspace that opted in. Record the `lsp-diagnostics` timing stage only for Rust and TypeScript edits. Keep it inside the hook's time bound.
-- A new language server goes in the default `servers` list with its `extensions`, `root-markers`, `language-ids` and `ready-after-handshake` where it sends no status notification. Add its `init_options` in `lsp_route::init_options`.
+- A new language server is an `lsp_servers` fact of its `ob-provider-*` crate, with its `extensions`, `root_markers`, `language_ids`, `init_options` (JSON) and `ready_after_handshake` where it sends no status notification. Build a default `LspSection` with `with_provider_servers`.

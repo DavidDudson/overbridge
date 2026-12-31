@@ -77,6 +77,7 @@ fn printed(env: &Env, server: &Canned, args: &[&str]) -> (Exit, String, String) 
         env,
         &words,
         server,
+        ob_provider::Registry::new(&[]),
         &mut Io {
             now_ms: 0,
             out: &mut out,
