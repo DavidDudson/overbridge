@@ -1,0 +1,20 @@
+{
+  "name": "bash-overbridge-restart",
+  "input": {
+    "hook_event_name": "PreToolUse",
+    "cwd": "/w/ws1/app",
+    "tool_name": "Bash",
+    "tool_input": {
+      "command": "overbridge restart ws2 --at 1"
+    }
+  },
+  "ctx": {
+    "root": "/w",
+    "ws": "ws1",
+    "home": "/home/u"
+  },
+  "expect": {
+    "verdict": "block",
+    "reason": "a finished workspace is started again by the user, not by an agent"
+  }
+}

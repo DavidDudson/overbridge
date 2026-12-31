@@ -60,6 +60,8 @@ pub struct Restart {
     pub launch: Option<Value>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub topic: Option<String>,
+    /// A review, admin or orchestration workspace: only its kind is recorded.
+    pub never: bool,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]

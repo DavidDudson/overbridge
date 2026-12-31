@@ -4,7 +4,7 @@
 use std::path::Path;
 
 use ob_fs::outcome::{EndClaim, Outcome, Restart};
-use ob_view::restart::{has_conversation, merged, projects_dir, refusal};
+use ob_view::restart::{has_conversation, merged, projects_dir, refusal, with_merged};
 use ob_ws::LaunchRole;
 use serde_json::Value;
 
@@ -12,6 +12,7 @@ use crate::add::add_repo;
 use crate::args::parse_strict_short;
 use crate::checkout::{Options, checkout};
 use crate::new::{Origin, create_workspace};
+use crate::pr_record::asked;
 use crate::rm::remove_workspace;
 use crate::state::{with_state, workspace};
 use crate::watch_deliver::open_or_fail;
@@ -51,6 +52,35 @@ fn has_ref(tree: &Path, name: &str) -> bool {
     })
 }
 
+/// The record with every pull request that merged since the removal marked so.
+fn with_merges(ctx: &Ctx<'_>, record: Outcome, claims: &[EndClaim]) -> Result<Outcome, Failure> {
+    claims.iter().try_fold(record, |record, claim| {
+        let (Some(branch), Some(pr)) = (claim.branch.as_deref(), claim.pr) else {
+            return Ok(record);
+        };
+
+        if merged(&record, claim) {
+            return Ok(record);
+        }
+        let number = pr.to_string();
+        let tree = ctx
+            .env
+            .root
+            .join(".bare")
+            .join(format!("{}.git", claim.repo));
+        let state = asked(ctx.var, &tree, &["pr", "view", &number, "--json", "state"])
+            .map_err(|fault| Failure::say(format!("cannot read pull request #{pr}: {fault}")))?;
+        let done = serde_json::from_str::<Value>(&state)
+            .is_ok_and(|found| found.get("state") == Some(&Value::from("MERGED")));
+
+        if done {
+            return Ok(with_merged(record, &claim.repo, branch));
+        }
+
+        Ok(record)
+    })
+}
+
 /// Put one repo of the ended workspace back on its branch; the claim is refused as any checkout's is.
 fn restore(ctx: &mut Ctx<'_>, ws: &str, record: &Outcome, claim: &EndClaim) -> Result<(), Failure> {
     let repo = claim.repo.as_str();
@@ -65,15 +95,27 @@ fn restore(ctx: &mut Ctx<'_>, ws: &str, record: &Outcome, claim: &EndClaim) -> R
         ..Options::plain()
     };
 
+    let tree = ctx.env.root.join(ws).join(repo);
+
     if !merged(record, claim) {
+        // with no ref left, a checkout would cut an empty branch and give it the old pull request
+        if claim.pr.is_some() && !has_ref(&tree, branch) {
+            return Err(Failure::say(format!(
+                "cannot start {ws} again: branch {branch} of {repo} is gone from this machine and origin"
+            )));
+        }
+        // a checkout reads a base only as `origin/<branch>`
+        let base = claim
+            .base
+            .as_deref()
+            .map(|base| format!("origin/{}", base.strip_prefix("origin/").unwrap_or(base)));
         let options = Options {
-            base: claim.base.as_deref(),
+            base: base.as_deref(),
             ..plain
         };
 
         return checkout(ctx, (ws, repo), branch, &options);
     }
-    let tree = ctx.env.root.join(ws).join(repo);
     let next = next_branch(branch, |name| {
         record.layers.contains_key(&format!("{repo}@{name}")) || has_ref(&tree, name)
     });
@@ -141,6 +183,8 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
     let Some(held) = held else {
         return Err(Failure::say(USAGE));
     };
+
+    let record = with_merges(ctx, record, &held.claims)?;
 
     create_workspace(ctx, ws, &[], held.agent.as_deref(), Origin::Revive)?;
 

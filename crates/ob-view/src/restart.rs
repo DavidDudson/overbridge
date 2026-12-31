@@ -7,6 +7,7 @@ use ob_fs::outcome::{EndClaim, Outcome};
 
 pub const NOT_RECORDED: &str = "removed before overbridge recorded what it needs to start again";
 pub const NO_CONVERSATION: &str = "its conversation is gone";
+pub const NEVER: &str = "a review, admin or orchestration workspace is not started again";
 
 /// Whether Claude Code still holds a conversation had in workspace `ws`: in its first repo's worktree, or in its
 /// own folder. `projects` is Claude Code's `projects` folder.
@@ -48,12 +49,24 @@ pub fn merged(record: &Outcome, claim: &EndClaim) -> bool {
     })
 }
 
+/// `record` with the pull request of `branch` marked merged.
+#[must_use]
+pub fn with_merged(mut record: Outcome, repo: &str, branch: &str) -> Outcome {
+    let layer = record.layers.entry(format!("{repo}@{branch}")).or_default();
+    repo.clone_into(&mut layer.repo);
+    branch.clone_into(&mut layer.branch);
+    layer.pr.get_or_insert_default().state = Some("merged".to_owned());
+
+    record
+}
+
 /// Why the workspace of `record` cannot be started again, apart from claims. `conversation` is `None` when it
 /// could not be looked for.
 #[must_use]
 pub fn refusal(record: &Outcome, conversation: Option<bool>) -> Option<&'static str> {
     match record.end.as_ref().and_then(|end| end.restart.as_ref()) {
         None => Some(NOT_RECORDED),
+        Some(held) if held.never => Some(NEVER),
         Some(_) => (conversation == Some(false)).then_some(NO_CONVERSATION),
     }
 }
@@ -87,6 +100,7 @@ mod tests {
     #[case::conversation_gone(Some(Restart::default()), Some(false), Some(NO_CONVERSATION))]
     #[case::conversation_kept(Some(Restart::default()), Some(true), None)]
     #[case::not_looked_for(Some(Restart::default()), None, None)]
+    #[case::never(Some(Restart { never: true, ..Restart::default() }), Some(true), Some(NEVER))]
     fn says_why_it_cannot_start_again(
         #[case] restart: Option<Restart>,
         #[case] conversation: Option<bool>,

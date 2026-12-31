@@ -58,8 +58,8 @@ fn ending(record: &Record, view: Option<&Value>, cause: &str, at: u64) -> End {
 }
 
 /// What start-again needs of the record. A review holds someone else's PR and an admin or orchestration tab is made
-/// its own way, so none of those is started again.
-fn restartable(ws: &str, record: &Record) -> Option<Restart> {
+/// its own way, so none of those is started again and only that is recorded.
+fn restartable(ws: &str, record: &Record) -> Restart {
     let own_way = ws.starts_with('@')
         || ["review", "admin"]
             .iter()
@@ -72,12 +72,20 @@ fn restartable(ws: &str, record: &Record) -> Option<Restart> {
         base: text(claim.get("base")),
     });
 
-    (!own_way).then(|| Restart {
+    if own_way {
+        return Restart {
+            never: true,
+            ..Restart::default()
+        };
+    }
+
+    Restart {
         claims: claims.collect(),
         agent: text(record.get("agent")),
         launch: record.get("launch").cloned(),
         topic: text(record.get("topic")),
-    })
+        never: false,
+    }
 }
 
 /// What is known of a workspace about to be removed.
@@ -142,7 +150,7 @@ pub(crate) fn ending_of(env: &Env, ws: &str, removal: &Removal<'_>) -> End {
 
     End {
         cost: rm_facts::cost(env, ws),
-        restart: restartable(ws, record),
+        restart: Some(restartable(ws, record)),
         ..ending(record, view.as_ref(), cause, now)
     }
 }

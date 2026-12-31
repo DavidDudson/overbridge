@@ -151,6 +151,110 @@ fn a_claim_held_elsewhere_is_refused_as_checkout_words_it_and_leaves_no_workspac
     Ok(())
 }
 
+/// Answer every `gh` call with a pull request in `state`.
+fn gh_says(world: &World, state: &str) -> Res<()> {
+    let bin = world.root.join("bin");
+    std::fs::create_dir_all(&bin)?;
+    std::fs::write(
+        bin.join("gh"),
+        format!("#!/bin/sh\necho '{{\"state\":\"{state}\"}}'\n"),
+    )?;
+
+    Ok(std::fs::set_permissions(
+        bin.join("gh"),
+        std::os::unix::fs::PermissionsExt::from_mode(0o755),
+    )?)
+}
+
+/// The `PATH` that finds the stand-in `gh` before any real one.
+fn stub_path(world: &World) -> String {
+    format!(
+        "{}:{}",
+        world.root.join("bin").display(),
+        std::env::var("PATH").unwrap_or_default()
+    )
+}
+
+/// Change the first claim the removal of `w1` recorded.
+fn reclaim(world: &World, key: &str, value: Value) -> Res<()> {
+    let mut record = read(world, "outcomes/w1.json")?;
+    object(&mut record, "/end/restart/claims/0")?.insert(key.to_owned(), value);
+
+    write(world, "outcomes/w1.json", &record)
+}
+
+#[test]
+fn a_pull_request_merged_since_the_removal_is_left_behind_and_a_claim_keeps_its_base() -> Res<()> {
+    let obd = server()?;
+    let world = world("rmrestartsince")?;
+    let at = finished(&obd, &world)?;
+    reclaim(&world, "pr", json!(3))?;
+    gh_says(&world, "MERGED")?;
+    let path = stub_path(&world);
+
+    let ran = run(
+        &obd,
+        &world,
+        &["restart", "w1", "--at", &at],
+        &[("PATH", &path)],
+    )?;
+
+    assert_eq!(ran.code, 0, "{}", ran.err);
+    assert_eq!(branch_of(&world)?, "feat/x-2");
+    assert_eq!(
+        read(&world, "state.json")?.pointer("/workspaces/w1/repos/app/pr"),
+        None
+    );
+
+    Ok(())
+}
+
+#[test]
+fn a_kept_claim_gets_its_base_back() -> Res<()> {
+    let obd = server()?;
+    let world = world("rmrestartbase")?;
+    let at = finished(&obd, &world)?;
+    reclaim(&world, "base", json!("main"))?;
+
+    let ran = run(&obd, &world, &["restart", "w1", "--at", &at], &[])?;
+
+    assert_eq!(ran.code, 0, "{}", ran.err);
+    assert_eq!(
+        read(&world, "state.json")?.pointer("/workspaces/w1/repos/app/base"),
+        Some(&json!("main"))
+    );
+
+    Ok(())
+}
+
+#[test]
+fn a_branch_that_is_gone_is_not_cut_empty_for_its_pull_request() -> Res<()> {
+    let obd = server()?;
+    let world = world("rmrestartlost")?;
+    let at = finished(&obd, &world)?;
+    reclaim(&world, "branch", json!("pr-12"))?;
+    reclaim(&world, "pr", json!(12))?;
+    gh_says(&world, "OPEN")?;
+    let path = stub_path(&world);
+
+    let ran = run(
+        &obd,
+        &world,
+        &["restart", "w1", "--at", &at],
+        &[("PATH", &path)],
+    )?;
+
+    assert_eq!(ran.code, 1);
+    assert!(
+        ran.err.contains("branch pr-12 of app is gone"),
+        "{}",
+        ran.err
+    );
+    assert!(!world.root.join("w1").exists());
+
+    Ok(())
+}
+
 #[rstest]
 #[case::an_agent("restartagent", &[("CLAUDECODE", "1")], None, "usage: overbridge restart")]
 #[case::gone("restartgone", &[("CLAUDE_CONFIG_DIR", "/nonexistent")], None, "its conversation is gone")]
