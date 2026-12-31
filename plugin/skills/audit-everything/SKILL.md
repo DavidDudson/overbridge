@@ -42,7 +42,7 @@ Give each subagent the absolute paths of its files (or the Security review secti
 - Read-only: create, edit, file and rerun nothing on GitHub or in the repo. Scratch files are fine.
 - Stop at the audit's report: ask no questions and run no filing or fix step. Where it would ask which mode or option, take its default.
 - Return the findings as rows of: finding, evidence with links, impact (high, medium, low), cost (high, medium, low), suggested change. Add what was not checked and why.
-- `vulns` also returns its proposed items as Phase 4 lists them: packages with versions and route, alert links and breaking-change flags.
+- `vulns` also returns the proposed items from its report: packages with versions and route, alert links and breaking-change flags.
 - When the audit cannot run or finish, say `failed` and why. Never fill the gap with guesses.
 
 Do not rerun a failed audit more than once.
