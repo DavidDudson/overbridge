@@ -246,6 +246,29 @@ const AGENTS: &[Setting] = roles![
 /// The page drawn as a table of roles.
 pub const AGENTS_PAGE: &str = "agents";
 
+const COMMENTS: &[Setting] = &[Setting {
+    key: "defaults.comments.mode",
+    title: "Comments on GitHub and Jira",
+    detail: "What agents may write on PRs, issues and tickets.",
+    control: Control::Radio(&[
+        SettingChoice {
+            value: "none",
+            label: "None",
+            detail: "Agents post no comments. They tell you what they would have said.",
+        },
+        SettingChoice {
+            value: "all",
+            label: "All",
+            detail: "Agents comment and reply directly.",
+        },
+        SettingChoice {
+            value: "proposal",
+            label: "Pre-merge proposal",
+            detail: "Agents draft comments in Proposals. You approve each one before it is posted, and merges wait.",
+        },
+    ]),
+}];
+
 /// The key the card states table edits: a list of rows, each a `key` with what it changes.
 pub(crate) const STATE_ROWS: &str = "state.rows";
 
@@ -452,7 +475,14 @@ pub const SETTINGS_PAGES: [Page; 21] = [
         "Model and effort per kind of agent. A change applies the next time that agent starts or is relaunched; running agents keep theirs, also through an automatic restart. A workspace with several repos starts with the first added one's; a review takes the reviewed repo's.",
         AGENTS,
     ),
-    empty("comments", 0, "Comments"),
+    Page {
+        id: "comments",
+        group: 0,
+        title: "Commenting",
+        detail: "Choose what agents may write on GitHub and Jira.",
+        warning: "",
+        settings: COMMENTS,
+    },
     page(
         "buttons",
         0,

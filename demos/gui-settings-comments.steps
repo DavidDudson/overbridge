@@ -1,0 +1,20 @@
+# The clicks of demos/gui-settings-comments.sh, in window pixels at 1280x720.
+wait 1500
+key ctrl+comma
+wait 1500
+move 420 541
+click
+wait 3000
+move 628 438
+click
+wait 2000
+key ctrl+s
+wait 2500
+move 390 285
+click
+wait 2000
+move 628 328
+click
+wait 2000
+key ctrl+s
+wait 4000

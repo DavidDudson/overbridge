@@ -1,0 +1,35 @@
+# Choose what agents may post, globally and for one repo: `just gui-record settings-comments`.
+scenario demo
+size 1280x720
+
+expect screen fleet
+wait 800
+key ctrl+comma
+wait 800
+move 420 541
+click
+expect settings-page comments
+expect setting defaults.comments.mode default all
+wait 2000
+
+move 628 438
+click
+expect setting defaults.comments.mode default proposal
+expect settings-save on
+wait 1500
+key ctrl+s
+expect settings-unsaved 0
+expect setting defaults.comments.mode app proposal
+wait 1500
+
+move 390 285
+click
+expect settings-page comments
+wait 1500
+move 628 328
+click
+wait 1500
+key ctrl+s
+expect settings-unsaved 0
+expect setting defaults.comments.mode app none
+wait 3000

@@ -3,8 +3,8 @@
 use std::path::PathBuf;
 
 use ob_config::{
-    Registry, SettingChange, SettingSource, check_settings, load_root_layers, read_settings,
-    save_settings,
+    CommentMode, Registry, SettingChange, SettingSource, check_settings, comment_mode,
+    load_root_layers, read_settings, save_settings,
 };
 use ob_section::{Reload, Scope, Section, SectionInfo};
 use pretty_assertions::assert_eq;
@@ -126,9 +126,13 @@ fn the_report_names_each_value_and_where_it_comes_from() -> Fallible {
         .settings
         .iter()
         .filter(|entry| {
-            !["defaults.check-queue.", "defaults.hooks.enabled."]
-                .iter()
-                .any(|listed| entry.key.starts_with(listed))
+            ![
+                "defaults.check-queue.",
+                "defaults.hooks.enabled.",
+                "defaults.comments.",
+            ]
+            .iter()
+            .any(|listed| entry.key.starts_with(listed))
         })
         .filter(|entry| entry.source != SettingSource::Default || entry.key.starts_with("stack."))
         .collect();
@@ -380,6 +384,30 @@ fn a_map_with_dotted_names_is_one_entry_and_startup_keys_say_restart() -> Fallib
             ("watch.webhooks.port", "9000".to_owned(), true),
         ]
     );
+
+    Ok(())
+}
+
+#[test]
+fn a_saved_comment_mode_changes_what_agents_may_post() -> Fallible {
+    let root = Root::new("", None)?;
+    let dir = root.0.path();
+    let save = |change: Value| -> Fallible {
+        let batch = changes(json!([change]))?;
+        let batch: Vec<_> = batch.iter().map(SettingChange::borrowed).collect();
+
+        Ok(save_settings(&root.config(), &Registry::default(), &batch)?)
+    };
+    let modes = || (comment_mode(dir, ["app"]), comment_mode(dir, ["lib"]));
+
+    save(json!({"key": "defaults.comments.mode", "value": "none"}))?;
+    assert_eq!(modes(), (CommentMode::None, CommentMode::None));
+
+    save(json!({"key": "comments.mode", "repo": "app", "value": "all"}))?;
+    assert_eq!(modes(), (CommentMode::All, CommentMode::None));
+
+    save(json!({"key": "comments.mode", "repo": "app"}))?;
+    assert_eq!(modes(), (CommentMode::None, CommentMode::None));
 
     Ok(())
 }

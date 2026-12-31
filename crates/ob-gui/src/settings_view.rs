@@ -512,12 +512,13 @@ pub(crate) fn origin(row: &SettingRow, repo: Option<&str>, theme: &Theme, on_act
                 on_act,
             )),
         Origin::Env => line.child(said("Set by the environment".into())),
-        Origin::Default | Origin::App | Origin::Global if row.changed => {
+        Origin::Default | Origin::App | Origin::Global | Origin::Owner if row.changed => {
             line.child(said("Not saved".into()))
         }
         Origin::App if repo.is_some() => line.child(said(global())),
         Origin::App => line.child(said("Set here".into())),
         Origin::Global => line.child(said("Same as global".into())),
+        Origin::Owner => line.child(said("Set for its owner in config.yml".into())),
         Origin::Default => line.child(said("Default".into())),
     }
 }

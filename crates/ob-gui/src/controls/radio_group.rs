@@ -104,6 +104,7 @@ impl RenderOnce for RadioGroup {
         div()
             .flex()
             .flex_col()
+            .min_w_0()
             .gap(px(f32::from(space::S8)))
             .children(options)
     }

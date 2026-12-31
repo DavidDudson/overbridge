@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use crate::app_settings::{Change, locked_line, read_app_settings, read_optional};
+use crate::comments::default_mode;
 use crate::error::ConfigError;
 use crate::layering::overlay;
 use crate::repo::{CHECK_QUEUE_KEYS, HOOK_NAMES, default_config};
@@ -399,31 +400,39 @@ impl Files<'_> {
             .collect()
     }
 
-    /// Each `owners.<name>.hooks` key, so a hook's row can name the owners that differ.
-    fn owner_hooks(&self) -> Vec<SettingEntry> {
-        let hooks: Map<String, Value> = self
+    /// The comment mode, when no file sets it.
+    fn comment_default(&self, set: &[SettingEntry]) -> Option<SettingEntry> {
+        const KEY: &str = "defaults.comments.mode";
+        let listed = set
+            .iter()
+            .any(|entry| entry.key == KEY || entry.key == "comments.mode");
+        let value = default_mode(ob_channel::next_major());
+
+        (!listed).then(|| self.entry(KEY.to_owned(), value.into(), SettingSource::Default, None))
+    }
+
+    /// Each `owners.<name>` hook and comment key, which a repo of that owner takes over every repo's.
+    fn owner_keys(&self) -> Vec<SettingEntry> {
+        let kept: Map<String, Value> = self
             .raw
             .get("owners")
             .and_then(Value::as_object)
             .into_iter()
             .flatten()
             .filter_map(|(name, owner)| {
-                let hooks = owner.get("hooks")?.clone();
+                let kept: Map<String, Value> = ["comments", "hooks"]
+                    .into_iter()
+                    .filter_map(|block| Some((block.to_owned(), owner.get(block)?.clone())))
+                    .collect();
 
-                Some((
-                    name.clone(),
-                    Value::Object(Map::from_iter([("hooks".to_owned(), hooks)])),
-                ))
+                (!kept.is_empty()).then(|| (name.clone(), Value::Object(kept)))
             })
             .collect();
-        if hooks.is_empty() {
+        if kept.is_empty() {
             return Vec::new();
         }
 
-        let owners = Value::Object(Map::from_iter([(
-            "owners".to_owned(),
-            Value::Object(hooks),
-        )]));
+        let owners = Value::Object(Map::from_iter([("owners".to_owned(), Value::Object(kept))]));
 
         self.listed(None, Some(&owners))
     }
@@ -500,7 +509,8 @@ pub fn read_settings(
     settings.extend(files.other_settings());
     settings.extend(files.queue_defaults(&settings));
     settings.extend(files.hook_defaults(&settings));
-    settings.extend(files.owner_hooks());
+    settings.extend(files.comment_default(&settings));
+    settings.extend(files.owner_keys());
     let unset: Vec<_> = files.unset_settings(&settings).collect();
     settings.extend(unset);
 
