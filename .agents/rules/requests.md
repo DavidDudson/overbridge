@@ -11,6 +11,7 @@ paths:
 - Keep `reaches` and `undo` agent-written: never derive them from policy, always label them unverified, and leave them out of the digest.
 - Take a denial note only from the person deciding (`request-deny`'s `note`), keep it on the record as one capped line, leave it out of audit and history, and give it to the agent with the denial (request reply and permission prompt).
 - Treat sudo as `manual`: show it, never run it.
+- A command handed to the user (`request for-you`, `whyYou`) never runs on `request.allow` or a grant, and its stdin is closed. Its output is redacted before every write to the record, including while it runs; only `stop-shown` with the digest stops it.
 - Keep the `request` config block root-only.
 - No digest covers the script a request runs. Read it in `ob-view` (`script.rs`), and keep the warning that it can change next to it (`ob_request::shown::script_warning`). Add an interpreter as a row of `INTERPRETERS` and a wrapper to `WRAPPERS`.
 - Run an approved argv with no shell, a scrubbed env and git hardening via `GIT_CONFIG_*`. Re-judge policy at run time. Bind approval to the digest the user saw.

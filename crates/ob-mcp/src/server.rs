@@ -178,6 +178,13 @@ fn property(table: &Table, path: Param<'_>) -> Json {
             ]),
         )],
         Kind::String => vec![(String::from("type"), Json::from("string"))],
+        Kind::Words => vec![
+            (String::from("type"), Json::from("array")),
+            (
+                String::from("items"),
+                Json::object([("type", Json::from("string"))]),
+            ),
+        ],
     };
 
     pairs.push((String::from("description"), description));
