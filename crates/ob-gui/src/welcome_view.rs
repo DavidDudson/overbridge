@@ -7,12 +7,15 @@ use gpui::{
     ParentElement as _, SharedString, StatefulInteractiveElement as _, Styled as _, Window, div,
     px, rgb,
 };
-use ob_gui_api::control_ids::{WELCOME_BACK, WELCOME_NEXT, WELCOME_PROFILE, WELCOME_SKIP};
+use ob_gui_api::control_ids::{
+    WELCOME_BACK, WELCOME_NEXT, WELCOME_PROFILE, WELCOME_REVIEW, WELCOME_SKIP,
+};
 use ob_gui_api::metrics::{TextStyle, radius, space, text, welcome};
 use ob_gui_api::{Theme, Token};
-use ob_gui_views::{ProfileChoice, ProfileView, WelcomeFlow, WelcomePage};
+use ob_gui_views::{ProfileChoice, ProfileView, ReviewLine, WelcomeFlow, WelcomePage};
 
 use crate::controls::button::{Button, Variant};
+use crate::controls::segmented_control::SegmentedControl;
 use crate::settings_view::space_px;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -21,6 +24,8 @@ pub(crate) enum Act {
     Back,
     Next,
     Pick(ProfileChoice),
+    /// A key's segment on the review page.
+    Set(&'static str, usize),
 }
 
 pub(crate) type OnAct = Rc<dyn Fn(Act, &mut Window, &mut App)>;
@@ -67,12 +72,7 @@ fn table_row(theme: &Theme, first: Div, cells: impl IntoIterator<Item = Div>) ->
 
 fn profile(view: Option<&ProfileView>, theme: &Theme, on_act: &OnAct) -> Div {
     let Some(view) = view else {
-        return words(
-            text::READING,
-            theme,
-            Token::InkMuted,
-            "Reading your settings…",
-        );
+        return reading(theme);
     };
     let choices = view.choices.iter().map(|&choice| {
         let on_act = Rc::clone(on_act);
@@ -136,6 +136,83 @@ fn profile(view: Option<&ProfileView>, theme: &Theme, on_act: &OnAct) -> Div {
         .children(lines)
 }
 
+/// What the pages after the features read from the settings; none until they are read.
+#[derive(Debug, Default)]
+pub(crate) struct Read {
+    pub(crate) profile: Option<ProfileView>,
+    pub(crate) review: Option<Vec<ReviewLine>>,
+}
+
+fn reading(theme: &Theme) -> Div {
+    words(
+        text::READING,
+        theme,
+        Token::InkMuted,
+        "Reading your settings…",
+    )
+}
+
+fn review_row(line: &ReviewLine, theme: &Theme, on_act: &OnAct) -> Div {
+    let about = div()
+        .flex()
+        .flex_col()
+        .child(words(text::READING, theme, Token::InkBright, line.label))
+        .children(
+            (!line.detail.is_empty())
+                .then(|| words(text::CAPTION, theme, Token::InkMuted, line.detail)),
+        )
+        .children(
+            line.locked
+                .as_deref()
+                .map(|locked| words(text::CAPTION, theme, Token::InkMuted, locked)),
+        );
+    let segments = SegmentedControl::new(
+        SharedString::from(format!("welcome-{}", line.key)),
+        line.segments.iter().copied(),
+        line.selected,
+        theme,
+    );
+    let control = if line.locked.is_some() {
+        segments
+    } else {
+        let (key, on_act) = (line.key, Rc::clone(on_act));
+        segments.on_press(
+            &vec![WELCOME_REVIEW; line.segments.len()],
+            move |index, window: &mut Window, cx: &mut App| {
+                on_act(Act::Set(key, index), window, cx);
+            },
+        )
+    };
+
+    div()
+        .flex()
+        .items_center()
+        .justify_between()
+        .gap(space_px(space::S16))
+        .py(space_px(space::S4))
+        .border_b_1()
+        .border_color(rgb(theme.color(Token::Line).hex()))
+        .child(about.flex_1().min_w_0())
+        .child(div().flex_none().child(control))
+}
+
+fn review(lines: Option<&[ReviewLine]>, theme: &Theme, on_act: &OnAct) -> Div {
+    let Some(lines) = lines else {
+        return reading(theme);
+    };
+
+    div()
+        .flex()
+        .flex_col()
+        .children(lines.iter().map(|line| review_row(line, theme, on_act)))
+        .child(words(
+            text::CAPTION,
+            theme,
+            Token::InkMuted,
+            "A repo's overbridge.yml can override plan approval. Per-repo values live in Settings.",
+        ))
+}
+
 fn footer(flow: WelcomeFlow, theme: &Theme, on_act: &OnAct) -> Div {
     let button = |id: &'static str, label: &'static str, variant, control, act| {
         let on_act = Rc::clone(on_act);
@@ -189,12 +266,7 @@ fn footer(flow: WelcomeFlow, theme: &Theme, on_act: &OnAct) -> Div {
         )
 }
 
-pub(crate) fn screen(
-    flow: WelcomeFlow,
-    profile_shown: Option<&ProfileView>,
-    theme: &Theme,
-    on_act: &OnAct,
-) -> AnyElement {
+pub(crate) fn screen(flow: WelcomeFlow, read: &Read, theme: &Theme, on_act: &OnAct) -> AnyElement {
     let (at, of) = flow.position();
     let head = div()
         .flex()
@@ -240,7 +312,8 @@ pub(crate) fn screen(
                         .overflow_y_scroll()
                         .children(flow.page().map(|page| match page {
                             WelcomePage::Features => features(page, theme),
-                            WelcomePage::Profile => profile(profile_shown, theme, on_act),
+                            WelcomePage::Profile => profile(read.profile.as_ref(), theme, on_act),
+                            WelcomePage::Review => review(read.review.as_deref(), theme, on_act),
                         })),
                 )
                 .child(footer(flow, theme, on_act)),

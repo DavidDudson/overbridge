@@ -323,6 +323,7 @@ controls! {
     WELCOME_BACK => "welcome.back",
     WELCOME_NEXT => "welcome.next",
     WELCOME_PROFILE => "welcome.profile",
+    WELCOME_REVIEW => "welcome.review",
     CHANGELOG_SIDE_NEW => "changelog.side.new",
     CHANGELOG_SIDE_RELEASES => "changelog.side.releases",
     RUNNING_FILTER => "running.filter",

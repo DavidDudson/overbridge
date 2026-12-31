@@ -79,7 +79,7 @@ const ON_OFF: (Write, Write) = (Write::Bool(true), Write::Bool(false));
 
 const COMMENT_MODE: &str = "defaults.comments.mode";
 
-const LOCAL_REVIEW: &str = "defaults.agent.local-review";
+pub(crate) const LOCAL_REVIEW: &str = "defaults.agent.local-review";
 
 const LINES: [Line; 7] = [
     Line {
@@ -165,7 +165,7 @@ const LINES: [Line; 7] = [
 ];
 
 /// The entry for `key` in either spelling, the one `config.yml` or the environment sets first.
-fn entry<'a>(settings: &'a ConfigSettings, key: &str) -> Option<&'a ConfigSetting> {
+pub(crate) fn entry<'a>(settings: &'a ConfigSettings, key: &str) -> Option<&'a ConfigSetting> {
     let plain = key.strip_prefix("defaults.").unwrap_or(key);
     let named = || {
         settings
@@ -190,8 +190,17 @@ fn entry<'a>(settings: &'a ConfigSettings, key: &str) -> Option<&'a ConfigSettin
         .or_else(|| named().next())
 }
 
-fn locked(setting: &ConfigSetting) -> bool {
+pub(crate) fn locked(setting: &ConfigSetting) -> bool {
     setting.line.is_some() || setting.source == ConfigSource::Env
+}
+
+/// Who keeps a locked value.
+pub(crate) const fn locked_by(setting: &ConfigSetting) -> &'static str {
+    if setting.line.is_some() {
+        "config.yml"
+    } else {
+        "the environment"
+    }
 }
 
 /// The keys a save may write.
@@ -269,11 +278,12 @@ fn locked_of(settings: &ConfigSettings, line: &Line) -> Option<String> {
         .iter()
         .filter_map(|key| Some((key, entry(settings, key.path).filter(|held| locked(held))?)))
         .collect();
-    let by = if held.iter().any(|(_, held)| held.line.is_some()) {
-        "config.yml"
-    } else {
-        "the environment"
-    };
+    // config.yml is named when any of them is its
+    let by = held
+        .iter()
+        .find(|(_, held)| held.line.is_some())
+        .or_else(|| held.first())
+        .map_or("", |(_, held)| locked_by(held));
     let values: Vec<String> = held
         .iter()
         .map(|(key, held)| {
