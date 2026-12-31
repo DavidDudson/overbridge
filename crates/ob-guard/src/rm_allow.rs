@@ -447,6 +447,19 @@ mod tests {
     }
 
     #[test]
+    fn a_damaged_state_refuses_with_the_reason() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("state.json"), r#"{"workspaces":[]}"#).unwrap();
+
+        assert_eq!(
+            verdict(dir.path(), dir.path(), "ws1"),
+            Err(Refusal::State(
+                "state.json: workspaces is an array, not a mapping".to_owned()
+            ))
+        );
+    }
+
+    #[test]
     fn the_allow_output_carries_advice_beside_the_decision() {
         assert_eq!(
             allow_output("ws1", Some("tip")),

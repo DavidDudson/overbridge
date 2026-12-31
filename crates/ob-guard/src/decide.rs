@@ -237,3 +237,28 @@ pub fn decide(input: &hook::Input, vars: &dyn Vars, now_ms: u64) -> Decision {
         allow_rm: None,
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::{Verdict, noted};
+    use ob_proto::state_view::{self, Workspaces};
+    use pretty_assertions::assert_eq;
+    use rstest::rstest;
+
+    const WHY: &str = "state.json: expected a mapping, got an array";
+
+    #[rstest]
+    #[case::allow(Verdict::Allow, Verdict::Advice(WHY.to_owned()))]
+    #[case::advice(Verdict::Advice("tip".to_owned()), Verdict::Advice(format!("tip\n{WHY}")))]
+    #[case::block(Verdict::Block("no".to_owned()), Verdict::Block(format!("no\n{WHY}")))]
+    fn a_damaged_state_is_named_beside_the_verdict(
+        #[case] verdict: Verdict,
+        #[case] want: Verdict,
+    ) {
+        let fault = state_view::parse("[]")
+            .ok()
+            .and_then(|state| Workspaces::of(&state).err());
+
+        assert_eq!(noted(verdict, fault.as_ref()), want);
+    }
+}
