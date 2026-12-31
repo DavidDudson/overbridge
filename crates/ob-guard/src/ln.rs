@@ -80,7 +80,7 @@ fn links(piece: &str, scope: &Scope<'_>, dir: &Path) -> Option<Links> {
     }
 
     let [call] = <[_; 1]>::try_from(command_invocations(piece)).ok()?;
-    let first = piece.split_whitespace().next()?;
+    let first = program(piece.split_whitespace().next()?);
 
     let (cwd, argv) = match first {
         "ln" if call.program == "ln" => (dir.to_path_buf(), call.args.as_slice()),
@@ -90,6 +90,13 @@ fn links(piece: &str, scope: &Scope<'_>, dir: &Path) -> Option<Links> {
     };
 
     place(&parse(argv)?, scope, &cwd)
+}
+
+/// The program a word names, unquoted and without its folder.
+fn program(word: &str) -> &str {
+    let bare = word.trim_matches(['"', '\'']);
+
+    bare.rsplit_once('/').map_or(bare, |(_, name)| name)
 }
 
 /// The folder and argv of an `ln` run through `shell` or `request`.
@@ -104,12 +111,12 @@ fn wrapped<'a>(
         // a wrapper such as `env -C` may change folders before `ln`
         let mut after = piece.split_whitespace().skip_while(|word| *word != "--");
 
-        (after.nth(1) == Some("ln")).then_some(call.args.as_slice())?
+        (after.nth(1).map(program) == Some("ln")).then_some(call.args.as_slice())?
     } else {
         let split = call.args.iter().position(|arg| arg == "--")?;
-        let (program, argv) = call.args.get(split.checked_add(1)?..)?.split_first()?;
+        let (inner, argv) = call.args.get(split.checked_add(1)?..)?.split_first()?;
 
-        (program == "ln").then_some(argv)?
+        (program(inner) == "ln").then_some(argv)?
     };
     let own: Vec<&str> = piece
         .split_whitespace()
@@ -126,6 +133,7 @@ fn wrapped<'a>(
                 own.get(at.checked_add(1)?).copied()
             } else {
                 rest.strip_prefix('=')
+                    .map(|attached| attached.trim_matches(['"', '\'']))
             }
         })
     };
@@ -164,26 +172,48 @@ fn parse(words_of_ln: &[String]) -> Option<Args<'_>> {
     (args.has('s') && !args.has('r')).then_some(args)
 }
 
-/// `None` for a name it does not know in full: GNU `ln` also takes abbreviations.
+/// The long options of GNU `ln`, which also takes any unambiguous start of one.
+const LONG: [&str; 14] = [
+    "backup",
+    "directory",
+    "force",
+    "help",
+    "interactive",
+    "logical",
+    "no-dereference",
+    "no-target-directory",
+    "physical",
+    "relative",
+    "suffix",
+    "symbolic",
+    "target-directory",
+    "verbose",
+];
+
+/// `None` for a name `ln` would refuse.
 fn long<'a>(
     args: &mut Args<'a>,
     option: &'a str,
     words: &mut impl Iterator<Item = &'a str>,
 ) -> Option<()> {
-    match option
+    let (start, value) = option
         .split_once('=')
-        .map_or((option, None), |(name, value)| (name, Some(value)))
-    {
-        ("target-directory", value) => args.into = value.or_else(|| words.next()),
-        ("suffix", None) => {
+        .map_or((option, None), |(start, value)| (start, Some(value)));
+    let mut matching = LONG.iter().filter(|name| name.starts_with(start));
+    let (Some(name), None) = (matching.next(), matching.next()) else {
+        return None;
+    };
+
+    match *name {
+        "target-directory" => args.into = value.or_else(|| words.next()),
+        "suffix" if value.is_none() => {
             words.next();
         }
-        ("symbolic", _) => args.flags.push('s'),
-        ("relative", _) => args.flags.push('r'),
-        ("no-target-directory", _) => args.flags.push('T'),
-        ("no-dereference", _) => args.flags.push('n'),
-        ("backup" | "force" | "interactive" | "logical" | "physical" | "verbose", _) => {}
-        _ => return None,
+        "symbolic" => args.flags.push('s'),
+        "relative" => args.flags.push('r'),
+        "no-target-directory" => args.flags.push('T'),
+        "no-dereference" => args.flags.push('n'),
+        _ => {}
     }
     Some(())
 }

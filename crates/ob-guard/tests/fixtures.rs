@@ -354,6 +354,11 @@ fn a_repo_set_to_none_takes_no_comment(
     false
 )]
 #[case::replaces_a_home_link("ln -sfn ../../ws2 ~/ws1/app/up", true)]
+#[case::abbreviated_symbolic("ln --symb ../../../ws2/x config/y", true)]
+#[case::attached_suffix("ln -s --suffix=.bak ../../../ws2/x config/y", true)]
+#[case::ln_by_path("/bin/ln -s ../../../ws2/x config/y", true)]
+#[case::quoted_ln_in_shell("overbridge shell app -- 'ln' -s ../../../ws2/x config/y", true)]
+#[case::quoted_dir_value("overbridge shell app --dir='..' -- ln -s ../../ws2/x app/y", true)]
 #[case::shell_dir(
     "overbridge shell app --dir config/links -- ln -s ../../docs/x x",
     false
