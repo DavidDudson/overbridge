@@ -330,6 +330,30 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_finding_stored_by_another_workspace_is_decided_there() {
+        let root = tempfile::tempdir().expect("root");
+        let store = Store::new(root.path());
+        let finding = json!({"kind": "finding", "id": "theirs", "at": 1, "ws": "gone",
+            "repo": "app", "branch": "feat", "file": "a.rs", "line": 3});
+
+        store
+            .append("gone", &[finding])
+            .map_err(|failure| failure.0)
+            .expect("stored");
+
+        let item = json!({"id": "theirs", "outcome": "actioned", "note": "long enough note"});
+
+        dispose(&[item], "here", 2, &store)
+            .map_err(|failure| failure.0)
+            .expect("disposed");
+
+        assert_eq!(
+            crate::undecided::undecided(root.path(), "gone", &["app"], "feat", None),
+            []
+        );
+    }
+
+    #[test]
     fn a_fix_sha_goes_only_with_an_actioned_finding() {
         let table = [
             ("actioned", "4BE07AA", Some(Some("4be07aa".to_owned()))),
