@@ -10,7 +10,7 @@ use ob_gui_api::metrics::space;
 use ob_terminal_gpui::{PaneKind, session_id};
 
 use super::{
-    Overlay, PAD, Shell, artifacts_host, browser_host, changes_host, docked_host, feedback_host,
+    Overlay, PAD, Shell, artifacts_host, browser_host, changes_host, content_host, feedback_host,
     findings_glue, inbox_host, view_mode_host,
 };
 use crate::controls::button::Button;
@@ -47,18 +47,31 @@ pub(super) fn editor_covers(shell: &Shell, ws: &str, side: Side) -> bool {
 /// The sides of a wide split that are on screen: a side panel or a hidden column leaves one.
 pub(super) fn drawn_sides(shell: &Shell, ws: &str) -> Vec<Side> {
     match split_sides(shell) {
-        None => Vec::new(),
+        None => single_side(shell, ws).into_iter().collect(),
         Some(_) if view_mode_host::on(shell, ws).is_some() => view_mode_host::on(shell, ws)
             .map(|(side, _)| side)
             .into_iter()
             .collect(),
-        Some(sides) if shell.overlay.is_panel() || docked_host::shown(shell).is_some() => {
+        Some(sides) if shell.overlay.is_panel() => {
             vec![sides.beside_panel()]
         }
         Some(_) if shell.right_only(ws) => vec![Side::Right],
         Some(_) if shell.placement(ws) == Placement::Column => vec![Side::Left, Side::Right],
         Some(_) => vec![Side::Left],
     }
+}
+
+/// The side a one-pane window draws in its terminal's place. A drawer, the full diff and a diff the
+/// agent opened draw over it.
+pub(super) fn single_side(shell: &Shell, ws: &str) -> Option<Side> {
+    let covered = shell.overlay != Overlay::None
+        || shell.over.peek.state.open(ws).is_some()
+        || shell.placement(ws) == Placement::Full;
+    shell
+        .diff_column
+        .single
+        .filter(|_| shell.diff_column.width() == Width::Narrow && !covered)
+        .and_then(|content| shell.diff_column.sides.side_of(content))
 }
 
 /// The side of the split that draws `content` itself, not under a followed diff or an editor.
@@ -161,6 +174,7 @@ fn side_session(shell: &Shell, ws: &str, side: Side) -> Option<String> {
         | Content::Inbox
         | Content::Tasks
         | Content::KeyChanges
+        | Content::Ci
         | Content::Feedback => None,
     }
 }
@@ -176,7 +190,7 @@ pub(super) fn sessions_shown(shell: &Shell, ws: &str) -> Vec<String> {
         return Vec::new();
     }
     if split_sides(shell).is_none() {
-        if turns_drawn(shell) || docked_host::shown(shell).is_some() {
+        if turns_drawn(shell) || single_side(shell, ws).is_some() {
             return Vec::new();
         }
         let editor = shell
@@ -198,7 +212,7 @@ pub(super) fn terminals_shown(shell: &Shell, ws: &str) -> Vec<PaneKind> {
         return Vec::new();
     }
     if split_sides(shell).is_none() {
-        let covered = turns_drawn(shell) || docked_host::shown(shell).is_some();
+        let covered = turns_drawn(shell) || single_side(shell, ws).is_some();
         return (!editor_runs(shell, ws) && !covered)
             .then(|| shell.kind_of(ws))
             .into_iter()
@@ -219,6 +233,7 @@ pub(super) fn terminals_shown(shell: &Shell, ws: &str) -> Vec<PaneKind> {
             | Content::Inbox
             | Content::Tasks
             | Content::KeyChanges
+            | Content::Ci
             | Content::Feedback => None,
         })
         .collect()
@@ -458,7 +473,8 @@ pub(super) fn side_pane(
         (None, Content::Artifacts) => artifacts_host::area(shell, ws, cx),
         (None, Content::Findings) => findings_glue::area(shell, cx),
         (None, Content::Inbox) => inbox_host::area(shell, ws, cx),
-        (None, Content::Tasks) => docked_host::tasks(shell, ws, cx),
+        (None, Content::Tasks) => content_host::tasks(shell, ws, cx),
+        (None, Content::Ci) => content_host::ci(shell, cx),
         (None, Content::Feedback) => feedback_host::area(shell, ws, cx),
         (None, Content::KeyChanges) => changes_host::area(shell, ws, cx),
         (None, Content::Diff) => div().into_any_element(),

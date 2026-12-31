@@ -31,7 +31,7 @@ use ob_gui_api::{Key, KeyOutcome, Modifiers as ShellModifiers, Pane as _, Size, 
 use ob_proto::gui::CheckoutBrowser;
 
 use super::popout_host::{self, Panel};
-use super::{PAD, Shell, docked_host, header_host, key_of, split_view, view_mode_host};
+use super::{PAD, Shell, header_host, key_of, split_view, view_mode_host};
 use crate::apps_menu::Toggle;
 use crate::browser_panel::{self, AutoOpen, Layout, PageSize, StepState};
 use crate::controls::button::Button;
@@ -287,7 +287,6 @@ fn put_away(shell: &Shell, ws: &str) -> bool {
     view_mode_host::on(shell, ws).is_none()
         && shell.placement(ws) != Placement::Full
         && !shell.overlay.is_panel()
-        && docked_host::shown(shell).is_none()
         && !split_view::drawn_sides(shell, ws).contains(&side)
 }
 

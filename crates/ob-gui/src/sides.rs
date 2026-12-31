@@ -1,7 +1,7 @@
 //! What each side of the main split shows. One choice for every workspace.
 
 use ob_gui_api::control_ids::{
-    ControlId, SPLIT_ARTIFACTS, SPLIT_BROWSER, SPLIT_CLAUDE, SPLIT_DIFF, SPLIT_EDITOR,
+    ControlId, SPLIT_ARTIFACTS, SPLIT_BROWSER, SPLIT_CI, SPLIT_CLAUDE, SPLIT_DIFF, SPLIT_EDITOR,
     SPLIT_FEEDBACK, SPLIT_FINDINGS, SPLIT_INBOX, SPLIT_KEY_CHANGES, SPLIT_SHELL, SPLIT_TASKS,
     SPLIT_TURNS,
 };
@@ -24,6 +24,7 @@ pub(crate) enum Content {
     Tasks,
     Feedback,
     KeyChanges,
+    Ci,
 }
 
 impl Content {
@@ -41,10 +42,11 @@ impl Content {
             Self::Tasks => SPLIT_TASKS,
             Self::Feedback => SPLIT_FEEDBACK,
             Self::KeyChanges => SPLIT_KEY_CHANGES,
+            Self::Ci => SPLIT_CI,
         }
     }
 
-    pub(crate) const ALL: [Self; 12] = [
+    pub(crate) const ALL: [Self; 13] = [
         Self::Claude,
         Self::Diff,
         Self::Browser,
@@ -57,6 +59,7 @@ impl Content {
         Self::Tasks,
         Self::Feedback,
         Self::KeyChanges,
+        Self::Ci,
     ];
 
     /// What shows for the content where there is no room to name it, one of its own each.
@@ -74,6 +77,7 @@ impl Content {
             Self::Tasks => Lucide::ListChecks,
             Self::Feedback => Lucide::MessageSquare,
             Self::KeyChanges => Lucide::Target,
+            Self::Ci => Lucide::Workflow,
         }
     }
 
@@ -91,6 +95,7 @@ impl Content {
             Self::Tasks => "Tasks",
             Self::Feedback => "Feedback",
             Self::KeyChanges => "Key changes",
+            Self::Ci => "CI",
         }
     }
 }

@@ -100,6 +100,7 @@ lucide! {
     Undo2 => "undo-2",
     Trash2 => "trash-2",
     Users => "users",
+    Workflow => "workflow",
     Close => "x",
 }
 

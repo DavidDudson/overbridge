@@ -1207,7 +1207,7 @@ fn alt_k_puts_the_tasks_beside_the_agent_and_gives_the_side_back(cx: &mut TestAp
 }
 
 #[gpui::test]
-fn alt_u_docks_the_inbox_over_the_tasks_and_gives_them_back(cx: &mut TestAppContext) {
+fn alt_u_puts_the_inbox_over_the_tasks_and_gives_them_back(cx: &mut TestAppContext) {
     let (shell, cx) = bare_shell(cx);
     shell.update(cx, |shell, cx| {
         let one = listed(&[("work", "idle")]);
@@ -1228,6 +1228,50 @@ fn alt_u_docks_the_inbox_over_the_tasks_and_gives_them_back(cx: &mut TestAppCont
         drawn,
         [[true, false], [false, true], [true, false], [false, true]]
     );
+}
+
+#[gpui::test]
+fn tasks_inbox_feedback_and_ci_are_drawn_on_either_side_and_in_one_pane(cx: &mut TestAppContext) {
+    let (shell, cx) = bare_shell(cx);
+    shell.update(cx, |shell, cx| {
+        let one = listed(&[("work", "idle")]);
+        shell.controller.apply_sidebar(&one).expect("reads");
+        shell.controller.open_workspace("work");
+        cx.notify();
+    });
+    let panels = [
+        (Content::Tasks, "tasks-panel"),
+        (Content::Inbox, "inbox-panel"),
+        (Content::Feedback, "feedback-panel"),
+        (Content::Ci, "ci-panel"),
+    ];
+
+    cx.simulate_resize(gpui::size(px(1600.0), px(1000.0)));
+    cx.run_until_parked();
+    for side in [Side::Left, Side::Right] {
+        for (content, panel) in panels {
+            shell.update(cx, |shell, cx| {
+                shell.diff_column.sides = Sides::default().picked(side, content);
+                cx.notify();
+            });
+            cx.run_until_parked();
+
+            assert!(cx.debug_bounds(panel).is_some(), "{content:?} on {side:?}");
+        }
+    }
+
+    shell.update(cx, |shell, _| shell.diff_column.sides = Sides::default());
+    cx.simulate_resize(gpui::size(px(700.0), px(900.0)));
+    cx.run_until_parked();
+    for (content, panel) in panels {
+        let drawn = [(), ()].map(|()| {
+            shell.update(cx, |shell, cx| content_host::toggle(shell, content, cx));
+            cx.run_until_parked();
+            cx.debug_bounds(panel).is_some()
+        });
+
+        assert_eq!(drawn, [true, false], "{content:?} in one pane");
+    }
 }
 
 #[gpui::test]
@@ -3801,7 +3845,7 @@ fn showing_the_ci_panel_closes_the_gallery(cx: &mut TestAppContext) {
 
     let cover = shell.update(cx, |shell, cx| {
         shell.cover = Cover::Gallery;
-        docked_host::show(shell, Docked::Ci, cx);
+        content_host::show(shell, Content::Ci, cx);
         shell.cover
     });
 

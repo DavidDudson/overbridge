@@ -94,6 +94,7 @@ controls! {
     SPLIT_FEEDBACK => "split.feedback",
     SPLIT_TASKS => "split.tasks",
     SPLIT_KEY_CHANGES => "split.key-changes",
+    SPLIT_CI => "split.ci",
     KEY_CHANGES_ROW => "key-changes.row",
     SPLIT_SHOW_BOTH => "split.show-both",
     SPLIT_SHOW_LEFT => "split.show-left",
