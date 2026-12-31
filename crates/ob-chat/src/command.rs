@@ -26,10 +26,23 @@ pub enum Verdict {
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize, JsonSchema)]
 #[serde(tag = "type", rename_all = "kebab-case", deny_unknown_fields)]
 pub enum ChatCommand {
+    /// Sent now, or queued until the turn ends.
     Send {
         text: String,
     },
+    /// Interrupts the turn so the oldest queued message goes next.
+    SendNow,
+    /// Drops the oldest queued message.
+    Unqueue,
+    /// Stops the turn; what is queued stays until the next send.
     Interrupt,
+    /// Takes hold once no turn runs; a field left out keeps its value, `default` resets it.
+    SetModel {
+        #[serde(default)]
+        model: Option<String>,
+        #[serde(default)]
+        effort: Option<String>,
+    },
     SetPermissionMode {
         mode: PermissionMode,
     },

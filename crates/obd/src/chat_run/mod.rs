@@ -62,6 +62,8 @@ pub struct Events {
     pub running: bool,
     /// The cursor to read from next.
     pub next: usize,
+    /// The messages that wait for the turn to end.
+    pub queued: Vec<String>,
     pub events: Vec<ChatEvent>,
 }
 
@@ -69,13 +71,13 @@ pub struct Events {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Held {
     Turn,
+    /// A stop left messages queued, which leaving would drop.
+    Queued,
     Prompt,
 }
 
 #[derive(Default)]
 struct Log {
-    /// A message was sent or heard and its turn has not ended.
-    turning: bool,
     stream: LiveStream,
     events: Vec<ChatEvent>,
     /// The cursor of the first held event.
@@ -92,22 +94,6 @@ impl Log {
     fn push(&mut self, events: Vec<ChatEvent>) {
         for closed in events.iter().filter_map(closed) {
             self.kept.retain(|kept| request(kept) != Some(closed));
-        }
-        for event in &events {
-            match event {
-                ChatEvent::User { .. }
-                | ChatEvent::Assistant { .. }
-                | ChatEvent::Thinking { .. }
-                | ChatEvent::ToolStart { .. } => self.turning = true,
-                ChatEvent::TurnEnd { .. } => self.turning = false,
-                ChatEvent::ToolEnd { .. }
-                | ChatEvent::Detail { .. }
-                | ChatEvent::Session { .. }
-                | ChatEvent::PermissionRequest { .. }
-                | ChatEvent::Question { .. }
-                | ChatEvent::RequestClosed { .. }
-                | ChatEvent::Error { .. } => {}
-            }
         }
         self.events.extend(events);
         let over = self.events.len().saturating_sub(HELD);
@@ -482,7 +468,6 @@ impl ChatHandle {
             let from = invocation.clone();
             // a resumed agent does not say again what was said before
             log.push(tokio::task::spawn_blocking(move || history(&from)).await?);
-            log.turning = false;
         }
         let session = Arc::new(Session {
             cwd: invocation.cwd.clone(),
@@ -512,14 +497,19 @@ impl ChatHandle {
             mpsc::error::TrySendError::Full(()) => CommandError::Stuck,
             mpsc::error::TrySendError::Closed(()) => CommandError::NoSession,
         })?;
-        let sends = matches!(command, ChatCommand::Send { .. });
         let mut log = lock(&session.log);
         let (line, events) = log.stream.command(command)?;
-        room.send(line);
-        log.turning |= sends;
+        if !line.is_empty() {
+            room.send(line);
+        }
         log.push(events.clone());
         drop(log);
-        self.told(ws).said(&session, &events, Rest::Busy);
+        // the queue may have changed with nothing said
+        if events.is_empty() {
+            (self.publish)(&key(ws));
+        } else {
+            self.told(ws).said(&session, &events, Rest::Busy);
+        }
 
         Ok(())
     }
@@ -533,6 +523,7 @@ impl ChatHandle {
         Some(Events {
             running: session.running(),
             next: log.next(),
+            queued: log.stream.queued().map(str::to_owned).collect(),
             events: log.since(from),
         })
     }
@@ -546,7 +537,11 @@ impl ChatHandle {
             return Some(Held::Prompt);
         }
 
-        log.turning.then_some(Held::Turn)
+        if log.stream.turning() {
+            return Some(Held::Turn);
+        }
+
+        log.stream.queued().next().map(|_| Held::Queued)
     }
 
     /// Ends `ws`'s agent, a starting one too; `false` when none ran.
