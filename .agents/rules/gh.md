@@ -27,6 +27,7 @@ paths:
 - Call `POST /gh/invalidate` after any `gh` write or push (`crates/ob-hook/src/gh.rs`, `crates/ob-work/src/pr_act.rs`). Tell a write with `ob_guard::gh_write`; never add a second matcher.
 
 - `overbridge gh pr create|edit|ready|merge` (`ob-life` `gh_pr`) passes its words to the real `gh pr`. A new verb joins it, `ob_guard::gh_write::own_gh` and a `gh_pr_<verb>` tool together, so the guard reads all three the same.
+- Every `gh pr create|ready|merge` and `prs act` path asks `ob_work::ship_block` from the next major, reads GitHub and origin live and refuses what it cannot read. Never gate a push on it.
 - A command that replaces a `gh` form gets its row in `FORMS` (`ob-guard` `gh_direct`), which refuses agents' direct GitHub access from the next major. Text for agents names the overbridge command.
 - Route a new GitHub read through `GhClient`, never a `gh` spawn. inside `GhClient`, `connect` is the only `gh` spawn (`gh auth token`).
 - The one exception to the two rules above: `overbridge gh api` runs the real `gh api`, and `passthrough::api_read` alone decides what is proven to read (cached, `--read-only`, invalidation). Keep it no looser than `ob_guard::gh_write`. A cached read runs with the server's environment, so never let one read it (jq `env`) or leave GitHub (a full URL).
