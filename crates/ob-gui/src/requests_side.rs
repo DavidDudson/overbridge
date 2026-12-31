@@ -11,7 +11,7 @@ use ob_gui_api::control_ids::{HEADER_PROPOSALS, HEADER_REQUESTS};
 use ob_gui_api::{Key, KeyOutcome, Modifiers};
 use ob_gui_views::RequestScope;
 
-use super::{Cover, Overlay, Shell, content_host, header_host, request_presses};
+use super::{Cover, Dialog, Overlay, Shell, content_host, header_host, request_presses};
 use crate::controls::button::Button;
 use crate::requests_view;
 use crate::sides::Content;
@@ -164,6 +164,9 @@ pub(super) fn wants_escape(shell: &Shell) -> bool {
 pub(super) fn whole(shell: &Shell) -> bool {
     shell.asks.drawn.get()
         && shell.cover == Cover::None
+        && shell.dialog == Dialog::Closed
+        && !shell.needed.open
+        && !shell.milestones.open
         && shell.popover.open().is_none()
         && !header_host::menu_shown(shell)
         && requests_view::card_in_view(&shell.asks.scroll)

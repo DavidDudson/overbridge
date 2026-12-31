@@ -3525,6 +3525,45 @@ fn alt_r_opens_the_requests_on_a_side_and_approves_only_a_card_in_view(cx: &mut 
     assert_eq!([repeated, covered], [true, false]);
 }
 
+type Floating = (&'static str, fn(&mut Shell, bool));
+
+#[gpui::test]
+fn a_panel_floating_over_the_requests_blocks_an_approval(cx: &mut TestAppContext) {
+    let floating: [Floating; 2] = [
+        ("the needs-you panel", |shell, on| {
+            shell.needed.open = on;
+        }),
+        ("the milestones panel", |shell, on| {
+            shell.milestones.open = on;
+        }),
+    ];
+    let (shell, cx) = requests_shell(cx);
+    let rows = include_str!("../../../proto/fixtures/gui/gui-requests.full.json").to_owned();
+    shell.update(cx, |shell, _| {
+        shell.requests = RequestsHost::new(std::env::temp_dir(), None, false);
+    });
+    cx.simulate_resize(gpui::size(px(1600.0), px(1000.0)));
+    cx.simulate_keystrokes("alt-r");
+    shell.update(cx, |shell, _| shell.requests.apply(Ok(rows)));
+    cx.run_until_parked();
+    cx.simulate_keystrokes("j");
+    cx.run_until_parked();
+
+    for (name, float) in floating {
+        shell.update(cx, |shell, cx| {
+            float(shell, true);
+            shell.press_request("a", cx);
+        });
+        assert!(
+            !shell.read_with(cx, |shell, _| shell.requests.wants_escape()),
+            "{name}"
+        );
+        shell.update(cx, |shell, _| float(shell, false));
+    }
+    shell.update(cx, |shell, cx| shell.press_request("a", cx));
+    assert!(shell.read_with(cx, |shell, _| shell.requests.wants_escape()));
+}
+
 #[gpui::test]
 fn a_header_menu_over_the_requests_blocks_an_approval(cx: &mut TestAppContext) {
     let (shell, cx) = requests_shell(cx);
@@ -3536,6 +3575,8 @@ fn a_header_menu_over_the_requests_blocks_an_approval(cx: &mut TestAppContext) {
     cx.simulate_keystrokes("alt-r");
     shell.update(cx, |shell, _| shell.requests.apply(Ok(rows)));
     cx.run_until_parked();
+    cx.simulate_keystrokes("j");
+    cx.run_until_parked();
     shell.update(cx, |shell, cx| {
         shell.top.as_mut().expect("a header").details_open = true;
         shell.press_request("a", cx);
@@ -3543,6 +3584,12 @@ fn a_header_menu_over_the_requests_blocks_an_approval(cx: &mut TestAppContext) {
     let under_menu = shell.read_with(cx, |shell, _| shell.requests.wants_escape());
 
     assert!(!under_menu);
+    shell.update(cx, |shell, cx| {
+        shell.top.as_mut().expect("a header").details_open = false;
+        shell.press_request("a", cx);
+    });
+    assert!(shell.read_with(cx, |shell, _| shell.requests.wants_escape()));
+    cx.simulate_keystrokes("escape");
 
     assert_proposal_clicks(&shell, cx);
 }
