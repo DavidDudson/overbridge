@@ -6,7 +6,6 @@
 
 use std::collections::BTreeMap;
 
-use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::agent::TurnSummary;
@@ -128,7 +127,8 @@ wire_enum! {
 }
 
 /// A GitHub issue or PR that is the same ticket as a row.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct WorkLink {
     pub kind: WorkLinkKind,
     pub id: String,
@@ -136,7 +136,8 @@ pub struct WorkLink {
 }
 
 /// A "blocked by" link read from a description and confirmed by nobody.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct WorkGuess {
     /// The key of the row guessed to block.
     pub id: String,
@@ -183,7 +184,8 @@ pub fn compat(server: u32) -> Compat {
 }
 
 /// The data of the first SSE event (`event: hello`) on a connection.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Hello {
     pub schema_version: u32,
@@ -194,7 +196,8 @@ pub struct Hello {
 /// Keys are `sidebar`, `worklist`,
 /// `prlist:prs`, `prlist:reviews`, `perf`, `requests`, `review`, `held:<ws>`, `top:<ws>`, `turns:<ws>` and `agent:<ws>`.
 /// `seq` is the change's sequence number, also the frame's SSE `id`; absent from a daemon that predates it.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct Changed {
     pub key: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -209,11 +212,11 @@ pub struct Changed {
     Eq,
     Serialize,
     Deserialize,
-    JsonSchema,
     rkyv::Archive,
     rkyv::Serialize,
     rkyv::Deserialize,
 )]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[rkyv(derive(Debug))]
 #[serde(rename_all = "camelCase")]
 pub struct DiffNotes {
@@ -245,11 +248,11 @@ const fn default_relaxed_context() -> u32 {
     Eq,
     Serialize,
     Deserialize,
-    JsonSchema,
     rkyv::Archive,
     rkyv::Serialize,
     rkyv::Deserialize,
 )]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[rkyv(derive(Debug))]
 #[serde(rename_all = "camelCase")]
 pub struct FileNote {
@@ -284,11 +287,11 @@ pub struct FileNote {
     Eq,
     Serialize,
     Deserialize,
-    JsonSchema,
     rkyv::Archive,
     rkyv::Serialize,
     rkyv::Deserialize,
 )]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[rkyv(derive(Debug))]
 pub struct SourceNote {
     pub lines: Vec<String>,
@@ -305,11 +308,11 @@ pub struct SourceNote {
     Eq,
     Serialize,
     Deserialize,
-    JsonSchema,
     rkyv::Archive,
     rkyv::Serialize,
     rkyv::Deserialize,
 )]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[rkyv(derive(Debug, Clone, Copy))]
 pub struct ItemSpan {
     pub start: u32,
@@ -329,11 +332,11 @@ pub struct ItemSpan {
     Eq,
     Serialize,
     Deserialize,
-    JsonSchema,
     rkyv::Archive,
     rkyv::Serialize,
     rkyv::Deserialize,
 )]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[rkyv(derive(Debug))]
 #[serde(rename_all = "camelCase")]
 pub struct ItemNote {
@@ -363,11 +366,11 @@ pub struct ItemNote {
     Eq,
     Serialize,
     Deserialize,
-    JsonSchema,
     rkyv::Archive,
     rkyv::Serialize,
     rkyv::Deserialize,
 )]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[rkyv(derive(Debug))]
 pub struct HunkNote {
     /// One per change block: each run of added and removed lines between context lines, in order.
@@ -385,11 +388,11 @@ pub struct HunkNote {
     Eq,
     Serialize,
     Deserialize,
-    JsonSchema,
     rkyv::Archive,
     rkyv::Serialize,
     rkyv::Deserialize,
 )]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[rkyv(derive(Debug))]
 pub struct BlockNote {
     /// Why it is hidden; absent when it is shown.
@@ -408,11 +411,11 @@ pub struct BlockNote {
     Eq,
     Serialize,
     Deserialize,
-    JsonSchema,
     rkyv::Archive,
     rkyv::Serialize,
     rkyv::Deserialize,
 )]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[rkyv(derive(Debug))]
 #[serde(rename_all = "camelCase")]
 pub struct DiffCounts {
@@ -434,11 +437,11 @@ pub struct DiffCounts {
     Eq,
     Serialize,
     Deserialize,
-    JsonSchema,
     rkyv::Archive,
     rkyv::Serialize,
     rkyv::Deserialize,
 )]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[rkyv(derive(Debug, Clone, Copy))]
 pub struct HiddenCount {
     pub reason: HideReason,
@@ -453,7 +456,8 @@ pub struct HiddenCount {
 ///
 /// Sent first to a client with nothing to resume from, and after a `resync`: the
 /// newest `seq` and the `seq` each key last changed at. A client reads again every view whose key it holds at an older seq.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct Snapshot {
     pub seq: u64,
     pub keys: BTreeMap<String, u64>,
@@ -463,13 +467,15 @@ pub struct Snapshot {
 ///
 /// It missed changes the daemon no longer holds (or was dropped for being
 /// slow, or met a daemon that restarted), so what it holds is suspect; a `snapshot` follows at once.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct Resync {
     pub seq: u64,
 }
 
 /// One repo a workspace has claimed.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct RepoClaim {
     pub repo: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -493,7 +499,8 @@ pub struct RepoClaim {
     pub job_list: Vec<TopJob>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ClaimJobs {
     /// Passed, failed and skipped.
     pub done: u64,
@@ -505,7 +512,8 @@ pub struct ClaimJobs {
 }
 
 /// One drawn item of a workspace's state card: its headline or a chip.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct StateLine {
     /// The item key, such as `pending.plan`; stable, so a pane can style by it.
     pub key: String,
@@ -519,7 +527,8 @@ pub struct StateLine {
 }
 
 /// One kind of thing waiting on the user.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct StatePending {
     /// `permission`, `question`, `plan-approval`, `request`, `comment-approval`, `review-to-read` or `stuck-failure`.
@@ -532,7 +541,8 @@ pub struct StatePending {
 }
 
 /// One drawn cell of the progress bar, or the separator between two groups of stages.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct StateBarCell {
     pub glyph: String,
     /// The colour's name.
@@ -540,7 +550,8 @@ pub struct StateBarCell {
 }
 
 /// Where the workspace is in its lifecycle: sixteen stages, each in one state, and the one line that says so.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct StateProgress {
     /// One state per stage, in lifecycle order: `pending`, `running`, `failed`, `done`, `clean`, `skipped` or `n/a`.
     pub cells: Vec<String>,
@@ -573,7 +584,8 @@ wire_enum! {
 }
 
 /// One step of the work.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct StateStep {
     pub key: String,
     pub label: String,
@@ -587,7 +599,8 @@ pub struct StateStep {
 }
 
 /// A local check command and its last outcome.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct StepCheck {
     pub command: String,
     pub passed: bool,
@@ -597,7 +610,8 @@ pub struct StepCheck {
 }
 
 /// The steps this kind of work owes and how far along it is.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct StateSteps {
     /// Such as `6 of 11 · checks`.
     pub headline: String,
@@ -613,13 +627,15 @@ pub struct StateSteps {
 }
 
 /// The removed workspaces that left a record, newest first.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct Finished {
     pub rows: Vec<FinishedRow>,
 }
 
 /// One removed workspace.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct FinishedRow {
     pub ws: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -638,7 +654,8 @@ pub struct FinishedRow {
 }
 
 /// What a removed workspace left of itself; an absent fact was not recorded.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(default, rename_all = "camelCase")]
 pub struct FinishedFacts {
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -678,7 +695,8 @@ pub struct FinishedFacts {
 }
 
 /// One finished workspace with what became of every step.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct FinishedSummary {
     pub ws: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -691,7 +709,8 @@ pub struct FinishedSummary {
 }
 
 /// A local check of a finished workspace and how it last ended.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct FinishedCheck {
     /// Set when the work had several layers.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -702,7 +721,8 @@ pub struct FinishedCheck {
     pub detail: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct FinishedStep {
     pub key: String,
     pub label: String,
@@ -722,7 +742,8 @@ pub struct FinishedStep {
 }
 
 /// Something shown elsewhere: a published artifact, a pull request or a retained file.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct FinishedLink {
     pub label: String,
     /// A web URL, or an absolute path.
@@ -730,7 +751,8 @@ pub struct FinishedLink {
 }
 
 /// What a card says of a workspace: the one headline, the other active regions as chips, and what waits on the user.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct StateCard {
     pub headline: StateLine,
     pub chips: Vec<StateLine>,
@@ -758,7 +780,8 @@ wire_enum! {
 }
 
 /// A workspace's running or queued local check.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct StateCheck {
     pub kind: CheckKind,
     /// False while it waits in the queue.
@@ -766,7 +789,8 @@ pub struct StateCheck {
 }
 
 /// The check-queue class of a workspace's claims.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct Priority {
     pub name: String,
     /// A Nerd Font glyph.
@@ -774,7 +798,8 @@ pub struct Priority {
 }
 
 /// How full the agent's context window is.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ContextUse {
     /// 0 through 100.
     pub pct: u64,
@@ -783,7 +808,8 @@ pub struct ContextUse {
 }
 
 /// How many tasks of a workspace are in each state. Counts only, so it is safe to store and show anywhere.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct TaskCounts {
     pub left: u64,
@@ -797,7 +823,8 @@ pub struct TaskCounts {
 pub const COMMITS_FROM_DEFAULT: &str = "default";
 
 /// How many review findings of a workspace are undecided or decided.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct FeedbackCounts {
     pub open: u64,
     pub settled: u64,
@@ -834,7 +861,8 @@ wire_enum! {
 }
 
 /// One review finding: a panel's, a bot's or a person's.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct FeedbackItem {
     pub id: String,
     pub source: String,
@@ -866,13 +894,15 @@ pub struct FeedbackItem {
 }
 
 /// `GET /view/feedback/<ws>`: every review finding, oldest first.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct Feedback {
     pub ws: String,
     pub items: Vec<FeedbackItem>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct RowAgent {
     pub state: AgentState,
@@ -894,7 +924,8 @@ pub struct RowAgent {
     pub bg: Option<Vec<u64>>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct RowTurn {
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -934,7 +965,8 @@ impl From<TurnSummary> for RowTurn {
     clippy::struct_excessive_bools,
     reason = "independent facts, each a wire field"
 )]
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct SidebarRow {
     pub ws: String,
     pub agent: RowAgent,
@@ -1042,7 +1074,8 @@ wire_enum! {
 }
 
 /// Why a workspace is held and what it waits on.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Hold {
     pub reason: HoldReason,
@@ -1081,7 +1114,8 @@ pub struct Hold {
 }
 
 /// A PR named by `owner/name` and number.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct HoldPr {
     pub slug: String,
@@ -1096,7 +1130,8 @@ wire_enum! {
 }
 
 /// One machine reading in percent, and the percent it has to be under.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct HoldReading {
     pub meter: HoldMeter,
@@ -1105,7 +1140,8 @@ pub struct HoldReading {
 }
 
 /// One workspace's decorator sort values and groups, each by decorator id.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct RowDecor {
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
@@ -1115,7 +1151,8 @@ pub struct RowDecor {
 }
 
 /// A configured decorator of the workspaces list.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct SidebarDecorator {
     pub id: String,
@@ -1125,7 +1162,8 @@ pub struct SidebarDecorator {
 }
 
 /// One usage-limit window.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct LimitWindow {
     /// The share used, 0 through 100.
@@ -1141,7 +1179,8 @@ pub struct LimitWindow {
 }
 
 /// Claude's usage limits; a window is absent without a fresh reading of it, or once it has reset.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct UsageLimits {
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1176,7 +1215,8 @@ wire_enum! {
 }
 
 /// One check on a default branch's head; times are epoch ms.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct MainCheck {
     pub name: String,
@@ -1195,7 +1235,8 @@ pub struct MainCheck {
     pub needs: Vec<String>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct MainCi {
     pub repo: String,
     pub state: MainCiState,
@@ -1226,7 +1267,8 @@ pub struct MainCi {
 }
 
 /// The merge a red default branch broke on.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct BreakingMerge {
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1238,7 +1280,8 @@ pub struct BreakingMerge {
 }
 
 /// What `state.rows` changes of one sidebar group.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct GroupLook {
     /// The group's key, as a row's `group` names it.
     pub key: String,
@@ -1250,7 +1293,8 @@ pub struct GroupLook {
 }
 
 /// `GET /gui/sidebar`: every workspace the sidebar lists, in its order.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Sidebar {
     pub workspaces: Vec<SidebarRow>,
@@ -1274,7 +1318,8 @@ pub struct Sidebar {
 }
 
 /// How far the server is in taking over the running agents.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct Restore {
     pub done: u64,
     pub total: u64,
@@ -1297,7 +1342,8 @@ wire_enum! {
 }
 
 /// One launch setting; no value when the agent picks its own.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct Setting {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub value: Option<String>,
@@ -1307,7 +1353,8 @@ pub struct Setting {
 }
 
 /// What the workspace's agent starts on.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct AgentSettings {
     pub model: Setting,
     pub effort: Setting,
@@ -1323,7 +1370,8 @@ pub struct AgentSettings {
 }
 
 /// A workspace's agent file and last turn receipt.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct Agent {
     pub ws: String,
     pub agent: RowAgent,
@@ -1343,7 +1391,8 @@ pub struct Agent {
 }
 
 /// A workspace's running browser panel (`overbridge browser open`).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct BrowserCard {
     /// The repo whose `browser` config launched it.
@@ -1354,7 +1403,8 @@ pub struct BrowserCard {
 }
 
 /// A work item a top-panel link names.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct TopItem {
     pub id: String,
     pub title: String,
@@ -1363,7 +1413,8 @@ pub struct TopItem {
 }
 
 /// Where a PR sits in its stack.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct Layer {
     #[serde(rename = "n")]
     pub number: u32,
@@ -1371,7 +1422,8 @@ pub struct Layer {
 }
 
 /// An AI reviewer on a PR and where it is.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct TopReviewer {
     /// `Copilot` or `CodeRabbit`.
     pub name: String,
@@ -1383,7 +1435,8 @@ pub struct TopReviewer {
 }
 
 /// A PR's checks, `CodeRabbit`'s left out.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct TopChecks {
     pub passed: u64,
     pub pending: u64,
@@ -1407,7 +1460,8 @@ wire_enum! {
 }
 
 /// One check of a PR's head.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct TopJob {
     pub name: String,
@@ -1437,7 +1491,8 @@ pub struct TopJob {
 }
 
 /// A PR a top-panel link names.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct TopPr {
     pub repo: String,
@@ -1482,7 +1537,8 @@ pub struct TopPr {
 }
 
 /// One link of the top panel: a PR or a work item.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct TopLink {
     pub label: String,
     pub url: String,
@@ -1495,7 +1551,8 @@ pub struct TopLink {
 }
 
 /// A configured button and what its `status` command last printed.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct TopButton {
     /// `<repo>/<id>`.
     pub key: String,
@@ -1517,7 +1574,8 @@ wire_enum! {
 }
 
 /// `GET /gui/top/<ws>`: the top panel's lineage, PRs and buttons.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct Top {
     pub ws: String,
     /// When the panel's data was read, epoch ms.
@@ -1540,7 +1598,8 @@ pub struct Top {
     pub state: Option<StateCard>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct FinishedBlocker {
     pub id: String,
     pub title: String,
@@ -1548,7 +1607,8 @@ pub struct FinishedBlocker {
 }
 
 /// One work item of the worklist.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct WorkRow {
     pub repo: String,
@@ -1639,7 +1699,8 @@ wire_enum! {
 }
 
 /// The pull request of a work item.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct WorkPr {
     pub number: u64,
     pub url: String,
@@ -1657,7 +1718,8 @@ pub struct WorkPr {
 }
 
 /// One reviewer of a work item's pull request.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct WorkReviewer {
     pub login: String,
     pub state: ReviewerState,
@@ -1667,7 +1729,8 @@ pub struct WorkReviewer {
 }
 
 /// An unresolved review comment.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct WorkComment {
     pub author: String,
     pub path: String,
@@ -1677,7 +1740,8 @@ pub struct WorkComment {
     pub body: String,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct EpicProgress {
     pub done: usize,
     pub total: usize,
@@ -1695,14 +1759,16 @@ wire_enum! {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct WorkBadge {
     pub text: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub color: Option<BadgeColor>,
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct WorkDecor {
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub fields: BTreeMap<String, String>,
@@ -1711,7 +1777,8 @@ pub struct WorkDecor {
 }
 
 /// How much work waits on an item.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct Frees {
     /// Items it blocks itself.
     pub direct: usize,
@@ -1720,7 +1787,8 @@ pub struct Frees {
 }
 
 /// A served row's place in pick-up order, and why.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct Ranking {
     /// 1 for the ticket to pick up next.
     pub rank: usize,
@@ -1745,7 +1813,8 @@ wire_enum! {
 }
 
 /// `GET /gui/worklist`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct Worklist {
     pub at: u64,
     pub rows: Vec<WorkRow>,
@@ -1764,7 +1833,8 @@ pub struct Worklist {
 }
 
 /// Which issue types and priority labels the user maps to the graph's levels, beside the built-in rules.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(default, deny_unknown_fields)]
 pub struct LevelMapping {
     #[serde(skip_serializing_if = "is_default")]
@@ -1776,7 +1846,8 @@ pub struct LevelMapping {
 }
 
 /// One tracker's issue type names per level.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(default, deny_unknown_fields)]
 pub struct LevelNames {
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -1790,7 +1861,8 @@ pub struct LevelNames {
 }
 
 /// The labels read as each priority, P0 first.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(default, deny_unknown_fields)]
 pub struct PriorityLabels {
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -1848,7 +1920,8 @@ impl LevelNames {
 }
 
 /// One AI reviewer on a listed PR.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct PrBot {
     /// `Copilot` or `CodeRabbit`.
     pub name: String,
@@ -1858,7 +1931,8 @@ pub struct PrBot {
     pub detail: Option<String>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct PrChange {
     pub repo: String,
     pub number: u64,
@@ -1871,7 +1945,8 @@ pub struct PrChange {
 }
 
 /// The review environment of a listed PR.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct PrReviewEnv {
     pub ws: String,
     /// `queued`, `preparing`, `ready`, `approved` or `posted`.
@@ -1892,14 +1967,16 @@ pub struct PrReviewEnv {
     pub progress: Option<ReviewProgress>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct Reapproval {
     pub commit: String,
     pub dismissed: bool,
 }
 
 /// One PR of a triage list.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct PrRow {
     pub repo: String,
@@ -1968,7 +2045,8 @@ pub struct PrRow {
 }
 
 /// `GET /gui/prs/<kind>`: `prs` (yours) or `reviews` (asked of you).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct Prs {
     pub kind: String,
     pub at: u64,
@@ -1984,7 +2062,8 @@ pub struct Prs {
 }
 
 /// Findings and their dispositions for one key (a source, a reviewer or a category).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct StatsRow {
     pub key: String,
@@ -2008,7 +2087,8 @@ pub struct StatsRow {
 }
 
 /// A claim with no turn for `idleDays` days.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct IdleWorkspace {
     pub ws: String,
@@ -2017,7 +2097,8 @@ pub struct IdleWorkspace {
 }
 
 /// How often one reason was given for not actioning a finding.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ReasonCount {
     pub reason: String,
     #[serde(rename = "n")]
@@ -2025,7 +2106,8 @@ pub struct ReasonCount {
 }
 
 /// Review findings statistics.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct FindingsStats {
     pub total: u64,
@@ -2037,7 +2119,8 @@ pub struct FindingsStats {
 }
 
 /// `GET /gui/stats`: the findings statistics and the idle claims. `idle_days` is the cutoff `idle` was judged by.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Stats {
     pub at: u64,
@@ -2071,7 +2154,8 @@ wire_enum! {
 }
 
 /// How the GUI's browser pane treats a repo.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct AppBrowser {
     /// `browser.mode: auto`: a ready app opens the pane.
@@ -2083,7 +2167,8 @@ pub struct AppBrowser {
 }
 
 /// An app a checkout declares, with what its record and probes say now.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct AppRow {
     /// The name to show: the workspace, or `main` for an Explore checkout.
@@ -2113,7 +2198,8 @@ pub struct AppRow {
 }
 
 /// A checkout whose apps cannot be read, and why.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct AppProblem {
     pub owner: String,
     pub workspace: String,
@@ -2121,7 +2207,8 @@ pub struct AppProblem {
     pub reason: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct AppUsage {
     pub workspace: String,
@@ -2135,13 +2222,15 @@ pub struct AppUsage {
     pub gpu_pct: Option<Figure>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct AppsUsage {
     pub rows: Vec<AppUsage>,
 }
 
 /// One long-lived overbridge process and the build it runs; no `version` when it recorded none.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Component {
     /// The workspace of an MCP server, the session of a holder; `obd` for the server.
@@ -2156,7 +2245,8 @@ pub struct Component {
 }
 
 /// `GET /view/components`: what is running and on which build.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct Components {
     pub server: Component,
     pub mcp: Vec<Component>,
@@ -2164,7 +2254,8 @@ pub struct Components {
 }
 
 /// `GET /view/apps`: the apps of every workspace and Explore checkout.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct Apps {
     pub rows: Vec<AppRow>,
     pub problems: Vec<AppProblem>,
@@ -2181,7 +2272,8 @@ pub struct Apps {
 }
 
 /// One checkout's `browser` settings.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct CheckoutBrowser {
     pub workspace: String,
@@ -2190,7 +2282,8 @@ pub struct CheckoutBrowser {
 }
 
 /// A file a turn changed.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct TurnFile {
     pub repo: String,
     pub path: String,
@@ -2217,21 +2310,24 @@ wire_enum!(
 );
 
 /// How many times a turn called one tool.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ToolCalls {
     pub tool: String,
     pub calls: u64,
 }
 
 /// The `overbridge check` runs of a turn.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct TurnChecks {
     pub run: u64,
     pub failed: u64,
 }
 
 /// One category's share of the served turns. `tokens` is context plus output of the turns with a usage record.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct CategoryTotal {
     pub category: TurnCategory,
     pub turns: u64,
@@ -2241,7 +2337,8 @@ pub struct CategoryTotal {
 }
 
 /// One turn of a workspace's ring. The prompt is its first line only, as the ring keeps it.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Turn {
     pub at: u64,
@@ -2270,7 +2367,8 @@ pub struct Turn {
 }
 
 /// A task still to do.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct TaskLeft {
     pub id: u64,
@@ -2283,7 +2381,8 @@ pub struct TaskLeft {
 }
 
 /// A task that needs outside help, or an acceptance criterion.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct TaskNoted {
     pub id: u64,
     pub title: String,
@@ -2293,7 +2392,8 @@ pub struct TaskNoted {
 }
 
 /// One task of the whole list.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct TaskRow {
     pub id: u64,
@@ -2337,7 +2437,8 @@ impl From<&crate::state::Task> for TaskRow {
 }
 
 /// The `ac` tasks by state.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct TaskAcs {
     pub met: Vec<TaskNoted>,
     pub skipped: Vec<TaskNoted>,
@@ -2345,7 +2446,8 @@ pub struct TaskAcs {
 }
 
 /// `GET /view/tasks/<ws>` and `task status`: what a workspace still has to do. `left` and `blocked` exclude `ac` tasks.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct TaskStatus {
     pub ws: String,
     pub left: Vec<TaskLeft>,
@@ -2357,7 +2459,8 @@ pub struct TaskStatus {
 }
 
 /// `GET /view/inbox/<ws>`: the workspace's events, unread first, newest first in each. Reading it marks nothing.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct Inbox {
     pub ws: String,
     pub events: Vec<InboxRow>,
@@ -2386,7 +2489,8 @@ wire_enum! {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct InboxRow {
     pub category: String,
@@ -2421,7 +2525,8 @@ pub struct InboxRow {
 }
 
 /// `GET /gui/turns/<ws>`: the turns, oldest first.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct Turns {
     pub ws: String,
     /// The agent's context window in tokens, absent when no reading gives it.
@@ -2438,7 +2543,8 @@ pub struct Turns {
 }
 
 /// One request waiting on the user. `why` is the agent's own text, never trusted.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct RequestRow {
     pub id: String,
@@ -2462,7 +2568,8 @@ pub struct RequestRow {
     pub shown: Option<RequestShown>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct RequestShown {
     pub heading: String,
     pub argv: Vec<String>,
@@ -2482,14 +2589,16 @@ pub struct RequestShown {
     pub script: Option<RequestScript>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct RequestScript {
     pub path: String,
     pub warning: String,
     pub lines: Vec<ScriptLine>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ScriptLine {
     pub text: String,
     pub outside: bool,
@@ -2503,7 +2612,8 @@ wire_enum! {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct DecidedRow {
     pub ws: String,
     pub program: String,
@@ -2512,7 +2622,8 @@ pub struct DecidedRow {
 }
 
 /// `GET /gui/requests`: what waits on the user, oldest first.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct Requests {
     pub rows: Vec<RequestRow>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -2523,7 +2634,8 @@ pub struct Requests {
 }
 
 /// A proposed change to the root `config.yml` (`guard propose`). `why` is the agent's own text, never trusted.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct RuleRow {
     pub id: String,
@@ -2541,7 +2653,8 @@ pub struct RuleRow {
 }
 
 /// One change the agent proposed to the user. `why` and `diff` are the agent's own text, never trusted; a decision names `rev`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ProposalRow {
     pub ws: String,
     pub id: u64,
@@ -2570,7 +2683,8 @@ pub struct ProposalRow {
 }
 
 /// `GET /gui/proposals`: the proposals open for a decision (pending, or sent back with a change), by workspace and number.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct Proposals {
     pub rows: Vec<ProposalRow>,
 }
@@ -2596,7 +2710,8 @@ wire_enum! {
 }
 
 /// One work item of an armada.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ArmadaItem {
     /// `<repo>#<id>`, what `after` and `focus` name.
     pub key: String,
@@ -2626,7 +2741,8 @@ pub struct ArmadaItem {
 }
 
 /// One armada, its items in the order it lists them.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct Armada {
     pub name: String,
     pub mode: ArmadaMode,
@@ -2658,7 +2774,8 @@ wire_enum! {
 }
 
 /// A registered repo and its default branch's last CI read.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct Repo {
     pub repo: String,
     pub state: RepoState,
@@ -2674,7 +2791,8 @@ pub struct Repo {
 }
 
 /// What a repo has released and what is merged and not out.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct RepoRelease {
     /// The latest release's name.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -2716,7 +2834,8 @@ wire_enum! {
 }
 
 /// One step on the way to release.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ReleaseStep {
     pub kind: ReleaseStepKind,
     pub state: ReleaseStepState,
@@ -2726,7 +2845,8 @@ pub struct ReleaseStep {
 }
 
 /// A merged PR in a release, or waiting for one.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct Unreleased {
     pub pr: u64,
     pub title: String,
@@ -2743,13 +2863,15 @@ pub struct Unreleased {
 }
 
 /// `GET /view/repos`: every registered repo, by name.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct Repos {
     pub repos: Vec<Repo>,
 }
 
 /// `GET /view/checkout/<repo>`: a repo's read-only checkout of its default branch.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct RepoCheckout {
     pub repo: String,
     pub dir: String,
@@ -2765,7 +2887,8 @@ pub struct RepoCheckout {
 }
 
 /// An armada that closed, whose summary is still read.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ClosedArmada {
     pub name: String,
     /// In epoch milliseconds.
@@ -2775,7 +2898,8 @@ pub struct ClosedArmada {
 }
 
 /// Steps of one ticket or of them all.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct SummarySteps {
     pub done: u32,
     pub total: u32,
@@ -2783,14 +2907,16 @@ pub struct SummarySteps {
 }
 
 /// Local checks: every run, and the commands whose last run did not pass.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct SummaryChecks {
     pub run: u64,
     pub failed: u64,
 }
 
 /// A ticket's pull request with its CI and review state, as last read.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct SummaryPr {
     pub number: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -2811,7 +2937,8 @@ pub struct SummaryPr {
 }
 
 /// One ticket of an armada's summary; a figure is absent when nothing recorded it.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ArmadaSummaryRow {
     pub key: String,
     pub title: String,
@@ -2841,7 +2968,8 @@ pub struct ArmadaSummaryRow {
 }
 
 /// The rows summed.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ArmadaTotals {
     pub steps: SummarySteps,
     pub checks: SummaryChecks,
@@ -2856,7 +2984,8 @@ pub struct ArmadaTotals {
 }
 
 /// `GET /view/armadas/<name>`: what one armada, open or closed, did.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ArmadaSummary {
     pub name: String,
     #[serde(rename = "closedAt", default, skip_serializing_if = "Option::is_none")]
@@ -2876,7 +3005,8 @@ wire_enum! {
 }
 
 /// One entry of the milestone log.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Milestone {
     /// When the server saw it, in milliseconds since the epoch.
@@ -2896,13 +3026,15 @@ pub struct Milestone {
 }
 
 /// `GET /view/milestones`: the newest first.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct Milestones {
     pub entries: Vec<Milestone>,
 }
 
 /// `GET /view/armadas`: every armada, by name.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct Armadas {
     pub armadas: Vec<Armada>,
     /// The closed armadas, the last closed first.
@@ -2913,7 +3045,8 @@ pub struct Armadas {
     pub unreadable: Vec<UnreadableArmada>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct UnreadableArmada {
     pub name: String,
     pub error: String,
@@ -2929,7 +3062,8 @@ wire_enum! {
 }
 
 /// One removed workspace.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct Departure {
     pub ws: String,
     pub outcome: DepartureOutcome,
@@ -2939,13 +3073,15 @@ pub struct Departure {
 }
 
 /// `GET /view/departures`: the workspaces removed lately, the last removed first.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct Departures {
     pub departures: Vec<Departure>,
 }
 
 /// The armada item a workspace works on.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct RowArmada {
     pub name: String,
     /// The item's key.
@@ -2961,11 +3097,11 @@ pub struct RowArmada {
     Hash,
     Serialize,
     Deserialize,
-    JsonSchema,
     rkyv::Archive,
     rkyv::Serialize,
     rkyv::Deserialize,
 )]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[rkyv(derive(Debug))]
 pub struct Risk {
     pub repo: String,
@@ -2976,7 +3112,8 @@ pub struct Risk {
 }
 
 /// A workspace waiting on the local review.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ReviewRow {
     pub ws: String,
     pub summary: String,
@@ -2988,13 +3125,15 @@ pub struct ReviewRow {
 }
 
 /// `GET /gui/review`: the workspaces ready for local review.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct Review {
     pub rows: Vec<ReviewRow>,
 }
 
 /// One finding held for the user to post.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct HeldFinding {
     /// Stable within one hold.
     pub id: u64,
@@ -3010,7 +3149,8 @@ pub struct HeldFinding {
 }
 
 /// The review prepared for one PR head.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct HeldFindings {
     /// The commit the findings were prepared for.
     pub head: String,
@@ -3030,7 +3170,8 @@ pub struct HeldFindings {
 }
 
 /// A key change of the reviewed PR.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct HeldChange {
     pub file: String,
     /// First and last line on the new side.
@@ -3039,7 +3180,8 @@ pub struct HeldChange {
     pub why: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct HeldCheck {
     pub check: String,
     pub result: String,
@@ -3049,14 +3191,16 @@ pub struct HeldCheck {
     pub command: Option<String>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ReviewProgress {
     pub done: u64,
     pub total: u64,
 }
 
 /// A question the user asked about the PR under review, and the agent's answer.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ReviewAsk {
     pub id: u64,
     /// The PR and the file and line in view when it was asked.
@@ -3068,7 +3212,8 @@ pub struct ReviewAsk {
 }
 
 /// A line comment the user wrote, sent with the review.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ReviewDraft {
     pub id: u64,
     pub file: String,
@@ -3086,7 +3231,8 @@ pub struct ReviewDraft {
 }
 
 /// `GET /view/held/<ws>`: a review workspace's PR and what is held for it.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct HeldReview {
     pub ws: String,
@@ -3125,7 +3271,8 @@ pub struct HeldReview {
     pub drafts_rev: Option<u64>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct PrThreadComment {
     pub author: String,
     pub bot: bool,
@@ -3138,7 +3285,8 @@ pub struct PrThreadComment {
     pub pending: bool,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct PrThread {
     pub id: String,
     pub path: String,
@@ -3153,7 +3301,8 @@ pub struct PrThread {
     pub comments: Vec<PrThreadComment>,
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct PrThreads {
     pub threads: Vec<PrThread>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -3171,11 +3320,11 @@ pub struct PrThreads {
     Hash,
     Serialize,
     Deserialize,
-    JsonSchema,
     rkyv::Archive,
     rkyv::Serialize,
     rkyv::Deserialize,
 )]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[rkyv(derive(Debug))]
 pub struct FileIndex {
     pub path: String,
@@ -3195,11 +3344,11 @@ pub struct FileIndex {
     Hash,
     Serialize,
     Deserialize,
-    JsonSchema,
     rkyv::Archive,
     rkyv::Serialize,
     rkyv::Deserialize,
 )]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[rkyv(derive(Debug))]
 pub struct Span {
     pub start: u32,
@@ -3214,11 +3363,11 @@ pub struct Span {
     Eq,
     Serialize,
     Deserialize,
-    JsonSchema,
     rkyv::Archive,
     rkyv::Serialize,
     rkyv::Deserialize,
 )]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[rkyv(derive(Debug))]
 pub struct RepoDiff {
     /// The repo folder, relative to the workspace.
@@ -3248,11 +3397,11 @@ pub struct RepoDiff {
     Eq,
     Serialize,
     Deserialize,
-    JsonSchema,
     rkyv::Archive,
     rkyv::Serialize,
     rkyv::Deserialize,
 )]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[rkyv(derive(Debug))]
 pub struct DiffView {
     /// Each repo of the workspace, in name order.
@@ -3281,11 +3430,11 @@ pub struct DiffView {
     Eq,
     Serialize,
     Deserialize,
-    JsonSchema,
     rkyv::Archive,
     rkyv::Serialize,
     rkyv::Deserialize,
 )]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[rkyv(derive(Debug))]
 pub struct Edits {
     pub seq: u64,
@@ -3300,11 +3449,11 @@ pub struct Edits {
     Eq,
     Serialize,
     Deserialize,
-    JsonSchema,
     rkyv::Archive,
     rkyv::Serialize,
     rkyv::Deserialize,
 )]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[rkyv(derive(Debug))]
 pub struct EditedFile {
     pub repo: String,
@@ -3320,11 +3469,11 @@ pub struct EditedFile {
     Eq,
     Serialize,
     Deserialize,
-    JsonSchema,
     rkyv::Archive,
     rkyv::Serialize,
     rkyv::Deserialize,
 )]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[rkyv(derive(Debug))]
 pub struct HeldMark {
     /// Empty when the workspace holds no repo that matches the reviewed PR.
@@ -3351,11 +3500,11 @@ pub struct HeldMark {
     Eq,
     Serialize,
     Deserialize,
-    JsonSchema,
     rkyv::Archive,
     rkyv::Serialize,
     rkyv::Deserialize,
 )]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[rkyv(derive(Debug))]
 pub struct TurnSpan {
     pub at: u64,
@@ -3369,7 +3518,8 @@ pub struct TurnSpan {
     pub newer: Option<u64>,
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct DiffPanel {
     pub seq: u64,
     pub open: bool,
@@ -3382,14 +3532,16 @@ pub struct DiffPanel {
 }
 
 /// A commit no remote branch holds.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct LocalCommit {
     pub sha: String,
     pub subject: String,
 }
 
 /// A file that differs from `HEAD`, or that git does not track yet. A binary file has no line counts.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct LocalFile {
     pub path: String,
     pub added: Option<u64>,
@@ -3397,7 +3549,8 @@ pub struct LocalFile {
 }
 
 /// What of a repo's branch GitHub already holds.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct SafeWork {
     /// The branch's commits past the default branch that a remote has; absent when git cannot tell.
     pub commits: Option<u64>,
@@ -3412,7 +3565,8 @@ pub struct SafeWork {
 }
 
 /// What of one repo exists only on this machine.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct RepoLocalWork {
     pub repo: String,
     /// The checked-out branch; absent when detached.
@@ -3426,7 +3580,8 @@ pub struct RepoLocalWork {
 }
 
 /// `GET /view/local/<ws>`: the work of a workspace that removing it would lose.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct LocalWork {
     pub ws: String,
     /// Names each repo's commit and files as listed here; a removal that backs them up takes it back.
@@ -3434,19 +3589,22 @@ pub struct LocalWork {
     pub repos: Vec<RepoLocalWork>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct TopEditor {
     pub name: String,
     pub argv: Vec<String>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct TopMenuButton {
     pub key: String,
     pub label: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(tag = "kind", rename_all = "kebab-case")]
 pub enum TopKeyAction {
     Open { url: String },
@@ -3454,14 +3612,16 @@ pub enum TopKeyAction {
     Stop { repo: String, id: String },
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct TopKey {
     pub key: String,
     #[serde(flatten)]
     pub action: TopKeyAction,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct BindingRow {
     pub key: String,
     pub label: String,
@@ -3473,7 +3633,8 @@ pub struct BindingRow {
     pub digest: String,
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct Bindings {
     pub bindings: Vec<BindingRow>,
     /// The desktop window's chords, `bindings.gui`.
@@ -3486,7 +3647,8 @@ pub struct Bindings {
     pub fault: Option<String>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct TopMenu {
     pub ws: String,
     pub dir: String,
@@ -3501,7 +3663,8 @@ pub struct TopMenu {
     pub prs: Vec<TopMenuPr>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct TopMenuPr {
     pub url: String,
     pub reference: String,
@@ -3516,7 +3679,8 @@ pub struct TopMenuPr {
     pub entries: Vec<TopMenuPrEntry>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct TopFlagged {
     pub nudges: u64,
     pub about: String,
@@ -3532,7 +3696,8 @@ wire_enum! {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct TopMenuPrEntry {
     pub act: TopMenuPrAct,
     pub label: String,
@@ -3540,7 +3705,8 @@ pub struct TopMenuPrEntry {
     pub refused: Option<String>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "kebab-case")]
 pub enum TopMenuPrAct {
     Update,
@@ -3554,7 +3720,8 @@ pub enum TopMenuPrAct {
 /// What starts a workspace's agent in a GUI-hosted terminal (`GET /ws/<ws>/spawn/agent`).
 ///
 /// `env` holds only what the launch adds or overrides; the host keeps the rest.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct SpawnSpec {
     pub argv: Vec<String>,
     pub env: BTreeMap<String, String>,
