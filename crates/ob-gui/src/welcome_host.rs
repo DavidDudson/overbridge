@@ -38,6 +38,19 @@ pub(crate) struct State {
 }
 
 impl State {
+    /// A profile writes the review page's keys, so an earlier press there would undo it.
+    fn pick(&mut self, choice: ProfileChoice) {
+        self.picked = Some(choice);
+        self.review = ReviewPicks::default();
+    }
+
+    /// Keeps the review page's presses: going Back and Next saves the same profile again.
+    fn save_done(&mut self) {
+        self.saving = false;
+        // worked out again from what is saved, so coming back never undoes a later change
+        self.picked = None;
+    }
+
     /// A stub window and a test never read or write the real file.
     pub(crate) fn load(root: &Path, keep: bool) -> Self {
         let file = keep.then(|| root.join(".overbridge").join("gui-welcome.json"));
@@ -127,7 +140,7 @@ pub(super) fn act(shell: &mut Shell, asked: Act, window: &mut Window, cx: &mut C
     match asked {
         Act::Skip => shell.toggle_tab(Tab::Welcome, window, cx),
         Act::Back => shell.welcome.flow = shell.welcome.flow.back(),
-        Act::Pick(choice) => shell.welcome.picked = Some(choice),
+        Act::Pick(choice) => shell.welcome.pick(choice),
         Act::Set(key, segment) => {
             shell.welcome.review = std::mem::take(&mut shell.welcome.review).with(key, segment);
         }
@@ -179,14 +192,11 @@ fn saved(
     window: &mut Window,
     cx: &mut Context<'_, Shell>,
 ) {
-    shell.welcome.saving = false;
     if let Err(why) = result {
+        shell.welcome.saving = false;
         shell.report(why);
     } else {
-        // worked out again from what is saved, so coming back never undoes a later change
-        shell.welcome.picked = None;
-        // a profile writes these keys, so an earlier press would undo it
-        shell.welcome.review = ReviewPicks::default();
+        shell.welcome.save_done();
         if open(shell) {
             advance(shell, window, cx);
         }
@@ -249,6 +259,20 @@ mod tests {
             ),
             ([true, false, false], false, false)
         );
+    }
+
+    #[test]
+    fn a_review_press_outlives_a_save_until_a_profile_is_picked() {
+        let pressed = ReviewPicks::default().with("defaults.agent.approvals.docs", 0);
+        let mut state = State {
+            review: pressed.clone(),
+            ..State::default()
+        };
+        state.save_done();
+        let saved = state.review.clone();
+        state.pick(ProfileChoice::Keep);
+
+        assert_eq!((saved, state.review), (pressed, ReviewPicks::default()));
     }
 
     #[gpui::test]
