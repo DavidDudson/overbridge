@@ -7,11 +7,13 @@ use ob_glob::Paths;
 use ob_items::{Change as ItemChange, Edit, Item, Kind, Status};
 use ob_proto::gui::{Decider, Judged};
 
+use crate::providers::PROVIDERS;
+
 /// Dependency manifests, CI, config schemas and migrations.
 const CONTRACT: &[&str] = &[
-    "**/{Cargo.toml,package.json,go.mod,pyproject.toml,Gemfile,pom.xml,build.gradle,build.gradle.kts,flake.nix}",
+    "**/{package.json,go.mod,pyproject.toml,Gemfile,pom.xml,build.gradle,build.gradle.kts,flake.nix}",
     "**/requirements*.txt",
-    "{.github,.circleci}/**",
+    ".circleci/**",
     "**/{Dockerfile,.gitlab-ci.yml}",
     "**/*.schema.json",
     "**/{migrations,migrate}/**",
@@ -60,7 +62,12 @@ impl FileRules {
     pub(crate) fn of(file: &AnalyzedFile, settings: &Settings) -> Self {
         let listed: Vec<&str> = settings.matters_paths.iter().map(String::as_str).collect();
         let listed = Paths::new(&listed);
-        let contract = Paths::new(CONTRACT);
+        let contract: Vec<&str> = CONTRACT
+            .iter()
+            .copied()
+            .chain(PROVIDERS.contract_globs())
+            .collect();
+        let contract = Paths::new(&contract);
         let any = |found: &dyn Fn(&str) -> bool| found(&file.path) || found(&file.old_path);
         let hits = [
             (Hit::Instructions, any(&ob_diff::is_instruction_file)),
@@ -223,8 +230,8 @@ mod tests {
 
     #[rstest]
     #[case::an_instruction_file("CLAUDE.md", EDIT, Some("instructions"))]
-    #[case::a_manifest("app/Cargo.toml", EDIT, Some("contract"))]
-    #[case::a_workflow(".github/workflows/ci.yml", EDIT, Some("contract"))]
+    #[case::a_manifest("app/go.mod", EDIT, Some("contract"))]
+    #[case::a_workflow(".circleci/config.yml", EDIT, Some("contract"))]
     #[case::a_test_that_loses_a_line("tests/a.rs", DROP, Some("tests-weakened"))]
     #[case::a_test_that_gains_a_skip(
         "tests/a.rs",
@@ -256,7 +263,7 @@ mod tests {
             matters_off: vec!["contract".to_owned(), "instructions".to_owned()],
             ..Settings::defaults()
         };
-        let diff = diff_of("Cargo.toml", EDIT) + &diff_of("AGENTS.md", EDIT);
+        let diff = diff_of("flake.nix", EDIT) + &diff_of("AGENTS.md", EDIT);
 
         assert_eq!(
             rules_of(&diff, &settings),
