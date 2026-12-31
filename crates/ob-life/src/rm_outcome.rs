@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use ob_cli::Env;
 use ob_fs::liveness::pid_alive;
-use ob_fs::outcome::{End, EndStep};
+use ob_fs::outcome::{End, EndClaim, EndStep, Restart};
 use ob_pty::supervise::now_ms;
 use ob_view::read::{Probe, Settings, Tops, view_with};
 use ob_view::worklist::Facts;
@@ -53,7 +53,40 @@ fn ending(record: &Record, view: Option<&Value>, cause: &str, at: u64) -> End {
         item: text(view.and_then(|view| view.get("item"))),
         priority: text(view.and_then(|view| view.pointer("/priority/name"))),
         cost: None,
+        restart: None,
         answers: Vec::new(),
+    }
+}
+
+/// What start-again needs of the record. A review holds someone else's PR and an admin or orchestration tab is made
+/// its own way, so none of those is started again and only that is recorded.
+fn restartable(ws: &str, record: &Record) -> Restart {
+    let own_way = ws.starts_with('@')
+        || ["review", "admin"]
+            .iter()
+            .any(|mark| record.contains_key(*mark));
+    let held = record.get("repos").and_then(Value::as_object);
+    let claims = held.into_iter().flatten().map(|(repo, claim)| EndClaim {
+        repo: repo.clone(),
+        branch: text(claim.get("branch")),
+        pr: claim.get("pr").and_then(Value::as_u64),
+        base: text(claim.get("base")),
+    });
+
+    if own_way {
+        return Restart {
+            never: true,
+            ..Restart::default()
+        };
+    }
+
+    Restart {
+        claims: claims.collect(),
+        agent: text(record.get("agent")),
+        launch: record.get("launch").cloned(),
+        topic: text(record.get("topic")),
+        never: false,
+        local_dir: record.get("localDir") == Some(&Value::Bool(true)),
     }
 }
 
@@ -119,6 +152,7 @@ pub(crate) fn ending_of(env: &Env, ws: &str, removal: &Removal<'_>) -> End {
 
     End {
         cost: rm_facts::cost(env, ws),
+        restart: Some(restartable(ws, record)),
         answers: rm_answers::answers(&env.meta(), ws),
         ..ending(record, view.as_ref(), cause, now)
     }
@@ -160,6 +194,7 @@ mod tests {
                 item: None,
                 priority: None,
                 cost: None,
+                restart: None,
                 answers: Vec::new(),
                 steps: vec![
                     EndStep {

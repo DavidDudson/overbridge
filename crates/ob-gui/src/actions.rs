@@ -212,6 +212,7 @@ impl Actions {
                 | Action::LocalReviewClear
                 | Action::FixMain
                 | Action::AgentStop
+                | Action::FinishedRestart
         );
         let key = if action.needs_human() && repeats {
             decision_key(call)
@@ -303,6 +304,7 @@ pub(crate) fn run_off_thread(
             | Action::Add
             | Action::AdminStart
             | Action::FixMain
+            | Action::FinishedRestart
             | Action::ArmadaRm
             | Action::RepoAdd
     ) {

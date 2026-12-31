@@ -12,8 +12,8 @@ use ob_fs::outcome::EndStep;
 use ob_ids::GithubRepo;
 use ob_proto::agent::TurnSummary;
 use ob_proto::gui::{
-    BrowserCard, CheckKind, Component, Components, ContextUse, FeedbackCounts, Figure, GroupLook,
-    RequestRow, RequestScript, SidebarDecorator, StateCheck,
+    BrowserCard, CheckKind, Component, Components, ContextUse, FeedbackCounts, Figure,
+    FinishedRestart, GroupLook, RequestRow, RequestScript, SidebarDecorator, StateCheck,
 };
 use ob_request::{Kind, Record, Status, Store, shown};
 use ob_section::Section as _;
@@ -23,6 +23,7 @@ use serde::Deserialize as _;
 use serde_json::{Map, Value, json};
 
 use crate::hold::Holds;
+use crate::restart;
 use crate::sidebar::{self, AgentIn, AgentInput, CheckIn, StateIn, TopIn};
 use crate::{
     armada_summary, armadas, automation, caches, components, cost, departures, facts, feedback,
@@ -581,6 +582,46 @@ fn finished_list(meta: &Path, now: u64) -> Result<Value, ViewError> {
     }))
 }
 
+/// Why `ws` cannot be started again, so far as the record, the claims and Claude Code's folder tell.
+fn restart_of(
+    meta: &Path,
+    ws: &str,
+    record: &ob_fs::outcome::Outcome,
+    projects: Option<&Path>,
+) -> Result<FinishedRestart, ViewError> {
+    let state = state_in(meta)?;
+    let root = meta.parent().unwrap_or(meta);
+    let claims = record
+        .end
+        .as_ref()
+        .and_then(|end| end.restart.as_ref())
+        .map_or(&[][..], |held| held.claims.as_slice());
+    let conversation =
+        projects.map(|projects| restart::has_conversation(projects, root, ws, claims));
+    let live = state.workspaces.iter().any(|(name, _)| name == ws);
+    let refused = live
+        .then(|| "it is running".to_owned())
+        .or_else(|| restart::refusal(record, conversation).map(str::to_owned))
+        .or_else(|| {
+            claims.iter().find_map(|claim| {
+                let branch = claim.branch.as_deref()?;
+                // a claim covers the whole stack and the issue its branch names
+                let stacks = ob_stacks::display_stacks(root, &claim.repo).unwrap_or_default();
+                let want = ob_stacks::cover(&stacks, &[Some(branch)], &[claim.pr]);
+                let owner = state.workspaces.iter().find_map(|(owner, held)| {
+                    let (_, other) = held.repos.iter().find(|(repo, _)| *repo == claim.repo)?;
+                    let held = ob_stacks::cover(&stacks, &[other.branch.as_deref()], &[other.pr]);
+
+                    held.overlaps(&want).then(|| owner.to_owned())
+                })?;
+
+                Some(restart::claimed(&claim.repo, branch, &owner))
+            })
+        });
+
+    Ok(FinishedRestart { refused })
+}
+
 /// The rows of the cached work list that name a ticket.
 fn tickets(worklist: Option<&Value>) -> Vec<finished::Ticket> {
     worklist
@@ -594,6 +635,7 @@ fn tickets(worklist: Option<&Value>) -> Vec<finished::Ticket> {
 fn finished_summary(
     meta: &Path,
     ws: &str,
+    projects: Option<&Path>,
     worklist: Option<&Value>,
     now: u64,
 ) -> Result<Value, ViewError> {
@@ -627,7 +669,10 @@ fn finished_summary(
         .and_then(|found| found.rows.into_iter().next())
         .map(|found| found.cost);
 
+    let restart = Some(restart_of(meta, ws, &record, projects)?);
+
     model(&finished::summary(&finished::Input {
+        restart,
         cost,
         ws: ws.to_owned(),
         meta: meta.display().to_string(),
@@ -1434,6 +1479,8 @@ pub struct Settings {
     pub offset_min: f64,
     /// The automation log's limits, which the caller reads from the root.
     pub automation: ob_automation::AutomationSection,
+    /// Claude Code's `projects` folder, which the caller finds.
+    pub claude_projects: Option<PathBuf>,
 }
 
 pub type Tops = BTreeMap<String, Arc<Value>>;
@@ -1456,6 +1503,7 @@ impl Settings {
             working_hours: working_hours(root),
             offset_min: 0.0,
             automation: ob_automation::AutomationSection::default(),
+            claude_projects: None,
         }
     }
 }
@@ -1756,9 +1804,13 @@ pub fn view_with(
             automation_view(meta, settings.automation, &query)
         }
         ("finished", None) => finished_list(meta, probe.now_ms),
-        ("finished", Some(ws)) => {
-            finished_summary(meta, ws, settings.worklist.as_deref(), probe.now_ms)
-        }
+        ("finished", Some(ws)) => finished_summary(
+            meta,
+            ws,
+            settings.claude_projects.as_deref(),
+            settings.worklist.as_deref(),
+            probe.now_ms,
+        ),
         ("find", Some(query)) => find_view(meta, query, probe.now_ms),
         ("armadas", None) => model(&armadas::armadas(armadas_view(meta))),
         ("armadas", Some(name)) => armada_summary_view(meta, name, &draw, probe),

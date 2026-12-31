@@ -229,6 +229,7 @@ fn view_settings(root: &Path) -> Settings {
 
     let mut settings = Settings::of(&root_config(root));
     let parse = |text: &str| ob_config::parse_yaml(text, "config.yml").ok();
+    settings.claude_projects = ob_view::restart::projects_dir(&|key| std::env::var(key).ok());
     settings.automation = ob_automation::AutomationSection::of_root(
         ob_config::read_root_text(&root.join("config.yml")),
         parse,
