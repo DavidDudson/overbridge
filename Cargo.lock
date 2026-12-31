@@ -5246,7 +5246,6 @@ dependencies = [
  "ob-fs",
  "ob-git",
  "ob-glob",
- "ob-meter",
  "ob-proc",
  "ob-proto",
  "ob-section",
