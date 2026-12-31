@@ -1665,7 +1665,7 @@ fn a_card_action_on_the_prs_screen_runs_on_its_workspace(cx: &mut TestAppContext
             shell.choose("work", ob_gui_api::Action::Freeze, window, cx);
 
             (
-                shell.actions.sent(),
+                shell.reach.actions.sent(),
                 shell.controller.workspaces().focused().map(str::to_owned),
             )
         })

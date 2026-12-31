@@ -78,7 +78,7 @@ pub(super) fn answer(
     let Some((request, reply)) = shell.artifacts.plans.answer(&ws, &text, answer) else {
         return;
     };
-    let actions = Arc::clone(&shell.tab_actions);
+    let actions = Arc::clone(&shell.reach.tab_actions);
     cx.spawn(async move |this, cx| {
         let sent = cx
             .background_executor()

@@ -165,6 +165,7 @@ of the same name (`mcp__overbridge__status {"all":true}`). A workspace's agent s
 | `mcp__overbridge__browser_status` | `overbridge browser status` | `?repo` | workspace |
 | `mcp__overbridge__browser_open` | `overbridge browser open` | `?page`, `?repo`, `?headless` | workspace |
 | `mcp__overbridge__browser_close` | `overbridge browser close` | `?repo` | workspace |
+| `mcp__overbridge__request_for_you` | `overbridge request for-you` | `command`, `?why`, `?why-you`, `?cwd` | workspace |
 
 Stays Bash:
 

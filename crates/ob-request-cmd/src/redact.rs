@@ -58,6 +58,13 @@ fn named_secret() -> Option<Regex> {
     ))
 }
 
+/// Vault's token shapes, and the token rows of its two-column tables.
+fn vault() -> Option<Regex> {
+    compile(
+        r"(?m)(^(?:token|token_accessor)[ \t]{2,})[^ \t\r\n]+|(?-u:\b)hv[sbr][.][A-Za-z0-9_-]{16,}",
+    )
+}
+
 struct Patterns {
     control: Regex,
     secrets: Vec<(Regex, &'static str)>,
@@ -110,6 +117,7 @@ fn build_patterns() -> Option<Patterns> {
             (compile(USER_PASS)?, "$1***"),
             (compile(&format!("(?i){SECRET_ARG}"))?, "$1***"),
             (named_secret()?, "$1$2***"),
+            (vault()?, "$1***"),
         ],
     })
 }
@@ -166,6 +174,9 @@ mod tests {
     #[case::private_key_flag("run --private-key hunter2 x")]
     #[case::domain_user(r#"curl -u "CORP\bob:hunter2" x"#)]
     #[case::unterminated_user(r#"curl -u "bob:ab hunter2"#)]
+    #[case::vault_row("Key      Value\ntoken    hunter2\n")]
+    #[case::vault_accessor("token_accessor    hunter2")]
+    #[case::vault_shape("got hvs.hunter2hunter2hunter2")]
     fn leaks_nothing(#[case] text: &str) {
         assert!(
             !redact_output(text).contains("hunter2"),

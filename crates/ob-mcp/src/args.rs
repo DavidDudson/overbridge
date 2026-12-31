@@ -11,6 +11,8 @@ pub enum Kind {
     Number,
     Boolean,
     List,
+    /// Free words, each one argument as given.
+    Words,
 }
 
 impl Kind {
@@ -22,6 +24,7 @@ impl Kind {
             Self::Number => "number or numeric string",
             Self::Boolean => "boolean",
             Self::List => "array of strings, or one comma-separated string",
+            Self::Words => "array of strings, one per word",
         }
     }
 }
@@ -60,6 +63,7 @@ impl<'a> Param<'a> {
     #[must_use]
     pub const fn kind(&self) -> Kind {
         match self {
+            Self::Positional(path) if path.shape.rest && path.shape.text => Kind::Words,
             Self::Positional(path) if path.shape.rest => Kind::List,
             Self::Positional(path) if path.shape.numeric => Kind::Id,
             Self::Positional(_) => Kind::String,
@@ -339,6 +343,25 @@ fn push_positional(
         } else {
             Ok(())
         };
+    }
+
+    if path.shape.rest && path.shape.text {
+        let words = match val {
+            Some(Json::Arr(items)) => items
+                .iter()
+                .map(|item| item.as_str().map(String::from))
+                .collect::<Option<Vec<_>>>(),
+            _ => None,
+        };
+        let Some(words) = words else {
+            return Err(bad(&path.name, Kind::Words.text(), val));
+        };
+
+        // after `--` a dash word is only a word
+        tail.push(String::from("--"));
+        tail.extend(words);
+
+        return Ok(());
     }
 
     if path.shape.rest {
