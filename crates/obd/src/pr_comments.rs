@@ -9,7 +9,7 @@ use ob_inbox::Sender;
 use ob_inbox::file_comments;
 use ob_proto::state::{State, TaskComment};
 use ob_watch::{
-    CommentLedger, CommentTarget, PrFacts, PrLedger, PrPage, comment_body, comment_summary,
+    CommentLedger, CommentTarget, Older, PrFacts, PrLedger, PrPage, comment_body, comment_summary,
     comment_targets, comments_query, fresh_comments, parse_comments, task_comment,
 };
 
@@ -48,6 +48,9 @@ pub(crate) fn run(
             return Vec::new();
         }
     };
+    if ledger.edits_from == 0 {
+        ledger.edits_from = now;
+    }
     let targets = comment_targets(state, rows, &ledger);
     let replies = if targets.is_empty() {
         Vec::new()
@@ -58,7 +61,6 @@ pub(crate) fn run(
         .into_iter()
         .zip(replies)
         .map(|(target, page)| {
-            let started = ledger.started;
             let held = ledger
                 .prs
                 .entry(target.key.clone())
@@ -68,16 +70,7 @@ pub(crate) fn run(
                 });
             held.tried = now;
             let sent = page.and_then(|PrPage { comments, older }| {
-                // the page just read is done; identical cursors are asked once
-                held.older
-                    .retain(|held| Some(held) != target.older.as_ref());
-                let added: Vec<_> = older
-                    .into_iter()
-                    .filter(|page| !held.older.contains(page))
-                    .collect();
-                held.older.extend(added);
-                let fresh: Vec<_> =
-                    fresh_comments(&comments, started.max(held.from), &held.seen).collect();
+                let fresh: Vec<_> = fresh_comments(&comments, &target).collect();
                 let group = [format!("review:{}#{}", target.slug, target.pr)];
                 let written: Vec<&&_> = fresh
                     .iter()
@@ -111,6 +104,10 @@ pub(crate) fn run(
                     .filter(|one: &TaskComment| held.comments.iter().all(|old| old.id != one.id))
                     .collect();
                 held.comments.extend(new);
+                // a failed write keeps the page to read again
+                if all {
+                    queue(held, target.older.as_ref(), older);
+                }
                 all.then_some(count)
             });
             if sent.is_some() {
@@ -137,6 +134,16 @@ pub(crate) fn run(
         Err(err) => tracing::warn!("watch: could not write {}: {err}", path.display()),
     }
     delivered
+}
+
+/// Drops the page just read and adds the ones it found, each cursor once.
+fn queue(held: &mut PrLedger, read: Option<&Older>, found: Vec<Older>) {
+    held.older.retain(|page| Some(page) != read);
+    let added: Vec<_> = found
+        .into_iter()
+        .filter(|page| !held.older.contains(page))
+        .collect();
+    held.older.extend(added);
 }
 
 /// Puts each PR's delivered comments on its triage task and keeps what that task holds, outcomes included, so a
