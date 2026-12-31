@@ -678,12 +678,17 @@ async fn read(
     let session = &ending.0;
     while let Ok(Some(line)) = lines.next_line().await {
         let mut log = lock(&session.log);
-        let heard = log.stream.hear(&line);
+        let mut heard = log.stream.hear(&line);
+        // said under the lock, so no interrupt gets in ahead of what was queued
+        if let Some(reply) = heard.reply
+            && !session.say(reply)
+        {
+            heard.events.push(ChatEvent::Error {
+                text: "the agent is not reading; what was queued was not sent".to_owned(),
+            });
+        }
         log.push(heard.events.clone());
         drop(log);
-        if let Some(reply) = heard.reply {
-            session.say(reply);
-        }
         told.said(session, &heard.events, Rest::Busy);
     }
     let status = child.wait().await;

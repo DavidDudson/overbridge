@@ -175,8 +175,17 @@ fn gist(lines: &str) -> Vec<String> {
 }
 
 fn ended(stream: &mut LiveStream) -> (Vec<ChatEvent>, Vec<String>) {
+    result_of(stream, "success")
+}
+
+/// The end an interrupted turn reports.
+fn interrupted(stream: &mut LiveStream) -> (Vec<ChatEvent>, Vec<String>) {
+    result_of(stream, "error_during_execution")
+}
+
+fn result_of(stream: &mut LiveStream, subtype: &str) -> (Vec<ChatEvent>, Vec<String>) {
     let heard = stream.hear(
-        &json!({"type":"result","is_error":true,"subtype":"error_during_execution"}).to_string(),
+        &json!({"type":"result","is_error":subtype != "success","subtype":subtype}).to_string(),
     );
 
     (heard.events, gist(&heard.reply.unwrap_or_default()))
@@ -215,7 +224,7 @@ fn send_now_interrupts_and_the_message_follows_without_an_error() {
 
     assert_eq!(gist(&line), ["interrupt"]);
     assert_eq!(
-        ended(&mut stream),
+        interrupted(&mut stream),
         (
             vec![ChatEvent::TurnEnd { failed: false }],
             vec!["b".to_owned()]
@@ -230,7 +239,7 @@ fn a_stop_keeps_the_queue_until_the_next_send() {
     send(&mut stream, "b");
     stream.command(ChatCommand::Interrupt).unwrap();
 
-    let released = ended(&mut stream).1;
+    let released = interrupted(&mut stream).1;
     let held = queued(&stream).join(",");
     let next = gist(&send(&mut stream, "c"));
 
@@ -390,4 +399,27 @@ fn a_background_script_does_not_end_at_its_receipt() {
     let receipt = json!({"type":"user","tool_use_result":{"asyncDispatched":true,"evalId":1},"message":{"content":[{"type":"tool_result","tool_use_id":"a","content":"(dispatched #1)"}]}});
 
     assert_eq!(heard(&mut stream, &receipt), []);
+}
+
+#[test]
+fn a_turn_that_fails_on_its_own_keeps_the_queue() {
+    let mut stream = LiveStream::default();
+    send(&mut stream, "a");
+    send(&mut stream, "b");
+
+    let released = stream
+        .hear(r#"{"type":"result","subtype":"error_during_execution","is_error":true}"#)
+        .reply;
+
+    assert_eq!((released, queued(&stream)), (None, vec!["b"]));
+}
+
+#[test]
+fn a_background_subagents_call_begins_no_turn() {
+    let mut stream = LiveStream::default();
+    let line = json!({"type":"assistant","parent_tool_use_id":"a1","message":{"id":"m","content":[{"type":"tool_use","id":"t","name":"Read","input":{}}]}});
+
+    stream.hear(&line.to_string());
+
+    assert!(!stream.turning());
 }

@@ -99,11 +99,13 @@ impl LiveStream {
             };
         }
         self.turning = false;
-        let events = if std::mem::take(&mut self.queue.interrupting) {
+        let events: Vec<_> = if std::mem::take(&mut self.queue.interrupting) {
             events.into_iter().filter_map(unfailed).collect()
         } else {
             events
         };
+        // the next message would fail the same way
+        self.queue.held |= events.contains(&ChatEvent::TurnEnd { failed: true });
         let mut lines = self.picked();
         if !self.queue.held {
             lines.extend(self.next_message());
@@ -476,7 +478,7 @@ const fn begins_turn(event: &ChatEvent) -> bool {
         ChatEvent::User { .. }
             | ChatEvent::Assistant { .. }
             | ChatEvent::Thinking { .. }
-            | ChatEvent::ToolStart { .. }
+            | ChatEvent::ToolStart { parent: None, .. }
     )
 }
 
