@@ -1960,6 +1960,10 @@
                     }
                   ],
                   "description": "Finding ids a later check or review contradicted, as an array or comma-separated [array of strings, or one comma-separated string, e.g. [\"f3\"]]"
+                },
+                "notes": {
+                  "type": "string",
+                  "description": "JSON object saying how each fixed id was fixed, one line each [string, e.g. \"{\\\"f1\\\":\\\"validate the id before the lookup\\\"}\"]"
                 }
               },
               "required": [

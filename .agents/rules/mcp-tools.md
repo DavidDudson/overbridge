@@ -28,6 +28,8 @@ paths:
 - `comment-recommend` reads whether comments need approval from the `<meta>/agent/<ws>.approvals` marker, not from config. Keep it so.
 - `local-review` writers keep the `localReview` key order `summary`, `at`, `heads`, `risks` and write through `ob_fs::update_json`.
 - Give a finding line its origin `sha` and an actioned disposition its `fixSha`, whatever the source (panel, bot, human). Append; never rewrite a stored line.
+- Keep the finding's summary words in its panel id, so another issue at the same spot never inherits a decision.
+- Count a finding with no disposition, or `needs-human`, as undecided. From the next major release `overbridge gh pr create|ready|merge` refuses a branch that has one; a new way to ship calls `ob_findings::undecided` too.
 - Triage a finding with its own `finding-triage` line (`findings triage`); the fold keeps the reviewer's stored `category` for the stats.
 - `findings` stores `<meta>/findings/<safe ws>.jsonl` with folder 0700 and file 0600. Keep the reasons table in `crates/ob-findings/src/reasons.rs` in step with the `taxonomy` golden.
 

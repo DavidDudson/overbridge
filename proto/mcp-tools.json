@@ -2388,6 +2388,12 @@
           "example": [
             "f3"
           ]
+        },
+        {
+          "name": "notes",
+          "description": "JSON object saying how each fixed id was fixed, one line each",
+          "type": "string",
+          "example": "{\"f1\":\"validate the id before the lookup\"}"
         }
       ],
       "readOnly": false,

@@ -27,14 +27,17 @@ mod stats;
 mod store;
 mod summary;
 mod triage;
+mod undecided;
 
 use std::path::Path;
 
 use serde_json::Value;
 
+pub use crate::dispose::{NoteFault, fix_note};
 use crate::failure::Failure;
 use crate::record::Link;
 use crate::store::Store;
+pub use crate::undecided::{Undecided, undecided};
 
 const USAGE: &str = "usage: overbridge findings taxonomy
        overbridge findings ingest [<repo>] [--pr <n>] [--fresh]
