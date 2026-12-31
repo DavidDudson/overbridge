@@ -173,7 +173,7 @@ pub fn comment_targets(
                         .unwrap_or_default(),
                     older: held.and_then(|held| held.older.first().cloned()),
                     floor: ledger.started,
-                    seen: held.map(|held| held.seen.clone()).unwrap_or_default(),
+                    seen: held.map_or_default(|held| held.seen.clone()),
                 };
                 let from = held.map_or(target.turn_at, |held| held.from);
                 let target = CommentTarget {
@@ -398,7 +398,7 @@ pub fn parse_comments(reply: &str, targets: &[CommentTarget]) -> Vec<Option<PrPa
                 }
             });
 
-            Some(merged([pull_page(newest, target)].into_iter().chain(older)))
+            Some(merged(std::iter::once(pull_page(newest, target)).chain(older)))
         })
         .collect()
 }
