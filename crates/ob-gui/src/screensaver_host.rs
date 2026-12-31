@@ -148,6 +148,7 @@ pub(super) fn open(shell: &mut Shell, window: &Window, cx: &mut Context<'_, Shel
         .is_some_and(|gpu| gpu.is_software_emulated);
     let still = software || cx.reduce_motion();
     let seed = shell
+        .reach
         .stub
         .as_ref()
         .map_or_else(status_bar::epoch_ms, |_| STUB_SEED);

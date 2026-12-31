@@ -13,7 +13,7 @@ use crate::screens::Screen;
 use crate::tabs::Tab;
 
 pub(super) fn write(shell: &mut Shell, cx: &App) {
-    if shell.stub.is_none() {
+    if shell.reach.stub.is_none() {
         return;
     }
     let block: String = facts(shell, cx)

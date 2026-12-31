@@ -73,7 +73,7 @@ fn create(shell: &mut Shell, name: &str, repo: &str, cx: &Context<'_, Shell>) {
 
         return;
     }
-    let actions = Arc::clone(&shell.tab_actions);
+    let actions = Arc::clone(&shell.reach.tab_actions);
     let call = new_call(name, repo);
 
     cx.spawn(async move |this, cx| {

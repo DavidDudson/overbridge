@@ -148,7 +148,7 @@ fn keys_after(shell: &mut Shell, then: Then, window: &mut Window, cx: &mut Conte
 }
 
 fn post(shell: &Shell, ws: String, call: ob_gui_views::ActionCall, cx: &Context<'_, Shell>) {
-    let actions = Arc::clone(&shell.tab_actions);
+    let actions = Arc::clone(&shell.reach.tab_actions);
     cx.spawn(async move |this, cx| {
         let result = cx
             .background_executor()
