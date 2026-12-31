@@ -311,7 +311,13 @@ fn record_decisions(
         )
         .collect();
 
-    drop(ob_fs::outcome::dispose(meta, ws, io.now_ms, &became));
+    drop(ob_fs::outcome::dispose(
+        meta,
+        ws,
+        io.now_ms,
+        ob_fs::outcome::Decider::Agent,
+        &became,
+    ));
 }
 
 pub(super) fn run(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {

@@ -572,7 +572,17 @@ fn finished_list(meta: &Path) -> Result<Value, ViewError> {
     model(&finished::list(&finished::ListInput { records, live }))
 }
 
-fn finished_summary(meta: &Path, ws: &str) -> Result<Value, ViewError> {
+/// The rows of the cached work list that name a ticket.
+fn tickets(worklist: Option<&Value>) -> Vec<finished::Ticket> {
+    worklist
+        .and_then(|held| held.get("rows")?.as_array())
+        .into_iter()
+        .flatten()
+        .filter_map(|row| finished::Ticket::deserialize(row).ok())
+        .collect()
+}
+
+fn finished_summary(meta: &Path, ws: &str, worklist: Option<&Value>) -> Result<Value, ViewError> {
     let missing = || ViewError::NoWorkspace(ws.to_owned());
     let record = Some(ws)
         .filter(|ws| is_name(ws))
@@ -609,6 +619,7 @@ fn finished_summary(meta: &Path, ws: &str) -> Result<Value, ViewError> {
         meta: meta.display().to_string(),
         record,
         texts,
+        tickets: tickets(worklist),
     }))
 }
 
@@ -1729,7 +1740,7 @@ pub fn view_with(
             automation_view(meta, settings.automation, &query)
         }
         ("finished", None) => finished_list(meta),
-        ("finished", Some(ws)) => finished_summary(meta, ws),
+        ("finished", Some(ws)) => finished_summary(meta, ws, settings.worklist.as_deref()),
         ("find", Some(query)) => find_view(meta, query, probe.now_ms),
         ("armadas", None) => model(&armadas::armadas(armadas_view(meta))),
         ("armadas", Some(name)) => armada_summary_view(meta, name, &draw, probe),

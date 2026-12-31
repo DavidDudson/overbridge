@@ -5,7 +5,8 @@ use std::collections::BTreeMap;
 
 use ob_gui_api::{Key, KeyOutcome, Modifiers, Query, StepMark};
 use ob_proto::gui::{
-    Finished, FinishedFacts, FinishedRow, FinishedStep, FinishedSummary, StepStatus,
+    Finished, FinishedDecision, FinishedFacts, FinishedLeft, FinishedRow, FinishedStep,
+    FinishedSummary, StepStatus,
 };
 
 use ob_time::age::SHORT_DAYS;
@@ -205,6 +206,24 @@ fn clean_facts(facts: &FinishedFacts) -> FinishedFacts {
         pr_state: text(&facts.pr_state),
         by: text(&facts.by),
         shipped: facts.shipped.as_deref().map(prose),
+        decisions: facts
+            .decisions
+            .iter()
+            .map(|one| FinishedDecision {
+                what: plain(&one.what),
+                who: one.who.as_deref().map(plain),
+                at: one.at,
+            })
+            .collect(),
+        left: facts
+            .left
+            .iter()
+            .map(|one| FinishedLeft {
+                id: one.id.as_deref().map(plain),
+                text: one.text.as_deref().map(plain),
+                url: one.url.clone(),
+            })
+            .collect(),
         follow_ups: facts
             .follow_ups
             .as_ref()
@@ -398,6 +417,7 @@ impl FinishedPane {
     pub fn all_open(&self) -> bool {
         FinishedSection::ALL
             .into_iter()
+            .filter(|section| self.summary().is_none_or(|summary| section.shown(summary)))
             .all(|section| self.is_open(section))
     }
 

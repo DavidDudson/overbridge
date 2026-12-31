@@ -238,7 +238,7 @@ impl std::fmt::Display for NoteFault {
 impl std::error::Error for NoteFault {}
 
 /// What became of the local review's findings, for the workspace's outcome record. Best effort.
-fn keep_outcome(done: &[Disposition], ws: &str, now: u64, store: &Store) {
+fn keep_outcome(done: &[Disposition], ws: &str, now: u64, by: &str, store: &Store) {
     let reasons: Vec<String> = done
         .iter()
         .map(|found| {
@@ -258,17 +258,23 @@ fn keep_outcome(done: &[Disposition], ws: &str, now: u64, store: &Store) {
         .iter()
         .zip(&reasons)
         .map(|(found, reason)| {
-            let disposition = if found.outcome == "actioned" {
-                outcome::Disposition::Fixed
-            } else {
-                outcome::Disposition::Dismissed
+            let disposition = match (found.outcome, found.reason) {
+                ("actioned", _) => outcome::Disposition::Fixed,
+                (_, Some("left-unfixed" | "deferred-followup")) => outcome::Disposition::Open,
+                _ => outcome::Disposition::Dismissed,
             };
 
             (found.id.as_str(), disposition, Some(reason.as_str()))
         })
         .collect();
 
-    drop(outcome::dispose(store.meta(), ws, now, &became));
+    let decider = if by == "user" {
+        outcome::Decider::You
+    } else {
+        outcome::Decider::Agent
+    };
+
+    drop(outcome::dispose(store.meta(), ws, now, decider, &became));
 }
 
 /// All items or none, decided by `by`. An agent leaving a finding undone never replaces the user's decision.
@@ -336,7 +342,7 @@ pub(crate) fn dispose(
             .collect();
 
         store.append(holder, &theirs)?;
-        keep_outcome(&theirs, holder, now, store);
+        keep_outcome(&theirs, holder, now, by, store);
     }
     done.retain(|found| !kept.contains(&found.id));
     let count = |outcome: &str| done.iter().filter(|found| found.outcome == outcome).count();
