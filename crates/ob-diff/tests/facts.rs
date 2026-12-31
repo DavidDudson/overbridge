@@ -1,6 +1,7 @@
 //! The verdicts that need to know what a word is, from the diff text alone.
 
 use ob_diff::{DiffError, FocusOptions, Languages, Noise, analyze, changes, parse_diff};
+use ob_lang::{Language, LineRules, Syntax};
 use pretty_assertions::assert_eq;
 
 const LANGUAGES: Languages = Languages::new(&[
@@ -441,5 +442,37 @@ fn code_commented_out_around_its_context_stays() -> Result<(), DiffError> {
 
     assert_eq!(verdicts(diff)?, ["+/*", "+*/"]);
 
+    Ok(())
+}
+
+#[test]
+fn a_registered_language_needs_only_its_data() -> Result<(), DiffError> {
+    static LINES: LineRules = LineRules {
+        comment: &["--"],
+        ..LineRules::PLAIN
+    };
+    const MADE_UP: &[Language] = &[Language {
+        extensions: &["zz"],
+        lines: &LINES,
+        syntax: Syntax {
+            line_comment: &["--"],
+            ..Syntax::PLAIN
+        },
+    }];
+    let diff = modified("a.zz", &[(&["-- old words"], &["-- new words"])]);
+    let registered = FocusOptions {
+        languages: Languages::new(&[MADE_UP]),
+        ..FocusOptions::default()
+    };
+    let noise = |options: &FocusOptions| -> Result<Vec<Option<Noise>>, DiffError> {
+        Ok(analyze(&parse_diff(&diff)?, options)?
+            .iter()
+            .flat_map(changes)
+            .map(|change| change.noise)
+            .collect())
+    };
+
+    assert_eq!(noise(&registered)?, vec![Some(Noise::Comments)]);
+    assert_eq!(noise(&FocusOptions::default())?, vec![None]);
     Ok(())
 }
