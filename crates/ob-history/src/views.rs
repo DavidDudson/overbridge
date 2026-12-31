@@ -428,11 +428,10 @@ fn by_cost(opts: &Options, env: &Env<'_>, since: f64) -> Result<Printed, History
         .into_iter()
         .filter(|(ws, _)| wanted(ws))
         .collect();
-    let oldest = read.iter().map(|(ws, records)| {
-        let first = records.iter().map(Record::at).fold(f64::INFINITY, f64::min);
-        (ws.as_str(), first)
-    });
-    let lost = cost_total::Lost::find(env.meta, oldest, since, |ws| {
+    let times = read
+        .iter()
+        .map(|(ws, records)| (ws.as_str(), records.iter().map(Record::at).collect()));
+    let lost = cost_total::Lost::find(env.meta, times, since, |ws| {
         wanted(ws) && opts.ws.as_deref().is_none_or(|only| only == ws)
     });
     let history: Vec<(String, summary::Summary)> = read

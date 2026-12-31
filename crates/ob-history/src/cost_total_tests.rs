@@ -146,7 +146,11 @@ fn cut_logs() -> tempfile::TempDir {
         std::fs::write(&file, lines).unwrap();
         ob_fs::cut_to_newest_half(&file).unwrap();
     };
-    log("history", "a.jsonl", "{\"at\":100}\n{\"at\":200}\n");
+    log(
+        "history",
+        "a.jsonl",
+        "{\"at\":100}\n{\"at\":150}\n{\"at\":200}\n{\"at\":250}\n",
+    );
     log(
         "ci-jobs",
         "jobs.jsonl",
@@ -155,21 +159,37 @@ fn cut_logs() -> tempfile::TempDir {
     meta
 }
 
+#[test]
+fn an_empty_report_says_when_records_were_cut() {
+    let meta = cut_logs();
+    let lost = Lost::find(meta.path(), [], 50.0, |_| true);
+
+    let got = report(&[], &BTreeMap::new(), &lost).lines();
+
+    assert_eq!(
+        got,
+        ["nothing left for this selection: records inside the window were trimmed"]
+    );
+}
+
 #[rstest::rstest]
-#[case::history_lost(200.0, 50.0, "a", true, false)]
-#[case::server_store_still_holds_it(100.0, 50.0, "a", false, false)]
-#[case::nothing_read(f64::INFINITY, 50.0, "a", true, false)]
-#[case::cut_before_the_window(200.0, 150.0, "a", false, false)]
-#[case::jobs_lost(100.0, 50.0, "gone", false, true)]
+#[case::history_lost(&[200.0, 250.0], 50.0, "a", true, false)]
+#[case::server_store_still_holds_it(&[100.0, 150.0, 200.0], 50.0, "a", false, false)]
+#[case::server_missed_the_newer_dropped_lines(&[100.0, 200.0], 50.0, "a", true, false)]
+#[case::nothing_read(&[], 50.0, "a", true, false)]
+#[case::cut_before_the_window(&[200.0], 160.0, "a", false, false)]
+#[case::jobs_lost(&[100.0, 150.0], 50.0, "gone", false, true)]
 fn a_log_cut_inside_the_window_marks_the_total(
-    #[case] oldest: f64,
+    #[case] times: &[f64],
     #[case] since: f64,
     #[case] ws: &str,
     #[case] history_cut: bool,
     #[case] jobs_cut: bool,
 ) {
     let meta = cut_logs();
-    let lost = Lost::find(meta.path(), [("a", oldest)], since, |found| found == ws);
+    let lost = Lost::find(meta.path(), [("a", times.to_vec())], since, |found| {
+        found == ws
+    });
     // `a` has both parts, so only a cut can mark the total
     let rows = [("a".to_owned(), history(1.0, 1.0, 1.0))];
     let jobs = BTreeMap::from([("a".to_owned(), ci(Some(0.25), 0))]);

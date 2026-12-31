@@ -126,19 +126,22 @@ pub(crate) struct Lost {
 }
 
 impl Lost {
-    /// `oldest` holds each workspace's oldest history line that was read, infinite when none was: the server's store
-    /// may still hold what its file dropped.
+    /// `read` holds the times of each workspace's history lines that were read. The server's store may still hold
+    /// what the file dropped, which takes both ends of the dropped range: it may have missed the newer lines.
     pub(crate) fn find<'a>(
         meta: &Path,
-        oldest: impl IntoIterator<Item = (&'a str, f64)>,
+        read: impl IntoIterator<Item = (&'a str, Vec<f64>)>,
         since: f64,
         wanted: impl Fn(&str) -> bool,
     ) -> Self {
-        let history = oldest
+        let history = read
             .into_iter()
-            .filter(|(ws, oldest)| {
-                ob_fs::trimmed(&store::file_for(&meta.join("history"), ws))
-                    .is_some_and(|cut| cut.to >= since && *oldest > cut.from)
+            .filter(|(ws, times)| {
+                ob_fs::trimmed(&store::file_for(&meta.join("history"), ws)).is_some_and(|cut| {
+                    let held = times.iter().any(|at| *at <= cut.from)
+                        && times.iter().any(|at| (*at - cut.to).abs() < f64::EPSILON);
+                    cut.to >= since && !held
+                })
             })
             .map(|(ws, _)| ws.to_owned())
             .collect();
@@ -242,6 +245,7 @@ impl Spent {
 pub(crate) struct Report {
     rows: Vec<(String, Spent)>,
     total: Spent,
+    cut: bool,
 }
 
 /// Joins the folded history of each workspace with its recorded CI jobs.
@@ -283,7 +287,9 @@ pub(crate) fn report(
         .with_history_cut(!lost.history.is_empty())
         .with_jobs_cut(!lost.ci.is_empty());
 
-    Report { rows, total }
+    let cut = !lost.history.is_empty() || !lost.ci.is_empty();
+
+    Report { rows, total, cut }
 }
 
 impl Report {
@@ -304,6 +310,12 @@ impl Report {
     }
 
     pub(crate) fn lines(&self) -> Vec<String> {
+        if self.rows.is_empty() && self.cut {
+            return vec![
+                "nothing left for this selection: records inside the window were trimmed"
+                    .to_owned(),
+            ];
+        }
         if self.rows.is_empty() {
             return vec!["no cost or time recorded for this selection".to_owned()];
         }
