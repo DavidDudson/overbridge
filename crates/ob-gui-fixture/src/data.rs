@@ -1,6 +1,6 @@
 use serde_json::{Value, json};
 
-use crate::code::{DIFF_PATCH, patched_source};
+use crate::code::{DIFF_PATCH, SIGNATURES_PATCH, SIGNATURES_SOURCE, patched_source};
 use crate::reply::{Reply, Table};
 use crate::scenario::Scenario;
 
@@ -1015,6 +1015,42 @@ fn serve_key_changes(views: &Views, table: &mut Table) {
     }
 }
 
+fn served_with(views: &Views, add: fn(&Views, &mut Table)) -> Table {
+    let mut served = serve(views);
+    add(views, &mut served);
+    served
+}
+
+/// Each workspace's diff again, with the changed file's text and item spans in its notes.
+fn serve_signatures(views: &Views, table: &mut Table) {
+    let item = |start: u32, end: u32, container: bool| json!({"start": start, "header": start, "end": end, "container": container});
+    let source = json!({
+        "lines": SIGNATURES_SOURCE.lines().collect::<Vec<_>>(),
+        "items": [
+            item(3, 19, true),
+            item(4, 6, false),
+            item(8, 10, false),
+            item(12, 14, false),
+            item(16, 18, false),
+            item(21, 29, true),
+            item(22, 24, false),
+            item(26, 28, false),
+        ],
+    });
+    let notes = json!({
+        "files": [{"path": "src/planner/retry.rs", "hidden": false, "hunks": [], "source": source}],
+        "counts": {"files": 1, "filesToRead": 1, "lines": 2, "linesToRead": 2, "hidden": []},
+    });
+    let diff =
+        reply(&json!({"repos": [{"repo": "app", "diff": SIGNATURES_PATCH, "notes": notes}]}));
+    table.extend(
+        rows(&views.sidebar, "workspaces")
+            .into_iter()
+            .filter_map(|item| Some(format!("/view/diff/{}", item.get("ws")?.as_str()?)))
+            .map(|path| (path, diff.clone())),
+    );
+}
+
 /// Each workspace's diff again, with the changed file's text in its notes.
 fn serve_file_texts(views: &Views, table: &mut Table) {
     let notes = json!({
@@ -1162,12 +1198,8 @@ pub(crate) fn table(scenario: Scenario) -> Table {
 
             return served;
         }
-        Scenario::KeyChanges => {
-            let mut served = serve(&views);
-            serve_key_changes(&views, &mut served);
-
-            return served;
-        }
+        Scenario::KeyChanges => return served_with(&views, serve_key_changes),
+        Scenario::Signatures => return served_with(&views, serve_signatures),
         Scenario::Empty => views = empty(),
         Scenario::Many => many(&mut views),
         Scenario::Long => each_view(&mut views, |value| {

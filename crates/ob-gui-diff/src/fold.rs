@@ -7,6 +7,8 @@ use std::ops::{Range, RangeInclusive};
 use ob_diff::{DiffLine, FileDiff, FileStatus, Hunk, LineKind};
 use ob_proto::gui::{ItemSpan, SourceNote};
 
+use crate::prefs::Signatures;
+
 /// A longer item keeps only its context lines; the rest opens from its gaps.
 pub(crate) const ITEM_LIMIT: usize = 200;
 
@@ -182,12 +184,13 @@ fn ordered(items: &[ItemSpan]) -> Vec<ItemSpan> {
 }
 
 /// Turns `mask`, the context rule over the padded `file`, into the view by function. `noise` marks, per hunk and
-/// line, the changes the analysis hides.
+/// line, the changes the analysis hides; `signatures` says which unchanged header lines are added.
 pub(crate) fn fold(
     file: &FileDiff,
     mask: &mut [Vec<bool>],
     noise: &[Vec<bool>],
     items: &[ItemSpan],
+    signatures: Signatures,
 ) {
     let lines = file.hunks.iter().flat_map(|hunk| &hunk.lines);
     let mut spots: Vec<Spot<'_>> = places(1, &lines.cloned().collect::<Vec<_>>())
@@ -223,8 +226,15 @@ pub(crate) fn fold(
         };
         let header = line(item.header);
         if item.container {
+            let named = match signatures {
+                Signatures::On => true,
+                Signatures::Changed => inside
+                    .iter()
+                    .any(|spot| spot.inside(&span) && spot.changed() && !spot.noisy),
+                Signatures::Off => false,
+            };
             for spot in inside.iter_mut().filter(|spot| !spot.changed()) {
-                *spot.shown |= spot.at == header || spot.at == *span.end();
+                *spot.shown |= named && (spot.at == header || spot.at == *span.end());
             }
             continue;
         }
@@ -233,6 +243,11 @@ pub(crate) fn fold(
             .iter()
             .any(|spot| spot.inside(&span) && spot.changed() && !spot.noisy);
         let long = span.end().saturating_sub(*span.start()) >= ITEM_LIMIT;
+        let named = match signatures {
+            Signatures::On => true,
+            Signatures::Changed => read,
+            Signatures::Off => false,
+        };
         for spot in inside.iter_mut().filter(|spot| spot.inside(&span)) {
             let hidden = spot.changed() && spot.noisy;
             match (read, long) {
@@ -240,7 +255,7 @@ pub(crate) fn fold(
                 (true, true) => {}
                 (false, _) => *spot.shown &= spot.changed(),
             }
-            *spot.shown |= spot.at == header && spot.kind != LineKind::Removed && !hidden;
+            *spot.shown |= named && spot.at == header && spot.kind != LineKind::Removed && !hidden;
         }
     }
 }
@@ -357,16 +372,47 @@ mod tests {
     fn a_one_line_change_draws_its_whole_function_and_folds_the_others() {
         let state = focused(ONE_LINE, source(20, &[(1, 5), (7, 14), (16, 19)]), &[None]);
 
-        assert_eq!(drawn(&state), "1 G5 7 8 9 - 10 11 12 13 14 G1 16 G4");
+        assert_eq!(drawn(&state), "G6 7 8 9 - 10 11 12 13 14 G6");
+    }
+
+    #[test]
+    fn signatures_pick_which_item_and_container_lines_are_added() {
+        // an impl of two functions around line 10's change, then an unchanged impl
+        let item = |start, end, container| ItemSpan {
+            start,
+            header: start,
+            end,
+            container,
+        };
+        let cases = [
+            (Signatures::On, "G1 2 3 G4 8 9 - 10 11 G2 14 G1 16 G3 20"),
+            (Signatures::Changed, "G1 2 G5 8 9 - 10 11 G2 14 G6"),
+            (Signatures::Off, "G7 8 9 - 10 11 G9"),
+        ];
+        for (signatures, want) in cases {
+            let mut note = source(20, &[]);
+            note.items = vec![
+                item(2, 14, true),
+                item(3, 6, false),
+                item(8, 11, false),
+                item(16, 20, true),
+            ];
+            let mut state = focused(ONE_LINE, note, &[None]);
+
+            state.set_signatures(signatures, 80);
+
+            assert_eq!(drawn(&state), want, "{signatures:?}");
+        }
     }
 
     #[test]
     fn a_function_whose_only_change_is_noise_stays_folded_and_says_why() {
-        let state = focused(
+        let mut state = focused(
             ONE_LINE,
             source(20, &[(7, 14)]),
             &[Some(HideReason::Comments)],
         );
+        state.set_signatures(Signatures::On, 80);
         let why = state
             .layout()
             .window(0, state.layout().len())
@@ -507,7 +553,7 @@ mod tests {
         state.set_focus(vec![note(&one), note(&one)], 80);
         let closed = drawn(&state);
 
-        state.pick_row(3, 80);
+        state.pick_row(2, 80);
         assert!(state.open_gap(80), "{closed}");
 
         let second = closed

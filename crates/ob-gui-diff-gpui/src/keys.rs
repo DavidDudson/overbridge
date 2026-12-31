@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 use ob_action::Scope;
 use ob_diffview::{Mode, Seen};
 use ob_gui_api::{Key, Modifiers};
-use ob_gui_diff::{DiffState, Move, PatchAction, Side};
+use ob_gui_diff::{DiffState, Move, PatchAction, Side, Signatures};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Command {
@@ -45,6 +45,7 @@ pub enum Command {
     OpenHidden,
     Threads,
     ItemNames,
+    Signatures(Signatures),
     Reply,
     ResolveThread,
     FullDiff,
@@ -275,6 +276,7 @@ pub fn apply(state: &mut DiffState, command: Command, height: usize) -> Effect {
         }
         Command::Threads => state.toggle_threads(height),
         Command::ItemNames => state.toggle_item_names(height),
+        Command::Signatures(signatures) => state.set_signatures(signatures, height),
         Command::ToggleRelaxed => state.toggle_relaxed(height),
         Command::Select => state.toggle_selection(),
         Command::Viewed => {

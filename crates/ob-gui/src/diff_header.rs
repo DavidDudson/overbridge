@@ -7,9 +7,10 @@ use ob_gui_api::Theme;
 use ob_gui_api::control_ids::{
     ControlId, DIFF_CHURN, DIFF_CONTEXT, DIFF_EXPAND_ALL, DIFF_FOLD_ALL, DIFF_FOLLOW,
     DIFF_ITEM_NAMES, DIFF_NEWER_EDIT, DIFF_NEWER_TURN, DIFF_OLDER_EDIT, DIFF_OLDER_TURN,
-    DIFF_RELOAD, DIFF_SINCE_VIEW, DIFF_THREADS, DIFF_VIEWED,
+    DIFF_RELOAD, DIFF_SIGNATURES_CHANGED, DIFF_SIGNATURES_OFF, DIFF_SIGNATURES_ON, DIFF_SINCE_VIEW,
+    DIFF_THREADS, DIFF_VIEWED,
 };
-use ob_gui_diff_gpui::{Command, DiffPane, DiffPrefs, OnPick, Pick};
+use ob_gui_diff_gpui::{Command, DiffPane, DiffPrefs, OnPick, Pick, Signatures};
 
 use super::layout_switch;
 use crate::controls::button::{Button, Variant};
@@ -162,7 +163,24 @@ pub(super) fn view_controls(
         .collect()
 }
 
-/// The context width while there is one to change, then the item names.
+/// One entry per choice of signature lines; none while everything is drawn.
+fn signature_entries(pane: &DiffPane, on_pick: &OnPick) -> impl Iterator<Item = Entry> {
+    let chosen = pane.state().signatures();
+    Signatures::ALL
+        .into_iter()
+        .filter(|_| !pane.state().everything())
+        .map(move |listed| {
+            let (name, control) = match listed {
+                Signatures::On => ("Signatures: all", DIFF_SIGNATURES_ON),
+                Signatures::Changed => ("Signatures: changed only", DIFF_SIGNATURES_CHANGED),
+                Signatures::Off => ("Signatures: none", DIFF_SIGNATURES_OFF),
+            };
+            let item = Item::new(name).checked(listed == chosen);
+            picks(item, control, on_pick, Command::Signatures(listed))
+        })
+}
+
+/// The context width while there is one to change, the signature lines, then the item names.
 fn shown_entries(pane: &DiffPane, on_pick: &OnPick) -> impl Iterator<Item = Entry> {
     let everything = pane.state().everything();
     let context = pane.context_lines().filter(|_| !everything).map(|lines| {
@@ -172,6 +190,7 @@ fn shown_entries(pane: &DiffPane, on_pick: &OnPick) -> impl Iterator<Item = Entr
     let names = Item::new("Item names").checked(pane.state().item_names());
     context
         .into_iter()
+        .chain(signature_entries(pane, on_pick))
         .chain([picks(names, DIFF_ITEM_NAMES, on_pick, Command::ItemNames)])
 }
 
