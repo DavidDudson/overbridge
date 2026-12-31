@@ -4,7 +4,6 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
@@ -60,8 +59,6 @@ pub enum CommandError {
 
 #[derive(Debug, PartialEq, Eq)]
 pub struct Events {
-    /// Changes with each agent started, so a reader knows to begin again.
-    pub run: u64,
     pub running: bool,
     /// The cursor to read from next.
     pub next: usize,
@@ -211,7 +208,6 @@ impl Told {
 
 struct Session {
     cwd: PathBuf,
-    run: u64,
     log: Mutex<Log>,
     /// Lines for the agent's stdin; `None` once it is asked to stop.
     input: Mutex<Option<mpsc::Sender<String>>>,
@@ -281,8 +277,6 @@ enum Slot {
 #[derive(Clone)]
 pub struct ChatHandle {
     slots: Arc<Mutex<BTreeMap<String, Slot>>>,
-    /// Sessions started so far.
-    runs: Arc<AtomicU64>,
     launch: Launch,
     publish: Publish,
     meta: Option<PathBuf>,
@@ -303,7 +297,6 @@ impl ChatHandle {
     pub fn new(launch: Launch, publish: Publish) -> Self {
         Self {
             slots: Arc::default(),
-            runs: Arc::default(),
             launch,
             publish,
             meta: None,
@@ -490,7 +483,6 @@ impl ChatHandle {
         }
         let session = Arc::new(Session {
             cwd: invocation.cwd.clone(),
-            run: self.runs.fetch_add(1, Ordering::Relaxed).saturating_add(1),
             log: Mutex::new(log),
             input: Mutex::new(Some(input)),
             group,
@@ -536,7 +528,6 @@ impl ChatHandle {
         let log = lock(&session.log);
 
         Some(Events {
-            run: session.run,
             running: session.running(),
             next: log.next(),
             events: log.since(from),

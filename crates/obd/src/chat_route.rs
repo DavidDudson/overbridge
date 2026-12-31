@@ -134,7 +134,7 @@ fn read(chat: &ChatHandle, ws: &str, query: &str) -> Reply {
         |found| {
             let state = if found.running { "running" } else { "ended" };
 
-            json!({ "state": state, "run": found.run, "next": found.next, "events": found.events })
+            json!({ "state": state, "next": found.next, "events": found.events })
         },
     );
 
