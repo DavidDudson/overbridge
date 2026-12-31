@@ -4,10 +4,13 @@ use std::collections::{BTreeSet, HashMap};
 use std::path::Path;
 
 use ob_diff::{FileDiff, FileStatus, Grammar, Hunk, LineKind, MAX_WHOLE_BYTES};
-use ob_items::{Change, Edit, FileText, Item, Kind, Language, Status};
+use ob_items::{Change, Edit, FileText, Item, Kind, Status};
 use ob_proto::gui::{DiffNotes, FileNote, ItemNote, ItemSpan, ItemStatus, SourceNote};
+use ob_syntax::Language;
 use ob_units::Bytes;
 use ob_worktree::Git;
+
+use crate::providers::LANGUAGES;
 
 /// Over this many files of a known language, no lists.
 const MAX_FILES: usize = 100;
@@ -143,8 +146,8 @@ fn fill_text(
         });
 }
 
-fn language_of(file: &FileDiff) -> Option<Language> {
-    Language::for_path(&file.path)
+fn language_of(file: &FileDiff) -> Option<&'static Language> {
+    LANGUAGES.for_path(&file.path)
 }
 
 /// Not through a link, which could name a file outside the repo.
@@ -207,7 +210,7 @@ fn fill(files: &[FileDiff], texts: &[Sides], notes: &mut [FileNote]) -> usize {
         .collect();
     let limit = ob_items::default_limit();
     let sides: Vec<FileText<'_>> = read.iter().map(|(_, text)| *text).collect();
-    let lists = ob_items::changes(&sides, limit);
+    let lists = ob_items::changes(LANGUAGES, &sides, limit);
     let mut room = MAX_SOURCE;
     for ((at, text), list) in read.iter().zip(lists) {
         let (Some(found), Some(file), Some(note)) = (list, files.get(*at), notes.get_mut(*at))
@@ -280,10 +283,9 @@ fn full_name(path: &str, item: &Item) -> String {
     if item.container.is_empty() {
         return item.name.clone();
     }
-    let joint = match Language::for_path(path) {
-        Some(Language::Rust) => "::",
-        _ => ".",
-    };
+    let joint = LANGUAGES
+        .for_path(path)
+        .map_or(".", |language| language.items.joint);
     format!(
         "{}{joint}{}",
         item.container.replace("::", joint),

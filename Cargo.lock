@@ -5948,12 +5948,13 @@ dependencies = [
 name = "ob-items"
 version = "0.1.0-dev"
 dependencies = [
+ "ob-provider-rust-syntax",
+ "ob-provider-typescript-syntax",
+ "ob-syntax",
  "ob-units",
  "pretty_assertions",
  "rstest",
  "tree-sitter",
- "tree-sitter-rust",
- "tree-sitter-typescript",
 ]
 
 [[package]]
@@ -6375,10 +6376,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "ob-provider-rust-syntax"
+version = "0.1.0-dev"
+dependencies = [
+ "ob-syntax",
+ "tree-sitter-rust",
+]
+
+[[package]]
 name = "ob-provider-typescript"
 version = "0.1.0-dev"
 dependencies = [
  "ob-provider",
+]
+
+[[package]]
+name = "ob-provider-typescript-syntax"
+version = "0.1.0-dev"
+dependencies = [
+ "ob-syntax",
+ "tree-sitter-typescript",
 ]
 
 [[package]]
@@ -6686,6 +6703,13 @@ dependencies = [
  "serde",
  "serde_json",
  "thiserror 2.0.27",
+]
+
+[[package]]
+name = "ob-syntax"
+version = "0.1.0-dev"
+dependencies = [
+ "tree-sitter",
 ]
 
 [[package]]
@@ -7081,7 +7105,9 @@ dependencies = [
  "ob-provider-js-package-managers",
  "ob-provider-nx",
  "ob-provider-rust",
+ "ob-provider-rust-syntax",
  "ob-provider-typescript",
+ "ob-provider-typescript-syntax",
  "ob-pty",
  "ob-refresh",
  "ob-release",
@@ -7092,6 +7118,7 @@ dependencies = [
  "ob-stacks",
  "ob-state",
  "ob-sweep",
+ "ob-syntax",
  "ob-time",
  "ob-turn",
  "ob-units",
