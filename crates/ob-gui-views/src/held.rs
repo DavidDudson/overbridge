@@ -12,7 +12,7 @@ use crate::call::{
 };
 use crate::check_icon::CheckIcon;
 use crate::fetch::Fetch;
-use crate::finish::{Finish, Sending};
+use crate::finish::{Finish, FinishAs, Sending};
 use crate::key::ViewKey;
 use crate::lines::{Mark, Span, ViewLine};
 use crate::slot::Slot;
@@ -47,6 +47,34 @@ pub struct Picked<'a> {
     pub lines: Option<(u64, u64)>,
 }
 
+/// What the finish bar under the diff shows.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Bar {
+    pub counts: String,
+    /// The overall comment that would be sent.
+    pub overall: Option<String>,
+    pub status: Vec<ViewLine>,
+    /// Whether "Send anyway" is ticked, where a send needs it.
+    pub force: Option<bool>,
+    /// Each way to finish and whether it can be submitted now.
+    pub choices: [(FinishAs, bool); 4],
+}
+
+/// A review the user is being asked to send.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Submission {
+    pub ws: String,
+    pub title: String,
+    pub message: String,
+    pub verdict: FinishAs,
+    pub call: ActionCall,
+}
+
+fn counted(count: usize, word: &str) -> String {
+    let plural = if count == 1 { "" } else { "s" };
+    format!("{count} {word}{plural}")
+}
+
 /// What the box is writing.
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Writing {
@@ -69,7 +97,9 @@ pub struct HeldPane {
     call: Option<ActionCall>,
     sent: Sent,
     refused: Option<String>,
-    finish: Option<Finish>,
+    finish: Finish,
+    /// The text Finish screen is over the list.
+    finishing: bool,
     /// What is being typed.
     typing: Option<(Writing, String)>,
     place: Option<(String, Option<u64>)>,
@@ -82,10 +112,14 @@ pub struct HeldPane {
 impl HeldPane {
     pub fn want(&mut self, ws: Option<&str>) -> Option<ViewKey> {
         if self.ws.as_deref() != ws {
+            let in_flight = std::mem::take(&mut self.in_flight);
             *self = Self {
                 ws: ws.map(str::to_owned),
                 stale: true,
-                in_flight: std::mem::take(&mut self.in_flight),
+                finish: ws
+                    .and_then(|ws| in_flight.get(ws))
+                    .map_or_else(Finish::default, |sending| Finish::waiting(*sending)),
+                in_flight,
                 ..Self::default()
             };
         }
@@ -138,11 +172,128 @@ impl HeldPane {
 
     pub fn finished(&mut self, ws: &str, result: &Result<String, String>) {
         self.in_flight.remove(ws);
-        if self.ws.as_deref() == Some(ws)
-            && let Some(finish) = &mut self.finish
-        {
-            finish.posted(result);
+        if self.ws.as_deref() == Some(ws) {
+            self.finish.posted(result);
             self.stale = true;
+        }
+    }
+
+    /// The finish bar under the diff; none until the review is read.
+    #[must_use]
+    pub fn bar(&self) -> Option<Bar> {
+        let review = self.review.model().filter(|_| !self.finishing)?;
+        let held = review.held.as_ref();
+        let replaced = |id| review.drafts.iter().any(|draft| draft.finding == Some(id));
+        let sent = held.map(|held| {
+            let kept = held
+                .findings
+                .iter()
+                .filter(|found| found.send && !replaced(found.id));
+            counted(kept.count(), "finding")
+        });
+        let counts = sent
+            .into_iter()
+            .chain((!review.drafts.is_empty()).then(|| counted(review.drafts.len(), "comment")))
+            .chain((self.pending > 0).then(|| counted(self.pending, "pending comment")))
+            .collect::<Vec<_>>();
+        let overall = review
+            .summary
+            .as_deref()
+            .or_else(|| held.map(|held| held.summary.as_str()))
+            .filter(|text| !text.is_empty())
+            .map(clean);
+        let status = self
+            .finish
+            .status(review)
+            .into_iter()
+            .chain(review.summary_asked.then(|| {
+                ViewLine::plain(
+                    "The agent is writing the overall comment\u{2026}",
+                    Token::InkMuted,
+                )
+            }))
+            .chain(self.refused.as_deref().map(ViewLine::fault))
+            .collect();
+
+        Some(Bar {
+            counts: if counts.is_empty() {
+                "Nothing to send yet".to_owned()
+            } else {
+                format!("To send: {}", counts.join(", "))
+            },
+            overall,
+            status,
+            force: self.finish.force(review),
+            choices: FinishAs::ALL.map(|verdict| (verdict, self.finish.takes(verdict, review))),
+        })
+    }
+
+    /// What submitting `verdict` would send now, to hold while the user is asked.
+    #[must_use]
+    pub fn submission(&self, verdict: FinishAs) -> Option<Submission> {
+        let ws = self.ws.clone()?;
+        let review = self.review.model()?;
+        let call = self.finish.call(verdict, review)?;
+        let message = match verdict {
+            FinishAs::Dismiss => "This removes the review workspace.".to_owned(),
+            FinishAs::Approve => "Sends it to GitHub as you. The findings are left out.".to_owned(),
+            FinishAs::Comment | FinishAs::RequestChanges => {
+                format!("Sends it to GitHub as you. {}.", self.bar()?.counts)
+            }
+        };
+
+        Some(Submission {
+            title: format!("{} {}#{}?", verdict.label(), clean(&review.slug), review.pr),
+            message,
+            ws,
+            verdict,
+            call,
+        })
+    }
+
+    /// Sends what the user confirmed, unless that review is already being sent.
+    pub fn send_submission(&mut self, submission: Submission) {
+        let Submission {
+            ws, verdict, call, ..
+        } = submission;
+        if self.in_flight.contains_key(&ws) {
+            return;
+        }
+        if self.ws.as_ref() == Some(&ws) {
+            self.finish.sent(verdict);
+        }
+        let sending = match verdict {
+            FinishAs::Dismiss => Sending::Dismiss,
+            FinishAs::Comment | FinishAs::Approve | FinishAs::RequestChanges => Sending::Review,
+        };
+        self.in_flight.insert(ws, sending);
+        self.call = Some(call);
+    }
+
+    pub fn toggle_force(&mut self) {
+        if let Some(review) = self.review.model() {
+            self.finish.toggle_force(review);
+        }
+    }
+
+    /// Opens the box on the overall comment.
+    pub fn write_overall(&mut self) {
+        if self.typing.is_none() {
+            self.overall();
+        }
+    }
+
+    pub fn write_it_for_me(&mut self) {
+        self.ask_agent_to_write();
+    }
+
+    /// A send outlives the selection, so the review shows it when picked again.
+    fn track_send(&mut self) {
+        if self.call.is_some()
+            && let Some(ws) = &self.ws
+            && let Some(sending) = self.finish.sending()
+        {
+            self.in_flight.insert(ws.clone(), sending);
         }
     }
 
@@ -339,7 +490,7 @@ impl HeldPane {
 
     /// A key that writes or drops the user's own words; false when it has nothing to act on.
     fn authoring(&mut self, name: &str) -> bool {
-        if self.finish.is_some() {
+        if self.finishing {
             return false;
         }
         match name {
@@ -410,7 +561,7 @@ impl HeldPane {
     /// Whether finishing or the findings have the keys, ahead of anything drawn over them.
     #[must_use]
     pub const fn holds_keys(&self) -> bool {
-        self.finish.is_some() || self.focused
+        self.finishing || self.focused
     }
 
     /// Whether the last thing sent was turned down.
@@ -427,7 +578,7 @@ impl HeldPane {
 
     /// Opens the ask box. Returns false with no review to ask about.
     pub fn ask(&mut self) -> bool {
-        let open = self.finish.is_none() && self.review.model().is_some();
+        let open = !self.finishing && self.review.model().is_some();
         if open {
             self.typing
                 .get_or_insert_with(|| (Writing::Question, String::new()));
@@ -550,14 +701,10 @@ impl HeldPane {
             return KeyOutcome::Consumed;
         }
         let opens = key.modifiers == Modifiers::SHIFT && key.name == "f";
-        if opens
-            && self.finish.is_none()
-            && self.sent == Sent::Nothing
-            && self.review.model().is_some()
-        {
+        if opens && !self.finishing && self.sent == Sent::Nothing && self.review.model().is_some() {
             let busy = self.ws.as_ref().and_then(|ws| self.in_flight.get(ws));
-            self.finish =
-                Some(busy.map_or_else(Finish::default, |sending| Finish::waiting(*sending)));
+            self.finish = busy.map_or_else(Finish::default, |sending| Finish::waiting(*sending));
+            self.finishing = true;
             return KeyOutcome::Consumed;
         }
         let name = key_name(key);
@@ -567,16 +714,9 @@ impl HeldPane {
         if self.authoring(&key.name) {
             return KeyOutcome::Consumed;
         }
-        if let (Some(finish), Some(review)) = (&mut self.finish, self.review.model()) {
-            if !finish.key(&key.name, review, &mut self.call) {
-                self.finish = None;
-            }
-            if self.call.is_some()
-                && let Some(ws) = &self.ws
-                && let Some(sending) = self.finish.as_ref().and_then(Finish::sending)
-            {
-                self.in_flight.insert(ws.clone(), sending);
-            }
+        if let (true, Some(review)) = (self.finishing, self.review.model()) {
+            self.finishing = self.finish.key(&key.name, review, &mut self.call);
+            self.track_send();
             return KeyOutcome::Consumed;
         }
         let count = self.rows();
@@ -607,8 +747,8 @@ impl HeldPane {
             return Vec::new();
         }
         let mut lines = Vec::new();
-        if let (Some(finish), Some(review)) = (&self.finish, self.review.model()) {
-            return finish.lines(review, self.pending);
+        if let (true, Some(review)) = (self.finishing, self.review.model()) {
+            return self.finish.lines(review, self.pending);
         }
         if let Some(review) = self.review.model() {
             self.review_lines(review, &mut lines);
@@ -1030,6 +1170,35 @@ mod tests {
                 editing.take_call()
             ),
             (None, false, None)
+        );
+    }
+
+    #[test]
+    fn the_bar_submits_once_and_only_a_stale_review_needs_force() {
+        let mut pane = shown(HELD);
+        let can = |pane: &HeldPane| {
+            pane.bar()
+                .map(|bar| (bar.force, bar.choices.map(|(_, on)| on)))
+        };
+
+        let stale = can(&pane);
+        let refused = pane.submission(FinishAs::Approve);
+        pane.toggle_force();
+        let forced = can(&pane);
+        let asked = pane.submission(FinishAs::Approve).expect("forced");
+        pane.send_submission(asked.clone());
+        let sent = pane.take_call().is_some();
+        pane.send_submission(asked);
+
+        assert_eq!(
+            (stale, refused, forced, sent, pane.take_call()),
+            (
+                Some((Some(false), [false, false, false, true])),
+                None,
+                Some((Some(true), [true, true, true, true])),
+                true,
+                None
+            )
         );
     }
 

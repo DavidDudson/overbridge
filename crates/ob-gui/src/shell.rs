@@ -187,6 +187,8 @@ mod feedback_host;
 mod findings_glue;
 #[path = "findings_host.rs"]
 mod findings_host;
+#[path = "finish_bar.rs"]
+mod finish_bar;
 #[path = "focus_host.rs"]
 mod focus_host;
 #[path = "header_host.rs"]

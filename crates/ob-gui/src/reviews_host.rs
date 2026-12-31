@@ -37,6 +37,7 @@ use std::path::PathBuf;
 use std::rc::Rc;
 use std::time::Duration;
 
+use super::finish_bar::finish_bar;
 use super::{
     ASK_BENEATH, BENEATH, Overlay, REMOVAL_LIMIT, Shell, diff_header, header_host, header_row,
     review_agent, review_sidebar,
@@ -51,6 +52,7 @@ pub(super) struct ReviewsHost {
     pub(super) pane: ReviewHost,
     pub(super) diff: ReviewDiff,
     pub(super) held_scroll: ScrollHandle,
+    pub(super) bar_scroll: ScrollHandle,
     pub(super) agent: review_agent::ReviewAgent,
 }
 
@@ -66,6 +68,7 @@ impl ReviewsHost {
             pane,
             diff,
             held_scroll: ScrollHandle::new(),
+            bar_scroll: ScrollHandle::new(),
             agent: review_agent::ReviewAgent::default(),
         }
     }
@@ -267,6 +270,7 @@ fn review_column(this: &mut Shell, window: &Window, cx: &Context<'_, Shell>) -> 
             .flex()
             .flex_col()
             .child(review_diff_area(this, window, "Close", cx))
+            .children(finish_bar(this, cx))
             .children(
                 findings
                     .filter(|_| beneath)
@@ -292,6 +296,7 @@ fn review_column(this: &mut Shell, window: &Window, cx: &Context<'_, Shell>) -> 
         .flex_col()
         .children(findings)
         .child(div().flex_1().min_h_0().flex().flex_col().children(diff))
+        .children(finish_bar(this, cx))
         .children(ask)
         .into_any_element()
 }
@@ -461,6 +466,12 @@ fn review_diff_area(
     } else {
         0
     };
+    // as last drawn, like the findings above
+    let bar = if this.tabs.held().bar().is_some() {
+        u32::from(this.reviews.bar_scroll.bounds().size.height)
+    } else {
+        0
+    };
     let Some(pane) = this.reviews.diff.pane() else {
         return div()
             .p(px(f32::from(space::S8)))
@@ -482,7 +493,7 @@ fn review_diff_area(
     };
     pane.resized(Size {
         width: u32::from(viewport.width).saturating_sub(u32::from(px(this.reviews.agent.width))),
-        height: height.saturating_sub(under.saturating_add(ask)),
+        height: height.saturating_sub(under.saturating_add(ask).saturating_add(bar)),
     });
     pane.fit_mode(beside, chosen);
     let count = read_label(

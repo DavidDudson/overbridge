@@ -5,22 +5,49 @@ use crate::call::{ActionCall, review_dismiss_call, review_send_call};
 use crate::held::{clean, draft_line, finding_line};
 use crate::lines::ViewLine;
 
+/// How a review is finished.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Choice {
+pub enum FinishAs {
     Comment,
     Approve,
     RequestChanges,
     Dismiss,
 }
 
-const CHOICES: [(&str, Choice, &str); 4] = [
-    ("c", Choice::Comment, "Comment"),
-    ("a", Choice::Approve, "Approve"),
-    ("r", Choice::RequestChanges, "Request changes"),
-    ("d", Choice::Dismiss, "Dismiss"),
+const CHOICES: [(&str, FinishAs, &str); 4] = [
+    ("c", FinishAs::Comment, "Comment"),
+    ("a", FinishAs::Approve, "Approve"),
+    ("r", FinishAs::RequestChanges, "Request changes"),
+    ("d", FinishAs::Dismiss, "Dismiss"),
 ];
 
-impl Choice {
+impl FinishAs {
+    pub const ALL: [Self; 4] = [
+        Self::Comment,
+        Self::Approve,
+        Self::RequestChanges,
+        Self::Dismiss,
+    ];
+
+    #[must_use]
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Comment => "Comment",
+            Self::Approve => "Approve",
+            Self::RequestChanges => "Request changes",
+            Self::Dismiss => "Dismiss",
+        }
+    }
+
+    /// What submitting it does, said before it is done.
+    #[must_use]
+    pub const fn effect(self) -> &'static str {
+        match self {
+            Self::Dismiss => "removes the review workspace",
+            Self::Comment | Self::Approve | Self::RequestChanges => "sends it to GitHub as you",
+        }
+    }
+
     const fn event(self) -> Option<&'static str> {
         match self {
             Self::Comment => Some("comment"),
@@ -45,7 +72,7 @@ fn basis(review: &HeldReview) -> Basis {
 
 #[derive(Debug, Default)]
 pub(crate) struct Finish {
-    chosen: Option<(Choice, Option<String>)>,
+    chosen: Option<(FinishAs, Option<String>)>,
     force: Option<Basis>,
     sending: Option<Sending>,
     spent: bool,
@@ -87,10 +114,10 @@ impl Finish {
         }
     }
 
-    fn current(&self, review: &HeldReview) -> Option<Choice> {
+    fn current(&self, review: &HeldReview) -> Option<FinishAs> {
         self.chosen
             .as_ref()
-            .filter(|(choice, at)| *choice == Choice::Dismiss || *at == held_at(review))
+            .filter(|(choice, at)| *choice == FinishAs::Dismiss || *at == held_at(review))
             .map(|(choice, _)| *choice)
     }
 
@@ -110,9 +137,7 @@ impl Finish {
                 self.scroll = Some(self.scroll.map_or(1, |at| at.saturating_add(1)).min(end));
             }
             "k" | "up" => self.scroll = self.scroll.map(|at| at.saturating_sub(1)),
-            "f" if self.needs_force(review) => {
-                self.force = (!self.forced(review)).then(|| basis(review));
-            }
+            "f" if self.needs_force(review) => self.toggle_force(review),
             "enter" => *call = self.confirm(review),
             _ => {
                 if let Some((_, choice, _)) = CHOICES.iter().find(|(key, ..)| *key == name)
@@ -127,28 +152,63 @@ impl Finish {
         true
     }
 
-    fn confirm(&mut self, review: &HeldReview) -> Option<ActionCall> {
-        let choice = self.current(review)?;
-        let call = match (choice.event(), &review.held) {
-            (None, _) => review_dismiss_call(&review.ws),
-            (Some(event), Some(held)) if !self.needs_force(review) || self.forced(review) => {
-                review_send_call(
-                    &review.ws,
-                    event,
-                    &held.at,
-                    self.forced(review),
-                    review.drafts_rev,
-                )
+    /// Whether submitting `choice` now would post anything.
+    pub(crate) fn takes(&self, choice: FinishAs, review: &HeldReview) -> bool {
+        let free = self.sending.is_none();
+        match choice.event() {
+            None => free,
+            Some(_) => {
+                free && !self.spent
+                    && review.held.is_some()
+                    && (!self.needs_force(review) || self.forced(review))
             }
-            _ => return None,
-        };
+        }
+    }
+
+    /// The call that submits `verdict` on the review as it is now.
+    pub(crate) fn call(&self, verdict: FinishAs, review: &HeldReview) -> Option<ActionCall> {
+        if !self.takes(verdict, review) {
+            return None;
+        }
+        match (verdict.event(), &review.held) {
+            (None, _) => Some(review_dismiss_call(&review.ws)),
+            (Some(event), Some(held)) => Some(review_send_call(
+                &review.ws,
+                event,
+                &held.at,
+                self.forced(review),
+                review.drafts_rev,
+            )),
+            (Some(_), None) => None,
+        }
+    }
+
+    /// Marks a send as under way.
+    pub(crate) fn sent(&mut self, verdict: FinishAs) {
         self.chosen = None;
-        self.sending = Some(if choice == Choice::Dismiss {
+        self.sending = Some(if verdict == FinishAs::Dismiss {
             Sending::Dismiss
         } else {
             Sending::Review
         });
         self.outcome = None;
+    }
+
+    /// The state of "Send anyway", where a send needs it.
+    pub(crate) fn force(&self, review: &HeldReview) -> Option<bool> {
+        self.needs_force(review).then(|| self.forced(review))
+    }
+
+    pub(crate) fn toggle_force(&mut self, review: &HeldReview) {
+        if self.needs_force(review) && self.sending.is_none() {
+            self.force = (!self.forced(review)).then(|| basis(review));
+        }
+    }
+
+    fn confirm(&mut self, review: &HeldReview) -> Option<ActionCall> {
+        let verdict = self.current(review)?;
+        let call = self.call(verdict, review)?;
+        self.sent(verdict);
 
         Some(call)
     }
@@ -184,7 +244,7 @@ impl Finish {
             lines.push(ViewLine::plain(format!("[{mark}] {label}"), Token::Ink));
         }
         self.status_lines(review, chosen, &mut lines);
-        if pending > 0 && review.held.is_some() && chosen != Some(Choice::Dismiss) {
+        if pending > 0 && review.held.is_some() && chosen != Some(FinishAs::Dismiss) {
             let plural = if pending == 1 { "" } else { "s" };
             lines.push(ViewLine::plain(
                 format!("{pending} pending comment{plural} will be submitted with this review"),
@@ -212,7 +272,7 @@ impl Finish {
         let chosen = self.current(review);
         let mut body = Vec::new();
         if let Some(held) = &review.held
-            && chosen != Some(Choice::Dismiss)
+            && chosen != Some(FinishAs::Dismiss)
         {
             sent_lines(review, held, chosen, &mut body);
         }
@@ -220,26 +280,36 @@ impl Finish {
         body
     }
 
-    fn status_lines(&self, review: &HeldReview, chosen: Option<Choice>, lines: &mut Vec<ViewLine>) {
-        if sent_already(review) {
+    fn status_lines(
+        &self,
+        review: &HeldReview,
+        chosen: Option<FinishAs>,
+        lines: &mut Vec<ViewLine>,
+    ) {
+        warnings(review, lines);
+        if let Some(forced) = self.force(review) {
+            let mark = if forced { "x" } else { " " };
             lines.push(ViewLine::plain(
-                "This review was already sent",
+                format!("[{mark}] Send anyway"),
                 Token::StatusAttention,
             ));
         }
-        if review.new_commits == Some(true) {
-            lines.push(ViewLine::plain(
-                "New commits since the agent read it",
-                Token::StatusAttention,
-            ));
+        self.outcome_lines(lines);
+        if self.sending.is_none() && !self.spent {
+            lines.extend(chosen.map(|choice| ViewLine::plain(choice.effect(), Token::InkMuted)));
         }
-        if self.needs_force(review) {
-            let force = if self.forced(review) { "x" } else { " " };
-            lines.push(ViewLine::plain(
-                format!("[{force}] Send anyway"),
-                Token::StatusAttention,
-            ));
-        }
+    }
+
+    /// Why the review may not be sent as it is, and what the last send said.
+    pub(crate) fn status(&self, review: &HeldReview) -> Vec<ViewLine> {
+        let mut lines = Vec::new();
+        warnings(review, &mut lines);
+        self.outcome_lines(&mut lines);
+
+        lines
+    }
+
+    fn outcome_lines(&self, lines: &mut Vec<ViewLine>) {
         match &self.outcome {
             Some(Ok(said)) => lines.push(ViewLine::plain(clean(said), Token::StatusDone)),
             Some(Err(why)) => {
@@ -252,24 +322,32 @@ impl Finish {
         }
         let hint = if self.sending.is_some() {
             Some("sending\u{2026}")
-        } else if self.spent {
-            Some("Check the PR, then try again")
         } else {
-            chosen.map(|choice| match choice {
-                Choice::Dismiss => "removes the review workspace",
-                Choice::Comment | Choice::Approve | Choice::RequestChanges => {
-                    "sends it to GitHub as you"
-                }
-            })
+            self.spent.then_some("Check the PR, then try again")
         };
         lines.extend(hint.map(|hint| ViewLine::plain(hint, Token::InkMuted)));
+    }
+}
+
+fn warnings(review: &HeldReview, lines: &mut Vec<ViewLine>) {
+    if sent_already(review) {
+        lines.push(ViewLine::plain(
+            "This review was already sent",
+            Token::StatusAttention,
+        ));
+    }
+    if review.new_commits == Some(true) {
+        lines.push(ViewLine::plain(
+            "New commits since the agent read it",
+            Token::StatusAttention,
+        ));
     }
 }
 
 fn sent_lines(
     review: &HeldReview,
     held: &HeldFindings,
-    chosen: Option<Choice>,
+    chosen: Option<FinishAs>,
     lines: &mut Vec<ViewLine>,
 ) {
     let summary = review.summary.as_ref().unwrap_or(&held.summary);
@@ -281,7 +359,7 @@ fn sent_lines(
         ));
         lines.extend(review.drafts.iter().map(|draft| draft_line(draft, false)));
     }
-    if chosen == Some(Choice::Approve) {
+    if chosen == Some(FinishAs::Approve) {
         lines.push(ViewLine::plain(
             "Approve leaves the findings out",
             Token::InkBright,
