@@ -137,7 +137,35 @@ fn cases() -> Vec<Case> {
         ],
         &json!({}),
     );
+    let reviewing = |name: &str| {
+        let reviewers = json!([{"name": "Unheard", "state": "reviewing"},
+            {"name": name, "state": "reviewing"}]);
+        top_cache(
+            &[link(1, "blocked", &json!({"reviewers": reviewers}))],
+            &json!({}),
+        )
+    };
     vec![
+        Case {
+            name: "a stored Copilot review is waited in",
+            cache: Some(reviewing("Copilot")),
+            phase: None,
+            local: None,
+            agent: None,
+            current: "ai-review",
+            text: "AI review · Copilot",
+            cell: (9, "running"),
+        },
+        Case {
+            name: "a stored CodeRabbit review is advisory",
+            cache: Some(reviewing("CodeRabbit")),
+            phase: None,
+            local: None,
+            agent: None,
+            current: "mergeable",
+            text: "mergeable",
+            cell: (9, "done"),
+        },
         Case {
             name: "no files is the work before a PR",
             cache: None,

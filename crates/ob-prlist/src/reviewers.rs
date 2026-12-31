@@ -1,6 +1,8 @@
 //! Automated reviewers (Copilot, `CodeRabbit`) on a PR: who is a bot, each reviewer's status and the unresolved
 //! threads. Login matching ignores ASCII case only.
 
+use std::collections::BTreeMap;
+
 use jiff::Timestamp;
 use serde_json::{Map, Value};
 
@@ -9,48 +11,59 @@ use crate::coderabbit::{
     RabbitSignals, classify, short_duration,
 };
 
-/// A reviewer with a status of its own.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Bot {
-    /// GitHub Copilot.
-    Copilot,
-    /// `CodeRabbit`.
-    CodeRabbit,
+/// Reads one bot's status off a PR; `None` when the bot never showed up.
+type Status = fn(&ReviewerView, &str, Timestamp) -> Option<Map<String, Value>>;
+
+/// A reviewer with a status of its own: one row of [`Bot::ALL`].
+#[derive(Debug, Clone, Copy)]
+pub struct Bot {
+    /// The key counts and reports carry; a login or check name that holds it is this reviewer's.
+    pub id: &'static str,
+    /// The name rows and stored state carry.
+    pub name: &'static str,
+    /// Its running review is never waited for.
+    pub advisory: bool,
+    status: Status,
 }
 
 impl Bot {
-    /// The name rows and counts carry.
-    #[must_use]
-    pub const fn name(self) -> &'static str {
-        match self {
-            Self::Copilot => "Copilot",
-            Self::CodeRabbit => "CodeRabbit",
-        }
-    }
-
-    const fn needle(self) -> &'static str {
-        match self {
-            Self::Copilot => "copilot",
-            Self::CodeRabbit => "coderabbit",
-        }
-    }
+    /// The Copilot PR reviewer.
+    pub const COPILOT: Self = Self {
+        id: "copilot",
+        name: "Copilot",
+        advisory: false,
+        status: copilot,
+    };
+    /// `CodeRabbit`.
+    pub const CODE_RABBIT: Self = Self {
+        id: "coderabbit",
+        name: "CodeRabbit",
+        advisory: true,
+        status: code_rabbit,
+    };
+    /// Every bot, in the order rows and counts list them.
+    pub const ALL: [Self; 2] = [Self::COPILOT, Self::CODE_RABBIT];
 
     /// Whether a login or check name is this reviewer's.
     #[must_use]
     pub fn matches(self, text: &str) -> bool {
-        text.to_ascii_lowercase().contains(self.needle())
+        text.to_ascii_lowercase().contains(self.id)
     }
 
     /// The reviewer a login belongs to.
     #[must_use]
     pub fn of(login: &str) -> Option<Self> {
-        [Self::Copilot, Self::CodeRabbit]
-            .into_iter()
-            .find(|bot| bot.matches(login))
+        Self::ALL.into_iter().find(|bot| bot.matches(login))
+    }
+
+    /// The reviewer a row's `name` names.
+    #[must_use]
+    pub fn named(name: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|bot| bot.name == name)
     }
 }
 
-/// Whether a thread author is automated, by GitHub's account type or by login.
+/// Whether a thread author is automated, by account type or by login.
 fn is_bot(login: &str, kind: Option<&str>) -> bool {
     let lower = login.to_ascii_lowercase();
     !login.is_empty()
@@ -151,17 +164,31 @@ pub struct Thread {
     pub opener: Author,
 }
 
-/// Unresolved review threads each automated reviewer opened.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub struct Unresolved {
-    /// Threads Copilot opened.
-    pub copilot: u64,
-    /// Threads `CodeRabbit` opened.
-    pub coderabbit: u64,
+/// Unresolved review threads each automated reviewer opened, by [`Bot::id`].
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Unresolved(BTreeMap<&'static str, u64>);
+
+impl Unresolved {
+    /// How many `bot` opened.
+    #[must_use]
+    pub fn of(&self, bot: Bot) -> u64 {
+        self.0.get(bot.id).copied().unwrap_or(0)
+    }
+}
+
+impl FromIterator<(Bot, u64)> for Unresolved {
+    fn from_iter<I: IntoIterator<Item = (Bot, u64)>>(counts: I) -> Self {
+        Self(
+            counts
+                .into_iter()
+                .map(|(bot, count)| (bot.id, count))
+                .collect(),
+        )
+    }
 }
 
 /// A PR's unresolved threads by who opened them.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Threads {
     /// Per reviewer.
     pub unresolved: Unresolved,
@@ -179,14 +206,9 @@ pub fn count_threads(threads: &[Thread]) -> Threads {
         .filter(|thread| !thread.resolved)
         .fold(Threads::default(), |mut out, thread| {
             let login = thread.opener.login_text();
-            match Bot::of(login) {
-                Some(Bot::Copilot) => {
-                    out.unresolved.copilot = out.unresolved.copilot.saturating_add(1);
-                }
-                Some(Bot::CodeRabbit) => {
-                    out.unresolved.coderabbit = out.unresolved.coderabbit.saturating_add(1);
-                }
-                None => {}
+            if let Some(bot) = Bot::of(login) {
+                let count = out.unresolved.0.entry(bot.id).or_default();
+                *count = count.saturating_add(1);
             }
             if is_bot(login, thread.opener.kind.as_deref()) {
                 out.bot = out.bot.saturating_add(1);
@@ -214,7 +236,7 @@ pub struct ReviewerView {
 
 fn status(bot: Bot, state: &str, url: &str, detail: Option<String>) -> Map<String, Value> {
     let mut map = Map::new();
-    map.insert("name".into(), bot.name().into());
+    map.insert("name".into(), bot.name.into());
     map.insert("state".into(), state.into());
     map.insert("url".into(), url.into());
     if let Some(found) = detail {
@@ -232,37 +254,37 @@ fn review_state(review: &Review) -> &'static str {
 }
 
 /// Copilot has no check of its own, so its state is its review: landed, requested and pending, or neither.
-fn copilot(view: &ReviewerView, pr: &str) -> Map<String, Value> {
+fn copilot(view: &ReviewerView, pr: &str, _now: Timestamp) -> Option<Map<String, Value>> {
     if let Some(row) = view
         .latest_reviews
         .iter()
-        .find(|row| Bot::Copilot.matches(row.author.login_text()))
+        .find(|row| Bot::COPILOT.matches(row.author.login_text()))
     {
-        return status(
-            Bot::Copilot,
+        return Some(status(
+            Bot::COPILOT,
             review_state(row),
             row.url.as_deref().unwrap_or(pr),
             None,
-        );
+        ));
     }
     let asked = view.review_requests.iter().any(|row| {
-        Bot::Copilot.matches(&format!(
+        Bot::COPILOT.matches(&format!(
             "{} {}",
             row.login.as_deref().unwrap_or(""),
             row.name.as_deref().unwrap_or("")
         ))
     });
-    status(
-        Bot::Copilot,
+    Some(status(
+        Bot::COPILOT,
         if asked { "reviewing" } else { "none" },
         pr,
         None,
-    )
+    ))
 }
 
 /// `CodeRabbit` reports through a check and a summary comment; [`classify`] reads both. None when it never showed up.
 fn code_rabbit(view: &ReviewerView, pr: &str, now: Timestamp) -> Option<Map<String, Value>> {
-    let ours = |author: &Author| Bot::CodeRabbit.matches(author.login_text());
+    let ours = |author: &Author| Bot::CODE_RABBIT.matches(author.login_text());
     let mut comments: Vec<&Comment> = view
         .comments
         .iter()
@@ -287,7 +309,7 @@ fn code_rabbit(view: &ReviewerView, pr: &str, now: Timestamp) -> Option<Map<Stri
     let check = view
         .checks
         .iter()
-        .find(|check| Bot::CodeRabbit.matches(check.label().unwrap_or("")));
+        .find(|check| Bot::CODE_RABBIT.matches(check.label().unwrap_or("")));
     let check_row = check.map(|row| RabbitCheck {
         status: row.status.as_deref().unwrap_or(""),
         conclusion: row.conclusion.as_deref().unwrap_or(""),
@@ -337,7 +359,7 @@ fn code_rabbit(view: &ReviewerView, pr: &str, now: Timestamp) -> Option<Map<Stri
         CodeRabbitState::Failed => ("failed", check_url, None),
         CodeRabbitState::Absent => return None,
     };
-    Some(status(Bot::CodeRabbit, name, url, detail))
+    Some(status(Bot::CODE_RABBIT, name, url, detail))
 }
 
 /// Unresolved threads beat every other state: they are what needs doing next.
@@ -349,12 +371,12 @@ fn flag(mut map: Map<String, Value>, unresolved: u64) -> Value {
     Value::Object(map)
 }
 
-/// Both reviewers' statuses for the PR at `pr` (its URL), judged at `now`. `CodeRabbit` is left out when the repo
-/// never uses it.
+/// Each bot's status for the PR at `pr` (its URL), judged at `now`. A bot that never showed up is left out.
 #[must_use]
 pub fn reviewer_statuses(view: &ReviewerView, pr: &str, now: Timestamp) -> Vec<Value> {
-    std::iter::once(flag(copilot(view, pr), view.unresolved.copilot))
-        .chain(code_rabbit(view, pr, now).map(|row| flag(row, view.unresolved.coderabbit)))
+    Bot::ALL
+        .into_iter()
+        .filter_map(|bot| (bot.status)(view, pr, now).map(|row| flag(row, view.unresolved.of(bot))))
         .collect()
 }
 
@@ -404,10 +426,7 @@ mod tests {
     #[test]
     fn open_threads_beat_every_other_state_and_a_silent_rabbit_is_left_out() {
         let view = ReviewerView {
-            unresolved: Unresolved {
-                copilot: 2,
-                coderabbit: 1,
-            },
+            unresolved: Unresolved::from_iter([(Bot::COPILOT, 2), (Bot::CODE_RABBIT, 1)]),
             ..ReviewerView::default()
         };
 
@@ -438,10 +457,7 @@ mod tests {
         assert_eq!(
             counts,
             Threads {
-                unresolved: Unresolved {
-                    copilot: 1,
-                    coderabbit: 1
-                },
+                unresolved: Unresolved::from_iter([(Bot::COPILOT, 1), (Bot::CODE_RABBIT, 1)]),
                 human: 1,
                 bot: 3
             }
