@@ -4,6 +4,7 @@ use gpui::{
     AnyElement, App, Div, InteractiveElement as _, IntoElement as _, ParentElement as _,
     StatefulInteractiveElement as _, Styled as _, Window, div, px,
 };
+use gpui_component::{Icon, Sizable as _};
 use ob_gui_api::control_ids::TASKS_PANEL_HIDE;
 use ob_gui_api::metrics::{size, space, text};
 use ob_gui_api::{Theme, Token};
@@ -37,7 +38,7 @@ fn row(one: &Row, theme: &Theme) -> Div {
                 .flex_1()
                 .min_w_0()
                 .text_color(paint(theme, Some(title_ink)))
-                .child(one.title.clone())
+                .child(title(one, theme))
                 .children(one.from.clone().map(|from| {
                     div()
                         .text_color(paint(theme, Some(Token::InkMuted)))
@@ -56,6 +57,27 @@ fn row(one: &Row, theme: &Theme) -> Div {
     } else {
         line
     }
+}
+
+/// The inbox icon leads the title of a task an automated message opened.
+fn title(one: &Row, theme: &Theme) -> Div {
+    let icon = one.automated.then(|| {
+        div()
+            .debug_selector(|| "tasks-panel-automated".to_owned())
+            .flex_none()
+            .child(
+                Icon::new(Lucide::Inbox)
+                    .with_size(px(f32::from(size::PRIORITY_ICON)))
+                    .text_color(paint(theme, Some(Token::InkMuted))),
+            )
+    });
+
+    div()
+        .flex()
+        .items_start()
+        .gap(px(f32::from(space::S4)))
+        .children(icon)
+        .child(div().flex_1().min_w_0().child(one.title.clone()))
 }
 
 pub(crate) fn view(

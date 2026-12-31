@@ -1,0 +1,7 @@
+description = "The overbridge window on sample data: the tasks panel marks the task an automated message opened with an inbox icon, and the inbox panel lists unread, delivered and acknowledged messages apart."
+width = 1280
+height = 720
+video = "gui-automated-marks-c27a7875.mp4"
+video_sha256 = "c27a7875e9a7a7ef78399f20595f709fdb923de35f931a071c59da03ca09f5e2"
+poster = "gui-automated-marks-892fe2ae.png"
+poster_sha256 = "892fe2aebd6d786beb2e0bb948bc2fd988867a4207d135308df3be849c3f7dca"
