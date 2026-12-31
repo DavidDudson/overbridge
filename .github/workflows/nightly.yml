@@ -1,7 +1,7 @@
 name: nightly
 
 # The macOS nix builds are the slowest jobs (20-60 min cold), so they stay off the PR and main path, where ci.yml lints
-# the macOS target on every PR and tests the window on macOS on main.
+# the macOS target on PRs that touch Rust and tests the window on macOS on main.
 # Run it by hand after a flake or toolchain change.
 on:
   schedule:
