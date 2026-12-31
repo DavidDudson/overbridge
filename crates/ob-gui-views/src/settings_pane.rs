@@ -120,10 +120,28 @@ impl SettingRow {
         self.value.as_bool().unwrap_or_else(|| self.hook.is_some())
     }
 
-    /// The value as a field holds it.
+    /// The value as a field holds it. A mapping (`shell`) shows its `enter` command.
     #[must_use]
     pub fn text(&self) -> String {
-        text_of(&self.value)
+        let held = if self.mapping() {
+            self.value.get("enter").unwrap_or(&Value::Null)
+        } else {
+            &self.value
+        };
+
+        text_of(held)
+    }
+
+    /// Whether the value is a mapping a file sets, which a field must not write over.
+    #[must_use]
+    pub fn mapping(&self) -> bool {
+        self.value.is_object()
+    }
+
+    /// Whether `choice` is the one held. A mapping (`ide`) is picked by its `name`.
+    #[must_use]
+    pub fn picks(&self, choice: &str) -> bool {
+        self.value.get("name").unwrap_or(&self.value) == choice
     }
 }
 
@@ -828,7 +846,7 @@ impl SettingsPane {
             return;
         };
         let Control::Number { optional, .. } = setting.control else {
-            // no text key takes an empty string, so emptying one resets it
+            // no text key takes "", so emptying resets; not in a repo, where the global value would refill the field
             let emptied = text.trim().is_empty() && self.scope.is_none();
 
             return self.put_open(key, (!emptied).then(|| Value::from(text)));
@@ -1805,6 +1823,45 @@ mod tests {
         let patterns: Vec<String> = patterns.iter().map(|&one| one.to_owned()).collect();
 
         assert_eq!(with_patterns(&held, &patterns, "new"), want);
+    }
+
+    #[rstest]
+    #[case::a_name("defaults.ide", r#""zed""#, "zed", false)]
+    #[case::a_mapping_editor(
+        "defaults.ide",
+        r#"{"name":"zed","link":"x"}"#,
+        r#"{"link":"x","name":"zed"}"#,
+        true
+    )]
+    #[case::a_mapping_shell(
+        "defaults.shell",
+        r#"{"enter":"nix develop","key":"a"}"#,
+        "nix develop",
+        true
+    )]
+    fn a_mapping_is_held_by_its_name_or_command(
+        #[case] key: &str,
+        #[case] value: &str,
+        #[case] text: &str,
+        #[case] mapping: bool,
+    ) {
+        let mut pane = SettingsPane::default();
+        pane.refresh(&Body(json!({"file": "/r/config.yml", "settings": [
+            row(key, value, "app", None),
+        ], "repos": []})));
+        pane.show("editor");
+
+        let held = pane
+            .rows()
+            .into_iter()
+            .find(|row| row.setting.key == key)
+            .unwrap();
+
+        assert_eq!(held.mapping(), mapping);
+        assert_eq!(held.picks("zed"), key == "defaults.ide");
+        if key == "defaults.shell" || !mapping {
+            assert_eq!(held.text(), text);
+        }
     }
 
     #[test]

@@ -298,7 +298,7 @@ fn control(pane: &SettingsPane, row: &SettingRow, theme: &Theme, on_act: &OnAct)
             key,
             value: row.text().into(),
             theme: theme.clone(),
-            disabled: locked,
+            disabled: locked || row.mapping(),
             on_act: Rc::clone(on_act),
         }
         .into_any_element(),
@@ -309,7 +309,7 @@ fn control(pane: &SettingsPane, row: &SettingRow, theme: &Theme, on_act: &OnAct)
 }
 
 fn picked(row: &SettingRow, choices: &[SettingChoice]) -> Option<usize> {
-    choices.iter().position(|choice| row.value == choice.value)
+    choices.iter().position(|choice| row.picks(choice.value))
 }
 
 fn choose(
@@ -342,11 +342,18 @@ fn segmented(
     if row.origin.locked() {
         return segments.into_any_element();
     }
+    // picking a mapping's own editor again would drop its link
+    let kept = row.mapping().then(|| picked(row, choices)).flatten();
+    let pick = choose(row.setting.key, choices, on_act);
 
     segments
         .on_press(
             &vec![SETTINGS_SEGMENT; choices.len()],
-            choose(row.setting.key, choices, on_act),
+            move |index, window: &mut Window, cx: &mut App| {
+                if Some(index) != kept {
+                    pick(index, window, cx);
+                }
+            },
         )
         .into_any_element()
 }

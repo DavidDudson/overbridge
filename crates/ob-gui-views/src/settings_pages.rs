@@ -335,7 +335,7 @@ const EDITOR: &[Setting] = &[
     row(
         "defaults.shell",
         "Shell",
-        "Every command runs through this.",
+        "Every command runs through this. One a file sets as a mapping is shown, not edited.",
         Control::Text,
     ),
 ];
@@ -403,7 +403,7 @@ pub const SETTINGS_PAGES: [Page; 21] = [
         "stack",
         0,
         "Stacking",
-        "How big a PR can get before it is split into a stack.",
+        "How many PRs one stack can hold.",
         STACKING,
     ),
     Page {
