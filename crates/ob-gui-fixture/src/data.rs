@@ -701,6 +701,13 @@ fn groups(views: &mut Views) {
             ]),
         );
     }
+    // a draft-only workspace past `icebox.idle-days`
+    if let Some(card) = all
+        .iter_mut()
+        .find(|card| card["ws"] == "comment-proposals")
+    {
+        set(card, "idleDays", json!(21));
+    }
     set(&mut views.sidebar, "workspaces", Value::Array(all));
 }
 

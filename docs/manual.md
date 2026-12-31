@@ -906,7 +906,7 @@ defaults:
 | `pre-commit.skip` | `true` | replace the pre-commit hook in agent commits |
 | `pre-commit.run` | detected | the replacement; `{base}` is the comparison ref |
 | `pr-artifacts` | `false` | allow `pr receipts` to publish |
-| `icebox.idle-days` | none | accepted, no effect |
+| `icebox.idle-days` | none | card hint on a draft-only workspace idle longer than this; the largest of its repos' values |
 | `icebox.prune` | `[]` | paths `icebox --prune` deletes |
 | `review.personas` | auto | reviewers to run |
 | `review.exclude` | `[]` | skip after selection |
