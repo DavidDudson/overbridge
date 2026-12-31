@@ -164,6 +164,9 @@ struct Spot<'a> {
     kind: LineKind,
     noisy: bool,
     attribute: bool,
+    /// A blank line or closing brace: what stands above it is not the next item's.
+    /// A blank line or closing brace: what stands above it is not the next item's.
+    boundary: bool,
     shown: &'a mut bool,
 }
 
@@ -181,11 +184,16 @@ impl Spot<'_> {
 /// Whether `spots`, the lines of the item at `span`, hold a change to read. A removed attribute or decorator
 /// right above what is left of the item was its own.
 fn touched(spots: &[Spot<'_>], span: &RangeInclusive<usize>) -> bool {
-    let dropped = spots
+    let above = spots
         .iter()
         .take_while(|spot| spot.at == *span.start() && spot.kind == LineKind::Removed)
-        .last()
-        .is_some_and(|spot| spot.attribute && !spot.noisy);
+        .count();
+    let dropped = spots
+        .iter()
+        .take(above)
+        .rev()
+        .take_while(|spot| !spot.boundary)
+        .any(|spot| spot.attribute && !spot.noisy);
     dropped
         || spots
             .iter()
@@ -223,6 +231,7 @@ pub(crate) fn fold(
             noisy,
             attribute: text.text.trim_start().starts_with("#[")
                 || text.text.trim_start().starts_with('@'),
+            boundary: matches!(text.text.trim(), "" | "}"),
             shown,
         })
         .collect();
@@ -391,9 +400,13 @@ mod tests {
 
     #[test]
     fn a_removed_attribute_names_the_function_below_it_and_a_removed_brace_does_not() {
-        let cases = [("#[must_use]", "G3 4 - 5 6 7 8 G4"), ("}", "G3 4 - G8")];
-        for (removed, want) in cases {
-            let diff = format!("@@ -4,3 +4,2 @@\n l4\n-{removed}\n l5\n");
+        let cases = [
+            ("-#[must_use]\n", 3, "G3 4 - 5 6 7 8 G4"),
+            ("-#[cfg_attr(\n-    test\n-)]\n", 5, "G3 4 - - - 5 6 7 8 G4"),
+            ("-}\n", 3, "G3 4 - G8"),
+        ];
+        for (removed, old, want) in cases {
+            let diff = format!("@@ -4,{old} +4,2 @@\n l4\n{removed} l5\n");
 
             let state = focused(&diff, source(12, &[(1, 3), (5, 8)]), &[None]);
 
