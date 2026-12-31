@@ -1,0 +1,3 @@
+# 5a. Pre-commit tools
+
+After the panel's fixes and step 4a's comments are committed, right before the push, run `overbridge check <repo> --pre-commit`. It runs the repo's pre-commit tools over every file the branch changed. If it fails, fix the cause, commit, and run it again. If it changed files, commit them as their own commit (`style: apply pre-commit fixes`, or the repo's convention) and run it again. Do not push while it fails: the agent's `pre-push` hook runs the same check and stops the push. On a stack, run it on each layer with new commits, bottom first, from that layer. After a layer's fixes, run `gh stack rebase --upstack`.
