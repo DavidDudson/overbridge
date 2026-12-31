@@ -5,6 +5,7 @@ use std::path::Path;
 
 use ob_fs::capacity::{Setting, active, limit};
 use ob_proto::hook;
+use ob_proto::state_view::{self, Workspaces};
 use ob_shellview::split_command;
 use serde_json::{Map, Value};
 
@@ -137,16 +138,10 @@ fn branches<'state>(
     state: &'state Value,
     repo: &'state str,
 ) -> impl Iterator<Item = (&'state str, &'state str)> {
-    state
-        .get("workspaces")
-        .and_then(Value::as_object)
+    Workspaces::of(state)
         .into_iter()
-        .flatten()
-        .filter_map(move |(ws, record)| {
-            let branch = record.get("repos")?.get(repo)?.get("branch")?.as_str()?;
-
-            Some((ws.as_str(), branch))
-        })
+        .flat_map(Workspaces::records)
+        .filter_map(move |(ws, record)| Some((ws, record.claim(repo).ok()??.branch().ok()??)))
 }
 
 /// `feat/383-x` holds item `383`.
@@ -202,9 +197,10 @@ pub fn ask(input: &hook::Input, root: &Path, caller: Option<&str>, now_ms: u64) 
     let meta = root.join(".overbridge");
     let repos: Vec<&str> = opening.repos.iter().map(String::as_str).collect();
     let limit = limit(&meta, setting(root), &repos)?;
-    let state: Value = std::fs::read_to_string(meta.join("state.json"))
+    // a damaged state holds no item here; `decide` reports why on this same call
+    let state = state_view::read(std::fs::read_to_string(meta.join("state.json")))
         .ok()
-        .and_then(|raw| serde_json::from_str(&raw).ok())
+        .flatten()
         .unwrap_or_default();
     let busy = active(root, &meta, now_ms);
     let adding = added(&opening, &state, caller, &busy);

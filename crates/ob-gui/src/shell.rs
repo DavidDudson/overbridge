@@ -79,6 +79,7 @@ use crate::diffs::{Diffs, Loaded, Loader, Patched};
 use crate::disconnected_banner::{Banner, banner};
 use crate::empty_state;
 use crate::error_log::ErrorLog;
+use crate::finished_release;
 use crate::finished_view;
 use crate::fonts::{self, Typeset as _};
 use crate::frame_stats::FrameStats;
@@ -236,6 +237,8 @@ mod review_sidebar;
 mod reviews_host;
 #[path = "screensaver_host.rs"]
 mod screensaver_host;
+#[path = "sdk_jump.rs"]
+pub(crate) mod sdk_jump;
 #[path = "sdk_view.rs"]
 mod sdk_view;
 #[path = "settings_host.rs"]
@@ -2552,6 +2555,15 @@ impl Shell {
         });
 
         let shell = cx.entity().downgrade();
+        let on_repo: finished_release::OnRepo = Rc::new(move |repo, window, cx| {
+            shell
+                .update(cx, |shell, cx| {
+                    shell.go_to_repo(repo.to_owned(), window, cx);
+                })
+                .unwrap_or_default();
+        });
+
+        let shell = cx.entity().downgrade();
         let back = IconButton::new(
             "finished-back",
             Lucide::ArrowLeft,
@@ -2573,6 +2585,7 @@ impl Shell {
             &finished_view::Handlers {
                 select: on_select,
                 fold: on_fold,
+                repo: on_repo,
             },
         )
         .into_any_element()

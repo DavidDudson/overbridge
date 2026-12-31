@@ -5,9 +5,10 @@ use std::ops::{Range, RangeInclusive};
 
 use ob_action::HunkIndex;
 use ob_diff::{DiffLine, FileDiff, FileStatus, Hunk, LineKind};
+use ob_diffview::Highlight;
 use ob_diffview::{
-    Extras, Folds, HunkId, Layout, Mode, Row, Seen, Shown, ThreadSpot, Viewed, line_of,
-    merge_spans, word_spans,
+    Extras, Folds, HunkId, Layout, Mode, Row, Seen, Shown, ThreadSpot, Viewed, line_of, line_spans,
+    merge_spans,
 };
 use ob_proto::gui::{ItemNote, ItemStatus};
 
@@ -134,6 +135,7 @@ pub struct DiffState {
     threads_hidden: bool,
     item_names: bool,
     signatures: Signatures,
+    highlight: Highlight,
     risks: Risks,
     /// `None` until the renderer has measured itself: no row wraps.
     columns: Option<Columns>,
@@ -177,6 +179,7 @@ impl DiffState {
             threads_hidden: false,
             item_names: false,
             signatures: Signatures::default(),
+            highlight: Highlight::default(),
             risks: Risks::default(),
             columns: None,
             edited: BTreeMap::new(),
@@ -213,6 +216,7 @@ impl DiffState {
         next.threads_hidden = self.threads_hidden;
         next.item_names = self.item_names;
         next.signatures = self.signatures;
+        next.highlight = self.highlight;
         next.columns = self.columns;
         next.since_view = self.since_view;
         next.viewing = Viewing::carrying(self.opened_viewed());
@@ -576,6 +580,7 @@ impl DiffState {
 
     /// The cursor stays on its line or file.
     pub fn set_view(&mut self, prefs: DiffPrefs, height: usize) {
+        self.set_highlight(prefs.highlight, height);
         let now = (
             self.everything,
             self.relaxed,
@@ -1325,6 +1330,22 @@ impl DiffState {
     pub fn toggle_item_names(&mut self, height: usize) {
         self.item_names = !self.item_names;
         self.relayout(height);
+    }
+
+    #[must_use]
+    pub const fn highlight(&self) -> Highlight {
+        self.highlight
+    }
+
+    pub fn set_highlight(&mut self, highlight: Highlight, height: usize) {
+        if self.highlight == highlight {
+            return;
+        }
+        self.highlight = highlight;
+        // A word-diff row draws other text by character, so it may wrap to other lines.
+        let height = height.max(1);
+        self.top = self.top.min(self.max_top(height));
+        self.reveal(height);
     }
 
     #[must_use]
@@ -2078,7 +2099,7 @@ impl DiffState {
             } if self.mode == Mode::Words => line_of(&self.files, id, removed)
                 .zip(line_of(&self.files, id, added))
                 .map_or(1, |(old, new)| {
-                    let (left, right) = word_spans(&old.text, &new.text);
+                    let (left, right) = line_spans(&old.text, &new.text, self.highlight);
                     let (text, _) = merge_spans(&old.text, &new.text, &left, &right);
                     line_count(&text, columns.words)
                 }),
@@ -2724,6 +2745,24 @@ diff --git a/b.rs b/b.rs
             20,
         );
         assert_eq!(diff.lines(diff.cursor()), 2);
+    }
+
+    #[test]
+    fn a_word_diff_row_is_as_tall_as_the_text_its_highlight_draws() {
+        let text = "diff --git a/a b/a\n--- a/a\n+++ b/a\n@@ -1 +1 @@\n-123\n+124\n";
+        let mut diff = DiffState::new(parse_diff(text).unwrap_or_default(), Mode::Words);
+        let columns = Columns {
+            line: 4,
+            half: 4,
+            words: 4,
+            note: 40,
+        };
+        diff.set_columns(Some(columns), 20);
+        // "1234" by character, "123124" by word.
+        let by_character = diff.lines(2);
+        diff.set_highlight(Highlight::Words, 20);
+
+        assert_eq!((by_character, diff.lines(2)), (1, 2));
     }
 
     #[test]

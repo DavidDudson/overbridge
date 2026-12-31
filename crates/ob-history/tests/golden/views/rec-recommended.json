@@ -1,0 +1,32 @@
+{
+  "total": {
+    "recommended": 0,
+    "noted": 0,
+    "other": 0,
+    "custom": 0,
+    "unmarked": 1,
+    "multi": 0
+  },
+  "skills": [
+    {
+      "name": "ship-pr",
+      "recommended": 0,
+      "noted": 0,
+      "other": 0,
+      "custom": 0,
+      "unmarked": 1,
+      "multi": 0
+    }
+  ],
+  "headers": [
+    {
+      "name": "(other)",
+      "recommended": 0,
+      "noted": 0,
+      "other": 0,
+      "custom": 0,
+      "unmarked": 1,
+      "multi": 0
+    }
+  ]
+}

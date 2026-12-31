@@ -39,6 +39,12 @@ fn run(set: &str, args: &[&str]) -> anyhow::Result<std::process::Output> {
 const CASES: &[(&str, &str, &[&str])] = &[
     ("rec", "rec-asks.txt", &["--by", "asks"]),
     ("rec", "rec-asks.json", &["--by", "asks", "--json"]),
+    ("rec", "rec-recommended.txt", &["--by", "recommended"]),
+    (
+        "rec",
+        "rec-recommended.json",
+        &["--by", "recommended", "--json"],
+    ),
     ("perf", "summary.txt", &[]),
     ("perf", "summary.json", &["--json"]),
     ("perf", "summary-alpha.txt", &["--ws", "alpha"]),

@@ -1,5 +1,31 @@
 {
   "$defs": {
+    "FinishedRelease": {
+      "description": "Where a removed workspace's merged change is on the way to release. With no step and no release, it waits for\nthe next one.",
+      "properties": {
+        "released": {
+          "description": "The release that holds it.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "repo": {
+          "type": "string"
+        },
+        "steps": {
+          "description": "The steps that release it, in order.",
+          "items": {
+            "$ref": "#/$defs/ReleaseStep"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "repo"
+      ],
+      "type": "object"
+    },
     "FinishedRow": {
       "description": "One removed workspace.",
       "properties": {
@@ -25,6 +51,17 @@
             "string",
             "null"
           ]
+        },
+        "release": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FinishedRelease"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Absent when the release read names none of its pull requests."
         },
         "repos": {
           "items": {
@@ -55,6 +92,53 @@
         "at"
       ],
       "type": "object"
+    },
+    "ReleaseStep": {
+      "description": "One step on the way to release.",
+      "properties": {
+        "detail": {
+          "description": "Such as the tag, or how many merged.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "kind": {
+          "$ref": "#/$defs/ReleaseStepKind"
+        },
+        "state": {
+          "$ref": "#/$defs/ReleaseStepState"
+        }
+      },
+      "required": [
+        "kind",
+        "state"
+      ],
+      "type": "object"
+    },
+    "ReleaseStepKind": {
+      "examples": [
+        "merged",
+        "ci",
+        "tag",
+        "build",
+        "approval",
+        "staging",
+        "production",
+        "unknown"
+      ],
+      "type": "string"
+    },
+    "ReleaseStepState": {
+      "examples": [
+        "not-reached",
+        "running",
+        "waiting",
+        "done",
+        "failed",
+        "unknown"
+      ],
+      "type": "string"
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",

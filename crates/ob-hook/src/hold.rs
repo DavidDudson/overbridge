@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 
 use ob_guard::ship_ask::mark_live;
 use ob_proto::state::{TASK_BRANCH_PREFIX, Task};
+use ob_proto::state_view::{self, Claim, Record, StateError, Workspaces};
 use serde_json::Value;
 
 use crate::state::subagents_running;
@@ -40,14 +41,15 @@ pub(crate) struct Stop<'a> {
 }
 
 /// Whether a mark says the agent is done, and its repos are still where it said so.
-fn marked_done(record: &Value, root: &Path, ws: &str) -> bool {
+fn marked_done(record: Record<'_>, root: &Path, ws: &str) -> bool {
+    let record = record.fields();
     let Some(repos) = record.get("repos").and_then(Value::as_object) else {
         return false;
     };
 
     ["localReview", "cleanup"].iter().any(|mark| {
         record
-            .get(mark)
+            .get(*mark)
             .and_then(|mark| mark.get("heads"))
             .and_then(Value::as_object)
             .is_some_and(|heads| mark_live(heads, repos, root, ws))
@@ -56,19 +58,8 @@ fn marked_done(record: &Value, root: &Path, ws: &str) -> bool {
 
 const UNMARKED_REASON: &str = "This task workspace has no PR and no cleanup mark, so it stays open until it is marked. If your whole task is done and nothing from it ships (tickets filed, audit, chore, spike), write anything only in this chat to a .md file in the scratchpad (scratch reports are saved on removal), then run the `cleanup_mark` tool (`overbridge cleanup mark --reason \"<why>\"`). If it is not done, or the user is to answer or follow up, do not mark it: ask with AskUserQuestion or end the turn. You are asked this once.";
 
-/// The workspace's record. A state that cannot be read holds nothing.
-fn record_of(stop: &Stop<'_>) -> Option<Value> {
-    let mut state: Value =
-        serde_json::from_slice(&fs::read(stop.meta.join("state.json")).ok()?).ok()?;
-
-    state
-        .get_mut("workspaces")?
-        .get_mut(stop.ws)
-        .map(Value::take)
-}
-
 /// Every claim is a task branch with no PR, and nothing marks or parks the workspace.
-fn unmarked_task(record: &Value, ws: &str) -> bool {
+fn unmarked_task(record: Record<'_>, claims: &[Claim<'_>], ws: &str) -> bool {
     let set_apart = [
         "cleanup",
         "localReview",
@@ -78,23 +69,13 @@ fn unmarked_task(record: &Value, ws: &str) -> bool {
         "waits",
     ]
     .iter()
-    .any(|key| record.get(key).is_some());
-    let mut claims = record
-        .get("repos")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flat_map(|repos| repos.values())
-        .filter(|claim| claim.get("branch").is_some())
-        .peekable();
+    .any(|key| record.has(key));
+    let mut branched = claims.iter().filter(|claim| claim.has("branch")).peekable();
 
-    !ws.starts_with('@')
-        && !set_apart
-        && claims.peek().is_some()
-        && claims.all(|claim| {
-            claim.get("pr").is_none()
-                && str_field(claim, "branch")
-                    .is_some_and(|branch| branch.starts_with(TASK_BRANCH_PREFIX))
-        })
+    !ws.starts_with('@') && !set_apart && branched.peek().is_some() && branched.all(|claim| {
+        !claim.has("pr")
+            && matches!(claim.branch(), Ok(Some(branch)) if branch.starts_with(TASK_BRANCH_PREFIX))
+    })
 }
 
 /// True the first time only; false when that cannot be kept, so it could be asked forever.
@@ -106,12 +87,12 @@ fn first_ask(meta: &Path, ws: &str) -> bool {
 }
 
 /// The open tasks of a workspace that is not marked done.
-fn open_tasks(record: &Value, stop: &Stop<'_>) -> Option<Vec<Task>> {
+fn open_tasks(record: Record<'_>, stop: &Stop<'_>) -> Option<Vec<Task>> {
     if marked_done(record, stop.root, stop.ws) {
         return None;
     }
 
-    let tasks: Vec<Task> = serde_json::from_value(record.get("tasks")?.clone()).ok()?;
+    let tasks: Vec<Task> = serde_json::from_value(record.fields().get("tasks")?.clone()).ok()?;
     let open: Vec<Task> = ob_task::open(&tasks).into_iter().cloned().collect();
 
     (!open.is_empty()).then_some(open)
@@ -160,15 +141,30 @@ pub(crate) fn take(stop: &Stop<'_>) -> Option<String> {
         return None;
     }
 
-    let record = record_of(stop)?;
+    hold_of(stop).unwrap_or_else(|fault| {
+        (!waiting(stop) && counted(stop.meta, stop.ws)).then(|| fault.to_string())
+    })
+}
 
-    open_tasks(&record, stop).map_or_else(
+/// The hold the workspace's record asks for; no record asks for none.
+fn hold_of(stop: &Stop<'_>) -> Result<Option<String>, StateError> {
+    let Some(state) = state_view::read(fs::read_to_string(stop.meta.join("state.json")))? else {
+        return Ok(None);
+    };
+    let Some(record) = Workspaces::of(&state)?.record(stop.ws)? else {
+        return Ok(None);
+    };
+    let claims = record.claims()?;
+
+    Ok(open_tasks(record, stop).map_or_else(
         || {
-            (unmarked_task(&record, stop.ws) && !waiting(stop) && first_ask(stop.meta, stop.ws))
-                .then(|| UNMARKED_REASON.to_owned())
+            (unmarked_task(record, &claims, stop.ws)
+                && !waiting(stop)
+                && first_ask(stop.meta, stop.ws))
+            .then(|| UNMARKED_REASON.to_owned())
         },
         |tasks| (!waiting(stop) && counted(stop.meta, stop.ws)).then(|| reason_of(&tasks)),
-    )
+    ))
 }
 
 #[cfg(test)]
@@ -239,6 +235,16 @@ mod tests {
         let meta = meta_of(&record);
 
         assert_eq!(held(meta.path(), &input, background), None);
+    }
+
+    #[test]
+    fn a_damaged_state_holds_the_stop_with_the_reason() {
+        let meta = meta_of(&json!({"repos": []}));
+
+        assert_eq!(
+            held(meta.path(), &json!({}), &[]),
+            Some("state.json: workspaces.w.repos is an array, not a mapping".to_owned())
+        );
     }
 
     #[rstest]
