@@ -89,7 +89,7 @@ fn rows_of(pm: Option<&Value>, merges: &[Merge]) -> Vec<Value> {
         .map(|merge| {
             json!({
                 "pr": merge.pr, "title": merge.title, "url": merge.url, "by": merge.by, "at": merge.at,
-                "ticket": ticket(pm, merge),
+                "ticket": ticket(pm, merge), "afterSteps": merge.after_steps,
             })
         })
         .collect()

@@ -32,6 +32,7 @@ use crate::controls::clickable::Clickable as _;
 use crate::controls::icon_button::IconButton;
 use crate::controls::paint;
 use crate::controls::text_field::TextField;
+use crate::finished_release::{self, OnRepo};
 use crate::fonts::Typeset as _;
 use crate::lucide::Lucide;
 use crate::match_text::marked;
@@ -49,6 +50,8 @@ pub(crate) type OnFold = Rc<dyn Fn(Option<FinishedSection>, &mut Window, &mut Ap
 pub(crate) struct Handlers {
     pub(crate) select: OnSelect,
     pub(crate) fold: OnFold,
+    /// Opens the named repo's page.
+    pub(crate) repo: OnRepo,
 }
 
 fn ink(token: Token, value: impl Into<String>, theme: &Theme) -> Div {
@@ -163,7 +166,23 @@ fn list_row(
                     .flex_none(),
                 ),
         )
-        .child(part(Token::Ink, row.ended.clone()).truncate())
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .gap(gap)
+                .child(
+                    part(Token::Ink, row.ended.clone())
+                        .flex_1()
+                        .min_w_0()
+                        .truncate(),
+                )
+                .children(row.release.as_ref().map(|release| {
+                    let (words, token) = finished_release::words(release);
+
+                    ink(token, words, theme).flex_none()
+                })),
+        )
         .children(
             found_elsewhere(query, row)
                 .map(|found| part(Token::InkMuted, found.to_owned()).truncate()),
@@ -507,7 +526,8 @@ fn section_body(section: FinishedSection, summary: &FinishedSummary, theme: &The
     }
 }
 
-fn summary(pane: &FinishedPane, summary: &FinishedSummary, theme: &Theme, on_fold: &OnFold) -> Div {
+fn summary(pane: &FinishedPane, summary: &FinishedSummary, theme: &Theme, on: &Handlers) -> Div {
+    let on_fold = &on.fold;
     let all = Rc::clone(on_fold);
     let label = if pane.all_open() {
         "Collapse all"
@@ -527,6 +547,12 @@ fn summary(pane: &FinishedPane, summary: &FinishedSummary, theme: &Theme, on_fol
         .max_w(px(f32::from(size::READING)))
         .child(title_line(summary, theme))
         .child(card(summary, theme))
+        .children(
+            summary
+                .release
+                .as_ref()
+                .map(|release| finished_release::block(release, theme, &on.repo)),
+        )
         .child(div().flex().child(toggle_all))
         .child(
             div().flex().flex_col().children(
@@ -596,7 +622,7 @@ pub(crate) fn screen(
     };
     let shown = pane
         .summary()
-        .map_or_else(reading, |found| Some(summary(pane, found, theme, &on.fold)));
+        .map_or_else(reading, |found| Some(summary(pane, found, theme, on)));
 
     div()
         .size_full()
