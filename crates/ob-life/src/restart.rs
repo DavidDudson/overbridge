@@ -96,6 +96,15 @@ fn restore(ctx: &mut Ctx<'_>, ws: &str, record: &Outcome, claim: &EndClaim) -> R
     };
 
     let tree = ctx.env.root.join(ws).join(repo);
+    // a checkout reads a base only as `origin/<branch>`
+    let base = claim
+        .base
+        .as_deref()
+        .map(|base| format!("origin/{}", base.strip_prefix("origin/").unwrap_or(base)));
+    let options = Options {
+        base: base.as_deref(),
+        ..plain
+    };
 
     if !merged(record, claim) {
         // with no ref left, a checkout would cut an empty branch and give it the old pull request
@@ -104,15 +113,6 @@ fn restore(ctx: &mut Ctx<'_>, ws: &str, record: &Outcome, claim: &EndClaim) -> R
                 "cannot start {ws} again: branch {branch} of {repo} is gone from this machine and origin"
             )));
         }
-        // a checkout reads a base only as `origin/<branch>`
-        let base = claim
-            .base
-            .as_deref()
-            .map(|base| format!("origin/{}", base.strip_prefix("origin/").unwrap_or(base)));
-        let options = Options {
-            base: base.as_deref(),
-            ..plain
-        };
 
         return checkout(ctx, (ws, repo), branch, &options);
     }
@@ -120,7 +120,7 @@ fn restore(ctx: &mut Ctx<'_>, ws: &str, record: &Outcome, claim: &EndClaim) -> R
         record.layers.contains_key(&format!("{repo}@{name}")) || has_ref(&tree, name)
     });
 
-    checkout(ctx, (ws, repo), &next, &plain)
+    checkout(ctx, (ws, repo), &next, &options)
 }
 
 /// Fill the workspace just created from what its ending recorded.
