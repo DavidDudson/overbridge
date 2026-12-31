@@ -59,6 +59,8 @@ pub struct Ticket {
     pub lane: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub requeued_at_ms: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<String>,
 }
 
 impl Ticket {
@@ -342,6 +344,7 @@ mod tests {
             rank,
             armada: None,
             behind: None,
+            kind: None,
             icon: None,
             heavy: None,
             peak_bytes: None,

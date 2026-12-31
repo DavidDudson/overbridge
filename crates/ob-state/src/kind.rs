@@ -1,72 +1,10 @@
-//! What a check command does, and how many problems a workspace has to fix.
+//! How many problems a workspace has to fix.
 
 use std::collections::BTreeSet;
 
 use crate::progress::{
-    Cell, LocalFacts, PrStatus, ProgressFacts, ProgressPr, Stage, check_family, failing_groups,
-    is_check_runner, raw_cells,
+    Cell, LocalFacts, PrStatus, ProgressFacts, ProgressPr, Stage, failing_groups, raw_cells,
 };
-
-/// What a check does.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub enum CheckKind {
-    Lint,
-    Types,
-    Format,
-    Test,
-    Build,
-    Other,
-}
-
-/// A tool or a task name that says its kind by itself.
-const fn named(name: &str) -> Option<CheckKind> {
-    match name.as_bytes() {
-        b"lint" | b"eslint" | b"clippy" | b"vet" | b"stylelint" | b"shellcheck" => {
-            Some(CheckKind::Lint)
-        }
-        b"tsc" | b"tsgo" | b"mypy" | b"pyright" | b"typecheck" | b"type-check" | b"type_check"
-        | b"types" => Some(CheckKind::Types),
-        b"fmt" | b"format" | b"prettier" | b"rustfmt" => Some(CheckKind::Format),
-        b"test" | b"tests" | b"vitest" | b"jest" | b"pytest" | b"nextest" | b"e2e" => {
-            Some(CheckKind::Test)
-        }
-        b"build" | b"compile" => Some(CheckKind::Build),
-        _ => None,
-    }
-}
-
-/// The kind of a task such as `test:unit` or `rs-clippy`: the whole name, else its first part that says one.
-fn task_kind(task: &str) -> Option<CheckKind> {
-    named(task).or_else(|| task.split([':', '-', '_']).find_map(named))
-}
-
-/// The kind of a check command. A command that runs tasks of several kinds is `Other`.
-#[must_use]
-pub fn check_kind(command: &str) -> CheckKind {
-    let family = check_family(command);
-    let mut words = family.split_whitespace();
-    let Some(tool) = words.next().and_then(|word| word.rsplit('/').next()) else {
-        return CheckKind::Other;
-    };
-    if let Some(kind) = named(tool) {
-        return kind;
-    }
-    if !is_check_runner(tool) {
-        return CheckKind::Other;
-    }
-    let kinds: BTreeSet<CheckKind> = words
-        .filter_map(|verb| match (tool, verb) {
-            ("cargo", "check") => Some(CheckKind::Types),
-            ("ruff", "check") => Some(CheckKind::Lint),
-            _ => task_kind(verb),
-        })
-        .collect();
-
-    match (kinds.first(), kinds.len()) {
-        (Some(kind), 1) => *kind,
-        _ => CheckKind::Other,
-    }
-}
 
 /// A claimed PR, with what only the problem count reads.
 #[derive(Debug, Clone, PartialEq, Eq)]
