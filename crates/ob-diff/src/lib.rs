@@ -21,6 +21,12 @@ mod types;
 pub use analyze::analyze;
 pub use error::DiffError;
 pub use grammar::{Grammar, MAX_WHOLE_BYTES};
+
+/// Whether `path` is named or placed as a test file.
+#[must_use]
+pub fn is_test_path(path: &str) -> bool {
+    patterns::patterns().is_ok_and(|patterns| lexer::is_test_file(patterns, path))
+}
 pub use parse::parse_diff;
 pub use render::{
     MAX_WHOLE_FILE_LINES, SideRow, SideText, focused_diff, full_rows, import_target,

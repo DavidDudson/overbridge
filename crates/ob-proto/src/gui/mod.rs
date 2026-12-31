@@ -15,6 +15,7 @@ mod artifacts;
 mod automation;
 pub mod check_queue;
 pub mod checks;
+mod decider;
 mod figure;
 mod hide;
 mod hunk;
@@ -31,6 +32,7 @@ pub use artifacts::{
     artifact_lines,
 };
 pub use automation::{Automation, AutomationOutcome, AutomationRow};
+pub use decider::{ArchivedDecider, Decider, DeciderResolver};
 pub use figure::Figure;
 pub use hide::{ArchivedHideReason, HideReason, HideReasonResolver};
 pub use hunk::{HunkIndex, Inseparable, Side, files_of, patch_path, within};
@@ -399,6 +401,32 @@ pub struct BlockNote {
     /// A short detail of the reason, such as `count→total`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub note: Option<String>,
+    /// Whether it matters and who said so; absent while nothing has judged it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub judged: Option<Judged>,
+}
+
+/// The verdict on one change block.
+#[derive(
+    Debug,
+    Clone,
+    PartialEq,
+    Eq,
+    Serialize,
+    Deserialize,
+    JsonSchema,
+    rkyv::Archive,
+    rkyv::Serialize,
+    rkyv::Deserialize,
+)]
+#[rkyv(derive(Debug))]
+pub struct Judged {
+    /// False only when an agent judged it routine.
+    pub matters: bool,
+    /// The rule id, such as `new-item` or `security`.
+    pub rule: String,
+    pub by: Decider,
+    pub why: String,
 }
 
 /// How much of a repo's diff there is, and how much is left to read.

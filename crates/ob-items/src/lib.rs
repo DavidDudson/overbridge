@@ -28,6 +28,8 @@ pub struct Item {
     pub lines: RangeInclusive<usize>,
     /// The line that names the item.
     pub header: usize,
+    /// The line its body opens on; absent for an item without one.
+    pub body: Option<usize>,
 }
 
 /// The innermost item holding the 1-based `line`.

@@ -75,6 +75,7 @@ ob-items = { path = "../ob-items" }
 ob-units = { path = "../ob-units" }
 ob-findings = { path = "../ob-findings" }
 ob-fs = { path = "../ob-fs" }
+ob-glob = { path = "../ob-glob" }
 getrandom.workspace = true
 ob-finish = { path = "../ob-finish" }
 ob-git = { path = "../ob-git" }

@@ -13,6 +13,10 @@ pub struct Settings {
     pub generated: Vec<String>,
     pub context: u32,
     pub relaxed: u32,
+    /// `diff.matters.paths`: globs whose changes always matter.
+    pub matters_paths: Vec<String>,
+    /// `diff.matters.off`: ids of the syntax rules switched off.
+    pub matters_off: Vec<String>,
 }
 
 impl Settings {
@@ -23,6 +27,8 @@ impl Settings {
             generated: Vec::new(),
             context: 1,
             relaxed: 3,
+            matters_paths: Vec::new(),
+            matters_off: Vec::new(),
         }
     }
 
@@ -34,17 +40,21 @@ impl Settings {
                     number.as_u64().and_then(|count| u32::try_from(count).ok())
                 })
         };
-        let generated = config
-            .pointer("/diff/generated")
-            .and_then(Value::as_array)
-            .map_or_else(Vec::new, |list| {
-                list.iter()
-                    .filter_map(|glob| glob.as_str().map(str::to_owned))
-                    .collect()
-            });
+        let strings = |pointer: &str| {
+            config
+                .pointer(pointer)
+                .and_then(Value::as_array)
+                .map_or_else(Vec::new, |list| {
+                    list.iter()
+                        .filter_map(|item| item.as_str().map(str::to_owned))
+                        .collect()
+                })
+        };
 
         Some(Self {
-            generated,
+            generated: strings("/diff/generated"),
+            matters_paths: strings("/diff/matters/paths"),
+            matters_off: strings("/diff/matters/off"),
             context: count("context", 1)?,
             relaxed: count("relaxedContext", 3)?,
         })

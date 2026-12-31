@@ -410,7 +410,11 @@ mod tests {
             hunks: vec![HunkNote {
                 blocks: blocks
                     .iter()
-                    .map(|&reason| BlockNote { reason, note: None })
+                    .map(|&reason| BlockNote {
+                        reason,
+                        note: None,
+                        judged: None,
+                    })
                     .collect(),
                 item: None,
             }],

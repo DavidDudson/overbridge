@@ -62,6 +62,8 @@
   "BindingRow": ["digest", "key", "label"],
   "Bindings": ["bindings"],
   "BlockNote": [],
+  "Decider": [],
+  "Judged": ["by", "matters", "rule", "why"],
   "BrowserCard": ["pid", "repo", "startedAtMs"],
   "CategoryTotal": ["category", "ms", "output", "tokens", "turns"],
   "Changed": ["key"],
