@@ -8,7 +8,8 @@ use gpui::{
 use ob_gui_api::metrics::{space, text};
 use ob_gui_api::{Theme, Token};
 use ob_gui_chat::{
-    Block, ChatEvent, EditAt, Sum, Tool, Transcript, edit_at, first_error, sum, summary, turns,
+    Block, ChatEvent, EditAt, Sum, Tool, Transcript, edit_at, first_error, own_error, sum, summary,
+    turns,
 };
 use serde::Deserialize;
 
@@ -43,7 +44,7 @@ pub(crate) enum Press {
     Open(String, bool),
     All(String),
     /// Folds or unfolds the turn starting at this block.
-    Turn(usize),
+    Turn(String),
 }
 
 /// What a call's closed row says.
@@ -84,7 +85,8 @@ impl Row {
                 }
             },
             changed: tool.changed,
-            error: first_error(tool).map_or_else(String::new, clean),
+            // A child that failed does not make its caller's row an error.
+            error: own_error(tool).map_or_else(String::new, clean),
         }
     }
 
@@ -155,13 +157,24 @@ pub(crate) struct OrchestratorThread {
     seen: bool,
     open: HashSet<(String, bool)>,
     all: HashSet<String>,
-    /// Earlier turns opened, by their first block.
-    unfolded: HashSet<usize>,
+    /// Earlier turns opened, by `turn_key`: the tail drops old blocks, so places shift.
+    unfolded: HashSet<String>,
     sent: Option<String>,
     scroll: ScrollHandle,
     pub(crate) facts: Facts,
     /// The workspace whose SDK view this is; none for `@root`.
     of: Option<String>,
+}
+
+/// The first id the agent gave in the turn, else what was asked.
+fn turn_key(turn: &[Block]) -> String {
+    turn.iter()
+        .find_map(|block| match block {
+            Block::Assistant { id, .. } | Block::Thinking { id, .. } => Some(id.clone()),
+            Block::Tool(tool) => Some(tool.id.clone()),
+            Block::User { .. } | Block::Error { .. } => None,
+        })
+        .unwrap_or_else(|| sum(turn).asked.to_owned())
 }
 
 pub(crate) fn clean(text: &str) -> String {
@@ -282,12 +295,13 @@ impl OrchestratorThread {
         shell: &WeakEntity<Shell>,
     ) -> Vec<AnyElement> {
         let from = range.start;
-        let open = latest || self.unfolded.contains(&from);
         let blocks = self.transcript.blocks();
+        let key = blocks.get(range.clone()).map_or_else(String::new, turn_key);
+        let open = latest || self.unfolded.contains(&key);
         let folded = (!latest)
             .then(|| blocks.get(range.clone()))
             .flatten()
-            .map(|turn| self.folded(from, &sum(turn), theme, shell));
+            .map(|turn| self.folded((from, key), &sum(turn), theme, shell));
         let skip = range.len().saturating_sub(SHOWN);
         let whole = range
             .skip(skip)
@@ -299,7 +313,7 @@ impl OrchestratorThread {
 
     fn folded(
         &self,
-        from: usize,
+        (from, key): (usize, String),
         turn: &Sum<'_>,
         theme: &Theme,
         shell: &WeakEntity<Shell>,
@@ -319,7 +333,7 @@ impl OrchestratorThread {
             theme,
             move |_, cx| {
                 let _gone = shell.update(cx, |shell, cx| {
-                    shell.in_thread(of.as_deref(), Press::Turn(from), cx);
+                    shell.in_thread(of.as_deref(), Press::Turn(key.clone()), cx);
                 });
             },
         )
@@ -383,6 +397,7 @@ impl OrchestratorThread {
             call = call.changed(added, removed);
         }
         if let Some(of) = &self.of
+            && tool.changed.is_some()
             && edit_at(self.transcript.blocks(), &tool.id).is_some()
         {
             call = sdk_jump::offer(call, of, &tool.id, shell);
@@ -414,9 +429,9 @@ impl OrchestratorThread {
 
     pub(crate) fn press(&mut self, press: Press) {
         match press {
-            Press::Turn(from) => {
-                if !self.unfolded.remove(&from) {
-                    self.unfolded.insert(from);
+            Press::Turn(key) => {
+                if !self.unfolded.remove(&key) {
+                    self.unfolded.insert(key);
                 }
             }
             Press::Open(id, open) => {

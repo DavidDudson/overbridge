@@ -33,15 +33,20 @@ pub(crate) fn offer(call: ToolCall, ws: &str, id: &str, shell: &WeakEntity<Shell
 
 /// The repo folder and the path in it of a file under the workspace `ws`.
 pub(crate) fn in_repo<'a>(path: &'a str, ws: &str) -> Option<(&'a str, &'a str)> {
-    let (_, inside) = path.split_once(&format!("/{ws}/"))?;
+    let (above, inside) = path.split_once(&format!("/{ws}/"))?;
+    // overbridge's own folders, scratch among them, hold a folder per workspace too
+    if above.contains("/.overbridge") {
+        return None;
+    }
 
     inside
         .split_once('/')
         .filter(|(repo, rest)| !repo.is_empty() && !rest.is_empty())
 }
 
-/// The file on the branch of the PR at `pr`, a `…/pull/<n>` address.
-pub(crate) fn blob_url(pr: &str, branch: &str, path: &str, line: Option<u32>) -> Option<String> {
+/// The file on the branch of the PR at `pr`, a `…/pull/<n>` address. It names no line: the pushed
+/// branch may lag the checkout the line was counted in.
+pub(crate) fn blob_url(pr: &str, branch: &str, path: &str) -> Option<String> {
     let (repo, _) = pr.rsplit_once("/pull/")?;
     let escaped = |part: &str| {
         part.replace('%', "%25")
@@ -49,13 +54,8 @@ pub(crate) fn blob_url(pr: &str, branch: &str, path: &str, line: Option<u32>) ->
             .replace('#', "%23")
             .replace('?', "%3F")
     };
-    let at = line.map_or_else(String::new, |line| format!("#L{line}"));
 
-    Some(format!(
-        "{repo}/blob/{}/{}{at}",
-        escaped(branch),
-        escaped(path)
-    ))
+    Some(format!("{repo}/blob/{}/{}", escaped(branch), escaped(path)))
 }
 
 fn jump_to(
@@ -72,13 +72,10 @@ fn jump_to(
     let Some((path, line)) = found else {
         return;
     };
-    let Some((repo, inside)) = in_repo(&path, ws) else {
-        shell.report(format!("{path} is outside the workspace"));
-        cx.notify();
-        return;
-    };
-    match jump {
-        Jump::Diff => {
+    match (jump, in_repo(&path, ws)) {
+        (Jump::Editor, _) => shell.edit_path(ws, (Path::new(&path), line), window, cx),
+        (Jump::Diff | Jump::Web, None) => shell.report(format!("{path} is in no repo of {ws}")),
+        (Jump::Diff, Some((repo, inside))) => {
             let lines = line.and_then(|line| usize::try_from(line).ok());
             let code = CodeRef {
                 repo: repo.to_owned(),
@@ -89,8 +86,7 @@ fn jump_to(
             };
             shell.show_code(ws, code, None, cx);
         }
-        Jump::Editor => shell.edit_path(ws, (Path::new(&path), line), window, cx),
-        Jump::Web => match web_address(shell, ws, repo, inside, line) {
+        (Jump::Web, Some((repo, inside))) => match web_address(shell, ws, repo, inside) {
             Some(url) => cx.open_url(&url),
             None => {
                 shell.notice = Some(format!("No PR for {repo} yet"));
@@ -101,13 +97,7 @@ fn jump_to(
 }
 
 /// None until the repo's claim in `ws` has a branch and a PR whose address is known.
-fn web_address(
-    shell: &Shell,
-    ws: &str,
-    repo: &str,
-    path: &str,
-    line: Option<u32>,
-) -> Option<String> {
+fn web_address(shell: &Shell, ws: &str, repo: &str, path: &str) -> Option<String> {
     let claim = shell
         .controller
         .workspaces()
@@ -119,7 +109,7 @@ fn web_address(
         .find(|claim| claim.repo == repo)?;
     let pr = shell.tabs.url_of(repo, claim.pr?)?;
 
-    blob_url(pr, claim.branch.as_deref()?, path, line)
+    blob_url(pr, claim.branch.as_deref()?, path)
 }
 
 #[cfg(test)]
@@ -134,6 +124,7 @@ mod tests {
             ("/r/w1/app/src/a.rs", Some(("app", "src/a.rs"))),
             ("/r/w10/app/src/a.rs", None),
             ("/r/w1/CLAUDE.md", None),
+            ("/r/.overbridge/tmp/w1/claude/a.md", None),
             ("/tmp/a.rs", None),
         ];
         for (path, want) in cases {
@@ -145,17 +136,13 @@ mod tests {
     fn a_blob_address_comes_from_the_pull_requests() {
         let cases = [
             (
-                ("https://forge.test/o/r/pull/7", "src/a b.rs", Some(3)),
-                Some("https://forge.test/o/r/blob/feat/x/src/a%20b.rs#L3"),
+                ("https://forge.test/o/r/pull/7", "src/a b.rs"),
+                Some("https://forge.test/o/r/blob/feat/x/src/a%20b.rs"),
             ),
-            (
-                ("https://forge.test/o/r/pull/7", "a.rs", None),
-                Some("https://forge.test/o/r/blob/feat/x/a.rs"),
-            ),
-            (("https://forge.test/o/r", "a.rs", None), None),
+            (("https://forge.test/o/r", "a.rs"), None),
         ];
-        for ((pr, path, line), want) in cases {
-            assert_eq!(blob_url(pr, "feat/x", path, line).as_deref(), want);
+        for ((pr, path), want) in cases {
+            assert_eq!(blob_url(pr, "feat/x", path).as_deref(), want);
         }
     }
 }
