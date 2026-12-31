@@ -5727,6 +5727,7 @@ dependencies = [
  "ob-fs",
  "ob-gitrun",
  "ob-proc",
+ "ob-proto",
  "ob-time",
  "pretty_assertions",
  "rstest",

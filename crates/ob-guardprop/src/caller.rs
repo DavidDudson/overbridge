@@ -1,6 +1,7 @@
 //! Who a call speaks for: the workspace its folder and name agree on, or the orchestration tab at the root.
 
 use ob_proc::tree::is_orchestration_tab;
+use ob_proto::state_view::{self, StateError, Workspaces};
 use std::path::Path;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -8,6 +9,8 @@ pub struct Caller {
     /// Or the orchestration tab; none when the call speaks for no one.
     pub ws: Option<String>,
     pub admin: bool,
+    /// Why `state.json` could not say whether `ws` is admin.
+    pub fault: Option<String>,
 }
 
 /// A hidden folder is not a workspace.
@@ -24,20 +27,14 @@ fn folder_of(root: &Path, cwd: &Path) -> Option<String> {
     (!first.starts_with('.')).then_some(first)
 }
 
-/// A state file that cannot be read counts as not admin, so a doubt grants no draft rights.
-fn is_admin(meta: &Path, ws: &str) -> bool {
-    let text = match std::fs::read_to_string(meta.join("state.json")) {
-        Ok(text) => text,
-        Err(err) if err.kind() == std::io::ErrorKind::NotFound => return false,
-        Err(_) => return false,
+/// A state file that cannot be read is an error, which the caller counts as not admin, so a doubt grants no draft rights.
+fn is_admin(meta: &Path, ws: &str) -> Result<bool, StateError> {
+    let Some(state) = state_view::read(std::fs::read_to_string(meta.join("state.json")))? else {
+        return Ok(false);
     };
+    let record = Workspaces::of(&state)?.record(ws)?;
 
-    serde_json::from_str::<serde_json::Value>(&text).is_ok_and(|state| {
-        state
-            .get("workspaces")
-            .and_then(|all| all.get(ws))
-            .is_some_and(|found| found.get("admin").is_some())
-    })
+    Ok(record.is_some_and(|record| record.has("admin")))
 }
 
 /// `name` must agree with the folder, so a name set by hand cannot speak for another workspace. A tab speaks only from the root folder itself, which no workspace agent can stand in.
@@ -61,9 +58,14 @@ pub fn caller(
     let ws = bound.or_else(|| named_tab.map(str::to_owned));
     let admin = ws
         .as_deref()
-        .is_some_and(|found| !is_orchestration_tab(found) && is_admin(meta, found));
+        .filter(|found| !is_orchestration_tab(found))
+        .map_or(Ok(false), |found| is_admin(meta, found));
 
-    Caller { ws, admin }
+    Caller {
+        ws,
+        fault: admin.as_ref().err().map(ToString::to_string),
+        admin: admin.unwrap_or(false),
+    }
 }
 
 #[cfg(test)]
@@ -115,5 +117,10 @@ mod tests {
         assert_eq!((at("alpha"), at("ops")), (false, true));
         std::fs::write(meta.join("state.json"), "{").unwrap_or_else(|err| panic!("{err}"));
         assert_eq!(at("ops"), false);
+        assert!(
+            caller(root, meta, &root.join("ops"), Some("ops"), None)
+                .fault
+                .is_some_and(|why| why.starts_with("state.json: "))
+        );
     }
 }
