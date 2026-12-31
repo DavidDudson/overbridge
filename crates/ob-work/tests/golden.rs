@@ -749,13 +749,13 @@ fn every_route_has_a_golden_case() {
             "mark",
             "post",
             "approve",
-            // `review ask|answer` are pinned by the unit tests in ob-review/ask.rs
+            // `review ask|answer` are pinned by the unit tests in ob-review/src/ask.rs
             "ask",
             "answer",
-            // `review draft|summary` are pinned by the unit tests in ob-review/draft.rs
+            // `review draft|summary` are pinned by the unit tests in ob-review/src/draft.rs
             "draft",
             "summary",
-            // `review coderabbit` is replayed from ob-review/tests/golden/review-coderabbit.json by the unit tests in ob-review/coderabbit_tests.rs
+            // `review coderabbit` is replayed from ob-review/tests/golden/review-coderabbit.json by the unit tests in ob-review/src/coderabbit_tests.rs
             "coderabbit",
             // `prs triage` is replayed from tests/golden/prs-triage by tests/prs_triage.rs
             "triage",
