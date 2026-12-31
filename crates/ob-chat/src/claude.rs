@@ -318,7 +318,7 @@ fn edited(line: &Value) -> Option<ChatEvent> {
     })
 }
 
-fn with_parent(mut event: ChatEvent, owner: Option<&str>) -> ChatEvent {
+pub(crate) fn with_parent(mut event: ChatEvent, owner: Option<&str>) -> ChatEvent {
     if let ChatEvent::ToolStart { parent, .. } = &mut event {
         *parent = owner.map(str::to_owned);
     }
@@ -333,15 +333,15 @@ fn blocks(line: &Value) -> impl Iterator<Item = &Value> {
         .flatten()
 }
 
-fn flag(value: &Value, key: &str) -> bool {
+pub(crate) fn flag(value: &Value, key: &str) -> bool {
     value.get(key).and_then(Value::as_bool).unwrap_or_default()
 }
 
-fn field<'a>(value: &'a Value, key: &str) -> &'a str {
+pub(crate) fn field<'a>(value: &'a Value, key: &str) -> &'a str {
     value.get(key).and_then(Value::as_str).unwrap_or_default()
 }
 
-fn line_events(line: &Value) -> Vec<ChatEvent> {
+pub(crate) fn line_events(line: &Value) -> Vec<ChatEvent> {
     let kind = field(line, "type");
     if kind == "attachment" {
         return line
