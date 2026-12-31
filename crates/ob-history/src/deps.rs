@@ -5,6 +5,7 @@ use std::collections::BTreeSet;
 use serde::Deserialize;
 use serde_json::Value;
 
+use crate::ci_prices::RunnerRates;
 use crate::ordered::Ordered;
 use crate::prices::Prices;
 use crate::work_type::Labels;
@@ -22,6 +23,9 @@ pub struct Claim {
 #[derive(Debug, Clone, Deserialize)]
 pub struct Deps {
     pub prices: Option<Prices>,
+    /// The config's `runner-rates`, for `--by ci`.
+    #[serde(rename = "runnerRates", default)]
+    pub runner_rates: RunnerRates,
     /// Each workspace's `WorkspaceLinks`, as JSON.
     #[serde(default)]
     pub links: Ordered<Value>,

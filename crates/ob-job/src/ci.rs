@@ -37,6 +37,9 @@ pub struct Job {
     pub ended_ms: Option<u64>,
     /// GitHub's conclusion, such as `success` or `cancelled`.
     pub result: String,
+    /// Whether the repo is private, which decides a standard runner's size.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub private: Option<bool>,
 }
 
 /// A re-run of part of a run lists the jobs it did not run again under new ids with the same times.
@@ -213,6 +216,7 @@ mod tests {
             started_ms: Some(started),
             ended_ms: Some(started.saturating_add(took)),
             result: result.to_owned(),
+            private: None,
         }
     }
 

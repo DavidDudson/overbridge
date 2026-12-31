@@ -1278,10 +1278,11 @@ apps:
 
 `overbridge history` reports where time went, from `<meta>/history/<workspace>.jsonl` (4 MB cap). Prompts and command text are never stored; check command lines are, with secrets blanked on a best-effort basis (a bare positional secret is kept). `--by asks` questions and answers are kept in `<meta>/asks/` (0600, secrets blanked) unless `OVERBRIDGE_NO_HUMAN_TEXT` is set.
 
-Flags: `--ws`, `--hours`, `--tool bash|repl|poll|all`, `--slower-than`, `--larger-than`, `--failed`, `--retried`, `--idle`, `--json`, `--by`:
+Flags: `--ws`, `--hours`, `--group ws|workflow|job|check`, `--workflow`, `--job` (all three with `--by ci`), `--tool bash|repl|poll|all`, `--slower-than`, `--larger-than`, `--failed`, `--retried`, `--idle`, `--json`, `--by`:
 
 | `--by` | Shows |
 | --- | --- |
+| `ci` | runs, billed minutes, vCPU-minutes and estimated USD (GitHub list price, `runner-rates`) of the CI runs of this machine's workspaces, by `--group`; not-priced jobs are counted |
 | `total`, `repo`, `commands`, `calls`, `prs`, `skills` | time by total, repo check runs, command, call, PR and skill |
 | `queue`, `blocked`, `cache`, `capacity` | queue pressure, waits, Nx cache, workspace capacity |
 | `flaky` | commands that failed and passed on the same tree, and the time spent rerunning after a failure |
@@ -1290,7 +1291,7 @@ Flags: `--ws`, `--hours`, `--tool bash|repl|poll|all`, `--slower-than`, `--large
 | `denials`, `errors`, `reviews`, `asks`, `gates` | refused calls, internal errors, reviews, questions asked, gates |
 
 - **Blocked** is a permission prompt or question; **idle** is a finished turn awaiting you; over 30 minutes is **away**.
-- **CI cost** is estimated at GitHub's list price: each job rounds up to a whole minute, standard runners have built-in rates, and root `runner-rates` (`{<label>: {usd-per-minute, vcpus, public-vcpus}}`) replaces or adds them. An unknown or larger-runner label is not priced; self-hosted is 0. Public repos pay nothing for standard runners.
+- **CI cost** is estimated at GitHub's list price: each job rounds up to a whole minute, standard runners have built-in rates, and root `runner-rates` (`{<label>: {usd-per-minute, vcpus, public-vcpus}}`) replaces or adds them. An unknown or larger-runner label is not priced; self-hosted is 0. Public repos pay nothing for standard runners, but their figure is still the list price.
 - **Cost** needs root `prices`: `{<model or prefix>: {input, output, cache-write-5m, cache-write-1h, cache-read}}` in USD per million tokens (`input` and `output` required). Unpriced turns show `n/a`.
 - `--idle` lists claims with no turn in `perf.idle-days` (7) days.
 - `perf.usage-interval-seconds` (60) sets the resource sample interval, `perf.live-export` the export.

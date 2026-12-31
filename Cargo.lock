@@ -5815,6 +5815,7 @@ dependencies = [
  "ob-gitrun",
  "ob-history",
  "ob-ids",
+ "ob-job",
  "ob-time",
  "pretty_assertions",
  "rstest",

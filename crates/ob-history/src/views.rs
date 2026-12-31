@@ -22,8 +22,8 @@ use crate::report::{
 };
 use crate::store::{Files, Logs};
 use crate::{
-    asks, blocked, cache, context_view, faults, flaky, jobs, pr_view, queue, review_report, spend,
-    usage_view, work_type,
+    asks, blocked, cache, ci_cost, context_view, faults, flaky, jobs, pr_view, queue,
+    review_report, spend, usage_view, work_type,
 };
 use crate::{
     capacity, loops, perf, pressure, prs, reclaims, repos, reviews, series, stages, store, summary,
@@ -32,18 +32,18 @@ use crate::{
 pub use crate::error::USAGE;
 
 /// Every accepted `--by`.
-const VIEWS: [&str; 32] = [
+const VIEWS: [&str; 33] = [
     "repo", "commands", "total", "type", "prs", "skills", "queue", "usage", "machine", "denials",
     "errors", "reviews", "calls", "cache", "blocked", "hooks", "lsp", "jobs", "gh", "context",
     "patterns", "output", "retries", "repl", "chains", "failures", "scripts", "gates", "asks",
-    "capacity", "flaky", "",
+    "capacity", "flaky", "ci", "",
 ];
 
 /// The views folded here (`hooks` and `lsp` have their own modules).
-const PORTED: [&str; 23] = [
+const PORTED: [&str; 24] = [
     "repo", "commands", "total", "type", "hooks", "lsp", "calls", "cache", "blocked", "context",
     "jobs", "queue", "denials", "errors", "skills", "prs", "reviews", "usage", "machine", "asks",
-    "gh", "capacity", "flaky",
+    "gh", "capacity", "flaky", "ci",
 ];
 
 /// The usage gap when no deps file says otherwise.
@@ -67,6 +67,10 @@ pub struct Options {
     pub tool: Option<String>,
     pub slower_than: Option<String>,
     pub larger_than: Option<String>,
+    /// With `--by ci`: `ws`, `workflow`, `job` or `check`.
+    pub group: Option<String>,
+    pub workflow: Option<String>,
+    pub job: Option<String>,
     pub flags: Flags,
 }
 
@@ -91,6 +95,7 @@ pub enum Tool {
 pub struct Plan {
     pub(crate) criteria: Criteria,
     pub(crate) tool: Tool,
+    pub(crate) group: ci_cost::Group,
 }
 
 /// Checks `o`.
@@ -124,6 +129,15 @@ pub fn plan(opts: &Options) -> Result<Plan, PlanError> {
         Some("poll") => Tool::Poll,
         Some(_) => return Err(PlanError::Usage),
     };
+    let ci_only = opts.group.is_some() || opts.workflow.is_some() || opts.job.is_some();
+    if ci_only && opts.by.as_deref() != Some("ci") {
+        return Err(PlanError::CiFlagWithoutCi);
+    }
+    let group = opts
+        .group
+        .as_deref()
+        .map_or_else(|| Some(ci_cost::Group::default()), ci_cost::Group::parse)
+        .ok_or(PlanError::Usage)?;
     let commands_filters = opts.by.as_deref() == Some("commands")
         && opts.tool.is_none()
         && !opts.flags.retried
@@ -143,6 +157,7 @@ pub fn plan(opts: &Options) -> Result<Plan, PlanError> {
             larger_than_chars: larger.flatten(),
         },
         tool,
+        group,
     })
 }
 
@@ -364,6 +379,29 @@ fn by_jobs(opts: &Options, env: &Env<'_>, since: f64) -> Printed {
         out.out = format!("{}\n", pretty(&jobs::to_json(&rows)));
     } else {
         lines(&mut out.out, &jobs::lines(&rows));
+    }
+    out
+}
+
+/// `--by ci`: what the recorded CI jobs cost at list price.
+fn by_ci(opts: &Options, point: &Plan, env: &Env<'_>, since: f64) -> Printed {
+    // not through `env.logs`: the server's store keeps no CI rows
+    let rows = Files(env.meta).lines("ci-jobs", "jobs");
+    let rates = env
+        .deps
+        .map_or_else(Default::default, |data| data.runner_rates.clone());
+    let filter = ci_cost::Filter {
+        ws: opts.ws.as_deref(),
+        workflow: opts.workflow.as_deref(),
+        job: opts.job.as_deref(),
+        since,
+    };
+    let report = ci_cost::report(&rows, &rates, filter, point.group);
+    let mut out = Printed::default();
+    if opts.json {
+        out.out = format!("{}\n", pretty(&report.to_json()));
+    } else {
+        lines(&mut out.out, &report.lines());
     }
     out
 }
@@ -867,6 +905,9 @@ pub fn run(opts: &Options, point: &Plan, env: &Env<'_>) -> Result<Ran, HistoryEr
     }
     if by == Some("jobs") {
         return Ok(Ran::Printed(by_jobs(opts, env, since)));
+    }
+    if by == Some("ci") {
+        return Ok(Ran::Printed(by_ci(opts, point, env, since)));
     }
     if by == Some("asks") {
         return Ok(Ran::Printed(by_asks(opts, env, since)));

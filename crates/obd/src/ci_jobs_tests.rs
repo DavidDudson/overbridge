@@ -27,6 +27,7 @@ fn run(id: u64, attempt: u64, head: &str, created: &str) -> Value {
     json!({
         "id": id, "run_attempt": attempt, "name": "CI", "status": "completed",
         "created_at": created, "head_repository": { "full_name": head },
+        "repository": { "private": false },
     })
 }
 
@@ -129,6 +130,7 @@ fn only_owned_runs_are_read_and_a_rerun_adds_its_attempt() {
             "/repos/o/app/actions/runs?branch=12-x&per_page=100 -",
         ]
     );
+    assert_eq!(read(meta.path())[0].private, Some(false));
     assert_eq!(
         first[1..],
         [
