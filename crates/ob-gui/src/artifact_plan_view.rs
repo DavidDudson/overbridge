@@ -1,5 +1,7 @@
 //! The approval of a waiting plan on its document: the buttons over the comments, `y`, and the reply.
 
+use std::sync::Arc;
+
 use gpui::{
     AnyElement, App, ClickEvent, Context, InteractiveElement as _, IntoElement as _,
     ParentElement as _, Styled as _, Window, div, px, rgb,
@@ -7,7 +9,7 @@ use gpui::{
 use ob_gui_api::control_ids::{ARTIFACTS_APPROVE, ARTIFACTS_APPROVE_EDIT};
 use ob_gui_api::metrics::space;
 use ob_gui_api::{Key, Token};
-use ob_gui_views::{PlanAnswer, PromptReply};
+use ob_gui_views::PlanAnswer;
 
 use super::super::{PAD, Shell};
 use crate::artifact_comments::{Id, approves};
@@ -64,19 +66,16 @@ pub(super) fn answer(
     let Some((request, reply)) = shell.artifacts.plans.answer(&ws, &text, answer) else {
         return;
     };
-    let Some((daemon, token)) = shell.daemon.clone().zip(shell.actions.human_token()) else {
-        settle(
-            shell,
-            &request,
-            &Err("no human token: only a person's window may decide".into()),
-        );
-        done(shell, false);
-        return;
-    };
+    let actions = Arc::clone(&shell.tab_actions);
     cx.spawn(async move |this, cx| {
         let sent = cx
             .background_executor()
-            .spawn(async move { post(&daemon, &token, &reply) })
+            .spawn(async move {
+                actions.lock().map_or_else(
+                    |_| Err("the action channel is broken".to_owned()),
+                    |actions| actions.answer_prompt(&reply),
+                )
+            })
             .await;
         this.update(cx, |shell, cx| {
             settle(shell, &request, &sent);
@@ -86,16 +85,6 @@ pub(super) fn answer(
         .unwrap_or_default();
     })
     .detach();
-}
-
-fn post(daemon: &crate::daemon::Daemon, token: &str, reply: &PromptReply) -> Result<(), String> {
-    daemon
-        .post_human(
-            &format!("/chat/{}/command", reply.ws),
-            ("x-overbridge-human-token", token),
-            &reply.body.to_string(),
-        )
-        .map_err(|error| error.to_string())
 }
 
 fn settle(shell: &mut Shell, request: &str, sent: &Result<(), String>) {

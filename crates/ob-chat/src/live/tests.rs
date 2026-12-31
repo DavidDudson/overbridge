@@ -99,6 +99,10 @@ fn a_result_ends_the_turn(#[case] line: Value, #[case] want: Vec<ChatEvent>) {
     ChatCommand::PermissionReply { request: "r1".to_owned(), verdict: Verdict::Allow, mode: None, message: None, command: None },
     json!({"behavior":"allow","updatedInput":{"command":"ls"}})
 )]
+#[case::allow_into_a_mode(
+    ChatCommand::PermissionReply { request: "r1".to_owned(), verdict: Verdict::Allow, mode: Some(PermissionMode::AcceptEdits), message: None, command: None },
+    json!({"behavior":"allow","updatedInput":{"command":"ls"},"updatedPermissions":[{"type":"setMode","mode":"acceptEdits","destination":"session"}]})
+)]
 #[case::deny(
     ChatCommand::PermissionReply { request: "r1".to_owned(), verdict: Verdict::Deny, mode: None, message: Some("not that".to_owned()), command: None },
     json!({"behavior":"deny","message":"not that"})

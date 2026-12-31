@@ -1145,6 +1145,20 @@ fn a_plan_offers_approval_only_while_its_document_waits(cx: &mut TestAppContext)
         ],
         [false, true, false]
     );
+
+    // `y` answers: with no server the post fails, and only that failure shows the key took.
+    offered(cx, waiting);
+    cx.simulate_keystrokes("y");
+    cx.run_until_parked();
+    let said = shell.update(cx, |shell, _| {
+        shell
+            .errors
+            .newest()
+            .filter(|fault| fault.message.starts_with("plan not answered"))
+            .count()
+    });
+
+    assert_eq!(said, 1);
 }
 
 #[gpui::test]

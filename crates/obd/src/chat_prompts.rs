@@ -132,6 +132,29 @@ mod tests {
     use super::*;
 
     #[rstest]
+    #[case::plan("ExitPlanMode", Some("# Plan\n\tIndented."))]
+    #[case::other_tool("Bash", None)]
+    fn only_a_plan_approval_carries_its_plan(#[case] tool: &str, #[case] want: Option<&str>) {
+        let waiting = Waiting {
+            ws: "w1".to_owned(),
+            cwd: "/".into(),
+            permission: ob_chat::Permission {
+                request: "r1".to_owned(),
+                tool: tool.to_owned(),
+                input: serde_json::json!({"plan":"# \u{1b}[1mPlan\r\n\tIndented."}),
+                reason: None,
+            },
+        };
+
+        let plan = rows(vec![waiting])
+            .pop()
+            .and_then(|row| row.prompt)
+            .and_then(|prompt| prompt.plan);
+
+        assert_eq!(plan.as_deref(), want);
+    }
+
+    #[rstest]
     #[case::answered(Rest::Busy, "busy")]
     #[case::agent_left(Rest::Done, "done")]
     fn a_workspace_waits_while_it_asks(#[case] rest: Rest, #[case] after: &str) {

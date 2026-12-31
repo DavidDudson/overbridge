@@ -19,6 +19,8 @@ pub(crate) struct Model {
     /// None until the list in scope is read.
     rows: Option<Result<Vec<ArtifactRow>, String>>,
     picked: Option<Id>,
+    /// A workspace whose plan waits: its newest plan is picked as lists arrive, until a person picks.
+    plan_of: Option<String>,
     /// The categories turned from how they start.
     flipped: BTreeSet<ArtifactCategory>,
     /// The artifact last asked for and the write time it had then.
@@ -98,6 +100,7 @@ impl Model {
                 if !kept {
                     self.picked = self.first();
                 }
+                self.show_waiting_plan();
                 true
             }
             ViewKey::Artifact(ws, id) => {
@@ -215,12 +218,17 @@ impl Model {
         listed.or_else(|| self.rows().first()).map(id_of)
     }
 
-    /// Picks the newest plan-mode document of `ws`, when the list shown has it.
+    /// Picks the newest plan-mode document of `ws`, now or once a list has it.
     pub(crate) fn pick_plan(&mut self, ws: &str) {
+        self.plan_of = Some(ws.to_owned());
+        self.show_waiting_plan();
+    }
+
+    fn show_waiting_plan(&mut self) {
         let found = self
             .rows()
             .iter()
-            .filter(|row| row.ws == ws && row.kind == ArtifactKind::Plan)
+            .filter(|row| Some(&row.ws) == self.plan_of.as_ref() && row.kind == ArtifactKind::Plan)
             .max_by(|one, other| one.at.get().total_cmp(&other.at.get()))
             .map(id_of);
         if found.is_some() {
@@ -233,6 +241,7 @@ impl Model {
         let found = self.own().find(|row| row.id == id).map(id_of);
         if found.is_some() {
             self.picked = found;
+            self.plan_of = None;
         }
     }
 
@@ -265,6 +274,7 @@ impl Model {
     pub(crate) fn pick(&mut self, index: usize) {
         if let Some(id) = self.rows().get(index).map(id_of) {
             self.picked = Some(id);
+            self.plan_of = None;
         }
     }
 
@@ -329,6 +339,23 @@ mod tests {
         assert_eq!(
             (model.row().map(|row| row.id.as_str()), read),
             (Some("b"), ViewKey::artifact("w1", "b"))
+        );
+    }
+
+    #[test]
+    fn a_waiting_plan_is_shown_when_its_list_arrives_after_it() {
+        let mut model = Model::default();
+        model.focus(Some("w1"));
+        model.pick_plan("w1");
+        model.apply(&of("w1"), Ok(&list(&[("w1", "old", 1), ("w1", "new", 2)])));
+        let shown = model.row().map(|row| row.id.clone());
+        model.pick(0);
+        model.apply(&of("w1"), Ok(&list(&[("w1", "old", 1), ("w1", "new", 3)])));
+        let picked = model.row().map(|row| row.id.clone());
+
+        assert_eq!(
+            (shown, picked),
+            (Some("new".to_owned()), Some("old".to_owned()))
         );
     }
 
