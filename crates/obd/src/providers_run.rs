@@ -2,8 +2,9 @@
 
 use std::path::Path;
 
-use ob_cli::{Env, GitCli};
 use ob_detect::{Report, gather, report};
+use ob_env::Env;
+use ob_git::worktree::Cli as GitCli;
 use ob_ids::{RepoName, WorkspaceName};
 use serde_json::json;
 
@@ -26,7 +27,7 @@ fn read(root: &Path, dir: &Path) -> Result<Report, String> {
         name: None,
     };
     let text = dir.to_str().ok_or_else(|| "not a UTF-8 path".to_owned())?;
-    let read = ob_cli::provider_config(&env, &GitCli, Some(text))?;
+    let read = ob_config_run::provider_config(&env, &GitCli, Some(text))?;
 
     Ok(report(
         PROVIDERS,

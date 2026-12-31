@@ -137,6 +137,7 @@ impl Model {
             | ViewKey::CheckViews(_)
             | ViewKey::Procs
             | ViewKey::Thread
+            | ViewKey::Chat(_)
             | ViewKey::Automation(_)
             | ViewKey::Finished
             | ViewKey::FinishedSummary(_)

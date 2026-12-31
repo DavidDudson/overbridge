@@ -495,7 +495,7 @@ mod native {
 
         meta.parent()
             .into_iter()
-            .flat_map(ob_work::artifact_roots)
+            .flat_map(ob_artifacts::artifact_roots)
             .filter(|root| root.is_dir())
             .map(|root| canonical(&root))
             .collect()

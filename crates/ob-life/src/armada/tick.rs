@@ -17,6 +17,7 @@ use ob_armada::{
     observe, plan, standing, start_failed, stuck,
 };
 use ob_cli::git::Cli;
+use ob_decor_run::worklist_facts;
 use ob_fs::armada_priority::DEFAULT;
 use ob_fs::closeness;
 use ob_fs::inbox::Once;
@@ -26,7 +27,6 @@ use ob_inbox::push_once;
 use ob_proto::gui::WorkRow;
 use ob_stack::{StackSection, Style};
 use ob_stacks::worktree_path;
-use ob_work::worklist_facts;
 use serde_json::Value;
 
 use super::read::{Asked, Wanted, asked, facts};

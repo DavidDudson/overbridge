@@ -110,7 +110,7 @@ pub(crate) fn keep(repo: &str, number: u64, notes: &[Note]) {
     if notes.is_empty() {
         return;
     }
-    let stored = ob_work::private::root().and_then(|root| {
+    let stored = ob_cmd::private::root().and_then(|root| {
         let meta = crate::files::meta_dir(&root);
         let ws = std::fs::read_to_string(meta.join("state.json"))
             .ok()

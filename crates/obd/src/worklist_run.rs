@@ -16,7 +16,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use ob_cache::{Cache, GetOptions, Options};
-use ob_cli::env::Env;
+use ob_env::Env;
 use ob_gh::{RateBudget, RateGate};
 use ob_git::worktree::Cli;
 use ob_refresh::worklist_board::{CommandRunner, Ctx, Scope};

@@ -456,7 +456,7 @@ pub fn begin(env: &Env, git: &dyn Git, host: &Host, args: &[&str], io: &mut Io<'
     let mut config = Map::new();
 
     for key in &ask.keys {
-        if let Some(value) = ob_cli::config_get::lookup(env, git, key, None) {
+        if let Some(value) = ob_config_run::config_get::lookup(env, git, key, None) {
             config.insert(key.clone(), value.map_or(Value::Null, Value::String));
         } else {
             let message = ob_config::load_root_layers(&env.root.join("config.yml"))

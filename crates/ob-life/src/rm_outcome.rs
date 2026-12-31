@@ -14,7 +14,7 @@ use serde_json::Value;
 use crate::rm::listed_workspaces;
 use crate::rm_cache::{Record, held_top};
 use crate::rm_unsaved::work_list;
-use crate::{Ctx, SessionApi, rm_facts};
+use crate::{Ctx, SessionApi, rm_answers, rm_facts};
 
 fn text(value: Option<&Value>) -> Option<String> {
     value.and_then(Value::as_str).map(str::to_owned)
@@ -53,6 +53,7 @@ fn ending(record: &Record, view: Option<&Value>, cause: &str, at: u64) -> End {
         item: text(view.and_then(|view| view.get("item"))),
         priority: text(view.and_then(|view| view.pointer("/priority/name"))),
         cost: None,
+        answers: Vec::new(),
     }
 }
 
@@ -118,6 +119,7 @@ pub(crate) fn ending_of(env: &Env, ws: &str, removal: &Removal<'_>) -> End {
 
     End {
         cost: rm_facts::cost(env, ws),
+        answers: rm_answers::answers(&env.meta(), ws),
         ..ending(record, view.as_ref(), cause, now)
     }
 }
@@ -158,6 +160,7 @@ mod tests {
                 item: None,
                 priority: None,
                 cost: None,
+                answers: Vec::new(),
                 steps: vec![
                     EndStep {
                         key: "plan".to_owned(),

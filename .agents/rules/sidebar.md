@@ -4,7 +4,7 @@ paths:
   - "crates/ob-hook/src/prompt.rs"
   - "crates/ob-state/src/progress.rs"
   - "crates/ob-view/src/progress.rs"
-  - "crates/ob-work/src/decorators*.rs"
+  - "crates/ob-decor-run/src/decorators*.rs"
   - "test/fixtures/config-corpus.json"
   - "crates/ob-work/src/inbox/**"
   - "crates/ob-fs/src/inbox.rs"
@@ -30,7 +30,7 @@ paths:
 - Use `ICON` keys for glyph names and `COLORS` keys for colour names on cards.
 
 - Read `decorators` only from the root `config.yml`.
-- Keep `crates/ob-work/src/decorators*.rs` pure and put the runs in `decorators_list.rs` and `decorators_run.rs`.
+- Keep `crates/ob-decor-run/src/decorators*.rs` pure and put the runs in `decorators_list.rs` and `decorators_run.rs`.
 - Run a decorator only after `claimRun` takes `<meta>/decorators/<id>.lock` by `mkdir`; release a lock only for its own token and never remove it recursively.
 - Strip control sequences from a decorator's `error` with `cleanText` before it reaches the footer or `ls`.
 - Validate a decorator id before it reaches a path.

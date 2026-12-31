@@ -1,0 +1,7 @@
+description = "In a terminal, the audit-everything skill lists the eight audits it runs and the sections of the one report it gives. No audit runs."
+width = 1280
+height = 720
+video = "cli-audit-everything-a982ed7e.mp4"
+video_sha256 = "a982ed7e8df87d1abd5d87b2f2d198642730376db881f0cd878cb0a702d79b62"
+poster = "cli-audit-everything-6be7fe86.png"
+poster_sha256 = "6be7fe863dae032835a8a72f6e15537e6525ef9833837bdb646ede876dced90e"

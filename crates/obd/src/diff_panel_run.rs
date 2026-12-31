@@ -1,8 +1,8 @@
 use std::path::Path;
 
 use ob_action::{DiffView, RepoDiff};
+use ob_diff_panel::PanelTarget;
 use ob_proto::gui::DiffPanel;
-use ob_work::PanelTarget;
 use ob_worktree::Failure;
 use serde_json::json;
 
@@ -88,7 +88,7 @@ fn turn_part(handle: &DiffHandle, ws: &str, at: i64) -> Result<DiffView, Failure
 
 fn panel(handle: &DiffHandle, ws: &str, now_ms: i64) -> Result<DiffPanel, Failure> {
     let meta = crate::files::meta_dir(handle.root());
-    let (seq, target) = ob_work::current_panel(&meta, ws, now_ms);
+    let (seq, target) = ob_diff_panel::current_panel(&meta, ws, now_ms);
     let seq = u64::try_from(seq).unwrap_or_default();
     let Some(target) = target else {
         return Ok(DiffPanel {
@@ -113,7 +113,7 @@ fn panel(handle: &DiffHandle, ws: &str, now_ms: i64) -> Result<DiffPanel, Failur
                 |rel| rel.to_string_lossy().into_owned(),
             );
             let title = format!("Edit \u{b7} {shown}");
-            let recorded = ob_work::recorded_edit(&meta, ws, &id);
+            let recorded = ob_diff_panel::recorded_edit(&meta, ws, &id);
             let repos = match (recorded, turn_at) {
                 (Some((_, patch)), _) => vec![recorded_part(&shown, &patch)],
                 (None, Some(at)) => only_file(turn_part(handle, ws, at)?, &shown),

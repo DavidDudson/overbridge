@@ -22,4 +22,6 @@ paths:
 - Compose a thread from `ob-gui`'s `thread` modules. The caller owns their state and carries out their actions; `ApprovalPrompt` never takes focus and never cuts what is approved.
 - Give a `REPL` script's call a `parent` in `claude.rs` only when one `REPL` call's script was delivered before it; otherwise leave it at the top level.
 - Draw a `REPL` row from its reason and `ob_gui_chat::summary` of its inner calls, never its code. It stays running until its script's end is read, and that result shows under it, not under `Poll`.
+- With `gui-chat.enabled` and `gui-chat.sessions`, the agent pane heading switches a workspace between the terminal and the SDK view (`sdk_view.rs`), which draws `/view/chat/<ws>` and re-reads it on `chat:<ws>`. Switch only through `/chat/<ws>/start` with `takeover` and `/chat/<ws>/stop` with `idle`, and report why obd refused.
+- Hold a workspace's terminal agent (`Terminals::hold`) while its SDK view is chosen or being switched to. The choice is `sdk-view` in `gui-layout.json`.
 - `gui-chat.enabled` stays off by default.

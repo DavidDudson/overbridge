@@ -33,6 +33,34 @@ pub struct Finding {
     /// `file:line`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub location: Option<String>,
+    /// When it was fixed or dismissed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at: Option<u64>,
+    /// Who decided that: `you` or `agent`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub by: Option<String>,
+}
+
+/// When and by whom a finding was decided.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Decided {
+    pub at: u64,
+    pub by: Decider,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Decider {
+    You,
+    Agent,
+}
+
+impl Decider {
+    const fn word(self) -> &'static str {
+        match self {
+            Self::You => "you",
+            Self::Agent => "agent",
+        }
+    }
 }
 
 /// One change put to the user for approval.
@@ -45,6 +73,9 @@ pub struct Proposal {
     pub why: String,
     /// `pending`, `approved`, `denied`, `changed`, `edited` or `withdrawn`.
     pub decision: String,
+    /// When it was first recorded with this decision.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at: Option<u64>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -102,10 +133,18 @@ impl Review {
     }
 
     /// Say what became of finding `id`, when this review holds it.
-    pub fn dispose(&mut self, id: &str, disposition: Disposition, reason: Option<&str>) {
+    pub fn dispose(
+        &mut self,
+        id: &str,
+        disposition: Disposition,
+        reason: Option<&str>,
+        decided: Decided,
+    ) {
         for finding in self.findings.iter_mut().filter(|finding| finding.id == id) {
             finding.disposition = disposition;
             finding.reason = reason.map(clipped);
+            finding.at = Some(decided.at);
+            finding.by = Some(decided.by.word().to_owned());
         }
     }
 }
@@ -116,6 +155,13 @@ pub(super) fn upsert(held: &mut Vec<Proposal>, next: Proposal) {
         .iter_mut()
         .find(|old| old.id == next.id && old.file == next.file)
     {
+        // a batch is recorded again on every change: the decision keeps its first time
+        Some(old) if old.decision == next.decision => {
+            *old = Proposal {
+                at: old.at.or(next.at),
+                ..next
+            };
+        }
         Some(old) => *old = next,
         None => held.push(next),
     }

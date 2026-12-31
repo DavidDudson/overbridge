@@ -1,0 +1,7 @@
+description = "The Finished screen on sample data: the decisions with who made them and when, and what was left for later with its ticket."
+width = 1280
+height = 720
+video = "gui-finished-decisions-7dab8f18.mp4"
+video_sha256 = "7dab8f185ab289b2f16e0b6fd5dd45de854e4c876025b3993737cb01265f8319"
+poster = "gui-finished-decisions-fccebfa6.png"
+poster_sha256 = "fccebfa615682f2fdeac63a8025720249c6cab3b75ae0bf24c5f43888910b096"

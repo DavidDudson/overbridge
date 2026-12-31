@@ -309,6 +309,8 @@ fn keep_outcome(meta: &Path, ws: &str, (record, stored): (&Value, &[Value]), now
                     Some(line) => format!("{file}:{line}"),
                     None => file,
                 }),
+                at: None,
+                by: None,
             })
         });
 
