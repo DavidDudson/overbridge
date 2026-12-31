@@ -164,7 +164,7 @@ fn switched(
     if let Err(why) = answer {
         shell.report(format!("{ws}: not switched: {why}"));
     }
-    let next = After::of(answer.is_ok(), sdk, shell.sdk.shows(ws));
+    let next = After::of((answer.is_ok(), sdk), shell.sdk.shows(ws));
     if answer.is_ok() {
         if sdk {
             shell.sdk.chosen.insert(ws.to_owned());
@@ -194,8 +194,8 @@ enum After {
 
 impl After {
     /// A refused or failed start may have stopped the terminal agent already, so it is started again.
-    const fn of(done: bool, sdk: bool, shown: bool) -> Self {
-        match (done, sdk) {
+    const fn of(asked: (bool, bool), shown: bool) -> Self {
+        match asked {
             (true, true) => Self::SdkView,
             (true, false) => Self::Terminal,
             (false, true) if !shown => Self::Terminal,
@@ -425,7 +425,7 @@ mod tests {
             ((false, false, true), After::Stay),
         ];
         for ((done, sdk, shown), want) in cases {
-            assert_eq!(After::of(done, sdk, shown), want, "{done} {sdk} {shown}");
+            assert_eq!(After::of((done, sdk), shown), want, "{done} {sdk} {shown}");
         }
     }
 
