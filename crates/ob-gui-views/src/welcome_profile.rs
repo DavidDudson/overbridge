@@ -79,11 +79,13 @@ const ON_OFF: (Write, Write) = (Write::Bool(true), Write::Bool(false));
 
 const COMMENT_MODE: &str = "defaults.comments.mode";
 
+const LOCAL_REVIEW: &str = "defaults.agent.local-review";
+
 const LINES: [Line; 7] = [
     Line {
         label: "Local review before shipping",
         says: ["On", "By your repo role", "Off"],
-        keys: &[key("defaults.agent.local-review", "", ON_OFF.0, ON_OFF.1)],
+        keys: &[key(LOCAL_REVIEW, "", ON_OFF.0, ON_OFF.1)],
     },
     Line {
         label: "You approve comments / agent files / READMEs / docs",
@@ -172,8 +174,19 @@ fn entry<'a>(settings: &'a ConfigSettings, key: &str) -> Option<&'a ConfigSettin
             .filter(|setting| setting.key == key || setting.key == plain)
     };
 
+    // config.yml's older switch for every repo, which the agent key would otherwise override
+    let older = (key == LOCAL_REVIEW)
+        .then(|| {
+            settings
+                .settings
+                .iter()
+                .find(|setting| setting.key == "watch.local-review" && locked(setting))
+        })
+        .flatten();
+
     named()
         .find(|setting| locked(setting))
+        .or(older)
         .or_else(|| named().next())
 }
 
@@ -410,6 +423,20 @@ mod tests {
                 ),
             )
         );
+    }
+
+    #[test]
+    fn the_watch_switch_config_sets_locks_local_review() {
+        let held = holding(vec![set(
+            "watch.local-review",
+            "true",
+            ConfigSource::Config,
+            Some(3),
+        )]);
+        let batch = profile_changes(&held, Some(ProfileChoice::Profile(RiskProfile::HandsOff)))
+            .map_or_default(|batch| batch.to_string());
+
+        assert_eq!(batch.contains("agent.local-review"), false);
     }
 
     #[test]

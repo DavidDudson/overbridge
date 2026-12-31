@@ -16,6 +16,8 @@ pub struct SettingChoice {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Control {
+    /// On or off, with neither picked while unset.
+    ByRole,
     Number {
         unit: &'static str,
         min: u64,
@@ -248,10 +250,11 @@ const fn toggle(key: &'static str, title: &'static str, detail: &'static str) ->
 }
 
 const LIFECYCLE: &[Setting] = &[
-    toggle(
+    row(
         "defaults.agent.local-review",
         "Review locally before shipping",
-        "Unset, each repo follows your role in it.",
+        "With neither picked, each repo follows your role in it.",
+        Control::ByRole,
     ),
     toggle(
         "defaults.agent.approvals.comments",

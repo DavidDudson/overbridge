@@ -119,7 +119,7 @@ fn profile(view: Option<&ProfileView>, theme: &Theme, on_act: &OnAct) -> Div {
     div()
         .flex()
         .flex_col()
-        // above the table, so a short window never scrolls it away
+        // above the table, so a short window shows it without scrolling
         .child(words(
             text::LABEL_STRONG,
             theme,
@@ -130,7 +130,7 @@ fn profile(view: Option<&ProfileView>, theme: &Theme, on_act: &OnAct) -> Div {
             text::CAPTION,
             theme,
             Token::InkMuted,
-            "A value set in config.yml keeps that value and is not written.",
+            "A value set in config.yml, or a repo's own setting, keeps that value.",
         ))
         .child(table_row(theme, div(), choices))
         .children(lines)

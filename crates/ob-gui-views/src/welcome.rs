@@ -18,7 +18,7 @@ impl WelcomePage {
         }
     }
 
-    /// Each feature explained, as its name and what it does. A page that explains none has none.
+    /// Each feature explained, as its name and what it does.
     #[must_use]
     pub const fn features(self) -> &'static [(&'static str, &'static str)] {
         match self {

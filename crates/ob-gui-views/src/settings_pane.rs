@@ -739,6 +739,7 @@ impl SettingsPane {
                     let bound = match setting.control {
                         Control::Number { at_most, .. } => at_most,
                         Control::Toggle
+                        | Control::ByRole
                         | Control::Segmented(_)
                         | Control::Choice(_)
                         | Control::Radio(_)
@@ -861,6 +862,7 @@ impl SettingsPane {
                         Control::Hook { command } => Some(self.hook_command(command, setting.key)),
                         Control::Number { .. }
                         | Control::Toggle
+                        | Control::ByRole
                         | Control::Segmented(_)
                         | Control::Choice(_)
                         | Control::Radio(_)
