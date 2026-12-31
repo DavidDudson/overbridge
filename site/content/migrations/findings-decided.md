@@ -1,7 +1,10 @@
 +++
 title = "Every review finding is decided before shipping"
 description = "review outcome needs a note for each fix, and an undecided finding holds back a pull request."
-weight = 5
+weight = 2
+
+[extra]
+release = "next major"
 +++
 
 Off until the next major release. Turn it on early with `OVERBRIDGE_NEXT=1`.
