@@ -1,6 +1,8 @@
 ---
 paths:
   - "crates/obd/src/session_*.rs"
+  - "crates/obd/src/chat_*.rs"
+  - "crates/obd/src/chat_run/**"
   - "crates/obd/src/{holder_run,agent_run,spawn_run,spawns_run,tmux_run,daemon,main,watch_*,wake_*}.rs"
   - "crates/obd/src/wake_run/**"
   - "crates/ob-pty/**"
@@ -26,3 +28,8 @@ paths:
 - Never start a second agent while a holder runs one.
 - Keep a supervised session's spawn body in `<meta>/holders/<id>.body` while it is supervised, so an adopted agent is supervised again; remove it when the supervisor finishes.
 - Use `POST /session/agent-<ws>/input` only to forward the user's own keyboard. Put every message overbridge has for an agent in the workspace's inbox.
+- Host a message-stream agent only in `chat_run`, over pipes, while the root's `gui-chat.sessions` is on (off by default). Its lifetime is obd's, not a client's, and it keeps obd from idling out.
+- Refuse a start unless `claude` reports the workspace's guard hook among its effective settings.
+- Keep one driver per workspace: refuse a chat start while the terminal agent runs, and start no terminal agent while a chat session runs.
+- Require the human token on every `/chat/*` write, since one can answer a permission prompt.
+- End a workspace's chat session wherever its `/session/*` sessions are reaped or signalled.

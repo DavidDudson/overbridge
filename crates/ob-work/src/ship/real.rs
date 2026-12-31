@@ -17,8 +17,8 @@ use serde_json::Value;
 
 use super::prepare::{Lookup, Plain, Run, Said, no_pr, prepare};
 use super::record::{base_of, ship_facts};
-use crate::item::{Proc, Provider, Refusal, Settings};
 use crate::ship_block::{self, GitTree, PR_FIELDS, ReadError, Reads};
+use ob_workitem::{Proc, Provider, Refusal, Settings};
 
 /// How long one `git` or `gh` call may run.
 const LIMIT: Duration = Duration::from_secs(60);

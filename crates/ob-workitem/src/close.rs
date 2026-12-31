@@ -10,7 +10,7 @@ use serde_json::Value;
 
 use super::pm::{self, NewItem, Provider, WorkItem};
 use super::{Parsed, Reach, Refusal, body_text};
-use crate::{Exit, Io};
+use ob_cmd::{Exit, Io};
 
 /// How long a gap item's title is, at most.
 const TITLE_MAX: usize = 80;

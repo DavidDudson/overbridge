@@ -14,6 +14,7 @@ ob-section = { path = "../ob-section" }
 schemars.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+thiserror.workspace = true
 
 [dev-dependencies]
 pretty_assertions.workspace = true
