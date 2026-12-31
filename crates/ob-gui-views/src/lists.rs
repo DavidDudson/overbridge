@@ -1,10 +1,10 @@
 //! The ticket and PR list panes of the orchestration tabs.
 
 use std::borrow::Cow;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use ob_gui_api::metrics::graph::ZOOM_STEP;
-use ob_gui_api::{Card, Key, KeyOutcome, Pane, Token, key_name};
+use ob_gui_api::{Card, HeaderChecks, HeaderJob, JobState, Key, KeyOutcome, Pane, Token, key_name};
 use ob_prlist::PrAction;
 use ob_proto::gui::{LevelMapping, PrRow, Prs, Worklist, WorklistScope};
 use ob_worklist::{SortState, age_since};
@@ -18,6 +18,7 @@ use crate::epic_graph;
 use crate::fetch::Fetch;
 use crate::graph_view::GraphView;
 use crate::key::{PrKind, ViewKey};
+use crate::top::header_job;
 use crate::level_fields::mapping_of;
 use crate::lines::{Span, ViewLine, error_line, jump, step};
 use crate::matches::{self, GuessLine, Matches};
@@ -1155,6 +1156,9 @@ fn found(query: &ob_gui_api::Query, row: &PrRow) -> bool {
         ])
 }
 
+/// Workspaces by the repo name and number of the PR each is on.
+pub type Homes = BTreeMap<(String, u64), String>;
+
 /// Grouped by what to do about each.
 #[derive(Debug)]
 pub struct PrsPane {
@@ -1162,6 +1166,8 @@ pub struct PrsPane {
     mine: Slot<Prs>,
     asked: Slot<Prs>,
     yours: bool,
+    /// The workspace on each PR of yours, by repo name and number.
+    homes: Homes,
     sort: Sort,
     cursor: usize,
     call: Option<ActionCall>,
@@ -1187,6 +1193,7 @@ impl Default for PrsPane {
             mine: Slot::default(),
             asked: Slot::default(),
             yours: false,
+            homes: Homes::new(),
             sort: Sort::default(),
             cursor: 0,
             call: None,
@@ -1522,6 +1529,29 @@ impl PrsPane {
         self.sort
     }
 
+    /// Where each PR of yours is worked on; the list itself does not say.
+    pub fn set_homes(&mut self, homes: Homes) {
+        self.homes = homes;
+    }
+
+    fn with_yours(&self, card: PrCard, row: &PrRow) -> PrCard {
+        if !self.yours {
+            return card;
+        }
+        PrCard {
+            workspace: self.home_of(row).map(str::to_owned),
+            checks: checks_of(row),
+            ..card
+        }
+    }
+
+    fn home_of(&self, row: &PrRow) -> Option<&str> {
+        let repo = row.repo.rsplit('/').next()?;
+        self.homes
+            .get(&(repo.to_owned(), row.number))
+            .map(String::as_str)
+    }
+
     pub const fn show_yours(&mut self, yours: bool) {
         if self.yours != yours {
             self.yours = yours;
@@ -1574,7 +1604,7 @@ impl PrsPane {
                         .filter(|_| open)
                         .map(|entry| {
                             let selected = on.is_some_and(|row| std::ptr::eq(row, entry.row));
-                            card(list, standing, entry, selected)
+                            self.with_yours(card(list, standing, entry, selected), entry.row)
                         })
                         .collect(),
                 }
@@ -1591,7 +1621,11 @@ impl PrsPane {
         }) else {
             return Vec::new();
         };
-        let workspace = (!self.yours && entry.row.review.is_some()).then_some(RowChoice::Workspace);
+        let workspace = match (self.yours, self.home_of(entry.row)) {
+            (true, Some(_)) => Some(RowChoice::Home),
+            (false, _) if entry.row.review.is_some() => Some(RowChoice::Workspace),
+            (true | false, _) => None,
+        };
         let silenced = entry.own().iter().all(|row| row.silenced == Some(true));
         let silence = if silenced {
             RowChoice::Unsilence
@@ -1616,7 +1650,7 @@ impl PrsPane {
         match choice {
             RowChoice::Act(act) => self.press(act),
             RowChoice::Silence | RowChoice::Unsilence => self.row_key("x"),
-            RowChoice::Workspace => self.row_key("enter"),
+            RowChoice::Workspace | RowChoice::Home => self.row_key("enter"),
             RowChoice::Stack => self.toggle_stack(),
             RowChoice::Open if self.yours => self.open = Some(Goto::Url(url.to_owned())),
             RowChoice::Open => self.row_key("o"),
@@ -1828,7 +1862,11 @@ impl PrsPane {
             self.refused = None;
             self.queued = calls;
         } else {
-            self.open = Some(Goto::Url(entry.row.url.clone()));
+            let url = entry.row.url.clone();
+            self.open = Some(match self.home_of(entry.row).filter(|_| name == "enter") {
+                Some(ws) => Goto::WorkspaceOr(ws.to_owned(), url),
+                None => Goto::Url(url),
+            });
         }
     }
 
@@ -1886,9 +1924,35 @@ fn card(list: &Prs, standing: Standing, entry: &Entry<'_>, selected: bool) -> Pr
         },
         selected,
         workspace: pr.review.as_ref().map(|env| env.ws.clone()),
+        checks: None,
         standing,
         depth: entry.depth,
     }
+}
+
+/// None when the list names no job.
+fn checks_of(row: &PrRow) -> Option<HeaderChecks> {
+    let jobs: Vec<HeaderJob> = row
+        .check_jobs
+        .iter()
+        .flatten()
+        .filter_map(header_job)
+        .collect();
+    if jobs.is_empty() {
+        return None;
+    }
+    let passed = jobs
+        .iter()
+        .filter(|job| matches!(job.state, JobState::Passed | JobState::Skipped));
+    let pending = jobs.iter().filter(|job| !job.state.finished());
+    let failing = jobs.iter().filter(|job| job.state == JobState::Failed);
+
+    Some(HeaderChecks {
+        passed: u64::try_from(passed.count()).unwrap_or(u64::MAX),
+        pending: u64::try_from(pending.count()).unwrap_or(u64::MAX),
+        failing: failing.map(|job| job.name.clone()).collect(),
+        jobs,
+    })
 }
 
 fn yours_line(entry: &Entry<'_>) -> ViewLine {
@@ -1932,8 +1996,6 @@ impl Pane<Vec<ViewLine>> for PrsPane {
         if let Some(by) = delta(&name).or_else(|| jump(&name).filter(|_| !self.bound.takes(&name)))
         {
             self.cursor = step(self.cursor, by, self.count());
-        } else if name == "tab" {
-            self.show_yours(!self.yours);
         } else if name == "s" && !self.yours {
             self.next_sort();
         } else if !self.act(&name) && !self.press_bound(&name) {
@@ -2939,7 +3001,7 @@ mod tests {
     fn g_and_shift_g_take_the_first_and_last_pr(#[case] keys: &[&str], #[case] want: [usize; 1]) {
         let mut pane = PrsPane::new();
         pane.refresh(&served(PRS), PrKind::Prs);
-        press(&mut pane, &["tab"]);
+        pane.show_yours(true);
 
         press(&mut pane, keys);
 
@@ -2995,7 +3057,7 @@ mod tests {
         let body = json!({"kind": "prs", "at": 0, "rows": rows}).to_string();
         let mut pane = PrsPane::new();
         pane.refresh(&served(&body), PrKind::Prs);
-        press(&mut pane, &["tab"]);
+        pane.show_yours(true);
         pane
     }
 
@@ -3071,6 +3133,27 @@ mod tests {
         assert_eq!(pane.take_refresh(), Some(PrKind::Prs));
     }
 
+    #[test]
+    fn your_pr_with_a_workspace_opens_there_and_draws_its_checks() {
+        let mut pane = one_pr(&json!({"checkJobs": [
+            {"name": "build", "state": "passed"},
+            {"name": "test", "state": "failed"},
+            {"name": "lint", "state": "running"},
+        ]}));
+        pane.set_homes(Homes::from([(("app".to_owned(), 1), "ws".to_owned())]));
+
+        let card = pane.cards().remove(0).cards.remove(0);
+        press(&mut pane, &["enter"]);
+
+        let checks = card.checks.expect("checks");
+        assert_eq!((checks.passed, checks.pending, checks.failing.len()), (1, 1, 1));
+        assert_eq!(card.workspace.as_deref(), Some("ws"));
+        assert_eq!(
+            pane.take_open(),
+            Some(Goto::WorkspaceOr("ws".to_owned(), "u1".to_owned()))
+        );
+    }
+
     fn one_pr(state: &Value) -> PrsPane {
         let mut row = json!({
             "repo": "app", "number": 1, "title": "t", "url": "u1",
@@ -3082,7 +3165,7 @@ mod tests {
         let body = json!({"kind": "prs", "at": 0, "rows": [row]}).to_string();
         let mut pane = PrsPane::new();
         pane.refresh(&served(&body), PrKind::Prs);
-        press(&mut pane, &["tab"]);
+        pane.show_yours(true);
         pane
     }
 
@@ -3162,7 +3245,7 @@ mod tests {
         }]});
         let mut pane = PrsPane::new();
         pane.refresh(&served(&body.to_string()), PrKind::Prs);
-        press(&mut pane, &["tab"]);
+        pane.show_yours(true);
 
         let lines = pane.lines();
         assert_eq!(
@@ -3178,10 +3261,10 @@ mod tests {
     }
 
     #[test]
-    fn prs_group_by_stage_and_tab_switches_to_the_reviews_list() {
+    fn prs_group_by_stage_and_the_reviews_list_is_apart() {
         let mut pane = PrsPane::new();
         pane.refresh(&served(PRS), PrKind::Prs);
-        press(&mut pane, &["tab"]);
+        pane.show_yours(true);
 
         assert_eq!(
             texts(&pane.lines()),
@@ -3196,7 +3279,7 @@ mod tests {
         press(&mut pane, &["j", "j", "j"]);
         assert_eq!(selected(&pane.lines()), [4]);
 
-        press(&mut pane, &["tab"]);
+        pane.show_yours(false);
         assert_eq!(texts(&pane.lines()), ["[reviews] prs · sorted by status"]);
         assert!(pane.refresh(
             &served(r#"{"kind":"reviews","at":1,"rows":[]}"#),
@@ -3216,9 +3299,9 @@ mod tests {
 
         pane.refresh(&served(empty), PrKind::Reviews);
         let read = pane.no_reviews();
-        press(&mut pane, &["tab"]);
+        pane.show_yours(true);
         let on_yours = pane.no_reviews();
-        press(&mut pane, &["tab"]);
+        pane.show_yours(false);
         pane.refresh(&served(REVIEWS), PrKind::Reviews);
         let listed = pane.no_reviews();
         let noted = r#"{"kind":"reviews","at":2,"note":"decorator x: boom","rows":[]}"#;

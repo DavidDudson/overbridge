@@ -1,30 +1,34 @@
 //! The Reviews sidebar: the PR list as cards in folding sections, then the review workspaces no listed PR names.
 
-use std::rc::Rc;
-
 use gpui::{
     AnyElement, ClickEvent, Context, InteractiveElement as _, IntoElement as _, ParentElement as _,
-    SharedString, StatefulInteractiveElement as _, Styled as _, Window, div, px, rgb,
+    SharedString, StatefulInteractiveElement as _, Styled as _, Window, anchored, deferred, div, px,
+    rgb,
 };
 use ob_gui_api::control_ids::{
-    ControlId, PRS_OPEN, PRS_REFRESH, PRS_SILENCE, PRS_STACK, PRS_WORKSPACE, REVIEW_ASKED,
-    REVIEW_CARD, REVIEW_SORT, REVIEW_YOURS, WORKSPACE_GROUP_FOLD,
+    ControlId, PRS_CI, PRS_OPEN, PRS_REFRESH, PRS_SILENCE, PRS_STACK, PRS_WORKSPACE, REVIEW_CARD,
+    REVIEW_SORT, WORKSPACE_GROUP_FOLD,
 };
-use ob_gui_api::metrics::{size, space, text};
-use ob_gui_api::{Card, Row, Theme, Token};
+use ob_gui_api::metrics::{radius, size, space, text};
+use ob_gui_api::{Card, CiMark, HeaderChecks, Row, Theme, Token};
 use ob_gui_views::{PrCard, ReviewBucket, ReviewSection, RowChoice, Stage, Standing, ViewLine};
 use ob_state::REVIEWS;
 
+use super::popover_host::feed;
 use super::{Shell, header_row, reviews_host};
+use crate::ci_view;
 use crate::click_log::Press as _;
 use crate::controls::button::{Button, Variant};
 use crate::controls::clickable::Clickable as _;
-use crate::controls::view_header::{Control, OnChoice, ViewHeader, button_width};
+use crate::controls::view_header::{Control, ViewHeader, button_width};
 use crate::fonts::Typeset as _;
 use crate::lines_view;
 use crate::overlays::context_menu::{ContextMenu, Entry, Item};
+use crate::overlays::popover::{Input, Target};
+use crate::overlays::surface;
 use crate::screens::{SCREENS, Screen};
 use crate::state_plate::{PlateState, StatePlate};
+use crate::status_bar::epoch_ms;
 use crate::tabs::Tab;
 use crate::workspace_card::{CardLook, Marks};
 use crate::workspace_list::{self, Head};
@@ -120,49 +124,32 @@ fn paint(theme: &Theme, token: Token) -> gpui::Rgba {
 }
 
 fn view_row(this: &Shell, width: f32, cx: &Context<'_, Shell>) -> gpui::Div {
-    let picked = cx.weak_entity();
-    let on_select: OnChoice = Rc::new(move |at, _, cx| {
-        let _gone = picked.update(cx, |shell, cx| {
-            shell.tabs.prs_mut().show_yours(at == 1);
-            shell.read_tab(Tab::Prs, cx);
+    let prs = this.tabs.prs();
+    let label = format!("Sorted {}", prs.sort().label());
+    let shell = cx.weak_entity();
+    let item = Item::new(label.clone()).on_press(REVIEW_SORT, move |_, cx| {
+        let _gone = shell.update(cx, |shell, cx| {
+            shell.tabs.prs_mut().next_sort();
             cx.notify();
         });
     });
-    let prs = this.tabs.prs();
-    let mut controls = vec![Control::choice(
-        ("review-view", &[REVIEW_ASKED, REVIEW_YOURS]),
-        &["Reviews", "Yours"],
-        usize::from(prs.yours()),
-        &this.theme,
-        &on_select,
-    )];
-    if !prs.yours() {
-        let label = format!("Sorted {}", prs.sort().label());
-        let shell = cx.weak_entity();
-        let item = Item::new(label.clone()).on_press(REVIEW_SORT, move |_, cx| {
-            let _gone = shell.update(cx, |shell, cx| {
+    let button = Button::new("review-sort", label.clone(), &this.theme)
+        .in_bar()
+        .variant(Variant::Ghost)
+        .on_press(
+            REVIEW_SORT,
+            cx.listener(|shell, _: &ClickEvent, _, cx| {
                 shell.tabs.prs_mut().next_sort();
                 cx.notify();
-            });
-        });
-        let button = Button::new("review-sort", label.clone(), &this.theme)
-            .in_bar()
-            .variant(Variant::Ghost)
-            .on_press(
-                REVIEW_SORT,
-                cx.listener(|shell, _: &ClickEvent, _, cx| {
-                    shell.tabs.prs_mut().next_sort();
-                    cx.notify();
-                }),
-            );
-        controls.push(Control {
-            width: button_width(&label),
-            inline: button.into_any_element(),
-            entries: vec![Entry::Item(item)],
-        });
-    }
+            }),
+        );
+    let sort = Control {
+        width: button_width(&label),
+        inline: button.into_any_element(),
+        entries: vec![Entry::Item(item)],
+    };
     let header = ViewHeader {
-        controls,
+        controls: vec![sort],
         menu: Vec::new(),
         hint: None,
         keep_hint: false,
@@ -176,7 +163,7 @@ fn view_row(this: &Shell, width: f32, cx: &Context<'_, Shell>) -> gpui::Div {
 
 const fn choice_control(choice: RowChoice) -> ControlId {
     match choice {
-        RowChoice::Workspace => PRS_WORKSPACE,
+        RowChoice::Workspace | RowChoice::Home => PRS_WORKSPACE,
         RowChoice::Act(act) => reviews_host::row_control(act),
         RowChoice::Silence | RowChoice::Unsilence => PRS_SILENCE,
         RowChoice::Stack => PRS_STACK,
@@ -230,7 +217,7 @@ fn choose(
 /// Selects the PR and shows its change, from a review workspace's pane too.
 fn pick(shell: &mut Shell, url: &str, window: &mut Window, cx: &mut Context<'_, Shell>) {
     shell.tabs.prs_mut().select(url);
-    if shell.open_tab() != Some(Tab::Prs)
+    if !shell.open_tab().is_some_and(Tab::lists_prs)
         && let Some(screen) = SCREENS.iter().find(|row| row.screen == Screen::Reviews)
     {
         shell.show_screen(screen, window, cx);
@@ -250,7 +237,7 @@ fn workspace_of<'shell>(this: &'shell Shell, card: &PrCard) -> Option<&'shell Ca
 
 /// Whether the keyboard's cursor is on the card: the PR list's, else the workspace list's.
 fn ringed(this: &Shell, card: &PrCard, (keyboard, list_keyboard): (bool, bool)) -> bool {
-    if this.open_tab() == Some(Tab::Prs) {
+    if this.open_tab().is_some_and(Tab::lists_prs) {
         return keyboard && card.selected;
     }
     let under = this.controller.workspaces().selected();
@@ -305,7 +292,7 @@ fn pr_card(
 ) -> AnyElement {
     let theme = &this.theme;
     let selected = match this.open_tab() {
-        Some(Tab::Prs) => card.selected,
+        Some(Tab::Prs | Tab::Mine) => card.selected,
         _ => {
             card.workspace.is_some()
                 && card.workspace.as_deref() == this.controller.workspaces().focused()
@@ -347,6 +334,7 @@ fn pr_card(
                 .child(detail.to_owned())
         }))
         .child(line(card.facts.clone()).typeset(text::CAPTION))
+        .children(card.checks.as_ref().map(|checks| ci(this, &card.url, checks, cx)))
         .children(
             card.change
                 .iter()
@@ -370,6 +358,77 @@ fn pr_card(
     let id = SharedString::from(format!("pr-menu-{}", card.url));
 
     ContextMenu::new(id, row, menu(this, card, pointer, cx), theme).into_any_element()
+}
+
+/// Points each PR of yours at the workspace on it, while its screen is open.
+pub(super) fn sync_homes(this: &mut Shell) {
+    if this.open_tab() != Some(Tab::Mine) {
+        return;
+    }
+    let homes = this
+        .controller
+        .workspaces()
+        .cards()
+        .iter()
+        .filter(|card| !card.review)
+        .flat_map(|card| {
+            card.claims.iter().flat_map(move |claim| {
+                claim
+                    .stack
+                    .iter()
+                    .copied()
+                    .chain(claim.pr)
+                    .map(move |pr| ((claim.repo.clone(), pr), card.ws.clone()))
+            })
+        })
+        .collect();
+    this.tabs.prs_mut().set_homes(homes);
+}
+
+/// A PR's CI mark, with its job graph in a popover.
+fn ci(this: &Shell, url: &str, checks: &HeaderChecks, cx: &Context<'_, Shell>) -> AnyElement {
+    let theme = &this.theme;
+    let target = Target::PrChecks(url.to_owned());
+    let open = this.popover.open() == Some(&target);
+    let hovered = target.clone();
+    let pressed = target;
+    let mark = div()
+        .id(SharedString::from(format!("pr-ci-{url}")))
+        .flex()
+        .on_hover(cx.listener(move |shell, entered: &bool, _, cx| {
+            feed(shell, Input::Over(hovered.clone(), *entered), cx);
+        }))
+        .on_press(
+            PRS_CI,
+            cx.listener(move |shell, _: &ClickEvent, _, cx| {
+                cx.stop_propagation();
+                feed(shell, Input::Press(pressed.clone()), cx);
+                cx.notify();
+            }),
+        )
+        .clickable(theme)
+        .child(ci_view::mark(CiMark::of_checks(checks), theme));
+    let graph = open.then(|| {
+        let panel = surface(div(), theme, radius::POPUP)
+            .p(px(f32::from(space::S12)))
+            .w(px(f32::from(space::S12).mul_add(2.0, ci_view::mini_width(&checks.jobs))))
+            .on_mouse_down_out(cx.listener(|shell, _, _, cx| {
+                feed(shell, Input::PressedOutside, cx);
+                cx.notify();
+            }))
+            .child(ci_view::mini_graph(&checks.jobs, epoch_ms(), theme));
+
+        div()
+            .size_0()
+            .child(deferred(anchored().snap_to_window().child(panel)))
+    });
+
+    div()
+        .flex()
+        .items_end()
+        .child(mark)
+        .children(graph)
+        .into_any_element()
 }
 
 pub(super) fn section_head(
@@ -453,12 +512,12 @@ pub(super) fn body(
     cx: &Context<'_, Shell>,
 ) -> gpui::Div {
     let prs = this.tabs.prs();
-    let keyboard = this.focus.is_focused(window) && this.open_tab() == Some(Tab::Prs);
+    let keyboard = this.focus.is_focused(window) && this.open_tab().is_some_and(Tab::lists_prs);
     let notices = prs.notices();
     let notices = (!notices.is_empty())
         .then(|| lines_view::listed_wrapping(&notices, &this.theme).into_any_element());
     let mut rows: Vec<AnyElement> = notices.into_iter().collect();
-    let list_keyboard = this.list_has_keyboard(window) && this.open_tab() != Some(Tab::Prs);
+    let list_keyboard = this.list_has_keyboard(window) && !this.open_tab().is_some_and(Tab::lists_prs);
     for section in prs.cards() {
         let standing = section.standing;
         let head = Head {
@@ -492,7 +551,7 @@ pub(super) fn body(
         .size_full()
         .flex()
         .flex_col()
-        .child(div().flex_none().child(view_row(this, width, cx)))
+        .children((!prs.yours()).then(|| div().flex_none().child(view_row(this, width, cx))))
         .child(
             div()
                 .id("review-list")

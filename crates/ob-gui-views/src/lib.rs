@@ -121,7 +121,7 @@ pub use held::{Bar, Brief, HeldPane, Listed, Picked, Spot, Submission};
 pub use key::{PerfWindow, PrKind, ViewKey, plain};
 pub use level_fields::{LEVEL_FIELDS, LevelField, mapping_of};
 pub use lines::{Mark, Span, ViewLine};
-pub use lists::{Goto, PrsPane, WorkView, WorklistPane};
+pub use lists::{Goto, Homes, PrsPane, WorkView, WorklistPane};
 pub use matches::{GuessLine, JoinedLine, LEVELS, LevelLine, LevelText, Matches};
 pub use ob_prlist::PrAction;
 pub use ob_proto::gui::WorklistScope;

@@ -40,7 +40,7 @@ reviewRequests(first:20){pageInfo{hasNextPage} nodes{requestedReviewer{__typenam
 latestReviews(first:20){pageInfo{hasNextPage} nodes{author{__typename login} state submittedAt url}}
 comments(last:100){pageInfo{hasPreviousPage} nodes{author{__typename login} body createdAt url}}
 reviewThreads(first:100){pageInfo{hasNextPage} nodes{isResolved comments(first:1){nodes{author{__typename login}}}}}
-commits(last:1){nodes{commit{committedDate statusCheckRollup{contexts(first:100){pageInfo{hasNextPage} nodes{__typename ...on CheckRun{name status conclusion detailsUrl startedAt completedAt} ...on StatusContext{context state targetUrl}}}}}}}}";
+commits(last:1){nodes{commit{committedDate statusCheckRollup{contexts(first:100){pageInfo{hasNextPage} nodes{__typename ...on CheckRun{name checkSuite{workflowRun{workflow{name}}} status conclusion detailsUrl startedAt completedAt} ...on StatusContext{context state targetUrl}}}}}}}}";
 
 /// The search the probe runs.
 const PROBE_QUERY: &str = "query($q:String!){search(query:$q,type:ISSUE,first:100){nodes{...on PullRequest{id url updatedAt mergeable commits(last:1){nodes{commit{statusCheckRollup{state}}}}}}}}";
@@ -375,6 +375,55 @@ struct Mapped {
     human: u64,
     bot: u64,
     requested: usize,
+    check_jobs: Vec<Value>,
+}
+
+/// Each check of the head commit but `CodeRabbit`'s, shaped as `ob_proto::gui::TopJob`.
+fn check_jobs(node: &Obj) -> Vec<Value> {
+    nodes(contexts(node))
+        .into_iter()
+        .filter_map(check_job)
+        .collect()
+}
+
+fn check_job(node: &Obj) -> Option<Value> {
+    let name = owned(node, "name").or_else(|| owned(node, "context"))?;
+    let state = JobState::of(
+        owned(node, "status").as_deref(),
+        owned(node, "conclusion").as_deref(),
+        owned(node, "state").as_deref(),
+    )?;
+
+    if is_rabbit_check(&name) {
+        return None;
+    }
+
+    let workflow = object(node.get("checkSuite"))
+        .and_then(|suite| object(suite.get("workflowRun")))
+        .and_then(|run| object(run.get("workflow")))
+        .and_then(|workflow| owned(workflow, "name"));
+    let url = owned(node, "detailsUrl").or_else(|| owned(node, "targetUrl"));
+    let time = |key: &str| {
+        owned(node, key)
+            .and_then(|at| at.parse::<Timestamp>().ok())
+            .map(Timestamp::as_millisecond)
+            .filter(|ms| *ms > 0)
+    };
+    let fields = [
+        ("name", Some(json!(name))),
+        ("workflow", workflow.map(|found| json!(found))),
+        ("state", Some(json!(state.name()))),
+        ("url", url.map(|found| json!(found))),
+        ("startedAt", time("startedAt").map(|ms| json!(ms))),
+        ("completedAt", time("completedAt").map(|ms| json!(ms))),
+    ];
+
+    Some(Value::Object(
+        fields
+            .into_iter()
+            .filter_map(|(key, value)| Some((key.to_owned(), value?)))
+            .collect(),
+    ))
 }
 
 fn map_pr(node: &Obj) -> Mapped {
@@ -401,6 +450,7 @@ fn map_pr(node: &Obj) -> Mapped {
     let counts = count_threads(&threads);
 
     Mapped {
+        check_jobs: check_jobs(node),
         pushed_at: head_pushed_at(node, &checks),
         requested: requests.len(),
         view: ReviewerView {
@@ -561,6 +611,10 @@ fn insert_state_fields(row: &mut Obj, module: &Mapped, ci: &str, rollup: Option<
 
     if let Some(jobs) = jobs_of(&module.view.checks) {
         row.insert("jobs".into(), jobs);
+    }
+
+    if !module.check_jobs.is_empty() {
+        row.insert("checkJobs".into(), json!(module.check_jobs));
     }
 
     if module.human > 0 {

@@ -344,6 +344,7 @@ mod tests {
 
     fn pr(number: u64) -> PrRow {
         PrRow {
+            check_jobs: None,
             decor: None,
             repo: "app".to_owned(),
             number,

@@ -193,6 +193,16 @@
           },
           "type": "array"
         },
+        "checkJobs": {
+          "description": "Each check of the head commit, for the job graph.",
+          "items": {
+            "$ref": "#/$defs/TopJob"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
         "ci": {
           "type": [
             "string",
@@ -384,6 +394,90 @@
         "total"
       ],
       "type": "object"
+    },
+    "TopJob": {
+      "description": "One check of a PR's head.",
+      "properties": {
+        "completedAt": {
+          "description": "Epoch ms.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "expectedMs": {
+          "description": "How long this job usually takes; only while unfinished, and once it and every unlisted job\nwaiting on it has a usual time.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "name": {
+          "type": "string"
+        },
+        "needs": {
+          "description": "The names of the same workflow's checks this one waits on.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "startedAt": {
+          "description": "Epoch ms.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "state": {
+          "$ref": "#/$defs/TopJobState"
+        },
+        "tailMs": {
+          "description": "The usual time of the longest chain of jobs waiting on this one that GitHub has not listed\nyet.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "url": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "workflow": {
+          "description": "The GitHub Actions workflow; absent for a check no workflow ran.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "name",
+        "state"
+      ],
+      "type": "object"
+    },
+    "TopJobState": {
+      "examples": [
+        "queued",
+        "running",
+        "waiting",
+        "passed",
+        "failed",
+        "skipped",
+        "unknown"
+      ],
+      "type": "string"
     },
     "WorkBadge": {
       "properties": {

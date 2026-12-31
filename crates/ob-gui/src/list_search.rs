@@ -66,7 +66,7 @@ fn open(shell: &mut Shell, window: &mut Window, cx: &mut Context<'_, Shell>) {
         return;
     }
     // on the PR list the field gives the keyboard back to the selected row
-    if shell.open_tab() == Some(Tab::Prs) {
+    if shell.open_tab().is_some_and(Tab::lists_prs) {
         window.focus(&shell.focus, cx);
         return;
     }
@@ -95,8 +95,9 @@ pub(super) fn search_key(
             search(shell, "");
             window.focus(&shell.focus, cx);
         }
-        "up" | "down" if shell.open_tab() == Some(Tab::Prs) => {
-            shell.tabs.key(Tab::Prs, &key_of(keystroke));
+        "up" | "down" if shell.open_tab().is_some_and(Tab::lists_prs) => {
+            let tab = shell.open_tab().unwrap_or(Tab::Prs);
+            shell.tabs.key(tab, &key_of(keystroke));
             review_sidebar::reveal(shell);
         }
         "up" | "down" => {

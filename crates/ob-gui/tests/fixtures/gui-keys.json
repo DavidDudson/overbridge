@@ -5,6 +5,7 @@
       ["F1", "Orchestrator"],
       ["F2", "Fleet"],
       ["F3", "Reviews"],
+      ["F12", "PRs"],
       ["F4", "Work"],
       ["F5", "Repos"],
       ["F6", "Running"],
@@ -173,7 +174,6 @@
       ["A", "Turn auto-merge on or off"],
       ["w", "Watch or pause the PR"],
       ["W", "Wake the PR's workspace"],
-      ["tab", "Yours or asked of you"],
       ["q", "Close"]
     ]
   },
