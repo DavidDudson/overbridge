@@ -323,6 +323,47 @@ fn a_repo_set_to_none_takes_no_comment(
 }
 
 #[rstest]
+#[case::file("ln -s ../../docs/x config/links/x", false)]
+#[case::file_climbs_out("ln -s ../../../../ws2/x config/links/x", true)]
+#[case::from_the_link_not_the_cwd("ln -s ../../ws2/x y", true)]
+#[case::into_a_folder("ln -sf ../../docs/x config/links", false)]
+#[case::into_a_folder_climbs_out("ln -s ../../../../ws2/x config/links/", true)]
+#[case::target_directory("ln -s -t config/links ../../docs/x", false)]
+#[case::no_target_directory("ln -sT ../../../docs config/links", true)]
+#[case::through_a_folder_link("ln -s ../ws2/x up/x", true)]
+#[case::link_outside("ln -s x ../../ws2/x", true)]
+#[case::absolute_target("ln -s ROOT/ws2/x config/links/x", true)]
+#[case::hard_link("ln ../../docs/x config/links/x", true)]
+#[case::relative_flag("ln -sr ../../docs/x config/links/x", true)]
+#[case::after_cd("cd config && ln -s ../../docs/x links/x", false)]
+#[case::after_mkdir("mkdir -p new/links && ln -s ../../docs/x new/links/x", false)]
+#[case::after_another_command("ln -s .. new && ln -s ../../docs/x new/links/x", true)]
+#[case::shell_dir("overbridge shell app --dir config/links -- ln -s ../../docs/x x", false)]
+#[case::shell_dir_climbs_out("overbridge shell app --dir config -- ln -s ../../../ws2/x x", true)]
+#[case::request("overbridge request --why new -- ln -s ../../docs/x config/links/x", false)]
+#[case::request_cwd("overbridge request --why new --cwd config/links -- ln -s ../../docs/x x", false)]
+#[case::request_climbs_out("overbridge request --why new -- ln -s ../../../../ws2/x config/links/x", true)]
+fn a_link_target_is_read_from_the_links_folder(#[case] command: &str, #[case] block: bool) {
+    let root = tempfile::tempdir().unwrap();
+    let path = root.path().to_str().unwrap();
+    let app = root.path().join("ws1/app");
+    std::fs::create_dir_all(app.join("config/links")).unwrap();
+    std::os::unix::fs::symlink("..", app.join("up")).unwrap();
+    let input: hook::Input = serde_json::from_value(serde_json::json!({
+        "hook_event_name": "PreToolUse",
+        "cwd": app,
+        "tool_name": "Bash",
+        "tool_input": { "command": command.replace("ROOT", path) }
+    }))
+    .unwrap();
+    let ctx = serde_json::json!({ "root": path, "ws": "ws1", "home": "/home/u" });
+
+    let verdict = check(&input, &ctx_of(&ctx, root.path()));
+
+    assert_eq!(matches!(verdict, Verdict::Block(_)), block, "{verdict:?}");
+}
+
+#[rstest]
 #[case::comment_quote("ls # it's\ncat /w/ws2/x\n# '", true)]
 #[case::quoted_redirect("ls > \"sub dir/../../../ws2/x\"", true)]
 #[case::quoted_redirect_inside("ls > \"sub dir/x\"", false)]

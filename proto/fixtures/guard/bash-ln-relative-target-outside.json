@@ -1,0 +1,20 @@
+{
+  "name": "bash-ln-relative-target-outside",
+  "input": {
+    "hook_event_name": "PreToolUse",
+    "cwd": "/w/ws1/app",
+    "tool_name": "Bash",
+    "tool_input": {
+      "command": "ln -s ../../../../ws2/x config/links/example.md"
+    }
+  },
+  "ctx": {
+    "root": "/w",
+    "ws": "ws1",
+    "home": "/home/u"
+  },
+  "expect": {
+    "verdict": "block",
+    "reason": "/w/ws2/x is outside workspace ws1. Only /w/ws1 is accessible"
+  }
+}

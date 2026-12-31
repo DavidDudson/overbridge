@@ -43,6 +43,7 @@ paths:
 - A rule that must see quoted scripts (`bash -c '...'`) reads `shellView`, never `pathView`.
 - `backtickedData` refuses a message flag whose double-quoted value holds a backtick pair. Steer to `--body-file`, `-F` or single quotes.
 - Scan every shell word that holds a `/` for a foreign path, not only rooted ones. Fail closed on a relative path after a `cd` the guard cannot resolve.
+- Read a relative `ln -s` target from the link's folder (`ln.rs`), every other word from the working directory. After any command but `cd` or `mkdir`, check the target from both.
 - Refuse `git rebase` and rebasing `git pull` against a shared checkout (any path under the root outside the workspace and its scratch folder). `read-paths` never relaxes this. `crates/ob-guard/tests/no_shared_rebase.rs` fails when overbridge's own sources add a `git rebase` other than `sync-main --rebase`.
 - Keep the guard's Bash rules in `BASH_RULES` and advice in `native.rs` over `proto/native-tools.json`. A dropped advice must still yield when a later rule blocks.
 - Keep `guard apply|reject` and `admin` user-only in `BASH_RULES`.
