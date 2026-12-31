@@ -143,7 +143,7 @@ fn held(settings: &ConfigSettings, key: AutomationKey) -> (Option<usize>, Option
     (index, by)
 }
 
-const READY_ON_GREEN_MERGES: &str = "A ready-on-green draft is marked ready once checks pass, then merges too. Needs the PR watch on; a repo or owner setting can differ.";
+const READY_ON_GREEN_MERGES: &str = "A ready-on-green draft is marked ready once checks pass, then treated as above. Needs the PR watch on; a repo or owner setting can differ.";
 
 fn merges(rows: &[AutomationRow]) -> Vec<&'static str> {
     let selected = |key| {
@@ -167,7 +167,7 @@ fn merges(rows: &[AutomationRow]) -> Vec<&'static str> {
             "A PR from a workspace in your own repo, once it is ready, green and has no open review thread, requested change or bot review in progress.",
         ),
         auto.then_some(
-            "Any non-draft PR you authored in a repo that allows auto-merge, once the repo's requirements pass.",
+            "Any non-draft PR you authored in a repo that allows auto-merge, once the repo's requirements pass. One already ready to merge when seen is not armed, so it waits for you.",
         ),
         Some(drafts),
     ]
@@ -208,10 +208,11 @@ pub fn automation_changes(settings: &ConfigSettings, picks: AutomationPicks) -> 
     let changes: Vec<Value> = AutomationKey::ALL
         .into_iter()
         .filter_map(|key| {
-            let (held, locked) = held(settings, key);
+            let (_, locked) = held(settings, key);
             let pick = picks
                 .get(key)
-                .filter(|pick| locked.is_none() && held != Some(*pick))?;
+                // the read can predate an earlier page's save, so a pick is never dropped as unchanged
+                .filter(|_| locked.is_none())?;
             let value = key.choices().values().into_iter().nth(pick)?;
             let change: Map<String, Value> = [("key", json!(key.path())), ("value", value)]
                 .into_iter()
@@ -256,21 +257,22 @@ mod tests {
     }
 
     #[test]
-    fn only_a_pick_that_changes_an_unlocked_value_is_saved() {
+    fn every_unlocked_pick_is_saved_even_one_the_read_already_holds() {
         let picks = AutomationPicks::default()
             .with(AutomationKey::PrOpen, 2)
             .with(AutomationKey::OwnRepos, 0)
             .with(AutomationKey::AutoMerge, 0);
+        let both = concat!(
+            r#"[{"key":"defaults.agent.pr-open","value":"ready-on-green"},"#,
+            r#"{"key":"watch.automerge","value":true}]"#
+        );
 
         assert_eq!(
             (
                 automation_changes(&settings(), picks).map(|batch| batch.to_string()),
                 automation_changes(&settings(), AutomationPicks::default()),
             ),
-            (
-                Some(r#"[{"key":"defaults.agent.pr-open","value":"ready-on-green"}]"#.to_owned()),
-                None
-            )
+            (Some(both.to_owned()), None)
         );
     }
 

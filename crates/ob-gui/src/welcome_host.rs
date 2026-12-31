@@ -214,6 +214,7 @@ fn saved(
     } else {
         shell.welcome.save_done();
         if open(shell) {
+            shell.reread_open(Tab::Welcome, cx);
             advance(shell, window, cx);
         }
     }

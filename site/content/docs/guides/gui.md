@@ -59,7 +59,7 @@ A new install, with no repo registered yet, opens a welcome that explains worksp
 | Standard | Puts every one of these settings back to its default |
 | Hands-off | No approvals, plans run unasked, PRs are marked ready once green, so work in your own repos can merge with no step from you |
 
-The page shows what each profile sets. **Finish** saves the chosen one as the default for every repo (a repo with its own setting keeps it), and **Skip** writes nothing. A value set in `config.yml` keeps that value. If your settings match no profile, **Keep my settings** is preselected. Change any of these later on the Lifecycle and Commenting pages of Settings.
+The page shows what each profile sets. **Next** saves the chosen one as the default for every repo (a repo with its own setting keeps it), and **Finish** on the last page saves what you picked there. **Skip** writes nothing more, and does not undo an earlier page's save. A value set in `config.yml` keeps that value. If your settings match no profile, **Keep my settings** is preselected. Change any of these later on the Lifecycle and Commenting pages of Settings.
 
 ## Screensaver
 
