@@ -233,7 +233,12 @@ impl Daemon {
     /// True when nothing was asked for `idle_exit` and no connection or session is open.
     fn idle_expired(&self, conns: &JoinSet<()>) -> bool {
         let idle = self.core.idle_for(Instant::now()) >= self.idle_exit;
-        if idle && conns.is_empty() && !sessions_busy(&self.core) && !lsp_busy(&self.core) {
+        if idle
+            && conns.is_empty()
+            && !sessions_busy(&self.core)
+            && !lsp_busy(&self.core)
+            && !chat_busy(&self.core)
+        {
             tracing::info!("idle; exiting");
             return true;
         }
@@ -493,7 +498,8 @@ async fn respond(core: &Arc<Core>, req: Request<Incoming>) -> Response<Body> {
         | Route::AgentEnsure
         | Route::Action
         | Route::DiffView
-        | Route::Lsp(_)) => item_route(core, &item, req).await,
+        | Route::Lsp(_)
+        | Route::Chat(_)) => item_route(core, &item, req).await,
         refreshing @ (Route::Worklist | Route::Top | Route::Perf | Route::View) => {
             refresh(core, &refreshing, req, now).await
         }
@@ -573,9 +579,60 @@ fn sessions_busy(core: &Core) -> bool {
         .is_some_and(crate::session_run::SessionHandle::busy)
 }
 
+/// Whether a message-stream session runs, which keeps the daemon up too.
+fn chat_busy(core: &Core) -> bool {
+    core.chat().is_some_and(|host| host.chat.busy())
+}
+
 /// Whether a language server runs, which keeps the daemon up like a session does.
 fn lsp_busy(core: &Core) -> bool {
     core.lsp().is_some_and(crate::lsp_run::LspHandle::busy)
+}
+
+/// `/chat/<ws>/*` and `/view/chat/<ws>`. Its own task, so a client that goes away does not cut a
+/// start or a stop short.
+async fn chat(
+    core: &Arc<Core>,
+    call: &crate::chat_route::Call,
+    req: Request<Incoming>,
+) -> Response<Body> {
+    let (core, call) = (Arc::clone(core), call.clone());
+    let query = req.uri().query().unwrap_or_default().to_owned();
+    let token = req
+        .headers()
+        .get(crate::chat_route::TOKEN_HEADER)
+        .and_then(|value| value.to_str().ok())
+        .map(str::to_owned);
+    let Ok(bytes) = Limited::new(req.into_body(), crate::chat_route::BODY_MAX)
+        .collect()
+        .await
+        .map(http_body_util::Collected::to_bytes)
+    else {
+        return reply(&Reply::json(
+            400,
+            &serde_json::json!({ "error": "bad body" }),
+        ));
+    };
+    let answered = tokio::spawn(async move {
+        if let Some(sessions) = core.sessions() {
+            sessions.restored().await;
+        }
+        let asked = crate::chat_route::Asked {
+            query: &query,
+            token: token.as_deref(),
+            body: &bytes,
+        };
+
+        Some(crate::chat_route::answer(core.chat()?, core.sessions(), &call, asked).await)
+    })
+    .await
+    .ok()
+    .flatten();
+
+    reply(
+        &answered
+            .unwrap_or_else(|| Reply::json(500, &serde_json::json!({ "error": "chat aborted" }))),
+    )
 }
 
 /// `/lsp/*`. A query may wait for a server to start, so it runs on a blocking thread.
@@ -627,6 +684,15 @@ async fn agent_ensure(core: &Arc<Core>, req: Request<Incoming>) -> Response<Body
     let answered = tokio::spawn(async move {
         let encoded = crate::agent_run::named(&name)?;
         core.sessions()?.restored().await;
+        // one driver: a message-stream session already takes this workspace's inbox
+        if core.chat().is_some_and(|host| host.chat.running(encoded)) {
+            let id = ob_pty::agent_id(encoded);
+
+            return Some(Reply::json(
+                200,
+                &serde_json::json!({ "id": id, "started": false }),
+            ));
+        }
 
         Some(crate::agent_run::answer(core.sessions()?, core.view()?, encoded, &bytes).await)
     })
@@ -638,6 +704,20 @@ async fn agent_ensure(core: &Arc<Core>, req: Request<Incoming>) -> Response<Body
         &answered
             .unwrap_or_else(|| Reply::json(500, &serde_json::json!({ "error": "ensure aborted" }))),
     )
+}
+
+/// Whatever ends a workspace's sessions ends its message-stream one too.
+async fn stop_chat_with(core: &Core, call: &crate::session_route::Call) {
+    use crate::session_route::Call;
+    let prefix = ob_pty::agent_id("");
+    let ws = match call {
+        Call::ReapWorkspace(ws) => Some(ws.as_str()),
+        Call::Signal(id) | Call::Reap(id) => id.strip_prefix(prefix.as_str()),
+        Call::Spawn | Call::List | Call::Attach(_) | Call::Input(_) | Call::Resize(_) => None,
+    };
+    if let Some((host, ws)) = core.chat().zip(ws) {
+        host.chat.stop(ws).await;
+    }
 }
 
 /// `/session/*`. Attach streams until the session ends or the client goes; the session stays either
@@ -655,6 +735,7 @@ async fn session(
         ));
     };
     handle.restored().await;
+    stop_chat_with(core, &call).await;
     if let Call::Attach(id) = &call {
         return match crate::session_run::attach(&handle, id) {
             Ok(stream) => Response::builder()
@@ -835,7 +916,9 @@ async fn action(core: &Arc<Core>, req: Request<Incoming>) -> Response<Body> {
 }
 
 async fn actions(core: &Arc<Core>, route: &Route, req: Request<Incoming>) -> Response<Body> {
-    if matches!(route, Route::Action) {
+    if let Route::Chat(call) = route {
+        chat(core, call, req).await
+    } else if matches!(route, Route::Action) {
         action(core, req).await
     } else if matches!(route, Route::AgentEnsure) {
         agent_ensure(core, req).await
@@ -949,7 +1032,9 @@ async fn item_route(core: &Arc<Core>, route: &Route, req: Request<Incoming>) -> 
         Route::WatchWake => watch_wake(core).await,
         Route::Sweep | Route::Analytics | Route::History => local_read(core, route, req).await,
         Route::GhRead => gh_read(core, req).await,
-        Route::Action | Route::DiffView | Route::AgentEnsure => actions(core, route, req).await,
+        Route::Action | Route::DiffView | Route::AgentEnsure | Route::Chat(_) => {
+            actions(core, route, req).await
+        }
         Route::Lsp(call) => lsp(core, *call, req).await,
         Route::Reply(_)
         | Route::Status

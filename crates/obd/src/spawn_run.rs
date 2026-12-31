@@ -47,7 +47,7 @@ pub(crate) fn decode(text: &str) -> Option<String> {
 }
 
 /// `NAME_RE`: `/^[A-Za-z0-9][A-Za-z0-9._-]*$/`.
-fn is_name(text: &str) -> bool {
+pub(crate) fn is_name(text: &str) -> bool {
     let mut chars = text.chars();
 
     chars
@@ -62,7 +62,7 @@ fn is_orchestration_tab(name: &str) -> bool {
     matches!(name, "@root" | "@explore")
 }
 
-fn exists(root: &Path, ws: &str) -> bool {
+pub(crate) fn exists(root: &Path, ws: &str) -> bool {
     std::fs::read_to_string(meta_dir(root).join("state.json"))
         .ok()
         .and_then(|text| serde_json::from_str::<Value>(&text).ok())
@@ -124,6 +124,18 @@ fn build(root: &Path, ws: &str) -> Result<Value, SpecError> {
         ob_launch::spawn_spec(site, ws, process)
     })
     .map_err(SpecError::Launch)
+}
+
+/// The launch of a workspace's message-stream agent under `root`, read at each start.
+pub(crate) fn chat_launcher(root: &Path) -> crate::chat_run::Launch {
+    let root = root.to_path_buf();
+
+    std::sync::Arc::new(move |ws: &str, fresh: bool| {
+        on_site(&root, |site, process| {
+            ob_launch::chat_spec(site, ws, fresh, process)
+        })
+        .map_err(|fault| fault.to_string())
+    })
 }
 
 /// Reads a workspace's launch settings under `root` again, for a relaunch of its hosted agent.
