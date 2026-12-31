@@ -116,6 +116,7 @@ mod tests {
     #[test]
     fn a_stream_asks_the_shell_only_for_what_changed() {
         let mut link = LinkHost::new(None, None, Default::default());
+        let at = Instant::now();
 
         let effects = [
             Signal::Opened,
@@ -124,7 +125,7 @@ mod tests {
             Signal::Closed,
         ]
         .map(|signal| {
-            link.signal(signal, Instant::now(), SystemTime::now())
+            link.signal(signal, at, SystemTime::UNIX_EPOCH)
                 .collect::<Vec<_>>()
         });
 
