@@ -909,6 +909,18 @@ fn serve(views: &Views) -> Table {
     table
 }
 
+/// A message-stream agent asks to leave plan mode with the plan the artifacts list first.
+fn plan_waits(views: &mut Views) {
+    if let Some(rows) = views.requests.get_mut("rows").and_then(Value::as_array_mut) {
+        rows.push(json!({
+            "id": "chat:ws1:plan", "ws": "ws1", "argv": [], "cwd": "/", "why": "", "tainted": false,
+            "taint": [], "createdAt": 0, "expiresAt": 4_102_444_800_000_u64, "status": "pending",
+            "digest": "plan", "kind": "prompt",
+            "prompt": {"request": "plan", "plan": "# Saved filters\n\nOne store owns them.\n\tIndented."},
+        }));
+    }
+}
+
 /// The artifacts views: the frozen rows belong to the first workspace, the others have none.
 fn serve_artifacts(views: &Views, table: &mut Table) {
     let mut listed = rows(&load(ARTIFACTS), "artifacts");
@@ -1228,6 +1240,7 @@ pub(crate) fn table(scenario: Scenario) -> Table {
         Scenario::LoopRunning => looping(&mut views),
         Scenario::ArmadaFleet => armada_fleet(&mut views),
         Scenario::Requests => views.requests = load(REQUEST_KINDS),
+        Scenario::PlanApproval => plan_waits(&mut views),
         Scenario::Vacant => views.sidebar = load(SIDEBAR_EMPTY),
         Scenario::Restoring => restoring(&mut views),
         Scenario::Demo => {
@@ -1569,6 +1582,18 @@ mod tests {
                 json!(["pending", null, false, 1_760_000_060_000_u64]),
             ]
         );
+    }
+
+    #[test]
+    fn the_waiting_plan_is_the_document_the_first_workspace_lists() {
+        let table = table(Scenario::PlanApproval);
+        let requests = body(&table, "/view/requests");
+        let plan = requests["rows"]
+            .as_array()
+            .and_then(|rows| rows.iter().find_map(|row| row["prompt"]["plan"].as_str()));
+        let listed = body(&table, "/view/artifacts/ws1/1a2b3c4d");
+
+        assert_eq!(plan, listed["artifacts"][0]["text"].as_str());
     }
 
     #[test]

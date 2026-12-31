@@ -46,6 +46,7 @@ mod perf_runs;
 mod perf_sessions;
 mod perf_trends;
 mod perf_usage;
+mod plan_approval;
 mod proposal_notes;
 mod proposals_pane;
 mod prs;
@@ -136,6 +137,7 @@ pub use perf_procs::{cpu_text, memory_text};
 pub use perf_sessions::SessionsBy;
 pub use perf_trends::{ReachPanel, TrendRow};
 pub use perf_usage::LimitRow;
+pub use plan_approval::{PlanAnswer, PlanApprovals};
 pub use proposal_notes::DiffPlace;
 pub use proposals_pane::{EditTarget, ProposalShown, ProposalSubject, ProposalsPane};
 pub use prs::{

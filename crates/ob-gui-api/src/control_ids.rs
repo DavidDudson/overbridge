@@ -185,6 +185,8 @@ controls! {
     ARTIFACTS_TAB => "artifacts.tab",
     ARTIFACTS_PICK => "artifacts.pick",
     ARTIFACTS_SEND => "artifacts.send",
+    ARTIFACTS_APPROVE => "artifacts.approve",
+    ARTIFACTS_APPROVE_EDIT => "artifacts.approve-edit",
     ARTIFACTS_PROBLEM => "artifacts.problem",
     ANSWER_APPROVE => "answer.approve",
     ANSWER_APPROVE_WORKSPACE => "answer.approve-workspace",

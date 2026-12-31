@@ -66,6 +66,7 @@ async fn a_session_takes_a_message_and_streams_what_comes_of_it() {
     let allow = ChatCommand::PermissionReply {
         request: "r1".to_owned(),
         verdict: Verdict::Allow,
+        mode: None,
         message: None,
         command: None,
     };
@@ -109,6 +110,7 @@ async fn a_session_is_held_while_a_prompt_waits_and_free_once_its_turn_ends() {
     let allow = ChatCommand::PermissionReply {
         request: "r1".to_owned(),
         verdict: Verdict::Allow,
+        mode: None,
         message: None,
         command: None,
     };

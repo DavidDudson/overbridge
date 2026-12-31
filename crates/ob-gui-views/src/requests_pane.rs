@@ -1356,6 +1356,7 @@ mod tests {
         let mut row = row("chat:ws1:r1", "r1");
         row.kind = Some("prompt".to_owned());
         row.prompt = Some(PromptRef {
+            plan: None,
             request: "r1".to_owned(),
             command: command.map(str::to_owned),
         });

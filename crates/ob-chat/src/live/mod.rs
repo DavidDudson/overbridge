@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde_json::{Value, json};
 
 use crate::claude::{Scripts, field, flag, with_parent};
-use crate::command::{ChatCommand, Verdict};
+use crate::command::{ChatCommand, PermissionMode, Verdict};
 use crate::event::ChatEvent;
 
 const QUESTION_TOOL: &str = "AskUserQuestion";
@@ -111,6 +111,7 @@ impl LiveStream {
             ChatCommand::PermissionReply {
                 request,
                 verdict,
+                mode,
                 message,
                 command: replacement,
             } => {
@@ -126,7 +127,7 @@ impl LiveStream {
                     fields.insert("command".to_owned(), Value::String(edited));
                 }
                 let response = match verdict {
-                    Verdict::Allow => json!({"behavior": "allow", "updatedInput": pending.input}),
+                    Verdict::Allow => allowed(&pending.input, mode),
                     Verdict::Deny => json!({
                         "behavior": "deny",
                         "message": message.unwrap_or_else(|| "Denied by the user".to_owned()),
@@ -331,6 +332,18 @@ impl LiveStream {
             })
             .collect()
     }
+}
+
+fn allowed(input: &Value, mode: Option<PermissionMode>) -> Value {
+    let mut response = json!({"behavior": "allow", "updatedInput": input});
+    if let (Some(mode), Some(fields)) = (mode, response.as_object_mut()) {
+        fields.insert(
+            "updatedPermissions".to_owned(),
+            json!([{"type": "setMode", "mode": mode, "destination": "session"}]),
+        );
+    }
+
+    response
 }
 
 fn answered(request: String, response: &Value) -> (String, Vec<ChatEvent>) {
