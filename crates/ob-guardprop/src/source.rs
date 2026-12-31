@@ -15,7 +15,7 @@ pub(crate) fn note(config_file: &Path, id: &str) -> Option<String> {
 /// How the user closes a proposal they made at the source.
 fn close_hint(short: &str, next_major: bool) -> String {
     if next_major {
-        return "reject the proposal in the window's requests panel".to_owned();
+        return "reject the proposal in the window's Proposals pane (Alt-P)".to_owned();
     }
 
     format!("close the proposal with `overbridge guard reject {short}`")
@@ -38,7 +38,7 @@ mod tests {
 
     #[rstest]
     #[case::terminal(false, "close the proposal with `overbridge guard reject 0123abcd`")]
-    #[case::window_only(true, "reject the proposal in the window's requests panel")]
+    #[case::window_only(true, "reject the proposal in the window's Proposals pane (Alt-P)")]
     fn the_close_hint_names_what_the_release_offers(#[case] next_major: bool, #[case] want: &str) {
         assert_eq!(close_hint("0123abcd", next_major), want);
     }

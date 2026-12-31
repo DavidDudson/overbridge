@@ -1,0 +1,7 @@
+description = "The overbridge window on sample data. The Proposals pane opens beside the agent with a proposed change drawn like the diff, which is approved after a confirmation."
+width = 1280
+height = 720
+video = "gui-proposals-pane-e6d9a4d9.mp4"
+video_sha256 = "e6d9a4d9976100a634bb4f6e7514d6cb3baa507f3d391aac05066a301d737710"
+poster = "gui-proposals-pane-49d6dbdb.png"
+poster_sha256 = "49d6dbdbbdc1fbf945c4d75bbe8e42d2d79fb95f4fd358cd7208d75e7aa0619b"

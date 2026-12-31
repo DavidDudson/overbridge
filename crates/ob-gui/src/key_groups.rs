@@ -643,7 +643,7 @@ mod tests {
 
     use ob_gui_api::{Key, KeyOutcome, Modifiers, Pane, key_name};
     use ob_gui_diff::ReviewPane;
-    use ob_gui_diff_gpui::command;
+    use ob_gui_diff_gpui::{Command, command};
     use ob_gui_views::{
         ArmadaPane, ChangelogPane, ChecksPane, Fetch, FetchError, FindingsPane, FinishedPane,
         HeldPane, PerfPane, PerfView, ProposalsPane, PrsPane, RequestsPane, TopPane, TurnsPane,
@@ -876,7 +876,10 @@ mod tests {
             ),
             (
                 Place::Proposals,
-                taken(true, consumes(|| Box::new(ProposalsPane::new(false)))),
+                taken(true, |key| {
+                    ProposalsPane::new(false).key(key) == KeyOutcome::Consumed
+                        || matches!(command(key), Some(Command::Down | Command::Up))
+                }),
             ),
         ];
 

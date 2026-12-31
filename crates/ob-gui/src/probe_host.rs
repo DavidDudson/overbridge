@@ -6,7 +6,7 @@ use std::io::Write as _;
 use gpui::App;
 use ob_gui_views::{REPOS_PAGE, SettingsPane, ViewLine};
 
-use super::{Overlay, Shell, requests_side};
+use super::{Overlay, Shell, proposals_side, requests_side};
 use crate::diff_column::Placement;
 use crate::layout::Shows;
 use crate::screens::Screen;
@@ -37,6 +37,7 @@ fn facts(shell: &mut Shell, cx: &App) -> Vec<String> {
 
     facts.extend(overlay_facts(shell));
     facts.extend(request_facts(shell));
+    facts.extend(proposal_facts(shell));
     if !matches!(screen, Screen::Fleet | Screen::Reviews) {
         return facts;
     }
@@ -102,15 +103,20 @@ fn request_facts(shell: &Shell) -> Vec<String> {
         .collect()
 }
 
+/// What the proposals pane says of the change.
+fn proposal_facts(shell: &Shell) -> Vec<String> {
+    proposals_side::drawn(shell)
+        .into_iter()
+        .flatten()
+        .map(|line| format!("proposals {}", text(&line)))
+        .collect()
+}
+
 /// What a screen over the pane draws.
 fn overlay_facts(shell: &Shell) -> Vec<String> {
     match shell.overlay {
         Overlay::Tab(Tab::Settings) => settings_facts(shell.tabs.settings_shown()),
-        Overlay::None
-        | Overlay::Tab(_)
-        | Overlay::Proposals
-        | Overlay::Review
-        | Overlay::Composer => Vec::new(),
+        Overlay::None | Overlay::Tab(_) | Overlay::Review | Overlay::Composer => Vec::new(),
     }
 }
 

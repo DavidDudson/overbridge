@@ -24,8 +24,10 @@ use ob_gui_views::ViewKey;
 use std::rc::Rc;
 use std::time::Instant;
 
-use super::{APP_LIMIT, Cover, Overlay, REMOVAL_LIMIT, Shell, key_of, merge_actions, more_host};
-use super::{artifacts_host, browser_host, content_host, popover_host, requests_side};
+use super::{APP_LIMIT, Cover, REMOVAL_LIMIT, Shell, key_of, merge_actions, more_host};
+use super::{
+    artifacts_host, browser_host, content_host, popover_host, proposals_side, requests_side,
+};
 
 /// What the PR header keeps in the window.
 #[derive(Default)]
@@ -504,7 +506,7 @@ pub(super) fn header_bar(this: &Shell, cx: &Context<'_, Shell>) -> Option<AnyEle
                 } else if press == Press::Requests {
                     requests_side::press(shell, window, cx);
                 } else if press == Press::Proposals {
-                    shell.toggle_overlay(Overlay::Proposals, window, cx);
+                    proposals_side::press(shell, window, cx);
                 } else {
                     header_press(shell, press, cx);
                 }
@@ -562,7 +564,7 @@ pub(super) fn header_bar(this: &Shell, cx: &Context<'_, Shell>) -> Option<AnyEle
         browser: browser_host::offered(this),
         turns: this.turns_shown(),
         requests: requests_side::waiting_in(this, workspace),
-        proposals: this.proposals.waiting_in(workspace),
+        proposals: proposals_side::waiting_in(this, workspace),
         open: top.details_open,
         failures: if this.popover.open() == Some(&Target::Checks) {
             Failures::Shown(status_bar::epoch_ms())

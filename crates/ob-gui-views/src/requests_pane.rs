@@ -13,7 +13,6 @@ use ob_gui_api::control_ids::{
 use ob_gui_api::{Key, KeyOutcome, Pane, Token, key_name};
 use ob_proto::gui::{
     DecidedRow, RequestOutcome, RequestRow, RequestScript, RequestShown, RequestStatus, Requests,
-    RuleRow,
 };
 
 use crate::call::ActionCall;
@@ -76,7 +75,6 @@ pub struct RequestSections {
     pub card: Vec<ViewLine>,
     pub buttons: Vec<PaneButton>,
     pub prompt: Vec<ViewLine>,
-    pub reason: Vec<ViewLine>,
     pub script: Vec<ViewLine>,
     pub queue: Vec<ViewLine>,
     pub decided: Vec<ViewLine>,
@@ -237,68 +235,7 @@ fn card(row: &RequestRow, shown: &RequestShown, now_ms: u64) -> Vec<ViewLine> {
     out
 }
 
-fn diff_token(line: &str) -> Token {
-    match line.chars().next() {
-        Some('+') => Token::StatusDone,
-        Some('-') => Token::StatusFailed,
-        _ => Token::Ink,
-    }
-}
-
-fn rule_card(rule: &RuleRow) -> Vec<ViewLine> {
-    let mut out = vec![ViewLine::plain("config.yml change", Token::InkMuted)];
-    if !rule.diff.is_empty() {
-        out.push(ViewLine::plain(
-            "diff of the root config.yml this makes:",
-            Token::InkMuted,
-        ));
-        out.extend(
-            rule.diff
-                .lines()
-                .map(|line| ViewLine::plain(line, diff_token(line))),
-        );
-    }
-    out.push(fact("workspace", rule.ws.clone(), Token::Ink));
-    out.push(fact("proposal", rule.id.clone(), Token::InkMuted));
-    out.extend(
-        rule.blocked
-            .iter()
-            .map(|why| ViewLine::plain(why.clone(), Token::StatusAttention)),
-    );
-
-    out
-}
-
-fn rule_reason(rule: &RuleRow) -> Vec<ViewLine> {
-    let heading = ViewLine::plain(
-        "reason (written by the agent, not verified):",
-        Token::InkMuted,
-    );
-    let body = rule
-        .why
-        .lines()
-        .map(|line| ViewLine::plain(format!("  {line}"), Token::InkMuted));
-
-    std::iter::once(heading).chain(body).collect()
-}
-
-fn rule_offered(rule: &RuleRow, pending: Option<Choice>) -> Vec<PaneButton> {
-    match pending {
-        Some(Choice::Approve { .. }) => vec![button("Apply", "y"), button("Cancel", "escape")],
-        Some(Choice::Deny) => vec![button("Reject", "y"), button("Cancel", "escape")],
-        None if rule.blocked.is_some() => vec![button("Reject", "d")],
-        None => vec![button("Apply", "a"), button("Reject", "d")],
-    }
-}
-
-const fn rule_confirm_text(choice: Choice) -> &'static str {
-    match choice {
-        Choice::Approve { .. } => "Write this change to the root config.yml?",
-        Choice::Deny => "Reject this proposal?",
-    }
-}
-
-/// Whose requests and rule changes the pane lists.
+/// Whose requests or proposals a pane lists.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub enum RequestScope {
     #[default]
@@ -309,7 +246,7 @@ pub enum RequestScope {
 }
 
 impl RequestScope {
-    fn lists(&self, ws: &str) -> bool {
+    pub(crate) fn lists(&self, ws: &str) -> bool {
         match self {
             Self::Every => true,
             Self::Workspace(own) => own == ws,
@@ -318,68 +255,23 @@ impl RequestScope {
     }
 }
 
-/// What the cursor picks from: every listed request, then every listed rule change.
-#[derive(Debug, Clone, Copy)]
-enum Entry<'model> {
-    Request(&'model RequestRow),
-    Rule(&'model RuleRow),
+fn queued(row: &RequestRow) -> Option<ViewLine> {
+    let shown = row.shown.as_ref()?;
+
+    Some(ViewLine {
+        spans: vec![
+            Span::new(shown.ws.clone(), Token::InkMuted),
+            Span::new(shown.line.clone(), Token::Ink),
+        ],
+        selected: false,
+    })
 }
 
-impl<'model> Entry<'model> {
-    const fn id(self) -> &'model str {
-        match self {
-            Self::Request(row) => row.id.as_str(),
-            Self::Rule(rule) => rule.id.as_str(),
-        }
-    }
-
-    const fn ws(self) -> &'model str {
-        match self {
-            Self::Request(row) => row.ws.as_str(),
-            Self::Rule(rule) => rule.ws.as_str(),
-        }
-    }
-
-    const fn waits(self) -> bool {
-        match self {
-            Self::Request(row) => waits(row),
-            Self::Rule(_) => true,
-        }
-    }
-
-    fn queued(self) -> Option<ViewLine> {
-        let (ws, line) = match self {
-            Self::Request(row) => {
-                let shown = row.shown.as_ref()?;
-
-                (shown.ws.clone(), shown.line.clone())
-            }
-            Self::Rule(rule) => (
-                rule.ws.clone(),
-                format!(
-                    "config.yml change: {}",
-                    rule.why.lines().next().unwrap_or_default()
-                ),
-            ),
-        };
-
-        Some(ViewLine {
-            spans: vec![Span::new(ws, Token::InkMuted), Span::new(line, Token::Ink)],
-            selected: false,
-        })
-    }
-}
-
-fn entries<'model>(
+fn listed<'model>(
     model: &'model Requests,
     scope: &'model RequestScope,
-) -> impl Iterator<Item = Entry<'model>> + Clone {
-    model
-        .rows
-        .iter()
-        .map(Entry::Request)
-        .chain(model.rules.iter().map(Entry::Rule))
-        .filter(move |entry| scope.lists(entry.ws()))
+) -> impl Iterator<Item = &'model RequestRow> + Clone {
+    model.rows.iter().filter(move |row| scope.lists(&row.ws))
 }
 
 fn script_rows(script: &RequestScript) -> Vec<ViewLine> {
@@ -439,7 +331,6 @@ const fn refusal_text(refusal: Refusal) -> &'static str {
         }
         Refusal::PermissionOnce => "A permission prompt can only be approved once",
         Refusal::TaintedOnce => "A request from a turn with outside text can only be approved once",
-        Refusal::Blocked => "This change cannot be applied: reject it",
     }
 }
 
@@ -523,7 +414,7 @@ impl RequestsPane {
         if !std::mem::take(&mut self.unlanded) {
             return;
         }
-        let found = entries(model, &self.scope).position(Entry::waits);
+        let found = listed(model, &self.scope).position(waits);
         if let Some(index) = found.filter(|index| *index != self.cursor) {
             self.cursor = index;
             self.inbox.cancel();
@@ -531,20 +422,20 @@ impl RequestsPane {
     }
 
     fn position_of(&self, id: &str) -> Option<usize> {
-        entries(self.slot.model()?, &self.scope).position(|entry| entry.id() == id)
+        listed(self.slot.model()?, &self.scope).position(|row| row.id == id)
     }
 
     fn len(&self) -> usize {
         self.slot
             .model()
-            .map_or(0, |model| entries(model, &self.scope).count())
+            .map_or(0, |model| listed(model, &self.scope).count())
     }
 
     /// What waits in `scope`, whatever the pane lists.
     #[must_use]
     pub fn waiting(&self, scope: &RequestScope) -> usize {
         self.slot.model().map_or(0, |model| {
-            entries(model, scope).filter(|entry| entry.waits()).count()
+            listed(model, scope).filter(|row| waits(row)).count()
         })
     }
 
@@ -608,8 +499,7 @@ impl RequestsPane {
     }
 
     fn start_note(&mut self) {
-        let on_request = matches!(self.picked(), Some(Entry::Request(_)));
-        if on_request && self.inbox.pending().is_none() && self.choose(Choice::Deny) {
+        if self.inbox.pending().is_none() && self.choose(Choice::Deny) {
             self.noting = Some(String::new());
         }
     }
@@ -629,7 +519,7 @@ impl RequestsPane {
         }
     }
     fn shown_id(&self) -> Option<String> {
-        self.picked().map(|entry| entry.id().to_owned())
+        self.picked().map(|row| row.id.clone())
     }
 
     fn move_cursor(&mut self, delta: isize) {
@@ -638,23 +528,20 @@ impl RequestsPane {
         self.inbox.cancel();
     }
 
-    fn picked(&self) -> Option<Entry<'_>> {
-        entries(self.slot.model()?, &self.scope).nth(self.cursor)
+    fn picked(&self) -> Option<&RequestRow> {
+        listed(self.slot.model()?, &self.scope).nth(self.cursor)
     }
 
     /// Whether the choice is now held for confirmation.
     fn choose(&mut self, choice: Choice) -> bool {
-        let Some(entry) = self
+        let Some(row) = self
             .slot
             .model()
-            .and_then(|model| entries(model, &self.scope).nth(self.cursor))
+            .and_then(|model| listed(model, &self.scope).nth(self.cursor))
         else {
             return false;
         };
-        let refusal = match entry {
-            Entry::Request(row) => self.inbox.choose(row, choice, self.whole),
-            Entry::Rule(rule) => self.inbox.choose_rule(rule, choice, self.whole),
-        };
+        let refusal = self.inbox.choose(row, choice, self.whole);
         self.note = refusal.map(refusal_text);
 
         self.note.is_none()
@@ -714,33 +601,21 @@ impl RequestsPane {
             return out;
         };
         out.decided = self.decided(model);
-        let Some(entry) = self.picked() else {
+        let Some(row) = self.picked() else {
             out.card
                 .push(ViewLine::plain("No pending requests", Token::InkMuted));
             return out;
         };
-        match entry {
-            Entry::Request(row) => self.request_sections(row, &mut out),
-            Entry::Rule(rule) => {
-                out.card.extend(rule_card(rule));
-                out.reason = rule_reason(rule);
-                out.buttons = rule_offered(rule, self.inbox.pending());
-                out.prompt.extend(
-                    self.inbox
-                        .pending()
-                        .map(|choice| ViewLine::plain(rule_confirm_text(choice), Token::InkBright)),
-                );
-            }
-        }
+        self.request_sections(row, &mut out);
         out.prompt.extend(
             self.note
                 .map(|note| ViewLine::plain(format!("! {note}"), Token::StatusFailed)),
         );
-        let others = entries(model, &self.scope)
+        let others = listed(model, &self.scope)
             .cycle()
             .skip(self.cursor.saturating_add(1))
             .take(self.len().saturating_sub(1))
-            .filter_map(Entry::queued);
+            .filter_map(queued);
         out.queue.extend(others);
         if !out.queue.is_empty() {
             out.queue
@@ -755,14 +630,13 @@ impl RequestsPane {
         let RequestSections {
             card,
             prompt,
-            reason,
             script,
             queue,
             decided,
             ..
         } = self.sections();
 
-        [card, prompt, reason, script, queue, decided].concat()
+        [card, prompt, script, queue, decided].concat()
     }
 }
 
@@ -820,12 +694,11 @@ mod tests {
     use ob_gui_api::Modifiers;
     use pretty_assertions::assert_eq;
 
-    use ob_proto::gui::ScriptLine;
+    use ob_proto::gui::{RuleRow, ScriptLine};
 
     use super::*;
-    use crate::call::{proposal_call, request_approve_call, request_deny_call};
+    use crate::call::{request_approve_call, request_deny_call};
     use crate::fetch::FetchError;
-    use ob_action::Action;
 
     struct Served(String);
 
@@ -866,91 +739,27 @@ mod tests {
         }
     }
 
-    fn rule(blocked: Option<&str>) -> RuleRow {
-        RuleRow {
-            id: "0123456789abcdef".to_owned(),
-            ws: "ws9".to_owned(),
-            why: "allow docs reads".to_owned(),
-            created_at: 0,
-            diff: " read-paths:\n+  - /srv/more".to_owned(),
-            digest: "r1".to_owned(),
-            blocked: blocked.map(str::to_owned),
-        }
-    }
-
-    fn with_rule(rows: Vec<RequestRow>, blocked: Option<&str>) -> RequestsPane {
+    #[test]
+    fn a_config_change_is_listed_and_counted_nowhere_here() {
         let mut pane = RequestsPane::new(false);
         let body = serde_json::to_string(&Requests {
-            rows,
+            rows: Vec::new(),
             decided: Vec::new(),
-            rules: vec![rule(blocked)],
+            rules: vec![RuleRow {
+                id: "0123456789abcdef".to_owned(),
+                ws: "ws1".to_owned(),
+                why: "allow docs reads".to_owned(),
+                created_at: 0,
+                diff: " read-paths:\n+  - /srv/more".to_owned(),
+                digest: "r1".to_owned(),
+                blocked: None,
+            }],
         })
         .unwrap_or_default();
         pane.refresh(&Served(body));
-        pane.set_whole(true);
-        pane
-    }
 
-    #[rstest::rstest]
-    #[case::apply(&["a", "y"], Action::ProposalApply)]
-    #[case::reject(&["d", "y"], Action::ProposalReject)]
-    fn a_rule_change_after_the_requests_is_decided_with_its_digest(
-        #[case] keys: &[&str],
-        #[case] action: Action,
-    ) {
-        let mut pane = with_rule(vec![row("aaaa", "d1")], None);
-
-        press(&mut pane, &["j"]);
-        let shown = texts(&pane);
-        press(&mut pane, keys);
-
-        assert!(
-            shown.iter().any(|line| line == "  allow docs reads"),
-            "{shown:?}"
-        );
-        assert!(
-            shown.iter().any(|line| line == "+  - /srv/more"),
-            "{shown:?}"
-        );
-        assert_eq!(
-            pane.take_call(),
-            Some(proposal_call(action, "0123456789abcdef", "r1"))
-        );
-    }
-
-    #[test]
-    fn the_agents_reason_is_indented_outside_the_card_that_is_approved() {
-        let pane = with_rule(Vec::new(), None);
-
-        let sections = pane.sections();
-
-        let card: Vec<String> = sections.card.iter().map(ViewLine::text).collect();
-        let reason: Vec<String> = sections.reason.iter().map(ViewLine::text).collect();
-        assert!(!card.iter().any(|line| line.contains("allow docs reads")));
-        assert_eq!(
-            reason.last().map(String::as_str),
-            Some("  allow docs reads")
-        );
-    }
-
-    #[test]
-    fn a_change_that_cannot_be_written_is_only_rejected() {
-        let mut pane = with_rule(Vec::new(), Some("read-only"));
-
-        press(&mut pane, &["a", "y"]);
-
-        assert_eq!(pane.take_call(), None);
-        assert_eq!(pane.sections().buttons, vec![button("Reject", "d")]);
-    }
-
-    #[test]
-    fn a_rule_change_is_applied_only_when_it_is_whole_in_view() {
-        let mut pane = with_rule(Vec::new(), None);
-        pane.set_whole(false);
-
-        press(&mut pane, &["a", "y"]);
-
-        assert_eq!(pane.take_call(), None);
+        assert_eq!(texts(&pane), ["No pending requests"]);
+        assert_eq!(pane.waiting(&own("ws1")), 0);
     }
 
     fn own(ws: &str) -> RequestScope {

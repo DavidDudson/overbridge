@@ -1,6 +1,6 @@
 use ob_gui_api::control_ids::{ControlId, SPLIT_SHOW_BOTH, SPLIT_SHOW_LEFT, SPLIT_SHOW_RIGHT};
 use ob_gui_api::metrics::{running, size};
-use serde::{Deserialize, Deserializer, Serialize};
+use serde::{Deserialize, Serialize};
 
 use crate::sides::Side;
 
@@ -9,9 +9,6 @@ use crate::sides::Side;
 pub(crate) struct Layout {
     pub(crate) sidebar: f32,
     pub(crate) diff: Option<f32>,
-    pub(crate) panel: f32,
-    /// The side panel while it shows a whole file.
-    pub(crate) wide: f32,
     pub(crate) detail: Option<f32>,
 }
 
@@ -99,94 +96,6 @@ impl Split {
     }
 }
 
-/// What the right drawer shows.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub(crate) enum RightPanel {
-    Proposals,
-}
-
-/// A panel an older file names and the drawer no longer holds is none.
-fn known_panel<'de, D: Deserializer<'de>>(from: D) -> Result<Option<RightPanel>, D::Error> {
-    let named = Option::<String>::deserialize(from)?;
-
-    Ok((named.as_deref() == Some("proposals")).then_some(RightPanel::Proposals))
-}
-
-/// The right drawer. No `size` is the default width.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
-pub(crate) struct Right {
-    size: Option<f32>,
-    #[serde(deserialize_with = "known_panel")]
-    pub(crate) shows: Option<RightPanel>,
-}
-
-impl Right {
-    /// The drawer after its divider is dragged to `width` in an `area` it shares with the pane.
-    pub(crate) fn dragged(self, width: f32, area: f32) -> Self {
-        Self {
-            size: right_within(width, area).or(self.size),
-            ..self
-        }
-    }
-
-    pub(crate) const fn showing(self, shows: Option<RightPanel>) -> Self {
-        Self { shows, ..self }
-    }
-
-    pub(crate) const fn reset(self) -> Self {
-        Self { size: None, ..self }
-    }
-
-    /// A whole file is never drawn narrower than its own default.
-    pub(crate) fn width(self, default: f32, area: f32, whole: bool) -> f32 {
-        self.size
-            .and_then(|size| right_within(size, area))
-            .map_or(
-                default,
-                |width| {
-                    if whole { width.max(default) } else { width }
-                },
-            )
-    }
-}
-
-fn right_within(width: f32, area: f32) -> Option<f32> {
-    let least = f32::from(size::RIGHT_DRAWER_MIN);
-    let most = area - f32::from(size::SPLIT_AGENT_MIN);
-
-    (most >= least).then(|| width.clamp(least, most))
-}
-
-/// Where an open drawer goes.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub(crate) enum Fit {
-    /// Beside the pane, at this size.
-    Beside(f32),
-    /// No room beside it: the drawer takes the pane's place while it has the keyboard.
-    Over,
-    Hidden,
-}
-
-/// `most` is what the drawer can take with the pane still at its minimum.
-pub(crate) fn fit(want: f32, least: f32, most: f32, focused: bool) -> Fit {
-    match (most >= least, focused) {
-        (true, _) => Fit::Beside(want.clamp(least, most)),
-        (false, true) => Fit::Over,
-        (false, false) => Fit::Hidden,
-    }
-}
-
-impl Fit {
-    pub(crate) const fn beside(self) -> f32 {
-        match self {
-            Self::Beside(size) => size,
-            Self::Over | Self::Hidden => 0.0,
-        }
-    }
-}
-
 fn within(diff: f32, main: f32) -> Option<f32> {
     let least = f32::from(size::SPLIT_DIFF_MIN);
     let most = main - f32::from(size::SPLIT_AGENT_MIN);
@@ -245,8 +154,6 @@ pub(crate) fn layout(width: f32, list_width: u16, column: Column) -> Layout {
     Layout {
         sidebar,
         diff: Split::default().diff_width(width - sidebar),
-        panel: f32::from(size::DIFF_PANEL).min((width - sidebar) / 2.0),
-        wide: f32::from(size::DIFF_PANEL * 2).min((width - sidebar) * 2.0 / 3.0),
         detail: (!narrow).then(|| f32::from(size::DETAIL_PANEL).min((width - sidebar) / 3.0)),
     }
 }
@@ -275,24 +182,16 @@ mod tests {
     #[test]
     fn the_columns_follow_the_window() {
         let cases = [
-            (
-                (1280.0, 360),
-                (360.0, Some(432.0), 432.0, 613.3333, Some(300.0)),
-            ),
-            (
-                (1101.0, 360),
-                (360.0, Some(370.5), 370.5, 494.0, Some(247.0)),
-            ),
-            ((1100.0, 360), (272.0, Some(414.0), 414.0, 552.0, None)),
-            ((800.0, 360), (272.0, None, 264.0, 352.0, None)),
-            ((900.0, 240), (240.0, None, 330.0, 440.0, None)),
+            ((1280.0, 360), (360.0, Some(432.0), Some(300.0))),
+            ((1101.0, 360), (360.0, Some(370.5), Some(247.0))),
+            ((1100.0, 360), (272.0, Some(414.0), None)),
+            ((800.0, 360), (272.0, None, None)),
+            ((900.0, 240), (240.0, None, None)),
         ];
-        for ((width, list), (sidebar, diff, panel, wide, detail)) in cases {
+        for ((width, list), (sidebar, diff, detail)) in cases {
             let expected = Layout {
                 sidebar,
                 diff,
-                panel,
-                wide,
                 detail,
             };
             assert_eq!(layout(width, list, Column::List), expected, "{width}");
@@ -384,39 +283,6 @@ mod tests {
         let widths = [1200.0, 800.0, 600.0].map(|main| split.diff_width(main));
 
         assert_eq!(widths, [Some(600.0), Some(400.0), None]);
-    }
-
-    #[test]
-    fn a_dragged_drawer_keeps_its_minimum_and_the_panes() {
-        let cases = [
-            (500.0, 1000.0, false, 500.0),
-            (100.0, 1000.0, false, 320.0),
-            (900.0, 1000.0, false, 640.0),
-            (500.0, 679.0, false, 432.0),
-            (400.0, 1000.0, true, 432.0),
-        ];
-        for (dragged, area, whole, want) in cases {
-            let width = Right::default()
-                .dragged(dragged, area)
-                .width(432.0, area, whole);
-            assert_eq!((dragged, area, width), (dragged, area, want));
-        }
-        let reset = Right::default().dragged(500.0, 1000.0).reset();
-        assert!((reset.width(432.0, 1000.0, false) - 432.0).abs() < f32::EPSILON);
-    }
-
-    #[test]
-    fn a_drawer_that_cannot_fit_takes_the_pane_only_with_the_keyboard() {
-        let cases = [
-            (300.0, 600.0, false, Fit::Beside(300.0)),
-            (700.0, 600.0, false, Fit::Beside(600.0)),
-            (100.0, 600.0, false, Fit::Beside(240.0)),
-            (300.0, 239.0, true, Fit::Over),
-            (300.0, 239.0, false, Fit::Hidden),
-        ];
-        for (want, most, focused, fitted) in cases {
-            assert_eq!((most, fit(want, 240.0, most, focused)), (most, fitted));
-        }
     }
 
     #[test]

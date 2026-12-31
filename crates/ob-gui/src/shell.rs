@@ -15,9 +15,8 @@ use gpui::prelude::FluentBuilder as _;
 use gpui::{
     AnyElement, AnyWindowHandle, App, AppContext as _, AsyncApp, AsyncWindowContext, ClickEvent,
     ClipboardItem, Context, Deferred, Div, DragMoveEvent, Empty, Entity, FocusHandle, FontFeatures,
-    IntoElement, KeyDownEvent, ListAlignment, ListOffset, ListState as VirtualList, Render,
-    ScrollHandle, ScrollStrategy, SharedString, Stateful, Subscription, Task,
-    UniformListScrollHandle, WeakEntity, Window, deferred, div, list, px, relative, rgb,
+    IntoElement, KeyDownEvent, Render, ScrollHandle, ScrollStrategy, SharedString, Stateful,
+    Subscription, Task, UniformListScrollHandle, WeakEntity, Window, deferred, div, px, rgb,
     uniform_list,
 };
 use gpui::{
@@ -31,9 +30,9 @@ use jiff::tz::TimeZone;
 use ob_action::{Action, Scope};
 use ob_gui_api::control_ids::{
     ControlId, DIFF_CLOSE, DIFF_SCOPE_BRANCH, DIFF_SCOPE_TURN, DIFF_SCOPE_UNCOMMITTED,
-    DRAWER_RESET, EMPTY_ASK_ORCHESTRATOR, EMPTY_OPEN_WORK, EMPTY_START_SUGGESTED, EMPTY_SUGGESTION,
-    ORCHESTRATOR_SWITCH, PROPOSAL_NOTE_LINE, SIDEBAR_TOGGLE, SPLIT_RESET, STATUS_CHANGELOG,
-    TITLE_MILESTONES, TITLE_NEEDED, TURNS_ROW, WORKSPACE_REMOVE, WORKSPACE_REMOVE_OTHER,
+    EMPTY_ASK_ORCHESTRATOR, EMPTY_OPEN_WORK, EMPTY_START_SUGGESTED, EMPTY_SUGGESTION,
+    ORCHESTRATOR_SWITCH, SIDEBAR_TOGGLE, SPLIT_RESET, STATUS_CHANGELOG, TITLE_MILESTONES,
+    TITLE_NEEDED, TURNS_ROW, WORKSPACE_REMOVE, WORKSPACE_REMOVE_OTHER,
 };
 use ob_gui_api::metrics::{motion, size, space, text};
 use ob_gui_api::{
@@ -62,9 +61,9 @@ use crate::card_menu::pull_request;
 use crate::chords::{
     CHORDS, TabMove, is_close_tab, is_full_diff, is_help, is_leave, is_next_needed,
     is_next_waiting, is_open_editor, is_resume, is_save, is_settings, is_toggle_agent,
-    is_toggle_artifacts, is_toggle_composer, is_toggle_diff, is_toggle_perf, is_toggle_proposals,
-    is_toggle_review, is_toggle_shell, is_toggle_top, is_toggle_turns, is_zoom_side, plain_alt,
-    requests_refused, tab_move, under_agent,
+    is_toggle_artifacts, is_toggle_composer, is_toggle_diff, is_toggle_perf, is_toggle_review,
+    is_toggle_shell, is_toggle_top, is_toggle_turns, is_zoom_side, plain_alt, requests_refused,
+    tab_move, under_agent,
 };
 use crate::click_log;
 use crate::composer_host::{ComposerHost, Send};
@@ -86,7 +85,7 @@ use crate::full_diff::{self, read_label};
 use crate::indicators;
 use crate::key_groups::Place;
 use crate::layout::{Column, Layout, diff_files, layout, running_panel};
-use crate::layout::{Fit, Right, RightPanel, Shows, Split, fit};
+use crate::layout::{Shows, Split};
 use crate::layout_file::{self, DiffLayout, Saved};
 use crate::lines_view;
 use crate::lucide::Lucide;
@@ -109,7 +108,7 @@ use crate::panel::Panel;
 use crate::perf_view;
 use crate::pr_header;
 use crate::pr_log;
-use crate::proposals_host::{self, ProposalsHost};
+use crate::proposals_host::ProposalsHost;
 use crate::rail;
 use crate::removal;
 use crate::removal_view;
@@ -212,6 +211,8 @@ mod popout_host;
 mod popover_host;
 #[path = "probe_host.rs"]
 mod probe_host;
+#[path = "proposals_side.rs"]
+mod proposals_side;
 #[path = "repos_host.rs"]
 mod repos_host;
 #[path = "requests_side.rs"]
@@ -343,59 +344,14 @@ pub(crate) struct Launch {
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Overlay {
     None,
-    Proposals,
     Review,
     Composer,
     Tab(Tab),
 }
 
 impl Overlay {
-    const fn is_panel(self) -> bool {
-        matches!(self, Self::Proposals)
-    }
-
     const fn covers(self) -> bool {
-        !matches!(self, Self::None) && !self.is_panel()
-    }
-}
-
-struct PanelScroll {
-    anchor: Option<(&'static str, usize, usize)>,
-    /// The proposal's text, drawn only where it is on screen since it can be a whole file.
-    proposal: VirtualList,
-    foot: ScrollHandle,
-    said: Vec<ViewLine>,
-    text: Rc<[ViewLine]>,
-}
-
-/// Drawn past each edge of the list, so a scroll shows no gap.
-const LIST_OVERDRAW: f32 = 200.0;
-
-impl Default for PanelScroll {
-    fn default() -> Self {
-        Self {
-            anchor: None,
-            foot: ScrollHandle::new(),
-            said: Vec::new(),
-            proposal: VirtualList::new(0, ListAlignment::Top, px(LIST_OVERDRAW)),
-            text: Rc::from([]),
-        }
-    }
-}
-
-impl PanelScroll {
-    /// Take in the text to draw. A changed text is measured again and scrolled to afresh.
-    fn show(&mut self, rows: Vec<ViewLine>) {
-        let same = rows.len() == self.text.len()
-            && rows
-                .iter()
-                .zip(self.text.iter())
-                .all(|(new, old)| new.spans == old.spans);
-        if !same {
-            self.proposal.reset(rows.len());
-            self.anchor = None;
-        }
-        self.text = rows.into();
+        !matches!(self, Self::None)
     }
 }
 
@@ -425,31 +381,6 @@ struct Removals {
 
 /// What a drag of the main split's divider carries.
 struct SplitDrag;
-
-/// What a drag of the right drawer's divider carries.
-struct RightDrag;
-/// Which edge a divider sits on, and how far in from it.
-#[derive(Debug, Clone, Copy)]
-enum Divider {
-    Right(f32),
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Drag {
-    Idle,
-    /// The divider moved and is not yet saved.
-    Held,
-}
-
-/// The drawers, one layout for every workspace, and where it is kept.
-struct Drawers {
-    right: Right,
-    /// The right drawer was reopened at start and has not been given the keyboard.
-    idle: bool,
-    /// Whether the open right drawer was too narrow to draw last frame.
-    unseen: bool,
-    drag: Drag,
-}
 
 pub(crate) struct Shell {
     started: Instant,
@@ -517,7 +448,7 @@ pub(crate) struct Shell {
     requests: RequestsHost,
     asks: requests_side::RequestsSide,
     proposals: ProposalsHost,
-    panel: PanelScroll,
+    changes: proposals_side::ProposalsSide,
     overlay: Overlay,
     header: HeaderHost,
     artifacts: artifacts_host::ArtifactsHost,
@@ -547,7 +478,6 @@ pub(crate) struct Shell {
     contents: content_host::ContentReads,
     inbox: inbox_host::InboxHost,
     feedback: feedback_host::FeedbackHost,
-    drawers: Drawers,
     more: MoreHost,
     over: DiffOver,
     /// The key handler opens it.
@@ -578,20 +508,12 @@ fn first_list_state(sock: Option<&Path>) -> ListState {
 }
 
 /// A stub window shows the same layout on every machine, and a test never reads the real one.
-fn kept_layout(stub: bool, root: &Path) -> (Drawers, Saved) {
-    let saved = if stub || cfg!(test) {
+fn kept_layout(stub: bool, root: &Path) -> Saved {
+    if stub || cfg!(test) {
         Saved::default()
     } else {
         layout_file::load(root)
-    };
-    let drawers = Drawers {
-        right: saved.right,
-        idle: false,
-        drag: Drag::Idle,
-        unseen: false,
-    };
-
-    (drawers, saved)
+    }
 }
 
 fn listening_link(settings: &Settings, cx: &Context<'_, Shell>) -> Option<(Link, Task<()>)> {
@@ -629,7 +551,7 @@ impl Shell {
         cx: &mut Context<'_, Self>,
     ) -> Self {
         let root = root_from(|name| std::env::var(name).ok());
-        let (drawers, saved) = kept_layout(launch.stub.is_some(), &root);
+        let saved = kept_layout(launch.stub.is_some(), &root);
         let keep = launch.stub.is_none() && !cfg!(test);
         let (entries, changelog) = changelog_host::load(&root, keep);
         let focus_channel = focus_host::FocusChannel::new(launch.stub.is_some(), &root);
@@ -655,6 +577,7 @@ impl Shell {
             list: listening_link(&launch.settings, cx),
             started: launch.started,
             requests: requests_host(&root, daemon.clone(), launch.stub.as_ref()),
+            proposals: proposals_host(&root, daemon.clone(), launch.stub.as_ref()),
             stub: launch.stub,
             asks: requests_side::RequestsSide::default(),
             cover: Cover::None,
@@ -666,8 +589,7 @@ impl Shell {
             perf_widgets: perf_view::Widgets::new(Self::perf_filter_field(window, cx)),
             shortcuts_by_key: false,
             _theme_task: theme_task(launch.theme_changes, cx),
-            proposals: ProposalsHost::new(root.clone(), daemon.clone(), under_agent()),
-            panel: PanelScroll::default(),
+            changes: proposals_side::ProposalsSide::default(),
             reviews: ReviewsHost::new(root.clone(), daemon.clone(), keep.then(|| root.clone())),
             overlay: Overlay::None,
             header: HeaderHost::default(),
@@ -686,7 +608,6 @@ impl Shell {
             diffs: capped_diffs(&root, &launch.theme, daemon.clone(), section.pane_cap),
             actions: Actions::new(root.clone(), daemon.clone()),
             diff_column: DiffColumn::new(saved),
-            drawers,
             root,
             daemon,
             tabs: Tabs::opened(entries, saved.armada),
@@ -1199,13 +1120,6 @@ impl Shell {
         self.diff_error = None;
         self.switch_error = None;
         let before = self.placement(&workspace);
-        if self.overlay.is_panel() {
-            self.overlay = Overlay::None;
-            if before == Placement::Column {
-                self.diff_column.focus(&workspace);
-                return;
-            }
-        }
         self.diff_column
             .toggle(&workspace, self.diff_column.width());
         let after = self.placement(&workspace);
@@ -1355,7 +1269,7 @@ impl Shell {
                 return;
             }
             Overlay::Review | Overlay::Tab(_) => return,
-            Overlay::None | Overlay::Composer | Overlay::Proposals => {}
+            Overlay::None | Overlay::Composer => {}
         }
         let Some(workspace) = self.controller.workspaces().focused().map(str::to_owned) else {
             return;
@@ -1655,7 +1569,7 @@ impl Shell {
     const fn open_tab(&self) -> Option<Tab> {
         match self.overlay {
             Overlay::Tab(tab) => Some(tab),
-            Overlay::None | Overlay::Proposals | Overlay::Review | Overlay::Composer => None,
+            Overlay::None | Overlay::Review | Overlay::Composer => None,
         }
     }
 
@@ -1721,7 +1635,6 @@ impl Shell {
         if self.top.as_ref().is_some_and(|top| top.host.ws() == ws) {
             return;
         }
-        self.select_in_panels();
         let link = start_link(Some(&ws), &self.settings);
         let mut host = TopHost::new(&ws, link.as_ref().map(|link| link.commands.clone()));
         host.set_down(self.link.down());
@@ -1785,14 +1698,28 @@ impl Shell {
             && split_view::turns_drawn(self)
     }
 
-    /// The turns, the findings table or the requests have the keys.
+    /// The turns, the findings table, the requests or the proposals have the keys.
     fn side_list_focused(&self) -> bool {
-        self.turns_focused() || findings_glue::focused(self) || requests_side::focused(self)
+        self.turns_focused()
+            || findings_glue::focused(self)
+            || requests_side::focused(self)
+            || proposals_side::focused(self)
+    }
+
+    /// The requests or the proposals stand in the orchestrator's terminal's place.
+    fn root_covered(&self) -> bool {
+        requests_side::on_root(self) || proposals_side::on_root(self)
+    }
+
+    const fn uncover_root(&mut self) {
+        requests_side::leave_root(self);
+        proposals_side::leave_root(self);
     }
 
     fn focus_turns(&mut self, focused: bool) {
         findings_glue::release(self);
         requests_side::release(self);
+        proposals_side::release(self);
         if focused {
             self.diff_column.blur();
         }
@@ -1973,7 +1900,7 @@ impl Shell {
         cx: &Context<'_, Self>,
     ) {
         self.drop_step(ws);
-        if self.overlay.is_panel() || self.diff_on_screen().as_deref() != Some(ws) {
+        if self.diff_on_screen().as_deref() != Some(ws) {
             return;
         }
         self.diffs.ensure(ws);
@@ -2050,9 +1977,6 @@ impl Shell {
     /// Puts the diff of `ws` on screen with the keyboard; false when its tab is not the focused one.
     fn raise_diff(&mut self, ws: &str, cx: &Context<'_, Self>) -> bool {
         self.drop_step(ws);
-        if self.overlay.is_panel() {
-            self.overlay = Overlay::None;
-        }
         if self.diff_on_screen().is_none() {
             let beside = split_view::split_sides(self);
             match self.controller.workspaces().focused().map(str::to_owned) {
@@ -2131,7 +2055,7 @@ impl Shell {
 
     fn toggle_tab(&mut self, tab: Tab, window: &mut Window, cx: &mut Context<'_, Self>) {
         let target = Overlay::Tab(tab);
-        if self.overlay == target && !self.panel_idle() {
+        if self.overlay == target {
             self.overlay = Overlay::None;
             self.focus_tab(window, cx);
             return;
@@ -2142,7 +2066,7 @@ impl Shell {
         window.focus(&self.focus, cx);
         if tab == Tab::Orchestrator {
             self.thread.show_terminal(false);
-            requests_side::leave_root(self);
+            self.uncover_root();
             self.controller.release();
             self.terminals.ensure_orchestrator(self.daemon.as_ref(), cx);
             self.focus_overlay(window, cx);
@@ -2157,7 +2081,7 @@ impl Shell {
     fn focus_overlay(&self, window: &mut Window, cx: &mut Context<'_, Self>) {
         if self.overlay == Overlay::Tab(Tab::Orchestrator)
             && !self.thread_shown()
-            && !requests_side::on_root(self)
+            && !self.root_covered()
             && let Some(handle) = self
                 .terminals
                 .focus_handle(&Terminals::orchestrator_id(), cx)
@@ -2175,7 +2099,7 @@ impl Shell {
     fn root_prompted(&self) -> bool {
         self.overlay == Overlay::Tab(Tab::Orchestrator)
             && self.thread_shown()
-            && !requests_side::on_root(self)
+            && !self.root_covered()
     }
 
     fn root_composer(&mut self) -> &mut ComposerHost {
@@ -2226,7 +2150,7 @@ impl Shell {
 
     fn switch_thread(&mut self, terminal: bool, window: &mut Window, cx: &mut Context<'_, Self>) {
         self.thread.show_terminal(terminal);
-        requests_side::leave_root(self);
+        self.uncover_root();
         self.focus_overlay(window, cx);
         cx.notify();
     }
@@ -2653,8 +2577,7 @@ impl Shell {
     }
 
     fn comment_workspace(&self) -> Option<String> {
-        let uncovered = (self.panel_idle()
-            || self.overlay == Overlay::None && self.open_tab().is_none())
+        let uncovered = self.overlay == Overlay::None
             && self.cover == Cover::None
             && !self.top_focused
             && !self.side_list_focused();
@@ -2709,7 +2632,10 @@ impl Shell {
         let open: Vec<_> = [
             (popup, Field::Popup),
             (self.reviews.pane.noting(), Field::Note),
-            (self.proposals.writing(), Field::Change),
+            (
+                self.proposals.writing() && proposals_side::focused(self),
+                Field::Change,
+            ),
             (
                 self.requests.writing() && requests_side::focused(self),
                 Field::Denial,
@@ -2736,8 +2662,8 @@ impl Shell {
             Overlay::Composer => Place::Composer,
             Overlay::Review if self.reviews.pane.reading() => Place::Chunks,
             Overlay::Review => Place::LocalReview,
-            Overlay::Proposals => Place::Proposals,
             _ if requests_side::focused(self) => Place::Requests,
+            _ if proposals_side::focused(self) => Place::Proposals,
             Overlay::Tab(tab) => tab_place(tab),
             Overlay::None => self.bare_place(),
         }
@@ -2901,117 +2827,13 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        let unseen = self.drawers.unseen && self.overlay == overlay;
         self.focus_turns(false);
-        if unseen {
-            self.take_panel_keyboard();
-            window.focus(&self.focus, cx);
-            return;
-        }
         match overlay {
             Overlay::Composer => self.toggle_composer(window, cx),
             Overlay::Review => reviews_host::toggle_review(self, window, cx),
-            Overlay::Proposals => self.toggle_proposals(window, cx),
             Overlay::Tab(tab) => self.toggle_tab(tab, window, cx),
             Overlay::None => {}
         }
-    }
-
-    fn toggle_proposals(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
-        self.overlay = if self.overlay == Overlay::Proposals && !self.panel_idle() {
-            Overlay::None
-        } else {
-            Overlay::Proposals
-        };
-        if self.overlay == Overlay::Proposals {
-            window.focus(&self.focus, cx);
-            self.take_panel_keyboard();
-            Self::run_proposals_job(self.proposals.reader(), window, cx);
-        } else {
-            self.focus_tab(window, cx);
-        }
-    }
-
-    fn take_panel_keyboard(&mut self) {
-        self.drawers.idle = false;
-        self.focus_top(false);
-        self.focus_turns(false);
-        self.diff_column.blur();
-        self.panel.anchor = None;
-        self.select_in_panels();
-    }
-
-    fn select_in_panels(&mut self) {
-        if let Some(ws) = self.controller.workspaces().focused() {
-            self.proposals.select_workspace(ws);
-        }
-    }
-
-    fn run_proposals_job(job: proposals_host::Job, window: &Window, cx: &Context<'_, Self>) {
-        cx.spawn_in(window, async move |this, cx| {
-            let done = cx
-                .background_executor()
-                .spawn(async move { job.run() })
-                .await;
-            this.update_in(cx, |shell, window, cx| {
-                shell.finish_proposals(done, window, cx);
-            })
-            .unwrap_or_default();
-        })
-        .detach();
-    }
-
-    fn workspaces_without_editor(&self) -> HashSet<String> {
-        self.controller
-            .workspaces()
-            .cards()
-            .iter()
-            .filter(|card| self.editors.get(&card.ws).is_none_or(Vec::is_empty))
-            .map(|card| card.ws.clone())
-            .collect()
-    }
-
-    fn finish_proposals(
-        &mut self,
-        done: proposals_host::Done,
-        window: &mut Window,
-        cx: &mut Context<'_, Self>,
-    ) {
-        if let Some(edit) = self.proposals.finish(done) {
-            self.edit_path(&edit.ws, (&edit.path, Some(edit.line)), window, cx);
-        }
-        cx.notify();
-    }
-
-    fn press_proposal(&mut self, name: &str, window: &mut Window, cx: &mut Context<'_, Self>) {
-        let key = Key {
-            name: name.to_owned(),
-            modifiers: Modifiers::NONE,
-        };
-        self.proposals_key(&key, None, window, cx);
-        cx.notify();
-    }
-
-    /// True when the pane used it.
-    fn proposals_key(
-        &mut self,
-        key: &Key,
-        text: Option<&str>,
-        window: &mut Window,
-        cx: &mut Context<'_, Self>,
-    ) -> bool {
-        self.proposals
-            .set_editable(self.workspaces_without_editor());
-        let (outcome, job) = self.proposals.key(key, text);
-        if let Some(job) = job {
-            Self::run_proposals_job(job, window, cx);
-        }
-        if outcome == KeyOutcome::Ignored && key.name == "q" {
-            self.toggle_proposals(window, cx);
-            return true;
-        }
-
-        outcome == KeyOutcome::Consumed
     }
 
     /// Nothing while the chat is off.
@@ -3461,7 +3283,10 @@ impl Shell {
             Event::Read(ViewKey::Review, body) => self.reviews.pane.apply(body),
             Event::Read(ViewKey::Proposals, body) => self.proposals.apply(body),
             Event::Read(ViewKey::Milestones, body) => self.milestones.apply(body.ok()),
-            Event::Read(ViewKey::Requests, body) => self.requests.apply(body),
+            Event::Read(ViewKey::Requests, body) => {
+                let rules = self.proposals.apply_rules(body.clone());
+                self.requests.apply(body) || rules
+            }
             Event::Read(ViewKey::Thread, body) => self.thread_read(body),
             Event::Read(ViewKey::Components, body) => {
                 let found = body
@@ -4247,6 +4072,10 @@ impl Shell {
                 self.over.full = None;
                 requests_side::show(self, window, cx);
             }
+            Choice::Proposals => {
+                self.over.full = None;
+                proposals_side::show(self, window, cx);
+            }
             Choice::PauseArmada { name, pause } => self.pause_armada(&name, pause, cx),
             Choice::More(what) => {
                 if let Some(ws) = self.controller.workspaces().focused().map(str::to_owned) {
@@ -4352,6 +4181,7 @@ impl Shell {
     fn apply_theme(&mut self, theme: Theme, cx: &mut Context<'_, Self>) {
         self.diffs.set_theme(theme.clone());
         self.reviews.diff.set_theme(theme.clone());
+        proposals_side::set_theme(self, &theme);
         kit::apply(&theme, cx);
         self.terminals.set_theme(theme.clone());
         self.theme = theme;
@@ -4457,9 +4287,7 @@ impl Shell {
             Overlay::Tab(Tab::Settings) => return Some(settings_host::area(self, window, cx)),
             Overlay::Tab(Tab::Repos) => return Some(repos_host::area(self, cx)),
             Overlay::Tab(tab) => self.tabs.lines(tab),
-            Overlay::None | Overlay::Composer | Overlay::Proposals => {
-                return None;
-            }
+            Overlay::None | Overlay::Composer => return None,
         };
         if self.overlay == Overlay::Tab(Tab::Prs) {
             return Some(reviews_host::reviews_area(self, window, cx));
@@ -4475,16 +4303,20 @@ impl Shell {
 
     fn orchestrator_area(&mut self, window: &Window, cx: &Context<'_, Self>) -> AnyElement {
         let id = Terminals::orchestrator_id();
-        let asked = requests_side::on_root(self);
-        let keyboard = requests_side::focused(self)
+        let covered = self.root_covered();
+        let keyboard = covered
             || self
                 .terminals
                 .focus_handle(&id, cx)
                 .is_some_and(|handle| handle.contains_focused(window, cx));
         let shown = self.thread_shown();
-        let content = if asked {
+        let content = if covered {
             self.terminals.hide_all();
-            requests_side::area(self, cx)
+            if proposals_side::on_root(self) {
+                proposals_side::area(self, cx)
+            } else {
+                requests_side::area(self, cx)
+            }
         } else if shown {
             self.terminals.hide_all();
             let thread = self.thread.render(&self.theme, &cx.weak_entity());
@@ -4910,52 +4742,10 @@ impl Shell {
         &mut self,
         window: &Window,
         sizes: Layout,
-        keyboard: bool,
         cx: &Context<'_, Self>,
     ) -> Option<AnyElement> {
-        if let Some(rows) = self.overlay_area(window, sizes.detail, cx) {
-            return Some(rows);
-        }
-        let main = self.main_area(cx);
-        let area = f32::from(window.viewport_size().width) - sizes.sidebar;
-        let fitted = self.right_fit(sizes, f32::from(window.viewport_size().width));
-        if fitted == Fit::Hidden {
-            return main;
-        }
-        let over = fitted == Fit::Over;
-        let width = if over { area } else { fitted.beside() };
-        let Some(panel) = self.side_panel(width, keyboard, cx) else {
-            return main;
-        };
-
-        if over {
-            return Some(div().size_full().flex().child(panel).into_any_element());
-        }
-        let handle = self.right_handle(width, cx);
-        let whole = self.overlay == Overlay::Proposals && self.proposals.whole();
-        let least = if whole { sizes.wide } else { 0.0 };
-        Some(
-            div()
-                .id("right-drawer")
-                .size_full()
-                .flex()
-                .relative()
-                .on_drag_move(
-                    cx.listener(move |shell, moved: &DragMoveEvent<RightDrag>, _, cx| {
-                        let right = f32::from(moved.bounds.right());
-                        let pointer = f32::from(moved.event.position.x);
-                        let area = f32::from(moved.bounds.size.width);
-                        let width = (right - pointer).max(least);
-                        shell.drawers.right = shell.drawers.right.dragged(width, area);
-                        shell.drawers.drag = Drag::Held;
-                        cx.notify();
-                    }),
-                )
-                .child(div().flex_1().min_w_0().children(main))
-                .child(panel)
-                .child(handle)
-                .into_any_element(),
-        )
+        self.overlay_area(window, sizes.detail, cx)
+            .or_else(|| self.main_area(cx))
     }
 
     fn press_request(&mut self, name: &str, cx: &mut Context<'_, Self>) {
@@ -4965,123 +4755,6 @@ impl Shell {
         };
         self.requests_key(&key, None, cx);
         cx.notify();
-    }
-
-    /// The proposal's head and question stay put around its scrolled text.
-    fn proposal_panel(&mut self, cx: &Context<'_, Self>) -> AnyElement {
-        self.panel.show(self.proposals.body());
-        let at = (
-            "Proposals",
-            self.proposals.anchor(),
-            self.proposals.cursor(),
-        );
-        if self.panel.anchor != Some(at) {
-            self.panel.anchor = Some(at);
-            self.panel.proposal.scroll_to(ListOffset {
-                item_ix: at.1,
-                offset_in_item: px(0.0),
-            });
-        }
-        let rows = Rc::clone(&self.panel.text);
-        let theme = self.theme.clone();
-        let buttons = self.proposals.buttons();
-        let notable = buttons.iter().any(|button| button.key == "n");
-        let shell = cx.entity().downgrade();
-        let text = list(self.panel.proposal.clone(), move |index, _, _| {
-            let row = rows
-                .get(index)
-                .map_or_else(div, |row| lines_view::wrapped_row(row, &theme).w_full());
-            if !notable {
-                return row.into_any_element();
-            }
-            let shell = shell.clone();
-            div()
-                .id(("proposal-line", index))
-                .debug_selector(move || format!("proposal-line-{index}"))
-                .w_full()
-                .child(row)
-                .clickable(&theme)
-                .on_press(PROPOSAL_NOTE_LINE, move |_, _, cx| {
-                    note_line(&shell, index, cx);
-                })
-                .into_any_element()
-        });
-
-        let said = self.proposals.foot();
-        if self.panel.said != said {
-            self.panel.foot.scroll_to_bottom();
-            self.panel.said.clone_from(&said);
-        }
-
-        let on_press = proposal_presses(cx.entity().downgrade());
-        let bar = (!buttons.is_empty()).then(|| {
-            requests_view::button_bar("proposal-button", &buttons, &self.theme, &on_press)
-                .p(px(f32::from(size::DRAWER_PAD)))
-        });
-        let head = self.proposals.head();
-        let shown: String = head.iter().take(2).map(ViewLine::text).collect();
-
-        div()
-            .size_full()
-            .flex()
-            .flex_col()
-            .child(
-                div()
-                    .id(SharedString::from(shown))
-                    .max_h(relative(0.3))
-                    .overflow_y_scroll()
-                    .child(lines_view::wrapped_block(&head, &self.theme)),
-            )
-            .child(
-                div()
-                    .flex_1()
-                    .min_h_0()
-                    .px(px(f32::from(size::DRAWER_PAD)))
-                    .child(text.size_full()),
-            )
-            .child(
-                div()
-                    .id("proposal-foot")
-                    .max_h(relative(0.5))
-                    .overflow_y_scroll()
-                    .track_scroll(&self.panel.foot)
-                    .child(lines_view::wrapped_block(&said, &self.theme)),
-            )
-            .children(bar)
-            .into_any_element()
-    }
-
-    fn side_panel(
-        &mut self,
-        width: f32,
-        keyboard: bool,
-        cx: &Context<'_, Self>,
-    ) -> Option<AnyElement> {
-        let (title, content) = match self.overlay {
-            Overlay::Proposals => ("Proposals", self.proposal_panel(cx)),
-            Overlay::None | Overlay::Review | Overlay::Composer | Overlay::Tab(_) => return None,
-        };
-
-        Some(
-            div()
-                .w(px(width))
-                .flex_none()
-                .min_h_0()
-                .border_l_1()
-                .border_color(rgb(self.theme.color(Token::Line).hex()))
-                .capture_any_mouse_down(cx.listener(|shell, _, window, cx| {
-                    shell.drawers.idle = false;
-                    shell.focus_top(false);
-                    shell.focus_turns(false);
-                    window.focus(&shell.focus, cx);
-                    cx.notify();
-                }))
-                .child(
-                    PaneFrame::new(&self.theme, title.to_owned(), content)
-                        .keyboard(keyboard && !self.drawers.idle),
-                )
-                .into_any_element(),
-        )
     }
 
     fn main_area(&mut self, cx: &Context<'_, Self>) -> Option<AnyElement> {
@@ -5101,8 +4774,7 @@ impl Shell {
             return Some(picked);
         }
         let placement = self.placement(&workspace);
-        let Some(sides) = split_view::split_sides(self).filter(|_| placement != Placement::Full)
-        else {
+        let Some(_) = split_view::split_sides(self).filter(|_| placement != Placement::Full) else {
             let content = if split_view::turns_drawn(self) {
                 self.turns_content(&workspace, cx)
             } else {
@@ -5110,11 +4782,6 @@ impl Shell {
             };
             return Some(self.framed_pane(&workspace, None, content, cx));
         };
-        if self.overlay.is_panel() {
-            // The side panel takes the diff's place.
-            let side = sides.beside_panel();
-            return Some(split_view::side_pane(self, &workspace, side, cx));
-        }
         if self.right_only(&workspace) {
             let rail = self.side_rail(Side::Left, cx);
             let pane = split_view::side_pane(self, &workspace, Side::Right, cx);
@@ -5268,7 +4935,7 @@ impl Shell {
             .into_any_element()
     }
     fn split_handle(&self, cx: &Context<'_, Self>) -> impl IntoElement + use<> {
-        self.divider("split-handle", Divider::Right(self.diff_column.px))
+        self.divider(self.diff_column.px)
             .on_drag(SplitDrag, |_, _, _, cx| cx.new(|_| Empty))
             .on_click(cx.listener(|shell, click: &ClickEvent, window, cx| {
                 if click.click_count() == 2 {
@@ -5280,47 +4947,28 @@ impl Shell {
             }))
     }
 
-    fn right_handle(&self, width: f32, cx: &Context<'_, Self>) -> impl IntoElement + use<> {
-        self.divider("right-handle", Divider::Right(width))
-            .on_drag(RightDrag, |_, _, _, cx| cx.new(|_| Empty))
-            .on_click(cx.listener(|shell, click: &ClickEvent, window, cx| {
-                if click.click_count() == 2 {
-                    click_log::record(DRAWER_RESET, window, cx);
-                    shell.drawers.right = shell.drawers.right.reset();
-                    shell.save_layout(cx);
-                    cx.notify();
-                }
-            }))
-    }
-
-    /// Lies over the drawer's inner border, so it takes no room. A line shows while it is dragged.
-    fn divider(&self, id: &'static str, side: Divider) -> Stateful<Div> {
+    /// Lies over the column's inner border, so it takes no room. A line shows while it is dragged.
+    fn divider(&self, width: f32) -> Stateful<Div> {
         let half = f32::from(size::SPLIT_HANDLE) / 2.0;
         let thick = px(f32::from(size::SPLIT_HANDLE));
-        let dragging = if id == "split-handle" {
-            self.diff_column.dragging
-        } else {
-            self.drawers.drag == Drag::Held
-        };
         let line = div()
             .absolute()
-            .bg(rgb(self.theme.color(Token::Focus).hex()));
-        let handle = div()
-            .id(id)
-            .debug_selector(move || id.to_owned())
-            .absolute()
-            .occlude();
-        let (handle, line) = match side {
-            Divider::Right(width) => (
-                handle.top_0().bottom_0().right(px(width - half)).w(thick),
-                line.left(px(half - 1.0)).h_full().w(px(2.0)),
-            ),
-        };
-        let handle = match side {
-            Divider::Right(_) => handle.cursor_col_resize(),
-        };
+            .bg(rgb(self.theme.color(Token::Focus).hex()))
+            .left(px(half - 1.0))
+            .h_full()
+            .w(px(2.0));
 
-        handle.children(dragging.then_some(line))
+        div()
+            .id("split-handle")
+            .debug_selector(|| "split-handle".to_owned())
+            .absolute()
+            .occlude()
+            .top_0()
+            .bottom_0()
+            .right(px(width - half))
+            .w(thick)
+            .cursor_col_resize()
+            .children(self.diff_column.dragging.then_some(line))
     }
 
     fn fit_split(
@@ -5354,10 +5002,6 @@ impl Shell {
         if !cx.has_active_drag() {
             self.diff_column.dragging = false;
         }
-        if self.drawers.drag == Drag::Held && !cx.has_active_drag() {
-            self.drawers.drag = Drag::Idle;
-            self.save_layout(cx);
-        }
         if !cx.has_active_drag() && self.tabs.armada().settle_resize() {
             self.save_layout(cx);
         }
@@ -5386,7 +5030,6 @@ impl Shell {
             split: self.diff_column.split,
             sides: popout_host::saved_sides(self),
             single: self.diff_column.single,
-            right: self.drawers.right,
             diff: self.diff_column.diff_layout,
             view: self.diff_header.prefs,
             page: self.browser.size,
@@ -5400,36 +5043,6 @@ impl Shell {
             }
             layout_file::save(&root, saved);
         }));
-    }
-
-    /// Shows again what the right drawer held when the window last closed.
-    fn reopen_right_drawer(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
-        if self.overlay != Overlay::None {
-            return;
-        }
-        match self.drawers.right.shows {
-            Some(RightPanel::Proposals) => self.toggle_proposals(window, cx),
-            None => {}
-        }
-        self.drawers.idle = self.overlay.is_panel();
-    }
-
-    const fn panel_idle(&self) -> bool {
-        self.overlay.is_panel() && self.drawers.idle
-    }
-
-    /// A screen that covers the right drawer leaves what it holds.
-    fn track_drawers(&mut self, cx: &Context<'_, Self>) {
-        let shows = match self.overlay {
-            Overlay::Proposals => Some(RightPanel::Proposals),
-            Overlay::None => None,
-            Overlay::Review | Overlay::Composer | Overlay::Tab(_) => self.drawers.right.shows,
-        };
-        let right = self.drawers.right.showing(shows);
-        if right != self.drawers.right {
-            self.drawers.right = right;
-            self.save_layout(cx);
-        }
     }
 
     fn unavailable(&self, what: &'static str) -> AnyElement {
@@ -5961,18 +5574,8 @@ impl Shell {
         true
     }
 
-    fn panel_left(&self) -> bool {
-        self.overlay.is_panel() && (self.top_focused || self.side_list_focused())
-            || self.panel_idle()
-    }
-
     fn panel_wants_escape(&self) -> bool {
-        requests_side::wants_escape(self)
-            || !self.panel_left()
-                && match self.overlay {
-                    Overlay::Proposals => self.proposals.wants_escape(),
-                    Overlay::None | Overlay::Review | Overlay::Composer | Overlay::Tab(_) => false,
-                }
+        requests_side::wants_escape(self) || proposals_side::wants_escape(self)
     }
 
     /// Escape in any filter field; true when one took it.
@@ -6069,6 +5672,7 @@ impl Shell {
             return;
         }
         if requests_side::key(self, &key, keystroke.key_char.as_deref(), window, cx)
+            || proposals_side::key(self, &key, keystroke.key_char.as_deref(), window, cx)
             || self.thread_key(&key, keystroke, window, cx)
         {
             return;
@@ -6098,16 +5702,7 @@ impl Shell {
             cx.notify();
             return;
         }
-        let panel_left = self.panel_left();
-        if self.overlay == Overlay::Proposals
-            && !panel_left
-            && self.proposals_key(&key, keystroke.key_char.as_deref(), window, cx)
-        {
-            cx.notify();
-            return;
-        }
         if let Some(tab) = self.open_tab()
-            && !panel_left
             && self.tab_key(tab, keystroke, window, cx)
         {
             cx.notify();
@@ -6165,7 +5760,7 @@ impl Shell {
         let Some(workspace) = self.diff_workspace() else {
             return false;
         };
-        if self.open_tab().is_some() || self.overlay.is_panel() {
+        if self.open_tab().is_some() {
             return false;
         }
         let outcome = self.diff_key(&workspace, key, cx);
@@ -6182,7 +5777,7 @@ impl Shell {
     /// Gives `key` to the workspace list, and the keyboard to the tab it opens.
     fn press_list(&mut self, key: &Key, window: &mut Window, cx: &mut Context<'_, Self>) {
         self.notice = None;
-        if (self.overlay == Overlay::None || self.panel_idle())
+        if self.overlay == Overlay::None
             && self.cover == Cover::None
             && let Some(outcome) = self.controller.start_suggested(key, &self.list_state)
         {
@@ -6492,7 +6087,6 @@ impl Shell {
                 cx.notify();
             })
             .detach();
-            self.reopen_right_drawer(window, cx);
             if let Some(seconds) = options.idle_seconds {
                 self.bench = Some(Self::bench_timeline(
                     Duration::from_secs(seconds),
@@ -6518,15 +6112,10 @@ impl Shell {
             self.controller.column_shown(),
         );
         let above = self.beside_pane();
-        self.track_drawers(cx);
         self.fit_split(sizes, f32::from(viewport.width), window, cx);
         self.load_column(cx);
         self.release_hidden_top(window, cx);
-        let drawer = match self.right_fit(sizes, f32::from(viewport.width)) {
-            Fit::Beside(width) => width,
-            Fit::Over | Fit::Hidden => 0.0,
-        };
-        self.header_row.width = f32::from(viewport.width) - sizes.sidebar - drawer;
+        self.header_row.width = f32::from(viewport.width) - sizes.sidebar;
         if let Some(workspace) = self.diff_on_screen()
             && let shown = if self.full_diff() == Some(workspace.as_str()) {
                 Placement::Full
@@ -6560,23 +6149,6 @@ impl Shell {
         if chord && !self.controller.awaiting_button() {
             self.notice = None;
         }
-    }
-
-    /// Requests and proposals: beside the pane, or in its place when both cannot fit.
-    fn right_fit(&self, sizes: Layout, width: f32) -> Fit {
-        if !self.overlay.is_panel() {
-            return Fit::Hidden;
-        }
-        let whole = self.overlay == Overlay::Proposals && self.proposals.whole();
-        let default = if whole { sizes.wide } else { sizes.panel };
-        let area = width - sizes.sidebar;
-
-        fit(
-            self.drawers.right.width(default, area, whole),
-            f32::from(size::RIGHT_DRAWER_MIN),
-            area - f32::from(size::SPLIT_AGENT_MIN),
-            !self.panel_left(),
-        )
     }
 
     /// One row of the hold banner, above the pane of a held workspace.
@@ -6627,7 +6199,7 @@ impl Shell {
         self.focus.is_focused(window)
             && !self.top_focused
             && !self.side_list_focused()
-            && (self.overlay == Overlay::None || self.panel_idle())
+            && self.overlay == Overlay::None
             && self.cover == Cover::None
     }
 
@@ -7051,17 +6623,9 @@ impl Shell {
             self.section.list_width,
             self.controller.column_shown(),
         );
-        let width = f32::from(viewport.width);
         // With no sidebar, what it says stands beside the pane.
         let hidden = self.controller.column_shown() == Column::Hidden;
-        let keyboard =
-            self.focus.is_focused(window) && !self.top_focused && !self.side_list_focused();
-        let pane = self.pane_area(window, sizes, keyboard, cx);
-        let right = self.right_fit(sizes, width);
-        self.drawers.unseen = self.overlay.is_panel() && right == Fit::Hidden;
-        if right == Fit::Over {
-            self.terminals.show(Vec::new());
-        }
+        let pane = self.pane_area(window, sizes, cx);
         let prepared = self.top.as_mut().map(TopState::prepare);
         let top = self.top_line(prepared.as_ref(), cx);
         let main = div()
@@ -7369,14 +6933,13 @@ const fn tab_place(tab: Tab) -> Place {
     }
 }
 
-/// A note left open in an overlay that is not showing does not count. A denial is listed only while its pane has
-/// the keyboard.
+/// A note left open in an overlay that is not showing does not count. A denial and a note on a proposal are listed
+/// only while their pane has the keyboard.
 fn is_typing(overlay: Overlay, open: &[Field]) -> bool {
     overlay == Overlay::Composer
         || open.iter().any(|field| match field {
-            Field::Popup | Field::Comment | Field::Denial => true,
+            Field::Popup | Field::Comment | Field::Denial | Field::Change => true,
             Field::Note => overlay == Overlay::Review,
-            Field::Change => overlay == Overlay::Proposals,
         })
 }
 
@@ -7404,14 +6967,12 @@ pub(crate) fn key_of(keystroke: &gpui::Keystroke) -> Key {
     Key { name, modifiers }
 }
 
-/// I the chat composer, L work waiting for local review, P proposals.
+/// I the chat composer, L work waiting for local review.
 fn overlay_chord(event: &KeyDownEvent) -> Option<Overlay> {
     if is_toggle_composer(event) {
         Some(Overlay::Composer)
     } else if is_toggle_review(event) {
         Some(Overlay::Review)
-    } else if is_toggle_proposals(event) {
-        Some(Overlay::Proposals)
     } else {
         None
     }
@@ -7592,6 +7153,7 @@ impl Render for Shell {
         }
         popover_host::prune(self, cx);
         requests_side::sync(self);
+        proposals_side::sync(self, cx);
         if let Some(ws) = self.focus_channel.take() {
             cx.defer_in(window, move |shell, window, cx| {
                 screensaver_host::close(shell, window, cx);
@@ -7638,6 +7200,11 @@ fn requests_host<T>(root: &Path, daemon: Option<Daemon>, stub: Option<&T>) -> Re
     RequestsHost::new(root.to_path_buf(), daemon, refused).on_stub(stub)
 }
 
+fn proposals_host<T>(root: &Path, daemon: Option<Daemon>, stub: Option<&T>) -> ProposalsHost {
+    let refused = requests_refused(under_agent(), stub);
+    ProposalsHost::new(root.to_path_buf(), daemon, refused).on_stub(stub)
+}
+
 fn request_daemon(settings: &Settings) -> Option<Daemon> {
     settings.sock.clone().map(|sock| {
         Daemon::new(
@@ -7657,23 +7224,6 @@ fn request_presses(shell: WeakEntity<Shell>) -> requests_view::OnPress {
     Rc::new(move |name, _, cx| {
         shell
             .update(cx, |shell, cx| shell.press_request(name, cx))
-            .unwrap_or_default();
-    })
-}
-
-fn note_line(shell: &WeakEntity<Shell>, shown: usize, cx: &mut App) {
-    shell
-        .update(cx, |shell, cx| {
-            shell.proposals.note_at(shown);
-            cx.notify();
-        })
-        .unwrap_or_default();
-}
-
-fn proposal_presses(shell: WeakEntity<Shell>) -> requests_view::OnPress {
-    Rc::new(move |name, window, cx| {
-        shell
-            .update(cx, |shell, cx| shell.press_proposal(name, window, cx))
             .unwrap_or_default();
     })
 }

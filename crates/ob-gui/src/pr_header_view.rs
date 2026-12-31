@@ -295,7 +295,7 @@ fn waiting_button(
         ),
         Waiting::Proposals => (
             "header-proposals",
-            Lucide::FileText,
+            Content::Proposals.icon(),
             HEADER_PROPOSALS,
             Press::Proposals,
         ),

@@ -233,7 +233,7 @@ pub(super) fn panel_area(
 }
 
 /// The layout picked in the pane, for the shell to keep.
-fn copy_from(pane: &mut DiffPane, cx: &Context<'_, Shell>) -> Option<Mode> {
+pub(super) fn copy_from(pane: &mut DiffPane, cx: &Context<'_, Shell>) -> Option<Mode> {
     pane.take_effects()
         .into_iter()
         .fold(None, |picked, effect| {

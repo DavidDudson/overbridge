@@ -568,7 +568,7 @@ Review it in Local review (`Alt-L`, `enter`). A waiting agent at rest for `watch
 | `propose status` / `propose clear` | result without waiting; forget decided ones |
 | `propose withdraw <id>` (`propose_withdraw`) | remove an open proposal |
 
-Decide in Proposals (`Alt-P`): `a` approve, `d` deny, `c` ask for a change, `e` edit the reply or apply and open the editor; `y` confirms. A hook also reminds the agent, once per file per turn, when an edit needs approval.
+Decide in Proposals (`Alt-P`), which shows the workspace's changes one at a time in the diff view: `a` approve, once every changed line has been on screen, `d` deny, `c` ask for a change, `e` edit the reply or apply and open the editor; `y` confirms. A hook also reminds the agent, once per file per turn, when an edit needs approval.
 
 ## Install
 
@@ -1235,7 +1235,7 @@ The orchestrator may `rm` a workspace without a prompt (never with `--force`) on
 | `guard_draft` tool (`id`, diff) | admin or proposing workspace | attach the diff |
 | `overbridge guard ls`, `show <id>` | anyone | list and view (`guard_ls`, `guard_show`) |
 | `overbridge guard apply <id>` or `reject <id>` | you, outside Claude | decide |
-| Requests pane in the GUI (Alt-R) | you | see each open proposal's reason and diff; apply or reject it |
+| Proposals pane in the GUI (Alt-P) | you | see each open proposal's reason and diff; apply or reject it |
 | `overbridge admin start [name] [-r repo]...` | you | open `admin-<name>` for home, dotfiles and overbridge's own rules |
 
 A patch may change `config.yml` only (64 KiB max); `apply` shows it, asks, and backs up the old file, or prints the diff to port when the file is read-only. At most 20 proposals are open. An admin workspace asks before every edit, commit, push and PR, cannot approve requests or proposals, and is never reaped, watched or cleaned up.
