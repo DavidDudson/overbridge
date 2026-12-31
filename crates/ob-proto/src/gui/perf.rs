@@ -803,7 +803,8 @@ pub struct Perf {
 }
 
 /// The answered questions of the window by what was picked, over every skill and per skill.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct PerfPicks {
     pub total: PerfPick,
@@ -811,7 +812,8 @@ pub struct PerfPicks {
 }
 
 /// One row of [`PerfPicks`]: `noted` is part of `recommended`; `unmarked` and `multi` are outside `rate`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct PerfPick {
     pub skill: String,

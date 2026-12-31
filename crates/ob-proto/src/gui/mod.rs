@@ -662,7 +662,8 @@ pub struct FinishedRow {
 
 /// CI and token cost with their total, and CI and agent time with theirs. The CI cost is a list-price estimate. An absent
 /// part was not recorded; a partial total left something out.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(default, rename_all = "camelCase")]
 #[expect(
     clippy::struct_excessive_bools,
@@ -690,14 +691,16 @@ pub struct CostTotals {
 }
 
 /// One workspace's totals.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct WorkspaceCost {
     pub ws: String,
     pub cost: CostTotals,
 }
 
 /// The totals of some workspaces, the dearest first, and their sum.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct CostBreakdown {
     pub total: CostTotals,
     pub rows: Vec<WorkspaceCost>,
@@ -757,7 +760,8 @@ pub struct FinishedFacts {
 }
 
 /// One thing decided while a finished workspace worked.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct FinishedDecision {
     pub what: String,
     /// `you` or `agent`; absent when not recorded.
@@ -769,7 +773,8 @@ pub struct FinishedDecision {
 }
 
 /// One thing left for later.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct FinishedLeft {
     /// The follow-up ticket; absent for an open finding.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -2485,14 +2490,16 @@ pub struct Turn {
 }
 
 /// `GET /view/finished-turns/<ws>`: a finished workspace's turns, oldest first.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct FinishedTurns {
     pub ws: String,
     pub turns: Vec<FinishedTurn>,
 }
 
 /// One turn of a finished workspace. An absent figure was not recorded.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct FinishedTurn {
     /// The turn's start, which names it.
@@ -2521,7 +2528,8 @@ pub struct FinishedTurn {
 }
 
 /// `GET /view/finished-turn/<ws>/<at>`: one turn as the conversation holds it.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct FinishedTurnText {
     pub ws: String,
     pub at: u64,
@@ -2746,7 +2754,8 @@ pub struct RequestRow {
     pub prompt: Option<PromptRef>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct PromptRef {
     pub request: String,
     /// The command as shown, only when it holds nothing escaped, so it can be edited and run exactly.
@@ -3066,7 +3075,8 @@ pub struct Unreleased {
 
 /// Where a removed workspace's merged change is on the way to release. With no step and no release, it waits for
 /// the next one.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct FinishedRelease {
     pub repo: String,
     /// The steps that release it, in order.
