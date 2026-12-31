@@ -5246,7 +5246,6 @@ dependencies = [
  "ob-fs",
  "ob-git",
  "ob-glob",
- "ob-meter",
  "ob-proc",
  "ob-proto",
  "ob-section",
@@ -5510,6 +5509,7 @@ version = "0.1.0-dev"
 dependencies = [
  "jiff 1.1.1",
  "ob-fs",
+ "ob-gitrun",
  "ob-ids",
  "ob-meter",
  "ob-prlist",
@@ -6562,8 +6562,8 @@ name = "ob-turn"
 version = "0.1.0-dev"
 dependencies = [
  "ob-fs",
+ "ob-gitrun",
  "ob-history",
- "ob-spawn",
  "ob-units",
  "pretty_assertions",
  "rstest",
@@ -6724,9 +6724,8 @@ name = "ob-worktree"
 version = "0.1.0-dev"
 dependencies = [
  "ob-fs",
- "ob-meter",
+ "ob-gitrun",
  "ob-proto",
- "ob-spawn",
  "pretty_assertions",
  "rstest",
  "rustix",
