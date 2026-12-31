@@ -5049,6 +5049,7 @@ dependencies = [
  "ob-config",
  "ob-config-run",
  "ob-detect",
+ "ob-diff",
  "ob-fs",
  "ob-guard",
  "ob-guardprop",
@@ -5102,6 +5103,7 @@ dependencies = [
  "pretty_assertions",
  "rstest",
  "rustix",
+ "serde",
  "serde_json",
  "tempfile",
 ]
@@ -6849,6 +6851,7 @@ dependencies = [
  "async-channel",
  "gpui",
  "ob-gui-api",
+ "ob-shellview",
  "ob-terminal",
  "pretty_assertions",
 ]
@@ -7194,6 +7197,7 @@ dependencies = [
  "ob-fs",
  "ob-gh",
  "ob-git",
+ "ob-glob",
  "ob-guard",
  "ob-guardprop",
  "ob-gui-views",

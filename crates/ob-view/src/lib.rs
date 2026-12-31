@@ -35,6 +35,7 @@ pub mod reaper;
 pub mod releases;
 pub mod repos;
 pub mod requests;
+pub mod restart;
 pub mod review;
 mod script;
 pub mod settings_view;

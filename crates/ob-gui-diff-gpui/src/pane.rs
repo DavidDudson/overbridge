@@ -526,6 +526,7 @@ impl DiffPane {
             item_names: self.state.item_names(),
             signatures: self.state.signatures(),
             highlight: self.state.highlight(),
+            matters: self.state.matters(),
             // A read only pane cannot follow, so it leaves the choice as it was.
             follow: if self.read_only {
                 self.synced.follow
@@ -2850,7 +2851,12 @@ Binary files a/i.png and b/i.png differ
             "diff --git a/a.rs b/a.rs\n--- a/a.rs\n+++ b/a.rs\n@@ -1,3 +1,3 @@\n-use a;\n+use b;\n one\n-two\n+three\n",
         )
         .unwrap_or_default();
-        let block = |reason| BlockNote { reason, note: None };
+        let block = |reason| BlockNote {
+            reason,
+            note: None,
+            key: None,
+            judged: None,
+        };
         let focus = vec![Some(FileFocus {
             note: FileNote {
                 path: "a.rs".to_owned(),
@@ -3105,10 +3111,14 @@ Binary files a/i.png and b/i.png differ
                     BlockNote {
                         reason: None,
                         note: None,
+                        key: None,
+                        judged: None,
                     },
                     BlockNote {
                         reason: None,
                         note: None,
+                        key: None,
+                        judged: None,
                     },
                 ],
                 item: None,
@@ -3529,6 +3539,7 @@ Binary files a/i.png and b/i.png differ
             item_names: false,
             signatures: ob_gui_diff::Signatures::Changed,
             highlight: ob_gui_diff::Highlight::Characters,
+            matters: false,
         };
         assert_eq!((start, chosen, taken), (None, all, (None, all)));
         assert_eq!(

@@ -325,7 +325,7 @@
         "env": { "description": "Environment variable names let through the scrubbed environment a request runs in (for example SSH_AUTH_SOCK). Default: none.", "type": "array", "items": { "type": "string", "minLength": 1 } },
         "max-pending": { "description": "Pending requests per workspace. Default: 3.", "type": "integer", "minimum": 1, "maximum": 10 },
         "expiry-seconds": { "description": "Seconds before an undecided request expires. Default: 600.", "type": "integer", "minimum": 1, "maximum": 3600 },
-        "timeout-seconds": { "description": "Seconds a requested command may run before its process group is killed. Default: 120.", "type": "integer", "minimum": 1, "maximum": 900 },
+        "timeout-seconds": { "description": "Seconds a requested command may run before its process group is killed. A command handed to the user gets at least 540. Default: 120.", "type": "integer", "minimum": 1, "maximum": 900 },
         "max-per-hour": { "description": "Requests per workspace per hour. Default: 20.", "type": "integer", "minimum": 1, "maximum": 200 },
         "output-bytes": { "description": "Bytes of a command's output kept and returned to the agent. Default: 65536.", "type": "integer", "minimum": 1, "maximum": 1048576 },
         "grant-hours": { "description": "Hours an approve-for-this-workspace grant lasts. Default: 12.", "type": "integer", "minimum": 1, "maximum": 168 },
@@ -713,7 +713,16 @@
       "properties": {
         "generated": { "description": "Globs, matched against repo-relative paths, of generated files: their changes collapse to one line. Lockfiles, minified files and files with an @generated header are always treated so.", "type": "array", "items": { "type": "string", "minLength": 1 } },
         "context": { "description": "Unchanged lines the focused diff keeps either side of a change. Default 1.", "type": "integer", "minimum": 1 },
-        "relaxed-context": { "description": "The same once the diff is relaxed (`c` in the diff views). Default 3.", "type": "integer", "minimum": 1 }
+        "relaxed-context": { "description": "The same once the diff is relaxed (`c` in the diff views). Default 3.", "type": "integer", "minimum": 1 },
+        "matters": {
+          "description": "Which change blocks always matter, so no diff view filters them away.",
+          "type": ["object", "null"],
+          "additionalProperties": false,
+          "properties": {
+            "paths": { "description": "Globs, matched against repo-relative paths, whose changes always matter.", "type": "array", "items": { "type": "string", "minLength": 1 } },
+            "off": { "description": "Syntax rules to switch off. Agent instruction files always matter.", "type": "array", "items": { "enum": ["new-item", "signature", "tests-weakened", "contract", "paths"] } }
+          }
+        }
       }
     },
     "check-scope": {

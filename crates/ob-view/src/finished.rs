@@ -9,8 +9,8 @@ use ob_fs::outcome::{
 };
 use ob_proto::gui::{
     CostTotals, Finished, FinishedCheck, FinishedDecision, FinishedFacts, FinishedLeft,
-    FinishedLink, FinishedRelease, FinishedRow, FinishedStep, FinishedSummary, ReleaseStep,
-    ReleaseStepState, StepStatus, Unreleased,
+    FinishedLink, FinishedRelease, FinishedRestart, FinishedRow, FinishedStep, FinishedSummary,
+    ReleaseStep, ReleaseStepState, StepStatus, Unreleased,
 };
 use ob_state::StepKey;
 use serde::Deserialize;
@@ -44,6 +44,8 @@ pub struct Input {
     /// Its totals, when anything of them is recorded.
     #[serde(default)]
     pub cost: Option<CostTotals>,
+    #[serde(default)]
+    pub restart: Option<FinishedRestart>,
     #[serde(default)]
     pub releases: Option<ReleasesIn>,
     #[serde(default)]
@@ -131,7 +133,8 @@ fn ended_at(record: &Outcome) -> u64 {
 }
 
 /// The repos `record` held; an older record names them only on its layers.
-fn repos(record: &Outcome) -> Vec<String> {
+#[must_use]
+pub fn repos(record: &Outcome) -> Vec<String> {
     let held = record.end.iter().flat_map(|end| end.repos.iter().cloned());
     let layered = record.layers.values().map(|layer| layer.repo.clone());
     let named: BTreeSet<String> = held
@@ -832,6 +835,7 @@ pub fn summary(input: &Input) -> FinishedSummary {
         facts: facts(&input.record, &input.tickets),
         cost: input.cost,
         steps,
+        restart: input.restart.clone(),
         release: release(&input.record, input.releases.as_ref(), input.now),
     }
 }

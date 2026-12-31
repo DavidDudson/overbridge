@@ -2396,25 +2396,25 @@ impl Shell {
             && (*key != ViewKey::Procs || self.open_tab() == Some(Tab::Perf));
         changelog_host::read(self, key);
         if *key == ViewKey::Finished {
-            self.read_picked_summary(cx);
+            self.read_picked_unread(cx);
         }
         if changed || suggested || apps || heads || repos || artifacts || findings {
             cx.notify();
         }
     }
 
-    /// A newly picked finished workspace has no summary yet.
-    fn read_picked_summary(&self, cx: &Context<'_, Self>) {
-        if self.open_tab() == Some(Tab::Finished)
-            && let Some(view) = self.tabs.finished_shown().unread()
-        {
-            self.read_view(view, cx);
+    /// Fetches what the picked finished workspace has not read yet.
+    fn read_picked_unread(&self, cx: &Context<'_, Self>) {
+        if self.open_tab() == Some(Tab::Finished) {
+            for view in self.tabs.finished_shown().unread() {
+                self.read_view(view, cx);
+            }
         }
     }
 
     fn pick_finished(&mut self, ws: &str, cx: &mut Context<'_, Self>) {
         if self.tabs.finished_pane().select(ws) {
-            self.read_picked_summary(cx);
+            self.read_picked_unread(cx);
             cx.notify();
         }
     }
@@ -2487,6 +2487,15 @@ impl Shell {
         });
 
         let shell = cx.entity().downgrade();
+        let on_restart: finished_view::OnRestart = Rc::new(move |ws, at, window, cx| {
+            shell
+                .update(cx, |shell, cx| {
+                    finished_glue::restart(shell, ws, at, window, cx);
+                })
+                .unwrap_or_default();
+        });
+
+        let shell = cx.entity().downgrade();
         let on_repo: finished_release::OnRepo = Rc::new(move |repo, window, cx| {
             shell
                 .update(cx, |shell, cx| {
@@ -2506,6 +2515,13 @@ impl Shell {
             let _gone = shell.update(cx, |shell, cx| shell.show(Screen::Fleet, window, cx));
         });
 
+        let shell = cx.entity().downgrade();
+        let on_turn: finished_view::OnTurn = Rc::new(move |act, _, cx| {
+            shell
+                .update(cx, |shell, cx| finished_glue::turn(shell, act, cx))
+                .unwrap_or_default();
+        });
+
         finished_view::screen(
             self.tabs.finished_shown(),
             finished_view::Header {
@@ -2517,7 +2533,9 @@ impl Shell {
             &finished_view::Handlers {
                 select: on_select,
                 fold: on_fold,
+                restart: on_restart,
                 repo: on_repo,
+                turn: on_turn,
             },
         )
         .into_any_element()
@@ -3001,6 +3019,12 @@ impl Shell {
                 self.tabs.posted(Tab::Armada, result);
             }
             Reply::Looped => self.tabs.work().looped(result),
+            // a refusal, a claim's included, is shown as the command said it
+            Reply::Restarted => {
+                if let Err(why) = &result {
+                    self.report(why);
+                }
+            }
             // the Repos screen draws what worked from its own read
             Reply::FixPressed(started) => {
                 if let Some(repo) = started {
@@ -3033,7 +3057,7 @@ impl Shell {
             armada_host::reread(self, cx);
         }
         if tab == Tab::Finished && outcome != KeyOutcome::Ignored {
-            self.read_picked_summary(cx);
+            self.read_picked_unread(cx);
             self.reveal_finished();
         }
     }
@@ -3143,6 +3167,9 @@ impl Shell {
     ) -> KeyOutcome {
         requests_side::settle(self);
         let (outcome, job) = self.requests.key(key, typed);
+        if let Some(url) = self.requests.take_link() {
+            cx.open_url(&url);
+        }
         if let Some(job) = job {
             Self::run_job(job, cx);
         }
@@ -3395,7 +3422,7 @@ impl Shell {
                 repos_host::stale(self, &key, cx)
             }
             Event::Stale(ViewKey::Finished) => self.reread_open(Tab::Finished, cx),
-            Event::Stale(key @ ViewKey::FinishedSummary(_)) => {
+            Event::Stale(key) if key.of_a_finished_pick() => {
                 if self.open_tab() == Some(Tab::Finished)
                     && self.tabs.finished_shown().view_keys().contains(&key)
                 {
@@ -3871,7 +3898,7 @@ impl Shell {
                 self.tabs.finished_pane().want(&ws);
                 self.finished.clear(window, cx);
                 self.show(Screen::Finished, window, cx);
-                self.read_picked_summary(cx);
+                self.read_picked_unread(cx);
             }
             Goto::WorkspaceOr(ws, url) => {
                 let goto = if self.controller.open_workspace(&ws) {
@@ -6905,6 +6932,8 @@ struct PaneScrolls {
 enum Reply {
     Posted(Tab),
     Armada,
+    /// A finished workspace started again.
+    Restarted,
     Review(String),
     Bound(Tab),
     Looped,

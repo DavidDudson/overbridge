@@ -15,6 +15,9 @@ path = "src/main.rs"
 
 [dependencies]
 ob-config-run = { path = "../ob-config-run" }
+ob-diff = { path = "../ob-diff" }
+ob-proto = { path = "../ob-proto" }
+serde.workspace = true
 ob-detect = { path = "../ob-detect" }
 ob-provider-rust = { path = "../ob-provider-rust" }
 ob-provider-typescript = { path = "../ob-provider-typescript" }
@@ -76,7 +79,6 @@ serde_json.workspace = true
 [dev-dependencies]
 ob-config = { path = "../ob-config" }
 ob-guard = { path = "../ob-guard" }
-ob-proto = { path = "../ob-proto" }
 assert_cmd.workspace = true
 ob-testkit = { path = "../ob-testkit" }
 pretty_assertions.workspace = true

@@ -5,6 +5,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use ob_chat::ChatEvent;
+use ob_view::finished;
 use ob_view::finished_turns::{self, Input, Said};
 use ob_view::read::ViewError;
 use serde::Serialize;
@@ -91,7 +92,7 @@ fn load(
             ob_fs::outcome::read(meta, ws).map_err(|err| ViewError::State(err.to_string()))
         })?
         .ok_or_else(missing)?;
-    let repos = record.end.map_or_else(Vec::new, |end| end.repos);
+    let repos = finished::repos(&record);
     let input = finished_turns::read(meta, ws);
     let said = conversation(
         &folders(root, ws, &repos, var),
@@ -161,9 +162,11 @@ mod tests {
             fs::create_dir_all(file.parent().expect("parent")).expect("folder");
             fs::write(file, text).expect("write");
         };
+        // released before removal, so only a layer names it
         write(
             meta.join("outcomes/w.json"),
-            json!({"ws": "w", "end": {"at": 9, "repos": ["r"]}}).to_string(),
+            json!({"ws": "w", "end": {"at": 9, "repos": []}, "layers": {"r/b": {"repo": "r"}}})
+                .to_string(),
         );
         write(
             meta.join("history/w.jsonl"),

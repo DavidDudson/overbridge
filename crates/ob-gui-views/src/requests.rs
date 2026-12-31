@@ -5,7 +5,7 @@
 //! user never approves what they did not read. Nothing here runs: the decision is an [`ActionCall`] (`request-approve` or
 //! `request-deny`).
 
-use ob_proto::gui::{PromptRef, RequestRow, RequestStatus, Requests};
+use ob_proto::gui::{PromptRef, RequestHanded, RequestRow, RequestStatus, Requests};
 use serde_json::{Value, json};
 
 use crate::call::{ActionCall, request_approve_call, request_deny_call};
@@ -32,6 +32,7 @@ pub enum Refusal {
     NoText,
     NotWhole,
     PermissionOnce,
+    HandedOnce,
     TaintedOnce,
 }
 
@@ -63,6 +64,15 @@ pub struct Inbox {
 
 pub(crate) const fn waits(row: &RequestRow) -> bool {
     matches!(row.status, RequestStatus::Pending | RequestStatus::Manual)
+}
+
+pub(crate) fn handed(row: &RequestRow) -> Option<&RequestHanded> {
+    row.shown.as_ref()?.handed.as_ref()
+}
+
+/// Whether the agent is still paused on the row: it waits, or the command handed to the user runs.
+pub(crate) fn holds(row: &RequestRow) -> bool {
+    waits(row) || (row.status == RequestStatus::Running && handed(row).is_some())
 }
 
 pub(crate) fn is_permission(row: &RequestRow) -> bool {
@@ -126,6 +136,8 @@ fn refused(row: &RequestRow, choice: Choice, whole: bool) -> Option<Refusal> {
         Some(Refusal::NotWhole)
     } else if workspace && (is_permission(row) || row.prompt.is_some()) {
         Some(Refusal::PermissionOnce)
+    } else if workspace && handed(row).is_some() {
+        Some(Refusal::HandedOnce)
     } else if workspace && row.tainted {
         Some(Refusal::TaintedOnce)
     } else {
@@ -226,6 +238,7 @@ mod tests {
             digest: digest.to_owned(),
             kind: None,
             shown: Some(RequestShown {
+                handed: None,
                 heading: "command".to_owned(),
                 argv: vec!["[0] rm".to_owned()],
                 line: "rm".to_owned(),

@@ -5,7 +5,7 @@ weight = 4
 
 The native window `ob-gui` is overbridge's interface: `overbridge`, `overbridge up` and `overbridge gui` open it. The program is the one named by `OVERBRIDGE_GUI_BIN`, else `ob-gui` beside the running `overbridge`, else `ob-gui` on your PATH.
 
-The default Nix package, Homebrew and the release archives include `ob-gui`. On Linux, the archive and Homebrew builds load the system's Wayland or X11, xkbcommon, fontconfig, freetype and Vulkan libraries. On NixOS use the Nix package (`#gui` is the window alone), which wraps them in. From source, run `cargo build --release -p ob-gui`; on macOS that needs Xcode for the Metal shader compiler. There, Cmd-Q quits, and Cmd-C and Cmd-V copy and paste in a terminal. With a release archive, link `ob-gui` onto your PATH beside `overbridge`. An archive install upgraded from a release without the window gets it on a second `overbridge upgrade`.
+The default Nix package, Homebrew and the release archives include `ob-gui`. On Linux, the archive and Homebrew builds load the system's Wayland or X11, xkbcommon, fontconfig, freetype and Vulkan libraries. On NixOS use the Nix package (`#gui` is the window alone), which wraps them in. From source, run `cargo build --release -p ob-gui`; on macOS that needs Xcode for the Metal shader compiler. There, Cmd-Q quits, and Cmd-C and Cmd-V copy and paste in a terminal. Pasting an image sends the program Ctrl-V, so Claude Code attaches it, and a file copied in Finder pastes its path. Dropping files on a terminal pastes their paths. With a release archive, link `ob-gui` onto your PATH beside `overbridge`. An archive install upgraded from a release without the window gets it on a second `overbridge upgrade`.
 
 ### Overbridge.app on macOS
 
@@ -38,6 +38,10 @@ The Finished screen opens with `F8` or the archive button at the foot of the sid
 The picked workspace opens on a summary: how it ended and who merged or closed it, its size and a link to the pull request, then **Outcome**, **What shipped** (the note the agent writes at ship time) and **What was left**. **Decisions** (answered questions, settled review findings and proposals, each with who decided and when) and **Left for later** (follow-up tickets with their links, and findings still open) come next, both open and left out when empty. **Cost**, **Checks** and **Steps** fold below them, each closed one showing a one-line digest; **Checks** starts open when one failed or did not run, and **Expand all** opens every section. A figure that was never recorded reads **not recorded**.
 
 {{<demo name="gui-finished-summary" />}}
+
+The **Turn log** section, closed at first, names the number of turns and the agent time. Each turn shows the first line you typed, redacted, how long it took, the context it added, its tool calls and checks, the lines it changed and how it ended. Open one for its files and **Read the whole turn**, which reads the conversation file. Once that file is pruned the figures stay and the turn says the text is gone.
+
+{{<demo name="gui-finished-turn-log" />}}
 
 {{<demo name="gui-finished-decisions" />}}
 
@@ -148,6 +152,8 @@ Either side of the split can show **Key changes**, picked from its menu. It list
 
 `Alt-R` shows **Requests** on one side of the split: what the shown workspace's agent asks you to decide, with the card, its buttons, the queue and your earlier decisions. Again gives the side back. Either side's menu picks it too. While something waits, the PR header counts it, and a click on the count opens the pane. What no workspace owns is counted on the Orchestrator's header and listed there. Approval is offered only while the whole card is in view, so scroll or enlarge a small side first.
 
+Claude can also hand you a command it cannot run itself, such as a sign-in. The card says why it needs you, the folder it runs in and what Claude gets back: what the command prints, never what you type. Claude is paused until you press `a` to run it or `d` to deny it. While it runs, the card shows its output, `o` opens its sign-in page and `s` stops it. A `sudo` command is only shown: run it yourself.
+
 `Alt-P` shows **Proposals** the same way: the changes the shown workspace's agent wants you to approve, to its files or to `config.yml`, one at a time. Each is drawn like a change in the diff, with the same layouts and colours, and a click on a line writes a note on it. `J` and `K` step between the changes of a file. Approve, deny and the other buttons stay under the change. Approval is offered once every changed line has been on screen, so scroll a long change to its end first.
 
 While the shown workspace has something pending and its diff is on screen, Requests or Proposals takes the diff's place, requests first. The keyboard stays where it was, and the first click on the pane only moves the keyboard to it. The diff returns once nothing is pending. To get it back sooner, press the diff key: the same items then leave it alone, and only a new one takes its place. Items that arrived while the diff was off screen leave it alone too. A diff you are writing a note on is left until you finish. Every other side stays as you picked it.
@@ -184,7 +190,9 @@ Added text is green and removed text red, with no background behind the line. On
 
 ## Diff header
 
-The diff header switches the layout. **Churn** shows how many files and hunks are hidden; press it to show everything, each hidden file and hunk labelled with why, and again to hide them. Its ⋯ menu switches what is compared (branch, uncommitted or last turn) and holds context lines, turn and edit, follow, threads, folds, signatures, highlight and item names; the header names the compared scope when it is not the branch. **Signatures** picks which function, type and impl lines show beyond the diff's own: changed only (the default) names what holds a change, all names every one, none adds none; a changed function under 200 lines is drawn whole either way. Item names, off until you turn it on, lists each file's changed functions and types under its header and names them on hunks. What a narrow column cannot fit is also in that menu. Refresh in that menu, or `r` off a review thread, rereads the diff after a change the window did not see, such as a hand edit. The view, context, thread, follow, signature, highlight and item name choices stay after a restart.
+The diff header switches the layout. **Churn** shows how many files and hunks are hidden; press it to show everything, each hidden file and hunk labelled with why, and again to hide them. **Matters**, off until you press it, also leaves out the changes an agent judged routine, counts them, and labels each hunk with the rule that says why it matters and whether syntax or an agent decided; a change not judged yet is never left out. Press it again, or **Churn**, to see them. Its ⋯ menu switches what is compared (branch, uncommitted or last turn) and holds context lines, turn and edit, follow, threads, folds, signatures, highlight and item names; the header names the compared scope when it is not the branch. **Signatures** picks which function, type and impl lines show beyond the diff's own: changed only (the default) names what holds a change, all names every one, none adds none; a changed function under 200 lines is drawn whole either way. Item names, off until you turn it on, lists each file's changed functions and types under its header and names them on hunks. What a narrow column cannot fit is also in that menu. Refresh in that menu, or `r` off a review thread, rereads the diff after a change the window did not see, such as a hand edit. The view, context, thread, follow, signature, highlight and item name choices stay after a restart.
+
+{{<demo name="gui-matters" />}}
 
 {{<demo name="gui-diff-menu" />}}
 

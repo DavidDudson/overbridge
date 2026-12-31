@@ -206,6 +206,8 @@ const REQUESTS: &[Row] = &[
     row(&["d"], "Deny"),
     row(&["N"], "Deny with a note; enter sends it"),
     row(&["e"], "Edit an asked command; enter keeps it"),
+    row(&["o"], "Open a handed command's sign-in page"),
+    row(&["s"], "Stop a handed command"),
     row(&["y"], "Confirm"),
     row(&["escape"], "Cancel"),
     CLOSE,
