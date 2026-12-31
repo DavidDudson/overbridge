@@ -43,7 +43,7 @@ pub(crate) enum Press {
     PinChecks,
     OverChecksPanel(bool),
     CloseChecks,
-    /// The popover's way to the docked CI panel.
+    /// The popover's way to the CI content.
     CiPanel,
     Merge,
     /// The URL of the PR to merge.

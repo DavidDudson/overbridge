@@ -78,7 +78,6 @@ use crate::daemon::{self, Daemon};
 use crate::diff_column::{DiffColumn, HeaderRoom, Placement, Width};
 use crate::diffs::{Diffs, Loaded, Loader, Patched};
 use crate::disconnected_banner::{Banner, banner};
-use crate::docked::Docked;
 use crate::empty_state;
 use crate::error_log::ErrorLog;
 use crate::finished_view;
@@ -180,10 +179,10 @@ mod changelog_host;
 mod changes_host;
 #[path = "chords_host.rs"]
 mod chords_host;
+#[path = "content_host.rs"]
+mod content_host;
 #[path = "diff_header.rs"]
 mod diff_header;
-#[path = "docked_host.rs"]
-mod docked_host;
 #[path = "feedback_host.rs"]
 mod feedback_host;
 #[path = "findings_glue.rs"]
@@ -546,7 +545,7 @@ pub(crate) struct Shell {
     tab_actions: Arc<Mutex<Actions>>,
     composers: HashMap<String, ComposerHost>,
     diff_column: DiffColumn,
-    docked: docked_host::DockedReads,
+    contents: content_host::ContentReads,
     inbox: inbox_host::InboxHost,
     feedback: feedback_host::FeedbackHost,
     drawers: Drawers,
@@ -696,7 +695,7 @@ impl Shell {
             tab_actions,
             more: MoreHost::default(),
             over: DiffOver::default(),
-            docked: docked_host::DockedReads::default(),
+            contents: content_host::ContentReads::default(),
             inbox: inbox_host::InboxHost::default(),
             feedback: feedback_host::FeedbackHost::default(),
             window: window.window_handle(),
@@ -1002,8 +1001,9 @@ impl Shell {
 
     fn toggle_diff(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
         self.focus_turns(false);
-        if docked_host::shown(self).is_some() {
-            docked_host::hide(self);
+        let covering = self.controller.workspaces().focused();
+        if covering.is_some_and(|ws| split_view::single_side(self, ws).is_some()) {
+            self.diff_column.single = None;
             self.focus_pane(window, cx);
             cx.notify();
             return;
@@ -1064,7 +1064,6 @@ impl Shell {
         self.focus_top(false);
         self.focus_turns(false);
         self.overlay = Overlay::None;
-        docked_host::hide(self);
         self.diff_column.enlarged = None;
         self.diff_column.split.shows = shows;
         match self.diff_column.sides.side_of(Content::Diff) {
@@ -1142,16 +1141,14 @@ impl Shell {
         let Some(workspace) = self.controller.workspaces().focused().map(str::to_owned) else {
             return;
         };
-        let docked = docked_host::shown(self).is_some();
-        // a narrow window's panel covers the terminal
-        if docked && self.diff_column.width() == Width::Narrow {
+        // a one-pane window's picked side covers the terminal
+        if split_view::single_side(self, &workspace).is_some() {
             if !self.focus.is_focused(window) {
                 window.focus(&self.focus, cx);
             }
             return;
         }
         let both = self.diff_column.split.shows == Shows::Both
-            && !docked
             && view_mode_host::on(self, &workspace).is_none();
         if both || self.splittable().is_none() {
             return;
@@ -1176,10 +1173,10 @@ impl Shell {
         }
     }
 
-    /// A narrow window's docked panel covers whatever else is asked for.
+    /// A one-pane window's picked side gives way to whatever else is asked for.
     fn uncover(&mut self) {
         if self.diff_column.width() == Width::Narrow {
-            docked_host::hide(self);
+            self.diff_column.single = None;
         }
     }
 
@@ -1703,7 +1700,7 @@ impl Shell {
     fn sync_top(&mut self, cx: &Context<'_, Self>) {
         self.sync_screen();
         popover_host::sync(self, cx);
-        docked_host::follow(self, cx);
+        content_host::follow(self, cx);
         let Some(ws) = self.controller.panel_workspace().map(str::to_owned) else {
             if self.controller.workspaces().focused().is_none() {
                 self.top = None;
@@ -2445,7 +2442,7 @@ impl Shell {
         body: Result<String, FetchError>,
         cx: &mut Context<'_, Self>,
     ) {
-        docked_host::apply(self, key, &body, cx);
+        content_host::apply(self, key, &body, cx);
         if (self.top.as_mut()).is_some_and(|top| top.indicators.read(key, &body)) {
             if let Err(why) = &body {
                 self.report(why.to_string());
@@ -4296,7 +4293,7 @@ impl Shell {
             Choice::Findings => findings_glue::open(self, window, cx),
             Choice::CiPanel => {
                 self.over.full = None;
-                docked_host::show(self, Docked::Ci, cx);
+                content_host::show(self, Content::Ci, cx);
             }
             Choice::PauseArmada { name, pause } => self.pause_armada(&name, pause, cx),
             Choice::More(what) => {
@@ -5156,8 +5153,8 @@ impl Shell {
         if let Some((side, _)) = view_mode_host::on(self, &workspace) {
             return Some(split_view::side_pane(self, &workspace, side, cx));
         }
-        if let Some(panel) = docked_host::element(self, &workspace, cx) {
-            return Some(self.docked_split(&workspace, panel, cx));
+        if let Some(picked) = content_host::single(self, &workspace, cx) {
+            return Some(picked);
         }
         let placement = self.placement(&workspace);
         let Some(sides) = split_view::split_sides(self).filter(|_| placement != Placement::Full)
@@ -5241,16 +5238,6 @@ impl Shell {
             .child(column)
             .child(handle)
             .into_any_element()
-    }
-
-    /// The docked panel where the diff was, or all of a narrow window.
-    fn docked_split(&mut self, ws: &str, panel: AnyElement, cx: &Context<'_, Self>) -> AnyElement {
-        let Some(sides) = split_view::split_sides(self) else {
-            return panel;
-        };
-        let pane = split_view::side_pane(self, ws, sides.beside_panel(), cx);
-
-        self.split_with(pane, panel, cx)
     }
 
     /// A button of a split header or rail that puts `shows` on screen.
@@ -5402,9 +5389,8 @@ impl Shell {
         self.settle_split(cx);
         let narrow = self.diff_column.width() == Width::Narrow;
         let mut split = self.diff_column.split;
-        // the docked panel needs the column whichever side is hidden
         let covered = self.overlay != Overlay::None && split.shows == Shows::Right;
-        if covered || docked_host::shown(self).is_some() {
+        if covered {
             split.shows = Shows::Both;
         }
         let fitted = sizes.with_split(split, width);
@@ -5416,7 +5402,7 @@ impl Shell {
         }
         self.take_hidden_keys(window, cx);
         self.attach_visible_terminal(cx);
-        docked_host::follow(self, cx);
+        content_host::follow(self, cx);
     }
 
     /// The divider can leave the window mid-drag, so the release is read from the drag itself.
@@ -5455,7 +5441,7 @@ impl Shell {
         let saved = Saved {
             split: self.diff_column.split,
             sides: popout_host::saved_sides(self),
-            docked: self.diff_column.docked,
+            single: self.diff_column.single,
             right: self.drawers.right,
             diff: self.diff_column.diff_layout,
             view: self.diff_header.prefs,
@@ -5615,8 +5601,8 @@ impl Shell {
             self.resume_in_shell(window, cx);
         } else if is_toggle_artifacts(event) {
             artifacts_host::chord(self, window, cx);
-        } else if let Some(docked) = docked_host::chord(event) {
-            inbox_host::toggle_panel(self, docked, cx);
+        } else if let Some(content) = content_host::chord(event) {
+            content_host::toggle(self, content, cx);
         } else {
             return false;
         }
@@ -6575,7 +6561,7 @@ impl Shell {
         }
         self.close_finished_editor(window, cx);
         panel_host::settle_panel_keyboard(self, window, cx);
-        docked_host::settle_keyboard(self, window, cx);
+        content_host::settle_keyboard(self, window, cx);
         // Many paths change the overlay, so the screen is read once a frame, before anything is sized.
         self.sync_top(cx);
         let title = self.controller.workspaces().title();

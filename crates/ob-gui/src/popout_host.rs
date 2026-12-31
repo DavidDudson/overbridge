@@ -42,6 +42,7 @@ impl Panel {
             | Content::Tasks
             | Content::Findings
             | Content::KeyChanges
+            | Content::Ci
             | Content::Feedback => None,
         }
     }

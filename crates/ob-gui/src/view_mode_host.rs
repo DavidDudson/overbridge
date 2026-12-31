@@ -10,7 +10,7 @@ use ob_gui_api::{Key, Modifiers, Token};
 
 use super::popout_host::{self, Panel};
 use super::{
-    Cover, Overlay, Shell, artifacts_host, browser_host, docked_host, feedback_host, inbox_host,
+    Cover, Overlay, Shell, artifacts_host, browser_host, content_host, feedback_host, inbox_host,
     split_view,
 };
 use crate::controls::button::{Button, Variant};
@@ -36,7 +36,6 @@ fn open(shell: &Shell, ws: &str) -> bool {
         && shell.open_tab().is_none()
         && shell.overlay == Overlay::None
         && shell.cover == Cover::None
-        && docked_host::shown(shell).is_none()
         && shell.full_diff().is_none()
         && shell.placement(ws) != Placement::Full
 }
@@ -264,6 +263,7 @@ pub(super) fn bar(shell: &Shell, ws: &str, side: Side, cx: &Context<'_, Shell>) 
         | Content::Findings
         | Content::Inbox
         | Content::Tasks
+        | Content::Ci
         | Content::KeyChanges
         | Content::Feedback => artifacts_host::location(shell),
     };
@@ -308,6 +308,7 @@ pub(super) fn area(shell: &Shell, ws: &str, side: Side, cx: &Context<'_, Shell>)
         | Content::Artifacts => artifacts_host::area(shell, ws, cx),
         Content::Inbox => inbox_host::area(shell, ws, cx),
         Content::Feedback => feedback_host::area(shell, ws, cx),
+        Content::Ci => content_host::ci(shell, cx),
     };
 
     div()

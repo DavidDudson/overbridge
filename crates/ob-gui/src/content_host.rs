@@ -1,0 +1,301 @@
+//! Picks the tasks, inbox, feedback and CI on a side, draws the tasks and CI, and keeps the views read.
+
+use std::rc::Rc;
+
+use gpui::{AnyElement, Context, IntoElement as _, KeyDownEvent, Window};
+use jiff::Timestamp;
+use ob_gui_api::{Activity, Folds};
+use ob_gui_views::{FetchError, ViewKey};
+use ob_proto::gui::TaskStatus;
+
+use super::{
+    Cover, Overlay, Shell, feedback_host, header_host, inbox_host, panel_host, popout_host,
+    split_view,
+};
+use crate::chords::{is_toggle_inbox, is_toggle_tasks};
+use crate::ci_view::{self, OnFold, OnOpen};
+use crate::diff_column::{Placement, Width};
+use crate::sides::{Content, Side};
+use crate::status_bar;
+use crate::tasks_panel;
+use crate::tasks_panel_view;
+use crate::view_read::{Read, parsed};
+
+#[derive(Debug, Default)]
+pub(super) struct ContentReads {
+    tasks: Read<TaskStatus>,
+    /// The CI workflows opened or closed by hand.
+    folds: Folds,
+    /// What the CI side replaced, to put back when it closes.
+    ci_replaced: Option<Content>,
+    /// What was last asked for, so a failed read is not asked again on every frame.
+    asked: (String, bool),
+    /// The sides changed with no window at hand, so the keyboard goes to what is drawn next.
+    return_keys: bool,
+}
+
+fn tasks_wanted(shell: &Shell, ws: &str) -> bool {
+    split_view::shows(shell, ws, Content::Tasks).is_some()
+}
+
+/// The side with `content` on screen and nothing over it.
+fn on_screen(shell: &Shell, ws: &str, content: Content) -> Option<Side> {
+    split_view::shows(shell, ws, content)
+        .filter(|_| !shell.overlay.covers() && shell.placement(ws) != Placement::Full)
+}
+
+/// Notes what CI is about to cover, so its Hide can put it back.
+pub(super) fn replacing(shell: &mut Shell, side: Side, content: Content) {
+    let before = shell.diff_column.sides.of(side);
+    if content == Content::Ci && before != Content::Ci {
+        shell.contents.ci_replaced = Some(before);
+    }
+}
+
+/// Gives the content's side back when it is on screen, else brings it up on one.
+pub(super) fn toggle(shell: &mut Shell, content: Content, cx: &mut Context<'_, Shell>) {
+    match content {
+        Content::Inbox => inbox_host::toggle(shell, cx),
+        Content::Feedback => feedback_host::toggle(shell, cx),
+        Content::Tasks => toggle_tasks(shell, cx),
+        Content::Ci => toggle_ci(shell, cx),
+        Content::Claude
+        | Content::Diff
+        | Content::Browser
+        | Content::Shell
+        | Content::Editor
+        | Content::Turns
+        | Content::Artifacts
+        | Content::Findings
+        | Content::KeyChanges => {}
+    }
+}
+
+/// Brings the content up, leaving one already on screen where it is. It ends a Cinema or Full mode
+/// and closes the gallery, so what was asked for is drawn.
+pub(super) fn show(shell: &mut Shell, content: Content, cx: &mut Context<'_, Shell>) {
+    shell.cover = Cover::None;
+    shell.diff_column.enlarged = None;
+    let ws = shell.controller.workspaces().focused();
+    if ws.is_some_and(|ws| on_screen(shell, ws, content).is_none()) {
+        toggle(shell, content, cx);
+    }
+}
+
+/// A one-pane window draws what was just picked; giving a side back shows its terminal.
+pub(super) fn picked(shell: &mut Shell, content: Option<Content>) {
+    let narrow = shell.diff_column.width() == Width::Narrow;
+    shell.diff_column.single = content.filter(|_| narrow);
+    // a narrow window moves the keyboard off a covered terminal itself
+    shell.contents.return_keys = content.is_none() || !narrow;
+}
+
+/// Clears what would draw over a side about to show.
+pub(super) fn uncover(shell: &mut Shell, ws: &str, cx: &Context<'_, Shell>) {
+    if shell.over.peek.state.open(ws).is_some() {
+        panel_host::close_panel(shell, cx);
+    }
+    shell.focus_turns(false);
+    shell.focus_top(false);
+    shell.overlay = Overlay::None;
+    shell.diff_column.close_full(ws);
+    shell.diff_column.blur();
+}
+
+fn toggle_tasks(shell: &mut Shell, cx: &mut Context<'_, Shell>) {
+    let Some(ws) = shell.controller.workspaces().focused().map(str::to_owned) else {
+        return;
+    };
+    if on_screen(shell, &ws, Content::Tasks).is_some() {
+        let sides = shell.diff_column.sides.without_tasks();
+        split_view::set_sides(shell, sides, cx);
+        picked(shell, None);
+    } else {
+        uncover(shell, &ws, cx);
+        let before = shell.diff_column.sides;
+        let sides = if split_view::editor_runs(shell, &ws) {
+            before.with_tasks_beside_editor()
+        } else {
+            before.with_tasks()
+        };
+        let side = sides.side_of(Content::Tasks).unwrap_or(Side::Right);
+        split_view::set_sides(shell, sides, cx);
+        shell.diff_column.reveal(side);
+        picked(shell, Some(Content::Tasks));
+    }
+    cx.notify();
+}
+
+fn toggle_ci(shell: &mut Shell, cx: &mut Context<'_, Shell>) {
+    let Some(ws) = shell.controller.workspaces().focused().map(str::to_owned) else {
+        return;
+    };
+    let sides = shell.diff_column.sides;
+    if let Some(side) = on_screen(shell, &ws, Content::Ci) {
+        let before = shell.contents.ci_replaced.take();
+        let back = sides.restored(popout_host::in_column(shell, before));
+        split_view::set_sides(shell, sides.picked(side, back), cx);
+        picked(shell, None);
+    } else {
+        uncover(shell, &ws, cx);
+        let side = sides.side_of(Content::Ci).unwrap_or_else(|| {
+            sides
+                .side_of(Content::Editor)
+                .filter(|_| split_view::editor_runs(shell, &ws))
+                .map_or_else(|| sides.beside_agent(), Side::across)
+        });
+        replacing(shell, side, Content::Ci);
+        split_view::set_sides(shell, sides.picked(side, Content::Ci), cx);
+        shell.diff_column.reveal(side);
+        picked(shell, Some(Content::Ci));
+    }
+    cx.notify();
+}
+
+/// The content a window chord toggles.
+pub(super) fn chord(event: &KeyDownEvent) -> Option<Content> {
+    match (is_toggle_tasks(event), is_toggle_inbox(event)) {
+        (true, _) => Some(Content::Tasks),
+        (false, true) => Some(Content::Inbox),
+        (false, false) => None,
+    }
+}
+
+pub(super) fn settle_keyboard(shell: &mut Shell, window: &mut Window, cx: &mut Context<'_, Shell>) {
+    if std::mem::take(&mut shell.contents.return_keys) {
+        shell.focus_pane(window, cx);
+    }
+}
+
+fn read(shell: &mut Shell, cx: &Context<'_, Shell>) {
+    let Some(ws) = shell.controller.workspaces().focused().map(str::to_owned) else {
+        return;
+    };
+    let wanted = tasks_wanted(shell, &ws);
+    shell.contents.asked = (ws.clone(), wanted);
+    if wanted {
+        shell.read_view(ViewKey::Tasks(ws), cx);
+    }
+}
+
+/// Reads for a side that has just come up or moved to another workspace. Changes arrive as events.
+pub(super) fn follow(shell: &mut Shell, cx: &Context<'_, Shell>) {
+    let ws = shell.controller.workspaces().focused();
+    if ws.is_some_and(|ws| {
+        shell.contents.asked.0 != ws || shell.contents.asked.1 != tasks_wanted(shell, ws)
+    }) {
+        read(shell, cx);
+    }
+}
+
+/// Keeps a reply for the focused workspace's side and redraws when it changed.
+pub(super) fn apply(
+    shell: &mut Shell,
+    key: &ViewKey,
+    body: &Result<String, FetchError>,
+    cx: &mut Context<'_, Shell>,
+) {
+    let (ViewKey::Tasks(ws) | ViewKey::Inbox(ws) | ViewKey::Feedback(ws)) = key else {
+        return;
+    };
+    let changed = match () {
+        () if matches!(key, ViewKey::Inbox(_)) => inbox_host::apply(shell, ws, body),
+        () if matches!(key, ViewKey::Feedback(_)) => feedback_host::apply(shell, ws, body),
+        () => tasks_read(shell, ws, body),
+    };
+    if changed {
+        cx.notify();
+    }
+}
+
+/// Keeps the tasks of the focused workspace while they are shown.
+fn tasks_read(shell: &mut Shell, ws: &str, body: &Result<String, FetchError>) -> bool {
+    if !tasks_wanted(shell, ws) || shell.controller.workspaces().focused() != Some(ws) {
+        return false;
+    }
+    match parsed(body) {
+        Ok(status) => shell.contents.tasks.keep(ws, status),
+        Err(why) => {
+            shell.report(why);
+            true
+        }
+    }
+}
+
+/// What a one-pane window draws in its terminal's place.
+pub(super) fn single(shell: &Shell, ws: &str, cx: &Context<'_, Shell>) -> Option<AnyElement> {
+    let side = split_view::single_side(shell, ws)?;
+    Some(match shell.diff_column.sides.of(side) {
+        Content::Inbox => inbox_host::area(shell, ws, cx),
+        Content::Feedback => feedback_host::area(shell, ws, cx),
+        Content::Ci => ci(shell, cx),
+        Content::Tasks => tasks(shell, ws, cx),
+        Content::Claude
+        | Content::Diff
+        | Content::Browser
+        | Content::Shell
+        | Content::Editor
+        | Content::Turns
+        | Content::Artifacts
+        | Content::Findings
+        | Content::KeyChanges => return None,
+    })
+}
+
+/// The CI of the focused workspace's PR, whose Hide gives the side back.
+pub(super) fn ci(shell: &Shell, cx: &Context<'_, Shell>) -> AnyElement {
+    let weak = cx.weak_entity();
+    let hide = move |_: &mut Window, cx: &mut gpui::App| {
+        let _gone = weak.update(cx, |shell, cx| {
+            toggle(shell, Content::Ci, cx);
+        });
+    };
+    let header = shell
+        .top
+        .as_ref()
+        .is_some_and(|top| top.host.loaded())
+        .then(|| header_host::header(shell));
+    let weak = cx.weak_entity();
+    let on_fold: OnFold = Rc::new(move |scope, workflow, open, _, cx| {
+        let _gone = weak.update(cx, |shell, cx| {
+            shell.contents.folds.set(scope, workflow, open);
+            cx.notify();
+        });
+    });
+    let on_open: OnOpen = Rc::new(|url, _, cx| cx.open_url(&url));
+
+    ci_view::panel(
+        &ci_view::body(header.as_ref()),
+        (&shell.contents.folds, &on_fold, &on_open),
+        status_bar::epoch_ms(),
+        &shell.theme,
+        hide,
+    )
+}
+
+fn task_list(
+    shell: &Shell,
+    ws: &str,
+    hide: impl Fn(&mut Window, &mut gpui::App) + 'static,
+) -> AnyElement {
+    let cards = shell.controller.workspaces().cards();
+    let activity = cards
+        .iter()
+        .find(|card| card.ws == ws)
+        .map_or(Activity::Away, |card| card.activity);
+    let model = tasks_panel::panel(shell.contents.tasks.of(ws), activity, Timestamp::now());
+
+    tasks_panel_view::view(&model, &shell.theme, hide).into_any_element()
+}
+
+/// The tasks, whose Hide gives the side back.
+pub(super) fn tasks(shell: &Shell, ws: &str, cx: &Context<'_, Shell>) -> AnyElement {
+    let weak = cx.weak_entity();
+    let hide = move |_: &mut Window, cx: &mut gpui::App| {
+        let _gone = weak.update(cx, |shell, cx| {
+            toggle(shell, Content::Tasks, cx);
+        });
+    };
+
+    task_list(shell, ws, hide)
+}
