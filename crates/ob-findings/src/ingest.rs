@@ -9,6 +9,7 @@ use crate::args::Read;
 use crate::failure::Failure;
 use crate::ids::bot_id;
 use crate::js;
+use crate::proof;
 use crate::record::commit_sha;
 use crate::store::Store;
 use crate::summary::summary_of;
@@ -130,6 +131,8 @@ struct Stored {
     pr: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     sha: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    proof: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -192,6 +195,7 @@ fn stored_from(thread: &Value, ws: &str, repo: &str, pr: u64, now_ms: u64) -> Op
         repo: (!repo.is_empty()).then(|| repo.to_owned()),
         pr: Some(pr),
         sha: commit_sha(text(thread, "commit")),
+        proof: proof::in_body(body),
     })
 }
 

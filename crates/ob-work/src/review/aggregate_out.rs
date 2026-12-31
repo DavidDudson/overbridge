@@ -1,5 +1,6 @@
 //! `review aggregate`'s printed and saved output: findings with ids, coverage table, notes, per-reviewer tally, summary.
 
+use ob_findings::proof;
 use ob_termtext::{cell, pad_start, text_width};
 use serde_json::{Map, Number, Value, json};
 
@@ -402,13 +403,24 @@ fn identified(one: &super::aggregate::Kept) -> Value {
         "detail": finding.detail,
         "suggestion": finding.suggestion,
         "persona": one.persona,
-        "id": finding_id(&one.persona, finding.severity.name(), &finding.file, i64::from(finding.line)),
+        "id": id_of(one),
     });
 
-    if one.reviewers.len() > 1
-        && let Some(fields) = out.as_object_mut()
-    {
-        fields.insert("reviewers".to_owned(), json!(one.reviewers));
+    if let Some(fields) = out.as_object_mut() {
+        if let Some(bug) = finding.bug {
+            fields.insert("bug".to_owned(), json!(bug));
+        }
+        let said = proof::line(finding.bug, &finding.category, &finding.proof);
+
+        if !finding.proof.is_empty() {
+            fields.insert("proof".to_owned(), json!(finding.proof));
+        } else if said.is_some() {
+            fields.insert("unproven".to_owned(), json!(true));
+        }
+
+        if one.reviewers.len() > 1 {
+            fields.insert("reviewers".to_owned(), json!(one.reviewers));
+        }
     }
 
     out
@@ -420,6 +432,7 @@ fn id_of(one: &super::aggregate::Kept) -> String {
         one.finding.severity.name(),
         &one.finding.file,
         i64::from(one.finding.line),
+        &one.finding.summary,
     )
 }
 
@@ -544,7 +557,7 @@ fn next_steps(
     next.push("triage for merge, not polish, then report once with ReportFindings".to_owned());
 
     if own && !apply.is_empty() {
-        next.push(format!("apply only the small clear-cut fixes in `apply` (apply.md). Never apply a nit with no change request at its spot. Then run: review outcome {dir} --fixed <ids of the findings you fixed> --skipped <ids you left>"));
+        next.push(format!("apply only the small clear-cut fixes in `apply` (apply.md). Never apply a nit with no change request at its spot. Then run: review outcome {dir} --fixed <ids of the findings you fixed> --notes <JSON of how each was fixed> --skipped <ids you left>"));
         next.push("run review mark once the fixes are committed".to_owned());
     } else if !own {
         next.push("report only. This is someone else's branch. Edit and push nothing".to_owned());

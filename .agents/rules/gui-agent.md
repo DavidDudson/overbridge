@@ -1,5 +1,6 @@
 ---
 paths:
+  - "crates/ob-chat/**"
   - "crates/ob-gui-chat/**"
   - "crates/ob-gui/src/orchestrator*.rs"
   - "crates/ob-gui/src/composer_host.rs"

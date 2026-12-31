@@ -15,7 +15,7 @@ There are two modes, picked by `sync.strategy` in `overbridge.yml` (`mcp__overbr
 - **Merge** never rewrites commits, so it is safe on a branch other people build on.
 - **Rebase** rewrites commits.
 
-Before you rebase a shared branch, agree it first. Rebase only inside this workspace's own worktree (that is where `sync-main --rebase` runs). The guard refuses `git rebase` and `git pull --rebase` in a shared checkout (a bare clone, `@explore`, another workspace). There they collide with fetches on the same locks.
+Before you rebase a shared branch, agree it first.
 
 ## Stacks first
 
@@ -137,6 +137,7 @@ Stop once everything is pushed, and say CI is left to the watch. The watch bring
 
 ## Rules
 
+- For a check that also fails on the default branch, follow "Red on the default branch" in `../pickup/ci.md`. Do not ask the user about it.
 - Ask about a conflict you do not understand.
 - Don't take one side wholesale without reading the other.
 - Report what you resolved and how (per file or commit), and anything unsure.

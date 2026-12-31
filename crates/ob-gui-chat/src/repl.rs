@@ -111,8 +111,8 @@ mod tests {
     use rstest::rstest;
 
     use super::*;
-    use crate::claude::claude_events;
     use crate::transcript::Transcript;
+    use ob_chat::claude_events;
 
     fn tool(name: &str, input: &str, output: &str, failed: bool) -> Tool {
         Tool {

@@ -25,6 +25,9 @@ pub const BODY_MAX: usize = 1 << 16;
 /// In the daemon's folder (0600): a person's frontends read it, an agent never does.
 pub const HUMAN_TOKEN_FILE: &str = "action-human-token";
 
+/// What a person's approval sends.
+pub const SHIP_PROMPT: &str = "/ship-pr";
+
 /// In the meta folder (0600).
 pub const LEDGER_FILE: &str = "action-ledger.json";
 

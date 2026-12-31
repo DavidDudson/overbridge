@@ -17,7 +17,8 @@ use ob_proto::gui::{
 };
 use ob_request::{Kind, Record, Status, Store, shown};
 use ob_section::Section as _;
-use ob_state::{Group, KindWords, Registry, StateSection, StepFacts, check_kind};
+use ob_shellview::check_kind;
+use ob_state::{Group, KindWords, Registry, StateSection, StepFacts};
 use serde::Deserialize as _;
 use serde_json::{Map, Value, json};
 
@@ -791,16 +792,34 @@ fn state_check(checks: &[ob_state::CheckFacts]) -> Option<StateCheck> {
     let shown = running.or_else(|| checks.first())?;
 
     Some(StateCheck {
-        kind: match check_kind(&shown.command) {
-            ob_state::CheckKind::Lint => CheckKind::Lint,
-            ob_state::CheckKind::Types => CheckKind::Types,
-            ob_state::CheckKind::Format => CheckKind::Format,
-            ob_state::CheckKind::Test => CheckKind::Test,
-            ob_state::CheckKind::Build => CheckKind::Build,
-            ob_state::CheckKind::Other => CheckKind::Other,
-        },
+        kind: wire_kind(
+            shown
+                .kind
+                .as_deref()
+                .and_then(ob_shellview::CheckKind::from_name)
+                .unwrap_or_else(|| check_kind(&shown.command, &[])),
+        ),
         running: running.is_some(),
     })
+}
+
+const fn wire_kind(kind: ob_shellview::CheckKind) -> CheckKind {
+    use ob_shellview::CheckKind as Kind;
+
+    match kind {
+        Kind::Test => CheckKind::Test,
+        Kind::Lint => CheckKind::Lint,
+        Kind::Typecheck => CheckKind::Types,
+        Kind::Format => CheckKind::Format,
+        Kind::Build => CheckKind::Build,
+        Kind::Budget => CheckKind::Budget,
+        Kind::Deps => CheckKind::Deps,
+        Kind::Visual => CheckKind::Visual,
+        Kind::Docs => CheckKind::Docs,
+        Kind::Codegen => CheckKind::Codegen,
+        Kind::Git => CheckKind::Git,
+        Kind::Other => CheckKind::Other,
+    }
 }
 
 fn waiting_requests(meta: &Path, now: u64) -> BTreeMap<String, u32> {

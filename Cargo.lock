@@ -5223,6 +5223,18 @@ name = "ob-channel"
 version = "0.1.0-dev"
 
 [[package]]
+name = "ob-chat"
+version = "0.1.0-dev"
+dependencies = [
+ "ob-section",
+ "pretty_assertions",
+ "rstest",
+ "schemars",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "ob-check"
 version = "0.1.0-dev"
 dependencies = [
@@ -5481,7 +5493,6 @@ dependencies = [
 name = "ob-fs"
 version = "0.1.0-dev"
 dependencies = [
- "hmac",
  "pretty_assertions",
  "rstest",
  "rustix",
@@ -5638,14 +5649,12 @@ dependencies = [
 name = "ob-gui-chat"
 version = "0.1.0-dev"
 dependencies = [
+ "ob-chat",
  "ob-diff",
  "ob-gui-api",
  "ob-gui-views",
- "ob-section",
  "pretty_assertions",
  "rstest",
- "schemars",
- "serde",
  "serde_json",
 ]
 
@@ -5847,6 +5856,8 @@ dependencies = [
 name = "ob-inbox"
 version = "0.1.0-dev"
 dependencies = [
+ "hmac",
+ "ob-action",
  "ob-fs",
  "ob-history",
  "ob-proc",
@@ -5856,6 +5867,7 @@ dependencies = [
  "pretty_assertions",
  "rstest",
  "serde_json",
+ "sha2",
  "tempfile",
  "thiserror 2.0.27",
 ]
@@ -6001,6 +6013,7 @@ dependencies = [
  "ob-config",
  "ob-fs",
  "ob-history",
+ "ob-inbox",
  "ob-meter",
  "ob-proc",
  "ob-proto",
@@ -6028,6 +6041,7 @@ dependencies = [
  "ob-fs",
  "ob-guardprop",
  "ob-history-native",
+ "ob-inbox",
  "ob-job",
  "ob-localreview",
  "ob-proc",
@@ -6664,6 +6678,7 @@ dependencies = [
  "pretty_assertions",
  "regex",
  "regress",
+ "reqwest",
  "rstest",
  "rustix",
  "schemars",
@@ -6703,6 +6718,7 @@ dependencies = [
  "ob-spawn",
  "pretty_assertions",
  "rstest",
+ "rustix",
  "serde",
  "serde_json",
  "tempfile",
@@ -6756,6 +6772,7 @@ dependencies = [
  "ob-bindings-run",
  "ob-browser",
  "ob-cache",
+ "ob-chat",
  "ob-checkq",
  "ob-checks",
  "ob-cli",
@@ -6769,7 +6786,6 @@ dependencies = [
  "ob-git",
  "ob-guard",
  "ob-guardprop",
- "ob-gui-chat",
  "ob-gui-views",
  "ob-history",
  "ob-history-native",

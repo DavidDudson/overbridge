@@ -10,13 +10,9 @@ Use **`TEMPLATE.md` in this skill's directory** in every repo, in place of the r
 
 Then check the filled body, footer included, and fix every entry in `problems` before `mcp__overbridge__gh_pr_create` or any body edit:
 
-```sh
-overbridge pr body --check --type <feat|fix|perf|refactor|deps|docs|chore|test|ci> --body-file - <<'EOF'
-<filled body>
-EOF
-```
+`mcp__overbridge__pr_body {"check": true, "type": "<feat|fix|perf|refactor|deps|docs|chore|test|ci>", "body": "<filled body>"}`. Call the tool, not the CLI through Bash.
 
-It prints `{"ok":…,"problems":[…]}` and exits 1 on a problem. It checks placeholders, headings, checklists, empty labels, the why, the bullet and sentence limits, colons and semicolons inside a sentence, the dependency block and where the closing line sits.
+It returns `{"ok":…,"problems":[…]}`. It checks placeholders, headings, checklists, empty labels, the why, the bullet and sentence limits, colons and semicolons inside a sentence, the dependency block and where the closing line sits.
 
 # 9. Create the PR
 
@@ -29,3 +25,8 @@ It prints `{"ok":…,"problems":[…]}` and exits 1 on a problem. It checks plac
 5. Keep a copy for the artifacts view. Pipe the body you sent into `overbridge artifacts add --kind pr-body --title "<PR title>" -` (stdin, so no temp file is left to list twice). Skip it when the command fails; the PR is the record.
 6. A repo can have a counterpart PR in another repo (a frontend change and its e2e tests, an API and its client). If it does, name each in the other's description. Put it at the very top, in full `owner/repo#number` form, and say which one carries the change. Keep both honest as things move.
 7. Report the PR as a link. Confirm draft, ready or ready on green, the base branch, and what the receipts ended up as (N published, or the reason there are none).
+
+## Writing the body
+
+- Don't name a personal skill, agent or review tool in a PR body or title; describe outcomes, not tooling. Don't mention manual testing.
+- Write the body for the reviewer, about the change, not the process. Say what changed, why and where to look, plainly and with nothing extra. Use "I" only for a judgement call. No author checklist or narrated investigation ("I first thought", "turned out to be", "worth flagging"). Don't revise a claim in place: publish the correct one and delete the wrong one. After review feedback or a red build, rewrite the affected section as though it were always correct. Cut anything that would not change a reviewer's decision (verbatim changelogs, which local check caught what, how the work went).

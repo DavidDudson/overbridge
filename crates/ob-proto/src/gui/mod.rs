@@ -753,6 +753,12 @@ wire_enum! {
         Format => "format",
         Test => "test",
         Build => "build",
+        Budget => "budget",
+        Deps => "deps",
+        Visual => "visual",
+        Docs => "docs",
+        Codegen => "codegen",
+        Git => "git",
         Other => "other",
     }
 }

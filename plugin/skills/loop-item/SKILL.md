@@ -71,7 +71,7 @@ If `prs` holds an open PR that covers it, stop and offer `pickup` instead of sta
 
 ## 3. Scope gate (STOP on SPLIT or CLARIFY)
 
-Run the `scope-item` skill on the id. `SPLIT` and `CLARIFY` are hard stops: surface them and wait.
+Run the `scope-item` skill on the id. `SPLIT` and `CLARIFY` are hard stops: surface them and wait. An item that is only blocked ends as `scope-item` says, with no question.
 If the item splits, run the first slice only (continue with its id). The rest are separate runs, stacked with `gh stack add` in this workspace: never a new workspace for a layer. Size the layers with `mcp__overbridge__stack_policy {"layers": "..."}` (`ship-pr` step 1) before `gh stack add`. Keep the verdict and its one-line reason for the plan.
 
 ## 4. Claim the branch
@@ -166,7 +166,7 @@ Before moving on, read `mcp__overbridge__task_status`: resolve what the work and
 In stop-before-PR mode, skip steps 8 and 9: the work stays committed on the claimed branch, unpushed, with no PR.
 Set no further phase. Go to the report and end the turn: say the branch is committed and reviewed, and name `ship-pr` as the next step. The user or a later `/loop-item <id> --pr` opens the PR with `ship-pr`.
 
-Run `ship-pr`. When `mcp__overbridge__ship_prepare` prints `localReview` `false`, it opens the PR without asking. When `true`, `pr` is null and the user has neither asked you to ship nor approved the local review, `ship-pr` commits, runs the panel and stops at `local_review_ready` before the push: report as in stop-before-PR mode. With `closeFully.on` (`mcp__overbridge__ship_prepare`), follow `ship-pr` "Close fully" for what is left and for the closing line (`Closes <id>`, except in an unattended run with unfiled drafts). Otherwise put `Closes <id>` in the PR body when
+Run `ship-pr`. When `mcp__overbridge__ship_prepare` prints `localReview` `false`, it opens the PR without asking. When `true`, `pr` is null and the user has neither asked you to ship nor approved the local review, `ship-pr` commits, runs the panel and stops at `local_review_ready` before the push: report as in stop-before-PR mode. With `closeFully.on` (`mcp__overbridge__ship_prepare`), follow `../ship-pr/close-fully.md` for what is left and for the closing line (`Closes <id>`, except in an unattended run with unfiled drafts). Otherwise put `Closes <id>` in the PR body when
 this PR finishes the item, and `Refs <id>` when it does not. Write the PR body by the `writing` skill (`../writing/SKILL.md`).
 
 ## 9. Leave CI to the watch
@@ -178,7 +178,7 @@ is `pickup`, run on its own when the reviews land.
 
 A run ends only under the finish rule in `../workspace/tasks.md`, in both modes: `mcp__overbridge__task_status` has nothing open beyond what is `blocked`. A run that stops early resolves each task it drops, with the reason.
 
-Some runs end with no PR. Examples are a `SPLIT` whose slices were filed for other workspaces, an item already done or a duplicate, or a block you cannot clear. Once nothing is uncommitted or unpushed, end such a run with `mcp__overbridge__cleanup_mark {"reason": "<why>", "items": "<filed ids>"}` (`items` is optional). Then the orchestrator can remove the workspace.
+Some runs end with no PR. Examples are a `SPLIT` whose slices were filed for other workspaces, an item already done or a duplicate, or a block you cannot clear and no `overbridge wait` condition covers. Once nothing is uncommitted or unpushed, end such a run with `mcp__overbridge__cleanup_mark {"reason": "<why>", "items": "<filed ids>"}` (`items` is optional). Then the orchestrator can remove the workspace.
 
 Stop-before-PR mode: item id, branch, the commits left on it, and what the review left for the user; say that no PR was opened.
 Full mode, one line: item id, branch, PR URL, build status ("left to the watch"), and what the review left for the user. Name any spun-off follow-up items and say where each should run, per the table in the `workspace` skill's `items.md` (`../workspace/items.md` from this skill's folder).

@@ -14,7 +14,8 @@ use std::process::{Command, Stdio};
 
 use ob_automation::Note;
 use ob_fs::SystemPace;
-use ob_fs::inbox::{Notice, push};
+use ob_inbox::Notice;
+use ob_inbox::store::push;
 use ob_proc::Procs;
 use ob_proc::model::ProcInfo;
 use ob_proc::usage::{self, GroupKind};

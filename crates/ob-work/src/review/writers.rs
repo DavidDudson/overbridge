@@ -223,9 +223,23 @@ fn fnv(text: &str) -> String {
     format!("{hash:08x}")
 }
 
-/// A finding's id: stable across a rerun of the same reviewer over the same lines.
-pub(super) fn finding_id(persona: &str, severity: &str, file: &str, line: i64) -> String {
-    fnv(&format!("{persona}\0{severity}\0{file}\0{line}"))
+/// A finding's id: stable across a rerun of the same reviewer saying the same thing about the same line. The
+/// summary counts by its words, so another issue there never inherits this one's decision.
+pub(super) fn finding_id(
+    persona: &str,
+    severity: &str,
+    file: &str,
+    line: i64,
+    summary: &str,
+) -> String {
+    let said = summary
+        .split(|one: char| !one.is_alphanumeric())
+        .filter(|word| !word.is_empty())
+        .map(str::to_lowercase)
+        .collect::<Vec<_>>()
+        .join(" ");
+
+    fnv(&format!("{persona}\0{severity}\0{file}\0{line}\0{said}"))
 }
 
 /// The summary line as history keeps it: single line, code blocks and long code spans removed, secrets blanked, cut.
@@ -263,7 +277,13 @@ pub(super) struct Found<'a> {
 /// The history record of one finding with its outcome.
 pub(super) fn finding_record(found: &Found<'_>, outcome: &str) -> Value {
     json!({
-        "id": finding_id(found.persona, found.severity, found.file, found.line),
+        "id": finding_id(
+            found.persona,
+            found.severity,
+            found.file,
+            found.line,
+            found.summary,
+        ),
         "severity": found.severity,
         "category": utf16_prefix(found.category, 60),
         "file": found.file,
@@ -472,7 +492,13 @@ pub(super) struct Full<'text> {
     pub(super) summary: &'text str,
     pub(super) detail: &'text str,
     pub(super) suggestion: &'text str,
+    pub(super) bug: Option<bool>,
+    pub(super) proof: &'text str,
 }
+
+/// A finding's text by reviewer, severity, file, line and id.
+pub(super) type FullBy<'find, 'text> =
+    dyn Fn(&str, &str, &str, i64, &str) -> Option<Full<'text>> + 'find;
 
 /// Where a panel ran, for the stored findings.
 pub(super) struct PanelMeta<'meta> {
@@ -566,13 +592,34 @@ fn add_meta(stored: &mut Value, meta: &PanelMeta<'_>) {
     }
 }
 
+/// What the reviewer said of a possible bug, on a stored finding; each only when said.
+fn add_proof(stored: &mut Value, full: &Full<'_>) {
+    let fields = [
+        ("bug", full.bug.map(|bug| json!(bug))),
+        (
+            "proof",
+            Some(full.proof)
+                .filter(|proof| !proof.is_empty())
+                .map(|proof| json!(proof)),
+        ),
+    ];
+
+    if let Some(object) = stored.as_object_mut() {
+        object.extend(
+            fields
+                .into_iter()
+                .filter_map(|(key, value)| Some((key.to_owned(), value?))),
+        );
+    }
+}
+
 /// Findings-store records for one panel: every reviewer finding, and a disposition for each the aggregate
 /// dropped.
 ///
-/// `full` finds text by reviewer, severity, file and line; a finding it cannot find is skipped.
-pub(super) fn panel_records<'text>(
+/// `full` finds text by reviewer, severity, file, line and id; a finding it cannot find is skipped.
+pub(super) fn panel_records(
     tally: &[Value],
-    full: &dyn Fn(&str, &str, &str, i64) -> Option<Full<'text>>,
+    full: &FullBy<'_, '_>,
     meta: &PanelMeta<'_>,
     now: u64,
 ) -> Vec<Value> {
@@ -591,7 +638,7 @@ pub(super) fn panel_records<'text>(
         for one in found {
             let text = |key: &str| one.get(key).and_then(Value::as_str).unwrap_or_default();
             let line = one.get("line").and_then(Value::as_i64).unwrap_or(0);
-            let Some(whole) = full(name, text("severity"), text("file"), line) else {
+            let Some(whole) = full(name, text("severity"), text("file"), line, text("id")) else {
                 continue;
             };
             let severity = ["change-requested", "nit", "future"]
@@ -614,6 +661,7 @@ pub(super) fn panel_records<'text>(
                 "recommendation": recommendation(&whole),
             });
 
+            add_proof(&mut stored, &whole);
             add_meta(&mut stored, meta);
             out.push(stored);
 

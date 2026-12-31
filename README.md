@@ -10,7 +10,7 @@
 - **A guard around every agent.** A PreToolUse hook blocks file access in other workspaces, writes outside the workspace, raw branch switching and admin commands. It fails closed.
 - **Approvals you pick.** `agent.approvals` in the root `config.yml` says which changes wait for your approval: `agent-files`, `readmes`, `docs` and `comments` (on by default, the rest off).
 - **Local review where it matters.** Finished work waits for your review before it ships, except on repos where your GitHub role is ADMIN (owner). `agent.local-review` under `repos.<name>`, `owners.<owner>` or `defaults` in the root `config.yml`, or `watch.local-review` for every repo, overrides that.
-- **Settings the app saves.** `app-settings.json`, beside the root `config.yml`, takes the same keys except `owners`. `config.yml` wins key by key, except that `repos.<name>` in the app file also beats that repo's `overbridge.yml` and the `defaults` and `owners` lines. Agents cannot write it, and `config check` validates it.
+- **Settings the app saves.** `app-settings.json`, beside the root `config.yml`, takes the same keys except `owners`, and of `hooks` only `enabled`, so it never adds a command. `hooks.enabled.<hook>: false` switches a hook off; every hook is on by default. `config.yml` wins key by key, except that `repos.<name>` in the app file also beats that repo's `overbridge.yml` and the `defaults` and `owners` lines. Agents cannot write it, and `config check` validates it.
 - **A loop you approve.** The agent plans, you approve, it implements, reviews its own diff and opens the PR. The watch wakes it when CI fails, a conflict appears, a review bot comments or its stack parent merged under it. A wake resumes the last conversation unless it is both cold and large, then starts fresh (`watch.session`, default `auto` per wake type; `watch.auto-idle-minutes`, `watch.auto-context-tokens`); `watch.auto-sync` and `hooks.sync-conflict` settle what needs no agent. On repos you own, a ready PR merges by itself (`watch.automerge`).
 - **Auto-merge.** `agent.auto-merge: true` under `repos.<name>`, `owners.<owner>` or `defaults` in the root `config.yml` turns on GitHub auto-merge for every open PR you authored against the default branch of a registered repo, claimed or not, once it is not a draft and nothing is stacked on it. It needs the watch on and **Allow auto-merge** in the repo's GitHub settings; where that is off, the automation log says so. GitHub does the merging: overbridge never merges a PR for this setting. Off by default.
 - **Ready or draft.** `agent.pr-open` under `repos.<name>`, `owners.<owner>` or `defaults` in the root `config.yml` opens PRs as `draft` (default), `ready`, or `ready-on-green`: a draft whose body carries `<!-- ready-on-green -->`, which the server marks ready once its checks pass. It needs the watch on and acts only on your own PRs that a workspace claims or watches. A PR with no checks stays a draft, as does one with no marker or whose ready or draft state was ever changed. Do not use it where CI skips drafts: skipped checks can read as passed.
@@ -30,6 +30,14 @@ pr-label-rules:
   - add: [team-payments]
     fields: { customfield_10001: [Payments] } # also: labels, priority, parent
 ```
+
+## Tracker sync
+
+`project-management.sync` in a repo's `overbridge.yml` keeps the items workspaces claim in step: `assign: true` assigns an unassigned one to you, and `status` names what each stage (`todo`, `in-progress`, `in-review`, `done`) writes. On GitHub, `status.project` names the Projects board.
+
+On Jira, overbridge calls the REST API of the server in jira-cli's config (`jira init`) with `JIRA_API_TOKEN` from the server's environment; a token kept in the keychain or netrc is not read. The server must be `https`, or `http` on this machine. `status` takes Jira status names and no `project`: a block that names one is ignored, so a Jira repo that inherits one sets `project: null`. A ticket at or past a stage's status, or done, is not moved. Where no single transition reaches the target, overbridge takes the shortest route it has learned: it saves the status names each ticket offers (never transition ids) in `jira-transitions.json`, so a longer route works once tickets have been seen along it. No route passes through a done status.
+
+On Jira, `fields` maps a field id to the value a blank field takes when a ticket is claimed or filed (`active-sprint` is the board's active sprint), and `labels` are added to it. A set field is never overwritten; a field Jira refuses is skipped and reported. `estimate-field` names the field `scope-item` writes its estimate to (`item edit --estimate`), again only when blank.
 
 ## Quick start
 

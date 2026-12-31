@@ -11,15 +11,16 @@ use gpui_component::input::InputState;
 use gpui_component::{Icon, Sizable as _};
 use ob_gui_api::control_ids::{
     ControlId, SETTINGS_DISCARD, SETTINGS_DOWN, SETTINGS_LIST_ADD, SETTINGS_LIST_REMOVE,
-    SETTINGS_OPEN_CONFIG, SETTINGS_OPEN_LINE, SETTINGS_PAGE, SETTINGS_RADIO, SETTINGS_RESET,
-    SETTINGS_RESET_ALL, SETTINGS_RESET_PAGE, SETTINGS_SAVE, SETTINGS_SCOPE, SETTINGS_SEGMENT,
-    SETTINGS_TOGGLE, SETTINGS_UP,
+    SETTINGS_MANUAL, SETTINGS_OPEN_CONFIG, SETTINGS_OPEN_LINE, SETTINGS_PAGE, SETTINGS_RADIO,
+    SETTINGS_RESET, SETTINGS_RESET_ALL, SETTINGS_RESET_PAGE, SETTINGS_SAVE, SETTINGS_SCOPE,
+    SETTINGS_SEGMENT, SETTINGS_TOGGLE, SETTINGS_UP,
 };
 use ob_gui_api::metrics::{TextStyle, radius, settings as sizes, space, text};
 use ob_gui_api::{Theme, Token};
 use ob_gui_views::{
-    AGENTS_PAGE, Control, DocLine, Origin, REPOS_PAGE, SETTINGS_GROUPS, ScopeChoice, SettingChoice,
-    SettingRow, SettingsPane, StatePart, plain,
+    AGENTS_PAGE, Control, DocLine, HookCommand, OTHER_PAGE, Origin, REPOS_PAGE, SETTINGS_GROUPS,
+    ScopeChoice, SettingChoice, SettingRow, SettingsPane, StatePart, patterns_of, plain,
+    with_patterns,
 };
 use serde_json::Value;
 
@@ -61,6 +62,7 @@ pub(crate) enum Act {
     /// A row of the Agents table: its model and its effort.
     ResetRole(Vec<&'static str>),
     ResetPage,
+    Manual,
     ResetAll,
     Discard,
     Save,
@@ -276,20 +278,27 @@ pub(crate) fn control(
                 })
                 .into_any_element()
         }
-        Control::Toggle => {
+        Control::Toggle | Control::Hook { .. } => {
             let on_act = Rc::clone(on_act);
 
-            Switch::new(
-                id,
-                row.setting.title,
-                row.value.as_bool().unwrap_or_default(),
-                theme,
-            )
-            .disabled(locked)
-            .on_press(SETTINGS_TOGGLE, move |&next, window, cx| {
-                on_act(Act::Set(key, Value::from(next)), window, cx);
-            })
-            .into_any_element()
+            let label = match (&row.hook, row.on()) {
+                (None, _) => row.setting.title,
+                (Some(_), true) => "On",
+                (Some(_), false) => "Off",
+            };
+
+            let name = match row.hook {
+                Some(_) => format!("{}: {label}", row.setting.title),
+                None => label.to_owned(),
+            };
+
+            Switch::new(id, label, row.on(), theme)
+                .accessible_name(name)
+                .disabled(locked)
+                .on_press(SETTINGS_TOGGLE, move |&next, window, cx| {
+                    on_act(Act::Set(key, Value::from(next)), window, cx);
+                })
+                .into_any_element()
         }
         Control::Segmented(choices) => segmented(id, row, choices, theme, on_act),
         Control::Choice(choices) => {
@@ -300,17 +309,18 @@ pub(crate) fn control(
             key,
             value: row.text().into(),
             theme: theme.clone(),
-            disabled: locked,
+            disabled: locked || row.mapping(),
             on_act: Rc::clone(on_act),
         }
         .into_any_element(),
         Control::List => list(id, row, theme, on_act),
+        Control::Patterns { reason } => patterns(id, row, reason, theme, on_act),
         Control::States => settings_states::table(pane, locked, theme, on_act),
     }
 }
 
 fn picked(row: &SettingRow, choices: &[SettingChoice]) -> Option<usize> {
-    choices.iter().position(|choice| row.value == choice.value)
+    choices.iter().position(|choice| row.picks(choice.value))
 }
 
 fn choose(
@@ -343,11 +353,18 @@ fn segmented(
     if row.origin.locked() {
         return segments.into_any_element();
     }
+    // picking a mapping's own editor again would drop its link
+    let kept = row.mapping().then(|| picked(row, choices)).flatten();
+    let pick = choose(row.setting.key, choices, on_act);
 
     segments
         .on_press(
             &vec![SETTINGS_SEGMENT; choices.len()],
-            choose(row.setting.key, choices, on_act),
+            move |index, window: &mut Window, cx: &mut App| {
+                if Some(index) != kept {
+                    pick(index, window, cx);
+                }
+            },
         )
         .into_any_element()
 }
@@ -387,6 +404,31 @@ fn list(id: SharedString, row: &SettingRow, theme: &Theme, on_act: &OnAct) -> An
             [SETTINGS_LIST_ADD, SETTINGS_LIST_REMOVE],
             move |items, window, cx| {
                 on_act(Act::Set(key, Value::from(items)), window, cx);
+            },
+        )
+        .into_any_element()
+}
+
+fn patterns(
+    id: SharedString,
+    row: &SettingRow,
+    reason: &'static str,
+    theme: &Theme,
+    on_act: &OnAct,
+) -> AnyElement {
+    let (key, on_act) = (row.setting.key, Rc::clone(on_act));
+    let held = row.value.clone();
+
+    ListField::new(id, patterns_of(&row.value), theme)
+        .disabled(row.origin.locked())
+        .on_press(
+            [SETTINGS_LIST_ADD, SETTINGS_LIST_REMOVE],
+            move |items, window, cx| {
+                on_act(
+                    Act::Set(key, with_patterns(&held, &items, reason)),
+                    window,
+                    cx,
+                );
             },
         )
         .into_any_element()
@@ -475,6 +517,57 @@ pub(crate) fn origin(row: &SettingRow, repo: Option<&str>, theme: &Theme, on_act
     }
 }
 
+/// The commands a hook's switch turns off, read-only.
+fn hook(key: &'static str, command: &HookCommand, theme: &Theme, on_act: &OnAct) -> Div {
+    let said = |text: String| ink(theme, text::CAPTION, Token::InkMuted).child(text);
+    let lines = command
+        .lines
+        .iter()
+        .map(|line| ink(theme, text::READOUT, Token::Ink).child(line.clone()));
+    let none = command
+        .lines
+        .is_empty()
+        .then(|| said("No command for every repo.".to_owned()));
+    let own = command.repos.iter().flat_map(|(name, lines)| {
+        let none = lines.is_empty().then_some(" runs nothing");
+        let heading = said(format!("Own command in {name}{}", none.unwrap_or(":")));
+
+        std::iter::once(heading).chain(
+            lines
+                .iter()
+                .map(|line| ink(theme, text::READOUT, Token::Ink).child(line.clone())),
+        )
+    });
+    let switched = [("On", &command.on_in), ("Off", &command.off_in)]
+        .into_iter()
+        .filter(|(_, names)| !names.is_empty())
+        .map(|(state, names)| said(format!("{state} in: {}", names.join(", "))));
+    let from = command.line.map(|at| {
+        div()
+            .flex()
+            .items_center()
+            .gap(space_px(space::S8))
+            .child(said(format!("Command set by config, line {at}")))
+            .child(button(
+                SharedString::from(format!("settings-command-{key}")),
+                "Open",
+                theme,
+                (SETTINGS_OPEN_LINE, Act::Open(Some(at))),
+                on_act,
+            ))
+    });
+
+    div()
+        .flex()
+        .flex_col()
+        .gap(space_px(space::S4))
+        .children(lines)
+        .children(none)
+        .children(from)
+        .children(own)
+        .children(switched)
+}
+
 /// The repos that override a row, each a way into that repo.
 pub(crate) fn different(row: &SettingRow, theme: &Theme, on_act: &OnAct) -> Option<Div> {
     let key = row.setting.key;
@@ -536,9 +629,36 @@ fn setting(pane: &SettingsPane, row: &SettingRow, theme: &Theme, on_act: &OnAct)
                 .child(ink(theme, text::LABEL, Token::Ink).child(marked(row.setting.detail, query)))
                 .children(notes.map(|note| ink(theme, text::CAPTION, Token::InkMuted).child(note))),
         )
+        .children(
+            row.hook
+                .as_ref()
+                .map(|command| hook(row.setting.key, command, theme, on_act)),
+        )
         .child(div().flex().child(control(pane, row, theme, on_act)))
         .child(source(row, pane.scope(), theme, on_act).flex_wrap())
         .children(different(row, theme, on_act))
+}
+
+/// Where to go for what has no page.
+fn elsewhere(theme: &Theme, on_act: &OnAct) -> Div {
+    div()
+        .flex()
+        .gap(space_px(space::S8))
+        .py(space_px(space::S16))
+        .child(button(
+            "settings-open-in-editor",
+            "Open config.yml",
+            theme,
+            (SETTINGS_OPEN_CONFIG, Act::Open(None)),
+            on_act,
+        ))
+        .child(button(
+            "settings-manual",
+            "Read the manual",
+            theme,
+            (SETTINGS_MANUAL, Act::Manual),
+            on_act,
+        ))
 }
 
 fn page(
@@ -560,7 +680,8 @@ fn page(
     };
     let listed = !searching && shown.id == REPOS_PAGE;
     let table = !searching && shown.id == AGENTS_PAGE;
-    let empty = (rows.is_empty() && !listed).then(|| {
+    let other = !searching && shown.id == OTHER_PAGE;
+    let empty = (rows.is_empty() && !listed && !other).then(|| {
         let said = if !pane.loaded() {
             "Reading the settings."
         } else if searching {
@@ -603,8 +724,16 @@ fn page(
                 .py(space_px(space::S16))
                 .child(head)
                 .child(ink(theme, text::LABEL, Token::InkMuted).child(detail))
+                .when(!shown.warning.is_empty(), |body| {
+                    body.child(
+                        ink(theme, text::LABEL, Token::StatusAttention)
+                            .py(space_px(space::S8))
+                            .child(shown.warning),
+                    )
+                })
                 .children(empty)
                 .children(listed.then(|| repos::body(pane, theme, on_act)))
+                .children(other.then(|| elsewhere(theme, on_act)))
                 .children(table.then(|| settings_agents::table(pane, &rows, theme, on_act)))
                 .children(
                     rows.iter()

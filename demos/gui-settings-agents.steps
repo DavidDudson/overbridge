@@ -7,7 +7,7 @@ move 401 513
 click
 wait 3000
 # pick the orchestrator's model and save it
-move 795 351
+move 795 371
 click
 wait 1500
 key Down

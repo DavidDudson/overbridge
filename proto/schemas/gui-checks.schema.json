@@ -185,6 +185,13 @@
           },
           "type": "array"
         },
+        "gpu": {
+          "default": [],
+          "items": {
+            "type": "number"
+          },
+          "type": "array"
+        },
         "label": {
           "type": "string"
         },
@@ -337,7 +344,7 @@
       "properties": {
         "byKind": {
           "default": [],
-          "description": "`cpu` and `waiting` split by check class, largest first; a sixth entry sums the rest.",
+          "description": "`cpu`, `gpu` and `waiting` split by check class, largest first; a sixth entry sums the rest.",
           "items": {
             "$ref": "#/$defs/Split"
           },
@@ -364,6 +371,17 @@
         "from": {
           "format": "int64",
           "type": "integer"
+        },
+        "gpu": {
+          "default": [],
+          "description": "Percent of one GPU busy on average; none everywhere without a reading.",
+          "items": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "type": "array"
         },
         "memory": {
           "description": "Peak bytes of the largest check running.",

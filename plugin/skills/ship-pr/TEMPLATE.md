@@ -64,7 +64,7 @@ A PR that changes visible UI or does performance work carries receipts and one t
 ### Closing and follow-ups
 
 - Closing keywords go on a line of their own at the very end (`Closes #123` on GitHub; `Refs #123` for a slice). A Jira key goes in the PR title or commit body.
-- With `closeFully.on` (ship-pr, "Close fully"), add one `**Follow-up:**` line per follow-up ticket above the closing line: the ticket as a link, then what it covers.
+- With `closeFully.on` (ship-pr, `close-fully.md`), add one `**Follow-up:**` line per follow-up ticket above the closing line: the ticket as a link, then what it covers.
 - No other related or similar items.
 
 ### Dependencies

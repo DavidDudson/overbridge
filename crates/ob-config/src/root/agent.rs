@@ -14,7 +14,7 @@ const NATIVE_TOOLS_KEYS: &[&str] = &["mode", "allow"];
 
 const NATIVE_MODES: &[&str] = &["off", "nudge", "ban"];
 
-pub(crate) const ROLES: &[&str] = &[
+const ROLES: &[&str] = &[
     "orchestrator",
     "implementer",
     "reviewer",

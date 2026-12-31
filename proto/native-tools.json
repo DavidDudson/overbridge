@@ -2112,6 +2112,12 @@
           "description": "Logins to unassign, comma-separated",
           "type": "string",
           "example": "@me"
+        },
+        {
+          "name": "estimate",
+          "description": "Jira: write this to sync.estimate-field when it is blank; another value there is reported, not replaced",
+          "type": "string",
+          "example": "5"
         }
       ],
       "readOnly": false,
@@ -2121,7 +2127,7 @@
         "item",
         "edit"
       ],
-      "description": "Change a work item's title, body, labels or assignees. Pass at least one."
+      "description": "Change a work item's title, body, labels, assignees or (Jira) estimate. Pass at least one."
     },
     {
       "positionals": [
@@ -2383,6 +2389,12 @@
           "example": [
             "f3"
           ]
+        },
+        {
+          "name": "notes",
+          "description": "JSON object saying how each fixed id was fixed, one line each",
+          "type": "string",
+          "example": "{\"f1\":\"validate the id before the lookup\"}"
         }
       ],
       "readOnly": false,
@@ -2467,7 +2479,7 @@
       "flags": [
         {
           "name": "items",
-          "description": "JSON string: an object or an array of {source, reviewer, file, line, severity, summary, recommendation, sha}",
+          "description": "JSON string: an object or an array of {source, reviewer, file, line, severity, summary, recommendation, sha, bug, proof}",
           "type": "string",
           "example": "{\"source\":\"coderabbit\",\"reviewer\":\"coderabbitai[bot]\",\"file\":\"src/a.ts\",\"line\":12,\"severity\":\"nit\",\"summary\":\"one line\",\"recommendation\":\"the full text\"}"
         }
@@ -2479,7 +2491,7 @@
         "findings",
         "add"
       ],
-      "description": "Record a finding the ingest could not see (a review-body comment, an outside-diff nitpick): source, reviewer, file, line, severity, summary and the reviewer's full recommendation text."
+      "description": "Record a finding the ingest could not see (a review-body comment, an outside-diff nitpick): source, reviewer, file, line, severity, summary and the reviewer's full recommendation text. For a possible bug set bug and proof: the steps or input that trigger it, and what the user sees."
     },
     {
       "positionals": [
@@ -3170,6 +3182,30 @@
         "push"
       ],
       "description": "Push an event to this workspace's inbox."
+    },
+    {
+      "positionals": [
+        {
+          "name": "ids",
+          "description": "Ids of delivered events to acknowledge",
+          "rest": true
+        }
+      ],
+      "flags": [
+        {
+          "name": "all",
+          "description": "Every delivered event instead of ids",
+          "type": "boolean"
+        }
+      ],
+      "readOnly": false,
+      "scope": "workspace",
+      "tool": "inbox_ack",
+      "cli": [
+        "inbox",
+        "ack"
+      ],
+      "description": "Acknowledge inbox events once you have taken them into account. Delivery alone does not acknowledge."
     },
     {
       "positionals": [],

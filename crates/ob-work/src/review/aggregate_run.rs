@@ -14,8 +14,8 @@ use serde_json::Value;
 use super::aggregate::{Aggregate, Input, Output, Plan, aggregate};
 use super::aggregate_out::{tally_values, to_value};
 use super::writers::{
-    Full, PanelMeta, RecordMeta, append_findings, append_history, findings_to_fix, panel_records,
-    review_record,
+    Full, PanelMeta, RecordMeta, append_findings, append_history, finding_id, findings_to_fix,
+    panel_records, review_record,
 };
 use super::{NOTES, facts, fail, infer_run, outcome, print, usage};
 use crate::{Exit, Io};
@@ -106,8 +106,10 @@ fn outputs(dir: &Path) -> Option<Vec<Output>> {
 }
 
 /// The text of a finding as its reviewer wrote it.
-fn full_of<'a>(found: &'a Aggregate) -> impl Fn(&str, &str, &str, i64) -> Option<Full<'a>> {
-    move |reviewer, severity, file, line| {
+pub(super) fn full_of<'a>(
+    found: &'a Aggregate,
+) -> impl Fn(&str, &str, &str, i64, &str) -> Option<Full<'a>> {
+    move |reviewer, severity, file, line, id| {
         found
             .results
             .iter()
@@ -115,12 +117,30 @@ fn full_of<'a>(found: &'a Aggregate) -> impl Fn(&str, &str, &str, i64) -> Option
             .filter(|one| one.name == reviewer)
             .flat_map(|one| one.findings.iter().rev())
             .find(|one| {
-                one.severity.name() == severity && one.file == file && i64::from(one.line) == line
+                one.severity.name() == severity
+                    && one.file == file
+                    && i64::from(one.line) == line
+                    && finding_id(reviewer, severity, file, line, &one.summary) == id
             })
-            .map(|one| Full {
-                summary: &one.summary,
-                detail: &one.detail,
-                suggestion: &one.suggestion,
+            .map(|one| {
+                let said = found
+                    .kept
+                    .iter()
+                    .find(|kept| {
+                        kept.persona == reviewer
+                            && kept.finding.file == one.file
+                            && kept.finding.line == one.line
+                            && kept.finding.summary == one.summary
+                    })
+                    .map_or(one, |kept| &kept.finding);
+
+                Full {
+                    summary: &one.summary,
+                    detail: &one.detail,
+                    suggestion: &one.suggestion,
+                    bug: said.bug,
+                    proof: &said.proof,
+                }
             })
     }
 }

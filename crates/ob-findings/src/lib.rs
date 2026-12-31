@@ -18,6 +18,7 @@ mod ingest;
 mod js;
 mod list;
 mod number;
+pub mod proof;
 mod reasons;
 mod record;
 mod render;
@@ -26,19 +27,22 @@ mod stats;
 mod store;
 mod summary;
 mod triage;
+mod undecided;
 
 use std::path::Path;
 
 use serde_json::Value;
 
+pub use crate::dispose::{NoteFault, fix_note};
 use crate::failure::Failure;
 use crate::record::Link;
 use crate::store::Store;
+pub use crate::undecided::{Undecided, undecided};
 
 const USAGE: &str = "usage: overbridge findings taxonomy
        overbridge findings ingest [<repo>] [--pr <n>] [--fresh]
        overbridge findings dispose --items '<{id,outcome,reason,note}|[...]>'
-       overbridge findings add --items '<{source,reviewer,file,line,severity,summary,recommendation}|[...]>'
+       overbridge findings add --items '<{source,reviewer,file,line,severity,summary,recommendation,bug,proof}|[...]>'
        overbridge findings triage --items '<{id,category,recommend}|[...]>'
        overbridge findings link <id> <id>... [--key <name>]
        overbridge findings ls [--days <n>] [--source <s>] [--open] [--full] [--ws <name>] [--repo <name>] [--json]

@@ -1,7 +1,7 @@
 description = "The overbridge window on sample data: Settings opens the Agents page, a model is picked for one kind of agent and saved, then the page is shown for one repo."
 width = 1280
 height = 720
-video = "gui-settings-agents-dd04bb39.mp4"
-video_sha256 = "dd04bb39a899e9e31fe1193045d2fa5e69d57568a20dcd62ac772202d07098bd"
-poster = "gui-settings-agents-e096aab4.png"
-poster_sha256 = "e096aab48cff73445ec78c5bf09b369b84b22746655a50893758911a36ea5b34"
+video = "gui-settings-agents-d1637d24.mp4"
+video_sha256 = "d1637d2486399a3916101181a98c4aab38fc9650ed8972390b7d3757870f02fa"
+poster = "gui-settings-agents-44f9e9ff.png"
+poster_sha256 = "44f9e9ff9448948ef865f202c0787d6e8880b80f151b680688edcca624c8fc25"

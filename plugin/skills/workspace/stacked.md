@@ -17,9 +17,7 @@ gh stack submit --auto           # push + open/update every PR (drafts; see ship
 mcp__overbridge__pr_record {"repo": "<repo>"}                                                                                         # claim follows HEAD to the current layer, records its PR
 ```
 
-Only `init`, `add`, `up`, `down`, `top`, `bottom`, `push`, `submit`, `rebase`, `sync` and `view` run here.
-The guard blocks the rest. `checkout` bypasses claims, and `trunk` puts the workspace on the shared default branch. `unstack`, `modify`, `link`, `merge` and `switch` rewrite stacks across workspaces or are interactive. Ask the user for those (Merge is a top-panel action). Use the
-`gh-stack` skill for non-interactive flags and the rebase/conflict flow.
+Use the `gh-stack` skill for non-interactive flags and the rebase/conflict flow. Merge is a top-panel action.
 
 ## Conflicts (exit 3)
 

@@ -3,8 +3,9 @@
 
 use std::path::{Path, PathBuf};
 
-use ob_fs::inbox::{Once, Sender, priority_of, push_once};
+use ob_fs::inbox::{Once, priority_of, push_once};
 use ob_fs::{SystemPace, read_json, write_atomic};
+use ob_inbox::Sender;
 use ob_inbox::file_comments;
 use ob_proto::state::State;
 use ob_watch::{
@@ -78,7 +79,7 @@ pub(crate) fn run(
                             priority: priority_of(CATEGORY).unwrap_or_default(),
                             summary: &comment_summary(&target.slug, target.pr, comment),
                             body: &comment_body(comment),
-                            sender: Sender::Watch,
+                            sender: Sender::Watch.key(),
                         };
                         push_once(meta, &target.ws, &once, &SystemPace)
                     })

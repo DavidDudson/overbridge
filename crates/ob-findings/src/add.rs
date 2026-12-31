@@ -6,6 +6,7 @@ use serde_json::{Map, Value};
 use crate::failure::Failure;
 use crate::ids::bot_id;
 use crate::js;
+use crate::proof;
 use crate::record::{Finding, commit_sha};
 use crate::store::Store;
 use crate::summary::summary_of;
@@ -121,6 +122,8 @@ fn finding_from(raw: &Value, ws: &str, now: u64) -> Result<Finding, Failure> {
         dedupe_key: whole_text(object, "dedupeKey")
             .map(|key| js::utf16_prefix(&key, 80).to_owned()),
         sha: sha.as_deref().and_then(commit_sha),
+        bug: object.get("bug").and_then(Value::as_bool),
+        proof: whole_text(object, "proof").and_then(|given| proof::stored(&given)),
     })
 }
 

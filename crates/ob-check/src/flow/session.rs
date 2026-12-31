@@ -20,6 +20,7 @@ use ob_checkq::cgroup::Usage;
 use ob_checkq::run::Compiles;
 use ob_checkq::sccache;
 use ob_proto::history::{CheckCounts, NxStats};
+use ob_shellview::check_kind;
 use ob_table::Outcome as Verdict;
 use ob_turn::snapshot::{Options, worktree_tree};
 use std::cell::OnceCell;
@@ -70,6 +71,11 @@ fn ticket_for(meta: &Path, plan: &Plan, queued_at_ms: i64, hold: Option<&Stamped
         hold: hold.map(|held| held.hold.clone()),
         lane: lane_of(plan),
         requeued_at_ms: None,
+        kind: Some(
+            check_kind(&plan.command, &plan.target.check_kinds())
+                .name()
+                .to_owned(),
+        ),
     }
 }
 

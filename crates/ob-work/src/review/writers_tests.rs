@@ -42,11 +42,20 @@ fn ids_match() {
                 text(&args[0]),
                 text(&args[1]),
                 text(&args[2]),
-                args[3].as_i64().expect("line")
+                args[3].as_i64().expect("line"),
+                text(&args[4]),
             ),
             text(&case["out"])
         );
     }
+}
+
+#[test]
+fn another_issue_at_the_same_spot_has_its_own_id() {
+    let id = |summary: &str| finding_id("security", "nit", "a.rs", 3, summary);
+
+    assert_eq!(id("Token is not checked."), id("token is not checked"));
+    assert_ne!(id("token is not checked"), id("token is logged"));
 }
 
 #[test]
@@ -123,7 +132,7 @@ fn finding_records_match() {
 fn panels_match() {
     let golden = golden();
     let wholes = list(&golden, "full");
-    let find = |reviewer: &str, severity: &str, file: &str, line: i64| {
+    let find = |reviewer: &str, severity: &str, file: &str, line: i64, _: &str| {
         wholes
             .iter()
             .find(|one| {
@@ -136,6 +145,8 @@ fn panels_match() {
                 summary: text(&one["summary"]),
                 detail: text(&one["detail"]),
                 suggestion: text(&one["suggestion"]),
+                bug: one["bug"].as_bool(),
+                proof: one["proof"].as_str().unwrap_or_default(),
             })
     };
 
