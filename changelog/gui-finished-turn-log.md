@@ -5,4 +5,5 @@ date = 2027-01-01
 
 [extra]
 group = "added"
+media = "demos/gui-finished-turn-log-aca6fa4e.mp4"
 +++

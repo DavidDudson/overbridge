@@ -105,7 +105,11 @@ fn row(turn: &FinishedTurn) -> TurnLogRow {
         ending: turn.ending.as_deref().map(plain),
         time: brief_millis(turn.ended_at.saturating_sub(turn.at)),
         context,
-        tools: format!("{calls} tool calls"),
+        tools: if calls == 1 {
+            "1 tool call".to_owned()
+        } else {
+            format!("{calls} tool calls")
+        },
         checks,
         failed: turn.checks.is_some_and(|checks| checks.failed > 0),
         diff: diff(turn.files.as_deref()),
