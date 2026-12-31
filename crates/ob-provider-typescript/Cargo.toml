@@ -1,6 +1,6 @@
 [package]
 name = "ob-provider-typescript"
-description = "TypeScript and JavaScript toolchain facts"
+description = "The provider descriptor of TypeScript"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

@@ -5,7 +5,10 @@ use ob_provider::{EnvValue, EnvVar, Facts, Kind, LspServer, Marker, Provider};
 pub const PROVIDER: Provider = Provider {
     id: "typescript",
     kind: Kind::Language,
-    detect: &[Marker::File("tsconfig.json"), Marker::File("package.json")],
+    detect: &[
+        Marker::File("tsconfig.json"),
+        Marker::Dependency("typescript"),
+    ],
     requires: &[],
     section: None,
     facts: Facts {

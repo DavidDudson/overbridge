@@ -18,11 +18,19 @@ name = "obd"
 path = "src/main.rs"
 
 [dependencies]
-ob-provider = { path = "../ob-provider" }
-ob-provider-git-hooks = { path = "../ob-provider-git-hooks" }
-ob-provider-nx = { path = "../ob-provider-nx" }
+ob-detect = { path = "../ob-detect" }
 ob-provider-rust = { path = "../ob-provider-rust" }
 ob-provider-typescript = { path = "../ob-provider-typescript" }
+ob-provider-nx = { path = "../ob-provider-nx" }
+ob-provider-js-package-managers = { path = "../ob-provider-js-package-managers" }
+ob-provider-github = { path = "../ob-provider-github" }
+ob-provider-github-issues = { path = "../ob-provider-github-issues" }
+ob-provider-github-actions = { path = "../ob-provider-github-actions" }
+ob-provider-jira = { path = "../ob-provider-jira" }
+ob-provider-copilot = { path = "../ob-provider-copilot" }
+ob-provider-coderabbit = { path = "../ob-provider-coderabbit" }
+ob-provider-git-hooks = { path = "../ob-provider-git-hooks" }
+ob-provider = { path = "../ob-provider" }
 ob-automation = { path = "../ob-automation" }
 ob-daemon-proto = { path = "../ob-daemon-proto" }
 ob-ids = { path = "../ob-ids" }

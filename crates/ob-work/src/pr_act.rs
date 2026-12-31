@@ -15,6 +15,7 @@ use serde_json::Value;
 
 use crate::pr_arm;
 use crate::pr_automerge::{self, Candidate, GitCheckout};
+use crate::ship_block::{self, GitTree, PR_FIELDS, ReadError, Reads, Tree};
 use crate::{Exit, Io, Server};
 
 /// How long one `gh` call may run.
@@ -258,8 +259,9 @@ struct Act<'run> {
     gh: &'run dyn Gh,
     values: Values,
     now_ms: i64,
-    /// The root whose findings hold a PR back; none before the next major release.
+    /// The root whose findings and ship blockers hold a PR back; none before the next major release.
     findings_root: Option<std::path::PathBuf>,
+    tree: &'run dyn Tree,
 }
 
 impl Act<'_> {
@@ -271,18 +273,23 @@ impl Act<'_> {
         self.gh.run(&words)
     }
 
-    /// Why the head branch of `target` may not ship yet. One that cannot be read holds it back.
+    /// Why `target` may not ship yet: its findings, review feedback, base or checks. What cannot be read holds
+    /// it back.
     fn held(&self, target: &Target<'_>) -> Option<String> {
         let root = self.findings_root.as_deref()?;
         let number = target.number.to_string();
-        let reply = self.pr(target, &["view", &number, "--json", "headRefName"]);
-        let branch = serde_json::from_str::<Value>(&reply.stdout)
+        let reply = self.pr(target, &["view", &number, "--json", PR_FIELDS]);
+        let read = serde_json::from_str::<Value>(&reply.stdout)
             .ok()
             .filter(|_| ok(&reply))
-            .and_then(|pr| pr.get("headRefName")?.as_str().map(str::to_owned));
-        let Some(branch) = branch else {
+            .and_then(|pr| {
+                let branch = pr.get("headRefName")?.as_str()?.to_owned();
+
+                Some((pr, branch))
+            });
+        let Some((pr, branch)) = read else {
             return Some(format!(
-                "could not read its head branch to check its findings: {}",
+                "could not read it to check what blocks it: {}",
                 failure(&reply)
             ));
         };
@@ -303,6 +310,29 @@ impl Act<'_> {
             &branch,
             &ob_findings::undecided_anywhere(&meta, &names, &branch, Some(target.number)),
         )
+        .or_else(|| self.blocked(root, target.repo, &pr))
+    }
+
+    /// Why the word of `gh` or origin on `pr` holds it back.
+    fn blocked(&self, root: &Path, repo: &str, pr: &Value) -> Option<String> {
+        let gh = |args: &[&str]| {
+            let words: Vec<String> = args.iter().map(|word| (*word).to_owned()).collect();
+            let reply = self.gh.run(&words);
+
+            if ok(&reply) {
+                Ok(reply.stdout)
+            } else {
+                Err(ReadError::Gh(failure(&reply)))
+            }
+        };
+        let at = ship_block::locate(self.tree, root, None, repo);
+        let reads = Reads {
+            gh: &gh,
+            tree: self.tree,
+            repo,
+        };
+
+        ship_block::blocked(&ship_block::pr_blockers(reads, at.as_ref(), pr))
     }
 
     fn settings_key(target: &Target<'_>) -> String {
@@ -892,6 +922,7 @@ fn act(env: &Env, gh: &dyn Gh, args: &[&str], now_ms: u64) -> Result<String, Act
         values: Values::new(&env.meta()),
         now_ms: i64::try_from(now_ms).unwrap_or(i64::MAX),
         findings_root: ob_proc::next_major().then(|| env.root.clone()),
+        tree: &GitTree,
     };
 
     if matches!(*action, "merge" | "ready" | "auto" | "no-auto")
@@ -1201,6 +1232,46 @@ mod tests {
         );
     }
 
+    #[test]
+    fn a_merge_is_held_by_a_failing_check_on_its_head() {
+        let root = tempfile::tempdir().unwrap();
+        let reply = |stdout: &str| Reply {
+            code: 0,
+            stdout: stdout.to_owned(),
+            stderr: String::new(),
+        };
+        let script = Script {
+            replies: vec![
+                reply(
+                    r#"{"headRefName":"feat","number":7,"state":"OPEN","mergeable":"CONFLICTING","baseRefName":"main","statusCheckRollup":[{"name":"test","status":"COMPLETED","conclusion":"FAILURE"}]}"#,
+                ),
+                reply(
+                    r#"{"data":{"repository":{"pullRequest":{"reviewThreads":{"pageInfo":{"hasNextPage":false},"nodes":[]}}}}}"#,
+                ),
+            ],
+            calls: RefCell::new(Vec::new()),
+        };
+        let run = Act {
+            gh: &script,
+            values: Values::new(&root.path().join(".overbridge")),
+            now_ms: 1,
+            findings_root: Some(root.path().to_path_buf()),
+            tree: &GitTree,
+        };
+
+        let said = run.merge(&Target {
+            repo: "o/r",
+            number: 7,
+            head: None,
+        });
+
+        assert_eq!(
+            said,
+            "PR #7: not shipped: conflicts with its base `main`; failing check(s) on the head: test. Fix this first; pushing a fix is allowed"
+        );
+        assert_eq!(script.calls.into_inner().len(), 2);
+    }
+
     #[rstest::rstest]
     #[case::stable(false, "merged PR #7", 2)]
     #[case::next(true, "PR #7: feat has 1 undecided finding(s):", 1)]
@@ -1235,6 +1306,7 @@ mod tests {
             values: Values::new(&root.path().join(".overbridge")),
             now_ms: 1,
             findings_root: next_major.then(|| root.path().to_path_buf()),
+            tree: &GitTree,
         };
 
         let said = run.merge(&Target {

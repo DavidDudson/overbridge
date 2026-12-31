@@ -1,6 +1,10 @@
 //! What a provider is, as data: the engine reads descriptors from a [`Registry`] and never names a provider itself.
 //! `ob`, `obd` and `ob-hook` each build their own list, in the order output must follow.
 
+mod activate;
+
+pub use activate::{Activation, Evidence, Overrides, Source, activate};
+
 use ob_section::SectionInfo;
 use serde::Serialize;
 
@@ -29,6 +33,8 @@ pub enum Marker {
     ConfigKey(&'static str),
     /// A login seen commenting.
     BotLogin(&'static str),
+    /// A config key with this value. A config that declares the key decides every provider that marks it.
+    Setting(&'static str, &'static str),
 }
 
 /// How the check queue fills an environment variable of a run.

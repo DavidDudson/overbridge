@@ -1,6 +1,6 @@
 [package]
 name = "ob-provider-rust"
-description = "Rust and cargo facts"
+description = "The provider descriptor of Rust crates"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

@@ -1,6 +1,6 @@
 [package]
 name = "ob-provider-nx"
-description = "Nx monorepo facts"
+description = "The provider descriptor of the Nx monorepo tool"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

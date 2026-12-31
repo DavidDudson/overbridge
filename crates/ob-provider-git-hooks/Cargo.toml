@@ -1,6 +1,6 @@
 [package]
 name = "ob-provider-git-hooks"
-description = "Git hook framework facts"
+description = "The provider descriptor of git hook frameworks"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

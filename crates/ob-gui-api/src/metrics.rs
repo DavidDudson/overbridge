@@ -290,6 +290,10 @@ pub mod settings {
     pub const ROLE: f32 = 112.0;
 }
 
+pub mod welcome {
+    pub const PAGE_MAX: f32 = 920.0;
+}
+
 pub mod running {
     pub const APP_MIN: f32 = 120.0;
     pub const SAID_MAX: f32 = 120.0;

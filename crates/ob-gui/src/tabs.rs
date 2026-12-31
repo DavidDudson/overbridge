@@ -39,11 +39,13 @@ pub(crate) enum Tab {
     Changelog,
     /// `config.yml` and the settings the app sets.
     Settings,
+    /// The first-run pages.
+    Welcome,
     Orchestrator,
 }
 
 impl Tab {
-    pub(crate) const ALL: [Self; 12] = [
+    pub(crate) const ALL: [Self; 13] = [
         Self::Work,
         Self::Prs,
         Self::Running,
@@ -55,6 +57,7 @@ impl Tab {
         Self::Armada,
         Self::Changelog,
         Self::Settings,
+        Self::Welcome,
         Self::Orchestrator,
     ];
 
@@ -72,6 +75,7 @@ impl Tab {
             Self::Armada => "@armada",
             Self::Changelog => "@changelog",
             Self::Settings => "@settings",
+            Self::Welcome => "@welcome",
             Self::Orchestrator => ORCHESTRATOR,
         }
     }
@@ -89,6 +93,7 @@ impl Tab {
             Self::Armada => "Armada",
             Self::Changelog => "Changelog",
             Self::Settings => "Settings",
+            Self::Welcome => "Welcome",
             Self::Orchestrator => "Orchestrator",
         }
     }
@@ -112,7 +117,7 @@ impl Tab {
             Self::Changelog => vec![ViewKey::Releases],
             Self::Settings => vec![ViewKey::Settings, ViewKey::Repos],
             Self::Running => vec![ViewKey::Apps, ViewKey::AppsUsage],
-            Self::Perf | Self::Orchestrator | Self::Checks => Vec::new(),
+            Self::Perf | Self::Orchestrator | Self::Checks | Self::Welcome => Vec::new(),
         }
     }
 }
@@ -380,7 +385,7 @@ impl Tabs {
                 .into_iter()
                 .chain(self.armada.summary_key())
                 .collect(),
-            Tab::Prs | Tab::Running | Tab::Repos | Tab::Orchestrator => tab.views(),
+            Tab::Prs | Tab::Running | Tab::Repos | Tab::Welcome | Tab::Orchestrator => tab.views(),
         }
     }
 
@@ -553,6 +558,7 @@ impl Tabs {
             | Tab::Finished
             | Tab::Audit
             | Tab::Changelog
+            | Tab::Welcome
             | Tab::Orchestrator => {
                 self.work.posted(result.map(drop));
             }
@@ -574,9 +580,12 @@ impl Tabs {
             Tab::Finished => self.finished.key(key),
             Tab::Armada => self.armada.key(key),
             Tab::Changelog => self.changelog.key(key),
-            Tab::Running | Tab::Repos | Tab::Audit | Tab::Settings | Tab::Orchestrator => {
-                KeyOutcome::Ignored
-            }
+            Tab::Running
+            | Tab::Repos
+            | Tab::Audit
+            | Tab::Settings
+            | Tab::Welcome
+            | Tab::Orchestrator => KeyOutcome::Ignored,
         }
     }
 
@@ -593,6 +602,7 @@ impl Tabs {
             | Tab::Armada
             | Tab::Changelog
             | Tab::Settings
+            | Tab::Welcome
             | Tab::Orchestrator => Vec::new(),
         }
     }
@@ -631,6 +641,7 @@ mod tests {
                 "Tab: @armada Armada",
                 "Tab: @changelog Changelog",
                 "Tab: @settings Settings",
+                "Tab: @welcome Welcome",
                 "Tab: @root Orchestrator",
             ]
         );

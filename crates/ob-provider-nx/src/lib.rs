@@ -5,7 +5,7 @@ use ob_provider::{EnvValue, EnvVar, Facts, Kind, Marker, Provider};
 pub const PROVIDER: Provider = Provider {
     id: "nx",
     kind: Kind::Monorepo,
-    detect: &[Marker::File("nx.json")],
+    detect: &[Marker::File("nx.json"), Marker::Dependency("nx")],
     requires: &[],
     section: None,
     facts: Facts {
