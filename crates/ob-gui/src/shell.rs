@@ -5083,8 +5083,8 @@ impl Shell {
 
     fn tab_content(&mut self, workspace: &str, cx: &Context<'_, Self>) -> AnyElement {
         if self.placement(workspace) == Placement::Full
-            && let Some(area) = pending_side::area(self, workspace, cx)
-                .or_else(|| self.diff_content(workspace, cx))
+            && let Some(area) =
+                pending_side::area(self, workspace, cx).or_else(|| self.diff_content(workspace, cx))
         {
             return area;
         }
