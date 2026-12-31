@@ -1,0 +1,7 @@
+description = "In a terminal, overbridge providers ls shows which providers a checkout uses and why, and a providers entry switches one off."
+width = 1280
+height = 720
+video = "cli-providers-7dc717de.mp4"
+video_sha256 = "7dc717deef3d6a46a15d5eaa506ca1dc37ade4756ff5601f4a9294d49d599a79"
+poster = "cli-providers-fe30afa9.png"
+poster_sha256 = "fe30afa9915e18dacfe217c63244cb682be96dfb5aa18fee9afc47f7d928988a"

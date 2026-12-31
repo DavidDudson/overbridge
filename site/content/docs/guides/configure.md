@@ -60,6 +60,24 @@ repos:                     # over one repo's overbridge.yml
 
 The app saves its own settings in `<root>/app-settings.json`, with the same keys as `config.yml` except `owners`. `config.yml` wins key by key, so what you write there is read-only in the app. One exception: a per-repo value the app saves also beats that repo's `overbridge.yml` and the `defaults` and `owners` lines of `config.yml`; a `repos.<name>` line of `config.yml` still wins. If the app file does not load, delete it to return to `config.yml` alone.
 
+## Providers
+
+overbridge detects the languages, build tools, reviewers, CI and trackers a checkout uses. To see which are active and why, run:
+
+```sh
+overbridge providers ls
+```
+
+To correct what it detects, set `providers.<id>.enabled` in `overbridge.yml` or the root `config.yml`:
+
+```yaml
+providers:
+  typescript:
+    enabled: false
+```
+
+The root `config.yml` wins over the repo file, and the repo file wins over detection. A repo file can switch a review, CI or ticket provider on, never off.
+
 ## How a repo releases
 
 Set `release` in `<root>/config.yml`, for every repo or under `repos.<name>`. A repo's `overbridge.yml` cannot set it, and a repo with no `start` has no release information.

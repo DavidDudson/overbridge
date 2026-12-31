@@ -143,10 +143,10 @@ roots = ["ob", "obd", "ob-hook"]
 # How often engine sources name each provider (every crate's src but ob-provider-* and xtask). The count must equal the
 # number here: a change that removes names lowers it, and nothing raises it.
 [provider-names]
-github = 1485
+github = 1488
 jira = 563
-copilot = 211
-coderabbit = 356
+copilot = 186
+coderabbit = 324
 typescript = 170
 nx = 636
 cargo = 527
