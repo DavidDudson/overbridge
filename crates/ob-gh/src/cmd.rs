@@ -567,18 +567,23 @@ enum PlanError {
     NoRepo,
     Type,
     State,
+    Failure(GhFailure),
     Other(String),
 }
 
 impl From<GhFailure> for PlanError {
     fn from(failure: GhFailure) -> Self {
-        Self::Other(failure.to_string())
+        Self::Failure(failure)
     }
 }
 
 impl From<PlanError> for GhFailure {
     fn from(error: PlanError) -> Self {
-        Self::Usage(error.into())
+        if let PlanError::Failure(failure) = error {
+            failure
+        } else {
+            Self::Usage(error.into())
+        }
     }
 }
 
@@ -594,6 +599,7 @@ impl From<PlanError> for String {
             PlanError::NoRepo => "no repo: pass --repo owner/name, or run inside a repo".into(),
             PlanError::Type => "--type takes issues or prs".into(),
             PlanError::State => "--state takes open, closed or all".into(),
+            PlanError::Failure(failure) => failure.to_string(),
             PlanError::Other(message) => message,
         }
     }

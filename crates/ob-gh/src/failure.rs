@@ -2,6 +2,7 @@
 
 use crate::client::GhError;
 use crate::light::LightError;
+use crate::read_error::ReadError;
 use crate::reply_error::ReplyError;
 
 /// A failure whose text is what the user reads.
@@ -20,6 +21,9 @@ pub enum GhFailure {
         #[source]
         source: GhError,
     },
+    /// A cached read failed.
+    #[error(transparent)]
+    Read(#[from] ReadError),
     /// GitHub's reply carries no usable data, or refuses.
     #[error(transparent)]
     Reply(#[from] ReplyError),

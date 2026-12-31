@@ -6,8 +6,9 @@ use std::time::Duration;
 
 use crate::common::{Rig, aliases, issue_node, pr_node, rig_with, world};
 use ob_gh::{
-    GhBulkPolicy, GhError, GhRequest, Held, ListValue, Need, RateBudget, ReadOptions, Source,
-    handle_invalidate, handle_read, parse_invalidation, run_gh_request, ttl_of,
+    GhBulkPolicy, GhError, GhFailure, GhRequest, Held, ListValue, Need, RateBudget, ReadError,
+    ReadOptions, Source, handle_invalidate, handle_read, parse_invalidation, run_gh_request,
+    ttl_of,
 };
 use pretty_assertions::assert_eq;
 use rstest::rstest;
@@ -221,7 +222,7 @@ async fn a_missing_number_is_remembered_for_a_minute() {
 async fn a_named_write_rereads_a_list_but_keeps_it_for_a_failed_read() {
     let rig = rig_with(world(vec![], 4000), GhBulkPolicy::default());
     let held = async || Ok(ListValue::Heads(Vec::new()));
-    let failed = async || Err("down".to_owned());
+    let failed = async || Err("down".to_owned().into());
     let first = rig.bulk.list("search:k", false, held).await.unwrap();
     let touched = rig.bulk.invalidate("o/r", &[5]);
     let after = rig.bulk.list("search:k", false, failed).await.unwrap();
@@ -229,6 +230,28 @@ async fn a_named_write_rereads_a_list_but_keeps_it_for_a_failed_read() {
         (touched, first.error, after.error),
         (1, None, Some("down".to_owned()))
     );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_failed_search_keeps_the_github_cause() {
+    let rig = rig_with(
+        |_, _| Err(GhError::RateLimited("slow down".into())),
+        GhBulkPolicy::default(),
+    );
+    let request = GhRequest::Search {
+        query: "is:pr".into(),
+        limit: 5,
+        fresh: false,
+    };
+    let err = run_gh_request(&rig.bulk, &request).await.unwrap_err();
+    assert!(
+        matches!(
+            err,
+            GhFailure::Read(ReadError::GitHub(GhError::RateLimited(_)))
+        ),
+        "{err:?}"
+    );
+    assert_eq!(err.to_string(), "slow down");
 }
 
 #[tokio::test(start_paused = true)]

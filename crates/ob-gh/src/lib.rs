@@ -36,6 +36,7 @@ mod prlist_read;
 mod probe;
 mod query;
 mod rate;
+mod read_error;
 mod reply_error;
 mod review_rows;
 mod reviewers;
@@ -117,6 +118,7 @@ pub use query::{
     search_text,
 };
 pub use rate::{Clock, Hold, Observed, RateBudget, RateGate, RateStats, system_clock};
+pub use read_error::ReadError;
 pub use reply_error::ReplyError;
 pub use review_rows::{ReviewRead, read_reviews, review_detail_query};
 pub use reviewers::{
