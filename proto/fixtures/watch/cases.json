@@ -2806,6 +2806,150 @@
           "since": "2026-12-01T00:00:00.000Z",
           "noticedAt": "2026-12-10T00:00:00Z",
           "failure": "old",
+          "failedAt": "2026-12-01T00:00:00.000Z",
+          "fired": {
+            "conflict": "abc",
+            "conflictFiles": [
+              "a.rs"
+            ],
+            "ci": "abc"
+          }
+        },
+        "row": {
+          "repo": "o/r",
+          "number": 7,
+          "title": "t",
+          "url": "https://github.com/o/r/pull/7",
+          "author": "me",
+          "draft": false,
+          "updatedAt": "2026-12-15T09:00:00Z",
+          "head": "abc",
+          "mergeable": "CONFLICTING",
+          "ci": "failure",
+          "conflictFiles": [
+            "a.rs",
+            "b.rs"
+          ]
+        },
+        "bots": [
+          {
+            "source": "coderabbit|copilot",
+            "flags": "i"
+          }
+        ],
+        "gate": {
+          "draft": "open",
+          "mainFailing": []
+        }
+      },
+      "triggers": [
+        {
+          "kind": "conflict",
+          "key": "abc",
+          "why": "merge conflict in a.rs, b.rs (new: b.rs)"
+        }
+      ],
+      "fired": {
+        "repo": "r",
+        "slug": "o/r",
+        "branch": "b",
+        "pr": 7,
+        "ws": "w",
+        "since": "2026-12-01T00:00:00.000Z",
+        "noticedAt": "2026-12-10T00:00:00Z",
+        "fired": {
+          "conflict": "abc",
+          "conflictFiles": [
+            "a.rs",
+            "b.rs"
+          ],
+          "ci": "abc"
+        },
+        "feedbackFired": false,
+        "firedAt": "2026-12-15T00:00:00.000Z",
+        "firedFor": "merge conflict in a.rs, b.rs (new: b.rs)"
+      }
+    },
+    {
+      "input": {
+        "entry": {
+          "repo": "r",
+          "slug": "o/r",
+          "branch": "b",
+          "pr": 7,
+          "ws": "w",
+          "since": "2026-12-01T00:00:00.000Z",
+          "noticedAt": "2026-12-10T00:00:00Z",
+          "failure": "old",
+          "failedAt": "2026-12-01T00:00:00.000Z",
+          "fired": {
+            "conflict": "abc",
+            "conflictFiles": [
+              "a.rs",
+              "b.rs"
+            ],
+            "ci": "abc"
+          }
+        },
+        "row": {
+          "repo": "o/r",
+          "number": 7,
+          "title": "t",
+          "url": "https://github.com/o/r/pull/7",
+          "author": "me",
+          "draft": false,
+          "updatedAt": "2026-12-15T09:00:00Z",
+          "head": "abc",
+          "mergeable": "CONFLICTING",
+          "ci": "failure",
+          "conflictFiles": [
+            "a.rs"
+          ]
+        },
+        "bots": [
+          {
+            "source": "coderabbit|copilot",
+            "flags": "i"
+          }
+        ],
+        "gate": {
+          "draft": "open",
+          "mainFailing": []
+        }
+      },
+      "triggers": [],
+      "fired": {
+        "repo": "r",
+        "slug": "o/r",
+        "branch": "b",
+        "pr": 7,
+        "ws": "w",
+        "since": "2026-12-01T00:00:00.000Z",
+        "noticedAt": "2026-12-10T00:00:00Z",
+        "fired": {
+          "conflict": "abc",
+          "conflictFiles": [
+            "a.rs",
+            "b.rs"
+          ],
+          "ci": "abc"
+        },
+        "feedbackFired": false,
+        "firedAt": "2026-12-15T00:00:00.000Z",
+        "firedFor": ""
+      }
+    },
+    {
+      "input": {
+        "entry": {
+          "repo": "r",
+          "slug": "o/r",
+          "branch": "b",
+          "pr": 7,
+          "ws": "w",
+          "since": "2026-12-01T00:00:00.000Z",
+          "noticedAt": "2026-12-10T00:00:00Z",
+          "failure": "old",
           "failedAt": "2026-12-01T00:00:00.000Z"
         },
         "row": {
@@ -6857,6 +7001,16 @@
     }
   ],
   "rearm": [
+    {
+      "input": { "fired": { "conflict": "h1" }, "mergeable": "MERGEABLE" },
+      "changed": true,
+      "fired": {}
+    },
+    {
+      "input": { "fired": { "conflict": "h1" }, "mergeable": "UNKNOWN" },
+      "changed": false,
+      "fired": { "conflict": "h1" }
+    },
     {
       "input": {
         "fired": {

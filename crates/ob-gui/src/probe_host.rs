@@ -139,7 +139,22 @@ fn settings_facts(pane: &SettingsPane) -> Vec<String> {
         .flatten()
         .map(|repo| format!("repo {} {}", repo.name, repo.on_github));
 
-    head.into_iter().chain(rows).chain(repos).collect()
+    let buttons = (pane.page().id == "buttons")
+        .then(|| pane.button_items())
+        .into_iter()
+        .flatten()
+        .enumerate()
+        .map(|(at, item)| {
+            let on = if item.on { "on" } else { "off" };
+
+            format!("button {} {} {on}", at.saturating_add(1), item.id)
+        });
+
+    head.into_iter()
+        .chain(rows)
+        .chain(repos)
+        .chain(buttons)
+        .collect()
 }
 
 fn text(line: &ViewLine) -> String {

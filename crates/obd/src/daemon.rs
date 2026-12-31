@@ -192,6 +192,7 @@ impl Daemon {
             watch: cfg.watch.clone().map(|shim| {
                 Arc::new(crate::watch_run::WatchTimer::new(
                     crate::watch_run::WatchRunner {
+                        fetched: Arc::default(),
                         meta: meta_dir(&cfg.root),
                         pid: cfg.pid,
                         shim,

@@ -5,13 +5,14 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use ob_gui_api::Query;
 use ob_proto::gui::{
-    ConfigSetting, ConfigSettings, ConfigSource, RegisteredRepo, RepoConfig, Repos,
+    ConfigButton, ConfigSetting, ConfigSettings, ConfigSource, RegisteredRepo, RepoConfig, Repos,
 };
 use serde_json::{Map, Value, json};
 
 use crate::call::ActionCall;
 use crate::fetch::Fetch;
 use crate::key::{ViewKey, plain};
+use crate::settings_buttons::{self, BUTTON_LAYOUT, ButtonItem, Change};
 use crate::settings_pages::{
     Control, FIRST_PAGE, Page, REPOS_PAGE, SETTINGS_PAGES, STATE_ROWS, Setting,
 };
@@ -102,6 +103,10 @@ pub struct ScopeChoice {
 struct Target {
     repo: Option<String>,
     key: String,
+}
+
+fn entries(layout: &Value) -> Vec<Value> {
+    layout.as_array().cloned().unwrap_or_default()
 }
 
 fn spelled(repo: Option<&str>, key: &str) -> Target {
@@ -603,11 +608,28 @@ impl SettingsPane {
             .map_or(Value::Null, |entry| self.value(None, &entry.key))
     }
 
+    /// What a repo takes for a key it does not set: its owner's button layout, else what every repo takes.
+    fn beneath(&self, repo: &str, key: &str) -> Value {
+        let owners = self
+            .read
+            .model()
+            .filter(|_| spelled(Some(repo), key) == spelled(Some(repo), BUTTON_LAYOUT))
+            .and_then(|model| {
+                model
+                    .buttons
+                    .iter()
+                    .find(|list| list.repo.as_deref() == Some(repo))
+            })
+            .and_then(|list| list.owner_layout.as_ref());
+
+        owners.map_or_else(|| self.inherited(key), |places| json!(places))
+    }
+
     /// What a key comes to in a scope, without that scope's own edit.
     fn saved(&self, target: &Target) -> Value {
         match (self.held(target), &target.repo) {
             (Some(entry), _) => parsed(entry),
-            (None, Some(_)) => self.inherited(&target.key),
+            (None, Some(repo)) => self.beneath(repo, &target.key),
             (None, None) => Value::Null,
         }
     }
@@ -617,7 +639,7 @@ impl SettingsPane {
 
         match (self.edits.get(&target), repo) {
             (Some(Some(value)), _) => value.clone(),
-            (Some(None), Some(_)) => self.inherited(&target.key),
+            (Some(None), Some(repo)) => self.beneath(repo, &target.key),
             (Some(None), None) => Value::Null,
             (None, _) => self.saved(&target),
         }
@@ -687,6 +709,7 @@ impl SettingsPane {
                         | Control::List
                         | Control::Patterns { .. }
                         | Control::States
+                        | Control::Buttons
                         | Control::Hook { .. } => None,
                     };
                     let edited = |key| self.edits.contains_key(&spelled(repo, key));
@@ -792,7 +815,8 @@ impl SettingsPane {
                         | Control::Text
                         | Control::List
                         | Control::Patterns { .. }
-                        | Control::States => None,
+                        | Control::States
+                        | Control::Buttons => None,
                     },
                     replaces: overridden.then(|| text_of(&self.value(None, setting.key))),
                     differs: self.differs(setting.key),
@@ -945,6 +969,57 @@ impl SettingsPane {
         let edit = (!rows.is_empty() || !app).then(|| Value::Array(rows));
 
         self.put(spelled(None, STATE_ROWS), edit);
+    }
+
+    fn configured_buttons(&self) -> &[ConfigButton] {
+        let found = |repo: Option<&str>| {
+            self.read
+                .model()?
+                .buttons
+                .iter()
+                .find(|list| list.repo.as_deref() == repo)
+        };
+
+        found(self.scope())
+            .or_else(|| found(None))
+            .map_or(&[], |list| list.buttons.as_slice())
+    }
+
+    /// What the open scope draws with no layout of its own.
+    fn inherited_layout(&self) -> Vec<Value> {
+        self.scope().map_or_else(Vec::new, |repo| {
+            entries(&self.beneath(repo, &spelled(Some(repo), BUTTON_LAYOUT).key))
+        })
+    }
+
+    fn button_layout(&self) -> Vec<Value> {
+        entries(&self.value(self.scope(), BUTTON_LAYOUT))
+    }
+
+    /// The open scope's buttons, in the order they show.
+    #[must_use]
+    pub fn button_items(&self) -> Vec<ButtonItem> {
+        settings_buttons::items(self.configured_buttons(), &self.button_layout())
+    }
+
+    pub fn toggle_button(&mut self, id: &str) {
+        self.put_button(id, Change::Toggle);
+    }
+
+    pub fn move_button(&mut self, id: &str, left: bool) {
+        self.put_button(id, if left { Change::Left } else { Change::Right });
+    }
+
+    fn put_button(&mut self, id: &str, change: Change) {
+        let next = settings_buttons::changed(
+            self.configured_buttons(),
+            &self.button_layout(),
+            &self.inherited_layout(),
+            id,
+            change,
+        );
+
+        self.put_open(BUTTON_LAYOUT, next.map(Value::Array));
     }
 
     pub fn reset_page(&mut self) {
@@ -1519,6 +1594,27 @@ mod tests {
         pane.refresh(&Body(body));
 
         pane
+    }
+
+    #[test]
+    fn a_repo_with_no_layout_of_its_own_takes_its_owners() {
+        let mut pane = SettingsPane::default();
+        let button = json!({"id": "docs", "label": "Docs", "kind": "url", "status": true});
+        let body = json!({"file": "/r/config.yml", "settings": [
+            row("defaults.button-layout", "[]", "default", None),
+        ], "repos": [], "buttons": [
+            {"buttons": [button]},
+            {"repo": "web", "buttons": [button], "ownerLayout": [{"id": "docs", "off": true}]},
+        ]});
+        pane.refresh(&Body(body));
+        pane.show_scope(Some("web"));
+        let on = |pane: &SettingsPane| pane.button_items().first().map(|item| item.on);
+
+        assert_eq!(on(&pane), Some(false));
+        pane.toggle_button("docs");
+        assert_eq!((on(&pane), pane.unsaved()), (Some(true), 1));
+        pane.toggle_button("docs");
+        assert_eq!((on(&pane), pane.unsaved()), (Some(false), 0));
     }
 
     fn row_of(pane: &SettingsPane, key: &str) -> Option<SettingRow> {

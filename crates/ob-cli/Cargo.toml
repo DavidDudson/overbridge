@@ -17,6 +17,7 @@ ob-termtext = { path = "../ob-termtext" }
 ob-argv = { path = "../ob-argv" }
 ob-automation = { path = "../ob-automation" }
 ob-ids = { path = "../ob-ids" }
+ob-job = { path = "../ob-job" }
 jiff.workspace = true
 ob-config = { path = "../ob-config" }
 ob-fs = { path = "../ob-fs" }

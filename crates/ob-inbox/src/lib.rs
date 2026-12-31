@@ -240,11 +240,27 @@ pub fn push(meta: &Path, ws: &str, notice: Notice, body: &str, pace: &impl Pace)
         .is_some_and(|id| ask(meta, ws, (notice, body), id, pace))
 }
 
-/// [`push`] for a task that should start a new conversation ([`store::push_fresh`]).
+/// [`push`] for a watch message about `groups`, which supersedes the older ones it says again.
 #[must_use]
-pub fn push_fresh(meta: &Path, ws: &str, notice: Notice, body: &str, pace: &impl Pace) -> bool {
-    store::push_fresh(meta, ws, notice, body, pace)
-        .is_some_and(|id| ask(meta, ws, (notice, body), id, pace))
+pub fn push_grouped(
+    meta: &Path,
+    ws: &str,
+    (notice, body, fresh): (Notice, &str, bool),
+    groups: &[String],
+    pace: &impl Pace,
+) -> bool {
+    let push = if fresh {
+        store::push_fresh
+    } else {
+        store::push
+    };
+
+    push(meta, ws, notice, body, pace).is_some_and(|id| {
+        // the message is stored: without its group it only stays beside the older ones
+        let _grouped = inbox::regroup(meta, ws, &id, groups, pace);
+
+        ask(meta, ws, (notice, body), id, pace)
+    })
 }
 
 /// [`push`] for the message a person typed or pressed in a frontend, signing a ship request ([`store::push_typed`]).

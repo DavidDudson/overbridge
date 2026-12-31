@@ -1,0 +1,35 @@
+# Turn a top button off, move another and save: `just gui-record settings-buttons`.
+scenario demo
+size 1280x720
+
+expect screen fleet
+wait 800
+key ctrl+comma
+expect settings-page check-queue
+wait 1500
+move 417 569
+click
+expect settings-page buttons
+expect button 1 docs on
+expect button 3 logs on
+wait 1500
+
+# off, and out of the preview
+move 641 417
+click
+expect button 1 docs off
+expect settings-save on
+wait 1500
+
+# past Docs, on the same side of the header
+move 921 595
+click
+expect button 1 logs on
+expect button 3 docs off
+wait 1500
+
+key ctrl+s
+expect settings-unsaved 0
+expect button 1 logs on
+expect button 3 docs off
+wait 2500

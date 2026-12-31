@@ -5,12 +5,11 @@
 //! trusted only as a real folder in place: the agent writes there, so a symlink would redirect every
 //! containment check.
 
+use ob_git::GitCall;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
 use std::time::Duration;
 
 use ob_cli::Env;
-use rustix::process::{Pid, Signal, kill_process};
 
 use crate::audited::{Audit, Mode700 as _, bound_workspace, fail, real_path, repos_of, words_of};
 use crate::registry::Failed;
@@ -51,43 +50,22 @@ impl GitRun {
 }
 
 fn git_in(bare: &Path, args: &[&str]) -> GitRun {
-    let failed = |why: String| GitRun {
-        ok: false,
-        stdout: String::new(),
-        stderr: why,
-    };
-    let spawned = Command::new("git")
-        .arg("-C")
-        .arg(bare)
+    let said = GitCall::at(bare)
         .args(["-c", "core.hooksPath=/dev/null"])
         .args(args)
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn();
-    let child = match spawned {
-        Ok(child) => child,
-        Err(why) => return failed(why.to_string()),
-    };
-    let pid = Pid::from_child(&child);
-    let (sender, receiver) = std::sync::mpsc::channel();
+        .run(GIT_LIMIT);
 
-    std::thread::spawn(move || match sender.send(child.wait_with_output()) {
-        Ok(()) | Err(_) => {}
-    });
-
-    match receiver.recv_timeout(GIT_LIMIT) {
-        Ok(Ok(done)) => GitRun {
-            ok: done.status.success(),
-            stdout: String::from_utf8_lossy(&done.stdout).trim().to_owned(),
-            stderr: String::from_utf8_lossy(&done.stderr).trim().to_owned(),
+    match said {
+        Ok(done) => GitRun {
+            ok: done.ok,
+            stdout: done.stdout.trim().to_owned(),
+            stderr: done.stderr.trim().to_owned(),
         },
-        Ok(Err(why)) => failed(why.to_string()),
-        Err(_) => {
-            // a git that already ended is the goal
-            kill_process(pid, Signal::TERM).unwrap_or_default();
-            failed("timed out".to_owned())
-        }
+        Err(why) => GitRun {
+            ok: false,
+            stdout: String::new(),
+            stderr: why.to_string(),
+        },
     }
 }
 

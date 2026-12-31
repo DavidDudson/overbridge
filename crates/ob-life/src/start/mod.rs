@@ -10,13 +10,11 @@
 
 use ob_ws::LaunchRole;
 use std::path::Path;
-use std::process::Command;
 use std::time::Duration;
 
 use ob_config::{CONFIG_FILE, ROOT_CONFIG_FILE, parse_yaml, resolve_config};
 use ob_fs::read_json;
-use ob_git::{Git, GitRead as _, RepoSpec, bare_path};
-use ob_spawn::capture;
+use ob_git::{Git, GitCall, GitOutput, GitRead as _, RepoSpec, bare_path};
 use ob_stacks::worktree_path;
 use ob_work::{ItemNames, branch_stamp};
 use serde_json::Value;
@@ -87,15 +85,13 @@ pub(crate) fn committed_config(
 ) -> Result<Value, Failure> {
     let file = format!("{}:{CONFIG_FILE}", spec.name);
     let bare = bare_path(&ctx.env.root, &spec.name);
-    let mut show = Command::new("git");
-
-    show.arg("-C")
-        .arg(&bare)
+    let committed = GitCall::at(&bare)
         .arg("show")
-        .arg(format!("origin/{default}:{CONFIG_FILE}"));
-    let committed = capture(&mut show, GIT_LIMIT)
+        .arg(format!("origin/{default}:{CONFIG_FILE}"))
+        .run(GIT_LIMIT)
         .ok()
-        .filter(|done| done.success)
+        .map(GitOutput::trimmed)
+        .filter(|done| done.ok)
         .map(|done| parse_yaml(&done.stdout, &file))
         .transpose()
         .map_err(|fault| Failure::say(fault.to_string()))?;
@@ -145,15 +141,11 @@ fn fetch_once(ctx: &mut Ctx<'_>, spec: &RepoSpec) -> Result<(), Failure> {
 
 /// `git -C dir args` succeeded.
 fn git_ok(ctx: &Ctx<'_>, dir: &Path, args: &[&str]) -> bool {
-    let mut command = Command::new("git");
-
-    command.arg("-C").arg(dir).args(args);
-
-    if let Some(path) = (ctx.var)("PATH") {
-        command.env("PATH", path);
-    }
-
-    capture(&mut command, GIT_LIMIT).is_ok_and(|done| done.success)
+    GitCall::at(dir)
+        .args(args)
+        .envs((ctx.var)("PATH").map(|path| ("PATH", path)))
+        .run(GIT_LIMIT)
+        .is_ok_and(|done| done.ok)
 }
 
 /// What `start` resolved about the item before it touches a workspace.

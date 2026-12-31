@@ -3,6 +3,9 @@
 
 use serde_json::{Value, json};
 
+use crate::failure::GhFailure;
+use crate::reply_error::ReplyError;
+
 /// Runs one GraphQL request and gives the reply body.
 pub type Graphql<'a> = &'a dyn Fn(&str, Value) -> Result<Value, String>;
 
@@ -17,8 +20,6 @@ const DISCARD: &str =
     "mutation($id:ID!){ deletePullRequestReviewComment(input:{id:$id}){ clientMutationId } }";
 const DROP: &str = "mutation($id:ID!){ deletePullRequestReview(input:{pullRequestReviewId:$id}){ clientMutationId } }";
 const SUBMIT: &str = "mutation($id:ID!,$event:PullRequestReviewEvent!,$body:String){ submitPullRequestReview(input:{pullRequestReviewId:$id,event:$event,body:$body}){ clientMutationId } }";
-
-const NOT_IN_DIFF: &str = "GitHub refused the comment: its lines are not in the diff";
 
 /// A comment on one line, or on the lines from `start` to `line` of one side.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -50,32 +51,33 @@ fn text(node: &Value, pointer: &str) -> Option<String> {
     node.pointer(pointer)?.as_str().map(str::to_owned)
 }
 
-fn ask(run: Graphql<'_>, query: &str, variables: Value) -> Result<Value, String> {
+fn ask(run: Graphql<'_>, query: &str, variables: Value) -> Result<Value, GhFailure> {
     let reply = run(query, variables)?;
     let refused = reply
         .pointer("/errors/0")
         .map(|error| text(error, "/message").unwrap_or_else(|| "GitHub refused".to_owned()));
 
-    refused.map_or(Ok(reply), Err)
+    refused.map_or(Ok(reply), |message| Err(ReplyError::GitHub(message).into()))
 }
 
 /// # Errors
 /// GitHub could not be read, or holds no such pull request.
-pub fn find(run: Graphql<'_>, slug: &str, number: u64) -> Result<Found, String> {
+pub fn find(run: Graphql<'_>, slug: &str, number: u64) -> Result<Found, GhFailure> {
     let (owner, name) = slug
         .split_once('/')
-        .ok_or_else(|| format!("not a repository: {slug}"))?;
+        .ok_or_else(|| GhFailure::Usage(format!("not a repository: {slug}")))?;
     let reply = ask(
         run,
         FIND,
         json!({ "owner": owner, "name": name, "pr": number }),
     )?;
+    let missing = || GhFailure::Missing(format!("GitHub returned no {slug}#{number}"));
     let pull = reply
         .pointer("/data/repository/pullRequest")
-        .ok_or_else(|| format!("GitHub returned no {slug}#{number}"))?;
+        .ok_or_else(missing)?;
 
     Ok(Found {
-        pr: text(pull, "/id").ok_or_else(|| format!("GitHub returned no {slug}#{number}"))?,
+        pr: text(pull, "/id").ok_or_else(missing)?,
         review: pull.pointer("/reviews/nodes/0").and_then(|node| {
             Some(PendingReview {
                 id: text(node, "/id")?,
@@ -92,7 +94,11 @@ pub fn find(run: Graphql<'_>, slug: &str, number: u64) -> Result<Found, String> 
 ///
 /// # Errors
 /// GitHub refused the comment, as it does for a line outside the diff.
-pub fn add_to(run: Graphql<'_>, review: &str, comment: LineComment<'_>) -> Result<String, String> {
+pub fn add_to(
+    run: Graphql<'_>,
+    review: &str,
+    comment: LineComment<'_>,
+) -> Result<String, GhFailure> {
     let side = if comment.left { "LEFT" } else { "RIGHT" };
     let start = comment
         .start
@@ -117,13 +123,13 @@ pub fn add_to(run: Graphql<'_>, review: &str, comment: LineComment<'_>) -> Resul
         &reply,
         "/data/addPullRequestReviewThread/thread/comments/nodes/0/id",
     )
-    .ok_or_else(|| NOT_IN_DIFF.to_owned())
+    .ok_or(GhFailure::NotInDiff)
 }
 
 /// Whether `why` says GitHub cannot place the comment, so trying it again cannot help.
 #[must_use]
-pub fn unplaceable(why: &str) -> bool {
-    why == NOT_IN_DIFF || why.contains("must be part of the diff")
+pub fn unplaceable(why: &GhFailure) -> bool {
+    matches!(why, GhFailure::NotInDiff) || why.to_string().contains("must be part of the diff")
 }
 
 /// Save `comment` in the pending review, opening one on `head` when there is none.
@@ -136,14 +142,14 @@ pub fn add(
     number: u64,
     head: Option<&str>,
     comment: LineComment<'_>,
-) -> Result<String, String> {
+) -> Result<String, GhFailure> {
     let found = find(run, slug, number)?;
     if let Some(review) = found.review {
         return add_to(run, &review.id, comment);
     }
     let opened = ask(run, OPEN, json!({ "pr": found.pr, "head": head }))?;
     let review = text(&opened, "/data/addPullRequestReview/pullRequestReview/id")
-        .ok_or_else(|| "GitHub opened no review".to_owned())?;
+        .ok_or_else(|| GhFailure::Missing("GitHub opened no review".to_owned()))?;
 
     add_to(run, &review, comment).inspect_err(|_| {
         let _best_effort = ask(run, DROP, json!({ "id": review }));
@@ -152,7 +158,7 @@ pub fn add(
 
 /// # Errors
 /// GitHub refused the change.
-pub fn edit(run: Graphql<'_>, id: &str, body: &str) -> Result<(), String> {
+pub fn edit(run: Graphql<'_>, id: &str, body: &str) -> Result<(), GhFailure> {
     ask(run, EDIT, json!({ "id": id, "body": body })).map(drop)
 }
 
@@ -160,7 +166,7 @@ pub fn edit(run: Graphql<'_>, id: &str, body: &str) -> Result<(), String> {
 ///
 /// # Errors
 /// GitHub refused the delete.
-pub fn discard(run: Graphql<'_>, slug: &str, number: u64, id: &str) -> Result<(), String> {
+pub fn discard(run: Graphql<'_>, slug: &str, number: u64, id: &str) -> Result<(), GhFailure> {
     ask(run, DISCARD, json!({ "id": id }))?;
     let empty = find(run, slug, number)?
         .review
@@ -175,7 +181,7 @@ pub fn discard(run: Graphql<'_>, slug: &str, number: u64, id: &str) -> Result<()
 ///
 /// # Errors
 /// GitHub refused the submit; the review stays pending.
-pub fn submit(run: Graphql<'_>, review: &str, event: &str, body: &str) -> Result<(), String> {
+pub fn submit(run: Graphql<'_>, review: &str, event: &str, body: &str) -> Result<(), GhFailure> {
     ask(
         run,
         SUBMIT,
@@ -270,7 +276,10 @@ mod tests {
         );
 
         assert_eq!(
-            (got, script.asked.borrow()[1].1.clone()),
+            (
+                got.map_err(String::from),
+                script.asked.borrow()[1].1.clone()
+            ),
             (
                 Ok("C1".to_owned()),
                 json!({ "review": "R1", "path": "a.rs", "body": "why", "line": 9, "side": "RIGHT", "startLine": 7, "startSide": "RIGHT" })
@@ -318,7 +327,8 @@ mod tests {
         let script = Script::new(vec![json!({}), found(Some(left)), json!({})]);
 
         assert_eq!(
-            discard(&|query, vars| Ok(script.run(query, vars)), "o/r", 3, "C1"),
+            discard(&|query, vars| Ok(script.run(query, vars)), "o/r", 3, "C1")
+                .map_err(String::from),
             Ok(())
         );
         assert_eq!(script.names(), want);

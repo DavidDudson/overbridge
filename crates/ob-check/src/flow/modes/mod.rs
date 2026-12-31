@@ -19,8 +19,9 @@ use crate::changed::{
     ChangedLint, ChangedPlan, DEFAULT_TARGETS, cargo, check_changed, check_split, lint,
 };
 use crate::fails_on_base;
-use crate::flow_git::{git_in, run_bounded};
+use crate::flow_git::run_bounded;
 use crate::graph::{GraphBuild, OrderOptions, Steps, graph_build};
+use ob_git::GitCall;
 
 mod changed_run;
 mod pre_commit;
@@ -106,10 +107,11 @@ struct Worktree<'log> {
 
 impl Deps for Worktree<'_> {
     fn git(&self, args: &[&str]) -> Option<String> {
-        let mut cmd = git_in(&self.dir);
-        cmd.args(args);
-
-        run_bounded(cmd, GIT_TIMEOUT_MS, GIT_MAX_BYTES)
+        run_bounded(
+            GitCall::at(&self.dir).args(args),
+            GIT_TIMEOUT_MS,
+            GIT_MAX_BYTES,
+        )
     }
 
     fn read_file(&self, path: &str) -> Option<String> {
@@ -310,12 +312,8 @@ fn cargo_entries(config: &Value) -> BTreeMap<String, Option<String>> {
 
 /// The files that differ from the merge base with `base`, untracked ones included; both sides of a rename.
 fn changed_since(dir: &Path, base: &str) -> Option<Vec<String>> {
-    let read = |args: &[&str]| {
-        let mut cmd = git_in(dir);
-        cmd.args(args);
-
-        run_bounded(cmd, GIT_TIMEOUT_MS, GIT_MAX_BYTES)
-    };
+    let read =
+        |args: &[&str]| run_bounded(GitCall::at(dir).args(args), GIT_TIMEOUT_MS, GIT_MAX_BYTES);
     let tracked = read(&[
         "diff",
         "--name-only",
@@ -466,9 +464,8 @@ fn fails_on_base(
             Err(fault) => return refused(log, &fault.to_string()),
         },
     };
-    let mut cmd = git_in(&target.dir);
-    cmd.args(["merge-base", "--end-of-options", &base, "HEAD"]);
-    let Some(sha) = run_bounded(cmd, GIT_TIMEOUT_MS, GIT_MAX_BYTES) else {
+    let git = GitCall::at(&target.dir).args(["merge-base", "--end-of-options", &base, "HEAD"]);
+    let Some(sha) = run_bounded(git, GIT_TIMEOUT_MS, GIT_MAX_BYTES) else {
         return refused(log, &format!("no merge base of {base} and HEAD"));
     };
     let Some(own) = std::env::current_exe()

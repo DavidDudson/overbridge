@@ -7,11 +7,11 @@ use std::path::Path;
 use std::time::Duration;
 
 use ob_ids::{GithubTarget, GithubUrl};
+use ob_job::ci::{self, Usual};
 use ob_prlist::{JobState, is_rabbit_check};
 use serde_json::Value;
 
 use crate::job_needs::{self, Workflow};
-use crate::job_times::{self, Usual};
 use crate::prlist_refresh::Gh;
 use crate::prlist_status::{
     Author, Check, Comment, Request, Review, Thread, View, count_threads, reviewer_statuses,
@@ -276,6 +276,7 @@ fn job_row(
     Json::Obj(row)
 }
 
+// Unchecked git spawn: git goes through the injected argv runner that gh uses: time-limited there, not counted
 /// The workflow files of commit `head`, from the worktree; none when the commit is not there.
 fn workflows_at(reader: &Reader<'_>, dir: &Path, view: &Value) -> Vec<Workflow> {
     let actions = checks_of(view)
@@ -698,7 +699,7 @@ fn pr_link(reader: &Reader<'_>, at: &At<'_>, number: u64, view: &Value) -> Optio
         human,
         (
             &workflows_at(reader, at.dir, view),
-            &job_times::keep(reader.meta, &at.claim.repo, checks_of(view)),
+            &ci::usual(reader.meta, &at.claim.repo),
         ),
     )?);
 
@@ -1071,6 +1072,7 @@ pub(crate) fn rest_merged(reader: &Reader<'_>) -> Option<Vec<(String, String)>> 
     Some(heads)
 }
 
+// Unchecked git spawn: git goes through the injected argv runner that gh uses: time-limited there, not counted
 fn branch_landed(reader: &Reader<'_>, dir: &Path, branch: &str) -> bool {
     let run = |words: &[&str]| {
         let cmd: Vec<String> = words.iter().map(|word| (*word).to_owned()).collect();

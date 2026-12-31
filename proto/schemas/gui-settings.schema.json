@@ -1,5 +1,90 @@
 {
   "$defs": {
+    "ButtonList": {
+      "properties": {
+        "buttons": {
+          "description": "As configured, before `button-layout`.",
+          "items": {
+            "$ref": "#/$defs/ConfigButton"
+          },
+          "type": "array"
+        },
+        "ownerLayout": {
+          "description": "The `button-layout` of the repo's owner, which it takes in place of the one for all repos.",
+          "items": {
+            "$ref": "#/$defs/ButtonPlace"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "repo": {
+          "description": "None is the list every repo takes.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "buttons"
+      ],
+      "type": "object"
+    },
+    "ButtonPlace": {
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "off": {
+          "default": false,
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "type": "object"
+    },
+    "ConfigButton": {
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/$defs/ConfigButtonKind"
+        },
+        "label": {
+          "type": "string"
+        },
+        "left": {
+          "default": false,
+          "description": "Whether it sits left of the lineage chips.",
+          "type": "boolean"
+        },
+        "status": {
+          "default": false,
+          "description": "Whether it has a `status` command, without which a workspace's header does not draw it.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "label",
+        "kind"
+      ],
+      "type": "object"
+    },
+    "ConfigButtonKind": {
+      "examples": [
+        "url",
+        "run",
+        "status",
+        "unknown"
+      ],
+      "type": "string"
+    },
     "ConfigSetting": {
       "properties": {
         "key": {
@@ -137,6 +222,14 @@
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "properties": {
+    "buttons": {
+      "default": [],
+      "description": "The buttons to order: the one every repo takes, then each registered repo's.",
+      "items": {
+        "$ref": "#/$defs/ButtonList"
+      },
+      "type": "array"
+    },
     "file": {
       "description": "The `config.yml` the lines are in.",
       "type": "string"

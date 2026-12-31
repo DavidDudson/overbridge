@@ -203,7 +203,7 @@ where
     let got = bulk
         .list(&key, fresh, || async move {
             if let Some(hold) = bulk.hold().filter(|hold| hold.hard) {
-                return Err(hold.reason);
+                return Err(hold.reason.into());
             }
             let out = tokio::task::spawn_blocking(move || run(&words))
                 .await
@@ -212,7 +212,7 @@ where
             if out.code == 0 && out.stdout.len() <= MAX_HELD_BYTES {
                 Ok(ListValue::Raw(Value::String(out.stdout)))
             } else {
-                Err(json!(out).to_string())
+                Err(json!(out).to_string().into())
             }
         })
         .await;
@@ -223,7 +223,7 @@ where
         })
     };
 
-    match got {
+    match got.map_err(|error| error.to_string()) {
         Ok(got) => {
             // a refusal of GitHub's own replaces what was held; only a rate limit leaves it standing
             if let Some(out) = got.error.as_deref().and_then(failed)
