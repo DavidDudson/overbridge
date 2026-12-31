@@ -11,8 +11,8 @@ paths:
   - "crates/ob-work/src/pr_status.rs"
   - "crates/ob-gh/src/context.rs"
   - "crates/ob-meter/src/gh.rs"
-  - "crates/ob-cli/src/*_refresh.rs"
-  - "crates/ob-cli/src/worklist_board.rs"
+  - "crates/ob-refresh/src/*refresh.rs"
+  - "crates/ob-refresh/src/worklist_board.rs"
   - "crates/ob-life/src/**"
   - "crates/ob-launch/src/site.rs"
   - "crates/ob-work/src/**"
@@ -39,7 +39,7 @@ paths:
 - A reviews refresh reads PR detail by id only for the rows whose probe line moved (`ob_prlist::split_reuse`); a forced, failed or 10-minute-old read takes every row.
 - Keep `mergeable` in the list probe line: a base that moves changes no `updatedAt`.
 - A PR list refresh in obd reuses rows the same way; a webhook delivery, or a parent leaving the list, reads them again.
-- A work list or PR list refresh command asks obd first (`ob_cli::refresh::ask`). Read PR detail only for a picked open PR (`worklist_detail`); `crates/obd/tests/worklist_points.rs` pins the points.
+- A work list or PR list refresh command asks obd first (`ob_refresh::refresh::ask`). Read PR detail only for a picked open PR (`worklist_detail`); `crates/obd/tests/worklist_points.rs` pins the points.
 - Do not add octocrab. Reads need raw reply bodies, the `ETag` and `X-Poll-Interval` headers and the gate on every call.
 - Tests use the loopback stub in `src/testkit.rs` or a scripted `GraphQl`, never the network. Inject the clock.
 - The JSON fixtures under `crates/ob-gh/tests/fixtures/` are the source of truth: edit them by hand and change code to match. Never regenerate them from the code under test.
@@ -56,5 +56,5 @@ paths:
 - Add a bundle field to `PrContext`, `parseContext`, `view_of` and `render_context`, then to the README section, and to `statusOf` when `pr status` shows it.
 - Mark bundles dirty on `POST /gh/invalidate`. Serve a held bundle as stale on a pause or failed read.
 - Make `pr status` print one JSON line and exit 0.
-- Read the signed-in login and the user's role in a repo through `ob_cli::gh_facts`, not your own `gh api user` or `gh repo view`. A gate that merges or deletes reads the owner, default branch and PR states live.
+- Read the signed-in login and the user's role in a repo through `ob_refresh::gh_facts`, not your own `gh api user` or `gh repo view`. A gate that merges or deletes reads the owner, default branch and PR states live.
 - Never persist a login read with a long-lived token: the account may have changed since the token was read.

@@ -19,7 +19,6 @@ use ob_spawn::Group;
 use regress::Regex;
 use serde_json::{Map, Value};
 
-use crate::env::Env;
 use crate::gh_facts;
 use crate::prlist_rows::{
     MAX_PAGE_SIZE, Probe, REVIEW_PAGE_SIZE, detail_command, filter_orgs, is_index, iso,
@@ -31,6 +30,7 @@ use crate::prlist_status::Bad;
 use crate::refresh::{Asked, Exit, Server, ask};
 use crate::worklist_board::js_trim;
 use crate::worklist_values::Values;
+use ob_env::env::Env;
 
 type Obj = Map<String, Value>;
 

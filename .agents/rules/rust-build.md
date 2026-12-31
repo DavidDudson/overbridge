@@ -45,7 +45,7 @@ paths:
 - Keep `Cargo.lock` committed. Keep the toolchain pin only in `rust-toolchain.toml`; the dev shell and CI read it.
 - To reproduce a CI job, run its recipe on its own: `overbridge check overbridge -- just <rs-fmt|rs-clippy|rs-doc|rs-deny|rs-machete|rs-test|rs-fixture|rs-check-nodev>`.
 - Add a CI gate as a step of an existing job; a new job waits for its own runner.
-- Register a new `ob` command as a row in `ob_cli::PORTED` plus a golden case.
+- Register a new `ob` command as a row in `ob_cli::PORTED` plus a golden case. One that needs a crate above `ob-cli` registers in `ob` with a binary test.
 
 - Run `cargo xtask arch` (`just rs-arch`) and `cargo xtask budget` (`just rust-budget`) through `overbridge check`. `cargo test -p xtask` runs the arch rules too.
 - Put arch data in `arch/arch.toml` (layer map, `[layer-names]`, `[core]`, `raw-ok`). Keep per-crate numeric ceilings out of it: a rule that needs a number to be bumped in every PR is not an arch rule.

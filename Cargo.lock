@@ -5081,6 +5081,7 @@ dependencies = [
  "ob-provider-rust",
  "ob-provider-typescript",
  "ob-prs-run",
+ "ob-refresh",
  "ob-release",
  "ob-request-cmd",
  "ob-sandbox",
@@ -5340,10 +5341,6 @@ dependencies = [
  "ob-env",
  "ob-fs",
  "ob-git",
- "ob-ids",
- "ob-job",
- "ob-meter",
- "ob-prlist",
  "ob-proc",
  "ob-proto",
  "ob-spawn",
@@ -5353,16 +5350,11 @@ dependencies = [
  "ob-time",
  "ob-units",
  "pretty_assertions",
- "regress",
  "rstest",
- "serde",
- "serde-saphyr 3.2.0",
  "serde_json",
- "sha1",
  "tempfile",
  "thiserror 2.0.27",
  "toml 1.2.3+spec-1.1.0",
- "url",
 ]
 
 [[package]]
@@ -5499,6 +5491,7 @@ dependencies = [
  "ob-config",
  "ob-fs",
  "ob-ids",
+ "ob-meter",
  "ob-proto",
  "ob-spawn",
  "ob-termtext",
@@ -6032,6 +6025,7 @@ dependencies = [
  "ob-proto",
  "ob-provider",
  "ob-pty",
+ "ob-refresh",
  "ob-section",
  "ob-shellview",
  "ob-spawn",
@@ -6440,6 +6434,36 @@ dependencies = [
 ]
 
 [[package]]
+name = "ob-refresh"
+version = "0.1.0-dev"
+dependencies = [
+ "jiff 1.1.1",
+ "ob-config",
+ "ob-env",
+ "ob-fs",
+ "ob-git",
+ "ob-ids",
+ "ob-job",
+ "ob-meter",
+ "ob-prlist",
+ "ob-proto",
+ "ob-spawn",
+ "ob-stacks",
+ "ob-time",
+ "pretty_assertions",
+ "regress",
+ "rstest",
+ "serde",
+ "serde-saphyr 3.2.0",
+ "serde_json",
+ "sha1",
+ "tempfile",
+ "thiserror 2.0.27",
+ "toml 1.2.3+spec-1.1.0",
+ "url",
+]
+
+[[package]]
 name = "ob-release"
 version = "0.1.0-dev"
 dependencies = [
@@ -6507,7 +6531,6 @@ version = "0.1.0-dev"
 dependencies = [
  "jiff 1.1.1",
  "ob-action",
- "ob-cli",
  "ob-cmd",
  "ob-config",
  "ob-env",
@@ -6523,6 +6546,7 @@ dependencies = [
  "ob-proto",
  "ob-provider",
  "ob-provider-typescript",
+ "ob-refresh",
  "ob-shellview",
  "ob-spawn",
  "ob-stacks",
@@ -6874,6 +6898,7 @@ dependencies = [
  "ob-provider",
  "ob-provider-git-hooks",
  "ob-provider-typescript",
+ "ob-refresh",
  "ob-review",
  "ob-section",
  "ob-shellview",
@@ -6921,6 +6946,7 @@ dependencies = [
  "ob-ids",
  "ob-meter",
  "ob-proc",
+ "ob-refresh",
  "ob-shellview",
  "ob-spawn",
  "pretty_assertions",
@@ -7057,6 +7083,7 @@ dependencies = [
  "ob-provider-rust",
  "ob-provider-typescript",
  "ob-pty",
+ "ob-refresh",
  "ob-release",
  "ob-request",
  "ob-section",

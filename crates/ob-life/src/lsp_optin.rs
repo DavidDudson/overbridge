@@ -76,7 +76,7 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
     let name = require_ws(ctx, parsed.value("ws"))?;
     let since = i64::try_from(ctx.now_ms)
         .ok()
-        .and_then(ob_cli::prlist_rows::iso)
+        .and_then(ob_refresh::prlist_rows::iso)
         .ok_or(Failure::Fallback)?;
     let meta = ctx.env.meta();
     let changed = with_state(ctx, |_ctx, state| {

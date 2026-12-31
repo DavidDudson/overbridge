@@ -3,87 +3,18 @@
 //! A reply of the wrong shape (a missing field, a value of the wrong type) is [`Fail::Unsupported`]: the refresh fails that source with its own note.
 
 use std::collections::HashMap;
-use std::process::Command;
-use std::time::Duration;
 
 use ob_ids::is_jira_key;
 use ob_proto::gui::LevelNames;
-use ob_spawn::Group;
 use serde_json::{Map, Value, json};
+
+pub use ob_env::calls::{CommandRunner, Out, Runner};
 
 use crate::gh_facts;
 use crate::worklist_values::Values;
 
-/// How long one `gh` or `jira` call may run.
-const RUN_LIMIT: Duration = Duration::from_mins(15);
-
 /// Most pages read per repo.
 const MAX_PAGES: usize = 50;
-
-/// What a finished command printed, trimmed.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Out {
-    pub ok: bool,
-    pub stdout: String,
-    pub stderr: String,
-}
-
-/// The process boundary: tests inject a fake.
-pub trait Runner {
-    fn run(&self, cmd: &[String]) -> Out;
-
-    /// Whether `program` can be started at all.
-    fn available(&self, _program: &str) -> bool {
-        true
-    }
-}
-
-/// Runs the command with the `PATH` of this process, every call time-limited.
-#[derive(Debug, Clone, Copy, Default)]
-pub struct CommandRunner;
-
-impl Runner for CommandRunner {
-    fn available(&self, program: &str) -> bool {
-        ob_spawn::find_program(program, std::env::var_os("PATH").unwrap_or_default()).is_some()
-    }
-
-    fn run(&self, cmd: &[String]) -> Out {
-        let failed = |why: String| Out {
-            ok: false,
-            stdout: String::new(),
-            stderr: why,
-        };
-        let Some((program, args)) = cmd.split_first() else {
-            return failed(String::new());
-        };
-        // `gh::spawned` below records the spawn itself
-        ob_meter::count_child();
-        if program == "gh" {
-            ob_meter::count_gh();
-        }
-        let mut command = Command::new(program);
-        command.args(args);
-        let Ok(done) = ob_spawn::run(&mut command, &[], RUN_LIMIT, Group::Shared) else {
-            return failed(format!("{program}: cannot run"));
-        };
-        if done.timed_out {
-            return failed(format!(
-                "{program} timed out after {}s",
-                RUN_LIMIT.as_secs()
-            ));
-        }
-        let (stdout, stderr) = (done.stdout, done.stderr);
-        let code = done.status.code();
-
-        let out = Out {
-            ok: code == Some(0),
-            stdout: String::from_utf8_lossy(&stdout).trim().to_owned(),
-            stderr: String::from_utf8_lossy(&stderr).trim().to_owned(),
-        };
-        ob_meter::gh::spawned(program, args, out.ok, &out.stderr);
-        out
-    }
-}
 
 /// Why a board could not be read.
 #[derive(Debug, Clone, PartialEq, Eq)]

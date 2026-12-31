@@ -15,8 +15,8 @@ mod tests;
 use std::io::Read as _;
 use std::path::Path;
 
-use ob_cli::worklist_board::js_trim;
 use ob_cli::{Env, Git};
+use ob_refresh::worklist_board::js_trim;
 use serde_json::Value;
 
 use self::facts::{Op, REPLY_MARKER, Thread, refusal, thread_from};

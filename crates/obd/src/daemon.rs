@@ -1,6 +1,6 @@
 //! Start, serve and exit: the pid-file lock, the bound socket and the loop between them.
 
-use ob_cli::worklist_board::Scope;
+use ob_refresh::worklist_board::Scope;
 use std::ffi::OsStr;
 use std::fs;
 use std::os::unix::fs::PermissionsExt as _;

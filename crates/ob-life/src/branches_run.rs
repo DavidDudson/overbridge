@@ -5,8 +5,8 @@ use std::io::Write;
 use std::path::Path;
 
 use ob_automation::{Log, Note};
-use ob_cli::worklist_values::Values;
 use ob_git::RepoSpec;
+use ob_refresh::worklist_values::Values;
 use serde_json::Value;
 
 use crate::add::read_repos;

@@ -1,7 +1,7 @@
 use std::path::{Path, PathBuf};
 
-use ob_cli::gh_facts;
-use ob_cli::worklist_values::Values;
+use ob_refresh::gh_facts;
+use ob_refresh::worklist_values::Values;
 use serde_json::Value;
 
 use crate::pr_act::{Gh, Reply};
