@@ -48,7 +48,9 @@ type Built = Arc<OnceLock<Option<HighlightConfiguration>>>;
 
 /// Each built at its first use and shared by every pane: compiling a query takes milliseconds, which a frame that opens
 /// a new pane cannot spend again.
-static CONFIGS: LazyLock<Mutex<HashMap<&str, Built>>> = LazyLock::new(Mutex::default);
+type Configs = LazyLock<Mutex<HashMap<&'static str, Built>>>;
+
+static CONFIGS: Configs = LazyLock::new(Mutex::default);
 
 fn built(highlight: &Highlight) -> Built {
     let mut configs = CONFIGS.lock().unwrap_or_else(PoisonError::into_inner);
