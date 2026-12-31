@@ -365,6 +365,20 @@ impl Server {
                 .any(|spec| spec.cancellable && Some(spec.tool.as_str()) == name)
     }
 
+    /// Whether `req` can change which tools are listed: a checkout can bring a provider into the workspace.
+    #[must_use]
+    pub fn relists(&self, who: Who, req: &Request) -> bool {
+        let name = req
+            .params
+            .as_ref()
+            .and_then(|params| params.get("name"))
+            .and_then(Json::as_str);
+
+        who == Who::Workspace
+            && req.method.as_deref() == Some("tools/call")
+            && name == Some("checkout")
+    }
+
     #[must_use]
     /// None for a notification.
     pub fn handle(&self, who: Who, req: &Request) -> Option<Json> {
@@ -390,7 +404,10 @@ impl Server {
                     ),
                     (
                         "capabilities",
-                        Json::object([("tools", Json::Obj(Vec::new()))]),
+                        Json::object([(
+                            "tools",
+                            Json::object([("listChanged", Json::Bool(true))]),
+                        )]),
                     ),
                     (
                         "serverInfo",

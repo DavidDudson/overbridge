@@ -255,7 +255,11 @@ pub(super) fn select(
             continue;
         }
 
-        let off = config.disabled.iter().find(|(persona, _)| persona == name);
+        let off = config
+            .disabled
+            .iter()
+            .find(|(persona, _)| persona == name)
+            .filter(|_| persona.file.source != Source::Local);
 
         if let Some((_, provider)) = off {
             skips.push(skipped(name, format!("provider {provider} is off")));

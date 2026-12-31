@@ -761,7 +761,6 @@ fn reviewer_role(layers: &ob_config::RootLayers, repo: Option<&str>) -> Option<V
         .cloned()
 }
 
-/// The plan as JSON text, after its files are written. None when something it reads is missing or odd.
 /// The personas whose skill the checkout turns off, each with the provider that is off.
 fn disabled_personas(host: &Host<'_>, top: &Path) -> Vec<(&'static str, &'static str)> {
     (host.disabled)(top)
@@ -782,6 +781,7 @@ impl Settings {
     }
 }
 
+/// The plan as JSON text, after its files are written. None when something it reads is missing or odd.
 fn plan(env: &Env, ask: &Ask<'_>, io: &Io<'_>, host: &Host<'_>) -> Option<String> {
     let top = PathBuf::from(git_in(&env.cwd, &["rev-parse", "--show-toplevel"]).stdout);
 

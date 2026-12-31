@@ -300,13 +300,16 @@ fn the_pr_and_item_text_land_in_the_shared_context_and_stay_out_of_the_plan() {
 }
 
 #[test]
-fn a_persona_whose_provider_is_off_is_skipped_with_the_reason() {
+fn a_built_in_persona_whose_provider_is_off_is_skipped_with_the_reason() {
     let golden = golden();
     let root = tempfile::tempdir().expect("root");
     let base = std::fs::canonicalize(root.path()).expect("canonical");
     let work = build(&base, &golden["ops"]);
     let package = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/golden/review-plan/package");
     std::fs::write(work.join("overbridge.yml"), "").expect("config");
+    let own = work.join(".overbridge/personas");
+    std::fs::create_dir_all(&own).expect("personas");
+    std::fs::write(own.join("mine.md"), "---\nname: persona-mine\n---\n").expect("persona");
     let gh = |_: &Path, _: &[&str]| GhOut {
         ok: false,
         code: Some(1),
@@ -317,7 +320,7 @@ fn a_persona_whose_provider_is_off_is_skipped_with_the_reason() {
         providers: ob_provider::Registry::new(&[ob_provider_typescript::PROVIDER]),
         gh: &gh,
         issue: &|_, _, _| None,
-        disabled: &|_| vec![("persona-docs", "acme")],
+        disabled: &|_| vec![("persona-docs", "acme"), ("persona-mine", "acme")],
         package: Some(package),
         tmp: base.join("tmp"),
         home: base.join("home"),
@@ -345,6 +348,10 @@ fn a_persona_whose_provider_is_off_is_skipped_with_the_reason() {
     assert_eq!(exit, Exit::Code(0), "{}", String::from_utf8_lossy(&err));
     assert!(
         skipped.contains(&serde_json::json!({ "name": "docs", "reason": "provider acme is off" })),
+        "{skipped:?}"
+    );
+    assert!(
+        !skipped.contains(&serde_json::json!({ "name": "mine", "reason": "provider acme is off" })),
         "{skipped:?}"
     );
 }
