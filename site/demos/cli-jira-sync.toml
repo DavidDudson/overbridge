@@ -1,0 +1,7 @@
+description = "In a terminal, claiming a Jira ticket in a new workspace assigns it to you and moves it to In Progress."
+width = 1280
+height = 720
+video = "cli-jira-sync-3299f729.mp4"
+video_sha256 = "3299f729d329ae25be5ca56b097022798711772285b8f3ca7f2f718a1ec0aad1"
+poster = "cli-jira-sync-7c938cae.png"
+poster_sha256 = "7c938caec70be6e31292d02d57ce2c3663a7ec944ca876bb2bc1f39b3b77ec7b"

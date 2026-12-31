@@ -64,6 +64,22 @@ pub struct SettingRow {
     pub replaces: Option<String>,
     /// The repos that override it, listed while every repo is open.
     pub differs: Vec<RepoValue>,
+    /// What a hook's switch turns off.
+    pub hook: Option<HookCommand>,
+}
+
+/// A hook's commands as the files hold them. The app never changes them.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct HookCommand {
+    /// What runs in every repo that does not set its own.
+    pub lines: Vec<String>,
+    /// The `config.yml` line that sets `lines`.
+    pub line: Option<u32>,
+    /// The repos and owners that set their own, each with what it runs.
+    pub repos: Vec<(String, Vec<String>)>,
+    /// The repos and owners whose switch is on, whatever the one shown says.
+    pub on_in: Vec<String>,
+    pub off_in: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -103,6 +119,12 @@ fn spelled(repo: Option<&str>, key: &str) -> Target {
 }
 
 impl SettingRow {
+    /// Whether a toggle or a hook's switch is on. A hook reset and not saved yet is on.
+    #[must_use]
+    pub fn on(&self) -> bool {
+        self.value.as_bool().unwrap_or_else(|| self.hook.is_some())
+    }
+
     /// The value as a field holds it.
     #[must_use]
     pub fn text(&self) -> String {
@@ -195,6 +217,23 @@ fn text_of(value: &Value) -> String {
         other @ (Value::Bool(_) | Value::Number(_) | Value::Array(_) | Value::Object(_)) => {
             plain(&other.to_string())
         }
+    }
+}
+
+const OWNER: &str = " (owner)";
+
+/// A hook's commands, one line each.
+fn shell(value: &Value) -> Vec<String> {
+    let lines = |text: &str| text.lines().map(plain).collect::<Vec<_>>();
+
+    match value {
+        Value::String(command) => lines(command),
+        Value::Array(list) => list
+            .iter()
+            .filter_map(Value::as_str)
+            .flat_map(lines)
+            .collect(),
+        Value::Null | Value::Bool(_) | Value::Number(_) | Value::Object(_) => Vec::new(),
     }
 }
 
@@ -419,12 +458,72 @@ impl SettingsPane {
         !self.query.is_empty()
     }
 
+    /// `config.yml` may spell a `defaults.` key without that prefix.
     fn entry(&self, key: &str) -> Option<&ConfigSetting> {
-        self.read
-            .model()?
-            .settings
-            .iter()
-            .find(|setting| setting.key == key)
+        let settings = &self.read.model()?.settings;
+        let find = |key: &str| settings.iter().find(|setting| setting.key == key);
+
+        find(key).or_else(|| find(key.strip_prefix("defaults.")?))
+    }
+
+    /// Every owner and repo that sets `key`, which is spelled without `defaults.`.
+    fn set_by(&self, key: &str) -> Vec<(String, Value)> {
+        let Some(model) = self.read.model() else {
+            return Vec::new();
+        };
+        let owners = model.settings.iter().filter_map(|setting| {
+            let (owner, rest) = setting.key.strip_prefix("owners.")?.split_once('.')?;
+
+            (rest == key).then(|| (format!("{}{OWNER}", plain(owner)), parsed(setting)))
+        });
+        let repos = model.repos.iter().filter_map(|repo| {
+            let setting = repo.settings.iter().find(|setting| setting.key == key)?;
+
+            Some((plain(&repo.name), parsed(setting)))
+        });
+
+        owners.chain(repos).collect()
+    }
+
+    /// The open repo's own command where it sets one, else what it may take from the other layers.
+    fn hook_command(&self, key: &str, switch: &str) -> HookCommand {
+        let spelled = |key: &str| key.strip_prefix("defaults.").unwrap_or(key).to_owned();
+        let own = self.scope().and_then(|repo| {
+            self.repo_entries(repo)
+                .iter()
+                .find(|entry| entry.key == spelled(key))
+        });
+        let entry = own.or_else(|| self.entry(key));
+        let lines = entry
+            .map(parsed)
+            .map_or_else(Vec::new, |value| shell(&value));
+        let every = self.scope.is_none();
+        // the repos that switch it differently are listed with the row, so only owners are named here
+        let switched: Vec<_> = self
+            .set_by(&spelled(switch))
+            .into_iter()
+            .filter(|(name, _)| every && name.ends_with(OWNER))
+            .collect();
+        let said = |on: bool| {
+            switched
+                .iter()
+                .filter(|(_, value)| value.as_bool() == Some(on))
+                .map(|(name, _)| name.clone())
+                .collect()
+        };
+
+        HookCommand {
+            lines,
+            line: entry.and_then(|entry| entry.line),
+            repos: self
+                .set_by(&spelled(key))
+                .into_iter()
+                .filter(|(name, _)| every || (own.is_none() && name.ends_with(OWNER)))
+                .map(|(name, value)| (name, shell(&value)))
+                .collect(),
+            on_in: said(true),
+            off_in: said(false),
+        }
     }
 
     fn repo_entries(&self, repo: &str) -> &[ConfigSetting] {
@@ -558,7 +657,8 @@ impl SettingsPane {
                         | Control::Text
                         | Control::List
                         | Control::States
-                        | Control::Buttons => None,
+                        | Control::Buttons
+                        | Control::Hook { .. } => None,
                     };
                     let edited = |key| self.edits.contains_key(&spelled(repo, key));
 
@@ -653,6 +753,17 @@ impl SettingsPane {
                     error: self.error_of(repo, setting),
                     note: self.note_of(setting),
                     restart: entry.restart,
+                    hook: match setting.control {
+                        Control::Hook { command } => Some(self.hook_command(command, setting.key)),
+                        Control::Number { .. }
+                        | Control::Toggle
+                        | Control::Segmented(_)
+                        | Control::Radio(_)
+                        | Control::Text
+                        | Control::List
+                        | Control::States
+                        | Control::Buttons => None,
+                    },
                     replaces: overridden.then(|| text_of(&self.value(None, setting.key))),
                     differs: self.differs(setting.key),
                 })
@@ -1451,6 +1562,68 @@ mod tests {
 
     fn row_of(pane: &SettingsPane, key: &str) -> Option<SettingRow> {
         pane.rows().into_iter().find(|row| row.setting.key == key)
+    }
+
+    #[test]
+    fn a_hook_shows_its_commands_and_switches_off() {
+        const SWITCH: &str = "defaults.hooks.enabled.pre-remove";
+        let mut pane = SettingsPane::default();
+        let body = json!({"file": "/r/config.yml", "settings": [
+            row("hooks.pre-remove", r##"["just keep","# tidy\njust tidy"]"##, "config", Some(4)),
+            row(SWITCH, "true", "default", None),
+            row("owners.acme.hooks.pre-remove", r#""x""#, "config", Some(7)),
+            row("owners.acme.hooks.enabled.pre-remove", "true", "config", Some(8)),
+        ], "repos": [{"name": "web", "settings": [
+            row("hooks.pre-remove", r#""x""#, "config", Some(9)),
+            row("hooks.enabled.pre-remove", "false", "config", Some(10)),
+        ]}]});
+        pane.refresh(&Body(body));
+        pane.show("hooks");
+
+        pane.set(SWITCH, json!(false));
+
+        let shown = row_of(&pane, SWITCH).map(|row| (row.on(), row.hook));
+        assert_eq!(
+            shown,
+            Some((
+                false,
+                Some(HookCommand {
+                    lines: vec![
+                        "just keep".to_owned(),
+                        "# tidy".to_owned(),
+                        "just tidy".to_owned()
+                    ],
+                    line: Some(4),
+                    repos: vec![
+                        ("acme (owner)".to_owned(), vec!["x".to_owned()]),
+                        ("web".to_owned(), vec!["x".to_owned()]),
+                    ],
+                    on_in: vec!["acme (owner)".to_owned()],
+                    off_in: Vec::new(),
+                })
+            ))
+        );
+    }
+
+    #[test]
+    fn an_open_repo_shows_its_own_hook_command() {
+        const SWITCH: &str = "defaults.hooks.enabled.pre-remove";
+        let mut pane = SettingsPane::default();
+        let mut body = json!({"file": "/r/config.yml", "settings": [
+            row("hooks.pre-remove", r#""just keep""#, "config", Some(4)),
+            row(SWITCH, "true", "default", None),
+        ], "repos": [{"name": "web", "settings": [
+            row("hooks.pre-remove", r#""x""#, "config", Some(9)),
+        ]}]});
+        body["settings"][1]["perRepo"] = json!(true);
+        pane.refresh(&Body(body));
+        pane.show("hooks");
+
+        pane.show_scope(Some("web"));
+
+        let command = row_of(&pane, SWITCH).and_then(|row| row.hook);
+        let shown = command.map(|command| (command.lines, command.line, command.repos));
+        assert_eq!(shown, Some((vec!["x".to_owned()], Some(9), Vec::new())));
     }
 
     #[rstest]

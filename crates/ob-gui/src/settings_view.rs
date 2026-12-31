@@ -18,8 +18,8 @@ use ob_gui_api::control_ids::{
 use ob_gui_api::metrics::{TextStyle, radius, settings as sizes, space, text};
 use ob_gui_api::{Theme, Token};
 use ob_gui_views::{
-    Control, DocLine, Origin, REPOS_PAGE, SETTINGS_GROUPS, ScopeChoice, SettingChoice, SettingRow,
-    SettingsPane, StatePart, plain,
+    Control, DocLine, HookCommand, Origin, REPOS_PAGE, SETTINGS_GROUPS, ScopeChoice, SettingChoice,
+    SettingRow, SettingsPane, StatePart, plain,
 };
 use serde_json::Value;
 
@@ -272,20 +272,27 @@ fn control(pane: &SettingsPane, row: &SettingRow, theme: &Theme, on_act: &OnAct)
                 })
                 .into_any_element()
         }
-        Control::Toggle => {
+        Control::Toggle | Control::Hook { .. } => {
             let on_act = Rc::clone(on_act);
 
-            Switch::new(
-                id,
-                row.setting.title,
-                row.value.as_bool().unwrap_or_default(),
-                theme,
-            )
-            .disabled(locked)
-            .on_press(SETTINGS_TOGGLE, move |&next, window, cx| {
-                on_act(Act::Set(key, Value::from(next)), window, cx);
-            })
-            .into_any_element()
+            let label = match (&row.hook, row.on()) {
+                (None, _) => row.setting.title,
+                (Some(_), true) => "On",
+                (Some(_), false) => "Off",
+            };
+
+            let name = match row.hook {
+                Some(_) => format!("{}: {label}", row.setting.title),
+                None => label.to_owned(),
+            };
+
+            Switch::new(id, label, row.on(), theme)
+                .accessible_name(name)
+                .disabled(locked)
+                .on_press(SETTINGS_TOGGLE, move |&next, window, cx| {
+                    on_act(Act::Set(key, Value::from(next)), window, cx);
+                })
+                .into_any_element()
         }
         Control::Segmented(choices) => segmented(id, row, choices, theme, on_act),
         Control::Radio(choices) => radio(id, row, choices, theme, on_act),
@@ -465,6 +472,57 @@ fn source(row: &SettingRow, repo: Option<&str>, theme: &Theme, on_act: &OnAct) -
     })
 }
 
+/// The commands a hook's switch turns off, read-only.
+fn hook(key: &'static str, command: &HookCommand, theme: &Theme, on_act: &OnAct) -> Div {
+    let said = |text: String| ink(theme, text::CAPTION, Token::InkMuted).child(text);
+    let lines = command
+        .lines
+        .iter()
+        .map(|line| ink(theme, text::READOUT, Token::Ink).child(line.clone()));
+    let none = command
+        .lines
+        .is_empty()
+        .then(|| said("No command for every repo.".to_owned()));
+    let own = command.repos.iter().flat_map(|(name, lines)| {
+        let none = lines.is_empty().then_some(" runs nothing");
+        let heading = said(format!("Own command in {name}{}", none.unwrap_or(":")));
+
+        std::iter::once(heading).chain(
+            lines
+                .iter()
+                .map(|line| ink(theme, text::READOUT, Token::Ink).child(line.clone())),
+        )
+    });
+    let switched = [("On", &command.on_in), ("Off", &command.off_in)]
+        .into_iter()
+        .filter(|(_, names)| !names.is_empty())
+        .map(|(state, names)| said(format!("{state} in: {}", names.join(", "))));
+    let from = command.line.map(|at| {
+        div()
+            .flex()
+            .items_center()
+            .gap(space_px(space::S8))
+            .child(said(format!("Command set by config, line {at}")))
+            .child(button(
+                SharedString::from(format!("settings-command-{key}")),
+                "Open",
+                theme,
+                (SETTINGS_OPEN_LINE, Act::Open(Some(at))),
+                on_act,
+            ))
+    });
+
+    div()
+        .flex()
+        .flex_col()
+        .gap(space_px(space::S4))
+        .children(lines)
+        .children(none)
+        .children(from)
+        .children(own)
+        .children(switched)
+}
+
 /// The repos that override a row, each a way into that repo.
 fn different(row: &SettingRow, theme: &Theme, on_act: &OnAct) -> Option<Div> {
     let key = row.setting.key;
@@ -529,6 +587,11 @@ fn setting(pane: &SettingsPane, row: &SettingRow, theme: &Theme, on_act: &OnAct)
                 )
                 .child(ink(theme, text::LABEL, Token::Ink).child(marked(row.setting.detail, query)))
                 .children(notes.map(|note| ink(theme, text::CAPTION, Token::InkMuted).child(note))),
+        )
+        .children(
+            row.hook
+                .as_ref()
+                .map(|command| hook(row.setting.key, command, theme, on_act)),
         )
         .child(div().flex().child(control(pane, row, theme, on_act)))
         .child(source(row, pane.scope(), theme, on_act).flex_wrap())
@@ -596,6 +659,13 @@ fn page(
                 .py(space_px(space::S16))
                 .child(head)
                 .child(ink(theme, text::LABEL, Token::InkMuted).child(detail))
+                .when(!shown.warning.is_empty(), |body| {
+                    body.child(
+                        ink(theme, text::LABEL, Token::StatusAttention)
+                            .py(space_px(space::S8))
+                            .child(shown.warning),
+                    )
+                })
                 .children(empty)
                 .children(listed.then(|| repos::body(pane, theme, on_act)))
                 .children(rows.iter().map(|row| setting(pane, row, theme, on_act))),

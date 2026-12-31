@@ -1,0 +1,7 @@
+description = "In a terminal, claiming a Jira ticket fills its blank priority and team fields and adds the configured label."
+width = 1280
+height = 720
+video = "cli-jira-fields-733b2e4c.mp4"
+video_sha256 = "733b2e4ccd6842642d3c40ed1f74c0fb2d8b866a1cfb598a50d4f4306788f701"
+poster = "cli-jira-fields-6ad3756e.png"
+poster_sha256 = "6ad3756e515be7394ffe7b6c0573994cb8f0ca637f17b784f1499032d4cccd67"

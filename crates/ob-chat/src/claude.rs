@@ -2,8 +2,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::Value;
 
-use crate::cards::changed_lines;
 use crate::event::ChatEvent;
+use crate::patch::changed_lines;
 
 const HIDDEN: [&str; 4] = [
     "isMeta",

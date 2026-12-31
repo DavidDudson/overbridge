@@ -67,7 +67,7 @@ Confirm the resolved repo, branch and PR back to the user.
    git status --porcelain
    ```
    If dirty, **stop and ask** before switching. Never blow away uncommitted work.
-2. Claim and switch with `overbridge`, never `gh pr checkout`, `git switch` or `git checkout <branch>` (the guard blocks them):
+2. Claim and switch with `overbridge`:
    ```text
    mcp__overbridge__checkout {"repo": "<repo>", "ref": "#<number>"}  # a PR, stacked or not
    mcp__overbridge__checkout {"repo": "<repo>", "ref": "<branch>"}   # a branch with no PR
@@ -94,4 +94,3 @@ Add a one-line header to the mob-review report: the handle given → the repo, b
 - **Don't** resolve or reply to PR feedback: that is the `pickup` skill's job, not this one.
 - **Don't** re-implement the panel: Steps 1 to 7 of `SKILL.md` run it.
 - **Don't** switch branches over a dirty tree without asking.
-- **Don't** bypass the claim with `gh pr checkout` or `git switch`.

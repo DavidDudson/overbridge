@@ -258,13 +258,14 @@ fn shell_reason(
         return block(reason);
     }
 
-    // last, so a blocked call is not recorded as a read
+    // last, so a blocked call is not recorded as a read. Advice only: a per-item read costs time, not safety
     match &ctx.gh_nudge {
         GhNudge::Off => None,
         GhNudge::Unrecorded => (!crate::gh_nudge::gh_reads(&view, cmd).is_empty())
             .then_some(Verdict::Deferred("gh nudge")),
         GhNudge::Record(name) => {
-            crate::gh_nudge::gh_nudge(&view, cmd, &ctx.ws, name).map(Verdict::Block)
+            advice.extend(crate::gh_nudge::gh_nudge(&view, cmd, &ctx.ws, name));
+            None
         }
     }
 }

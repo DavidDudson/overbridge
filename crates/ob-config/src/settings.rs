@@ -10,7 +10,7 @@ use serde_json::{Map, Value};
 use crate::app_settings::{Change, locked_line, read_app_settings, read_optional};
 use crate::error::ConfigError;
 use crate::layering::overlay;
-use crate::repo::{CHECK_QUEUE_KEYS, default_config};
+use crate::repo::{CHECK_QUEUE_KEYS, HOOK_NAMES, default_config};
 use crate::schema::unknown_key_problem;
 use crate::sections::{Registry, Source, layers_for, leaves, with_app};
 use crate::{ROOT_CONFIG_FILE, RootLayers, load_root_layers, parse_yaml};
@@ -346,6 +346,51 @@ impl Files<'_> {
         })
     }
 
+    /// Each hook's switch no file sets: it is on.
+    fn hook_defaults(&self, set: &[SettingEntry]) -> Vec<SettingEntry> {
+        HOOK_NAMES
+            .iter()
+            .filter_map(|name| {
+                let plain = format!("hooks.enabled.{name}");
+                let key = format!("defaults.{plain}");
+                let listed = set
+                    .iter()
+                    .any(|entry| entry.key == key || entry.key == plain);
+
+                (!listed).then(|| self.entry(key, Value::Bool(true), SettingSource::Default, None))
+            })
+            .collect()
+    }
+
+    /// Each `owners.<name>.hooks` key, so a hook's row can name the owners that differ.
+    fn owner_hooks(&self) -> Vec<SettingEntry> {
+        let hooks: Map<String, Value> = self
+            .raw
+            .get("owners")
+            .and_then(Value::as_object)
+            .into_iter()
+            .flatten()
+            .filter_map(|(name, owner)| {
+                let hooks = owner.get("hooks")?.clone();
+
+                Some((
+                    name.clone(),
+                    Value::Object(Map::from_iter([("hooks".to_owned(), hooks)])),
+                ))
+            })
+            .collect();
+        if hooks.is_empty() {
+            return Vec::new();
+        }
+
+        let owners = Value::Object(Map::from_iter([(
+            "owners".to_owned(),
+            Value::Object(hooks),
+        )]));
+
+        self.listed(None, Some(&owners))
+    }
+
     fn listed(&self, repo: Option<&str>, merged: Option<&Value>) -> Vec<SettingEntry> {
         let mut found = Vec::new();
 
@@ -418,6 +463,8 @@ pub fn read_settings(
     settings.extend(files.other_settings());
     settings.extend(files.queue_defaults(&settings));
     settings.extend(files.layout_default(&settings));
+    settings.extend(files.hook_defaults(&settings));
+    settings.extend(files.owner_hooks());
 
     Ok(SettingsReport {
         file,

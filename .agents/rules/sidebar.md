@@ -7,6 +7,7 @@ paths:
   - "crates/ob-work/src/decorators*.rs"
   - "test/fixtures/config-corpus.json"
   - "crates/ob-work/src/inbox/**"
+  - "crates/ob-fs/src/inbox.rs"
 ---
 
 - Group workspaces only through `ob_state::group_of`/`rank_of`/`order` (`crates/ob-state/src/group.rs`). Add a state as a row in `Group::ALL`, its `key`, `label`, `look` and `block`, with a case in the table tests. Never add a second derivation in `ob-view`, `ob-gui` or `ob life next`.
@@ -38,6 +39,7 @@ paths:
 - Add a corpus case for each new decorator config rule.
 
 - Read, parse and write the inbox only through `ob_fs::inbox`; a new category is a row of its `CATEGORIES`. Keep every append idempotent by `id`: check it with `holds`, which also knows the ids trimming removed. Only `ob_fs::inbox`'s save removes read events; never drop one elsewhere, since the handled count and the dedupe would lose it.
+- Every event but `check-result` and `agent-done` needs an acknowledgement, apart from being read: only `acknowledge` sets it, on a delivered event, and an unacknowledged event is never trimmed.
 - State an event's `Sender` where it is added and its `Route` where it is marked read. Keep both keys optional on read.
 - Record a finished check batch as a `check-result` event before delivering it. Keep refusal backoff (`attempts`, `retryAtMs`) on the event, since every watch tick is its own process.
 - Stop delivering after `GIVE_UP_ATTEMPTS` or `GIVE_UP_AFTER_MS`; leave the event unread.

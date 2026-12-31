@@ -22,6 +22,7 @@ type OnChange = Box<dyn Fn(&bool, &mut Window, &mut App)>;
 pub(crate) struct Switch {
     id: ElementId,
     label: SharedString,
+    name: Option<SharedString>,
     theme: Theme,
     checked: bool,
     disabled: bool,
@@ -40,12 +41,19 @@ impl Switch {
         Self {
             id: id.into(),
             label: label.into(),
+            name: None,
             theme: theme.clone(),
             checked,
             disabled: false,
             show_focus: false,
             on_change: None,
         }
+    }
+
+    /// What a screen reader calls it, where the label alone does not say which switch it is.
+    pub(crate) fn accessible_name(mut self, name: impl Into<SharedString>) -> Self {
+        self.name = Some(name.into());
+        self
     }
 
     pub(crate) const fn disabled(mut self, disabled: bool) -> Self {
@@ -81,7 +89,7 @@ impl RenderOnce for Switch {
             .checked(self.checked)
             .disabled(self.disabled)
             .focus_ring(false)
-            .accessibility_label(self.label.clone())
+            .accessibility_label(self.name.unwrap_or_else(|| self.label.clone()))
             .when(!self.disabled, gpui::Styled::cursor_pointer);
         let track = match on_change.clone() {
             Some((control, handler)) => track.on_change(move |next, window, cx| {

@@ -10,13 +10,9 @@ Use **`TEMPLATE.md` in this skill's directory** in every repo, in place of the r
 
 Then check the filled body, footer included, and fix every entry in `problems` before `mcp__overbridge__gh_pr_create` or any body edit:
 
-```sh
-overbridge pr body --check --type <feat|fix|perf|refactor|deps|docs|chore|test|ci> --body-file - <<'EOF'
-<filled body>
-EOF
-```
+`mcp__overbridge__pr_body {"check": true, "type": "<feat|fix|perf|refactor|deps|docs|chore|test|ci>", "body": "<filled body>"}`. Call the tool, not the CLI through Bash.
 
-It prints `{"ok":…,"problems":[…]}` and exits 1 on a problem. It checks placeholders, headings, checklists, empty labels, the why, the bullet and sentence limits, colons and semicolons inside a sentence, the dependency block and where the closing line sits.
+It returns `{"ok":…,"problems":[…]}`. It checks placeholders, headings, checklists, empty labels, the why, the bullet and sentence limits, colons and semicolons inside a sentence, the dependency block and where the closing line sits.
 
 # 9. Create the PR
 
