@@ -5,6 +5,7 @@ use ob_gui_api::control_ids::{
     ControlId, MORE_ADD_REPO, MORE_BUTTON, MORE_CLEAN_UP, MORE_EDITOR, MORE_FREEZE, MORE_HOLD,
     MORE_ITEM, MORE_MODEL, MORE_PR_AUTO, MORE_PR_NO_AUTO, MORE_PR_RERUN, MORE_PR_UPDATE,
     MORE_PR_WAKE, MORE_PR_WATCH, MORE_READY, MORE_RECHECK, MORE_RESTART, MORE_TERMINAL,
+    MORE_WELCOME,
 };
 use ob_gui_api::{Card, Header, HeaderPr};
 use ob_gui_views::ActionCall;
@@ -36,6 +37,8 @@ pub(crate) enum More {
     Pr(TopMenuPrAct),
     Freeze,
     CleanUp,
+    /// The app's, not the workspace's.
+    Welcome,
 }
 
 impl More {
@@ -68,6 +71,7 @@ impl More {
             Self::Pr(TopMenuPrAct::Wake) => "more:pr-wake",
             Self::Freeze => "more:freeze",
             Self::CleanUp => "more:clean-up",
+            Self::Welcome => "more:welcome",
         }
     }
 
@@ -91,6 +95,7 @@ impl More {
             Self::Pr(TopMenuPrAct::Wake) => MORE_PR_WAKE,
             Self::Freeze => MORE_FREEZE,
             Self::CleanUp => MORE_CLEAN_UP,
+            Self::Welcome => MORE_WELCOME,
         }
     }
 
@@ -109,6 +114,7 @@ impl More {
             Self::Pr(_) => "PR",
             Self::Freeze => "Icebox or thaw",
             Self::CleanUp => "Clean up",
+            Self::Welcome => "Welcome",
         }
     }
 
@@ -126,6 +132,7 @@ impl More {
             | Self::AddRepo
             | Self::Ready
             | Self::Recheck
+            | Self::Welcome
             | Self::Pr(_) => None,
         }
     }
@@ -378,6 +385,7 @@ pub(crate) fn rows(facts: &Facts<'_>) -> Vec<Row> {
             .flat_map(|(shown, pr)| pr.entries.iter().map(move |entry| (shown, entry)))
             .map(|(shown, entry)| pr_row(shown, entry, down.clone(), facts.under_agent)),
     );
+    rows.push(row(More::Welcome, More::Welcome.title(), None));
     let thaw = if card.iceboxed { "Thaw" } else { "Icebox" };
     rows.push(row(More::Freeze, thaw, down.clone()));
     rows.push(clean_up(facts, down));
@@ -479,6 +487,7 @@ mod tests {
                 ("Hold until a workspace or PR lets it go", None),
                 ("Add a repo", None),
                 ("Convert to draft", Some("no PR")),
+                ("Welcome", None),
                 ("Icebox", None),
                 ("Clean up", Some("blocked")),
             ]

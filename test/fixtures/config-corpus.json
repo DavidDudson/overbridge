@@ -1761,6 +1761,14 @@
     }
   },
   {
+    "name": "providers enabled maybe",
+    "kind": "repo",
+    "yaml": "providers:\n  x:\n    enabled: maybe\n",
+    "expect": {
+      "err": "f.yml:\n  providers.x.enabled: expected true or false"
+    }
+  },
+  {
     "name": "loop plan maybe",
     "kind": "repo",
     "yaml": "loop:\n  plan: maybe\n",
@@ -22252,7 +22260,7 @@
     "root": "defaults:\n  wat: 1\n",
     "repoName": "app",
     "expect": {
-      "err": "config.yml (defaults):\n  wat: unknown key (allowed: version, project-management, board, apps, commands, review, ci, ide, shell, check-queue, check-inputs, check-verify-only, check-defer, check-kinds, check-scope, check-assertions, check-changed, check-split, icebox, browser, pre-commit, pr-artifacts, loop, sync, branch, diff, hooks, buttons, button-layout, mcp-servers, agent, comments)"
+      "err": "config.yml (defaults):\n  wat: unknown key (allowed: version, providers, project-management, board, apps, commands, review, ci, ide, shell, check-queue, check-inputs, check-verify-only, check-defer, check-kinds, check-scope, check-assertions, check-changed, check-split, icebox, browser, pre-commit, pr-artifacts, loop, sync, branch, diff, hooks, buttons, button-layout, mcp-servers, agent, comments)"
     }
   },
   {
@@ -24147,7 +24155,7 @@
     "kind": "repo",
     "yaml": "base: &b\n  test: a\ncommands:\n  <<: *b\n",
     "expect": {
-      "err": "f.yml:\n  base: unknown key (allowed: version, project-management, board, apps, commands, review, ci, ide, shell, check-queue, check-inputs, check-verify-only, check-defer, check-kinds, check-scope, check-assertions, check-changed, check-split, icebox, browser, pre-commit, pr-artifacts, loop, sync, branch, diff, hooks, buttons, button-layout, mcp-servers, agent, comments)"
+      "err": "f.yml:\n  base: unknown key (allowed: version, providers, project-management, board, apps, commands, review, ci, ide, shell, check-queue, check-inputs, check-verify-only, check-defer, check-kinds, check-scope, check-assertions, check-changed, check-split, icebox, browser, pre-commit, pr-artifacts, loop, sync, branch, diff, hooks, buttons, button-layout, mcp-servers, agent, comments)"
     }
   },
   {

@@ -20,7 +20,7 @@
 - **Your commit convention.** `agent.commit-subject: "{type}({scope}): {id} {summary}"` sets the commit subject and PR title, and `agent.attribution: false` leaves attribution lines out. Set them in a repo's `overbridge.yml`, or under `repos.<name>`, `owners.<owner>` or `defaults` in the root `config.yml`.
 - **Model and effort per role.** `agent-roles.<role>.model` and `.effort` in the root `config.yml` set what each kind of agent starts with. `repos.<name>.agent-roles` overrides them for one repo, the orchestrator excepted. Settings, Agents edits both.
 - **PR writes through overbridge.** Agents create, edit, ready and merge PRs with `overbridge gh pr` or the `gh_pr_*` tools: each call is metered, guarded and recorded.
-- **One window.** A native GUI with the workspace list, agent, diff and turns, backed by a daemon (`obd`) and MCP tools for agents. Left idle, it shows your workspaces as a screensaver; the `screensaver` section of `config.yml` (`enabled`, `idle`, `labels`, `races`) sets it. State icons, and the inbox, task and criteria icons, are ship and engineering drawings that move while a machine is at work; `gui-views.animate: false` holds them still.
+- **One window.** A native GUI with the workspace list, agent, diff and turns, backed by a daemon (`obd`) and MCP tools for agents. Left idle, it shows your workspaces as a screensaver; the `screensaver` section of `config.yml` (`enabled`, `idle`, `labels`, `races`) sets it. State icons, and the inbox, task and criteria icons, are ship and engineering drawings that move while a machine is at work; `gui-views.animate: false` holds them still. `gui-chat.sessions: true` (off by default) lets `obd` run a workspace's agent as a message stream instead of a terminal.
 - **Local-dir workspaces.** `guard.local-dirs` in the root `config.yml` lists folders below `~` that only a workspace started with `start --local-dir` reads, a start you run yourself or approve through `overbridge request`.
 - **Observable.** History and stats never store prompt text or secrets. An observe-mode sandbox, on by default, logs what agents would have been refused, including Claude in Chrome tool calls unless `sandbox.allow-mcp` lists `claude-in-chrome`.
 
@@ -33,6 +33,10 @@ pr-label-rules:
   - add: [team-payments]
     fields: { customfield_10001: [Payments] } # also: labels, priority, parent
 ```
+
+## Providers
+
+overbridge detects the languages, build tools, reviewers, CI and trackers of each repo from its files, its origin and its config. `overbridge providers ls [path]` shows which are active and why. Override one by name under `providers` (`providers: { nx: { enabled: false } }`), in the repo file or in `config.yml` under `defaults`, `owners.<owner>` or `repos.<name>`: the root config wins over the repo file, the repo file over detection, and a declared `project-management.name` decides the tracker. A repo file cannot disable a review, CI or ticket provider. For now the result only changes what `providers ls` reports. Detection runs nothing the repo chose and never loosens a guard rule.
 
 ## Tracker sync
 

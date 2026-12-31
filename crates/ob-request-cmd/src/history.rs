@@ -22,14 +22,6 @@ fn safe_name(ws: &str) -> String {
         .collect()
 }
 
-fn cut_to_newest_half(file: &Path) -> std::io::Result<()> {
-    let text = fs::read_to_string(file)?;
-    let lines: Vec<&str> = text.split('\n').filter(|line| !line.is_empty()).collect();
-    let kept = lines.get(lines.len() / 2..).unwrap_or_default().join("\n");
-
-    ob_fs::write_atomic_mode(file, format!("{kept}\n").as_bytes(), 0o600).map_err(Into::into)
-}
-
 pub(crate) struct Event<'a> {
     pub(crate) what: &'a str,
     pub(crate) program: &'a str,
@@ -70,7 +62,7 @@ pub(crate) fn record(meta: &Path, ws: &str, at: i64, event: &Event<'_>) {
     if ob_fs::append(&file, &[line]).is_ok()
         && fs::metadata(&file).is_ok_and(|meta| meta.len() > MAX_FILE_BYTES)
     {
-        drop(cut_to_newest_half(&file));
+        drop(ob_fs::cut_to_newest_half(&file));
     }
 }
 

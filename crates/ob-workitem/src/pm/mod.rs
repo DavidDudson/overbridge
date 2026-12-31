@@ -42,20 +42,20 @@ const SLUG_MAX: usize = 40;
 
 /// What one CLI call said: whether it exited 0, and its stdout and stderr, each trimmed.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct Ran {
+pub struct Ran {
     pub ok: bool,
     pub stdout: String,
     pub stderr: String,
 }
 
 /// The `gh` and `jira` programs.
-pub(crate) trait Cli {
+pub trait Cli {
     fn run(&self, program: &str, args: &[&str]) -> Ran;
 }
 
 /// The real programs, run in a folder and time-limited.
 #[derive(Debug, Clone, Copy)]
-pub(crate) struct Proc<'dir>(pub &'dir Path);
+pub struct Proc<'dir>(pub &'dir Path);
 
 impl Cli for Proc<'_> {
     fn run(&self, program: &str, args: &[&str]) -> Ran {
@@ -90,7 +90,7 @@ fn run_program(dir: &Path, path: Option<&str>, program: &str, args: &[&str]) -> 
         stderr,
     };
     if program == "gh"
-        && let Err(why) = crate::private::gh_here(args, dir)
+        && let Err(why) = ob_cmd::private::gh_here(args, dir)
     {
         return failed(why);
     }
@@ -136,7 +136,7 @@ enum Kind {
 
 /// A repo's `project-management` block, as the resolved config holds it.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct Settings {
+pub struct Settings {
     kind: Kind,
     project: String,
     url: Option<String>,
@@ -148,7 +148,7 @@ pub(crate) struct Settings {
 
 impl Settings {
     /// The block, or none when it names no known tracker or project.
-    pub(crate) fn from_json(block: &Value) -> Option<Self> {
+    pub fn from_json(block: &Value) -> Option<Self> {
         let text = |key: &str| block.get(key).and_then(Value::as_str);
         let kind = match text("name")? {
             "github" => Kind::Github,
@@ -183,7 +183,7 @@ fn is_digits(text: &str) -> bool {
 }
 
 /// A tracker, bound to the programs and the folder it reads through.
-pub(crate) struct Provider<'run> {
+pub struct Provider<'run> {
     settings: Settings,
     cli: &'run dyn Cli,
     base: Option<String>,
@@ -191,15 +191,26 @@ pub(crate) struct Provider<'run> {
     repo: OnceCell<String>,
 }
 
+impl std::fmt::Debug for Provider<'_> {
+    fn fmt(&self, file: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        file.debug_struct("Provider")
+            .field("settings", &self.settings)
+            .finish_non_exhaustive()
+    }
+}
+
 impl<'run> Provider<'run> {
     /// The provider for `settings`, or the message that says why its settings are unusable.
-    pub(crate) fn new(settings: Settings, cli: &'run dyn Cli) -> Result<Self, Refusal> {
+    ///
+    /// # Errors
+    /// The settings name no usable project.
+    pub fn new(settings: Settings, cli: &'run dyn Cli) -> Result<Self, Refusal> {
         let project = settings.project.clone();
         let key = project.to_uppercase();
 
         match settings.kind {
             Kind::Github => {
-                if !ob_ws::is_owner_repo(&project) && !is_digits(&project) {
+                if !ob_config::is_owner_repo(&project) && !is_digits(&project) {
                     return Err(Refusal(format!(
                         "project-management.project '{project}': for github expected 'owner/repo' or a project number"
                     )));
@@ -214,7 +225,7 @@ impl<'run> Provider<'run> {
                 }
             }
             Kind::Jira => {
-                if !ob_ws::is_jira_project(&key) {
+                if !ob_config::is_jira_project(&key) {
                     return Err(Refusal(format!(
                         "project-management.project '{project}': for jira expected a project key like ENG"
                     )));
@@ -251,7 +262,7 @@ impl<'run> Provider<'run> {
             return Ok(found.clone());
         }
         let project = &self.settings.project;
-        let found = if ob_ws::is_owner_repo(project) {
+        let found = if ob_config::is_owner_repo(project) {
             project.clone()
         } else {
             let said = self.cli.run(
@@ -286,7 +297,10 @@ impl<'run> Provider<'run> {
     }
 
     /// The web URL of an item.
-    pub(crate) fn link(&self, id: &str) -> Result<String, Refusal> {
+    ///
+    /// # Errors
+    /// The repo could not be read.
+    pub fn link(&self, id: &str) -> Result<String, Refusal> {
         match self.settings.kind {
             Kind::Github => Ok(format!(
                 "https://github.com/{}/issues/{}",
@@ -340,7 +354,7 @@ impl<'run> Provider<'run> {
     ///
     /// # Errors
     /// The tracker could not be read.
-    pub(crate) fn title(&self, id: &str) -> Result<Option<String>, Refusal> {
+    pub fn title(&self, id: &str) -> Result<Option<String>, Refusal> {
         match self.settings.kind {
             Kind::Github => {
                 let repo = self.repo()?;
@@ -590,8 +604,8 @@ impl<'run> Provider<'run> {
     }
 
     /// The id of the item a branch names, empty when it names none.
-    pub(crate) fn id_from_branch(&self, branch: &str) -> String {
-        ob_ws::item_id_of(Some(&self.settings.block), Some(branch))
+    pub fn id_from_branch(&self, branch: &str) -> String {
+        ob_config::item_id_of(Some(&self.settings.block), Some(branch))
     }
 
     /// The item and the items above it, top first, as `{id,title,status,url}`.

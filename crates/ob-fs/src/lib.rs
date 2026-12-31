@@ -26,6 +26,7 @@ mod readonly;
 mod rolling;
 mod shared;
 mod stamp;
+mod trim;
 
 pub use armada_items::armada_items;
 pub use atomic::{
@@ -49,3 +50,4 @@ pub use readonly::is_read_only;
 pub use rolling::{FILE_MAX_BYTES, FILES_KEPT, RollingLog};
 pub use shared::{link_target, write_shared};
 pub use stamp::{ReadCache, Stamp};
+pub use trim::{Trimmed, cut_to_newest_half, trimmed};

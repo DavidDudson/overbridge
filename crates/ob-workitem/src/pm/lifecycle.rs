@@ -34,7 +34,7 @@ fn has_comment_line(listing: &str, text: &str) -> bool {
 fn own_issue_number(url: &str, repo: &str) -> Option<String> {
     let (owner_repo, number) = issue_api_target(url)?;
 
-    (ob_ws::is_owner_repo(&owner_repo) && owner_repo.to_lowercase() == repo.to_lowercase())
+    (ob_config::is_owner_repo(&owner_repo) && owner_repo.to_lowercase() == repo.to_lowercase())
         .then_some(number)
 }
 

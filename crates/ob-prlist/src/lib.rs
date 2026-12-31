@@ -37,7 +37,7 @@ pub use refs::insert_refs;
 pub use reply::RestReply;
 pub use reuse::{Listed, Reuse, split_reuse};
 pub use reviewers::{
-    Author, Bot, Check, Comment, Request, Review, ReviewerView, Thread, Threads, Unresolved,
-    count_threads, reviewer_statuses,
+    Author, Bot, Check, Comment, Request, Review, ReviewerView, Status, Thread, Threads,
+    Unresolved, count_threads, reviewer_statuses,
 };
 pub use stage::{PrAction, Stage, StageFacts, actions_of, stage_of};

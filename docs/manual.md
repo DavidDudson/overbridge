@@ -870,6 +870,7 @@ defaults:
 | `project-management.worklist-join` | `true` | join a GitHub issue or PR naming a Jira key into that ticket's row |
 | `project-management.worklist-jql` | `(sprint in openSprints() OR statusCategory = "In Progress")` | Jira filter; `""` lists all open tickets |
 | `project-management.worklist-scope` | `assigned` | GitHub: `assigned`, `unassigned` or `all`. The GUI Work list hides blocked tickets until **Show blocked** is on; the graph always draws them |
+| `providers` | detected | `providers.<id>.enabled` overrides what detection finds; `overbridge providers ls` shows why. A repo file cannot switch off a review, CI or ticket provider |
 | `board.columns` | none | map Projects v2 `Status` names to `todo`, `in-progress`, `blocked`, `done`. Needs `read:project` |
 | `loop.approve` | `ask` | `auto` treats plan and scope as approved (`SPLIT` and `CLARIFY` still stop) |
 | `loop.pr` | `true` | `false` stops after self-review, work committed (`--no-pr`, `--pr`) |
@@ -1285,7 +1286,7 @@ Flags: `--ws`, `--hours`, `--group ws|workflow|job|check`, `--workflow`, `--job`
 | `--by` | Shows |
 | --- | --- |
 | `ci` | runs, billed minutes, vCPU-minutes and estimated USD (GitHub list price, `runner-rates`) of the CI runs of this machine's workspaces, by `--group`; not-priced jobs are counted |
-| `cost` | per workspace and in total: CI estimate plus token cost, and CI job runtime plus agent time (waiting on you left out); a part nobody recorded reads "not recorded" and marks the total partial; `--armada <name>` keeps one armada's workspaces. A recorded part with no price reads "not priced". Totals cover only the records still kept (a history file past 4 MiB and the CI ledger past 32 MiB drop their oldest), and `--armada` counts the items the armada record holds now, so a refilled loop leaves out landed ones; neither marks the total partial |
+| `cost` | per workspace and in total: CI estimate plus token cost, and CI job runtime plus agent time (waiting on you left out); a part nobody recorded reads "not recorded" and marks the total partial; `--armada <name>` keeps one armada's workspaces. A recorded part with no price reads "not priced". Totals cover only the records still kept (a history file past 4 MiB and the CI ledger past 32 MiB drop their oldest), and a total that lost records inside the window that way is marked partial (a cut made by an earlier version is not known). `--armada` counts the items the armada record holds now, so a refilled loop leaves out landed ones without marking the total |
 | `total`, `repo`, `commands`, `calls`, `prs`, `skills` | time by total, repo check runs, command, call, PR and skill |
 | `queue`, `blocked`, `cache`, `capacity` | queue pressure, waits, Nx cache, workspace capacity |
 | `flaky` | commands that failed and passed on the same tree, and the time spent rerunning after a failure |
@@ -1345,6 +1346,10 @@ outcome and time. A workspace or PR that still exists is a link. "Load older" re
 ### Armada screen
 
 GUI F11, or a click on an armada in the workspace list: each armada's remaining work, progress and dependency order. Pause or resume it, retry a stalled item, right-click an armada to pause, disband or remove it, and open an item's workspace or PR. The dependency diagram and the item list are panels: drag the divider to resize them (a double-click evens them), press a title to fold one, or maximise one; the layout is kept. `s` or Summary totals the armada's steps, PRs, checks, tokens and time, with a row per ticket; a closed armada stays listed and shows it.
+
+### Welcome
+
+A new install (no repo registered yet) opens the welcome in the GUI, which explains the main features. **Skip** changes no setting. Open it again from the command palette (`Tab: @welcome`), or from the More menu of an open workspace.
 
 ### Changelog screen
 

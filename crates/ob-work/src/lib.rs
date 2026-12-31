@@ -6,8 +6,6 @@
 // Tier-2 lints (see the note in `[workspace.lints]`).
 #![deny(clippy::as_conversions, clippy::wildcard_enum_match_arm)]
 
-use std::io::Write;
-
 use ob_cli::Env;
 use ob_cli::GitCli;
 
@@ -37,7 +35,6 @@ mod gh_api;
 mod git;
 mod handoff;
 mod inbox;
-mod item;
 mod local_review;
 mod lsp;
 mod media;
@@ -58,13 +55,13 @@ mod pr_stage;
 mod pr_status;
 mod pr_target;
 mod pr_thread;
-pub mod private;
 mod prs_triage;
 mod registry;
 mod repo_unlock;
 mod review;
 mod scratch_tree;
 mod ship;
+pub mod ship_block;
 mod shot;
 mod silence;
 pub mod skill;
@@ -83,8 +80,11 @@ mod worklist_facts;
 pub use artifacts::{Wanted as ArtifactsWanted, artifact_folders, artifact_roots, gui_artifacts};
 pub use ci::failed_log;
 pub use decorators_list::decorate_list;
-pub use item::{ItemFacts, ItemNames, NameFault, TrackerWrite, branch_stamp, sync_tracker};
+pub use ob_cmd::{Exit, Io, NoServer, Server, private};
 pub use ob_findings::{Undecided, refusal, undecided, undecided_anywhere};
+pub use ob_workitem::{
+    Filed, ItemFacts, ItemNames, NameFault, OnFiled, TrackerWrite, branch_stamp, sync_tracker,
+};
 pub use pr_thread::proposed::{QuotedThread, post_reply, reply_quote};
 pub use skills::run as skills_lint;
 pub use ticket_decor::{decorate_tickets, worklist_decor};
@@ -166,51 +166,6 @@ pub const ROUTES: &[&[&str]] = &[
     &["lsp"],
 ];
 
-/// How a command ended.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Exit {
-    /// The exit status; the command printed what it prints.
-    Code(i32),
-    /// Nothing was printed or changed, and the command is not answered here.
-    Fallback,
-}
-
-/// The process context a command runs in, apart from `Env`: the clock and the two output streams.
-pub struct Io<'a> {
-    pub now_ms: u64,
-    pub out: &'a mut dyn Write,
-    pub err: &'a mut dyn Write,
-}
-
-impl std::fmt::Debug for Io<'_> {
-    fn fmt(&self, file: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        file.debug_struct("Io")
-            .field("now_ms", &self.now_ms)
-            .finish_non_exhaustive()
-    }
-}
-
-/// The overbridge server, as far as a command asks it something. `ob` supplies the real one (`obd-client`, a layer above).
-pub trait Server: Sync {
-    /// `POST path` with a JSON body: the status and body of the answer, none when no server answers.
-    fn post(&self, path: &str, body: &str) -> Option<(u16, String)>;
-
-    /// `GET path`: the status and body of the answer, none when no server answers.
-    fn get(&self, _path: &str) -> Option<(u16, String)> {
-        None
-    }
-}
-
-/// No server: every ask goes unanswered.
-#[derive(Debug, Clone, Copy, Default)]
-pub struct NoServer;
-
-impl Server for NoServer {
-    fn post(&self, _path: &str, _body: &str) -> Option<(u16, String)> {
-        None
-    }
-}
-
 pub(crate) fn held_worklist(server: &dyn Server) -> Option<serde_json::Value> {
     let (status, body) = server.get("/view/worklist/rows")?;
 
@@ -232,19 +187,6 @@ pub(crate) fn held_lists(server: &dyn Server) -> ob_prlist::Lists {
     }
 }
 
-/// A work item `item create` just filed, from the repo folder `dir`.
-#[derive(Debug, Clone, Copy)]
-pub struct Filed<'run> {
-    pub dir: &'run std::path::Path,
-    pub id: &'run str,
-    pub title: &'run str,
-    pub parent: Option<&'run str>,
-}
-
-/// Told each filed item; what it answers is printed with the item. `ob` supplies the real one
-/// (`ob-life`, a layer above).
-pub type OnFiled<'run> = dyn Fn(&Filed<'_>) -> Option<String> + 'run;
-
 /// [`run_with`], telling `on_filed` of an item `item create` files.
 pub fn run_filing(
     env: &Env,
@@ -257,12 +199,9 @@ pub fn run_filing(
 
     match words.as_slice() {
         ["item", rest @ ..] if rest.first() == Some(&"create") => {
-            let seams = item::Seams {
-                on_filed: Some(on_filed),
-                ..item::Seams::real(server)
-            };
+            let seams = ob_workitem::Seams::real(server).filing(on_filed);
 
-            item::run(env, &GitCli, seams, rest, io)
+            ob_workitem::run(env, &GitCli, seams, rest, io)
         }
         _ => run_with(env, args, server, io),
     }
@@ -325,7 +264,7 @@ pub fn run_with(env: &Env, args: &[String], server: &dyn Server, io: &mut Io<'_>
                 "view" | "from-branch" | "branch" | "assigned" | "brief" | "create" | "edit"
                 | "close" | "comment" | "reopen",
                 ..,
-            ] => item::run(env, &GitCli, item::Seams::real(server), rest, io),
+            ] => ob_workitem::run(env, &GitCli, ob_workitem::Seams::real(server), rest, io),
             _ => Exit::Fallback,
         },
         ["ci", rest @ ..] => ci::run(env, &GitCli, server, rest, io),

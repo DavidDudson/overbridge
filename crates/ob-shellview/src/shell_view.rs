@@ -27,8 +27,6 @@ macro_rules! data_flags {
 }
 
 static CODE_PIPE: LazyLock<Regex> = LazyLock::new(|| re(code_pipe!(), ""));
-static CODE_PIPE_AFTER: LazyLock<Regex> =
-    LazyLock::new(|| re(concat!(r"^[^;&|\n]*", code_pipe!()), ""));
 static SPLIT_BEFORE: LazyLock<Regex> = LazyLock::new(|| re(r"[;&|(`]|\$\(", "g"));
 static ASSIGNMENT: LazyLock<Regex> = LazyLock::new(|| re(r"^\w+=", ""));
 static BACKTICKED: LazyLock<Regex> = LazyLock::new(|| {
@@ -71,6 +69,42 @@ fn unquote_ends(word: &str) -> &str {
 
     word.strip_suffix(['\'', '"']).unwrap_or(word)
 }
+
+/// Whether the rest of the line pipes this command into a shell or other code receiver: its first operator is that pipe.
+fn piped_to_code(rest: &str) -> bool {
+    let Some(pipe) = rest
+        .find([';', '&', '|', '\n'])
+        .map(|at| js::from(rest, at))
+    else {
+        return false;
+    };
+    let Some(word) = pipe.strip_prefix('|') else {
+        return false;
+    };
+    // the pattern reads no further than the first word after the pipe
+    let word = word.trim_start_matches(js::is_ws);
+    let past = word.find(js::is_ws).map_or("", |at| js::from(word, at));
+    let head = sub(pipe, 0, pipe.len().saturating_sub(past.len()));
+
+    CODE_PIPE.find(head).is_some_and(|found| found.start() == 0)
+}
+
+/// The end of `text` a pattern anchored there can match in: its trailing whitespace and about `reach` bytes before it.
+/// Matching the whole prefix of every quoted string costs the square of the command's length.
+fn tail(text: &str, reach: usize) -> &str {
+    let from = trim_end(text).len().saturating_sub(reach);
+    let from = (0..=from)
+        .rev()
+        .find(|at| text.is_char_boundary(*at))
+        .unwrap_or(0);
+
+    js::from(text, from)
+}
+
+/// Longer than `--description=` and the character before it.
+const DATA_FLAG_REACH: usize = 32;
+/// Longer than `>&`.
+const REDIRECT_REACH: usize = 4;
 
 /// An unclear receiver counts as one that executes, so the body stays visible.
 fn receives_code(before: &str, after: &str) -> bool {
@@ -160,7 +194,7 @@ pub fn backticked_data(cmd: &str) -> Option<String> {
 }
 
 fn blank_where(text: &str, pick: impl Fn(&ast::Quoted) -> bool) -> String {
-    let Some(found) = ast::quoted(text) else {
+    let Some(found) = ast::quoted(text, piped_to_code) else {
         return text.to_owned();
     };
     let mut out = String::new();
@@ -187,16 +221,12 @@ pub fn shell_view(cmd: &str) -> String {
     let blanked = blank_where(&stripped, |quoted| {
         let before = stripped.get(..quoted.span.start).unwrap_or_default();
 
-        if is_match(&DATA_FLAG_BEFORE, before) {
+        if is_match(&DATA_FLAG_BEFORE, tail(before, DATA_FLAG_REACH)) {
             return true;
         }
 
         // text piped to a shell runs
-        matches!(quoted.command.as_deref(), Some("echo" | "printf"))
-            && !quoted
-                .ends
-                .iter()
-                .any(|end| is_match(&CODE_PIPE_AFTER, js::from(&stripped, *end)))
+        matches!(quoted.command.as_deref(), Some("echo" | "printf")) && !quoted.piped
     });
 
     blank_comment_quotes(&blanked)
@@ -237,18 +267,22 @@ pub fn path_view(view: &str) -> String {
         if !is_match(&HAS_WS, inner)
             || is_match(&ROOTED, first)
             || is_match(&PARENT, first)
-            || is_match(&AFTER_REDIRECT, sub(view, 0, quoted.span.start))
+            || is_match(
+                &AFTER_REDIRECT,
+                tail(sub(view, 0, quoted.span.start), REDIRECT_REACH),
+            )
         {
             return false;
         }
 
         // a phrase piped into a shell runs
-        if is_match(&CODE_PIPE_AFTER, js::from(view, quoted.span.end)) {
+        if piped_to_code(js::from(view, quoted.span.end)) {
             return false;
         }
 
-        let previous = words(trim_end(sub(view, 0, quoted.span.start)))
-            .last()
+        let previous = trim_end(sub(view, 0, quoted.span.start))
+            .rsplit(js::is_ws)
+            .next()
             .unwrap_or("");
 
         !is_match(&SCRIPT_CARRIER, previous)
@@ -283,6 +317,33 @@ mod tests {
     #[case::function_body("f() { echo 'rm x'; }; f | sh", "f() { echo 'rm x'; }; f | sh")]
     #[case::nested_substitution("echo \"a $( (rm x; ls) )\"", "echo \"$( (rm x; ls) )\"")]
     fn views(#[case] cmd: &str, #[case] want: &str) {
+        assert_eq!(shell_view(cmd), want);
+    }
+
+    // each pattern sees only the text next to the quote, so the far edge of that window has its own case
+    #[rstest]
+    #[case::longest_flag(
+        "gh repo edit a-long-argument --description='x'",
+        "gh repo edit a-long-argument --description=''"
+    )]
+    #[case::flag_far_from_its_value(
+        "git commit -m                                        'x'",
+        "git commit -m                                        ''"
+    )]
+    #[case::flag_inside_a_word(
+        "git commit some-long-argument-before-m 'x'",
+        "git commit some-long-argument-before-m 'x'"
+    )]
+    #[case::multibyte_before_the_window(
+        "echo ééééééééééééééééééé 'rm x' | sh",
+        "echo ééééééééééééééééééé 'rm x' | sh"
+    )]
+    #[case::piped_to_a_path(
+        "echo 'rm x' | /usr/bin/env-of-a-kind/bash -s",
+        "echo 'rm x' | /usr/bin/env-of-a-kind/bash -s"
+    )]
+    #[case::or_is_no_pipe("echo 'rm x' || sh", "echo '' || sh")]
+    fn reads_the_words_next_to_a_quote(#[case] cmd: &str, #[case] want: &str) {
         assert_eq!(shell_view(cmd), want);
     }
 }

@@ -334,6 +334,7 @@ mod tests {
             priority: None,
             created_at: None,
             closed_at: None,
+            workspaces: std::collections::BTreeSet::default(),
             items: vec![ob_armada::Item {
                 repo: "app".to_owned(),
                 id: "9".to_owned(),

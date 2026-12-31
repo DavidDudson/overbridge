@@ -5,11 +5,12 @@
 use std::fs;
 use std::path::Path;
 
+use ob_prlist::Bot;
 use ob_proto::gui::{PrStatus, StateBarCell, StateProgress, TopLink};
 use ob_state::{
     CheckOutcome, Decision, Layer, LocalFacts, LocalPhase, PhaseRecord, PrStatus as BarStatus,
-    ProblemPr, Progress, ProgressFacts, ProgressPr, ReviewFacts, Reviewer, ReviewerName,
-    ReviewerState, StepFacts, StepNotes, bar, least_advanced, problem_count, progress_of, steps_of,
+    ProblemPr, Progress, ProgressFacts, ProgressPr, ReviewFacts, Reviewer, ReviewerState,
+    StepFacts, StepNotes, bar, least_advanced, problem_count, progress_of, steps_of,
 };
 use serde::Serialize;
 use serde_json::Value;
@@ -137,14 +138,6 @@ fn reviewer_state(text: &str) -> Option<ReviewerState> {
     }
 }
 
-fn reviewer_name(text: &str) -> Option<ReviewerName> {
-    match text {
-        "Copilot" => Some(ReviewerName::Copilot),
-        "CodeRabbit" => Some(ReviewerName::CodeRabbit),
-        _ => None,
-    }
-}
-
 /// None without a PR or for a stack the workspace does not claim; unknown reviewers are left out.
 fn pr_of(link: &TopLink) -> Option<ProgressPr> {
     let pr = link
@@ -160,9 +153,11 @@ fn pr_of(link: &TopLink) -> Option<ProgressPr> {
             .iter()
             .flatten()
             .filter_map(|each| {
+                let bot = Bot::named(&each.name)?;
                 Some(Reviewer {
-                    name: reviewer_name(&each.name)?,
+                    name: bot.name.to_owned(),
                     state: reviewer_state(&each.state)?,
+                    advisory: bot.advisory,
                 })
             })
             .collect(),
