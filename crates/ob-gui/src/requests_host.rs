@@ -8,7 +8,9 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use jiff::Timestamp;
 use jiff::tz::TimeZone;
 use ob_gui_api::{Key, KeyOutcome, Pane as _};
-use ob_gui_views::{ActionCall, FetchError, RequestSections, RequestsPane, ViewKey, ViewLine};
+use ob_gui_views::{
+    ActionCall, FetchError, RequestScope, RequestSections, RequestsPane, ViewKey, ViewLine,
+};
 
 use crate::actions::Actions;
 use crate::daemon::Daemon;
@@ -139,12 +141,17 @@ impl RequestsHost {
         self.pane.writing()
     }
 
-    pub(crate) fn select_workspace(&mut self, ws: &str) {
-        self.pane.select_workspace(ws);
+    /// True when the scope changed.
+    pub(crate) fn show(&mut self, scope: RequestScope) -> bool {
+        self.pane.show(scope)
     }
 
-    pub(crate) fn waiting_in(&self, ws: &str) -> usize {
-        self.pane.waiting_in(ws)
+    pub(crate) fn reland(&mut self) {
+        self.pane.reland();
+    }
+
+    pub(crate) fn waiting(&self, scope: &RequestScope) -> usize {
+        self.pane.waiting(scope)
     }
 
     pub(crate) const fn wants_escape(&self) -> bool {
@@ -174,8 +181,12 @@ impl RequestsHost {
         self.apply(done.body);
     }
 
-    pub(crate) fn sections(&mut self) -> RequestSections {
+    /// Brings the clock the card's expiry is read against up to date.
+    pub(crate) fn tick(&mut self) {
         self.pane.set_now(now_ms());
+    }
+
+    pub(crate) fn sections(&self) -> RequestSections {
         let mut sections = self.pane.sections();
         if let Some(note) = &self.note {
             sections.prompt.push(ViewLine::fault(note));

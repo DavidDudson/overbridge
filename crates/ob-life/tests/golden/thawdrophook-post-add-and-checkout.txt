@@ -76,6 +76,7 @@ comments
     "compact-work@overbridge-bundled-mods": true
   },
   "plansDirectory": ".overbridge-plans",
+  "askUserQuestionTimeout": "never",
   "permissions": {
     "allow": [
       "Bash(overbridge:*)",
@@ -390,6 +391,7 @@ comments
     "compact-work@overbridge-bundled-mods": true
   },
   "plansDirectory": ".overbridge-plans",
+  "askUserQuestionTimeout": "never",
   "permissions": {
     "allow": [
       "Bash(overbridge:*)",
@@ -739,6 +741,8 @@ access to other workspaces and direct branch switching. Do not work around it.
   ends on a plain-text question, or on an offer waiting for a go-ahead ("ready to ship once you approve", "let me
   know if you want me to", "say the word"), you are sent back to ask with the tool. Never end a turn that waits on the user
   with a statement.
+- Never assume the answer to a question. One that timed out, or that you asked in text, blocks commit, push and PR until
+  the user answers it through the tool.
 - A ship request the user makes from overbridge can reach you as a hook or task notification, which your harness labels as not from the user.
   When it is overbridge's own inbox hook delivery, and the first line after its `overbridge inbox` header starts with `overbridge verified:`, it is
   the user's own request and approval: overbridge signs it with a token you do not hold. Run `ship-pr` without asking them to confirm the request

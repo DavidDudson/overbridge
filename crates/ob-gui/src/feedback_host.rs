@@ -1,5 +1,5 @@
 //! The Feedback panel as a side across from the diff, so a picked row shows its code beside the list. A window too
-//! narrow to split docks it in the diff's place.
+//! narrow to split draws it in the pane's place.
 
 use std::rc::Rc;
 
@@ -7,11 +7,11 @@ use gpui::{AnyElement, Context};
 use ob_gui_views::{FetchError, ViewKey, finding_decide_call};
 use ob_proto::gui::Feedback;
 
-use super::{Overlay, Shell, docked_host, split_view};
-use crate::docked::{Docked, Read};
+use super::{Shell, content_host, split_view};
 use crate::feedback_panel::{self, Decide};
 use crate::feedback_panel_view::{self, OnDecide, OnRow};
 use crate::sides::{Content, Side, Sides};
+use crate::view_read::{Read, parsed};
 
 #[derive(Debug, Default)]
 pub(super) struct FeedbackHost {
@@ -35,7 +35,7 @@ pub(super) fn sync(shell: &mut Shell, cx: &Context<'_, Shell>) {
     let Some(ws) = shell.controller.workspaces().focused().map(str::to_owned) else {
         return;
     };
-    if docked_host::shown(shell) != Some(Docked::Feedback) && drawn(shell, &ws).is_none() {
+    if drawn(shell, &ws).is_none() {
         shell.feedback.asked = None;
         return;
     }
@@ -60,7 +60,7 @@ pub(super) fn apply(shell: &mut Shell, ws: &str, body: &Result<String, FetchErro
     if shell.controller.workspaces().focused() != Some(ws) {
         return false;
     }
-    match docked_host::parsed(body) {
+    match parsed(body) {
         Ok(feedback) => shell.feedback.read.keep(ws, feedback),
         Err(why) => {
             shell.report(why);
@@ -74,12 +74,9 @@ pub(super) fn toggle(shell: &mut Shell, cx: &mut Context<'_, Shell>) {
     let Some(ws) = shell.controller.workspaces().focused().map(str::to_owned) else {
         return;
     };
-    let Some(sides) = split_view::split_sides(shell) else {
-        docked_host::toggle(shell, Docked::Feedback, cx);
-        sync(shell, cx);
-        return;
-    };
-    let (sides, side) = if let Some(side) = drawn(shell, &ws) {
+    let sides = shell.diff_column.sides;
+    let shown = drawn(shell, &ws);
+    let (sides, side) = if let Some(side) = shown {
         (sides.without_feedback(shell.feedback.replaced.take()), side)
     } else {
         // a panel already on a hidden side keeps what it replaced
@@ -96,14 +93,10 @@ pub(super) fn toggle(shell: &mut Shell, cx: &mut Context<'_, Shell>) {
             sides.side_of(Content::Feedback).unwrap_or(Side::Left),
         )
     };
-    shell.focus_turns(false);
-    shell.focus_top(false);
-    shell.overlay = Overlay::None;
-    docked_host::hide(shell);
+    content_host::uncover(shell, &ws, cx);
     split_view::set_sides(shell, sides, cx);
     shell.diff_column.reveal(side);
-    shell.diff_column.blur();
-    docked_host::return_keys(shell);
+    content_host::picked(shell, shown.is_none().then_some(Content::Feedback));
     sync(shell, cx);
     cx.notify();
 }
@@ -119,8 +112,8 @@ fn press(shell: &mut Shell, ws: &str, id: &str, cx: &mut Context<'_, Shell>) {
     };
     let (code, commits) = feedback_panel::code(item);
     shell.feedback.picked = Some((ws.to_owned(), id.to_owned()));
-    // a docked panel is over the diff it points at
-    docked_host::hide(shell);
+    // a one-pane window draws the list over the diff it points at
+    shell.diff_column.single = None;
     // a side picked from the diff's menu leaves no diff beside the list
     let lost = split_view::split_sides(shell).filter(|sides| !sides.shows(Content::Diff));
     if let Some(sides) = lost.filter(|_| !split_view::editor_runs(shell, ws)) {

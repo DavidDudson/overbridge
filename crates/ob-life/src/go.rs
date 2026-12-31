@@ -2,13 +2,11 @@
 //!
 //! Numbers and order follow the sidebar's (`order.rs`).
 
-use serde_json::Value;
-
 use crate::Ctx;
 use crate::args::parse;
 use crate::failure::Failure;
 use crate::order::{is_removing, sidebar_tabs};
-use crate::state::{held_phrase, read_state_value};
+use crate::state::{held_phrase, read_state_value, record_in};
 use crate::window;
 
 const USAGE: &str = "usage: overbridge go <n>|<name>|next|prev";
@@ -59,12 +57,7 @@ fn pick(tabs: &[String], current: Option<&str>, arg: &str) -> Result<String, Fai
 /// Why a workspace named `arg` has no tab, and what opens it; empty when state holds no such workspace.
 fn tabless_hint(ctx: &Ctx<'_>, arg: &str) -> String {
     let state = read_state_value(ctx).ok().flatten();
-    let Some(record) = state
-        .as_ref()
-        .and_then(|root| root.get("workspaces"))
-        .and_then(|all| all.get(arg))
-        .and_then(Value::as_object)
-    else {
+    let Some(record) = state.as_ref().and_then(|root| record_in(root, arg)) else {
         return String::new();
     };
 

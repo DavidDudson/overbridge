@@ -3,6 +3,8 @@
 //! A confirmed decision is an [`ActionCall`] (`take_call`) the shell posts to obd with the human token. The shell says whether an
 //! agent runs this process and what time it is, so the pane reads no clock.
 
+use std::collections::BTreeSet;
+
 use ob_gui_api::control_ids::{
     ANSWER_APPROVE, ANSWER_APPROVE_ALL, ANSWER_APPROVE_WORKSPACE, ANSWER_CANCEL, ANSWER_CONFIRM,
     ANSWER_DENY, ANSWER_DENY_WITH_NOTE, ANSWER_EDIT, ANSWER_NOTE, ANSWER_OTHER,
@@ -296,7 +298,27 @@ const fn rule_confirm_text(choice: Choice) -> &'static str {
     }
 }
 
-/// What the cursor picks from: every request, then every rule change.
+/// Whose requests and rule changes the pane lists.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub enum RequestScope {
+    #[default]
+    Every,
+    Workspace(String),
+    /// What none of these workspaces owns.
+    Outside(BTreeSet<String>),
+}
+
+impl RequestScope {
+    fn lists(&self, ws: &str) -> bool {
+        match self {
+            Self::Every => true,
+            Self::Workspace(own) => own == ws,
+            Self::Outside(listed) => !listed.contains(ws),
+        }
+    }
+}
+
+/// What the cursor picks from: every listed request, then every listed rule change.
 #[derive(Debug, Clone, Copy)]
 enum Entry<'model> {
     Request(&'model RequestRow),
@@ -348,16 +370,16 @@ impl<'model> Entry<'model> {
     }
 }
 
-fn entries(model: &Requests) -> impl Iterator<Item = Entry<'_>> + Clone {
+fn entries<'model>(
+    model: &'model Requests,
+    scope: &'model RequestScope,
+) -> impl Iterator<Item = Entry<'model>> + Clone {
     model
         .rows
         .iter()
         .map(Entry::Request)
         .chain(model.rules.iter().map(Entry::Rule))
-}
-
-const fn count(model: &Requests) -> usize {
-    model.rows.len().saturating_add(model.rules.len())
+        .filter(move |entry| scope.lists(entry.ws()))
 }
 
 fn script_rows(script: &RequestScript) -> Vec<ViewLine> {
@@ -396,8 +418,9 @@ pub struct RequestsPane {
     whole: bool,
     call: Option<ActionCall>,
     note: Option<&'static str>,
-    wanted: Option<String>,
-    ws: Option<String>,
+    /// The cursor still has to go to the first entry that waits.
+    unlanded: bool,
+    scope: RequestScope,
     clock: fn(u64, u64) -> String,
 }
 
@@ -434,8 +457,8 @@ impl RequestsPane {
             whole: false,
             call: None,
             note: None,
-            wanted: None,
-            ws: None,
+            unlanded: false,
+            scope: RequestScope::Every,
             clock: age_clock,
         }
     }
@@ -449,13 +472,11 @@ impl RequestsPane {
     pub fn refresh(&mut self, fetch: &dyn Fetch) -> bool {
         let before = self.shown_id();
         let changed = self.slot.refresh(fetch, &Self::view_key());
-        let followed = before
-            .as_deref()
-            .and_then(|id| entries(self.slot.model()?).position(|entry| entry.id() == id));
+        let followed = before.as_deref().and_then(|id| self.position_of(id));
         if let Some(index) = followed {
             self.cursor = index;
         } else {
-            let len = self.slot.model().map_or(0, count);
+            let len = self.len();
             self.cursor = step(self.cursor, 0, len);
             self.inbox.cancel();
             self.noting = None;
@@ -465,38 +486,65 @@ impl RequestsPane {
         changed
     }
 
-    pub fn select_workspace(&mut self, ws: &str) {
-        self.wanted = Some(ws.to_owned());
-        self.ws = Some(ws.to_owned());
-        self.land();
+    /// Lists only what `scope` holds. A choice or note on an entry that leaves the list is dropped. True when the
+    /// scope changed.
+    pub fn show(&mut self, scope: RequestScope) -> bool {
+        if self.scope == scope {
+            return false;
+        }
+        let held = self.shown_id();
+        self.scope = scope;
+        if let Some(index) = held.as_deref().and_then(|id| self.position_of(id)) {
+            self.cursor = index;
+        } else {
+            self.cursor = 0;
+            self.inbox.cancel();
+            self.noting = None;
+            self.note = None;
+            self.unlanded = true;
+            self.land();
+        }
+
+        true
+    }
+
+    /// Picks the first entry that waits, unless a choice or note is in progress.
+    pub fn reland(&mut self) {
+        if self.noting.is_none() && self.inbox.pending().is_none() {
+            self.unlanded = true;
+            self.land();
+        }
     }
 
     fn land(&mut self) {
-        if self.noting.is_some() {
-            self.wanted = None;
-            return;
-        }
         let Some(model) = self.slot.model() else {
             return;
         };
-        let Some(ws) = self.wanted.take() else {
+        if !std::mem::take(&mut self.unlanded) {
             return;
-        };
-        let found = entries(model)
-            .position(|entry| entry.ws() == ws && entry.waits())
-            .or_else(|| entries(model).position(|entry| entry.ws() == ws));
+        }
+        let found = entries(model, &self.scope).position(Entry::waits);
         if let Some(index) = found.filter(|index| *index != self.cursor) {
             self.cursor = index;
             self.inbox.cancel();
         }
     }
 
+    fn position_of(&self, id: &str) -> Option<usize> {
+        entries(self.slot.model()?, &self.scope).position(|entry| entry.id() == id)
+    }
+
+    fn len(&self) -> usize {
+        self.slot
+            .model()
+            .map_or(0, |model| entries(model, &self.scope).count())
+    }
+
+    /// What waits in `scope`, whatever the pane lists.
     #[must_use]
-    pub fn waiting_in(&self, ws: &str) -> usize {
+    pub fn waiting(&self, scope: &RequestScope) -> usize {
         self.slot.model().map_or(0, |model| {
-            entries(model)
-                .filter(|entry| entry.ws() == ws && entry.waits())
-                .count()
+            entries(model, scope).filter(|entry| entry.waits()).count()
         })
     }
 
@@ -523,7 +571,7 @@ impl RequestsPane {
         let mut lines: Vec<ViewLine> = model
             .decided
             .iter()
-            .filter(|row| self.ws.as_deref() == Some(row.ws.as_str()))
+            .filter(|row| self.scope != RequestScope::Every && self.scope.lists(&row.ws))
             .map(|row| decided_line(row, &(self.clock)(row.at, self.now_ms)))
             .collect();
 
@@ -585,13 +633,13 @@ impl RequestsPane {
     }
 
     fn move_cursor(&mut self, delta: isize) {
-        let len = self.slot.model().map_or(0, count);
+        let len = self.len();
         self.cursor = step(self.cursor, delta, len);
         self.inbox.cancel();
     }
 
     fn picked(&self) -> Option<Entry<'_>> {
-        entries(self.slot.model()?).nth(self.cursor)
+        entries(self.slot.model()?, &self.scope).nth(self.cursor)
     }
 
     /// Whether the choice is now held for confirmation.
@@ -599,7 +647,7 @@ impl RequestsPane {
         let Some(entry) = self
             .slot
             .model()
-            .and_then(|model| entries(model).nth(self.cursor))
+            .and_then(|model| entries(model, &self.scope).nth(self.cursor))
         else {
             return false;
         };
@@ -688,10 +736,10 @@ impl RequestsPane {
             self.note
                 .map(|note| ViewLine::plain(format!("! {note}"), Token::StatusFailed)),
         );
-        let others = entries(model)
+        let others = entries(model, &self.scope)
             .cycle()
             .skip(self.cursor.saturating_add(1))
-            .take(count(model).saturating_sub(1))
+            .take(self.len().saturating_sub(1))
             .filter_map(Entry::queued);
         out.queue.extend(others);
         if !out.queue.is_empty() {
@@ -905,6 +953,10 @@ mod tests {
         assert_eq!(pane.take_call(), None);
     }
 
+    fn own(ws: &str) -> RequestScope {
+        RequestScope::Workspace(ws.to_owned())
+    }
+
     fn pane_with(rows: Vec<RequestRow>, under_agent: bool) -> RequestsPane {
         let mut pane = RequestsPane::new(under_agent);
         let body = serde_json::to_string(&Requests {
@@ -964,7 +1016,7 @@ mod tests {
         other.ws = "ws2".to_owned();
         let rows = vec![other, row("bbbb", "d2"), row("cccc", "d3")];
         let mut pane = RequestsPane::new(false);
-        pane.select_workspace("ws1");
+        pane.show(own("ws1"));
         pane.refresh(&Served(
             serde_json::to_string(&Requests {
                 rows,
@@ -974,22 +1026,59 @@ mod tests {
             .unwrap_or_default(),
         ));
 
-        assert_eq!(pane.cursor(), 1);
         assert_eq!(
-            [
-                pane.waiting_in("ws1"),
-                pane.waiting_in("ws2"),
-                pane.waiting_in("ws3")
-            ],
+            ["ws1", "ws2", "ws3"].map(|ws| pane.waiting(&own(ws))),
             [2, 1, 0]
         );
-        press(&mut pane, &["j"]);
-        assert_eq!(pane.cursor(), 2);
-        pane.select_workspace("ws2");
+        press(&mut pane, &["j", "a"]);
+        assert_eq!(pane.cursor(), 1);
+        assert!(pane.show(own("ws2")));
         press(&mut pane, &["y"]);
 
         assert_eq!(pane.cursor(), 0);
         assert_eq!(pane.take_call(), None);
+    }
+
+    #[test]
+    fn landing_again_picks_what_waits_but_keeps_a_choice_in_progress() {
+        let mut pane = pane_with(vec![row("aaaa", "d1"), row("bbbb", "d2")], false);
+
+        press(&mut pane, &["j", "a"]);
+        pane.reland();
+        let kept = pane.cursor();
+        press(&mut pane, &["escape"]);
+        pane.reland();
+
+        assert_eq!((kept, pane.cursor()), (1, 0));
+    }
+
+    #[rstest::rstest]
+    #[case::its_own(own("ws1"), &["ws1"])]
+    #[case::what_no_listed_one_owns(RequestScope::Outside(["ws1".to_owned()].into()), &["@root"])]
+    fn a_scope_lists_nothing_of_another_workspace(
+        #[case] scope: RequestScope,
+        #[case] want: &[&str],
+    ) {
+        let mut orchestrator = row("bbbb", "d2");
+        orchestrator.ws = "@root".to_owned();
+        let mut pane = pane_with(vec![row("aaaa", "d1"), orchestrator], false);
+        pane.show(scope);
+
+        let mut listed = Vec::new();
+        for _ in 0..2 {
+            press(&mut pane, &["a", "y"]);
+            listed.extend(pane.take_call().map(|call| call.args["id"].clone()));
+            press(&mut pane, &["j"]);
+        }
+
+        let id = |ws: &&str| if *ws == "ws1" { "aaaa" } else { "bbbb" };
+        assert!(
+            listed
+                .iter()
+                .all(|sent| want.iter().any(|ws| sent == id(ws))),
+            "{listed:?}"
+        );
+        assert_ne!(listed.len(), 0);
     }
 
     #[test]
@@ -1010,7 +1099,7 @@ mod tests {
             rules: Vec::new(),
         };
         let mut pane = RequestsPane::new(false);
-        pane.select_workspace("ws1");
+        pane.show(own("ws1"));
         pane.set_now(180_000);
 
         pane.refresh(&Served(serde_json::to_string(&model).unwrap_or_default()));

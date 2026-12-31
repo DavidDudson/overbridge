@@ -1207,7 +1207,7 @@ fn alt_k_puts_the_tasks_beside_the_agent_and_gives_the_side_back(cx: &mut TestAp
 }
 
 #[gpui::test]
-fn alt_u_docks_the_inbox_over_the_tasks_and_gives_them_back(cx: &mut TestAppContext) {
+fn alt_u_puts_the_inbox_over_the_tasks_and_gives_them_back(cx: &mut TestAppContext) {
     let (shell, cx) = bare_shell(cx);
     shell.update(cx, |shell, cx| {
         let one = listed(&[("work", "idle")]);
@@ -1228,6 +1228,51 @@ fn alt_u_docks_the_inbox_over_the_tasks_and_gives_them_back(cx: &mut TestAppCont
         drawn,
         [[true, false], [false, true], [true, false], [false, true]]
     );
+}
+
+#[gpui::test]
+fn the_read_panes_are_drawn_on_either_side_and_in_one_pane(cx: &mut TestAppContext) {
+    let (shell, cx) = bare_shell(cx);
+    shell.update(cx, |shell, cx| {
+        let one = listed(&[("work", "idle")]);
+        shell.controller.apply_sidebar(&one).expect("reads");
+        shell.controller.open_workspace("work");
+        cx.notify();
+    });
+    let panels = [
+        (Content::Tasks, "tasks-panel"),
+        (Content::Inbox, "inbox-panel"),
+        (Content::Feedback, "feedback-panel"),
+        (Content::Ci, "ci-panel"),
+        (Content::Requests, "requests-pane"),
+    ];
+
+    cx.simulate_resize(gpui::size(px(1600.0), px(1000.0)));
+    cx.run_until_parked();
+    for side in [Side::Left, Side::Right] {
+        for (content, panel) in panels {
+            shell.update(cx, |shell, cx| {
+                shell.diff_column.sides = Sides::default().picked(side, content);
+                cx.notify();
+            });
+            cx.run_until_parked();
+
+            assert!(cx.debug_bounds(panel).is_some(), "{content:?} on {side:?}");
+        }
+    }
+
+    shell.update(cx, |shell, _| shell.diff_column.sides = Sides::default());
+    cx.simulate_resize(gpui::size(px(700.0), px(900.0)));
+    cx.run_until_parked();
+    for (content, panel) in panels {
+        let drawn = [(), ()].map(|()| {
+            shell.update(cx, |shell, cx| content_host::toggle(shell, content, cx));
+            cx.run_until_parked();
+            cx.debug_bounds(panel).is_some()
+        });
+
+        assert_eq!(drawn, [true, false], "{content:?} in one pane");
+    }
 }
 
 #[gpui::test]
@@ -3193,8 +3238,8 @@ fn a_question_mark_is_text_only_while_a_field_has_the_keyboard() {
         (Overlay::Review, &[Field::Note], true),
         (Overlay::Proposals, &[], false),
         (Overlay::Proposals, &[Field::Change], true),
-        (Overlay::Requests, &[Field::Note], false),
-        (Overlay::Requests, &[Field::Denial], true),
+        (Overlay::None, &[Field::Note], false),
+        (Overlay::None, &[Field::Denial], true),
     ];
 
     for (overlay, open, expect) in cases {
@@ -3212,7 +3257,7 @@ fn the_right_drawer_is_dragged_reset_and_opened_again_from_the_saved_layout(
     cx.simulate_resize(gpui::size(px(1600.0), px(900.0)));
     shell.update(cx, |shell, _| {
         shell.root = root.path().to_path_buf();
-        shell.requests = RequestsHost::new(std::env::temp_dir(), None, false);
+        shell.proposals = ProposalsHost::new(std::env::temp_dir(), None, false);
         shell.controller = Controller::new(Workspaces::new(Vec::new()), Vec::new());
         shell
             .controller
@@ -3222,7 +3267,7 @@ fn the_right_drawer_is_dragged_reset_and_opened_again_from_the_saved_layout(
             .expect("reads the fixture");
         shell.controller.open_workspace("ws1");
     });
-    cx.simulate_keystrokes("alt-r");
+    cx.simulate_keystrokes("alt-p");
     cx.run_until_parked();
     let right_edge = |cx: &mut VisualTestContext| {
         cx.run_until_parked();
@@ -3240,7 +3285,7 @@ fn the_right_drawer_is_dragged_reset_and_opened_again_from_the_saved_layout(
     cx.simulate_mouse_up(to, MouseButton::Left, gpui::Modifiers::default());
     let dragged = right_edge(cx);
     let saved = layout_file::load(root.path());
-    cx.simulate_keystrokes("alt-r");
+    cx.simulate_keystrokes("alt-p");
     cx.run_until_parked();
     let shut = layout_file::load(root.path()).right.shows;
     cx.update(|window, cx| {
@@ -3272,7 +3317,14 @@ fn the_right_drawer_is_dragged_reset_and_opened_again_from_the_saved_layout(
     assert!(left_on_list);
     assert_eq!(
         (before, dragged, saved.right.shows, shut, reopened, reset),
-        (432.0, 600.0, Some(RightPanel::Requests), None, 600.0, 432.0)
+        (
+            432.0,
+            600.0,
+            Some(RightPanel::Proposals),
+            None,
+            600.0,
+            432.0
+        )
     );
 }
 
@@ -3337,7 +3389,9 @@ fn the_turns_take_a_side_persist_and_give_way_to_a_narrow_window(cx: &mut TestAp
     press(cx, "alt-n");
     let narrow = seen(cx);
     press(cx, "alt-r");
-    let asked = shell.read_with(cx, |shell, _| (shell.overlay, shell.turns_focused()));
+    let asked = shell.read_with(cx, |shell, _| {
+        (shell.diff_column.single, shell.turns_focused())
+    });
 
     assert_eq!(
         (opened, shut, narrow),
@@ -3351,13 +3405,12 @@ fn the_turns_take_a_side_persist_and_give_way_to_a_narrow_window(cx: &mut TestAp
         (kept.of(Side::Left), kept.of(Side::Right)),
         (Content::Turns, Content::Diff)
     );
-    assert!(asked == (Overlay::Requests, false));
+    assert_eq!(asked, (Some(Content::Requests), false));
     assert_eq!(zoomed, Shows::only(Side::Left));
     assert_eq!(asked_for_diff, (Content::Diff, Content::Turns, false));
 }
 
-#[gpui::test]
-fn alt_r_opens_the_panel_beside_the_pane_on_the_selected_workspace(cx: &mut TestAppContext) {
+fn requests_shell(cx: &mut TestAppContext) -> (Entity<Shell>, &mut VisualTestContext) {
     let theme = Theme::darcula();
     cx.update(|cx| kit::init(&theme, cx));
     let mut controller = Controller::new(Workspaces::new(Vec::new()), Vec::new());
@@ -3391,14 +3444,21 @@ fn alt_r_opens_the_panel_beside_the_pane_on_the_selected_workspace(cx: &mut Test
         gpui_component::Root::new(shell, window, cx)
     });
     let shell = made.expect("a shell");
-    let rows = include_str!("../../../proto/fixtures/gui/gui-requests.full.json")
-        .replacen("\"ws1\"", "\"other\"", 1)
-        .replacen("\"ws1\"", &format!("\"{ws}\""), 1);
+
+    (shell, cx)
+}
+
+#[gpui::test]
+fn alt_r_opens_the_requests_on_a_side_and_approves_only_a_card_in_view(cx: &mut TestAppContext) {
+    let (shell, cx) = requests_shell(cx);
+    let ws = "ws1".to_owned();
+    let rows = include_str!("../../../proto/fixtures/gui/gui-requests.full.json").to_owned();
+    let on_side = |shell: &Shell| shell.diff_column.sides.side_of(Content::Requests).is_some();
     let shown = |shell: &Shell| {
         (
-            shell.overlay.is_panel(),
+            on_side(shell),
             shell.overlay.covers(),
-            shell.requests.waiting_in(&ws),
+            requests_side::waiting_in(shell, &ws),
             shell.requests.cursor(),
         )
     };
@@ -3411,17 +3471,17 @@ fn alt_r_opens_the_panel_beside_the_pane_on_the_selected_workspace(cx: &mut Test
     let opened = shell.read_with(cx, |shell, _| shown(shell));
     let press = |cx: &mut VisualTestContext, top_focused: bool| {
         shell.update(cx, |shell, _| shell.top_focused = top_focused);
-        cx.simulate_keystrokes("k");
+        cx.simulate_keystrokes("j");
         shell.read_with(cx, |shell, _| shell.requests.cursor())
     };
     let moved = [press(cx, true), press(cx, false)];
     cx.simulate_keystrokes("alt-r");
-    let closed = shell.read_with(cx, |shell, _| shell.overlay.is_panel());
+    let closed = shell.read_with(cx, |shell, _| on_side(shell));
 
-    assert_eq!((opened, closed), ((true, false, 1, 1), false));
-    assert_eq!(moved, [1, 0]);
+    assert_eq!((opened, closed), ((true, false, 2, 0), false));
+    assert_eq!(moved, [0, 1]);
 
-    cx.simulate_keystrokes("alt-r");
+    cx.simulate_keystrokes("alt-r j");
     cx.run_until_parked();
     let mut armed = |height: f32| {
         cx.simulate_resize(gpui::size(px(1600.0), px(height)));
@@ -3463,8 +3523,105 @@ fn alt_r_opens_the_panel_beside_the_pane_on_the_selected_workspace(cx: &mut Test
     let covered = shell.read_with(cx, |shell, _| shell.requests.wants_escape());
 
     assert_eq!([repeated, covered], [true, false]);
+}
+
+#[gpui::test]
+fn a_header_menu_over_the_requests_blocks_an_approval(cx: &mut TestAppContext) {
+    let (shell, cx) = requests_shell(cx);
+    let rows = include_str!("../../../proto/fixtures/gui/gui-requests.full.json").to_owned();
+    shell.update(cx, |shell, _| {
+        shell.requests = RequestsHost::new(std::env::temp_dir(), None, false);
+    });
+    cx.simulate_resize(gpui::size(px(1600.0), px(1000.0)));
+    cx.simulate_keystrokes("alt-r");
+    shell.update(cx, |shell, _| shell.requests.apply(Ok(rows)));
+    cx.run_until_parked();
+    shell.update(cx, |shell, cx| {
+        shell.top.as_mut().expect("a header").details_open = true;
+        shell.press_request("a", cx);
+    });
+    let under_menu = shell.read_with(cx, |shell, _| shell.requests.wants_escape());
+
+    assert!(!under_menu);
 
     assert_proposal_clicks(&shell, cx);
+}
+
+const ONE_AGENT: &str = r#"{"workspaces":[{"ws":"work","agent":{"state":"idle"},"repos":[],"iceboxed":false,"blocked":false},{"ws":"side","agent":{"state":"idle"},"repos":[],"iceboxed":false,"blocked":false}]}"#;
+
+/// A manual request of `manual` and a pending one of `pending`, served to a shell with two workspaces.
+fn asked_shell<'cx>(
+    cx: &'cx mut TestAppContext,
+    manual: &str,
+    pending: &str,
+) -> (Entity<Shell>, &'cx mut VisualTestContext) {
+    let (shell, cx) = bare_shell(cx);
+    let rows = include_str!("../../../proto/fixtures/gui/gui-requests.full.json")
+        .replacen("\"ws1\"", &format!("\"{manual}\""), 1)
+        .replacen("\"ws1\"", &format!("\"{pending}\""), 1);
+    cx.simulate_resize(gpui::size(px(1600.0), px(1000.0)));
+    shell.update(cx, |shell, cx| {
+        shell.requests = RequestsHost::new(std::env::temp_dir(), None, false);
+        shell.requests.apply(Ok(rows));
+        shell.controller.apply_sidebar(ONE_AGENT).expect("reads");
+        shell.controller.open_workspace("work");
+        cx.notify();
+    });
+    cx.run_until_parked();
+
+    (shell, cx)
+}
+
+fn press_header(cx: &mut VisualTestContext) {
+    let button = cx.debug_bounds("header-requests").expect("a count");
+    cx.simulate_click(button.center(), gpui::Modifiers::default());
+    cx.run_until_parked();
+}
+
+/// The listed entries: the keys of the picked one's buttons, and whether it is the only one that waits.
+fn listed_entries(shell: &Shell) -> (Vec<&'static str>, bool) {
+    let sections = shell.requests.sections();
+    let keys = sections.buttons.iter().map(|button| button.key).collect();
+
+    (keys, sections.queue.is_empty())
+}
+
+#[gpui::test]
+fn the_header_counts_and_the_pane_lists_only_the_shown_workspaces_requests(
+    cx: &mut TestAppContext,
+) {
+    let (shell, cx) = asked_shell(cx, "side", "work");
+
+    press_header(cx);
+    let (keys, alone) = shell.update(cx, |shell, _| listed_entries(shell));
+    shell.update(cx, |shell, cx| {
+        shell.controller.open_workspace("side");
+        cx.notify();
+    });
+    cx.run_until_parked();
+    let other = shell.update(cx, |shell, _| listed_entries(shell));
+
+    assert!(alone && !keys.is_empty());
+    assert_eq!(other, (vec!["d", "N"], true));
+}
+
+#[gpui::test]
+fn the_orchestrator_counts_and_lists_what_no_workspace_owns(cx: &mut TestAppContext) {
+    let (shell, cx) = asked_shell(cx, "work", "@root");
+
+    cx.update(|window, cx| {
+        shell.update(cx, |shell, cx| {
+            shell.toggle_tab(Tab::Orchestrator, window, cx);
+            cx.notify();
+        });
+    });
+    cx.run_until_parked();
+    press_header(cx);
+    let (keys, alone) = shell.update(cx, |shell, _| listed_entries(shell));
+
+    assert!(shell.read_with(cx, |shell, _| requests_side::on_root(shell)));
+    assert!(!alone, "the ws2 rule waits under the root's request");
+    assert!(keys.len() > 2, "{keys:?}");
 }
 
 /// The proposals panel by mouse, in the window the requests test built.
@@ -3796,12 +3953,35 @@ fn a_command_chord_is_never_the_bare_key() {
 }
 
 #[gpui::test]
+fn hiding_ci_picked_from_a_menu_gives_the_side_back(cx: &mut TestAppContext) {
+    const SIDEBAR: &str = include_str!("../../../proto/fixtures/gui/gui-sidebar.full.json");
+    let (shell, cx) = bare_shell(cx);
+    cx.simulate_resize(gpui::size(px(1600.0), px(900.0)));
+    shell.update(cx, |shell, cx| {
+        shell.take_sidebar(SIDEBAR, cx).expect("reads");
+        shell.controller.open_workspace("ws1");
+        cx.notify();
+    });
+    cx.run_until_parked();
+
+    let back = shell.update(cx, |shell, cx| {
+        shell.diff_column.sides = Sides::default().picked(Side::Right, Content::Shell);
+        content_host::replacing(shell, Side::Right, Content::Ci);
+        shell.diff_column.sides = shell.diff_column.sides.picked(Side::Right, Content::Ci);
+        content_host::toggle(shell, Content::Ci, cx);
+        shell.diff_column.sides.of(Side::Right)
+    });
+
+    assert_eq!(back, Content::Shell);
+}
+
+#[gpui::test]
 fn showing_the_ci_panel_closes_the_gallery(cx: &mut TestAppContext) {
     let (shell, cx) = bare_shell(cx);
 
     let cover = shell.update(cx, |shell, cx| {
         shell.cover = Cover::Gallery;
-        docked_host::show(shell, Docked::Ci, cx);
+        content_host::show(shell, Content::Ci, cx);
         shell.cover
     });
 

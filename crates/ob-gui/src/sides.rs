@@ -1,9 +1,9 @@
 //! What each side of the main split shows. One choice for every workspace.
 
 use ob_gui_api::control_ids::{
-    ControlId, SPLIT_ARTIFACTS, SPLIT_BROWSER, SPLIT_CLAUDE, SPLIT_DIFF, SPLIT_EDITOR,
-    SPLIT_FEEDBACK, SPLIT_FINDINGS, SPLIT_INBOX, SPLIT_KEY_CHANGES, SPLIT_SHELL, SPLIT_TASKS,
-    SPLIT_TURNS,
+    ControlId, SPLIT_ARTIFACTS, SPLIT_BROWSER, SPLIT_CI, SPLIT_CLAUDE, SPLIT_DIFF, SPLIT_EDITOR,
+    SPLIT_FEEDBACK, SPLIT_FINDINGS, SPLIT_INBOX, SPLIT_KEY_CHANGES, SPLIT_REQUESTS, SPLIT_SHELL,
+    SPLIT_TASKS, SPLIT_TURNS,
 };
 use serde::{Deserialize, Serialize};
 
@@ -24,6 +24,8 @@ pub(crate) enum Content {
     Tasks,
     Feedback,
     KeyChanges,
+    Ci,
+    Requests,
 }
 
 impl Content {
@@ -41,10 +43,12 @@ impl Content {
             Self::Tasks => SPLIT_TASKS,
             Self::Feedback => SPLIT_FEEDBACK,
             Self::KeyChanges => SPLIT_KEY_CHANGES,
+            Self::Ci => SPLIT_CI,
+            Self::Requests => SPLIT_REQUESTS,
         }
     }
 
-    pub(crate) const ALL: [Self; 12] = [
+    pub(crate) const ALL: [Self; 14] = [
         Self::Claude,
         Self::Diff,
         Self::Browser,
@@ -57,6 +61,8 @@ impl Content {
         Self::Tasks,
         Self::Feedback,
         Self::KeyChanges,
+        Self::Ci,
+        Self::Requests,
     ];
 
     /// What shows for the content where there is no room to name it, one of its own each.
@@ -74,6 +80,8 @@ impl Content {
             Self::Tasks => Lucide::ListChecks,
             Self::Feedback => Lucide::MessageSquare,
             Self::KeyChanges => Lucide::Target,
+            Self::Ci => Lucide::Workflow,
+            Self::Requests => Lucide::ShieldQuestion,
         }
     }
 
@@ -91,6 +99,8 @@ impl Content {
             Self::Tasks => "Tasks",
             Self::Feedback => "Feedback",
             Self::KeyChanges => "Key changes",
+            Self::Ci => "CI",
+            Self::Requests => "Requests",
         }
     }
 }
@@ -162,16 +172,36 @@ impl Sides {
             Side::Right => (kept, content),
         };
         let under = if [left, right].contains(&Content::Tasks) {
-            if self.shows(Content::Tasks) {
-                self.under
-            } else {
-                self.under.or(Some(mine))
-            }
+            self.under_tasks(mine)
         } else {
-            self.under
-                .filter(|_| matches!(content, Content::Artifacts | Content::Browser))
+            self.under.filter(|_| {
+                matches!(
+                    content,
+                    Content::Artifacts
+                        | Content::Browser
+                        | Content::Ci
+                        | Content::Inbox
+                        | Content::Feedback
+                        | Content::Requests
+                )
+            })
         };
         Self { left, right, under }
+    }
+
+    /// What the tasks give back once they take `mine`'s side; what only covered them is not kept.
+    fn under_tasks(self, mine: Content) -> Option<Content> {
+        if self.shows(Content::Tasks) {
+            return self.under;
+        }
+        self.under.or_else(|| {
+            Some(mine).filter(|mine| {
+                !matches!(
+                    mine,
+                    Content::Ci | Content::Inbox | Content::Feedback | Content::Requests
+                )
+            })
+        })
     }
 
     /// The tasks' side goes back to what it showed before them.
@@ -403,12 +433,19 @@ mod tests {
 
     #[test]
     fn a_pane_over_the_tasks_keeps_what_they_covered() {
-        let opened = Sides::default().with_tasks();
-        let back = opened
-            .picked(Side::Right, Content::Artifacts)
-            .picked(Side::Right, Content::Tasks);
+        for over in [
+            Content::Artifacts,
+            Content::Ci,
+            Content::Inbox,
+            Content::Requests,
+        ] {
+            let back = Sides::default()
+                .with_tasks()
+                .picked(Side::Right, over)
+                .picked(Side::Right, Content::Tasks);
 
-        assert_eq!(back.without_tasks(), Sides::default());
+            assert_eq!(back.without_tasks(), Sides::default(), "{over:?}");
+        }
     }
 
     #[test]

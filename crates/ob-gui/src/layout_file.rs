@@ -8,9 +8,8 @@ use ob_gui_views::ArmadaPanels;
 use serde::{Deserialize, Serialize};
 
 use crate::browser_panel::PageSize;
-use crate::docked::Docked;
 use crate::layout::{Right, Split};
-use crate::sides::Sides;
+use crate::sides::{Content, Sides};
 
 /// The diff layout the user picked.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -48,8 +47,9 @@ pub(crate) struct Saved {
     pub(crate) split: Split,
     #[serde(flatten)]
     pub(crate) sides: Sides,
-    #[serde(default)]
-    pub(crate) docked: Option<Docked>,
+    /// The content a one-pane window draws; an older file names it `docked`.
+    #[serde(default, rename = "one-pane", alias = "docked")]
+    pub(crate) single: Option<Content>,
     #[serde(default, rename = "right-drawer")]
     pub(crate) right: Right,
     /// None while the width of each diff picks it.
@@ -110,7 +110,7 @@ mod tests {
 
     use super::*;
     use crate::layout::RightPanel;
-    use crate::sides::{Content, Side};
+    use crate::sides::Side;
 
     #[test]
     fn a_saved_layout_loads_again_and_a_bad_file_is_the_default() {
@@ -124,7 +124,7 @@ mod tests {
             right: Right::default()
                 .dragged(400.0, 1000.0)
                 .showing(Some(RightPanel::Proposals)),
-            docked: Some(Docked::Tasks),
+            single: Some(Content::Tasks),
             diff: Some(DiffLayout::Unified),
             view: DiffPrefs {
                 everything: true,
@@ -155,6 +155,39 @@ mod tests {
     }
 
     #[test]
+    fn a_file_with_a_docked_panel_keeps_it_picked() {
+        let root = tempfile::tempdir().expect("a root");
+        std::fs::create_dir_all(root.path().join(".overbridge")).expect("meta");
+        std::fs::write(file(root.path()), r#"{"docked":"ci"}"#).expect("writes");
+
+        assert_eq!(
+            load(root.path()),
+            Saved {
+                single: Some(Content::Ci),
+                ..Saved::default()
+            }
+        );
+    }
+
+    #[test]
+    fn a_drawer_naming_requests_keeps_its_width_and_shows_nothing() {
+        let root = tempfile::tempdir().expect("a root");
+        std::fs::create_dir_all(root.path().join(".overbridge")).expect("meta");
+        std::fs::write(
+            file(root.path()),
+            r#"{"right-drawer":{"size":400.0,"shows":"requests"},"one-pane":"ci"}"#,
+        )
+        .expect("writes");
+
+        let loaded = load(root.path());
+
+        assert_eq!(
+            (loaded.right, loaded.single),
+            (Right::default().dragged(400.0, 1000.0), Some(Content::Ci))
+        );
+    }
+
+    #[test]
     fn a_file_with_only_a_split_shows_claude_and_the_diff() {
         let root = tempfile::tempdir().expect("a root");
         std::fs::create_dir_all(root.path().join(".overbridge")).expect("meta");
@@ -165,7 +198,7 @@ mod tests {
             Saved {
                 split: Split::dragged(500.0, 1000.0),
                 sides: Sides::default(),
-                docked: None,
+                single: None,
                 right: Right::default(),
                 diff: None,
                 view: DiffPrefs::default(),

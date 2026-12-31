@@ -1,6 +1,6 @@
 use ob_gui_api::control_ids::{ControlId, SPLIT_SHOW_BOTH, SPLIT_SHOW_LEFT, SPLIT_SHOW_RIGHT};
 use ob_gui_api::metrics::{running, size};
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 
 use crate::sides::Side;
 
@@ -103,8 +103,14 @@ impl Split {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub(crate) enum RightPanel {
-    Requests,
     Proposals,
+}
+
+/// A panel an older file names and the drawer no longer holds is none.
+fn known_panel<'de, D: Deserializer<'de>>(from: D) -> Result<Option<RightPanel>, D::Error> {
+    let named = Option::<String>::deserialize(from)?;
+
+    Ok((named.as_deref() == Some("proposals")).then_some(RightPanel::Proposals))
 }
 
 /// The right drawer. No `size` is the default width.
@@ -112,6 +118,7 @@ pub(crate) enum RightPanel {
 #[serde(default)]
 pub(crate) struct Right {
     size: Option<f32>,
+    #[serde(deserialize_with = "known_panel")]
     pub(crate) shows: Option<RightPanel>,
 }
 

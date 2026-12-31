@@ -1,7 +1,7 @@
 //! No window types. A decision is a [`Job`] that the shell runs off the window's thread; its [`Done`] returns to
 //! [`ProposalsHost::finish`], which shows why obd refused it and takes in the proposals read afterwards.
 
-use std::collections::HashSet;
+use std::collections::{BTreeSet, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
@@ -245,12 +245,20 @@ impl ProposalsHost {
         self.pane.writing()
     }
 
+    pub(crate) fn select_outside(&mut self, listed: &BTreeSet<String>) {
+        self.pane.select_outside(listed);
+    }
+
     pub(crate) fn select_workspace(&mut self, ws: &str) {
         self.pane.select_workspace(ws);
     }
 
     pub(crate) fn waiting_in(&self, ws: &str) -> usize {
         self.pane.waiting_in(ws)
+    }
+
+    pub(crate) fn waiting_outside(&self, listed: &BTreeSet<String>) -> usize {
+        self.pane.waiting_outside(listed)
     }
 
     pub(crate) const fn wants_escape(&self) -> bool {

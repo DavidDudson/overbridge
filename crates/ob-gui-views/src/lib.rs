@@ -132,14 +132,15 @@ pub use prs::{
     stacks, stage_of, start_workspace,
 };
 pub use requests::{Choice, Command, Inbox, Refusal, Seen};
-pub use requests_pane::{PaneButton, RequestSections, RequestsPane};
+pub use requests_pane::{PaneButton, RequestScope, RequestSections, RequestsPane};
 pub use reviews::{
     Bucket as ReviewBucket, PrCard, ReviewSection, ReviewTarget, RowChoice, Sort as ReviewSort,
     Standing,
 };
 pub use settings_buttons::{ButtonItem, ButtonMoves, ButtonSide};
 pub use settings_pages::{
-    Control, OTHER_PAGE, Page, REPOS_PAGE, SETTINGS_GROUPS, SETTINGS_PAGES, Setting, SettingChoice,
+    AGENTS_PAGE, Control, OTHER_PAGE, Page, REPOS_PAGE, SETTINGS_GROUPS, SETTINGS_PAGES, Setting,
+    SettingChoice,
 };
 pub use settings_pane::{
     AddRepo, DocLine, HookCommand, Origin, RepoValue, ScopeChoice, SettingRow, SettingsPane,

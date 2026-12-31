@@ -1,0 +1,5 @@
+CI cost: estimate at GitHub list price for standard runners, not an invoice
+check        runs        jobs  billed min    vCPU min    est. USD  not priced
+test            2           2          15          40      $0.060           1
+lint            1           1           2           8      $0.012           0
+total           2           3          17          48      $0.072           1

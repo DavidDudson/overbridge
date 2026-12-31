@@ -54,6 +54,15 @@ struct Args {
     /// Calls with more output than this (50k).
     #[arg(long)]
     larger_than: Option<String>,
+    /// `--by ci`: ws, workflow, job or check.
+    #[arg(long)]
+    group: Option<String>,
+    /// `--by ci`: only this workflow.
+    #[arg(long)]
+    workflow: Option<String>,
+    /// `--by ci`: only this job.
+    #[arg(long)]
+    job: Option<String>,
     #[command(flatten)]
     calls: CallFlags,
     /// The meta directory; default `<OVERBRIDGE_ROOT or ~/workspaces>/.overbridge`.
@@ -117,6 +126,9 @@ fn run(args: Args) -> anyhow::Result<ExitCode> {
         tool: args.tool,
         slower_than: args.slower_than,
         larger_than: args.larger_than,
+        group: args.group,
+        workflow: args.workflow,
+        job: args.job,
         flags: views::Flags {
             failed: args.calls.failed,
             retried: args.calls.retried,

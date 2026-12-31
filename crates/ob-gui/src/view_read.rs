@@ -1,16 +1,6 @@
-//! What can dock over the diff's side of the split, and what a docked panel last read.
+//! What a view of one workspace last read.
 
-use serde::{Deserialize, Serialize};
-
-/// A panel in the diff's place. It stays up across workspaces until hidden.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub(crate) enum Docked {
-    Tasks,
-    Inbox,
-    Feedback,
-    Ci,
-}
+use ob_gui_views::FetchError;
 
 /// The view of one workspace, as last read.
 #[derive(Debug)]
@@ -42,6 +32,14 @@ impl<T: PartialEq> Read<T> {
         self.value = Some(value);
         true
     }
+}
+
+pub(crate) fn parsed<T: serde::de::DeserializeOwned>(
+    body: &Result<String, FetchError>,
+) -> Result<T, String> {
+    body.as_ref()
+        .map_err(ToString::to_string)
+        .and_then(|text| serde_json::from_str(text).map_err(|error| format!("Bad reply: {error}")))
 }
 
 #[cfg(test)]

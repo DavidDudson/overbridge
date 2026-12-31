@@ -227,6 +227,7 @@ fn job_of(owned: &Owned, run: &Value, job: &Value) -> Option<Job> {
         started_ms: time(job, "started_at"),
         ended_ms: time(job, "completed_at"),
         result: text(job, "conclusion")?.to_owned(),
+        private: run.pointer("/repository/private").and_then(Value::as_bool),
     })
 }
 

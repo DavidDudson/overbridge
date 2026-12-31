@@ -3,7 +3,11 @@ paths:
   - "crates/ob-state/**"
   - "crates/ob-view/**"
   - "crates/ob-task/**"
+  - "crates/ob-proto/src/state_view.rs"
+  - "crates/ob-life/src/state.rs"
 ---
+
+- Read workspaces and claims from `state.json` through `ob_proto::state_view`, not by walking the JSON keys. Report a `StateError`; never turn one into a default.
 
 - Keep `ob-state` at layer 3: `serde`, `schemars` and `ob-section` only.
 - `step(state, event, at)` is pure: reject an illegal event with `Illegal` and never mutate the input.

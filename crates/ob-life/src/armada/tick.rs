@@ -44,7 +44,7 @@ use crate::relaunch::agent_running;
 use crate::rm_unsaved::work_list;
 use crate::start::{read_pressure, repo_config};
 use crate::start_many::cap_for;
-use crate::state::{read_state_value, with_state, workspace};
+use crate::state::{read_state_value, record_in, with_state, workspace, workspaces_in};
 use crate::{Ctx, SessionApi};
 
 /// The inbox the orchestrator reads.
@@ -181,7 +181,7 @@ fn gather(ctx: &Ctx<'_>, armada: &Armada) -> Result<landing::Checked, Failure> {
     let record = |ws: &str| {
         state
             .as_ref()
-            .and_then(|state| state.get("workspaces")?.get(ws))
+            .and_then(|state| workspaces_in(state)?.fields().get(ws))
     };
 
     for item in &armada.items {
@@ -279,7 +279,8 @@ fn set_claim_base(
     (ws, repo): (&str, &str),
     base: Option<&str>,
 ) -> Result<(), Failure> {
-    let was = ob_cli::env::claim_base(&ctx.env.root, ws, repo);
+    // a damaged value counts as a change: the write below replaces it
+    let was = ob_cli::env::claim_base(&ctx.env.root, ws, repo).ok();
     with_state(ctx, |_ctx, state| {
         // a removed workspace has no claim to change
         let Ok(found) = workspace(state, ws) else {
@@ -299,7 +300,7 @@ fn set_claim_base(
 
         Ok(())
     })?;
-    if was.as_deref() != base {
+    if was.as_ref().map(Option::as_deref) != Some(base) {
         let why = base.map_or_else(
             || "claim base cleared".to_owned(),
             |base| format!("claim based on {base}"),
@@ -442,8 +443,10 @@ fn start_item(
         }
     };
     let branch = read_state_value(ctx)?.and_then(|state| {
-        state
-            .pointer(&format!("/workspaces/{ws}/repos/{}/branch", item.repo))?
+        record_in(&state, &ws)?
+            .get("repos")?
+            .get(&item.repo)?
+            .get("branch")?
             .as_str()
             .map(str::to_owned)
     });
@@ -525,7 +528,9 @@ fn rebase_claims(ctx: &mut Ctx<'_>, armada: &Armada) -> Result<(), Failure> {
             continue;
         };
 
-        if ob_cli::env::claim_base(&ctx.env.root, ws, &item.repo).as_ref() != Some(&base.branch) {
+        let held = ob_cli::env::claim_base(&ctx.env.root, ws, &item.repo);
+
+        if !matches!(&held, Ok(Some(held)) if *held == base.branch) {
             set_claim_base(ctx, &armada.name, (ws, &item.repo), Some(&base.branch))?;
         }
     }

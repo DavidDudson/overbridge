@@ -11,7 +11,7 @@ mod pr_labels;
 
 use self::agent::{
     parse_agent_gate, parse_agent_launch, parse_agent_roles, parse_agent_rules, parse_check_wake,
-    parse_native_tools,
+    parse_native_tools, parse_repo_roles,
 };
 use self::bindings::parse_bindings;
 use self::blocks::{assemble, parse_blocks, parse_more, validate_layers};
@@ -25,6 +25,7 @@ use self::notify::parse_watch;
 use self::pr_labels::parse_pr_label_rules;
 use crate::error::ConfigError;
 use crate::js::{Json, Obj, def, js_keys, stringify};
+use crate::layering::{AGENT_ROLES, overlay};
 use crate::problems::Problems;
 use crate::repo::{CONFIG_VERSION, Options, default_classes, validate_config};
 use crate::root_classes::parse_classes;
@@ -63,6 +64,7 @@ const ROOT_KEYS: &[&str] = &[
     "gh-bulk",
     "native-tools",
     "request",
+    "question-timeout",
     "logs",
     "sidebar-run",
     "working-hours",
@@ -150,6 +152,29 @@ impl RootLayers {
     #[must_use]
     pub const fn to_json(&self) -> &Json {
         &self.json
+    }
+
+    /// [`Self::to_json`] with `repo`'s own `agent-roles` over the global ones, field by field: `config.yml`'s over the
+    /// app file's.
+    #[must_use]
+    pub fn json_for_repo(&self, repo: Option<&str>) -> Json {
+        let global = self.json.get("agentRoles").cloned();
+        let roles = repo
+            .into_iter()
+            .flat_map(|name| [self.app_repos.get(name), self.repos.get(name)])
+            .flatten()
+            // each layer passed this parse when it loaded
+            .filter_map(|layer| layer.get(AGENT_ROLES))
+            .fold(None, |under, over| overlay(under.as_ref(), Some(over)))
+            .and_then(|raw| parse_repo_roles(&mut Problems::new(false), Some(&raw)))
+            .map_or_else(|| global.clone(), |roles| overlay(global.as_ref(), Some(&roles)));
+        let mut json = self.json.clone();
+
+        if let (Some(map), Some(roles)) = (json.as_object_mut(), roles) {
+            map.insert("agentRoles".into(), roles);
+        }
+
+        json
     }
 
     /// The `checkQueue.classes` every resolved config carries.

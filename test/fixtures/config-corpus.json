@@ -11552,6 +11552,14 @@
     }
   },
   {
+    "name": "agent-roles per repo",
+    "kind": "root",
+    "yaml": "repos:\n  web:\n    agent-roles:\n      orchestrator: { model: opus }\n      reviewer: { effort: huge }\n",
+    "expect": {
+      "err": "config.yml (repos.web):\n  agent-roles.orchestrator: the orchestrator serves every repo, so set it at the top level\n  agent-roles.reviewer.effort: expected one of low, medium, high, xhigh, max (got \"huge\")"
+    }
+  },
+  {
     "name": "agent-roles planning bad",
     "kind": "root",
     "yaml": "agent-roles:\n  implementer: { high-usage: {} }\n  planning: { high-usage: { at: 0, effort: huge } }\n",
@@ -16949,7 +16957,7 @@
     "kind": "root",
     "yaml": "rust:\n  hook: on\n",
     "expect": {
-      "err": "config.yml:\n  rust: unknown key (allowed: version, max-workspaces, defaults, owners, repos, skill-extensions, persona-dirs, guard, github-orgs, priority-classes, agent, agent-rules, pr-label-rules, agent-launch, agent-roles, cpu-priority, reap, agent-gate, mods-dir, bundled-mods, tmux-conf, prices, runner-rates, perf, timeouts, watch, review-env, reclaim, gh-bulk, native-tools, request, logs, sidebar-run, working-hours, check-wake, decorators, bindings, pty)"
+      "err": "config.yml:\n  rust: unknown key (allowed: version, max-workspaces, defaults, owners, repos, skill-extensions, persona-dirs, guard, github-orgs, priority-classes, agent, agent-rules, pr-label-rules, agent-launch, agent-roles, cpu-priority, reap, agent-gate, mods-dir, bundled-mods, tmux-conf, prices, runner-rates, perf, timeouts, watch, review-env, reclaim, gh-bulk, native-tools, request, question-timeout, logs, sidebar-run, working-hours, check-wake, decorators, bindings, pty)"
     }
   },
   {
@@ -58640,6 +58648,14 @@
     "root": true,
     "expect": {
       "err": "f.yml:\n  button-layout[0].id: required\n  button-layout[1]: expected a mapping"
+    }
+  },
+  {
+    "name": "question-timeout: a bad value",
+    "kind": "root",
+    "yaml": "version: 1\nquestion-timeout: 2m\n",
+    "expect": {
+      "err": "config.yml:\n  question-timeout: expected one of never, 60s, 5m, 10m"
     }
   }
 ]

@@ -259,7 +259,11 @@ agent-roles:
 | `check-wake` | a finished check thawing or reopening an agent; unset fields come from `implementer` |
 | `planning` | a planning, spike or design run, over `implementer`; `high-usage: { at, effort }` swaps the effort once the 5-hour or weekly limit is `at`% used |
 
-A role takes effect when an agent starts. `overbridge model`, `relaunch -- --effort x` or `agent-launch` args replace it. Unset roles change nothing.
+`repos.<name>.agent-roles` sets any role but `orchestrator` for one repo, field by field over the global one. A workspace with several repos launches with the roles of the first repo added to it; a review takes the reviewer role of the repo it reviews.
+
+The GUI's Settings > Agents page edits the same keys, for every repo or one.
+
+A role takes effect when an agent starts or is relaunched. An automatic restart after an unexpected exit keeps the old role. `overbridge model`, `relaunch -- --effort x` or `agent-launch` args replace it. Unset roles change nothing.
 
 ## Cleanup scan
 
@@ -971,6 +975,7 @@ repos:
 | `watch` | [watch](#watch) and [automerge](#automerge): `enabled`, `idle-minutes`, `bots`, `nudge`, `nudge-cooldown-minutes`, `nudge-max`, `nudge-thaw`, `draft-hold-hours`, `skip-main-red`, `auto-sync`, `session`, `auto-idle-minutes`, `auto-context-tokens`, `automerge`, `landed-refresh` (refresh a PR chip as soon as it merges), `conditional-poll`, `reconcile-minutes`, `local-review`, `local-review-idle-minutes`, `webhooks` |
 | `review-env` | [review environments](#review-environments) |
 | `request` | [requests](#requests) |
+| `question-timeout` | [questions](#questions) |
 | `guard` | [guard additions](#guard-additions) |
 | `hooks`, `buttons`, `decorators`, `bindings`, `mcp-servers` | your commands and servers |
 | `check-queue`, `check-scope`, `check-assertions`, `check-wake`, `priority-classes`, `cpu-priority` | [checks](#check-queue) |
@@ -1174,6 +1179,12 @@ guard:
 
 If the root `config.yml` can't be read, the guard blocks every tool call.
 
+### Questions
+
+A question an agent asks waits for your answer. `question-timeout` (root `config.yml`: `never` by default, `60s`, `5m`, `10m`) sets Claude Code's `askUserQuestionTimeout` for every session overbridge starts, over your own Claude settings.
+
+A question that timed out, or was asked in plain text, marks the workspace unanswered: the guard refuses commit, push, PR create, ready and merge, and the local-review mark. An answered question or a prompt you type clears it.
+
 ### Requests
 
 A workspace agent asks you to run a command the guard blocks; you decide.
@@ -1224,7 +1235,7 @@ The orchestrator may `rm` a workspace without a prompt (never with `--force`) on
 | `guard_draft` tool (`id`, diff) | admin or proposing workspace | attach the diff |
 | `overbridge guard ls`, `show <id>` | anyone | list and view (`guard_ls`, `guard_show`) |
 | `overbridge guard apply <id>` or `reject <id>` | you, outside Claude | decide |
-| Requests panel in the GUI (Alt-R) | you | see each open proposal's reason and diff; apply or reject it |
+| Requests pane in the GUI (Alt-R) | you | see each open proposal's reason and diff; apply or reject it |
 | `overbridge admin start [name] [-r repo]...` | you | open `admin-<name>` for home, dotfiles and overbridge's own rules |
 
 A patch may change `config.yml` only (64 KiB max); `apply` shows it, asks, and backs up the old file, or prints the diff to port when the file is read-only. At most 20 proposals are open. An admin workspace asks before every edit, commit, push and PR, cannot approve requests or proposals, and is never reaped, watched or cleaned up.
@@ -1267,10 +1278,11 @@ apps:
 
 `overbridge history` reports where time went, from `<meta>/history/<workspace>.jsonl` (4 MB cap). Prompts and command text are never stored; check command lines are, with secrets blanked on a best-effort basis (a bare positional secret is kept). `--by asks` questions and answers are kept in `<meta>/asks/` (0600, secrets blanked) unless `OVERBRIDGE_NO_HUMAN_TEXT` is set.
 
-Flags: `--ws`, `--hours`, `--tool bash|repl|poll|all`, `--slower-than`, `--larger-than`, `--failed`, `--retried`, `--idle`, `--json`, `--by`:
+Flags: `--ws`, `--hours`, `--group ws|workflow|job|check`, `--workflow`, `--job` (all three with `--by ci`), `--tool bash|repl|poll|all`, `--slower-than`, `--larger-than`, `--failed`, `--retried`, `--idle`, `--json`, `--by`:
 
 | `--by` | Shows |
 | --- | --- |
+| `ci` | runs, billed minutes, vCPU-minutes and estimated USD (GitHub list price, `runner-rates`) of the CI runs of this machine's workspaces, by `--group`; not-priced jobs are counted |
 | `total`, `repo`, `commands`, `calls`, `prs`, `skills` | time by total, repo check runs, command, call, PR and skill |
 | `queue`, `blocked`, `cache`, `capacity` | queue pressure, waits, Nx cache, workspace capacity |
 | `flaky` | commands that failed and passed on the same tree, and the time spent rerunning after a failure |
@@ -1279,7 +1291,7 @@ Flags: `--ws`, `--hours`, `--tool bash|repl|poll|all`, `--slower-than`, `--large
 | `denials`, `errors`, `reviews`, `asks`, `gates` | refused calls, internal errors, reviews, questions asked, gates |
 
 - **Blocked** is a permission prompt or question; **idle** is a finished turn awaiting you; over 30 minutes is **away**.
-- **CI cost** is estimated at GitHub's list price: each job rounds up to a whole minute, standard runners have built-in rates, and root `runner-rates` (`{<label>: {usd-per-minute, vcpus, public-vcpus}}`) replaces or adds them. An unknown or larger-runner label is not priced; self-hosted is 0. Public repos pay nothing for standard runners.
+- **CI cost** is estimated at GitHub's list price: each job rounds up to a whole minute, standard runners have built-in rates, and root `runner-rates` (`{<label>: {usd-per-minute, vcpus, public-vcpus}}`) replaces or adds them. An unknown or larger-runner label is not priced; self-hosted is 0. Public repos pay nothing for standard runners, but their figure is still the list price.
 - **Cost** needs root `prices`: `{<model or prefix>: {input, output, cache-write-5m, cache-write-1h, cache-read}}` in USD per million tokens (`input` and `output` required). Unpriced turns show `n/a`.
 - `--idle` lists claims with no turn in `perf.idle-days` (7) days.
 - `perf.usage-interval-seconds` (60) sets the resource sample interval, `perf.live-export` the export.

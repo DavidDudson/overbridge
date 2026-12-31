@@ -68,7 +68,7 @@
       "cwd": "@ROOT@/w1"
     },
     "files": {
-      ".overbridge/plugins.settings.json": "{\n  \"extraKnownMarketplaces\": {\n    \"overbridge\": {\n      \"source\": {\n        \"source\": \"directory\",\n        \"path\": \"@PKG@\"\n      }\n    },\n    \"overbridge-bundled-mods\": {\n      \"source\": {\n        \"source\": \"directory\",\n        \"path\": \"@PKG@/mods\"\n      }\n    }\n  },\n  \"enabledPlugins\": {\n    \"overbridge@overbridge\": true,\n    \"overbridge-review@overbridge\": true,\n    \"compact-work@overbridge-bundled-mods\": true\n  }\n}\n",
+      ".overbridge/plugins.settings.json": "{\n  \"extraKnownMarketplaces\": {\n    \"overbridge\": {\n      \"source\": {\n        \"source\": \"directory\",\n        \"path\": \"@PKG@\"\n      }\n    },\n    \"overbridge-bundled-mods\": {\n      \"source\": {\n        \"source\": \"directory\",\n        \"path\": \"@PKG@/mods\"\n      }\n    }\n  },\n  \"enabledPlugins\": {\n    \"overbridge@overbridge\": true,\n    \"overbridge-review@overbridge\": true,\n    \"compact-work@overbridge-bundled-mods\": true\n  },\n  \"askUserQuestionTimeout\": \"never\"\n}\n",
       "claude-config/.claude.json": "{\n  \"projects\": {\n    \"@ROOT@/w1\": {\n      \"hasTrustDialogAccepted\": true\n    }\n  }\n}\n"
     },
     "hooks": [],

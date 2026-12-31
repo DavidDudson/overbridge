@@ -15,6 +15,7 @@ paths:
 - Add a view as a module beside `hooks.rs`, a `views.rs` arm and a golden case. A view that `run` does not fold returns `Ran::NotPorted` (exit 3).
 - End a workspace's open stage span at its `removed` record, or at its last record when `state.json` does not list it.
 - Price a CI job only through `ci_prices.rs`: an unpriced runner is `None`, never 0.
+- Read CI rows in `ci_cost.rs` from `<meta>/ci-jobs/jobs.jsonl` itself (the server's store keeps none), label the money as a list price estimate and count not-priced jobs.
 - Keep the capacity rule pure in `capacity.rs` and the active count in `ob-fs/src/capacity.rs`. `<meta>/capacity.json` is derived from the history and safe to delete.
 - Fold the perf views from per-source parts (`parts.rs`), with a stored log or the files alike. A part must answer for any later `now` without its lines, keeping whole records only for the longest bounded window and compact projections for all time. Hold a `Record` under 256 bytes (box a large variant, put a rare hook field in `Rare`) and share the strings held records repeat; `examples/perf_mem_bench.rs` in `obd` measures what a rebuild keeps. Bake only prices into a part and drop the parts when they change. Parse at most `WIDTH` sources at once.
 - Keep `Logs::stamp` changing on every append and prune, and answer none when the source cannot tell without reading; hold no part without a stamp. Keep `tests/perf_parts.rs` green.

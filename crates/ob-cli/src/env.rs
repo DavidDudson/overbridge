@@ -1,7 +1,10 @@
 //! Where the root, the current workspace and the working folder come from.
 
 use std::ffi::OsStr;
+use std::io::ErrorKind;
 use std::path::{Component, Path, PathBuf};
+
+use ob_proto::state_view::{self, StateError, Workspaces};
 
 /// The process context a command runs in.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -48,20 +51,26 @@ impl Env {
     }
 }
 
-/// The branch workspace `ws`'s claim of `repo` was cut from, when that is not the default.
-#[must_use]
-pub fn claim_base(root: &Path, ws: &str, repo: &str) -> Option<String> {
-    let text = std::fs::read_to_string(root.join(".overbridge").join("state.json")).ok()?;
-    let state: serde_json::Value = serde_json::from_str(&text).ok()?;
+/// The branch workspace `ws`'s claim of `repo` was cut from; none when that is the default or there is no
+/// such claim or no `state.json`.
+///
+/// # Errors
+/// `state.json` cannot be read or is malformed on the way to the claim.
+pub fn claim_base(root: &Path, ws: &str, repo: &str) -> Result<Option<String>, StateError> {
+    let text = match std::fs::read_to_string(root.join(".overbridge").join("state.json")) {
+        Ok(text) => text,
+        Err(fault) if fault.kind() == ErrorKind::NotFound => return Ok(None),
+        Err(fault) => return Err(StateError::Unreadable(fault)),
+    };
+    let state = state_view::parse(&text)?;
+    let Some(record) = Workspaces::of(&state)?.record(ws)? else {
+        return Ok(None);
+    };
+    let Some(claim) = record.claim(repo)? else {
+        return Ok(None);
+    };
 
-    state
-        .get("workspaces")?
-        .get(ws)?
-        .get("repos")?
-        .get(repo)?
-        .get("base")?
-        .as_str()
-        .map(str::to_owned)
+    Ok(claim.base()?.map(str::to_owned))
 }
 
 /// `part` made absolute against `cwd` and normalised without touching the disk.
@@ -212,5 +221,25 @@ mod tests {
         );
         assert_eq!(repo_of(root, Path::new("/r/ws")), None);
         assert_eq!(repo_of(root, Path::new("/r/.bare/app.git")), None);
+    }
+
+    #[test]
+    fn a_claim_base_is_read_and_a_damaged_state_file_is_not_the_default()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let tmp = tempfile::tempdir()?;
+        let meta = tmp.path().join(".overbridge");
+        std::fs::create_dir_all(&meta)?;
+        let read = || claim_base(tmp.path(), "w1", "app");
+
+        assert_eq!(read()?, None);
+        std::fs::write(
+            meta.join("state.json"),
+            r#"{"workspaces":{"w1":{"repos":{"app":{"base":"4-api"}}}}}"#,
+        )?;
+        assert_eq!(read()?, Some("4-api".to_owned()));
+        std::fs::write(meta.join("state.json"), r#"{"workspaces":"#)?;
+        assert!(matches!(read(), Err(StateError::Syntax(_))));
+
+        Ok(())
     }
 }

@@ -114,10 +114,7 @@ fn targets(
     limit: Duration,
 ) -> Vec<Target> {
     let empty = serde_json::Map::new();
-    let listed = state
-        .get("workspaces")
-        .and_then(Value::as_object)
-        .unwrap_or(&empty);
+    let listed = crate::state::workspaces_in(state).map_or(&empty, |all| all.fields());
     let mut names: Vec<&String> = listed.keys().collect();
     names.sort_by(|left, right| natural(left, right));
     let mut found: Vec<Target> = names

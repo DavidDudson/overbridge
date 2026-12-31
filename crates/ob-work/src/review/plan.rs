@@ -725,6 +725,13 @@ fn out_dir_of(ask: &Ask<'_>, host: &Host<'_>, branch: &str, diff: &Diff) -> Stri
     )
 }
 
+fn reviewer_role(layers: &ob_config::RootLayers, repo: Option<&str>) -> Option<Value> {
+    layers
+        .json_for_repo(repo)
+        .pointer("/agentRoles/reviewer")
+        .cloned()
+}
+
 /// The plan as JSON text, after its files are written. None when something it reads is missing or odd.
 fn plan(env: &Env, ask: &Ask<'_>, io: &Io<'_>, host: &Host<'_>) -> Option<String> {
     let top = PathBuf::from(git_in(&env.cwd, &["rev-parse", "--show-toplevel"]).stdout);
@@ -819,7 +826,7 @@ fn plan(env: &Env, ask: &Ask<'_>, io: &Io<'_>, host: &Host<'_>) -> Option<String
         item,
         panel: panel.from,
         personas: panel.personas,
-        reviewer_role: layers.to_json().pointer("/agentRoles/reviewer").cloned(),
+        reviewer_role: reviewer_role(&layers, repo.as_deref()),
         skipped: panel.skipped,
         code_review: Flag(panel.code_review),
         coderabbit: Flag(panel.coderabbit),

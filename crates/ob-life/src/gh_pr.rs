@@ -15,7 +15,7 @@ use crate::Ctx;
 use crate::failure::Failure;
 use crate::hosted::SessionApi as _;
 use crate::pr_record;
-use crate::state::{read_state_value, repo_names, require_ws, workspace};
+use crate::state::{read_state_value, record_in, repo_names, require_ws, workspace};
 
 /// A merge waits on GitHub, and a create may push first.
 const LIMIT: Duration = Duration::from_secs(600);
@@ -217,9 +217,11 @@ fn held_findings(
                 return Ok(Vec::new());
             };
             let pr = read_state_value(ctx)?.and_then(|state| {
-                state
-                    .pointer(&format!("/workspaces/{ws}/repos/{repo}/pr"))
-                    .and_then(serde_json::Value::as_u64)
+                record_in(&state, ws)?
+                    .get("repos")?
+                    .get(repo)?
+                    .get("pr")?
+                    .as_u64()
             });
 
             ob_work::undecided(&meta, ws, &names, branch, pr)

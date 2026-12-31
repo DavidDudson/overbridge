@@ -1,0 +1,7 @@
+description = "The overbridge window on sample data. The CI jobs, the inbox and the tasks each open on a side of the split, beside the agent."
+width = 1280
+height = 720
+video = "gui-pane-contents-041b2aaa.mp4"
+video_sha256 = "041b2aaabd202619d2806213aff71247a09fc2680c9dfd24864c6116e93d4039"
+poster = "gui-pane-contents-ed78d903.png"
+poster_sha256 = "ed78d90360f6015a90e3ca6590b561def621ad8cc903927c3dace37d5bd4377d"

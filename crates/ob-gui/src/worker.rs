@@ -134,7 +134,7 @@ fn startup(ws: Option<&str>) -> Vec<ViewKey> {
     // The window's chords work before the @work tab is ever opened.
     keys.push(ViewKey::Bindings);
     match ws {
-        // a docked panel may be up from the saved layout
+        // a side of the saved layout may show one
         Some(ws) => keys.extend([
             ViewKey::Tasks(ws.to_owned()),
             ViewKey::Inbox(ws.to_owned()),

@@ -18,8 +18,9 @@ use ob_gui_api::control_ids::{
 use ob_gui_api::metrics::{TextStyle, radius, settings as sizes, space, text};
 use ob_gui_api::{Theme, Token};
 use ob_gui_views::{
-    Control, DocLine, HookCommand, OTHER_PAGE, Origin, REPOS_PAGE, SETTINGS_GROUPS, ScopeChoice,
-    SettingChoice, SettingRow, SettingsPane, StatePart, patterns_of, plain, with_patterns,
+    AGENTS_PAGE, Control, DocLine, HookCommand, OTHER_PAGE, Origin, REPOS_PAGE, SETTINGS_GROUPS,
+    ScopeChoice, SettingChoice, SettingRow, SettingsPane, StatePart, patterns_of, plain,
+    with_patterns,
 };
 use serde_json::Value;
 
@@ -38,7 +39,7 @@ use crate::fonts::Typeset as _;
 use crate::lines_view;
 use crate::lucide::Lucide;
 use crate::match_text::marked;
-use crate::{settings_buttons, settings_states};
+use crate::{settings_agents, settings_buttons, settings_states};
 
 #[path = "settings_repos_view.rs"]
 mod repos;
@@ -58,6 +59,8 @@ pub(crate) enum Act {
     /// A part of a card state's row; None is the default.
     State(&'static str, StatePart, Option<&'static str>),
     ResetState(&'static str),
+    /// A row of the Agents table: its model and its effort.
+    ResetRole(Vec<&'static str>),
     ToggleButton(String),
     /// A button moved left (true) or right.
     MoveButton(String, bool),
@@ -85,15 +88,15 @@ pub(crate) struct Held<'a> {
     pub(crate) find: &'a Entity<InputState>,
 }
 
-fn ink(theme: &Theme, style: TextStyle, token: Token) -> Div {
+pub(crate) fn ink(theme: &Theme, style: TextStyle, token: Token) -> Div {
     div().typeset(style).text_color(paint(theme, Some(token)))
 }
 
-fn space_px(steps: u16) -> gpui::Pixels {
+pub(crate) fn space_px(steps: u16) -> gpui::Pixels {
     px(f32::from(steps))
 }
 
-fn button(
+pub(crate) fn button(
     id: impl Into<gpui::ElementId>,
     label: impl Into<SharedString>,
     theme: &Theme,
@@ -252,7 +255,12 @@ fn nav(
         )
 }
 
-fn control(pane: &SettingsPane, row: &SettingRow, theme: &Theme, on_act: &OnAct) -> AnyElement {
+pub(crate) fn control(
+    pane: &SettingsPane,
+    row: &SettingRow,
+    theme: &Theme,
+    on_act: &OnAct,
+) -> AnyElement {
     let key = row.setting.key;
     let locked = row.origin.locked();
     let id = SharedString::from(format!("settings-{key}"));
@@ -296,6 +304,9 @@ fn control(pane: &SettingsPane, row: &SettingRow, theme: &Theme, on_act: &OnAct)
                 .into_any_element()
         }
         Control::Segmented(choices) => segmented(id, row, choices, theme, on_act),
+        Control::Choice(choices) => {
+            settings_agents::choice(row, choices, pane.scope(), theme, on_act)
+        }
         Control::Radio(choices) => radio(id, row, choices, theme, on_act),
         Control::Text => TextControl {
             key,
@@ -457,6 +468,26 @@ impl gpui::RenderOnce for TextControl {
 
 fn source(row: &SettingRow, repo: Option<&str>, theme: &Theme, on_act: &OnAct) -> Div {
     let key = row.setting.key;
+    let reset = if repo.is_some() {
+        "Reset to global"
+    } else {
+        "Reset to default"
+    };
+
+    origin(row, repo, theme, on_act).when(row.can_reset, |line| {
+        line.child(button(
+            SharedString::from(format!("settings-reset-{key}")),
+            reset,
+            theme,
+            (SETTINGS_RESET, Act::Reset(key)),
+            on_act,
+        ))
+    })
+}
+
+/// Where a row's value comes from.
+pub(crate) fn origin(row: &SettingRow, repo: Option<&str>, theme: &Theme, on_act: &OnAct) -> Div {
+    let key = row.setting.key;
     let line = div().flex().items_center().gap(space_px(space::S8));
     let said = |text: SharedString| ink(theme, text::CAPTION, Token::InkMuted).child(text);
     let listed = row.setting.control != Control::Buttons;
@@ -465,7 +496,7 @@ fn source(row: &SettingRow, repo: Option<&str>, theme: &Theme, on_act: &OnAct) -
         Some(value) => format!("Global is {value}").into(),
     };
 
-    let line = match row.origin {
+    match row.origin {
         Origin::Config(at) => line
             .child(
                 Icon::new(Lucide::Lock)
@@ -488,22 +519,7 @@ fn source(row: &SettingRow, repo: Option<&str>, theme: &Theme, on_act: &OnAct) -
         Origin::App => line.child(said("Set here".into())),
         Origin::Global => line.child(said("Same as global".into())),
         Origin::Default => line.child(said("Default".into())),
-    };
-    let reset = if repo.is_some() {
-        "Reset to global"
-    } else {
-        "Reset to default"
-    };
-
-    line.when(row.can_reset, |line| {
-        line.child(button(
-            SharedString::from(format!("settings-reset-{key}")),
-            reset,
-            theme,
-            (SETTINGS_RESET, Act::Reset(key)),
-            on_act,
-        ))
-    })
+    }
 }
 
 /// The commands a hook's switch turns off, read-only.
@@ -558,7 +574,7 @@ fn hook(key: &'static str, command: &HookCommand, theme: &Theme, on_act: &OnAct)
 }
 
 /// The repos that override a row, each a way into that repo.
-fn different(row: &SettingRow, theme: &Theme, on_act: &OnAct) -> Option<Div> {
+pub(crate) fn different(row: &SettingRow, theme: &Theme, on_act: &OnAct) -> Option<Div> {
     let key = row.setting.key;
 
     (!row.differs.is_empty()).then(|| {
@@ -672,6 +688,7 @@ fn page(
         (shown.title, SharedString::from(shown.detail))
     };
     let listed = !searching && shown.id == REPOS_PAGE;
+    let table = !searching && shown.id == AGENTS_PAGE;
     let other = !searching && shown.id == OTHER_PAGE;
     let empty = (rows.is_empty() && !listed && !other).then(|| {
         let said = if !pane.loaded() {
@@ -726,7 +743,12 @@ fn page(
                 .children(empty)
                 .children(listed.then(|| repos::body(pane, theme, on_act)))
                 .children(other.then(|| elsewhere(theme, on_act)))
-                .children(rows.iter().map(|row| setting(pane, row, theme, on_act))),
+                .children(table.then(|| settings_agents::table(pane, &rows, theme, on_act)))
+                .children(
+                    rows.iter()
+                        .filter(|_| !table)
+                        .map(|row| setting(pane, row, theme, on_act)),
+                ),
         )
 }
 

@@ -25,6 +25,19 @@ const ROOT_ONLY_QUEUE_KEYS: &[&str] = &[
 /// Sections a repo file never sets, though the root file sets them per repo.
 const ROOT_FILE_SECTIONS: &[&str] = &["release"];
 
+/// The key `repos.<name>` takes besides a repo file's own: the root reads it, a repo's resolved config does not.
+pub(crate) const AGENT_ROLES: &str = "agent-roles";
+
+pub(crate) fn without_roles(layer: &Value) -> Value {
+    let mut out = layer.clone();
+
+    if let Some(map) = out.as_object_mut() {
+        map.shift_remove(AGENT_ROLES);
+    }
+
+    out
+}
+
 fn without_root_file_sections(raw: Option<Value>) -> Option<Value> {
     let Some(Value::Object(mut map)) = raw else {
         return raw;
@@ -184,8 +197,8 @@ pub fn resolve_config(
     let file_layer = ide_as_mapping(without_root_file_sections(without_root_only_timeout(
         repo_raw,
     )));
-    let app_layer = ide_as_mapping(app.map(|(_, line)| line.clone()));
-    let top = ide_as_mapping(over.map(|(_, line)| line.clone()));
+    let app_layer = ide_as_mapping(app.map(|(_, line)| without_roles(line)));
+    let top = ide_as_mapping(over.map(|(_, line)| without_roles(line)));
     let merged = [owner_layer, file_layer, app_layer, top]
         .iter()
         .fold(base, |under, over| overlay(under.as_ref(), over.as_ref()));

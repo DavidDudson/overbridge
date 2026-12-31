@@ -11,7 +11,7 @@ use crate::failure::Failure;
 use crate::names::free_name;
 use crate::new::{Origin, create_workspace};
 use crate::opening::{Opening, require_tab};
-use crate::state::with_state;
+use crate::state::{with_state, workspaces_mut};
 
 const USAGE: &str = "usage: overbridge admin start [name] [-r repo]... (the workspace is named admin-<name>. Run it yourself, outside any agent)";
 const REFUSED: &str = "overbridge admin: only the user starts an admin workspace. Run this from a terminal outside Claude.";
@@ -59,9 +59,7 @@ fn parse(words: &[&str]) -> Result<(Option<String>, Vec<String>), Failure> {
 /// Write the admin mark on workspace `ws`.
 fn mark(ctx: &mut Ctx<'_>, ws: &str, since: &str) -> Result<(), Failure> {
     with_state(ctx, |_ctx, state| {
-        let record = state
-            .get_mut("workspaces")
-            .and_then(Value::as_object_mut)
+        let record = workspaces_mut(state)
             .ok_or(Failure::Fallback)?
             .get_mut(ws)
             .and_then(Value::as_object_mut)

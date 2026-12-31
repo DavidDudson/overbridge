@@ -30,6 +30,8 @@ pub enum Control {
         reason: &'static str,
     },
     Segmented(&'static [SettingChoice]),
+    /// One of many, in a drop-down, or a value the files hold that is none of them.
+    Choice(&'static [SettingChoice]),
     Radio(&'static [SettingChoice]),
     Text,
     List,
@@ -185,6 +187,64 @@ const CHECK_QUEUE: &[Setting] = &[
         "seconds",
     ),
 ];
+
+const MODELS: &[SettingChoice] = &[
+    choice("opus", "Opus"),
+    choice("sonnet", "Sonnet"),
+    choice("haiku", "Haiku"),
+    choice("fable", "Fable"),
+];
+
+const EFFORTS: &[SettingChoice] = &[
+    choice("low", "Low"),
+    choice("medium", "Medium"),
+    choice("high", "High"),
+    choice("xhigh", "Extra high"),
+    choice("max", "Max"),
+];
+
+/// Two rows for each role, its model then its effort, which the Agents table draws as one line.
+macro_rules! roles {
+    ($(($role:literal, $name:literal, $does:literal)),+ $(,)?) => {
+        &[$(
+            Setting {
+                key: concat!("agent-roles.", $role, ".model"),
+                title: concat!($name, " model"),
+                detail: $does,
+                control: Control::Choice(MODELS),
+            },
+            Setting {
+                key: concat!("agent-roles.", $role, ".effort"),
+                title: concat!($name, " effort"),
+                detail: $does,
+                control: Control::Choice(EFFORTS),
+            },
+        )+]
+    };
+}
+
+const AGENTS: &[Setting] = roles![
+    (
+        "orchestrator",
+        "Orchestrator",
+        "Runs the fleet. One for every repo."
+    ),
+    ("implementer", "Implementer", "Works in each workspace."),
+    ("reviewer", "Reviewer", "Runs the review panel."),
+    (
+        "check-wake",
+        "Check wake",
+        "Reopened by a finished check. Unset takes the implementer's."
+    ),
+    (
+        "planning",
+        "Planning",
+        "A run that starts with a plan. Unset takes the implementer's."
+    ),
+];
+
+/// The page drawn as a table of roles.
+pub const AGENTS_PAGE: &str = "agents";
 
 /// The key the card states table edits: a list of rows, each a `key` with what it changes.
 pub(crate) const STATE_ROWS: &str = "state.rows";
@@ -385,7 +445,13 @@ const TOP_BUTTONS: &[Setting] = &[row(
 pub const SETTINGS_PAGES: [Page; 21] = [
     empty("lifecycle", 0, "Lifecycle"),
     empty("release", 0, "Releases"),
-    empty("agents", 0, "Agents"),
+    page(
+        AGENTS_PAGE,
+        0,
+        "Agents",
+        "Model and effort per kind of agent. A change applies the next time that agent starts or is relaunched; running agents keep theirs, also through an automatic restart. A workspace with several repos starts with the first added one's; a review takes the reviewed repo's.",
+        AGENTS,
+    ),
     empty("comments", 0, "Comments"),
     page(
         "buttons",

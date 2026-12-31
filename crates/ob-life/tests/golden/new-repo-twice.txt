@@ -78,6 +78,7 @@ comments
     "compact-work@overbridge-bundled-mods": true
   },
   "plansDirectory": ".overbridge-plans",
+  "askUserQuestionTimeout": "never",
   "permissions": {
     "allow": [
       "Bash(overbridge:*)",

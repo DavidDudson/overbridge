@@ -23,7 +23,17 @@ const AT_START: [&str; 2] = ["perf.live-export", "watch.webhooks"];
 const WHOLE: [&str; 2] = ["ide", "shell"];
 type Unset = (&'static str, fn() -> Value);
 /// Keys outside every section that the Settings screen has a row for, with what each is when nothing sets it.
-const UNSET: [Unset; 8] = [
+const UNSET: [Unset; 18] = [
+    ("agent-roles.orchestrator.model", || Value::Null),
+    ("agent-roles.orchestrator.effort", || Value::Null),
+    ("agent-roles.implementer.model", || Value::Null),
+    ("agent-roles.implementer.effort", || Value::Null),
+    ("agent-roles.reviewer.model", || Value::Null),
+    ("agent-roles.reviewer.effort", || Value::Null),
+    ("agent-roles.check-wake.model", || Value::Null),
+    ("agent-roles.check-wake.effort", || Value::Null),
+    ("agent-roles.planning.model", || Value::Null),
+    ("agent-roles.planning.effort", || Value::Null),
     ("defaults.ide", || Value::Null),
     ("defaults.shell", || Value::Null),
     ("defaults.icebox.idle-days", || Value::Null),
@@ -367,7 +377,9 @@ impl Files<'_> {
                     .any(|entry| at_or_under(&entry.key, key) || at_or_under(&entry.key, plain))
             })
             .map(|(key, value)| {
-                self.entry((*key).to_owned(), value(), SettingSource::Default, None)
+                let line = self.line(None, key);
+
+                self.entry((*key).to_owned(), value(), SettingSource::Default, line)
             })
     }
 
