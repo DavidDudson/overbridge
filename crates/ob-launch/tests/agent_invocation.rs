@@ -169,6 +169,7 @@ fn launched(case: &Value) -> Res<Value> {
     let lookup = vars.clone();
     let result = first_launch_in(
         &mut Site {
+            providers: ob_provider::Registry::new(&[]),
             env: &env,
             var: &|key| lookup.get(key).cloned(),
             err: &mut err,

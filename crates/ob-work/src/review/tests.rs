@@ -35,6 +35,7 @@ fn review(env: &Env, args: &[String]) -> (Exit, String) {
     let words: Vec<&str> = args.iter().map(String::as_str).collect();
     let exit = run_as(
         env,
+        ob_provider::Registry::new(&[]),
         &words,
         &mut Io {
             now_ms: 0,
@@ -264,7 +265,13 @@ fn under_an_agent_a_toggle_is_left_to_typescript_which_refuses_it() {
     };
 
     assert_eq!(
-        run_as(&env, &["toggle", "0"], &mut io, &|| true),
+        run_as(
+            &env,
+            ob_provider::Registry::new(&[]),
+            &["toggle", "0"],
+            &mut io,
+            &|| true
+        ),
         Exit::Code(1)
     );
     assert_eq!(out, Vec::<u8>::new());

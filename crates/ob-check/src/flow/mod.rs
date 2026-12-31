@@ -30,6 +30,7 @@ use ob_checkq::run::{
     Finished, Launch, Limits, kill_group, supervise, system_clock_ms, usage_report_path,
 };
 use ob_checkq::scope::{find_refusal, refusal_message};
+use ob_provider::{EnvValue, Registry};
 
 use crate::changed::lint;
 use ob_checkq::ticket::{Ticket, file_name};
@@ -126,6 +127,7 @@ fn cargo_env(jobs: Option<u64>, vars: &dyn Fn(&str) -> Option<String>) -> Vec<(S
 /// The variables of a check run: each tool capped at `threads` workers (cargo at its share of the cores) and one nx
 /// cache per repo.
 fn check_env(
+    providers: Registry,
     caps: &Caps,
     who: &Who<'_>,
     meta: &Path,
@@ -156,26 +158,32 @@ fn check_env(
     if width > 0 {
         out.extend(cargo_env(caps.cargo_jobs, vars));
         let threads = width.to_string();
-        out.push(("NX_DAEMON".to_owned(), "false".to_owned()));
-        for key in [
-            "NX_PARALLEL",
-            "NG_BUILD_MAX_WORKERS",
-            "GOMAXPROCS",
-            "UV_THREADPOOL_SIZE",
-            "VITEST_MAX_WORKERS",
-        ] {
+        out.extend(providers.check_env().filter_map(|var| {
+            let value = match var.value {
+                EnvValue::Fixed(value) => value.to_owned(),
+                EnvValue::Threads => threads.clone(),
+                EnvValue::CacheDir(_) => return None,
+            };
+
+            Some((var.name.to_owned(), value))
+        }));
+        for key in ["GOMAXPROCS", "UV_THREADPOOL_SIZE"] {
             out.push((key.to_owned(), threads.clone()));
         }
-        if !set(vars, "NX_CACHE_DIRECTORY") {
-            let mut cache = meta.join("nx-cache").join(who.repo);
+        out.extend(providers.check_env().filter_map(|var| {
+            let EnvValue::CacheDir(dir) = var.value else {
+                return None;
+            };
+            if set(vars, var.name) {
+                return None;
+            }
+            let mut cache = meta.join(dir).join(who.repo);
             if who.review {
                 cache.push(who.ws);
             }
-            out.push((
-                "NX_CACHE_DIRECTORY".to_owned(),
-                cache.to_string_lossy().into_owned(),
-            ));
-        }
+
+            Some((var.name.to_owned(), cache.to_string_lossy().into_owned()))
+        }));
     }
     out.extend(node_options);
 
@@ -482,7 +490,7 @@ fn plan(
         .inspect_err(|_| record_refusal(&env.meta(), &target, &command))?;
     defer_check(&env.meta(), &target, parsed, io).map_err(|why| refused(log, &why))?;
 
-    let heavy = is_heavy(&argv);
+    let heavy = is_heavy(io.providers, &argv);
     let meta = env.meta();
     let estimate = recorded_for(
         &read_estimates(&meta),
@@ -851,6 +859,7 @@ struct Outcome {
 
 #[derive(Clone, Copy)]
 pub struct Sources<'a> {
+    pub providers: Registry,
     pub vars: &'a dyn Fn(&str) -> Option<String>,
     pub worklist: fn() -> Option<Value>,
 }
@@ -864,6 +873,7 @@ impl std::fmt::Debug for Sources<'_> {
 /// What a run reads and writes outside its plan.
 #[derive(Clone, Copy)]
 pub(crate) struct Io<'a> {
+    pub(crate) providers: Registry,
     pub(crate) vars: &'a dyn Fn(&str) -> Option<String>,
     pub(crate) stdout_file: Option<&'a Path>,
     /// Set for a step of a `--changed` run.
@@ -875,6 +885,7 @@ pub(crate) struct Io<'a> {
 
 /// The paths and facts a run needs besides its plan.
 struct Ctx<'a> {
+    providers: Registry,
     meta: &'a Path,
     plan: &'a Plan,
     vars: &'a dyn Fn(&str) -> Option<String>,
@@ -945,6 +956,7 @@ fn run_plain(
         env,
         parsed,
         Io {
+            providers: sources.providers,
             vars: sources.vars,
             stdout_file,
             wake: None,
@@ -1049,6 +1061,7 @@ fn finish(
         return Err(refused(log, &why));
     }
     let ctx = Ctx {
+        providers: io.providers,
         meta: &meta,
         plan,
         vars,

@@ -19,6 +19,10 @@ path = "src/main.rs"
 
 [dependencies]
 ob-provider = { path = "../ob-provider" }
+ob-provider-git-hooks = { path = "../ob-provider-git-hooks" }
+ob-provider-nx = { path = "../ob-provider-nx" }
+ob-provider-rust = { path = "../ob-provider-rust" }
+ob-provider-typescript = { path = "../ob-provider-typescript" }
 ob-automation = { path = "../ob-automation" }
 ob-daemon-proto = { path = "../ob-daemon-proto" }
 ob-ids = { path = "../ob-ids" }

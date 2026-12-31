@@ -99,7 +99,9 @@ pub(super) fn run(
     let configured = pre
         .and_then(|section| section.get("run"))
         .and_then(Value::as_str);
-    let Some(replacement) = pre_commit_replacement(&target.dir, skip, configured, &git_text) else {
+    let Some(replacement) =
+        pre_commit_replacement(sources.providers, &target.dir, skip, configured, &git_text)
+    else {
         log(&format!(
             "overbridge check --pre-commit: nothing to run. Commits in {} run its pre-commit hook as usual (there is none, `pre-commit.skip` is false, or nothing replaces it)",
             target.repo

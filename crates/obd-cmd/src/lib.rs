@@ -2,6 +2,7 @@
 //! read that `obd` runs.
 
 use ob_cli::Env;
+use ob_provider::Registry;
 pub use ob_work::{Exit, Io};
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -49,13 +50,13 @@ pub fn run(
     args: &[String],
     io: &mut Io<'_>,
     stored: Stored<'_>,
-    (machine, tops): Views<'_>,
+    ((machine, tops), providers): (Views<'_>, Registry),
 ) -> Exit {
     let words: Vec<&str> = args.iter().map(String::as_str).collect();
 
     match words.as_slice() {
         ["priority", rest @ ..] => priority::run(env, rest, io, (machine, tops)),
-        ["reclaim", rest @ ..] => reclaim::run(env, rest, io, stored, (machine, tops)),
+        ["reclaim", rest @ ..] => reclaim::run(env, rest, io, stored, (machine, tops, providers)),
         ["reap", rest @ ..] => reap::run(env, rest, io),
         ["usage", rest @ ..] => usage::run(env, rest, io, stored),
         ["watch", rest @ ..] => watch::run(env, rest, io, machine),

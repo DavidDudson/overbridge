@@ -110,6 +110,7 @@ fn on_site<Out>(
     process.insert("OVERBRIDGE_CALLER".to_owned(), "daemon".to_owned());
     let mut warnings = std::io::sink();
     let mut site = ob_launch::Site {
+        providers: crate::providers::PROVIDERS,
         env: &env,
         var: &var,
         err: &mut warnings,

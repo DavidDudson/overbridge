@@ -110,6 +110,12 @@ impl SectionInfo {
         }
     }
 
+    /// The entry with defaults the section type cannot build on its own.
+    #[must_use]
+    pub const fn with_defaults(self, defaults: fn() -> Value) -> Self {
+        Self { defaults, ..self }
+    }
+
     #[must_use]
     pub const fn name(&self) -> &'static str {
         self.name

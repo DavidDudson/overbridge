@@ -5,6 +5,7 @@
 
 #![deny(clippy::as_conversions, clippy::wildcard_enum_match_arm)]
 
+use ob_provider::Registry;
 use std::io::Write;
 
 use ob_cli::Env;
@@ -169,6 +170,7 @@ pub struct Io<'io> {
     pub stdin: &'io dyn Fn() -> String,
     /// Run just before the GUI window opens: `ob` starts or replaces obd here, and its error keeps the window shut.
     pub before_window: &'io dyn Fn() -> Result<(), String>,
+    pub providers: Registry,
 }
 
 impl std::fmt::Debug for Io<'_> {
@@ -189,12 +191,14 @@ pub(crate) struct Ctx<'ctx> {
     pub(crate) obd: Option<&'ctx SocketApi>,
     pub(crate) stdin: &'ctx dyn Fn() -> String,
     pub(crate) before_window: &'ctx dyn Fn() -> Result<(), String>,
+    pub(crate) providers: Registry,
 }
 
 impl Ctx<'_> {
     /// What an agent's launch reads and says, over this context.
     pub(crate) fn site(&mut self) -> ob_launch::Site<'_> {
         ob_launch::Site {
+            providers: self.providers,
             env: self.env,
             var: self.var,
             err: &mut *self.err,
@@ -223,6 +227,7 @@ pub(crate) fn ctx_of<'ctx>(env: &'ctx Env, io: &'ctx mut Io<'_>) -> Ctx<'ctx> {
         obd: io.obd,
         stdin: io.stdin,
         before_window: io.before_window,
+        providers: io.providers,
     }
 }
 

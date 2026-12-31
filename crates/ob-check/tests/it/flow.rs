@@ -14,6 +14,12 @@ pub(crate) struct Outcome {
     pub(crate) log: Vec<String>,
 }
 
+const PROVIDERS: ob_provider::Registry = ob_provider::Registry::new(&[
+    ob_provider_rust::PROVIDER,
+    ob_provider_nx::PROVIDER,
+    ob_provider_typescript::PROVIDER,
+]);
+
 impl Outcome {
     pub(crate) fn said(&self, text: &str) -> bool {
         self.log.iter().any(|line| line.contains(text))
@@ -52,6 +58,7 @@ impl Flow for Fixture {
             &env,
             &words,
             Sources {
+                providers: PROVIDERS,
                 vars: &lookup,
                 worklist: || None,
             },

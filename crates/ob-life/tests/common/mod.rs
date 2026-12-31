@@ -118,6 +118,7 @@ pub(crate) fn drive_with(
             var: &|key| vars.get(key).cloned(),
             obd,
             stdin: &|| stdin.to_owned(),
+            providers: ob_provider::Registry::new(&[]),
             before_window: &|| {
                 if let Some(hook) = before_window {
                     hook();

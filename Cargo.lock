@@ -5068,6 +5068,10 @@ dependencies = [
  "ob-propose",
  "ob-propose-ui",
  "ob-provider",
+ "ob-provider-git-hooks",
+ "ob-provider-nx",
+ "ob-provider-rust",
+ "ob-provider-typescript",
  "ob-prs-run",
  "ob-release",
  "ob-request-cmd",
@@ -5249,6 +5253,10 @@ dependencies = [
  "ob-glob",
  "ob-proc",
  "ob-proto",
+ "ob-provider",
+ "ob-provider-nx",
+ "ob-provider-rust",
+ "ob-provider-typescript",
  "ob-section",
  "ob-shellview",
  "ob-spawn",
@@ -5925,6 +5933,7 @@ dependencies = [
  "ob-gitrun",
  "ob-proc",
  "ob-proto",
+ "ob-provider",
  "ob-pty",
  "ob-spawn",
  "ob-state",
@@ -5964,6 +5973,7 @@ dependencies = [
  "ob-meter",
  "ob-proc",
  "ob-proto",
+ "ob-provider",
  "ob-pty",
  "ob-section",
  "ob-shellview",
@@ -6011,6 +6021,9 @@ dependencies = [
 name = "ob-lsp"
 version = "0.1.0-dev"
 dependencies = [
+ "ob-provider",
+ "ob-provider-rust",
+ "ob-provider-typescript",
  "ob-section",
  "ob-units",
  "pretty_assertions",
@@ -6035,6 +6048,10 @@ dependencies = [
  "ob-meter",
  "ob-proc",
  "ob-proto",
+ "ob-provider",
+ "ob-provider-nx",
+ "ob-provider-rust",
+ "ob-provider-typescript",
  "ob-spawn",
  "ob-time",
  "pretty_assertions",
@@ -6235,6 +6252,34 @@ version = "0.1.0-dev"
 dependencies = [
  "ob-section",
  "serde",
+]
+
+[[package]]
+name = "ob-provider-git-hooks"
+version = "0.1.0-dev"
+dependencies = [
+ "ob-provider",
+]
+
+[[package]]
+name = "ob-provider-nx"
+version = "0.1.0-dev"
+dependencies = [
+ "ob-provider",
+]
+
+[[package]]
+name = "ob-provider-rust"
+version = "0.1.0-dev"
+dependencies = [
+ "ob-provider",
+]
+
+[[package]]
+name = "ob-provider-typescript"
+version = "0.1.0-dev"
+dependencies = [
+ "ob-provider",
 ]
 
 [[package]]
@@ -6687,6 +6732,9 @@ dependencies = [
  "ob-prlist",
  "ob-proc",
  "ob-proto",
+ "ob-provider",
+ "ob-provider-git-hooks",
+ "ob-provider-typescript",
  "ob-section",
  "ob-shellview",
  "ob-spawn",
@@ -6761,6 +6809,8 @@ dependencies = [
  "ob-private",
  "ob-proc",
  "ob-proto",
+ "ob-provider",
+ "ob-provider-git-hooks",
  "ob-shellview",
  "ob-time",
  "ob-turn",
@@ -6828,6 +6878,10 @@ dependencies = [
  "ob-proc",
  "ob-proto",
  "ob-provider",
+ "ob-provider-git-hooks",
+ "ob-provider-nx",
+ "ob-provider-rust",
+ "ob-provider-typescript",
  "ob-pty",
  "ob-release",
  "ob-section",
@@ -6890,6 +6944,10 @@ dependencies = [
  "ob-ids",
  "ob-machine",
  "ob-proc",
+ "ob-provider",
+ "ob-provider-nx",
+ "ob-provider-rust",
+ "ob-provider-typescript",
  "ob-work",
  "pretty_assertions",
  "serde_json",

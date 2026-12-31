@@ -2,7 +2,12 @@
 
 use ob_provider::Registry;
 
-pub const PROVIDERS: Registry = Registry::new(&[]);
+pub const PROVIDERS: Registry = Registry::new(&[
+    ob_provider_rust::PROVIDER,
+    ob_provider_nx::PROVIDER,
+    ob_provider_typescript::PROVIDER,
+    ob_provider_git_hooks::PROVIDER,
+]);
 
 #[cfg(test)]
 mod tests {

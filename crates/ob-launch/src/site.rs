@@ -1,3 +1,4 @@
+use ob_provider::Registry;
 use std::cell::RefCell;
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -15,6 +16,7 @@ use crate::failure::Failure;
 use crate::state::{read_workspace, repo_names};
 
 pub struct Site<'site> {
+    pub providers: Registry,
     pub env: &'site Env,
     pub var: &'site dyn Fn(&str) -> Option<String>,
     pub err: &'site mut dyn Write,

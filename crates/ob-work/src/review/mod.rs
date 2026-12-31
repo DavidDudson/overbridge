@@ -54,6 +54,7 @@ mod writers_tests;
 
 use ob_cli::Env;
 use ob_proto::state::{Standing, record_standing};
+use ob_provider::Registry;
 use serde_json::Value;
 use std::path::Path;
 
@@ -365,14 +366,15 @@ fn record_choices(
 pub(crate) fn run_plan(
     env: &Env,
     server: &dyn crate::Server,
+    providers: Registry,
     args: &[&str],
     io: &mut Io<'_>,
 ) -> Exit {
-    plan::run(env, server, args, io)
+    plan::run(env, server, providers, args, io)
 }
 
 /// Run `review <words>` (the words after `review`).
-pub(crate) fn run(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
+pub(crate) fn run(env: &Env, providers: Registry, args: &[&str], io: &mut Io<'_>) -> Exit {
     let from_action = std::env::var(ob_action::LOCAL_VAR).ok();
     let agent = crate::audited::is_agent;
 
@@ -380,7 +382,7 @@ pub(crate) fn run(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
         return fail(io, RETIRED);
     }
 
-    run_as(env, args, io, &agent)
+    run_as(env, providers, args, io, &agent)
 }
 
 /// Whether `args` name a verb the next major retired, typed rather than run by a window action.
@@ -409,11 +411,17 @@ fn retired(verb: &str, under_agent: &dyn Fn() -> bool) -> bool {
 ///
 /// Held feedback is the user's: under an agent `toggle`, `post` and `approve` are refused (an agent can clear
 /// `CLAUDECODE`, but not the `claude` process it runs under).
-fn run_as(env: &Env, args: &[&str], io: &mut Io<'_>, under_agent: &dyn Fn() -> bool) -> Exit {
+fn run_as(
+    env: &Env,
+    providers: Registry,
+    args: &[&str],
+    io: &mut Io<'_>,
+    under_agent: &dyn Fn() -> bool,
+) -> Exit {
     match args {
         ["status", rest @ ..] => status::run(rest, io),
         ["show", rest @ ..] => show(env, rest, io),
-        ["plan", rest @ ..] => plan::run(env, &crate::NoServer, rest, io),
+        ["plan", rest @ ..] => plan::run(env, &crate::NoServer, providers, rest, io),
         ["coderabbit", rest @ ..] => coderabbit_run::run(env, rest, io),
         ["outcome", rest @ ..] => outcome::run(env, rest, io),
         ["aggregate", rest @ ..] => aggregate_run::run(env, rest, io),

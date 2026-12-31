@@ -8,6 +8,7 @@ use std::collections::BTreeMap;
 
 use ob_proc::parse::basename;
 use ob_proc::usage::{self, GroupKind, ProcNode};
+use ob_provider::Registry;
 use serde::{Deserialize, Serialize};
 
 use crate::pressure::MachineConfig;
@@ -16,30 +17,6 @@ use crate::pressure::MachineConfig;
 pub const MIN_GAP_MS: f64 = 10_000.0;
 /// A streak older than this has lapsed.
 pub const MAX_GAP_MS: f64 = 60_000.0;
-
-/// Programs that compile or bundle code or run a test suite.
-const HEAVY_PROGRAMS: [&str; 20] = [
-    "cargo",
-    "ng",
-    "ngc",
-    "ng-packagr",
-    "nx",
-    "tsc",
-    "vue-tsc",
-    "karma",
-    "cypress",
-    "playwright",
-    "webpack",
-    "vite",
-    "esbuild",
-    "rollup",
-    "rspack",
-    "turbo",
-    "storybook",
-    "vitest",
-    "jest",
-    "bun test",
-];
 
 const INTERPRETERS: [&str; 4] = ["node", "nodejs", "bun", "deno"];
 
@@ -158,10 +135,13 @@ fn program_or_comm(node: &ProcNode) -> String {
 
 /// Whether a process is a build or test tool, and not something that must outlive the reclaim.
 #[must_use]
-pub fn is_heavy_proc(node: &ProcNode) -> bool {
+pub fn is_heavy_proc(providers: Registry, node: &ProcNode) -> bool {
     let program = program_or_comm(node);
     !PROTECTED.contains(&program.as_str())
-        && (HEAVY_PROGRAMS.contains(&program.as_str()) || program == "ngcc")
+        && providers
+            .heavy_programs()
+            .chain(providers.heavy_processes())
+            .any(|heavy| heavy == program)
 }
 
 /// Whether a process is the agent, overbridge or a multiplexer.
@@ -180,8 +160,8 @@ pub fn subtree(node: &ProcNode) -> Vec<u32> {
         .collect()
 }
 
-fn roots_below(node: &ProcNode) -> Vec<HeavyRoot> {
-    if is_heavy_proc(node) {
+fn roots_below(providers: Registry, node: &ProcNode) -> Vec<HeavyRoot> {
+    if is_heavy_proc(providers, node) {
         let pids = subtree(node);
         return vec![HeavyRoot {
             pid: node.pid,
@@ -190,18 +170,26 @@ fn roots_below(node: &ProcNode) -> Vec<HeavyRoot> {
             pids,
         }];
     }
-    node.children.iter().flat_map(roots_below).collect()
+    node.children
+        .iter()
+        .flat_map(|child| roots_below(providers, child))
+        .collect()
 }
 
 /// The topmost heavy process of each tree in the group.
 #[must_use]
-pub fn heavy_roots(group: &usage::Group) -> Vec<HeavyRoot> {
-    group.roots.iter().flat_map(roots_below).collect()
+pub fn heavy_roots(providers: Registry, group: &usage::Group) -> Vec<HeavyRoot> {
+    group
+        .roots
+        .iter()
+        .flat_map(|root| roots_below(providers, root))
+        .collect()
 }
 
 /// Input to `plan`.
 #[derive(Debug, Clone, Copy)]
 pub struct Input<'a> {
+    pub providers: Registry,
     pub groups: &'a [usage::Group],
     pub machine: Machine,
     /// False when the sample had no earlier one to measure CPU against: only memory counts then.
@@ -261,13 +249,14 @@ const fn reason_of(streak: Streak, config: &Config) -> Option<Reason> {
 
 /// The workspace to act on, when its streak reached the limit and a heavy tree is running in it.
 fn hog_of(
+    providers: Registry,
     group: &usage::Group,
     streak: Streak,
     shares: (f64, f64),
     config: &Config,
 ) -> Option<Hog> {
     let reason = reason_of(streak, config)?;
-    let roots = heavy_roots(group);
+    let roots = heavy_roots(providers, group);
     (!roots.is_empty()).then(|| Hog {
         ws: group.name.clone(),
         reason,
@@ -310,7 +299,7 @@ pub fn plan(index: &Input<'_>) -> Plan {
         let shares = shares_of(group, index);
         let before = previous.get(&group.name).copied().unwrap_or_default();
         let streak = streak_after(before, shares.0, shares.1, index.config);
-        if let Some(hog) = hog_of(group, streak, shares, index.config) {
+        if let Some(hog) = hog_of(index.providers, group, streak, shares, index.config) {
             // the next pass starts counting again
             hogs.push(hog);
         } else if streak.cpu > 0 || streak.mem > 0 {

@@ -532,6 +532,7 @@ pub fn invoke(
         .collect();
     let own = own_command(site.var);
     let at = GitSite {
+        providers: site.providers,
         root: &root,
         ws,
         own: &own,

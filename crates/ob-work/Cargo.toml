@@ -13,6 +13,7 @@ publish.workspace = true
 name = "ob_work"
 
 [dependencies]
+ob-provider = { path = "../ob-provider" }
 ob-ids = { path = "../ob-ids" }
 ob-action = { path = "../ob-action" }
 ob-apps = { path = "../ob-apps" }
@@ -68,6 +69,8 @@ tokio.workspace = true
 url.workspace = true
 
 [dev-dependencies]
+ob-provider-git-hooks = { path = "../ob-provider-git-hooks" }
+ob-provider-typescript = { path = "../ob-provider-typescript" }
 serde_json.workspace = true
 pretty_assertions.workspace = true
 rstest.workspace = true

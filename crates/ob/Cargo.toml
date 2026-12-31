@@ -15,6 +15,10 @@ path = "src/main.rs"
 
 [dependencies]
 ob-provider = { path = "../ob-provider" }
+ob-provider-git-hooks = { path = "../ob-provider-git-hooks" }
+ob-provider-nx = { path = "../ob-provider-nx" }
+ob-provider-rust = { path = "../ob-provider-rust" }
+ob-provider-typescript = { path = "../ob-provider-typescript" }
 anyhow.workspace = true
 ob-armada = { path = "../ob-armada" }
 ob-automation = { path = "../ob-automation" }
