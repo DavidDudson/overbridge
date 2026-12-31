@@ -6,7 +6,9 @@ use ob_units::{Bytes, Count, Ratio};
 
 use crate::fan::fan_out;
 use crate::parse::{Parsed, parse};
-use crate::{Item, Kind, Language};
+use ob_syntax::Languages;
+
+use crate::{Item, Kind};
 
 /// Fewer tokens than this are too little to call two differently named items the same.
 const MIN_RENAME_TOKENS: usize = 8;
@@ -72,7 +74,11 @@ pub struct FileItems {
 /// `None` for a file of another language, or with a side over `limit` or not parsing cleanly.
 /// Each side is parsed once, on a few threads.
 #[must_use]
-pub fn changes(files: &[FileText<'_>], limit: Bytes) -> Vec<Option<FileItems>> {
+pub fn changes(
+    languages: Languages,
+    files: &[FileText<'_>],
+    limit: Bytes,
+) -> Vec<Option<FileItems>> {
     let sides: Vec<(&str, Option<&str>)> = files
         .iter()
         .flat_map(|text| [(text.old_path, text.old), (text.new_path, text.new)])
@@ -80,7 +86,7 @@ pub fn changes(files: &[FileText<'_>], limit: Bytes) -> Vec<Option<FileItems>> {
     let mut parsed = fan_out(sides.len(), |at| {
         sides
             .get(at)
-            .and_then(|(path, source)| side(path, *source, limit))
+            .and_then(|(path, source)| side(languages, path, *source, limit))
     })
     .into_iter();
     let mut old = Side::default();
@@ -117,11 +123,16 @@ fn items(parsed: &[Parsed]) -> Vec<Item> {
 }
 
 /// `Some` with no items for an absent side.
-fn side(path: &str, source: Option<&str>, limit: Bytes) -> Option<Vec<Parsed>> {
+fn side(
+    languages: Languages,
+    path: &str,
+    source: Option<&str>,
+    limit: Bytes,
+) -> Option<Vec<Parsed>> {
     let Some(source) = source else {
         return Some(Vec::new());
     };
-    parse(Language::for_path(path)?, source, limit)
+    parse(languages.for_path(path)?, source, limit)
 }
 
 struct Entry<'a> {
