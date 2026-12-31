@@ -112,7 +112,7 @@ Either side of the split can show **Tasks**, picked from its menu like the diff 
 
 ## Key changes
 
-Either side of the split can show **Key changes**, picked from its menu. It lists the most important changes first, each with its file, lines and why it matters. Click one to highlight those lines in the diff. The list holds the risk marks of your local review, or the key changes of a review held for you, which the Reviews screen also lists above the findings.
+Either side of the split can show **Key changes**, picked from its menu. It lists the most important changes first, each with its file, lines and why it matters. Click one to highlight those lines in the diff. The list holds the risk marks of your local review, or the key changes of a review held for you, which the Reviews screen also shows in the header over the diff.
 
 {{<demo name="gui-key-changes" />}}
 
@@ -185,6 +185,10 @@ Each held finding sits under its line as a card with its detail and **Keep** or 
 The bar under the diff shows what will be sent and the overall comment, with **Write it for me**. **Comment**, **Approve**, **Request changes** and **Dismiss** ask before they send.
 
 {{<demo name="gui-review-finish" />}}
+
+Progress, your questions, the agent's checks and the key changes are in a header over the diff. Click its first line to fold it.
+
+{{<demo name="gui-review-header" />}}
 
 ## Findings
 

@@ -108,7 +108,7 @@ pub use finished::{
     row_facts, step_state,
 };
 pub use graph_view::{GraphView, wheel_factor};
-pub use held::{Bar, HeldPane, Picked, Spot, Submission};
+pub use held::{Bar, Brief, HeldPane, Listed, Picked, Spot, Submission};
 pub use key::{PerfWindow, PrKind, ViewKey, plain};
 pub use level_fields::{LEVEL_FIELDS, LevelField, mapping_of};
 pub use lines::{Mark, Span, ViewLine};

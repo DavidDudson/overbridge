@@ -18,19 +18,19 @@ use crate::review_host::{self, ReviewHost};
 use crate::tabs::Tab;
 use gpui::{
     AnyElement, ClickEvent, ClipboardItem, Context, Div, IntoElement as _, ScrollHandle,
-    SharedString, Window, div, px, relative,
+    SharedString, Window, div, px,
 };
 use gpui::{
     InteractiveElement as _, ParentElement as _, StatefulInteractiveElement as _, Styled as _,
 };
 use ob_gui_api::control_ids::{
-    ControlId, PRS_AUTO, PRS_MERGE, PRS_NO_AUTO, PRS_READY, PRS_RERUN, PRS_UPDATE, PRS_WAKE,
-    PRS_WATCH, REVIEW_ASK, REVIEW_ASK_CANCEL, REVIEW_ASK_SAVE, REVIEW_CONFIRM_WRITE,
-    REVIEW_FULL_DIFF, REVIEW_SPAN,
+    ControlId, DIFF_CARD_COMMENT, DIFF_CARD_DISCARD, DIFF_CARD_EDIT, DIFF_CARD_TOGGLE, PRS_AUTO,
+    PRS_MERGE, PRS_NO_AUTO, PRS_READY, PRS_RERUN, PRS_UPDATE, PRS_WAKE, PRS_WATCH, REVIEW_ASK,
+    REVIEW_ASK_CANCEL, REVIEW_ASK_SAVE, REVIEW_CONFIRM_WRITE, REVIEW_FULL_DIFF, REVIEW_SPAN,
 };
 use ob_gui_api::metrics::{size, space, text};
 use ob_gui_api::{Key, KeyOutcome, Pane as _, Size, Token};
-use ob_gui_diff::{CardAct, CardId};
+use ob_gui_diff::{Card, CardAct, CardId};
 use ob_gui_diff_gpui::{OnPick, Pick};
 use ob_gui_views::{ActionCall, PrAction, PrKind, RowAct, ViewLine, refresh_outcome};
 use std::path::PathBuf;
@@ -38,9 +38,10 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use super::finish_bar::finish_bar;
+use super::review_brief::review_brief;
 use super::{
-    ASK_BENEATH, BENEATH, Overlay, REMOVAL_LIMIT, Shell, diff_header, header_host, header_row,
-    review_agent, review_sidebar,
+    ASK_BENEATH, Overlay, REMOVAL_LIMIT, Shell, diff_header, header_host, header_row, review_agent,
+    review_sidebar,
 };
 
 const REVIEW_HEADER: &str = "review";
@@ -51,7 +52,9 @@ const REFRESH_LIMIT: Duration = Duration::from_secs(60);
 pub(super) struct ReviewsHost {
     pub(super) pane: ReviewHost,
     pub(super) diff: ReviewDiff,
-    pub(super) held_scroll: ScrollHandle,
+    pub(super) brief_scroll: ScrollHandle,
+    held_scroll: ScrollHandle,
+    pub(super) brief_folded: bool,
     pub(super) bar_scroll: ScrollHandle,
     pub(super) agent: review_agent::ReviewAgent,
 }
@@ -67,7 +70,9 @@ impl ReviewsHost {
         Self {
             pane,
             diff,
+            brief_scroll: ScrollHandle::new(),
             held_scroll: ScrollHandle::new(),
+            brief_folded: false,
             bar_scroll: ScrollHandle::new(),
             agent: review_agent::ReviewAgent::default(),
         }
@@ -185,8 +190,21 @@ pub(super) fn review_chunk_area(
 }
 
 pub(super) fn reveal_review(this: &mut Shell) {
-    let held = this.tabs.held().view();
-    if let Some(at) = held.iter().position(|row| row.selected) {
+    if let Some(brief) = this.tabs.held().brief()
+        && let Some(at) = brief.changes.iter().position(|row| row.selected)
+    {
+        this.reviews.brief_folded = false;
+        // past the head, the lines and the key changes' title
+        let above = brief.lines.len().saturating_add(2);
+        this.reviews
+            .brief_scroll
+            .scroll_to_item(above.saturating_add(at));
+    }
+    let listed = this.tabs.held().listed();
+    if let Some(at) = listed
+        .iter()
+        .position(|item| item.lines.iter().any(|line| line.selected))
+    {
         this.reviews.held_scroll.scroll_to_item(at);
     }
     review_sidebar::reveal(this);
@@ -200,7 +218,7 @@ pub(super) fn review_diff_key(this: &mut Shell, key: &Key, cx: &Context<'_, Shel
     if let Some((from, call)) = this.tabs.take_call() {
         this.post_tab_call(from, call, cx);
     }
-    if used && this.reviews.diff.beneath(this.tabs.held()) {
+    if used {
         reveal_review(this);
     }
     used
@@ -254,28 +272,19 @@ fn review_column(this: &mut Shell, window: &Window, cx: &Context<'_, Shell>) -> 
         return empty_state::no_reviews(&this.theme).into_any_element();
     }
     let ask = ask_box(this, cx);
-    let held = this.tabs.held().view();
-    let findings = (!held.is_empty()).then(|| {
-        lines_view::listed_wrapping(&held, &this.theme)
-            .id("review-held")
-            .max_h(relative(BENEATH))
-            .overflow_y_scroll()
-            .track_scroll(&this.reviews.held_scroll)
-    });
+    // the answer lands under the header's fold
+    if this.tabs.asking() {
+        this.reviews.brief_folded = false;
+    }
     if full {
-        let beneath = this.reviews.diff.beneath(this.tabs.held());
         let asking = this.tabs.asking();
         return div()
             .size_full()
             .flex()
             .flex_col()
+            .children(review_brief(this, cx))
             .child(review_diff_area(this, window, "Close", cx))
             .children(finish_bar(this, cx))
-            .children(
-                findings
-                    .filter(|_| beneath)
-                    .map(|findings| findings.min_h(relative(BENEATH))),
-            )
             .children(ask.filter(|_| asking).map(|ask| {
                 // the height the diff is sized around; a longer draft keeps its end in view
                 div()
@@ -289,13 +298,17 @@ fn review_column(this: &mut Shell, window: &Window, cx: &Context<'_, Shell>) -> 
             }))
             .into_any_element();
     }
-    let diff = diff_shown.then(|| review_diff_area(this, window, "Full diff", cx));
+    let diff = if diff_shown {
+        review_diff_area(this, window, "Full diff", cx)
+    } else {
+        held_list(this, cx)
+    };
     div()
         .size_full()
         .flex()
         .flex_col()
-        .children(findings)
-        .child(div().flex_1().min_h_0().flex().flex_col().children(diff))
+        .children(review_brief(this, cx))
+        .child(div().flex_1().min_h_0().flex().flex_col().child(diff))
         .children(finish_bar(this, cx))
         .children(ask)
         .into_any_element()
@@ -431,6 +444,59 @@ fn post_tab_calls(this: &mut Shell, cx: &Context<'_, Shell>) {
     }
 }
 
+/// Holds the findings and comments while no diff pane draws their cards.
+fn held_list(this: &mut Shell, cx: &Context<'_, Shell>) -> AnyElement {
+    let listed = this.tabs.held().listed();
+    let items = listed.into_iter().enumerate().map(|(at, item)| {
+        let id = if item.draft {
+            CardId::Draft(item.id)
+        } else {
+            CardId::Finding(item.id)
+        };
+        let card = Card {
+            id,
+            send: item.send,
+            detail: Vec::new(),
+            selected: false,
+        };
+        let buttons = card.actions().map(|(act, label)| {
+            let control = match act {
+                CardAct::Toggle => DIFF_CARD_TOGGLE,
+                CardAct::Comment => DIFF_CARD_COMMENT,
+                CardAct::Edit => DIFF_CARD_EDIT,
+                CardAct::Discard => DIFF_CARD_DISCARD,
+            };
+            Button::new((control.as_str(), at), label, &this.theme)
+                .in_bar()
+                .variant(Variant::Ghost)
+                .on_press(
+                    control,
+                    cx.listener(move |shell, _: &ClickEvent, _, cx| {
+                        press_card(shell, id, act, cx);
+                        cx.notify();
+                    }),
+                )
+        });
+        div()
+            .flex_none()
+            .flex()
+            .flex_col()
+            .child(lines_view::listed_wrapping(&item.lines, &this.theme))
+            .child(div().flex().flex_row().children(buttons))
+    });
+
+    div()
+        .id("review-held-list")
+        .flex_1()
+        .min_h_0()
+        .flex()
+        .flex_col()
+        .overflow_y_scroll()
+        .track_scroll(&this.reviews.held_scroll)
+        .children(items)
+        .into_any_element()
+}
+
 fn review_diff_area(
     this: &mut Shell,
     window: &Window,
@@ -456,27 +522,32 @@ fn review_diff_area(
     let status = this.reviews.diff.status();
     let scope = this.reviews.diff.scope();
     let beside = !this.reviews.diff.full();
-    let beneath = this.reviews.diff.beneath(this.tabs.held());
     let asking = this.tabs.asking();
     let viewport = window.viewport_size();
     let width = f32::from(viewport.width) - this.reviews.agent.width;
     let chosen = this.picked_layout();
-    let above = if beside && !beneath {
-        held_above(this)
+    // as last drawn: rows sized without them run below the window, and so does a line scrolled to
+    let brief = if this.tabs.held().brief().is_some() {
+        u32::from(this.reviews.brief_scroll.bounds().size.height)
     } else {
         0
     };
-    // as last drawn, like the findings above
     let bar = if this.tabs.held().bar().is_some() {
         u32::from(this.reviews.bar_scroll.bounds().size.height)
     } else {
         0
     };
-    let Some(pane) = this.reviews.diff.pane() else {
+    if this.reviews.diff.pane().is_none() {
         return div()
-            .p(px(f32::from(space::S8)))
-            .child(status)
+            .size_full()
+            .flex()
+            .flex_col()
+            .child(div().p(px(f32::from(space::S8))).child(status))
+            .child(held_list(this, cx))
             .into_any_element();
+    }
+    let Some(pane) = this.reviews.diff.pane() else {
+        return div().into_any_element();
     };
     let height = u32::from(viewport.height)
         .saturating_sub(u32::from(size::TITLE_BAR))
@@ -486,14 +557,9 @@ fn review_diff_area(
     } else {
         0
     };
-    let under = if beneath {
-        u32::from(viewport.height).saturating_mul(2) / 5
-    } else {
-        above
-    };
     pane.resized(Size {
         width: u32::from(viewport.width).saturating_sub(u32::from(px(this.reviews.agent.width))),
-        height: height.saturating_sub(under.saturating_add(ask).saturating_add(bar)),
+        height: height.saturating_sub(brief.saturating_add(ask).saturating_add(bar)),
     });
     pane.fit_mode(beside, chosen);
     let count = read_label(
@@ -527,15 +593,6 @@ fn review_diff_area(
         },
         body,
     )
-}
-
-/// What the held findings take over the diff in its column, as last drawn: rows sized without it run
-/// below the window, and so does a line scrolled to.
-fn held_above(this: &mut Shell) -> u32 {
-    if this.tabs.held().view().is_empty() {
-        return 0;
-    }
-    u32::from(this.reviews.held_scroll.bounds().size.height)
 }
 
 /// The review diff's header: its pane is read only, and its scope button switches the review span.

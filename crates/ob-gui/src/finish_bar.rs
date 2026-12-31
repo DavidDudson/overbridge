@@ -55,11 +55,16 @@ fn send(shell: &mut Shell, cx: &mut Context<'_, Shell>) {
     cx.notify();
 }
 
-fn finish_button(this: &Shell, verdict: FinishAs, open: bool, cx: &Context<'_, Shell>) -> Button {
-    let variant = if verdict == FinishAs::Dismiss {
-        Variant::Ghost
-    } else {
-        Variant::Secondary
+fn finish_button(
+    this: &Shell,
+    (verdict, open, picked): (FinishAs, bool, bool),
+    cx: &Context<'_, Shell>,
+) -> Button {
+    // the one picked by key is what Enter performs
+    let variant = match (picked, verdict) {
+        (true, _) => Variant::Primary,
+        (false, FinishAs::Dismiss) => Variant::Ghost,
+        (false, _) => Variant::Secondary,
     };
     Button::new(control(verdict).as_str(), verdict.label(), &this.theme)
         .in_bar()
@@ -109,9 +114,9 @@ pub(super) fn finish_bar(this: &mut Shell, cx: &Context<'_, Shell>) -> Option<An
         };
         button(this, label, REVIEW_SEND_ANYWAY, HeldPane::toggle_force, cx)
     });
-    let verdicts = bar
-        .choices
-        .map(|(verdict, open)| finish_button(this, verdict, open, cx));
+    let verdicts = bar.choices.map(|(verdict, open)| {
+        finish_button(this, (verdict, open, bar.chosen == Some(verdict)), cx)
+    });
 
     Some(
         div()

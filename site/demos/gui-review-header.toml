@@ -1,0 +1,7 @@
+description = "The overbridge window on sample data: a header over the review diff holds the questions, checks and summary, and folds away."
+width = 1280
+height = 720
+video = "gui-review-header-491d3a67.mp4"
+video_sha256 = "491d3a67837f449d1d918d9a4521323b7c1e499f3bef492e160246442c8dc259"
+poster = "gui-review-header-8fcaaa19.png"
+poster_sha256 = "8fcaaa1992d69121d30c1f86df48523f7602cd486254e6012e1471a7a8852a8b"

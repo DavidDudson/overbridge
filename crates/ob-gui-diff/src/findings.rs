@@ -23,6 +23,8 @@ pub struct Card {
     /// Whether the finding is kept, which a comment written in its place does not change.
     pub send: bool,
     pub detail: Vec<String>,
+    /// The host's cursor is on this card.
+    pub selected: bool,
 }
 
 impl Card {
@@ -252,6 +254,7 @@ mod tests {
             id: CardId::Finding(id),
             send: true,
             detail: vec!["one\n\ntwo\u{1b}".to_owned()],
+            selected: false,
         };
         let found = Findings::with_cards(vec![
             (mark("a.rs", 4, FindingSeverity::Nit, true, "here"), card(1)),

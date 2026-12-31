@@ -121,9 +121,6 @@ enum Shown {
     #[default]
     Beside,
     Full,
-    /// Full, with the held pane under it once a key reached it, so that what it says about that
-    /// key is read.
-    OverHeld,
 }
 
 #[derive(Default)]
@@ -167,7 +164,12 @@ fn shares_pr(left: &[ReviewTarget], right: &[ReviewTarget]) -> bool {
     })
 }
 
-fn findings_of(review: Option<&HeldReview>, sections: &[(String, u64, usize)]) -> Findings {
+/// The findings and comments as cards, with the one `marked` names (a finding, a comment) picked out.
+fn findings_of(
+    review: Option<&HeldReview>,
+    sections: &[(String, u64, usize)],
+    marked: (Option<u64>, Option<u64>),
+) -> Findings {
     let Some(review) = review else {
         return Findings::default();
     };
@@ -190,6 +192,7 @@ fn findings_of(review: Option<&HeldReview>, sections: &[(String, u64, usize)]) -
                 id: CardId::Finding(found.id),
                 send: found.send,
                 detail: vec![found.detail.clone(), found.suggestion.clone()],
+                selected: marked.0 == Some(found.id),
             };
             (mark, card)
         });
@@ -208,6 +211,7 @@ fn findings_of(review: Option<&HeldReview>, sections: &[(String, u64, usize)]) -
             id: CardId::Draft(draft.id),
             send: true,
             detail: Vec::new(),
+            selected: marked.1 == Some(draft.id),
         };
         (mark, card)
     });
@@ -280,7 +284,7 @@ impl ReviewDiff {
 
     /// Draws the held findings and moves to the row picked in their list.
     pub(crate) fn sync(&mut self, held: &HeldPane) {
-        self.mark(held.model());
+        self.mark(held.model(), held.marked());
         self.follow(held.picked());
     }
 
@@ -499,8 +503,8 @@ impl ReviewDiff {
         held
     }
 
-    pub(crate) fn mark(&mut self, review: Option<&HeldReview>) {
-        let findings = findings_of(review, &self.sections);
+    pub(crate) fn mark(&mut self, review: Option<&HeldReview>, marked: (Option<u64>, Option<u64>)) {
+        let findings = findings_of(review, &self.sections, marked);
         if let Some(pane) = &mut self.pane {
             pane.set_findings(findings);
         }
@@ -649,40 +653,22 @@ impl ReviewDiff {
         (used, copied)
     }
 
-    /// A key for the diff, or for the held pane the full diff covers. The keys the diff leaves
+    /// A key for the diff, or for the held pane behind the full diff. The keys the diff leaves
     /// unused never reach the review list behind it.
     pub(crate) fn route(&mut self, key: &Key, held: &mut HeldPane) -> (bool, Option<String>) {
         let chord =
             key.modifiers.contains(Modifiers::CTRL) || key.modifiers.contains(Modifiers::ALT);
         let covering = self.full() && !self.writing() && !chord;
         let listing = self.pane.as_ref().and_then(DiffPane::listing).is_some();
-        let escape = key.modifiers == Modifiers::NONE && key.name == "escape";
         if covering && !listing && held.holds_keys() && held.key(key) == KeyOutcome::Consumed {
-            self.shown = if escape && !held.holds_keys() {
-                Shown::Full
-            } else {
-                Shown::OverHeld
-            };
-            return (true, None);
-        }
-        if covering && !listing && escape && self.beneath(held) {
-            self.shown = Shown::Full;
             return (true, None);
         }
         let (used, copied) = self.key(key);
         if used || !covering {
             return (used, copied);
         }
-        if held.key(key) == KeyOutcome::Consumed {
-            self.shown = Shown::OverHeld;
-        }
+        held.key(key);
         (true, None)
-    }
-
-    /// Whether the held pane is drawn under the full diff. One that has the keys always is, so
-    /// that no key confirms a choice out of sight.
-    pub(crate) fn beneath(&self, held: &HeldPane) -> bool {
-        self.shown == Shown::OverHeld || self.full() && (held.holds_keys() || held.refused())
     }
 
     pub(crate) fn writing(&self) -> bool {
@@ -978,7 +964,7 @@ mod tests {
         ))
         .expect("fixture");
         let marked = |review: &HeldReview| {
-            let findings = findings_of(Some(review), &sections);
+            let findings = findings_of(Some(review), &sections, (None, None));
             [0, 1, 2].map(|file| findings.on_line(file, path, 3).is_some())
         };
 
@@ -997,7 +983,7 @@ mod tests {
             "../../../proto/fixtures/gui/gui-held.full.json"
         ))
         .expect("fixture");
-        let findings = findings_of(Some(&review), &[]);
+        let findings = findings_of(Some(&review), &[], (None, None));
         let cards: Vec<_> = (0..4)
             .filter_map(|at| findings.card(at))
             .map(|card| (card.id, card.send))
@@ -1341,39 +1327,6 @@ mod tests {
         diff.route(&bare("escape"), &mut held);
 
         assert_eq!((first, diff.full()), ((false, true), false));
-    }
-
-    #[test]
-    fn the_held_pane_stays_under_the_full_diff_until_escape() {
-        let mut diff = ReviewDiff::default();
-        let mut held = held_review();
-        shown(&mut diff, vec![target("acme/api", 1, 1)]);
-        diff.key(&shifted("d"));
-
-        diff.route(&bare("/"), &mut held);
-        held.write("escape", None);
-        let asked = diff.beneath(&held);
-        diff.route(&bare("escape"), &mut held);
-
-        assert_eq!(
-            (asked, diff.beneath(&held), diff.full()),
-            (true, false, true)
-        );
-    }
-
-    #[test]
-    fn a_held_choice_is_never_out_of_sight_in_the_full_diff() {
-        let mut diff = ReviewDiff::default();
-        let mut held = held_review();
-        shown(&mut diff, vec![target("acme/api", 1, 1)]);
-        held.key(&shifted("f"));
-
-        diff.route(&shifted("d"), &mut held);
-
-        assert_eq!(
-            (held.holds_keys(), diff.full(), diff.beneath(&held)),
-            (true, true, true)
-        );
     }
 
     #[test]

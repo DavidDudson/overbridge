@@ -1,8 +1,8 @@
 use ob_gui_api::Token;
-use ob_proto::gui::{EnvStatus, HeldFindings, HeldReview};
+use ob_proto::gui::{EnvStatus, HeldReview};
 
 use crate::call::{ActionCall, review_dismiss_call, review_send_call};
-use crate::held::{clean, draft_line, finding_line};
+use crate::held::clean;
 use crate::lines::ViewLine;
 
 /// How a review is finished.
@@ -77,7 +77,6 @@ pub(crate) struct Finish {
     sending: Option<Sending>,
     spent: bool,
     refused_without_force: bool,
-    scroll: Option<usize>,
     outcome: Option<Result<String, String>>,
 }
 
@@ -109,12 +108,33 @@ impl Finish {
             sending: Some(sending),
             spent: false,
             refused_without_force: false,
-            scroll: None,
             outcome: None,
         }
     }
 
-    fn current(&self, review: &HeldReview) -> Option<FinishAs> {
+    /// What Enter would do with the way picked.
+    pub(crate) fn hint(&self, review: &HeldReview) -> Option<ViewLine> {
+        let Some(chosen) = self.current(review) else {
+            let idle = self.sending.is_none() && self.outcome.is_none();
+            return idle.then(|| {
+                ViewLine::plain(
+                    "Finishing the review: no verdict picked yet",
+                    Token::InkBright,
+                )
+            });
+        };
+        let out = match chosen {
+            FinishAs::Approve => ", leaving the findings out",
+            FinishAs::Comment | FinishAs::RequestChanges | FinishAs::Dismiss => "",
+        };
+
+        Some(ViewLine::plain(
+            format!("{}: {}{out}", chosen.label(), chosen.effect()),
+            Token::InkBright,
+        ))
+    }
+
+    pub(crate) fn current(&self, review: &HeldReview) -> Option<FinishAs> {
         self.chosen
             .as_ref()
             .filter(|(choice, at)| *choice == FinishAs::Dismiss || *at == held_at(review))
@@ -132,11 +152,6 @@ impl Finish {
         }
         match name {
             "escape" => return false,
-            "j" | "down" => {
-                let end = self.body(review).len();
-                self.scroll = Some(self.scroll.map_or(1, |at| at.saturating_add(1)).min(end));
-            }
-            "k" | "up" => self.scroll = self.scroll.map(|at| at.saturating_sub(1)),
             "f" if self.needs_force(review) => self.toggle_force(review),
             "enter" => *call = self.confirm(review),
             _ => {
@@ -238,73 +253,6 @@ impl Finish {
         }
     }
 
-    pub(crate) fn lines(&self, review: &HeldReview, pending: usize) -> Vec<ViewLine> {
-        let chosen = self.current(review);
-        let mut lines = vec![ViewLine::plain(
-            format!("Finish {}#{}", clean(&review.slug), review.pr),
-            Token::InkBright,
-        )];
-        for (_key, choice, label) in CHOICES {
-            let mark = if chosen == Some(choice) { "x" } else { " " };
-            lines.push(ViewLine::plain(format!("[{mark}] {label}"), Token::Ink));
-        }
-        self.status_lines(review, chosen, &mut lines);
-        if pending > 0 && review.held.is_some() && chosen != Some(FinishAs::Dismiss) {
-            let plural = if pending == 1 { "" } else { "s" };
-            lines.push(ViewLine::plain(
-                format!("{pending} pending comment{plural} will be submitted with this review"),
-                Token::InkBright,
-            ));
-        }
-        let mut body = self.body(review);
-        let selected = match self.scroll {
-            Some(0) => lines.first_mut(),
-            Some(at) => {
-                let last = body.len().saturating_sub(1);
-                body.get_mut(at.saturating_sub(1).min(last))
-            }
-            None => None,
-        };
-        if let Some(line) = selected {
-            line.selected = true;
-        }
-        lines.append(&mut body);
-
-        lines
-    }
-
-    fn body(&self, review: &HeldReview) -> Vec<ViewLine> {
-        let chosen = self.current(review);
-        let mut body = Vec::new();
-        if let Some(held) = &review.held
-            && chosen != Some(FinishAs::Dismiss)
-        {
-            sent_lines(review, held, chosen, &mut body);
-        }
-
-        body
-    }
-
-    fn status_lines(
-        &self,
-        review: &HeldReview,
-        chosen: Option<FinishAs>,
-        lines: &mut Vec<ViewLine>,
-    ) {
-        warnings(review, lines);
-        if let Some(forced) = self.force(review) {
-            let mark = if forced { "x" } else { " " };
-            lines.push(ViewLine::plain(
-                format!("[{mark}] Send anyway"),
-                Token::StatusAttention,
-            ));
-        }
-        self.outcome_lines(lines);
-        if self.sending.is_none() && !self.spent {
-            lines.extend(chosen.map(|choice| ViewLine::plain(choice.effect(), Token::InkMuted)));
-        }
-    }
-
     /// Why the review may not be sent as it is, and what the last send said.
     pub(crate) fn status(&self, review: &HeldReview) -> Vec<ViewLine> {
         let mut lines = Vec::new();
@@ -347,42 +295,6 @@ fn warnings(review: &HeldReview, lines: &mut Vec<ViewLine>) {
             Token::StatusAttention,
         ));
     }
-}
-
-fn sent_lines(
-    review: &HeldReview,
-    held: &HeldFindings,
-    chosen: Option<FinishAs>,
-    lines: &mut Vec<ViewLine>,
-) {
-    let summary = review.summary.as_ref().unwrap_or(&held.summary);
-    lines.push(ViewLine::plain(clean(summary), Token::Ink));
-    if !review.drafts.is_empty() {
-        lines.push(ViewLine::plain(
-            format!("{} of your comments will be sent", review.drafts.len()),
-            Token::InkBright,
-        ));
-        lines.extend(review.drafts.iter().map(|draft| draft_line(draft, false)));
-    }
-    if chosen == Some(FinishAs::Approve) {
-        lines.push(ViewLine::plain(
-            "Approve leaves the findings out",
-            Token::InkBright,
-        ));
-        return;
-    }
-    let sent = held.findings.iter().filter(|found| {
-        found.send
-            && !review
-                .drafts
-                .iter()
-                .any(|draft| draft.finding == Some(found.id))
-    });
-    lines.push(ViewLine::plain(
-        format!("{} findings will be sent", sent.clone().count()),
-        Token::InkBright,
-    ));
-    lines.extend(sent.map(|found| finding_line(found, false)));
 }
 
 #[cfg(test)]
@@ -481,7 +393,7 @@ mod tests {
 
         assert!(
             finish
-                .lines(&review, 0)
+                .status(&review)
                 .iter()
                 .any(|line| line.text() == "! app-review-7 has unsaved work")
         );
@@ -489,55 +401,5 @@ mod tests {
             press(&mut finish, &review, &["d", "enter"]),
             Some(review_dismiss_call(WS))
         );
-    }
-
-    #[test]
-    fn scrolling_back_reaches_the_title() {
-        let review = review("ready", false);
-        let mut finish = Finish::default();
-        press(&mut finish, &review, &["j", "j", "j", "j", "j", "j"]);
-        for _ in 0..6 {
-            press(&mut finish, &review, &["k"]);
-        }
-
-        assert!(
-            finish
-                .lines(&review, 0)
-                .first()
-                .is_some_and(|line| line.selected)
-        );
-    }
-
-    #[test]
-    fn a_finding_with_no_comment_of_its_own_is_sent() {
-        let mut review = review("ready", false);
-        review.drafts.clear();
-        let mut finish = Finish::default();
-        press(&mut finish, &review, &["c"]);
-
-        assert!(
-            finish
-                .lines(&review, 0)
-                .iter()
-                .any(|line| line.text() == "1 findings will be sent")
-        );
-    }
-
-    #[rstest]
-    #[case::replaced_finding("c", "0 findings will be sent")]
-    #[case::own_comments("c", "2 of your comments will be sent")]
-    #[case::overall("c", "Fix the loop before merging.")]
-    #[case::approve("a", "Approve leaves the findings out")]
-    fn the_panel_says_what_goes(#[case] key: &str, #[case] want: &str) {
-        let review = review("ready", false);
-        let mut finish = Finish::default();
-        press(&mut finish, &review, &[key]);
-        let lines: Vec<String> = finish
-            .lines(&review, 0)
-            .iter()
-            .map(ViewLine::text)
-            .collect();
-
-        assert!(lines.iter().any(|line| line == want), "{lines:?}");
     }
 }

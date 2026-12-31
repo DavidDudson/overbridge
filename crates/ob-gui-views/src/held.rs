@@ -2,8 +2,7 @@ use std::collections::BTreeMap;
 
 use ob_gui_api::{Key, KeyOutcome, Modifiers, Token, key_name};
 use ob_proto::gui::{
-    EnvStatus, FindingSeverity, HeldChange, HeldCheck, HeldFinding, HeldFindings, HeldReview,
-    ReviewAsk, ReviewDraft,
+    EnvStatus, HeldChange, HeldCheck, HeldFinding, HeldFindings, HeldReview, ReviewAsk, ReviewDraft,
 };
 use serde_json::Value;
 
@@ -56,6 +55,8 @@ pub struct Bar {
     pub status: Vec<ViewLine>,
     /// Whether "Send anyway" is ticked, where a send needs it.
     pub force: Option<bool>,
+    /// The way picked by key, which Enter then submits.
+    pub chosen: Option<FinishAs>,
     /// Each way to finish and whether it can be submitted now.
     pub choices: [(FinishAs, bool); 4],
 }
@@ -195,7 +196,7 @@ impl HeldPane {
     /// The finish bar under the diff; none until the review is read.
     #[must_use]
     pub fn bar(&self) -> Option<Bar> {
-        let review = self.review.model().filter(|_| !self.finishing)?;
+        let review = self.review.model()?;
         let held = review.held.as_ref();
         let replaced = |id| review.drafts.iter().any(|draft| draft.finding == Some(id));
         let sent = held.map(|held| {
@@ -219,6 +220,7 @@ impl HeldPane {
             .finish
             .status(review)
             .into_iter()
+            .chain(self.finishing.then(|| self.finish.hint(review)).flatten())
             .chain(review.summary_asked.then(|| {
                 ViewLine::plain(
                     "The agent is writing the overall comment\u{2026}",
@@ -237,6 +239,10 @@ impl HeldPane {
             overall,
             status,
             force: self.finish.force(review),
+            chosen: self
+                .finishing
+                .then(|| self.finish.current(review))
+                .flatten(),
             choices: FinishAs::ALL.map(|verdict| {
                 let idle = self.sent == Sent::Nothing;
                 (verdict, idle && self.finish.takes(verdict, review))
@@ -563,7 +569,7 @@ impl HeldPane {
         self.send(call, Sent::Other);
     }
 
-    /// The code of the key change or finding the list's cursor is on, while the list has the keys.
+    /// The code of the row the cursor is on, while the findings have the keys.
     #[must_use]
     pub fn picked(&self) -> Option<Picked<'_>> {
         let review = self.review.model()?;
@@ -580,6 +586,14 @@ impl HeldPane {
                     review,
                     file: &found.file,
                     lines: (found.line > 0).then_some((found.line, found.line)),
+                })
+            })
+            .or_else(|| {
+                self.picked_draft().map(|draft| Picked {
+                    review,
+                    file: &draft.file,
+                    // a removed line has no number on the side the diff selects
+                    lines: (!draft.left && !draft.stale).then_some((draft.line, draft.line)),
                 })
             })
     }
@@ -602,12 +616,6 @@ impl HeldPane {
     #[must_use]
     pub const fn holds_keys(&self) -> bool {
         self.finishing || self.focused
-    }
-
-    /// Whether the last thing sent was turned down.
-    #[must_use]
-    pub const fn refused(&self) -> bool {
-        self.refused.is_some()
     }
 
     /// Whether the box has the keyboard.
@@ -781,150 +789,176 @@ impl HeldPane {
         KeyOutcome::Consumed
     }
 
+    /// What stands over the diff; none with no review selected.
     #[must_use]
-    pub fn view(&self) -> Vec<ViewLine> {
-        if self.ws.is_none() {
-            return Vec::new();
-        }
-        let mut lines = Vec::new();
-        if let (true, Some(review)) = (self.finishing, self.review.model()) {
-            return self.finish.lines(review, self.pending);
-        }
-        if let Some(review) = self.review.model() {
-            self.review_lines(review, &mut lines);
-        } else if self.review.error().is_none() {
-            lines.push(ViewLine::plain(
-                "Reading the review\u{2026}",
-                Token::InkMuted,
-            ));
-        }
-        for failure in self
-            .review
-            .error()
-            .into_iter()
-            .chain(self.refused.as_deref())
-        {
-            lines.push(ViewLine::fault(failure));
-        }
+    pub fn brief(&self) -> Option<Brief> {
+        self.ws.as_ref()?;
+        let faults = self.review.error().map(ViewLine::fault);
+        let Some(review) = self.review.model() else {
+            let status = if faults.is_none() {
+                "Reading the review\u{2026}"
+            } else {
+                "Review"
+            };
 
-        lines
-    }
-
-    fn review_lines(&self, review: &HeldReview, lines: &mut Vec<ViewLine>) {
+            return Some(Brief {
+                status: status.to_owned(),
+                lines: faults.into_iter().collect(),
+                changes: Vec::new(),
+            });
+        };
         let reading = matches!(review.status, EnvStatus::Queued | EnvStatus::Preparing)
             || (review.status == EnvStatus::Ready && review.held.is_none());
-        if let Some(progress) = review.progress {
-            lines.push(ViewLine::plain(
-                format!(
-                    "The agent is still reading this PR: {} of {} reviewers done",
-                    progress.done, progress.total
-                ),
-                Token::InkBright,
-            ));
-        } else if reading {
-            lines.push(ViewLine::plain(
-                "The agent is still reading this PR",
-                Token::InkBright,
-            ));
-        }
-        ask_lines(&review.asks, lines);
-        match &review.held {
-            Some(held) => self.held_lines(review, held, lines),
-            None if !reading => {
-                lines.push(ViewLine::plain("Nothing is held yet", Token::InkMuted));
-            }
-            None => {}
-        }
-        self.draft_lines(review, lines);
-    }
-
-    fn draft_lines(&self, review: &HeldReview, lines: &mut Vec<ViewLine>) {
-        if review.summary_asked {
-            lines.push(ViewLine::plain(
-                "The agent is writing the overall comment\u{2026}",
-                Token::InkMuted,
-            ));
-        }
-        if let Some(summary) = &review.summary {
-            lines.push(ViewLine::plain("Your overall comment", Token::InkBright));
-            lines.push(ViewLine::plain(clean(summary), Token::Ink));
-        }
-        if review.drafts.is_empty() {
-            return;
-        }
-        lines.push(ViewLine::plain("Your comments", Token::InkBright));
-        let first = self.changes().len().saturating_add(self.findings().len());
-        lines.extend(review.drafts.iter().enumerate().map(|(at, draft)| {
-            let current = self.focused && first.saturating_add(at) == self.cursor;
-
-            draft_line(draft, current)
-        }));
-    }
-
-    fn held_lines(&self, review: &HeldReview, held: &HeldFindings, lines: &mut Vec<ViewLine>) {
+        let status = match (review.progress, &review.held) {
+            (Some(progress), _) => format!(
+                "The agent is still reading this PR: {} of {} reviewers done",
+                progress.done, progress.total
+            ),
+            (None, _) if reading => "The agent is still reading this PR".to_owned(),
+            (None, None) => "Nothing is held yet".to_owned(),
+            (None, Some(held)) if held.findings.is_empty() => "Nothing found".to_owned(),
+            (None, Some(held)) => format!(
+                "{} of {} findings will be sent",
+                held.findings.iter().filter(|found| found.send).count(),
+                held.findings.len()
+            ),
+        };
+        let mut lines = Vec::new();
         if review.new_commits == Some(true) {
             lines.push(ViewLine::plain(
                 "New commits since the agent read it",
                 Token::StatusAttention,
             ));
         }
-        if let Some(when) = read_at(&held.at) {
-            lines.push(ViewLine::plain(format!("Read {when}"), Token::InkMuted));
+        ask_lines(&review.asks, &mut lines);
+        if let Some(held) = &review.held {
+            held_lines(held, &mut lines);
         }
-        if !held.does.is_empty() {
-            lines.push(ViewLine::plain("Change", Token::InkBright));
-            lines.push(ViewLine::plain(clean(&held.does), Token::Ink));
-        }
-        self.change_lines(&held.changes, lines);
-        if !held.summary.is_empty() {
-            lines.push(ViewLine::plain("Panel summary", Token::InkBright));
-            lines.push(ViewLine::plain(clean(&held.summary), Token::Ink));
-        }
-        if !held.checked.is_empty() {
-            lines.push(ViewLine::plain("Agent checks", Token::InkBright));
-            lines.extend(held.checked.iter().map(check_line));
-        }
-        if !held.skim.is_empty() {
-            lines.push(ViewLine::plain("Safe to skim", Token::InkBright));
-            lines.push(ViewLine::plain(clean(&held.skim), Token::InkMuted));
-        }
-        if held.findings.is_empty() {
-            lines.push(ViewLine::plain("Nothing found", Token::InkMuted));
-        } else {
-            self.finding_lines(&held.findings, lines);
+        lines.extend(faults);
+
+        Some(Brief {
+            status,
+            lines,
+            changes: self.change_lines(),
+        })
+    }
+
+    fn change_lines(&self) -> Vec<ViewLine> {
+        self.changes()
+            .iter()
+            .enumerate()
+            .map(|(at, change)| change_line(change, self.focused && at == self.cursor))
+            .collect()
+    }
+
+    /// A press on key change `at`: the cursor goes there, and the diff follows it.
+    pub fn pick_change(&mut self, at: usize) {
+        if !self.finishing && at < self.changes().len() {
+            self.cursor = at;
+            self.focused = true;
         }
     }
 
-    fn change_lines(&self, changes: &[HeldChange], lines: &mut Vec<ViewLine>) {
-        if changes.is_empty() {
-            return;
-        }
-        lines.push(ViewLine::plain("Key changes", Token::InkBright));
-        for (at, change) in changes.iter().enumerate() {
-            let current = self.focused && at == self.cursor;
-            lines.push(change_line(change, current));
-            if current {
-                lines.push(ViewLine::plain(
-                    format!("    {}", clean(&change.why)),
-                    Token::Ink,
-                ));
+    /// The findings and comments as text, for when no diff is there to hold their cards.
+    #[must_use]
+    pub fn listed(&self) -> Vec<Listed> {
+        let (finding, draft) = self.marked();
+        let findings = self.findings().iter().map(|found| {
+            let head = format!("{}:{} {}", found.file, found.line, found.summary);
+            let mut head = ViewLine::plain(clean(&head), Token::Ink);
+            head.selected = finding == Some(found.id);
+            let detail = [&found.detail, &found.suggestion]
+                .into_iter()
+                .filter(|text| !text.is_empty())
+                .map(|text| ViewLine::plain(format!("    {}", clean(text)), Token::InkMuted));
+            Listed {
+                id: found.id,
+                draft: false,
+                send: found.send,
+                lines: std::iter::once(head).chain(detail).collect(),
             }
-        }
+        });
+        let drafts = self.drafts().iter().map(|own| {
+            let text = format!("{}:{} Your comment: {}", own.file, own.line, own.body);
+            let mut line = ViewLine::plain(clean(&text), Token::InkBright);
+            line.selected = draft == Some(own.id);
+            Listed {
+                id: own.id,
+                draft: true,
+                send: true,
+                lines: vec![line],
+            }
+        });
+
+        findings.chain(drafts).collect()
     }
 
-    fn finding_lines(&self, findings: &[HeldFinding], lines: &mut Vec<ViewLine>) {
-        let sent = findings.iter().filter(|found| found.send).count();
-        lines.push(ViewLine::plain(
-            format!("{sent} of {} findings will be sent", findings.len()),
-            Token::InkBright,
-        ));
-        for (at, found) in findings.iter().enumerate() {
-            let current = self.focused && Some(at) == self.finding_at();
-            lines.push(finding_line(found, current));
-            if current {
-                lines.extend(notes(found));
-            }
+    /// The finding and the comment the cursor is on, whose card is marked.
+    #[must_use]
+    pub fn marked(&self) -> (Option<u64>, Option<u64>) {
+        (
+            self.picked_finding().map(|found| found.id),
+            self.picked_draft().map(|draft| draft.id),
+        )
+    }
+}
+
+/// One finding or comment of `HeldPane::listed`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Listed {
+    pub id: u64,
+    /// The user's own comment, not a finding.
+    pub draft: bool,
+    /// Whether it goes out with the review.
+    pub send: bool,
+    pub lines: Vec<ViewLine>,
+}
+
+/// The agent's account of the change, over the diff.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Brief {
+    /// Where the review stands, shown while folded too.
+    pub status: String,
+    pub lines: Vec<ViewLine>,
+    /// The key changes, in the order `pick_change` counts them.
+    pub changes: Vec<ViewLine>,
+}
+
+impl Brief {
+    /// The status alone, and any failure, which only a drawn line reports.
+    #[must_use]
+    pub fn folded(self) -> Self {
+        Self {
+            status: self.status,
+            lines: self
+                .lines
+                .into_iter()
+                .filter(|line| line.failure().is_some())
+                .collect(),
+            changes: Vec::new(),
         }
+    }
+}
+
+fn held_lines(held: &HeldFindings, lines: &mut Vec<ViewLine>) {
+    if let Some(when) = read_at(&held.at) {
+        lines.push(ViewLine::plain(format!("Read {when}"), Token::InkMuted));
+    }
+    if !held.does.is_empty() {
+        lines.push(ViewLine::plain("Change", Token::InkBright));
+        lines.push(ViewLine::plain(clean(&held.does), Token::Ink));
+    }
+    if !held.summary.is_empty() {
+        lines.push(ViewLine::plain("Panel summary", Token::InkBright));
+        lines.push(ViewLine::plain(clean(&held.summary), Token::Ink));
+    }
+    if !held.checked.is_empty() {
+        lines.push(ViewLine::plain("Agent checks", Token::InkBright));
+        lines.extend(held.checked.iter().map(check_line));
+    }
+    if !held.skim.is_empty() {
+        lines.push(ViewLine::plain("Safe to skim", Token::InkBright));
+        lines.push(ViewLine::plain(clean(&held.skim), Token::InkMuted));
     }
 }
 
@@ -1005,52 +1039,10 @@ fn check_line(found: &HeldCheck) -> ViewLine {
     }
 }
 
-pub(crate) fn draft_line(draft: &ReviewDraft, current: bool) -> ViewLine {
-    let stale = if draft.stale { " (older head)" } else { "" };
-    let mut line = ViewLine::plain(
-        clean(&format!(
-            "{}:{}{stale} {}",
-            draft.file, draft.line, draft.body
-        )),
-        Token::Ink,
-    );
-    line.selected = current;
-
-    line
-}
-
 pub(crate) fn clean(text: &str) -> String {
     text.chars()
         .map(|ch| if ch.is_control() { ' ' } else { ch })
         .collect()
-}
-
-fn notes(found: &HeldFinding) -> impl Iterator<Item = ViewLine> {
-    [&found.detail, &found.suggestion]
-        .into_iter()
-        .filter(|text| !text.is_empty())
-        .map(|text| ViewLine::plain(format!("    {}", clean(text)), Token::InkMuted))
-}
-
-pub(crate) fn finding_line(found: &HeldFinding, current: bool) -> ViewLine {
-    let (tier, token) = match found.severity {
-        FindingSeverity::ChangeRequested => ("change", Token::StatusFailed),
-        FindingSeverity::Nit => ("nit", Token::StatusAttention),
-        FindingSeverity::Future | FindingSeverity::Unknown => ("future", Token::InkMuted),
-    };
-    let mark = if found.send { "x" } else { " " };
-    let mut line = ViewLine::plain(
-        format!(
-            "[{mark}] {tier} {}:{} {}",
-            clean(&found.file),
-            found.line,
-            clean(&found.summary)
-        ),
-        if found.send { token } else { Token::InkMuted },
-    );
-    line.selected = current;
-
-    line
 }
 
 #[cfg(test)]
@@ -1097,7 +1089,15 @@ mod tests {
     }
 
     fn text(pane: &HeldPane) -> Vec<String> {
-        pane.view().iter().map(ViewLine::text).collect()
+        let brief = pane.brief().into_iter().flat_map(|brief| {
+            std::iter::once(brief.status)
+                .chain(brief.lines.iter().map(ViewLine::text))
+                .chain(brief.changes.iter().map(ViewLine::text))
+                .collect::<Vec<_>>()
+        });
+        let bar = pane.bar().into_iter().flat_map(|bar| bar.status);
+
+        brief.chain(bar.map(|line| line.text())).collect()
     }
 
     #[test]
@@ -1121,7 +1121,8 @@ mod tests {
                 .and_then(|review| review.held.as_ref())
                 .map(|held| held.findings[0].file.clone())
         );
-        assert!(text(&pane).contains(&"Key changes".to_owned()));
+        let listed = pane.brief().map(|brief| brief.changes.len());
+        assert_eq!(listed, Some(1));
     }
 
     #[rstest]
@@ -1144,6 +1145,43 @@ mod tests {
         }
 
         assert_eq!(pane.take_call(), Some(want));
+    }
+
+    #[test]
+    fn what_the_diff_would_hold_is_listed_and_a_fold_keeps_the_failure() {
+        let mut pane = shown(HELD);
+        press(&mut pane, "f");
+        let listed = pane.listed();
+        let marked = listed
+            .iter()
+            .flat_map(|item| &item.lines)
+            .filter(|line| line.selected)
+            .count();
+        let mut unread = HeldPane::default();
+        unread.want(Some(WS));
+        unread.apply(WS, &Served("not a review".to_owned()));
+        let folded = unread.brief().expect("brief").folded();
+
+        assert_eq!(listed.iter().filter(|item| item.draft).count(), 2);
+        assert_eq!(marked, 1);
+        assert_eq!(folded.lines.len(), 1);
+    }
+
+    #[test]
+    fn the_cursor_marks_the_card_it_is_on() {
+        let mut pane = shown(HELD);
+        let unfocused = pane.marked();
+        press(&mut pane, "f");
+        let finding = pane.marked();
+        for name in ["j", "j"] {
+            press(&mut pane, name);
+        }
+
+        assert_eq!(
+            (unfocused, finding, pane.marked()),
+            ((None, None), (Some(0), None), (None, Some(1)))
+        );
+        assert_eq!(pane.picked().map(|row| row.file), Some("src/a.ts"));
     }
 
     #[test]
@@ -1242,6 +1280,38 @@ mod tests {
         );
     }
 
+    #[rstest]
+    #[case::opened("x", None, "Finishing the review: no verdict picked yet")]
+    #[case::comment("c", Some(FinishAs::Comment), "Comment: sends it to GitHub as you")]
+    #[case::approve(
+        "a",
+        Some(FinishAs::Approve),
+        "Approve: sends it to GitHub as you, leaving the findings out"
+    )]
+    fn a_way_picked_by_key_shows_in_the_bar_with_what_goes(
+        #[case] key: &str,
+        #[case] chosen: Option<FinishAs>,
+        #[case] hint: &str,
+    ) {
+        let mut pane = shown(HELD);
+        pane.key(&Key {
+            name: "f".to_owned(),
+            modifiers: Modifiers::SHIFT,
+        });
+        press(&mut pane, key);
+        let bar = pane.bar().expect("bar");
+
+        assert_eq!(
+            (bar.chosen, bar.counts.as_str(), bar.overall.as_deref()),
+            (
+                chosen,
+                "To send: 0 findings, 2 comments",
+                Some("Fix the loop before merging.")
+            )
+        );
+        assert!(bar.status.iter().any(|line| line.text() == hint));
+    }
+
     #[test]
     fn nothing_is_submitted_over_a_write_and_a_failed_send_is_retried_after_a_read() {
         let mut pane = shown(HELD);
@@ -1280,6 +1350,26 @@ mod tests {
         pane.write("enter", None);
 
         assert_eq!(pane.take_call(), None);
+    }
+
+    #[test]
+    fn a_line_takes_a_comment_while_the_agent_is_still_reading() {
+        let mut pane = shown(&edited(|body| {
+            body["status"] = json!("preparing");
+            body.as_object_mut().expect("object").remove("held");
+        }));
+        pane.comment_at(Some(Spot {
+            file: "src/a.ts".to_owned(),
+            line: 3,
+            left: false,
+            quote: None,
+        }));
+
+        press(&mut pane, "c");
+        pane.write("x", Some("x"));
+        pane.write("enter", None);
+
+        assert!(pane.take_call().is_some());
     }
 
     #[test]

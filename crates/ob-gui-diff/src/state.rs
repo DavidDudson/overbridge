@@ -2732,6 +2732,7 @@ diff --git a/b.rs b/b.rs
             id: CardId::Finding(1),
             send: true,
             detail: vec!["why".to_owned()],
+            selected: false,
         };
         let mut diff = state();
         diff.set_columns(
