@@ -349,7 +349,7 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, args: &[&str]) -> Result<i32, Failure> {
         && !words.iter().any(|word| word == "--disable-auto")
         && held
             .as_ref()
-            .is_some_and(|(ws, _)| ob_fs::workspace_drafts(&ctx.env.meta(), ws))
+            .is_some_and(|(ws, _)| ob_fs::has_workspace_draft(&ctx.env.meta(), ws))
     {
         return Err(Failure::say(ob_fs::DRAFT_HOLD));
     }

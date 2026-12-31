@@ -51,7 +51,7 @@ struct Repo {
     configured: bool,
     drafts: bool,
     pending: SignedDuration,
-    may_comment: bool,
+    comment_refusal: Option<&'static str>,
 }
 
 fn call(gh: &dyn Gh, args: &[&str]) -> Reply {
@@ -362,7 +362,7 @@ fn coderabbit(gh: &dyn Gh, target: &Target, view: &Value, repo: Repo, now: Times
 
     if let Some(why) = ineligible(view, repo, &signals)
         .or_else(|| blocked(&signals, now, repo.pending))
-        .or_else(|| (!repo.may_comment).then_some(ob_config::COMMENT_REFUSAL))
+        .or(repo.comment_refusal)
     {
         return skipped(why);
     }
@@ -449,7 +449,7 @@ fn repo_of_target(env: &Env, target: &Target) -> Result<Repo, String> {
         configured: drafts.is_some(),
         drafts: drafts == Some(true),
         pending: pending_of(env, target).unwrap_or(DEFAULT_PENDING),
-        may_comment: crate::audited::comment_refusal(env, ob_proc::under_agent()).is_none(),
+        comment_refusal: crate::audited::comment_refusal(env, ob_proc::under_agent()),
     })
 }
 

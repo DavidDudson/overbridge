@@ -787,6 +787,7 @@ fn propose(args: &[std::ffi::OsString]) -> Handled {
         ob_work::reply_quote(&env, ws, thread).map(|quoted| ob_propose::Quote {
             place: quoted.place,
             comments: quoted.comments,
+            holds: quoted.holds,
         })
     };
     let proposed_reply = words

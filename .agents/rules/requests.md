@@ -34,4 +34,5 @@ paths:
 - `propose` is MCP-only plus the user-typed `propose open`.
 - Take the proposal store lock with `ob_fs::StateLock` (`store.rs`), the one lock scheme the shared state files use.
 - Change goldens in `tests/golden` by hand in the same PR as the behaviour change.
+- A draft made under `comments.mode: proposal` carries `reply.holds`: while it waits, every merge path refuses through `ob_fs::has_workspace_draft` or `has_pr_draft`, and auto-merge goes off on the workspace's PRs. A new merge path checks them.
 - Post a proposed review reply only from `propose-ui decide` on the user's approval, never under an agent. A failed post leaves it pending.

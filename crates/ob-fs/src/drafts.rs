@@ -6,7 +6,7 @@ use serde_json::Value;
 
 pub const DRAFT_HOLD: &str = "a drafted comment waits for your approval in Proposals";
 
-/// Where each open drafted comment of one batch file would post.
+/// Where each open holding draft of one batch file would post.
 fn places(path: &Path) -> Vec<String> {
     let batch = std::fs::read_to_string(path)
         .ok()
@@ -18,7 +18,7 @@ fn places(path: &Path) -> Vec<String> {
         .into_iter()
         .flatten()
         .filter(|proposal| {
-            proposal.get("reply").is_some()
+            proposal.pointer("/reply/holds") == Some(&Value::Bool(true))
                 && matches!(
                     proposal.get("status").and_then(Value::as_str),
                     Some("pending" | "changed")
@@ -30,13 +30,13 @@ fn places(path: &Path) -> Vec<String> {
 
 /// Whether workspace `ws` has a drafted comment waiting.
 #[must_use]
-pub fn workspace_drafts(meta: &Path, ws: &str) -> bool {
+pub fn has_workspace_draft(meta: &Path, ws: &str) -> bool {
     !places(&meta.join("propose").join(format!("{ws}.json"))).is_empty()
 }
 
 /// Whether any workspace has a drafted comment waiting on `slug#number`.
 #[must_use]
-pub fn pr_drafts(meta: &Path, slug: &str, number: u64) -> bool {
+pub fn has_pr_draft(meta: &Path, slug: &str, number: u64) -> bool {
     let pr = format!("{slug}#{number}");
 
     std::fs::read_dir(meta.join("propose"))
@@ -57,28 +57,30 @@ mod tests {
     use super::*;
 
     #[rstest::rstest]
-    #[case::pending("pending", "o/r#7 a.rs:4", (true, true))]
-    #[case::changed("changed", "o/r#7", (true, true))]
-    #[case::approved("approved", "o/r#7", (false, false))]
-    #[case::another_pr("pending", "o/r#70", (true, false))]
+    #[case::pending("pending", "o/r#7 a.rs:4", true, (true, true))]
+    #[case::not_holding("pending", "o/r#7", false, (false, false))]
+    #[case::changed("changed", "o/r#7", true, (true, true))]
+    #[case::approved("approved", "o/r#7", true, (false, false))]
+    #[case::another_pr("pending", "o/r#70", true, (true, false))]
     fn an_open_draft_holds_its_workspace_and_pr(
         #[case] status: &str,
         #[case] place: &str,
+        #[case] holds: bool,
         #[case] want: (bool, bool),
     ) {
         let meta = tempfile::tempdir().unwrap();
         std::fs::create_dir_all(meta.path().join("propose")).unwrap();
         std::fs::write(
             meta.path().join("propose/ws.json"),
-            serde_json::json!({"proposals": [{"status": status, "file": place, "reply": {}}]})
+            serde_json::json!({"proposals": [{"status": status, "file": place, "reply": {"holds": holds}}]})
                 .to_string(),
         )
         .unwrap();
 
         assert_eq!(
             (
-                workspace_drafts(meta.path(), "ws"),
-                pr_drafts(meta.path(), "o/r", 7)
+                has_workspace_draft(meta.path(), "ws"),
+                has_pr_draft(meta.path(), "o/r", 7)
             ),
             want
         );

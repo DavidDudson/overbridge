@@ -847,8 +847,8 @@ fn drafted(env: &Env, action: &str, (repo, number): (&str, u64), worktree: Optio
     let own = worktree.and_then(|dir| dir.parent()?.file_name()?.to_str());
 
     matches!(action, "merge" | "auto" | "automerge" | "arm")
-        && (ob_fs::pr_drafts(&meta, repo, number)
-            || own.is_some_and(|ws| ob_fs::workspace_drafts(&meta, ws)))
+        && (ob_fs::has_pr_draft(&meta, repo, number)
+            || own.is_some_and(|ws| ob_fs::has_workspace_draft(&meta, ws)))
 }
 
 fn act(env: &Env, gh: &dyn Gh, args: &[&str], now_ms: u64) -> Result<String, ActError> {

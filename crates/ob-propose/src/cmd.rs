@@ -593,6 +593,7 @@ const MAX_REPLY: usize = 20_000;
 pub struct Quote {
     pub place: String,
     pub comments: Vec<(String, String)>,
+    pub holds: bool,
 }
 
 #[must_use]
@@ -627,6 +628,7 @@ pub fn reply(
         thread: thread.clone(),
         place: quoted.place,
         comments: quoted.comments,
+        holds: quoted.holds,
         body: body.replace('\r', ""),
         why: why.to_owned(),
     };

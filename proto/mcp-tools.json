@@ -2697,7 +2697,7 @@
       "positionals": [
         {
           "name": "thread_id",
-          "description": "Review thread id (the threadId of the pickup listing)",
+          "description": "Review thread id (the threadId of the pickup listing), owner/repo#number or a Jira key",
           "required": true,
           "example": "PRRT_kwDOAbc123"
         }

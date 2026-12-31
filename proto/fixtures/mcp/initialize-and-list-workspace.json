@@ -2293,7 +2293,7 @@
               "properties": {
                 "thread_id": {
                   "type": "string",
-                  "description": "Review thread id (the threadId of the pickup listing) [string, e.g. \"PRRT_kwDOAbc123\"]"
+                  "description": "Review thread id (the threadId of the pickup listing), owner/repo#number or a Jira key [string, e.g. \"PRRT_kwDOAbc123\"]"
                 },
                 "body": {
                   "type": "string",

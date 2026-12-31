@@ -261,7 +261,7 @@ fn a_waiting_draft_holds_a_merge(#[case] command: &str, #[case] status: &str, #[
     std::fs::create_dir_all(root.path().join(".overbridge/propose")).unwrap();
     std::fs::write(
         root.path().join(".overbridge/propose/ws1.json"),
-        serde_json::json!({"proposals": [{"status": status, "file": "o/r#5", "reply": {}}]})
+        serde_json::json!({"proposals": [{"status": status, "file": "o/r#5", "reply": {"holds":true}}]})
             .to_string(),
     )
     .unwrap();

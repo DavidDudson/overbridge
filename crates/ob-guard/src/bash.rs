@@ -26,7 +26,8 @@ use crate::shared_git;
 use crate::suggest::{suggest_check, unchecked_tool};
 use crate::tools::{GhNudge, Scope, Setting, Verdict, propose_hint, root_config};
 
-static PR_MERGE: LazyLock<Regex> = LazyLock::new(|| re(r"\bgh\s+(?:pr|stack)\s+merge\b", ""));
+static PR_MERGE: LazyLock<Regex> =
+    LazyLock::new(|| re(r"\bgh\b[^|;&\n]*\s(?:pr|stack)\s+merge\b", ""));
 static PATH_TOKEN: LazyLock<Regex> = LazyLock::new(|| {
     re(
         r#"(?:^|[\s=:'"(<>])((?:~|\.\.)[^\s'";|&()<>]*|/[^\s'";|&()<>]*|[^\s'";|&()<>=:]+/[^\s'";|&()<>]*)"#,
@@ -277,7 +278,7 @@ fn post_refusal(cmd: &str, ctx: &crate::tools::Ctx) -> Option<&'static str> {
 
     if is_match(&PR_MERGE, cmd)
         && !cmd.contains("--disable-auto")
-        && ob_fs::workspace_drafts(&ctx.root.join(".overbridge"), &ctx.ws)
+        && ob_fs::has_workspace_draft(&ctx.root.join(".overbridge"), &ctx.ws)
     {
         return Some(ob_fs::DRAFT_HOLD);
     }

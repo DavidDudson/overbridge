@@ -66,6 +66,9 @@ pub struct ReplyTarget {
     pub thread: String,
     pub body: String,
     pub seen: Vec<(String, String)>,
+    /// The draft holds its PR's merge until the user decides.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub holds: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -75,6 +78,7 @@ pub struct NewReply {
     pub comments: Vec<(String, String)>,
     pub body: String,
     pub why: String,
+    pub holds: bool,
 }
 
 fn added_lines(body: &str) -> impl Iterator<Item = String> + '_ {
@@ -114,6 +118,7 @@ pub fn add_reply(batch: &Batch, new: NewReply) -> (Batch, u64) {
             thread: new.thread,
             body: new.body,
             seen: new.comments,
+            holds: new.holds,
         });
     }
 
