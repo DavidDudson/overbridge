@@ -106,10 +106,21 @@ pub fn found_elsewhere<'a>(query: &Query, row: &'a FinishedRow) -> Option<&'a st
     // the name stands in for a missing title
     let hidden_ws = row.title.is_some().then_some(row.ws.as_str());
 
+    let drawn: Vec<&str> = [
+        row.item.as_deref(),
+        Some(row.title.as_deref().unwrap_or(&row.ws)),
+        Some(row.ended.as_str()),
+    ]
+    .into_iter()
+    .flatten()
+    .chain(row.repos.iter().map(String::as_str))
+    .collect();
+    let missing = query.missing_from(&drawn);
+
     hidden_ws
         .into_iter()
         .chain(row.summary.iter().map(String::as_str))
-        .find(|text| !query.ranges(text).is_empty())
+        .find(|text| !missing.ranges(text).is_empty())
 }
 
 fn or_unrecorded(value: Option<String>, what: &str) -> String {
@@ -621,11 +632,13 @@ mod tests {
         assert_eq!(pane.selected(), Some("w1"));
     }
 
-    #[test]
-    fn a_hit_the_row_does_not_draw_is_named() {
+    #[rstest]
+    #[case::one_term("retry")]
+    #[case::past_a_term_the_row_draws("1 retry")]
+    fn a_hit_the_row_does_not_draw_is_named(#[case] typed: &str) {
         let mut pane = FinishedPane::default();
         pane.refresh(&Served(SEARCHED), &ViewKey::Finished);
-        pane.search("retry");
+        pane.search(typed);
 
         let row = pane.rows().and_then(<[_]>::first);
 

@@ -11,6 +11,7 @@ use gpui::{
 use gpui_component::input::InputState;
 use gpui_component::text::TextView;
 use gpui_component::{Icon, Sizable as _};
+use jiff::Timestamp;
 use jiff::tz::TimeZone;
 use ob_gui_api::control_ids::{FINISHED_LINK, FINISHED_SELECT};
 use ob_gui_api::metrics::{size, space, text};
@@ -52,19 +53,23 @@ fn when(at: u64) -> String {
     wall_time(at, status_bar::epoch_ms(), &TimeZone::system())
 }
 
-fn group_of(at: u64) -> &'static str {
+fn group_of(at: u64, zone: &TimeZone) -> &'static str {
     day_group(at, status_bar::epoch_ms(), |ms| {
-        ob_time::offset_minutes(None, ms)
+        i64::try_from(ms)
+            .ok()
+            .and_then(|ms| Timestamp::from_millisecond(ms).ok())
+            .map_or(0, |at| zone.to_offset(at).seconds() / 60)
     })
 }
 
 /// The list child that draws the row `row`, past the day headings.
 pub(crate) fn list_child(pane: &FinishedPane, row: usize) -> usize {
+    let zone = TimeZone::system();
     let groups = pane
         .rows()
         .unwrap_or_default()
         .iter()
-        .map(|row| group_of(row.at));
+        .map(|row| group_of(row.at, &zone));
 
     child_of_row(groups, row)
 }
@@ -391,13 +396,14 @@ pub(crate) fn screen(
         None => None,
     };
     let selected = pane.selected();
+    let zone = TimeZone::system();
     let mut heading = "";
     let list = rows
         .unwrap_or_default()
         .iter()
         .enumerate()
         .flat_map(|(index, row)| {
-            let group = group_of(row.at);
+            let group = group_of(row.at, &zone);
             let head = (group != heading).then(|| said(group, theme).into_any_element());
 
             heading = group;

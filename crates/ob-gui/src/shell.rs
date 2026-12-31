@@ -188,6 +188,8 @@ mod feedback_host;
 mod findings_glue;
 #[path = "findings_host.rs"]
 mod findings_host;
+#[path = "finished_glue.rs"]
+mod finished_glue;
 #[path = "finished_host.rs"]
 mod finished_host;
 #[path = "focus_host.rs"]
@@ -5618,7 +5620,7 @@ impl Shell {
             || work_host::leave_levels(self, keystroke, window, cx)
             || self.leave_perf_filter(keystroke, window, cx)
             || list_search::search_key(self, keystroke, window, cx)
-            || finished_host::find_key(self, keystroke, window, cx)
+            || finished_glue::find_key(self, keystroke, window, cx)
             || settings_host::leave_find(self, keystroke, window, cx)
     }
 

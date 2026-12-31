@@ -4,8 +4,7 @@
 use gpui::{AppContext as _, Context, Entity, Focusable as _, Window};
 use gpui_component::input::{InputEvent, InputState};
 
-use super::{Shell, key_of};
-use crate::tabs::Tab;
+use super::{Shell, finished_glue};
 
 pub(super) struct FinishedFind {
     pub(super) field: Entity<InputState>,
@@ -18,7 +17,7 @@ impl FinishedFind {
             match event {
                 InputEvent::Change => {
                     let typed = field.read(cx).value();
-                    search(shell, &typed, cx);
+                    finished_glue::search(shell, &typed, cx);
                 }
                 InputEvent::PressEnter { .. } => window.focus(&shell.focus, cx),
                 // The cursor is drawn while the field has the keyboard.
@@ -43,39 +42,4 @@ impl FinishedFind {
         self.field
             .update(cx, |field, cx| field.set_value("", window, cx));
     }
-}
-
-fn search(shell: &mut Shell, typed: &str, cx: &Context<'_, Shell>) {
-    if shell.tabs.finished_pane().search(typed) {
-        shell.read_picked_summary(cx);
-        shell.reveal_finished();
-    }
-}
-
-/// The keys the field leaves to the list; true when one was taken.
-pub(super) fn find_key(
-    shell: &mut Shell,
-    keystroke: &gpui::Keystroke,
-    window: &mut Window,
-    cx: &mut Context<'_, Shell>,
-) -> bool {
-    if !shell.finished.typing(window, cx) {
-        return false;
-    }
-    match keystroke.key.as_str() {
-        "escape" => {
-            shell.finished.clear(window, cx);
-            search(shell, "", cx);
-            window.focus(&shell.focus, cx);
-        }
-        "up" | "down" => {
-            shell.tabs.key(Tab::Finished, &key_of(keystroke));
-            shell.read_picked_summary(cx);
-            shell.reveal_finished();
-        }
-        _ => return false,
-    }
-    cx.notify();
-
-    true
 }
