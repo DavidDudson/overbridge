@@ -117,7 +117,8 @@ impl Tab {
             Self::Changelog => vec![ViewKey::Releases],
             Self::Settings => vec![ViewKey::Settings, ViewKey::Repos],
             Self::Running => vec![ViewKey::Apps, ViewKey::AppsUsage],
-            Self::Perf | Self::Orchestrator | Self::Checks | Self::Welcome => Vec::new(),
+            Self::Welcome => vec![ViewKey::Settings],
+            Self::Perf | Self::Orchestrator | Self::Checks => Vec::new(),
         }
     }
 }
@@ -329,7 +330,7 @@ impl Tabs {
             ViewKey::Finished | ViewKey::FinishedSummary(_) => open == Some(Tab::Finished),
             ViewKey::Automation(_) => open == Some(Tab::Audit),
             ViewKey::Releases => open == Some(Tab::Changelog),
-            ViewKey::Settings => open == Some(Tab::Settings),
+            ViewKey::Settings => matches!(open, Some(Tab::Settings | Tab::Welcome)),
             ViewKey::ArmadaSummary(_) => open == Some(Tab::Armada),
             ViewKey::AppsUsage => open == Some(Tab::Running),
             ViewKey::Repos => matches!(open, Some(Tab::Repos | Tab::Settings)),

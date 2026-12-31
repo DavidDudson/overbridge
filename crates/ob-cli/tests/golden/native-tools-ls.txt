@@ -139,6 +139,7 @@ mcp__overbridge__gh_diff [any]                  overbridge gh diff
 mcp__overbridge__gh_pr_create [workspace]       overbridge gh pr create
 mcp__overbridge__gh_pr_edit [workspace]         overbridge gh pr edit
 mcp__overbridge__gh_pr_ready [workspace]        overbridge gh pr ready
+mcp__overbridge__gh_stack_submit [workspace]    overbridge gh stack submit
 mcp__overbridge__gh_pr_merge [workspace]        overbridge gh pr merge
 mcp__overbridge__lsp_status [workspace]         overbridge lsp status
 mcp__overbridge__lsp_enable [workspace]         overbridge lsp enable

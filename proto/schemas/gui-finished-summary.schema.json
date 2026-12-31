@@ -140,6 +140,16 @@
             "null"
           ]
         },
+        "followUps": {
+          "description": "The tickets left for later; absent when none were recorded.",
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
         "item": {
           "type": [
             "string",
@@ -184,6 +194,13 @@
             "type": "string"
           },
           "type": "array"
+        },
+        "shipped": {
+          "description": "The agent's note of what shipped, a paragraph a layer.",
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "toolCalls": {
           "format": "uint64",

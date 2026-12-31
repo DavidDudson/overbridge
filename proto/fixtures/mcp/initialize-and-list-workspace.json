@@ -970,6 +970,10 @@
                 "repo": {
                   "type": "string",
                   "description": "Repo name; omit when the workspace holds one repo [string, e.g. \"app\"]"
+                },
+                "shipped": {
+                  "type": "string",
+                  "description": "What shipped, in a short paragraph the Finished screen shows [string]"
                 }
               },
               "required": [],
@@ -3493,6 +3497,32 @@
                 "undo": {
                   "type": "boolean",
                   "description": "Turn it back into a draft [boolean, e.g. true]"
+                }
+              },
+              "required": [],
+              "additionalProperties": false
+            },
+            "annotations": {
+              "readOnlyHint": false
+            }
+          },
+          {
+            "name": "gh_stack_submit",
+            "description": "Push the stack and open or update its PRs with gh stack submit. Run it instead of gh stack submit.",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "in": {
+                  "type": "string",
+                  "description": "Repo name; omit when the workspace holds one repo [string, e.g. \"app\"]"
+                },
+                "auto": {
+                  "type": "boolean",
+                  "description": "Use generated PR titles without prompting [boolean, e.g. true]"
+                },
+                "open": {
+                  "type": "boolean",
+                  "description": "Mark new and existing PRs ready for review [boolean, e.g. true]"
                 }
               },
               "required": [],

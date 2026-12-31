@@ -20,7 +20,11 @@
     "toolCalls": 57,
     "contextPct": 46,
     "checksPassed": 4,
-    "checksFailed": 0
+    "checksFailed": 0,
+    "shipped": "The list now loads from a cache.",
+    "followUps": [
+      "9"
+    ]
   },
   "cost": {
     "ciUsd": 0.412,

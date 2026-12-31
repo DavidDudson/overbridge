@@ -41,7 +41,7 @@ pub(super) trait Run {
     fn viewer(&self) -> Option<String>;
     /// The viewer's role on the repo of the working folder, as `gh` printed it.
     fn viewer_permission(&self) -> Said {
-        self.gh(&ob_cli::gh_facts::ROLE)
+        self.gh(&ob_refresh::gh_facts::ROLE)
     }
 }
 

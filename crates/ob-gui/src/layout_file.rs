@@ -2,8 +2,8 @@
 
 use std::path::{Path, PathBuf};
 
-use ob_gui_diff_gpui::DiffPrefs;
 use ob_gui_diff_gpui::Mode;
+use ob_gui_diff_gpui::{DiffPrefs, Signatures};
 use ob_gui_views::ArmadaPanels;
 use serde::{Deserialize, Serialize};
 
@@ -78,6 +78,16 @@ struct SavedPrefs {
     follow: bool,
     #[serde(default)]
     item_names: bool,
+    #[serde(default, with = "SavedSignatures")]
+    signatures: Signatures,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(remote = "Signatures", rename_all = "kebab-case")]
+enum SavedSignatures {
+    On,
+    Changed,
+    Off,
 }
 
 fn file(root: &Path) -> PathBuf {
@@ -126,6 +136,7 @@ mod tests {
                 threads_hidden: true,
                 follow: true,
                 item_names: true,
+                signatures: Signatures::Off,
             },
             page: PageSize {
                 preset: Preset::Custom,

@@ -20,6 +20,7 @@ ob-apps = { path = "../ob-apps" }
 ob-argv = { path = "../ob-argv" }
 ob-browser = { path = "../ob-browser" }
 ob-cli = { path = "../ob-cli" }
+ob-refresh = { path = "../ob-refresh" }
 ob-cmd = { path = "../ob-cmd" }
 ob-workitem = { path = "../ob-workitem" }
 ob-config = { path = "../ob-config" }
@@ -68,6 +69,7 @@ url.workspace = true
 
 [dev-dependencies]
 ob-provider-git-hooks = { path = "../ob-provider-git-hooks" }
+ob-provider-github-actions-run = { path = "../ob-provider-github-actions-run" }
 ob-provider-typescript = { path = "../ob-provider-typescript" }
 serde_json.workspace = true
 pretty_assertions.workspace = true

@@ -9,6 +9,7 @@ mod gix_backend;
 mod prune;
 mod scratch;
 mod switch;
+pub mod worktree;
 
 pub use bare::{
     GitFailure, RepoSpec, add_worktree, bare_git, bare_path, default_branch, ensure_bare,

@@ -4,7 +4,7 @@ use std::collections::HashSet;
 use std::fmt::Write as _;
 
 use ob_cli::{Env, Git};
-use ob_gh::{CheckBucket, CheckRow, LogTarget, run_ids};
+use ob_gh::{CheckBucket, CheckRow, CiRuns, LogTarget};
 
 use super::{DEFAULT_TAIL, Host, Reply, refuse, slug_for_run, tail_of, target_of};
 use crate::pr_target::{Flags, Target};
@@ -20,6 +20,7 @@ struct Shown<'name> {
     tail: usize,
     hint: Hint<'name>,
     check: &'name dyn Fn(&str) -> String,
+    runs: CiRuns,
 }
 
 /// One log as lines of `out`; 1 when the read failed.
@@ -53,7 +54,13 @@ fn show(reply: &Reply, shown: &Shown<'_>, out: &mut String) -> i32 {
 
         return 0;
     }
-    let text = render_hinted(&found.sections, shown.tail, shown.hint, shown.check);
+    let text = render_hinted(
+        &found.sections,
+        shown.tail,
+        shown.hint,
+        shown.check,
+        shown.runs.rerun,
+    );
 
     writeln!(out, "{} [{how}]\n{text}", shown.label).unwrap_or_default();
 
@@ -76,6 +83,7 @@ pub(super) fn one_log(
         tail,
         hint: Hint { pr: None, run },
         check: &|job| job.to_owned(),
+        runs: host.runs(),
     };
     let mut out = String::new();
     let code = show(&host.log(slug, target), &shown, &mut out);
@@ -116,7 +124,7 @@ pub(super) fn logs_with(
         Err(why) => return (format!("could not read the PR's checks: {}\n", why.0), 1),
     };
 
-    render_failed(&rows, target.pr, tail, &|wanted| {
+    render_failed(&rows, target.pr, tail, host.runs(), &|wanted| {
         host.log(&target.slug, wanted)
     })
 }
@@ -125,6 +133,7 @@ pub(super) fn render_failed(
     rows: &[CheckRow],
     pr: u64,
     tail: usize,
+    runs: CiRuns,
     fetch: &dyn Fn(&LogTarget) -> Reply,
 ) -> (String, i32) {
     let bad: Vec<_> = rows
@@ -150,7 +159,7 @@ pub(super) fn render_failed(
     let mut code = 0;
 
     for row in bad {
-        let Some(ids) = run_ids(&row.link) else {
+        let Some(ids) = (runs.ids)(&row.link) else {
             let link = if row.link.is_empty() {
                 "no link"
             } else {
@@ -171,10 +180,7 @@ pub(super) fn render_failed(
         if !seen.insert(key) || seen.len() > MAX_JOBS {
             continue;
         }
-        let log_target = ids.job.as_ref().map_or_else(
-            || LogTarget::Run(ids.run.clone()),
-            |job| LogTarget::Job(job.clone()),
-        );
+        let log_target = LogTarget::from(&ids);
         let name = row.name.clone();
         let shown = Shown {
             label: format!("check '{}'", row.name),
@@ -184,6 +190,7 @@ pub(super) fn render_failed(
                 run: Some(&ids.run),
             },
             check: &|_| name.clone(),
+            runs,
         };
 
         code = code.max(show(&fetch(&log_target), &shown, &mut out));

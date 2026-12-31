@@ -22,7 +22,10 @@ use crate::state::{read_state_value, record_in, repo_names, require_ws, workspac
 /// A merge waits on GitHub, and a create may push first.
 const LIMIT: Duration = Duration::from_secs(600);
 /// The words for `gh`, and the repo `--in` names.
-fn split_in(verb: &str, words: &[&str]) -> Result<(Vec<String>, Option<String>), Failure> {
+pub(crate) fn split_in(
+    verb: &str,
+    words: &[&str],
+) -> Result<(Vec<String>, Option<String>), Failure> {
     let mut kept = vec!["pr".to_owned(), verb.to_owned()];
     let mut named = None;
     let mut rest = words.iter();
@@ -377,7 +380,7 @@ pub(crate) fn invalidate_path(slug: &str, ws: Option<&str>, write: &Write) -> St
 
 /// Where `gh` runs, and the workspace and repo that is: `--in`, else the worktree the caller is in, else the
 /// workspace's only repo.
-fn target(
+pub(crate) fn target(
     ctx: &Ctx<'_>,
     named: Option<&str>,
 ) -> Result<(PathBuf, Option<(String, String)>), Failure> {
@@ -541,6 +544,10 @@ mod tests {
 
         fn remote_tip(&self, _: &Path, _: &str, _: &str) -> Result<Option<String>, ReadError> {
             Ok(None)
+        }
+
+        fn local_tip(&self, _: &Path, branch: &str) -> Result<String, ReadError> {
+            Ok(branch.to_owned())
         }
     }
 

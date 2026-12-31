@@ -1,6 +1,7 @@
 ---
 paths:
   - "crates/ob-cli/**"
+  - "crates/ob-refresh/**"
   - "crates/ob-work/**"
   - "crates/ob-workitem/**"
   - "crates/ob-cmd/**"
@@ -16,7 +17,7 @@ paths:
 - A command only a person at a terminal calls joins `ob::front`, which refuses it from the next major release. A command an agent, hook, skill, script or window action calls goes in both `help.txt` and `help-next.txt`.
 - A new native `ob-cli` command needs a `PORTED` row, a `run` arm and a golden case; `every_ported_command_has_a_golden_case` fails without one.
 - Command goldens under `crates/*/tests/golden` are frozen: edit them by hand with the behaviour change. Record a golden from the reference implementation before deleting it.
-- Commands that own their stdio (`ob-check`, `ob-work`, `ob-life`) are clients routed through `CLIENTS` or the crate's `ROUTES` in `crates/ob/src`. Commands that return text are `ob_cli::PORTED` rows.
+- Commands that own their stdio (`ob-check`, `ob-work`, `ob-life`) are clients routed through `CLIENTS` or the crate's `ROUTES` in `crates/ob/src`. Commands that return text are `ob_cli::PORTED` rows; one that needs `ob-refresh` is an `ob::ANSWERS` row with its arm in `ob`'s `worklist_cmd::answer`.
 - Keep git, gh, clock and process reads behind an injected trait (`Git`, `Gh`, `Host`, `Io`) and test the rules with a fake. Bound every `gh` and `git` call with a time limit.
 - Run every `git` call through `ob_git` (`run_git`, `git_text`, or `GitCall` for env, stdin or an output cap), or through `ob-gitrun` in a crate below `ob-git`'s layer: it is time-limited and metered. `cargo xtask arch` refuses a literal `Command::new("git")` anywhere else, with `// arch-allow(git-spawn): <reason>` as the exception. It does not check argv runners: mark a new one `// Unchecked git spawn: <reason>`.
 - Ask whether a pid is alive only through `ob_fs::liveness::pid_alive`: it spawns nothing and needs no `/proc`.

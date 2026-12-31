@@ -22,16 +22,6 @@ fn env(root: &str, name: Option<&str>) -> Fallible<Env> {
     })
 }
 
-fn shown(env: &Env) -> Fallible<Outcome> {
-    let cache = std::fs::read_to_string(env.root.join(".overbridge/worklist.json"))?;
-
-    Ok(Outcome::Done(ob_cli::worklist::show(
-        env,
-        &GitCli,
-        &serde_json::from_str(&cache)?,
-    )))
-}
-
 fn native(env: &Env, args: &[&str]) -> Outcome {
     let args: Vec<String> = args.iter().map(|arg| (*arg).to_owned()).collect();
 
@@ -66,19 +56,6 @@ const CONFIG_CASES: &[(&str, &str)] = &[
     ("commands.test", "config-get-string.txt"),
     ("commands", "config-get-map.txt"),
 ];
-
-/// The golden cases over the `worklist-root` and wide fixtures. The wide one has float priorities,
-/// keys that sort differently by UTF-16 than by byte, a non-ASCII remote under a root `owners`
-/// layer, and flags after `show`, which are ignored.
-#[rstest]
-#[case::plain("worklist-root", "worklist-show.txt")]
-#[case::wide("worklist-wide-root", "worklist-show-wide.txt")]
-fn worklist_show_prints_what_typescript_prints(#[case] root: &str, #[case] file: &str) {
-    assert_eq!(
-        shown(&env(root, None).unwrap()).unwrap(),
-        want(file).unwrap()
-    );
-}
 
 #[test]
 fn root_commands_print_what_typescript_prints() {
@@ -379,28 +356,6 @@ fn ext_errors_fail_with_the_message(#[case] args: &[&str], #[case] message: &str
     );
 }
 
-#[test]
-fn a_guess_answer_with_no_words_is_refused() {
-    let out = native(&env("root", None).unwrap(), &["worklist", "guess"]);
-
-    assert_eq!(
-        out,
-        Outcome::Failed(
-            "usage: overbridge worklist guess <blocked> <blocker> link|not-blocked [<blocked-url> <blocker-url>]".to_owned()
-        )
-    );
-}
-
-#[test]
-fn a_level_mapping_with_no_words_is_refused() {
-    let out = native(&env("root", None).unwrap(), &["worklist", "levels"]);
-
-    assert_eq!(
-        out,
-        Outcome::Failed("usage: overbridge worklist levels <mapping-json>".to_owned())
-    );
-}
-
 /// A command added to `PORTED` needs a golden case.
 #[test]
 fn every_ported_command_has_a_golden_case() {
@@ -414,8 +369,6 @@ fn every_ported_command_has_a_golden_case() {
         .chain(AUTOMATION_CASES.iter().map(|(_, args, _)| args.to_vec()))
         .chain(HELP_CASES.iter().map(|(args, _)| args.to_vec()))
         .chain(std::iter::once(vec!["native-tools", "json"]))
-        .chain(std::iter::once(vec!["worklist", "guess"]))
-        .chain(std::iter::once(vec!["worklist", "levels"]))
         .collect();
     let missing: Vec<&&[&str]> = PORTED
         .iter()

@@ -294,7 +294,7 @@ impl Port<'_> {
             })
             .collect();
 
-        ob_cli::needs_at(git, &revs, &checks)
+        ob_refresh::needs_at(git, &revs, &checks)
     }
 
     fn deliver_comments(&self) {

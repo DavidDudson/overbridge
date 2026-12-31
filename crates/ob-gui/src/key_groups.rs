@@ -206,6 +206,7 @@ const REQUESTS: &[Row] = &[
     row(&["w"], "Approve for the workspace"),
     row(&["d"], "Deny"),
     row(&["N"], "Deny with a note; enter sends it"),
+    row(&["e"], "Edit an asked command; enter keeps it"),
     row(&["y"], "Confirm"),
     row(&["escape"], "Cancel"),
     CLOSE,

@@ -70,6 +70,14 @@
             "null"
           ],
           "default": null
+        },
+        "command": {
+          "description": "Runs this in place of the command asked for.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
         }
       },
       "additionalProperties": false,

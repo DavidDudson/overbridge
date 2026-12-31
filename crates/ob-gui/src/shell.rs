@@ -2510,6 +2510,15 @@ impl Shell {
         });
 
         let shell = cx.entity().downgrade();
+        let on_fold: finished_view::OnFold = Rc::new(move |section, _, cx| {
+            shell
+                .update(cx, |shell, cx| {
+                    finished_glue::fold(shell, section, cx);
+                })
+                .unwrap_or_default();
+        });
+
+        let shell = cx.entity().downgrade();
         let back = IconButton::new(
             "finished-back",
             Lucide::ArrowLeft,
@@ -2528,7 +2537,10 @@ impl Shell {
             },
             &self.pane_scrolls.finished,
             &self.theme,
-            &on_select,
+            &finished_view::Handlers {
+                select: on_select,
+                fold: on_fold,
+            },
         )
         .into_any_element()
     }
@@ -3383,7 +3395,9 @@ impl Shell {
             }
             Event::Stale(ViewKey::Automation(_)) => self.reread_open(Tab::Audit, cx),
             Event::Stale(ViewKey::Releases) => self.reread_open(Tab::Changelog, cx),
-            Event::Stale(ViewKey::Settings) => self.reread_open(Tab::Settings, cx),
+            Event::Stale(ViewKey::Settings) => {
+                self.reread_open(Tab::Settings, cx) || self.reread_open(Tab::Welcome, cx)
+            }
             Event::Stale(key @ (ViewKey::Repos | ViewKey::Checkout(_))) => {
                 repos_host::stale(self, &key, cx)
             }

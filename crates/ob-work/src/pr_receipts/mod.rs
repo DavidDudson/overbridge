@@ -12,6 +12,7 @@ mod render;
 #[cfg(test)]
 mod tests;
 
+use ob_gh::CiRuns;
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 
@@ -623,7 +624,7 @@ fn execute(env: &Env, host: &dyn Host, ws: &str, args: &[&str], io: &mut Io<'_>)
 pub(crate) fn run(
     env: &Env,
     git: &dyn Git,
-    server: &dyn Server,
+    (server, runs): (&dyn Server, CiRuns),
     args: &[&str],
     io: &mut Io<'_>,
 ) -> Exit {
@@ -633,5 +634,16 @@ pub(crate) fn run(
         Err(Failed(why)) => return fail(io, &why),
     };
 
-    execute(env, &Real { env, git, server }, ws, args, io)
+    execute(
+        env,
+        &Real {
+            env,
+            git,
+            server,
+            runs,
+        },
+        ws,
+        args,
+        io,
+    )
 }

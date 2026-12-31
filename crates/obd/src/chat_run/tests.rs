@@ -1,7 +1,5 @@
 //! A shell script stands in for `claude`: the process boundary.
 
-use std::path::PathBuf;
-
 use ob_chat::{PermissionMode, Verdict};
 use pretty_assertions::assert_eq;
 use rstest::rstest;
@@ -63,6 +61,7 @@ async fn a_session_takes_a_message_and_streams_what_comes_of_it() {
         request: "r1".to_owned(),
         verdict: Verdict::Allow,
         message: None,
+        command: None,
     };
     chat.command("w1", allow).unwrap();
 

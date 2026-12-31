@@ -7,7 +7,7 @@ use std::process::Command;
 use anyhow::{Context as _, Result};
 use ob::{
     CLIENTS, DAEMON, Front, GUARD, LIFE, MIGRATE, MODS, PORTED, PROPOSE, PROPOSE_UI, REQUEST,
-    Route, SERVER, WORK, front, is_mcp, migrates_first, route,
+    Route, SERVER, WORK, front, is_mcp, migrates_first, providers, route,
 };
 use ob_cli::{Env, GitCli, Outcome};
 use ob_job::calls::CallRoute;
@@ -82,7 +82,7 @@ fn main() -> Result<()> {
             &words,
             root,
             self_command(),
-            ob::providers::PROVIDERS,
+            providers::PROVIDERS,
         ));
     }
 
@@ -382,7 +382,7 @@ fn check(args: &[std::ffi::OsString]) -> Option<i32> {
         {
             return Some(show_worklist(&env));
         }
-        let server = ob_cli::refresh::Server {
+        let server = ob_refresh::refresh::Server {
             fetch: &worklist_cmd::fetch,
             ready: &worklist_cmd::reach,
             hand: &worklist_cmd::hand,
@@ -390,16 +390,16 @@ fn check(args: &[std::ffi::OsString]) -> Option<i32> {
             hand_list: &worklist_cmd::hand_list,
             top: &worklist_cmd::old_top,
             hand_top: &worklist_cmd::hand_top,
-            shared: ob_cli::shared_read::Shared {
+            shared: ob_refresh::shared_read::Shared {
                 get: &worklist_cmd::shared_get,
                 post: &worklist_cmd::shared_post,
             },
         };
-        let mut serve = || match ob_cli::refresh::run(&env, &GitCli, &all, &server, &mut log) {
-            ob_cli::refresh::Exit::Code(code) => Some(code),
-            ob_cli::refresh::Exit::Fallback => None,
+        let mut serve = || match ob_refresh::refresh::run(&env, &GitCli, &all, &server, &mut log) {
+            ob_refresh::refresh::Exit::Code(code) => Some(code),
+            ob_refresh::refresh::Exit::Fallback => None,
         };
-        let Some(job) = ob_cli::refresh::job_of(&all) else {
+        let Some(job) = ob_refresh::refresh::job_of(&all) else {
             return serve();
         };
 
@@ -436,7 +436,7 @@ fn check(args: &[std::ffi::OsString]) -> Option<i32> {
         &env,
         &words,
         ob_check::Sources {
-            providers: ob::providers::PROVIDERS,
+            providers: providers::PROVIDERS,
             vars: &vars,
             worklist: worklist_cmd::fetch,
         },
@@ -512,7 +512,7 @@ fn life_local(
             err,
             var: &|key| std::env::var(key).ok(),
             obd: obd.as_ref(),
-            providers: ob::providers::PROVIDERS,
+            providers: providers::PROVIDERS,
             before_window: &|| obd_client::ensure_server(&mut std::io::stderr()),
             stdin: &|| {
                 let mut text = String::new();
@@ -795,7 +795,7 @@ fn propose(args: &[std::ffi::OsString]) -> Handled {
         open: &open,
     };
     let quote = |thread: &str| {
-        ob_work::reply_quote(&env, ws, thread).map(|quoted| ob_propose::Quote {
+        ob_work::reply_quote(&env, providers::CI.runs, ws, thread).map(|quoted| ob_propose::Quote {
             place: quoted.place,
             comments: quoted.comments,
             holds: quoted.holds,
@@ -880,7 +880,7 @@ fn propose_ui(args: &[std::ffi::OsString]) -> Handled {
     let send = |reply: &ob_propose::ReplyTarget| {
         ob_work::post_reply(
             &env,
-            &meta,
+            (&meta, providers::CI.runs),
             (&ws, epoch_ms()),
             ob_proc::under_agent(),
             (&reply.thread, &reply.body, &reply.seen),
@@ -1051,7 +1051,7 @@ fn follow_up(filed: &ob_work::Filed<'_>) -> Option<String> {
             err: &mut err,
             var: &|key| std::env::var(key).ok(),
             obd: None,
-            providers: ob::providers::PROVIDERS,
+            providers: providers::PROVIDERS,
             before_window: &|| Ok(()),
             stdin: &String::new,
         },
@@ -1085,8 +1085,8 @@ fn work(args: &[std::ffi::OsString]) -> Option<i32> {
         let exit = ob_work::run_filing(
             &env,
             &words,
-            &server,
-            (ob::providers::PROVIDERS, &|filed| follow_up(filed)),
+            (&server, providers::CI.runs),
+            (providers::PROVIDERS, &|filed| follow_up(filed)),
             &mut ob_work::Io {
                 now_ms,
                 out: &mut stdout,
@@ -1168,7 +1168,7 @@ fn daemon_command(args: &[std::ffi::OsString]) -> Option<i32> {
         &stored_usage,
         (
             (&top_cmd::machine_view, &top_cmd::top_views),
-            ob::providers::PROVIDERS,
+            providers::PROVIDERS,
         ),
     );
     std::io::stdout().flush().unwrap_or_default();
@@ -1282,6 +1282,16 @@ fn native(args: &[std::ffi::OsString]) -> Option<Native> {
     }
 
     let env = Env::from_process()?;
+
+    if let Some(answer) = worklist_cmd::answer(&env, &words) {
+        return Some(match answer {
+            Ok(text) => Native::Printed {
+                text,
+                notes: String::new(),
+            },
+            Err(message) => Native::Failed(message),
+        });
+    }
 
     if route(PORTED, args) != Route::Rust {
         return None;

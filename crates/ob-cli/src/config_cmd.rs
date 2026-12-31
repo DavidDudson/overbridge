@@ -10,9 +10,9 @@ use ob_config::{
     root_layers_beside_app, root_layers_from, set_yaml_value, unknown_key_problem, with_app,
 };
 
+use crate::Git;
 use crate::Outcome;
 use crate::env::{Env, absolute, repo_of};
-use crate::git::Git;
 
 /// Why a command was refused, worded as the CLI prints it after `overbridge: `.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -690,7 +690,7 @@ fn unregistered_warning(env: &Env, repo: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::git::Cli;
+    use crate::GitCli as Cli;
     use pretty_assertions::assert_eq;
     use rstest::rstest;
 
