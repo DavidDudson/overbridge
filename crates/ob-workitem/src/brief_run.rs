@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 use super::brief::{Claim, Facts, Inputs, Stopped, Unique, build};
 use super::pm::{Cli, Provider, Settings};
 use super::{Refusal, refuse};
-use crate::{Exit, Io, Server};
+use ob_cmd::{Exit, Io, Server};
 
 /// The usage line of `item brief`.
 pub(super) const USAGE: &str = "usage: overbridge item brief <id> [--fresh]   the item, comments, lineage, PRs, claim and branch as one JSON document";
@@ -23,7 +23,7 @@ pub(super) struct World<'run> {
 }
 
 fn git_out(dir: &Path, args: &[&str]) -> Option<String> {
-    crate::git::run(dir, args)
+    ob_git::git_text(dir, args, super::GIT_LIMIT)
 }
 
 impl Facts for World<'_> {
@@ -133,7 +133,7 @@ pub(super) fn run(setup: Setup<'_>, (id, fresh): (&str, bool), io: &mut Io<'_>) 
         Err(message) => return refuse(io, &message),
     };
     let inputs = Inputs {
-        slug: crate::gh::slug_of_dir(dir),
+        slug: ob_cmd::slug_of_dir(dir),
         own,
         repo,
         fresh,

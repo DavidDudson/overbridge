@@ -144,7 +144,14 @@ fn update<Out>(
         (&lock, LockPolicy::default()),
         &SystemPace,
         Armada::default,
-        change,
+        |armada| {
+            // before, for the workspaces this change clears or forgets
+            armada.keep_workspaces();
+            let out = change(armada)?;
+            armada.keep_workspaces();
+
+            Ok(out)
+        },
     );
 
     match done {

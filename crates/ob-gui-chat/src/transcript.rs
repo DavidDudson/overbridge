@@ -85,6 +85,11 @@ impl Transcript {
                 tool.changed = changed.or(tool.changed);
                 tool.millis = millis.or(tool.millis);
             })?,
+            ChatEvent::Session { .. }
+            | ChatEvent::PermissionRequest { .. }
+            | ChatEvent::Question { .. }
+            | ChatEvent::RequestClosed { .. }
+            | ChatEvent::TurnEnd { .. } => return None,
         };
         self.stamp(touched);
 

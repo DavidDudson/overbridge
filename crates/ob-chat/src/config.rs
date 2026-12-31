@@ -10,6 +10,8 @@ use serde::{Deserialize, Serialize};
 pub struct ChatSection {
     /// Whether the shell offers the structured chat pane; off keeps only the terminal Claude pane.
     pub enabled: bool,
+    /// Whether obd may run a workspace's agent as a message stream instead of a terminal.
+    pub sessions: bool,
     /// How many lines of a tool call's output show before the rest folds into a count.
     pub tool_output_lines: u32,
     /// How many sent messages the composer remembers for recall with up.
@@ -22,6 +24,7 @@ impl Default for ChatSection {
     fn default() -> Self {
         Self {
             enabled: false,
+            sessions: false,
             tool_output_lines: 8,
             history_size: 100,
             suggestions: 5,
@@ -47,7 +50,7 @@ mod tests {
     fn defaults_are_pinned_and_off() {
         assert_eq!(
             serde_json::to_value(ChatSection::default()).unwrap_or_default(),
-            json!({ "enabled": false, "tool-output-lines": 8, "history-size": 100, "suggestions": 5 })
+            json!({ "enabled": false, "sessions": false, "tool-output-lines": 8, "history-size": 100, "suggestions": 5 })
         );
     }
 

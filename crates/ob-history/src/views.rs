@@ -424,17 +424,26 @@ fn by_cost(opts: &Options, env: &Env<'_>, since: f64) -> Result<Printed, History
         .map(|name| cost_total::armada_workspaces(env.meta, name))
         .transpose()?;
     let wanted = |ws: &str| members.as_ref().is_none_or(|names| names.contains(ws));
-    let history: Vec<(String, summary::Summary)> = read(env, opts.ws.as_deref(), since)?
+    let read: Vec<(String, Vec<Record>)> = read(env, opts.ws.as_deref(), since)?
         .into_iter()
         .filter(|(ws, _)| wanted(ws))
+        .collect();
+    let times = read
+        .iter()
+        .map(|(ws, records)| (ws.as_str(), records.iter().map(Record::at).collect()));
+    let lost = cost_total::Lost::find(env.meta, times, since, |ws| {
+        wanted(ws) && opts.ws.as_deref().is_none_or(|only| only == ws)
+    });
+    let history: Vec<(String, summary::Summary)> = read
+        .iter()
         .map(|(ws, records)| {
             let within: Vec<&Record> = records.iter().filter(|rec| rec.at() >= since).collect();
-            (ws, summary::fold(&within, env.prices))
+            (ws.clone(), summary::fold(&within, env.prices))
         })
         .collect();
     let mut ci = ci_report(opts, env, since, ci_cost::Group::Ws).spent();
     ci.retain(|ws, _| wanted(ws));
-    let report = cost_total::report(&history, &ci);
+    let report = cost_total::report(&history, &ci, &lost);
     let mut out = Printed::default();
 
     if opts.json {

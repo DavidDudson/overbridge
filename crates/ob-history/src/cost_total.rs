@@ -1,5 +1,6 @@
 //! `--by cost`: each workspace's token cost and agent time from its history, joined with the estimate and runtime of
-//! its recorded CI jobs. A part nobody recorded stays absent and marks the total partial; it is never zero.
+//! its recorded CI jobs. A part nobody recorded stays absent and marks the total partial; it is never zero. So does
+//! a part whose log was cut inside the window.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -10,6 +11,7 @@ use crate::ci_cost::{self, CiSpent};
 use crate::error::HistoryError;
 use crate::num::{num, to_f64, to_fixed};
 use crate::report::{duration, pad_end, pad_start};
+use crate::store;
 use crate::summary::Summary;
 
 const MISSING: &str = "not recorded";
@@ -116,7 +118,61 @@ struct Spent {
     time: Pair,
 }
 
+/// The workspaces whose history or CI jobs were cut away from the window, as the markers beside the logs say.
+#[derive(Debug, Default)]
+pub(crate) struct Lost {
+    history: BTreeSet<String>,
+    ci: BTreeSet<String>,
+}
+
+impl Lost {
+    /// `read` holds the times of each workspace's history lines that were read. The server's store may still hold
+    /// what the file dropped, which takes both ends of the dropped range: it may have missed the newer lines.
+    pub(crate) fn find<'a>(
+        meta: &Path,
+        read: impl IntoIterator<Item = (&'a str, Vec<f64>)>,
+        since: f64,
+        wanted: impl Fn(&str) -> bool,
+    ) -> Self {
+        let history = read
+            .into_iter()
+            .filter(|(ws, times)| {
+                ob_fs::trimmed(&store::file_for(&meta.join("history"), ws)).is_some_and(|cut| {
+                    let held = times.iter().any(|at| *at <= cut.from)
+                        && times.iter().any(|at| (*at - cut.to).abs() < f64::EPSILON);
+                    cut.to >= since && !held
+                })
+            })
+            .map(|(ws, _)| ws.to_owned())
+            .collect();
+        let ci = ob_fs::trimmed(&store::file_for(&meta.join("ci-jobs"), "jobs"))
+            .into_iter()
+            .flat_map(|cut| cut.ws)
+            .filter(|(ws, newest)| *newest >= since && wanted(ws))
+            .map(|(ws, _)| ws)
+            .collect();
+
+        Self { history, ci }
+    }
+}
+
 impl Spent {
+    /// Marks the agent side when its history lost lines, which leaves what remains too low.
+    fn with_history_cut(mut self, cut: bool) -> Self {
+        for pair in [&mut self.cost, &mut self.time] {
+            pair.agent.short |= cut;
+        }
+        self
+    }
+
+    /// Marks the CI side when the ledger lost jobs.
+    fn with_jobs_cut(mut self, cut: bool) -> Self {
+        for pair in [&mut self.cost, &mut self.time] {
+            pair.ci.short |= cut;
+        }
+        self
+    }
+
     fn of(history: Option<&Summary>, ci: Option<CiSpent>) -> Self {
         let tokens = history.map_or_else(Part::default, |found| {
             let turns = &found.cost;
@@ -189,10 +245,15 @@ impl Spent {
 pub(crate) struct Report {
     rows: Vec<(String, Spent)>,
     total: Spent,
+    cut: bool,
 }
 
 /// Joins the folded history of each workspace with its recorded CI jobs.
-pub(crate) fn report(history: &[(String, Summary)], ci: &BTreeMap<String, CiSpent>) -> Report {
+pub(crate) fn report(
+    history: &[(String, Summary)],
+    ci: &BTreeMap<String, CiSpent>,
+    lost: &Lost,
+) -> Report {
     let history: BTreeMap<&str, &Summary> = history
         .iter()
         .map(|(ws, summary)| (ws.as_str(), summary))
@@ -205,7 +266,9 @@ pub(crate) fn report(history: &[(String, Summary)], ci: &BTreeMap<String, CiSpen
     let mut rows: Vec<(String, Spent)> = names
         .into_iter()
         .map(|ws| {
-            let spent = Spent::of(history.get(ws).copied(), ci.get(ws).copied());
+            let spent = Spent::of(history.get(ws).copied(), ci.get(ws).copied())
+                .with_history_cut(lost.history.contains(ws))
+                .with_jobs_cut(lost.ci.contains(ws));
             (ws.to_owned(), spent)
         })
         .filter(|(_, spent)| spent.recorded())
@@ -219,9 +282,14 @@ pub(crate) fn report(history: &[(String, Summary)], ci: &BTreeMap<String, CiSpen
         .iter()
         .map(|(_, spent)| *spent)
         .reduce(Spent::plus)
-        .unwrap_or_default();
+        .unwrap_or_default()
+        // a workspace whose every job was cut has no row to carry its mark
+        .with_history_cut(!lost.history.is_empty())
+        .with_jobs_cut(!lost.ci.is_empty());
 
-    Report { rows, total }
+    let cut = !lost.history.is_empty() || !lost.ci.is_empty();
+
+    Report { rows, total, cut }
 }
 
 impl Report {
@@ -242,6 +310,12 @@ impl Report {
     }
 
     pub(crate) fn lines(&self) -> Vec<String> {
+        if self.rows.is_empty() && self.cut {
+            return vec![
+                "nothing left for this selection: records inside the window were trimmed"
+                    .to_owned(),
+            ];
+        }
         if self.rows.is_empty() {
             return vec!["no cost or time recorded for this selection".to_owned()];
         }
@@ -271,7 +345,7 @@ impl Report {
     }
 }
 
-/// The workspaces of the armada `name`: its live record, else its latest closed one.
+/// Every workspace the armada `name` has used: its live record, else its latest closed one.
 pub(crate) fn armada_workspaces(meta: &Path, name: &str) -> Result<BTreeSet<String>, HistoryError> {
     let unknown = || HistoryError::UnknownArmada(name.to_owned());
     if name.is_empty() || name.starts_with('.') || name.contains(['/', '\\']) {
@@ -309,12 +383,19 @@ pub(crate) fn armada_workspaces(meta: &Path, name: &str) -> Result<BTreeSet<Stri
     let record: Value =
         serde_json::from_slice(&text).map_err(|source| HistoryError::Parse { path, source })?;
 
-    Ok(record
-        .get("items")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .filter_map(|item| item.get("workspace")?.as_str().map(str::to_owned))
+    let listed = |field: &str| {
+        record
+            .get(field)
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+    };
+    // a record no change has touched since an earlier release has only its items
+    let held = listed("items").filter_map(|item| item.get("workspace"));
+
+    Ok(listed("workspaces")
+        .chain(held)
+        .filter_map(|ws| ws.as_str().map(str::to_owned))
         .collect())
 }
 
