@@ -175,7 +175,7 @@ pub(super) fn content_of(shell: &Shell, ws: &str, side: Side) -> Content {
         .unwrap_or(own)
 }
 
-/// Whether the diff keeps the keyboard from the panes. One that covers a one-pane window's diff can take it.
+/// Whether the diff keeps the keyboard from the panes. A pane covering the diff of a one-pane window can take it.
 pub(super) fn diff_has_keys(shell: &Shell, ws: &str) -> bool {
     let width = shell.diff_column.width();
 
@@ -203,20 +203,21 @@ fn give_back(shell: &mut Shell, ws: &str) {
     shell.pending.shown = None;
 }
 
-/// The user asked for the diff: what waits now does not take its place again. False when nothing had.
+/// The user asked for the diff: what waits now does not take its place again. False when nothing covered it.
 pub(super) fn dismiss(shell: &mut Shell) -> bool {
     let ws = shell.controller.workspaces().focused().map(str::to_owned);
-    let Some(ws) = ws.filter(|ws| {
-        let shown = shell.pending.shown.as_ref();
-        shown.is_some_and(|shown| shown.ws == *ws)
-    }) else {
+    let Some(ws) = ws else {
         return false;
     };
     let put_away = waiting_in(shell, &ws);
     shell.pending.dismissed.extend(put_away);
-    give_back(shell, &ws);
+    let shown = shell.pending.shown.as_ref();
+    let covered = shown.is_some_and(|shown| shown.ws == ws);
+    if covered {
+        give_back(shell, &ws);
+    }
 
-    true
+    covered
 }
 
 /// The diff chord or button over a covered diff shows it with the keyboard. False when nothing covers it.
@@ -267,9 +268,9 @@ pub(super) fn sync(shell: &mut Shell) {
     match place(shell, &ws) {
         Place::Busy => {}
         Place::Taken => {
-            // the user gave the side to something else
             let left = shell.pending.shown.take().is_some() && !moved;
             if left {
+                // the user gave the side to something else
                 shell.pending.dismissed.extend(here);
             } else {
                 shell.pending.met.extend(here);
@@ -280,16 +281,17 @@ pub(super) fn sync(shell: &mut Shell) {
 }
 
 fn settle(shell: &mut Shell, ws: &str, here: &Items) {
-    let put_by = &shell.pending.dismissed | &shell.pending.met;
-    let kind = shell.pending.shown.as_ref().map(|shown| shown.kind);
-    let held = kind.map(|kind| (kind, hold(shell, ws, kind)));
-    if held.is_none() && shell.diffs.writing(ws) {
+    if shell.diffs.writing(ws) {
+        give_back(shell, ws);
         return;
     }
+    let not_fresh = &shell.pending.dismissed | &shell.pending.met;
+    let kind = shell.pending.shown.as_ref().map(|shown| shown.kind);
+    let held = kind.map(|kind| (kind, hold(shell, ws, kind)));
     let step = if held.is_some() && here.is_empty() {
         Step::GiveBack
     } else {
-        next(held, &here.difference(&put_by).cloned().collect())
+        next(held, &here.difference(&not_fresh).cloned().collect())
     };
     match step {
         Step::Keep => {}

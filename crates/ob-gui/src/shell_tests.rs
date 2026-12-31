@@ -3744,7 +3744,7 @@ fn quiet_shell(cx: &mut TestAppContext, width: f32) -> (Entity<Shell>, &mut Visu
 }
 
 /// The requests named wait in `work`, and one proposal when `proposed`. What is then drawn over the diff.
-fn wait_for(
+fn set_waiting(
     shell: &Entity<Shell>,
     cx: &mut VisualTestContext,
     requests: &[&str],
@@ -3798,7 +3798,10 @@ fn a_request_takes_the_diffs_place_without_the_keyboard_until_none_waits(cx: &mu
         })
     };
 
-    assert_eq!(wait_for(&shell, cx, &["a"], false), Some(Content::Requests));
+    assert_eq!(
+        set_waiting(&shell, cx, &["a"], false),
+        Some(Content::Requests)
+    );
     assert!(cx.debug_bounds("requests-pane").is_some());
     cx.simulate_keystrokes("a y");
     assert_eq!(
@@ -3818,7 +3821,7 @@ fn a_request_takes_the_diffs_place_without_the_keyboard_until_none_waits(cx: &mu
     });
     assert_eq!(pressed, [(true, false), (true, true)]);
 
-    assert_eq!(wait_for(&shell, cx, &[], false), None);
+    assert_eq!(set_waiting(&shell, cx, &[], false), None);
     assert!(diff_has_keys(&shell, cx));
 }
 
@@ -3827,7 +3830,7 @@ fn only_a_new_item_covers_a_diff_the_user_went_back_to(cx: &mut TestAppContext) 
     let (shell, cx) = quiet_shell(cx, 1600.0);
 
     let first = [(&[][..], true), (&["a"][..], true), (&[][..], true)]
-        .map(|(requests, proposed)| wait_for(&shell, cx, requests, proposed));
+        .map(|(requests, proposed)| set_waiting(&shell, cx, requests, proposed));
     assert_eq!(
         first,
         [Content::Proposals, Content::Requests, Content::Proposals].map(Some)
@@ -3836,7 +3839,10 @@ fn only_a_new_item_covers_a_diff_the_user_went_back_to(cx: &mut TestAppContext) 
     cx.update(|window, cx| shell.update(cx, |shell, cx| shell.toggle_diff(window, cx)));
     let back = over_diff(&shell, cx);
     assert_eq!((back, diff_has_keys(&shell, cx)), (None, true));
-    assert_eq!(wait_for(&shell, cx, &["a"], true), Some(Content::Requests));
+    assert_eq!(
+        set_waiting(&shell, cx, &["a"], true),
+        Some(Content::Requests)
+    );
     cx.simulate_keystrokes("alt-r");
     assert!(shell.read_with(cx, |shell, _| requests_side::focused(shell)));
     cx.simulate_keystrokes("alt-r");
@@ -3845,11 +3851,11 @@ fn only_a_new_item_covers_a_diff_the_user_went_back_to(cx: &mut TestAppContext) 
     shell.update(cx, |shell, _| {
         shell.diff_column.sides = Sides::default().picked(Side::Right, Content::Tasks);
     });
-    assert_eq!(wait_for(&shell, cx, &["a", "b"], true), None);
+    assert_eq!(set_waiting(&shell, cx, &["a", "b"], true), None);
     shell.update(cx, |shell, _| shell.diff_column.sides = Sides::default());
     assert_eq!(over_diff(&shell, cx), None);
     assert_eq!(
-        wait_for(&shell, cx, &["a", "b", "c"], true),
+        set_waiting(&shell, cx, &["a", "b", "c"], true),
         Some(Content::Requests)
     );
 }
@@ -3868,9 +3874,43 @@ fn a_diff_being_commented_on_is_covered_only_after_the_note(cx: &mut TestAppCont
     });
 
     assert!(writing);
-    assert_eq!(wait_for(&shell, cx, &["a"], false), None);
+    assert_eq!(set_waiting(&shell, cx, &["a"], false), None);
     shell.update(cx, |shell, _| shell.diffs.retain(|_| false));
     assert_eq!(over_diff(&shell, cx), Some(Content::Requests));
+
+    shell.update(cx, |shell, _| {
+        let read = crate::proposals_files::files("a.txt", "@@ -1 +1,2 @@\n x\n+y\n");
+        shell.diffs.ensure("work");
+        let pane = shell.diffs.get("work").expect("a pane");
+        pane.set_files(read.files, Vec::new());
+        pane.pick(Pick::Line(3));
+        pane.pick(Pick::Command(Command::Comment(ob_gui_diff::Side::New)));
+    });
+    assert_eq!(over_diff(&shell, cx), None);
+}
+
+#[gpui::test]
+fn a_diff_asked_for_before_the_next_draw_is_not_covered(cx: &mut TestAppContext) {
+    let (shell, cx) = quiet_shell(cx, 1600.0);
+    assert_eq!(
+        set_waiting(&shell, cx, &["a"], false),
+        Some(Content::Requests)
+    );
+    cx.update(|window, cx| shell.update(cx, |shell, cx| shell.toggle_diff(window, cx)));
+    assert_eq!(set_waiting(&shell, cx, &[], false), None);
+
+    shell.update(cx, |shell, _| {
+        let asked = include_str!("../../../proto/fixtures/gui/gui-requests.full.json");
+        let mut asked: serde_json::Value = serde_json::from_str(asked).expect("json");
+        let mut row = asked["rows"][1].clone();
+        row["ws"] = "work".into();
+        row["id"] = "b".repeat(32).into();
+        asked["rows"] = vec![row].into();
+        shell.requests.apply(Ok(asked.to_string()));
+        pending_side::dismiss(shell);
+    });
+
+    assert_eq!(over_diff(&shell, cx), None);
 }
 
 #[gpui::test]
@@ -3882,17 +3922,17 @@ fn in_one_pane_a_request_covers_the_diff_and_never_the_terminal(cx: &mut TestApp
         (pane, placement)
     };
 
-    wait_for(&shell, cx, &["a"], false);
+    set_waiting(&shell, cx, &["a"], false);
     assert_eq!(drawn(cx), (false, Placement::Hidden));
 
     shell.update(cx, |shell, _| shell.diff_column.open_full("work"));
     assert_eq!(over_diff(&shell, cx), None);
-    wait_for(&shell, cx, &["a", "b"], false);
+    set_waiting(&shell, cx, &["a", "b"], false);
     cx.simulate_keystrokes("a y");
     let armed = shell.read_with(cx, |shell, _| shell.requests.wants_escape());
     assert_eq!((drawn(cx), armed), ((true, Placement::Full), false));
 
-    wait_for(&shell, cx, &[], false);
+    set_waiting(&shell, cx, &[], false);
     assert_eq!(drawn(cx), (false, Placement::Full));
 }
 

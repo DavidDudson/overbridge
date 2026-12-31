@@ -1173,6 +1173,7 @@ impl Shell {
     }
 
     fn open_full_diff(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        pending_side::dismiss(self);
         let Some(workspace) = self.controller.workspaces().focused().map(str::to_owned) else {
             return;
         };
