@@ -177,6 +177,7 @@ impl PanesHost {
 mod tests {
     use std::path::PathBuf;
 
+    use gpui::TestAppContext;
     use ob_gui_api::Theme;
     use pretty_assertions::assert_eq;
 
@@ -206,12 +207,14 @@ mod tests {
         assert_eq!(host.kind_of("ws1", false), PaneKind::Claude);
     }
 
-    #[test]
-    fn a_change_during_a_check_asks_for_one_more() {
+    #[gpui::test]
+    fn a_change_during_a_check_asks_for_one_more(cx: &mut TestAppContext) {
         let mut host = host();
         host.reviving = Some(false);
 
         assert!(host.revive(Some("ws1")).is_none());
-        assert_eq!(host.reviving, Some(true));
+        let after = cx.update(|cx| host.finish_revive("ws1", false, cx));
+
+        assert_eq!(after, Revival::Again);
     }
 }
