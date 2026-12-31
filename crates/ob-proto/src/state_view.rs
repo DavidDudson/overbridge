@@ -1,0 +1,181 @@
+//! The tolerant read view of `state.json`: its workspaces and their claims.
+//!
+//! Unlike [`crate::state::State`] it reads an old or partial record. A value that is absent reads as none;
+//! a value of the wrong shape is a [`StateError`], never a silent none.
+
+use std::fmt;
+
+use serde_json::{Map, Value};
+
+/// Why `state.json` could not be read.
+#[derive(Debug)]
+pub enum StateError {
+    /// The file is there and could not be read.
+    Unreadable(std::io::Error),
+    /// The text is not JSON.
+    Syntax(serde_json::Error),
+    /// The top level is not a mapping.
+    Root(&'static str),
+    /// The value at `at` is not the kind the view reads there.
+    Shape {
+        at: String,
+        found: &'static str,
+        wanted: &'static str,
+    },
+}
+
+impl fmt::Display for StateError {
+    fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Unreadable(why) => write!(out, "state.json: {why}"),
+            Self::Syntax(why) => write!(out, "state.json: {why}"),
+            Self::Root(found) => write!(out, "state.json: expected a mapping, got {found}"),
+            Self::Shape { at, found, wanted } => {
+                write!(out, "state.json: {at} is {found}, not {wanted}")
+            }
+        }
+    }
+}
+
+impl std::error::Error for StateError {}
+
+/// How a message names the kind of `value`.
+#[must_use]
+pub const fn describe(value: Option<&Value>) -> &'static str {
+    match value {
+        None => "missing",
+        Some(Value::Null) => "null",
+        Some(Value::Bool(_)) => "a boolean",
+        Some(Value::Number(_)) => "a number",
+        Some(Value::String(_)) => "a string",
+        Some(Value::Array(_)) => "an array",
+        Some(Value::Object(_)) => "an object",
+    }
+}
+
+/// # Errors
+/// `text` is not JSON.
+pub fn parse(text: &str) -> Result<Value, StateError> {
+    serde_json::from_str(text).map_err(StateError::Syntax)
+}
+
+fn mapping(at: impl FnOnce() -> String, value: &Value) -> Result<&Map<String, Value>, StateError> {
+    value.as_object().ok_or_else(|| StateError::Shape {
+        at: at(),
+        found: describe(Some(value)),
+        wanted: "a mapping",
+    })
+}
+
+/// The workspaces of a state, in the order written.
+#[derive(Debug, Clone, Copy)]
+pub struct Workspaces<'state>(&'state Map<String, Value>);
+
+impl<'state> Workspaces<'state> {
+    /// # Errors
+    /// `state` or its `workspaces` is not a mapping.
+    pub fn of(state: &'state Value) -> Result<Self, StateError> {
+        let Some(top) = state.as_object() else {
+            return Err(StateError::Root(describe(Some(state))));
+        };
+        let found = top.get("workspaces");
+
+        found
+            .and_then(Value::as_object)
+            .map(Self)
+            .ok_or_else(|| StateError::Shape {
+                at: "workspaces".to_owned(),
+                found: describe(found),
+                wanted: "a mapping",
+            })
+    }
+
+    /// The records as written.
+    #[must_use]
+    pub const fn fields(self) -> &'state Map<String, Value> {
+        self.0
+    }
+
+    /// Workspace `name`; none when there is no such one.
+    ///
+    /// # Errors
+    /// Its record is not a mapping.
+    pub fn record(self, name: &str) -> Result<Option<Record<'state>>, StateError> {
+        self.0
+            .get_key_value(name)
+            .map(|(name, value)| {
+                let fields = mapping(|| format!("workspaces.{name}"), value)?;
+
+                Ok(Record { name, fields })
+            })
+            .transpose()
+    }
+}
+
+/// One workspace's record.
+#[derive(Debug, Clone, Copy)]
+pub struct Record<'state> {
+    name: &'state str,
+    fields: &'state Map<String, Value>,
+}
+
+impl<'state> Record<'state> {
+    /// The claim of `repo`; none when the workspace holds none.
+    ///
+    /// # Errors
+    /// `repos` or the claim is not a mapping.
+    pub fn claim(self, repo: &str) -> Result<Option<Claim<'state>>, StateError> {
+        let name = self.name;
+        let Some(repos) = self.fields.get("repos") else {
+            return Ok(None);
+        };
+
+        mapping(|| format!("workspaces.{name}.repos"), repos)?
+            .get_key_value(repo)
+            .map(|(repo, value)| {
+                let at = || format!("workspaces.{name}.repos.{repo}");
+                let fields = mapping(at, value)?;
+
+                Ok(Claim { name, repo, fields })
+            })
+            .transpose()
+    }
+}
+
+/// One repo's claim.
+#[derive(Debug, Clone, Copy)]
+pub struct Claim<'state> {
+    name: &'state str,
+    repo: &'state str,
+    fields: &'state Map<String, Value>,
+}
+
+impl<'state> Claim<'state> {
+    /// The claimed branch.
+    ///
+    /// # Errors
+    /// It is not a string.
+    pub fn branch(self) -> Result<Option<&'state str>, StateError> {
+        self.text("branch")
+    }
+
+    /// The branch this one was cut from, when not the default.
+    ///
+    /// # Errors
+    /// It is not a string.
+    pub fn base(self) -> Result<Option<&'state str>, StateError> {
+        self.text("base")
+    }
+
+    fn text(self, field: &str) -> Result<Option<&'state str>, StateError> {
+        match self.fields.get(field) {
+            None | Some(Value::Null) => Ok(None),
+            Some(Value::String(text)) => Ok(Some(text)),
+            found => Err(StateError::Shape {
+                at: format!("workspaces.{}.repos.{}.{field}", self.name, self.repo),
+                found: describe(found),
+                wanted: "a string",
+            }),
+        }
+    }
+}

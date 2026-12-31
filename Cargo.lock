@@ -5576,7 +5576,6 @@ dependencies = [
  "ob-proc",
  "ob-proto",
  "ob-shellview",
- "ob-spawn",
  "ob-stacks",
  "ob-testkit",
  "pretty_assertions",
