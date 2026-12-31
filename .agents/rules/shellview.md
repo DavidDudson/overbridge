@@ -6,6 +6,7 @@ paths:
 
 - Read a command's structure from `src/ast.rs` (tree-sitter-bash). Never add a hand-written command lexer. A line that does not parse, or that the grammar is known to misread (`misjoined`, `drops_text`), is refused or over-detected, never passed. `split_command` accepts only the node kinds in `SIMPLE_KINDS`; add a case to its table before adding a kind.
 - The JS tokenizers in `mods/compact-work/hooks` (`poll-gate.mjs`, `register.jsx`) stay hand-written: a mod loads no native parser, and they only meter polling and label removed files. Never gate a guard or history decision on them.
+- Never call `Node::parent` in a walk (it re-descends from the root), and never match a pattern over everything before or after each quoted string: the guard runs on every call, and either costs the square of the command's length. Take parents from `ast::Links`, and give a pattern only the text it can reach.
 - Drop a heredoc body only when its closing line is exactly the delimiter; otherwise keep the whole command visible.
 - Classify what a check command checks only through `check_kind` (`src/kind.rs`), from the parsed program and subcommand. A new tool is a table row there; never add a repo's recipe name.
 - Keep `ob-shellview` free of overbridge dependencies. Use `regress` for patterns with ECMAScript semantics.
