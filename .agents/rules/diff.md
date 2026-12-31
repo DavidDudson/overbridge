@@ -2,6 +2,8 @@
 paths:
   - "crates/ob-diff/**"
   - "crates/ob-diffview/**"
+  - "crates/ob-syntax/**"
+  - "crates/ob-provider-*-syntax/**"
   - "crates/ob-worktree/**"
   - "crates/ob-proto/src/gui/hunk.rs"
   - "crates/ob-proto/src/gui/scope.rs"
