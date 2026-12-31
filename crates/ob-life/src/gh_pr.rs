@@ -143,12 +143,12 @@ impl Shipped {
     }
 }
 
-/// Why these words may not run yet. Nothing is refused before the next major release.
+/// Why these words may not run yet.
 fn gate(
     next_major: bool,
     words: &[String],
     checked_out: impl FnOnce() -> Option<String>,
-    view: impl FnOnce(&[String]) -> Option<String>,
+    view: impl FnOnce(&[String]) -> Result<String, String>,
     held: impl FnOnce(&Shipped) -> Result<Vec<Undecided>, Failure>,
 ) -> Result<Option<String>, Failure> {
     if !next_major {
@@ -156,10 +156,15 @@ fn gate(
     }
     let shipped = match named_view(words) {
         Some(args) => {
-            let Some((branch, number)) = view(&args).as_deref().and_then(head_of) else {
-                return Ok(Some(
-                    "could not read the head branch of that PR, so its findings cannot be checked. Try again".to_owned(),
-                ));
+            let read = view(&args)
+                .and_then(|reply| head_of(&reply).ok_or_else(|| "gh named no branch".to_owned()));
+            let (branch, number) = match read {
+                Ok(found) => found,
+                Err(why) => {
+                    return Ok(Some(format!(
+                        "could not read the head branch of that PR, so its findings cannot be checked: {why}"
+                    )));
+                }
             };
 
             Some(Shipped::Named { branch, number })
@@ -178,7 +183,7 @@ fn gate(
 fn held_findings(
     ctx: &Ctx<'_>,
     dir: &Path,
-    (ws, repo): (&str, &str),
+    claim: Option<&(String, String)>,
     words: &[String],
     shipped: &Shipped,
 ) -> Result<Vec<Undecided>, Failure> {
@@ -186,9 +191,20 @@ fn held_findings(
     let own = elsewhere.is_none();
     let slug = elsewhere.or_else(|| slug_of(dir));
     let remote = slug.as_deref().and_then(|slug| slug.rsplit('/').next());
-    let names: Vec<&str> = [own.then_some(repo), remote]
+    let registered: Vec<String> = ob_config::registry(&ctx.env.root)
         .into_iter()
-        .flatten()
+        .filter(|(_, known)| {
+            slug.as_deref()
+                .is_some_and(|slug| known.eq_ignore_ascii_case(slug))
+        })
+        .map(|(name, _)| name)
+        .collect();
+    let names: Vec<&str> = claim
+        .filter(|_| own)
+        .map(|(_, repo)| repo.as_str())
+        .into_iter()
+        .chain(registered.iter().map(String::as_str))
+        .chain(remote)
         .collect();
     let meta = ctx.env.root.join(".overbridge");
 
@@ -197,6 +213,9 @@ fn held_findings(
             ob_work::undecided_anywhere(&meta, &names, branch, Some(*number))
         }
         Shipped::Own(branch) => {
+            let Some((ws, repo)) = claim else {
+                return Ok(Vec::new());
+            };
             let pr = read_state_value(ctx)?.and_then(|state| {
                 state
                     .pointer(&format!("/workspaces/{ws}/repos/{repo}/pr"))
@@ -327,21 +346,22 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, args: &[&str]) -> Result<i32, Failure> {
     let words = absolute_files(verb, words, &ctx.env.cwd);
     let path = (ctx.var)("PATH");
 
-    if let Some((ws, repo)) = &held
-        && let Some(why) = gate(
-            crate::next_major(ctx),
-            &words,
-            || current_branch(&dir),
-            |args| {
-                let call = GhCall::new(args, LIMIT)
-                    .in_dir(&dir)
-                    .with_path(path.as_deref());
+    if let Some(why) = gate(
+        crate::next_major(ctx),
+        &words,
+        || current_branch(&dir),
+        |args| {
+            let call = GhCall::new(args, LIMIT)
+                .in_dir(&dir)
+                .with_path(path.as_deref());
 
-                GhProcess::default().run(&call).ok().map(|out| out.stdout)
-            },
-            |shipped| held_findings(ctx, &dir, (ws, repo), &words, shipped),
-        )?
-    {
+            GhProcess::default()
+                .run(&call)
+                .map(|out| out.stdout)
+                .map_err(|failure| failure.to_string())
+        },
+        |shipped| held_findings(ctx, &dir, held.as_ref(), &words, shipped),
+    )? {
         return Err(Failure::say(why));
     }
     let input = reads_stdin(&words).then(|| (ctx.stdin)());
@@ -437,7 +457,7 @@ mod tests {
             next_major,
             &words,
             || Some("here".to_owned()),
-            |_| Some(r#"{"headRefName":"theirs","number":12}"#.to_owned()),
+            |_| Ok(r#"{"headRefName":"theirs","number":12}"#.to_owned()),
             |_| Ok(vec![found]),
         )
         .ok()
@@ -453,11 +473,17 @@ mod tests {
     #[test]
     fn a_named_pr_that_cannot_be_read_is_refused() {
         let words = owned(&["pr", "merge", "12"]);
-        let got = gate(true, &words, || None, |_| None, |_| Ok(Vec::new()))
-            .ok()
-            .unwrap();
+        let got = gate(
+            true,
+            &words,
+            || None,
+            |_| Err("no such PR".to_owned()),
+            |_| Ok(Vec::new()),
+        )
+        .ok()
+        .unwrap();
 
-        assert_eq!(got.map(|why| why.contains("could not read")), Some(true));
+        assert_eq!(got.map(|why| why.ends_with(": no such PR")), Some(true));
     }
 
     #[rstest]

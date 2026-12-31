@@ -33,7 +33,6 @@ fn submit_dirs(command: &str, cwd: &Path, expand: impl Fn(&Path, &str) -> PathBu
 }
 
 /// The first refusal among the layers of the stacks `dirs` submit. A folder whose layers are unknown is refused.
-/// Nothing is refused before the next major release.
 fn held(
     next_major: bool,
     dirs: &[PathBuf],

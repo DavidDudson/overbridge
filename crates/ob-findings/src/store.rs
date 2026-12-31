@@ -15,7 +15,7 @@ use crate::record::Finding;
 const KINDS: [&str; 4] = ["finding", "disposition", "finding-link", "finding-triage"];
 
 /// Every UTF-16 unit outside `[\w@.-]` becomes `_`.
-fn safe(ws: &str) -> String {
+pub(crate) fn safe(ws: &str) -> String {
     ws.chars()
         .map(|ch| {
             if ch.is_ascii_alphanumeric() || matches!(ch, '_' | '@' | '.' | '-') {

@@ -259,7 +259,7 @@ struct Act<'run> {
     values: Values,
     now_ms: i64,
     /// The root whose findings hold a PR back; none before the next major release.
-    gate: Option<std::path::PathBuf>,
+    findings_root: Option<std::path::PathBuf>,
 }
 
 impl Act<'_> {
@@ -273,7 +273,7 @@ impl Act<'_> {
 
     /// Why the head branch of `target` may not ship yet. One that cannot be read holds it back.
     fn held(&self, target: &Target<'_>) -> Option<String> {
-        let root = self.gate.as_deref()?;
+        let root = self.findings_root.as_deref()?;
         let number = target.number.to_string();
         let reply = self.pr(target, &["view", &number, "--json", "headRefName"]);
         let branch = serde_json::from_str::<Value>(&reply.stdout)
@@ -878,7 +878,7 @@ fn act(env: &Env, gh: &dyn Gh, args: &[&str], now_ms: u64) -> Result<String, Act
         gh,
         values: Values::new(&env.meta()),
         now_ms: i64::try_from(now_ms).unwrap_or(i64::MAX),
-        gate: ob_proc::next_major().then(|| env.root.clone()),
+        findings_root: ob_proc::next_major().then(|| env.root.clone()),
     };
 
     if matches!(*action, "merge" | "ready" | "auto" | "no-auto")
@@ -1221,7 +1221,7 @@ mod tests {
             gh: &script,
             values: Values::new(&root.path().join(".overbridge")),
             now_ms: 1,
-            gate: next_major.then(|| root.path().to_path_buf()),
+            findings_root: next_major.then(|| root.path().to_path_buf()),
         };
 
         let said = run.merge(&Target {

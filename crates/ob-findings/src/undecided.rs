@@ -32,8 +32,9 @@ pub fn undecided(
     held(Store::new(meta).read(ws), repos, branch, pr)
 }
 
-/// [`undecided`] over every workspace, for a PR that may be another workspace's or a removed one's. A finding that
-/// names neither a branch nor a PR says nothing about this one.
+/// [`undecided`] over every workspace, for a PR that may be another workspace's or a removed one's.
+///
+/// A finding counts only when it names one of `repos` and either this branch or PR, or its workspace claims the branch.
 #[must_use]
 pub fn undecided_anywhere(
     meta: &Path,
@@ -42,24 +43,44 @@ pub fn undecided_anywhere(
     pr: Option<u64>,
 ) -> Vec<Undecided> {
     let store = Store::new(meta);
+    let state: Value = std::fs::read_to_string(meta.join("state.json"))
+        .ok()
+        .and_then(|text| serde_json::from_str(&text).ok())
+        .unwrap_or_default();
 
     store
         .workspaces()
         .iter()
         .flat_map(|ws| {
-            let placed = store
+            let claims = state
+                .get("workspaces")
+                .and_then(|all| all.get(ws)?.get("repos")?.as_object())
+                .is_some_and(|claimed| {
+                    claimed.iter().any(|(repo, claim)| {
+                        named(repos, repo)
+                            && claim.get("branch").and_then(Value::as_str) == Some(branch)
+                    })
+                });
+            let relevant = store
                 .read(ws)
                 .into_iter()
                 .filter(|record| {
+                    let of = record.get("pr").and_then(Value::as_u64);
+                    let placed = record.contains_key("branch") || of.is_some();
+                    let same_pr = of.zip(pr).is_none_or(|(of, pr)| of == pr);
+
                     text(record, "kind") != Some("finding")
-                        || record.contains_key("branch")
-                        || record.contains_key("pr")
+                        || same_pr && (claims || placed && record.contains_key("repo"))
                 })
                 .collect();
 
-            held(placed, repos, branch, pr)
+            held(relevant, repos, branch, pr)
         })
         .collect()
+}
+
+fn named(repos: &[&str], found: &str) -> bool {
+    repos.iter().any(|repo| repo.eq_ignore_ascii_case(found))
 }
 
 /// Why `branch` may not ship while `held` has findings.
@@ -86,7 +107,7 @@ fn held(
     pr: Option<u64>,
 ) -> Vec<Undecided> {
     let shipped = |record: &Map<String, Value>| {
-        let ours = text(record, "repo").is_none_or(|found| repos.contains(&found));
+        let ours = text(record, "repo").is_none_or(|found| named(repos, found));
         let here = text(record, "branch").map_or_else(
             || {
                 record
@@ -177,7 +198,23 @@ mod tests {
         let root = tempfile::tempdir().expect("root");
         let store = Store::new(root.path());
 
+        let claim = json!({"workspaces": {"c": {"repos": {"app": {"branch": "feat"}}}}});
+
+        std::fs::write(root.path().join("state.json"), claim.to_string()).expect("state");
+
         for (ws, line) in [
+            (
+                "c",
+                json!({"kind": "finding", "id": "claimed", "at": 1, "ws": "c", "repo": "app"}),
+            ),
+            (
+                "a",
+                json!({"kind": "finding", "id": "earlier-pr", "at": 1, "ws": "a", "repo": "app", "branch": "feat", "pr": 3}),
+            ),
+            (
+                "a",
+                json!({"kind": "finding", "id": "no-repo", "at": 1, "ws": "a", "pr": 7}),
+            ),
             (
                 "a",
                 json!({"kind": "finding", "id": "there", "at": 1, "ws": "a", "repo": "app", "branch": "feat"}),
@@ -201,12 +238,12 @@ mod tests {
                 .expect("stored");
         }
 
-        let held: Vec<String> = undecided_anywhere(root.path(), &["app"], "feat", Some(7))
+        let held: Vec<String> = undecided_anywhere(root.path(), &["App"], "feat", Some(7))
             .into_iter()
             .map(|found| found.id)
             .collect();
 
-        assert_eq!(held, ["there", "thread"]);
+        assert_eq!(held, ["there", "thread", "claimed"]);
         assert_eq!(refusal("feat", &[]), None);
     }
 }
