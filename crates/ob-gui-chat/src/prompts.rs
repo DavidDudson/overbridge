@@ -340,8 +340,8 @@ mod tests {
     #[rstest::rstest]
     #[case::markdown("```\n+--+\n```", Some("```\n+--+\n```"))]
     #[case::html(
-        "<div style=\"a:b\"><h1>Top</h1><p>x &lt; y</p></div>",
-        Some("Top\nx < y")
+        "<div style=\"a:b\"><h1>Top</h1><p>a &lt; b</p></div>",
+        Some("Top\na < b")
     )]
     #[case::picture_only("<div><img src=\"a.png\"></div>", None)]
     fn a_preview_is_drawn_as_text(#[case] preview: &str, #[case] want: Option<&str>) {
