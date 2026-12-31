@@ -62,6 +62,7 @@ const TOP_KEYS: &[&str] = &[
     "button-layout",
     "mcp-servers",
     "agent",
+    "comments",
 ];
 const PM_NAMES: &[&str] = &["github", "jira"];
 const PM_KEYS: &[&str] = &[
@@ -127,6 +128,8 @@ const AGENT_SETTING_KEYS: &[&str] = &[
     "local-review",
     "pr-open",
 ];
+const COMMENT_MODES: &[&str] = &["all", "none"];
+const COMMENTS_ROOT_ONLY: &str = "only allowed in the root config.yml, so a checked-out branch can't let its agent post comments";
 const AUTO_MERGE_ROOT_ONLY: &str =
     "only allowed in the root config.yml, so a checked-out branch can't turn on its own merging";
 const PR_OPEN_ROOT_ONLY: &str =
@@ -397,6 +400,7 @@ pub fn validate_config(
     check_assertions(&mut pred, raw, &mut config, root);
     diff(&mut pred, raw, &mut config, root);
     agent(&mut pred, raw, &mut config, root);
+    comments(&mut pred, raw, &mut config, root);
     check_inputs(&mut pred, raw, &mut config);
     check_verify_only(&mut pred, raw, &mut config);
     check_defer(&mut pred, raw, &mut config);
@@ -870,6 +874,32 @@ fn agent(pred: &mut Problems, raw: &Obj, config: &mut Value, root: bool) {
             _ if !root => pred.add("agent.pr-open", PR_OPEN_ROOT_ONLY),
             Some(mode) => put_in(config, &["agent", "prOpen"], mode.name().into()),
             None => pred.add("agent.pr-open", "expected draft, ready or ready-on-green"),
+        }
+    }
+}
+
+fn comments(pred: &mut Problems, raw: &Obj, config: &mut Value, root: bool) {
+    let Some(value) = def(raw, "comments") else {
+        return;
+    };
+
+    if !root {
+        pred.add("comments", COMMENTS_ROOT_ONLY);
+
+        return;
+    }
+    let Value::Object(block) = value else {
+        pred.add("comments", "expected a mapping with mode");
+
+        return;
+    };
+
+    pred.unknown_keys(block, &["mode"], "comments");
+
+    if let Some(mode) = def(block, "mode") {
+        match mode.as_str().filter(|name| COMMENT_MODES.contains(name)) {
+            Some(name) => config["comments"] = json!({ "mode": name }),
+            None => pred.add("comments.mode", "expected all or none"),
         }
     }
 }

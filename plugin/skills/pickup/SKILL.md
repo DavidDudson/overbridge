@@ -217,6 +217,7 @@ mcp__overbridge__pr_resolve {"thread": "<threadId>"}
 
 Both take the thread's node id (`threadId` above), not the comment id. They refuse a thread a person opened or wrote in, and one on a PR this workspace does not claim. Do not retry a refusal through `gh api`. Do neither for Dismiss items, declined Ask items or any
 human thread. A bot thread you fixed gets the same reply and resolution whichever bot opened it.
+Under `comments.mode: none` every reply is refused, `propose_reply` included: still resolve the fixed bot threads, submit no reply proposal, and put what you would have replied to bot and human threads in the summary.
 
 To answer a human thread, wait until the fix is pushed and any comments-mode proposals are cleared. Then submit the reply with `propose_reply` (thread id, body, why) and run `propose_review`. Only the user's approval posts it. On `closed` or `timedOut`, leave it proposed and name it in the summary. To change a reply after feedback, `propose_withdraw` it and submit a new one.
 

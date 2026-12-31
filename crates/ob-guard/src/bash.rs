@@ -218,11 +218,8 @@ fn shell_reason(
 
     advice.extend(native.advice);
 
-    if ctx.setting == Setting::Review
-        && (GH_WRITES.iter().any(|pattern| is_match(pattern, cmd))
-            || crate::gh_write::gh_write(cmd).is_some())
-    {
-        return block(REVIEW_BLOCK.to_owned());
+    if let Some(reason) = post_refusal(cmd, ctx) {
+        return block(reason.to_owned());
     }
 
     match deny::first_match(&ctx.deny, cmd) {
@@ -267,6 +264,23 @@ fn shell_reason(
             None
         }
     }
+}
+
+fn post_refusal(cmd: &str, ctx: &crate::tools::Ctx) -> Option<&'static str> {
+    if ctx.setting == Setting::Review
+        && (GH_WRITES.iter().any(|pattern| is_match(pattern, cmd))
+            || crate::gh_write::gh_write(cmd).is_some())
+    {
+        return Some(REVIEW_BLOCK);
+    }
+
+    (crate::gh_write::posts_comment(cmd) && !may_comment(ctx, crate::gh_write::named_repos(cmd)))
+        .then_some(ob_config::COMMENT_REFUSAL)
+}
+
+/// Whether the workspace's repos and every repo named outright allow a comment.
+pub(crate) fn may_comment(ctx: &crate::tools::Ctx, named: Vec<String>) -> bool {
+    ob_config::agents_may_comment(&ctx.root, ctx.repos.iter().flatten().cloned().chain(named))
 }
 
 /// Raw `gh` calls a native command answers, unless `gh-bulk.nudge` is off: refused on the next

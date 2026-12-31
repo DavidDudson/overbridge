@@ -305,6 +305,16 @@ fn rules(input: &hook::Input, ctx: &Ctx) -> Verdict {
             .map_or(Verdict::Allow, |reason| Verdict::Block(reason.to_owned()));
     }
 
+    if mcp_comment(tool) {
+        let named = string_field(ti, "owner")
+            .zip(string_field(ti, "repo"))
+            .map(|(owner, repo)| format!("{owner}/{repo}"));
+
+        if !crate::bash::may_comment(ctx, named.into_iter().collect()) {
+            return Verdict::Block(ob_config::COMMENT_REFUSAL.to_owned());
+        }
+    }
+
     if let Some(command) = pr_tool_command(tool, ti) {
         return crate::bash::pr_write_refusal(&command, ctx).map_or(Verdict::Allow, Verdict::Block);
     }
@@ -356,6 +366,35 @@ fn local_refusal(tool: &str, scope: &Scope<'_>, path: &str, abs: PathBuf) -> Opt
     };
 
     crate::local_dirs::refusal(scope, &abs, reach)
+}
+
+/// A GitHub, Jira or Atlassian MCP tool that writes a comment or a review.
+fn mcp_comment(tool: &str) -> bool {
+    tool.strip_prefix("mcp__")
+        .and_then(|rest| rest.split_once("__"))
+        .is_some_and(|(server, verb)| {
+            let server = server.to_ascii_lowercase();
+            let verb = verb.to_ascii_lowercase();
+
+            ["github", "jira", "atlassian"]
+                .iter()
+                .any(|name| server.contains(name))
+                && ["comment", "review", "reply"]
+                    .iter()
+                    .any(|word| verb.contains(word))
+                && ![
+                    "get",
+                    "list",
+                    "search",
+                    "request",
+                    "resolve",
+                    "unresolve",
+                    "delete",
+                    "dismiss",
+                ]
+                .iter()
+                .any(|read| verb.starts_with(read))
+        })
 }
 
 pub(crate) const FETCH_TOOL: &str = "WebFetch";
