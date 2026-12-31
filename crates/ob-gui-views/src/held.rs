@@ -1353,6 +1353,26 @@ mod tests {
     }
 
     #[test]
+    fn a_line_takes_a_comment_while_the_agent_is_still_reading() {
+        let mut pane = shown(&edited(|body| {
+            body["status"] = json!("preparing");
+            body.as_object_mut().expect("object").remove("held");
+        }));
+        pane.comment_at(Some(Spot {
+            file: "src/a.ts".to_owned(),
+            line: 3,
+            left: false,
+            quote: None,
+        }));
+
+        press(&mut pane, "c");
+        pane.write("x", Some("x"));
+        pane.write("enter", None);
+
+        assert!(pane.take_call().is_some());
+    }
+
+    #[test]
     fn the_panels_summary_left_as_it_was_is_not_kept() {
         let body = edited(|review| review["summary"] = Value::Null);
         let mut pane = shown(&body);
