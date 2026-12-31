@@ -179,9 +179,9 @@ fn a_review_workspace_gets_its_own_cache_and_a_heavy_run_its_own_width_and_memor
             ("NX_DAEMON", "false"),
             ("NX_PARALLEL", "1"),
             ("NG_BUILD_MAX_WORKERS", "1"),
+            ("VITEST_MAX_WORKERS", "1"),
             ("GOMAXPROCS", "1"),
             ("UV_THREADPOOL_SIZE", "1"),
-            ("VITEST_MAX_WORKERS", "1"),
             ("NX_CACHE_DIRECTORY", "/m/nx-cache/app/w"),
             ("NODE_OPTIONS", "--trace-warnings --max-old-space-size=4096"),
         ]

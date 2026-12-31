@@ -5967,6 +5967,7 @@ dependencies = [
  "ob-proc",
  "ob-proto",
  "ob-provider",
+ "ob-provider-git-hooks",
  "ob-pty",
  "ob-spawn",
  "ob-state",

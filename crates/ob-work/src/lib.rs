@@ -6,9 +6,9 @@
 // Tier-2 lints (see the note in `[workspace.lints]`).
 #![deny(clippy::as_conversions, clippy::wildcard_enum_match_arm)]
 
-use ob_provider::Registry;
 use ob_cli::Env;
 use ob_cli::GitCli;
+use ob_provider::Registry;
 
 mod ahead;
 mod app;

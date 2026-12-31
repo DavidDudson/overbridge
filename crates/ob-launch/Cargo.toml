@@ -28,6 +28,7 @@ serde_json.workspace = true
 thiserror.workspace = true
 
 [dev-dependencies]
+ob-provider-git-hooks = { path = "../ob-provider-git-hooks" }
 tempfile.workspace = true
 pretty_assertions.workspace = true
 rstest.workspace = true

@@ -45,7 +45,7 @@ pub struct LspSection {
     pub restart: Restart,
     /// Index with a lowered priority and refuse a cold start while `check` jobs saturate the machine.
     pub polite: bool,
-    /// The servers, one entry per language. A list in the user's file replaces the built-in ones.
+    /// The servers, one entry per language. A list in the user's file replaces this one.
     pub servers: Vec<ServerEntry>,
 }
 
