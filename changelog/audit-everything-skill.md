@@ -6,4 +6,5 @@ date = 2026-12-31
 [extra]
 group = "added"
 docs = "docs/guides/skills-plugin.md"
+media = "demos/cli-audit-everything-a982ed7e.mp4"
 +++
