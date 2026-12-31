@@ -5,4 +5,6 @@ date = 2026-12-31
 
 [extra]
 group = "added"
+media = "demos/cli-providers-adb92d51.mp4"
+media = "demos/cli-providers-adb92d51.mp4"
 +++

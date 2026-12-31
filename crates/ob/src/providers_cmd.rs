@@ -77,11 +77,7 @@ fn table(found: &Report) -> String {
             .and_then(|kind| kind.as_str().map(str::to_owned))
             .unwrap_or_default();
 
-        format!(
-            "{:width$}  {kind:8}  {state:8}  {}\n",
-            row.id,
-            reason(row)
-        )
+        format!("{:width$}  {kind:8}  {state:8}  {}\n", row.id, reason(row))
     });
     let unknown = found
         .unknown

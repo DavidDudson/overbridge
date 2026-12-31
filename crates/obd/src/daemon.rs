@@ -897,7 +897,10 @@ async fn providers_view(
     .await;
 
     answered.unwrap_or_else(|_| {
-        Reply::json(500, &serde_json::json!({ "error": "providers read aborted" }))
+        Reply::json(
+            500,
+            &serde_json::json!({ "error": "providers read aborted" }),
+        )
     })
 }
 

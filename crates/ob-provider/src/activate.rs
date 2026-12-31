@@ -74,14 +74,17 @@ struct Declaration {
 }
 
 fn declared(provider: &Provider, evidence: &impl Evidence) -> Option<Declaration> {
-    let decides = provider.detect.iter().any(
-        |marker| matches!(marker, Marker::Setting(key, _) if evidence.setting(key).is_some()),
-    );
+    let decides = provider
+        .detect
+        .iter()
+        .any(|marker| matches!(marker, Marker::Setting(key, _) if evidence.setting(key).is_some()));
 
     decides.then(|| Declaration {
-        named: provider.detect.iter().copied().find(|&marker| {
-            matches!(marker, Marker::Setting(..)) && shows(evidence, marker)
-        }),
+        named: provider
+            .detect
+            .iter()
+            .copied()
+            .find(|&marker| matches!(marker, Marker::Setting(..)) && shows(evidence, marker)),
     })
 }
 

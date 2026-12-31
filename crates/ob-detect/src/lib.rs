@@ -111,7 +111,12 @@ pub fn gather(registry: Registry, dir: &Path) -> Found {
         .filter_map(|marker| match marker {
             Marker::Dependency(name) => DEPENDENCY_TABLES
                 .iter()
-                .any(|table| manifest.get(table).and_then(|table| table.get(name)).is_some())
+                .any(|table| {
+                    manifest
+                        .get(table)
+                        .and_then(|table| table.get(name))
+                        .is_some()
+                })
                 .then_some(name),
             Marker::File(_)
             | Marker::RemoteHost(_)
@@ -186,7 +191,12 @@ pub fn report(
         .root
         .keys()
         .chain(overrides.repo.keys())
-        .filter(|name| !registry.providers().iter().any(|provider| provider.id == *name))
+        .filter(|name| {
+            !registry
+                .providers()
+                .iter()
+                .any(|provider| provider.id == *name)
+        })
         .cloned()
         .collect::<BTreeSet<_>>()
         .into_iter()
