@@ -11,15 +11,15 @@ use gpui_component::input::InputState;
 use gpui_component::{Icon, Sizable as _};
 use ob_gui_api::control_ids::{
     ControlId, SETTINGS_DISCARD, SETTINGS_DOWN, SETTINGS_LIST_ADD, SETTINGS_LIST_REMOVE,
-    SETTINGS_OPEN_CONFIG, SETTINGS_OPEN_LINE, SETTINGS_PAGE, SETTINGS_RADIO, SETTINGS_RESET,
-    SETTINGS_RESET_ALL, SETTINGS_RESET_PAGE, SETTINGS_SAVE, SETTINGS_SCOPE, SETTINGS_SEGMENT,
-    SETTINGS_TOGGLE, SETTINGS_UP,
+    SETTINGS_MANUAL, SETTINGS_OPEN_CONFIG, SETTINGS_OPEN_LINE, SETTINGS_PAGE, SETTINGS_RADIO,
+    SETTINGS_RESET, SETTINGS_RESET_ALL, SETTINGS_RESET_PAGE, SETTINGS_SAVE, SETTINGS_SCOPE,
+    SETTINGS_SEGMENT, SETTINGS_TOGGLE, SETTINGS_UP,
 };
 use ob_gui_api::metrics::{TextStyle, radius, settings as sizes, space, text};
 use ob_gui_api::{Theme, Token};
 use ob_gui_views::{
-    Control, DocLine, HookCommand, Origin, REPOS_PAGE, SETTINGS_GROUPS, ScopeChoice, SettingChoice,
-    SettingRow, SettingsPane, StatePart, plain,
+    Control, DocLine, HookCommand, OTHER_PAGE, Origin, REPOS_PAGE, SETTINGS_GROUPS, ScopeChoice,
+    SettingChoice, SettingRow, SettingsPane, StatePart, patterns_of, plain, with_patterns,
 };
 use serde_json::Value;
 
@@ -59,6 +59,7 @@ pub(crate) enum Act {
     State(&'static str, StatePart, Option<&'static str>),
     ResetState(&'static str),
     ResetPage,
+    Manual,
     ResetAll,
     Discard,
     Save,
@@ -297,17 +298,18 @@ fn control(pane: &SettingsPane, row: &SettingRow, theme: &Theme, on_act: &OnAct)
             key,
             value: row.text().into(),
             theme: theme.clone(),
-            disabled: locked,
+            disabled: locked || row.mapping(),
             on_act: Rc::clone(on_act),
         }
         .into_any_element(),
         Control::List => list(id, row, theme, on_act),
+        Control::Patterns { reason } => patterns(id, row, reason, theme, on_act),
         Control::States => settings_states::table(pane, locked, theme, on_act),
     }
 }
 
 fn picked(row: &SettingRow, choices: &[SettingChoice]) -> Option<usize> {
-    choices.iter().position(|choice| row.value == choice.value)
+    choices.iter().position(|choice| row.picks(choice.value))
 }
 
 fn choose(
@@ -340,11 +342,18 @@ fn segmented(
     if row.origin.locked() {
         return segments.into_any_element();
     }
+    // picking a mapping's own editor again would drop its link
+    let kept = row.mapping().then(|| picked(row, choices)).flatten();
+    let pick = choose(row.setting.key, choices, on_act);
 
     segments
         .on_press(
             &vec![SETTINGS_SEGMENT; choices.len()],
-            choose(row.setting.key, choices, on_act),
+            move |index, window: &mut Window, cx: &mut App| {
+                if Some(index) != kept {
+                    pick(index, window, cx);
+                }
+            },
         )
         .into_any_element()
 }
@@ -384,6 +393,31 @@ fn list(id: SharedString, row: &SettingRow, theme: &Theme, on_act: &OnAct) -> An
             [SETTINGS_LIST_ADD, SETTINGS_LIST_REMOVE],
             move |items, window, cx| {
                 on_act(Act::Set(key, Value::from(items)), window, cx);
+            },
+        )
+        .into_any_element()
+}
+
+fn patterns(
+    id: SharedString,
+    row: &SettingRow,
+    reason: &'static str,
+    theme: &Theme,
+    on_act: &OnAct,
+) -> AnyElement {
+    let (key, on_act) = (row.setting.key, Rc::clone(on_act));
+    let held = row.value.clone();
+
+    ListField::new(id, patterns_of(&row.value), theme)
+        .disabled(row.origin.locked())
+        .on_press(
+            [SETTINGS_LIST_ADD, SETTINGS_LIST_REMOVE],
+            move |items, window, cx| {
+                on_act(
+                    Act::Set(key, with_patterns(&held, &items, reason)),
+                    window,
+                    cx,
+                );
             },
         )
         .into_any_element()
@@ -589,6 +623,28 @@ fn setting(pane: &SettingsPane, row: &SettingRow, theme: &Theme, on_act: &OnAct)
         .children(different(row, theme, on_act))
 }
 
+/// Where to go for what has no page.
+fn elsewhere(theme: &Theme, on_act: &OnAct) -> Div {
+    div()
+        .flex()
+        .gap(space_px(space::S8))
+        .py(space_px(space::S16))
+        .child(button(
+            "settings-open-in-editor",
+            "Open config.yml",
+            theme,
+            (SETTINGS_OPEN_CONFIG, Act::Open(None)),
+            on_act,
+        ))
+        .child(button(
+            "settings-manual",
+            "Read the manual",
+            theme,
+            (SETTINGS_MANUAL, Act::Manual),
+            on_act,
+        ))
+}
+
 fn page(
     pane: &SettingsPane,
     scroll: &ScrollHandle,
@@ -607,7 +663,8 @@ fn page(
         (shown.title, SharedString::from(shown.detail))
     };
     let listed = !searching && shown.id == REPOS_PAGE;
-    let empty = (rows.is_empty() && !listed).then(|| {
+    let other = !searching && shown.id == OTHER_PAGE;
+    let empty = (rows.is_empty() && !listed && !other).then(|| {
         let said = if !pane.loaded() {
             "Reading the settings."
         } else if searching {
@@ -659,6 +716,7 @@ fn page(
                 })
                 .children(empty)
                 .children(listed.then(|| repos::body(pane, theme, on_act)))
+                .children(other.then(|| elsewhere(theme, on_act)))
                 .children(rows.iter().map(|row| setting(pane, row, theme, on_act))),
         )
 }

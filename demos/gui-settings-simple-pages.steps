@@ -1,0 +1,17 @@
+# The keys and clicks of demos/gui-settings-simple-pages.sh, in window pixels at 1280x720.
+wait 1500
+key ctrl+comma
+wait 2500
+key slash
+wait 1000
+type max-depth
+wait 3000
+# the + button of the row the search found
+move 782 329
+click
+wait 1500
+key ctrl+s
+wait 2500
+key ctrl+a
+type guard
+wait 4000
