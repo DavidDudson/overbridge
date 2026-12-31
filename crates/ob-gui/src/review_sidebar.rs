@@ -2,8 +2,8 @@
 
 use gpui::{
     AnyElement, ClickEvent, Context, InteractiveElement as _, IntoElement as _, ParentElement as _,
-    SharedString, StatefulInteractiveElement as _, Styled as _, Window, anchored, deferred, div, px,
-    rgb,
+    SharedString, StatefulInteractiveElement as _, Styled as _, Window, anchored, deferred, div,
+    px, rgb,
 };
 use ob_gui_api::control_ids::{
     ControlId, PRS_CI, PRS_OPEN, PRS_REFRESH, PRS_SILENCE, PRS_STACK, PRS_WORKSPACE, REVIEW_CARD,
@@ -334,7 +334,14 @@ fn pr_card(
                 .child(detail.to_owned())
         }))
         .child(line(card.facts.clone()).typeset(text::CAPTION))
-        .children(card.checks.as_ref().map(|checks| ci(this, &card.url, checks, cx)))
+        .children(card.checks.as_ref().map(|checks| {
+            let mark = CiMark {
+                cut: card.checks_cut,
+                ..CiMark::of_checks(checks)
+            };
+
+            ci(this, &card.url, (checks, mark), cx)
+        }))
         .children(
             card.change
                 .iter()
@@ -361,8 +368,10 @@ fn pr_card(
 }
 
 /// Points each PR of yours at the workspace on it, while its screen is open.
-pub(super) fn sync_homes(this: &mut Shell) {
-    if this.open_tab() != Some(Tab::Mine) {
+pub(super) fn sync_yours(this: &mut Shell) {
+    let mine = this.open_tab() == Some(Tab::Mine);
+    this.tabs.prs_mut().show_yours(mine);
+    if !mine {
         return;
     }
     let homes = this
@@ -386,7 +395,12 @@ pub(super) fn sync_homes(this: &mut Shell) {
 }
 
 /// A PR's CI mark, with its job graph in a popover.
-fn ci(this: &Shell, url: &str, checks: &HeaderChecks, cx: &Context<'_, Shell>) -> AnyElement {
+fn ci(
+    this: &Shell,
+    url: &str,
+    (checks, summary): (&HeaderChecks, CiMark),
+    cx: &Context<'_, Shell>,
+) -> AnyElement {
     let theme = &this.theme;
     let target = Target::PrChecks(url.to_owned());
     let open = this.popover.open() == Some(&target);
@@ -407,11 +421,13 @@ fn ci(this: &Shell, url: &str, checks: &HeaderChecks, cx: &Context<'_, Shell>) -
             }),
         )
         .clickable(theme)
-        .child(ci_view::mark(CiMark::of_checks(checks), theme));
+        .child(ci_view::mark(summary, theme));
     let graph = open.then(|| {
         let panel = surface(div(), theme, radius::POPUP)
             .p(px(f32::from(space::S12)))
-            .w(px(f32::from(space::S12).mul_add(2.0, ci_view::mini_width(&checks.jobs))))
+            .w(px(
+                f32::from(space::S12).mul_add(2.0, ci_view::mini_width(&checks.jobs))
+            ))
             .on_mouse_down_out(cx.listener(|shell, _, _, cx| {
                 feed(shell, Input::PressedOutside, cx);
                 cx.notify();
@@ -517,7 +533,8 @@ pub(super) fn body(
     let notices = (!notices.is_empty())
         .then(|| lines_view::listed_wrapping(&notices, &this.theme).into_any_element());
     let mut rows: Vec<AnyElement> = notices.into_iter().collect();
-    let list_keyboard = this.list_has_keyboard(window) && !this.open_tab().is_some_and(Tab::lists_prs);
+    let list_keyboard =
+        this.list_has_keyboard(window) && !this.open_tab().is_some_and(Tab::lists_prs);
     for section in prs.cards() {
         let standing = section.standing;
         let head = Head {

@@ -4000,9 +4000,11 @@ impl Shell {
         self.controller.open_own(wanted, closed);
     }
 
-    /// Picks only with nothing shown, so a list read never moves the selection, and never behind the Reviews screen.
+    /// Picks only with nothing shown, so a list read never moves the selection, and never behind a screen that lists PRs.
     fn keep_picked(&mut self, closed: Option<&str>) {
-        if self.controller.workspaces().focused().is_none() && !self.open_tab().is_some_and(Tab::lists_prs) {
+        if self.controller.workspaces().focused().is_none()
+            && !self.open_tab().is_some_and(Tab::lists_prs)
+        {
             self.pick_fleet(closed);
         }
     }
@@ -6435,6 +6437,16 @@ impl Shell {
         self.notice = None;
         self.focus_top(false);
         self.focus_turns(false);
+        // The PRs screen lists no workspace, so the action runs on the screen that does.
+        if self.open_tab() == Some(Tab::Mine) {
+            self.show(Screen::Fleet, window, cx);
+            self.sync_screen();
+            self.go_to(ws, window, cx);
+            if self.controller.collapsed() {
+                self.controller.toggle_sidebar();
+            }
+            self.controller.reveal(ws);
+        }
         let outcome = self.controller.run_on(ws, action);
         // A removal waits for its second key, which the list must hear, not an overlay.
         let confirms = self.controller.awaiting_confirm();
@@ -7304,7 +7316,7 @@ impl Render for Shell {
         if !popout_host::out(self, popout_host::Panel::Browser) {
             browser_host::sync(self, window, cx);
         }
-        review_sidebar::sync_homes(self);
+        review_sidebar::sync_yours(self);
         popover_host::prune(self, cx);
         pending_side::sync(self);
         requests_side::sync(self);

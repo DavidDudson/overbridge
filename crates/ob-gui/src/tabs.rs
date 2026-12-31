@@ -21,9 +21,9 @@ use crate::top_host::Prefetched;
 pub(crate) enum Tab {
     /// `@work`: the tickets.
     Work,
-    /// `@prs`: your pull requests and the ones asked of you.
+    /// `@prs`: the reviews asked of you, behind the Reviews screen.
     Prs,
-    /// `@my-prs`: your pull requests alone, over the same pane as `@prs`.
+    /// `@my-prs`: your pull requests, behind the PRs screen, over the same pane as `@prs`.
     Mine,
     Running,
     /// Every repo's main CI.

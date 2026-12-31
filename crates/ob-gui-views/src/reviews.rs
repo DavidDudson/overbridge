@@ -59,6 +59,8 @@ pub struct PrCard {
     pub workspace: Option<String>,
     /// Its CI, on a PR of yours that the list names jobs for.
     pub checks: Option<HeaderChecks>,
+    /// The check list was cut short, so `checks` never reads as complete.
+    pub checks_cut: bool,
     pub standing: Standing,
     pub depth: usize,
 }

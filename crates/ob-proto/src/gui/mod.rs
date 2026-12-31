@@ -2040,6 +2040,9 @@ pub struct PrRow {
     /// Each check of the head commit, for the job graph.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub check_jobs: Option<Vec<TopJob>>,
+    /// The head commit has more checks than were read.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub checks_cut: Option<bool>,
     /// The pending checks are all gates, so `ci` reads as passing though the PR cannot merge yet.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub gated: Option<bool>,

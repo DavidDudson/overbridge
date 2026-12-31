@@ -203,6 +203,13 @@
             "null"
           ]
         },
+        "checksCut": {
+          "description": "The head commit has more checks than were read.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
         "ci": {
           "type": [
             "string",

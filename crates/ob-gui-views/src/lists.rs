@@ -18,7 +18,6 @@ use crate::epic_graph;
 use crate::fetch::Fetch;
 use crate::graph_view::GraphView;
 use crate::key::{PrKind, ViewKey};
-use crate::top::header_job;
 use crate::level_fields::mapping_of;
 use crate::lines::{Span, ViewLine, error_line, jump, step};
 use crate::matches::{self, GuessLine, Matches};
@@ -28,6 +27,7 @@ use crate::reviews::{
     row_lines, targets,
 };
 use crate::slot::Slot;
+use crate::top::header_job;
 use crate::work_decor::pr_spans;
 use crate::work_detail::{self, WorkDetail};
 use crate::work_graph::{self, WorkGraph};
@@ -1442,7 +1442,9 @@ impl PrsPane {
             .map(|(standing, entries)| {
                 let entries = entries
                     .into_iter()
-                    .filter(|entry| entry.own().iter().any(|row| found(&self.query, row)))
+                    .filter(|entry| {
+                        !self.searching() || entry.own().iter().any(|row| found(&self.query, row))
+                    })
                     .collect::<Vec<_>>();
                 (standing, entries)
             })
@@ -1450,9 +1452,14 @@ impl PrsPane {
             .collect()
     }
 
+    /// The PRs screen draws no search field.
+    const fn searching(&self) -> bool {
+        !self.yours && !self.query.is_empty()
+    }
+
     /// A search draws every section open without changing its fold.
     fn is_open(&self, standing: Standing) -> bool {
-        !self.query.is_empty() || !self.folded.contains(&standing)
+        self.searching() || !self.folded.contains(&standing)
     }
 
     fn stops(&self) -> Vec<Stop<'_>> {
@@ -1541,6 +1548,7 @@ impl PrsPane {
         PrCard {
             workspace: self.home_of(row).map(str::to_owned),
             checks: checks_of(row),
+            checks_cut: row.checks_cut == Some(true),
             ..card
         }
     }
@@ -1925,6 +1933,7 @@ fn card(list: &Prs, standing: Standing, entry: &Entry<'_>, selected: bool) -> Pr
         selected,
         workspace: pr.review.as_ref().map(|env| env.ws.clone()),
         checks: None,
+        checks_cut: false,
         standing,
         depth: entry.depth,
     }
@@ -3146,7 +3155,10 @@ mod tests {
         press(&mut pane, &["enter"]);
 
         let checks = card.checks.expect("checks");
-        assert_eq!((checks.passed, checks.pending, checks.failing.len()), (1, 1, 1));
+        assert_eq!(
+            (checks.passed, checks.pending, checks.failing.len()),
+            (1, 1, 1)
+        );
         assert_eq!(card.workspace.as_deref(), Some("ws"));
         assert_eq!(
             pane.take_open(),
@@ -3434,6 +3446,25 @@ mod tests {
             .map(|card| card.reference)
             .collect();
         assert_eq!(found, want);
+    }
+
+    #[test]
+    fn your_prs_ignore_the_reviews_search_and_say_when_the_checks_were_cut() {
+        let row = r#"{"repo":"app","number":1,"title":"one","url":"u1","author":"me","draft":false,"updatedAt":"","checksCut":true,"checkJobs":[{"name":"test","state":"passed"}]}"#;
+        let body = format!(r#"{{"kind":"prs","at":1,"rows":[{row}]}}"#);
+        let mut pane = PrsPane::new();
+        pane.refresh(&served(&body), PrKind::Prs);
+        pane.search("zzz");
+        pane.show_yours(true);
+
+        let cut: Vec<bool> = pane
+            .cards()
+            .into_iter()
+            .flat_map(|section| section.cards)
+            .map(|card| card.checks_cut)
+            .collect();
+
+        assert_eq!(cut, [true]);
     }
 
     #[test]
