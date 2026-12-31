@@ -110,6 +110,39 @@ struct Case {
     cell: (usize, &'static str),
 }
 
+fn reviewer_cases() -> Vec<Case> {
+    let reviewing = |name: &str| {
+        let reviewers = json!([{"name": "Unheard", "state": "reviewing"},
+            {"name": name, "state": "reviewing"}]);
+        top_cache(
+            &[link(1, "blocked", &json!({"reviewers": reviewers}))],
+            &json!({}),
+        )
+    };
+    vec![
+        Case {
+            name: "a stored Copilot review is waited in",
+            cache: Some(reviewing("Copilot")),
+            phase: None,
+            local: None,
+            agent: None,
+            current: "ai-review",
+            text: "AI review · Copilot",
+            cell: (9, "running"),
+        },
+        Case {
+            name: "a stored CodeRabbit review is advisory",
+            cache: Some(reviewing("CodeRabbit")),
+            phase: None,
+            local: None,
+            agent: None,
+            current: "mergeable",
+            text: "mergeable",
+            cell: (9, "done"),
+        },
+    ]
+}
+
 fn cases() -> Vec<Case> {
     let failing_ci = top_cache(
         &[link(
@@ -240,7 +273,7 @@ fn the_checks_step_lists_each_recorded_command_the_failing_ones_first() -> Res {
 
 #[test]
 fn the_card_carries_the_bar_the_files_compute() -> Res {
-    for case in cases() {
+    for case in cases().into_iter().chain(reviewer_cases()) {
         let dir = temp_dir()?;
         let meta = dir.path();
 
