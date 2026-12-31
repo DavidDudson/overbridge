@@ -30,8 +30,14 @@ impl Tree for Said {
         Ok(None)
     }
 
-    fn conflicts(&self, _: &Path, _: Option<&str>, base: &str, _: &str) -> Result<bool, ReadError> {
-        Ok(base == self.conflicting)
+    fn conflicts(
+        &self,
+        _: &Path,
+        _: Option<&str>,
+        base: &str,
+        head: &str,
+    ) -> Result<bool, ReadError> {
+        Ok(base == self.conflicting || head == self.conflicting)
     }
 
     fn remote_tip(&self, _: &Path, _: &str, _: &str) -> Result<Option<String>, ReadError> {
@@ -55,7 +61,7 @@ fn hold(low: &str, drafts: Drafts, checks: Checks, conflicting: &'static str) ->
         if args.iter().any(|word| word.contains("reviewThreads")) {
             return Ok(
                 json!({"data": {"repository": {"pullRequest": {"reviewThreads": {
-                    "pageInfo": {"hasNextPage": false}, "nodes": [{"isResolved": false}],
+                    "pageInfo": {"hasNextPage": false}, "nodes": [{"isResolved": args.iter().any(|word| *word == "number=2")}],
                 }}}}})
                 .to_string(),
             );
@@ -106,7 +112,10 @@ fn hold(low: &str, drafts: Drafts, checks: Checks, conflicting: &'static str) ->
 const NONE: &str = "[]";
 const READY: &str = r#"[{"number":1,"state":"OPEN","isDraft":false}]"#;
 const DRAFT: &str = r#"[{"number":1,"state":"OPEN","isDraft":true,"headRefOid":"a","baseRefName":"main","mergeable":"MERGEABLE","statusCheckRollup":[]}]"#;
-const MERGED: &str = r#"[{"number":1,"state":"MERGED","isDraft":false}]"#;
+const MERGED: &str = r#"[{"number":1,"state":"MERGED","isDraft":false,"headRefOid":"low-sha"}]"#;
+const REUSED: &str = r#"[{"number":1,"state":"MERGED","isDraft":false,"headRefOid":"old"}]"#;
+const CLEAN_DRAFT: &str = r#"[{"number":2,"state":"OPEN","isDraft":true,"headRefOid":"a","baseRefName":"main","mergeable":"MERGEABLE","statusCheckRollup":[]}]"#;
+const FORKED_DRAFT: &str = r#"[{"number":1,"state":"OPEN","isDraft":true,"isCrossRepository":true,"headRepositoryOwner":{"login":"o"},"headRefOid":"a","baseRefName":"main","mergeable":"MERGEABLE","statusCheckRollup":[]}]"#;
 
 #[rstest]
 #[case::clean(NONE, Drafts::Kept, Checks::Green, "", None)]
@@ -141,6 +150,27 @@ const MERGED: &str = r#"[{"number":1,"state":"MERGED","isDraft":false}]"#;
     Some("`low`: not shipped: 1 unresolved review thread(s)")
 )]
 #[case::merged_layer_is_no_base(MERGED, Drafts::Kept, Checks::Green, "low", None)]
+#[case::draft_readied_with_a_local_conflict(
+    CLEAN_DRAFT,
+    Drafts::Readied,
+    Checks::Green,
+    "low-sha",
+    Some("`low`: not shipped: conflicts with its base `main`")
+)]
+#[case::own_draft_from_a_fork(
+    FORKED_DRAFT,
+    Drafts::Readied,
+    Checks::Green,
+    "",
+    Some("`low`: not shipped: 1 unresolved review thread(s)")
+)]
+#[case::merged_name_reused(
+    REUSED,
+    Drafts::Kept,
+    Checks::Green,
+    "main",
+    Some("`low`: not shipped: conflicts with its base `main`")
+)]
 #[case::unreadable(
     "nonsense",
     Drafts::Kept,

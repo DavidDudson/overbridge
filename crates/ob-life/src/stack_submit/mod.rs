@@ -33,26 +33,41 @@ enum Layered {
     Ready,
 }
 
-fn layered(reads: Reads<'_>, branch: &str) -> Result<Layered, ReadError> {
-    let fields = format!("{PR_FIELDS},isDraft,isCrossRepository");
+fn layered(reads: Reads<'_>, submit: &Submit<'_>, layer: &Layer) -> Result<Layered, ReadError> {
+    let branch = layer.branch.as_str();
+    let fields = format!("{PR_FIELDS},isDraft,isCrossRepository,headRepositoryOwner");
     let reply = (reads.gh)(&[
         "pr", "list", "-R", reads.repo, "--head", branch, "--state", "all", "--limit", "20",
         "--json", &fields,
     ])?;
     let found: Vec<Value> =
         serde_json::from_str(&reply).map_err(|err| ReadError::Reply(err.to_string()))?;
+    let owner = submit.heads.split('/').next().unwrap_or_default();
     let own = || {
-        found
-            .iter()
-            .filter(|pr| pr.get("isCrossRepository") != Some(&Value::Bool(true)))
+        found.iter().filter(|pr| {
+            pr.get("isCrossRepository") != Some(&Value::Bool(true))
+                || pr
+                    .pointer("/headRepositoryOwner/login")
+                    .and_then(Value::as_str)
+                    .is_some_and(|login| login.eq_ignore_ascii_case(owner))
+        })
     };
     let state = |pr: &Value| pr.get("state").and_then(Value::as_str).map(str::to_owned);
+    let tip = reads.tree.local_tip(&submit.at.dir, branch).ok();
+    // a merged PR of an earlier branch with this name says nothing about this layer
+    let merged = |pr: &Value| {
+        state(pr).as_deref() == Some("MERGED")
+            && (layer
+                .pr
+                .is_some_and(|number| pr.get("number").and_then(Value::as_u64) == Some(number))
+                || tip.as_deref() == pr.get("headRefOid").and_then(Value::as_str))
+    };
 
     Ok(
         match own().find(|pr| state(pr).as_deref() == Some("OPEN")) {
             Some(pr) if pr.get("isDraft") == Some(&Value::Bool(false)) => Layered::Ready,
             Some(pr) => Layered::Draft(pr.clone()),
-            None if own().any(|pr| state(pr).as_deref() == Some("MERGED")) => Layered::Merged,
+            None if own().any(|pr| merged(pr)) => Layered::Merged,
             None => Layered::New,
         },
     )
@@ -82,7 +97,7 @@ fn stack_hold(
 
     for layer in &stack.layers {
         let branch = layer.branch.as_str();
-        let found = match layered(reads, branch) {
+        let found = match layered(reads, submit, layer) {
             Ok(found) => found,
             Err(why) => return Some(format!("could not read the PR of `{branch}`: {why}")),
         };
@@ -94,7 +109,10 @@ fn stack_hold(
         }
         let blockers = match found {
             Layered::New => ship_block::local_blockers(reads, at, heads, branch, base),
-            Layered::Draft(pr) if readies => ship_block::pr_blockers(reads, Some(at), &pr),
+            // readied as GitHub has it, and pushed as it is here
+            Layered::Draft(pr) if readies => Some(ship_block::pr_blockers(reads, Some(at), &pr))
+                .filter(|found| !found.is_empty())
+                .unwrap_or_else(|| ship_block::local_blockers(reads, at, heads, branch, base)),
             Layered::Draft(_) | Layered::Ready | Layered::Merged => Vec::new(),
         };
         if let Some(why) = ship_block::blocked(&blockers) {
