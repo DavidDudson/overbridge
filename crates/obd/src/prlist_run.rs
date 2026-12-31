@@ -267,7 +267,7 @@ impl<Item: GraphQl + NotifSource> PrListDeps for LiveDeps<Item> {
     }
 
     async fn read_full(&self, req: &FullRead<'_>) -> Result<Vec<Value>, String> {
-        read_full_rows(&self.gh, req).await
+        read_full_rows(&self.gh, req).await.map_err(String::from)
     }
 
     fn with_gates(&self, cache: PrListCache) -> PrListCache {
@@ -478,6 +478,7 @@ pub async fn install(cfg: Config, core: Arc<Core>) {
     ));
     core.set_worklist(WorklistHandle::new(&cfg.root, Arc::clone(&gate)));
     core.set_ci(CiHandle::new(meta_dir(&cfg.root), Arc::clone(&gate)));
+    core.set_rest(gh.for_caller("ci jobs"));
     core.set_gh(GhHandle::new(
         bulk(gh.for_caller("gh reads")),
         {

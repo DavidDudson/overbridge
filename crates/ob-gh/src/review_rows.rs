@@ -6,7 +6,9 @@ use std::collections::HashMap;
 
 use serde_json::{Map, Value};
 
+use crate::GhError;
 use crate::bulk::GraphQl;
+use crate::failure::GhFailure;
 use crate::gates::{ci_of_checks, pending_checks};
 use crate::probe::{REVIEW_PAGE_SIZE, dropped_search_string};
 use crate::query::{nodes_of, obj_of, str_of};
@@ -304,21 +306,25 @@ fn rows_from_reviews(reply: &Value, me: &str) -> Result<Vec<Value>, ReplyError> 
         .collect())
 }
 
+const fn failed(source: GhError) -> GhFailure {
+    GhFailure::Query { step: "", source }
+}
+
 /// The rows of the PRs with `ids`, a page at a time.
 async fn read_details<Gql: GraphQl>(
     gql: &Gql,
     ids: &[String],
     login: &str,
     forced: bool,
-) -> Result<Vec<Value>, String> {
+) -> Result<Vec<Value>, GhFailure> {
     let query = review_detail_query();
     let mut rows = Vec::with_capacity(ids.len());
     for page in ids.chunks(REVIEW_PAGE_SIZE) {
         let reply = gql
             .query(&query, &serde_json::json!({ "ids": page }), forced)
             .await
-            .map_err(|err| format!("gh api graphql failed: {err}"))?;
-        rows.extend(rows_from_reviews(&reply, login).map_err(|err| err.to_string())?);
+            .map_err(failed)?;
+        rows.extend(rows_from_reviews(&reply, login)?);
     }
     Ok(rows)
 }
@@ -381,7 +387,7 @@ pub struct ReviewRead<'a> {
 /// searched per owner in `orgs` (none: one search over all), sized by `page_sizes` in the same order.
 ///
 /// # Errors
-/// The failure of a read, as text.
+/// The failure of a read.
 pub async fn read_reviews<Gql: GraphQl>(
     gql: &Gql,
     ReviewRead {
@@ -391,7 +397,7 @@ pub async fn read_reviews<Gql: GraphQl>(
         forced,
     }: ReviewRead<'_>,
     reuse: Reuse,
-) -> Result<Vec<Value>, String> {
+) -> Result<Vec<Value>, GhFailure> {
     let owners: Vec<Option<&str>> = if orgs.is_empty() {
         vec![None]
     } else {
@@ -416,8 +422,7 @@ async fn read_dropped<Gql: GraphQl>(
     org: Option<&str>,
     size: usize,
     forced: bool,
-) -> Result<Vec<Value>, String> {
-    let failed = |err| format!("gh api graphql failed: {err}");
+) -> Result<Vec<Value>, GhFailure> {
     let vars = serde_json::json!({ "q": dropped_search_string(login, org) });
     let found = gql
         .query(&dropped_query(size), &vars, forced)
@@ -504,7 +509,7 @@ mod tests {
             _: &str,
             _: &Value,
             _: bool,
-        ) -> impl Future<Output = Result<Value, crate::GhError>> + Send {
+        ) -> impl Future<Output = Result<Value, GhError>> + Send {
             let mut replies = self
                 .0
                 .lock()

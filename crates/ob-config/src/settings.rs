@@ -1,6 +1,6 @@
 //! Every setting the Settings screen lists, with where each comes from, and the batch of changes it sends back.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 use ob_section::{Reload, Scope};
@@ -13,7 +13,7 @@ use crate::layering::overlay;
 use crate::repo::{CHECK_QUEUE_KEYS, HOOK_NAMES, default_config};
 use crate::schema::unknown_key_problem;
 use crate::sections::{Registry, Source, layers_for, leaves, with_app};
-use crate::{ROOT_CONFIG_FILE, load_root_layers, parse_yaml};
+use crate::{ROOT_CONFIG_FILE, RootLayers, load_root_layers, parse_yaml};
 
 /// Top-level keys that group other keys and are not settings themselves.
 const GROUPS: [&str; 2] = ["owners", "repos"];
@@ -23,7 +23,7 @@ const AT_START: [&str; 2] = ["perf.live-export", "watch.webhooks"];
 const WHOLE: [&str; 2] = ["ide", "shell"];
 type Unset = (&'static str, fn() -> Value);
 /// Keys outside every section that the Settings screen has a row for, with what each is when nothing sets it.
-const UNSET: [Unset; 7] = [
+const UNSET: [Unset; 8] = [
     ("defaults.ide", || Value::Null),
     ("defaults.shell", || Value::Null),
     ("defaults.icebox.idle-days", || Value::Null),
@@ -31,6 +31,7 @@ const UNSET: [Unset; 7] = [
     ("guard.deny", || Value::Array(Vec::new())),
     ("github-orgs", || Value::Array(Vec::new())),
     ("skill-extensions", || Value::Array(Vec::new())),
+    ("defaults.button-layout", || Value::Array(Vec::new())),
 ];
 
 /// As `leaves`, but a map with a dot in a key stays whole: a dotted change key could not name its entries.
@@ -100,6 +101,82 @@ pub struct SettingEntry {
     pub restart: bool,
 }
 
+/// A configured button as the screen lists it: never its command.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ButtonEntry {
+    pub id: String,
+    pub label: String,
+    /// `url`, `run` or `status`.
+    pub kind: &'static str,
+    /// Whether it has a `status` command, without which the window's header has nothing to draw.
+    pub status: bool,
+    /// Whether it sits left of the lineage chips rather than right of them.
+    pub left: bool,
+}
+
+/// The `buttons` of `defaults`, and of each owner and repo that lists its own.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+pub struct ButtonLists {
+    pub defaults: Vec<ButtonEntry>,
+    pub owners: BTreeMap<String, Vec<ButtonEntry>>,
+    pub repos: BTreeMap<String, Vec<ButtonEntry>>,
+    /// Each owner's `button-layout`.
+    pub layouts: BTreeMap<String, Value>,
+}
+
+fn button_entry(button: &Value) -> Option<ButtonEntry> {
+    let text = |key: &str| button.get(key).and_then(Value::as_str);
+    let kind = match (text("url"), text("run")) {
+        (Some(_), _) => "url",
+        (None, Some(_)) => "run",
+        (None, None) => "status",
+    };
+
+    Some(ButtonEntry {
+        id: text("id")?.to_owned(),
+        label: text("label").unwrap_or_default().to_owned(),
+        kind,
+        status: text("status").is_some(),
+        left: text("side") == Some("left"),
+    })
+}
+
+fn listed_buttons(layer: &Value) -> Option<Vec<ButtonEntry>> {
+    let buttons = layer.get("buttons")?.as_array()?;
+
+    Some(buttons.iter().filter_map(button_entry).collect())
+}
+
+fn button_lists(layers: &RootLayers) -> ButtonLists {
+    let named = |tables: [&Map<String, Value>; 2]| {
+        tables
+            .into_iter()
+            .flatten()
+            .filter_map(|(name, layer)| Some((name.clone(), listed_buttons(layer)?)))
+            .collect::<BTreeMap<_, _>>()
+    };
+
+    ButtonLists {
+        defaults: layers
+            .defaults
+            .as_ref()
+            .and_then(|defaults| defaults.get("buttons")?.as_array())
+            .into_iter()
+            .flatten()
+            .filter_map(button_entry)
+            .collect(),
+        owners: named([&Map::new(), &layers.owners]),
+        // a later table wins a name, as `config.yml`'s `repos` does over the app file's
+        repos: named([&layers.app_repos, &layers.repos]),
+        layouts: layers
+            .owners
+            .iter()
+            .filter_map(|(owner, layer)| Some((owner.clone(), layer.get("button-layout")?.clone())))
+            .collect(),
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct RepoOverrides {
     pub name: String,
@@ -114,6 +191,7 @@ pub struct SettingsReport {
     pub settings: Vec<SettingEntry>,
     /// What `repos.<name>` overrides in `config.yml` and the app file.
     pub repos: Vec<RepoOverrides>,
+    pub buttons: ButtonLists,
 }
 
 /// One change as a frontend sends it. No `value` resets the key.
@@ -392,7 +470,7 @@ pub fn read_settings(
     env: &dyn Fn(&str) -> Option<String>,
 ) -> Result<SettingsReport, ConfigError> {
     // Refuse to list a config that would not load.
-    load_root_layers(root_config)?;
+    let layers = load_root_layers(root_config)?;
 
     let file = root_config.display().to_string();
     let text = read_optional(root_config)
@@ -418,5 +496,6 @@ pub fn read_settings(
         file,
         settings,
         repos: files.repos(),
+        buttons: button_lists(&layers),
     })
 }

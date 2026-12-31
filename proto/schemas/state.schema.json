@@ -1107,6 +1107,16 @@
             "null"
           ]
         },
+        "conflictFiles": {
+          "description": "The conflicting files the last conflict task named.",
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
         "retarget": {
           "type": [
             "string",

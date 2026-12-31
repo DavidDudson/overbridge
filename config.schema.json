@@ -50,14 +50,14 @@
     "defaults": {
       "description": "Applied under every repo's overbridge.yml.",
       "type": "object",
-      "properties": { "agent": { "$ref": "#/$defs/agent-settings" }, "hooks": { "$ref": "#/$defs/hooks" }, "buttons": { "$ref": "#/$defs/buttons" }, "mcp-servers": { "$ref": "#/$defs/mcp-servers" }, "check-scope": { "$ref": "#/$defs/check-scope" }, "check-assertions": { "$ref": "#/$defs/check-assertions" }, "diff": { "$ref": "#/$defs/diff" }, "ci": { "$ref": "#/$defs/ci" } }
+      "properties": { "agent": { "$ref": "#/$defs/agent-settings" }, "hooks": { "$ref": "#/$defs/hooks" }, "buttons": { "$ref": "#/$defs/buttons" }, "button-layout": { "$ref": "#/$defs/button-layout" }, "mcp-servers": { "$ref": "#/$defs/mcp-servers" }, "check-scope": { "$ref": "#/$defs/check-scope" }, "check-assertions": { "$ref": "#/$defs/check-assertions" }, "diff": { "$ref": "#/$defs/diff" }, "ci": { "$ref": "#/$defs/ci" } }
     },
     "owners": {
       "description": "Per GitHub owner (user or org, any case), matched against the remote URL of each repo in repos.toml: applied over defaults and under the repo's overbridge.yml.",
       "type": "object",
       "additionalProperties": {
         "type": ["object", "null"],
-        "properties": { "agent": { "$ref": "#/$defs/agent-settings" }, "hooks": { "$ref": "#/$defs/hooks" }, "buttons": { "$ref": "#/$defs/buttons" }, "mcp-servers": { "$ref": "#/$defs/mcp-servers" }, "check-scope": { "$ref": "#/$defs/check-scope" }, "check-assertions": { "$ref": "#/$defs/check-assertions" }, "diff": { "$ref": "#/$defs/diff" }, "ci": { "$ref": "#/$defs/ci" }, "release": { "$ref": "#/$defs/release" } }
+        "properties": { "agent": { "$ref": "#/$defs/agent-settings" }, "hooks": { "$ref": "#/$defs/hooks" }, "buttons": { "$ref": "#/$defs/buttons" }, "button-layout": { "$ref": "#/$defs/button-layout" }, "mcp-servers": { "$ref": "#/$defs/mcp-servers" }, "check-scope": { "$ref": "#/$defs/check-scope" }, "check-assertions": { "$ref": "#/$defs/check-assertions" }, "diff": { "$ref": "#/$defs/diff" }, "ci": { "$ref": "#/$defs/ci" }, "release": { "$ref": "#/$defs/release" } }
       }
     },
     "repos": {
@@ -65,7 +65,7 @@
       "type": "object",
       "additionalProperties": {
         "type": ["object", "null"],
-        "properties": { "agent": { "$ref": "#/$defs/agent-settings" }, "hooks": { "$ref": "#/$defs/hooks" }, "buttons": { "$ref": "#/$defs/buttons" }, "mcp-servers": { "$ref": "#/$defs/mcp-servers" }, "check-scope": { "$ref": "#/$defs/check-scope" }, "check-assertions": { "$ref": "#/$defs/check-assertions" }, "diff": { "$ref": "#/$defs/diff" }, "ci": { "$ref": "#/$defs/ci" }, "release": { "$ref": "#/$defs/release" } }
+        "properties": { "agent": { "$ref": "#/$defs/agent-settings" }, "hooks": { "$ref": "#/$defs/hooks" }, "buttons": { "$ref": "#/$defs/buttons" }, "button-layout": { "$ref": "#/$defs/button-layout" }, "mcp-servers": { "$ref": "#/$defs/mcp-servers" }, "check-scope": { "$ref": "#/$defs/check-scope" }, "check-assertions": { "$ref": "#/$defs/check-assertions" }, "diff": { "$ref": "#/$defs/diff" }, "ci": { "$ref": "#/$defs/ci" }, "release": { "$ref": "#/$defs/release" } }
       }
     },
     "skill-extensions": {
@@ -732,6 +732,19 @@
           "side": { "enum": ["left", "right"] }
         },
         "not": { "required": ["run", "url"] }
+      }
+    },
+    "button-layout": {
+      "description": "The order the buttons above the agent show in, and the ones that don't show. A button it does not name keeps its place after those it does. Only allowed in the root config.yml.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id"],
+        "properties": {
+          "id": { "type": "string", "minLength": 1 },
+          "off": { "type": "boolean" }
+        }
       }
     },
     "command": {

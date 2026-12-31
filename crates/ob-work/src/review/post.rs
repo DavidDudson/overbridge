@@ -11,8 +11,8 @@ use ob_cli::Env;
 use ob_cli::worklist_board::js_trim;
 use ob_fs::{LockPolicy, SystemPace, update_json};
 use ob_gh::{
-    CliError, GhCall, GhProcess, GhRunner as _, LineComment, add_to_pending, find_pending,
-    submit_pending, unplaceable, withdraw_pending,
+    CliError, GhCall, GhProcess, GhRunner as _, LineComment, PendingNote, add_to_pending,
+    find_pending, submit_pending, unplaceable, withdraw_pending,
 };
 use serde_json::{Value, json};
 
@@ -20,6 +20,7 @@ use super::{fail, hold, print, review_value, target, usage};
 use crate::{Exit, Io};
 use ob_findings::drafts::{self, Draft, Drafts};
 use ob_findings::held::{Finding, Held, Read, read_held};
+use ob_findings::human::{Note as Comment, record_notes};
 
 const GH_LIMIT: Duration = Duration::from_secs(30);
 
@@ -448,7 +449,7 @@ fn join_pending(
     send: &Outgoing<'_>,
     payload: Payload,
     gh: Gh<'_>,
-) -> Result<(Payload, bool, u64), NotSent> {
+) -> Result<(Payload, bool, Vec<PendingNote>, u64), NotSent> {
     let run = |query: &str, variables: Value| graphql(gh, query, &variables);
     let not_sent = |why: String| {
         NotSent(format!(
@@ -460,7 +461,7 @@ fn join_pending(
         &send.held.slug,
         send.held.pr.try_into().unwrap_or_default(),
     )
-    .map_err(not_sent)?
+    .map_err(|why| not_sent(why.into()))?
     .review
     .ok_or_else(|| not_sent("the pending review is gone".to_owned()))?;
     let (mut placed, mut unplaced, mut added) = (Vec::new(), Vec::new(), Vec::new());
@@ -480,7 +481,7 @@ fn join_pending(
                 placed.push(note);
             }
             Err(why) if unplaceable(&why) => unplaced.push(note),
-            Err(why) => return Err(taken_back(&run, &added, &why)),
+            Err(why) => return Err(taken_back(&run, &added, &why.to_string())),
         }
     }
     let was_folded = !unplaced.is_empty();
@@ -494,6 +495,7 @@ fn join_pending(
             send.held.pr.try_into().unwrap_or_default(),
         )
         .is_ok_and(|found| found.review.is_some_and(|review| review.id == pending.id));
+        let why = why.to_string();
         return Err(if still_pending {
             taken_back(&run, &added, &why)
         } else {
@@ -508,12 +510,16 @@ fn join_pending(
             ..payload
         },
         was_folded,
+        pending.notes,
         pending.comments,
     ))
 }
 
 /// Send the review, again with everything folded into the body when GitHub refuses a line comment.
-fn deliver(send: &Outgoing<'_>, gh: Gh<'_>) -> Result<(Payload, bool, u64), NotSent> {
+fn deliver(
+    send: &Outgoing<'_>,
+    gh: Gh<'_>,
+) -> Result<(Payload, bool, Vec<PendingNote>, u64), NotSent> {
     let url = format!("repos/{}/pulls/{}/reviews", send.held.slug, send.held.pr);
     let parts = Parts {
         held: send.held,
@@ -537,7 +543,7 @@ fn deliver(send: &Outgoing<'_>, gh: Gh<'_>) -> Result<(Payload, bool, u64), NotS
     };
 
     if reply.ok {
-        return Ok((used, was_folded, 0));
+        return Ok((used, was_folded, Vec::new(), 0));
     }
     let said = if reply.stderr.is_empty() {
         &reply.stdout
@@ -615,7 +621,51 @@ pub(super) fn run(env: &Env, approve: bool, args: &[&str], io: &mut Io<'_>, gh: 
 
     match deliver(&send, gh) {
         Err(NotSent(why)) => crate::audited::fail(io, &why),
-        Ok((used, was_folded, mine)) => finish(env, &send, &used, (was_folded, mine), io),
+        Ok((used, was_folded, pending, mine)) => {
+            remember(env, &send, pending, io);
+            finish(env, &send, &used, (was_folded, mine), io)
+        }
+    }
+}
+
+/// Keeps the user's posted comments as findings. The review is sent by now, so a failure only warns.
+fn remember(env: &Env, send: &Outgoing<'_>, pending: Vec<PendingNote>, io: &mut Io<'_>) {
+    let repo = send.held.slug.rsplit('/').next().map(str::to_owned);
+    let notes: Vec<Comment> = send
+        .drafts
+        .drafts
+        .iter()
+        .map(|draft| Comment {
+            file: draft.file.clone(),
+            line: u64::try_from(draft.line).unwrap_or_default(),
+            body: draft.body.clone(),
+            sha: (!draft.left).then(|| draft.head.clone()),
+            repo: repo.clone(),
+            pr: u64::try_from(send.held.pr).ok(),
+        })
+        .chain(send.drafts.summary.as_ref().map(|summary| Comment {
+            file: String::new(),
+            line: 0,
+            body: summary.clone(),
+            sha: Some(send.held.head.clone()),
+            repo: repo.clone(),
+            pr: u64::try_from(send.held.pr).ok(),
+        }))
+        .chain(pending.into_iter().map(|note| Comment {
+            file: note.path,
+            line: note.line,
+            body: note.body,
+            sha: note.sha,
+            repo: repo.clone(),
+            pr: u64::try_from(send.held.pr).ok(),
+        }))
+        .collect();
+
+    if let Err(why) = record_notes(&env.meta(), send.ws, io.now_ms, &notes) {
+        drop(writeln!(
+            io.err,
+            "overbridge: your comments were not recorded: {why}"
+        ));
     }
 }
 

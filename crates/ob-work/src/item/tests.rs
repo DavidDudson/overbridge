@@ -478,13 +478,14 @@ impl Facts for World {
             GhRequest::Heads { .. } => "heads",
             GhRequest::Light { .. } => "light",
             GhRequest::Search { query, .. } if query.contains(" user:") => {
-                return parse_reply(&self.0["ownerReplies"][query].to_string()).map_err(Refusal);
+                return parse_reply(&self.0["ownerReplies"][query].to_string())
+                    .map_err(|why| Refusal(why.to_string()));
             }
             GhRequest::Search { .. } => "search",
             GhRequest::Api { .. } => "api",
         };
 
-        parse_reply(&self.0["replies"][key].to_string()).map_err(Refusal)
+        parse_reply(&self.0["replies"][key].to_string()).map_err(|why| Refusal(why.to_string()))
     }
 
     fn branches(&self) -> Vec<String> {

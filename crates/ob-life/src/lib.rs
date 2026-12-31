@@ -53,6 +53,7 @@ mod model;
 mod names;
 mod new;
 mod next;
+mod notes;
 mod opening;
 mod order;
 mod pr_labels;

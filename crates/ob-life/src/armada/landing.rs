@@ -2,10 +2,10 @@
 //! branch's own PR, holding it, lands.
 
 use std::path::Path;
-use std::process::Command;
 use std::time::Duration;
 
 use ob_armada::{Fact, PrState};
+use ob_git::{GitCall, GitOutput};
 use serde_json::Value;
 
 use super::read::{Merge, carriers, merged};
@@ -27,23 +27,23 @@ enum Landing {
     Stranded,
 }
 
-fn git(ctx: &Ctx<'_>, bare: &Path, args: &[&str]) -> Result<ob_spawn::Captured, Failure> {
-    let mut command = Command::new("git");
-
-    command.arg("-C").arg(bare).args(args);
-    ob_spawn::capture(&mut command, root_limits(&ctx.env.root).gh)
+fn git(ctx: &Ctx<'_>, bare: &Path, args: &[&str]) -> Result<GitOutput, Failure> {
+    GitCall::at(bare)
+        .args(args)
+        .run(root_limits(&ctx.env.root).gh)
+        .map(GitOutput::trimmed)
         .map_err(|fault| Failure::say(fault.to_string()))
 }
 
 /// Whether `commit` is on the default branch itself. A stack merge leaves each layer's commit there while the
 /// PR's base still names its parent branch.
 fn on_default(ctx: &Ctx<'_>, bare: &Path, default: &str, commit: &str) -> Result<bool, Failure> {
-    if !git(ctx, bare, &["fetch", "--quiet", "origin", default])?.success {
+    if !git(ctx, bare, &["fetch", "--quiet", "origin", default])?.ok {
         return Err(Failure::say("git could not fetch the default branch"));
     }
     let remote = format!("refs/remotes/origin/{default}");
 
-    Ok(git(ctx, bare, &["merge-base", "--is-ancestor", commit, &remote])?.success)
+    Ok(git(ctx, bare, &["merge-base", "--is-ancestor", commit, &remote])?.ok)
 }
 
 /// Whether the history of `head`, the head of PR `number`, holds `commit` or, after a rebase, its patch.
@@ -58,7 +58,7 @@ fn holds(
     let failed =
         |what: &str| Failure::say(format!("git could not {what} for pull request #{number}"));
 
-    if !git(&["cat-file", "-e", head])?.success {
+    if !git(&["cat-file", "-e", head])?.ok {
         let reference = format!("refs/overbridge/pull/{number}");
 
         ob_git::fetch_pull_head(bare, number, &reference, ob_git::Hooks::Run, GIT_LIMIT)
@@ -66,13 +66,11 @@ fn holds(
     }
 
     // a squash onto a branch deleted since is in no ref the clone fetches
-    if !git(&["cat-file", "-e", commit])?.success
-        && !git(&["fetch", "--quiet", "origin", commit])?.success
-    {
+    if !git(&["cat-file", "-e", commit])?.ok && !git(&["fetch", "--quiet", "origin", commit])?.ok {
         return Err(failed("fetch the merged commit"));
     }
 
-    if git(&["merge-base", "--is-ancestor", commit, head])?.success {
+    if git(&["merge-base", "--is-ancestor", commit, head])?.ok {
         return Ok(true);
     }
     // a rebase of the branch rewrote the commit; `-` marks a patch `head` already has
@@ -80,7 +78,7 @@ fn holds(
 
     let compared = git(&["cherry", head, commit, &parent])?;
 
-    if !compared.success {
+    if !compared.ok {
         return Err(failed("compare the patch"));
     }
     let listed = compared.stdout;

@@ -5246,7 +5246,6 @@ dependencies = [
  "ob-fs",
  "ob-git",
  "ob-glob",
- "ob-meter",
  "ob-proc",
  "ob-proto",
  "ob-section",
@@ -5323,6 +5322,7 @@ dependencies = [
  "ob-fs",
  "ob-git",
  "ob-ids",
+ "ob-job",
  "ob-meter",
  "ob-prlist",
  "ob-proc",
@@ -5509,6 +5509,7 @@ version = "0.1.0-dev"
 dependencies = [
  "jiff 1.1.1",
  "ob-fs",
+ "ob-gitrun",
  "ob-ids",
  "ob-meter",
  "ob-prlist",
@@ -5536,12 +5537,21 @@ version = "0.1.0-dev"
 dependencies = [
  "gix",
  "ob-fs",
+ "ob-gitrun",
+ "pretty_assertions",
+ "rstest",
+ "tempfile",
+ "thiserror 2.0.27",
+]
+
+[[package]]
+name = "ob-gitrun"
+version = "0.1.0-dev"
+dependencies = [
  "ob-meter",
  "ob-spawn",
  "pretty_assertions",
- "rstest",
  "rustix",
- "tempfile",
  "thiserror 2.0.27",
 ]
 
@@ -5559,12 +5569,15 @@ name = "ob-guard"
 version = "0.1.0-dev"
 dependencies = [
  "ob-config",
+ "ob-findings",
  "ob-fs",
+ "ob-gitrun",
  "ob-private",
  "ob-proc",
  "ob-proto",
  "ob-shellview",
  "ob-spawn",
+ "ob-stacks",
  "ob-testkit",
  "pretty_assertions",
  "regress",
@@ -5581,8 +5594,8 @@ dependencies = [
  "getrandom 0.4.4",
  "ob-config",
  "ob-fs",
+ "ob-gitrun",
  "ob-proc",
- "ob-spawn",
  "ob-time",
  "pretty_assertions",
  "rstest",
@@ -5669,6 +5682,7 @@ dependencies = [
  "ob-proto",
  "pretty_assertions",
  "rstest",
+ "serde_json",
  "tempfile",
  "unicode-width",
 ]
@@ -5799,9 +5813,9 @@ dependencies = [
  "ob-config",
  "ob-fs",
  "ob-gh",
+ "ob-gitrun",
  "ob-history",
  "ob-ids",
- "ob-spawn",
  "ob-time",
  "pretty_assertions",
  "rstest",
@@ -5893,6 +5907,7 @@ dependencies = [
  "ob-proto",
  "pretty_assertions",
  "rstest",
+ "serde",
  "serde_json",
  "tempfile",
 ]
@@ -5906,6 +5921,7 @@ dependencies = [
  "ob-devshell",
  "ob-fs",
  "ob-gh",
+ "ob-gitrun",
  "ob-proc",
  "ob-proto",
  "ob-pty",
@@ -5933,6 +5949,7 @@ dependencies = [
  "ob-config",
  "ob-daemon-http",
  "ob-daemon-proto",
+ "ob-findings",
  "ob-fs",
  "ob-gh",
  "ob-git",
@@ -6123,6 +6140,7 @@ name = "ob-private"
 version = "0.1.0-dev"
 dependencies = [
  "ob-fs",
+ "ob-gitrun",
  "ob-ids",
  "ob-meter",
  "ob-section",
@@ -6175,9 +6193,9 @@ dependencies = [
  "ob-comments",
  "ob-config",
  "ob-fs",
+ "ob-gitrun",
  "ob-recommend",
  "ob-shellview",
- "ob-spawn",
  "ob-state",
  "pretty_assertions",
  "regex",
@@ -6411,8 +6429,8 @@ dependencies = [
 name = "ob-stacks"
 version = "0.1.0-dev"
 dependencies = [
+ "ob-gitrun",
  "ob-proto",
- "ob-spawn",
  "percent-encoding",
  "pretty_assertions",
  "regex",
@@ -6551,8 +6569,8 @@ name = "ob-turn"
 version = "0.1.0-dev"
 dependencies = [
  "ob-fs",
+ "ob-gitrun",
  "ob-history",
- "ob-spawn",
  "ob-units",
  "pretty_assertions",
  "rstest",
@@ -6713,9 +6731,8 @@ name = "ob-worktree"
 version = "0.1.0-dev"
 dependencies = [
  "ob-fs",
- "ob-meter",
+ "ob-gitrun",
  "ob-proto",
- "ob-spawn",
  "pretty_assertions",
  "rstest",
  "rustix",
@@ -6736,7 +6753,6 @@ dependencies = [
  "ob-proc",
  "ob-proto",
  "ob-shellview",
- "ob-spawn",
  "ob-time",
  "ob-turn",
  "pretty_assertions",

@@ -38,7 +38,8 @@ pub use item_status::{ArchivedItemStatus, ItemStatus, ItemStatusResolver};
 pub use releases::{Release, Releases};
 pub use scope::Scope;
 pub use settings::{
-    ConfigSetting, ConfigSettings, ConfigSource, RegisteredRepo, RepoConfig, RepoOnGithub,
+    ButtonList, ButtonPlace, ConfigButton, ConfigButtonKind, ConfigSetting, ConfigSettings,
+    ConfigSource, RegisteredRepo, RepoConfig, RepoOnGithub,
 };
 pub use severity::{ArchivedFindingSeverity, FindingSeverity, FindingSeverityResolver};
 
@@ -1021,6 +1022,9 @@ pub struct SidebarRow {
     /// Why it is frozen, paused or stopped; absent when it is none of those.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hold: Option<Hold>,
+    /// Whole days a draft-only workspace has been idle, once past `icebox.idle-days`.
+    #[serde(default, rename = "idleDays", skip_serializing_if = "Option::is_none")]
+    pub idle_days: Option<u64>,
 }
 
 wire_enum! {

@@ -7,8 +7,8 @@ use std::path::Path;
 use serde_json::{Value, json};
 
 use super::infer::{
-    Current, INFER_MAX_AGE_MS, Pending, changed_ranges, infer_outcomes, open_ids, pending_findings,
-    previous_panel,
+    Current, INFER_MAX_AGE_MS, Pending, changed_ranges, infer_outcomes, pending_findings,
+    previous_panel, still_open,
 };
 use super::writers::{append, append_history, safe_name};
 use crate::Io;
@@ -135,7 +135,7 @@ pub(super) fn settle(scene: &Scene<'_>, io: &mut Io<'_>) {
         return;
     };
     // a finding this panel still reports open is not resolved, whatever changed around it
-    let open = open_ids(current);
+    let open = still_open(previous, current);
     let pending: Vec<_> = pending_findings(previous, &records)
         .into_iter()
         .filter(|one| !open.contains(one.id.as_str()))

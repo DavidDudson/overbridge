@@ -207,7 +207,7 @@ mod tests {
 
     fn bundle(threads: &Value, failing: &Value, conflict: &Value) -> PrContext {
         serde_json::from_value(json!({
-            "v": 3, "slug": "o/r", "pr": 7, "title": "t", "state": "OPEN", "url": "u",
+            "v": 4, "slug": "o/r", "pr": 7, "title": "t", "state": "OPEN", "url": "u",
             "headSha": "abc", "baseRef": "main", "baseSha": "def", "mergeable": "MERGEABLE",
             "mergeStateStatus": "CLEAN", "checks": "FAILURE", "updatedAt": "2026-12-15T10:00:00Z",
             "builtAt": 0, "key": "k", "threads": threads, "reviews": [], "requested": [],

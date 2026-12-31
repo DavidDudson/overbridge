@@ -213,6 +213,7 @@ fn now_ms() -> i64 {
 }
 
 impl Run for Real<'_> {
+    // Unchecked git spawn: `spawn` below time-limits and counts it
     fn git(&self, args: &[&str]) -> Said {
         spawn("git", self.dir, args)
     }

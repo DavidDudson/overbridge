@@ -1,0 +1,22 @@
+[package]
+name = "ob-gitrun"
+description = "The one time-limited, metered git spawn"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+ob-meter = { path = "../ob-meter" }
+ob-spawn = { path = "../ob-spawn" }
+rustix = { workspace = true, features = ["process"] }
+thiserror.workspace = true
+
+[dev-dependencies]
+pretty_assertions.workspace = true
+
+[lints]
+workspace = true

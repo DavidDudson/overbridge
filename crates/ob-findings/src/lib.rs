@@ -13,6 +13,7 @@ mod failure;
 pub mod feedback;
 mod fields;
 pub mod held;
+pub mod human;
 mod ids;
 mod ingest;
 mod js;
@@ -27,14 +28,17 @@ mod stats;
 mod store;
 mod summary;
 mod triage;
+mod undecided;
 
 use std::path::Path;
 
 use serde_json::Value;
 
+pub use crate::dispose::{NoteFault, fix_note};
 use crate::failure::Failure;
 use crate::record::Link;
 use crate::store::Store;
+pub use crate::undecided::{Undecided, refusal, undecided, undecided_anywhere};
 
 const USAGE: &str = "usage: overbridge findings taxonomy
        overbridge findings ingest [<repo>] [--pr <n>] [--fresh]

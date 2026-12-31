@@ -655,6 +655,7 @@ fn face(row: &SidebarRow) -> Face {
         task_tally: task_tally(row),
         tallies: tallies(row),
         hold: row.hold.as_ref().map(crate::hold::words),
+        idle_days: row.idle_days,
     }
 }
 

@@ -120,6 +120,8 @@ pub struct Tallies {
 /// Each part is absent when the server does not know it.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Face {
+    /// Whole days idle, on a draft-only workspace past `icebox.idle-days`.
+    pub idle_days: Option<u64>,
     pub title: Option<String>,
     pub item: Option<String>,
     pub item_url: Option<String>,

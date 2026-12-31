@@ -11,7 +11,7 @@ use crate::checks::{CheckBucket, CheckRow, Context, newest_per_name, row_of, run
 use crate::query::{Parsed, finish, nodes_of, obj_of, str_of};
 
 /// Bundle layout version; a stored bundle of another version reads as none.
-pub const CONTEXT_VERSION: u64 = 3;
+pub const CONTEXT_VERSION: u64 = 4;
 /// Threads read per PR.
 pub const MAX_THREADS: usize = 100;
 /// Comments kept per thread.
@@ -76,6 +76,9 @@ pub struct ContextReview {
     pub body: String,
     /// When submitted.
     pub submitted_at: String,
+    /// The commit reviewed, empty when GitHub names none.
+    #[serde(skip_serializing_if = "String::is_empty", default)]
+    pub commit: String,
 }
 
 /// A failing check, with its log tail when it could be read.
@@ -238,7 +241,7 @@ repository(owner:$owner,name:$name){{ pullRequest(number:$pr){{
 title state url headRefOid baseRefName baseRefOid mergeable mergeStateStatus updatedAt
 reviewThreads(first:{MAX_THREADS}){{ pageInfo{{hasNextPage}} nodes{{ id isResolved isOutdated path line originalLine
 comments(first:{MAX_COMMENTS}){{ pageInfo{{hasNextPage}} nodes{{ id body createdAt updatedAt diffHunk originalCommit{{oid}} author{{__typename login}} }} }} }} }}
-reviews(last:30){{ pageInfo{{hasPreviousPage}} nodes{{ id state body submittedAt author{{__typename login}} }} }}
+reviews(last:30){{ pageInfo{{hasPreviousPage}} nodes{{ id state body submittedAt commit{{oid}} author{{__typename login}} }} }}
 reviewRequests(first:20){{ pageInfo{{hasNextPage}} nodes{{ requestedReviewer{{ __typename ...on User{{login}} ...on Bot{{login}} ...on Team{{name}} }} }} }}
 commits(last:1){{ nodes{{ commit{{ statusCheckRollup{{ contexts(first:100){{ pageInfo{{hasNextPage}} nodes{{ __typename ...on CheckRun{{name status conclusion detailsUrl startedAt completedAt}} ...on StatusContext{{context state targetUrl}} }} }} }} }} }} }}
 }} }}
@@ -380,6 +383,11 @@ fn review_of(row: &Value) -> Option<ContextReview> {
         state,
         body: text(row, "body"),
         submitted_at: text(row, "submittedAt"),
+        commit: row
+            .pointer("/commit/oid")
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_owned(),
     })
 }
 

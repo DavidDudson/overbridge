@@ -4,10 +4,10 @@
 //! marked it ready for cleanup with nothing uncommitted or unpushed.
 
 use std::path::Path;
-use std::process::Command;
 use std::sync::LazyLock;
 use std::time::Duration;
 
+use ob_gitrun::Git;
 use ob_shellview::split_command;
 use regress::Regex;
 use serde_json::{Map, Value};
@@ -63,15 +63,14 @@ fn present(workspace: &Map<String, Value>, key: &str) -> bool {
 const GIT_LIMIT: Duration = Duration::from_secs(10);
 
 fn git(wt: &Path, args: &[&str]) -> Option<String> {
-    let mut command = Command::new("git");
-    command
-        .arg("-C")
-        .arg(wt)
+    let out = Git::at(wt)
         .args(args)
-        .env("GIT_OPTIONAL_LOCKS", "0");
-    let out = ob_spawn::capture(&mut command, GIT_LIMIT).ok()?;
+        .env("GIT_OPTIONAL_LOCKS", "0")
+        .run(GIT_LIMIT)
+        .ok()?
+        .trimmed();
 
-    out.success.then_some(out.stdout)
+    out.ok.then_some(out.stdout)
 }
 
 /// Any git error counts as unsaved.
@@ -236,6 +235,8 @@ pub fn allow_output(ws: &str, context: Option<&str>) -> String {
 
 #[cfg(test)]
 mod tests {
+    use std::process::Command;
+
     use super::*;
     use pretty_assertions::assert_eq;
     use rstest::rstest;

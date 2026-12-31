@@ -1,6 +1,8 @@
 //! The Settings screen's pages: which keys each shows and with which control. A new row is a data entry; a page with
 //! no rows points at `config.yml`.
 
+use crate::settings_buttons::BUTTON_LAYOUT;
+
 /// The left nav's groups, in order.
 pub const SETTINGS_GROUPS: [&str; 3] = ["How work gets done", "Checks and safety", "The app"];
 
@@ -33,6 +35,8 @@ pub enum Control {
     List,
     /// The table of card states, each with its own label and colour.
     States,
+    /// The configured buttons, each on or off and in order, under a preview of the header.
+    Buttons,
     /// A hook's on and off switch, under the command `command` holds, which is read-only.
     Hook {
         command: &'static str,
@@ -370,13 +374,26 @@ const WINDOW: &[Setting] = &[
     ),
 ];
 
+const TOP_BUTTONS: &[Setting] = &[row(
+    BUTTON_LAYOUT,
+    "Buttons",
+    "Turn each on or off and move it. What a button runs is set in config.yml.",
+    Control::Buttons,
+)];
+
 /// In nav order within each group.
 pub const SETTINGS_PAGES: [Page; 21] = [
     empty("lifecycle", 0, "Lifecycle"),
     empty("release", 0, "Releases"),
     empty("agents", 0, "Agents"),
     empty("comments", 0, "Comments"),
-    empty("buttons", 0, "Top buttons"),
+    page(
+        "buttons",
+        0,
+        "Top buttons",
+        "Buttons at the top of every workspace, in this order.",
+        TOP_BUTTONS,
+    ),
     Page {
         id: "hooks",
         group: 0,

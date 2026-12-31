@@ -5,7 +5,7 @@ use std::path::Path;
 
 use serde_json::Value;
 
-use crate::job_times::Usual;
+use ob_job::ci::Usual;
 
 /// One workflow file's jobs.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -205,7 +205,7 @@ mod tests {
     use pretty_assertions::assert_eq;
 
     use super::{needs, parse, tails};
-    use crate::job_times::Usual;
+    use ob_job::ci::Usual;
 
     const CI: &str = r"
 name: CI

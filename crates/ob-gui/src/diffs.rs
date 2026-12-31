@@ -12,7 +12,7 @@ use ob_gui_diff::{
     CodeRef, CommitRange, FileFocus, Findings, PatchAction, RepoSection, Risks, Trail,
 };
 use ob_gui_diff_gpui::{DiffConfig, DiffPane};
-use ob_gui_views::{ActionCall, GuiViewsSection, send_call};
+use ob_gui_views::{ActionCall, GuiViewsSection, send_call, with_notes};
 use ob_proto::gui::{DiffNotes, Risk};
 
 use crate::actions::{Actions, Pending};
@@ -559,6 +559,17 @@ impl Diffs {
         self.actions.prepare(&send_call(workspace, text))
     }
 
+    /// The diff's comments, sent with what stores them as findings.
+    pub(crate) fn prepare_comments(
+        &mut self,
+        workspace: &str,
+        text: &str,
+        notes: &str,
+    ) -> Result<Pending, String> {
+        self.actions
+            .prepare(&with_notes(send_call(workspace, text), Some(notes)))
+    }
+
     pub(crate) fn prepare_panel(
         &mut self,
         action: Action,
@@ -982,7 +993,7 @@ mod tests {
             modifiers: ob_gui_api::Modifiers::CTRL,
         });
         match pane.take_effects().pop() {
-            Some(ob_gui_diff_gpui::Effect::Send(text)) => text,
+            Some(ob_gui_diff_gpui::Effect::Send { text, .. }) => text,
             _ => String::new(),
         }
     }

@@ -7,6 +7,7 @@ use ob_fs::outcome::Disposition;
 use pretty_assertions::assert_eq;
 use serde_json::Value;
 
+use super::outcome::fix_notes;
 use super::run_as;
 use crate::{Exit, Io};
 
@@ -94,6 +95,36 @@ fn outcomes_write_what_typescript_wrote() {
                 format!("{}\n", text(case, "out")),
                 "{args:?}"
             );
+        }
+    }
+}
+
+#[test]
+fn each_fixed_finding_takes_its_own_note() {
+    let table = [
+        (None, false, Ok(vec![])),
+        (None, true, Err("a")),
+        (
+            Some(r#"{"a":"checks the  id first"}"#),
+            true,
+            Ok(vec!["checks the id first"]),
+        ),
+        (Some(r#"{"a":"short"}"#), false, Err("at least 8")),
+        (
+            Some(r#"{"b":"checks the id first"}"#),
+            false,
+            Err("not in --fixed"),
+        ),
+        (Some("nonsense"), false, Err("JSON object")),
+    ];
+
+    for (given, every, want) in table {
+        match (fix_notes(given, &["a"], every), want) {
+            (Ok(notes), Ok(want)) => {
+                assert_eq!(notes.into_values().collect::<Vec<_>>(), want, "{given:?}");
+            }
+            (Err(why), Err(part)) => assert!(why.contains(part), "{given:?}: {why}"),
+            (got, want) => panic!("{given:?}: {got:?} is not {want:?}"),
         }
     }
 }

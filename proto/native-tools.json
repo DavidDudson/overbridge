@@ -2389,6 +2389,12 @@
           "example": [
             "f3"
           ]
+        },
+        {
+          "name": "notes",
+          "description": "JSON object saying how each fixed id was fixed, one line each",
+          "type": "string",
+          "example": "{\"f1\":\"validate the id before the lookup\"}"
         }
       ],
       "readOnly": false,
@@ -2428,7 +2434,7 @@
         "findings",
         "ingest"
       ],
-      "description": "Record the PR's unresolved review threads (bot and human) as findings with their full text and origin commit. Run it before replying to or resolving threads; returns each finding's id and thread id."
+      "description": "Record the PR's unresolved review threads (bot and human) and each person's review body as findings with their full text and origin commit. Run it before replying to or resolving threads; returns each finding's id and thread id."
     },
     {
       "positionals": [],
@@ -2485,7 +2491,7 @@
         "findings",
         "add"
       ],
-      "description": "Record a finding the ingest could not see (a review-body comment, an outside-diff nitpick): source, reviewer, file, line, severity, summary and the reviewer's full recommendation text. For a possible bug set bug and proof: the steps or input that trigger it, and what the user sees."
+      "description": "Record a finding the ingest could not see (a bot's review-body comment, an outside-diff nitpick): source, reviewer, file, line, severity, summary and the reviewer's full recommendation text. For a possible bug set bug and proof: the steps or input that trigger it, and what the user sees."
     },
     {
       "positionals": [

@@ -666,8 +666,9 @@ impl DiffPane {
         }
         self.commit_draft();
         if let Some(text) = self.state.comment_request() {
+            let notes = self.state.comment_notes();
             self.sending = self.state.comments().items().to_vec();
-            self.effects.push(Effect::Send(text));
+            self.effects.push(Effect::Send { text, notes });
         }
         self.keep_in_view();
     }
@@ -2647,9 +2648,10 @@ Binary files a/i.png and b/i.png differ
         );
         assert_eq!(
             sent,
-            vec![Effect::Send(
-                "The user's comments on the diff. (1) a.rs line 1 [one]: now!".to_owned()
-            )]
+            vec![Effect::Send {
+                text: "The user's comments on the diff. (1) a.rs line 1 [one]: now!".to_owned(),
+                notes: r#"[{"repo":"","file":"a.rs","line":1,"note":"now!"}]"#.to_owned(),
+            }]
         );
         assert_eq!(
             (texts(&pane), press(&mut pane, "enter", ctrl)),

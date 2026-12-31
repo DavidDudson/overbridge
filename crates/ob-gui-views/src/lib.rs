@@ -51,6 +51,7 @@ mod prs;
 mod requests;
 mod requests_pane;
 mod reviews;
+mod settings_buttons;
 mod settings_pages;
 mod settings_pane;
 mod settings_repos;
@@ -91,7 +92,7 @@ pub use call::{
     proposal_decide_call, relaunch_call, review_approve_call, review_ask_call, review_dismiss_call,
     review_draft_call, review_send_call, review_summary_call, review_toggle_call, rm_backup_call,
     rm_call, send_call, ship_request_call, silence_on_call, silence_toggle_call, start_call,
-    thaw_call, thaw_prompt_call,
+    thaw_call, thaw_prompt_call, with_notes,
 };
 pub use changelog::{ChangelogNote, ChangelogPane, ChangelogSeen, ChangelogSide};
 pub use chart::{Bucket, Graph, Level, Marks, Point, Reading, Series, Tick};
@@ -136,6 +137,7 @@ pub use reviews::{
     Bucket as ReviewBucket, PrCard, ReviewSection, ReviewTarget, RowChoice, Sort as ReviewSort,
     Standing,
 };
+pub use settings_buttons::{ButtonItem, ButtonMoves, ButtonSide};
 pub use settings_pages::{
     Control, OTHER_PAGE, Page, REPOS_PAGE, SETTINGS_GROUPS, SETTINGS_PAGES, Setting, SettingChoice,
 };

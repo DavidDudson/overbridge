@@ -896,6 +896,15 @@
         "iceboxed": {
           "type": "boolean"
         },
+        "idleDays": {
+          "description": "Whole days a draft-only workspace has been idle, once past `icebox.idle-days`.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
         "inboxStuck": {
           "description": "Unread events delivery gave up on; zero is left out.",
           "format": "uint64",

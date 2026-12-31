@@ -16,6 +16,7 @@ mod context;
 mod context_files;
 mod context_reads;
 mod context_store;
+mod failure;
 mod files;
 mod gates;
 mod interdiff;
@@ -35,6 +36,7 @@ mod prlist_read;
 mod probe;
 mod query;
 mod rate;
+mod read_error;
 mod reply_error;
 mod review_rows;
 mod reviewers;
@@ -73,6 +75,7 @@ pub use context_reads::{BareGit, BareOf, ContextReads};
 pub use context_store::{
     ContextDeps, ContextFailed, ContextOk, ContextReply, ContextStats, PrContextStore,
 };
+pub use failure::GhFailure;
 pub use gates::{MAX_FAILING, carry_seen_at, failing_checks, gate_rows};
 pub use item::{ClosedBy, GhItem, ItemComment, ItemKind, ItemRef, age_text};
 pub use light::{LightError, build_light_queries, light_items, light_repository};
@@ -87,9 +90,9 @@ pub use notif::{
 pub(crate) use ob_meter::gh::is_rate_limited;
 pub use passthrough::{ApiOut, ApiRead, api_endpoint, api_read};
 pub use pending::{
-    Found, Graphql, LineComment, PendingReview, add as add_pending, add_to as add_to_pending,
-    discard as discard_pending, edit as edit_pending, find as find_pending,
-    submit as submit_pending, unplaceable, withdraw as withdraw_pending,
+    Found, Graphql, LineComment, PendingNote, PendingReview, add as add_pending,
+    add_to as add_to_pending, discard as discard_pending, edit as edit_pending,
+    find as find_pending, submit as submit_pending, unplaceable, withdraw as withdraw_pending,
 };
 pub use pr_batch::{
     BatchPr, BatchReply, BatchView, PR_SETTLED_TTL_MS, PR_TTL_MS, PRS_PER_QUERY, batch_query,
@@ -115,6 +118,7 @@ pub use query::{
     search_text,
 };
 pub use rate::{Clock, Hold, Observed, RateBudget, RateGate, RateStats, system_clock};
+pub use read_error::ReadError;
 pub use reply_error::ReplyError;
 pub use review_rows::{ReviewRead, read_reviews, review_detail_query};
 pub use reviewers::{

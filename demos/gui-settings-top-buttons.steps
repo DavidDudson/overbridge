@@ -1,0 +1,18 @@
+# The clicks of demos/gui-settings-top-buttons.sh, in window pixels at 1280x720.
+wait 1500
+key ctrl+comma
+wait 2000
+# Top buttons
+move 417 569
+click
+wait 4000
+# turn Docs off
+move 641 417
+click
+wait 3000
+# move Logs left
+move 921 595
+click
+wait 3000
+key ctrl+s
+wait 4000

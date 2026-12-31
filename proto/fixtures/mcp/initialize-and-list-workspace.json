@@ -1960,6 +1960,10 @@
                     }
                   ],
                   "description": "Finding ids a later check or review contradicted, as an array or comma-separated [array of strings, or one comma-separated string, e.g. [\"f3\"]]"
+                },
+                "notes": {
+                  "type": "string",
+                  "description": "JSON object saying how each fixed id was fixed, one line each [string, e.g. \"{\\\"f1\\\":\\\"validate the id before the lookup\\\"}\"]"
                 }
               },
               "required": [
@@ -1973,7 +1977,7 @@
           },
           {
             "name": "findings_ingest",
-            "description": "Record the PR's unresolved review threads (bot and human) as findings with their full text and origin commit. Run it before replying to or resolving threads; returns each finding's id and thread id.",
+            "description": "Record the PR's unresolved review threads (bot and human) and each person's review body as findings with their full text and origin commit. Run it before replying to or resolving threads; returns each finding's id and thread id.",
             "inputSchema": {
               "type": "object",
               "properties": {
@@ -2042,7 +2046,7 @@
           },
           {
             "name": "findings_add",
-            "description": "Record a finding the ingest could not see (a review-body comment, an outside-diff nitpick): source, reviewer, file, line, severity, summary and the reviewer's full recommendation text. For a possible bug set bug and proof: the steps or input that trigger it, and what the user sees.",
+            "description": "Record a finding the ingest could not see (a bot's review-body comment, an outside-diff nitpick): source, reviewer, file, line, severity, summary and the reviewer's full recommendation text. For a possible bug set bug and proof: the steps or input that trigger it, and what the user sees.",
             "inputSchema": {
               "type": "object",
               "properties": {

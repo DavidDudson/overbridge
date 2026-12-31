@@ -4,8 +4,9 @@
 //! Those registrations tell a workspace folder's worktrees from anything else.
 
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::time::Duration;
+
+use ob_gitrun::Git as GitCall;
 
 use crate::bare::bare_path;
 
@@ -17,12 +18,10 @@ pub fn registered_worktrees(root: &Path, repo: &str, limit: Duration) -> Vec<Pat
     if !bare.exists() {
         return Vec::new();
     }
-    let mut command = Command::new("git");
-    command
-        .arg("-C")
-        .arg(&bare)
-        .args(["worktree", "list", "--porcelain"]);
-    let Ok(listed) = ob_spawn::capture(&mut command, limit) else {
+    let Ok(listed) = GitCall::at(&bare)
+        .args(["worktree", "list", "--porcelain"])
+        .run(limit)
+    else {
         return Vec::new();
     };
 
@@ -36,14 +35,11 @@ pub fn registered_worktrees(root: &Path, repo: &str, limit: Duration) -> Vec<Pat
 
 /// Never runs the repo's hooks.
 fn hookless(bare: &Path, args: &[&str], limit: Duration) -> bool {
-    let mut command = Command::new("git");
-    command
-        .arg("-C")
-        .arg(bare)
+    GitCall::at(bare)
         .args(["-c", "core.hooksPath=/dev/null"])
-        .args(args);
-
-    ob_spawn::capture(&mut command, limit).is_ok_and(|done| done.success)
+        .args(args)
+        .run(limit)
+        .is_ok_and(|done| done.ok)
 }
 
 /// `<meta>/tmp/<ws>/scratch`, only when a real folder at its own place: the agent writes in its `TMPDIR`, so a symlinked `scratch` would

@@ -18,7 +18,7 @@ ob-config = { path = "../ob-config" }
 ob-fs = { path = "../ob-fs" }
 ob-shellview = { path = "../ob-shellview" }
 ob-recommend = { path = "../ob-recommend" }
-ob-spawn = { path = "../ob-spawn" }
+ob-gitrun = { path = "../ob-gitrun" }
 ob-state = { path = "../ob-state" }
 regex.workspace = true
 serde.workspace = true

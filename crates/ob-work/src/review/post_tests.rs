@@ -47,6 +47,7 @@ struct Played {
     err: String,
     calls: Vec<Value>,
     state: String,
+    findings: String,
 }
 
 /// Run one golden case with a `gh` that answers as the case says.
@@ -68,6 +69,10 @@ fn play_with(case: &Value, extra: &[&'static str]) -> Played {
 
     if let Some(held) = case["held"].as_str() {
         std::fs::write(meta.join("review-held/rv1.json"), held).expect("held");
+    }
+    if let Some(drafts) = case["drafts"].as_str() {
+        std::fs::create_dir_all(meta.join("review-drafts")).expect("folder");
+        std::fs::write(meta.join("review-drafts/rv1.json"), drafts).expect("drafts");
     }
     let env = Env {
         cwd: root.clone(),
@@ -131,6 +136,7 @@ fn play_with(case: &Value, extra: &[&'static str]) -> Played {
         err: String::from_utf8(err).expect("utf8"),
         calls: calls.into_inner(),
         state: std::fs::read_to_string(meta.join("state.json")).expect("state"),
+        findings: std::fs::read_to_string(meta.join("findings/rv1.jsonl")).unwrap_or_default(),
     }
 }
 
@@ -165,7 +171,7 @@ fn every_recorded_post_calls_gh_and_prints_what_typescript_did() {
 
 /// A viewer with their own pending review: the plain post is refused and the held comments join it.
 /// Gives the exit and the GraphQL operations asked for, in order.
-fn play_pending(add: Option<&Value>, submit: &Value) -> (Exit, Vec<&'static str>) {
+fn play_pending(add: Option<&Value>, submit: &Value) -> (Exit, Vec<&'static str>, String) {
     let golden = golden();
     let mut case = golden["cases"][0].clone();
     let mut held: Value = serde_json::from_str(case["held"].as_str().expect("held")).expect("json");
@@ -178,7 +184,9 @@ fn play_pending(add: Option<&Value>, submit: &Value) -> (Exit, Vec<&'static str>
         { "ok": false, "stderr": "User can only have one pending review per pull request" },
         { "ok": true, "stdout": json!({ "data": { "repository": { "pullRequest": {
             "id": "P1",
-            "reviews": { "nodes": [{ "id": "R1", "comments": { "totalCount": 1 } }] },
+            "reviews": { "nodes": [{ "id": "R1", "comments": { "totalCount": 1, "nodes": [
+                { "path": "src/theirs.ts", "body": "from the web", "originalLine": 9, "originalCommit": { "oid": "def456" } },
+            ] } }] },
         } } } }).to_string() },
         { "ok": true, "stdout": json!({ "data": { "addPullRequestReviewThread": {
             "thread": { "comments": { "nodes": [{ "id": "C1" }] } },
@@ -212,7 +220,7 @@ fn play_pending(add: Option<&Value>, submit: &Value) -> (Exit, Vec<&'static str>
         })
         .collect();
 
-    (played.exit, operations)
+    (played.exit, operations, played.findings)
 }
 
 #[test]
@@ -233,7 +241,8 @@ fn held_comments_join_the_pending_review_and_are_taken_back_when_the_submit_fail
     let mut withdrawn = joined.clone();
     withdrawn.extend(["reviews(states:PENDING", "deletePullRequestReviewComment"]);
 
-    assert_eq!(sent, (Exit::Code(0), joined));
+    assert!(sent.2.contains("from the web"), "{}", sent.2);
+    assert_eq!((sent.0, sent.1), (Exit::Code(0), joined));
     let limited = play_pending(
         None,
         &json!({
@@ -246,14 +255,34 @@ fn held_comments_join_the_pending_review_and_are_taken_back_when_the_submit_fail
         &json!({ "ok": true, "stdout": "{}" }),
     );
 
-    assert_eq!(failed, (Exit::Code(1), withdrawn.clone()));
-    assert_eq!(limited, (Exit::Code(1), withdrawn));
+    assert_eq!((failed.0, failed.1), (Exit::Code(1), withdrawn.clone()));
+    assert_eq!((limited.0, limited.1), (Exit::Code(1), withdrawn));
     assert_eq!(
-        add_lost,
+        (add_lost.0, add_lost.1),
         (
             Exit::Code(1),
             vec!["reviews(states:PENDING", "addPullRequestReviewThread"]
         )
+    );
+}
+
+#[test]
+fn a_sent_draft_comment_is_kept_as_a_human_finding() {
+    let golden = golden();
+    let mut case = golden["cases"][0].clone();
+    case["drafts"] = json!({ "slug": "o/r", "pr": 7, "drafts": [
+        { "id": 1, "file": "src/mine.ts", "line": 4, "head": "abc123", "body": "rename this" },
+    ] })
+    .to_string()
+    .into();
+
+    let played = play(&case);
+
+    assert_eq!(played.exit, Exit::Code(0), "{}", played.err);
+    let finding: Value = serde_json::from_str(played.findings.trim()).expect("one finding");
+    assert_eq!(
+        (&finding["source"], &finding["file"], &finding["line"]),
+        (&json!("human"), &json!("src/mine.ts"), &json!(4))
     );
 }
 
