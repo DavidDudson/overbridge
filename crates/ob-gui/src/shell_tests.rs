@@ -2588,6 +2588,7 @@ fn three_questions_are_drawn_with_previews_and_answered_together(cx: &mut TestAp
     let picture_only = cx.debug_bounds("sdk-ask-preview-0-1").is_some();
     shell.update(cx, |shell, _| shell.overlay = Overlay::Composer);
     cx.simulate_keystrokes("1");
+    let covered = shell.read_with(cx, |shell, _| shell.sdk.picked("ws1", 0, 0));
     shell.update(cx, |shell, _| shell.overlay = Overlay::None);
     cx.simulate_keystrokes("2");
     shell.update(cx, |shell, cx| {
@@ -2602,11 +2603,14 @@ fn three_questions_are_drawn_with_previews_and_answered_together(cx: &mut TestAp
         cx.simulate_click(at, gpui::Modifiers::default());
         cx.run_until_parked();
     }
+    let replaced = shell.read_with(cx, field);
     let answers = shell.read_with(cx, |shell, _| shell.sdk.answers("ws1"));
     let picked = [("One?", "b"), ("Two?", "c"), ("Three?", "d")];
 
     assert_eq!((previewed, picture_only), (true, false));
+    assert!(!covered, "a digit reached the question behind the composer");
     assert_eq!(typed.as_deref(), Some("mine"));
+    assert_eq!(replaced.as_deref(), Some(""));
     assert_eq!(
         answers,
         Some(

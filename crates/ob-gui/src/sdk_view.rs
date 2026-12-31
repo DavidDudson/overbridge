@@ -47,7 +47,8 @@ struct Pane {
     thread: OrchestratorThread,
     session: Session,
     ask: PromptPane,
-    fields: Option<ask_view::Fields>,
+    /// Per waiting request, so a refused answer finds its words again.
+    fields: BTreeMap<String, ask_view::Fields>,
 }
 
 impl Pane {
@@ -61,6 +62,9 @@ impl Pane {
 
         let drawn = self.thread.apply(body);
         let asked = self.ask.sync(self.thread.waiting());
+        let waiting = self.thread.waiting();
+        self.fields
+            .retain(|id, _| waiting.iter().any(|pending| pending.id == *id));
 
         drawn || asked || moved
     }
@@ -79,6 +83,14 @@ pub(super) struct SdkViews {
 
 impl SdkViews {
     #[cfg(test)]
+    pub(super) fn picked(&self, ws: &str, question: usize, option: usize) -> bool {
+        self.panes
+            .get(ws)
+            .and_then(|pane| pane.ask.form())
+            .is_some_and(|form| form.picked(question, option))
+    }
+
+    #[cfg(test)]
     pub(super) fn write(&mut self, ws: &str, question: usize, text: &str) {
         if let Some(pane) = self.panes.get_mut(ws) {
             pane.ask.write(question, text);
@@ -87,7 +99,8 @@ impl SdkViews {
 
     #[cfg(test)]
     pub(super) fn own_field(&self, ws: &str, question: usize, cx: &gpui::App) -> Option<String> {
-        self.panes.get(ws)?.fields.as_ref()?.text(question, cx)
+        let pane = self.panes.get(ws)?;
+        pane.fields.get(pane.ask.front()?)?.text(question, cx)
     }
 
     pub(super) fn new(offered: bool, chosen: BTreeSet<String>) -> Self {
@@ -222,18 +235,16 @@ pub(super) fn prepare(shell: &mut Shell, window: &mut Window, cx: &mut Context<'
     let Some(pane) = shell.sdk.panes.get_mut(&ws) else {
         return;
     };
-    // kept while nothing is asked, so a refused answer comes back with its words
     let Some(id) = pane.ask.front().map(str::to_owned) else {
         return;
     };
-    if let Some(fields) = pane.fields.as_ref().filter(|fields| fields.id == id) {
-        if let Some(form) = pane.ask.form() {
-            fields.show(&form, window, cx);
-        }
+    let Some(form) = pane.ask.form() else {
         return;
-    }
-    let questions = pane.ask.form().map_or(0, |form| form.questions().len());
-    pane.fields = Some(ask_view::Fields::new(&ws, id, questions, window, cx));
+    };
+    pane.fields
+        .entry(id)
+        .or_insert_with(|| ask_view::Fields::new(&ws, form.questions().len(), window, cx))
+        .show(&form, window, cx);
 }
 
 /// A number key picks in the shown workspace's current question.
@@ -459,7 +470,7 @@ pub(super) fn area(shell: &mut Shell, ws: &str, cx: &Context<'_, Shell>) -> Opti
     let questions = ask_view::render(
         ws,
         &pane.ask,
-        pane.fields.as_ref(),
+        pane.ask.front().and_then(|id| pane.fields.get(id)),
         &shell.theme,
         &cx.weak_entity(),
     );

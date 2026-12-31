@@ -7,6 +7,7 @@ paths:
   - "crates/ob-gui/src/agent_heading.rs"
   - "crates/ob-gui/src/agent_picker*.rs"
   - "crates/ob-gui/src/agent_attach.rs"
+  - "crates/ob-gui/src/sdk_*.rs"
   - "crates/ob-gui/src/thread/**"
   - "crates/ob-gui/src/shell.rs"
   - "crates/ob-gui/src/controller.rs"

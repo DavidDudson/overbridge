@@ -76,6 +76,8 @@ const STREAM_FLAGS: [&str; 10] = [
     "stdio",
 ];
 
+const PREVIEW_FORMAT: &str = "CLAUDE_CODE_QUESTION_PREVIEW_FORMAT";
+
 /// The workspace's own launch, driven over pipes instead of a terminal. `fresh` starts a new
 /// conversation instead of resuming the latest.
 ///
@@ -96,10 +98,12 @@ pub fn chat_spec(
         .map_err(|fault| Failure::say(fault.to_string()))?;
     launch.cmd = guarded(site.var, ws, launch.cmd);
     // without it an agent over pipes sends no option previews
-    launch
-        .env
-        .entry("CLAUDE_CODE_QUESTION_PREVIEW_FORMAT".to_owned())
-        .or_insert_with(|| "markdown".to_owned());
+    if !process_env.contains_key(PREVIEW_FORMAT) {
+        launch
+            .env
+            .entry(PREVIEW_FORMAT.to_owned())
+            .or_insert_with(|| "markdown".to_owned());
+    }
 
     Ok(launch)
 }

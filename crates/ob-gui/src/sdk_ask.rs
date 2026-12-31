@@ -23,7 +23,6 @@ use crate::orchestrator_thread::clean;
 
 /// The text fields of one ask.
 pub(super) struct Fields {
-    pub(super) id: String,
     /// One per question.
     own: Vec<Entity<InputState>>,
     words: Entity<InputState>,
@@ -33,7 +32,6 @@ pub(super) struct Fields {
 impl Fields {
     pub(super) fn new(
         ws: &str,
-        id: String,
         questions: usize,
         window: &mut Window,
         cx: &mut Context<'_, Shell>,
@@ -63,7 +61,6 @@ impl Fields {
         );
 
         Self {
-            id,
             own,
             words,
             _changes: changes,
@@ -246,7 +243,6 @@ pub(super) fn render(
         theme,
         shell,
     };
-    let fields = fields.filter(|fields| ask.front() == Some(fields.id.as_str()));
     let questions = form.questions().iter().enumerate().map(|(index, asked)| {
         drawn.question(
             index,

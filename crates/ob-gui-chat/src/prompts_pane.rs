@@ -170,7 +170,10 @@ impl PromptPane {
                 answer,
             });
         }
-        self.form = None;
+        self.form = self
+            .front()
+            .map(str::to_owned)
+            .and_then(|id| self.kept.remove(&id));
         self.cursor = 0;
     }
 
@@ -555,10 +558,13 @@ mod tests {
         pane.send();
         assert!(!pane.sync(&waiting));
         assert_eq!(pane.front(), Some("q2"));
+        pane.write(0, "mine");
         pane.forget("q1");
         assert!(pane.sync(&waiting));
         assert_eq!(pane.front(), Some("q1"));
         assert!(pane.form().is_some_and(|form| form.picked(0, 0)));
+        pane.send();
+        assert!(pane.form().is_some_and(|form| form.own(0) == "mine"));
     }
 
     #[test]
