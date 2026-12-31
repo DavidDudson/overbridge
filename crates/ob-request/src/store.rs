@@ -375,5 +375,6 @@ fn new_record(new: &NewRequest, id: &str, limits: &Limits, now: u64) -> Record {
         why_you: None,
         output: None,
         stop: false,
+        ran_ms: None,
     }
 }

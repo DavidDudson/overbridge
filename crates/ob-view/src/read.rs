@@ -977,10 +977,12 @@ fn listed(record: &Record, now: u64) -> bool {
         Status::Pending | Status::Manual => true,
         Status::Running => handed,
         Status::Done | Status::Failed | Status::Denied => {
-            handed
-                && record
-                    .decided_at
-                    .is_some_and(|at| now.saturating_sub(at) < HANDED_LINGER_MS)
+            let ended = record
+                .started_at
+                .zip(record.ran_ms)
+                .map_or(record.decided_at, |(at, ran)| Some(at.saturating_add(ran)));
+
+            handed && ended.is_some_and(|at| now.saturating_sub(at) < HANDED_LINGER_MS)
         }
         Status::Expired | Status::Refused => false,
     }

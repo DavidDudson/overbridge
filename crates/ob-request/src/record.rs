@@ -101,6 +101,8 @@ pub struct Record {
     pub output: Option<String>,
     /// The user asked a running command to stop.
     pub stop: bool,
+    /// How long the finished run took.
+    pub ran_ms: Option<u64>,
 }
 
 fn sha256_of(value: &Value) -> String {
@@ -230,6 +232,10 @@ impl Record {
                 .and_then(Value::as_str)
                 .map(str::to_owned),
             stop: raw.get("stop").and_then(Value::as_bool) == Some(true),
+            ran_ms: raw
+                .get("result")
+                .and_then(|result| result.get("ms"))
+                .and_then(Value::as_u64),
             kind: kind_of(raw).ok()?,
             id,
             argv,

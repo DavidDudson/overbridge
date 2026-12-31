@@ -1,18 +1,19 @@
 //! What waits on the user, with the two-step approval.
 //!
-//! A confirmed decision is an [`ActionCall`] (`take_call`) the shell posts to obd with the human token. The shell says whether an
+//! A confirmed decision, or a Stop, is an [`ActionCall`] (`take_call`) the shell posts to obd with the human token. The shell says whether an
 //! agent runs this process and what time it is, so the pane reads no clock.
 
 use std::collections::BTreeSet;
 
 use ob_gui_api::control_ids::{
     ANSWER_APPROVE, ANSWER_APPROVE_ALL, ANSWER_APPROVE_WORKSPACE, ANSWER_CANCEL, ANSWER_CONFIRM,
-    ANSWER_DENY, ANSWER_DENY_WITH_NOTE, ANSWER_EDIT, ANSWER_NOTE,
-    ANSWER_OPEN_LINK, ANSWER_OTHER, ANSWER_REQUEST_CHANGE, ANSWER_SEND, ANSWER_STOP, ControlId,
+    ANSWER_DENY, ANSWER_DENY_WITH_NOTE, ANSWER_EDIT, ANSWER_NOTE, ANSWER_OPEN_LINK, ANSWER_OTHER,
+    ANSWER_REQUEST_CHANGE, ANSWER_SEND, ANSWER_STOP, ControlId,
 };
 use ob_gui_api::{Key, KeyOutcome, Pane, Token, key_name};
 use ob_proto::gui::{
-    DecidedRow, RequestHanded, RequestOutcome, RequestRow, RequestScript, RequestShown, RequestStatus, Requests,
+    DecidedRow, RequestHanded, RequestOutcome, RequestRow, RequestScript, RequestShown,
+    RequestStatus, Requests,
 };
 
 use crate::call::{ActionCall, request_stop_call};
@@ -275,13 +276,7 @@ fn card(
         text.as_ref()
             .map(|text| padded(format!("{label:<EFFECT_LABEL$}"), text.clone(), Token::Ink))
     }));
-    if let Some(script) = &shown.script {
-        out.push(fact("script", script.path.clone(), Token::Ink));
-        out.push(ViewLine::plain(
-            script.warning.clone(),
-            Token::StatusAttention,
-        ));
-    }
+    out.extend(script_lines(shown));
     out.push(fact("folder", shown.cwd.clone(), Token::Ink));
     out.push(fact("workspace", shown.ws.clone(), Token::Ink));
     let origin = if row.tainted {
@@ -306,6 +301,15 @@ fn card(
     out
 }
 
+fn script_lines(shown: &RequestShown) -> impl Iterator<Item = ViewLine> {
+    shown.script.iter().flat_map(|script| {
+        [
+            fact("script", script.path.clone(), Token::Ink),
+            ViewLine::plain(script.warning.clone(), Token::StatusAttention),
+        ]
+    })
+}
+
 fn running_buttons(handed: &RequestHanded) -> Vec<PaneButton> {
     let open = handed
         .link
@@ -326,6 +330,7 @@ const fn handed_state(status: RequestStatus, handed: &RequestHanded) -> Option<&
             "You stopped it. Claude has the output."
         }
         RequestStatus::Done => "Claude has the output and is carrying on.",
+        RequestStatus::Failed if handed.output.is_empty() => "The command failed.",
         RequestStatus::Failed => "The command failed. Claude has the output.",
         RequestStatus::Denied => "Claude has been told, and is looking for another way.",
         RequestStatus::Pending
@@ -361,17 +366,25 @@ fn handed_card(
             .map(|arg| ViewLine::plain(arg.clone(), Token::InkBright)),
     );
     let asks = waits(row);
+    let pending = row.status == RequestStatus::Pending;
     let facts = [
-        ("Why", shown.why.clone().filter(|_| asks)),
+        (
+            "Why",
+            shown
+                .why
+                .as_ref()
+                .filter(|_| asks)
+                .map(|why| format!("agent, unverified: {why}")),
+        ),
         ("Why you", asks.then(|| handed.why_you.clone())),
         ("Runs as", Some(format!("You, in {}", shown.cwd))),
         (
             "Claude gets",
-            asks.then(|| "What the command prints. Nothing you type.".to_owned()),
+            pending.then(|| "What the command prints. Nothing you type.".to_owned()),
         ),
         (
             "While you decide",
-            asks.then(|| "Claude is paused.".to_owned()),
+            pending.then(|| "Claude is paused.".to_owned()),
         ),
         ("Workspace", Some(shown.ws.clone())),
     ];
@@ -387,6 +400,13 @@ fn handed_card(
         );
     }
     if asks {
+        out.extend(
+            shown
+                .refusal
+                .iter()
+                .map(|refusal| ViewLine::plain(refusal.clone(), Token::StatusAttention)),
+        );
+        out.extend(script_lines(shown));
         out.push(fact("status", status_text(row, now_ms), Token::Ink));
     }
     out.extend(
@@ -394,6 +414,13 @@ fn handed_card(
             .output
             .iter()
             .map(|line| ViewLine::plain(line.clone(), Token::Ink)),
+    );
+    out.extend(
+        handed
+            .link
+            .as_ref()
+            .filter(|_| row.status == RequestStatus::Running)
+            .map(|link| fact("sign-in", link.clone(), Token::InkBright)),
     );
     out.extend(
         handed_state(row.status, handed).map(|state| ViewLine::plain(state, Token::InkBright)),
@@ -488,7 +515,7 @@ pub struct RequestsPane {
     call: Option<ActionCall>,
     link: Option<String>,
     note: Option<&'static str>,
-    /// The cursor still has to go to the first entry that waits.
+    /// The cursor still has to go to the first entry that holds an agent.
     unlanded: bool,
     scope: RequestScope,
     clock: fn(u64, u64) -> String,
@@ -584,7 +611,7 @@ impl RequestsPane {
         true
     }
 
-    /// Picks the first entry that waits, unless a choice or note is in progress.
+    /// Picks the first entry that holds an agent, unless a choice or note is in progress.
     pub fn reland(&mut self) {
         if !self.writing() && self.inbox.pending().is_none() {
             self.unlanded = true;
@@ -633,7 +660,7 @@ impl RequestsPane {
             .collect()
     }
 
-    /// What waits in `scope`, whatever the pane lists.
+    /// How many entries in `scope` hold an agent, whatever the pane lists.
     #[must_use]
     pub fn waiting(&self, scope: &RequestScope) -> usize {
         self.slot.model().map_or(0, |model| {
@@ -682,7 +709,7 @@ impl RequestsPane {
         self.whole = whole;
     }
 
-    /// The confirmed decision, returned once.
+    /// The confirmed decision, or a Stop, which needs no confirmation; returned once.
     pub const fn take_call(&mut self) -> Option<ActionCall> {
         self.call.take()
     }
@@ -1030,7 +1057,6 @@ mod tests {
 
     use super::*;
     use crate::call::{request_approve_call, request_deny_call};
-    // request_stop_call comes with `super::*`
     use crate::fetch::FetchError;
 
     struct Served(String);
@@ -1288,7 +1314,12 @@ mod tests {
         }
         let mut pane = pane_with(vec![running], false);
 
-        let labels: Vec<_> = pane.sections().buttons.iter().map(|button| button.label).collect();
+        let labels: Vec<_> = pane
+            .sections()
+            .buttons
+            .iter()
+            .map(|button| button.label)
+            .collect();
         press(&mut pane, &["o", "s"]);
 
         assert_eq!(labels, ["Open the sign-in page", "Stop"]);

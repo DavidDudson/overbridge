@@ -205,14 +205,33 @@ pub fn link(output: &str) -> Option<String> {
         })
         .find_map(|word| {
             let word = word.trim_matches(['<', '>', '"', '\'', '(', ')', '.', ',']);
-            let web = word.starts_with("https://")
-                || ["http://localhost", "http://127.0.0.1"].iter().any(|local| {
-                    word.strip_prefix(local)
-                        .is_some_and(|rest| rest.is_empty() || rest.starts_with([':', '/']))
-                });
-
-            (web && word.bytes().all(|byte| byte.is_ascii_graphic())).then(|| word.to_owned())
+            (web_address(word)
+                && !word.contains("***")
+                && word.bytes().all(|byte| byte.is_ascii_graphic()))
+            .then(|| word.to_owned())
         })
+}
+
+/// Whether `word` is an address safe to open: no user part, and `http` only when the host is this machine.
+fn web_address(word: &str) -> bool {
+    let Some((scheme, rest)) = word.split_once("://") else {
+        return false;
+    };
+    let authority = rest.split(['/', '?', '#', '\\']).next().unwrap_or_default();
+    if authority.is_empty() || authority.contains('@') {
+        return false;
+    }
+
+    match scheme {
+        "https" => true,
+        "http" => {
+            let (host, port) = authority.split_once(':').unwrap_or((authority, ""));
+
+            matches!(host, "localhost" | "127.0.0.1")
+                && port.bytes().all(|byte| byte.is_ascii_digit())
+        }
+        _ => false,
+    }
 }
 
 #[must_use]
@@ -304,22 +323,32 @@ mod tests {
     }
 
     #[rstest]
-    #[case::sign_in("Open (https://id.example/device?c=AB).\n", Some("https://id.example/device?c=AB"))]
-    #[case::coloured("\x1b[34mhttp://127.0.0.1:8250/cb\x1b[0m\n", Some("http://127.0.0.1:8250/cb"))]
+    #[case::sign_in(
+        "Open (https://id.example/device?c=AB).\n",
+        Some("https://id.example/device?c=AB")
+    )]
+    #[case::coloured(
+        "\x1b[34mhttp://127.0.0.1:8250/cb\x1b[0m\n",
+        Some("http://127.0.0.1:8250/cb")
+    )]
     #[case::plain_http_elsewhere("http://id.example http://localhost.evil\n", None)]
     #[case::lookalike("https://\u{435}x.com\n", None)]
+    #[case::redacted("https://id.example/device?token=***\n", None)]
+    #[case::user_part(
+        "http://localhost:@evil.example/ http://127.0.0.1:80@evil.example/\n",
+        None
+    )]
     fn only_a_safe_web_address_is_offered(#[case] output: &str, #[case] want: Option<&str>) {
         assert_eq!(link(output).as_deref(), want);
     }
 
     #[test]
     fn output_keeps_its_last_lines_without_colour_codes() {
-        let output = (0..31).fold(String::new(), |all, row| format!("{all}\x1b[1m{row}\x1b[0m\n"));
+        let output = (0..31).fold(String::new(), |all, row| {
+            format!("{all}\x1b[1m{row}\x1b[0m\n")
+        });
 
-        assert_eq!(
-            output_lines(&output).first().map(String::as_str),
-            Some("1")
-        );
+        assert_eq!(output_lines(&output).first().map(String::as_str), Some("1"));
         assert_eq!(output_lines(&output).len(), 30);
     }
 
