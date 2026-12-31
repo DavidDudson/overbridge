@@ -3383,7 +3383,9 @@ impl Shell {
             }
             Event::Stale(ViewKey::Automation(_)) => self.reread_open(Tab::Audit, cx),
             Event::Stale(ViewKey::Releases) => self.reread_open(Tab::Changelog, cx),
-            Event::Stale(ViewKey::Settings) => self.reread_open(Tab::Settings, cx),
+            Event::Stale(ViewKey::Settings) => {
+                self.reread_open(Tab::Settings, cx) || self.reread_open(Tab::Welcome, cx)
+            }
             Event::Stale(key @ (ViewKey::Repos | ViewKey::Checkout(_))) => {
                 repos_host::stale(self, &key, cx)
             }

@@ -380,6 +380,12 @@ impl SettingsPane {
         self.read.model().is_some()
     }
 
+    /// The settings as last read, without the edits.
+    #[must_use]
+    pub const fn model(&self) -> Option<&ConfigSettings> {
+        self.read.model()
+    }
+
     /// The `config.yml` the lines are in.
     #[must_use]
     pub fn file(&self) -> &str {

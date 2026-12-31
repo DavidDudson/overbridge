@@ -45,8 +45,15 @@ Settings for, above the pages, switches between all repos and one repo, with a c
 
 ## Welcome
 
-A new install, with no repo registered yet, opens a welcome that explains workspaces, the PR watch, the check queue and armadas. **Skip** and **Finish** close it and change no setting. Open it again from the command palette (`Tab: @welcome`), or from the More menu of an open workspace.
+A new install, with no repo registered yet, opens a welcome that explains workspaces, the PR watch, the check queue and armadas, then offers a risk profile. Open it again from the command palette (`Tab: @welcome`), or from the More menu of an open workspace.
 
+| Profile | What it does |
+| --- | --- |
+| Careful | Local review on, you approve comments, agent files, READMEs, docs and plans, PRs open as drafts and nothing merges on its own |
+| Standard | Puts every one of these settings back to its default |
+| Hands-off | No approvals, plans run unasked, PRs are marked ready once green, so work in your own repos can merge with no step from you |
+
+The page shows what each profile sets. **Finish** saves the chosen one for every repo, and **Skip** writes nothing. A value set in `config.yml` keeps that value. If your settings match no profile, **Keep my settings** is preselected. Change any of these later on the Lifecycle and Commenting pages of Settings.
 ## Screensaver
 
 After 5 idle minutes the window is covered with a picture of your workspaces, each a craft at the planet for its stage. The moon button in the title bar, or **Start screensaver** in the command palette, shows it at once. Any key, click, scroll or pointer move brings the window back, and that input does nothing else. Terminals underneath send no frames while it shows. A software-rendered or reduced-motion window shows a still picture.

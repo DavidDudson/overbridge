@@ -243,6 +243,64 @@ const AGENTS: &[Setting] = roles![
     ),
 ];
 
+const fn toggle(key: &'static str, title: &'static str, detail: &'static str) -> Setting {
+    row(key, title, detail, Control::Toggle)
+}
+
+const LIFECYCLE: &[Setting] = &[
+    toggle(
+        "defaults.agent.local-review",
+        "Review locally before shipping",
+        "Unset, each repo follows your role in it.",
+    ),
+    toggle(
+        "defaults.agent.approvals.comments",
+        "You approve code comments",
+        "Agents propose them and wait.",
+    ),
+    toggle(
+        "defaults.agent.approvals.agent-files",
+        "You approve agent files",
+        "Agents propose changes and wait.",
+    ),
+    toggle(
+        "defaults.agent.approvals.readmes",
+        "You approve READMEs",
+        "Agents propose changes and wait.",
+    ),
+    toggle(
+        "defaults.agent.approvals.docs",
+        "You approve docs",
+        "Agents propose changes and wait.",
+    ),
+    row(
+        "defaults.loop.approve",
+        "Plan approval",
+        "Whether an item run waits for you to approve its plan.",
+        Control::Segmented(&[choice("ask", "You approve"), choice("auto", "Automatic")]),
+    ),
+    row(
+        "defaults.agent.pr-open",
+        "New PRs open",
+        "The state agents open a pull request in.",
+        Control::Segmented(&[
+            choice("draft", "Draft"),
+            choice("ready", "Ready"),
+            choice("ready-on-green", "Ready on green"),
+        ]),
+    ),
+    toggle(
+        "watch.automerge",
+        "Merge ready PRs in your own repos",
+        "The PR watch merges them with no step from you.",
+    ),
+    toggle(
+        "defaults.agent.auto-merge",
+        "Auto-merge on all your PRs",
+        "Agents turn it on for each pull request they open.",
+    ),
+];
+
 /// The page drawn as a table of roles.
 pub const AGENTS_PAGE: &str = "agents";
 
@@ -466,7 +524,13 @@ const TOP_BUTTONS: &[Setting] = &[row(
 
 /// In nav order within each group.
 pub const SETTINGS_PAGES: [Page; 21] = [
-    empty("lifecycle", 0, "Lifecycle"),
+    page(
+        "lifecycle",
+        0,
+        "Lifecycle",
+        "How a task is reviewed, shipped and merged.",
+        LIFECYCLE,
+    ),
     empty("release", 0, "Releases"),
     page(
         AGENTS_PAGE,

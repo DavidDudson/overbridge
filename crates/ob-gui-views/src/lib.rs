@@ -64,6 +64,7 @@ mod turns;
 mod turns_pane;
 mod usage_chips;
 mod welcome;
+mod welcome_profile;
 mod work_decor;
 mod work_detail;
 mod work_graph;
@@ -165,6 +166,9 @@ pub use usage_chips::{
     Heat, Measure, ProcessLine, UsageChip, UsageDetail, UsageGraph, usage_chips, usage_detail,
 };
 pub use welcome::{WelcomeFlow, WelcomePage};
+pub use welcome_profile::{
+    ProfileChoice, ProfileLine, ProfileView, RiskProfile, profile_changes, profile_view,
+};
 pub use work_detail::{DetailLine, WorkDetail};
 pub use work_graph::{EdgeKind, GraphEdge, GraphFrame, GraphNode, WorkGraph};
 pub use work_groups::{GroupHead, Grouping};
