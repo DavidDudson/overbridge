@@ -2,7 +2,7 @@
 
 use serde_json::{Map, Value};
 
-use ob_cli::Env;
+use ob_env::Env;
 use ob_fs::read_json;
 use ob_proto::state_view::Workspaces;
 pub use ob_proto::state_view::describe;

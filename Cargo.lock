@@ -5067,6 +5067,7 @@ dependencies = [
  "ob-proc",
  "ob-propose",
  "ob-propose-ui",
+ "ob-provider",
  "ob-prs-run",
  "ob-release",
  "ob-request-cmd",
@@ -5239,10 +5240,10 @@ name = "ob-check"
 version = "0.1.0-dev"
 dependencies = [
  "ob-checkq",
- "ob-cli",
  "ob-config",
  "ob-devshell",
  "ob-diff",
+ "ob-env",
  "ob-fs",
  "ob-git",
  "ob-glob",
@@ -5319,6 +5320,7 @@ dependencies = [
  "ob-argv",
  "ob-automation",
  "ob-config",
+ "ob-env",
  "ob-fs",
  "ob-git",
  "ob-ids",
@@ -5443,6 +5445,23 @@ dependencies = [
  "pretty_assertions",
  "serde",
  "similar 3.3.0",
+]
+
+[[package]]
+name = "ob-env"
+version = "0.1.0-dev"
+dependencies = [
+ "ob-config",
+ "ob-fs",
+ "ob-ids",
+ "ob-proto",
+ "ob-spawn",
+ "ob-termtext",
+ "pretty_assertions",
+ "rstest",
+ "serde_json",
+ "tempfile",
+ "toml 1.2.3+spec-1.1.0",
 ]
 
 [[package]]
@@ -5838,6 +5857,7 @@ dependencies = [
  "ob-inbox",
  "ob-proc",
  "ob-proto",
+ "ob-provider",
  "ob-request",
  "ob-sandbox",
  "ob-section",
@@ -5915,9 +5935,9 @@ dependencies = [
 name = "ob-launch"
 version = "0.1.0-dev"
 dependencies = [
- "ob-cli",
  "ob-config",
  "ob-devshell",
+ "ob-env",
  "ob-fs",
  "ob-gh",
  "ob-gitrun",
@@ -6025,7 +6045,6 @@ version = "0.1.0-dev"
 dependencies = [
  "num-traits",
  "ob-automation",
- "ob-cli",
  "ob-config",
  "ob-fs",
  "ob-history",
@@ -6228,6 +6247,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "ob-provider"
+version = "0.1.0-dev"
+dependencies = [
+ "ob-section",
+ "serde",
+]
+
+[[package]]
 name = "ob-prs-cmd"
 version = "0.1.0-dev"
 dependencies = [
@@ -6313,8 +6340,8 @@ version = "0.1.0-dev"
 dependencies = [
  "getrandom 0.4.4",
  "ob-argv",
- "ob-cli",
  "ob-config",
+ "ob-env",
  "ob-fs",
  "ob-guard",
  "ob-proc",
@@ -6817,6 +6844,7 @@ dependencies = [
  "ob-prlist",
  "ob-proc",
  "ob-proto",
+ "ob-provider",
  "ob-pty",
  "ob-release",
  "ob-section",

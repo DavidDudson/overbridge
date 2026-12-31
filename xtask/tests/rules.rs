@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use xtask::config::Arch;
 use xtask::rules::layers::{self, CrateInfo};
-use xtask::rules::{constructors, manifest, primitives, shape, spawns};
+use xtask::rules::{constructors, manifest, primitives, providers, shape, spawns};
 use xtask::source;
 use xtask::workspace::parse_metadata;
 use xtask::{Violation, run_arch};
@@ -213,6 +213,74 @@ fn layers_point_downward() -> Result<(), String> {
             "arch/arch.toml:1 layer-unnamed layer 3 has no name in [layer-names]; say what it is for",
         ],
         "bad"
+    );
+    Ok(())
+}
+
+#[test]
+fn only_a_root_or_a_provider_depends_on_a_provider() -> Result<(), String> {
+    let config = Arch::parse(
+        "arch.toml",
+        "[layers]\n[core]\ncrates = []\n[providers]\nroots = [\"ob\"]\n",
+    )
+    .map_err(|err| err.to_string())?;
+    let run = |dir: &str| -> Result<Vec<String>, String> {
+        let crates = parse_metadata(
+            &text(&format!("{dir}/providers/metadata.json"))?,
+            Path::new("/r"),
+        )
+        .map_err(|err| err.to_string())?;
+        let manifests = [(
+            "ob-check".to_owned(),
+            "[dependencies]\nob-provider-nx.workspace = true\n".to_owned(),
+        )]
+        .into();
+
+        Ok(show(providers::deps(&crates, &config, &manifests)))
+    };
+
+    assert_eq!(run("ok")?, Vec::<String>::new(), "ok fixture");
+    assert_eq!(
+        run("bad")?,
+        [
+            "c/Cargo.toml:2 provider-dep ob-check depends on ob-provider-nx; read the provider registry instead"
+        ],
+        "bad fixture"
+    );
+    Ok(())
+}
+
+#[test]
+fn the_provider_name_count_only_goes_down() -> Result<(), String> {
+    let run = |file: &str, github: usize, nx: usize| -> Result<Vec<String>, String> {
+        let config = Arch::parse(
+            "arch.toml",
+            &format!("[layers]\n[core]\ncrates = []\n[provider-names]\ncargo = 1\ngithub = {github}\nnx = {nx}\n"),
+        )
+        .map_err(|err| err.to_string())?;
+
+        Ok(show(providers::ratchet(&[&source(file)?], &config)))
+    };
+
+    assert_eq!(
+        run("bad/provider_names.rs", 3, 3)?,
+        Vec::<String>::new(),
+        "as recorded"
+    );
+    assert_eq!(
+        run("bad/provider_names.rs", 2, 4)?,
+        [
+            "arch/arch.toml:1 provider-ratchet engine sources name `github` 3 times, above 2; move the provider code into an ob-provider-* crate",
+            "arch/arch.toml:1 provider-ratchet engine sources name `nx` 3 times, below 4; lower [provider-names] nx to 3",
+        ],
+        "moved"
+    );
+    assert_eq!(
+        run("ok/provider_names.rs", 0, 0)?,
+        [
+            "arch/arch.toml:1 provider-ratchet engine sources name `cargo` 0 times, below 1; lower [provider-names] cargo to 0"
+        ],
+        "non-mentions"
     );
     Ok(())
 }

@@ -8,7 +8,7 @@ use ob_fs::{Pace as _, SystemPace};
 use ob_proc::darwin;
 
 /// How long the gate watches the CPU for one sample.
-const WINDOW: Duration = Duration::from_millis(500);
+const WINDOW: Duration = Duration::from_millis(100);
 
 /// Idle and total ticks of every core so far, summed.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -70,7 +70,7 @@ fn read_stat() -> Option<String> {
     fs::read_to_string("/proc/stat").ok()
 }
 
-/// The CPU use of this machine now (Linux: over the last half second); none where it cannot be read.
+/// The CPU use of this machine now (Linux: over the last 100 ms); none where it cannot be read.
 #[must_use]
 pub fn system_sample() -> Option<f64> {
     if cfg!(target_os = "macos") {
@@ -154,7 +154,7 @@ mod tests {
         };
 
         assert_eq!(sample(&read, &|duration| slept.set(duration)), Some(50.0));
-        assert_eq!(slept.get(), WINDOW);
+        assert_eq!(slept.get(), Duration::from_millis(100));
         assert_eq!(sample(&|| None, &|_| ()), None);
     }
 }

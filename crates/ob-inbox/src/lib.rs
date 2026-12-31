@@ -34,6 +34,8 @@ pub struct Raise {
     pub source: String,
     pub kind: TaskKind,
     pub title: String,
+    /// The person did not send what asks for it.
+    pub automated: bool,
 }
 
 #[must_use]
@@ -181,7 +183,9 @@ pub fn raise(meta: &Path, ws: &str, asked: &[Raise], pace: &impl Pace) -> Result
                 kind: one.kind.clone(),
                 after: &[],
             };
-            ob_task::raise(tasks, &one.source, &new, &now).map_err(|why| why.to_string())?;
+            ob_task::raise(tasks, &one.source, &new, &now)
+                .and_then(|id| ob_task::set_automated(tasks, id, one.automated))
+                .map_err(|why| why.to_string())?;
         }
 
         Ok(())
@@ -228,6 +232,13 @@ pub fn file_comments(
     change_tasks(meta, ws, pace, ms, |tasks| {
         ob_task::file_comments(tasks, &source, &title, comments, &now)
             .map_err(|why| why.to_string())?;
+        let id = tasks
+            .iter()
+            .find(|task| task.source.as_deref() == Some(source.as_str()))
+            .map(|task| task.id);
+        if let Some(id) = id {
+            ob_task::set_automated(tasks, id, true).map_err(|why| why.to_string())?;
+        }
 
         Ok(held(tasks))
     })
@@ -290,15 +301,16 @@ fn ask(
     id: String,
     pace: &impl Pace,
 ) -> bool {
-    let title = match notice {
-        Notice::Message(_) => format!("answer: {}", title_of(body)),
-        Notice::Proposal => format!("change your proposal: {}", title_of(body)),
+    let (title, automated) = match notice {
+        Notice::Message(sender) => (format!("answer: {}", title_of(body)), sender != Sender::You),
+        Notice::Proposal => (format!("change your proposal: {}", title_of(body)), false),
         Notice::Task | Notice::Conflict | Notice::Ci | Notice::Info => return true,
     };
     let asked = Raise {
         source: id,
         kind: TaskKind::Ack,
         title,
+        automated,
     };
 
     // the message is stored: a task failure must not make the sender repeat it
@@ -317,6 +329,7 @@ pub fn push_once(meta: &Path, ws: &str, once: &Once<'_>, pace: &impl Pace) -> bo
             source: once.id.to_owned(),
             kind,
             title: once.summary.to_owned(),
+            automated: once.sender != Sender::You.key(),
         };
         drop(raise(meta, ws, &[asked], pace));
     }

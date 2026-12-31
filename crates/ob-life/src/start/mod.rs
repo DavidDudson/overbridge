@@ -97,7 +97,7 @@ pub(crate) fn committed_config(
         .map_err(|fault| Failure::say(fault.to_string()))?;
     let layers = ob_cli::load_root_layers(&ctx.env.root.join(ROOT_CONFIG_FILE))
         .map_err(|fault| Failure::say(fault.to_string()))?;
-    let owner = ob_cli::repos::owner_of(ctx.env, &layers, &spec.name)
+    let owner = ob_cli::repos::owner_of(ctx.env, layers.to_json(), &spec.name)
         .ok_or_else(|| Failure::say(format!("{}: cannot read repos.toml", spec.name)))?;
 
     resolve_config(

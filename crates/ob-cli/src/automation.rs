@@ -3,7 +3,7 @@
 use std::path::Path;
 
 use ob_argv::{ArgError, Opt, Parsed};
-use ob_automation::{AutomationSection, Cursor, CursorError, Entry, Log, Outcome, Page, Query};
+use ob_automation::{Cursor, CursorError, Entry, Log, Outcome, Page, Query};
 use ob_units::{Count, Duration, Millis};
 
 use crate::env::Env;
@@ -87,11 +87,10 @@ pub(crate) fn run(env: &Env, args: &[&str]) -> Result<String, Failure> {
 /// The log that a part of overbridge records its own actions in, bounded as the root `config.yml` says.
 #[must_use]
 pub fn automation_log(root: &Path, meta: &Path) -> Log {
-    let parse = |text: &str| ob_config::parse_yaml(text, "config.yml").ok();
-
-    Log::new(
+    ob_automation::automation_log(
         meta,
-        AutomationSection::of_root(ob_config::read_root_text(&root.join("config.yml")), parse),
+        ob_config::read_root_text(&root.join("config.yml")),
+        |text| ob_config::parse_yaml(text, "config.yml").ok(),
     )
 }
 

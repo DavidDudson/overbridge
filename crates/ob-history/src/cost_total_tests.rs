@@ -1,0 +1,138 @@
+use std::collections::BTreeMap;
+
+use pretty_assertions::assert_eq;
+use serde_json::{Value, json};
+
+use super::{armada_workspaces, report};
+use crate::ci_cost::CiSpent;
+use crate::summary::Summary;
+
+fn history(turns: f64, usd: f64, priced: f64) -> Summary {
+    let mut found = Summary {
+        turns,
+        model_ms: 40_000.0,
+        tool_ms: 20_000.0,
+        blocked_ms: 900_000.0,
+        idle_ms: 900_000.0,
+        ..Summary::default()
+    };
+    found.cost.usd = usd;
+    found.cost.priced = priced;
+    found
+}
+
+fn ci(usd: Option<f64>, not_priced: u64) -> CiSpent {
+    CiSpent {
+        usd,
+        ms: 240_000,
+        not_priced,
+    }
+}
+
+fn folded(rows: &[(&str, Summary)], jobs: &[(&str, CiSpent)]) -> Value {
+    let rows: Vec<(String, Summary)> = rows
+        .iter()
+        .map(|(ws, found)| ((*ws).to_owned(), found.clone()))
+        .collect();
+    let jobs: BTreeMap<String, CiSpent> = jobs
+        .iter()
+        .map(|(ws, found)| ((*ws).to_owned(), *found))
+        .collect();
+
+    report(&rows, &jobs).to_json()
+}
+
+#[test]
+fn both_parts_add_up_and_waiting_is_left_out() {
+    let got = folded(
+        &[("a", history(1.0, 1.2, 1.0))],
+        &[("a", ci(Some(0.048), 0))],
+    );
+
+    assert_eq!(
+        got["total"],
+        json!({
+            "cost": {"ciUsd": 0.048, "tokenUsd": 1.2, "usd": 1.248, "partial": false},
+            "time": {"ciMs": 240_000, "agentMs": 60_000, "ms": 300_000, "partial": false},
+        })
+    );
+}
+
+#[rstest::rstest]
+#[case::no_ci(Some(1.0), None, json!({"ciUsd": null, "tokenUsd": 0.5, "usd": 0.5, "partial": true}))]
+#[case::unpriced_runner(Some(1.0), Some(ci(None, 1)),
+    json!({"ciUsd": null, "tokenUsd": 0.5, "usd": 0.5, "partial": true}))]
+#[case::some_jobs_unpriced(Some(1.0), Some(ci(Some(0.25), 1)),
+    json!({"ciUsd": 0.25, "tokenUsd": 0.5, "usd": 0.75, "partial": true}))]
+#[case::unpriced_model(Some(0.0), Some(ci(Some(0.25), 0)),
+    json!({"ciUsd": 0.25, "tokenUsd": null, "usd": 0.25, "partial": true}))]
+fn a_missing_part_is_absent_and_marks_the_total(
+    #[case] priced: Option<f64>,
+    #[case] jobs: Option<CiSpent>,
+    #[case] want: Value,
+) {
+    let found = history(1.0, 0.5, priced.unwrap_or_default());
+    let jobs: Vec<(&str, CiSpent)> = jobs.into_iter().map(|jobs| ("a", jobs)).collect();
+    let got = folded(&[("a", found)], &jobs);
+
+    assert_eq!(got["total"]["cost"], want);
+}
+
+#[test]
+fn a_gap_in_one_workspace_marks_the_sum_and_reads_not_recorded() {
+    let rows = [("a", history(1.0, 1.0, 1.0)), ("b", history(1.0, 2.0, 1.0))];
+    let jobs = BTreeMap::from([("a".to_owned(), ci(Some(0.25), 0))]);
+    let rows: Vec<(String, Summary)> = rows
+        .into_iter()
+        .map(|(ws, found)| (ws.to_owned(), found))
+        .collect();
+    let report = report(&rows, &jobs);
+
+    assert_eq!(report.to_json()["total"]["cost"]["partial"], true);
+    assert_eq!(
+        report.lines()[3]
+            .split("  ")
+            .map(str::trim)
+            .filter(|cell| !cell.is_empty())
+            .collect::<Vec<_>>(),
+        [
+            "b",
+            "not recorded",
+            "$2.000",
+            "$2.000*",
+            "not recorded",
+            "1m00s",
+            "1m00s*"
+        ]
+    );
+}
+
+#[test]
+fn a_recorded_part_without_a_price_reads_not_priced() {
+    let mut found = history(1.0, 0.0, 0.0);
+    found.cost.unpriced = 1.0;
+    let rows = [("a".to_owned(), found)];
+    let jobs = BTreeMap::from([("a".to_owned(), ci(None, 1))]);
+
+    let lines = report(&rows, &jobs).lines();
+
+    assert_eq!(lines[3].matches("not priced").count(), 3);
+}
+
+#[rstest::rstest]
+#[case::live("night", &["a"])]
+#[case::latest_closed("done", &["new"])]
+fn an_armada_names_its_workspaces(#[case] name: &str, #[case] want: &[&str]) {
+    let meta = tempfile::tempdir().unwrap();
+    let dir = meta.path().join("armada");
+    std::fs::create_dir_all(dir.join("closed")).unwrap();
+    let record = |ws: &str| json!({"items": [{"workspace": ws}, {}]}).to_string();
+    std::fs::write(dir.join("night.json"), record("a")).unwrap();
+    std::fs::write(dir.join("closed/done.5.json"), record("old")).unwrap();
+    std::fs::write(dir.join("closed/done.12.json"), record("new")).unwrap();
+
+    let got = armada_workspaces(meta.path(), name).unwrap();
+
+    assert_eq!(got.iter().map(String::as_str).collect::<Vec<_>>(), want);
+    armada_workspaces(meta.path(), "gone").unwrap_err();
+}

@@ -9,8 +9,8 @@ use ob_gui_views::{FetchError, ViewKey};
 use ob_proto::gui::TaskStatus;
 
 use super::{
-    Cover, Overlay, Shell, feedback_host, header_host, inbox_host, panel_host, popout_host,
-    proposals_side, requests_side, split_view,
+    Cover, Overlay, Shell, feedback_host, header_host, inbox_host, panel_host, pending_side,
+    popout_host, proposals_side, requests_side, split_view,
 };
 use crate::chords::{is_toggle_inbox, is_toggle_proposals, is_toggle_requests, is_toggle_tasks};
 use crate::ci_view::{self, OnFold, OnOpen};
@@ -38,8 +38,17 @@ fn tasks_wanted(shell: &Shell, ws: &str) -> bool {
     split_view::shows(shell, ws, Content::Tasks).is_some()
 }
 
-/// The side with `content` on screen and nothing over it.
+/// The side with `content` on screen and nothing over it, or the diff's while `content` takes its place.
 pub(super) fn on_screen(shell: &Shell, ws: &str, content: Content) -> Option<Side> {
+    if pending_side::covering(shell, ws) == Some(content) {
+        let sides = shell.diff_column.sides;
+        return Some(sides.side_of(Content::Diff).unwrap_or(Side::Right));
+    }
+    picked_side(shell, ws, content)
+}
+
+/// The side the user gave `content`, on screen and nothing over it.
+pub(super) fn picked_side(shell: &Shell, ws: &str, content: Content) -> Option<Side> {
     split_view::shows(shell, ws, content)
         .filter(|_| !shell.overlay.covers() && shell.placement(ws) != Placement::Full)
 }
@@ -66,6 +75,11 @@ pub(super) fn replacing(shell: &mut Shell, side: Side, content: Content) {
 
 /// Gives the content's side back when it is on screen, else brings it up on one.
 pub(super) fn toggle(shell: &mut Shell, content: Content, cx: &mut Context<'_, Shell>) {
+    if pending_side::covers(shell, content) {
+        pending_side::dismiss(shell);
+        cx.notify();
+        return;
+    }
     match content {
         Content::Inbox => inbox_host::toggle(shell, cx),
         Content::Feedback => feedback_host::toggle(shell, cx),

@@ -88,6 +88,7 @@ pub use notif::{
     read_notif_state, write_notif_state,
 };
 pub(crate) use ob_meter::gh::is_rate_limited;
+pub use ob_prlist::{Author, Check, Comment, Request, Review, ReviewerView, Thread, Unresolved};
 pub use passthrough::{ApiOut, ApiRead, api_endpoint, api_read};
 pub use pending::{
     Found, Graphql, LineComment, PendingNote, PendingReview, add as add_pending,
@@ -121,9 +122,6 @@ pub use rate::{Clock, Hold, Observed, RateBudget, RateGate, RateStats, system_cl
 pub use read_error::ReadError;
 pub use reply_error::ReplyError;
 pub use review_rows::{ReviewRead, read_reviews, review_detail_query};
-pub use reviewers::{
-    Author, Check, Comment, RabbitClock, Request, Review, ReviewerView, Thread, Unresolved,
-};
 pub use rows::{PrView, checks_cut};
 pub use status::{
     NextAction, PrStatus, StatusBase, StatusChecks, StatusFacts, StatusFailed, StatusGate,

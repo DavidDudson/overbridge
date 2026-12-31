@@ -50,7 +50,8 @@
       "body": "",
       "sender": "watch",
       "route": "turn-end",
-      "readAtMs": 1800000100000
+      "readAtMs": 1800000100000,
+      "ackedAtMs": 1800000200000
     }
   ],
   "handled": 2

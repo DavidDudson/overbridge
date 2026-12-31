@@ -4,7 +4,7 @@ use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use ob_cli::Env;
+use ob_env::Env;
 use ob_launch::{Site, Vars, first_launch_in};
 use pretty_assertions::assert_eq;
 use serde_json::{Value, json};

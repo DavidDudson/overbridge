@@ -2744,7 +2744,7 @@
               "properties": {
                 "by": {
                   "type": "string",
-                  "description": "Grouping: repo, commands, total, type, prs, skills, queue, usage, machine, denials, errors, reviews, patterns, output, retries, repl, chains, failures, scripts, gates, asks, flaky, cache, blocked, hooks, jobs, gh, calls, context, capacity, ci (CI runs, minutes and estimated list-price USD) [string, e.g. \"commands\"]"
+                  "description": "Grouping: repo, commands, total, type, prs, skills, queue, usage, machine, denials, errors, reviews, patterns, output, retries, repl, chains, failures, scripts, gates, asks, flaky, cache, blocked, hooks, jobs, gh, calls, context, capacity, ci (CI runs, minutes and estimated list-price USD), cost (CI estimate plus token cost and agent plus CI time per workspace) [string, e.g. \"commands\"]"
                 },
                 "hours": {
                   "anyOf": [
@@ -2799,7 +2799,11 @@
                 },
                 "ws": {
                   "type": "string",
-                  "description": "With by=ci: keep this workspace [string]"
+                  "description": "With by=ci or cost: keep this workspace [string]"
+                },
+                "armada": {
+                  "type": "string",
+                  "description": "With by=cost: keep this armada's workspaces [string]"
                 },
                 "json": {
                   "type": "boolean",

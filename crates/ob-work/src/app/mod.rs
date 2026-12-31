@@ -432,7 +432,7 @@ fn discover(env: &Env, ws: &str, repos: &[&String]) -> Result<Vec<Found>, Fail> 
 
     for repo in repos {
         let dir = env.root.join(ws).join(repo);
-        let Some(owner) = ob_cli::repos::owner_of(env, &layers, repo) else {
+        let Some(owner) = ob_cli::repos::owner_of(env, layers.to_json(), repo) else {
             return fail("repos.toml: cannot be read");
         };
         let config = load_config_file(

@@ -14,7 +14,7 @@ ob-glob = { path = "../ob-glob" }
 ob-termtext = { path = "../ob-termtext" }
 ob-checkq = { path = "../ob-checkq" }
 ob-table = { path = "../ob-table" }
-ob-cli = { path = "../ob-cli" }
+ob-env = { path = "../ob-env" }
 ob-config = { path = "../ob-config" }
 ob-devshell = { path = "../ob-devshell" }
 ob-diff = { path = "../ob-diff" }

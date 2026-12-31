@@ -1,0 +1,42 @@
+{
+ "packages": [
+  {
+   "name": "ob",
+   "manifest_path": "/r/ob/Cargo.toml",
+   "dependencies": [
+    {
+     "name": "ob-provider-nx",
+     "kind": null,
+     "path": "/r/n"
+    }
+   ]
+  },
+  {
+   "name": "ob-provider-nx",
+   "manifest_path": "/r/n/Cargo.toml",
+   "dependencies": [
+    {
+     "name": "ob-provider-rust",
+     "kind": null,
+     "path": "/r/r"
+    }
+   ]
+  },
+  {
+   "name": "ob-provider-rust",
+   "manifest_path": "/r/r/Cargo.toml",
+   "dependencies": []
+  },
+  {
+   "name": "ob-check",
+   "manifest_path": "/r/c/Cargo.toml",
+   "dependencies": [
+    {
+     "name": "ob-provider-nx",
+     "kind": "dev",
+     "path": "/r/n"
+    }
+   ]
+  }
+ ]
+}

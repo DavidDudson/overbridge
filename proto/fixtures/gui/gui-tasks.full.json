@@ -58,7 +58,8 @@
       "kind": "ci",
       "result": "blocked",
       "note": "no access",
-      "source": "ci:o/app#41"
+      "source": "ci:o/app#41",
+      "automated": true
     },
     {
       "id": 4,

@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 
 use ob_checkq::config::WarmSection;
 use ob_checkq::ticket::read_tickets;
-use ob_cli::Env;
+use ob_env::Env;
 use ob_fs::{LockPolicy, StateLock, SystemPace};
 use ob_section::Section as _;
 

@@ -14,7 +14,6 @@ name = "ob_machine"
 
 [dependencies]
 ob-automation = { path = "../ob-automation" }
-ob-cli = { path = "../ob-cli" }
 ob-config = { path = "../ob-config" }
 ob-fs = { path = "../ob-fs" }
 ob-history = { path = "../ob-history" }

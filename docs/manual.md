@@ -441,8 +441,8 @@ persona-dirs:
 | `overbridge review stats [--days n] [--repo r] [--ws w] [--json]` | runs, times, findings, fixed and duplicate rates, cost |
 | `overbridge review coderabbit <dir>` | run the CodeRabbit CLI on the planned diff; needs CLI 0.9+ and `coderabbit auth login`. Limited, signed out or failed runs show as skipped or failed, never clean |
 | `overbridge review ask [--ws <ws>] [--file <path>] [--line <n>] -- <question>` | yours only: ask a review workspace's agent (the GUI's "Ask about this change"); it answers with `review answer <id> --body <text>` |
-| `overbridge review draft` (`--file <path> --line <n> [--left]` or `--finding <id>`) `--body <text>` | your own line comment; `review draft <id> (--body <text> \| --discard)` edits it |
-| `overbridge review summary --body <text>` (`--write` asks the agent) | the review's overall comment |
+| `overbridge review draft` (`--file <path> --line <n> [--left]` or `--finding <id>`) `--body <text>` | your own line comment; `review draft <id> (--body <text> \| --discard)` edits it. From the next major, comment on the Reviews screen instead |
+| `overbridge review summary --body <text>` (`--write` asks the agent) | the review's overall comment. From the next major only an agent runs it, when asked; write it on the Reviews screen |
 | `overbridge skills lint [dir...]` | check skill files, including a `SKILL.md` body over 25,000 bytes, hidden characters, piped downloads and approval-bypass flags; `skills-lint: allow <rule>` on a line allows an intended command |
 
 ### Workflow commands
@@ -788,6 +788,8 @@ defaults:
 ```
 
 **Changed-only lint.** With `lint: changed`, `overbridge check <repo> --changed --targets lint` lints only the files the branch changed, each under its nearest flat ESLint config (ESLint 9 or later). Rules that need type information are off, unused disable directives are not reported and nothing is built; CI keeps the typed lint. A config that loads a built file of a library needs that library built first. Without Nx, it replaces `commands.lint` only when that command is a whole-project `eslint` or `nx` lint, and every part of it is one; it also runs when `commands.lint` is unset in a repo with a root ESLint config. A changed source file under no flat config fails the run, so set `lint: project` for a repo without one. A Cargo lint, and an Nx `lint` target that is not ESLint, still run beside it. The replaced command's flags, such as `--max-warnings`, are not applied: CI enforces them.
+
+**Inbox.** From the next major release (`OVERBRIDGE_NEXT=1`), `overbridge check` refuses to start while the workspace has a message to acknowledge, and lists each one. `overbridge inbox ls --json` shows their text without marking them read; `overbridge inbox ack <id>...` or `--all` acknowledges the delivered ones. An unread one reaches the agent on its own, or with `overbridge inbox read`. Check results and finished agents need no acknowledgement, and a check already queued or running is not cancelled.
 
 **Warm cache.** The server builds each new default-branch commit of the repos named here, so a check on a branch that changes no library finds every library build in the shared nx cache:
 
@@ -1278,11 +1280,12 @@ apps:
 
 `overbridge history` reports where time went, from `<meta>/history/<workspace>.jsonl` (4 MB cap). Prompts and command text are never stored; check command lines are, with secrets blanked on a best-effort basis (a bare positional secret is kept). `--by asks` questions and answers are kept in `<meta>/asks/` (0600, secrets blanked) unless `OVERBRIDGE_NO_HUMAN_TEXT` is set.
 
-Flags: `--ws`, `--hours`, `--group ws|workflow|job|check`, `--workflow`, `--job` (all three with `--by ci`), `--tool bash|repl|poll|all`, `--slower-than`, `--larger-than`, `--failed`, `--retried`, `--idle`, `--json`, `--by`:
+Flags: `--ws`, `--hours`, `--group ws|workflow|job|check`, `--workflow`, `--job` (all three with `--by ci`), `--armada` (with `--by cost`), `--tool bash|repl|poll|all`, `--slower-than`, `--larger-than`, `--failed`, `--retried`, `--idle`, `--json`, `--by`:
 
 | `--by` | Shows |
 | --- | --- |
 | `ci` | runs, billed minutes, vCPU-minutes and estimated USD (GitHub list price, `runner-rates`) of the CI runs of this machine's workspaces, by `--group`; not-priced jobs are counted |
+| `cost` | per workspace and in total: CI estimate plus token cost, and CI job runtime plus agent time (waiting on you left out); a part nobody recorded reads "not recorded" and marks the total partial; `--armada <name>` keeps one armada's workspaces. A recorded part with no price reads "not priced". Totals cover only the records still kept (a history file past 4 MiB and the CI ledger past 32 MiB drop their oldest), and `--armada` counts the items the armada record holds now, so a refilled loop leaves out landed ones; neither marks the total partial |
 | `total`, `repo`, `commands`, `calls`, `prs`, `skills` | time by total, repo check runs, command, call, PR and skill |
 | `queue`, `blocked`, `cache`, `capacity` | queue pressure, waits, Nx cache, workspace capacity |
 | `flaky` | commands that failed and passed on the same tree, and the time spent rerunning after a failure |
