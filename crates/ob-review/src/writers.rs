@@ -7,6 +7,7 @@ use std::os::unix::fs::DirBuilderExt as _;
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 
+use ob_findings::safe_name;
 use ob_shellview::js::{self, replace_with, trim, utf16_len, utf16_prefix};
 use ob_shellview::redact_command;
 use regress::Regex;
@@ -30,19 +31,6 @@ pub(super) const REASON_MAX_CHARS: usize = 120;
 static CODE_BLOCK: LazyLock<Regex> = LazyLock::new(|| js::re(r"```[\s\S]*?(?:```|$)", "g"));
 static CODE_SPAN: LazyLock<Regex> = LazyLock::new(|| js::re(r"`([^`\n]*)`", "g"));
 static WHITESPACE: LazyLock<Regex> = LazyLock::new(|| js::re(r"\s+", "g"));
-
-/// `safeName`: anything but a word character, `@`, `.` or `-` becomes `_`.
-pub(super) fn safe_name(ws: &str) -> String {
-    ws.chars()
-        .map(|found| {
-            if found.is_ascii_alphanumeric() || matches!(found, '_' | '@' | '.' | '-') {
-                found
-            } else {
-                '_'
-            }
-        })
-        .collect()
-}
 
 /// `<dir>/<ws>.jsonl`.
 pub(super) fn file_of(dir: &Path, ws: &str) -> PathBuf {

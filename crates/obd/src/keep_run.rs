@@ -148,7 +148,7 @@ impl Inner {
         if let Err(why) = self.child().await {
             tracing::warn!(%why, "keep tick failed");
             let why = why.clone();
-            let log = ob_cli::automation_log(&self.root, &crate::files::meta_dir(&self.root));
+            let log = ob_automation::root_log(&self.root, &crate::files::meta_dir(&self.root));
             tokio::task::spawn_blocking(move || log.note(&Note::idle(("keep", "tick"), &why)))
                 .await
                 .unwrap_or_default();

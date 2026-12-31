@@ -11,10 +11,7 @@ use std::path::Path;
 use std::time::Duration;
 
 use ob_cli::{Env, Git};
-use ob_gh::{
-    CheckRow, CliError, Context, GhCall, GhProcess, GhRunner as _, bucket_of, newest_per_name,
-    row_of,
-};
+use ob_gh::{CliError, GhCall, GhProcess, GhRunner as _, check_report as report};
 use serde_json::Value;
 
 use crate::pr_target::{Refusal, Target, parse_flags, resolve};
@@ -86,47 +83,6 @@ impl Printed {
             use_gh: false,
         }
     }
-}
-
-/// A PR view's rows (newest run per check) and staleness notes. While GitHub's PR head is not `local_head`, a
-/// pending row says so, so a poll for no pending rows keeps waiting.
-pub(crate) fn report(view: &Value, local_head: &str) -> (Vec<CheckRow>, Vec<String>) {
-    let contexts: Vec<Context> = view
-        .get("statusCheckRollup")
-        .and_then(Value::as_array)
-        .map_or_else(Vec::new, |nodes| {
-            nodes.iter().map(Context::from_node).collect()
-        });
-    let mut rows: Vec<CheckRow> = newest_per_name(contexts).iter().map(row_of).collect();
-    let mut notes = Vec::new();
-
-    if let Some(remote) = view.get("headRefOid").and_then(Value::as_str)
-        && remote != local_head
-    {
-        let name = format!(
-            "GitHub's head {} is not local HEAD {}. Push it, or wait for the next read",
-            short(remote),
-            short(local_head)
-        );
-
-        rows.push(CheckRow {
-            bucket: bucket_of("PENDING"),
-            state: "PENDING".to_owned(),
-            link: view
-                .get("url")
-                .and_then(Value::as_str)
-                .unwrap_or_default()
-                .to_owned(),
-            name: name.clone(),
-        });
-        notes.push(name);
-    }
-
-    (rows, notes)
-}
-
-fn short(sha: &str) -> &str {
-    sha.get(..7).unwrap_or(sha)
 }
 
 /// What to print for `target` given the server's answer (none when no server answered).

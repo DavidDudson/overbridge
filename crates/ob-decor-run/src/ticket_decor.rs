@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 
-use ob_cli::Env;
 use ob_decor::{Badge, ListDecor, Record, list_decor, parse_record};
+use ob_env::Env;
 use ob_proto::gui::{BadgeColor, WorkBadge, WorkDecor, WorkRow};
 use ob_termtext::Color;
 use ob_view::worklist::{Decor, RowClass, ranked};

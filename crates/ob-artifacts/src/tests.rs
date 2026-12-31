@@ -7,7 +7,7 @@ use std::error::Error;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, UNIX_EPOCH};
 
-use ob_cli::Env;
+use ob_env::Env;
 use pretty_assertions::assert_eq;
 use serde_json::Value;
 

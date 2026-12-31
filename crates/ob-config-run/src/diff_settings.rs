@@ -5,7 +5,7 @@ use std::path::Path;
 use ob_config::Json;
 use serde_json::Value;
 
-use crate::Env;
+use ob_env::Env;
 
 /// The repo's `diff` settings.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -63,7 +63,7 @@ pub fn settings_for(
     let Some(layers) = layers else {
         return Settings::defaults();
     };
-    let owner = crate::repos::owner_of(env, layers.to_json(), repo)
+    let owner = ob_env::repos::owner_of(env, layers.to_json(), repo)
         .flatten()
         .or_else(|| {
             repo.split_once('/')

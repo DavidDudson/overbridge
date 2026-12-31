@@ -1,6 +1,6 @@
 //! The `prs` decorators, over both cached PR lists.
 
-use ob_cli::Env;
+use ob_env::Env;
 use ob_view::worklist::Decor;
 use serde_json::{Map, Value, json};
 use sha1::{Digest as _, Sha1};

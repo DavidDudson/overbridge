@@ -20,4 +20,4 @@ paths:
 - Choose the "Pick up next" suggestions and word their reasons only in `crates/ob-gui-views/src/work_picks.rs`; a new rank reason is a case of `clause`. `ob-gui` only draws them.
 - Read the "Pick up next" loop from the `loop` armada of `/view/armadas` (`Looping` in `work_picks.rs`), and change it only with the `loop-start` and `loop-stop` actions.
 - Take the Work screen's config keys from `GET /view/bindings`, never listed on screen. Run one with the `binding-run` action, naming the digest shown; a pane key wins over a config key.
-- Serve the work list's decorator columns and badges from obd (`ob_work::worklist_decor`), which starts each due `tickets` decorator as it reads the view without a scope; a scoped view runs none. Build its input and key only there, shared with the Work pane, so neither re-runs the other's.
+- Serve the work list's decorator columns and badges from obd (`ob_decor_run::worklist_decor`), which starts each due `tickets` decorator as it reads the view without a scope; a scoped view runs none. Build its input and key only there, shared with the Work pane, so neither re-runs the other's.

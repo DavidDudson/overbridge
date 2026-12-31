@@ -6,8 +6,8 @@ use std::process::{Command, Stdio};
 use std::thread;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use ob_cli::Env;
 use ob_decor::{MAX_ERROR_COLS, Started, clean_text, run_due};
+use ob_env::Env;
 use serde_json::{Map, Value, json};
 
 use crate::decorators::{refresh_at, specs};

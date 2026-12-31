@@ -209,7 +209,7 @@ impl Rig {
         )
         .with_lists(core.prlists().clone());
         let service = PrListService::new(deps);
-        let log = ob_cli::automation_log(dir.path(), &dir.path().join(".overbridge"));
+        let log = ob_automation::root_log(dir.path(), &dir.path().join(".overbridge"));
         core.set_silence(SilenceHandle::new(service.clone(), log));
         core.set_prlist(PrListHandle::new(service));
         let mut events = core.events().subscribe(Duration::from_secs(3600), None);

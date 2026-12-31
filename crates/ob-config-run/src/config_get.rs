@@ -5,8 +5,8 @@ use std::path::Path;
 use ob_config::{get_config_value, load_config_file, load_root_layers, render_value};
 use serde_json::Value;
 
-use crate::Git;
-use crate::env::{Env, absolute, repo_of};
+use ob_env::env::{Env, absolute, repo_of};
+use ob_git::worktree::Git;
 
 /// The value of `key` as the text `String(value)` or `JSON.stringify` gives, for the config of `path` (default: the git root of the working folder).
 ///
@@ -36,7 +36,7 @@ pub fn resolve(env: &Env, git: &dyn Git, path: Option<&str>) -> Option<Value> {
 
     // an owner layer applies by the repo's registered remote, which lives in repos.toml
     let owner = match repo.as_deref() {
-        Some(name) => crate::repos::owner_of(env, layers.to_json(), name)?,
+        Some(name) => ob_env::repos::owner_of(env, layers.to_json(), name)?,
         None => None,
     };
 

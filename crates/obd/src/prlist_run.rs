@@ -496,7 +496,7 @@ pub async fn install(cfg: Config, core: Arc<Core>) {
         },
     ));
     let lists = core.prlists().clone();
-    let log = ob_cli::automation_log(&cfg.root, &meta_dir(&cfg.root));
+    let log = ob_automation::root_log(&cfg.root, &meta_dir(&cfg.root));
     let root = cfg.root.clone();
     let deps = LiveDeps::new(
         gh.for_caller("pr lists"),

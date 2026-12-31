@@ -3,6 +3,9 @@ paths:
   - "crates/ob-cli/**"
   - "crates/ob-refresh/**"
   - "crates/ob-work/**"
+  - "crates/ob-artifacts/**"
+  - "crates/ob-decor-run/**"
+  - "crates/ob-diff-panel/**"
   - "crates/ob-workitem/**"
   - "crates/ob-cmd/**"
   - "crates/ob-review/**"
@@ -30,6 +33,6 @@ paths:
 - `ob-prlist` is the one place review bots are recognised and classified (`reviewers.rs`; `coderabbit.rs`, `classify`): in a crate that depends on `ob-prlist`, match a reviewer's login or check name only through `Bot`. CodeRabbit stays advisory: keep its checks out of the CI rollup, and read its state only through `classify`.
 - Share pure PR-list logic (hints, gates, notification verdict) in `ob-prlist`. Do not copy it into `ob-cli`, `ob-gh` or `obd`.
 - Keep the worklist class logic in step with `ob-check`'s `record.rs` until they share a crate.
-- A new app, decorator or diff command in `ob-work` that touches the machine goes through its `Host` trait.
+- A new app, decorator or diff command in `ob-work`, `ob-decor-run` or `ob-diff-panel` that touches the machine goes through its `Host` trait.
 - Keep the programs of `render` and `frames` inside `media/sandbox.rs`: no network, and only `<scratch>/media` writable. Never run one outside it, also not as a fallback.
 - Run the `ob` binary tests after changing a routed command: `cargo test -p ob`.

@@ -29,5 +29,15 @@ pub fn automation_log(
     Log::new(meta, AutomationSection::of_root(config, parse))
 }
 
+/// The log in `meta`, held to the limits of the config of `root`.
+#[must_use]
+pub fn root_log(root: &Path, meta: &Path) -> Log {
+    automation_log(
+        meta,
+        ob_config::read_root_text(&root.join("config.yml")),
+        |text| ob_config::parse_yaml(text, "config.yml").ok(),
+    )
+}
+
 #[cfg(test)]
 mod tests;

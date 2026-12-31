@@ -3,6 +3,7 @@ paths:
   - "crates/ob-diff/**"
   - "crates/ob-diffview/**"
   - "crates/ob-worktree/**"
+  - "crates/ob-diff-panel/**"
   - "crates/ob-proto/src/gui/hunk.rs"
   - "crates/ob-proto/src/gui/scope.rs"
   - "crates/ob-items/**"

@@ -89,7 +89,7 @@ fn table(listing: &Report) -> String {
 
 fn list(env: &Env, words: &[String]) -> Result<String, String> {
     let flags = parse(words).ok_or_else(|| USAGE.to_owned())?;
-    let read = ob_cli::provider_config(env, &GitCli, flags.path)?;
+    let read = ob_config_run::provider_config(env, &GitCli, flags.path)?;
     let listing = report(
         PROVIDERS,
         &gather(PROVIDERS, &read.dir),

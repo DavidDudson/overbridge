@@ -18,7 +18,7 @@ use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use ob_apps::{Procs as _, System};
-use ob_cli::Env;
+use ob_env::Env;
 use serde_json::{Map, Value, json};
 
 use crate::decor_text::{MAX_ERROR_COLS, clean_text, js_json, js_trim, rows_of};
@@ -31,7 +31,7 @@ const RUN_MARGIN_MS: f64 = 15_000.0;
 /// After the command exits, how long its output is still read: a process it left in the background may hold the pipes open.
 const DRAIN: Duration = Duration::from_millis(200);
 /// Time between the TERM and the KILL sent to a command that outlived its limit.
-pub(crate) const KILL_GRACE: Duration = Duration::from_secs(5);
+pub const KILL_GRACE: Duration = Duration::from_secs(5);
 /// Most of a decorator's stdout and of its stderr that is read.
 const MAX_OUTPUT_BYTES: usize = 256 * 1024;
 const MAX_STDERR_BYTES: usize = 16 * 1024;
@@ -40,20 +40,21 @@ const TIMED_OUT_CODE: i32 = 124;
 const OWNER_FILE: &str = "owner.json";
 
 /// The lists a decorator may name, and the pane whose poll runs it for each.
-pub(crate) const PANES: [(&str, &str); 3] =
-    [("workspaces", "card"), ("tickets", "Work"), ("prs", "PRs")];
+pub const PANES: [(&str, &str); 3] = [("workspaces", "card"), ("tickets", "Work"), ("prs", "PRs")];
 
 /// One configured decorator: what `ls`, `refresh` and `run` read of it.
-pub(crate) struct Spec {
-    pub(crate) id: String,
-    pub(crate) lists: Vec<String>,
-    pub(crate) run: String,
-    pub(crate) timeout_secs: u64,
-    pub(crate) refresh_secs: u64,
+#[derive(Debug)]
+pub struct Spec {
+    pub id: String,
+    pub lists: Vec<String>,
+    pub run: String,
+    pub timeout_secs: u64,
+    pub refresh_secs: u64,
 }
 
 /// `<id>` for the sidebar's list, `<id>@<list>` for another.
-pub(crate) fn run_name(id: &str, list: &str) -> String {
+#[must_use]
+pub fn run_name(id: &str, list: &str) -> String {
     if list == "workspaces" {
         id.to_owned()
     } else {
@@ -62,14 +63,16 @@ pub(crate) fn run_name(id: &str, list: &str) -> String {
 }
 
 /// What a run touches on the machine, apart from the clock: whether a pid lives, a new token, and the command a decorator calls itself by.
-pub(crate) struct Host {
-    pub(crate) alive: fn(u32) -> bool,
-    pub(crate) token: fn() -> String,
-    pub(crate) self_cmd: String,
+#[derive(Debug)]
+pub struct Host {
+    pub alive: fn(u32) -> bool,
+    pub token: fn() -> String,
+    pub self_cmd: String,
 }
 
 impl Host {
-    pub(crate) fn system() -> Self {
+    #[must_use]
+    pub fn system() -> Self {
         Self {
             alive: |pid| System.alive(pid),
             token: random_token,
@@ -112,13 +115,15 @@ fn random_token() -> String {
 }
 
 /// `run`'s options after the id: `--list <list>` and `--token <t>`, each at most once.
-pub(crate) struct Options {
-    pub(crate) list: String,
-    pub(crate) token: Option<String>,
+#[derive(Debug)]
+pub struct Options {
+    pub list: String,
+    pub token: Option<String>,
 }
 
 /// The options, or None when anything else is there.
-pub(crate) fn run_options(rest: &[&str]) -> Option<Options> {
+#[must_use]
+pub fn run_options(rest: &[&str]) -> Option<Options> {
     let mut list: Option<String> = None;
     let mut token: Option<String> = None;
 
@@ -146,7 +151,8 @@ pub(crate) fn run_options(rest: &[&str]) -> Option<Options> {
     })
 }
 
-pub(crate) fn decorators_dir(env: &Env) -> PathBuf {
+#[must_use]
+pub fn decorators_dir(env: &Env) -> PathBuf {
     env.meta().join("decorators")
 }
 
@@ -155,12 +161,17 @@ fn mkdir(path: &Path) -> std::io::Result<()> {
     fs::DirBuilder::new().create(path)
 }
 
-pub(crate) fn lock_dir(env: &Env, name: &str) -> PathBuf {
+#[must_use]
+pub fn lock_dir(env: &Env, name: &str) -> PathBuf {
     decorators_dir(env).join(format!("{name}.lock"))
 }
 
 /// `value` as JSON and a newline, by rename, readable by its owner only.
-pub(crate) fn write_json(path: &Path, value: &Value) -> std::io::Result<()> {
+///
+/// # Errors
+///
+/// The file or folder it writes cannot be written.
+pub fn write_json(path: &Path, value: &Value) -> std::io::Result<()> {
     if let Some(dir) = path.parent() {
         fs::create_dir_all(dir)?;
     }
@@ -170,13 +181,15 @@ pub(crate) fn write_json(path: &Path, value: &Value) -> std::io::Result<()> {
 }
 
 /// Who holds a run lock: the claim's token and time, and the run's pid once it has started.
-pub(crate) struct Owner {
-    pub(crate) token: String,
-    pub(crate) at: f64,
-    pub(crate) pid: Option<u32>,
+#[derive(Debug)]
+pub struct Owner {
+    pub token: String,
+    pub at: f64,
+    pub pid: Option<u32>,
 }
 
-pub(crate) fn read_owner(lock: &Path) -> Option<Owner> {
+#[must_use]
+pub fn read_owner(lock: &Path) -> Option<Owner> {
     let text = fs::read_to_string(lock.join(OWNER_FILE)).ok()?;
     let raw: Value = serde_json::from_str(&text).ok()?;
     let raw = raw.as_object()?;
@@ -237,7 +250,11 @@ fn mtime_ms(path: &Path) -> Option<f64> {
 
 /// Claim `name`'s run: take its lock (or a stale one), record the token as owner, stamp the start on `key`.
 /// None when another run holds it.
-pub(crate) fn claim(
+///
+/// # Errors
+///
+/// The file or folder it writes cannot be written.
+pub fn claim(
     env: &Env,
     host: &Host,
     spec: &Spec,
@@ -287,7 +304,7 @@ pub(crate) fn claim(
 }
 
 /// Release `name`'s lock if `token` still owns it; a lock another claim took over is left to its owner.
-pub(crate) fn release(env: &Env, name: &str, token: &str) {
+pub fn release(env: &Env, name: &str, token: &str) {
     let lock = lock_dir(env, name);
 
     if read_owner(&lock).is_some_and(|owner| owner.token != token) {
@@ -374,7 +391,8 @@ fn read_input(env: &Env, name: &str, list: &str) -> Option<(String, Value)> {
 }
 
 /// The rows of the last record, kept when a run fails.
-pub(crate) fn last_rows(env: &Env, name: &str) -> Map<String, Value> {
+#[must_use]
+pub fn last_rows(env: &Env, name: &str) -> Map<String, Value> {
     let read = || {
         let text = fs::read_to_string(decorators_dir(env).join(format!("{name}.json"))).ok()?;
         let raw: Value = serde_json::from_str(&text).ok()?;
@@ -452,7 +470,8 @@ fn exit_code(status: ExitStatus) -> i32 {
 }
 
 /// `child`'s exit code: TERM to its process group after `limit`, KILL `grace` later, `TIMED_OUT_CODE` if so killed.
-pub(crate) fn wait_bounded(mut child: Child, limit: Duration, grace: Duration) -> i32 {
+#[must_use]
+pub fn wait_bounded(mut child: Child, limit: Duration, grace: Duration) -> i32 {
     let group = child.id();
     let (sender, exited) = mpsc::channel();
 
@@ -626,15 +645,16 @@ fn execute(env: &Env, host: &Host, target: &Target<'_>, started: u64, io: &mut I
 }
 
 /// What a command runs against: the root and cwd, the machine and the configured decorators.
-#[derive(Clone, Copy)]
-pub(crate) struct Scope<'a> {
-    pub(crate) env: &'a Env,
-    pub(crate) host: &'a Host,
-    pub(crate) specs: &'a [Spec],
+#[derive(Debug, Clone, Copy)]
+pub struct Scope<'a> {
+    pub env: &'a Env,
+    pub host: &'a Host,
+    pub specs: &'a [Spec],
 }
 
 /// `decorators run <id>`: find the decorator and its input, claim the lock unless the pane did (`--token`), run, and release the lock whatever happened.
-pub(crate) fn run(scope: &Scope<'_>, id: &str, options: &Options, io: &mut Io<'_>) -> Exit {
+#[must_use]
+pub fn run(scope: &Scope<'_>, id: &str, options: &Options, io: &mut Io<'_>) -> Exit {
     let name = run_name(id, &options.list);
     let mut held = options.token.clone();
     let code = go(scope, (id, &name), options, &mut held, io);

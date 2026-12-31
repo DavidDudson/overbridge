@@ -395,7 +395,8 @@ index 3333333..4444444 100644
 +b = 2
 ";
         let dir = tempfile::tempdir().expect("dir");
-        let mut notes = notes_of(diff, ob_cli::diff_settings::Settings::defaults()).expect("notes");
+        let mut notes =
+            notes_of(diff, ob_config_run::diff_settings::Settings::defaults()).expect("notes");
         let git = Batches::default();
 
         add_items(dir.path(), diff, &mut notes, &git);
@@ -417,7 +418,8 @@ index 1111111..2222222 100644
 +a = 2
 ";
         let dir = tempfile::tempdir().expect("dir");
-        let mut notes = notes_of(diff, ob_cli::diff_settings::Settings::defaults()).expect("notes");
+        let mut notes =
+            notes_of(diff, ob_config_run::diff_settings::Settings::defaults()).expect("notes");
 
         let whole = add_items(
             dir.path(),
@@ -454,7 +456,8 @@ index 1111111..2222222 100644
 +a = 2
 ";
         let dir = tempfile::tempdir().expect("dir");
-        let mut notes = notes_of(diff, ob_cli::diff_settings::Settings::defaults()).expect("notes");
+        let mut notes =
+            notes_of(diff, ob_config_run::diff_settings::Settings::defaults()).expect("notes");
 
         add_items(
             dir.path(),
@@ -531,7 +534,8 @@ index 5555555..6666666 100644
             "fn new_name() { one(); two(); three(); }\n",
         )
         .expect("write");
-        let mut notes = notes_of(DIFF, ob_cli::diff_settings::Settings::defaults()).expect("notes");
+        let mut notes =
+            notes_of(DIFF, ob_config_run::diff_settings::Settings::defaults()).expect("notes");
 
         add_items(dir.path(), DIFF, &mut notes, &Blobbed(BLOBS));
 

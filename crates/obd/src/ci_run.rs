@@ -154,7 +154,7 @@ fn within(
 fn failed_text(meta: &Path, gate: &Arc<RateGate>, slug: &str, view: &Value, number: u64) -> String {
     let started = Instant::now();
 
-    ob_work::failed_log(view, number, &|target| {
+    ob_gh::failed_log(view, number, &|target| {
         let (meta, gate) = (meta.to_path_buf(), Arc::clone(gate));
         let (slug, target) = (slug.to_owned(), target.clone());
 

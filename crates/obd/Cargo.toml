@@ -18,6 +18,13 @@ name = "obd"
 path = "src/main.rs"
 
 [dependencies]
+ob-config-run = { path = "../ob-config-run" }
+ob-env = { path = "../ob-env" }
+ob-cmd = { path = "../ob-cmd" }
+ob-decor-run = { path = "../ob-decor-run" }
+ob-diff-panel = { path = "../ob-diff-panel" }
+ob-artifacts = { path = "../ob-artifacts" }
+ob-workitem = { path = "../ob-workitem" }
 ob-detect = { path = "../ob-detect" }
 ob-provider-rust = { path = "../ob-provider-rust" }
 ob-provider-typescript = { path = "../ob-provider-typescript" }
@@ -54,7 +61,6 @@ ob-apps = { path = "../ob-apps" }
 ob-cache = { path = "../ob-cache" }
 ob-checkq = { path = "../ob-checkq" }
 ob-checks = { path = "../ob-checks" }
-ob-cli = { path = "../ob-cli" }
 ob-refresh = { path = "../ob-refresh" }
 ob-bindings = { path = "../ob-bindings" }
 ob-bindings-run = { path = "../ob-bindings-run" }
@@ -100,7 +106,6 @@ ob-stacks = { path = "../ob-stacks" }
 ob-sweep = { path = "../ob-sweep" }
 ob-release = { path = "../ob-release" }
 ob-watch = { path = "../ob-watch" }
-ob-work = { path = "../ob-work" }
 ob-ws = { path = "../ob-ws" }
 sha2.workspace = true
 num-traits.workspace = true

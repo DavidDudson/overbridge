@@ -8,7 +8,7 @@
 
 use std::path::{Path, PathBuf};
 
-use ob_cli::Env;
+use ob_env::Env;
 use obd_cmd::{Exit, Io, ROUTES, run};
 use pretty_assertions::assert_eq;
 

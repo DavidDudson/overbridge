@@ -15,28 +15,21 @@ use std::path::Path;
 
 use ob_cli::{Env, Git};
 use ob_gh::{CheckRow, LogTarget};
-use serde_json::Value;
 
 use crate::gh::{claims, slug_of_dir};
-use crate::pr_checks::report;
 use crate::pr_target::{Flags, Refusal, parse_with, resolve};
 use crate::{Exit, Io, Server};
-use ob_gh::{Fetched, LogError};
 
 const USAGE: &str = "usage: overbridge ci rerun [repo] [--pr n] --check <name>\n       overbridge ci logs [repo] [--pr n | --run id | --job id] [--failed] [--tail n]\n       overbridge ci main [repo] [--logs] [--tail n]";
 
 /// Why nothing waits on CI: the watch wakes the workspace when it fails.
 const NO_CI_WAIT: &str = "nothing waits on CI. Push, then stop. overbridge's watch brings the workspace back on a CI failure, conflict or review bot comment. To read the checks once, run `overbridge pr checks` (the `pr_checks` tool)";
 
-/// Lines of each failing step `ci logs` prints unless `--tail` says otherwise.
-const DEFAULT_TAIL: usize = 40;
-
 /// Why a PR's checks could not be read.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct Unreadable(pub(super) String);
 
-/// One log read: how it was served, or why it failed.
-pub(super) type Reply = Result<Fetched, LogError>;
+use ob_gh::{DEFAULT_TAIL, LogReply as Reply};
 
 /// What `ci` reads and does outside the process: the PR's checks, a rerun, a log, and the wait for GitHub to show a new attempt.
 pub(super) trait Host {
@@ -48,18 +41,6 @@ pub(super) trait Host {
     fn log(&self, slug: &str, target: &LogTarget) -> Reply;
     /// Wait `millis`.
     fn pause(&self, millis: u64);
-}
-
-#[must_use]
-pub fn failed_log(
-    view: &Value,
-    pr: u64,
-    fetch: &dyn Fn(&LogTarget) -> Result<Fetched, LogError>,
-) -> String {
-    let head = view.get("headRefOid").and_then(Value::as_str);
-    let (rows, _) = report(view, head.unwrap_or_default());
-
-    logs::render_failed(&rows, pr, DEFAULT_TAIL, fetch).0
 }
 
 /// `message` as `overbridge: <message>` on stderr and exit 1.

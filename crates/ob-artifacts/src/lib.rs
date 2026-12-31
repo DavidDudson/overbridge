@@ -17,12 +17,12 @@ pub use gui::{Wanted, artifact_folders, artifact_roots, gui_artifacts};
 use std::io::Read as _;
 use std::path::PathBuf;
 
-use ob_cli::Env;
+use ob_env::Env;
 use ob_termtext::{cell as pad_end, pad_start, strip_ansi};
 use serde_json::Value;
 
 use self::scan::{Artifact, Dirs, Kind, ORCHESTRATOR};
-use crate::{Exit, Io};
+use ob_cmd::{Exit, Io};
 
 /// A failure of the command, worded as it is printed after `overbridge: `.
 struct Failure(String);
@@ -46,15 +46,16 @@ kinds: {KINDS}"
 }
 
 /// What the machine around the command supplies.
-pub(crate) struct Host {
+#[derive(Debug)]
+pub struct Host {
     /// `CLAUDE_CONFIG_DIR`, else `~/.claude`: where transcripts live.
-    pub(crate) claude: Option<PathBuf>,
+    pub claude: Option<PathBuf>,
     /// The terminal's columns when stdout is one.
-    pub(crate) columns: Option<usize>,
+    pub columns: Option<usize>,
 }
 
 impl Host {
-    pub(crate) fn from_process() -> Self {
+    pub fn from_process() -> Self {
         let claude = std::env::var_os("CLAUDE_CONFIG_DIR")
             .filter(|dir| !dir.is_empty())
             .map(PathBuf::from)
@@ -163,7 +164,7 @@ fn checked(ws: Option<String>) -> Result<Option<String>, Failure> {
 }
 
 /// `3m`, `2h`, `5d` since `at`.
-pub(super) fn ago(at: f64, now: f64) -> String {
+pub(crate) fn ago(at: f64, now: f64) -> String {
     ob_time::age::SECONDS.fractional_ms(now - at)
 }
 
@@ -398,7 +399,7 @@ fn dispatch(ctx: &Ctx<'_>, args: &[&str], io: &mut Io<'_>) -> Result<(), Failure
 }
 
 /// Run `artifacts <args>`.
-pub(crate) fn run(env: &Env, host: &Host, args: &[&str], io: &mut Io<'_>) -> Exit {
+pub fn run(env: &Env, host: &Host, args: &[&str], io: &mut Io<'_>) -> Exit {
     let now_ms = millis(io.now_ms);
     let ctx = Ctx {
         env,

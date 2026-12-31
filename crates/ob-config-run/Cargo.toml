@@ -1,0 +1,20 @@
+[package]
+name = "ob-config-run"
+description = "The resolved config of a checkout: its provider entries, its diff settings and one key's value"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+ob-config = { path = "../ob-config" }
+ob-env = { path = "../ob-env" }
+ob-git = { path = "../ob-git" }
+serde_json.workspace = true
+[dev-dependencies]
+
+[lints]
+workspace = true

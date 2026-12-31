@@ -9,16 +9,17 @@
 //! anything is written where possible.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::ops::Range;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use ob_env::Env;
+use ob_findings::newest_decisions;
 use ob_fs::outcome::Disposition;
 use serde_json::{Value, json};
 
-use super::writers::{self, append, cut_history, safe_name};
+use super::writers::{self, append, cut_history};
 use super::{facts, fail, print, usage};
 use ob_cmd::{Exit, Io};
+use ob_findings::safe_name;
 
 /// The note a fixed finding's disposition carries when `--notes` names none; from the next major every one is named.
 const FIXED_NOTE: &str = "fixed in the mob-review apply step";
@@ -130,34 +131,6 @@ pub(super) fn fix_notes(
 
 fn read_json(path: &Path) -> Option<Value> {
     serde_json::from_str(&std::fs::read_to_string(path).ok()?).ok()
-}
-
-/// Each finding's newest decision in `file` taken in `span`: true when it was actioned.
-fn newest_decisions(file: &Path, span: Range<f64>) -> BTreeMap<String, bool> {
-    ob_fs::read::<Value>(file).map_or_default(|lines| {
-        lines
-            .filter(|line| line.get("kind").and_then(Value::as_str) == Some("disposition"))
-            .filter(|line| span.contains(&line.get("at").and_then(Value::as_f64).unwrap_or(0.0)))
-            .filter_map(|line| {
-                let actioned = line.get("outcome").and_then(Value::as_str) == Some("actioned");
-
-                Some((line.get("id")?.as_str()?.to_owned(), actioned))
-            })
-            .collect()
-    })
-}
-
-/// The file the decisions on `ws`'s findings are kept in.
-#[must_use]
-pub fn decisions_file(meta: &Path, ws: &str) -> PathBuf {
-    writers::file_of(&meta.join("findings"), ws)
-}
-
-/// The decisions on `ws`'s findings made in `span`, by finding id: true when fixed. The span ends where
-/// the next panel starts, whose findings can carry the same ids.
-#[must_use]
-pub fn decided(meta: &Path, ws: &str, span: Range<f64>) -> BTreeMap<String, bool> {
-    newest_decisions(&decisions_file(meta, ws), span)
 }
 
 /// The ids whose newest decision in `file` is not-actioned: the default for a skipped id never replaces

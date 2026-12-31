@@ -6,30 +6,26 @@
 // Tier-2 lints (see the note in `[workspace.lints]`).
 #![deny(clippy::as_conversions, clippy::wildcard_enum_match_arm)]
 
+use ob_artifacts as artifacts;
 use ob_cli::Env;
 use ob_cli::GitCli;
+use ob_decor_run::{
+    decorators, decorators_run, held_list, held_lists, held_worklist, silence, worklist_facts,
+};
+use ob_diff_panel::{diff, diff_panel, diff_ws, node_args};
 use ob_provider::Registry;
 
 mod ahead;
 mod app;
-mod artifacts;
 mod audited;
 mod browser;
 mod ci;
 pub mod config;
-mod decor_text;
-mod decorators;
-mod decorators_list;
-mod decorators_run;
-mod diff;
 mod diff_git;
 mod diff_open;
-mod diff_panel;
-pub use diff_panel::{Target as PanelTarget, current as current_panel, recorded_edit};
 mod diff_render;
 mod diff_show;
 mod diff_toggle;
-mod diff_ws;
 mod explore_sync;
 mod gh;
 mod gh_api;
@@ -38,7 +34,6 @@ mod handoff;
 mod inbox;
 mod lsp;
 mod media;
-mod node_args;
 mod phase;
 mod plan_page;
 mod pr_act;
@@ -47,8 +42,6 @@ mod pr_automerge;
 mod pr_body;
 mod pr_checks;
 mod pr_context;
-mod pr_decor;
-pub use pr_decor::pr_decor;
 mod pr_receipts;
 mod pr_request_reviews;
 mod pr_stage;
@@ -62,23 +55,17 @@ mod scratch_tree;
 mod ship;
 pub mod ship_block;
 mod shot;
-mod silence;
 pub mod skill;
 mod skills;
 mod stack_policy;
 mod stack_verify;
 mod sync_main;
 mod task;
-mod ticket_decor;
 mod view;
 mod viewer;
 mod whip_plan;
 mod whoami;
-mod worklist_facts;
 
-pub use artifacts::{Wanted as ArtifactsWanted, artifact_folders, artifact_roots, gui_artifacts};
-pub use ci::failed_log;
-pub use decorators_list::decorate_list;
 pub use ob_cmd::{Exit, Io, NoServer, Server, private};
 pub use ob_findings::{Undecided, refusal, undecided, undecided_anywhere};
 pub use ob_workitem::{
@@ -86,8 +73,6 @@ pub use ob_workitem::{
 };
 pub use pr_thread::proposed::{QuotedThread, post_reply, reply_quote};
 pub use skills::run as skills_lint;
-pub use ticket_decor::{decorate_tickets, worklist_decor};
-pub use worklist_facts::worklist_facts;
 
 /// The commands served here, as the leading words `ob` routes on.
 pub const ROUTES: &[&[&str]] = &[
@@ -164,27 +149,6 @@ pub const ROUTES: &[&[&str]] = &[
     &["whip", "plan"],
     &["lsp"],
 ];
-
-pub(crate) fn held_worklist(server: &dyn Server) -> Option<serde_json::Value> {
-    let (status, body) = server.get("/view/worklist/rows")?;
-
-    serde_json::from_str(&body).ok().filter(|_| status == 200)
-}
-
-pub(crate) fn held_list(server: &dyn Server, kind: &str) -> Option<serde_json::Value> {
-    let (status, body) = server.get(&format!("/view/prlist/{kind}"))?;
-
-    serde_json::from_str(&body).ok().filter(|_| status == 200)
-}
-
-pub(crate) fn held_lists(server: &dyn Server) -> ob_prlist::Lists {
-    let held = |kind| held_list(server, kind).map(std::sync::Arc::new);
-
-    ob_prlist::Lists {
-        prs: held("prs"),
-        reviews: held("reviews"),
-    }
-}
 
 /// [`run_with`], telling `on_filed` of an item `item create` files.
 pub fn run_filing(
