@@ -17,9 +17,9 @@ pub type Status = fn(&ReviewerView, &str, Timestamp) -> Option<Map<String, Value
 /// A reviewer with a status of its own: one row of [`Bot::ALL`].
 #[derive(Debug, Clone, Copy)]
 pub struct Bot {
-    /// The key counts and reports carry; a login or check name that holds it is this reviewer's.
+    /// Keys [`Unresolved`] and the request report; a login or check name that holds it is this reviewer's.
     pub id: &'static str,
-    /// The name rows and stored state carry.
+    /// The name rows, served counts and stored state carry.
     pub name: &'static str,
     /// Its running review is never waited for.
     pub advisory: bool,
