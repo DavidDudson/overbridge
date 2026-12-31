@@ -17,7 +17,8 @@ use ob_gui_diff_gpui::{Command, DiffConfig, DiffPane, HunkId, Mode, OnPick, Pick
 use ob_gui_views::{DiffPlace, ProposalShown, ProposalSubject, RequestScope, ViewLine};
 
 use super::{
-    Cover, Overlay, Shell, content_host, header_row, layout_switch, panel_host, requests_side,
+    Cover, Overlay, Shell, content_host, header_row, layout_switch, panel_host, pending_side,
+    requests_side,
 };
 use crate::controls::view_header::{Control, ViewHeader};
 use crate::diff_column::Width;
@@ -228,9 +229,7 @@ pub(super) fn focused(shell: &Shell) -> bool {
             && !shell.top_focused
             && shell.controller.workspaces().focused().is_some_and(|ws| {
                 content_host::on_screen(shell, ws, Content::Proposals).is_some()
-                    && !shell
-                        .diff_column
-                        .has_keyboard(ws, shell.diff_column.width())
+                    && !pending_side::diff_has_keys(shell, ws)
             })
 }
 
@@ -250,8 +249,7 @@ pub(super) fn take_keys(shell: &mut Shell, window: &mut Window, cx: &mut Context
 /// The pane has just come up: it takes the keyboard and reads the list again.
 pub(super) fn opened(shell: &mut Shell, cx: &Context<'_, Shell>) {
     shell.changes.keys = true;
-    shell.changes.change = None;
-    shell.proposals.reland();
+    raised(shell);
     let job = shell.proposals.reader();
     cx.spawn(async move |this, cx| {
         let done = cx
@@ -265,6 +263,12 @@ pub(super) fn opened(shell: &mut Shell, cx: &Context<'_, Shell>) {
         .unwrap_or_default();
     })
     .detach();
+}
+
+/// Starts on the first proposal that waits, with none of its lines read.
+pub(super) fn raised(shell: &mut Shell) {
+    shell.changes.change = None;
+    shell.proposals.reland();
 }
 
 /// The chord, the palette and the header's count: brings the pane up, gives it the keyboard, or closes it.
@@ -589,7 +593,14 @@ pub(super) fn area(shell: &Shell, cx: &Context<'_, Shell>) -> AnyElement {
         .flex()
         .flex_col()
         .debug_selector(|| "proposals-pane".to_owned())
-        .capture_any_mouse_down(cx.listener(|shell, _, window, cx| take_keys(shell, window, cx)))
+        .capture_any_mouse_down(cx.listener(|shell, _, window, cx| {
+            // a press may be aimed at the diff this has just covered, so the first only moves the keyboard
+            if pending_side::covers(shell, Content::Proposals) && !focused(shell) {
+                cx.stop_propagation();
+                cx.notify();
+            }
+            take_keys(shell, window, cx);
+        }))
         .children(mode.map(|mode| header(shell, mode, cx)))
         .child(
             div()

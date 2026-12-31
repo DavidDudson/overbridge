@@ -122,6 +122,10 @@ Either side of the split can show **Key changes**, picked from its menu. It list
 
 `Alt-P` shows **Proposals** the same way: the changes the shown workspace's agent wants you to approve, to its files or to `config.yml`, one at a time. Each is drawn like a change in the diff, with the same layouts and colours, and a click on a line writes a note on it. `J` and `K` step between the changes of a file. Approve, deny and the other buttons stay under the change. Approval is offered once every changed line has been on screen, so scroll a long change to its end first.
 
+While the shown workspace has something pending and its diff is on screen, Requests or Proposals takes the diff's place, requests first. The keyboard stays where it was, and the first click on the pane only moves the keyboard to it. The diff returns once nothing is pending. To get it back sooner, press the diff key: the same items then leave it alone, and only a new one takes its place. Items that arrived while the diff was off screen leave it alone too. A diff you are writing a note on is left until you finish. Every other side stays as you picked it.
+
+{{<demo name="gui-pending-takes-diff" />}}
+
 {{<demo name="gui-proposals-pane" />}}
 
 {{<demo name="gui-automated-marks" />}}

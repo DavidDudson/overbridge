@@ -12,8 +12,8 @@ use ob_gui_api::{Key, KeyOutcome, Modifiers};
 use ob_gui_views::RequestScope;
 
 use super::{
-    Cover, Dialog, Overlay, Shell, content_host, header_host, header_row, proposals_side,
-    request_presses,
+    Cover, Dialog, Overlay, Shell, content_host, header_host, header_row, pending_side,
+    proposals_side, request_presses,
 };
 use crate::controls::button::Button;
 use crate::requests_view;
@@ -87,9 +87,7 @@ pub(super) fn focused(shell: &Shell) -> bool {
             && !shell.top_focused
             && shell.controller.workspaces().focused().is_some_and(|ws| {
                 content_host::on_screen(shell, ws, Content::Requests).is_some()
-                    && !shell
-                        .diff_column
-                        .has_keyboard(ws, shell.diff_column.width())
+                    && !pending_side::diff_has_keys(shell, ws)
             })
 }
 
@@ -109,10 +107,15 @@ pub(super) fn take_keys(shell: &mut Shell, window: &mut Window, cx: &mut Context
 /// The pane has just come up: it takes the keyboard and reads the list again.
 pub(super) fn opened(shell: &mut Shell, cx: &Context<'_, Shell>) {
     shell.asks.keys = true;
+    raised(shell);
+    Shell::run_job(shell.requests.reader(), cx);
+}
+
+/// Starts on the first request that waits, from the top of its card.
+pub(super) fn raised(shell: &mut Shell) {
     shell.asks.scroll = ScrollHandle::new();
     shell.asks.anchor = None;
     shell.requests.reland();
-    Shell::run_job(shell.requests.reader(), cx);
 }
 
 /// The chord, the palette and the header's count: brings the pane up, gives it the keyboard, or closes it.
@@ -225,7 +228,14 @@ pub(super) fn area(shell: &Shell, cx: &Context<'_, Shell>) -> AnyElement {
         .size_full()
         .min_h_0()
         .debug_selector(|| "requests-pane".to_owned())
-        .capture_any_mouse_down(cx.listener(|shell, _, window, cx| take_keys(shell, window, cx)))
+        .capture_any_mouse_down(cx.listener(|shell, _, window, cx| {
+            // a press may be aimed at the diff this has just covered, so the first only moves the keyboard
+            if pending_side::covers(shell, Content::Requests) && !focused(shell) {
+                cx.stop_propagation();
+                cx.notify();
+            }
+            take_keys(shell, window, cx);
+        }))
         .child(requests_view::panel(
             &shell.requests.sections(),
             &shell.theme,

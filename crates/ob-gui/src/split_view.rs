@@ -11,7 +11,7 @@ use ob_terminal_gpui::{PaneKind, session_id};
 
 use super::{
     Overlay, PAD, Shell, artifacts_host, browser_host, changes_host, content_host, feedback_host,
-    findings_glue, inbox_host, proposals_side, requests_side, view_mode_host,
+    findings_glue, inbox_host, pending_side, proposals_side, requests_side, view_mode_host,
 };
 use crate::controls::button::Button;
 use crate::controls::icon_button::IconButton;
@@ -314,6 +314,9 @@ fn pick_content(
     cx: &mut Context<'_, Shell>,
 ) {
     shell.more.menu.sides.open = None;
+    if content == Content::Diff {
+        pending_side::dismiss(shell);
+    }
     content_host::replacing(shell, side, content);
     shell.diff_column.sides = shell.diff_column.sides.picked(side, content);
     shell.diff_column.reveal(side);
@@ -346,12 +349,22 @@ fn pick_content(
     cx.notify();
 }
 
+/// What the focused workspace's `side` draws, a pane in the diff's place included.
+fn drawn_content(shell: &Shell, side: Side) -> Content {
+    let focused = shell.controller.workspaces().focused();
+
+    focused.map_or_else(
+        || shell.diff_column.sides.of(side),
+        |ws| pending_side::content_of(shell, ws, side),
+    )
+}
+
 fn click_side(shell: &mut Shell, side: Side, window: &mut Window, cx: &mut Context<'_, Shell>) {
     if std::mem::take(&mut shell.more.menu.sides.was_open) {
         cx.notify();
         return;
     }
-    let shown = shell.diff_column.sides.of(side);
+    let shown = drawn_content(shell, side);
     let entries: Vec<Entry> = Content::ALL
         .into_iter()
         .map(|content| {
@@ -384,7 +397,7 @@ pub(super) fn side_picker(shell: &Shell, side: Side, cx: &Context<'_, Shell>) ->
     let press = move |_: &ClickEvent, window: &mut Window, cx: &mut App| {
         let _gone = weak.update(cx, |shell, cx| click_side(shell, side, window, cx));
     };
-    let content = shell.diff_column.sides.of(side);
+    let content = drawn_content(shell, side);
     let button = IconButton::new(
         id,
         content.icon(),
@@ -462,7 +475,7 @@ pub(super) fn side_pane(
     side: Side,
     cx: &Context<'_, Shell>,
 ) -> AnyElement {
-    let content = shell.diff_column.sides.of(side);
+    let content = pending_side::content_of(shell, ws, side);
     let panel = peeks(shell, ws, side);
     let editor = shell
         .editors
