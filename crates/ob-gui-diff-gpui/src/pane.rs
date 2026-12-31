@@ -526,6 +526,7 @@ impl DiffPane {
             item_names: self.state.item_names(),
             signatures: self.state.signatures(),
             highlight: self.state.highlight(),
+            matters: self.state.matters(),
             // A read only pane cannot follow, so it leaves the choice as it was.
             follow: if self.read_only {
                 self.synced.follow
@@ -3538,6 +3539,7 @@ Binary files a/i.png and b/i.png differ
             item_names: false,
             signatures: ob_gui_diff::Signatures::Changed,
             highlight: ob_gui_diff::Highlight::Characters,
+            matters: false,
         };
         assert_eq!((start, chosen, taken), (None, all, (None, all)));
         assert_eq!(

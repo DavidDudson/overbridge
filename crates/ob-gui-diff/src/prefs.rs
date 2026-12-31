@@ -31,4 +31,6 @@ pub struct DiffPrefs {
     pub item_names: bool,
     pub signatures: Signatures,
     pub highlight: Highlight,
+    /// Leave out the changes an agent judged routine, while not everything is drawn.
+    pub matters: bool,
 }

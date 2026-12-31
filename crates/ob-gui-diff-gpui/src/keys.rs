@@ -45,6 +45,8 @@ pub enum Command {
     OpenHidden,
     Threads,
     ItemNames,
+    /// Leave out, or bring back, the changes an agent judged routine.
+    ToggleMatters,
     Signatures(Signatures),
     Highlight(Highlight),
     Reply,
@@ -270,6 +272,7 @@ pub fn apply(state: &mut DiffState, command: Command, height: usize) -> Effect {
             return Effect::Layout(mode);
         }
         Command::ToggleEverything => state.toggle_everything(height),
+        Command::ToggleMatters => state.toggle_matters(height),
         Command::OpenHidden => {
             if !state.toggle_thread(height) && !state.goto_item(height) && !state.open_gap(height) {
                 state.toggle_hidden(height);

@@ -194,8 +194,8 @@ fn answer(
         let Some(command) = reply.command() else {
             continue;
         };
-        let daemon = shell.daemon.clone();
-        let token = shell.actions.human_token();
+        let daemon = shell.reach.daemon.clone();
+        let token = shell.reach.actions.human_token();
         let (ws, id, body) = (ws.to_owned(), reply.id, command.to_string());
         cx.spawn(async move |this, cx| {
             let asked = ws.clone();

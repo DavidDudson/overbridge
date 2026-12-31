@@ -140,6 +140,22 @@ pub(crate) const fn index_tag(index: HunkIndex) -> Option<(&'static str, Token)>
     }
 }
 
+/// Puts why the hunk matters between its line numbers and the signature, so a narrow pane does not clip it.
+fn with_verdicts(header: &str, verdicts: &[String]) -> String {
+    let labels = verdicts.iter().fold(String::new(), |labels, verdict| {
+        labels + " [" + verdict + "]"
+    });
+    let at = header
+        .match_indices("@@")
+        .nth(1)
+        .map_or(header.len(), |(at, mark)| at.saturating_add(mark.len()));
+
+    header.split_at_checked(at).map_or_else(
+        || format!("{header}{labels}"),
+        |(lines, rest)| format!("{lines}{labels}{rest}"),
+    )
+}
+
 /// A hunk header says what the index holds of it, and ends with the item the server named, in place of git's guess.
 fn named_hunk(state: &DiffState, id: HunkId, view: RowView) -> RowView {
     let name = state
@@ -173,6 +189,7 @@ fn named_hunk(state: &DiffState, id: HunkId, view: RowView) -> RowView {
         Some(why) => format!("{header} \u{b7} {}", hidden_tag(&why)),
         None => header,
     };
+    let header = with_verdicts(&header, &state.hunk_verdicts(id));
     RowView::Hunk {
         header,
         folded: *folded,
