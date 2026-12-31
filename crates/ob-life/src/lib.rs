@@ -66,6 +66,7 @@ mod restart;
 mod review_approve;
 mod review_dismiss;
 mod rm;
+mod rm_answers;
 mod rm_apps;
 mod rm_backup;
 mod rm_begin;
@@ -86,6 +87,7 @@ mod run_read;
 mod send;
 mod session_agent;
 mod spawn_spec;
+mod stack_submit;
 mod start;
 mod start_agent;
 mod start_branch;
@@ -150,6 +152,7 @@ pub const ROUTES: &[&[&str]] = &[
     &["model"],
     &["pr"],
     &["gh", "pr"],
+    &["gh", "stack"],
     &["review", "approve"],
     &["review", "dismiss"],
     &["top", "sweep"],
@@ -253,6 +256,11 @@ pub fn run(env: &Env, args: &[String], io: &mut Io<'_>) -> Option<i32> {
 
     if let ["gh", "pr", rest @ ..] = words.as_slice() {
         let done = gh_pr::run(&mut ctx, rest);
+
+        return finish(&mut ctx, done);
+    }
+    if let ["gh", "stack", rest @ ..] = words.as_slice() {
+        let done = stack_submit::run(&mut ctx, rest);
 
         return finish(&mut ctx, done);
     }

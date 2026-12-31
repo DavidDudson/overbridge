@@ -94,6 +94,7 @@ of the same name (`mcp__overbridge__status {"all":true}`). A workspace's agent s
 | `mcp__overbridge__config_get` | `overbridge config get` | `key` | any |
 | `mcp__overbridge__config_show` | `overbridge config show` | none | any |
 | `mcp__overbridge__config_check` | `overbridge config check` | none | any |
+| `mcp__overbridge__providers_ls` | `overbridge providers ls` | `?path` | any |
 | `mcp__overbridge__review_plan` | `overbridge review plan` | `?base`, `?out`, `?trigger` | workspace |
 | `mcp__overbridge__review_aggregate` | `overbridge review aggregate` | `dir`, `?own`, `?theirs` | workspace |
 | `mcp__overbridge__review_status` | `overbridge review status` | `dir` | workspace |
@@ -148,6 +149,7 @@ of the same name (`mcp__overbridge__status {"all":true}`). A workspace's agent s
 | `mcp__overbridge__gh_pr_create` | `overbridge gh pr create` | `?in`, `?title`, `?body`, `?base`, `?head`, `?draft`, `?fill`, `?label`, `?reviewer` | workspace |
 | `mcp__overbridge__gh_pr_edit` | `overbridge gh pr edit` | `?number`, `?in`, `?title`, `?body`, `?base`, `?add-label`, `?remove-label`, `?add-reviewer` | workspace |
 | `mcp__overbridge__gh_pr_ready` | `overbridge gh pr ready` | `?number`, `?in`, `?undo` | workspace |
+| `mcp__overbridge__gh_stack_submit` | `overbridge gh stack submit` | `?in`, `?auto`, `?open` | workspace |
 | `mcp__overbridge__gh_pr_merge` | `overbridge gh pr merge` | `?number`, `?in`, `?squash`, `?merge`, `?rebase`, `?auto`, `?disable-auto`, `?delete-branch` | workspace |
 | `mcp__overbridge__lsp_status` | `overbridge lsp status` | none | workspace |
 | `mcp__overbridge__lsp_enable` | `overbridge lsp enable` | `?ws` | workspace |

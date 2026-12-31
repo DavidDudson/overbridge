@@ -728,6 +728,37 @@ pub struct FinishedFacts {
     /// The tickets left for later; absent when none were recorded.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub follow_ups: Option<Vec<String>>,
+    /// Answered questions, decided review findings and decided proposals, oldest first and the undated last.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub decisions: Vec<FinishedDecision>,
+    /// Follow-up tickets, then findings still open.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub left: Vec<FinishedLeft>,
+}
+
+/// One thing decided while a finished workspace worked.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct FinishedDecision {
+    pub what: String,
+    /// `you` or `agent`; absent when not recorded.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub who: Option<String>,
+    /// Epoch ms; absent when not recorded.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at: Option<u64>,
+}
+
+/// One thing left for later.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct FinishedLeft {
+    /// The follow-up ticket; absent for an open finding.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
+    /// The ticket's title or the finding; absent when a ticket's title is not known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub url: Option<String>,
 }
 
 /// One finished workspace with what became of every step.

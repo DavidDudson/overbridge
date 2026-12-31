@@ -11,7 +11,7 @@ Off until the next major release. Turn it on early with `OVERBRIDGE_NEXT=1`.
 
 ## Who is affected
 
-You open, ready or merge pull requests through `overbridge gh pr create|ready|merge`, the window's PR actions, auto-merge or ready-on-green.
+You open, ready or merge pull requests through `overbridge gh pr create|ready|merge`, `gh stack submit`, the window's PR actions, auto-merge or ready-on-green.
 
 ## What blocks
 
@@ -22,7 +22,9 @@ You open, ready or merge pull requests through `overbridge gh pr create|ready|me
 
 `overbridge ship prepare` lists them under `blockers`. Pushing stays allowed.
 
-`gh stack submit` is not refused for these. Auto-merge is checked when it is armed, not when GitHub later merges; a required check or branch protection covers that.
+`gh stack submit` is refused for agents. `overbridge gh stack submit` runs it, and is refused when a layer it would open, or ready with `--open`, is blocked or cannot be read. A layer that is already up for review is only pushed, and `gh stack push` is never refused.
+
+The watch turns auto-merge off on a PR of yours that shows a blocker: one a workspace claims or watches, or in a repo with `agent.auto-merge`. It stays off until you turn it on again. A read that fails turns nothing off. This needs `watch.enabled`, a PR already in the merge queue is left to the queue, and GitHub can merge before the watch sees the blocker, so keep required checks and branch protection.
 
 ## Steps
 

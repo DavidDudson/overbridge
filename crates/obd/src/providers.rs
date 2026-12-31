@@ -1,6 +1,8 @@
 //! The providers `obd` links, in the order output follows.
 
 use ob_provider::Registry;
+use ob_syntax::Languages;
+use ob_watch::CiProvider;
 
 pub const PROVIDERS: Registry = Registry::new(&[
     ob_provider_rust::PROVIDER,
@@ -14,6 +16,15 @@ pub const PROVIDERS: Registry = Registry::new(&[
     ob_provider_copilot::PROVIDER,
     ob_provider_coderabbit::PROVIDER,
     ob_provider_git_hooks::PROVIDER,
+]);
+
+pub const CI: CiProvider = ob_provider_github_actions_run::CI;
+
+/// The languages whose files `obd` parses.
+pub const LANGUAGES: Languages = Languages::new(&[
+    ob_provider_rust_syntax::RUST,
+    ob_provider_typescript_syntax::TYPESCRIPT,
+    ob_provider_typescript_syntax::TSX,
 ]);
 
 #[cfg(test)]

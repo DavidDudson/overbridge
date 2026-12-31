@@ -42,7 +42,7 @@ fn last_bytes(path: &Path, limit: u64) -> io::Result<(String, bool)> {
     Ok((whole, false))
 }
 
-fn tail(path: &Path) -> io::Result<String> {
+pub(crate) fn tail(path: &Path) -> io::Result<String> {
     let mut limit = TAIL;
     loop {
         let (text, all) = last_bytes(path, limit)?;

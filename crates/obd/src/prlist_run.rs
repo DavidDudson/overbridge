@@ -458,6 +458,7 @@ pub async fn install(cfg: Config, core: Arc<Core>) {
             Box::new(move |slug: &str| bare_of(&root, slug))
         },
         Some(Arc::clone(&gate)),
+        crate::providers::CI.runs,
     );
     let context = ContextHandle::new(PrContextStore::new(reads));
     core.set_context(context.clone());

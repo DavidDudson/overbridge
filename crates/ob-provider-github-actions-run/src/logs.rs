@@ -1,4 +1,4 @@
-//! A CI run's failing step output: trimmer, render, `<meta>/ci-logs` cache of finished logs and `gh run view` reads, used by `pr context`.
+//! A run's failing step output: the trimmer, the `<meta>/ci-logs` cache of finished logs and the `gh run view` reads.
 //!
 //! A job id is unique per attempt, so a failed job's log never changes and is cached by job id. A rerun reuses the run id, so a run's log is keyed by
 //! run id and attempt, only once the run is complete.
@@ -6,37 +6,17 @@
 use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::Command;
-use std::time::{Duration, SystemTime};
+use std::time::SystemTime;
 
-use ob_spawn::Group;
+use ob_gh::{Fetched, GhOut, LogError, LogTarget, Section, gh_run, is_rate_limited};
 use ob_termtext::strip_ansi;
-
-use crate::context::LogTarget;
-use crate::is_rate_limited;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 /// Lines kept per step in the cache, so a later tail up to this still has them.
-pub(crate) const KEPT_LINES: usize = 400;
-/// Steps shown in one reply.
-const MAX_SECTIONS: usize = 6;
+const KEPT_LINES: usize = 400;
 /// Logs kept in the cache.
 const KEPT_FILES: usize = 300;
-/// How long one `gh` read may run.
-const GH_LIMIT: Duration = Duration::from_secs(60);
-
-/// One failing step of a log.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Section {
-    pub job: String,
-    pub step: String,
-    /// The last lines of the step, cleaned.
-    pub lines: Vec<String>,
-    /// Lines the step had before the cut.
-    pub total: usize,
-}
-
 /// The length of the runner's `2026-01-02T03:04:05.678Z ` stamp at the start of `text`.
 fn stamp_len(text: &str) -> usize {
     let bytes = text.as_bytes();
@@ -74,7 +54,7 @@ fn stamp_len(text: &str) -> usize {
 }
 
 /// One log line without colour codes, the runner's timestamp or the `##[...]` command markers; none for a line to drop.
-pub(crate) fn clean_line(raw: &str) -> Option<String> {
+fn clean_line(raw: &str) -> Option<String> {
     let bare = raw.strip_prefix('\u{feff}').unwrap_or(raw);
     let plain = strip_ansi(bare).replace('\r', "");
     let line = plain.get(stamp_len(&plain)..).unwrap_or_default();
@@ -138,7 +118,7 @@ fn tidy(lines: &[String], keep: usize) -> (Vec<String>, usize) {
 }
 
 /// Parse `gh run view --log-failed` (job TAB step TAB line) into a section per failing step, in order; a tabless line joins the one before.
-pub(crate) fn parse_failed_log(raw: &str, keep: usize) -> Vec<Section> {
+fn parse_failed_log(raw: &str, keep: usize) -> Vec<Section> {
     let mut order: Vec<(String, String, Vec<String>)> = Vec::new();
     let mut index: HashMap<String, usize> = HashMap::new();
     let mut last: Option<String> = None;
@@ -184,101 +164,6 @@ pub(crate) fn parse_failed_log(raw: &str, keep: usize) -> Vec<Section> {
         .collect()
 }
 
-/// The text `ci logs` prints for sections: step header, then the last `tail` lines of each.
-#[must_use]
-pub(crate) fn render_sections(sections: &[Section], tail: usize) -> String {
-    let mut blocks: Vec<String> = sections
-        .iter()
-        .take(MAX_SECTIONS)
-        .map(|section| {
-            let shown = section
-                .lines
-                .get(section.lines.len().saturating_sub(tail)..)
-                .unwrap_or_default();
-            let cut = if section.total > shown.len() {
-                format!("last {} of {} lines", shown.len(), section.total)
-            } else {
-                format!("{} lines", shown.len())
-            };
-            let mut named = Vec::new();
-
-            if !section.job.is_empty() {
-                named.push(format!("job '{}'", section.job));
-            }
-            if !section.step.is_empty() && section.step != "UNKNOWN STEP" {
-                named.push(format!("step '{}'", section.step));
-            }
-            let title = if named.is_empty() {
-                "log".to_owned()
-            } else {
-                named.join(", ")
-            };
-
-            format!("== {title} ({cut})\n{}", shown.join("\n"))
-        })
-        .collect();
-
-    if sections.len() > MAX_SECTIONS {
-        blocks.push(format!(
-            "({} more failing steps not shown)",
-            sections.len().saturating_sub(MAX_SECTIONS)
-        ));
-    }
-
-    blocks.join("\n\n")
-}
-
-/// What one `gh` run printed.
-#[derive(Debug)]
-pub struct GhOut {
-    pub ok: bool,
-    pub code: Option<i32>,
-    pub stdout: String,
-    pub stderr: String,
-}
-
-/// `gh <args>` (in `dir`, when given) with both streams kept; one that cannot start or runs past the limit is a failure.
-#[must_use]
-pub fn gh_run(dir: Option<&Path>, args: &[&str]) -> GhOut {
-    gh_run_within(dir, args, GH_LIMIT)
-}
-
-/// `gh_run` with its own limit, for a call that moves files.
-#[must_use]
-pub fn gh_run_within(dir: Option<&Path>, args: &[&str], limit: Duration) -> GhOut {
-    let failed = |stderr: String| GhOut {
-        ok: false,
-        code: None,
-        stdout: String::new(),
-        stderr,
-    };
-    let mut command = Command::new("gh");
-
-    command.args(args);
-    if let Some(folder) = dir {
-        command.current_dir(folder);
-    }
-    let done = match ob_spawn::run(&mut command, &[], limit, Group::Shared) {
-        Ok(done) => done,
-        Err(error) => return failed(error.to_string()),
-    };
-    let (stdout, stderr) = (
-        String::from_utf8_lossy(&done.stdout).into_owned(),
-        String::from_utf8_lossy(&done.stderr).into_owned(),
-    );
-
-    if done.timed_out {
-        return failed("gh timed out".to_owned());
-    }
-    ob_meter::gh::ran(args, (!done.status.success()).then_some(stderr.as_str()));
-    GhOut {
-        ok: done.status.success(),
-        code: done.status.code(),
-        stdout,
-        stderr,
-    }
-}
-
 /// Why a failed `gh` read failed: the last three lines of what it said.
 fn reason_of(out: &GhOut) -> String {
     let text = if out.stderr.is_empty() {
@@ -300,7 +185,7 @@ fn reason_of(out: &GhOut) -> String {
 
 /// The cache: one small JSON file per log under `dir`; every failure is a miss, and the newest `KEPT_FILES` are kept.
 #[derive(Debug)]
-pub struct LogStore {
+pub(crate) struct LogStore {
     dir: PathBuf,
 }
 
@@ -313,7 +198,7 @@ struct Stored {
 
 impl LogStore {
     #[must_use]
-    pub fn new(meta: &Path) -> Self {
+    pub(crate) fn new(meta: &Path) -> Self {
         Self {
             dir: meta.join("ci-logs"),
         }
@@ -374,69 +259,29 @@ impl LogStore {
     }
 }
 
-/// Why a log could not be read, worded as `gh` worded it, and whether GitHub is rate limiting.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct LogError {
-    pub reason: String,
-    pub paused: bool,
+fn plain(reason: impl Into<String>) -> LogError {
+    LogError {
+        reason: reason.into(),
+        paused: false,
+    }
 }
 
-impl LogError {
-    fn plain(reason: impl Into<String>) -> Self {
-        Self {
-            reason: reason.into(),
-            paused: false,
-        }
-    }
+/// A failed `gh` read: its reason, and a rate limit when what it said names one.
+fn error_of(out: &GhOut) -> LogError {
+    let said = if out.stderr.is_empty() {
+        &out.stdout
+    } else {
+        &out.stderr
+    };
 
-    /// A failed `gh` read: its reason, and a rate limit when what it said names one.
-    fn of(out: &GhOut) -> Self {
-        let said = if out.stderr.is_empty() {
-            &out.stdout
+    LogError {
+        reason: reason_of(out),
+        paused: is_rate_limited(if said.is_empty() {
+            "gh failed with no output"
         } else {
-            &out.stderr
-        };
-
-        Self {
-            reason: reason_of(out),
-            paused: is_rate_limited(if said.is_empty() {
-                "gh failed with no output"
-            } else {
-                said
-            }),
-        }
+            said
+        }),
     }
-}
-
-/// A log read and how it was served.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Fetched {
-    pub sections: Vec<Section>,
-    /// It came from the cache.
-    pub cached: bool,
-    /// The run is still going: nothing was stored.
-    pub live: bool,
-    pub conclusion: Option<String>,
-}
-
-/// A failed job's trimmed log (cached for good) or a run's (cached once complete); live and uncached while it runs.
-///
-/// # Errors
-/// Why the log could not be read: what `gh` said, a rate limit among it.
-pub(crate) fn fetch_logs(
-    store: &LogStore,
-    slug: &str,
-    target: &LogTarget,
-) -> Result<Vec<Section>, LogError> {
-    fetch_detail(store, slug, target).map(|found| found.sections)
-}
-
-/// `fetch_logs` with how the log was served.
-///
-/// # Errors
-/// Why the log could not be read: what `gh` said, a rate limit among it.
-pub fn fetch_detail(store: &LogStore, slug: &str, target: &LogTarget) -> Result<Fetched, LogError> {
-    fetch_gated(store, slug, target, &|| None)
 }
 
 fn pause_error(pause: &dyn Fn() -> Option<String>) -> Result<(), LogError> {
@@ -448,12 +293,21 @@ fn pause_error(pause: &dyn Fn() -> Option<String>) -> Result<(), LogError> {
     })
 }
 
-/// [`fetch_detail`] unless `pause` (the server's gate) says why GitHub may not be called. A paused gate still serves a cached job log,
+/// A failed job's trimmed log (cached for good) or a run's (cached once complete), live and uncached while it runs, unless `pause` (the server's gate) says why GitHub may not be called. A paused gate still serves a cached job log,
 /// not a run's (its attempt number comes from GitHub).
 ///
 /// # Errors
 /// The pause, or why the log could not be read.
-pub fn fetch_gated(
+pub(crate) fn log(
+    meta: &Path,
+    slug: &str,
+    target: &LogTarget,
+    pause: &dyn Fn() -> Option<String>,
+) -> Result<Fetched, LogError> {
+    fetch_gated(&LogStore::new(meta), slug, target, pause)
+}
+
+fn fetch_gated(
     store: &LogStore,
     slug: &str,
     target: &LogTarget,
@@ -466,7 +320,7 @@ pub fn fetch_gated(
 ///
 /// # Errors
 /// The pause, or why the log could not be read.
-pub(crate) fn fetch_through(
+fn fetch_through(
     store: &LogStore,
     slug: &str,
     target: &LogTarget,
@@ -502,12 +356,10 @@ pub(crate) fn fetch_through(
             ]);
 
             if !meta.ok {
-                return Err(LogError::of(&meta));
+                return Err(error_of(&meta));
             }
             let Ok(parsed) = serde_json::from_str::<Value>(&meta.stdout) else {
-                return Err(LogError::plain(
-                    "gh run view printed something that is not JSON",
-                ));
+                return Err(plain("gh run view printed something that is not JSON"));
             };
             let complete = parsed.get("status").and_then(Value::as_str) == Some("completed");
             let attempt = parsed.get("attempt").and_then(Value::as_u64).unwrap_or(1);
@@ -537,7 +389,7 @@ pub(crate) fn fetch_through(
     };
 
     if !read.ok {
-        return Err(LogError::of(&read));
+        return Err(error_of(&read));
     }
     let sections = parse_failed_log(&read.stdout, KEPT_LINES);
 
@@ -554,52 +406,10 @@ pub(crate) fn fetch_through(
     })
 }
 
-/// What `ci logs` says to run to rerun the failure it printed.
-#[derive(Debug, Clone, Copy, Default)]
-pub struct Hint<'name> {
-    /// The PR the failure belongs to.
-    pub pr: Option<u64>,
-    /// The run, when there is no PR.
-    pub run: Option<&'name str>,
-}
-
-/// `render_sections` and the rerun hint: a `ci rerun` per failed job when the PR is known (`check_of` names the check of a job), else `gh run rerun`.
-#[must_use]
-pub fn render_hinted(
-    sections: &[Section],
-    tail: usize,
-    hint: Hint<'_>,
-    check_of: &dyn Fn(&str) -> String,
-) -> String {
-    let body = render_sections(sections, tail);
-    let mut jobs: Vec<&str> = Vec::new();
-
-    for section in sections {
-        if !section.job.is_empty() && !jobs.contains(&section.job.as_str()) {
-            jobs.push(&section.job);
-        }
-    }
-    let text = match (hint.pr, hint.run) {
-        (Some(pr), _) if !jobs.is_empty() => jobs
-            .iter()
-            .map(|job| {
-                format!(
-                    "overbridge ci rerun --pr {pr} --check {}",
-                    serde_json::to_string(&check_of(job)).unwrap_or_default()
-                )
-            })
-            .collect::<Vec<_>>()
-            .join("\n       "),
-        (_, Some(run)) => format!("gh run rerun {run} --failed"),
-        _ => return body,
-    };
-
-    format!("{body}\n\nrerun (only if the log looks like infrastructure, not your change): {text}")
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use ob_gh::render_sections;
     use pretty_assertions::assert_eq;
     use rstest::rstest;
 

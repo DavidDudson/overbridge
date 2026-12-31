@@ -7,10 +7,11 @@ use std::time::Duration;
 
 use crate::common::locked;
 use ob_gh::{
-    ConflictFacts, ContextDeps, ContextProbe, ContextReply, Git, GitResult, LogTarget, Parsed,
-    PrContext, PrContextStore, RawContext, StatusFacts, WatchState, conflict_of, context_dir,
-    is_fresh, list_stored, parse_context, read_stored, status_of, write_stored,
+    ConflictFacts, ContextDeps, ContextProbe, ContextReply, Git, GitResult, Parsed, PrContext,
+    PrContextStore, RawContext, StatusFacts, WatchState, conflict_of, context_dir, is_fresh,
+    list_stored, parse_context, read_stored, status_of, write_stored,
 };
+use ob_provider_github_actions_run::CI;
 use pretty_assertions::assert_eq;
 use regress::Regex;
 use serde_json::{Value, json};
@@ -130,9 +131,14 @@ impl ContextDeps for Deps {
         locked(&self.0.probe).clone()
     }
 
-    fn logs(&self, _: &str, _: &LogTarget) -> impl Future<Output = Result<String, String>> + Send {
+    fn logs(
+        &self,
+        _: &str,
+        link: &str,
+    ) -> Option<impl Future<Output = Result<String, String>> + Send> {
+        (CI.runs.ids)(link)?;
         self.0.log_reads.fetch_add(1, Ordering::SeqCst);
-        std::future::ready(locked(&self.0.log_result).clone())
+        Some(std::future::ready(locked(&self.0.log_result).clone()))
     }
 
     fn git(&self, _: &str) -> Option<NoGit> {

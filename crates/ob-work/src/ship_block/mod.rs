@@ -120,6 +120,12 @@ pub trait Tree {
         remote: &str,
         branch: &str,
     ) -> Result<Option<String>, ReadError>;
+
+    /// The commit the local `branch` is at.
+    ///
+    /// # Errors
+    /// There is no such branch, or git failed.
+    fn local_tip(&self, dir: &Path, branch: &str) -> Result<String, ReadError>;
 }
 
 /// The real `git`, time-limited.
@@ -208,6 +214,12 @@ impl Tree for GitTree {
 
             (found == name).then(|| sha.to_owned())
         }))
+    }
+
+    fn local_tip(&self, dir: &Path, branch: &str) -> Result<String, ReadError> {
+        let name = format!("refs/heads/{branch}^{{commit}}");
+
+        git(dir, &["rev-parse", "--verify", "--quiet", &name])
     }
 }
 
@@ -329,19 +341,42 @@ fn conflict(
 }
 
 /// One read as reasons: what it found, or why it could not look.
-fn reason(what: &str, read: Result<Option<String>, ReadError>) -> Option<String> {
-    read.unwrap_or_else(|why| Some(format!("could not read its {what}: {why}")))
+fn reason(finding: Finding) -> Option<String> {
+    finding.unwrap_or_else(|(what, why)| Some(format!("could not read its {what}: {why}")))
 }
+
+/// One thing looked at: the blocker found, none, or what could not be read and why.
+type Finding = Result<Option<String>, (&'static str, ReadError)>;
 
 /// Why the PR in `pr`, a `gh pr view --json` of [`PR_FIELDS`], may not ship. A PR that is not open is left to
 /// `gh`.
 #[must_use]
 pub fn pr_blockers(reads: Reads<'_>, at: Option<&At>, pr: &Value) -> Vec<String> {
+    looked_at(reads, at, pr)
+        .into_iter()
+        .filter_map(reason)
+        .collect()
+}
+
+/// As [`pr_blockers`], but only what was read: for an action that must not follow from a failed read.
+#[must_use]
+pub fn found_blockers(reads: Reads<'_>, at: Option<&At>, pr: &Value) -> Vec<String> {
+    looked_at(reads, at, pr)
+        .into_iter()
+        .filter_map(|finding| finding.ok().flatten())
+        .collect()
+}
+
+fn looked_at(reads: Reads<'_>, at: Option<&At>, pr: &Value) -> Vec<Finding> {
     let Reads { gh, tree, repo } = reads;
     match text(pr, "state") {
         "OPEN" => {}
         "CLOSED" | "MERGED" => return Vec::new(),
-        _ => return vec!["could not read the state of the PR".to_owned()],
+        _ => {
+            let why = ReadError::Missing("gh named no state");
+
+            return vec![Err(("state", why))];
+        }
     }
     let changes = (text(pr, "reviewDecision") == "CHANGES_REQUESTED")
         .then(|| "a reviewer requested changes".to_owned());
@@ -369,15 +404,12 @@ pub fn pr_blockers(reads: Reads<'_>, at: Option<&At>, pr: &Value) -> Vec<String>
         .ok_or(ReadError::Missing("gh listed none"))
         .map(|rollup| failing(rollup));
 
-    [
-        changes,
-        reason("review threads", threads),
-        reason("merge with its base", merged),
-        reason("checks", checks),
+    vec![
+        Ok(changes),
+        threads.map_err(|why| ("review threads", why)),
+        merged.map_err(|why| ("merge with its base", why)),
+        checks.map_err(|why| ("checks", why)),
     ]
-    .into_iter()
-    .flatten()
-    .collect()
 }
 
 fn head_checks(gh: &GhRead<'_>, repo: &str, sha: &str) -> Result<Option<String>, ReadError> {
@@ -434,11 +466,41 @@ pub fn branch_blockers(
         tip.and_then(|pushed| pushed.map_or(Ok(None), |sha| head_checks(gh, head_repo, &sha)));
 
     [
-        reason("merge with its base", merged),
-        reason("checks", checks),
+        merged.map_err(|why| ("merge with its base", why)),
+        checks.map_err(|why| ("checks", why)),
     ]
     .into_iter()
-    .flatten()
+    .filter_map(reason)
+    .collect()
+}
+
+/// Why no PR may be opened for the local `branch`, which is about to be pushed to `head_repo`.
+///
+/// Unlike [`branch_blockers`] it reads the commit that will be pushed, so a fix not yet on the remote counts.
+/// `base` is fetched from the remote, or with `local_base` is a layer pushed along with it.
+#[must_use]
+pub fn local_blockers(
+    reads: Reads<'_>,
+    at: &At,
+    head_repo: &str,
+    branch: &str,
+    (base, local_base): (&str, bool),
+) -> Vec<String> {
+    let Reads { gh, tree, .. } = reads;
+    let tip = tree.local_tip(&at.dir, branch);
+    let remote = (!local_base).then_some(at.remote.as_str());
+    let merged = tip
+        .clone()
+        .and_then(|head| conflict(tree, &at.dir, remote, base, &head));
+    // a commit nothing pushed yet has no checks
+    let checks = tip.and_then(|sha| head_checks(gh, head_repo, &sha));
+
+    [
+        merged.map_err(|why| ("merge with its base", why)),
+        checks.map_err(|why| ("checks", why)),
+    ]
+    .into_iter()
+    .filter_map(reason)
     .collect()
 }
 

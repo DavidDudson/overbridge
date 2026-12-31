@@ -71,6 +71,8 @@ pub(super) struct Config<'a> {
     pub(super) providers: Registry,
     pub(super) personas: Option<&'a [String]>,
     pub(super) exclude: &'a [String],
+    /// Built-in personas left out because their provider is off, each with its id.
+    pub(super) disabled: &'a [(&'a str, &'a str)],
     pub(super) coderabbit: Enabled,
 }
 
@@ -250,6 +252,17 @@ pub(super) fn select(
 
         if exclude.contains(name) {
             skips.push(skipped(name, "review.exclude".to_owned()));
+            continue;
+        }
+
+        let off = config
+            .disabled
+            .iter()
+            .find(|(persona, _)| persona == name)
+            .filter(|_| persona.file.source != Source::Local);
+
+        if let Some((_, provider)) = off {
+            skips.push(skipped(name, format!("provider {provider} is off")));
             continue;
         }
 

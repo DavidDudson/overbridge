@@ -120,7 +120,7 @@ impl Actions {
     }
 
     /// None when this user cannot read obd's token.
-    fn human_token(&self) -> Option<String> {
+    pub(crate) fn human_token(&self) -> Option<String> {
         if self.stub {
             return Some("stub".to_owned());
         }

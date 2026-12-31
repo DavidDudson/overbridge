@@ -1,7 +1,7 @@
-description = "The overbridge window on sample data: the command palette opens the welcome, which explains workspaces, the PR watch, the check queue and armadas."
+description = "The overbridge window on sample data: the command palette opens the welcome, which explains workspaces, the PR watch, the check queue and armadas, then offers a risk profile and the review and approval settings."
 width = 1280
 height = 720
-video = "gui-welcome-327bd02e.mp4"
-video_sha256 = "327bd02e1e109b587b6abccc743e6e36bb9f7fb9d8b41843e1982bbcca9d38d9"
-poster = "gui-welcome-68958c6a.png"
-poster_sha256 = "68958c6a0e36bc7b11141a2a99d1c1e396fa06578277dd9187ee220bb5b3b910"
+video = "gui-welcome-9938fa69.mp4"
+video_sha256 = "9938fa69ff0a8fb12303dd02dfe4643a9e3f218a60654f5dd8991fb737db0a9a"
+poster = "gui-welcome-d60f709a.png"
+poster_sha256 = "d60f709a9ffd8e2b905740dcc09995bb8bd55eb06101e0cc3d19e9dff12c9303"
