@@ -7,19 +7,21 @@ use std::collections::BTreeSet;
 
 use ob_gui_api::control_ids::{
     ANSWER_APPROVE, ANSWER_APPROVE_ALL, ANSWER_APPROVE_WORKSPACE, ANSWER_CANCEL, ANSWER_CONFIRM,
-    ANSWER_DENY, ANSWER_DENY_WITH_NOTE, ANSWER_EDIT, ANSWER_NOTE, ANSWER_OTHER,
-    ANSWER_REQUEST_CHANGE, ANSWER_SEND, ControlId,
+    ANSWER_DENY, ANSWER_DENY_WITH_NOTE, ANSWER_EDIT, ANSWER_NOTE,
+    ANSWER_OPEN_LINK, ANSWER_OTHER, ANSWER_REQUEST_CHANGE, ANSWER_SEND, ANSWER_STOP, ControlId,
 };
 use ob_gui_api::{Key, KeyOutcome, Pane, Token, key_name};
 use ob_proto::gui::{
-    DecidedRow, RequestOutcome, RequestRow, RequestScript, RequestShown, RequestStatus, Requests,
+    DecidedRow, RequestHanded, RequestOutcome, RequestRow, RequestScript, RequestShown, RequestStatus, Requests,
 };
 
-use crate::call::ActionCall;
+use crate::call::{ActionCall, request_stop_call};
 use crate::fetch::Fetch;
 use crate::key::ViewKey;
 use crate::lines::{Span, ViewLine, error_line, step};
-use crate::requests::{Choice, Inbox, PromptReply, Refusal, Seen, is_permission, waits};
+use crate::requests::{
+    Choice, Inbox, PromptReply, Refusal, Seen, handed, holds, is_permission, waits,
+};
 use crate::slot::Slot;
 
 const DENY_NOTE_MAX_CHARS: usize = 1000;
@@ -83,6 +85,8 @@ impl PaneButton {
             "c" => ANSWER_REQUEST_CHANGE,
             "n" => ANSWER_NOTE,
             "e" => ANSWER_EDIT,
+            "o" => ANSWER_OPEN_LINK,
+            "s" => ANSWER_STOP,
             _ => ANSWER_OTHER,
         }
     }
@@ -132,6 +136,7 @@ fn offered(row: &RequestRow, pending: Option<Choice>) -> Vec<PaneButton> {
         let verb = match (choice, run) {
             (Choice::Approve { .. }, Some(true)) => "Run",
             (Choice::Approve { .. }, Some(false)) => "Allow",
+            (Choice::Approve { .. }, None) if handed(row).is_some() => "Run",
             (Choice::Approve { .. }, None) => "Approve",
             (Choice::Deny, _) => "Deny",
         };
@@ -151,6 +156,9 @@ fn offered(row: &RequestRow, pending: Option<Choice>) -> Vec<PaneButton> {
             return vec![button("Allow once", "a"), button("Deny", "d"), deny_note];
         }
         None => {}
+    }
+    if row.status == RequestStatus::Pending && handed(row).is_some() {
+        return vec![button("Run it", "a"), button("Deny", "d"), deny_note];
     }
 
     if row.status == RequestStatus::Manual {
@@ -298,6 +306,100 @@ fn card(
     out
 }
 
+fn running_buttons(handed: &RequestHanded) -> Vec<PaneButton> {
+    let open = handed
+        .link
+        .is_some()
+        .then(|| button("Open the sign-in page", "o"));
+    let stop = (!handed.stopped).then(|| button("Stop", "s"));
+
+    open.into_iter().chain(stop).collect()
+}
+
+/// What happens now to a command handed to the user that no longer waits for them.
+fn handed_state(status: RequestStatus, handed: &RequestHanded) -> Option<&'static str> {
+    Some(match status {
+        RequestStatus::Running if handed.stopped => "Stopping it.",
+        RequestStatus::Running if handed.link.is_some() => "It is waiting for you to sign in.",
+        RequestStatus::Running => "It is running.",
+        RequestStatus::Done | RequestStatus::Failed if handed.stopped => {
+            "You stopped it. Claude has the output."
+        }
+        RequestStatus::Done => "Claude has the output and is carrying on.",
+        RequestStatus::Failed => "The command failed. Claude has the output.",
+        RequestStatus::Denied => "Claude has been told, and is looking for another way.",
+        _ => return None,
+    })
+}
+
+fn handed_card(
+    row: &RequestRow,
+    shown: &RequestShown,
+    handed: &RequestHanded,
+    now_ms: u64,
+) -> Vec<ViewLine> {
+    let heading = match row.status {
+        RequestStatus::Running => "Running, as you",
+        RequestStatus::Done => "Done",
+        RequestStatus::Failed => "Failed",
+        RequestStatus::Denied => "Denied",
+        _ => "Claude needs you to run a command",
+    };
+    let mut out = vec![ViewLine::plain(heading, Token::InkMuted)];
+    out.extend(
+        shown
+            .argv
+            .iter()
+            .map(|arg| ViewLine::plain(arg.clone(), Token::InkBright)),
+    );
+    let asks = waits(row);
+    let facts = [
+        ("Why", shown.why.clone().filter(|_| asks)),
+        ("Why you", Some(handed.why_you.clone()).filter(|_| asks)),
+        ("Runs as", Some(format!("You, in {}", shown.cwd))),
+        (
+            "Claude gets",
+            Some("What the command prints. Nothing you type.".to_owned()).filter(|_| asks),
+        ),
+        (
+            "While you decide",
+            Some("Claude is paused.".to_owned()).filter(|_| asks),
+        ),
+        ("Workspace", Some(shown.ws.clone())),
+    ];
+    out.extend(facts.into_iter().filter_map(|(label, text)| {
+        text.map(|text| padded(format!("{label:<EFFECT_LABEL$}"), text, Token::Ink))
+    }));
+    if row.tainted {
+        out.extend(
+            shown
+                .origin
+                .iter()
+                .map(|text| ViewLine::plain(text.clone(), Token::StatusAttention)),
+        );
+    }
+    if asks {
+        out.push(fact("status", status_text(row, now_ms), Token::Ink));
+    }
+    out.extend(
+        handed
+            .output
+            .iter()
+            .map(|line| ViewLine::plain(line.clone(), Token::Ink)),
+    );
+    out.extend(
+        handed_state(row.status, handed).map(|state| ViewLine::plain(state, Token::InkBright)),
+    );
+    if row.status == RequestStatus::Manual {
+        out.push(ViewLine::plain(
+            "A sudo command is never run here. Run it yourself, then deny to clear it",
+            Token::StatusAttention,
+        ));
+    }
+
+    out
+}
+
 /// Whose requests or proposals a pane lists.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub enum RequestScope {
@@ -376,6 +478,7 @@ pub struct RequestsPane {
     now_ms: u64,
     whole: bool,
     call: Option<ActionCall>,
+    link: Option<String>,
     note: Option<&'static str>,
     /// The cursor still has to go to the first entry that waits.
     unlanded: bool,
@@ -397,6 +500,7 @@ const fn refusal_text(refusal: Refusal) -> &'static str {
             "The whole request is not in view. Scroll or enlarge the window to approve (deny still works)"
         }
         Refusal::PermissionOnce => "A permission prompt can only be approved once",
+        Refusal::HandedOnce => "A command handed to you can only be approved once",
         Refusal::TaintedOnce => "A request from a turn with outside text can only be approved once",
     }
 }
@@ -417,6 +521,7 @@ impl RequestsPane {
             now_ms: 0,
             whole: false,
             call: None,
+            link: None,
             note: None,
             unlanded: false,
             scope: RequestScope::Every,
@@ -486,7 +591,7 @@ impl RequestsPane {
         if !std::mem::take(&mut self.unlanded) {
             return;
         }
-        let found = listed(model, &self.scope).position(waits);
+        let found = listed(model, &self.scope).position(holds);
         if let Some(index) = found.filter(|index| *index != self.cursor) {
             self.cursor = index;
             self.drop_choice();
@@ -508,14 +613,14 @@ impl RequestsPane {
             .map_or(0, |model| listed(model, &self.scope).count())
     }
 
-    /// The ids of what waits in `scope`, whatever the pane lists.
+    /// The ids of what holds an agent in `scope`, whatever the pane lists.
     #[must_use]
     pub fn pending(&self, scope: &RequestScope) -> BTreeSet<String> {
         self.slot
             .model()
             .into_iter()
             .flat_map(|model| listed(model, scope))
-            .filter(|row| waits(row))
+            .filter(|row| holds(row))
             .map(|row| row.id.clone())
             .collect()
     }
@@ -524,7 +629,7 @@ impl RequestsPane {
     #[must_use]
     pub fn waiting(&self, scope: &RequestScope) -> usize {
         self.slot.model().map_or(0, |model| {
-            listed(model, scope).filter(|row| waits(row)).count()
+            listed(model, scope).filter(|row| holds(row)).count()
         })
     }
 
@@ -591,6 +696,42 @@ impl RequestsPane {
             let typed = text.chars().filter(|ch| (' '..='~').contains(ch));
 
             command.extend(typed.take(room));
+        }
+    }
+
+    /// The sign-in page the user asked to open, returned once.
+    pub const fn take_link(&mut self) -> Option<String> {
+        self.link.take()
+    }
+
+    fn running_handed(&self) -> Option<(&RequestRow, &RequestHanded)> {
+        let row = self.picked()?;
+
+        handed(row)
+            .filter(|_| row.status == RequestStatus::Running)
+            .map(|handed| (row, handed))
+    }
+
+    fn open_link(&mut self) {
+        let link = self
+            .running_handed()
+            .and_then(|(_, handed)| handed.link.clone());
+        if self.under_agent {
+            self.note = Some(refusal_text(Refusal::UnderAgent));
+        } else {
+            self.link = link;
+        }
+    }
+
+    fn stop(&mut self) {
+        let call = self
+            .running_handed()
+            .filter(|(_, handed)| !handed.stopped)
+            .map(|(row, _)| request_stop_call(&row.id, &row.digest));
+        if self.under_agent {
+            self.note = Some(refusal_text(Refusal::UnderAgent));
+        } else {
+            self.call = call;
         }
     }
 
@@ -722,8 +863,10 @@ impl RequestsPane {
 
     fn request_sections(&self, row: &RequestRow, out: &mut RequestSections) {
         if let Some(shown) = &row.shown {
-            out.card
-                .extend(card(row, shown, self.edited.as_deref(), self.now_ms));
+            out.card.extend(handed(row).map_or_else(
+                || card(row, shown, self.edited.as_deref(), self.now_ms),
+                |handed| handed_card(row, shown, handed, self.now_ms),
+            ));
             out.script = shown.script.as_ref().map_or_else(Vec::new, script_rows);
             out.script.extend(
                 shown
@@ -748,6 +891,8 @@ impl RequestsPane {
                     .pending()
                     .map(|choice| ViewLine::plain(confirm_text(row, choice), Token::InkBright)),
             );
+        } else if let Some(handed) = handed(row).filter(|_| row.status == RequestStatus::Running) {
+            out.buttons = running_buttons(handed);
         }
     }
 
@@ -777,6 +922,7 @@ impl RequestsPane {
             .cycle()
             .skip(self.cursor.saturating_add(1))
             .take(self.len().saturating_sub(1))
+            .filter(|row| holds(row))
             .filter_map(queued);
         out.queue.extend(others);
         if !out.queue.is_empty() {
@@ -847,6 +993,8 @@ impl Pane<Vec<ViewLine>> for RequestsPane {
             }
             "N" => self.start_note(),
             "e" => self.start_edit(),
+            "o" => self.open_link(),
+            "s" => self.stop(),
             "y" => self.confirm(),
             "escape" => {
                 self.note = None;
@@ -874,6 +1022,7 @@ mod tests {
 
     use super::*;
     use crate::call::{request_approve_call, request_deny_call};
+    // request_stop_call comes with `super::*`
     use crate::fetch::FetchError;
 
     struct Served(String);
@@ -900,6 +1049,7 @@ mod tests {
             digest: digest.to_owned(),
             kind: None,
             shown: Some(RequestShown {
+                handed: None,
                 heading: "command".to_owned(),
                 argv: vec!["[0] rm".to_owned(), "[1] x".to_owned()],
                 line: "rm x".to_owned(),
@@ -1116,6 +1266,27 @@ mod tests {
         press(&mut pane, &["d", "y"]);
 
         assert_eq!(pane.take_call(), Some(request_deny_call("abc", "d1")));
+    }
+
+    #[test]
+    fn a_running_handed_command_offers_the_sign_in_page_and_stop() {
+        let mut running = row("abc", "d1");
+        running.status = RequestStatus::Running;
+        if let Some(shown) = &mut running.shown {
+            shown.handed = Some(RequestHanded {
+                link: Some("https://id.example".to_owned()),
+                ..RequestHanded::default()
+            });
+        }
+        let mut pane = pane_with(vec![running], false);
+
+        let labels: Vec<_> = pane.sections().buttons.iter().map(|b| b.label).collect();
+        press(&mut pane, &["o", "s"]);
+
+        assert_eq!(labels, ["Open the sign-in page", "Stop"]);
+        assert_eq!(pane.take_link().as_deref(), Some("https://id.example"));
+        assert_eq!(pane.take_call(), Some(request_stop_call("abc", "d1")));
+        assert_eq!(pane.waiting(&RequestScope::Every), 1);
     }
 
     #[test]

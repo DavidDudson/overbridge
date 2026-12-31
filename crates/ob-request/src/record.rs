@@ -95,6 +95,12 @@ pub struct Record {
     /// `decidedAt`, set once the user has decided.
     pub decided_at: Option<u64>,
     pub note: Option<String>,
+    /// `whyYou`, set on a command handed to the user.
+    pub why_you: Option<String>,
+    /// What a handed command has printed: live while it runs, then its result.
+    pub output: Option<String>,
+    /// The user asked a running command to stop.
+    pub stop: bool,
 }
 
 fn sha256_of(value: &Value) -> String {
@@ -216,6 +222,14 @@ impl Record {
             started_at: number(raw, "startedAt"),
             decided_at: number(raw, "decidedAt"),
             note: text(raw, "note"),
+            why_you: text(raw, "whyYou"),
+            output: raw
+                .get("result")
+                .and_then(|result| result.get("output"))
+                .or_else(|| raw.get("output"))
+                .and_then(Value::as_str)
+                .map(str::to_owned),
+            stop: raw.get("stop").and_then(Value::as_bool) == Some(true),
             kind: kind_of(raw).ok()?,
             id,
             argv,
@@ -242,6 +256,18 @@ impl Record {
         fields.insert("timeoutMs".into(), self.timeout_ms.into());
         fields.insert("status".into(), self.status.word().into());
         fields.insert("digest".into(), self.digest.as_str().into());
+
+        if let Some(why_you) = &self.why_you {
+            fields.insert("whyYou".into(), why_you.as_str().into());
+        }
+
+        if let Some(output) = &self.output {
+            fields.insert("output".into(), output.as_str().into());
+        }
+
+        if self.stop {
+            fields.insert("stop".into(), true.into());
+        }
 
         if let Some(kind) = self.kind {
             fields.insert("kind".into(), kind.word().into());

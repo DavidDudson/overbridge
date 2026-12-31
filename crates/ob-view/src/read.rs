@@ -967,16 +967,42 @@ fn request_script(meta: &Path, record: &Record) -> Option<RequestScript> {
     )
 }
 
+/// How long a finished handed command stays listed, so its result can be read.
+const HANDED_LINGER_MS: u64 = 10 * 60_000;
+
+fn listed(record: &Record, now: u64) -> bool {
+    let handed = record.why_you.is_some();
+
+    match record.effective_status(now) {
+        Status::Pending | Status::Manual => true,
+        Status::Running => handed,
+        Status::Done | Status::Failed | Status::Denied => {
+            handed
+                && record
+                    .decided_at
+                    .is_some_and(|at| now.saturating_sub(at) < HANDED_LINGER_MS)
+        }
+        Status::Expired | Status::Refused => false,
+    }
+}
+
+fn handed(record: &Record) -> Option<Value> {
+    let why_you = record.why_you.as_deref()?;
+    let output = record.output.as_deref().unwrap_or_default();
+
+    Some(json!({
+        "whyYou": shown::claim(Some(why_you)),
+        "output": shown::output_lines(output),
+        "link": shown::link(output),
+        "stopped": record.stop,
+    }))
+}
+
 fn requests_view(meta: &Path, now: u64) -> Result<Value, ViewError> {
     let mut waiting: Vec<_> = Store::new(meta)
         .list()
         .into_iter()
-        .filter(|record| {
-            matches!(
-                record.effective_status(now),
-                Status::Pending | Status::Manual
-            )
-        })
+        .filter(|record| listed(record, now))
         .collect();
 
     waiting.sort_by_key(|record| record.created_at);
@@ -996,7 +1022,7 @@ fn requests_view(meta: &Path, now: u64) -> Result<Value, ViewError> {
             let mut row = json!({
                 "id": record.id, "ws": record.ws, "argv": record.argv, "cwd": record.cwd, "why": record.why,
                 "tainted": record.tainted, "taint": record.taint, "createdAt": record.created_at,
-                "expiresAt": record.expires_at, "timeoutMs": record.timeout_ms, "status": record.status.word(),
+                "expiresAt": record.expires_at, "timeoutMs": record.timeout_ms, "status": record.effective_status(now).word(),
                 "digest": record.digest,
                 "shown": {
                     "heading": shown::heading(record.kind == Some(Kind::Permission)),
@@ -1010,6 +1036,7 @@ fn requests_view(meta: &Path, now: u64) -> Result<Value, ViewError> {
                     "undo": (record.kind != Some(Kind::Permission)).then(|| shown::claim(record.undo.as_deref())),
                     "waiting": shown::waiting(held(record), open_tasks(&record.ws)),
                     "script": script,
+                    "handed": handed(record),
                 },
             });
 

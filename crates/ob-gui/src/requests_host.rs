@@ -14,7 +14,7 @@ use ob_gui_views::{
     ViewLine,
 };
 
-use crate::actions::Actions;
+use crate::actions::{Actions, run_off_thread};
 use crate::daemon::Daemon;
 use crate::proposals_host::is_text;
 use crate::top_host::Prefetched;
@@ -38,14 +38,13 @@ pub(crate) struct Done {
 
 impl Job {
     pub(crate) fn run(self) -> Done {
-        let note = self.call.and_then(|call| {
-            self.actions.lock().map_or_else(
+        let note = self.call.and_then(|call| match &call {
+            // the lock is not held while obd runs it, so Stop can be sent during a long approval
+            Decision::Action(call) => run_off_thread(&self.actions, call).err(),
+            Decision::Prompt(reply) => self.actions.lock().map_or_else(
                 |_| Some("Actions unavailable: action state lock failed".to_owned()),
-                |mut actions| match &call {
-                    Decision::Action(call) => actions.post(call).err(),
-                    Decision::Prompt(reply) => actions.answer_prompt(reply).err(),
-                },
-            )
+                |actions| actions.answer_prompt(reply).err(),
+            ),
         });
         let body = self.daemon.as_ref().map_or_else(
             || Err(FetchError::Unavailable("no server socket".to_owned())),
@@ -150,6 +149,10 @@ impl RequestsHost {
         });
 
         (outcome, job)
+    }
+
+    pub(crate) const fn take_link(&mut self) -> Option<String> {
+        self.pane.take_link()
     }
 
     pub(crate) const fn writing(&self) -> bool {

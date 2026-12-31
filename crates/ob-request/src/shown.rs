@@ -161,6 +161,60 @@ pub fn script_line(text: &str) -> String {
         .collect()
 }
 
+/// How many of a handed command's last output lines its panel shows.
+const OUTPUT_ROWS: usize = 30;
+
+/// Drops terminal colour and cursor sequences, which would otherwise show as escaped noise.
+fn without_csi(line: &str) -> String {
+    let mut parts = line.split('\x1b');
+    let first = parts.next().unwrap_or_default().to_owned();
+
+    parts.fold(first, |mut out, part| {
+        let rest = part.strip_prefix('[').map_or(part, |sequence| {
+            sequence
+                .split_once(|ch: char| ('@'..='~').contains(&ch))
+                .map_or("", |(_, rest)| rest)
+        });
+        out.push_str(rest);
+        out
+    })
+}
+
+/// The last lines a handed command printed, escaped.
+#[must_use]
+pub fn output_lines(output: &str) -> Vec<String> {
+    let lines: Vec<&str> = output.lines().collect();
+
+    lines
+        .iter()
+        .skip(lines.len().saturating_sub(OUTPUT_ROWS))
+        .map(|line| script_line(without_csi(line).trim_end()))
+        .collect()
+}
+
+/// The first web address in `output`, to open a sign-in page. Only `https`, or `http` on this machine.
+#[must_use]
+pub fn link(output: &str) -> Option<String> {
+    output
+        .lines()
+        .flat_map(|line| {
+            without_csi(line)
+                .split_whitespace()
+                .map(str::to_owned)
+                .collect::<Vec<_>>()
+        })
+        .find_map(|word| {
+            let word = word.trim_matches(['<', '>', '"', '\'', '(', ')', '.', ',']);
+            let web = word.starts_with("https://")
+                || ["http://localhost", "http://127.0.0.1"].iter().any(|local| {
+                    word.strip_prefix(local)
+                        .is_some_and(|rest| rest.is_empty() || rest.starts_with([':', '/']))
+                });
+
+            (web && word.bytes().all(|byte| byte.is_ascii_graphic())).then(|| word.to_owned())
+        })
+}
+
 #[must_use]
 pub fn script_warning(outside: usize, cut: bool, more: usize) -> String {
     let cut = if cut { " Only its start is shown." } else { "" };
@@ -247,6 +301,26 @@ mod tests {
         assert_eq!(text.lines, lines);
         assert_eq!(text.command.as_deref(), command);
         assert_eq!(text.more, more);
+    }
+
+    #[rstest]
+    #[case::sign_in("Open (https://id.example/device?c=AB).\n", Some("https://id.example/device?c=AB"))]
+    #[case::coloured("\x1b[34mhttp://127.0.0.1:8250/cb\x1b[0m\n", Some("http://127.0.0.1:8250/cb"))]
+    #[case::plain_http_elsewhere("http://id.example http://localhost.evil\n", None)]
+    #[case::lookalike("https://\u{435}x.com\n", None)]
+    fn only_a_safe_web_address_is_offered(#[case] output: &str, #[case] want: Option<&str>) {
+        assert_eq!(link(output).as_deref(), want);
+    }
+
+    #[test]
+    fn output_keeps_its_last_lines_without_colour_codes() {
+        let output = (0..31).fold(String::new(), |all, n| format!("{all}\x1b[1m{n}\x1b[0m\n"));
+
+        assert_eq!(
+            output_lines(&output).first().map(String::as_str),
+            Some("1")
+        );
+        assert_eq!(output_lines(&output).len(), 30);
     }
 
     #[test]

@@ -32,6 +32,8 @@ pub enum Action {
     RequestApprove,
     /// A human decision, on a pending request the user was shown.
     RequestDeny,
+    /// A human decision: stops a running command handed to the user.
+    RequestStop,
     /// A human decision: writes the root config change a person was shown.
     ProposalApply,
     /// A human decision: rejects the root config change a person was shown.
@@ -142,6 +144,7 @@ const ALL: [Action; 74] = [
     Action::InboxRetry,
     Action::RequestApprove,
     Action::RequestDeny,
+    Action::RequestStop,
     Action::ProposalApply,
     Action::ProposalReject,
     Action::AppStart,
@@ -228,6 +231,7 @@ impl Action {
             Self::InboxRetry => "inbox-retry",
             Self::RequestApprove => "request-approve",
             Self::RequestDeny => "request-deny",
+            Self::RequestStop => "request-stop",
             Self::ProposalApply => "proposal-apply",
             Self::ProposalReject => "proposal-reject",
             Self::AppStart => "app-start",
@@ -301,6 +305,7 @@ impl Action {
                 | Self::InboxRetry
                 | Self::RequestApprove
                 | Self::RequestDeny
+                | Self::RequestStop
                 | Self::ProposalApply
                 | Self::ProposalReject
                 | Self::PrMerge
@@ -645,6 +650,7 @@ fn top_args(
         | Action::RepoAdd
         | Action::RequestApprove
         | Action::RequestDeny
+        | Action::RequestStop
         | Action::ProposalApply
         | Action::ProposalReject
         | Action::CiRerun
@@ -1219,6 +1225,7 @@ fn command_words(action: Action) -> Vec<String> {
     match action {
         Action::RequestApprove => vec!["request".to_owned(), "approve-shown".to_owned()],
         Action::RequestDeny => vec!["request".to_owned(), "deny-shown".to_owned()],
+        Action::RequestStop => vec!["request".to_owned(), "stop-shown".to_owned()],
         Action::ProposalApply => vec!["guard".to_owned(), "apply-shown".to_owned()],
         Action::ProposalReject => vec!["guard".to_owned(), "reject-shown".to_owned()],
         Action::CiRerun => vec!["ci".to_owned(), "rerun".to_owned()],
@@ -1326,6 +1333,11 @@ pub fn argv(action: Action, args: &Map<String, Value>) -> Result<Vec<String>, Re
             if flag(args, "workspace")? {
                 line.push("--workspace".to_owned());
             }
+        }
+        Action::RequestStop => {
+            only(args, &["id", "digest"])?;
+            line.push(word(args, "id")?.to_owned());
+            line.push(word(args, "digest")?.to_owned());
         }
         Action::RequestDeny => {
             only(args, &["id", "digest", "note"])?;
