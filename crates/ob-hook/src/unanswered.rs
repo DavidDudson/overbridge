@@ -5,6 +5,7 @@ use std::path::Path;
 use ob_guard::unanswered::{clear, set};
 use serde_json::Value;
 
+use crate::origin::MESSAGE_MARKERS;
 use crate::prompt::is_watch_prompt;
 use crate::util::str_field;
 
@@ -35,10 +36,17 @@ pub(crate) fn record(meta: &Path, ws: &str, event: &str, input: &Value) -> std::
     Ok(())
 }
 
-/// A watch task and a background task's notice arrive as prompts too.
+/// A watch task, another session's message and a background task's notice arrive as prompts too.
 fn is_typed(prompt: Option<&str>) -> bool {
     !is_watch_prompt(prompt)
-        && prompt.is_some_and(|text| !text.trim_start().starts_with("<task-notification>"))
+        && prompt.is_some_and(|text| !MESSAGE_MARKERS.iter().any(|marker| text.contains(marker)))
+}
+
+/// A ship request the user sent from overbridge is their word too.
+pub(crate) fn clear_on_ship(meta: &Path, ws: &str, delivered: &str) {
+    if delivered.starts_with(ob_inbox::VERIFIED_SHIP) {
+        clear(meta, ws);
+    }
 }
 
 #[cfg(test)]

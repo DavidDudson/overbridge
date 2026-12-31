@@ -278,8 +278,8 @@ pub fn scaffold_plugins(
     if let Some(parent) = file.parent() {
         fs::create_dir_all(parent).map_err(ScaffoldError::of)?;
     }
-    ob_fs::write_atomic(&file, plugins_settings_file(&plugins).as_bytes())
-        .map_err(ScaffoldError::of)?;
+    let settings = plugins_settings_file(&plugins, &question_timeout(&layers));
+    ob_fs::write_atomic(&file, settings.as_bytes()).map_err(ScaffoldError::of)?;
 
     Ok(file)
 }

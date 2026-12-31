@@ -38,7 +38,7 @@ use crate::state::{
     set_action, subagent_ids, waiting_tool,
 };
 use crate::stop::{
-    ASK_TOOL_REASON, ASK_TOOL_SHIP_REASON, COMPACT_RESTART_REASON, asked_in_text,
+    ASK_HELD_NOTE, ASK_TOOL_REASON, ASK_TOOL_SHIP_REASON, COMPACT_RESTART_REASON, asked_in_text,
     take_compact_restart, transcript_records,
 };
 use crate::timing::{self, Timer};
@@ -770,29 +770,37 @@ fn stop_block(call: &Hook<'_>, ports: &Ports<'_>) -> Option<Reply> {
         hold::reset(meta, ws);
     }
 
-    let reason = if first && take_compact_restart(meta, ws, now) {
-        COMPACT_RESTART_REASON.to_owned()
-    } else if first
-        && env.name.is_some()
-        && let Some(asked) = str_field(input, "transcript_path")
+    let asked = env.name.as_ref().and_then(|_| {
+        str_field(input, "transcript_path")
             .filter(|path| !path.is_empty())
             .and_then(asked_in_text)
-    {
-        // an offer to ship assumes nothing: the agent is told to ship or mark it
-        if !ob_guard::ship_ask::mentions_ship(&asked) {
-            drop(ob_guard::unanswered::set(meta, ws));
-        }
+    });
 
+    // an offer to ship assumes nothing: the agent is told to ship or mark it
+    let marked = asked
+        .as_deref()
+        .is_some_and(|text| !ob_guard::ship_ask::offers_ship(text));
+
+    if marked {
+        drop(ob_guard::unanswered::set(meta, ws));
+    }
+
+    let reason = if first && take_compact_restart(meta, ws, now) {
+        COMPACT_RESTART_REASON.to_owned()
+    } else if first && asked.is_some() {
         let review = env
             .name
             .as_deref()
             .is_none_or(|name| ob_guard::ship_ask::needs_review(&env.root, meta, name));
 
-        if review {
-            ASK_TOOL_REASON.to_owned()
+        let reason = if review {
+            ASK_TOOL_REASON
         } else {
-            ASK_TOOL_SHIP_REASON.to_owned()
-        }
+            ASK_TOOL_SHIP_REASON
+        };
+        let held = if marked { ASK_HELD_NOTE } else { "" };
+
+        format!("{reason}{held}")
     } else {
         env.name.as_ref()?;
         hold::take(&hold::Stop {

@@ -292,8 +292,14 @@ pub fn orchestration_settings(settings: &OrchestrationSettings<'_>) -> String {
 }
 
 #[must_use]
-pub fn plugins_settings_file(plugins: &PluginSettings) -> String {
-    pretty(&plugins.to_json())
+pub fn plugins_settings_file(plugins: &PluginSettings, question_timeout: &str) -> String {
+    let mut settings = plugins.to_json();
+
+    if let Some(map) = settings.as_object_mut() {
+        map.insert(QUESTION_TIMEOUT_KEY.to_owned(), question_timeout.into());
+    }
+
+    pretty(&settings)
 }
 
 /// The `--mcp-config` JSON for `ob mcp`; `browser` adds `ob browser mcp` for the workspace's browser panel.

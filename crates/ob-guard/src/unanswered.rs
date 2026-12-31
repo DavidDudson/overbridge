@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use ob_shellview::{Invocation, command_invocations};
 use serde_json::{Map, Value};
 
-use crate::gh_write::{own_gh, without_repo};
+use crate::gh_write::{gh_call, without_repo};
 
 pub const UNANSWERED_REASON: &str = "The user has not answered your question, so nothing ships: no commit, push, PR or local-review mark. Do not assume an answer. Ask again with the AskUserQuestion tool and wait. Work that does not depend on the answer may go on.";
 
@@ -14,6 +14,16 @@ const SHIP_TOOLS: [&str; 4] = [
     "mcp__overbridge__gh_pr_merge",
     "mcp__overbridge__gh_pr_ready",
     "mcp__overbridge__local_review_ready",
+];
+
+/// Git's own options whose next word is their value.
+const GIT_VALUE_OPTIONS: [&str; 6] = [
+    "-C",
+    "-c",
+    "--git-dir",
+    "--work-tree",
+    "--namespace",
+    "--config-env",
 ];
 
 /// Written by the hook, read by the guard.
@@ -48,14 +58,18 @@ pub fn refusal(
 }
 
 fn ships(tool: &str, input: Option<&Map<String, Value>>) -> bool {
-    if tool != "Bash" {
+    if !matches!(tool, "Bash" | "Monitor") {
         return SHIP_TOOLS.contains(&tool);
     }
 
     input
         .and_then(|input| input.get("command"))
         .and_then(Value::as_str)
-        .is_some_and(|command| command_invocations(command).iter().any(invocation_ships))
+        .is_some_and(command_ships)
+}
+
+fn command_ships(command: &str) -> bool {
+    command_invocations(command).iter().any(invocation_ships)
 }
 
 fn invocation_ships(call: &Invocation) -> bool {
@@ -64,7 +78,22 @@ fn invocation_ships(call: &Invocation) -> bool {
         "gh" => gh_ships(&call.args),
         "overbridge" | "ws" | "ob" => match call.args.as_slice() {
             [review, ready, ..] if review == "local-review" => ready == "ready",
-            args => own_gh(args).is_some_and(gh_ships),
+            [check, rest @ ..] if matches!(check.as_str(), "check" | "shell") => rest
+                .iter()
+                .skip_while(|word| *word != "--")
+                .skip(1)
+                .map(String::as_str)
+                .collect::<Vec<_>>()
+                .split_first()
+                .is_some_and(|(program, args)| {
+                    command_ships(&format!("{program} {}", args.join(" ")))
+                }),
+            [gh, rest @ ..] if gh == "gh" => {
+                let words: Vec<String> = without_repo(rest).map(str::to_owned).collect();
+
+                gh_ships(&words)
+            }
+            _ => false,
         },
         _ => false,
     }
@@ -73,17 +102,25 @@ fn invocation_ships(call: &Invocation) -> bool {
 fn gh_ships(args: &[String]) -> bool {
     let words: Vec<&str> = without_repo(args).collect();
 
-    matches!(
-        words.as_slice(),
-        ["pr", "create" | "ready" | "merge", ..] | ["stack", "push" | "submit", ..]
-    )
+    match words.as_slice() {
+        ["pr", "create" | "ready" | "merge", ..]
+        | ["stack", "push" | "submit" | "sync" | "link", ..] => true,
+        ["api", rest @ ..] => {
+            rest.iter().any(|word| {
+                ["pulls", "graphql", "merges"]
+                    .iter()
+                    .any(|part| word.contains(part))
+            }) && gh_call(args).is_some()
+        }
+        _ => false,
+    }
 }
 
 /// The first word past git's own options.
 fn git_subcommand(args: &[String]) -> Option<&str> {
     args.iter()
         .scan(false, |value, word| {
-            let skip = std::mem::replace(value, word == "-C" || word == "-c");
+            let skip = std::mem::replace(value, GIT_VALUE_OPTIONS.contains(&word.as_str()));
 
             Some((!skip && !word.starts_with('-')).then_some(word.as_str()))
         })
@@ -106,6 +143,13 @@ mod tests {
     #[case::own_merge("overbridge gh pr merge --squash", true)]
     #[case::stack("gh stack push", true)]
     #[case::review_mark("overbridge local-review ready --summary x", true)]
+    #[case::git_dir("git --git-dir .git push", true)]
+    #[case::stack_sync("gh stack sync", true)]
+    #[case::queued("overbridge check app -- git push", true)]
+    #[case::repo_first("overbridge gh -R o/r pr create --fill", true)]
+    #[case::api_merge("overbridge gh api -X PUT repos/o/r/pulls/1/merge", true)]
+    #[case::api_read("overbridge gh api repos/o/r/pulls/1", false)]
+    #[case::queued_test("overbridge check app -- cargo test", false)]
     #[case::status("git status", false)]
     #[case::named_like_it("git log --grep push", false)]
     #[case::pr_read("gh pr view 1", false)]
