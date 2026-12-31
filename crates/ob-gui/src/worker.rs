@@ -314,6 +314,13 @@ impl Worker {
             {
                 ViewKey::from_changed(&name).is_none_or(|key| self.stale(key))
             }
+            // a workspace's thread reads it; the list's thread watches no workspace, so it tells the shell
+            Update::Changed(name)
+                if self.ws.is_none()
+                    && matches!(ViewKey::from_changed(&name), Some(ViewKey::Feedback(_))) =>
+            {
+                ViewKey::from_changed(&name).is_none_or(|key| self.stale(key))
+            }
             Update::Changed(name) if name == "applogs" => {
                 self.ws.is_some() || self.tell(Event::AppLogs)
             }
@@ -578,7 +585,7 @@ mod tests {
         };
 
         assert!(
-            ["perf", "stats"]
+            ["perf", "stats", "feedback:ws1"]
                 .into_iter()
                 .all(|name| worker.reread(Update::Changed(name.to_owned())))
         );
@@ -586,7 +593,10 @@ mod tests {
         assert_eq!(queued.try_iter().collect::<Vec<_>>(), []);
         let told: Vec<_> = std::iter::from_fn(|| arrived.try_recv().ok()).collect();
         assert!(
-            matches!(told.as_slice(), [Event::Stale(ViewKey::Stats)]),
+            matches!(
+                told.as_slice(),
+                [Event::Stale(ViewKey::Stats), Event::Stale(ViewKey::Feedback(ws))] if ws == "ws1"
+            ),
             "{told:?}"
         );
     }

@@ -46,6 +46,13 @@ pub(super) fn sync(shell: &mut Shell, cx: &Context<'_, Shell>) {
     shell.read_view(ViewKey::Feedback(ws), cx);
 }
 
+/// Reads again when the workspace the panel is up for changed. A closed panel reads when it next comes up.
+pub(super) fn stale(shell: &Shell, ws: String, cx: &Context<'_, Shell>) {
+    if shell.feedback.asked.as_deref() == Some(&ws) {
+        shell.read_view(ViewKey::Feedback(ws), cx);
+    }
+}
+
 /// Keeps a reply for the focused workspace; true when it changed what is drawn.
 pub(super) fn apply(shell: &mut Shell, ws: &str, body: &Result<String, FetchError>) -> bool {
     if shell.controller.workspaces().focused() != Some(ws) {
@@ -123,10 +130,13 @@ fn press(shell: &mut Shell, ws: &str, id: &str, cx: &mut Context<'_, Shell>) {
 
 /// Posts the person's decision; the panel reads again when the findings change.
 fn decide(shell: &mut Shell, ws: &str, id: &str, offer: Decide, cx: &mut Context<'_, Shell>) {
-    let pending = match shell
-        .actions
-        .prepare(&finding_decide_call(ws, id, offer.outcome()))
-    {
+    let call = finding_decide_call(ws, id, offer.outcome());
+    let prepared = shell
+        .tab_actions
+        .lock()
+        .map_err(|_poisoned| "another action is stuck".to_owned())
+        .and_then(|mut actions| actions.prepare(&call));
+    let pending = match prepared {
         Ok(pending) => pending,
         Err(why) => {
             shell.report(why);

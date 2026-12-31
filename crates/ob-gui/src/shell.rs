@@ -3556,6 +3556,10 @@ impl Shell {
                 self.tab_read(&ViewKey::Worklist, body.clone(), cx);
                 return Some(Event::Read(ViewKey::Worklist, body));
             }
+            Event::Stale(ViewKey::Feedback(ws)) => {
+                feedback_host::stale(self, ws, cx);
+                false
+            }
             Event::Stale(ViewKey::Held(ws)) => findings_glue::changed(self, &ws),
             Event::Stale(ViewKey::Stats) => {
                 if self.open_tab() == Some(Tab::Perf) {

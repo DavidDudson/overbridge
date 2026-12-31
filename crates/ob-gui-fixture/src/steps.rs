@@ -30,7 +30,11 @@ struct Step {
 }
 
 /// Every scenario's.
-const COMMON: [Step; 3] = [
+const COMMON: [Step; 4] = [
+    Step {
+        on: On::Action("finding-decide"),
+        run: disposed,
+    },
     Step {
         on: On::Action("settings-save"),
         run: saved,
@@ -121,6 +125,47 @@ fn toggled(table: &Table, args: &Value) -> Changes {
     set(finding, "send", keep);
 
     vec![(path, review)]
+}
+
+/// The finding takes the user's decision.
+fn disposed(table: &Table, args: &Value) -> Changes {
+    let Some(ws) = args.get("workspace").and_then(Value::as_str) else {
+        return Vec::new();
+    };
+    let path = format!("/view/feedback/{ws}");
+    let (state, reason) = match args.get("outcome").and_then(Value::as_str) {
+        Some("actioned") => ("fixed", None),
+        Some("dismissed") => ("skipped", Some("user-dropped")),
+        _ => return Vec::new(),
+    };
+    let id = field(args, "id");
+    let Some(mut feedback) = view(table, &path) else {
+        return Vec::new();
+    };
+    let undecided = feedback
+        .get_mut("items")
+        .and_then(Value::as_array_mut)
+        .into_iter()
+        .flatten()
+        .find(|item| item.get("id") == Some(&id) && !is(item, "state", state))
+        .and_then(Value::as_object_mut);
+    let Some(item) = undecided else {
+        return Vec::new();
+    };
+    item.insert("state".to_owned(), json!(state));
+    item.insert("by".to_owned(), json!("user"));
+    let note = match reason {
+        Some(_) => "dismissed by the user",
+        None => "marked actioned by the user",
+    };
+    item.insert("note".to_owned(), json!(note));
+    item.remove("how");
+    match reason {
+        Some(reason) => item.insert("reason".to_owned(), json!(reason)),
+        None => item.remove("reason"),
+    };
+
+    vec![(path, feedback)]
 }
 
 /// The message is back in line, so it no longer reads as given up.
@@ -506,6 +551,7 @@ mod tests {
             Some("diff") => parse::<DiffView>(body),
             Some("held") => parse::<ob_proto::gui::HeldReview>(body),
             Some("pr-threads") => parse::<PrThreads>(body),
+            Some("feedback") => parse::<ob_proto::gui::Feedback>(body),
             Some("settings") => parse::<ob_proto::gui::ConfigSettings>(body),
             _ => Err(serde::de::Error::custom("no model for this path")),
         }
@@ -596,6 +642,23 @@ mod tests {
             [vec!["/view/held/app-review-7".to_owned()], Vec::new()]
         );
         assert_eq!(sent, [false, false]);
+    }
+
+    #[test]
+    fn a_dismissal_replaces_the_feedback_with_a_valid_view_once() {
+        let mut table = data::table(Scenario::Full);
+        let args = json!({"workspace": "ws1", "id": "e5f6", "outcome": "dismissed"});
+
+        let pressed = [(), ()].map(|()| {
+            apply_as(
+                Scenario::Full,
+                &mut table,
+                On::Action("finding-decide"),
+                &args,
+            )
+        });
+
+        assert_eq!(pressed, [vec!["/view/feedback/ws1".to_owned()], Vec::new()]);
     }
 
     #[test]
