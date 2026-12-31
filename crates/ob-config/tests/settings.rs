@@ -126,9 +126,13 @@ fn the_report_names_each_value_and_where_it_comes_from() -> Fallible {
         .settings
         .iter()
         .filter(|entry| {
-            !["defaults.check-queue.", "defaults.hooks.enabled."]
-                .iter()
-                .any(|listed| entry.key.starts_with(listed))
+            ![
+                "defaults.check-queue.",
+                "defaults.hooks.enabled.",
+                "defaults.comments.",
+            ]
+            .iter()
+            .any(|listed| entry.key.starts_with(listed))
         })
         .filter(|entry| entry.source != SettingSource::Default || entry.key.starts_with("stack."))
         .collect();

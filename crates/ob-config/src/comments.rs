@@ -28,6 +28,11 @@ impl CommentMode {
     }
 }
 
+/// What an unset `comments.mode` means.
+pub(crate) const fn default_mode(next_major: bool) -> &'static str {
+    if next_major { "proposal" } else { "all" }
+}
+
 /// The strictest mode of the repos; `None` when the root config cannot be read.
 #[must_use]
 pub fn comment_mode<Name: AsRef<str>>(
@@ -45,10 +50,9 @@ fn mode_on<Name: AsRef<str>>(
     let Ok(layers) = load_root_layers(&root.join("config.yml")) else {
         return CommentMode::None;
     };
-    let unset = if next_major {
-        CommentMode::Proposal
-    } else {
-        CommentMode::All
+    let unset = match default_mode(next_major) {
+        "proposal" => CommentMode::Proposal,
+        _ => CommentMode::All,
     };
     let owners = registry(root);
     let of = |repo: Option<&str>| {
@@ -90,6 +94,14 @@ fn mode_on<Name: AsRef<str>>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_next_major_drafts_comments_by_default() {
+        assert_eq!(
+            (default_mode(false), default_mode(true)),
+            ("all", "proposal")
+        );
+    }
 
     #[rstest::rstest]
     #[case::unset("", &["app"], true)]

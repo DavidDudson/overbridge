@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use crate::app_settings::{Change, locked_line, read_app_settings, read_optional};
+use crate::comments::default_mode;
 use crate::error::ConfigError;
 use crate::layering::overlay;
 use crate::repo::{CHECK_QUEUE_KEYS, HOOK_NAMES, default_config};
@@ -399,6 +400,17 @@ impl Files<'_> {
             .collect()
     }
 
+    /// The comment mode, when no file sets it.
+    fn comment_default(&self, set: &[SettingEntry]) -> Option<SettingEntry> {
+        const KEY: &str = "defaults.comments.mode";
+        let listed = set
+            .iter()
+            .any(|entry| entry.key == KEY || entry.key == "comments.mode");
+        let value = default_mode(ob_channel::next_major());
+
+        (!listed).then(|| self.entry(KEY.to_owned(), value.into(), SettingSource::Default, None))
+    }
+
     /// Each `owners.<name>.hooks` key, so a hook's row can name the owners that differ.
     fn owner_hooks(&self) -> Vec<SettingEntry> {
         let hooks: Map<String, Value> = self
@@ -500,6 +512,7 @@ pub fn read_settings(
     settings.extend(files.other_settings());
     settings.extend(files.queue_defaults(&settings));
     settings.extend(files.hook_defaults(&settings));
+    settings.extend(files.comment_default(&settings));
     settings.extend(files.owner_hooks());
     let unset: Vec<_> = files.unset_settings(&settings).collect();
     settings.extend(unset);
