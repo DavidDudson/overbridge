@@ -548,7 +548,7 @@ mod tests {
     #[test]
     fn a_call_row_leads_with_its_reason_and_keeps_the_files_name() {
         let events = r#"{"events":[
-            {"type":"tool-start","id":"b","name":"Bash","input":"cargo test","reason":"Run the tests"},
+            {"type":"tool-start","id":"b","name":"Bash","input":"make test","reason":"Run the tests"},
             {"type":"tool-end","id":"b","output":"a\nb"},
             {"type":"tool-start","id":"e","name":"Edit","input":"/srv/ws/app/src/lib.rs"},
             {"type":"tool-end","id":"e","output":"Exit code 1\nnot found","failed":true}
@@ -585,7 +585,7 @@ mod tests {
         assert_eq!(
             got,
             [
-                row("Run the tests", "cargo test", "2 lines", ""),
+                row("Run the tests", "make test", "2 lines", ""),
                 row("", "\u{2026}/src/lib.rs", "failed", "not found"),
             ]
         );

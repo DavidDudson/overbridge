@@ -145,14 +145,14 @@ mod tests {
     fn a_blob_address_comes_from_the_pull_requests() {
         let cases = [
             (
-                ("https://github.com/o/r/pull/7", "src/a b.rs", Some(3)),
-                Some("https://github.com/o/r/blob/feat/x/src/a%20b.rs#L3"),
+                ("https://forge.test/o/r/pull/7", "src/a b.rs", Some(3)),
+                Some("https://forge.test/o/r/blob/feat/x/src/a%20b.rs#L3"),
             ),
             (
-                ("https://github.com/o/r/pull/7", "a.rs", None),
-                Some("https://github.com/o/r/blob/feat/x/a.rs"),
+                ("https://forge.test/o/r/pull/7", "a.rs", None),
+                Some("https://forge.test/o/r/blob/feat/x/a.rs"),
             ),
-            (("https://github.com/o/r", "a.rs", None), None),
+            (("https://forge.test/o/r", "a.rs", None), None),
         ];
         for ((pr, path, line), want) in cases {
             assert_eq!(blob_url(pr, "feat/x", path, line).as_deref(), want);

@@ -345,7 +345,7 @@ impl ToolCall {
             self.jump(button, TOOL_CALL_EDIT, handler)
         });
         let web = self.on_web.take().map(|handler| {
-            let button = ("web", "Open on GitHub", Lucide::ExternalLink);
+            let button = ("web", "Open the file on the web", Lucide::ExternalLink);
             self.jump(button, TOOL_CALL_WEB, handler)
         });
         let what = div()
