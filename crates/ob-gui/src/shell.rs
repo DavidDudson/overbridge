@@ -2519,6 +2519,15 @@ impl Shell {
         });
 
         let shell = cx.entity().downgrade();
+        let on_restart: finished_view::OnRestart = Rc::new(move |ws, at, window, cx| {
+            shell
+                .update(cx, |shell, cx| {
+                    finished_glue::restart(shell, ws, at, window, cx);
+                })
+                .unwrap_or_default();
+        });
+
+        let shell = cx.entity().downgrade();
         let back = IconButton::new(
             "finished-back",
             Lucide::ArrowLeft,
@@ -2540,6 +2549,7 @@ impl Shell {
             &finished_view::Handlers {
                 select: on_select,
                 fold: on_fold,
+                restart: on_restart,
             },
         )
         .into_any_element()
@@ -3015,6 +3025,12 @@ impl Shell {
                 self.tabs.posted(Tab::Armada, result);
             }
             Reply::Looped => self.tabs.work().looped(result),
+            // a refusal, a claim's included, is shown as the command said it
+            Reply::Restarted => {
+                if let Err(why) = &result {
+                    self.report(why);
+                }
+            }
             // the Repos screen draws what worked from its own read
             Reply::FixPressed(started) => {
                 if let Some(repo) = started {
@@ -6902,6 +6918,8 @@ struct PaneScrolls {
 enum Reply {
     Posted(Tab),
     Armada,
+    /// A finished workspace started again.
+    Restarted,
     Review(String),
     Bound(Tab),
     Looped,

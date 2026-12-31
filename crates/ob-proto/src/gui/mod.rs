@@ -744,6 +744,16 @@ pub struct FinishedSummary {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cost: Option<CostTotals>,
     pub steps: Vec<FinishedStep>,
+    /// Whether it can be started again; absent from a server that cannot say.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub restart: Option<FinishedRestart>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct FinishedRestart {
+    /// Why it cannot be; absent when it can.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub refused: Option<String>,
 }
 
 /// A local check of a finished workspace and how it last ended.

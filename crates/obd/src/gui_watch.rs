@@ -66,6 +66,7 @@ fn root_keys(name: &str) -> Vec<String> {
     match name {
         "state.json" => vec![
             "apps".to_owned(),
+            "finished".to_owned(),
             "sidebar".to_owned(),
             "review".to_owned(),
             "prs:prs".to_owned(),
@@ -769,7 +770,7 @@ mod tests {
     #[case(
         "",
         "state.json",
-        &["apps", "sidebar", "review", "prs:prs", "prs:reviews", "requests", "agent:@root", "departures", "repos", "settings"]
+        &["apps", "finished", "sidebar", "review", "prs:prs", "prs:reviews", "requests", "agent:@root", "departures", "repos", "settings"]
     )]
     #[case("", "silenced.json", &["worklist", "prs:prs", "prs:reviews"])]
     #[case("", "mentions.json", &["worklist", "prs:prs", "prs:reviews"])]

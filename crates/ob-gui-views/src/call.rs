@@ -642,6 +642,17 @@ pub fn fix_main_call(repo: &str) -> ActionCall {
 }
 
 #[must_use]
+pub fn finished_restart_call(workspace: &str, at: u64) -> ActionCall {
+    ActionCall::new(
+        Action::FinishedRestart,
+        [
+            ("workspace", workspace.into()),
+            ("at", at.to_string().into()),
+        ],
+    )
+}
+
+#[must_use]
 pub fn agent_stop_call(workspace: &str) -> ActionCall {
     ActionCall::new(Action::AgentStop, [("workspace", workspace.into())])
 }

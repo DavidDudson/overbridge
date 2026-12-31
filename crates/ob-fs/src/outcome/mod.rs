@@ -24,7 +24,7 @@ use crate::lock::{LockPolicy, StateLock, SystemPace};
 mod end;
 mod sections;
 
-pub use end::{Cost, End, EndStep, finish};
+pub use end::{Cost, End, EndClaim, EndStep, Restart, finish};
 pub use sections::{Checks, Disposition, Finding, Proposal, PullRequest, Review};
 
 pub const MAX_ITEMS: usize = 100;

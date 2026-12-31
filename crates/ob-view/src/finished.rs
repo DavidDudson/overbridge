@@ -8,8 +8,8 @@ use ob_fs::outcome::{
     Receipt,
 };
 use ob_proto::gui::{
-    CostTotals, Finished, FinishedCheck, FinishedFacts, FinishedLink, FinishedRow, FinishedStep,
-    FinishedSummary, StepStatus,
+    CostTotals, Finished, FinishedCheck, FinishedFacts, FinishedLink, FinishedRestart, FinishedRow,
+    FinishedStep, FinishedSummary, StepStatus,
 };
 use ob_state::StepKey;
 use serde::Deserialize;
@@ -36,6 +36,8 @@ pub struct Input {
     /// Its totals, when anything of them is recorded.
     #[serde(default)]
     pub cost: Option<CostTotals>,
+    #[serde(default)]
+    pub restart: Option<FinishedRestart>,
 }
 
 /// Which of a record's files are shown as text in place.
@@ -568,6 +570,7 @@ pub fn summary(input: &Input) -> FinishedSummary {
         facts: facts(&input.record),
         cost: input.cost,
         steps,
+        restart: input.restart.clone(),
     }
 }
 

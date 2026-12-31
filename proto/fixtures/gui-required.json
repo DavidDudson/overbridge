@@ -105,6 +105,7 @@
   "FinishedCheck": ["command", "detail", "passed"],
   "FinishedFacts": [],
   "FinishedLink": ["label", "target"],
+  "FinishedRestart": [],
   "FinishedRow": ["at", "ended", "ws"],
   "FinishedStep": ["body", "images", "key", "label", "links"],
   "FinishedSummary": ["at", "ended", "steps", "ws"],

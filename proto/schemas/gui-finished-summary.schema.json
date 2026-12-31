@@ -238,6 +238,18 @@
       ],
       "type": "object"
     },
+    "FinishedRestart": {
+      "properties": {
+        "refused": {
+          "description": "Why it cannot be; absent when it can.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
     "FinishedStep": {
       "properties": {
         "body": {
@@ -335,6 +347,17 @@
     "facts": {
       "$ref": "#/$defs/FinishedFacts",
       "default": {}
+    },
+    "restart": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/FinishedRestart"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Whether it can be started again; absent from a server that cannot say."
     },
     "steps": {
       "items": {
