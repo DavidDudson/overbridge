@@ -392,6 +392,7 @@ fn changed(env: &Env, args: &ModeRun, sources: Sources<'_>, log: &mut dyn FnMut(
             || lint::replaces_lint(
                 commands.get("lint"),
                 lint::root_config(&|path| target.dir.join(path).is_file()),
+                sources.providers.vocabulary(),
             ));
     let changed = (!cargo.is_empty() || lints_changed)
         .then(|| changed_since(&target.dir, &base))
@@ -407,6 +408,7 @@ fn changed(env: &Env, args: &ModeRun, sources: Sources<'_>, log: &mut dyn FnMut(
         Err(fault) => return refused(log, &fault),
     };
     let plan = ChangedPlan {
+        vocabulary: sources.providers.vocabulary(),
         repo: target.repo.clone(),
         base,
         targets: args.targets.clone().unwrap_or_else(|| {

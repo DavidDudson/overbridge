@@ -152,7 +152,13 @@ pub(super) fn run(
             "overbridge check --pre-commit: already passed on this tree and base, not running it again (--force runs it anyway): {command}"
         ));
 
-        record_reuse(&env.meta(), &target, &command, ReuseOutcome::Reused);
+        record_reuse(
+            &env.meta(),
+            &target,
+            &command,
+            ReuseOutcome::Reused,
+            sources.providers.vocabulary(),
+        );
 
         return Exit::Code(0);
     }

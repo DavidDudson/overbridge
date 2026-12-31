@@ -80,7 +80,7 @@ fn printed(env: &Env, server: &Canned, args: &[&str]) -> Res<(Exit, String, Stri
         env,
         &words,
         server,
-        ob_provider::Registry::new(&[]),
+        ob_provider::registry![],
         &mut Io {
             now_ms: 0,
             out: &mut out,

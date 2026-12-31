@@ -1,6 +1,7 @@
 //! The path and tool rules: what a `Read`, `Glob`, `Grep`, `LS`, `Write`, `Edit`, `MultiEdit` or `NotebookEdit`
 //! call may touch; a Bash call goes to `bash.rs`.
 
+use ob_shellview::Vocabulary;
 use std::path::{Path, PathBuf};
 
 use crate::gh_direct::GhDirect;
@@ -137,6 +138,7 @@ pub(crate) fn root_config(root: &Path) -> PathBuf {
 /// Every path is resolved: symlinks followed, `~` from home, relative paths from the call's folder.
 pub(crate) struct Scope<'a> {
     pub(crate) ctx: &'a Ctx,
+    pub(crate) vocabulary: Vocabulary,
     pub(crate) ws_path: PathBuf,
     /// Only when not reached through a symlink: `tmp/ws1 -> ws2` would hand ws1 the other workspace's scratch.
     tmp_path: Option<PathBuf>,
@@ -147,7 +149,7 @@ pub(crate) struct Scope<'a> {
 }
 
 impl<'a> Scope<'a> {
-    pub(crate) fn new(input: &hook::Input, ctx: &'a Ctx) -> Self {
+    pub(crate) fn new(input: &hook::Input, ctx: &'a Ctx, vocabulary: Vocabulary) -> Self {
         let root_path = real_path(&ctx.root);
         let ws_path = real_path(&join(&ctx.root, &[&ctx.ws]));
         let tmp_expected = join(&root_path, &[".overbridge", "tmp", &ctx.ws]);
@@ -166,6 +168,7 @@ impl<'a> Scope<'a> {
 
         Self {
             ctx,
+            vocabulary,
             ws_path,
             tmp_path,
             root_path,
@@ -258,18 +261,18 @@ pub(crate) fn pr_tool_command(tool: &str, input: &Map<String, Value>) -> Option<
 
 /// A payload with no `cwd` runs in the workspace folder.
 #[must_use]
-pub fn check(input: &hook::Input, ctx: &Ctx) -> Verdict {
-    let verdict = rules(input, ctx);
+pub fn check(input: &hook::Input, ctx: &Ctx, vocabulary: Vocabulary) -> Verdict {
+    let verdict = rules(input, ctx, vocabulary);
 
     if !ctx.next_major || matches!(verdict, Verdict::Block(_)) {
         return verdict;
     }
 
-    crate::private::refusal(input, ctx).map_or(verdict, Verdict::Block)
+    crate::private::refusal(input, ctx, vocabulary).map_or(verdict, Verdict::Block)
 }
 
-fn rules(input: &hook::Input, ctx: &Ctx) -> Verdict {
-    let scope = Scope::new(input, ctx);
+fn rules(input: &hook::Input, ctx: &Ctx, vocabulary: Vocabulary) -> Verdict {
+    let scope = Scope::new(input, ctx, vocabulary);
     let tool = input.tool_name.as_deref().unwrap_or("");
     let empty = Map::new();
     let ti = input.tool_input.as_ref().unwrap_or(&empty);
@@ -316,7 +319,8 @@ fn rules(input: &hook::Input, ctx: &Ctx) -> Verdict {
     }
 
     if let Some(command) = pr_tool_command(tool, ti) {
-        return crate::bash::pr_write_refusal(&command, ctx).map_or(Verdict::Allow, Verdict::Block);
+        return crate::bash::pr_write_refusal(&command, ctx, vocabulary)
+            .map_or(Verdict::Allow, Verdict::Block);
     }
 
     let is_write = WRITE_TOOLS.contains(&tool);
@@ -481,6 +485,8 @@ fn read_refusal(
 
 #[cfg(test)]
 mod tests {
+    const WORDS: Vocabulary = ob_provider_all::PROVIDERS.vocabulary();
+
     use super::*;
     use pretty_assertions::assert_eq;
     use serde_json::json;
@@ -510,7 +516,7 @@ mod tests {
             gh_direct: next_major.into(),
             ..ctx(Path::new("/w"))
         };
-        let verdict = check(&call("WebFetch", &json!({ "url": url })), &ctx);
+        let verdict = check(&call("WebFetch", &json!({ "url": url })), &ctx, WORDS);
 
         assert_eq!(matches!(verdict, Verdict::Block(_)), refused, "{verdict:?}");
     }
@@ -535,7 +541,7 @@ mod tests {
             next_major,
             ..ctx(Path::new("/w"))
         };
-        let verdict = check(&call("Bash", &json!({ "command": cmd })), &ctx);
+        let verdict = check(&call("Bash", &json!({ "command": cmd })), &ctx, WORDS);
         let said = matches!(&verdict, Verdict::Block(why) if why.contains("overbridge ci logs app --job 7"));
 
         assert_eq!(said, refused, "{verdict:?}");
@@ -554,7 +560,7 @@ mod tests {
             ..ctx(Path::new("/w"))
         };
         let cmd = "gh api repos/{owner}/{repo}/pulls/7/requested_reviewers -f reviewers[]=Copilot";
-        let verdict = check(&call("Bash", &json!({ "command": cmd })), &ctx);
+        let verdict = check(&call("Bash", &json!({ "command": cmd })), &ctx, WORDS);
         let said = format!("{verdict:?}").contains("overbridge pr request-reviews app --pr 7");
         let blocked = matches!(verdict, Verdict::Block(_));
 
@@ -575,6 +581,7 @@ mod tests {
         let verdict = check(
             &call("Bash", &json!({ "command": "git push --no-verify" })),
             &ctx,
+            WORDS,
         );
 
         assert_eq!(matches!(verdict, Verdict::Block(_)), refused, "{verdict:?}");
@@ -603,6 +610,7 @@ mod tests {
         let verdict = check(
             &call(&format!("mcp__overbridge__gh_pr_{verb}"), &input),
             &ctx,
+            WORDS,
         );
 
         match refused {
@@ -639,15 +647,15 @@ mod tests {
         );
         let mut ch = ctx(Path::new("/w"));
 
-        assert_eq!(check(&ask, &ch), Verdict::Allow);
+        assert_eq!(check(&ask, &ch, WORDS), Verdict::Allow);
 
         ch.ship_ask = Some(crate::ship_ask::SHIP_ASK_REASON);
 
         assert_eq!(
-            check(&ask, &ch),
+            check(&ask, &ch, WORDS),
             Verdict::Block(crate::ship_ask::SHIP_ASK_REASON.to_owned())
         );
-        assert_eq!(check(&other, &ch), Verdict::Allow);
+        assert_eq!(check(&other, &ch, WORDS), Verdict::Allow);
     }
 
     #[test]
@@ -655,7 +663,8 @@ mod tests {
         assert_eq!(
             check(
                 &call("WebFetch", &json!({ "url": "https://x" })),
-                &ctx(Path::new("/w"))
+                &ctx(Path::new("/w")),
+                WORDS
             ),
             Verdict::Allow
         );
@@ -669,14 +678,16 @@ mod tests {
         assert_eq!(
             check(
                 &call("Read", &json!({ "file_path": "/w/shared/doc.md" })),
-                &ch
+                &ch,
+                WORDS
             ),
             Verdict::Allow
         );
         assert_eq!(
             check(
                 &call("Write", &json!({ "file_path": "/w/shared/doc.md" })),
-                &ch
+                &ch,
+                WORDS
             ),
             Verdict::Block("Write on /w/shared/doc.md is outside workspace ws1 (/w/ws1)".into())
         );
@@ -687,17 +698,17 @@ mod tests {
         let read = call("Read", &json!({ "file_path": "/w/config.yml" }));
         let mut ch = ctx(Path::new("/w"));
 
-        assert_eq!(check(&read, &ch), Verdict::Allow);
+        assert_eq!(check(&read, &ch, WORDS), Verdict::Allow);
 
         ch.read_root_config = Some(false);
         let blocked = Verdict::Block(
             "/w/config.yml is outside workspace ws1. Only /w/ws1 is accessible".into(),
         );
-        assert_eq!(check(&read, &ch), blocked);
+        assert_eq!(check(&read, &ch, WORDS), blocked);
 
         ch.read_root_config = None;
         ch.setting = Setting::Review;
-        assert_eq!(check(&read, &ch), blocked);
+        assert_eq!(check(&read, &ch, WORDS), blocked);
     }
 
     #[test]
@@ -705,6 +716,7 @@ mod tests {
         let got = check(
             &call("Edit", &json!({ "file_path": "/w/config.yml" })),
             &ctx(Path::new("/w")),
+            WORDS,
         );
 
         let Verdict::Block(reason) = got else {
@@ -724,7 +736,8 @@ mod tests {
                     "Write",
                     &json!({ "file_path": "/w/ws1/.claude/settings.json" })
                 ),
-                &ch
+                &ch,
+                WORDS
             ),
             Verdict::Block("workspace .claude config is managed by overbridge".into())
         );
@@ -734,7 +747,8 @@ mod tests {
                     "MultiEdit",
                     &json!({ "file_path": "/w/ws1/.agents/hooks.json" })
                 ),
-                &ch
+                &ch,
+                WORDS
             ),
             Verdict::Block("workspace .agents config is managed by overbridge".into())
         );
@@ -744,7 +758,8 @@ mod tests {
                     "Read",
                     &json!({ "file_path": "/w/ws1/.claude/settings.json" })
                 ),
-                &ch
+                &ch,
+                WORDS
             ),
             Verdict::Allow
         );
@@ -759,22 +774,24 @@ mod tests {
         assert_eq!(
             check(
                 &call("Grep", &json!({ "path": "/w/ws1", "paths": ["/w/ws2/a"] })),
-                &ch
+                &ch,
+                WORDS
             ),
             outside
         );
         assert_eq!(
-            check(&call("Glob", &json!({ "pattern": "/w/ws2/a" })), &ch),
+            check(&call("Glob", &json!({ "pattern": "/w/ws2/a" })), &ch, WORDS),
             outside
         );
         assert_eq!(
-            check(&call("Glob", &json!({ "pattern": "**/*.ts" })), &ch),
+            check(&call("Glob", &json!({ "pattern": "**/*.ts" })), &ch, WORDS),
             Verdict::Allow
         );
         assert_eq!(
             check(
                 &call("NotebookEdit", &json!({ "notebook_path": "/w/ws2/a" })),
-                &ch
+                &ch,
+                WORDS
             ),
             Verdict::Block("NotebookEdit on /w/ws2/a is outside workspace ws1 (/w/ws1)".into())
         );
@@ -795,6 +812,7 @@ mod tests {
                     &json!({ "file_path": root.join(".overbridge/tmp/ws1/x.json") }),
                 ),
                 ch,
+                WORDS,
             )
         };
 
@@ -821,6 +839,7 @@ mod tests {
             check(
                 &call("Write", &json!({ "file_path": root.join(part) })),
                 &ch,
+                WORDS,
             )
         };
 

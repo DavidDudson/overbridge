@@ -70,6 +70,8 @@ rustix.workspace = true
 serde_json.workspace = true
 
 [dev-dependencies]
+ob-provider-all = { path = "../ob-provider-all" }
+ob-shellview = { path = "../ob-shellview" }
 ob-config = { path = "../ob-config" }
 ob-guard = { path = "../ob-guard" }
 assert_cmd.workspace = true

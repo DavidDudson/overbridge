@@ -11,12 +11,12 @@ fn main() -> io::Result<()> {
     let parsed = parser.elapsed();
     let start = Instant::now();
     let view = ob_shellview::shell_view(cmd);
-    let pattern = ob_shellview::bash_pattern(cmd);
+    let pattern = ob_shellview::bash_pattern(cmd, ob_provider_all::PROVIDERS.vocabulary());
     let first = start.elapsed();
     let worst = Instant::now();
     black_box((
         ob_shellview::shell_view(heredoc),
-        ob_shellview::bash_pattern(heredoc),
+        ob_shellview::bash_pattern(heredoc, ob_provider_all::PROVIDERS.vocabulary()),
         ob_shellview::script_profile(heredoc),
         ob_shellview::backticked_data(heredoc),
         ob_shellview::path_view(heredoc),
@@ -26,7 +26,7 @@ fn main() -> io::Result<()> {
     let again = Instant::now();
     black_box((
         ob_shellview::shell_view(cmd),
-        ob_shellview::bash_pattern(cmd),
+        ob_shellview::bash_pattern(cmd, ob_provider_all::PROVIDERS.vocabulary()),
     ));
 
     writeln!(

@@ -166,7 +166,12 @@ fn history(call: &Hook<'_>) {
     }
 
     if let Some(mut record) = claude_record(input, now) {
-        enrich(&mut record, input, &|| scope(env, ws, input));
+        enrich(
+            &mut record,
+            input,
+            &|| scope(env, ws, input),
+            crate::providers::PROVIDERS.vocabulary(),
+        );
         drop(append_trim(
             &store_file(meta, "history", ws),
             &Value::Object(record),
@@ -244,7 +249,14 @@ fn bash_advice(env: &Env, meta: &Path, ws: &str, input: &Value, now: u64) -> Opt
         now: &move || now,
     };
     let read = (!env.is_off(Nudge::Read))
-        .then(|| read_advice_for(&view, stdout, &store))
+        .then(|| {
+            read_advice_for(
+                &view,
+                stdout,
+                &store,
+                crate::providers::PROVIDERS.vocabulary(),
+            )
+        })
         .flatten();
     let parts: Vec<String> = [cd(), read].into_iter().flatten().collect();
 
@@ -496,7 +508,7 @@ fn post_tool_bookkeeping(
 
     if str_field(input, "tool_name") == Some("Bash")
         && let (Some(command), Some(name)) = (command, env.name.as_deref())
-        && let Some(write) = gh_writes(command)
+        && let Some(write) = gh_writes(command, crate::providers::PROVIDERS.vocabulary())
     {
         timer.run("server", || {
             for path in invalidate_paths(name, &write) {

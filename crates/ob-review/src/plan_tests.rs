@@ -136,7 +136,7 @@ fn plans_match_what_typescript_wrote() {
         let pr = golden["gh"].clone();
         let fake = move |_: &Path, args: &[&str]| canned(&mode, &pr, args);
         let host = Host {
-            providers: ob_provider::Registry::new(&[ob_provider_typescript::PROVIDER]),
+            providers: ob_provider::registry![ob_provider_typescript::PROVIDER],
             gh: &fake,
             issue: &|_, _, _| None,
             package: Some(package.clone()),
@@ -264,7 +264,7 @@ fn the_pr_and_item_text_land_in_the_shared_context_and_stay_out_of_the_plan() {
         .ok()
     };
     let host = Host {
-        providers: ob_provider::Registry::new(&[ob_provider_typescript::PROVIDER]),
+        providers: ob_provider::registry![ob_provider_typescript::PROVIDER],
         gh: &gh,
         issue: &issue,
         package: Some(package),

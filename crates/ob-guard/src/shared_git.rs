@@ -5,6 +5,7 @@
 //! other workspaces' git take the same locks (`index.lock`, `packed-refs.lock`). The target is the call's folder, a `cd` before it,
 //! `-C`, `--git-dir`, `--work-tree` or `GIT_DIR`/`GIT_WORK_TREE`.
 
+use ob_shellview::Vocabulary;
 use std::path::{Path, PathBuf};
 
 use ob_shellview::{Invocation, cd_target, command_invocations, shell_view};
@@ -178,8 +179,9 @@ pub(crate) fn rebase_reason(
     cwd: &Path,
     expand: &dyn Fn(&Path, &str) -> PathBuf,
     shared: &dyn Fn(&Path) -> bool,
+    vocabulary: Vocabulary,
 ) -> Option<String> {
-    let targets: Vec<Target> = command_invocations(cmd)
+    let targets: Vec<Target> = command_invocations(cmd, vocabulary)
         .iter()
         .filter_map(rebase_target)
         .collect();
@@ -223,13 +225,17 @@ pub(crate) fn rebase_reason(
 
 #[cfg(test)]
 mod tests {
+    const WORDS: Vocabulary = ob_provider_all::PROVIDERS.vocabulary();
+
     use pretty_assertions::assert_eq;
     use rstest::rstest;
 
     use super::*;
 
     fn target_of(cmd: &str) -> Option<Target> {
-        command_invocations(cmd).iter().find_map(rebase_target)
+        command_invocations(cmd, WORDS)
+            .iter()
+            .find_map(rebase_target)
     }
 
     fn chained(parts: &[&str]) -> Target {
@@ -271,7 +277,7 @@ mod tests {
         let expand = |dir: &Path, part: &str| dir.join(part);
         let shared = |abs: &Path| abs.starts_with("/w/.bare") || abs.starts_with("/w/@explore");
 
-        rebase_reason(cmd, Path::new("/w/ws1/app"), &expand, &shared).is_some()
+        rebase_reason(cmd, Path::new("/w/ws1/app"), &expand, &shared, WORDS).is_some()
     }
 
     #[rstest]

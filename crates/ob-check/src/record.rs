@@ -1,5 +1,6 @@
 //! The check history record, the workspace's queue class, and the command redaction behind estimate keys.
 
+use ob_shellview::Vocabulary;
 use std::collections::BTreeMap;
 use std::fs;
 use std::io;
@@ -61,8 +62,12 @@ fn is_assignment(word: &str) -> bool {
 
 /// The class of a command: what it checks, by `recipes` (the repo's `check-kinds`) before the built-in tables.
 #[must_use]
-pub fn classify_command(command: &str, recipes: &[(String, CheckKind)]) -> CommandClass {
-    match check_kind(command, recipes) {
+pub fn classify_command(
+    command: &str,
+    recipes: &[(String, CheckKind)],
+    vocabulary: Vocabulary,
+) -> CommandClass {
+    match check_kind(command, recipes, vocabulary) {
         CheckKind::Test => CommandClass::Test,
         CheckKind::Lint => CommandClass::Lint,
         CheckKind::Typecheck => CommandClass::Typecheck,
@@ -262,6 +267,8 @@ pub struct Run<'a> {
     pub ticket: &'a Ticket,
     /// The repo's `check-kinds`.
     pub recipes: &'a [(String, CheckKind)],
+    /// The tool names that classify the command.
+    pub vocabulary: Vocabulary,
     /// Epoch ms when the run started, or when the queue gave up.
     pub started_ms: i64,
     /// Epoch ms when it ended; none for a check that never ran.
@@ -323,7 +330,7 @@ pub fn build(run: &Run<'_>) -> CheckRecord {
         ),
         Ended::Killed => (None, None, None, Some(true), None),
     };
-    let found = targets_of(&me.command);
+    let found = targets_of(&me.command, run.vocabulary);
 
     CheckRecord {
         at: u64::try_from(at).unwrap_or(0),
@@ -331,7 +338,7 @@ pub fn build(run: &Run<'_>) -> CheckRecord {
         command: command_label(&me.command),
         full: Some(redact_command(&me.command)),
         group: Some(command_group(&me.command)),
-        cls: classify_command(&me.command, run.recipes),
+        cls: classify_command(&me.command, run.recipes, run.vocabulary),
         classifier: Some(CLASSIFIER),
         queued_ms: Number::from(queued_ms),
         waits_ms: keyed(&waits),
@@ -505,7 +512,7 @@ pub fn reuse(
     at: i64,
     repo: &str,
     command: &str,
-    recipes: &[(String, CheckKind)],
+    (recipes, vocabulary): (&[(String, CheckKind)], Vocabulary),
     outcome: ReuseOutcome,
 ) -> CheckReuseRecord {
     CheckReuseRecord {
@@ -514,7 +521,7 @@ pub fn reuse(
         command: command_label(command),
         full: Some(redact_command(command)),
         group: Some(command_group(command)),
-        cls: classify_command(command, recipes),
+        cls: classify_command(command, recipes, vocabulary),
         classifier: Some(CLASSIFIER),
         outcome,
         extra: Map::new(),

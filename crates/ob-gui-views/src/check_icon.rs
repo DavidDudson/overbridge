@@ -203,7 +203,7 @@ impl CheckIcon {
     };
 
     #[must_use]
-    pub fn of(command: &str) -> Self {
+    pub fn of(command: &str, vocabulary: Vocabulary) -> Self {
         let words = words(command);
         // A command takes the icon of what it runs; a mode names it only when it runs nothing.
         let mode = || {
@@ -214,7 +214,7 @@ impl CheckIcon {
         };
 
         Self {
-            kind: drawn_as(ob_shellview::check_kind(command, &[]))
+            kind: drawn_as(ob_shellview::check_kind(command, &[], vocabulary))
                 .or_else(mode)
                 .unwrap_or(CheckKind::Other),
             scope: scope_of(&words),
@@ -224,7 +224,7 @@ impl CheckIcon {
     /// A short name for a command's check: its kind, the first package, project or file it
     /// names, and how many more.
     #[must_use]
-    pub fn name(command: &str) -> String {
+    pub fn name(command: &str, vocabulary: Vocabulary) -> String {
         let words = words(command);
         let mut targets: Vec<&str> = named_parts(&words).collect();
         if targets.is_empty() {
@@ -239,7 +239,7 @@ impl CheckIcon {
                 .collect();
         }
         targets.retain(|target| !target.is_empty());
-        let kind = Self::of(command).kind;
+        let kind = Self::of(command, vocabulary).kind;
         let kind = if kind == CheckKind::Other {
             words.iter().take(2).copied().collect::<Vec<_>>().join(" ")
         } else {
@@ -255,12 +255,12 @@ impl CheckIcon {
 
     /// A CI job's name says its kind, and nothing about how much it covers.
     #[must_use]
-    pub fn of_job(name: &str) -> Self {
+    pub fn of_job(name: &str, vocabulary: Vocabulary) -> Self {
         let spaced = name.to_ascii_lowercase().replace(['/', '(', ')'], " ");
 
         Self {
             scope: CheckScope::Unknown,
-            kind: ob_shellview::kind_of_name(&spaced)
+            kind: ob_shellview::kind_of_name(&spaced, vocabulary)
                 .or_else(|| {
                     spaced
                         .contains("cargo check")
@@ -288,9 +288,12 @@ impl CheckIcon {
         format!("{kind}, {scope}")
     }
 }
+use ob_shellview::Vocabulary;
 
 #[cfg(test)]
 mod tests {
+    const WORDS: Vocabulary = ob_provider_all::PROVIDERS.vocabulary();
+
     use pretty_assertions::assert_eq;
 
     use super::*;
@@ -309,7 +312,11 @@ mod tests {
 
         for (name, kind) in cases {
             let scope = CheckScope::Unknown;
-            assert_eq!(CheckIcon::of_job(name), CheckIcon { kind, scope }, "{name}");
+            assert_eq!(
+                CheckIcon::of_job(name, WORDS),
+                CheckIcon { kind, scope },
+                "{name}"
+            );
         }
     }
 
@@ -328,7 +335,7 @@ mod tests {
         ];
 
         for (command, name) in cases {
-            assert_eq!(CheckIcon::name(command), name, "{command}");
+            assert_eq!(CheckIcon::name(command, WORDS), name, "{command}");
         }
     }
 
@@ -391,7 +398,7 @@ mod tests {
 
         for (command, kind, scope) in cases {
             assert_eq!(
-                CheckIcon::of(command),
+                CheckIcon::of(command, WORDS),
                 CheckIcon { kind, scope },
                 "{command}"
             );

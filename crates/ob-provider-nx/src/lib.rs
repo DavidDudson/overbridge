@@ -1,6 +1,7 @@
 //! What the engine needs to know about an Nx workspace.
 
 use ob_provider::{CheckedProgram, EnvValue, EnvVar, Facts, Kind, Marker, Provider};
+use ob_shellview::{Grammar, ToolFacts};
 
 pub const PROVIDER: Provider = Provider {
     id: "nx",
@@ -28,6 +29,16 @@ pub const PROVIDER: Provider = Provider {
             at: 6,
             program: "nx",
         }],
+        tools: ToolFacts {
+            package_binaries: &["nx"],
+            subcommands: &["nx"],
+            grammars: &[Grammar::Targets {
+                program: "nx",
+                many: &["affected", "run-many"],
+                one: "run",
+            }],
+            ..ToolFacts::NONE
+        },
         ..Facts::NONE
     },
 };

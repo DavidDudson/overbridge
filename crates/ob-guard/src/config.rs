@@ -191,7 +191,7 @@ mod tests {
     use pretty_assertions::assert_eq;
     use serde_json::json;
 
-    const PROVIDERS: Registry = Registry::new(&[Provider {
+    const PROVIDERS: Registry = ob_provider::registry![Provider {
         id: "fake",
         kind: Kind::Language,
         detect: &[],
@@ -204,7 +204,7 @@ mod tests {
             }],
             ..Facts::NONE
         },
-    }]);
+    }];
 
     fn layers(guard: &Value) -> Value {
         json!({ "guard": guard, "checkWake": { "enabled": true }, "ghBulk": { "nudge": false, "windowSeconds": 120 }, "nativeTools": { "mode": "nudge", "allow": ["status"] } })

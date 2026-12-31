@@ -93,7 +93,7 @@ impl Spawner for Ports {
 }
 
 fn ob_providers() -> ob_provider::Registry {
-    ob_provider::Registry::new(&[ob_provider_rust::PROVIDER, ob_provider_typescript::PROVIDER])
+    ob_provider::registry![ob_provider_rust::PROVIDER, ob_provider_typescript::PROVIDER]
 }
 
 fn host(max_servers: u32) -> (Host<Ports>, Arc<World>) {

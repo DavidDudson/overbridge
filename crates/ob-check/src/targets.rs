@@ -1,5 +1,6 @@
 //! The tool a check command runs and what it targets, read with the shell parser. Only plain names are kept.
 
+use ob_shellview::Vocabulary;
 use ob_shellview::{Invocation, command_invocations, redact_command};
 
 const MAX_TARGETS: usize = 32;
@@ -229,11 +230,11 @@ fn of(call: &Invocation) -> (String, Vec<String>) {
 
 /// The tool and targets of the first program `command` runs; none when it has no plain name.
 #[must_use]
-pub(crate) fn targets_of(command: &str) -> Option<Targets> {
+pub(crate) fn targets_of(command: &str, vocabulary: Vocabulary) -> Option<Targets> {
     let blanked = redact_command(command);
     // a command cut at the redaction cap may end in half a name
     let cut = blanked.chars().count() >= REDACTED_CAP;
-    let call = command_invocations(&blanked)
+    let call = command_invocations(&blanked, vocabulary)
         .into_iter()
         .find(|call| !SKIPPED_PROGRAMS.contains(&call.program.as_str()))?;
     let (tool, found) = of(&call);
@@ -258,6 +259,8 @@ pub(crate) fn targets_of(command: &str) -> Option<Targets> {
 
 #[cfg(test)]
 mod tests {
+    const WORDS: Vocabulary = ob_provider_all::PROVIDERS.vocabulary();
+
     use pretty_assertions::assert_eq;
     use rstest::rstest;
 
@@ -300,7 +303,7 @@ mod tests {
             targets: targets.iter().map(|target| (*target).to_owned()).collect(),
         };
 
-        assert_eq!(targets_of(command), Some(want));
+        assert_eq!(targets_of(command, WORDS), Some(want));
     }
 
     #[test]
@@ -308,13 +311,13 @@ mod tests {
         let long = format!("cargo test -p a {}", "x ".repeat(300));
 
         assert_eq!(
-            targets_of(&long).map(|found| found.targets),
+            targets_of(&long, WORDS).map(|found| found.targets),
             Some(Vec::new())
         );
     }
 
     #[test]
     fn an_empty_command_has_no_tool() {
-        assert_eq!(targets_of(""), None);
+        assert_eq!(targets_of("", WORDS), None);
     }
 }

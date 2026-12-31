@@ -71,7 +71,7 @@ fn launched(case: &Value) -> Res<Value> {
     let tab = case.get("tab").and_then(Value::as_str).ok_or("tab")?;
     let result = launch_of(
         &mut Site {
-            providers: ob_provider::Registry::new(&[]),
+            providers: ob_provider::registry![],
             env: &env,
             var: &|key| lookup.get(key).cloned(),
             err: &mut err,

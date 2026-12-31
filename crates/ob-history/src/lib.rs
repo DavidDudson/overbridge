@@ -21,6 +21,7 @@ mod context_view;
 pub mod cost_total;
 pub mod deps;
 mod error;
+mod legacy_words;
 pub use error::{HistoryError, PlanError};
 pub mod export;
 mod faults;

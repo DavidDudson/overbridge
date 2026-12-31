@@ -1,5 +1,6 @@
 //! The guard's refusals that read the commands a line runs: waiting on CI, package runners, a wrapper around `overbridge`, a title over
 //! the limit, and waiting on a check.
+use ob_shellview::Vocabulary;
 use std::sync::LazyLock;
 
 use ob_shellview::js::{group, is_match, is_ws, re};
@@ -44,8 +45,8 @@ pub(crate) fn waits_on_ci(calls: &[Invocation]) -> bool {
 }
 
 /// npx, bunx, pnpx or an equivalent.
-pub(crate) fn runner_refusal(cmd: &str) -> Option<String> {
-    runner_in(cmd).map(|runner| format!("`{runner}` downloads and runs unpinned code. Use an installed tool (a package bin by name, or the repo's dev shell). If none fits, stop and ask the user."))
+pub(crate) fn runner_refusal(cmd: &str, vocabulary: Vocabulary) -> Option<String> {
+    runner_in(cmd, vocabulary).map(|runner| format!("`{runner}` downloads and runs unpinned code. Use an installed tool (a package bin by name, or the repo's dev shell). If none fits, stop and ask the user."))
 }
 
 static PIPEFAIL: LazyLock<Regex> = LazyLock::new(|| re(r"\bpipefail\b", ""));
@@ -260,6 +261,8 @@ pub(crate) fn check_wait_refusal(view: &str, background: bool) -> Option<&'stati
 
 #[cfg(test)]
 mod tests {
+    const WORDS: Vocabulary = ob_provider_all::PROVIDERS.vocabulary();
+
     use pretty_assertions::assert_eq;
     use rstest::rstest;
 
@@ -268,7 +271,7 @@ mod tests {
     use super::*;
 
     fn calls_of(cmd: &str) -> Vec<Invocation> {
-        command_invocations(cmd)
+        command_invocations(cmd, WORDS)
     }
 
     #[rstest]
@@ -337,11 +340,11 @@ mod tests {
     #[test]
     fn a_package_runner_is_named() {
         assert_eq!(
-            runner_refusal("npx foo").as_deref(),
+            runner_refusal("npx foo", WORDS).as_deref(),
             Some(
                 "`npx` downloads and runs unpinned code. Use an installed tool (a package bin by name, or the repo's dev shell). If none fits, stop and ask the user."
             )
         );
-        assert_eq!(runner_refusal("ls"), None);
+        assert_eq!(runner_refusal("ls", WORDS), None);
     }
 }

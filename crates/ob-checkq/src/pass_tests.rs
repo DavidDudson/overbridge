@@ -1,3 +1,5 @@
+const WORDS: ob_shellview::Vocabulary = ob_provider_all::PROVIDERS.vocabulary();
+
 use crate::config::Cache;
 use crate::pass::{self, *};
 
@@ -43,7 +45,7 @@ fn failed_on<'a>(
         entry(repo, command, dir),
         stamp,
         &Cache::default(),
-        &[],
+        (&[], WORDS),
     )
 }
 
@@ -852,7 +854,7 @@ fn failure_kind_prefers_what_stopped_the_run(
     #[case] command: &str,
     #[case] kind: &str,
 ) {
-    assert_eq!(failure_kind(code, command, &[]), kind);
+    assert_eq!(failure_kind(code, command, &[], WORDS), kind);
 }
 
 #[test]

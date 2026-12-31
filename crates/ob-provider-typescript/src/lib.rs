@@ -1,6 +1,7 @@
 //! What the engine needs to know about a TypeScript or JavaScript project.
 
 use ob_provider::{CheckedProgram, EnvValue, EnvVar, Facts, Kind, LspServer, Marker, Provider};
+use ob_shellview::{CheckKind, Grammar, ToolFacts};
 
 pub const PROVIDER: Provider = Provider {
     id: "typescript",
@@ -150,6 +151,42 @@ pub const PROVIDER: Provider = Provider {
                 program: "bun test",
             },
         ],
+        tools: ToolFacts {
+            package_binaries: &["vitest", "jest"],
+            subcommands: &["turbo"],
+            kind_words: &[
+                (CheckKind::Deps, &["knip", "depcheck"]),
+                (CheckKind::Format, &["prettier", "oxfmt"]),
+                (CheckKind::Typecheck, &["tsc", "tsgo"]),
+                (CheckKind::Lint, &["eslint", "oxlint", "biome", "stylelint"]),
+                (CheckKind::Test, &["vitest", "jest"]),
+            ],
+            kind_programs: &[
+                (
+                    CheckKind::Test,
+                    &["vitest", "jest", "mocha", "playwright", "bun test"],
+                ),
+                (
+                    CheckKind::Typecheck,
+                    &["tsc", "tsgo", "vue-tsc", "svelte-check"],
+                ),
+                (CheckKind::Lint, &["eslint", "oxlint", "stylelint"]),
+                (CheckKind::Format, &["prettier", "oxfmt"]),
+                (CheckKind::Build, &["webpack", "vite", "rollup", "esbuild"]),
+                (CheckKind::Budget, &["depcruise", "dependency-cruiser"]),
+                (CheckKind::Deps, &["knip", "depcheck", "ts-prune"]),
+                (CheckKind::Docs, &["typedoc"]),
+                (CheckKind::Codegen, &["graphql-codegen"]),
+                (CheckKind::Visual, &["backstop"]),
+            ],
+            grammars: &[Grammar::Subcommands {
+                program: "ng",
+                kinds: &[],
+                delegates: &[],
+            }],
+            task_runners: &["turbo"],
+            ..ToolFacts::NONE
+        },
         ..Facts::NONE
     },
 };

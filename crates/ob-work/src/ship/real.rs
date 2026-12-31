@@ -462,7 +462,7 @@ mod tests {
 
     fn real(env: &Env, state: Value) -> Real<'_> {
         Real {
-            providers: Registry::new(&[ob_provider_git_hooks::PROVIDER]),
+            providers: ob_provider::registry![ob_provider_git_hooks::PROVIDER],
             dir: &env.cwd,
             env,
             repo: Some("app".to_owned()),

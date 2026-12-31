@@ -66,6 +66,7 @@ pub(crate) fn record(cfg: &SandboxSection, env: &Env, input: &Value, now: u64) {
             ws,
             home: &home,
             projects: &projects,
+            vocabulary: crate::providers::PROVIDERS.vocabulary(),
         },
         agent: "claude",
         now,

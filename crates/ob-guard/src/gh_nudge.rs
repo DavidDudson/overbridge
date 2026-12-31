@@ -3,6 +3,7 @@
 //! Advice only, the call runs: a loop or chain of per-item reads in one command is answered with the bulk command, and so is, once, a
 //! second read of a kind within the window in a separate call. Recent reads are recorded in `<dir>/<ws>.json`.
 
+use ob_shellview::Vocabulary;
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 
@@ -375,10 +376,15 @@ fn read_of(msg: &Match, view: &str, raw: &str, loop_nums: Option<&[u64]>) -> Opt
 }
 
 /// A `gh api` GET of one issue or pull request reads what `gh issue view` or `gh pr view` would.
-fn api_read(msg: &Match, view: &str, loop_nums: Option<&[u64]>) -> Option<GhRead> {
+fn api_read(
+    msg: &Match,
+    view: &str,
+    loop_nums: Option<&[u64]>,
+    vocabulary: Vocabulary,
+) -> Option<GhRead> {
     let args = group(msg, view, 1)?;
 
-    if is_match(&MEDIA, args) || gh_write(&format!("gh api {args}")).is_some() {
+    if is_match(&MEDIA, args) || gh_write(&format!("gh api {args}"), vocabulary).is_some() {
         return None;
     }
 
@@ -436,7 +442,7 @@ fn looped(view: &str, msg: &Match) -> bool {
 
 /// `view` is the command with its data dropped; `raw` is as typed, for quoted search text.
 #[must_use]
-pub fn gh_reads(view: &str, raw: &str) -> Vec<GhRead> {
+pub fn gh_reads(view: &str, raw: &str, vocabulary: Vocabulary) -> Vec<GhRead> {
     let nums = loop_numbers(view);
     let fed = |msg: &Match| looped(view, msg).then_some(nums.as_slice());
     let mut out: Vec<GhRead> = READ
@@ -446,7 +452,7 @@ pub fn gh_reads(view: &str, raw: &str) -> Vec<GhRead> {
 
     out.extend(
         API.find_iter(view)
-            .filter_map(|msg| api_read(&msg, view, fed(&msg))),
+            .filter_map(|msg| api_read(&msg, view, fed(&msg), vocabulary)),
     );
     out.extend(
         SEARCH
@@ -805,8 +811,14 @@ fn main_run_nudge(view: &str, reads: &[GhRead], ws: &str, count: &Nudge) -> Opti
 
 /// `view` is the command with its data dropped; `Some` is the advice.
 #[must_use]
-pub fn gh_nudge(view: &str, raw: &str, ws: &str, count: &Nudge) -> Option<String> {
-    let reads = gh_reads(view, raw);
+pub fn gh_nudge(
+    view: &str,
+    raw: &str,
+    ws: &str,
+    count: &Nudge,
+    vocabulary: Vocabulary,
+) -> Option<String> {
+    let reads = gh_reads(view, raw, vocabulary);
 
     if reads.is_empty() {
         return None;
@@ -819,6 +831,8 @@ pub fn gh_nudge(view: &str, raw: &str, ws: &str, count: &Nudge) -> Option<String
 
 #[cfg(test)]
 mod tests {
+    const WORDS: Vocabulary = ob_provider_all::PROVIDERS.vocabulary();
+
     use super::*;
     use pretty_assertions::assert_eq;
     use rstest::rstest;
@@ -832,7 +846,7 @@ mod tests {
     }
 
     fn read(cmd: &str) -> Vec<GhRead> {
-        gh_reads(cmd, cmd)
+        gh_reads(cmd, cmd, WORDS)
     }
 
     #[test]
@@ -947,7 +961,7 @@ mod tests {
         ];
 
         for (cmd, bulk) in cases {
-            assert_eq!(bulk_command(&gh_reads(cmd, cmd)), bulk, "{cmd}");
+            assert_eq!(bulk_command(&gh_reads(cmd, cmd, WORDS)), bulk, "{cmd}");
         }
     }
 
@@ -998,7 +1012,7 @@ mod tests {
     ) {
         let dir = tempfile::tempdir().unwrap();
         let store = dir.path().join("gh-nudge");
-        let ask = |now| gh_nudge(cmd, cmd, "ws1", &nudge(&store, now));
+        let ask = |now| gh_nudge(cmd, cmd, "ws1", &nudge(&store, now), WORDS);
 
         std::fs::write(dir.path().join("main-ci.json"), r#"{"at":1000}"#).unwrap();
 
@@ -1017,18 +1031,21 @@ mod tests {
             "gh issue view 1",
             "ws1",
             &nudge(dir.path(), 1_000),
+            WORDS,
         );
         let second = gh_nudge(
             "gh issue view 2",
             "gh issue view 2",
             "ws1",
             &nudge(dir.path(), 5_000),
+            WORDS,
         );
         let third = gh_nudge(
             "gh issue view 3",
             "gh issue view 3",
             "ws1",
             &nudge(dir.path(), 9_000),
+            WORDS,
         );
 
         assert_eq!(first, None);
@@ -1066,7 +1083,8 @@ mod tests {
                 "gh issue view 2",
                 "gh issue view 2",
                 "ws1",
-                &nudge(dir.path(), 200_000)
+                &nudge(dir.path(), 200_000),
+                WORDS
             )
             .is_some(),
             says
@@ -1083,6 +1101,7 @@ mod tests {
                 "gh pr view 1",
                 "ws1",
                 &nudge(dir.path(), 1_000),
+                WORDS
             ),
             None
         );
@@ -1092,7 +1111,8 @@ mod tests {
                 "gh pr view 2",
                 "gh pr view 2",
                 "ws1",
-                &nudge(dir.path(), 200_000)
+                &nudge(dir.path(), 200_000),
+                WORDS
             ),
             None
         );
@@ -1101,7 +1121,8 @@ mod tests {
                 "gh pr view 3",
                 "gh pr view 3",
                 "ws2",
-                &nudge(dir.path(), 201_000)
+                &nudge(dir.path(), 201_000),
+                WORDS
             ),
             None
         );
@@ -1117,6 +1138,7 @@ mod tests {
                 "gh pr view 4 --repo o/r",
                 "ws1",
                 &nudge(dir.path(), 1_000),
+                WORDS
             ),
             None
         );
@@ -1134,7 +1156,13 @@ mod tests {
         std::fs::write(dir.path().join("ws1.json"), "{not json").unwrap();
 
         assert_eq!(
-            gh_nudge("gh pr view 1", "gh pr view 1", "ws1", &nudge(dir.path(), 1)),
+            gh_nudge(
+                "gh pr view 1",
+                "gh pr view 1",
+                "ws1",
+                &nudge(dir.path(), 1),
+                WORDS
+            ),
             None
         );
     }

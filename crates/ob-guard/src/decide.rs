@@ -1,5 +1,6 @@
 //! The guard's decision for a call.
 
+use ob_shellview::Vocabulary;
 use std::path::{Path, PathBuf};
 
 use ob_proto::hook;
@@ -58,7 +59,7 @@ fn check_call_ms(vars: &dyn Vars) -> Option<u64> {
 }
 
 /// The guard's rules, after the refusal to ship while a question is unanswered.
-fn answered_check(input: &hook::Input, ctx: &Ctx, meta: &Path) -> Verdict {
+fn answered_check(input: &hook::Input, ctx: &Ctx, meta: &Path, vocabulary: Vocabulary) -> Verdict {
     let tool = input.tool_name.as_deref().unwrap_or_default();
 
     let transcript = input
@@ -66,11 +67,17 @@ fn answered_check(input: &hook::Input, ctx: &Ctx, meta: &Path) -> Verdict {
         .get("transcript_path")
         .and_then(serde_json::Value::as_str);
 
-    crate::unanswered::refusal(tool, input.tool_input.as_ref(), meta, &ctx.ws, transcript)
-        .map_or_else(
-            || check(input, ctx),
-            |reason| Verdict::Block(reason.to_owned()),
-        )
+    crate::unanswered::refusal(
+        (tool, input.tool_input.as_ref()),
+        meta,
+        &ctx.ws,
+        transcript,
+        vocabulary,
+    )
+    .map_or_else(
+        || check(input, ctx, vocabulary),
+        |reason| Verdict::Block(reason.to_owned()),
+    )
 }
 
 /// Why an `AskUserQuestion` that asks to ship is refused here, if it is.
@@ -107,11 +114,19 @@ fn local_access(
     }
 }
 
-fn tab_verdict(input: &hook::Input, vars: &dyn Vars, ctx: &OrchCtx, listed: &[String]) -> Verdict {
+fn tab_verdict(
+    input: &hook::Input,
+    vars: &dyn Vars,
+    ctx: &OrchCtx,
+    listed: &[String],
+    vocabulary: Vocabulary,
+) -> Verdict {
     let config_dir = claude_config(vars, &ctx.home);
 
-    crate::local_dirs::tab_refusal(input, (&ctx.home, &ctx.root), listed, &config_dir)
-        .map_or_else(|| orchestrator::check(input, ctx), Verdict::Block)
+    crate::local_dirs::tab_refusal(input, (&ctx.home, &ctx.root), listed, &config_dir).map_or_else(
+        || orchestrator::check(input, ctx, vocabulary),
+        Verdict::Block,
+    )
 }
 
 fn claude_config(vars: &dyn Vars, home: &Path) -> PathBuf {
@@ -153,7 +168,7 @@ pub fn decide(input: &hook::Input, vars: &dyn Vars, now_ms: u64, providers: Regi
         let listed = cfg
             .as_ref()
             .map_or(&[][..], |cfg| cfg.local_dirs.as_slice());
-        let verdict = tab_verdict(input, vars, &ctx, listed);
+        let verdict = tab_verdict(input, vars, &ctx, listed, providers.vocabulary());
         let allow_rm = matches!(verdict, Verdict::Allow | Verdict::Advice(_))
             .then(|| safe_rm_target(input, &root, &meta))
             .flatten();
@@ -215,7 +230,7 @@ pub fn decide(input: &hook::Input, vars: &dyn Vars, now_ms: u64, providers: Regi
                 browser_mcp: cfg.browser_mcp,
             };
 
-            answered_check(input, &ctx, &meta)
+            answered_check(input, &ctx, &meta, providers.vocabulary())
         }
         Err(err) => Verdict::Block(format!("internal error, blocking to be safe: {err}")),
     };

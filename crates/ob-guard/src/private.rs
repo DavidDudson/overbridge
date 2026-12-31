@@ -1,6 +1,7 @@
 //! Private information in what an agent sends to GitHub or types into a page, and the ways round the push scan.
 //! Only from the next major release.
 
+use ob_shellview::Vocabulary;
 use std::path::{Path, PathBuf};
 
 use ob_private::gate::{self, Gate, Refusal};
@@ -53,7 +54,7 @@ enum Sent {
 }
 
 /// Why the call is refused; `None` lets it through.
-pub(crate) fn refusal(input: &hook::Input, ctx: &Ctx) -> Option<String> {
+pub(crate) fn refusal(input: &hook::Input, ctx: &Ctx, vocabulary: Vocabulary) -> Option<String> {
     let cwd = input
         .agent_cwd
         .as_deref()
@@ -67,7 +68,10 @@ pub(crate) fn refusal(input: &hook::Input, ctx: &Ctx) -> Option<String> {
         _ => crate::tools::pr_tool_command(tool, ti),
     };
 
-    if let Some(reason) = command.as_deref().and_then(bypass) {
+    if let Some(reason) = command
+        .as_deref()
+        .and_then(|command| bypass(command, vocabulary))
+    {
         return Some(reason.to_owned());
     }
     let sent = command.map_or_else(
@@ -79,7 +83,7 @@ pub(crate) fn refusal(input: &hook::Input, ctx: &Ctx) -> Option<String> {
                 .filter(|_| tool != "Bash")
                 .map_or_else(|| cwd.clone(), |repo| ctx.root.join(&ctx.ws).join(repo));
 
-            shell_sends(&line, &dir, ctx)
+            shell_sends(&line, &dir, ctx, vocabulary)
         },
     );
 
@@ -126,39 +130,41 @@ fn name_of(program: &str) -> &str {
 }
 
 /// Why the command is refused when it would get round the gate.
-fn bypass(command: &str) -> Option<&'static str> {
-    command_invocations(command).iter().find_map(|call| {
-        let program = name_of(&call.program);
-        let has = |word: &str| call.args.iter().any(|arg| arg == word);
-        let names = |part: &str| {
-            call.args
-                .iter()
-                .any(|arg| arg.to_ascii_lowercase().contains(part))
-        };
-        let configured = call.env.iter().any(|var| var.starts_with("GIT_CONFIG"));
+fn bypass(command: &str, vocabulary: Vocabulary) -> Option<&'static str> {
+    command_invocations(command, vocabulary)
+        .iter()
+        .find_map(|call| {
+            let program = name_of(&call.program);
+            let has = |word: &str| call.args.iter().any(|arg| arg == word);
+            let names = |part: &str| {
+                call.args
+                    .iter()
+                    .any(|arg| arg.to_ascii_lowercase().contains(part))
+            };
+            let configured = call.env.iter().any(|var| var.starts_with("GIT_CONFIG"));
 
-        let skips = match program {
-            "git" => {
-                let moves_hooks = names("core.hookspath") && !has("--get");
-                let unverified = has("push")
-                    && (configured || call.args.iter().any(|arg| arg.starts_with("--no-veri")));
+            let skips = match program {
+                "git" => {
+                    let moves_hooks = names("core.hookspath") && !has("--get");
+                    let unverified = has("push")
+                        && (configured || call.args.iter().any(|arg| arg.starts_with("--no-veri")));
 
-                moves_hooks || unverified
-            }
-            "export" | "unset" | "env" => names("git_config"),
-            _ => false,
-        };
+                    moves_hooks || unverified
+                }
+                "export" | "unset" | "env" => names("git_config"),
+                _ => false,
+            };
 
-        skips.then_some(SKIP_REASON)
-    })
+            skips.then_some(SKIP_REASON)
+        })
 }
 
 /// Every `gh` call of a shell line, in the folder an earlier `cd` left it.
-fn shell_sends(line: &str, cwd: &Path, ctx: &Ctx) -> Vec<Sent> {
+fn shell_sends(line: &str, cwd: &Path, ctx: &Ctx, vocabulary: Vocabulary) -> Vec<Sent> {
     let heredocs = heredoc_bodies(line);
     let start = (cwd.to_path_buf(), Vec::new());
 
-    command_invocations(line)
+    command_invocations(line, vocabulary)
         .into_iter()
         .fold(start, |(dir, mut sent), call| {
             match name_of(&call.program) {
@@ -251,6 +257,8 @@ fn strings(value: &Value) -> Vec<String> {
 
 #[cfg(test)]
 mod tests {
+    const WORDS: Vocabulary = ob_provider_all::PROVIDERS.vocabulary();
+
     use std::time::SystemTime;
 
     use ob_private::Visibility;
@@ -315,7 +323,7 @@ mod tests {
             "[repos.tool]\nurl = 'git@github.com:jdoe/tool.git'\n[repos.vault]\nurl = 'git@github.com:jdoe/vault.git'\n",
         )
         .unwrap();
-        let sent = shell_sends(line, root.path(), &ctx(root.path()));
+        let sent = shell_sends(line, root.path(), &ctx(root.path()), WORDS);
 
         assert_eq!(refuses(root.path(), &sent), refused, "{sent:?}");
     }
@@ -329,7 +337,7 @@ mod tests {
     #[case::config_env("git --config-env=core.hooksPath=X push", Some(SKIP_REASON))]
     #[case::push("git push origin x", None)]
     fn an_agent_cannot_get_round_the_gate(#[case] line: &str, #[case] reason: Option<&str>) {
-        assert_eq!(bypass(line), reason);
+        assert_eq!(bypass(line, WORDS), reason);
     }
 
     #[test]
@@ -347,7 +355,7 @@ mod tests {
         }))
         .unwrap();
 
-        let got = refusal(&input, &ctx(root.path()));
+        let got = refusal(&input, &ctx(root.path()), WORDS);
 
         assert!(got.is_some_and(|why| why.contains("examplecorp")));
     }

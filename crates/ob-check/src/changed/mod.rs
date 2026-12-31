@@ -18,6 +18,7 @@ mod cargo_tests;
 #[path = "tests.rs"]
 mod tests;
 
+use ob_shellview::Vocabulary;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use ob_checkq::scope::{Rule, find_refusal};
@@ -39,6 +40,8 @@ const TEST_TARGETS: [&str; 2] = ["test", "test:unit"];
 /// Where a run's changes come from and what it runs.
 #[derive(Debug, Clone)]
 pub(crate) struct ChangedPlan {
+    /// The tool names that read the planned commands.
+    pub(crate) vocabulary: Vocabulary,
     pub(crate) repo: String,
     /// The ref the changes are measured against.
     pub(crate) base: String,
@@ -488,11 +491,11 @@ struct Reached {
 }
 
 /// Whether `command` runs a `just` recipe in `full_suite`.
-fn runs_full_suite(command: &str, full_suite: &[String]) -> bool {
+fn runs_full_suite(command: &str, full_suite: &[String], vocabulary: Vocabulary) -> bool {
     split_command(command).is_ok_and(|segments| {
         segments.iter().any(|words| {
             find_refusal(
-                words,
+                (words, vocabulary),
                 usize::MAX,
                 Some(full_suite),
                 &HashMap::<String, String>::new(),
@@ -535,7 +538,7 @@ fn planned_commands(plan: &ChangedPlan, deps: &dyn Deps) -> (Vec<Step>, bool) {
         } = reached;
         let narrow = match (reach, narrowed, configured) {
             (cargo::Reach::All(_), Some(names), Some(command))
-                if runs_full_suite(command, &plan.full_suite) =>
+                if runs_full_suite(command, &plan.full_suite, plan.vocabulary) =>
             {
                 if names.is_empty() {
                     skipped = true;
@@ -865,7 +868,7 @@ fn other_linters(plan: &ChangedPlan, deps: &dyn Deps) -> Result<Vec<Step>, i32> 
         .filter(|project| {
             let show = ["nx", "show", "project", project, "--json"].map(str::to_owned);
 
-            !lint::runs_eslint(&deps.step(&show, StepKind::List).output)
+            !lint::runs_eslint(&deps.step(&show, StepKind::List).output, plan.vocabulary)
         })
         .map(|project| {
             let words = ["nx".to_owned(), "run".to_owned(), format!("{project}:lint")];

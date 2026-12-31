@@ -72,7 +72,7 @@ fn ticket_for(meta: &Path, plan: &Plan, queued_at_ms: i64, hold: Option<&Stamped
         lane: lane_of(plan),
         requeued_at_ms: None,
         kind: Some(
-            check_kind(&plan.command, &plan.target.check_kinds())
+            check_kind(&plan.command, &plan.target.check_kinds(), plan.vocabulary)
                 .name()
                 .to_owned(),
         ),
@@ -195,6 +195,7 @@ impl Session<'_, '_> {
             &Run {
                 ticket: &self.me,
                 recipes: &self.ctx.plan.target.check_kinds(),
+                vocabulary: self.ctx.plan.vocabulary,
                 mode: self.ctx.run_mode(),
                 started_ms: started.unwrap_or(now),
                 ended_ms: started.map(|_| now),
@@ -296,6 +297,7 @@ impl Session<'_, '_> {
             &Run {
                 ticket: &self.me,
                 recipes: &self.ctx.plan.target.check_kinds(),
+                vocabulary: self.ctx.plan.vocabulary,
                 mode: self.ctx.run_mode(),
                 started_ms: system_clock_ms(),
                 ended_ms: None,
@@ -363,7 +365,7 @@ impl Session<'_, '_> {
             compiles,
             jobs: shared_jobs(
                 plan.caps.job_budget,
-                plan.heavy && uses_cargo(&plan.inv.cmd),
+                plan.heavy && uses_cargo(&plan.inv.cmd, plan.vocabulary),
                 &plan.inv.cmd,
                 meta,
                 &|key| {
@@ -398,7 +400,7 @@ impl Session<'_, '_> {
                 .or_else(|| (self.ctx.vars)(key))
         };
 
-        (plan.sccache && uses_cargo(&plan.inv.cmd))
+        (plan.sccache && uses_cargo(&plan.inv.cmd, plan.vocabulary))
             .then(|| {
                 let lock = self.ctx.meta.join("sccache.lock");
 
@@ -453,6 +455,12 @@ impl Session<'_, '_> {
         }
     }
 
+    fn note_load(&self) {
+        if let Some(load) = system_load_percent() {
+            self.load.get_or_init(|| load);
+        }
+    }
+
     /// Run the command under the ticket, then record the run.
     fn run(&self, log: &mut dyn FnMut(&str)) -> Result<Outcome, Option<Exit>> {
         let plan = self.ctx.plan;
@@ -466,9 +474,7 @@ impl Session<'_, '_> {
 
             return Err(None);
         }
-        if let Some(load) = system_load_percent() {
-            self.load.get_or_init(|| load);
-        }
+        self.note_load();
         let started = system_clock_ms();
         let (spec, limits) = self.spec();
         let held = Ticket {
@@ -538,7 +544,13 @@ impl Session<'_, '_> {
             let seen = output.as_deref().filter(|text| !text.is_empty());
 
             let text = reason::with_stdout(self.ctx.stdout_file, seen.unwrap_or(&tail));
-            let failure = reason::classify(&plan.command, code, &text, &plan.target.check_kinds());
+            let failure = reason::classify(
+                &plan.command,
+                code,
+                &text,
+                &plan.target.check_kinds(),
+                plan.vocabulary,
+            );
 
             match seen {
                 Some(_) => failure,
@@ -569,7 +581,7 @@ impl Session<'_, '_> {
         if output.len() >= self.ctx.plan.checkq.output.keep_bytes() {
             return None;
         }
-        let tool = targets_of(&self.me.command)?.tool;
+        let tool = targets_of(&self.me.command, self.ctx.plan.vocabulary)?.tool;
 
         counts_of(&tool, output).map(Box::new)
     }
@@ -590,6 +602,7 @@ impl Session<'_, '_> {
             &Run {
                 ticket: &self.me,
                 recipes: &self.ctx.plan.target.check_kinds(),
+                vocabulary: self.ctx.plan.vocabulary,
                 mode: self.ctx.run_mode(),
                 started_ms: started,
                 ended_ms: Some(ended),

@@ -7,13 +7,20 @@ use ob_cli::Env;
 use ob_cli::git::Cli;
 use ob_fs::liveness::pid_alive;
 use ob_proto::gui::WorkRow;
+use ob_provider::Registry;
 use ob_view::read::{Probe, Settings, view_with};
 
 use crate::{Exit, Io, Server, held_lists, held_worklist, worklist_facts};
 
 const USAGE: &str = "usage: overbridge view sidebar|requests|worklist|prs [reviews]|agent <workspace>|top <workspace>|turns <workspace>";
 
-pub(crate) fn run(env: &Env, server: &dyn Server, args: &[&str], io: &mut Io<'_>) -> Exit {
+pub(crate) fn run(
+    env: &Env,
+    server: &dyn Server,
+    providers: Registry,
+    args: &[&str],
+    io: &mut Io<'_>,
+) -> Exit {
     if args.is_empty() || args.len() > 2 {
         drop(writeln!(io.err, "overbridge: {USAGE}"));
 
@@ -31,6 +38,7 @@ pub(crate) fn run(env: &Env, server: &dyn Server, args: &[&str], io: &mut Io<'_>
         .unwrap_or(serde_json::Value::Null);
 
     let mut settings = Settings::of(&config);
+    settings.vocabulary = Some(providers.vocabulary());
     if settings.working_hours.is_some() {
         settings.offset_min = ob_history_native::local_offset_min();
     }
@@ -74,6 +82,7 @@ mod tests {
         let exit = run(
             &env,
             &crate::NoServer,
+            ob_provider::Registry::new(&[], &[]),
             words,
             &mut Io {
                 now_ms: 0,

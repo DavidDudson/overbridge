@@ -747,7 +747,7 @@ mod tests {
             &root.env,
             &Cli,
             words,
-            (&Registry::default(), Providers::new(&[])),
+            (&Registry::default(), ob_provider::registry![]),
         )
     }
 

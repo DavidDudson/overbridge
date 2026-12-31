@@ -1,5 +1,6 @@
 //! From the next major release `gh stack submit` is refused while a layer it pushes has an undecided finding.
 
+use ob_shellview::Vocabulary;
 use std::path::{Path, PathBuf};
 
 use ob_shellview::command_invocations;
@@ -11,8 +12,13 @@ use crate::tools::Scope;
 type Layer = (String, Option<u64>);
 
 /// The folder of each `gh stack submit` that `command` runs, as its `cd`s leave it.
-fn submit_dirs(command: &str, cwd: &Path, expand: impl Fn(&Path, &str) -> PathBuf) -> Vec<PathBuf> {
-    command_invocations(command)
+fn submit_dirs(
+    command: &str,
+    cwd: &Path,
+    expand: impl Fn(&Path, &str) -> PathBuf,
+    vocabulary: Vocabulary,
+) -> Vec<PathBuf> {
+    command_invocations(command, vocabulary)
         .iter()
         .scan(cwd.to_path_buf(), |dir, call| {
             if call.program == "cd"
@@ -89,7 +95,12 @@ pub(crate) fn refusal(command: &str, scope: &Scope<'_>, cwd: &Path) -> Option<St
     if !command.contains("submit") {
         return None;
     }
-    let dirs = submit_dirs(command, cwd, |dir, to| scope.expand_in(dir, to));
+    let dirs = submit_dirs(
+        command,
+        cwd,
+        |dir, to| scope.expand_in(dir, to),
+        scope.vocabulary,
+    );
 
     held(
         scope.ctx.next_major,
@@ -101,6 +112,8 @@ pub(crate) fn refusal(command: &str, scope: &Scope<'_>, cwd: &Path) -> Option<St
 
 #[cfg(test)]
 mod tests {
+    const WORDS: Vocabulary = ob_provider_all::PROVIDERS.vocabulary();
+
     use pretty_assertions::assert_eq;
     use rstest::rstest;
 
@@ -113,7 +126,7 @@ mod tests {
     #[case::pushed("gh stack push", &[])]
     #[case::quoted("echo 'gh stack submit'", &[])]
     fn finds_what_submits(#[case] command: &str, #[case] want: &[&str]) {
-        let got = submit_dirs(command, Path::new("/ws/app"), |dir, to| dir.join(to));
+        let got = submit_dirs(command, Path::new("/ws/app"), |dir, to| dir.join(to), WORDS);
 
         assert_eq!(got, want.iter().map(PathBuf::from).collect::<Vec<_>>());
     }

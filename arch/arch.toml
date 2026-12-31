@@ -95,7 +95,7 @@ ob-pty = 4
 ob-propose = 6
 ob-propose-ui = 7
 ob-proto = 1
-ob-shellview = 1
+ob-shellview = 0
 ob-spawn = 1
 ob-smoke = 1
 ob-stacks = 3
@@ -135,6 +135,7 @@ ob-provider-jira = 2
 ob-provider-copilot = 2
 ob-provider-coderabbit = 2
 ob-provider-git-hooks = 2
+ob-provider-all = 3                 # every provider, for tests only
 obd = 7
 obd-client = 8
 obd-cmd = 8
@@ -142,18 +143,18 @@ xtask = 1
 
 # Only these crates may depend on an ob-provider-* crate: they build the registry. Providers may depend on each other.
 [providers]
-roots = ["ob", "obd", "ob-hook"]
+roots = ["ob", "obd", "ob-hook", "ob-gui"]
 
 # How often engine sources name each provider (every crate's src but ob-provider-* and xtask). The count must equal the
 # number here: a change that removes names lowers it, and nothing raises it.
 [provider-names]
-github = 1485
+github = 1484
 jira = 563
 copilot = 163
 coderabbit = 285
 typescript = 167
-nx = 628
-cargo = 524
+nx = 591
+cargo = 510
 
 # Functional-core crates. They get the strict rules (bare-primitive, fallible-new, conversion-fn,
 # mut-self, dyn-in-core) and must carry the clippy.core.toml copy as their clippy.toml.

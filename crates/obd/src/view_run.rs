@@ -224,6 +224,7 @@ fn view_settings(root: &Path) -> Settings {
     static OFFSET_MIN: std::sync::OnceLock<f64> = std::sync::OnceLock::new();
 
     let mut settings = Settings::of(&root_config(root));
+    settings.vocabulary = Some(crate::providers::PROVIDERS.vocabulary());
     let parse = |text: &str| ob_config::parse_yaml(text, "config.yml").ok();
     settings.automation = ob_automation::AutomationSection::of_root(
         ob_config::read_root_text(&root.join("config.yml")),

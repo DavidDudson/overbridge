@@ -338,7 +338,7 @@ pub fn run_with(
         ["prs", "act", rest @ ..] => prs_act(env, server, rest, io),
         ["explore", rest @ ..] => explore_sync::run(env, rest, io),
         ["sync-main", rest @ ..] => sync_main::run(env, rest, io),
-        ["view", rest @ ..] => view::run(env, server, rest, io),
+        ["view", rest @ ..] => view::run(env, server, providers, rest, io),
         ["whip", "plan", rest @ ..] => whip_plan::run(env, server, rest, io),
         ["lsp", rest @ ..] => lsp::run(env, server, rest, io),
         ["phase", rest @ ..] => phase::run(env, rest, io),
@@ -374,7 +374,7 @@ mod tests {
         let exit = run(
             &env,
             &words,
-            Registry::new(&[]),
+            ob_provider::registry![],
             &mut Io {
                 now_ms: 0,
                 out: &mut out,
@@ -441,7 +441,7 @@ mod tests {
             let args: Vec<String> = route.iter().map(|ws| (*ws).to_owned()).collect();
 
             assert_eq!(
-                run(&env, &args, Registry::new(&[]), &mut io),
+                run(&env, &args, ob_provider::registry![], &mut io),
                 Exit::Fallback,
                 "{route:?}"
             );

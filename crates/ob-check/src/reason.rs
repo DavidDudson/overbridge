@@ -1,5 +1,6 @@
 //! Why a check failed, read from the end of its output. Only the category and a count leave here.
 
+use ob_shellview::Vocabulary;
 use std::{
     borrow::Cow,
     fs::File,
@@ -102,6 +103,7 @@ pub fn classify(
     code: i32,
     output: &str,
     recipes: &[(String, CheckKind)],
+    vocabulary: Vocabulary,
 ) -> Failure {
     // the shell's codes for a command it could not run
     if matches!(code, 126 | 127) {
@@ -109,7 +111,7 @@ pub fn classify(
     }
     if output.trim().is_empty() {
         // nothing to read: only the kind of command can still name the failure
-        let named = by_class(command, recipes);
+        let named = by_class(command, recipes, vocabulary);
 
         return if named == FailReason::Unknown {
             FailReason::Empty.into()
@@ -128,7 +130,7 @@ pub fn classify(
         };
     }
     by_marks(&plain)
-        .unwrap_or_else(|| by_class(command, recipes))
+        .unwrap_or_else(|| by_class(command, recipes, vocabulary))
         .into()
 }
 
@@ -148,8 +150,8 @@ fn by_marks(plain: &str) -> Option<FailReason> {
 }
 
 /// What a failure of this kind of command is when its output says nothing.
-fn by_class(command: &str, recipes: &[(String, CheckKind)]) -> FailReason {
-    match classify_command(command, recipes) {
+fn by_class(command: &str, recipes: &[(String, CheckKind)], vocabulary: Vocabulary) -> FailReason {
+    match classify_command(command, recipes, vocabulary) {
         CommandClass::Lint | CommandClass::Format => FailReason::Lint,
         CommandClass::Typecheck => FailReason::Compile,
         CommandClass::Budget => FailReason::Budget,
@@ -235,6 +237,8 @@ fn is_quiet_pytest(words: &[&str], line: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
+    const WORDS: ob_shellview::Vocabulary = ob_provider_all::PROVIDERS.vocabulary();
+
     use ob_proto::history::FailReason::{
         self, Budget, Compile, Empty, Environment, Lint, Test, Unknown,
     };
@@ -359,7 +363,7 @@ mod tests {
         #[case] failed_tests: Option<u64>,
     ) {
         assert_eq!(
-            classify(command, code, output, &[]),
+            classify(command, code, output, &[], WORDS),
             Failure {
                 reason,
                 failed_tests
@@ -374,7 +378,13 @@ mod tests {
         #[case] command: &str,
         #[case] failed_tests: Option<u64>,
     ) {
-        let failure = classify(command, 101, "test result: FAILED. 0 passed; 2 failed", &[]);
+        let failure = classify(
+            command,
+            101,
+            "test result: FAILED. 0 passed; 2 failed",
+            &[],
+            WORDS,
+        );
 
         assert_eq!(failure.from_tail(command).failed_tests, failed_tests);
     }

@@ -1,6 +1,7 @@
 //! Hand-written Copilot review requests (`gh api -X POST .../requested_reviewers`) and the
 //! `pr request-reviews` command that replaces them.
 
+use ob_shellview::Vocabulary;
 use std::sync::LazyLock;
 
 use ob_shellview::js::{group, re};
@@ -73,8 +74,8 @@ fn post_of(args: &[String]) -> Option<ReviewPost> {
 }
 
 #[must_use]
-pub fn review_posts(command: &str) -> Vec<ReviewPost> {
-    gh_calls(command)
+pub fn review_posts(command: &str, vocabulary: Vocabulary) -> Vec<ReviewPost> {
+    gh_calls(command, vocabulary)
         .iter()
         .filter_map(|args| post_of(args))
         .collect()
@@ -104,6 +105,8 @@ pub fn advice(posts: &[ReviewPost], repo: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    const WORDS: Vocabulary = ob_provider_all::PROVIDERS.vocabulary();
+
     use super::*;
 
     #[rstest::rstest]
@@ -124,7 +127,7 @@ mod tests {
         "overbridge pr request-reviews r --pr 7"
     )]
     fn a_copilot_request_is_pointed_at_the_command(#[case] cmd: &str, #[case] want: &str) {
-        let said = advice(&review_posts(cmd), "app");
+        let said = advice(&review_posts(cmd, WORDS), "app");
 
         assert!(said.contains(want), "{said}");
     }
@@ -145,6 +148,6 @@ mod tests {
         "overbridge request -- gh api repos/o/r/pulls/7/requested_reviewers -f reviewers[]=Copilot"
     )]
     fn these_are_left_alone(#[case] cmd: &str) {
-        assert_eq!(review_posts(cmd), Vec::<ReviewPost>::new());
+        assert_eq!(review_posts(cmd, WORDS), Vec::<ReviewPost>::new());
     }
 }

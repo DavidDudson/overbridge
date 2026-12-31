@@ -9,10 +9,10 @@ use ob_work::skill::{Host, begin, prereqs};
 use ob_work::{Exit, Io, ROUTES, run};
 use pretty_assertions::assert_eq;
 
-const PROVIDERS: ob_provider::Registry = ob_provider::Registry::new(&[
+const PROVIDERS: ob_provider::Registry = ob_provider::registry![
     ob_provider_typescript::PROVIDER,
     ob_provider_git_hooks::PROVIDER,
-]);
+];
 
 type Res<T> = Result<T, Box<dyn Error>>;
 

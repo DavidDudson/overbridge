@@ -3,6 +3,7 @@
 //! Every field a view reads is typed; an unknown field is ignored. A line of an unknown `kind`, or without a numeric `at`, is not a record
 //! (`store::read_all` drops it).
 
+use crate::legacy_words::RECORDED;
 use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
@@ -300,7 +301,7 @@ fn class_of(command: &str) -> &'static str {
             seen.clear();
         }
 
-        let class = check_kind(command, &[]).name();
+        let class = check_kind(command, &[], RECORDED).name();
 
         seen.insert(command.to_owned(), class);
         class

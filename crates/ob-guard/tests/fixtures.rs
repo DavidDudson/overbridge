@@ -12,6 +12,8 @@ use ob_testkit::{fixture, read_json};
 use rstest::rstest;
 use serde_json::Value;
 
+const WORDS: ob_shellview::Vocabulary = ob_provider_all::PROVIDERS.vocabulary();
+
 fn strings(value: Option<&Value>) -> Vec<String> {
     value
         .and_then(Value::as_array)
@@ -182,7 +184,7 @@ fn replays_the_typescript_verdicts() {
             std::fs::write(&file, text).unwrap();
         }
 
-        let got = check(&input, &ctx_of(&case["ctx"], dir.path()));
+        let got = check(&input, &ctx_of(&case["ctx"], dir.path()), WORDS);
         let want = expected_verdict(&case, &name);
 
         judged += 1;
@@ -220,7 +222,7 @@ fn refused(command: &str) -> Result<bool, Box<dyn std::error::Error>> {
     let dir = tempfile::tempdir()?;
 
     Ok(matches!(
-        check(&input, &ctx_of(&ctx, dir.path())),
+        check(&input, &ctx_of(&ctx, dir.path()), WORDS),
         Verdict::Block(_)
     ))
 }
@@ -246,7 +248,7 @@ fn comments_mode_decides_a_comment(#[case] mode: &str, #[case] block: bool) {
     .unwrap();
     let ctx = serde_json::json!({ "root": path, "ws": "ws1", "home": "/home/u" });
 
-    let verdict = check(&input, &ctx_of(&ctx, root.path()));
+    let verdict = check(&input, &ctx_of(&ctx, root.path()), WORDS);
 
     assert_eq!(matches!(verdict, Verdict::Block(_)), block);
 }
@@ -274,7 +276,7 @@ fn a_waiting_draft_holds_a_merge(#[case] command: &str, #[case] status: &str, #[
     .unwrap();
     let ctx = serde_json::json!({ "root": path, "ws": "ws1", "home": "/home/u" });
 
-    let verdict = check(&input, &ctx_of(&ctx, root.path()));
+    let verdict = check(&input, &ctx_of(&ctx, root.path()), WORDS);
 
     assert_eq!(
         matches!(&verdict, Verdict::Block(why) if why == ob_fs::DRAFT_HOLD),
@@ -317,7 +319,7 @@ fn a_repo_set_to_none_takes_no_comment(
     .unwrap();
     let ctx = serde_json::json!({ "root": path, "ws": "ws1", "home": "/home/u" });
 
-    let verdict = check(&input, &ctx_of(&ctx, root.path()));
+    let verdict = check(&input, &ctx_of(&ctx, root.path()), WORDS);
 
     assert_eq!(matches!(verdict, Verdict::Block(_)), block, "{verdict:?}");
 }
@@ -391,7 +393,7 @@ fn a_link_target_is_read_from_the_links_folder(#[case] command: &str, #[case] bl
     .unwrap();
     let ctx = serde_json::json!({ "root": path, "ws": "ws1", "home": path });
 
-    let verdict = check(&input, &ctx_of(&ctx, root.path()));
+    let verdict = check(&input, &ctx_of(&ctx, root.path()), WORDS);
 
     assert_eq!(matches!(verdict, Verdict::Block(_)), block, "{verdict:?}");
 }

@@ -12,11 +12,11 @@ use ob_cli::Env;
 use obd_cmd::{Exit, Io, ROUTES, run};
 use pretty_assertions::assert_eq;
 
-const PROVIDERS: ob_provider::Registry = ob_provider::Registry::new(&[
+const PROVIDERS: ob_provider::Registry = ob_provider::registry![
     ob_provider_rust::PROVIDER,
     ob_provider_nx::PROVIDER,
     ob_provider_typescript::PROVIDER,
-]);
+];
 
 fn golden() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/golden")

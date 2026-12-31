@@ -233,7 +233,7 @@ mod tests {
         std::fs::write(at.join("ci/build.yml"), "")?;
         std::fs::write(at.join(MANIFEST), r#"{"devDependencies":{"tool":"1"}}"#)?;
 
-        let found = gather(Registry::new(PROVIDERS), at);
+        let found = gather(Registry::new(PROVIDERS, &[]), at);
 
         assert_eq!(
             (found.files, found.dependencies),

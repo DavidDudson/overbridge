@@ -6,6 +6,7 @@ mod activate;
 pub use activate::{Activation, Evidence, Overrides, Source, activate};
 
 use ob_section::SectionInfo;
+use ob_shellview::{ToolFacts, Vocabulary};
 use serde::Serialize;
 
 /// The capability a provider supplies.
@@ -142,6 +143,7 @@ pub struct Facts {
     pub test_globs: &'static [&'static str],
     pub hook_frameworks: &'static [HookFramework],
     pub require_check: &'static [CheckedProgram],
+    pub tools: ToolFacts,
 }
 
 impl Facts {
@@ -154,6 +156,7 @@ impl Facts {
         test_globs: &[],
         hook_frameworks: &[],
         require_check: &[],
+        tools: ToolFacts::NONE,
     };
 }
 
@@ -180,19 +183,34 @@ pub enum Defect {
     },
 }
 
-/// Providers in registration order.
+/// Providers in registration order, with their tool names. Build one with [`registry!`], which keeps the two in step.
 #[derive(Debug, Clone, Copy)]
-pub struct Registry(&'static [Provider]);
+pub struct Registry(&'static [Provider], &'static [ToolFacts]);
+
+/// The [`Registry`] of the listed providers.
+#[macro_export]
+macro_rules! registry {
+    ($($provider:expr),* $(,)?) => {
+        $crate::Registry::new(&[$($provider),*], &[$($provider.facts.tools),*])
+    };
+}
 
 impl Registry {
+    #[doc(hidden)]
     #[must_use]
-    pub const fn new(providers: &'static [Provider]) -> Self {
-        Self(providers)
+    pub const fn new(providers: &'static [Provider], tools: &'static [ToolFacts]) -> Self {
+        Self(providers, tools)
     }
 
     #[must_use]
     pub const fn providers(self) -> &'static [Provider] {
         self.0
+    }
+
+    /// Every registered provider's tool names, active or not, so detection removes no refusal.
+    #[must_use]
+    pub const fn vocabulary(self) -> Vocabulary {
+        Vocabulary::new(self.1)
     }
 
     fn facts<Item>(
@@ -301,7 +319,7 @@ mod tests {
         ];
 
         for (providers, want) in cases {
-            assert_eq!(Registry::new(providers).check(), want);
+            assert_eq!(Registry::new(providers, &[]).check(), want);
         }
     }
 }

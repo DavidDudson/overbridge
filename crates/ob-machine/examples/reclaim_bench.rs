@@ -11,11 +11,11 @@ use ob_machine::reclaim::{self, Machine};
 use ob_machine::usage_record::MachineSample;
 use ob_proc::usage;
 
-const PROVIDERS: ob_provider::Registry = ob_provider::Registry::new(&[
+const PROVIDERS: ob_provider::Registry = ob_provider::registry![
     ob_provider_rust::PROVIDER,
     ob_provider_nx::PROVIDER,
     ob_provider_typescript::PROVIDER,
-]);
+];
 
 const WARMUP: usize = 200;
 const COUNT: usize = 2_000;

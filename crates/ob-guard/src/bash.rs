@@ -3,6 +3,7 @@
 //! The native-tools rule advises (a ban blocks); the per-item `gh` read nudge is judged only when the run keeps a record of recent reads,
 //! else the call is [`Verdict::Deferred`].
 
+use ob_shellview::{Invocation, Vocabulary};
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 
@@ -57,6 +58,7 @@ pub(crate) fn check(input: &hook::Input, scope: &Scope<'_>) -> Verdict {
         &cwd,
         &|dir, part| scope.expand_in(dir, part),
         &|abs| scope.shared(abs),
+        scope.vocabulary,
     ) {
         return Verdict::Block(reason);
     }
@@ -110,11 +112,15 @@ pub(crate) fn check(input: &hook::Input, scope: &Scope<'_>) -> Verdict {
 }
 
 /// The review, title and deny rules of a `gh pr` write asked for through a native tool, read as its command.
-pub(crate) fn pr_write_refusal(command: &str, ctx: &crate::tools::Ctx) -> Option<String> {
+pub(crate) fn pr_write_refusal(
+    command: &str,
+    ctx: &crate::tools::Ctx,
+    vocabulary: Vocabulary,
+) -> Option<String> {
     if ctx.setting == Setting::Review {
         return Some(REVIEW_BLOCK.to_owned());
     }
-    if let Some(title) = title_refusal(&command_invocations(command)) {
+    if let Some(title) = title_refusal(&command_invocations(command, vocabulary)) {
         return Some(title);
     }
     match deny::first_match(&ctx.deny, command) {
@@ -161,7 +167,7 @@ fn shell_reason(
         );
     }
 
-    let calls = command_invocations(cmd);
+    let calls = command_invocations(cmd, scope.vocabulary);
 
     // before the runner ban, so `bunx nx run app:build` is sent to the check queue
     if let Some(unchecked) = unchecked_tool(&calls, &ctx.require_check, &ctx.require_check_scripts)
@@ -173,7 +179,7 @@ fn shell_reason(
         ));
     }
 
-    if let Some(runner) = runner_refusal(cmd) {
+    if let Some(runner) = runner_refusal(cmd, scope.vocabulary) {
         return block(runner);
     }
 
@@ -199,20 +205,7 @@ fn shell_reason(
         ));
     }
 
-    let invocations: Vec<Vec<String>> = calls
-        .iter()
-        .filter(|call| matches!(call.program.as_str(), "overbridge" | "ws"))
-        .map(|call| call.args.clone())
-        .collect();
-    let native = crate::native::verdict(
-        &invocations,
-        &crate::native::Policy {
-            mode: ctx.native,
-            allow: &ctx.native_allow,
-            who: crate::native::Who::Workspace,
-            loaded: ctx.native_loaded,
-        },
-    );
+    let native = native_verdict(&calls, ctx);
 
     if let Some(reason) = native.block {
         return block(reason);
@@ -220,7 +213,7 @@ fn shell_reason(
 
     advice.extend(native.advice);
 
-    if let Some(reason) = post_refusal(cmd, ctx) {
+    if let Some(reason) = post_refusal(cmd, ctx, scope.vocabulary) {
         return block(reason.to_owned());
     }
 
@@ -259,19 +252,49 @@ fn shell_reason(
     // last, so a blocked call is not recorded as a read. Advice only: a per-item read costs time, not safety
     match &ctx.gh_nudge {
         GhNudge::Off => None,
-        GhNudge::Unrecorded => (!crate::gh_nudge::gh_reads(&view, cmd).is_empty())
-            .then_some(Verdict::Deferred("gh nudge")),
+        GhNudge::Unrecorded => (!crate::gh_nudge::gh_reads(&view, cmd, scope.vocabulary)
+            .is_empty())
+        .then_some(Verdict::Deferred("gh nudge")),
         GhNudge::Record(name) => {
-            advice.extend(crate::gh_nudge::gh_nudge(&view, cmd, &ctx.ws, name));
+            advice.extend(crate::gh_nudge::gh_nudge(
+                &view,
+                cmd,
+                &ctx.ws,
+                name,
+                scope.vocabulary,
+            ));
             None
         }
     }
 }
 
-fn post_refusal(cmd: &str, ctx: &crate::tools::Ctx) -> Option<&'static str> {
+/// What the native-tool rule says about the `overbridge` commands among `calls`.
+fn native_verdict(calls: &[Invocation], ctx: &crate::tools::Ctx) -> crate::native::Verdict {
+    let invocations: Vec<Vec<String>> = calls
+        .iter()
+        .filter(|call| matches!(call.program.as_str(), "overbridge" | "ws"))
+        .map(|call| call.args.clone())
+        .collect();
+
+    crate::native::verdict(
+        &invocations,
+        &crate::native::Policy {
+            mode: ctx.native,
+            allow: &ctx.native_allow,
+            who: crate::native::Who::Workspace,
+            loaded: ctx.native_loaded,
+        },
+    )
+}
+
+fn post_refusal(
+    cmd: &str,
+    ctx: &crate::tools::Ctx,
+    vocabulary: Vocabulary,
+) -> Option<&'static str> {
     if ctx.setting == Setting::Review
         && (GH_WRITES.iter().any(|pattern| is_match(pattern, cmd))
-            || crate::gh_write::gh_write(cmd).is_some())
+            || crate::gh_write::gh_write(cmd, vocabulary).is_some())
     {
         return Some(REVIEW_BLOCK);
     }
@@ -283,8 +306,8 @@ fn post_refusal(cmd: &str, ctx: &crate::tools::Ctx) -> Option<&'static str> {
         return Some(ob_fs::DRAFT_HOLD);
     }
 
-    crate::gh_write::posts_comment(cmd)
-        .then(|| comment_refusal(ctx, crate::gh_write::named_repos(cmd)))
+    crate::gh_write::posts_comment(cmd, vocabulary)
+        .then(|| comment_refusal(ctx, crate::gh_write::named_repos(cmd, vocabulary)))
         .flatten()
 }
 
@@ -310,7 +333,7 @@ fn raw_gh_reason(
     let repos = ctx.repos.as_deref();
 
     if ctx.next_major {
-        let reads: Vec<_> = crate::log_reads::log_reads(view)
+        let reads: Vec<_> = crate::log_reads::log_reads(view, scope.vocabulary)
             .into_iter()
             .filter(|read| crate::log_reads::served(read, &scope.ws_path, repos))
             .collect();
@@ -319,7 +342,7 @@ fn raw_gh_reason(
             return Some(crate::log_reads::refusal(&reads, &repo_of(scope, cwd)));
         }
     }
-    let posts: Vec<_> = crate::review_posts::review_posts(cmd)
+    let posts: Vec<_> = crate::review_posts::review_posts(cmd, scope.vocabulary)
         .into_iter()
         .filter(|post| crate::log_reads::held(post.repo.as_deref(), &scope.ws_path, repos))
         .collect();

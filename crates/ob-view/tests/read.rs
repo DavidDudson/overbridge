@@ -5,7 +5,7 @@ use std::path::Path;
 
 use ob_request::{Limits, NewRequest, Store};
 use ob_testkit::{fixture, read_json, temp_dir};
-use ob_view::read::{Probe, Settings, ViewError, view, view_with};
+use ob_view::read::{Probe, Settings, ViewError, view_with};
 use ob_view::worklist::{Facts, RowClass};
 use pretty_assertions::assert_eq;
 use serde_json::{Value, json};
@@ -32,6 +32,21 @@ fn stored(meta: &Path, name: &str) -> Option<std::sync::Arc<Value>> {
         .map(std::sync::Arc::new)
 }
 
+/// The settings obd builds: the root's, with every provider's words.
+fn settings(root: &Value) -> Settings {
+    Settings {
+        vocabulary: Some(ob_provider_all::PROVIDERS.vocabulary()),
+        ..Settings::of(root)
+    }
+}
+
+/// A view of `meta` with no root config, as obd reads it.
+fn view(meta: &Path, path: &str, probe: Probe<'_>) -> Result<Value, ViewError> {
+    view_with(meta, path, probe, &settings(&Value::Null), &|_| {
+        Facts::default()
+    })
+}
+
 fn held(meta: &Path) -> Settings {
     Settings {
         worklist: stored(meta, "worklist.json"),
@@ -40,7 +55,7 @@ fn held(meta: &Path) -> Settings {
             reviews: stored(meta, "prlist-reviews.json"),
         },
         tops: held_tops(meta),
-        ..Settings::of(&Value::Null)
+        ..settings(&Value::Null)
     }
 }
 
@@ -192,7 +207,7 @@ fn the_sidebar_is_built_from_the_state_agent_and_turn_files() -> Res {
         tops: held(&meta).tops,
         holds: serde_json::from_value(field(&config, "holds")?.clone())
             .map_err(|err| err.to_string())?,
-        ..Settings::of(&config)
+        ..settings(&config)
     };
     let built = view_with(&meta, "sidebar", probe, &settings, &|_| Facts::default());
     let mut view = plain(built.map_err(|err| err.to_string())?);
@@ -410,17 +425,13 @@ fn a_state_section_in_the_root_config_redraws_a_card_row() -> Res {
         &json!({"state": "waiting", "tool": "ExitPlanMode", "at": NOW}),
     )?;
 
-    let drawn = view_with(meta, "agent/ws1", probe, &Settings::of(&config), &|_| {
+    let drawn = view_with(meta, "agent/ws1", probe, &settings(&config), &|_| {
         Facts::default()
     })
     .map_err(|err| err.to_string())?;
-    let plain = view_with(
-        meta,
-        "agent/ws1",
-        probe,
-        &Settings::of(&Value::Null),
-        &|_| Facts::default(),
-    )
+    let plain = view_with(meta, "agent/ws1", probe, &settings(&Value::Null), &|_| {
+        Facts::default()
+    })
     .map_err(|err| err.to_string())?;
     let headline = |view: &Value| -> Result<(String, String), String> {
         let line = field(field(view, "state")?, "headline")?;

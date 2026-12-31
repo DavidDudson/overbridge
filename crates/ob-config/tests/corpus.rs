@@ -9,7 +9,7 @@ use pretty_assertions::assert_eq;
 use serde_json::{Value, json};
 
 const PROVIDERS: Registry =
-    Registry::new(&[ob_provider_typescript::PROVIDER, ob_provider_nx::PROVIDER]);
+    ob_provider::registry![ob_provider_typescript::PROVIDER, ob_provider_nx::PROVIDER];
 
 const CORPUS: &str = include_str!("../../../test/fixtures/config-corpus.json");
 

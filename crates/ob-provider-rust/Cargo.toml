@@ -10,6 +10,7 @@ repository.workspace = true
 publish.workspace = true
 
 [dependencies]
+ob-shellview = { path = "../ob-shellview" }
 ob-provider = { path = "../ob-provider" }
 
 [lints]

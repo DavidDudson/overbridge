@@ -14,11 +14,12 @@ pub(crate) struct Outcome {
     pub(crate) log: Vec<String>,
 }
 
-const PROVIDERS: ob_provider::Registry = ob_provider::Registry::new(&[
+const PROVIDERS: ob_provider::Registry = ob_provider::registry![
     ob_provider_rust::PROVIDER,
     ob_provider_nx::PROVIDER,
     ob_provider_typescript::PROVIDER,
-]);
+    ob_provider_js_package_managers::PROVIDER,
+];
 
 impl Outcome {
     pub(crate) fn said(&self, text: &str) -> bool {

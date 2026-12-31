@@ -18,6 +18,8 @@ use super::{
     parse_project_list,
 };
 
+const WORDS: ob_shellview::Vocabulary = ob_provider_all::PROVIDERS.vocabulary();
+
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 
 /// Why a recorded case cannot be read.
@@ -209,6 +211,7 @@ fn project_lists_and_steps_match() -> TestResult {
     for case in field(&all, "steps")?.as_array().into_iter().flatten() {
         let plan_json = field(case, "plan")?;
         let plan = ChangedPlan {
+            vocabulary: WORDS,
             repo: String::new(),
             base: text(plan_json, "base"),
             targets: Vec::new(),
@@ -287,6 +290,7 @@ fn a_run_goes_as_typescript_went() -> TestResult {
         let name = text(case, "name");
         let plan_json = field(case, "plan")?;
         let plan = ChangedPlan {
+            vocabulary: WORDS,
             repo: text(plan_json, "repo"),
             base: text(plan_json, "base"),
             targets: list(plan_json, "targets"),
@@ -335,6 +339,7 @@ fn a_run_goes_as_typescript_went() -> TestResult {
 #[test]
 fn changed_only_lint_runs_one_script_per_config_then_the_other_targets() {
     let plan = ChangedPlan {
+        vocabulary: WORDS,
         repo: "app".to_owned(),
         base: "origin/main".to_owned(),
         targets: vec!["lint".to_owned(), "typecheck".to_owned()],
@@ -387,6 +392,7 @@ fn changed_only_lint_alone_sets_the_exit_code(
     #[case] want: i32,
 ) {
     let plan = ChangedPlan {
+        vocabulary: WORDS,
         repo: "app".to_owned(),
         base: "origin/main".to_owned(),
         targets: vec!["lint".to_owned(), "typecheck".to_owned()],
@@ -418,6 +424,7 @@ fn changed_only_lint_alone_sets_the_exit_code(
 #[test]
 fn an_nx_lint_target_that_is_not_eslint_still_runs_and_its_time_limit_wins() {
     let plan = ChangedPlan {
+        vocabulary: WORDS,
         repo: "app".to_owned(),
         base: "origin/main".to_owned(),
         targets: vec!["lint".to_owned()],

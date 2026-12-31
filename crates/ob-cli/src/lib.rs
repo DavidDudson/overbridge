@@ -90,7 +90,12 @@ pub enum Outcome {
 
 /// Run `args` (the words after the program name).
 pub fn run(env: &Env, git: &dyn Git, args: &[String]) -> Outcome {
-    run_with_sections(env, git, args, (&Registry::default(), Providers::new(&[])))
+    run_with_sections(
+        env,
+        git,
+        args,
+        (&Registry::default(), ob_provider::registry![]),
+    )
 }
 
 /// As [`run`], with what this build links: `config show`, `check` and `schema` cover the sections, and `config root`

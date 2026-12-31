@@ -1,5 +1,6 @@
 //! The files behind `GET /view/<path>`, read into the inputs of the builders; the clock and pid probe are injected.
 
+use ob_shellview::Vocabulary;
 use std::cell::OnceCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -730,6 +731,7 @@ fn state_in(meta: &Path) -> Result<StateIn, ViewError> {
 
 /// A busy agent turns a failed current stage into a running one.
 struct Draw<'a> {
+    vocabulary: Option<Vocabulary>,
     look: &'a Registry,
     meta: &'a Path,
     now: u64,
@@ -787,12 +789,15 @@ fn card_of(
     ));
     let problems = progress::problems(draw.meta, ws, draw.held(ws), draw.prs());
     drawn.problems = (problems > 0).then(|| u64::from(problems));
-    drawn.check = state_check(&seen.checks);
+    drawn.check = state_check(&seen.checks, draw.vocabulary);
     drawn
 }
 
 /// The longest-running check, else the longest-queued one. `checks` are oldest first.
-fn state_check(checks: &[ob_state::CheckFacts]) -> Option<StateCheck> {
+fn state_check(
+    checks: &[ob_state::CheckFacts],
+    vocabulary: Option<Vocabulary>,
+) -> Option<StateCheck> {
     let running = checks
         .iter()
         .filter(|check| check.running_since_ms.is_some())
@@ -805,7 +810,8 @@ fn state_check(checks: &[ob_state::CheckFacts]) -> Option<StateCheck> {
                 .kind
                 .as_deref()
                 .and_then(ob_shellview::CheckKind::from_name)
-                .unwrap_or_else(|| check_kind(&shown.command, &[])),
+                .or_else(|| vocabulary.map(|words| check_kind(&shown.command, &[], words)))
+                .unwrap_or(ob_shellview::CheckKind::Other),
         ),
         running: running.is_some(),
     })
@@ -1387,6 +1393,8 @@ pub fn view(meta: &Path, path: &str, probe: Probe<'_>) -> Result<Value, ViewErro
 
 #[derive(Debug, Default)]
 pub struct Settings {
+    /// The tool names that class a check whose ticket carries no kind; unset, it draws as other.
+    pub vocabulary: Option<Vocabulary>,
     pub look: Registry,
     /// What the root config renames or recolours of the sidebar's groups.
     pub groups: Vec<GroupLook>,
@@ -1416,6 +1424,7 @@ impl Settings {
     #[must_use]
     pub fn of(root: &Value) -> Self {
         Self {
+            vocabulary: None,
             look: look(root),
             groups: group_looks(root),
             kinds: StateSection::load(root).map_or_default(|section| section.kinds),
@@ -1654,6 +1663,7 @@ pub fn view_with(
     let (name, arg, extra) = (parts.next().unwrap_or_default(), parts.next(), parts.next());
     let no_view = || ViewError::NoView(path.to_owned());
     let draw = Draw {
+        vocabulary: settings.vocabulary,
         look: &settings.look,
         meta,
         now: probe.now_ms,

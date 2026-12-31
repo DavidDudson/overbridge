@@ -5,6 +5,8 @@ use serde_json::json;
 
 use super::*;
 
+const WORDS: Vocabulary = ob_provider_all::PROVIDERS.vocabulary();
+
 const HIGH: &str = "\u{f0737}";
 const NORMAL: &str = "\u{f070b}";
 const LOW: &str = "\u{f072e}";
@@ -67,7 +69,7 @@ fn describes_commands(
 ) {
     assert_eq!(command_label(command), label);
     assert_eq!(command_group(command), group);
-    assert_eq!(classify_command(command, &[]), cls);
+    assert_eq!(classify_command(command, &[], WORDS), cls);
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -119,6 +121,7 @@ fn appends_the_bytes_the_typescript_writer_wrote() {
         Run {
             ticket: &ran,
             recipes: &[],
+            vocabulary: WORDS,
             started_ms: 5000,
             ended_ms: Some(9000),
             exit: 0,
@@ -151,6 +154,7 @@ fn appends_the_bytes_the_typescript_writer_wrote() {
         Run {
             ticket: &held,
             recipes: &[],
+            vocabulary: WORDS,
             started_ms: 5000,
             ended_ms: None,
             exit: 143,
@@ -166,6 +170,7 @@ fn appends_the_bytes_the_typescript_writer_wrote() {
         Run {
             ticket: &plain,
             recipes: &[],
+            vocabulary: WORDS,
             started_ms: 2000,
             ended_ms: Some(2500),
             exit: 1,

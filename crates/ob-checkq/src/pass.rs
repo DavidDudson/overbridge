@@ -4,6 +4,7 @@
 //! and renamed. Git reads sit behind [`Worktree`] so the stamps stay pure. A store keeps the order of its file, oldest entry first.
 
 use ob_fs::hex;
+use ob_shellview::Vocabulary;
 use std::cmp::Ordering;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -246,10 +247,11 @@ pub fn failed_on<'a>(
     entry: Entry<'_>,
     stamp: &Pass,
     cache: &Cache,
-    recipes: &[(String, CheckKind)],
+    (recipes, vocabulary): (&[(String, CheckKind)], Vocabulary),
 ) -> Option<&'a Failure> {
     let failure = store.get(&entry.key())?;
-    let limit = cache.failure_max_age_ms(check_kind(entry.command, recipes) == CheckKind::Test);
+    let limit =
+        cache.failure_max_age_ms(check_kind(entry.command, recipes, vocabulary) == CheckKind::Test);
 
     (failure.tree == stamp.tree
         && stamp.at_ms.saturating_sub(failure.at_ms) < limit
@@ -333,12 +335,17 @@ pub fn record_failure(meta: &Path, entry: Entry<'_>, failure: Option<Failure>, c
 
 /// The kind of a failed run: what stopped it when it did not fail by itself (queue give-up, time limit, stall or signal), else the command's.
 #[must_use]
-pub fn failure_kind(code: i64, command: &str, recipes: &[(String, CheckKind)]) -> &'static str {
+pub fn failure_kind(
+    code: i64,
+    command: &str,
+    recipes: &[(String, CheckKind)],
+    vocabulary: Vocabulary,
+) -> &'static str {
     match code {
         75 => "queue",
         124 => "timeout",
         ch if ch >= 128 => "killed",
-        _ => check_kind(command, recipes).name(),
+        _ => check_kind(command, recipes, vocabulary).name(),
     }
 }
 
