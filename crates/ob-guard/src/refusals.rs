@@ -9,7 +9,7 @@ use regress::Regex;
 /// The question every refused wait puts to the user, so no session sits on a long one.
 macro_rules! ask_about_wait {
     () => {
-        "Waiting over 60 s on a result the user wants is their call: ask with AskUserQuestion (header `Waiting`, question `<what> is still running. What now?`), options in this order: `Wake me when it finishes` (recommended: `overbridge wait <workspace> --until <condition>`, such as run-done:<repo>/<workflow>@<ref>, or pr-passes:<pr> plus pr-broken:<pr>, then end the turn, and overbridge starts it again with the result), `Check again in 5 minutes` (`--until after:5m`, then end the turn), `Carry on without it` (start the next task). A subagent cannot ask: it reports what it waits on and ends"
+        "Waiting over 60 s on a result the user wants is their call: ask with AskUserQuestion (header `Waiting`, question `<what> is still running. What now?`), options in this order: `Wake me when it finishes` (recommended: `overbridge wait <workspace> --until <condition>`, such as run-done:<repo>/<workflow>@<ref>, or pr-passes:<pr> plus pr-broken:<pr>, then end the turn, and overbridge starts it again with the result), `Check again in 5 minutes` (`--until after:5m`, then end the turn), `Carry on without it` (start the next task). A subagent cannot ask: it reports what it waits on and ends. In an unattended run, ask nothing: end the turn where the PR watch covers the wait, else take `Wake me when it finishes`"
     };
 }
 

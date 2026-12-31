@@ -95,6 +95,7 @@ const denialText = (waitedMs, plannedMs) => {
     '"Wake me when it finishes" (recommended: end the turn and let the result arrive on its own, or `overbridge wait <workspace> --until <condition>` first),',
     '"Check again in 5 minutes" (`overbridge wait <workspace> --until after:5m`, then end the turn),',
     '"Carry on without it" (start the next task).',
+    'In an unattended run, ask nothing and take the first.',
   ].join(' ')
 }
 
