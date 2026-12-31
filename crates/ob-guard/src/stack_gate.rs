@@ -33,12 +33,14 @@ fn submit_dirs(command: &str, cwd: &Path, expand: impl Fn(&Path, &str) -> PathBu
 }
 
 /// The first refusal among the layers of the stacks `dirs` submit. A folder whose layers are unknown is refused.
+/// Nothing is refused before the next major release.
 fn held(
+    next_major: bool,
     dirs: &[PathBuf],
     layers: impl Fn(&Path) -> Option<(String, Vec<Layer>)>,
     findings: impl Fn(&str, &Layer) -> Option<String>,
 ) -> Option<String> {
-    dirs.iter().find_map(|dir| {
+    dirs.iter().filter(|_| next_major).find_map(|dir| {
         let Some((repo, layers)) = layers(dir) else {
             return Some(
                 "cannot tell which layers this `gh stack submit` pushes, so their findings cannot be checked. Run it from the repo's folder on a stack branch".to_owned(),
@@ -85,12 +87,13 @@ fn findings_of(scope: &Scope<'_>, repo: &str, (branch, pr): &Layer) -> Option<St
 }
 
 pub(crate) fn refusal(command: &str, scope: &Scope<'_>, cwd: &Path) -> Option<String> {
-    if !scope.ctx.next_major || !command.contains("submit") {
+    if !command.contains("submit") {
         return None;
     }
     let dirs = submit_dirs(command, cwd, |dir, to| scope.expand_in(dir, to));
 
     held(
+        scope.ctx.next_major,
         &dirs,
         |dir| layers_at(scope, dir),
         |repo, layer| findings_of(scope, repo, layer),
@@ -117,10 +120,16 @@ mod tests {
     }
 
     #[rstest]
-    #[case::a_lower_layer("low", Some("low is held"))]
-    #[case::none("elsewhere", None)]
-    fn any_layer_holds_the_submit(#[case] undecided: &str, #[case] want: Option<&str>) {
+    #[case::stable(false, "low", None)]
+    #[case::a_lower_layer(true, "low", Some("low is held"))]
+    #[case::none(true, "elsewhere", None)]
+    fn any_layer_holds_the_submit(
+        #[case] next_major: bool,
+        #[case] undecided: &str,
+        #[case] want: Option<&str>,
+    ) {
         let got = held(
+            next_major,
             &[PathBuf::from("/ws/app")],
             |_| {
                 Some((
