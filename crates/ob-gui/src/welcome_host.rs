@@ -3,11 +3,11 @@
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
-use gpui::{AnyElement, Context, Window};
+use gpui::{AnyElement, Context, KeyDownEvent, Window};
 use ob_gui_views::WelcomeFlow;
 use serde::Serialize;
 
-use super::{Overlay, Shell};
+use super::{Cover, Overlay, Shell};
 use crate::tabs::Tab;
 use crate::welcome_view::{self, Act, OnAct};
 
@@ -79,6 +79,16 @@ pub(super) fn opened(shell: &mut Shell) {
 
 pub(super) fn open(shell: &Shell) -> bool {
     shell.overlay == Overlay::Tab(Tab::Welcome)
+}
+
+/// Only a plain press on the welcome in sight is Next, so a held or covered Enter never closes it.
+pub(super) fn takes_enter(shell: &Shell, event: &KeyDownEvent, window: &Window) -> bool {
+    open(shell)
+        && shell.focus.is_focused(window)
+        && matches!(shell.cover, Cover::None)
+        && !event.is_held
+        && !event.keystroke.modifiers.modified()
+        && event.keystroke.key == "enter"
 }
 
 /// Skip and the last page's Finish only close: neither changes a setting.

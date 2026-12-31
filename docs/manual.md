@@ -1348,7 +1348,7 @@ GUI F11, or a click on an armada in the workspace list: each armada's remaining 
 
 ### Welcome
 
-A new install (no repo registered yet) opens the welcome in the GUI, which explains the main features. **Skip** changes no setting. Open it again from the More menu or the command palette (`Tab: @welcome`).
+A new install (no repo registered yet) opens the welcome in the GUI, which explains the main features. **Skip** changes no setting. Open it again from the command palette (`Tab: @welcome`), or from the More menu of an open workspace.
 
 ### Changelog screen
 

@@ -1,6 +1,6 @@
 +++
 title = "A welcome for new installs"
-description = "A new install opens a welcome that explains the main features. Skip changes nothing. Reopen it from the More menu or the command palette."
+description = "A new install opens a welcome that explains the main features. Skip changes nothing. Reopen it from the command palette, or from the More menu of an open workspace."
 date = 2026-12-31
 
 [extra]

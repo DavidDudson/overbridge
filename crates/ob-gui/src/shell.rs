@@ -5150,10 +5150,7 @@ impl Shell {
             settings_host::toggle(self, window, cx);
         } else if settings_host::open(self) && is_save(event) {
             settings_host::save(self, window, cx);
-        } else if welcome_host::open(self)
-            && self.focus.is_focused(window)
-            && event.keystroke.key == "enter"
-        {
+        } else if welcome_host::takes_enter(self, event, window) {
             welcome_host::act(self, crate::welcome_view::Act::Next, window, cx);
         } else {
             return self.on_view_chord(event, window, cx);
