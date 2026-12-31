@@ -97,17 +97,50 @@ fn a_result_ends_the_turn(#[case] line: Value, #[case] want: Vec<ChatEvent>) {
 
 #[rstest]
 #[case::allow(
-    ChatCommand::PermissionReply { request: "r1".to_owned(), verdict: Verdict::Allow, message: None },
+    ChatCommand::PermissionReply { request: "r1".to_owned(), verdict: Verdict::Allow, message: None, command: None },
     json!({"behavior":"allow","updatedInput":{"command":"ls"}})
 )]
 #[case::deny(
-    ChatCommand::PermissionReply { request: "r1".to_owned(), verdict: Verdict::Deny, message: Some("not that".to_owned()) },
+    ChatCommand::PermissionReply { request: "r1".to_owned(), verdict: Verdict::Deny, message: Some("not that".to_owned()), command: None },
     json!({"behavior":"deny","message":"not that"})
 )]
 fn a_permission_reply_answers_the_waiting_call(#[case] command: ChatCommand, #[case] want: Value) {
     let mut stream = asked("Bash", &json!({"command":"ls"}));
 
     assert_eq!(written(&mut stream, command)["response"]["response"], want);
+}
+
+#[test]
+fn an_edited_command_runs_in_place_of_the_asked_one() {
+    let mut stream = asked("Bash", &json!({"command":"git push","timeout":5}));
+    let command = ChatCommand::PermissionReply {
+        request: "r1".to_owned(),
+        verdict: Verdict::Allow,
+        message: None,
+        command: Some("git push --dry-run".to_owned()),
+    };
+
+    assert_eq!(
+        written(&mut stream, command)["response"]["response"]["updatedInput"],
+        json!({"command":"git push --dry-run","timeout":5})
+    );
+}
+
+#[test]
+fn a_command_cannot_be_added_to_a_tool_that_runs_none() {
+    let mut stream = asked("Read", &json!({"file_path":"f"}));
+    let command = ChatCommand::PermissionReply {
+        request: "r1".to_owned(),
+        verdict: Verdict::Allow,
+        message: None,
+        command: Some("ls".to_owned()),
+    };
+
+    assert_eq!(
+        stream.command(command),
+        Err(Refused::NoCommand("r1".to_owned()))
+    );
+    assert_eq!(stream.permissions().count(), 1);
 }
 
 #[test]
@@ -136,6 +169,7 @@ fn a_reply_to_nothing_waiting_is_refused(#[case] tool: &str, #[case] request: &s
         request: request.to_owned(),
         verdict: Verdict::Allow,
         message: None,
+        command: None,
     };
 
     assert_eq!(

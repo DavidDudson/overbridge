@@ -198,7 +198,8 @@ pub fn enabled(root: &Path) -> bool {
 #[must_use]
 pub fn host(root: &Path, human: Verifier, publish: crate::chat_run::Publish) -> Host {
     Host {
-        chat: ChatHandle::new(spawn_run::chat_launcher(root), publish),
+        chat: ChatHandle::new(spawn_run::chat_launcher(root), publish)
+            .with_meta(crate::files::meta_dir(root)),
         drivers: Drivers::default(),
         root: root.to_path_buf(),
         human,

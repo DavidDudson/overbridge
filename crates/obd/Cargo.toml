@@ -68,6 +68,7 @@ getrandom.workspace = true
 ob-finish = { path = "../ob-finish" }
 ob-git = { path = "../ob-git" }
 ob-chat = { path = "../ob-chat" }
+ob-request = { path = "../ob-request" }
 ob-section = { path = "../ob-section" }
 ob-guard = { path = "../ob-guard" }
 ob-guardprop = { path = "../ob-guardprop" }

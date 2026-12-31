@@ -747,7 +747,10 @@ mod tests {
                 undo: None,
                 waiting: None,
                 script: None,
+                refusal: None,
+                more: Vec::new(),
             }),
+            prompt: None,
         }
     }
 
