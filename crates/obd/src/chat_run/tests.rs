@@ -223,3 +223,24 @@ async fn an_ended_session_closes_what_waited_and_a_restart_keeps_the_cursor() {
         )
     );
 }
+
+#[test]
+fn a_dropped_request_that_has_closed_is_not_kept() {
+    let mut kept = Vec::new();
+
+    keep(
+        &mut kept,
+        ChatEvent::Question {
+            request: "r1".to_owned(),
+            questions: serde_json::json!([]),
+        },
+    );
+    keep(
+        &mut kept,
+        ChatEvent::RequestClosed {
+            request: "r1".to_owned(),
+        },
+    );
+
+    assert_eq!(kept, []);
+}

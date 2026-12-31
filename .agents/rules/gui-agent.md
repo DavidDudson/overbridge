@@ -7,6 +7,7 @@ paths:
   - "crates/ob-gui/src/agent_heading.rs"
   - "crates/ob-gui/src/agent_picker*.rs"
   - "crates/ob-gui/src/agent_attach.rs"
+  - "crates/ob-gui/src/sdk_*.rs"
   - "crates/ob-gui/src/thread/**"
   - "crates/ob-gui/src/shell.rs"
   - "crates/ob-gui/src/controller.rs"
@@ -27,5 +28,6 @@ paths:
 - In the SDK view an edit's row opens its diff, editor and forge file (`sdk_jump.rs`). Pass a line only while no later edit of that file can have moved it (`ob_gui_chat::edit_at`).
 - With `gui-chat.enabled` and `gui-chat.sessions`, the agent pane heading switches a workspace between the terminal and the SDK view (`sdk_view.rs`), which draws `/view/chat/<ws>` and re-reads it on `chat:<ws>`. Switch only through `/chat/<ws>/start` with `takeover` and `/chat/<ws>/stop` with `idle`, and report why obd refused.
 - Hold a workspace's terminal agent (`Terminals::hold`) while its SDK view is chosen or being switched to. The choice is `sdk-view` in `gui-layout.json`.
+- Draw the SDK view's pending `AskUserQuestion` under its thread (`sdk_ask.rs`) from `PromptPane`, which holds the picks, and answer it only with a `question-reply` to `/chat/<ws>/command`. Draw an option's preview as text, without tags when it is HTML.
 - Approve a waiting plan only on the document whose text is the prompt's plan (`PlanApprovals`), once per request, with no button when none waits. Unsent comments go first, as a deny note, so the agent stays in plan mode; an approval sets the mode in the same reply.
 - `gui-chat.enabled` stays off by default.

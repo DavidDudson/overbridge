@@ -2226,6 +2226,14 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) -> bool {
+        if self.cover == Cover::None
+            && !keystroke.modifiers.modified()
+            && self.overlay == Overlay::None
+            && !self.turns_focused()
+            && sdk_view::ask_key(self, key, cx)
+        {
+            return true;
+        }
         if !self.root_prompted()
             || self.cover != Cover::None
             || keystroke.modifiers.modified()
@@ -7314,6 +7322,7 @@ impl Render for Shell {
     fn render(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
         let begun = Instant::now();
         click_log::on_screen(self.controller.screen(), cx);
+        sdk_view::prepare(self, window, cx);
         if std::mem::take(&mut self.more.menu.stale) {
             self.more.menu.open = None;
             cx.defer_in(window, more_host::open_more);

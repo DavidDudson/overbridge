@@ -136,11 +136,16 @@ impl LiveStream {
 
                 Ok(answered(request, &response))
             }
-            ChatCommand::QuestionReply { request, answers } => {
+            ChatCommand::QuestionReply {
+                request,
+                answers,
+                response,
+            } => {
                 let pending = self.take(&request, true)?;
                 let mut input = pending.input;
                 if let Some(fields) = input.as_object_mut() {
                     fields.insert("answers".to_owned(), json!(answers));
+                    fields.extend(response.map(|words| ("response".to_owned(), json!(words))));
                 }
 
                 Ok(answered(
