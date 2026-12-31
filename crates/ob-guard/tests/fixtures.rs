@@ -338,11 +338,24 @@ fn a_repo_set_to_none_takes_no_comment(
 #[case::after_cd("cd config && ln -s ../../docs/x links/x", false)]
 #[case::after_mkdir("mkdir -p new/links && ln -s ../../docs/x new/links/x", false)]
 #[case::after_another_command("ln -s .. new && ln -s ../../docs/x new/links/x", true)]
-#[case::shell_dir("overbridge shell app --dir config/links -- ln -s ../../docs/x x", false)]
+#[case::after_a_piped_command("mkdir a | ln -s .. new && ln -s ../../docs/x new/links/x", true)]
+#[case::shell_dir(
+    "overbridge shell app --dir config/links -- ln -s ../../docs/x x",
+    false
+)]
 #[case::shell_dir_climbs_out("overbridge shell app --dir config -- ln -s ../../../ws2/x x", true)]
-#[case::request("overbridge request --why new -- ln -s ../../docs/x config/links/x", false)]
-#[case::request_cwd("overbridge request --why new --cwd config/links -- ln -s ../../docs/x x", false)]
-#[case::request_climbs_out("overbridge request --why new -- ln -s ../../../../ws2/x config/links/x", true)]
+#[case::request(
+    "overbridge request --why new -- ln -s ../../docs/x config/links/x",
+    false
+)]
+#[case::request_cwd(
+    "overbridge request --why new --cwd config/links -- ln -s ../../docs/x x",
+    false
+)]
+#[case::request_climbs_out(
+    "overbridge request --why new -- ln -s ../../../../ws2/x config/links/x",
+    true
+)]
 fn a_link_target_is_read_from_the_links_folder(#[case] command: &str, #[case] block: bool) {
     let root = tempfile::tempdir().unwrap();
     let path = root.path().to_str().unwrap();

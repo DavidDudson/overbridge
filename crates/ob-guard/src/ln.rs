@@ -52,10 +52,9 @@ pub(crate) fn named(
             }
         }
     }
-    *settled &= matches!(
-        piece.split_whitespace().next(),
-        None | Some("cd" | "mkdir")
-    );
+    // another command can hide behind a pipe, `&` or substitution
+    *settled &= !piece.contains(['|', '&', '`', '$', '('])
+        && matches!(piece.split_whitespace().next(), None | Some("cd" | "mkdir"));
 
     links
         .iter()
@@ -73,7 +72,9 @@ pub(crate) fn named(
 /// then read from the working directory.
 fn links(piece: &str, scope: &Scope<'_>, dir: &Path) -> Option<Links> {
     // a redirect, pipe or substitution changes which words are operands
-    if piece.contains(['<', '>', '|', '&', '`', '$', '(', ')', '{', '}', '*', '?', '[', '\\']) {
+    if piece.contains([
+        '<', '>', '|', '&', '`', '$', '(', ')', '{', '}', '*', '?', '[', '\\',
+    ]) {
         return None;
     }
 
@@ -121,15 +122,11 @@ fn wrapped<'a>(
         (&"shell", Some(repo)) if !repo.starts_with('-') => {
             let worktree = scope.ws_path.join(repo);
 
-            value("--dir").map_or_else(
-                || worktree.clone(),
-                |sub| scope.expand_in(&worktree, sub),
-            )
+            value("--dir").map_or_else(|| worktree.clone(), |sub| scope.expand_in(&worktree, sub))
         }
-        (&"request", _) => value("--cwd").map_or_else(
-            || dir.to_path_buf(),
-            |sub| scope.expand_in(dir, sub),
-        ),
+        (&"request", _) => {
+            value("--cwd").map_or_else(|| dir.to_path_buf(), |sub| scope.expand_in(dir, sub))
+        }
         _ => return None,
     };
 
@@ -157,7 +154,10 @@ fn parse(words_of_ln: &[String]) -> Option<Args<'_>> {
 }
 
 fn long<'a>(args: &mut Args<'a>, option: &'a str, words: &mut impl Iterator<Item = &'a str>) {
-    match option.split_once('=').map_or((option, None), |(name, value)| (name, Some(value))) {
+    match option
+        .split_once('=')
+        .map_or((option, None), |(name, value)| (name, Some(value)))
+    {
         ("target-directory", value) => args.into = value.or_else(|| words.next()),
         ("suffix", None) => {
             words.next();
@@ -197,14 +197,16 @@ fn place(args: &Args<'_>, scope: &Scope<'_>, cwd: &Path) -> Option<Links> {
     } else {
         match args.operands.as_slice() {
             [] => return None,
-            [_] => (cwd.to_path_buf(), cwd.to_path_buf(), args.operands.as_slice()),
+            [_] => (
+                cwd.to_path_buf(),
+                cwd.to_path_buf(),
+                args.operands.as_slice(),
+            ),
             [targets @ .., last] => {
                 let link = scope.expand_in(cwd, last);
                 let linked_dir = args.has('n') && cwd.join(last).is_symlink();
                 let into = targets.len() > 1
-                    || (!args.has('T')
-                        && !linked_dir
-                        && (last.ends_with('/') || link.is_dir()));
+                    || (!args.has('T') && !linked_dir && (last.ends_with('/') || link.is_dir()));
                 let from = if into {
                     link.clone()
                 } else {
