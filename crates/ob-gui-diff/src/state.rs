@@ -19,8 +19,8 @@ use crate::copy::rows_text;
 use crate::edited::{Spot, edited_line, remembered};
 use crate::findings::Findings;
 use crate::focus::{
-    Choices, FileFocus, Opened, hidden, hides_change, reason_in, reasons, routine, safe_to_skip,
-    shown, unpadded, verdicts, why_hidden,
+    Choices, FileFocus, Opened, first_in, hidden, hides_change, reason_in, reasons, routine,
+    safe_to_skip, shown, unpadded, verdicts, why_hidden,
 };
 use crate::fold::{Own, pad, places};
 use crate::items::item_label;
@@ -564,11 +564,12 @@ impl DiffState {
         let hunk = self.files.get(id.file)?.hunks.get(id.hunk)?;
         let left_out = from..from.saturating_add(lines);
         let note = note.hunks.get(id.hunk)?;
-        let routine = || {
-            (self.matters && note.blocks.iter().any(routine))
-                .then_some("An agent judged these changes routine")
+        let judged_routine = || {
+            first_in(hunk, note, left_out.clone(), |block| {
+                (self.matters && routine(block)).then_some("An agent judged these changes routine")
+            })
         };
-        reason_in(hunk, note, left_out).map_or_else(routine, safe_to_skip)
+        reason_in(hunk, note, left_out.clone()).map_or_else(judged_routine, safe_to_skip)
     }
 
     #[must_use]

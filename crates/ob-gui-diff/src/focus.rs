@@ -186,6 +186,16 @@ fn open(file: &FileDiff, nth: usize, mask: &mut [Vec<bool>], opened: &Opened) {
 /// Why the changes among `lines` of a hunk are hidden: the reason of the first hidden block they reach.
 #[must_use]
 pub(crate) fn reason_in(hunk: &Hunk, note: &HunkNote, lines: Range<usize>) -> Option<HideReason> {
+    first_in(hunk, note, lines, |block| block.reason)
+}
+
+/// The first answer of `pick` among the blocks with a changed line in `lines`.
+pub(crate) fn first_in<T>(
+    hunk: &Hunk,
+    note: &HunkNote,
+    lines: Range<usize>,
+    pick: impl Fn(&BlockNote) -> Option<T>,
+) -> Option<T> {
     let mut block = 0_usize;
     let mut inside = false;
     for (at, line) in hunk.lines.iter().enumerate().take(lines.end) {
@@ -197,9 +207,9 @@ pub(crate) fn reason_in(hunk: &Hunk, note: &HunkNote, lines: Range<usize>) -> Op
             continue;
         }
         inside = true;
-        let reason = note.blocks.get(block).and_then(|block| block.reason);
-        if at >= lines.start && reason.is_some() {
-            return reason;
+        let found = note.blocks.get(block).and_then(&pick);
+        if at >= lines.start && found.is_some() {
+            return found;
         }
     }
     None
@@ -668,6 +678,7 @@ mod tests {
         let before = rows(&state);
 
         state.toggle_matters(80);
+        let reasons = (state.gap_reason(hunk, 0, 2), state.gap_reason(hunk, 2, 5));
         let filtered = (
             rows(&state),
             state.routine_count(),
@@ -686,6 +697,10 @@ mod tests {
                 1,
                 vec!["core \u{b7} agent: retries".to_owned()]
             )
+        );
+        assert_eq!(
+            reasons,
+            (Some("An agent judged these changes routine"), None)
         );
         assert_eq!(unjudged, ["not judged yet"]);
         assert_eq!(
