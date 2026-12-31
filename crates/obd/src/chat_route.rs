@@ -196,6 +196,15 @@ async fn start(host: &Host, sessions: Option<&SessionHandle>, ws: &str, body: &[
     }
 }
 
+/// Why the chat session of `ws` must not be stopped now; its hooks record the work it left in the background.
+fn chat_busy(host: &Host, ws: &str) -> Option<&'static str> {
+    match host.chat.held(ws) {
+        Some(Held::Turn) => Some(TURN_RUNS),
+        Some(Held::Prompt) => Some(PROMPT_OPEN),
+        None => terminal_busy(&host.root, ws),
+    }
+}
+
 /// With `idle`, only between turns and with no prompt open.
 async fn stop(host: &Host, ws: &str, body: &[u8]) -> Reply {
     // an unconditional stop must not wait for a start it is there to cancel
@@ -205,12 +214,7 @@ async fn stop(host: &Host, ws: &str, body: &[u8]) -> Reply {
     } else {
         None
     };
-    if idle && let Some(held) = host.chat.held(ws) {
-        let why = match held {
-            Held::Turn => TURN_RUNS,
-            Held::Prompt => PROMPT_OPEN,
-        };
-
+    if idle && let Some(why) = chat_busy(host, ws) {
         return failure(409, why);
     }
 
@@ -352,6 +356,27 @@ mod tests {
             (reply.status, host.chat.running("w1")),
             (status, still_runs)
         );
+    }
+
+    #[tokio::test]
+    async fn an_idle_stop_keeps_background_work() {
+        let dir = tempfile::tempdir().unwrap();
+        let agent = dir.path().join(".overbridge").join("agent");
+        std::fs::create_dir_all(&agent).unwrap();
+        let record = json!({ "state": "done", "bg": [std::process::id()] });
+        std::fs::write(agent.join("w1.json"), record.to_string()).unwrap();
+        let host = host(dir.path(), Arc::new(|_token| true), Arc::new(|_key| {}));
+        let call = Call {
+            ws: "w1".to_owned(),
+            verb: Verb::Stop,
+        };
+        let asked = Asked {
+            query: "",
+            token: Some("yes"),
+            body: br#"{"idle":true}"#,
+        };
+
+        assert_eq!(answer(&host, None, &call, asked).await.status, 409);
     }
 
     #[rstest]
