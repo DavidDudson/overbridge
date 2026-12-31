@@ -1,7 +1,7 @@
 //! The nudge off per-item `gh` reads.
 //!
-//! A loop or chain of per-item reads in one command is refused with the bulk command; a second read of a kind within the window, in a
-//! separate call, is answered once and then let through. Recent reads are recorded in `<dir>/<ws>.json`.
+//! Advice only, the call runs: a loop or chain of per-item reads in one command is answered with the bulk command, and so is, once, a
+//! second read of a kind within the window in a separate call. Recent reads are recorded in `<dir>/<ws>.json`.
 
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
@@ -700,7 +700,7 @@ fn save(file: &Path, reads: &[Value], nudged: &Map<String, Value>) {
         && ob_fs::write_atomic(file, body.as_bytes()).is_ok();
 }
 
-/// Answers a second read of a kind within the window once; the retry and later calls in that window pass. Records `reads` either way.
+/// Answers a second read of a kind within the window once; later calls in that window get nothing. Records `reads` either way.
 fn sequential_nudge(reads: &[GhRead], ws: &str, count: &Nudge) -> Option<String> {
     let file = file_of(count, ws);
     let (stored, mut nudged) = load(&file);
@@ -741,7 +741,7 @@ fn sequential_nudge(reads: &[GhRead], ws: &str, count: &Nudge) -> Option<String>
 
             all.push(read.clone());
             message = Some(format!(
-                "a second gh {} within {}s. Ask for them together. `{}` ({}). If you need exactly that output, run the same gh call again. This is said once",
+                "a second gh {} within {}s. Ask for them together. `{}` ({}). The call runs. This is said once",
                 read.kind,
                 count.window_ms.saturating_add(500).div_euclid(1000),
                 bulk_command(&all),
@@ -800,10 +800,10 @@ fn main_run_nudge(view: &str, reads: &[GhRead], ws: &str, count: &Nudge) -> Opti
     nudged.insert(KEY.to_owned(), json!(count.now_ms));
     save(&file, &stored, &nudged);
 
-    Some("default-branch CI is already stored: call the `main_ci` tool (`overbridge ci main [repo] --logs`) instead of `gh run list`. If you need exactly that output, run the same gh call again. This is said once".to_owned())
+    Some("default-branch CI is already stored: call the `main_ci` tool (`overbridge ci main [repo] --logs`) instead of `gh run list`. The call runs. This is said once".to_owned())
 }
 
-/// `view` is the command with its data dropped; `Some` is the refusal.
+/// `view` is the command with its data dropped; `Some` is the advice.
 #[must_use]
 pub fn gh_nudge(view: &str, raw: &str, ws: &str, count: &Nudge) -> Option<String> {
     let reads = gh_reads(view, raw);
@@ -1034,7 +1034,7 @@ mod tests {
         assert_eq!(first, None);
         assert_eq!(
             second.as_deref(),
-            Some(format!("a second gh issue view within 120s. Ask for them together. `overbridge gh issues 1 2` ({WHY}). If you need exactly that output, run the same gh call again. This is said once").as_str())
+            Some(format!("a second gh issue view within 120s. Ask for them together. `overbridge gh issues 1 2` ({WHY}). The call runs. This is said once").as_str())
         );
         assert_eq!(third, None);
     }

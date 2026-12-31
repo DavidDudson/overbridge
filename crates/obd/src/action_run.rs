@@ -415,7 +415,7 @@ fn ship_request(meta: &Path, ws: &str) -> Result<(), String> {
     }
 
     // the human token already proved a person, whatever process started obd
-    ob_fs::inbox::push_typed(meta, ws, ob_fs::inbox::SHIP_PROMPT, &ob_fs::SystemPace)
+    ob_inbox::store::push_typed(meta, ws, ob_action::SHIP_PROMPT, &ob_fs::SystemPace)
         .map(drop)
         .ok_or_else(|| format!("could not write {ws}'s inbox"))
 }
@@ -1055,7 +1055,7 @@ mod tests {
 
         assert_eq!(ran.error, error);
         assert_eq!(
-            ob_fs::inbox::take_unread(
+            ob_inbox::take_unread(
                 meta.path(),
                 ws,
                 ob_fs::inbox::Delivery {
@@ -1066,7 +1066,7 @@ mod tests {
                 &ob_fs::SystemPace
             )
             .unwrap()
-            .is_some_and(|text| text.starts_with(ob_fs::inbox::VERIFIED_SHIP)),
+            .is_some_and(|text| text.starts_with(ob_inbox::VERIFIED_SHIP)),
             error.is_empty()
         );
     }
@@ -1106,10 +1106,5 @@ mod tests {
             "a retried old message counts from the retry"
         );
         assert_eq!(retry(), "that message is not waiting for a retry");
-    }
-
-    #[test]
-    fn the_signing_token_is_the_human_token() {
-        assert_eq!(ob_fs::inbox::HUMAN_TOKEN_FILE, ob_action::HUMAN_TOKEN_FILE);
     }
 }

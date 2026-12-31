@@ -1191,11 +1191,6 @@ const CHECK_TOOLS: [(&str, bool); 15] = [
     ("mypy", false),
 ];
 
-/// Whether `name` is a tool or package manager whose arguments say what it runs.
-pub(crate) fn is_check_runner(name: &str) -> bool {
-    PACKAGE_MANAGERS.contains(&name) || CHECK_TOOLS.iter().any(|(tool, _)| *tool == name)
-}
-
 /// What a check runs, whatever its arguments: `cargo test`, `just check`, `nx lint`, `vitest`. A later pass of the same
 /// family covers a failure. A command with no known tool is its own family, so only its own pass covers it. So is one whose
 /// target is not clear: several targets, or a wrapper.

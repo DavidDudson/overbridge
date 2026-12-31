@@ -3,10 +3,10 @@
 use ob_gui_api::{Key, KeyOutcome, Pane, Size, key_name};
 use ob_gui_views::ViewLine;
 
-use crate::config::ChatSection;
-use crate::event::ChatEvent;
 use crate::render::{Options, block_lines};
 use crate::transcript::Transcript;
+use ob_chat::ChatEvent;
+use ob_chat::ChatSection;
 
 #[derive(Debug, Default)]
 struct Cached {

@@ -1559,7 +1559,7 @@
           },
           {
             "name": "item_edit",
-            "description": "Change a work item's title, body, labels or assignees. Pass at least one.",
+            "description": "Change a work item's title, body, labels, assignees or (Jira) estimate. Pass at least one.",
             "inputSchema": {
               "type": "object",
               "properties": {
@@ -1597,6 +1597,10 @@
                 "remove-assignee": {
                   "type": "string",
                   "description": "Logins to unassign, comma-separated [string, e.g. \"@me\"]"
+                },
+                "estimate": {
+                  "type": "string",
+                  "description": "Jira: write this to sync.estimate-field when it is blank; another value there is reported, not replaced [string, e.g. \"5\"]"
                 }
               },
               "required": [
@@ -2042,13 +2046,13 @@
           },
           {
             "name": "findings_add",
-            "description": "Record a finding the ingest could not see (a review-body comment, an outside-diff nitpick): source, reviewer, file, line, severity, summary and the reviewer's full recommendation text.",
+            "description": "Record a finding the ingest could not see (a review-body comment, an outside-diff nitpick): source, reviewer, file, line, severity, summary and the reviewer's full recommendation text. For a possible bug set bug and proof: the steps or input that trigger it, and what the user sees.",
             "inputSchema": {
               "type": "object",
               "properties": {
                 "items": {
                   "type": "string",
-                  "description": "JSON string: an object or an array of {source, reviewer, file, line, severity, summary, recommendation, sha} [string, e.g. \"{\\\"source\\\":\\\"coderabbit\\\",\\\"reviewer\\\":\\\"coderabbitai[bot]\\\",\\\"file\\\":\\\"src/a.ts\\\",\\\"line\\\":12,\\\"severity\\\":\\\"nit\\\",\\\"summary\\\":\\\"one line\\\",\\\"recommendation\\\":\\\"the full text\\\"}\"]"
+                  "description": "JSON string: an object or an array of {source, reviewer, file, line, severity, summary, recommendation, sha, bug, proof} [string, e.g. \"{\\\"source\\\":\\\"coderabbit\\\",\\\"reviewer\\\":\\\"coderabbitai[bot]\\\",\\\"file\\\":\\\"src/a.ts\\\",\\\"line\\\":12,\\\"severity\\\":\\\"nit\\\",\\\"summary\\\":\\\"one line\\\",\\\"recommendation\\\":\\\"the full text\\\"}\"]"
                 }
               },
               "required": [],
@@ -2845,6 +2849,48 @@
                 "id": {
                   "type": "string",
                   "description": "Stable id: pushing the same id twice adds one event [string, e.g. \"123\"]"
+                }
+              },
+              "required": [],
+              "additionalProperties": false
+            },
+            "annotations": {
+              "readOnlyHint": false
+            }
+          },
+          {
+            "name": "inbox_ack",
+            "description": "Acknowledge inbox events once you have taken them into account. Delivery alone does not acknowledge.",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "ids": {
+                  "anyOf": [
+                    {
+                      "type": "array",
+                      "items": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "number"
+                          }
+                        ]
+                      }
+                    },
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "number"
+                    }
+                  ],
+                  "description": "Ids of delivered events to acknowledge [array of strings, or one comma-separated string]"
+                },
+                "all": {
+                  "type": "boolean",
+                  "description": "Every delivered event instead of ids [boolean, e.g. true]"
                 }
               },
               "required": [],

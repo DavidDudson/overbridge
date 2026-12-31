@@ -106,7 +106,9 @@ fn outputs(dir: &Path) -> Option<Vec<Output>> {
 }
 
 /// The text of a finding as its reviewer wrote it.
-fn full_of<'a>(found: &'a Aggregate) -> impl Fn(&str, &str, &str, i64, &str) -> Option<Full<'a>> {
+pub(super) fn full_of<'a>(
+    found: &'a Aggregate,
+) -> impl Fn(&str, &str, &str, i64, &str) -> Option<Full<'a>> {
     move |reviewer, severity, file, line, id| {
         found
             .results
@@ -120,10 +122,25 @@ fn full_of<'a>(found: &'a Aggregate) -> impl Fn(&str, &str, &str, i64, &str) -> 
                     && i64::from(one.line) == line
                     && finding_id(reviewer, severity, file, line, &one.summary) == id
             })
-            .map(|one| Full {
-                summary: &one.summary,
-                detail: &one.detail,
-                suggestion: &one.suggestion,
+            .map(|one| {
+                let said = found
+                    .kept
+                    .iter()
+                    .find(|kept| {
+                        kept.persona == reviewer
+                            && kept.finding.file == one.file
+                            && kept.finding.line == one.line
+                            && kept.finding.summary == one.summary
+                    })
+                    .map_or(one, |kept| &kept.finding);
+
+                Full {
+                    summary: &one.summary,
+                    detail: &one.detail,
+                    suggestion: &one.suggestion,
+                    bug: said.bug,
+                    proof: &said.proof,
+                }
             })
     }
 }

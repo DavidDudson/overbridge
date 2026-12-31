@@ -11,8 +11,7 @@ mod viewed;
 mod words;
 
 pub use chunk::{
-    Chunk, ChunkKind, ChunkNote, SHIP_PROMPT, change_request, chunks_of, flat_line, new_range,
-    risk_of,
+    Chunk, ChunkKind, ChunkNote, change_request, chunks_of, flat_line, new_range, risk_of,
 };
 pub use layout::{Extras, Folds, HunkId, Layout, Mode, Row, Shown, ThreadSpot, line_of};
 pub use viewed::{Seen, Viewed, seen_of};

@@ -6,9 +6,9 @@ use std::process::Command;
 use std::time::Duration;
 
 use ob_automation::Note;
-use ob_fs::inbox::Notice;
 use ob_fs::{Pace as _, SystemPace};
 use ob_git::GitRead as _;
+use ob_inbox::Notice;
 use ob_inbox::{Raise, raise};
 use ob_proto::state::TaskKind;
 use ob_proto::state::WatchEntry;

@@ -1,5 +1,6 @@
 //! `review aggregate`'s printed and saved output: findings with ids, coverage table, notes, per-reviewer tally, summary.
 
+use ob_findings::proof;
 use ob_termtext::{cell, pad_start, text_width};
 use serde_json::{Map, Number, Value, json};
 
@@ -405,10 +406,21 @@ fn identified(one: &super::aggregate::Kept) -> Value {
         "id": id_of(one),
     });
 
-    if one.reviewers.len() > 1
-        && let Some(fields) = out.as_object_mut()
-    {
-        fields.insert("reviewers".to_owned(), json!(one.reviewers));
+    if let Some(fields) = out.as_object_mut() {
+        if let Some(bug) = finding.bug {
+            fields.insert("bug".to_owned(), json!(bug));
+        }
+        let said = proof::line(finding.bug, &finding.category, &finding.proof);
+
+        if !finding.proof.is_empty() {
+            fields.insert("proof".to_owned(), json!(finding.proof));
+        } else if said.is_some() {
+            fields.insert("unproven".to_owned(), json!(true));
+        }
+
+        if one.reviewers.len() > 1 {
+            fields.insert("reviewers".to_owned(), json!(one.reviewers));
+        }
     }
 
     out

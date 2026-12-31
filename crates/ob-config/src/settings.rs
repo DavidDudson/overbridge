@@ -10,7 +10,7 @@ use serde_json::{Map, Value};
 use crate::app_settings::{Change, locked_line, read_app_settings, read_optional};
 use crate::error::ConfigError;
 use crate::layering::overlay;
-use crate::repo::{CHECK_QUEUE_KEYS, default_config};
+use crate::repo::{CHECK_QUEUE_KEYS, HOOK_NAMES, default_config};
 use crate::schema::unknown_key_problem;
 use crate::sections::{Registry, Source, layers_for, leaves, with_app};
 use crate::{ROOT_CONFIG_FILE, load_root_layers, parse_yaml};
@@ -19,11 +19,28 @@ use crate::{ROOT_CONFIG_FILE, load_root_layers, parse_yaml};
 const GROUPS: [&str; 2] = ["owners", "repos"];
 /// Keys outside every section that the daemon reads only when it starts.
 const AT_START: [&str; 2] = ["perf.live-export", "watch.webhooks"];
+/// Keys whose value is one setting even when it is a mapping, spelled without `defaults.`.
+const WHOLE: [&str; 2] = ["ide", "shell"];
+type Unset = (&'static str, fn() -> Value);
+/// Keys outside every section that the Settings screen has a row for, with what each is when nothing sets it.
+const UNSET: [Unset; 7] = [
+    ("defaults.ide", || Value::Null),
+    ("defaults.shell", || Value::Null),
+    ("defaults.icebox.idle-days", || Value::Null),
+    ("guard.browser-mcp", || Value::Bool(false)),
+    ("guard.deny", || Value::Array(Vec::new())),
+    ("github-orgs", || Value::Array(Vec::new())),
+    ("skill-extensions", || Value::Array(Vec::new())),
+];
 
 /// As `leaves`, but a map with a dot in a key stays whole: a dotted change key could not name its entries.
 fn settable<'a>(value: &'a Value, path: &str, out: &mut Vec<(String, &'a Value)>) {
     match value.as_object() {
-        Some(map) if !map.is_empty() && !map.keys().any(|key| key.contains('.')) => {
+        Some(map)
+            if !map.is_empty()
+                && !map.keys().any(|key| key.contains('.'))
+                && !WHOLE.contains(&path.strip_prefix("defaults.").unwrap_or(path)) =>
+        {
             for (key, child) in map {
                 let below = [path, key.as_str()].map(str::to_owned);
                 let below = if path.is_empty() {
@@ -37,6 +54,12 @@ fn settable<'a>(value: &'a Value, path: &str, out: &mut Vec<(String, &'a Value)>
         }
         _ => out.push((path.to_owned(), value)),
     }
+}
+
+/// Whether `key` is `name` or a key below it.
+fn at_or_under(key: &str, name: &str) -> bool {
+    key.strip_prefix(name)
+        .is_some_and(|rest| rest.is_empty() || rest.starts_with('.'))
 }
 
 fn camel(name: &str) -> String {
@@ -252,6 +275,69 @@ impl Files<'_> {
             .collect()
     }
 
+    /// Each [`UNSET`] key no file sets.
+    fn unset_settings<'a>(
+        &'a self,
+        set: &'a [SettingEntry],
+    ) -> impl Iterator<Item = SettingEntry> + 'a {
+        UNSET
+            .iter()
+            .filter(|(key, _)| {
+                let plain = key.strip_prefix("defaults.").unwrap_or(key);
+
+                !set.iter()
+                    .any(|entry| at_or_under(&entry.key, key) || at_or_under(&entry.key, plain))
+            })
+            .map(|(key, value)| {
+                self.entry((*key).to_owned(), value(), SettingSource::Default, None)
+            })
+    }
+
+    /// Each hook's switch no file sets: it is on.
+    fn hook_defaults(&self, set: &[SettingEntry]) -> Vec<SettingEntry> {
+        HOOK_NAMES
+            .iter()
+            .filter_map(|name| {
+                let plain = format!("hooks.enabled.{name}");
+                let key = format!("defaults.{plain}");
+                let listed = set
+                    .iter()
+                    .any(|entry| entry.key == key || entry.key == plain);
+
+                (!listed).then(|| self.entry(key, Value::Bool(true), SettingSource::Default, None))
+            })
+            .collect()
+    }
+
+    /// Each `owners.<name>.hooks` key, so a hook's row can name the owners that differ.
+    fn owner_hooks(&self) -> Vec<SettingEntry> {
+        let hooks: Map<String, Value> = self
+            .raw
+            .get("owners")
+            .and_then(Value::as_object)
+            .into_iter()
+            .flatten()
+            .filter_map(|(name, owner)| {
+                let hooks = owner.get("hooks")?.clone();
+
+                Some((
+                    name.clone(),
+                    Value::Object(Map::from_iter([("hooks".to_owned(), hooks)])),
+                ))
+            })
+            .collect();
+        if hooks.is_empty() {
+            return Vec::new();
+        }
+
+        let owners = Value::Object(Map::from_iter([(
+            "owners".to_owned(),
+            Value::Object(hooks),
+        )]));
+
+        self.listed(None, Some(&owners))
+    }
+
     fn listed(&self, repo: Option<&str>, merged: Option<&Value>) -> Vec<SettingEntry> {
         let mut found = Vec::new();
 
@@ -323,6 +409,10 @@ pub fn read_settings(
     let mut settings = files.section_settings(env);
     settings.extend(files.other_settings());
     settings.extend(files.queue_defaults(&settings));
+    settings.extend(files.hook_defaults(&settings));
+    settings.extend(files.owner_hooks());
+    let unset: Vec<_> = files.unset_settings(&settings).collect();
+    settings.extend(unset);
 
     Ok(SettingsReport {
         file,

@@ -1,0 +1,12 @@
+# The clicks of demos/gui-settings-hooks.sh, in window pixels at 1280x720.
+wait 1500
+key ctrl+comma
+wait 1500
+move 399 597
+click
+wait 4000
+move 641 491
+click
+wait 2000
+key ctrl+s
+wait 4000

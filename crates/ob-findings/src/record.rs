@@ -27,6 +27,12 @@ pub(crate) struct Finding {
     /// The commit the finding was found in.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) sha: Option<String>,
+    /// Whether the reviewer calls this a possible bug.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) bug: Option<bool>,
+    /// The steps or input that trigger it, and what the user sees.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) proof: Option<String>,
 }
 
 /// An abbreviated or full commit SHA.

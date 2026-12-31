@@ -49,7 +49,7 @@ pub(crate) fn context(
         "SessionStart" if str_field(input, "source") != Some("compact") => Route::Wake,
         _ => Route::ToolCall,
     };
-    let events = ob_fs::inbox::take_unread(
+    let events = ob_inbox::take_unread(
         &env.meta(),
         ws,
         ob_fs::inbox::Delivery {
@@ -150,7 +150,7 @@ pub fn wait(waiting: &Waiter<'_>, pace: &impl Pace) -> Option<String> {
                 start_turn();
             }
 
-            ob_fs::inbox::take_unread(
+            ob_inbox::take_unread(
                 meta,
                 ws,
                 ob_fs::inbox::Delivery {

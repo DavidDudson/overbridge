@@ -145,6 +145,8 @@ fn panels_match() {
                 summary: text(&one["summary"]),
                 detail: text(&one["detail"]),
                 suggestion: text(&one["suggestion"]),
+                bug: one["bug"].as_bool(),
+                proof: one["proof"].as_str().unwrap_or_default(),
             })
     };
 

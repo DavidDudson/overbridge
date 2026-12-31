@@ -6,7 +6,9 @@ def secs: fromdateiso8601;
 def mins: . / 60 * 10 | round / 10;
 def pct($p): sort | if length == 0 then null else .[(length * $p | ceil) - 1] end;
 def spread: {n: length, p50: pct(0.5), p90: pct(0.9)};
-def ran: .conclusion != "skipped" and .started_at != null and .completed_at != null;
+# A job cancelled before a runner took it has no steps, and its two times span the wait for one.
+def ran: .conclusion != "skipped" and .started_at != null and .completed_at != null
+  and (.conclusion != "cancelled" or (.steps // [] | length) > 0);
 def took: [(.completed_at | secs) - (.started_at | secs), 0] | max;
 def waited: [(.started_at | secs) - (.created_at | secs), 0] | max;
 # GitHub rounds each job up to a whole minute; a self-hosted job is free.
@@ -35,8 +37,11 @@ def chain:
 | [$jobs | group_by([.run_id, .name, .started_at, .completed_at])[] | min_by(.run_attempt) | select(ran) | ($run[.run_id | tostring]) as $r | select($r != null)
     | . + {workflow: $r.workflowName, branch: $r.headBranch, sha: $r.headSha, queued_at: $r.createdAt}] as $rows
 | ($rows | group_by([.run_id, .run_attempt])) as $attempts
+# Runs whose first attempt had a job cancelled, counted before the never-started ones are dropped.
+| [$jobs[] | select(.run_attempt == 1 and .conclusion == "cancelled") | .run_id] as $cut
 | [$attempts[]
-    | select(.[0].run_attempt == 1 and all(.[]; .conclusion == "success"))
+    | .[0].run_id as $id
+    | select(.[0].run_attempt == 1 and all(.[]; .conclusion == "success") and all($cut[]; . != $id))
     | {workflow: .[0].workflow,
        wall: ((map(.completed_at | secs) | max) - (.[0].queued_at | secs)),
        chain: chain}
