@@ -38,6 +38,11 @@ static SHIP_WORDS: LazyLock<Regex> = LazyLock::new(|| {
     )
 });
 
+#[must_use]
+pub fn mentions_ship(text: &str) -> bool {
+    is_match(&SHIP_WORDS, text)
+}
+
 /// Any question's text or header.
 pub fn asks_to_ship(ti: &Map<String, Value>) -> bool {
     ti.get("questions")

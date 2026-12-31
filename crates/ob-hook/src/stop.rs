@@ -216,9 +216,17 @@ pub(crate) fn read_tail(path: &Path, limit: u64) -> std::io::Result<String> {
     })
 }
 
-/// Whether the transcript at `path` ended on a plain-text question; an unreadable one never blocks a Stop.
-pub(crate) fn asked_in_text(path: &str) -> bool {
-    read_tail(Path::new(path), ASK_TAIL_BYTES).is_ok_and(|text| ended_on_question(&text))
+/// The paragraph that asks, when the transcript at `path` ended on a plain-text question; an unreadable one never blocks a Stop.
+pub(crate) fn asked_in_text(path: &str) -> Option<String> {
+    let text = read_tail(Path::new(path), ASK_TAIL_BYTES).ok()?;
+
+    if !ended_on_question(&text) {
+        return None;
+    }
+
+    last_assistant_text(&text)
+        .as_deref()
+        .and_then(last_paragraph)
 }
 
 /// Every process: `/proc` where there is one, else `ps`.
@@ -472,7 +480,7 @@ mod tests {
 
     #[test]
     fn a_read_of_a_gone_transcript_blocks_nothing() {
-        assert_eq!(asked_in_text("/nonexistent/transcript.jsonl"), false);
+        assert_eq!(asked_in_text("/nonexistent/transcript.jsonl"), None);
     }
 
     /// The usage and context records of one Stop, as the views read them.

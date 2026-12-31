@@ -8,6 +8,7 @@
 
 - **Parallel without collisions.** Repos are cloned once, bare. Each workspace is a worktree of that clone, and each claims the branch or PR it is on, so two agents never work the same branch or issue.
 - **A guard around every agent.** A PreToolUse hook blocks file access in other workspaces, writes outside the workspace, raw branch switching and admin commands. It fails closed.
+- **Questions wait for you.** An agent's question does not time out (root `config.yml` `question-timeout`: `never` by default, or `60s`, `5m`, `10m`). While one is unanswered, the agent cannot commit, push or open a PR.
 - **Approvals you pick.** `agent.approvals` in the root `config.yml` says which changes wait for your approval: `agent-files`, `readmes`, `docs` and `comments` (on by default, the rest off).
 - **Local review where it matters.** Finished work waits for your review before it ships, except on repos where your GitHub role is ADMIN (owner). `agent.local-review` under `repos.<name>`, `owners.<owner>` or `defaults` in the root `config.yml`, or `watch.local-review` for every repo, overrides that.
 - **Settings the app saves.** `app-settings.json`, beside the root `config.yml`, takes the same keys except `owners`, and of `hooks` only `enabled`, so it never adds a command. `hooks.enabled.<hook>: false` switches a hook off; every hook is on by default. `config.yml` wins key by key, except that `repos.<name>` in the app file also beats that repo's `overbridge.yml` and the `defaults` and `owners` lines. Agents cannot write it, and `config check` validates it.

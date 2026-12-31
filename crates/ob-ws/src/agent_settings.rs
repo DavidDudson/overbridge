@@ -9,6 +9,8 @@ const MCP_SERVER: &str = "overbridge";
 /// The guard's `guard.browser-mcp` rule names its tools `mcp__chrome-devtools__*`.
 const BROWSER_MCP_SERVER: &str = "chrome-devtools";
 
+const QUESTION_TIMEOUT_KEY: &str = "askUserQuestionTimeout";
+
 /// Plan-mode plans, relative to the agent's start folder.
 pub const PLANS_DIR: &str = ".overbridge-plans";
 
@@ -195,6 +197,8 @@ pub struct WorkspaceSettings<'set> {
     pub mcp_servers: &'set [String],
     /// The agent's Bash call limit: the outermost timeout, so longer than any check's.
     pub bash_timeout_ms: u64,
+    /// Claude's `askUserQuestionTimeout`.
+    pub question_timeout: &'set str,
 }
 
 /// For `<workspace>/.claude/settings.json`, with a trailing newline.
@@ -217,6 +221,10 @@ pub fn workspace_settings(settings: &WorkspaceSettings<'_>) -> String {
     );
     settings.plugins.extend_into(&mut out);
     out.insert("plansDirectory".to_owned(), json!(PLANS_DIR));
+    out.insert(
+        QUESTION_TIMEOUT_KEY.to_owned(),
+        json!(settings.question_timeout),
+    );
     let admin: &[&str] = if settings.admin { &ADMIN_ASK } else { &[] };
     let ask = [admin, &MERGE_ASK].concat();
     let reads = settings
@@ -252,6 +260,8 @@ pub struct OrchestrationSettings<'set> {
     pub plugins: &'set PluginSettings,
     pub hooks: &'set Json,
     pub plans_dir: &'set Path,
+    /// Claude's `askUserQuestionTimeout`.
+    pub question_timeout: &'set str,
 }
 
 #[must_use]
@@ -272,6 +282,10 @@ pub fn orchestration_settings(settings: &OrchestrationSettings<'_>) -> String {
     out.insert(
         "plansDirectory".to_owned(),
         json!(settings.plans_dir.display().to_string()),
+    );
+    out.insert(
+        QUESTION_TIMEOUT_KEY.to_owned(),
+        json!(settings.question_timeout),
     );
 
     pretty(&Json::Object(out))
@@ -432,6 +446,7 @@ mod tests {
             hooks: &hooks,
             mcp_servers: &mcp,
             bash_timeout_ms: 1_860_000,
+            question_timeout: "never",
         });
 
         assert_eq!(
@@ -448,6 +463,7 @@ mod tests {
     "CLAUDE_CODE_ACCESSIBILITY": "1"
   },
   "plansDirectory": ".overbridge-plans",
+  "askUserQuestionTimeout": "never",
   "permissions": {
     "allow": [
       "Bash(overbridge:*)",
@@ -504,6 +520,7 @@ mod tests {
             plugins: &plugins,
             hooks: &hooks,
             plans_dir: Path::new("/r/.overbridge/orchestration/plans"),
+            question_timeout: "5m",
         });
 
         assert_eq!(
@@ -517,7 +534,8 @@ mod tests {
     "CLAUDE_CODE_ACCESSIBILITY": "1"
   },
   "hooks": {},
-  "plansDirectory": "/r/.overbridge/orchestration/plans"
+  "plansDirectory": "/r/.overbridge/orchestration/plans",
+  "askUserQuestionTimeout": "5m"
 }
 "#
         );

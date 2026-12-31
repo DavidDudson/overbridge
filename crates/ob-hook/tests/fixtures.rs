@@ -473,6 +473,43 @@ fn an_open_question_stays_waiting_until_its_own_call_ends() {
 }
 
 #[test]
+fn a_timed_out_question_marks_the_workspace_and_tells_the_agent_not_to_assume() {
+    let input = serde_json::json!({
+        "hook_event_name": "PostToolUse",
+        "tool_name": "AskUserQuestion",
+        "tool_response": {"answers": {}, "afkTimeoutMs": 60000},
+    });
+
+    let (files, reply) = record(&input).unwrap();
+
+    assert!(files.contains_key("agent/ws1.unanswered"));
+    let context = reply["hookSpecificOutput"]["additionalContext"].as_str();
+    assert!(context.is_some_and(|text| text.contains("Do not assume an answer")));
+}
+
+#[rstest::rstest]
+#[case::question("Which database should I use?", true)]
+#[case::ship_offer("Want me to ship it?", false)]
+fn a_turn_ending_on_a_question_in_text_marks_the_workspace_unless_it_offers_to_ship(
+    #[case] said: &str,
+    #[case] marked: bool,
+) {
+    let folder = tempfile::tempdir().unwrap();
+    let transcript = folder.path().join("t.jsonl");
+    let line = serde_json::json!({
+        "type": "assistant",
+        "message": {"content": [{"type": "text", "text": said}]},
+    });
+    fs::write(&transcript, format!("{line}\n")).unwrap();
+    let input = serde_json::json!({"hook_event_name": "Stop", "transcript_path": transcript});
+
+    let (files, reply) = record(&input).unwrap();
+
+    assert_eq!(reply["decision"], "block");
+    assert_eq!(files.contains_key("agent/ws1.unanswered"), marked);
+}
+
+#[test]
 fn a_plan_prompt_clears_on_the_next_finished_call() {
     let seed = format!(
         r#"{{"state":"waiting","at":{},"tool":"ExitPlanMode"}}"#,
@@ -520,6 +557,7 @@ fn handled_events_write_what_typescript_wrote() {
             "post-compact",
             "post-tool-batch",
             "post-tool-use-agent-background",
+            "post-tool-use-ask-timed-out",
             "post-tool-use-ask",
             "post-tool-use-bash-cat",
             "post-tool-use-bash-rg",

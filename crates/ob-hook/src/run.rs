@@ -42,6 +42,7 @@ use crate::stop::{
     take_compact_restart, transcript_records,
 };
 use crate::timing::{self, Timer};
+use crate::unanswered;
 use crate::util::str_field;
 use crate::{edits, hold, inbox, origin, schedule, tooling, turn};
 use ob_shellview::{output_size, shell_view};
@@ -383,6 +384,10 @@ fn advice(call: &Hook<'_>, (timer, ports): (&mut Timer, &Ports<'_>)) -> Option<R
         && let Some(text) = approvals_advice(&env.root, meta, ws, input)
     {
         reply = Some(Reply::append(reply, &text));
+    }
+
+    if named && unanswered::timed_out(event, input) {
+        reply = Some(Reply::append(reply, unanswered::TIMED_OUT));
     }
 
     reply
@@ -769,9 +774,15 @@ fn stop_block(call: &Hook<'_>, ports: &Ports<'_>) -> Option<Reply> {
         COMPACT_RESTART_REASON.to_owned()
     } else if first
         && env.name.is_some()
-        && str_field(input, "transcript_path")
-            .is_some_and(|path| !path.is_empty() && asked_in_text(path))
+        && let Some(asked) = str_field(input, "transcript_path")
+            .filter(|path| !path.is_empty())
+            .and_then(asked_in_text)
     {
+        // an offer to ship assumes nothing: the agent is told to ship or mark it
+        if !ob_guard::ship_ask::mentions_ship(&asked) {
+            drop(ob_guard::unanswered::set(meta, ws));
+        }
+
         let review = env
             .name
             .as_deref()
@@ -850,6 +861,10 @@ pub fn run(env: &Env, input: &Value, ports: &Ports<'_>, timer: &mut Timer) -> Op
     }
 
     bookkeeping(&call, ports, timer);
+
+    if env.name.is_some() {
+        drop(unanswered::record(&meta, ws, event, input));
+    }
 
     let reply = advice(&call, (timer, ports));
 

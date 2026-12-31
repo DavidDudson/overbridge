@@ -80,6 +80,7 @@ paths:
 - Cap each check's threads with `check-queue.threads`, keep the nx daemon off and share one nx cache per repo (`checkEnv`).
 
 - Block a turn that ends on a plain-text question once with `ASK_TOOL_REASON`, so the agent asks through `AskUserQuestion` and shows `waiting`.
+- Mark a workspace unanswered (`ob_guard::unanswered`) on a question that timed out (`tool_response.afkTimeoutMs`) or a plain-text question that offers no ship. Only an answered `AskUserQuestion` or a typed prompt clears it, and the guard refuses every way of shipping meanwhile.
 - While a card waits on `AskUserQuestion`, only that tool's own `PostToolUse`, a new prompt or a turn end may leave `waiting`. A script's or subagent's other calls finish while the question is open.
 
 - Raise a permission prompt, never a block, for an agent's `start` or `new` past `max-workspaces` (`crates/ob-guard/src/capacity.rs`); a block wins over it. For those calls only, the hook takes the limit from `<meta>/capacity.json`, never folding the history into it, and counts active workspaces with `ob_fs::capacity::active`, which reads state, the check queue, agent records and subagent markers, never history.

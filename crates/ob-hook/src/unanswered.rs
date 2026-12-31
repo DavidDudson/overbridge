@@ -1,0 +1,85 @@
+//! Keeps the guard's mark of a question the user has not answered: see `ob_guard::unanswered`.
+
+use std::path::Path;
+
+use ob_guard::unanswered::{clear, set};
+use serde_json::Value;
+
+use crate::prompt::is_watch_prompt;
+use crate::util::str_field;
+
+/// Told to the agent after a question that ran out of time. It overrides Claude's own "use your judgment".
+pub(crate) const TIMED_OUT: &str = "The user did not answer: the question timed out. Do not assume an answer or act on a recommended option. Nothing ships until it is answered. Do only the work that does not depend on it, then ask again with AskUserQuestion and wait.";
+
+/// Whether this is the end of an `AskUserQuestion` that nobody answered in time.
+pub(crate) fn timed_out(event: &str, input: &Value) -> bool {
+    event == "PostToolUse"
+        && str_field(input, "tool_name") == Some("AskUserQuestion")
+        && input.pointer("/tool_response/afkTimeoutMs").is_some()
+}
+
+/// A timeout marks the workspace; an answer or a prompt the user typed clears it.
+pub(crate) fn record(meta: &Path, ws: &str, event: &str, input: &Value) -> std::io::Result<()> {
+    if timed_out(event, input) {
+        return set(meta, ws);
+    }
+
+    let answered =
+        event == "PostToolUse" && str_field(input, "tool_name") == Some("AskUserQuestion");
+    let typed = event == "UserPromptSubmit" && is_typed(str_field(input, "prompt"));
+
+    if answered || typed {
+        clear(meta, ws);
+    }
+
+    Ok(())
+}
+
+/// A watch task and a background task's notice arrive as prompts too.
+fn is_typed(prompt: Option<&str>) -> bool {
+    !is_watch_prompt(prompt)
+        && prompt.is_some_and(|text| !text.trim_start().starts_with("<task-notification>"))
+}
+
+#[cfg(test)]
+mod tests {
+    use rstest::rstest;
+    use serde_json::json;
+
+    use ob_guard::unanswered::marker;
+
+    use super::*;
+
+    fn asked(response: &Value) -> Value {
+        json!({ "tool_name": "AskUserQuestion", "tool_response": response })
+    }
+
+    #[rstest]
+    #[case::answered("PostToolUse", asked(&json!({ "answers": { "Go?": "Yes" } })), false)]
+    #[case::timed_out("PostToolUse", asked(&json!({ "answers": {}, "afkTimeoutMs": 60000 })), true)]
+    #[case::typed_prompt("UserPromptSubmit", json!({ "prompt": "yes, go" }), false)]
+    #[case::task_notice("UserPromptSubmit", json!({ "prompt": "<task-notification>x" }), true)]
+    #[case::another_call("PostToolUse", json!({ "tool_name": "Edit" }), true)]
+    fn what_the_mark_is_after_an_event_on_a_marked_workspace(
+        #[case] event: &str,
+        #[case] input: Value,
+        #[case] marked: bool,
+    ) {
+        let meta = tempfile::tempdir().unwrap();
+        set(meta.path(), "w").unwrap();
+
+        record(meta.path(), "w", event, &input).unwrap();
+
+        assert_eq!(marker(meta.path(), "w").exists(), marked);
+    }
+
+    #[test]
+    fn a_timeout_marks_an_unmarked_workspace() {
+        let meta = tempfile::tempdir().unwrap();
+        let input = asked(&json!({ "afkTimeoutMs": 60000 }));
+
+        record(meta.path(), "w", "PostToolUse", &input).unwrap();
+
+        assert!(marker(meta.path(), "w").exists());
+    }
+}

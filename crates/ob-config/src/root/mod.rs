@@ -63,6 +63,7 @@ const ROOT_KEYS: &[&str] = &[
     "gh-bulk",
     "native-tools",
     "request",
+    "question-timeout",
     "logs",
     "sidebar-run",
     "working-hours",

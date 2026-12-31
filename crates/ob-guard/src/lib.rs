@@ -24,5 +24,6 @@ mod shared_git;
 pub mod ship_ask;
 mod suggest;
 pub mod tools;
+pub mod unanswered;
 
 pub use tools::{Ctx, GhNudge, NativeMode, Setting, Verdict, check};
