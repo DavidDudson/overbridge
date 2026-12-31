@@ -7,6 +7,7 @@ use std::time::{Duration, Instant};
 
 use hyper::Method;
 use hyper::header::HeaderMap;
+use ob_gh::GhClient;
 use serde_json::{Value, json};
 use tokio::sync::Notify;
 
@@ -68,6 +69,7 @@ pub struct Core {
     actions: OnceLock<ActionHandle>,
     diffs: OnceLock<DiffHandle>,
     gh: OnceLock<GhHandle>,
+    rest: OnceLock<GhClient>,
     context: OnceLock<ContextHandle>,
     pr_diff: OnceLock<PrDiffHandle>,
     batch: OnceLock<BatchHandle>,
@@ -134,6 +136,7 @@ impl Core {
             actions: OnceLock::new(),
             diffs: OnceLock::new(),
             gh: OnceLock::new(),
+            rest: OnceLock::new(),
             context: OnceLock::new(),
             pr_diff: OnceLock::new(),
             batch: OnceLock::new(),
@@ -198,6 +201,15 @@ impl Core {
     /// Answer `/gh/read` and `/gh/invalidate` in obd; the first handle set stays.
     pub fn set_gh(&self, handle: GhHandle) {
         let _first = self.gh.set(handle).is_ok();
+    }
+
+    /// The client the watch reads GitHub's REST API through; the first one set stays.
+    pub(crate) fn set_rest(&self, client: GhClient) {
+        let _first = self.rest.set(client).is_ok();
+    }
+
+    pub(crate) fn rest(&self) -> Option<&GhClient> {
+        self.rest.get()
     }
 
     /// Answer `GET /pr-context` in obd; the first handle set stays.
