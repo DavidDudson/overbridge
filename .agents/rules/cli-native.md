@@ -15,13 +15,13 @@ paths:
 - Command goldens under `crates/*/tests/golden` are frozen: edit them by hand with the behaviour change. Record a golden from the reference implementation before deleting it.
 - Commands that own their stdio (`ob-check`, `ob-work`, `ob-life`) are clients routed through `CLIENTS` or the crate's `ROUTES` in `crates/ob/src`. Commands that return text are `ob_cli::PORTED` rows.
 - Keep git, gh, clock and process reads behind an injected trait (`Git`, `Gh`, `Host`, `Io`) and test the rules with a fake. Bound every `gh` and `git` call with a time limit.
-- Run a `git -C` call through `ob_git::run_git` or `git_text`: it is time-limited and metered.
+- Run every `git` call through `ob_git` (`run_git`, `git_text`, or `GitCall` for env, stdin or an output cap), or through `ob-gitrun` in a crate below `ob-git`'s layer: it is time-limited and metered.
 - Ask whether a pid is alive only through `ob_fs::liveness::pid_alive`: it spawns nothing and needs no `/proc`.
 - Write a failure as `overbridge: <message>` on stderr with exit 1.
 - Record CI jobs only through `ob_job::ci` (`<meta>/ci-jobs/jobs.jsonl`, which derives `<meta>/ci-durations.json`); only obd's `ci_jobs.rs` writes them. Put `expectedMs` and `tailMs` only on unfinished top jobs.
 - Write the root and workspace state files through `ob_fs::update_json` (lock, atomic rename, key order kept). Write nothing when the change fails.
 - Keep `serde_json`'s `preserve_order` on workspace-wide: config key order depends on it.
-- `ob-check` is layer 4, `ob` layer 7; nothing depends on `ob`. A crate may depend only on strictly lower layers.
+- `ob-check` is layer 5, `ob` layer 8; nothing depends on `ob`. A crate may depend only on strictly lower layers.
 - `ob-check` flow stays in step with the queue contract: `flow` prints through `log` and `out`, never directly. A new `check` mode is validated in `args_mode.rs` and run in `flow/modes.rs`.
 - `ob-prlist` is the one place CodeRabbit's state is classified (`coderabbit.rs`, `classify`). CodeRabbit stays advisory: keep its checks out of the CI rollup, and read its state only through `classify`.
 - Share pure PR-list logic (hints, gates, notification verdict) in `ob-prlist`. Do not copy it into `ob-cli`, `ob-gh` or `obd`.
