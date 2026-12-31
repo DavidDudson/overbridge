@@ -589,8 +589,7 @@ impl Shell {
         let keep = launch.stub.is_none() && !cfg!(test);
         let (entries, changelog) = changelog_host::load(&root, keep);
         let focus_channel = focus_host::FocusChannel::new(launch.stub.is_some(), &root);
-        let section = views_section(&launch.settings, launch.options);
-        glyph_motion::configure(section.animate && !launch.options.report_frames, window, cx);
+        let section = animated_section(&launch, window, cx);
         let (daemon, tab_actions) = reaching(&root, &launch);
         let (saved, chat, sdk) = opened_layout(&root, &launch);
         Self {
@@ -613,7 +612,7 @@ impl Shell {
             started: launch.started,
             requests: requests_host(&root, daemon.clone(), launch.stub.as_ref()),
             proposals: proposals_host(&root, daemon.clone(), launch.stub.as_ref()),
-            tab_actions: window_actions(&root, daemon.clone(), launch.stub.is_some()),
+            tab_actions,
             stub: launch.stub,
             asks: requests_side::RequestsSide::default(),
             cover: Cover::None,
@@ -7323,6 +7322,17 @@ fn window_actions(root: &Path, daemon: Option<Daemon>, stub: bool) -> Arc<Mutex<
     }
 
     Arc::new(Mutex::new(actions))
+}
+
+fn animated_section(
+    launch: &Launch,
+    window: &Window,
+    cx: &mut Context<'_, Shell>,
+) -> GuiViewsSection {
+    let section = views_section(&launch.settings, launch.options);
+    glyph_motion::configure(section.animate && !launch.options.report_frames, window, cx);
+
+    section
 }
 
 fn views_section(settings: &Settings, options: Options) -> GuiViewsSection {

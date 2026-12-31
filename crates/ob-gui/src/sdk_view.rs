@@ -21,7 +21,7 @@ use crate::orchestrator_thread::OrchestratorThread;
 use crate::terminals::Terminals;
 
 /// Taking over waits for the terminal agent to leave and for `claude` to start.
-const LIMIT: Duration = Duration::from_secs(35);
+const LIMIT: Duration = Duration::from_secs(90);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -236,10 +236,17 @@ pub(super) fn wants(shell: &Shell, key: &ViewKey) -> bool {
     matches!(key, ViewKey::Chat(ws) if shell.sdk.shows(ws))
 }
 
-/// obd published `chat:<ws>`.
+/// obd published `chat:<ws>`. An empty `ws` asks again about every open view, after events were missed.
 pub(super) fn changed(shell: &mut Shell, ws: &str, cx: &Context<'_, Shell>) {
-    if shell.sdk.shows(ws) {
-        refresh(shell, ws, cx);
+    let open: Vec<String> = shell
+        .sdk
+        .panes
+        .keys()
+        .filter(|open| (ws.is_empty() || *open == ws) && shell.sdk.shows(open))
+        .cloned()
+        .collect();
+    for ws in open {
+        refresh(shell, &ws, cx);
     }
 }
 
@@ -427,6 +434,17 @@ mod tests {
         for ((done, sdk, shown), want) in cases {
             assert_eq!(After::of((done, sdk), shown), want, "{done} {sdk} {shown}");
         }
+    }
+
+    #[test]
+    fn a_saved_choice_holds_nothing_while_the_view_is_not_offered() {
+        let views = SdkViews::new(false, BTreeSet::from(["w1".to_owned()]));
+
+        assert!(!views.shows("w1"));
+        assert!(
+            views.chosen().contains("w1"),
+            "kept for when it is offered again"
+        );
     }
 
     #[test]

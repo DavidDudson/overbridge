@@ -283,6 +283,7 @@ impl Worker {
                     && self.stale(ViewKey::Releases)
                     && self.stale(ViewKey::Settings)
                     && self.stale(ViewKey::Departures)
+                    && self.stale(ViewKey::Chat(String::new()))
                     && self.stale(ViewKey::Feedback(String::new()))
                     && self.read_all()
                     && self.checks_stale(true)
