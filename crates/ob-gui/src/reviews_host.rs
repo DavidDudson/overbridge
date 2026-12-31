@@ -24,13 +24,13 @@ use gpui::{
     InteractiveElement as _, ParentElement as _, StatefulInteractiveElement as _, Styled as _,
 };
 use ob_gui_api::control_ids::{
-    ControlId, PRS_AUTO, PRS_MERGE, PRS_NO_AUTO, PRS_READY, PRS_RERUN, PRS_UPDATE, PRS_WAKE,
-    PRS_WATCH, REVIEW_ASK, REVIEW_ASK_CANCEL, REVIEW_ASK_SAVE, REVIEW_CONFIRM_WRITE,
-    REVIEW_FULL_DIFF, REVIEW_SPAN,
+    ControlId, DIFF_CARD_COMMENT, DIFF_CARD_DISCARD, DIFF_CARD_EDIT, DIFF_CARD_TOGGLE, PRS_AUTO,
+    PRS_MERGE, PRS_NO_AUTO, PRS_READY, PRS_RERUN, PRS_UPDATE, PRS_WAKE, PRS_WATCH, REVIEW_ASK,
+    REVIEW_ASK_CANCEL, REVIEW_ASK_SAVE, REVIEW_CONFIRM_WRITE, REVIEW_FULL_DIFF, REVIEW_SPAN,
 };
 use ob_gui_api::metrics::{size, space, text};
 use ob_gui_api::{Key, KeyOutcome, Pane as _, Size, Token};
-use ob_gui_diff::{CardAct, CardId};
+use ob_gui_diff::{Card, CardAct, CardId};
 use ob_gui_diff_gpui::{OnPick, Pick};
 use ob_gui_views::{ActionCall, PrAction, PrKind, RowAct, ViewLine, refresh_outcome};
 use std::path::PathBuf;
@@ -53,6 +53,7 @@ pub(super) struct ReviewsHost {
     pub(super) pane: ReviewHost,
     pub(super) diff: ReviewDiff,
     pub(super) brief_scroll: ScrollHandle,
+    held_scroll: ScrollHandle,
     pub(super) brief_folded: bool,
     pub(super) bar_scroll: ScrollHandle,
     pub(super) agent: review_agent::ReviewAgent,
@@ -70,6 +71,7 @@ impl ReviewsHost {
             pane,
             diff,
             brief_scroll: ScrollHandle::new(),
+            held_scroll: ScrollHandle::new(),
             brief_folded: false,
             bar_scroll: ScrollHandle::new(),
             agent: review_agent::ReviewAgent::default(),
@@ -198,6 +200,13 @@ pub(super) fn reveal_review(this: &mut Shell) {
             .brief_scroll
             .scroll_to_item(above.saturating_add(at));
     }
+    let listed = this.tabs.held().listed();
+    if let Some(at) = listed
+        .iter()
+        .position(|item| item.lines.iter().any(|line| line.selected))
+    {
+        this.reviews.held_scroll.scroll_to_item(at);
+    }
     review_sidebar::reveal(this);
 }
 
@@ -292,7 +301,7 @@ fn review_column(this: &mut Shell, window: &Window, cx: &Context<'_, Shell>) -> 
     let diff = if diff_shown {
         review_diff_area(this, window, "Full diff", cx)
     } else {
-        held_list(this)
+        held_list(this, cx)
     };
     div()
         .size_full()
@@ -436,15 +445,55 @@ fn post_tab_calls(this: &mut Shell, cx: &Context<'_, Shell>) {
 }
 
 /// Holds the findings and comments while no diff pane draws their cards.
-fn held_list(this: &mut Shell) -> AnyElement {
-    let lines = this.tabs.held().listed();
+fn held_list(this: &mut Shell, cx: &Context<'_, Shell>) -> AnyElement {
+    let listed = this.tabs.held().listed();
+    let items = listed.into_iter().enumerate().map(|(at, item)| {
+        let id = if item.draft {
+            CardId::Draft(item.id)
+        } else {
+            CardId::Finding(item.id)
+        };
+        let card = Card {
+            id,
+            send: item.send,
+            detail: Vec::new(),
+            selected: false,
+        };
+        let buttons = card.actions().map(|(act, label)| {
+            let control = match act {
+                CardAct::Toggle => DIFF_CARD_TOGGLE,
+                CardAct::Comment => DIFF_CARD_COMMENT,
+                CardAct::Edit => DIFF_CARD_EDIT,
+                CardAct::Discard => DIFF_CARD_DISCARD,
+            };
+            Button::new((control.as_str(), at), label, &this.theme)
+                .in_bar()
+                .variant(Variant::Ghost)
+                .on_press(
+                    control,
+                    cx.listener(move |shell, _: &ClickEvent, _, cx| {
+                        press_card(shell, id, act, cx);
+                        cx.notify();
+                    }),
+                )
+        });
+        div()
+            .flex_none()
+            .flex()
+            .flex_col()
+            .child(lines_view::listed_wrapping(&item.lines, &this.theme))
+            .child(div().flex().flex_row().children(buttons))
+    });
 
     div()
         .id("review-held-list")
         .flex_1()
         .min_h_0()
+        .flex()
+        .flex_col()
         .overflow_y_scroll()
-        .child(lines_view::listed_wrapping(&lines, &this.theme))
+        .track_scroll(&this.reviews.held_scroll)
+        .children(items)
         .into_any_element()
 }
 
@@ -494,7 +543,7 @@ fn review_diff_area(
             .flex()
             .flex_col()
             .child(div().p(px(f32::from(space::S8))).child(status))
-            .child(held_list(this))
+            .child(held_list(this, cx))
             .into_any_element();
     }
     let Some(pane) = this.reviews.diff.pane() else {

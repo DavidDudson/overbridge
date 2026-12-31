@@ -861,24 +861,33 @@ impl HeldPane {
 
     /// The findings and comments as text, for when no diff is there to hold their cards.
     #[must_use]
-    pub fn listed(&self) -> Vec<ViewLine> {
+    pub fn listed(&self) -> Vec<Listed> {
         let (finding, draft) = self.marked();
-        let findings = self.findings().iter().flat_map(|found| {
-            let mark = if found.send { "\u{25cf}" } else { "\u{25cb}" };
-            let head = format!("{mark} {}:{} {}", found.file, found.line, found.summary);
+        let findings = self.findings().iter().map(|found| {
+            let head = format!("{}:{} {}", found.file, found.line, found.summary);
             let mut head = ViewLine::plain(clean(&head), Token::Ink);
             head.selected = finding == Some(found.id);
             let detail = [&found.detail, &found.suggestion]
                 .into_iter()
                 .filter(|text| !text.is_empty())
                 .map(|text| ViewLine::plain(format!("    {}", clean(text)), Token::InkMuted));
-            std::iter::once(head).chain(detail)
+            Listed {
+                id: found.id,
+                draft: false,
+                send: found.send,
+                lines: std::iter::once(head).chain(detail).collect(),
+            }
         });
         let drafts = self.drafts().iter().map(|own| {
             let text = format!("{}:{} Your comment: {}", own.file, own.line, own.body);
             let mut line = ViewLine::plain(clean(&text), Token::InkBright);
             line.selected = draft == Some(own.id);
-            line
+            Listed {
+                id: own.id,
+                draft: true,
+                send: true,
+                lines: vec![line],
+            }
         });
 
         findings.chain(drafts).collect()
@@ -892,6 +901,17 @@ impl HeldPane {
             self.picked_draft().map(|draft| draft.id),
         )
     }
+}
+
+/// One finding or comment of `HeldPane::listed`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Listed {
+    pub id: u64,
+    /// The user's own comment, not a finding.
+    pub draft: bool,
+    /// Whether it goes out with the review.
+    pub send: bool,
+    pub lines: Vec<ViewLine>,
 }
 
 /// The agent's account of the change, over the diff.
@@ -1132,19 +1152,17 @@ mod tests {
         let mut pane = shown(HELD);
         press(&mut pane, "f");
         let listed = pane.listed();
-        let marked = listed.iter().filter(|line| line.selected).count();
+        let marked = listed
+            .iter()
+            .flat_map(|item| &item.lines)
+            .filter(|line| line.selected)
+            .count();
         let mut unread = HeldPane::default();
         unread.want(Some(WS));
         unread.apply(WS, &Served("not a review".to_owned()));
         let folded = unread.brief().expect("brief").folded();
 
-        assert_eq!(
-            listed
-                .iter()
-                .filter(|line| line.text().contains("Your comment:"))
-                .count(),
-            2
-        );
+        assert_eq!(listed.iter().filter(|item| item.draft).count(), 2);
         assert_eq!(marked, 1);
         assert_eq!(folded.lines.len(), 1);
     }
