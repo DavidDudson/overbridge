@@ -5350,6 +5350,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "ob-cmd"
+version = "0.1.0-dev"
+dependencies = [
+ "ob-config",
+ "ob-env",
+ "ob-fs",
+ "ob-git",
+ "ob-ids",
+ "ob-private",
+ "ob-proc",
+ "serde_json",
+]
+
+[[package]]
 name = "ob-comments"
 version = "0.1.0-dev"
 dependencies = [
@@ -6684,9 +6698,9 @@ dependencies = [
  "ob-action",
  "ob-apps",
  "ob-argv",
- "ob-automation",
  "ob-browser",
  "ob-cli",
+ "ob-cmd",
  "ob-config",
  "ob-decor",
  "ob-diff",
@@ -6717,13 +6731,13 @@ dependencies = [
  "ob-turn",
  "ob-view",
  "ob-watch",
+ "ob-workitem",
  "ob-worklist",
  "ob-ws",
  "png",
  "pretty_assertions",
  "regex",
  "regress",
- "reqwest",
  "rstest",
  "rustix",
  "schemars",
@@ -6734,6 +6748,32 @@ dependencies = [
  "thiserror 2.0.27",
  "tokio",
  "toml 1.2.3+spec-1.1.0",
+ "url",
+]
+
+[[package]]
+name = "ob-workitem"
+version = "0.1.0-dev"
+dependencies = [
+ "ob-automation",
+ "ob-cli",
+ "ob-cmd",
+ "ob-config",
+ "ob-fs",
+ "ob-gh",
+ "ob-git",
+ "ob-ids",
+ "ob-meter",
+ "ob-proc",
+ "ob-shellview",
+ "ob-spawn",
+ "pretty_assertions",
+ "reqwest",
+ "rstest",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
  "url",
 ]
 

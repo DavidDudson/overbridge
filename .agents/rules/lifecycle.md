@@ -3,7 +3,7 @@ paths:
   - "crates/ob-life/**"
   - "crates/ob-ws/**"
   - "crates/ob-life/src/start_branch.rs"
-  - "crates/ob-work/src/item/brief.rs"
+  - "crates/ob-workitem/src/brief.rs"
   - "crates/ob-life/src/relaunch.rs"
   - "crates/ob-life/src/cleanup*.rs"
   - "crates/ob-life/tests/golden/cleanup*"
