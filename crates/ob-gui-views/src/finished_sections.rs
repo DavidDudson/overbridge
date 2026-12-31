@@ -232,7 +232,7 @@ pub fn left_lines(facts: &FinishedFacts) -> Vec<String> {
     facts.left.iter().map(left_line).collect()
 }
 
-/// Who decided and how long before `now` in epoch ms; what was not recorded says so.
+/// Who decided and how long before `now` (epoch ms), whichever is recorded; `not recorded` when neither is.
 #[must_use]
 pub fn decided_by(decision: &FinishedDecision, now: u64) -> String {
     let who = decision.who.clone();

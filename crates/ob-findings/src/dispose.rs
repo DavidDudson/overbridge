@@ -258,10 +258,10 @@ fn keep_outcome(done: &[Disposition], ws: &str, now: u64, by: &str, store: &Stor
         .iter()
         .zip(&reasons)
         .map(|(found, reason)| {
-            let disposition = if found.outcome == "actioned" {
-                outcome::Disposition::Fixed
-            } else {
-                outcome::Disposition::Dismissed
+            let disposition = match (found.outcome, found.reason) {
+                ("actioned", _) => outcome::Disposition::Fixed,
+                (_, Some("left-unfixed" | "deferred-followup")) => outcome::Disposition::Open,
+                _ => outcome::Disposition::Dismissed,
             };
 
             (found.id.as_str(), disposition, Some(reason.as_str()))

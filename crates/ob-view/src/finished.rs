@@ -157,14 +157,18 @@ fn answered(end: &End) -> impl Iterator<Item = FinishedDecision> + '_ {
     })
 }
 
-/// Every layer's review findings, each once.
+/// Every layer's review findings, once open and once settled at most.
 fn findings(record: &Outcome) -> impl Iterator<Item = &Finding> {
-    let held: BTreeMap<&str, &Finding> = record
+    let held: BTreeMap<(&str, bool), &Finding> = record
         .layers
         .values()
         .filter_map(|layer| layer.review.as_ref())
         .flat_map(|review| &review.findings)
-        .map(|finding| (finding.id.as_str(), finding))
+        .map(|finding| {
+            let open = finding.disposition == Disposition::Open;
+
+            ((finding.id.as_str(), open), finding)
+        })
         .collect();
 
     held.into_values()
@@ -246,6 +250,23 @@ fn ticket<'a>(tickets: &'a [Ticket], repos: &[String], id: &str) -> Option<&'a T
         .copied()
 }
 
+/// The page of ticket `id` beside the pull requests, when they all sit under one repository.
+fn beside_the_pr(record: &Outcome, id: &str) -> Option<String> {
+    let number = id.trim_start_matches('#');
+    let bases: BTreeSet<&str> = record
+        .layers
+        .values()
+        .filter_map(|layer| layer.pr.as_ref()?.url.as_deref()?.rsplit_once("/pull/"))
+        .map(|(base, _)| base)
+        .collect();
+    let base = bases.first().filter(|_| bases.len() == 1)?;
+
+    number
+        .parse::<u64>()
+        .ok()
+        .map(|number| format!("{base}/issues/{number}"))
+}
+
 fn left(record: &Outcome, tickets: &[Ticket]) -> Vec<FinishedLeft> {
     let held = repos(record);
     let follow_ups = record.end.iter().flat_map(|end| &end.follow_ups).map(|id| {
@@ -254,7 +275,9 @@ fn left(record: &Outcome, tickets: &[Ticket]) -> Vec<FinishedLeft> {
         FinishedLeft {
             id: Some(drawn_as_is(id)),
             text: found.map(|one| drawn_as_is(&one.title)),
-            url: found.map(|one| one.url.clone()),
+            url: found
+                .map(|one| one.url.clone())
+                .or_else(|| beside_the_pr(record, id)),
         }
     });
     let open = findings(record)
@@ -776,6 +799,46 @@ mod tests {
             (facts.pr_state.as_deref(), facts.by.as_deref()),
             (Some("closed"), Some("bo"))
         );
+    }
+
+    #[test]
+    fn a_follow_up_off_the_work_list_links_beside_the_pull_request() {
+        let input: Input = serde_json::from_value(serde_json::json!({
+            "ws": "w", "meta": "/m", "record": {
+                "end": { "at": 1, "cause": "rm", "followUps": ["#9", "AB-1"] },
+                "layers": { "app@a": { "repo": "app",
+                    "pr": { "number": 3, "url": "https://example.com/o/app/pull/3" } } }
+            }
+        }))
+        .expect("an input");
+        let urls: Vec<_> = summary(&input)
+            .facts
+            .left
+            .into_iter()
+            .map(|left| left.url)
+            .collect();
+
+        assert_eq!(
+            urls,
+            [Some("https://example.com/o/app/issues/9".to_owned()), None]
+        );
+    }
+
+    #[test]
+    fn a_finding_open_on_one_layer_is_not_hidden_by_its_fix_on_another() {
+        let layer = |disposition: &str| {
+            serde_json::json!({ "repo": "app", "review": { "personas": [], "findings": [
+                { "id": "f", "severity": "nit", "disposition": disposition }
+            ] } })
+        };
+        let input: Input = serde_json::from_value(serde_json::json!({
+            "ws": "w", "meta": "/m",
+            "record": { "layers": { "app@a": layer("open"), "app@b": layer("fixed") } }
+        }))
+        .expect("an input");
+        let facts = summary(&input).facts;
+
+        assert_eq!((facts.left.len(), facts.decisions.len()), (1, 1));
     }
 
     #[test]
