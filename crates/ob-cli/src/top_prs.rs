@@ -492,28 +492,16 @@ fn parse_threads(out: Option<&str>) -> Option<ThreadCounts> {
         })
         .collect();
     let counts = count_threads(&listed);
-    let mut unresolved: Vec<(&'static str, u64)> = Vec::new();
-
-    for upto in 1..=listed.len() {
-        let seen = count_threads(listed.get(..upto).unwrap_or_default());
-
-        for (name, now, total) in [
-            (
-                Bot::Copilot.name(),
-                seen.unresolved.copilot,
-                counts.unresolved.copilot,
-            ),
-            (
-                Bot::CodeRabbit.name(),
-                seen.unresolved.coderabbit,
-                counts.unresolved.coderabbit,
-            ),
-        ] {
-            if now > 0 && !unresolved.iter().any(|(known, _)| *known == name) {
-                unresolved.push((name, total));
+    let unresolved = listed
+        .iter()
+        .filter(|thread| !thread.resolved)
+        .filter_map(|thread| Bot::of(thread.opener.login_text()))
+        .fold(Vec::<(&'static str, u64)>::new(), |mut out, bot| {
+            if !out.iter().any(|(known, _)| *known == bot.name) {
+                out.push((bot.name, counts.unresolved.of(bot)));
             }
-        }
-    }
+            out
+        });
     let more = threads
         .and_then(|found| found.pointer("/pageInfo/hasNextPage"))
         .and_then(Value::as_bool)
@@ -532,10 +520,10 @@ fn served_threads(view: &Value) -> Option<ThreadCounts> {
     let count = |name: &str| bots.get(name).and_then(Value::as_u64).unwrap_or_default();
 
     Some(ThreadCounts {
-        bots: Unresolved {
-            copilot: count(Bot::Copilot.name()),
-            coderabbit: count(Bot::CodeRabbit.name()),
-        },
+        bots: Bot::ALL
+            .into_iter()
+            .map(|bot| (bot, count(bot.name)))
+            .collect(),
         human: view.get("humanUnresolved").and_then(Value::as_u64),
         unresolved: Vec::new(),
     })
@@ -675,7 +663,7 @@ fn pr_link(reader: &Reader<'_>, at: &At<'_>, number: u64, view: &Value) -> Optio
         Asked::Served(counts) | Asked::Counted(counts) => Some(counts),
         Asked::No | Asked::Failed => None,
     };
-    let bots = threads.map_or_else(Unresolved::default, |counts| counts.bots);
+    let bots = threads.map_or_else(Unresolved::default, |counts| counts.bots.clone());
     let human = threads.and_then(|counts| counts.human);
     let status = classify(view);
     let reviewers = reviewer_statuses(&reviewer_view(view, bots), url, Timestamp::now());
