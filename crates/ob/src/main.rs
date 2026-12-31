@@ -1281,7 +1281,12 @@ fn native(args: &[std::ffi::OsString]) -> Option<Native> {
         return None;
     }
 
-    match ob_cli::run_with_sections(&env, &GitCli, &words, &ob::sections::registry()) {
+    match ob_cli::run_with_sections(
+        &env,
+        &GitCli,
+        &words,
+        (&ob::sections::registry(), ob::providers::PROVIDERS),
+    ) {
         Outcome::Done(text) => Some(Native::Printed {
             text,
             notes: String::new(),

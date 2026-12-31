@@ -1,6 +1,6 @@
 //! What the engine needs to know about an Nx workspace.
 
-use ob_provider::{EnvValue, EnvVar, Facts, Kind, Marker, Provider};
+use ob_provider::{CheckedProgram, EnvValue, EnvVar, Facts, Kind, Marker, Provider};
 
 pub const PROVIDER: Provider = Provider {
     id: "nx",
@@ -24,6 +24,10 @@ pub const PROVIDER: Provider = Provider {
                 value: EnvValue::CacheDir("nx-cache"),
             },
         ],
+        require_check: &[CheckedProgram {
+            at: 6,
+            program: "nx",
+        }],
         ..Facts::NONE
     },
 };

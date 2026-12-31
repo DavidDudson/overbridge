@@ -3,6 +3,7 @@
 use std::path::{Path, PathBuf};
 
 use ob_proto::hook;
+use ob_provider::Registry;
 
 use crate::config;
 use crate::local_dirs::LocalAccess;
@@ -120,7 +121,7 @@ fn claude_config(vars: &dyn Vars, home: &Path) -> PathBuf {
 }
 
 #[must_use]
-pub fn decide(input: &hook::Input, vars: &dyn Vars, now_ms: u64) -> Decision {
+pub fn decide(input: &hook::Input, vars: &dyn Vars, now_ms: u64, providers: Registry) -> Decision {
     let none = |verdict| Decision {
         ws: None,
         verdict,
@@ -138,7 +139,7 @@ pub fn decide(input: &hook::Input, vars: &dyn Vars, now_ms: u64) -> Decision {
     let named = vars.get("OVERBRIDGE_NAME").filter(|name| !name.is_empty());
 
     if let (Some(tab), None) = (&tab, &named) {
-        let cfg = config::load(&config_file);
+        let cfg = config::load(&config_file, providers);
         let (native, native_allow) = orchestrator_native(&cfg);
         let ctx = OrchCtx {
             gh_direct: ob_proc::next_major().into(),
@@ -173,7 +174,7 @@ pub fn decide(input: &hook::Input, vars: &dyn Vars, now_ms: u64) -> Decision {
     let Some(ws) = named.or_else(|| cwd.as_deref().and_then(|ch| workspace_of(&root, ch))) else {
         return none(Verdict::Allow);
     };
-    let verdict = match config::load(&config_file) {
+    let verdict = match config::load(&config_file, providers) {
         Ok(cfg) => {
             let review = is_review(&meta, &ws);
             let ship_ask = ship_ask(input, &root, &meta, &ws, review);

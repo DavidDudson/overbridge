@@ -120,6 +120,14 @@ impl HookFramework {
     };
 }
 
+/// A program the guard sends through the check queue unless the root lists its own.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub struct CheckedProgram {
+    /// Its place in the default list: the first listed program a call runs is the one named.
+    pub at: u8,
+    pub program: &'static str,
+}
+
 /// What the engine may read without running provider code.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub struct Facts {
@@ -133,6 +141,7 @@ pub struct Facts {
     /// Globs of test, mock, fixture and story files.
     pub test_globs: &'static [&'static str],
     pub hook_frameworks: &'static [HookFramework],
+    pub require_check: &'static [CheckedProgram],
 }
 
 impl Facts {
@@ -144,6 +153,7 @@ impl Facts {
         lsp_servers: &[],
         test_globs: &[],
         hook_frameworks: &[],
+        require_check: &[],
     };
 }
 
@@ -216,6 +226,15 @@ impl Registry {
 
     pub fn hook_frameworks(self) -> impl Iterator<Item = &'static HookFramework> {
         self.facts(|facts| facts.hook_frameworks)
+    }
+
+    /// The default `guard.require-check`: every registered provider's, active or not, so detection removes no refusal.
+    #[must_use]
+    pub fn require_check(self) -> Vec<&'static str> {
+        let mut listed: Vec<_> = self.facts(|facts| facts.require_check).collect();
+        listed.sort_by_key(|checked| checked.at);
+
+        listed.into_iter().map(|checked| checked.program).collect()
     }
 
     /// The config sections the providers own, in registration order.

@@ -16,6 +16,7 @@ ob-fs = { path = "../ob-fs" }
 ob-private = { path = "../ob-private" }
 ob-proc = { path = "../ob-proc" }
 ob-proto = { path = "../ob-proto" }
+ob-provider = { path = "../ob-provider" }
 ob-shellview = { path = "../ob-shellview" }
 ob-gitrun = { path = "../ob-gitrun" }
 ob-stacks = { path = "../ob-stacks" }

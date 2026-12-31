@@ -152,7 +152,7 @@ jira = 563
 copilot = 163
 coderabbit = 285
 typescript = 167
-nx = 629
+nx = 628
 cargo = 524
 
 # Functional-core crates. They get the strict rules (bare-primitive, fallible-new, conversion-fn,

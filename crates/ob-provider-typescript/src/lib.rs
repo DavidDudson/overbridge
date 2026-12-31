@@ -1,6 +1,6 @@
 //! What the engine needs to know about a TypeScript or JavaScript project.
 
-use ob_provider::{EnvValue, EnvVar, Facts, Kind, LspServer, Marker, Provider};
+use ob_provider::{CheckedProgram, EnvValue, EnvVar, Facts, Kind, LspServer, Marker, Provider};
 
 pub const PROVIDER: Provider = Provider {
     id: "typescript",
@@ -67,6 +67,88 @@ pub const PROVIDER: Provider = Provider {
             "**/__tests__/**",
             "**/__mocks__/**",
             "**/*.stories.*",
+        ],
+        require_check: &[
+            CheckedProgram {
+                at: 0,
+                program: "tsc",
+            },
+            CheckedProgram {
+                at: 1,
+                program: "vue-tsc",
+            },
+            CheckedProgram {
+                at: 2,
+                program: "eslint",
+            },
+            CheckedProgram {
+                at: 3,
+                program: "oxlint",
+            },
+            CheckedProgram {
+                at: 4,
+                program: "vitest",
+            },
+            CheckedProgram {
+                at: 5,
+                program: "jest",
+            },
+            CheckedProgram {
+                at: 7,
+                program: "playwright",
+            },
+            CheckedProgram {
+                at: 8,
+                program: "ng",
+            },
+            CheckedProgram {
+                at: 9,
+                program: "ngc",
+            },
+            CheckedProgram {
+                at: 10,
+                program: "ng-packagr",
+            },
+            CheckedProgram {
+                at: 11,
+                program: "karma",
+            },
+            CheckedProgram {
+                at: 12,
+                program: "cypress",
+            },
+            CheckedProgram {
+                at: 13,
+                program: "webpack",
+            },
+            CheckedProgram {
+                at: 14,
+                program: "vite",
+            },
+            CheckedProgram {
+                at: 15,
+                program: "esbuild",
+            },
+            CheckedProgram {
+                at: 16,
+                program: "rollup",
+            },
+            CheckedProgram {
+                at: 17,
+                program: "rspack",
+            },
+            CheckedProgram {
+                at: 18,
+                program: "turbo",
+            },
+            CheckedProgram {
+                at: 19,
+                program: "storybook",
+            },
+            CheckedProgram {
+                at: 20,
+                program: "bun test",
+            },
         ],
         ..Facts::NONE
     },

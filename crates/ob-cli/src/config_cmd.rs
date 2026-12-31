@@ -9,6 +9,7 @@ use ob_config::{
     provider_overrides, read_app_settings, read_settings, render_value, resolve_config,
     root_layers_beside_app, root_layers_from, set_yaml_value, unknown_key_problem, with_app,
 };
+use ob_provider::Registry as Providers;
 
 use crate::Outcome;
 use crate::env::{Env, absolute, repo_of};
@@ -50,12 +51,17 @@ const GET_USAGE: &str = "usage: overbridge config get <key> [path]";
 const SET_USAGE: &str = "usage: overbridge config set [--repo name] <key> [--] <value>";
 
 /// Run `config <args>`: `args` are the words after `config`.
-pub(crate) fn run(env: &Env, git: &dyn Git, args: &[&str], sections: &Registry) -> Outcome {
+pub(crate) fn run(
+    env: &Env,
+    git: &dyn Git,
+    args: &[&str],
+    (sections, providers): (&Registry, Providers),
+) -> Outcome {
     let result = match args {
         ["check", rest @ ..] => check(env, git, rest.first().copied(), sections),
         ["show", rest @ ..] => show(env, git, rest, sections),
         ["schema"] => schema(sections),
-        ["root"] => root(env),
+        ["root"] => root(env, providers),
         ["resolve", rest @ ..] => resolve(env, rest),
         ["get"] => Err(GET_USAGE.into()),
         ["get", key, rest @ ..] => get(env, git, key, rest.first().copied()),
@@ -260,8 +266,8 @@ fn check_batch(env: &Env, sections: &Registry, text: &str) -> Result<Outcome, Re
 }
 
 /// `config root`: the root config's layers as one JSON line.
-fn root(env: &Env) -> Result<Outcome, Refusal> {
-    let layers = root_layers(env)?;
+fn root(env: &Env, providers: Providers) -> Result<Outcome, Refusal> {
+    let layers = root_layers(env)?.with_require_check(&providers.require_check());
     let text = serde_json::to_string(layers.to_json()).map_err(Refusal::of)?;
 
     Ok(Outcome::Done(format!("{text}\n")))
@@ -737,7 +743,12 @@ mod tests {
     }
 
     fn run_words(root: &Root, words: &[&str]) -> Outcome {
-        run(&root.env, &Cli, words, &Registry::default())
+        run(
+            &root.env,
+            &Cli,
+            words,
+            (&Registry::default(), Providers::new(&[])),
+        )
     }
 
     fn stderr_of(outcome: Outcome) -> String {
@@ -781,9 +792,15 @@ mod tests {
             (
                 text.lines().count(),
                 layers["repos"]["app"]["commands"]["test"].clone(),
-                layers["agent"].clone()
+                layers["agent"].clone(),
+                layers["guard"]["requireCheck"].clone()
             ),
-            (1, Json::from("t"), Json::from("claude"))
+            (
+                1,
+                Json::from("t"),
+                Json::from("claude"),
+                Json::Array(Vec::new())
+            )
         );
 
         Ok(())

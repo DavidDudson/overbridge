@@ -4,8 +4,12 @@ use ob_config::{
     ConfigError, Options, get_config_value, parse_yaml, resolve_config, root_layers_from,
     validate_config,
 };
+use ob_provider::Registry;
 use pretty_assertions::assert_eq;
 use serde_json::{Value, json};
+
+const PROVIDERS: Registry =
+    Registry::new(&[ob_provider_typescript::PROVIDER, ob_provider_nx::PROVIDER]);
 
 const CORPUS: &str = include_str!("../../../test/fixtures/config-corpus.json");
 
@@ -24,7 +28,11 @@ fn outcome(case: &Value) -> Result<Value, ConfigError> {
             },
         ),
         "root" => root_layers_from(Some(&parse_yaml(text("yaml"), "config.yml")?), "config.yml")
-            .map(|line| line.to_json().clone()),
+            .map(|line| {
+                line.with_require_check(&PROVIDERS.require_check())
+                    .to_json()
+                    .clone()
+            }),
         "resolve" => {
             let layers =
                 root_layers_from(Some(&parse_yaml(text("root"), "config.yml")?), "config.yml")?;

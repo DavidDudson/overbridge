@@ -4,6 +4,7 @@
 
 use std::path::Path;
 
+use ob_provider::Registry;
 use serde_json::Value;
 
 use crate::tools::{BrowserMcp, NativeMode};
@@ -56,8 +57,9 @@ pub struct Config {
 ///
 /// # Errors
 /// The root config is invalid or unreadable. The caller blocks: the guard fails closed.
-pub fn load(config: &Path) -> Result<Config, LoadError> {
-    let layers = ob_config::load_root_layers(config)?;
+pub fn load(config: &Path, providers: Registry) -> Result<Config, LoadError> {
+    let layers =
+        ob_config::load_root_layers(config)?.with_require_check(&providers.require_check());
 
     decode_layers(layers.to_json()).ok_or(LoadError::NoGuardBlock)
 }
@@ -185,8 +187,24 @@ fn decode_layers(layers: &Value) -> Option<Config> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use ob_provider::{CheckedProgram, Facts, Kind, Provider};
     use pretty_assertions::assert_eq;
     use serde_json::json;
+
+    const PROVIDERS: Registry = Registry::new(&[Provider {
+        id: "fake",
+        kind: Kind::Language,
+        detect: &[],
+        requires: &[],
+        section: None,
+        facts: Facts {
+            require_check: &[CheckedProgram {
+                at: 0,
+                program: "fake-compiler",
+            }],
+            ..Facts::NONE
+        },
+    }]);
 
     fn layers(guard: &Value) -> Value {
         json!({ "guard": guard, "checkWake": { "enabled": true }, "ghBulk": { "nudge": false, "windowSeconds": 120 }, "nativeTools": { "mode": "nudge", "allow": ["status"] } })
@@ -234,12 +252,31 @@ mod tests {
         std::fs::write(&config, "version: 1\nguard:\n  read-paths: [/shared]\n  read-root-config: false\n  deny:\n    - pattern: 'rm -rf'\n      reason: no\n  require-check: [nx]\n  require-check-scripts: [build]\ngh-bulk: {nudge: false}\nnative-tools: {mode: nudge}\n").unwrap();
 
         assert_eq!(
-            load(&config).unwrap(),
+            load(&config, PROVIDERS).unwrap(),
             Config {
                 native_allow: vec![],
                 ..expected()
             }
         );
+    }
+
+    #[test]
+    fn an_unset_require_check_is_every_providers() {
+        let dir = tempfile::tempdir().unwrap();
+        let config = dir.path().join("config.yml");
+
+        for (text, want) in [
+            ("version: 1\n", vec!["fake-compiler"]),
+            ("guard:\n  require-check: []\n", vec![]),
+        ] {
+            std::fs::write(&config, text).unwrap();
+
+            assert_eq!(
+                load(&config, PROVIDERS).unwrap().require_check,
+                want,
+                "{text}"
+            );
+        }
     }
 
     #[test]
@@ -249,7 +286,7 @@ mod tests {
         std::fs::write(&config, "guard: [broken").unwrap();
 
         assert!(
-            matches!(load(&config), Err(LoadError::Config(_))),
+            matches!(load(&config, PROVIDERS), Err(LoadError::Config(_))),
             "an unreadable config must not load"
         );
     }

@@ -22,6 +22,7 @@ use crate::history::{append_trim, store_file};
 use crate::lone_poll::{self, Sent};
 use crate::lsp_refuse::refusal;
 use crate::lsp_rules::Tuning;
+use crate::providers::PROVIDERS;
 use crate::run::{Ports, drop_refused, run};
 use crate::timing::{self, Timer};
 use crate::util::str_field;
@@ -199,7 +200,9 @@ fn lone_poll_refusal(env: &Env, value: &Value, at: (&Path, &str), now: u64) -> O
         return None;
     }
 
-    let mode = config::load(&env.root.join("config.yml")).ok()?.lone_poll;
+    let mode = config::load(&env.root.join("config.yml"), PROVIDERS)
+        .ok()?
+        .lone_poll;
     let (meta, ws) = at;
     let would = match (mode, lone_poll::sent(value)) {
         (LonePoll::Off, _) | (_, Sent::Paired) | (LonePoll::Refuse, Sent::Unknown) => return None,
@@ -288,7 +291,7 @@ pub fn execute(
         );
     };
     let now = (ports.now)();
-    let decision = timer.run("rules", || decide(&input, vars, now));
+    let decision = timer.run("rules", || decide(&input, vars, now, PROVIDERS));
     let ws = decision.ws.clone().or_else(|| env.ws().map(str::to_owned));
     let meta = env.meta();
     let (blocked_by, advice) = match &decision.verdict {

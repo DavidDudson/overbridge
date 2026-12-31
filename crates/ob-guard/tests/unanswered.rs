@@ -22,7 +22,7 @@ fn a_marked_workspace_is_refused_a_push() -> Result<(), Box<dyn std::error::Erro
         _ => None,
     };
 
-    let verdict = decide(&call, &vars, 0).verdict;
+    let verdict = decide(&call, &vars, 0, ob_provider::Registry::new(&[])).verdict;
 
     assert_eq!(verdict, Verdict::Block(UNANSWERED_REASON.to_owned()));
 

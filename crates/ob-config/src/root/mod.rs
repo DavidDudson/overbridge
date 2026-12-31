@@ -86,30 +86,6 @@ const WEBHOOK_EVENTS: &[&str] = &[
     "push",
 ];
 
-const DEFAULT_REQUIRE_CHECK: &[&str] = &[
-    "tsc",
-    "vue-tsc",
-    "eslint",
-    "oxlint",
-    "vitest",
-    "jest",
-    "nx",
-    "playwright",
-    "ng",
-    "ngc",
-    "ng-packagr",
-    "karma",
-    "cypress",
-    "webpack",
-    "vite",
-    "esbuild",
-    "rollup",
-    "rspack",
-    "turbo",
-    "storybook",
-    "bun test",
-];
-
 const DEFAULT_REQUIRE_CHECK_SCRIPTS: &[&str] = &[
     "build",
     "test",
@@ -177,6 +153,18 @@ impl RootLayers {
         json
     }
 
+    /// `guard.requireCheck` is null until set here or by the root config: the default list is the providers'.
+    #[must_use]
+    pub fn with_require_check(mut self, programs: &[&str]) -> Self {
+        if let Some(listed) = self.json.pointer_mut("/guard/requireCheck")
+            && listed.is_null()
+        {
+            *listed = json!(programs);
+        }
+
+        self
+    }
+
     /// The `checkQueue.classes` every resolved config carries.
     #[must_use]
     pub const fn check_classes(&self) -> &Json {
@@ -200,7 +188,7 @@ fn default_root() -> Obj {
     put("personaDirs", json!([]));
     put(
         "guard",
-        json!({ "readPaths": [], "readRootConfig": true, "browserMcp": false, "deny": [], "requireCheck": DEFAULT_REQUIRE_CHECK, "requireCheckScripts": DEFAULT_REQUIRE_CHECK_SCRIPTS }),
+        json!({ "readPaths": [], "readRootConfig": true, "browserMcp": false, "deny": [], "requireCheck": null, "requireCheckScripts": DEFAULT_REQUIRE_CHECK_SCRIPTS }),
     );
     put("githubOrgs", json!([]));
     put("checkClasses", default_classes());

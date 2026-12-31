@@ -25,6 +25,9 @@ thiserror.workspace = true
 toml.workspace = true
 
 [dev-dependencies]
+ob-provider = { path = "../ob-provider" }
+ob-provider-nx = { path = "../ob-provider-nx" }
+ob-provider-typescript = { path = "../ob-provider-typescript" }
 ob-units = { path = "../ob-units" }
 pretty_assertions.workspace = true
 rstest.workspace = true
