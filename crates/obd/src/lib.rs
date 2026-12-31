@@ -76,6 +76,7 @@ pub mod top_store;
 mod tracker_run;
 mod unreleased;
 pub use spawn_run::rebuilder;
+pub mod chat_route;
 pub mod chat_run;
 mod sweep_run;
 pub mod thread_run;

@@ -768,6 +768,12 @@ fn json_body<Item: serde::de::DeserializeOwned>(bytes: &[u8]) -> Result<Item, Re
 #[must_use]
 pub fn agent_stopper(core: Arc<crate::handler::Core>) -> crate::action_run::AgentStopper {
     Arc::new(move |ws| {
+        // a person's stop ends whichever drives the workspace; actions run on a blocking thread
+        if let Some(host) = core.chat()
+            && let Ok(runtime) = tokio::runtime::Handle::try_current()
+        {
+            runtime.block_on(host.chat.stop(ws));
+        }
         let handle = core.sessions().ok_or("the server hosts no sessions")?;
         let call = Call::Signal(ob_pty::agent_id(ws));
         let reply = answer(handle, &call, br#"{"signal":"term"}"#);
