@@ -3,6 +3,17 @@
     "BlockNote": {
       "description": "One change block.",
       "properties": {
+        "judged": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Judged"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Whether it matters and who said so; absent while nothing has judged it."
+        },
         "note": {
           "description": "A short detail of the reason, such as `count→total`.",
           "type": [
@@ -23,6 +34,14 @@
         }
       },
       "type": "object"
+    },
+    "Decider": {
+      "examples": [
+        "syntax",
+        "agent",
+        "unknown"
+      ],
+      "type": "string"
     },
     "DiffCounts": {
       "description": "How much of a repo's diff there is, and how much is left to read.",
@@ -299,6 +318,32 @@
         "unknown"
       ],
       "type": "string"
+    },
+    "Judged": {
+      "description": "The verdict on one change block.",
+      "properties": {
+        "by": {
+          "$ref": "#/$defs/Decider"
+        },
+        "matters": {
+          "description": "False only when an agent judged it routine.",
+          "type": "boolean"
+        },
+        "rule": {
+          "description": "The rule id, such as `new-item` or `security`.",
+          "type": "string"
+        },
+        "why": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "matters",
+        "rule",
+        "by",
+        "why"
+      ],
+      "type": "object"
     },
     "SourceNote": {
       "description": "The new side of one file.",

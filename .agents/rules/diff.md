@@ -43,7 +43,8 @@ paths:
 - Add a noise rule in `ob-diff` (`rules`, `analyze`) with a case in `crates/ob-diff/tests/golden/cases.json`. Show what you cannot prove is noise, never trust a marker the diff itself adds, and keep `Noise` in step with the README.
 - Keep both paths working in `ob-diff`: token facts and the line-pattern fallback.
 - Decide what the Local review tab lists only in `ob_localreview::review_row`: the GUI list and `local_review_status` share it, and a new drop is an `Unlisted` variant.
-- `diff.context`, `diff.relaxed-context` and `diff.generated` are root-only config.
+- `diff.context`, `diff.relaxed-context`, `diff.generated` and `diff.matters` are root-only config.
+- A syntax rule of `diff.matters` (`obd::diff_matters`) only ever marks a block as mattering; routine is an agent's verdict. A block with no verdict is shown.
 - Keep the terminal row modules (`term`, `words`, `rows`) free of I/O.
 - Read `review-held` files only through `ob_findings::held`, which `ob-work` and obd share. obd puts them on every diff view but a turn, naming the repo of their PR.
 - A new `RingTurn` field goes in `ob_turn::ring` and the turns panel. A new turn `Category` goes in `Category` and `classify` in `ob_turn::category`.

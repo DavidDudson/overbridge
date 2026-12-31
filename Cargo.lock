@@ -7178,6 +7178,7 @@ dependencies = [
  "ob-fs",
  "ob-gh",
  "ob-git",
+ "ob-glob",
  "ob-guard",
  "ob-guardprop",
  "ob-gui-views",

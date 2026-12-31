@@ -126,7 +126,7 @@ mod tests {
             }
             cache.notes(source, || {
                 builds += 1;
-                (notes_of("", settings.clone()), true)
+                (notes_of("", &settings), true)
             });
             assert_eq!(builds, want, "{text}");
         }
@@ -154,7 +154,7 @@ mod tests {
             };
             cache.notes(source, || {
                 builds += 1;
-                let notes = notes_of("", settings.clone());
+                let notes = notes_of("", &settings);
                 (notes, whole)
             });
             assert_eq!(builds, want, "{diff}");
