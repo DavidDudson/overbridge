@@ -30,7 +30,8 @@ judge() {
 
 run() {
   local out log settings prompt command transcript
-  out=$(mktemp -d)
+  # A setup failure says nothing about the harness, so it must not exit 1.
+  out=$(mktemp -d) || return 2
   log=$out/hooks.jsonl
   settings=$out/settings.json
   # The script outlasts the 30 s after which REPL detaches, so the harness has to Poll for it.
@@ -38,11 +39,11 @@ run() {
   jq -n --arg log "$log" '
     [{type: "command", command: "sh", args: ["-c", "cat >>\"$1\"; echo >>\"$1\"", "sh", $log]}] as $hooks
     | {hooks: {PreToolUse: [{matcher: "Poll|REPL", hooks: $hooks}],
-        PostToolUse: [{matcher: "Poll|REPL", hooks: $hooks}], Stop: [{hooks: $hooks}]}}' >"$settings"
+        PostToolUse: [{matcher: "Poll|REPL", hooks: $hooks}], Stop: [{hooks: $hooks}]}}' >"$settings" || return 2
   command=$(printf '%q ' timeout 100 claude --settings "$settings" --permission-mode auto --model sonnet \
     --disallowedTools Bash Edit Write NotebookEdit Agent Task WebSearch Workflow -- "$prompt")
 
-  claude --version
+  claude --version || return 2
   # Only an interactive session has Code Mode. The markers of a surrounding session are dropped.
   env -u OVERBRIDGE_NAME -u CLAUDECODE -u CLAUDE_CODE_CHILD_SESSION -u CLAUDE_CODE_SESSION_ID \
     -u CLAUDE_CODE_MESSAGING_SOCKET -u CLAUDE_CODE_MESSAGING_TOKEN -u CLAUDE_CODE_ENTRYPOINT \
