@@ -24,6 +24,7 @@ use crate::daemon::reply;
 use crate::diff_cache::{NotesCache, Source};
 use crate::diff_items::add_items;
 use crate::diff_notes::notes_of;
+use crate::diff_verdicts::{judge, key_notes};
 use crate::handler::Reply;
 use crate::prlist_store::PrListStore;
 use crate::upstream::{Body, full};
@@ -147,6 +148,7 @@ impl DiffHandle {
             };
             repo.notes = self.notes.notes(source, || analysed(source));
         }
+        judge(&crate::files::meta_dir(root), ws, view);
     }
 }
 
@@ -157,6 +159,9 @@ fn analysed(source: Source<'_>) -> (Option<DiffNotes>, bool) {
     let whole = notes
         .as_mut()
         .is_none_or(|notes| add_items((source.dir, source.diff, source.settings), notes, &git));
+    if let Some(notes) = notes.as_mut() {
+        key_notes(source.diff, notes);
+    }
     (notes, whole)
 }
 

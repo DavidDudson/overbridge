@@ -401,10 +401,16 @@ pub struct BlockNote {
     /// A short detail of the reason, such as `count→total`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub note: Option<String>,
+    /// Names the block by its file, item and changed lines, so a verdict on it goes stale when any of them changes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub key: Option<String>,
     /// Whether it matters and who said so; absent while nothing has judged it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub judged: Option<Judged>,
 }
+
+/// The folder under `<meta>` with each workspace's stored verdicts, `<ws>.json`: block key to [`Judged`].
+pub const VERDICTS_DIR: &str = "diff-verdicts";
 
 /// The verdict on one change block.
 #[derive(
