@@ -893,7 +893,7 @@ fn serve(views: &Views) -> Table {
     put("/view/finished".to_owned(), &views.finished);
     put("/view/repos".to_owned(), &views.repos);
     put("/view/checkout/web".to_owned(), &load(CHECKOUT));
-    for row in rows(&views.finished, "rows") {
+    for (index, row) in rows(&views.finished, "rows").into_iter().enumerate() {
         let Some(ws) = row.get("ws").and_then(Value::as_str) else {
             continue;
         };
@@ -901,6 +901,10 @@ fn serve(views: &Views) -> Table {
         if let (Some(summary), Some(row)) = (summary.as_object_mut(), row.as_object()) {
             summary.remove("title");
             summary.extend(row.clone());
+            // the picked row can start again; the others show why they cannot
+            if index == 0 {
+                summary.insert("restart".to_owned(), json!({}));
+            }
         }
         put(format!("/view/finished/{ws}"), &summary);
     }
