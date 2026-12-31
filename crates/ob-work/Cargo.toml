@@ -33,6 +33,7 @@ ob-git = { path = "../ob-git" }
 ob-findings = { path = "../ob-findings" }
 ob-fs = { path = "../ob-fs" }
 ob-meter = { path = "../ob-meter" }
+ob-tickets = { path = "../ob-tickets" }
 ob-state = { path = "../ob-state" }
 ob-section = { path = "../ob-section" }
 ob-review = { path = "../ob-review" }

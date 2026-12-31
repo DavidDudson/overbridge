@@ -8,7 +8,6 @@ use std::path::Path;
 
 use ob_config::{ConfigError, RootLayers, load_root_layers, parse_yaml, resolve_config};
 use ob_fs::armada_priority::{DEFAULT, Priorities, armada_part, sorted, unclassed_part};
-use ob_ids::is_jira_key;
 use serde_json::Value;
 
 use crate::js_text::cmp_utf16;
@@ -35,11 +34,7 @@ pub struct Row {
 
 impl Row {
     fn key(&self) -> String {
-        if is_jira_key(&self.id) {
-            self.id.clone()
-        } else {
-            format!("{}#{}", self.repo, self.id)
-        }
+        ob_tickets::item_key(&self.repo, &self.id)
     }
 
     fn repos(&self) -> Vec<&str> {
