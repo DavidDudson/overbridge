@@ -618,11 +618,6 @@ impl HeldPane {
         self.finishing || self.focused
     }
 
-    /// Whether the last thing sent was turned down.
-    #[must_use]
-    pub const fn refused(&self) -> bool {
-        self.refused.is_some()
-    }
 
     /// Whether the box has the keyboard.
     #[must_use]
@@ -865,6 +860,31 @@ impl HeldPane {
         }
     }
 
+    /// The findings and comments as text, for when no diff is there to hold their cards.
+    #[must_use]
+    pub fn listed(&self) -> Vec<ViewLine> {
+        let (finding, draft) = self.marked();
+        let findings = self.findings().iter().flat_map(|found| {
+            let mark = if found.send { "\u{25cf}" } else { "\u{25cb}" };
+            let head = format!("{mark} {}:{} {}", found.file, found.line, found.summary);
+            let mut head = ViewLine::plain(clean(&head), Token::Ink);
+            head.selected = finding == Some(found.id);
+            let detail = [&found.detail, &found.suggestion]
+                .into_iter()
+                .filter(|text| !text.is_empty())
+                .map(|text| ViewLine::plain(format!("    {}", clean(text)), Token::InkMuted));
+            std::iter::once(head).chain(detail)
+        });
+        let drafts = self.drafts().iter().map(|own| {
+            let text = format!("{}:{} Your comment: {}", own.file, own.line, own.body);
+            let mut line = ViewLine::plain(clean(&text), Token::InkBright);
+            line.selected = draft == Some(own.id);
+            line
+        });
+
+        findings.chain(drafts).collect()
+    }
+
     /// The finding and the comment the cursor is on, whose card is marked.
     #[must_use]
     pub fn marked(&self) -> (Option<u64>, Option<u64>) {
@@ -883,6 +903,22 @@ pub struct Brief {
     pub lines: Vec<ViewLine>,
     /// The key changes, in the order `pick_change` counts them.
     pub changes: Vec<ViewLine>,
+}
+
+impl Brief {
+    /// The status alone, and any failure, which only a drawn line reports.
+    #[must_use]
+    pub fn folded(self) -> Self {
+        Self {
+            status: self.status,
+            lines: self
+                .lines
+                .into_iter()
+                .filter(|line| line.failure().is_some())
+                .collect(),
+            changes: Vec::new(),
+        }
+    }
 }
 
 fn held_lines(held: &HeldFindings, lines: &mut Vec<ViewLine>) {
@@ -1093,6 +1129,28 @@ mod tests {
     }
 
     #[test]
+    fn what_the_diff_would_hold_is_listed_and_a_fold_keeps_the_failure() {
+        let mut pane = shown(HELD);
+        press(&mut pane, "f");
+        let listed = pane.listed();
+        let marked = listed.iter().filter(|line| line.selected).count();
+        let mut unread = HeldPane::default();
+        unread.want(Some(WS));
+        unread.apply(WS, &Served("not a review".to_owned()));
+        let folded = unread.brief().expect("brief").folded();
+
+        assert_eq!(
+            listed
+                .iter()
+                .filter(|line| line.text().contains("Your comment:"))
+                .count(),
+            2
+        );
+        assert_eq!(marked, 1);
+        assert_eq!(folded.lines.len(), 1);
+    }
+
+    #[test]
     fn the_cursor_marks_the_card_it_is_on() {
         let mut pane = shown(HELD);
         let unfocused = pane.marked();
@@ -1206,6 +1264,7 @@ mod tests {
     }
 
     #[rstest]
+    #[case::opened("x", None, "Finishing the review: no verdict picked yet")]
     #[case::comment("c", Some(FinishAs::Comment), "Comment: sends it to GitHub as you")]
     #[case::approve(
         "a",

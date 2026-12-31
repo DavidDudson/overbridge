@@ -191,6 +191,7 @@ pub(super) fn reveal_review(this: &mut Shell) {
     if let Some(brief) = this.tabs.held().brief()
         && let Some(at) = brief.changes.iter().position(|row| row.selected)
     {
+        this.reviews.brief_folded = false;
         // past the head, the lines and the key changes' title
         let above = brief.lines.len().saturating_add(2);
         this.reviews
@@ -262,6 +263,10 @@ fn review_column(this: &mut Shell, window: &Window, cx: &Context<'_, Shell>) -> 
         return empty_state::no_reviews(&this.theme).into_any_element();
     }
     let ask = ask_box(this, cx);
+    // the answer lands under the header's fold
+    if this.tabs.asking() {
+        this.reviews.brief_folded = false;
+    }
     if full {
         let asking = this.tabs.asking();
         return div()
@@ -284,13 +289,17 @@ fn review_column(this: &mut Shell, window: &Window, cx: &Context<'_, Shell>) -> 
             }))
             .into_any_element();
     }
-    let diff = diff_shown.then(|| review_diff_area(this, window, "Full diff", cx));
+    let diff = if diff_shown {
+        review_diff_area(this, window, "Full diff", cx)
+    } else {
+        held_list(this)
+    };
     div()
         .size_full()
         .flex()
         .flex_col()
         .children(review_brief(this, cx))
-        .child(div().flex_1().min_h_0().flex().flex_col().children(diff))
+        .child(div().flex_1().min_h_0().flex().flex_col().child(diff))
         .children(finish_bar(this, cx))
         .children(ask)
         .into_any_element()
@@ -426,6 +435,19 @@ fn post_tab_calls(this: &mut Shell, cx: &Context<'_, Shell>) {
     }
 }
 
+/// Holds the findings and comments while no diff pane draws their cards.
+fn held_list(this: &mut Shell) -> AnyElement {
+    let lines = this.tabs.held().listed();
+
+    div()
+        .id("review-held-list")
+        .flex_1()
+        .min_h_0()
+        .overflow_y_scroll()
+        .child(lines_view::listed_wrapping(&lines, &this.theme))
+        .into_any_element()
+}
+
 fn review_diff_area(
     this: &mut Shell,
     window: &Window,
@@ -466,11 +488,17 @@ fn review_diff_area(
     } else {
         0
     };
-    let Some(pane) = this.reviews.diff.pane() else {
+    if this.reviews.diff.pane().is_none() {
         return div()
-            .p(px(f32::from(space::S8)))
-            .child(status)
+            .size_full()
+            .flex()
+            .flex_col()
+            .child(div().p(px(f32::from(space::S8))).child(status))
+            .child(held_list(this))
             .into_any_element();
+    }
+    let Some(pane) = this.reviews.diff.pane() else {
+        return div().into_any_element();
     };
     let height = u32::from(viewport.height)
         .saturating_sub(u32::from(size::TITLE_BAR))

@@ -15,7 +15,7 @@ use ob_gui_views::ViewLine;
 
 use super::{BENEATH, Shell};
 
-/// Its rows are direct children, so the key change under the cursor is row `lines + at + 1`.
+/// Its rows are direct children, so the key change under the cursor is row `lines + at + 2`.
 pub(super) fn review_brief(this: &mut Shell, cx: &Context<'_, Shell>) -> Option<AnyElement> {
     let brief = this.tabs.held().brief()?;
     let folded = this.reviews.brief_folded;
@@ -48,11 +48,8 @@ pub(super) fn review_brief(this: &mut Shell, cx: &Context<'_, Shell>) -> Option<
         };
         drawn.flex_none()
     };
-    let (lines, changes) = if folded {
-        (Vec::new(), Vec::new())
-    } else {
-        (brief.lines, brief.changes)
-    };
+    let brief = if folded { brief.folded() } else { brief };
+    let (lines, changes) = (brief.lines, brief.changes);
     let title = (!changes.is_empty())
         .then(|| row(ViewLine::plain("Key changes", Token::InkBright)).into_any_element());
     let lines = lines.into_iter().map(|line| row(line).into_any_element());

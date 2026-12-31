@@ -114,7 +114,15 @@ impl Finish {
 
     /// What Enter would do with the way picked.
     pub(crate) fn hint(&self, review: &HeldReview) -> Option<ViewLine> {
-        let chosen = self.current(review)?;
+        let Some(chosen) = self.current(review) else {
+            let idle = self.sending.is_none() && self.outcome.is_none();
+            return idle.then(|| {
+                ViewLine::plain(
+                    "Finishing the review: no verdict picked yet",
+                    Token::InkBright,
+                )
+            });
+        };
         let out = match chosen {
             FinishAs::Approve => ", leaving the findings out",
             FinishAs::Comment | FinishAs::RequestChanges | FinishAs::Dismiss => "",
