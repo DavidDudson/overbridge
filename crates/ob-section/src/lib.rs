@@ -78,6 +78,8 @@ pub struct SectionInfo {
     env: bool,
     schema: fn() -> Value,
     defaults: fn() -> Value,
+    /// `defaults` came from `with_defaults`, so the schema takes its defaults from it too.
+    overridden: bool,
 }
 
 fn schema_of<S: Section>() -> Value {
@@ -97,6 +99,19 @@ fn defaults_of<S: Section>() -> Value {
     serde_json::to_value(S::default()).unwrap_or(Value::Null)
 }
 
+/// The schema's per-key defaults, taken from `defaults`.
+fn set_defaults(schema: &mut Value, defaults: &Value) {
+    let Some(properties) = schema.get_mut("properties").and_then(Value::as_object_mut) else {
+        return;
+    };
+
+    for (key, property) in properties {
+        if let (Some(old), Some(new)) = (property.get_mut("default"), defaults.get(key)) {
+            old.clone_from(new);
+        }
+    }
+}
+
 impl SectionInfo {
     #[must_use]
     pub const fn of<S: Section>() -> Self {
@@ -107,6 +122,17 @@ impl SectionInfo {
             env: S::ENV,
             schema: schema_of::<S>,
             defaults: defaults_of::<S>,
+            overridden: false,
+        }
+    }
+
+    /// The entry with defaults the section type cannot build on its own.
+    #[must_use]
+    pub const fn with_defaults(self, defaults: fn() -> Value) -> Self {
+        Self {
+            defaults,
+            overridden: true,
+            ..self
         }
     }
 
@@ -133,7 +159,12 @@ impl SectionInfo {
     /// Draft 2020-12, subschemas inlined, no `$schema`.
     #[must_use]
     pub fn schema(&self) -> Value {
-        (self.schema)()
+        let mut schema = (self.schema)();
+        if self.overridden {
+            set_defaults(&mut schema, &self.defaults());
+        }
+
+        schema
     }
 
     /// Every key at its compiled default, as JSON with kebab-case keys.

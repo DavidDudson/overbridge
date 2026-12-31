@@ -279,20 +279,26 @@ pub fn background_shells_now(from: u32, parent_only: bool) -> Vec<u32> {
 /// The `claude` process `from` runs under, if any.
 #[must_use]
 pub fn claude_ancestor(from: u32) -> Option<u32> {
-    let procs = list_procs();
-    let by_pid: HashMap<u32, &Proc> = procs.iter().map(|entry| (entry.pid, entry)).collect();
-    let mut pid = from;
-
-    for _ in 0..8 {
-        let entry = by_pid.get(&pid).filter(|_| pid > 1)?;
-
-        if entry.comm.contains("claude") {
-            return Some(entry.pid);
-        }
-        pid = entry.ppid;
+    // `/proc` reads one process at a time: listing them all to follow a few parents costs a read each
+    if let Some(fs) = ProcFs::system() {
+        return claude_above(from, |pid| fs.read_proc(pid));
     }
 
-    None
+    let procs = list_procs();
+
+    claude_above(from, |pid| {
+        procs.iter().find(|entry| entry.pid == pid).cloned()
+    })
+}
+
+/// The first of `from` and seven of its ancestors, as `read` gives them, whose command names claude.
+fn claude_above(from: u32, read: impl Fn(u32) -> Option<Proc>) -> Option<u32> {
+    std::iter::successors(Some(from), |pid| read(*pid).map(|entry| entry.ppid))
+        .take(8)
+        .take_while(|pid| *pid > 1)
+        .filter_map(&read)
+        .find(|entry| entry.comm.contains("claude"))
+        .map(|entry| entry.pid)
 }
 
 /// Shells still running under `from`'s Claude session, apart from `from`'s ancestors (the hook's
@@ -437,6 +443,37 @@ mod tests {
             false
         );
         assert_eq!(take_compact_restart(meta.path(), "w", 2000), false);
+    }
+
+    #[rstest]
+    #[case::itself(30, Some(30))]
+    #[case::a_parent(32, Some(30))]
+    #[case::none_above(40, None)]
+    #[case::past_eight(58, None)]
+    #[case::gone(99, None)]
+    fn the_claude_ancestor_is_found_along_the_parent_chain(
+        #[case] from: u32,
+        #[case] want: Option<u32>,
+    ) {
+        let read = |pid: u32| {
+            let (ppid, comm) = match pid {
+                30 => (1, "claude"),
+                31 | 50 => (30, "sh"),
+                32 => (31, "ob-hook"),
+                40 => (1, "bash"),
+                51..=58 => (pid.saturating_sub(1), "sh"),
+                _ => return None,
+            };
+
+            Some(Proc {
+                pid,
+                ppid,
+                comm: comm.to_owned(),
+                state: "S".to_owned(),
+            })
+        };
+
+        assert_eq!(claude_above(from, read), want);
     }
 
     #[test]

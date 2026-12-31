@@ -4,14 +4,11 @@
 use std::path::{Component, Path, PathBuf};
 
 use ob_cli::Env;
-use ob_proc::ProcFs;
-use ob_proc::tree::{ancestry, by_pid_of};
 use serde_json::json;
 
-pub(crate) use ob_cmd::{comment_mode, comment_refusal};
+pub(crate) use ob_cmd::{comment_mode, comment_refusal, fail, is_agent};
 
 use crate::registry::Failed;
-use crate::{Exit, Io};
 
 /// A history file is cut to its newest half once it passes this size.
 const MAX_HISTORY_BYTES: u64 = 4 * 1024 * 1024;
@@ -116,26 +113,6 @@ pub(crate) fn cut_to_newest_half(file: &Path) -> std::io::Result<()> {
         return Ok(());
     }
     ob_fs::cut_to_newest_half(file)
-}
-
-pub(crate) fn fail(io: &mut Io<'_>, why: &str) -> Exit {
-    drop(writeln!(io.err, "overbridge: {why}"));
-    Exit::Code(1)
-}
-
-/// Whether this process runs under an agent: `CLAUDECODE` is set or an ancestor is `claude`.
-pub(crate) fn is_agent() -> bool {
-    if std::env::var("CLAUDECODE").is_ok_and(|value| !value.is_empty()) {
-        return true;
-    }
-    let Some(procs) = ProcFs::system().and_then(|fs| fs.list_proc_info(&[], false)) else {
-        return false;
-    };
-    let by_pid = by_pid_of(&procs);
-
-    ancestry(&by_pid, std::process::id())
-        .iter()
-        .any(|proc| proc.comm == "claude")
 }
 
 /// The workspace under `root` that `dir` is in, unless hidden.

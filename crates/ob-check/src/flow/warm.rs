@@ -221,9 +221,15 @@ impl Pass<'_> {
                 ws: "",
                 repo,
                 review: false,
-                heavy: is_heavy(&argv),
+                heavy: is_heavy(sources.providers, &argv),
             };
-            let vars = check_env(&caps_of(&config), &who, &env.meta(), sources.vars);
+            let vars = check_env(
+                sources.providers,
+                &caps_of(&config),
+                &who,
+                &env.meta(),
+                sources.vars,
+            );
             let inv = shell::invocation(
                 repo,
                 tree,

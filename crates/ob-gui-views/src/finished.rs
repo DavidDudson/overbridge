@@ -9,6 +9,7 @@ use ob_proto::gui::{
 use ob_time::age::SHORT_DAYS;
 use ob_time::duration::brief_millis;
 
+use crate::cost_words;
 use crate::fetch::Fetch;
 use crate::key::{ViewKey, is_hidden, plain, workspace};
 use crate::slot::Slot;
@@ -189,6 +190,12 @@ pub fn cost_rows(facts: &FinishedFacts) -> [(&'static str, String); 5] {
             said(checks.map(|(passed, failed)| format!("{passed} passed, {failed} failed"))),
         ),
     ]
+}
+
+/// The CI and token totals, each by its name.
+#[must_use]
+pub fn total_rows(summary: &FinishedSummary) -> [(&'static str, String); 4] {
+    cost_words::rows(summary.cost.as_ref())
 }
 
 /// Markdown keeps its lines.

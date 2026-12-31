@@ -27,6 +27,8 @@ pub struct Stored {
     #[serde(default)]
     priority: Option<u32>,
     #[serde(default)]
+    pub(crate) workspaces: std::collections::BTreeSet<String>,
+    #[serde(default)]
     pub(crate) items: Vec<StoredItem>,
 }
 

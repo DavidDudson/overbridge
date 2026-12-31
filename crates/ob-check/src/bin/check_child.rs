@@ -19,6 +19,7 @@ fn main() -> ExitCode {
         &env,
         &args,
         Sources {
+            providers: ob_provider::Registry::new(&[]),
             vars: &lookup,
             worklist: || None,
         },

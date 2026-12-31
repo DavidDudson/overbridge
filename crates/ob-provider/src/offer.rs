@@ -91,6 +91,7 @@ mod tests {
         programs: &[],
         tools: &["shared"],
         skills: &["review"],
+        ..Facts::NONE
     };
 
     const PROVIDERS: Registry = Registry::new(&[

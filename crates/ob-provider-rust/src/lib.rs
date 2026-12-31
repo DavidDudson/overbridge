@@ -1,6 +1,6 @@
-//! Rust crates: what it is and how a project shows it uses it.
+//! What the engine needs to know about a Rust project.
 
-use ob_provider::{Facts, Kind, Marker, Provider};
+use ob_provider::{Facts, Kind, LspServer, Marker, Provider};
 
 pub const PROVIDER: Provider = Provider {
     id: "rust",
@@ -10,6 +10,20 @@ pub const PROVIDER: Provider = Provider {
     section: None,
     facts: Facts {
         skills: &["persona-rust-best-practice"],
+        heavy_programs: &["cargo"],
+        lsp_servers: &[LspServer {
+            lang: "rust",
+            command: "rust-analyzer",
+            args: &[],
+            root_markers: &["Cargo.toml"],
+            extensions: &["rs"],
+            outermost_root: true,
+            ready_after_handshake: false,
+            language_ids: &[],
+            init_options: Some(
+                r#"{"checkOnSave":false,"cargo":{"targetDir":"{target-dir}"},"files":{"watcher":"server"}}"#,
+            ),
+        }],
         ..Facts::NONE
     },
 };

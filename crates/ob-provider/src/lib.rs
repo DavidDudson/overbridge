@@ -39,6 +39,89 @@ pub enum Marker {
     Setting(&'static str, &'static str),
 }
 
+/// How the check queue fills an environment variable of a run.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum EnvValue {
+    Fixed(&'static str),
+    /// The run's worker cap.
+    Threads,
+    /// A cache folder of this name shared per repo, unless the caller set the variable.
+    CacheDir(&'static str),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub struct EnvVar {
+    pub name: &'static str,
+    pub value: EnvValue,
+}
+
+/// A language server offered when the config lists none.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub struct LspServer {
+    pub lang: &'static str,
+    pub command: &'static str,
+    pub args: &'static [&'static str],
+    pub root_markers: &'static [&'static str],
+    pub extensions: &'static [&'static str],
+    pub outermost_root: bool,
+    pub ready_after_handshake: bool,
+    /// (extension, LSP language id) where the id is not `lang`.
+    pub language_ids: &'static [(&'static str, &'static str)],
+    /// JSON.
+    pub init_options: Option<&'static str>,
+}
+
+/// A hooks folder of this name holding `marker` only forwards: the hook scripts are in its parent.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub struct HookShim {
+    pub dir: &'static str,
+    pub marker: &'static str,
+}
+
+/// A tool that runs over staged files, and how to run it over the branch instead.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub struct StagedRunner {
+    pub program: &'static str,
+    /// The installed package's manifest, relative to the worktree.
+    pub manifest: &'static str,
+    /// The first version that `run` works with.
+    pub min_version: [u64; 3],
+    /// `{base}` is the ref the branch is compared with.
+    pub run: &'static str,
+}
+
+/// A framework that marks the hook scripts it writes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub struct GeneratedHook {
+    pub mark: &'static str,
+    /// The script line prefix naming the interpreter.
+    pub interpreter_key: &'static str,
+    /// The Python-style module the interpreter runs with `-m`.
+    pub module: &'static str,
+    pub program: &'static str,
+    /// Arguments of the run over the branch; `{base}` is the ref it is compared with.
+    pub run_args: &'static str,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub struct HookFramework {
+    /// Scripts a hook only sources to set itself up.
+    pub setup_scripts: &'static [&'static str],
+    pub shim: Option<HookShim>,
+    pub staged: Option<StagedRunner>,
+    pub generated: Option<GeneratedHook>,
+}
+
+impl HookFramework {
+    pub const NONE: Self = Self {
+        setup_scripts: &[],
+        shim: None,
+        staged: None,
+        generated: None,
+    };
+}
+
 /// What the engine may read without running provider code.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub struct Facts {
@@ -47,6 +130,15 @@ pub struct Facts {
     pub tools: &'static [&'static str],
     /// Plugin skills that are of no use without the provider.
     pub skills: &'static [&'static str],
+    /// Programs that compile, bundle or run a test suite.
+    pub heavy_programs: &'static [&'static str],
+    /// Heavy only as a running process: helpers no one types.
+    pub heavy_processes: &'static [&'static str],
+    pub check_env: &'static [EnvVar],
+    pub lsp_servers: &'static [LspServer],
+    /// Globs of test, mock, fixture and story files.
+    pub test_globs: &'static [&'static str],
+    pub hook_frameworks: &'static [HookFramework],
 }
 
 impl Facts {
@@ -54,6 +146,12 @@ impl Facts {
         programs: &[],
         tools: &[],
         skills: &[],
+        heavy_programs: &[],
+        heavy_processes: &[],
+        check_env: &[],
+        lsp_servers: &[],
+        test_globs: &[],
+        hook_frameworks: &[],
     };
 }
 
@@ -93,6 +191,39 @@ impl Registry {
     #[must_use]
     pub const fn providers(self) -> &'static [Provider] {
         self.0
+    }
+
+    fn facts<Item>(
+        self,
+        pick: fn(&'static Facts) -> &'static [Item],
+    ) -> impl Iterator<Item = &'static Item> {
+        self.0
+            .iter()
+            .flat_map(move |provider| pick(&provider.facts))
+    }
+
+    pub fn heavy_programs(self) -> impl Iterator<Item = &'static str> {
+        self.facts(|facts| facts.heavy_programs).copied()
+    }
+
+    pub fn heavy_processes(self) -> impl Iterator<Item = &'static str> {
+        self.facts(|facts| facts.heavy_processes).copied()
+    }
+
+    pub fn check_env(self) -> impl Iterator<Item = &'static EnvVar> {
+        self.facts(|facts| facts.check_env)
+    }
+
+    pub fn lsp_servers(self) -> impl Iterator<Item = &'static LspServer> {
+        self.facts(|facts| facts.lsp_servers)
+    }
+
+    pub fn test_globs(self) -> impl Iterator<Item = &'static str> {
+        self.facts(|facts| facts.test_globs).copied()
+    }
+
+    pub fn hook_frameworks(self) -> impl Iterator<Item = &'static HookFramework> {
+        self.facts(|facts| facts.hook_frameworks)
     }
 
     /// The config sections the providers own, in registration order.

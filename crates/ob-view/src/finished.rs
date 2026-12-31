@@ -8,7 +8,7 @@ use ob_fs::outcome::{
     Receipt,
 };
 use ob_proto::gui::{
-    Finished, FinishedCheck, FinishedFacts, FinishedLink, FinishedRow, FinishedStep,
+    CostTotals, Finished, FinishedCheck, FinishedFacts, FinishedLink, FinishedRow, FinishedStep,
     FinishedSummary, StepStatus,
 };
 use ob_state::StepKey;
@@ -33,6 +33,9 @@ pub struct Input {
     /// The text of each retained text receipt, by its path in the record.
     #[serde(default)]
     pub texts: BTreeMap<String, String>,
+    /// Its totals, when anything of them is recorded.
+    #[serde(default)]
+    pub cost: Option<CostTotals>,
 }
 
 /// Which of a record's files are shown as text in place.
@@ -551,6 +554,7 @@ pub fn summary(input: &Input) -> FinishedSummary {
         ended: ended(&input.record),
         at: ended_at(&input.record),
         facts: facts(&input.record),
+        cost: input.cost,
         steps,
     }
 }

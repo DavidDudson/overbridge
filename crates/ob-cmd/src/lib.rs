@@ -7,7 +7,10 @@ use std::time::Duration;
 use ob_config::CommentMode;
 use ob_env::Env;
 use ob_ids::GithubRepo;
+use ob_proc::ProcFs;
+use ob_proc::tree::{ancestry, by_pid_of};
 
+pub mod git;
 pub mod private;
 
 /// How a command ended.
@@ -98,4 +101,44 @@ pub fn slug_of_dir(dir: &Path) -> Option<String> {
         .parse::<GithubRepo>()
         .ok()
         .map(|repo| repo.to_string())
+}
+
+/// Say why on stderr and exit 1.
+pub fn fail(io: &mut Io<'_>, why: &str) -> Exit {
+    drop(writeln!(io.err, "overbridge: {why}"));
+    Exit::Code(1)
+}
+
+/// Whether this process runs under an agent: `CLAUDECODE` is set or an ancestor is `claude`.
+#[must_use]
+pub fn is_agent() -> bool {
+    if std::env::var("CLAUDECODE").is_ok_and(|value| !value.is_empty()) {
+        return true;
+    }
+    let Some(procs) = ProcFs::system().and_then(|fs| fs.list_proc_info(&[], false)) else {
+        return false;
+    };
+    let by_pid = by_pid_of(&procs);
+
+    ancestry(&by_pid, std::process::id())
+        .iter()
+        .any(|proc| proc.comm == "claude")
+}
+
+/// `repo`'s default branch: the one `repos.toml` names, else what `head` reads of its bare clone.
+pub fn default_branch(
+    env: &Env,
+    repo: &str,
+    head: impl FnOnce(&Path) -> Option<String>,
+) -> Option<String> {
+    let text = std::fs::read_to_string(env.root.join("repos.toml")).ok()?;
+    let data: toml::Table = toml::from_str(&text).ok()?;
+    let spec = data.get("repos")?.as_table()?.get(repo)?.as_table()?;
+
+    if let Some(toml::Value::String(branch)) = spec.get("default_branch") {
+        return Some(branch.clone()).filter(|branch| !branch.is_empty());
+    }
+    let bare = env.root.join(".bare").join(format!("{repo}.git"));
+
+    head(&bare).filter(|branch| !branch.is_empty())
 }

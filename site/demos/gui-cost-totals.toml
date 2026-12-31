@@ -1,0 +1,7 @@
+description = "The Finished screen on sample data: the picked workspace's CI cost, token cost, total cost and total time."
+width = 1280
+height = 720
+video = "gui-cost-totals-eeea6189.mp4"
+video_sha256 = "eeea6189caf57c1b03a1ba675d0d9e54c5a6028fe38f250429a217efe1c38efb"
+poster = "gui-cost-totals-662f11dd.png"
+poster_sha256 = "662f11dd31409190b5fde331b5c8446d6c85aefe3f446476061ec9534aa42d6c"
