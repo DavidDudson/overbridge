@@ -8,15 +8,19 @@ use gpui::{
     ParentElement as _, RenderOnce, SharedString, Stateful, Styled as _, Window, div, px,
 };
 use gpui_component::collapsible::Collapsible;
-use ob_gui_api::control_ids::{ControlId, TOOL_CALL_DIFF, TOOL_CALL_SHOW_ALL, TOOL_CALL_STOP};
+use ob_gui_api::control_ids::{
+    ControlId, TOOL_CALL_DIFF, TOOL_CALL_EDIT, TOOL_CALL_SHOW_ALL, TOOL_CALL_STOP, TOOL_CALL_WEB,
+};
 use ob_gui_api::metrics::{radius, size, space, text};
 use ob_gui_api::{Theme, Token};
 
 use crate::click_log::Press as _;
 use crate::controls::button::{Button, Variant};
 use crate::controls::clickable::Clickable as _;
+use crate::controls::icon_button::IconButton;
 use crate::controls::paint;
 use crate::fonts::Typeset as _;
+use crate::lucide::Lucide;
 
 /// Shown before "Show all".
 const OUTPUT_LINES: usize = 12;
@@ -64,12 +68,12 @@ impl Outcome {
         }
     }
 
-    /// A running or failed call opens until the user says otherwise.
+    /// A running call opens until the user says otherwise; a finished one is one line.
     const fn open(&self, chosen: Option<bool>) -> bool {
         match (self, chosen) {
             (_, Some(open)) => open,
-            (Self::Live(_) | Self::Failed(_), None) => true,
-            (Self::Done(_) | Self::Waiting(_) | Self::Passed(_), None) => false,
+            (Self::Live(_), None) => true,
+            (Self::Done(_) | Self::Waiting(_) | Self::Passed(_) | Self::Failed(_), None) => false,
         }
     }
 }
@@ -127,6 +131,8 @@ pub(crate) struct ToolCall {
     on_show_all: Option<OnClick>,
     on_stop: Option<OnClick>,
     on_diff: Option<OnClick>,
+    on_edit: Option<OnClick>,
+    on_web: Option<OnClick>,
 }
 
 impl ToolCall {
@@ -156,6 +162,8 @@ impl ToolCall {
             on_show_all: None,
             on_stop: None,
             on_diff: None,
+            on_edit: None,
+            on_web: None,
         }
     }
 
@@ -238,6 +246,39 @@ impl ToolCall {
         self
     }
 
+    /// Opens the changed file in the editor.
+    pub(crate) fn on_edit(
+        mut self,
+        handler: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.on_edit = Some(Rc::new(handler));
+        self
+    }
+
+    /// Opens the changed file on the forge.
+    pub(crate) fn on_web(
+        mut self,
+        handler: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.on_web = Some(Rc::new(handler));
+        self
+    }
+
+    fn jump(
+        &self,
+        (name, label, icon): (&'static str, &'static str, Lucide),
+        control: ControlId,
+        handler: OnClick,
+    ) -> IconButton {
+        IconButton::new(self.child(name), icon, label, &self.theme).on_press(
+            control,
+            move |event, window, cx| {
+                cx.stop_propagation();
+                handler(event, window, cx);
+            },
+        )
+    }
+
     fn child(&self, name: &'static str) -> ElementId {
         ElementId::from((self.id.clone(), name))
     }
@@ -299,6 +340,14 @@ impl ToolCall {
                         handler(event, window, cx);
                     })
             });
+        let edit = self.on_edit.take().map(|handler| {
+            let button = ("edit", "Open in editor", Lucide::Pencil);
+            self.jump(button, TOOL_CALL_EDIT, handler)
+        });
+        let web = self.on_web.take().map(|handler| {
+            let button = ("web", "Open on GitHub", Lucide::ExternalLink);
+            self.jump(button, TOOL_CALL_WEB, handler)
+        });
         let what = div()
             .flex()
             .flex_1()
@@ -346,6 +395,8 @@ impl ToolCall {
                     .child(words)
             }))
             .children(changed)
+            .children(edit)
+            .children(web)
             .children(stop)
             .when_some(self.on_toggle.take(), |row, (control, handler)| {
                 row.clickable(&self.theme)
@@ -494,7 +545,7 @@ mod tests {
                 false,
             ),
             (Outcome::Passed(words()), StatusDone, Line, false),
-            (Outcome::Failed(words()), StatusFailed, StatusFailed, true),
+            (Outcome::Failed(words()), StatusFailed, StatusFailed, false),
         ];
 
         for (outcome, ink, bar, open) in cases {
