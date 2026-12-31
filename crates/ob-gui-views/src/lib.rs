@@ -102,12 +102,13 @@ pub use checks_trends::LegendEntry;
 pub use config::{GuiViewsSection, std_duration};
 pub use fetch::{Fetch, FetchError, LoadError, load};
 pub use findings_pane::{FINDING_COLUMNS, FindingAt, FindingsPane};
+pub use finish::FinishAs;
 pub use finished::{
     FinishedPane, LinkTarget, age_group, child_of_row, cost_rows, header_lines, link_target,
     row_facts, step_state,
 };
 pub use graph_view::{GraphView, wheel_factor};
-pub use held::{HeldPane, Picked, Spot};
+pub use held::{Bar, HeldPane, Picked, Spot, Submission};
 pub use key::{PerfWindow, PrKind, ViewKey, plain};
 pub use level_fields::{LEVEL_FIELDS, LevelField, mapping_of};
 pub use lines::{Mark, Span, ViewLine};

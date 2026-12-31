@@ -1,0 +1,7 @@
+description = "The overbridge window on sample data: a bar under the review diff shows what will be sent, and Request changes asks before it sends."
+width = 1280
+height = 720
+video = "gui-review-finish-383c49a4.mp4"
+video_sha256 = "383c49a458ed0184d025200ab48d94f2c6324838468d4ec5247701cd91babab3"
+poster = "gui-review-finish-7566568e.png"
+poster_sha256 = "7566568ef960bfd13410265d7e5320748d2d612c2d4ecad9d2d4b0fd95c7159a"
