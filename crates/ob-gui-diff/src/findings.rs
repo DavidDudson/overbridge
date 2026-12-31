@@ -98,6 +98,14 @@ impl Findings {
         self.cards.get(index)
     }
 
+    /// The rows each card takes after its summary: its detail, then its buttons.
+    pub(crate) fn parts(&self) -> Vec<usize> {
+        self.cards
+            .iter()
+            .map(|card| card.detail.len().saturating_add(1))
+            .collect()
+    }
+
     /// A card with a line to sit under leaves its file's header.
     #[must_use]
     pub(crate) fn placed(&self, notes: Vec<Vec<usize>>) -> Placed {

@@ -246,14 +246,14 @@ impl HeldPane {
 
     /// A card's Comment button. What is being typed is never replaced.
     pub fn comment_finding(&mut self, id: u64) {
-        if self.typing.is_none() {
+        if self.finish.is_none() && self.typing.is_none() {
             self.comment_from(id);
         }
     }
 
     /// A card's Keep or Drop button.
     pub fn toggle_finding(&mut self, id: u64) {
-        if self.sent != Sent::Nothing {
+        if self.finish.is_some() || self.sent != Sent::Nothing {
             return;
         }
         let (Some(ws), Some(held)) = (&self.ws, self.held()) else {
@@ -269,6 +269,7 @@ impl HeldPane {
     pub fn edit_draft(&mut self, id: u64) {
         let found = self.drafts().iter().find(|draft| draft.id == id);
         if let Some(body) = found.map(|draft| draft.body.clone())
+            && self.finish.is_none()
             && self.typing.is_none()
         {
             self.open(Writing::Edit(id), body);
@@ -277,10 +278,15 @@ impl HeldPane {
 
     /// A card's Discard button.
     pub fn discard_draft(&mut self, id: u64) {
+        let editing = matches!(&self.typing, Some((Writing::Edit(edited), _)) if *edited == id);
         let Some(ws) = &self.ws else {
             return;
         };
-        if self.sent == Sent::Nothing && self.drafts().iter().any(|draft| draft.id == id) {
+        if self.finish.is_none()
+            && !editing
+            && self.sent == Sent::Nothing
+            && self.drafts().iter().any(|draft| draft.id == id)
+        {
             let call = review_draft_call(ws, [("id", id.into()), ("discard", Value::from(true))]);
             self.send(call, Sent::Other);
         }
@@ -405,6 +411,12 @@ impl HeldPane {
     #[must_use]
     pub const fn holds_keys(&self) -> bool {
         self.finish.is_some() || self.focused
+    }
+
+    /// Whether the last thing sent was turned down.
+    #[must_use]
+    pub const fn refused(&self) -> bool {
+        self.refused.is_some()
     }
 
     /// Whether the box has the keyboard.
@@ -993,6 +1005,31 @@ mod tests {
                 (None, Some("Editing your comment".to_owned())),
                 (None, None),
             ]
+        );
+    }
+
+    #[test]
+    fn a_card_changes_nothing_under_the_finish_panel_or_its_own_edit_box() {
+        let mut finishing = shown(HELD);
+        finishing.key(&Key {
+            name: "f".to_owned(),
+            modifiers: Modifiers::SHIFT,
+        });
+        finishing.toggle_finding(1);
+        finishing.discard_draft(2);
+        finishing.comment_finding(1);
+        finishing.edit_draft(2);
+        let mut editing = shown(HELD);
+        editing.edit_draft(2);
+        editing.discard_draft(2);
+
+        assert_eq!(
+            (
+                finishing.take_call(),
+                finishing.asking(),
+                editing.take_call()
+            ),
+            (None, false, None)
         );
     }
 

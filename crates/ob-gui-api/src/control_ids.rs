@@ -440,6 +440,8 @@ controls! {
     REPOS_RELEASE_PR => "repos.release-pr",
     REPOS_SELECT => "repos.select",
     REVIEW_ASK => "review.ask",
+    REVIEW_ASK_CANCEL => "review.ask-cancel",
+    REVIEW_ASK_SAVE => "review.ask-save",
     PRS_MERGE => "prs.merge",
     PRS_READY => "prs.ready",
     PRS_UPDATE => "prs.update",

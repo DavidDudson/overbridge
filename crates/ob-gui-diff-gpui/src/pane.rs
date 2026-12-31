@@ -1533,10 +1533,9 @@ impl DiffPane {
                 card: None,
             } => self.thread_row(wide, flag.token(), text),
             RowView::Note {
-                flag,
-                text,
-                card: Some(card),
-            } => self.card_row(wide, (flag.token(), text), card, gutter.on_pick),
+                card: Some(card), ..
+            } => self.card_row(wide, card, gutter.on_pick),
+            RowView::Detail { text } => self.thread_row(wide, Token::Ink, text),
             RowView::Thread {
                 head,
                 resolved,
@@ -1594,18 +1593,7 @@ impl DiffPane {
     }
 
     /// A finding's summary and detail, then the buttons that act on it.
-    fn card_row(
-        &self,
-        wide: Div,
-        (token, text): (Token, &str),
-        card: &Card,
-        on_pick: Option<&OnPick>,
-    ) -> Div {
-        let detail = card.detail.iter().map(|text| {
-            div()
-                .text_color(self.colour(Token::Ink))
-                .children(self.wrapped(text, self.note_columns()))
-        });
+    fn card_row(&self, wide: Div, card: &Card, on_pick: Option<&OnPick>) -> Div {
         let buttons = card.actions().map(|(act, label)| {
             let button = div()
                 .h(px(f32::from(self.config.row_height)))
@@ -1616,13 +1604,9 @@ impl DiffPane {
                 .child(display(label));
             self.clickable(button, Pick::Card(card.id, act), on_pick)
         });
-        self.thread_row(wide, token, text).children(detail).child(
-            div()
-                .flex()
-                .flex_row()
-                .gap(px(f32::from(space::S8)))
-                .children(buttons),
-        )
+        wide.pl(px(f32::from(space::S8)))
+            .gap(px(f32::from(space::S8)))
+            .children(buttons)
     }
 
     fn item_row(&self, wide: Div, status: ItemStatus, text: &str) -> Div {
@@ -2256,7 +2240,11 @@ const fn row_pick(view: &RowView, index: usize) -> Option<Pick> {
         | RowView::Thread { .. }
         | RowView::Line { .. }
         | RowView::Split { .. } => Some(Pick::Line(index)),
-        RowView::Outside | RowView::Note { .. } | RowView::Why { .. } | RowView::Risk { .. } => {
+        RowView::Outside
+        | RowView::Note { .. }
+        | RowView::Detail { .. }
+        | RowView::Why { .. }
+        | RowView::Risk { .. } => {
             None
         }
     }

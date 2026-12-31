@@ -682,7 +682,7 @@ impl ReviewDiff {
     /// Whether the held pane is drawn under the full diff. One that has the keys always is, so
     /// that no key confirms a choice out of sight.
     pub(crate) fn beneath(&self, held: &HeldPane) -> bool {
-        self.shown == Shown::OverHeld || self.full() && held.holds_keys()
+        self.shown == Shown::OverHeld || self.full() && (held.holds_keys() || held.refused())
     }
 
     pub(crate) fn writing(&self) -> bool {
