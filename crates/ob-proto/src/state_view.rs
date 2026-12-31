@@ -8,12 +8,12 @@ use std::fmt;
 use serde_json::{Map, Value};
 
 /// Why `state.json` could not be read.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug)]
 pub enum StateError {
     /// The file is there and could not be read.
-    Unreadable(String),
+    Unreadable(std::io::Error),
     /// The text is not JSON.
-    Syntax(String),
+    Syntax(Box<dyn std::error::Error + Send + Sync>),
     /// The top level is not a mapping.
     Root(&'static str),
     /// The value at `at` is not the kind the view reads there.
@@ -27,7 +27,8 @@ pub enum StateError {
 impl fmt::Display for StateError {
     fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Unreadable(why) | Self::Syntax(why) => write!(out, "state.json: {why}"),
+            Self::Unreadable(why) => write!(out, "state.json: {why}"),
+            Self::Syntax(why) => write!(out, "state.json: {why}"),
             Self::Root(found) => write!(out, "state.json: expected a mapping, got {found}"),
             Self::Shape { at, found, wanted } => {
                 write!(out, "state.json: {at} is {found}, not {wanted}")
@@ -36,7 +37,15 @@ impl fmt::Display for StateError {
     }
 }
 
-impl std::error::Error for StateError {}
+impl std::error::Error for StateError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Self::Unreadable(why) => Some(why),
+            Self::Syntax(why) => Some(&**why),
+            Self::Root(_) | Self::Shape { .. } => None,
+        }
+    }
+}
 
 /// How a message names the kind of `value`.
 #[must_use]
@@ -55,7 +64,7 @@ pub const fn describe(value: Option<&Value>) -> &'static str {
 /// # Errors
 /// `text` is not JSON.
 pub fn parse(text: &str) -> Result<Value, StateError> {
-    serde_json::from_str(text).map_err(|fault| StateError::Syntax(fault.to_string()))
+    serde_json::from_str(text).map_err(|fault| StateError::Syntax(Box::new(fault)))
 }
 
 fn mapping(at: impl FnOnce() -> String, value: &Value) -> Result<&Map<String, Value>, StateError> {

@@ -279,8 +279,8 @@ fn set_claim_base(
     (ws, repo): (&str, &str),
     base: Option<&str>,
 ) -> Result<(), Failure> {
-    let was = ob_cli::env::claim_base(&ctx.env.root, ws, repo)
-        .map_err(|fault| Failure::say(fault.to_string()))?;
+    // a damaged value counts as a change: the write below replaces it
+    let was = ob_cli::env::claim_base(&ctx.env.root, ws, repo).ok();
     with_state(ctx, |_ctx, state| {
         // a removed workspace has no claim to change
         let Ok(found) = workspace(state, ws) else {
@@ -300,7 +300,7 @@ fn set_claim_base(
 
         Ok(())
     })?;
-    if was.as_deref() != base {
+    if was.as_ref().map(Option::as_deref) != Some(base) {
         let why = base.map_or_else(
             || "claim base cleared".to_owned(),
             |base| format!("claim based on {base}"),
@@ -526,10 +526,9 @@ fn rebase_claims(ctx: &mut Ctx<'_>, armada: &Armada) -> Result<(), Failure> {
             continue;
         };
 
-        let held = ob_cli::env::claim_base(&ctx.env.root, ws, &item.repo)
-            .map_err(|fault| Failure::say(fault.to_string()))?;
+        let held = ob_cli::env::claim_base(&ctx.env.root, ws, &item.repo);
 
-        if held.as_ref() != Some(&base.branch) {
+        if !matches!(&held, Ok(Some(held)) if *held == base.branch) {
             set_claim_base(ctx, &armada.name, (ws, &item.repo), Some(&base.branch))?;
         }
     }

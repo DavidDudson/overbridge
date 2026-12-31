@@ -60,7 +60,7 @@ pub fn claim_base(root: &Path, ws: &str, repo: &str) -> Result<Option<String>, S
     let text = match std::fs::read_to_string(root.join(".overbridge").join("state.json")) {
         Ok(text) => text,
         Err(fault) if fault.kind() == ErrorKind::NotFound => return Ok(None),
-        Err(fault) => return Err(StateError::Unreadable(fault.to_string())),
+        Err(fault) => return Err(StateError::Unreadable(fault)),
     };
     let state = state_view::parse(&text)?;
     let Some(record) = Workspaces::of(&state)?.record(ws)? else {
@@ -231,12 +231,12 @@ mod tests {
         std::fs::create_dir_all(&meta)?;
         let read = || claim_base(tmp.path(), "w1", "app");
 
-        assert_eq!(read(), Ok(None));
+        assert_eq!(read()?, None);
         std::fs::write(
             meta.join("state.json"),
             r#"{"workspaces":{"w1":{"repos":{"app":{"base":"4-api"}}}}}"#,
         )?;
-        assert_eq!(read(), Ok(Some("4-api".to_owned())));
+        assert_eq!(read()?, Some("4-api".to_owned()));
         std::fs::write(meta.join("state.json"), r#"{"workspaces":"#)?;
         assert!(matches!(read(), Err(StateError::Syntax(_))));
 

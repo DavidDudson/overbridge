@@ -27,7 +27,7 @@ fn base(text: &str) -> Result<Option<String>, StateError> {
 #[case::no_repos(r#"{"workspaces":{"w1":{}}}"#, None)]
 #[case::no_workspace(r#"{"workspaces":{}}"#, None)]
 fn a_readable_file_gives_the_claims_base(#[case] text: &str, #[case] want: Option<&str>) {
-    assert_eq!(base(text), Ok(want.map(str::to_owned)));
+    assert_eq!(base(text).unwrap(), want.map(str::to_owned));
 }
 
 #[rstest]
