@@ -1,0 +1,16 @@
+[package]
+name = "ob-provider-copilot-run"
+description = "Copilot behind the comment reviewer port"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+ob-review = { path = "../ob-review" }
+
+[lints]
+workspace = true

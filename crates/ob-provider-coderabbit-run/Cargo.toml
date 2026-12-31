@@ -1,0 +1,25 @@
+[package]
+name = "ob-provider-coderabbit-run"
+description = "The CodeRabbit CLI behind the local reviewer port"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+ob-cmd = { path = "../ob-cmd" }
+ob-config = { path = "../ob-config" }
+ob-env = { path = "../ob-env" }
+ob-review = { path = "../ob-review" }
+ob-spawn = { path = "../ob-spawn" }
+regex.workspace = true
+serde_json = { workspace = true, features = ["preserve_order"] }
+
+[dev-dependencies]
+pretty_assertions.workspace = true
+
+[lints]
+workspace = true

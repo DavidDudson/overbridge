@@ -156,6 +156,7 @@ fn panels_match() {
             list(&golden, "tally"),
             &find,
             &PanelMeta {
+                reviewers: crate::testkit::REVIEWERS,
                 ws: text(&meta["ws"]),
                 repo: meta["repo"].as_str(),
                 pr: meta["pr"].as_u64(),

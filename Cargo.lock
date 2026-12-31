@@ -5074,7 +5074,9 @@ dependencies = [
  "ob-proto",
  "ob-provider",
  "ob-provider-coderabbit",
+ "ob-provider-coderabbit-run",
  "ob-provider-copilot",
+ "ob-provider-copilot-run",
  "ob-provider-git-hooks",
  "ob-provider-github",
  "ob-provider-github-actions",
@@ -6405,10 +6407,31 @@ dependencies = [
 ]
 
 [[package]]
+name = "ob-provider-coderabbit-run"
+version = "0.1.0-dev"
+dependencies = [
+ "ob-cmd",
+ "ob-config",
+ "ob-env",
+ "ob-review",
+ "ob-spawn",
+ "pretty_assertions",
+ "regex",
+ "serde_json",
+]
+
+[[package]]
 name = "ob-provider-copilot"
 version = "0.1.0-dev"
 dependencies = [
  "ob-provider",
+]
+
+[[package]]
+name = "ob-provider-copilot-run"
+version = "0.1.0-dev"
+dependencies = [
+ "ob-review",
 ]
 
 [[package]]
@@ -6708,7 +6731,6 @@ dependencies = [
  "ob-provider-typescript",
  "ob-refresh",
  "ob-shellview",
- "ob-spawn",
  "ob-stacks",
  "ob-termtext",
  "ob-tickets",

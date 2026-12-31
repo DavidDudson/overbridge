@@ -12,12 +12,22 @@ use super::aggregate_out::to_value;
 use super::aggregate_run::full_of;
 use super::locale;
 use super::run_as;
+use super::testkit::REVIEWERS;
+use crate::CommentReviewer;
 use ob_cmd::{Exit, Io};
 
 fn golden() -> Vec<Value> {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/golden/review-aggregate.json");
 
     serde_json::from_str(&std::fs::read_to_string(path).expect("golden")).expect("json")
+}
+
+fn comments(text: &str) -> Vec<(CommentReviewer, String)> {
+    REVIEWERS
+        .comments
+        .iter()
+        .map(|one| (*one, text.to_owned()))
+        .collect()
 }
 
 fn text(value: &Value) -> &str {
@@ -40,11 +50,12 @@ fn panels_match() {
             .collect();
         let plan = Some(&input["plan"])
             .filter(|raw| !raw.is_null())
-            .map(|raw| Plan::from_value(raw).expect("plan"));
+            .map(|raw| Plan::from_value(raw, REVIEWERS.local).expect("plan"));
         let own = input["own"].as_bool().expect("own");
         let made = aggregate(&Input {
             outputs: &outputs,
-            copilot: text(&input["copilot"]),
+            comments: &comments(text(&input["copilot"])),
+            local: REVIEWERS.local,
             plan: plan.as_ref(),
             own,
         });
@@ -72,7 +83,7 @@ fn a_reviewer_whose_output_did_not_parse_says_so() {
         .into_iter()
         .find(|one| one["name"] == "missing-planned")
         .expect("case");
-    let plan = Plan::from_value(&case["input"]["plan"]).expect("plan");
+    let plan = Plan::from_value(&case["input"]["plan"], REVIEWERS.local).expect("plan");
     let outputs = [
         Output {
             file: "ghost.json".to_owned(),
@@ -87,7 +98,8 @@ fn a_reviewer_whose_output_did_not_parse_says_so() {
     ];
     let made = aggregate(&Input {
         outputs: &outputs,
-        copilot: "",
+        comments: &comments(""),
+        local: REVIEWERS.local,
         plan: Some(&plan),
         own: true,
     })
@@ -182,7 +194,7 @@ fn aggregate_run(env: &Env, dir: &Path) -> (Exit, String) {
     let (mut out, mut err) = (Vec::new(), Vec::new());
     let exit = run_as(
         env,
-        ob_provider::Registry::new(&[]),
+        (ob_provider::Registry::new(&[]), REVIEWERS),
         &["aggregate", dir.to_str().expect("path")],
         &mut Io {
             now_ms: NOW,
@@ -395,7 +407,7 @@ fn an_unwritable_findings_store_leaves_the_earlier_panel_undecided() {
     let (mut out, mut err) = (Vec::new(), Vec::new());
     let exit = run_as(
         &env,
-        ob_provider::Registry::new(&[]),
+        (ob_provider::Registry::new(&[]), REVIEWERS),
         &["aggregate", dir.to_str().expect("path")],
         &mut Io {
             now_ms: NOW,
@@ -454,7 +466,8 @@ fn a_dropped_duplicate_leaves_its_proof_with_the_finding_kept() {
     ] {
         let made = aggregate(&Input {
             outputs: &outputs,
-            copilot: "",
+            comments: &comments(""),
+            local: REVIEWERS.local,
             plan: None,
             own: true,
         })

@@ -5,7 +5,7 @@ use ob_termtext::{cell, pad_start, text_width};
 use serde_json::{Map, Number, Value, json};
 
 use super::aggregate::{
-    Aggregate, CODE_REVIEW, CODERABBIT, Finding, LINE_WINDOW, Persona, Plan, Severity, name_of,
+    Aggregate, CODE_REVIEW, Finding, LINE_WINDOW, Persona, Plan, Severity, name_of,
 };
 use super::writers::{REASON_MAX_CHARS, finding_id, redact_summary};
 
@@ -181,7 +181,7 @@ fn missing(found: &Aggregate, plan: Option<&Plan>) -> Vec<Tally> {
         .iter()
         .map(String::as_str)
         .chain((plan.code_review != Some(false)).then_some(CODE_REVIEW))
-        .chain(plan.coderabbit.then_some(CODERABBIT))
+        .chain(plan.local.iter().copied())
         .filter(|name| !found.results.iter().any(|one| one.name == *name))
         .map(|name| Tally {
             name: name.to_owned(),
@@ -228,14 +228,19 @@ fn by_persona(counts: &[(String, u64)]) -> String {
 pub(super) fn notes(found: &Aggregate) -> Vec<String> {
     let dropped = &found.dropped;
     let mut out = Vec::new();
-    let (copilot, style) = (total(&dropped.copilot), total(&dropped.style));
+    let style = total(&dropped.style);
 
-    if copilot > 0 {
-        out.push(format!(
-            "Dropped {copilot} findings Copilot already raised ({}).",
-            by_persona(&dropped.copilot)
-        ));
-    }
+    out.extend(dropped.comments.iter().filter_map(|(reviewer, counts)| {
+        let count = total(counts);
+
+        (count > 0).then(|| {
+            format!(
+                "Dropped {count} findings {} already raised ({}).",
+                reviewer.name,
+                by_persona(counts)
+            )
+        })
+    }));
 
     if dropped.code_review > 0 {
         out.push(format!(
@@ -244,12 +249,18 @@ pub(super) fn notes(found: &Aggregate) -> Vec<String> {
         ));
     }
 
-    if dropped.coderabbit > 0 {
-        out.push(format!(
-            "Dropped {} coderabbit-cli findings another reviewer already made.",
-            dropped.coderabbit
-        ));
-    }
+    out.extend(
+        dropped
+            .local
+            .iter()
+            .filter(|(_, count)| *count > 0)
+            .map(|(reviewer, count)| {
+                format!(
+                    "Dropped {count} {} findings another reviewer already made.",
+                    reviewer.name
+                )
+            }),
+    );
 
     if style > 0 {
         out.push(format!(
@@ -275,8 +286,10 @@ pub(super) fn notes(found: &Aggregate) -> Vec<String> {
     out
 }
 
-fn ran_names(plan: Option<&Plan>, results: &[Persona]) -> Vec<String> {
-    let external = |name: &str| name == CODE_REVIEW || name == CODERABBIT;
+fn ran_names(plan: Option<&Plan>, found: &Aggregate) -> Vec<String> {
+    let results = &found.results;
+    let local = || found.dropped.local.iter().map(|(one, _)| one.name);
+    let external = |name: &str| name == CODE_REVIEW || local().any(|one| one == name);
     let planned: Vec<String> = plan.map_or_else(
         || {
             results
@@ -288,15 +301,20 @@ fn ran_names(plan: Option<&Plan>, results: &[Persona]) -> Vec<String> {
         |one| one.personas.clone(),
     );
     let code_review = plan.is_none_or(|one| one.code_review != Some(false));
-    let rabbit = plan.map_or_else(
-        || results.iter().any(|one| one.name == CODERABBIT),
-        |one| one.coderabbit,
-    );
+    let ran_local: Vec<String> = local()
+        .filter(|&name| {
+            plan.map_or_else(
+                || results.iter().any(|one| one.name == name),
+                |one| one.local.contains(&name),
+            )
+        })
+        .map(str::to_owned)
+        .collect();
 
     planned
         .into_iter()
         .chain(code_review.then(|| CODE_REVIEW.to_owned()))
-        .chain(rabbit.then(|| CODERABBIT.to_owned()))
+        .chain(ran_local)
         .collect()
 }
 
@@ -329,7 +347,7 @@ fn status_of(name: &str, result: Option<&Persona>, unparsed: &[(String, String)]
 
 /// The coverage table: one row per reviewer that ran or was skipped, counts after the filters.
 pub(super) fn table(found: &Aggregate, plan: Option<&Plan>) -> String {
-    let ran = ran_names(plan, &found.results);
+    let ran = ran_names(plan, found);
     let strays = found
         .results
         .iter()
@@ -549,11 +567,18 @@ fn next_steps(
         ));
     }
 
-    if found.copilot_bodies > 0 {
-        next.push(
-            "compare the Copilot review bodies with what is left (aggregate-cases.md)".to_owned(),
-        );
-    }
+    next.extend(
+        found
+            .bodies
+            .iter()
+            .filter(|(_, bodies)| *bodies > 0)
+            .map(|(reviewer, _)| {
+                format!(
+                    "compare the {} review bodies with what is left (aggregate-cases.md)",
+                    reviewer.name
+                )
+            }),
+    );
     next.push("triage for merge, not polish, then report once with ReportFindings".to_owned());
 
     if own && !apply.is_empty() {
@@ -623,16 +648,53 @@ pub(super) fn to_value(found: &Aggregate, plan: Option<&Plan>, dir: &str, own: b
         )
     };
 
-    json!({
+    let dropped_of: Map<String, Value> =
+        std::iter::once(("codeReview".to_owned(), json!(dropped.code_review)))
+            .chain(
+                dropped
+                    .local
+                    .iter()
+                    .map(|(one, count)| (one.id.to_owned(), json!(count))),
+            )
+            .chain(
+                dropped
+                    .comments
+                    .iter()
+                    .map(|(one, list)| (one.id.to_owned(), counts(list))),
+            )
+            .chain(std::iter::once((
+                "style".to_owned(),
+                counts(&dropped.style),
+            )))
+            .collect();
+    let bodies = found
+        .bodies
+        .iter()
+        .map(|(one, bodies)| (format!("{}Bodies", one.id), json!(bodies)));
+    let head = json!({
         "findings": found.kept.iter().map(identified).collect::<Vec<_>>(),
         "table": table(found, plan),
         "notes": notes(found),
         "unparsed": found.unparsed.iter().map(|(file, problem)| json!({ "file": file, "problem": problem })).collect::<Vec<_>>(),
-        "dropped": { "codeReview": dropped.code_review, "coderabbit": dropped.coderabbit, "copilot": counts(&dropped.copilot), "style": counts(&dropped.style) },
-        "copilotBodies": found.copilot_bodies,
-        "tally": tally.iter().map(Tally::to_value).collect::<Vec<_>>(),
-        "summary": summary(found, &tally, dir, own),
-    })
+        "dropped": dropped_of,
+    });
+    let tail = [
+        (
+            "tally".to_owned(),
+            Value::Array(tally.iter().map(Tally::to_value).collect()),
+        ),
+        ("summary".to_owned(), summary(found, &tally, dir, own)),
+    ];
+
+    Value::Object(
+        head.as_object()
+            .cloned()
+            .into_iter()
+            .flatten()
+            .chain(bodies)
+            .chain(tail)
+            .collect(),
+    )
 }
 
 /// The tally as the history record keeps it.

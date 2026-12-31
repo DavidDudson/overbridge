@@ -6,12 +6,12 @@
 use regex::{Regex, RegexBuilder};
 use serde_json::{Map, Value, json};
 
-use super::panel::CODERABBIT;
+use super::NAME;
 
 /// The program the CLI installs.
-pub(super) const BIN: &str = "coderabbit";
+pub(crate) const BIN: &str = "coderabbit";
 
-pub(super) const INSTALL_HINT: &str = "install it with `curl -fsSL https://cli.coderabbit.ai/install.sh | sh` or `brew install coderabbit`, then run `coderabbit auth login`";
+pub(crate) const INSTALL_HINT: &str = "install it with `curl -fsSL https://cli.coderabbit.ai/install.sh | sh` or `brew install coderabbit`, then run `coderabbit auth login`";
 
 /// Characters JavaScript reads as white space.
 const fn js_space(ch: char) -> bool {
@@ -34,13 +34,13 @@ fn trim(text: &str) -> &str {
 
 /// What the review covers: the branch's commits since the base commit, or the working tree when nothing is committed yet.
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum Mode {
+pub(crate) enum Mode {
     Branch,
     WorkingTree,
 }
 
 /// The arguments of `coderabbit review`.
-pub(super) fn review_args(mode: Mode, base_commit: &str, flags: &[String]) -> Vec<String> {
+pub(crate) fn review_args(mode: Mode, base_commit: &str, flags: &[String]) -> Vec<String> {
     let place: Vec<&str> = match mode {
         Mode::Branch => vec!["--committed", "--base-commit", base_commit],
         Mode::WorkingTree => vec![
@@ -92,7 +92,7 @@ fn parse_stream(output: &str) -> (Vec<Event>, usize) {
 }
 
 /// The panel severity for `CodeRabbit`'s: critical and major block, minor is a nit, trivial and info are for later. An unknown word is a nit.
-pub(super) fn severity_of(word: &str) -> &'static str {
+pub(crate) fn severity_of(word: &str) -> &'static str {
     match word.to_lowercase().as_str() {
         "critical" | "major" => "change-requested",
         "trivial" | "info" | "none" => "future",
@@ -260,14 +260,14 @@ fn snippet(text: &str, limit: usize) -> String {
 }
 
 /// What a finished `coderabbit review --agent` run was: the process's end and what it printed.
-pub(super) struct Run<'a> {
-    pub(super) exit: i64,
-    pub(super) timed_out: bool,
-    pub(super) seconds: f64,
-    pub(super) stdout: &'a str,
-    pub(super) stderr: &'a str,
-    pub(super) root: &'a str,
-    pub(super) timeout_seconds: u32,
+pub(crate) struct Run<'a> {
+    pub(crate) exit: i64,
+    pub(crate) timed_out: bool,
+    pub(crate) seconds: f64,
+    pub(crate) stdout: &'a str,
+    pub(crate) stderr: &'a str,
+    pub(crate) root: &'a str,
+    pub(crate) timeout_seconds: u32,
 }
 
 fn skip_reason(message: &str, complete: Option<&Event>, error: Option<&Event>) -> Option<String> {
@@ -341,7 +341,7 @@ fn result(
 ) -> Value {
     let mut out = Map::new();
 
-    out.insert("persona".to_owned(), json!(CODERABBIT));
+    out.insert("persona".to_owned(), json!(NAME));
 
     if let Some(took) = ms {
         out.insert("ms".to_owned(), json!(took));
@@ -361,7 +361,7 @@ fn result(
 /// reason; any other failure or incomplete stream `failed`.
 ///
 /// Earlier findings are kept, the status still marking it partial.
-pub(super) fn outcome_of(run: &Run<'_>) -> Value {
+pub(crate) fn outcome_of(run: &Run<'_>) -> Value {
     let (events, stray) = parse_stream(run.stdout);
     let findings: Vec<Value> = events
         .iter()
@@ -439,7 +439,7 @@ pub(super) fn outcome_of(run: &Run<'_>) -> Value {
 }
 
 /// A result for a reviewer that did not start: not installed, or not signed in. `required` (enabled: true) makes it a failure, else a skip.
-pub(super) fn unavailable(reason: &str, required: bool) -> Value {
+pub(crate) fn unavailable(reason: &str, required: bool) -> Value {
     result(
         None,
         required,
@@ -450,7 +450,7 @@ pub(super) fn unavailable(reason: &str, required: bool) -> Value {
 }
 
 /// Why `coderabbit auth status --agent` says a review would be refused; none when it does not say.
-pub(super) fn auth_problem(exit: i64, stdout: &str) -> Option<String> {
+pub(crate) fn auth_problem(exit: i64, stdout: &str) -> Option<String> {
     let first = snippet(
         stdout
             .split('\n')

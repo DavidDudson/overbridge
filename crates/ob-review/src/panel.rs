@@ -6,9 +6,7 @@ use ob_provider::Registry;
 use serde::Serialize;
 
 use super::persona::{ChangedFile, Guard, Model, match_guard, parse_guard};
-
-/// The name `review.personas` and `review.exclude` use for the `CodeRabbit` CLI.
-pub(super) const CODERABBIT: &str = "coderabbit-cli";
+use super::reviewers::LocalReviewer;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Source {
@@ -56,10 +54,11 @@ pub(super) struct Panel {
     /// Whether `review.personas` chose the candidates, or the guards alone did.
     pub(super) from: &'static str,
     pub(super) code_review: bool,
-    pub(super) coderabbit: bool,
+    /// Each local reviewer, and whether it runs.
+    pub(super) local: Vec<(LocalReviewer, bool)>,
 }
 
-/// What `review.coderabbit.enabled` says.
+/// What a local reviewer's `review.<id>.enabled` says.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Enabled {
     Auto,
@@ -73,7 +72,7 @@ pub(super) struct Config<'a> {
     pub(super) exclude: &'a [String],
     /// Built-in personas left out because their provider is off, each with its id.
     pub(super) disabled: &'a [(&'a str, &'a str)],
-    pub(super) coderabbit: Enabled,
+    pub(super) local: &'a [(LocalReviewer, Enabled)],
 }
 
 struct Parsed<'a> {
@@ -234,18 +233,19 @@ pub(super) fn select(
         <[String]>::to_vec,
     );
 
-    if names.iter().any(|name| {
-        !known.contains_key(name.as_str()) && name != "code-review" && name != CODERABBIT
-    }) {
+    let outside =
+        |name: &str| name == "code-review" || config.local.iter().any(|(one, _)| one.name == name);
+
+    if names
+        .iter()
+        .any(|name| !known.contains_key(name.as_str()) && !outside(name))
+    {
         return Err(Refusal::Unknown);
     }
     let mut personas = Vec::new();
     let mut skips = addendum_skips(exclude, &parsed, &addenda, &known);
 
-    for name in names
-        .iter()
-        .filter(|name| *name != "code-review" && *name != CODERABBIT)
-    {
+    for name in names.iter().filter(|name| !outside(name)) {
         let Some(persona) = known.get(name.as_str()) else {
             continue;
         };
@@ -271,11 +271,19 @@ pub(super) fn select(
             Err(skip) => skips.push(skip),
         }
     }
-    let coderabbit = config.coderabbit != Enabled::No
-        && !exclude.iter().any(|name| name == CODERABBIT)
-        && config.personas.is_none_or(|chosen| {
-            chosen.iter().any(|name| name == CODERABBIT) || config.coderabbit == Enabled::Yes
-        });
+    let local = config
+        .local
+        .iter()
+        .map(|&(one, enabled)| {
+            let runs = enabled != Enabled::No
+                && !exclude.iter().any(|name| name == one.name)
+                && config.personas.is_none_or(|chosen| {
+                    chosen.iter().any(|name| name == one.name) || enabled == Enabled::Yes
+                });
+
+            (one, runs)
+        })
+        .collect();
 
     Ok(Panel {
         personas,
@@ -286,6 +294,6 @@ pub(super) fn select(
             "guards"
         },
         code_review: !exclude.iter().any(|name| name == "code-review"),
-        coderabbit,
+        local,
     })
 }
