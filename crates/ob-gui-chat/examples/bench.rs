@@ -31,6 +31,7 @@ fn feed(pane: &mut ChatPane, turn: usize) {
             parent: None,
             name: "Bash".to_owned(),
             input: "cargo test".to_owned(),
+            reason: String::new(),
         },
         ChatEvent::ToolEnd {
             id: format!("c{turn}"),

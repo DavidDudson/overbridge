@@ -25,6 +25,31 @@
       ],
       "type": "object"
     },
+    "PromptRef": {
+      "properties": {
+        "command": {
+          "description": "The command as shown, only when it holds nothing escaped, so it can be edited and run exactly.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "plan": {
+          "description": "The plan an `ExitPlanMode` prompt asks to leave plan mode with, as its document reads.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "request": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "request"
+      ],
+      "type": "object"
+    },
     "RequestOutcome": {
       "examples": [
         "approved",
@@ -68,6 +93,17 @@
             "string",
             "null"
           ]
+        },
+        "prompt": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PromptRef"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Set on a `prompt` row: a message-stream agent asks, and the answer goes to its session."
         },
         "shown": {
           "anyOf": [
@@ -161,6 +197,13 @@
         "line": {
           "type": "string"
         },
+        "more": {
+          "description": "Long input shown under the card, which need not be in view to approve.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
         "origin": {
           "items": {
             "type": "string"
@@ -168,6 +211,13 @@
           "type": "array"
         },
         "reaches": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "refusal": {
+          "description": "The text of an ask hook that raised the prompt.",
           "type": [
             "string",
             "null"

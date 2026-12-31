@@ -5,14 +5,14 @@
 //! caller decides where a clone is (`bare`).
 
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use ob_gitrun::Git as GitCall;
 use serde_json::json;
 
 use crate::bulk::{GhBulk, GraphQl};
-use crate::ci_logs::{LogStore, fetch_logs, render_sections};
+use crate::ci::{CiRuns, render_sections};
 use crate::context::{
     ContextProbe, Git, GitResult, LogTarget, PrContext, RawContext, context_query, parse_context,
 };
@@ -35,24 +35,22 @@ pub struct BareGit {
 
 impl BareGit {
     fn out(&self, args: &[&str]) -> GitResult {
-        let mut command = Command::new("git");
-
-        command
+        GitCall::new()
             .arg("--git-dir")
             .arg(&self.dir)
             .args(args)
-            .env("GIT_TERMINAL_PROMPT", "0");
-
-        ob_spawn::capture(&mut command, GIT_LIMIT).map_or(
-            GitResult {
-                ok: false,
-                stdout: String::new(),
-            },
-            |said| GitResult {
-                ok: said.success,
-                stdout: said.stdout,
-            },
-        )
+            .env("GIT_TERMINAL_PROMPT", "0")
+            .run(GIT_LIMIT)
+            .map_or(
+                GitResult {
+                    ok: false,
+                    stdout: String::new(),
+                },
+                |said| GitResult {
+                    ok: said.ok,
+                    stdout: said.stdout.trim().to_owned(),
+                },
+            )
     }
 }
 
@@ -76,6 +74,7 @@ pub struct ContextReads<Transport: GraphQl> {
     meta: PathBuf,
     bare: BareOf,
     gate: Option<Arc<RateGate>>,
+    runs: CiRuns,
 }
 
 impl<Transport: GraphQl> ContextReads<Transport> {
@@ -86,12 +85,14 @@ impl<Transport: GraphQl> ContextReads<Transport> {
         meta: &Path,
         bare: BareOf,
         gate: Option<Arc<RateGate>>,
+        runs: CiRuns,
     ) -> Self {
         Self {
             bulk,
             meta: meta.to_path_buf(),
             bare,
             gate,
+            runs,
         }
     }
 }
@@ -111,6 +112,7 @@ impl<Transport: GraphQl> ContextDeps for ContextReads<Transport> {
                 |reply| parse_context(reply, &slug_text, pr),
             )
             .await
+            .map_err(|error| error.to_string())
     }
 
     fn probe(&self, slug: &str, pr: u64) -> Option<ContextProbe> {
@@ -120,15 +122,16 @@ impl<Transport: GraphQl> ContextDeps for ContextReads<Transport> {
     fn logs(
         &self,
         slug: &str,
-        target: &LogTarget,
-    ) -> impl Future<Output = Result<String, String>> + Send {
-        let read = fetch_logs(&LogStore::new(&self.meta), slug, target)
-            .map(|sections| render_sections(&sections, LOG_LINES))
+        link: &str,
+    ) -> Option<impl Future<Output = Result<String, String>> + Send> {
+        let target = LogTarget::from(&(self.runs.ids)(link)?);
+        let read = (self.runs.log)(&self.meta, slug, &target, &|| None)
+            .map(|found| render_sections(&found.sections, LOG_LINES))
             .map_err(|err| err.reason);
         if let (Err(text), Some(gate)) = (&read, &self.gate) {
             let _seen = gate.observe(text, RateBudget::Core);
         }
-        std::future::ready(read)
+        Some(std::future::ready(read))
     }
 
     fn git(&self, slug: &str) -> Option<BareGit> {

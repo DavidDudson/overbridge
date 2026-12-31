@@ -5,10 +5,10 @@
 //! user never approves what they did not read. Nothing here runs: the decision is an [`ActionCall`] (`request-approve` or
 //! `request-deny`).
 
-use ob_action::Action;
-use ob_proto::gui::{RequestRow, RequestStatus, Requests, RuleRow};
+use ob_proto::gui::{PromptRef, RequestRow, RequestStatus, Requests};
+use serde_json::{Value, json};
 
-use crate::call::{ActionCall, proposal_call, request_approve_call, request_deny_call};
+use crate::call::{ActionCall, request_approve_call, request_deny_call};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Choice {
@@ -33,8 +33,6 @@ pub enum Refusal {
     NotWhole,
     PermissionOnce,
     TaintedOnce,
-    /// A rule change with nothing that can be written.
-    Blocked,
 }
 
 /// `overbridge` arguments the PRs pane asks the shell to run.
@@ -71,6 +69,50 @@ pub(crate) fn is_permission(row: &RequestRow) -> bool {
     row.kind.as_deref() == Some("permission")
 }
 
+/// The answer to a message-stream agent's prompt, for its workspace's session.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PromptReply {
+    pub ws: String,
+    /// The chat command, as its route reads it.
+    pub body: Value,
+}
+
+impl PromptReply {
+    pub(crate) fn new(
+        ws: &str,
+        prompt: &PromptRef,
+        choice: Choice,
+        edited: Option<String>,
+    ) -> Self {
+        let verdict = match choice {
+            Choice::Approve { .. } => "allow",
+            Choice::Deny => "deny",
+        };
+        let body = json!({
+            "type": "permission-reply",
+            "request": prompt.request,
+            "verdict": verdict,
+        });
+        let reply = Self {
+            ws: ws.to_owned(),
+            body,
+        };
+
+        match edited {
+            Some(edited) => reply.with("command", edited),
+            None => reply,
+        }
+    }
+
+    pub(crate) fn with(mut self, field: &str, value: String) -> Self {
+        if let Some(fields) = self.body.as_object_mut() {
+            fields.insert(field.to_owned(), value.into());
+        }
+
+        self
+    }
+}
+
 fn refused(row: &RequestRow, choice: Choice, whole: bool) -> Option<Refusal> {
     let Choice::Approve { workspace } = choice else {
         return None;
@@ -82,7 +124,7 @@ fn refused(row: &RequestRow, choice: Choice, whole: bool) -> Option<Refusal> {
         Some(Refusal::NoText)
     } else if !whole {
         Some(Refusal::NotWhole)
-    } else if workspace && is_permission(row) {
+    } else if workspace && (is_permission(row) || row.prompt.is_some()) {
         Some(Refusal::PermissionOnce)
     } else if workspace && row.tainted {
         Some(Refusal::TaintedOnce)
@@ -91,30 +133,7 @@ fn refused(row: &RequestRow, choice: Choice, whole: bool) -> Option<Refusal> {
     }
 }
 
-const fn refused_rule(row: &RuleRow, choice: Choice, whole: bool) -> Option<Refusal> {
-    match choice {
-        Choice::Approve { .. } if row.blocked.is_some() => Some(Refusal::Blocked),
-        Choice::Approve { .. } if !whole => Some(Refusal::NotWhole),
-        Choice::Approve { .. } | Choice::Deny => None,
-    }
-}
-
 impl Inbox {
-    /// Approving a rule change applies it, denying rejects it.
-    pub fn choose_rule(&mut self, row: &RuleRow, choice: Choice, whole: bool) -> Option<Refusal> {
-        self.step = Step::Idle;
-        if let Some(refusal) = refused_rule(row, choice, whole) {
-            return Some(refusal);
-        }
-        self.step = Step::Confirming {
-            id: row.id.clone(),
-            digest: row.digest.clone(),
-            choice,
-        };
-
-        None
-    }
-
     pub fn choose(&mut self, row: &RequestRow, choice: Choice, whole: bool) -> Option<Refusal> {
         self.step = Step::Idle;
         if !waits(row) {
@@ -162,21 +181,6 @@ impl Inbox {
             return Err(Refusal::NotAsked);
         };
         self.step = Step::Idle;
-        let rule = model
-            .rules
-            .iter()
-            .find(|rule| rule.id == id && rule.digest == digest);
-        if let Some(rule) = rule {
-            if let Some(refusal) = refused_rule(rule, choice, whole) {
-                return Err(refusal);
-            }
-            let action = match choice {
-                Choice::Approve { .. } => Action::ProposalApply,
-                Choice::Deny => Action::ProposalReject,
-            };
-
-            return Ok(proposal_call(action, &id, &digest));
-        }
         let row = model
             .rows
             .iter()
@@ -233,7 +237,10 @@ mod tests {
                 undo: None,
                 waiting: None,
                 script: None,
+                refusal: None,
+                more: Vec::new(),
             }),
+            prompt: None,
         }
     }
 

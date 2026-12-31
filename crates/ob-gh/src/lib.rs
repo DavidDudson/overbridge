@@ -8,7 +8,7 @@
 mod api;
 mod bulk;
 mod checks;
-mod ci_logs;
+mod ci;
 mod cli;
 mod client;
 mod cmd;
@@ -16,6 +16,8 @@ mod context;
 mod context_files;
 mod context_reads;
 mod context_store;
+mod failed_log;
+mod failure;
 mod files;
 mod gates;
 mod interdiff;
@@ -35,6 +37,7 @@ mod prlist_read;
 mod probe;
 mod query;
 mod rate;
+mod read_error;
 mod reply_error;
 mod review_rows;
 mod reviewers;
@@ -54,11 +57,11 @@ pub use bulk::{
 };
 pub use checks::{
     CheckBucket, CheckRow, Context, FailClass, RERUN_BUDGET, RunIds, bucket_of, newest_per_name,
-    row_of, run_ids,
+    row_of,
 };
-pub use ci_logs::{
-    Fetched, GhOut, Hint, LogError, LogStore, Section, fetch_detail, fetch_gated, gh_run,
-    gh_run_within, render_hinted,
+pub use ci::{
+    CiRuns, Fetched, GhOut, Hint, LogError, ReadLog, Section, gh_run, gh_run_within, render_hinted,
+    render_sections,
 };
 pub use cli::{CliError, GhBytes, GhCall, GhExit, GhOutput, GhProcess, GhRunner};
 pub use client::{ClientConfig, ClientStats, GhClient, GhError, RestReply, Token};
@@ -73,6 +76,10 @@ pub use context_reads::{BareGit, BareOf, ContextReads};
 pub use context_store::{
     ContextDeps, ContextFailed, ContextOk, ContextReply, ContextStats, PrContextStore,
 };
+pub use failed_log::{
+    DEFAULT_TAIL, LogReply, MAX_JOBS, Shown, check_report, failed_log, render_failed, show_log,
+};
+pub use failure::GhFailure;
 pub use gates::{MAX_FAILING, carry_seen_at, failing_checks, gate_rows};
 pub use item::{ClosedBy, GhItem, ItemComment, ItemKind, ItemRef, age_text};
 pub use light::{LightError, build_light_queries, light_items, light_repository};
@@ -84,12 +91,13 @@ pub use notif::{
     NotifAnswer, NotifSource, NotifState, NotifVerdict, WatchKeys, judge_notifs, probe_notifs,
     read_notif_state, write_notif_state,
 };
-pub(crate) use ob_meter::gh::is_rate_limited;
+pub use ob_meter::gh::is_rate_limited;
+pub use ob_prlist::{Author, Check, Comment, Request, Review, ReviewerView, Thread, Unresolved};
 pub use passthrough::{ApiOut, ApiRead, api_endpoint, api_read};
 pub use pending::{
-    Found, Graphql, LineComment, PendingReview, add as add_pending, add_to as add_to_pending,
-    discard as discard_pending, edit as edit_pending, find as find_pending,
-    submit as submit_pending, unplaceable, withdraw as withdraw_pending,
+    Found, Graphql, LineComment, PendingNote, PendingReview, add as add_pending,
+    add_to as add_to_pending, discard as discard_pending, edit as edit_pending,
+    find as find_pending, submit as submit_pending, unplaceable, withdraw as withdraw_pending,
 };
 pub use pr_batch::{
     BatchPr, BatchReply, BatchView, PR_SETTLED_TTL_MS, PR_TTL_MS, PRS_PER_QUERY, batch_query,
@@ -115,11 +123,9 @@ pub use query::{
     search_text,
 };
 pub use rate::{Clock, Hold, Observed, RateBudget, RateGate, RateStats, system_clock};
+pub use read_error::ReadError;
 pub use reply_error::ReplyError;
 pub use review_rows::{ReviewRead, read_reviews, review_detail_query};
-pub use reviewers::{
-    Author, Check, Comment, RabbitClock, Request, Review, ReviewerView, Thread, Unresolved,
-};
 pub use rows::{PrView, checks_cut};
 pub use status::{
     NextAction, PrStatus, StatusBase, StatusChecks, StatusFacts, StatusFailed, StatusGate,

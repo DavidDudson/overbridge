@@ -2,7 +2,8 @@
 
 use std::collections::{BTreeMap, HashMap};
 
-use ob_diffview::{Chunk, ChunkNote, SHIP_PROMPT, change_request};
+use ob_action::SHIP_PROMPT;
+use ob_diffview::{Chunk, ChunkNote, change_request};
 use ob_proto::gui::ReviewRow;
 
 use crate::state::{Move, shifted};
@@ -29,34 +30,48 @@ pub enum Outbound {
     Type {
         ws: String,
         text: String,
+        /// The review comments in `text`, as `send --notes` takes them.
+        notes: Option<String>,
     },
     /// `thaw <ws> --prompt <prompt>`: the workspace is iceboxed, so it wakes with the text.
     Thaw {
         ws: String,
         prompt: String,
+        notes: Option<String>,
     },
     /// `local-review clear`.
-    Clear {
-        ws: String,
-        since: String,
-    },
+    Clear { ws: String, since: String },
     /// `review-approve` to obd: the row leaves every frontend's list until its mark is made again.
-    Approve {
-        ws: String,
-        since: String,
-    },
+    Approve { ws: String, since: String },
 }
 
-fn deliver(row: &ReviewRow, text: String) -> Outbound {
+fn notes_json(notes: &[ChunkNote]) -> String {
+    notes
+        .iter()
+        .map(|ask| {
+            serde_json::json!({
+                "repo": ask.chunk.repo,
+                "file": ask.chunk.file,
+                "line": ask.chunk.new_start,
+                "note": ask.note,
+            })
+        })
+        .collect::<serde_json::Value>()
+        .to_string()
+}
+
+fn deliver(row: &ReviewRow, text: String, notes: Option<String>) -> Outbound {
     if row.iceboxed {
         Outbound::Thaw {
             ws: row.ws.clone(),
             prompt: text,
+            notes,
         }
     } else {
         Outbound::Type {
             ws: row.ws.clone(),
             text,
+            notes,
         }
     }
 }
@@ -126,7 +141,7 @@ impl ReviewList {
 
     #[must_use]
     pub fn approve(&self) -> Option<Outbound> {
-        Some(deliver(self.current()?, SHIP_PROMPT.to_owned()))
+        Some(deliver(self.current()?, SHIP_PROMPT.to_owned(), None))
     }
 
     #[must_use]
@@ -144,7 +159,11 @@ impl ReviewList {
         if notes.is_empty() {
             return None;
         }
-        Some(deliver(self.current()?, change_request(notes)))
+        Some(deliver(
+            self.current()?,
+            change_request(notes),
+            Some(notes_json(notes)),
+        ))
     }
 }
 
@@ -215,7 +234,8 @@ mod tests {
             list.send(&notes),
             Some(Outbound::Thaw {
                 ws: "a".to_owned(),
-                prompt: change_request(&notes)
+                prompt: change_request(&notes),
+                notes: Some(r#"[{"repo":"repo","file":"a.rs","line":1,"note":"fix"}]"#.to_owned()),
             })
         );
         list.replace(Vec::new());
@@ -234,7 +254,8 @@ mod tests {
             list.approve(),
             Some(Outbound::Thaw {
                 ws: "b".to_owned(),
-                prompt: "/ship-pr".to_owned()
+                prompt: "/ship-pr".to_owned(),
+                notes: None
             })
         );
     }
@@ -265,7 +286,8 @@ mod tests {
             list.approve(),
             Some(Outbound::Type {
                 ws: "b".to_owned(),
-                text: "/ship-pr".to_owned()
+                text: "/ship-pr".to_owned(),
+                notes: None
             })
         );
     }

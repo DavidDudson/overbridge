@@ -1,6 +1,6 @@
 //! One session on obd's PTY host per opened workspace, started on first use.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 
@@ -125,6 +125,8 @@ pub(crate) struct Terminals {
     cap: usize,
     /// The grid last drawn, so a rebuilt pane reads its replay at the size it was written for.
     size: (u16, u16),
+    /// Workspaces whose agent runs as a message stream, so none starts in a terminal.
+    held: BTreeSet<String>,
 }
 
 impl Terminals {
@@ -142,6 +144,7 @@ impl Terminals {
             shown: Vec::new(),
             cap: usize::from(GuiViewsSection::default().pane_cap),
             size: (COLUMNS, ROWS),
+            held: BTreeSet::new(),
         }
     }
 
@@ -193,8 +196,21 @@ impl Terminals {
         self.agents = daemon;
     }
 
+    /// Drops the agent pane of `ws` and keeps [`Self::ensure`] from opening one, until [`Self::release`].
+    pub(crate) fn hold(&mut self, ws: &str) {
+        self.held.insert(ws.to_owned());
+        self.close(&session_id(ws, PaneKind::Claude));
+    }
+
+    pub(crate) fn release(&mut self, ws: &str) {
+        self.held.remove(ws);
+    }
+
     /// Starts a shell or editor that is not running; the agent is only attached. A failure stays as the pane's message.
     pub(crate) fn ensure(&mut self, workspace: &str, kind: PaneKind, cx: &mut App) {
+        if kind == PaneKind::Claude && self.held.contains(workspace) {
+            return;
+        }
         let id = session_id(workspace, kind);
         if kind == PaneKind::Claude
             && (matches!(self.slots.get(&id), Some(Slot::Failed(_)))
@@ -615,6 +631,27 @@ mod tests {
             cx.run_until_parked();
             std::thread::yield_now();
         }
+    }
+
+    #[gpui::test]
+    fn a_held_workspace_gets_no_agent_pane_until_released(cx: &TestAppContext) {
+        cx.executor().allow_parking();
+        let root = scratch("held");
+        let _host = fake_host(&root, []);
+        let mut terminals = terminals(&root, true);
+        cx.update(|cx| terminals.ensure("ws1", PaneKind::Claude, cx));
+
+        terminals.hold("ws1");
+        cx.update(|cx| terminals.ensure("ws1", PaneKind::Claude, cx));
+        let held = terminals.slots.contains_key("agent-ws1");
+        terminals.release("ws1");
+        cx.update(|cx| terminals.ensure("ws1", PaneKind::Claude, cx));
+
+        assert_eq!(
+            (held, terminals.slots.contains_key("agent-ws1")),
+            (false, true)
+        );
+        std::fs::remove_dir_all(&root).expect("removed");
     }
 
     #[gpui::test]

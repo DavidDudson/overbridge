@@ -259,7 +259,11 @@ agent-roles:
 | `check-wake` | a finished check thawing or reopening an agent; unset fields come from `implementer` |
 | `planning` | a planning, spike or design run, over `implementer`; `high-usage: { at, effort }` swaps the effort once the 5-hour or weekly limit is `at`% used |
 
-A role takes effect when an agent starts. `overbridge model`, `relaunch -- --effort x` or `agent-launch` args replace it. Unset roles change nothing.
+`repos.<name>.agent-roles` sets any role but `orchestrator` for one repo, field by field over the global one. A workspace with several repos launches with the roles of the first repo added to it; a review takes the reviewer role of the repo it reviews.
+
+The GUI's Settings > Agents page edits the same keys, for every repo or one.
+
+A role takes effect when an agent starts or is relaunched. An automatic restart after an unexpected exit keeps the old role. `overbridge model`, `relaunch -- --effort x` or `agent-launch` args replace it. Unset roles change nothing.
 
 ## Cleanup scan
 
@@ -404,6 +408,7 @@ Every workspace and orchestration Claude loads both plugins from the installed o
 | `workspace`, `workspace-admin` | work inside and across workspaces |
 | `armada`, `whip`, `cleanup` | orchestrator: run sets of items; message workspaces with outstanding work (`--revisit`: ask about branches ahead of main; `--dry-run`); remove finished ones (`--dry-run`) |
 | `update-library`, `audit-vulns`, `audit-arch` | dependencies (`audit-vulns` needs a GitHub repo) and architecture |
+| `audit-everything` | every audit above and below, plus a security review of the default branch, merged into one ranked report. Files nothing before approval |
 | `audit-ci` | read recorded CI runs: a ranked plan to cut wall clock, runner minutes and failures. Reports only |
 | `audit-history` | review noise, preventing recurring findings, time and context use, slow tools, unneeded questions |
 | `writing`, `distill` | writing rules; shorten agent instruction files |
@@ -437,8 +442,8 @@ persona-dirs:
 | `overbridge review stats [--days n] [--repo r] [--ws w] [--json]` | runs, times, findings, fixed and duplicate rates, cost |
 | `overbridge review coderabbit <dir>` | run the CodeRabbit CLI on the planned diff; needs CLI 0.9+ and `coderabbit auth login`. Limited, signed out or failed runs show as skipped or failed, never clean |
 | `overbridge review ask [--ws <ws>] [--file <path>] [--line <n>] -- <question>` | yours only: ask a review workspace's agent (the GUI's "Ask about this change"); it answers with `review answer <id> --body <text>` |
-| `overbridge review draft` (`--file <path> --line <n> [--left]` or `--finding <id>`) `--body <text>` | your own line comment; `review draft <id> (--body <text> \| --discard)` edits it |
-| `overbridge review summary --body <text>` (`--write` asks the agent) | the review's overall comment |
+| `overbridge review draft` (`--file <path> --line <n> [--left]` or `--finding <id>`) `--body <text>` | your own line comment; `review draft <id> (--body <text> \| --discard)` edits it. From the next major, comment on the Reviews screen instead |
+| `overbridge review summary --body <text>` (`--write` asks the agent) | the review's overall comment. From the next major only an agent runs it, when asked; write it on the Reviews screen |
 | `overbridge skills lint [dir...]` | check skill files, including a `SKILL.md` body over 25,000 bytes, hidden characters, piped downloads and approval-bypass flags; `skills-lint: allow <rule>` on a line allows an intended command |
 
 ### Workflow commands
@@ -564,7 +569,7 @@ Review it in Local review (`Alt-L`, `enter`). A waiting agent at rest for `watch
 | `propose status` / `propose clear` | result without waiting; forget decided ones |
 | `propose withdraw <id>` (`propose_withdraw`) | remove an open proposal |
 
-Decide in Proposals (`Alt-P`): `a` approve, `d` deny, `c` ask for a change, `e` edit the reply or apply and open the editor; `y` confirms. A hook also reminds the agent, once per file per turn, when an edit needs approval.
+Decide in Proposals (`Alt-P`), which shows the workspace's changes one at a time in the diff view: `a` approve, once every changed line has been on screen, `d` deny, `c` ask for a change, `e` edit the reply or apply and open the editor; `y` confirms. A hook also reminds the agent, once per file per turn, when an edit needs approval.
 
 ## Install
 
@@ -785,6 +790,8 @@ defaults:
 
 **Changed-only lint.** With `lint: changed`, `overbridge check <repo> --changed --targets lint` lints only the files the branch changed, each under its nearest flat ESLint config (ESLint 9 or later). Rules that need type information are off, unused disable directives are not reported and nothing is built; CI keeps the typed lint. A config that loads a built file of a library needs that library built first. Without Nx, it replaces `commands.lint` only when that command is a whole-project `eslint` or `nx` lint, and every part of it is one; it also runs when `commands.lint` is unset in a repo with a root ESLint config. A changed source file under no flat config fails the run, so set `lint: project` for a repo without one. A Cargo lint, and an Nx `lint` target that is not ESLint, still run beside it. The replaced command's flags, such as `--max-warnings`, are not applied: CI enforces them.
 
+**Inbox.** From the next major release (`OVERBRIDGE_NEXT=1`), `overbridge check` refuses to start while the workspace has a message to acknowledge, and lists each one. `overbridge inbox ls --json` shows their text without marking them read; `overbridge inbox ack <id>...` or `--all` acknowledges the delivered ones. An unread one reaches the agent on its own, or with `overbridge inbox read`. Check results and finished agents need no acknowledgement, and a check already queued or running is not cancelled.
+
 **Warm cache.** The server builds each new default-branch commit of the repos named here, so a check on a branch that changes no library finds every library build in the shared nx cache:
 
 ```yaml
@@ -864,6 +871,7 @@ defaults:
 | `project-management.worklist-join` | `true` | join a GitHub issue or PR naming a Jira key into that ticket's row |
 | `project-management.worklist-jql` | `(sprint in openSprints() OR statusCategory = "In Progress")` | Jira filter; `""` lists all open tickets |
 | `project-management.worklist-scope` | `assigned` | GitHub: `assigned`, `unassigned` or `all`. The GUI Work list hides blocked tickets until **Show blocked** is on; the graph always draws them |
+| `providers` | detected | `providers.<id>.enabled` overrides what detection finds; `overbridge providers ls` shows why. A repo file cannot switch off a review, CI or ticket provider |
 | `board.columns` | none | map Projects v2 `Status` names to `todo`, `in-progress`, `blocked`, `done`. Needs `read:project` |
 | `loop.approve` | `ask` | `auto` treats plan and scope as approved (`SPLIT` and `CLARIFY` still stop) |
 | `loop.pr` | `true` | `false` stops after self-review, work committed (`--no-pr`, `--pr`) |
@@ -906,7 +914,7 @@ defaults:
 | `pre-commit.skip` | `true` | replace the pre-commit hook in agent commits |
 | `pre-commit.run` | detected | the replacement; `{base}` is the comparison ref |
 | `pr-artifacts` | `false` | allow `pr receipts` to publish |
-| `icebox.idle-days` | none | accepted, no effect |
+| `icebox.idle-days` | none | card hint on a draft-only workspace idle longer than this; the largest of its repos' values |
 | `icebox.prune` | `[]` | paths `icebox --prune` deletes |
 | `review.personas` | auto | reviewers to run |
 | `review.exclude` | `[]` | skip after selection |
@@ -971,6 +979,7 @@ repos:
 | `watch` | [watch](#watch) and [automerge](#automerge): `enabled`, `idle-minutes`, `bots`, `nudge`, `nudge-cooldown-minutes`, `nudge-max`, `nudge-thaw`, `draft-hold-hours`, `skip-main-red`, `auto-sync`, `session`, `auto-idle-minutes`, `auto-context-tokens`, `automerge`, `landed-refresh` (refresh a PR chip as soon as it merges), `conditional-poll`, `reconcile-minutes`, `local-review`, `local-review-idle-minutes`, `webhooks` |
 | `review-env` | [review environments](#review-environments) |
 | `request` | [requests](#requests) |
+| `question-timeout` | [questions](#questions) |
 | `guard` | [guard additions](#guard-additions) |
 | `hooks`, `buttons`, `decorators`, `bindings`, `mcp-servers` | your commands and servers |
 | `check-queue`, `check-scope`, `check-assertions`, `check-wake`, `priority-classes`, `cpu-priority` | [checks](#check-queue) |
@@ -987,7 +996,7 @@ Keys that could loosen safety are read only from the root file.
 
 ### Hooks
 
-Shell commands at worktree lifecycle points, under `hooks` in `defaults`, `owners` or `repos`. Root only.
+Shell commands at worktree lifecycle points, under `hooks` in `defaults`, `owners` or `repos`. Root only. `hooks.enabled.<name>: false` switches one off without removing its command. The Settings window's Hooks page writes only that switch: commands stay hand-written in `config.yml`, and `app-settings.json` refuses them.
 
 | Hook | Runs |
 | --- | --- |
@@ -1032,6 +1041,16 @@ defaults:
 | `url` or `run` | open a URL (`{ws}`, `{repo}`, `{branch}`, `{pr}`, `{item}`) or run a detached command; not both |
 | `status` | command run on refresh; prints text, or `{ "text", "color" }` (`red`, `green`, `yellow`, `blue`, `purple`, `cyan`, `grey`). The button is hidden until it prints |
 | `side` | `right` (default) or `left`: after or before the lineage chips in the header row |
+
+`button-layout` (same layers, root only) orders and hides buttons by `id`, and Settings > Top buttons edits it. A button it does not name keeps its place after those it does.
+
+```yaml
+defaults:
+  button-layout:
+    - id: docs
+    - id: chromatic
+      off: true
+```
 
 Commands get `OVERBRIDGE_NAME`, `OVERBRIDGE_REPO`, `OVERBRIDGE_BRANCH`, `OVERBRIDGE_PR`, `OVERBRIDGE_ITEM` and `OVERBRIDGE_PR_JSON` (a file with the PR as `gh pr view --json` reports it, plus `unresolved` and `humanUnresolved`). A `status` result is kept up to 5 minutes while the PR is unchanged; `r` reruns. Buttons have no keys.
 
@@ -1164,6 +1183,12 @@ guard:
 
 If the root `config.yml` can't be read, the guard blocks every tool call.
 
+### Questions
+
+A question an agent asks waits for your answer. `question-timeout` (root `config.yml`: `never` by default, `60s`, `5m`, `10m`) sets Claude Code's `askUserQuestionTimeout` for every session overbridge starts, over your own Claude settings.
+
+A question that timed out, or was asked in plain text, marks the workspace unanswered: the guard refuses commit, push, PR create, ready and merge, and the local-review mark. An answered question or a prompt you type clears it.
+
 ### Requests
 
 A workspace agent asks you to run a command the guard blocks; you decide.
@@ -1214,7 +1239,7 @@ The orchestrator may `rm` a workspace without a prompt (never with `--force`) on
 | `guard_draft` tool (`id`, diff) | admin or proposing workspace | attach the diff |
 | `overbridge guard ls`, `show <id>` | anyone | list and view (`guard_ls`, `guard_show`) |
 | `overbridge guard apply <id>` or `reject <id>` | you, outside Claude | decide |
-| Requests panel in the GUI (Alt-R) | you | see each open proposal's reason and diff; apply or reject it |
+| Proposals pane in the GUI (Alt-P) | you | see each open proposal's reason and diff; apply or reject it |
 | `overbridge admin start [name] [-r repo]...` | you | open `admin-<name>` for home, dotfiles and overbridge's own rules |
 
 A patch may change `config.yml` only (64 KiB max); `apply` shows it, asks, and backs up the old file, or prints the diff to port when the file is read-only. At most 20 proposals are open. An admin workspace asks before every edit, commit, push and PR, cannot approve requests or proposals, and is never reaped, watched or cleaned up.
@@ -1257,25 +1282,28 @@ apps:
 
 `overbridge history` reports where time went, from `<meta>/history/<workspace>.jsonl` (4 MB cap). Prompts and command text are never stored; check command lines are, with secrets blanked on a best-effort basis (a bare positional secret is kept). `--by asks` questions and answers are kept in `<meta>/asks/` (0600, secrets blanked) unless `OVERBRIDGE_NO_HUMAN_TEXT` is set.
 
-Flags: `--ws`, `--hours`, `--tool bash|repl|poll|all`, `--slower-than`, `--larger-than`, `--failed`, `--retried`, `--idle`, `--json`, `--by`:
+Flags: `--ws`, `--hours`, `--group ws|workflow|job|check`, `--workflow`, `--job` (all three with `--by ci`), `--armada` (with `--by cost`), `--tool bash|repl|poll|all`, `--slower-than`, `--larger-than`, `--failed`, `--retried`, `--idle`, `--json`, `--by`:
 
 | `--by` | Shows |
 | --- | --- |
+| `ci` | runs, billed minutes, vCPU-minutes and estimated USD (GitHub list price, `runner-rates`) of the CI runs of this machine's workspaces, by `--group`; not-priced jobs are counted |
+| `cost` | per workspace and in total: CI estimate plus token cost, and CI job runtime plus agent time (waiting on you left out); a part nobody recorded reads "not recorded" and marks the total partial; `--armada <name>` keeps one armada's workspaces. A recorded part with no price reads "not priced". Totals cover only the records still kept (a history file past 4 MiB and the CI ledger past 32 MiB drop their oldest), and a total that lost records inside the window that way is marked partial (a cut made by an earlier version is not known). `--armada` counts the items the armada record holds now, so a refilled loop leaves out landed ones without marking the total |
 | `total`, `repo`, `commands`, `calls`, `prs`, `skills` | time by total, repo check runs, command, call, PR and skill |
 | `queue`, `blocked`, `cache`, `capacity` | queue pressure, waits, Nx cache, workspace capacity |
 | `flaky` | commands that failed and passed on the same tree, and the time spent rerunning after a failure |
 | `patterns`, `output`, `retries`, `repl`, `chains`, `failures`, `scripts` | how agents used tools |
 | `usage`, `machine`, `jobs`, `hooks`, `gh`, `lsp`, `context` | resource, server and context cost |
 | `denials`, `errors`, `reviews`, `asks`, `gates` | refused calls, internal errors, reviews, questions asked, gates |
+| `recommended` | how often an answered question took the option marked "(Recommended)", by skill and header |
 
 - **Blocked** is a permission prompt or question; **idle** is a finished turn awaiting you; over 30 minutes is **away**.
-- **CI cost** is estimated at GitHub's list price: each job rounds up to a whole minute, standard runners have built-in rates, and root `runner-rates` (`{<label>: {usd-per-minute, vcpus, public-vcpus}}`) replaces or adds them. An unknown or larger-runner label is not priced; self-hosted is 0. Public repos pay nothing for standard runners.
+- **CI cost** is estimated at GitHub's list price: each job rounds up to a whole minute, standard runners have built-in rates, and root `runner-rates` (`{<label>: {usd-per-minute, vcpus, public-vcpus}}`) replaces or adds them. An unknown or larger-runner label is not priced; self-hosted is 0. Public repos pay nothing for standard runners, but their figure is still the list price.
 - **Cost** needs root `prices`: `{<model or prefix>: {input, output, cache-write-5m, cache-write-1h, cache-read}}` in USD per million tokens (`input` and `output` required). Unpriced turns show `n/a`.
 - `--idle` lists claims with no turn in `perf.idle-days` (7) days.
 - `perf.usage-interval-seconds` (60) sets the resource sample interval, `perf.live-export` the export.
 - `overbridge history --by type` groups check time, queue wait, failures, tokens and cost by work type: the linked item's title prefix (`feat(x):`), else a label `perf.work-types` maps (`{ debt: [tech-debt] }`, none built in), else the PR title's prefix, else `unknown`.
 
-**Perf** (`F9` or `Alt-M`): `v` switches views (dashboard, sessions, usage, machine, commands, denials, errors, procs, queue and call views); `j`/`k`, `g`/`G` move; `w` window, `b` grouping, `r` reload. `overbridge usage [--json]` prints process usage by workspace; in **procs**, red rows are a stray session or a gone workspace, `t` toggles trees.
+**Perf** (`F9` or `Alt-M`): the dashboard's CI and token totals card opens Cost totals, one row per workspace in the window. `v` switches views (dashboard, sessions, usage, machine, commands, denials, errors, procs, queue and call views); `j`/`k`, `g`/`G` move; `w` window, `b` grouping, `r` reload. `overbridge usage [--json]` prints process usage by workspace; in **procs**, red rows are a stray session or a gone workspace, `t` toggles trees.
 
 #### Stats export
 
@@ -1309,7 +1337,7 @@ A red repo has a **Fix main** button. It starts one agent for that repo in a `fi
 
 ### Finished screen
 
-GUI F8: removed workspaces under Today, This week and Earlier, each with its ticket, repo and priority. The picked one shows who merged or closed its PR, its size, what it cost (agent time, waiting on you, tool calls, context used, checks), then its steps, outputs and links. A fact that was never captured reads "not recorded".
+GUI F8, or the button at the sidebar foot: removed workspaces under Today, This week and Earlier, each with its ticket, priority, repo, how it ended and its age. `/` searches ticket, title, repo, state, PR titles and follow-ups. The picked one shows who merged or closed its PR, its size, what it cost (agent time, waiting on you, tool calls, context used, checks), its CI cost (a list-price estimate), token cost, total cost and total time, then its steps, outputs and links. A fact that was never captured reads "not recorded". In a repo with a `release` config, the list and the summary also say where the merged change is on the way to release, with the steps still to run and a button to the repo's page.
 
 ### Audit screen
 
@@ -1319,7 +1347,11 @@ outcome and time. A workspace or PR that still exists is a link. "Load older" re
 
 ### Armada screen
 
-GUI F11, or a click on an armada in the workspace list: each armada's remaining work, progress and dependency order. Pause or resume it, retry a stalled item, right-click an armada to pause, disband or remove it, and open an item's workspace or PR. The dependency diagram and the item list are panels: drag the divider to resize them (a double-click evens them), press a title to fold one, or maximise one; the layout is kept. `s` or Summary totals the armada's steps, PRs, checks, tokens and time, with a row per ticket; a closed armada stays listed and shows it.
+GUI F11, or a click on an armada in the workspace list: each armada's remaining work, progress and dependency order. Pause or resume it, retry a stalled item, right-click an armada to pause, disband or remove it, and open an item's workspace or PR. The dependency diagram and the item list are panels: drag the divider to resize them (a double-click evens them), press a title to fold one, or maximise one; the layout is kept. `s` or Summary totals the armada's steps, PRs, checks, tokens and time, and the CI cost (a list-price estimate), token cost, total cost and total time, with a row per ticket; a closed armada stays listed and shows it.
+
+### Welcome
+
+A new install (no repo registered yet) opens the welcome in the GUI, which explains the main features, offers a risk profile (Careful, Standard or Hands-off), then a review and approval page and an Automation page: how new PRs open, merging ready PRs in your own repos and GitHub auto-merge, with what merges without you. **Next** on the profile saves it as the default settings for every repo, and **Finish** saves what you picked on the Automation page, both leaving out values `config.yml` sets. **Skip** changes no setting. Open it again from the command palette (`Tab: @welcome`), or from the More menu of an open workspace.
 
 ### Changelog screen
 
@@ -1361,7 +1393,7 @@ The bar turns cyan when mergeable, purple when merged. The least advanced claime
 
 ### Pull requests
 
-**Reviews** (`F3`) lists in its sidebar the PRs waiting for your review and your open PRs (`tab` switches), as cards in folding sections. A card's menu holds its PR actions and its workspace's. PR actions for a workspace are also in its More menu.
+**Reviews** (`F3`) lists in its sidebar the PRs waiting for your review, and **PRs** (`F12`) lists your open PRs full width, each with its CI, as cards in folding sections. A card's menu holds its PR actions and its workspace's. PR actions for a workspace are also in its More menu.
 
 In a window with room for both, the diff of a PR that has a review workspace sits beside a **Claude** panel: that workspace's own session. Click it to type. It attaches to a session that already runs, else it offers **Start agent**. The session starts like any review agent's, so it loads nothing from the pull request's checkout.
 
@@ -1468,7 +1500,9 @@ Many issues or PRs in one cached GraphQL call. `gh issues <n>...` (mixed; `--bod
 
 `overbridge gh pr create|edit|ready|merge [--in <repo>]` takes `gh pr`'s arguments and runs it in the repo's worktree (`--in` picks one when the workspace holds several). Each call is metered and drops the cached reads for the PR, and a created PR is recorded against the workspace. The guard rules for `gh pr` apply. The tools are `gh_pr_create`, `gh_pr_edit`, `gh_pr_ready` and `gh_pr_merge`.
 
-From the next major (`OVERBRIDGE_NEXT=1`) the guard refuses `gh issue view|list|create|edit|comment|close|reopen|status`, `gh pr view|diff <n>` and raw run or job log reads. The guard also refuses loops or chains of per-item `gh` reads, and answers a second similar read within `window-seconds` once with the bulk command.
+From the next major (`OVERBRIDGE_NEXT=1`) the guard refuses `gh issue view|list|create|edit|comment|close|reopen|status`, `gh pr view|diff <n>` and raw run or job log reads.
+
+A loop or chain of per-item `gh` reads runs with advice naming the bulk command, and so does, once, a second similar read within `window-seconds`.
 
 ```yaml
 gh-bulk:                         # root only; false turns cache and nudge off

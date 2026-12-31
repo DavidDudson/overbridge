@@ -10,13 +10,11 @@
 
 use ob_ws::LaunchRole;
 use std::path::Path;
-use std::process::Command;
 use std::time::Duration;
 
 use ob_config::{CONFIG_FILE, ROOT_CONFIG_FILE, parse_yaml, resolve_config};
 use ob_fs::read_json;
-use ob_git::{Git, GitRead as _, RepoSpec, bare_path};
-use ob_spawn::capture;
+use ob_git::{Git, GitCall, GitOutput, GitRead as _, RepoSpec, bare_path};
 use ob_stacks::worktree_path;
 use ob_work::{ItemNames, branch_stamp};
 use serde_json::Value;
@@ -33,7 +31,7 @@ use crate::progress_facts::clear_local_facts;
 use crate::rm::{RemoveIo, remove_workspace};
 use crate::start_agent::{ItemRef, agent_for, new_agent, require_plugins};
 use crate::start_branch::{Probe, Unique, wants_stamp, workspace_of};
-use crate::state::{agent_of, read_state_value, with_state};
+use crate::state::{agent_of, read_state_value, record_in, record_mut, with_state};
 use crate::tab::show_tab;
 use crate::watch_deliver::can_open;
 
@@ -87,21 +85,19 @@ pub(crate) fn committed_config(
 ) -> Result<Value, Failure> {
     let file = format!("{}:{CONFIG_FILE}", spec.name);
     let bare = bare_path(&ctx.env.root, &spec.name);
-    let mut show = Command::new("git");
-
-    show.arg("-C")
-        .arg(&bare)
+    let committed = GitCall::at(&bare)
         .arg("show")
-        .arg(format!("origin/{default}:{CONFIG_FILE}"));
-    let committed = capture(&mut show, GIT_LIMIT)
+        .arg(format!("origin/{default}:{CONFIG_FILE}"))
+        .run(GIT_LIMIT)
         .ok()
-        .filter(|done| done.success)
+        .map(GitOutput::trimmed)
+        .filter(|done| done.ok)
         .map(|done| parse_yaml(&done.stdout, &file))
         .transpose()
         .map_err(|fault| Failure::say(fault.to_string()))?;
     let layers = ob_cli::load_root_layers(&ctx.env.root.join(ROOT_CONFIG_FILE))
         .map_err(|fault| Failure::say(fault.to_string()))?;
-    let owner = ob_cli::repos::owner_of(ctx.env, &layers, &spec.name)
+    let owner = ob_cli::repos::owner_of(ctx.env, layers.to_json(), &spec.name)
         .ok_or_else(|| Failure::say(format!("{}: cannot read repos.toml", spec.name)))?;
 
     resolve_config(
@@ -145,15 +141,11 @@ fn fetch_once(ctx: &mut Ctx<'_>, spec: &RepoSpec) -> Result<(), Failure> {
 
 /// `git -C dir args` succeeded.
 fn git_ok(ctx: &Ctx<'_>, dir: &Path, args: &[&str]) -> bool {
-    let mut command = Command::new("git");
-
-    command.arg("-C").arg(dir).args(args);
-
-    if let Some(path) = (ctx.var)("PATH") {
-        command.env("PATH", path);
-    }
-
-    capture(&mut command, GIT_LIMIT).is_ok_and(|done| done.success)
+    GitCall::at(dir)
+        .args(args)
+        .envs((ctx.var)("PATH").map(|path| ("PATH", path)))
+        .run(GIT_LIMIT)
+        .is_ok_and(|done| done.ok)
 }
 
 /// What `start` resolved about the item before it touches a workspace.
@@ -328,10 +320,7 @@ impl<'open> Opened<'open> {
 /// `name` if its workspace is for `topic`, else an unused name, so an unrelated workspace does not lend its agent.
 fn agent_name(ctx: &Ctx<'_>, name: &str, topic: &str) -> Result<String, Failure> {
     let ours = read_state_value(ctx)?.is_some_and(|state| {
-        state
-            .get("workspaces")
-            .and_then(|all| all.get(name)?.get("topic")?.as_str())
-            == Some(topic)
+        record_in(&state, name).and_then(|record| record.get("topic")?.as_str()) == Some(topic)
     });
 
     if ours {
@@ -349,7 +338,7 @@ fn joinable(
 ) -> Result<Option<serde_json::Map<String, Value>>, Failure> {
     Ok(read_state_value(ctx)?
         .as_ref()
-        .and_then(|state| state.get("workspaces")?.get(name)?.as_object().cloned())
+        .and_then(|state| record_in(state, name).cloned())
         .filter(|held| names::holds_claim(held, at.wanted(branch), ctx.now_ms)))
 }
 
@@ -437,11 +426,8 @@ fn new_only(ws: &str) -> String {
 
 fn record_local_dir(ctx: &mut Ctx<'_>, ws: &str) -> Result<(), Failure> {
     with_state(ctx, |_ctx, state| {
-        let record = state
-            .get_mut("workspaces")
-            .and_then(|all| all.get_mut(ws))
-            .and_then(Value::as_object_mut)
-            .ok_or_else(|| Failure::say(format!("{ws} has no record")))?;
+        let record =
+            record_mut(state, ws).ok_or_else(|| Failure::say(format!("{ws} has no record")))?;
         record.insert("localDir".to_owned(), Value::Bool(true));
 
         Ok(())
@@ -561,9 +547,7 @@ fn start(ctx: &mut Ctx<'_>, (repo, id): (&str, &str), flags: &Flags<'_>) -> Resu
     let branch = start_branch(ctx, &spec, &item, (&config, &state), flags.unique)?;
     let bound = ctx.env.name.clone().filter(|found| !found.is_empty());
     let claim = bound.as_deref().and_then(|ws| {
-        state
-            .get("workspaces")?
-            .get(ws)?
+        record_in(&state, ws)?
             .get("repos")?
             .get(repo)
             .filter(|held| held.is_object())

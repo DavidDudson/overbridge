@@ -5,7 +5,8 @@ use gpui::Keystroke;
 use crate::tabs::Tab;
 use ob_gui_api::control_ids::{
     ControlId, SCREEN_ARMADA, SCREEN_AUDIT, SCREEN_CHECKS, SCREEN_FINISHED, SCREEN_FLEET,
-    SCREEN_ORCHESTRATOR, SCREEN_PERF, SCREEN_REPOS, SCREEN_REVIEWS, SCREEN_RUNNING, SCREEN_WORK,
+    SCREEN_ORCHESTRATOR, SCREEN_PERF, SCREEN_PRS, SCREEN_REPOS, SCREEN_REVIEWS, SCREEN_RUNNING,
+    SCREEN_WORK,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -13,6 +14,7 @@ pub(crate) enum Screen {
     Orchestrator,
     Fleet,
     Reviews,
+    Prs,
     Work,
     Repos,
     Running,
@@ -29,6 +31,7 @@ impl Screen {
             Self::Orchestrator => SCREEN_ORCHESTRATOR,
             Self::Fleet => SCREEN_FLEET,
             Self::Reviews => SCREEN_REVIEWS,
+            Self::Prs => SCREEN_PRS,
             Self::Work => SCREEN_WORK,
             Self::Repos => SCREEN_REPOS,
             Self::Running => SCREEN_RUNNING,
@@ -46,6 +49,7 @@ impl Screen {
             Self::Orchestrator => "orchestrator",
             Self::Fleet => "fleet",
             Self::Reviews => "reviews",
+            Self::Prs => "prs",
             Self::Work => "work",
             Self::Repos => "repos",
             Self::Running => "running",
@@ -68,7 +72,7 @@ pub(crate) struct Row {
     pub(crate) tab: Option<Tab>,
 }
 
-pub(crate) const SCREENS: [Row; 11] = [
+pub(crate) const SCREENS: [Row; 12] = [
     Row {
         screen: Screen::Orchestrator,
         label: "Orchestrator",
@@ -86,6 +90,12 @@ pub(crate) const SCREENS: [Row; 11] = [
         label: "Reviews",
         key: "f3",
         tab: Some(Tab::Prs),
+    },
+    Row {
+        screen: Screen::Prs,
+        label: "PRs",
+        key: "f12",
+        tab: Some(Tab::Mine),
     },
     Row {
         screen: Screen::Work,
@@ -198,6 +208,7 @@ mod tests {
                 ("Orchestrator", "F1".to_owned()),
                 ("Fleet", "F2".to_owned()),
                 ("Reviews", "F3".to_owned()),
+                ("PRs", "F12".to_owned()),
                 ("Work", "F4".to_owned()),
                 ("Repos", "F5".to_owned()),
                 ("Running", "F6".to_owned()),
@@ -215,6 +226,7 @@ mod tests {
         let cases = [
             ("f2", Some(Screen::Fleet)),
             ("f3", Some(Screen::Reviews)),
+            ("f12", Some(Screen::Prs)),
             ("f4", Some(Screen::Work)),
             ("f9", Some(Screen::Perf)),
             ("f10", Some(Screen::Audit)),
@@ -244,16 +256,15 @@ mod tests {
             (None, false, 1),
             (None, true, 2),
             (Some(Tab::Prs), false, 2),
-            (Some(Tab::Work), true, 3),
-            (Some(Tab::Repos), false, 4),
-            (Some(Tab::Running), false, 5),
-            (Some(Tab::Requests), false, 1),
-            (Some(Tab::Requests), true, 2),
-            (Some(Tab::Checks), false, 6),
-            (Some(Tab::Finished), false, 7),
-            (Some(Tab::Perf), false, 8),
-            (Some(Tab::Audit), false, 9),
-            (Some(Tab::Armada), false, 10),
+            (Some(Tab::Mine), false, 3),
+            (Some(Tab::Work), true, 4),
+            (Some(Tab::Repos), false, 5),
+            (Some(Tab::Running), false, 6),
+            (Some(Tab::Checks), false, 7),
+            (Some(Tab::Finished), false, 8),
+            (Some(Tab::Perf), false, 9),
+            (Some(Tab::Audit), false, 10),
+            (Some(Tab::Armada), false, 11),
         ];
 
         for (open, review, expect) in cases {

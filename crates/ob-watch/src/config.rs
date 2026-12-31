@@ -212,6 +212,7 @@ mod tests {
                 kind,
                 repo: "o/r".to_owned(),
                 pr: 7,
+                head: None,
             })
             .collect();
 

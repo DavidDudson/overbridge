@@ -23,6 +23,53 @@ pub struct ConfigSettings {
     /// Every repo in `repos.toml`, by name.
     #[serde(default)]
     pub registered: Vec<RegisteredRepo>,
+    /// The buttons to order: the one every repo takes, then each registered repo's.
+    #[serde(default)]
+    pub buttons: Vec<ButtonList>,
+}
+
+wire_enum! {
+    ConfigButtonKind {
+        Url => "url",
+        Run => "run",
+        Status => "status",
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct ConfigButton {
+    pub id: String,
+    pub label: String,
+    pub kind: ConfigButtonKind,
+    /// Whether it has a `status` command, without which a workspace's header does not draw it.
+    #[serde(default)]
+    pub status: bool,
+    /// Whether it sits left of the lineage chips.
+    #[serde(default)]
+    pub left: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct ButtonList {
+    /// None is the list every repo takes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub repo: Option<String>,
+    /// As configured, before `button-layout`.
+    pub buttons: Vec<ConfigButton>,
+    /// The `button-layout` of the repo's owner, which it takes in place of the one for all repos.
+    #[serde(
+        default,
+        rename = "ownerLayout",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub owner_layout: Option<Vec<ButtonPlace>>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct ButtonPlace {
+    pub id: String,
+    #[serde(default)]
+    pub off: bool,
 }
 
 wire_enum! {

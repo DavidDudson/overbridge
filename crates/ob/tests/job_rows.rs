@@ -29,7 +29,7 @@ fn copy(from: &Path, to: &Path) -> Res {
 /// Holds the fixture `top-root` (workspace `ws`).
 fn root() -> Result<tempfile::TempDir, Box<dyn Error>> {
     let dir = temp_dir()?;
-    let top = Path::new(env!("CARGO_MANIFEST_DIR")).join("../ob-cli/tests/golden/top-root");
+    let top = Path::new(env!("CARGO_MANIFEST_DIR")).join("../ob-refresh/tests/golden/top-root");
     let root = dir.path().canonicalize()?.join("root");
 
     copy(&top, &root)?;

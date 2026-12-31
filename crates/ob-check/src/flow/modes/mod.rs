@@ -5,9 +5,10 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use ob_cli::Env;
+use ob_env::Env;
 use ob_git::{GitFailure, RepoSpec};
 use ob_proto::history::CheckRunMode;
+use ob_provider::Registry;
 use serde_json::Value;
 
 use ob_checkq::run::system_clock_ms;
@@ -19,8 +20,9 @@ use crate::changed::{
     ChangedLint, ChangedPlan, DEFAULT_TARGETS, cargo, check_changed, check_split, lint,
 };
 use crate::fails_on_base;
-use crate::flow_git::{git_in, run_bounded};
+use crate::flow_git::run_bounded;
 use crate::graph::{GraphBuild, OrderOptions, Steps, graph_build};
+use ob_git::GitCall;
 
 mod changed_run;
 mod pre_commit;
@@ -48,6 +50,8 @@ pub(super) enum BaseError {
     NoUrl { repo: String },
     #[error("{0}")]
     Git(#[from] GitFailure),
+    #[error("{0}")]
+    State(#[from] ob_proto::state_view::StateError),
 }
 
 /// The registered repo's default branch, else the bare clone's HEAD.
@@ -92,7 +96,7 @@ pub(super) fn repo_spec(env: &Env, repo: &str) -> Result<RepoSpec, BaseError> {
 
 /// What a branch of `ws` is measured against: the branch its claim was cut from, else the default.
 fn base_of(env: &Env, ws: &str, repo: &str) -> Result<String, BaseError> {
-    let branch = ob_cli::env::claim_base(&env.root, ws, repo)
+    let branch = ob_env::env::claim_base(&env.root, ws, repo)?
         .map_or_else(|| default_branch(env, repo), Ok)?;
 
     Ok(format!("origin/{branch}"))
@@ -106,10 +110,11 @@ struct Worktree<'log> {
 
 impl Deps for Worktree<'_> {
     fn git(&self, args: &[&str]) -> Option<String> {
-        let mut cmd = git_in(&self.dir);
-        cmd.args(args);
-
-        run_bounded(cmd, GIT_TIMEOUT_MS, GIT_MAX_BYTES)
+        run_bounded(
+            GitCall::at(&self.dir).args(args),
+            GIT_TIMEOUT_MS,
+            GIT_MAX_BYTES,
+        )
     }
 
     fn read_file(&self, path: &str) -> Option<String> {
@@ -171,6 +176,7 @@ fn assertions(env: &Env, args: &ModeRun, log: &mut dyn FnMut(&str)) -> Exit {
 struct Plain<'run> {
     env: &'run Env,
     at: &'run Parsed,
+    providers: Registry,
     vars: &'run dyn Fn(&str) -> Option<String>,
     worklist: Worklist,
     log: RefCell<&'run mut dyn FnMut(&str)>,
@@ -196,6 +202,7 @@ impl Steps for Plain<'_> {
             &parsed,
             stdout,
             Sources {
+                providers: self.providers,
                 vars: self.vars,
                 worklist: self.worklist,
             },
@@ -258,6 +265,7 @@ fn graph(
     let steps = Plain {
         env,
         at: &args.at,
+        providers: sources.providers,
         vars: sources.vars,
         worklist: sources.worklist,
         log: RefCell::new(log),
@@ -310,12 +318,8 @@ fn cargo_entries(config: &Value) -> BTreeMap<String, Option<String>> {
 
 /// The files that differ from the merge base with `base`, untracked ones included; both sides of a rename.
 fn changed_since(dir: &Path, base: &str) -> Option<Vec<String>> {
-    let read = |args: &[&str]| {
-        let mut cmd = git_in(dir);
-        cmd.args(args);
-
-        run_bounded(cmd, GIT_TIMEOUT_MS, GIT_MAX_BYTES)
-    };
+    let read =
+        |args: &[&str]| run_bounded(GitCall::at(dir).args(args), GIT_TIMEOUT_MS, GIT_MAX_BYTES);
     let tracked = read(&[
         "diff",
         "--name-only",
@@ -431,6 +435,7 @@ fn changed(env: &Env, args: &ModeRun, sources: Sources<'_>, log: &mut dyn FnMut(
         ws: &target.ws,
         repo: &target.repo,
         dir,
+        providers: sources.providers,
         vars: sources.vars,
         worklist: sources.worklist,
         log: RefCell::new(log),
@@ -466,9 +471,8 @@ fn fails_on_base(
             Err(fault) => return refused(log, &fault.to_string()),
         },
     };
-    let mut cmd = git_in(&target.dir);
-    cmd.args(["merge-base", "--end-of-options", &base, "HEAD"]);
-    let Some(sha) = run_bounded(cmd, GIT_TIMEOUT_MS, GIT_MAX_BYTES) else {
+    let git = GitCall::at(&target.dir).args(["merge-base", "--end-of-options", &base, "HEAD"]);
+    let Some(sha) = run_bounded(git, GIT_TIMEOUT_MS, GIT_MAX_BYTES) else {
         return refused(log, &format!("no merge base of {base} and HEAD"));
     };
     let Some(own) = std::env::current_exe()
@@ -522,6 +526,7 @@ pub(super) fn split(
         ws: &target.ws,
         repo: &target.repo,
         dir,
+        providers: sources.providers,
         vars: sources.vars,
         worklist: sources.worklist,
         log: RefCell::new(log),

@@ -1,10 +1,11 @@
-use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::io::Write as _;
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
+#[cfg(test)]
+use std::sync::Mutex;
 use std::time::{Duration, Instant, SystemTime};
 
 use crate::checks_view::{self, ChecksPick};
@@ -15,9 +16,8 @@ use gpui::prelude::FluentBuilder as _;
 use gpui::{
     AnyElement, AnyWindowHandle, App, AppContext as _, AsyncApp, AsyncWindowContext, ClickEvent,
     ClipboardItem, Context, Deferred, Div, DragMoveEvent, Empty, Entity, FocusHandle, FontFeatures,
-    IntoElement, KeyDownEvent, ListAlignment, ListOffset, ListState as VirtualList, Render,
-    ScrollHandle, ScrollStrategy, SharedString, Stateful, Subscription, Task,
-    UniformListScrollHandle, WeakEntity, Window, deferred, div, list, px, relative, rgb,
+    IntoElement, KeyDownEvent, Render, ScrollHandle, ScrollStrategy, SharedString, Stateful,
+    Subscription, Task, UniformListScrollHandle, WeakEntity, Window, deferred, div, px, rgb,
     uniform_list,
 };
 use gpui::{
@@ -31,9 +31,9 @@ use jiff::tz::TimeZone;
 use ob_action::{Action, Scope};
 use ob_gui_api::control_ids::{
     ControlId, DIFF_CLOSE, DIFF_SCOPE_BRANCH, DIFF_SCOPE_TURN, DIFF_SCOPE_UNCOMMITTED,
-    DRAWER_RESET, EMPTY_ASK_ORCHESTRATOR, EMPTY_OPEN_WORK, EMPTY_START_SUGGESTED, EMPTY_SUGGESTION,
-    ORCHESTRATOR_SWITCH, PROPOSAL_NOTE_LINE, SIDEBAR_TOGGLE, SPLIT_RESET, STATUS_CHANGELOG,
-    TITLE_MILESTONES, TITLE_NEEDED, TITLE_PROPOSALS, TITLE_REQUESTS, TURNS_ROW, WORKSPACE_REMOVE,
+    EMPTY_ASK_ORCHESTRATOR, EMPTY_OPEN_WORK, EMPTY_START_SUGGESTED, EMPTY_SUGGESTION,
+    FINISHED_BACK, ORCHESTRATOR_SWITCH, SCREEN_FINISHED, SIDEBAR_TOGGLE, SPLIT_RESET,
+    STATUS_CHANGELOG, TITLE_MILESTONES, TITLE_NEEDED, TURNS_ROW, WORKSPACE_REMOVE,
     WORKSPACE_REMOVE_OTHER,
 };
 use ob_gui_api::metrics::{motion, size, space, text};
@@ -49,7 +49,7 @@ use ob_gui_views::{
     ActionCall, FetchError, Goto, GuiViewsSection, PerfView, PerfWindow, TableSort, TopView,
     TurnsIntent, ViewLine, armada_pause_call, silence_on_call, start_call, std_duration, thaw_call,
 };
-use ob_proto::gui::{AgentSettings, Components, LocalWork, WorkRow};
+use ob_proto::gui::{AgentSettings, LocalWork, WorkRow};
 use ob_terminal_gpui::{PaneKind, session_id};
 
 use crate::actions::{self, Actions, DOWN};
@@ -63,9 +63,9 @@ use crate::card_menu::pull_request;
 use crate::chords::{
     CHORDS, TabMove, is_close_tab, is_full_diff, is_help, is_leave, is_next_needed,
     is_next_waiting, is_open_editor, is_resume, is_save, is_settings, is_toggle_agent,
-    is_toggle_artifacts, is_toggle_composer, is_toggle_diff, is_toggle_perf, is_toggle_proposals,
-    is_toggle_requests, is_toggle_review, is_toggle_shell, is_toggle_top, is_toggle_turns,
-    is_zoom_side, plain_alt, requests_refused, tab_move, under_agent,
+    is_toggle_artifacts, is_toggle_composer, is_toggle_diff, is_toggle_perf, is_toggle_review,
+    is_toggle_shell, is_toggle_top, is_toggle_turns, is_zoom_side, plain_alt, requests_refused,
+    tab_move, under_agent,
 };
 use crate::click_log;
 use crate::composer_host::{ComposerHost, Send};
@@ -78,9 +78,9 @@ use crate::daemon::{self, Daemon};
 use crate::diff_column::{DiffColumn, HeaderRoom, Placement, Width};
 use crate::diffs::{Diffs, Loaded, Loader, Patched};
 use crate::disconnected_banner::{Banner, banner};
-use crate::docked::Docked;
 use crate::empty_state;
 use crate::error_log::ErrorLog;
+use crate::finished_release;
 use crate::finished_view;
 use crate::fonts::{self, Typeset as _};
 use crate::frame_stats::FrameStats;
@@ -88,7 +88,7 @@ use crate::full_diff::{self, read_label};
 use crate::indicators;
 use crate::key_groups::Place;
 use crate::layout::{Column, Layout, diff_files, layout, running_panel};
-use crate::layout::{Fit, Right, RightPanel, Shows, Split, fit};
+use crate::layout::{Shows, Split};
 use crate::layout_file::{self, DiffLayout, Saved};
 use crate::lines_view;
 use crate::lucide::Lucide;
@@ -99,7 +99,7 @@ use crate::needed::{self, Needed, Spot};
 use crate::needed_view;
 use crate::options::Options;
 use crate::orchestrator;
-use crate::orchestrator_thread::{Answering, OrchestratorThread};
+use crate::orchestrator_thread::{Answering, OrchestratorThread, Press};
 use crate::overlays::command_palette::{self, CommandPalette};
 use crate::overlays::context_menu::{Entry, Item};
 use crate::overlays::popover::{Input, Target as Hung};
@@ -111,7 +111,7 @@ use crate::panel::Panel;
 use crate::perf_view;
 use crate::pr_header;
 use crate::pr_log;
-use crate::proposals_host::{self, ProposalsHost};
+use crate::proposals_host::ProposalsHost;
 use crate::rail;
 use crate::removal;
 use crate::removal_view;
@@ -121,6 +121,7 @@ use crate::requests_view;
 use crate::running::{self, Destination};
 use crate::running_view::{self, RunningScreen};
 use crate::screens::{self, SCREENS, Screen};
+#[cfg(test)]
 use crate::server_link::ServerLink;
 use crate::server_log;
 use crate::sidebar::view_caption;
@@ -137,7 +138,9 @@ use crate::top_keys::{self, Pressed};
 use crate::top_state::{TopState, TurnsKeys};
 use crate::top_view;
 use crate::turns_host::TurnsHost;
-use crate::worker::{self, Event, Link, Settings, Signal, open_link};
+#[cfg(test)]
+use crate::worker::Link;
+use crate::worker::{self, Event, Settings, open_link};
 use crate::workspace_list::{self, ListState, Shown};
 use crate::{component_gallery, gallery, kit, stub};
 use ob_gui_views::{PrKind, ViewKey};
@@ -180,14 +183,22 @@ mod changelog_host;
 mod changes_host;
 #[path = "chords_host.rs"]
 mod chords_host;
+#[path = "content_host.rs"]
+mod content_host;
 #[path = "diff_header.rs"]
 mod diff_header;
-#[path = "docked_host.rs"]
-mod docked_host;
 #[path = "feedback_host.rs"]
 mod feedback_host;
+#[path = "findings_glue.rs"]
+mod findings_glue;
 #[path = "findings_host.rs"]
 mod findings_host;
+#[path = "finish_bar.rs"]
+mod finish_bar;
+#[path = "finished_glue.rs"]
+mod finished_glue;
+#[path = "finished_host.rs"]
+mod finished_host;
 #[path = "focus_host.rs"]
 mod focus_host;
 #[path = "header_host.rs"]
@@ -198,6 +209,10 @@ mod header_row;
 mod inbox_host;
 #[path = "layout_switch.rs"]
 mod layout_switch;
+#[path = "link_glue.rs"]
+mod link_glue;
+#[path = "link_host.rs"]
+mod link_host;
 #[path = "list_search.rs"]
 mod list_search;
 #[path = "more_host.rs"]
@@ -206,28 +221,44 @@ mod more_host;
 mod new_workspace;
 #[path = "panel_host.rs"]
 mod panel_host;
+#[path = "pending_side.rs"]
+mod pending_side;
 #[path = "popout_host.rs"]
 mod popout_host;
 #[path = "popover_host.rs"]
 mod popover_host;
 #[path = "probe_host.rs"]
 mod probe_host;
+#[path = "proposals_side.rs"]
+mod proposals_side;
+#[path = "reach_host.rs"]
+mod reach_host;
 #[path = "repos_host.rs"]
 mod repos_host;
+#[path = "requests_side.rs"]
+mod requests_side;
 #[path = "review_agent.rs"]
 mod review_agent;
+#[path = "review_brief.rs"]
+mod review_brief;
 #[path = "review_sidebar.rs"]
 mod review_sidebar;
 #[path = "reviews_host.rs"]
 mod reviews_host;
 #[path = "screensaver_host.rs"]
 mod screensaver_host;
+#[path = "sdk_jump.rs"]
+pub(crate) mod sdk_jump;
+#[path = "sdk_view.rs"]
+mod sdk_view;
 #[path = "settings_host.rs"]
 mod settings_host;
 #[path = "split_view.rs"]
 mod split_view;
 #[path = "view_mode_host.rs"]
 mod view_mode_host;
+#[path = "welcome_host.rs"]
+mod welcome_host;
 #[path = "work_host.rs"]
 mod work_host;
 use diff_header::DiffHeader;
@@ -341,62 +372,14 @@ pub(crate) struct Launch {
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Overlay {
     None,
-    Requests,
-    Proposals,
     Review,
     Composer,
     Tab(Tab),
 }
 
 impl Overlay {
-    const fn is_panel(self) -> bool {
-        matches!(self, Self::Requests | Self::Proposals)
-    }
-
     const fn covers(self) -> bool {
-        !matches!(self, Self::None) && !self.is_panel()
-    }
-}
-
-struct PanelScroll {
-    handle: ScrollHandle,
-    anchor: Option<(&'static str, usize, usize)>,
-    /// The proposal's text, drawn only where it is on screen since it can be a whole file.
-    proposal: VirtualList,
-    foot: ScrollHandle,
-    said: Vec<ViewLine>,
-    text: Rc<[ViewLine]>,
-}
-
-/// Drawn past each edge of the list, so a scroll shows no gap.
-const LIST_OVERDRAW: f32 = 200.0;
-
-impl Default for PanelScroll {
-    fn default() -> Self {
-        Self {
-            handle: ScrollHandle::default(),
-            anchor: None,
-            foot: ScrollHandle::new(),
-            said: Vec::new(),
-            proposal: VirtualList::new(0, ListAlignment::Top, px(LIST_OVERDRAW)),
-            text: Rc::from([]),
-        }
-    }
-}
-
-impl PanelScroll {
-    /// Take in the text to draw. A changed text is measured again and scrolled to afresh.
-    fn show(&mut self, rows: Vec<ViewLine>) {
-        let same = rows.len() == self.text.len()
-            && rows
-                .iter()
-                .zip(self.text.iter())
-                .all(|(new, old)| new.spans == old.spans);
-        if !same {
-            self.proposal.reset(rows.len());
-            self.anchor = None;
-        }
-        self.text = rows.into();
+        !matches!(self, Self::None)
     }
 }
 
@@ -427,39 +410,12 @@ struct Removals {
 /// What a drag of the main split's divider carries.
 struct SplitDrag;
 
-/// What a drag of the right drawer's divider carries.
-struct RightDrag;
-/// Which edge a divider sits on, and how far in from it.
-#[derive(Debug, Clone, Copy)]
-enum Divider {
-    Right(f32),
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Drag {
-    Idle,
-    /// The divider moved and is not yet saved.
-    Held,
-}
-
-/// The drawers, one layout for every workspace, and where it is kept.
-struct Drawers {
-    right: Right,
-    /// The right drawer was reopened at start and has not been given the keyboard.
-    idle: bool,
-    /// Whether the open right drawer was too narrow to draw last frame.
-    unseen: bool,
-    drag: Drag,
-}
-
 pub(crate) struct Shell {
     started: Instant,
     options: Options,
     theme: Theme,
     controller: Controller,
     settings: Settings,
-    /// Dropping it removes its socket.
-    stub: Option<ob_gui_fixture::Server>,
     cover: Cover,
     gallery_scroll: ScrollHandle,
     list_scroll: ScrollHandle,
@@ -474,7 +430,6 @@ pub(crate) struct Shell {
     _theme_task: Option<Task<()>>,
     /// The `gui-views` section as served at start.
     section: GuiViewsSection,
-    actions: Actions,
     removals: Removals,
     /// A prompt for the next key, or why an action failed.
     notice: Option<String>,
@@ -495,16 +450,9 @@ pub(crate) struct Shell {
     parked: Option<TopState>,
     /// The workspace whose terminal the last frame attached.
     attached: Option<String>,
-    /// Why the workspace list cannot be filled: the server is away, replied badly or was never named.
-    list_state: ListState,
-    /// How the list's change stream stands, and when it last sent a frame.
-    link: ServerLink,
-    heard: Rc<Cell<Option<Instant>>>,
-    running_apps: Option<u32>,
-    components: Option<Rc<Components>>,
+    link: link_host::LinkHost,
     running: RunningScreen,
     repos: ReposScreen,
-    list: Option<(Link, Task<()>)>,
     top_focused: bool,
     terminals: Terminals,
     /// The focus of an agent pane just replaced, which the next frame hands on.
@@ -516,8 +464,10 @@ pub(crate) struct Shell {
     editors: HashMap<String, Vec<String>>,
     diffs: Diffs,
     requests: RequestsHost,
+    asks: requests_side::RequestsSide,
     proposals: ProposalsHost,
-    panel: PanelScroll,
+    changes: proposals_side::ProposalsSide,
+    pending: pending_side::PendingSide,
     overlay: Overlay,
     header: HeaderHost,
     artifacts: artifacts_host::ArtifactsHost,
@@ -532,22 +482,22 @@ pub(crate) struct Shell {
     pub(crate) thread: OrchestratorThread,
     /// The composer exists only when it is enabled.
     chat: ChatSection,
+    sdk: sdk_view::SdkViews,
     root: PathBuf,
-    daemon: Option<Daemon>,
+    reach: reach_host::Reach,
     tabs: Tabs,
     changelog: changelog_host::State,
     settings_screen: settings_host::State,
+    welcome: welcome_host::State,
     work: WorkHost,
     search: list_search::ListSearch,
+    finished: finished_host::FinishedFind,
     agent_starts: agent_start::AgentStarts,
-    focus_channel: focus_host::FocusChannel,
-    tab_actions: Arc<Mutex<Actions>>,
     composers: HashMap<String, ComposerHost>,
     diff_column: DiffColumn,
-    docked: docked_host::DockedReads,
+    contents: content_host::ContentReads,
     inbox: inbox_host::InboxHost,
     feedback: feedback_host::FeedbackHost,
-    drawers: Drawers,
     more: MoreHost,
     over: DiffOver,
     /// The key handler opens it.
@@ -561,48 +511,31 @@ pub(crate) struct Shell {
     follows: HashMap<String, Task<()>>,
 }
 
-fn first_link(sock: Option<&Path>) -> ServerLink {
-    ServerLink::new(sock.map_or(Server::Disconnected, |_| Server::Connecting))
-}
-
-fn first_list_state(sock: Option<&Path>) -> ListState {
-    sock.map_or_else(
-        || {
-            ListState::Failed(
-                "No server: OB_GUI_SOCKET is unset, start the window with `overbridge gui`"
-                    .to_owned(),
-            )
-        },
-        |_| ListState::Loading,
-    )
-}
-
 /// A stub window shows the same layout on every machine, and a test never reads the real one.
-fn kept_layout(stub: bool, root: &Path) -> (Drawers, Saved) {
-    let saved = if stub || cfg!(test) {
+fn kept_layout(stub: bool, root: &Path) -> Saved {
+    if stub || cfg!(test) {
         Saved::default()
     } else {
         layout_file::load(root)
-    };
-    let drawers = Drawers {
-        right: saved.right,
-        idle: false,
-        drag: Drag::Idle,
-        unseen: false,
-    };
-
-    (drawers, saved)
-}
-
-fn listening_link(settings: &Settings, cx: &Context<'_, Shell>) -> Option<(Link, Task<()>)> {
-    start_link(None, settings).map(|link| {
-        let listening = listen(link.events.clone(), cx);
-        (link, listening)
-    })
+    }
 }
 
 fn chat_section(sock: Option<&Path>) -> ChatSection {
     sock.map_or_else(ChatSection::default, worker::load_chat)
+}
+
+/// A stub server is added once everything that borrows it is built.
+fn reaching(root: &Path, launch: &Launch) -> reach_host::Reach {
+    let daemon = request_daemon(&launch.settings);
+    reach_host::Reach::new(root, daemon, launch.stub.is_some())
+}
+
+fn opened_layout(root: &Path, launch: &Launch) -> (Saved, ChatSection, sdk_view::SdkViews) {
+    let saved = kept_layout(launch.stub.is_some(), root);
+    let chat = chat_section(launch.settings.sock.as_deref());
+    let sdk = sdk_view::SdkViews::new(chat.enabled && chat.sessions, saved.sdk.clone());
+
+    (saved, chat, sdk)
 }
 
 fn window_terminals(root: PathBuf, launch: &Launch, section: &GuiViewsSection) -> Terminals {
@@ -629,33 +562,32 @@ impl Shell {
         cx: &mut Context<'_, Self>,
     ) -> Self {
         let root = root_from(|name| std::env::var(name).ok());
-        let (drawers, saved) = kept_layout(launch.stub.is_some(), &root);
         let keep = launch.stub.is_none() && !cfg!(test);
         let (entries, changelog) = changelog_host::load(&root, keep);
         let focus_channel = focus_host::FocusChannel::new(launch.stub.is_some(), &root);
-        let section = views_section(&launch.settings, launch.options);
-        let terminals = window_terminals(root.clone(), &launch, &section);
-        glyph_motion::configure(section.animate && !launch.options.report_frames, window, cx);
-        let daemon = request_daemon(&launch.settings);
-        let tab_actions = window_actions(&root, daemon.clone(), launch.stub.is_some());
+        let section = animated_section(&launch, window, cx);
+        let reach = reaching(&root, &launch);
+        let (saved, chat, sdk) = opened_layout(&root, &launch);
         Self {
+            terminals: sdk.hold_all(window_terminals(root.clone(), &launch, &section)),
             needed: needed::Menu::default(),
             milestones: milestones::Menu::default(),
             work: WorkHost::new(window, cx),
             search: list_search::ListSearch::new(window, cx),
+            finished: finished_host::FinishedFind::new(window, cx),
             palette: None,
             recents: Vec::new(),
-            list_state: first_list_state(launch.settings.sock.as_deref()),
-            link: first_link(launch.settings.sock.as_deref()),
-            heard: Rc::default(),
-            running_apps: None,
-            components: None,
+            link: link_host::LinkHost::new(
+                launch.settings.sock.as_deref(),
+                link_glue::listening(&launch.settings, cx),
+                focus_channel,
+            ),
             running: RunningScreen::default(),
             repos: ReposScreen::default(),
-            list: listening_link(&launch.settings, cx),
             started: launch.started,
-            requests: requests_host(&root, daemon.clone(), launch.stub.as_ref()),
-            stub: launch.stub,
+            requests: requests_host(&root, reach.daemon.clone(), launch.stub.as_ref()),
+            proposals: proposals_host(&root, reach.daemon.clone(), launch.stub.as_ref()),
+            asks: requests_side::RequestsSide::default(),
             cover: Cover::None,
             gallery_scroll: ScrollHandle::new(),
             list_scroll: ScrollHandle::new(),
@@ -665,9 +597,13 @@ impl Shell {
             perf_widgets: perf_view::Widgets::new(Self::perf_filter_field(window, cx)),
             shortcuts_by_key: false,
             _theme_task: theme_task(launch.theme_changes, cx),
-            proposals: ProposalsHost::new(root.clone(), daemon.clone(), under_agent()),
-            panel: PanelScroll::default(),
-            reviews: ReviewsHost::new(root.clone(), daemon.clone(), keep.then(|| root.clone())),
+            changes: proposals_side::ProposalsSide::default(),
+            pending: pending_side::PendingSide::default(),
+            reviews: ReviewsHost::new(
+                root.clone(),
+                reach.daemon.clone(),
+                keep.then(|| root.clone()),
+            ),
             overlay: Overlay::None,
             header: HeaderHost::default(),
             artifacts: artifacts_host::ArtifactsHost::default(),
@@ -680,28 +616,25 @@ impl Shell {
             popover: PopoverHost::default(),
             screensaver: screensaver_host::ScreensaverHost::new(&launch.settings, window, cx),
             thread: OrchestratorThread::default(),
-            chat: chat_section(launch.settings.sock.as_deref()),
+            chat,
+            sdk,
             composers: HashMap::new(),
-            diffs: capped_diffs(&root, &launch.theme, daemon.clone(), section.pane_cap),
-            actions: Actions::new(root.clone(), daemon.clone()),
-            diff_column: DiffColumn::new(saved),
-            drawers,
+            diffs: capped_diffs(&root, &launch.theme, reach.daemon.clone(), section.pane_cap),
+            diff_column: DiffColumn::new(&saved),
+            welcome: welcome_host::State::load(&root, keep),
             root,
-            daemon,
             tabs: Tabs::opened(entries, saved.armada),
             changelog,
             settings_screen: settings_host::State::new(window, cx),
-            tab_actions,
             more: MoreHost::default(),
             over: DiffOver::default(),
-            docked: docked_host::DockedReads::default(),
+            contents: content_host::ContentReads::default(),
             inbox: inbox_host::InboxHost::default(),
             feedback: feedback_host::FeedbackHost::default(),
             window: window.window_handle(),
             edit_request: None,
             diff_error: None,
             agent_starts: agent_start::AgentStarts::default(),
-            focus_channel,
             switch_error: None,
             title: String::new(),
             follows: HashMap::new(),
@@ -723,9 +656,9 @@ impl Shell {
             top_focused: false,
             shells: HashSet::new(),
             editors: HashMap::new(),
-            terminals,
             replaced: None,
             reviving: None,
+            reach: reach.with_stub(launch.stub),
         }
     }
 
@@ -999,9 +932,13 @@ impl Shell {
     }
 
     fn toggle_diff(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        if pending_side::uncover(self, window, cx) {
+            return;
+        }
         self.focus_turns(false);
-        if docked_host::shown(self).is_some() {
-            docked_host::hide(self);
+        let covering = self.controller.workspaces().focused();
+        if covering.is_some_and(|ws| split_view::single_side(self, ws).is_some()) {
+            self.diff_column.single = None;
             self.focus_pane(window, cx);
             cx.notify();
             return;
@@ -1062,7 +999,6 @@ impl Shell {
         self.focus_top(false);
         self.focus_turns(false);
         self.overlay = Overlay::None;
-        docked_host::hide(self);
         self.diff_column.enlarged = None;
         self.diff_column.split.shows = shows;
         match self.diff_column.sides.side_of(Content::Diff) {
@@ -1140,16 +1076,14 @@ impl Shell {
         let Some(workspace) = self.controller.workspaces().focused().map(str::to_owned) else {
             return;
         };
-        let docked = docked_host::shown(self).is_some();
-        // a narrow window's panel covers the terminal
-        if docked && self.diff_column.width() == Width::Narrow {
+        // a one-pane window's picked side covers the terminal
+        if split_view::single_side(self, &workspace).is_some() {
             if !self.focus.is_focused(window) {
                 window.focus(&self.focus, cx);
             }
             return;
         }
         let both = self.diff_column.split.shows == Shows::Both
-            && !docked
             && view_mode_host::on(self, &workspace).is_none();
         if both || self.splittable().is_none() {
             return;
@@ -1174,10 +1108,10 @@ impl Shell {
         }
     }
 
-    /// A narrow window's docked panel covers whatever else is asked for.
+    /// A one-pane window's picked side gives way to whatever else is asked for.
     fn uncover(&mut self) {
         if self.diff_column.width() == Width::Narrow {
-            docked_host::hide(self);
+            self.diff_column.single = None;
         }
     }
 
@@ -1200,13 +1134,6 @@ impl Shell {
         self.diff_error = None;
         self.switch_error = None;
         let before = self.placement(&workspace);
-        if self.overlay.is_panel() {
-            self.overlay = Overlay::None;
-            if before == Placement::Column {
-                self.diff_column.focus(&workspace);
-                return;
-            }
-        }
         self.diff_column
             .toggle(&workspace, self.diff_column.width());
         let after = self.placement(&workspace);
@@ -1253,6 +1180,7 @@ impl Shell {
     }
 
     fn open_full_diff(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        pending_side::dismiss(self);
         let Some(workspace) = self.controller.workspaces().focused().map(str::to_owned) else {
             return;
         };
@@ -1342,7 +1270,8 @@ impl Shell {
         match self.overlay {
             Overlay::Tab(Tab::Orchestrator) => {
                 if !self.terminals.has(&Terminals::orchestrator_id()) {
-                    self.terminals.ensure_orchestrator(self.daemon.as_ref(), cx);
+                    self.terminals
+                        .ensure_orchestrator(self.reach.daemon.as_ref(), cx);
                 }
                 return;
             }
@@ -1356,7 +1285,7 @@ impl Shell {
                 return;
             }
             Overlay::Review | Overlay::Tab(_) => return,
-            Overlay::None | Overlay::Composer | Overlay::Requests | Overlay::Proposals => {}
+            Overlay::None | Overlay::Composer => {}
         }
         let Some(workspace) = self.controller.workspaces().focused().map(str::to_owned) else {
             return;
@@ -1441,7 +1370,7 @@ impl Shell {
                 Effect::FullDiff => full = true,
                 Effect::Reload => self.reload_diff(workspace.to_owned(), cx),
                 Effect::Layout(mode) => self.keep_layout(mode, cx),
-                Effect::Send(text) => self.send_comments(workspace, &text, cx),
+                Effect::Send { text, notes } => self.send_comments(workspace, &text, &notes, cx),
                 // only the review diff keeps viewed marks
                 Effect::ThreadReply { .. }
                 | Effect::ThreadResolve { .. }
@@ -1455,9 +1384,9 @@ impl Shell {
         full
     }
 
-    fn send_comments(&mut self, workspace: &str, text: &str, cx: &Context<'_, Self>) {
+    fn send_comments(&mut self, workspace: &str, text: &str, notes: &str, cx: &Context<'_, Self>) {
         self.switch_error = None;
-        let pending = match self.diffs.prepare_send(workspace, text) {
+        let pending = match self.diffs.prepare_comments(workspace, text, notes) {
             Ok(pending) => pending,
             Err(message) => return self.comments_sent(workspace, Err(message)),
         };
@@ -1655,9 +1584,8 @@ impl Shell {
 
     const fn open_tab(&self) -> Option<Tab> {
         match self.overlay {
-            Overlay::Requests => Some(Tab::Requests),
             Overlay::Tab(tab) => Some(tab),
-            Overlay::None | Overlay::Proposals | Overlay::Review | Overlay::Composer => None,
+            Overlay::None | Overlay::Review | Overlay::Composer => None,
         }
     }
 
@@ -1701,7 +1629,7 @@ impl Shell {
     fn sync_top(&mut self, cx: &Context<'_, Self>) {
         self.sync_screen();
         popover_host::sync(self, cx);
-        docked_host::follow(self, cx);
+        content_host::follow(self, cx);
         let Some(ws) = self.controller.panel_workspace().map(str::to_owned) else {
             if self.controller.workspaces().focused().is_none() {
                 self.top = None;
@@ -1723,7 +1651,6 @@ impl Shell {
         if self.top.as_ref().is_some_and(|top| top.host.ws() == ws) {
             return;
         }
-        self.select_in_panels();
         let link = start_link(Some(&ws), &self.settings);
         let mut host = TopHost::new(&ws, link.as_ref().map(|link| link.commands.clone()));
         host.set_down(self.link.down());
@@ -1787,13 +1714,28 @@ impl Shell {
             && split_view::turns_drawn(self)
     }
 
-    /// The turns or the findings table has the keys.
+    /// The turns, the findings table, the requests or the proposals have the keys.
     fn side_list_focused(&self) -> bool {
-        self.turns_focused() || findings_host::focused(self)
+        self.turns_focused()
+            || findings_glue::focused(self)
+            || requests_side::focused(self)
+            || proposals_side::focused(self)
+    }
+
+    /// The requests or the proposals stand in the orchestrator's terminal's place.
+    fn root_covered(&self) -> bool {
+        requests_side::on_root(self) || proposals_side::on_root(self)
+    }
+
+    const fn uncover_root(&mut self) {
+        requests_side::leave_root(self);
+        proposals_side::leave_root(self);
     }
 
     fn focus_turns(&mut self, focused: bool) {
-        findings_host::release(self);
+        findings_glue::release(self);
+        requests_side::release(self);
+        proposals_side::release(self);
         if focused {
             self.diff_column.blur();
         }
@@ -1974,7 +1916,7 @@ impl Shell {
         cx: &Context<'_, Self>,
     ) {
         self.drop_step(ws);
-        if self.overlay.is_panel() || self.diff_on_screen().as_deref() != Some(ws) {
+        if self.diff_on_screen().as_deref() != Some(ws) {
             return;
         }
         self.diffs.ensure(ws);
@@ -2051,8 +1993,8 @@ impl Shell {
     /// Puts the diff of `ws` on screen with the keyboard; false when its tab is not the focused one.
     fn raise_diff(&mut self, ws: &str, cx: &Context<'_, Self>) -> bool {
         self.drop_step(ws);
-        if self.overlay.is_panel() {
-            self.overlay = Overlay::None;
+        if self.controller.workspaces().focused() == Some(ws) {
+            pending_side::dismiss(self);
         }
         if self.diff_on_screen().is_none() {
             let beside = split_view::split_sides(self);
@@ -2131,31 +2073,32 @@ impl Shell {
     }
 
     fn toggle_tab(&mut self, tab: Tab, window: &mut Window, cx: &mut Context<'_, Self>) {
-        let target = if tab == Tab::Requests {
-            Overlay::Requests
-        } else {
-            Overlay::Tab(tab)
-        };
-        if self.overlay == target && !self.panel_idle() {
+        let target = Overlay::Tab(tab);
+        if self.overlay == target {
             self.overlay = Overlay::None;
             self.focus_tab(window, cx);
             return;
         }
         self.overlay = target;
+        if tab.lists_prs() {
+            self.tabs.prs_mut().show_yours(tab == Tab::Mine);
+        }
         self.repos.picked = None;
         self.running.model.opened();
         window.focus(&self.focus, cx);
         if tab == Tab::Orchestrator {
             self.thread.show_terminal(false);
+            self.uncover_root();
             self.controller.release();
-            self.terminals.ensure_orchestrator(self.daemon.as_ref(), cx);
+            self.terminals
+                .ensure_orchestrator(self.reach.daemon.as_ref(), cx);
             self.focus_overlay(window, cx);
-        } else if tab == Tab::Requests {
-            self.take_panel_keyboard();
-            Self::run_job(self.requests.reader(), cx);
         } else {
             if tab == Tab::Changelog {
                 changelog_host::open(self);
+            }
+            if tab == Tab::Welcome {
+                welcome_host::opened(self);
             }
             self.read_tab(tab, cx);
         }
@@ -2164,6 +2107,7 @@ impl Shell {
     fn focus_overlay(&self, window: &mut Window, cx: &mut Context<'_, Self>) {
         if self.overlay == Overlay::Tab(Tab::Orchestrator)
             && !self.thread_shown()
+            && !self.root_covered()
             && let Some(handle) = self
                 .terminals
                 .focus_handle(&Terminals::orchestrator_id(), cx)
@@ -2179,7 +2123,9 @@ impl Shell {
     }
 
     fn root_prompted(&self) -> bool {
-        self.overlay == Overlay::Tab(Tab::Orchestrator) && self.thread_shown()
+        self.overlay == Overlay::Tab(Tab::Orchestrator)
+            && self.thread_shown()
+            && !self.root_covered()
     }
 
     fn root_composer(&mut self) -> &mut ComposerHost {
@@ -2190,7 +2136,7 @@ impl Shell {
                     &self.chat,
                     ORCHESTRATOR,
                     self.root.clone(),
-                    self.daemon.clone(),
+                    self.reach.daemon.clone(),
                 )
             })
     }
@@ -2218,6 +2164,18 @@ impl Shell {
         self.host_key(ORCHESTRATOR, key, text, cx)
     }
 
+    /// Changes the thread of `ws`'s SDK view, or `@root`'s, and redraws.
+    pub(crate) fn in_thread(&mut self, ws: Option<&str>, press: Press, cx: &mut Context<'_, Self>) {
+        let thread = match ws {
+            Some(ws) => self.sdk.thread_mut(ws),
+            None => Some(&mut self.thread),
+        };
+        if let Some(thread) = thread {
+            thread.press(press);
+            cx.notify();
+        }
+    }
+
     fn thread_read(&mut self, body: Result<String, FetchError>) -> bool {
         let had = self.thread.has_thread();
         let changed = self.thread.apply(body.map_err(|error| error.to_string()));
@@ -2230,6 +2188,7 @@ impl Shell {
 
     fn switch_thread(&mut self, terminal: bool, window: &mut Window, cx: &mut Context<'_, Self>) {
         self.thread.show_terminal(terminal);
+        self.uncover_root();
         self.focus_overlay(window, cx);
         cx.notify();
     }
@@ -2241,6 +2200,14 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) -> bool {
+        if self.cover == Cover::None
+            && !keystroke.modifiers.modified()
+            && self.overlay == Overlay::None
+            && !self.turns_focused()
+            && sdk_view::ask_key(self, key, cx)
+        {
+            return true;
+        }
         if !self.root_prompted()
             || self.cover != Cover::None
             || keystroke.modifiers.modified()
@@ -2295,7 +2262,7 @@ impl Shell {
         if !self.tabs.gates.begin(&view) {
             return;
         }
-        let reader = Reader::new(view, self.daemon.clone());
+        let reader = Reader::new(view, self.reach.daemon.clone());
         cx.spawn(async move |this, cx| {
             let (key, body) = cx
                 .background_executor()
@@ -2303,6 +2270,7 @@ impl Shell {
                 .await;
             this.update(cx, |shell, cx| {
                 screensaver_host::on_read(shell, &key, body.as_deref().ok(), cx);
+                sdk_view::read(shell, &key, body.as_deref(), cx);
                 shell.tab_read(&key, body, cx);
                 shell.finish_read(&key, cx);
             })
@@ -2314,8 +2282,10 @@ impl Shell {
     fn finish_read(&self, key: &ViewKey, cx: &Context<'_, Self>) {
         let peeked = header_host::peeked_view(self).as_ref() == Some(key);
         let wanted = artifacts_host::wants(self, key)
-            || findings_host::wants(self, key)
-            || self.tabs.wants(key, self.open_tab());
+            || findings_glue::wants(self, key)
+            || feedback_host::wants(self, key)
+            || self.tabs.wants(key, self.open_tab())
+            || sdk_view::wants(self, key);
         let showing = screensaver_host::wants(self, key);
         if self.tabs.gates.finish(key) && (peeked || wanted || showing) {
             self.read_view(key.clone(), cx);
@@ -2328,7 +2298,7 @@ impl Shell {
             .ok()
             .and_then(|text| status_bar::running_apps(text));
 
-        std::mem::replace(&mut self.running_apps, running) != running
+        std::mem::replace(&mut self.link.apps, running) != running
     }
 
     fn apps_read(
@@ -2373,7 +2343,7 @@ impl Shell {
                 })
                 .unwrap_or_default();
         });
-        let down = self.daemon.as_ref().is_none_or(Daemon::is_down);
+        let down = self.reach.down();
 
         let viewport = window.viewport_size();
         let sizes = layout(
@@ -2443,7 +2413,7 @@ impl Shell {
         body: Result<String, FetchError>,
         cx: &mut Context<'_, Self>,
     ) {
-        docked_host::apply(self, key, &body, cx);
+        content_host::apply(self, key, &body, cx);
         if (self.top.as_mut()).is_some_and(|top| top.indicators.read(key, &body)) {
             if let Err(why) = &body {
                 self.report(why.to_string());
@@ -2453,7 +2423,7 @@ impl Shell {
         if *key == ViewKey::Prs(PrKind::Reviews) {
             self.reviews.diff.stale();
             self.tabs.held().stale();
-            findings_host::stale(self);
+            findings_glue::stale(self);
         }
         // the server names one key for every scope's list
         let chosen = self.tabs.work().view_key();
@@ -2471,7 +2441,7 @@ impl Shell {
         let repos = self.repos_read(key, &body);
         let apps = self.apps_read(key, &body, cx);
         let artifacts = artifacts_host::read(self, key, &body, cx);
-        let findings = findings_host::read(self, key, &body);
+        let findings = findings_glue::read(self, key, &body);
         if *key == ViewKey::Apps {
             self.tail_log(cx);
         }
@@ -2560,11 +2530,48 @@ impl Shell {
                 .unwrap_or_default();
         });
 
+        let shell = cx.entity().downgrade();
+        let on_fold: finished_view::OnFold = Rc::new(move |section, _, cx| {
+            shell
+                .update(cx, |shell, cx| {
+                    finished_glue::fold(shell, section, cx);
+                })
+                .unwrap_or_default();
+        });
+
+        let shell = cx.entity().downgrade();
+        let on_repo: finished_release::OnRepo = Rc::new(move |repo, window, cx| {
+            shell
+                .update(cx, |shell, cx| {
+                    shell.go_to_repo(repo.to_owned(), window, cx);
+                })
+                .unwrap_or_default();
+        });
+
+        let shell = cx.entity().downgrade();
+        let back = IconButton::new(
+            "finished-back",
+            Lucide::ArrowLeft,
+            "Back to the fleet",
+            &self.theme,
+        )
+        .on_press(FINISHED_BACK, move |_, window, cx| {
+            let _gone = shell.update(cx, |shell, cx| shell.show(Screen::Fleet, window, cx));
+        });
+
         finished_view::screen(
             self.tabs.finished_shown(),
+            finished_view::Header {
+                back,
+                find: &self.finished.field,
+            },
             &self.pane_scrolls.finished,
             &self.theme,
-            &on_select,
+            &finished_view::Handlers {
+                select: on_select,
+                fold: on_fold,
+                repo: on_repo,
+            },
         )
         .into_any_element()
     }
@@ -2586,7 +2593,8 @@ impl Shell {
             Some(tab) if self.open_tab() != Some(tab) => self.toggle_tab(tab, window, cx),
             Some(tab) => {
                 if tab == Tab::Orchestrator {
-                    self.terminals.ensure_orchestrator(self.daemon.as_ref(), cx);
+                    self.terminals
+                        .ensure_orchestrator(self.reach.daemon.as_ref(), cx);
                 }
                 self.focus_overlay(window, cx);
             }
@@ -2655,8 +2663,7 @@ impl Shell {
     }
 
     fn comment_workspace(&self) -> Option<String> {
-        let uncovered = (self.panel_idle()
-            || self.overlay == Overlay::None && self.open_tab().is_none())
+        let uncovered = self.overlay == Overlay::None
             && self.cover == Cover::None
             && !self.top_focused
             && !self.side_list_focused();
@@ -2711,8 +2718,14 @@ impl Shell {
         let open: Vec<_> = [
             (popup, Field::Popup),
             (self.reviews.pane.noting(), Field::Note),
-            (self.proposals.writing(), Field::Change),
-            (self.requests.writing(), Field::Denial),
+            (
+                self.proposals.writing() && proposals_side::focused(self),
+                Field::Change,
+            ),
+            (
+                self.requests.writing() && requests_side::focused(self),
+                Field::Denial,
+            ),
             (
                 self.comment_workspace().is_some()
                     || self.writing_reply()
@@ -2735,29 +2748,23 @@ impl Shell {
             Overlay::Composer => Place::Composer,
             Overlay::Review if self.reviews.pane.reading() => Place::Chunks,
             Overlay::Review => Place::LocalReview,
-            Overlay::Proposals => Place::Proposals,
-            Overlay::Requests | Overlay::Tab(Tab::Requests) => Place::Requests,
-            Overlay::Tab(Tab::Work) => Place::Work,
-            Overlay::Tab(Tab::Prs) => Place::Reviews,
-            Overlay::Tab(Tab::Perf) => Place::Perf,
-            Overlay::Tab(Tab::Checks) => Place::Checks,
-            Overlay::Tab(Tab::Running) => Place::Running,
-            Overlay::Tab(Tab::Repos) => Place::Repos,
-            Overlay::Tab(Tab::Finished) => Place::Finished,
-            Overlay::Tab(Tab::Audit) => Place::Audit,
-            Overlay::Tab(Tab::Armada) => Place::Armada,
-            Overlay::Tab(Tab::Changelog) => Place::Changelog,
-            Overlay::Tab(Tab::Settings) => Place::Settings,
-            Overlay::Tab(Tab::Orchestrator) => Place::Window,
-            Overlay::None if self.turns_focused() => Place::Turns,
-            Overlay::None if findings_host::focused(self) => Place::Findings,
-            Overlay::None if self.top_focused => Place::Top,
-            Overlay::None if self.diff_workspace().is_some() => Place::Diff,
-            Overlay::None if artifacts_host::comments_view::live(self).is_some() => {
-                Place::Artifacts
-            }
-            Overlay::None if browser_host::comments_view::live(self).is_some() => Place::Browser,
-            Overlay::None => Place::List,
+            _ if requests_side::focused(self) => Place::Requests,
+            _ if proposals_side::focused(self) => Place::Proposals,
+            Overlay::Tab(tab) => tab_place(tab),
+            Overlay::None => self.bare_place(),
+        }
+    }
+
+    /// Where a key lands with no screen over the pane.
+    fn bare_place(&self) -> Place {
+        match () {
+            () if self.turns_focused() => Place::Turns,
+            () if findings_glue::focused(self) => Place::Findings,
+            () if self.top_focused => Place::Top,
+            () if self.diff_workspace().is_some() => Place::Diff,
+            () if artifacts_host::comments_view::live(self).is_some() => Place::Artifacts,
+            () if browser_host::comments_view::live(self).is_some() => Place::Browser,
+            () => Place::List,
         }
     }
 
@@ -2821,6 +2828,7 @@ impl Shell {
             Screen::Checks => self.tabs.check_total(),
             Screen::Armada => self.tabs.armada_shown().needs_you(),
             Screen::Orchestrator
+            | Screen::Prs
             | Screen::Repos
             | Screen::Perf
             | Screen::Finished
@@ -2842,14 +2850,12 @@ impl Shell {
         let select = cx.entity().downgrade();
         let help = select.clone();
         let screensaver = select.clone();
-        let waiting = self.waiting_buttons(cx);
         let trailing = div()
             .flex()
             .flex_none()
             .self_stretch()
             .items_center()
             .gap(px(f32::from(space::S4)))
-            .child(waiting)
             .child(self.milestones_button(cx))
             .child(self.needed_button(cx));
 
@@ -2880,50 +2886,6 @@ impl Shell {
             })
     }
 
-    fn waiting_buttons(&self, cx: &Context<'_, Self>) -> Div {
-        let row = div().flex().flex_none().gap(px(f32::from(space::S4)));
-        let Some(ws) = self.controller.workspaces().focused() else {
-            return row;
-        };
-        let buttons = [
-            (
-                "title-requests",
-                "Requests",
-                TITLE_REQUESTS,
-                Overlay::Requests,
-                self.requests.waiting_in(ws),
-            ),
-            (
-                "title-proposals",
-                "Proposals",
-                TITLE_PROPOSALS,
-                Overlay::Proposals,
-                self.proposals.waiting_in(ws),
-            ),
-        ];
-
-        row.children(buttons.into_iter().filter(|(.., count)| *count > 0).map(
-            |(id, label, control, overlay, count)| {
-                Button::new(id, format!("{label} {count}"), &self.theme)
-                    .on_press(control, Self::opens(overlay, cx))
-            },
-        ))
-    }
-
-    fn opens(
-        overlay: Overlay,
-        cx: &Context<'_, Self>,
-    ) -> impl Fn(&ClickEvent, &mut Window, &mut App) + 'static {
-        let shell = cx.entity().downgrade();
-
-        move |_, window, cx| {
-            let _gone = shell.update(cx, |shell, cx| {
-                shell.toggle_overlay(overlay, window, cx);
-                cx.notify();
-            });
-        }
-    }
-
     fn shortcuts_layer(&self, cx: &Context<'_, Self>) -> Option<Shortcuts> {
         (self.cover == Cover::Shortcuts).then(|| {
             let shell = cx.entity().downgrade();
@@ -2952,119 +2914,13 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        let unseen = self.drawers.unseen && self.overlay == overlay;
         self.focus_turns(false);
-        if unseen {
-            self.take_panel_keyboard();
-            window.focus(&self.focus, cx);
-            return;
-        }
         match overlay {
             Overlay::Composer => self.toggle_composer(window, cx),
             Overlay::Review => reviews_host::toggle_review(self, window, cx),
-            Overlay::Proposals => self.toggle_proposals(window, cx),
-            Overlay::Requests => self.toggle_tab(Tab::Requests, window, cx),
             Overlay::Tab(tab) => self.toggle_tab(tab, window, cx),
             Overlay::None => {}
         }
-    }
-
-    fn toggle_proposals(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
-        self.overlay = if self.overlay == Overlay::Proposals && !self.panel_idle() {
-            Overlay::None
-        } else {
-            Overlay::Proposals
-        };
-        if self.overlay == Overlay::Proposals {
-            window.focus(&self.focus, cx);
-            self.take_panel_keyboard();
-            Self::run_proposals_job(self.proposals.reader(), window, cx);
-        } else {
-            self.focus_tab(window, cx);
-        }
-    }
-
-    fn take_panel_keyboard(&mut self) {
-        self.drawers.idle = false;
-        self.focus_top(false);
-        self.focus_turns(false);
-        self.diff_column.blur();
-        self.panel.anchor = None;
-        self.select_in_panels();
-    }
-
-    fn select_in_panels(&mut self) {
-        if let Some(ws) = self.controller.workspaces().focused() {
-            self.requests.select_workspace(ws);
-            self.proposals.select_workspace(ws);
-        }
-    }
-
-    fn run_proposals_job(job: proposals_host::Job, window: &Window, cx: &Context<'_, Self>) {
-        cx.spawn_in(window, async move |this, cx| {
-            let done = cx
-                .background_executor()
-                .spawn(async move { job.run() })
-                .await;
-            this.update_in(cx, |shell, window, cx| {
-                shell.finish_proposals(done, window, cx);
-            })
-            .unwrap_or_default();
-        })
-        .detach();
-    }
-
-    fn workspaces_without_editor(&self) -> HashSet<String> {
-        self.controller
-            .workspaces()
-            .cards()
-            .iter()
-            .filter(|card| self.editors.get(&card.ws).is_none_or(Vec::is_empty))
-            .map(|card| card.ws.clone())
-            .collect()
-    }
-
-    fn finish_proposals(
-        &mut self,
-        done: proposals_host::Done,
-        window: &mut Window,
-        cx: &mut Context<'_, Self>,
-    ) {
-        if let Some(edit) = self.proposals.finish(done) {
-            self.edit_path(&edit.ws, (&edit.path, Some(edit.line)), window, cx);
-        }
-        cx.notify();
-    }
-
-    fn press_proposal(&mut self, name: &str, window: &mut Window, cx: &mut Context<'_, Self>) {
-        let key = Key {
-            name: name.to_owned(),
-            modifiers: Modifiers::NONE,
-        };
-        self.proposals_key(&key, None, window, cx);
-        cx.notify();
-    }
-
-    /// True when the pane used it.
-    fn proposals_key(
-        &mut self,
-        key: &Key,
-        text: Option<&str>,
-        window: &mut Window,
-        cx: &mut Context<'_, Self>,
-    ) -> bool {
-        self.proposals
-            .set_editable(self.workspaces_without_editor());
-        let (outcome, job) = self.proposals.key(key, text);
-        if let Some(job) = job {
-            Self::run_proposals_job(job, window, cx);
-        }
-        if outcome == KeyOutcome::Ignored && key.name == "q" {
-            self.toggle_proposals(window, cx);
-            return true;
-        }
-
-        outcome == KeyOutcome::Consumed
     }
 
     /// Nothing while the chat is off.
@@ -3082,7 +2938,12 @@ impl Shell {
         };
         if self.overlay == Overlay::Composer {
             self.composers.entry(ws.clone()).or_insert_with(|| {
-                ComposerHost::new(&self.chat, &ws, self.root.clone(), self.daemon.clone())
+                ComposerHost::new(
+                    &self.chat,
+                    &ws,
+                    self.root.clone(),
+                    self.reach.daemon.clone(),
+                )
             });
             window.focus(&self.focus, cx);
         } else {
@@ -3161,7 +3022,7 @@ impl Shell {
     }
 
     fn post_reply(&self, reply: Reply, call: ActionCall, cx: &Context<'_, Self>) {
-        let actions = Arc::clone(&self.tab_actions);
+        let actions = Arc::clone(&self.reach.tab_actions);
         let saved_levels = call.action == Action::LevelMapping;
         cx.spawn(async move |this, cx| {
             let result = cx
@@ -3214,7 +3075,7 @@ impl Shell {
     }
 
     fn follow_list(&mut self, tab: Tab, outcome: KeyOutcome, cx: &Context<'_, Self>) {
-        if tab == Tab::Prs && outcome != KeyOutcome::Ignored {
+        if tab.lists_prs() && outcome != KeyOutcome::Ignored {
             reviews_host::follow_list(self, cx);
         }
         if tab == Tab::Checks {
@@ -3225,11 +3086,16 @@ impl Shell {
         }
         if tab == Tab::Finished && outcome != KeyOutcome::Ignored {
             self.read_picked_summary(cx);
-            let pane = self.tabs.finished_shown();
-            if let Some(row) = pane.position() {
-                let child = finished_view::list_child(pane, row);
-                self.pane_scrolls.finished.scroll_to_item(child);
-            }
+            self.reveal_finished();
+        }
+    }
+
+    /// Scrolls the Finished list to the picked row.
+    fn reveal_finished(&self) {
+        let pane = self.tabs.finished_shown();
+        if let Some(row) = pane.position() {
+            let child = finished_view::list_child(pane, row);
+            self.pane_scrolls.finished.scroll_to_item(child);
         }
     }
 
@@ -3327,9 +3193,7 @@ impl Shell {
         typed: Option<&str>,
         cx: &Context<'_, Self>,
     ) -> KeyOutcome {
-        self.requests.set_whole(
-            self.cover == Cover::None && requests_view::card_in_view(&self.panel.handle),
-        );
+        requests_side::settle(self);
         let (outcome, job) = self.requests.key(key, typed);
         if let Some(job) = job {
             Self::run_job(job, cx);
@@ -3368,8 +3232,6 @@ impl Shell {
         let sort_before = self.perf_sort();
         let outcome = if tab == Tab::Running {
             self.running_key(key, window, cx)
-        } else if tab == Tab::Requests {
-            self.requests_key(key, keystroke.key_char.as_deref(), cx)
         } else {
             let outcome = self.tabs.key(tab, key);
             if let Some((from, call)) = self.tabs.take_call() {
@@ -3476,7 +3338,7 @@ impl Shell {
     }
 
     fn reload_perf(&mut self, cx: &Context<'_, Self>) {
-        let Some(daemon) = self.daemon.clone().filter(|daemon| !daemon.is_down()) else {
+        let Some(daemon) = self.reach.daemon.clone().filter(|daemon| !daemon.is_down()) else {
             self.report(DOWN);
             return;
         };
@@ -3503,6 +3365,16 @@ impl Shell {
         self.read_tab(Tab::Perf, cx);
     }
 
+    /// The requests view holds what waits for a decision: config changes, requests and plans.
+    fn requests_read(&mut self, body: Result<String, FetchError>) -> bool {
+        let rules = self.proposals.apply_rules(body.clone());
+        let plans = body
+            .as_deref()
+            .is_ok_and(|body| artifacts_host::plan_view::requests_read(self, body));
+
+        self.requests.apply(body) || rules || plans
+    }
+
     /// None when it took the read, else gives the event back.
     fn on_overlay_read(&mut self, event: Event, cx: &mut Context<'_, Self>) -> Option<Event> {
         let changed = match event {
@@ -3518,14 +3390,14 @@ impl Shell {
             Event::Read(ViewKey::Review, body) => self.reviews.pane.apply(body),
             Event::Read(ViewKey::Proposals, body) => self.proposals.apply(body),
             Event::Read(ViewKey::Milestones, body) => self.milestones.apply(body.ok()),
-            Event::Read(ViewKey::Requests, body) => self.requests.apply(body),
+            Event::Read(ViewKey::Requests, body) => self.requests_read(body),
             Event::Read(ViewKey::Thread, body) => self.thread_read(body),
             Event::Read(ViewKey::Components, body) => {
                 let found = body
                     .ok()
                     .and_then(|text| serde_json::from_str(&text).ok())
                     .map(Rc::new);
-                std::mem::replace(&mut self.components, found) != self.components
+                std::mem::replace(&mut self.link.components, found) != self.link.components
             }
             Event::ChecksStale { queue } => self.checks_stale(queue, cx),
             Event::Read(key @ (ViewKey::Apps | ViewKey::Procs), body) => {
@@ -3554,7 +3426,11 @@ impl Shell {
                 self.tab_read(&ViewKey::Worklist, body.clone(), cx);
                 return Some(Event::Read(ViewKey::Worklist, body));
             }
-            Event::Stale(ViewKey::Held(ws)) => findings_host::changed(self, &ws),
+            Event::Stale(ViewKey::Feedback(ws)) => {
+                feedback_host::stale(self, &ws, cx);
+                false
+            }
+            Event::Stale(ViewKey::Held(ws)) => findings_glue::changed(self, &ws),
             Event::Stale(ViewKey::Stats) => {
                 if self.open_tab() == Some(Tab::Perf) {
                     self.read_view(ViewKey::Stats, cx);
@@ -3564,7 +3440,9 @@ impl Shell {
             }
             Event::Stale(ViewKey::Automation(_)) => self.reread_open(Tab::Audit, cx),
             Event::Stale(ViewKey::Releases) => self.reread_open(Tab::Changelog, cx),
-            Event::Stale(ViewKey::Settings) => self.reread_open(Tab::Settings, cx),
+            Event::Stale(ViewKey::Settings) => {
+                self.reread_open(Tab::Settings, cx) || self.reread_open(Tab::Welcome, cx)
+            }
             Event::Stale(key @ (ViewKey::Repos | ViewKey::Checkout(_))) => {
                 repos_host::stale(self, &key, cx)
             }
@@ -3590,7 +3468,7 @@ impl Shell {
                 false
             }
             Event::ServerOlder(older) => lines_view::set_server_older(older),
-            Event::Focus => self.focus_channel.read(),
+            Event::Focus => self.link.focus.read(),
             other @ (Event::Read(..) | Event::Note(_) | Event::Stream(_)) => return Some(other),
         };
         if changed {
@@ -3628,6 +3506,11 @@ impl Shell {
                 Ok(text) => self.apply_agent(ws, text, cx),
                 Err(_) => {}
             }
+            return None;
+        }
+
+        if let Event::Stale(ViewKey::Chat(ws)) = event {
+            sdk_view::changed(self, &ws, cx);
             return None;
         }
 
@@ -3686,7 +3569,7 @@ impl Shell {
             return;
         };
         if let Event::Stream(signal) = event {
-            self.on_stream(signal, cx);
+            link_glue::on_stream(self, signal, cx);
             return;
         }
         let Some(event) = self.on_column_read(event, cx) else {
@@ -3735,7 +3618,7 @@ impl Shell {
 
     /// Reads the work list while the list is empty and nothing is suggested; later changes arrive on their own.
     fn suggest_when_empty(&self, cx: &Context<'_, Self>) {
-        if self.list_state == ListState::Ready
+        if self.link.list == ListState::Ready
             && self.controller.workspaces().cards().is_empty()
             && self.controller.suggested().is_empty()
         {
@@ -3743,35 +3626,8 @@ impl Shell {
         }
     }
 
-    /// A frame alone redraws nothing, since only a tooltip shows its time.
-    fn on_stream(&mut self, signal: Signal, cx: &mut Context<'_, Self>) {
-        if signal == Signal::Frame {
-            self.heard.set(Some(Instant::now()));
-        }
-        if signal == Signal::Opened {
-            self.components = None;
-        }
-        if signal == Signal::Closed {
-            lines_view::set_server_older(false);
-        }
-        if self.link.apply(signal, SystemTime::now()) {
-            self.sync_down();
-            cx.notify();
-        }
-    }
-
-    fn sync_down(&mut self) {
-        let down = self.link.down();
-        if let Some(daemon) = &self.daemon {
-            daemon.set_down(down);
-        }
-        if let Some(top) = self.top.as_mut().or(self.parked.as_mut()) {
-            top.host.set_down(down);
-        }
-    }
-
     fn disconnected_banner(&self, cx: &Context<'_, Self>) -> Option<impl IntoElement + use<>> {
-        if !self.link.down() || self.list.is_none() {
+        if !self.link.down() || self.link.stream.is_none() {
             return None;
         }
         Some(banner(
@@ -3783,7 +3639,7 @@ impl Shell {
                     cx.notify();
                 })),
                 reconnect: Box::new(cx.listener(|this, _: &ClickEvent, _, _| {
-                    let list = this.list.as_ref().map(|(link, _)| link);
+                    let list = this.link.stream.as_ref().map(|(link, _)| link);
                     let top = this.top.as_ref().and_then(|top| top.link.as_ref());
                     for link in list.into_iter().chain(top) {
                         link.retry.send(()).unwrap_or_default();
@@ -3820,11 +3676,11 @@ impl Shell {
         StatusBar::new(
             StatusFacts {
                 server: self.link.state(),
-                heard: Rc::clone(&self.heard),
-                components: self.components.clone(),
+                heard: Rc::clone(&self.link.heard),
+                components: self.link.components.clone(),
                 build: daemon::own_build(),
                 mains,
-                apps: self.running_apps,
+                apps: self.link.apps,
                 limits,
                 errors: self.errors.newest().cloned().collect(),
                 unseen: changelog_host::unseen(self),
@@ -4065,6 +3921,7 @@ impl Shell {
             Goto::Workspace(ws) => self.notice = Some(format!("Workspace {ws} is not listed")),
             Goto::Finished(ws) => {
                 self.tabs.finished_pane().want(&ws);
+                self.finished.clear(window, cx);
                 self.show(Screen::Finished, window, cx);
                 self.read_picked_summary(cx);
             }
@@ -4124,9 +3981,11 @@ impl Shell {
         self.controller.open_own(wanted, closed);
     }
 
-    /// Picks only with nothing shown, so a list read never moves the selection, and never behind the Reviews screen.
+    /// Picks only with nothing shown, so a list read never moves the selection, and never behind a screen that lists PRs.
     fn keep_picked(&mut self, closed: Option<&str>) {
-        if self.controller.workspaces().focused().is_none() && self.open_tab() != Some(Tab::Prs) {
+        if self.controller.workspaces().focused().is_none()
+            && !self.open_tab().is_some_and(Tab::lists_prs)
+        {
             self.pick_fleet(closed);
         }
     }
@@ -4154,10 +4013,10 @@ impl Shell {
     }
 
     fn set_list_state(&mut self, state: ListState, cx: &mut Context<'_, Self>) {
-        if self.list_state == state {
+        if self.link.list == state {
             return;
         }
-        self.list_state = state;
+        self.link.list = state;
         cx.notify();
     }
 
@@ -4291,10 +4150,18 @@ impl Shell {
             Choice::NewWorkspace => new_workspace::open(self, window, cx),
             Choice::NewAdminWorkspace => act_dialogs::admin(self, window, cx),
             Choice::Screensaver => screensaver_host::open(self, window, cx),
-            Choice::Findings => findings_host::open(self, window, cx),
+            Choice::Findings => findings_glue::open(self, window, cx),
             Choice::CiPanel => {
                 self.over.full = None;
-                docked_host::show(self, Docked::Ci, cx);
+                content_host::show(self, Content::Ci, cx);
+            }
+            Choice::Requests => {
+                self.over.full = None;
+                requests_side::show(self, window, cx);
+            }
+            Choice::Proposals => {
+                self.over.full = None;
+                proposals_side::show(self, window, cx);
             }
             Choice::PauseArmada { name, pause } => self.pause_armada(&name, pause, cx),
             Choice::More(what) => {
@@ -4380,7 +4247,7 @@ impl Shell {
         (self.cover == Cover::Gallery).then(|| {
             let rows = gallery::rows(
                 &self.theme,
-                self.stub.is_some(),
+                self.reach.stub.is_some(),
                 self.stats.renders(),
                 self.stats.p95_micros(),
             );
@@ -4401,6 +4268,7 @@ impl Shell {
     fn apply_theme(&mut self, theme: Theme, cx: &mut Context<'_, Self>) {
         self.diffs.set_theme(theme.clone());
         self.reviews.diff.set_theme(theme.clone());
+        proposals_side::set_theme(self, &theme);
         kit::apply(&theme, cx);
         self.terminals.set_theme(theme.clone());
         self.theme = theme;
@@ -4426,7 +4294,7 @@ impl Shell {
             return;
         }
         if let Some(scenario) = stub::scenario_of(button) {
-            self.notice = self.stub.as_ref().map(|server| {
+            self.notice = self.reach.stub.as_ref().map(|server| {
                 server.switch(scenario);
                 self.terminals.use_host(server.session_sock());
                 self.editors.clear();
@@ -4504,11 +4372,12 @@ impl Shell {
             Overlay::Tab(Tab::Armada) => return Some(armada_host::area(self, cx)),
             Overlay::Tab(Tab::Changelog) => return Some(changelog_host::area(self, cx)),
             Overlay::Tab(Tab::Settings) => return Some(settings_host::area(self, window, cx)),
+            Overlay::Tab(Tab::Welcome) => return Some(welcome_host::area(self, cx)),
             Overlay::Tab(Tab::Repos) => return Some(repos_host::area(self, cx)),
+            // the list draws no header of its own here, so it takes no width
+            Overlay::Tab(Tab::Mine) => return Some(self.review_list(0.0, window, cx)),
             Overlay::Tab(tab) => self.tabs.lines(tab),
-            Overlay::None | Overlay::Composer | Overlay::Requests | Overlay::Proposals => {
-                return None;
-            }
+            Overlay::None | Overlay::Composer => return None,
         };
         if self.overlay == Overlay::Tab(Tab::Prs) {
             return Some(reviews_host::reviews_area(self, window, cx));
@@ -4524,12 +4393,21 @@ impl Shell {
 
     fn orchestrator_area(&mut self, window: &Window, cx: &Context<'_, Self>) -> AnyElement {
         let id = Terminals::orchestrator_id();
-        let keyboard = self
-            .terminals
-            .focus_handle(&id, cx)
-            .is_some_and(|handle| handle.contains_focused(window, cx));
+        let covered = self.root_covered();
+        let keyboard = covered
+            || self
+                .terminals
+                .focus_handle(&id, cx)
+                .is_some_and(|handle| handle.contains_focused(window, cx));
         let shown = self.thread_shown();
-        let content = if shown {
+        let content = if covered {
+            self.terminals.hide_all();
+            if proposals_side::on_root(self) {
+                proposals_side::area(self, cx)
+            } else {
+                requests_side::area(self, cx)
+            }
+        } else if shown {
             self.terminals.hide_all();
             let thread = self.thread.render(&self.theme, &cx.weak_entity());
             let rows = self.root_composer().lines();
@@ -4569,10 +4447,12 @@ impl Shell {
                 .into_any_element()
         });
 
+        let waiting = requests_side::header_buttons(self, cx);
         let tools = div()
             .flex()
             .items_center()
             .gap(px(f32::from(space::S8)))
+            .children(waiting)
             .children(switch)
             .children(picker)
             .into_any_element();
@@ -4609,7 +4489,7 @@ impl Shell {
 
     fn vacant_area(&self, cx: &Context<'_, Self>) -> Option<AnyElement> {
         let empty = self.controller.workspaces().cards().is_empty();
-        match workspace_list::shown(&self.list_state, empty, self.controller.restore())? {
+        match workspace_list::shown(&self.link.list, empty, self.controller.restore())? {
             Shown::Loading => Some(empty_state::loading(&self.theme).into_any_element()),
             Shown::Restoring(restore) => {
                 Some(empty_state::restoring(&self.theme, restore).into_any_element())
@@ -4952,52 +4832,10 @@ impl Shell {
         &mut self,
         window: &Window,
         sizes: Layout,
-        keyboard: bool,
         cx: &Context<'_, Self>,
     ) -> Option<AnyElement> {
-        if let Some(rows) = self.overlay_area(window, sizes.detail, cx) {
-            return Some(rows);
-        }
-        let main = self.main_area(cx);
-        let area = f32::from(window.viewport_size().width) - sizes.sidebar;
-        let fitted = self.right_fit(sizes, f32::from(window.viewport_size().width));
-        if fitted == Fit::Hidden {
-            return main;
-        }
-        let over = fitted == Fit::Over;
-        let width = if over { area } else { fitted.beside() };
-        let Some(panel) = self.side_panel(width, keyboard, cx) else {
-            return main;
-        };
-
-        if over {
-            return Some(div().size_full().flex().child(panel).into_any_element());
-        }
-        let handle = self.right_handle(width, cx);
-        let whole = self.overlay == Overlay::Proposals && self.proposals.whole();
-        let least = if whole { sizes.wide } else { 0.0 };
-        Some(
-            div()
-                .id("right-drawer")
-                .size_full()
-                .flex()
-                .relative()
-                .on_drag_move(
-                    cx.listener(move |shell, moved: &DragMoveEvent<RightDrag>, _, cx| {
-                        let right = f32::from(moved.bounds.right());
-                        let pointer = f32::from(moved.event.position.x);
-                        let area = f32::from(moved.bounds.size.width);
-                        let width = (right - pointer).max(least);
-                        shell.drawers.right = shell.drawers.right.dragged(width, area);
-                        shell.drawers.drag = Drag::Held;
-                        cx.notify();
-                    }),
-                )
-                .child(div().flex_1().min_w_0().children(main))
-                .child(panel)
-                .child(handle)
-                .into_any_element(),
-        )
+        self.overlay_area(window, sizes.detail, cx)
+            .or_else(|| self.main_area(cx))
     }
 
     fn press_request(&mut self, name: &str, cx: &mut Context<'_, Self>) {
@@ -5007,138 +4845,6 @@ impl Shell {
         };
         self.requests_key(&key, None, cx);
         cx.notify();
-    }
-
-    fn scroll_panel(&mut self, title: &'static str, anchor: usize, cursor: usize) {
-        if self.panel.anchor != Some((title, anchor, cursor)) {
-            self.panel.anchor = Some((title, anchor, cursor));
-            self.panel.handle.scroll_to_top_of_item(anchor);
-        }
-    }
-
-    /// The proposal's head and question stay put around its scrolled text.
-    fn proposal_panel(&mut self, cx: &Context<'_, Self>) -> AnyElement {
-        self.panel.show(self.proposals.body());
-        let at = (
-            "Proposals",
-            self.proposals.anchor(),
-            self.proposals.cursor(),
-        );
-        if self.panel.anchor != Some(at) {
-            self.panel.anchor = Some(at);
-            self.panel.proposal.scroll_to(ListOffset {
-                item_ix: at.1,
-                offset_in_item: px(0.0),
-            });
-        }
-        let rows = Rc::clone(&self.panel.text);
-        let theme = self.theme.clone();
-        let buttons = self.proposals.buttons();
-        let notable = buttons.iter().any(|button| button.key == "n");
-        let shell = cx.entity().downgrade();
-        let text = list(self.panel.proposal.clone(), move |index, _, _| {
-            let row = rows
-                .get(index)
-                .map_or_else(div, |row| lines_view::wrapped_row(row, &theme).w_full());
-            if !notable {
-                return row.into_any_element();
-            }
-            let shell = shell.clone();
-            div()
-                .id(("proposal-line", index))
-                .debug_selector(move || format!("proposal-line-{index}"))
-                .w_full()
-                .child(row)
-                .clickable(&theme)
-                .on_press(PROPOSAL_NOTE_LINE, move |_, _, cx| {
-                    note_line(&shell, index, cx);
-                })
-                .into_any_element()
-        });
-
-        let said = self.proposals.foot();
-        if self.panel.said != said {
-            self.panel.foot.scroll_to_bottom();
-            self.panel.said.clone_from(&said);
-        }
-
-        let on_press = proposal_presses(cx.entity().downgrade());
-        let bar = (!buttons.is_empty()).then(|| {
-            requests_view::button_bar("proposal-button", &buttons, &self.theme, &on_press)
-                .p(px(f32::from(size::DRAWER_PAD)))
-        });
-        let head = self.proposals.head();
-        let shown: String = head.iter().take(2).map(ViewLine::text).collect();
-
-        div()
-            .size_full()
-            .flex()
-            .flex_col()
-            .child(
-                div()
-                    .id(SharedString::from(shown))
-                    .max_h(relative(0.3))
-                    .overflow_y_scroll()
-                    .child(lines_view::wrapped_block(&head, &self.theme)),
-            )
-            .child(
-                div()
-                    .flex_1()
-                    .min_h_0()
-                    .px(px(f32::from(size::DRAWER_PAD)))
-                    .child(text.size_full()),
-            )
-            .child(
-                div()
-                    .id("proposal-foot")
-                    .max_h(relative(0.5))
-                    .overflow_y_scroll()
-                    .track_scroll(&self.panel.foot)
-                    .child(lines_view::wrapped_block(&said, &self.theme)),
-            )
-            .children(bar)
-            .into_any_element()
-    }
-
-    fn side_panel(
-        &mut self,
-        width: f32,
-        keyboard: bool,
-        cx: &Context<'_, Self>,
-    ) -> Option<AnyElement> {
-        let (title, content) = match self.overlay {
-            Overlay::Requests => {
-                let sections = self.requests.sections();
-                self.scroll_panel("Requests", 0, self.requests.cursor());
-                let on_press = request_presses(cx.entity().downgrade());
-                let content =
-                    requests_view::panel(&sections, &self.theme, &self.panel.handle, &on_press);
-                ("Requests", content)
-            }
-            Overlay::Proposals => ("Proposals", self.proposal_panel(cx)),
-            Overlay::None | Overlay::Review | Overlay::Composer | Overlay::Tab(_) => return None,
-        };
-
-        Some(
-            div()
-                .w(px(width))
-                .flex_none()
-                .min_h_0()
-                .border_l_1()
-                .border_color(rgb(self.theme.color(Token::Line).hex()))
-                .capture_any_mouse_down(cx.listener(|shell, _, window, cx| {
-                    shell.drawers.idle = false;
-                    shell.focus_top(false);
-                    shell.focus_turns(false);
-                    window.focus(&shell.focus, cx);
-                    cx.notify();
-                }))
-                .child(
-                    PaneFrame::new(&self.theme, title.to_owned(), content)
-                        .keyboard(keyboard && !self.drawers.idle),
-                )
-                .into_any_element(),
-        )
     }
 
     fn main_area(&mut self, cx: &Context<'_, Self>) -> Option<AnyElement> {
@@ -5154,12 +4860,11 @@ impl Shell {
         if let Some((side, _)) = view_mode_host::on(self, &workspace) {
             return Some(split_view::side_pane(self, &workspace, side, cx));
         }
-        if let Some(panel) = docked_host::element(self, &workspace, cx) {
-            return Some(self.docked_split(&workspace, panel, cx));
+        if let Some(picked) = content_host::single(self, &workspace, cx) {
+            return Some(picked);
         }
         let placement = self.placement(&workspace);
-        let Some(sides) = split_view::split_sides(self).filter(|_| placement != Placement::Full)
-        else {
+        let Some(_) = split_view::split_sides(self).filter(|_| placement != Placement::Full) else {
             let content = if split_view::turns_drawn(self) {
                 self.turns_content(&workspace, cx)
             } else {
@@ -5167,11 +4872,6 @@ impl Shell {
             };
             return Some(self.framed_pane(&workspace, None, content, cx));
         };
-        if self.overlay.is_panel() {
-            // The side panel takes the diff's place.
-            let side = sides.beside_panel();
-            return Some(split_view::side_pane(self, &workspace, side, cx));
-        }
         if self.right_only(&workspace) {
             let rail = self.side_rail(Side::Left, cx);
             let pane = split_view::side_pane(self, &workspace, Side::Right, cx);
@@ -5239,16 +4939,6 @@ impl Shell {
             .child(column)
             .child(handle)
             .into_any_element()
-    }
-
-    /// The docked panel where the diff was, or all of a narrow window.
-    fn docked_split(&mut self, ws: &str, panel: AnyElement, cx: &Context<'_, Self>) -> AnyElement {
-        let Some(sides) = split_view::split_sides(self) else {
-            return panel;
-        };
-        let pane = split_view::side_pane(self, ws, sides.beside_panel(), cx);
-
-        self.split_with(pane, panel, cx)
     }
 
     /// A button of a split header or rail that puts `shows` on screen.
@@ -5335,7 +5025,7 @@ impl Shell {
             .into_any_element()
     }
     fn split_handle(&self, cx: &Context<'_, Self>) -> impl IntoElement + use<> {
-        self.divider("split-handle", Divider::Right(self.diff_column.px))
+        self.divider(self.diff_column.px)
             .on_drag(SplitDrag, |_, _, _, cx| cx.new(|_| Empty))
             .on_click(cx.listener(|shell, click: &ClickEvent, window, cx| {
                 if click.click_count() == 2 {
@@ -5347,47 +5037,28 @@ impl Shell {
             }))
     }
 
-    fn right_handle(&self, width: f32, cx: &Context<'_, Self>) -> impl IntoElement + use<> {
-        self.divider("right-handle", Divider::Right(width))
-            .on_drag(RightDrag, |_, _, _, cx| cx.new(|_| Empty))
-            .on_click(cx.listener(|shell, click: &ClickEvent, window, cx| {
-                if click.click_count() == 2 {
-                    click_log::record(DRAWER_RESET, window, cx);
-                    shell.drawers.right = shell.drawers.right.reset();
-                    shell.save_layout(cx);
-                    cx.notify();
-                }
-            }))
-    }
-
-    /// Lies over the drawer's inner border, so it takes no room. A line shows while it is dragged.
-    fn divider(&self, id: &'static str, side: Divider) -> Stateful<Div> {
+    /// Lies over the column's inner border, so it takes no room. A line shows while it is dragged.
+    fn divider(&self, width: f32) -> Stateful<Div> {
         let half = f32::from(size::SPLIT_HANDLE) / 2.0;
         let thick = px(f32::from(size::SPLIT_HANDLE));
-        let dragging = if id == "split-handle" {
-            self.diff_column.dragging
-        } else {
-            self.drawers.drag == Drag::Held
-        };
         let line = div()
             .absolute()
-            .bg(rgb(self.theme.color(Token::Focus).hex()));
-        let handle = div()
-            .id(id)
-            .debug_selector(move || id.to_owned())
-            .absolute()
-            .occlude();
-        let (handle, line) = match side {
-            Divider::Right(width) => (
-                handle.top_0().bottom_0().right(px(width - half)).w(thick),
-                line.left(px(half - 1.0)).h_full().w(px(2.0)),
-            ),
-        };
-        let handle = match side {
-            Divider::Right(_) => handle.cursor_col_resize(),
-        };
+            .bg(rgb(self.theme.color(Token::Focus).hex()))
+            .left(px(half - 1.0))
+            .h_full()
+            .w(px(2.0));
 
-        handle.children(dragging.then_some(line))
+        div()
+            .id("split-handle")
+            .debug_selector(|| "split-handle".to_owned())
+            .absolute()
+            .occlude()
+            .top_0()
+            .bottom_0()
+            .right(px(width - half))
+            .w(thick)
+            .cursor_col_resize()
+            .children(self.diff_column.dragging.then_some(line))
     }
 
     fn fit_split(
@@ -5400,9 +5071,8 @@ impl Shell {
         self.settle_split(cx);
         let narrow = self.diff_column.width() == Width::Narrow;
         let mut split = self.diff_column.split;
-        // the docked panel needs the column whichever side is hidden
         let covered = self.overlay != Overlay::None && split.shows == Shows::Right;
-        if covered || docked_host::shown(self).is_some() {
+        if covered {
             split.shows = Shows::Both;
         }
         let fitted = sizes.with_split(split, width);
@@ -5414,17 +5084,13 @@ impl Shell {
         }
         self.take_hidden_keys(window, cx);
         self.attach_visible_terminal(cx);
-        docked_host::follow(self, cx);
+        content_host::follow(self, cx);
     }
 
     /// The divider can leave the window mid-drag, so the release is read from the drag itself.
     fn settle_split(&mut self, cx: &Context<'_, Self>) {
         if !cx.has_active_drag() {
             self.diff_column.dragging = false;
-        }
-        if self.drawers.drag == Drag::Held && !cx.has_active_drag() {
-            self.drawers.drag = Drag::Idle;
-            self.save_layout(cx);
         }
         if !cx.has_active_drag() && self.tabs.armada().settle_resize() {
             self.save_layout(cx);
@@ -5447,18 +5113,18 @@ impl Shell {
 
     /// A stub window never writes the real layout. Each save waits for the one before it, so the newest wins.
     fn save_layout(&mut self, cx: &Context<'_, Self>) {
-        if self.stub.is_some() {
+        if self.reach.stub.is_some() {
             return;
         }
         let saved = Saved {
             split: self.diff_column.split,
             sides: popout_host::saved_sides(self),
-            docked: self.diff_column.docked,
-            right: self.drawers.right,
+            single: self.diff_column.single,
             diff: self.diff_column.diff_layout,
             view: self.diff_header.prefs,
             page: self.browser.size,
             armada: self.tabs.armada_shown().panels(),
+            sdk: self.sdk.chosen().clone(),
         };
         let root = self.root.clone();
         let previous = self.diff_column.saving.take();
@@ -5466,40 +5132,8 @@ impl Shell {
             if let Some(previous) = previous {
                 previous.await;
             }
-            layout_file::save(&root, saved);
+            layout_file::save(&root, &saved);
         }));
-    }
-
-    /// Shows again what the right drawer held when the window last closed.
-    fn reopen_right_drawer(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
-        if self.overlay != Overlay::None {
-            return;
-        }
-        match self.drawers.right.shows {
-            Some(RightPanel::Requests) => self.toggle_tab(Tab::Requests, window, cx),
-            Some(RightPanel::Proposals) => self.toggle_proposals(window, cx),
-            None => {}
-        }
-        self.drawers.idle = self.overlay.is_panel();
-    }
-
-    const fn panel_idle(&self) -> bool {
-        self.overlay.is_panel() && self.drawers.idle
-    }
-
-    /// A screen that covers the right drawer leaves what it holds.
-    fn track_drawers(&mut self, cx: &Context<'_, Self>) {
-        let shows = match self.overlay {
-            Overlay::Requests => Some(RightPanel::Requests),
-            Overlay::Proposals => Some(RightPanel::Proposals),
-            Overlay::None => None,
-            Overlay::Review | Overlay::Composer | Overlay::Tab(_) => self.drawers.right.shows,
-        };
-        let right = self.drawers.right.showing(shows);
-        if right != self.drawers.right {
-            self.drawers.right = right;
-            self.save_layout(cx);
-        }
     }
 
     fn unavailable(&self, what: &'static str) -> AnyElement {
@@ -5530,7 +5164,8 @@ impl Shell {
 
     fn tab_content(&mut self, workspace: &str, cx: &Context<'_, Self>) -> AnyElement {
         if self.placement(workspace) == Placement::Full
-            && let Some(area) = self.diff_content(workspace, cx)
+            && let Some(area) =
+                pending_side::area(self, workspace, cx).or_else(|| self.diff_content(workspace, cx))
         {
             return area;
         }
@@ -5540,6 +5175,11 @@ impl Shell {
             .and_then(|stack| stack.last())
             .cloned()
             .unwrap_or_else(|| session_id(workspace, self.kind_of(workspace)));
+        if id == session_id(workspace, PaneKind::Claude)
+            && let Some(area) = sdk_view::area(self, workspace, cx)
+        {
+            return area;
+        }
         match self.terminals.view(&id) {
             Ok(view) => view,
             Err(message) => {
@@ -5551,7 +5191,7 @@ impl Shell {
 
     /// An agent pane with a server to ask offers to start its agent.
     fn no_terminal(&self, ws: &str, id: &str, cx: &Context<'_, Self>) -> AnyElement {
-        if self.daemon.is_some() && id == session_id(ws, PaneKind::Claude) {
+        if self.reach.daemon.is_some() && id == session_id(ws, PaneKind::Claude) {
             agent_start::empty_pane(self, ws, cx)
         } else {
             self.unavailable("Terminal unavailable")
@@ -5584,6 +5224,8 @@ impl Shell {
             settings_host::toggle(self, window, cx);
         } else if settings_host::open(self) && is_save(event) {
             settings_host::save(self, window, cx);
+        } else if welcome_host::takes_enter(self, event, window) {
+            welcome_host::act(self, crate::welcome_view::Act::Next, window, cx);
         } else {
             return self.on_view_chord(event, window, cx);
         }
@@ -5613,10 +5255,8 @@ impl Shell {
             self.resume_in_shell(window, cx);
         } else if is_toggle_artifacts(event) {
             artifacts_host::chord(self, window, cx);
-        } else if let Some(docked) = docked_host::chord(event) {
-            inbox_host::toggle_panel(self, docked, cx);
         } else {
-            return false;
+            return content_host::on_chord(self, event, window, cx);
         }
         true
     }
@@ -5662,7 +5302,7 @@ impl Shell {
     }
 
     fn ask_removal(&mut self, ws: String, window: &Window, cx: &Context<'_, Self>) {
-        let Some(daemon) = self.daemon.clone() else {
+        let Some(daemon) = self.reach.daemon.clone() else {
             self.report(format!("No server: cannot read local work in {ws}"));
             return;
         };
@@ -5723,7 +5363,7 @@ impl Shell {
     }
 
     fn send_removal(&mut self, ws: &str, call: &ActionCall, cx: &mut Context<'_, Self>) {
-        let pending = match self.actions.prepare(call) {
+        let pending = match self.reach.actions.prepare(call) {
             Ok(pending) => pending.within(REMOVAL_LIMIT),
             Err(message) => {
                 self.report(message);
@@ -5784,7 +5424,7 @@ impl Shell {
             Outcome::Browser => browser_host::toggle(self, window, cx),
             Outcome::Press(button) => self.press_button(&button, cx),
             Outcome::Act(call) => {
-                if let Err(message) = self.actions.post(&call) {
+                if let Err(message) = self.reach.actions.post(&call) {
                     self.report(message);
                 }
             }
@@ -5797,6 +5437,9 @@ impl Shell {
             Outcome::Editor(ws) => self.edit_workspace(&ws, window, cx),
             Outcome::PullRequest(ws) => self.open_pull_request(&ws, cx),
             Outcome::More => more_host::open_more(self, window, cx),
+            Outcome::Search if self.controller.screen() == Screen::Finished => {
+                self.finished.focus(window, cx);
+            }
             Outcome::Search => self.search.focus(window, cx),
             Outcome::Menu(what) => {
                 if let Some(ws) = self.controller.workspaces().focused().map(str::to_owned) {
@@ -5847,7 +5490,7 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        let Some(daemon) = self.daemon.clone().filter(|daemon| !daemon.is_down()) else {
+        let Some(daemon) = self.reach.daemon.clone().filter(|daemon| !daemon.is_down()) else {
             let pressed = top_keys::resolve(Err(DOWN.to_owned()), &key);
             self.top_key_read(&ws, pressed, window, cx);
             return;
@@ -5984,6 +5627,9 @@ impl Shell {
                 .into_any_element()
         };
         let buttons = side.map_or_else(Vec::new, |side| self.header_buttons(ws, side, cx));
+        let view = (claude && self.shows_agent(ws))
+            .then(|| sdk_view::toggle(self, ws, cx))
+            .flatten();
         let menus = anchor.then(|| more_host::menu_column(self, ws, cx));
         let header = div()
             .flex()
@@ -5999,6 +5645,7 @@ impl Shell {
                     .overflow_hidden()
                     .child(heading),
             )
+            .children(view)
             .children(buttons)
             .children(menus);
 
@@ -6033,18 +5680,8 @@ impl Shell {
         true
     }
 
-    fn panel_left(&self) -> bool {
-        self.overlay.is_panel() && (self.top_focused || self.side_list_focused())
-            || self.panel_idle()
-    }
-
     fn panel_wants_escape(&self) -> bool {
-        !self.panel_left()
-            && match self.overlay {
-                Overlay::Requests => self.requests.wants_escape(),
-                Overlay::Proposals => self.proposals.wants_escape(),
-                Overlay::None | Overlay::Review | Overlay::Composer | Overlay::Tab(_) => false,
-            }
+        requests_side::wants_escape(self) || proposals_side::wants_escape(self)
     }
 
     /// Escape in any filter field; true when one took it.
@@ -6058,6 +5695,7 @@ impl Shell {
             || work_host::leave_levels(self, keystroke, window, cx)
             || self.leave_perf_filter(keystroke, window, cx)
             || list_search::search_key(self, keystroke, window, cx)
+            || finished_glue::find_key(self, keystroke, window, cx)
             || settings_host::leave_find(self, keystroke, window, cx)
     }
 
@@ -6140,7 +5778,10 @@ impl Shell {
             cx.notify();
             return;
         }
-        if self.thread_key(&key, keystroke, window, cx) {
+        if requests_side::key(self, &key, keystroke.key_char.as_deref(), window, cx)
+            || proposals_side::key(self, &key, keystroke.key_char.as_deref(), window, cx)
+            || self.thread_key(&key, keystroke, window, cx)
+        {
             return;
         }
         if self.root_prompted() && self.root_key(&key, keystroke.key_char.as_deref(), window, cx) {
@@ -6168,22 +5809,13 @@ impl Shell {
             cx.notify();
             return;
         }
-        let panel_left = self.panel_left();
-        if self.overlay == Overlay::Proposals
-            && !panel_left
-            && self.proposals_key(&key, keystroke.key_char.as_deref(), window, cx)
-        {
-            cx.notify();
-            return;
-        }
         if let Some(tab) = self.open_tab()
-            && !panel_left
             && self.tab_key(tab, keystroke, window, cx)
         {
             cx.notify();
             return;
         }
-        if findings_host::key(self, &key, window, cx) || self.route_to_turns(&key, window, cx) {
+        if findings_glue::key(self, &key, window, cx) || self.route_to_turns(&key, window, cx) {
             cx.notify();
             return;
         }
@@ -6235,8 +5867,13 @@ impl Shell {
         let Some(workspace) = self.diff_workspace() else {
             return false;
         };
-        if self.open_tab().is_some() || self.overlay.is_panel() {
+        if self.open_tab().is_some() {
             return false;
+        }
+        // a key meant for the diff reaches neither the pane in its place nor the workspace list
+        if pending_side::covering(self, &workspace).is_some() {
+            let chorded = [Modifiers::CTRL, Modifiers::ALT, Modifiers::SUPER];
+            return !chorded.iter().any(|&held| key.modifiers.contains(held));
         }
         let outcome = self.diff_key(&workspace, key, cx);
         if outcome == DiffKey::Ignored {
@@ -6252,9 +5889,9 @@ impl Shell {
     /// Gives `key` to the workspace list, and the keyboard to the tab it opens.
     fn press_list(&mut self, key: &Key, window: &mut Window, cx: &mut Context<'_, Self>) {
         self.notice = None;
-        if (self.overlay == Overlay::None || self.panel_idle())
+        if self.overlay == Overlay::None
             && self.cover == Cover::None
-            && let Some(outcome) = self.controller.start_suggested(key, &self.list_state)
+            && let Some(outcome) = self.controller.start_suggested(key, &self.link.list)
         {
             self.carry_out(outcome, window, cx);
             cx.notify();
@@ -6416,6 +6053,7 @@ impl Shell {
         let bench = this
             .update(cx, |shell, _| {
                 shell
+                    .reach
                     .stub
                     .as_ref()
                     .is_some_and(|stub| stub.scenario() == Scenario::Bench)
@@ -6529,7 +6167,11 @@ impl Shell {
     }
 
     fn open_stub_screen(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
-        let scenario = self.stub.as_ref().map(ob_gui_fixture::Server::scenario);
+        let scenario = self
+            .reach
+            .stub
+            .as_ref()
+            .map(ob_gui_fixture::Server::scenario);
         if scenario == Some(Scenario::Screensaver) {
             screensaver_host::open(self, window, cx);
         }
@@ -6552,6 +6194,7 @@ impl Shell {
         if !self.reported {
             self.reported = true;
             self.open_stub_screen(window, cx);
+            welcome_host::first_run(self, window, cx);
             let started = self.started;
             let options = self.options;
             window.on_next_frame(move |_, cx| on_first_frame(options, started, cx));
@@ -6562,7 +6205,6 @@ impl Shell {
                 cx.notify();
             })
             .detach();
-            self.reopen_right_drawer(window, cx);
             if let Some(seconds) = options.idle_seconds {
                 self.bench = Some(Self::bench_timeline(
                     Duration::from_secs(seconds),
@@ -6573,7 +6215,7 @@ impl Shell {
         }
         self.close_finished_editor(window, cx);
         panel_host::settle_panel_keyboard(self, window, cx);
-        docked_host::settle_keyboard(self, window, cx);
+        content_host::settle_keyboard(self, window, cx);
         // Many paths change the overlay, so the screen is read once a frame, before anything is sized.
         self.sync_top(cx);
         let title = self.controller.workspaces().title();
@@ -6588,15 +6230,10 @@ impl Shell {
             self.controller.column_shown(),
         );
         let above = self.beside_pane();
-        self.track_drawers(cx);
         self.fit_split(sizes, f32::from(viewport.width), window, cx);
         self.load_column(cx);
         self.release_hidden_top(window, cx);
-        let drawer = match self.right_fit(sizes, f32::from(viewport.width)) {
-            Fit::Beside(width) => width,
-            Fit::Over | Fit::Hidden => 0.0,
-        };
-        self.header_row.width = f32::from(viewport.width) - sizes.sidebar - drawer;
+        self.header_row.width = f32::from(viewport.width) - sizes.sidebar;
         if let Some(workspace) = self.diff_on_screen()
             && let shown = if self.full_diff() == Some(workspace.as_str()) {
                 Placement::Full
@@ -6632,23 +6269,6 @@ impl Shell {
         }
     }
 
-    /// Requests and proposals: beside the pane, or in its place when both cannot fit.
-    fn right_fit(&self, sizes: Layout, width: f32) -> Fit {
-        if !self.overlay.is_panel() {
-            return Fit::Hidden;
-        }
-        let whole = self.overlay == Overlay::Proposals && self.proposals.whole();
-        let default = if whole { sizes.wide } else { sizes.panel };
-        let area = width - sizes.sidebar;
-
-        fit(
-            self.drawers.right.width(default, area, whole),
-            f32::from(size::RIGHT_DRAWER_MIN),
-            area - f32::from(size::SPLIT_AGENT_MIN),
-            !self.panel_left(),
-        )
-    }
-
     /// One row of the hold banner, above the pane of a held workspace.
     fn banner_height(&self) -> f32 {
         let held = self.controller.panel_workspace().is_some_and(|ws| {
@@ -6677,8 +6297,7 @@ impl Shell {
 
     fn list_status(&self) -> Option<impl IntoElement + use<'_>> {
         let empty = self.controller.workspaces().cards().is_empty();
-        let text = match workspace_list::shown(&self.list_state, empty, self.controller.restore())?
-        {
+        let text = match workspace_list::shown(&self.link.list, empty, self.controller.restore())? {
             Shown::Failed(_) => "Workspaces unavailable",
             Shown::NoWorkspaces => empty_state::LIST_HINT,
             Shown::Loading | Shown::Restoring(_) => return None,
@@ -6697,7 +6316,7 @@ impl Shell {
         self.focus.is_focused(window)
             && !self.top_focused
             && !self.side_list_focused()
-            && (self.overlay == Overlay::None || self.panel_idle())
+            && self.overlay == Overlay::None
             && self.cover == Cover::None
     }
 
@@ -6717,6 +6336,10 @@ impl Shell {
     }
 
     fn scroll_to_cursor(&self) {
+        if self.open_tab() == Some(Tab::Mine) {
+            review_sidebar::reveal(self);
+            return;
+        }
         if self.controller.screen() == Screen::Reviews && self.open_tab() != Some(Tab::Prs) {
             review_sidebar::reveal_workspace(self);
             return;
@@ -6799,6 +6422,16 @@ impl Shell {
         self.notice = None;
         self.focus_top(false);
         self.focus_turns(false);
+        if self.open_tab() == Some(Tab::Mine) {
+            self.show(Screen::Fleet, window, cx);
+            self.sync_screen();
+            list_search::clear(self, window, cx);
+            self.go_to(ws, window, cx);
+            if self.controller.collapsed() {
+                self.controller.toggle_sidebar();
+            }
+            self.controller.reveal(ws);
+        }
         let outcome = self.controller.run_on(ws, action);
         // A removal waits for its second key, which the list must hear, not an overlay.
         let confirms = self.controller.awaiting_confirm();
@@ -6881,6 +6514,21 @@ impl Shell {
         cx.notify();
     }
 
+    /// The sidebar foot's way to the Finished screen.
+    fn finished_entry(&self, cx: &Context<'_, Self>) -> IconButton {
+        let shell = cx.entity().downgrade();
+
+        IconButton::new(
+            "sidebar-finished",
+            Lucide::Archive,
+            "Finished workspaces",
+            &self.theme,
+        )
+        .on_press(SCREEN_FINISHED, move |_, window, cx| {
+            let _gone = shell.update(cx, |shell, cx| shell.show(Screen::Finished, window, cx));
+        })
+    }
+
     fn sidebar_toggle(&self, cx: &Context<'_, Self>) -> IconButton {
         let (icon, action) = if self.controller.collapsed() {
             (Lucide::PanelLeftOpen, "Expand sidebar")
@@ -6957,6 +6605,7 @@ impl Shell {
                     .into_any_element()
                 },
             ))
+            .child(self.finished_entry(cx))
             .child(self.sidebar_toggle(cx))
     }
 
@@ -7009,6 +6658,7 @@ impl Shell {
                     Screen::Fleet
                     | Screen::Orchestrator
                     | Screen::Work
+                    | Screen::Prs
                     | Screen::Repos
                     | Screen::Running
                     | Screen::Checks
@@ -7022,7 +6672,8 @@ impl Shell {
                 div()
                     .flex()
                     .flex_none()
-                    .justify_end()
+                    .justify_between()
+                    .child(self.finished_entry(cx))
                     .child(self.sidebar_toggle(cx)),
             )
     }
@@ -7121,17 +6772,9 @@ impl Shell {
             self.section.list_width,
             self.controller.column_shown(),
         );
-        let width = f32::from(viewport.width);
         // With no sidebar, what it says stands beside the pane.
         let hidden = self.controller.column_shown() == Column::Hidden;
-        let keyboard =
-            self.focus.is_focused(window) && !self.top_focused && !self.side_list_focused();
-        let pane = self.pane_area(window, sizes, keyboard, cx);
-        let right = self.right_fit(sizes, width);
-        self.drawers.unseen = self.overlay.is_panel() && right == Fit::Hidden;
-        if right == Fit::Over {
-            self.terminals.show(Vec::new());
-        }
+        let pane = self.pane_area(window, sizes, cx);
         let prepared = self.top.as_mut().map(TopState::prepare);
         let top = self.top_line(prepared.as_ref(), cx);
         let main = div()
@@ -7220,7 +6863,7 @@ impl Shell {
 
     /// Drawn panes hand over their failures as they are built, so this comes after them.
     fn log_standing_failures(&mut self) {
-        if let ListState::Failed(message) = &self.list_state {
+        if let ListState::Failed(message) = &self.link.list {
             lines_view::fault(message);
         }
         if let Some(message) = lines_view::older_notice() {
@@ -7422,14 +7065,31 @@ enum Field {
     Comment,
 }
 
-/// A note left open in an overlay that is not showing does not count.
+const fn tab_place(tab: Tab) -> Place {
+    match tab {
+        Tab::Work => Place::Work,
+        Tab::Prs | Tab::Mine => Place::Reviews,
+        Tab::Perf => Place::Perf,
+        Tab::Checks => Place::Checks,
+        Tab::Running => Place::Running,
+        Tab::Repos => Place::Repos,
+        Tab::Finished => Place::Finished,
+        Tab::Audit => Place::Audit,
+        Tab::Armada => Place::Armada,
+        Tab::Changelog => Place::Changelog,
+        Tab::Settings => Place::Settings,
+        Tab::Welcome => Place::Welcome,
+        Tab::Orchestrator => Place::Window,
+    }
+}
+
+/// A note left open in an overlay that is not showing does not count. A denial and a note on a proposal are listed
+/// only while their pane has the keyboard.
 fn is_typing(overlay: Overlay, open: &[Field]) -> bool {
     overlay == Overlay::Composer
         || open.iter().any(|field| match field {
-            Field::Popup | Field::Comment => true,
+            Field::Popup | Field::Comment | Field::Denial | Field::Change => true,
             Field::Note => overlay == Overlay::Review,
-            Field::Change => overlay == Overlay::Proposals,
-            Field::Denial => matches!(overlay, Overlay::Requests | Overlay::Tab(Tab::Requests)),
         })
 }
 
@@ -7457,16 +7117,12 @@ pub(crate) fn key_of(keystroke: &gpui::Keystroke) -> Key {
     Key { name, modifiers }
 }
 
-/// I the chat composer, L work waiting for local review, P proposals, R requests waiting on the user.
+/// I the chat composer, L work waiting for local review.
 fn overlay_chord(event: &KeyDownEvent) -> Option<Overlay> {
     if is_toggle_composer(event) {
         Some(Overlay::Composer)
     } else if is_toggle_review(event) {
         Some(Overlay::Review)
-    } else if is_toggle_proposals(event) {
-        Some(Overlay::Proposals)
-    } else if is_toggle_requests(event) {
-        Some(Overlay::Requests)
     } else {
         None
     }
@@ -7623,6 +7279,7 @@ impl Render for Shell {
     fn render(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
         let begun = Instant::now();
         click_log::on_screen(self.controller.screen(), cx);
+        sdk_view::prepare(self, window, cx);
         if std::mem::take(&mut self.more.menu.stale) {
             self.more.menu.open = None;
             cx.defer_in(window, more_host::open_more);
@@ -7638,23 +7295,26 @@ impl Render for Shell {
         self.watch_needed(cx);
         popout_host::sync(self, cx);
         artifacts_host::sync(self, cx);
-        findings_host::sync(self, cx);
+        findings_glue::sync(self, cx);
         inbox_host::sync(self, cx);
         feedback_host::sync(self, cx);
         // a browser in its own window is synced by that window
         if !popout_host::out(self, popout_host::Panel::Browser) {
             browser_host::sync(self, window, cx);
         }
+        review_sidebar::sync_yours(self);
         popover_host::prune(self, cx);
-        if let Some(ws) = self.focus_channel.take() {
+        pending_side::sync(self);
+        requests_side::sync(self);
+        proposals_side::sync(self, cx);
+        if let Some(ws) = self.link.focus.take() {
             cx.defer_in(window, move |shell, window, cx| {
                 screensaver_host::close(shell, window, cx);
                 shell.go_to(&ws, window, cx);
                 window.activate_window();
             });
         }
-        self.focus_channel
-            .show(self.controller.workspaces().focused());
+        self.link.focus.show(self.controller.workspaces().focused());
         let element = self.build(window, cx);
         self.stats.record(begun.elapsed());
         if self.options.report_frames {
@@ -7666,13 +7326,15 @@ impl Render for Shell {
     }
 }
 
-fn window_actions(root: &Path, daemon: Option<Daemon>, stub: bool) -> Arc<Mutex<Actions>> {
-    let mut actions = Actions::new(root.to_owned(), daemon);
-    if stub {
-        actions.use_stub();
-    }
+fn animated_section(
+    launch: &Launch,
+    window: &Window,
+    cx: &mut Context<'_, Shell>,
+) -> GuiViewsSection {
+    let section = views_section(&launch.settings, launch.options);
+    glyph_motion::configure(section.animate && !launch.options.report_frames, window, cx);
 
-    Arc::new(Mutex::new(actions))
+    section
 }
 
 fn views_section(settings: &Settings, options: Options) -> GuiViewsSection {
@@ -7690,6 +7352,11 @@ fn views_section(settings: &Settings, options: Options) -> GuiViewsSection {
 fn requests_host<T>(root: &Path, daemon: Option<Daemon>, stub: Option<&T>) -> RequestsHost {
     let refused = requests_refused(under_agent(), stub);
     RequestsHost::new(root.to_path_buf(), daemon, refused).on_stub(stub)
+}
+
+fn proposals_host<T>(root: &Path, daemon: Option<Daemon>, stub: Option<&T>) -> ProposalsHost {
+    let refused = requests_refused(under_agent(), stub);
+    ProposalsHost::new(root.to_path_buf(), daemon, refused).on_stub(stub)
 }
 
 fn request_daemon(settings: &Settings) -> Option<Daemon> {
@@ -7711,23 +7378,6 @@ fn request_presses(shell: WeakEntity<Shell>) -> requests_view::OnPress {
     Rc::new(move |name, _, cx| {
         shell
             .update(cx, |shell, cx| shell.press_request(name, cx))
-            .unwrap_or_default();
-    })
-}
-
-fn note_line(shell: &WeakEntity<Shell>, shown: usize, cx: &mut App) {
-    shell
-        .update(cx, |shell, cx| {
-            shell.proposals.note_at(shown);
-            cx.notify();
-        })
-        .unwrap_or_default();
-}
-
-fn proposal_presses(shell: WeakEntity<Shell>) -> requests_view::OnPress {
-    Rc::new(move |name, window, cx| {
-        shell
-            .update(cx, |shell, cx| shell.press_proposal(name, window, cx))
             .unwrap_or_default();
     })
 }

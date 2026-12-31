@@ -1,0 +1,7 @@
+description = "The overbridge window on sample data: in Settings, searching shows rows from the Stacking and Guard pages, and the stack depth is raised and saved."
+width = 1280
+height = 720
+video = "gui-settings-simple-pages-859b3998.mp4"
+video_sha256 = "859b39981ca8bf0f4fd754b242f44acb5835d76abfa4e8703fa076fe2367d411"
+poster = "gui-settings-simple-pages-795084de.png"
+poster_sha256 = "795084de9d33047658e5c57b685c2bbec0c6b319be9c1b98a26654fdbf2eb291"

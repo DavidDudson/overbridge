@@ -116,7 +116,8 @@ async fn my_prs_are_read_as_the_typescript_code_reads_them() {
                 case["now"].as_u64().unwrap(),
                 false,
             )
-            .await,
+            .await
+            .map_err(String::from),
         );
         assert_eq!(got.to_string(), case["expected"].to_string(), "{name}");
 
@@ -239,7 +240,8 @@ async fn reviews_are_read_as_the_typescript_code_reads_them() {
                     ids: texts(&case["ids"]),
                 },
             )
-            .await,
+            .await
+            .map_err(String::from),
         );
         assert_eq!(got.to_string(), case["expected"].to_string(), "{name}");
 
@@ -347,6 +349,6 @@ async fn the_reviews_read_needs_a_login() {
     let err = read_full_rows(&Shared(Arc::clone(&fake)), &req)
         .await
         .unwrap_err();
-    assert_eq!(err, "the reviews list needs your login");
+    assert_eq!(err.to_string(), "the reviews list needs your login");
     assert_eq!(fake.count(), 0);
 }

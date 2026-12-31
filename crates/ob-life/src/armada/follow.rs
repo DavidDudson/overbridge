@@ -2,7 +2,8 @@
 
 use ob_armada::{Armada, Item, check, follow, works_in};
 use ob_fs::SystemPace;
-use ob_fs::inbox::{Once, Sender};
+use ob_fs::inbox::Once;
+use ob_inbox::Sender;
 use ob_inbox::push_once;
 use ob_work::Filed;
 use serde_json::Value;
@@ -11,7 +12,7 @@ use super::store;
 use super::tick::ORCHESTRATOR;
 use crate::caller::current_caller;
 use crate::failure::Failure;
-use crate::state::read_state_value;
+use crate::state::{read_state_value, record_in};
 use crate::{Ctx, journal};
 
 fn bare(id: &str) -> &str {
@@ -23,7 +24,7 @@ fn was_there(ctx: &Ctx<'_>, ws: &str, armada: &Armada) -> Result<bool, Failure> 
     let state = read_state_value(ctx)?;
     let created = state
         .as_ref()
-        .and_then(|root| root.get("workspaces")?.get(ws))
+        .and_then(|root| record_in(root, ws))
         .and_then(|record| record.get("created"))
         .and_then(Value::as_str);
 
@@ -166,7 +167,7 @@ pub(crate) fn join(ctx: &Ctx<'_>, ticket: &Filed<'_>) -> Option<String> {
                 priority: 5,
                 summary: "a follow-up ticket was left out of its armada",
                 body: &said,
-                sender: Sender::Orchestrator,
+                sender: Sender::Orchestrator.key(),
             };
 
             if !push_once(&ctx.env.meta(), ORCHESTRATOR, &message, &SystemPace) {

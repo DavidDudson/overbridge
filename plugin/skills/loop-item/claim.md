@@ -14,7 +14,7 @@ mcp__overbridge__checkout {"repo": "<repo>", "ref": "<proposedBranch from the br
 ```
 
 `overbridge checkout` claims the branch for this workspace and refuses if another workspace holds it.
-If it refuses, stop and tell the user which one does. Never use `git switch` or `git checkout`.
+If it refuses, stop and tell the user which one does.
 
 The brief never proposes a branch that exists and that no workspace claims. When its `branches` lists such a branch for this item, say so. Ask whether to carry it on (claim that branch instead) or start on `proposedBranch`.
 

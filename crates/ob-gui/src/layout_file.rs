@@ -1,16 +1,16 @@
 //! The window layout, kept across restarts in `<root>/.overbridge/gui-layout.json`.
 
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
-use ob_gui_diff_gpui::DiffPrefs;
 use ob_gui_diff_gpui::Mode;
+use ob_gui_diff_gpui::{DiffPrefs, Highlight, Signatures};
 use ob_gui_views::ArmadaPanels;
 use serde::{Deserialize, Serialize};
 
 use crate::browser_panel::PageSize;
-use crate::docked::Docked;
-use crate::layout::{Right, Split};
-use crate::sides::Sides;
+use crate::layout::Split;
+use crate::sides::{Content, Sides};
 
 /// The diff layout the user picked.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -42,16 +42,15 @@ impl From<Mode> for DiffLayout {
 }
 
 /// What the window keeps. An older file lacks keys, which take defaults.
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Default)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub(crate) struct Saved {
     #[serde(flatten)]
     pub(crate) split: Split,
     #[serde(flatten)]
     pub(crate) sides: Sides,
-    #[serde(default)]
-    pub(crate) docked: Option<Docked>,
-    #[serde(default, rename = "right-drawer")]
-    pub(crate) right: Right,
+    /// The content a one-pane window draws; an older file names it `docked`.
+    #[serde(default, rename = "one-pane", alias = "docked")]
+    pub(crate) single: Option<Content>,
     /// None while the width of each diff picks it.
     #[serde(default, rename = "diff-layout")]
     pub(crate) diff: Option<DiffLayout>,
@@ -64,6 +63,9 @@ pub(crate) struct Saved {
     /// The Armada screen's diagram and list.
     #[serde(default, rename = "armada-panels")]
     pub(crate) armada: ArmadaPanels,
+    /// The workspaces shown in the SDK view rather than the terminal.
+    #[serde(default, rename = "sdk-view")]
+    pub(crate) sdk: BTreeSet<String>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -80,6 +82,25 @@ struct SavedPrefs {
     follow: bool,
     #[serde(default)]
     item_names: bool,
+    #[serde(default, with = "SavedSignatures")]
+    signatures: Signatures,
+    #[serde(default, with = "SavedHighlight")]
+    highlight: Highlight,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(remote = "Highlight", rename_all = "kebab-case")]
+enum SavedHighlight {
+    Characters,
+    Words,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(remote = "Signatures", rename_all = "kebab-case")]
+enum SavedSignatures {
+    On,
+    Changed,
+    Off,
 }
 
 fn file(root: &Path) -> PathBuf {
@@ -96,8 +117,8 @@ pub(crate) fn load(root: &Path) -> Saved {
         .unwrap_or_default()
 }
 
-pub(crate) fn save(root: &Path, saved: Saved) {
-    if let Err(error) = ob_fs::write_json(&file(root), &saved) {
+pub(crate) fn save(root: &Path, saved: &Saved) {
+    if let Err(error) = ob_fs::write_json(&file(root), saved) {
         log::warn!("layout not saved: {error}");
     }
 }
@@ -109,8 +130,7 @@ mod tests {
     use pretty_assertions::assert_eq;
 
     use super::*;
-    use crate::layout::RightPanel;
-    use crate::sides::{Content, Side};
+    use crate::sides::Side;
 
     #[test]
     fn a_saved_layout_loads_again_and_a_bad_file_is_the_default() {
@@ -121,10 +141,7 @@ mod tests {
             sides: Sides::default()
                 .picked(Side::Left, Content::Shell)
                 .picked(Side::Right, Content::Tasks),
-            right: Right::default()
-                .dragged(400.0, 1000.0)
-                .showing(Some(RightPanel::Proposals)),
-            docked: Some(Docked::Tasks),
+            single: Some(Content::Tasks),
             diff: Some(DiffLayout::Unified),
             view: DiffPrefs {
                 everything: true,
@@ -132,6 +149,8 @@ mod tests {
                 threads_hidden: true,
                 follow: true,
                 item_names: true,
+                signatures: Signatures::Off,
+                highlight: Highlight::Words,
             },
             page: PageSize {
                 preset: Preset::Custom,
@@ -140,10 +159,11 @@ mod tests {
             armada: ArmadaPanels::default()
                 .resized(0.3)
                 .toggled_maximise(ArmadaPanel::List),
+            sdk: BTreeSet::from(["w1".to_owned()]),
         };
 
         let missing = load(root.path());
-        save(root.path(), layout);
+        save(root.path(), &layout);
         let saved = load(root.path());
         std::fs::write(file(root.path()), "{").expect("writes");
         let bad = load(root.path());
@@ -151,6 +171,40 @@ mod tests {
         assert_eq!(
             (missing, saved, bad),
             (Saved::default(), layout, Saved::default())
+        );
+    }
+
+    #[test]
+    fn a_file_with_a_docked_panel_keeps_it_picked() {
+        let root = tempfile::tempdir().expect("a root");
+        std::fs::create_dir_all(root.path().join(".overbridge")).expect("meta");
+        std::fs::write(file(root.path()), r#"{"docked":"ci"}"#).expect("writes");
+
+        assert_eq!(
+            load(root.path()),
+            Saved {
+                single: Some(Content::Ci),
+                ..Saved::default()
+            }
+        );
+    }
+
+    #[test]
+    fn a_file_with_a_drawer_loads_the_rest() {
+        let root = tempfile::tempdir().expect("a root");
+        std::fs::create_dir_all(root.path().join(".overbridge")).expect("meta");
+        std::fs::write(
+            file(root.path()),
+            r#"{"right-drawer":{"size":400.0,"shows":"proposals"},"one-pane":"ci"}"#,
+        )
+        .expect("writes");
+
+        assert_eq!(
+            load(root.path()),
+            Saved {
+                single: Some(Content::Ci),
+                ..Saved::default()
+            }
         );
     }
 
@@ -165,12 +219,12 @@ mod tests {
             Saved {
                 split: Split::dragged(500.0, 1000.0),
                 sides: Sides::default(),
-                docked: None,
-                right: Right::default(),
+                single: None,
                 diff: None,
                 view: DiffPrefs::default(),
                 page: PageSize::default(),
                 armada: ArmadaPanels::default(),
+                sdk: BTreeSet::new(),
             }
         );
     }

@@ -6,8 +6,8 @@ name: ci
 # changed (.github/scripts/ci-ok.sh). Add or rename shards freely behind it.
 #
 # Targets: every job under 10 min, the PR critical path under 7. Each timeout-minutes is about 2x the
-# job's p95 so a hung job fails fast. macOS is linted from Linux here, except the GUI crates, which need a macOS runner;
-# the macOS nix builds run nightly (nightly.yml).
+# job's p95 so a hung job fails fast. macOS is linted from Linux here, except the GUI crates, which need a macOS runner
+# and so run on pushes to main only; the macOS nix builds run nightly (nightly.yml).
 on:
   pull_request:
   push:
@@ -87,11 +87,15 @@ jobs:
       - run: nix develop .#docs -c just docs-check
 
   rs-test:
-    name: rust / test
+    name: rust / test (${{ matrix.shard }}/2)
     needs: changes
     if: needs.changes.outputs.rust == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
     steps:
       - uses: actions/checkout@v7
       - uses: extractions/setup-just@v4
@@ -102,7 +106,7 @@ jobs:
       - uses: taiki-e/install-action@v2
         with:
           tool: cargo-nextest@0.9.149
-      - run: just rs-test
+      - run: just rs-test --partition hash:${{ matrix.shard }}/2
 
   gui:
     name: rust / gui
@@ -129,10 +133,11 @@ jobs:
       - run: just gui-flows ci
 
   # GPUI needs Apple's SDK and Metal, so zig on Linux cannot stand in: these gates and the window smoke run on macOS.
+  # Pushes to main only: the job and its runner wait kept pull requests over the wall-time target.
   gui-mac:
     name: rust / gui (macos)
     needs: changes
-    if: needs.changes.outputs.gui == 'true'
+    if: github.event_name == 'push' && needs.changes.outputs.gui == 'true'
     runs-on: macos-latest
     timeout-minutes: 30
     steps:
@@ -152,36 +157,44 @@ jobs:
           plutil -lint "$RUNNER_TEMP/Overbridge.app/Contents/Info.plist"
           test -s "$RUNNER_TEMP/Overbridge.app/Contents/Resources/Overbridge.icns"
 
-  # The non-GUI compile gates share one job, so they queue once and share one cache. Clippy for macOS runs on Linux, so a
+  # The non-GUI compile gates, split by target so neither leg is the last to finish. Clippy for macOS runs on Linux, so a
   # macOS-only compile or lint error fails its own PR without a macOS runner.
   rs-lint:
-    name: rust / lint
+    name: rust / lint (${{ matrix.leg }})
     needs: changes
     if: needs.changes.outputs.rust == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        leg: [linux, macos-target]
     steps:
       - uses: actions/checkout@v7
       - uses: extractions/setup-just@v4
       - run: rustup toolchain install
-      - run: rustup target add aarch64-apple-darwin
+      - if: matrix.leg == 'macos-target'
+        run: rustup target add aarch64-apple-darwin
       - uses: Swatinem/rust-cache@v2
         with:
+          key: ${{ matrix.leg }}
           save-if: ${{ github.ref == 'refs/heads/main' }}
-      - uses: mlugg/setup-zig@v2
+      - if: matrix.leg == 'macos-target'
+        uses: mlugg/setup-zig@v2
         with:
           version: 0.16.0
-      - uses: taiki-e/install-action@v2
+      - if: matrix.leg == 'macos-target'
+        uses: taiki-e/install-action@v2
         with:
           tool: cargo-zigbuild@0.23.4
-      - if: ${{ !cancelled() }}
+      - if: ${{ !cancelled() && matrix.leg == 'linux' }}
         run: just rs-clippy
-      - if: ${{ !cancelled() }}
+      - if: ${{ !cancelled() && matrix.leg == 'linux' }}
         run: just rs-check-nodev
-      - if: ${{ !cancelled() }}
-        run: just rs-clippy-mac
-      - if: ${{ !cancelled() }}
+      - if: ${{ !cancelled() && matrix.leg == 'linux' }}
         run: just rs-doc
+      - if: ${{ !cancelled() && matrix.leg == 'macos-target' }}
+        run: just rs-clippy-mac
 
   rs-static:
     name: rust / static
@@ -278,7 +291,7 @@ jobs:
           RUST: ${{ needs.changes.outputs.rust }}
           NIX: ${{ needs.changes.outputs.nix }}
           SITE: ${{ needs.changes.outputs.site }}
-          GUI: ${{ needs.changes.outputs.gui }}
+          GUI: ${{ github.event_name == 'push' && needs.changes.outputs.gui }}
           BUDGET: ${{ needs.changes.outputs.budget }}
           NEEDS: ${{ toJSON(needs) }}
         run: .github/scripts/ci-ok.sh <<<"$NEEDS"

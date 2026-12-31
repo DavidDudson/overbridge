@@ -13,32 +13,25 @@ publish.workspace = true
 name = "ob_cli"
 
 [dependencies]
+ob-config-run = { path = "../ob-config-run" }
 ob-termtext = { path = "../ob-termtext" }
 ob-argv = { path = "../ob-argv" }
 ob-automation = { path = "../ob-automation" }
-ob-ids = { path = "../ob-ids" }
 jiff.workspace = true
 ob-config = { path = "../ob-config" }
+ob-env = { path = "../ob-env" }
 ob-fs = { path = "../ob-fs" }
 ob-git = { path = "../ob-git" }
-ob-meter = { path = "../ob-meter" }
 ob-proc = { path = "../ob-proc" }
-ob-prlist = { path = "../ob-prlist" }
 ob-proto = { path = "../ob-proto" }
 ob-spawn = { path = "../ob-spawn" }
 ob-stacks = { path = "../ob-stacks" }
 ob-time = { path = "../ob-time" }
 ob-state = { path = "../ob-state" }
 ob-units = { path = "../ob-units" }
-regress.workspace = true
-serde.workspace = true
-serde-saphyr.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
-sha1.workspace = true
 toml.workspace = true
-url.workspace = true
-
 [dev-dependencies]
 pretty_assertions.workspace = true
 rstest.workspace = true

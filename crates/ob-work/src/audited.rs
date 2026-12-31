@@ -4,12 +4,11 @@
 use std::path::{Component, Path, PathBuf};
 
 use ob_cli::Env;
-use ob_proc::ProcFs;
-use ob_proc::tree::{ancestry, by_pid_of};
 use serde_json::json;
 
+pub(crate) use ob_cmd::{comment_mode, comment_refusal, fail, is_agent};
+
 use crate::registry::Failed;
-use crate::{Exit, Io};
 
 /// A history file is cut to its newest half once it passes this size.
 const MAX_HISTORY_BYTES: u64 = 4 * 1024 * 1024;
@@ -113,32 +112,7 @@ pub(crate) fn cut_to_newest_half(file: &Path) -> std::io::Result<()> {
     if std::fs::metadata(file)?.len() <= MAX_HISTORY_BYTES {
         return Ok(());
     }
-    let text = std::fs::read_to_string(file)?;
-    let lines: Vec<&str> = text.lines().filter(|line| !line.is_empty()).collect();
-    let kept = lines.get(lines.len() / 2..).unwrap_or_default();
-
-    ob_fs::write_atomic_mode(file, format!("{}\n", kept.join("\n")).as_bytes(), 0o600)
-        .map_err(Into::into)
-}
-
-pub(crate) fn fail(io: &mut Io<'_>, why: &str) -> Exit {
-    drop(writeln!(io.err, "overbridge: {why}"));
-    Exit::Code(1)
-}
-
-/// Whether this process runs under an agent: `CLAUDECODE` is set or an ancestor is `claude`.
-pub(crate) fn is_agent() -> bool {
-    if std::env::var("CLAUDECODE").is_ok_and(|value| !value.is_empty()) {
-        return true;
-    }
-    let Some(procs) = ProcFs::system().and_then(|fs| fs.list_proc_info(&[], false)) else {
-        return false;
-    };
-    let by_pid = by_pid_of(&procs);
-
-    ancestry(&by_pid, std::process::id())
-        .iter()
-        .any(|proc| proc.comm == "claude")
+    ob_fs::cut_to_newest_half(file)
 }
 
 /// The workspace under `root` that `dir` is in, unless hidden.
@@ -213,4 +187,41 @@ pub(crate) fn words_of<'a>(args: &[&'a str]) -> Result<Vec<&'a str>, Failed> {
     }
 
     Ok(words)
+}
+
+#[cfg(test)]
+mod tests {
+    use rstest::rstest;
+
+    use super::*;
+
+    #[rstest]
+    #[case::off("none", true, Some(ob_config::COMMENT_REFUSAL))]
+    #[case::on("all", true, None)]
+    #[case::a_person("none", false, None)]
+    fn comments_mode_refuses_an_agent(
+        #[case] mode: &str,
+        #[case] under_agent: bool,
+        #[case] refusal: Option<&str>,
+    ) {
+        let dir = tempfile::tempdir().unwrap();
+        let env = Env {
+            cwd: dir.path().to_path_buf(),
+            root: dir.path().to_path_buf(),
+            name: Some("ws1".to_owned()),
+        };
+        std::fs::create_dir_all(env.meta()).unwrap();
+        std::fs::write(
+            env.meta().join("state.json"),
+            r#"{"workspaces":{"ws1":{"repos":{"app":{}}}}}"#,
+        )
+        .unwrap();
+        std::fs::write(
+            env.root.join("config.yml"),
+            format!("version: 1\nrepos:\n  app:\n    comments: {{ mode: {mode} }}\n"),
+        )
+        .unwrap();
+
+        assert_eq!(comment_refusal(&env, under_agent), refusal);
+    }
 }

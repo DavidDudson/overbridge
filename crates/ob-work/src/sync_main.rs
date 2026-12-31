@@ -791,11 +791,15 @@ pub(crate) fn run(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
         None => "main".to_owned(),
     };
     // a branch cut from another one syncs with that one
-    let base_branch = repo_name
+    let claimed = repo_name
         .as_deref()
         .zip(env.name.as_deref())
-        .and_then(|(repo, ws)| ob_cli::env::claim_base(&env.root, ws, repo))
-        .unwrap_or(default_branch);
+        .map(|(repo, ws)| ob_cli::env::claim_base(&env.root, ws, repo))
+        .transpose();
+    let base_branch = match claimed {
+        Ok(found) => found.flatten().unwrap_or(default_branch),
+        Err(fault) => return refuse(io, &fault.to_string()),
+    };
     let branch = run_out(dir, &["branch", "--show-current"]).stdout;
     let layers: Vec<String> = repo_name
         .as_ref()
@@ -822,7 +826,7 @@ pub(crate) fn run(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
     let owner_of = |layers: &RootLayers| {
         repo_name
             .as_deref()
-            .and_then(|name| ob_cli::repos::owner_of(env, layers, name).flatten())
+            .and_then(|name| ob_cli::repos::owner_of(env, layers.to_json(), name).flatten())
     };
     let configured = configured_rebase(&env.root, dir, repo_name.as_deref(), owner_of);
     let configured_rebase = matches!(configured, Ok(true));

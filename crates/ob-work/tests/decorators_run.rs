@@ -4,6 +4,7 @@
 //! `tests/golden/decorators-run-root` (frozen; edit by hand). `@NOW@` is the run's clock, `@PID@` this live
 //! process.
 
+use ob_provider_github_actions_run::CI;
 use std::collections::BTreeMap;
 use std::error::Error;
 use std::path::{Path, PathBuf};
@@ -144,6 +145,7 @@ fn a_run_prints_and_leaves_what_typescript_does() -> Res<()> {
         let exit = run(
             &env,
             &words,
+            (ob_provider::Registry::new(&[]), CI.runs),
             &mut Io {
                 now_ms: NOW,
                 out: &mut out,

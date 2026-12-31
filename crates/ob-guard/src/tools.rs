@@ -215,8 +215,11 @@ impl<'a> Scope<'a> {
     }
 }
 
-/// The `gh pr` command a `gh_pr_*` tool call runs, for the rules that read commands.
+/// The `gh` command a `gh_pr_*` or `gh_stack_submit` tool call runs, for the rules that read commands.
 pub(crate) fn pr_tool_command(tool: &str, input: &Map<String, Value>) -> Option<String> {
+    if tool == "mcp__overbridge__gh_stack_submit" {
+        return Some("gh stack submit".to_owned());
+    }
     let verb = tool.strip_prefix("mcp__overbridge__gh_pr_")?;
     // quoted only when a shell would need it, so deny rules match as they do on `gh`
     let quoted = |text: &str| {
@@ -305,6 +308,16 @@ fn rules(input: &hook::Input, ctx: &Ctx) -> Verdict {
             .map_or(Verdict::Allow, |reason| Verdict::Block(reason.to_owned()));
     }
 
+    if mcp_comment(tool) {
+        let named = string_field(ti, "owner")
+            .zip(string_field(ti, "repo"))
+            .map(|(owner, repo)| format!("{owner}/{repo}"));
+
+        if let Some(why) = crate::bash::comment_refusal(ctx, named.into_iter().collect()) {
+            return Verdict::Block(why.to_owned());
+        }
+    }
+
     if let Some(command) = pr_tool_command(tool, ti) {
         return crate::bash::pr_write_refusal(&command, ctx).map_or(Verdict::Allow, Verdict::Block);
     }
@@ -356,6 +369,35 @@ fn local_refusal(tool: &str, scope: &Scope<'_>, path: &str, abs: PathBuf) -> Opt
     };
 
     crate::local_dirs::refusal(scope, &abs, reach)
+}
+
+/// A GitHub, Jira or Atlassian MCP tool that writes a comment or a review.
+fn mcp_comment(tool: &str) -> bool {
+    tool.strip_prefix("mcp__")
+        .and_then(|rest| rest.split_once("__"))
+        .is_some_and(|(server, verb)| {
+            let server = server.to_ascii_lowercase();
+            let verb = verb.to_ascii_lowercase();
+
+            ["github", "jira", "atlassian"]
+                .iter()
+                .any(|name| server.contains(name))
+                && ["comment", "review", "reply"]
+                    .iter()
+                    .any(|word| verb.contains(word))
+                && ![
+                    "get",
+                    "list",
+                    "search",
+                    "request",
+                    "resolve",
+                    "unresolve",
+                    "delete",
+                    "dismiss",
+                ]
+                .iter()
+                .any(|read| verb.starts_with(read))
+        })
 }
 
 pub(crate) const FETCH_TOOL: &str = "WebFetch";

@@ -8,8 +8,8 @@ use std::cell::RefCell;
 use std::collections::BTreeSet;
 use std::path::Path;
 
-use ob_fs::inbox::Notice;
 use ob_gh::{PrListCache, PrListKind};
+use ob_inbox::Notice;
 use ob_proto::state::State;
 use ob_sweep::{
     PortError, ReviewEnvConfig, ReviewOpen, ReviewPort, ReviewReport, ReviewRow, ReviewRows,
@@ -95,7 +95,7 @@ impl World<'_, '_> {
 
         let since = i64::try_from(ctx.now_ms)
             .ok()
-            .and_then(ob_cli::prlist_rows::iso)
+            .and_then(ob_refresh::prlist_rows::iso)
             .ok_or_else(|| Failure::say("the clock is outside the range of timestamps"))?;
 
         // before the checkout, so no hook runs over the PR's files

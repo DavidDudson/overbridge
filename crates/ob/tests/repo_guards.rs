@@ -335,7 +335,7 @@ const RAW_PRESSES: &[(&str, usize, &str)] = &[
     ),
     (
         "ob-gui/src/shell.rs",
-        2,
+        1,
         "a divider records only its double click",
     ),
     (
@@ -1958,10 +1958,11 @@ fn the_cleanup_table_lists_every_reason() -> Result<(), String> {
 
 const CI_RUNS: &str = r#"[
   {"databaseId":1,"workflowName":"ci","headBranch":"a","headSha":"s1","conclusion":"success","createdAt":"2026-01-01T00:00:00Z"},
-  {"databaseId":2,"workflowName":"ci","headBranch":"b","headSha":"s2","conclusion":"failure","createdAt":"2026-01-01T01:00:00Z"}
+  {"databaseId":2,"workflowName":"ci","headBranch":"b","headSha":"s2","conclusion":"failure","createdAt":"2026-01-01T01:00:00Z"},
+  {"databaseId":3,"workflowName":"ci","headBranch":"c","headSha":"s3","conclusion":"cancelled","createdAt":"2026-01-01T02:00:00Z"}
 ]"#;
 
-/// Run 1 is green: lint, then build. Run 2 fails its test once and passes on the second attempt.
+/// Run 1 is green: lint, then build. Run 2 fails its test once and passes on the second attempt. Run 3 was cancelled with a job still queued.
 const CI_JOBS: &str = r#"
 {"id":11,"run_id":1,"run_attempt":1,"name":"lint","conclusion":"success","labels":["ubuntu-latest"],"created_at":"2026-01-01T00:00:00Z","started_at":"2026-01-01T00:01:00Z","completed_at":"2026-01-01T00:02:00Z"}
 {"id":12,"run_id":1,"run_attempt":1,"name":"build","conclusion":"success","labels":["macos-14"],"created_at":"2026-01-01T00:02:00Z","started_at":"2026-01-01T00:03:00Z","completed_at":"2026-01-01T00:07:30Z"}
@@ -1970,19 +1971,24 @@ const CI_JOBS: &str = r#"
 {"id":23,"run_id":2,"run_attempt":1,"name":"ok","conclusion":"failure","labels":["ubuntu-latest"],"created_at":"2026-01-01T01:03:00Z","started_at":"2026-01-01T01:03:00Z","completed_at":"2026-01-01T01:03:10Z"}
 {"id":24,"run_id":2,"run_attempt":1,"name":"lint","conclusion":"success","labels":["ubuntu-latest"],"created_at":"2026-01-01T01:00:00Z","started_at":"2026-01-01T01:00:00Z","completed_at":"2026-01-01T01:01:00Z"}
 {"id":25,"run_id":2,"run_attempt":2,"name":"lint","conclusion":"success","labels":["ubuntu-latest"],"created_at":"2026-01-01T01:10:00Z","started_at":"2026-01-01T01:00:00Z","completed_at":"2026-01-01T01:01:00Z"}
+{"id":26,"run_id":2,"run_attempt":1,"name":"bench","conclusion":"cancelled","labels":["ubuntu-latest"],"created_at":"2026-01-01T01:00:00Z","started_at":"2026-01-01T01:00:00Z","completed_at":"2026-01-01T01:02:00Z","steps":[{"name":"bench","conclusion":"cancelled"}]}
 {"id":22,"run_id":2,"run_attempt":2,"name":"test","conclusion":"success","labels":["ubuntu-latest"],"created_at":"2026-01-01T01:10:00Z","started_at":"2026-01-01T01:10:00Z","completed_at":"2026-01-01T01:13:00Z"}
+{"id":31,"run_id":3,"run_attempt":1,"name":"lint","conclusion":"success","labels":["ubuntu-latest"],"created_at":"2026-01-01T02:00:00Z","started_at":"2026-01-01T02:00:00Z","completed_at":"2026-01-01T02:01:00Z"}
+{"id":32,"run_id":3,"run_attempt":1,"name":"gui","conclusion":"cancelled","labels":["macos-14"],"created_at":"2026-01-01T02:00:00Z","started_at":"2026-01-01T02:00:00Z","completed_at":"2026-01-01T02:15:00Z","steps":[]}
 "#;
 
 #[rstest]
 #[case::wall_includes_queueing("/workflows/0/wall/p50", "7.5")]
 #[case::critical_path_is_execution_of_the_chain("/workflows/0/critical_path/p50", "5.5")]
 #[case::half_the_finished_runs_are_red("/workflows/0/red_rate", "0.5")]
-#[case::skipped_and_carried_over_jobs_are_left_out("/sample/jobs", "6")]
-#[case::each_job_rounds_up_to_a_minute("/workflows/0/billed_minutes", "14")]
-#[case::billed_minutes_per_pr("/per_pr/billed_minutes/p90", "8")]
+#[case::skipped_and_carried_over_jobs_are_left_out("/sample/jobs", "8")]
+#[case::each_job_rounds_up_to_a_minute("/workflows/0/billed_minutes", "17")]
+#[case::billed_minutes_per_pr("/per_pr/billed_minutes/p90", "10")]
 #[case::failure_names_its_step("/failures/0/step", "\"cargo test\"")]
 #[case::lone_failure("/failures/0/sole", "1")]
 #[case::passed_on_the_same_commit("/failures/0/flaky", "1")]
+#[case::only_cancelled_jobs_that_ran_take_time("/workflows/0/cancelled_minutes", "2")]
+#[case::a_run_with_a_job_cancelled_in_the_queue_is_not_green("/workflows/0/wall/n", "1")]
 fn audit_ci_computes(#[case] at: &str, #[case] want: &str) -> Result<(), String> {
     let dir = tempfile::tempdir().map_err(|error| error.to_string())?;
     let (runs, jobs) = (dir.path().join("runs"), dir.path().join("jobs"));
@@ -2005,5 +2011,54 @@ fn audit_ci_computes(#[case] at: &str, #[case] want: &str) -> Result<(), String>
         stats.pointer(at).map(ToString::to_string),
         Some(want.to_owned())
     );
+    Ok(())
+}
+
+const PROBED_REPL: &str =
+    r#"{"hook_event_name":"PreToolUse","tool_name":"REPL","tool_use_id":"toolu_1"}"#;
+const HARNESS_DELIVERY: &str =
+    r#"{"message":{"content":[{"type":"tool_result","tool_use_id":"poll_1"}]}}"#;
+
+#[rstest]
+#[case::holds(&[PROBED_REPL], HARNESS_DELIVERY, 0)]
+#[case::the_models_own_poll(
+    &[PROBED_REPL, r#"{"hook_event_name":"PreToolUse","tool_name":"Poll","tool_use_id":"toolu_2"}"#],
+    HARNESS_DELIVERY,
+    0
+)]
+#[case::hook_before_a_harness_poll(
+    &[PROBED_REPL, r#"{"hook_event_name":"PreToolUse","tool_name":"Poll","tool_use_id":"poll_1"}"#],
+    HARNESS_DELIVERY,
+    1
+)]
+#[case::hook_under_a_new_id_prefix(
+    &[PROBED_REPL, r#"{"hook_event_name":"PostToolUse","tool_name":"Poll","tool_use_id":"harness_1"}"#],
+    "{}",
+    1
+)]
+#[case::unreadable_poll_id(
+    &[PROBED_REPL, r#"{"hook_event_name":"PreToolUse","tool_name":"Poll","tool_use_id":123}"#],
+    HARNESS_DELIVERY,
+    2
+)]
+#[case::hooks_never_loaded(&[], HARNESS_DELIVERY, 2)]
+#[case::no_harness_poll(&[PROBED_REPL], "{}", 2)]
+fn the_harness_poll_check_judges_a_probe(
+    #[case] hooks: &[&str],
+    #[case] transcript: &str,
+    #[case] code: i32,
+) -> Result<(), String> {
+    let dir = tempfile::tempdir().map_err(|error| error.to_string())?;
+    let (log, session) = (dir.path().join("hooks"), dir.path().join("session"));
+    fs::write(&log, hooks.join("\n")).map_err(|error| error.to_string())?;
+    fs::write(&session, transcript).map_err(|error| error.to_string())?;
+    let (got, _, stderr) = run_script(
+        "harness-poll.sh",
+        &[Path::new("judge"), &log, &session],
+        "",
+        &[],
+    )?;
+
+    assert_eq!(got, code, "{stderr}");
     Ok(())
 }

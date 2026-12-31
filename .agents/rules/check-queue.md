@@ -7,7 +7,7 @@ paths:
   - "crates/ob-machine/src/reclaim*.rs"
   - "crates/ob-meter/**"
   - "crates/ob-job/**"
-  - "crates/ob-cli/src/refresh.rs"
+  - "crates/ob-refresh/src/refresh.rs"
   - "crates/ob/tests/job_rows.rs"
   - "crates/ob-machine/src/priority_run.rs"
   - "crates/ob-machine/src/reap_run.rs"
@@ -20,6 +20,7 @@ paths:
 - Under `check-scope.lint: changed`, lint only changed files with typed rules off, and build nothing before it (`crates/ob-check/src/changed/lint.rs`, `eslint_changed.mjs`).
 - Let only the cargo and `just` full-suite rules pass a `--changed` step and a detached holder, plus the lint rule for an `nx run` step; keep every other scope rule on them.
 - Never let `check --changed` plan a `check-scope.full-suite-recipes` recipe for a Cargo target under `enforce`: narrow to the reached packages. Keep the full run when the changes or packages cannot be listed.
+- Refuse a new check for unacknowledged inbox messages only at `run`'s entry (`crates/ob-check/src/flow/inbox_gate.rs`), never for a detached holder or a check inside a held run.
 - Apply `check-defer` only to a direct run, never a `--changed` step or a detached holder; `--force` overrides it (`crates/ob-check/src/flow/defer.rs`).
 - Add a new command wrapper (`direnv exec`, `nix develop -c` and the like) to `wrapped_command` in `crates/ob-shellview/src/invocations.rs`; never unwrap `overbridge check`.
 - Under `check-split`, give a cargo ticket its worktree as `lane`: one runs per lane, a held sibling blocks no one and takes its place again when the lane frees. Split only a command whose per-package parts run the same tests (`crates/ob-check/src/changed/cargo.rs`).
@@ -41,10 +42,10 @@ paths:
 - Treat only exit 0 as a recorded run time for `skip-queue-seconds`.
 - Use `ob_checkq::predict` only for what is shown (ETAs); the gate and the time limit read exact run times (`recorded_for`). Mark an estimate taken from similar commands.
 - Let a heavy check skip the queue only through `heavy_skips_queue` (`crates/ob-checkq/src/gate.rs`): every kept run quick, the memory floor held, running heavy checks within `heavy-max-parallel`.
-- Add a heavy program to `HEAVY_PROGRAMS` in `crates/ob-check/src/flow_heavy.rs` and `crates/ob-machine/src/reclaim.rs`.
+- Add a heavy program to the `heavy_programs` fact of its `ob-provider-*` crate, or to `heavy_processes` when only reclaim treats it as heavy. Add a check's env variable to `check_env`.
 - Write a check-command command key only after `record::redact_command` redacts it.
 - Key a reuse of a check on the worktree tree, or on `check-inputs` globs (`inputs:` prefix; no match means no reuse).
-- Salt a `check-inputs` stamp with the worktree path, except for a command in `check-verify-only` whose matches are all files.
+- Namespace a `check-inputs` stamp with the worktree path, except for a command in `check-verify-only` whose matches are all files.
 - Record a check answered from the pass or failure store as `check-reuse`; a `check` record is a command that ran.
 - Keep only plain relative names in a check record's `tool` and `targets` (`crates/ob-check/src/targets.rs`), and take `counts` only from output the run already keeps; never pipe a run just to count.
 - In this repo's `check-inputs`, only exclude a path the gate cannot read, and pin it in `crates/ob/tests/repo_guards.rs`.
@@ -62,9 +63,9 @@ paths:
 - Record each pressure step as a `reclaim` history record with `action`.
 - Keep `config.schema.json` and the README in step with `MACHINE_KEYS`.
 
-- Add a new periodic child command to `ob_cli::refresh::job_of`.
+- Add a new periodic child command to `ob_refresh::refresh::job_of`.
 - Call `markJobFailed()`/`ob_meter::mark_failed()` where a job exits 0 but keeps cached rows after an error.
-- Keep `ob-meter` at layer 1 (rustix and `ob-fs` only) and `ob-job` at layer 2.
+- Keep `ob-meter` at layer 1 (rustix and `ob-fs` only) and `ob-job` at layer 3.
 - Tag Rust job rows `impl: "rust"`.
 - Cover a new job row in `crates/ob/tests/job_rows.rs`.
 

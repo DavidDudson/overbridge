@@ -1,5 +1,6 @@
 //! Comments on an artifact's blocks: how a document splits, what a comment is on and what the agent is sent.
 
+use ob_gui_api::{Key, Modifiers};
 use ob_gui_diff::flat_line;
 
 use crate::comment_set::CommentSet;
@@ -10,6 +11,11 @@ const QUOTED_CHARS: usize = 400;
 pub(crate) type Id = (String, String);
 
 pub(crate) type Comments = CommentSet<Id, Block>;
+
+/// Whether `key` approves a waiting plan.
+pub(crate) fn approves(key: &Key) -> bool {
+    key.name == "y" && key.modifiers == Modifiers::NONE
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Block {

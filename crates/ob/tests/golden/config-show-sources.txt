@@ -64,6 +64,7 @@ gui-views.pane-cap: 1  # default
 gui-views.list-width: 360  # default
 gui-views.top-height: 300  # default
 gui-chat.enabled: false  # default
+gui-chat.sessions: false  # default
 gui-chat.tool-output-lines: 8  # default
 gui-chat.history-size: 100  # default
 gui-chat.suggestions: 5  # default

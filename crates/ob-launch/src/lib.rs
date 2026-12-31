@@ -26,7 +26,7 @@ pub use site::{
     Site, SiteFiles, agent_dir, can_resume, claude_config, current_launch, has_transcript,
     non_empty, on_path, own_command, package_dir, scaffold, transcript_dir, trusted,
 };
-pub use spawn_spec::{is_orchestration_session, spawn_spec};
+pub use spawn_spec::{chat_spec, is_orchestration_session, spawn_spec};
 pub use state::{
     Record, agent_of, describe, js_key_order, read_state_value, read_workspace, repo_names,
     workspaces_of,

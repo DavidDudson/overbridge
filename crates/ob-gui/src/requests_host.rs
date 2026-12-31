@@ -1,6 +1,7 @@
 //! No window types. A decision is a [`Job`] that the shell runs off the window's thread; its [`Done`] returns to
 //! [`RequestsHost::finish`], which shows why obd refused it and takes in the requests read afterwards.
 
+use std::collections::BTreeSet;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -8,7 +9,10 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use jiff::Timestamp;
 use jiff::tz::TimeZone;
 use ob_gui_api::{Key, KeyOutcome, Pane as _};
-use ob_gui_views::{ActionCall, FetchError, RequestSections, RequestsPane, ViewKey, ViewLine};
+use ob_gui_views::{
+    ActionCall, FetchError, PromptReply, RequestScope, RequestSections, RequestsPane, ViewKey,
+    ViewLine,
+};
 
 use crate::actions::Actions;
 use crate::daemon::Daemon;
@@ -17,9 +21,14 @@ use crate::top_host::Prefetched;
 
 /// Blocking: run it on a background thread. Posts the decision, if any, before the read.
 pub(crate) struct Job {
-    call: Option<ActionCall>,
+    call: Option<Decision>,
     actions: Arc<Mutex<Actions>>,
     daemon: Option<Daemon>,
+}
+
+enum Decision {
+    Action(ActionCall),
+    Prompt(PromptReply),
 }
 
 pub(crate) struct Done {
@@ -32,7 +41,10 @@ impl Job {
         let note = self.call.and_then(|call| {
             self.actions.lock().map_or_else(
                 |_| Some("Actions unavailable: action state lock failed".to_owned()),
-                |mut actions| actions.post(&call).err(),
+                |mut actions| match &call {
+                    Decision::Action(call) => actions.post(call).err(),
+                    Decision::Prompt(reply) => actions.answer_prompt(reply).err(),
+                },
             )
         });
         let body = self.daemon.as_ref().map_or_else(
@@ -126,7 +138,12 @@ impl RequestsHost {
         } else {
             self.pane.key(key)
         };
-        let job = self.pane.take_call().map(|call| Job {
+        let decided = self
+            .pane
+            .take_call()
+            .map(Decision::Action)
+            .or_else(|| self.pane.take_reply().map(Decision::Prompt));
+        let job = decided.map(|call| Job {
             call: Some(call),
             actions: Arc::clone(&self.actions),
             daemon: self.daemon.clone(),
@@ -139,12 +156,21 @@ impl RequestsHost {
         self.pane.writing()
     }
 
-    pub(crate) fn select_workspace(&mut self, ws: &str) {
-        self.pane.select_workspace(ws);
+    /// True when the scope changed.
+    pub(crate) fn show(&mut self, scope: RequestScope) -> bool {
+        self.pane.show(scope)
     }
 
-    pub(crate) fn waiting_in(&self, ws: &str) -> usize {
-        self.pane.waiting_in(ws)
+    pub(crate) fn reland(&mut self) {
+        self.pane.reland();
+    }
+
+    pub(crate) fn pending(&self, scope: &RequestScope) -> BTreeSet<String> {
+        self.pane.pending(scope)
+    }
+
+    pub(crate) fn waiting(&self, scope: &RequestScope) -> usize {
+        self.pane.waiting(scope)
     }
 
     pub(crate) const fn wants_escape(&self) -> bool {
@@ -174,8 +200,12 @@ impl RequestsHost {
         self.apply(done.body);
     }
 
-    pub(crate) fn sections(&mut self) -> RequestSections {
+    /// Brings the clock the card's expiry is read against up to date.
+    pub(crate) fn tick(&mut self) {
         self.pane.set_now(now_ms());
+    }
+
+    pub(crate) fn sections(&self) -> RequestSections {
         let mut sections = self.pane.sections();
         if let Some(note) = &self.note {
             sections.prompt.push(ViewLine::fault(note));

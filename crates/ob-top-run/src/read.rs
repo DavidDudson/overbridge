@@ -170,7 +170,7 @@ impl Reads for System<'_> {
         let layers = self.root.borrow_mut().layers();
         let limits = Limits::of(&layers);
         let layers = layers.as_ref().as_ref().map_err(Clone::clone)?;
-        let owner = ob_cli::repos::owner_of(self.env, layers, &at.repo)
+        let owner = ob_cli::repos::owner_of(self.env, layers.to_json(), &at.repo)
             .ok_or_else(|| Failure("cannot read the repo registry".to_owned()))?;
         let file = Path::new(&at.dir).join("overbridge.yml");
         let config = load_config_file(&file, Some(&at.repo), layers, owner.as_deref())

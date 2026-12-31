@@ -153,3 +153,25 @@ fn each_release_style_shows_only_what_the_reply_proves(
 
     assert_eq!(shown.as_deref(), Some(expected));
 }
+
+#[test]
+fn a_merge_after_the_tag_is_not_one_its_steps_describe() {
+    let mut reply = reply(&[], &[("v2", "b")], &[]);
+    let history = &mut reply["defaultBranchRef"]["target"]["history"]["nodes"];
+    let mut newer = history[0].clone();
+    newer["oid"] = json!("c");
+    newer["parents"] = json!({"nodes": [{"oid": "b"}]});
+    newer["associatedPullRequests"]["nodes"][0]["number"] = json!(3);
+    *history = json!([newer, history[0], history[1]]);
+    let config: ReleaseSection =
+        serde_json::from_value(json!({"start": "ci-tags"})).expect("release block");
+
+    let pending: Option<Vec<(u64, bool)>> = parse(&reply, &config).map(|read| {
+        read.pending
+            .iter()
+            .map(|merge| (merge.pr, merge.after_steps))
+            .collect()
+    });
+
+    assert_eq!(pending, Some(vec![(3, true), (2, false)]));
+}

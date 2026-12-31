@@ -13,7 +13,7 @@ use std::collections::HashSet;
 
 use crate::repo_apps::apps;
 use crate::repo_browser::browser;
-use crate::repo_buttons::validate_button;
+use crate::repo_buttons::{laid_out, validate_button, validate_layout};
 
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Options {
@@ -32,6 +32,7 @@ const LOCAL_REVIEW_ROOT_ONLY: &str =
 
 const TOP_KEYS: &[&str] = &[
     "version",
+    "providers",
     "project-management",
     "board",
     "apps",
@@ -59,8 +60,10 @@ const TOP_KEYS: &[&str] = &[
     "diff",
     "hooks",
     "buttons",
+    "button-layout",
     "mcp-servers",
     "agent",
+    "comments",
 ];
 const PM_NAMES: &[&str] = &["github", "jira"];
 const PM_KEYS: &[&str] = &[
@@ -80,7 +83,7 @@ const PM_KEYS: &[&str] = &[
     "pr-scope",
     "sync",
 ];
-const SYNC_KEYS: &[&str] = &["assign", "status"];
+const SYNC_KEYS: &[&str] = &["assign", "status", "fields", "labels", "estimate-field"];
 /// The `sync.status` keys that name a board option, with their resolved names.
 const SYNC_STATUSES: &[(&str, &str)] = &[
     ("todo", "todo"),
@@ -94,7 +97,16 @@ const BRANCH_PLACEHOLDERS: &[&str] = &["id", "number", "slug", "type"];
 const WORKSPACE_PLACEHOLDERS: &[&str] = &["id", "number", "repo"];
 const WORK_STATUSES: &[&str] = &["todo", "in-progress", "blocked", "done"];
 const COMMAND_NAMES: &[&str] = &["lint", "typecheck", "test", "build", "format"];
-const HOOK_NAMES: &[&str] = &[
+const HOOK_ENABLED: &str = "enabled";
+const HOOK_KEYS: &[&str] = &[
+    "post-add",
+    "post-checkout",
+    "post-pr",
+    "pre-remove",
+    "sync-conflict",
+    HOOK_ENABLED,
+];
+pub(crate) const HOOK_NAMES: &[&str] = &[
     "post-add",
     "post-checkout",
     "post-pr",
@@ -117,6 +129,8 @@ const AGENT_SETTING_KEYS: &[&str] = &[
     "local-review",
     "pr-open",
 ];
+const COMMENT_MODES: &[&str] = &["all", "proposal", "none"];
+const COMMENTS_ROOT_ONLY: &str = "only allowed in the root config.yml, so a checked-out branch can't let its agent post comments";
 const AUTO_MERGE_ROOT_ONLY: &str =
     "only allowed in the root config.yml, so a checked-out branch can't turn on its own merging";
 const PR_OPEN_ROOT_ONLY: &str =
@@ -387,15 +401,18 @@ pub fn validate_config(
     check_assertions(&mut pred, raw, &mut config, root);
     diff(&mut pred, raw, &mut config, root);
     agent(&mut pred, raw, &mut config, root);
+    comments(&mut pred, raw, &mut config, root);
     check_inputs(&mut pred, raw, &mut config);
     check_verify_only(&mut pred, raw, &mut config);
     check_defer(&mut pred, raw, &mut config);
     check_kinds(&mut pred, raw, &mut config);
     mcp_servers_and_buttons(&mut pred, raw, &mut config, root);
+    button_layout(&mut pred, raw, &mut config, root);
     commands(&mut pred, raw, &mut config);
     review(&mut pred, raw, &mut config);
     ci(&mut pred, raw, &mut config, root);
     loop_config(&mut pred, raw, &mut config);
+    crate::providers::check_providers(&mut pred, raw);
     sync_config(&mut pred, raw, &mut config);
     branch(&mut pred, raw, &mut config);
     icebox(&mut pred, raw, &mut config);
@@ -474,15 +491,15 @@ fn board(pred: &mut Problems, raw: &Obj, config: &mut Value) {
 }
 
 fn hooks(pred: &mut Problems, raw: &Obj, config: &mut Value, root: bool) {
-    let Some(hooks) = def(raw, "hooks") else {
-        return;
-    };
-
-    if !root {
+    if !root && raw.contains_key("hooks") {
         pred.add("hooks", ROOT_ONLY);
 
         return;
     }
+
+    let Some(hooks) = def(raw, "hooks") else {
+        return;
+    };
 
     let Value::Object(hooks) = hooks else {
         pred.add(
@@ -493,7 +510,8 @@ fn hooks(pred: &mut Problems, raw: &Obj, config: &mut Value, root: bool) {
         return;
     };
 
-    pred.unknown_keys(hooks, HOOK_NAMES, "hooks");
+    pred.unknown_keys(hooks, HOOK_KEYS, "hooks");
+    let off = hooks_off(pred, hooks);
     let mut out = Obj::new();
 
     for name in HOOK_NAMES {
@@ -510,7 +528,7 @@ fn hooks(pred: &mut Problems, raw: &Obj, config: &mut Value, root: bool) {
         } else {
             pred.string_list(hooks, name, "hooks")
         };
-        if let Some(list) = list.filter(|line| !line.is_empty()) {
+        if let Some(list) = list.filter(|line| !line.is_empty() && !off.contains(name)) {
             out.insert((*name).into(), json!(list));
         }
     }
@@ -518,6 +536,34 @@ fn hooks(pred: &mut Problems, raw: &Obj, config: &mut Value, root: bool) {
     if !out.is_empty() {
         put(config, "hooks", Value::Object(out));
     }
+}
+
+/// The hooks `hooks.enabled` switches off. A hook it does not name is on.
+fn hooks_off(pred: &mut Problems, hooks: &Obj) -> Vec<&'static str> {
+    let Some(value) = def(hooks, HOOK_ENABLED) else {
+        return Vec::new();
+    };
+    let path = "hooks.enabled";
+    let Value::Object(enabled) = value else {
+        pred.add(path, "expected a mapping of hook name to true or false");
+
+        return Vec::new();
+    };
+
+    pred.unknown_keys(enabled, HOOK_NAMES, path);
+
+    HOOK_NAMES
+        .iter()
+        .copied()
+        .filter(|name| match def(enabled, name) {
+            None | Some(Value::Bool(true)) => false,
+            Some(Value::Bool(false)) => true,
+            Some(_) => {
+                pred.add(&format!("{path}.{name}"), "expected true or false");
+                false
+            }
+        })
+        .collect()
 }
 
 /// YAML 1.1 reads a bare `off` mode as false.
@@ -834,6 +880,32 @@ fn agent(pred: &mut Problems, raw: &Obj, config: &mut Value, root: bool) {
     }
 }
 
+fn comments(pred: &mut Problems, raw: &Obj, config: &mut Value, root: bool) {
+    let Some(value) = def(raw, "comments") else {
+        return;
+    };
+
+    if !root {
+        pred.add("comments", COMMENTS_ROOT_ONLY);
+
+        return;
+    }
+    let Value::Object(block) = value else {
+        pred.add("comments", "expected a mapping with mode");
+
+        return;
+    };
+
+    pred.unknown_keys(block, &["mode"], "comments");
+
+    if let Some(mode) = def(block, "mode") {
+        match mode.as_str().filter(|name| COMMENT_MODES.contains(name)) {
+            Some(name) => config["comments"] = json!({ "mode": name }),
+            None => pred.add("comments.mode", "expected all, proposal or none"),
+        }
+    }
+}
+
 fn commit_style(pred: &mut Problems, settings: &Obj, config: &mut Value) {
     if let Some(subject) = def(settings, "commit-subject") {
         match subject.as_str().filter(|text| valid_subject(text)) {
@@ -949,15 +1021,15 @@ fn mcp_servers_and_buttons(pred: &mut Problems, raw: &Obj, config: &mut Value, r
         }
     }
 
-    let Some(buttons) = def(raw, "buttons") else {
-        return;
-    };
-
-    if !root {
+    if !root && raw.contains_key("buttons") {
         pred.add("buttons", ROOT_ONLY);
 
         return;
     }
+
+    let Some(buttons) = def(raw, "buttons") else {
+        return;
+    };
 
     let Value::Array(buttons) = buttons else {
         pred.add("buttons", "expected a list");
@@ -979,6 +1051,27 @@ fn mcp_servers_and_buttons(pred: &mut Problems, raw: &Obj, config: &mut Value, r
     }
 
     put(config, "buttons", Value::Array(out));
+}
+
+fn button_layout(pred: &mut Problems, raw: &Obj, config: &mut Value, root: bool) {
+    let Some(layout) = def(raw, "button-layout") else {
+        return;
+    };
+
+    if !root {
+        pred.add(
+            "button-layout",
+            "only allowed in the root config.yml, so a checked-out branch can't hide your buttons",
+        );
+
+        return;
+    }
+
+    let layout = validate_layout(pred, layout);
+
+    if let Some(Value::Array(buttons)) = config.get_mut("buttons") {
+        *buttons = laid_out(buttons, &layout);
+    }
 }
 
 fn commands(pred: &mut Problems, raw: &Obj, config: &mut Value) {

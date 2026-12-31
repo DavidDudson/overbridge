@@ -79,7 +79,7 @@ fn start_pick(this: &mut Shell, key: &str, repo: &str, cx: &mut Context<'_, Shel
 
 fn refresh_worklist(this: &mut Shell, force: bool, cx: &Context<'_, Shell>) {
     let scope = this.tabs.work().chosen_scope();
-    let daemon = this.daemon.clone().filter(|_| !this.link.down());
+    let daemon = this.reach.daemon.clone().filter(|_| !this.link.down());
     cx.spawn(async move |this, cx| {
         let result = cx
             .background_executor()
@@ -105,7 +105,7 @@ pub(super) fn area(
     this.tabs
         .work()
         .set_needs_you(this.controller.needs_you().clone());
-    let unread = match this.list_state {
+    let unread = match this.link.list {
         ListState::Loading => Some("Loading workspaces…"),
         ListState::Failed(_) => Some("Workspaces unavailable."),
         ListState::Ready => None,

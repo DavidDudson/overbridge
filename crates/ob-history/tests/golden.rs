@@ -17,6 +17,7 @@ fn golden_dir() -> PathBuf {
 #[case("hooks.txt", &["--by", "hooks"])]
 #[case("hooks.json", &["--by", "hooks", "--json"])]
 #[case("hooks-alpha.txt", &["--by", "hooks", "--ws", "alpha"])]
+#[case("ci.txt", &["--by", "ci", "--group", "check"])]
 fn matches_the_typescript_output(
     #[case] golden: &str,
     #[case] args: &[&str],

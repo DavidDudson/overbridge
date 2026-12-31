@@ -4,6 +4,7 @@ Setup
   overbridge init                               create ~/workspaces (or $OVERBRIDGE_ROOT)
   overbridge repo add <name> <url> [--branch b] register + bare-clone a repo
   overbridge repo ls                            list registered repos
+  overbridge providers ls [path] [--json]       the providers a checkout uses, and why
   overbridge repo unlock [repo]                 clear a stale index.lock (60 s old, no git running) of this workspace's worktree; audited
   overbridge scratch-tree <repo> <rev>          a detached worktree in this workspace's scratch folder (also: ls, rm <path>); removed with the workspace
   overbridge upgrade [version]                  update this install to the latest release (or version): swap a release
@@ -49,7 +50,7 @@ Setup
   overbridge worklist refresh|show              refresh caches every work board; show prints the cache
   overbridge prs refresh                        refresh your PR list; reviews refresh: the review list
   overbridge artifacts add                      register a file a workspace wrote for you: plan, test plan, PR body, scratch
-  overbridge history [--ws name] [--hours n] [--by repo|commands|total|prs|skills|queue|usage|machine|denials|errors|reviews|patterns|output|retries|repl|chains|failures|scripts|gates|cache|blocked|hooks|lsp|jobs|gh|calls|context] [--tool bash|repl|poll|all] [--slower-than 1m] [--larger-than 50k] [--failed] [--retried] [--json]   where time went: Claude turns, tools, waiting, checks, tokens, cost;
+  overbridge history [--ws name] [--hours n] [--by repo|commands|total|prs|skills|queue|usage|machine|denials|errors|reviews|patterns|output|retries|repl|chains|failures|scripts|gates|cache|blocked|hooks|lsp|jobs|gh|calls|context|ci|cost] [--tool bash|repl|poll|all] [--slower-than 1m] [--larger-than 50k] [--failed] [--retried] [--group ws|workflow|job|check] [--workflow name] [--job name] [--armada name] [--json]   where time went: Claude turns, tools, waiting, checks, tokens, cost;
                                                 the last eight read the calls: Bash patterns, what came back to context, what followed a failure, calls made inside a REPL script, runs of one pattern, failure classes, interpreter scripts (JSON use, rewrites), commit/push calls and how many followed a passing check;
                                                 'calls' lists the calls (--tool); --slower-than/--larger-than/--failed/--retried keep problem ones ('commands' takes --slower-than and --failed)
   ob stats export [--ws name] [--hours n] [--out path|-] [--offline] [--full-commands]   the history as JSON lines (OTLP traces + CTRF) for analysis, with each workspace's PRs and items (served by ob)
@@ -98,7 +99,7 @@ Workspaces
   overbridge guard propose --why <text> | draft <id> --patch <file> | ls | show <id>
                                         propose a rule change, or draft its patch to config.yml
   overbridge tab <name> [--prompt text]         start a workspace's agent when it has none
-  overbridge inbox ls [--unread] [--json] | wait [--timeout n] [--json] | read [--peek] [--json] [--ws name]
+  overbridge inbox ls [--unread] [--json] | wait [--timeout n] [--json] | read [--peek] [--json] | ack <id>...|--all [--ws name]
   overbridge inbox push --category <c> --summary <text> [--body <text>] [--id <id>] [--ws name]
                                         a workspace's inbox of events for its agent
   overbridge send <name> <text>                 put <text> in a workspace's inbox for its agent to read

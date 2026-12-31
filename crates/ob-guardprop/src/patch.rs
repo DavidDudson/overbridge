@@ -2,9 +2,9 @@
 
 use std::fs;
 use std::path::Path;
-use std::process::{Command, Output};
 use std::time::Duration;
 
+use ob_gitrun::{Git, GitBytes};
 use tempfile::TempDir;
 
 use crate::failure::Failure;
@@ -90,18 +90,16 @@ pub(crate) fn patch_problem(patch: &str) -> Option<String> {
         })
 }
 
-fn git_in(dir: &Path, args: &[&str]) -> Result<Output, Failure> {
-    let mut command = Command::new("git");
-    command
+fn git_in(dir: &Path, args: &[&str]) -> Result<GitBytes, Failure> {
+    Git::new()
         .args(args)
         .current_dir(dir)
         .env_clear()
         .env("PATH", std::env::var_os("PATH").unwrap_or_default())
         .env("HOME", dir)
         .env("GIT_CONFIG_NOSYSTEM", "1")
-        .env("GIT_CONFIG_GLOBAL", "/dev/null");
-
-    ob_spawn::output_within(&mut command, GIT_LIMIT)
+        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .output(GIT_LIMIT)
         .map_err(|err| Failure::unfinished(err.to_string()))
 }
 
@@ -167,8 +165,8 @@ fn apply(current: &str, patch: &str) -> Result<String, Failure> {
         ],
     )?;
 
-    if !run.status.success() {
-        return Err(refusal(run.status.code(), &run.stderr));
+    if !run.ok {
+        return Err(refusal(run.code, &run.stderr));
     }
 
     fs::read_to_string(dir.path().join(CONFIG_NAME))
@@ -197,7 +195,7 @@ fn diff(before: &str, after: &str) -> Result<String, Failure> {
     )?;
 
     // exit 1 means the files differ; anything higher is a failure
-    if run.status.code().is_none_or(|code| code > 1) {
+    if run.code.is_none_or(|code| code > 1) {
         let why = first_line(&run.stderr);
 
         let text = if why.is_empty() {

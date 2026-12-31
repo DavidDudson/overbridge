@@ -6,6 +6,7 @@ use crate::failure::Failure;
 use crate::fields::{Object, at, text};
 use crate::js;
 use crate::number::to_number;
+use crate::proof;
 use crate::render::{render_finding, render_stats};
 use crate::resolve::{Folded, resolve};
 use crate::stats::stats;
@@ -60,6 +61,10 @@ fn as_json(found: &crate::resolve::Resolved) -> Value {
 
     if let Some(decision) = &found.disposition {
         record.insert("disposition".to_owned(), Value::Object(decision.clone()));
+    }
+
+    if proof::unproven(&record) {
+        record.insert("unproven".to_owned(), Value::Bool(true));
     }
 
     Value::Object(record)

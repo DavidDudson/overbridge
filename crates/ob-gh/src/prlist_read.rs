@@ -13,6 +13,7 @@ use serde_json::{Value, json};
 
 use crate::GhError;
 use crate::bulk::GraphQl;
+use crate::failure::GhFailure;
 use crate::gates::carry_seen_at;
 use crate::prlist::{FullRead, PrListKind};
 use crate::probe::{MAX_PAGE_SIZE, search_query};
@@ -135,7 +136,7 @@ async fn detail_rows<Gql: GraphQl>(
     gql: &Gql,
     ids: &[String],
     forced: bool,
-) -> Result<Vec<Value>, String> {
+) -> Result<Vec<Value>, GhFailure> {
     let query = detail_graphql();
     let once = || async {
         let reply = gql
@@ -144,9 +145,13 @@ async fn detail_rows<Gql: GraphQl>(
             .map_err(|err| {
                 // a paused gate sends nothing, so only a sent request that met the limit matters
                 let limited = matches!(err, GhError::RateLimited(_));
-                (limited, format!("gh api graphql failed: {err} (details)"))
+                let failure = GhFailure::Query {
+                    step: " (details)",
+                    source: err,
+                };
+                (limited, failure)
             })?;
-        rows_from_details(&reply).map_err(|err| (false, err.to_string()))
+        rows_from_details(&reply).map_err(|err| (false, GhFailure::from(err)))
     };
     match once().await {
         Ok(rows) => Ok(rows),
@@ -181,14 +186,14 @@ async fn join_all<Output, F: Future<Output = Output>>(futures: Vec<F>) -> Vec<Ou
 /// then recent merges. `now` is the clock for the merged window.
 ///
 /// # Errors
-/// The failure of the search, or of a detail call twice, as text.
+/// The failure of the search, or of a detail call twice.
 pub async fn read_my_prs<Gql: GraphQl>(
     gql: &Gql,
     orgs: &[String],
     page_size: usize,
     now: u64,
     forced: bool,
-) -> Result<Vec<Value>, String> {
+) -> Result<Vec<Value>, GhFailure> {
     let read = MyRead {
         orgs,
         page_size,
@@ -231,7 +236,7 @@ async fn read_moved_prs<Gql: GraphQl>(
     read: MyRead<'_>,
     listed: &[Listed],
     kept: Vec<Value>,
-) -> Result<Vec<Value>, String> {
+) -> Result<Vec<Value>, GhFailure> {
     let MyRead {
         orgs,
         page_size,
@@ -242,8 +247,11 @@ async fn read_moved_prs<Gql: GraphQl>(
     let reply = gql
         .query(&search_graphql(page_size), &vars, forced)
         .await
-        .map_err(|err| format!("gh api graphql failed: {err} (search)"))?;
-    let Search { ids, merged } = search_from_reply(&reply).map_err(|err| err.to_string())?;
+        .map_err(|source| GhFailure::Query {
+            step: " (search)",
+            source,
+        })?;
+    let Search { ids, merged } = search_from_reply(&reply)?;
     // a PR that merged since the probe is no longer found: its held row goes with it
     let found: HashSet<&str> = listed
         .iter()
@@ -292,11 +300,11 @@ async fn read_moved_prs<Gql: GraphQl>(
 /// `PrListDeps::read_full`'s read: the `req.kind` rows, first sightings carried over from `req.old_rows`; `gate_rows` applies CI gates.
 ///
 /// # Errors
-/// The failure of a search, as text; the reviews list also fails with no login.
+/// A failed search or detail read; the reviews list also fails with no login.
 pub async fn read_full_rows<Gql: GraphQl>(
     gql: &Gql,
     req: &FullRead<'_>,
-) -> Result<Vec<Value>, String> {
+) -> Result<Vec<Value>, GhFailure> {
     let rows = match req.kind {
         PrListKind::Prs => {
             let size = req.page_sizes.first().copied().unwrap_or(MAX_PAGE_SIZE);
@@ -311,7 +319,9 @@ pub async fn read_full_rows<Gql: GraphQl>(
             read_moved_prs(gql, read, req.listed, kept).await?
         }
         PrListKind::Reviews => {
-            let login = req.login.ok_or("the reviews list needs your login")?;
+            let login = req
+                .login
+                .ok_or_else(|| GhFailure::Usage("the reviews list needs your login".into()))?;
             let reuse = split_reuse(req.listed, req.signature, req.old_rows);
             let ask = ReviewRead {
                 orgs: req.orgs,
@@ -350,9 +360,22 @@ mod tests {
 
         let read = detail_rows(&gql, &["id".to_owned()], false).await;
 
+        let Err(failure) = read else {
+            panic!("{read:?}");
+        };
         assert_eq!(
-            read,
-            Err("gh api graphql failed: slow down (details)".to_owned())
+            failure.to_string(),
+            "gh api graphql failed: slow down (details)"
+        );
+        assert!(
+            matches!(
+                failure,
+                GhFailure::Query {
+                    source: GhError::RateLimited(_),
+                    ..
+                }
+            ),
+            "{failure:?}"
         );
         assert_eq!(gql.0.into_inner(), 1);
     }

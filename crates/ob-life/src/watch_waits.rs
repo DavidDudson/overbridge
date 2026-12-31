@@ -28,6 +28,7 @@ fn send(ctx: &mut Ctx<'_>, ws: &str, once: &Once<'_>, title: String) -> Result<b
         source: once.id.to_owned(),
         kind: TaskKind::Impl,
         title,
+        automated: true,
     };
 
     if let Err(why) = raise(&ctx.env.meta(), ws, &[task], &SystemPace) {
@@ -52,7 +53,7 @@ fn tell(ctx: &mut Ctx<'_>, end: &WaitEnd) -> Result<(), Failure> {
         priority: 2,
         summary,
         body: &body,
-        sender: ob_fs::inbox::Sender::Watch,
+        sender: ob_inbox::Sender::Watch.key(),
     };
 
     send(
@@ -169,7 +170,7 @@ pub(crate) fn tell_gone(
             priority: 2,
             summary: "your blocker can no longer merge",
             body: &body,
-            sender: ob_fs::inbox::Sender::Watch,
+            sender: ob_inbox::Sender::Watch.key(),
         };
 
         match send(

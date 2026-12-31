@@ -14,11 +14,13 @@ use std::process::{Command, Stdio};
 
 use ob_automation::Note;
 use ob_fs::SystemPace;
-use ob_fs::inbox::{Notice, push};
+use ob_inbox::Notice;
+use ob_inbox::store::push;
 use ob_proc::Procs;
 use ob_proc::model::ProcInfo;
 use ob_proc::usage::{self, GroupKind};
 use ob_proto::history::{HistoryRecord, ReclaimRecord};
+use ob_provider::Registry;
 use rustix::process::{Pid, Signal, kill_process};
 use serde_json::Value;
 use tokio::runtime::Handle;
@@ -130,7 +132,7 @@ impl<'a> SystemEffects<'a> {
 }
 
 fn automation_log(meta: &Path) -> ob_automation::Log {
-    ob_cli::automation_log(meta.parent().unwrap_or(meta), meta)
+    ob_automation::root_log(meta.parent().unwrap_or(meta), meta)
 }
 
 /// The log's name for what a history record did; an unnamed one ended a workspace's heavy trees.
@@ -312,6 +314,7 @@ pub struct RunReport {
 /// What one reclaim pass reads: the process boundary, the environment and the clock, injected by the caller.
 #[derive(Debug, Clone, Copy)]
 pub struct Pass<'a> {
+    pub providers: Registry,
     pub root: &'a Path,
     pub meta: &'a Path,
     pub rt: &'a Handle,
@@ -338,6 +341,13 @@ fn store_disabled(meta: &Path, now: f64) {
     }
 }
 
+/// A broken config must not leave trees stopped: the sleepers are continued, then the error is reported.
+fn resumed_after(meta: &Path, rt: &Handle, err: pass::Failure) -> pass::Failure {
+    let resumed = resume_sleepers(meta, rt);
+    tracing::warn!(workspaces = ?resumed, "reclaim config unreadable: continued what was held stopped");
+    err
+}
+
 /// One reclaim pass: the per-workspace reclaimer, then the machine loop.
 ///
 /// # Errors
@@ -355,15 +365,11 @@ pub fn run_reported(pass: &Pass<'_>) -> Result<RunReport, pass::Failure> {
         tops,
         now,
         dry_run,
+        providers,
     } = *pass;
     let config = match load_config(root) {
         Ok(config) => config,
-        Err(err) => {
-            // a broken config must not leave trees stopped: the sleepers are continued, then the error is reported
-            let resumed = resume_sleepers(meta, rt);
-            tracing::warn!(workspaces = ?resumed, "reclaim config unreadable: continued what was held stopped");
-            return Err(err);
-        }
+        Err(err) => return Err(resumed_after(meta, rt, err)),
     };
     let mut own = None;
     let ticket = taken.unwrap_or_else(|| {
@@ -391,6 +397,7 @@ pub fn run_reported(pass: &Pass<'_>) -> Result<RunReport, pass::Failure> {
         };
         Some(reclaim_pass(
             &ReclaimDeps {
+                providers,
                 config: &config,
                 snapshot,
                 cpu_measured,
@@ -424,6 +431,7 @@ pub fn run_reported(pass: &Pass<'_>) -> Result<RunReport, pass::Failure> {
     }
     let outcome = pressure_pass(
         &PressureDeps {
+            providers,
             config: &config,
             raw,
             snapshot: Some(snapshot),

@@ -4,6 +4,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 
+use ob_proto::state_view::{self, StateError, Workspaces};
 use ob_shellview::js::{is_match, re};
 use regress::Regex;
 use serde_json::{Map, Value};
@@ -14,21 +15,27 @@ pub const SHIP_DIRECT_REASON: &str = "Do not ask whether to ship, push or open t
 
 #[must_use]
 pub fn needs_review(root: &Path, meta: &Path, ws: &str) -> bool {
-    let repos = std::fs::read_to_string(meta.join("state.json"))
-        .ok()
-        .and_then(|text| serde_json::from_str::<Value>(&text).ok())
-        .and_then(|state| {
-            let repos = state
-                .get("workspaces")?
-                .get(ws)?
-                .get("repos")?
-                .as_object()?;
+    // a damaged state may hide a repo that wants the review; `claimed` callers report why
+    claimed(meta, ws).map_or(true, |repos| ob_config::needs_local_review(root, repos))
+}
 
-            Some(repos.keys().cloned().collect::<Vec<_>>())
-        })
-        .unwrap_or_default();
+/// The repos `ws` claims.
+///
+/// # Errors
+/// `state.json` cannot be read or is malformed on the way to the claims.
+pub fn claimed(meta: &Path, ws: &str) -> Result<Vec<String>, StateError> {
+    let Some(state) = state_view::read(std::fs::read_to_string(meta.join("state.json")))? else {
+        return Ok(Vec::new());
+    };
+    let Some(record) = Workspaces::of(&state)?.record(ws)? else {
+        return Ok(Vec::new());
+    };
 
-    ob_config::needs_local_review(root, repos)
+    Ok(record
+        .claims()?
+        .into_iter()
+        .map(|claim| claim.repo().to_owned())
+        .collect())
 }
 
 static SHIP_WORDS: LazyLock<Regex> = LazyLock::new(|| {
@@ -37,6 +44,54 @@ static SHIP_WORDS: LazyLock<Regex> = LazyLock::new(|| {
         "i",
     )
 });
+
+/// An offer of the agent's own to ship, as opposed to a question that only mentions shipping.
+static SHIP_OFFER: LazyLock<Regex> = LazyLock::new(|| {
+    re(
+        r"(?:want me to|do you want me to|would you like me to|shall i|should i|ready to|let me know (?:if|when) (?:you want me )?to|say the word and i(?:'ll| will))\s+(?:go ahead and |now )?(?:ship|push|commit|(?:open|raise|create|submit) (?:a |the )?(?:pr|pull request)|merge (?:it|this|the pr))\b",
+        "i",
+    )
+});
+
+/// Whether all `text` asks is to ship: each sentence ending in `?` offers to, or with none, `text` offers to.
+#[must_use]
+pub fn offers_ship(text: &str) -> bool {
+    let mut questions = text
+        .split_inclusive(['.', '?', '!', '\n'])
+        .filter(|sentence| sentence.trim_end().ends_with('?'))
+        .peekable();
+
+    if questions.peek().is_none() {
+        return is_match(&SHIP_OFFER, text);
+    }
+
+    questions.all(|sentence| {
+        let start = sentence.trim_start_matches(|first: char| !first.is_alphanumeric());
+
+        SHIP_OFFER
+            .find(start)
+            .is_some_and(|found| found.start() == 0)
+    })
+}
+
+#[cfg(test)]
+mod offer_tests {
+    use rstest::rstest;
+
+    use super::offers_ship;
+
+    #[rstest]
+    #[case::offer("Want me to ship it?", true)]
+    #[case::after_a_report("Done. Should I open a PR?", true)]
+    #[case::no_mark("Say the word and I'll push.", true)]
+    #[case::before_shipping("Should I drop the column before I push it?", false)]
+    #[case::which("Which schema should I use before I open a PR?", false)]
+    #[case::two("Should I rename the table? Want me to ship it?", false)]
+    #[case::merge_data("Should I merge the two tables?", false)]
+    fn only_a_pure_offer(#[case] text: &str, #[case] want: bool) {
+        assert_eq!(offers_ship(text), want);
+    }
+}
 
 /// Any question's text or header.
 pub fn asks_to_ship(ti: &Map<String, Value>) -> bool {
@@ -133,28 +188,21 @@ pub fn mark_live(
 /// The workspace exists, is not a review or admin one, has no PR and no pending local review. An unreadable state gives `false`.
 #[must_use]
 pub fn applies(root: &Path, meta: &Path, ws: &str) -> bool {
-    let Ok(text) = std::fs::read_to_string(meta.join("state.json")) else {
+    let Ok(Some(state)) = state_view::read(std::fs::read_to_string(meta.join("state.json"))) else {
         return false;
     };
-    let Ok(state) = serde_json::from_str::<Value>(&text) else {
+    let Ok(Some(record)) = Workspaces::of(&state).and_then(|all| all.record(ws)) else {
         return false;
     };
-    let Some(word) = state
-        .get("workspaces")
-        .and_then(|all| all.get(ws))
-        .and_then(Value::as_object)
-    else {
+    let Ok(claims) = record.claims() else {
         return false;
     };
+    let word = record.fields();
     let Some(repos) = word.get("repos").and_then(Value::as_object) else {
         return false;
     };
 
-    if word.contains_key("review") || word.contains_key("admin") {
-        return false;
-    }
-
-    if repos.values().any(|ch| ch.get("pr").is_some()) {
+    if record.has("review") || record.has("admin") || claims.iter().any(|claim| claim.has("pr")) {
         return false;
     }
 
@@ -191,6 +239,18 @@ mod tests {
     fn the_question_text_decides(#[case] text: &str, #[case] ship: bool) {
         assert_eq!(asks(&json!({ "question": text })), ship);
         assert_eq!(asks(&json!({ "question": "x", "header": text })), ship);
+    }
+
+    #[test]
+    fn a_damaged_claim_wants_the_local_review() {
+        let dir = tempfile::tempdir().unwrap_or_else(|err| panic!("{err}"));
+        std::fs::write(
+            dir.path().join("state.json"),
+            r#"{"workspaces":{"ws1":{"repos":{"app":null}}}}"#,
+        )
+        .unwrap_or_else(|err| panic!("{err}"));
+
+        assert!(needs_review(dir.path(), dir.path(), "ws1"));
     }
 
     #[test]

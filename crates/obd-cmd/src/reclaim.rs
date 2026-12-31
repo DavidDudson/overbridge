@@ -1,10 +1,11 @@
 //! `overbridge reclaim [apply [--dry-run] | resume] [--json]`: the streaks the server counted, a pass now, or waking what is asleep.
 
-use ob_cli::Env;
+use ob_env::Env;
 use ob_machine::pass;
 use ob_machine::pressure::{describe_action, machine_line};
 use ob_machine::pressure_state::{PressureState, read_pressure, read_reclaim};
 use ob_machine::reclaim_run::{self, RunReport, iso};
+use ob_provider::Registry;
 use serde_json::{Value, json};
 
 use crate::{Exit, Io, Machine, Stored, jsnum, scan};
@@ -18,7 +19,7 @@ pub(crate) fn run(
     args: &[&str],
     io: &mut Io<'_>,
     stored: Stored<'_>,
-    (machine, tops): (Machine<'_>, Machine<'_>),
+    (machine, tops, providers): (Machine<'_>, Machine<'_>, Registry),
 ) -> Exit {
     let json = args.contains(&"--json");
     let text = match args.first().copied() {
@@ -30,7 +31,7 @@ pub(crate) fn run(
                 dry_run: args.contains(&"--dry-run"),
                 json,
             },
-            (stored, machine, tops),
+            (stored, machine, tops, providers),
         ) {
             Ok(text) => text,
             Err(message) => return fail(io, &format!("overbridge reclaim apply: {message}")),
@@ -126,7 +127,7 @@ fn apply(
     env: &Env,
     now_ms: u64,
     mode: Mode,
-    (stored, machine, tops): (Stored<'_>, Machine<'_>, Machine<'_>),
+    (stored, machine, tops, providers): (Stored<'_>, Machine<'_>, Machine<'_>, Registry),
 ) -> Result<String, pass::Failure> {
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
@@ -136,6 +137,7 @@ fn apply(
         return Ok(OFF.to_owned());
     };
     let report = reclaim_run::run_reported(&reclaim_run::Pass {
+        providers,
         root: &env.root,
         meta: &env.meta(),
         rt: runtime.handle(),

@@ -1,28 +1,30 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "ChatCommand",
-  "description": "One command of a chat session, GUI to host.",
+  "description": "One JSON object, tagged by `type`.",
   "oneOf": [
     {
       "type": "object",
       "properties": {
         "type": {
+          "type": "string",
           "const": "send"
         },
         "text": {
           "type": "string"
         }
       },
+      "additionalProperties": false,
       "required": [
         "type",
         "text"
-      ],
-      "additionalProperties": false
+      ]
     },
     {
       "type": "object",
       "properties": {
         "type": {
+          "type": "string",
           "const": "interrupt"
         }
       },
@@ -35,72 +37,119 @@
       "type": "object",
       "properties": {
         "type": {
-          "const": "set_permission_mode"
+          "type": "string",
+          "const": "set-permission-mode"
         },
         "mode": {
-          "enum": [
-            "default",
-            "acceptEdits",
-            "plan",
-            "auto",
-            "bypassPermissions"
-          ]
+          "$ref": "#/$defs/PermissionMode"
         }
       },
+      "additionalProperties": false,
       "required": [
         "type",
         "mode"
-      ],
-      "additionalProperties": false
+      ]
     },
     {
       "type": "object",
       "properties": {
         "type": {
-          "const": "permission_reply"
+          "type": "string",
+          "const": "permission-reply"
         },
-        "request_id": {
+        "request": {
           "type": "string"
         },
-        "behavior": {
-          "enum": [
-            "allow",
-            "deny"
-          ]
+        "verdict": {
+          "$ref": "#/$defs/Verdict"
+        },
+        "mode": {
+          "description": "The permission mode an allow moves the session to, as when a plan is approved.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PermissionMode"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         },
         "message": {
-          "type": "string"
+          "description": "Why it was denied.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "command": {
+          "description": "Runs this in place of the command asked for.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
         }
       },
+      "additionalProperties": false,
       "required": [
         "type",
-        "request_id",
-        "behavior"
-      ],
-      "additionalProperties": false
+        "request",
+        "verdict"
+      ]
     },
     {
       "type": "object",
       "properties": {
         "type": {
-          "const": "question_reply"
+          "type": "string",
+          "const": "question-reply"
         },
-        "request_id": {
+        "request": {
           "type": "string"
         },
         "answers": {
+          "description": "The chosen label, or the user's own words, by question text.",
           "type": "object",
           "additionalProperties": {
             "type": "string"
-          }
+          },
+          "default": {}
+        },
+        "response": {
+          "description": "One reply in words instead of an answer to each question.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
         }
       },
+      "additionalProperties": false,
       "required": [
         "type",
-        "request_id",
-        "answers"
-      ],
-      "additionalProperties": false
+        "request"
+      ]
     }
-  ]
+  ],
+  "$defs": {
+    "PermissionMode": {
+      "type": "string",
+      "enum": [
+        "default",
+        "acceptEdits",
+        "plan",
+        "auto",
+        "bypassPermissions"
+      ]
+    },
+    "Verdict": {
+      "type": "string",
+      "enum": [
+        "allow",
+        "deny"
+      ]
+    }
+  }
 }

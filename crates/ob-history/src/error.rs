@@ -7,7 +7,7 @@ use ob_fs::FsError;
 use thiserror::Error;
 
 /// The usage line for a bad argument list.
-pub const USAGE: &str = "usage: overbridge history [--ws name] [--hours n] [--by repo|commands|total|type|prs|skills|queue|usage|machine|denials|errors|reviews|patterns|output|retries|repl|chains|failures|scripts|gates|asks|capacity|flaky|cache|blocked|hooks|lsp|jobs|gh|calls|context] [--tool bash|repl|poll|all] [--slower-than 1m] [--larger-than 50k] [--failed] [--retried] [--idle] [--all] [--json]";
+pub const USAGE: &str = "usage: overbridge history [--ws name] [--hours n] [--by repo|commands|total|type|prs|skills|queue|usage|machine|denials|errors|reviews|patterns|output|retries|repl|chains|failures|scripts|gates|asks|recommended|capacity|flaky|cache|blocked|hooks|lsp|jobs|gh|calls|context|ci|cost] [--armada name] [--group ws|workflow|job|check] [--workflow name] [--job name] [--tool bash|repl|poll|all] [--slower-than 1m] [--larger-than 50k] [--failed] [--retried] [--idle] [--all] [--json]";
 
 /// Why a history view or the perf command failed.
 #[derive(Debug, Error)]
@@ -47,6 +47,9 @@ pub enum HistoryError {
         #[source]
         source: serde_json::Error,
     },
+    /// `--armada` named no live or closed armada.
+    #[error("no armada named {0}")]
+    UnknownArmada(String),
     /// A view could not be written as JSON.
     #[error(transparent)]
     Json(#[from] serde_json::Error),
@@ -70,4 +73,8 @@ pub enum PlanError {
         USAGE
     )]
     FilterWithoutCalls,
+    #[error("{}\n--group, --workflow and --job need --by ci", USAGE)]
+    CiFlagWithoutCi,
+    #[error("{}\n--armada needs --by cost", USAGE)]
+    ArmadaWithoutCost,
 }

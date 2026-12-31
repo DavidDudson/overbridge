@@ -14,7 +14,8 @@ getrandom.workspace = true
 ob-config = { path = "../ob-config" }
 ob-fs = { path = "../ob-fs" }
 ob-proc = { path = "../ob-proc" }
-ob-spawn = { path = "../ob-spawn" }
+ob-proto = { path = "../ob-proto" }
+ob-gitrun = { path = "../ob-gitrun" }
 ob-time = { path = "../ob-time" }
 serde.workspace = true
 sha2.workspace = true

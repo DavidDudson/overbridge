@@ -1,9 +1,10 @@
+use ob_provider::Registry;
 use std::cell::RefCell;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use ob_cli::Env;
+use ob_env::Env;
 use ob_gh::{GhCall, GhProcess, GhRunner as _};
 use ob_proto::state::AgentLaunch;
 use ob_ws::{ScaffoldSite, ScaffoldWorkspace, launch_fault, review_workspace};
@@ -15,6 +16,7 @@ use crate::failure::Failure;
 use crate::state::{read_workspace, repo_names};
 
 pub struct Site<'site> {
+    pub providers: Registry,
     pub env: &'site Env,
     pub var: &'site dyn Fn(&str) -> Option<String>,
     pub err: &'site mut dyn Write,
@@ -32,9 +34,9 @@ fn text(path: &Path) -> String {
     path.to_string_lossy().into_owned()
 }
 
-/// The overbridge package for this process: [`ob_cli::package_dir`] over the running executable.
+/// The overbridge package for this process: [`ob_env::package_dir`] over the running executable.
 pub fn package_dir(var: &dyn Fn(&str) -> Option<String>) -> Option<PathBuf> {
-    ob_cli::package_dir(var, std::env::current_exe().ok().as_deref())
+    ob_env::package_dir(var, std::env::current_exe().ok().as_deref())
 }
 
 pub fn on_path(name: &str, var: &dyn Fn(&str) -> Option<String>) -> Option<PathBuf> {

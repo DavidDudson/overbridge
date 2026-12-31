@@ -1,4 +1,4 @@
-//! CI as an icon with a job count, as a graph of jobs, as the popover's failures and as the docked panel.
+//! CI as an icon with a job count, as a graph of jobs, as the popover's failures and as a split content.
 
 use std::rc::Rc;
 
@@ -348,7 +348,7 @@ pub(crate) fn failures(
         )
 }
 
-/// What the docked panel draws.
+/// What the CI content draws.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum Body<'a> {
     Said(&'static str),
@@ -397,7 +397,7 @@ pub(crate) fn body(header: Option<&Header>) -> Body<'_> {
     }
 }
 
-/// The docked CI panel.
+/// The CI content.
 pub(crate) fn panel(
     body: &Body<'_>,
     (folds, on_fold, on_open): (&Folds, &OnFold, &OnOpen),

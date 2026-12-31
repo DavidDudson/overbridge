@@ -27,6 +27,8 @@ pub(crate) enum Choice {
     Screensaver,
     Findings,
     CiPanel,
+    Requests,
+    Proposals,
     /// A key of the window or of the pane that has the keyboard.
     Key(String),
     /// A workspace list key, wherever the keyboard is.
@@ -240,6 +242,18 @@ impl Builder {
         self.choices.insert(id, Choice::CiPanel);
     }
 
+    fn requests(&mut self) {
+        let id = "requests-pane".to_owned();
+        self.actions.push(entry(&id, "Show requests", None, None));
+        self.choices.insert(id, Choice::Requests);
+    }
+
+    fn proposals(&mut self) {
+        let id = "proposals-pane".to_owned();
+        self.actions.push(entry(&id, "Show proposals", None, None));
+        self.choices.insert(id, Choice::Proposals);
+    }
+
     fn screensaver(&mut self) {
         let id = "screensaver".to_owned();
         self.actions
@@ -286,7 +300,8 @@ impl Builder {
     }
 
     fn more(&mut self, rows: &[MoreRow], leader: Option<&str>, listed: &[Command]) {
-        for row in rows {
+        // the welcome is already listed as its tab
+        for row in rows.iter().filter(|row| !matches!(row.what, More::Welcome)) {
             if let More::Button(button) = &row.what
                 && listed
                     .iter()
@@ -347,6 +362,8 @@ pub(crate) fn model(state: &State<'_>) -> Model {
     builder.screensaver();
     builder.findings(state.focused);
     builder.ci_panel(state.focused);
+    builder.requests();
+    builder.proposals();
     builder.armadas(state.armadas, state.server);
     builder.header(state.header, state.leader);
     builder.more(state.more, state.leader, state.buttons);
@@ -726,6 +743,8 @@ mod tests {
                 | Choice::Screensaver
                 | Choice::Findings
                 | Choice::CiPanel
+                | Choice::Requests
+                | Choice::Proposals
                 | Choice::PauseArmada { .. } => None,
             })
             .filter(|key| {

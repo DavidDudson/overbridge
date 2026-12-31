@@ -3,10 +3,10 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
-use ob_cli::worklist_board::Scope;
-use ob_cli::worklist_guess;
-use ob_cli::worklist_levels;
-use ob_cli::worklist_refresh::{Read, merge};
+use ob_refresh::worklist_board::Scope;
+use ob_refresh::worklist_guess;
+use ob_refresh::worklist_levels;
+use ob_refresh::worklist_refresh::{Read, merge};
 use serde::Deserialize;
 use serde_json::{Value, json};
 

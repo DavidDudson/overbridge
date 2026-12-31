@@ -1,7 +1,7 @@
 //! The reasons a finding may be not actioned, with the text `findings taxonomy` prints.
 
 /// In taxonomy order.
-pub(crate) const REASON_IDS: [&str; 17] = [
+pub(crate) const REASON_IDS: [&str; 18] = [
     "incorrect-claim",
     "misread-context",
     "spec-conflict",
@@ -18,11 +18,12 @@ pub(crate) const REASON_IDS: [&str; 17] = [
     "deferred-followup",
     "needs-human",
     "left-unfixed",
+    "user-dropped",
     "ignored",
 ];
 
 /// `(id, counts as noise, meaning)`.
-const MEANINGS: [(&str, bool, &str); 17] = [
+const MEANINGS: [(&str, bool, &str); 18] = [
     (
         "incorrect-claim",
         true,
@@ -103,6 +104,7 @@ const MEANINGS: [(&str, bool, &str); 17] = [
         false,
         "not fixed by the apply step, no reason given yet. A more specific reason replaces it",
     ),
+    ("user-dropped", true, "the user dropped or dismissed it"),
     (
         "ignored",
         true,

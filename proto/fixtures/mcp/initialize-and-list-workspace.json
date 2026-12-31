@@ -23,7 +23,9 @@
       "result": {
         "protocolVersion": "2024-11-05",
         "capabilities": {
-          "tools": {}
+          "tools": {
+            "listChanged": true
+          }
         },
         "serverInfo": {
           "name": "overbridge",
@@ -968,6 +970,10 @@
                 "repo": {
                   "type": "string",
                   "description": "Repo name; omit when the workspace holds one repo [string, e.g. \"app\"]"
+                },
+                "shipped": {
+                  "type": "string",
+                  "description": "What shipped, in a short paragraph the Finished screen shows [string]"
                 }
               },
               "required": [],
@@ -1559,7 +1565,7 @@
           },
           {
             "name": "item_edit",
-            "description": "Change a work item's title, body, labels or assignees. Pass at least one.",
+            "description": "Change a work item's title, body, labels, assignees or (Jira) estimate. Pass at least one.",
             "inputSchema": {
               "type": "object",
               "properties": {
@@ -1597,6 +1603,10 @@
                 "remove-assignee": {
                   "type": "string",
                   "description": "Logins to unassign, comma-separated [string, e.g. \"@me\"]"
+                },
+                "estimate": {
+                  "type": "string",
+                  "description": "Jira: write this to sync.estimate-field when it is blank; another value there is reported, not replaced [string, e.g. \"5\"]"
                 }
               },
               "required": [
@@ -1709,6 +1719,28 @@
             "inputSchema": {
               "type": "object",
               "properties": {},
+              "required": [],
+              "additionalProperties": false
+            },
+            "annotations": {
+              "readOnlyHint": true
+            }
+          },
+          {
+            "name": "providers_ls",
+            "description": "Which providers a checkout uses (languages, CI, reviewers, trackers), whether each is active and why.",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "path": {
+                  "type": "string",
+                  "description": "Checkout folder; default the current one [string]"
+                },
+                "json": {
+                  "type": "boolean",
+                  "description": "Accepted and ignored: this tool always answers in JSON"
+                }
+              },
               "required": [],
               "additionalProperties": false
             },
@@ -1956,6 +1988,10 @@
                     }
                   ],
                   "description": "Finding ids a later check or review contradicted, as an array or comma-separated [array of strings, or one comma-separated string, e.g. [\"f3\"]]"
+                },
+                "notes": {
+                  "type": "string",
+                  "description": "JSON object saying how each fixed id was fixed, one line each [string, e.g. \"{\\\"f1\\\":\\\"validate the id before the lookup\\\"}\"]"
                 }
               },
               "required": [
@@ -1969,7 +2005,7 @@
           },
           {
             "name": "findings_ingest",
-            "description": "Record the PR's unresolved review threads (bot and human) as findings with their full text and origin commit. Run it before replying to or resolving threads; returns each finding's id and thread id.",
+            "description": "Record the PR's unresolved review threads (bot and human) and each person's review body as findings with their full text and origin commit. Run it before replying to or resolving threads; returns each finding's id and thread id.",
             "inputSchema": {
               "type": "object",
               "properties": {
@@ -2038,13 +2074,13 @@
           },
           {
             "name": "findings_add",
-            "description": "Record a finding the ingest could not see (a review-body comment, an outside-diff nitpick): source, reviewer, file, line, severity, summary and the reviewer's full recommendation text.",
+            "description": "Record a finding the ingest could not see (a bot's review-body comment, an outside-diff nitpick): source, reviewer, file, line, severity, summary and the reviewer's full recommendation text. For a possible bug set bug and proof: the steps or input that trigger it, and what the user sees.",
             "inputSchema": {
               "type": "object",
               "properties": {
                 "items": {
                   "type": "string",
-                  "description": "JSON string: an object or an array of {source, reviewer, file, line, severity, summary, recommendation, sha} [string, e.g. \"{\\\"source\\\":\\\"coderabbit\\\",\\\"reviewer\\\":\\\"coderabbitai[bot]\\\",\\\"file\\\":\\\"src/a.ts\\\",\\\"line\\\":12,\\\"severity\\\":\\\"nit\\\",\\\"summary\\\":\\\"one line\\\",\\\"recommendation\\\":\\\"the full text\\\"}\"]"
+                  "description": "JSON string: an object or an array of {source, reviewer, file, line, severity, summary, recommendation, sha, bug, proof} [string, e.g. \"{\\\"source\\\":\\\"coderabbit\\\",\\\"reviewer\\\":\\\"coderabbitai[bot]\\\",\\\"file\\\":\\\"src/a.ts\\\",\\\"line\\\":12,\\\"severity\\\":\\\"nit\\\",\\\"summary\\\":\\\"one line\\\",\\\"recommendation\\\":\\\"the full text\\\"}\"]"
                 }
               },
               "required": [],
@@ -2279,13 +2315,13 @@
           },
           {
             "name": "propose_reply",
-            "description": "Propose a reply to a pull request review thread of a PR this workspace claims, posted under the user's GitHub login only if they approve it. Pass the thread id, the reply text and why. overbridge reads the thread from GitHub and shows it beside your reply. Nothing is posted until the user approves it in propose_review. To change one, propose_withdraw it and submit a new one.",
+            "description": "Propose a comment or reply, posted under the user's login only if they approve it. Pass where it goes (the id of a review thread on a PR this workspace claims, owner/repo#number or a Jira key), the text and why. A thread is shown beside your reply. A PR with a waiting draft does not merge. Nothing is posted until the user approves it in propose_review. To change one, propose_withdraw it and submit a new one.",
             "inputSchema": {
               "type": "object",
               "properties": {
                 "thread_id": {
                   "type": "string",
-                  "description": "Review thread id (the threadId of the pickup listing) [string, e.g. \"PRRT_kwDOAbc123\"]"
+                  "description": "Review thread id (the threadId of the pickup listing), owner/repo#number or a Jira key [string, e.g. \"PRRT_kwDOAbc123\"]"
                 },
                 "body": {
                   "type": "string",
@@ -2736,7 +2772,7 @@
               "properties": {
                 "by": {
                   "type": "string",
-                  "description": "Grouping: repo, commands, total, type, prs, skills, queue, usage, machine, denials, errors, reviews, patterns, output, retries, repl, chains, failures, scripts, gates, asks, flaky, cache, blocked, hooks, jobs, gh, calls, context, capacity [string, e.g. \"commands\"]"
+                  "description": "Grouping: repo, commands, total, type, prs, skills, queue, usage, machine, denials, errors, reviews, patterns, output, retries, repl, chains, failures, scripts, gates, asks, recommended, flaky, cache, blocked, hooks, jobs, gh, calls, context, capacity, ci (CI runs, minutes and estimated list-price USD), cost (CI estimate plus token cost and agent plus CI time per workspace) [string, e.g. \"commands\"]"
                 },
                 "hours": {
                   "anyOf": [
@@ -2776,6 +2812,26 @@
                 "retried": {
                   "type": "boolean",
                   "description": "With by=calls: keep calls the next call repeated [boolean, e.g. true]"
+                },
+                "group": {
+                  "type": "string",
+                  "description": "With by=ci: group by ws (default), workflow, job or check [string]"
+                },
+                "workflow": {
+                  "type": "string",
+                  "description": "With by=ci: keep this workflow [string]"
+                },
+                "job": {
+                  "type": "string",
+                  "description": "With by=ci: keep jobs of this name [string]"
+                },
+                "ws": {
+                  "type": "string",
+                  "description": "With by=ci or cost: keep this workspace [string]"
+                },
+                "armada": {
+                  "type": "string",
+                  "description": "With by=cost: keep this armada's workspaces [string]"
                 },
                 "json": {
                   "type": "boolean",
@@ -2841,6 +2897,48 @@
                 "id": {
                   "type": "string",
                   "description": "Stable id: pushing the same id twice adds one event [string, e.g. \"123\"]"
+                }
+              },
+              "required": [],
+              "additionalProperties": false
+            },
+            "annotations": {
+              "readOnlyHint": false
+            }
+          },
+          {
+            "name": "inbox_ack",
+            "description": "Acknowledge inbox events once you have taken them into account. Delivery alone does not acknowledge.",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "ids": {
+                  "anyOf": [
+                    {
+                      "type": "array",
+                      "items": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "number"
+                          }
+                        ]
+                      }
+                    },
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "number"
+                    }
+                  ],
+                  "description": "Ids of delivered events to acknowledge [array of strings, or one comma-separated string]"
+                },
+                "all": {
+                  "type": "boolean",
+                  "description": "Every delivered event instead of ids [boolean, e.g. true]"
                 }
               },
               "required": [],
@@ -3399,6 +3497,32 @@
                 "undo": {
                   "type": "boolean",
                   "description": "Turn it back into a draft [boolean, e.g. true]"
+                }
+              },
+              "required": [],
+              "additionalProperties": false
+            },
+            "annotations": {
+              "readOnlyHint": false
+            }
+          },
+          {
+            "name": "gh_stack_submit",
+            "description": "Push the stack and open or update its PRs with gh stack submit. Run it instead of gh stack submit.",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "in": {
+                  "type": "string",
+                  "description": "Repo name; omit when the workspace holds one repo [string, e.g. \"app\"]"
+                },
+                "auto": {
+                  "type": "boolean",
+                  "description": "Use generated PR titles without prompting [boolean, e.g. true]"
+                },
+                "open": {
+                  "type": "boolean",
+                  "description": "Mark new and existing PRs ready for review [boolean, e.g. true]"
                 }
               },
               "required": [],

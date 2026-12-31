@@ -3017,6 +3017,52 @@
       }
     }
   ],
+  "costTotals": {
+    "total": {
+      "ciUsd": 0.824,
+      "tokenUsd": 9.54,
+      "usd": 10.364,
+      "ciMs": 1200000,
+      "agentMs": 11160000,
+      "ms": 12360000,
+      "costPartial": false,
+      "timePartial": false,
+      "ciUnpriced": false,
+      "tokenUnpriced": false
+    },
+    "rows": [
+      {
+        "ws": "app-cache",
+        "cost": {
+          "ciUsd": 0.412,
+          "tokenUsd": 6.36,
+          "usd": 6.772,
+          "ciMs": 600000,
+          "agentMs": 7440000,
+          "ms": 8040000,
+          "costPartial": false,
+          "timePartial": false,
+          "ciUnpriced": false,
+          "tokenUnpriced": false
+        }
+      },
+      {
+        "ws": "api-limits",
+        "cost": {
+          "ciUsd": 0.412,
+          "tokenUsd": 3.18,
+          "usd": 3.592,
+          "ciMs": 600000,
+          "agentMs": 3720000,
+          "ms": 4320000,
+          "costPartial": false,
+          "timePartial": false,
+          "ciUnpriced": false,
+          "tokenUnpriced": false
+        }
+      }
+    ]
+  },
   "controls": [
     {
       "id": "split.diff",
@@ -3042,5 +3088,59 @@
       "count": 0,
       "lastMs": 100
     }
-  ]
+  ],
+  "picks": {
+    "total": {
+      "skill": "All skills",
+      "recommended": 68,
+      "noted": 4,
+      "other": 14,
+      "custom": 6,
+      "unmarked": 11,
+      "multi": 3,
+      "rate": 77
+    },
+    "skills": [
+      {
+        "skill": "code-review",
+        "recommended": 31,
+        "noted": 2,
+        "other": 5,
+        "custom": 2,
+        "unmarked": 3,
+        "multi": 1,
+        "rate": 82
+      },
+      {
+        "skill": "scope-item",
+        "recommended": 24,
+        "noted": 1,
+        "other": 4,
+        "custom": 1,
+        "unmarked": 4,
+        "multi": 1,
+        "rate": 83
+      },
+      {
+        "skill": "plan",
+        "recommended": 9,
+        "noted": 1,
+        "other": 3,
+        "custom": 2,
+        "unmarked": 1,
+        "multi": 1,
+        "rate": 64
+      },
+      {
+        "skill": "ship-pr",
+        "recommended": 4,
+        "noted": 0,
+        "other": 2,
+        "custom": 1,
+        "unmarked": 3,
+        "multi": 0,
+        "rate": 57
+      }
+    ]
+  }
 }

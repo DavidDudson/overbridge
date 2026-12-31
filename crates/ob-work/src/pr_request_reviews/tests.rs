@@ -86,6 +86,7 @@ const CONFIGURED: Repo = Repo {
     configured: true,
     drafts: false,
     pending: DEFAULT_PENDING,
+    comment_refusal: None,
 };
 
 fn draft(comments: &[(&str, &str)], reviewers: &[&str]) -> Value {
@@ -109,7 +110,12 @@ fn rabbit(fake: &Fake, repo: Repo) -> Result<(bool, String), String> {
         .map_err(|fault| format!("{fault}"))?;
     let done = report(fake, &target(), repo, now)?;
 
-    Ok((done.coderabbit.requested, done.coderabbit.why))
+    done.verdicts
+        .0
+        .into_iter()
+        .find(|(id, _)| *id == "coderabbit")
+        .map(|(_, verdict)| (verdict.requested, verdict.why))
+        .ok_or_else(|| "no coderabbit verdict".to_owned())
 }
 
 #[rstest]
@@ -143,6 +149,7 @@ fn a_draft_is_asked_only_when_nothing_answered(
 #[rstest]
 #[case::unused(true, Repo { configured: false, ..CONFIGURED }, "the repo shows no CodeRabbit config, comment or check")]
 #[case::ready(false, CONFIGURED, "a ready PR is reviewed without asking")]
+#[case::comments_off(true, Repo { comment_refusal: Some(ob_config::COMMENT_REFUSAL), ..CONFIGURED }, ob_config::COMMENT_REFUSAL)]
 #[case::drafts_on(true, Repo { drafts: true, ..CONFIGURED }, "its config reviews drafts without asking")]
 fn coderabbit_is_left_alone(
     #[case] is_draft: bool,

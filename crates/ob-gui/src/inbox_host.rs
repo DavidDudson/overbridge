@@ -1,5 +1,5 @@
 //! The Inbox as a split side: keeps its view read, and a press on a handled message shows its turn. A window too
-//! narrow to split docks the same panel in the diff's place.
+//! narrow to split draws it in the pane's place.
 
 use std::collections::BTreeMap;
 use std::rc::Rc;
@@ -10,12 +10,12 @@ use ob_gui_views::inbox_retry_call;
 use ob_gui_views::{FetchError, Selected, ViewKey};
 use ob_proto::gui::{Inbox, TopMenuPrAct};
 
-use super::{Overlay, Shell, docked_host, feedback_host, header_host, more_host, split_view};
-use crate::docked::{Docked, Read};
+use super::{Overlay, Shell, content_host, header_host, more_host, split_view};
 use crate::inbox_panel::{self, Handled};
 use crate::inbox_panel_view::{self, Foot, OnAgain, OnRow, Presses};
 use crate::more_menu::More;
 use crate::sides::{Content, Side};
+use crate::view_read::{Read, parsed};
 
 #[derive(Debug, Default)]
 pub(super) struct InboxHost {
@@ -49,7 +49,7 @@ pub(super) fn sync(shell: &mut Shell, cx: &Context<'_, Shell>) {
     let Some(ws) = shell.controller.workspaces().focused().map(str::to_owned) else {
         return;
     };
-    if docked_host::shown(shell) != Some(Docked::Inbox) && drawn(shell, &ws).is_none() {
+    if drawn(shell, &ws).is_none() {
         shell.inbox.asked = None;
         return;
     }
@@ -71,7 +71,7 @@ pub(super) fn apply(shell: &mut Shell, ws: &str, body: &Result<String, FetchErro
     if shell.controller.workspaces().focused() != Some(ws) {
         return false;
     }
-    match docked_host::parsed(body) {
+    match parsed(body) {
         Ok(inbox) => shell.inbox.read.keep(ws, inbox),
         Err(why) => {
             shell.report(why);
@@ -85,11 +85,7 @@ pub(super) fn toggle(shell: &mut Shell, cx: &mut Context<'_, Shell>) {
     let Some(ws) = shell.controller.workspaces().focused().map(str::to_owned) else {
         return;
     };
-    let Some(sides) = split_view::split_sides(shell) else {
-        docked_host::toggle(shell, Docked::Inbox, cx);
-        sync(shell, cx);
-        return;
-    };
+    let sides = shell.diff_column.sides;
     let shown = drawn(shell, &ws);
     let (side, content) = match (shown, sides.side_of(Content::Inbox)) {
         (Some(side), _) => (side, sides.restored(shell.inbox.replaced)),
@@ -99,25 +95,15 @@ pub(super) fn toggle(shell: &mut Shell, cx: &mut Context<'_, Shell>) {
     if sides.of(side) != Content::Inbox {
         shell.inbox.replaced = Some(sides.of(side));
     }
-    shell.focus_turns(false);
-    shell.focus_top(false);
-    shell.overlay = Overlay::None;
-    docked_host::hide(shell);
+    content_host::uncover(shell, &ws, cx);
     split_view::set_sides(shell, sides.picked(side, content), cx);
     shell.diff_column.reveal(side);
-    shell.diff_column.blur();
-    docked_host::return_keys(shell);
+    content_host::picked(
+        shell,
+        Some(content).filter(|&content| content == Content::Inbox),
+    );
     sync(shell, cx);
     cx.notify();
-}
-
-/// Toggles a panel: the inbox takes a side of the split, any other docks.
-pub(super) fn toggle_panel(shell: &mut Shell, panel: Docked, cx: &mut Context<'_, Shell>) {
-    match panel {
-        Docked::Inbox => toggle(shell, cx),
-        Docked::Tasks | Docked::Ci => docked_host::toggle(shell, panel, cx),
-        Docked::Feedback => feedback_host::toggle(shell, cx),
-    }
 }
 
 /// Shows the turns beside the inbox with the turn that started at `at` selected.
@@ -149,7 +135,7 @@ fn show_turn(shell: &mut Shell, at: u64, window: &mut Window, cx: &mut Context<'
         split_view::set_sides(shell, sides, cx);
         shell.reveal_content(Content::Turns);
     } else {
-        docked_host::hide(shell);
+        shell.diff_column.single = None;
     }
     shell.focus_turns(true);
     window.focus(&shell.focus, cx);
@@ -180,7 +166,7 @@ fn again(ws: &str, cx: &Context<'_, Shell>) -> OnAgain {
 
     Rc::new(move |id, _, cx| {
         let _gone = weak.update(cx, |shell, cx| {
-            if let Err(why) = shell.actions.post(&inbox_retry_call(&asked, id)) {
+            if let Err(why) = shell.reach.actions.post(&inbox_retry_call(&asked, id)) {
                 shell.report(why);
             }
             cx.notify();

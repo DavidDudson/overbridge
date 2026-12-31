@@ -1,9 +1,55 @@
 use ob_action::{FindingSeverity, HeldMark};
 use ob_diff::FileDiff;
 
+/// What a finding's card acts on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CardId {
+    Finding(u64),
+    Draft(u64),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CardAct {
+    Toggle,
+    Comment,
+    Edit,
+    Discard,
+}
+
+/// What a note row shows and offers beyond its summary.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Card {
+    pub id: CardId,
+    /// Whether the finding is kept, which a comment written in its place does not change.
+    pub send: bool,
+    pub detail: Vec<String>,
+    /// The host's cursor is on this card.
+    pub selected: bool,
+}
+
+impl Card {
+    #[must_use]
+    pub const fn actions(&self) -> [(CardAct, &'static str); 2] {
+        match (self.id, self.send) {
+            (CardId::Finding(_), true) => {
+                [(CardAct::Toggle, "Drop"), (CardAct::Comment, "Comment")]
+            }
+            (CardId::Finding(_), false) => {
+                [(CardAct::Toggle, "Keep"), (CardAct::Comment, "Comment")]
+            }
+            (CardId::Draft(_), _) => [(CardAct::Edit, "Edit"), (CardAct::Discard, "Discard")],
+        }
+    }
+}
+
+/// Note indices under each file's header, and those under a line with its new-file number.
+pub(crate) type Placed = (Vec<Vec<usize>>, Vec<Vec<(usize, usize)>>);
+
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Findings {
     items: Vec<HeldMark>,
+    /// By item, or empty where notes are plain.
+    cards: Vec<Card>,
     repos: Vec<String>,
 }
 
@@ -21,8 +67,70 @@ impl Findings {
                     ..item
                 })
                 .collect(),
+            cards: Vec::new(),
             repos: Vec::new(),
         }
+    }
+
+    /// Findings whose notes are cards, each under the line it marks.
+    #[must_use]
+    pub fn with_cards(found: Vec<(HeldMark, Card)>) -> Self {
+        let (items, cards): (Vec<_>, Vec<_>) = found.into_iter().unzip();
+        let cards = cards
+            .into_iter()
+            .map(|card| Card {
+                detail: card
+                    .detail
+                    .iter()
+                    .flat_map(|text| text.lines())
+                    .map(|line| line.replace(char::is_control, " "))
+                    .filter(|line| !line.trim().is_empty())
+                    .collect(),
+                ..card
+            })
+            .collect();
+        Self {
+            cards,
+            ..Self::new(items)
+        }
+    }
+
+    #[must_use]
+    pub fn card(&self, index: usize) -> Option<&Card> {
+        self.cards.get(index)
+    }
+
+    /// The rows each card takes after its summary: its detail, then its buttons.
+    pub(crate) fn parts(&self) -> Vec<usize> {
+        self.cards
+            .iter()
+            .map(|card| card.detail.len().saturating_add(1))
+            .collect()
+    }
+
+    /// A card with a line to sit under leaves its file's header.
+    #[must_use]
+    pub(crate) fn placed(&self, notes: Vec<Vec<usize>>) -> Placed {
+        if self.cards.is_empty() {
+            return (notes, Vec::new());
+        }
+        let line = |index: usize| {
+            self.get(index)
+                .filter(|item| !item.stale && item.line > 0)
+                .map(|item| (index, item.line))
+        };
+        notes
+            .into_iter()
+            .map(|file| {
+                (
+                    file.iter()
+                        .copied()
+                        .filter(|&at| line(at).is_none())
+                        .collect(),
+                    file.iter().filter_map(|&at| line(at)).collect(),
+                )
+            })
+            .unzip()
     }
 
     /// A finding then marks only files of its own repo.
@@ -138,6 +246,31 @@ mod tests {
             mark("a.rs", 4, FindingSeverity::Future, true, "sent"),
             mark("gone.rs", 1, FindingSeverity::Nit, true, "elsewhere"),
         ])
+    }
+
+    #[test]
+    fn a_card_leaves_the_header_only_for_a_current_line() {
+        let card = |id| Card {
+            id: CardId::Finding(id),
+            send: true,
+            detail: vec!["one\n\ntwo\u{1b}".to_owned()],
+            selected: false,
+        };
+        let found = Findings::with_cards(vec![
+            (mark("a.rs", 4, FindingSeverity::Nit, true, "here"), card(1)),
+            (mark("a.rs", 0, FindingSeverity::Nit, true, "file"), card(2)),
+        ]);
+
+        assert_eq!(
+            (
+                found.placed(vec![vec![0, 1]]),
+                found.card(0).map(|card| card.detail.clone())
+            ),
+            (
+                (vec![vec![1]], vec![vec![(0, 4)]]),
+                Some(vec!["one".to_owned(), "two ".to_owned()])
+            )
+        );
     }
 
     #[test]

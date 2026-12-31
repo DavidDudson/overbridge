@@ -8,6 +8,7 @@ use std::time::Duration;
 const LIMIT: Duration = Duration::from_secs(5);
 /// A daemon's `PATH` may leave out `/usr/sbin`.
 const SYSCTL: &str = "/usr/sbin/sysctl";
+const IOREG: &str = "/usr/sbin/ioreg";
 
 /// Runs `program` with `args` and gives its stdout; none when it fails.
 pub type Run<'a> = &'a dyn Fn(&str, &[&str]) -> Option<String>;
@@ -15,11 +16,10 @@ pub type Run<'a> = &'a dyn Fn(&str, &[&str]) -> Option<String>;
 /// The real runner: bounded, and in the C locale so decimals keep their point.
 #[must_use]
 pub fn run(program: &str, args: &[&str]) -> Option<String> {
-    let found = if program == "sysctl" && Path::new(SYSCTL).exists() {
-        SYSCTL
-    } else {
-        program
-    };
+    let found = [("sysctl", SYSCTL), ("ioreg", IOREG)]
+        .into_iter()
+        .find(|&(name, path)| name == program && Path::new(path).exists())
+        .map_or(program, |(_, path)| path);
     let mut command = Command::new(found);
     command.args(args).env("LC_ALL", "C");
 

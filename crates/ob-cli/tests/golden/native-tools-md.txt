@@ -66,7 +66,7 @@ of the same name (`mcp__overbridge__status {"all":true}`). A workspace's agent s
 | `mcp__overbridge__local_review_status` | `overbridge local-review status` | `?ws` | workspace |
 | `mcp__overbridge__local_review_clear` | `overbridge local-review clear` | none | workspace |
 | `mcp__overbridge__cleanup_unmark` | `overbridge cleanup unmark` | none | workspace |
-| `mcp__overbridge__pr_record` | `overbridge pr` | `?repo` | workspace |
+| `mcp__overbridge__pr_record` | `overbridge pr` | `?repo`, `?shipped` | workspace |
 | `mcp__overbridge__pr_context` | `overbridge pr context` | `?repo`, `?pr`, `?fresh`, `?full` | any |
 | `mcp__overbridge__pr_status` | `overbridge pr status` | `?repo`, `?pr`, `?fresh` | any |
 | `mcp__overbridge__pr_reply` | `overbridge pr reply` | `thread`, `?body` | workspace |
@@ -88,18 +88,19 @@ of the same name (`mcp__overbridge__status {"all":true}`). A workspace's agent s
 | `mcp__overbridge__item_assigned` | `overbridge item assigned` | none | any |
 | `mcp__overbridge__item_create` | `overbridge item create` | `?title`, `?body`, `?parent`, `?tech-debt`, `?label` | workspace |
 | `mcp__overbridge__item_close` | `overbridge item close` | `id`, `?done`, `?partial`, `?gap` | workspace |
-| `mcp__overbridge__item_edit` | `overbridge item edit` | `id`, `?body`, `?title`, `?add-label`, `?remove-label`, `?add-assignee`, `?remove-assignee` | workspace |
+| `mcp__overbridge__item_edit` | `overbridge item edit` | `id`, `?body`, `?title`, `?add-label`, `?remove-label`, `?add-assignee`, `?remove-assignee`, `?estimate` | workspace |
 | `mcp__overbridge__item_comment` | `overbridge item comment` | `id`, `?body` | workspace |
 | `mcp__overbridge__item_reopen` | `overbridge item reopen` | `id`, `?status` | workspace |
 | `mcp__overbridge__config_get` | `overbridge config get` | `key` | any |
 | `mcp__overbridge__config_show` | `overbridge config show` | none | any |
 | `mcp__overbridge__config_check` | `overbridge config check` | none | any |
+| `mcp__overbridge__providers_ls` | `overbridge providers ls` | `?path` | any |
 | `mcp__overbridge__review_plan` | `overbridge review plan` | `?base`, `?out`, `?trigger` | workspace |
 | `mcp__overbridge__review_aggregate` | `overbridge review aggregate` | `dir`, `?own`, `?theirs` | workspace |
 | `mcp__overbridge__review_status` | `overbridge review status` | `dir` | workspace |
 | `mcp__overbridge__review_coderabbit` | `overbridge review coderabbit` | `dir` | workspace |
 | `mcp__overbridge__review_stats` | `overbridge review stats` | `?days`, `?repo`, `?ws` | workspace |
-| `mcp__overbridge__review_outcome` | `overbridge review outcome` | `dir`, `?fixed`, `?skipped`, `?confirmed`, `?contradicted` | workspace |
+| `mcp__overbridge__review_outcome` | `overbridge review outcome` | `dir`, `?fixed`, `?skipped`, `?confirmed`, `?contradicted`, `?notes` | workspace |
 | `mcp__overbridge__findings_ingest` | `overbridge findings ingest` | `?repo`, `?pr`, `?fresh` | workspace |
 | `mcp__overbridge__findings_dispose` | `overbridge findings dispose` | `?items` | workspace |
 | `mcp__overbridge__findings_triage` | `overbridge findings triage` | `?items` | workspace |
@@ -126,10 +127,11 @@ of the same name (`mcp__overbridge__status {"all":true}`). A workspace's agent s
 | `mcp__overbridge__ci_rerun` | `overbridge ci rerun` | `?repo`, `?check`, `?pr` | workspace |
 | `mcp__overbridge__ci_logs` | `overbridge ci logs` | `?repo`, `?pr`, `?run`, `?job`, `?tail` | workspace |
 | `mcp__overbridge__main_ci` | `overbridge ci main` | `?repo`, `?logs`, `?tail` | any |
-| `mcp__overbridge__history` | `overbridge history` | `?by`, `?hours`, `?all`, `?idle`, `?tool`, `?slower-than`, `?larger-than`, `?failed`, `?retried` | any |
+| `mcp__overbridge__history` | `overbridge history` | `?by`, `?hours`, `?all`, `?idle`, `?tool`, `?slower-than`, `?larger-than`, `?failed`, `?retried`, `?group`, `?workflow`, `?job`, `?ws`, `?armada` | any |
 | `mcp__overbridge__logs_ls` | `overbridge logs ls` | none | any |
 | `mcp__overbridge__inbox_read` | `overbridge inbox read` | `?peek` | workspace |
 | `mcp__overbridge__inbox_push` | `overbridge inbox push` | `?category`, `?summary`, `?body`, `?id` | workspace |
+| `mcp__overbridge__inbox_ack` | `overbridge inbox ack` | `?ids`, `?all` | workspace |
 | `mcp__overbridge__inbox_ls` | `overbridge inbox ls` | `?unread` | workspace |
 | `mcp__overbridge__inbox_wait` | `overbridge inbox wait` | `?timeout` | workspace |
 | `mcp__overbridge__logs_tail` | `overbridge logs tail` | `?component`, `?lines`, `?level` | any |
@@ -147,6 +149,7 @@ of the same name (`mcp__overbridge__status {"all":true}`). A workspace's agent s
 | `mcp__overbridge__gh_pr_create` | `overbridge gh pr create` | `?in`, `?title`, `?body`, `?base`, `?head`, `?draft`, `?fill`, `?label`, `?reviewer` | workspace |
 | `mcp__overbridge__gh_pr_edit` | `overbridge gh pr edit` | `?number`, `?in`, `?title`, `?body`, `?base`, `?add-label`, `?remove-label`, `?add-reviewer` | workspace |
 | `mcp__overbridge__gh_pr_ready` | `overbridge gh pr ready` | `?number`, `?in`, `?undo` | workspace |
+| `mcp__overbridge__gh_stack_submit` | `overbridge gh stack submit` | `?in`, `?auto`, `?open` | workspace |
 | `mcp__overbridge__gh_pr_merge` | `overbridge gh pr merge` | `?number`, `?in`, `?squash`, `?merge`, `?rebase`, `?auto`, `?disable-auto`, `?delete-branch` | workspace |
 | `mcp__overbridge__lsp_status` | `overbridge lsp status` | none | workspace |
 | `mcp__overbridge__lsp_enable` | `overbridge lsp enable` | `?ws` | workspace |

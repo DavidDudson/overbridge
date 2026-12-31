@@ -205,6 +205,7 @@ fn a_reply_is_proposed_with_its_reason_and_never_without_one() {
     let meta = tempfile::tempdir().expect("scratch");
     let quote = |_: &str| {
         Ok(Quote {
+            holds: false,
             place: "o/r#1 a.rs:3".to_owned(),
             comments: vec![("bob".to_owned(), "why?".to_owned())],
         })

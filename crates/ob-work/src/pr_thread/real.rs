@@ -1,5 +1,7 @@
 //! The real process boundary of `pr reply|resolve`: `gh`, the workspace's claims and the PR's bundle.
 
+use ob_gh::CiRuns;
+use ob_workitem::{Cli as _, Proc};
 use std::collections::BTreeSet;
 use std::time::Duration;
 
@@ -22,6 +24,7 @@ pub(crate) struct Real<'real> {
     pub env: &'real Env,
     pub git: &'real dyn Git,
     pub server: &'real dyn Server,
+    pub runs: CiRuns,
 }
 
 fn repos_table(env: &Env) -> Option<toml::Table> {
@@ -73,6 +76,12 @@ impl Host for Real<'_> {
         crate::private::file(&self.env.root, slug, std::path::Path::new(path))
     }
 
+    fn jira(&self, args: &[&str]) -> Result<(), String> {
+        let ran = Proc(&self.env.root).run("jira", args);
+
+        ran.ok.then_some(()).ok_or(ran.stderr)
+    }
+
     fn upload(&self, args: &[&str]) -> GhOut {
         gh_run_within(None, args, UPLOAD_LIMIT)
     }
@@ -111,7 +120,7 @@ impl Host for Real<'_> {
     fn refresh(&self, slug: &str, pr: u64) -> String {
         let said = |note: &str| format!("context of {slug}#{pr} {note}");
 
-        match answer_for(self.env, self.server, slug, pr, true) {
+        match answer_for(self.env, (self.server, self.runs), slug, pr, true) {
             Answer::Bundle { stale, .. } if stale != Some(true) => said("refreshed"),
             Answer::Bundle { note, .. } => said(&format!(
                 "not refreshed: {}",

@@ -4,9 +4,8 @@
 
 use ob_state::{
     Cell, CheckOutcome, CheckResult, Decision, Layer, LocalFacts, LocalPhase, PhaseRecord,
-    PrStatus, Progress, ProgressFacts, ProgressPr, ReviewFacts, Reviewer, ReviewerName,
-    ReviewerState, Segment, Stage, StageGroup, StepNotes, bar, bar_text, least_advanced,
-    progress_of, raw_cells, segments,
+    PrStatus, Progress, ProgressFacts, ProgressPr, ReviewFacts, Reviewer, ReviewerState, Segment,
+    Stage, StageGroup, StepNotes, bar, bar_text, least_advanced, progress_of, raw_cells, segments,
 };
 use pretty_assertions::assert_eq;
 
@@ -38,12 +37,16 @@ fn pr(status: PrStatus) -> ProgressPr {
     }
 }
 
-fn reviewer(state: ReviewerState, name: ReviewerName) -> Reviewer {
-    Reviewer { name, state }
+fn reviewer(state: ReviewerState, name: &str) -> Reviewer {
+    Reviewer {
+        name: name.to_owned(),
+        state,
+        advisory: false,
+    }
 }
 
 fn copilot(state: ReviewerState) -> Reviewer {
-    reviewer(state, ReviewerName::Copilot)
+    reviewer(state, "Copilot")
 }
 
 fn outcome(ok_at: Option<u64>, fail_at: Option<u64>) -> CheckOutcome {
@@ -438,7 +441,7 @@ fn ai_review_running_then_feedback() {
 
     let feedback = ProgressPr {
         reviewers: vec![
-            reviewer(ReviewerState::Comments, ReviewerName::CodeRabbit),
+            reviewer(ReviewerState::Comments, "CodeRabbit"),
             copilot(ReviewerState::Reviewed),
         ],
         ..pr(PrStatus::Blocked)
@@ -451,7 +454,10 @@ fn ai_review_running_then_feedback() {
 #[test]
 fn running_coderabbit_review_is_never_waited_in() {
     let advisory = ProgressPr {
-        reviewers: vec![reviewer(ReviewerState::Reviewing, ReviewerName::CodeRabbit)],
+        reviewers: vec![Reviewer {
+            advisory: true,
+            ..reviewer(ReviewerState::Reviewing, "CodeRabbit")
+        }],
         ..pr(PrStatus::Blocked)
     };
     assert_eq!(

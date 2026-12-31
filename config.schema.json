@@ -50,14 +50,14 @@
     "defaults": {
       "description": "Applied under every repo's overbridge.yml.",
       "type": "object",
-      "properties": { "agent": { "$ref": "#/$defs/agent-settings" }, "hooks": { "$ref": "#/$defs/hooks" }, "buttons": { "$ref": "#/$defs/buttons" }, "mcp-servers": { "$ref": "#/$defs/mcp-servers" }, "check-scope": { "$ref": "#/$defs/check-scope" }, "check-assertions": { "$ref": "#/$defs/check-assertions" }, "diff": { "$ref": "#/$defs/diff" }, "ci": { "$ref": "#/$defs/ci" } }
+      "properties": { "agent": { "$ref": "#/$defs/agent-settings" }, "comments": { "$ref": "#/$defs/comments" }, "hooks": { "$ref": "#/$defs/hooks" }, "buttons": { "$ref": "#/$defs/buttons" }, "button-layout": { "$ref": "#/$defs/button-layout" }, "mcp-servers": { "$ref": "#/$defs/mcp-servers" }, "check-scope": { "$ref": "#/$defs/check-scope" }, "check-assertions": { "$ref": "#/$defs/check-assertions" }, "diff": { "$ref": "#/$defs/diff" }, "ci": { "$ref": "#/$defs/ci" } }
     },
     "owners": {
       "description": "Per GitHub owner (user or org, any case), matched against the remote URL of each repo in repos.toml: applied over defaults and under the repo's overbridge.yml.",
       "type": "object",
       "additionalProperties": {
         "type": ["object", "null"],
-        "properties": { "agent": { "$ref": "#/$defs/agent-settings" }, "hooks": { "$ref": "#/$defs/hooks" }, "buttons": { "$ref": "#/$defs/buttons" }, "mcp-servers": { "$ref": "#/$defs/mcp-servers" }, "check-scope": { "$ref": "#/$defs/check-scope" }, "check-assertions": { "$ref": "#/$defs/check-assertions" }, "diff": { "$ref": "#/$defs/diff" }, "ci": { "$ref": "#/$defs/ci" }, "release": { "$ref": "#/$defs/release" } }
+        "properties": { "agent": { "$ref": "#/$defs/agent-settings" }, "comments": { "$ref": "#/$defs/comments" }, "hooks": { "$ref": "#/$defs/hooks" }, "buttons": { "$ref": "#/$defs/buttons" }, "button-layout": { "$ref": "#/$defs/button-layout" }, "mcp-servers": { "$ref": "#/$defs/mcp-servers" }, "check-scope": { "$ref": "#/$defs/check-scope" }, "check-assertions": { "$ref": "#/$defs/check-assertions" }, "diff": { "$ref": "#/$defs/diff" }, "ci": { "$ref": "#/$defs/ci" }, "release": { "$ref": "#/$defs/release" } }
       }
     },
     "repos": {
@@ -65,7 +65,7 @@
       "type": "object",
       "additionalProperties": {
         "type": ["object", "null"],
-        "properties": { "agent": { "$ref": "#/$defs/agent-settings" }, "hooks": { "$ref": "#/$defs/hooks" }, "buttons": { "$ref": "#/$defs/buttons" }, "mcp-servers": { "$ref": "#/$defs/mcp-servers" }, "check-scope": { "$ref": "#/$defs/check-scope" }, "check-assertions": { "$ref": "#/$defs/check-assertions" }, "diff": { "$ref": "#/$defs/diff" }, "ci": { "$ref": "#/$defs/ci" }, "release": { "$ref": "#/$defs/release" } }
+        "properties": { "agent": { "$ref": "#/$defs/agent-settings" }, "comments": { "$ref": "#/$defs/comments" }, "hooks": { "$ref": "#/$defs/hooks" }, "buttons": { "$ref": "#/$defs/buttons" }, "button-layout": { "$ref": "#/$defs/button-layout" }, "mcp-servers": { "$ref": "#/$defs/mcp-servers" }, "check-scope": { "$ref": "#/$defs/check-scope" }, "check-assertions": { "$ref": "#/$defs/check-assertions" }, "diff": { "$ref": "#/$defs/diff" }, "ci": { "$ref": "#/$defs/ci" }, "release": { "$ref": "#/$defs/release" }, "agent-roles": { "$ref": "#/$defs/repo-agent-roles" } }
       }
     },
     "skill-extensions": {
@@ -93,25 +93,7 @@
         "implementer": { "$ref": "#/$defs/agent-role" },
         "reviewer": { "$ref": "#/$defs/agent-role" },
         "check-wake": { "$ref": "#/$defs/agent-role" },
-        "planning": {
-          "description": "Over implementer, for a run that starts with planning: a workspace started for an item or with start --task, and any launch while the phase is plan. Unset: planning runs start like any other.",
-          "type": "object",
-          "additionalProperties": false,
-          "properties": {
-            "model": { "$ref": "#/$defs/agent-role/properties/model" },
-            "effort": { "$ref": "#/$defs/agent-role/properties/effort" },
-            "high-usage": {
-              "description": "The effort to use once the fuller of the 5-hour and weekly limits is at or above 'at' percent. With no current reading, 'effort' above applies.",
-              "type": "object",
-              "additionalProperties": false,
-              "required": ["at", "effort"],
-              "properties": {
-                "at": { "type": "integer", "minimum": 1, "maximum": 100 },
-                "effort": { "$ref": "#/$defs/agent-role/properties/effort" }
-              }
-            }
-          }
-        }
+        "planning": { "$ref": "#/$defs/planning-role" }
       }
     },
     "mods-dir": {
@@ -328,6 +310,11 @@
         "include-teams": { "description": "Also open one for a request made of one of your teams. Default: false (only requests naming you).", "type": "boolean" }
       }
     },
+    "question-timeout": {
+      "description": "How long an AskUserQuestion dialog waits in a session overbridge starts, written as Claude Code's askUserQuestionTimeout. never (default): the agent waits for your answer. With a time, the agent carries on when it runs out, but cannot commit, push or open a PR until it asks again and you answer. Overrides the setting in your own Claude settings. Root-only. Builds without this key reject it: remove it before downgrading.",
+      "enum": ["never", "60s", "5m", "10m"],
+      "default": "never"
+    },
     "request": {
       "description": "The request channel: what a workspace agent may ask you to run with overbridge request, and the limits on asking. Root-only. Builds without this key reject it: remove it before downgrading.",
       "type": "object",
@@ -467,7 +454,7 @@
             "immutable-ttl-seconds": { "description": "How long a merged PR or closed item is served. Default: 0, which keeps it until evicted.", "type": "integer", "minimum": 0 },
             "low-remaining": { "description": "Below this many GraphQL points left, only items not held are read; held ones are served until the reset. Default: 300.", "type": "integer", "minimum": 0 },
             "max-entries": { "description": "Items kept. Default: 5000.", "type": "integer", "minimum": 1 },
-            "nudge": { "description": "The guard answers a second gh issue view / pr view / pr list of the same kind within window-seconds with the exact overbridge gh command (once per window), and refuses a loop or chain of them. Writes are never touched. Default: true.", "type": "boolean" },
+            "nudge": { "description": "The guard answers a second gh issue view / pr view / pr list of the same kind within window-seconds with the exact overbridge gh command (once per window), and names it for a loop or chain of them. The call always runs. Default: true.", "type": "boolean" },
             "window-seconds": { "description": "How close two per-item gh reads of one kind must be for the guard to nudge. Default: 120.", "type": "integer", "minimum": 1 }
           }
         }
@@ -607,6 +594,14 @@
       },
       "oneOf": [{ "required": ["run"], "not": { "required": ["send"] } }, { "required": ["send"], "not": { "required": ["run"] } }]
     },
+    "comments": {
+      "description": "Comments agents write on GitHub and Jira. Root config.yml only (defaults, owners.<owner>, repos.<name>).",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "mode": { "description": "all: agents post comments and reviews. proposal: agents draft them in Proposals and only your approval posts them. none: agents write none. Unset: all, and proposal from the next major release.", "enum": ["all", "proposal", "none"], "default": "all" }
+      }
+    },
     "agent-settings": {
       "description": "How the agent behaves in a repo. Every key is optional.",
       "type": "object",
@@ -653,6 +648,36 @@
       "properties": {
         "model": { "description": "Model name or alias, such as opus or claude-opus-5-6.", "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/\\[\\]-]*$" },
         "effort": { "description": "Effort level passed as --effort.", "enum": ["low", "medium", "high", "xhigh", "max"] }
+      }
+    },
+    "planning-role": {
+      "description": "Over implementer, for a run that starts with planning: a workspace started for an item or with start --task, and any launch while the phase is plan. Unset: planning runs start like any other.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "model": { "$ref": "#/$defs/agent-role/properties/model" },
+        "effort": { "$ref": "#/$defs/agent-role/properties/effort" },
+        "high-usage": {
+          "description": "The effort to use once the fuller of the 5-hour and weekly limits is at or above 'at' percent. With no current reading, 'effort' above applies.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["at", "effort"],
+          "properties": {
+            "at": { "type": "integer", "minimum": 1, "maximum": 100 },
+            "effort": { "$ref": "#/$defs/agent-role/properties/effort" }
+          }
+        }
+      }
+    },
+    "repo-agent-roles": {
+      "description": "This repo's agent roles, over the top-level agent-roles field by field. A workspace with several repos launches with the roles of the first repo added to it; a review takes the reviewed repo's reviewer. The orchestrator has none.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "implementer": { "$ref": "#/$defs/agent-role" },
+        "reviewer": { "$ref": "#/$defs/agent-role" },
+        "check-wake": { "$ref": "#/$defs/agent-role" },
+        "planning": { "$ref": "#/$defs/planning-role" }
       }
     },
     "agent-launch": {
@@ -729,6 +754,19 @@
         "not": { "required": ["run", "url"] }
       }
     },
+    "button-layout": {
+      "description": "The order the buttons above the agent show in, and the ones that don't show. A button it does not name keeps its place after those it does. Only allowed in the root config.yml.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id"],
+        "properties": {
+          "id": { "type": "string", "minLength": 1 },
+          "off": { "type": "boolean" }
+        }
+      }
+    },
     "command": {
       "oneOf": [
         { "type": "string", "minLength": 1 },
@@ -740,6 +778,18 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
+        "enabled": {
+          "description": "Switches a hook off with false; a hook not named is on. The Settings screen writes this.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "post-add": { "type": "boolean" },
+            "post-checkout": { "type": "boolean" },
+            "post-pr": { "type": "boolean" },
+            "pre-remove": { "type": "boolean" },
+            "sync-conflict": { "type": "boolean" }
+          }
+        },
         "post-add": { "$ref": "#/$defs/command", "description": "After a repo's worktree is added to a workspace." },
         "post-checkout": { "$ref": "#/$defs/command", "description": "After overbridge checkout claims a branch or PR." },
         "post-pr": { "$ref": "#/$defs/command", "description": "After overbridge pr records an open PR." },

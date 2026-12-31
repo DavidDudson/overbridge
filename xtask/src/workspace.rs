@@ -7,7 +7,7 @@ use serde::Deserialize;
 
 use crate::config::Arch;
 use crate::rules::layers::CrateInfo;
-use crate::rules::{constructors, layers, manifest, primitives, shape};
+use crate::rules::{constructors, layers, manifest, primitives, providers, shape, spawns};
 use crate::source;
 use crate::{Failure, Violation};
 
@@ -191,6 +191,9 @@ pub fn run_arch(root: &Path) -> Result<Vec<Violation>, Failure> {
         let empty = Vec::new();
         let src = scanned.src.get(&krate.name).unwrap_or(&empty);
         found.extend(shape::deref_newtype(src));
+        if krate.name != "ob-gitrun" {
+            found.extend(spawns::check(src));
+        }
         if scanned.config.core.crates.contains(&krate.name) {
             let clippy = scanned.dirs.get(&krate.name).map_or_else(
                 || PathBuf::from("clippy.toml"),
@@ -221,6 +224,20 @@ pub fn run_arch(root: &Path) -> Result<Vec<Violation>, Failure> {
         &scanned.config,
         &scanned.manifests,
     ));
+    found.extend(providers::deps(
+        &scanned.crates,
+        &scanned.config,
+        &scanned.manifests,
+    ));
+
+    let engine: Vec<&source::File> = scanned
+        .src
+        .iter()
+        .filter(|(name, _)| providers::is_engine(name))
+        .flat_map(|(_, files)| files)
+        .collect();
+
+    found.extend(providers::ratchet(&engine, &scanned.config));
     found.sort();
     Ok(found)
 }

@@ -21,10 +21,10 @@ use crate::top_host::Prefetched;
 pub(crate) enum Tab {
     /// `@work`: the tickets.
     Work,
-    /// `@prs`: your pull requests and the ones asked of you.
+    /// `@prs`: the reviews asked of you, behind the Reviews screen.
     Prs,
-    /// `@requests`: what waits on the user's decision.
-    Requests,
+    /// `@my-prs`: your pull requests, behind the PRs screen, over the same pane as `@prs`.
+    Mine,
     Running,
     /// Every repo's main CI.
     Repos,
@@ -41,14 +41,16 @@ pub(crate) enum Tab {
     Changelog,
     /// `config.yml` and the settings the app sets.
     Settings,
+    /// The first-run pages.
+    Welcome,
     Orchestrator,
 }
 
 impl Tab {
-    pub(crate) const ALL: [Self; 13] = [
+    pub(crate) const ALL: [Self; 14] = [
         Self::Work,
         Self::Prs,
-        Self::Requests,
+        Self::Mine,
         Self::Running,
         Self::Repos,
         Self::Perf,
@@ -58,15 +60,21 @@ impl Tab {
         Self::Armada,
         Self::Changelog,
         Self::Settings,
+        Self::Welcome,
         Self::Orchestrator,
     ];
+
+    /// Whether the tab's keys go to the PR list.
+    pub(crate) const fn lists_prs(self) -> bool {
+        matches!(self, Self::Prs | Self::Mine)
+    }
 
     /// The tmux tab's name.
     pub(crate) const fn name(self) -> &'static str {
         match self {
             Self::Work => "@work",
             Self::Prs => "@prs",
-            Self::Requests => "@requests",
+            Self::Mine => "@my-prs",
             Self::Running => "@running",
             Self::Repos => "@repos",
             Self::Perf => "@perf",
@@ -76,6 +84,7 @@ impl Tab {
             Self::Armada => "@armada",
             Self::Changelog => "@changelog",
             Self::Settings => "@settings",
+            Self::Welcome => "@welcome",
             Self::Orchestrator => ORCHESTRATOR,
         }
     }
@@ -83,8 +92,8 @@ impl Tab {
     const fn label(self) -> &'static str {
         match self {
             Self::Work => "Work",
-            Self::Prs => "PRs",
-            Self::Requests => "Requests",
+            Self::Prs => "Reviews",
+            Self::Mine => "PRs",
             Self::Running => "Running",
             Self::Repos => "Repos",
             Self::Perf => "Perf",
@@ -94,6 +103,7 @@ impl Tab {
             Self::Armada => "Armada",
             Self::Changelog => "Changelog",
             Self::Settings => "Settings",
+            Self::Welcome => "Welcome",
             Self::Orchestrator => "Orchestrator",
         }
     }
@@ -105,8 +115,9 @@ impl Tab {
     pub(crate) fn views(self) -> Vec<ViewKey> {
         match self {
             Self::Work => vec![ViewKey::Worklist, ViewKey::Bindings],
-            Self::Prs => vec![ViewKey::Prs(PrKind::Prs), ViewKey::Prs(PrKind::Reviews)],
-            Self::Requests => vec![ViewKey::Requests],
+            Self::Prs | Self::Mine => {
+                vec![ViewKey::Prs(PrKind::Prs), ViewKey::Prs(PrKind::Reviews)]
+            }
             Self::Finished => vec![ViewKey::Finished],
             Self::Audit => vec![ViewKey::Automation(String::new())],
             Self::Armada => vec![
@@ -118,6 +129,7 @@ impl Tab {
             Self::Changelog => vec![ViewKey::Releases],
             Self::Settings => vec![ViewKey::Settings, ViewKey::Repos],
             Self::Running => vec![ViewKey::Apps, ViewKey::AppsUsage],
+            Self::Welcome => vec![ViewKey::Settings],
             Self::Perf | Self::Orchestrator | Self::Checks => Vec::new(),
         }
     }
@@ -251,11 +263,11 @@ impl Tabs {
 
     pub(crate) const fn prompting(&self, tab: Tab) -> bool {
         (matches!(tab, Tab::Work) && self.work.prompting())
-            || (matches!(tab, Tab::Prs) && self.prs.prompting())
+            || (tab.lists_prs() && self.prs.prompting())
     }
 
     pub(crate) fn prompt_key(&mut self, tab: Tab, key: &Key, typed: Option<&str>) {
-        if tab == Tab::Prs {
+        if tab.lists_prs() {
             self.prs.prompt_key(key, typed);
         } else {
             self.work.prompt_key(key, typed);
@@ -263,7 +275,7 @@ impl Tabs {
     }
 
     pub(crate) fn binding_ran(&mut self, tab: Tab, result: Result<String, String>) {
-        if tab == Tab::Prs {
+        if tab.lists_prs() {
             self.prs.ran(result);
         } else {
             self.work.ran(result);
@@ -330,7 +342,7 @@ impl Tabs {
             ViewKey::Finished | ViewKey::FinishedSummary(_) => open == Some(Tab::Finished),
             ViewKey::Automation(_) => open == Some(Tab::Audit),
             ViewKey::Releases => open == Some(Tab::Changelog),
-            ViewKey::Settings => open == Some(Tab::Settings),
+            ViewKey::Settings => matches!(open, Some(Tab::Settings | Tab::Welcome)),
             ViewKey::ArmadaSummary(_) => open == Some(Tab::Armada),
             ViewKey::AppsUsage => open == Some(Tab::Running),
             ViewKey::Repos => matches!(open, Some(Tab::Repos | Tab::Settings)),
@@ -365,10 +377,12 @@ impl Tabs {
             | ViewKey::Artifacts(_)
             | ViewKey::Artifact(..)
             | ViewKey::Thread => true,
-            // the open popover asks for these itself
-            ViewKey::Tasks(_) | ViewKey::Inbox(_) | ViewKey::Feedback(_) | ViewKey::WsChecks(_) => {
-                false
-            }
+            // the open popover or the SDK view asks for these itself
+            ViewKey::Tasks(_)
+            | ViewKey::Inbox(_)
+            | ViewKey::Feedback(_)
+            | ViewKey::WsChecks(_)
+            | ViewKey::Chat(_) => false,
         }
     }
 
@@ -386,7 +400,9 @@ impl Tabs {
                 .into_iter()
                 .chain(self.armada.summary_key())
                 .collect(),
-            Tab::Prs | Tab::Requests | Tab::Running | Tab::Repos | Tab::Orchestrator => tab.views(),
+            Tab::Prs | Tab::Mine | Tab::Running | Tab::Repos | Tab::Welcome | Tab::Orchestrator => {
+                tab.views()
+            }
         }
     }
 
@@ -468,7 +484,8 @@ impl Tabs {
             | ViewKey::WsChecks(_)
             | ViewKey::Artifacts(_)
             | ViewKey::Artifact(..)
-            | ViewKey::Thread => false,
+            | ViewKey::Thread
+            | ViewKey::Chat(_) => false,
         }
     }
 
@@ -545,7 +562,7 @@ impl Tabs {
 
     pub(crate) fn posted(&mut self, tab: Tab, result: Result<String, String>) {
         match tab {
-            Tab::Prs => {
+            Tab::Prs | Tab::Mine => {
                 self.held.posted(&result);
                 self.prs.posted(result);
             }
@@ -554,12 +571,12 @@ impl Tabs {
             Tab::Armada => self.armada.posted(result.map(drop)),
             Tab::Settings => self.settings.posted(result.map(drop)),
             Tab::Work
-            | Tab::Requests
             | Tab::Running
             | Tab::Repos
             | Tab::Finished
             | Tab::Audit
             | Tab::Changelog
+            | Tab::Welcome
             | Tab::Orchestrator => {
                 self.work.posted(result.map(drop));
             }
@@ -576,16 +593,17 @@ impl Tabs {
                 KeyOutcome::Ignored => self.prs.key(key),
                 used @ KeyOutcome::Consumed => used,
             },
+            Tab::Mine => self.prs.key(key),
             Tab::Perf => self.perf.key(key),
             Tab::Checks => self.checks.key(key),
             Tab::Finished => self.finished.key(key),
             Tab::Armada => self.armada.key(key),
             Tab::Changelog => self.changelog.key(key),
-            Tab::Requests
-            | Tab::Running
+            Tab::Running
             | Tab::Repos
             | Tab::Audit
             | Tab::Settings
+            | Tab::Welcome
             | Tab::Orchestrator => KeyOutcome::Ignored,
         }
     }
@@ -593,10 +611,9 @@ impl Tabs {
     pub(crate) fn lines(&mut self, tab: Tab) -> Vec<ViewLine> {
         match tab {
             Tab::Work => self.work.view(),
-            Tab::Prs => self.prs.view(),
+            Tab::Prs | Tab::Mine => self.prs.view(),
             Tab::Perf => self.perf.view(),
             Tab::Checks
-            | Tab::Requests
             | Tab::Running
             | Tab::Repos
             | Tab::Finished
@@ -604,6 +621,7 @@ impl Tabs {
             | Tab::Armada
             | Tab::Changelog
             | Tab::Settings
+            | Tab::Welcome
             | Tab::Orchestrator => Vec::new(),
         }
     }
@@ -632,8 +650,8 @@ mod tests {
             titles,
             [
                 "Tab: @work Work",
-                "Tab: @prs PRs",
-                "Tab: @requests Requests",
+                "Tab: @prs Reviews",
+                "Tab: @my-prs PRs",
                 "Tab: @running Running",
                 "Tab: @repos Repos",
                 "Tab: @perf Perf",
@@ -643,6 +661,7 @@ mod tests {
                 "Tab: @armada Armada",
                 "Tab: @changelog Changelog",
                 "Tab: @settings Settings",
+                "Tab: @welcome Welcome",
                 "Tab: @root Orchestrator",
             ]
         );

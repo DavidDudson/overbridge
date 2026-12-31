@@ -5,8 +5,9 @@ paths:
   - "crates/ob-work/src/skill.rs"
   - "crates/ob-work/tests/golden/skill-begin*"
   - "crates/ob-work/tests/golden/prereqs-missing.txt"
-  - "crates/ob-work/src/item/**"
-  - "crates/ob-work/tests/golden/item/**"
+  - "crates/ob-workitem/src/**"
+  - "crates/ob-workitem/tests/golden/item/**"
+  - "crates/ob-tickets/**"
 ---
 
 - Never store prompt or command text in a context record. Keep a memory file's path shortened to `~/`.
@@ -25,4 +26,5 @@ paths:
 - Skip a completed step in `item close` on rerun; on a stopped step print `{ok:false,step,done,error,next}` and exit 1.
 - Find a gap item by its `[overbridge-gap-of: <id>]` marker before filing a new one.
 - Take the item id from a branch name only through `ob_config::item_id_of` (`ob_ws` re-exports it).
+- Put a tracker's id shapes, links, CLI argument words and reply parsing in `ob-tickets`, one module per tracker. Never tell a tracker from an id's shape outside it, and keep the crate free of I/O.
 - Keep a 60 s limit on every provider process.

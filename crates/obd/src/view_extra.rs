@@ -9,11 +9,11 @@ use std::collections::BTreeMap;
 use std::path::Path;
 use std::time::SystemTime;
 
-use ob_cli::natural::{compare, judgeable};
 use ob_git::GitRead as _;
 use ob_localreview::{Probe, review_row};
 use ob_proto::gui::{FindingsStats, IdleWorkspace, Review, ReviewRow, Stats};
 use ob_stacks::worktree_path;
+use ob_state::natural::{compare, judgeable};
 use serde::Deserialize;
 use serde_json::Value;
 

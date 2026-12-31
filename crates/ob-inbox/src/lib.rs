@@ -6,7 +6,7 @@ use std::io::ErrorKind;
 use std::path::Path;
 use std::time::SystemTime;
 
-use ob_fs::inbox::{self, Notice, Once, Sender};
+use ob_fs::inbox::{self, Once};
 use ob_fs::{LockPolicy, Pace, UpdateError, update_json_then};
 use ob_history::store::file_for;
 use ob_proto::Extra;
@@ -17,8 +17,13 @@ use ob_task::New;
 use ob_time::iso_text;
 use serde_json::{Value, json};
 
+mod ship;
+pub mod store;
 #[cfg(test)]
 mod tests;
+
+pub use ship::{VERIFIED_SHIP, peek_unread, take_unread};
+pub use store::{Label, Notice, Sender};
 
 /// Max characters of a one-line title.
 const TITLE_MAX: usize = 80;
@@ -29,6 +34,8 @@ pub struct Raise {
     pub source: String,
     pub kind: TaskKind,
     pub title: String,
+    /// The person did not send what asks for it.
+    pub automated: bool,
 }
 
 #[must_use]
@@ -176,7 +183,9 @@ pub fn raise(meta: &Path, ws: &str, asked: &[Raise], pace: &impl Pace) -> Result
                 kind: one.kind.clone(),
                 after: &[],
             };
-            ob_task::raise(tasks, &one.source, &new, &now).map_err(|why| why.to_string())?;
+            ob_task::raise(tasks, &one.source, &new, &now)
+                .and_then(|id| ob_task::set_automated(tasks, id, one.automated))
+                .map_err(|why| why.to_string())?;
         }
 
         Ok(())
@@ -223,6 +232,13 @@ pub fn file_comments(
     change_tasks(meta, ws, pace, ms, |tasks| {
         ob_task::file_comments(tasks, &source, &title, comments, &now)
             .map_err(|why| why.to_string())?;
+        let id = tasks
+            .iter()
+            .find(|task| task.source.as_deref() == Some(source.as_str()))
+            .map(|task| task.id);
+        if let Some(id) = id {
+            ob_task::set_automated(tasks, id, true).map_err(|why| why.to_string())?;
+        }
 
         Ok(held(tasks))
     })
@@ -231,25 +247,41 @@ pub fn file_comments(
 /// A watch task opens no task here: its causes do.
 #[must_use]
 pub fn push(meta: &Path, ws: &str, notice: Notice, body: &str, pace: &impl Pace) -> bool {
-    inbox::push(meta, ws, notice, body, pace)
+    store::push(meta, ws, notice, body, pace)
         .is_some_and(|id| ask(meta, ws, (notice, body), id, pace))
 }
 
-/// [`push`] for a task that should start a new conversation (`ob_fs::inbox::push_fresh`).
+/// [`push`] for a watch message about `groups`, which supersedes the older ones it says again.
 #[must_use]
-pub fn push_fresh(meta: &Path, ws: &str, notice: Notice, body: &str, pace: &impl Pace) -> bool {
-    inbox::push_fresh(meta, ws, notice, body, pace)
-        .is_some_and(|id| ask(meta, ws, (notice, body), id, pace))
+pub fn push_grouped(
+    meta: &Path,
+    ws: &str,
+    (notice, body, fresh): (Notice, &str, bool),
+    groups: &[String],
+    pace: &impl Pace,
+) -> bool {
+    let push = if fresh {
+        store::push_fresh
+    } else {
+        store::push
+    };
+
+    push(meta, ws, notice, body, pace).is_some_and(|id| {
+        // the message is stored: without its group it only stays beside the older ones
+        let _grouped = inbox::regroup(meta, ws, &id, groups, pace);
+
+        ask(meta, ws, (notice, body), id, pace)
+    })
 }
 
-/// [`push`] for the message a person typed or pressed in a frontend, signing a ship request (`ob_fs::inbox::push_typed`).
+/// [`push`] for the message a person typed or pressed in a frontend, signing a ship request ([`store::push_typed`]).
 /// A frontend an agent runs signs nothing: its key presses are the agent's.
 #[must_use]
 pub fn push_typed(meta: &Path, ws: &str, body: &str, pace: &impl Pace) -> bool {
     if ob_proc::under_agent() {
         return push(meta, ws, Notice::Message(Sender::Agent), body, pace);
     }
-    inbox::push_typed(meta, ws, body, pace)
+    store::push_typed(meta, ws, body, pace)
         .is_some_and(|id| ask(meta, ws, (Notice::Message(Sender::You), body), id, pace))
 }
 
@@ -269,15 +301,16 @@ fn ask(
     id: String,
     pace: &impl Pace,
 ) -> bool {
-    let title = match notice {
-        Notice::Message(_) => format!("answer: {}", title_of(body)),
-        Notice::Proposal => format!("change your proposal: {}", title_of(body)),
+    let (title, automated) = match notice {
+        Notice::Message(sender) => (format!("answer: {}", title_of(body)), sender != Sender::You),
+        Notice::Proposal => (format!("change your proposal: {}", title_of(body)), false),
         Notice::Task | Notice::Conflict | Notice::Ci | Notice::Info => return true,
     };
     let asked = Raise {
         source: id,
         kind: TaskKind::Ack,
         title,
+        automated,
     };
 
     // the message is stored: a task failure must not make the sender repeat it
@@ -296,6 +329,7 @@ pub fn push_once(meta: &Path, ws: &str, once: &Once<'_>, pace: &impl Pace) -> bo
             source: once.id.to_owned(),
             kind,
             title: once.summary.to_owned(),
+            automated: once.sender != Sender::You.key(),
         };
         drop(raise(meta, ws, &[asked], pace));
     }

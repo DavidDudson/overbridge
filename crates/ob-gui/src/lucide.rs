@@ -28,6 +28,7 @@ macro_rules! lucide {
 
 lucide! {
     Archive => "archive",
+    ShieldQuestion => "shield-question",
     Cinema => "cinema",
     AppWindow => "app-window",
     ArrowLeft => "arrow-left",
@@ -84,6 +85,7 @@ lucide! {
     Paperclip => "paperclip",
     Pause => "pause",
     Pencil => "pencil",
+    ExternalLink => "external-link",
     Moon => "moon",
     Play => "play",
     Plus => "plus",
@@ -100,6 +102,7 @@ lucide! {
     Undo2 => "undo-2",
     Trash2 => "trash-2",
     Users => "users",
+    Workflow => "workflow",
     Close => "x",
 }
 

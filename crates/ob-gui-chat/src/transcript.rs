@@ -1,14 +1,16 @@
-use crate::event::ChatEvent;
+use ob_chat::ChatEvent;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Tool {
     pub id: String,
     pub name: String,
     pub input: String,
+    pub reason: Box<str>,
+    /// First changed line of an edit.
+    pub line: Option<u32>,
     /// `None` while it runs.
     pub output: Option<String>,
     pub failed: bool,
-    /// Boxed, as is `changed` narrow, to keep a `Block` small.
     pub script: Option<Box<str>>,
     pub changed: Option<(u32, u32)>,
     pub millis: Option<u64>,
@@ -17,11 +19,22 @@ pub struct Tool {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Block {
-    User { text: String },
-    Assistant { id: String, text: String },
-    Thinking { id: String, text: String },
-    Tool(Tool),
-    Error { text: String },
+    User {
+        text: String,
+    },
+    Assistant {
+        id: String,
+        text: String,
+    },
+    Thinking {
+        id: String,
+        text: String,
+    },
+    /// Boxed to keep a `Block` small.
+    Tool(Box<Tool>),
+    Error {
+        text: String,
+    },
 }
 
 #[derive(Debug, Clone, Default)]
@@ -60,12 +73,15 @@ impl Transcript {
                 parent,
                 name,
                 input,
+                reason,
             } => self.start(
                 parent.as_deref(),
                 Tool {
                     id,
                     name,
                     input,
+                    reason: reason.into(),
+                    line: None,
                     output: None,
                     failed: false,
                     script: None,
@@ -79,12 +95,19 @@ impl Transcript {
                 id,
                 script,
                 changed,
+                line,
                 millis,
             } => self.amend(&id, |tool| {
+                tool.line = line.or(tool.line);
                 tool.script = script.map(Into::into).or_else(|| tool.script.take());
                 tool.changed = changed.or(tool.changed);
                 tool.millis = millis.or(tool.millis);
             })?,
+            ChatEvent::Session { .. }
+            | ChatEvent::PermissionRequest { .. }
+            | ChatEvent::Question { .. }
+            | ChatEvent::RequestClosed { .. }
+            | ChatEvent::TurnEnd { .. } => return None,
         };
         self.stamp(touched);
 
@@ -126,10 +149,10 @@ impl Transcript {
     fn start(&mut self, parent: Option<&str>, tool: Tool) -> Option<usize> {
         let path = parent.and_then(|id| find_path(&self.blocks, id));
         let Some(path) = path else {
-            return Some(self.push(Block::Tool(tool)));
+            return Some(self.push(Block::Tool(Box::new(tool))));
         };
         let owner = tool_at(&mut self.blocks, &path)?;
-        owner.children.push(Block::Tool(tool));
+        owner.children.push(Block::Tool(Box::new(tool)));
 
         path.first().copied()
     }
@@ -204,6 +227,7 @@ mod tests {
             parent: parent.map(str::to_owned),
             name: "Bash".to_owned(),
             input: "ls".to_owned(),
+            reason: String::new(),
         }
     }
 
@@ -216,17 +240,19 @@ mod tests {
     }
 
     fn tool(id: &str, output: Option<&str>, failed: bool, children: Vec<Block>) -> Block {
-        Block::Tool(Tool {
+        Block::Tool(Box::new(Tool {
             id: id.to_owned(),
             name: "Bash".to_owned(),
             input: "ls".to_owned(),
+            reason: "".into(),
+            line: None,
             output: output.map(str::to_owned),
             failed,
             script: None,
             changed: None,
             millis: None,
             children,
-        })
+        }))
     }
 
     fn built(events: Vec<ChatEvent>) -> Transcript {

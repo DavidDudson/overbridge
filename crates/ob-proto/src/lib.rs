@@ -17,6 +17,7 @@ pub mod identity;
 #[cfg(feature = "schema")]
 pub mod schema;
 pub mod state;
+pub mod state_view;
 pub mod tools;
 pub mod wire;
 

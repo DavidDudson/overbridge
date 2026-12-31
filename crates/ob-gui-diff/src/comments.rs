@@ -149,6 +149,16 @@ impl Comments {
         self.items.retain(|item| !sent.contains(item));
     }
 
+    /// The comments as `send --notes` takes them, in the order `request` numbers them.
+    #[must_use]
+    pub fn notes(&self, files: &[FileDiff], repos: &[RepoSection]) -> String {
+        self.items
+            .iter()
+            .map(|item| note_of(item, line_now(files, repos, item).unwrap_or(item.no)))
+            .collect::<serde_json::Value>()
+            .to_string()
+    }
+
     #[must_use]
     pub fn request(&self, files: &[FileDiff], repos: &[RepoSection]) -> Option<String> {
         if self.items.is_empty() {
@@ -169,10 +179,7 @@ impl Comments {
                     Side::New => "",
                 };
                 let quoted: String = item.text.trim().chars().take(QUOTED_CHARS).collect();
-                let found = locate(files, repos, item).and_then(|(id, line)| {
-                    let hunk = files.get(id.file)?.hunks.get(id.hunk)?;
-                    Some(hunk.lines.get(line)?.no)
-                });
+                let found = line_now(files, repos, item);
                 let gone = if found.is_none() {
                     " (not in the diff shown)"
                 } else {
@@ -192,6 +199,27 @@ impl Comments {
             asks.join(" ")
         )))
     }
+}
+
+/// One entry of `send --notes`; `left` marks a removed line.
+fn note_of(item: &Comment, line: usize) -> serde_json::Value {
+    let mut note = serde_json::json!({
+        "repo": item.repo,
+        "file": item.path,
+        "line": line,
+        "note": item.body,
+    });
+    if let (Side::Old, Some(fields)) = (item.side, note.as_object_mut()) {
+        fields.insert("left".to_owned(), true.into());
+    }
+    note
+}
+
+fn line_now(files: &[FileDiff], repos: &[RepoSection], item: &Comment) -> Option<usize> {
+    let (id, line) = locate(files, repos, item)?;
+    let hunk = files.get(id.file)?.hunks.get(id.hunk)?;
+
+    Some(hunk.lines.get(line)?.no)
 }
 
 /// Same file, side and text, nearest the old number.

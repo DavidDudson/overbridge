@@ -158,7 +158,7 @@ pub(super) fn picker_press(
 }
 
 fn send_model(this: &mut Shell, call: &ActionCall) {
-    if let Err(message) = this.actions.post(call) {
+    if let Err(message) = this.reach.actions.post(call) {
         this.report(message);
     }
 }
@@ -295,7 +295,7 @@ pub(super) fn more_rows(this: &Shell, ws: &str) -> Vec<MoreRow> {
 }
 
 pub(super) fn read_menu(this: &Shell, ws: &str, cx: &Context<'_, Shell>) {
-    let Some(daemon) = this.daemon.clone() else {
+    let Some(daemon) = this.reach.daemon.clone() else {
         return;
     };
     let ws = ws.to_owned();
@@ -344,7 +344,7 @@ fn more_from_menu(
     more_action(this, ws, what, window, cx);
     if !matches!(
         what,
-        More::CleanUp | More::Model | More::Hold | More::AddRepo
+        More::CleanUp | More::Model | More::Hold | More::AddRepo | More::Welcome
     ) {
         this.focus_pane(window, cx);
     }
@@ -402,7 +402,7 @@ pub(super) fn more_action(
         More::AddRepo => act_dialogs::add_repo(this, ws, window, cx),
         More::Ready => match pr_merge::draft_call(&header_host::header(this)) {
             Ok(call) => {
-                if let Err(message) = this.actions.post(&call) {
+                if let Err(message) = this.reach.actions.post(&call) {
                     this.report(message);
                 }
             }
@@ -427,13 +427,14 @@ pub(super) fn more_action(
             this.carry_out(outcome, window, cx);
         }
         More::CleanUp => clean_up_press(this, ws, window, cx),
+        More::Welcome => super::welcome_host::open_tab(this, window, cx),
     }
 }
 
 fn clean_up_press(this: &mut Shell, ws: &str, window: &Window, cx: &mut Context<'_, Shell>) {
     if more_menu::armed(this.more.cleanup_armed.as_ref(), ws, Instant::now()) {
         this.more.cleanup_armed = None;
-        if let Err(message) = this.actions.post(&cleanup_call(ws)) {
+        if let Err(message) = this.reach.actions.post(&cleanup_call(ws)) {
             this.report(message);
         }
         return;

@@ -2,13 +2,17 @@
 //!
 //! The caller runs `pr context --full --json` ([`request`] builds its words); [`record`] stores each finding once.
 
+use std::collections::BTreeSet;
+
 use serde::Serialize;
 use serde_json::Value;
 
 use crate::args::Read;
 use crate::failure::Failure;
+use crate::fields::{self, Object};
 use crate::ids::bot_id;
 use crate::js;
+use crate::proof;
 use crate::record::commit_sha;
 use crate::store::Store;
 use crate::summary::summary_of;
@@ -117,6 +121,7 @@ struct Stored {
     ws: String,
     source: &'static str,
     reviewer: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
     thread: String,
     file: String,
     line: u64,
@@ -130,6 +135,8 @@ struct Stored {
     pr: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     sha: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    proof: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -192,7 +199,70 @@ fn stored_from(thread: &Value, ws: &str, repo: &str, pr: u64, now_ms: u64) -> Op
         repo: (!repo.is_empty()).then(|| repo.to_owned()),
         pr: Some(pr),
         sha: commit_sha(text(thread, "commit")),
+        proof: proof::in_body(body),
     })
+}
+
+/// A person's review body; a bot's is mostly a summary of its threads.
+fn review_from(review: &Value, ws: &str, repo: &str, pr: u64, now_ms: u64) -> Option<Stored> {
+    let body = js::trim(text(review, "body"));
+
+    if body.is_empty() || review.get("bot").and_then(Value::as_bool) == Some(true) {
+        return None;
+    }
+    let author = text(review, "author");
+
+    let sha = commit_sha(text(review, "commit"));
+    let said = format!("{pr}\0{}\0{body}", sha.as_deref().unwrap_or_default());
+
+    Some(Stored {
+        kind: "finding",
+        id: bot_id("human", author, "", "0", &said),
+        at: now_ms,
+        ws: ws.to_owned(),
+        source: "human",
+        reviewer: author.to_owned(),
+        thread: String::new(),
+        file: String::new(),
+        line: 0,
+        severity: "unrated",
+        category: String::new(),
+        summary: summary_of(body),
+        recommendation: body.to_owned(),
+        repo: (!repo.is_empty()).then(|| repo.to_owned()),
+        pr: Some(pr),
+        sha,
+        proof: proof::in_body(body),
+    })
+}
+
+/// A comment the user posted from the window is stored already: its thread takes that id, so it stays one finding.
+fn known_as(found: Stored, have: &[Object], taken: &mut BTreeSet<String>) -> Stored {
+    let same = |record: &&Object| {
+        fields::text(record, "reviewer") == Some("user")
+            && fields::text(record, "file") == Some(found.file.as_str())
+            && record.get("line").and_then(Value::as_u64) == Some(found.line)
+            && fields::text(record, "recommendation") == Some(found.recommendation.as_str())
+            && record.get("pr").and_then(Value::as_u64) == found.pr
+    };
+    let id = have
+        .iter()
+        .filter(|_| found.source == "human")
+        .filter(same)
+        .filter_map(|record| fields::text(record, "id"))
+        .find(|id| !taken.contains(*id));
+
+    match id {
+        Some(id) => {
+            taken.insert(id.to_owned());
+
+            Stored {
+                id: id.to_owned(),
+                ..found
+            }
+        }
+        None => found,
+    }
 }
 
 /// Splits `<owner>/<repo>#<n>` into repo name and PR number.
@@ -221,14 +291,37 @@ pub(crate) fn record(
         .get("threads")
         .and_then(Value::as_array)
         .map_or(&[][..], Vec::as_slice);
+    let reviews = bundle
+        .get("reviews")
+        .and_then(Value::as_array)
+        .map_or(&[][..], Vec::as_slice);
+    let records = store.read(ws);
+    let mut taken = BTreeSet::new();
     let found: Vec<Stored> = threads
         .iter()
         .filter_map(|thread| stored_from(thread, ws, repo, pr, now_ms))
+        .chain(
+            reviews
+                .iter()
+                .filter_map(|review| review_from(review, ws, repo, pr, now_ms)),
+        )
+        .map(|found| known_as(found, &records, &mut taken))
         .collect();
     let have = store.finding_ids(ws);
+    // a comment stored from the window has no thread yet, so it is written again with one
     let fresh: Vec<&Stored> = found
         .iter()
-        .filter(|each| !have.contains(&each.id))
+        .filter(|each| {
+            !have.contains(&each.id)
+                || (!each.thread.is_empty()
+                    && !records
+                        .iter()
+                        .any(|record| fields::text(record, "thread") == Some(each.thread.as_str()))
+                    && records.iter().any(|record| {
+                        fields::text(record, "id") == Some(each.id.as_str())
+                            && fields::text(record, "reviewer") == Some("user")
+                    }))
+        })
         .collect();
 
     store.append(ws, &fresh)?;

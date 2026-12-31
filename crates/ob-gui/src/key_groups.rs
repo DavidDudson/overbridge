@@ -31,6 +31,7 @@ pub(crate) enum Place {
     Armada,
     Changelog,
     Settings,
+    Welcome,
     Top,
     Turns,
     Diff,
@@ -132,7 +133,6 @@ const REVIEWS: &[Row] = &[
     row(&["A"], "Turn auto-merge on or off"),
     row(&["w"], "Watch or pause the PR"),
     row(&["W"], "Wake the PR's workspace"),
-    row(&["tab"], "Yours or asked of you"),
     CLOSE,
 ];
 const FINISH: &[Row] = &[
@@ -205,6 +205,7 @@ const REQUESTS: &[Row] = &[
     row(&["w"], "Approve for the workspace"),
     row(&["d"], "Deny"),
     row(&["N"], "Deny with a note; enter sends it"),
+    row(&["e"], "Edit an asked command; enter keeps it"),
     row(&["y"], "Confirm"),
     row(&["escape"], "Cancel"),
     CLOSE,
@@ -350,6 +351,10 @@ const ARTIFACTS: &[Row] = &[
     row(&["c"], "Click a paragraph to comment on it"),
     row(&["ctrl-enter"], "Send the comments to the agent"),
     row(
+        &["y"],
+        "Approve the waiting plan, after sending your comments",
+    ),
+    row(
         &["escape"],
         "Drop the comment, stop picking, or show the agent",
     ),
@@ -388,6 +393,7 @@ const FINISHED: &[Row] = &[DOWN, UP, CLOSE];
 const ARMADA: &[Row] = &[DOWN, UP, row(&["s"], "Show the summary or the work"), CLOSE];
 const REPOS: &[Row] = &[CLOSE];
 const AUDIT: &[Row] = &[CLOSE];
+const WELCOME: &[Row] = &[row(&["enter"], "Go to the next page"), CLOSE];
 const CHANGELOG: &[Row] = &[
     row(&["left"], "Show what's new"),
     row(&["right"], "Show the release notes"),
@@ -401,7 +407,7 @@ const SETTINGS: &[Row] = &[
 ];
 
 /// Listed after the window's own groups.
-const PANES: [(Place, &str, &[Row]); 23] = [
+const PANES: [(Place, &str, &[Row]); 24] = [
     (Place::Work, "Work", WORK),
     (Place::Reviews, "Reviews", REVIEWS),
     (Place::Finish, "Finish review", FINISH),
@@ -415,6 +421,7 @@ const PANES: [(Place, &str, &[Row]); 23] = [
     (Place::Armada, "Armada", ARMADA),
     (Place::Changelog, "Changelog", CHANGELOG),
     (Place::Settings, "Settings", SETTINGS),
+    (Place::Welcome, "Welcome", WELCOME),
     (Place::Top, "Top pane", TOP),
     (Place::Turns, "Turns", TURNS),
     (Place::Diff, "Diff", DIFF),
@@ -491,7 +498,7 @@ fn window(leader: Option<&str>) -> Group {
     rows.push(binding(
         ANSWER,
         "1-9".to_owned(),
-        "Answer the orchestrator's question",
+        "Answer a question in the thread",
     ));
     if let Some(leader) = leader {
         rows.push(binding(
@@ -643,7 +650,7 @@ mod tests {
 
     use ob_gui_api::{Key, KeyOutcome, Modifiers, Pane, key_name};
     use ob_gui_diff::ReviewPane;
-    use ob_gui_diff_gpui::command;
+    use ob_gui_diff_gpui::{Command, command};
     use ob_gui_views::{
         ArmadaPane, ChangelogPane, ChecksPane, Fetch, FetchError, FindingsPane, FinishedPane,
         HeldPane, PerfPane, PerfView, ProposalsPane, PrsPane, RequestsPane, TopPane, TurnsPane,
@@ -746,7 +753,9 @@ mod tests {
             comments.key(&id, &typed, Some(name).filter(|name| name.len() == 1));
         }
 
-        comments.key(&id, key, None) != Pressed::Ignored || Mode::of_key(key).is_some()
+        comments.key(&id, key, None) != Pressed::Ignored
+            || Mode::of_key(key).is_some()
+            || crate::artifact_comments::approves(key)
     }
 
     fn held_takes(key: &Key) -> bool {
@@ -826,7 +835,8 @@ mod tests {
                     ChangelogPane::default().key(key) == KeyOutcome::Consumed
                 }),
             ),
-            // ctrl-s is a chord the window takes, not a key the pane reads
+            // enter and ctrl-s are keys the window takes, not ones a pane reads
+            (Place::Welcome, ["enter", "q"].map(str::to_owned).into()),
             (
                 Place::Settings,
                 BTreeSet::from(["/", "ctrl-s", "q"].map(str::to_owned)),
@@ -876,7 +886,10 @@ mod tests {
             ),
             (
                 Place::Proposals,
-                taken(true, consumes(|| Box::new(ProposalsPane::new(false)))),
+                taken(true, |key| {
+                    ProposalsPane::new(false).key(key) == KeyOutcome::Consumed
+                        || matches!(command(key), Some(Command::Down | Command::Up))
+                }),
             ),
         ];
 
@@ -923,9 +936,9 @@ mod tests {
         let from_window = titles(Place::Window);
         let from_diff = titles(Place::Diff);
 
-        assert_eq!(from_window.len(), 26);
+        assert_eq!(from_window.len(), 27);
         assert_eq!(from_diff[..3], ["Diff", "Screens", "Panes and tabs"]);
-        assert_eq!(from_diff.len(), 26);
+        assert_eq!(from_diff.len(), 27);
     }
 
     #[test]

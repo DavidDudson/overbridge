@@ -1,6 +1,6 @@
 //! `overbridge reap [--dry-run]`: stop the processes of gone workspaces and move aside the folders only they kept alive.
 
-use ob_cli::Env;
+use ob_env::Env;
 use ob_machine::reap::Report;
 use ob_machine::reap_run::{enabled, reaped_dir, run_reported};
 use ob_proc::model::ProcInfo;

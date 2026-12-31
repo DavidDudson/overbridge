@@ -4,8 +4,8 @@
 
 use std::path::{Path, PathBuf};
 
-use ob_cli::Env;
 use ob_config::{ConfigError, Json, load_config_file, load_root_layers};
+use ob_env::Env;
 use ob_shellview::CheckKind;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -63,6 +63,7 @@ pub use crate::args_error::{GrepError, USAGE};
 pub use ob_devshell::{CaptureError, Stop};
 use ob_devshell::{is_index, resolve};
 use ob_proto::history::CheckRunMode;
+use ob_proto::state_view::{self, StateError, Workspaces};
 
 #[path = "args_flags.rs"]
 mod flags;
@@ -359,28 +360,29 @@ fn js_key_order<'a>(keys: impl Iterator<Item = &'a String>) -> Vec<String> {
 /// The repos the workspace `ws` holds, in JavaScript key order.
 fn workspace_repos(env: &Env, ws: &str) -> Result<Vec<String>, Stop> {
     let meta = env.meta();
-    let state: Json = match std::fs::read_to_string(meta.join("state.json")) {
-        Ok(text) => serde_json::from_str(&text)
-            .ok()
-            .ok_or_else(|| Stop::Refuse(UNREADABLE.to_owned()))?,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound && meta.is_dir() => {
-            serde_json::json!({ "version": 1, "workspaces": {} })
-        }
-        Err(_) => return refuse(UNREADABLE),
+    let damaged = |fault: StateError| Stop::Refuse(format!("{UNREADABLE}: {fault}"));
+    let state = match state_view::read(std::fs::read_to_string(meta.join("state.json")))
+        .map_err(damaged)?
+    {
+        Some(state) => state,
+        None if meta.is_dir() => serde_json::json!({ "version": 1, "workspaces": {} }),
+        None => return refuse(UNREADABLE),
     };
-    let workspaces = state
-        .get("workspaces")
-        .and_then(Json::as_object)
-        .ok_or_else(|| Stop::Refuse(UNREADABLE.to_owned()))?;
-    let Some(workspace) = workspaces.get(ws) else {
+    let Some(record) = Workspaces::of(&state)
+        .and_then(|all| all.record(ws))
+        .map_err(damaged)?
+    else {
         return refuse(format!("no workspace '{ws}'"));
     };
-    let repos = workspace
-        .get("repos")
-        .and_then(Json::as_object)
-        .ok_or_else(|| Stop::Refuse(UNREADABLE.to_owned()))?;
+    let claims = record.claims().map_err(damaged)?;
 
-    Ok(js_key_order(repos.keys()))
+    if !record.has("repos") {
+        return refuse(UNREADABLE);
+    }
+
+    let names: Vec<String> = claims.iter().map(|claim| claim.repo().to_owned()).collect();
+
+    Ok(js_key_order(names.iter()))
 }
 
 /// Where a check runs, before the repo's config is read.
@@ -559,7 +561,7 @@ pub(crate) fn repo_config(env: &Env, dir: &Path, repo: &str) -> Result<Json, Sto
         load_root_layers(&env.root.join("config.yml")).map_err(|error| config_stop(&error))?;
 
     // an owner layer applies by the repo's registered remote, which lives in repos.toml
-    let owner = ob_cli::repos::owner_of(env, &layers, repo)
+    let owner = ob_env::repos::owner_of(env, layers.to_json(), repo)
         .ok_or_else(|| Stop::Refuse("repos.toml could not be read".to_owned()))?;
 
     load_config_file(

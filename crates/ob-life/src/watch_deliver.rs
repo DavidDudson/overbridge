@@ -6,9 +6,9 @@ use std::process::Command;
 use std::time::Duration;
 
 use ob_automation::Note;
-use ob_fs::inbox::Notice;
 use ob_fs::{Pace as _, SystemPace};
 use ob_git::GitRead as _;
+use ob_inbox::Notice;
 use ob_inbox::{Raise, raise};
 use ob_proto::state::TaskKind;
 use ob_proto::state::WatchEntry;
@@ -25,7 +25,6 @@ use crate::new::{Origin, create_workspace};
 use crate::opening::{Opening, open_tab};
 use crate::relaunch::agent_running;
 use crate::rm::remove_workspace;
-use crate::send::{tell, tell_fresh};
 use crate::session_agent::{self, Ensured};
 use crate::state::{agent_of, read_state_value, repo_names, with_state, workspace, workspaces_of};
 use crate::up::headless;
@@ -248,6 +247,7 @@ fn asked_of(cause: &Cause) -> Raise {
         source: format!("{source}:{at}"),
         kind,
         title,
+        automated: true,
     }
 }
 
@@ -258,6 +258,24 @@ pub(crate) fn raise_causes(ctx: &Ctx<'_>, ws: &str, causes: &[Cause]) -> String 
     raise(&ctx.env.meta(), ws, &asked, &SystemPace)
         .err()
         .map_or_else(String::new, |why| format!("; tasks not written: {why}"))
+}
+
+/// Put the watch's message about `causes` in the inbox of `ws`.
+fn tell_causes(
+    ctx: &Ctx<'_>,
+    ws: &str,
+    causes: &[Cause],
+    prompt: &str,
+    fresh: bool,
+) -> Result<(), Failure> {
+    let groups: Vec<String> = causes.iter().map(Cause::group).collect();
+    let said = (notice_of(causes), prompt, fresh);
+
+    if ob_inbox::push_grouped(&ctx.env.meta(), ws, said, &groups, &SystemPace) {
+        return Ok(());
+    }
+
+    Err(Failure::say(format!("could not write {ws}'s inbox")))
 }
 
 /// Whether an agent can be brought up on the server.
@@ -280,9 +298,15 @@ fn hand_to_server(
     let missed = raise_causes(ctx, ws, causes);
 
     match ensured {
-        Ensured::Started => Ok(format!("reopened {ws}'s agent{missed}")),
+        Ensured::Started => {
+            let groups: Vec<String> = causes.iter().map(Cause::group).collect();
+            // the launch prompt says it: what it repeats only has to stop waiting
+            let _superseded = ob_fs::inbox::regroup(&ctx.env.meta(), ws, "", &groups, &SystemPace);
+
+            Ok(format!("reopened {ws}'s agent{missed}"))
+        }
         Ensured::Running => {
-            tell(ctx, ws, notice_of(causes), prompt)?;
+            tell_causes(ctx, ws, causes, prompt, false)?;
 
             Ok(format!("sent the task to {ws}'s agent{missed}"))
         }
@@ -306,18 +330,14 @@ pub(crate) fn deliver_to(
     // the waker thaws it, when its reason lets a task through
     if record.get("iceboxed").is_some_and(|mark| !mark.is_null()) {
         let missed = raise_causes(ctx, ws, causes);
-        let leave = if resumes(ctx, ws, causes)? {
-            tell
-        } else {
-            tell_fresh
-        };
-        leave(ctx, ws, notice_of(causes), prompt)?;
+        let fresh = !resumes(ctx, ws, causes)?;
+        tell_causes(ctx, ws, causes, prompt, fresh)?;
 
         return Ok(format!("left the task in {ws}'s inbox{missed}"));
     }
     if agent_running(ctx, ws) {
         let missed = raise_causes(ctx, ws, causes);
-        tell(ctx, ws, notice_of(causes), prompt)?;
+        tell_causes(ctx, ws, causes, prompt, false)?;
 
         return Ok(format!(
             "sent the task to {} in {ws}{missed}",

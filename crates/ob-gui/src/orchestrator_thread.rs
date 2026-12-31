@@ -1,4 +1,5 @@
 use std::collections::HashSet;
+use std::ops::Range;
 
 use gpui::{
     AnyElement, InteractiveElement as _, IntoElement as _, ParentElement as _, ScrollHandle,
@@ -6,15 +7,20 @@ use gpui::{
 };
 use ob_gui_api::metrics::{space, text};
 use ob_gui_api::{Theme, Token};
-use ob_gui_chat::{Block, ChatEvent, Tool, Transcript, first_error, summary};
+use ob_gui_chat::{
+    Block, ChatEvent, EditAt, Pending, Sum, Tool, Transcript, edit_at, first_error, own_error, sum,
+    summary, turns,
+};
 use serde::Deserialize;
 
 use crate::fonts::Typeset as _;
 use crate::orchestrator::Facts;
 use crate::orchestrator_question::Asked;
 use crate::shell::Shell;
+use crate::shell::sdk_jump;
 use crate::thread::message::{Author, Message};
 use crate::thread::tool_call::{Outcome, ToolCall};
+use crate::thread::turn::TurnLines;
 use ob_gui_api::control_ids::TOOL_CALL_TOGGLE;
 
 const SHOWN: usize = 100;
@@ -33,6 +39,14 @@ pub(crate) enum Answering {
     Typing,
 }
 
+/// A press on a call's row, by the call's id.
+pub(crate) enum Press {
+    Open(String, bool),
+    All(String),
+    /// Folds or unfolds the turn starting at this block.
+    Turn(String),
+}
+
 /// What a call's closed row says.
 struct Row {
     verb: String,
@@ -48,17 +62,31 @@ impl Row {
         if tool.name == "REPL" {
             return Self::script(tool);
         }
+        let reason = clean(&tool.reason);
+        let argument = short_path(&clean(tool.input.lines().next().unwrap_or_default()));
         Self {
             verb: clean(&tool.name),
-            reason: String::new(),
-            argument: clean(tool.input.lines().next().unwrap_or_default()),
+            argument: if argument == reason {
+                String::new()
+            } else {
+                argument
+            },
+            reason,
             outcome: match (&tool.output, tool.failed) {
                 (None, _) => Outcome::Live("running".into()),
                 (Some(_), true) => Outcome::Failed("failed".into()),
-                (Some(_), false) => Outcome::Done(None),
+                (Some(output), false) => {
+                    // an edit's line counts already say what it did
+                    let lines = output.lines().count();
+                    Outcome::Done(
+                        (tool.changed.is_none() && lines > 0)
+                            .then(|| counted(lines, "line").into()),
+                    )
+                }
             },
             changed: tool.changed,
-            error: String::new(),
+            // A child that failed does not make its caller's row an error.
+            error: own_error(tool).map_or_else(String::new, clean),
         }
     }
 
@@ -91,17 +119,63 @@ impl Row {
     }
 }
 
+fn counted(count: usize, noun: &str) -> String {
+    format!("{count} {noun}{}", if count == 1 { "" } else { "s" })
+}
+
+/// A long path keeps its end, which names the file.
+fn short_path(argument: &str) -> String {
+    let parts: Vec<&str> = argument.split('/').collect();
+    match parts.as_slice() {
+        ["", _, _, .., folder, file] if !argument.contains(' ') => {
+            format!("\u{2026}/{folder}/{file}")
+        }
+        _ => argument.to_owned(),
+    }
+}
+
+/// A folded turn's counts and its failures, apart so failures stand out.
+fn outcome_words(turn: &Sum<'_>) -> (String, String) {
+    let calls = (turn.calls > 0).then(|| counted(turn.calls, "call"));
+    let lines = ((turn.added, turn.removed) != (0, 0))
+        .then(|| format!("+{} \u{2212}{}", turn.added, turn.removed));
+    let counts: Vec<String> = calls.into_iter().chain(lines).collect();
+    let failed = (turn.failed > 0).then(|| format!("{} failed", turn.failed));
+
+    (counts.join(" \u{b7} "), failed.unwrap_or_default())
+}
+
+fn first_line(words: &str) -> String {
+    clean(words.trim().lines().next().unwrap_or_default())
+}
+
 #[derive(Default)]
 pub(crate) struct OrchestratorThread {
     body: String,
     transcript: Transcript,
+    waiting: Vec<Pending>,
     terminal: bool,
     seen: bool,
     open: HashSet<(String, bool)>,
     all: HashSet<String>,
+    /// Earlier turns opened, by `turn_key`: the tail drops old blocks, so places shift.
+    unfolded: HashSet<String>,
     sent: Option<String>,
     scroll: ScrollHandle,
     pub(crate) facts: Facts,
+    /// The workspace whose SDK view this is; none for `@root`.
+    of: Option<String>,
+}
+
+/// The first id the agent gave in the turn, else what was asked.
+fn turn_key(turn: &[Block]) -> String {
+    turn.iter()
+        .find_map(|block| match block {
+            Block::Assistant { id, .. } | Block::Thinking { id, .. } => Some(id.clone()),
+            Block::Tool(tool) => Some(tool.id.clone()),
+            Block::User { .. } | Block::Error { .. } => None,
+        })
+        .unwrap_or_else(|| sum(turn).asked.to_owned())
 }
 
 pub(crate) fn clean(text: &str) -> String {
@@ -111,6 +185,13 @@ pub(crate) fn clean(text: &str) -> String {
 }
 
 impl OrchestratorThread {
+    pub(crate) fn of(ws: &str) -> Self {
+        Self {
+            of: Some(ws.to_owned()),
+            ..Self::default()
+        }
+    }
+
     /// The pending question's text, while one waits for an answer.
     pub(crate) fn question(&self) -> Option<String> {
         Asked::pending(self.transcript.blocks())?
@@ -129,6 +210,7 @@ impl OrchestratorThread {
         };
         let at_end =
             f32::from(self.scroll.offset().y) + f32::from(self.scroll.max_offset().y) <= 1.;
+        self.waiting = Pending::waiting_questions(&read.events);
         let mut transcript = Transcript::new();
         for event in read.events {
             transcript.apply(event);
@@ -141,6 +223,11 @@ impl OrchestratorThread {
         }
 
         true
+    }
+
+    /// The questions the session still waits on.
+    pub(crate) fn waiting(&self) -> &[Pending] {
+        &self.waiting
     }
 
     pub(crate) const fn has_thread(&self) -> bool {
@@ -178,15 +265,17 @@ impl OrchestratorThread {
 
     pub(crate) fn render(&self, theme: &Theme, shell: &WeakEntity<Shell>) -> AnyElement {
         let blocks = self.transcript.blocks();
-        let first = blocks.len().saturating_sub(SHOWN);
-        let asked = Asked::pending(blocks);
+        // only `@root` takes an answer from its thread
+        let asked = Asked::pending(blocks).filter(|_| self.of.is_none());
         let settled = blocks.len().saturating_sub(usize::from(asked.is_some()));
-        let turns = blocks
-            .iter()
+        let ranges = turns(blocks.get(..settled).unwrap_or_default());
+        let older = ranges.len().saturating_sub(SHOWN);
+        let latest = ranges.len().saturating_sub(1);
+        let turns = ranges
+            .into_iter()
             .enumerate()
-            .take(settled)
-            .skip(first)
-            .filter_map(|(index, block)| self.turn(index, block, theme, shell));
+            .skip(older)
+            .flat_map(|(at, range)| self.one_turn(range, at == latest, theme, shell));
         let question =
             asked.map(|asked| asked.render(self.sent.as_ref() == Some(&asked.id), theme, shell));
 
@@ -204,7 +293,62 @@ impl OrchestratorThread {
             .into_any_element()
     }
 
-    fn turn(
+    /// The latest turn whole; an earlier one as two lines, over its blocks once opened.
+    fn one_turn(
+        &self,
+        range: Range<usize>,
+        latest: bool,
+        theme: &Theme,
+        shell: &WeakEntity<Shell>,
+    ) -> Vec<AnyElement> {
+        let from = range.start;
+        let blocks = self.transcript.blocks();
+        let key = blocks.get(range.clone()).map_or_else(String::new, turn_key);
+        let open = latest || self.unfolded.contains(&key);
+        let folded = (!latest)
+            .then(|| blocks.get(range.clone()))
+            .flatten()
+            .map(|turn| self.folded((from, key), &sum(turn), theme, shell));
+        let skip = range.len().saturating_sub(SHOWN);
+        let whole = range
+            .skip(skip)
+            .filter(|_| open)
+            .filter_map(|index| self.block(index, blocks.get(index)?, theme, shell));
+
+        folded.into_iter().chain(whole).collect()
+    }
+
+    fn folded(
+        &self,
+        (from, key): (usize, String),
+        turn: &Sum<'_>,
+        theme: &Theme,
+        shell: &WeakEntity<Shell>,
+    ) -> AnyElement {
+        let asked = first_line(turn.asked);
+        let asked = if asked.is_empty() {
+            "Before your first message".to_owned()
+        } else {
+            asked
+        };
+        let (counts, failed) = outcome_words(turn);
+        let (shell, of) = (shell.clone(), self.of.clone());
+
+        TurnLines::new(
+            SharedString::from(format!("turn-lines-{from}")),
+            (asked, first_line(turn.said)),
+            theme,
+            move |_, cx| {
+                let _gone = shell.update(cx, |shell, cx| {
+                    shell.in_thread(of.as_deref(), Press::Turn(key.clone()), cx);
+                });
+            },
+        )
+        .outcome(counts, failed)
+        .into_any_element()
+    }
+
+    fn block(
         &self,
         index: usize,
         block: &Block,
@@ -259,6 +403,12 @@ impl OrchestratorThread {
         if let Some((added, removed)) = row.changed {
             call = call.changed(added, removed);
         }
+        if let Some(of) = &self.of
+            && tool.changed.is_some()
+            && edit_at(self.transcript.blocks(), &tool.id).is_some()
+        {
+            call = sdk_jump::offer(call, of, &tool.id, shell);
+        }
         for open in [true, false] {
             if self.open.contains(&(tool.id.clone(), open)) {
                 call = call.open(open);
@@ -266,24 +416,39 @@ impl OrchestratorThread {
         }
         let (toggled, expanded) = (shell.clone(), shell.clone());
         let (first, second) = (tool.id.clone(), tool.id.clone());
+        let (of, shown) = (self.of.clone(), self.of.clone());
 
         call.on_press(TOOL_CALL_TOGGLE, move |open, _, cx| {
             let _gone = toggled.update(cx, |shell, cx| {
-                shell.thread.set_open(first.clone(), open);
-                cx.notify();
+                shell.in_thread(of.as_deref(), Press::Open(first.clone(), open), cx);
             });
         })
         .on_show_all(move |_, _, cx| {
             let _gone = expanded.update(cx, |shell, cx| {
-                shell.thread.all.insert(second.clone());
-                cx.notify();
+                shell.in_thread(shown.as_deref(), Press::All(second.clone()), cx);
             });
         })
     }
 
-    fn set_open(&mut self, id: String, open: bool) {
-        self.open.remove(&(id.clone(), !open));
-        self.open.insert((id, open));
+    pub(crate) fn edit_at(&self, id: &str) -> Option<EditAt<'_>> {
+        edit_at(self.transcript.blocks(), id)
+    }
+
+    pub(crate) fn press(&mut self, press: Press) {
+        match press {
+            Press::Turn(key) => {
+                if !self.unfolded.remove(&key) {
+                    self.unfolded.insert(key);
+                }
+            }
+            Press::Open(id, open) => {
+                self.open.remove(&(id.clone(), !open));
+                self.open.insert((id, open));
+            }
+            Press::All(id) => {
+                self.all.insert(id);
+            }
+        }
     }
 }
 
@@ -400,6 +565,73 @@ mod tests {
             ("Ran a script", "1 command \u{b7} 1 failed", "no such file")
         );
         assert!(matches!(row.outcome, Outcome::Failed(elapsed) if elapsed == "14s"));
+    }
+
+    #[test]
+    fn a_call_row_leads_with_its_reason_and_keeps_the_files_name() {
+        let events = r#"{"events":[
+            {"type":"tool-start","id":"b","name":"Bash","input":"make test","reason":"Run the tests"},
+            {"type":"tool-end","id":"b","output":"a\nb"},
+            {"type":"tool-start","id":"e","name":"Edit","input":"/srv/ws/app/src/lib.rs"},
+            {"type":"tool-end","id":"e","output":"Exit code 1\nnot found","failed":true}
+        ]}"#;
+        let mut thread = OrchestratorThread::default();
+        thread.apply(Ok(events.to_owned()));
+
+        let got: Vec<_> = thread
+            .transcript
+            .blocks()
+            .iter()
+            .filter_map(|block| match block {
+                Block::Tool(tool) => Some(Row::of(tool)),
+                Block::User { .. }
+                | Block::Assistant { .. }
+                | Block::Thinking { .. }
+                | Block::Error { .. } => None,
+            })
+            .map(|row| {
+                let done = match &row.outcome {
+                    Outcome::Done(words) => words.clone().unwrap_or_default().to_string(),
+                    Outcome::Failed(words) => words.to_string(),
+                    Outcome::Live(_) | Outcome::Waiting(_) | Outcome::Passed(_) => String::new(),
+                };
+                (row.reason, row.argument, done, row.error)
+            })
+            .collect();
+
+        let row = |reason: &str, argument: &str, done: &str, error: &str| {
+            (
+                reason.to_owned(),
+                argument.to_owned(),
+                done.to_owned(),
+                error.to_owned(),
+            )
+        };
+        assert_eq!(
+            got,
+            [
+                row("Run the tests", "make test", "2 lines", ""),
+                row("", "\u{2026}/src/lib.rs", "failed", "not found"),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_folded_turn_counts_its_failures_apart() {
+        let turn = Sum {
+            calls: 2,
+            failed: 1,
+            added: 3,
+            ..Sum::default()
+        };
+
+        assert_eq!(
+            outcome_words(&turn),
+            (
+                "2 calls \u{b7} +3 \u{2212}0".to_owned(),
+                "1 failed".to_owned()
+            )
+        );
     }
 
     #[test]

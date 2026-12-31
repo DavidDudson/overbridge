@@ -602,6 +602,7 @@ fn summary_row(index: usize, row: SummaryLine, ctx: &Ctx<'_>) -> AnyElement {
         ))
         .child(ink(Token::Ink, format!("tokens {}", row.tokens), theme))
         .child(ink(Token::Ink, format!("took {}", row.took), theme))
+        .child(ink(Token::Ink, row.cost, theme))
         .children(
             row.prs
                 .into_iter()

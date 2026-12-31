@@ -29,6 +29,7 @@ mod origin;
 pub mod permission_gate;
 mod poll_nudge;
 mod prompt;
+pub mod providers;
 mod read_nudge;
 mod redact;
 pub mod refresh;
@@ -42,6 +43,7 @@ mod stop;
 mod timing;
 mod tooling;
 mod turn;
+mod unanswered;
 mod util;
 
 pub use cpu::{system_cores, system_sample};

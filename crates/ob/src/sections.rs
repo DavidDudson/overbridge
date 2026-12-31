@@ -16,15 +16,24 @@ use ob_sandbox::SandboxSection;
 use ob_stack::StackSection;
 use ob_state::StateSection;
 use ob_work::config::WorkSection;
+use serde_json::Value;
+
+use crate::providers::PROVIDERS;
+
+fn lsp_defaults() -> Value {
+    let section = LspSection::default().with_provider_servers(PROVIDERS);
+
+    serde_json::to_value(section).unwrap_or(Value::Null)
+}
 
 /// In `config show` order.
 #[must_use]
 pub fn all() -> Vec<SectionInfo> {
-    vec![
+    let engine = [
         SectionInfo::of::<CheckqSection>(),
         SectionInfo::of::<WarmSection>(),
         SectionInfo::of::<LifeSection>(),
-        SectionInfo::of::<LspSection>(),
+        SectionInfo::of::<LspSection>().with_defaults(lsp_defaults),
         SectionInfo::of::<StateSection>(),
         SectionInfo::of::<GuiViewsSection>(),
         SectionInfo::of::<ChatSection>(),
@@ -36,7 +45,9 @@ pub fn all() -> Vec<SectionInfo> {
         SectionInfo::of::<ReleaseSection>(),
         SectionInfo::of::<WorkSection>(),
         SectionInfo::of::<PrivateSection>(),
-    ]
+    ];
+
+    engine.into_iter().chain(PROVIDERS.sections()).collect()
 }
 
 #[must_use]

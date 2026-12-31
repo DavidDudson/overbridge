@@ -10,7 +10,8 @@ repository.workspace = true
 publish.workspace = true
 
 [dependencies]
-ob-cli = { path = "../ob-cli" }
+ob-provider = { path = "../ob-provider" }
+ob-env = { path = "../ob-env" }
 ob-config = { path = "../ob-config" }
 ob-devshell = { path = "../ob-devshell" }
 ob-fs = { path = "../ob-fs" }
@@ -18,6 +19,7 @@ ob-gh = { path = "../ob-gh" }
 ob-proc = { path = "../ob-proc" }
 ob-proto = { path = "../ob-proto" }
 ob-pty = { path = "../ob-pty" }
+ob-gitrun = { path = "../ob-gitrun" }
 ob-spawn = { path = "../ob-spawn" }
 ob-state = { path = "../ob-state" }
 ob-ws = { path = "../ob-ws" }
@@ -26,6 +28,7 @@ serde_json.workspace = true
 thiserror.workspace = true
 
 [dev-dependencies]
+ob-provider-git-hooks = { path = "../ob-provider-git-hooks" }
 tempfile.workspace = true
 pretty_assertions.workspace = true
 rstest.workspace = true

@@ -26,6 +26,8 @@ use crate::shared_git;
 use crate::suggest::{suggest_check, unchecked_tool};
 use crate::tools::{GhNudge, Scope, Setting, Verdict, propose_hint, root_config};
 
+static PR_MERGE: LazyLock<Regex> =
+    LazyLock::new(|| re(r"\bgh\b[^|;&\n]*\s(?:pr|stack)\s+merge\b", ""));
 static PATH_TOKEN: LazyLock<Regex> = LazyLock::new(|| {
     re(
         r#"(?:^|[\s=:'"(<>])((?:~|\.\.)[^\s'";|&()<>]*|/[^\s'";|&()<>]*|[^\s'";|&()<>=:]+/[^\s'";|&()<>]*)"#,
@@ -218,11 +220,8 @@ fn shell_reason(
 
     advice.extend(native.advice);
 
-    if ctx.setting == Setting::Review
-        && (GH_WRITES.iter().any(|pattern| is_match(pattern, cmd))
-            || crate::gh_write::gh_write(cmd).is_some())
-    {
-        return block(REVIEW_BLOCK.to_owned());
+    if let Some(reason) = post_refusal(cmd, ctx) {
+        return block(reason.to_owned());
     }
 
     match deny::first_match(&ctx.deny, cmd) {
@@ -243,11 +242,10 @@ fn shell_reason(
         ));
     }
 
-    if let Some(reason) = path_reason(&view, scope, cwd) {
-        return block(reason);
-    }
-
-    if let Some(reason) = raw_gh_reason(&view, cmd, scope, cwd, advice) {
+    if let Some(reason) = path_reason(&view, scope, cwd)
+        .or_else(|| raw_gh_reason(&view, cmd, scope, cwd, advice))
+        .or_else(|| crate::stack_gate::refusal(cmd, scope.ctx.next_major))
+    {
         return block(reason);
     }
 
@@ -258,15 +256,41 @@ fn shell_reason(
         return block(reason);
     }
 
-    // last, so a blocked call is not recorded as a read
+    // last, so a blocked call is not recorded as a read. Advice only: a per-item read costs time, not safety
     match &ctx.gh_nudge {
         GhNudge::Off => None,
         GhNudge::Unrecorded => (!crate::gh_nudge::gh_reads(&view, cmd).is_empty())
             .then_some(Verdict::Deferred("gh nudge")),
         GhNudge::Record(name) => {
-            crate::gh_nudge::gh_nudge(&view, cmd, &ctx.ws, name).map(Verdict::Block)
+            advice.extend(crate::gh_nudge::gh_nudge(&view, cmd, &ctx.ws, name));
+            None
         }
     }
+}
+
+fn post_refusal(cmd: &str, ctx: &crate::tools::Ctx) -> Option<&'static str> {
+    if ctx.setting == Setting::Review
+        && (GH_WRITES.iter().any(|pattern| is_match(pattern, cmd))
+            || crate::gh_write::gh_write(cmd).is_some())
+    {
+        return Some(REVIEW_BLOCK);
+    }
+
+    if is_match(&PR_MERGE, cmd)
+        && !cmd.contains("--disable-auto")
+        && ob_fs::has_workspace_draft(&ctx.root.join(".overbridge"), &ctx.ws)
+    {
+        return Some(ob_fs::DRAFT_HOLD);
+    }
+
+    crate::gh_write::posts_comment(cmd)
+        .then(|| comment_refusal(ctx, crate::gh_write::named_repos(cmd)))
+        .flatten()
+}
+
+/// Why the workspace's repos or a repo named outright refuse a posted comment, if one does.
+pub(crate) fn comment_refusal(ctx: &crate::tools::Ctx, named: Vec<String>) -> Option<&'static str> {
+    ob_config::comment_mode(&ctx.root, ctx.repos.iter().flatten().cloned().chain(named)).refusal()
 }
 
 /// Raw `gh` calls a native command answers, unless `gh-bulk.nudge` is off: refused on the next
@@ -316,6 +340,8 @@ fn path_reason(view: &str, scope: &Scope<'_>, cwd: &Path) -> Option<String> {
     let mut from = 0;
     // after a `cd` the guard cannot resolve, a relative path names an unknown folder
     let mut lost = false;
+    // only `cd` and `mkdir` leave the folders a link goes into as they are on disk now
+    let mut settled = true;
     let mut pieces: Vec<(&str, Option<&str>)> = Vec::new();
 
     for sep in SEPARATOR.find_iter(&shown) {
@@ -332,7 +358,7 @@ fn path_reason(view: &str, scope: &Scope<'_>, cwd: &Path) -> Option<String> {
         let quoted = REDIRECT_TARGET
             .find_iter(piece)
             .filter_map(|matched| group(&matched, piece, 1).or_else(|| group(&matched, piece, 2)));
-        let tokens: Vec<&str> = PATH_TOKEN
+        let mut tokens: Vec<&str> = PATH_TOKEN
             .find_iter(piece)
             .filter_map(|matched| group(&matched, piece, 1))
             .flat_map(with_attached_value)
@@ -344,12 +370,15 @@ fn path_reason(view: &str, scope: &Scope<'_>, cwd: &Path) -> Option<String> {
             ));
         }
 
-        let named = dirs
+        let linked = crate::ln::named(piece, scope, &dirs, &mut tokens, &mut settled);
+
+        let paths: Vec<PathBuf> = dirs
             .iter()
             .flat_map(|dir| tokens.iter().map(move |token| scope.expand_in(dir, token)))
-            .find(|abs| scope.foreign(abs));
+            .chain(linked)
+            .collect();
 
-        if let Some(abs) = named {
+        if let Some(abs) = paths.iter().find(|abs| scope.foreign(abs)).cloned() {
             let hint = if abs == root_config(&scope.ctx.root) {
                 format!(
                     ". Read the root config.yml with the Read tool. {}",
@@ -363,10 +392,9 @@ fn path_reason(view: &str, scope: &Scope<'_>, cwd: &Path) -> Option<String> {
         }
 
         if !files_a_request(piece)
-            && let Some(reason) = dirs
+            && let Some(reason) = paths
                 .iter()
-                .flat_map(|dir| tokens.iter().map(move |token| scope.expand_in(dir, token)))
-                .find_map(|abs| crate::local_dirs::refusal(scope, &abs, Reach::Shell))
+                .find_map(|abs| crate::local_dirs::refusal(scope, abs, Reach::Shell))
         {
             return Some(reason);
         }

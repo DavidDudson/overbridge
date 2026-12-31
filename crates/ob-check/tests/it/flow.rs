@@ -2,7 +2,7 @@
 
 use crate::support::{Fixture, git};
 use ob_check::{Exit, Sources, run};
-use ob_cli::Env;
+use ob_env::Env;
 use pretty_assertions::assert_eq;
 use rstest::rstest;
 use serde_json::{Value, json};
@@ -13,6 +13,12 @@ pub(crate) struct Outcome {
     pub(crate) exit: Exit,
     pub(crate) log: Vec<String>,
 }
+
+const PROVIDERS: ob_provider::Registry = ob_provider::Registry::new(&[
+    ob_provider_rust::PROVIDER,
+    ob_provider_nx::PROVIDER,
+    ob_provider_typescript::PROVIDER,
+]);
 
 impl Outcome {
     pub(crate) fn said(&self, text: &str) -> bool {
@@ -52,6 +58,7 @@ impl Flow for Fixture {
             &env,
             &words,
             Sources {
+                providers: PROVIDERS,
                 vars: &lookup,
                 worklist: || None,
             },
@@ -699,4 +706,42 @@ fn a_scoped_check_records_its_peak_memory_and_cpu_time() {
         "{record}"
     );
     assert!(record["cpuMs"].is_u64(), "{record}");
+}
+
+#[test]
+fn a_ticket_carries_the_kind_the_repo_names() {
+    let file = Fixture::new("check-kinds:\n  find: visual\n");
+    let queue = file.meta().join("check-queue");
+    let seen = file.root().join("seen.json");
+
+    let res = file.check(&[
+        "--",
+        "find",
+        &queue.to_string_lossy(),
+        "-name",
+        "*.json",
+        "-exec",
+        "cp",
+        "{}",
+        &seen.to_string_lossy(),
+        ";",
+    ]);
+
+    let ticket: Value = serde_json::from_str(&std::fs::read_to_string(&seen).unwrap()).unwrap();
+    assert_eq!(res.exit, Exit::Code(0));
+    assert_eq!(ticket["kind"], "visual");
+}
+
+#[test]
+fn a_wrong_shaped_claim_base_stops_the_check() {
+    let file = Fixture::new("commands:\n  test: \"true\"\n");
+    std::fs::write(
+        file.meta().join("state.json"),
+        r#"{"version":1,"workspaces":{"cq":{"repos":{"app":{"branch":"main","base":5}}}}}"#,
+    )
+    .unwrap();
+    let res = file.check(&["--changed", "--targets", "test"]);
+
+    assert_ne!(res.exit, Exit::Code(0), "{:?}", res.log);
+    assert!(res.said("state.json"), "{:?}", res.log);
 }

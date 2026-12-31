@@ -28,6 +28,9 @@ pub struct Merge {
     pub by: Option<String>,
     /// When it merged, in epoch milliseconds.
     pub at: u64,
+    /// Merged after the commit the steps describe, so they do not hold it.
+    #[serde(default)]
+    pub after_steps: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -235,7 +238,29 @@ fn merge_of(commit: &Value, branch: &str) -> Option<Merge> {
             .and_then(Value::as_u64),
         by: text(pr, "/mergedBy/login").map(str::to_owned),
         at: ob_time::parse_utc(text(pr, "/mergedAt")?)?,
+        after_steps: false,
     })
+}
+
+/// The newest release tag among `ahead` and its commit: the one being released.
+fn tagged_ahead<'reply>(
+    repo: &'reply Value,
+    config: &ReleaseSection,
+    ahead: &BTreeSet<&str>,
+) -> Option<(&'reply str, &'reply Value)> {
+    repo.pointer("/recent/nodes")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|node| {
+            let name = text(node, "/name").filter(|name| matches(&config.tag_pattern, name))?;
+            let commit = node
+                .pointer("/target/target")
+                .or_else(|| node.get("target"))?;
+
+            Some((name, commit))
+        })
+        .find(|(_, commit)| text(commit, "/oid").is_some_and(|oid| ahead.contains(oid)))
 }
 
 /// The evidence for the commit being released: the newest release tag among `ahead`, else the head.
@@ -245,21 +270,7 @@ fn evidence_of(
     ahead: &BTreeSet<&str>,
     (merged, more): (usize, bool),
 ) -> Evidence {
-    let tags = repo
-        .pointer("/recent/nodes")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten();
-    let tagged = tags
-        .filter_map(|node| {
-            let name = text(node, "/name").filter(|name| matches(&config.tag_pattern, name))?;
-            let commit = node
-                .pointer("/target/target")
-                .or_else(|| node.get("target"))?;
-
-            Some((name, commit))
-        })
-        .find(|(_, commit)| text(commit, "/oid").is_some_and(|oid| ahead.contains(oid)));
+    let tagged = tagged_ahead(repo, config, ahead);
     let Some(commit) = tagged
         .map(|(_, commit)| commit)
         .or_else(|| repo.pointer("/head/target"))
@@ -325,7 +336,7 @@ pub fn parse(repo: &Value, config: &ReleaseSection) -> Option<Read> {
         .filter_map(|node| text(node, "/oid"))
         .collect();
 
-    for node in chain {
+    for node in chain.clone() {
         let oid = text(node, "/oid");
 
         released |= latest.is_some_and(|latest| oid == Some(latest.commit));
@@ -360,6 +371,22 @@ pub fn parse(repo: &Value, config: &ReleaseSection) -> Option<Read> {
 
     let more = !released && truncated;
     let steps = steps_to_release(repo, config, &ahead, (pending.len(), more));
+    // the chain runs newest first, so what comes before the tag's commit merged after it
+    let after: BTreeSet<u64> =
+        tagged_ahead(repo, config, &ahead).map_or_else(BTreeSet::new, |(_, tag)| {
+            chain
+                .clone()
+                .take_while(|node| text(node, "/oid") != text(tag, "/oid"))
+                .filter_map(|node| Some(merge_of(node, branch)?.pr))
+                .collect()
+        });
+    let pending = pending
+        .into_iter()
+        .map(|merge| Merge {
+            after_steps: after.contains(&merge.pr),
+            ..merge
+        })
+        .collect();
 
     Some(Read {
         latest: latest.map(|release| release.name.clone()),

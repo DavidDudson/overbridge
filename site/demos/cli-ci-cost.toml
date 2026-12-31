@@ -1,0 +1,7 @@
+description = "In a terminal, overbridge history --by ci lists CI runs, minutes and estimated list price by workspace, then by check category."
+width = 1280
+height = 720
+video = "cli-ci-cost-57c33ae7.mp4"
+video_sha256 = "57c33ae715cd84d641fe2b6d2ee86db95ede29cf024620e56d02dc63363598e6"
+poster = "cli-ci-cost-833d648a.png"
+poster_sha256 = "833d648acbb407bb47cfcad1e9d37266a84c27ce1be92b209dd7d057427651f1"

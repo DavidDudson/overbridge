@@ -1,21 +1,108 @@
 //! Proposed changes, decided by approve, deny or a note asking for a change.
 //!
-//! A confirmed decision is an [`ActionCall`] (`take_call`) the shell posts to obd with the human token, bound to the revision shown:
-//! a proposal that changed since is refused, never decided.
+//! A confirmed decision is an [`ActionCall`] (`take_call`) the shell posts to obd with the human token, bound to the revision or
+//! digest shown: a proposal that changed since is refused, never decided. The shell draws the change and says what of it was read.
 
-use ob_gui_api::{Highlight, Key, KeyOutcome, Pane, Token, key_name};
-use ob_proto::gui::{ProposalRow, Proposals};
-use std::cell::RefCell;
+use ob_action::Action;
+use ob_gui_api::{Key, KeyOutcome, Pane, Token, key_name};
+use ob_proto::gui::{ProposalRow, Proposals, Requests, RuleRow};
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::call::{ActionCall, Verdict, proposal_decide_call};
+use crate::call::{ActionCall, Verdict, proposal_call, proposal_decide_call};
 use crate::fetch::Fetch;
 use crate::key::ViewKey;
 use crate::lines::{Span, ViewLine, error_line, step};
-use crate::proposal_diff::{coloured_lines, diff_lines};
-use crate::proposal_notes::{LineNotes, change_rows, line_names};
-use crate::requests_pane::PaneButton;
+use crate::proposal_notes::{DiffPlace, LineNotes, change_rows, line_places};
+use crate::requests_pane::{PaneButton, RequestScope};
 use crate::slot::Slot;
+
+/// The change a decision names.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub enum ProposalSubject {
+    File { ws: String, id: u64, rev: u64 },
+    Config { id: String, digest: String },
+}
+
+impl ProposalSubject {
+    /// The same proposal, whatever its revision.
+    fn revises(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::File { ws, id, .. }, Self::File { ws: of, id: at, .. }) => ws == of && id == at,
+            (Self::Config { id, .. }, Self::Config { id: other, .. }) => id == other,
+            (Self::File { .. }, Self::Config { .. }) | (Self::Config { .. }, Self::File { .. }) => {
+                false
+            }
+        }
+    }
+}
+
+/// The change to draw.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ProposalShown<'pane> {
+    pub subject: ProposalSubject,
+    pub file: &'pane str,
+    /// The whole file with the change in it, else the hunks.
+    pub text: &'pane str,
+    /// A reply's text, not the file's source.
+    pub prose: bool,
+    /// `text` is the whole file.
+    pub whole: bool,
+}
+
+/// What the cursor picks from: every listed file proposal, then every listed change of the root config.
+#[derive(Debug, Clone, Copy)]
+enum Entry<'model> {
+    File(&'model ProposalRow),
+    Config(&'model RuleRow),
+}
+
+impl<'model> Entry<'model> {
+    const fn ws(self) -> &'model str {
+        match self {
+            Self::File(row) => row.ws.as_str(),
+            Self::Config(rule) => rule.ws.as_str(),
+        }
+    }
+
+    fn waits(self) -> bool {
+        match self {
+            Self::File(row) => row.status == "pending",
+            Self::Config(_) => true,
+        }
+    }
+
+    fn subject(self) -> ProposalSubject {
+        match self {
+            Self::File(row) => ProposalSubject::File {
+                ws: row.ws.clone(),
+                id: row.id,
+                rev: row.rev,
+            },
+            Self::Config(rule) => ProposalSubject::Config {
+                id: rule.id.clone(),
+                digest: rule.digest.clone(),
+            },
+        }
+    }
+
+    /// What a read of it is kept under, so another change under the same number has to be read again.
+    fn mark(self) -> (ProposalSubject, String) {
+        let diff = match self {
+            Self::File(row) => &row.diff,
+            Self::Config(rule) => &rule.diff,
+        };
+
+        (self.subject(), diff.clone())
+    }
+}
+
+/// The choice on a change of the root config, and the change it was picked for.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct PickedConfig {
+    id: String,
+    digest: String,
+    apply: bool,
+}
 
 /// The choice and the proposal it was picked for.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -40,12 +127,30 @@ pub struct EditTarget {
     pub diff: String,
 }
 
+/// What the last draw showed.
+#[derive(Debug, Default)]
+struct Seen {
+    /// The drawn cursor is on the pane's line, not on a header.
+    on_line: bool,
+    /// The change is on screen now, with nothing over it.
+    in_view: bool,
+    /// The changes whose every changed line was on screen.
+    read: BTreeSet<(ProposalSubject, String)>,
+}
+
 #[derive(Debug)]
 pub struct ProposalsPane {
     slot: Slot<Proposals>,
+    /// The view that lists the changes of the root config.
+    rules: Slot<Requests>,
+    scope: RequestScope,
+    /// The cursor still has to go to the first entry that waits.
+    unlanded: bool,
     cursor: usize,
-    scroll: usize,
+    /// The line of the text shown that the cursor is on.
+    line: usize,
     picked: Option<Picked>,
+    config: Option<PickedConfig>,
     all: Option<PickedAll>,
     /// Change-request note being written, with its proposal.
     noting: Option<(Picked, Option<usize>, String)>,
@@ -58,18 +163,23 @@ pub struct ProposalsPane {
     calls: Vec<ActionCall>,
     edit: Option<EditTarget>,
     note: Option<String>,
-    wanted: Option<String>,
-    syntax: Option<Box<dyn Highlight>>,
-    drawn: RefCell<Drawn>,
     /// The text a line note is being typed against.
     frozen: Option<String>,
+    seen: Seen,
 }
 
-/// The last text coloured, since a whole file is too much to colour on every draw.
-#[derive(Debug, Default)]
-struct Drawn {
-    of: (String, String),
-    lines: Vec<ViewLine>,
+fn entries<'model>(
+    files: Option<&'model Proposals>,
+    rules: Option<&'model Requests>,
+    scope: &'model RequestScope,
+) -> impl Iterator<Item = Entry<'model>> {
+    let files = files.into_iter().flat_map(|model| &model.rows);
+    let rules = rules.into_iter().flat_map(|model| &model.rules);
+
+    files
+        .map(Entry::File)
+        .chain(rules.map(Entry::Config))
+        .filter(move |entry| scope.lists(entry.ws()))
 }
 
 impl ProposalsPane {
@@ -78,9 +188,13 @@ impl ProposalsPane {
     pub fn new(under_agent: bool) -> Self {
         Self {
             slot: Slot::new(),
+            rules: Slot::new(),
+            scope: RequestScope::Every,
+            unlanded: false,
             cursor: 0,
-            scroll: 0,
+            line: 0,
             picked: None,
+            config: None,
             all: None,
             noting: None,
             reread: false,
@@ -90,19 +204,8 @@ impl ProposalsPane {
             calls: Vec::new(),
             edit: None,
             note: None,
-            wanted: None,
-            syntax: None,
-            drawn: RefCell::default(),
             frozen: None,
-        }
-    }
-
-    /// Colours the unchanged lines of a proposed diff; plain without it.
-    #[must_use]
-    pub fn with_highlight(self, syntax: Box<dyn Highlight>) -> Self {
-        Self {
-            syntax: Some(syntax),
-            ..self
+            seen: Seen::default(),
         }
     }
 
@@ -113,22 +216,26 @@ impl ProposalsPane {
 
     /// Returns whether to redraw. The cursor follows its proposal; a choice for one that changed or left is dropped, and a note being written is kept.
     pub fn refresh(&mut self, fetch: &dyn Fetch) -> bool {
-        let before = self.row().map(|row| (row.ws.clone(), row.id, row.rev));
+        let before = self.subject();
         let changed = self.slot.refresh(fetch, &Self::view_key());
-        let followed = before.as_ref().and_then(|(ws, id, _rev)| {
-            self.slot
-                .model()?
-                .rows
-                .iter()
-                .position(|row| &row.ws == ws && row.id == *id)
-        });
-        if let Some(index) = followed {
-            self.cursor = index;
-        } else {
-            let len = self.slot.model().map_or(0, |model| model.rows.len());
-            self.cursor = step(self.cursor, 0, len);
-        }
-        let opened = before != self.row().map(|row| (row.ws.clone(), row.id, row.rev));
+        self.follow(before.as_ref());
+
+        changed
+    }
+
+    /// Takes the changes of the root config from the view that lists them. Returns whether to redraw.
+    pub fn refresh_rules(&mut self, fetch: &dyn Fetch) -> bool {
+        let before = self.subject();
+        let changed = self.rules.refresh(fetch, &ViewKey::Requests);
+        self.follow(before.as_ref());
+
+        changed
+    }
+
+    fn follow(&mut self, before: Option<&ProposalSubject>) {
+        let followed = before.and_then(|held| self.position_of(held));
+        self.cursor = followed.unwrap_or_else(|| step(self.cursor, 0, self.len()));
+        let opened = before != self.subject().as_ref();
         if self
             .all
             .as_ref()
@@ -143,9 +250,17 @@ impl ProposalsPane {
         {
             self.picked = None;
         }
+        if self
+            .config
+            .as_ref()
+            .is_some_and(|picked| self.rule_of(picked).is_none())
+        {
+            self.config = None;
+        }
+        self.keep_listed_reads();
         let dropped = self.drop_unlisted_notes();
         if opened {
-            self.scroll = self.opening();
+            self.open();
         }
         self.follow_note();
         if dropped > 0 {
@@ -158,8 +273,14 @@ impl ProposalsPane {
             });
         }
         self.land();
+    }
 
-        changed
+    fn keep_listed_reads(&mut self) {
+        let listed: BTreeSet<(ProposalSubject, String)> =
+            entries(self.slot.model(), self.rules.model(), &RequestScope::Every)
+                .map(Entry::mark)
+                .collect();
+        self.seen.read.retain(|mark| listed.contains(mark));
     }
 
     /// Forgets the line notes on proposals no longer listed, and counts those never sent.
@@ -203,8 +324,8 @@ impl ProposalsPane {
         });
         let old = at.zip(self.frozen.take()).and_then(|(at, frozen)| {
             let line = frozen.lines().nth(at)?.to_owned();
-            let name = line_names(&frozen).into_iter().nth(at)??;
-            Some((at, line, name))
+            let place = line_places(&frozen).into_iter().nth(at)??;
+            Some((at, line, place.name()))
         });
         let moved = listed.zip(old.as_ref()).and_then(|(row, (at, line, _))| {
             let seen = row.whole.as_deref().unwrap_or(&row.diff);
@@ -230,7 +351,8 @@ impl ProposalsPane {
         self.noting = Some(match (moved, old) {
             (Some((found, seen)), _) => {
                 self.frozen = Some(seen);
-                self.scroll = found;
+                self.line = found;
+                self.seen.on_line = true;
                 (picked, Some(found), text)
             }
             (None, Some((_, _, name))) if !text.trim().is_empty() => {
@@ -240,50 +362,105 @@ impl ProposalsPane {
         });
     }
 
-    pub fn select_workspace(&mut self, ws: &str) {
-        self.wanted = Some(ws.to_owned());
-        self.land();
+    /// Lists only what `scope` holds. A choice or note on a proposal that leaves the list is dropped. True when the
+    /// scope changed.
+    pub fn show(&mut self, scope: RequestScope) -> bool {
+        if self.scope == scope {
+            return false;
+        }
+        let held = self.subject();
+        self.scope = scope;
+        if let Some(index) = held.as_ref().and_then(|held| self.position_of(held)) {
+            self.cursor = index;
+        } else {
+            self.cursor = 0;
+            self.cancel();
+            self.noting = None;
+            self.frozen = None;
+            self.reread = false;
+            self.note = None;
+            self.open();
+            self.unlanded = true;
+            self.land();
+        }
+
+        true
+    }
+
+    /// Picks the first proposal that waits, unless a choice or note is in progress.
+    pub fn reland(&mut self) {
+        if !self.wants_escape() {
+            self.unlanded = true;
+            self.land();
+        }
     }
 
     fn land(&mut self) {
-        if self.noting.is_some() {
-            self.wanted = None;
+        if self.len() == 0 || !std::mem::take(&mut self.unlanded) {
             return;
         }
-        let Some(model) = self.slot.model() else {
-            return;
-        };
-        let Some(ws) = self.wanted.take() else {
-            return;
-        };
-        let of_ws = |row: &ProposalRow| row.ws == ws;
-        let found = model
-            .rows
-            .iter()
-            .position(|row| of_ws(row) && row.status == "pending")
-            .or_else(|| model.rows.iter().position(of_ws));
+        let found = self.listed().position(Entry::waits);
         if let Some(index) = found.filter(|index| *index != self.cursor) {
             self.cursor = index;
-            self.scroll = self.opening();
-            self.picked = None;
-            self.all = None;
+            self.open();
+            self.cancel();
         }
     }
 
+    /// Drops the choice that waits for a confirm.
+    fn cancel(&mut self) {
+        self.picked = None;
+        self.config = None;
+        self.all = None;
+    }
+
+    fn listed(&self) -> impl Iterator<Item = Entry<'_>> {
+        entries(self.slot.model(), self.rules.model(), &self.scope)
+    }
+
+    fn len(&self) -> usize {
+        self.listed().count()
+    }
+
+    fn entry(&self) -> Option<Entry<'_>> {
+        self.listed().nth(self.cursor)
+    }
+
+    fn subject(&self) -> Option<ProposalSubject> {
+        self.entry().map(Entry::subject)
+    }
+
+    fn position_of(&self, held: &ProposalSubject) -> Option<usize> {
+        self.listed()
+            .position(|entry| entry.subject().revises(held))
+    }
+
+    /// The names of what waits in `scope`, whatever the pane lists. A new revision keeps its proposal's name.
     #[must_use]
-    pub fn waiting_in(&self, ws: &str) -> usize {
-        self.slot.model().map_or(0, |model| {
-            model
-                .rows
-                .iter()
-                .filter(|row| row.ws == ws && row.status == "pending")
-                .count()
-        })
+    pub fn pending(&self, scope: &RequestScope) -> BTreeSet<String> {
+        entries(self.slot.model(), self.rules.model(), scope)
+            .filter(|entry| entry.waits())
+            .map(|entry| match entry.subject() {
+                ProposalSubject::File { ws, id, .. } => format!("{ws}/{id}"),
+                ProposalSubject::Config { id, .. } => id,
+            })
+            .collect()
+    }
+
+    /// What waits in `scope`, whatever the pane lists.
+    #[must_use]
+    pub fn waiting(&self, scope: &RequestScope) -> usize {
+        entries(self.slot.model(), self.rules.model(), scope)
+            .filter(|entry| entry.waits())
+            .count()
     }
 
     #[must_use]
     pub const fn wants_escape(&self) -> bool {
-        self.picked.is_some() || self.all.is_some() || self.noting.is_some()
+        self.picked.is_some()
+            || self.config.is_some()
+            || self.all.is_some()
+            || self.noting.is_some()
     }
 
     #[must_use]
@@ -292,27 +469,99 @@ impl ProposalsPane {
     }
 
     #[must_use]
-    pub fn anchor(&self) -> usize {
-        if let Some((_picked, Some(row), _text)) = &self.noting {
-            return self.shown_at(*row);
-        }
-        if self.scroll == 0 {
-            return 0;
-        }
-        let lead = if self.row().is_some_and(|row| row.whole.is_some()) {
-            CONTEXT_ABOVE
-        } else {
-            0
-        };
+    pub fn shown(&self) -> Option<ProposalShown<'_>> {
+        let entry = self.entry()?;
+        let subject = entry.subject();
 
-        self.shown_at(self.scroll.saturating_sub(lead))
+        Some(match entry {
+            Entry::File(row) => ProposalShown {
+                subject,
+                file: &row.file,
+                text: self.text_of(row),
+                prose: row.kind == "reply",
+                whole: row.whole.as_deref() == Some(self.text_of(row)),
+            },
+            Entry::Config(rule) => ProposalShown {
+                subject,
+                file: CONFIG_FILE,
+                text: &rule.diff,
+                prose: false,
+                whole: false,
+            },
+        })
     }
 
-    /// Where `row` of the diff sits in [`Self::body`].
-    fn shown_at(&self, row: usize) -> usize {
-        let above = self.line_notes().map_or(0, |notes| notes.above(row));
+    /// The line the cursor is on; none on a header.
+    #[must_use]
+    pub fn place(&self) -> Option<DiffPlace> {
+        let place = line_places(self.text()).get(self.line).copied()?;
 
-        row.saturating_add(above)
+        place.filter(|_| self.seen.on_line)
+    }
+
+    /// Follows the cursor of the drawn diff. A note being written keeps its line.
+    pub fn point(&mut self, place: Option<DiffPlace>) {
+        if self.noting.is_some() {
+            return;
+        }
+        let row = place.and_then(|place| self.row_at(place));
+        self.seen.on_line = row.is_some();
+        self.line = row.unwrap_or(self.line);
+    }
+
+    fn row_at(&self, place: DiffPlace) -> Option<usize> {
+        line_places(self.text())
+            .iter()
+            .position(|found| *found == Some(place))
+    }
+
+    /// Whether the change shown is on screen now, with nothing over it, which an approval needs.
+    pub const fn set_in_view(&mut self, in_view: bool) {
+        self.seen.in_view = in_view;
+    }
+
+    /// Every changed line of the change shown was on screen, which an approval needs.
+    pub fn mark_read(&mut self) {
+        let mark = self.entry().map(Entry::mark);
+        self.seen.read.extend(mark);
+    }
+
+    /// Why the change shown cannot be approved yet.
+    fn approval_refusal(&self) -> Option<&'static str> {
+        let read = self
+            .entry()
+            .is_some_and(|entry| self.seen.read.contains(&entry.mark()));
+
+        match (self.seen.in_view, read) {
+            (false, _) => Some(NOT_IN_VIEW),
+            (true, false) => Some(UNREAD),
+            (true, true) => None,
+        }
+    }
+
+    /// The proposals of an approve-all, as listed now, that were not read.
+    fn unread_in(&self, all: &PickedAll) -> Vec<Picked> {
+        let unread = |picked: &&Picked| {
+            self.row_of(picked)
+                .is_some_and(|row| !self.seen.read.contains(&Entry::File(row).mark()))
+        };
+
+        all.picks.iter().filter(unread).cloned().collect()
+    }
+
+    /// Says why when an approve-all names a change nobody read.
+    fn refuse_all(&mut self, all: &PickedAll) -> bool {
+        let unread = self.unread_in(all);
+        self.note = match (self.seen.in_view, unread.is_empty()) {
+            (false, _) => Some(NOT_IN_VIEW.to_owned()),
+            (true, false) => Some(format!(
+                "Read {} to its last change first",
+                numbers(unread.iter())
+            )),
+            (true, true) => None,
+        };
+
+        self.note.is_some()
     }
 
     /// What the proposal is drawn and noted from: the text its notes were taken on, else the whole file, else the hunks.
@@ -328,26 +577,33 @@ impl ProposalsPane {
     }
 
     fn text(&self) -> &str {
-        self.row().map_or("", |row| self.text_of(row))
+        match self.entry() {
+            Some(Entry::File(row)) => self.text_of(row),
+            Some(Entry::Config(rule)) => &rule.diff,
+            None => "",
+        }
     }
 
-    /// The line a proposal opens on: the first change of its whole file.
-    fn opening(&self) -> usize {
-        self.row()
+    /// Puts the cursor on the first change of a whole file, else at the top.
+    fn open(&mut self) {
+        self.seen.on_line = true;
+        self.line = self
+            .row()
             .filter(|row| row.whole.is_some())
             .and_then(|row| change_rows(self.text_of(row)).first().copied())
-            .unwrap_or_default()
+            .unwrap_or_default();
     }
 
     fn step_change(&mut self, forward: bool) {
         let rows = change_rows(self.text());
         let next = if forward {
-            rows.into_iter().find(|row| *row > self.scroll)
+            rows.into_iter().find(|row| *row > self.line)
         } else {
-            rows.into_iter().rev().find(|row| *row < self.scroll)
+            rows.into_iter().rev().find(|row| *row < self.line)
         };
         self.note = None;
-        self.scroll = next.unwrap_or(self.scroll);
+        self.seen.on_line |= next.is_some();
+        self.line = next.unwrap_or(self.line);
     }
 
     fn line_notes(&self) -> Option<&LineNotes> {
@@ -384,7 +640,26 @@ impl ProposalsPane {
     }
 
     fn row(&self) -> Option<&ProposalRow> {
-        self.slot.model()?.rows.get(self.cursor)
+        match self.entry()? {
+            Entry::File(row) => Some(row),
+            Entry::Config(_) => None,
+        }
+    }
+
+    fn rule(&self) -> Option<&RuleRow> {
+        match self.entry()? {
+            Entry::File(_) => None,
+            Entry::Config(rule) => Some(rule),
+        }
+    }
+
+    /// Still listed with the digest the user saw.
+    fn rule_of(&self, picked: &PickedConfig) -> Option<&RuleRow> {
+        self.rules
+            .model()?
+            .rules
+            .iter()
+            .find(|rule| rule.id == picked.id && rule.digest == picked.digest)
     }
 
     /// Still listed at the revision the user saw.
@@ -409,18 +684,10 @@ impl ProposalsPane {
     }
 
     fn move_cursor(&mut self, delta: isize) {
-        let len = self.slot.model().map_or(0, |model| model.rows.len());
-        self.cursor = step(self.cursor, delta, len);
-        self.scroll = self.opening();
+        self.cursor = step(self.cursor, delta, self.len());
+        self.open();
         self.note = None;
-        self.picked = None;
-        self.all = None;
-    }
-
-    fn scroll_diff(&mut self, delta: isize) {
-        let len = self.text().lines().count();
-        self.note = None;
-        self.scroll = step(self.scroll, delta, len);
+        self.cancel();
     }
 
     /// Says why when the proposal shown was already sent back.
@@ -435,17 +702,68 @@ impl ProposalsPane {
 
     fn choose(&mut self, verdict: Verdict) {
         self.note = None;
-        self.all = None;
-        self.picked = None;
-        if !self.sent_back() {
+        self.cancel();
+        if self.sent_back() {
+            return;
+        }
+        let refusal = applies(&verdict).then(|| self.approval_refusal()).flatten();
+        if let Some(why) = refusal {
+            self.note = Some(why.to_owned());
+        } else {
             self.picked = self.pick(verdict);
+        }
+    }
+
+    fn choose_config(&mut self, apply: bool) {
+        self.note = None;
+        self.cancel();
+        let Some(rule) = self.rule() else {
+            return;
+        };
+        let picked = PickedConfig {
+            id: rule.id.clone(),
+            digest: rule.digest.clone(),
+            apply,
+        };
+        match self.refused_config(rule, apply) {
+            Some(why) => self.note = Some(why.to_owned()),
+            None => self.config = Some(picked),
+        }
+    }
+
+    fn refused_config(&self, rule: &RuleRow, apply: bool) -> Option<&'static str> {
+        match (apply, rule.blocked.is_some()) {
+            (true, true) => Some(BLOCKED),
+            (true, false) => self.approval_refusal(),
+            (false, _) => None,
+        }
+    }
+
+    fn approve(&mut self) {
+        if self.rule().is_some() {
+            self.choose_config(true);
+        } else {
+            self.choose(Verdict::Approve);
+        }
+    }
+
+    fn deny(&mut self) {
+        if self.rule().is_some() {
+            self.choose_config(false);
+        } else {
+            self.choose(Verdict::Deny);
         }
     }
 
     fn choose_all(&mut self) {
         self.note = None;
-        self.picked = None;
-        self.all = self.pick_all();
+        self.cancel();
+        let Some(all) = self.pick_all() else {
+            return;
+        };
+        if !self.refuse_all(&all) {
+            self.all = Some(all);
+        }
     }
 
     fn pick_all(&self) -> Option<PickedAll> {
@@ -480,8 +798,7 @@ impl ProposalsPane {
 
     fn start_note(&mut self) {
         self.note = None;
-        self.picked = None;
-        self.all = None;
+        self.cancel();
         if self.sent_back() {
             return;
         }
@@ -494,9 +811,8 @@ impl ProposalsPane {
         if self.sent_back() {
             return;
         }
-        let at = self.scroll;
-        let named = line_names(self.text()).get(at).is_some_and(Option::is_some);
-        if !named {
+        let at = self.line;
+        if self.place().is_none() {
             self.note = Some("Move to a line of the change first".to_owned());
             return;
         }
@@ -506,8 +822,7 @@ impl ProposalsPane {
             .unwrap_or_default()
             .to_owned();
         self.note = None;
-        self.picked = None;
-        self.all = None;
+        self.cancel();
         self.frozen = Some(self.text().to_owned());
         self.noting = self
             .pick(Verdict::Change(String::new()))
@@ -515,12 +830,12 @@ impl ProposalsPane {
     }
 
     fn discard_line_note(&mut self) {
-        let Some(row) = self.row() else {
+        let Some(row) = self.row().filter(|_| self.seen.on_line) else {
             return;
         };
         let key = (row.ws.clone(), row.id, row.rev);
         if let Some(notes) = self.notes.get_mut(&key) {
-            notes.discard(self.scroll);
+            notes.discard(self.line);
         }
     }
 
@@ -569,8 +884,7 @@ impl ProposalsPane {
             return;
         };
         self.note = None;
-        self.picked = None;
-        self.all = None;
+        self.cancel();
         self.noting = self
             .pick(Verdict::Rewrite(String::new()))
             .map(|picked| (picked, None, body));
@@ -583,21 +897,52 @@ impl ProposalsPane {
 
     fn confirm(&mut self) {
         if let Some(all) = self.all.take() {
-            self.send_all(&all);
+            if !self.refuse_all(&all) {
+                self.send_all(&all);
+            }
+            return;
+        }
+        if let Some(picked) = self.config.take() {
+            self.send_config(&picked);
             return;
         }
         let Some(picked) = self.picked.take() else {
             self.note = Some("Pick a proposal and a choice first".to_owned());
             return;
         };
-        self.send(&picked);
+        let refusal = applies(&picked.verdict)
+            .then(|| self.approval_refusal())
+            .flatten();
+        if let Some(why) = refusal {
+            self.note = Some(why.to_owned());
+        } else {
+            self.send(&picked);
+        }
+    }
+
+    fn send_config(&mut self, picked: &PickedConfig) {
+        let refusal = match self.rule_of(picked) {
+            _ if self.under_agent => Some(UNDER_AGENT),
+            None => Some(STALE),
+            Some(rule) => self.refused_config(rule, picked.apply),
+        };
+        self.note = refusal.map(str::to_owned);
+        if refusal.is_none() {
+            let action = if picked.apply {
+                Action::ProposalApply
+            } else {
+                Action::ProposalReject
+            };
+            self.calls
+                .push(proposal_call(action, &picked.id, &picked.digest));
+        }
     }
 
     fn send(&mut self, picked: &Picked) {
         if self.under_agent {
             self.note = Some(UNDER_AGENT.to_owned());
         } else if !self.current(picked) {
-            self.note = Some("The proposal changed or is gone: read it again".to_owned());
+            self.note = Some(STALE.to_owned());
         } else {
             self.mark_sent(picked);
             self.calls.push(self.call(picked));
@@ -698,10 +1043,10 @@ impl ProposalsPane {
         self.send(&picked);
     }
 
-    /// All of it in one list: [`Self::head`], [`Self::body`], then [`Self::foot`].
+    /// All of it but the change: [`Self::head`], then [`Self::foot`].
     #[must_use]
     pub fn lines(&self) -> Vec<ViewLine> {
-        [self.head(), self.body(), self.foot()].concat()
+        [self.head(), self.foot()].concat()
     }
 
     /// The buttons for what can be done now, each pressing one of this pane's keys. A proposal that is not pending offers none.
@@ -713,6 +1058,9 @@ impl ProposalsPane {
         }
         if self.picked.is_some() || self.all.is_some() {
             return vec![button("Confirm", "y"), button("Cancel", "escape")];
+        }
+        if let Some(rule) = self.rule() {
+            return config_buttons(rule, self.config.as_ref());
         }
         let Some(row) = self.row().filter(|row| row.status == "pending") else {
             return Vec::new();
@@ -736,51 +1084,48 @@ impl ProposalsPane {
         .collect()
     }
 
-    /// Writes a note on the line drawn at `shown` of [`Self::body`].
-    pub fn note_at(&mut self, shown: usize) {
+    /// Writes a note on a line of the change.
+    pub fn note_at(&mut self, place: DiffPlace) {
         if self.noting.is_some() || self.row().is_none_or(|row| row.status != "pending") {
             return;
         }
-        let rows = self.text().lines().count();
-        let Some(at) = (0..rows).find(|at| self.shown_at(*at) == shown) else {
-            return;
-        };
-        if line_names(self.text()).get(at).is_some_and(Option::is_some) {
-            self.scroll = at;
+        if self.row_at(place).is_some() {
+            self.point(Some(place));
             self.start_line_note();
         }
     }
 
-    /// Which proposal this is, to keep above the scrolled text.
+    /// Which proposal this is, to keep above the change.
     #[must_use]
     pub fn head(&self) -> Vec<ViewLine> {
-        let mut out: Vec<ViewLine> = self.slot.error().map(error_line).into_iter().collect();
-        let Some(model) = self.slot.model() else {
-            if out.is_empty() {
+        let failed = [self.slot.error(), self.rules.error()];
+        let mut out: Vec<ViewLine> = failed.into_iter().flatten().map(error_line).collect();
+        let total = self.len();
+        match self.entry() {
+            Some(Entry::File(row)) => out.extend(header(row, self.cursor, total)),
+            Some(Entry::Config(rule)) => out.extend(config_header(rule, self.cursor, total)),
+            None if self.slot.model().is_some() => {
+                out.push(ViewLine::plain("No pending proposals", Token::InkMuted));
+            }
+            None if out.is_empty() => {
                 out.push(ViewLine::plain("Loading proposals…", Token::InkMuted));
             }
-            return out;
-        };
-        match self.row() {
-            None => out.push(ViewLine::plain("No pending proposals", Token::InkMuted)),
-            Some(row) => out.extend(header(row, self.cursor, model.rows.len())),
+            None => {}
         }
 
         out
     }
 
-    /// The change, in its file where obd could read it.
-    #[must_use]
-    pub fn body(&self) -> Vec<ViewLine> {
-        self.row().map_or_else(Vec::new, |row| self.noted_diff(row))
-    }
-
-    /// What is being asked, to keep below the scrolled text.
+    /// The notes kept on its lines and what is being asked, to keep below the change.
     #[must_use]
     pub fn foot(&self) -> Vec<ViewLine> {
         let mut out = Vec::new();
-        if self.row().is_some() {
-            out.push(ViewLine::plain("", Token::Ink));
+        if self.entry().is_some() {
+            let kept = self.line_notes().map_or_else(Vec::new, LineNotes::named);
+            out.extend(
+                kept.into_iter()
+                    .map(|note| ViewLine::plain(format!("note on {note}"), Token::InkBright)),
+            );
             let listed = self.all.iter().flat_map(|all| &all.names);
             out.extend(listed.map(|name| ViewLine::plain(name.clone(), Token::Ink)));
             let prompt = self.prompt();
@@ -798,61 +1143,6 @@ impl ProposalsPane {
         out
     }
 
-    /// Whether the proposal shown is in its whole file.
-    #[must_use]
-    pub fn whole(&self) -> bool {
-        self.row().is_some_and(|row| row.whole.is_some())
-    }
-
-    fn coloured(&self, row: &ProposalRow) -> Vec<ViewLine> {
-        let diff = self.text_of(row);
-        let mut drawn = self.drawn.borrow_mut();
-        if drawn.of.0 != row.file || drawn.of.1 != diff {
-            drawn.lines = match &self.syntax {
-                // A reply's text is prose, not the file's source.
-                Some(syntax) if row.kind != "reply" => {
-                    coloured_lines(diff, &row.file, syntax.as_ref())
-                }
-                _ => diff_lines(diff),
-            };
-            drawn.of = (row.file.clone(), diff.to_owned());
-        }
-
-        drawn.lines.clone()
-    }
-
-    fn noted_diff(&self, row: &ProposalRow) -> Vec<ViewLine> {
-        let names = line_names(self.text_of(row));
-        let writing = match &self.noting {
-            Some((_picked, Some(row), text)) => Some((*row, text.as_str())),
-            _ => None,
-        };
-        let kept = self.line_notes();
-        let mut out = Vec::new();
-
-        for (index, mut line) in self.coloured(row).into_iter().enumerate() {
-            line.selected = index == self.scroll;
-            out.push(line);
-            let name = names
-                .get(index)
-                .and_then(Option::as_deref)
-                .unwrap_or_default();
-            if let Some((_row, text)) = writing.filter(|(row, _text)| *row == index) {
-                out.push(ViewLine::plain(
-                    format!("  your note on {name}: {text}"),
-                    Token::InkBright,
-                ));
-            } else if let Some(text) = kept.and_then(|notes| notes.get(index)) {
-                out.push(ViewLine::plain(
-                    format!("  note on {name}: {text}"),
-                    Token::InkBright,
-                ));
-            }
-        }
-
-        out
-    }
-
     fn noted_in(&self, all: &PickedAll) -> usize {
         all.picks
             .iter()
@@ -863,8 +1153,11 @@ impl ProposalsPane {
 
     fn prompt(&self) -> String {
         let noted = with_notes(self.line_notes().map_or(0, LineNotes::len));
-        if let Some((_picked, Some(_row), _text)) = &self.noting {
-            "note on the line".to_owned()
+        if let Some((_picked, Some(row), text)) = &self.noting {
+            let place = line_places(self.text()).get(*row).copied().flatten();
+            let name = place.map_or_else(|| "the line".to_owned(), DiffPlace::name);
+
+            format!("your note on {name}: {text}")
         } else if let Some((picked, None, text)) = &self.noting {
             if matches!(picked.verdict, Verdict::Rewrite(_)) {
                 format!("reply: {text}")
@@ -873,6 +1166,8 @@ impl ProposalsPane {
             }
         } else if let Some(all) = &self.all {
             all_prompt(all, self.noted_in(all))
+        } else if let Some(picked) = &self.config {
+            config_prompt(picked.apply).to_owned()
         } else {
             match self.picked.as_ref().map(|picked| &picked.verdict) {
                 None => String::new(),
@@ -935,9 +1230,66 @@ fn header(row: &ProposalRow, index: usize, total: usize) -> Vec<ViewLine> {
             Token::StatusFailed,
         ));
     }
-    out.push(ViewLine::plain("", Token::Ink));
 
     out
+}
+
+fn config_header(rule: &RuleRow, index: usize, total: usize) -> Vec<ViewLine> {
+    let muted = |text: String| ViewLine::plain(text, Token::InkMuted);
+    let position = ViewLine {
+        spans: vec![
+            Span::new(CONFIG_FILE, Token::InkBright),
+            Span::new(
+                format!("{} of {total}", index.saturating_add(1)),
+                Token::InkMuted,
+            ),
+        ],
+        selected: false,
+    };
+    let blocked = rule
+        .blocked
+        .iter()
+        .map(|why| ViewLine::plain(why.clone(), Token::StatusAttention));
+    let reason = rule.why.lines().map(|line| muted(format!("  {line}")));
+
+    [
+        position,
+        muted(format!("{} · root config change · {}", rule.ws, rule.id)),
+    ]
+    .into_iter()
+    .chain(blocked)
+    .chain([muted(
+        "reason (written by the agent, not verified):".to_owned(),
+    )])
+    .chain(reason)
+    .collect()
+}
+
+fn config_buttons(rule: &RuleRow, picked: Option<&PickedConfig>) -> Vec<PaneButton> {
+    let button = |label, key| PaneButton { label, key };
+
+    match picked {
+        Some(picked) if picked.apply => vec![button("Apply", "y"), button("Cancel", "escape")],
+        Some(_) => vec![button("Reject", "y"), button("Cancel", "escape")],
+        None if rule.blocked.is_some() => vec![button("Reject", "d")],
+        None => vec![button("Apply", "a"), button("Reject", "d")],
+    }
+}
+
+const fn config_prompt(apply: bool) -> &'static str {
+    if apply {
+        "Write this change to the root config.yml?"
+    } else {
+        "Reject this proposal?"
+    }
+}
+
+/// Whether the verdict writes the change to the tree.
+const fn applies(verdict: &Verdict) -> bool {
+    match verdict {
+        Verdict::Approve | Verdict::Edit => true,
+        Verdict::Deny | Verdict::Change(_) | Verdict::Rewrite(_) => false,
+    }
 }
 
 fn changes(diff: &str) -> String {
@@ -954,8 +1306,17 @@ fn reply_body(diff: &str) -> String {
         .join("\n")
 }
 
-/// Lines kept above the change a whole file is scrolled to.
-const CONTEXT_ABOVE: usize = 3;
+const CONFIG_FILE: &str = "config.yml";
+
+const CONFIG_ONLY: &str = "A change of the root config is only applied or rejected";
+
+const BLOCKED: &str = "This change cannot be applied: reject it";
+
+const NOT_IN_VIEW: &str = "The change is not in view: look at it, then approve (deny still works)";
+
+const UNREAD: &str = "Read the change to its last changed line, then approve (deny still works)";
+
+const STALE: &str = "The proposal changed or is gone: read it again";
 
 const GONE: &str = "The proposal is gone: your text is kept";
 
@@ -1012,14 +1373,16 @@ impl Pane<Vec<ViewLine>> for ProposalsPane {
             }
             return KeyOutcome::Consumed;
         }
+        if self.rule().is_some() && matches!(name.as_str(), "c" | "n" | "x" | "e" | "Y") {
+            self.note = Some(CONFIG_ONLY.to_owned());
+            return KeyOutcome::Consumed;
+        }
         match name.as_str() {
             "]" => self.move_cursor(1),
             "[" => self.move_cursor(-1),
-            "j" | "down" => self.scroll_diff(1),
-            "k" | "up" => self.scroll_diff(-1),
-            "a" => self.choose(Verdict::Approve),
+            "a" => self.approve(),
             "Y" => self.choose_all(),
-            "d" => self.choose(Verdict::Deny),
+            "d" => self.deny(),
             "c" => self.start_note(),
             "n" => self.start_line_note(),
             "J" => self.step_change(true),
@@ -1029,8 +1392,7 @@ impl Pane<Vec<ViewLine>> for ProposalsPane {
             "y" => self.confirm(),
             "escape" => {
                 self.note = None;
-                self.picked = None;
-                self.all = None;
+                self.cancel();
             }
             _other => return KeyOutcome::Ignored,
         }
@@ -1082,6 +1444,22 @@ mod tests {
     fn serve(pane: &mut ProposalsPane, rows: Vec<ProposalRow>) {
         let body = serde_json::to_string(&Proposals { rows }).unwrap_or_default();
         pane.refresh(&Served(body));
+        read_all(pane);
+    }
+
+    fn read_all(pane: &mut ProposalsPane) {
+        pane.set_in_view(true);
+        let marks: Vec<_> = pane.listed().map(Entry::mark).collect();
+        pane.seen.read.extend(marks);
+    }
+
+    fn on_line(no: usize) -> DiffPlace {
+        DiffPlace { old: false, no }
+    }
+
+    fn press_on(pane: &mut ProposalsPane, line: usize, name: &str) {
+        pane.point(Some(on_line(line)));
+        press(pane, &[name]);
     }
 
     fn pane_with(rows: Vec<ProposalRow>, under_agent: bool) -> ProposalsPane {
@@ -1138,7 +1516,7 @@ mod tests {
     fn kept_line_notes_go_with_the_decision(#[case] key: &str, #[case] verdict: &str) {
         let mut pane = pane_with(vec![row("ws1", 3, 2)], false);
 
-        press(&mut pane, &["j", "j", "n"]);
+        press_on(&mut pane, 2, "n");
         pane.insert("say which clock");
         press(&mut pane, &["enter", key, "y"]);
 
@@ -1154,7 +1532,7 @@ mod tests {
     fn a_change_request_carries_its_text_and_the_line_notes() {
         let mut pane = pane_with(vec![row("ws1", 3, 2)], false);
 
-        press(&mut pane, &["j", "n"]);
+        press_on(&mut pane, 1, "n");
         pane.insert("keep");
         press(&mut pane, &["enter", "c"]);
         pane.insert("shorter");
@@ -1171,9 +1549,10 @@ mod tests {
     fn a_discarded_note_and_a_cancelled_one_are_not_sent() {
         let mut pane = pane_with(vec![row("ws1", 3, 2)], false);
 
-        press(&mut pane, &["j", "n"]);
+        press_on(&mut pane, 1, "n");
         pane.insert("gone");
-        press(&mut pane, &["enter", "x", "j", "n"]);
+        press(&mut pane, &["enter", "x"]);
+        press_on(&mut pane, 2, "n");
         pane.insert("never kept");
         press(&mut pane, &["escape", "a", "y"]);
 
@@ -1184,22 +1563,18 @@ mod tests {
     }
 
     #[test]
-    fn a_kept_note_is_shown_under_its_line_until_the_proposal_is_revised() {
+    fn a_kept_note_is_shown_with_its_line_until_the_proposal_is_revised() {
         let mut pane = pane_with(vec![row("ws1", 3, 2)], false);
 
-        press(&mut pane, &["j", "j", "n"]);
+        press_on(&mut pane, 2, "n");
         pane.insert("why");
         press(&mut pane, &["enter"]);
         let shown = texts(&pane);
         serve(&mut pane, vec![row("ws1", 3, 3)]);
 
-        let at = shown
-            .iter()
-            .position(|line| line == "+b")
-            .unwrap_or_default();
         assert_eq!(
-            shown.get(at.saturating_add(1)).map(String::as_str),
-            Some("  note on line 2: why")
+            shown.last().map(String::as_str),
+            Some("note on line 2: why")
         );
         assert!(
             !texts(&pane)
@@ -1217,32 +1592,21 @@ mod tests {
 
     const WHOLE: &str = "@@ -1,7 +1,8 @@\n a\n b\n c\n d\n e\n+f\n g\n-h\n+H";
 
-    fn selected(pane: &ProposalsPane) -> Option<String> {
-        pane.body()
-            .iter()
-            .find(|line| line.selected)
-            .map(ViewLine::text)
-    }
-
     #[test]
     fn a_whole_file_opens_on_its_first_change_and_steps_between_them() {
         let mut pane = pane_with(vec![in_file(WHOLE)], false);
 
-        let opened = (selected(&pane), pane.anchor());
+        let opened = pane.place();
         press(&mut pane, &["J"]);
-        let next = selected(&pane);
+        let next = pane.place();
         press(&mut pane, &["J"]);
-        let last = selected(&pane);
+        let last = pane.place();
         press(&mut pane, &["K"]);
 
-        assert_eq!(opened, (Some("+f".to_owned()), 3));
+        let removed = Some(DiffPlace { old: true, no: 7 });
         assert_eq!(
-            (next, last, selected(&pane)),
-            (
-                Some("-h".to_owned()),
-                Some("-h".to_owned()),
-                Some("+f".to_owned())
-            )
+            [opened, next, last, pane.place()],
+            [Some(on_line(6)), removed, removed, Some(on_line(6))]
         );
     }
 
@@ -1269,9 +1633,8 @@ mod tests {
 
         press(&mut pane, &["n"]);
         pane.insert("why");
-        let drawn = pane.body();
         serve(&mut pane, vec![in_file("@@ -1,2 +1,3 @@\n new\n a\n+f")]);
-        assert_eq!(pane.body(), drawn);
+        assert_eq!(pane.shown().map(|shown| shown.text), Some(WHOLE));
         press(&mut pane, &["enter", "a", "y"]);
 
         let sent = pane.take_call();
@@ -1401,12 +1764,16 @@ mod tests {
         let mut pane = ProposalsPane::new(false);
         serve(&mut pane, vec![row("ws1", 1, 1)]);
 
-        pane.note_at(2);
+        pane.note_at(on_line(9));
+        assert_eq!(pane.writing(), false);
+        pane.note_at(on_line(2));
         pane.insert("why?");
         press(&mut pane, &["enter"]);
 
-        let noted = pane.body().get(3).map(ViewLine::text);
-        assert_eq!(noted.as_deref(), Some("  note on line 2: why?"));
+        assert_eq!(
+            texts(&pane).last().map(String::as_str),
+            Some("note on line 2: why?")
+        );
     }
 
     #[test]
@@ -1426,7 +1793,7 @@ mod tests {
     #[test]
     fn a_proposal_with_line_notes_is_not_edited() {
         let mut pane = pane_with(vec![row("ws1", 3, 2)], false);
-        press(&mut pane, &["j", "j", "n"]);
+        press_on(&mut pane, 2, "n");
         pane.insert("shorter");
 
         press(&mut pane, &["enter", "e", "y"]);
@@ -1488,7 +1855,7 @@ mod tests {
         #[case] expected: &str,
     ) {
         let mut pane = pane_with(vec![row("ws1", 3, 2)], false);
-        press(&mut pane, &["j", "j", "n"]);
+        press_on(&mut pane, 2, "n");
         pane.insert("why");
 
         let revised = ProposalRow {
@@ -1512,7 +1879,7 @@ mod tests {
     #[test]
     fn an_empty_line_note_whose_line_is_gone_sends_nothing() {
         let mut pane = pane_with(vec![row("ws1", 3, 2)], false);
-        press(&mut pane, &["j", "j", "n"]);
+        press_on(&mut pane, 2, "n");
 
         let revised = ProposalRow {
             diff: "@@ -1 +1,2 @@\n a\n+c".to_owned(),
@@ -1527,7 +1894,7 @@ mod tests {
     #[test]
     fn line_notes_on_a_refused_decision_are_counted_when_dropped() {
         let mut pane = pane_with(vec![row("ws1", 3, 2)], false);
-        press(&mut pane, &["j", "n"]);
+        press_on(&mut pane, 1, "n");
         pane.insert("one");
         press(&mut pane, &["enter", "a", "y"]);
 
@@ -1543,7 +1910,7 @@ mod tests {
     #[test]
     fn line_notes_dropped_by_a_revision_are_counted_and_sent_ones_are_not() {
         let mut pane = pane_with(vec![row("ws1", 3, 2)], false);
-        press(&mut pane, &["j", "n"]);
+        press_on(&mut pane, 1, "n");
         pane.insert("one");
         press(&mut pane, &["enter"]);
         serve(&mut pane, vec![row("ws1", 3, 3)]);
@@ -1552,7 +1919,7 @@ mod tests {
             Some("! A proposal changed or is gone: dropped 1 line note")
         );
 
-        press(&mut pane, &["j", "n"]);
+        press_on(&mut pane, 1, "n");
         pane.insert("two");
         press(&mut pane, &["enter", "a", "y"]);
         serve(&mut pane, Vec::new());
@@ -1608,12 +1975,21 @@ mod tests {
                 "in    /w/ws1/app",
                 "why   document it",
                 "Could not apply: patch does not apply",
-                "",
-                "@@ -1 +1,2 @@",
-                " a",
-                "+b",
-                "",
             ]
+        );
+        assert_eq!(
+            pane.shown(),
+            Some(ProposalShown {
+                subject: ProposalSubject::File {
+                    ws: "ws1".to_owned(),
+                    id: 3,
+                    rev: 2
+                },
+                file: "README.md",
+                text: "@@ -1 +1,2 @@\n a\n+b",
+                prose: false,
+                whole: false,
+            })
         );
     }
 
@@ -1631,51 +2007,12 @@ mod tests {
     }
 
     #[test]
-    fn scrolling_brings_a_diff_line_into_view_and_a_prompt_leaves_it_there() {
-        let mut pane = pane_with(vec![row("ws1", 3, 2)], false);
-        let mut anchors = vec![pane.anchor()];
-
-        press(&mut pane, &["j"]);
-        anchors.push(pane.anchor());
-        press(&mut pane, &["a"]);
-        anchors.push(pane.anchor());
-
-        assert_eq!(anchors, [0, 1, 1]);
-    }
-
-    #[rstest]
-    #[case::view_at_the_top(3, 2)]
-    #[case::view_at_the_end(10, 8)]
-    fn up_moves_the_selection_by_one_line(#[case] rows: usize, #[case] down: usize) {
-        let mut long = row("ws1", 3, 2);
-        long.diff = " a\n".repeat(rows);
-        let mut pane = pane_with(vec![long], false);
-
-        press(&mut pane, &vec!["j"; down]);
-        let before = pane.anchor();
-        press(&mut pane, &["k"]);
-
-        assert_eq!(pane.anchor().saturating_add(1), before);
-    }
-
-    #[test]
-    fn the_line_being_noted_stays_in_view() {
-        let mut pane = pane_with(vec![row("ws1", 3, 2)], false);
-
-        press(&mut pane, &["j", "j"]);
-        let line = pane.anchor();
-        press(&mut pane, &["n"]);
-
-        assert_eq!(pane.anchor(), line);
-    }
-
-    #[test]
     fn a_proposal_sent_back_takes_no_line_note() {
         let mut changed = row("ws1", 3, 2);
         changed.status = "changed".to_owned();
         let mut pane = pane_with(vec![changed], false);
 
-        press(&mut pane, &["j", "n"]);
+        press_on(&mut pane, 1, "n");
 
         assert_eq!(pane.writing(), false);
         assert_eq!(
@@ -1688,7 +2025,7 @@ mod tests {
     fn approve_all_says_how_many_notes_go_with_it() {
         let mut pane = pane_with(vec![row("ws1", 1, 1), row("ws1", 2, 1)], false);
 
-        press(&mut pane, &["j", "n"]);
+        press_on(&mut pane, 1, "n");
         pane.insert("why");
         press(&mut pane, &["enter", "]", "Y"]);
 
@@ -1696,37 +2033,6 @@ mod tests {
             texts(&pane).last().map(String::as_str),
             Some("approve all 2 of ws1 (#1 #2) with 1 note?")
         );
-    }
-
-    #[test]
-    fn selecting_a_workspace_moves_to_its_first_pending_proposal_and_counts_them() {
-        let mut changed = row("ws2", 1, 1);
-        changed.status = "changed".to_owned();
-        let rows = vec![row("ws1", 1, 1), changed, row("ws2", 2, 1)];
-        let mut pane = pane_with(rows, false);
-        press(&mut pane, &["a"]);
-
-        pane.select_workspace("ws2");
-        press(&mut pane, &["y"]);
-
-        assert_eq!(pane.take_call(), []);
-        assert_eq!(pane.cursor(), 2);
-        assert_eq!([pane.waiting_in("ws1"), pane.waiting_in("ws2")], [1, 1]);
-    }
-
-    #[test]
-    fn a_workspace_picked_while_a_note_is_open_never_moves_the_cursor_later() {
-        let rows = vec![row("ws1", 1, 1), row("ws2", 2, 1)];
-        let served = serde_json::to_string(&Proposals { rows: rows.clone() }).unwrap_or_default();
-        let mut pane = pane_with(rows, false);
-        press(&mut pane, &["c"]);
-
-        pane.select_workspace("ws2");
-        let asked = pane.wants_escape();
-        press(&mut pane, &["escape"]);
-        pane.refresh(&Served(served));
-
-        assert_eq!((asked, pane.cursor()), (true, 0));
     }
 
     fn approval(ws: &str, id: u64, rev: u64) -> ActionCall {
@@ -1800,6 +2106,188 @@ mod tests {
         assert_eq!(
             texts(&pane).last().map(String::as_str),
             Some("! Skipped #1 #3 of ws1: changed or gone, read again")
+        );
+    }
+
+    fn own(ws: &str) -> RequestScope {
+        RequestScope::Workspace(ws.to_owned())
+    }
+
+    #[test]
+    fn a_scope_lists_its_own_lands_on_what_waits_and_drops_a_choice_made_elsewhere() {
+        let mut changed = row("ws2", 1, 1);
+        changed.status = "changed".to_owned();
+        let rows = vec![row("ws1", 1, 1), changed, row("ws2", 2, 1)];
+        let mut pane = pane_with(rows, false);
+        press(&mut pane, &["a"]);
+
+        assert!(pane.show(own("ws2")));
+        press(&mut pane, &["y"]);
+
+        assert_eq!(pane.take_call(), []);
+        assert_eq!(
+            texts(&pane).first().map(String::as_str),
+            Some("README.md2 of 2")
+        );
+        assert_eq!(
+            [
+                pane.waiting(&own("ws1")),
+                pane.waiting(&own("ws2")),
+                pane.waiting(&RequestScope::Outside(["ws1".to_owned()].into()))
+            ],
+            [1, 1, 1]
+        );
+        pane.show(own("ws3"));
+        assert_eq!(
+            texts(&pane).first().map(String::as_str),
+            Some("No pending proposals")
+        );
+    }
+
+    #[rstest]
+    #[case::covered(
+        false,
+        true,
+        "! The change is not in view: look at it, then approve (deny still works)"
+    )]
+    #[case::cut(
+        true,
+        false,
+        "! Read the change to its last changed line, then approve (deny still works)"
+    )]
+    fn only_a_change_in_view_and_read_is_approved(
+        #[case] in_view: bool,
+        #[case] read: bool,
+        #[case] why: &str,
+    ) {
+        for keys in [["a", "y"], ["e", "y"]] {
+            let mut pane = pane_with(vec![row("ws1", 3, 2)], false);
+            // Picked while it could be, so the confirm has to look again.
+            press(&mut pane, &keys[..1]);
+            pane.set_in_view(in_view);
+            if !read {
+                pane.seen.read.clear();
+            }
+
+            press(&mut pane, &keys[1..]);
+            let confirmed = texts(&pane).last().cloned();
+            press(&mut pane, &keys);
+            let sent = pane.take_call();
+            press(&mut pane, &["d", "y"]);
+
+            assert_eq!((confirmed.as_deref(), sent), (Some(why), Vec::new()));
+            assert_eq!(
+                pane.take_call(),
+                [proposal_decide_call("ws1", 3, 2, &Verdict::Deny)]
+            );
+        }
+    }
+
+    #[test]
+    fn approve_all_names_what_was_not_read() {
+        let mut pane = ProposalsPane::new(false);
+        let rows = vec![row("ws1", 1, 1), row("ws1", 2, 1)];
+        pane.refresh(&Served(
+            serde_json::to_string(&Proposals { rows }).unwrap_or_default(),
+        ));
+        pane.set_in_view(true);
+        pane.mark_read();
+
+        press(&mut pane, &["Y", "y"]);
+        let refused = pane.take_call();
+        let shown = texts(&pane);
+        press(&mut pane, &["]", "Y"]);
+        let named = texts(&pane).last().cloned();
+        pane.mark_read();
+        press(&mut pane, &["Y", "y"]);
+
+        assert_eq!(refused, []);
+        assert_eq!(
+            shown.last().map(String::as_str),
+            Some("! Pick a proposal and a choice first")
+        );
+        assert_eq!(named.as_deref(), Some("! Read #2 to its last change first"));
+        assert_eq!(
+            pane.take_call(),
+            [approval("ws1", 1, 1), approval("ws1", 2, 1)]
+        );
+    }
+
+    fn config_pane(digest: &str, blocked: Option<&str>, under_agent: bool) -> ProposalsPane {
+        let mut pane = pane_with(Vec::new(), under_agent);
+        serve_config(&mut pane, digest, blocked);
+        pane
+    }
+
+    fn serve_config(pane: &mut ProposalsPane, digest: &str, blocked: Option<&str>) {
+        let body = serde_json::to_string(&Requests {
+            rows: Vec::new(),
+            decided: Vec::new(),
+            rules: vec![RuleRow {
+                id: "0123456789abcdef".to_owned(),
+                ws: "ws9".to_owned(),
+                why: "allow docs reads".to_owned(),
+                created_at: 0,
+                diff: "@@ -1 +1,2 @@\n read-paths:\n+  - /srv/more".to_owned(),
+                digest: digest.to_owned(),
+                blocked: blocked.map(str::to_owned),
+            }],
+        })
+        .unwrap_or_default();
+        pane.refresh_rules(&Served(body));
+        read_all(pane);
+    }
+
+    #[rstest]
+    #[case::apply(["a", "y"], Action::ProposalApply)]
+    #[case::reject(["d", "y"], Action::ProposalReject)]
+    fn a_config_change_is_decided_with_the_digest_shown(
+        #[case] keys: [&str; 2],
+        #[case] action: Action,
+    ) {
+        let mut pane = config_pane("r1", None, false);
+        let shown = texts(&pane);
+        press(&mut pane, &keys);
+
+        assert_eq!(
+            shown,
+            [
+                "config.yml1 of 1",
+                "ws9 · root config change · 0123456789abcdef",
+                "reason (written by the agent, not verified):",
+                "  allow docs reads",
+            ]
+        );
+        assert_eq!(
+            pane.take_call(),
+            [proposal_call(action, "0123456789abcdef", "r1")]
+        );
+    }
+
+    #[test]
+    fn a_config_change_that_moved_on_is_blocked_or_was_not_read_is_never_applied() {
+        let mut moved = config_pane("r1", None, false);
+        press(&mut moved, &["a"]);
+        serve_config(&mut moved, "r2", None);
+        press(&mut moved, &["y"]);
+        let mut blocked = config_pane("r1", Some("read-only"), false);
+        press(&mut blocked, &["a", "y"]);
+        let mut unread = config_pane("r1", None, false);
+        unread.seen.read.clear();
+        press(&mut unread, &["a", "y"]);
+        let mut agent = config_pane("r1", None, true);
+        press(&mut agent, &["a", "y"]);
+
+        assert_eq!(
+            [&mut moved, &mut blocked, &mut unread, &mut agent].map(ProposalsPane::take_call),
+            [Vec::new(), Vec::new(), Vec::new(), Vec::new()]
+        );
+        assert_eq!(
+            blocked.buttons(),
+            [PaneButton {
+                label: "Reject",
+                key: "d"
+            }]
         );
     }
 }

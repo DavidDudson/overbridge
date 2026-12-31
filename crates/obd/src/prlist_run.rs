@@ -267,7 +267,7 @@ impl<Item: GraphQl + NotifSource> PrListDeps for LiveDeps<Item> {
     }
 
     async fn read_full(&self, req: &FullRead<'_>) -> Result<Vec<Value>, String> {
-        read_full_rows(&self.gh, req).await
+        read_full_rows(&self.gh, req).await.map_err(String::from)
     }
 
     fn with_gates(&self, cache: PrListCache) -> PrListCache {
@@ -458,6 +458,7 @@ pub async fn install(cfg: Config, core: Arc<Core>) {
             Box::new(move |slug: &str| bare_of(&root, slug))
         },
         Some(Arc::clone(&gate)),
+        crate::providers::CI.runs,
     );
     let context = ContextHandle::new(PrContextStore::new(reads));
     core.set_context(context.clone());
@@ -478,6 +479,7 @@ pub async fn install(cfg: Config, core: Arc<Core>) {
     ));
     core.set_worklist(WorklistHandle::new(&cfg.root, Arc::clone(&gate)));
     core.set_ci(CiHandle::new(meta_dir(&cfg.root), Arc::clone(&gate)));
+    core.set_rest(gh.for_caller("ci jobs"));
     core.set_gh(GhHandle::new(
         bulk(gh.for_caller("gh reads")),
         {
@@ -495,7 +497,7 @@ pub async fn install(cfg: Config, core: Arc<Core>) {
         },
     ));
     let lists = core.prlists().clone();
-    let log = ob_cli::automation_log(&cfg.root, &meta_dir(&cfg.root));
+    let log = ob_automation::root_log(&cfg.root, &meta_dir(&cfg.root));
     let root = cfg.root.clone();
     let deps = LiveDeps::new(
         gh.for_caller("pr lists"),

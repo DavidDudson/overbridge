@@ -1,5 +1,23 @@
 use std::collections::BTreeMap;
 
+/// A line of a diff by its number on one side; an unchanged line counts on the new one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DiffPlace {
+    /// The number counts in the old file.
+    pub old: bool,
+    pub no: usize,
+}
+
+impl DiffPlace {
+    pub(crate) fn name(self) -> String {
+        if self.old {
+            format!("removed line {}", self.no)
+        } else {
+            format!("line {}", self.no)
+        }
+    }
+}
+
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub(crate) struct LineNotes {
     /// The text the rows index: what the user saw when noting, whatever the file does later.
@@ -34,27 +52,29 @@ impl LineNotes {
         self.rows.len()
     }
 
-    pub(crate) fn above(&self, row: usize) -> usize {
-        self.rows.range(..row).count()
+    /// Each note after the name of its line, top down.
+    pub(crate) fn named(&self) -> Vec<String> {
+        let places = line_places(&self.seen);
+
+        self.rows
+            .iter()
+            .filter_map(|(row, text)| {
+                let place = (*places.get(*row)?)?;
+                Some(format!("{}: {text}", place.name()))
+            })
+            .collect()
     }
 
     pub(crate) fn message(&self) -> Option<String> {
-        let names = line_names(&self.seen);
-        let parts: Vec<String> = self
-            .rows
-            .iter()
-            .filter_map(|(row, text)| {
-                let name = names.get(*row)?.as_ref()?;
-                Some(format!("{name}: {text}"))
-            })
-            .collect();
+        let parts = self.named();
 
         (!parts.is_empty()).then(|| parts.join("; "))
     }
 }
 
-pub(crate) fn line_names(diff: &str) -> Vec<Option<String>> {
-    let mut at: Option<(u64, u64)> = None;
+/// Where each line of the diff's text is in its file; none for a header.
+pub(crate) fn line_places(diff: &str) -> Vec<Option<DiffPlace>> {
+    let mut at: Option<(usize, usize)> = None;
 
     diff.lines()
         .map(|line| {
@@ -67,16 +87,37 @@ pub(crate) fn line_names(diff: &str) -> Vec<Option<String>> {
                 return None;
             }
             let (old, new) = at.as_mut()?;
-            let (name, took_old, took_new) = match line.chars().next() {
-                Some('+') => (format!("line {new}"), 0, 1),
-                Some('-') => (format!("removed line {old}"), 1, 0),
-                Some(' ') | None => (format!("line {new}"), 1, 1),
+            let (place, took_old, took_new) = match line.chars().next() {
+                Some('+') => (
+                    DiffPlace {
+                        old: false,
+                        no: *new,
+                    },
+                    0,
+                    1,
+                ),
+                Some('-') => (
+                    DiffPlace {
+                        old: true,
+                        no: *old,
+                    },
+                    1,
+                    0,
+                ),
+                Some(' ') | None => (
+                    DiffPlace {
+                        old: false,
+                        no: *new,
+                    },
+                    1,
+                    1,
+                ),
                 _ => return None,
             };
             *old = old.saturating_add(took_old);
             *new = new.saturating_add(took_new);
 
-            Some(name)
+            Some(place)
         })
         .collect()
 }
@@ -99,11 +140,11 @@ pub(crate) fn change_rows(diff: &str) -> Vec<usize> {
         .collect()
 }
 
-fn hunk_start(header: &str) -> Option<(u64, u64)> {
+fn hunk_start(header: &str) -> Option<(usize, usize)> {
     let mut words = header.split_whitespace().skip(1);
     let mut start = |sign: char| {
         let range = words.next()?.strip_prefix(sign)?;
-        range.split(',').next()?.parse::<u64>().ok()
+        range.split(',').next()?.parse::<usize>().ok()
     };
 
     Some((start('-')?, start('+')?))

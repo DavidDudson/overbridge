@@ -17,7 +17,8 @@ use std::time::{Duration, Instant};
 use bytes::Bytes;
 use hyper::body::{Body, Frame};
 use ob_fs::SystemPace;
-use ob_fs::inbox::{Notice, push};
+use ob_inbox::Notice;
+use ob_inbox::store::push;
 use ob_launch::Supervised;
 use ob_proto::gui::Restore;
 use ob_proto::state::{State, Workspace};
@@ -223,6 +224,31 @@ impl SessionHandle {
     #[must_use]
     pub fn running(&self, id: &str) -> bool {
         self.host.get(id).is_ok_and(|session| session.running())
+    }
+
+    /// Stops the agent of session `id` and its supervisor, as a person's stop does; `false` when it is
+    /// still there after `wait` twice over, the second time after a kill.
+    pub(crate) async fn end_agent(&self, id: &str, wait: Duration) -> bool {
+        for signal in [Signal::Term, Signal::Kill] {
+            // marked first: the supervisor may see the exit before the signal returns
+            self.ask_to_stop(id);
+            if let Ok(session) = self.host.get(id) {
+                // it may have exited between the two
+                drop(session.signal(signal));
+            }
+            if tokio::time::timeout(wait, self.gone(id)).await.is_ok() {
+                return true;
+            }
+        }
+
+        false
+    }
+
+    /// Returns once neither session `id` nor its supervisor is there.
+    async fn gone(&self, id: &str) {
+        while self.running(id) || self.watched(id) {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
     }
 
     /// Ends session `id` that has exited, so its id can start again.
@@ -767,6 +793,12 @@ fn json_body<Item: serde::de::DeserializeOwned>(bytes: &[u8]) -> Result<Item, Re
 #[must_use]
 pub fn agent_stopper(core: Arc<crate::handler::Core>) -> crate::action_run::AgentStopper {
     Arc::new(move |ws| {
+        // a person's stop ends whichever drives the workspace; actions run on a blocking thread
+        if let Some(host) = core.chat()
+            && let Ok(runtime) = tokio::runtime::Handle::try_current()
+        {
+            runtime.block_on(host.chat.stop(ws));
+        }
         let handle = core.sessions().ok_or("the server hosts no sessions")?;
         let call = Call::Signal(ob_pty::agent_id(ws));
         let reply = answer(handle, &call, br#"{"signal":"term"}"#);
@@ -1205,6 +1237,23 @@ mod tests {
         stop_and_wait(&handle).await;
 
         assert_eq!(std::fs::read_to_string(&out).unwrap(), "run \nrun new\n");
+    }
+
+    #[tokio::test]
+    async fn ending_an_agent_leaves_neither_it_nor_its_supervisor() {
+        let dir = tempfile::tempdir().unwrap();
+        let meta = dir.path().join("meta");
+        std::fs::create_dir_all(meta.join("agent")).unwrap();
+        let handle = SessionHandle::native();
+        let body = tab_body("exec sleep 30", dir.path(), &meta);
+        assert_eq!(answer(&handle, &Call::Spawn, body.as_bytes()).status, 200);
+
+        let ended = handle.end_agent("w", Duration::from_secs(20)).await;
+
+        assert_eq!(
+            (ended, handle.running("w"), handle.watched("w")),
+            (true, false, false)
+        );
     }
 
     async fn stop_and_wait(handle: &SessionHandle) {

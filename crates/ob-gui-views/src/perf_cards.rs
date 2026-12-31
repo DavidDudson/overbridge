@@ -1,8 +1,9 @@
 use ob_gui_api::Token;
-use ob_proto::gui::Figure;
-use ob_proto::gui::perf::{Perf, PerfHour, PerfPr, PerfSkill, PerfStage, PerfWorkspace};
+use ob_proto::gui::perf::{Perf, PerfHour, PerfPick, PerfPr, PerfSkill, PerfStage, PerfWorkspace};
+use ob_proto::gui::{Figure, WorkspaceCost};
 use ob_units::{Count, Measure, ShortCount};
 
+use crate::cost_words;
 use crate::perf_controls;
 use crate::perf_dashboard::stage_label;
 use crate::perf_fmt::{ago, usd};
@@ -97,7 +98,28 @@ const RECLAIMED: [Column; 7] = [
     text("Last"),
 ];
 
+const PICKS: [Column; 8] = [
+    text("Skill"),
+    number("Rate"),
+    number("Picked"),
+    number("Other option"),
+    number("Own text"),
+    number("With a note"),
+    number("Unmarked"),
+    number("Multi-select"),
+];
+
 const IDLE: [Column; 3] = [text("Workspace"), number("Idle days"), number("Last turn")];
+
+const COST_TOTALS: [Column; 7] = [
+    text("Workspace"),
+    number("CI est."),
+    number("Token cost"),
+    number("Cost"),
+    number("CI time"),
+    number("Agent time"),
+    number("Time"),
+];
 
 const QUEUE_HOURS: [Column; 7] = [
     text("Hour"),
@@ -121,6 +143,8 @@ pub(crate) enum Cards {
     Idle,
     QueueHours,
     Controls,
+    Picks,
+    CostTotals,
 }
 
 impl Cards {
@@ -135,6 +159,8 @@ impl Cards {
             PerfView::Idle => Some(Self::Idle),
             PerfView::QueueHours => Some(Self::QueueHours),
             PerfView::Controls => Some(Self::Controls),
+            PerfView::Picks => Some(Self::Picks),
+            PerfView::CostTotals => Some(Self::CostTotals),
             PerfView::Dashboard
             | PerfView::Sessions
             | PerfView::Usage
@@ -163,6 +189,8 @@ impl Cards {
             Self::Idle => &IDLE,
             Self::QueueHours => &QUEUE_HOURS,
             Self::Controls => &perf_controls::COLUMNS,
+            Self::Picks => &PICKS,
+            Self::CostTotals => &COST_TOTALS,
         }
     }
 
@@ -177,6 +205,8 @@ impl Cards {
             Self::Idle => "No idle claims",
             Self::QueueHours => "No check runs in this window",
             Self::Controls => "Click counts are unavailable",
+            Self::Picks => "No answered questions in this window",
+            Self::CostTotals => "No cost or time recorded in this window",
         }
     }
 
@@ -239,6 +269,18 @@ impl Cards {
             }
             Self::QueueHours => found.pressure.hours.iter().map(hour_row).collect(),
             Self::Controls => perf_controls::rows(perf),
+            Self::Picks => perf
+                .picks
+                .iter()
+                .flat_map(|found| std::iter::once(&found.total).chain(&found.skills))
+                .map(pick_row)
+                .collect(),
+            Self::CostTotals => perf
+                .cost_totals
+                .iter()
+                .flat_map(|found| &found.rows)
+                .map(cost_row)
+                .collect(),
         }
     }
 }
@@ -316,6 +358,52 @@ fn money(value: Option<f64>) -> Cell {
     })
 }
 
+/// A figure that sorts by `sorted` and reads as the shared words say it.
+fn worded(sorted: Option<u64>, text: String, partial: bool) -> Cell {
+    let text = if partial && sorted.is_some() {
+        format!("{text} (partial)")
+    } else {
+        text
+    };
+
+    Cell {
+        value: sorted.map(Value::Number),
+        text,
+        token: Token::InkMuted,
+    }
+}
+
+fn cost_row(row: &WorkspaceCost) -> Row {
+    let found = &row.cost;
+    let dollars = |value: Option<&Figure>, unpriced: bool, partial: bool| {
+        let sorted = value.map(|value| whole(Figure::from(value.get() * 10_000.0)));
+
+        worded(sorted, cost_words::money(value, unpriced), partial)
+    };
+    let took = |value: Option<&Figure>, partial: bool| {
+        let sorted = value.map(|value| whole(*value));
+
+        worded(sorted, cost_words::time(value), partial)
+    };
+
+    keyed(
+        &row.ws,
+        vec![
+            name(&row.ws),
+            dollars(found.ci_usd.as_ref(), found.ci_unpriced, false),
+            dollars(found.token_usd.as_ref(), found.token_unpriced, false),
+            dollars(
+                found.usd.as_ref(),
+                found.ci_unpriced || found.token_unpriced,
+                found.cost_partial,
+            ),
+            took(found.ci_ms.as_ref(), false),
+            took(found.agent_ms.as_ref(), false),
+            took(found.ms.as_ref(), found.time_partial),
+        ],
+    )
+}
+
 fn tokens_row(row: &PerfWorkspace) -> Row {
     let summary = &row.summary;
     let tokens = &summary.tokens;
@@ -374,6 +462,28 @@ fn skill_rows(perf: &Perf) -> Vec<Row> {
             )
         })
         .collect()
+}
+
+fn pick_row(row: &PerfPick) -> Row {
+    let number = |value: i64| counted(u64::try_from(value).unwrap_or_default());
+    let rate = row.rate.map_or_else(unknown, |rate| {
+        let value = u64::try_from(rate).unwrap_or_default();
+        cell(value, format!("{value}%"))
+    });
+
+    keyed(
+        &row.skill,
+        vec![
+            name(&row.skill),
+            rate,
+            number(row.recommended),
+            number(row.other),
+            number(row.custom),
+            number(row.noted),
+            number(row.unmarked),
+            number(row.multi),
+        ],
+    )
 }
 
 fn stage_row(row: &PerfStage) -> Row {
@@ -436,4 +546,37 @@ fn hour_row(row: &PerfHour) -> Row {
             span(row.gate_ms),
         ],
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use pretty_assertions::assert_eq;
+
+    use super::*;
+
+    #[test]
+    fn a_workspace_row_says_what_was_not_recorded_and_what_is_partial() {
+        let row: WorkspaceCost = serde_json::from_str(
+            r#"{"ws":"a","cost":{"tokenUsd":3.0,"usd":3.0,"costPartial":true}}"#,
+        )
+        .expect("row");
+
+        let cells = cost_row(&row).cells;
+
+        assert_eq!(
+            cells
+                .iter()
+                .map(|cell| cell.text.as_str())
+                .collect::<Vec<_>>(),
+            [
+                "a",
+                "not recorded",
+                "$3.00",
+                "$3.00 (partial)",
+                "not recorded",
+                "not recorded",
+                "not recorded"
+            ]
+        );
+    }
 }

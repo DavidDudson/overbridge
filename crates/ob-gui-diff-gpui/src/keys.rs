@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 use ob_action::Scope;
 use ob_diffview::{Mode, Seen};
 use ob_gui_api::{Key, Modifiers};
-use ob_gui_diff::{DiffState, Move, PatchAction, Side};
+use ob_gui_diff::{DiffState, Highlight, Move, PatchAction, Side, Signatures};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Command {
@@ -45,6 +45,8 @@ pub enum Command {
     OpenHidden,
     Threads,
     ItemNames,
+    Signatures(Signatures),
+    Highlight(Highlight),
     Reply,
     ResolveThread,
     FullDiff,
@@ -96,7 +98,11 @@ pub enum Effect {
         patch: String,
     },
     Scope(Scope),
-    Send(String),
+    /// The comments on the diff: the line to type, and what `send --notes` takes.
+    Send {
+        text: String,
+        notes: String,
+    },
     /// The turn that began at this time.
     Turn(u64),
     /// The shell starts or stops reloading the diff.
@@ -271,6 +277,8 @@ pub fn apply(state: &mut DiffState, command: Command, height: usize) -> Effect {
         }
         Command::Threads => state.toggle_threads(height),
         Command::ItemNames => state.toggle_item_names(height),
+        Command::Signatures(signatures) => state.set_signatures(signatures, height),
+        Command::Highlight(highlight) => state.set_highlight(highlight, height),
         Command::ToggleRelaxed => state.toggle_relaxed(height),
         Command::Select => state.toggle_selection(),
         Command::Viewed => {

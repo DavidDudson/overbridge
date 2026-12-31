@@ -1,5 +1,84 @@
 {
   "$defs": {
+    "CostBreakdown": {
+      "description": "The totals of some workspaces, the dearest first, and their sum.",
+      "properties": {
+        "rows": {
+          "items": {
+            "$ref": "#/$defs/WorkspaceCost"
+          },
+          "type": "array"
+        },
+        "total": {
+          "$ref": "#/$defs/CostTotals"
+        }
+      },
+      "required": [
+        "total",
+        "rows"
+      ],
+      "type": "object"
+    },
+    "CostTotals": {
+      "description": "CI and token cost with their total, and CI and agent time with theirs. The CI cost is a list-price estimate. An absent\npart was not recorded; a partial total left something out.",
+      "properties": {
+        "agentMs": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "ciMs": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "ciUnpriced": {
+          "default": false,
+          "description": "Some CI job ran on a runner with no price.",
+          "type": "boolean"
+        },
+        "ciUsd": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "costPartial": {
+          "default": false,
+          "type": "boolean"
+        },
+        "ms": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "timePartial": {
+          "default": false,
+          "type": "boolean"
+        },
+        "tokenUnpriced": {
+          "default": false,
+          "description": "Some turn used a model with no price.",
+          "type": "boolean"
+        },
+        "tokenUsd": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "usd": {
+          "type": [
+            "number",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
     "PerfCall": {
       "properties": {
         "at": {
@@ -1078,6 +1157,75 @@
           ]
         }
       },
+      "type": "object"
+    },
+    "PerfPick": {
+      "description": "One row of [`PerfPicks`]: `noted` is part of `recommended`; `unmarked` and `multi` are outside `rate`.",
+      "properties": {
+        "custom": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "multi": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "noted": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "other": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "rate": {
+          "description": "Whole percent; none when nothing counts.",
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "recommended": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "skill": {
+          "type": "string"
+        },
+        "unmarked": {
+          "format": "int64",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "skill",
+        "recommended",
+        "noted",
+        "other",
+        "custom",
+        "unmarked",
+        "multi"
+      ],
+      "type": "object"
+    },
+    "PerfPicks": {
+      "description": "The answered questions of the window by what was picked, over every skill and per skill.",
+      "properties": {
+        "skills": {
+          "items": {
+            "$ref": "#/$defs/PerfPick"
+          },
+          "type": "array"
+        },
+        "total": {
+          "$ref": "#/$defs/PerfPick"
+        }
+      },
+      "required": [
+        "total",
+        "skills"
+      ],
       "type": "object"
     },
     "PerfPr": {
@@ -2379,6 +2527,22 @@
         "stages"
       ],
       "type": "object"
+    },
+    "WorkspaceCost": {
+      "description": "One workspace's totals.",
+      "properties": {
+        "cost": {
+          "$ref": "#/$defs/CostTotals"
+        },
+        "ws": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "ws",
+        "cost"
+      ],
+      "type": "object"
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -2421,6 +2585,17 @@
         "null"
       ]
     },
+    "costTotals": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/CostBreakdown"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "The window's CI and token totals by workspace."
+    },
     "dashboard": {
       "$ref": "#/$defs/PerfDashboard"
     },
@@ -2455,6 +2630,17 @@
           "type": "null"
         }
       ]
+    },
+    "picks": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/PerfPicks"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "How often the recommended option was picked in the window; absent when nothing was answered."
     },
     "problem": {
       "type": [

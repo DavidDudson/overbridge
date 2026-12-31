@@ -23,7 +23,7 @@ paths:
 - `request.prompts` (root-only, default off) adds the `permission-gate` hook. Approving a `kind: "permission"` request allows once and runs nothing.
 - The orchestrator guard may allow `overbridge rm <ws>` only for a live-marked, clean workspace (`rm_allow.rs`).
 
-- Draw open root config changes (`guard propose`) in the requests panel after the requests. obd joins them into `GET /view/requests` (`ob-view` may not read `ob-guardprop`), and a decision names the diff's digest. Offer Apply only for a change that can be written.
+- Draw open root config changes (`guard propose`) in the proposals pane after the file proposals. obd joins them into `GET /view/requests` (`ob-view` may not read `ob-guardprop`), and a decision names the diff's digest. Offer Apply only for a change that can be written.
 - A view build reuses a proposal's patch outcome while the patch and `config.yml` text are unchanged (`PatchCache`); never keep a run git did not finish. `guard show`, `apply` and `reject` run git fresh.
 - Show each proposal's target folder (`dir`) in the review header, so the user sees where an approval applies.
 - Send a proposal's line notes in `proposal-decide`'s `note` as one string that names each file line. Approve and deny take it too, and the review result lists theirs under `notes`.
@@ -34,4 +34,5 @@ paths:
 - `propose` is MCP-only plus the user-typed `propose open`.
 - Take the proposal store lock with `ob_fs::StateLock` (`store.rs`), the one lock scheme the shared state files use.
 - Change goldens in `tests/golden` by hand in the same PR as the behaviour change.
+- A draft made under `comments.mode: proposal` carries `reply.holds`: while it waits, every merge path refuses through `ob_fs::has_workspace_draft` or `has_pr_draft`, and auto-merge goes off on the workspace's PRs. A new merge path checks them.
 - Post a proposed review reply only from `propose-ui decide` on the user's approval, never under an agent. A failed post leaves it pending.

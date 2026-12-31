@@ -48,6 +48,8 @@ pub enum PerfView {
     Trends,
     Procs,
     Controls,
+    Picks,
+    CostTotals,
     Checks,
     QueueHours,
     CheckRuns,
@@ -85,6 +87,7 @@ pub const GROUPS: [(&str, &[ViewRow]); 3] = [
         &[
             row(PerfView::Usage, "Usage"),
             row(PerfView::Tokens, "Tokens"),
+            row(PerfView::CostTotals, "Cost totals"),
             row(PerfView::Skills, "Skills"),
             row(PerfView::Reclaimed, "Reclaimed"),
             row(PerfView::Idle, "Idle claims"),
@@ -92,6 +95,7 @@ pub const GROUPS: [(&str, &[ViewRow]); 3] = [
             row(PerfView::Spawns, "Spawns"),
             row(PerfView::Procs, "Procs"),
             row(PerfView::Controls, "Button use"),
+            row(PerfView::Picks, "Recommended picks"),
         ],
     ),
     (
@@ -323,8 +327,10 @@ impl PerfPane {
             | PerfView::Spawns
             | PerfView::Procs
             | PerfView::Controls
+            | PerfView::Picks
             | PerfView::Checks
             | PerfView::QueueHours
+            | PerfView::CostTotals
             | PerfView::CheckRuns
             | PerfView::Commands
             | PerfView::Calls
@@ -525,6 +531,7 @@ impl PerfPane {
             | PerfView::Trends
             | PerfView::Procs
             | PerfView::Controls
+            | PerfView::Picks
             | PerfView::Checks
             | PerfView::CheckRuns
             | PerfView::Stages
@@ -535,6 +542,7 @@ impl PerfPane {
             | PerfView::Reclaimed
             | PerfView::Idle
             | PerfView::QueueHours
+            | PerfView::CostTotals
             | PerfView::Findings => 0,
         }
     }
@@ -608,6 +616,7 @@ impl PerfPane {
                 | PerfView::Trends
                 | PerfView::Procs
                 | PerfView::Controls
+                | PerfView::Picks
                 | PerfView::Checks
                 | PerfView::Commands
                 | PerfView::Calls
@@ -621,6 +630,7 @@ impl PerfPane {
                 | PerfView::Reclaimed
                 | PerfView::Idle
                 | PerfView::QueueHours
+                | PerfView::CostTotals
                 | PerfView::Findings => &COLUMNS,
                 PerfView::CheckRuns => &perf_runs::COLUMNS,
             },
@@ -880,6 +890,11 @@ impl PerfPane {
             PerfView::Cycles => perf.dashboard.cycles.len(),
             PerfView::Reclaimed => perf.dashboard.reclaims.len(),
             PerfView::Idle => perf.dashboard.idle.len(),
+            PerfView::Picks => perf.picks.as_ref().map_or(0, |found| found.skills.len()),
+            PerfView::CostTotals => perf
+                .cost_totals
+                .as_ref()
+                .map_or(0, |found| found.rows.len()),
             PerfView::Dashboard
             | PerfView::Machine
             | PerfView::Spawns
@@ -1222,7 +1237,7 @@ mod tests {
         let mut pane = PerfPane::default();
         let mut seen = Vec::new();
 
-        for _ in 0..24 {
+        for _ in 0..26 {
             seen.push(pane.view_shown().label());
             press(&mut pane, "v");
         }
@@ -1238,6 +1253,7 @@ mod tests {
                 "PRs",
                 "Usage",
                 "Tokens",
+                "Cost totals",
                 "Skills",
                 "Reclaimed",
                 "Idle claims",
@@ -1245,6 +1261,7 @@ mod tests {
                 "Spawns",
                 "Procs",
                 "Button use",
+                "Recommended picks",
                 "Checks",
                 "Queue by hour",
                 "Check runs",

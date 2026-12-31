@@ -6,6 +6,7 @@ use gpui::{
     Styled as _, WeakEntity, Window, WindowBounds, WindowDecorations, WindowHandle, WindowId,
     WindowOptions, div, px, rgb, size,
 };
+use gpui_component::{Icon, Sizable as _};
 use ob_gui_api::Token;
 use ob_gui_api::metrics::{size as sizes, space, text};
 
@@ -41,6 +42,9 @@ impl Panel {
             | Content::Tasks
             | Content::Findings
             | Content::KeyChanges
+            | Content::Ci
+            | Content::Requests
+            | Content::Proposals
             | Content::Feedback => None,
         }
     }
@@ -369,6 +373,8 @@ fn draw(
                     .flex_1()
                     .h(px(f32::from(sizes::TITLE_BAR)))
                     .items_center()
+                    .pl(px(f32::from(space::S8)))
+                    .child(Icon::new(panel.content().icon()).with_size(px(f32::from(sizes::ICON))))
                     .child(heading),
             ),
         )

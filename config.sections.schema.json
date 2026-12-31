@@ -968,6 +968,11 @@
           "type": "boolean",
           "default": false
         },
+        "sessions": {
+          "description": "Whether obd may run a workspace's agent as a message stream instead of a terminal.",
+          "type": "boolean",
+          "default": false
+        },
         "tool-output-lines": {
           "description": "How many lines of a tool call's output show before the rest folds into a count.",
           "type": "integer",

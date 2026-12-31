@@ -11,6 +11,70 @@ pub fn escape_arg(text: &str) -> String {
         .collect()
 }
 
+/// Printable ASCII as it is, every other UTF-16 unit as `\u` hex.
+#[must_use]
+pub fn ascii(text: &str) -> String {
+    text.encode_utf16()
+        .map(|unit| match u8::try_from(unit) {
+            Ok(byte) if (0x20..=0x7e).contains(&byte) => char::from(byte).to_string(),
+            _ => format!("\\u{unit:04x}"),
+        })
+        .collect()
+}
+
+fn plain(text: &str) -> bool {
+    text.chars()
+        .all(|ch| ch == '\n' || (' '..='~').contains(&ch))
+}
+
+/// A tool call's input, as a permission prompt shows it.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct PromptText {
+    /// What must be in view to approve.
+    pub lines: Vec<String>,
+    /// The command, when `lines` shows it exactly as it is.
+    pub command: Option<String>,
+    /// Long fields, shown below.
+    pub more: Vec<String>,
+}
+
+/// A command shows as written, unless it holds something that could hide; every other field shows
+/// with its name. `description` is the agent's reason and is shown apart.
+#[must_use]
+pub fn prompt_text(input: &serde_json::Value) -> PromptText {
+    let mut out = PromptText::default();
+    let command = input["command"].as_str();
+    if let Some(command) = command {
+        if plain(command) {
+            out.command = Some(command.to_owned());
+            out.lines.extend(command.split('\n').map(str::to_owned));
+        } else {
+            out.lines.extend(command.split('\n').map(escape_arg));
+        }
+    }
+    let fields = input.as_object().into_iter().flatten();
+    for (name, value) in fields {
+        if name == "description" || (name == "command" && command.is_some()) {
+            continue;
+        }
+        let name = ascii(name);
+        match value.as_str() {
+            Some(text) if text.contains('\n') => {
+                let count = text.split('\n').count();
+                out.lines.push(format!("{name}: {count} lines, below"));
+                out.more.push(format!("{name}:"));
+                out.more.extend(text.split('\n').map(ascii));
+            }
+            Some(text) => out.lines.push(format!("{name}: {}", escape_arg(text))),
+            None => out
+                .lines
+                .push(format!("{name}: {}", ascii(&value.to_string()))),
+        }
+    }
+
+    out
+}
+
 // Numbered one a line, so a space inside an argument cannot pass for a boundary.
 #[must_use]
 pub fn argv_lines(argv: &[String]) -> Vec<String> {
@@ -157,6 +221,32 @@ mod tests {
         #[case] want: &str,
     ) {
         assert_eq!(waiting(held, open), want);
+    }
+
+    #[rstest]
+    #[case::command(
+        serde_json::json!({"command": "ls\nrm x", "description": "list", "timeout": 5}),
+        &["ls", "rm x", "timeout: 5"], Some("ls\nrm x"), &[]
+    )]
+    #[case::hidden_text(
+        serde_json::json!({"command": "ls\u{202e}"}),
+        &[r#""ls\u202e""#], None, &[]
+    )]
+    #[case::file(
+        serde_json::json!({"content": "a\nb", "file_path": "f"}),
+        &["content: 2 lines, below", r#"file_path: "f""#], None, &["content:", "a", "b"]
+    )]
+    fn a_prompt_shows_every_field_of_its_input(
+        #[case] input: serde_json::Value,
+        #[case] lines: &[&str],
+        #[case] command: Option<&str>,
+        #[case] more: &[&str],
+    ) {
+        let text = prompt_text(&input);
+
+        assert_eq!(text.lines, lines);
+        assert_eq!(text.command.as_deref(), command);
+        assert_eq!(text.more, more);
     }
 
     #[test]

@@ -1490,7 +1490,13 @@
           "required": false
         }
       ],
-      "flags": [],
+      "flags": [
+        {
+          "name": "shipped",
+          "description": "What shipped, in a short paragraph the Finished screen shows",
+          "type": "string"
+        }
+      ],
       "readOnly": false,
       "scope": "workspace",
       "tool": "pr_record",
@@ -2112,6 +2118,12 @@
           "description": "Logins to unassign, comma-separated",
           "type": "string",
           "example": "@me"
+        },
+        {
+          "name": "estimate",
+          "description": "Jira: write this to sync.estimate-field when it is blank; another value there is reported, not replaced",
+          "type": "string",
+          "example": "5"
         }
       ],
       "readOnly": false,
@@ -2121,7 +2133,7 @@
         "item",
         "edit"
       ],
-      "description": "Change a work item's title, body, labels or assignees. Pass at least one."
+      "description": "Change a work item's title, body, labels, assignees or (Jira) estimate. Pass at least one."
     },
     {
       "positionals": [
@@ -2218,6 +2230,25 @@
         "check"
       ],
       "description": "Validate the repo's overbridge.yml."
+    },
+    {
+      "positionals": [
+        {
+          "name": "path",
+          "description": "Checkout folder; default the current one",
+          "required": false
+        }
+      ],
+      "flags": [],
+      "readOnly": true,
+      "scope": "any",
+      "tool": "providers_ls",
+      "cli": [
+        "providers",
+        "ls"
+      ],
+      "json": true,
+      "description": "Which providers a checkout uses (languages, CI, reviewers, trackers), whether each is active and why."
     },
     {
       "positionals": [],
@@ -2383,6 +2414,12 @@
           "example": [
             "f3"
           ]
+        },
+        {
+          "name": "notes",
+          "description": "JSON object saying how each fixed id was fixed, one line each",
+          "type": "string",
+          "example": "{\"f1\":\"validate the id before the lookup\"}"
         }
       ],
       "readOnly": false,
@@ -2422,7 +2459,7 @@
         "findings",
         "ingest"
       ],
-      "description": "Record the PR's unresolved review threads (bot and human) as findings with their full text and origin commit. Run it before replying to or resolving threads; returns each finding's id and thread id."
+      "description": "Record the PR's unresolved review threads (bot and human) and each person's review body as findings with their full text and origin commit. Run it before replying to or resolving threads; returns each finding's id and thread id."
     },
     {
       "positionals": [],
@@ -2467,7 +2504,7 @@
       "flags": [
         {
           "name": "items",
-          "description": "JSON string: an object or an array of {source, reviewer, file, line, severity, summary, recommendation, sha}",
+          "description": "JSON string: an object or an array of {source, reviewer, file, line, severity, summary, recommendation, sha, bug, proof}",
           "type": "string",
           "example": "{\"source\":\"coderabbit\",\"reviewer\":\"coderabbitai[bot]\",\"file\":\"src/a.ts\",\"line\":12,\"severity\":\"nit\",\"summary\":\"one line\",\"recommendation\":\"the full text\"}"
         }
@@ -2479,7 +2516,7 @@
         "findings",
         "add"
       ],
-      "description": "Record a finding the ingest could not see (a review-body comment, an outside-diff nitpick): source, reviewer, file, line, severity, summary and the reviewer's full recommendation text."
+      "description": "Record a finding the ingest could not see (a bot's review-body comment, an outside-diff nitpick): source, reviewer, file, line, severity, summary and the reviewer's full recommendation text. For a possible bug set bug and proof: the steps or input that trigger it, and what the user sees."
     },
     {
       "positionals": [
@@ -2686,7 +2723,7 @@
       "positionals": [
         {
           "name": "thread_id",
-          "description": "Review thread id (the threadId of the pickup listing)",
+          "description": "Review thread id (the threadId of the pickup listing), owner/repo#number or a Jira key",
           "required": true,
           "example": "PRRT_kwDOAbc123"
         }
@@ -2712,7 +2749,7 @@
         "propose",
         "reply"
       ],
-      "description": "Propose a reply to a pull request review thread of a PR this workspace claims, posted under the user's GitHub login only if they approve it. Pass the thread id, the reply text and why. overbridge reads the thread from GitHub and shows it beside your reply. Nothing is posted until the user approves it in propose_review. To change one, propose_withdraw it and submit a new one."
+      "description": "Propose a comment or reply, posted under the user's login only if they approve it. Pass where it goes (the id of a review thread on a PR this workspace claims, owner/repo#number or a Jira key), the text and why. A thread is shown beside your reply. A PR with a waiting draft does not merge. Nothing is posted until the user approves it in propose_review. To change one, propose_withdraw it and submit a new one."
     },
     {
       "positionals": [
@@ -3052,7 +3089,7 @@
       "flags": [
         {
           "name": "by",
-          "description": "Grouping: repo, commands, total, type, prs, skills, queue, usage, machine, denials, errors, reviews, patterns, output, retries, repl, chains, failures, scripts, gates, asks, flaky, cache, blocked, hooks, jobs, gh, calls, context, capacity",
+          "description": "Grouping: repo, commands, total, type, prs, skills, queue, usage, machine, denials, errors, reviews, patterns, output, retries, repl, chains, failures, scripts, gates, asks, recommended, flaky, cache, blocked, hooks, jobs, gh, calls, context, capacity, ci (CI runs, minutes and estimated list-price USD), cost (CI estimate plus token cost and agent plus CI time per workspace)",
           "type": "string",
           "example": "commands"
         },
@@ -3096,6 +3133,31 @@
           "name": "retried",
           "description": "With by=calls: keep calls the next call repeated",
           "type": "boolean"
+        },
+        {
+          "name": "group",
+          "description": "With by=ci: group by ws (default), workflow, job or check",
+          "type": "string"
+        },
+        {
+          "name": "workflow",
+          "description": "With by=ci: keep this workflow",
+          "type": "string"
+        },
+        {
+          "name": "job",
+          "description": "With by=ci: keep jobs of this name",
+          "type": "string"
+        },
+        {
+          "name": "ws",
+          "description": "With by=ci or cost: keep this workspace",
+          "type": "string"
+        },
+        {
+          "name": "armada",
+          "description": "With by=cost: keep this armada's workspaces",
+          "type": "string"
         }
       ],
       "readOnly": true,
@@ -3170,6 +3232,30 @@
         "push"
       ],
       "description": "Push an event to this workspace's inbox."
+    },
+    {
+      "positionals": [
+        {
+          "name": "ids",
+          "description": "Ids of delivered events to acknowledge",
+          "rest": true
+        }
+      ],
+      "flags": [
+        {
+          "name": "all",
+          "description": "Every delivered event instead of ids",
+          "type": "boolean"
+        }
+      ],
+      "readOnly": false,
+      "scope": "workspace",
+      "tool": "inbox_ack",
+      "cli": [
+        "inbox",
+        "ack"
+      ],
+      "description": "Acknowledge inbox events once you have taken them into account. Delivery alone does not acknowledge."
     },
     {
       "positionals": [],
@@ -3751,6 +3837,38 @@
         "ready"
       ],
       "description": "Mark a draft PR ready for review with gh pr ready."
+    },
+    {
+      "positionals": [],
+      "flags": [
+        {
+          "name": "in",
+          "description": "Repo name; omit when the workspace holds one repo",
+          "type": "string",
+          "example": "app"
+        },
+        {
+          "name": "auto",
+          "description": "Use generated PR titles without prompting",
+          "type": "boolean",
+          "example": true
+        },
+        {
+          "name": "open",
+          "description": "Mark new and existing PRs ready for review",
+          "type": "boolean",
+          "example": true
+        }
+      ],
+      "readOnly": false,
+      "scope": "workspace",
+      "tool": "gh_stack_submit",
+      "cli": [
+        "gh",
+        "stack",
+        "submit"
+      ],
+      "description": "Push the stack and open or update its PRs with gh stack submit. Run it instead of gh stack submit."
     },
     {
       "positionals": [

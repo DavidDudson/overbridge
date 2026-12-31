@@ -15,6 +15,7 @@ use crate::client::{GhClient, GhError};
 use crate::item::{GhItem, ItemKind};
 use crate::query::{ITEMS_PER_QUERY, Parsed, SearchResult, build_items_query, finish, parse_items};
 use crate::rate::{Clock, Hold, RateGate};
+use crate::read_error::ReadError;
 use ob_time::parse_utc;
 
 /// Where GraphQL queries go: [`GhClient`] in the server, a fake in tests.
@@ -253,7 +254,7 @@ struct Entry {
 
 struct Pending {
     numbers: BTreeSet<u64>,
-    done: watch::Receiver<Option<Result<(), String>>>,
+    done: watch::Receiver<Option<Result<(), ReadError>>>,
 }
 
 struct ListEntry {
@@ -265,7 +266,7 @@ struct ListEntry {
 }
 
 /// One load of a list in progress. Whoever takes the lock first loads; the rest find its result there.
-type Flight = Arc<tokio::sync::Mutex<Option<Result<ListRead, String>>>>;
+type Flight = Arc<tokio::sync::Mutex<Option<Result<ListRead, ReadError>>>>;
 
 #[derive(Default)]
 struct State {
@@ -367,10 +368,6 @@ impl<Transport: GraphQl> std::fmt::Debug for GhBulk<Transport> {
 /// Count one more event, stopping at the ceiling instead of wrapping.
 const fn bump(counter: &mut u64) {
     *counter = counter.saturating_add(1);
-}
-
-fn message_of(gh_error: &GhError) -> String {
-    gh_error.to_string()
 }
 
 impl<Transport: GraphQl> GhBulk<Transport> {
@@ -661,7 +658,7 @@ impl<Transport: GraphQl> GhBulk<Transport> {
         let mut error = hold.as_ref().map(|held| held.reason.clone());
         if !wait.is_empty() {
             if let Err(err) = self.fetch_items(repo, &wait, read_options.fresh).await {
-                error = Some(err);
+                error = Some(err.to_string());
             }
             self.add_live(repo, &wait, &mut items);
         }
@@ -687,10 +684,10 @@ impl<Transport: GraphQl> GhBulk<Transport> {
         key: &str,
         fresh: bool,
         load: Load,
-    ) -> Result<ListRead, String>
+    ) -> Result<ListRead, ReadError>
     where
         Load: FnOnce() -> Fut,
-        Fut: Future<Output = Result<ListValue, String>>,
+        Fut: Future<Output = Result<ListValue, ReadError>>,
     {
         if !fresh && let Some(answer) = self.held_list(key) {
             return answer;
@@ -728,7 +725,7 @@ impl<Transport: GraphQl> GhBulk<Transport> {
     }
 
     /// The answer that needs no read: a held list within its TTL, or anything held while reads are held back.
-    fn held_list(&self, key: &str) -> Option<Result<ListRead, String>> {
+    fn held_list(&self, key: &str) -> Option<Result<ListRead, ReadError>> {
         let paused = self.hold();
         let mut state = self.lock();
         let found = state.lists.get(key).and_then(|entry| {
@@ -739,7 +736,9 @@ impl<Transport: GraphQl> GhBulk<Transport> {
         });
         let Some((age_ms, value)) = found else {
             drop(state);
-            return paused.filter(|hold| hold.hard).map(|hold| Err(hold.reason));
+            return paused
+                .filter(|hold| hold.hard)
+                .map(|hold| Err(GhError::Paused(hold.reason).into()));
         };
         bump(&mut state.counters.hits);
         drop(state);
@@ -756,10 +755,10 @@ impl<Transport: GraphQl> GhBulk<Transport> {
         key: &str,
         flight: &Flight,
         load: Load,
-    ) -> Result<ListRead, String>
+    ) -> Result<ListRead, ReadError>
     where
         Load: FnOnce() -> Fut,
-        Fut: Future<Output = Result<ListValue, String>>,
+        Fut: Future<Output = Result<ListValue, ReadError>>,
     {
         match load().await {
             Ok(value) => {
@@ -776,7 +775,7 @@ impl<Transport: GraphQl> GhBulk<Transport> {
                 let held = state.lists.get(key).map(|entry| ListRead {
                     value: entry.value.clone(),
                     age_ms: self.now().saturating_sub(entry.at),
-                    error: Some(error.clone()),
+                    error: Some(error.to_string()),
                 });
                 drop(state);
 
@@ -832,7 +831,7 @@ impl<Transport: GraphQl> GhBulk<Transport> {
         (query, variables): (&str, &Value),
         fresh: bool,
         check: impl Fn(&Value) -> Result<(), String> + Send + Sync,
-    ) -> Result<ListRead, String> {
+    ) -> Result<ListRead, ReadError> {
         self.list(key, fresh, || async move {
             let parsed = self
                 .query(query, variables, fresh, |reply| {
@@ -854,7 +853,7 @@ impl<Transport: GraphQl> GhBulk<Transport> {
         &self,
         repo: String,
         forced: bool,
-        tx: watch::Sender<Option<Result<(), String>>>,
+        tx: watch::Sender<Option<Result<(), ReadError>>>,
     ) {
         let this = self.clone();
         tokio::spawn(async move {
@@ -870,7 +869,12 @@ impl<Transport: GraphQl> GhBulk<Transport> {
     }
 
     /// One GraphQL call for `numbers`, joined with every other miss of the repo that starts within the window.
-    async fn fetch_items(&self, repo: &str, numbers: &[u64], forced: bool) -> Result<(), String> {
+    async fn fetch_items(
+        &self,
+        repo: &str,
+        numbers: &[u64],
+        forced: bool,
+    ) -> Result<(), ReadError> {
         let (mut done, window) = {
             let mut state = self.lock();
             let joined = if let Some(cur) = state.pending.get_mut(repo) {
@@ -895,12 +899,12 @@ impl<Transport: GraphQl> GhBulk<Transport> {
             self.spawn_window(repo.to_owned(), forced, tx);
         }
         done.wait_for(Option::is_some).await.map_or_else(
-            |_| Err("GitHub read was dropped".into()),
+            |_| Err(ReadError::Failed("GitHub read was dropped".into())),
             |value| value.clone().unwrap_or(Ok(())),
         )
     }
 
-    async fn run_items(&self, repo: &str, all: &[u64], forced: bool) -> Result<(), String> {
+    async fn run_items(&self, repo: &str, all: &[u64], forced: bool) -> Result<(), ReadError> {
         let (owner, name) = repo.split_once('/').unwrap_or((repo, ""));
         for page in all.chunks(ITEMS_PER_QUERY) {
             let vars = json!({ "owner": owner, "name": name });
@@ -925,17 +929,17 @@ impl<Transport: GraphQl> GhBulk<Transport> {
     /// Run one query, note its cost and parse the reply; a failure reaches the rate gate through the transport.
     ///
     /// # Errors
-    /// The failure's text.
+    /// The transport's failure, or the parser's.
     pub async fn query<Payload>(
         &self,
         query: &str,
         variables: &Value,
         forced: bool,
         parse: impl FnOnce(&Value) -> Result<Parsed<Payload>, String>,
-    ) -> Result<Parsed<Payload>, String> {
+    ) -> Result<Parsed<Payload>, ReadError> {
         let reply = self.shared.transport.query(query, variables, forced).await;
         bump(&mut self.lock().counters.calls);
-        let reply = reply.map_err(|err| message_of(&err))?;
+        let reply = reply?;
         let parsed = parse(&reply)?;
         let points = parsed.cost.unwrap_or(0);
         let counters = &mut self.lock().counters;

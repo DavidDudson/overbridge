@@ -2,7 +2,7 @@
 
 use std::path::Path;
 
-use ob_cli::Env;
+use ob_env::Env;
 use ob_proto::history::{CheckRunMode, ReuseOutcome};
 use ob_shellview::split_command;
 use ob_ws::{pre_commit_replacement, with_base};
@@ -11,7 +11,8 @@ use serde_json::{Map, Value};
 use super::{BaseError, base_of};
 use crate::args::{self, ModeRun, Parsed};
 use crate::flow::{Exit, Sources, record_reuse, refused, run_plain, stopped};
-use crate::flow_git::{git_in, run_bounded};
+use crate::flow_git::run_bounded;
+use ob_git::GitCall;
 
 /// How long one `git` call of this mode may run.
 const GIT_TIMEOUT_MS: u64 = 30_000;
@@ -21,10 +22,7 @@ const GIT_MAX_BYTES: usize = 16 * 1024 * 1024;
 const PASS_FILE: &str = "pre-commit-pass.json";
 
 fn git_text(dir: &Path, words: &[&str]) -> Option<String> {
-    let mut cmd = git_in(dir);
-    cmd.args(words);
-
-    run_bounded(cmd, GIT_TIMEOUT_MS, GIT_MAX_BYTES)
+    run_bounded(GitCall::at(dir).args(words), GIT_TIMEOUT_MS, GIT_MAX_BYTES)
         .map(|text| text.trim_end_matches('\n').to_owned())
 }
 
@@ -101,7 +99,9 @@ pub(super) fn run(
     let configured = pre
         .and_then(|section| section.get("run"))
         .and_then(Value::as_str);
-    let Some(replacement) = pre_commit_replacement(&target.dir, skip, configured, &git_text) else {
+    let Some(replacement) =
+        pre_commit_replacement(sources.providers, &target.dir, skip, configured, &git_text)
+    else {
         log(&format!(
             "overbridge check --pre-commit: nothing to run. Commits in {} run its pre-commit hook as usual (there is none, `pre-commit.skip` is false, or nothing replaces it)",
             target.repo

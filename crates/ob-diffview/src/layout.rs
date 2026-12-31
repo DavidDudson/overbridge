@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use ob_diff::{DiffLine, FileDiff, Hunk, LineKind};
 
@@ -48,10 +48,13 @@ pub enum Row {
     Note {
         file: usize,
         note: usize,
+        /// 0 is the note's own row.
+        part: usize,
     },
     /// At the top, for a note no file of the diff takes; `None` heads them.
     Loose {
         note: Option<usize>,
+        part: usize,
     },
     Thread {
         file: Option<usize>,
@@ -117,7 +120,11 @@ pub struct ThreadSpot {
 pub struct Extras<'a> {
     pub shown: &'a [Shown],
     pub notes: &'a [Vec<usize>],
+    /// Each `(note, line)` puts a [`Row::Note`] under that new-file line, or under the header of a file without it.
+    pub under: &'a [Vec<(usize, usize)>],
     pub loose: &'a [usize],
+    /// By note index, the rows it takes after its own.
+    pub parts: &'a [usize],
     pub hidden: &'a [usize],
     pub why: &'a [usize],
     pub risks: &'a [Vec<(Option<usize>, usize)>],
@@ -129,6 +136,8 @@ pub struct Extras<'a> {
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Layout {
+    /// Each removed or added line that has one on the other side of its block, at the same place.
+    partners: HashMap<(HunkId, usize), usize>,
     rows: Vec<Row>,
     file_starts: Vec<Option<usize>>,
 }
@@ -149,7 +158,9 @@ impl Layout {
         let Extras {
             shown,
             notes,
+            under: below,
             loose,
+            parts,
             hidden,
             why,
             risks,
@@ -159,10 +170,16 @@ impl Layout {
         } = extras;
         let mut layout = Self::default();
         if !loose.is_empty() {
-            layout.rows.push(Row::Loose { note: None });
-            layout
-                .rows
-                .extend(loose.iter().map(|&note| Row::Loose { note: Some(note) }));
+            layout.rows.push(Row::Loose {
+                note: None,
+                part: 0,
+            });
+            layout.rows.extend(loose.iter().flat_map(|&note| {
+                note_parts(parts, note).map(move |part| Row::Loose {
+                    note: Some(note),
+                    part,
+                })
+            }));
         }
         for spot in loose_threads {
             layout.rows.extend(thread_rows(None, spot));
@@ -186,7 +203,7 @@ impl Layout {
             let under = notes.get(file).map_or(&[][..], Vec::as_slice);
             layout
                 .rows
-                .extend(under.iter().map(|&note| Row::Note { file, note }));
+                .extend(under.iter().flat_map(|&note| note_rows(file, note, parts)));
             let flagged = risks.get(file).map_or(&[][..], Vec::as_slice);
             let at = |hunk: Option<usize>| {
                 flagged
@@ -206,11 +223,14 @@ impl Layout {
                 let id = HunkId { file, hunk };
                 let folded = folds.contains(&id);
                 let header = layout.rows.len().saturating_add(1);
-                push_hunk(&mut layout.rows, id, body, (mode, folded), (mask, ends));
+                push_hunk(&mut layout, id, body, (mode, folded), (mask, ends));
                 layout.rows.splice(header..header, at(Some(hunk)));
             }
             if let Some(spots) = threads.get(file) {
                 place_threads(&mut layout.rows, top, (file, diff), spots);
+            }
+            if let Some(notes) = below.get(file) {
+                place_notes(&mut layout.rows, top, (file, diff), (notes, parts));
             }
         }
         if !hidden.is_empty() {
@@ -238,6 +258,12 @@ impl Layout {
     #[must_use]
     pub fn row(&self, ix: usize) -> Option<&Row> {
         self.rows.get(ix)
+    }
+
+    /// The line a removed or added one is compared with, the same in every mode.
+    #[must_use]
+    pub fn partner(&self, id: HunkId, line: usize) -> Option<usize> {
+        self.partners.get(&(id, line)).copied()
     }
 
     /// Clamped to the end.
@@ -305,25 +331,65 @@ fn place_threads(
     (file, diff): (usize, &FileDiff),
     spots: &[ThreadSpot],
 ) {
+    let wanted: Vec<_> = spots.iter().map(|spot| (spot.line, spot.old)).collect();
+    place_under(rows, top, diff, &wanted, |at| {
+        spots
+            .get(at)
+            .into_iter()
+            .flat_map(move |spot| thread_rows(Some(file), spot))
+    });
+}
+
+fn place_notes(
+    rows: &mut Vec<Row>,
+    top: usize,
+    (file, diff): (usize, &FileDiff),
+    (notes, parts): (&[(usize, usize)], &[usize]),
+) {
+    let wanted: Vec<_> = notes.iter().map(|&(_, line)| (Some(line), false)).collect();
+    place_under(rows, top, diff, &wanted, |at| {
+        notes
+            .get(at)
+            .into_iter()
+            .flat_map(move |&(note, _)| note_rows(file, note, parts))
+    });
+}
+
+fn note_parts(parts: &[usize], note: usize) -> impl Iterator<Item = usize> {
+    0..=parts.get(note).copied().unwrap_or(0)
+}
+
+fn note_rows(file: usize, note: usize, parts: &[usize]) -> impl Iterator<Item = Row> {
+    note_parts(parts, note).map(move |part| Row::Note { file, note, part })
+}
+
+/// Puts the rows of each `(line, old)` of `wanted` under its row at or past `top`, or at `top` without one.
+fn place_under<Rows: IntoIterator<Item = Row>>(
+    rows: &mut Vec<Row>,
+    top: usize,
+    diff: &FileDiff,
+    wanted: &[(Option<usize>, bool)],
+    below: impl Fn(usize) -> Rows,
+) {
     let body = rows.split_off(top);
-    let placed: Vec<Option<usize>> = spots
+    let placed: Vec<Option<usize>> = wanted
         .iter()
-        .map(|spot| {
-            let line = spot.line?;
+        .map(|&(line, old)| {
+            let line = line?;
             body.iter()
-                .position(|row| holds(diff, row, line, spot.old))
+                .position(|row| holds(diff, row, line, old))
                 .or_else(|| {
                     body.iter()
-                        .position(|row| folded_over(diff, row, line, spot.old))
+                        .position(|row| folded_over(diff, row, line, old))
                 })
         })
         .collect();
     let under = |at: Option<usize>| {
-        spots
+        placed
             .iter()
-            .zip(&placed)
+            .enumerate()
             .filter(move |(_, have)| **have == at)
-            .flat_map(move |(spot, _)| thread_rows(Some(file), spot))
+            .flat_map(|(wanted, _)| below(wanted))
     };
     rows.extend(under(None));
     for (at, row) in body.into_iter().enumerate() {
@@ -355,13 +421,13 @@ fn folded_over(file: &FileDiff, row: &Row, line: usize, old: bool) -> bool {
 
 /// A change block is flushed at each context line and at the end.
 fn push_hunk(
-    rows: &mut Vec<Row>,
+    layout: &mut Layout,
     id: HunkId,
     hunk: &Hunk,
     (mode, folded): (Mode, bool),
     (shown, ends): (Option<&[bool]>, bool),
 ) {
-    rows.push(Row::Hunk { id, folded });
+    layout.rows.push(Row::Hunk { id, folded });
     if folded {
         return;
     }
@@ -372,7 +438,7 @@ fn push_hunk(
     let (mut skipped, mut drawn) = (0_usize, false);
     for (line, text) in lines.iter().enumerate() {
         if shown.is_some_and(|shown| shown.get(line) == Some(&false)) {
-            flush(rows, id, mode, &mut removed, &mut added);
+            flush(layout, id, mode, &mut removed, &mut added);
             skipped = skipped.saturating_add(1);
             if text.kind != LineKind::Added {
                 old = old.saturating_add(1);
@@ -381,7 +447,7 @@ fn push_hunk(
         }
         if skipped > 0 && (drawn || ends) {
             let from = line.saturating_sub(skipped);
-            rows.push(Row::Gap {
+            layout.rows.push(Row::Gap {
                 id,
                 from,
                 lines: skipped,
@@ -395,16 +461,16 @@ fn push_hunk(
             }
             LineKind::Added => added.push(line),
             LineKind::Context => {
-                flush(rows, id, mode, &mut removed, &mut added);
-                rows.push(Row::Context { id, line, old });
+                flush(layout, id, mode, &mut removed, &mut added);
+                layout.rows.push(Row::Context { id, line, old });
                 old = old.saturating_add(1);
             }
         }
     }
-    flush(rows, id, mode, &mut removed, &mut added);
+    flush(layout, id, mode, &mut removed, &mut added);
     if skipped > 0 && ends {
         let from = lines.len().saturating_sub(skipped);
-        rows.push(Row::Gap {
+        layout.rows.push(Row::Gap {
             id,
             from,
             lines: skipped,
@@ -430,28 +496,38 @@ fn first_old(hunk: &Hunk) -> usize {
 }
 
 fn flush(
-    rows: &mut Vec<Row>,
+    layout: &mut Layout,
     id: HunkId,
     mode: Mode,
     removed: &mut Vec<usize>,
     added: &mut Vec<usize>,
 ) {
+    layout.partners.extend(
+        removed
+            .iter()
+            .zip(added.iter())
+            .flat_map(|(&old, &new)| [((id, old), new), ((id, new), old)]),
+    );
     match mode {
         Mode::Split => {
             let count = removed.len().max(added.len());
-            rows.extend((0..count).map(|ix| Row::Pair {
+            layout.rows.extend((0..count).map(|ix| Row::Pair {
                 id,
                 removed: removed.get(ix).copied(),
                 added: added.get(ix).copied(),
             }));
         }
         Mode::Inline => {
-            rows.extend(removed.iter().map(|&line| Row::Removed { id, line }));
-            rows.extend(added.iter().map(|&line| Row::Added { id, line }));
+            layout
+                .rows
+                .extend(removed.iter().map(|&line| Row::Removed { id, line }));
+            layout
+                .rows
+                .extend(added.iter().map(|&line| Row::Added { id, line }));
         }
         Mode::Words => {
             let paired = removed.len().min(added.len());
-            rows.extend(
+            layout.rows.extend(
                 removed
                     .iter()
                     .zip(added.iter())
@@ -461,13 +537,13 @@ fn flush(
                         added: Some(new),
                     }),
             );
-            rows.extend(
+            layout.rows.extend(
                 removed
                     .iter()
                     .skip(paired)
                     .map(|&line| Row::Removed { id, line }),
             );
-            rows.extend(
+            layout.rows.extend(
                 added
                     .iter()
                     .skip(paired)
@@ -517,7 +593,7 @@ diff --git a/b.rs b/b.rs
         match row {
             Row::File { file } => format!("F{file}"),
             Row::Note { note, .. } => format!("N{note}"),
-            Row::Loose { note } => note.map_or_else(|| "L".to_owned(), |num| format!("L{num}")),
+            Row::Loose { note, .. } => note.map_or_else(|| "L".to_owned(), |num| format!("L{num}")),
             Row::Thread { thread, part, .. } => format!("T{thread}.{part}"),
             Row::Hunk { id, folded } => {
                 format!("H{}.{}{}", id.file, id.hunk, if *folded { "!" } else { "" })
@@ -573,6 +649,30 @@ diff --git a/b.rs b/b.rs
     }
 
     #[test]
+    fn a_line_hidden_by_a_view_ends_the_block_its_partners_come_from() {
+        let mask = vec![vec![true, true, false, true, true, true, true]];
+        let layout = Layout::build_noted(
+            &files(),
+            Mode::Inline,
+            &Folds::new(),
+            Extras {
+                shown: &[Shown::Lines(mask)],
+                ..Extras::default()
+            },
+        );
+        let id = HunkId { file: 0, hunk: 0 };
+        assert_eq!(
+            [1, 3, 4].map(|line| layout.partner(id, line)),
+            [None, None, None]
+        );
+        let whole = Layout::build(&files(), Mode::Inline, &Folds::new());
+        assert_eq!(
+            [1, 2, 3, 4, 5].map(|line| whole.partner(id, line)),
+            [Some(3), Some(4), Some(1), Some(2), None]
+        );
+    }
+
+    #[test]
     fn folded_hunk_is_its_header_only() {
         let folds = Folds::from([HunkId { file: 0, hunk: 0 }]);
         let layout = Layout::build(&files(), Mode::Split, &folds);
@@ -614,6 +714,25 @@ diff --git a/b.rs b/b.rs
         assert_eq!(tags(&layout)[..3], ["L", "L1", "F0"]);
         assert_eq!(tags(&layout)[12..16], ["F1", "N2", "N0", "H1.0"]);
         assert_eq!(layout.file_row(1), Some(12));
+    }
+
+    #[test]
+    fn a_note_of_several_rows_stays_whole_under_its_line_and_above_the_files() {
+        let layout = Layout::build_noted(
+            &files(),
+            Mode::Split,
+            &Folds::new(),
+            Extras {
+                under: &[vec![(0, 1)]],
+                loose: &[1],
+                parts: &[2, 1],
+                ..Extras::default()
+            },
+        );
+        assert_eq!(
+            tags(&layout)[..9],
+            ["L", "L1", "L1", "F0", "H0.0", "C0/1", "N0", "N0", "N0"]
+        );
     }
 
     #[test]

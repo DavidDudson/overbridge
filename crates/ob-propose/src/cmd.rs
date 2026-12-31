@@ -30,7 +30,7 @@ pub const ROUTES: &[&[&str]] = &[
     &["propose", "open"],
 ];
 
-const USAGE: &str = "usage: overbridge propose add --why <reason> (--diff <unified diff> | --patch <file>) [--applied] [--dir <folder>]\n       overbridge propose add-comments <proposals.json>\n       overbridge propose reply <thread-id> --body <text> --why <reason>\n       overbridge propose update <id> (--diff <unified diff> | --patch <file>) [--why <reason>]\n       overbridge propose status | review [--timeout-seconds n] | open | clear\n       overbridge propose withdraw <id>";
+const USAGE: &str = "usage: overbridge propose add --why <reason> (--diff <unified diff> | --patch <file>) [--applied] [--dir <folder>]\n       overbridge propose add-comments <proposals.json>\n       overbridge propose reply <thread-id|owner/repo#n|JIRA-KEY> --body <text> --why <reason>\n       overbridge propose update <id> (--diff <unified diff> | --patch <file>) [--why <reason>]\n       overbridge propose status | review [--timeout-seconds n] | open | clear\n       overbridge propose withdraw <id>";
 
 #[derive(Debug, PartialEq, Eq)]
 pub struct Reply {
@@ -593,6 +593,7 @@ const MAX_REPLY: usize = 20_000;
 pub struct Quote {
     pub place: String,
     pub comments: Vec<(String, String)>,
+    pub holds: bool,
 }
 
 #[must_use]
@@ -627,6 +628,7 @@ pub fn reply(
         thread: thread.clone(),
         place: quoted.place,
         comments: quoted.comments,
+        holds: quoted.holds,
         body: body.replace('\r', ""),
         why: why.to_owned(),
     };

@@ -2,44 +2,21 @@
 
 use serde_json::{Map, Value};
 
-use ob_cli::Env;
+use ob_env::Env;
 use ob_fs::read_json;
+use ob_proto::state_view::Workspaces;
+pub use ob_proto::state_view::describe;
 
 use crate::failure::Failure;
 
 pub type Record = Map<String, Value>;
 
-#[must_use]
-pub const fn describe(value: Option<&Value>) -> &'static str {
-    match value {
-        None => "missing",
-        Some(Value::Null) => "null",
-        Some(Value::Bool(_)) => "a boolean",
-        Some(Value::Number(_)) => "a number",
-        Some(Value::String(_)) => "a string",
-        Some(Value::Array(_)) => "an array",
-        Some(Value::Object(_)) => "an object",
-    }
-}
-
 /// # Errors
 /// A [`Failure`] saying why it could not be done.
 pub fn workspaces_of(root: &Value) -> Result<&Record, Failure> {
-    let Some(top) = root.as_object() else {
-        return Err(Failure::say(format!(
-            "state.json: expected a mapping, got {}",
-            describe(Some(root))
-        )));
-    };
-
-    top.get("workspaces")
-        .and_then(Value::as_object)
-        .ok_or_else(|| {
-            Failure::say(format!(
-                "state.json: workspaces is {}, not a mapping",
-                describe(top.get("workspaces"))
-            ))
-        })
+    Workspaces::of(root)
+        .map(Workspaces::fields)
+        .map_err(|fault| Failure::say(fault.to_string()))
 }
 
 /// # Errors

@@ -2,7 +2,7 @@
 
 use std::path::Path;
 
-use ob_cli::Env;
+use ob_env::Env;
 use ob_launch::{InvocationError, Site, Vars, first_session_args, launch_of};
 use pretty_assertions::assert_eq;
 use serde_json::{Value, json};
@@ -71,6 +71,7 @@ fn launched(case: &Value) -> Res<Value> {
     let tab = case.get("tab").and_then(Value::as_str).ok_or("tab")?;
     let result = launch_of(
         &mut Site {
+            providers: ob_provider::Registry::new(&[]),
             env: &env,
             var: &|key| lookup.get(key).cloned(),
             err: &mut err,

@@ -5,9 +5,10 @@ use std::ops::{Range, RangeInclusive};
 
 use ob_action::HunkIndex;
 use ob_diff::{DiffLine, FileDiff, FileStatus, Hunk, LineKind};
+use ob_diffview::Highlight;
 use ob_diffview::{
-    Extras, Folds, HunkId, Layout, Mode, Row, Seen, Shown, ThreadSpot, Viewed, line_of,
-    merge_spans, word_spans,
+    Extras, Folds, HunkId, Layout, Mode, Row, Seen, Shown, ThreadSpot, Viewed, line_of, line_spans,
+    merge_spans,
 };
 use ob_proto::gui::{ItemNote, ItemStatus};
 
@@ -18,15 +19,15 @@ use crate::copy::rows_text;
 use crate::edited::{Spot, edited_line, remembered};
 use crate::findings::Findings;
 use crate::focus::{
-    FileFocus, Opened, hidden, hides_change, reason_in, reasons, safe_to_skip, shown, unpadded,
-    why_hidden,
+    Choices, FileFocus, Opened, hidden, hides_change, reason_in, reasons, safe_to_skip, shown,
+    unpadded, why_hidden,
 };
 use crate::fold::{Own, pad, places};
 use crate::items::item_label;
 use crate::list::{ListRow, RepoSection, list_rows, repo_of};
 use crate::marks::{Mark, gutter, minimap};
 use crate::patch::{self, PatchRefusal};
-use crate::prefs::DiffPrefs;
+use crate::prefs::{DiffPrefs, Signatures};
 use crate::risks::Risks;
 use crate::threads::{Placed, Thread, Threads, toggle_key};
 use crate::viewing::Viewing;
@@ -78,7 +79,8 @@ enum On {
     Line(LineKind, String, usize),
     Thread(String, usize),
     Item(String, u32),
-    Note(usize),
+    /// The note and which of its rows.
+    Note(usize, usize),
     Risk(usize),
 }
 
@@ -132,6 +134,8 @@ pub struct DiffState {
     toggled_threads: HashSet<String>,
     threads_hidden: bool,
     item_names: bool,
+    signatures: Signatures,
+    highlight: Highlight,
     risks: Risks,
     /// `None` until the renderer has measured itself: no row wraps.
     columns: Option<Columns>,
@@ -174,6 +178,8 @@ impl DiffState {
             toggled_threads: HashSet::new(),
             threads_hidden: false,
             item_names: false,
+            signatures: Signatures::default(),
+            highlight: Highlight::default(),
             risks: Risks::default(),
             columns: None,
             edited: BTreeMap::new(),
@@ -209,6 +215,8 @@ impl DiffState {
         next.threads.clone_from(&self.threads);
         next.threads_hidden = self.threads_hidden;
         next.item_names = self.item_names;
+        next.signatures = self.signatures;
+        next.highlight = self.highlight;
         next.columns = self.columns;
         next.since_view = self.since_view;
         next.viewing = Viewing::carrying(self.opened_viewed());
@@ -357,7 +365,7 @@ impl DiffState {
                 let found = self.item(*file, *item)?;
                 On::Item(found.name.clone(), found.start)
             }
-            (_, Anchor::Note(_, note)) => On::Note(note),
+            (_, Anchor::Note(_, note, part)) => On::Note(note, part),
             (_, Anchor::Risk(_, risk)) => On::Risk(risk),
             _ => On::File,
         };
@@ -387,7 +395,7 @@ impl DiffState {
             | On::Hunk(..)
             | On::Line(..)
             | On::Item(..)
-            | On::Note(_)
+            | On::Note(..)
             | On::Risk(_)) => {
                 let rows = self.layout.window(0, self.layout.len());
                 let row = self
@@ -430,7 +438,7 @@ impl DiffState {
                 .filter(|(_, found)| found.name == *name)
                 .min_by_key(|(_, found)| found.start.abs_diff(*start))
                 .map(|(item, _)| Anchor::Item(file, item)),
-            On::Note(note) => Some(Anchor::Note(file, *note)),
+            On::Note(note, part) => Some(Anchor::Note(file, *note, *part)),
             On::Risk(risk) => Some(Anchor::Risk(file, *risk)),
             On::File | On::Hidden | On::Thread(..) => None,
         }
@@ -572,17 +580,20 @@ impl DiffState {
 
     /// The cursor stays on its line or file.
     pub fn set_view(&mut self, prefs: DiffPrefs, height: usize) {
+        self.set_highlight(prefs.highlight, height);
         let now = (
             self.everything,
             self.relaxed,
             self.threads_hidden,
             self.item_names,
+            self.signatures,
         );
         let next = (
             prefs.everything,
             prefs.relaxed,
             prefs.threads_hidden,
             prefs.item_names,
+            prefs.signatures,
         );
         if next != now {
             (
@@ -590,6 +601,7 @@ impl DiffState {
                 self.relaxed,
                 self.threads_hidden,
                 self.item_names,
+                self.signatures,
             ) = next;
             self.relayout(height);
         }
@@ -1321,6 +1333,35 @@ impl DiffState {
     }
 
     #[must_use]
+    pub const fn highlight(&self) -> Highlight {
+        self.highlight
+    }
+
+    pub fn set_highlight(&mut self, highlight: Highlight, height: usize) {
+        if self.highlight == highlight {
+            return;
+        }
+        self.highlight = highlight;
+        // A word-diff row draws other text by character, so it may wrap to other lines.
+        let height = height.max(1);
+        self.top = self.top.min(self.max_top(height));
+        self.reveal(height);
+    }
+
+    #[must_use]
+    pub const fn signatures(&self) -> Signatures {
+        self.signatures
+    }
+
+    /// The cursor stays on its line or file.
+    pub fn set_signatures(&mut self, signatures: Signatures, height: usize) {
+        if self.signatures != signatures {
+            self.signatures = signatures;
+            self.relayout(height);
+        }
+    }
+
+    #[must_use]
     pub fn thread_open(&self, index: usize) -> bool {
         self.threads.is_open(index, &self.toggled_threads)
     }
@@ -1684,6 +1725,11 @@ impl DiffState {
     }
 
     #[must_use]
+    pub fn comment_notes(&self) -> String {
+        self.comments.notes(&self.files, &self.repos)
+    }
+
+    #[must_use]
     pub fn repos(&self) -> &[RepoSection] {
         &self.repos
     }
@@ -1779,7 +1825,7 @@ impl DiffState {
     pub fn cursor_target(&self) -> Option<(usize, Option<usize>)> {
         let row = self.layout.row(self.cursor)?;
         match anchor_of(row) {
-            Anchor::Loose(_) | Anchor::Hidden(_) | Anchor::Why(_) => None,
+            Anchor::Loose(..) | Anchor::Hidden(_) | Anchor::Why(_) => None,
             Anchor::Thread(file, thread, _) => {
                 let line = self.threads.get(thread).and_then(|found| found.line);
                 Some((file?, line.and_then(|line| usize::try_from(line).ok())))
@@ -1796,7 +1842,9 @@ impl DiffState {
                 let lines = self.risks.get(risk).and_then(|risk| risk.lines);
                 Some((file, lines.and_then(|(from, _)| usize::try_from(from).ok())))
             }
-            Anchor::Note(file, note) => Some((file, self.findings.get(note).map(|held| held.line))),
+            Anchor::Note(file, note, _) => {
+                Some((file, self.findings.get(note).map(|held| held.line)))
+            }
             Anchor::Hunk(id) => {
                 let first = self
                     .source
@@ -1838,7 +1886,10 @@ impl DiffState {
             &self.files,
             &self.focus,
             &self.padded,
-            self.relaxed,
+            Choices {
+                relaxed: self.relaxed,
+                signatures: self.signatures,
+            },
             &self.opened_lines,
         );
         let mut plain: Vec<Shown> = self
@@ -1901,11 +1952,14 @@ impl DiffState {
                 listed.map_or(0, |focus| focus.note.items.len())
             })
             .collect();
+        let (headed, under) = self.findings.placed(notes);
         let extras = Extras {
             items: &items,
             shown: applied,
-            notes: &notes,
+            notes: &headed,
+            under: &under,
             loose: &loose,
+            parts: &self.findings.parts(),
             hidden: listed,
             why: &self.group_heads(listed),
             risks: &risks,
@@ -2012,6 +2066,13 @@ impl DiffState {
         let note = |text: &str| line_count(text, columns.note);
         // A glyph and a space lead a finding.
         let finding = |text: &str| note(&format!("* {text}"));
+        // A card's detail line, else its buttons.
+        let card = |at: usize, part: usize| {
+            self.findings
+                .card(at)
+                .and_then(|card| card.detail.get(part.saturating_sub(1)))
+                .map_or(1, |text| note(text))
+        };
         match *row {
             Row::Context { id, line, .. } => code(
                 id,
@@ -2038,7 +2099,7 @@ impl DiffState {
             } if self.mode == Mode::Words => line_of(&self.files, id, removed)
                 .zip(line_of(&self.files, id, added))
                 .map_or(1, |(old, new)| {
-                    let (left, right) = word_spans(&old.text, &new.text);
+                    let (left, right) = line_spans(&old.text, &new.text, self.highlight);
                     let (text, _) = merge_spans(&old.text, &new.text, &left, &right);
                     line_count(&text, columns.words)
                 }),
@@ -2053,13 +2114,23 @@ impl DiffState {
                 .lines(thread, self.thread_open(thread))
                 .get(part)
                 .map_or(1, |text| note(text)),
-            Row::Note { note: at, .. } => self
+            Row::Note {
+                note: at, part: 0, ..
+            } => self
                 .findings
                 .get(at)
                 .map_or(1, |held| finding(&finding_text(held, ""))),
-            Row::Loose { note: Some(at) } => self.findings.get(at).map_or(1, |held| {
+            Row::Loose {
+                note: Some(at),
+                part: 0,
+            } => self.findings.get(at).map_or(1, |held| {
                 finding(&finding_text(held, &format!("{} ", held.file)))
             }),
+            Row::Note { note: at, part, .. }
+            | Row::Loose {
+                note: Some(at),
+                part,
+            } => card(at, part),
             Row::Risk { risk, .. } => self
                 .risks
                 .get(risk)
@@ -2076,7 +2147,7 @@ impl DiffState {
             | Row::Hunk { .. }
             | Row::Gap { .. }
             | Row::Hidden { .. }
-            | Row::Loose { note: None } => 1,
+            | Row::Loose { note: None, .. } => 1,
         }
     }
 }
@@ -2121,6 +2192,7 @@ mod tests {
     use pretty_assertions::assert_eq;
 
     use super::*;
+    use crate::findings::{Card, CardId};
 
     // Split rows: 0 file, 1 hunk, 2 context, 3-5 pairs, 6 context, 7 hunk, 8 pair, 9 context, 10 file, 11 hunk, 12 pair, 13 context.
     const DIFF: &str = "diff --git a/a.rs b/a.rs
@@ -2676,6 +2748,24 @@ diff --git a/b.rs b/b.rs
     }
 
     #[test]
+    fn a_word_diff_row_is_as_tall_as_the_text_its_highlight_draws() {
+        let text = "diff --git a/a b/a\n--- a/a\n+++ b/a\n@@ -1 +1 @@\n-123\n+124\n";
+        let mut diff = DiffState::new(parse_diff(text).unwrap_or_default(), Mode::Words);
+        let columns = Columns {
+            line: 4,
+            half: 4,
+            words: 4,
+            note: 40,
+        };
+        diff.set_columns(Some(columns), 20);
+        // "1234" by character, "123124" by word.
+        let by_character = diff.lines(2);
+        diff.set_highlight(Highlight::Words, 20);
+
+        assert_eq!((by_character, diff.lines(2)), (1, 2));
+    }
+
+    #[test]
     fn cursor_hunk_patch_is_the_hunk_under_the_cursor() {
         let mut diff = state();
         assert_eq!(diff.cursor_hunk_patch(), None);
@@ -2685,6 +2775,57 @@ diff --git a/b.rs b/b.rs
             Some(
                 "diff --git a/a.rs b/a.rs\n--- a/a.rs\n+++ b/a.rs\n@@ -20,2 +21,2 @@\n-x\n+y\n z\n"
             )
+        );
+    }
+
+    #[test]
+    fn a_card_sits_under_its_line_and_takes_a_row_for_its_buttons() {
+        let mark = HeldMark {
+            repo: String::new(),
+            stale: false,
+            file: "a.rs".to_owned(),
+            line: 22,
+            severity: FindingSeverity::Nit,
+            keep: true,
+            summary: "s".to_owned(),
+        };
+        let card = Card {
+            id: CardId::Finding(1),
+            send: true,
+            detail: vec!["why".to_owned()],
+            selected: false,
+        };
+        let mut diff = state();
+        diff.set_columns(
+            Some(Columns {
+                line: 80,
+                half: 40,
+                words: 80,
+                note: 80,
+            }),
+            20,
+        );
+        diff.set_findings(Findings::with_cards(vec![(mark, card)]), 20);
+        let rows: Vec<_> = (0..diff.layout().len())
+            .filter_map(|at| diff.layout().row(at).map(|row| (at, *row)))
+            .collect();
+        let note = rows
+            .iter()
+            .find(|(_, row)| matches!(row, Row::Note { .. }))
+            .map_or(0, |&(at, _)| at);
+        let above = diff.layout().row(note.saturating_sub(1));
+
+        assert_eq!(
+            (
+                matches!(
+                    above,
+                    Some(Row::Pair { .. } | Row::Added { .. } | Row::Context { .. })
+                ),
+                (note..note.saturating_add(3))
+                    .map(|at| matches!(diff.layout().row(at), Some(&Row::Note { part, .. }) if part == at - note))
+                    .collect::<Vec<_>>()
+            ),
+            (true, vec![true; 3])
         );
     }
 

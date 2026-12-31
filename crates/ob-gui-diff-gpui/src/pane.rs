@@ -9,19 +9,20 @@ use gpui::{
 };
 use ob_action::{Scope, TurnSpan};
 use ob_diff::FileDiff;
-use ob_diffview::{Mode, Row, SpanCache};
+use ob_diffview::{HunkId, Mode, Row, SpanCache};
 use ob_gui_api::control_ids::{
-    ControlId, DIFF_CANCEL_DRAFT, DIFF_COMMAND, DIFF_COMMENT, DIFF_EXTEND, DIFF_FILE,
-    DIFF_FILE_LIST, DIFF_GAP, DIFF_HIDDEN, DIFF_HUNK, DIFF_ITEM, DIFF_LINE, DIFF_LIST_ROW,
-    DIFF_MINIMAP, DIFF_REPLY, DIFF_RESOLVE_THREAD, DIFF_SAVE_DRAFT, DIFF_SEND_COMMENTS,
-    DIFF_SUBMIT_REVIEW, DIFF_THREAD_FOLD, DIFF_THREADS,
+    ControlId, DIFF_CANCEL_DRAFT, DIFF_CARD_COMMENT, DIFF_CARD_DISCARD, DIFF_CARD_EDIT,
+    DIFF_CARD_TOGGLE, DIFF_COMMAND, DIFF_COMMENT, DIFF_EXTEND, DIFF_FILE, DIFF_FILE_LIST, DIFF_GAP,
+    DIFF_HIDDEN, DIFF_HUNK, DIFF_ITEM, DIFF_LINE, DIFF_LIST_ROW, DIFF_MINIMAP, DIFF_REPLY,
+    DIFF_RESOLVE_THREAD, DIFF_SAVE_DRAFT, DIFF_SEND_COMMENTS, DIFF_SUBMIT_REVIEW, DIFF_THREAD_FOLD,
+    DIFF_THREADS,
 };
 use ob_gui_api::metrics::space;
 use ob_gui_api::{Key, KeyOutcome, Pane, Size, Theme, Token};
 use ob_gui_diff::{
-    CodeRef, Columns, Comment, DiffPrefs, DiffState, FileFocus, Findings, HunkIndex, ListRow, Mark,
-    PatchAction, RepoSection, Risks, Side, TAB_COLUMNS, Threads, Trail, Typed, Viewed, head_parts,
-    line_breaks, list_rows, pending_only, repo_of, type_into,
+    Card, CardAct, CardId, CodeRef, Columns, Comment, DiffPrefs, DiffState, FileFocus, Findings,
+    HunkIndex, ListRow, Mark, PatchAction, RepoSection, Risks, Side, TAB_COLUMNS, Threads, Trail,
+    Typed, Viewed, head_parts, line_breaks, list_rows, pending_only, repo_of, type_into,
 };
 use ob_proto::gui::ItemStatus;
 
@@ -183,6 +184,8 @@ pub enum Pick {
     Gap(usize),
     Thread(usize),
     Threads,
+    /// A button of a finding's card, which the host carries out.
+    Card(CardId, CardAct),
     Comment(usize, Side),
     Send,
     /// A row the cursor moves to.
@@ -216,6 +219,12 @@ impl Pick {
             Self::Row(_) => Some(DIFF_LIST_ROW),
             Self::File(_) => Some(DIFF_FILE),
             Self::Hidden(_) => Some(DIFF_HIDDEN),
+            Self::Card(_, act) => Some(match act {
+                CardAct::Toggle => DIFF_CARD_TOGGLE,
+                CardAct::Comment => DIFF_CARD_COMMENT,
+                CardAct::Edit => DIFF_CARD_EDIT,
+                CardAct::Discard => DIFF_CARD_DISCARD,
+            }),
             Self::Item(_) => Some(DIFF_ITEM),
             Self::Gap(_) => Some(DIFF_GAP),
             Self::Thread(_) => Some(DIFF_THREAD_FOLD),
@@ -306,6 +315,41 @@ fn edit_step(command: Command) -> Option<bool> {
         .then_some(command == Command::OlderEdit)
 }
 
+/// The lines of the diff one drawn row shows, and where the row ends, in pixels under the first.
+#[derive(Debug, Clone, PartialEq)]
+struct Framed {
+    bottom: f32,
+    lines: [Option<(HunkId, usize)>; 2],
+}
+
+const fn framed_lines(row: &Row) -> [Option<(HunkId, usize)>; 2] {
+    match *row {
+        Row::Context { id, line, .. } | Row::Removed { id, line } | Row::Added { id, line } => {
+            [Some((id, line)), None]
+        }
+        Row::Pair { id, removed, added } => [
+            match removed {
+                Some(line) => Some((id, line)),
+                None => None,
+            },
+            match added {
+                Some(line) => Some((id, line)),
+                None => None,
+            },
+        ],
+        Row::File { .. }
+        | Row::Item { .. }
+        | Row::Note { .. }
+        | Row::Loose { .. }
+        | Row::Thread { .. }
+        | Row::Hidden { .. }
+        | Row::Why { .. }
+        | Row::Risk { .. }
+        | Row::Hunk { .. }
+        | Row::Gap { .. } => [None, None],
+    }
+}
+
 #[derive(Debug)]
 pub struct DiffPane {
     read_only: bool,
@@ -323,6 +367,10 @@ pub struct DiffPane {
     fit: usize,
     /// The width of the rows and of one text cell, in pixels, as last laid out.
     measured: Rc<Shared<Option<(f32, f32)>>>,
+    /// The height the rows had on screen, in pixels, as last laid out.
+    painted: Rc<Shared<f32>>,
+    /// The rows as last drawn.
+    framed: Vec<Framed>,
     listing: Option<usize>,
     effects: Vec<Effect>,
     follow: bool,
@@ -366,6 +414,8 @@ impl DiffPane {
             rows: 1,
             fit: 1,
             measured: Rc::default(),
+            painted: Rc::default(),
+            framed: Vec::new(),
             listing: None,
             effects: Vec::new(),
             follow: false,
@@ -420,6 +470,25 @@ impl DiffPane {
             .unwrap_or_else(|| self.state.repos().to_vec());
         self.state = self.state.reloaded(files, focus, repos, self.rows);
         self.syntax.reset(self.state.texts());
+        self.framed = Vec::new();
+    }
+
+    /// The lines of the diff that were wholly on screen in the last frame, by hunk and index in it. Empty until the
+    /// rows are laid out at the size they are drawn for.
+    #[must_use]
+    pub fn read_lines(&self) -> Vec<(HunkId, usize)> {
+        let columns = self.measured.get().map(|size| self.columns_for(size));
+        if columns.is_none() || columns != self.state.columns() {
+            return Vec::new();
+        }
+        let height = self.painted.get();
+
+        self.framed
+            .iter()
+            .take_while(|row| row.bottom <= height)
+            .flat_map(|row| row.lines)
+            .flatten()
+            .collect()
     }
 
     /// Names the repos of the diff about to be shown, which its files are matched by.
@@ -455,6 +524,8 @@ impl DiffPane {
             relaxed: self.state.relaxed(),
             threads_hidden: self.state.threads_hidden(),
             item_names: self.state.item_names(),
+            signatures: self.state.signatures(),
+            highlight: self.state.highlight(),
             // A read only pane cannot follow, so it leaves the choice as it was.
             follow: if self.read_only {
                 self.synced.follow
@@ -666,8 +737,9 @@ impl DiffPane {
         }
         self.commit_draft();
         if let Some(text) = self.state.comment_request() {
+            let notes = self.state.comment_notes();
             self.sending = self.state.comments().items().to_vec();
-            self.effects.push(Effect::Send(text));
+            self.effects.push(Effect::Send { text, notes });
         }
         self.keep_in_view();
     }
@@ -833,6 +905,7 @@ impl DiffPane {
                 self.drag_to(row);
                 comment_box::open_box_here(self, None);
             }
+            Pick::Card(..) => {}
             Pick::SaveDraft => comment_box::save_box(self),
             Pick::CancelDraft => comment_box::close_box(self),
             Pick::Submit(event) => comment_box::submit(self, event),
@@ -1456,7 +1529,18 @@ impl DiffPane {
                 .pl(px(f32::from(space::S8)))
                 .text_color(self.colour(Token::InkBright))
                 .child(display("Findings outside this diff")),
-            RowView::Note { flag, text } => self.thread_row(wide, flag.token(), text),
+            RowView::Note {
+                flag,
+                text,
+                card: None,
+                selected,
+            } => self.picked(self.thread_row(wide, flag.token(), text), *selected),
+            RowView::Note {
+                card: Some(card), ..
+            } => self.card_row(wide, card, gutter.on_pick),
+            RowView::Detail { text, selected } => {
+                self.picked(self.thread_row(wide, Token::Ink, text), *selected)
+            }
             RowView::Thread {
                 head,
                 resolved,
@@ -1511,6 +1595,33 @@ impl DiffPane {
             .pl(px(f32::from(space::S8)))
             .text_color(self.colour(token))
             .children(self.wrapped(text, self.note_columns()))
+    }
+
+    /// A finding's summary and detail, then the buttons that act on it.
+    fn picked(&self, row: Div, selected: bool) -> Div {
+        if selected {
+            row.bg(self.colour(Token::Selected))
+        } else {
+            row
+        }
+    }
+
+    fn card_row(&self, wide: Div, card: &Card, on_pick: Option<&OnPick>) -> Div {
+        let buttons = card.actions().map(|(act, label)| {
+            let button = div()
+                .h(px(f32::from(self.config.row_height)))
+                .px(px(f32::from(space::S8)))
+                .border_1()
+                .border_color(self.colour(Token::Line))
+                .text_color(self.colour(Token::InkBright))
+                .child(display(label));
+            self.clickable(button, Pick::Card(card.id, act), on_pick)
+        });
+        let row = wide
+            .pl(px(f32::from(space::S8)))
+            .gap(px(f32::from(space::S8)))
+            .children(buttons);
+        self.picked(row, card.selected)
     }
 
     fn item_row(&self, wide: Div, status: ItemStatus, text: &str) -> Div {
@@ -1584,6 +1695,7 @@ impl DiffPane {
     /// Reads the rows' width and the font's cell width, and draws again when either changed.
     fn measure(&self) -> impl gpui::IntoElement + use<> {
         let measured = Rc::clone(&self.measured);
+        let painted = Rc::clone(&self.painted);
         let font = gpui::font(self.config.font_family.clone());
         let size = px(self.config.font_size);
         canvas(
@@ -1592,6 +1704,8 @@ impl DiffPane {
                 let Ok(cell) = text.advance(text.resolve_font(&font), size, 'm') else {
                     return;
                 };
+                let on_screen = bounds.intersect(&window.content_mask().bounds);
+                painted.set(f32::from(on_screen.size.height));
                 let now = Some((f32::from(bounds.size.width), f32::from(cell.width)));
                 if measured.replace(now) != now {
                     window.request_animation_frame();
@@ -1878,7 +1992,7 @@ impl DiffPane {
                         self.state.files(),
                         self.state.findings(),
                         row,
-                        mode,
+                        (self.state.layout(), mode, self.state.highlight()),
                         (&mut self.cache, &mut self.syntax),
                     )
                     .map(|view| annotated(&self.state, row, view)),
@@ -1949,6 +2063,25 @@ impl DiffPane {
             .child(self.minimap(on_pick))
     }
 
+    fn frame(&self) -> Vec<Framed> {
+        let top = self.state.top();
+        let height = f32::from(self.config.row_height);
+
+        self.state
+            .visible(self.rows)
+            .iter()
+            .enumerate()
+            .scan(0.0_f32, |bottom, (offset, row)| {
+                let lines = self.state.lines(top.saturating_add(offset));
+                *bottom = height.mul_add(lines_f32(lines), *bottom);
+                Some(Framed {
+                    bottom: *bottom,
+                    lines: framed_lines(row),
+                })
+            })
+            .collect()
+    }
+
     fn draw(&mut self, on_pick: Option<&OnPick>) -> AnyElement {
         self.fit_rows();
         let columns = self.measured.get().map(|size| self.columns_for(size));
@@ -1965,7 +2098,13 @@ impl DiffPane {
                 }
             })
             .collect();
-        let body = match self.listing() {
+        let listing = self.listing();
+        self.framed = if listing.is_none() {
+            self.frame()
+        } else {
+            Vec::new()
+        };
+        let body = match listing {
             Some(at) => self.list_body(at, on_pick),
             None => self.diff_body(on_pick),
         };
@@ -2116,9 +2255,11 @@ const fn row_pick(view: &RowView, index: usize) -> Option<Pick> {
         | RowView::Thread { .. }
         | RowView::Line { .. }
         | RowView::Split { .. } => Some(Pick::Line(index)),
-        RowView::Outside | RowView::Note { .. } | RowView::Why { .. } | RowView::Risk { .. } => {
-            None
-        }
+        RowView::Outside
+        | RowView::Note { .. }
+        | RowView::Detail { .. }
+        | RowView::Why { .. }
+        | RowView::Risk { .. } => None,
     }
 }
 
@@ -2647,9 +2788,10 @@ Binary files a/i.png and b/i.png differ
         );
         assert_eq!(
             sent,
-            vec![Effect::Send(
-                "The user's comments on the diff. (1) a.rs line 1 [one]: now!".to_owned()
-            )]
+            vec![Effect::Send {
+                text: "The user's comments on the diff. (1) a.rs line 1 [one]: now!".to_owned(),
+                notes: r#"[{"repo":"","file":"a.rs","line":1,"note":"now!"}]"#.to_owned(),
+            }]
         );
         assert_eq!(
             (texts(&pane), press(&mut pane, "enter", ctrl)),
@@ -3291,6 +3433,43 @@ Binary files a/i.png and b/i.png differ
     }
 
     #[test]
+    fn only_lines_wholly_drawn_at_the_measured_size_are_read() {
+        let lines = ["a"; 40];
+        let mut pane = DiffPane::new(
+            vec![numbered("a.rs", &lines)],
+            Theme::darcula(),
+            DiffConfig::default(),
+        );
+        pane.fit_mode(true, None);
+        pane.resized(Size {
+            width: 800,
+            height: 200,
+        });
+        let id = HunkId { file: 0, hunk: 0 };
+        let drawn = |pane: &mut DiffPane, height: f32| {
+            pane.measured.set(Some((800.0, 8.0)));
+            let columns = pane.columns_for((800.0, 8.0));
+            pane.state.set_columns(Some(columns), pane.rows);
+            pane.framed = pane.frame();
+            pane.painted.set(height);
+            pane.read_lines()
+        };
+
+        pane.framed = pane.frame();
+        let unmeasured = pane.read_lines();
+        let cut = drawn(&mut pane, 99.0);
+        pane.scroll(20);
+        let unpainted = pane.read_lines();
+        let below = drawn(&mut pane, 40.0);
+
+        assert_eq!(
+            (unmeasured, cut, unpainted.len()),
+            (Vec::new(), vec![(id, 0), (id, 1)], 2)
+        );
+        assert_eq!(below, [(id, 18), (id, 19)]);
+    }
+
+    #[test]
     fn a_wheel_that_moves_the_cursor_ends_the_selection() {
         let lines = ["a"; 40];
         let mut pane = DiffPane::new(
@@ -3348,6 +3527,8 @@ Binary files a/i.png and b/i.png differ
             threads_hidden: true,
             follow: true,
             item_names: false,
+            signatures: ob_gui_diff::Signatures::Changed,
+            highlight: ob_gui_diff::Highlight::Characters,
         };
         assert_eq!((start, chosen, taken), (None, all, (None, all)));
         assert_eq!(

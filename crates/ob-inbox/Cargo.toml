@@ -10,13 +10,16 @@ repository.workspace = true
 publish.workspace = true
 
 [dependencies]
+ob-action = { path = "../ob-action" }
 ob-fs = { path = "../ob-fs" }
 ob-time = { path = "../ob-time" }
 ob-history = { path = "../ob-history" }
 ob-proc = { path = "../ob-proc" }
 ob-proto = { path = "../ob-proto" }
 ob-task = { path = "../ob-task" }
+hmac.workspace = true
 serde_json.workspace = true
+sha2.workspace = true
 thiserror.workspace = true
 
 [dev-dependencies]

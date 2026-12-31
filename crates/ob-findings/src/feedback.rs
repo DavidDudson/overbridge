@@ -5,16 +5,17 @@ use std::path::Path;
 use serde_json::Value;
 
 use crate::fields::{Object, at, text};
+use crate::proof;
 use crate::resolve::{Resolved, resolve};
 use crate::store::Store;
 
 /// What became of a finding.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Outcome {
-    /// Undecided, or waiting on a person.
-    Open {
-        reason: Option<String>,
-    },
+    /// Undecided.
+    Open,
+    /// Left for a person to decide.
+    NeedsHuman,
     /// `sha` is the commit that fixed it, when one is recorded.
     Fixed {
         sha: Option<String>,
@@ -22,6 +23,15 @@ pub enum Outcome {
     Skipped {
         reason: Option<String>,
     },
+}
+
+/// Who decided a finding, and how.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Decision {
+    pub by: Option<String>,
+    pub note: Option<String>,
+    /// `as-suggested` or `different`, on a fixed finding.
+    pub how: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -46,6 +56,7 @@ pub struct Item {
     /// The commit it was found in.
     pub sha: Option<String>,
     pub outcome: Outcome,
+    pub decision: Option<Decision>,
 }
 
 fn owned(record: &Object, key: &str) -> Option<String> {
@@ -56,17 +67,24 @@ fn owned(record: &Object, key: &str) -> Option<String> {
 
 fn outcome(decision: Option<&Object>) -> Outcome {
     let Some(decision) = decision else {
-        return Outcome::Open { reason: None };
+        return Outcome::Open;
     };
-    let code = owned(decision, "reason");
-    let reason = owned(decision, "note").or_else(|| code.clone());
+    let reason = owned(decision, "reason");
 
-    match (text(decision, "outcome"), code.as_deref()) {
+    match (text(decision, "outcome"), reason.as_deref()) {
         (Some("actioned"), _) => Outcome::Fixed {
             sha: owned(decision, "fixSha"),
         },
-        (_, Some("needs-human")) => Outcome::Open { reason },
+        (_, Some("needs-human")) => Outcome::NeedsHuman,
         _ => Outcome::Skipped { reason },
+    }
+}
+
+fn decision(decision: &Object) -> Decision {
+    Decision {
+        by: owned(decision, "by"),
+        note: owned(decision, "note"),
+        how: owned(decision, "fix"),
     }
 }
 
@@ -86,12 +104,17 @@ fn item(found: &Resolved) -> Option<Item> {
             .and_then(Value::as_u64)
             .unwrap_or_default(),
         summary: shown("summary"),
-        detail: shown("recommendation"),
+        detail: std::iter::once(shown("recommendation"))
+            .chain(proof::beside(record, &shown("recommendation")))
+            .filter(|part| !part.is_empty())
+            .collect::<Vec<_>>()
+            .join("\n\n"),
         category: owned(record, "triageCategory").unwrap_or_else(|| shown("category")),
         recommend: owned(record, "recommend"),
         repo: owned(record, "repo"),
         sha: owned(record, "sha"),
         outcome: outcome(found.disposition.as_ref()),
+        decision: found.disposition.as_ref().map(decision),
     })
 }
 
@@ -150,7 +173,7 @@ mod tests {
                 "\n",
                 r#"{"kind":"finding","id":"b","at":2,"ws":"w"}"#,
                 "\n",
-                r#"{"kind":"disposition","id":"a","at":3,"ws":"w","outcome":"actioned","fixSha":"bbb2222"}"#,
+                r#"{"kind":"disposition","id":"a","at":3,"ws":"w","outcome":"actioned","fixSha":"bbb2222","fix":"different","by":"agent"}"#,
                 "\n",
                 r#"{"kind":"finding","id":"c","at":4,"ws":"w"}"#,
                 "\n",
@@ -164,8 +187,19 @@ mod tests {
 
         let got: Vec<_> = read(meta.path(), "w")
             .into_iter()
-            .map(|item| (item.id, item.sha, item.outcome))
+            .map(|item| {
+                let decided = item.decision.map(|made| (made.by, made.note, made.how));
+
+                (item.id, item.sha, item.outcome, decided)
+            })
             .collect();
+        let said = |by: Option<&str>, note: Option<&str>, how: Option<&str>| {
+            Some((
+                by.map(str::to_owned),
+                note.map(str::to_owned),
+                how.map(str::to_owned),
+            ))
+        };
 
         assert_eq!(
             got,
@@ -175,21 +209,22 @@ mod tests {
                     Some("aaa1111".to_owned()),
                     Outcome::Fixed {
                         sha: Some("bbb2222".to_owned())
-                    }
+                    },
+                    said(Some("agent"), None, Some("different"))
                 ),
                 (
                     "b".to_owned(),
                     None,
                     Outcome::Skipped {
-                        reason: Some("by design".to_owned())
-                    }
+                        reason: Some("wont-fix".to_owned())
+                    },
+                    said(None, Some("by design"), None)
                 ),
                 (
                     "c".to_owned(),
                     None,
-                    Outcome::Open {
-                        reason: Some("needs-human".to_owned())
-                    }
+                    Outcome::NeedsHuman,
+                    said(None, None, None)
                 ),
             ]
         );

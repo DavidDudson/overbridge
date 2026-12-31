@@ -196,6 +196,17 @@ fn hook_settings<'site>(
     }
 }
 
+/// A question waits for the user unless the root config says otherwise, also when it does not load.
+fn question_timeout(layers: &Result<RootLayers, String>) -> String {
+    layers
+        .as_ref()
+        .ok()
+        .and_then(|root| root.to_json().pointer("/questionTimeout"))
+        .and_then(Json::as_str)
+        .unwrap_or("never")
+        .to_owned()
+}
+
 fn write_claude_settings(
     site: &ScaffoldSite<'_>,
     ws: &ScaffoldWorkspace<'_>,
@@ -224,6 +235,7 @@ fn write_claude_settings(
         hooks: &hooks,
         mcp_servers: &mcp_servers,
         bash_timeout_ms: bash_timeout_ms(ws.repos, layers, owner_of),
+        question_timeout: &question_timeout(layers),
     });
 
     write(&dir.join(".claude").join("settings.json"), &settings)?;
@@ -266,8 +278,8 @@ pub fn scaffold_plugins(
     if let Some(parent) = file.parent() {
         fs::create_dir_all(parent).map_err(ScaffoldError::of)?;
     }
-    ob_fs::write_atomic(&file, plugins_settings_file(&plugins).as_bytes())
-        .map_err(ScaffoldError::of)?;
+    let settings = plugins_settings_file(&plugins, &question_timeout(&layers));
+    ob_fs::write_atomic(&file, settings.as_bytes()).map_err(ScaffoldError::of)?;
 
     Ok(file)
 }
@@ -305,6 +317,7 @@ pub fn scaffold_orchestration(
             plugins: &plugins,
             hooks: &hooks,
             plans_dir: &plans,
+            question_timeout: &question_timeout(&layers),
         }),
     )?;
 

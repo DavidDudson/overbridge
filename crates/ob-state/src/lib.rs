@@ -36,7 +36,7 @@ pub use group::{
     Block, Flags, Group, GroupFacts, Held, REVIEWS, Rank, busy_headline, check_name, group_of,
     order, rank_of,
 };
-pub use kind::{CheckKind, ProblemPr, check_kind, problem_count};
+pub use kind::{ProblemPr, problem_count};
 pub use label::{Headline, card_id, sidebar_label};
 pub use limits::{Limit, Limits};
 pub use model::{
@@ -46,8 +46,8 @@ pub use model::{
 pub use progress::{
     BarCell, Cell, CheckOutcome, CheckResult, Decision, Layer, LocalCheck, LocalFacts, LocalPhase,
     PhaseRecord, PrStatus, Progress, ProgressFacts, ProgressPr, ReviewFacts, Reviewer,
-    ReviewerName, ReviewerState, Segment, Stage, StageGroup, bar, bar_text, least_advanced,
-    progress_of, raw_cells, segments,
+    ReviewerState, Segment, Stage, StageGroup, bar, bar_text, least_advanced, progress_of,
+    raw_cells, segments,
 };
 pub use registry::{Class, Override, Registry, Row};
 pub use step::{Illegal, Region, step};

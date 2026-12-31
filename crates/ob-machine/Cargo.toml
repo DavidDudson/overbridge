@@ -13,11 +13,12 @@ publish.workspace = true
 name = "ob_machine"
 
 [dependencies]
+ob-provider = { path = "../ob-provider" }
 ob-automation = { path = "../ob-automation" }
-ob-cli = { path = "../ob-cli" }
 ob-config = { path = "../ob-config" }
 ob-fs = { path = "../ob-fs" }
 ob-history = { path = "../ob-history" }
+ob-inbox = { path = "../ob-inbox" }
 ob-meter = { path = "../ob-meter" }
 ob-proc = { path = "../ob-proc" }
 ob-proto = { path = "../ob-proto" }
@@ -30,6 +31,9 @@ tokio.workspace = true
 tracing.workspace = true
 
 [dev-dependencies]
+ob-provider-rust = { path = "../ob-provider-rust" }
+ob-provider-nx = { path = "../ob-provider-nx" }
+ob-provider-typescript = { path = "../ob-provider-typescript" }
 num-traits.workspace = true
 pretty_assertions.workspace = true
 rstest.workspace = true

@@ -1,5 +1,7 @@
 //! `findings dispose`: what became of findings.
 
+use std::collections::BTreeSet;
+
 use ob_fs::outcome;
 use ob_shellview::holds_secret;
 use serde_json::{Map, Value};
@@ -8,7 +10,7 @@ use crate::failure::Failure;
 use crate::js;
 use crate::reasons;
 use crate::record::{Disposition, commit_sha};
-use crate::store::Store;
+use crate::store::{Store, safe};
 
 pub(crate) const EXAMPLE: &str = r#"{"id":"a1b2c3d4","outcome":"not-actioned","reason":"incorrect-claim","note":"the caller already validates the input"}"#;
 
@@ -155,7 +157,12 @@ fn apply_extras(
     None
 }
 
-fn disposition_from(raw: &Value, ws: &str, now: u64) -> Result<Disposition, Failure> {
+fn disposition_from(
+    raw: &Value,
+    ws: &str,
+    now: u64,
+    by: &'static str,
+) -> Result<Disposition, Failure> {
     let Some(object) = raw.as_object() else {
         return Err(Failure(format!(
             "{SHAPE}, got {}",
@@ -183,7 +190,7 @@ fn disposition_from(raw: &Value, ws: &str, now: u64) -> Result<Disposition, Fail
         id: id.to_owned(),
         outcome,
         note: note.clone(),
-        by: "agent",
+        by,
         fix: None,
         duplicate_of: None,
         reason: None,
@@ -203,8 +210,35 @@ fn disposition_from(raw: &Value, ws: &str, now: u64) -> Result<Disposition, Fail
     Ok(disposition)
 }
 
+/// The line saying how the finding `id` was fixed, held to a disposition note's limits; a secret is blanked.
+///
+/// # Errors
+/// The note is too short or too long.
+pub fn fix_note(id: &str, note: &str) -> Result<String, NoteFault> {
+    let note = js::one_line(note);
+    let object = Map::from_iter([("note".to_owned(), Value::String(note.clone()))]);
+
+    match basics(&object, id, Some("actioned"), &note) {
+        Some(fault) => Err(NoteFault(fault)),
+        None if holds_secret(&note) => Ok("[redacted]".to_owned()),
+        None => Ok(note),
+    }
+}
+
+/// Why a fix note was refused.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NoteFault(String);
+
+impl std::fmt::Display for NoteFault {
+    fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        out.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for NoteFault {}
+
 /// What became of the local review's findings, for the workspace's outcome record. Best effort.
-fn keep_outcome(done: &[Disposition], ws: &str, now: u64, store: &Store) {
+fn keep_outcome(done: &[Disposition], ws: &str, now: u64, by: &str, store: &Store) {
     let reasons: Vec<String> = done
         .iter()
         .map(|found| {
@@ -224,34 +258,52 @@ fn keep_outcome(done: &[Disposition], ws: &str, now: u64, store: &Store) {
         .iter()
         .zip(&reasons)
         .map(|(found, reason)| {
-            let disposition = if found.outcome == "actioned" {
-                outcome::Disposition::Fixed
-            } else {
-                outcome::Disposition::Dismissed
+            let disposition = match (found.outcome, found.reason) {
+                ("actioned", _) => outcome::Disposition::Fixed,
+                (_, Some("left-unfixed" | "deferred-followup")) => outcome::Disposition::Open,
+                _ => outcome::Disposition::Dismissed,
             };
 
             (found.id.as_str(), disposition, Some(reason.as_str()))
         })
         .collect();
 
-    drop(outcome::dispose(store.meta(), ws, now, &became));
+    let decider = if by == "user" {
+        outcome::Decider::You
+    } else {
+        outcome::Decider::Agent
+    };
+
+    drop(outcome::dispose(store.meta(), ws, now, decider, &became));
 }
 
-/// All items or none.
+/// All items or none, decided by `by`. An agent leaving a finding undone never replaces the user's decision.
 pub(crate) fn dispose(
     items: &[Value],
     ws: &str,
     now: u64,
+    by: &'static str,
     store: &Store,
 ) -> Result<String, Failure> {
-    let known = store.known(ws);
+    // a finding of another or removed workspace holds a PR back too, so it is decided where it is stored
+    let holders: Vec<(String, BTreeSet<String>)> = store
+        .workspaces()
+        .into_iter()
+        .filter(|stem| *stem != safe(ws))
+        .chain([ws.to_owned()])
+        .map(|holder| {
+            let known = store.known(&holder);
+
+            (holder, known)
+        })
+        .collect();
     let mut done: Vec<Disposition> = Vec::new();
     let mut problems: Vec<String> = Vec::new();
 
     for raw in items {
-        match disposition_from(raw, ws, now) {
+        match disposition_from(raw, ws, now, by) {
             Err(Failure(error)) => problems.push(error),
-            Ok(found) if !known.contains(&found.id) => problems.push(format!(
+            Ok(found) if !holders.iter().any(|(_, known)| known.contains(&found.id)) => problems.push(format!(
                 "{}: no such finding in {ws}. Ids come from review aggregate's summary or findings ingest (findings ls lists them)",
                 found.id
             )),
@@ -262,12 +314,45 @@ pub(crate) fn dispose(
     if !problems.is_empty() {
         return Err(Failure(problems.join("\n")));
     }
-    store.append(ws, &done)?;
-    keep_outcome(&done, ws, now, store);
+    let mut kept: BTreeSet<String> = BTreeSet::new();
+
+    for (holder, known) in &holders {
+        let user_decided = store.user_decided(holder);
+        let theirs: Vec<Disposition> = items
+            .iter()
+            .filter_map(|raw| disposition_from(raw, holder, now, by).ok())
+            .filter(|found| {
+                // panel ids name no branch, so another branch's finding may share one
+                known.contains(&found.id)
+                    && (holder.as_str() == ws
+                        || store
+                            .placement(ws, &found.id)
+                            .is_none_or(|ours| store.placement(holder, &found.id) == Some(ours)))
+            })
+            .filter(|found| {
+                let replaces = by == "agent"
+                    && found.outcome == "not-actioned"
+                    && user_decided.contains(&found.id);
+
+                if replaces {
+                    kept.insert(found.id.clone());
+                }
+                !replaces
+            })
+            .collect();
+
+        store.append(holder, &theirs)?;
+        keep_outcome(&theirs, holder, now, by, store);
+    }
+    done.retain(|found| !kept.contains(&found.id));
     let count = |outcome: &str| done.iter().filter(|found| found.outcome == outcome).count();
+    let left = match kept.len() {
+        0 => String::new(),
+        held => format!("; {held} kept the user's decision"),
+    };
 
     Ok(format!(
-        "recorded {} disposition(s): {} actioned, {} not actioned",
+        "recorded {} disposition(s): {} actioned, {} not actioned{left}",
         done.len(),
         count("actioned"),
         count("not-actioned")
@@ -280,6 +365,82 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+
+    #[test]
+    fn a_finding_stored_by_another_workspace_is_decided_there() {
+        let root = tempfile::tempdir().expect("root");
+        let store = Store::new(root.path());
+        let finding = json!({"kind": "finding", "id": "theirs", "at": 1, "ws": "gone",
+            "repo": "app", "branch": "feat", "file": "a.rs", "line": 3});
+
+        store
+            .append("gone", &[finding])
+            .map_err(|failure| failure.0)
+            .expect("stored");
+
+        let item = json!({"id": "theirs", "outcome": "actioned", "note": "long enough note"});
+
+        dispose(&[item], "here", 2, "agent", &store)
+            .map_err(|failure| failure.0)
+            .expect("disposed");
+
+        assert_eq!(
+            crate::undecided::undecided(root.path(), "gone", &["app"], "feat", None),
+            []
+        );
+    }
+
+    #[test]
+    fn a_decision_leaves_another_branchs_finding_of_the_same_id_open() {
+        let root = tempfile::tempdir().expect("root");
+        let store = Store::new(root.path());
+
+        for (ws, branch) in [("here", "mine"), ("there", "theirs")] {
+            let finding = json!({"kind": "finding", "id": "same", "at": 1, "ws": ws,
+                "repo": "app", "branch": branch, "file": "a.rs", "line": 3});
+
+            store
+                .append(ws, &[finding])
+                .map_err(|failure| failure.0)
+                .expect("stored");
+        }
+        let item = json!({"id": "same", "outcome": "actioned", "note": "long enough note"});
+
+        dispose(&[item], "here", 2, "agent", &store)
+            .map_err(|failure| failure.0)
+            .expect("disposed");
+
+        let held = crate::undecided::undecided(root.path(), "there", &["app"], "theirs", None);
+
+        assert_eq!(held.len(), 1);
+    }
+
+    #[test]
+    fn an_agent_skip_never_replaces_the_users_decision() {
+        let root = tempfile::tempdir().expect("root");
+        let store = Store::new(root.path());
+        let finding = json!({"kind": "finding", "id": "a", "at": 1, "ws": "w", "thread": "T"});
+
+        store
+            .append("w", &[finding])
+            .map_err(|failure| failure.0)
+            .expect("stored");
+        let user = json!({"id": "a", "outcome": "actioned", "note": "long enough note"});
+
+        dispose(&[user], "w", 2, "user", &store)
+            .map_err(|failure| failure.0)
+            .expect("user");
+        let agent = json!({"id": "T", "outcome": "not-actioned", "reason": "outdated",
+            "note": "long enough note"});
+        let said = dispose(&[agent], "w", 3, "agent", &store)
+            .map_err(|failure| failure.0)
+            .expect("agent");
+
+        assert_eq!(
+            said,
+            "recorded 0 disposition(s): 0 actioned, 0 not actioned; 1 kept the user's decision"
+        );
+    }
 
     #[test]
     fn a_fix_sha_goes_only_with_an_actioned_finding() {
@@ -299,7 +460,9 @@ mod tests {
             }
 
             assert_eq!(
-                disposition_from(&raw, "w", 1).ok().map(|made| made.fix_sha),
+                disposition_from(&raw, "w", 1, "agent")
+                    .ok()
+                    .map(|made| made.fix_sha),
                 want,
                 "{outcome} {sha}"
             );

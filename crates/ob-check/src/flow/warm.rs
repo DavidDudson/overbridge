@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 
 use ob_checkq::config::WarmSection;
 use ob_checkq::ticket::read_tickets;
-use ob_cli::Env;
+use ob_env::Env;
 use ob_fs::{LockPolicy, StateLock, SystemPace};
 use ob_section::Section as _;
 
@@ -221,9 +221,15 @@ impl Pass<'_> {
                 ws: "",
                 repo,
                 review: false,
-                heavy: is_heavy(&argv),
+                heavy: is_heavy(sources.providers, &argv),
             };
-            let vars = check_env(&caps_of(&config), &who, &env.meta(), sources.vars);
+            let vars = check_env(
+                sources.providers,
+                &caps_of(&config),
+                &who,
+                &env.meta(),
+                sources.vars,
+            );
             let inv = shell::invocation(
                 repo,
                 tree,

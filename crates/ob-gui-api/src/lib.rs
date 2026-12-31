@@ -29,7 +29,7 @@ pub use geometry::{Axis, Direction, PaneId, Rect};
 pub use header::{
     Header, HeaderCard, HeaderChecks, HeaderLayer, HeaderPr, HeaderRepo, PrState, Reviewer,
 };
-pub use highlight::{Colour, Highlight};
+pub use highlight::Colour;
 pub use hold::{HoldFace, HoldKind, HoldWait};
 pub use keys::{Action, WORKSPACE_LIST, action_of, key_name, resolve};
 pub use layout::{Layout, LayoutError};

@@ -1,3 +1,4 @@
+use crate::layering::{AGENT_ROLES, without_roles};
 use serde_json::json;
 
 use crate::js::def;
@@ -6,8 +7,8 @@ use super::{
     ConfigError, Obj, Options, Problems, RootLayers, Value, not_false, parse_agent_gate,
     parse_agent_launch, parse_agent_roles, parse_bindings, parse_check_wake, parse_decorators,
     parse_gh_bulk, parse_logs, parse_native_tools, parse_perf, parse_prices, parse_reclaim,
-    parse_request, parse_review_env, parse_runner_rates, parse_timeouts, parse_watch,
-    parse_working_hours, validate_config,
+    parse_repo_roles, parse_request, parse_review_env, parse_runner_rates, parse_timeouts,
+    parse_watch, parse_working_hours, validate_config,
 };
 
 pub(super) fn assemble(
@@ -99,8 +100,26 @@ pub(super) fn parse_blocks(pred: &mut Problems, raw: &Obj, out: &mut Obj) {
     out.insert("reclaim".into(), parse_reclaim(pred, raw.get("reclaim")));
     out.insert("ghBulk".into(), parse_gh_bulk(pred, raw.get("gh-bulk")));
     out.insert("request".into(), parse_request(pred, raw.get("request")));
+    // Absent unless set: a question then never times out.
+    if let Some(wait) = def(raw, "question-timeout") {
+        match wait
+            .as_str()
+            .filter(|text| QUESTION_TIMEOUTS.contains(text))
+        {
+            Some(wait) => {
+                out.insert("questionTimeout".into(), wait.into());
+            }
+            None => pred.add(
+                "question-timeout",
+                &format!("expected one of {}", QUESTION_TIMEOUTS.join(", ")),
+            ),
+        }
+    }
     out.insert("logs".into(), parse_logs(pred, raw.get("logs")));
 }
+
+/// What Claude Code's `askUserQuestionTimeout` takes.
+const QUESTION_TIMEOUTS: &[&str] = &["never", "60s", "5m", "10m"];
 
 const PTY_KEYS: &[&str] = &["scrollback-kib"];
 
@@ -167,7 +186,11 @@ pub(super) fn validate_layers(
     }
 
     for (name, line) in repos {
-        validate_config(Some(line), &format!("{file} (repos.{name})"), layer)?;
+        let label = format!("{file} (repos.{name})");
+        let mut pred = Problems::new(false);
+        parse_repo_roles(&mut pred, line.get(AGENT_ROLES));
+        pred.finish(&label)?;
+        validate_config(Some(&without_roles(line)), &label, layer)?;
     }
 
     Ok(())

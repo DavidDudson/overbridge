@@ -37,7 +37,8 @@ pub use item_status::{ArchivedItemStatus, ItemStatus, ItemStatusResolver};
 pub use releases::{Release, Releases};
 pub use scope::Scope;
 pub use settings::{
-    ConfigSetting, ConfigSettings, ConfigSource, RegisteredRepo, RepoConfig, RepoOnGithub,
+    ButtonList, ButtonPlace, ConfigButton, ConfigButtonKind, ConfigSetting, ConfigSettings,
+    ConfigSource, RegisteredRepo, RepoConfig, RepoOnGithub,
 };
 pub use severity::{ArchivedFindingSeverity, FindingSeverity, FindingSeverityResolver};
 
@@ -651,6 +652,55 @@ pub struct FinishedRow {
     pub item: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub priority: Option<String>,
+    /// Its PR titles and follow-ups, which a search reads.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub summary: Vec<String>,
+    /// Absent when the release read names none of its pull requests.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub release: Option<FinishedRelease>,
+}
+
+/// CI and token cost with their total, and CI and agent time with theirs. The CI cost is a list-price estimate. An absent
+/// part was not recorded; a partial total left something out.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(default, rename_all = "camelCase")]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "four independent facts about two sums, each its own wire field"
+)]
+pub struct CostTotals {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ci_usd: Option<Figure>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub token_usd: Option<Figure>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub usd: Option<Figure>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ci_ms: Option<Figure>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub agent_ms: Option<Figure>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ms: Option<Figure>,
+    pub cost_partial: bool,
+    pub time_partial: bool,
+    /// Some CI job ran on a runner with no price.
+    pub ci_unpriced: bool,
+    /// Some turn used a model with no price.
+    pub token_unpriced: bool,
+}
+
+/// One workspace's totals.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct WorkspaceCost {
+    pub ws: String,
+    pub cost: CostTotals,
+}
+
+/// The totals of some workspaces, the dearest first, and their sum.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct CostBreakdown {
+    pub total: CostTotals,
+    pub rows: Vec<WorkspaceCost>,
 }
 
 /// What a removed workspace left of itself; an absent fact was not recorded.
@@ -692,6 +742,43 @@ pub struct FinishedFacts {
     pub checks_passed: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub checks_failed: Option<u64>,
+    /// The agent's note of what shipped, a paragraph a layer.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub shipped: Option<String>,
+    /// The tickets left for later; absent when none were recorded.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub follow_ups: Option<Vec<String>>,
+    /// Answered questions, decided review findings and decided proposals, oldest first and the undated last.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub decisions: Vec<FinishedDecision>,
+    /// Follow-up tickets, then findings still open.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub left: Vec<FinishedLeft>,
+}
+
+/// One thing decided while a finished workspace worked.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct FinishedDecision {
+    pub what: String,
+    /// `you` or `agent`; absent when not recorded.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub who: Option<String>,
+    /// Epoch ms; absent when not recorded.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at: Option<u64>,
+}
+
+/// One thing left for later.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct FinishedLeft {
+    /// The follow-up ticket; absent for an open finding.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
+    /// The ticket's title or the finding; absent when a ticket's title is not known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub url: Option<String>,
 }
 
 /// One finished workspace with what became of every step.
@@ -705,7 +792,13 @@ pub struct FinishedSummary {
     pub at: u64,
     #[serde(default)]
     pub facts: FinishedFacts,
+    /// Absent when neither history nor the CI ledger holds anything of it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cost: Option<CostTotals>,
     pub steps: Vec<FinishedStep>,
+    /// Absent when the release read names none of its pull requests.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub release: Option<FinishedRelease>,
 }
 
 /// A local check of a finished workspace and how it last ended.
@@ -775,6 +868,12 @@ wire_enum! {
         Format => "format",
         Test => "test",
         Build => "build",
+        Budget => "budget",
+        Deps => "deps",
+        Visual => "visual",
+        Docs => "docs",
+        Codegen => "codegen",
+        Git => "git",
         Other => "other",
     }
 }
@@ -833,6 +932,7 @@ pub struct FeedbackCounts {
 wire_enum! {
     FeedbackState {
         Open => "open",
+        NeedsHuman => "needs-human",
         Fixed => "fixed",
         Skipped => "skipped",
     }
@@ -888,9 +988,18 @@ pub struct FeedbackItem {
     /// The commit that fixed it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fix: Option<String>,
-    /// Why it is not fixed.
+    /// The reason code of a dismissed finding.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
+    /// Who decided it, such as `agent`, `user`, `aggregate`, `review-outcome` or `review-inferred`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub by: Option<String>,
+    /// The line saying why or how.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
+    /// `as-suggested` or `different`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub how: Option<String>,
 }
 
 /// `GET /view/feedback/<ws>`: every review finding, oldest first.
@@ -1047,6 +1156,9 @@ pub struct SidebarRow {
     /// Why it is frozen, paused or stopped; absent when it is none of those.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hold: Option<Hold>,
+    /// Whole days a draft-only workspace has been idle, once past `icebox.idle-days`.
+    #[serde(default, rename = "idleDays", skip_serializing_if = "Option::is_none")]
+    pub idle_days: Option<u64>,
 }
 
 wire_enum! {
@@ -2008,6 +2120,12 @@ pub struct PrRow {
     pub merged: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ci: Option<String>,
+    /// Each check of the head commit, for the job graph.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub check_jobs: Option<Vec<TopJob>>,
+    /// The head commit has more checks than were read.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub checks_cut: Option<bool>,
     /// The pending checks are all gates, so `ci` reads as passing though the PR cannot merge yet.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub gated: Option<bool>,
@@ -2366,6 +2484,52 @@ pub struct Turn {
     pub context_after: Option<u64>,
 }
 
+/// `GET /view/finished-turns/<ws>`: a finished workspace's turns, oldest first.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct FinishedTurns {
+    pub ws: String,
+    pub turns: Vec<FinishedTurn>,
+}
+
+/// One turn of a finished workspace. An absent figure was not recorded.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct FinishedTurn {
+    /// The turn's start, which names it.
+    pub at: u64,
+    pub ended_at: u64,
+    /// The first line the person typed, redacted.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub prompt: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub context_added: Option<i64>,
+    /// Most used first.
+    #[serde(default)]
+    pub tools: Vec<ToolCalls>,
+    /// Unset when the turn ran no check.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub checks: Option<TurnChecks>,
+    /// Absent for a turn whose changes are no longer kept.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub files: Option<Vec<TurnFile>>,
+    /// The first line of the agent's last message, while the conversation holds it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ending: Option<String>,
+    /// Whether the conversation still holds the turn's text.
+    #[serde(default)]
+    pub readable: bool,
+}
+
+/// `GET /view/finished-turn/<ws>/<at>`: one turn as the conversation holds it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct FinishedTurnText {
+    pub ws: String,
+    pub at: u64,
+    /// Empty once the conversation is gone.
+    #[serde(default)]
+    pub lines: Vec<String>,
+}
+
 /// A task still to do.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
@@ -2410,6 +2574,9 @@ pub struct TaskRow {
     /// What raised it, such as `ci:owner/repo#12`; none for a task the agent added.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub source: Option<String>,
+    /// An inbox message the person did not send opened it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub automated: bool,
 }
 
 impl From<&crate::state::Task> for TaskRow {
@@ -2421,11 +2588,13 @@ impl From<&crate::state::Task> for TaskRow {
             started_at,
             resolution,
             source,
+            automated,
             ..
         } = stored;
 
         Self {
             source: source.clone(),
+            automated: *automated,
             id: *id,
             title: title.clone(),
             kind: kind.into(),
@@ -2516,6 +2685,12 @@ pub struct InboxRow {
     pub route: Option<InboxRoute>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub read_at_ms: Option<u64>,
+    /// When the agent acknowledged it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub acked_at_ms: Option<u64>,
+    /// Replaced, or its cause gone, so it no longer awaits an acknowledgement.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub superseded: bool,
     /// The start of the turn that handled it, where one was running or claimed it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub turn_at: Option<u64>,
@@ -2566,6 +2741,20 @@ pub struct RequestRow {
     pub kind: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub shown: Option<RequestShown>,
+    /// Set on a `prompt` row: a message-stream agent asks, and the answer goes to its session.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub prompt: Option<PromptRef>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct PromptRef {
+    pub request: String,
+    /// The command as shown, only when it holds nothing escaped, so it can be edited and run exactly.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub command: Option<String>,
+    /// The plan an `ExitPlanMode` prompt asks to leave plan mode with, as its document reads.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub plan: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -2587,6 +2776,12 @@ pub struct RequestShown {
     pub waiting: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub script: Option<RequestScript>,
+    /// The text of an ask hook that raised the prompt.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub refusal: Option<String>,
+    /// Long input shown under the card, which need not be in view to approve.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub more: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -2860,6 +3055,26 @@ pub struct Unreleased {
     /// Waiting longer than the repo's `release.stale-after`.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub stale: bool,
+    /// Merged after the commit the repo's release steps describe.
+    #[serde(
+        default,
+        rename = "afterSteps",
+        skip_serializing_if = "std::ops::Not::not"
+    )]
+    pub after_steps: bool,
+}
+
+/// Where a removed workspace's merged change is on the way to release. With no step and no release, it waits for
+/// the next one.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct FinishedRelease {
+    pub repo: String,
+    /// The steps that release it, in order.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub steps: Vec<ReleaseStep>,
+    /// The release that holds it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub released: Option<String>,
 }
 
 /// `GET /view/repos`: every registered repo, by name.
@@ -2962,6 +3177,9 @@ pub struct ArmadaSummaryRow {
     /// From the ticket's start to it landing, or to now.
     #[serde(rename = "tookMs", default, skip_serializing_if = "Option::is_none")]
     pub took_ms: Option<u64>,
+    /// Its workspace's totals.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cost: Option<CostTotals>,
     /// What it needs from the user.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub needs: Option<String>,
@@ -2971,6 +3189,9 @@ pub struct ArmadaSummaryRow {
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ArmadaTotals {
+    /// The totals of the tickets' workspaces.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cost: Option<CostTotals>,
     pub steps: SummarySteps,
     pub checks: SummaryChecks,
     pub prs: u32,

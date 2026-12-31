@@ -10,16 +10,19 @@ mod app_settings;
 mod approvals;
 mod bindings;
 mod close_fully;
+mod comments;
 mod commit_style;
 mod dead;
 mod error;
 mod gates;
 mod item;
+mod jira_cli;
 mod js;
 mod layering;
 mod local_review;
 mod pr_open;
 mod problems;
+mod providers;
 mod repo;
 mod repo_apps;
 mod repo_browser;
@@ -43,17 +46,20 @@ pub use app_settings::{
 pub use approvals::{APPROVAL_KINDS, Approvals};
 pub use bindings::{binding_conflicts, key_owner, new_conflicts};
 pub use close_fully::{CloseFully, CloseSource, close_fully, explicit_close_fully};
+pub use comments::{COMMENT_PROPOSE, COMMENT_REFUSAL, CommentMode, comment_mode};
 pub use commit_style::CommitStyle;
 pub use dead::dead_keys;
 pub use error::ConfigError;
-pub use gates::{gate_flags, gate_lookup, registry};
+pub use gates::{gate_flags, gate_lookup, has_repos, registry};
 pub use item::{Tracker, is_owner_repo, item_id_of, template_fits, tracker};
+pub use jira_cli::{JiraAccount, jira_account};
 pub use js::Json;
 pub use layering::{get_config_value, overlay, resolve_config};
 pub use local_review::{local_review, needs_local_review, repo_roles_path, wants_repo_role};
 pub use ob_ids::is_jira_project;
 pub use ob_section::SectionInfo;
 pub use pr_open::{PrOpen, auto_merge_slugs, pr_open};
+pub use providers::{ProviderOverrides, provider_overrides};
 pub use repo::{Options, validate_config};
 pub use root::{EFFORTS, RootLayers, root_layers_from};
 pub use schema::unknown_key_problem;
@@ -63,7 +69,8 @@ pub use sections::{
 pub use sections_docs::{example_yaml, reference_markdown};
 pub use set::{SetError, parse_config_value, render_value, set_yaml_value};
 pub use settings::{
-    RepoOverrides, SettingChange, SettingEntry, SettingSource, SettingsReport, read_settings,
+    ButtonEntry, ButtonLists, RepoOverrides, SettingChange, SettingEntry, SettingSource,
+    SettingsReport, read_settings,
 };
 pub use window_keys::is_window_chord;
 

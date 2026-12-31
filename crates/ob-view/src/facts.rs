@@ -26,6 +26,8 @@ struct Ticket {
     queued_at_ms: i64,
     #[serde(default)]
     running_since_ms: Option<i64>,
+    #[serde(default)]
+    kind: Option<String>,
 }
 
 /// `<meta>/phase/<ws>.json`.
@@ -94,6 +96,7 @@ fn check_facts(meta: &Path, ws: &str, alive: &dyn Fn(u32) -> bool) -> Vec<CheckF
                 group: ticket.command.split_whitespace().next().map(str::to_owned),
                 command: ticket.command.clone(),
                 running_since_ms: ticket.running_since_ms,
+                kind: ticket.kind.clone(),
             });
         }
 

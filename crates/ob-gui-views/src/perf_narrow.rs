@@ -51,6 +51,7 @@ pub(crate) const fn chips_of(view: PerfView, by: SessionsBy) -> &'static [PerfCh
         | PerfView::Trends
         | PerfView::Procs
         | PerfView::Controls
+        | PerfView::Picks
         | PerfView::Stages
         | PerfView::Cycles
         | PerfView::Prs
@@ -59,6 +60,7 @@ pub(crate) const fn chips_of(view: PerfView, by: SessionsBy) -> &'static [PerfCh
         | PerfView::Reclaimed
         | PerfView::Idle
         | PerfView::QueueHours
+        | PerfView::CostTotals
         | PerfView::Findings => &[],
     }
 }
@@ -77,6 +79,7 @@ pub(crate) const fn has_problems(view: PerfView, by: SessionsBy) -> bool {
         | PerfView::Errors => true,
         PerfView::Dashboard
         | PerfView::Controls
+        | PerfView::Picks
         | PerfView::Machine
         | PerfView::Spawns
         | PerfView::Trends
@@ -88,6 +91,7 @@ pub(crate) const fn has_problems(view: PerfView, by: SessionsBy) -> bool {
         | PerfView::Reclaimed
         | PerfView::Idle
         | PerfView::QueueHours
+        | PerfView::CostTotals
         | PerfView::Findings => false,
     }
 }

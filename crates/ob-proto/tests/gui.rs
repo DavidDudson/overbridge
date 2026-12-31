@@ -2,9 +2,9 @@
 //! unchanged.
 
 use ob_proto::gui::{
-    Agent, Apps, AppsUsage, Bindings, Changed, DiffNotes, DiffView, Feedback, HeldReview, Hello,
-    Inbox, LocalWork, PrThreads, Proposals, Prs, Requests, Resync, Review, Sidebar, Snapshot,
-    SpawnSpec, Stats, TaskStatus, Top, TopMenu, Turns, Worklist,
+    Agent, Apps, AppsUsage, Bindings, Changed, DiffNotes, DiffView, Feedback, FinishedTurnText,
+    FinishedTurns, HeldReview, Hello, Inbox, LocalWork, PrThreads, Proposals, Prs, Requests,
+    Resync, Review, Sidebar, Snapshot, SpawnSpec, Stats, TaskStatus, Top, TopMenu, Turns, Worklist,
 };
 use ob_testkit::{fixture, read_json};
 use pretty_assertions::assert_eq;
@@ -55,6 +55,8 @@ fn every_fixture_parses_as_its_model_and_writes_back_unchanged() -> Result<(), S
             "gui-check-queue" => round_trip::<ob_proto::gui::check_queue::CheckQueue>(&json, &file),
             "gui-checks" => round_trip::<ob_proto::gui::checks::Checks>(&json, &file),
             "gui-turns" => round_trip::<Turns>(&json, &file),
+            "gui-finished-turns" => round_trip::<FinishedTurns>(&json, &file),
+            "gui-finished-turn" => round_trip::<FinishedTurnText>(&json, &file),
             "gui-requests" => round_trip::<Requests>(&json, &file),
             "gui-proposals" => round_trip::<Proposals>(&json, &file),
             "gui-armadas" => round_trip::<ob_proto::gui::Armadas>(&json, &file),

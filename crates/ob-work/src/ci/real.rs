@@ -3,24 +3,25 @@
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use ob_gh::{CheckRow, LogTarget};
+use ob_gh::{CheckRow, CiRuns, LogTarget};
 use serde_json::{Value, json};
 
 use super::rows::read_rows;
 use super::{Host, Reply, Unreadable};
 use crate::Server;
 use crate::pr_target::Target;
-use ob_gh::{Fetched, LogError, LogStore, Section, fetch_detail, gh_run};
+use ob_gh::{Fetched, LogError, Section, gh_run};
 
 /// The server to ask first and the meta folder the log cache lives in.
 pub(super) struct Real<'run> {
     server: &'run dyn Server,
     meta: PathBuf,
+    runs: CiRuns,
 }
 
 impl<'run> Real<'run> {
-    pub(super) fn new(server: &'run dyn Server, meta: PathBuf) -> Self {
-        Self { server, meta }
+    pub(super) fn new(server: &'run dyn Server, meta: PathBuf, runs: CiRuns) -> Self {
+        Self { server, meta, runs }
     }
 }
 
@@ -86,7 +87,11 @@ impl Host for Real<'_> {
             return reply;
         }
 
-        fetch_detail(&LogStore::new(&self.meta), slug, target)
+        (self.runs.log)(&self.meta, slug, target, &|| None)
+    }
+
+    fn runs(&self) -> CiRuns {
+        self.runs
     }
 
     fn pause(&self, millis: u64) {
