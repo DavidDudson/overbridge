@@ -660,7 +660,7 @@ mod tests {
     }
 
     #[test]
-    fn a_workspace_follows_the_first_repo_it_claimed() {
+    fn a_workspace_follows_the_first_repo_added_to_it() {
         let record = json!({"repos": {"web": {}, "api": {}}});
 
         assert_eq!(record.as_object().and_then(first_repo), Some("web"));

@@ -657,7 +657,7 @@
       }
     },
     "repo-agent-roles": {
-      "description": "This repo's agent roles, over the top-level agent-roles field by field. A workspace with several repos launches with its first repo's roles; a review takes the reviewed repo's reviewer. The orchestrator has none.",
+      "description": "This repo's agent roles, over the top-level agent-roles field by field. A workspace with several repos launches with the roles of the first repo added to it; a review takes the reviewed repo's reviewer. The orchestrator has none.",
       "type": "object",
       "additionalProperties": false,
       "properties": {
