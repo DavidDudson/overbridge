@@ -144,7 +144,7 @@ Read nothing more. The bundle from "Where the facts come from" holds each unreso
 If a thread shows `outdated`, read the code as it is now before deciding whether the finding still applies. A `cut short by GitHub's page size`
 line means more exist: say so and rerun with `--fresh` after you resolve this batch.
 
-No unresolved threads and no review body asking for something: say so and stop. The bundle holds review threads and review summaries, not plain PR conversation comments. If the task or the user points at one, take its text from them rather than concluding there is no feedback.
+No unresolved threads and no review body asking for something: run step 1b, say so and stop. The bundle holds review threads and review summaries, not plain PR conversation comments. If the task or the user points at one, take its text from them rather than concluding there is no feedback.
 
 ## 1b. Record the findings
 

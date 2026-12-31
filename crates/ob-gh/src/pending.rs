@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 pub type Graphql<'a> = &'a dyn Fn(&str, Value) -> Result<Value, String>;
 
 const FIND: &str = "query($owner:String!,$name:String!,$pr:Int!){ repository(owner:$owner,name:$name){ pullRequest(number:$pr){ \
-id reviews(states:PENDING,first:1){ nodes{ id comments{ totalCount } } } } } }";
+id reviews(states:PENDING,first:1){ nodes{ id comments(first:100){ totalCount nodes{ path body originalLine originalCommit{ oid } } } } } } } }";
 const OPEN: &str = "mutation($pr:ID!,$head:GitObjectID){ addPullRequestReview(input:{pullRequestId:$pr,commitOID:$head}){ pullRequestReview{ id } } }";
 const ADD: &str = "mutation($review:ID!,$path:String!,$body:String!,$line:Int!,$side:DiffSide!,$startLine:Int,$startSide:DiffSide){ \
 addPullRequestReviewThread(input:{pullRequestReviewId:$review,path:$path,body:$body,line:$line,side:$side,startLine:$startLine,startSide:$startSide}){ \
@@ -44,6 +44,28 @@ pub struct Found {
 pub struct PendingReview {
     pub id: String,
     pub comments: u64,
+    /// The first 100 of them.
+    pub notes: Vec<PendingNote>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PendingNote {
+    pub path: String,
+    pub body: String,
+    pub line: u64,
+    pub sha: Option<String>,
+}
+
+fn pending_note(node: &Value) -> Option<PendingNote> {
+    Some(PendingNote {
+        path: text(node, "/path")?,
+        body: text(node, "/body")?,
+        line: node
+            .pointer("/originalLine")
+            .and_then(Value::as_u64)
+            .unwrap_or_default(),
+        sha: text(node, "/originalCommit/oid"),
+    })
 }
 
 fn text(node: &Value, pointer: &str) -> Option<String> {
@@ -83,6 +105,13 @@ pub fn find(run: Graphql<'_>, slug: &str, number: u64) -> Result<Found, String> 
                     .pointer("/comments/totalCount")
                     .and_then(Value::as_u64)
                     .unwrap_or_default(),
+                notes: node
+                    .pointer("/comments/nodes")
+                    .and_then(Value::as_array)
+                    .into_iter()
+                    .flatten()
+                    .filter_map(pending_note)
+                    .collect(),
             })
         }),
     })
