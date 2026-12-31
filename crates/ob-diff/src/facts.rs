@@ -4,8 +4,9 @@
 use std::collections::{HashMap, HashSet};
 
 use crate::js::{indent_of, trim};
-use crate::syntax::{Feature, Syntax, lex, spanning_text};
+use crate::syntax::{lex, spanning_text};
 use crate::types::{DiffLine, Hunk, LineKind, Token, TokenKind};
+use ob_lang::{Feature, Syntax};
 
 /// Above this many token pairs a block is not aligned and all of it counts as changed, which shows it.
 const MAX_CELLS: usize = 250_000;

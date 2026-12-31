@@ -12,6 +12,7 @@ use crate::diff_matters::FileRules;
 pub(crate) fn notes_of(diff: &str, settings: &Settings) -> Option<DiffNotes> {
     let options = FocusOptions {
         generated: settings.generated.clone(),
+        languages: crate::providers::DIFF,
         ..FocusOptions::default()
     };
     let files = ob_diff::analyze(&ob_diff::parse_diff(diff).ok()?, &options).ok()?;

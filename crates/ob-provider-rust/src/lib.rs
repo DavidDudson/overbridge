@@ -1,5 +1,6 @@
 //! What the engine needs to know about a Rust project.
 
+use ob_lang::{Feature, Language, LineRules, Syntax};
 use ob_provider::{Facts, Kind, LspServer, Marker, Provider};
 
 pub const EXTENSIONS: &[&str] = &["rs"];
@@ -33,3 +34,32 @@ pub const PROVIDER: Provider = Provider {
         ..Facts::NONE
     },
 };
+
+const LINES: LineRules = LineRules {
+    comment: &["//"],
+    imports: Some(r"(?m)^\s*(?:pub(?:\([^)]*\))?\s+)?(?:use\s+[^;]+;|extern\s+crate\s+[^;]+;)\s*$"),
+    opener: Some(r"^(?:pub(?:\([^)]*\))?\s+)?use\s+[A-Za-z0-9_:]*\{$"),
+    ..LineRules::PLAIN
+};
+
+const SYNTAX: Syntax = Syntax {
+    keywords: &[
+        "Self", "as", "async", "await", "break", "const", "continue", "crate", "dyn", "else",
+        "enum", "extern", "false", "fn", "for", "if", "impl", "in", "let", "loop", "match", "mod",
+        "move", "mut", "pub", "ref", "return", "self", "static", "struct", "super", "trait",
+        "true", "type", "unsafe", "use", "where", "while",
+    ],
+    features: &[
+        Feature::BlockComments,
+        Feature::MultilineStrings,
+        Feature::RustLiterals,
+    ],
+    ..Syntax::C_LIKE
+};
+
+/// How the diff reads these files.
+pub const DIFF: &[Language] = &[Language {
+    extensions: EXTENSIONS,
+    lines: &LINES,
+    syntax: SYNTAX,
+}];

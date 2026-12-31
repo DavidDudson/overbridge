@@ -7,6 +7,7 @@ mod offer;
 pub use activate::{Activation, Evidence, Overrides, Source, activate};
 pub use offer::{disabled_skills, withheld_tools};
 
+use ob_lang::Languages;
 use ob_section::SectionInfo;
 use serde::Serialize;
 
@@ -183,24 +184,41 @@ pub enum Defect {
 
 /// Providers in registration order.
 #[derive(Debug, Clone, Copy)]
-pub struct Registry(&'static [Provider]);
+pub struct Registry {
+    providers: &'static [Provider],
+    diff: Languages,
+}
 
 impl Registry {
     #[must_use]
     pub const fn new(providers: &'static [Provider]) -> Self {
-        Self(providers)
+        Self {
+            providers,
+            diff: Languages::NONE,
+        }
+    }
+
+    /// The same registry, reading diffs with these languages.
+    #[must_use]
+    pub const fn with_diff(self, diff: Languages) -> Self {
+        Self { diff, ..self }
+    }
+
+    #[must_use]
+    pub const fn diff(self) -> Languages {
+        self.diff
     }
 
     #[must_use]
     pub const fn providers(self) -> &'static [Provider] {
-        self.0
+        self.providers
     }
 
     fn facts<Item>(
         self,
         pick: fn(&'static Facts) -> &'static [Item],
     ) -> impl Iterator<Item = &'static Item> {
-        self.0
+        self.providers
             .iter()
             .flat_map(move |provider| pick(&provider.facts))
     }
@@ -235,31 +253,36 @@ impl Registry {
 
     /// The config sections the providers own, in registration order.
     pub fn sections(self) -> impl Iterator<Item = SectionInfo> {
-        self.0.iter().filter_map(|provider| provider.section)
+        self.providers
+            .iter()
+            .filter_map(|provider| provider.section)
     }
 
     /// # Errors
     /// The first [`Defect`] in registration order.
     pub fn check(self) -> Result<(), Defect> {
-        self.0.iter().enumerate().try_for_each(|(index, provider)| {
-            let earlier = self.0.get(..index).unwrap_or_default();
-            let listed = |id: &str| earlier.iter().any(|other| other.id == id);
+        self.providers
+            .iter()
+            .enumerate()
+            .try_for_each(|(index, provider)| {
+                let earlier = self.providers.get(..index).unwrap_or_default();
+                let listed = |id: &str| earlier.iter().any(|other| other.id == id);
 
-            if listed(provider.id) {
-                return Err(Defect::Duplicate(provider.id));
-            }
+                if listed(provider.id) {
+                    return Err(Defect::Duplicate(provider.id));
+                }
 
-            provider
-                .requires
-                .iter()
-                .find(|id| !listed(id))
-                .map_or(Ok(()), |requires| {
-                    Err(Defect::Unmet {
-                        id: provider.id,
-                        requires,
+                provider
+                    .requires
+                    .iter()
+                    .find(|id| !listed(id))
+                    .map_or(Ok(()), |requires| {
+                        Err(Defect::Unmet {
+                            id: provider.id,
+                            requires,
+                        })
                     })
-                })
-        })
+            })
     }
 }
 

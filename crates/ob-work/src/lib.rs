@@ -280,7 +280,7 @@ pub fn run_with(
         ["diff", "focus", rest @ ..] => diff::run(env, rest, io),
         ["diff", "open", rest @ ..] => diff_open::run(env, &diff_open::Desktop, rest, io),
         ["diff", "panel", rest @ ..] => diff_panel::run(env, rest, io),
-        ["diff", rest @ ..] => diff_show::run(env, &diff_git::Proc, rest, io),
+        ["diff", rest @ ..] => diff_show::run(env, &diff_git::Proc, (rest, providers.diff()), io),
         ["local-review", "clear", rest @ ..] => ob_review::clear_local(env, rest, io),
         ["app", rest @ ..] => app::run(env, &app::System, app::starter(), rest, io),
         ["artifacts", rest @ ..] => artifacts::run(env, &artifacts::Host::from_process(), rest, io),

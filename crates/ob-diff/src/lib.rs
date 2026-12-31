@@ -15,6 +15,8 @@ mod render;
 mod rules;
 mod stats;
 mod syntax;
+#[cfg(test)]
+mod testing;
 mod types;
 
 /// A file over this is coloured hunk by hunk: parsing more in one piece would overrun a frame.
@@ -22,6 +24,7 @@ pub const MAX_WHOLE_BYTES: usize = 64 * 1024;
 
 pub use analyze::analyze;
 pub use error::DiffError;
+pub use ob_lang::Languages;
 /// Whether `path` is named or placed as a test file.
 #[must_use]
 pub fn is_test_path(path: &str) -> bool {
