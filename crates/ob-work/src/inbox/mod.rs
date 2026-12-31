@@ -393,6 +393,7 @@ fn push(meta: &Path, ws: &str, flags: Flags, io: &mut Io<'_>) -> Exit {
         source: event.id.clone(),
         kind,
         title: event.summary.clone(),
+        automated: true,
     });
 
     let stored = update(meta, ws, &SystemPace, |mut all| {

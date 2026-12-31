@@ -34,6 +34,8 @@ pub struct EventIn {
     #[serde(default)]
     pub read_at_ms: Option<u64>,
     #[serde(default)]
+    pub acked_at_ms: Option<u64>,
+    #[serde(default)]
     pub turn_at: Option<u64>,
     #[serde(default)]
     pub gave_up_at_ms: Option<u64>,
@@ -75,6 +77,7 @@ pub fn inbox(input: &Input) -> Inbox {
                     sender: event.sender,
                     route: event.route,
                     read_at_ms: event.read_at_ms,
+                    acked_at_ms: event.acked_at_ms,
                     turn_at: event.turn_at,
                     why: event.why.clone(),
                 }

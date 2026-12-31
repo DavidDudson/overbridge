@@ -1,4 +1,4 @@
-//! What the Inbox panel says: its counts, and a row for each message under "Unread" and "Earlier".
+//! What the Inbox panel says: its counts, and a row for each message under "Unread", "Delivered" and "Acknowledged".
 
 use std::cmp::Reverse;
 use std::collections::BTreeMap;
@@ -63,6 +63,25 @@ pub(crate) struct Panel {
     pub(crate) body: Body,
 }
 
+/// How far a message got with the agent.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Stage {
+    Unread,
+    /// Read, and not acknowledged.
+    Delivered,
+    Acknowledged,
+}
+
+impl Stage {
+    const fn of(event: &InboxRow) -> Self {
+        match (event.read, event.acked_at_ms) {
+            (false, _) => Self::Unread,
+            (true, None) => Self::Delivered,
+            (true, Some(_)) => Self::Acknowledged,
+        }
+    }
+}
+
 /// `chosen` holds the rows the user opened or closed; the others are open while unread.
 pub(crate) fn panel(
     read: Option<&Inbox>,
@@ -76,14 +95,14 @@ pub(crate) fn panel(
         };
     };
     let now_ms = u64::try_from(now.as_millisecond()).unwrap_or_default();
-    let run = |read: bool| {
+    let run = |stage: Stage| {
         let mut events: Vec<&InboxRow> = inbox
             .events
             .iter()
-            .filter(|event| event.read == read)
+            .filter(|event| Stage::of(event) == stage)
             .collect();
-        // unread by kind, then newest first; earlier ones keep the order served
-        if !read {
+        // unread by kind, then newest first; read ones keep the order served
+        if stage == Stage::Unread {
             events.sort_by_key(|event| {
                 let rank = ob_fs::inbox::priority_of(&event.category).unwrap_or(u8::MAX);
 
@@ -97,10 +116,14 @@ pub(crate) fn panel(
             .collect::<Vec<_>>()
     };
     let unread = inbox.events.iter().filter(|event| !event.read).count();
-    let runs: Vec<_> = [("Unread", run(false)), ("Earlier", run(true))]
-        .into_iter()
-        .filter(|(_, rows)| !rows.is_empty())
-        .collect();
+    let runs: Vec<_> = [
+        ("Unread", run(Stage::Unread)),
+        ("Delivered", run(Stage::Delivered)),
+        ("Acknowledged", run(Stage::Acknowledged)),
+    ]
+    .into_iter()
+    .filter(|(_, rows)| !rows.is_empty())
+    .collect();
     let body = if runs.is_empty() {
         Body::Said(NOTHING)
     } else {
@@ -270,6 +293,11 @@ fn message(event: &InboxRow, chosen: &BTreeMap<String, bool>, now_ms: u64) -> Me
         detail: body
             .chain(event.why.as_deref().map(clean))
             .chain([arrived])
+            .chain(
+                event
+                    .acked_at_ms
+                    .map(|at| format!("Acknowledged {}", since(at, now_ms))),
+            )
             .chain(report)
             .collect(),
         line_ink: if event.stuck {

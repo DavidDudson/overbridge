@@ -2330,6 +2330,9 @@ pub struct TaskRow {
     /// What raised it, such as `ci:owner/repo#12`; none for a task the agent added.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub source: Option<String>,
+    /// An inbox message the person did not send opened it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub automated: bool,
 }
 
 impl From<&crate::state::Task> for TaskRow {
@@ -2341,11 +2344,13 @@ impl From<&crate::state::Task> for TaskRow {
             started_at,
             resolution,
             source,
+            automated,
             ..
         } = stored;
 
         Self {
             source: source.clone(),
+            automated: *automated,
             id: *id,
             title: title.clone(),
             kind: kind.into(),
@@ -2432,6 +2437,9 @@ pub struct InboxRow {
     pub route: Option<InboxRoute>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub read_at_ms: Option<u64>,
+    /// When the agent acknowledged it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub acked_at_ms: Option<u64>,
     /// The start of the turn that handled it, where one was running or claimed it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub turn_at: Option<u64>,

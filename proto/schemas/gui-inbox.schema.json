@@ -13,6 +13,15 @@
     },
     "InboxRow": {
       "properties": {
+        "ackedAtMs": {
+          "description": "When the agent acknowledged it.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
         "ageSecs": {
           "format": "uint64",
           "minimum": 0,

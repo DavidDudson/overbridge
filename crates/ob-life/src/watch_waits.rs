@@ -28,6 +28,7 @@ fn send(ctx: &mut Ctx<'_>, ws: &str, once: &Once<'_>, title: String) -> Result<b
         source: once.id.to_owned(),
         kind: TaskKind::Impl,
         title,
+        automated: true,
     };
 
     if let Err(why) = raise(&ctx.env.meta(), ws, &[task], &SystemPace) {

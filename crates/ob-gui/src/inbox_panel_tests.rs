@@ -61,7 +61,7 @@ fn unread_are_open_and_ordered_by_kind_then_time() {
         runs(got),
         [
             ("Unread", unread.map(|id| (id.to_owned(), true)).to_vec()),
-            ("Earlier", vec![("earlier".to_owned(), false)]),
+            ("Delivered", vec![("earlier".to_owned(), false)]),
         ]
     );
 }
@@ -99,6 +99,34 @@ fn a_row_leads_to_its_turn_only_once_it_is_handled() {
 }
 
 #[test]
+fn read_messages_are_told_apart_by_acknowledgement() {
+    let mut acked = event("message", "acked", 1, true);
+    acked["ackedAtMs"] = json!(300_000);
+    let read = inbox(
+        &json!([
+            acked,
+            event("message", "new", 1, false),
+            event("message", "seen", 1, true)
+        ]),
+        2,
+    );
+
+    assert_eq!(
+        runs(panel(Some(&read), &BTreeMap::new(), now())),
+        [
+            ("Unread", vec![("new".to_owned(), true)]),
+            ("Delivered", vec![("seen".to_owned(), false)]),
+            ("Acknowledged", vec![("acked".to_owned(), false)]),
+        ]
+    );
+    let Body::Listed(runs) = panel(Some(&read), &BTreeMap::new(), now()).body else {
+        panic!("no rows");
+    };
+    let said = &runs[2].1[0].detail;
+    assert_eq!(said.last().map(String::as_str), Some("Acknowledged 5m ago"));
+}
+
+#[test]
 fn a_row_the_user_toggled_stays_as_chosen() {
     let read = inbox(
         &json!([
@@ -113,7 +141,7 @@ fn a_row_the_user_toggled_stays_as_chosen() {
         runs(panel(Some(&read), &chosen, now())),
         [
             ("Unread", vec![("new".to_owned(), false)]),
-            ("Earlier", vec![("old".to_owned(), true)]),
+            ("Delivered", vec![("old".to_owned(), true)]),
         ]
     );
 }

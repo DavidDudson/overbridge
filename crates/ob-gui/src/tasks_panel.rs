@@ -52,6 +52,8 @@ pub(crate) struct Row {
     pub(crate) note: Option<String>,
     /// What raised it; none for a task the agent added.
     pub(crate) from: Option<String>,
+    /// An automated inbox message opened it: the row shows the inbox icon.
+    pub(crate) automated: bool,
     /// The row the agent is on.
     pub(crate) current: bool,
     /// The state's drawing; it moves only on the row a busy agent is on.
@@ -174,6 +176,7 @@ fn row(status: &TaskStatus, task: &TaskRow, turn: Turn, now: Timestamp) -> Row {
             .source
             .as_deref()
             .map(|source| origin(source, task.kind)),
+        automated: task.automated,
         current: turn != Turn::Elsewhere,
     }
 }

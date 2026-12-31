@@ -247,6 +247,7 @@ fn asked_of(cause: &Cause) -> Raise {
         source: format!("{source}:{at}"),
         kind,
         title,
+        automated: true,
     }
 }
 

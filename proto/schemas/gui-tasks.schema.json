@@ -123,6 +123,10 @@
     "TaskRow": {
       "description": "One task of the whole list.",
       "properties": {
+        "automated": {
+          "description": "An inbox message the person did not send opened it.",
+          "type": "boolean"
+        },
         "id": {
           "format": "uint64",
           "minimum": 0,

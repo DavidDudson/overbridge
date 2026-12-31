@@ -1217,6 +1217,7 @@ fn inbox_view(meta: &Path, ws: String, now_ms: u64) -> Result<Value, ViewError> 
             summary: event.summary,
             at_ms: event.at_ms,
             read_at_ms: event.read_at_ms,
+            acked_at_ms: event.acked_at_ms,
             turn_at: event.extra.get("turnAt").and_then(Value::as_u64),
             gave_up_at_ms: event.gave_up_at_ms,
             why: event.why,
