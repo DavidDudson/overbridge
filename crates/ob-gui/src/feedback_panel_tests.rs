@@ -141,6 +141,30 @@ fn a_row_says_who_decided_and_how_and_offers_the_other_decisions() {
             vec![Actioned],
         ),
     ];
+    // only left or put off, so it can still be dismissed
+    let put_off = [
+        ("left-unfixed", "Left unfixed by the review"),
+        ("deferred-followup", "Deferred by the review"),
+    ];
+    for (reason, said) in put_off {
+        let feedback = Feedback {
+            ws: "w".to_owned(),
+            items: vec![FeedbackItem {
+                by: Some("review-outcome".to_owned()),
+                reason: Some(reason.to_owned()),
+                ..item(Skipped, None, None)
+            }],
+        };
+        let Body::Listed(rows) = panel(Some(&feedback), Some("a")).body else {
+            panic!("rows");
+        };
+        let got: Vec<_> = rows
+            .into_iter()
+            .map(|row| (row.decision, row.offers))
+            .collect();
+
+        assert_eq!(got, [(said.to_owned(), vec![Actioned, Dismissed])]);
+    }
 
     for (state, by, how, said, offered) in cases {
         let feedback = Feedback {

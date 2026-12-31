@@ -7,6 +7,8 @@ use crate::indicators::clean;
 use crate::lucide::Lucide;
 
 pub(crate) const NOTHING: &str = "No review feedback here yet.";
+const UNFIXED: &str = "left-unfixed";
+const DEFERRED: &str = "deferred-followup";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Row {
@@ -19,7 +21,7 @@ pub(crate) struct Row {
     pub(crate) advice: String,
     /// The commit it was found in, and the one that fixed it.
     pub(crate) commits: String,
-    /// Actioned or dismissed, how, and who decided; empty while undecided.
+    /// How it was decided or who left it for you; empty while open.
     pub(crate) decision: String,
     /// The problem, the solution and the proof; empty unless picked.
     pub(crate) said: Vec<String>,
@@ -123,6 +125,8 @@ fn decision(item: &FeedbackItem) -> String {
         Some("user") => "you",
         Some("agent") => "the agent",
         Some("aggregate") => "the review panel",
+        Some("review-outcome") => "the review",
+        Some("review-inferred") => "a later review",
         Some(other) => other,
         None => "unknown",
     };
@@ -137,6 +141,12 @@ fn decision(item: &FeedbackItem) -> String {
             };
 
             format!("Actioned by {who}{how}")
+        }
+        FeedbackState::Skipped if item.reason.as_deref() == Some(UNFIXED) => {
+            format!("Left unfixed by {who}")
+        }
+        FeedbackState::Skipped if item.reason.as_deref() == Some(DEFERRED) => {
+            format!("Deferred by {who}")
         }
         FeedbackState::Skipped => {
             let reason = item
@@ -155,15 +165,15 @@ fn decision(item: &FeedbackItem) -> String {
     clean(&format!("{said}{note}"))
 }
 
-fn offers(state: FeedbackState) -> Vec<Decide> {
+/// A finding only left or put off can still be dismissed.
+fn offers(state: FeedbackState, reason: Option<&str>) -> Vec<Decide> {
+    let dismissed = state == FeedbackState::Skipped && !matches!(reason, Some(UNFIXED | DEFERRED));
+
     [Decide::Actioned, Decide::Dismissed]
         .into_iter()
-        .filter(|offer| {
-            !matches!(
-                (offer, state),
-                (Decide::Actioned, FeedbackState::Fixed)
-                    | (Decide::Dismissed, FeedbackState::Skipped)
-            )
+        .filter(|offer| match offer {
+            Decide::Actioned => state != FeedbackState::Fixed,
+            Decide::Dismissed => !dismissed,
         })
         .collect()
 }
@@ -191,7 +201,11 @@ fn row(item: &FeedbackItem, picked: Option<&str>) -> Row {
         } else {
             Vec::new()
         },
-        offers: if open { offers(item.state) } else { Vec::new() },
+        offers: if open {
+            offers(item.state, item.reason.as_deref())
+        } else {
+            Vec::new()
+        },
         picked: open,
     }
 }

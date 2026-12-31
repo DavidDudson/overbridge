@@ -871,7 +871,7 @@ pub struct FeedbackItem {
     /// The reason code of a dismissed finding.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
-    /// Who decided it: `agent`, `user` or `aggregate`.
+    /// Who decided it, such as `agent`, `user`, `aggregate`, `review-outcome` or `review-inferred`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub by: Option<String>,
     /// The line saying why or how.

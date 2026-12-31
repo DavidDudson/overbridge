@@ -47,9 +47,11 @@ pub(super) fn sync(shell: &mut Shell, cx: &Context<'_, Shell>) {
 }
 
 /// Reads again when the workspace the panel is up for changed. A closed panel reads when it next comes up.
-pub(super) fn stale(shell: &Shell, ws: String, cx: &Context<'_, Shell>) {
-    if shell.feedback.asked.as_deref() == Some(&ws) {
-        shell.read_view(ViewKey::Feedback(ws), cx);
+pub(super) fn stale(shell: &Shell, ws: &str, cx: &Context<'_, Shell>) {
+    let asked = shell.feedback.asked.clone();
+
+    if let Some(asked) = asked.filter(|asked| ws.is_empty() || asked == ws) {
+        shell.read_view(ViewKey::Feedback(asked), cx);
     }
 }
 
