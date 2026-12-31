@@ -5,7 +5,7 @@ description: 'Check a work item is one goal and say PROCEED, SPLIT or CLARIFY. U
 
 # Scope an item
 
-Decide whether one branch and one PR can finish this item. Read-only: create, edit and transition nothing.
+Decide whether one branch and one PR can finish this item. Read-only: create, edit and transition nothing, except the estimate below.
 
 ## Extensions
 
@@ -41,6 +41,18 @@ Check each against the body and quote the line that decides it:
 
 `ext: verdict` (what to record with the verdict, such as an estimate).
 
+## Estimate
+
+When `mcp__overbridge__config_get {"key": "project-management.sync.estimate-field"}` is set, estimate the item (story points 1, 2, 3, 5, 8 or 13, unless `ext: verdict` names another scale) and write it, after a `PROCEED` only:
+
+```text
+mcp__overbridge__item_edit {"id": "<id>", "estimate": "<points>"}
+```
+
+It writes only a blank field. On `"differs": true`, report the existing value beside yours and leave it.
+
+## Print
+
 Print exactly one of:
 
 - `PROCEED`: one goal, checkable, reviewable as one PR. One line of why.
@@ -52,6 +64,8 @@ Print exactly one of:
 A `SPLIT` or a closed duplicate can leave nothing to run in this workspace (the slices are filed for other workspaces). Then, after filing, call `mcp__overbridge__cleanup_mark {"reason": "split into <ids>", "items": "<ids>"}`. A `CLARIFY` stays open: do not mark it.
 
 With `closeFully.on` (`mcp__overbridge__ship_prepare` prints it), no PR may close only part of an item. So an item that would leave work over is a `SPLIT` now: the parent becomes the epic and each slice a child. The parent closes only once its children do, and may close automatically then: file every slice now, and make any acceptance criterion of the parent itself a child, not a box on the parent. Never `PROCEED` expecting to follow up later.
+
+An item that is only blocked is not a question. When nothing can ship until another open item lands, say which, run `mcp__overbridge__wait {"workspace": "<this workspace>", "until": ["issue-merged:<owner>/<repo>#<n>"]}` and end the turn. A blocker that is not a GitHub issue waits on its open PR (`pr-merged:<owner>/<repo>#<n>`); with no PR, ask. An armada member blocked by another item of its armada runs `mcp__overbridge__armada_blocked {"on": "<item>", "why": "<why>"}` instead of `wait`. Do not ask whether to park or stop, do not start the blocker's workspace and do not mark this one for cleanup. Ask only when a part could ship now.
 
 `SPLIT` and `CLARIFY` are stops: put them to the user and wait. Never carry on unsplit on their behalf.
 

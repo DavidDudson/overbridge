@@ -97,8 +97,8 @@ fn strings(left: &[&str]) -> Vec<String> {
     left.iter().map(|string| (*string).to_owned()).collect()
 }
 
-fn stamp(globs: &[&str], files: &[(&str, &str)], salt: &str) -> Option<String> {
-    inputs_stamp(&strings(globs), &Files::of(files), salt)
+fn stamp(globs: &[&str], files: &[(&str, &str)], namespace: &str) -> Option<String> {
+    inputs_stamp(&strings(globs), &Files::of(files), namespace)
 }
 
 const STAMPED: i64 = 1_700_000_000_000;
@@ -198,9 +198,9 @@ fn inputs_stamp_is_the_ts_digest() {
         ),
     ];
 
-    for (globs, files, salt, expected) in cases {
+    for (globs, files, namespace, expected) in cases {
         assert_eq!(
-            stamp(globs, files, salt).as_deref(),
+            stamp(globs, files, namespace).as_deref(),
             Some(*expected),
             "{globs:?}"
         );
@@ -283,7 +283,7 @@ impl Worktree for FakeGit {
 #[case::submodule_or_directory_link("src/a.ts\0vendor\0", "/ws/app")]
 fn a_shared_stamp_stays_in_its_worktree_when_a_match_is_a_directory(
     #[case] listing: &'static str,
-    #[case] salt: &str,
+    #[case] namespace: &str,
 ) {
     let git = FakeGit {
         listing: Some(listing),
@@ -292,7 +292,7 @@ fn a_shared_stamp_stays_in_its_worktree_when_a_match_is_a_directory(
 
     assert_eq!(
         worktree_inputs_stamp("/ws/app", &globs, InputsScope::Repo, &git),
-        inputs_stamp(&globs, &Files::of(&[("src/a.ts", "src/a.ts")]), salt)
+        inputs_stamp(&globs, &Files::of(&[("src/a.ts", "src/a.ts")]), namespace)
     );
 }
 

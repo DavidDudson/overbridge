@@ -467,7 +467,7 @@
             "immutable-ttl-seconds": { "description": "How long a merged PR or closed item is served. Default: 0, which keeps it until evicted.", "type": "integer", "minimum": 0 },
             "low-remaining": { "description": "Below this many GraphQL points left, only items not held are read; held ones are served until the reset. Default: 300.", "type": "integer", "minimum": 0 },
             "max-entries": { "description": "Items kept. Default: 5000.", "type": "integer", "minimum": 1 },
-            "nudge": { "description": "The guard answers a second gh issue view / pr view / pr list of the same kind within window-seconds with the exact overbridge gh command (once per window), and refuses a loop or chain of them. Writes are never touched. Default: true.", "type": "boolean" },
+            "nudge": { "description": "The guard answers a second gh issue view / pr view / pr list of the same kind within window-seconds with the exact overbridge gh command (once per window), and names it for a loop or chain of them. The call always runs. Default: true.", "type": "boolean" },
             "window-seconds": { "description": "How close two per-item gh reads of one kind must be for the guard to nudge. Default: 120.", "type": "integer", "minimum": 1 }
           }
         }
@@ -740,6 +740,18 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
+        "enabled": {
+          "description": "Switches a hook off with false; a hook not named is on. The Settings screen writes this.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "post-add": { "type": "boolean" },
+            "post-checkout": { "type": "boolean" },
+            "post-pr": { "type": "boolean" },
+            "pre-remove": { "type": "boolean" },
+            "sync-conflict": { "type": "boolean" }
+          }
+        },
         "post-add": { "$ref": "#/$defs/command", "description": "After a repo's worktree is added to a workspace." },
         "post-checkout": { "$ref": "#/$defs/command", "description": "After overbridge checkout claims a branch or PR." },
         "post-pr": { "$ref": "#/$defs/command", "description": "After overbridge pr records an open PR." },

@@ -20,13 +20,14 @@ paths:
   - "xtask/tests/guide.rs"
 ---
 
-- Change a workspace-wide lint level in the root `Cargo.toml` `[workspace.lints]`, never per crate. Members opt in with `[lints] workspace = true`. `unsafe_code` stays forbidden.
+- Change a workspace-wide lint level in the root `Cargo.toml` `[workspace.lints]`, never per crate. `unsafe_code` stays forbidden.
 - Keep `cargo::unused_dependencies` denied. Build every crane `buildDepsOnly` through `buildDeps` in `flake.nix`, since it compiles stub sources.
 - Relax a rule with `#[expect(lint, reason = "...")]` at the narrowest scope. `#[allow]` is denied.
-- A core (pure) crate carries a byte-for-byte copy of `clippy.core.toml` as its `clippy.toml`, since a per-crate file replaces the root one. Change the template and every copy together.
-- Each duplicate crate version needs a `skip` entry with a reason in `deny.toml` (`multiple-versions` is denied). An `ignored` entry for `rs-machete` needs a comment.
+- Each duplicate crate version needs a `skip` entry with a reason in `deny.toml` (`multiple-versions` is denied).
 - Name manifests under `xtask/fixtures/bad-crate` `Cargo.toml.fixture` so tools skip them. When you add a gate, add a violation it must reject to the fixture: `rs-fixture` fails unless every gate rejects it for the intended reason.
-- `rs-clippy`, `rs-check-nodev`, `rs-clippy-mac` and `rs-doc` are steps of the `rust / lint` CI job; `rs-fmt`, `rs-deny`, `rs-machete`, `rs-arch`, `rs-fixture` and `version-check` are steps of the `rust / static` job. Run the narrow forms: `overbridge check overbridge -- cargo clippy -p <crate> --all-targets -- -D warnings` and `overbridge check overbridge -- cargo test -p <crate> [filter]`. Keep them on the dev profile so they share artifacts.
+- `rs-clippy`, `rs-check-nodev`, `rs-clippy-mac` and `rs-doc` are steps of the `rust / lint` CI job; `rs-fmt`, `rs-deny`, `rs-machete`, `rs-arch`, `rs-fixture` and `version-check` are steps of the `rust / static` job. Run the narrow forms: `overbridge check overbridge -- cargo clippy -p <crate> --all-targets --keep-going -- -D warnings` and `overbridge check overbridge -- cargo test -p <crate> [filter]`. Keep them on the dev profile so they share artifacts.
+- Queue one check for all changed crates (`-p a -p b`) and all wanted specs, never one per crate or spec, and fix every reported error before rerunning.
+- While iterating, run only the static gate the edit can break (`just rs-fmt`, `just rs-arch`, `just rs-machete`, `just lint`, `just rs-doc`). Run `just static` once, before shipping.
 
 - Format with `overbridge fmt overbridge` (`commands.format`), never `overbridge shell overbridge -- cargo fmt`, which needs a `cargo` allow rule.
 - Keep the app version only in `[workspace.package]` of the root `Cargo.toml`: crates inherit it and `flake.nix` reads it. The plugin JSON files carry none. It stays `0.1.0-dev` on `main`; the release workflow writes the real version (`cargo xtask version-set`) on the tagged commit. `just version-check` must pass.
@@ -38,7 +39,7 @@ paths:
 - Leave `just rs-check` and `just rust-nix` to CI. Reproduce a `just rs-check` or `just rs-test` failure with the failing gate's own recipe or `cargo test -p <crate>`; run `just rust-nix` through `overbridge check` only to reproduce its failure.
 - Delete `crates/ob-smoke` once real crates cover its dependencies.
 
-- Declare every dependency once in `[workspace.dependencies]` with default features off and the used features named. Crates take it with `dep.workspace = true` and set `[lints] workspace = true`.
+- Declare every dependency once in `[workspace.dependencies]` with default features off and the used features named. Crates take it with `dep.workspace = true`.
 - Give a new dependency a one-line reason comment in `[workspace.dependencies]`.
 - Do not use `unsafe`, `unwrap`, `expect`, `panic`, `todo`, `dbg` or `print_*` outside tests.
 - Keep `Cargo.lock` committed. Keep the toolchain pin only in `rust-toolchain.toml`; the dev shell and CI read it.
@@ -48,7 +49,7 @@ paths:
 
 - Run `cargo xtask arch` (`just rs-arch`) and `cargo xtask budget` (`just rust-budget`) through `overbridge check`. `cargo test -p xtask` runs the arch rules too.
 - Put arch data in `arch/arch.toml` (layer map, `[layer-names]`, `[core]`, `raw-ok`). Keep per-crate numeric ceilings out of it: a rule that needs a number to be bumped in every PR is not an arch rule.
-- A new crate needs a layer in `arch/arch.toml`. Set layers by role, not dependency depth; a layer number without a name fails as `layer-unnamed`. A crate may depend only on strictly lower layers.
+- A new crate needs a layer in `arch/arch.toml`. Set layers by role, not dependency depth. A crate may depend only on strictly lower layers.
 - Escape one finding with `// arch-allow(<rule>): <reason>` on the line above the item.
 - Give every new xtask rule a fixture pair in `xtask/tests/fixtures/{ok,bad}` and a test with the literal expected output (`path:line rule-id message`).
 - Keep checks syntactic (`syn`). Do not add dylint or rustdoc-JSON rules unless the rule needs type information.

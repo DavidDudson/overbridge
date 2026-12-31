@@ -1,7 +1,7 @@
 //! The provider's write side: file an item, replace an item's body. Each call is one `gh` or `jira` command, so a
 //! command table is the whole contract.
 
-use super::{Kind, Provider, Ran, Refusal, WorkItem, is_digits};
+use super::{Kind, Provider, Ran, Refusal, Rest, WorkItem, fill, is_digits};
 
 /// What `item edit` changes; an empty list or `None` leaves that part alone.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -202,6 +202,38 @@ impl Provider<'_> {
             title: item.title.clone(),
             url: self.browse(key),
         })
+    }
+
+    /// Give a ticket just filed the `sync` fields and labels; what was left unset, and why.
+    pub(crate) fn fill_new(&self, id: &str) -> Vec<String> {
+        let sync = self.settings.block.get("sync").filter(|sync| {
+            self.settings.kind == Kind::Jira
+                && (sync.get("fields").is_some() || sync.get("labels").is_some())
+        });
+
+        sync.map_or_else(Vec::new, |sync| {
+            Rest::load(&|key: &str| std::env::var(key).ok())
+                .and_then(|rest| fill(&rest, id, sync, rest.board()))
+                .unwrap_or_else(|why| vec![why])
+        })
+    }
+
+    /// Write `value` to the ticket's `sync.estimate-field` when that is blank, and say what became of it.
+    pub(crate) fn write_estimate(&self, id: &str, value: &str) -> Result<String, Refusal> {
+        let field = self
+            .settings
+            .block
+            .pointer("/sync/estimateField")
+            .and_then(serde_json::Value::as_str)
+            .filter(|_| self.settings.kind == Kind::Jira)
+            .ok_or_else(|| {
+                Refusal("project-management.sync.estimate-field is not set for jira".to_owned())
+            })?;
+
+        Rest::load(&|key: &str| std::env::var(key).ok())
+            .and_then(|rest| super::write_estimate(&rest, &self.normalize(id), field, value))
+            .map(|answer| answer.to_string())
+            .map_err(Refusal)
     }
 
     /// File a tech-debt item per `project-management.tech-debt`: a `label:<name>` value tags it, else it goes

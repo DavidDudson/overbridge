@@ -52,8 +52,6 @@ If `overbridge checkout` says that workspace X claims the branch, PR or issue, s
 
 Name new branches in short kebab-case with a type prefix (`feat/saved-filters`, `fix/guard-symlinks`). Ask if the user has a ticket or issue to reference. With one, use `<type>/<issue>-<slug>` (`feat/383-iwr`): the issue number is part of the claim, so a second branch for the same issue is refused.
 
-Do not run `git rebase` or `git pull --rebase` in a shared checkout: a bare clone under `.bare/`, an `@explore` checkout or another workspace's folder. This includes `git -C`, `--git-dir` or a `cd`. Every worktree shares those locks, so the rebase collides with fetches (`index.lock`, `packed-refs.lock`), and the guard refuses it. Fetch, then `git merge --ff-only origin/<branch>`. Rebase only inside this workspace's own worktree.
-
 ## Audited helpers
 
 These commands cover what the guard would otherwise block. Each acts for this workspace only and is logged.

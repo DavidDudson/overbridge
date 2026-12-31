@@ -88,7 +88,7 @@ of the same name (`mcp__overbridge__status {"all":true}`). A workspace's agent s
 | `mcp__overbridge__item_assigned` | `overbridge item assigned` | none | any |
 | `mcp__overbridge__item_create` | `overbridge item create` | `?title`, `?body`, `?parent`, `?tech-debt`, `?label` | workspace |
 | `mcp__overbridge__item_close` | `overbridge item close` | `id`, `?done`, `?partial`, `?gap` | workspace |
-| `mcp__overbridge__item_edit` | `overbridge item edit` | `id`, `?body`, `?title`, `?add-label`, `?remove-label`, `?add-assignee`, `?remove-assignee` | workspace |
+| `mcp__overbridge__item_edit` | `overbridge item edit` | `id`, `?body`, `?title`, `?add-label`, `?remove-label`, `?add-assignee`, `?remove-assignee`, `?estimate` | workspace |
 | `mcp__overbridge__item_comment` | `overbridge item comment` | `id`, `?body` | workspace |
 | `mcp__overbridge__item_reopen` | `overbridge item reopen` | `id`, `?status` | workspace |
 | `mcp__overbridge__config_get` | `overbridge config get` | `key` | any |
@@ -130,6 +130,7 @@ of the same name (`mcp__overbridge__status {"all":true}`). A workspace's agent s
 | `mcp__overbridge__logs_ls` | `overbridge logs ls` | none | any |
 | `mcp__overbridge__inbox_read` | `overbridge inbox read` | `?peek` | workspace |
 | `mcp__overbridge__inbox_push` | `overbridge inbox push` | `?category`, `?summary`, `?body`, `?id` | workspace |
+| `mcp__overbridge__inbox_ack` | `overbridge inbox ack` | `?ids`, `?all` | workspace |
 | `mcp__overbridge__inbox_ls` | `overbridge inbox ls` | `?unread` | workspace |
 | `mcp__overbridge__inbox_wait` | `overbridge inbox wait` | `?timeout` | workspace |
 | `mcp__overbridge__logs_tail` | `overbridge logs tail` | `?component`, `?lines`, `?level` | any |

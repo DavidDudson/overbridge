@@ -6664,6 +6664,7 @@ dependencies = [
  "pretty_assertions",
  "regex",
  "regress",
+ "reqwest",
  "rstest",
  "rustix",
  "schemars",
