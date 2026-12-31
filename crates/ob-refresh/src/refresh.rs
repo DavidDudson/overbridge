@@ -3,10 +3,10 @@
 
 use serde_json::Value;
 
-use crate::env::Env;
-use crate::git::Git;
 use crate::prlist_refresh::Kind;
 use crate::shared_read::Shared;
+use ob_env::env::Env;
+use ob_git::worktree::Git;
 
 pub struct Server<'a> {
     pub fetch: &'a dyn Fn() -> Option<Value>,
@@ -187,7 +187,7 @@ mod tests {
         };
         let args: Vec<String> = args.iter().map(|arg| (*arg).to_owned()).collect();
         let mut logged = Vec::new();
-        let exit = run(&env, &crate::git::Cli, &args, &server, &mut |line| {
+        let exit = run(&env, &ob_git::worktree::Cli, &args, &server, &mut |line| {
             logged.push(line.to_owned());
         });
 

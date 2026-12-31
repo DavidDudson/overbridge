@@ -11,8 +11,6 @@ use ob_proto::gui::LevelMapping;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use crate::env::Env;
-use crate::git::Git;
 use crate::refresh::{Asked, Exit, Server, ask};
 use crate::worklist_board::{
     Columns, CommandRunner, Ctx, Fail, Project, Rows, Runner, Scope, add_hierarchy, github_login,
@@ -23,6 +21,8 @@ use crate::worklist_join::{UNJOINED, carry_joined, join_rows};
 use crate::worklist_pr::{add_issue_facts, add_key_facts};
 use crate::worklist_values::Values;
 use crate::worklist_waits::Walk;
+use ob_env::env::Env;
+use ob_git::worktree::Git;
 
 /// A repo's `project-management` block, as the resolved config holds it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -1074,7 +1074,7 @@ fn plan(env: &Env, git: &dyn Git) -> Result<(Vec<Source>, Vec<String>), Fail> {
             .ok_or(Fail::Unsupported)?;
 
             let owner =
-                crate::repos::owner_of(env, layers.to_json(), name).ok_or(Fail::Unsupported)?;
+                ob_env::repos::owner_of(env, layers.to_json(), name).ok_or(Fail::Unsupported)?;
 
             let head = Head {
                 bare: &bare,

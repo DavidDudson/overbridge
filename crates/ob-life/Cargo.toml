@@ -22,6 +22,7 @@ ob-apps = { path = "../ob-apps" }
 ob-armada = { path = "../ob-armada" }
 ob-checkq = { path = "../ob-checkq" }
 ob-cli = { path = "../ob-cli" }
+ob-refresh = { path = "../ob-refresh" }
 ob-config = { path = "../ob-config" }
 ob-daemon-http = { path = "../ob-daemon-http" }
 ob-fs = { path = "../ob-fs" }

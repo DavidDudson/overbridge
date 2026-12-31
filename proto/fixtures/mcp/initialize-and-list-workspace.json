@@ -968,6 +968,10 @@
                 "repo": {
                   "type": "string",
                   "description": "Repo name; omit when the workspace holds one repo [string, e.g. \"app\"]"
+                },
+                "shipped": {
+                  "type": "string",
+                  "description": "What shipped, in a short paragraph the Finished screen shows [string]"
                 }
               },
               "required": [],

@@ -56,6 +56,7 @@ ob-cache = { path = "../ob-cache" }
 ob-checkq = { path = "../ob-checkq" }
 ob-checks = { path = "../ob-checks" }
 ob-cli = { path = "../ob-cli" }
+ob-refresh = { path = "../ob-refresh" }
 ob-bindings = { path = "../ob-bindings" }
 ob-bindings-run = { path = "../ob-bindings-run" }
 ob-browser = { path = "../ob-browser" }
@@ -69,6 +70,7 @@ getrandom.workspace = true
 ob-finish = { path = "../ob-finish" }
 ob-git = { path = "../ob-git" }
 ob-chat = { path = "../ob-chat" }
+ob-request = { path = "../ob-request" }
 ob-section = { path = "../ob-section" }
 ob-guard = { path = "../ob-guard" }
 ob-guardprop = { path = "../ob-guardprop" }

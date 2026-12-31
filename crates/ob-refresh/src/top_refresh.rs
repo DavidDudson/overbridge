@@ -8,8 +8,6 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use ob_config::{load_config_file, load_root_layers};
 use serde_json::Value;
 
-use crate::env::Env;
-use crate::git::Git;
 use crate::prlist_refresh::{CommandGh, Gh};
 use crate::refresh::{Exit, Server};
 use crate::shared_read::Shared;
@@ -17,6 +15,8 @@ use crate::top_buttons;
 use crate::top_item::{self, Item, Pm};
 use crate::top_json::{Json, Unserved, parse};
 use crate::top_prs::{Claim, Gathered, Previous, REST_CHECK_MS, Reader, gather, rest_merged};
+use ob_env::env::Env;
+use ob_git::worktree::Git;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Refreshed {
@@ -525,7 +525,7 @@ fn repo_configs(env: &Env, ws: &str, claims: &[Claim]) -> Option<Vec<Value>> {
         .iter()
         .map(|claim| {
             let file = env.root.join(ws).join(&claim.repo).join("overbridge.yml");
-            let owner = crate::repos::owner_of(env, layers.to_json(), &claim.repo)?;
+            let owner = ob_env::repos::owner_of(env, layers.to_json(), &claim.repo)?;
 
             load_config_file(&file, Some(&claim.repo), &layers, owner.as_deref()).ok()
         })

@@ -1,6 +1,6 @@
 //! Start, serve and exit: the pid-file lock, the bound socket and the loop between them.
 
-use ob_cli::worklist_board::Scope;
+use ob_refresh::worklist_board::Scope;
 use std::ffi::OsStr;
 use std::fs;
 use std::os::unix::fs::PermissionsExt as _;
@@ -1246,6 +1246,14 @@ async fn cached_view(core: &Core, rest: &str, scope: Option<Scope>) -> Option<Re
     };
     let answered =
         crate::view_run::answer(core.view()?, rest.to_owned(), listed, lists, tops).await?;
+    let prompts = core
+        .chat()
+        .filter(|_| rest == "requests")
+        .map(|host| crate::chat_prompts::rows(host.chat.permissions()));
+    let answered = match prompts {
+        Some(prompts) => crate::view_run::with_prompts(answered, &prompts),
+        None => answered,
+    };
     let restore = core
         .sessions()
         .filter(|_| rest == "sidebar")

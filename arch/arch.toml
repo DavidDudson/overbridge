@@ -100,6 +100,7 @@ ob-spawn = 1
 ob-smoke = 1
 ob-stacks = 3
 ob-stack = 4
+ob-refresh = 4                      # the work list, PR list and top refresh engines `ob` and `obd` run
 ob-release = 4
 ob-sweep = 6
 ob-work = 6
@@ -148,7 +149,7 @@ roots = ["ob", "obd", "ob-hook"]
 # How often engine sources name each provider (every crate's src but ob-provider-* and xtask). The count must equal the
 # number here: a change that removes names lowers it, and nothing raises it.
 [provider-names]
-github = 1481
+github = 1477
 jira = 563
 copilot = 163
 coderabbit = 285

@@ -1,16 +1,18 @@
 //! The Finished screen: the removed workspaces, and what became of each step of the picked one. It holds the reads and the
 //! selection; the renderer draws them.
 
+use std::collections::BTreeMap;
+
 use ob_gui_api::{Key, KeyOutcome, Modifiers, Query, StepMark};
 use ob_proto::gui::{
     Finished, FinishedFacts, FinishedRow, FinishedStep, FinishedSummary, StepStatus,
 };
 
 use ob_time::age::SHORT_DAYS;
-use ob_time::duration::brief_millis;
 
 use crate::cost_words;
 use crate::fetch::Fetch;
+use crate::finished_sections::FinishedSection;
 use crate::key::{ViewKey, is_hidden, plain, workspace};
 use crate::slot::Slot;
 
@@ -50,7 +52,7 @@ pub const fn step_state(state: Option<StepStatus>) -> (StepMark, &'static str) {
     }
 }
 
-const UNRECORDED: &str = "not recorded";
+pub(crate) const UNRECORDED: &str = "not recorded";
 
 /// Where the row `row` sits among the list's children, given each row's heading: a heading precedes each new group.
 #[must_use]
@@ -138,60 +140,6 @@ pub fn row_facts(repos: &[String], priority: Option<&str>) -> String {
     format!("{repos} · {priority}")
 }
 
-/// The header's lines under the title: ticket, repo and priority, how it ended, the PR and its size.
-#[must_use]
-pub fn header_lines(facts: &FinishedFacts) -> [String; 4] {
-    let ticket = or_unrecorded(facts.item.clone(), "ticket");
-    let how = match facts.pr_state.as_deref() {
-        Some("merged") => Some("Merged"),
-        Some("closed") => Some("Closed"),
-        _ => None,
-    };
-    let ended = match (how, &facts.by) {
-        (Some(how), Some(by)) => format!("{how} by {by}"),
-        (Some(how), None) => format!("{how}, by whom {UNRECORDED}"),
-        (None, _) => format!("Merged or closed: {UNRECORDED}"),
-    };
-    let size = facts
-        .added
-        .zip(facts.removed)
-        .map(|(added, removed)| format!("+{added} \u{2212}{removed}"));
-
-    [
-        format!(
-            "{ticket} · {}",
-            row_facts(&facts.repos, facts.priority.as_deref())
-        ),
-        ended,
-        or_unrecorded(facts.pr_title.clone(), "PR title"),
-        or_unrecorded(size, "lines"),
-    ]
-}
-
-/// The cost section: each figure by its name.
-#[must_use]
-pub fn cost_rows(facts: &FinishedFacts) -> [(&'static str, String); 5] {
-    let said = |value: Option<String>| value.unwrap_or_else(|| UNRECORDED.to_owned());
-    let checks = facts.checks_passed.zip(facts.checks_failed);
-
-    [
-        ("Agent time", said(facts.agent_ms.map(brief_millis))),
-        ("Waiting on you", said(facts.waiting_ms.map(brief_millis))),
-        (
-            "Tool calls",
-            said(facts.tool_calls.map(|count| count.to_string())),
-        ),
-        (
-            "Context used",
-            said(facts.context_pct.map(|pct| format!("{pct}%"))),
-        ),
-        (
-            "Checks",
-            said(checks.map(|(passed, failed)| format!("{passed} passed, {failed} failed"))),
-        ),
-    ]
-}
-
 /// The CI and token totals, each by its name.
 #[must_use]
 pub fn total_rows(summary: &FinishedSummary) -> [(&'static str, String); 4] {
@@ -256,6 +204,11 @@ fn clean_facts(facts: &FinishedFacts) -> FinishedFacts {
         pr_url: facts.pr_url.clone(),
         pr_state: text(&facts.pr_state),
         by: text(&facts.by),
+        shipped: facts.shipped.as_deref().map(prose),
+        follow_ups: facts
+            .follow_ups
+            .as_ref()
+            .map(|ids| ids.iter().map(|id| plain(id)).collect()),
         ..facts.clone()
     }
 }
@@ -280,6 +233,8 @@ pub struct FinishedPane {
     query: Query,
     shown: Option<FinishedSummary>,
     selected: Option<String>,
+    /// The sections opened or closed by hand; the rest keep their default.
+    folds: BTreeMap<FinishedSection, bool>,
 }
 
 impl FinishedPane {
@@ -358,6 +313,7 @@ impl FinishedPane {
             self.selected = ws;
             self.summary = Slot::new();
             self.shown = None;
+            self.folds = BTreeMap::new();
         }
     }
 
@@ -420,6 +376,39 @@ impl FinishedPane {
     #[must_use]
     pub const fn summary(&self) -> Option<&FinishedSummary> {
         self.shown.as_ref()
+    }
+
+    #[must_use]
+    pub fn is_open(&self, section: FinishedSection) -> bool {
+        let default = || {
+            self.summary()
+                .is_some_and(|summary| section.opens_first(summary))
+        };
+
+        self.folds.get(&section).copied().unwrap_or_else(default)
+    }
+
+    pub fn toggle(&mut self, section: FinishedSection) {
+        let open = self.is_open(section);
+
+        self.folds.insert(section, !open);
+    }
+
+    #[must_use]
+    pub fn all_open(&self) -> bool {
+        FinishedSection::ALL
+            .into_iter()
+            .all(|section| self.is_open(section))
+    }
+
+    /// Opens every section, or closes them all when they are all open.
+    pub fn toggle_all(&mut self) {
+        let open = !self.all_open();
+
+        self.folds = FinishedSection::ALL
+            .into_iter()
+            .map(|section| (section, open))
+            .collect();
     }
 
     /// The reads this screen shows.
@@ -567,6 +556,29 @@ mod tests {
         assert_eq!(age_group(days), group);
     }
 
+    #[test]
+    fn folds_start_at_their_default_and_go_with_the_pick() {
+        let mut pane = listed();
+        press(&mut pane, "j");
+        pane.refresh(&Served(SUMMARY), &ViewKey::FinishedSummary("w1".to_owned()));
+        assert!(!pane.is_open(FinishedSection::Cost));
+
+        pane.toggle(FinishedSection::Cost);
+        assert!(pane.is_open(FinishedSection::Cost) && !pane.all_open());
+        pane.toggle_all();
+        assert!(pane.all_open());
+        pane.toggle_all();
+        assert!(
+            FinishedSection::ALL
+                .into_iter()
+                .all(|section| !pane.is_open(section))
+        );
+
+        pane.toggle(FinishedSection::Steps);
+        press(&mut pane, "j");
+        assert!(!pane.is_open(FinishedSection::Steps));
+    }
+
     const DAY: u64 = 86_400_000;
     /// Noon of the hundredth day after the epoch.
     const NOW: u64 = 100 * DAY + DAY / 2;
@@ -664,57 +676,5 @@ mod tests {
         let groups = ["Today", "Today", "This week", "Earlier"];
 
         assert_eq!(child_of_row(groups.into_iter(), row), child);
-    }
-
-    #[test]
-    fn an_unrecorded_fact_says_so() {
-        let facts = FinishedFacts::default();
-
-        assert_eq!(
-            header_lines(&facts),
-            [
-                "ticket not recorded · repo not recorded · priority not recorded",
-                "Merged or closed: not recorded",
-                "PR title not recorded",
-                "lines not recorded",
-            ]
-        );
-        assert_eq!(
-            cost_rows(&facts).map(|(_, value)| value),
-            ["not recorded"; 5]
-        );
-    }
-
-    #[test]
-    fn recorded_facts_are_shown() {
-        let facts = FinishedFacts {
-            repos: vec!["app".to_owned()],
-            item: Some("1".to_owned()),
-            priority: Some("High".to_owned()),
-            pr_title: Some("Cache the list".to_owned()),
-            pr_state: Some("merged".to_owned()),
-            by: Some("sam".to_owned()),
-            added: Some(86),
-            removed: Some(23),
-            tool_calls: Some(57),
-            context_pct: Some(46),
-            checks_passed: Some(4),
-            checks_failed: Some(0),
-            ..FinishedFacts::default()
-        };
-
-        assert_eq!(
-            header_lines(&facts),
-            [
-                "1 · app · High",
-                "Merged by sam",
-                "Cache the list",
-                "+86 \u{2212}23",
-            ]
-        );
-        assert_eq!(
-            cost_rows(&facts).map(|(_, value)| value)[2..],
-            ["57", "46%", "4 passed, 0 failed"]
-        );
     }
 }

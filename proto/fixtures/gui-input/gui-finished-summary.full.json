@@ -52,6 +52,7 @@
         "repo": "app",
         "branch": "1-cache",
         "updatedAt": 900,
+        "shipped": "The list now loads from a cache.",
         "checks": [
           {
             "command": "cargo test -p app",

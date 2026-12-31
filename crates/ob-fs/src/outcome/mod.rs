@@ -70,6 +70,9 @@ pub struct Layer {
     pub proposals: Option<Vec<Proposal>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub pr: Option<PullRequest>,
+    /// What shipped, in the agent's words, redacted by its writer.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub shipped: Option<String>,
     #[serde(flatten)]
     pub rest: Map<String, Value>,
 }

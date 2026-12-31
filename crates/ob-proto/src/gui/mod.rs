@@ -722,6 +722,12 @@ pub struct FinishedFacts {
     pub checks_passed: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub checks_failed: Option<u64>,
+    /// The agent's note of what shipped, a paragraph a layer.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub shipped: Option<String>,
+    /// The tickets left for later; absent when none were recorded.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub follow_ups: Option<Vec<String>>,
 }
 
 /// One finished workspace with what became of every step.
@@ -2540,6 +2546,17 @@ pub struct RequestRow {
     pub kind: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub shown: Option<RequestShown>,
+    /// Set on a `prompt` row: a message-stream agent asks, and the answer goes to its session.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub prompt: Option<PromptRef>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct PromptRef {
+    pub request: String,
+    /// The command as shown, only when it holds nothing escaped, so it can be edited and run exactly.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub command: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -2560,6 +2577,12 @@ pub struct RequestShown {
     pub waiting: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub script: Option<RequestScript>,
+    /// The text of an ask hook that raised the prompt.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub refusal: Option<String>,
+    /// Long input shown under the card, which need not be in view to approve.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub more: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]

@@ -6,13 +6,13 @@ use std::process::Command;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
-use ob_cli::Env;
-use ob_cli::prlist_refresh::{Done, Gh, Held, Kind, run_with};
-use ob_cli::prlist_rows::{
+use ob_env::Env;
+use ob_refresh::prlist_refresh::{Done, Gh, Held, Kind, run_with};
+use ob_refresh::prlist_rows::{
     detail_command, probe_command, review_detail_command, review_search, rows_from_reviews,
     search_command, search_query,
 };
-use ob_cli::refresh::Exit;
+use ob_refresh::refresh::Exit;
 use pretty_assertions::assert_eq;
 use regress::Regex;
 use serde_json::{Value, json};

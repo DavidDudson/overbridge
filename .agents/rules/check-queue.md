@@ -7,7 +7,7 @@ paths:
   - "crates/ob-machine/src/reclaim*.rs"
   - "crates/ob-meter/**"
   - "crates/ob-job/**"
-  - "crates/ob-cli/src/refresh.rs"
+  - "crates/ob-refresh/src/refresh.rs"
   - "crates/ob/tests/job_rows.rs"
   - "crates/ob-machine/src/priority_run.rs"
   - "crates/ob-machine/src/reap_run.rs"
@@ -63,7 +63,7 @@ paths:
 - Record each pressure step as a `reclaim` history record with `action`.
 - Keep `config.schema.json` and the README in step with `MACHINE_KEYS`.
 
-- Add a new periodic child command to `ob_cli::refresh::job_of`.
+- Add a new periodic child command to `ob_refresh::refresh::job_of`.
 - Call `markJobFailed()`/`ob_meter::mark_failed()` where a job exits 0 but keeps cached rows after an error.
 - Keep `ob-meter` at layer 1 (rustix and `ob-fs` only) and `ob-job` at layer 3.
 - Tag Rust job rows `impl: "rust"`.

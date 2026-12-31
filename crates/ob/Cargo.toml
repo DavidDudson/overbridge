@@ -38,6 +38,7 @@ ob-check = { path = "../ob-check" }
 ob-checkq = { path = "../ob-checkq" }
 ob-checks = { path = "../ob-checks" }
 ob-cli = { path = "../ob-cli" }
+ob-refresh = { path = "../ob-refresh" }
 ob-fs = { path = "../ob-fs" }
 ob-guardprop = { path = "../ob-guardprop" }
 ob-propose = { path = "../ob-propose" }

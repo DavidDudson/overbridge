@@ -7,10 +7,10 @@ use std::path::Path;
 use std::time::Duration;
 
 use ob_cli::Env;
-use ob_cli::worklist_board::js_trim;
-use ob_cli::worklist_values::Values;
 use ob_gh::{CiRuns, CliError, GhCall, GhProcess, GhRunner as _, RunIds};
 use ob_ids::RepoSlug;
+use ob_refresh::worklist_board::js_trim;
+use ob_refresh::worklist_values::Values;
 use serde_json::Value;
 
 use crate::pr_arm;
