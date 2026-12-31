@@ -16,6 +16,8 @@ paths:
   - "crates/ob-life/src/**"
   - "crates/ob-launch/src/site.rs"
   - "crates/ob-work/src/**"
+  - "crates/ob-workitem/src/**"
+  - "crates/ob-cmd/src/**"
   - "crates/ob-history-native/src/export_cmd.rs"
   - "crates/obd/src/watch_run.rs"
 ---

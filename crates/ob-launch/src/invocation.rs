@@ -169,7 +169,7 @@ fn launch_of_workspace(
 ///
 /// # Errors
 /// An unreadable config, state or workspace.
-pub fn agent_settings(env: &ob_cli::Env, ws: &str) -> Result<Option<AgentSettings>, Failure> {
+pub fn agent_settings(env: &ob_env::Env, ws: &str) -> Result<Option<AgentSettings>, Failure> {
     if ws == "@root" {
         return orchestrator_settings(env).map(Some);
     }
@@ -197,7 +197,7 @@ pub fn agent_settings(env: &ob_cli::Env, ws: &str) -> Result<Option<AgentSetting
     Ok(Some(settings))
 }
 
-fn orchestrator_settings(env: &ob_cli::Env) -> Result<AgentSettings, Failure> {
+fn orchestrator_settings(env: &ob_env::Env) -> Result<AgentSettings, Failure> {
     let parsed = load_root_layers(&env.root.join("config.yml"))
         .map_err(|fault| Failure::say(fault.to_string()))?;
 

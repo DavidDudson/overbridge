@@ -561,6 +561,9 @@ fn a_retry_starts_again_and_one_bad_issue_stops_nothing() -> Res<()> {
 
     let retried = run(&world, &server, &["retry", "epic", "5"])?;
     assert_eq!(retried.code, 0, "{}", retried.err);
+    let record = std::fs::read(world.root.join(".overbridge/armada/epic.json"))?;
+    let record: serde_json::Value = serde_json::from_slice(&record)?;
+    assert_eq!(record["workspaces"], serde_json::json!(["w-5"]), "{record}");
     run(&world, &server, &["tick", "epic"])?;
 
     assert_eq!(started(&world), "app 5\napp 5\n");

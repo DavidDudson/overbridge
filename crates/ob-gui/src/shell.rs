@@ -31,8 +31,9 @@ use ob_action::{Action, Scope};
 use ob_gui_api::control_ids::{
     ControlId, DIFF_CLOSE, DIFF_SCOPE_BRANCH, DIFF_SCOPE_TURN, DIFF_SCOPE_UNCOMMITTED,
     EMPTY_ASK_ORCHESTRATOR, EMPTY_OPEN_WORK, EMPTY_START_SUGGESTED, EMPTY_SUGGESTION,
-    ORCHESTRATOR_SWITCH, SIDEBAR_TOGGLE, SPLIT_RESET, STATUS_CHANGELOG, TITLE_MILESTONES,
-    TITLE_NEEDED, TURNS_ROW, WORKSPACE_REMOVE, WORKSPACE_REMOVE_OTHER,
+    FINISHED_BACK, ORCHESTRATOR_SWITCH, SCREEN_FINISHED, SIDEBAR_TOGGLE, SPLIT_RESET,
+    STATUS_CHANGELOG, TITLE_MILESTONES, TITLE_NEEDED, TURNS_ROW, WORKSPACE_REMOVE,
+    WORKSPACE_REMOVE_OTHER,
 };
 use ob_gui_api::metrics::{motion, size, space, text};
 use ob_gui_api::{
@@ -189,6 +190,10 @@ mod findings_glue;
 mod findings_host;
 #[path = "finish_bar.rs"]
 mod finish_bar;
+#[path = "finished_glue.rs"]
+mod finished_glue;
+#[path = "finished_host.rs"]
+mod finished_host;
 #[path = "focus_host.rs"]
 mod focus_host;
 #[path = "header_host.rs"]
@@ -207,6 +212,8 @@ mod more_host;
 mod new_workspace;
 #[path = "panel_host.rs"]
 mod panel_host;
+#[path = "pending_side.rs"]
+mod pending_side;
 #[path = "popout_host.rs"]
 mod popout_host;
 #[path = "popover_host.rs"]
@@ -453,6 +460,7 @@ pub(crate) struct Shell {
     asks: requests_side::RequestsSide,
     proposals: ProposalsHost,
     changes: proposals_side::ProposalsSide,
+    pending: pending_side::PendingSide,
     overlay: Overlay,
     header: HeaderHost,
     artifacts: artifacts_host::ArtifactsHost,
@@ -474,6 +482,7 @@ pub(crate) struct Shell {
     settings_screen: settings_host::State,
     work: WorkHost,
     search: list_search::ListSearch,
+    finished: finished_host::FinishedFind,
     agent_starts: agent_start::AgentStarts,
     focus_channel: focus_host::FocusChannel,
     tab_actions: Arc<Mutex<Actions>>,
@@ -560,15 +569,16 @@ impl Shell {
         let (entries, changelog) = changelog_host::load(&root, keep);
         let focus_channel = focus_host::FocusChannel::new(launch.stub.is_some(), &root);
         let section = views_section(&launch.settings, launch.options);
-        let terminals = window_terminals(root.clone(), &launch, &section);
         glyph_motion::configure(section.animate && !launch.options.report_frames, window, cx);
         let daemon = request_daemon(&launch.settings);
         let tab_actions = window_actions(&root, daemon.clone(), launch.stub.is_some());
         Self {
+            terminals: window_terminals(root.clone(), &launch, &section),
             needed: needed::Menu::default(),
             milestones: milestones::Menu::default(),
             work: WorkHost::new(window, cx),
             search: list_search::ListSearch::new(window, cx),
+            finished: finished_host::FinishedFind::new(window, cx),
             palette: None,
             recents: Vec::new(),
             list_state: first_list_state(launch.settings.sock.as_deref()),
@@ -594,6 +604,7 @@ impl Shell {
             shortcuts_by_key: false,
             _theme_task: theme_task(launch.theme_changes, cx),
             changes: proposals_side::ProposalsSide::default(),
+            pending: pending_side::PendingSide::default(),
             reviews: ReviewsHost::new(root.clone(), daemon.clone(), keep.then(|| root.clone())),
             overlay: Overlay::None,
             header: HeaderHost::default(),
@@ -649,7 +660,6 @@ impl Shell {
             top_focused: false,
             shells: HashSet::new(),
             editors: HashMap::new(),
-            terminals,
             replaced: None,
             reviving: None,
         }
@@ -925,6 +935,9 @@ impl Shell {
     }
 
     fn toggle_diff(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        if pending_side::uncover(self, window, cx) {
+            return;
+        }
         self.focus_turns(false);
         let covering = self.controller.workspaces().focused();
         if covering.is_some_and(|ws| split_view::single_side(self, ws).is_some()) {
@@ -1170,6 +1183,7 @@ impl Shell {
     }
 
     fn open_full_diff(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        pending_side::dismiss(self);
         let Some(workspace) = self.controller.workspaces().focused().map(str::to_owned) else {
             return;
         };
@@ -1981,6 +1995,9 @@ impl Shell {
     /// Puts the diff of `ws` on screen with the keyboard; false when its tab is not the focused one.
     fn raise_diff(&mut self, ws: &str, cx: &Context<'_, Self>) -> bool {
         self.drop_step(ws);
+        if self.controller.workspaces().focused() == Some(ws) {
+            pending_side::dismiss(self);
+        }
         if self.diff_on_screen().is_none() {
             let beside = split_view::split_sides(self);
             match self.controller.workspaces().focused().map(str::to_owned) {
@@ -2486,8 +2503,23 @@ impl Shell {
                 .unwrap_or_default();
         });
 
+        let shell = cx.entity().downgrade();
+        let back = IconButton::new(
+            "finished-back",
+            Lucide::ArrowLeft,
+            "Back to the fleet",
+            &self.theme,
+        )
+        .on_press(FINISHED_BACK, move |_, window, cx| {
+            let _gone = shell.update(cx, |shell, cx| shell.show(Screen::Fleet, window, cx));
+        });
+
         finished_view::screen(
             self.tabs.finished_shown(),
+            finished_view::Header {
+                back,
+                find: &self.finished.field,
+            },
             &self.pane_scrolls.finished,
             &self.theme,
             &on_select,
@@ -2998,11 +3030,16 @@ impl Shell {
         }
         if tab == Tab::Finished && outcome != KeyOutcome::Ignored {
             self.read_picked_summary(cx);
-            let pane = self.tabs.finished_shown();
-            if let Some(row) = pane.position() {
-                let child = finished_view::list_child(pane, row);
-                self.pane_scrolls.finished.scroll_to_item(child);
-            }
+            self.reveal_finished();
+        }
+    }
+
+    /// Scrolls the Finished list to the picked row.
+    fn reveal_finished(&self) {
+        let pane = self.tabs.finished_shown();
+        if let Some(row) = pane.position() {
+            let child = finished_view::list_child(pane, row);
+            self.pane_scrolls.finished.scroll_to_item(child);
         }
     }
 
@@ -3841,6 +3878,7 @@ impl Shell {
             Goto::Workspace(ws) => self.notice = Some(format!("Workspace {ws} is not listed")),
             Goto::Finished(ws) => {
                 self.tabs.finished_pane().want(&ws);
+                self.finished.clear(window, cx);
                 self.show(Screen::Finished, window, cx);
                 self.read_picked_summary(cx);
             }
@@ -5077,7 +5115,8 @@ impl Shell {
 
     fn tab_content(&mut self, workspace: &str, cx: &Context<'_, Self>) -> AnyElement {
         if self.placement(workspace) == Placement::Full
-            && let Some(area) = self.diff_content(workspace, cx)
+            && let Some(area) =
+                pending_side::area(self, workspace, cx).or_else(|| self.diff_content(workspace, cx))
         {
             return area;
         }
@@ -5342,6 +5381,9 @@ impl Shell {
             Outcome::Editor(ws) => self.edit_workspace(&ws, window, cx),
             Outcome::PullRequest(ws) => self.open_pull_request(&ws, cx),
             Outcome::More => more_host::open_more(self, window, cx),
+            Outcome::Search if self.controller.screen() == Screen::Finished => {
+                self.finished.focus(window, cx);
+            }
             Outcome::Search => self.search.focus(window, cx),
             Outcome::Menu(what) => {
                 if let Some(ws) = self.controller.workspaces().focused().map(str::to_owned) {
@@ -5593,6 +5635,7 @@ impl Shell {
             || work_host::leave_levels(self, keystroke, window, cx)
             || self.leave_perf_filter(keystroke, window, cx)
             || list_search::search_key(self, keystroke, window, cx)
+            || finished_glue::find_key(self, keystroke, window, cx)
             || settings_host::leave_find(self, keystroke, window, cx)
     }
 
@@ -5766,6 +5809,11 @@ impl Shell {
         };
         if self.open_tab().is_some() {
             return false;
+        }
+        // a key meant for the diff reaches neither the pane in its place nor the workspace list
+        if pending_side::covering(self, &workspace).is_some() {
+            let chorded = [Modifiers::CTRL, Modifiers::ALT, Modifiers::SUPER];
+            return !chorded.iter().any(|&held| key.modifiers.contains(held));
         }
         let outcome = self.diff_key(&workspace, key, cx);
         if outcome == DiffKey::Ignored {
@@ -6387,6 +6435,21 @@ impl Shell {
         cx.notify();
     }
 
+    /// The sidebar foot's way to the Finished screen.
+    fn finished_entry(&self, cx: &Context<'_, Self>) -> IconButton {
+        let shell = cx.entity().downgrade();
+
+        IconButton::new(
+            "sidebar-finished",
+            Lucide::Archive,
+            "Finished workspaces",
+            &self.theme,
+        )
+        .on_press(SCREEN_FINISHED, move |_, window, cx| {
+            let _gone = shell.update(cx, |shell, cx| shell.show(Screen::Finished, window, cx));
+        })
+    }
+
     fn sidebar_toggle(&self, cx: &Context<'_, Self>) -> IconButton {
         let (icon, action) = if self.controller.collapsed() {
             (Lucide::PanelLeftOpen, "Expand sidebar")
@@ -6463,6 +6526,7 @@ impl Shell {
                     .into_any_element()
                 },
             ))
+            .child(self.finished_entry(cx))
             .child(self.sidebar_toggle(cx))
     }
 
@@ -6528,7 +6592,8 @@ impl Shell {
                 div()
                     .flex()
                     .flex_none()
-                    .justify_end()
+                    .justify_between()
+                    .child(self.finished_entry(cx))
                     .child(self.sidebar_toggle(cx)),
             )
     }
@@ -7156,6 +7221,7 @@ impl Render for Shell {
             browser_host::sync(self, window, cx);
         }
         popover_host::prune(self, cx);
+        pending_side::sync(self);
         requests_side::sync(self);
         proposals_side::sync(self, cx);
         if let Some(ws) = self.focus_channel.take() {

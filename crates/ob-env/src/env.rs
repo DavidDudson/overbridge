@@ -74,7 +74,8 @@ pub fn claim_base(root: &Path, ws: &str, repo: &str) -> Result<Option<String>, S
 }
 
 /// `part` made absolute against `cwd` and normalised without touching the disk.
-pub(crate) fn absolute(cwd: &Path, part: &Path) -> PathBuf {
+#[must_use]
+pub fn absolute(cwd: &Path, part: &Path) -> PathBuf {
     let mut out = PathBuf::new();
 
     for ch in cwd.join(part).components() {

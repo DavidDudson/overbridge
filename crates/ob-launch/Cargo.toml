@@ -11,7 +11,7 @@ publish.workspace = true
 
 [dependencies]
 ob-provider = { path = "../ob-provider" }
-ob-cli = { path = "../ob-cli" }
+ob-env = { path = "../ob-env" }
 ob-config = { path = "../ob-config" }
 ob-devshell = { path = "../ob-devshell" }
 ob-fs = { path = "../ob-fs" }

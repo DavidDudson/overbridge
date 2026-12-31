@@ -132,7 +132,7 @@ impl<'a> SystemEffects<'a> {
 }
 
 fn automation_log(meta: &Path) -> ob_automation::Log {
-    ob_cli::automation_log(meta.parent().unwrap_or(meta), meta)
+    crate::automation_log(meta.parent().unwrap_or(meta), meta)
 }
 
 /// The log's name for what a history record did; an unnamed one ended a workspace's heavy trees.

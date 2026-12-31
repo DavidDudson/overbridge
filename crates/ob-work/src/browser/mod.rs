@@ -350,7 +350,7 @@ fn judge(error: &ConfigError) -> Option<Fail> {
 /// `Err(None)` is a config this command cannot judge; `Err(Some)` is a config that is wrong.
 fn config_of(env: &Env, ws: &str, repo: &str) -> Result<BrowserConfig, Option<Fail>> {
     let layers = load_root_layers(&env.root.join("config.yml")).map_err(|error| judge(&error))?;
-    let owner = ob_cli::repos::owner_of(env, &layers, repo).ok_or(None)?;
+    let owner = ob_cli::repos::owner_of(env, layers.to_json(), repo).ok_or(None)?;
     let resolved = load_config_file(
         &env.root.join(ws).join(repo).join("overbridge.yml"),
         Some(repo),

@@ -14,8 +14,8 @@ use ob_checkq::hold::{
 use ob_checkq::ticket::{Hold, Ticket, read_tickets};
 use ob_checkq::wake::{self, Check, Outcome, Settled};
 use ob_checkq::watch::agent_wait_seconds;
-use ob_cli::Env;
 use ob_config::load_root_layers;
+use ob_env::Env;
 use ob_fs::Pace as _;
 
 use super::settle::{Stored, stored_failure};

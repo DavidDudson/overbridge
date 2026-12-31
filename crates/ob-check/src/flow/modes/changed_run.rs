@@ -4,7 +4,7 @@ use std::cell::{Cell, RefCell};
 use std::path::{Path, PathBuf};
 
 use ob_checkq::run::system_clock_ms;
-use ob_cli::Env;
+use ob_env::Env;
 use ob_proto::history::CheckRunMode;
 use ob_provider::Registry;
 use serde_json::Value;

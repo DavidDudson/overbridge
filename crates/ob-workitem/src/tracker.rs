@@ -381,7 +381,7 @@ fn wanted(env: &Env, claim: Claim, top: Option<&Value>) -> Option<Wanted> {
         .flatten()?;
     let block = config.get("projectManagement")?;
     let sync = block.get("sync");
-    let id = ob_ws::item_id_of(Some(block), Some(&claim.branch));
+    let id = ob_config::item_id_of(Some(block), Some(&claim.branch));
 
     (!id.is_empty()).then(|| Wanted {
         assign: sync.and_then(|sync| sync.get("assign")) == Some(&Value::Bool(true)),

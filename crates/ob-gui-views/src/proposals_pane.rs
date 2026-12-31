@@ -435,6 +435,18 @@ impl ProposalsPane {
             .position(|entry| entry.subject().revises(held))
     }
 
+    /// The names of what waits in `scope`, whatever the pane lists. A new revision keeps its proposal's name.
+    #[must_use]
+    pub fn pending(&self, scope: &RequestScope) -> BTreeSet<String> {
+        entries(self.slot.model(), self.rules.model(), scope)
+            .filter(|entry| entry.waits())
+            .map(|entry| match entry.subject() {
+                ProposalSubject::File { ws, id, .. } => format!("{ws}/{id}"),
+                ProposalSubject::Config { id, .. } => id,
+            })
+            .collect()
+    }
+
     /// What waits in `scope`, whatever the pane lists.
     #[must_use]
     pub fn waiting(&self, scope: &RequestScope) -> usize {

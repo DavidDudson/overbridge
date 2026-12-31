@@ -7,6 +7,8 @@ mod fails_on_base;
 #[cfg(test)]
 mod flow;
 #[cfg(test)]
+mod inbox;
+#[cfg(test)]
 mod pre_commit;
 #[cfg(test)]
 mod shell;

@@ -70,6 +70,7 @@ pub(crate) fn parse(argv: &[String]) -> Option<Options> {
             "--group" => opts.group = Some(words.next()?.to_owned()),
             "--workflow" => opts.workflow = Some(words.next()?.to_owned()),
             "--job" => opts.job = Some(words.next()?.to_owned()),
+            "--armada" => opts.armada = Some(words.next()?.to_owned()),
             "--hours" => {
                 let hours = words.next()?.trim().parse::<f64>().ok()?;
                 if !(hours > 0.0 && hours.is_finite()) {

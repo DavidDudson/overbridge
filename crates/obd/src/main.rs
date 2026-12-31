@@ -211,7 +211,7 @@ async fn main() -> anyhow::Result<ExitCode> {
     ));
     install_lsp(&daemon.core(), &cfg);
     install_diffs(&daemon.core(), &cfg);
-    install_thread(&daemon.core(), &cfg);
+    install_gui_chat(&daemon.core(), &cfg);
     let gui_watch = {
         let core = daemon.core();
 
@@ -318,6 +318,31 @@ fn install_diffs(core: &std::sync::Arc<obd::handler::Core>, cfg: &Config) {
     let handle =
         obd::diff_run::DiffHandle::new(cfg.root.clone()).with_lists(core.prlists().clone());
     core.set_diffs(handle);
+}
+
+fn install_gui_chat(core: &std::sync::Arc<obd::handler::Core>, cfg: &Config) {
+    install_thread(core, cfg);
+    install_chat(core, cfg);
+}
+
+/// Answer `/chat/*`, only while `gui-chat.sessions`.
+fn install_chat(core: &std::sync::Arc<obd::handler::Core>, cfg: &Config) {
+    if !obd::chat_route::enabled(&cfg.root) {
+        return;
+    }
+    let path = obd::files::meta_dir(&cfg.root).join(ob_action::HUMAN_TOKEN_FILE);
+    if let Err(error) = obd::action_run::ensure_token(&path) {
+        tracing::warn!(error = %error, "no human token, so no chat sessions");
+        return;
+    }
+    let events = std::sync::Arc::clone(core);
+    core.set_chat(obd::chat_route::host(
+        &cfg.root,
+        obd::action_run::token_verifier(path),
+        std::sync::Arc::new(move |key: &str| {
+            events.events().publish(key);
+        }),
+    ));
 }
 
 fn install_thread(core: &std::sync::Arc<obd::handler::Core>, cfg: &Config) {

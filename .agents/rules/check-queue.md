@@ -20,6 +20,7 @@ paths:
 - Under `check-scope.lint: changed`, lint only changed files with typed rules off, and build nothing before it (`crates/ob-check/src/changed/lint.rs`, `eslint_changed.mjs`).
 - Let only the cargo and `just` full-suite rules pass a `--changed` step and a detached holder, plus the lint rule for an `nx run` step; keep every other scope rule on them.
 - Never let `check --changed` plan a `check-scope.full-suite-recipes` recipe for a Cargo target under `enforce`: narrow to the reached packages. Keep the full run when the changes or packages cannot be listed.
+- Refuse a new check for unacknowledged inbox messages only at `run`'s entry (`crates/ob-check/src/flow/inbox_gate.rs`), never for a detached holder or a check inside a held run.
 - Apply `check-defer` only to a direct run, never a `--changed` step or a detached holder; `--force` overrides it (`crates/ob-check/src/flow/defer.rs`).
 - Add a new command wrapper (`direnv exec`, `nix develop -c` and the like) to `wrapped_command` in `crates/ob-shellview/src/invocations.rs`; never unwrap `overbridge check`.
 - Under `check-split`, give a cargo ticket its worktree as `lane`: one runs per lane, a held sibling blocks no one and takes its place again when the lane frees. Split only a command whose per-package parts run the same tests (`crates/ob-check/src/changed/cargo.rs`).

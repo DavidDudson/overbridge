@@ -2,7 +2,7 @@
 
 use crate::support::{Fixture, git};
 use ob_check::{Exit, Sources, run};
-use ob_cli::Env;
+use ob_env::Env;
 use pretty_assertions::assert_eq;
 use rstest::rstest;
 use serde_json::{Value, json};

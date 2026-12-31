@@ -525,7 +525,7 @@ fn repo_configs(env: &Env, ws: &str, claims: &[Claim]) -> Option<Vec<Value>> {
         .iter()
         .map(|claim| {
             let file = env.root.join(ws).join(&claim.repo).join("overbridge.yml");
-            let owner = crate::repos::owner_of(env, &layers, &claim.repo)?;
+            let owner = crate::repos::owner_of(env, layers.to_json(), &claim.repo)?;
 
             load_config_file(&file, Some(&claim.repo), &layers, owner.as_deref()).ok()
         })

@@ -5,8 +5,10 @@
 
 use serde_json::{Value, json};
 
+use ob_pty::policy::CONTINUE_FLAG;
+
 use crate::failure::Failure;
-use crate::invocation::{Vars, first_launch_in};
+use crate::invocation::{AgentInvocation, Vars, first_launch_in};
 use crate::locked::locked;
 use crate::orchestration::first_launch_of;
 use crate::site::{Site, on_path};
@@ -58,6 +60,43 @@ pub fn spawn_spec(site: &mut Site<'_>, ws: &str, process_env: &Vars) -> Result<V
     launch.cmd = guarded(site.var, ws, launch.cmd);
 
     Ok(launch.spawn_spec())
+}
+
+/// The stream-json protocol a host drives over pipes, permission asks included.
+const STREAM_FLAGS: [&str; 10] = [
+    "-p",
+    "--input-format",
+    "stream-json",
+    "--output-format",
+    "stream-json",
+    "--verbose",
+    "--include-partial-messages",
+    "--replay-user-messages",
+    "--permission-prompt-tool",
+    "stdio",
+];
+
+/// The workspace's own launch, driven over pipes instead of a terminal. `fresh` starts a new
+/// conversation instead of resuming the latest.
+///
+/// # Errors
+/// As [`spawn_spec`].
+pub fn chat_spec(
+    site: &mut Site<'_>,
+    ws: &str,
+    fresh: bool,
+    process_env: &Vars,
+) -> Result<AgentInvocation, Failure> {
+    let extra: Vec<String> = STREAM_FLAGS
+        .into_iter()
+        .chain((!fresh).then_some(CONTINUE_FLAG))
+        .map(str::to_owned)
+        .collect();
+    let mut launch = first_launch_in(site, ws, &extra, process_env)
+        .map_err(|fault| Failure::say(fault.to_string()))?;
+    launch.cmd = guarded(site.var, ws, launch.cmd);
+
+    Ok(launch)
 }
 
 #[cfg(test)]

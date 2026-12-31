@@ -4,6 +4,7 @@ paths:
   - "crates/ob-gui/src/pr_*.rs"
   - "crates/ob-gui/src/requests*.rs"
   - "crates/ob-gui/src/proposals*.rs"
+  - "crates/ob-gui/src/pending_side.rs"
   - "crates/ob-gui/src/review*.rs"
   - "crates/ob-gui/src/running*.rs"
   - "crates/ob-gui/src/removal*.rs"
@@ -28,6 +29,7 @@ paths:
 - The turns pane opens every turn until the user shuts it. The window formats and draws only the lines on screen (`lines_in`); rebuild the pane's row index only when the read or what is shown changes.
 - Show requests (Alt-R) as a split content (`requests_side.rs`) listing only the shown workspace's; on the Orchestrator screen it takes the terminal's place and lists what no listed workspace owns. The PR header and the Orchestrator header count what waits, only while something does, and a press opens the pane; the title bar counts neither requests nor proposals.
 - Show proposals (Alt-P) as a split content (`proposals_side.rs`) scoped, counted and opened like requests: the shown workspace's file proposals and `config.yml` changes, one at a time with its position. Draw the change only with a `read_only` `DiffPane`; text `ob-diff` cannot read as one whole diff is drawn line by line (`proposals_files.rs`) and takes no line notes. A row with `whole` draws the whole file, opened on the first change, with J and K stepping between changes; a row with `unshown` draws the hunks and says why. The server reads the file; the window only draws it.
+- While the shown workspace has a pending request or proposal, draw its pane in the diff's place (`pending_side.rs`), requests first, in a one-pane window that shows the diff too. Decide it at draw time and never change `Sides` or `gui-layout.json` for it. It never takes the keyboard, the first press on it only moves the keyboard there, and a key meant for the diff is dropped. Cover only a drawn diff with no note being written. What the user puts away does not come back; a new item does. Whatever asks for the diff calls `pending_side::dismiss` first.
 - Offer approval of a proposal only once every changed line of the revision or digest shown was wholly on screen (`DiffPane::read_lines`), and only while the last render drew that same change with nothing over it. Approve all takes only proposals read that way. The call names the revision or digest drawn.
 - Draw the requests pane as the picked request's card, its buttons, the queue, then the workspace's decisions, program name only (`requests_view.rs`). A button presses the pane's own key. Offer approval only while the whole card is in view: the last render drew the pane, nothing covers it, the card's bounds are inside its scroll and the pick has not changed since. A side too small scrolls.
 - Draw the proposals pane's buttons from `ProposalsPane::buttons`, pinned under the change. Offer and take a decision or note only on a pending proposal, and let a click on a line of the change write its note.

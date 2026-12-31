@@ -10,7 +10,7 @@
 use std::io::{IsTerminal as _, Write};
 use std::path::Path;
 
-use ob_cli::Env;
+use ob_env::Env;
 use ob_fs::{Pace as _, SystemPace};
 use ob_proc::under_agent;
 

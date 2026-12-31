@@ -2,7 +2,7 @@
 
 use std::path::Path;
 
-use ob_cli::Env;
+use ob_env::Env;
 use ob_proto::history::{CheckRunMode, ReuseOutcome};
 use ob_shellview::split_command;
 use ob_ws::{pre_commit_replacement, with_base};

@@ -63,7 +63,7 @@ pub fn settings_for(
     let Some(layers) = layers else {
         return Settings::defaults();
     };
-    let owner = crate::repos::owner_of(env, layers, repo)
+    let owner = crate::repos::owner_of(env, layers.to_json(), repo)
         .flatten()
         .or_else(|| {
             repo.split_once('/')

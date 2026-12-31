@@ -20,13 +20,14 @@ ob-apps = { path = "../ob-apps" }
 ob-argv = { path = "../ob-argv" }
 ob-browser = { path = "../ob-browser" }
 ob-cli = { path = "../ob-cli" }
+ob-cmd = { path = "../ob-cmd" }
+ob-workitem = { path = "../ob-workitem" }
 ob-config = { path = "../ob-config" }
 ob-decor = { path = "../ob-decor" }
 ob-diff = { path = "../ob-diff" }
 ob-git = { path = "../ob-git" }
 ob-glob = { path = "../ob-glob" }
 ob-findings = { path = "../ob-findings" }
-ob-automation = { path = "../ob-automation" }
 ob-fs = { path = "../ob-fs" }
 ob-meter = { path = "../ob-meter" }
 ob-state = { path = "../ob-state" }
@@ -60,7 +61,6 @@ rustix.workspace = true
 sha1.workspace = true
 base64.workspace = true
 regress.workspace = true
-reqwest.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true

@@ -465,7 +465,7 @@ pub(super) fn run(
     io: &mut Io<'_>,
 ) -> Exit {
     let issue = |dir: &Path, project: Option<&str>, number: u64| {
-        crate::item::read_issue(env, server, dir, project, number)
+        ob_workitem::read_issue(env, server, dir, project, number)
     };
     let host = Host {
         issue: &issue,

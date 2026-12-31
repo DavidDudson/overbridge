@@ -4,10 +4,11 @@
 use std::path::{Component, Path, PathBuf};
 
 use ob_cli::Env;
-use ob_config::CommentMode;
 use ob_proc::ProcFs;
 use ob_proc::tree::{ancestry, by_pid_of};
 use serde_json::json;
+
+pub(crate) use ob_cmd::{comment_mode, comment_refusal};
 
 use crate::registry::Failed;
 use crate::{Exit, Io};
@@ -170,31 +171,6 @@ pub(crate) fn repos_of(env: &Env, ws: &str) -> Result<Vec<String>, Failed> {
         .get("repos")
         .and_then(serde_json::Value::as_object)
         .map_or_default(|repos| repos.keys().cloned().collect()))
-}
-
-/// What an agent of this workspace may do with a comment (`comments.mode`); a person may always post.
-pub(crate) fn comment_mode(env: &Env, under_agent: bool) -> CommentMode {
-    if !under_agent {
-        return CommentMode::All;
-    }
-    let text = std::fs::read_to_string(env.meta().join("state.json")).unwrap_or_default();
-    let Ok(state) =
-        serde_json::from_str::<serde_json::Value>(if text.is_empty() { "{}" } else { &text })
-    else {
-        return CommentMode::None;
-    };
-    let repos = env
-        .name
-        .as_deref()
-        .and_then(|ws| state.get("workspaces")?.get(ws)?.get("repos")?.as_object())
-        .map_or_default(|repos| repos.keys().cloned().collect::<Vec<_>>());
-
-    ob_config::comment_mode(&env.root, &repos)
-}
-
-/// Why an agent may post no comment from this workspace, if it may not.
-pub(crate) fn comment_refusal(env: &Env, under_agent: bool) -> Option<&'static str> {
-    comment_mode(env, under_agent).refusal()
 }
 
 /// The workspace this process is bound to. A shell in another workspace's folder is refused; an agent outside every

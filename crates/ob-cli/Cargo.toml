@@ -20,6 +20,7 @@ ob-ids = { path = "../ob-ids" }
 ob-job = { path = "../ob-job" }
 jiff.workspace = true
 ob-config = { path = "../ob-config" }
+ob-env = { path = "../ob-env" }
 ob-fs = { path = "../ob-fs" }
 ob-git = { path = "../ob-git" }
 ob-meter = { path = "../ob-meter" }

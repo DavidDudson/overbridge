@@ -1073,7 +1073,8 @@ fn plan(env: &Env, git: &dyn Git) -> Result<(Vec<Source>, Vec<String>), Fail> {
             }
             .ok_or(Fail::Unsupported)?;
 
-            let owner = crate::repos::owner_of(env, &layers, name).ok_or(Fail::Unsupported)?;
+            let owner =
+                crate::repos::owner_of(env, layers.to_json(), name).ok_or(Fail::Unsupported)?;
 
             let head = Head {
                 bare: &bare,
