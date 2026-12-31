@@ -205,6 +205,8 @@ mod more_host;
 mod new_workspace;
 #[path = "panel_host.rs"]
 mod panel_host;
+#[path = "pending_side.rs"]
+mod pending_side;
 #[path = "popout_host.rs"]
 mod popout_host;
 #[path = "popover_host.rs"]
@@ -449,6 +451,7 @@ pub(crate) struct Shell {
     asks: requests_side::RequestsSide,
     proposals: ProposalsHost,
     changes: proposals_side::ProposalsSide,
+    pending: pending_side::PendingSide,
     overlay: Overlay,
     header: HeaderHost,
     artifacts: artifacts_host::ArtifactsHost,
@@ -590,6 +593,7 @@ impl Shell {
             shortcuts_by_key: false,
             _theme_task: theme_task(launch.theme_changes, cx),
             changes: proposals_side::ProposalsSide::default(),
+            pending: pending_side::PendingSide::default(),
             reviews: ReviewsHost::new(root.clone(), daemon.clone(), keep.then(|| root.clone())),
             overlay: Overlay::None,
             header: HeaderHost::default(),
@@ -921,6 +925,9 @@ impl Shell {
     }
 
     fn toggle_diff(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        if pending_side::uncover(self, window, cx) {
+            return;
+        }
         self.focus_turns(false);
         let covering = self.controller.workspaces().focused();
         if covering.is_some_and(|ws| split_view::single_side(self, ws).is_some()) {
@@ -1977,6 +1984,9 @@ impl Shell {
     /// Puts the diff of `ws` on screen with the keyboard; false when its tab is not the focused one.
     fn raise_diff(&mut self, ws: &str, cx: &Context<'_, Self>) -> bool {
         self.drop_step(ws);
+        if self.controller.workspaces().focused() == Some(ws) {
+            pending_side::dismiss(self);
+        }
         if self.diff_on_screen().is_none() {
             let beside = split_view::split_sides(self);
             match self.controller.workspaces().focused().map(str::to_owned) {
@@ -5073,7 +5083,8 @@ impl Shell {
 
     fn tab_content(&mut self, workspace: &str, cx: &Context<'_, Self>) -> AnyElement {
         if self.placement(workspace) == Placement::Full
-            && let Some(area) = self.diff_content(workspace, cx)
+            && let Some(area) = pending_side::area(self, workspace, cx)
+                .or_else(|| self.diff_content(workspace, cx))
         {
             return area;
         }
@@ -5762,6 +5773,11 @@ impl Shell {
         };
         if self.open_tab().is_some() {
             return false;
+        }
+        // a key meant for the diff reaches neither the pane in its place nor the workspace list
+        if pending_side::covering(self, &workspace).is_some() {
+            let chorded = [Modifiers::CTRL, Modifiers::ALT, Modifiers::SUPER];
+            return !chorded.iter().any(|&held| key.modifiers.contains(held));
         }
         let outcome = self.diff_key(&workspace, key, cx);
         if outcome == DiffKey::Ignored {
@@ -7152,6 +7168,7 @@ impl Render for Shell {
             browser_host::sync(self, window, cx);
         }
         popover_host::prune(self, cx);
+        pending_side::sync(self);
         requests_side::sync(self);
         proposals_side::sync(self, cx);
         if let Some(ws) = self.focus_channel.take() {

@@ -122,6 +122,10 @@ Either side of the split can show **Key changes**, picked from its menu. It list
 
 `Alt-P` shows **Proposals** the same way: the changes the shown workspace's agent wants you to approve, to its files or to `config.yml`, one at a time. Each is drawn like a change in the diff, with the same layouts and colours, and a click on a line writes a note on it. `J` and `K` step between the changes of a file. Approve, deny and the other buttons stay under the change. Approval is offered once every changed line has been on screen, so scroll a long change to its end first.
 
+While the shown workspace has something pending and its diff is on screen, Requests or Proposals takes the diff's place, requests first. The keyboard stays where it was, and the first click on the pane only moves the keyboard to it. The diff returns once nothing is pending. To get it back sooner, press the diff key: the same items then leave it alone, and only a new one takes its place. A diff you are writing a note on is left until you finish. Every other side stays as you picked it.
+
+{{<demo name="gui-pending-takes-diff" />}}
+
 {{<demo name="gui-proposals-pane" />}}
 
 A click on a workspace's inbox icon, or `Alt-U`, puts what was sent to its agent on one side of the split, and again gives the side back. A window too narrow to split shows it in place of the pane. A click on a message that reached the agent also shows the turns beside it, on the turn that handled it; one that has not says **Not handled yet**. Unread messages come first, open, ordered by what they are about and then by time; earlier ones stay closed until you click one. The header counts unread and handled messages. Each row says who sent it, when and how it reached the agent; opened, it shows the message, why the watch sent it and its report file. A message delivery gave up on reads **never reached it**, and **Try again** sends it once more; only a person can press it. Looking marks nothing as read. If your `bindings.gui` already binds `alt-u`, your binding keeps the key until the next major release, and the icon still opens the panel.

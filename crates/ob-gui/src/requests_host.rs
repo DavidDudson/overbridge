@@ -1,6 +1,7 @@
 //! No window types. A decision is a [`Job`] that the shell runs off the window's thread; its [`Done`] returns to
 //! [`RequestsHost::finish`], which shows why obd refused it and takes in the requests read afterwards.
 
+use std::collections::BTreeSet;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -148,6 +149,10 @@ impl RequestsHost {
 
     pub(crate) fn reland(&mut self) {
         self.pane.reland();
+    }
+
+    pub(crate) fn pending(&self, scope: &RequestScope) -> BTreeSet<String> {
+        self.pane.pending(scope)
     }
 
     pub(crate) fn waiting(&self, scope: &RequestScope) -> usize {

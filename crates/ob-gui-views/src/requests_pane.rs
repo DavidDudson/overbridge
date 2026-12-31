@@ -431,6 +431,18 @@ impl RequestsPane {
             .map_or(0, |model| listed(model, &self.scope).count())
     }
 
+    /// The ids of what waits in `scope`, whatever the pane lists.
+    #[must_use]
+    pub fn pending(&self, scope: &RequestScope) -> BTreeSet<String> {
+        self.slot
+            .model()
+            .into_iter()
+            .flat_map(|model| listed(model, scope))
+            .filter(|row| waits(row))
+            .map(|row| row.id.clone())
+            .collect()
+    }
+
     /// What waits in `scope`, whatever the pane lists.
     #[must_use]
     pub fn waiting(&self, scope: &RequestScope) -> usize {
@@ -838,6 +850,10 @@ mod tests {
         assert_eq!(
             ["ws1", "ws2", "ws3"].map(|ws| pane.waiting(&own(ws))),
             [2, 1, 0]
+        );
+        assert_eq!(
+            pane.pending(&own("ws1")),
+            ["bbbb".to_owned(), "cccc".to_owned()].into()
         );
         press(&mut pane, &["j", "a"]);
         assert_eq!(pane.cursor(), 1);
