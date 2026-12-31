@@ -3,7 +3,7 @@
 use ob_cli::Env;
 use ob_findings::asks::{Ask, answered, asked, read, write};
 use ob_fs::SystemPace;
-use ob_fs::inbox::Notice;
+use ob_inbox::Notice;
 
 use super::{fail, hold, review_of, target, usage};
 use crate::{Exit, Io};

@@ -1593,3 +1593,42 @@ fn an_armada_summary_reads_the_last_closed_record_and_counts_tokens_since_the_ti
     );
     Ok(())
 }
+
+#[test]
+fn a_card_names_the_kind_check_history_records() -> Res {
+    for (ticket, kind) in [
+        (json!({"command": "cargo doc"}), "docs"),
+        (json!({"command": "cargo machete"}), "deps"),
+        (json!({"command": "cargo check"}), "types"),
+        (
+            json!({"command": "just e2e-web", "kind": "visual"}),
+            "visual",
+        ),
+    ] {
+        let dir = temp_dir()?;
+        let meta = dir.path();
+        put(
+            meta,
+            "state.json",
+            &json!({"version": 1, "workspaces": {"ws1": {"repos": {}}}}),
+        )?;
+        let mut queued = ticket;
+        queued["pid"] = json!(1);
+        queued["ws"] = json!("ws1");
+        queued["queuedAtMs"] = json!(1);
+        put(meta, "check-queue/1.json", &queued)?;
+        let probe = Probe {
+            now_ms: NOW,
+            alive: &|_| true,
+        };
+
+        let sidebar = view(meta, "sidebar", probe).map_err(|err| err.to_string())?;
+
+        assert_eq!(
+            sidebar["workspaces"][0]["state"]["check"]["kind"],
+            json!(kind),
+            "{queued}"
+        );
+    }
+    Ok(())
+}

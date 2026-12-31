@@ -1,41 +1,9 @@
 use std::collections::BTreeMap;
 
 use ob_state::{
-    CheckKind, CheckOutcome, LocalFacts, PrStatus, ProblemPr, ProgressFacts, ProgressPr,
-    ReviewFacts, check_kind, problem_count,
+    CheckOutcome, LocalFacts, PrStatus, ProblemPr, ProgressFacts, ProgressPr, ReviewFacts,
+    problem_count,
 };
-
-#[test]
-fn a_command_has_the_kind_of_what_it_runs() {
-    use CheckKind::{Build, Format, Lint, Other, Test, Types};
-
-    for (command, kind) in [
-        ("cargo test -p ob-state", Test),
-        ("cargo nextest run", Test),
-        ("cargo clippy -p ob -- -D warnings", Lint),
-        ("cargo check", Types),
-        ("cargo fmt --check", Format),
-        ("cargo build --release", Build),
-        ("nx affected -t lint --base=origin/main", Lint),
-        ("nx run app:typecheck", Types),
-        ("pnpm run test:unit", Test),
-        ("npm run type-check", Types),
-        ("vitest run a.spec.ts", Test),
-        ("tsc --noEmit", Types),
-        ("eslint .", Lint),
-        ("prettier --check .", Format),
-        ("ruff check .", Lint),
-        ("ruff format .", Format),
-        ("python -m pytest", Test),
-        ("nix develop --command just rs-test", Test),
-        ("just check", Other),
-        ("just lint test", Other),
-        ("echo test", Other),
-        ("", Other),
-    ] {
-        assert_eq!(check_kind(command), kind, "{command}");
-    }
-}
 
 const fn pr(status: PrStatus, failing: u32, humans: u32, bots: u32) -> ProblemPr {
     ProblemPr {

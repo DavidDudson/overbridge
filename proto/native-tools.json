@@ -2473,7 +2473,7 @@
       "flags": [
         {
           "name": "items",
-          "description": "JSON string: an object or an array of {source, reviewer, file, line, severity, summary, recommendation, sha}",
+          "description": "JSON string: an object or an array of {source, reviewer, file, line, severity, summary, recommendation, sha, bug, proof}",
           "type": "string",
           "example": "{\"source\":\"coderabbit\",\"reviewer\":\"coderabbitai[bot]\",\"file\":\"src/a.ts\",\"line\":12,\"severity\":\"nit\",\"summary\":\"one line\",\"recommendation\":\"the full text\"}"
         }
@@ -2485,7 +2485,7 @@
         "findings",
         "add"
       ],
-      "description": "Record a finding the ingest could not see (a review-body comment, an outside-diff nitpick): source, reviewer, file, line, severity, summary and the reviewer's full recommendation text."
+      "description": "Record a finding the ingest could not see (a review-body comment, an outside-diff nitpick): source, reviewer, file, line, severity, summary and the reviewer's full recommendation text. For a possible bug set bug and proof: the steps or input that trigger it, and what the user sees."
     },
     {
       "positionals": [

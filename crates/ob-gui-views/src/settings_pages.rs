@@ -25,6 +25,10 @@ pub enum Control {
         optional: bool,
     },
     Toggle,
+    /// A list of `{pattern, reason}` whose patterns are edited; a new one takes this reason.
+    Patterns {
+        reason: &'static str,
+    },
     Segmented(&'static [SettingChoice]),
     Radio(&'static [SettingChoice]),
     Text,
@@ -192,12 +196,190 @@ const CARD_STATES: &[Setting] = &[Setting {
     control: Control::States,
 }];
 
-const TOP_BUTTONS: &[Setting] = &[Setting {
-    key: BUTTON_LAYOUT,
-    title: "Buttons",
-    detail: "Turn each on or off and move it. What a button runs is set in config.yml.",
-    control: Control::Buttons,
-}];
+const fn row(
+    key: &'static str,
+    title: &'static str,
+    detail: &'static str,
+    control: Control,
+) -> Setting {
+    Setting {
+        key,
+        title,
+        detail,
+        control,
+    }
+}
+
+const fn count(unit: &'static str, min: u64, optional: bool) -> Control {
+    Control::Number {
+        unit,
+        min,
+        at_most: None,
+        optional,
+    }
+}
+
+const fn choice(value: &'static str, label: &'static str) -> SettingChoice {
+    SettingChoice {
+        value,
+        label,
+        detail: "",
+    }
+}
+
+const fn page(
+    id: &'static str,
+    group: usize,
+    title: &'static str,
+    detail: &'static str,
+    settings: &'static [Setting],
+) -> Page {
+    Page {
+        id,
+        group,
+        title,
+        detail,
+        warning: "",
+        settings,
+    }
+}
+
+const ICEBOX: &[Setting] = &[row(
+    "defaults.icebox.idle-days",
+    "Suggest freezing after",
+    "Counts from the last activity, when every PR in the workspace is a draft. Empty turns it off.",
+    count("days", 1, true),
+)];
+
+const CLEANUP: &[Setting] = &[
+    row(
+        "life.sweep-interval",
+        "Look for merged PRs every",
+        "Cleans up a workspace once its PR has merged. A time such as 1m.",
+        Control::Text,
+    ),
+    row(
+        "life.branches.interval",
+        "Prune local branches every",
+        "Only branches whose work has landed. A time such as 6h.",
+        Control::Text,
+    ),
+    row(
+        "life.branches.remote.repos",
+        "Prune remote branches in",
+        "Off until you list a repo here.",
+        Control::List,
+    ),
+];
+
+const STACKING: &[Setting] = &[row(
+    "stack.max-depth",
+    "PRs in one stack",
+    "The deepest a stack can go. 0 means no limit.",
+    count("", 0, false),
+)];
+
+const BROWSER: &[Setting] = &[row(
+    "guard.browser-mcp",
+    "Let agents use the browser",
+    "The workspace's agent can click, type and read the page. It can't reach other workspaces' browsers.",
+    Control::Toggle,
+)];
+
+const GUARD: &[Setting] = &[row(
+    "guard.deny",
+    "Also block",
+    "Patterns matched against each command, checked after the built-in rules.",
+    Control::Patterns {
+        reason: "Blocked in Settings.",
+    },
+)];
+
+const CACHED_RESULTS: &[Setting] = &[
+    row(
+        "checkq.cache.failure-max-age",
+        "Reuse a failure for",
+        "Any check except tests. A time such as 10m.",
+        Control::Text,
+    ),
+    row(
+        "checkq.cache.test-failure-max-age",
+        "Reuse a test failure for",
+        "Shorter, because tests can be flaky. A time such as 2m.",
+        Control::Text,
+    ),
+];
+
+const SANDBOX: &[Setting] = &[row(
+    "sandbox.mode",
+    "Sandbox",
+    "Observe records what a sandbox would have blocked. It changes no call.",
+    Control::Segmented(&[choice("off", "Off"), choice("observe", "Observe")]),
+)];
+
+const LANGUAGE_SERVERS: &[Setting] = &[row(
+    "lsp.enabled",
+    "Host language servers",
+    "One per repo, instead of one per agent.",
+    Control::Toggle,
+)];
+
+const EDITOR: &[Setting] = &[
+    row(
+        "defaults.ide",
+        "Editor",
+        "Used by the editor button and by file links.",
+        Control::Segmented(&[
+            choice("vscode", "VS Code"),
+            choice("zed", "Zed"),
+            choice("webstorm", "WebStorm"),
+            choice("none", "None"),
+        ]),
+    ),
+    row(
+        "defaults.shell",
+        "Shell",
+        "Every command runs through this. One a file sets as a mapping is shown, not edited.",
+        Control::Text,
+    ),
+];
+
+const GITHUB: &[Setting] = &[
+    row(
+        "github-orgs",
+        "GitHub owners",
+        "The pull request lists search only these owners.",
+        Control::List,
+    ),
+    row(
+        "skill-extensions",
+        "Skill folders",
+        "Your own additions to the skills.",
+        Control::List,
+    ),
+];
+
+const WINDOW: &[Setting] = &[
+    row(
+        "gui-views.list-width",
+        "List width",
+        "The widest the workspace list gets.",
+        count("px", 1, false),
+    ),
+    row(
+        "gui-chat.enabled",
+        "Chat pane",
+        "Shows the agent as a structured chat instead of a terminal.",
+        Control::Toggle,
+    ),
+];
+
+const TOP_BUTTONS: &[Setting] = &[row(
+    BUTTON_LAYOUT,
+    "Buttons",
+    "Turn each on or off and move it. What a button runs is set in config.yml.",
+    Control::Buttons,
+)];
 
 /// In nav order within each group.
 pub const SETTINGS_PAGES: [Page; 21] = [
@@ -205,14 +387,13 @@ pub const SETTINGS_PAGES: [Page; 21] = [
     empty("release", 0, "Releases"),
     empty("agents", 0, "Agents"),
     empty("comments", 0, "Comments"),
-    Page {
-        id: "buttons",
-        group: 0,
-        title: "Top buttons",
-        detail: "Buttons at the top of every workspace, in this order.",
-        warning: "",
-        settings: TOP_BUTTONS,
-    },
+    page(
+        "buttons",
+        0,
+        "Top buttons",
+        "Buttons at the top of every workspace, in this order.",
+        TOP_BUTTONS,
+    ),
     Page {
         id: "hooks",
         group: 0,
@@ -221,9 +402,27 @@ pub const SETTINGS_PAGES: [Page; 21] = [
         warning: "A hook runs on this machine with your permissions. With the pre-remove hook off, workspaces are removed without its check.",
         settings: HOOKS,
     },
-    empty("icebox", 0, "Icebox"),
-    empty("cleanup", 0, "Cleanup"),
-    empty("stack", 0, "Stacking"),
+    page(
+        "icebox",
+        0,
+        "Icebox",
+        "Suggests freezing work that has gone quiet. It never freezes a workspace by itself.",
+        ICEBOX,
+    ),
+    page(
+        "cleanup",
+        0,
+        "Cleanup",
+        "Removes merged work and prunes branches.",
+        CLEANUP,
+    ),
+    page(
+        "stack",
+        0,
+        "Stacking",
+        "How many PRs one stack can hold.",
+        STACKING,
+    ),
     Page {
         id: "check-queue",
         group: 1,
@@ -232,11 +431,41 @@ pub const SETTINGS_PAGES: [Page; 21] = [
         warning: "",
         settings: CHECK_QUEUE,
     },
-    empty("browser", 1, "Browser"),
-    empty("guard", 1, "Guard"),
-    empty("cached-results", 1, "Cached results"),
-    empty("sandbox", 1, "Sandbox"),
-    empty("lsp", 1, "Language servers"),
+    page(
+        "browser",
+        1,
+        "Browser",
+        "The browser that shows your dev servers beside the agent.",
+        BROWSER,
+    ),
+    page(
+        "guard",
+        1,
+        "Guard",
+        "Commands agents can't run. Yours are added to the built-in ones.",
+        GUARD,
+    ),
+    page(
+        "cached-results",
+        1,
+        "Cached results",
+        "Reuses a recent check result instead of running it again.",
+        CACHED_RESULTS,
+    ),
+    page(
+        "sandbox",
+        1,
+        "Sandbox",
+        "Records what a sandbox would have blocked.",
+        SANDBOX,
+    ),
+    page(
+        "lsp",
+        1,
+        "Language servers",
+        "Lets the server host language servers, so agents share them.",
+        LANGUAGE_SERVERS,
+    ),
     Page {
         id: REPOS_PAGE,
         group: 2,
@@ -245,9 +474,27 @@ pub const SETTINGS_PAGES: [Page; 21] = [
         warning: "",
         settings: &[],
     },
-    empty("editor", 2, "Editor and shell"),
-    empty("github", 2, "GitHub and skills"),
-    empty("window", 2, "Window"),
+    page(
+        "editor",
+        2,
+        "Editor and shell",
+        "What the editor button opens, and how commands get the repo's environment.",
+        EDITOR,
+    ),
+    page(
+        "github",
+        2,
+        "GitHub and skills",
+        "Settings that apply to the whole app.",
+        GITHUB,
+    ),
+    page(
+        "window",
+        2,
+        "Window",
+        "The workspace list, and which parts of the window are on.",
+        WINDOW,
+    ),
     Page {
         id: "states",
         group: 2,
@@ -256,11 +503,20 @@ pub const SETTINGS_PAGES: [Page; 21] = [
         warning: "",
         settings: CARD_STATES,
     },
-    empty("refresh", 2, "Refresh rates"),
+    page(
+        OTHER_PAGE,
+        2,
+        "Everything else",
+        "These sections have no page of their own yet. Edit them in config.yml.",
+        &[],
+    ),
 ];
 
 /// The page that lists the registered repos instead of rows.
 pub const REPOS_PAGE: &str = "repos";
+
+/// The page that points at `config.yml` and the manual for what has no page.
+pub const OTHER_PAGE: &str = "other";
 
 /// The page open when the screen first shows.
 pub(crate) const FIRST_PAGE: &str = "check-queue";

@@ -186,6 +186,7 @@ fn event_of(ready: &[Batch], path: Option<&str>, now_ms: i64) -> Event {
         rules::report(ready),
         path.map(str::to_owned),
     )
+    .from_sender(ob_inbox::Sender::CheckQueue.key())
 }
 
 fn without(meta: &Path, ws: &str, ready: &[Batch]) {

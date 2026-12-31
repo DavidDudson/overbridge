@@ -5493,7 +5493,6 @@ dependencies = [
 name = "ob-fs"
 version = "0.1.0-dev"
 dependencies = [
- "hmac",
  "pretty_assertions",
  "rstest",
  "rustix",
@@ -5857,6 +5856,8 @@ dependencies = [
 name = "ob-inbox"
 version = "0.1.0-dev"
 dependencies = [
+ "hmac",
+ "ob-action",
  "ob-fs",
  "ob-history",
  "ob-proc",
@@ -5866,6 +5867,7 @@ dependencies = [
  "pretty_assertions",
  "rstest",
  "serde_json",
+ "sha2",
  "tempfile",
  "thiserror 2.0.27",
 ]
@@ -6011,6 +6013,7 @@ dependencies = [
  "ob-config",
  "ob-fs",
  "ob-history",
+ "ob-inbox",
  "ob-meter",
  "ob-proc",
  "ob-proto",
@@ -6038,6 +6041,7 @@ dependencies = [
  "ob-fs",
  "ob-guardprop",
  "ob-history-native",
+ "ob-inbox",
  "ob-job",
  "ob-localreview",
  "ob-proc",

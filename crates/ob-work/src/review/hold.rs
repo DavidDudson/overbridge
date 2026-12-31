@@ -16,6 +16,7 @@ use crate::{Exit, Io};
 use ob_findings::held::{
     Change, Check, Finding, Held, Severity, changes_of, checks_of, write_held,
 };
+use ob_findings::proof;
 
 pub(super) fn lock(meta: &Path) -> Option<StateLock> {
     StateLock::acquire(
@@ -65,7 +66,15 @@ fn finding_of(index: usize, entry: &Value) -> Option<Finding> {
         file: text_of(entry, "file")?.to_owned(),
         line: entry.get("line")?.as_i64()?,
         summary: text_of(entry, "summary")?.to_owned(),
-        detail: text_of(entry, "detail")?.to_owned(),
+        detail: std::iter::once(text_of(entry, "detail")?.to_owned())
+            .chain(proof::line(
+                entry.get("bug").and_then(Value::as_bool),
+                text_of(entry, "category").unwrap_or_default(),
+                text_of(entry, "proof").unwrap_or_default(),
+            ))
+            .filter(|part| !part.is_empty())
+            .collect::<Vec<_>>()
+            .join("\n\n"),
         suggestion: text_of(entry, "suggestion")?.to_owned(),
         keep: severity != Severity::Future,
     })

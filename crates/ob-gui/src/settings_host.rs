@@ -15,6 +15,8 @@ use crate::layout::layout;
 use crate::settings_view::{self, Act, Held, OnAct};
 use crate::tabs::Tab;
 
+const MANUAL: &str = "https://daviddudson.github.io/overbridge/docs/";
+
 #[derive(Debug)]
 pub(crate) struct State {
     page: ScrollHandle,
@@ -156,6 +158,7 @@ fn act(shell: &mut Shell, asked: Act, window: &mut Window, cx: &mut Context<'_, 
             }
         }
         Act::Open(line) => open_config(shell, line, window, cx),
+        Act::Manual => cx.open_url(MANUAL),
     }
     cx.notify();
 }
