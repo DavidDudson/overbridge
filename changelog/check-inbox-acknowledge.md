@@ -7,5 +7,5 @@ date = 2026-12-31
 group = "changed"
 breaking = true
 docs = "migrations/check-inbox-acknowledge.md"
-media = "demos/cli-check-inbox.mp4"
+media = "demos/cli-check-inbox-77f53ae3.mp4"
 +++

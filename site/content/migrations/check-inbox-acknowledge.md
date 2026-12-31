@@ -21,7 +21,7 @@ Until the next major release this is off. Turn it on early with `OVERBRIDGE_NEXT
 
 ## Check
 
-Run `overbridge inbox push --category message --summary test`, then a check. It is refused and lists the message.
+Run `overbridge inbox push --category info --summary test`, then a check. It is refused and lists the message.
 
 ## Go back
 
