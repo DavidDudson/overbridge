@@ -379,14 +379,14 @@ struct Mapped {
 }
 
 /// Each check of the head commit but the advisory bot's, shaped as `ob_proto::gui::TopJob`.
-fn check_jobs(node: &Obj) -> Vec<Value> {
+fn check_jobs(bots: Bots, node: &Obj) -> Vec<Value> {
     nodes(contexts(node))
         .into_iter()
-        .filter_map(check_job)
+        .filter_map(|node| check_job(bots, node))
         .collect()
 }
 
-fn check_job(node: &Obj) -> Option<Value> {
+fn check_job(bots: Bots, node: &Obj) -> Option<Value> {
     let name = owned(node, "name").or_else(|| owned(node, "context"))?;
     let state = JobState::of(
         owned(node, "status").as_deref(),
@@ -394,7 +394,7 @@ fn check_job(node: &Obj) -> Option<Value> {
         owned(node, "state").as_deref(),
     )?;
 
-    if is_rabbit_check(&name) {
+    if bots.is_advisory(&name) {
         return None;
     }
 
@@ -450,7 +450,7 @@ fn map_pr(bots: Bots, node: &Obj) -> Mapped {
     let counts = bots.count_threads(&threads);
 
     Mapped {
-        check_jobs: check_jobs(node),
+        check_jobs: check_jobs(bots, node),
         pushed_at: head_pushed_at(node, &checks),
         requested: requests.len(),
         view: ReviewerView {

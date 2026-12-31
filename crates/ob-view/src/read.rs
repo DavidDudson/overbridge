@@ -1288,6 +1288,23 @@ fn find_view(meta: &Path, query: &str, now_ms: u64) -> Result<Value, ViewError> 
 }
 
 /// Unreadable task rows are left out.
+fn turns_view(meta: &Path, ws: String, now_ms: u64) -> Result<Value, ViewError> {
+    let ring: Vec<turns::RingTurnIn> =
+        serde_json::from_value(ob_turn::ring::json(&ob_turn::ring::read(meta, &ws)))
+            .map_err(|err| ViewError::State(err.to_string()))?;
+    let history = history_since(meta, &ws, ring.first().map(|turn| turn.at));
+    let context = json_file(&meta.join("context").join(format!("{ws}.json")))
+        .and_then(|reading| serde_json::from_value(reading).ok());
+
+    model(&turns::turns(turns::Input {
+        ws,
+        ring,
+        history,
+        now: now_ms,
+        context,
+    }))
+}
+
 fn tasks_view(meta: &Path, ws: String) -> Result<Value, ViewError> {
     let state = state(meta)?;
     let rows = state
@@ -1806,23 +1823,7 @@ pub fn view_with(
 
             agent_view(meta, ws, probe, &draw)
         }
-        ("turns", _) => {
-            let ws = for_ws()?;
-            let ring: Vec<turns::RingTurnIn> =
-                serde_json::from_value(ob_turn::ring::json(&ob_turn::ring::read(meta, &ws)))
-                    .map_err(|err| ViewError::State(err.to_string()))?;
-            let history = history_since(meta, &ws, ring.first().map(|turn| turn.at));
-            let context = json_file(&meta.join("context").join(format!("{ws}.json")))
-                .and_then(|reading| serde_json::from_value(reading).ok());
-
-            model(&turns::turns(turns::Input {
-                ws,
-                ring,
-                history,
-                now: probe.now_ms,
-                context,
-            }))
-        }
+        ("turns", _) => turns_view(meta, for_ws()?, probe.now_ms),
         ("tasks", _) => tasks_view(meta, for_ws()?),
         ("inbox", _) => inbox_view(meta, for_ws()?, probe.now_ms),
         ("feedback", _) => feedback_view(meta, for_ws()?),
