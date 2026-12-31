@@ -245,6 +245,20 @@ impl ProposalsPane {
         self.land();
     }
 
+    /// Moves to the first pending row of a workspace that `listed` lacks.
+    pub fn select_outside(&mut self, listed: &BTreeSet<String>) {
+        let outside = self.slot.model().and_then(|model| {
+            model
+                .rows
+                .iter()
+                .find(|row| !listed.contains(&row.ws) && row.status == "pending")
+                .map(|row| row.ws.clone())
+        });
+        if let Some(ws) = outside {
+            self.select_workspace(&ws);
+        }
+    }
+
     fn land(&mut self) {
         if self.noting.is_some() {
             self.wanted = None;
@@ -277,6 +291,18 @@ impl ProposalsPane {
                 .rows
                 .iter()
                 .filter(|row| row.ws == ws && row.status == "pending")
+                .count()
+        })
+    }
+
+    /// What waits and none of `listed` owns.
+    #[must_use]
+    pub fn waiting_outside(&self, listed: &BTreeSet<String>) -> usize {
+        self.slot.model().map_or(0, |model| {
+            model
+                .rows
+                .iter()
+                .filter(|row| !listed.contains(&row.ws) && row.status == "pending")
                 .count()
         })
     }
@@ -1088,6 +1114,16 @@ mod tests {
         let mut pane = ProposalsPane::new(under_agent);
         serve(&mut pane, rows);
         pane
+    }
+
+    #[test]
+    fn selecting_outside_moves_to_the_first_pending_row_no_listed_workspace_owns() {
+        let rows = vec![row("ws1", 1, 1), row("@root", 2, 1)];
+        let mut pane = pane_with(rows, false);
+
+        pane.select_outside(&["ws1".to_owned()].into());
+
+        assert_eq!(pane.cursor(), 1);
     }
 
     fn press(pane: &mut ProposalsPane, names: &[&str]) {

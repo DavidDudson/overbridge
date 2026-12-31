@@ -23,8 +23,6 @@ pub(crate) enum Tab {
     Work,
     /// `@prs`: your pull requests and the ones asked of you.
     Prs,
-    /// `@requests`: what waits on the user's decision.
-    Requests,
     Running,
     /// Every repo's main CI.
     Repos,
@@ -45,10 +43,9 @@ pub(crate) enum Tab {
 }
 
 impl Tab {
-    pub(crate) const ALL: [Self; 13] = [
+    pub(crate) const ALL: [Self; 12] = [
         Self::Work,
         Self::Prs,
-        Self::Requests,
         Self::Running,
         Self::Repos,
         Self::Perf,
@@ -66,7 +63,6 @@ impl Tab {
         match self {
             Self::Work => "@work",
             Self::Prs => "@prs",
-            Self::Requests => "@requests",
             Self::Running => "@running",
             Self::Repos => "@repos",
             Self::Perf => "@perf",
@@ -84,7 +80,6 @@ impl Tab {
         match self {
             Self::Work => "Work",
             Self::Prs => "PRs",
-            Self::Requests => "Requests",
             Self::Running => "Running",
             Self::Repos => "Repos",
             Self::Perf => "Perf",
@@ -106,7 +101,6 @@ impl Tab {
         match self {
             Self::Work => vec![ViewKey::Worklist, ViewKey::Bindings],
             Self::Prs => vec![ViewKey::Prs(PrKind::Prs), ViewKey::Prs(PrKind::Reviews)],
-            Self::Requests => vec![ViewKey::Requests],
             Self::Finished => vec![ViewKey::Finished],
             Self::Audit => vec![ViewKey::Automation(String::new())],
             Self::Armada => vec![
@@ -386,7 +380,7 @@ impl Tabs {
                 .into_iter()
                 .chain(self.armada.summary_key())
                 .collect(),
-            Tab::Prs | Tab::Requests | Tab::Running | Tab::Repos | Tab::Orchestrator => tab.views(),
+            Tab::Prs | Tab::Running | Tab::Repos | Tab::Orchestrator => tab.views(),
         }
     }
 
@@ -554,7 +548,6 @@ impl Tabs {
             Tab::Armada => self.armada.posted(result.map(drop)),
             Tab::Settings => self.settings.posted(result.map(drop)),
             Tab::Work
-            | Tab::Requests
             | Tab::Running
             | Tab::Repos
             | Tab::Finished
@@ -581,12 +574,9 @@ impl Tabs {
             Tab::Finished => self.finished.key(key),
             Tab::Armada => self.armada.key(key),
             Tab::Changelog => self.changelog.key(key),
-            Tab::Requests
-            | Tab::Running
-            | Tab::Repos
-            | Tab::Audit
-            | Tab::Settings
-            | Tab::Orchestrator => KeyOutcome::Ignored,
+            Tab::Running | Tab::Repos | Tab::Audit | Tab::Settings | Tab::Orchestrator => {
+                KeyOutcome::Ignored
+            }
         }
     }
 
@@ -596,7 +586,6 @@ impl Tabs {
             Tab::Prs => self.prs.view(),
             Tab::Perf => self.perf.view(),
             Tab::Checks
-            | Tab::Requests
             | Tab::Running
             | Tab::Repos
             | Tab::Finished
@@ -633,7 +622,6 @@ mod tests {
             [
                 "Tab: @work Work",
                 "Tab: @prs PRs",
-                "Tab: @requests Requests",
                 "Tab: @running Running",
                 "Tab: @repos Repos",
                 "Tab: @perf Perf",

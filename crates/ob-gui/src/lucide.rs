@@ -28,6 +28,7 @@ macro_rules! lucide {
 
 lucide! {
     Archive => "archive",
+    ShieldQuestion => "shield-question",
     Cinema => "cinema",
     AppWindow => "app-window",
     ArrowLeft => "arrow-left",

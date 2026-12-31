@@ -2,8 +2,8 @@
 
 use ob_gui_api::control_ids::{
     ControlId, SPLIT_ARTIFACTS, SPLIT_BROWSER, SPLIT_CI, SPLIT_CLAUDE, SPLIT_DIFF, SPLIT_EDITOR,
-    SPLIT_FEEDBACK, SPLIT_FINDINGS, SPLIT_INBOX, SPLIT_KEY_CHANGES, SPLIT_SHELL, SPLIT_TASKS,
-    SPLIT_TURNS,
+    SPLIT_FEEDBACK, SPLIT_FINDINGS, SPLIT_INBOX, SPLIT_KEY_CHANGES, SPLIT_REQUESTS, SPLIT_SHELL,
+    SPLIT_TASKS, SPLIT_TURNS,
 };
 use serde::{Deserialize, Serialize};
 
@@ -25,6 +25,7 @@ pub(crate) enum Content {
     Feedback,
     KeyChanges,
     Ci,
+    Requests,
 }
 
 impl Content {
@@ -43,10 +44,11 @@ impl Content {
             Self::Feedback => SPLIT_FEEDBACK,
             Self::KeyChanges => SPLIT_KEY_CHANGES,
             Self::Ci => SPLIT_CI,
+            Self::Requests => SPLIT_REQUESTS,
         }
     }
 
-    pub(crate) const ALL: [Self; 13] = [
+    pub(crate) const ALL: [Self; 14] = [
         Self::Claude,
         Self::Diff,
         Self::Browser,
@@ -60,6 +62,7 @@ impl Content {
         Self::Feedback,
         Self::KeyChanges,
         Self::Ci,
+        Self::Requests,
     ];
 
     /// What shows for the content where there is no room to name it, one of its own each.
@@ -78,6 +81,7 @@ impl Content {
             Self::Feedback => Lucide::MessageSquare,
             Self::KeyChanges => Lucide::Target,
             Self::Ci => Lucide::Workflow,
+            Self::Requests => Lucide::ShieldQuestion,
         }
     }
 
@@ -96,6 +100,7 @@ impl Content {
             Self::Feedback => "Feedback",
             Self::KeyChanges => "Key changes",
             Self::Ci => "CI",
+            Self::Requests => "Requests",
         }
     }
 }
@@ -177,6 +182,7 @@ impl Sides {
                         | Content::Ci
                         | Content::Inbox
                         | Content::Feedback
+                        | Content::Requests
                 )
             })
         };
@@ -189,8 +195,12 @@ impl Sides {
             return self.under;
         }
         self.under.or_else(|| {
-            Some(mine)
-                .filter(|mine| !matches!(mine, Content::Ci | Content::Inbox | Content::Feedback))
+            Some(mine).filter(|mine| {
+                !matches!(
+                    mine,
+                    Content::Ci | Content::Inbox | Content::Feedback | Content::Requests
+                )
+            })
         })
     }
 
@@ -423,7 +433,12 @@ mod tests {
 
     #[test]
     fn a_pane_over_the_tasks_keeps_what_they_covered() {
-        for over in [Content::Artifacts, Content::Ci, Content::Inbox] {
+        for over in [
+            Content::Artifacts,
+            Content::Ci,
+            Content::Inbox,
+            Content::Requests,
+        ] {
             let back = Sides::default()
                 .with_tasks()
                 .picked(Side::Right, over)

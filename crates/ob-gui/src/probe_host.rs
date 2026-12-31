@@ -6,7 +6,7 @@ use std::io::Write as _;
 use gpui::App;
 use ob_gui_views::{REPOS_PAGE, SettingsPane, ViewLine};
 
-use super::{Overlay, Shell};
+use super::{Overlay, Shell, requests_side};
 use crate::diff_column::Placement;
 use crate::layout::Shows;
 use crate::screens::Screen;
@@ -36,6 +36,7 @@ fn facts(shell: &mut Shell, cx: &App) -> Vec<String> {
     facts.extend(focused.iter().map(|ws| format!("focus {ws}")));
 
     facts.extend(overlay_facts(shell));
+    facts.extend(request_facts(shell));
     if !matches!(screen, Screen::Fleet | Screen::Reviews) {
         return facts;
     }
@@ -86,18 +87,24 @@ fn facts(shell: &mut Shell, cx: &App) -> Vec<String> {
     facts
 }
 
+/// What the requests pane draws.
+fn request_facts(shell: &Shell) -> Vec<String> {
+    if !requests_side::drawn(shell) {
+        return Vec::new();
+    }
+    let sections = shell.requests.sections();
+    let lines = [&sections.card, &sections.queue, &sections.decided];
+
+    lines
+        .into_iter()
+        .flatten()
+        .map(|line| format!("requests {}", text(line)))
+        .collect()
+}
+
 /// What a screen over the pane draws.
-fn overlay_facts(shell: &mut Shell) -> Vec<String> {
+fn overlay_facts(shell: &Shell) -> Vec<String> {
     match shell.overlay {
-        Overlay::Requests => {
-            let sections = shell.requests.sections();
-            let lines = [&sections.card, &sections.queue, &sections.decided];
-            lines
-                .into_iter()
-                .flatten()
-                .map(|line| format!("requests {}", text(line)))
-                .collect()
-        }
         Overlay::Tab(Tab::Settings) => settings_facts(shell.tabs.settings_shown()),
         Overlay::None
         | Overlay::Tab(_)

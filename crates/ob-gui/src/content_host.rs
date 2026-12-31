@@ -10,9 +10,9 @@ use ob_proto::gui::TaskStatus;
 
 use super::{
     Cover, Overlay, Shell, feedback_host, header_host, inbox_host, panel_host, popout_host,
-    split_view,
+    requests_side, split_view,
 };
-use crate::chords::{is_toggle_inbox, is_toggle_tasks};
+use crate::chords::{is_toggle_inbox, is_toggle_requests, is_toggle_tasks};
 use crate::ci_view::{self, OnFold, OnOpen};
 use crate::diff_column::{Placement, Width};
 use crate::sides::{Content, Side};
@@ -39,16 +39,27 @@ fn tasks_wanted(shell: &Shell, ws: &str) -> bool {
 }
 
 /// The side with `content` on screen and nothing over it.
-fn on_screen(shell: &Shell, ws: &str, content: Content) -> Option<Side> {
+pub(super) fn on_screen(shell: &Shell, ws: &str, content: Content) -> Option<Side> {
     split_view::shows(shell, ws, content)
         .filter(|_| !shell.overlay.covers() && shell.placement(ws) != Placement::Full)
 }
 
-/// Notes what CI is about to cover, so its Hide can put it back.
+/// Where the content that gives its side back when closed notes what it covered.
+fn covered_by(shell: &mut Shell, content: Content) -> Option<&mut Option<Content>> {
+    match () {
+        () if content == Content::Ci => Some(&mut shell.contents.ci_replaced),
+        () if content == Content::Requests => Some(&mut shell.asks.replaced),
+        () => None,
+    }
+}
+
+/// Notes what CI or the requests are about to cover, so closing them can put it back.
 pub(super) fn replacing(shell: &mut Shell, side: Side, content: Content) {
     let before = shell.diff_column.sides.of(side);
-    if content == Content::Ci && before != Content::Ci {
-        shell.contents.ci_replaced = Some(before);
+    if before != content
+        && let Some(covered) = covered_by(shell, content)
+    {
+        *covered = Some(before);
     }
 }
 
@@ -58,7 +69,15 @@ pub(super) fn toggle(shell: &mut Shell, content: Content, cx: &mut Context<'_, S
         Content::Inbox => inbox_host::toggle(shell, cx),
         Content::Feedback => feedback_host::toggle(shell, cx),
         Content::Tasks => toggle_tasks(shell, cx),
-        Content::Ci => toggle_ci(shell, cx),
+        Content::Ci => {
+            toggle_over(shell, Content::Ci, cx);
+        }
+        Content::Requests => {
+            if toggle_over(shell, Content::Requests, cx) {
+                requests_side::opened(shell, cx);
+                shell.contents.return_keys = true;
+            }
+        }
         Content::Claude
         | Content::Diff
         | Content::Browser
@@ -126,34 +145,56 @@ fn toggle_tasks(shell: &mut Shell, cx: &mut Context<'_, Shell>) {
     cx.notify();
 }
 
-fn toggle_ci(shell: &mut Shell, cx: &mut Context<'_, Shell>) {
+/// Gives back what `content` covered, or brings it up over a side. True when it came up.
+fn toggle_over(shell: &mut Shell, content: Content, cx: &mut Context<'_, Shell>) -> bool {
     let Some(ws) = shell.controller.workspaces().focused().map(str::to_owned) else {
-        return;
+        return false;
     };
     let sides = shell.diff_column.sides;
-    if let Some(side) = on_screen(shell, &ws, Content::Ci) {
-        let before = shell.contents.ci_replaced.take();
+    let shown = on_screen(shell, &ws, content);
+    if let Some(side) = shown {
+        let before = covered_by(shell, content).and_then(Option::take);
         let back = sides.restored(popout_host::in_column(shell, before));
         split_view::set_sides(shell, sides.picked(side, back), cx);
         picked(shell, None);
     } else {
         uncover(shell, &ws, cx);
-        let side = sides.side_of(Content::Ci).unwrap_or_else(|| {
+        let side = sides.side_of(content).unwrap_or_else(|| {
             sides
                 .side_of(Content::Editor)
                 .filter(|_| split_view::editor_runs(shell, &ws))
                 .map_or_else(|| sides.beside_agent(), Side::across)
         });
-        replacing(shell, side, Content::Ci);
-        split_view::set_sides(shell, sides.picked(side, Content::Ci), cx);
+        replacing(shell, side, content);
+        split_view::set_sides(shell, sides.picked(side, content), cx);
         shell.diff_column.reveal(side);
-        picked(shell, Some(Content::Ci));
+        picked(shell, Some(content));
     }
     cx.notify();
+
+    shown.is_none()
 }
 
-/// The content a window chord toggles.
-pub(super) fn chord(event: &KeyDownEvent) -> Option<Content> {
+/// True when a content's chord matched.
+pub(super) fn on_chord(
+    shell: &mut Shell,
+    event: &KeyDownEvent,
+    window: &mut Window,
+    cx: &mut Context<'_, Shell>,
+) -> bool {
+    if let Some(content) = chord(event) {
+        toggle(shell, content, cx);
+    } else if is_toggle_requests(event) {
+        requests_side::press(shell, window, cx);
+    } else {
+        return false;
+    }
+
+    true
+}
+
+/// The content a window chord toggles on a side.
+fn chord(event: &KeyDownEvent) -> Option<Content> {
     match (is_toggle_tasks(event), is_toggle_inbox(event)) {
         (true, _) => Some(Content::Tasks),
         (false, true) => Some(Content::Inbox),
@@ -229,6 +270,7 @@ pub(super) fn single(shell: &Shell, ws: &str, cx: &Context<'_, Shell>) -> Option
         Content::Inbox => inbox_host::area(shell, ws, cx),
         Content::Feedback => feedback_host::area(shell, ws, cx),
         Content::Ci => ci(shell, cx),
+        Content::Requests => requests_side::area(shell, cx),
         Content::Tasks => tasks(shell, ws, cx),
         Content::Claude
         | Content::Diff
