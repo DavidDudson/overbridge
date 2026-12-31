@@ -15,6 +15,7 @@ use ob_job::calls::CallRoute;
 mod check_queue_cmd;
 mod find_cmd;
 mod history_serve;
+mod offered;
 mod providers_cmd;
 mod sandbox_cmd;
 mod top_cmd;
@@ -55,7 +56,8 @@ fn main() -> Result<()> {
     let args: Vec<_> = std::env::args_os().skip(1).collect();
 
     if is_mcp(&args) {
-        return ob_mcp::run_child(history_serve::serve).map_err(anyhow::Error::from);
+        return ob_mcp::run_child(history_serve::serve, offered::tools)
+            .map_err(anyhow::Error::from);
     }
 
     if matches!(args.as_slice(), [flag] if flag == "--version" || flag == "-V") {
@@ -1211,6 +1213,10 @@ fn server_command(args: &[std::ffi::OsString]) -> Option<i32> {
 struct Daemon(obd_client::Client);
 
 impl ob_work::Server for Daemon {
+    fn disabled_skills(&self, dir: &std::path::Path) -> Vec<(&'static str, &'static str)> {
+        offered::disabled_skills(dir)
+    }
+
     fn post(&self, path: &str, body: &str) -> Option<(u16, String)> {
         self.0
             .call(

@@ -39,7 +39,7 @@ mod panel;
 mod persona;
 pub use persona::is_persona_name;
 mod plan;
-pub use plan::ReadIssue;
+pub use plan::{Disabled, ReadIssue, Reads};
 #[cfg(test)]
 mod plan_tests;
 mod post;
@@ -372,9 +372,9 @@ pub fn run_plan(
     providers: Registry,
     args: &[&str],
     io: &mut Io<'_>,
-    issue: &ReadIssue<'_>,
+    reads: &Reads<'_>,
 ) -> Exit {
-    plan::run(env, providers, args, io, issue)
+    plan::run(env, providers, args, io, reads)
 }
 
 /// Run `review <words>` (the words after `review`).
@@ -425,7 +425,14 @@ fn run_as(
     match args {
         ["status", rest @ ..] => status::run(rest, io),
         ["show", rest @ ..] => show(env, rest, io),
-        ["plan", rest @ ..] => plan::run(env, providers, rest, io, &|_, _, _| None),
+        ["plan", rest @ ..] => {
+            let reads = Reads {
+                issue: &|_, _, _| None,
+                disabled: &|_| Vec::new(),
+            };
+
+            plan::run(env, providers, rest, io, &reads)
+        }
         ["coderabbit", rest @ ..] => coderabbit_run::run(env, rest, io),
         ["outcome", rest @ ..] => outcome::run(env, rest, io),
         ["aggregate", rest @ ..] => aggregate_run::run(env, rest, io),

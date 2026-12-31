@@ -2231,6 +2231,25 @@
       "description": "Validate the repo's overbridge.yml."
     },
     {
+      "positionals": [
+        {
+          "name": "path",
+          "description": "Checkout folder; default the current one",
+          "required": false
+        }
+      ],
+      "flags": [],
+      "readOnly": true,
+      "scope": "any",
+      "tool": "providers_ls",
+      "cli": [
+        "providers",
+        "ls"
+      ],
+      "json": true,
+      "description": "Which providers a checkout uses (languages, CI, reviewers, trackers), whether each is active and why."
+    },
+    {
       "positionals": [],
       "flags": [
         {

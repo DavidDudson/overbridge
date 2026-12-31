@@ -42,6 +42,21 @@ const HARNESS_SUBAGENT_CAP: u64 = 20;
 /// A directory, the tracker project and an issue number, to that issue.
 pub type ReadIssue<'run> = dyn Fn(&Path, Option<&str>, u64) -> Option<GhItem> + 'run;
 
+/// A checkout to its disabled skills.
+pub type Disabled<'run> = dyn Fn(&Path) -> Vec<(&'static str, &'static str)> + 'run;
+
+/// What `review plan` asks its caller to read.
+pub struct Reads<'run> {
+    pub issue: &'run ReadIssue<'run>,
+    pub disabled: &'run Disabled<'run>,
+}
+
+impl std::fmt::Debug for Reads<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Reads").finish_non_exhaustive()
+    }
+}
+
 /// What the plan reads from the machine, so a test can name it.
 pub(super) struct Host<'run> {
     pub(super) providers: Registry,
@@ -49,6 +64,8 @@ pub(super) struct Host<'run> {
     pub(super) gh: &'run dyn Fn(&Path, &[&str]) -> ob_gh::GhOut,
     /// The issue with that number in the tracker project or the directory's repo.
     pub(super) issue: &'run ReadIssue<'run>,
+    /// The plugin skills a checkout turns off, each with the provider that is off.
+    pub(super) disabled: &'run Disabled<'run>,
     /// The installed package: the folder holding `plugin-review/`.
     pub(super) package: Option<PathBuf>,
     pub(super) tmp: PathBuf,
@@ -71,6 +88,7 @@ impl Host<'static> {
             providers,
             gh: &|dir, args| ob_gh::gh_run(Some(dir), args),
             issue: &|_, _, _| None,
+            disabled: &|_| Vec::new(),
             package,
             tmp: named("TMPDIR").unwrap_or_else(|| PathBuf::from("/tmp")),
             home: named("HOME").unwrap_or_default(),
@@ -462,10 +480,11 @@ pub(super) fn run(
     providers: Registry,
     args: &[&str],
     io: &mut Io<'_>,
-    issue: &ReadIssue<'_>,
+    reads: &Reads<'_>,
 ) -> Exit {
     let host = Host {
-        issue,
+        issue: reads.issue,
+        disabled: reads.disabled,
         ..Host::from_env(providers)
     };
     run_with(env, args, io, &host)
@@ -742,6 +761,26 @@ fn reviewer_role(layers: &ob_config::RootLayers, repo: Option<&str>) -> Option<V
         .cloned()
 }
 
+/// The personas whose skill the checkout turns off, each with the provider that is off.
+fn disabled_personas(host: &Host<'_>, top: &Path) -> Vec<(&'static str, &'static str)> {
+    (host.disabled)(top)
+        .into_iter()
+        .filter_map(|(skill, provider)| Some((skill.strip_prefix("persona-")?, provider)))
+        .collect()
+}
+
+impl Settings {
+    fn panel<'a>(&'a self, providers: Registry, disabled: &'a [(&'a str, &'a str)]) -> Config<'a> {
+        Config {
+            providers,
+            personas: self.personas.as_deref(),
+            exclude: &self.exclude,
+            disabled,
+            coderabbit: self.coderabbit,
+        }
+    }
+}
+
 /// The plan as JSON text, after its files are written. None when something it reads is missing or odd.
 fn plan(env: &Env, ask: &Ask<'_>, io: &Io<'_>, host: &Host<'_>) -> Option<String> {
     let top = PathBuf::from(git_in(&env.cwd, &["rev-parse", "--show-toplevel"]).stdout);
@@ -765,13 +804,9 @@ fn plan(env: &Env, ask: &Ask<'_>, io: &Io<'_>, host: &Host<'_>) -> Option<String
     let files = changed_files(&diff.patch, &names);
     let built_files = personas_in(host.package.as_deref().map(built_in)?, Source::Built);
     let local_files = local_personas(env, host, &layers, &top.join(&review.local_dir));
+    let disabled = disabled_personas(host, &top);
     let panel = panel::select(
-        &Config {
-            providers: host.providers,
-            personas: review.personas.as_deref(),
-            exclude: &review.exclude,
-            coderabbit: review.coderabbit,
-        },
+        &review.panel(host.providers, &disabled),
         &built_files,
         &local_files,
         &files,

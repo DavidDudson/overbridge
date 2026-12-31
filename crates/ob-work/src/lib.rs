@@ -258,7 +258,13 @@ fn review_plan(
         ob_workitem::read_issue(env, server, dir, project, number)
     };
 
-    ob_review::run_plan(env, providers, rest, io, &issue)
+    let disabled = |dir: &std::path::Path| server.disabled_skills(dir);
+    let reads = ob_review::Reads {
+        issue: &issue,
+        disabled: &disabled,
+    };
+
+    ob_review::run_plan(env, providers, rest, io, &reads)
 }
 
 /// Run `args` (the words from the command name on), asking `server` what a command reads from it.
