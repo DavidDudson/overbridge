@@ -7,31 +7,67 @@ use gpui::{
     StatefulInteractiveElement as _, Styled as _, Window, div, px,
 };
 use gpui_component::{Icon, Sizable as _};
-use ob_gui_api::control_ids::{FEEDBACK_PANEL_HIDE, FEEDBACK_PANEL_ROW};
+use ob_gui_api::control_ids::{
+    FEEDBACK_PANEL_ACTIONED, FEEDBACK_PANEL_DISMISS, FEEDBACK_PANEL_HIDE, FEEDBACK_PANEL_ROW,
+};
 use ob_gui_api::metrics::{size, space, text};
 use ob_gui_api::{Theme, Token};
 use ob_proto::gui::FeedbackState;
 
 use crate::click_log::Press as _;
+use crate::controls::button::Button;
 use crate::controls::clickable::Clickable as _;
 use crate::controls::icon_button::IconButton;
 use crate::controls::paint;
-use crate::feedback_panel::{Body, Panel, Row, shape};
+use crate::feedback_panel::{Body, Decide, Panel, Row, shape};
 use crate::fonts::Typeset as _;
 use crate::lucide::Lucide;
 
 /// A press on a row, with the finding's id.
 pub(crate) type OnRow = Rc<dyn Fn(&str, &mut Window, &mut App)>;
+/// A press on a picked row's decision, with the finding's id.
+pub(crate) type OnDecide = Rc<dyn Fn(&str, Decide, &mut Window, &mut App)>;
 
 const fn ink(state: FeedbackState) -> Token {
     match state {
         FeedbackState::Fixed => Token::StatusDone,
         FeedbackState::Skipped => Token::InkMuted,
-        FeedbackState::Open | FeedbackState::Unknown => Token::StatusAttention,
+        FeedbackState::Open | FeedbackState::NeedsHuman | FeedbackState::Unknown => {
+            Token::StatusAttention
+        }
     }
 }
 
-fn row(one: &Row, theme: &Theme, on_row: &OnRow) -> AnyElement {
+fn offers(one: &Row, theme: &Theme, on_decide: &OnDecide) -> Div {
+    let buttons = one.offers.iter().map(|&offer| {
+        let id = one.id.clone();
+        let on_decide = Rc::clone(on_decide);
+        let name = format!("feedback-{}-{}", offer.outcome(), one.id);
+        let selector = name.clone();
+        let control = match offer {
+            Decide::Actioned => FEEDBACK_PANEL_ACTIONED,
+            Decide::Dismissed => FEEDBACK_PANEL_DISMISS,
+        };
+
+        div().debug_selector(move || selector).child(
+            Button::new(gpui::SharedString::from(name), offer.label(), theme).on_press(
+                control,
+                move |_, window, cx| {
+                    on_decide(&id, offer, window, cx);
+                },
+            ),
+        )
+    });
+
+    div()
+        .flex()
+        .gap(px(f32::from(space::S8)))
+        .px(px(f32::from(space::S12)))
+        .pb(px(f32::from(space::S4)))
+        .children(buttons)
+}
+
+fn row(one: &Row, theme: &Theme, on_row: &OnRow, on_decide: &OnDecide) -> AnyElement {
     let muted = paint(theme, Some(Token::InkMuted));
     let name = format!("feedback-row-{}", one.id);
     let selector = name.clone();
@@ -59,6 +95,11 @@ fn row(one: &Row, theme: &Theme, on_row: &OnRow) -> AnyElement {
                 .child(div().text_color(muted).child(one.place.clone()))
                 .child(div().text_color(muted).child(one.advice.clone()))
                 .child(div().text_color(muted).child(one.commits.clone()))
+                .children((!one.decision.is_empty()).then(|| {
+                    div()
+                        .text_color(paint(theme, Some(Token::Ink)))
+                        .child(one.decision.clone())
+                }))
                 .children(one.said.iter().map(|said| {
                     div()
                         .text_color(paint(theme, Some(Token::Ink)))
@@ -71,7 +112,12 @@ fn row(one: &Row, theme: &Theme, on_row: &OnRow) -> AnyElement {
         });
 
     if one.picked {
-        line.bg(paint(theme, Some(Token::Selected)))
+        // beside the row, so a press on a button is no press on the row
+        div()
+            .flex_none()
+            .bg(paint(theme, Some(Token::Selected)))
+            .child(line)
+            .child(offers(one, theme, on_decide))
             .into_any_element()
     } else {
         line.into_any_element()
@@ -82,6 +128,7 @@ pub(crate) fn view(
     panel: &Panel,
     theme: &Theme,
     on_row: &OnRow,
+    on_decide: &OnDecide,
     on_hide: impl Fn(&mut Window, &mut App) + 'static,
 ) -> AnyElement {
     let muted = paint(theme, Some(Token::InkMuted));
@@ -113,7 +160,10 @@ pub(crate) fn view(
             );
     let content: Vec<AnyElement> = match &panel.body {
         Body::Said(words) => vec![said(words, theme).into_any_element()],
-        Body::Listed(rows) => rows.iter().map(|one| row(one, theme, on_row)).collect(),
+        Body::Listed(rows) => rows
+            .iter()
+            .map(|one| row(one, theme, on_row, on_decide))
+            .collect(),
     };
 
     div()

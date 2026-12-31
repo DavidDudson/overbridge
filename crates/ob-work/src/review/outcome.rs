@@ -167,6 +167,32 @@ fn declined(file: &Path) -> BTreeSet<String> {
         .collect()
 }
 
+/// The ids whose newest decision in `file` is the user's, which the review never replaces.
+fn by_user(file: &Path) -> BTreeSet<String> {
+    ob_fs::read::<Value>(file)
+        .map_or_default(|lines| {
+            lines
+                .filter(|line| line.get("kind").and_then(Value::as_str) == Some("disposition"))
+                .filter_map(|line| {
+                    let user = line.get("by").and_then(Value::as_str) == Some("user");
+                    let at = line.get("at").and_then(Value::as_u64).unwrap_or_default();
+
+                    Some((line.get("id")?.as_str()?.to_owned(), (at, user)))
+                })
+                .fold(BTreeMap::new(), |mut newest, (id, (at, user))| {
+                    let held = newest.entry(id).or_insert((at, user));
+
+                    if at >= held.0 {
+                        *held = (at, user);
+                    }
+                    newest
+                })
+        })
+        .into_iter()
+        .filter_map(|(id, (_, user))| user.then_some(id))
+        .collect()
+}
+
 /// `runId` of the saved plan.
 fn run_id(plan: &Value) -> Option<String> {
     let started = plan
@@ -237,7 +263,14 @@ fn record_decisions(
     (fixed, skipped, notes): (&[&str], &[&str], &BTreeMap<String, String>),
 ) {
     let store = meta.join("findings");
-    let kept = declined(&writers::file_of(&store, ws));
+    let file = writers::file_of(&store, ws);
+    let user_decided = by_user(&file);
+    let kept: BTreeSet<String> = declined(&file).union(&user_decided).cloned().collect();
+    let fixed: Vec<&str> = fixed
+        .iter()
+        .copied()
+        .filter(|id| !user_decided.contains(*id))
+        .collect();
     let actioned = fixed.iter().map(|id| {
         let note = notes.get(*id).map_or(FIXED_NOTE, String::as_str);
 

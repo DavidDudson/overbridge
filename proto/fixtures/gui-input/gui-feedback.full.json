@@ -92,8 +92,9 @@
       "ws": "ws1",
       "id": "a1b2",
       "outcome": "actioned",
-      "note": "",
-      "by": "review-outcome",
+      "note": "The header is redacted before it is logged",
+      "by": "agent",
+      "fix": "as-suggested",
       "fixSha": "def5678"
     },
     {
@@ -104,6 +105,16 @@
       "outcome": "not-actioned",
       "reason": "wont-fix",
       "note": "The library already rejects it",
+      "by": "agent"
+    },
+    {
+      "kind": "disposition",
+      "at": 1798000600000,
+      "ws": "ws1",
+      "id": "e5f6",
+      "outcome": "not-actioned",
+      "reason": "needs-human",
+      "note": "Injecting the store changes a public API",
       "by": "agent"
     }
   ]

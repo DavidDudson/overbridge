@@ -17,6 +17,13 @@
     "FeedbackItem": {
       "description": "One review finding: a panel's, a bot's or a person's.",
       "properties": {
+        "by": {
+          "description": "Who decided it, such as `agent`, `user`, `aggregate`, `review-outcome` or `review-inferred`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "category": {
           "anyOf": [
             {
@@ -41,6 +48,13 @@
             "null"
           ]
         },
+        "how": {
+          "description": "`as-suggested` or `different`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "id": {
           "type": "string"
         },
@@ -50,6 +64,13 @@
           "minimum": 0,
           "type": "integer"
         },
+        "note": {
+          "description": "The line saying why or how.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "origin": {
           "description": "The commit it was found in.",
           "type": [
@@ -58,7 +79,7 @@
           ]
         },
         "reason": {
-          "description": "Why it is not fixed.",
+          "description": "The reason code of a dismissed finding.",
           "type": [
             "string",
             "null"
@@ -123,6 +144,7 @@
     "FeedbackState": {
       "examples": [
         "open",
+        "needs-human",
         "fixed",
         "skipped",
         "unknown"

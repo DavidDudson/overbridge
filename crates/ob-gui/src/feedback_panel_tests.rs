@@ -1,7 +1,7 @@
 use ob_proto::gui::{Feedback, FeedbackCategory, FeedbackItem, FeedbackRecommend, FeedbackState};
 use pretty_assertions::assert_eq;
 
-use super::{Body, code, panel};
+use super::{Body, Decide, code, panel};
 
 fn item(state: FeedbackState, origin: Option<&str>, fix: Option<&str>) -> FeedbackItem {
     FeedbackItem {
@@ -20,6 +20,9 @@ fn item(state: FeedbackState, origin: Option<&str>, fix: Option<&str>) -> Feedba
         state,
         fix: fix.map(str::to_owned),
         reason: None,
+        by: None,
+        note: None,
+        how: None,
     }
 }
 
@@ -79,7 +82,7 @@ fn the_picked_row_alone_shows_what_was_said_and_both_commits() {
             item(FeedbackState::Fixed, Some("abc1234ff"), Some("def5678ff")),
             FeedbackItem {
                 id: "b".to_owned(),
-                reason: Some("by design".to_owned()),
+                reason: Some("wont-fix".to_owned()),
                 ..item(FeedbackState::Skipped, Some("abc1234ff"), None)
             },
         ],
@@ -102,11 +105,86 @@ fn the_picked_row_alone_shows_what_was_said_and_both_commits() {
                 ("abc1234 → def5678".to_owned(), vec![]),
                 (
                     "abc1234 · skipped".to_owned(),
-                    vec!["Redact it.".to_owned(), "Reason: by design".to_owned()]
+                    vec!["Redact it.".to_owned()]
                 ),
             ]
         )
     );
+}
+
+#[test]
+fn a_row_says_who_decided_and_how_and_offers_the_other_decisions() {
+    use Decide::{Actioned, Dismissed};
+    use FeedbackState::{Fixed, NeedsHuman, Open, Skipped};
+
+    let cases = [
+        (Open, None, None, "", vec![Actioned, Dismissed]),
+        (
+            NeedsHuman,
+            Some("agent"),
+            None,
+            "Needs you, left by the agent: two ways",
+            vec![Actioned, Dismissed],
+        ),
+        (
+            Fixed,
+            Some("agent"),
+            Some("different"),
+            "Actioned by the agent, differently: two ways",
+            vec![Dismissed],
+        ),
+        (
+            Skipped,
+            Some("user"),
+            None,
+            "Dismissed by you: two ways",
+            vec![Actioned],
+        ),
+    ];
+    let put_off = [
+        ("left-unfixed", "Left unfixed by the review"),
+        ("deferred-followup", "Deferred by the review"),
+    ];
+    for (reason, said) in put_off {
+        let feedback = Feedback {
+            ws: "w".to_owned(),
+            items: vec![FeedbackItem {
+                by: Some("review-outcome".to_owned()),
+                reason: Some(reason.to_owned()),
+                ..item(Skipped, None, None)
+            }],
+        };
+        let Body::Listed(rows) = panel(Some(&feedback), Some("a")).body else {
+            panic!("rows");
+        };
+        let got: Vec<_> = rows
+            .into_iter()
+            .map(|row| (row.decision, row.offers))
+            .collect();
+
+        assert_eq!(got, [(said.to_owned(), vec![Actioned, Dismissed])]);
+    }
+
+    for (state, by, how, said, offered) in cases {
+        let feedback = Feedback {
+            ws: "w".to_owned(),
+            items: vec![FeedbackItem {
+                by: by.map(str::to_owned),
+                how: how.map(str::to_owned),
+                note: by.map(|_| "two ways".to_owned()),
+                ..item(state, None, None)
+            }],
+        };
+        let Body::Listed(rows) = panel(Some(&feedback), Some("a")).body else {
+            panic!("rows");
+        };
+        let got: Vec<_> = rows
+            .into_iter()
+            .map(|row| (row.decision, row.offers))
+            .collect();
+
+        assert_eq!(got, [(said.to_owned(), offered)], "{state:?}");
+    }
 }
 
 #[test]

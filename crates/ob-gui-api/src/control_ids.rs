@@ -462,6 +462,8 @@ controls! {
     TASKS_PANEL_HIDE => "tasks.panel-hide",
     FEEDBACK_PANEL_HIDE => "feedback.panel-hide",
     FEEDBACK_PANEL_ROW => "feedback.panel-row",
+    FEEDBACK_PANEL_ACTIONED => "feedback.panel-actioned",
+    FEEDBACK_PANEL_DISMISS => "feedback.panel-dismiss",
     INBOX_PANEL_HIDE => "inbox.panel-hide",
     INBOX_PANEL_ROW => "inbox.panel-row",
     INBOX_PANEL_WATCH => "inbox.panel-watch",

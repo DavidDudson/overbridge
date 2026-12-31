@@ -157,7 +157,12 @@ fn apply_extras(
     None
 }
 
-fn disposition_from(raw: &Value, ws: &str, now: u64) -> Result<Disposition, Failure> {
+fn disposition_from(
+    raw: &Value,
+    ws: &str,
+    now: u64,
+    by: &'static str,
+) -> Result<Disposition, Failure> {
     let Some(object) = raw.as_object() else {
         return Err(Failure(format!(
             "{SHAPE}, got {}",
@@ -185,7 +190,7 @@ fn disposition_from(raw: &Value, ws: &str, now: u64) -> Result<Disposition, Fail
         id: id.to_owned(),
         outcome,
         note: note.clone(),
-        by: "agent",
+        by,
         fix: None,
         duplicate_of: None,
         reason: None,
@@ -266,11 +271,12 @@ fn keep_outcome(done: &[Disposition], ws: &str, now: u64, store: &Store) {
     drop(outcome::dispose(store.meta(), ws, now, &became));
 }
 
-/// All items or none.
+/// All items or none, decided by `by`. An agent leaving a finding undone never replaces the user's decision.
 pub(crate) fn dispose(
     items: &[Value],
     ws: &str,
     now: u64,
+    by: &'static str,
     store: &Store,
 ) -> Result<String, Failure> {
     // a finding of another or removed workspace holds a PR back too, so it is decided where it is stored
@@ -289,7 +295,7 @@ pub(crate) fn dispose(
     let mut problems: Vec<String> = Vec::new();
 
     for raw in items {
-        match disposition_from(raw, ws, now) {
+        match disposition_from(raw, ws, now, by) {
             Err(Failure(error)) => problems.push(error),
             Ok(found) if !holders.iter().any(|(_, known)| known.contains(&found.id)) => problems.push(format!(
                 "{}: no such finding in {ws}. Ids come from review aggregate's summary or findings ingest (findings ls lists them)",
@@ -302,10 +308,13 @@ pub(crate) fn dispose(
     if !problems.is_empty() {
         return Err(Failure(problems.join("\n")));
     }
+    let mut kept: BTreeSet<String> = BTreeSet::new();
+
     for (holder, known) in &holders {
+        let user_decided = store.user_decided(holder);
         let theirs: Vec<Disposition> = items
             .iter()
-            .filter_map(|raw| disposition_from(raw, holder, now).ok())
+            .filter_map(|raw| disposition_from(raw, holder, now, by).ok())
             .filter(|found| {
                 // panel ids name no branch, so another branch's finding may share one
                 known.contains(&found.id)
@@ -314,15 +323,30 @@ pub(crate) fn dispose(
                             .placement(ws, &found.id)
                             .is_none_or(|ours| store.placement(holder, &found.id) == Some(ours)))
             })
+            .filter(|found| {
+                let replaces = by == "agent"
+                    && found.outcome == "not-actioned"
+                    && user_decided.contains(&found.id);
+
+                if replaces {
+                    kept.insert(found.id.clone());
+                }
+                !replaces
+            })
             .collect();
 
         store.append(holder, &theirs)?;
         keep_outcome(&theirs, holder, now, store);
     }
+    done.retain(|found| !kept.contains(&found.id));
     let count = |outcome: &str| done.iter().filter(|found| found.outcome == outcome).count();
+    let left = match kept.len() {
+        0 => String::new(),
+        held => format!("; {held} kept the user's decision"),
+    };
 
     Ok(format!(
-        "recorded {} disposition(s): {} actioned, {} not actioned",
+        "recorded {} disposition(s): {} actioned, {} not actioned{left}",
         done.len(),
         count("actioned"),
         count("not-actioned")
@@ -350,7 +374,7 @@ mod tests {
 
         let item = json!({"id": "theirs", "outcome": "actioned", "note": "long enough note"});
 
-        dispose(&[item], "here", 2, &store)
+        dispose(&[item], "here", 2, "agent", &store)
             .map_err(|failure| failure.0)
             .expect("disposed");
 
@@ -376,13 +400,40 @@ mod tests {
         }
         let item = json!({"id": "same", "outcome": "actioned", "note": "long enough note"});
 
-        dispose(&[item], "here", 2, &store)
+        dispose(&[item], "here", 2, "agent", &store)
             .map_err(|failure| failure.0)
             .expect("disposed");
 
         let held = crate::undecided::undecided(root.path(), "there", &["app"], "theirs", None);
 
         assert_eq!(held.len(), 1);
+    }
+
+    #[test]
+    fn an_agent_skip_never_replaces_the_users_decision() {
+        let root = tempfile::tempdir().expect("root");
+        let store = Store::new(root.path());
+        let finding = json!({"kind": "finding", "id": "a", "at": 1, "ws": "w", "thread": "T"});
+
+        store
+            .append("w", &[finding])
+            .map_err(|failure| failure.0)
+            .expect("stored");
+        let user = json!({"id": "a", "outcome": "actioned", "note": "long enough note"});
+
+        dispose(&[user], "w", 2, "user", &store)
+            .map_err(|failure| failure.0)
+            .expect("user");
+        let agent = json!({"id": "T", "outcome": "not-actioned", "reason": "outdated",
+            "note": "long enough note"});
+        let said = dispose(&[agent], "w", 3, "agent", &store)
+            .map_err(|failure| failure.0)
+            .expect("agent");
+
+        assert_eq!(
+            said,
+            "recorded 0 disposition(s): 0 actioned, 0 not actioned; 1 kept the user's decision"
+        );
     }
 
     #[test]
@@ -403,7 +454,9 @@ mod tests {
             }
 
             assert_eq!(
-                disposition_from(&raw, "w", 1).ok().map(|made| made.fix_sha),
+                disposition_from(&raw, "w", 1, "agent")
+                    .ok()
+                    .map(|made| made.fix_sha),
                 want,
                 "{outcome} {sha}"
             );

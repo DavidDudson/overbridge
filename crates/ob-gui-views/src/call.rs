@@ -472,6 +472,18 @@ pub fn review_ask_call(
 }
 
 #[must_use]
+pub fn finding_decide_call(workspace: &str, id: &str, outcome: &str) -> ActionCall {
+    ActionCall::new(
+        Action::FindingDecide,
+        [
+            ("workspace", workspace.into()),
+            ("id", id.into()),
+            ("outcome", outcome.into()),
+        ],
+    )
+}
+
+#[must_use]
 pub fn review_dismiss_call(workspace: &str) -> ActionCall {
     ActionCall::new(Action::ReviewDismiss, [("workspace", workspace.into())])
 }

@@ -234,6 +234,61 @@ fn a_skipped_default_keeps_a_reason_and_replaces_a_backed_out_fix() {
 }
 
 #[test]
+fn a_decision_the_user_made_is_never_replaced() {
+    let golden = golden();
+    let root = tempfile::tempdir().expect("root");
+    let (rev, findings) = (
+        root.path().join("rev"),
+        root.path().join(".overbridge/findings"),
+    );
+
+    for dir in [&rev, &findings] {
+        std::fs::create_dir_all(dir).expect("dir");
+    }
+    std::fs::write(rev.join("plan.json"), text(&golden, "plan")).expect("plan");
+    std::fs::write(rev.join("aggregate.json"), text(&golden, "aggregate")).expect("aggregate");
+    let stored = concat!(
+        r#"{"kind":"disposition","at":1,"ws":"alpha","id":"a","outcome":"not-actioned","by":"user"}"#,
+        "\n",
+        r#"{"kind":"disposition","at":1,"ws":"alpha","id":"b","outcome":"actioned","by":"user"}"#,
+        "\n",
+        r#"{"kind":"disposition","at":0,"ws":"alpha","id":"b","outcome":"actioned","by":"review-outcome"}"#,
+        "\n",
+    );
+    std::fs::write(findings.join("alpha.jsonl"), stored).expect("findings");
+
+    let env = Env {
+        root: root.path().to_path_buf(),
+        cwd: root.path().to_path_buf(),
+        name: Some("alpha".to_owned()),
+    };
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    let exit = run_as(
+        &env,
+        &[
+            "outcome",
+            rev.to_str().expect("path"),
+            "--fixed",
+            "a",
+            "--skipped",
+            "b",
+        ],
+        &mut Io {
+            now_ms: 2,
+            out: &mut out,
+            err: &mut err,
+        },
+        &|| false,
+    );
+
+    assert_eq!(exit, Exit::Code(0));
+    assert_eq!(
+        read(root.path(), "findings/alpha.jsonl").as_deref(),
+        Some(stored)
+    );
+}
+
+#[test]
 fn a_report_reads_the_newest_decision_made_since_it_was_written() {
     let root = tempfile::tempdir().expect("root");
     let store = root.path().join("findings");

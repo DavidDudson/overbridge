@@ -2312,6 +2312,7 @@ impl Shell {
         let peeked = header_host::peeked_view(self).as_ref() == Some(key);
         let wanted = artifacts_host::wants(self, key)
             || findings_glue::wants(self, key)
+            || feedback_host::wants(self, key)
             || self.tabs.wants(key, self.open_tab());
         let showing = screensaver_host::wants(self, key);
         if self.tabs.gates.finish(key) && (peeked || wanted || showing) {
@@ -3495,6 +3496,10 @@ impl Shell {
             Event::Read(ViewKey::Worklist, body) => {
                 self.tab_read(&ViewKey::Worklist, body.clone(), cx);
                 return Some(Event::Read(ViewKey::Worklist, body));
+            }
+            Event::Stale(ViewKey::Feedback(ws)) => {
+                feedback_host::stale(self, &ws, cx);
+                false
             }
             Event::Stale(ViewKey::Held(ws)) => findings_glue::changed(self, &ws),
             Event::Stale(ViewKey::Stats) => {
