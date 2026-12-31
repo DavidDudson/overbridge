@@ -140,7 +140,17 @@ fn facts(record: &Outcome) -> FinishedFacts {
         (!ci.is_empty()).then(|| ci.iter().map(|one| count(one)).fold(0, u64::saturating_add))
     };
 
+    let shipped: Vec<&str> = record
+        .layers
+        .values()
+        .filter_map(|layer| layer.shipped.as_deref())
+        .collect();
+
     FinishedFacts {
+        shipped: (!shipped.is_empty()).then(|| shipped.join("\n\n")),
+        follow_ups: end
+            .map(|end| end.follow_ups.clone())
+            .filter(|ids| !ids.is_empty()),
         repos: repos(record),
         item: end.and_then(|end| end.item.clone()),
         priority: end.and_then(|end| end.priority.clone()),

@@ -2504,6 +2504,15 @@ impl Shell {
         });
 
         let shell = cx.entity().downgrade();
+        let on_fold: finished_view::OnFold = Rc::new(move |section, _, cx| {
+            shell
+                .update(cx, |shell, cx| {
+                    finished_glue::fold(shell, section, cx);
+                })
+                .unwrap_or_default();
+        });
+
+        let shell = cx.entity().downgrade();
         let back = IconButton::new(
             "finished-back",
             Lucide::ArrowLeft,
@@ -2522,7 +2531,10 @@ impl Shell {
             },
             &self.pane_scrolls.finished,
             &self.theme,
-            &on_select,
+            &finished_view::Handlers {
+                select: on_select,
+                fold: on_fold,
+            },
         )
         .into_any_element()
     }

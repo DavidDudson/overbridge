@@ -679,6 +679,12 @@ pub struct FinishedFacts {
     pub checks_passed: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub checks_failed: Option<u64>,
+    /// The agent's note of what shipped, a paragraph a layer.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub shipped: Option<String>,
+    /// The tickets left for later; empty when there were none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub follow_ups: Option<Vec<String>>,
 }
 
 /// One finished workspace with what became of every step.
