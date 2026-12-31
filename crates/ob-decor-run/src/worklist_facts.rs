@@ -1,7 +1,7 @@
 //! Local facts per cached worklist row (priority class from check-queue rules, silenced); the Tickets pane and `GET /view/worklist` rank on it.
 
-use ob_cli::Env;
-use ob_cli::git::Git;
+use ob_env::Env;
+use ob_git::worktree::Git;
 use ob_proto::gui::WorkRow;
 use ob_refresh::worklist::{Row, classes};
 use ob_view::worklist::{Facts, RowClass};

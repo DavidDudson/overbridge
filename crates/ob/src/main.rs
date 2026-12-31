@@ -746,6 +746,9 @@ fn guard(args: &[std::ffi::OsString]) -> Option<i32> {
         },
     )?;
 
+    if let Some(fault) = &who.fault {
+        writeln!(std::io::stderr(), "overbridge: {fault}").unwrap_or_default();
+    }
     // a closed stream cannot be reported anywhere, and the exit code is what the caller reads
     write!(std::io::stdout(), "{}", reply.stdout).unwrap_or_default();
     write!(std::io::stderr(), "{}", reply.stderr).unwrap_or_default();

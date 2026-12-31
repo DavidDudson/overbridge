@@ -122,17 +122,19 @@ mod tests {
     }
 
     fn tool(id: &str, output: Option<&str>, failed: bool, children: Vec<Block>) -> Block {
-        Block::Tool(Tool {
+        Block::Tool(Box::new(Tool {
             id: id.to_owned(),
             name: "Bash".to_owned(),
             input: "ls\n-la".to_owned(),
+            reason: "".into(),
+            line: None,
             output: output.map(str::to_owned),
             failed,
             script: None,
             changed: None,
             millis: None,
             children,
-        })
+        }))
     }
 
     #[test]

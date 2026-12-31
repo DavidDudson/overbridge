@@ -38,7 +38,11 @@ pub struct ReleaseIn {
 }
 
 /// An old read says nothing about what is out, so only the fact that the repo releases stays.
-fn release_of(repo: &str, releases: Option<&ReleasesIn>, now: u64) -> Option<RepoRelease> {
+pub(crate) fn release_of(
+    repo: &str,
+    releases: Option<&ReleasesIn>,
+    now: u64,
+) -> Option<RepoRelease> {
     let read = releases?;
     let row = read.repos.iter().find(|row| row.repo == repo)?;
 

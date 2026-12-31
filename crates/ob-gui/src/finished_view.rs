@@ -6,7 +6,7 @@ use std::rc::Rc;
 
 use gpui::{
     App, Div, Entity, InteractiveElement as _, IntoElement, ParentElement as _, ScrollHandle,
-    StatefulInteractiveElement as _, Styled as _, Window, div, img, px,
+    StatefulInteractiveElement as _, Styled as _, Window, div, img, px, relative,
 };
 use gpui_component::input::InputState;
 use gpui_component::text::TextView;
@@ -35,6 +35,7 @@ use crate::controls::clickable::Clickable as _;
 use crate::controls::icon_button::IconButton;
 use crate::controls::paint;
 use crate::controls::text_field::TextField;
+use crate::finished_release::{self, OnRepo};
 use crate::fonts::Typeset as _;
 use crate::lucide::Lucide;
 use crate::match_text::marked;
@@ -56,6 +57,8 @@ pub(crate) struct Handlers {
     pub(crate) select: OnSelect,
     pub(crate) fold: OnFold,
     pub(crate) restart: OnRestart,
+    /// Opens the named repo's page.
+    pub(crate) repo: OnRepo,
 }
 
 fn ink(token: Token, value: impl Into<String>, theme: &Theme) -> Div {
@@ -170,7 +173,26 @@ fn list_row(
                     .flex_none(),
                 ),
         )
-        .child(part(Token::Ink, row.ended.clone()).truncate())
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .gap(gap)
+                .child(
+                    part(Token::Ink, row.ended.clone())
+                        .flex_1()
+                        .min_w_0()
+                        .truncate(),
+                )
+                .children(row.release.as_ref().map(|release| {
+                    let (words, token) = finished_release::words(release);
+
+                    ink(token, words, theme)
+                        .max_w(relative(0.6))
+                        .min_w_0()
+                        .truncate()
+                })),
+        )
         .children(
             found_elsewhere(query, row)
                 .map(|found| part(Token::InkMuted, found.to_owned()).truncate()),
@@ -604,6 +626,12 @@ fn summary(pane: &FinishedPane, summary: &FinishedSummary, theme: &Theme, on: &H
         .child(title_line(summary, theme))
         .children(restart_line(summary, theme, &on.restart))
         .child(card(summary, theme))
+        .children(
+            summary
+                .release
+                .as_ref()
+                .map(|release| finished_release::block(release, theme, &on.repo)),
+        )
         .child(div().flex().child(toggle_all))
         .child(
             div().flex().flex_col().children(

@@ -9,7 +9,7 @@ use std::borrow::Cow;
 use std::path::Path;
 use std::time::Duration;
 
-use ob_cli::Env;
+use ob_env::Env;
 use ob_ws::LaunchRole;
 use percent_encoding::percent_decode_str;
 use serde_json::{Value, json};

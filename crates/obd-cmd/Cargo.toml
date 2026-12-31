@@ -13,12 +13,12 @@ publish.workspace = true
 name = "obd_cmd"
 
 [dependencies]
+ob-env = { path = "../ob-env" }
+ob-cmd = { path = "../ob-cmd" }
 ob-provider = { path = "../ob-provider" }
-ob-cli = { path = "../ob-cli" }
 ob-fs = { path = "../ob-fs" }
 ob-ids = { path = "../ob-ids" }
 ob-proc = { path = "../ob-proc" }
-ob-work = { path = "../ob-work" }
 ob-machine = { path = "../ob-machine" }
 serde_json.workspace = true
 tokio.workspace = true

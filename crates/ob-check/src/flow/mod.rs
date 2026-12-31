@@ -37,6 +37,7 @@ use ob_checkq::ticket::{Ticket, file_name};
 use ob_checkq::timeout::{self, limit_for};
 use ob_checkq::watch::{KILL_GRACE_ENV, kill_grace_ms, timeout_refusal};
 use ob_env::Env;
+use ob_proto::state_view::{self, StateError, Workspaces};
 use ob_shellview::{runner_in, shell_quote};
 use serde_json::Value;
 use tokio::runtime::Builder;
@@ -300,25 +301,32 @@ fn timeout_settings(config: &Value) -> timeout::Settings {
     }
 }
 
-/// The state file, as a JSON value.
-fn read_state(meta: &Path) -> Option<Value> {
-    serde_json::from_str(&std::fs::read_to_string(meta.join("state.json")).ok()?).ok()
+/// The state file; none when there is no file.
+fn read_state(meta: &Path) -> Result<Option<Value>, StateError> {
+    state_view::read(std::fs::read_to_string(meta.join("state.json")))
 }
 
-/// Whether the workspace is a review environment; an unreadable state counts as one for a `review-` name.
+/// Whether the workspace is a review environment; a damaged state counts as one for a `review-` name.
+/// `class_of` refuses a damaged state with the reason before the run starts.
 fn is_review(meta: &Path, ws: &str) -> bool {
-    read_state(meta).map_or_else(
-        || ws.starts_with("review-"),
-        |string| {
-            string
-                .pointer(&format!("/workspaces/{}/review", pointer_key(ws)))
-                .is_some_and(|res| !res.is_null())
-        },
-    )
-}
+    let review = || -> Result<Option<bool>, StateError> {
+        let Some(state) = read_state(meta)? else {
+            return Ok(None);
+        };
+        let record = Workspaces::of(&state)?.record(ws)?;
 
-fn pointer_key(key: &str) -> String {
-    key.replace('~', "~0").replace('/', "~1")
+        Ok(Some(record.is_some_and(|record| {
+            record
+                .fields()
+                .get("review")
+                .is_some_and(|mark| !mark.is_null())
+        })))
+    };
+
+    review()
+        .ok()
+        .flatten()
+        .unwrap_or_else(|| ws.starts_with("review-"))
 }
 
 /// Everything decided before the queue.
@@ -393,24 +401,26 @@ fn class_of(
     worklist: Worklist,
 ) -> Result<Option<Class>, Stop> {
     let unreadable = || Stop::Refuse(args::UNREADABLE.to_owned());
-    let state = read_state(&env.meta()).ok_or_else(unreadable)?;
-    let claims = state
-        .pointer(&format!("/workspaces/{}/repos", pointer_key(&target.ws)))
-        .and_then(Value::as_object)
+    let damaged = |fault: StateError| Stop::Refuse(format!("{}: {fault}", args::UNREADABLE));
+    let state = read_state(&env.meta())
+        .map_err(damaged)?
+        .ok_or_else(unreadable)?;
+    let record = Workspaces::of(&state)
+        .and_then(|all| all.record(&target.ws))
+        .map_err(damaged)?
+        .filter(|record| record.has("repos"))
         .ok_or_else(unreadable)?;
     let mut loaded: Vec<(String, Option<String>, Value)> = Vec::new();
 
-    for (name, claim) in claims {
-        let branch = claim
-            .get("branch")
-            .and_then(Value::as_str)
-            .map(str::to_owned);
-        let config = if *name == target.repo {
+    for claim in record.claims().map_err(damaged)? {
+        let name = claim.repo();
+        let branch = claim.branch().map_err(damaged)?.map(str::to_owned);
+        let config = if name == target.repo {
             target.config.clone()
         } else {
             let other = Located {
                 ws: target.ws.clone(),
-                repo: name.clone(),
+                repo: name.to_owned(),
                 repos: located.repos.clone(),
                 cwd: env.root.join(&target.ws).join(name),
             };
@@ -425,7 +435,7 @@ fn class_of(
                 }
             }
         };
-        loaded.push((name.clone(), branch, config));
+        loaded.push((name.to_owned(), branch, config));
     }
     let contexts: Vec<ClaimContext<'_>> = loaded
         .iter()
@@ -574,12 +584,14 @@ fn defer_check(meta: &Path, target: &Target, parsed: &Parsed, io: Io<'_>) -> Res
     if defer.is_empty() || parsed.force || io.from_changed || held {
         return Ok(());
     }
-    let tasks: Vec<Task> = read_state(meta)
-        .and_then(|state| {
-            let at = format!("/workspaces/{}/tasks", pointer_key(&target.ws));
-
-            serde_json::from_value(state.pointer(&at)?.clone()).ok()
-        })
+    let state = read_state(meta)
+        .map_err(|fault| format!("overbridge check refused: {fault}"))?
+        .unwrap_or_default();
+    let tasks: Vec<Task> = Workspaces::of(&state)
+        .and_then(|all| all.record(&target.ws))
+        .ok()
+        .flatten()
+        .and_then(|record| serde_json::from_value(record.fields().get("tasks")?.clone()).ok())
         .unwrap_or_default();
 
     defer::deferred(&defer, &parsed.command, &tasks).map_or(Ok(()), |task| {

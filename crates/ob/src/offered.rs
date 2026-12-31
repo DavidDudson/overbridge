@@ -10,7 +10,7 @@ use ob_detect::{gather, report};
 use ob_provider::{Activation, withheld_tools};
 
 fn activations(env: &Env, dir: &Path) -> Option<Vec<Activation>> {
-    let read = ob_cli::provider_config(env, &GitCli, Some(dir.to_str()?)).ok()?;
+    let read = ob_config_run::provider_config(env, &GitCli, Some(dir.to_str()?)).ok()?;
     let listing = report(
         PROVIDERS,
         &gather(PROVIDERS, &read.dir),

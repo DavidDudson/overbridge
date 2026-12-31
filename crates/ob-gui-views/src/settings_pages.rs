@@ -300,7 +300,7 @@ const LIFECYCLE: &[Setting] = &[
     toggle(
         "defaults.agent.auto-merge",
         "Auto-merge on all your PRs",
-        "Agents turn it on for each pull request they open.",
+        "Turns it on for every open pull request you authored, once it is not a draft.",
     ),
 ];
 

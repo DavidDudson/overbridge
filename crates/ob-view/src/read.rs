@@ -467,9 +467,7 @@ fn repos_view(meta: &Path, now: u64) -> repos::Input {
         fixes: fixes_in(meta, &registry),
         registry,
         mains: mains_in(meta),
-        releases: fs::read_to_string(meta.join("unreleased.json"))
-            .ok()
-            .and_then(|text| serde_json::from_str(&text).ok()),
+        releases: releases_in(meta),
         now,
     }
 }
@@ -552,7 +550,13 @@ fn automation_view(
     }))
 }
 
-fn finished_list(meta: &Path) -> Result<Value, ViewError> {
+fn releases_in(meta: &Path) -> Option<repos::ReleasesIn> {
+    fs::read_to_string(meta.join("unreleased.json"))
+        .ok()
+        .and_then(|text| serde_json::from_str(&text).ok())
+}
+
+fn finished_list(meta: &Path, now: u64) -> Result<Value, ViewError> {
     let records = fs::read_dir(meta.join("outcomes"))
         .into_iter()
         .flatten()
@@ -570,7 +574,12 @@ fn finished_list(meta: &Path) -> Result<Value, ViewError> {
         .map(|(name, _)| name.to_owned())
         .collect();
 
-    model(&finished::list(&finished::ListInput { records, live }))
+    model(&finished::list(&finished::ListInput {
+        records,
+        live,
+        releases: releases_in(meta),
+        now,
+    }))
 }
 
 /// Why `ws` cannot be started again, so far as the record, the claims and Claude Code's folder tell.
@@ -628,6 +637,7 @@ fn finished_summary(
     ws: &str,
     projects: Option<&Path>,
     worklist: Option<&Value>,
+    now: u64,
 ) -> Result<Value, ViewError> {
     let missing = || ViewError::NoWorkspace(ws.to_owned());
     let record = Some(ws)
@@ -668,6 +678,8 @@ fn finished_summary(
         meta: meta.display().to_string(),
         record,
         texts,
+        releases: releases_in(meta),
+        now,
         tickets: tickets(worklist),
     }))
 }
@@ -1791,12 +1803,13 @@ pub fn view_with(
 
             automation_view(meta, settings.automation, &query)
         }
-        ("finished", None) => finished_list(meta),
+        ("finished", None) => finished_list(meta, probe.now_ms),
         ("finished", Some(ws)) => finished_summary(
             meta,
             ws,
             settings.claude_projects.as_deref(),
             settings.worklist.as_deref(),
+            probe.now_ms,
         ),
         ("find", Some(query)) => find_view(meta, query, probe.now_ms),
         ("armadas", None) => model(&armadas::armadas(armadas_view(meta))),

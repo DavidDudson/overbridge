@@ -85,6 +85,7 @@ lucide! {
     Paperclip => "paperclip",
     Pause => "pause",
     Pencil => "pencil",
+    ExternalLink => "external-link",
     Moon => "moon",
     Play => "play",
     Plus => "plus",

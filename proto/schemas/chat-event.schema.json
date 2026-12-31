@@ -85,6 +85,11 @@
           "description": "One line or block of text.",
           "type": "string",
           "default": ""
+        },
+        "reason": {
+          "description": "Why the agent says it made the call.",
+          "type": "string",
+          "default": ""
         }
       },
       "required": [
@@ -156,6 +161,16 @@
           ],
           "minItems": 2,
           "maxItems": 2,
+          "default": null
+        },
+        "line": {
+          "description": "The first line an edit changed, counted in the file it left.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0,
           "default": null
         },
         "millis": {

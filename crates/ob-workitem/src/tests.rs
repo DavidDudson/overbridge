@@ -7,8 +7,9 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use ob_cli::{Env, GitCli};
+use ob_env::Env;
 use ob_gh::{GhReply, GhRequest, Need, parse_reply};
+use ob_git::worktree::Cli as GitCli;
 use pretty_assertions::assert_eq;
 use rstest::rstest;
 use serde_json::Value;

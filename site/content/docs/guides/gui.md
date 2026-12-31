@@ -41,6 +41,10 @@ The picked workspace opens on a summary: how it ended and who merged or closed i
 
 {{<demo name="gui-finished-decisions" />}}
 
+For a repo whose `release` config says how it releases, the summary also says where the merged change is: released and in which release, waiting for the next one, or the steps still to run, with a button to the repo's page. The list says the same in a few words. Releasing itself stays with your CI: the screen never tags or approves. A change the latest release read no longer lists shows nothing.
+
+{{<demo name="gui-finished-release" />}}
+
 ## Settings
 
 The Settings button in the title bar, or Ctrl-, opens Settings. Pick a page on the left, change values and save with Save or Ctrl-S; Discard drops unsaved changes, and a page or the whole screen can be reset to defaults. A value `config.yml` sets for all repos is read-only there and, with a workspace focused, opens the file at its line; a repo can still override it. The Check queue page sets how local checks are queued. The Repos page lists registered repos with their GitHub state and the shell set in `config.yml`, and adds one from a name and clone URL. A dropped repo is removed from `repos.toml` on Save, and one that a workspace uses asks you to confirm first. Its clone stays on disk, so adding the same name again needs the same URL. The Icebox, Cleanup, Stacking, Browser, Guard, Cached results, Sandbox, Language servers, Editor and shell, GitHub and skills, and Window pages each edit a few config keys, shown under each row. On the Guard page you list patterns to block; one added there is refused with "Blocked in Settings." With Settings for all repos, emptying a text value resets it. The Everything else page points to `config.yml` and the manual for settings that have no page. The Card states page gives each workspace state your own label and colour, which cards, badges and counts show after you save. "Find a setting" above the pages (`/`) lists the settings from every page whose name, key or description matches, with their controls; Escape ends the search.
@@ -51,7 +55,7 @@ Settings for, above the pages, switches between all repos and one repo, with a c
 
 ## Welcome
 
-A new install, with no repo registered yet, opens a welcome that explains workspaces, the PR watch, the check queue and armadas, then offers a risk profile. A review and approval page after it sets local review, which changes wait for your approval and plan approval. Open it again from the command palette (`Tab: @welcome`), or from the More menu of an open workspace.
+A new install, with no repo registered yet, opens a welcome that explains workspaces, the PR watch, the check queue and armadas, then offers a risk profile. A review and approval page after it sets local review, which changes wait for your approval and plan approval. A last page asks how PRs open and what merges without you. Open it again from the command palette (`Tab: @welcome`), or from the More menu of an open workspace.
 
 | Profile | What it does |
 | --- | --- |
@@ -59,7 +63,7 @@ A new install, with no repo registered yet, opens a welcome that explains worksp
 | Standard | Puts every one of these settings back to its default |
 | Hands-off | No approvals, plans run unasked, PRs are marked ready once green, so work in your own repos can merge with no step from you |
 
-The page shows what each profile sets. **Finish** saves the chosen one as the default for every repo (a repo with its own setting keeps it), and **Skip** writes nothing. A value set in `config.yml` keeps that value. If your settings match no profile, **Keep my settings** is preselected. Change any of these later on the Lifecycle and Commenting pages of Settings.
+The page shows what each profile sets. **Next** saves the chosen one as the default for every repo (a repo with its own setting keeps it), and **Finish** on the last page saves what you picked there. **Skip** writes nothing more, and does not undo an earlier page's save. A value set in `config.yml` keeps that value. If your settings match no profile, **Keep my settings** is preselected. Change any of these later on the Lifecycle and Commenting pages of Settings.
 
 ## Screensaver
 

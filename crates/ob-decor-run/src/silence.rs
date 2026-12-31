@@ -7,7 +7,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
-use ob_cli::Env;
+use ob_env::Env;
 use ob_fs::{LockPolicy, StateLock, SystemPace};
 use ob_gh::{
     ClientConfig, GhClient, NotifSource as _, RateGate, is_github_item, scan_mentions, system_clock,
@@ -27,7 +27,7 @@ const MAX_AGE_MS: u64 = 10 * 60_000;
 
 /// What silence reads from a row of any tab.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub(crate) struct Row {
+pub struct Row {
     url: String,
     team: bool,
     seen_at: Option<String>,
@@ -36,7 +36,7 @@ pub(crate) struct Row {
 
 /// url to (state, at), in the order the file lists them; a re-set keeps its place, so the file diff stays stable.
 #[derive(Debug, Clone, Default)]
-pub(crate) struct Store(Vec<(String, (String, String))>);
+pub struct Store(Vec<(String, (String, String))>);
 
 impl Store {
     fn get(&self, url: &str) -> Option<&(String, String)> {
@@ -72,7 +72,8 @@ fn text(value: &Value, key: &str) -> Option<String> {
     value.get(key)?.as_str().map(str::to_owned)
 }
 
-pub(crate) fn row_of(value: &Value) -> Option<Row> {
+#[must_use]
+pub fn row_of(value: &Value) -> Option<Row> {
     Some(Row {
         url: text(value, "url")?,
         team: value.get("group").and_then(Value::as_str) == Some("team"),
@@ -211,7 +212,8 @@ fn parse_store(raw: &Value) -> Store {
     )
 }
 
-pub(crate) fn read_store(meta: &Path) -> Store {
+#[must_use]
+pub fn read_store(meta: &Path) -> Store {
     read_value(&meta.join("silenced.json")).map_or_else(Store::default, |value| parse_store(&value))
 }
 
@@ -272,15 +274,17 @@ fn read_store_for_write(path: &Path) -> Result<Store, SilenceError> {
     Ok(parse_store(&raw))
 }
 
-#[derive(Default)]
-pub(crate) struct Mentions {
+#[expect(clippy::partial_pub_fields, reason = "`by_url` is all a caller reads")]
+#[derive(Debug, Default)]
+pub struct Mentions {
     at: u64,
-    pub(crate) by_url: BTreeMap<String, String>,
+    pub by_url: BTreeMap<String, String>,
     error: Option<String>,
     signature: Option<String>,
 }
 
-pub(crate) fn read_mentions(meta: &Path) -> Mentions {
+#[must_use]
+pub fn read_mentions(meta: &Path) -> Mentions {
     let Some(raw) = read_value(&meta.join("mentions.json")) else {
         return Mentions::default();
     };
@@ -348,7 +352,8 @@ fn silenced_since(row: &Row, store: &Store) -> Option<Since> {
     Some(row.seen_at.as_deref().map_or(Since::Always, at))
 }
 
-pub(crate) fn is_silenced(row: &Row, store: &Store, mentions: &BTreeMap<String, String>) -> bool {
+#[must_use]
+pub fn is_silenced(row: &Row, store: &Store, mentions: &BTreeMap<String, String>) -> bool {
     let Some(since) = silenced_since(row, store) else {
         return false;
     };
@@ -501,7 +506,7 @@ fn toggle(env: &Env, server: &dyn Server, url: &str, on: bool, io: &mut Io<'_>) 
 
 /// The links among `urls` that are silenced now: the toggles and the team reviews no mention has lifted.
 #[must_use]
-pub(crate) fn silenced_among(
+pub fn silenced_among(
     meta: &Path,
     prs: &Lists,
     held: Option<&Value>,
@@ -522,7 +527,7 @@ pub(crate) fn silenced_among(
 /// # Errors
 ///
 /// The file could not be read or written.
-pub(crate) fn toggle_url(
+pub fn toggle_url(
     meta: &Path,
     prs: &Lists,
     held: Option<&Value>,
@@ -765,7 +770,8 @@ fn fail(io: &mut Io<'_>, message: &str) -> Exit {
 }
 
 /// Run `silence <args>`.
-pub(crate) fn run(env: &Env, server: &dyn Server, args: &[&str], io: &mut Io<'_>) -> Exit {
+#[must_use]
+pub fn run(env: &Env, server: &dyn Server, args: &[&str], io: &mut Io<'_>) -> Exit {
     match args {
         [] | ["ls"] => ls(env, server, io),
         ["refresh"] => refresh(env, server, io),

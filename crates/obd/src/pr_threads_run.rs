@@ -253,9 +253,9 @@ pub fn writer(core: Arc<Core>) -> ThreadWriter {
                 .map_err(|error| error.to_string())
         };
         if ob_proc::next_major() {
-            let root = ob_work::private::root()?;
+            let root = ob_cmd::private::root()?;
             publishable(&run, write, &|slug, text| {
-                ob_work::private::fields(&root, slug, &[("body", text)])
+                ob_cmd::private::fields(&root, slug, &[("body", text)])
             })?;
         }
         let posting = match write {

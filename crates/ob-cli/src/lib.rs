@@ -4,8 +4,6 @@
 
 mod automation;
 mod config_cmd;
-pub mod config_get;
-pub mod diff_settings;
 pub mod env_vars;
 pub mod ext;
 pub mod help;
@@ -18,8 +16,6 @@ pub mod stack;
 mod status;
 mod status_facts;
 
-pub use automation::automation_log;
-pub use config_cmd::{ProviderConfig, provider_config};
 pub use ob_config::{Registry, SectionInfo, load_root_layers, parse_yaml};
 pub use ob_env::{Env, env, package_dir, repos};
 pub use ob_git::worktree::{self as git, Cli as GitCli, Git};

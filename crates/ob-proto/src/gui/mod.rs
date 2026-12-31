@@ -639,6 +639,9 @@ pub struct FinishedRow {
     /// Its PR titles and follow-ups, which a search reads.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub summary: Vec<String>,
+    /// Absent when the release read names none of its pull requests.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub release: Option<FinishedRelease>,
 }
 
 /// CI and token cost with their total, and CI and agent time with theirs. The CI cost is a list-price estimate. An absent
@@ -778,6 +781,9 @@ pub struct FinishedSummary {
     /// Whether it can be started again; absent from a server that cannot say.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub restart: Option<FinishedRestart>,
+    /// Absent when the release read names none of its pull requests.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub release: Option<FinishedRelease>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -2884,6 +2890,26 @@ pub struct Unreleased {
     /// Waiting longer than the repo's `release.stale-after`.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub stale: bool,
+    /// Merged after the commit the repo's release steps describe.
+    #[serde(
+        default,
+        rename = "afterSteps",
+        skip_serializing_if = "std::ops::Not::not"
+    )]
+    pub after_steps: bool,
+}
+
+/// Where a removed workspace's merged change is on the way to release. With no step and no release, it waits for
+/// the next one.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct FinishedRelease {
+    pub repo: String,
+    /// The steps that release it, in order.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub steps: Vec<ReleaseStep>,
+    /// The release that holds it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub released: Option<String>,
 }
 
 /// `GET /view/repos`: every registered repo, by name.

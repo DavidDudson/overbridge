@@ -1336,7 +1336,7 @@ A red repo has a **Fix main** button. It starts one agent for that repo in a `fi
 
 ### Finished screen
 
-GUI F8, or the button at the sidebar foot: removed workspaces under Today, This week and Earlier, each with its ticket, priority, repo, how it ended and its age. `/` searches ticket, title, repo, state, PR titles and follow-ups. The picked one shows who merged or closed its PR, its size, what it cost (agent time, waiting on you, tool calls, context used, checks), its CI cost (a list-price estimate), token cost, total cost and total time, then its steps, outputs and links. A fact that was never captured reads "not recorded".
+GUI F8, or the button at the sidebar foot: removed workspaces under Today, This week and Earlier, each with its ticket, priority, repo, how it ended and its age. `/` searches ticket, title, repo, state, PR titles and follow-ups. The picked one shows who merged or closed its PR, its size, what it cost (agent time, waiting on you, tool calls, context used, checks), its CI cost (a list-price estimate), token cost, total cost and total time, then its steps, outputs and links. A fact that was never captured reads "not recorded". In a repo with a `release` config, the list and the summary also say where the merged change is on the way to release, with the steps still to run and a button to the repo's page.
 
 ### Audit screen
 
@@ -1350,7 +1350,7 @@ GUI F11, or a click on an armada in the workspace list: each armada's remaining 
 
 ### Welcome
 
-A new install (no repo registered yet) opens the welcome in the GUI, which explains the main features and offers a risk profile (Careful, Standard or Hands-off). **Finish** saves the chosen profile as the default settings for every repo, leaving out values `config.yml` sets. **Skip** changes no setting. Open it again from the command palette (`Tab: @welcome`), or from the More menu of an open workspace.
+A new install (no repo registered yet) opens the welcome in the GUI, which explains the main features, offers a risk profile (Careful, Standard or Hands-off), then a review and approval page and an Automation page: how new PRs open, merging ready PRs in your own repos and GitHub auto-merge, with what merges without you. **Next** on the profile saves it as the default settings for every repo, and **Finish** saves what you picked on the Automation page, both leaving out values `config.yml` sets. **Skip** changes no setting. Open it again from the command palette (`Tab: @welcome`), or from the More menu of an open workspace.
 
 ### Changelog screen
 

@@ -66,6 +66,7 @@ mod turns;
 mod turns_pane;
 mod usage_chips;
 mod welcome;
+mod welcome_automation;
 mod welcome_profile;
 mod welcome_review;
 mod work_decor;
@@ -174,6 +175,10 @@ pub use usage_chips::{
     Heat, Measure, ProcessLine, UsageChip, UsageDetail, UsageGraph, usage_chips, usage_detail,
 };
 pub use welcome::{WelcomeFlow, WelcomePage};
+pub use welcome_automation::{
+    AutomationKey, AutomationPicks, AutomationRow, AutomationView, automation_changes,
+    automation_view,
+};
 pub use welcome_profile::{
     ProfileChoice, ProfileLine, ProfileView, RiskProfile, profile_changes, profile_view,
 };

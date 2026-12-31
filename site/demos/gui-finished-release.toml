@@ -1,0 +1,7 @@
+description = "The Finished screen on sample data: each row says where its change is on the way to release, and the picked one shows the steps still to run."
+width = 1280
+height = 720
+video = "gui-finished-release-ed03eb1f.mp4"
+video_sha256 = "ed03eb1fd23717694403b55f2c310a672ab91a00afbaa54e121e56894d444823"
+poster = "gui-finished-release-430f0580.png"
+poster_sha256 = "430f05807f424a48b984117ef47be203a5b11fa71f3e17d31f025f0a2305c638"

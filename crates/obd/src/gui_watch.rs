@@ -86,7 +86,7 @@ fn root_keys(name: &str) -> Vec<String> {
         ],
         "limits.json" | "reclaim.json" => vec!["sidebar".to_owned()],
         "main-ci.json" => ["sidebar", "repos", "settings"].map(str::to_owned).to_vec(),
-        "unreleased.json" => vec!["repos".to_owned()],
+        "unreleased.json" => vec!["repos".to_owned(), "finished".to_owned()],
         "releases.json" => vec!["releases".to_owned()],
         ob_fs::gui_focus::ASKED => vec!["focus".to_owned()],
         _ => Vec::new(),
@@ -496,7 +496,7 @@ mod native {
 
         meta.parent()
             .into_iter()
-            .flat_map(ob_work::artifact_roots)
+            .flat_map(ob_artifacts::artifact_roots)
             .filter(|root| root.is_dir())
             .map(|root| canonical(&root))
             .collect()

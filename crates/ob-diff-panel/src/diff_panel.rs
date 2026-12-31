@@ -5,7 +5,7 @@
 use std::path::Path;
 use std::time::Duration;
 
-use ob_cli::Env;
+use ob_env::Env;
 use serde_json::Value;
 
 use crate::diff::{LOCK_STALE, LOCK_WAIT, absolute, acquire};
@@ -30,7 +30,7 @@ pub enum Target {
 
 /// The stored state: closed, or open on a target.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) enum State {
+pub enum State {
     Closed {
         seq: i64,
     },
@@ -43,13 +43,13 @@ pub(crate) enum State {
 
 /// A toggle (with the clock) or a close.
 #[derive(Debug, Clone, Copy)]
-pub(crate) enum Event<'a> {
+pub enum Event<'a> {
     Toggle { target: &'a Target, now: i64 },
     Touch { seq: Option<i64>, now: i64 },
     Close { seq: Option<i64> },
 }
 
-pub(crate) const CLOSED: State = State::Closed { seq: 0 };
+pub const CLOSED: State = State::Closed { seq: 0 };
 
 /// A whole number the field holds; None when absent or not a number, Err when it is not a whole one.
 fn whole(object: &serde_json::Map<String, Value>, key: &str) -> Result<Option<i64>, ()> {
@@ -64,7 +64,7 @@ fn text<'a>(object: &'a serde_json::Map<String, Value>, key: &str) -> Option<&'a
 }
 
 /// Err for a number that is not whole.
-pub(crate) fn parse(raw: &str) -> Result<State, ()> {
+fn parse(raw: &str) -> Result<State, ()> {
     let Ok(Value::Object(object)) = serde_json::from_str::<Value>(raw) else {
         return Ok(CLOSED);
     };
@@ -246,12 +246,11 @@ fn target_of(edit: Option<String>, path: Option<String>, turn_at: Option<i64>) -
 }
 
 /// Write the state `event` leads to; the error is the message after `overbridge: `.
-pub(crate) fn store(
-    meta: &Path,
-    ws: &str,
-    event: Event<'_>,
-    wait: Duration,
-) -> Result<State, Failure> {
+///
+/// # Errors
+///
+/// A failed write to the caller's output.
+pub fn store(meta: &Path, ws: &str, event: Event<'_>, wait: Duration) -> Result<State, Failure> {
     let dir = meta.join("diff-panel");
     let file = dir.join(format!("{ws}.json"));
     let lock = dir.join(format!("{ws}.json.lock"));
@@ -337,7 +336,7 @@ fn parse_args(env: &Env, args: &[&str]) -> Result<(Option<String>, Ask), Failure
 }
 
 /// Run `diff panel` with `args` (the words after it).
-pub(crate) fn run(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
+pub fn run(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
     run_waiting(env, args, io, LOCK_WAIT)
 }
 

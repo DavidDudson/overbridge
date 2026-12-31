@@ -6,7 +6,7 @@
 use std::path::Path;
 use std::time::{Duration, Instant};
 
-use ob_cli::Env;
+use ob_env::Env;
 use serde_json::Value;
 
 use crate::diff_ws::{Failure, workspace};
@@ -14,8 +14,8 @@ use crate::node_args::parse;
 use crate::{Exit, Io};
 
 /// How long a held lock is waited for, and how old it must be to be taken over.
-pub(crate) const LOCK_WAIT: Duration = Duration::from_millis(2_000);
-pub(crate) const LOCK_STALE: Duration = Duration::from_millis(5_000);
+pub const LOCK_WAIT: Duration = Duration::from_millis(2_000);
+pub const LOCK_STALE: Duration = Duration::from_millis(5_000);
 /// How long to sleep between tries.
 const LOCK_RETRY: Duration = Duration::from_millis(10);
 
@@ -23,7 +23,8 @@ const LOCK_RETRY: Duration = Duration::from_millis(10);
 const RECENT_MAX: usize = 30;
 
 /// `path` made absolute: joined to the folder, `.`, `..` and empty parts folded away.
-pub(crate) fn absolute(env: &Env, path: &str) -> Option<String> {
+#[must_use]
+pub fn absolute(env: &Env, path: &str) -> Option<String> {
     let joined = if path.starts_with('/') {
         path.to_owned()
     } else {
@@ -69,7 +70,8 @@ fn pause(time: Duration) {
 }
 
 /// Take the lock folder, waiting up to `wait`; a lock older than `stale` is removed first.
-pub(crate) fn acquire(lock: &Path, wait: Duration, stale: Duration) -> bool {
+#[must_use]
+pub fn acquire(lock: &Path, wait: Duration, stale: Duration) -> bool {
     let deadline = Instant::now().checked_add(wait);
 
     loop {
@@ -135,7 +137,7 @@ fn store_focus(meta: &Path, ws: &str, path: String, wait: Duration) -> Result<()
 }
 
 /// Run `diff focus` with `args` (the words after it).
-pub(crate) fn run(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
+pub fn run(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
     run_waiting(env, args, io, LOCK_WAIT)
 }
 

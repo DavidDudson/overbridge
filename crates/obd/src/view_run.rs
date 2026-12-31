@@ -11,14 +11,16 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, LazyLock, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use ob_cli::{Env, GitCli};
+use ob_artifacts::{Wanted as ArtifactsWanted, gui_artifacts};
+use ob_decor_run::{pr_decor, worklist_decor, worklist_facts};
+use ob_env::Env;
 use ob_fs::liveness::pid_alive;
+use ob_git::worktree::Cli as GitCli;
 use ob_prlist::Lists;
 use ob_proto::gui::{BindingRow, Bindings, Component, Figure, Restore, RuleRow, WorkRow};
 use ob_state::Finisher;
 use ob_view::read::{Probe, Settings, Tops, ViewError, view_with};
 use ob_view::worklist::Facts;
-use ob_work::{ArtifactsWanted, gui_artifacts, pr_decor, worklist_decor, worklist_facts};
 use serde_json::{Value, json};
 
 use crate::analytics_run::AnalyticsHandle;

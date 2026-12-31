@@ -9,10 +9,13 @@ use ob_fs::outcome::{
 };
 use ob_proto::gui::{
     CostTotals, Finished, FinishedCheck, FinishedDecision, FinishedFacts, FinishedLeft,
-    FinishedLink, FinishedRestart, FinishedRow, FinishedStep, FinishedSummary, StepStatus,
+    FinishedLink, FinishedRelease, FinishedRestart, FinishedRow, FinishedStep, FinishedSummary,
+    ReleaseStep, ReleaseStepState, StepStatus, Unreleased,
 };
 use ob_state::StepKey;
 use serde::Deserialize;
+
+use crate::repos::{self, ReleasesIn};
 
 /// The list of finished workspaces.
 #[derive(Debug, Default, Deserialize)]
@@ -21,6 +24,11 @@ pub struct ListInput {
     pub records: BTreeMap<String, Outcome>,
     /// The workspaces that still exist.
     pub live: Vec<String>,
+    /// What the Repos screen reads of each repo's releases.
+    #[serde(default)]
+    pub releases: Option<ReleasesIn>,
+    #[serde(default)]
+    pub now: u64,
 }
 
 /// One workspace's summary.
@@ -38,6 +46,10 @@ pub struct Input {
     pub cost: Option<CostTotals>,
     #[serde(default)]
     pub restart: Option<FinishedRestart>,
+    #[serde(default)]
+    pub releases: Option<ReleasesIn>,
+    #[serde(default)]
+    pub now: u64,
     /// The cached work list, which names the follow-up tickets.
     #[serde(default)]
     pub tickets: Vec<Ticket>,
@@ -360,6 +372,86 @@ fn summary_texts(record: &Outcome) -> Vec<String> {
     titles.chain(follow_ups).collect()
 }
 
+/// Where `record`'s change is, from its pull request that most needs a look; none while nothing speaks for them all.
+fn release(record: &Outcome, releases: Option<&ReleasesIn>, now: u64) -> Option<FinishedRelease> {
+    record
+        .layers
+        .values()
+        .filter_map(|layer| {
+            let pr = layer.pr.as_ref()?;
+            // a closed PR never releases
+            if pr.state.as_deref() == Some("closed") {
+                return None;
+            }
+
+            let read = repos::release_of(&layer.repo, releases, now)?;
+            let is_it = |merge: &&Unreleased| Some(merge.url.as_str()) == pr.url.as_deref();
+            let found = |steps: Vec<ReleaseStep>, released: Option<String>| FinishedRelease {
+                repo: layer.repo.clone(),
+                steps,
+                released,
+            };
+
+            let ranked = match read.pending.iter().flatten().find(is_it) {
+                Some(merge) if merge.after_steps => ((0, 0), Some(found(Vec::new(), None))),
+                Some(_) => (
+                    (1, urgency(&read.steps)),
+                    Some(found(read.steps.clone(), None)),
+                ),
+                None => read
+                    .last
+                    .iter()
+                    .find(is_it)
+                    .and_then(|_| read.latest.clone())
+                    // a PR the read does not name: nothing may claim the whole record is out
+                    .map_or(((2, 0), None), |latest| {
+                        ((3, 0), Some(found(Vec::new(), Some(latest))))
+                    }),
+            };
+
+            Some((layer.repo.as_str(), ranked))
+        })
+        // one answer a repository first, then the repository that most needs a look
+        .fold(BTreeMap::new(), |mut repos, (repo, ranked)| {
+            let kept = repos.entry(repo).or_insert_with(|| ranked.clone());
+            if ranked.0 < kept.0 {
+                *kept = ranked;
+            }
+
+            repos
+        })
+        .into_values()
+        .min_by_key(|(rank, _)| across_repos(*rank))
+        .and_then(|(_, found)| found)
+}
+
+/// A failure or an approval in one repository outranks a merge that only waits in another.
+const fn across_repos(rank: (usize, usize)) -> (usize, usize) {
+    match rank {
+        (1, urgency @ (0 | 1)) => (0, urgency),
+        (0, _) => (1, 0),
+        (1, urgency) => (2, urgency),
+        (after, within) => (after.saturating_add(1), within),
+    }
+}
+
+/// Sorts first the steps that most need a look: a failure, then an approval, then the earliest unfinished.
+fn urgency(steps: &[ReleaseStep]) -> usize {
+    let has = |state: ReleaseStepState| steps.iter().any(|step| step.state == state);
+    match (
+        has(ReleaseStepState::Failed),
+        has(ReleaseStepState::Waiting),
+    ) {
+        (true, _) => 0,
+        (false, true) => 1,
+        (false, false) => steps
+            .iter()
+            .take_while(|step| step.state == ReleaseStepState::Done)
+            .count()
+            .saturating_add(2),
+    }
+}
+
 #[must_use]
 pub fn list(input: &ListInput) -> Finished {
     let mut rows: Vec<FinishedRow> = input
@@ -375,6 +467,7 @@ pub fn list(input: &ListInput) -> Finished {
             item: record.end.as_ref().and_then(|end| end.item.clone()),
             priority: record.end.as_ref().and_then(|end| end.priority.clone()),
             summary: summary_texts(record),
+            release: release(record, input.releases.as_ref(), input.now),
         })
         .collect();
 
@@ -742,6 +835,7 @@ pub fn summary(input: &Input) -> FinishedSummary {
         cost: input.cost,
         steps,
         restart: input.restart.clone(),
+        release: release(&input.record, input.releases.as_ref(), input.now),
     }
 }
 
@@ -751,6 +845,54 @@ mod tests {
     use rstest::rstest;
 
     use super::{Input, shown, summary};
+
+    #[rstest]
+    #[case::out(&["/1"], 1000, Some((Some("v2"), 0)))]
+    #[case::in_the_steps(&["/2"], 1000, Some((None, 1)))]
+    #[case::after_the_tag_is_furthest_behind(&["/1", "/2", "/3"], 1000, Some((None, 0)))]
+    #[case::one_pr_unaccounted_for(&["/1", "/9"], 1000, None)]
+    #[case::waiting_beside_one_unaccounted_for(&["/2", "/9"], 1000, Some((None, 1)))]
+    #[case::another_repo_failed(&["/2", "/lib"], 1000, Some((None, 2)))]
+    #[case::not_in_the_read(&["/9"], 1000, None)]
+    #[case::released_beside_one_with_no_link(&["/1", ""], 1000, None)]
+    #[case::another_repo_failed_beside_one_after_the_tag(&["/3", "/lib"], 1000, Some((None, 2)))]
+    #[case::old_read(&["/2"], 100_000_000, None)]
+    fn the_release_of_a_record_is_that_of_the_pr_most_needing_a_look(
+        #[case] urls: &[&str],
+        #[case] now: u64,
+        #[case] expected: Option<(Option<&str>, usize)>,
+    ) {
+        let layers: serde_json::Map<String, serde_json::Value> = urls
+            .iter()
+            .map(|url| {
+                let repo = if *url == "/lib" { "lib" } else { "app" };
+                let layer = serde_json::json!({ "repo": repo, "pr": { "number": 1, "url": (!url.is_empty()).then_some(url) } });
+                (format!("app@{url}"), layer)
+            })
+            .collect();
+        let merge = |url: &str, after: bool| serde_json::json!({ "pr": 1, "title": "t", "url": url, "at": 1, "afterSteps": after });
+        let input: Input = serde_json::from_value(serde_json::json!({
+            "ws": "w", "meta": "/m", "now": now, "record": { "layers": layers },
+            "releases": { "at": 1000, "repos": [{
+                "repo": "app", "staleAfterMs": 1, "latest": "v2",
+                "pending": [merge("/3", true), merge("/2", false)], "last": [merge("/1", false)],
+                "steps": [{ "kind": "merged", "state": "done" }]
+            }, {
+                "repo": "lib", "staleAfterMs": 1, "pending": [merge("/lib", false)],
+                "steps": [{ "kind": "merged", "state": "done" }, { "kind": "ci", "state": "failed" }]
+            }] }
+        }))
+        .expect("an input");
+
+        let release = summary(&input).release;
+
+        assert_eq!(
+            release
+                .as_ref()
+                .map(|found| (found.released.as_deref(), found.steps.len())),
+            expected
+        );
+    }
 
     #[test]
     fn what_shipped_reads_from_the_bottom_of_a_stack_up() {
