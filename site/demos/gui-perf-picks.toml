@@ -1,7 +1,7 @@
 description = "Sample data in the overbridge window: Perf shows how often the recommended option was picked, over all questions and by skill."
 width = 1280
 height = 720
-video = "gui-perf-picks-b6547682.mp4"
-video_sha256 = "b6547682afb53fd25d75cabf8ade743e92349fcb4bb8a2162a3600714280ad34"
-poster = "gui-perf-picks-ff752fa6.png"
-poster_sha256 = "ff752fa636d655afa4572f20a7893e96f2bb2793cf89b98dd2cb176d838fa277"
+video = "gui-perf-picks-dc75bd54.mp4"
+video_sha256 = "dc75bd54cbdf216a3dbf8d2b04dc17b3c0a3d82af95ab5facda636e28dac0bc3"
+poster = "gui-perf-picks-78649317.png"
+poster_sha256 = "786493172c36ca23be729e8eea70ee742ee6724980b2933a6cfdd0cf9f591e2d"
