@@ -3,13 +3,13 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use gpui::{
-    App, Bounds, Context, ElementInputHandler, EntityInputHandler, FocusHandle, Font,
-    FontFallbacks, FontFeatures, FontStyle, FontWeight, Hsla, InteractiveElement as _, IntoElement,
-    KeyDownEvent, KeyUpEvent, ModifiersChangedEvent, MouseButton, MouseDownEvent, MouseMoveEvent,
-    MouseUpEvent, ParentElement as _, Pixels, Point, Render, ScrollEvent, SharedString,
-    StatefulInteractiveElement as _, StrikethroughStyle, Styled as _, Task, TextAlign, TextRun,
-    UTF16Selection, UnderlineStyle, Window, canvas, div, fill, prelude::FluentBuilder as _, px,
-    rgb,
+    App, Bounds, Context, ElementInputHandler, EntityInputHandler, ExternalPaths, FocusHandle,
+    Font, FontFallbacks, FontFeatures, FontStyle, FontWeight, Hsla, InteractiveElement as _,
+    IntoElement, KeyDownEvent, KeyUpEvent, ModifiersChangedEvent, MouseButton, MouseDownEvent,
+    MouseMoveEvent, MouseUpEvent, ParentElement as _, Pixels, Point, Render, ScrollEvent,
+    SharedString, StatefulInteractiveElement as _, StrikethroughStyle, Styled as _, Task,
+    TextAlign, TextRun, UTF16Selection, UnderlineStyle, Window, canvas, div, fill,
+    prelude::FluentBuilder as _, px, rgb,
 };
 use ob_gui_api::metrics::{motion, radius, space, text};
 use ob_terminal::{
@@ -21,6 +21,7 @@ use crate::boxdraw;
 use crate::cursor::{self, Phase};
 use crate::grid::{Metrics, advance_cells};
 use crate::hint::Hint;
+use crate::incoming;
 use crate::keys::{Shortcut, key_event, shortcut};
 use crate::palette::Palette;
 
@@ -444,10 +445,18 @@ impl TerminalView {
         match chord {
             Shortcut::Copy => self.emit(TerminalEvent::Copy),
             Shortcut::Paste => {
-                if let Some(text) = cx.read_from_clipboard().and_then(|item| item.text()) {
-                    self.emit(TerminalEvent::Paste(text));
+                let item = cx.read_from_clipboard();
+                if let Some(event) = item.as_ref().and_then(incoming::of_clipboard) {
+                    self.emit(event);
                 }
             }
+        }
+    }
+
+    fn dropped(&mut self, files: &ExternalPaths, window: &mut Window, cx: &mut Context<'_, Self>) {
+        window.focus(&self.focus, cx);
+        if let Some(event) = incoming::of_paths(files.paths()) {
+            self.emit(event);
         }
     }
 
@@ -932,6 +941,7 @@ impl Render for TerminalView {
             }))
             .when(self.pointed_link().is_some(), gpui::Styled::cursor_pointer)
             .on_scroll(cx.listener(Self::scroll))
+            .on_drop(cx.listener(Self::dropped))
             .child(
                 canvas(
                     move |bounds, window, cx| {
@@ -1083,8 +1093,11 @@ mod tests {
     use std::cell::RefCell;
     use std::rc::Rc;
 
-    use gpui::{ClipboardItem, Entity, TestAppContext, VisualTestContext, point};
-    use ob_terminal::Link;
+    use gpui::{
+        ClipboardEntry, ClipboardItem, Entity, FileDropEvent, Image, ImageFormat, TestAppContext,
+        VisualTestContext, point,
+    };
+    use ob_terminal::{Key, Link};
     use pretty_assertions::assert_eq;
 
     use super::*;
@@ -1326,6 +1339,71 @@ mod tests {
                 TerminalEvent::Paste("ls -l".to_owned())
             ]
         );
+    }
+
+    #[gpui::test]
+    fn a_copied_image_is_control_v_and_a_copied_file_is_its_path(cx: &mut TestAppContext) {
+        let (view, seen, cx) = window(cx);
+        cx.update(|window, cx| {
+            let focus = view.read(cx).focus_handle().clone();
+            window.focus(&focus, cx);
+        });
+        let mut pasted = |item: ClipboardItem| {
+            seen.borrow_mut().clear();
+            cx.write_to_clipboard(item);
+            cx.simulate_keystrokes("ctrl-shift-v");
+            cx.simulate_event(KeyUpEvent {
+                keystroke: gpui::Keystroke {
+                    modifiers: gpui::Modifiers::none(),
+                    key: "v".to_owned(),
+                    key_char: None,
+                },
+            });
+            seen.borrow().clone()
+        };
+        let image = Image::from_bytes(ImageFormat::Png, vec![1]);
+        let file = ClipboardItem {
+            entries: vec![
+                ClipboardEntry::ExternalPaths(ExternalPaths(
+                    std::iter::once("/tmp/shot 1.png".into()).collect(),
+                )),
+                ClipboardEntry::String("shot 1.png".to_owned().into()),
+            ],
+        };
+
+        assert_eq!(
+            [pasted(ClipboardItem::new_image(&image)), pasted(file)],
+            [
+                vec![TerminalEvent::Key(
+                    KeyEvent::press(Key::Char('v')).with(Modifiers::CONTROL)
+                )],
+                vec![TerminalEvent::Paste("'/tmp/shot 1.png'".to_owned())],
+            ]
+        );
+    }
+
+    #[gpui::test]
+    fn dropped_files_paste_their_paths_and_take_the_keyboard(cx: &mut TestAppContext) {
+        let (view, seen, cx) = window(cx);
+        let position = point(px(40.0), px(30.0));
+        let paths = ExternalPaths(
+            ["/tmp/a.png".into(), "/tmp/shot 1.png".into()]
+                .into_iter()
+                .collect(),
+        );
+        seen.borrow_mut().clear();
+
+        cx.simulate_event(FileDropEvent::Entered { position, paths });
+        cx.simulate_event(FileDropEvent::Pending { position });
+        cx.simulate_event(FileDropEvent::Submit { position });
+
+        assert_eq!(
+            *seen.borrow(),
+            [TerminalEvent::Paste(
+                "/tmp/a.png '/tmp/shot 1.png'".to_owned()
+            )]
+        );
+        assert!(cx.update(|window, cx| view.read(cx).focus_handle().is_focused(window)));
     }
 
     #[gpui::test]

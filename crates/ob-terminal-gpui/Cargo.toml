@@ -13,6 +13,7 @@ publish.workspace = true
 async-channel = "2"
 gpui = "0.3.0"
 ob-gui-api = { path = "../ob-gui-api" }
+ob-shellview = { path = "../ob-shellview" }
 ob-terminal = { path = "../ob-terminal" }
 
 [dev-dependencies]

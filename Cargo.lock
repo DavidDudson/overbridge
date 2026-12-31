@@ -6768,6 +6768,7 @@ dependencies = [
  "async-channel",
  "gpui",
  "ob-gui-api",
+ "ob-shellview",
  "ob-terminal",
  "pretty_assertions",
 ]
