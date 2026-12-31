@@ -151,13 +151,12 @@ pub fn state_dir(root: &Path) -> PathBuf {
 #[must_use]
 pub fn remotes(dir: &Path) -> Vec<Option<String>> {
     let url = |remote: &str| {
-        let mut git = std::process::Command::new("git");
-        git.arg("-C")
-            .arg(dir)
-            .args(["remote", "get-url", "--push", remote]);
-        let done = ob_spawn::capture(&mut git, GIT_LIMIT).ok()?;
+        let done = ob_gitrun::Git::at(dir)
+            .args(["remote", "get-url", "--push", remote])
+            .run(GIT_LIMIT)
+            .ok()?;
 
-        done.success.then(|| done.stdout.trim().to_owned())
+        done.ok.then(|| done.stdout.trim().to_owned())
     };
     let slugs: Vec<Option<String>> = ["origin", "upstream"]
         .into_iter()

@@ -4,12 +4,10 @@ use std::collections::BTreeSet;
 use std::hash::{BuildHasher as _, RandomState};
 use std::io::Write as _;
 use std::path::Path;
-use std::process::Command;
 use std::time::Duration;
 
 use ob_fs::{LockPolicy, StateLock, SystemPace};
-use ob_git::bare_path;
-use ob_spawn::capture;
+use ob_git::{GitCall, bare_path};
 use serde_json::{Map, Value};
 
 use crate::Ctx;
@@ -84,9 +82,7 @@ fn branches(root: &Path) -> Result<BTreeSet<String>, Failure> {
         if !bare.exists() {
             continue;
         }
-        let mut list = Command::new("git");
-
-        list.arg("-C").arg(&bare).args([
+        let list = GitCall::at(&bare).args([
             "for-each-ref",
             "--format=%(refname)",
             "refs/heads",
@@ -94,9 +90,9 @@ fn branches(root: &Path) -> Result<BTreeSet<String>, Failure> {
         ]);
         let cannot =
             |why: String| Failure::say(format!("{}: cannot list its branches: {why}", spec.name));
-        let done = capture(&mut list, LIMIT).map_err(|fault| cannot(fault.to_string()))?;
+        let done = list.run(LIMIT).map_err(|fault| cannot(fault.to_string()))?;
 
-        if !done.success {
+        if !done.ok {
             return Err(cannot(done.stderr.trim().to_owned()));
         }
 
