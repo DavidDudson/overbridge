@@ -1,14 +1,19 @@
 //! The Finished summary's card and folding sections: what each one says, and whether it starts open.
 
-use ob_proto::gui::{FinishedCheck, FinishedFacts, FinishedSummary, StepStatus};
+use ob_proto::gui::{
+    FinishedCheck, FinishedDecision, FinishedFacts, FinishedLeft, FinishedSummary, StepStatus,
+};
 use ob_time::duration::brief_millis;
 
 use crate::cost_words::money;
-use crate::finished::UNRECORDED;
+use crate::finished::{UNRECORDED, row_age};
 
 /// A folding section under the summary card, in the order drawn.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum FinishedSection {
+    Decisions,
+    /// Follow-up tickets and open findings.
+    Left,
     Cost,
     Checks,
     /// What became of each step.
@@ -16,21 +21,41 @@ pub enum FinishedSection {
 }
 
 impl FinishedSection {
-    pub const ALL: [Self; 3] = [Self::Cost, Self::Checks, Self::Steps];
+    pub const ALL: [Self; 5] = [
+        Self::Decisions,
+        Self::Left,
+        Self::Cost,
+        Self::Checks,
+        Self::Steps,
+    ];
+
+    /// Whether `summary` has anything to show in it: an empty list of decisions or of what was left is not drawn.
+    #[must_use]
+    pub const fn shown(self, summary: &FinishedSummary) -> bool {
+        match self {
+            Self::Decisions => !summary.facts.decisions.is_empty(),
+            Self::Left => !summary.facts.left.is_empty(),
+            Self::Cost | Self::Checks | Self::Steps => true,
+        }
+    }
 
     #[must_use]
     pub const fn title(self) -> &'static str {
         match self {
+            Self::Decisions => "Decisions",
+            Self::Left => "Left for later",
             Self::Cost => "Cost",
             Self::Checks => "Checks",
             Self::Steps => "Steps",
         }
     }
 
-    /// Whether `summary` shows it open before anyone folds it: only checks that failed or never ran ask to be read.
+    /// Whether `summary` shows it open before anyone folds it: decisions, what was left, and checks that failed or never
+    /// ran ask to be read.
     #[must_use]
     pub fn opens_first(self, summary: &FinishedSummary) -> bool {
         match self {
+            Self::Decisions | Self::Left => true,
             Self::Cost | Self::Steps => false,
             Self::Checks => {
                 let local = local_checks(summary).count();
@@ -45,6 +70,8 @@ impl FinishedSection {
     #[must_use]
     pub fn digest(self, summary: &FinishedSummary) -> String {
         match self {
+            Self::Decisions => summary.facts.decisions.len().to_string(),
+            Self::Left => summary.facts.left.len().to_string(),
             Self::Cost => cost_digest(summary),
             Self::Checks => checks_digest(summary),
             Self::Steps => steps_digest(summary),
@@ -185,13 +212,37 @@ pub fn shipped_size(facts: &FinishedFacts) -> String {
     }
 }
 
+/// A thing left for later in one line: its ticket, then its title or finding.
+#[must_use]
+pub fn left_line(left: &FinishedLeft) -> String {
+    [left.id.as_deref(), left.text.as_deref()]
+        .into_iter()
+        .flatten()
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
 /// What was left for later, a line each.
 #[must_use]
 pub fn left_lines(facts: &FinishedFacts) -> Vec<String> {
-    facts
-        .follow_ups
-        .clone()
-        .unwrap_or_else(|| vec![UNRECORDED.to_owned()])
+    if facts.left.is_empty() {
+        return vec![UNRECORDED.to_owned()];
+    }
+
+    facts.left.iter().map(left_line).collect()
+}
+
+/// Who decided and how long before `now` in epoch ms; what was not recorded says so.
+#[must_use]
+pub fn decided_by(decision: &FinishedDecision, now: u64) -> String {
+    let who = decision.who.clone();
+    let age = decision.at.map(|at| row_age(at, now));
+
+    match (who, age) {
+        (Some(who), Some(age)) => format!("{who} \u{b7} {age}"),
+        (Some(one), None) | (None, Some(one)) => one,
+        (None, None) => UNRECORDED.to_owned(),
+    }
 }
 
 #[cfg(test)]
@@ -238,6 +289,8 @@ mod tests {
         assert_eq!(
             FinishedSection::ALL.map(|section| section.digest(&found)),
             [
+                "0",
+                "0",
                 "not recorded",
                 "local checks not recorded · CI: not recorded",
                 "not recorded",
@@ -268,7 +321,7 @@ mod tests {
     #[test]
     fn a_closed_unmerged_workspace_says_so() {
         let found = summary(
-            &serde_json::json!({ "prState": "closed", "added": 3, "removed": 1, "followUps": ["9"] }),
+            &serde_json::json!({ "prState": "closed", "added": 3, "removed": 1, "left": [{ "id": "9" }] }),
             &[],
         );
 
@@ -287,6 +340,44 @@ mod tests {
             )
         );
     }
+    #[test]
+    fn only_a_section_with_something_to_show_is_drawn() {
+        let none = summary(&serde_json::json!({}), &[]);
+        let some = summary(
+            &serde_json::json!({
+                "decisions": [{ "what": "Ship? Yes" }],
+                "left": [{ "id": "9", "text": "Purge old rows" }, { "text": "No test (a.rs:4)" }]
+            }),
+            &[],
+        );
+        let drawn = |found: &FinishedSummary| {
+            FinishedSection::ALL
+                .into_iter()
+                .filter(|section| section.shown(found))
+                .map(FinishedSection::title)
+                .collect::<Vec<_>>()
+        };
+
+        assert_eq!(
+            (drawn(&none), drawn(&some), left_lines(&some.facts)),
+            (
+                vec!["Cost", "Checks", "Steps"],
+                vec!["Decisions", "Left for later", "Cost", "Checks", "Steps"],
+                vec!["9 Purge old rows".to_owned(), "No test (a.rs:4)".to_owned()]
+            )
+        );
+    }
+
+    #[rstest]
+    #[case::both(r#"{"what":"x","who":"you","at":1000}"#, "you \u{b7} 2h ago")]
+    #[case::who_only(r#"{"what":"x","who":"agent"}"#, "agent")]
+    #[case::neither(r#"{"what":"x"}"#, "not recorded")]
+    fn a_decision_says_who_and_when_it_knows(#[case] decision: &str, #[case] want: &str) {
+        let decision: FinishedDecision = serde_json::from_str(decision).expect("a decision");
+
+        assert_eq!(decided_by(&decision, 7_201_000), want);
+    }
+
     #[test]
     fn a_closed_cost_section_leads_with_the_total() {
         let mut costed = summary(&serde_json::json!({}), &[]);

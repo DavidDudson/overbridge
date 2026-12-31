@@ -88,6 +88,34 @@
       ],
       "type": "object"
     },
+    "FinishedDecision": {
+      "description": "One thing decided while a finished workspace worked.",
+      "properties": {
+        "at": {
+          "description": "Epoch ms; absent when not recorded.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "what": {
+          "type": "string"
+        },
+        "who": {
+          "description": "`you` or `agent`; absent when not recorded.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "what"
+      ],
+      "type": "object"
+    },
     "FinishedFacts": {
       "description": "What a removed workspace left of itself; an absent fact was not recorded.",
       "properties": {
@@ -140,6 +168,13 @@
             "null"
           ]
         },
+        "decisions": {
+          "description": "Answered questions, decided review findings and decided proposals, oldest first and the undated last.",
+          "items": {
+            "$ref": "#/$defs/FinishedDecision"
+          },
+          "type": "array"
+        },
         "followUps": {
           "description": "The tickets left for later; absent when none were recorded.",
           "items": {
@@ -155,6 +190,13 @@
             "string",
             "null"
           ]
+        },
+        "left": {
+          "description": "Follow-up tickets, then findings still open.",
+          "items": {
+            "$ref": "#/$defs/FinishedLeft"
+          },
+          "type": "array"
         },
         "prState": {
           "description": "`merged` or `closed`.",
@@ -215,6 +257,32 @@
           "minimum": 0,
           "type": [
             "integer",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "FinishedLeft": {
+      "description": "One thing left for later.",
+      "properties": {
+        "id": {
+          "description": "The follow-up ticket; absent for an open finding.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "text": {
+          "description": "The ticket's title or the finding; absent when a ticket's title is not known.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "url": {
+          "type": [
+            "string",
             "null"
           ]
         }

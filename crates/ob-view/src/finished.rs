@@ -4,12 +4,12 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 use ob_fs::outcome::{
-    Benchmark, Check, CheckResult, Checks, Disposition, End, EndStep, Layer, Outcome, PullRequest,
-    Receipt,
+    Benchmark, Check, CheckResult, Checks, Disposition, End, EndStep, Finding, Layer, Outcome,
+    PullRequest, Receipt,
 };
 use ob_proto::gui::{
-    CostTotals, Finished, FinishedCheck, FinishedFacts, FinishedLink, FinishedRow, FinishedStep,
-    FinishedSummary, StepStatus,
+    CostTotals, Finished, FinishedCheck, FinishedDecision, FinishedFacts, FinishedLeft,
+    FinishedLink, FinishedRow, FinishedStep, FinishedSummary, StepStatus,
 };
 use ob_state::StepKey;
 use serde::Deserialize;
@@ -36,6 +36,19 @@ pub struct Input {
     /// Its totals, when anything of them is recorded.
     #[serde(default)]
     pub cost: Option<CostTotals>,
+    /// The cached work list, which names the follow-up tickets.
+    #[serde(default)]
+    pub tickets: Vec<Ticket>,
+}
+
+/// One row of the cached work list.
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct Ticket {
+    #[serde(default)]
+    pub repo: String,
+    pub id: String,
+    pub title: String,
+    pub url: String,
 }
 
 /// Which of a record's files are shown as text in place.
@@ -129,7 +142,140 @@ fn total(record: &Outcome, count: fn(&PullRequest) -> Option<u64>) -> Option<u64
     (!counts.is_empty()).then(|| counts.into_iter().fold(0, u64::saturating_add))
 }
 
-fn facts(record: &Outcome) -> FinishedFacts {
+fn answered(end: &End) -> impl Iterator<Item = FinishedDecision> + '_ {
+    end.answers.iter().map(|one| {
+        let note = one
+            .note
+            .as_ref()
+            .map_or_else(String::new, |note| format!(" ({note})"));
+
+        FinishedDecision {
+            what: drawn_as_is(&format!("{} \u{2192} {}{note}", one.question, one.answer)),
+            who: Some("you".to_owned()),
+            at: Some(one.at),
+        }
+    })
+}
+
+/// Every layer's review findings, each once.
+fn findings(record: &Outcome) -> impl Iterator<Item = &Finding> {
+    let held: BTreeMap<&str, &Finding> = record
+        .layers
+        .values()
+        .filter_map(|layer| layer.review.as_ref())
+        .flat_map(|review| &review.findings)
+        .map(|finding| (finding.id.as_str(), finding))
+        .collect();
+
+    held.into_values()
+}
+
+fn said(finding: &Finding) -> &str {
+    finding.summary.as_deref().unwrap_or(&finding.id)
+}
+
+fn disposed(finding: &Finding) -> Option<FinishedDecision> {
+    let became = match finding.disposition {
+        Disposition::Open => return None,
+        Disposition::Fixed => "Fixed",
+        Disposition::Dismissed => "Dismissed",
+    };
+    let why = finding
+        .reason
+        .as_ref()
+        .filter(|_| finding.disposition == Disposition::Dismissed)
+        .map_or_else(String::new, |reason| format!(" ({reason})"));
+
+    Some(FinishedDecision {
+        what: drawn_as_is(&format!("{became}: {}{why}", said(finding))),
+        who: finding.by.clone(),
+        at: finding.at,
+    })
+}
+
+/// Every layer's decided proposals; the user decides each one.
+fn proposed(record: &Outcome) -> impl Iterator<Item = FinishedDecision> + '_ {
+    record
+        .layers
+        .values()
+        .filter_map(|layer| layer.proposals.as_ref())
+        .flatten()
+        .filter_map(|one| {
+            let became = match one.decision.as_str() {
+                "approved" => "Approved",
+                "denied" => "Denied",
+                "changed" => "Asked for changes to",
+                "edited" => "Edited",
+                _ => return None,
+            };
+
+            Some(FinishedDecision {
+                what: drawn_as_is(&format!("{became} {} proposal for {}", one.kind, one.file)),
+                who: Some("you".to_owned()),
+                at: one.at,
+            })
+        })
+}
+
+fn decisions(record: &Outcome) -> Vec<FinishedDecision> {
+    let mut all: Vec<FinishedDecision> = record
+        .end
+        .iter()
+        .flat_map(answered)
+        .chain(findings(record).filter_map(disposed))
+        .chain(proposed(record))
+        .collect();
+    all.sort_by_key(|one| (one.at.is_none(), one.at));
+
+    all
+}
+
+/// The ticket `id` names: one in a repo the workspace held, else the only one with that id.
+fn ticket<'a>(tickets: &'a [Ticket], repos: &[String], id: &str) -> Option<&'a Ticket> {
+    let bare = |id: &str| id.trim_start_matches('#').to_owned();
+    let wanted = bare(id);
+    let named: Vec<&Ticket> = tickets
+        .iter()
+        .filter(|one| bare(&one.id) == wanted)
+        .collect();
+
+    named
+        .iter()
+        .find(|one| repos.contains(&one.repo))
+        .or_else(|| named.first().filter(|_| named.len() == 1))
+        .copied()
+}
+
+fn left(record: &Outcome, tickets: &[Ticket]) -> Vec<FinishedLeft> {
+    let held = repos(record);
+    let follow_ups = record.end.iter().flat_map(|end| &end.follow_ups).map(|id| {
+        let found = ticket(tickets, &held, id);
+
+        FinishedLeft {
+            id: Some(drawn_as_is(id)),
+            text: found.map(|one| drawn_as_is(&one.title)),
+            url: found.map(|one| one.url.clone()),
+        }
+    });
+    let open = findings(record)
+        .filter(|finding| finding.disposition == Disposition::Open)
+        .map(|finding| {
+            let place = finding
+                .location
+                .as_ref()
+                .map_or_else(String::new, |place| format!(" ({place})"));
+
+            FinishedLeft {
+                id: None,
+                text: Some(drawn_as_is(&format!("{}{place}", said(finding)))),
+                url: None,
+            }
+        });
+
+    follow_ups.chain(open).collect()
+}
+
+fn facts(record: &Outcome, tickets: &[Ticket]) -> FinishedFacts {
     let end = record.end.as_ref();
     let cost = end.and_then(|end| end.cost).unwrap_or_default();
     let prs = || record.layers.values().filter_map(|layer| layer.pr.as_ref());
@@ -156,6 +302,8 @@ fn facts(record: &Outcome) -> FinishedFacts {
         follow_ups: end
             .map(|end| end.follow_ups.clone())
             .filter(|ids| !ids.is_empty()),
+        decisions: decisions(record),
+        left: left(record, tickets),
         repos: repos(record),
         item: end.and_then(|end| end.item.clone()),
         priority: end.and_then(|end| end.priority.clone()),
@@ -565,7 +713,7 @@ pub fn summary(input: &Input) -> FinishedSummary {
         title: end.and_then(|end| end.title.clone()),
         ended: ended(&input.record),
         at: ended_at(&input.record),
-        facts: facts(&input.record),
+        facts: facts(&input.record, &input.tickets),
         cost: input.cost,
         steps,
     }

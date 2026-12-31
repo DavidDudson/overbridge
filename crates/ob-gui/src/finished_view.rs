@@ -18,11 +18,12 @@ use ob_gui_api::metrics::{size, space, text};
 use ob_gui_api::{StepResult, Theme, Token};
 use ob_gui_views::{
     FinishedPane, FinishedSection, LinkTarget, child_of_row, ci_line, cost_rows, day_group,
-    found_elsewhere, left_lines, link_target, local_checks, outcome_by, outcome_word, row_age,
-    row_facts, shipped_size, shipped_text, step_state, total_rows,
+    decided_by, found_elsewhere, left_line, left_lines, link_target, local_checks, outcome_by,
+    outcome_word, row_age, row_facts, shipped_size, shipped_text, step_state, total_rows,
 };
 use ob_proto::gui::{
-    FinishedCheck, FinishedFacts, FinishedLink, FinishedRow, FinishedStep, FinishedSummary,
+    FinishedCheck, FinishedFacts, FinishedLeft, FinishedLink, FinishedRow, FinishedStep,
+    FinishedSummary,
 };
 
 use crate::check_icon::check_icon;
@@ -200,6 +201,28 @@ fn link(id: String, link: &FinishedLink, theme: &Theme) -> gpui::AnyElement {
             None => {}
         })
         .into_any_element()
+}
+
+/// A follow-up's ticket opens its page where the page is known.
+fn left_row(at: usize, left: &FinishedLeft, theme: &Theme) -> Div {
+    let row = div().flex().items_start().gap(px(f32::from(space::S8)));
+
+    match (&left.id, &left.url) {
+        (Some(id), Some(url)) => {
+            let ticket = FinishedLink {
+                label: id.clone(),
+                target: url.clone(),
+            };
+
+            row.child(link(format!("finished-left-{at}"), &ticket, theme))
+                .children(
+                    left.text
+                        .clone()
+                        .map(|text| ink(Token::Ink, text, theme).flex_1().min_w_0()),
+                )
+        }
+        _ => row.child(ink(Token::Ink, left_line(left), theme).flex_1().min_w_0()),
+    }
 }
 
 /// The step's checks, each layer under its name.
@@ -476,6 +499,26 @@ fn section_body(section: FinishedSection, summary: &FinishedSummary, theme: &The
     let body = div().flex().flex_col().gap(px(f32::from(space::S4)));
 
     match section {
+        FinishedSection::Decisions => {
+            let now = status_bar::epoch_ms();
+
+            body.children(summary.facts.decisions.iter().map(|one| {
+                div()
+                    .flex()
+                    .items_start()
+                    .gap(px(f32::from(space::S16)))
+                    .child(ink(Token::Ink, one.what.clone(), theme).flex_1().min_w_0())
+                    .child(ink(Token::InkMuted, decided_by(one, now), theme).flex_none())
+            }))
+        }
+        FinishedSection::Left => body.children(
+            summary
+                .facts
+                .left
+                .iter()
+                .enumerate()
+                .map(|(at, one)| left_row(at, one, theme)),
+        ),
         FinishedSection::Cost => body.children(
             cost_rows(&summary.facts)
                 .into_iter()
@@ -531,6 +574,8 @@ fn summary(pane: &FinishedPane, summary: &FinishedSummary, theme: &Theme, on_fol
         .child(
             div().flex().flex_col().children(
                 FinishedSection::ALL
+                    .into_iter()
+                    .filter(|section| section.shown(summary))
                     .map(|section| fold(section, summary, pane.is_open(section), theme, on_fold)),
             ),
         )

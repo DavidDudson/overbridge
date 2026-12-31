@@ -43,6 +43,7 @@ fn entry(proposal: &ChangeProposal, decision: &str) -> Proposal {
         file: safe(&proposal.file),
         why: safe(&proposal.why),
         decision: decision.to_owned(),
+        at: None,
     }
 }
 

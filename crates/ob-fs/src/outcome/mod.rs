@@ -24,8 +24,8 @@ use crate::lock::{LockPolicy, StateLock, SystemPace};
 mod end;
 mod sections;
 
-pub use end::{Cost, End, EndStep, finish};
-pub use sections::{Checks, Disposition, Finding, Proposal, PullRequest, Review};
+pub use end::{Answer, Cost, End, EndStep, finish};
+pub use sections::{Checks, Decided, Decider, Disposition, Finding, Proposal, PullRequest, Review};
 
 pub const MAX_ITEMS: usize = 100;
 pub const MAX_LAYERS: usize = 32;
@@ -311,12 +311,13 @@ pub fn dispose(
     meta: &Path,
     ws: &str,
     at: u64,
+    by: Decider,
     findings: &[(&str, Disposition, Option<&str>)],
 ) -> Result<(), FsError> {
     amend(meta, ws, at, |layer| {
         if let Some(review) = &mut layer.review {
             for &(id, disposition, reason) in findings {
-                review.dispose(id, disposition, reason);
+                review.dispose(id, disposition, reason, Decided { at, by });
             }
         }
     })
@@ -352,7 +353,10 @@ pub fn proposals(
                 |layer| layer.branch.clone(),
             );
             let put = put(outcome, (repo, &branch), at, |layer| {
-                layer.proposal(next.clone());
+                layer.proposal(Proposal {
+                    at: Some(at),
+                    ..next.clone()
+                });
             });
 
             put || changed

@@ -166,6 +166,8 @@ fn a_skipped_default_keeps_a_reason_and_replaces_a_backed_out_fix() {
                 reason: None,
                 summary: None,
                 location: None,
+                at: None,
+                by: None,
             }),
         );
     })
