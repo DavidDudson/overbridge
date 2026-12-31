@@ -26,6 +26,19 @@ pub(crate) fn record_in<'state>(state: &'state Value, name: &str) -> Option<&'st
         .map(ob_proto::state_view::Record::fields)
 }
 
+/// The workspaces of `state`, to change.
+pub(crate) fn workspaces_mut(state: &mut Value) -> Option<&mut Record> {
+    state.get_mut("workspaces")?.as_object_mut()
+}
+
+/// The record of workspace `name`, to change.
+pub(crate) fn record_mut<'state>(
+    state: &'state mut Value,
+    name: &str,
+) -> Option<&'state mut Record> {
+    workspaces_mut(state)?.get_mut(name)?.as_object_mut()
+}
+
 /// The workspace to act on: `--ws`, else the bound one; it must be in `state.json`.
 pub(crate) fn require_ws(ctx: &Ctx<'_>, explicit: Option<&str>) -> Result<String, Failure> {
     let name = explicit
@@ -71,9 +84,7 @@ pub(crate) fn workspace<'state>(
     name: &str,
 ) -> Result<&'state mut Record, Failure> {
     workspaces_of(state)?;
-    let found = state
-        .get_mut("workspaces")
-        .and_then(Value::as_object_mut)
+    let found = workspaces_mut(state)
         .and_then(|all| all.get_mut(name))
         .ok_or_else(|| Failure::say(format!("no workspace '{name}'")))?;
     let shown = describe(Some(found));

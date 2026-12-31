@@ -31,7 +31,7 @@ use crate::progress_facts::clear_local_facts;
 use crate::rm::{RemoveIo, remove_workspace};
 use crate::start_agent::{ItemRef, agent_for, new_agent, require_plugins};
 use crate::start_branch::{Probe, Unique, wants_stamp, workspace_of};
-use crate::state::{agent_of, read_state_value, record_in, with_state};
+use crate::state::{agent_of, read_state_value, record_in, record_mut, with_state};
 use crate::tab::show_tab;
 use crate::watch_deliver::can_open;
 
@@ -426,11 +426,8 @@ fn new_only(ws: &str) -> String {
 
 fn record_local_dir(ctx: &mut Ctx<'_>, ws: &str) -> Result<(), Failure> {
     with_state(ctx, |_ctx, state| {
-        let record = state
-            .get_mut("workspaces")
-            .and_then(|all| all.get_mut(ws))
-            .and_then(Value::as_object_mut)
-            .ok_or_else(|| Failure::say(format!("{ws} has no record")))?;
+        let record =
+            record_mut(state, ws).ok_or_else(|| Failure::say(format!("{ws} has no record")))?;
         record.insert("localDir".to_owned(), Value::Bool(true));
 
         Ok(())

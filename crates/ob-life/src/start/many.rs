@@ -35,7 +35,7 @@ use crate::start_many::{
     Launcher, Machine, Options, Pressure, Roster, StartResult, Status, WorkspaceFault, render,
     run_batch,
 };
-use crate::state::read_state_value;
+use crate::state::{read_state_value, workspaces_in};
 
 /// What a caller gave besides the repo and the ids.
 pub(super) struct ManyFlags<'flags> {
@@ -301,15 +301,12 @@ impl Roster for Children<'_, '_> {
         // a child may have had to take a suffixed name: the one it made carries the item's topic
         let topic = super::item_topic(self.repo, id);
         let made = read_state_value(self.ctx).ok().flatten().and_then(|state| {
-            state
-                .get("workspaces")?
-                .as_object()?
-                .iter()
+            workspaces_in(&state)?
+                .records()
                 .find(|(ws, record)| {
-                    !self.before.contains(*ws)
-                        && record.get("topic").and_then(Value::as_str) == Some(topic.as_str())
+                    !self.before.contains(*ws) && record.text("topic") == Some(topic.as_str())
                 })
-                .map(|(ws, _record)| ws.clone())
+                .map(|(ws, _record)| ws.to_owned())
         });
 
         made.or_else(|| valid_name(&name).then_some(name))
@@ -341,8 +338,10 @@ impl Roster for Children<'_, '_> {
 fn workspace_names(ctx: &Ctx<'_>) -> Result<BTreeSet<String>, Failure> {
     Ok(read_state_value(ctx)?
         .as_ref()
-        .and_then(|state| state.get("workspaces")?.as_object())
-        .map_or_else(BTreeSet::new, |held| held.keys().cloned().collect()))
+        .and_then(workspaces_in)
+        .map_or_else(BTreeSet::new, |held| {
+            held.fields().keys().cloned().collect()
+        }))
 }
 
 /// `overbridge start <repo> --many <id>...`.
