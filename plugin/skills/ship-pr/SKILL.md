@@ -51,6 +51,7 @@ One JSON blob for steps 1 and 2:
 - `closeFully` (`{on, reason}`): when `on`, the PR closes its item; read `close-fully.md` now.
 - `prOpen`: how a new PR opens, `draft`, `ready` or `ready-on-green` (step 9, `stacked.md`).
 - `preCommit` (step 5a): absent when commits run the repo's pre-commit hook.
+- `blockers` (from the next major release): review feedback, findings, a base conflict or failing checks that block the ship. Fix each one and push the fix. Until none is left, do not open, ready or merge the PR: each of those is refused.
 - `errors`: reads that failed. When it is not empty, `pr`, `dirty` or `own` may be wrong, so retry or say so rather than acting on them.
 
 Confirm `claimed` is true (not `detached`, not `onDefault`). On the default branch or detached, ask for a branch name and call `mcp__overbridge__checkout {"repo": "<repo>", "ref": "<branch>"}`; uncommitted changes carry over. If `stack` is set, or the branch was cut from another feature branch with its own open PR, this is a stacked PR. It must target its stack base, not the default branch (say so if the user did not ask for a stack). Read `stacked.md`.

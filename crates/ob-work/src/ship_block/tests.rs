@@ -1,0 +1,186 @@
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+use rstest::rstest;
+use serde_json::{Value, json};
+
+use super::{GhRead, GitTree, Reads, Tree, branch_blockers, pr_blockers};
+
+/// A tree that answers what it is told: `gh` and `git` are the process boundary.
+struct Said {
+    conflicts: Result<bool, String>,
+    tip: Result<Option<String>, String>,
+}
+
+impl Tree for Said {
+    fn conflicts(&self, _: &Path, _: &str, _: &str) -> Result<bool, String> {
+        self.conflicts.clone()
+    }
+
+    fn remote_tip(&self, _: &Path, _: &str) -> Result<Option<String>, String> {
+        self.tip.clone()
+    }
+}
+
+const CLEAN: Said = Said {
+    conflicts: Ok(false),
+    tip: Ok(None),
+};
+
+fn reads<'a>(gh: &'a GhRead<'a>, tree: &'a Said) -> Reads<'a> {
+    Reads {
+        gh,
+        tree,
+        repo: "o/r",
+    }
+}
+
+fn pr(with: &Value) -> Value {
+    let mut pr = json!({
+        "number": 7, "state": "OPEN", "headRefOid": "abc", "baseRefName": "main",
+        "mergeable": "MERGEABLE", "reviewDecision": "", "statusCheckRollup": [],
+    });
+    for (key, value) in with.as_object().into_iter().flatten() {
+        pr[key] = value.clone();
+    }
+
+    pr
+}
+
+fn threads(resolved: bool) -> String {
+    json!({"data": {"repository": {"pullRequest": {"reviewThreads": {
+        "pageInfo": {"hasNextPage": false}, "nodes": [{"isResolved": resolved}],
+    }}}}})
+    .to_string()
+}
+
+#[rstest]
+#[case::clean(json!({}), &[])]
+#[case::merged(json!({"state": "MERGED", "reviewDecision": "CHANGES_REQUESTED"}), &[])]
+#[case::no_state(json!({"state": null}), &["could not read the state of the PR"])]
+#[case::changes(json!({"reviewDecision": "CHANGES_REQUESTED"}), &["a reviewer requested changes"])]
+#[case::github_conflict(json!({"mergeable": "CONFLICTING"}), &["conflicts with its base `main`"])]
+#[case::failed_run(
+    json!({"statusCheckRollup": [{"name": "test", "status": "COMPLETED", "conclusion": "FAILURE"}]}),
+    &["failing check(s) on the head: test"]
+)]
+#[case::advisory_bot(json!({"statusCheckRollup": [{"context": "CodeRabbit", "state": "FAILURE"}]}), &[])]
+#[case::running(json!({"statusCheckRollup": [{"name": "test", "status": "IN_PROGRESS"}]}), &[])]
+#[case::no_checks_read(json!({"statusCheckRollup": null}), &["could not read its checks: gh listed none"])]
+fn a_pr_is_blocked_by_what_it_says(#[case] with: Value, #[case] want: &[&str]) {
+    let gh = |_: &[&str]| Ok(threads(true));
+
+    let found = pr_blockers(reads(&gh, &CLEAN), Some(Path::new(".")), &pr(&with));
+
+    assert_eq!(found, want);
+}
+
+#[rstest]
+#[case::open_thread(Ok(threads(false)), Ok(false), true, "1 unresolved review thread(s)")]
+#[case::unread_threads(Err("down".to_owned()), Ok(false), true, "could not read its review threads: down")]
+#[case::retest(Ok(threads(true)), Ok(true), true, "conflicts with its base `main`")]
+#[case::fetch_failed(
+    Ok(threads(true)),
+    Err("no origin".to_owned()),
+    true,
+    "could not read its merge with its base: no origin"
+)]
+#[case::no_clone(
+    Ok(threads(true)),
+    Ok(false),
+    false,
+    "could not read its merge with its base: there is no clone of the repo to re-test the merge in"
+)]
+fn a_pr_is_blocked_by_what_is_read_beside_it(
+    #[case] reply: Result<String, String>,
+    #[case] conflicts: Result<bool, String>,
+    #[case] cloned: bool,
+    #[case] want: &str,
+) {
+    let gh = |_: &[&str]| reply.clone();
+    let tree = Said {
+        conflicts,
+        tip: Ok(None),
+    };
+
+    let found = pr_blockers(
+        reads(&gh, &tree),
+        cloned.then(|| Path::new(".")),
+        &pr(&json!({})),
+    );
+
+    assert_eq!(found, [want]);
+}
+
+#[rstest]
+#[case::unpushed(Ok(None), &[])]
+#[case::failed_head(Ok(Some("abc".to_owned())), &["failing check(s) on the head: lint"])]
+#[case::unreadable(
+    Err("offline".to_owned()),
+    &["could not read its merge with its base: offline", "could not read its checks: offline"]
+)]
+fn a_new_pr_is_blocked_by_its_pushed_head(
+    #[case] tip: Result<Option<String>, String>,
+    #[case] want: &[&str],
+) {
+    let gh = |_: &[&str]| {
+        Ok(
+            json!({"data": {"repository": {"object": {"statusCheckRollup": {"contexts": {
+                "pageInfo": {"hasNextPage": false},
+                "nodes": [{"context": "lint", "state": "ERROR"}],
+            }}}}}})
+            .to_string(),
+        )
+    };
+    let tree = Said {
+        conflicts: Ok(false),
+        tip,
+    };
+
+    let found = branch_blockers(reads(&gh, &tree), Path::new("."), "feat", Some("main"));
+
+    assert_eq!(found, want);
+}
+
+fn run(dir: &Path, args: &[&str]) {
+    let done = Command::new("git")
+        .arg("-C")
+        .arg(dir)
+        .args(["-c", "user.name=t", "-c", "user.email=t@t"])
+        .args(args)
+        .output()
+        .unwrap();
+
+    assert!(done.status.success(), "git {args:?}");
+}
+
+fn commit(dir: &Path, file: &str, body: &str) {
+    std::fs::write(dir.join(file), body).unwrap();
+    run(dir, &["add", "-A"]);
+    run(dir, &["commit", "-qm", body]);
+}
+
+/// A clone on `feat`, and an origin whose `main` moved after the clone was made.
+fn moved_base(file: &str) -> (tempfile::TempDir, PathBuf) {
+    let root = tempfile::tempdir().unwrap();
+    let origin = root.path().join("origin");
+    let clone = root.path().join("clone");
+    std::fs::create_dir_all(&origin).unwrap();
+    run(&origin, &["init", "-qb", "main"]);
+    commit(&origin, "a", "one");
+    run(root.path(), &["clone", "-q", "origin", "clone"]);
+    run(&clone, &["checkout", "-qb", "feat"]);
+    commit(&clone, "a", "ours");
+    commit(&origin, file, "theirs");
+
+    (root, clone)
+}
+
+#[rstest]
+#[case::same_file("a", true)]
+#[case::other_file("b", false)]
+fn the_merge_is_tested_against_the_base_origin_has_now(#[case] file: &str, #[case] want: bool) {
+    let (_root, clone) = moved_base(file);
+
+    assert_eq!(GitTree.conflicts(&clone, "main", "HEAD"), Ok(want));
+}
