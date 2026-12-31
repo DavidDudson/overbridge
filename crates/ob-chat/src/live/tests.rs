@@ -87,6 +87,10 @@ fn a_repeated_init_reports_the_session_once() {
     json!({"type":"result","is_error":true,"result":"no credit"}),
     vec![ChatEvent::Error { text: "no credit".to_owned() }, ChatEvent::TurnEnd { failed: true }]
 )]
+#[case::no_text(
+    json!({"type":"result","is_error":true,"subtype":"error_max_turns"}),
+    vec![ChatEvent::Error { text: "error_max_turns".to_owned() }, ChatEvent::TurnEnd { failed: true }]
+)]
 fn a_result_ends_the_turn(#[case] line: Value, #[case] want: Vec<ChatEvent>) {
     assert_eq!(heard(&mut LiveStream::default(), &line), want);
 }
@@ -162,4 +166,37 @@ fn a_request_the_host_cannot_serve_is_answered_with_an_error() {
         serde_json::from_str::<Value>(&reply).unwrap()["response"]["subtype"],
         "error"
     );
+}
+
+#[test]
+fn a_mode_change_reports_the_session_again() {
+    let mut stream = LiveStream::default();
+    heard(
+        &mut stream,
+        &json!({"type":"system","subtype":"init","session_id":"s1","model":"m","permissionMode":"plan"}),
+    );
+
+    assert_eq!(
+        heard(
+            &mut stream,
+            &json!({"type":"system","subtype":"status","permissionMode":"acceptEdits"})
+        ),
+        [ChatEvent::Session {
+            id: "s1".to_owned(),
+            model: "m".to_owned(),
+            mode: "acceptEdits".to_owned()
+        }]
+    );
+}
+
+#[test]
+fn a_background_script_does_not_end_at_its_receipt() {
+    let mut stream = LiveStream::default();
+    heard(
+        &mut stream,
+        &json!({"type":"assistant","message":{"id":"m1","content":[{"type":"tool_use","id":"a","name":"REPL","input":{}}]}}),
+    );
+    let receipt = json!({"type":"user","tool_use_result":{"asyncDispatched":true,"evalId":1},"message":{"content":[{"type":"tool_result","tool_use_id":"a","content":"(dispatched #1)"}]}});
+
+    assert_eq!(heard(&mut stream, &receipt), []);
 }

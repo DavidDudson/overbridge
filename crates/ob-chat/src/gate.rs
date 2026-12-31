@@ -25,12 +25,19 @@ pub fn gate_answer(line: &str) -> Option<bool> {
     ours.then(|| guarded(response))
 }
 
+/// The hooks are on and the guard one runs for every tool.
 fn guarded(response: &Value) -> bool {
-    response
+    let off = response
+        .pointer("/response/effective/disableAllHooks")
+        .and_then(Value::as_bool)
+        .unwrap_or_default();
+
+    !off && response
         .pointer("/response/effective/hooks/PreToolUse")
         .and_then(Value::as_array)
         .into_iter()
         .flatten()
+        .filter(|entry| entry.get("matcher").and_then(Value::as_str) == Some("*"))
         .filter_map(|entry| entry.get("hooks")?.as_array())
         .flatten()
         .filter_map(|hook| hook.get("args")?.as_array())
@@ -54,6 +61,14 @@ mod tests {
     )]
     #[case::other_hook_only(
         r#"{"type":"control_response","response":{"subtype":"success","request_id":"ob-settings","response":{"effective":{"hooks":{"PreToolUse":[{"hooks":[{"command":"guard","args":["gate"]}]}]}}}}}"#,
+        Some(false)
+    )]
+    #[case::hooks_disabled(
+        r#"{"type":"control_response","response":{"subtype":"success","request_id":"ob-settings","response":{"effective":{"disableAllHooks":true,"hooks":{"PreToolUse":[{"matcher":"*","hooks":[{"args":["guard"]}]}]}}}}}"#,
+        Some(false)
+    )]
+    #[case::guard_on_one_tool(
+        r#"{"type":"control_response","response":{"subtype":"success","request_id":"ob-settings","response":{"effective":{"hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"args":["guard"]}]}]}}}}}"#,
         Some(false)
     )]
     #[case::an_error(

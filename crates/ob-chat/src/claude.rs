@@ -40,8 +40,8 @@ pub fn claude_events(jsonl: &str) -> Vec<ChatEvent> {
 
 /// Ties a `REPL` script's calls to the `REPL` call: Claude Code writes them, unnamed, after the line
 /// that delivers the script's end.
-#[derive(Default)]
-struct Scripts {
+#[derive(Debug, Default)]
+pub(crate) struct Scripts {
     repls: BTreeSet<String>,
     polls: BTreeSet<String>,
     evals: BTreeMap<u64, String>,
@@ -54,7 +54,7 @@ struct Scripts {
 }
 
 impl Scripts {
-    fn read(&mut self, line: &Value) -> Vec<ChatEvent> {
+    pub(crate) fn read(&mut self, line: &Value) -> Vec<ChatEvent> {
         let mut events = line_events(line);
         events.extend(edited(line));
         if flag(line, "isVirtual") {

@@ -5,10 +5,9 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::{Value, json};
 
-use crate::claude::{field, flag, line_events, with_parent};
+use crate::claude::{Scripts, field, flag, with_parent};
 use crate::command::{ChatCommand, Verdict};
 use crate::event::ChatEvent;
-use crate::patch::changed_lines;
 
 const QUESTION_TOOL: &str = "AskUserQuestion";
 
@@ -41,6 +40,7 @@ pub struct LiveStream {
     /// Messages already reported delta by delta.
     streamed: BTreeSet<String>,
     session: Option<ChatEvent>,
+    scripts: Scripts,
 }
 
 impl LiveStream {
@@ -54,7 +54,7 @@ impl LiveStream {
             "control_response" => failed_control(&value),
             "system" => self.system(&value),
             "stream_event" => self.delta(&value),
-            "assistant" | "user" => self.message(&value),
+            "assistant" | "user" | "attachment" => self.message(&value),
             "result" => result(&value),
             _other => Vec::new(),
         };
@@ -182,13 +182,22 @@ impl LiveStream {
     }
 
     fn system(&mut self, value: &Value) -> Vec<ChatEvent> {
-        if field(value, "subtype") != "init" {
-            return Vec::new();
-        }
-        let session = ChatEvent::Session {
-            id: field(value, "session_id").to_owned(),
-            model: field(value, "model").to_owned(),
-            mode: field(value, "permissionMode").to_owned(),
+        let mode = field(value, "permissionMode");
+        let session = match (field(value, "subtype"), &self.session) {
+            ("init", _) => ChatEvent::Session {
+                id: field(value, "session_id").to_owned(),
+                model: field(value, "model").to_owned(),
+                mode: mode.to_owned(),
+            },
+            // a mode change mid-turn is told only here
+            ("status", Some(ChatEvent::Session { id, model, .. })) if !mode.is_empty() => {
+                ChatEvent::Session {
+                    id: id.clone(),
+                    model: model.clone(),
+                    mode: mode.to_owned(),
+                }
+            }
+            _other => return Vec::new(),
         };
         // `init` repeats every turn
         if self.session.as_ref() == Some(&session) {
@@ -228,24 +237,22 @@ impl LiveStream {
         found.into_iter().collect()
     }
 
-    fn message(&self, value: &Value) -> Vec<ChatEvent> {
+    fn message(&mut self, value: &Value) -> Vec<ChatEvent> {
         if flag(value, "isSynthetic") {
             return Vec::new();
         }
         let parent = value["parent_tool_use_id"].as_str();
         let streamed = self.streamed.contains(field(&value["message"], "id"));
-        let changed = value
-            .get("tool_use_result")
-            .and_then(changed_lines)
-            .zip(value.pointer("/message/content/0/tool_use_id"))
-            .map(|(changed, id)| ChatEvent::Detail {
-                id: id.as_str().unwrap_or_default().to_owned(),
-                script: None,
-                changed: Some(changed),
-                millis: None,
-            });
+        // live lines name it in snake case, the transcript in camel case
+        let mut line = value.clone();
+        if let Some(fields) = line.as_object_mut()
+            && let Some(result) = fields.get("tool_use_result").cloned()
+        {
+            fields.insert("toolUseResult".to_owned(), result);
+        }
 
-        line_events(value)
+        self.scripts
+            .read(&line)
             .into_iter()
             .filter(|event| {
                 let spoken = matches!(
@@ -257,8 +264,10 @@ impl LiveStream {
                 // a subagent's words stay out, as in the transcript
                 !((own && parent.is_some()) || (spoken && streamed))
             })
-            .map(|event| with_parent(event, parent))
-            .chain(changed)
+            .map(|event| match parent {
+                Some(_) => with_parent(event, parent),
+                None => event,
+            })
             .collect()
     }
 }
@@ -285,15 +294,28 @@ fn failed_control(value: &Value) -> Vec<ChatEvent> {
 
 fn result(value: &Value) -> Vec<ChatEvent> {
     let failed = flag(value, "is_error");
-    let why = field(value, "result");
-
-    (failed && !why.is_empty())
-        .then(|| ChatEvent::Error {
-            text: why.to_owned(),
-        })
+    failed
+        .then(|| ChatEvent::Error { text: why(value) })
         .into_iter()
         .chain([ChatEvent::TurnEnd { failed }])
         .collect()
+}
+
+fn why(value: &Value) -> String {
+    let errors = value
+        .get("errors")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .collect::<Vec<_>>()
+        .join("\n");
+
+    [field(value, "result"), &errors, field(value, "subtype")]
+        .into_iter()
+        .find(|text| !text.is_empty())
+        .unwrap_or("the turn failed")
+        .to_owned()
 }
 
 #[cfg(test)]
