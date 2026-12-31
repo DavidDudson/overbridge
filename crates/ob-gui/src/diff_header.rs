@@ -6,11 +6,11 @@ use std::rc::Rc;
 use ob_gui_api::Theme;
 use ob_gui_api::control_ids::{
     ControlId, DIFF_CHURN, DIFF_CONTEXT, DIFF_EXPAND_ALL, DIFF_FOLD_ALL, DIFF_FOLLOW,
-    DIFF_ITEM_NAMES, DIFF_NEWER_EDIT, DIFF_NEWER_TURN, DIFF_OLDER_EDIT, DIFF_OLDER_TURN,
-    DIFF_RELOAD, DIFF_SIGNATURES_CHANGED, DIFF_SIGNATURES_OFF, DIFF_SIGNATURES_ON, DIFF_SINCE_VIEW,
-    DIFF_THREADS, DIFF_VIEWED,
+    DIFF_HIGHLIGHT_CHARACTERS, DIFF_HIGHLIGHT_WORDS, DIFF_ITEM_NAMES, DIFF_NEWER_EDIT,
+    DIFF_NEWER_TURN, DIFF_OLDER_EDIT, DIFF_OLDER_TURN, DIFF_RELOAD, DIFF_SIGNATURES_CHANGED,
+    DIFF_SIGNATURES_OFF, DIFF_SIGNATURES_ON, DIFF_SINCE_VIEW, DIFF_THREADS, DIFF_VIEWED,
 };
-use ob_gui_diff_gpui::{Command, DiffPane, DiffPrefs, OnPick, Pick, Signatures};
+use ob_gui_diff_gpui::{Command, DiffPane, DiffPrefs, Highlight, OnPick, Pick, Signatures};
 
 use super::layout_switch;
 use crate::controls::button::{Button, Variant};
@@ -180,7 +180,19 @@ fn signature_entries(pane: &DiffPane, on_pick: &OnPick) -> impl Iterator<Item = 
         })
 }
 
-/// The context width while there is one to change, the signature lines, then the item names.
+fn highlight_entries(pane: &DiffPane, on_pick: &OnPick) -> impl Iterator<Item = Entry> {
+    let chosen = pane.state().highlight();
+    Highlight::ALL.into_iter().map(move |listed| {
+        let (name, control) = match listed {
+            Highlight::Characters => ("Highlight: characters", DIFF_HIGHLIGHT_CHARACTERS),
+            Highlight::Words => ("Highlight: words", DIFF_HIGHLIGHT_WORDS),
+        };
+        let item = Item::new(name).checked(listed == chosen);
+        picks(item, control, on_pick, Command::Highlight(listed))
+    })
+}
+
+/// The context width while there is one to change, the signature lines, the highlight, then the item names.
 fn shown_entries(pane: &DiffPane, on_pick: &OnPick) -> impl Iterator<Item = Entry> {
     let everything = pane.state().everything();
     let context = pane.context_lines().filter(|_| !everything).map(|lines| {
@@ -191,6 +203,7 @@ fn shown_entries(pane: &DiffPane, on_pick: &OnPick) -> impl Iterator<Item = Entr
     context
         .into_iter()
         .chain(signature_entries(pane, on_pick))
+        .chain(highlight_entries(pane, on_pick))
         .chain([picks(names, DIFF_ITEM_NAMES, on_pick, Command::ItemNames)])
 }
 

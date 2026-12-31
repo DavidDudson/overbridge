@@ -1,7 +1,9 @@
 //! Pure: the element only maps these to colours and divs.
 
 use ob_diff::{DiffLine, FileDiff, FileStatus, LineKind};
-use ob_diffview::{Change, HunkId, Mode, Row, Span, SpanCache, line_of, merge_spans};
+use ob_diffview::{
+    Change, Highlight, HunkId, Layout, Mode, Row, Span, SpanCache, line_of, merge_spans,
+};
 use ob_gui_api::Colour;
 use ob_gui_api::Token;
 use ob_gui_diff::{
@@ -563,45 +565,85 @@ fn flagged(mut view: RowView, file: usize, path: &str, findings: &Findings) -> R
     view
 }
 
+/// By character the line's colour marks only what changed, so the rest reads as an unchanged line.
+fn marked(text: &str, spans: &[Span], highlight: Highlight) -> Vec<Segment> {
+    let segments = cut(text, spans);
+    match highlight {
+        Highlight::Words => segments,
+        Highlight::Characters => segments
+            .into_iter()
+            .map(|segment| Segment {
+                tone: (!segment.changed).then_some(Tone::Context),
+                ..segment
+            })
+            .collect(),
+    }
+}
+
+/// Both cells of a removed and added line, each marked against the other.
 fn pair(
     files: &[FileDiff],
     id: HunkId,
     sides: (usize, usize),
+    highlight: Highlight,
     (cache, syntax): (&mut SpanCache, &mut Syntax),
-) -> RowView {
+) -> (Option<Cell>, Option<Cell>) {
     let (Some(old), Some(new)) = (line_of(files, id, sides.0), line_of(files, id, sides.1)) else {
-        return RowView::Split {
-            left: None,
-            right: None,
-        };
+        return (None, None);
     };
-    let (old_spans, new_spans) = cache.pair(&old.text, &new.text);
+    let (old_spans, new_spans) = cache.pair(&old.text, &new.text, highlight);
+    // Lines that differ in nothing drawn, such as by a final newline, are still coloured.
+    let same = !old_spans.iter().chain(new_spans).any(|span| span.changed);
+    let highlight = if same { Highlight::Words } else { highlight };
     let left = styled(
         files,
         id,
         sides.0,
-        |line| cut(&line.text, old_spans),
+        |line| marked(&line.text, old_spans, highlight),
         syntax,
     );
     let right = styled(
         files,
         id,
         sides.1,
-        |line| cut(&line.text, new_spans),
+        |line| marked(&line.text, new_spans, highlight),
         syntax,
     );
-    RowView::Split { left, right }
+    (left, right)
+}
+
+/// A unified row's cell: by character it is marked against its partner line, else it is coloured whole.
+fn unified(
+    files: &[FileDiff],
+    id: HunkId,
+    index: usize,
+    (layout, highlight): (&Layout, Highlight),
+    (cache, syntax): (&mut SpanCache, &mut Syntax),
+) -> Option<Cell> {
+    let partnered = match highlight {
+        Highlight::Characters => layout.partner(id, index),
+        Highlight::Words => None,
+    };
+    let Some(other) = partnered else {
+        return whole(files, id, index, syntax);
+    };
+    if line_of(files, id, index)?.kind == LineKind::Removed {
+        pair(files, id, (index, other), highlight, (cache, syntax)).0
+    } else {
+        pair(files, id, (other, index), highlight, (cache, syntax)).1
+    }
 }
 
 fn words(
     files: &[FileDiff],
     id: HunkId,
     sides: (usize, usize),
+    highlight: Highlight,
     cache: &mut SpanCache,
 ) -> Option<RowView> {
     let old = line_of(files, id, sides.0)?;
     let new = line_of(files, id, sides.1)?;
-    let (old_spans, new_spans) = cache.pair(&old.text, &new.text);
+    let (old_spans, new_spans) = cache.pair(&old.text, &new.text, highlight);
     let (text, pieces) = merge_spans(&old.text, &new.text, old_spans, new_spans);
     let segments = pieces
         .iter()
@@ -634,7 +676,7 @@ pub fn row_view(
     files: &[FileDiff],
     findings: &Findings,
     row: &Row,
-    mode: Mode,
+    (layout, mode, highlight): (&Layout, Mode, Highlight),
     (cache, syntax): (&mut SpanCache, &mut Syntax),
 ) -> Option<RowView> {
     let file = match *row {
@@ -697,7 +739,7 @@ pub fn row_view(
             }
         }
         Row::Removed { id, line } => {
-            let cell = whole(files, id, line, syntax)?;
+            let cell = unified(files, id, line, (layout, highlight), (cache, syntax))?;
             RowView::Line {
                 old: Some(cell.number),
                 new: None,
@@ -705,7 +747,7 @@ pub fn row_view(
             }
         }
         Row::Added { id, line } => {
-            let cell = whole(files, id, line, syntax)?;
+            let cell = unified(files, id, line, (layout, highlight), (cache, syntax))?;
             RowView::Line {
                 old: None,
                 new: Some(cell.number),
@@ -717,8 +759,11 @@ pub fn row_view(
             removed: Some(old),
             added: Some(new),
         } => match mode {
-            Mode::Words => words(files, id, (old, new), cache)?,
-            Mode::Split | Mode::Inline => pair(files, id, (old, new), (cache, syntax)),
+            Mode::Words => words(files, id, (old, new), highlight, cache)?,
+            Mode::Split | Mode::Inline => {
+                let (left, right) = pair(files, id, (old, new), highlight, (cache, syntax));
+                RowView::Split { left, right }
+            }
         },
         Row::Pair { id, removed, added } => RowView::Split {
             left: removed.and_then(|line| whole(files, id, line, syntax)),
@@ -732,7 +777,7 @@ pub fn row_view(
 mod tests {
     use ob_diff::parse_diff;
     use ob_diffview::Extras;
-    use ob_diffview::{Folds, Layout};
+    use ob_diffview::Folds;
     use pretty_assertions::assert_eq;
 
     use ob_gui_diff::FileFocus;
@@ -755,7 +800,11 @@ mod tests {
 ";
 
     fn views(mode: Mode) -> Vec<RowView> {
-        let files = parse_diff(DIFF).unwrap_or_default();
+        views_of(DIFF, mode, Highlight::Words)
+    }
+
+    fn views_of(diff: &str, mode: Mode, highlight: Highlight) -> Vec<RowView> {
+        let files = parse_diff(diff).unwrap_or_default();
         let layout = Layout::build(&files, mode, &Folds::new());
         let mut cache = SpanCache::new(16);
         let mut syntax = Syntax::new(0);
@@ -767,7 +816,7 @@ mod tests {
                     &files,
                     &Findings::default(),
                     row,
-                    mode,
+                    (&layout, mode, highlight),
                     (&mut cache, &mut syntax),
                 )
             })
@@ -830,6 +879,56 @@ mod tests {
                     (" = 2;", None),
                 ]
             )
+        );
+    }
+
+    #[test]
+    fn by_character_only_what_changed_takes_the_line_colour_in_every_layout() {
+        let diff = "diff --git a/a.rs b/a.rs\n--- a/a.rs\n+++ b/a.rs\n@@ -1 +1 @@\n-123\n+124\n";
+        let cell = |cell: &Cell| -> Vec<(String, Tone)> {
+            cell.segments
+                .iter()
+                .map(|segment| (segment.text.clone(), segment.tone.unwrap_or(cell.tone)))
+                .collect()
+        };
+        let drawn = |mode| -> Vec<(String, Tone)> {
+            views_of(diff, mode, Highlight::Characters)
+                .iter()
+                .flat_map(|row| match row {
+                    RowView::Line { cell: one, .. } => cell(one),
+                    RowView::Split { left, right } => {
+                        left.iter().chain(right).flat_map(cell).collect()
+                    }
+                    RowView::Why { .. }
+                    | RowView::Risk { .. }
+                    | RowView::Item { .. }
+                    | RowView::Gap { .. }
+                    | RowView::Hidden { .. }
+                    | RowView::File { .. }
+                    | RowView::Outside
+                    | RowView::Note { .. }
+                    | RowView::Detail { .. }
+                    | RowView::Thread { .. }
+                    | RowView::Hunk { .. } => Vec::new(),
+                })
+                .collect()
+        };
+        let part = |text: &str, tone| (text.to_owned(), tone);
+        let sides = vec![
+            part("12", Tone::Context),
+            part("3", Tone::Removed),
+            part("12", Tone::Context),
+            part("4", Tone::Added),
+        ];
+        assert_eq!(drawn(Mode::Inline), sides);
+        assert_eq!(drawn(Mode::Split), sides);
+        assert_eq!(
+            drawn(Mode::Words),
+            [
+                part("12", Tone::Changed),
+                part("3", Tone::Removed),
+                part("4", Tone::Added),
+            ]
         );
     }
 
@@ -944,7 +1043,7 @@ mod tests {
                     &files,
                     &findings,
                     row,
-                    Mode::Split,
+                    (&layout, Mode::Split, Highlight::Words),
                     (&mut cache, &mut syntax),
                 )
             })
