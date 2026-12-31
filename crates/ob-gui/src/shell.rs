@@ -2107,6 +2107,9 @@ impl Shell {
             return;
         }
         self.overlay = target;
+        if tab.lists_prs() {
+            self.tabs.prs_mut().show_yours(tab == Tab::Mine);
+        }
         self.repos.picked = None;
         self.running.model.opened();
         window.focus(&self.focus, cx);
@@ -2842,6 +2845,7 @@ impl Shell {
             Screen::Checks => self.tabs.check_total(),
             Screen::Armada => self.tabs.armada_shown().needs_you(),
             Screen::Orchestrator
+            | Screen::Prs
             | Screen::Repos
             | Screen::Perf
             | Screen::Finished
@@ -3083,7 +3087,7 @@ impl Shell {
     }
 
     fn follow_list(&mut self, tab: Tab, outcome: KeyOutcome, cx: &Context<'_, Self>) {
-        if tab == Tab::Prs && outcome != KeyOutcome::Ignored {
+        if tab.lists_prs() && outcome != KeyOutcome::Ignored {
             reviews_host::follow_list(self, cx);
         }
         if tab == Tab::Checks {
@@ -4009,9 +4013,11 @@ impl Shell {
         self.controller.open_own(wanted, closed);
     }
 
-    /// Picks only with nothing shown, so a list read never moves the selection, and never behind the Reviews screen.
+    /// Picks only with nothing shown, so a list read never moves the selection, and never behind a screen that lists PRs.
     fn keep_picked(&mut self, closed: Option<&str>) {
-        if self.controller.workspaces().focused().is_none() && self.open_tab() != Some(Tab::Prs) {
+        if self.controller.workspaces().focused().is_none()
+            && !self.open_tab().is_some_and(Tab::lists_prs)
+        {
             self.pick_fleet(closed);
         }
     }
@@ -4400,6 +4406,8 @@ impl Shell {
             Overlay::Tab(Tab::Settings) => return Some(settings_host::area(self, window, cx)),
             Overlay::Tab(Tab::Welcome) => return Some(welcome_host::area(self, cx)),
             Overlay::Tab(Tab::Repos) => return Some(repos_host::area(self, cx)),
+            // the list draws no header of its own here, so it takes no width
+            Overlay::Tab(Tab::Mine) => return Some(self.review_list(0.0, window, cx)),
             Overlay::Tab(tab) => self.tabs.lines(tab),
             Overlay::None | Overlay::Composer => return None,
         };
@@ -6356,6 +6364,10 @@ impl Shell {
     }
 
     fn scroll_to_cursor(&self) {
+        if self.open_tab() == Some(Tab::Mine) {
+            review_sidebar::reveal(self);
+            return;
+        }
         if self.controller.screen() == Screen::Reviews && self.open_tab() != Some(Tab::Prs) {
             review_sidebar::reveal_workspace(self);
             return;
@@ -6438,6 +6450,16 @@ impl Shell {
         self.notice = None;
         self.focus_top(false);
         self.focus_turns(false);
+        if self.open_tab() == Some(Tab::Mine) {
+            self.show(Screen::Fleet, window, cx);
+            self.sync_screen();
+            list_search::clear(self, window, cx);
+            self.go_to(ws, window, cx);
+            if self.controller.collapsed() {
+                self.controller.toggle_sidebar();
+            }
+            self.controller.reveal(ws);
+        }
         let outcome = self.controller.run_on(ws, action);
         // A removal waits for its second key, which the list must hear, not an overlay.
         let confirms = self.controller.awaiting_confirm();
@@ -6664,6 +6686,7 @@ impl Shell {
                     Screen::Fleet
                     | Screen::Orchestrator
                     | Screen::Work
+                    | Screen::Prs
                     | Screen::Repos
                     | Screen::Running
                     | Screen::Checks
@@ -7073,7 +7096,7 @@ enum Field {
 const fn tab_place(tab: Tab) -> Place {
     match tab {
         Tab::Work => Place::Work,
-        Tab::Prs => Place::Reviews,
+        Tab::Prs | Tab::Mine => Place::Reviews,
         Tab::Perf => Place::Perf,
         Tab::Checks => Place::Checks,
         Tab::Running => Place::Running,
@@ -7306,6 +7329,7 @@ impl Render for Shell {
         if !popout_host::out(self, popout_host::Panel::Browser) {
             browser_host::sync(self, window, cx);
         }
+        review_sidebar::sync_yours(self);
         popover_host::prune(self, cx);
         pending_side::sync(self);
         requests_side::sync(self);

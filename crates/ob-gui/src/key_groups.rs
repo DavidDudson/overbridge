@@ -133,7 +133,6 @@ const REVIEWS: &[Row] = &[
     row(&["A"], "Turn auto-merge on or off"),
     row(&["w"], "Watch or pause the PR"),
     row(&["W"], "Wake the PR's workspace"),
-    row(&["tab"], "Yours or asked of you"),
     CLOSE,
 ];
 const FINISH: &[Row] = &[

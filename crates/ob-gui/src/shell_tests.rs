@@ -1555,6 +1555,54 @@ fn a_left_click_on_a_card_opens_its_workspace_and_a_right_click_does_not(cx: &mu
 }
 
 #[gpui::test]
+fn leaving_the_prs_screen_by_any_route_stops_listing_your_own(cx: &mut TestAppContext) {
+    let (shell, cx) = bare_shell(cx);
+
+    let seen: Vec<bool> = [Overlay::Tab(Tab::Mine), Overlay::None]
+        .into_iter()
+        .map(|overlay| {
+            shell.update(cx, |shell, cx| {
+                shell.overlay = overlay;
+                cx.notify();
+            });
+            cx.run_until_parked();
+            shell.read_with(cx, |shell, _| shell.tabs.prs().yours())
+        })
+        .collect();
+
+    assert_eq!(seen, [true, false]);
+}
+
+#[gpui::test]
+fn a_card_action_on_the_prs_screen_runs_on_its_workspace(cx: &mut TestAppContext) {
+    let (shell, cx) = bare_shell(cx);
+    shell.update(cx, |shell, cx| {
+        let one = listed(&[("work", "idle")]);
+        shell.controller.apply_sidebar(&one).expect("reads");
+        cx.notify();
+    });
+    let prs = SCREENS
+        .iter()
+        .find(|row| row.screen == Screen::Prs)
+        .expect("a row");
+
+    let sent = cx.update(|window, cx| {
+        shell.update(cx, |shell, cx| {
+            shell.controller.search("elsewhere");
+            shell.show_screen(prs, window, cx);
+            shell.choose("work", ob_gui_api::Action::Freeze, window, cx);
+
+            (
+                shell.actions.sent(),
+                shell.controller.workspaces().focused().map(str::to_owned),
+            )
+        })
+    });
+
+    assert_eq!(sent, (1, Some("work".to_owned())));
+}
+
+#[gpui::test]
 fn the_review_panel_attaches_to_a_running_session_and_starts_none(cx: &mut TestAppContext) {
     cx.executor().allow_parking();
     let reviews =

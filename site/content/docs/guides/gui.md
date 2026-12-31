@@ -186,7 +186,7 @@ The diff header switches the layout. **Churn** shows how many files and hunks ar
 
 ## Your pull requests
 
-The Reviews screen's sidebar lists the reviews asked of you, and your own pull requests under **Yours**, as cards in folding sections. A card shows the selected pull request's change beside the sidebar, and its menu holds the actions of the pull request and of its workspace. Review workspaces that no listed pull request names follow under **Other reviews**. On your list, `enter` opens a pull request, `x` silences it or brings it back, `space` unfolds or folds a stack or section and `r` reads the list again. A silenced card is muted, and an action that fails stays on screen until the next one.
+The Reviews screen's sidebar lists the reviews asked of you, and the PRs screen (`F12`) lists your own pull requests, as cards in folding sections. Your card shows its CI mark, and pointing at or pressing it shows the job graph. A card shows the selected pull request's change beside the sidebar, and its menu holds the actions of the pull request and of its workspace. Review workspaces that no listed pull request names follow under **Other reviews**. On your list, `enter` opens its workspace, or the pull request when it has none, `x` silences it or brings it back, `space` unfolds or folds a stack or section and `r` reads the list again. A silenced card is muted, and an action that fails stays on screen until the next one.
 
 {{<demo name="gui-review-sidebar" />}}
 
