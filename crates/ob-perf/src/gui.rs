@@ -1,6 +1,5 @@
 //! Rows are ordered by the functions the pane draws with, so GUI and pane agree.
 
-use ob_proto::gui::Figure;
 use ob_proto::gui::perf::{
     MAX_ROWS, Perf, PerfCall, PerfCheckGroup, PerfCommand, PerfCompaction, PerfControl, PerfCost,
     PerfCycle, PerfDashboard, PerfDenial, PerfError, PerfErrorOp, PerfHour, PerfHuman, PerfIdle,
@@ -9,6 +8,7 @@ use ob_proto::gui::perf::{
     PerfSubagents, PerfSummary, PerfTally, PerfThreshold, PerfTokens, PerfUsage, PerfWaits,
     PerfWorkspace, ProcKind, Procs,
 };
+use ob_proto::gui::{CostBreakdown, Figure};
 use serde::Deserialize;
 
 use num_traits::ToPrimitive as _;
@@ -49,6 +49,8 @@ pub struct Input {
     pub thresholds: Vec<PerfThreshold>,
     #[serde(default)]
     pub controls: Option<Vec<PerfControl>>,
+    #[serde(default, rename = "costTotals")]
+    pub cost_totals: Option<CostBreakdown>,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -588,6 +590,7 @@ fn error(found: &ErrorRow, now: i64) -> PerfError {
 pub fn perf(input: Input) -> Perf {
     Perf {
         controls: input.controls,
+        cost_totals: input.cost_totals,
         ..perf_of(
             &input.window,
             &input.views,
@@ -613,6 +616,7 @@ pub fn perf_of(
         at: opt(views.at),
         problem,
         dashboard: dashboard(views, data),
+        cost_totals: None,
         workspaces: capped(
             &list_sessions(
                 &active(data).cloned().collect::<Vec<_>>(),

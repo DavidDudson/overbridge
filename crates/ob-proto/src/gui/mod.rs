@@ -638,6 +638,49 @@ pub struct FinishedRow {
     pub priority: Option<String>,
 }
 
+/// CI and token cost with their total, and CI and agent time with theirs. The CI cost is a list-price estimate. An absent
+/// part was not recorded; a partial total left something out.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(default, rename_all = "camelCase")]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "four independent facts about two sums, each its own wire field"
+)]
+pub struct CostTotals {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ci_usd: Option<Figure>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub token_usd: Option<Figure>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub usd: Option<Figure>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ci_ms: Option<Figure>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub agent_ms: Option<Figure>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ms: Option<Figure>,
+    pub cost_partial: bool,
+    pub time_partial: bool,
+    /// Some CI job ran on a runner with no price.
+    pub ci_unpriced: bool,
+    /// Some turn used a model with no price.
+    pub token_unpriced: bool,
+}
+
+/// One workspace's totals.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct WorkspaceCost {
+    pub ws: String,
+    pub cost: CostTotals,
+}
+
+/// The totals of some workspaces, the dearest first, and their sum.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct CostBreakdown {
+    pub total: CostTotals,
+    pub rows: Vec<WorkspaceCost>,
+}
+
 /// What a removed workspace left of itself; an absent fact was not recorded.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(default, rename_all = "camelCase")]
@@ -688,6 +731,9 @@ pub struct FinishedSummary {
     pub at: u64,
     #[serde(default)]
     pub facts: FinishedFacts,
+    /// Absent when neither history nor the CI ledger holds anything of it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cost: Option<CostTotals>,
     pub steps: Vec<FinishedStep>,
 }
 
@@ -2866,6 +2912,9 @@ pub struct ArmadaSummaryRow {
     /// From the ticket's start to it landing, or to now.
     #[serde(rename = "tookMs", default, skip_serializing_if = "Option::is_none")]
     pub took_ms: Option<u64>,
+    /// Its workspace's totals.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cost: Option<CostTotals>,
     /// What it needs from the user.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub needs: Option<String>,
@@ -2874,6 +2923,9 @@ pub struct ArmadaSummaryRow {
 /// The rows summed.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct ArmadaTotals {
+    /// The totals of the tickets' workspaces.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cost: Option<CostTotals>,
     pub steps: SummarySteps,
     pub checks: SummaryChecks,
     pub prs: u32,

@@ -4,8 +4,8 @@ use std::collections::BTreeMap;
 
 use ob_fs::outcome::{CheckResult, EndStep, Outcome};
 use ob_proto::gui::{
-    ArmadaStatus, ArmadaSummary, ArmadaSummaryRow, ArmadaTotals, SummaryChecks, SummaryPr,
-    SummarySteps,
+    ArmadaStatus, ArmadaSummary, ArmadaSummaryRow, ArmadaTotals, CostBreakdown, SummaryChecks,
+    SummaryPr, SummarySteps,
 };
 use serde::Deserialize;
 
@@ -32,6 +32,9 @@ pub struct Input {
     /// `owner/name` of each registered repo that is on GitHub.
     #[serde(default)]
     pub slugs: BTreeMap<String, String>,
+    /// The totals of those workspaces that have any.
+    #[serde(default)]
+    pub cost: CostBreakdown,
     /// In epoch milliseconds.
     pub now: u64,
 }
@@ -165,6 +168,14 @@ fn row(item: &StoredItem, input: &Input) -> ArmadaSummaryRow {
         checks: record.and_then(checks),
         tokens: work.and_then(|work| work.tokens),
         took_ms: item.started_at.map(|from| until.saturating_sub(from)),
+        cost: item.workspace.as_ref().and_then(|ws| {
+            input
+                .cost
+                .rows
+                .iter()
+                .find(|found| found.ws == *ws)
+                .map(|found| found.cost)
+        }),
         needs: needs(item),
     }
 }
@@ -203,7 +214,10 @@ pub fn summary(input: &Input) -> ArmadaSummary {
     ArmadaSummary {
         name: armada.name.clone(),
         closed_at: armada.closed_at,
-        totals: totals(&rows, took),
+        totals: ArmadaTotals {
+            cost: (!input.cost.rows.is_empty()).then_some(input.cost.total),
+            ..totals(&rows, took)
+        },
         rows,
     }
 }

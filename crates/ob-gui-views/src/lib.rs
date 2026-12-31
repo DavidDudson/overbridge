@@ -17,6 +17,7 @@ mod checks_pane;
 mod checks_screen;
 mod checks_trends;
 mod config;
+mod cost_words;
 mod epic_graph;
 mod fetch;
 mod findings_pane;
@@ -105,7 +106,7 @@ pub use findings_pane::{FINDING_COLUMNS, FindingAt, FindingsPane};
 pub use finish::FinishAs;
 pub use finished::{
     FinishedPane, LinkTarget, age_group, child_of_row, cost_rows, header_lines, link_target,
-    row_facts, step_state,
+    row_facts, step_state, total_rows,
 };
 pub use graph_view::{GraphView, wheel_factor};
 pub use held::{Bar, Brief, HeldPane, Listed, Picked, Spot, Submission};

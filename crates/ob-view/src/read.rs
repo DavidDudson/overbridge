@@ -25,9 +25,9 @@ use serde_json::{Map, Value, json};
 use crate::hold::Holds;
 use crate::sidebar::{self, AgentIn, AgentInput, CheckIn, StateIn, TopIn};
 use crate::{
-    armada_summary, armadas, automation, caches, components, departures, facts, feedback, find,
-    finished, held, inbox, progress, proposals, prs, reading, releases, repos, requests, script,
-    state as card, steps, tasks, top, turns, worklist,
+    armada_summary, armadas, automation, caches, components, cost, departures, facts, feedback,
+    find, finished, held, inbox, progress, proposals, prs, reading, releases, repos, requests,
+    script, state as card, steps, tasks, top, turns, worklist,
 };
 use ob_state::{Gauge, gauge_of};
 
@@ -599,7 +599,12 @@ fn finished_summary(meta: &Path, ws: &str) -> Result<Value, ViewError> {
         })
         .collect();
 
+    let cost = cost::breakdown(meta, Some(&BTreeSet::from([ws.to_owned()])), 0.0)
+        .and_then(|found| found.rows.into_iter().next())
+        .map(|found| found.cost);
+
     model(&finished::summary(&finished::Input {
+        cost,
         ws: ws.to_owned(),
         meta: meta.display().to_string(),
         record,
@@ -646,6 +651,12 @@ fn armada_summary_view(
         })
         .ok_or_else(missing)?;
     let live: BTreeSet<String> = workspace_names(meta)?.into_iter().collect();
+    let names: BTreeSet<String> = armada
+        .items
+        .iter()
+        .filter_map(|item| item.workspace.clone())
+        .collect();
+    let cost = cost::breakdown(meta, Some(&names), 0.0).unwrap_or_default();
     let work = armada
         .items
         .iter()
@@ -669,6 +680,7 @@ fn armada_summary_view(
         .collect();
 
     model(&armada_summary::summary(&armada_summary::Input {
+        cost,
         armada,
         work,
         slugs: armadas_view(meta).slugs,

@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use pretty_assertions::assert_eq;
 use serde_json::{Value, json};
 
-use super::{armada_workspaces, report};
+use super::{Pricing, armada_workspaces, report, totals};
 use crate::ci_cost::CiSpent;
 use crate::summary::Summary;
 
@@ -135,4 +135,38 @@ fn an_armada_names_its_workspaces(#[case] name: &str, #[case] want: &[&str]) {
 
     assert_eq!(got.iter().map(String::as_str).collect::<Vec<_>>(), want);
     armada_workspaces(meta.path(), "gone").unwrap_err();
+}
+
+#[test]
+fn the_totals_read_from_disk_hold_only_the_named_workspaces() {
+    let meta = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(meta.path().join("ci-jobs")).unwrap();
+    let job = |ws: &str| {
+        json!({"ws": ws, "run": 1, "workflow": "CI", "name": "test", "labels": ["big-box"],
+               "startedMs": 1_000, "endedMs": 61_000, "result": "success"})
+        .to_string()
+    };
+    let jobs = format!("{}\n{}\n", job("a"), job("b"));
+    std::fs::write(meta.path().join("ci-jobs/jobs.jsonl"), jobs).unwrap();
+    let pricing =
+        Pricing::of(&json!({"runnerRates": {"big-box": {"usdPerMinute": 0.5, "vcpus": 16}}}));
+    let names = ["a".to_owned()].into();
+
+    let got = totals(meta.path(), &pricing, 0.0, Some(&names)).unwrap();
+
+    assert_eq!(
+        got.rows
+            .iter()
+            .map(|(ws, _)| ws.as_str())
+            .collect::<Vec<_>>(),
+        ["a"]
+    );
+    assert_eq!(
+        (
+            got.total.ci_usd,
+            got.total.token_usd,
+            got.total.cost_partial
+        ),
+        (Some(0.5), None, true)
+    );
 }

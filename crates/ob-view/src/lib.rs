@@ -14,6 +14,7 @@ pub mod cards;
 mod change;
 pub mod checkout;
 pub mod components;
+pub mod cost;
 pub mod departures;
 mod facts;
 pub mod feedback;

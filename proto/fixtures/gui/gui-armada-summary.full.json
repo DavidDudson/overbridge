@@ -1,6 +1,18 @@
 {
   "name": "night",
   "totals": {
+    "cost": {
+      "ciUsd": 0.412,
+      "tokenUsd": 3.18,
+      "usd": 3.592,
+      "ciMs": 600000,
+      "agentMs": 3720000,
+      "ms": 4320000,
+      "costPartial": false,
+      "timePartial": false,
+      "ciUnpriced": false,
+      "tokenUnpriced": false
+    },
     "steps": {
       "done": 3,
       "total": 4,
@@ -44,7 +56,19 @@
         "failed": 0
       },
       "tokens": 900,
-      "tookMs": 4000
+      "tookMs": 4000,
+      "cost": {
+        "ciUsd": 0.412,
+        "tokenUsd": 3.18,
+        "usd": 3.592,
+        "ciMs": 600000,
+        "agentMs": 3720000,
+        "ms": 4320000,
+        "costPartial": false,
+        "timePartial": false,
+        "ciUnpriced": false,
+        "tokenUnpriced": false
+      }
     },
     {
       "key": "overbridge#9",
