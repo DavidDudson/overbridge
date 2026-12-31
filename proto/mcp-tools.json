@@ -4313,6 +4313,51 @@
         "close"
       ],
       "description": "Close the repo's browser panel and everything it started."
+    },
+    {
+      "positionals": [
+        {
+          "name": "command",
+          "description": "The program and each argument, one word each, with no shell",
+          "required": true,
+          "rest": true,
+          "text": true,
+          "example": [
+            "vault",
+            "login",
+            "-method=oidc"
+          ]
+        }
+      ],
+      "flags": [
+        {
+          "name": "why",
+          "description": "What the command is for",
+          "type": "string",
+          "example": "The session expired, and the key rotation needs a new one"
+        },
+        {
+          "name": "why-you",
+          "description": "Required. Why the user has to run it, not you",
+          "type": "string",
+          "example": "It opens a browser to sign in"
+        },
+        {
+          "name": "cwd",
+          "description": "Folder to run in, inside this workspace (default: the current one)",
+          "type": "string",
+          "example": "app"
+        }
+      ],
+      "readOnly": false,
+      "scope": "workspace",
+      "cancellable": true,
+      "tool": "request_for_you",
+      "cli": [
+        "request",
+        "for-you"
+      ],
+      "description": "Hand the user a command you cannot run yourself, such as a sign-in. They see it in the request panel, run it there and you get what it prints, never what they type. You are paused until they run or deny it, or it expires. Use it instead of asking them to type a ! command."
     }
   ],
   "hints": [

@@ -183,7 +183,7 @@ fn with_facts<T>(
 
         ob_fs::hex(&bytes)
     };
-    let spawn: &dyn Fn(&run::ExecInput) -> store::Finished = &run::execute;
+    let spawn: &dyn Fn(&run::ExecInput, run::Watch<'_>) -> store::Finished = &run::execute;
     let git_keys: &dyn Fn(&str, &str, &run::RequestEnv) -> Vec<String> = &run::local_config_keys;
     let runner = run::RunCtx {
         root: &root,
