@@ -5802,6 +5802,7 @@ dependencies = [
  "ob-gh",
  "ob-history",
  "ob-ids",
+ "ob-job",
  "ob-spawn",
  "ob-time",
  "pretty_assertions",

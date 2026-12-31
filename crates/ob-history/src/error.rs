@@ -7,7 +7,7 @@ use ob_fs::FsError;
 use thiserror::Error;
 
 /// The usage line for a bad argument list.
-pub const USAGE: &str = "usage: overbridge history [--ws name] [--hours n] [--by repo|commands|total|type|prs|skills|queue|usage|machine|denials|errors|reviews|patterns|output|retries|repl|chains|failures|scripts|gates|asks|capacity|flaky|cache|blocked|hooks|lsp|jobs|gh|calls|context] [--tool bash|repl|poll|all] [--slower-than 1m] [--larger-than 50k] [--failed] [--retried] [--idle] [--all] [--json]";
+pub const USAGE: &str = "usage: overbridge history [--ws name] [--hours n] [--by repo|commands|total|type|prs|skills|queue|usage|machine|denials|errors|reviews|patterns|output|retries|repl|chains|failures|scripts|gates|asks|capacity|flaky|cache|blocked|hooks|lsp|jobs|gh|calls|context|ci] [--group ws|workflow|job|check] [--workflow name] [--job name] [--tool bash|repl|poll|all] [--slower-than 1m] [--larger-than 50k] [--failed] [--retried] [--idle] [--all] [--json]";
 
 /// Why a history view or the perf command failed.
 #[derive(Debug, Error)]
@@ -70,4 +70,6 @@ pub enum PlanError {
         USAGE
     )]
     FilterWithoutCalls,
+    #[error("{}\n--group, --workflow and --job need --by ci", USAGE)]
+    CiFlagWithoutCi,
 }
