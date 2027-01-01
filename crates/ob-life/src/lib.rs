@@ -5,6 +5,7 @@
 
 #![deny(clippy::as_conversions, clippy::wildcard_enum_match_arm)]
 
+use ob_prlist::Bots;
 use ob_provider::Registry;
 use std::io::Write;
 
@@ -94,6 +95,8 @@ mod start_branch;
 mod start_many;
 mod state;
 mod tab;
+#[cfg(test)]
+mod testkit_bots;
 mod thaw;
 mod top_sweep;
 mod up;
@@ -176,6 +179,7 @@ pub struct Io<'io> {
     /// Run just before the GUI window opens: `ob` starts or replaces obd here, and its error keeps the window shut.
     pub before_window: &'io dyn Fn() -> Result<(), String>,
     pub providers: Registry,
+    pub bots: Bots,
 }
 
 impl std::fmt::Debug for Io<'_> {
@@ -188,6 +192,7 @@ impl std::fmt::Debug for Io<'_> {
 
 /// What every command needs besides its arguments: where it runs, when, where it prints.
 pub(crate) struct Ctx<'ctx> {
+    pub(crate) bots: Bots,
     pub(crate) env: &'ctx Env,
     pub(crate) now_ms: u64,
     pub(crate) out: &'ctx mut dyn Write,
@@ -224,6 +229,7 @@ pub(crate) fn journal(ctx: &Ctx<'_>) -> ob_automation::Log {
 /// The context a command runs in over `env` and `io`.
 pub(crate) fn ctx_of<'ctx>(env: &'ctx Env, io: &'ctx mut Io<'_>) -> Ctx<'ctx> {
     Ctx {
+        bots: io.bots,
         env,
         now_ms: io.now_ms,
         out: &mut *io.out,

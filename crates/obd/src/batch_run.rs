@@ -225,7 +225,7 @@ impl<Gql: GraphQl> Batcher<Gql> {
                 .await
                 .map_err(|err| err.to_string())?;
             out.extend(
-                parse_batch(&reply, page)
+                parse_batch(crate::providers::BOTS, &reply, page)
                     .map_err(|err| err.to_string())?
                     .prs,
             );

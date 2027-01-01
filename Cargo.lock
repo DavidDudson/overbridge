@@ -5068,6 +5068,7 @@ dependencies = [
  "ob-migrate",
  "ob-mods",
  "ob-private",
+ "ob-prlist",
  "ob-proc",
  "ob-propose",
  "ob-propose-ui",
@@ -5657,6 +5658,8 @@ dependencies = [
  "ob-ids",
  "ob-meter",
  "ob-prlist",
+ "ob-provider-coderabbit-run",
+ "ob-provider-copilot-run",
  "ob-provider-github-actions-run",
  "ob-shellview",
  "ob-spawn",
@@ -6114,9 +6117,12 @@ dependencies = [
  "ob-inbox",
  "ob-launch",
  "ob-meter",
+ "ob-prlist",
  "ob-proc",
  "ob-proto",
  "ob-provider",
+ "ob-provider-coderabbit-run",
+ "ob-provider-copilot-run",
  "ob-pty",
  "ob-refresh",
  "ob-section",
@@ -6411,9 +6417,11 @@ dependencies = [
 name = "ob-provider-coderabbit-run"
 version = "0.1.0-dev"
 dependencies = [
+ "jiff 1.1.1",
  "ob-cmd",
  "ob-config",
  "ob-env",
+ "ob-prlist",
  "ob-review",
  "ob-spawn",
  "pretty_assertions",
@@ -6432,7 +6440,10 @@ dependencies = [
 name = "ob-provider-copilot-run"
 version = "0.1.0-dev"
 dependencies = [
+ "jiff 1.1.1",
+ "ob-prlist",
  "ob-review",
+ "serde_json",
 ]
 
 [[package]]
@@ -6462,6 +6473,7 @@ version = "0.1.0-dev"
 dependencies = [
  "ob-fs",
  "ob-gh",
+ "ob-prlist",
  "ob-termtext",
  "ob-watch",
  "pretty_assertions",
@@ -6630,6 +6642,8 @@ dependencies = [
  "ob-meter",
  "ob-prlist",
  "ob-proto",
+ "ob-provider-coderabbit-run",
+ "ob-provider-copilot-run",
  "ob-spawn",
  "ob-stacks",
  "ob-tickets",
@@ -7027,6 +7041,8 @@ dependencies = [
  "ob-perf",
  "ob-prlist",
  "ob-proto",
+ "ob-provider-coderabbit-run",
+ "ob-provider-copilot-run",
  "ob-request",
  "ob-section",
  "ob-shellview",
@@ -7059,6 +7075,8 @@ dependencies = [
  "ob-ids",
  "ob-prlist",
  "ob-proto",
+ "ob-provider-coderabbit-run",
+ "ob-provider-copilot-run",
  "ob-time",
  "pretty_assertions",
  "regress",
@@ -7100,6 +7118,8 @@ dependencies = [
  "ob-proc",
  "ob-proto",
  "ob-provider",
+ "ob-provider-coderabbit-run",
+ "ob-provider-copilot-run",
  "ob-provider-git-hooks",
  "ob-provider-github-actions-run",
  "ob-provider-languages",
@@ -7287,7 +7307,9 @@ dependencies = [
  "ob-proto",
  "ob-provider",
  "ob-provider-coderabbit",
+ "ob-provider-coderabbit-run",
  "ob-provider-copilot",
+ "ob-provider-copilot-run",
  "ob-provider-git-hooks",
  "ob-provider-github",
  "ob-provider-github-actions",

@@ -7,6 +7,7 @@ mod runs;
 use std::collections::BTreeMap;
 
 use ob_gh::CiRuns;
+use ob_prlist::Bots;
 use ob_watch::{CiProvider, MainRead, read_main_status};
 
 pub const CI: CiProvider = CiProvider {
@@ -21,8 +22,9 @@ pub const CI: CiProvider = CiProvider {
 };
 
 fn main_status(
+    bots: Bots,
     slugs: &[String],
     graphql: &mut dyn FnMut(&str) -> String,
 ) -> Option<BTreeMap<String, MainRead>> {
-    read_main_status(slugs, |query| graphql(query))
+    read_main_status(bots, slugs, |query| graphql(query))
 }

@@ -4,8 +4,7 @@ use serde_json::{Map, Value, json};
 
 use jiff::Timestamp;
 use ob_prlist::{
-    Check, Comment, JobState, Request, Review, ReviewerView, count_threads, is_rabbit_check,
-    job_counts, merged_parent, reviewer_statuses,
+    Bots, Check, Comment, JobState, Request, Review, ReviewerView, job_counts, merged_parent,
 };
 
 use crate::gates::{ci_of_checks, failing_checks, pending_checks};
@@ -56,7 +55,7 @@ fn contexts(node: &Value) -> Option<&Value> {
 }
 
 /// The row's job counts, `CodeRabbit`'s checks left out.
-fn jobs_of(checks: &[Check]) -> Option<Value> {
+fn jobs_of(bots: Bots, checks: &[Check]) -> Option<Value> {
     job_counts(checks.iter().filter_map(|check| {
         let name = check
             .name
@@ -64,7 +63,7 @@ fn jobs_of(checks: &[Check]) -> Option<Value> {
             .or(check.context.as_deref())
             .unwrap_or("");
 
-        (!is_rabbit_check(name)).then(|| {
+        (!bots.is_advisory(name)).then(|| {
             JobState::of(
                 check.status.as_deref(),
                 check.conclusion.as_deref(),
@@ -108,9 +107,9 @@ fn head_pushed_at(node: &Value, checks: &[Check]) -> Option<String> {
 
 /// One reply node as the rows read the PR.
 #[must_use]
-pub(crate) fn map_pr(node: &Value) -> PrView {
+pub(crate) fn map_pr(bots: Bots, node: &Value) -> PrView {
     let checks: Vec<Check> = nodes_of(contexts(node)).into_iter().map(check_of).collect();
-    let threads = count_threads(&threads_of(node.get("reviewThreads")));
+    let threads = bots.count_threads(&threads_of(node.get("reviewThreads")));
     let review_requests = nodes_of(node.get("reviewRequests"))
         .into_iter()
         .filter_map(|node| obj_of(node, "requestedReviewer"))
@@ -155,7 +154,7 @@ pub(crate) fn map_pr(node: &Value) -> PrView {
 
 /// Each bot login's newest review or comment time on the PR. Only GitHub's own app accounts count: a person can pick any login.
 #[must_use]
-pub(crate) fn activity_of(view: &PrView) -> Map<String, Value> {
+pub(crate) fn activity_of(bots: Bots, view: &PrView) -> Map<String, Value> {
     let reviews = view
         .reviewer
         .latest_reviews
@@ -165,7 +164,7 @@ pub(crate) fn activity_of(view: &PrView) -> Map<String, Value> {
         .reviewer
         .comments
         .iter()
-        .filter(|check| !is_rabbit_check(check.author.login.as_deref().unwrap_or("")))
+        .filter(|check| !bots.is_advisory(check.author.login.as_deref().unwrap_or("")))
         .map(|check| (&check.author, check.created_at.as_deref()));
     let mut events: Vec<(&str, &str)> = reviews
         .chain(comments)
@@ -211,17 +210,17 @@ fn is_true(node: &Value, key: &str) -> bool {
 
 /// One search node as a row; a node with no URL or number (GitHub returned it null or as another type) has none.
 #[must_use]
-pub(crate) fn open_row_of(node: &Value) -> Option<Value> {
+pub(crate) fn open_row_of(bots: Bots, node: &Value) -> Option<Value> {
     let url = str_of(node, "url")?;
     let number = number_of(node)?;
-    let view = map_pr(node);
+    let view = map_pr(bots, node);
     let mut row = identity(node, number, url);
     row.insert("draft".into(), is_true(node, "isDraft").into());
     row.insert(
         "updatedAt".into(),
         str_of(node, "updatedAt").unwrap_or("").into(),
     );
-    let ci = ci_of_checks(rollup_state(node), &view.reviewer.checks);
+    let ci = ci_of_checks(bots, rollup_state(node), &view.reviewer.checks);
     row.insert("ci".into(), ci.into());
     row.insert(
         "decision".into(),
@@ -229,7 +228,7 @@ pub(crate) fn open_row_of(node: &Value) -> Option<Value> {
     );
     row.insert(
         "bots".into(),
-        Value::Array(reviewer_statuses(&view.reviewer, url, Timestamp::now())),
+        Value::Array(bots.statuses(&view.reviewer, url, Timestamp::now())),
     );
     let mut put = |key: &str, value: Option<Value>| {
         if let Some(present) = value {
@@ -245,14 +244,14 @@ pub(crate) fn open_row_of(node: &Value) -> Option<Value> {
     let count = |size: u64| (size > 0).then(|| json!(size));
     let flag = |on: bool| on.then(|| json!(true));
     put("mergeState", text(&view.merge_state_status));
-    let failing = failing_checks(&view.reviewer.checks);
+    let failing = failing_checks(bots, &view.reviewer.checks);
     put("failing", (!failing.is_empty()).then(|| json!(failing)));
     put(
         "pending",
         (ci == "pending" && rollup_state(node) == Some("PENDING"))
-            .then(|| json!(pending_checks(&view.reviewer.checks))),
+            .then(|| json!(pending_checks(bots, &view.reviewer.checks))),
     );
-    put("jobs", jobs_of(&view.reviewer.checks));
+    put("jobs", jobs_of(bots, &view.reviewer.checks));
     put("humanThreads", count(view.human_unresolved));
     put("botThreads", count(view.bot_unresolved));
     put("branch", text(&own(node, "headRefName")));
@@ -289,7 +288,7 @@ pub(crate) fn open_row_of(node: &Value) -> Option<Value> {
     put("head", text(&view.head_ref_oid));
     put("headPushedAt", text(&view.head_pushed_at));
     put("checksCut", flag(checks_cut(node)));
-    let activity = activity_of(&view);
+    let activity = activity_of(bots, &view);
     put(
         "activity",
         (!activity.is_empty()).then_some(Value::Object(activity)),
@@ -321,6 +320,7 @@ mod tests {
 
     use super::*;
     use crate::pr_batch::settled;
+    use crate::testkit_bots::BOTS;
 
     const LIMITED: &str = "<!-- This is an auto-generated comment: rate limited by coderabbit.ai -->\n> [!WARNING]\n> ## Review limit reached\n> **Next included review available in 59 minutes.**\n";
 
@@ -349,7 +349,7 @@ mod tests {
             {"author": {"login": "cy"}, "state": "COMMENTED"},
         ]}});
 
-        let row = open_row_of(&node).unwrap();
+        let row = open_row_of(BOTS, &node).unwrap();
 
         assert_eq!(row["approvedBy"], json!(["bo"]));
     }
@@ -378,20 +378,20 @@ mod tests {
         ];
         for (name, rabbit, comments, rollup) in cases {
             let pr = node(&rabbit, &comments, rollup);
-            let row = open_row_of(&pr).unwrap_or_default();
+            let row = open_row_of(BOTS, &pr).unwrap_or_default();
             assert_eq!(row["ci"], "success", "{name}: ci");
             assert_eq!(row.get("pending"), None, "{name}: pending list");
             assert_eq!(row.get("failing"), None, "{name}: failing list");
             assert_eq!(row.get("activity"), None, "{name}: wakes the watch");
-            assert!(settled(&pr), "{name}: settled");
+            assert!(settled(BOTS, &pr), "{name}: settled");
         }
     }
 
     #[test]
     fn the_rate_limit_still_shows_as_a_badge() {
         let rabbit = json!({ "__typename": "CheckRun", "name": "CodeRabbit", "status": "COMPLETED", "conclusion": "NEUTRAL", "startedAt": "2026-12-18T09:10:00Z" });
-        let row =
-            open_row_of(&node(&rabbit, &json!([rabbit_comment()]), "SUCCESS")).unwrap_or_default();
+        let row = open_row_of(BOTS, &node(&rabbit, &json!([rabbit_comment()]), "SUCCESS"))
+            .unwrap_or_default();
         assert_eq!(row["bots"][1]["name"], "CodeRabbit");
         assert_eq!(row["bots"][1]["state"], "limited");
         assert_eq!(row["bots"][1]["detail"], "59m");

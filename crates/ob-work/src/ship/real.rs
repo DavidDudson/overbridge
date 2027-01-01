@@ -1,5 +1,6 @@
 //! The real git, `gh`, config and state behind `ship prepare`.
 
+use ob_prlist::Bots;
 use ob_provider::Registry;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -100,6 +101,7 @@ fn default_of(root: &Path, repo: Option<&str>) -> Result<String, Refusal> {
 }
 
 pub(super) struct Real<'run> {
+    bots: Bots,
     providers: Registry,
     dir: &'run Path,
     env: &'run Env,
@@ -126,6 +128,7 @@ impl Real<'_> {
         };
         let at = ship_block::locate(&GitTree, &self.env.root, Some(self.dir), &slug);
         let reads = Reads {
+            bots: self.bots,
             gh: &gh,
             tree: &GitTree,
             repo: &slug,
@@ -411,7 +414,12 @@ impl Lookup for Real<'_> {
 }
 
 /// The document for the repo folder of the working directory, as the text to print.
-pub(super) fn document(env: &Env, git: &dyn Git, providers: Registry) -> Result<String, Refusal> {
+pub(super) fn document(
+    env: &Env,
+    git: &dyn Git,
+    providers: Registry,
+    bots: Bots,
+) -> Result<String, Refusal> {
     let dir: PathBuf = git
         .toplevel(&env.cwd)
         .ok_or_else(|| Refusal("run this from inside a repo worktree".to_owned()))?;
@@ -432,6 +440,7 @@ pub(super) fn document(env: &Env, git: &dyn Git, providers: Registry) -> Result<
         .and_then(|text| serde_json::from_str::<Value>(&text).ok())
         .unwrap_or(Value::Null);
     let real = Real {
+        bots,
         providers,
         dir: &dir,
         env,
@@ -466,6 +475,7 @@ mod tests {
 
     fn real(env: &Env, state: Value) -> Real<'_> {
         Real {
+            bots: crate::testkit_bots::BOTS,
             providers: Registry::new(&[ob_provider_git_hooks::PROVIDER]),
             dir: &env.cwd,
             env,

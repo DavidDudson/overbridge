@@ -186,6 +186,7 @@ fn live_hold(
     let names: Vec<&str> = std::iter::once(repo).chain(remote_name).collect();
     let meta = ctx.env.meta();
     let reads = Reads {
+        bots: ctx.bots,
         gh: &gh,
         tree: &GitTree,
         repo: &slug,

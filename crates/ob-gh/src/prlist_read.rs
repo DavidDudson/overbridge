@@ -21,6 +21,7 @@ use crate::query::str_of;
 use crate::reply_error::ReplyError;
 use crate::review_rows::{ReviewRead, read_reviews};
 use crate::rows::{merged_row_of, open_row_of};
+use ob_prlist::Bots;
 use ob_time::{date_text, iso_text};
 
 /// PRs per detail call: GitHub takes about a second per PR to resolve the fragment, and its gateway gives up (502/504) near 10 s.
@@ -119,20 +120,21 @@ pub(crate) fn search_from_reply(reply: &Value) -> Result<Search, ReplyError> {
 ///
 /// # Errors
 /// GitHub's first error message, else that the reply had no pull requests.
-pub(crate) fn rows_from_details(reply: &Value) -> Result<Vec<Value>, ReplyError> {
+pub(crate) fn rows_from_details(bots: Bots, reply: &Value) -> Result<Vec<Value>, ReplyError> {
     let Some(nodes) = reply.pointer("/data/nodes").and_then(Value::as_array) else {
         return Err(ReplyError::first_or(reply, ReplyError::NoPullRequests));
     };
     Ok(nodes
         .iter()
         .filter(|node| node.is_object())
-        .filter_map(open_row_of)
+        .filter_map(|node| open_row_of(bots, node))
         .collect())
 }
 
 /// The rows of the PRs with `ids`. GitHub answers a busy moment with a 502 or 504, so a failed call is tried once more,
 /// but never one a rate limit stopped.
 async fn detail_rows<Gql: GraphQl>(
+    bots: Bots,
     gql: &Gql,
     ids: &[String],
     forced: bool,
@@ -151,7 +153,7 @@ async fn detail_rows<Gql: GraphQl>(
                 };
                 (limited, failure)
             })?;
-        rows_from_details(&reply).map_err(|err| (false, GhFailure::from(err)))
+        rows_from_details(bots, &reply).map_err(|err| (false, GhFailure::from(err)))
     };
     match once().await {
         Ok(rows) => Ok(rows),
@@ -188,13 +190,14 @@ async fn join_all<Output, F: Future<Output = Output>>(futures: Vec<F>) -> Vec<Ou
 /// # Errors
 /// The failure of the search, or of a detail call twice.
 pub async fn read_my_prs<Gql: GraphQl>(
-    gql: &Gql,
+    (bots, gql): (Bots, &Gql),
     orgs: &[String],
     page_size: usize,
     now: u64,
     forced: bool,
 ) -> Result<Vec<Value>, GhFailure> {
     let read = MyRead {
+        bots,
         orgs,
         page_size,
         now,
@@ -206,6 +209,7 @@ pub async fn read_my_prs<Gql: GraphQl>(
 /// What one read of your PRs asks.
 #[derive(Clone, Copy)]
 struct MyRead<'a> {
+    bots: Bots,
     orgs: &'a [String],
     page_size: usize,
     now: u64,
@@ -238,6 +242,7 @@ async fn read_moved_prs<Gql: GraphQl>(
     kept: Vec<Value>,
 ) -> Result<Vec<Value>, GhFailure> {
     let MyRead {
+        bots,
         orgs,
         page_size,
         now,
@@ -277,7 +282,7 @@ async fn read_moved_prs<Gql: GraphQl>(
     for wave in calls.chunks(PARALLEL_CALLS) {
         let replies = join_all(
             wave.iter()
-                .map(|part| detail_rows(gql, part, forced))
+                .map(|part| detail_rows(bots, gql, part, forced))
                 .collect(),
         )
         .await;
@@ -302,6 +307,7 @@ async fn read_moved_prs<Gql: GraphQl>(
 /// # Errors
 /// A failed search or detail read; the reviews list also fails with no login.
 pub async fn read_full_rows<Gql: GraphQl>(
+    bots: Bots,
     gql: &Gql,
     req: &FullRead<'_>,
 ) -> Result<Vec<Value>, GhFailure> {
@@ -311,6 +317,7 @@ pub async fn read_full_rows<Gql: GraphQl>(
             let reuse = split_reuse(req.listed, req.signature, req.old_rows);
             let kept = still_stacked(reuse.kept, req.old_rows, req.listed);
             let read = MyRead {
+                bots,
                 orgs: req.orgs,
                 page_size: size,
                 now: req.now,
@@ -329,7 +336,7 @@ pub async fn read_full_rows<Gql: GraphQl>(
                 login,
                 forced: req.forced,
             };
-            read_reviews(gql, ask, reuse).await?
+            read_reviews(bots, gql, ask, reuse).await?
         }
     };
     Ok(carry_seen_at(&rows, req.old_rows, &iso_text(req.now)))
@@ -358,7 +365,7 @@ mod tests {
     async fn a_rate_limited_detail_read_is_not_retried() {
         let gql = Limited(std::sync::atomic::AtomicUsize::new(0));
 
-        let read = detail_rows(&gql, &["id".to_owned()], false).await;
+        let read = detail_rows(crate::testkit_bots::BOTS, &gql, &["id".to_owned()], false).await;
 
         let Err(failure) = read else {
             panic!("{read:?}");
@@ -391,7 +398,13 @@ mod tests {
             search_from_reply(&empty).map(|_| ()),
             Err(ReplyError::NoSearch)
         );
-        assert_eq!(rows_from_details(&bad), Err(github()));
-        assert_eq!(rows_from_details(&empty), Err(ReplyError::NoPullRequests));
+        assert_eq!(
+            rows_from_details(crate::testkit_bots::BOTS, &bad),
+            Err(github())
+        );
+        assert_eq!(
+            rows_from_details(crate::testkit_bots::BOTS, &empty),
+            Err(ReplyError::NoPullRequests)
+        );
     }
 }
