@@ -30,7 +30,7 @@ use crate::repl_chain::chain_advice_for;
 use crate::sandbox;
 use crate::session::{
     clear_backgrounds, clear_subagent, clear_subagents, continuing_end, mark_background,
-    mark_compact, mark_subagent, pause_subagents, resume_subagent, subagent_record,
+    mark_compact, mark_subagent, owed_turn, pause_subagents, resume_subagent, subagent_record,
     take_background,
 };
 use crate::state::{
@@ -844,6 +844,9 @@ pub fn run(env: &Env, input: &Value, ports: &Ports<'_>, timer: &mut Timer) -> Op
     };
 
     timer.payload(Some(event), str_field(input, "tool_name"));
+
+    // before anything below resets the turn receipt, the card or the call markers
+    owed_turn(&meta, ws, event, input);
 
     if event == "PreCompact" && str_field(input, "trigger") == Some("auto") {
         drop(mark_compact(&meta, ws, now));

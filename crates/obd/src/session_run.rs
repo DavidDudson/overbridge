@@ -2,7 +2,8 @@
 //!
 //! `/session/*` is answered from an [`ob_pty::Host`] whose sessions outlive every client, with the
 //! supervisor that restarts a supervised agent. Agent state is never written here: it stays
-//! hook-driven, so every view reads the same files whoever hosts the terminal.
+//! hook-driven, so every view reads the same files whoever hosts the terminal. The one exception: a stop someone
+//! asked for settles what the turn owed (`ob_fs::owed`), which no hook can tell from a kill.
 //!
 //! A supervised session records `<meta>/agent/<ws>.launcher.json` with the agent's pid as both fields. `overbridge stop`
 //! then signals the agent itself, which the policy reads as "stay stopped", and `overbridge relaunch` leaves a request file and
@@ -708,6 +709,13 @@ fn taken(
     (stopped, request)
 }
 
+/// A stop someone asked for owes no resume; a kill from outside records nothing and does.
+fn settle_asked_stop(handle: &SessionHandle, id: &str, sup: &Supervise) {
+    if handle.asked_to_stop(id) {
+        drop(ob_fs::owed::settle(&sup.meta, &sup.ws));
+    }
+}
+
 async fn supervise(handle: SessionHandle, mut body: SpawnBody, mut sup: Supervise) {
     let id = body.id.clone();
     let mut streak = 0_u32;
@@ -722,6 +730,7 @@ async fn supervise(handle: SessionHandle, mut body: SpawnBody, mut sup: Supervis
         record_launcher(&sup, &id, child);
         let ended_to_relaunch = wait_for_exit(&session, &sup).await;
         clear_launcher(&sup.meta, &sup.ws, child);
+        settle_asked_stop(&handle, &id, &sup);
         if kept_down(&sup.meta, &sup.ws) {
             break;
         }

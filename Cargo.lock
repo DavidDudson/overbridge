@@ -6134,6 +6134,7 @@ dependencies = [
  "ob-stack",
  "ob-stacks",
  "ob-sweep",
+ "ob-task",
  "ob-termtext",
  "ob-tickets",
  "ob-time",
