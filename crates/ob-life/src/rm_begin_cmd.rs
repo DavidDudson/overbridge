@@ -41,7 +41,10 @@ pub(crate) fn run(ctx: &Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
                 let obd = ctx.obd.map(|api| -> &dyn SessionApi { api });
 
                 held_value(obd, held).or_else(|| {
-                    read_again(ctx.env, ctx.bots, held, obd).map(serde_json::Value::Object)
+                    read_again(ctx.env, ctx.bots, held, obd)
+                        .ok()
+                        .flatten()
+                        .map(serde_json::Value::Object)
                 })
             },
         },

@@ -819,8 +819,10 @@ fn state_in(meta: &Path) -> Result<StateIn, ViewError> {
 
 /// `state` as the builders read it, each claim through `state_view`.
 fn typed(state: &Value) -> Result<StateIn, ViewError> {
-    let read = StateIn::deserialize(state).map_err(|err| ViewError::State(err.to_string()))?;
     let all = Workspaces::of(state)?;
+    // before serde, which rejects a wrong branch or PR without naming it
+    all.check()?;
+    let read = StateIn::deserialize(state).map_err(|err| ViewError::State(err.to_string()))?;
     let workspaces = read.workspaces.try_map(|name, workspace| {
         let claims = all
             .record(name)?
@@ -1124,7 +1126,10 @@ fn requests_view(meta: &Path, now: u64) -> Result<Value, ViewError> {
 fn workspace_names(meta: &Path) -> Result<Vec<String>, ViewError> {
     let state = state(meta)?;
 
-    Ok(Workspaces::of(&state)?.fields().keys().cloned().collect())
+    Workspaces::of(&state)?
+        .all()
+        .map(|record| Ok(record?.name().to_owned()))
+        .collect()
 }
 
 fn request_events(meta: &Path, ws: &str) -> Vec<requests::Event> {

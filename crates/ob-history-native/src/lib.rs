@@ -150,6 +150,8 @@ fn link_repos(record: Record<'_>) -> std::io::Result<Vec<(&str, RepoClaim)>> {
         .map_err(std::io::Error::other)?
         .into_iter()
         .map(|claim| {
+            claim.branch().map_err(std::io::Error::other)?;
+            claim.pr().map_err(std::io::Error::other)?;
             let read = RepoClaim::deserialize(Value::Object(claim.fields().clone()))?;
 
             Ok((claim.repo(), read))
@@ -270,9 +272,11 @@ fn listed(meta: &Path) -> Result<Option<BTreeSet<String>>, StateError> {
         return Ok(None);
     };
 
-    Ok(Some(
-        Workspaces::of(&state)?.fields().keys().cloned().collect(),
-    ))
+    Workspaces::of(&state)?
+        .all()
+        .map(|record| Ok(record?.name().to_owned()))
+        .collect::<Result<_, StateError>>()
+        .map(Some)
 }
 
 /// `max-parallel` of the first claimed repo whose worktree exists.
@@ -1007,6 +1011,30 @@ mod tests {
         assert_eq!(
             claims(meta.path()).err().map(|fault| fault.to_string()),
             Some("state.json: workspaces.w.repos.app is a number, not a mapping".to_owned())
+        );
+    }
+
+    #[test]
+    fn a_wrong_shaped_workspace_or_pr_is_named() {
+        let meta = tempfile::tempdir().expect("meta");
+        let state = r#"{"workspaces":{"w":1}}"#;
+        std::fs::write(meta.path().join("state.json"), state).expect("state");
+        let unlisted = listed(meta.path()).err().map(|fault| fault.to_string());
+        let claim = serde_json::json!({"workspaces":{"w":{"repos":{"app":{"pr":"7"}}}}});
+        let linked = records(Some(&claim))
+            .expect("records")
+            .into_iter()
+            .find_map(|record| link_repos(record).err())
+            .map(|fault| fault.to_string());
+
+        assert_eq!(
+            [unlisted, linked],
+            [
+                Some("state.json: workspaces.w is a number, not a mapping".to_owned()),
+                Some(
+                    "state.json: workspaces.w.repos.app.pr is a string, not a PR number".to_owned()
+                ),
+            ]
         );
     }
 

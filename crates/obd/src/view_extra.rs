@@ -10,7 +10,7 @@ use std::path::Path;
 use std::time::SystemTime;
 
 use ob_git::GitRead as _;
-use ob_localreview::{Probe, review_row};
+use ob_localreview::{Probe, Unlisted, review_row};
 use ob_proto::gui::{FindingsStats, IdleWorkspace, Review, ReviewRow, Stats};
 use ob_proto::state_view::{self, StateError, Workspaces};
 use ob_stacks::worktree_path;
@@ -92,10 +92,13 @@ fn review_rows(
     alive: &dyn Fn(u32) -> bool,
     head_of: &dyn Fn(&str, &str) -> Option<String>,
     items_of: &dyn Fn(&str) -> Option<BTreeMap<String, bool>>,
-) -> Result<Vec<ReviewRow>, StateError> {
-    let workspaces = Workspaces::of(state)?
+) -> Result<Vec<ReviewRow>, Unreadable> {
+    let damaged = |fault: StateError| Unreadable(fault.to_string());
+    let workspaces = Workspaces::of(state)
+        .map_err(damaged)?
         .all()
-        .collect::<Result<Vec<_>, _>>()?;
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(damaged)?;
     let probe = Probe {
         now_ms,
         alive,
@@ -104,8 +107,12 @@ fn review_rows(
     };
     let mut rows: Vec<ReviewRow> = workspaces
         .into_iter()
-        .filter_map(|record| review_row(state, record, probe).ok())
-        .collect();
+        .filter_map(|record| match review_row(state, record, probe) {
+            Ok(row) => Some(Ok(row)),
+            Err(Unlisted::Unreadable(why)) => Some(Err(Unreadable(format!("state.json: {why}")))),
+            Err(_) => None,
+        })
+        .collect::<Result<_, _>>()?;
 
     rows.sort_by(order);
 
@@ -131,8 +138,7 @@ pub(crate) fn review(meta: &Path, now: SystemTime) -> Result<Value, Unreadable> 
         &pid_alive,
         &|ws, repo| git.head_sha(&worktree_path(root, ws, repo)),
         &|armada| ob_fs::armada_items(meta, armada),
-    )
-    .map_err(|fault| Unreadable(fault.to_string()))?;
+    )?;
 
     serde_json::to_value(Review { rows }).map_err(|err| Unreadable(err.to_string()))
 }
@@ -220,6 +226,17 @@ mod tests {
         let names: Vec<String> = rows(true).into_iter().map(|read| read.0).collect();
 
         assert_eq!(names, ["kept", "ws-9", "ws-10"]);
+    }
+
+    #[test]
+    fn a_damaged_claim_fails_the_list() {
+        let state = json!({ "workspaces": { "w": { "repos": { "app": 1 } } } });
+        let found = review_rows(&state, NOW, &|_| false, &|_, _| None, &|_| None);
+
+        assert_eq!(
+            found.err().map(|fault| fault.0),
+            Some("state.json: workspaces.w.repos.app is a number, not a mapping".to_owned())
+        );
     }
 
     #[test]

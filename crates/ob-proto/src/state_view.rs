@@ -132,6 +132,21 @@ impl<'state> Workspaces<'state> {
         })
     }
 
+    /// Refuses any record, claim, branch or PR that has the wrong shape.
+    ///
+    /// # Errors
+    /// The first wrong value, named.
+    pub fn check(self) -> Result<(), StateError> {
+        self.all().try_for_each(|record| {
+            record?.claims()?.into_iter().try_for_each(|claim| {
+                claim.branch()?;
+                claim.pr()?;
+
+                Ok(())
+            })
+        })
+    }
+
     /// Workspace `name`; none when there is no such one.
     ///
     /// # Errors

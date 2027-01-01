@@ -67,14 +67,14 @@ pub fn run(
         held: &|_| old.clone(),
         shared: server.shared,
     };
-    // `read` only says it cannot serve: name a damaged file here
-    if let Some(Err(fault)) = workspace(env, args).map(|ws| claims_of(env, &ws)) {
-        log(&format!("top: {fault}"));
+    let found = match read(env, args, &ports) {
+        Ok(Some(found)) => found,
+        Ok(None) => return Exit::Fallback,
+        Err(fault) => {
+            log(&format!("top: {fault}"));
 
-        return Exit::Code(1);
-    }
-    let Some(found) = read(env, args, &ports) else {
-        return Exit::Fallback;
+            return Exit::Code(1);
+        }
     };
 
     for line in &found.messages {
@@ -121,14 +121,18 @@ impl Old {
     }
 }
 
-#[must_use]
+/// [`read`] with nothing taken from the server's shared reads.
+///
+/// # Errors
+///
+/// As [`read`].
 pub fn read_live(
     env: &Env,
     bots: Bots,
     args: &[&str],
     worklist: &dyn Fn() -> Option<Value>,
     held: &dyn Fn(&str) -> Option<Value>,
-) -> Option<Refreshed> {
+) -> Result<Option<Refreshed>, StateError> {
     let ports = Ports {
         bots,
         gh: &CommandGh,
@@ -141,8 +145,29 @@ pub fn read_live(
     read(env, args, &ports)
 }
 
-#[must_use]
-pub fn read(env: &Env, args: &[&str], ports: &Ports<'_>) -> Option<Refreshed> {
+/// The refreshed cache of one workspace; none when this path cannot serve the request.
+///
+/// # Errors
+///
+/// `state.json` is unreadable, or a value read from it has the wrong shape.
+pub fn read(env: &Env, args: &[&str], ports: &Ports<'_>) -> Result<Option<Refreshed>, StateError> {
+    let Some(ws) = workspace(env, args) else {
+        return Ok(None);
+    };
+    let Some(claims) = claims_of(env, &ws)? else {
+        return Ok(None);
+    };
+
+    Ok(refreshed(env, args, ports, ws, &claims))
+}
+
+fn refreshed(
+    env: &Env,
+    args: &[&str],
+    ports: &Ports<'_>,
+    ws: String,
+    claims: &[Claim],
+) -> Option<Refreshed> {
     let Ports {
         bots,
         gh,
@@ -150,14 +175,12 @@ pub fn read(env: &Env, args: &[&str], ports: &Ports<'_>) -> Option<Refreshed> {
         held,
         shared,
     } = *ports;
-    let ws = workspace(env, args)?;
-    let claims = claims_of(env, &ws).ok()??;
     let old = old_cache((held)(&ws).as_ref())?;
-    let configs = repo_configs(env, &ws, &claims)?;
+    let configs = repo_configs(env, &ws, claims)?;
     let class = if claims.is_empty() {
         None
     } else {
-        match workspace_class(&claims, &configs, worklist)? {
+        match workspace_class(claims, &configs, worklist)? {
             Ranking::Ranked(class) => Some(class),
             Ranking::Unknown => old.priority.clone().map(|name| Class {
                 rank: 0,
@@ -190,7 +213,7 @@ pub fn read(env: &Env, args: &[&str], ports: &Ports<'_>) -> Option<Refreshed> {
         meta: &meta,
         root: &env.root,
         ws: &ws,
-        claims: &claims,
+        claims,
         shared,
         force: args.contains(&"--force"),
         old: Previous {
@@ -224,7 +247,7 @@ pub fn read(env: &Env, args: &[&str], ports: &Ports<'_>) -> Option<Refreshed> {
         ws: &ws,
         force: args.contains(&"--force"),
     };
-    cache.extend(button_entries(&ctx, &claims, &configs, &gathered, &old)?);
+    cache.extend(button_entries(&ctx, claims, &configs, &gathered, &old)?);
     let message = (!gathered.problems.is_empty()).then(|| gathered.problems.join("; "));
 
     cache.extend(
@@ -236,7 +259,7 @@ pub fn read(env: &Env, args: &[&str], ports: &Ports<'_>) -> Option<Refreshed> {
     let text = format!("{}\n", Json::Obj(cache).pretty());
     let cache: Value = serde_json::from_str(&text).ok()?;
 
-    record_outcome(env, &ws, &claims, &cache);
+    record_outcome(env, &ws, claims, &cache);
 
     Some(Refreshed {
         cache,
@@ -804,7 +827,8 @@ mod tests {
 
             serde_json::from_str(&std::fs::read_to_string(file).ok()?).ok()
         };
-        let found = read_live(env, crate::testkit_bots::BOTS, args, &|| None, &held)?;
+        let found =
+            read_live(env, crate::testkit_bots::BOTS, args, &|| None, &held).expect("state")?;
 
         Some(
             found

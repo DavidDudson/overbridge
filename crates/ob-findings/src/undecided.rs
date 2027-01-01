@@ -49,6 +49,7 @@ pub fn undecided_anywhere(
     let store = Store::new(meta);
     let state = state_view::read(std::fs::read_to_string(meta.join("state.json")))?;
     let workspaces = state.as_ref().map(Workspaces::of).transpose()?;
+    workspaces.map(Workspaces::check).transpose()?;
     let claims_branch = |ws: &str| -> Result<bool, StateError> {
         let claimed = workspaces
             .map(|all| all.record(ws))
@@ -266,6 +267,19 @@ mod tests {
         assert_eq!(
             found.err().map(|fault| fault.to_string()),
             Some("state.json: expected ident at line 1 column 2".to_owned())
+        );
+    }
+
+    #[test]
+    fn a_damaged_claim_is_reported_without_findings() {
+        let root = tempfile::tempdir().expect("root");
+        let state = r#"{"workspaces":{"w":{"repos":{"app":1}}}}"#;
+        std::fs::write(root.path().join("state.json"), state).expect("state");
+        let found = undecided_anywhere(root.path(), &["app"], "feat", None);
+
+        assert_eq!(
+            found.err().map(|fault| fault.to_string()),
+            Some("state.json: workspaces.w.repos.app is a number, not a mapping".to_owned())
         );
     }
 }
