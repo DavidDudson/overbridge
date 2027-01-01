@@ -20,6 +20,7 @@ mod facts;
 pub mod feedback;
 pub mod find;
 pub mod finished;
+pub mod finished_diff;
 pub mod finished_turns;
 pub mod held;
 pub mod hold;

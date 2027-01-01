@@ -454,9 +454,7 @@ fn fixes_in(
     repos: &BTreeMap<String, Option<String>>,
 ) -> Result<BTreeMap<String, String>, ViewError> {
     let state = state(meta)?;
-    let records = Workspaces::of(&state)?
-        .all()
-        .collect::<Result<Vec<_>, _>>()?;
+    let records = Workspaces::of(&state)?.all()?;
     let by_topic: BTreeMap<&str, &str> = records
         .iter()
         .filter_map(|record| Some((record.text("topic")?, record.name())))
@@ -1126,10 +1124,11 @@ fn requests_view(meta: &Path, now: u64) -> Result<Value, ViewError> {
 fn workspace_names(meta: &Path) -> Result<Vec<String>, ViewError> {
     let state = state(meta)?;
 
-    Workspaces::of(&state)?
-        .all()
-        .map(|record| Ok(record?.name().to_owned()))
-        .collect()
+    Ok(Workspaces::of(&state)?
+        .all()?
+        .into_iter()
+        .map(|record| record.name().to_owned())
+        .collect())
 }
 
 fn request_events(meta: &Path, ws: &str) -> Vec<requests::Event> {

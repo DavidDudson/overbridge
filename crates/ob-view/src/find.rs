@@ -57,9 +57,7 @@ pub struct Found {
 ///
 /// `workspaces` or a record is not a mapping.
 pub fn listed(state: &Value) -> Result<Vec<Record<'_>>, StateError> {
-    let records = Workspaces::of(state)?
-        .all()
-        .collect::<Result<Vec<_>, _>>()?;
+    let records = Workspaces::of(state)?.all()?;
 
     Ok(records
         .into_iter()

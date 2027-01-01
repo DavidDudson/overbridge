@@ -453,16 +453,27 @@ fn status_ignores_positionals_and_what_follows_a_double_dash() {
 }
 
 #[rstest]
-#[case::bad_json("{nope", "state.json: invalid JSON")]
+#[case::bad_json("{nope", "state.json: key must be a string")]
 #[case::not_a_mapping("[]", "state.json: expected a mapping")]
-#[case::workspaces_not_a_mapping(r#"{"workspaces":[]}"#, "state.json: workspaces is not a mapping")]
+#[case::workspaces_not_a_mapping(
+    r#"{"workspaces":[]}"#,
+    "state.json: workspaces is an array, not a mapping"
+)]
 #[case::record_not_a_mapping(
     r#"{"workspaces":{"a":5}}"#,
-    "state.json: workspace 'a' is not a mapping"
+    "state.json: workspaces.a is a number, not a mapping"
 )]
 #[case::repos_of_the_wrong_type(
     r#"{"workspaces":{"a":{"repos":"x"}}}"#,
-    "state.json: workspace 'a' has a repos of the wrong type"
+    "state.json: workspaces.a.repos is a string, not a mapping"
+)]
+#[case::claim_not_a_mapping(
+    r#"{"workspaces":{"a":{"repos":{"app":null}}}}"#,
+    "state.json: workspaces.a.repos.app is null, not a mapping"
+)]
+#[case::branch_of_the_wrong_type(
+    r#"{"workspaces":{"a":{"repos":{"app":{"branch":7}}}}}"#,
+    "state.json: workspaces.a.repos.app.branch is a number, not a string"
 )]
 fn status_words_a_state_file_it_cannot_use(#[case] state: &str, #[case] message: &str) {
     let dir = tempfile::tempdir().unwrap();

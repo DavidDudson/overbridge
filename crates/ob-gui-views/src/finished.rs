@@ -5,8 +5,8 @@ use std::collections::BTreeMap;
 
 use ob_gui_api::{Key, KeyOutcome, Modifiers, Query, StepMark};
 use ob_proto::gui::{
-    Finished, FinishedDecision, FinishedFacts, FinishedLeft, FinishedRelease, FinishedRow,
-    FinishedStep, FinishedSummary, ReleaseStep, StepStatus,
+    DiffView, Finished, FinishedDecision, FinishedFacts, FinishedLeft, FinishedRelease,
+    FinishedRow, FinishedStep, FinishedSummary, ReleaseStep, StepStatus,
 };
 
 use ob_time::age::SHORT_DAYS;
@@ -274,6 +274,9 @@ pub struct FinishedPane {
     /// The sections opened or closed by hand; the rest keep their default.
     folds: BTreeMap<FinishedSection, bool>,
     log: TurnLog,
+    diff: Slot<DiffView>,
+    /// Whether the picked one's whole diff covers the screen.
+    whole: bool,
 }
 
 impl FinishedPane {
@@ -284,6 +287,9 @@ impl FinishedPane {
         }
         if let ViewKey::FinishedTurns(ws) | ViewKey::FinishedTurn(ws, _) = key {
             return self.selected.as_ref() == Some(ws) && self.log.refresh(fetch, key);
+        }
+        if let ViewKey::FinishedDiff(ws) = key {
+            return self.selected.as_ref() == Some(ws) && self.diff.refresh(fetch, key);
         }
         let picked =
             matches!(key, ViewKey::FinishedSummary(ws) if self.selected.as_ref() == Some(ws));
@@ -357,6 +363,8 @@ impl FinishedPane {
             self.shown = None;
             self.folds = BTreeMap::new();
             self.log = TurnLog::default();
+            self.diff = Slot::new();
+            self.whole = false;
         }
     }
 
@@ -377,7 +385,7 @@ impl FinishedPane {
         self.pick(Some(ws.to_owned()));
     }
 
-    /// Up and down move the selection and stop at the ends.
+    /// Up and down move the selection and stop at the ends; `d` opens the whole diff.
     pub fn key(&mut self, key: &Key) -> KeyOutcome {
         if key.modifiers != Modifiers::NONE {
             return KeyOutcome::Ignored;
@@ -385,6 +393,10 @@ impl FinishedPane {
         let delta = match key.name.as_str() {
             "j" | "down" => 1,
             "k" | "up" => -1,
+            "d" => {
+                self.open_whole();
+                return KeyOutcome::Consumed;
+            }
             _other => return KeyOutcome::Ignored,
         };
         if let Some(at) = self.position() {
@@ -434,6 +446,7 @@ impl FinishedPane {
     pub fn toggle(&mut self, section: FinishedSection) {
         let open = self.is_open(section);
 
+        self.retry_diff();
         self.folds.insert(section, !open);
     }
 
@@ -449,6 +462,7 @@ impl FinishedPane {
     pub fn toggle_all(&mut self) {
         let open = !self.all_open();
 
+        self.retry_diff();
         self.folds = FinishedSection::ALL
             .into_iter()
             .map(|section| (section, open))
@@ -464,11 +478,53 @@ impl FinishedPane {
         self.log.act(act);
     }
 
+    pub fn open_whole(&mut self) {
+        self.retry_diff();
+        self.whole = self.selected.is_some();
+    }
+
+    /// Asking for a diff again reads again one that failed.
+    fn retry_diff(&mut self) {
+        if self.diff_failed() {
+            self.diff = Slot::new();
+        }
+    }
+
+    /// Whether the picked one's diff read failed with nothing to show.
+    #[must_use]
+    pub fn diff_failed(&self) -> bool {
+        self.diff.model().is_none() && self.diff.error().is_some()
+    }
+
+    pub const fn close_whole(&mut self) {
+        self.whole = false;
+    }
+
+    #[must_use]
+    pub const fn whole(&self) -> bool {
+        self.whole
+    }
+
+    /// The diff of the picked workspace, once read.
+    #[must_use]
+    pub const fn diff(&self) -> Option<&DiffView> {
+        self.diff.model()
+    }
+
+    /// The diff is read only once something shows it: it costs a call per pull request.
+    fn wants_diff(&self) -> bool {
+        self.whole || self.is_open(FinishedSection::Diff)
+    }
+
     /// The reads this screen shows.
     #[must_use]
     pub fn view_keys(&self) -> Vec<ViewKey> {
         let picked = self.selected.iter().flat_map(|ws| {
-            std::iter::once(ViewKey::FinishedSummary(ws.clone())).chain(self.log.keys(ws))
+            let diff = self.wants_diff().then(|| ViewKey::FinishedDiff(ws.clone()));
+
+            std::iter::once(ViewKey::FinishedSummary(ws.clone()))
+                .chain(self.log.keys(ws))
+                .chain(diff)
         });
 
         std::iter::once(ViewKey::Finished).chain(picked).collect()
@@ -478,13 +534,17 @@ impl FinishedPane {
     #[must_use]
     pub fn unread(&self) -> Vec<ViewKey> {
         let unread = self.summary.model().is_none() && self.summary.error().is_none();
+        let unread_diff =
+            self.wants_diff() && self.diff.model().is_none() && self.diff.error().is_none();
 
         self.selected
             .iter()
             .flat_map(|ws| {
                 let summary = unread.then(|| ViewKey::FinishedSummary(ws.clone()));
 
-                summary.into_iter().chain(self.log.unread(ws))
+                let diff = unread_diff.then(|| ViewKey::FinishedDiff(ws.clone()));
+
+                summary.into_iter().chain(self.log.unread(ws)).chain(diff)
             })
             .collect()
     }
@@ -494,6 +554,7 @@ impl FinishedPane {
             .error()
             .into_iter()
             .chain(self.summary.error())
+            .chain(self.diff.error())
             .chain(self.log.errors())
     }
 }
@@ -620,6 +681,42 @@ mod tests {
     #[case(7, "Earlier")]
     fn rows_group_by_age(#[case] days: i32, #[case] group: &str) {
         assert_eq!(age_group(days), group);
+    }
+
+    #[test]
+    fn a_failed_diff_read_is_read_again_when_asked_for_again() {
+        let mut pane = listed();
+        press(&mut pane, "j");
+        pane.refresh(&Served(SUMMARY), &ViewKey::FinishedSummary("w1".to_owned()));
+        press(&mut pane, "d");
+        pane.refresh(&Served("not json"), &ViewKey::FinishedDiff("w1".to_owned()));
+        let turns = ViewKey::FinishedTurns("w1".to_owned());
+        assert_eq!(
+            (pane.diff_failed(), pane.unread()),
+            (true, vec![turns.clone()])
+        );
+
+        press(&mut pane, "d");
+
+        assert_eq!(
+            (pane.diff_failed(), pane.unread()),
+            (false, vec![turns, ViewKey::FinishedDiff("w1".to_owned())])
+        );
+    }
+
+    #[test]
+    fn a_failed_read_after_a_good_one_keeps_the_diff_shown() {
+        let mut pane = listed();
+        press(&mut pane, "j");
+        pane.refresh(&Served(SUMMARY), &ViewKey::FinishedSummary("w1".to_owned()));
+        press(&mut pane, "d");
+        let key = ViewKey::FinishedDiff("w1".to_owned());
+        pane.refresh(&Served(r#"{"repos":[]}"#), &key);
+        pane.refresh(&Served("not json"), &key);
+
+        press(&mut pane, "d");
+
+        assert_eq!((pane.diff_failed(), pane.diff().is_some()), (false, true));
     }
 
     #[test]

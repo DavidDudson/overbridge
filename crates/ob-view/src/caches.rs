@@ -182,9 +182,7 @@ fn review_envs(meta: &Path) -> Result<Vec<prs::Env>, StateError> {
     let Some(state) = state_view::read(fs::read_to_string(meta.join("state.json")))? else {
         return Ok(Vec::new());
     };
-    let records = Workspaces::of(&state)?
-        .all()
-        .collect::<Result<Vec<_>, _>>()?;
+    let records = Workspaces::of(&state)?.all()?;
 
     Ok(records
         .into_iter()

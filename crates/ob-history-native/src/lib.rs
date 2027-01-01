@@ -137,10 +137,7 @@ fn read_state(meta: &Path) -> Result<Option<Value>, StateError> {
 
 /// Every workspace of `state`, in the order written.
 fn records(state: Option<&Value>) -> Result<Vec<Record<'_>>, StateError> {
-    state.map_or_else(
-        || Ok(Vec::new()),
-        |state| Workspaces::of(state)?.all().collect(),
-    )
+    state.map_or_else(|| Ok(Vec::new()), |state| Workspaces::of(state)?.all())
 }
 
 /// The claims of `record` as links are built from them.
@@ -272,11 +269,13 @@ fn listed(meta: &Path) -> Result<Option<BTreeSet<String>>, StateError> {
         return Ok(None);
     };
 
-    Workspaces::of(&state)?
-        .all()
-        .map(|record| Ok(record?.name().to_owned()))
-        .collect::<Result<_, StateError>>()
-        .map(Some)
+    Ok(Some(
+        Workspaces::of(&state)?
+            .all()?
+            .into_iter()
+            .map(|record| record.name().to_owned())
+            .collect(),
+    ))
 }
 
 /// `max-parallel` of the first claimed repo whose worktree exists.

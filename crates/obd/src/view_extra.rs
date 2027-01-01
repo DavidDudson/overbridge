@@ -4,15 +4,15 @@
 //! when missing or older than `PERF_MAX_AGE_MS`) with the findings statistics of `ob_findings`.
 //! `review` lists the workspaces whose local-review mark still holds, newest first.
 
+use ob_proto::state_view::{StateError, Workspaces};
 use std::cmp::Ordering;
 use std::collections::BTreeMap;
 use std::path::Path;
 use std::time::SystemTime;
 
 use ob_git::GitRead as _;
-use ob_localreview::{Probe, Unlisted, review_row};
+use ob_localreview::{Probe, review_row};
 use ob_proto::gui::{FindingsStats, IdleWorkspace, Review, ReviewRow, Stats};
-use ob_proto::state_view::{self, StateError, Workspaces};
 use ob_stacks::worktree_path;
 use ob_state::natural::{compare, judgeable};
 use serde::Deserialize;
@@ -92,13 +92,9 @@ fn review_rows(
     alive: &dyn Fn(u32) -> bool,
     head_of: &dyn Fn(&str, &str) -> Option<String>,
     items_of: &dyn Fn(&str) -> Option<BTreeMap<String, bool>>,
-) -> Result<Vec<ReviewRow>, Unreadable> {
-    let damaged = |fault: StateError| Unreadable(fault.to_string());
-    let workspaces = Workspaces::of(state)
-        .map_err(damaged)?
-        .all()
-        .collect::<Result<Vec<_>, _>>()
-        .map_err(damaged)?;
+) -> Result<Vec<ReviewRow>, StateError> {
+    let workspaces = Workspaces::of(state)?;
+    workspaces.check()?;
     let probe = Probe {
         now_ms,
         alive,
@@ -106,13 +102,10 @@ fn review_rows(
         items_of,
     };
     let mut rows: Vec<ReviewRow> = workspaces
+        .all()?
         .into_iter()
-        .filter_map(|record| match review_row(state, record, probe) {
-            Ok(row) => Some(Ok(row)),
-            Err(Unlisted::Unreadable(why)) => Some(Err(Unreadable(format!("state.json: {why}")))),
-            Err(_) => None,
-        })
-        .collect::<Result<_, _>>()?;
+        .filter_map(|record| review_row(state, record, probe).ok())
+        .collect();
 
     rows.sort_by(order);
 
@@ -127,9 +120,10 @@ fn epoch_ms(now: SystemTime) -> u64 {
 }
 
 pub(crate) fn review(meta: &Path, now: SystemTime) -> Result<Value, Unreadable> {
-    let text = std::fs::read_to_string(meta.join("state.json"))
-        .map_err(|err| Unreadable(format!("state.json: {err}")))?;
-    let state = state_view::parse(&text).map_err(|fault| Unreadable(fault.to_string()))?;
+    let damaged = |err: StateError| Unreadable(err.to_string());
+    let state = crate::state_read::value(meta)
+        .map_err(damaged)?
+        .ok_or_else(|| Unreadable("there is no state.json".to_owned()))?;
     let root = meta.parent().unwrap_or(meta);
     let git = ob_git::Git::default();
     let rows = review_rows(
@@ -138,7 +132,8 @@ pub(crate) fn review(meta: &Path, now: SystemTime) -> Result<Value, Unreadable> 
         &pid_alive,
         &|ws, repo| git.head_sha(&worktree_path(root, ws, repo)),
         &|armada| ob_fs::armada_items(meta, armada),
-    )?;
+    )
+    .map_err(damaged)?;
 
     serde_json::to_value(Review { rows }).map_err(|err| Unreadable(err.to_string()))
 }
@@ -229,13 +224,29 @@ mod tests {
     }
 
     #[test]
-    fn a_damaged_claim_fails_the_list() {
-        let state = json!({ "workspaces": { "w": { "repos": { "app": 1 } } } });
+    fn a_damaged_record_is_an_error_not_a_missing_row() {
+        let found = review_rows(
+            &json!({ "workspaces": { "w1": { "repos": [] } } }),
+            NOW,
+            &|_| false,
+            &|_, _| None,
+            &|_| None,
+        );
+
+        assert_eq!(
+            found.err().map(|error| error.to_string()),
+            Some("state.json: workspaces.w1.repos is an array, not a mapping".to_owned())
+        );
+    }
+
+    #[test]
+    fn a_damaged_claim_pr_fails_the_list() {
+        let state = json!({ "workspaces": { "w": { "repos": { "app": { "pr": "7" } } } } });
         let found = review_rows(&state, NOW, &|_| false, &|_, _| None, &|_| None);
 
         assert_eq!(
-            found.err().map(|fault| fault.0),
-            Some("state.json: workspaces.w.repos.app is a number, not a mapping".to_owned())
+            found.err().map(|fault| fault.to_string()),
+            Some("state.json: workspaces.w.repos.app.pr is a string, not a PR number".to_owned())
         );
     }
 

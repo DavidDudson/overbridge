@@ -15,6 +15,7 @@ pub enum FinishedSection {
     Decisions,
     /// Follow-up tickets and open findings.
     Left,
+    Diff,
     Cost,
     Checks,
     /// What became of each step.
@@ -24,9 +25,10 @@ pub enum FinishedSection {
 }
 
 impl FinishedSection {
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 7] = [
         Self::Decisions,
         Self::Left,
+        Self::Diff,
         Self::Cost,
         Self::Checks,
         Self::Steps,
@@ -39,7 +41,7 @@ impl FinishedSection {
         match self {
             Self::Decisions => !summary.facts.decisions.is_empty(),
             Self::Left => !summary.facts.left.is_empty(),
-            Self::Cost | Self::Checks | Self::Steps | Self::Turns => true,
+            Self::Diff | Self::Cost | Self::Checks | Self::Steps | Self::Turns => true,
         }
     }
 
@@ -48,6 +50,7 @@ impl FinishedSection {
         match self {
             Self::Decisions => "Decisions",
             Self::Left => "Left for later",
+            Self::Diff => "Diff",
             Self::Cost => "Cost",
             Self::Checks => "Checks",
             Self::Steps => "Steps",
@@ -61,7 +64,7 @@ impl FinishedSection {
     pub fn opens_first(self, summary: &FinishedSummary) -> bool {
         match self {
             Self::Decisions | Self::Left => true,
-            Self::Cost | Self::Steps | Self::Turns => false,
+            Self::Diff | Self::Cost | Self::Steps | Self::Turns => false,
             Self::Checks => {
                 let local = local_checks(summary).count();
                 let ran = local > 0 || summary.facts.checks_passed.is_some();
@@ -77,6 +80,7 @@ impl FinishedSection {
         match self {
             Self::Decisions => summary.facts.decisions.len().to_string(),
             Self::Left => summary.facts.left.len().to_string(),
+            Self::Diff => shipped_size(&summary.facts),
             Self::Cost => cost_digest(summary),
             Self::Checks => checks_digest(summary),
             Self::Steps => steps_digest(summary),
@@ -297,6 +301,7 @@ mod tests {
             [
                 "0",
                 "0",
+                "lines not recorded",
                 "not recorded",
                 "local checks not recorded · CI: not recorded",
                 "not recorded",
@@ -368,10 +373,11 @@ mod tests {
         assert_eq!(
             (drawn(&none), drawn(&some), left_lines(&some.facts)),
             (
-                vec!["Cost", "Checks", "Steps", "Turn log"],
+                vec!["Diff", "Cost", "Checks", "Steps", "Turn log"],
                 vec![
                     "Decisions",
                     "Left for later",
+                    "Diff",
                     "Cost",
                     "Checks",
                     "Steps",

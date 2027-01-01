@@ -167,6 +167,24 @@ fn finished_results_are_stored_delivered_and_marked_read() {
 }
 
 #[test]
+fn results_stored_by_a_killed_obd_are_still_delivered_once() {
+    let dir = tempfile::tempdir().expect("tmp");
+    seed(dir.path(), true);
+    let stored = event_of(&[batch(true)], Some("/r.txt"), 1_000);
+    assert!(inbox::update(dir.path(), "w", &SystemPace, |_| vec![
+        stored
+    ]));
+    let mut acts = Acts::default();
+    let got = run(dir.path(), &plain(), 5_000, &closed(), &mut acts);
+    let events = inbox::read(dir.path(), "w");
+
+    assert_eq!(got.delivered, vec!["w".to_owned()]);
+    assert_eq!(events.len(), 1);
+    assert_eq!(events[0].read_at_ms, Some(5_000));
+    assert_eq!(left(dir.path()), 0);
+}
+
+#[test]
 fn results_read_and_then_trimmed_are_not_delivered_again() {
     let dir = tempfile::tempdir().expect("tmp");
     let id = rules::event_id(&[batch(true)]);
