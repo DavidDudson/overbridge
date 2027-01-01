@@ -25,7 +25,7 @@ const PM_VALUE_FLAGS: [&str; 7] = [
 ];
 
 /// Programs whose `-c`/`--command`/`--run` value, or the words after `--`, is a command line.
-const COMMAND_FLAG_PROGRAMS: [&str; 12] = [
+pub(crate) const COMMAND_FLAG_PROGRAMS: [&str; 12] = [
     "ob",
     "nix",
     "nix-shell",
@@ -39,7 +39,7 @@ const COMMAND_FLAG_PROGRAMS: [&str; 12] = [
     "volta",
     "proto",
 ];
-const COMMAND_FLAGS: [&str; 3] = ["-c", "--command", "--run"];
+pub(crate) const COMMAND_FLAGS: [&str; 3] = ["-c", "--command", "--run"];
 
 /// Interpreters run on a script: the script's name stands in for the program.
 const SCRIPT_INTERPRETERS: [&str; 4] = ["node", "nodejs", "bun", "deno"];
@@ -108,7 +108,7 @@ pub struct Invocation {
     pub manager_flags: Vec<String>,
 }
 
-fn basename(word: &str) -> &str {
+pub(crate) fn basename(word: &str) -> &str {
     word.rsplit('/').next().unwrap_or(word)
 }
 

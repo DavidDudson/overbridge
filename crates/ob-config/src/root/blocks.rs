@@ -82,6 +82,10 @@ pub(super) fn parse_blocks(pred: &mut Problems, vocabulary: Vocabulary, raw: &Ob
     }
 
     out.insert("bundledMods".into(), not_false(raw, "bundled-mods").into());
+    let off = pred.string_list(raw, "mods-off", "").unwrap_or_default();
+    if !off.is_empty() {
+        out.insert("modsOff".into(), off.into());
+    }
     out.insert("prices".into(), parse_prices(pred, raw.get("prices")));
     // Absent unless set: the built-in rates live with the code that prices jobs.
     if let Some(rates) = def(raw, "runner-rates") {

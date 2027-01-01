@@ -144,9 +144,14 @@ pub(crate) fn chat_launcher(root: &Path) -> crate::chat_run::Launch {
     let root = root.to_path_buf();
 
     std::sync::Arc::new(move |ws: &str, fresh: bool| {
-        on_site(&root, |site, process| {
+        let built = on_site(&root, |site, process| {
             ob_launch::chat_spec(site, ws, fresh, process)
-        })
+        });
+        if built.is_ok() {
+            crate::mods_view::record_start(&root, ws);
+        }
+
+        built
     })
 }
 
@@ -155,9 +160,9 @@ pub(crate) fn chat_launcher(root: &Path) -> crate::chat_run::Launch {
 pub fn rebuilder(root: &Path) -> crate::session_run::Rebuild {
     let root = root.to_path_buf();
 
-    std::sync::Arc::new(move |ws: &str| {
+    std::sync::Arc::new(move |ws: &str, role| {
         on_site(&root, |site, process| {
-            ob_launch::supervised(site, ws, process)
+            ob_launch::supervised(site, (ws, role), process)
         })
     })
 }

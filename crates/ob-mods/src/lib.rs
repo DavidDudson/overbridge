@@ -64,7 +64,7 @@ impl std::fmt::Debug for Io<'_> {
     }
 }
 
-fn root_settings(ctx: &Ctx) -> Res<(PathBuf, bool)> {
+fn root_settings(ctx: &Ctx) -> Res<(PathBuf, bool, Vec<String>)> {
     let file = ctx.root.join("config.yml");
     let layers =
         ob_config::load_root_layers(&file, ctx.vocabulary).map_err(|err| Fail(err.to_string()))?;
@@ -83,6 +83,7 @@ fn root_settings(ctx: &Ctx) -> Res<(PathBuf, bool)> {
             &ctx.root,
         ),
         enabled,
+        ob_ws::mods_off(json),
     ))
 }
 
@@ -98,12 +99,13 @@ fn mods_command(ctx: &Ctx, runner: &dyn Runner, io: &Io<'_>, rest: &[String]) ->
     if sub != "ls" && ctx.under_claude {
         return Err(Fail::new(AGENT_REFUSAL));
     }
-    let (dir, enabled) = root_settings(ctx)?;
+    let (dir, enabled, off) = root_settings(ctx)?;
     let bundled = ctx.package.as_ref().map(|package| package.join("mods"));
     let deps = Deps {
         dir: &dir,
         bundled: bundled.as_deref(),
         bundled_enabled: enabled,
+        off: &off,
         runner,
         out: io.out,
     };
@@ -142,11 +144,12 @@ fn upgrade_command(ctx: &Ctx, runner: &dyn Runner, io: &Io<'_>, rest: &[String])
     if rest.len() > 1 {
         return Err(Fail::new(upgrade::USAGE));
     }
-    let (dir, enabled) = root_settings(ctx)?;
+    let (dir, enabled, off) = root_settings(ctx)?;
     let deps = Deps {
         dir: &dir,
         bundled: None,
         bundled_enabled: enabled,
+        off: &off,
         runner,
         out: io.out,
     };

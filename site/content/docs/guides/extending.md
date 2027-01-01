@@ -30,6 +30,8 @@ overbridge mods install <git-url|path>
 overbridge mods ls
 ```
 
+To stop loading a mod, switch it off on the window's Mods page under Settings, or list its name in `mods-off` in the root `config.yml`. That covers installed and bundled mods and applies at the next start or resume. What a mod draws shows only in the Claude Code view; its hooks run in both views. Only you can change the list: agents are refused.
+
 ## Decorate cards and lists
 
 A decorator adds your facts to workspace cards and to the Work and PRs lists. These two add a re-review marker to a review request and a PR number beside a Jira key:

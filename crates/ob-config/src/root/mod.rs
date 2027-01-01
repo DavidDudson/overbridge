@@ -54,6 +54,7 @@ const ROOT_KEYS: &[&str] = &[
     "agent-gate",
     "mods-dir",
     "bundled-mods",
+    "mods-off",
     "tmux-conf",
     "prices",
     "runner-rates",

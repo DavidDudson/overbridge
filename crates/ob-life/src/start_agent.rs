@@ -234,6 +234,7 @@ fn bundled_warnings(ctx: &Ctx<'_>, package: &Path) -> Vec<String> {
     }
     let home = PathBuf::from(non_empty(ctx.var, "HOME").unwrap_or_default());
     let claude = non_empty(ctx.var, "CLAUDE_CONFIG_DIR");
+    let off = json.map_or_default(ob_ws::mods_off);
     let mods = json.map(|loaded| {
         let dir = ob_ws::mods_dir(
             loaded.get("modsDir").and_then(Value::as_str),
@@ -248,7 +249,12 @@ fn bundled_warnings(ctx: &Ctx<'_>, package: &Path) -> Vec<String> {
         .as_ref()
         .map_or_else(Vec::new, ob_ws::PluginSettings::user_mod_names);
 
-    ob_ws::bundled_mod_problems(&package.join("mods"), &overridden)
+    let unloaded: Vec<&str> = overridden
+        .into_iter()
+        .chain(off.iter().map(String::as_str))
+        .collect();
+
+    ob_ws::bundled_mod_problems(&package.join("mods"), &unloaded)
 }
 
 /// Problems that leave the new tab's agent without the overbridge skills.
