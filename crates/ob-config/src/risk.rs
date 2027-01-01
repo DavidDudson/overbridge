@@ -340,6 +340,10 @@ impl RiskRow {
     #[must_use]
     pub fn next(&self) -> &'static str {
         let values = self.setting.values;
+        // the last value is the strictest, so a press on an unread one never loosens
+        if self.value == "unknown" {
+            return values.last().copied().unwrap_or_default();
+        }
         let after = values
             .iter()
             .position(|value| *value == self.value)
@@ -490,7 +494,7 @@ mod tests {
 
         assert_eq!(
             ["ready", "draft", "unknown"].map(next),
-            ["ready-on-green", "ready", "ready"]
+            ["ready-on-green", "ready", "draft"]
         );
     }
 
