@@ -3724,6 +3724,53 @@ fn an_announcement_plays_out_and_the_resting_button_opens_the_log(cx: &mut TestA
 }
 
 #[gpui::test]
+fn each_announcement_widens_from_the_icon_and_narrows_back_to_it(cx: &mut TestAppContext) {
+    let (shell, cx) = requests_shell(cx);
+    let entry = |number: u32| {
+        format!(
+            r#"{{"atMs":{number},"kind":"opened","repo":"o/app","number":{number},"title":"t","url":"https://example.test/{number}","ws":"ws2"}}"#
+        )
+    };
+    let read = |cx: &mut VisualTestContext, body: String| {
+        shell.update(cx, |shell, cx| {
+            shell.on_event(Event::Read(ViewKey::Milestones, Ok(body)), cx);
+            cx.notify();
+        });
+        cx.run_until_parked();
+    };
+    let width_after = |cx: &mut VisualTestContext, millis: u16| {
+        cx.executor()
+            .advance_clock(Duration::from_millis(u64::from(millis)));
+        cx.update(|window, _| window.refresh());
+        cx.run_until_parked();
+        cx.debug_bounds("title-milestones")
+            .expect("the button")
+            .size
+            .width
+    };
+    let half = motion::NEWS_SLIDE_MS / 2;
+    let play = |cx: &mut VisualTestContext, body: String| {
+        read(cx, body);
+        let start = width_after(cx, 0);
+        let opening = width_after(cx, half);
+        let open = width_after(cx, half);
+        width_after(cx, motion::NEWS_WHAT_MS - motion::NEWS_SLIDE_MS);
+        width_after(cx, motion::NEWS_WHICH_MS);
+        let closing = width_after(cx, half);
+        let closed = width_after(cx, half);
+        let idle = width_after(cx, motion::NEWS_SLIDE_MS);
+
+        assert_eq!((start, closed, idle), (px(28.0), px(28.0), px(28.0)));
+        assert!(px(28.0) < opening && opening < open);
+        assert!(px(28.0) < closing && closing < open);
+    };
+
+    read(cx, r#"{"entries":[]}"#.to_owned());
+    play(cx, format!(r#"{{"entries":[{}]}}"#, entry(7)));
+    play(cx, format!(r#"{{"entries":[{},{}]}}"#, entry(8), entry(7)));
+}
+
+#[gpui::test]
 fn a_press_on_an_announcement_opens_its_workspace(cx: &mut TestAppContext) {
     let (shell, cx) = requests_shell(cx);
     let entry = r#"{"atMs":1,"kind":"opened","repo":"o/app","number":7,"title":"t","url":"https://example.test/7","ws":"ws2"}"#;
