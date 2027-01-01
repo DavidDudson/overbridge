@@ -126,14 +126,14 @@ fn record(file: &Path) {
 }
 
 pub(super) fn open(shell: &Shell) -> bool {
-    shell.overlay == Overlay::Tab(Tab::Welcome)
+    shell.layers.overlay == Overlay::Tab(Tab::Welcome)
 }
 
 /// Only a plain press on the welcome in sight is Next, so a held or covered Enter never closes it.
 pub(super) fn takes_enter(shell: &Shell, event: &KeyDownEvent, window: &Window) -> bool {
     open(shell)
         && shell.focus.is_focused(window)
-        && matches!(shell.cover, Cover::None)
+        && matches!(shell.layers.cover, Cover::None)
         && !event.is_held
         && !event.keystroke.modifiers.modified()
         && event.keystroke.key == "enter"
@@ -342,6 +342,7 @@ mod tests {
         });
         cx.run_until_parked();
 
-        assert!(shell.read_with(cx, |shell, _| shell.overlay == Overlay::Tab(Tab::Settings)));
+        assert!(shell.read_with(cx, |shell, _| shell.layers.overlay
+            == Overlay::Tab(Tab::Settings)));
     }
 }

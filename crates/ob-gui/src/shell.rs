@@ -79,7 +79,6 @@ use crate::diff_column::{DiffColumn, HeaderRoom, Placement, Width};
 use crate::diffs::{Diffs, Loaded, Loader, Patched};
 use crate::disconnected_banner::{Banner, banner};
 use crate::empty_state;
-use crate::error_log::ErrorLog;
 use crate::finished_release;
 use crate::finished_view;
 use crate::fonts::{self, Typeset as _};
@@ -236,6 +235,8 @@ mod panes_host;
 mod pending_side;
 #[path = "popout_host.rs"]
 mod popout_host;
+#[path = "popover_glue.rs"]
+mod popover_glue;
 #[path = "popover_host.rs"]
 mod popover_host;
 #[path = "probe_host.rs"]
@@ -264,6 +265,8 @@ pub(crate) mod sdk_jump;
 mod sdk_view;
 #[path = "settings_host.rs"]
 mod settings_host;
+#[path = "shell_chrome.rs"]
+mod shell_chrome;
 #[path = "split_view.rs"]
 mod split_view;
 #[path = "top_panels.rs"]
@@ -279,8 +282,8 @@ use diff_header::DiffHeader;
 use header_host::HeaderHost;
 use header_row::HeaderRow;
 use more_host::MoreHost;
-use popover_host::PopoverHost;
 use reviews_host::ReviewsHost;
+use shell_chrome::{Layers, Menus, Reports, Scrolls};
 use top_panels::TopPanels;
 use work_host::WorkHost;
 
@@ -431,29 +434,17 @@ pub(crate) struct Shell {
     theme: Theme,
     controller: Controller,
     settings: Settings,
-    cover: Cover,
-    gallery_scroll: ScrollHandle,
-    list_scroll: ScrollHandle,
-    pane_scrolls: PaneScrolls,
+    layers: Layers,
+    reports: Reports,
+    menus: Menus,
+    scrolls: Scrolls,
     reviews: ReviewsHost,
-    dialog: Dialog,
-    shortcuts_scroll: ScrollHandle,
     perf_widgets: perf_view::Widgets,
-    /// Opened by `?`, so the shell had the keyboard and keeps it when the sheet closes.
-    shortcuts_by_key: bool,
     /// Dropping it stops the watch from reaching the window.
     _theme_task: Option<Task<()>>,
     /// The `gui-views` section as served at start.
     section: GuiViewsSection,
     removals: Removals,
-    /// A prompt for the next key, or why an action failed.
-    notice: Option<String>,
-    errors: ErrorLog,
-    needed: needed::Menu,
-    milestones: milestones::Menu,
-    palette: Option<PaletteState>,
-    /// Newest first.
-    recents: Vec<SharedString>,
     focus: FocusHandle,
     /// For a finished read that moves the keyboard.
     window: AnyWindowHandle,
@@ -471,7 +462,6 @@ pub(crate) struct Shell {
     proposals: ProposalsHost,
     changes: proposals_side::ProposalsSide,
     pending: pending_side::PendingSide,
-    overlay: Overlay,
     header: HeaderHost,
     artifacts: artifacts_host::ArtifactsHost,
     findings: findings_host::FindingsHost,
@@ -479,7 +469,6 @@ pub(crate) struct Shell {
     popouts: popout_host::Popouts,
     header_row: HeaderRow,
     heading: AgentHeading,
-    popover: PopoverHost,
     screensaver: screensaver_host::ScreensaverHost,
     pub(crate) thread: OrchestratorThread,
     /// The composer exists only when it is enabled.
@@ -566,13 +555,9 @@ impl Shell {
                 &launch,
                 &section,
             ))),
-            needed: needed::Menu::default(),
-            milestones: milestones::Menu::default(),
             work: WorkHost::new(window, cx),
             search: list_search::ListSearch::new(window, cx),
             finished: finished_host::FinishedFind::new(window, cx),
-            palette: None,
-            recents: Vec::new(),
             link: link_host::LinkHost::new(
                 launch.settings.sock.as_deref(),
                 link_glue::listening(&launch.settings, cx),
@@ -581,17 +566,14 @@ impl Shell {
             running: RunningScreen::default(),
             repos: ReposScreen::default(),
             started: launch.started,
+            layers: Layers::default(),
+            reports: Reports::default(),
+            menus: Menus::default(),
+            scrolls: Scrolls::default(),
             requests: requests_host(&root, reach.daemon.clone(), launch.stub.as_ref()),
             proposals: proposals_host(&root, reach.daemon.clone(), launch.stub.as_ref()),
             asks: requests_side::RequestsSide::default(),
-            cover: Cover::None,
-            gallery_scroll: ScrollHandle::new(),
-            list_scroll: ScrollHandle::new(),
-            pane_scrolls: PaneScrolls::default(),
-            dialog: Dialog::Closed,
-            shortcuts_scroll: ScrollHandle::new(),
             perf_widgets: perf_view::Widgets::new(Self::perf_filter_field(window, cx)),
-            shortcuts_by_key: false,
             _theme_task: theme_task(launch.theme_changes, cx),
             changes: proposals_side::ProposalsSide::default(),
             pending: pending_side::PendingSide::default(),
@@ -600,7 +582,6 @@ impl Shell {
                 reach.daemon.clone(),
                 keep.then(|| root.clone()),
             ),
-            overlay: Overlay::None,
             header: HeaderHost::default(),
             artifacts: artifacts_host::ArtifactsHost::default(),
             findings: findings_host::FindingsHost::default(),
@@ -608,7 +589,6 @@ impl Shell {
             popouts: popout_host::Popouts::default(),
             header_row: HeaderRow::default(),
             heading: AgentHeading::default(),
-            popover: PopoverHost::default(),
             screensaver: screensaver_host::ScreensaverHost::new(&launch.settings, window, cx),
             thread: OrchestratorThread::default(),
             chat,
@@ -636,8 +616,6 @@ impl Shell {
             settings: launch.settings,
             section,
             removals: Removals::default(),
-            notice: None,
-            errors: ErrorLog::default(),
             focus,
             reported: false,
             stats: FrameStats::default(),
@@ -715,7 +693,7 @@ impl Shell {
             return;
         };
         if self.diff.over.back.contains_key(&workspace) {
-            self.notice = Some("Close the open editor first".to_owned());
+            self.reports.notice = Some("Close the open editor first".to_owned());
             return;
         }
         let Some(path) = self.diff.diffs.file_path(&workspace, file) else {
@@ -739,7 +717,7 @@ impl Shell {
         };
         self.diff.column.close_full(&workspace);
         if self.start_editor(&workspace, (path, line), window, cx) {
-            self.overlay = Overlay::None;
+            self.layers.overlay = Overlay::None;
             self.diff.over.back.insert(workspace, back);
         } else {
             if back.pane {
@@ -910,14 +888,14 @@ impl Shell {
     /// The right side alone fills the split. Anything over the pane brings both sides back until it
     /// closes.
     fn right_only(&self, ws: &str) -> bool {
-        self.overlay == Overlay::None
+        self.layers.overlay == Overlay::None
             && self.diff.column.split.shows == Shows::Right
             && self.placement(ws) == Placement::Column
     }
 
     /// Whether the diff is the only side on screen.
     fn diff_alone(&self, ws: &str) -> bool {
-        self.overlay == Overlay::None
+        self.layers.overlay == Overlay::None
             && matches!(
                 split_view::drawn_sides(self, ws).as_slice(),
                 [side] if self.diff.column.sides.of(*side) == Content::Diff
@@ -937,7 +915,7 @@ impl Shell {
         self.controller
             .workspaces()
             .focused()
-            .filter(|_| !self.overlay.covers() && self.diff.column.width() == Width::Wide)
+            .filter(|_| !self.layers.overlay.covers() && self.diff.column.width() == Width::Wide)
             .map(str::to_owned)
     }
 
@@ -947,7 +925,7 @@ impl Shell {
         };
         self.focus_top(false);
         self.focus_turns(false);
-        self.overlay = Overlay::None;
+        self.layers.overlay = Overlay::None;
         self.diff.column.enlarged = None;
         self.diff.column.split.shows = shows;
         match self.diff.column.sides.side_of(Content::Diff) {
@@ -1150,7 +1128,7 @@ impl Shell {
             self.start_open(workspace.clone(), Opening::Cover, cx);
         }
         self.diff.clear_errors();
-        self.cover = Cover::None;
+        self.layers.cover = Cover::None;
         self.diff.over.full = Some(workspace);
         true
     }
@@ -1218,7 +1196,7 @@ impl Shell {
     /// The terminal about to be drawn may have been dropped by the cap. A slot that failed is left to the paths that
     /// retry it, so a frame never does.
     fn attach_visible_terminal(&mut self, cx: &mut Context<'_, Self>) {
-        match self.overlay {
+        match self.layers.overlay {
             Overlay::Tab(Tab::Orchestrator) => {
                 if !self.panes.terminals.has(&Terminals::orchestrator_id()) {
                     self.panes
@@ -1533,7 +1511,7 @@ impl Shell {
     }
 
     const fn open_tab(&self) -> Option<Tab> {
-        match self.overlay {
+        match self.layers.overlay {
             Overlay::Tab(tab) => Some(tab),
             Overlay::None | Overlay::Review | Overlay::Composer => None,
         }
@@ -1541,7 +1519,7 @@ impl Shell {
 
     /// Starts its session on first use.
     fn focus_tab(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
-        if self.overlay == Overlay::Tab(Tab::Orchestrator) {
+        if self.layers.overlay == Overlay::Tab(Tab::Orchestrator) {
             self.focus_overlay(window, cx);
             return;
         }
@@ -1566,7 +1544,7 @@ impl Shell {
     /// The tab's terminal takes it only when no overlay, diff or side pane has it.
     fn focus_pane(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
         self.focus_overlay(window, cx);
-        if self.overlay == Overlay::None
+        if self.layers.overlay == Overlay::None
             && self.diff_workspace().is_none()
             && !self.tops.focused
             && !self.side_list_focused()
@@ -1578,7 +1556,7 @@ impl Shell {
     /// Unless it is already the one shown.
     fn sync_top(&mut self, cx: &Context<'_, Self>) {
         self.sync_screen();
-        popover_host::sync(self, cx);
+        popover_glue::sync(self, cx);
         content_host::follow(self, cx);
         let Some(ws) = self.controller.panel_workspace().map(str::to_owned) else {
             if self.controller.workspaces().focused().is_none() {
@@ -1587,7 +1565,7 @@ impl Shell {
             } else if self.tops.shown.is_some() {
                 self.focus_top(false);
                 self.focus_turns(false);
-                popover_host::feed(self, Input::Dismiss, cx);
+                popover_glue::feed(self, Input::Dismiss, cx);
                 self.tops.parked = self.tops.shown.take();
             }
             self.tops.focused = false;
@@ -1723,7 +1701,7 @@ impl Shell {
         if self.turns_focused() {
             self.close_turns(window, cx);
         } else {
-            self.overlay = Overlay::None;
+            self.layers.overlay = Overlay::None;
             if let Some(sides) = split_view::split_sides(self) {
                 split_view::set_sides(self, self.sides_with_turns(sides, &ws), cx);
                 self.reveal_content(Content::Turns);
@@ -1737,7 +1715,7 @@ impl Shell {
     }
 
     fn turns_shown(&self) -> bool {
-        !self.overlay.covers() && split_view::turns_drawn(self)
+        !self.layers.overlay.covers() && split_view::turns_drawn(self)
     }
 
     /// The header's button, which closes the turns it shows whether or not they have the keyboard.
@@ -2029,7 +2007,7 @@ impl Shell {
             .as_ref()
             .and_then(|lines| u32::try_from(*lines.start()).ok());
         if self.diff.over.back.contains_key(ws) {
-            self.notice = Some("Close the open editor first".to_owned());
+            self.reports.notice = Some("Close the open editor first".to_owned());
             return;
         }
         self.edit_over_diff(ws.to_owned(), (&file, line), window, cx);
@@ -2037,12 +2015,12 @@ impl Shell {
 
     fn toggle_tab(&mut self, tab: Tab, window: &mut Window, cx: &mut Context<'_, Self>) {
         let target = Overlay::Tab(tab);
-        if self.overlay == target {
-            self.overlay = Overlay::None;
+        if self.layers.overlay == target {
+            self.layers.overlay = Overlay::None;
             self.focus_tab(window, cx);
             return;
         }
-        self.overlay = target;
+        self.layers.overlay = target;
         if tab.lists_prs() {
             self.tabs.prs_mut().show_yours(tab == Tab::Mine);
         }
@@ -2069,7 +2047,7 @@ impl Shell {
     }
 
     fn focus_overlay(&self, window: &mut Window, cx: &mut Context<'_, Self>) {
-        if self.overlay == Overlay::Tab(Tab::Orchestrator)
+        if self.layers.overlay == Overlay::Tab(Tab::Orchestrator)
             && !self.thread_shown()
             && !self.root_covered()
             && let Some(handle) = self
@@ -2088,7 +2066,7 @@ impl Shell {
     }
 
     fn root_prompted(&self) -> bool {
-        self.overlay == Overlay::Tab(Tab::Orchestrator)
+        self.layers.overlay == Overlay::Tab(Tab::Orchestrator)
             && self.thread_shown()
             && !self.root_covered()
     }
@@ -2115,7 +2093,7 @@ impl Shell {
         if key.modifiers.contains(Modifiers::ALT) && !enter {
             return false;
         }
-        if self.cover != Cover::None {
+        if self.layers.cover != Cover::None {
             return true;
         }
         if enter && key.modifiers == Modifiers::NONE && self.root_composer().is_blank() {
@@ -2142,7 +2120,7 @@ impl Shell {
     fn thread_read(&mut self, body: Result<String, FetchError>) -> bool {
         let had = self.thread.has_thread();
         let changed = self.thread.apply(body.map_err(|error| error.to_string()));
-        if !had && self.overlay == Overlay::Tab(Tab::Orchestrator) {
+        if !had && self.layers.overlay == Overlay::Tab(Tab::Orchestrator) {
             self.thread.show_terminal(true);
         }
 
@@ -2163,16 +2141,16 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) -> bool {
-        if self.cover == Cover::None
+        if self.layers.cover == Cover::None
             && !keystroke.modifiers.modified()
-            && self.overlay == Overlay::None
+            && self.layers.overlay == Overlay::None
             && !self.turns_focused()
             && sdk_view::ask_key(self, key, cx)
         {
             return true;
         }
         if !self.root_prompted()
-            || self.cover != Cover::None
+            || self.layers.cover != Cover::None
             || keystroke.modifiers.modified()
             || !self.root_composer().is_blank()
         {
@@ -2198,9 +2176,9 @@ impl Shell {
         {
             Answering::Ignored => return false,
             Answering::Failed => self.report(NO_ORCHESTRATOR),
-            Answering::Answered => self.notice = None,
+            Answering::Answered => self.reports.notice = None,
             Answering::Typing => {
-                self.notice = None;
+                self.reports.notice = None;
                 self.switch_thread(true, window, cx);
             }
         }
@@ -2210,8 +2188,8 @@ impl Shell {
     }
 
     fn leave_orchestrator(&mut self) {
-        if self.overlay == Overlay::Tab(Tab::Orchestrator) {
-            self.overlay = Overlay::None;
+        if self.layers.overlay == Overlay::Tab(Tab::Orchestrator) {
+            self.layers.overlay = Overlay::None;
         }
     }
 
@@ -2278,7 +2256,7 @@ impl Shell {
         let used = *key == ViewKey::AppsUsage && self.running.model.apply_usage(body);
         let changed = self.header.apps.apply(key, body);
         let focused = self.controller.workspaces().focused();
-        let usage = self.popover.open() == Some(&Hung::Usage);
+        let usage = self.menus.popover.open() == Some(&Hung::Usage);
         let headed = *key == ViewKey::Procs
             && match body {
                 Ok(text) => self.heading.apply(text, focused, usage),
@@ -2475,7 +2453,7 @@ impl Shell {
         };
         audit_view::screen(
             pane,
-            &self.pane_scrolls.audit,
+            &self.scrolls.panes.audit,
             &self.theme,
             header_row::draw(self, "audit", header, 0.0, cx),
             &on_act,
@@ -2556,7 +2534,7 @@ impl Shell {
                 back,
                 find: &self.finished.field,
             },
-            &self.pane_scrolls.finished,
+            &self.scrolls.panes.finished,
             &self.theme,
             &finished_view::Handlers {
                 whole: on_whole,
@@ -2577,7 +2555,7 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        self.cover = Cover::None;
+        self.layers.cover = Cover::None;
         self.diff.over.full = None;
         self.controller.turn_to(screen.screen);
         if screen.screen == Screen::Fleet {
@@ -2594,7 +2572,7 @@ impl Shell {
                 self.focus_overlay(window, cx);
             }
             None => {
-                self.overlay = Overlay::None;
+                self.layers.overlay = Overlay::None;
                 self.focus_pane(window, cx);
             }
         }
@@ -2639,27 +2617,29 @@ impl Shell {
     }
 
     fn toggle_shortcuts(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
-        if self.cover == Cover::Shortcuts {
-            self.cover = Cover::None;
-            if !self.shortcuts_by_key {
+        if self.layers.cover == Cover::Shortcuts {
+            self.layers.cover = Cover::None;
+            if !self.layers.shortcuts_by_key {
                 self.focus_pane(window, cx);
             }
         } else {
             self.show_shortcuts();
-            self.shortcuts_by_key = false;
+            self.layers.shortcuts_by_key = false;
             window.focus(&self.focus, cx);
         }
         cx.notify();
     }
 
     fn show_shortcuts(&mut self) {
-        self.cover = Cover::Shortcuts;
-        self.shortcuts_scroll.set_offset(gpui::Point::default());
+        self.layers.cover = Cover::Shortcuts;
+        self.layers
+            .shortcuts_scroll
+            .set_offset(gpui::Point::default());
     }
 
     fn comment_workspace(&self) -> Option<String> {
-        let uncovered = self.overlay == Overlay::None
-            && self.cover == Cover::None
+        let uncovered = self.layers.overlay == Overlay::None
+            && self.layers.cover == Cover::None
             && !self.tops.focused
             && !self.side_list_focused();
         let open = self.full_diff().is_some() || uncovered;
@@ -2669,12 +2649,12 @@ impl Shell {
 
     fn writing_reply(&self) -> bool {
         self.open_tab() == Some(Tab::Prs)
-            && self.cover == Cover::None
+            && self.layers.cover == Cover::None
             && self.reviews.diff.writing()
     }
 
     fn writing_question(&self) -> bool {
-        self.open_tab() == Some(Tab::Prs) && self.cover == Cover::None && self.tabs.asking()
+        self.open_tab() == Some(Tab::Prs) && self.layers.cover == Cover::None && self.tabs.asking()
     }
 
     fn write_question(&mut self, key: &Key, text: Option<&str>, cx: &Context<'_, Self>) -> bool {
@@ -2709,7 +2689,7 @@ impl Shell {
 
     /// True when a text field has the keyboard, so `?` is typed into it.
     fn typing(&self) -> bool {
-        let popup = matches!(self.overlay, Overlay::Tab(tab) if self.tabs.prompting(tab));
+        let popup = matches!(self.layers.overlay, Overlay::Tab(tab) if self.tabs.prompting(tab));
         let open: Vec<_> = [
             (popup, Field::Popup),
             (self.reviews.pane.noting(), Field::Note),
@@ -2732,14 +2712,14 @@ impl Shell {
         .filter_map(|(is_open, field)| is_open.then_some(field))
         .collect();
 
-        self.root_prompted() || is_typing(self.overlay, &open)
+        self.root_prompted() || is_typing(self.layers.overlay, &open)
     }
 
     fn place(&self) -> Place {
         if self.full_diff().is_some() {
             return Place::Diff;
         }
-        match self.overlay {
+        match self.layers.overlay {
             Overlay::Composer => Place::Composer,
             Overlay::Review if self.reviews.pane.reading() => Place::Chunks,
             Overlay::Review => Place::LocalReview,
@@ -2771,14 +2751,14 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) -> bool {
-        if self.cover != Cover::Shortcuts {
+        if self.layers.cover != Cover::Shortcuts {
             return false;
         }
         if screens::of_key(&event.keystroke).is_some()
             || CHORDS.iter().any(|chord| (chord.matches)(event))
             || chords_host::binds(self, &event.keystroke)
         {
-            self.cover = Cover::None;
+            self.layers.cover = Cover::None;
             return false;
         }
         let step = match event.keystroke.key.as_str() {
@@ -2787,10 +2767,10 @@ impl Shell {
             _ => 0.0,
         };
         if step != 0.0 {
-            let mut offset = self.shortcuts_scroll.offset();
-            let deepest = -f32::from(self.shortcuts_scroll.max_offset().y);
+            let mut offset = self.layers.shortcuts_scroll.offset();
+            let deepest = -f32::from(self.layers.shortcuts_scroll.max_offset().y);
             offset.y = px((f32::from(offset.y) + step).clamp(deepest, 0.0));
-            self.shortcuts_scroll.set_offset(offset);
+            self.layers.shortcuts_scroll.set_offset(offset);
         } else if event.keystroke.key == "escape" || is_help(&event.keystroke) {
             self.toggle_shortcuts(window, cx);
         }
@@ -2882,13 +2862,13 @@ impl Shell {
     }
 
     fn shortcuts_layer(&self, cx: &Context<'_, Self>) -> Option<Shortcuts> {
-        (self.cover == Cover::Shortcuts).then(|| {
+        (self.layers.cover == Cover::Shortcuts).then(|| {
             let shell = cx.entity().downgrade();
             Shortcuts::new(
                 &self.theme,
                 self.place(),
                 self.controller.leader_name(),
-                &self.shortcuts_scroll,
+                &self.layers.shortcuts_scroll,
             )
             .configured(crate::key_groups::configured(
                 &self.tabs.bound_keys(),
@@ -2926,12 +2906,12 @@ impl Shell {
         if !self.chat.enabled {
             return;
         }
-        self.overlay = if self.overlay == Overlay::Composer {
+        self.layers.overlay = if self.layers.overlay == Overlay::Composer {
             Overlay::None
         } else {
             Overlay::Composer
         };
-        if self.overlay == Overlay::Composer {
+        if self.layers.overlay == Overlay::Composer {
             self.composers.open(&ws, || {
                 ComposerHost::new(
                     &self.chat,
@@ -3096,14 +3076,17 @@ impl Shell {
         let pane = self.tabs.finished_shown();
         if let Some(row) = pane.position() {
             let child = finished_view::list_child(pane, row);
-            self.pane_scrolls.finished.scroll_to_item(child);
+            self.scrolls.panes.finished.scroll_to_item(child);
         }
     }
 
     fn follow_checks(&mut self, outcome: KeyOutcome, cx: &Context<'_, Self>) {
         self.reread_checks(cx);
         if outcome != KeyOutcome::Ignored {
-            checks_view::reveal(&self.pane_scrolls.checks, self.tabs.checks_shown().cursor());
+            checks_view::reveal(
+                &self.scrolls.panes.checks,
+                self.tabs.checks_shown().cursor(),
+            );
         }
     }
 
@@ -3111,7 +3094,10 @@ impl Shell {
         pick.apply(self.tabs.checks());
         // The clicked control holds the focus, where the shell hears no key.
         window.focus(&self.focus, cx);
-        checks_view::reveal(&self.pane_scrolls.checks, self.tabs.checks_shown().cursor());
+        checks_view::reveal(
+            &self.scrolls.panes.checks,
+            self.tabs.checks_shown().cursor(),
+        );
         if let Some((from, call)) = self.tabs.take_call() {
             self.post_tab_call(from, call, cx);
         }
@@ -3393,7 +3379,7 @@ impl Shell {
             }
             Event::Read(ViewKey::Review, body) => self.reviews.pane.apply(body),
             Event::Read(ViewKey::Proposals, body) => self.proposals.apply(body),
-            Event::Read(ViewKey::Milestones, body) => self.milestones.apply(body.ok()),
+            Event::Read(ViewKey::Milestones, body) => self.menus.milestones.apply(body.ok()),
             Event::Read(ViewKey::Requests, body) => self.requests_read(body),
             Event::Read(ViewKey::Thread, body) => self.thread_read(body),
             Event::Read(ViewKey::Components, body) => {
@@ -3484,11 +3470,13 @@ impl Shell {
 
     /// False, since only the read it asks for can change what is shown.
     fn checks_stale(&self, queue: bool, cx: &Context<'_, Self>) -> bool {
-        if self.overlay == Overlay::Tab(Tab::Checks) && self.tabs.checks_shows_queue() == queue {
+        if self.layers.overlay == Overlay::Tab(Tab::Checks)
+            && self.tabs.checks_shows_queue() == queue
+        {
             self.read_tab(Tab::Checks, cx);
         }
         let perf = self.tabs.perf_shown();
-        if !queue && self.overlay == Overlay::Tab(Tab::Perf) {
+        if !queue && self.layers.overlay == Overlay::Tab(Tab::Perf) {
             self.read_view(perf.runs_key(), cx);
         }
         false
@@ -3686,7 +3674,7 @@ impl Shell {
                 mains,
                 apps: self.link.apps,
                 limits,
-                errors: self.errors.newest().cloned().collect(),
+                errors: self.reports.errors.newest().cloned().collect(),
                 unseen: changelog_host::unseen(self),
             },
             &self.theme,
@@ -3714,11 +3702,11 @@ impl Shell {
 
     /// Taken before the panes, so a focused terminal never passes the key on to its agent.
     fn close_needed_on_escape(&mut self, event: &KeyDownEvent) -> bool {
-        let closes =
-            (self.needed.open || self.milestones.open) && key_of(&event.keystroke).name == "escape";
+        let closes = (self.menus.needed.open || self.menus.milestones.open)
+            && key_of(&event.keystroke).name == "escape";
         if closes {
-            self.needed.open = false;
-            self.milestones.open = false;
+            self.menus.needed.open = false;
+            self.menus.milestones.open = false;
         }
 
         closes
@@ -3741,7 +3729,7 @@ impl Shell {
     }
 
     fn open_needed(&mut self, item: &Needed, window: &mut Window, cx: &mut Context<'_, Self>) {
-        self.needed.open = false;
+        self.menus.needed.open = false;
         self.open_spot(&item.target, window, cx);
     }
 
@@ -3762,35 +3750,35 @@ impl Shell {
     }
 
     fn close_needed_from_outside(&mut self, cx: &mut Context<'_, Self>) {
-        if !self.needed.over_button {
-            self.needed.open = false;
+        if !self.menus.needed.over_button {
+            self.menus.needed.open = false;
             cx.notify();
         }
     }
 
     fn open_next_needed(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
         let items = self.needed_items();
-        let Some(item) = needed::after(&items, self.needed.last.as_ref()) else {
-            self.notice = Some("Nothing needs you".to_owned());
+        let Some(item) = needed::after(&items, self.menus.needed.last.as_ref()) else {
+            self.reports.notice = Some("Nothing needs you".to_owned());
             cx.notify();
             return;
         };
-        self.needed.last = Some(item.clone());
+        self.menus.needed.last = Some(item.clone());
         self.open_needed(item, window, cx);
     }
 
     /// Runs as a frame starts, since every read that changes the list draws one.
     fn watch_needed(&mut self, cx: &Context<'_, Self>) {
         let items = self.needed_items();
-        if self.needed.bell.read(&items) {
-            self.needed.timer = Some(bell_timer(cx));
+        if self.menus.needed.bell.read(&items) {
+            self.menus.needed.timer = Some(bell_timer(cx));
         }
     }
 
     /// False once the flash is over.
     fn bell_tick(&mut self, cx: &mut Context<'_, Self>) -> bool {
         cx.notify();
-        self.needed.bell.tick()
+        self.menus.needed.bell.tick()
     }
 
     fn needed_button(&self, cx: &Context<'_, Self>) -> Stateful<Div> {
@@ -3802,15 +3790,15 @@ impl Shell {
             .id("needed-hover")
             .flex_none()
             .on_hover(move |&over, _, cx| {
-                let _gone = hover.update(cx, |shell, _| shell.needed.over_button = over);
+                let _gone = hover.update(cx, |shell, _| shell.menus.needed.over_button = over);
             })
             .child(
                 Button::new("title-needed", count.to_string(), &self.theme)
                     .icon(Lucide::Bell)
-                    .variant(Variant::Bell(self.needed.bell.look()))
+                    .variant(Variant::Bell(self.menus.needed.bell.look()))
                     .on_press(TITLE_NEEDED, move |_, _, cx| {
                         let _gone = shell.update(cx, |shell, cx| {
-                            shell.needed.open = !shell.needed.open;
+                            shell.menus.needed.open = !shell.menus.needed.open;
                             cx.notify();
                         });
                     }),
@@ -3825,14 +3813,14 @@ impl Shell {
             .id("milestones-hover")
             .flex_none()
             .on_hover(move |&over, _, cx| {
-                let _gone = hover.update(cx, |shell, _| shell.milestones.over_button = over);
+                let _gone = hover.update(cx, |shell, _| shell.menus.milestones.over_button = over);
             })
             .child(
                 Button::new("title-milestones", "", &self.theme)
                     .icon(Lucide::Milestone)
                     .on_press(TITLE_MILESTONES, move |_, _, cx| {
                         let _gone = shell.update(cx, |shell, cx| {
-                            shell.milestones.open = !shell.milestones.open;
+                            shell.menus.milestones.open = !shell.menus.milestones.open;
                             cx.notify();
                         });
                     }),
@@ -3846,10 +3834,10 @@ impl Shell {
         cx: &mut Context<'_, Self>,
     ) {
         match press {
-            milestones_view::Press::Close if self.milestones.over_button => return,
-            milestones_view::Press::Close => self.milestones.open = false,
+            milestones_view::Press::Close if self.menus.milestones.over_button => return,
+            milestones_view::Press::Close => self.menus.milestones.open = false,
             milestones_view::Press::Open(spot) => {
-                self.milestones.open = false;
+                self.menus.milestones.open = false;
                 self.open_spot(&spot, window, cx);
             }
         }
@@ -3857,7 +3845,7 @@ impl Shell {
     }
 
     fn milestones_layer(&self, cx: &Context<'_, Self>) -> Option<Deferred> {
-        self.milestones.open.then(|| {
+        self.menus.milestones.open.then(|| {
             let shell = cx.entity().downgrade();
             let on_press: milestones_view::OnPress = Rc::new(move |press, window, cx| {
                 let _gone = shell.update(cx, |shell, cx| shell.press_milestones(press, window, cx));
@@ -3875,6 +3863,7 @@ impl Shell {
                     u64::try_from(since.as_millis()).unwrap_or(u64::MAX)
                 });
             let lines = self
+                .menus
                 .milestones
                 .entries
                 .iter()
@@ -3893,7 +3882,7 @@ impl Shell {
 
     /// Under the title bar's right end, over the panes.
     fn needed_layer(&self, cx: &Context<'_, Self>) -> Option<Deferred> {
-        self.needed.open.then(|| {
+        self.menus.needed.open.then(|| {
             let shell = cx.entity().downgrade();
             let on_press: needed_view::OnPress = Rc::new(move |press, window, cx| {
                 let _gone = shell.update(cx, |shell, cx| match press {
@@ -3922,7 +3911,9 @@ impl Shell {
             Goto::Workspace(ws) if self.controller.open_workspace(&ws) => {
                 self.go_to(&ws, window, cx);
             }
-            Goto::Workspace(ws) => self.notice = Some(format!("Workspace {ws} is not listed")),
+            Goto::Workspace(ws) => {
+                self.reports.notice = Some(format!("Workspace {ws} is not listed"))
+            }
             Goto::Finished(ws) => {
                 self.tabs.finished_pane().want(&ws);
                 self.finished.clear(window, cx);
@@ -3945,8 +3936,8 @@ impl Shell {
             return;
         }
         // Whatever covers the tab would hide the pane the keyboard goes to.
-        if self.overlay.covers() {
-            self.overlay = Overlay::None;
+        if self.layers.overlay.covers() {
+            self.layers.overlay = Overlay::None;
         }
         self.diff.over.full = None;
         self.diff.column.close_full(ws);
@@ -4050,8 +4041,8 @@ impl Shell {
 
     fn open_palette(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
         self.controller.disarm();
-        if self.cover == Cover::Shortcuts {
-            self.cover = Cover::None;
+        if self.layers.cover == Cover::Shortcuts {
+            self.layers.cover = Cover::None;
         }
         let leader = self.controller.leader_name();
         let workspaces = self.controller.workspaces();
@@ -4086,7 +4077,7 @@ impl Shell {
                 .iter()
                 .filter(|card| card.activity == Activity::Waiting && !card.iceboxed)
                 .count(),
-            covered: self.overlay.covers(),
+            covered: self.layers.overlay.covers(),
             server: self.link.state(),
             setup: palette_model::Setup {
                 chat: self.chat.enabled,
@@ -4100,8 +4091,14 @@ impl Shell {
                 .map_or_default(|ws| more_host::more_rows(self, ws)),
         });
         let palette = cx.new(|cx| {
-            CommandPalette::new(model.groups, self.recents.clone(), &self.theme, window, cx)
-                .without_new_thread()
+            CommandPalette::new(
+                model.groups,
+                self.layers.recents.clone(),
+                &self.theme,
+                window,
+                cx,
+            )
+            .without_new_thread()
         });
         let picked = cx.subscribe_in(&palette, window, |_, _, chosen, window, cx| {
             let command_palette::Chosen::Entry(id) = chosen else {
@@ -4114,7 +4111,7 @@ impl Shell {
                 shell.update(cx, |shell, cx| shell.run_entry(&id, window, cx));
             });
         });
-        self.palette = Some(PaletteState {
+        self.layers.palette = Some(PaletteState {
             choices: model.choices,
             _picked: picked,
         });
@@ -4123,18 +4120,19 @@ impl Shell {
 
     fn run_entry(&mut self, id: &SharedString, window: &mut Window, cx: &mut Context<'_, Self>) {
         let Some(choice) = self
+            .layers
             .palette
             .take()
             .and_then(|mut palette| palette.choices.remove(id.as_ref()))
         else {
             return;
         };
-        self.recents.retain(|recent| recent != id);
-        self.recents.insert(0, id.clone());
-        self.recents.truncate(RECENTS);
-        self.notice = None;
+        self.layers.recents.retain(|recent| recent != id);
+        self.layers.recents.insert(0, id.clone());
+        self.layers.recents.truncate(RECENTS);
+        self.reports.notice = None;
         if matches!(choice, Choice::Command(Target::Tab(_))) || id.starts_with("ws:") {
-            self.cover = Cover::None;
+            self.layers.cover = Cover::None;
             self.diff.over.full = None;
         }
         match choice {
@@ -4221,8 +4219,8 @@ impl Shell {
             return;
         };
         let from_list = self.list_has_keyboard(window);
-        self.cover = Cover::None;
-        self.overlay = Overlay::None;
+        self.layers.cover = Cover::None;
+        self.layers.overlay = Overlay::None;
         // The key acts on the list Fleet shows, before a frame has said so.
         self.sync_screen();
         self.focus_top(false);
@@ -4235,11 +4233,13 @@ impl Shell {
     }
 
     fn report(&mut self, message: impl AsRef<str>) {
-        self.errors.push(status_bar::epoch_ms(), message.as_ref());
+        self.reports
+            .errors
+            .push(status_bar::epoch_ms(), message.as_ref());
     }
 
     fn list_note(&self) -> Option<Div> {
-        self.notice.as_ref().map(|message| {
+        self.reports.notice.as_ref().map(|message| {
             div()
                 .px(px(PAD))
                 .text_color(rgb(self.theme.color(Token::InkMuted).hex()))
@@ -4248,7 +4248,7 @@ impl Shell {
     }
 
     fn gallery_layer(&self) -> Option<Stateful<Div>> {
-        (self.cover == Cover::Gallery).then(|| {
+        (self.layers.cover == Cover::Gallery).then(|| {
             let rows = gallery::rows(
                 &self.theme,
                 self.reach.stub.is_some(),
@@ -4261,7 +4261,7 @@ impl Shell {
                 .size_full()
                 .occlude()
                 .overflow_y_scroll()
-                .track_scroll(&self.gallery_scroll)
+                .track_scroll(&self.scrolls.gallery)
                 .bg(rgb(self.theme.color(Token::Deck).hex()))
                 .child(component_gallery::section(&self.theme))
                 .child(lines_view::listed(&rows, &self.theme))
@@ -4289,11 +4289,11 @@ impl Shell {
         }
         if button == SHORTCUTS {
             self.show_shortcuts();
-            self.shortcuts_by_key = false;
+            self.layers.shortcuts_by_key = false;
             return;
         }
         if button == gallery::TOGGLE {
-            self.cover = if self.cover == Cover::Gallery {
+            self.layers.cover = if self.layers.cover == Cover::Gallery {
                 Cover::None
             } else {
                 Cover::Gallery
@@ -4301,7 +4301,7 @@ impl Shell {
             return;
         }
         if let Some(scenario) = stub::scenario_of(button) {
-            self.notice = self.reach.stub.as_ref().map(|server| {
+            self.reports.notice = self.reach.stub.as_ref().map(|server| {
                 server.switch(scenario);
                 self.panes.use_host(server.session_sock());
                 format!("Scenario: {}", scenario.name())
@@ -4346,7 +4346,7 @@ impl Shell {
         checks_view::screen(
             &shown,
             &self.theme,
-            &self.pane_scrolls.checks,
+            &self.scrolls.panes.checks,
             header_row::draw(self, "checks", header, 0.0, cx),
             &pick,
         )
@@ -4358,18 +4358,18 @@ impl Shell {
         detail_width: Option<f32>,
         cx: &Context<'_, Self>,
     ) -> Option<AnyElement> {
-        if self.overlay != Overlay::Tab(Tab::Work) {
+        if self.layers.overlay != Overlay::Tab(Tab::Work) {
             self.tabs.work().cancel_pick();
         }
-        if self.overlay == Overlay::Tab(Tab::Orchestrator) {
+        if self.layers.overlay == Overlay::Tab(Tab::Orchestrator) {
             return Some(self.orchestrator_area(window, cx));
         }
-        if self.overlay == Overlay::Review
+        if self.layers.overlay == Overlay::Review
             && let Some(area) = reviews_host::review_chunk_area(self, window, cx)
         {
             return Some(area);
         }
-        let rows = match self.overlay {
+        let rows = match self.layers.overlay {
             Overlay::Review => self.reviews.pane.lines(),
             Overlay::Tab(Tab::Running) => return Some(self.running_area(window, cx)),
             Overlay::Tab(Tab::Perf) => return Some(self.perf_area(cx)),
@@ -4385,13 +4385,13 @@ impl Shell {
             Overlay::Tab(tab) => self.tabs.lines(tab),
             Overlay::None | Overlay::Composer => return None,
         };
-        if self.overlay == Overlay::Tab(Tab::Prs) {
+        if self.layers.overlay == Overlay::Tab(Tab::Prs) {
             return Some(reviews_host::reviews_area(self, window, cx));
         }
-        if self.overlay == Overlay::Tab(Tab::Checks) {
+        if self.layers.overlay == Overlay::Tab(Tab::Checks) {
             return Some(self.checks_area(cx));
         }
-        if self.overlay != Overlay::Tab(Tab::Work) {
+        if self.layers.overlay != Overlay::Tab(Tab::Work) {
             return Some(lines_view::lines(&rows, &self.theme).into_any_element());
         }
         Some(work_host::area(self, detail_width, cx))
@@ -4858,7 +4858,7 @@ impl Shell {
         let Some(workspace) = self.controller.workspaces().focused().map(str::to_owned) else {
             return self.vacant_area(cx);
         };
-        if self.overlay == Overlay::Composer
+        if self.layers.overlay == Overlay::Composer
             && let Some(host) = self.composers.get_mut(&workspace)
         {
             let rows = host.lines();
@@ -4893,7 +4893,7 @@ impl Shell {
         }
         let pane = split_view::side_pane(self, &workspace, Side::Left, cx);
         if placement != Placement::Column {
-            let right_hidden = self.overlay == Overlay::None
+            let right_hidden = self.layers.overlay == Overlay::None
                 && !self.diff.column.split.shows.includes(Side::Right);
             if !right_hidden {
                 return Some(pane);
@@ -5078,7 +5078,7 @@ impl Shell {
         self.settle_split(cx);
         let narrow = self.diff.column.width() == Width::Narrow;
         let mut split = self.diff.column.split;
-        let covered = self.overlay != Overlay::None && split.shows == Shows::Right;
+        let covered = self.layers.overlay != Overlay::None && split.shows == Shows::Right;
         if covered {
             split.shows = Shows::Both;
         }
@@ -5315,7 +5315,7 @@ impl Shell {
             return;
         };
         if self.removals.leaving.contains_key(&ws) {
-            self.notice = Some(format!("{ws} is already being removed"));
+            self.reports.notice = Some(format!("{ws} is already being removed"));
             return;
         }
         if self.removals.reading.is_some() {
@@ -5440,7 +5440,7 @@ impl Shell {
             Outcome::StartItem => {
                 act_dialogs::start_item(self, self.focused_repos(), window, cx);
             }
-            Outcome::Notice(message) => self.notice = Some(message),
+            Outcome::Notice(message) => self.reports.notice = Some(message),
             Outcome::Link(url) => cx.open_url(&url),
             Outcome::Editor(ws) => self.edit_workspace(&ws, window, cx),
             Outcome::PullRequest(ws) => self.open_pull_request(&ws, cx),
@@ -5462,7 +5462,7 @@ impl Shell {
     }
 
     fn agent_pane_hidden(&self) -> bool {
-        self.overlay.covers() || self.cover != Cover::None
+        self.layers.overlay.covers() || self.layers.cover != Cover::None
     }
 
     fn leader_diff(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
@@ -5476,7 +5476,7 @@ impl Shell {
             return;
         }
         if self.agent_pane_hidden() || editing {
-            self.notice = Some(format!("Leader {DIFF_KEY}: no agent pane is showing"));
+            self.reports.notice = Some(format!("Leader {DIFF_KEY}: no agent pane is showing"));
             return;
         }
         self.toggle_diff(window, cx);
@@ -5484,7 +5484,7 @@ impl Shell {
 
     fn leader_shell(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
         if self.agent_pane_hidden() {
-            self.notice = Some(format!("Leader {SHELL_KEY}: no agent pane is showing"));
+            self.reports.notice = Some(format!("Leader {SHELL_KEY}: no agent pane is showing"));
             return;
         }
         self.diff.over.full = None;
@@ -5535,10 +5535,10 @@ impl Shell {
             }
             Pressed::Open(url) => cx.open_url(&url),
             Pressed::App { call, told } => {
-                self.notice = Some(told);
+                self.reports.notice = Some(told);
                 header_host::send_app(self, call, None, cx);
             }
-            Pressed::Nothing(why) => self.notice = Some(why),
+            Pressed::Nothing(why) => self.reports.notice = Some(why),
         }
         cx.notify();
     }
@@ -5558,7 +5558,7 @@ impl Shell {
             UsageInput::Press => Input::Press(Hung::Usage),
             UsageInput::Away => Input::PressedOutside,
         };
-        if popover_host::feed(self, input, cx) {
+        if popover_glue::feed(self, input, cx) {
             cx.notify();
         }
     }
@@ -5575,7 +5575,7 @@ impl Shell {
     }
 
     fn header_buttons(&self, ws: &str, side: Side, cx: &Context<'_, Self>) -> Vec<AnyElement> {
-        let offered = self.overlay == Overlay::None
+        let offered = self.layers.overlay == Overlay::None
             && self.splittable().as_deref() == Some(ws)
             && self.placement(ws) != Placement::Full
             && (side == Side::Right || self.diff.column.header == HeaderRoom::Roomy);
@@ -5622,7 +5622,7 @@ impl Shell {
                     ws,
                     card.map_or(&[], |card| &card.claims),
                     card.map(|card| &card.face),
-                    self.popover.open() == Some(&Hung::Usage),
+                    self.menus.popover.open() == Some(&Hung::Usage),
                 )
                 .element(
                     &self.theme,
@@ -5676,14 +5676,14 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) -> bool {
-        if self.overlay.covers() {
+        if self.layers.overlay.covers() {
             return false;
         }
         let key = key_of(&event.keystroke);
         let Some(outcome) = self.controller.leader_press(&key) else {
             return false;
         };
-        self.notice = None;
+        self.reports.notice = None;
         self.carry_out(outcome, window, cx);
 
         true
@@ -5743,7 +5743,7 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) -> bool {
-        let typing = self.overlay == Overlay::Tab(Tab::Perf)
+        let typing = self.layers.overlay == Overlay::Tab(Tab::Perf)
             && self.perf_widgets.filter.focus_handle(cx).is_focused(window);
         if !typing || !matches!(keystroke.key.as_str(), "escape" | "enter") {
             return false;
@@ -5783,8 +5783,8 @@ impl Shell {
         if self.takes_early(event, &key, cx) || view_mode_host::key(self, &key, window, cx) {
             return;
         }
-        if self.cover == Cover::Gallery && key.name == "escape" {
-            self.cover = Cover::None;
+        if self.layers.cover == Cover::Gallery && key.name == "escape" {
+            self.layers.cover = Cover::None;
             cx.notify();
             return;
         }
@@ -5807,13 +5807,13 @@ impl Shell {
             cx.notify();
             return;
         }
-        if self.overlay == Overlay::Composer
+        if self.layers.overlay == Overlay::Composer
             && self.composer_key(&key, keystroke.key_char.as_deref(), cx)
         {
             cx.notify();
             return;
         }
-        if self.overlay == Overlay::Review
+        if self.layers.overlay == Overlay::Review
             && reviews_host::review_key(self, &key, keystroke.key_char.as_deref(), window, cx)
         {
             cx.notify();
@@ -5861,7 +5861,7 @@ impl Shell {
         }
         if is_help(&event.keystroke) {
             self.show_shortcuts();
-            self.shortcuts_by_key = true;
+            self.layers.shortcuts_by_key = true;
             cx.notify();
             return true;
         }
@@ -5898,9 +5898,9 @@ impl Shell {
 
     /// Gives `key` to the workspace list, and the keyboard to the tab it opens.
     fn press_list(&mut self, key: &Key, window: &mut Window, cx: &mut Context<'_, Self>) {
-        self.notice = None;
-        if self.overlay == Overlay::None
-            && self.cover == Cover::None
+        self.reports.notice = None;
+        if self.layers.overlay == Overlay::None
+            && self.layers.cover == Cover::None
             && let Some(outcome) = self.controller.start_suggested(key, &self.link.list)
         {
             self.carry_out(outcome, window, cx);
@@ -6194,7 +6194,7 @@ impl Shell {
     }
 
     fn prepare_frame(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
-        self.dialog = if window.has_active_dialog(cx) {
+        self.layers.dialog = if window.has_active_dialog(cx) {
             Dialog::Open
         } else {
             Dialog::Closed
@@ -6278,7 +6278,7 @@ impl Shell {
             .enter_screen(screens::shown(self.open_tab(), review));
         // A dropped chord takes its prompt with it.
         if chord && !self.controller.awaiting_button() {
-            self.notice = None;
+            self.reports.notice = None;
         }
     }
 
@@ -6329,8 +6329,8 @@ impl Shell {
         self.focus.is_focused(window)
             && !self.tops.focused
             && !self.side_list_focused()
-            && self.overlay == Overlay::None
-            && self.cover == Cover::None
+            && self.layers.overlay == Overlay::None
+            && self.layers.cover == Cover::None
     }
 
     fn list_caption(&self) -> Option<String> {
@@ -6366,7 +6366,8 @@ impl Shell {
 
         if let Some(index) = cursor {
             // The caption is the list's first child when there is one.
-            self.list_scroll
+            self.scrolls
+                .list
                 .scroll_to_item(index.saturating_add(usize::from(self.list_caption().is_some())));
         }
     }
@@ -6380,9 +6381,9 @@ impl Shell {
 
     /// The workspace whose hover card shows.
     fn peeked(&self, keyboard: bool) -> Option<&str> {
-        let covered = self.cover != Cover::None || self.dialog == Dialog::Open;
+        let covered = self.layers.cover != Cover::None || self.layers.dialog == Dialog::Open;
 
-        match self.popover.open() {
+        match self.menus.popover.open() {
             Some(Hung::Card(ws)) => Some(ws.as_str()),
             Some(_) => None,
             None => self.controller.peek(keyboard),
@@ -6399,7 +6400,7 @@ impl Shell {
             caption: self.list_caption(),
             grouped: self.controller.arrangement().grouping.is_some(),
             peek: self.peeked(keyboard),
-            scroll: &self.list_scroll,
+            scroll: &self.scrolls.list,
             leaving: &self.removals.leaving,
         };
 
@@ -6432,7 +6433,7 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        self.notice = None;
+        self.reports.notice = None;
         self.focus_top(false);
         self.focus_turns(false);
         if self.open_tab() == Some(Tab::Mine) {
@@ -6451,7 +6452,7 @@ impl Shell {
         self.carry_out(outcome, window, cx);
         self.sync_top(cx);
         if confirms {
-            self.overlay = Overlay::None;
+            self.layers.overlay = Overlay::None;
             window.focus(&self.focus, cx);
         } else {
             self.focus_pane(window, cx);
@@ -6474,10 +6475,10 @@ impl Shell {
             return;
         }
         if self.diff.over.back.contains_key(ws) {
-            self.notice = Some("Close the open editor first".to_owned());
+            self.reports.notice = Some("Close the open editor first".to_owned());
             return;
         }
-        self.overlay = Overlay::None;
+        self.layers.overlay = Overlay::None;
         let full = self.placement(ws) == Placement::Full;
         if full {
             self.diff.column.close_full(ws);
@@ -6514,14 +6515,14 @@ impl Shell {
     fn open_pull_request(&mut self, ws: &str, cx: &Context<'_, Self>) {
         match self.pull_request_url(ws) {
             Some(url) => cx.open_url(url),
-            None => self.notice = Some(format!("No PR address for {ws}")),
+            None => self.reports.notice = Some(format!("No PR address for {ws}")),
         }
     }
 
     fn click_sidebar_toggle(&mut self, cx: &mut Context<'_, Self>) {
         // The click drops the chord, so its prompt is over.
         if self.controller.awaiting_button() {
-            self.notice = None;
+            self.reports.notice = None;
         }
         self.controller.toggle_sidebar();
         cx.notify();
@@ -6578,6 +6579,7 @@ impl Shell {
         });
         // The leader chord's prompt needs no glyph.
         let note = self
+            .reports
             .notice
             .as_ref()
             .filter(|_| !self.controller.awaiting_button());
@@ -6782,7 +6784,7 @@ impl Shell {
     }
 
     fn body(&mut self, window: &Window, cx: &Context<'_, Self>) -> Div {
-        let orchestrating = self.overlay == Overlay::Tab(Tab::Orchestrator);
+        let orchestrating = self.layers.overlay == Overlay::Tab(Tab::Orchestrator);
         let header = header_host::header_bar(self, cx);
         let viewport = window.viewport_size();
         let sizes = layout(
@@ -6898,7 +6900,8 @@ impl Shell {
                 lines_view::fault(&format!("{}: removal failed: {error}", card.ws));
             }
         }
-        self.errors
+        self.reports
+            .errors
             .stand(status_bar::epoch_ms(), &lines_view::take_faults());
     }
 
@@ -7200,7 +7203,7 @@ fn list_pointer(
             let _gone = hovered.update(cx, |shell, cx| {
                 let held = shell.controller.hover(ws, over);
                 let input = Input::Over(Hung::Card(ws.to_owned()), over);
-                if popover_host::feed(shell, input, cx) || held {
+                if popover_glue::feed(shell, input, cx) || held {
                     cx.notify();
                 }
             });
@@ -7323,7 +7326,7 @@ impl Render for Shell {
             browser_host::sync(self, window, cx);
         }
         review_sidebar::sync_yours(self);
-        popover_host::prune(self, cx);
+        popover_glue::prune(self, cx);
         pending_side::sync(self);
         requests_side::sync(self);
         proposals_side::sync(self, cx);
