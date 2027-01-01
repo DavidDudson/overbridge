@@ -2618,8 +2618,8 @@ fn picking_the_other_sides_content_swaps_them_and_saves_it(cx: &mut TestAppConte
 }
 
 #[gpui::test]
-fn the_armada_panels_resize_fold_and_maximise_and_the_layout_is_kept(cx: &mut TestAppContext) {
-    use ob_gui_views::{ArmadaPanel, ArmadaPanels, Fetch, FetchError, PanelShown};
+fn the_armada_screen_shows_the_panel_picked_by_toggle_or_key_and_keeps_it(cx: &mut TestAppContext) {
+    use ob_gui_views::{ArmadaPanel, Fetch, FetchError};
 
     struct Running;
 
@@ -2640,60 +2640,32 @@ fn the_armada_panels_resize_fold_and_maximise_and_the_layout_is_kept(cx: &mut Te
             shell.show(Screen::Armada, window, cx);
         });
     });
-    cx.run_until_parked();
-    let saved = |cx: &mut VisualTestContext| {
+    let seen = |cx: &mut VisualTestContext| {
         cx.run_until_parked();
-        layout_file::load(root.path()).armada
+        (
+            cx.debug_bounds("armada-diagram").is_some(),
+            cx.debug_bounds("armada-work").is_some(),
+            layout_file::load(root.path()).armada,
+        )
     };
-    let click = |cx: &mut VisualTestContext, part: &'static str| {
-        let at = cx.debug_bounds(part).expect("drawn").center();
-        cx.simulate_click(at, gpui::Modifiers::default());
-    };
 
-    let from = cx
-        .debug_bounds("armada-divider")
-        .expect("a divider")
-        .center();
-    let to = gpui::point(from.x, px(f32::from(from.y) + 100.0));
-    cx.simulate_mouse_down(from, MouseButton::Left, gpui::Modifiers::default());
-    cx.simulate_mouse_move(to, Some(MouseButton::Left), gpui::Modifiers::default());
-    cx.simulate_mouse_move(to, Some(MouseButton::Left), gpui::Modifiers::default());
-    cx.simulate_mouse_up(to, MouseButton::Left, gpui::Modifiers::default());
-    let dragged = saved(cx).share().expect("both open");
-    let after = cx.debug_bounds("armada-divider").expect("a divider");
-    let moved = f32::from(after.center().y) - f32::from(from.y);
+    let opened = seen(cx);
+    let switch = cx.debug_bounds("armada-view").expect("a toggle");
+    let second = gpui::point(
+        px(f32::from(switch.size.width).mul_add(0.75, f32::from(switch.left()))),
+        switch.center().y,
+    );
+    cx.simulate_click(second, gpui::Modifiers::default());
+    let clicked = seen(cx);
+    cx.simulate_keystrokes("v");
+    let keyed = seen(cx);
 
-    click(cx, "armada-fold-list");
-    let folded = saved(cx).shown(ArmadaPanel::List);
-    let divider_while_folded = cx.debug_bounds("armada-divider").is_some();
-
-    click(cx, "armada-max-diagram");
-    let maximised = saved(cx).shown(ArmadaPanel::List);
-    let list_while_maximised = cx.debug_bounds("armada-fold-list").is_some();
-
-    click(cx, "armada-max-diagram");
-    let restored = saved(cx);
-
-    assert!(dragged > 0.5, "{dragged}");
-    assert!((moved - 100.0).abs() < 2.0, "{moved}");
     assert_eq!(
+        (opened, clicked, keyed),
         (
-            folded,
-            divider_while_folded,
-            maximised,
-            list_while_maximised,
-            restored,
-        ),
-        (
-            PanelShown::Folded,
-            false,
-            PanelShown::Hidden,
-            false,
-            ArmadaPanels::default()
-                .resized(dragged)
-                .toggled_fold(ArmadaPanel::List)
-                .toggled_maximise(ArmadaPanel::Diagram)
-                .toggled_maximise(ArmadaPanel::Diagram),
+            (true, false, ArmadaPanel::Diagram),
+            (false, true, ArmadaPanel::List),
+            (true, false, ArmadaPanel::Diagram),
         )
     );
 }
@@ -3661,6 +3633,137 @@ fn the_turns_take_a_side_persist_and_give_way_to_a_narrow_window(cx: &mut TestAp
     assert_eq!(asked, (Some(Content::Requests), false));
     assert_eq!(zoomed, Shows::only(Side::Left));
     assert_eq!(asked_for_diff, (Content::Diff, Content::Turns, false));
+}
+
+#[gpui::test]
+fn a_new_milestone_widens_its_button_until_pressed(cx: &mut TestAppContext) {
+    let (shell, cx) = requests_shell(cx);
+    let entry = r#"{"atMs":1,"kind":"opened","repo":"o/app","number":7,"title":"t","url":"https://example.test/7","ws":"ws1"}"#;
+    let read = |cx: &mut VisualTestContext, body: String| {
+        shell.update(cx, |shell, cx| {
+            shell.on_event(Event::Read(ViewKey::Milestones, Ok(body)), cx);
+            cx.notify();
+        });
+        cx.run_until_parked();
+        cx.debug_bounds("title-milestones")
+            .expect("the button")
+            .size
+            .width
+    };
+    cx.update(|_, cx| cx.set_reduce_motion(true));
+    cx.simulate_resize(gpui::size(px(1600.0), px(1000.0)));
+
+    let rest = read(cx, r#"{"entries":[]}"#.to_owned());
+    let announcing = read(cx, format!(r#"{{"entries":[{entry}]}}"#));
+    let bounds = cx.debug_bounds("title-milestones").expect("the button");
+    cx.simulate_click(bounds.center(), gpui::Modifiers::default());
+    let pressed = cx
+        .debug_bounds("title-milestones")
+        .expect("the button")
+        .size
+        .width;
+
+    assert!(rest < px(60.0), "{rest:?}");
+    assert!(announcing > px(200.0), "{announcing:?}");
+    assert_eq!(pressed, rest);
+    assert!(!shell.read_with(cx, |shell, _| shell.menus.milestones.open));
+}
+
+#[gpui::test]
+fn a_press_with_the_log_open_only_closes_it(cx: &mut TestAppContext) {
+    let (shell, cx) = requests_shell(cx);
+    let entry = r#"{"atMs":1,"kind":"opened","repo":"o/app","number":7,"title":"t","url":"https://example.test/7","ws":"ws1"}"#;
+    cx.update(|_, cx| cx.set_reduce_motion(true));
+    cx.simulate_resize(gpui::size(px(1600.0), px(1000.0)));
+    for body in [
+        r#"{"entries":[]}"#.to_owned(),
+        format!(r#"{{"entries":[{entry}]}}"#),
+    ] {
+        shell.update(cx, |shell, cx| {
+            shell.menus.milestones.open = true;
+            shell.on_event(Event::Read(ViewKey::Milestones, Ok(body)), cx);
+            cx.notify();
+        });
+        cx.run_until_parked();
+    }
+
+    let bounds = cx.debug_bounds("title-milestones").expect("the button");
+    cx.simulate_mouse_move(bounds.center(), None, gpui::Modifiers::default());
+    cx.run_until_parked();
+    cx.simulate_click(bounds.center(), gpui::Modifiers::default());
+
+    let left = shell.read_with(cx, |shell, _| {
+        let menu = &shell.menus.milestones;
+        (menu.open, menu.news.text())
+    });
+    assert_eq!(left, (false, Some("PR opened".to_owned())));
+}
+
+#[gpui::test]
+fn an_announcement_plays_out_and_the_resting_button_opens_the_log(cx: &mut TestAppContext) {
+    let (shell, cx) = requests_shell(cx);
+    let entry = r#"{"atMs":1,"kind":"opened","repo":"o/app","number":7,"title":"t","url":"https://example.test/7","ws":"ws2"}"#;
+    cx.update(|_, cx| cx.set_reduce_motion(true));
+    let read = |cx: &mut VisualTestContext, body: String| {
+        shell.update(cx, |shell, cx| {
+            shell.on_event(Event::Read(ViewKey::Milestones, Ok(body)), cx);
+            cx.notify();
+        });
+        cx.run_until_parked();
+    };
+    let wait = |cx: &mut VisualTestContext, millis: u16| {
+        cx.executor()
+            .advance_clock(Duration::from_millis(u64::from(millis)));
+        cx.run_until_parked();
+    };
+    let said = |cx: &mut VisualTestContext| {
+        shell.read_with(cx, |shell, _| shell.menus.milestones.news.text())
+    };
+
+    read(cx, r#"{"entries":[]}"#.to_owned());
+    read(cx, format!(r#"{{"entries":[{entry}]}}"#));
+    let first = said(cx);
+    wait(cx, motion::NEWS_WHAT_MS);
+    let second = said(cx);
+    wait(cx, motion::NEWS_WHICH_MS);
+    let rested = said(cx);
+    let bounds = cx.debug_bounds("title-milestones").expect("the button");
+    cx.simulate_mouse_move(bounds.center(), None, gpui::Modifiers::default());
+    cx.simulate_click(bounds.center(), gpui::Modifiers::default());
+
+    assert_eq!(bounds.size.width, px(28.0));
+    assert_eq!(
+        (first, second, rested),
+        (Some("PR opened".to_owned()), Some("app#7".to_owned()), None)
+    );
+    assert!(shell.read_with(cx, |shell, _| shell.menus.milestones.open));
+}
+
+#[gpui::test]
+fn a_press_on_an_announcement_opens_its_workspace(cx: &mut TestAppContext) {
+    let (shell, cx) = requests_shell(cx);
+    let entry = r#"{"atMs":1,"kind":"opened","repo":"o/app","number":7,"title":"t","url":"https://example.test/7","ws":"ws2"}"#;
+    cx.update(|_, cx| cx.set_reduce_motion(true));
+    for body in [
+        r#"{"entries":[]}"#.to_owned(),
+        format!(r#"{{"entries":[{entry}]}}"#),
+    ] {
+        shell.update(cx, |shell, cx| {
+            shell.on_event(Event::Read(ViewKey::Milestones, Ok(body)), cx);
+            cx.notify();
+        });
+        cx.run_until_parked();
+    }
+
+    let bounds = cx.debug_bounds("title-milestones").expect("the button");
+    cx.simulate_mouse_move(bounds.center(), None, gpui::Modifiers::default());
+    cx.simulate_click(bounds.center(), gpui::Modifiers::default());
+    cx.run_until_parked();
+
+    let focused = shell.read_with(cx, |shell, _| {
+        shell.controller.panel_workspace().map(str::to_owned)
+    });
+    assert_eq!(focused.as_deref(), Some("ws2"));
 }
 
 fn requests_shell(cx: &mut TestAppContext) -> (Entity<Shell>, &mut VisualTestContext) {

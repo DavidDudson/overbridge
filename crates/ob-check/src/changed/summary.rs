@@ -1,5 +1,7 @@
-//! The one summary `overbridge check --changed` prints: a table of every target that ran, the
-//! failures grouped by file, and the command that reruns only what failed. The goldens in `tests/changed/cases.json` pin its text.
+//! The one summary `overbridge check --changed` prints.
+//!
+//! A table of every target that ran, the failures grouped by file, and the command that reruns only what failed. The
+//! goldens in `tests/changed/cases.json` pin its text.
 
 use std::cmp::Ordering;
 use std::sync::LazyLock;
@@ -8,7 +10,7 @@ use ob_termtext::{cell as padded, text_width};
 use regress::Regex;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Outcome {
+pub enum Outcome {
     Pass,
     Fail,
     Killed,
@@ -17,7 +19,8 @@ pub(crate) enum Outcome {
 }
 
 impl Outcome {
-    pub(crate) const fn word(self) -> &'static str {
+    #[must_use]
+    pub const fn word(self) -> &'static str {
         match self {
             Self::Pass => "pass",
             Self::Fail => "fail",
@@ -32,26 +35,27 @@ impl Outcome {
     }
 }
 
-/// Whether Nx took a task from its cache.
+/// Whether the build tool took a task from its cache.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Cache {
+pub enum Cache {
     Hit,
     Miss,
 }
 
 /// One target's result. A row with no `cache` shows "-" in that column.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct Row {
-    pub(crate) project: String,
-    pub(crate) target: String,
-    pub(crate) outcome: Outcome,
-    pub(crate) cache: Option<Cache>,
-    pub(crate) duration_ms: Option<i64>,
-    pub(crate) queue_wait_ms: Option<i64>,
+pub struct Row {
+    pub project: String,
+    pub target: String,
+    pub outcome: Outcome,
+    pub cache: Option<Cache>,
+    pub duration_ms: Option<i64>,
+    pub queue_wait_ms: Option<i64>,
 }
 
 impl Row {
-    pub(crate) fn new(project: &str, target: &str, outcome: Outcome) -> Self {
+    #[must_use]
+    pub fn new(project: &str, target: &str, outcome: Outcome) -> Self {
         Self {
             project: project.to_owned(),
             target: target.to_owned(),
@@ -65,27 +69,27 @@ impl Row {
 
 /// The first lines reported against a file.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct Failure {
-    pub(crate) file: String,
-    pub(crate) lines: Vec<String>,
+pub struct Failure {
+    pub file: String,
+    pub lines: Vec<String>,
 }
 
 #[derive(Debug, Clone)]
-pub(crate) struct SummaryInput<'run> {
-    pub(crate) repo: &'run str,
-    pub(crate) rows: &'run [Row],
-    pub(crate) failures: &'run [Failure],
+pub struct SummaryInput<'run> {
+    pub repo: &'run str,
+    pub rows: &'run [Row],
+    pub failures: &'run [Failure],
     /// Commands that rerun only what failed.
-    pub(crate) rerun: &'run [String],
+    pub rerun: &'run [String],
     /// Wall time of the whole run, when known.
-    pub(crate) total_ms: Option<i64>,
+    pub total_ms: Option<i64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct Summary {
-    pub(crate) text: String,
+pub struct Summary {
+    pub text: String,
     /// 0 when every row passed; 124 when one timed out, else 137 when one was killed; else 1; 75 when only queued rows are left.
-    pub(crate) exit_code: i32,
+    pub exit_code: i32,
 }
 
 const QUEUED_EXIT: i32 = 75;
@@ -99,7 +103,7 @@ const fn is_js_space(ch: char) -> bool {
     (ch.is_whitespace() && ch != '\u{85}') || ch == '\u{feff}'
 }
 
-pub(crate) fn js_trim(text: &str) -> &str {
+pub fn js_trim(text: &str) -> &str {
     text.trim_matches(is_js_space)
 }
 
@@ -116,7 +120,7 @@ fn one_decimal(value: f64) -> String {
 }
 
 /// Milliseconds under a second, seconds under a minute, else minutes and seconds.
-pub(crate) fn format_ms(ms: Option<i64>) -> String {
+pub fn format_ms(ms: Option<i64>) -> String {
     let Some(ms) = ms else {
         return "-".to_owned();
     };
@@ -187,7 +191,8 @@ fn weight(ch: char) -> (u8, u32) {
 }
 
 /// Root-collation order for project and target names: letters ignore case first, then lower case sorts before upper.
-pub(crate) fn locale_cmp(left: &str, right: &str) -> Ordering {
+#[must_use]
+pub fn locale_cmp(left: &str, right: &str) -> Ordering {
     let primary = |text: &str| text.chars().map(weight).collect::<Vec<_>>();
 
     primary(left).cmp(&primary(right)).then_with(|| {
@@ -308,7 +313,8 @@ fn exit_of(rows: &[&Row]) -> i32 {
 }
 
 /// The summary text and exit code. Every row is listed, failed ones first.
-pub(crate) fn build_summary(input: &SummaryInput<'_>) -> Summary {
+#[must_use]
+pub fn build_summary(input: &SummaryInput<'_>) -> Summary {
     let mut rows: Vec<&Row> = input.rows.iter().collect();
 
     rows.sort_by(|left, right| {
@@ -347,7 +353,8 @@ pub(crate) fn build_summary(input: &SummaryInput<'_>) -> Summary {
 }
 
 /// The outcome of a run's exit code: 124 is the check queue's time limit, 137 its stall kill.
-pub(crate) const fn outcome_of_exit(code: i32) -> Outcome {
+#[must_use]
+pub const fn outcome_of_exit(code: i32) -> Outcome {
     match code {
         0 => Outcome::Pass,
         124 => Outcome::Timeout,
@@ -356,14 +363,15 @@ pub(crate) const fn outcome_of_exit(code: i32) -> Outcome {
     }
 }
 
+/// What a run of several tasks printed.
 #[derive(Debug, Clone, Default)]
-pub(crate) struct NxRun {
-    pub(crate) rows: Vec<Row>,
+pub struct TaskRun {
+    pub rows: Vec<Row>,
     /// Each task's output lines, by `project:target`.
-    pub(crate) blocks: Vec<(String, Vec<String>)>,
+    pub blocks: Vec<(String, Vec<String>)>,
 }
 
-impl NxRun {
+impl TaskRun {
     fn block(&self, key: &str) -> &[String] {
         self.blocks
             .iter()
@@ -373,28 +381,23 @@ impl NxRun {
 }
 
 /// A fixed pattern. One that does not compile never matches; the goldens fail on it.
-struct Pattern(Option<Regex>);
+#[derive(Debug)]
+pub struct Pattern(Option<Regex>);
 
 impl Pattern {
-    fn new(source: &str, flags: &str) -> Self {
+    #[must_use]
+    pub fn new(source: &str, flags: &str) -> Self {
         Self(Regex::with_flags(source, flags).ok())
     }
 
-    fn find(&self, text: &str) -> Option<regress::Match> {
-        self.0.as_ref().and_then(|regex| regex.find(text))
+    #[must_use]
+    pub fn captures<'text>(&self, text: &'text str) -> Option<Captures<'text>> {
+        let found = self.0.as_ref()?.find(text)?;
+
+        Some(Captures { found, text })
     }
 }
 
-static HEADER: LazyLock<Pattern> = LazyLock::new(|| {
-    Pattern::new(
-        r"^> nx run ([^\s:]+):([^\s:]+)(?::\S+)?(?:\s+\[(.*)\])?\s*$",
-        "",
-    )
-});
-static FAILED_TASK: LazyLock<Pattern> =
-    LazyLock::new(|| Pattern::new(r"^\s*-\s+([^\s:]+):([^\s:]+)\s*$", ""));
-static FAILED_HEAD: LazyLock<Pattern> =
-    LazyLock::new(|| Pattern::new(r"^\s*Failed tasks:?\s*$", ""));
 static FILE_REF: LazyLock<Pattern> = LazyLock::new(|| {
     Pattern::new(
         r"([\w@./-]+\.(?:tsx?|jsx?|mjs|cjs|html|scss|css|json|rs|go|py|vue|svelte)):(\d+)",
@@ -408,108 +411,18 @@ static FILE_HEAD: LazyLock<Pattern> = LazyLock::new(|| {
     )
 });
 
-fn group<'text>(found: &regress::Match, text: &'text str, at: usize) -> Option<&'text str> {
-    found.group(at).and_then(|span| text.get(span))
+/// The groups of one match.
+#[derive(Debug)]
+pub struct Captures<'text> {
+    found: regress::Match,
+    text: &'text str,
 }
 
-/// The state of one pass over an Nx run's output.
-#[derive(Default)]
-struct Scan {
-    blocks: Vec<(String, Vec<String>)>,
-    rows: Vec<(String, Row)>,
-    failed_tasks: Vec<String>,
-    current: Option<String>,
-    in_failed: bool,
-}
-
-impl Scan {
-    /// A `> nx run project:target [note]` line starts that task's block and row.
-    fn header(&mut self, project: &str, target: &str, hit: bool) {
-        let key = format!("{project}:{target}");
-        let mut row = Row::new(project, target, Outcome::Pass);
-
-        row.cache = Some(if hit { Cache::Hit } else { Cache::Miss });
-        match self.blocks.iter_mut().find(|(name, _)| *name == key) {
-            Some((_, lines)) => lines.clear(),
-            None => self.blocks.push((key.clone(), Vec::new())),
-        }
-        match self.rows.iter_mut().find(|(name, _)| *name == key) {
-            Some((_, slot)) => *slot = row,
-            None => self.rows.push((key.clone(), row)),
-        }
-        self.current = Some(key);
-        self.in_failed = false;
+impl<'text> Captures<'text> {
+    #[must_use]
+    pub fn get(&self, at: usize) -> Option<&'text str> {
+        self.found.group(at).and_then(|span| self.text.get(span))
     }
-
-    fn failed_task(&mut self, line: &str) {
-        let Some(found) = FAILED_TASK.find(line) else {
-            return;
-        };
-        let key = format!(
-            "{}:{}",
-            group(&found, line, 1).unwrap_or_default(),
-            group(&found, line, 2).unwrap_or_default()
-        );
-
-        if !self.failed_tasks.contains(&key) {
-            self.failed_tasks.push(key);
-        }
-    }
-
-    fn line(&mut self, line: &str) {
-        if let Some(found) = HEADER.find(line) {
-            let note_hit = group(&found, line, 3)
-                .is_some_and(|note| note.to_ascii_lowercase().contains("cache"));
-
-            self.header(
-                group(&found, line, 1).unwrap_or_default(),
-                group(&found, line, 2).unwrap_or_default(),
-                note_hit,
-            );
-        } else if FAILED_HEAD.find(line).is_some() {
-            self.in_failed = true;
-            self.current = None;
-        } else if self.in_failed {
-            self.failed_task(line);
-        } else if let Some(key) = &self.current
-            && let Some((_, lines)) = self.blocks.iter_mut().find(|(name, _)| name == key)
-        {
-            lines.push(line.to_owned());
-        }
-    }
-
-    /// The failed tasks the list names become failed rows, added when the output never showed their header.
-    fn finish(mut self) -> NxRun {
-        for key in &self.failed_tasks {
-            if let Some((_, row)) = self.rows.iter_mut().find(|(name, _)| name == key) {
-                row.outcome = Outcome::Fail;
-                continue;
-            }
-            let mut parts = key.split(':');
-            let project = parts.next().unwrap_or_default();
-            let target = parts.next().unwrap_or_default();
-
-            self.rows
-                .push((key.clone(), Row::new(project, target, Outcome::Fail)));
-        }
-
-        NxRun {
-            rows: self.rows.into_iter().map(|(_, row)| row).collect(),
-            blocks: self.blocks,
-        }
-    }
-}
-
-/// The tasks of an Nx static-output run: each `> nx run project:target [cache note]` header, the lines under it, and the "Failed tasks" list at the end.
-pub(crate) fn parse_nx_run(output: &str) -> NxRun {
-    let plain = ob_termtext::strip_ansi(output);
-    let mut scan = Scan::default();
-
-    for line in plain.split('\n') {
-        scan.line(line);
-    }
-
-    scan.finish()
 }
 
 /// Add `file` to the insertion-ordered groups unless present.
@@ -538,13 +451,13 @@ fn group_lines(
     let mut file: Option<String> = None;
 
     for line in lines {
-        if let Some(found) = FILE_REF.find(line) {
-            let named = group(&found, line, 1).unwrap_or(key).to_owned();
+        if let Some(found) = FILE_REF.captures(line) {
+            let named = found.get(1).unwrap_or(key).to_owned();
 
             add_line(groups, &named, line);
             file = Some(named);
-        } else if let Some(found) = FILE_HEAD.find(line) {
-            let named = group(&found, line, 1).unwrap_or(key).to_owned();
+        } else if let Some(found) = FILE_HEAD.captures(line) {
+            let named = found.get(1).unwrap_or(key).to_owned();
 
             touch(groups, &named);
             file = Some(named);
@@ -558,9 +471,11 @@ fn group_lines(
     file
 }
 
-/// Failed tasks' output grouped by file: a `path:line` reference starts or extends that file's
-/// group, a bare path line starts one that the lines below belong to. Output with no file reference lands under the task name.
-pub(crate) fn failures_by_file(run: &NxRun) -> Vec<Failure> {
+/// Failed tasks' output grouped by file.
+///
+/// A `path:line` reference starts or extends that file's group, a bare path line starts one that the lines below belong to. Output with no file reference lands under the task name.
+#[must_use]
+pub fn failures_by_file(run: &TaskRun) -> Vec<Failure> {
     let mut groups: Vec<(String, Vec<String>)> = Vec::new();
 
     for row in run.rows.iter().filter(|row| row.outcome != Outcome::Pass) {
@@ -586,32 +501,4 @@ pub(crate) fn failures_by_file(run: &NxRun) -> Vec<Failure> {
 }
 
 /// The rerun entry for a step only `--changed` itself may run.
-pub(crate) const RERUN_CHANGED: &str = "--changed";
-
-/// `nx run-many` argument lists that rerun only the failed targets: one command per target, over its failed projects.
-pub(crate) fn nx_rerun(rows: &[Row]) -> Vec<String> {
-    let mut by_target: Vec<(&str, Vec<&str>)> = Vec::new();
-
-    for row in rows.iter().filter(|row| row.outcome != Outcome::Pass) {
-        match by_target
-            .iter_mut()
-            .find(|(target, _)| *target == row.target)
-        {
-            Some((_, projects)) => projects.push(&row.project),
-            None => by_target.push((&row.target, vec![&row.project])),
-        }
-    }
-
-    by_target
-        .into_iter()
-        .map(|(target, mut projects)| {
-            projects.sort_unstable();
-            projects.dedup();
-
-            format!(
-                "nx run-many -t {target} -p {} --output-style=static",
-                projects.join(",")
-            )
-        })
-        .collect()
-}
+pub const RERUN_CHANGED: &str = "--changed";

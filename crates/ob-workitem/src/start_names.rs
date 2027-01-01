@@ -124,12 +124,26 @@ impl<'run> ItemNames<'run> {
         })
     }
 
-    /// The name of the workspace of an item of `repo`.
+    /// Whether workspace names are made from the ticket title.
     ///
     /// # Errors
     /// The provider cannot be set up.
-    pub fn workspace_name(&self, id: &str, repo: &str) -> Result<String, NameFault> {
-        self.with(|provider| Ok(provider.workspace_name(id, repo)))
+    pub fn titled_workspaces(&self, next_major: bool) -> Result<bool, NameFault> {
+        self.with(|provider| Ok(provider.titled_workspaces(next_major)))
+    }
+
+    /// The name of the workspace of an item of `repo`; `title` saves a second read of it.
+    ///
+    /// # Errors
+    /// The provider cannot be set up.
+    pub fn workspace_name(
+        &self,
+        id: &str,
+        repo: &str,
+        title: Option<&str>,
+        next_major: bool,
+    ) -> Result<String, NameFault> {
+        self.with(|provider| Ok(provider.workspace_name(id, repo, title, next_major)))
     }
 
     /// The id of the item a branch names, empty when it names none.

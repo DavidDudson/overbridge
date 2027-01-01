@@ -14,7 +14,7 @@ use ob_machine::pass;
 use std::collections::{BTreeMap, BTreeSet};
 
 use ob_automation::Note;
-use ob_gh::PrContext;
+use ob_forge::PrContext;
 use ob_proto::Extra;
 use ob_proto::agent::AgentState;
 use ob_proto::state::{AgentKind, State, WatchEntry, WatchFired, Workspace};

@@ -26,6 +26,8 @@ pub struct Style {
     pub normalize: fn(&str, &str) -> String,
     /// The workspace name template when the block sets none.
     pub workspace: fn() -> String,
+    /// The default from the next major release, when it differs.
+    pub next_workspace: fn() -> Option<String>,
 }
 
 /// How one tracker takes a comment on one of its items, named by an id alone.

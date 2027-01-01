@@ -75,7 +75,9 @@ fn cases() -> Vec<Case> {
                 },
                 env: EditorEnv {
                     ide: named("OVERBRIDGE_IDE"),
+                    ide_editor: named("IDE_EDITOR"),
                     editor: named("EDITOR"),
+                    next_major: false,
                 },
                 raw: raw.clone(),
             }
@@ -92,6 +94,24 @@ fn the_snapshot_matches_what_the_typescript_drew() {
 
         assert_eq!(got, want, "case {}", case.raw["name"]);
     }
+}
+
+#[test]
+fn the_next_major_release_stops_editor_naming_the_ide() {
+    let mut case = cases().swap_remove(0);
+    case.scope.repos.clear();
+
+    let named = [false, true].map(|next_major| {
+        let env = EditorEnv {
+            editor: Some("vim".to_owned()),
+            next_major,
+            ..EditorEnv::default()
+        };
+
+        snapshot(&case.ws, &case.scope, &case.cache, &case.reads, &env).editor
+    });
+
+    assert_eq!(named, [Some("vim".to_owned()), None]);
 }
 
 #[test]

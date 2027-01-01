@@ -14,6 +14,7 @@ pub(crate) const STYLE: Style = Style {
     },
     // built from parts: a whole literal trips clippy's formatting-argument lint
     workspace: || ["{i", "d}"].concat(),
+    next_workspace: || Some(["{titl", "e}"].concat()),
 };
 
 /// The page of a ticket, none without a `url`.

@@ -105,6 +105,7 @@ mod tests {
             title: "slow one".to_owned(),
             url: url.to_owned(),
             status: WorkStatus::Todo,
+            state: None,
             labels: vec!["slow".to_owned()],
             blocked_by: Vec::new(),
             finished_blockers: Vec::new(),

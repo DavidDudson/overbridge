@@ -1,4 +1,5 @@
 use serde_json::Value as Json;
+use std::path::Path;
 
 const GITHUB_LINK: &str = "https://github.com/{owner}/{repo}/blob/{sha}/{relpath}#L{line}";
 
@@ -40,7 +41,12 @@ impl Ide {
 
     #[must_use]
     pub fn from_env(value: Option<&str>) -> Option<Self> {
-        Self::named(value?.trim())
+        let program = value?.split_whitespace().next()?;
+
+        match Path::new(program).file_name()?.to_str()? {
+            "code" => Self::named("vscode"),
+            name => Self::named(name),
+        }
     }
 }
 

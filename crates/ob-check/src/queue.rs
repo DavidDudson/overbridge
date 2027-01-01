@@ -674,7 +674,7 @@ pub fn wait_for_start(
         if announced.as_ref() != Some(&key) {
             let cap = match (gate, cfg.settings.max_parallel) {
                 (Gate::Parallel, Some(max)) => format!(" (max-parallel {max})"),
-                (Gate::Lane, _) => " (one cargo check per worktree at a time)".to_owned(),
+                (Gate::Lane, _) => " (one compiling check per worktree at a time)".to_owned(),
                 (Gate::Heavy, _) => format!(
                     " (heavy-max-parallel {}: another compile is running)",
                     cfg.settings.heavy_max_parallel

@@ -1,6 +1,6 @@
 //! A PR's checks as `ci` reads them: the server's shared read when it can answer, else `gh pr checks`.
 
-use ob_gh::CheckRow;
+use ob_forge::CheckRow;
 use serde_json::{Value, json};
 
 use super::Unreadable;

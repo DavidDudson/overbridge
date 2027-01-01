@@ -160,7 +160,9 @@ impl<'sys> System<'sys> {
         let env_var = |key: &str| std::env::var(key).ok();
         let env = EditorEnv {
             ide: env_var("OVERBRIDGE_IDE"),
+            ide_editor: env_var("IDE_EDITOR"),
             editor: env_var("EDITOR"),
+            next_major: ob_proc::next_major(),
         };
 
         snapshot(ws, scope, &self.cache(ws), self, &env)

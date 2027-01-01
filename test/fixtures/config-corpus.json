@@ -783,7 +783,15 @@
     "kind": "repo",
     "yaml": "project-management:\n  name: github\n  project: a/b\n  branch: '{type}/{slug}'\n  workspace: '{foo}-{id}'\n",
     "expect": {
-      "err": "f.yml:\n  project-management.branch: needs {id} or {number}, so a branch names its item\n  project-management.workspace: unknown placeholder {foo} (allowed: {id}, {number}, {repo})"
+      "err": "f.yml:\n  project-management.branch: needs {id} or {number}, so a branch names its item\n  project-management.workspace: unknown placeholder {foo} (allowed: {id}, {number}, {repo}, {title})"
+    }
+  },
+  {
+    "name": "pm workspace named by title",
+    "kind": "repo",
+    "yaml": "project-management:\n  name: jira\n  project: ENG\n  branch: 'feat/{title}'\n  workspace: '{title}'\n",
+    "expect": {
+      "err": "f.yml:\n  project-management.branch: unknown placeholder {title} (allowed: {id}, {number}, {slug}, {type})\n  project-management.branch: needs {id} or {number}, so a branch names its item"
     }
   },
   {
@@ -17015,7 +17023,7 @@
     "kind": "root",
     "yaml": "rust:\n  hook: on\n",
     "expect": {
-      "err": "config.yml:\n  rust: unknown key (allowed: version, max-workspaces, defaults, owners, repos, skill-extensions, persona-dirs, guard, github-orgs, priority-classes, agent, agent-rules, pr-label-rules, agent-launch, agent-roles, cpu-priority, reap, agent-gate, mods-dir, bundled-mods, mods-off, tmux-conf, prices, runner-rates, perf, timeouts, watch, review-env, reclaim, gh-bulk, native-tools, request, question-timeout, logs, sidebar-run, working-hours, check-wake, decorators, bindings, pty)"
+      "err": "config.yml:\n  rust: unknown key (allowed: version, max-workspaces, defaults, owners, repos, skill-extensions, persona-dirs, guard, github-orgs, priority-classes, agent, agent-rules, pr-label-rules, agent-launch, agent-roles, cpu-priority, reap, agent-gate, mods-dir, bundled-mods, mods-off, tmux-conf, prices, runner-rates, perf, timeouts, watch, review-env, reclaim, gh-bulk, native-tools, request, question-timeout, logs, sidebar-run, working-hours, check-wake, decorators, bindings, pty, editor)"
     }
   },
   {
@@ -30825,7 +30833,7 @@
     "kind": "repo",
     "yaml": "{\"project-management\":{\"name\":\"jira\",\"project\":\"ENG\",\"workspace\":\"{slug}\"}}",
     "expect": {
-      "err": "f.yml:\n  project-management.workspace: unknown placeholder {slug} (allowed: {id}, {number}, {repo})\n  project-management.workspace: needs {id} or {number}, so a branch names its item"
+      "err": "f.yml:\n  project-management.workspace: unknown placeholder {slug} (allowed: {id}, {number}, {repo}, {title})\n  project-management.workspace: needs {id}, {number} or {title}, so a branch names its item"
     }
   },
   {
@@ -30833,7 +30841,7 @@
     "kind": "repo",
     "yaml": "{\"project-management\":{\"name\":\"jira\",\"project\":\"ENG\",\"workspace\":\"{repo}\"}}",
     "expect": {
-      "err": "f.yml:\n  project-management.workspace: needs {id} or {number}, so a branch names its item"
+      "err": "f.yml:\n  project-management.workspace: needs {id}, {number} or {title}, so a branch names its item"
     }
   },
   {
@@ -58714,6 +58722,22 @@
     "yaml": "version: 1\nquestion-timeout: 2m\n",
     "expect": {
       "err": "config.yml:\n  question-timeout: expected one of never, 60s, 5m, 10m"
+    }
+  },
+  {
+    "name": "editor not a string",
+    "kind": "root",
+    "yaml": "editor: [vim]\n",
+    "expect": {
+      "err": "config.yml:\n  editor: expected a non-empty string"
+    }
+  },
+  {
+    "name": "editor is a number",
+    "kind": "root",
+    "yaml": "editor: 123\n",
+    "expect": {
+      "err": "config.yml:\n  editor: expected a non-empty string"
     }
   }
 ]

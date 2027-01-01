@@ -4,7 +4,7 @@
 mod names;
 mod port;
 
-pub use names::{labels_of, render, trailing_number};
+pub use names::{SLUG_MAX, labels_of, render, slug, trailing_number};
 pub use ob_ids::is_project_key;
 pub use port::{Done, ReplyProvider, Run, Said, StatusProvider, Style};
 
@@ -44,17 +44,33 @@ impl Tickets {
         self.url.as_deref()
     }
 
+    /// The template that becomes the default with the next major, none when the default stays.
+    #[must_use]
+    pub fn next_workspace(&self) -> Option<String> {
+        (self.style.next_workspace)()
+    }
+
     /// `id` as the tracker writes it.
     #[must_use]
     pub fn normalize(&self, id: &str) -> String {
         (self.style.normalize)(&self.project, id)
     }
 
-    /// The name of the workspace for an item of repo `repo`: `template`, or the tracker's own.
+    /// The name of the workspace for an item of repo `repo`: `template`, or the tracker's own. `{title}` is the
+    /// slug of `title`, the id when there is none.
     #[must_use]
-    pub fn workspace_name(&self, id: &str, repo: &str, template: Option<&str>) -> String {
+    pub fn workspace_name(
+        &self,
+        id: &str,
+        repo: &str,
+        template: Option<&str>,
+        title: Option<&str>,
+    ) -> String {
         let default = (self.style.workspace)();
         let id = self.normalize(id);
+        let title = title
+            .map(|title| slug(title, SLUG_MAX))
+            .filter(|title| !title.is_empty());
 
         render(
             template.unwrap_or(&default),
@@ -62,6 +78,7 @@ impl Tickets {
                 ("id", id.as_str()),
                 ("number", trailing_number(&id)),
                 ("repo", repo),
+                ("title", title.as_deref().unwrap_or(&id)),
             ],
         )
     }

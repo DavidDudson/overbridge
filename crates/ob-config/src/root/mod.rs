@@ -74,6 +74,7 @@ const ROOT_KEYS: &[&str] = &[
     "decorators",
     "bindings",
     "pty",
+    "editor",
 ];
 
 const AGENT_KINDS: &[&str] = &["claude"];
