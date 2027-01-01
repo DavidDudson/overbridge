@@ -184,10 +184,10 @@ fn of_card(card: &Card, section: Section, icon: Lucide, detail: Option<&String>)
         target: Spot::Workspace(card.ws.clone()),
         icon,
         title: card.face.item.clone().unwrap_or_else(|| {
-            card.face.title.as_ref().map_or_else(
-                || card.ws.clone(),
-                |title| format!("{title} ({})", card.ws),
-            )
+            card.face
+                .title
+                .as_ref()
+                .map_or_else(|| card.ws.clone(), |title| format!("{title} ({})", card.ws))
         }),
         detail: detail
             .or(card.face.title.as_ref())

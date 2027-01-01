@@ -89,7 +89,8 @@ impl<'model> Sources<'model> {
                 "Workspace",
                 workspace.map(|ws| {
                     let title = self.rows.get(ws).and_then(|row| row.title.as_deref());
-                    let said = title.map_or_else(|| ws.to_owned(), |title| format!("{title} ({ws})"));
+                    let said =
+                        title.map_or_else(|| ws.to_owned(), |title| format!("{title} ({ws})"));
 
                     Span::new(plain(&said), Token::Ink)
                 }),
