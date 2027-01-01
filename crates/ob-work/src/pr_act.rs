@@ -1126,11 +1126,6 @@ mod tests {
     ) {
         let dir = tempfile::tempdir().unwrap();
         std::fs::create_dir_all(dir.path().join(".overbridge")).unwrap();
-        std::fs::write(
-            dir.path().join("repos.toml"),
-            "[repos.app]\nurl = \"git@github.com:me/app.git\"\n",
-        )
-        .unwrap();
         let holding = |on: bool| {
             serde_json::json!({
                 "repos": { "app": { "branch": "feat/a", "pr": 7 } },
@@ -1140,6 +1135,10 @@ mod tests {
         let mut state = serde_json::json!({ "version": 1, "workspaces": { "w1": holding(true) } });
         if let Some(name) = other {
             state["workspaces"][name] = holding(false);
+            state["watching"] = serde_json::json!({ "me/app#7": {
+                "repo": "app", "slug": "me/app", "branch": "feat/a", "pr": 7, "ws": name,
+                "since": "x", "noticedAt": "x"
+            } });
         }
         std::fs::write(dir.path().join(".overbridge/state.json"), state.to_string()).unwrap();
         let env = Env {
@@ -1152,7 +1151,7 @@ mod tests {
             repo: "me/app",
             number: 7,
             head: "abc",
-            worktree: None,
+            worktree: Some(dir.path().join("w1/app")),
         };
 
         assert_eq!(auto_merge_override(&env, &candidate), Ok(want));
