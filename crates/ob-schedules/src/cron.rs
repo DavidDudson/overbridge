@@ -72,7 +72,10 @@ impl Spec {
     /// The values of one list entry (`*`, `a`, `a-b`, each with an optional `/step`) as bits.
     fn entry(self, text: &str) -> Option<u64> {
         let (range, step) = match text.split_once('/') {
-            Some((range, step)) => (range, Some(step.parse::<usize>().ok().filter(|by| *by > 0)?)),
+            Some((range, step)) => (
+                range,
+                Some(step.parse::<usize>().ok().filter(|by| *by > 0)?),
+            ),
             None => (text, None),
         };
         let (low, high) = match (range, range.split_once('-')) {
