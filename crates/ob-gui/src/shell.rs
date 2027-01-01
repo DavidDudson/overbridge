@@ -3912,7 +3912,7 @@ impl Shell {
                 self.go_to(&ws, window, cx);
             }
             Goto::Workspace(ws) => {
-                self.reports.notice = Some(format!("Workspace {ws} is not listed"))
+                self.reports.notice = Some(format!("Workspace {ws} is not listed"));
             }
             Goto::Finished(ws) => {
                 self.tabs.finished_pane().want(&ws);
