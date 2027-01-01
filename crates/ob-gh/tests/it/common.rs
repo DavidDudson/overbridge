@@ -5,7 +5,8 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
-use ob_gh::{GhBulk, GhBulkPolicy, GhError, GraphQl, RateGate};
+use ob_gh::{GhBulk, GhBulkPolicy, GhError, GraphQl};
+use ob_ghcli::RateGate;
 use serde_json::{Value, json};
 
 /// The data behind a lock, even after a panic poisoned it: a test double must keep answering.
@@ -75,7 +76,7 @@ pub(crate) fn rig_with(
     policy: GhBulkPolicy,
 ) -> Rig {
     let now = Arc::new(AtomicU64::new(1_000_000));
-    let clock: ob_gh::Clock = {
+    let clock: ob_ghcli::Clock = {
         let now = Arc::clone(&now);
         Arc::new(move || now.load(Ordering::SeqCst))
     };

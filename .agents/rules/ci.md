@@ -3,7 +3,7 @@ paths:
   - "crates/ob-work/src/ci/**"
   - "crates/ob-work/src/ship/**"
   - "crates/ob-forge/src/ci.rs"
-  - "crates/ob-gh/src/ci.rs"
+  - "crates/ob-ghcli/src/ci.rs"
   - "crates/ob-gh/src/failed_log.rs"
   - "crates/ob-watch/src/ci.rs"
   - "crates/ob-provider-github-actions-run/**"

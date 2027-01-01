@@ -18,6 +18,7 @@ name = "obd"
 path = "src/main.rs"
 
 [dependencies]
+ob-ghcli = { path = "../ob-ghcli" }
 ob-forge = { path = "../ob-forge" }
 ob-config-run = { path = "../ob-config-run" }
 ob-env = { path = "../ob-env" }

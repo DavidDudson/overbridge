@@ -29,8 +29,8 @@ const NO_CI_WAIT: &str = "nothing waits on CI. Push, then stop. overbridge's wat
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct Unreadable(pub(super) String);
 
+use ob_forge::DEFAULT_TAIL;
 use ob_forge::LogReply as Reply;
-use ob_gh::DEFAULT_TAIL;
 
 /// What `ci` reads and does outside the process: the PR's checks, a rerun, a log, and the wait for GitHub to show a new attempt.
 pub(super) trait Host {

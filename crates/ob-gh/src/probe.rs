@@ -14,9 +14,6 @@ pub const MAX_PAGE_SIZE: usize = 100;
 /// Extra PRs a full read asks for over the probe's count, for a PR opened between the two calls.
 pub(crate) const PAGE_HEADROOM: usize = 5;
 
-/// The reviews tab's page size for one owner's search.
-pub const REVIEW_PAGE_SIZE: usize = 50;
-
 /// The probe query: one GraphQL point.
 pub const PROBE_QUERY: &str = "query($q:String!){rateLimit{cost remaining resetAt} search(query:$q,type:ISSUE,first:100){nodes{...on PullRequest{id url updatedAt mergeable commits(last:1){nodes{commit{statusCheckRollup{state}}}}}}}}";
 

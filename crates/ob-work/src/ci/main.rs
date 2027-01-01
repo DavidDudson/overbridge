@@ -85,7 +85,7 @@ fn line_of(row: &Value, now: u64) -> String {
 fn logs_of(host: &dyn Host, row: &Value, tail: usize) -> (String, i32) {
     failed_checks(row)
         .filter_map(|check| (host.runs().ids)(str_of(check, "url"))?.job)
-        .take(ob_gh::MAX_JOBS)
+        .take(ob_forge::MAX_JOBS)
         .map(|job| one_log(host, str_of(row, "slug"), &LogTarget::Job(job), tail))
         .fold((String::new(), 0), |(out, code), (text, failed)| {
             (out + &text, code.max(failed))

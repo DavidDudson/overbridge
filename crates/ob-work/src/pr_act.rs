@@ -11,7 +11,7 @@ use std::time::Duration;
 
 use ob_cli::Env;
 use ob_forge::{CiRuns, Forge, RunIds};
-use ob_gh::{CliError, GhCall, GhProcess, GhRunner as _};
+use ob_ghcli::{CliError, GhCall, GhProcess, GhRunner as _};
 use ob_ids::RepoSlug;
 use ob_refresh::worklist_board::js_trim;
 use ob_refresh::worklist_values::Values;

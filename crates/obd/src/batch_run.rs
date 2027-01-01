@@ -16,9 +16,10 @@ use std::time::Duration;
 
 use ob_cache::{Cache, GetOptions, Options, Served as How};
 use ob_gh::{
-    BatchPr, GREEN_FILE, GraphQl, PRS_PER_QUERY, RateGate, TIMES_FILE, batch_query, parse_batch,
-    record_greens, record_times, system_clock, ttl_for,
+    BatchPr, GREEN_FILE, GraphQl, PRS_PER_QUERY, TIMES_FILE, batch_query, parse_batch,
+    record_greens, record_times, ttl_for,
 };
+use ob_ghcli::{RateGate, system_clock};
 use ob_ids::RepoSlug;
 use serde_json::{Value, json};
 

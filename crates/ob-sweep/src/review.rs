@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use ob_gh::REVIEW_PAGE_SIZE;
+use ob_forge::REVIEW_PAGE_SIZE;
 use ob_proto::state::{EnvStatus, ReviewEnv, State};
 use serde::{Deserialize, Serialize};
 

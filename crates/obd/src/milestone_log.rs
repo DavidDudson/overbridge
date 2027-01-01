@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use ob_gh::PrListKind;
+use ob_forge::PrListKind;
 use ob_proto::state::State;
 use ob_view::milestones::{FILE, Log, Source, between};
 use serde_json::Value;

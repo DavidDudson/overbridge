@@ -8,7 +8,7 @@ use std::path::Path;
 use std::process::Command;
 
 use ob_env::Env;
-use ob_gh::GhOut;
+use ob_ghcli::GhOut;
 use pretty_assertions::assert_eq;
 use serde_json::Value;
 

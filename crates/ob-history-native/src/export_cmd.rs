@@ -10,7 +10,7 @@ use std::time::Duration;
 
 use serde_json::{Value, json};
 
-use ob_gh::{GhCall, GhProcess, GhRunner as _};
+use ob_ghcli::{GhCall, GhProcess, GhRunner as _};
 use ob_history::export::{self, Input, Workspace};
 use ob_history::record::Record;
 use ob_history::{series, store};

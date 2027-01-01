@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use ob_gh::{PrListCache, PrListKind};
+use ob_forge::{PrListCache, PrListKind};
 use ob_prlist::Lists;
 use serde_json::{Value, json};
 

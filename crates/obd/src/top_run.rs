@@ -16,7 +16,7 @@ use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use ob_cache::{Cache, GetOptions, Options, Served};
-use ob_gh::RateGate;
+use ob_ghcli::RateGate;
 use serde_json::{Map, Value, json};
 
 use crate::events::Events;
@@ -257,7 +257,7 @@ pub(crate) async fn answer(
 #[cfg(test)]
 mod tests {
     use crate::files::meta_dir;
-    use ob_gh::system_clock;
+    use ob_ghcli::system_clock;
 
     use super::*;
 

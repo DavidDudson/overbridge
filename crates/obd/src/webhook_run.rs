@@ -18,7 +18,7 @@ use hyper::body::Incoming;
 use hyper::service::service_fn;
 use hyper::{Request, Response};
 use hyper_util::rt::{TokioIo, TokioTimer};
-use ob_gh::PrListKind;
+use ob_forge::PrListKind;
 use serde_json::{Number, Value};
 use tokio::net::TcpListener;
 use tokio::task::{JoinHandle, JoinSet};

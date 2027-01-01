@@ -8,7 +8,7 @@ use std::cell::RefCell;
 use std::collections::BTreeSet;
 use std::path::Path;
 
-use ob_gh::{PrListCache, PrListKind};
+use ob_forge::{PrListCache, PrListKind};
 use ob_inbox::Notice;
 use ob_proto::state::State;
 use ob_sweep::{

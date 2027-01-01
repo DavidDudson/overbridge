@@ -66,7 +66,7 @@ pub(super) struct Host<'run> {
     pub(super) providers: Registry,
     pub(super) reviewers: Reviewers,
     /// `gh <args>` in a directory.
-    pub(super) gh: &'run dyn Fn(&Path, &[&str]) -> ob_gh::GhOut,
+    pub(super) gh: &'run dyn Fn(&Path, &[&str]) -> ob_ghcli::GhOut,
     /// The item a branch or title names.
     pub(super) named: &'run Named<'run>,
     /// The issue with that number in the tracker project or the directory's repo.
@@ -94,7 +94,7 @@ impl Host<'static> {
         Self {
             providers,
             reviewers,
-            gh: &|dir, args| ob_gh::gh_run(Some(dir), args),
+            gh: &|dir, args| ob_ghcli::gh_run(Some(dir), args),
             named: &|_, _, _, _| None,
             issue: &|_, _, _| None,
             disabled: &|_| Vec::new(),

@@ -16,7 +16,7 @@ use super::facts::{Held, Op};
 use super::{Host, Request, act, body_file_refusal, reply_text, run};
 use crate::pr_target::Refusal;
 use crate::{Exit, Io, NoServer};
-use ob_gh::GhOut;
+use ob_ghcli::GhOut;
 
 struct World {
     value: Value,

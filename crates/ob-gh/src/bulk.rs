@@ -14,9 +14,9 @@ use tokio::sync::watch;
 
 use crate::client::{GhClient, GhError};
 use crate::query::{ITEMS_PER_QUERY, Parsed, SearchResult, build_items_query, finish, parse_items};
-use crate::rate::{Clock, Hold, RateGate};
 use crate::read_error::ReadError;
 use ob_forge::{ForgeItem, ItemKind};
+use ob_ghcli::{Clock, Hold, RateGate};
 use ob_time::parse_utc;
 
 /// Where GraphQL queries go: [`GhClient`] in the server, a fake in tests.

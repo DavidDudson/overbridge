@@ -10,10 +10,17 @@ repository.workspace = true
 publish.workspace = true
 
 [dependencies]
+ob-fs = { path = "../ob-fs" }
 ob-prlist = { path = "../ob-prlist" }
+ob-shellview = { path = "../ob-shellview" }
+regex.workspace = true
 regress.workspace = true
 serde.workspace = true
 serde_json = { workspace = true, features = ["preserve_order"] }
+
+[dev-dependencies]
+pretty_assertions.workspace = true
+rstest.workspace = true
 
 [lints]
 workspace = true

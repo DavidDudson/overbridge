@@ -17,10 +17,10 @@ use std::collections::BTreeSet;
 use std::path::PathBuf;
 
 use ob_cli::{Env, Git};
-use ob_gh::GhOut;
+use ob_ghcli::GhOut;
 use serde_json::Value;
 
-use ob_gh::strip_listen_hint;
+use ob_forge::strip_listen_hint;
 use ob_state::StepRecord;
 
 use self::evidence::Folder;

@@ -17,7 +17,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use ob_cache::{Cache, GetOptions, Options};
 use ob_env::Env;
-use ob_gh::{RateBudget, RateGate};
+use ob_ghcli::{RateBudget, RateGate};
 use ob_git::worktree::Cli;
 use ob_refresh::worklist_board::{CommandRunner, Ctx, Scope};
 use ob_refresh::worklist_refresh::{Board, Read, plan_boards, read_board};
@@ -287,7 +287,7 @@ pub(crate) async fn answer(
 
 #[cfg(test)]
 mod tests {
-    use ob_gh::system_clock;
+    use ob_ghcli::system_clock;
     use serde_json::Value;
 
     use super::*;

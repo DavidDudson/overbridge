@@ -9,7 +9,7 @@ use ob_meter::gh::{Resource, Spend, ledger};
 use serde_json::{Value, json};
 use tokio::process::Command;
 
-use crate::rate::{Observed, RateBudget, RateGate};
+use ob_ghcli::{Observed, RateBudget, RateGate};
 use ob_time::parse_utc;
 
 const RATE_LIMIT_QUERY: &str = "query{rateLimit{remaining resetAt}}";

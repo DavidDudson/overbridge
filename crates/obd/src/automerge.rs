@@ -6,7 +6,7 @@ use std::sync::{LazyLock, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use ob_automation::{Note, Outcome};
-use ob_gh::PrListKind;
+use ob_forge::PrListKind;
 use ob_proto::state::{State, Workspace};
 use serde_json::Value;
 

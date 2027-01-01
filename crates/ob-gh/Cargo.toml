@@ -11,15 +11,14 @@ publish.workspace = true
 
 [dependencies]
 ob-forge = { path = "../ob-forge" }
-ob-shellview = { path = "../ob-shellview" }
 ob-time = { path = "../ob-time" }
 ob-ids = { path = "../ob-ids" }
 jiff.workspace = true
 ob-fs = { path = "../ob-fs" }
+ob-ghcli = { path = "../ob-ghcli" }
 ob-gitrun = { path = "../ob-gitrun" }
 ob-meter = { path = "../ob-meter" }
 ob-prlist = { path = "../ob-prlist" }
-ob-spawn = { path = "../ob-spawn" }
 regex.workspace = true
 regress.workspace = true
 reqwest.workspace = true
@@ -28,7 +27,6 @@ serde_json = { workspace = true, features = ["preserve_order"] }
 similar.workspace = true
 thiserror.workspace = true
 tokio.workspace = true
-tracing.workspace = true
 
 [dev-dependencies]
 ob-provider-coderabbit-run = { path = "../ob-provider-coderabbit-run" }

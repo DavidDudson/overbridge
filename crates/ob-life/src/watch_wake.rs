@@ -2,8 +2,8 @@
 
 use std::convert::Infallible;
 
+use ob_forge::{PrListKind, bundle_file, context_dir, read_stored};
 use ob_fs::{LockPolicy, SystemPace, read_json, update_json};
-use ob_gh::{PrListKind, bundle_file, context_dir, read_stored};
 use ob_ids::RepoSlug;
 use ob_proto::state::{State, WatchEntry};
 use ob_time::iso_text;

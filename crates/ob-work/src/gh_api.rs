@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use ob_cli::Env;
 use ob_forge::{Forge, GhReply, GhRequest, parse_reply};
-use ob_gh::{GhBytes, GhCall, GhProcess, RateGate, system_clock};
+use ob_ghcli::{GhBytes, GhCall, GhProcess, RateGate, system_clock};
 use ob_proto::state_view::StateError;
 
 use crate::gh::{claims, slug_of_dir};

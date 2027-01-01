@@ -6,9 +6,10 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, SystemTime};
 
 use ob_gh::{
-    GhError, GraphQl, NotifSource, PROBE_QUERY, PrListService, RateGate, RestReply, detail_graphql,
+    GhError, GraphQl, NotifSource, PROBE_QUERY, PrListService, RestReply, detail_graphql,
     review_detail_query,
 };
+use ob_ghcli::RateGate;
 use obd::daemon::{Config, Daemon};
 use obd::events::EventStream;
 use obd::files::meta_dir;
@@ -178,7 +179,7 @@ impl Rig {
             notif: Mutex::new(notif_reply(304, "")),
         });
         let now = Arc::new(AtomicU64::new(T0));
-        let clock: ob_gh::Clock = {
+        let clock: ob_ghcli::Clock = {
             let now = Arc::clone(&now);
             Arc::new(move || now.load(Ordering::SeqCst))
         };
@@ -647,7 +648,7 @@ async fn a_restart_keeps_the_held_list() -> Res {
 
     restarted.open(&result.meta());
 
-    let list = restarted.get(ob_gh::PrListKind::Prs).ok_or("no list")?;
+    let list = restarted.get(ob_forge::PrListKind::Prs).ok_or("no list")?;
     assert_eq!((list.at, list.rows.len()), (T0, 1));
     result.stop();
     Ok(())
@@ -664,7 +665,7 @@ fn the_first_start_takes_over_the_cache_files_an_older_build_wrote() -> Res {
 
     store.open(dir.path());
 
-    let list = store.get(ob_gh::PrListKind::Reviews).ok_or("no list")?;
+    let list = store.get(ob_forge::PrListKind::Reviews).ok_or("no list")?;
     assert_eq!((list.at, list.rows.len()), (7, 1));
     Ok(())
 }

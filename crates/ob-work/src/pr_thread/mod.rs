@@ -27,7 +27,7 @@ use self::facts::{Op, REPLY_MARKER, Thread, refusal, thread_from};
 use crate::audited::{Audit, bound_workspace, comment_refusal, fail, real_path, resolve};
 use crate::pr_target::Refusal;
 use crate::{Exit, Io, Server};
-use ob_gh::GhOut;
+use ob_ghcli::GhOut;
 
 /// GitHub's limit on a comment body.
 const MAX_BODY: usize = 65_536;

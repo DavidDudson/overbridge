@@ -407,7 +407,8 @@ pub(crate) async fn answer_invalidate(handle: &GhHandle, query: Option<&str>) ->
 mod tests {
     use std::sync::atomic::{AtomicUsize, Ordering};
 
-    use ob_gh::{GhError, RateGate};
+    use ob_gh::GhError;
+    use ob_ghcli::RateGate;
     use pretty_assertions::assert_eq;
     use rstest::rstest;
 
@@ -450,7 +451,7 @@ mod tests {
         #[case] queries: usize,
     ) {
         let count = Arc::new(AtomicUsize::new(0));
-        let clock: ob_gh::Clock = Arc::new(|| 0);
+        let clock: ob_ghcli::Clock = Arc::new(|| 0);
         let bulk = GhBulk::new(
             Scripted(Arc::clone(&count), reply),
             Arc::new(RateGate::new(Arc::clone(&clock))),

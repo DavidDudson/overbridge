@@ -12,7 +12,7 @@ use std::time::{Duration, Instant};
 
 use ob_forge::LogTarget;
 use ob_forge::{Fetched, LogError};
-use ob_gh::{RateBudget, RateGate};
+use ob_ghcli::{RateBudget, RateGate};
 use ob_ids::RepoSlug;
 use serde_json::{Map, Value, json};
 
@@ -226,7 +226,7 @@ pub(crate) async fn answer(handle: &CiHandle, batch: Option<&BatchHandle>, body:
 
 #[cfg(test)]
 mod tests {
-    use ob_gh::system_clock;
+    use ob_ghcli::system_clock;
     use rstest::rstest;
 
     use super::*;

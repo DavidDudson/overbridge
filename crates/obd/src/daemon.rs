@@ -562,14 +562,14 @@ async fn prlist(core: &Arc<Core>, req: &Request<Incoming>) -> Response<Body> {
         let root = base.clone().filter(|root| crate::landed::enabled(root));
         let before = root
             .is_some()
-            .then(|| core.prlists().rows(ob_gh::PrListKind::Prs));
+            .then(|| core.prlists().rows(ob_forge::PrListKind::Prs));
         let reply = crate::prlist_run::answer(handle, core.events(), &path, force).await?;
         // a fresh read that no longer holds a workspace's PR open: refresh that workspace now
         if let (Some(_), Some(before)) = (root, before)
             && reply.status == 200
             && reply.body.contains("\"fresh\"")
         {
-            let after = core.prlists().rows(ob_gh::PrListKind::Prs);
+            let after = core.prlists().rows(ob_forge::PrListKind::Prs);
             let gone = crate::landed::landed(&before, &after);
             let landed = crate::landed::workspaces_of(core.tops(), &gone);
             crate::landed::kick(&core, landed);
@@ -1477,7 +1477,7 @@ async fn gh_invalidate(core: &Arc<Core>, req: &Request<Incoming>) -> Response<Bo
             && crate::landed::write_due(top.age_ms(&ws))
         {
             if let Some(list) = core.prlist() {
-                list.expire(ob_gh::PrListKind::Prs);
+                list.expire(ob_forge::PrListKind::Prs);
             }
             crate::landed::kick(&core, vec![ws]);
         }

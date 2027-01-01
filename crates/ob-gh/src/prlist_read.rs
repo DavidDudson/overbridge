@@ -15,12 +15,13 @@ use crate::GhError;
 use crate::bulk::GraphQl;
 use crate::failure::GhFailure;
 use crate::gates::carry_seen_at;
-use crate::prlist::{FullRead, PrListKind};
+use crate::prlist::FullRead;
 use crate::probe::{MAX_PAGE_SIZE, search_query};
 use crate::query::str_of;
 use crate::reply_error::ReplyError;
 use crate::review_rows::{ReviewRead, read_reviews};
 use crate::rows::{merged_row_of, open_row_of};
+use ob_forge::PrListKind;
 use ob_prlist::Bots;
 use ob_time::{date_text, iso_text};
 

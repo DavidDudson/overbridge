@@ -7,8 +7,8 @@ use ob_forge::{ApiOut, ApiRead, GhReply};
 use serde_json::{Value, json};
 
 use crate::bulk::{GhBulk, GraphQl, ListValue};
-use crate::cli::{GhCall, GhProcess};
-use crate::is_rate_limited;
+use ob_ghcli::is_rate_limited;
+use ob_ghcli::{GhCall, GhProcess};
 
 /// A larger response is returned but not held.
 const MAX_HELD_BYTES: usize = 1 << 20;
@@ -251,8 +251,9 @@ mod tests {
     use rstest::rstest;
 
     use super::*;
+    use crate::GhError;
     use crate::bulk::GhBulkPolicy;
-    use crate::{Clock, GhError, RateGate};
+    use ob_ghcli::{Clock, RateGate};
 
     fn words(line: &str) -> Vec<String> {
         line.split(' ').map(str::to_owned).collect()

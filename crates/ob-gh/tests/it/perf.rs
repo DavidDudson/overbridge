@@ -95,13 +95,13 @@ fn warm_pr_status_latency() {
         .unwrap();
     let bundle: ob_forge::PrContext = serde_json::from_value(case["bundle"].clone()).unwrap();
     let dir = tempfile::tempdir().unwrap();
-    ob_gh::write_stored(dir.path(), &bundle).unwrap();
+    ob_forge::write_stored(dir.path(), &bundle).unwrap();
     let gates = regress::Regex::with_flags("^gate", "i").unwrap();
     let spent = |_: &str| 0;
     let mut times = Vec::new();
     for _ in 0..3000 {
         let start = Instant::now();
-        let held = ob_gh::read_stored(dir.path(), "o/r", 5).unwrap();
+        let held = ob_forge::read_stored(dir.path(), "o/r", 5).unwrap();
         assert!(ob_gh::is_fresh(&held, None, false, held.built_at + 1000));
         let facts = ob_forge::StatusFacts {
             repo: "ob",
@@ -114,7 +114,7 @@ fn warm_pr_status_latency() {
             note: None,
             bots: crate::bots::BOTS,
         };
-        let out = serde_json::to_string(&ob_gh::status_of(&held, &facts)).unwrap();
+        let out = serde_json::to_string(&ob_forge::status_of(&held, &facts)).unwrap();
         assert!(out.contains("resolve-feedback"));
         times.push(start.elapsed().as_nanos());
     }

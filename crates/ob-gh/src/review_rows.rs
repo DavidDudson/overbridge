@@ -11,10 +11,11 @@ use crate::GhError;
 use crate::bulk::GraphQl;
 use crate::failure::GhFailure;
 use crate::gates::{ci_of_checks, pending_checks};
-use crate::probe::{REVIEW_PAGE_SIZE, dropped_search_string};
+use crate::probe::dropped_search_string;
 use crate::query::{nodes_of, obj_of, str_of};
 use crate::reply_error::ReplyError;
 use crate::reviewers::{author_of, check_of, threads_of};
+use ob_forge::REVIEW_PAGE_SIZE;
 use ob_time::parse_utc;
 
 /// A review request PR's fields. `review-requested:<me>` matches me and my teams, so `reviewRequests` tells them apart.
