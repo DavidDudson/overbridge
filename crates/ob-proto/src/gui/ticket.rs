@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 #[serde(rename_all = "camelCase")]
 pub struct TicketDoc {
     pub id: String,
-    /// `owner/name` for a GitHub issue, empty for a Jira ticket or a project.
+    /// `owner/name` for an issue of a repo, else empty.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub repo: String,
     /// What the tracker calls it: `Story`, `Epic`, `Issue`, `Project`.

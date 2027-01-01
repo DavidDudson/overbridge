@@ -113,7 +113,7 @@
       ]
     },
     "repo": {
-      "description": "`owner/name` for a GitHub issue, empty for a Jira ticket or a project.",
+      "description": "`owner/name` for an issue of a repo, else empty.",
       "type": "string"
     },
     "status": {
