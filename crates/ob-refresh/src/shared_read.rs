@@ -67,8 +67,6 @@ pub(crate) fn pr_views(
     }
 }
 
-const STALE_MS: u64 = 24 * 60 * 60 * 1000;
-
 /// An issue or PR as the item store holds it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Issue {
@@ -81,8 +79,8 @@ pub struct Issue {
     pub assignee: Option<String>,
     /// Its parent issue's `owner/name` and number.
     pub parent: Option<(String, u64)>,
-    /// Held longer than a day, so its changeable fields may be wrong.
-    pub stale: bool,
+    /// How long ago the held item was read.
+    pub age_ms: u64,
 }
 
 /// The strings of a label list.
@@ -139,10 +137,7 @@ pub(crate) fn item(shared: Shared<'_>, repo: &str, number: u64, fresh: bool) -> 
             title,
             state,
             url,
-            stale: found
-                .get("ageMs")
-                .and_then(Value::as_u64)
-                .is_some_and(|age| age >= STALE_MS),
+            age_ms: found.get("ageMs").and_then(Value::as_u64).unwrap_or(0),
             pull: kind == "pr",
             labels: names(held.and_then(|item| item.get("labels"))),
             assignee: names(held.and_then(|item| item.get("assignees")))

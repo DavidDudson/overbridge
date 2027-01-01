@@ -381,13 +381,14 @@ fn carried_of<'a>(
     };
 
     repos
-        .filter_map(|repo| {
+        .map(|repo| {
             let at = previous
                 .get("carried")
                 .and_then(|carried| carried.get(repo))
-                .or_else(|| previous.get("at"))?;
+                .or_else(|| previous.get("at"));
 
-            Some((repo.clone(), at.clone()))
+            // rows of an unknown age stay stale, never as new as this merge
+            (repo.clone(), at.cloned().unwrap_or_else(|| json!(0)))
         })
         .collect()
 }
@@ -1338,6 +1339,19 @@ mod tests {
             list,
             json!({"at":5,"rows":[row("app","1")],"notes":["plan","app: HTTP 502"],"waits":[wait("u1","u2")],"carried":{"app":1}})
         );
+    }
+
+    #[test]
+    fn rows_held_with_no_read_time_are_carried_as_the_oldest() {
+        let held = json!({"rows":[],"notes":[]});
+        let failed = Read {
+            failed: vec!["app".to_owned()],
+            ..Read::default()
+        };
+
+        let list = merge(Some(&held), &[], vec![failed], 5);
+
+        assert_eq!(list["carried"], json!({"app":0}));
     }
 
     #[test]

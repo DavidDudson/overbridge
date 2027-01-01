@@ -84,11 +84,11 @@ fn facts_entries(facts: &Facts) -> impl Iterator<Item = (String, Json)> {
     .into_iter()
     .filter_map(|(name, value)| Some((name.to_owned(), Json::Str(value.clone()?))))
     .chain(
-        [("hidden", facts.hidden), ("stale", facts.stale)]
-            .into_iter()
-            .filter(|(_, set)| *set)
-            .map(|(name, _)| (name.to_owned(), Json::Bool(true))),
+        facts
+            .hidden
+            .then(|| ("hidden".to_owned(), Json::Bool(true))),
     )
+    .chain((facts.age_ms > 0).then(|| ("ageMs".to_owned(), Json::Int(facts.age_ms.to_string()))))
 }
 
 /// The stored row of a node.
@@ -125,7 +125,10 @@ fn node_of(row: &Json) -> Option<Node> {
             assignee: text("assignee"),
             kind: text("kind"),
             hidden: matches!(row.get("hidden"), Some(Json::Bool(true))),
-            stale: matches!(row.get("stale"), Some(Json::Bool(true))),
+            age_ms: match row.get("ageMs") {
+                Some(Json::Int(age)) => age.parse().unwrap_or(0),
+                _ => 0,
+            },
         },
     })
 }

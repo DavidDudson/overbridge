@@ -85,8 +85,8 @@ pub struct Node {
     pub assignee: Option<String>,
     #[serde(default)]
     pub kind: Option<String>,
-    #[serde(default)]
-    pub stale: bool,
+    #[serde(default, rename = "ageMs")]
+    pub age_ms: u64,
 }
 
 #[derive(Debug, Deserialize)]
@@ -272,10 +272,9 @@ fn chain<'a>(
     workspace: &'a str,
     (now, names): (u64, &'a Names),
 ) -> impl Iterator<Item = IndexTicket> + 'a {
-    let new = fresh(held.at, now);
-
     held.nodes.iter().enumerate().map(move |(place, node)| {
-        let current = (new && !node.stale) || node.category.as_deref() == Some("done");
+        let read = held.at.saturating_sub(node.age_ms);
+        let current = fresh(read, now) || node.category.as_deref() == Some("done");
         let leaf = place.saturating_add(1) == held.nodes.len();
 
         IndexTicket {

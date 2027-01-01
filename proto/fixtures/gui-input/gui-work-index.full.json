@@ -55,6 +55,7 @@
           "title": "Filtering",
           "status": "To Do",
           "url": "https://acme.atlassian.net/browse/ENG-3",
+          "ageMs": 86400000,
           "category": "new",
           "kind": "Epic"
         },
