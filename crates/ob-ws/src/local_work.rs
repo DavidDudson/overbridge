@@ -52,12 +52,6 @@ pub struct Snapshot {
     pub tree: Option<String>,
 }
 
-/// [`read_local_claims`] with a damaged state read as a workspace that cannot be read, so nothing is removed.
-#[must_use]
-pub fn local_claims(meta: &Path, ws: &str) -> Option<Vec<LocalClaim>> {
-    read_local_claims(meta, ws).ok().flatten()
-}
-
 /// In repo name order; `None` when there is no such workspace or it writes no `repos`.
 ///
 /// # Errors
@@ -361,7 +355,7 @@ mod claim_tests {
     use pretty_assertions::assert_eq;
     use rstest::rstest;
 
-    use super::{local_claims, read_local_claims};
+    use super::read_local_claims;
 
     #[rstest]
     #[case::syntax("{", "state.json: EOF while parsing an object at line 1 column 1")]
@@ -387,6 +381,5 @@ mod claim_tests {
         let why = read_local_claims(meta.path(), "w1").map_err(|fault| fault.to_string());
 
         assert_eq!(why, Err(want.to_owned()));
-        assert_eq!(local_claims(meta.path(), "w1"), None);
     }
 }

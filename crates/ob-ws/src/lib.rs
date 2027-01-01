@@ -43,8 +43,8 @@ pub use launch::{
     resolve_settings, role_launch, uses_claude_only, with_effort, with_model,
 };
 pub use local_work::{
-    LocalClaim, LocalGit, Snapshot, SystemLocalGit, digest, local_claims, local_work,
-    read_local_claims, snapshots,
+    LocalClaim, LocalGit, Snapshot, SystemLocalGit, digest, local_work, read_local_claims,
+    snapshots,
 };
 pub use ob_config::ConfigError;
 pub use ob_config::{is_jira_project, is_owner_repo, item_id_of, template_fits};
