@@ -9,19 +9,50 @@ use gpui::{
 use gpui_component::button::{ButtonCustomVariant, ButtonVariants as _};
 use gpui_component::{Disableable as _, FocusableExt as _, Icon, Sizable as _};
 use ob_gui_api::control_ids::ControlId;
-use ob_gui_api::metrics::{radius, size};
+use ob_gui_api::metrics::{radius, size, space};
 use ob_gui_api::{Theme, Token};
 
 use super::{paint, ring_token, ringed};
 use crate::click_log;
+use crate::count_badge::count_badge;
 use crate::lucide::Lucide;
 
 type OnClick = Box<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 
 const DISABLED_OPACITY: f32 = 0.45;
 
-/// No token paints nothing.
-const fn look(on: Option<bool>, disabled: bool) -> (Option<Token>, Token, Option<Token>, Token) {
+/// The title bar's bell.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Bell {
+    /// Nothing needs you: a plain icon button.
+    Quiet,
+    Lit,
+    /// The filled half of a blink.
+    Flash,
+}
+
+/// Fill, glyph, hover fill and hover glyph. No token paints nothing.
+const fn look(
+    on: Option<bool>,
+    disabled: bool,
+    bell: Option<Bell>,
+) -> (Option<Token>, Token, Option<Token>, Token) {
+    match bell {
+        Some(Bell::Lit) => {
+            return (
+                None,
+                Token::StatusAttention,
+                Some(Token::Hull),
+                Token::StatusAttention,
+            );
+        }
+        // Hull under the flash's deck glyph is unreadable.
+        Some(Bell::Flash) => {
+            let fill = Some(Token::StatusAttention);
+            return (fill, Token::Deck, fill, Token::Deck);
+        }
+        Some(Bell::Quiet) | None => {}
+    }
     let fill = match on {
         Some(true) => Some(Token::Selected),
         _ => None,
@@ -42,6 +73,8 @@ pub(crate) struct IconButton {
     name: SharedString,
     theme: Theme,
     on: Option<bool>,
+    count: usize,
+    bell: Option<Bell>,
     disabled: bool,
     show_focus: bool,
     tipped: bool,
@@ -62,6 +95,8 @@ impl IconButton {
             name: name.into(),
             theme: theme.clone(),
             on: None,
+            count: 0,
+            bell: None,
             disabled: false,
             show_focus: false,
             tipped: true,
@@ -71,6 +106,17 @@ impl IconButton {
 
     pub(crate) const fn on(mut self, on: bool) -> Self {
         self.on = Some(on);
+        self
+    }
+
+    /// Drawn over the top right corner, so the button keeps its size. Zero draws nothing.
+    pub(crate) const fn count(mut self, count: usize) -> Self {
+        self.count = count;
+        self
+    }
+
+    pub(crate) const fn bell(mut self, bell: Bell) -> Self {
+        self.bell = Some(bell);
         self
     }
 
@@ -112,7 +158,7 @@ impl RenderOnce for IconButton {
             .read(cx)
             .clone();
         let focused = focus.is_focused(window) && window.last_input_was_keyboard();
-        let (fill, glyph, hover_fill, hover_glyph) = look(self.on, self.disabled);
+        let (fill, glyph, hover_fill, hover_glyph) = look(self.on, self.disabled, self.bell);
         let colour = |token| paint(&self.theme, token);
         let variant = ButtonCustomVariant::new(cx)
             .foreground(colour(Some(glyph)))
@@ -156,15 +202,60 @@ impl RenderOnce for IconButton {
             None => button,
         };
         let ring = (self.show_focus || focused).then(|| paint(&self.theme, Some(ring_token(fill))));
-        ringed(button, ring)
+        let badge = (self.count > 0).then(|| {
+            count_badge(self.count)
+                .absolute()
+                .top(px(-f32::from(space::S4)))
+                .right(px(-f32::from(space::S4)))
+                .min_w_0()
+                .px(px(f32::from(space::S2)))
+                .rounded(px(f32::from(radius::CONTROL)))
+                .bg(colour(fill.or(Some(Token::Deck))))
+                .text_color(colour(Some(glyph)))
+        });
+        ringed(button, ring).children(badge)
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use gpui::{Context, InteractiveElement as _, Render, TestAppContext, div};
     use pretty_assertions::assert_eq;
 
     use super::*;
+
+    struct Host;
+
+    impl Render for Host {
+        fn render(&mut self, _: &mut Window, _: &mut Context<'_, Self>) -> impl IntoElement {
+            let theme = Theme::darcula();
+            let framed = |name: &'static str, count| {
+                div()
+                    .debug_selector(move || name.to_owned())
+                    .child(IconButton::new(name, Lucide::Bell, "Needs you", &theme).count(count))
+            };
+
+            div()
+                .flex()
+                .flex_col()
+                .items_start()
+                .child(framed("none", 0))
+                .child(framed("one", 1))
+                .child(framed("over", 100))
+        }
+    }
+
+    #[gpui::test]
+    fn a_count_leaves_the_button_its_square(cx: &mut TestAppContext) {
+        cx.update(gpui_component::init);
+        let (_, cx) = cx.add_window_view(|_, _| Host);
+
+        for name in ["none", "one", "over"] {
+            let size = cx.debug_bounds(name).map(|bounds| bounds.size);
+
+            assert_eq!(size, Some(gpui::size(px(28.0), px(28.0))), "{name}");
+        }
+    }
 
     #[test]
     fn a_toggle_that_is_on_fills_selected_and_a_disabled_one_never_lifts() {
@@ -186,7 +277,25 @@ mod tests {
         ];
 
         for (on, disabled, expected) in cases {
-            assert_eq!(look(on, disabled), expected, "{on:?} {disabled}");
+            assert_eq!(look(on, disabled, None), expected, "{on:?} {disabled}");
+        }
+    }
+
+    #[test]
+    fn a_quiet_bell_looks_like_a_plain_button_and_only_a_flash_fills() {
+        use Token::{Deck, Hull, InkBright, InkMuted, StatusAttention};
+        let flash = Some(StatusAttention);
+        let cases = [
+            (Bell::Quiet, (None, InkMuted, Some(Hull), InkBright)),
+            (
+                Bell::Lit,
+                (None, StatusAttention, Some(Hull), StatusAttention),
+            ),
+            (Bell::Flash, (flash, Deck, flash, Deck)),
+        ];
+
+        for (bell, expected) in cases {
+            assert_eq!(look(None, false, Some(bell)), expected, "{bell:?}");
         }
     }
 }

@@ -28,10 +28,10 @@ use crate::agent_card::{Agent, AgentCard};
 use crate::agent_status::{AgentState, AgentStatus};
 use crate::check_icon;
 use crate::context_gauge::ContextGauge;
-use crate::controls::button::{Bell, Button, Variant};
+use crate::controls::button::{Button, Variant};
 use crate::controls::checkbox::Checkbox;
 use crate::controls::clickable::Clickable as _;
-use crate::controls::icon_button::IconButton;
+use crate::controls::icon_button::{Bell, IconButton};
 use crate::controls::list_field::ListField;
 use crate::controls::number_field::NumberField;
 use crate::controls::paint;
@@ -172,18 +172,6 @@ fn buttons(theme: &Theme) -> Vec<AnyElement> {
             .in_bar()
             .into_any_element()])
         .chain(
-            [(Bell::Quiet, "0"), (Bell::Lit, "3"), (Bell::Flash, "4")].map(|(bell, count)| {
-                Button::new(
-                    SharedString::from(format!("gallery-bell-{count}")),
-                    count,
-                    theme,
-                )
-                .icon(Lucide::Bell)
-                .variant(Variant::Bell(bell))
-                .into_any_element()
-            }),
-        )
-        .chain(
             [(false, "", "bare"), (true, "PR opened", "bare-lit")].map(|(lit, label, id)| {
                 Button::new(SharedString::from(format!("gallery-{id}")), label, theme)
                     .icon(Lucide::Milestone)
@@ -228,6 +216,29 @@ fn icon_buttons(theme: &Theme) -> Vec<AnyElement> {
             .disabled(true)
             .into_any_element(),
     ]
+    .into_iter()
+    .chain(
+        [
+            ("gallery-count-none", 0),
+            ("gallery-count", 3),
+            ("gallery-count-over", 100),
+        ]
+        .map(|(id, count)| button(id).count(count).into_any_element()),
+    )
+    .chain(
+        [(Bell::Quiet, 0), (Bell::Lit, 3), (Bell::Flash, 4)].map(|(bell, count)| {
+            IconButton::new(
+                SharedString::from(format!("gallery-bell-{count}")),
+                Lucide::Bell,
+                "Needs you",
+                theme,
+            )
+            .count(count)
+            .bell(bell)
+            .into_any_element()
+        }),
+    )
+    .collect()
 }
 
 fn checkboxes(theme: &Theme) -> Vec<AnyElement> {

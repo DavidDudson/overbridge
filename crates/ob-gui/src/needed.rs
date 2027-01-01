@@ -8,7 +8,7 @@ use ob_gui_api::Card;
 use ob_proto::gui::PrRow;
 use ob_state::{Group, Rank};
 
-use crate::controls::button;
+use crate::controls::icon_button;
 use crate::lucide::Lucide;
 
 /// Half periods of one flash, which is two blinks.
@@ -113,11 +113,11 @@ impl Bell {
         self.left > 0
     }
 
-    pub(crate) const fn look(&self) -> button::Bell {
+    pub(crate) const fn look(&self) -> icon_button::Bell {
         match (self.seen.is_empty(), self.left) {
-            (true, _) => button::Bell::Quiet,
-            (false, left) if left > 0 && left % 2 == 0 => button::Bell::Flash,
-            (false, _) => button::Bell::Lit,
+            (true, _) => icon_button::Bell::Quiet,
+            (false, left) if left > 0 && left % 2 == 0 => icon_button::Bell::Flash,
+            (false, _) => icon_button::Bell::Lit,
         }
     }
 }
@@ -465,7 +465,7 @@ mod tests {
 
     #[test]
     fn the_bell_flashes_twice_for_an_arrival_and_rests_lit() {
-        use button::Bell::{Flash, Lit};
+        use icon_button::Bell::{Flash, Lit};
         let mut bell = Bell::default();
 
         assert!(bell.read(&waiting(&["a"])));
@@ -503,9 +503,9 @@ mod tests {
 
     #[test]
     fn the_bell_flashes_only_for_an_item_it_has_not_seen() {
-        use button::Bell::{Flash, Lit, Quiet};
+        use icon_button::Bell::{Flash, Lit, Quiet};
         // (the list before, the list now, flashes, look)
-        let cases: [(&[&str], &[&str], bool, button::Bell); 4] = [
+        let cases: [(&[&str], &[&str], bool, icon_button::Bell); 4] = [
             (&["a"], &["a"], false, Lit),
             (&["a", "b"], &["b"], false, Lit),
             (&["a"], &["b"], true, Flash),
