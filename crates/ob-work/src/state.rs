@@ -14,7 +14,9 @@ pub(crate) fn load(meta: &Path) -> Result<Option<Value>, StateError> {
 /// Whether `ws` is a workspace in the state.
 pub(crate) fn exists(meta: &Path, ws: &str) -> Result<bool, StateError> {
     load(meta)?.map_or(Ok(false), |state| {
-        Workspaces::of(&state).map(|all| all.fields().contains_key(ws))
+        Workspaces::of(&state)?
+            .record(ws)
+            .map(|record| record.is_some())
     })
 }
 
@@ -68,6 +70,21 @@ mod tests {
     use rstest::rstest;
 
     use super::*;
+
+    #[rstest]
+    #[case::held(r#"{"workspaces":{"w":{}}}"#, Ok(true))]
+    #[case::other(r#"{"workspaces":{}}"#, Ok(false))]
+    #[case::record(
+        r#"{"workspaces":{"w":[]}}"#,
+        Err("state.json: workspaces.w is an array, not a mapping")
+    )]
+    fn a_workspace_exists_only_as_a_mapping(#[case] text: &str, #[case] want: Result<bool, &str>) {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("state.json"), text).unwrap();
+        let found = exists(dir.path(), "w").map_err(|why| why.to_string());
+
+        assert_eq!(found, want.map_err(str::to_owned));
+    }
 
     #[rstest]
     #[case::held(r#"{"workspaces":{"w":{"repos":{"app":{},"lib":1}}}}"#, Ok(Some(vec!["app", "lib"])))]

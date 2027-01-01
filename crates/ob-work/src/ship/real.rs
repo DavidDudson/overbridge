@@ -413,8 +413,10 @@ fn checked_state(env: &Env) -> Result<Value, StateError> {
         return Ok(Value::Null);
     };
 
+    let all = Workspaces::of(&state)?;
+
     if let Some(name) = env.name.as_deref()
-        && let Some(record) = Workspaces::of(&state)?.record(name)?
+        && let Some(record) = all.record(name)?
     {
         for claim in record.claims()? {
             claim.branch()?;
@@ -594,6 +596,18 @@ mod tests {
         assert_eq!(
             checked_state(&env).map_err(|why| why.to_string()),
             Err("state.json: workspaces.ws1.repos.app.base is a number, not a string".to_owned())
+        );
+    }
+    #[test]
+    fn a_damaged_state_stops_the_ship_read_outside_a_workspace() {
+        let root = tempfile::tempdir().unwrap();
+        let env = env_in(root.path(), None);
+        std::fs::create_dir_all(env.meta()).unwrap();
+        std::fs::write(env.meta().join("state.json"), r#"{"workspaces":[]}"#).unwrap();
+
+        assert_eq!(
+            checked_state(&env).map_err(|why| why.to_string()),
+            Err("state.json: workspaces is an array, not a mapping".to_owned())
         );
     }
 }
