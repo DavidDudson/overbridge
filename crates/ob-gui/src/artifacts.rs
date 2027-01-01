@@ -150,6 +150,7 @@ impl Model {
             | ViewKey::FinishedSummary(_)
             | ViewKey::FinishedTurns(_)
             | ViewKey::FinishedTurn(..)
+            | ViewKey::FinishedDiff(_)
             | ViewKey::ArmadaSummary(_)
             | ViewKey::Tasks(_)
             | ViewKey::Inbox(_)

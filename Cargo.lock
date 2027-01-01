@@ -7402,6 +7402,7 @@ dependencies = [
  "ob-ids",
  "ob-machine",
  "ob-proc",
+ "ob-proto",
  "ob-provider",
  "ob-provider-nx",
  "ob-provider-rust",

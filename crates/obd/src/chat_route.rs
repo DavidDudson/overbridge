@@ -177,8 +177,8 @@ async fn take_over(host: &Host, sessions: &SessionHandle, ws: &str) -> Result<()
 }
 
 async fn start(host: &Host, sessions: Option<&SessionHandle>, ws: &str, body: &[u8]) -> Reply {
-    if !spawn_run::exists(&host.root, ws) {
-        return failure(404, &format!("no workspace {ws}"));
+    if let Some((status, why)) = spawn_run::missing(&host.root, ws) {
+        return failure(status, &why);
     }
     let _driver = host.drivers.claim(ws).await;
     if in_terminal(sessions, ws) {

@@ -391,7 +391,7 @@ const COMPOSER: &[Row] = &[
     row(&["escape"], "Clear"),
 ];
 
-const FINISHED: &[Row] = &[DOWN, UP, CLOSE];
+const FINISHED: &[Row] = &[DOWN, UP, row(&["d"], "Open the whole diff"), CLOSE];
 const ARMADA: &[Row] = &[DOWN, UP, row(&["s"], "Show the summary or the work"), CLOSE];
 const REPOS: &[Row] = &[CLOSE];
 const AUDIT: &[Row] = &[CLOSE];

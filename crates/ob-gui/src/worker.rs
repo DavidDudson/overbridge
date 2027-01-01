@@ -309,6 +309,7 @@ impl Worker {
                             | ViewKey::Releases
                             | ViewKey::Settings
                             | ViewKey::FinishedSummary(_)
+                            | ViewKey::FinishedDiff(_)
                             | ViewKey::ArmadaSummary(_)
                             | ViewKey::Artifacts(_)
                             | ViewKey::Chat(_)

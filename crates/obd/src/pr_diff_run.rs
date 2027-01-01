@@ -30,6 +30,14 @@ impl PrDiffHandle {
     pub(crate) const fn gh(&self) -> &GhClient {
         &self.gh
     }
+
+    pub(crate) const fn cache(&self) -> &DiffCache {
+        &self.cache
+    }
+
+    pub(crate) fn root(&self) -> &Path {
+        &self.root
+    }
 }
 
 pub(crate) fn named(query: Option<&str>) -> Option<(&str, u64, Option<&str>)> {
@@ -45,7 +53,7 @@ pub(crate) fn named(query: Option<&str>) -> Option<(&str, u64, Option<&str>)> {
 
 /// The diff settings of the registered repo whose GitHub slug is `slug`, read from the root config
 /// each time, as a PR under review has no worktree.
-fn settings_of(root: &Path, slug: &str) -> Settings {
+pub(crate) fn settings_of(root: &Path, slug: &str) -> Settings {
     let name = repo_slugs(root)
         .unwrap_or_default()
         .into_iter()
