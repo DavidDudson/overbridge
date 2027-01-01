@@ -1,3 +1,4 @@
+#[cfg(feature = "schema")]
 use schemars::{JsonSchema, Schema, SchemaGenerator, json_schema};
 use serde::{Deserialize, Serialize, Serializer};
 
@@ -35,6 +36,7 @@ impl Serialize for Figure {
     }
 }
 
+#[cfg(feature = "schema")]
 impl JsonSchema for Figure {
     fn inline_schema() -> bool {
         true

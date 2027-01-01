@@ -193,7 +193,13 @@ fn stderr_of(env: &Env, sub: &str, args: &[&str]) -> (i32, String) {
         out: &mut out,
         err: &mut err,
     };
-    let code = match run(env, &GitCli, (&NoServer, CI.runs), (sub, args), &mut io) {
+    let code = match run(
+        (env, crate::testkit_bots::BOTS),
+        &GitCli,
+        (&NoServer, CI.runs),
+        (sub, args),
+        &mut io,
+    ) {
         Exit::Code(code) => code,
         Exit::Fallback => -1,
     };

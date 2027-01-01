@@ -4,6 +4,7 @@
 //! Unless `--cached`, refreshes first (server if it answers, else in process); on failure the cached rows are
 //! used and the reason recorded. Rows with no `repo` or `number` are left out.
 
+use ob_prlist::Bots;
 use std::cell::RefCell;
 use std::collections::BTreeSet;
 use std::path::Path;
@@ -376,7 +377,7 @@ fn duplicate_lines(dupes: &[Value]) -> Vec<String> {
 }
 
 /// Refresh the @prs list through the server when it runs, else in this process; returns why it failed, if it did.
-fn refresh_list(env: &Env, server: &dyn Server) -> (Option<String>, Option<Value>) {
+fn refresh_list(env: &Env, bots: Bots, server: &dyn Server) -> (Option<String>, Option<Value>) {
     if let Some((status, body)) = server.post("/refresh/prlist/prs", "")
         && (status == 200 || status == 502)
     {
@@ -403,7 +404,7 @@ fn refresh_list(env: &Env, server: &dyn Server) -> (Option<String>, Option<Value
         old: held_list(server, "prs"),
         save: &save,
     };
-    let (exit, line) = refresh_in_process(env, &CommandGh, Kind::Prs, &[], held);
+    let (exit, line) = refresh_in_process(env, (bots, &CommandGh), Kind::Prs, &[], held);
     let error = match exit {
         ob_refresh::refresh::Exit::Code(0) => None,
         ob_refresh::refresh::Exit::Code(_) | ob_refresh::refresh::Exit::Fallback => {
@@ -537,14 +538,20 @@ fn fail(io: &mut Io<'_>, message: &str) -> Exit {
 }
 
 /// `prs triage`: the words after `triage`.
-pub(crate) fn run(env: &Env, server: &dyn Server, args: &[&str], io: &mut Io<'_>) -> Exit {
+pub(crate) fn run(
+    env: &Env,
+    bots: Bots,
+    server: &dyn Server,
+    args: &[&str],
+    io: &mut Io<'_>,
+) -> Exit {
     if args.iter().any(|arg| !["--json", "--cached"].contains(arg)) {
         return fail(io, USAGE);
     }
     let (refresh_error, read) = if args.contains(&"--cached") {
         (None, None)
     } else {
-        refresh_list(env, server)
+        refresh_list(env, bots, server)
     };
     let listed = read.or_else(|| held_list(server, "prs"));
     let record = match record_of(env, io.now_ms, refresh_error, listed) {

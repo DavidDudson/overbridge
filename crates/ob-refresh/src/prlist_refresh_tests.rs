@@ -108,7 +108,7 @@ fn a_failed_detail_read(#[case] stderr: &'static str, #[case] calls: usize) {
     let gh = Refusing(stderr, std::sync::atomic::AtomicUsize::new(0));
 
     assert!(matches!(
-        detail_rows(&gh, &["PR_1".to_owned()]),
+        detail_rows(crate::testkit_bots::BOTS, &gh, &["PR_1".to_owned()]),
         Err(Bad::Error(_))
     ));
     assert_eq!(gh.1.load(std::sync::atomic::Ordering::SeqCst), calls);

@@ -1,5 +1,6 @@
 //! The real git, `gh`, config and state behind `ship prepare`.
 
+use ob_prlist::Bots;
 use ob_proto::state_view::{Record, StateError, Workspaces};
 use ob_provider::Registry;
 use std::path::{Path, PathBuf};
@@ -101,6 +102,7 @@ fn default_of(root: &Path, repo: Option<&str>) -> Result<String, Refusal> {
 }
 
 pub(super) struct Real<'run> {
+    bots: Bots,
     providers: Registry,
     dir: &'run Path,
     env: &'run Env,
@@ -127,6 +129,7 @@ impl Real<'_> {
         };
         let at = ship_block::locate(&GitTree, &self.env.root, Some(self.dir), &slug);
         let reads = Reads {
+            bots: self.bots,
             gh: &gh,
             tree: &GitTree,
             repo: &slug,
@@ -428,7 +431,12 @@ fn checked_state(env: &Env) -> Result<Value, StateError> {
 }
 
 /// The document for the repo folder of the working directory, as the text to print.
-pub(super) fn document(env: &Env, git: &dyn Git, providers: Registry) -> Result<String, Refusal> {
+pub(super) fn document(
+    env: &Env,
+    git: &dyn Git,
+    providers: Registry,
+    bots: Bots,
+) -> Result<String, Refusal> {
     let dir: PathBuf = git
         .toplevel(&env.cwd)
         .ok_or_else(|| Refusal("run this from inside a repo worktree".to_owned()))?;
@@ -446,6 +454,7 @@ pub(super) fn document(env: &Env, git: &dyn Git, providers: Registry) -> Result<
     };
     let state = checked_state(env).map_err(|why| Refusal(why.to_string()))?;
     let real = Real {
+        bots,
         providers,
         dir: &dir,
         env,
@@ -480,6 +489,7 @@ mod tests {
 
     fn real(env: &Env, state: Value) -> Real<'_> {
         Real {
+            bots: crate::testkit_bots::BOTS,
             providers: Registry::new(&[ob_provider_git_hooks::PROVIDER]),
             dir: &env.cwd,
             env,

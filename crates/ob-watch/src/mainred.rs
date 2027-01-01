@@ -5,14 +5,14 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use ob_ids::RepoSlug;
-use ob_prlist::is_rabbit_check;
+use ob_prlist::Bots;
 use ob_time::parse_utc;
 use serde::Serialize;
 use serde_json::Value;
 use thiserror::Error;
 
 use crate::facts::{
-    CheckContext, FAILED_CONCLUSIONS, FAILED_STATES, MainBreak, failing_checks, rabbit_failed,
+    CheckContext, FAILED_CONCLUSIONS, FAILED_STATES, MainBreak, advisory_failed, failing_checks,
 };
 
 const BEFORE_OWNER: &str = r#":repository(owner:""#;
@@ -255,13 +255,13 @@ struct Past {
 }
 
 /// A pass only when the list shows one, a failure only when a check failed rather than was cancelled.
-fn result_of_commit(rollup: &Value) -> CheckResult {
+fn result_of_commit(bots: Bots, rollup: &Value) -> CheckResult {
     let nodes = nodes_of(rollup);
     let contexts = contexts_of(&nodes);
     let status = status_of(
         text(rollup, "state").as_deref(),
-        &failing_checks(&contexts),
-        rabbit_failed(&contexts),
+        &failing_checks(bots, &contexts),
+        advisory_failed(bots, &contexts),
     );
     let cut = rollup
         .pointer("/contexts/totalCount")
@@ -278,7 +278,7 @@ fn result_of_commit(rollup: &Value) -> CheckResult {
             result_of(node) == CheckResult::Passed
                 && !text(node, "name")
                     .or_else(|| text(node, "context"))
-                    .is_some_and(|name| is_rabbit_check(&name))
+                    .is_some_and(|name| bots.is_advisory(&name))
         });
 
     match status {
@@ -314,11 +314,13 @@ fn first_parents<'reply>(
         .flatten()
 }
 
-fn past_of(commit: &Value) -> Past {
+fn past_of(bots: Bots, commit: &Value) -> Past {
     let result = commit
         .get("statusCheckRollup")
         .filter(|rollup| rollup.is_object())
-        .map_or(CheckResult::Skipped, result_of_commit);
+        .map_or(CheckResult::Skipped, |rollup| {
+            result_of_commit(bots, rollup)
+        });
     let pr = commit.pointer("/associatedPullRequests/nodes/0");
 
     Past {
@@ -352,7 +354,7 @@ fn broke(history: &[Past]) -> Option<BreakingMerge> {
     })
 }
 
-fn rollups(out: &str, slugs: &[String]) -> Result<Vec<Rollup>, MainRedError> {
+fn rollups(bots: Bots, out: &str, slugs: &[String]) -> Result<Vec<Rollup>, MainRedError> {
     let body: Value = serde_json::from_str(out)
         .ok()
         .ok_or(MainRedError::NotJson)?;
@@ -378,7 +380,9 @@ fn rollups(out: &str, slugs: &[String]) -> Result<Vec<Rollup>, MainRedError> {
                 .and_then(Value::as_array)
                 .into_iter()
                 .flatten();
-            let history: Vec<Past> = first_parents(commits).map(past_of).collect();
+            let history: Vec<Past> = first_parents(commits)
+                .map(|commit| past_of(bots, commit))
+                .collect();
             Some(Rollup {
                 slug: slug.clone(),
                 branch,
@@ -398,11 +402,11 @@ fn rollups(out: &str, slugs: &[String]) -> Result<Vec<Rollup>, MainRedError> {
                 checks: nodes
                     .iter()
                     .filter_map(|node| check_of(node))
-                    .filter(|check| !is_rabbit_check(&check.name))
+                    .filter(|check| !bots.is_advisory(&check.name))
                     .collect(),
                 state: text(rollup, "state"),
-                failing: failing_checks(&contexts),
-                muted: rabbit_failed(&contexts),
+                failing: failing_checks(bots, &contexts),
+                muted: advisory_failed(bots, &contexts),
                 history,
             })
         })
@@ -414,10 +418,11 @@ fn rollups(out: &str, slugs: &[String]) -> Result<Vec<Rollup>, MainRedError> {
 /// # Errors
 /// [`MainRedError::NotJson`] when `out` is not JSON, [`MainRedError::NoData`] when the reply has no `data` object.
 pub fn parse_main_red(
+    bots: Bots,
     out: &str,
     slugs: &[String],
 ) -> Result<BTreeMap<String, MainBreak>, MainRedError> {
-    Ok(rollups(out, slugs)?
+    Ok(rollups(bots, out, slugs)?
         .into_iter()
         .map(|found| {
             let broken = MainBreak {
@@ -435,6 +440,7 @@ pub fn parse_main_red(
 /// Empty when GitHub could not be read, so nothing is claimed red.
 /// `run` sends one query through `gh api graphql` and returns what it printed (it prints the other repos even when one errors).
 pub fn read_main_red(
+    bots: Bots,
     slugs: &[String],
     run: impl FnOnce(&str) -> String,
 ) -> BTreeMap<String, MainBreak> {
@@ -443,7 +449,7 @@ pub fn read_main_red(
         return BTreeMap::new();
     }
     let out = run(&main_red_query(&wanted));
-    parse_main_red(&out, &wanted).unwrap_or_default()
+    parse_main_red(bots, &out, &wanted).unwrap_or_default()
 }
 
 /// Each asked slug of a status reply that GitHub now knows by another name, with that name.
@@ -484,6 +490,7 @@ pub fn without_checks(out: &str, slugs: &[String]) -> BTreeSet<String> {
 }
 
 pub fn read_main_status(
+    bots: Bots,
     slugs: &[String],
     run: impl FnOnce(&str) -> String,
 ) -> Option<BTreeMap<String, MainRead>> {
@@ -492,7 +499,7 @@ pub fn read_main_status(
         return Some(BTreeMap::new());
     }
     let out = run(&query(&wanted, HISTORY));
-    let found = rollups(&out, &wanted).ok()?;
+    let found = rollups(bots, &out, &wanted).ok()?;
 
     Some(
         found
@@ -522,6 +529,7 @@ pub fn read_main_status(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::testkit_bots::BOTS;
     use pretty_assertions::assert_eq;
     use rstest::rstest;
     use serde_json::json;
@@ -548,7 +556,7 @@ mod tests {
             "contexts": {"nodes": [{"name": name, "status": "COMPLETED", "conclusion": conclusion}]},
         }}}}}});
 
-        let got = read_main_status(&slugs(&["o/a"]), |_| reply.to_string());
+        let got = read_main_status(BOTS, &slugs(&["o/a"]), |_| reply.to_string());
 
         let got = got.and_then(|read| read.get("o/a").map(|read| read.state));
         assert_eq!(got, Some(want));
@@ -569,7 +577,7 @@ mod tests {
             ]},
         }}}}}});
 
-        let got = read_main_status(&slugs(&["o/a"]), |_| reply.to_string());
+        let got = read_main_status(BOTS, &slugs(&["o/a"]), |_| reply.to_string());
 
         let check = |name: &str, result| MainCheck {
             name: name.to_owned(),
@@ -677,7 +685,7 @@ mod tests {
             "history": {"nodes": nodes},
         }}}}});
 
-        let got = read_main_status(&slugs(&["o/a"]), |_| reply.to_string())
+        let got = read_main_status(BOTS, &slugs(&["o/a"]), |_| reply.to_string())
             .and_then(|mut read| read.remove("o/a"))
             .map(|read| (read.history.len(), read.broke));
 
@@ -700,7 +708,7 @@ mod tests {
             "history": {"nodes": nodes},
         }}}}});
 
-        read_main_status(&slugs(&["o/a"]), |_| reply.to_string())
+        read_main_status(BOTS, &slugs(&["o/a"]), |_| reply.to_string())
             .and_then(|mut read| read.remove("o/a"))
             .map_or_default(|read| read.history)
     }
@@ -740,7 +748,7 @@ mod tests {
     fn every_repo_and_its_history_are_asked_for_in_one_query() {
         let mut asked = Vec::new();
 
-        read_main_status(&slugs(&["o/a", "o/b"]), |query| {
+        read_main_status(BOTS, &slugs(&["o/a", "o/b"]), |query| {
             asked.push(query.matches("history(first:16)").count());
             String::new()
         });
@@ -750,7 +758,10 @@ mod tests {
 
     #[test]
     fn an_unreadable_reply_is_no_status() {
-        assert_eq!(read_main_status(&slugs(&["o/a"]), |_| String::new()), None);
+        assert_eq!(
+            read_main_status(BOTS, &slugs(&["o/a"]), |_| String::new()),
+            None
+        );
     }
 
     #[test]
@@ -784,8 +795,12 @@ mod tests {
             "r3": {"defaultBranchRef": {"name": "main", "target": {"statusCheckRollup": null}}},
         }})
         .to_string();
-        let got = parse_main_red(&reply, &slugs(&["o/a", "bad", "o/b", "o/c", "o/d", "o/e"]))
-            .unwrap_or_default();
+        let got = parse_main_red(
+            BOTS,
+            &reply,
+            &slugs(&["o/a", "bad", "o/b", "o/c", "o/d", "o/e"]),
+        )
+        .unwrap_or_default();
         assert_eq!(
             got,
             BTreeMap::from([
@@ -809,10 +824,13 @@ mod tests {
 
     #[test]
     fn bad_replies_are_named() {
-        assert_eq!(parse_main_red("nope", &[]), Err(MainRedError::NotJson));
-        assert_eq!(parse_main_red("{}", &[]), Err(MainRedError::NoData));
         assert_eq!(
-            parse_main_red(r#"{"data":null}"#, &[]),
+            parse_main_red(BOTS, "nope", &[]),
+            Err(MainRedError::NotJson)
+        );
+        assert_eq!(parse_main_red(BOTS, "{}", &[]), Err(MainRedError::NoData));
+        assert_eq!(
+            parse_main_red(BOTS, r#"{"data":null}"#, &[]),
             Err(MainRedError::NoData)
         );
     }
@@ -820,11 +838,11 @@ mod tests {
     #[test]
     fn reading_asks_once_and_claims_nothing_when_github_fails() {
         assert_eq!(
-            read_main_red(&slugs(&["bad"]), |_| panic!("nothing to ask")),
+            read_main_red(BOTS, &slugs(&["bad"]), |_| panic!("nothing to ask")),
             BTreeMap::new()
         );
         let mut asked = Vec::new();
-        let got = read_main_red(&slugs(&["o/a", "o/a"]), |query| {
+        let got = read_main_red(BOTS, &slugs(&["o/a", "o/a"]), |query| {
             asked.push(query.to_owned());
             "error: HTTP 502".to_owned()
         });

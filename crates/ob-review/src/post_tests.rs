@@ -324,7 +324,7 @@ fn under_an_agent_post_and_approve_are_left_to_typescript_which_refuses_them() {
         assert_eq!(
             run_as(
                 &env,
-                ob_provider::Registry::new(&[]),
+                (ob_provider::Registry::new(&[]), crate::testkit::REVIEWERS),
                 &[word],
                 &mut io,
                 &|| true

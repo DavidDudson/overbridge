@@ -1,6 +1,7 @@
 //! The real process boundary of `pr reply|resolve`: `gh`, the workspace's claims and the PR's bundle.
 
 use ob_gh::CiRuns;
+use ob_prlist::Bots;
 use ob_proto::state_view::StateError;
 use ob_workitem::{Cli as _, Proc};
 use std::collections::BTreeSet;
@@ -21,6 +22,7 @@ use ob_gh::{GhOut, gh_run, gh_run_within};
 const UPLOAD_LIMIT: Duration = Duration::from_secs(600);
 
 pub(crate) struct Real<'real> {
+    pub bots: Bots,
     pub env: &'real Env,
     pub git: &'real dyn Git,
     pub server: &'real dyn Server,
@@ -118,7 +120,13 @@ impl Host for Real<'_> {
     fn refresh(&self, slug: &str, pr: u64) -> String {
         let said = |note: &str| format!("context of {slug}#{pr} {note}");
 
-        match answer_for(self.env, (self.server, self.runs), slug, pr, true) {
+        match answer_for(
+            (self.env, self.bots),
+            (self.server, self.runs),
+            slug,
+            pr,
+            true,
+        ) {
             Answer::Bundle { stale, .. } if stale != Some(true) => said("refreshed"),
             Answer::Bundle { note, .. } => said(&format!(
                 "not refreshed: {}",

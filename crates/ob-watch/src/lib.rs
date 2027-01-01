@@ -17,6 +17,8 @@ mod hold;
 mod mainred;
 mod need;
 mod nudge;
+#[cfg(test)]
+mod testkit_bots;
 mod tick;
 mod trigger;
 mod unreadable;

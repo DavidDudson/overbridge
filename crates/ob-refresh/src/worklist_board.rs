@@ -4,6 +4,7 @@
 
 use std::collections::HashMap;
 
+use ob_prlist::Bots;
 use ob_proto::gui::LevelNames;
 use serde_json::{Map, Value, json};
 
@@ -28,6 +29,7 @@ pub type Rows = Result<Vec<Value>, Fail>;
 
 /// What the readers share: the process boundary, the values cache, the environment and the clock.
 pub struct Ctx<'a> {
+    pub bots: Bots,
     pub runner: &'a dyn Runner,
     pub values: &'a Values,
     pub vars: &'a dyn Fn(&str) -> Option<String>,
@@ -1049,6 +1051,7 @@ mod tests {
         let (vars, now) = (|_: &str| None, || 1_000);
 
         read(&Ctx {
+            bots: crate::testkit_bots::BOTS,
             runner: gh,
             values: &values,
             vars: &vars,

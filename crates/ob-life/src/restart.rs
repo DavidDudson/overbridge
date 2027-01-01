@@ -199,6 +199,7 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
 
     if let Err(fault) = refill(ctx, ws, &record, &held) {
         let mut io = RemoveIo {
+            bots: ctx.bots,
             err: &mut *ctx.err,
             var: ctx.var,
             obd: ctx.obd.map(|api| -> &dyn SessionApi { api }),

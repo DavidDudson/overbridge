@@ -1,4 +1,5 @@
 use ob_gh::CiRuns;
+use ob_prlist::Bots;
 use std::path::Path;
 
 use ob_cli::{Env, GitCli};
@@ -235,13 +236,20 @@ fn held_quote(
     clippy::missing_errors_doc,
     reason = "comments need the user's approval"
 )]
-pub fn reply_quote(env: &Env, runs: CiRuns, ws: &str, id: &str) -> Result<QuotedThread, String> {
+pub fn reply_quote(
+    env: &Env,
+    bots: Bots,
+    runs: CiRuns,
+    ws: &str,
+    id: &str,
+) -> Result<QuotedThread, String> {
     let mode = crate::audited::comment_mode(env, ob_proc::under_agent());
 
     if mode == CommentMode::None {
         return Err(ob_config::COMMENT_REFUSAL.to_owned());
     }
     let host = Real {
+        bots,
         env,
         git: &GitCli,
         server: &NoServer,
@@ -253,13 +261,14 @@ pub fn reply_quote(env: &Env, runs: CiRuns, ws: &str, id: &str) -> Result<Quoted
 
 #[must_use]
 pub fn post_reply(
-    env: &Env,
+    (env, bots): (&Env, Bots),
     (meta, runs): (&Path, CiRuns),
     (ws, now_ms): (&str, u64),
     under_agent: bool,
     (id, body, seen): (&str, &str, &[(String, String)]),
 ) -> Option<String> {
     let host = Real {
+        bots,
         env,
         git: &GitCli,
         server: &NoServer,
