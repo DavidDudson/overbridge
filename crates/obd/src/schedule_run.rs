@@ -57,12 +57,18 @@ impl ScheduleHandle {
         Self::new(root, ob_program())
     }
 
+    fn marks(&self) -> PathBuf {
+        crate::files::meta_dir(&self.inner.root).join("schedules.json")
+    }
+
     /// Whether any schedule is declared, which keeps the daemon up: nothing would start it again when one is due.
     pub(crate) fn declared(&self) -> bool {
         let read = ob_config::read_root_text(&self.inner.root.join("config.yml"));
         let parse = |text: &str| ob_config::parse_yaml(text, "config.yml").ok();
 
-        SchedulesSection::of_root(read, parse).is_some_and(|section| !section.jobs.is_empty())
+        // a config mid-edit must not let the daemon go while a schedule was running
+        SchedulesSection::of_root(read, parse)
+            .map_or_else(|| self.marks().exists(), |section| !section.jobs.is_empty())
     }
 
     /// One beat of the daemon's timer: a background tick when one is due.
@@ -100,8 +106,7 @@ impl ScheduleHandle {
         if !self.due(now) {
             return false;
         }
-        let marks = crate::files::meta_dir(&self.inner.root).join("schedules.json");
-        let wanted = self.declared() || marks.exists();
+        let wanted = self.declared() || self.marks().exists();
 
         if wanted && let Err(why) = self.child().await {
             tracing::warn!(%why, "schedule tick failed");

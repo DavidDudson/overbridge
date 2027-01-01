@@ -3,12 +3,15 @@
 //! obd runs it on a timer. A due time is marked before its start, so a killed tick never runs it twice.
 
 use std::collections::BTreeMap;
+use std::fs::File;
+use std::hash::{DefaultHasher, Hash as _, Hasher as _};
+use std::io::ErrorKind;
 use std::process::Command;
 use std::time::Duration;
 
 use jiff::Timestamp;
 use ob_automation::{Note, Outcome};
-use ob_fs::{LockPolicy, StateLock, SystemPace, read_json, write_json};
+use ob_fs::{read_json, write_json};
 use ob_schedules::{Cron, Due, Mark, Schedule, SchedulesSection};
 
 use crate::add::read_repos;
@@ -31,15 +34,16 @@ pub(crate) fn run(ctx: &Ctx<'_>, args: &[&str]) -> Result<i32, Failure> {
         return Err(Failure::say(USAGE));
     }
     let meta = ctx.env.meta();
-    // a second tick has nothing to add to the one that holds this; a start outlasts the usual stale time
-    let once = LockPolicy::new(
-        Duration::ZERO,
-        Duration::from_hours(1),
-        Duration::from_millis(50),
-    );
-    let Ok(_held) = StateLock::acquire(&meta.join(LOCK), once, &SystemPace) else {
+    std::fs::create_dir_all(&meta).map_err(|fault| Failure::say(fault.to_string()))?;
+    // the system drops this lock with the process, so a killed tick never blocks the next one
+    let once = File::options()
+        .create(true)
+        .append(true)
+        .open(meta.join(LOCK))
+        .map_err(|fault| Failure::say(fault.to_string()))?;
+    if once.try_lock().is_err() {
         return Ok(0);
-    };
+    }
     let read = ob_config::read_root_text(&ctx.env.root.join("config.yml"));
     let parse = |text: &str| ob_cli::parse_yaml(text, "config.yml").ok();
     let Some(section) = SchedulesSection::of_root(read, parse) else {
@@ -66,7 +70,16 @@ fn load(ctx: &Ctx<'_>) -> Result<Marks, Failure> {
 }
 
 fn save(ctx: &Ctx<'_>, marks: &Marks) -> Result<(), Failure> {
-    write_json(&ctx.env.meta().join(MARKS), marks).map_err(|fault| Failure::say(fault.to_string()))
+    let file = ctx.env.meta().join(MARKS);
+
+    if !marks.is_empty() {
+        return write_json(&file, marks).map_err(|fault| Failure::say(fault.to_string()));
+    }
+    // obd ticks while this file exists
+    match std::fs::remove_file(file) {
+        Err(fault) if fault.kind() != ErrorKind::NotFound => Err(Failure::say(fault.to_string())),
+        _ => Ok(()),
+    }
 }
 
 fn is_open(ctx: &Ctx<'_>, ws: &str) -> Result<bool, Failure> {
@@ -129,7 +142,7 @@ fn look(
         Due::New => {
             let mark = Mark {
                 spec,
-                handled: now.as_second(),
+                handled_at_secs: now.as_second(),
                 ws: last,
             };
             marks.insert(name.clone(), mark);
@@ -140,7 +153,7 @@ fn look(
     };
     let mut mark = Mark {
         spec,
-        handled: at.as_second(),
+        handled_at_secs: at.as_second(),
         ws: last,
     };
 
@@ -204,16 +217,23 @@ fn look(
 
 /// The task name of the run of `name` due `at`: a new branch and workspace for every due time.
 fn slug(name: &str, at: Timestamp) -> String {
-    let safe: String = name
+    let mut safe: String = name
         .chars()
         .map(|letter| {
-            if letter.is_ascii_alphanumeric() || "._-".contains(letter) {
+            if letter.is_ascii_alphanumeric() || "_-".contains(letter) {
                 letter
             } else {
                 '-'
             }
         })
         .collect();
+
+    // two names must not share a branch, and so a workspace
+    if safe != name {
+        let mut hasher = DefaultHasher::new();
+        name.hash(&mut hasher);
+        safe = format!("{safe}-{:08x}", hasher.finish() & 0xffff_ffff);
+    }
 
     format!("sched-{safe}-{}", at.strftime("%Y%m%dt%H%M"))
 }
@@ -231,7 +251,9 @@ fn start(ctx: &Ctx<'_>, job: &Schedule, slug: &str) -> Result<String, String> {
 
     command
         .args(fixed)
-        .args(["start", &job.repo, "--task", slug, "--prompt", &job.task])
+        .args(["start", &job.repo, "--task", slug])
+        // inline, so a task starting with "-" is not read as an option
+        .arg(format!("--prompt={}", job.task))
         .current_dir(&ctx.env.root)
         .env_remove("OVERBRIDGE_NAME");
     if let Some(path) = (ctx.var)("PATH") {
@@ -241,11 +263,9 @@ fn start(ctx: &Ctx<'_>, job: &Schedule, slug: &str) -> Result<String, String> {
     let done = ob_spawn::capture(&mut command, limit).map_err(|fault| fault.to_string())?;
 
     if !done.success {
-        let why = done
-            .stderr
-            .lines()
-            .rev()
-            .find(|line| !line.trim().is_empty());
+        // a recovery command quotes the prompt, which the log must not keep
+        let said = done.stderr.split(" --prompt").next().unwrap_or_default();
+        let why = said.lines().rev().find(|line| !line.trim().is_empty());
 
         return Err(why.unwrap_or("start failed").trim().to_owned());
     }
@@ -257,4 +277,23 @@ fn start(ctx: &Ctx<'_>, job: &Schedule, slug: &str) -> Result<String, String> {
         .find(|line| !line.is_empty())
         .map(str::to_owned)
         .ok_or_else(|| "start named no workspace".to_owned())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn names_that_clean_to_the_same_text_get_their_own_workspace() {
+        let at = Timestamp::UNIX_EPOCH;
+
+        let [spaced, dashed, dotted] =
+            ["deps audit", "deps-audit", "deps..audit"].map(|name| slug(name, at));
+
+        assert_eq!(dashed, "sched-deps-audit-19700101t0000");
+        assert!(
+            spaced != dashed && !dotted.contains(".."),
+            "{spaced} {dotted}"
+        );
+    }
 }

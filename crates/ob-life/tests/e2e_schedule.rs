@@ -33,7 +33,7 @@ fn write_start(world: &World, then: &str) -> std::io::Result<()> {
 
     exe::write(
         &world.root.join("fake-ob"),
-        format!("#!/bin/sh\necho \"$2 $4 $6\" >> '{root}/starts.log'\n{then}\n"),
+        format!("#!/bin/sh\necho \"$2 $4 $5\" >> '{root}/starts.log'\n{then}\n"),
     )
 }
 
@@ -56,7 +56,7 @@ fn working(config: &str) -> Res<World> {
 
 /// Mark the schedule as last dealt with long ago, so a run is due.
 fn long_ago(world: &World) -> Res<()> {
-    let marks = json!({ "nightly": { "spec": "0 3 * * *|UTC", "handled": 0 } });
+    let marks = json!({ "nightly": { "spec": "0 3 * * *|UTC", "handled_at_secs": 0 } });
     std::fs::write(
         world.root.join(".overbridge/schedules.json"),
         marks.to_string(),
@@ -69,7 +69,9 @@ fn long_ago(world: &World) -> Res<()> {
 fn due_again(world: &World) -> Res<()> {
     let file = world.root.join(".overbridge/schedules.json");
     let mut marks: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&file)?)?;
-    *marks.pointer_mut("/nightly/handled").ok_or("no mark")? = json!(0);
+    *marks
+        .pointer_mut("/nightly/handled_at_secs")
+        .ok_or("no mark")? = json!(0);
     std::fs::write(file, marks.to_string())?;
 
     Ok(())
@@ -95,7 +97,7 @@ fn starts(world: &World) -> usize {
     let log = std::fs::read_to_string(world.root.join("starts.log")).unwrap_or_default();
     for line in log.lines() {
         assert!(
-            line.starts_with("app sched-nightly-") && line.ends_with(" audit"),
+            line.starts_with("app sched-nightly-") && line.ends_with(" --prompt=audit"),
             "{line}"
         );
     }
@@ -176,7 +178,10 @@ fn a_run_past_max_workspaces_is_held_until_there_is_room() -> Res<()> {
 
 #[test]
 fn a_failed_start_is_logged_and_waits_for_the_next_due_time() -> Res<()> {
-    let world = fixture("", "echo 'overbridge: no such branch' >&2; exit 1")?;
+    let world = fixture(
+        "",
+        "echo \"overbridge: no agent. Open it with: overbridge tab ws --prompt 'audit secretword'\" >&2; exit 1",
+    )?;
     long_ago(&world)?;
 
     tick(&world)?;
@@ -184,6 +189,15 @@ fn a_failed_start_is_logged_and_waits_for_the_next_due_time() -> Res<()> {
 
     assert_eq!(starts(&world), 1);
     assert_eq!(logged(&world), said(&[("start", Outcome::Failed)]));
+    let log = Log::new(
+        &world.root.join(".overbridge"),
+        AutomationSection::default(),
+    );
+    let kept = format!("{:?}", log.page(&Query::default()).entries);
+    assert!(
+        kept.contains("no agent") && !kept.contains("secretword"),
+        "{kept}"
+    );
 
     Ok(())
 }

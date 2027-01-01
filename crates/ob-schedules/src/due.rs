@@ -9,10 +9,10 @@ use crate::Cron;
 /// What is kept for one schedule between looks.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Mark {
-    /// The expression and time zone `handled` was worked out for.
+    /// The expression and time zone `handled_at_secs` was worked out for.
     pub spec: String,
     /// The latest due time dealt with, in seconds since the epoch.
-    pub handled: i64,
+    pub handled_at_secs: i64,
     /// The workspace of the last run.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ws: Option<String>,
@@ -42,7 +42,7 @@ impl Due {
         };
 
         cron.last_at_or_before(now, zone)
-            .filter(|at| at.as_second() > mark.handled)
+            .filter(|at| at.as_second() > mark.handled_at_secs)
             .map_or(Self::Waiting, Self::At)
     }
 }
@@ -70,7 +70,7 @@ mod tests {
         let cron: Cron = "0 3 * * *".parse().unwrap();
         let mark = Mark {
             spec: "daily".to_owned(),
-            handled: at("2027-01-01T03:00:00Z").as_second(),
+            handled_at_secs: at("2027-01-01T03:00:00Z").as_second(),
             ws: None,
         };
 
@@ -84,7 +84,7 @@ mod tests {
         let cron: Cron = "0 3 * * *".parse().unwrap();
         let old = Mark {
             spec: "hourly".to_owned(),
-            handled: 0,
+            handled_at_secs: 0,
             ws: None,
         };
         let now = at("2027-01-01T12:00:00Z");

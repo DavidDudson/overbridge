@@ -113,7 +113,7 @@ overbridge enforces no spend limit on scheduled work. To keep it low:
 
 - Run it as rarely as is useful: weekly costs a seventh of nightly.
 - Give a narrow `task` that says when to stop, such as "fix the critical advisories, then stop". Ask a run with nothing to ship to mark itself for cleanup. An open workspace also blocks the next run.
-- Set a cheaper model or lower effort for the repo with `repos.<name>.agent-roles.implementer`. This applies to every workspace agent of that repo, not only scheduled ones.
+- Set a cheaper model or lower effort for the repo with `repos.<name>.agent-roles.planning` and `.implementer`: a scheduled run starts as a planning run, so `planning` wins when set. This applies to every workspace agent of that repo, not only scheduled ones.
 - Set `max-workspaces` to cap how many workspaces work at once.
 - Check `overbridge automation` now and then, and remove a schedule whose runs you do not use.
 
