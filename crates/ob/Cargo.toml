@@ -21,6 +21,7 @@ ob-lang = { path = "../ob-lang" }
 ob-provider-languages = { path = "../ob-provider-languages" }
 serde.workspace = true
 ob-detect = { path = "../ob-detect" }
+ob-prlist = { path = "../ob-prlist" }
 ob-provider-rust = { path = "../ob-provider-rust" }
 ob-provider-typescript = { path = "../ob-provider-typescript" }
 ob-provider-nx = { path = "../ob-provider-nx" }

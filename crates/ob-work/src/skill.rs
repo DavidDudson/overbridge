@@ -7,6 +7,7 @@
 use std::path::{Path, PathBuf};
 
 use ob_cli::{Env, Git};
+use ob_proto::state_view::{StateError, Workspaces};
 use serde_json::{Map, Value, json};
 
 use crate::{Exit, Io};
@@ -242,46 +243,28 @@ fn js_trim_end(text: &str) -> &str {
 
 /// This workspace's claims from `state.json`; an error is the text of the failed step.
 fn claims(env: &Env, ws: &str) -> Result<Vec<Value>, SkillError> {
-    let state: Value = match std::fs::read_to_string(env.meta().join("state.json")) {
-        Ok(text) => serde_json::from_str(&text)?,
-        Err(failure) if failure.kind() == std::io::ErrorKind::NotFound => json!({}),
-        Err(failure) => return Err(failure.into()),
-    };
-    let repos = state
-        .get("workspaces")
-        .and_then(|all| all.get(ws))
-        .ok_or_else(|| SkillError::NoWorkspace(ws.to_owned()))?
-        .get("repos")
-        .and_then(Value::as_object)
-        .cloned()
-        .unwrap_or_default();
+    let none = || SkillError::NoWorkspace(ws.to_owned());
+    let state = crate::state::load(&env.meta())?.ok_or_else(none)?;
+    let record = Workspaces::of(&state)?.record(ws)?.ok_or_else(none)?;
 
-    Ok(repos
-        .iter()
-        .map(|(repo, config)| {
+    record
+        .claims()?
+        .into_iter()
+        .map(|claim| {
             let mut fields = Map::new();
-            fields.insert("repo".to_owned(), json!(repo));
+            fields.insert("repo".to_owned(), json!(claim.repo()));
             fields.insert(
                 "branch".to_owned(),
-                json!(
-                    config
-                        .get("branch")
-                        .and_then(Value::as_str)
-                        .unwrap_or_default()
-                ),
+                json!(claim.branch()?.unwrap_or_default()),
             );
 
-            if let Some(pr) = config
-                .get("pr")
-                .and_then(Value::as_u64)
-                .filter(|num| *num > 0)
-            {
+            if let Some(pr) = claim.pr()?.filter(|num| *num > 0) {
                 fields.insert("pr".to_owned(), json!(pr));
             }
 
-            Value::Object(fields)
+            Ok(Value::Object(fields))
         })
-        .collect())
+        .collect()
 }
 
 const USAGE: &str = "usage: overbridge skill begin <skill> [--phase a,b] [--config key,...]";
@@ -305,9 +288,7 @@ enum SkillError {
         source: std::io::Error,
     },
     #[error(transparent)]
-    ReadState(#[from] std::io::Error),
-    #[error(transparent)]
-    ParseState(#[from] serde_json::Error),
+    State(#[from] StateError),
     #[error("no workspace '{0}'")]
     NoWorkspace(String),
     #[error("{USAGE}")]

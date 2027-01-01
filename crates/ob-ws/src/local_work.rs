@@ -369,7 +369,7 @@ mod claim_tests {
     )]
     #[case::pr(
         r#"{"workspaces":{"w1":{"repos":{"app":{"pr":"3"}}}}}"#,
-        "state.json: workspaces.w1.repos.app.pr is a string, not a whole number"
+        "state.json: workspaces.w1.repos.app.pr is a string, not a PR number"
     )]
     fn a_damaged_state_is_named_and_never_read_as_no_claims(
         #[case] state: &str,

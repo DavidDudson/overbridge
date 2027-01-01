@@ -17,6 +17,12 @@ use pretty_assertions::assert_eq;
 use regress::Regex;
 use serde_json::{Value, json};
 
+/// The bots the binaries link.
+const BOTS: ob_prlist::Bots = ob_prlist::Bots(&[
+    ob_provider_copilot_run::BOT,
+    ob_provider_coderabbit_run::BOT,
+]);
+
 const NOW: i64 = 1_800_000_000_000;
 
 fn fixture() -> PathBuf {
@@ -170,7 +176,7 @@ fn run(
             .and_then(|text| serde_json::from_str(&text).ok()),
         save: &save,
     };
-    let (exit, line) = run_with(env, &Fixed { gh, vars }, kind, args, held);
+    let (exit, line) = run_with(env, (BOTS, &Fixed { gh, vars }), kind, args, held);
 
     (exit, line.into_iter().collect())
 }
@@ -632,7 +638,8 @@ fn a_cli_review_row_carries_the_items_and_dependencies_its_body_names() -> Falli
         "body": "Closes #1\nDepends on acme/api#7"
     }] } });
 
-    let rows = rows_from_reviews(&reply.to_string(), "me").map_err(|err| format!("{err:?}"))?;
+    let rows =
+        rows_from_reviews(BOTS, &reply.to_string(), "me").map_err(|err| format!("{err:?}"))?;
     let row = rows.first().ok_or("a row")?;
 
     assert_eq!(row["items"], json!(["acme/web#1"]));
@@ -653,10 +660,13 @@ fn a_list_the_server_does_not_take_fails_the_refresh() {
     };
     let got = run_with(
         &env,
-        &Fixed {
-            gh: &gh,
-            vars: &vars,
-        },
+        (
+            BOTS,
+            &Fixed {
+                gh: &gh,
+                vars: &vars,
+            },
+        ),
         Kind::Reviews,
         &[],
         held,

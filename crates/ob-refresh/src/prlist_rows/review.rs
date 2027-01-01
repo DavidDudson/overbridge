@@ -1,10 +1,7 @@
 //! The review search's rows.
 
 use jiff::Timestamp;
-use ob_prlist::{
-    Author, Check, Comment, Request, Review, ReviewerView, Thread, count_threads, insert_refs,
-    reviewer_statuses,
-};
+use ob_prlist::{Author, Bots, Check, Comment, Request, Review, ReviewerView, Thread, insert_refs};
 use serde_json::{Value, json};
 
 use super::{
@@ -140,7 +137,12 @@ fn raw_rollup(node: &Obj) -> Result<Option<&Obj>, Bad> {
 }
 
 /// The reviews and comments of a review-search node.
-fn raw_view(node: &Obj, checks: Vec<Check>, threads: &[Thread]) -> Result<ReviewerView, Bad> {
+fn raw_view(
+    bots: Bots,
+    node: &Obj,
+    checks: Vec<Check>,
+    threads: &[Thread],
+) -> Result<ReviewerView, Bad> {
     let mut requests = Vec::new();
 
     for name_n in raw_nodes(node.get("reviewRequests"))? {
@@ -185,7 +187,7 @@ fn raw_view(node: &Obj, checks: Vec<Check>, threads: &[Thread]) -> Result<Review
             url: owned(name_n, "url"),
         });
     }
-    let counts = count_threads(threads);
+    let counts = bots.count_threads(threads);
 
     Ok(ReviewerView {
         review_requests: requests,
@@ -262,8 +264,8 @@ fn reviews_of(node: &Obj) -> Result<Vec<Value>, Bad> {
     Ok(out)
 }
 
-fn insert_thread_counts(row: &mut Obj, threads: &[Thread]) {
-    let counts = count_threads(threads);
+fn insert_thread_counts(bots: Bots, row: &mut Obj, threads: &[Thread]) {
+    let counts = bots.count_threads(threads);
 
     for (key, count) in [("humanThreads", counts.human), ("botThreads", counts.bot)] {
         if count > 0 {
@@ -273,7 +275,7 @@ fn insert_thread_counts(row: &mut Obj, threads: &[Thread]) {
 }
 
 /// One review-search node as a row.
-fn review_row(node: &Obj, me: &str) -> Result<Value, Bad> {
+fn review_row(bots: Bots, node: &Obj, me: &str) -> Result<Value, Bad> {
     review_strings(
         node,
         &[
@@ -293,7 +295,7 @@ fn review_row(node: &Obj, me: &str) -> Result<Value, Bad> {
     let state = rollup.and_then(|result| owned(result, "state"));
     let checks = rollup.map_or(Ok(Vec::new()), raw_checks)?;
     let threads = raw_threads(node)?;
-    let view = raw_view(node, checks, &threads)?;
+    let view = raw_view(bots, node, checks, &threads)?;
     let url = text(node, "url").ok_or_else(shape)?;
     let repo = object(node.get("repository"))
         .and_then(|result| owned(result, "nameWithOwner"))
@@ -325,11 +327,11 @@ fn review_row(node: &Obj, me: &str) -> Result<Value, Bad> {
         "updatedAt".into(),
         json!(text(node, "updatedAt").ok_or_else(shape)?),
     );
-    let ci = ci_of_checks(state.as_deref(), &view.checks);
+    let ci = ci_of_checks(bots, state.as_deref(), &view.checks);
     row.insert("ci".into(), json!(ci));
     row.insert(
         "bots".into(),
-        Value::Array(reviewer_statuses(&view, url, Timestamp::now())),
+        Value::Array(bots.statuses(&view, url, Timestamp::now())),
     );
     row.insert(
         "group".into(),
@@ -345,7 +347,7 @@ fn review_row(node: &Obj, me: &str) -> Result<Value, Bad> {
     }
 
     if ci == "pending" && state.as_deref() == Some("PENDING") {
-        row.insert("pending".into(), json!(pending_checks(&view.checks)));
+        row.insert("pending".into(), json!(pending_checks(bots, &view.checks)));
     }
 
     for (key, from) in [
@@ -373,7 +375,7 @@ fn review_row(node: &Obj, me: &str) -> Result<Value, Bad> {
     if !is_direct {
         row.insert("via".into(), json!(teams.join(", ")));
     }
-    insert_thread_counts(&mut row, &threads);
+    insert_thread_counts(bots, &mut row, &threads);
     insert_refs(&mut row, node);
     let reviews = reviews_of(node)?;
 
@@ -389,7 +391,7 @@ fn review_row(node: &Obj, me: &str) -> Result<Value, Bad> {
 /// # Errors
 ///
 /// Returns [`Bad::Unsupported`] when the reply is not JSON or a node has an unexpected shape, and [`Bad::Error`] when the reply has no pull requests or a row cannot be built.
-pub fn rows_from_reviews(out: &str, me: &str) -> Result<Vec<Value>, Bad> {
+pub fn rows_from_reviews(bots: Bots, out: &str, me: &str) -> Result<Vec<Value>, Bad> {
     let Ok(body) = serde_json::from_str::<Value>(out) else {
         return Err(Bad::Unsupported);
     };
@@ -412,7 +414,7 @@ pub fn rows_from_reviews(out: &str, me: &str) -> Result<Vec<Value>, Bad> {
             .is_some_and(|result| !result.is_null());
 
         if numbered && repository {
-            rows.push(review_row(name_n, me)?);
+            rows.push(review_row(bots, name_n, me)?);
         }
     }
 

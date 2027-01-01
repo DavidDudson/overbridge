@@ -951,7 +951,7 @@ mod tests {
     )]
     #[case::pr(
         json!({"a": {"repos": {"app": {"branch": "7-fix", "pr": "3"}}}}),
-        "state.json: workspaces.a.repos.app.pr is a string, not a whole number"
+        "state.json: workspaces.a.repos.app.pr is a string, not a PR number"
     )]
     fn a_damaged_claim_is_not_read_as_released(#[case] workspaces: Value, #[case] want: &str) {
         let state = json!({ "workspaces": workspaces });

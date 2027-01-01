@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeSet, HashMap};
 
-use ob_prlist::{Check, CheckFact, CheckOutcome, ci_ignoring_rabbit, is_rabbit_check};
+use ob_prlist::{Bots, Check, CheckFact, CheckOutcome};
 use regress::Regex;
 use serde_json::Value;
 
@@ -15,10 +15,10 @@ const FAILED_STATES: [&str; 2] = ["FAILURE", "ERROR"];
 
 /// The sorted names of the failed checks: a completed check run that failed, or a commit status in error. At most [`MAX_FAILING`].
 #[must_use]
-pub fn failing_checks(checks: &[Check]) -> Vec<String> {
+pub fn failing_checks(bots: Bots, checks: &[Check]) -> Vec<String> {
     checks
         .iter()
-        .filter(|ch| has_failed(ch) && !is_rabbit(ch))
+        .filter(|ch| has_failed(ch) && !is_advisory(bots, ch))
         .filter_map(|ch| ch.label())
         .filter(|name| !name.is_empty())
         .map(str::to_owned)
@@ -38,14 +38,14 @@ fn has_failed(ch: &Check) -> bool {
     )
 }
 
-/// Whether a check is `CodeRabbit`'s, which is advisory and never counts toward CI.
-pub(crate) fn is_rabbit(ch: &Check) -> bool {
-    is_rabbit_check(ch.label().unwrap_or(""))
+/// Whether a check is an advisory bot's, which never counts toward CI.
+pub(crate) fn is_advisory(bots: Bots, ch: &Check) -> bool {
+    bots.is_advisory(ch.label().unwrap_or(""))
 }
 
-/// The row's `ci` for GitHub's rollup `state`, with `CodeRabbit`'s checks left out.
+/// The row's `ci` for GitHub's rollup `state`, with advisory bots' checks left out.
 #[must_use]
-pub(crate) fn ci_of_checks(state: Option<&str>, checks: &[Check]) -> &'static str {
+pub(crate) fn ci_of_checks(bots: Bots, state: Option<&str>, checks: &[Check]) -> &'static str {
     let facts: Vec<CheckFact<'_>> = checks
         .iter()
         .map(|ch| CheckFact {
@@ -59,7 +59,7 @@ pub(crate) fn ci_of_checks(state: Option<&str>, checks: &[Check]) -> &'static st
             },
         })
         .collect();
-    ci_ignoring_rabbit(state, &facts)
+    bots.ci_rollup(state, &facts)
 }
 
 pub(crate) fn is_running(ch: &Check) -> bool {
@@ -71,10 +71,10 @@ pub(crate) fn is_running(ch: &Check) -> bool {
 
 /// The sorted names of the checks still running.
 #[must_use]
-pub(crate) fn pending_checks(checks: &[Check]) -> Vec<String> {
+pub(crate) fn pending_checks(bots: Bots, checks: &[Check]) -> Vec<String> {
     checks
         .iter()
-        .filter(|ch| is_running(ch) && !is_rabbit(ch))
+        .filter(|ch| is_running(ch) && !is_advisory(bots, ch))
         .map(|ch| ch.label().unwrap_or("").to_owned())
         .collect::<BTreeSet<_>>()
         .into_iter()
