@@ -51,12 +51,16 @@ fn dir(meta: &Path, ws: &str) -> PathBuf {
 
 /// Holds off the other hooks of `ws`; none when it cannot be had in time, and the caller carries on without it.
 pub(crate) fn lock(meta: &Path, ws: &str) -> Option<StateLock> {
+    lock_named(meta, &format!("{ws}.calls.lock"))
+}
+
+pub(crate) fn lock_named(meta: &Path, name: &str) -> Option<StateLock> {
     let policy = LockPolicy::new(
         Duration::from_millis(500),
         Duration::from_secs(5),
         Duration::from_millis(2),
     );
-    let file = meta.join("agent").join(format!("{ws}.calls.lock"));
+    let file = meta.join("agent").join(name);
 
     StateLock::acquire(&file, policy, &SystemPace).ok()
 }
