@@ -347,6 +347,32 @@ fn a_served_item_names_the_work_item_without_gh() {
     assert!(asked.iter().all(|path| path == "/gh/read"), "{asked:?}");
 }
 
+#[test]
+fn a_github_items_parents_head_its_rows_and_a_loop_stops_them() {
+    let issue = |number: u64, title: &str, parent: u64| {
+        serde_json::json!({ "item": {
+            "number": number, "kind": "issue", "repo": "o/app", "title": title, "state": "OPEN",
+            "url": format!("https://github.com/o/app/issues/{number}"), "labels": [],
+            "parent": { "repo": "o/app", "number": parent, "state": "OPEN", "title": "" },
+        }, "ageMs": 0, "source": "live" })
+    };
+    let post = serde_json::json!({ "items": {
+        "12": issue(12, "Fix the thing", 3),
+        "3": issue(3, "The epic", 12),
+    } })
+    .to_string();
+
+    let (cache, _, _) = served("ghitem", &[], (404, ""), &post);
+    let labels: Vec<&str> = cache["links"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|link| link["item"]["id"].as_str())
+        .collect();
+
+    assert_eq!(labels, ["3", "12"]);
+}
+
 #[rstest]
 #[case(&["top", "refresh", "--ws", "ws"], "ws", "top-refresh.json")]
 #[case(&["top", "refresh", "--force", "--ws", "ws"], "ws", "top-refresh.json")]

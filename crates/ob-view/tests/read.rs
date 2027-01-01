@@ -1466,6 +1466,41 @@ fn a_review_row_joins_its_environment_and_silence_from_the_meta_files() -> Res {
 }
 
 #[test]
+fn the_work_index_joins_the_cache_files_with_the_held_work_list() -> Res {
+    let dir = temp_dir()?;
+    let meta = dir.path();
+    put(meta, "state.json", &json!({ "workspaces": {} }))?;
+    put(
+        meta,
+        "worklist.json",
+        &json!({ "at": NOW, "notes": [], "rows": [
+            { "id": "ENG-20", "title": "Export", "url": "u", "status": "in-progress" },
+        ] }),
+    )?;
+
+    let model = view_with(
+        meta,
+        "work-index",
+        (
+            Probe {
+                now_ms: NOW,
+                alive: &|_| false,
+            },
+            BOTS,
+        ),
+        &held(meta),
+        &|_| Facts::default(),
+    )
+    .map_err(|err| err.to_string())?;
+
+    assert_eq!(
+        (&model["tickets"][0]["key"], &model["prs"]),
+        (&json!("ENG-20"), &json!([]))
+    );
+    Ok(())
+}
+
+#[test]
 fn a_worklist_nobody_holds_is_empty_whatever_is_on_disk() -> Res {
     let dir = temp_dir()?;
     let meta = dir.path();
