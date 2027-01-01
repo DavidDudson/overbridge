@@ -806,7 +806,8 @@ pub struct Perf {
 }
 
 /// How often one obd route or CLI command ran in the window, and how long it took.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct PerfTimed {
     pub name: String,
@@ -823,7 +824,8 @@ pub struct PerfTimed {
 }
 
 /// obd's own process over the window. A series holds one value per bucket, `null` where no sample falls.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct PerfDaemon {
     pub samples: i64,
@@ -845,7 +847,8 @@ pub struct PerfDaemon {
 }
 
 /// What overbridge spends on itself: obd's process, its routes and the CLI's commands. Rows are the most total time first.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct PerfOverbridge {
     #[serde(default, skip_serializing_if = "Option::is_none")]
