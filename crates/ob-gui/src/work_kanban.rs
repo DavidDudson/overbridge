@@ -1,5 +1,6 @@
 //! Draws Work's Kanban view: a column per tracker status, a card per ticket with its menu.
 
+use std::collections::BTreeMap;
 use std::rc::Rc;
 
 use gpui::{
@@ -26,36 +27,39 @@ pub(crate) enum CardAct {
     Silence,
 }
 
-pub(crate) type OnCard = Rc<dyn Fn(usize, CardAct, &mut Window, &mut App)>;
+pub(crate) type OnCard = Rc<dyn Fn(&str, CardAct, &mut Window, &mut App)>;
 
 /// Where the board and each of its columns are scrolled to.
 #[derive(Default)]
 pub(crate) struct KanbanScroll {
     across: ScrollHandle,
-    columns: Vec<ScrollHandle>,
-    /// The selected card last scrolled to, so the user's own scrolling is left alone.
-    revealed: Option<String>,
+    columns: BTreeMap<String, ScrollHandle>,
+    /// The selected card's key, column and depth when last scrolled to, so the user's own
+    /// scrolling is left alone.
+    revealed: Option<(String, String, usize)>,
 }
 
 impl KanbanScroll {
     pub(crate) fn follow(&mut self, board: &KanbanBoard) {
-        self.columns
-            .resize_with(board.columns.len(), ScrollHandle::new);
+        for column in &board.columns {
+            self.columns.entry(column.title.clone()).or_default();
+        }
+
         let selected = board.columns.iter().enumerate().find_map(|(at, column)| {
             let depth = column.cards.iter().position(|card| card.selected)?;
             let card = column.cards.get(depth)?;
 
-            Some((at, depth, format!("{}#{}", card.repo, card.id)))
+            Some((at, (card.key.clone(), column.title.clone(), depth)))
         });
-        let Some((at, depth, key)) = selected else {
+        let Some((at, spot)) = selected else {
             return;
         };
-        if self.revealed.as_ref() != Some(&key) {
+        if self.revealed.as_ref() != Some(&spot) {
             self.across.scroll_to_item(at);
-            if let Some(column) = self.columns.get(at) {
-                column.scroll_to_item(depth);
+            if let Some(column) = self.columns.get(&spot.1) {
+                column.scroll_to_item(spot.2);
             }
-            self.revealed = Some(key);
+            self.revealed = Some(spot);
         }
     }
 }
@@ -68,8 +72,8 @@ fn menu(card: &KanbanCard, server: Server, on: &OnCard) -> Vec<Entry> {
     };
     let entry = |label: &'static str, control, act, refused: Option<&'static str>| {
         let on = Rc::clone(on);
-        let index = card.index;
-        let item = Item::new(label).on_press(control, move |window, cx| on(index, act, window, cx));
+        let key = card.key.clone();
+        let item = Item::new(label).on_press(control, move |window, cx| on(&key, act, window, cx));
 
         Entry::Item(match refused {
             Some(reason) => item.disabled(reason),
@@ -108,9 +112,9 @@ fn card(card: &KanbanCard, theme: &Theme, server: Server, on: &OnCard) -> AnyEle
     };
     let named = card.id.starts_with(&card.repo);
     let select = Rc::clone(on);
-    let index = card.index;
+    let key = card.key.clone();
     let face = div()
-        .id(("work-card", index))
+        .id(SharedString::from(format!("work-card:{key}")))
         .flex()
         .flex_col()
         .flex_none()
@@ -143,11 +147,11 @@ fn card(card: &KanbanCard, theme: &Theme, server: Server, on: &OnCard) -> AnyEle
         )
         .clickable_unless(card.selected, theme)
         .on_press(WORK_CARD, move |_, window, cx| {
-            select(index, CardAct::Select, window, cx);
+            select(&key, CardAct::Select, window, cx);
         });
 
     ContextMenu::new(
-        ("work-card-menu", index),
+        SharedString::from(format!("work-card-menu:{}", card.key)),
         face,
         menu(card, server, on),
         theme,
@@ -163,52 +167,50 @@ pub(crate) fn work_kanban(
     on: &OnCard,
 ) -> AnyElement {
     let paint = |token: Token| rgb(theme.color(token).hex());
-    let columns =
-        board
-            .columns
-            .iter()
-            .zip(&scroll.columns)
-            .enumerate()
-            .map(|(at, (column, handle))| {
-                div()
-                    .flex()
-                    .flex_col()
-                    .flex_none()
-                    .w(px(f32::from(size::KANBAN_COLUMN)))
-                    .h_full()
-                    .gap(px(f32::from(space::S6)))
-                    .child(
-                        div()
-                            .flex()
-                            .gap(px(f32::from(space::S6)))
-                            .border_b_1()
-                            .border_color(paint(Token::Line))
-                            .text_color(paint(Token::InkBright))
-                            .child(column.title.clone())
-                            .child(
-                                div()
-                                    .text_color(paint(Token::InkMuted))
-                                    .child(column.cards.len().to_string()),
-                            ),
-                    )
-                    .child(
-                        div()
-                            .id(("work-column", at))
-                            .flex()
-                            .flex_col()
-                            .flex_1()
-                            .min_h_0()
-                            .gap(px(f32::from(space::S6)))
-                            .overflow_y_scroll()
-                            .track_scroll(handle)
-                            .children(
-                                column
-                                    .cards
-                                    .iter()
-                                    .map(|found| card(found, theme, server, on)),
-                            ),
-                    )
-            });
+    let columns = board
+        .columns
+        .iter()
+        .filter_map(|column| Some((column, scroll.columns.get(&column.title)?)))
+        .map(|(column, handle)| {
+            div()
+                .flex()
+                .flex_col()
+                .flex_none()
+                .w(px(f32::from(size::KANBAN_COLUMN)))
+                .h_full()
+                .gap(px(f32::from(space::S6)))
+                .child(
+                    div()
+                        .flex()
+                        .gap(px(f32::from(space::S6)))
+                        .border_b_1()
+                        .border_color(paint(Token::Line))
+                        .text_color(paint(Token::InkBright))
+                        .child(column.title.clone())
+                        .child(
+                            div()
+                                .text_color(paint(Token::InkMuted))
+                                .child(column.cards.len().to_string()),
+                        ),
+                )
+                .child(
+                    div()
+                        .id(SharedString::from(format!("work-column:{}", column.title)))
+                        .flex()
+                        .flex_col()
+                        .flex_1()
+                        .min_h_0()
+                        .gap(px(f32::from(space::S6)))
+                        .overflow_y_scroll()
+                        .track_scroll(handle)
+                        .children(
+                            column
+                                .cards
+                                .iter()
+                                .map(|found| card(found, theme, server, on)),
+                        ),
+                )
+        });
 
     div()
         .flex()

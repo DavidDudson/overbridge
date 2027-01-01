@@ -803,8 +803,8 @@ impl WorklistPane {
     fn graph_keys(&mut self, name: &str) -> bool {
         match name {
             "v" => self.show(self.shown_as.next()),
-            "h" | "left" if self.shown_as == WorkView::Kanban => self.move_column(-1),
-            "l" | "right" if self.shown_as == WorkView::Kanban => self.move_column(1),
+            "h" | "left" if self.crosses_columns(name) => self.move_column(-1),
+            "l" | "right" if self.crosses_columns(name) => self.move_column(1),
             "+" | "=" if self.graph_on() => self.graph_view.zoom_by(ZOOM_STEP),
             "-" if self.graph_on() => self.graph_view.zoom_by(ZOOM_STEP.recip()),
             "0" if self.graph_on() => self.graph_view.ask_fit(),
@@ -821,6 +821,10 @@ impl WorklistPane {
         true
     }
 
+    fn crosses_columns(&self, name: &str) -> bool {
+        self.shown_as == WorkView::Kanban && !self.bound.takes(name)
+    }
+
     fn move_column(&mut self, by: isize) {
         if let Some(list) = self.slot.model() {
             self.cursor = work_kanban::across(&self.shown(list), self.cursor, by);
@@ -828,22 +832,39 @@ impl WorklistPane {
         self.forget_hidden();
     }
 
+    /// Selects the ticket `key`, if the board still shows it.
+    pub fn select_card(&mut self, key: &str) -> bool {
+        let found = self.slot.model().and_then(|list| {
+            self.shown(list)
+                .iter()
+                .position(|row| row_key(row.work) == key)
+        });
+        if let Some(index) = found {
+            self.select(index);
+        }
+
+        found.is_some()
+    }
+
     /// The card menu's Open.
-    pub fn open_card(&mut self, index: usize) {
-        self.select(index);
-        self.open_selected();
+    pub fn open_card(&mut self, key: &str) {
+        if self.select_card(key) {
+            self.open_selected();
+        }
     }
 
     /// The card menu's Start.
-    pub fn start_card(&mut self, index: usize) {
-        self.select(index);
-        self.begin_start();
+    pub fn start_card(&mut self, key: &str) {
+        if self.select_card(key) {
+            self.begin_start();
+        }
     }
 
     /// The card menu's Silence and Unsilence.
-    pub fn silence_card(&mut self, index: usize) {
-        self.select(index);
-        self.call = self.silence_call();
+    pub fn silence_card(&mut self, key: &str) {
+        if self.select_card(key) {
+            self.call = self.silence_call();
+        }
     }
 
     pub fn fold(&mut self, group: &str) {
@@ -2264,6 +2285,24 @@ mod tests {
             board(&pane),
             [column("In Progress", &["4"]), column("In Review", &["2"])]
         );
+    }
+
+    #[test]
+    fn a_card_is_picked_by_its_link_and_a_bound_key_stays_the_configs() {
+        let mut pane = WorklistPane::new();
+        pane.refresh(&served(&by_state_model()));
+        press(&mut pane, &["v", "v"]);
+        let at = |pane: &WorklistPane| pane.detail().map(|detail| detail.key);
+
+        assert!(pane.select_card("u2"));
+        assert!(!pane.select_card("u9"), "a ticket that left the board");
+        assert_eq!(at(&pane), Some("app#2".to_owned()));
+
+        pane.refresh_bindings(&served(
+            r#"{"bindings":[{"key":"h","label":"say","prompt":"what","digest":"d1"}],"prs":[]}"#,
+        ));
+        press(&mut pane, &["h"]);
+        assert_eq!(at(&pane), Some("app#2".to_owned()));
     }
 
     fn by_epic_model() -> String {

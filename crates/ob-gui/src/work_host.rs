@@ -242,8 +242,8 @@ fn work_held_area(this: &mut Shell, cx: &Context<'_, Shell>) -> AnyElement {
 
 fn work_kanban_area(this: &mut Shell, cx: &Context<'_, Shell>) -> AnyElement {
     let shell = cx.entity().downgrade();
-    let on: OnCard = Rc::new(move |index, act, window, cx| {
-        let _gone = shell.update(cx, |shell, cx| on_card(shell, index, act, window, cx));
+    let on: OnCard = Rc::new(move |key, act, window, cx| {
+        let _gone = shell.update(cx, |shell, cx| on_card(shell, key, act, window, cx));
     });
     let board = this.tabs.work().kanban();
     this.work.kanban.follow(&board);
@@ -258,17 +258,19 @@ fn work_kanban_area(this: &mut Shell, cx: &Context<'_, Shell>) -> AnyElement {
 
 fn on_card(
     this: &mut Shell,
-    index: usize,
+    key: &str,
     act: CardAct,
     window: &mut Window,
     cx: &mut Context<'_, Shell>,
 ) {
     let pane = this.tabs.work();
     match act {
-        CardAct::Select => pane.select(index),
-        CardAct::Open => pane.open_card(index),
-        CardAct::Start => pane.start_card(index),
-        CardAct::Silence => pane.silence_card(index),
+        CardAct::Select => {
+            pane.select_card(key);
+        }
+        CardAct::Open => pane.open_card(key),
+        CardAct::Start => pane.start_card(key),
+        CardAct::Silence => pane.silence_card(key),
     }
     post_work_call(this, cx);
     if let Some(goto) = this.tabs.take_open() {

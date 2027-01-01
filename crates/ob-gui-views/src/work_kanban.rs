@@ -8,7 +8,7 @@ use ob_proto::gui::{WorkRow, WorkStatus, Worklist};
 use crate::lines::{Span, ViewLine};
 use crate::work_graph::priority_span;
 use crate::work_people::{owner_span, pr_span};
-use crate::worklist::Row;
+use crate::worklist::{Row, row_key};
 
 const NO_STATUS: &str = "No status";
 
@@ -16,6 +16,8 @@ const NO_STATUS: &str = "No status";
 pub struct KanbanCard {
     /// The card's place in the shown order, which selects it.
     pub index: usize,
+    /// Names the ticket across reads, where `index` does not.
+    pub key: String,
     pub id: String,
     pub repo: String,
     pub title: String,
@@ -74,6 +76,7 @@ pub(crate) fn ordered<'model>(list: &Worklist, mut rows: Vec<Row<'model>>) -> Ve
 fn card(index: usize, work: &WorkRow, selected: bool) -> KanbanCard {
     KanbanCard {
         index,
+        key: row_key(work).to_owned(),
         id: work.id.clone(),
         repo: work.repo.clone(),
         title: work.title.clone(),
