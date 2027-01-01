@@ -140,6 +140,7 @@ fn read(chat: &ChatHandle, ws: &str, query: &str) -> Reply {
                 "next": found.next,
                 "events": found.events,
                 "queued": found.queued,
+                "turning": found.turning,
             })
         },
     );

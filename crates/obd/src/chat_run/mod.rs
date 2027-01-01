@@ -64,6 +64,7 @@ pub struct Events {
     pub next: usize,
     /// The messages that wait for the turn to end.
     pub queued: Vec<String>,
+    pub turning: bool,
     pub events: Vec<ChatEvent>,
 }
 
@@ -525,6 +526,7 @@ impl ChatHandle {
             running: session.running(),
             next: log.next(),
             queued: log.stream.queued().map(str::to_owned).collect(),
+            turning: session.running() && log.stream.turning(),
             events: log.since(from),
         })
     }
