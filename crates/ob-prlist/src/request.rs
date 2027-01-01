@@ -1,6 +1,6 @@
 //! Asking a bot for a review: the port its provider fills, and the `gh` it asks through.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use jiff::Timestamp;
 use serde::Serialize;
@@ -121,12 +121,23 @@ impl std::fmt::Debug for Ask<'_> {
 
 /// Why a bot's settings in the checkout could not be read.
 #[derive(Debug, thiserror::Error)]
-#[error("{0}")]
-pub struct RepoError(#[source] Box<dyn std::error::Error + Send + Sync>);
+pub enum RepoError {
+    #[error("{source}")]
+    Settings {
+        path: PathBuf,
+        source: Box<dyn std::error::Error + Send + Sync>,
+    },
+}
 
 impl RepoError {
-    pub fn new(cause: impl std::error::Error + Send + Sync + 'static) -> Self {
-        Self(Box::new(cause))
+    pub fn settings(
+        path: impl Into<PathBuf>,
+        source: impl std::error::Error + Send + Sync + 'static,
+    ) -> Self {
+        Self::Settings {
+            path: path.into(),
+            source: Box::new(source),
+        }
     }
 }
 

@@ -21,8 +21,8 @@ fn repo(dir: &Path) -> Result<BotRepo, RepoError> {
         let Ok(body) = std::fs::read_to_string(&file) else {
             continue;
         };
-        let parsed =
-            ob_config::parse_yaml(&body, &file.display().to_string()).map_err(RepoError::new)?;
+        let parsed = ob_config::parse_yaml(&body, &file.display().to_string())
+            .map_err(|err| RepoError::settings(&file, err))?;
         let drafts = parsed
             .pointer("/reviews/auto_review/drafts")
             .and_then(Value::as_bool);
