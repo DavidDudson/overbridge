@@ -152,7 +152,11 @@ impl LiveStream {
         match command {
             ChatCommand::Send { .. } | ChatCommand::SetModel { .. } => !self.turning,
             ChatCommand::Unqueue => false,
-            _ => true,
+            ChatCommand::SendNow
+            | ChatCommand::Interrupt
+            | ChatCommand::SetPermissionMode { .. }
+            | ChatCommand::PermissionReply { .. }
+            | ChatCommand::QuestionReply { .. } => true,
         }
     }
 

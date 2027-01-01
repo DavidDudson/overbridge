@@ -117,10 +117,10 @@ mod tests {
     }
 
     #[rstest]
-    #[case("v2.2.0", "v2.2.0", 2, "match")]
-    #[case("v2.2.0", "v2.1.1", 2, "replace")]
-    #[case("v2.1.1", "v2.2.0", 2, "refuse")]
-    #[case("dev", "v2.2.0", 2, "mismatch")]
+    #[case("v2.2.0", "v2.2.0", 3, "match")]
+    #[case("v2.2.0", "v2.1.1", 3, "replace")]
+    #[case("v2.1.1", "v2.2.0", 3, "refuse")]
+    #[case("dev", "v2.2.0", 3, "mismatch")]
     #[case("v2.2.0", "v2.2.0", 1, "mismatch")]
     fn judges_a_server(
         #[case] client: &str,
