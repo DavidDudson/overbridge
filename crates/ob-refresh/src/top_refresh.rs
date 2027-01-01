@@ -109,6 +109,22 @@ impl Old {
         }
     }
 
+    /// When each unread repo's rows were truly read.
+    fn carried_of(&self, unread: &[String]) -> Vec<(String, Json)> {
+        unread
+            .iter()
+            .filter_map(|repo| {
+                let at = self
+                    .carried
+                    .as_ref()
+                    .and_then(|carried| carried.get(repo))
+                    .or(self.at.as_ref())?;
+
+                Some((repo.clone(), at.clone()))
+            })
+            .collect()
+    }
+
     fn links_after(&self, item: &[Json], gathered: &Gathered) -> Json {
         if gathered.links.is_empty() && item.is_empty() {
             return self.links.clone();
@@ -237,6 +253,11 @@ fn refreshed(
         ("branches".to_owned(), Json::Obj(claimed.clone())),
         ("at".to_owned(), Json::Int(now_ms()?)),
     ];
+    let carried = old.carried_of(&gathered.unread_repos);
+
+    if !carried.is_empty() {
+        cache.push(("carried".to_owned(), Json::Obj(carried)));
+    }
 
     cache.extend(identity(&old, &item, class));
     cache.extend(pr_facts(
@@ -504,6 +525,8 @@ struct Old {
     button_runs: Option<Json>,
     priority: Option<String>,
     priority_icon: Option<String>,
+    at: Option<Json>,
+    carried: Option<Json>,
 }
 
 /// The previous cache: the empty one when the file is missing; None for a shape that is not accepted.
@@ -519,6 +542,8 @@ fn old_cache(held: Option<&Value>) -> Option<Old> {
             button_runs: None,
             priority: None,
             priority_icon: None,
+            at: None,
+            carried: None,
         });
     };
     let raw = parse(&value.to_string())?;
@@ -552,6 +577,8 @@ fn old_cache(held: Option<&Value>) -> Option<Old> {
     Some(Old {
         links: raw.get("links")?.clone(),
         branches: raw.get("branches").cloned(),
+        at: raw.get("at").cloned(),
+        carried: raw.get("carried").cloned(),
         rest_checked_at,
         headline: text_of("headline"),
         title: text_of("title"),
@@ -900,6 +927,17 @@ mod tests {
         .unwrap();
 
         assert_eq!(refreshed(&env, &[]), None);
+    }
+
+    #[test]
+    fn an_unread_repo_keeps_the_time_its_rows_were_read() {
+        let old = serde_json::json!({ "links": [], "at": 5, "carried": { "lib": 2 } });
+        let old = old_cache(Some(&old)).unwrap();
+
+        assert_eq!(
+            Json::Obj(old.carried_of(&["app".to_owned(), "lib".to_owned()])).pretty(),
+            "{\n  \"app\": 5,\n  \"lib\": 2\n}"
+        );
     }
 
     #[test]

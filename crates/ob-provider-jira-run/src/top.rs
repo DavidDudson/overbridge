@@ -1,7 +1,7 @@
 //! The top item of a Jira ticket: its title, page and the tickets above it.
 
 use ob_config::{Tracker, tracker};
-use ob_refresh::top_port::{ItemRead, ItemSettings, Node, TopProvider};
+use ob_refresh::top_port::{Facts, ItemRead, ItemSettings, Node, TopProvider};
 use ob_tickets::Tickets;
 use serde_json::Value;
 
@@ -55,6 +55,13 @@ fn climb(settings: &ItemSettings, read: &mut ItemRead<'_>, id: &str) -> Option<V
                 url: page(settings, read, &key)?,
                 id: key,
                 labels: ticket.labels,
+                facts: Facts {
+                    category: ticket.category,
+                    assignee: ticket.assignee,
+                    kind: ticket.kind,
+                    hidden: false,
+                    age_ms: 0,
+                },
             })
         })
         .collect()

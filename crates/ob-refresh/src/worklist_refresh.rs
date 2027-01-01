@@ -317,6 +317,14 @@ pub fn merge(previous: Option<&Value>, plan_notes: &[String], reads: Vec<Read>, 
     );
     let mut fresh = read.rows;
 
+    let carried = carried_of(
+        previous,
+        read.failed
+            .iter()
+            .chain(&read.stale_facts)
+            .chain(&read.unread),
+    );
+
     keep_facts(&last, &mut fresh, &read.stale_facts);
     carry_joined(&mut fresh, &last, &read.failed, &read.unread);
     read.stale_waits.extend(read.failed.iter().cloned());
@@ -331,6 +339,12 @@ pub fn merge(previous: Option<&Value>, plan_notes: &[String], reads: Vec<Read>, 
 
     notes.extend(read.notes);
     let mut cache = json!({ "at": now, "rows": rows, "notes": notes });
+
+    if !carried.is_empty()
+        && let Some(fields) = cache.as_object_mut()
+    {
+        fields.insert("carried".to_owned(), Value::Object(carried));
+    }
 
     if let Some(scope) = scope
         && let Some(fields) = cache.as_object_mut()
@@ -355,6 +369,28 @@ pub fn merge(previous: Option<&Value>, plan_notes: &[String], reads: Vec<Read>, 
     }
 
     cache
+}
+
+/// When each repo read from the last cache was truly read; none for a first read.
+fn carried_of<'a>(
+    previous: Option<&Value>,
+    repos: impl Iterator<Item = &'a String>,
+) -> serde_json::Map<String, Value> {
+    let Some(previous) = previous else {
+        return serde_json::Map::new();
+    };
+
+    repos
+        .map(|repo| {
+            let at = previous
+                .get("carried")
+                .and_then(|carried| carried.get(repo))
+                .or_else(|| previous.get("at"));
+
+            // rows of an unknown age stay stale, never as new as this merge
+            (repo.clone(), at.cloned().unwrap_or_else(|| json!(0)))
+        })
+        .collect()
 }
 
 fn lacks_rows(last: &[Value], reads: &[Read]) -> bool {
@@ -1301,8 +1337,21 @@ mod tests {
 
         assert_eq!(
             list,
-            json!({"at":5,"rows":[row("app","1")],"notes":["plan","app: HTTP 502"],"waits":[wait("u1","u2")]})
+            json!({"at":5,"rows":[row("app","1")],"notes":["plan","app: HTTP 502"],"waits":[wait("u1","u2")],"carried":{"app":1}})
         );
+    }
+
+    #[test]
+    fn rows_held_with_no_read_time_are_carried_as_the_oldest() {
+        let held = json!({"rows":[],"notes":[]});
+        let failed = Read {
+            failed: vec!["app".to_owned()],
+            ..Read::default()
+        };
+
+        let list = merge(Some(&held), &[], vec![failed], 5);
+
+        assert_eq!(list["carried"], json!({"app":0}));
     }
 
     #[test]

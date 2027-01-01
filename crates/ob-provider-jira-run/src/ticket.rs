@@ -62,6 +62,8 @@ pub(crate) struct Ticket {
     pub kind: Option<String>,
     pub parent: Option<String>,
     pub labels: Vec<String>,
+    /// The assignee's display name.
+    pub assignee: Option<String>,
 }
 
 impl Ticket {
@@ -82,6 +84,7 @@ impl Ticket {
             kind: at("/fields/issuetype/name"),
             parent: at("/fields/parent/key").filter(|parent| !parent.is_empty()),
             labels: labels_of(raw.pointer("/fields/labels")),
+            assignee: at("/fields/assignee/displayName"),
         })
     }
 }
@@ -116,6 +119,17 @@ mod tests {
     use rstest::rstest;
 
     use super::*;
+
+    #[test]
+    fn reads_the_assignee_by_display_name() {
+        let ticket =
+            Ticket::parse(r#"{"key":"ENG-1","fields":{"assignee":{"displayName":"Sam Lee"}}}"#);
+
+        assert_eq!(
+            ticket.and_then(|found| found.assignee),
+            Some("Sam Lee".to_owned())
+        );
+    }
 
     fn under(parent: &str) -> Ticket {
         Ticket {

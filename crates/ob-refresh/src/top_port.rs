@@ -27,6 +27,20 @@ pub struct Node {
     pub status: String,
     pub url: String,
     pub labels: Vec<String>,
+    pub facts: Facts,
+}
+
+/// What only the lineage store keeps, for the work index.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Facts {
+    pub category: Option<String>,
+    pub assignee: Option<String>,
+    /// The tracker's issue type name.
+    pub kind: Option<String>,
+    /// Stored for the work index only, not drawn in the top rows.
+    pub hidden: bool,
+    /// How old the read was when the facts were taken.
+    pub age_ms: u64,
 }
 
 /// Where a provider reads an item: its programs run through the injected `gh` in the repo's folder.

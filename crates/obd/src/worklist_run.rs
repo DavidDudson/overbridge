@@ -275,6 +275,7 @@ pub(crate) async fn answer(
             // the refresher serves its own cache, so only a new build is a change
             if store.take_change() {
                 events.publish("worklist");
+                events.publish("work-index");
             }
 
             Some(Reply::json(200, &json!({ "served": got.value })))

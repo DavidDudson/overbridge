@@ -238,6 +238,7 @@ impl WorklistStore {
 
         if self.merge(&batch.notes, batch.reads, batch.at) {
             events.publish("worklist");
+            events.publish("work-index");
         }
 
         let rows = self

@@ -1,0 +1,171 @@
+{
+  "now": 1798780000000,
+  "claims": {
+    "ENG-12": {
+      "widget": {
+        "branch": "ENG-12-saved-filters",
+        "pr": 41
+      }
+    }
+  },
+  "tops": {
+    "ENG-12": {
+      "at": 1798779940000,
+      "links": [
+        {
+          "label": "ENG-3",
+          "url": "https://acme.atlassian.net/browse/ENG-3",
+          "item": {
+            "id": "ENG-3",
+            "title": "Filtering",
+            "status": "To Do"
+          }
+        },
+        {
+          "label": "ENG-12",
+          "url": "https://acme.atlassian.net/browse/ENG-12",
+          "item": {
+            "id": "ENG-12",
+            "title": "Saved filters",
+            "status": "In Progress"
+          }
+        },
+        {
+          "label": "PR #41",
+          "url": "https://github.com/acme/widget/pull/41",
+          "status": "pending",
+          "pr": {
+            "repo": "widget",
+            "number": 41,
+            "title": "feat: saved filters",
+            "draft": false,
+            "stack": [],
+            "decision": "REVIEW_REQUIRED"
+          }
+        }
+      ]
+    }
+  },
+  "lineage": {
+    "jira:ENG:ENG-12:https://acme.atlassian.net/browse/ENG-12": {
+      "at": 1798779940000,
+      "nodes": [
+        {
+          "id": "ENG-3",
+          "title": "Filtering",
+          "status": "To Do",
+          "url": "https://acme.atlassian.net/browse/ENG-3",
+          "ageMs": 86400000,
+          "category": "new",
+          "kind": "Epic"
+        },
+        {
+          "id": "ENG-12",
+          "title": "Saved filters",
+          "status": "In Progress",
+          "url": "https://acme.atlassian.net/browse/ENG-12",
+          "category": "indeterminate",
+          "assignee": "Sam Lee",
+          "kind": "Story"
+        }
+      ]
+    },
+    "github:acme/widget:7:https://github.com/acme/widget/issues/7": {
+      "at": 1798607200000,
+      "nodes": [
+        {
+          "id": "7",
+          "title": "Dark mode",
+          "status": "open",
+          "url": "https://github.com/acme/widget/issues/7",
+          "assignee": "sam",
+          "labels": [
+            "enhancement"
+          ]
+        }
+      ]
+    }
+  },
+  "records": {
+    "gh-widget-7": {
+      "updatedAt": 1798607200000,
+      "layers": {
+        "widget@7-dark-mode": {
+          "repo": "widget",
+          "branch": "7-dark-mode",
+          "updatedAt": 1798607200000,
+          "pr": {
+            "number": 30,
+            "url": "https://github.com/acme/widget/pull/30",
+            "state": "merged",
+            "review": "APPROVED",
+            "checks": {
+              "passed": 3,
+              "pending": 0,
+              "failing": []
+            },
+            "title": "feat: dark mode"
+          }
+        }
+      },
+      "end": {
+        "at": 1798608000000,
+        "cause": "merged",
+        "repos": [
+          "widget"
+        ],
+        "item": "7"
+      }
+    }
+  },
+  "worklist": {
+    "at": 1798779940000,
+    "rows": [
+      {
+        "id": "ENG-20",
+        "title": "Export as CSV",
+        "url": "https://acme.atlassian.net/browse/ENG-20",
+        "status": "in-progress",
+        "owner": "Sam Lee",
+        "epic": "ENG-4",
+        "epicTitle": "Reporting"
+      },
+      {
+        "id": "ENG-21",
+        "title": "Later",
+        "url": "https://acme.atlassian.net/browse/ENG-21",
+        "status": "todo"
+      }
+    ]
+  },
+  "lists": [
+    {
+      "at": 1798779940000,
+      "rows": [
+        {
+          "repo": "acme/widget",
+          "number": 41,
+          "title": "feat: saved filters",
+          "url": "https://github.com/acme/widget/pull/41",
+          "author": "sam",
+          "draft": false,
+          "branch": "ENG-12-saved-filters",
+          "ci": "pending"
+        },
+        {
+          "repo": "acme/widget",
+          "number": 99,
+          "title": "unrelated",
+          "url": "https://github.com/acme/widget/pull/99",
+          "author": "kim",
+          "draft": false,
+          "branch": "other",
+          "ci": "success"
+        }
+      ]
+    }
+  ],
+  "repos": {
+    "widget": "acme/widget"
+  }
+}

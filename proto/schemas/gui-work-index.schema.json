@@ -1,0 +1,197 @@
+{
+  "$defs": {
+    "IndexChecks": {
+      "examples": [
+        "passing",
+        "pending",
+        "failing",
+        "unknown"
+      ],
+      "type": "string"
+    },
+    "IndexKind": {
+      "examples": [
+        "ticket",
+        "epic",
+        "initiative",
+        "unknown"
+      ],
+      "type": "string"
+    },
+    "IndexPr": {
+      "description": "A PR tied to local work. A field no cache holds, or holds only stale, is left out.",
+      "properties": {
+        "author": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "checks": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/IndexChecks"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "draft": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "number": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "repo": {
+          "description": "`owner/name`.",
+          "type": "string"
+        },
+        "review": {
+          "description": "The review decision on the PR.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "state": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/IndexPrState"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "ticket": {
+          "description": "The `key` of its ticket's row.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "title": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "url": {
+          "type": "string"
+        },
+        "workspace": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "repo",
+        "number",
+        "url"
+      ],
+      "type": "object"
+    },
+    "IndexPrState": {
+      "examples": [
+        "open",
+        "merged",
+        "closed",
+        "unknown"
+      ],
+      "type": "string"
+    },
+    "IndexTicket": {
+      "description": "A ticket tied to local work. A field no cache holds, or holds only stale, is left out.",
+      "properties": {
+        "assignee": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "category": {
+          "description": "`new`, `indeterminate` or `done`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "key": {
+          "description": "The tracker's key, or `repo#number`.",
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/$defs/IndexKind"
+        },
+        "parent": {
+          "description": "The `key` of the parent's row.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "status": {
+          "description": "The tracker's status name.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "title": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "url": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "workspace": {
+          "description": "The workspace that claims it, else the one that finished it.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "key",
+        "kind"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "`GET /view/work-index`: every ticket and PR tied to local work, from caches only.",
+  "properties": {
+    "prs": {
+      "items": {
+        "$ref": "#/$defs/IndexPr"
+      },
+      "type": "array"
+    },
+    "tickets": {
+      "items": {
+        "$ref": "#/$defs/IndexTicket"
+      },
+      "type": "array"
+    }
+  },
+  "required": [
+    "tickets",
+    "prs"
+  ],
+  "title": "WorkIndex",
+  "type": "object"
+}
