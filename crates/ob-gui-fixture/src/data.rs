@@ -881,6 +881,7 @@ fn milestones() -> Value {
 
     json!({"entries": [
         entry(3, "approved", 41, "feat: saved filters", Some("ws1"), Some("alice")),
+        entry(9, "pushed", 44, "feat: saved filters", Some("ws1"), None),
         entry(26, "review-requested", 52, "fix: retry the upload", None, Some("bob")),
         entry(95, "merged", 38, "chore: bump the toolchain", None, None),
         entry(180, "opened", 41, "feat: saved filters", Some("ws1"), None),

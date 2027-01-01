@@ -58,6 +58,7 @@
         "merged",
         "approved",
         "review-requested",
+        "pushed",
         "unknown"
       ],
       "type": "string"

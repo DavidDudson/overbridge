@@ -28,6 +28,7 @@ pub enum Kind {
     Merged,
     Approved,
     ReviewRequested,
+    Pushed,
 }
 
 impl Kind {
@@ -51,6 +52,9 @@ pub struct Entry {
     pub ws: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub by: Option<String>,
+    /// The head commit a push left, so the same one is not recorded again.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub head: Option<String>,
 }
 
 /// The stored log, oldest first.
@@ -71,6 +75,7 @@ pub struct Found {
     /// The PR's head branch, which names its workspace.
     pub branch: Option<String>,
     pub by: Option<String>,
+    pub head: Option<String>,
 }
 
 fn text<'row>(row: &'row Value, key: &str) -> Option<&'row str> {
@@ -109,7 +114,18 @@ fn found(kind: Kind, row: &Value, before: Option<&Value>, by: Option<&str>) -> O
         url: text(row, "url")?.to_owned(),
         branch: branch.map(str::to_owned),
         by: by.map(str::to_owned),
+        head: text(row, "head").map(str::to_owned),
     })
+}
+
+/// A head that differs from the one read before; a row read without one says nothing.
+fn pushed(row: &Value, before: Option<&Value>) -> Option<Found> {
+    let was = text(before?, "head")?;
+    let is = text(row, "head")?;
+
+    (was != is)
+        .then(|| found(Kind::Pushed, row, before, None))
+        .flatten()
 }
 
 fn own(row: &Value, before: Option<&Value>) -> Vec<Found> {
@@ -136,16 +152,21 @@ fn own(row: &Value, before: Option<&Value>) -> Vec<Found> {
                 .filter_map(|login| found(Kind::Approved, row, before, Some(login)))
         });
 
-    opened.into_iter().chain(approved).collect()
+    opened
+        .into_iter()
+        .chain(pushed(row, before))
+        .chain(approved)
+        .collect()
 }
 
 fn review(row: &Value, before: Option<&Value>) -> Vec<Found> {
     let asks = requested(row) && !before.is_some_and(requested);
 
-    asks.then(|| found(Kind::ReviewRequested, row, before, text(row, "author")))
-        .flatten()
-        .into_iter()
-        .collect()
+    let asked = asks
+        .then(|| found(Kind::ReviewRequested, row, before, text(row, "author")))
+        .flatten();
+
+    pushed(row, before).into_iter().chain(asked).collect()
 }
 
 /// What happened between the rows of `old` and those of `new`.
@@ -182,9 +203,19 @@ impl Log {
             .filter(|entry| entry.kind.once())
             .map(|entry| (entry.kind, entry.repo.as_str(), entry.number))
             .collect();
+        let heads: BTreeMap<(&str, u64), &str> = self
+            .entries
+            .iter()
+            .filter(|entry| entry.kind == Kind::Pushed)
+            .filter_map(|entry| Some(((entry.repo.as_str(), entry.number), entry.head.as_deref()?)))
+            .collect();
         let added: Vec<Entry> = found
             .into_iter()
             .filter(|new| !seen.contains(&(new.kind, new.repo.as_str(), new.number)))
+            .filter(|new| {
+                new.kind != Kind::Pushed
+                    || heads.get(&(new.repo.as_str(), new.number)).copied() != new.head.as_deref()
+            })
             .map(|new| Entry {
                 at_ms: now_ms,
                 ws: new
@@ -197,6 +228,7 @@ impl Log {
                 title: new.title,
                 url: new.url,
                 by: new.by,
+                head: new.head.filter(|_| new.kind == Kind::Pushed),
             })
             .collect();
         let mut entries = self.entries;
@@ -215,6 +247,7 @@ impl From<Kind> for MilestoneKind {
             Kind::Merged => Self::Merged,
             Kind::Approved => Self::Approved,
             Kind::ReviewRequested => Self::ReviewRequested,
+            Kind::Pushed => Self::Pushed,
         }
     }
 }
@@ -230,6 +263,7 @@ impl From<Entry> for Milestone {
             url,
             ws,
             by,
+            ..
         } = entry;
 
         Self {
@@ -287,6 +321,11 @@ mod tests {
     #[case::asked_again(Source::Reviews, Some(json!({"reviewRequested": false})), json!({}), vec![(Kind::ReviewRequested, Some("ann"))])]
     #[case::still_asked(Source::Reviews, Some(json!({})), json!({}), vec![])]
     #[case::already_reviewed(Source::Reviews, None, json!({"reviewRequested": false}), vec![])]
+    #[case::pushed(Source::Own, Some(json!({"head": "a"})), json!({"head": "b"}), vec![(Kind::Pushed, None)])]
+    #[case::same_head(Source::Own, Some(json!({"head": "a"})), json!({"head": "a"}), vec![])]
+    #[case::head_not_read_before(Source::Own, Some(json!({})), json!({"head": "b"}), vec![])]
+    #[case::pushed_and_merged(Source::Own, Some(json!({"head": "a"})), json!({"head": "b", "merged": true}), vec![(Kind::Merged, None)])]
+    #[case::pushed_to_review(Source::Reviews, Some(json!({"head": "a", "reviewRequested": false})), json!({"head": "b", "reviewRequested": false}), vec![(Kind::Pushed, None)])]
     fn what_changed_between_two_reads(
         #[case] source: Source,
         #[case] old: Option<Value>,
@@ -332,6 +371,32 @@ mod tests {
             .with(between(Source::Own, &[], &open), 2, |_, _, _| None);
 
         assert_eq!(again, first);
+    }
+
+    #[rstest::rstest]
+    #[case::read_again_after_a_restart(&[("a", "c")], &[("a", "c")], &["c"])]
+    #[case::a_later_push(&[("a", "b")], &[("b", "c")], &["b", "c"])]
+    #[case::back_to_an_older_head(&[("a", "b"), ("b", "c")], &[("c", "b")], &["b", "c", "b"])]
+    fn a_push_is_recorded_once_per_head(
+        #[case] first: &[(&str, &str)],
+        #[case] then: &[(&str, &str)],
+        #[case] expected: &[&str],
+    ) {
+        let log = first
+            .iter()
+            .chain(then)
+            .fold(Log::default(), |log, (was, is)| {
+                let old = [row(1, &json!({"head": was}))];
+                let new = [row(1, &json!({"head": is}))];
+                log.with(between(Source::Own, &old, &new), 1, |_, _, _| None)
+            });
+
+        let heads: Vec<&str> = log
+            .entries
+            .iter()
+            .filter_map(|entry| entry.head.as_deref())
+            .collect();
+        assert_eq!(heads, expected);
     }
 
     #[test]
