@@ -122,6 +122,10 @@ fn each_repo_is_listed_with_its_own_ide_else_the_environments() {
         ide_editor: Some("idea".to_owned()),
         ..EditorEnv::default()
     };
+    let terminal_only = EditorEnv {
+        editor: Some("vim".to_owned()),
+        ..EditorEnv::default()
+    };
     let want: Vec<Project> = serde_json::from_value(serde_json::json!([
         {"repo": "api", "dir": "/w1/api", "ide": "vscode", "editor": null},
         {"repo": "web", "dir": "/w1/web", "ide": null, "editor": "idea"},
@@ -132,6 +136,8 @@ fn each_repo_is_listed_with_its_own_ide_else_the_environments() {
     let got = snapshot("w1", &scope, &Cache::default(), &reads, &env);
 
     assert_eq!(got.projects, want);
+    let got = snapshot("w1", &scope, &Cache::default(), &reads, &terminal_only);
+    assert!(got.projects.iter().all(|project| project.editor.is_none()));
 }
 
 #[test]

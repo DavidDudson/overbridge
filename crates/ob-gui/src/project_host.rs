@@ -35,10 +35,15 @@ pub(super) fn close_elsewhere(this: &mut Shell, ws: &str) {
 pub(super) fn button(this: &Shell, ws: &str, cx: &Context<'_, Shell>) -> Div {
     let shell = cx.entity().downgrade();
     let asked = ws.to_owned();
-    let button = IconButton::new("project-ide", Lucide::CodeXml, "Open in IDE", &this.launched.theme)
-        .on_press(HEADER_IDE, move |_, window, cx| {
-            let _gone = shell.update(cx, |shell, cx| press(shell, &asked, window, cx));
-        });
+    let button = IconButton::new(
+        "project-ide",
+        Lucide::CodeXml,
+        "Open in IDE",
+        &this.launched.theme,
+    )
+    .on_press(HEADER_IDE, move |_, window, cx| {
+        let _gone = shell.update(cx, |shell, cx| press(shell, &asked, window, cx));
+    });
     let pressed = cx.weak_entity();
     let button = div()
         .capture_any_mouse_down(move |_, _, cx| {
@@ -81,13 +86,15 @@ fn press(this: &mut Shell, ws: &str, window: &mut Window, cx: &mut Context<'_, S
             }
             Pick::Choose(projects) => {
                 let entries = entries(projects, cx);
-                let list = Dropped::open(&entries, &this.launched.theme, window, cx, |shell, cx| {
-                    shell.more.projects.open = None;
-                    cx.notify();
-                });
+                let list =
+                    Dropped::open(&entries, &this.launched.theme, window, cx, |shell, cx| {
+                        shell.more.projects.open = None;
+                        cx.notify();
+                    });
                 this.more.projects.open = Some((ws.to_owned(), list));
             }
             Pick::Say(why) => this.reports.notice = Some(why),
+            Pick::Fail(why) => this.report(why),
         }
         // for the next press, as repos and config change
         more_host::read_menu(this, ws, cx);

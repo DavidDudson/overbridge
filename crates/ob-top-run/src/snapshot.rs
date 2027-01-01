@@ -229,6 +229,11 @@ pub fn snapshot(
         scan_repo(ws, at, cache, reads, &mut scan);
     }
     let editor = editor_of(scan.ide, env);
+    // $EDITOR may be a terminal editor, which the window cannot show
+    let graphical = EditorEnv {
+        editor: None,
+        ..env.clone()
+    };
 
     Snapshot {
         ws: ws.to_owned(),
@@ -244,7 +249,7 @@ pub fn snapshot(
                 repo,
                 dir,
                 ide,
-                editor: editor_of(ide, env),
+                editor: editor_of(ide, &graphical),
             })
             .collect(),
         custom: scan

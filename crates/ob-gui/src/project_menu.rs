@@ -10,12 +10,13 @@ pub(crate) enum Pick<'a> {
     Open(&'a TopProject),
     Choose(&'a [TopProject]),
     Say(String),
+    Fail(String),
 }
 
 pub(crate) fn pick(menu: Option<&Result<TopMenu, String>>) -> Pick<'_> {
     match menu {
         None => Pick::Say(READING.to_owned()),
-        Some(Err(why)) => Pick::Say(why.clone()),
+        Some(Err(why)) => Pick::Fail(why.clone()),
         Some(Ok(menu)) => match menu.projects.as_slice() {
             [] => Pick::Say(NO_REPO.to_owned()),
             [only] => Pick::Open(only),
@@ -84,11 +85,17 @@ mod tests {
     #[test]
     fn a_press_with_nothing_to_open_says_why() {
         for (read, want) in [
-            (None, "Reading\u{2026}"),
-            (Some(Err("server down".to_owned())), "server down"),
-            (Some(Ok(menu(&[]))), "No repo in this workspace"),
+            (None, Pick::Say("Reading\u{2026}".to_owned())),
+            (
+                Some(Err("server down".to_owned())),
+                Pick::Fail("server down".to_owned()),
+            ),
+            (
+                Some(Ok(menu(&[]))),
+                Pick::Say("No repo in this workspace".to_owned()),
+            ),
         ] {
-            assert_eq!(pick(read.as_ref()), Pick::Say(want.to_owned()));
+            assert_eq!(pick(read.as_ref()), want);
         }
     }
 
