@@ -190,7 +190,13 @@ fn ls(env: &Env, machine: Machine<'_>) -> Result<String, Refusal> {
     let found = read_json(&meta.join("state.json"))?;
     let workspaces = found
         .as_ref()
-        .map(Workspaces::of)
+        .map(|state| {
+            let all = Workspaces::of(state)?;
+            all.fields()
+                .keys()
+                .try_for_each(|name| all.record(name).map(drop))
+                .map(|()| all)
+        })
         .transpose()
         .map_err(|error| say(error.to_string()))?;
     let state = found.as_ref().unwrap_or(&Value::Null);

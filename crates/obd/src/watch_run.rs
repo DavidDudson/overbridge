@@ -8,6 +8,7 @@
 use crate::live::MachineStore;
 use crate::prlist_store::PrListStore;
 use ob_machine::pass;
+use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
@@ -244,6 +245,8 @@ struct Port<'a> {
     woken: BTreeSet<String>,
     journal: Log,
     heads: Heads,
+    /// The last state that could be read.
+    held: RefCell<State>,
 }
 
 impl Port<'_> {
@@ -472,7 +475,11 @@ impl WatchStore for Port<'_> {
         WatchConfig::from_json(&self.facts.watch)
     }
     fn state(&self) -> State {
-        crate::state_read::typed(&self.run.meta).unwrap_or_default()
+        // damage read as an empty state would drop every ledger entry kept for a workspace
+        if let Some(read) = crate::state_read::known(&self.run.meta) {
+            self.held.replace(read);
+        }
+        self.held.borrow().clone()
     }
     fn update(&mut self, change: &mut dyn FnMut(&mut State)) {
         let done = update_json(
@@ -937,14 +944,17 @@ fn tick(run: &WatchRunner, rt: &Handle) -> Beat {
         woken: BTreeSet::new(),
         journal: ob_automation::root_log(run.meta.parent().unwrap_or(&run.meta), &run.meta),
         heads: Heads::default(),
+        held: RefCell::default(),
     };
     port.soft("local-review", "the local review tick");
     port.soft("prs", "the @prs refresh");
     // damage read as no workspaces would clear their queued checks
-    let Some(state) = crate::state_read::known(&run.meta) else {
+    let Some(read) = crate::state_read::known(&run.meta) else {
         return Beat::Skipped;
     };
+    port.held.replace(read);
     let woken = {
+        let state = port.state();
         let removing = |record: &Workspace| port.is_removing(record);
         let mut reach = |kind: &str, input: &Value| {
             port.effect(kind, input, DELIVER_MS)

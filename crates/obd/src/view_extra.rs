@@ -4,7 +4,7 @@
 //! when missing or older than `PERF_MAX_AGE_MS`) with the findings statistics of `ob_findings`.
 //! `review` lists the workspaces whose local-review mark still holds, newest first.
 
-use ob_proto::state_view::{StateError, Workspaces};
+use ob_proto::state_view::{Record, StateError, Workspaces};
 use std::cmp::Ordering;
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -102,8 +102,13 @@ fn review_rows(
     };
     let mut rows: Vec<ReviewRow> = workspaces
         .iter()
-        .filter_map(|(ws, record)| review_row(state, ws, record, probe).ok())
-        .collect();
+        .map(|(ws, record)| {
+            Record::of(ws, record)?.claims()?;
+
+            Ok(review_row(state, ws, record, probe).ok())
+        })
+        .filter_map(Result::transpose)
+        .collect::<Result<_, StateError>>()?;
 
     rows.sort_by(order);
 
@@ -219,6 +224,22 @@ mod tests {
         let names: Vec<String> = rows(true).into_iter().map(|read| read.0).collect();
 
         assert_eq!(names, ["kept", "ws-9", "ws-10"]);
+    }
+
+    #[test]
+    fn a_damaged_record_is_an_error_not_a_missing_row() {
+        let found = review_rows(
+            &json!({ "workspaces": { "w1": { "repos": [] } } }),
+            NOW,
+            &|_| false,
+            &|_, _| None,
+            &|_| None,
+        );
+
+        assert_eq!(
+            found.err().map(|error| error.to_string()),
+            Some("state.json: workspaces.w1.repos is an array, not a mapping".to_owned())
+        );
     }
 
     #[test]
