@@ -2720,8 +2720,16 @@ fn ctrl_o_draws_a_commands_output_in_the_diffs_place_and_closing_gives_the_diff_
     cx.simulate_keystrokes("escape");
     cx.run_until_parked();
     let closed = cx.debug_bounds("output-pane").is_none();
+    cx.simulate_keystrokes("alt-shift-d ctrl-o");
+    cx.run_until_parked();
+    let over_full_diff = cx.debug_bounds("output-pane").is_some();
+    let text = shell.read_with(cx, |shell, _| {
+        let thread = shell.sdk.thread("ws1").expect("read");
+        thread.output("t1").map(|output| output.text)
+    });
 
-    assert_eq!((opened, closed), (true, true));
+    assert_eq!((opened, closed, over_full_diff), (true, true, true));
+    assert_eq!(text.as_deref(), Some("running\nerror: no"));
 }
 
 #[gpui::test]

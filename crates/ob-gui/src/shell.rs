@@ -4666,6 +4666,11 @@ impl Shell {
 
     fn full_diff_area(&mut self, window: &Window, cx: &Context<'_, Self>) -> Option<AnyElement> {
         let workspace = self.full_diff()?.to_owned();
+
+        if let Some(output) = output_side::area(self, &workspace, cx) {
+            return Some(output);
+        }
+
         let shell = cx.weak_entity();
         let close = Button::new("diff-close", "Close", &self.theme)
             .in_bar()

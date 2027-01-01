@@ -284,7 +284,6 @@ fn post_command(
     Some(cx.background_executor().spawn(sent))
 }
 
-/// [`post_command`] that only reports a refusal.
 /// Whether `ws`'s message box has the keyboard.
 pub(super) fn typing(shell: &Shell, ws: &str, window: &Window, cx: &gpui::App) -> bool {
     let inputs = shell
@@ -296,6 +295,7 @@ pub(super) fn typing(shell: &Shell, ws: &str, window: &Window, cx: &gpui::App) -
     inputs.is_some_and(|inputs| composer::typing(inputs, window, cx))
 }
 
+/// [`post_command`] that only reports a refusal.
 pub(super) fn tell(
     shell: &mut Shell,
     ws: &str,

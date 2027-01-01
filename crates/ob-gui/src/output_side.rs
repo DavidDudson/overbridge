@@ -1,5 +1,7 @@
 //! A command's output in the diff's place. The sides never change, so closing it shows the diff again.
 
+use std::time::Duration;
+
 use gpui::{
     AnyElement, ClipboardItem, Context, Div, FontFeatures, InteractiveElement as _,
     IntoElement as _, ListHorizontalSizingBehavior, ParentElement as _, Styled as _, UniformList,
@@ -25,11 +27,15 @@ use crate::thread::tool_call::ToolCall;
 const LINE_CHARS: usize = 2000;
 
 /// What the pane shows of one call.
+/// How long obd may take over a check it runs for a press.
+const CHECK_LIMIT: Duration = Duration::from_secs(610);
+
 pub(crate) struct Output {
     pub(crate) command: String,
     pub(crate) status: String,
     pub(crate) failed: bool,
     pub(crate) text: String,
+    pub(crate) rerun: Option<String>,
 }
 
 struct Shown {
@@ -58,11 +64,16 @@ fn output_of(shell: &Shell, ws: &str, call: &str) -> Option<Output> {
 
 /// Whether the diff of `ws` is covered by a command's output.
 pub(super) fn covering(shell: &Shell, ws: &str) -> bool {
-    shell
-        .output
-        .shown
-        .as_ref()
-        .is_some_and(|shown| shown.ws == ws && output_of(shell, ws, &shown.call).is_some())
+    let on_screen = shell.diff_on_screen().as_deref() == Some(ws);
+
+    on_screen
+        && shell.output.shown.as_ref().is_some_and(|shown| {
+            shown.ws == ws
+                && shell
+                    .sdk
+                    .thread(ws)
+                    .is_some_and(|thread| thread.has_output(&shown.call))
+        })
 }
 
 /// Shows the diff of the focused workspace again. False when no output covered it.
@@ -149,12 +160,44 @@ fn show(shell: &mut Shell, everything: bool, cx: &mut Context<'_, Shell>) {
     }
 }
 
-fn run_again(shell: &mut Shell, ws: &str, command: &str) {
+/// obd answers only once the check ends, so the wait is off the event thread.
+fn run_again(shell: &mut Shell, ws: &str, command: &str, cx: &Context<'_, Shell>) {
     let call = ActionCall::check_again(ws, command);
-    match shell.reach.actions.post(&call) {
-        Ok(()) => shell.notice = Some("Queued the check".to_owned()),
-        Err(why) => shell.report(why),
-    }
+    let pending = match shell.reach.actions.prepare(&call) {
+        Ok(pending) => pending.within(CHECK_LIMIT),
+        Err(why) => {
+            shell.report(why);
+            return;
+        }
+    };
+    shell.notice = Some("Queued the check".to_owned());
+
+    cx.spawn(async move |this, cx| {
+        let sent = cx
+            .background_executor()
+            .spawn(async move { pending.send() })
+            .await;
+        let Err(why) = sent else { return };
+        this.update(cx, |shell, cx| {
+            shell.report(why);
+            cx.notify();
+        })
+        .unwrap_or_default();
+    })
+    .detach();
+}
+
+/// The command `Run again` queues. A failed call counts only once the check reports the failure, so
+/// a refused call is never run.
+pub(crate) fn rerun(command: &str, failed: bool, text: &str) -> Option<String> {
+    let command = command.trim();
+    let ran = !failed
+        || text
+            .lines()
+            .any(|line| line.starts_with("overbridge check failed ["));
+    let plain = !command.contains(char::is_control) && ob_action::check_words(command).is_some();
+
+    (ran && plain).then(|| command.to_owned())
 }
 
 fn header(output: Output, theme: &Theme, shell: WeakEntity<Shell>) -> Div {
@@ -179,7 +222,6 @@ fn header(output: Output, theme: &Theme, shell: WeakEntity<Shell>) -> Div {
             div()
                 .flex_1()
                 .min_w_0()
-                .truncate()
                 .typeset(text::CODE)
                 .text_color(ink(Token::InkBright))
                 .child(output.command),
@@ -275,7 +317,7 @@ fn again(ws: String, command: String, theme: &Theme, shell: WeakEntity<Shell>) -
         .in_bar()
         .on_press(OUTPUT_RUN_AGAIN, move |_, _, cx| {
             let _gone = shell.update(cx, |shell, cx| {
-                run_again(shell, &ws, &command);
+                run_again(shell, &ws, &command, cx);
                 cx.notify();
             });
         })
@@ -307,9 +349,10 @@ pub(super) fn area(shell: &Shell, ws: &str, cx: &Context<'_, Shell>) -> Option<A
         .on_press(OUTPUT_COPY, move |_, _, cx| {
             cx.write_to_clipboard(ClipboardItem::new_string(copied.clone()));
         });
-    let rerun = ob_action::check_words(&output.command)
-        .is_some()
-        .then(|| again(ws.to_owned(), output.command.clone(), &theme, weak.clone()));
+    let rerun = output
+        .rerun
+        .clone()
+        .map(|command| again(ws.to_owned(), command, &theme, weak.clone()));
     let switch = has_errors.then(|| views(from.is_some(), &theme, &weak));
     let footer = bar()
         .border_t_1()
@@ -355,6 +398,22 @@ mod tests {
 
         for (case, lines, failed, pick, from) in cases {
             assert_eq!(first_shown(lines, failed, pick), from, "{case}");
+        }
+    }
+
+    #[test]
+    fn only_a_plain_check_that_ran_can_run_again() {
+        const CHECK: &str = "overbridge check app -- cargo test";
+        let rows = [
+            (CHECK, false, "", true),
+            (CHECK, true, "boom\noverbridge check failed [test]", true),
+            (CHECK, true, "Permission denied for Bash", false),
+            ("cargo test", false, "", false),
+            ("overbridge check app -- a\nrm b", false, "", false),
+        ];
+
+        for (command, failed, text, offered) in rows {
+            assert_eq!(rerun(command, failed, text).is_some(), offered, "{command}");
         }
     }
 }

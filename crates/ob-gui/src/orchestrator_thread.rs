@@ -572,18 +572,25 @@ impl OrchestratorThread {
         let elapsed = call.millis.map(ob_time::duration::brief_millis);
         let word = call.failed.then(|| "failed".to_owned());
         let status: Vec<String> = elapsed.into_iter().chain(word).collect();
-        let command = if call.name == "Bash" {
-            call.input.clone()
-        } else {
-            row.reason
-        };
+        let bash = call.name == "Bash";
+        let command = if bash { call.input.clone() } else { row.reason };
+        let text = text.lines().map(clean).collect::<Vec<_>>().join("\n");
 
         Some(Output {
+            rerun: bash
+                .then(|| output_side::rerun(&command, call.failed, &text))
+                .flatten(),
             command: clean(&command),
             status: status.join(", "),
             failed: call.failed,
-            text: clean(text),
+            text,
         })
+    }
+
+    /// Whether the call `id` has output the pane can show.
+    pub(crate) fn has_output(&self, id: &str) -> bool {
+        ob_gui_chat::tool(self.transcript.blocks(), id)
+            .is_some_and(|call| call.output.is_some() || self.tails.contains_key(&call.id))
     }
 
     /// The newest finished command or script.
