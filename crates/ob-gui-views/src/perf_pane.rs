@@ -1250,6 +1250,7 @@ impl Pane<Vec<ViewLine>> for PerfPane {
 mod tests {
     use std::cell::RefCell;
 
+    use ob_action::Action;
     use ob_gui_api::Modifiers;
     use pretty_assertions::assert_eq;
 
@@ -1956,14 +1957,24 @@ mod tests {
     }
 
     #[test]
-    fn no_key_acts_on_a_check_the_filter_hides() {
-        let mut pane = queued(false, 10);
-        pane.select("a");
+    fn the_checks_view_kills_through_the_board_and_v_answers_its_question_first() {
+        const QUEUE: &str = include_str!("../../../proto/fixtures/gui/gui-checks.queue.json");
+        let mut pane = PerfPane::default();
+        pane.show(PerfView::Checks);
+        let key = pane.board().view_key();
+        pane.refresh(&Canned(QUEUE.to_owned()), &key);
 
-        pane.toggle_chip(PerfChip::Running);
         press(&mut pane, "d");
+        press(&mut pane, "v");
+        let asked = (pane.view_shown(), pane.board_mut().take_call().is_some());
+        press(&mut pane, "d");
+        press(&mut pane, "y");
+        let sent = pane.board_mut().take_call().map(|call| call.action);
 
-        assert_eq!((pane.checks().picked(), pane.notes().len()), (None, 2));
+        assert_eq!(
+            (asked, sent),
+            ((PerfView::Checks, false), Some(Action::CheckKill))
+        );
     }
 
     fn runs(keys: &[&str]) -> PerfPane {

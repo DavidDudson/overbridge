@@ -13,7 +13,7 @@ use ob_gui_api::control_ids::{
     PERF_WINDOW_DAY, PERF_WINDOW_HOUR, PERF_WINDOW_WEEK,
 };
 use ob_gui_api::{
-    Key, Modifiers, Pane as _, Theme, Token,
+    Theme, Token,
     metrics::{size, space},
 };
 use ob_gui_views::{
@@ -67,7 +67,6 @@ pub(crate) enum Pick {
     ClearFilters,
     Column(usize),
     Row(String),
-    Key(&'static str, bool),
 }
 
 impl Pick {
@@ -90,16 +89,6 @@ impl Pick {
             Self::ClearFilters => pane.clear_filters(),
             Self::Column(column) => pane.sort_by(*column),
             Self::Row(id) => pane.select(id),
-            Self::Key(name, shift) => {
-                pane.key(&Key {
-                    name: (*name).to_owned(),
-                    modifiers: if *shift {
-                        Modifiers::SHIFT
-                    } else {
-                        Modifiers::NONE
-                    },
-                });
-            }
         }
     }
 }
