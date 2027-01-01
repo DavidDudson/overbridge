@@ -37,6 +37,15 @@ pub(super) struct TicketHost {
     scroll: ScrollHandle,
     /// The link the keys have picked, counted among the side column's links.
     picked: Option<usize>,
+    /// The number of the last read asked for, never reused, so a late reply names no later one.
+    reads: u64,
+}
+
+impl TicketHost {
+    const fn next_read(&mut self) -> u64 {
+        self.reads = self.reads.saturating_add(1);
+        self.reads
+    }
 }
 
 pub(super) fn open(
@@ -47,7 +56,8 @@ pub(super) fn open(
 ) {
     // the reader's keys reach the window only while it holds the focus
     window.focus(&shell.window.focus, cx);
-    shell.work.ticket.open = Some(reader);
+    let number = shell.work.ticket.next_read();
+    shell.work.ticket.open = Some(reader.again(number));
     read(shell, false, cx);
 }
 
@@ -145,22 +155,35 @@ fn pick(shell: &mut Shell, forward: bool) {
 }
 
 pub(super) fn follow(shell: &mut Shell, target: TicketRef, cx: &Context<'_, Shell>) {
+    let number = shell.work.ticket.next_read();
     shell.work.ticket.open = shell
         .work
         .ticket
         .open
         .take()
-        .map(|reader| reader.follow(target));
+        .map(|reader| reader.follow(target, number));
     read(shell, false, cx);
 }
 
 fn back(shell: &mut Shell, cx: &Context<'_, Shell>) {
-    shell.work.ticket.open = shell.work.ticket.open.take().and_then(TicketReader::back);
+    let number = shell.work.ticket.next_read();
+    shell.work.ticket.open = shell
+        .work
+        .ticket
+        .open
+        .take()
+        .and_then(|reader| reader.back(number));
     read(shell, false, cx);
 }
 
 fn retry(shell: &mut Shell, cx: &Context<'_, Shell>) {
-    shell.work.ticket.open = shell.work.ticket.open.take().map(TicketReader::again);
+    let number = shell.work.ticket.next_read();
+    shell.work.ticket.open = shell
+        .work
+        .ticket
+        .open
+        .take()
+        .map(|reader| reader.again(number));
     read(shell, true, cx);
 }
 

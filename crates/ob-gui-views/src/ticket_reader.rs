@@ -1,6 +1,5 @@
 //! The full-screen ticket reader: where it is, what it draws and what of tracker text reaches it.
 
-
 use ob_gui_api::Token;
 use ob_proto::gui::{TicketDoc, TicketLink, WorkRow};
 use ob_worklist::age;
