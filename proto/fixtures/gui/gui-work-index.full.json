@@ -20,7 +20,7 @@
       "workspace": "ENG-12"
     },
     {
-      "key": "7",
+      "key": "widget#7",
       "kind": "ticket",
       "title": "Dark mode",
       "url": "https://github.com/acme/widget/issues/7",
@@ -63,7 +63,7 @@
       "state": "merged",
       "checks": "passing",
       "review": "APPROVED",
-      "ticket": "7",
+      "ticket": "widget#7",
       "workspace": "gh-widget-7"
     }
   ]

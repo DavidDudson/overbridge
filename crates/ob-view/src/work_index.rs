@@ -112,6 +112,15 @@ pub struct Work {
     pub epic_title: Option<String>,
     pub initiative: Option<String>,
     pub initiative_title: Option<String>,
+    pub pr: Option<ListedWorkPr>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+pub struct ListedWorkPr {
+    pub url: String,
+    pub state: String,
+    pub checks: Option<String>,
 }
 
 /// What is read of a PR list row.
@@ -222,7 +231,7 @@ fn chain<'a>(
         let leaf = place.saturating_add(1) == held.nodes.len();
 
         IndexTicket {
-            key: node.id.clone(),
+            key: key_of(&node.id, &node.url),
             kind: kind_of(node.kind.iter().chain(&node.labels).map(String::as_str)),
             title: filled(&node.title),
             status: filled(&node.status).filter(|_| current),
@@ -231,7 +240,7 @@ fn chain<'a>(
             parent: place
                 .checked_sub(1)
                 .and_then(|above| held.nodes.get(above))
-                .map(|above| above.id.clone()),
+                .map(|above| key_of(&above.id, &above.url)),
             url: filled(&node.url),
             workspace: leaf.then(|| workspace.to_owned()),
         }
@@ -252,23 +261,30 @@ fn bare_ticket(key: &str, workspace: Option<&str>) -> IndexTicket {
     }
 }
 
-/// `owner/name` and the number of a GitHub PR's address.
-fn pr_of(url: &str) -> Option<(String, u64)> {
+/// The owner, repo name and number of a GitHub address of one `sort` (`pull` or `issues`).
+fn github_of<'a>(url: &'a str, sort: &str) -> Option<(&'a str, &'a str, u64)> {
     let mut parts = url.split('/').skip(3);
     let (owner, name) = (parts.next()?, parts.next()?);
-    let number = match (parts.next()?, parts.next()?) {
-        ("pull", number) => number.parse().ok()?,
-        _ => return None,
-    };
+    if parts.next()? != sort {
+        return None;
+    }
 
-    Some((format!("{owner}/{name}"), number))
+    Some((owner, name, parts.next()?.parse().ok()?))
 }
 
-fn bare_pr(url: &str, workspace: &str, ticket: Option<&str>) -> Option<IndexPr> {
-    let (repo, number) = pr_of(url)?;
+/// A GitHub issue is keyed `repo#number`, as the work list names it; any other ticket by its id.
+fn key_of(id: &str, url: &str) -> String {
+    github_of(url, "issues").map_or_else(
+        || id.to_owned(),
+        |(_, name, number)| format!("{name}#{number}"),
+    )
+}
+
+fn bare_pr(url: &str, workspace: Option<&str>, ticket: Option<&str>) -> Option<IndexPr> {
+    let (owner, name, number) = github_of(url, "pull")?;
 
     Some(IndexPr {
-        repo,
+        repo: format!("{owner}/{name}"),
         number,
         url: url.to_owned(),
         title: None,
@@ -278,14 +294,14 @@ fn bare_pr(url: &str, workspace: &str, ticket: Option<&str>) -> Option<IndexPr> 
         review: None,
         author: None,
         ticket: ticket.map(str::to_owned),
-        workspace: Some(workspace.to_owned()),
+        workspace: workspace.map(str::to_owned),
     })
 }
 
 /// A top link's PR. The status names one fact at a time, so checks are told only when it is theirs.
 fn top_pr(link: &TopLink, workspace: &str, ticket: Option<&str>, new: bool) -> Option<IndexPr> {
     let pr = link.pr.as_ref()?;
-    let row = bare_pr(&link.url, workspace, ticket)?;
+    let row = bare_pr(&link.url, Some(workspace), ticket)?;
     let state = link.status.as_ref().and_then(|status| match status {
         PrStatus::Merged => Some(IndexPrState::Merged),
         PrStatus::Closed => Some(IndexPrState::Closed),
@@ -321,7 +337,7 @@ fn record_pr(
     ticket: Option<&str>,
     new: bool,
 ) -> Option<IndexPr> {
-    let row = bare_pr(pr.url.as_deref()?, workspace, ticket)?;
+    let row = bare_pr(pr.url.as_deref()?, Some(workspace), ticket)?;
     let state = pr.state.as_deref().map(|state| match state {
         "merged" => IndexPrState::Merged,
         "closed" => IndexPrState::Closed,
@@ -388,11 +404,12 @@ fn live(input: &Input, tickets: &mut Rows<IndexTicket>, prs: &mut Rows<IndexPr>)
                     title: filled(&item.title),
                     status: filled(&item.status).filter(|_| new),
                     url: filled(url),
-                    ..bare_ticket(&item.id, Some(workspace))
+                    ..bare_ticket(&key_of(&item.id, url), Some(workspace))
                 }),
             }
         }
-        let ticket = item.map(|(item, _)| item.id.as_str());
+        let ticket = item.map(|(item, url)| key_of(&item.id, url));
+        let ticket = ticket.as_deref();
 
         for link in top.into_iter().flat_map(|top| &top.links) {
             if let Some(row) = top_pr(link, workspace, ticket, new) {
@@ -400,18 +417,28 @@ fn live(input: &Input, tickets: &mut Rows<IndexTicket>, prs: &mut Rows<IndexPr>)
             }
         }
         // a claim with no top data yet still has its PR in the lists
-        for listed in input.lists.iter().flat_map(|list| &list.rows) {
-            let claimed = claims.iter().any(|(repo, claim)| {
-                listed.repo.rsplit('/').next() == Some(repo.as_str())
-                    && (claim.pr == Some(listed.number)
-                        || claim.branch.is_some() && claim.branch == listed.branch)
-            });
-
-            if claimed && let Some(row) = bare_pr(&listed.url, workspace, ticket) {
-                prs.add(row);
-            }
-        }
+        // the first list is your own: another author's PR on a same-named branch is not yours
+        input
+            .lists
+            .iter()
+            .enumerate()
+            .flat_map(|(place, list)| list.rows.iter().map(move |listed| (place == 0, listed)))
+            .filter(|(own, listed)| {
+                claims
+                    .iter()
+                    .any(|(repo, claim)| holds(repo, claim, listed, *own))
+            })
+            .filter_map(|(_, listed)| bare_pr(&listed.url, Some(workspace), ticket))
+            .for_each(|row| prs.add(row));
     }
+}
+
+fn holds(repo: &str, claim: &Claim, listed: &ListedPr, own: bool) -> bool {
+    listed.repo.rsplit('/').next() == Some(repo)
+        && claim.pr.map_or_else(
+            || own && claim.branch.is_some() && claim.branch == listed.branch,
+            |number| number == listed.number,
+        )
 }
 
 fn finished(input: &Input, tickets: &mut Rows<IndexTicket>, prs: &mut Rows<IndexPr>) {
@@ -425,20 +452,32 @@ fn finished(input: &Input, tickets: &mut Rows<IndexTicket>, prs: &mut Rows<Index
     ended.sort_by_key(|(_, _, end)| std::cmp::Reverse(end.at));
 
     for (workspace, record, end) in ended {
-        let item = end.item.as_deref();
+        // a card writes a GitHub item as `#7`, the stores as `7`
+        let item = end.item.as_deref().map(|item| item.trim_start_matches('#'));
+        let held = item.and_then(|item| stored(&input.lineage, item, &end.repos));
+        let key = held
+            .and_then(|held| held.nodes.last())
+            .map(|leaf| key_of(&leaf.id, &leaf.url))
+            .or_else(|| {
+                item.map(|item| match end.repos.as_slice() {
+                    [repo] if item.parse::<u64>().is_ok() => format!("{repo}#{item}"),
+                    _ => item.to_owned(),
+                })
+            });
 
-        if let Some(item) = item {
-            match stored(&input.lineage, item, &end.repos) {
-                Some(held) => chain(held, workspace, input.now).for_each(|row| tickets.add(row)),
-                None => tickets.add(bare_ticket(item, Some(workspace))),
+        match (held, key.as_deref()) {
+            (Some(held), _) => {
+                chain(held, workspace, input.now).for_each(|row| tickets.add(row));
             }
+            (None, Some(key)) => tickets.add(bare_ticket(key, Some(workspace))),
+            (None, None) => {}
         }
         for layer in record.layers.values() {
             let new = fresh(layer.updated_at, input.now);
             let row = layer
                 .pr
                 .as_ref()
-                .and_then(|pr| record_pr(pr, workspace, item, new));
+                .and_then(|pr| record_pr(pr, workspace, key.as_deref(), new));
 
             if let Some(row) = row {
                 prs.add(row);
@@ -448,7 +487,7 @@ fn finished(input: &Input, tickets: &mut Rows<IndexTicket>, prs: &mut Rows<Index
 }
 
 /// The work list's rows in progress, with the epic and initiative over each.
-fn listed(input: &Input, tickets: &mut Rows<IndexTicket>) {
+fn listed(input: &Input, tickets: &mut Rows<IndexTicket>, prs: &mut Rows<IndexPr>) {
     let new = input.worklist.at.is_none_or(|at| fresh(at, input.now));
 
     for row in input
@@ -462,9 +501,19 @@ fn listed(input: &Input, tickets: &mut Rows<IndexTicket>) {
                 &row.initiative,
                 &row.initiative_title,
                 IndexKind::Initiative,
+                None,
             ),
-            (&row.epic, &row.epic_title, IndexKind::Epic),
+            (
+                &row.epic,
+                &row.epic_title,
+                IndexKind::Epic,
+                row.initiative.as_ref(),
+            ),
         ];
+        let key = key_of(&row.id, &row.url);
+        if let Some(pr) = row.pr.as_ref().and_then(|pr| listed_pr(pr, &key, new)) {
+            prs.add(pr);
+        }
 
         tickets.add(IndexTicket {
             kind: kind_of(row.level.as_deref()),
@@ -473,21 +522,51 @@ fn listed(input: &Input, tickets: &mut Rows<IndexTicket>) {
             assignee: row.owner.clone().filter(|_| new),
             parent: row.epic.clone().or_else(|| row.initiative.clone()),
             url: filled(&row.url),
-            ..bare_ticket(&row.id, None)
+            ..bare_ticket(&key, None)
         });
-        for (key, title, kind) in over {
-            let held = key
-                .as_ref()
-                .filter(|key| !tickets.0.iter().any(|row| row.key == **key));
+        for (key, title, kind, parent) in over {
+            let Some(key) = key else {
+                continue;
+            };
 
-            if let Some(key) = held {
-                tickets.add(IndexTicket {
+            match tickets.0.iter_mut().find(|held| held.key == *key) {
+                Some(held) => held.parent = held.parent.take().or_else(|| parent.cloned()),
+                None => tickets.add(IndexTicket {
                     kind,
                     title: title.clone(),
+                    parent: parent.cloned(),
                     ..bare_ticket(key, None)
-                });
+                }),
             }
         }
+    }
+}
+
+/// A work list row's PR, which no workspace need hold.
+fn listed_pr(pr: &ListedWorkPr, ticket: &str, new: bool) -> Option<IndexPr> {
+    let row = bare_pr(&pr.url, None, Some(ticket))?;
+    let merged = pr.state == "merged";
+    let current = new || merged;
+    let checks = pr.checks.as_deref().and_then(checks_of);
+
+    Some(IndexPr {
+        state: current.then_some(if merged {
+            IndexPrState::Merged
+        } else {
+            IndexPrState::Open
+        }),
+        draft: current.then_some(pr.state == "draft"),
+        checks: checks.filter(|_| new && !merged),
+        ..row
+    })
+}
+
+fn checks_of(ci: &str) -> Option<IndexChecks> {
+    match ci {
+        "success" => Some(IndexChecks::Passing),
+        "failure" => Some(IndexChecks::Failing),
+        "pending" => Some(IndexChecks::Pending),
+        _ => None,
     }
 }
 
@@ -500,12 +579,7 @@ fn fill_from_lists(input: &Input, prs: &mut Rows<IndexPr>) {
             let Some(held) = prs.1.get(&row.url).and_then(|at| prs.0.get_mut(*at)) else {
                 continue;
             };
-            let checks = row.ci.as_deref().and_then(|ci| match ci {
-                "success" => Some(IndexChecks::Passing),
-                "failure" => Some(IndexChecks::Failing),
-                "pending" => Some(IndexChecks::Pending),
-                _ => None,
-            });
+            let checks = row.ci.as_deref().and_then(checks_of);
 
             held.title = held.title.take().or_else(|| filled(&row.title));
             held.author = held.author.take().or_else(|| filled(&row.author));
@@ -539,7 +613,7 @@ pub fn work_index(input: &Input) -> WorkIndex {
 
     live(input, &mut tickets, &mut prs);
     finished(input, &mut tickets, &mut prs);
-    listed(input, &mut tickets);
+    listed(input, &mut tickets, &mut prs);
     fill_from_lists(input, &mut prs);
 
     WorkIndex {

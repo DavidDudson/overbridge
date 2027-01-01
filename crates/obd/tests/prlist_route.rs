@@ -318,7 +318,7 @@ async fn a_first_refresh_reads_in_full_stores_the_list_and_publishes_both_keys()
     assert_eq!(labels(&result), ["probe", "search", "details"]);
     assert_eq!(
         result.published().await?,
-        ["prlist:prs", "prs:prs", "sidebar"]
+        ["prlist:prs", "prs:prs", "work-index", "sidebar"]
     );
 
     let list = result.list("prs").await?;
@@ -388,8 +388,8 @@ async fn after_the_ttl_an_unchanged_probe_keeps_the_rows_and_a_changed_one_or_fo
     );
     assert_eq!(
         result.published().await?.len(),
-        12,
-        "four reads, three keys each"
+        16,
+        "four reads, four keys each"
     );
     result.stop();
     Ok(())
@@ -427,7 +427,7 @@ async fn a_failed_first_read_is_a_502_that_backs_off_until_the_user_forces_it() 
     assert_eq!((status, body), (200, json!({ "served": "fresh" })));
     assert_eq!(
         result.published().await?,
-        ["prlist:prs", "prs:prs", "sidebar"],
+        ["prlist:prs", "prs:prs", "work-index", "sidebar"],
         "a failure publishes nothing"
     );
     assert_eq!(result.list("prs").await?["error"], Value::Null);
@@ -552,8 +552,10 @@ async fn the_reviews_list_asks_for_your_login_once_and_publishes_its_own_keys() 
         [
             "prlist:reviews",
             "prs:reviews",
+            "work-index",
             "prlist:reviews",
-            "prs:reviews"
+            "prs:reviews",
+            "work-index"
         ]
     );
     assert_eq!(result.list("reviews").await?["rows"], json!([]));
@@ -690,7 +692,7 @@ async fn a_handed_list_is_served_and_an_older_one_does_not_replace_it() -> Res {
     assert_eq!(result.list("prs").await?["rows"], json!([{ "url": "u" }]));
     assert_eq!(
         result.published().await?,
-        ["prlist:prs", "prs:prs", "sidebar"]
+        ["prlist:prs", "prs:prs", "work-index", "sidebar"]
     );
     assert_eq!(labels(&result), Vec::<&str>::new());
     result.stop();

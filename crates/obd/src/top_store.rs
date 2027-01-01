@@ -119,6 +119,7 @@ impl TopStore {
         if self.offer(ws, cache) {
             events.publish(&format!("top:{ws}"));
             events.publish("sidebar");
+            events.publish("work-index");
         }
 
         Reply::json(200, &json!({ "served": ws }))

@@ -83,6 +83,11 @@ fn facts_entries(facts: &Facts) -> impl Iterator<Item = (String, Json)> {
     ]
     .into_iter()
     .filter_map(|(name, value)| Some((name.to_owned(), Json::Str(value.clone()?))))
+    .chain(
+        facts
+            .hidden
+            .then(|| ("hidden".to_owned(), Json::Bool(true))),
+    )
 }
 
 /// The stored row of a node.
@@ -118,6 +123,7 @@ fn node_of(row: &Json) -> Option<Node> {
             category: text("category"),
             assignee: text("assignee"),
             kind: text("kind"),
+            hidden: matches!(row.get("hidden"), Some(Json::Bool(true))),
         },
     })
 }
@@ -307,6 +313,7 @@ pub(crate) fn read(pm: &Pm, rd: &Read<'_>, branch: &str) -> Result<Option<Item>,
     } else {
         nodes
             .iter()
+            .filter(|node| !node.facts.hidden)
             .map(|node| {
                 let url = if node.url.is_empty() {
                     page(&mut source, &node.id)?

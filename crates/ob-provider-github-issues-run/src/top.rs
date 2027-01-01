@@ -66,7 +66,7 @@ fn title(settings: &ItemSettings, read: &mut ItemRead<'_>, id: &str) -> Option<S
     read.out(&[&["gh"], words.as_slice()].concat())
 }
 
-/// An issue has no parents: the item alone, none for a pull request.
+/// The item, under the parents the item store serves; none for a pull request.
 fn lineage(settings: &ItemSettings, read: &mut ItemRead<'_>, id: &str) -> Option<Vec<Node>> {
     let id = settings.tickets.normalize(id);
     let Some(number) = issues::number(&id) else {
@@ -141,7 +141,9 @@ fn parents(
         } else {
             format!("{repo_of}#{above}")
         };
-        chain.push(issue_row(id, *item));
+        let mut row = issue_row(id, *item);
+        row.facts.hidden = true;
+        chain.push(row);
     }
     chain.reverse();
 
@@ -156,6 +158,7 @@ fn facts(state: &str, assignee: Option<String>) -> Facts {
             .then(|| "done".to_owned()),
         assignee,
         kind: None,
+        hidden: false,
     }
 }
 

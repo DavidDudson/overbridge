@@ -1501,6 +1501,88 @@ fn the_work_index_joins_the_cache_files_with_the_held_work_list() -> Res {
 }
 
 #[test]
+fn the_work_index_keys_github_tickets_by_repo_and_links_parents_and_prs() -> Res {
+    let dir = temp_dir()?;
+    let meta = dir.path();
+    put(
+        meta,
+        "state.json",
+        &json!({ "version": 1, "workspaces": {
+            "ws1": { "repos": { "app": { "branch": "patch-1" } } },
+        } }),
+    )?;
+    put(
+        meta,
+        "lineage.json",
+        &json!({ "k": { "at": NOW, "nodes": [
+            { "id": "7", "title": "Done", "url": "https://github.com/o/app/issues/7", "category": "done" },
+        ] } }),
+    )?;
+    put(
+        meta,
+        "outcomes/old.json",
+        &json!({ "end": { "at": 1, "item": "#7", "repos": ["app"] } }),
+    )?;
+    put(
+        meta,
+        "prlist-reviews.json",
+        &json!({ "at": NOW, "rows": [
+            { "repo": "o/app", "number": 3, "url": "https://github.com/o/app/pull/3", "branch": "patch-1" },
+        ] }),
+    )?;
+    put(
+        meta,
+        "worklist.json",
+        &json!({ "at": NOW, "notes": [], "rows": [{
+            "id": "ENG-3", "title": "Export", "url": "u", "status": "in-progress",
+            "epic": "ENG-2", "initiative": "ENG-1",
+            "pr": { "number": 9, "url": "https://github.com/o/app/pull/9", "state": "open" },
+        }] }),
+    )?;
+
+    let model = view_with(
+        meta,
+        "work-index",
+        (
+            Probe {
+                now_ms: NOW,
+                alive: &|_| false,
+            },
+            BOTS,
+        ),
+        &held(meta),
+        &|_| Facts::default(),
+    )
+    .map_err(|err| err.to_string())?;
+    let tickets: Vec<(Option<&str>, Option<&str>)> = field(&model, "tickets")?
+        .as_array()
+        .ok_or("tickets")?
+        .iter()
+        .map(|row| (row["key"].as_str(), row["parent"].as_str()))
+        .collect();
+    let prs: Vec<(Option<u64>, Option<&str>)> = field(&model, "prs")?
+        .as_array()
+        .ok_or("prs")?
+        .iter()
+        .map(|row| (row["number"].as_u64(), row["ticket"].as_str()))
+        .collect();
+
+    assert_eq!(
+        (tickets, prs),
+        (
+            vec![
+                (Some("app#7"), None),
+                (Some("ENG-3"), Some("ENG-2")),
+                (Some("ENG-1"), None),
+                (Some("ENG-2"), Some("ENG-1")),
+            ],
+            vec![(Some(9), Some("ENG-3"))]
+        )
+    );
+    Ok(())
+}
+
+#[test]
 fn a_worklist_nobody_holds_is_empty_whatever_is_on_disk() -> Res {
     let dir = temp_dir()?;
     let meta = dir.path();

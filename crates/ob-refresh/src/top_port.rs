@@ -37,6 +37,8 @@ pub struct Facts {
     pub assignee: Option<String>,
     /// The tracker's issue type name.
     pub kind: Option<String>,
+    /// Stored for the work index only, not drawn in the top rows.
+    pub hidden: bool,
 }
 
 /// Where a provider reads an item: its programs run through the injected `gh` in the repo's folder.
