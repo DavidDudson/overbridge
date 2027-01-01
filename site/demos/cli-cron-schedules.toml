@@ -1,0 +1,7 @@
+description = "In a terminal, a schedule in config.yml comes due, overbridge schedule tick acts on it and overbridge automation lists what happened."
+width = 1280
+height = 720
+video = "cli-cron-schedules-0cc9be18.mp4"
+video_sha256 = "0cc9be18abe796e811c86889d15786595c432f4d60ebce0a0ac7dddcb8c0b54d"
+poster = "cli-cron-schedules-dc165c3f.png"
+poster_sha256 = "dc165c3f6a5e6a1b10aa1037429adf1a086eed5409f4af55c41dd19937c336b5"
