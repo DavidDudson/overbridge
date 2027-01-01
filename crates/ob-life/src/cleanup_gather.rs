@@ -748,6 +748,24 @@ mod tests {
     }
 
     #[test]
+    fn a_workspace_whose_name_says_nothing_is_matched_by_its_topic() {
+        let mut titled = world(Vec::new());
+        titled.tracker = Tracker::from_config(
+            &serde_json::json!({"projectManagement": {"name": "jira", "project": "ENG"}}),
+            Path::new("/w"),
+            &[ob_provider_jira_run::STATUS],
+        );
+        let made_for = Target {
+            topic: Some("item:app:ENG-5".to_owned()),
+            ..target()
+        };
+
+        let facts = gather_facts(&made_for, &titled).expect("read");
+
+        assert_eq!(facts.named.map(|fact| fact.id), Some("ENG-5".to_owned()));
+    }
+
+    #[test]
     fn a_failed_pr_read_is_a_problem_not_a_missing_pr() {
         let facts = gather_facts(&target(), &world(Vec::new())).expect("read");
 
