@@ -10,6 +10,7 @@ repository.workspace = true
 publish.workspace = true
 
 [dependencies]
+ob-tickets = { path = "../ob-tickets" }
 ob-ids = { path = "../ob-ids" }
 ob-job = { path = "../ob-job" }
 jiff.workspace = true
@@ -33,6 +34,8 @@ toml.workspace = true
 url.workspace = true
 
 [dev-dependencies]
+ob-provider-coderabbit-run = { path = "../ob-provider-coderabbit-run" }
+ob-provider-copilot-run = { path = "../ob-provider-copilot-run" }
 pretty_assertions.workspace = true
 rstest.workspace = true
 tempfile.workspace = true

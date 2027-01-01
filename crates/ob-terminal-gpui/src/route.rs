@@ -156,7 +156,7 @@ pub(crate) fn route(event: &TerminalEvent, modes: InputModes) -> Vec<Action> {
 
 #[cfg(test)]
 mod tests {
-    use ob_terminal::{Key, KeyEvent, MouseEncoding};
+    use ob_terminal::{Key, KeyEvent, KittyFlags, MouseEncoding};
     use pretty_assertions::assert_eq;
 
     use super::*;
@@ -227,6 +227,19 @@ mod tests {
             ),
             Vec::new()
         );
+    }
+
+    #[test]
+    fn control_v_follows_the_keyboard_mode() {
+        let control_v =
+            TerminalEvent::Key(KeyEvent::press(Key::Char('v')).with(Modifiers::CONTROL));
+        let kitty = InputModes {
+            kitty: KittyFlags::from_bits(KittyFlags::DISAMBIGUATE),
+            ..InputModes::DEFAULT
+        };
+
+        assert_eq!(route(&control_v, InputModes::DEFAULT), typed_out(b"\x16"));
+        assert_eq!(route(&control_v, kitty), typed_out(b"\x1b[118;5u"));
     }
 
     #[test]

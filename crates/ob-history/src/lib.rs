@@ -44,6 +44,7 @@ mod prs;
 mod queue;
 mod reach;
 mod reclaims;
+pub mod recommended;
 pub mod record;
 mod report;
 mod repos;

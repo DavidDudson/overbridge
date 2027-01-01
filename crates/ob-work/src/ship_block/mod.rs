@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use ob_git::{GitCall, run_git};
-use ob_prlist::Check;
+use ob_prlist::{Bots, Check};
 use serde_json::Value;
 
 /// The `gh pr view --json` fields [`pr_blockers`] reads.
@@ -77,6 +77,7 @@ pub fn locate(tree: &dyn Tree, root: &Path, worktree: Option<&Path>, repo: &str)
 /// Where a gate reads from: `gh`, `git` and the `owner/name` it asks about.
 #[derive(Clone, Copy)]
 pub struct Reads<'a> {
+    pub bots: Bots,
     pub gh: &'a GhRead<'a>,
     pub tree: &'a dyn Tree,
     pub repo: &'a str,
@@ -306,7 +307,7 @@ fn open_threads(gh: &GhRead<'_>, repo: &str, number: u64) -> Result<Option<Strin
     Ok((open > 0).then(|| format!("{open} unresolved review thread(s)")))
 }
 
-fn failing(rollup: &[Value]) -> Option<String> {
+fn failing(bots: Bots, rollup: &[Value]) -> Option<String> {
     let field = |row: &Value, key: &str| row.get(key).and_then(Value::as_str).map(str::to_owned);
     let checks: Vec<Check> = rollup
         .iter()
@@ -319,7 +320,7 @@ fn failing(rollup: &[Value]) -> Option<String> {
             ..Check::default()
         })
         .collect();
-    let failed = ob_gh::failing_checks(&checks);
+    let failed = ob_gh::failing_checks(bots, &checks);
 
     (!failed.is_empty()).then(|| format!("failing check(s) on the head: {}", failed.join(", ")))
 }
@@ -368,7 +369,12 @@ pub fn found_blockers(reads: Reads<'_>, at: Option<&At>, pr: &Value) -> Vec<Stri
 }
 
 fn looked_at(reads: Reads<'_>, at: Option<&At>, pr: &Value) -> Vec<Finding> {
-    let Reads { gh, tree, repo } = reads;
+    let Reads {
+        bots,
+        gh,
+        tree,
+        repo,
+    } = reads;
     match text(pr, "state") {
         "OPEN" => {}
         "CLOSED" | "MERGED" => return Vec::new(),
@@ -402,7 +408,7 @@ fn looked_at(reads: Reads<'_>, at: Option<&At>, pr: &Value) -> Vec<Finding> {
         .get("statusCheckRollup")
         .and_then(Value::as_array)
         .ok_or(ReadError::Missing("gh listed none"))
-        .map(|rollup| failing(rollup));
+        .map(|rollup| failing(bots, rollup));
 
     vec![
         Ok(changes),
@@ -412,7 +418,12 @@ fn looked_at(reads: Reads<'_>, at: Option<&At>, pr: &Value) -> Vec<Finding> {
     ]
 }
 
-fn head_checks(gh: &GhRead<'_>, repo: &str, sha: &str) -> Result<Option<String>, ReadError> {
+fn head_checks(
+    bots: Bots,
+    gh: &GhRead<'_>,
+    repo: &str,
+    sha: &str,
+) -> Result<Option<String>, ReadError> {
     let oid = format!("oid={sha}");
     let nodes = all_nodes(|cursor| {
         let variables = [&["-f", oid.as_str()], cursor].concat();
@@ -425,7 +436,7 @@ fn head_checks(gh: &GhRead<'_>, repo: &str, sha: &str) -> Result<Option<String>,
         Ok(commit.pointer("/statusCheckRollup/contexts").cloned())
     })?;
 
-    Ok(failing(&nodes))
+    Ok(failing(bots, &nodes))
 }
 
 /// The default branch of `repo`.
@@ -450,7 +461,12 @@ pub fn branch_blockers(
     branch: &str,
     base: Option<&str>,
 ) -> Vec<String> {
-    let Reads { gh, tree, repo } = reads;
+    let Reads {
+        bots,
+        gh,
+        tree,
+        repo,
+    } = reads;
     let base = base.map_or_else(|| default_branch(gh, repo), |named| Ok(named.to_owned()));
     let tip = tree.remote_tip(&at.dir, "origin", branch);
     let merged = base.and_then(|base| {
@@ -462,8 +478,8 @@ pub fn branch_blockers(
 
         conflict(tree, &at.dir, remote, &base, &head)
     });
-    let checks =
-        tip.and_then(|pushed| pushed.map_or(Ok(None), |sha| head_checks(gh, head_repo, &sha)));
+    let checks = tip
+        .and_then(|pushed| pushed.map_or(Ok(None), |sha| head_checks(bots, gh, head_repo, &sha)));
 
     [
         merged.map_err(|why| ("merge with its base", why)),
@@ -486,14 +502,14 @@ pub fn local_blockers(
     branch: &str,
     (base, local_base): (&str, bool),
 ) -> Vec<String> {
-    let Reads { gh, tree, .. } = reads;
+    let Reads { bots, gh, tree, .. } = reads;
     let tip = tree.local_tip(&at.dir, branch);
     let remote = (!local_base).then_some(at.remote.as_str());
     let merged = tip
         .clone()
         .and_then(|head| conflict(tree, &at.dir, remote, base, &head));
     // a commit nothing pushed yet has no checks
-    let checks = tip.and_then(|sha| head_checks(gh, head_repo, &sha));
+    let checks = tip.and_then(|sha| head_checks(bots, gh, head_repo, &sha));
 
     [
         merged.map_err(|why| ("merge with its base", why)),

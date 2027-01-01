@@ -1,11 +1,17 @@
 //! The focused diff must reproduce `tests/golden/cases.json` byte for byte. Edit that file by hand.
 
 use ob_diff::{
-    FocusOptions, Noise, SideRow, SideText, analyze, focused_diff, focused_stats, parse_diff,
-    side_rows,
+    FocusOptions, Languages, Noise, SideRow, SideText, analyze, focused_diff, focused_stats,
+    parse_diff, side_rows,
 };
 use pretty_assertions::assert_eq;
 use serde_json::Value;
+
+const LANGUAGES: Languages = Languages::new(&[
+    ob_provider_rust::DIFF,
+    ob_provider_typescript::DIFF,
+    ob_provider_languages::DIFF,
+]);
 
 const CASES: &str = include_str!("golden/cases.json");
 
@@ -20,6 +26,7 @@ fn strings(value: Option<&Value>) -> Vec<String> {
 
 fn options(value: &Value) -> FocusOptions {
     FocusOptions {
+        languages: LANGUAGES,
         keep: strings(value.get("keep"))
             .iter()
             .filter_map(|key| Noise::parse(key))

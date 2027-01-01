@@ -1,6 +1,5 @@
 //! The automation log as the Audit screen reads it.
 
-use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 wire_enum! {
@@ -13,7 +12,8 @@ wire_enum! {
 }
 
 /// One page of the automation log, newest first.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct Automation {
     pub rows: Vec<AutomationRow>,
     /// Where the next, older page starts; absent on the last one.
@@ -26,7 +26,8 @@ pub struct Automation {
 }
 
 /// One entry, or a run of identical scans that found nothing.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct AutomationRow {
     pub id: String,
     /// Epoch ms; the last time of a run.

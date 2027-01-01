@@ -63,7 +63,8 @@ fn row(found: Found) -> ArtifactRow {
 }
 
 /// `text` without the escape sequences and control characters an agent's file may hold.
-fn drawable(text: &str) -> String {
+#[must_use]
+pub fn drawable(text: &str) -> String {
     strip_ansi(text)
         .chars()
         .filter(|letter| !letter.is_control() || matches!(letter, '\n' | '\t'))

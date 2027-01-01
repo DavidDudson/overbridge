@@ -75,11 +75,17 @@ pub enum Scenario {
     KeyChanges,
     /// `full`, with a changed function among unchanged ones in each diff.
     Signatures,
+    /// `full`, with the first workspace's plan waiting for approval.
+    PlanApproval,
+    /// `full`, with agent verdicts on the changes of each diff.
+    Matters,
+    /// A command handed to you that waits, and one that runs and waits for a sign-in.
+    Handed,
 }
 
 impl Scenario {
     /// In palette order.
-    pub const ALL: [Self; 39] = [
+    pub const ALL: [Self; 42] = [
         Self::Full,
         Self::SharedBrowser,
         Self::Empty,
@@ -117,8 +123,11 @@ impl Scenario {
         Self::ArmadaFleet,
         Self::KeyChanges,
         Self::Signatures,
+        Self::PlanApproval,
+        Self::Matters,
         Self::Screensaver,
         Self::HeldReview,
+        Self::Handed,
     ];
 
     /// Used by `OB_GUI_STUB` and the palette.
@@ -140,6 +149,7 @@ impl Scenario {
             Self::Offline => "offline",
             Self::Groups => "groups",
             Self::Requests => "requests",
+            Self::Handed => "handed",
             Self::Vacant => "vacant",
             Self::Restoring => "restoring",
             Self::Headers => "headers",
@@ -162,6 +172,8 @@ impl Scenario {
             Self::ArmadaFleet => "armada-fleet",
             Self::KeyChanges => "key-changes",
             Self::Signatures => "signatures",
+            Self::PlanApproval => "plan-approval",
+            Self::Matters => "matters",
             Self::Screensaver => "screensaver",
             Self::HeldReview => "held-review",
         }
@@ -214,7 +226,7 @@ mod tests {
         assert_eq!(Scenario::parse("nope"), None);
         assert_eq!(
             Scenario::names(),
-            "full, shared-browser, empty, many, long, unicode, waiting, login-expired, ci-failing, action-fails, errors, old-server, offline, groups, requests, vacant, restoring, headers, orchestrator, finished, armada-running, armada-blocked, armada-finished, loop-running, audit, changelog, checks, perf, work, running, demo, bench, prs, stuck, armada-fleet, key-changes, signatures, screensaver, held-review"
+            "full, shared-browser, empty, many, long, unicode, waiting, login-expired, ci-failing, action-fails, errors, old-server, offline, groups, requests, vacant, restoring, headers, orchestrator, finished, armada-running, armada-blocked, armada-finished, loop-running, audit, changelog, checks, perf, work, running, demo, bench, prs, stuck, armada-fleet, key-changes, signatures, plan-approval, matters, screensaver, held-review, handed"
         );
     }
 }

@@ -370,7 +370,7 @@ fn without_editor(shell: &Shell) -> HashSet<String> {
         .workspaces()
         .cards()
         .iter()
-        .filter(|card| shell.editors.get(&card.ws).is_none_or(Vec::is_empty))
+        .filter(|card| shell.panes.top_editor(&card.ws).is_none())
         .map(|card| card.ws.clone())
         .collect()
 }

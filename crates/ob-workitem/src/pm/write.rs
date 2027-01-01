@@ -37,28 +37,15 @@ pub(super) fn said(ran: &Ran) -> &str {
 fn trailing_key(text: &str) -> Option<&str> {
     let text = text.trim_end();
     let digits = text.bytes().rev().take_while(u8::is_ascii_digit).count();
-    let (head, number) = text.split_at(text.len().checked_sub(digits)?);
+    let (head, _) = text.split_at(text.len().checked_sub(digits)?);
     let word = head.strip_suffix('-')?;
     let start = word
         .bytes()
         .rposition(|byte| !(byte.is_ascii_alphanumeric() || byte == b'_'))
         .map_or(0, |at| at.saturating_add(1));
-    let key = word.get(start..)?;
-    let upper = key
-        .bytes()
-        .all(|byte| byte.is_ascii_uppercase() || byte.is_ascii_digit() || byte == b'_');
-
-    if number.is_empty()
-        || !upper
-        || !key
-            .bytes()
-            .next()
-            .is_some_and(|byte| byte.is_ascii_uppercase())
-    {
-        return None;
-    }
 
     text.get(start..)
+        .filter(|key| ob_tickets::jira::is_written_key(key))
 }
 
 impl Provider<'_> {

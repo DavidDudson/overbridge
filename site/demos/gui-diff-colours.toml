@@ -1,7 +1,7 @@
-description = "The full diff on sample data. Removed text is red and added text green with no background, and the word diff bolds the changed words."
+description = "The full diff on sample data. Removed text is red and added text green with no background, and on a changed line only the changed characters are coloured."
 width = 1280
 height = 720
-video = "gui-diff-colours-58358255.mp4"
-video_sha256 = "58358255462aacfcf533b007a04e82283886ef6bf6436d38c9d0570a11095f72"
-poster = "gui-diff-colours-24a46f7a.png"
-poster_sha256 = "24a46f7ac8ff568e00a2feb8da5662597668b94f421cb280ac14a65a08e76183"
+video = "gui-diff-colours-301033bd.mp4"
+video_sha256 = "301033bda6d66c41cb20a0e3f4fbfc58fc5a68e89b12bba594fa7ac59787fbb4"
+poster = "gui-diff-colours-f67c1850.png"
+poster_sha256 = "f67c18509dfd019fb21db2e9bdc57f749e549f898dbedf967601eb4f86210f2a"

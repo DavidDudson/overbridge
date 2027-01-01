@@ -5,8 +5,8 @@
 
 use jiff::Timestamp;
 use ob_prlist::{
-    Author, Check, Comment, JobState, Listed, Request, Review, ReviewerView, Thread, count_threads,
-    is_rabbit_check, job_counts, merged_parent, reviewer_statuses,
+    Author, Bots, Check, Comment, JobState, Listed, Request, Review, ReviewerView, Thread,
+    job_counts, merged_parent,
 };
 use serde_json::{Map, Value, json};
 
@@ -40,7 +40,7 @@ reviewRequests(first:20){pageInfo{hasNextPage} nodes{requestedReviewer{__typenam
 latestReviews(first:20){pageInfo{hasNextPage} nodes{author{__typename login} state submittedAt url}}
 comments(last:100){pageInfo{hasPreviousPage} nodes{author{__typename login} body createdAt url}}
 reviewThreads(first:100){pageInfo{hasNextPage} nodes{isResolved comments(first:1){nodes{author{__typename login}}}}}
-commits(last:1){nodes{commit{committedDate statusCheckRollup{contexts(first:100){pageInfo{hasNextPage} nodes{__typename ...on CheckRun{name status conclusion detailsUrl startedAt completedAt} ...on StatusContext{context state targetUrl}}}}}}}}";
+commits(last:1){nodes{commit{committedDate statusCheckRollup{contexts(first:100){pageInfo{hasNextPage} nodes{__typename ...on CheckRun{name checkSuite{workflowRun{workflow{name}}} status conclusion detailsUrl startedAt completedAt} ...on StatusContext{context state targetUrl}}}}}}}}";
 
 /// The search the probe runs.
 const PROBE_QUERY: &str = "query($q:String!){search(query:$q,type:ISSUE,first:100){nodes{...on PullRequest{id url updatedAt mergeable commits(last:1){nodes{commit{statusCheckRollup{state}}}}}}}}";
@@ -185,15 +185,15 @@ pub fn linked_command(query: &str) -> Vec<String> {
 }
 
 #[must_use]
-pub fn linked_checks(node: &Value) -> (String, Vec<String>) {
+pub fn linked_checks(bots: Bots, node: &Value) -> (String, Vec<String>) {
     let Some(node) = node.as_object() else {
-        return (ci_of_checks(None, &[]).to_owned(), Vec::new());
+        return (ci_of_checks(bots, None, &[]).to_owned(), Vec::new());
     };
     let checks: Vec<Check> = nodes(contexts(node)).into_iter().map(check_of).collect();
     let state = rollup_state(node);
-    let ci = ci_of_checks(state.as_deref(), &checks).to_owned();
+    let ci = ci_of_checks(bots, state.as_deref(), &checks).to_owned();
     let pending = if ci == "pending" && state.as_deref() == Some("PENDING") {
-        pending_checks(&checks)
+        pending_checks(bots, &checks)
     } else {
         Vec::new()
     };
@@ -375,9 +375,58 @@ struct Mapped {
     human: u64,
     bot: u64,
     requested: usize,
+    check_jobs: Vec<Value>,
 }
 
-fn map_pr(node: &Obj) -> Mapped {
+/// Each check of the head commit but the advisory bot's, shaped as `ob_proto::gui::TopJob`.
+fn check_jobs(bots: Bots, node: &Obj) -> Vec<Value> {
+    nodes(contexts(node))
+        .into_iter()
+        .filter_map(|node| check_job(bots, node))
+        .collect()
+}
+
+fn check_job(bots: Bots, node: &Obj) -> Option<Value> {
+    let name = owned(node, "name").or_else(|| owned(node, "context"))?;
+    let state = JobState::of(
+        owned(node, "status").as_deref(),
+        owned(node, "conclusion").as_deref(),
+        owned(node, "state").as_deref(),
+    )?;
+
+    if bots.is_advisory(&name) {
+        return None;
+    }
+
+    let workflow = object(node.get("checkSuite"))
+        .and_then(|suite| object(suite.get("workflowRun")))
+        .and_then(|run| object(run.get("workflow")))
+        .and_then(|workflow| owned(workflow, "name"));
+    let url = owned(node, "detailsUrl").or_else(|| owned(node, "targetUrl"));
+    let time = |key: &str| {
+        owned(node, key)
+            .and_then(|at| at.parse::<Timestamp>().ok())
+            .map(Timestamp::as_millisecond)
+            .filter(|ms| *ms > 0)
+    };
+    let fields = [
+        ("name", Some(json!(name))),
+        ("workflow", workflow.map(|found| json!(found))),
+        ("state", Some(json!(state.name()))),
+        ("url", url.map(|found| json!(found))),
+        ("startedAt", time("startedAt").map(|ms| json!(ms))),
+        ("completedAt", time("completedAt").map(|ms| json!(ms))),
+    ];
+
+    Some(Value::Object(
+        fields
+            .into_iter()
+            .filter_map(|(key, value)| Some((key.to_owned(), value?)))
+            .collect(),
+    ))
+}
+
+fn map_pr(bots: Bots, node: &Obj) -> Mapped {
     let checks: Vec<Check> = nodes(contexts(node)).into_iter().map(check_of).collect();
     let requests: Vec<Request> = nodes(node.get("reviewRequests"))
         .into_iter()
@@ -398,9 +447,10 @@ fn map_pr(node: &Obj) -> Mapped {
             }
         })
         .collect();
-    let counts = count_threads(&threads);
+    let counts = bots.count_threads(&threads);
 
     Mapped {
+        check_jobs: check_jobs(bots, node),
         pushed_at: head_pushed_at(node, &checks),
         requested: requests.len(),
         view: ReviewerView {
@@ -456,7 +506,7 @@ pub fn is_index(key_k: &str) -> bool {
 }
 
 /// Each bot login's newest review or comment time, in the order JavaScript's `Object.fromEntries` lists them.
-fn activity_of(view: &ReviewerView) -> Result<Option<Obj>, Bad> {
+fn activity_of(bots: Bots, view: &ReviewerView) -> Result<Option<Obj>, Bad> {
     let mut events: Vec<(&str, &str)> = Vec::new();
     let reviews = view
         .latest_reviews
@@ -465,7 +515,7 @@ fn activity_of(view: &ReviewerView) -> Result<Option<Obj>, Bad> {
     let comments = view
         .comments
         .iter()
-        .filter(|ch| !is_rabbit_check(ch.author.login.as_deref().unwrap_or("")))
+        .filter(|ch| !bots.is_advisory(ch.author.login.as_deref().unwrap_or("")))
         .map(|ch| (&ch.author, ch.created_at.as_deref()));
 
     for (who, at) in reviews.chain(comments) {
@@ -522,7 +572,7 @@ fn identity(node: &Obj, url: &str, number: i64) -> Obj {
 }
 
 /// The row's job counts, `CodeRabbit`'s checks left out.
-fn jobs_of(checks: &[Check]) -> Option<Value> {
+fn jobs_of(bots: Bots, checks: &[Check]) -> Option<Value> {
     job_counts(checks.iter().filter_map(|check| {
         let name = check
             .name
@@ -530,7 +580,7 @@ fn jobs_of(checks: &[Check]) -> Option<Value> {
             .or(check.context.as_deref())
             .unwrap_or("");
 
-        (!is_rabbit_check(name)).then(|| {
+        (!bots.is_advisory(name)).then(|| {
             JobState::of(
                 check.status.as_deref(),
                 check.conclusion.as_deref(),
@@ -541,7 +591,7 @@ fn jobs_of(checks: &[Check]) -> Option<Value> {
 }
 
 /// The merge state, failing and pending checks and thread counts of an open row.
-fn insert_state_fields(row: &mut Obj, module: &Mapped, ci: &str, rollup: Option<&str>) {
+fn insert_state_fields(bots: Bots, row: &mut Obj, module: &Mapped, ci: &str, rollup: Option<&str>) {
     if let Some(string) = module
         .merge_state
         .as_deref()
@@ -549,18 +599,25 @@ fn insert_state_fields(row: &mut Obj, module: &Mapped, ci: &str, rollup: Option<
     {
         row.insert("mergeState".into(), json!(string));
     }
-    let failing = failing_checks(&module.view.checks);
+    let failing = failing_checks(bots, &module.view.checks);
 
     if !failing.is_empty() {
         row.insert("failing".into(), json!(failing));
     }
 
     if ci == "pending" && rollup == Some("PENDING") {
-        row.insert("pending".into(), json!(pending_checks(&module.view.checks)));
+        row.insert(
+            "pending".into(),
+            json!(pending_checks(bots, &module.view.checks)),
+        );
     }
 
-    if let Some(jobs) = jobs_of(&module.view.checks) {
+    if let Some(jobs) = jobs_of(bots, &module.view.checks) {
         row.insert("jobs".into(), jobs);
+    }
+
+    if !module.check_jobs.is_empty() {
+        row.insert("checkJobs".into(), json!(module.check_jobs));
     }
 
     if module.human > 0 {
@@ -621,14 +678,14 @@ fn insert_head_fields(row: &mut Obj, node: &Obj, module: &Mapped) {
 }
 
 /// One detail node as a row; none for a node with no URL or number.
-fn open_row(node: &Obj) -> Result<Option<Value>, Bad> {
+fn open_row(bots: Bots, node: &Obj) -> Result<Option<Value>, Bad> {
     let Some(url) = text(node, "url") else {
         return Ok(None);
     };
     let Some(number) = node.get("number").and_then(Value::as_number) else {
         return Ok(None);
     };
-    let module = map_pr(node);
+    let module = map_pr(bots, node);
     let state = rollup_state(node);
     let mut row = identity(node, url, exact(number)?);
 
@@ -640,7 +697,7 @@ fn open_row(node: &Obj) -> Result<Option<Value>, Bad> {
         "updatedAt".into(),
         json!(text(node, "updatedAt").unwrap_or("")),
     );
-    let ci = ci_of_checks(state.as_deref(), &module.view.checks);
+    let ci = ci_of_checks(bots, state.as_deref(), &module.view.checks);
     row.insert("ci".into(), json!(ci));
     row.insert(
         "decision".into(),
@@ -648,14 +705,14 @@ fn open_row(node: &Obj) -> Result<Option<Value>, Bad> {
     );
     row.insert(
         "bots".into(),
-        Value::Array(reviewer_statuses(&module.view, url, Timestamp::now())),
+        Value::Array(bots.statuses(&module.view, url, Timestamp::now())),
     );
 
-    insert_state_fields(&mut row, &module, ci, state.as_deref());
+    insert_state_fields(bots, &mut row, &module, ci, state.as_deref());
     insert_ref_fields(&mut row, node, &module);
     insert_head_fields(&mut row, node, &module);
 
-    if let Some(arg) = activity_of(&module.view)? {
+    if let Some(arg) = activity_of(bots, &module.view)? {
         row.insert("activity".into(), Value::Object(arg));
     }
 
@@ -740,7 +797,7 @@ pub fn search_from_graphql(out: &str) -> Result<Search, Bad> {
 ///
 /// Returns [`Bad::Error`] when the reply has no pull requests (with GitHub's first error message if
 /// it gave one), and propagates the failure of [`parse_json`] or of reading a row.
-pub fn rows_from_details(out: &str) -> Result<Vec<Value>, Bad> {
+pub fn rows_from_details(bots: Bots, out: &str) -> Result<Vec<Value>, Bad> {
     let body = parse_json(out)?;
     let list = object(object(Some(&body)).and_then(|byte| byte.get("data")))
         .and_then(|dir| dir.get("nodes"))
@@ -753,7 +810,7 @@ pub fn rows_from_details(out: &str) -> Result<Vec<Value>, Bad> {
     let mut rows = Vec::new();
 
     for name_n in list.iter().filter_map(Value::as_object) {
-        rows.extend(open_row(name_n)?);
+        rows.extend(open_row(bots, name_n)?);
     }
 
     Ok(rows)

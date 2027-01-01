@@ -1,7 +1,6 @@
 //! Check, stage, reclaim, denial, audit, request, hook, job and engine-error records.
 
 use crate::gui::TaskCounts;
-use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Number;
 use std::collections::BTreeMap;
@@ -89,7 +88,8 @@ open_enum! {
 }
 
 /// Nx task cache results of a check run.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct NxStats {
     pub hit: u64,
@@ -104,7 +104,8 @@ pub struct NxStats {
 }
 
 /// Test and lint counts a check's tool printed.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct CheckCounts {
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -135,7 +136,8 @@ open_enum! {
 }
 
 /// One `overbridge check` run.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct CheckRecord {
     /// Epoch ms when the run ended.
@@ -207,7 +209,8 @@ pub struct CheckRecord {
 }
 
 /// The category of a turn that ended. A later line with the same `startedAt` replaces an earlier one.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct TurnRecord {
     /// Epoch ms when the agent stopped.
@@ -223,7 +226,8 @@ pub struct TurnRecord {
 pub const CLASSIFIER: u8 = 1;
 
 /// How an `overbridge check` was answered without running its command.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "lowercase")]
 pub enum ReuseOutcome {
     /// A pass on the same content.
@@ -233,7 +237,8 @@ pub enum ReuseOutcome {
 }
 
 /// One `overbridge check` answered from the pass or failure store; a run is a `check` record.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct CheckReuseRecord {
     pub at: u64,
     pub repo: String,
@@ -253,7 +258,8 @@ pub struct CheckReuseRecord {
 }
 
 /// A workspace's task counts changed. Counts only: a title or note never enters history.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct TasksRecord {
     pub at: u64,
     pub counts: TaskCounts,
@@ -262,7 +268,8 @@ pub struct TasksRecord {
 }
 
 /// The workspace's progress bar moved to another stage.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct StageRecord {
     pub at: u64,
     pub stage: String,
@@ -275,7 +282,8 @@ pub struct StageRecord {
 }
 
 /// The reclaimer force-stopped this workspace's build or test processes.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct ReclaimRecord {
     pub at: u64,
@@ -298,7 +306,8 @@ pub struct ReclaimRecord {
 }
 
 /// A tool call was refused.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct DenialRecord {
     pub at: u64,
     pub source: DenialSource,
@@ -312,7 +321,8 @@ pub struct DenialRecord {
 }
 
 /// One run of an audited command, allowed or refused.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct AuditRecord {
     pub at: u64,
     pub action: AuditAction,
@@ -325,7 +335,8 @@ pub struct AuditRecord {
 }
 
 /// A request an agent made: who decided it and how it ended.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct RequestHistoryRecord {
     pub at: u64,
     /// `approved`, `denied`, `ran` or `refused`.
@@ -337,7 +348,7 @@ pub struct RequestHistoryRecord {
     pub tainted: bool,
     /// The exit code of a `ran` request: `null` when it was killed.
     #[serde(default, skip_serializing_if = "Option::is_none", with = "nullable")]
-    #[schemars(with = "Option<i64>")]
+    #[cfg_attr(feature = "schema", schemars(with = "Option<i64>"))]
     pub exit: Option<Option<i64>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ms: Option<Number>,
@@ -346,7 +357,8 @@ pub struct RequestHistoryRecord {
 }
 
 /// One run of an overbridge hook process.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct HookRecord {
     /// Epoch ms when the process finished.
     pub at: u64,
@@ -370,7 +382,8 @@ pub struct HookRecord {
 }
 
 /// One call of an overbridge command: its shape (command words and flag names, never a value), who made it and how it ended.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct CallRecord {
     /// Epoch ms when the call finished.
@@ -399,7 +412,8 @@ pub struct CallRecord {
 }
 
 /// One run (or skipped tick) of a periodic server pass.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct JobRecord {
     pub at: u64,
@@ -423,14 +437,15 @@ pub struct JobRecord {
 }
 
 /// The operation that failed.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct EngineErrorOp {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cmd: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub argv: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none", with = "nullable")]
-    #[schemars(with = "Option<i64>")]
+    #[cfg_attr(feature = "schema", schemars(with = "Option<i64>"))]
     pub exit: Option<Option<i64>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ms: Option<Number>,
@@ -441,7 +456,8 @@ pub struct EngineErrorOp {
 }
 
 /// An internal error the engine caught or crashed on.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct EngineErrorRecord {
     pub at: u64,
     pub fp: String,

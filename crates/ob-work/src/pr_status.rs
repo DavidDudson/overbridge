@@ -2,6 +2,7 @@
 //! context` bundle. Always exits 0: a failure is data, as in `skill begin`.
 
 use ob_gh::CiRuns;
+use ob_prlist::Bots;
 use std::collections::BTreeMap;
 use std::path::Path;
 
@@ -55,6 +56,7 @@ struct Failure<'a> {
 /// The facts of this machine that the status needs besides the bundle.
 #[derive(Debug)]
 pub(crate) struct Local {
+    pub(crate) bots: Bots,
     pub(crate) gates: Option<Regex>,
     /// Reruns spent, by `<slug>#<pr>@<head>|<check>`.
     pub(crate) reruns: BTreeMap<String, u32>,
@@ -166,7 +168,7 @@ fn watch_of(state: &Value, target: &Target) -> WatchState {
 
 impl Local {
     /// Read the gates, the rerun counts, the watch and its main fixer. A gate or watch file that cannot be read is noted, never fatal.
-    pub(crate) fn read(env: &Env, target: &Target) -> Self {
+    pub(crate) fn read(env: &Env, bots: Bots, target: &Target) -> Self {
         let mut notes = Vec::new();
         let gates = gates_of(env, target).unwrap_or_else(|why| {
             notes.push(format!("ci.gates not read: {why}"));
@@ -178,6 +180,7 @@ impl Local {
         });
 
         Self {
+            bots,
             gates,
             reruns: reruns_of(&env.meta()),
             watch: watch_of(&state, target),
@@ -260,6 +263,7 @@ pub(crate) fn status_line(target: &Target, fresh: bool, answer: &Answer, local: 
                 fresh,
                 age_ms: *age_ms,
                 note: (!joined.is_empty()).then_some(joined.as_str()),
+                bots: local.bots,
             };
 
             serde_json::to_string(&Reported {
@@ -276,7 +280,7 @@ pub(crate) fn status_line(target: &Target, fresh: bool, answer: &Answer, local: 
 
 /// `pr status` with its arguments after the two command words.
 pub(crate) fn run(
-    env: &Env,
+    (env, bots): (&Env, Bots),
     git: &dyn Git,
     (server, runs): (&dyn Server, CiRuns),
     args: &[&str],
@@ -305,9 +309,9 @@ pub(crate) fn run(
             ) + "\n"
         }
         Ok(target) => {
-            let answer = answer_for(env, (server, runs), &target.slug, target.pr, fresh);
+            let answer = answer_for((env, bots), (server, runs), &target.slug, target.pr, fresh);
 
-            status_line(&target, fresh, &answer, &Local::read(env, &target))
+            status_line(&target, fresh, &answer, &Local::read(env, bots, &target))
         }
     };
 
@@ -364,6 +368,7 @@ mod tests {
                 .collect()
         });
         let local = Local {
+            bots: crate::testkit_bots::BOTS,
             gates: gates_regex(&patterns).unwrap_or_default(),
             reruns: field("reruns")
                 .as_object()
@@ -448,7 +453,7 @@ mod tests {
         };
         std::fs::create_dir_all(env.meta()).unwrap_or_default();
         std::fs::write(env.meta().join("state.json"), "{").unwrap_or_default();
-        let local = Local::read(&env, &target());
+        let local = Local::read(&env, crate::testkit_bots::BOTS, &target());
 
         assert_eq!(local.watch, WatchState::None);
         assert!(
@@ -543,7 +548,7 @@ mod tests {
             err: &mut err,
         };
         let code = run(
-            &env,
+            (&env, crate::testkit_bots::BOTS),
             &ob_cli::GitCli,
             (&crate::NoServer, CI.runs),
             args,
@@ -571,7 +576,7 @@ mod tests {
 
         assert_eq!(
             run(
-                &env,
+                (&env, crate::testkit_bots::BOTS),
                 &ob_cli::GitCli,
                 (&crate::NoServer, CI.runs),
                 &["--bogus"],

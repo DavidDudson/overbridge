@@ -1,0 +1,20 @@
+[package]
+name = "ob-tickets"
+description = "The Tickets port: each tracker's id shapes, links, CLI reads and their parsing, over a runner the caller owns"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+ob-ids = { path = "../ob-ids" }
+serde_json.workspace = true
+
+[dev-dependencies]
+rstest.workspace = true
+
+[lints]
+workspace = true

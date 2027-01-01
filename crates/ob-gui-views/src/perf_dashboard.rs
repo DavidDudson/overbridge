@@ -749,6 +749,29 @@ fn idle(found: &PerfDashboard) -> Vec<DashItem> {
         .collect()
 }
 
+fn picks(perf: &Perf) -> Vec<DashItem> {
+    perf.picks
+        .iter()
+        .flat_map(|found| std::iter::once(&found.total).chain(&found.skills))
+        .filter_map(|row| {
+            let rate = row.rate?;
+
+            Some(item(
+                &row.skill,
+                format!("{rate}%"),
+                format!(
+                    "{} of {}",
+                    row.recommended,
+                    row.recommended
+                        .saturating_add(row.other)
+                        .saturating_add(row.custom)
+                ),
+            ))
+        })
+        .take(ROWS)
+        .collect()
+}
+
 fn extras(perf: &Perf) -> Vec<DashSection> {
     let found = &perf.dashboard;
 
@@ -784,6 +807,11 @@ fn extras(perf: &Perf) -> Vec<DashSection> {
             idle(found),
         )),
         Some(slowest(&found.slowest)),
+        Some(section(
+            "Recommended option picked",
+            Some(opens(PerfView::Picks, "Rate")),
+            picks(perf),
+        )),
     ]
     .into_iter()
     .flatten()
@@ -1009,6 +1037,7 @@ mod tests {
                     "Slowest commands (by worst run)",
                     Some((PerfView::Commands, "Worst"))
                 ),
+                ("Recommended option picked", Some((PerfView::Picks, "Rate"))),
             ]
         );
     }

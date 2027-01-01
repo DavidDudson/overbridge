@@ -283,10 +283,10 @@ impl<'state> Claim<'state> {
         self.text("base")
     }
 
-    /// The claimed pull request.
+    /// The recorded PR number.
     ///
     /// # Errors
-    /// It is not a whole number.
+    /// It is not a non-negative whole number.
     pub fn pr(self) -> Result<Option<u64>, StateError> {
         match self.fields.get("pr") {
             None | Some(Value::Null) => Ok(None),
@@ -296,7 +296,7 @@ impl<'state> Claim<'state> {
                 .ok_or_else(|| StateError::Shape {
                     at: format!("workspaces.{}.repos.{}.pr", self.name, self.repo),
                     found: describe(found),
-                    wanted: "a whole number",
+                    wanted: "a PR number",
                 }),
         }
     }

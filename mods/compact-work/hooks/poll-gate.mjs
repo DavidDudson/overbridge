@@ -91,8 +91,11 @@ const denialText = (waitedMs, plannedMs) => {
   const planned = plannedMs > 0 ? `, and this call would wait ${formatSeconds(plannedMs)} more` : ''
   return [
     `compact-work: ${spent}${planned}, past the ${formatSeconds(POLL_BUDGET_MS)} limit.`,
-    'End the turn and let the result arrive on its own.',
-    'To keep polling instead, first ask the user with AskUserQuestion: say what you are waiting for, why, and for how long.',
+    'Ask the user with AskUserQuestion (header `Waiting`, question "<what> is still running. What now?"), options in this order:',
+    '"Wake me when it finishes" (recommended: end the turn and let the result arrive on its own, or `overbridge wait <workspace> --until <condition>` first),',
+    '"Check again in 5 minutes" (`overbridge wait <workspace> --until after:5m`, then end the turn),',
+    '"Carry on without it" (start the next task).',
+    'In an unattended run, ask nothing and take the first.',
   ].join(' ')
 }
 

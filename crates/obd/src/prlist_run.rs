@@ -267,7 +267,9 @@ impl<Item: GraphQl + NotifSource> PrListDeps for LiveDeps<Item> {
     }
 
     async fn read_full(&self, req: &FullRead<'_>) -> Result<Vec<Value>, String> {
-        read_full_rows(&self.gh, req).await.map_err(String::from)
+        read_full_rows(crate::providers::BOTS, &self.gh, req)
+            .await
+            .map_err(String::from)
     }
 
     fn with_gates(&self, cache: PrListCache) -> PrListCache {
@@ -458,7 +460,7 @@ pub async fn install(cfg: Config, core: Arc<Core>) {
             Box::new(move |slug: &str| bare_of(&root, slug))
         },
         Some(Arc::clone(&gate)),
-        crate::providers::CI.runs,
+        (crate::providers::CI.runs, crate::providers::BOTS),
     );
     let context = ContextHandle::new(PrContextStore::new(reads));
     core.set_context(context.clone());

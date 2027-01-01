@@ -66,6 +66,7 @@ fn root_keys(name: &str) -> Vec<String> {
     match name {
         "state.json" => vec![
             "apps".to_owned(),
+            "finished".to_owned(),
             "sidebar".to_owned(),
             "review".to_owned(),
             "prs:prs".to_owned(),
@@ -85,7 +86,7 @@ fn root_keys(name: &str) -> Vec<String> {
         ],
         "limits.json" | "reclaim.json" => vec!["sidebar".to_owned()],
         "main-ci.json" => ["sidebar", "repos", "settings"].map(str::to_owned).to_vec(),
-        "unreleased.json" => vec!["repos".to_owned()],
+        "unreleased.json" => vec!["repos".to_owned(), "finished".to_owned()],
         "releases.json" => vec!["releases".to_owned()],
         ob_fs::gui_focus::ASKED => vec!["focus".to_owned()],
         _ => Vec::new(),
@@ -769,7 +770,7 @@ mod tests {
     #[case(
         "",
         "state.json",
-        &["apps", "sidebar", "review", "prs:prs", "prs:reviews", "requests", "agent:@root", "departures", "repos", "settings"]
+        &["apps", "finished", "sidebar", "review", "prs:prs", "prs:reviews", "requests", "agent:@root", "departures", "repos", "settings"]
     )]
     #[case("", "silenced.json", &["worklist", "prs:prs", "prs:reviews"])]
     #[case("", "mentions.json", &["worklist", "prs:prs", "prs:reviews"])]

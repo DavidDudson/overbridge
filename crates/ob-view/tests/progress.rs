@@ -12,6 +12,12 @@ const NOW: u64 = 1_760_000_000_000;
 
 type Res = Result<(), String>;
 
+/// The bots the binaries link.
+const BOTS: ob_prlist::Bots = ob_prlist::Bots(&[
+    ob_provider_copilot_run::BOT,
+    ob_provider_coderabbit_run::BOT,
+]);
+
 fn put(meta: &Path, rel: &str, body: &Value) -> Res {
     let file = meta.join(rel);
 
@@ -65,8 +71,10 @@ fn progress_of(meta: &Path, agent_state: Option<&str>) -> Result<Value, String> 
             ..Settings::of(&Value::Null)
         };
 
-        view_with(meta, path, probe(), &settings, &|_| Facts::default())
-            .map_err(|err| err.to_string())
+        view_with(meta, path, (probe(), BOTS), &settings, &|_| {
+            Facts::default()
+        })
+        .map_err(|err| err.to_string())
     };
     let sidebar = view("sidebar")?;
     let agent = view("agent/ws1")?;
@@ -391,11 +399,13 @@ fn steps_of_label(label: &str, local: &Value) -> Result<Value, String> {
         alive: &|_| false,
     };
 
-    view_with(meta, "sidebar", probe, &settings, &|_| Facts::default())
-        .map_err(|err| err.to_string())?
-        .pointer("/workspaces/0/state/progress/steps")
-        .cloned()
-        .ok_or_else(|| "no steps".to_owned())
+    view_with(meta, "sidebar", (probe, BOTS), &settings, &|_| {
+        Facts::default()
+    })
+    .map_err(|err| err.to_string())?
+    .pointer("/workspaces/0/state/progress/steps")
+    .cloned()
+    .ok_or_else(|| "no steps".to_owned())
 }
 
 fn state_of<'a>(steps: &'a Value, key: &str) -> Option<&'a str> {

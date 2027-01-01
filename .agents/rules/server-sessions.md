@@ -34,6 +34,6 @@ paths:
 - Take over, and stop on `{idle: true}`, only between turns with no prompt open; answer 409 with why. A plain stop ends the session whatever it does.
 - Begin a resumed chat session with the end of its transcript.
 - Require the human token on every `/chat/*` write, since one can answer a permission prompt.
-- List a chat session's waiting permission prompts as `prompt` rows of `/view/requests`, publish `requests` when one opens or closes, and mark its workspace `waiting` meanwhile (`chat_prompts.rs`); headless `claude` fires no hook for it. Answer one only through `/chat/<ws>/command`.
+- List a chat session's waiting permission prompts as `prompt` rows of `/view/requests`, publish `requests` when one opens or closes, and mark its workspace `waiting` meanwhile (`chat_prompts.rs`); headless `claude` fires no hook for it. Answer one only through `/chat/<ws>/command`. An `ExitPlanMode` row carries its plan as the document draws it, and an allowing reply may carry the permission `mode` the session moves to.
 - Show a prompt's text only as `ob_request::shown` phrased it, and offer to edit a command only when it is shown unescaped, so what is approved is what runs.
 - End a workspace's chat session wherever its `/session/*` sessions are reaped or signalled.

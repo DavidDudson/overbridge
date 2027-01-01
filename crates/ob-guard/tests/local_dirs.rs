@@ -92,7 +92,7 @@ fn the_workspace_record_grants_the_read(
         _ => None,
     };
 
-    let verdict = decide(&call, &vars, 0).verdict;
+    let verdict = decide(&call, &vars, ob_provider::Registry::new(&[]), 0).verdict;
 
     assert_eq!(matches!(verdict, Verdict::Block(_)), refused, "{verdict:?}");
 
@@ -123,7 +123,7 @@ fn the_orchestrator_tab_never_reads_a_listed_folder(
         _ => None,
     };
 
-    let verdict = decide(&call, &vars, 0).verdict;
+    let verdict = decide(&call, &vars, ob_provider::Registry::new(&[]), 0).verdict;
 
     assert_eq!(
         matches!(&verdict, Verdict::Block(why) if why.contains("guard.local-dirs")),

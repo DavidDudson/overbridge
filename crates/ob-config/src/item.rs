@@ -138,7 +138,23 @@ mod tests {
     use rstest::rstest;
     use serde_json::json;
 
-    use super::item_id_of;
+    use super::{item_id_of, template_fits};
+
+    #[rstest]
+    #[case("{number}", true)]
+    #[case("{id}-{slug}", true)]
+    #[case("feat/{number}-{slug}", true)]
+    #[case("fix#{id}", true)]
+    #[case("x-{number}", false)]
+    #[case("{number}x", false)]
+    #[case("feat/{slug}", false)]
+    #[case("", false)]
+    fn a_template_puts_the_number_where_a_branch_reads_it_back(
+        #[case] template: &str,
+        #[case] want: bool,
+    ) {
+        assert_eq!(template_fits(template), want);
+    }
 
     #[rstest]
     #[case::bare_number("123-title", "123")]

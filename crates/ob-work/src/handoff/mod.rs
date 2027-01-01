@@ -99,8 +99,10 @@ impl Context<'_> {
             .join("handoffs")
     }
 
-    fn claims(&self) -> Vec<Claim> {
-        claims(self.env, self.ws).unwrap_or_default()
+    fn claims(&self) -> Result<Vec<Claim>, String> {
+        claims(self.env, self.ws)
+            .map(Option::unwrap_or_default)
+            .map_err(|why| why.to_string())
     }
 }
 
@@ -294,7 +296,7 @@ fn latest(context: &Context<'_>) -> Result<Latest, String> {
     };
     let body = fs::read_to_string(&file).map_err(|fault| format!("{}: {fault}", file.display()))?;
     let noted = section(&body, "## In progress").join("\n");
-    let held = context.claims();
+    let held = context.claims()?;
     let repos: Vec<RepoState> = recorded(&body)
         .iter()
         .map(|row| check_repo(context, &held, row, &noted))
@@ -345,17 +347,17 @@ fn row_of(context: &Context<'_>, repo: &str) -> String {
     )
 }
 
-fn skeleton(context: &Context<'_>, reason: &str) -> String {
+fn skeleton(context: &Context<'_>, reason: &str) -> Result<String, String> {
     let rows: String = context
-        .claims()
+        .claims()?
         .iter()
         .flat_map(|(repo, _, _)| [row_of(context, repo), "\n".to_owned()])
         .collect();
 
-    format!(
+    Ok(format!(
         "# Handoff: <item id or PR title> <goal in one line>\n\nNext: <skill or command>\nReason: {reason}\nWorkspace: {}\n\n## State\n\n| Repo | Branch | HEAD | Uncommitted |\n| --- | --- | --- | --- |\n{rows}",
         context.ws
-    )
+    ))
 }
 
 fn create(context: &Context<'_>, reason: &str, session: &str) -> Result<Written, String> {
@@ -364,9 +366,11 @@ fn create(context: &Context<'_>, reason: &str, session: &str) -> Result<Written,
     let path = dir.join(format!("{}-{short}.md", stamp(context.now_ms)));
     let failed = |fault: std::io::Error| format!("{}: {fault}", path.display());
 
+    let body = skeleton(context, reason)?;
+
     fs::create_dir_all(&dir).map_err(failed)?;
     fs::File::create_new(&path)
-        .and_then(|mut file| file.write_all(skeleton(context, reason).as_bytes()))
+        .and_then(|mut file| file.write_all(body.as_bytes()))
         .map_err(failed)?;
 
     Ok(Written { ok: true, path })

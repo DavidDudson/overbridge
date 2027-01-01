@@ -142,8 +142,13 @@ fn rebase_target(call: &Invocation) -> Option<Target> {
     Some(target)
 }
 
-/// `cwd` and where each `cd` before the last piece that rebases or pulls may have moved (one that may have failed keeps both).
-fn start_dirs(cmd: &str, expand: &dyn Fn(&Path, &str) -> PathBuf, cwd: &Path) -> Vec<PathBuf> {
+/// `cwd` and where each `cd` before the last piece holding one of `words` may have moved (one that may have failed keeps both).
+pub(crate) fn start_dirs(
+    cmd: &str,
+    expand: &dyn Fn(&Path, &str) -> PathBuf,
+    cwd: &Path,
+    words: &[&str],
+) -> Vec<PathBuf> {
     let mut dirs = vec![cwd.to_path_buf()];
     let view = shell_view(cmd)
         .replace("&&", "\n")
@@ -153,7 +158,7 @@ fn start_dirs(cmd: &str, expand: &dyn Fn(&Path, &str) -> PathBuf, cwd: &Path) ->
     let pieces: Vec<&str> = view.lines().collect();
     let last = pieces
         .iter()
-        .rposition(|piece| piece.contains("rebase") || piece.contains("pull"))
+        .rposition(|piece| words.iter().any(|word| piece.contains(word)))
         .unwrap_or(pieces.len());
 
     for piece in pieces.iter().take(last) {
@@ -198,7 +203,7 @@ pub(crate) fn rebase_reason(
         return Some(SHARED_REBASE.to_owned());
     }
 
-    let dirs = start_dirs(cmd, expand, cwd);
+    let dirs = start_dirs(cmd, expand, cwd, &["rebase", "pull"]);
 
     targets
         .iter()

@@ -32,6 +32,8 @@ pub enum Action {
     RequestApprove,
     /// A human decision, on a pending request the user was shown.
     RequestDeny,
+    /// A human decision: stops a running command handed to the user.
+    RequestStop,
     /// A human decision: writes the root config change a person was shown.
     ProposalApply,
     /// A human decision: rejects the root config change a person was shown.
@@ -123,10 +125,12 @@ pub enum Action {
     FixMain,
     /// Stops a workspace's agent and keeps the workspace (a human decision).
     AgentStop,
+    /// Starts a finished workspace again under its name (a human decision).
+    FinishedRestart,
 }
 
 /// `parse` looks for a name in this order.
-const ALL: [Action; 73] = [
+const ALL: [Action; 75] = [
     Action::Start,
     Action::New,
     Action::Rm,
@@ -140,6 +144,7 @@ const ALL: [Action; 73] = [
     Action::InboxRetry,
     Action::RequestApprove,
     Action::RequestDeny,
+    Action::RequestStop,
     Action::ProposalApply,
     Action::ProposalReject,
     Action::AppStart,
@@ -200,6 +205,7 @@ const ALL: [Action; 73] = [
     Action::LocalReviewClear,
     Action::FixMain,
     Action::AgentStop,
+    Action::FinishedRestart,
 ];
 
 impl Action {
@@ -225,6 +231,7 @@ impl Action {
             Self::InboxRetry => "inbox-retry",
             Self::RequestApprove => "request-approve",
             Self::RequestDeny => "request-deny",
+            Self::RequestStop => "request-stop",
             Self::ProposalApply => "proposal-apply",
             Self::ProposalReject => "proposal-reject",
             Self::AppStart => "app-start",
@@ -284,6 +291,7 @@ impl Action {
             Self::AdminStart => "admin-start",
             Self::FixMain => "fix-main",
             Self::AgentStop => "agent-stop",
+            Self::FinishedRestart => "finished-restart",
             Self::LocalReviewClear => "local-review-clear",
         }
     }
@@ -297,6 +305,7 @@ impl Action {
                 | Self::InboxRetry
                 | Self::RequestApprove
                 | Self::RequestDeny
+                | Self::RequestStop
                 | Self::ProposalApply
                 | Self::ProposalReject
                 | Self::PrMerge
@@ -335,6 +344,7 @@ impl Action {
                 | Self::LocalReviewClear
                 | Self::FixMain
                 | Self::AgentStop
+                | Self::FinishedRestart
         )
     }
 }
@@ -640,6 +650,7 @@ fn top_args(
         | Action::RepoAdd
         | Action::RequestApprove
         | Action::RequestDeny
+        | Action::RequestStop
         | Action::ProposalApply
         | Action::ProposalReject
         | Action::CiRerun
@@ -676,7 +687,8 @@ fn top_args(
         | Action::AdminStart
         | Action::LocalReviewClear
         | Action::FixMain
-        | Action::AgentStop => {}
+        | Action::AgentStop
+        | Action::FinishedRestart => {}
     }
     Ok(())
 }
@@ -1213,6 +1225,7 @@ fn command_words(action: Action) -> Vec<String> {
     match action {
         Action::RequestApprove => vec!["request".to_owned(), "approve-shown".to_owned()],
         Action::RequestDeny => vec!["request".to_owned(), "deny-shown".to_owned()],
+        Action::RequestStop => vec!["request".to_owned(), "stop-shown".to_owned()],
         Action::ProposalApply => vec!["guard".to_owned(), "apply-shown".to_owned()],
         Action::ProposalReject => vec!["guard".to_owned(), "reject-shown".to_owned()],
         Action::CiRerun => vec!["ci".to_owned(), "rerun".to_owned()],
@@ -1258,6 +1271,7 @@ fn command_words(action: Action) -> Vec<String> {
         Action::AdminStart => vec!["admin".to_owned(), "start".to_owned()],
         Action::RepoAdd => vec!["repo".to_owned(), "add".to_owned()],
         Action::FixMain => vec!["start".to_owned()],
+        Action::FinishedRestart => vec!["restart".to_owned()],
         Action::LocalReviewClear => vec!["local-review".to_owned(), "clear".to_owned()],
         Action::RmBackup => vec!["rm".to_owned()],
         Action::AppStart | Action::AppStop | Action::AppRestart => vec!["app".to_owned()],
@@ -1328,7 +1342,7 @@ pub fn argv(action: Action, args: &Map<String, Value>) -> Result<Vec<String>, Re
                 line.extend(["--note".to_owned(), free_text(args, "note")?.to_owned()]);
             }
         }
-        Action::ProposalApply | Action::ProposalReject => {
+        Action::ProposalApply | Action::ProposalReject | Action::RequestStop => {
             only(args, &["id", "digest"])?;
             line.extend([word(args, "id")?, word(args, "digest")?].map(str::to_owned));
         }
@@ -1346,6 +1360,7 @@ pub fn argv(action: Action, args: &Map<String, Value>) -> Result<Vec<String>, Re
             words_args(action, args, &mut line)?;
         }
         Action::FixMain => fix_main_args(args, &mut line)?,
+        Action::FinishedRestart => restart_args(args, &mut line)?,
         Action::ArmadaFocus | Action::ArmadaPriority | Action::ArmadaRm => {
             armada_args(action, args, &mut line)?;
         }
@@ -1485,6 +1500,14 @@ fn fix_main_args(args: &Map<String, Value>, line: &mut Vec<String>) -> Result<()
     only(args, &["repo"])?;
     line.push(word(args, "repo")?.to_owned());
     line.push("--fix-main".to_owned());
+    Ok(())
+}
+
+/// `restart <ws> --at <ms>`, refused once the workspace has ended again since the one shown.
+fn restart_args(args: &Map<String, Value>, line: &mut Vec<String>) -> Result<(), Refusal> {
+    only(args, &["workspace", "at"])?;
+    line.push(word(args, "workspace")?.to_owned());
+    line.extend(["--at".to_owned(), word(args, "at")?.to_owned()]);
     Ok(())
 }
 
@@ -1932,6 +1955,7 @@ mod tests {
     #[case("new", json!({"name": "spike", "repo": "app"}), &["new", "spike", "--repo", "app"])]
     #[case("request-approve", json!({"id": "ab12", "digest": "d1", "workspace": true}), &["request", "approve-shown", "ab12", "d1", "--workspace"])]
     #[case("request-deny", json!({"id": "ab12", "digest": "d1"}), &["request", "deny-shown", "ab12", "d1"])]
+    #[case("request-stop", json!({"id": "ab12", "digest": "d1"}), &["request", "stop-shown", "ab12", "d1"])]
     #[case("request-deny", json!({"id": "ab12", "digest": "d1", "note": "-use rg"}), &["request", "deny-shown", "ab12", "d1", "--note", "-use rg"])]
     #[case("ci-rerun", json!({"repo": "app", "pr": 12, "check": "lint / config-schema"}), &["ci", "rerun", "app", "--pr", "12", "--check", "lint / config-schema"])]
     #[case("ci-rerun", json!({"repo": "app", "check": "build"}), &["ci", "rerun", "app", "--check", "build"])]
@@ -1965,6 +1989,7 @@ mod tests {
     #[case("inbox-retry", json!({"workspace": "w1", "id": "check-results-1"}), &["inbox-retry", "w1", "check-results-1"])]
     #[case("inbox-retry", json!({"workspace": "w1", "id": "x".repeat(300)}), &["inbox-retry", "w1", &"x".repeat(300)])]
     #[case("fix-main", json!({"repo": "web"}), &["start", "web", "--fix-main"])]
+    #[case("finished-restart", json!({"workspace": "gh-app-1", "at": "42"}), &["restart", "gh-app-1", "--at", "42"])]
     #[case("agent-stop", json!({"workspace": "w1"}), &["agent-stop", "w1"])]
     #[case("review-approve", json!({"workspace": "w1", "since": "2026-12-01T10:00:00Z"}), &["review", "approve", "w1", "2026-12-01T10:00:00Z"])]
     #[case("review-send", json!({"workspace": "w1", "event": "comment", "at": "t"}), &["review", "post", "--ws", "w1", "--at", "t"])]

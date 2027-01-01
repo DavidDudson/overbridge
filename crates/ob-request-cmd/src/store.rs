@@ -131,6 +131,10 @@ pub(crate) struct Record {
     pub(crate) refusal: Option<String>,
     pub(crate) note: Option<String>,
     pub(crate) result: Option<Finished>,
+    /// Set on a command handed to the user: why they must be the one to run it.
+    pub(crate) why_you: Option<String>,
+    /// The user asked a running command to stop.
+    pub(crate) stop: bool,
 }
 
 impl Record {
@@ -257,6 +261,8 @@ fn fields_of(raw: &Map<String, Value>) -> Option<Record> {
             .get("result")
             .and_then(Value::as_object)
             .and_then(parse_finished),
+        why_you: text_field(raw, "whyYou"),
+        stop: raw.get("stop").and_then(Value::as_bool) == Some(true),
         id,
     })
 }
@@ -512,6 +518,8 @@ pub(crate) struct NewRequest<'a> {
     pub(crate) timeout_ms: i64,
     /// A sudo command: stored to be seen, never run.
     pub(crate) manual: bool,
+    /// Set on a command handed to the user.
+    pub(crate) why_you: Option<&'a str>,
 }
 
 /// Each run of control characters becomes one space; trimmed and cut to `max` UTF-16 units.
@@ -614,6 +622,8 @@ fn new_file(id: &str, new: &NewRequest<'_>, limits: &Limits, now: i64) -> Map<St
         refusal: None,
         note: None,
         result: None,
+        why_you: None,
+        stop: false,
     };
     let mut file = Map::new();
     let status = if new.manual {
@@ -644,6 +654,10 @@ fn new_file(id: &str, new: &NewRequest<'_>, limits: &Limits, now: i64) -> Map<St
         if let Some(claim) = claim {
             file.insert(key.to_owned(), json!(clean_text(claim, CLAIM_MAX)));
         }
+    }
+
+    if let Some(why_you) = new.why_you {
+        file.insert("whyYou".to_owned(), json!(clean_text(why_you, CLAIM_MAX)));
     }
 
     if let Some(session) = new.session.filter(|text| !text.is_empty()) {
@@ -930,6 +944,7 @@ mod tests {
             taint: &[],
             timeout_ms: 120_000,
             manual: false,
+            why_you: None,
         };
 
         match create_request(meta, &new, limits, &|| format!("{seq:032x}"), now) {

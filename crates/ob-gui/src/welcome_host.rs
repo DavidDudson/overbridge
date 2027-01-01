@@ -190,7 +190,7 @@ fn advance(shell: &mut Shell, window: &mut Window, cx: &mut Context<'_, Shell>) 
 
 fn save(shell: &mut Shell, call: ActionCall, window: &Window, cx: &Context<'_, Shell>) {
     shell.welcome.saving = true;
-    let actions = Arc::clone(&shell.tab_actions);
+    let actions = Arc::clone(&shell.reach.tab_actions);
     cx.spawn_in(window, async move |this, cx| {
         let result = cx
             .background_executor()

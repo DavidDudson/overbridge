@@ -1,9 +1,12 @@
-//! The work item a claimed branch names, for `top refresh`: GitHub and Jira providers, and the title and lineage caches.
+//! The work item a claimed branch names, for `top refresh`, with the title and lineage caches.
 
 use std::path::Path;
 use std::time::Duration;
 
 use ob_config::{Tracker, item_id_of, tracker};
+use ob_tickets::github::{Issue, REPO_VIEW, issue_path, issue_url, issue_view};
+use ob_tickets::jira::{Ticket, lineage, view};
+use ob_tickets::{Kind, Tickets, github};
 use serde_json::Value;
 
 use crate::prlist_refresh::Gh;
@@ -15,15 +18,11 @@ const TTL_MS: i64 = 10 * 60_000;
 
 const LIMIT: Duration = Duration::from_secs(60);
 
-/// How many levels a Jira lineage climbs at most.
-const MAX_LINEAGE: usize = 5;
-
 /// The `project-management` block of a repo's config, as far as a refresh reads it.
 pub(crate) struct Pm {
     block: Value,
-    github: bool,
+    tickets: Tickets,
     project: String,
-    base: Option<String>,
 }
 
 /// What a refresh keeps of the item: the headline, the title and the hierarchy rows.
@@ -41,18 +40,21 @@ impl Pm {
             return Ok(None);
         };
         let text = |key: &str| block.get(key).and_then(Value::as_str);
-        let base = text("url").map(|url| url.trim_end_matches('/').to_owned());
-        let (github, project) = match tracker(block).ok_or(())? {
-            Tracker::Github => (true, text("project").ok_or(())?.to_owned()),
-            Tracker::Jira(key) if base.is_some() => (false, key),
-            Tracker::Jira(_) => return Err(()),
+        let kind = text("name").and_then(Kind::from_name).ok_or(())?;
+        let project = match tracker(block).ok_or(())? {
+            Tracker::Jira(key) => key,
+            Tracker::Github => text("project").ok_or(())?.to_owned(),
         };
+        let tickets = Tickets::new(kind, &project, text("url"));
+
+        if kind == Kind::Jira && !tickets.has_url() {
+            return Err(());
+        }
 
         Ok(Some(Self {
             block: block.clone(),
-            github,
+            tickets,
             project,
-            base,
         }))
     }
 
@@ -60,27 +62,6 @@ impl Pm {
     pub(crate) fn item_id(&self, branch: &str) -> String {
         item_id_of(Some(&self.block), Some(branch))
     }
-
-    const fn name(&self) -> &'static str {
-        if self.github { "github" } else { "jira" }
-    }
-
-    fn normalize(&self, id: &str) -> String {
-        if self.github {
-            id.trim_start_matches('#').to_owned()
-        } else if !id.is_empty() && id.bytes().all(|byte| byte.is_ascii_digit()) {
-            format!("{}-{id}", self.project)
-        } else {
-            id.to_uppercase()
-        }
-    }
-}
-
-struct Ticket {
-    summary: Option<String>,
-    status: Option<String>,
-    parent: Option<String>,
-    labels: Vec<String>,
 }
 
 struct Node {
@@ -91,12 +72,12 @@ struct Node {
     labels: Vec<String>,
 }
 
-/// The names of a label list: plain strings, or objects with a `name`.
+/// The labels of a stored row.
 fn names_of(labels: Option<&Json>) -> Vec<String> {
     match labels {
         Some(Json::Arr(labels)) => labels
             .iter()
-            .filter_map(|label| label.as_str().or_else(|| label.get("name")?.as_str()))
+            .filter_map(Json::as_str)
             .map(str::to_owned)
             .collect(),
         _ => Vec::new(),
@@ -168,18 +149,9 @@ impl Provider<'_> {
         if let Some(found) = &self.repo {
             return Some(found.clone());
         }
-        let found = if self.pm.project.contains('/') {
-            self.pm.project.clone()
-        } else {
-            self.out(&[
-                "gh",
-                "repo",
-                "view",
-                "--json",
-                "nameWithOwner",
-                "-q",
-                ".nameWithOwner",
-            ])?
+        let found = match self.pm.tickets.repo() {
+            Some(repo) => repo.to_owned(),
+            None => self.out(&[&["gh"], REPO_VIEW.as_slice()].concat())?,
         };
 
         self.repo = Some(found.clone());
@@ -188,18 +160,11 @@ impl Provider<'_> {
     }
 
     fn link(&mut self, id: &str) -> Option<String> {
-        if self.pm.github {
-            Some(format!(
-                "https://github.com/{}/issues/{}",
-                self.repo()?,
-                self.pm.normalize(id)
-            ))
-        } else {
-            Some(format!(
-                "{}/browse/{}",
-                self.pm.base.as_deref()?,
-                self.pm.normalize(id)
-            ))
+        let id = self.pm.tickets.normalize(id);
+
+        match self.pm.tickets.kind() {
+            Kind::Github => Some(issue_url(&self.repo()?, &id)),
+            Kind::Jira => self.pm.tickets.browse(&id),
         }
     }
 
@@ -212,75 +177,53 @@ impl Provider<'_> {
     }
 
     fn title(&mut self, id: &str) -> Option<String> {
-        if self.pm.github {
-            let repo = self.repo()?;
-            match self.shared_item(&repo, &self.pm.normalize(id), false) {
-                shared_read::Item::Found(item) => return Some(item.title),
-                shared_read::Item::Unread => return None,
-                shared_read::Item::Unserved => {}
-            }
+        match self.pm.tickets.kind() {
+            Kind::Github => {
+                let repo = self.repo()?;
+                let number = self.pm.tickets.normalize(id);
+                match self.shared_item(&repo, &number, false) {
+                    shared_read::Item::Found(item) => return Some(item.title),
+                    shared_read::Item::Unread => return None,
+                    shared_read::Item::Unserved => {}
+                }
+                let words = issue_view(&number, &repo, "title", ".title");
 
-            self.out(&[
-                "gh",
-                "issue",
-                "view",
-                &self.pm.normalize(id),
-                "-R",
-                &repo,
-                "--json",
-                "title",
-                "-q",
-                ".title",
-            ])
-        } else {
-            self.ticket(id)?.summary.filter(|text| !text.is_empty())
+                self.out(&[&["gh"], words.as_slice()].concat())
+            }
+            Kind::Jira => self
+                .ticket(&self.pm.tickets.normalize(id))?
+                .summary
+                .filter(|text| !text.is_empty()),
         }
     }
 
-    fn ticket(&self, id: &str) -> Option<Ticket> {
-        let text = self.out(&["jira", "issue", "view", &self.pm.normalize(id), "--raw"])?;
-        let raw = parse(&text)?;
-        let at = |path: &[&str]| {
-            let mut node = &raw;
+    fn ticket(&self, key: &str) -> Option<Ticket> {
+        let text = self.out(&[&["jira"], view(key).as_slice()].concat())?;
 
-            for key in path {
-                node = node.get(key)?;
-            }
-
-            node.as_str().map(str::to_owned)
-        };
-
-        Some(Ticket {
-            summary: at(&["fields", "summary"]),
-            status: at(&["fields", "status", "name"]),
-            parent: at(&["fields", "parent", "key"]),
-            labels: names_of(raw.get("fields").and_then(|fields| fields.get("labels"))),
-        })
+        Ticket::parse(&text)
     }
 
     /// The item and its parents, top first; empty when it cannot be read. None when a lookup that cannot be served failed.
     fn lineage(&mut self, id: &str) -> Option<Vec<Node>> {
-        if self.pm.github {
-            self.issue_node(id)
-        } else {
-            self.climb(id)
+        match self.pm.tickets.kind() {
+            Kind::Github => self.issue_node(id),
+            Kind::Jira => self.climb(id),
         }
     }
 
     fn issue_node(&mut self, id: &str) -> Option<Vec<Node>> {
-        let number = self.pm.normalize(id);
-
-        if number.is_empty() || !number.bytes().all(|byte| byte.is_ascii_digit()) {
+        let id = self.pm.tickets.normalize(id);
+        let Some(number) = github::number(&id) else {
             return Some(Vec::new());
-        }
+        };
         let repo = self.repo()?;
-        match self.shared_item(&repo, &number, self.fresh) {
+        match self.shared_item(&repo, number, self.fresh) {
             shared_read::Item::Found(item) => {
                 return Some(if item.pull {
                     Vec::new()
                 } else {
                     vec![Node {
-                        id: number,
+                        id: number.to_owned(),
                         title: item.title,
                         status: item.state.to_lowercase(),
                         url: item.url,
@@ -292,60 +235,39 @@ impl Provider<'_> {
             shared_read::Item::Unserved => {}
         }
         let issue = self
-            .out(&["gh", "api", &format!("repos/{repo}/issues/{number}")])
-            .and_then(|text| parse(&text));
+            .out(&["gh", "api", &issue_path(&repo, number)])
+            .and_then(|text| serde_json::from_str(&text).ok())
+            .and_then(|raw| Issue::from_rest(&raw));
         let Some(issue) = issue else {
             return Some(Vec::new());
         };
-        let (Some(title), None) = (
-            issue.get("title").and_then(Json::as_str),
-            issue.get("pull_request"),
-        ) else {
-            return Some(Vec::new());
-        };
-        let url = match issue.get("html_url").and_then(Json::as_str) {
-            Some(url) => url.to_owned(),
-            None => self.link(&number)?,
+        let url = match issue.url {
+            Some(url) => url,
+            None => self.link(number)?,
         };
 
         Some(vec![Node {
-            id: number,
-            title: title.to_owned(),
-            status: issue
-                .get("state")
-                .and_then(Json::as_str)
-                .map_or_default(str::to_lowercase),
+            id: number.to_owned(),
+            title: issue.title,
+            status: issue.state,
             url,
-            labels: names_of(issue.get("labels")),
+            labels: issue.labels,
         }])
     }
 
     fn climb(&mut self, id: &str) -> Option<Vec<Node>> {
-        let mut seen: Vec<String> = Vec::new();
-        let mut chain = Vec::new();
-        let mut key = Some(self.pm.normalize(id));
-
-        while let Some(current) = key.take() {
-            if seen.len() >= MAX_LINEAGE || seen.contains(&current) {
-                break;
-            }
-            let Some(ticket) = self.ticket(&current) else {
-                break;
-            };
-
-            chain.push(Node {
-                title: ticket.summary.unwrap_or_default(),
-                status: ticket.status.unwrap_or_default(),
-                url: self.link(&current)?,
-                id: current.clone(),
-                labels: ticket.labels,
-            });
-            seen.push(current);
-            key = ticket.parent;
-        }
-        chain.reverse();
-
-        Some(chain)
+        lineage(self.pm.tickets.normalize(id), |key| self.ticket(key))
+            .into_iter()
+            .map(|(key, ticket)| {
+                Some(Node {
+                    title: ticket.summary.unwrap_or_default(),
+                    status: ticket.status.unwrap_or_default(),
+                    url: self.link(&key)?,
+                    id: key,
+                    labels: ticket.labels,
+                })
+            })
+            .collect()
     }
 }
 
@@ -515,7 +437,7 @@ pub(crate) fn read(pm: &Pm, rd: &Read<'_>, branch: &str) -> Result<Option<Item>,
         fresh: rd.force,
     };
     let now = rd.gh.now();
-    let key = format!("{}:{}:{id}", pm.name(), pm.project);
+    let key = format!("{}:{}:{id}", pm.tickets.kind().name(), pm.project);
     let title = title_of(&mut provider, rd.meta, &key, &id, now)?;
     let link = provider.link(&id).ok_or(Unserved)?;
     let nodes =

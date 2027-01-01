@@ -200,9 +200,10 @@ fn read_ticket(ctx: &Ctx<'_>, key: &str) -> Option<Info> {
         PARENT_TTL_MS,
         (ctx.now)(),
         || {
-            let cmd: Vec<String> = ["jira", "issue", "view", key, "--raw"]
+            let cmd: Vec<String> = std::iter::once("jira")
+                .chain(ob_tickets::jira::view(key))
                 .map(str::to_owned)
-                .to_vec();
+                .collect();
             let result = ctx.runner.run(&cmd);
 
             result
@@ -342,7 +343,7 @@ fn finished_blockers(issue: &Value, base: Option<&str>) -> Result<Vec<Value>, Fa
 
 fn browse_url(base: Option<&str>, key: &str) -> String {
     match base {
-        Some(base) if !base.is_empty() => format!("{base}/browse/{key}"),
+        Some(base) if !base.is_empty() => ob_tickets::jira::browse(base, key),
         _ => String::new(),
     }
 }
@@ -818,6 +819,7 @@ mod tests {
         let vars = |_: &str| None;
         let now = || 1_000;
         let ctx = Ctx {
+            bots: crate::testkit_bots::BOTS,
             runner: &runner,
             values: &values,
             vars: &vars,
@@ -862,6 +864,7 @@ mod tests {
             calls: RefCell::new(Vec::new()),
         };
         let ctx = Ctx {
+            bots: crate::testkit_bots::BOTS,
             runner: &runner,
             values: &values,
             vars: &|_| None,
@@ -905,6 +908,7 @@ mod tests {
         };
         let (vars, now) = (|_: &str| None, || 1_000);
         let ctx = Ctx {
+            bots: crate::testkit_bots::BOTS,
             runner: &runner,
             values: &values,
             vars: &vars,
@@ -1002,6 +1006,7 @@ mod tests {
             calls: RefCell::new(Vec::new()),
         };
         let ctx = Ctx {
+            bots: crate::testkit_bots::BOTS,
             runner: &runner,
             values: &values,
             vars: &|_| None,
@@ -1032,6 +1037,7 @@ mod tests {
             calls: RefCell::new(Vec::new()),
         };
         let ctx = Ctx {
+            bots: crate::testkit_bots::BOTS,
             runner: &runner,
             values: &values,
             vars: &|_| None,

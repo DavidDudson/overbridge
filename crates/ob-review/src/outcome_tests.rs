@@ -60,7 +60,7 @@ fn outcomes_write_what_typescript_wrote() {
         let (mut out, mut err) = (Vec::new(), Vec::new());
         let exit = run_as(
             &env,
-            ob_provider::Registry::new(&[]),
+            (ob_provider::Registry::new(&[]), crate::testkit::REVIEWERS),
             &args,
             &mut Io {
                 now_ms: golden["now"].as_u64().expect("now"),
@@ -181,7 +181,7 @@ fn a_skipped_default_keeps_a_reason_and_replaces_a_backed_out_fix() {
     let (mut out, mut err) = (Vec::new(), Vec::new());
     let exit = run_as(
         &env,
-        ob_provider::Registry::new(&[]),
+        (ob_provider::Registry::new(&[]), crate::testkit::REVIEWERS),
         &[
             "outcome",
             rev.to_str().expect("path"),
@@ -269,7 +269,7 @@ fn a_decision_the_user_made_is_never_replaced() {
     let (mut out, mut err) = (Vec::new(), Vec::new());
     let exit = run_as(
         &env,
-        ob_provider::Registry::new(&[]),
+        (ob_provider::Registry::new(&[]), crate::testkit::REVIEWERS),
         &[
             "outcome",
             rev.to_str().expect("path"),

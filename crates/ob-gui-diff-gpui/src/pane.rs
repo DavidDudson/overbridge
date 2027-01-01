@@ -32,6 +32,7 @@ use crate::rows::{
     risk_view, row_view, thread_view, why_view, wrap_segments,
 };
 use crate::syntax::{Job, Mail, Syntax};
+use ob_syntax::Highlights;
 
 const DRAFT_COLUMNS: usize = 48;
 const SIGN_COLUMNS: usize = 2;
@@ -56,6 +57,8 @@ pub struct DiffConfig {
     pub span_cache: usize,
     /// Per hunk side; zero turns highlighting off.
     pub syntax_max_bytes: usize,
+    /// What colours each language; none draws every file plain.
+    pub highlights: Highlights,
     /// Reload period in follow mode.
     pub follow_interval_ms: u64,
     /// Records a press on a control of the pane, whose log the host holds.
@@ -74,6 +77,7 @@ impl Default for DiffConfig {
             minimap_width: 6.0,
             span_cache: 4096,
             syntax_max_bytes: 262_144,
+            highlights: Highlights::NONE,
             follow_interval_ms: 2000,
             record: |_, _, _| {},
         }
@@ -400,7 +404,7 @@ impl DiffPane {
     #[must_use]
     pub fn new(files: Vec<FileDiff>, theme: Theme, config: DiffConfig) -> Self {
         let cache = SpanCache::new(config.span_cache);
-        let syntax = Syntax::new(config.syntax_max_bytes);
+        let syntax = Syntax::new(config.syntax_max_bytes, config.highlights);
         Self {
             read_only: false,
             commenting: false,
@@ -525,6 +529,8 @@ impl DiffPane {
             threads_hidden: self.state.threads_hidden(),
             item_names: self.state.item_names(),
             signatures: self.state.signatures(),
+            highlight: self.state.highlight(),
+            matters: self.state.matters(),
             // A read only pane cannot follow, so it leaves the choice as it was.
             follow: if self.read_only {
                 self.synced.follow
@@ -1991,7 +1997,7 @@ impl DiffPane {
                         self.state.files(),
                         self.state.findings(),
                         row,
-                        mode,
+                        (self.state.layout(), mode, self.state.highlight()),
                         (&mut self.cache, &mut self.syntax),
                     )
                     .map(|view| annotated(&self.state, row, view)),
@@ -2849,7 +2855,12 @@ Binary files a/i.png and b/i.png differ
             "diff --git a/a.rs b/a.rs\n--- a/a.rs\n+++ b/a.rs\n@@ -1,3 +1,3 @@\n-use a;\n+use b;\n one\n-two\n+three\n",
         )
         .unwrap_or_default();
-        let block = |reason| BlockNote { reason, note: None };
+        let block = |reason| BlockNote {
+            reason,
+            note: None,
+            key: None,
+            judged: None,
+        };
         let focus = vec![Some(FileFocus {
             note: FileNote {
                 path: "a.rs".to_owned(),
@@ -3104,10 +3115,14 @@ Binary files a/i.png and b/i.png differ
                     BlockNote {
                         reason: None,
                         note: None,
+                        key: None,
+                        judged: None,
                     },
                     BlockNote {
                         reason: None,
                         note: None,
+                        key: None,
+                        judged: None,
                     },
                 ],
                 item: None,
@@ -3527,6 +3542,8 @@ Binary files a/i.png and b/i.png differ
             follow: true,
             item_names: false,
             signatures: ob_gui_diff::Signatures::Changed,
+            highlight: ob_gui_diff::Highlight::Characters,
+            matters: false,
         };
         assert_eq!((start, chosen, taken), (None, all, (None, all)));
         assert_eq!(

@@ -47,7 +47,7 @@ fn a_reply_without_data_fails_with_githubs_first_error() {
         Err(Bad::Error("Bad credentials".to_owned()))
     );
     assert_eq!(
-        rows_from_details("{}"),
+        rows_from_details(crate::testkit_bots::BOTS, "{}"),
         Err(Bad::Error("GitHub reply had no PRs".to_owned()))
     );
     assert_eq!(
@@ -66,11 +66,11 @@ fn an_open_pr_is_a_row_in_the_order_typescript_writes_its_keys() {
         "reviewThreads":{"nodes":[{"isResolved":false,"comments":{"nodes":[{"author":{"login":"bob","__typename":"User"}}]}}]},
         "latestReviews":{"nodes":[{"author":{"login":"coderabbitai","__typename":"Bot"},"state":"APPROVED","submittedAt":"2026-01-01T00:02:00Z","url":"r"}]}},
         null,{"title":"no url"}]}}"#;
-    let rows = rows_from_details(reply).unwrap();
+    let rows = rows_from_details(crate::testkit_bots::BOTS, reply).unwrap();
 
     assert_eq!(
         serde_json::to_string(&rows).unwrap(),
-        r#"[{"repo":"a/b","number":7,"title":"T","url":"https://github.com/a/b/pull/7","author":"me","draft":false,"updatedAt":"2026-01-01T00:00:00Z","ci":"pending","decision":"","bots":[{"name":"Copilot","state":"none","url":"https://github.com/a/b/pull/7"},{"name":"CodeRabbit","state":"reviewed","url":"r"}],"mergeState":"CLEAN","pending":["build"],"jobs":{"done":0,"total":1,"running":1},"humanThreads":1,"branch":"feat","base":"main","mergeable":"MERGEABLE","headPushedAt":"2026-01-01T00:01:00Z","activity":{"coderabbitai":"2026-01-01T00:02:00Z"}}]"#
+        r#"[{"repo":"a/b","number":7,"title":"T","url":"https://github.com/a/b/pull/7","author":"me","draft":false,"updatedAt":"2026-01-01T00:00:00Z","ci":"pending","decision":"","bots":[{"name":"Copilot","state":"none","url":"https://github.com/a/b/pull/7"},{"name":"CodeRabbit","state":"reviewed","url":"r"}],"mergeState":"CLEAN","pending":["build"],"jobs":{"done":0,"total":1,"running":1},"checkJobs":[{"name":"build","state":"running","startedAt":1767225660000}],"humanThreads":1,"branch":"feat","base":"main","mergeable":"MERGEABLE","headPushedAt":"2026-01-01T00:01:00Z","activity":{"coderabbitai":"2026-01-01T00:02:00Z"}}]"#
     );
 }
 
@@ -78,7 +78,10 @@ fn an_open_pr_is_a_row_in_the_order_typescript_writes_its_keys() {
 fn a_number_javascript_would_print_differently_is_left_to_typescript() {
     let reply = r#"{"data":{"nodes":[{"number":7.5,"url":"u"}]}}"#;
 
-    assert_eq!(rows_from_details(reply), Err(Bad::Unsupported));
+    assert_eq!(
+        rows_from_details(crate::testkit_bots::BOTS, reply),
+        Err(Bad::Unsupported)
+    );
 }
 
 #[test]
@@ -132,7 +135,7 @@ fn a_team_review_names_the_team_and_a_direct_one_does_not() {
       {"number":2,"title":"t","url":"v","isDraft":true,"updatedAt":"2026-01-01T00:00:00Z","repository":{"nameWithOwner":"a/b"},
        "reviewRequests":{"nodes":[{"requestedReviewer":{"__typename":"User","login":"Me"}}]},"commits":null},
       {"__typename":"Issue"},null]}}"#;
-    let rows = rows_from_reviews(reply, "me").unwrap();
+    let rows = rows_from_reviews(crate::testkit_bots::BOTS, reply, "me").unwrap();
     assert_eq!(rows[0]["humanThreads"], json!(1));
     assert_eq!(rows[0]["botThreads"], json!(1));
 
@@ -156,11 +159,11 @@ fn a_reply_of_the_wrong_shape_is_a_failed_read_with_a_note() {
     let wrong_type = r#"{"data":{"nodes":"x"}}"#;
 
     assert_eq!(
-        rows_from_reviews(odd, "me"),
+        rows_from_reviews(crate::testkit_bots::BOTS, odd, "me"),
         Err(Bad::Error("unexpected reply shape".to_owned()))
     );
     assert_eq!(
-        rows_from_reviews(wrong_type, "me"),
+        rows_from_reviews(crate::testkit_bots::BOTS, wrong_type, "me"),
         Err(Bad::Error("GitHub reply had no PRs".to_owned()))
     );
 }

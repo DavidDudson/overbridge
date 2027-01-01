@@ -541,7 +541,7 @@ impl WatchPrs for Port<'_> {
         })
     }
     fn main_red(&self, slugs: &[String]) -> BTreeMap<String, MainBreak> {
-        read_main_red(slugs, |query| self.graphql(query))
+        read_main_red(crate::providers::BOTS, slugs, |query| self.graphql(query))
     }
     fn cache(&self, ws: &str) -> WsCache {
         self.ws(ws).map_or_else(WsCache::default, |writer| WsCache {

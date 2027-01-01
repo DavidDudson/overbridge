@@ -25,6 +25,7 @@ use crate::daemon::reply;
 use crate::diff_cache::{NotesCache, Source};
 use crate::diff_items::add_items;
 use crate::diff_notes::notes_of;
+use crate::diff_verdicts::{judge, key_notes};
 use crate::handler::Reply;
 use crate::prlist_store::PrListStore;
 use crate::upstream::{Body, full};
@@ -148,16 +149,20 @@ impl DiffHandle {
             };
             repo.notes = self.notes.notes(source, || analysed(source));
         }
+        judge(&crate::files::meta_dir(root), ws, view);
     }
 }
 
 /// The notes of a repo's diff, and whether git answered for every part of them.
 fn analysed(source: Source<'_>) -> (Option<DiffNotes>, bool) {
-    let mut notes = notes_of(source.diff, source.settings.clone());
+    let mut notes = notes_of(source.diff, source.settings);
     let git = SystemGit::new(GIT_LIMIT);
     let whole = notes
         .as_mut()
-        .is_none_or(|notes| add_items(source.dir, source.diff, notes, &git));
+        .is_none_or(|notes| add_items((source.dir, source.diff, source.settings), notes, &git));
+    if let Some(notes) = notes.as_mut() {
+        key_notes(source.diff, notes);
+    }
     (notes, whole)
 }
 
