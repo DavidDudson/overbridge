@@ -586,7 +586,17 @@ fn labels_view(meta: &Path, tops: &Tops) -> Result<Value, ViewError> {
         .map(|(ws, record)| (ws, record.end.and_then(|end| end.title)))
         .collect();
 
-    model(&labels::labels(labels::Input { ended, live }))
+    let present = state_in(meta)?
+        .workspaces
+        .iter()
+        .map(|(name, _)| name.to_owned())
+        .collect();
+
+    model(&labels::labels(labels::Input {
+        ended,
+        present,
+        live,
+    }))
 }
 
 fn finished_list(meta: &Path, now: u64) -> Result<Value, ViewError> {

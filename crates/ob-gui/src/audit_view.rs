@@ -291,16 +291,16 @@ impl RenderOnce for Filter {
             )
             .into(),
         );
-        let (made, on_pick, first) = (options.clone(), self.on_pick, options.first().cloned());
+        let (made, on_pick, choices) = (options.clone(), self.on_pick, self.choices);
         let control = self.control;
         let state: Entity<Entity<select::State>> = window.use_keyed_state(key, cx, |window, cx| {
             let state = Select::state(control, &made, selected, window, cx);
+            let listed = made.clone();
             cx.subscribe_in(&state, window, move |_, _, event, window, cx| {
                 let SelectEvent::Confirm(value) = event;
                 let picked = value
-                    .clone()
-                    .filter(|value| Some(value) != first.as_ref())
-                    .map(String::from);
+                    .as_ref()
+                    .and_then(|value| chosen(&listed, &choices, value));
                 on_pick(picked, window, cx);
             })
             .detach();
@@ -313,6 +313,13 @@ impl RenderOnce for Filter {
             .w(px(WS_W))
             .child(Select::new(&state, &options, self.name, &self.theme).inline())
     }
+}
+
+/// The choice a select's text stands for; none for its first entry, which is every one.
+fn chosen(options: &[SharedString], choices: &[String], value: &str) -> Option<String> {
+    let at = options.iter().position(|one| one == value)?;
+
+    choices.get(at.checked_sub(1)?).cloned()
 }
 
 /// A select in the row, and its choices as entries in the menu.
@@ -593,6 +600,16 @@ mod tests {
     /// 2026-01-02 12:00:00 UTC.
     const NOW: u64 = 1_767_355_200_000;
     const DAY_MS: u64 = 86_400_000;
+
+    #[test]
+    fn a_titled_choice_picks_its_workspace() {
+        let options = ["Workspace: All", "Add dark mode (w1)", "w2"].map(SharedString::from);
+        let choices = ["w1".to_owned(), "w2".to_owned()];
+        let picked = ["Add dark mode (w1)", "w2", "Workspace: All"]
+            .map(|value| chosen(&options, &choices, value));
+
+        assert_eq!(picked, [Some("w1".to_owned()), Some("w2".to_owned()), None]);
+    }
 
     #[test]
     fn a_row_is_headed_by_how_long_ago_its_day_was() {

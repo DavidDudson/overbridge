@@ -464,7 +464,7 @@ fn queued(row: &RequestRow, labels: &Labels) -> Option<ViewLine> {
 
     Some(ViewLine {
         spans: vec![
-            Span::new(labels.of(&shown.ws).to_owned(), Token::InkMuted),
+            Span::new(named(labels, &shown.ws), Token::InkMuted),
             Span::new(shown.line.clone(), Token::Ink),
         ],
         selected: false,
@@ -576,7 +576,6 @@ impl RequestsPane {
     }
 
     /// Returns whether to redraw.
-    /// Returns whether to redraw.
     pub fn set_labels(&mut self, labels: Labels) -> bool {
         let changed = self.labels != labels;
         self.labels = labels;
@@ -584,6 +583,7 @@ impl RequestsPane {
         changed
     }
 
+    /// Returns whether to redraw.
     pub fn refresh(&mut self, fetch: &dyn Fetch) -> bool {
         let before = self.shown_id();
         let changed = self.slot.refresh(fetch, &Self::view_key());

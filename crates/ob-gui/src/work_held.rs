@@ -52,8 +52,13 @@ fn row(at: usize, found: &HeldWorkspaceRow, theme: &Theme, thaw: &OnThaw) -> Any
                         .child(
                             div()
                                 .text_color(paint(Token::InkBright))
-                                .child(found.ws.clone()),
+                                .child(found.title.clone().unwrap_or_else(|| found.ws.clone())),
                         )
+                        .children(found.title.is_some().then(|| {
+                            div()
+                                .text_color(paint(Token::InkMuted))
+                                .child(found.ws.clone())
+                        }))
                         .child(div().text_color(paint(Token::InkMuted)).child(since)),
                 )
                 .child(

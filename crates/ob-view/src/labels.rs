@@ -1,6 +1,6 @@
 //! The `labels` view: every workspace a title is known for, removed ones from their outcome records.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use ob_proto::gui::Labels;
 use ob_state::{Headline, sidebar_label};
@@ -12,6 +12,9 @@ pub struct Input {
     /// Each outcome record's workspace and the title it ended with.
     #[serde(default)]
     pub ended: Vec<(String, Option<String>)>,
+    /// Every workspace that exists, which hides what a removal of its name recorded.
+    #[serde(default)]
+    pub present: BTreeSet<String>,
     /// The top cache of each workspace that has one.
     #[serde(default)]
     pub live: BTreeMap<String, Headline>,
@@ -38,6 +41,7 @@ pub fn labels(input: Input) -> Labels {
         labels: input
             .ended
             .into_iter()
+            .filter(|(ws, _)| !input.present.contains(ws))
             .filter_map(|(ws, title)| Some((ws, title?)))
             .chain(live)
             .collect(),

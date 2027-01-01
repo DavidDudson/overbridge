@@ -31,7 +31,7 @@ fn reading(one: &HoldReading) -> HoldWait {
 }
 
 /// What a blocked workspace names, and whether it is still on its way.
-fn blockers(hold: &Hold) -> Vec<HoldWait> {
+fn blockers(hold: &Hold, title: Option<&str>) -> Vec<HoldWait> {
     let pr = hold.pr.as_ref().map(|pr| HoldWait {
         url: Some(format!("https://github.com/{}/pull/{}", pr.slug, pr.number)),
         ..wait(if hold.gone {
@@ -46,7 +46,10 @@ fn blockers(hold: &Hold) -> Vec<HoldWait> {
         } else {
             HoldWait {
                 ws: Some(ws.clone()),
-                ..wait(format!("workspace {ws}"))
+                ..wait(title.map_or_else(
+                    || format!("workspace {ws}"),
+                    |title| format!("workspace {title} ({ws})"),
+                ))
             }
         }
     });
@@ -114,7 +117,8 @@ fn stranded(hold: &Hold) -> HoldFace {
     }
 }
 
-pub(crate) fn words(hold: &Hold) -> HoldFace {
+/// `title` is the blocking workspace's, when it has one.
+pub(crate) fn words(hold: &Hold, title: Option<&str>) -> HoldFace {
     let face = |kind, label: &str, why, waits, thaws| HoldFace {
         kind,
         label: label.to_owned(),
@@ -142,14 +146,14 @@ pub(crate) fn words(hold: &Hold) -> HoldFace {
             } else {
                 "What it waited on was removed or closed without merging."
             },
-            blockers(hold)
+            blockers(hold, title)
                 .into_iter()
                 .chain(hold.why.clone().map(wait))
                 .collect(),
             YOU,
         ),
         HoldReason::Blocked => {
-            let waits = blockers(hold);
+            let waits = blockers(hold, title);
             let thaws = if hold.pr.is_some() {
                 "Thaws when the PR merges, or needs a fix."
             } else if hold.workspace.is_some() {
@@ -279,6 +283,19 @@ mod tests {
     }
 
     #[test]
+    fn a_blocking_workspace_is_named_by_its_title_and_name() {
+        let face = words(
+            &Hold {
+                workspace: Some("w1".to_owned()),
+                ..hold(HoldReason::Blocked)
+            },
+            Some("Add dark mode"),
+        );
+
+        assert_eq!(said(&face).2, ["workspace Add dark mode (w1)"]);
+    }
+
+    #[test]
     fn a_held_workspace_names_what_it_waits_on() {
         let pr = Some(HoldPr {
             slug: "acme/app".to_owned(),
@@ -376,7 +393,7 @@ mod tests {
         ];
 
         for (input, want) in cases {
-            assert_eq!(said(&words(&input)), want);
+            assert_eq!(said(&words(&input, None)), want);
         }
         assert_eq!(since(1_000, 7_201_000), "2h ago");
     }
