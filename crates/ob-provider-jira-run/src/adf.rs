@@ -35,12 +35,88 @@ fn blocks(node: &Value) -> String {
 }
 
 fn inline(node: &Value) -> String {
-    children(node).map(span).collect()
+    let nodes: Vec<&Value> = children(node).collect();
+    nodes
+        .chunk_by(|left, right| {
+            kind(left) == "text" && kind(right) == "text" && left.get("marks") == right.get("marks")
+        })
+        .map(|run| match run {
+            [first, ..] if kind(first) == "text" => {
+                marked(&run.iter().map(|node| raw(node)).collect::<String>(), first)
+            }
+            _ => run.iter().map(|node| span(node)).collect(),
+        })
+        .collect()
+}
+
+fn raw(node: &Value) -> &str {
+    node.get("text").and_then(Value::as_str).unwrap_or_default()
+}
+
+fn escaped(text: &str) -> String {
+    text.split_inclusive(char::is_whitespace)
+        .map(|word| {
+            if word.contains("://") {
+                return word.to_owned();
+            }
+            word.chars()
+                .flat_map(|ch| {
+                    matches!(ch, '\\' | '`' | '*' | '_' | '~' | '[' | ']' | '<' | '>')
+                        .then_some('\\')
+                        .into_iter()
+                        .chain([ch])
+                })
+                .collect()
+        })
+        .collect()
+}
+
+/// Keeps a paragraph's line from reading as a heading, list or rule.
+fn line_escaped(line: &str) -> String {
+    let rest = line.trim_start_matches(|ch: char| ch.is_ascii_digit());
+    let number = line.trim_end_matches(rest);
+    match rest.chars().next() {
+        Some('#' | '+' | '-' | '=') if number.is_empty() => format!("\\{line}"),
+        Some('.' | ')') if !number.is_empty() => format!("{number}\\{rest}"),
+        _ => line.to_owned(),
+    }
+}
+
+fn backticks(text: &str, at_least: usize) -> String {
+    let longest = text
+        .split(|ch| ch != '`')
+        .map(str::len)
+        .max()
+        .unwrap_or_default();
+    "`".repeat(longest.saturating_add(1).max(at_least))
+}
+
+fn code_block(node: &Value) -> String {
+    let code: String = children(node).map(raw).collect();
+    let fence = backticks(&code, 3);
+    let language = attr(node, "language").unwrap_or_default();
+    format!("{fence}{language}\n{code}\n{fence}")
+}
+
+fn tasks(node: &Value) -> String {
+    children(node)
+        .map(|item| match kind(item) {
+            "taskList" => prefixed(&tasks(item), "  ", "  "),
+            "decisionItem" => format!("- {}", inline(item)),
+            _ if attr(item, "state") == Some("DONE") => format!("- [x] {}", inline(item)),
+            _ => format!("- [ ] {}", inline(item)),
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 fn block(node: &Value) -> String {
     match kind(node) {
-        "paragraph" => inline(node),
+        "paragraph" => inline(node)
+            .split('\n')
+            .map(line_escaped)
+            .collect::<Vec<_>>()
+            .join("\n"),
         "heading" => {
             let level = node
                 .pointer("/attrs/level")
@@ -51,52 +127,86 @@ fn block(node: &Value) -> String {
             format!("{marks} {}", inline(node))
         }
         "bulletList" => list(node, |_| "- ".to_owned()),
-        "orderedList" => list(node, |index| format!("{}. ", index.saturating_add(1))),
-        "codeBlock" => format!(
-            "```{}\n{}\n```",
-            attr(node, "language").unwrap_or_default(),
-            inline(node)
-        ),
+        "orderedList" => {
+            let start = node
+                .pointer("/attrs/order")
+                .and_then(Value::as_u64)
+                .map_or(1, |order| usize::try_from(order).unwrap_or(1));
+            list(node, |index| format!("{}. ", start.saturating_add(index)))
+        }
+        "taskList" | "decisionList" => tasks(node),
+        "codeBlock" => code_block(node),
+        "expand" | "nestedExpand" => [
+            attr(node, "title")
+                .filter(|title| !title.is_empty())
+                .map_or_default(|title| format!("**{}**", escaped(title))),
+            blocks(node),
+        ]
+        .into_iter()
+        .filter(|text| !text.is_empty())
+        .collect::<Vec<_>>()
+        .join("\n\n"),
         "blockquote" | "panel" => prefixed(&blocks(node), "> ", "> "),
         "rule" => "---".to_owned(),
         "table" => table(node),
-        "mediaSingle" | "mediaGroup" | "media" => "[attachment]".to_owned(),
+        "mediaSingle" | "mediaGroup" | "media" | "mediaInline" => "[attachment]".to_owned(),
         "blockCard" | "embedCard" => attr(node, "url").unwrap_or_default().to_owned(),
-        "text" | "hardBreak" | "mention" | "emoji" | "inlineCard" | "status" => span(node),
+        "text" | "hardBreak" | "mention" | "emoji" | "inlineCard" | "status" | "date" => span(node),
         _ => blocks(node),
     }
 }
 
 fn span(node: &Value) -> String {
     match kind(node) {
-        "text" => marked(node),
-        "hardBreak" => "\n".to_owned(),
-        "mention" | "status" => attr(node, "text").unwrap_or_default().to_owned(),
-        "emoji" => attr(node, "text")
-            .or_else(|| attr(node, "shortName"))
-            .unwrap_or_default()
-            .to_owned(),
+        "text" => marked(raw(node), node),
+        "hardBreak" => "\\\n".to_owned(),
+        "mention" | "status" => escaped(attr(node, "text").unwrap_or_default()),
+        "emoji" => escaped(
+            attr(node, "text")
+                .or_else(|| attr(node, "shortName"))
+                .unwrap_or_default(),
+        ),
+        "date" => attr(node, "timestamp")
+            .and_then(|stamp| stamp.parse().ok())
+            .map_or_default(ob_time::date_text),
+        "mediaInline" => "[attachment]".to_owned(),
         "inlineCard" => attr(node, "url").unwrap_or_default().to_owned(),
         _ => block(node),
     }
 }
 
-fn marked(node: &Value) -> String {
-    let text = node.get("text").and_then(Value::as_str).unwrap_or_default();
-    node.get("marks")
+/// Marks go inside the run's edge spaces, where markdown still reads them.
+fn marked(text: &str, node: &Value) -> String {
+    let marks: Vec<&Value> = node
+        .get("marks")
         .and_then(Value::as_array)
         .into_iter()
         .flatten()
-        .fold(text.to_owned(), |text, mark| match kind(mark) {
-            "strong" => format!("**{text}**"),
-            "em" => format!("*{text}*"),
-            "code" => format!("`{text}`"),
-            "strike" => format!("~~{text}~~"),
-            "link" => {
-                attr(mark, "href").map_or_else(|| text.clone(), |href| format!("[{text}]({href})"))
-            }
-            _ => text,
-        })
+        .collect();
+    let core = text.trim();
+    if core.is_empty() {
+        return text.to_owned();
+    }
+    let lead = text.strip_suffix(text.trim_start()).unwrap_or_default();
+    let trail = text.strip_prefix(text.trim_end()).unwrap_or_default();
+    let verbatim = marks.iter().any(|mark| kind(mark) == "code");
+    let body = if verbatim {
+        let fence = backticks(core, 1);
+        let pad = if core.contains('`') { " " } else { "" };
+        format!("{fence}{pad}{core}{pad}{fence}")
+    } else {
+        escaped(core)
+    };
+    let body = marks.iter().fold(body, |body, mark| match kind(mark) {
+        "strong" => format!("**{body}**"),
+        "em" => format!("*{body}*"),
+        "strike" => format!("~~{body}~~"),
+        "link" => {
+            attr(mark, "href").map_or_else(|| body.clone(), |href| format!("[{body}]({href})"))
+        }
+        _ => body,
+    });
+    format!("{lead}{body}{trail}")
 }
 
 fn prefixed(text: &str, first: &str, rest: &str) -> String {
@@ -113,7 +223,18 @@ fn list(node: &Value, marker: impl Fn(usize) -> String) -> String {
         .map(|(index, item)| {
             let marker = marker(index);
             let indent = " ".repeat(marker.len());
-            let body = children(item).map(block).collect::<Vec<_>>().join("\n");
+            let body: String = children(item)
+                .enumerate()
+                .map(|(at, part)| {
+                    let gap = match kind(part) {
+                        _ if at == 0 => "",
+                        "bulletList" | "orderedList" | "taskList" => "\n",
+                        _ => "\n\n",
+                    };
+                    [gap.to_owned(), block(part)].concat()
+                })
+                .collect::<Vec<_>>()
+                .concat();
             prefixed(&body, &marker, &indent)
         })
         .collect::<Vec<_>>()
@@ -123,7 +244,12 @@ fn list(node: &Value, marker: impl Fn(usize) -> String) -> String {
 fn table(node: &Value) -> String {
     let row = |row: &Value| {
         let cells: Vec<String> = children(row)
-            .map(|cell| blocks(cell).replace('\n', " "))
+            .map(|cell| {
+                blocks(cell)
+                    .replace("\\\n", " ")
+                    .replace('\n', " ")
+                    .replace('|', "\\|")
+            })
             .collect();
         format!("| {} |", cells.join(" | "))
     };
@@ -171,6 +297,41 @@ mod tests {
             {"type": "tableRow", "content": [{"type": "tableHeader", "content": [para("a")]}]},
             {"type": "tableRow", "content": [{"type": "tableCell", "content": [para("b")]}]}]}),
         "| a |\n| --- |\n| b |"
+    )]
+    #[case::ordered_from_three(
+        json!({"type": "orderedList", "attrs": {"order": 3}, "content": [
+            {"type": "listItem", "content": [para("c"), para("more")]}]}),
+        "3. c\n   \n   more"
+    )]
+    #[case::fenced_code(
+        json!({"type": "codeBlock", "content": [{"type": "text", "text": "```\na_b"}]}),
+        "````\n```\na_b\n````"
+    )]
+    #[case::tasks(
+        json!({"type": "taskList", "content": [
+            {"type": "taskItem", "attrs": {"state": "DONE"}, "content": [
+                {"type": "text", "text": "ship "}, {"type": "text", "text": "it"}]},
+            {"type": "taskItem", "attrs": {"state": "TODO"}, "content": [{"type": "text", "text": "rest"}]}]}),
+        "- [x] ship it\n- [ ] rest"
+    )]
+    #[case::plain_text_is_not_markdown(
+        para("1. keep <a_b> *as is* at https://a.test/x_y"),
+        "1\\. keep \\<a\\_b\\> \\*as is\\* at https://a.test/x_y"
+    )]
+    #[case::mark_keeps_spaces_outside(
+        json!({"type": "paragraph", "content": [
+            {"type": "text", "text": "a"},
+            {"type": "text", "text": " b ", "marks": [{"type": "strong"}]},
+            {"type": "hardBreak"},
+            {"type": "date", "attrs": {"timestamp": "0"}}]}),
+        "a **b** \\\n1970-01-01"
+    )]
+    #[case::table_pipe_and_expand(
+        json!({"type": "doc", "content": [
+            {"type": "expand", "attrs": {"title": "More"}, "content": [para("in")]},
+            {"type": "table", "content": [{"type": "tableRow", "content": [
+                {"type": "tableCell", "content": [para("a|b")]}]}]}]}),
+        "**More**\n\nin\n\n| a\\|b |\n| --- |"
     )]
     fn turns_a_field_into_markdown(#[case] value: Value, #[case] expected: &str) {
         assert_eq!(markdown(Some(&value)), expected);

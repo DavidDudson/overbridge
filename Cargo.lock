@@ -6649,6 +6649,7 @@ dependencies = [
  "ob-proto",
  "ob-refresh",
  "ob-tickets",
+ "ob-time",
  "ob-workitem",
  "pretty_assertions",
  "regress",
