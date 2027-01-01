@@ -263,7 +263,7 @@ fn served(
     args: &[&str],
     get: (u16, &str),
     post: &str,
-) -> (serde_json::Value, String, Vec<String>) {
+) -> (serde_json::Value, String, Vec<String>, String) {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path().canonicalize().unwrap().join("root");
     copy(&golden().join("top-pr-root"), &root);
@@ -306,8 +306,9 @@ fn served(
     args.extend(["--ws", ws]);
     let found = read(&env, &args, &ports).unwrap().unwrap();
     let text = masked(&found.text, root.to_str().unwrap(), ws);
+    let lineage = std::fs::read_to_string(env.meta().join("lineage.json")).unwrap_or_default();
 
-    (found.cache, text, asked.into_inner())
+    (found.cache, text, asked.into_inner(), lineage)
 }
 
 #[test]
@@ -318,7 +319,7 @@ fn a_served_pr_view_writes_what_gh_would_and_asks_once() {
     view["humanUnresolved"] = serde_json::json!(1);
     let body = serde_json::json!({ "prs": { "7": { "view": view } } }).to_string();
 
-    let (_, text, asked) = served("single", &[], (200, &body), "");
+    let (_, text, asked, _) = served("single", &[], (200, &body), "");
 
     assert_eq!(
         text,
@@ -335,7 +336,7 @@ fn a_refresh_asks_for_every_pr_of_a_repo_at_once(
     #[case] args: &[&str],
     #[case] path: &str,
 ) {
-    let (cache, _, asked) = served(ws, args, (502, r#"{"error":"paused"}"#), "");
+    let (cache, _, asked, _) = served(ws, args, (502, r#"{"error":"paused"}"#), "");
 
     // a failed server read is not retried through `gh`, so no row is built
     assert_eq!(
@@ -352,13 +353,49 @@ fn a_served_item_names_the_work_item_without_gh() {
     }, "ageMs": 0, "source": "live" } } })
     .to_string();
 
-    let (_, text, asked) = served("ghitem", &[], (404, ""), &post);
+    let (_, text, asked, _) = served("ghitem", &[], (404, ""), &post);
 
     assert_eq!(
         text,
         std::fs::read_to_string(golden().join("top-refresh-prs/ghitem.json")).unwrap()
     );
     assert!(asked.iter().all(|path| path == "/gh/read"), "{asked:?}");
+}
+
+#[test]
+fn a_github_items_parents_are_stored_but_not_drawn_and_a_loop_stops_them() {
+    let issue = |number: u64, title: &str, parent: u64| {
+        serde_json::json!({ "item": {
+            "number": number, "kind": "issue", "repo": "o/app", "title": title, "state": "OPEN",
+            "url": format!("https://github.com/o/app/issues/{number}"), "labels": [],
+            "parent": { "repo": "o/app", "number": parent, "state": "OPEN", "title": "" },
+        }, "ageMs": 0, "source": "live" })
+    };
+    let post = serde_json::json!({ "items": {
+        "12": issue(12, "Fix the thing", 3),
+        "3": issue(3, "The epic", 12),
+    } })
+    .to_string();
+
+    let (cache, _, _, lineage) = served("ghitem", &[], (404, ""), &post);
+    let lineage: serde_json::Value = serde_json::from_str(&lineage).unwrap();
+    let stored: Vec<&str> = lineage
+        .as_object()
+        .unwrap()
+        .values()
+        .filter_map(|entry| entry["nodes"].as_array())
+        .filter(|nodes| nodes.last().is_some_and(|leaf| leaf["id"] == "12"))
+        .flatten()
+        .filter_map(|node| node["id"].as_str())
+        .collect();
+    let drawn: Vec<&str> = cache["links"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|link| link["item"]["id"].as_str())
+        .collect();
+
+    assert_eq!((drawn, stored), (vec!["12"], vec!["3", "12"]));
 }
 
 #[rstest]

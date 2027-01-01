@@ -109,6 +109,9 @@ fn built(input: &Value, file: &str) -> Result<Value, String> {
         "gui-departures" => build(input, file, |index: ob_view::departures::Input| {
             ob_view::departures::departures(&index)
         }),
+        "gui-work-index" => build(input, file, |index: ob_view::work_index::Input| {
+            ob_view::work_index::work_index(&index)
+        }),
         "gui-releases" => build(input, file, |index: ob_view::releases::Input| {
             ob_view::releases::releases(index)
         }),

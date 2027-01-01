@@ -67,7 +67,7 @@ fn open(shell: &mut Shell, window: &mut Window, cx: &mut Context<'_, Shell>) {
     }
     // on the PR list the field gives the keyboard back to the selected row
     if shell.open_tab().is_some_and(Tab::lists_prs) {
-        window.focus(&shell.focus, cx);
+        window.focus(&shell.window.focus, cx);
         return;
     }
     let selected = shell.controller.workspaces().selected();
@@ -97,7 +97,7 @@ pub(super) fn search_key(
     match keystroke.key.as_str() {
         "escape" => {
             clear(shell, window, cx);
-            window.focus(&shell.focus, cx);
+            window.focus(&shell.window.focus, cx);
         }
         "up" | "down" if shell.open_tab().is_some_and(Tab::lists_prs) => {
             let tab = shell.open_tab().unwrap_or(Tab::Prs);

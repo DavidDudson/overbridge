@@ -12,10 +12,10 @@ use serde_json::{Value, json};
 use tokio::sync::watch;
 
 use crate::client::{GhClient, GhError};
-use crate::item::{GhItem, ItemKind};
 use crate::query::{ITEMS_PER_QUERY, Parsed, SearchResult, build_items_query, finish, parse_items};
 use crate::rate::{Clock, Hold, RateGate};
 use crate::read_error::ReadError;
+use ob_forge::{ForgeItem, ItemKind};
 use ob_time::parse_utc;
 
 /// Where GraphQL queries go: [`GhClient`] in the server, a fake in tests.
@@ -87,7 +87,7 @@ pub enum Need {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Held {
     /// The item, or `None` when GitHub has none.
-    pub item: Option<GhItem>,
+    pub item: Option<ForgeItem>,
     /// When it was read (ms since the epoch).
     pub at: u64,
     /// A write the server knows of since: live state is stale, meta still serves.
@@ -171,7 +171,7 @@ pub enum Source {
 #[serde(rename_all = "camelCase")]
 pub struct ItemRead {
     /// The item, or `None` (JSON `null`) when GitHub has none.
-    pub item: Option<GhItem>,
+    pub item: Option<ForgeItem>,
     /// 0 for a live read.
     pub age_ms: u64,
     /// Where it came from.
@@ -219,7 +219,7 @@ pub struct GhBulkStats {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ListValue {
     /// PRs of each branch, in the order asked.
-    Heads(Vec<(String, Vec<GhItem>)>),
+    Heads(Vec<(String, Vec<ForgeItem>)>),
     /// A search.
     Search(SearchResult),
     /// A whole reply whose rows are not full items, so nothing is seeded from it.
@@ -227,7 +227,7 @@ pub enum ListValue {
 }
 
 impl ListValue {
-    fn items(&self) -> Vec<&GhItem> {
+    fn items(&self) -> Vec<&ForgeItem> {
         match self {
             Self::Heads(head) => head.iter().flat_map(|(_, value)| value).collect(),
             Self::Search(search) => search.items.iter().collect(),
@@ -429,7 +429,7 @@ impl<Transport: GraphQl> GhBulk<Transport> {
             .map(|entry| entry.held.clone())
     }
 
-    fn put(&self, state: &mut State, repo: &str, number: u64, item: Option<GhItem>) {
+    fn put(&self, state: &mut State, repo: &str, number: u64, item: Option<ForgeItem>) {
         state.seq = state.seq.saturating_add(1);
         let seq = state.seq;
         state.held.insert(
@@ -455,7 +455,7 @@ impl<Transport: GraphQl> GhBulk<Transport> {
     }
 
     /// Note an item another read already fetched (the claimed-PR batch), so a read of it costs no call.
-    pub fn seed(&self, item: GhItem) {
+    pub fn seed(&self, item: ForgeItem) {
         let (repo, number) = (item.repo.clone(), item.number);
         let mut state = self.lock();
         state.counters.seeded = state.counters.seeded.saturating_add(1);

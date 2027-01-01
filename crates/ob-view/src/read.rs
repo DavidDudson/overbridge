@@ -31,7 +31,7 @@ use crate::sidebar::{self, AgentIn, AgentInput, CheckIn, ClaimIn, StateIn, TopIn
 use crate::{
     Ordered, armada_summary, armadas, automation, caches, components, cost, departures, facts,
     feedback, find, finished, held, inbox, labels, progress, proposals, prs, reading, releases,
-    repos, requests, script, state as card, steps, tasks, top, turns, worklist,
+    repos, requests, script, state as card, steps, tasks, top, turns, work_index, worklist,
 };
 use ob_state::{Gauge, gauge_of};
 
@@ -563,18 +563,19 @@ fn releases_in(meta: &Path) -> Option<repos::ReleasesIn> {
         .and_then(|text| serde_json::from_str(&text).ok())
 }
 
-/// Every outcome record that reads, by workspace.
-fn outcome_records(meta: &Path) -> impl Iterator<Item = (String, ob_fs::outcome::Outcome)> {
+/// Every outcome record by workspace name.
+fn outcomes(meta: &Path) -> BTreeMap<String, ob_fs::outcome::Outcome> {
     fs::read_dir(meta.join("outcomes"))
         .into_iter()
         .flatten()
-        .filter_map(move |entry| {
+        .filter_map(|entry| {
             let name = entry.ok()?.file_name();
             let ws = name.to_str()?.strip_suffix(".json")?.to_owned();
             let record = ob_fs::outcome::read(meta, &ws).ok()??;
 
             Some((ws, record))
         })
+        .collect()
 }
 
 fn labels_view(meta: &Path, tops: &Tops) -> Result<Value, ViewError> {
@@ -582,7 +583,8 @@ fn labels_view(meta: &Path, tops: &Tops) -> Result<Value, ViewError> {
         .iter()
         .filter_map(|(ws, cache)| Some((ws.clone(), Headline::deserialize(cache.as_ref()).ok()?)))
         .collect();
-    let ended = outcome_records(meta)
+    let ended = outcomes(meta)
+        .into_iter()
         .map(|(ws, record)| {
             let title = labels::ended_title(&ws, &record);
 
@@ -603,8 +605,59 @@ fn labels_view(meta: &Path, tops: &Tops) -> Result<Value, ViewError> {
     }))
 }
 
+fn work_index_view(meta: &Path, settings: &Settings, now: u64) -> Result<Value, ViewError> {
+    let claims = state_in(meta)?
+        .workspaces
+        .iter()
+        .map(|(ws, workspace)| {
+            let repos = workspace
+                .repos
+                .iter()
+                .map(|(repo, claim)| {
+                    let claim = work_index::Claim {
+                        branch: claim.branch.clone(),
+                        pr: claim.pr,
+                    };
+
+                    (repo.to_owned(), claim)
+                })
+                .collect();
+
+            (ws.to_owned(), repos)
+        })
+        .collect();
+    let tops = settings
+        .tops
+        .iter()
+        .filter_map(|(ws, held)| Some((ws.clone(), work_index::Top::deserialize(&**held).ok()?)))
+        .collect();
+    let lineage = json_file(&meta.join("lineage.json"))
+        .as_ref()
+        .and_then(Value::as_object)
+        .into_iter()
+        .flatten()
+        .filter_map(|(key, entry)| {
+            Some((key.clone(), work_index::Lineage::deserialize(entry).ok()?))
+        })
+        .collect();
+
+    model(&work_index::work_index(&work_index::Input {
+        claims,
+        tops,
+        lineage,
+        records: outcomes(meta),
+        worklist: work_index::rows_of(settings.worklist.as_deref()),
+        lists: ["prs", "reviews"]
+            .iter()
+            .map(|kind| work_index::rows_of(settings.lists.get(kind)))
+            .collect(),
+        repos: registry(meta.parent().unwrap_or(meta)),
+        now,
+    }))
+}
+
 fn finished_list(meta: &Path, now: u64) -> Result<Value, ViewError> {
-    let records = outcome_records(meta).collect();
+    let records = outcomes(meta);
     let live = state_in(meta)?
         .workspaces
         .iter()
@@ -1955,6 +2008,7 @@ pub fn view_with(
         ("releases", None) => releases_view(meta),
         ("departures", None) => departures_view(meta),
         ("labels", None) => labels_view(meta, &settings.tops),
+        ("work-index", None) => work_index_view(meta, settings, probe.now_ms),
         ("automation", arg) => {
             let query =
                 automation::query(arg.unwrap_or_default(), probe.now_ms).ok_or_else(no_view)?;

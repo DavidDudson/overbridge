@@ -63,6 +63,9 @@ const APPS_USAGE: &str = include_str!("../../../proto/fixtures/gui/gui-apps-usag
 const FINISHED: &str = include_str!("../../../proto/fixtures/gui/gui-finished.full.json");
 const AUTOMATION: &str = include_str!("../../../proto/fixtures/gui/gui-automation.full.json");
 const RELEASES: &str = include_str!("../../../proto/fixtures/gui/gui-releases.full.json");
+const WORK_INDEX: &str = include_str!("../../../proto/fixtures/gui/gui-work-index.full.json");
+const WORK_INDEX_EMPTY: &str =
+    include_str!("../../../proto/fixtures/gui/gui-work-index.empty.json");
 const FINISHED_SUMMARY: &str =
     include_str!("../../../proto/fixtures/gui/gui-finished-summary.full.json");
 const FINISHED_TURNS: &str =
@@ -117,9 +120,11 @@ struct Views {
     apps: Value,
     apps_usage: Value,
     procs: Value,
+    milestones: Value,
     finished: Value,
     automation: Value,
     releases: Value,
+    work_index: Value,
     repos: Value,
     settings: Value,
 }
@@ -165,9 +170,11 @@ fn full() -> Views {
         apps: load(&APPS.replace(r#""w1""#, r#""ws1""#)),
         apps_usage: load(&APPS_USAGE.replace(r#""w1""#, r#""ws1""#)),
         procs: load(PROCS),
+        milestones: milestones(),
         finished: load(FINISHED),
         automation: load(AUTOMATION),
         releases: load(RELEASES),
+        work_index: load(WORK_INDEX),
         repos: load(REPOS),
         settings: load(SETTINGS),
     }
@@ -184,9 +191,11 @@ fn empty() -> Views {
         local: load(LOCAL_EMPTY),
         apps: load(APPS_EMPTY),
         apps_usage: json!({ "rows": [] }),
+        milestones: json!({ "entries": [] }),
         finished: json!({ "rows": [] }),
         automation: json!({ "rows": [], "workspaces": [], "actions": [] }),
         releases: json!({ "releases": [] }),
+        work_index: load(WORK_INDEX_EMPTY),
         repos: json!({ "repos": [] }),
         ..full()
     }
@@ -935,7 +944,7 @@ fn serve(views: &Views) -> Table {
     put("/view/labels".to_owned(), &labels());
     put("/view/proposals".to_owned(), &views.proposals);
     put(ARMADAS_PATH.to_owned(), &views.armadas);
-    put("/view/milestones".to_owned(), &milestones());
+    put("/view/milestones".to_owned(), &views.milestones);
     put(format!("{ARMADAS_PATH}/night"), &load(ARMADA_SUMMARY));
     put("/view/review".to_owned(), &views.review);
     put("/view/apps-usage".to_owned(), &views.apps_usage);
@@ -970,6 +979,7 @@ fn serve(views: &Views) -> Table {
         put(path.to_owned(), &views.automation);
     }
     put("/view/releases".to_owned(), &views.releases);
+    put("/view/work-index".to_owned(), &views.work_index);
     put("/view/settings".to_owned(), &views.settings);
     put("/view/repos".to_owned(), &views.repos);
     put("/view/checkout/web".to_owned(), &load(CHECKOUT));
@@ -1271,6 +1281,7 @@ fn failing(status: u16, message: &str) -> Table {
         "/view/pr-threads",
         "/view/stats",
         "/view/releases",
+        "/view/work-index",
         "/view/finished",
         "/view/automation",
         "/view/automation/24h~~~~",
@@ -1551,6 +1562,7 @@ mod tests {
         "/view/top/ws2",
         "/view/turns/ws1",
         "/view/turns/ws2",
+        "/view/work-index",
         "/view/worklist",
         "/view/ws-checks/ws1",
     ];
@@ -1655,8 +1667,8 @@ mod tests {
         let statuses =
             |scenario| -> Vec<u16> { table(scenario).values().map(|reply| reply.status).collect() };
 
-        assert_eq!(statuses(Scenario::Errors), vec![500; 34]);
-        assert_eq!(statuses(Scenario::OldServer), vec![404; 34]);
+        assert_eq!(statuses(Scenario::Errors), vec![500; 35]);
+        assert_eq!(statuses(Scenario::OldServer), vec![404; 35]);
         assert_eq!(statuses(Scenario::Offline), Vec::<u16>::new());
     }
 

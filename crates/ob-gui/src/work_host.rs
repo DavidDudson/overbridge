@@ -139,7 +139,7 @@ pub(super) fn area(
     let header = work_bar(
         tickets.then(|| this.tabs.work().chips()),
         &this.work.filter,
-        &this.theme,
+        &this.launched.theme,
         switches,
         move |chip, _, cx| {
             shell
@@ -185,7 +185,7 @@ pub(super) fn work_rows(this: &mut Shell, cx: &Context<'_, Shell>) -> AnyElement
     let folder = shell;
     work_table(
         &this.tabs.work().table(),
-        &this.theme,
+        &this.launched.theme,
         &this.work.scroll,
         Clicks {
             sort: move |column, _: &mut Window, cx: &mut App| {
@@ -229,7 +229,7 @@ fn work_held_area(this: &mut Shell, cx: &Context<'_, Shell>) -> AnyElement {
 
     work_held(
         &this.tabs.work().held(),
-        &this.theme,
+        &this.launched.theme,
         &this.work.scroll,
         move |ws, _, cx| {
             let _gone = shell.update(cx, |shell, cx| {
@@ -253,7 +253,7 @@ fn work_kanban_area(this: &mut Shell, cx: &Context<'_, Shell>) -> AnyElement {
         Server::Connected
     };
 
-    work_kanban(&board, &this.theme, &this.work.kanban, server, &on)
+    work_kanban(&board, &this.launched.theme, &this.work.kanban, server, &on)
 }
 
 fn on_card(
@@ -293,13 +293,13 @@ fn work_switches(this: &mut Shell, cx: &Context<'_, Shell>) -> Vec<Control> {
     let scoper = viewer.clone();
     let scope = scope_switch(
         this.tabs.work().scope(),
-        &this.theme,
+        &this.launched.theme,
         move |scope, _, cx| {
             let _gone = scoper.update(cx, |shell, cx| show_scope(shell, scope, cx));
         },
     );
     let project = project_picker(this, cx);
-    let view = view_switch(chosen_view, &this.theme, move |view, _, cx| {
+    let view = view_switch(chosen_view, &this.launched.theme, move |view, _, cx| {
         let _gone = viewer.update(cx, |shell, cx| {
             shell.tabs.work().show(view);
             shell
@@ -318,13 +318,13 @@ fn work_switches(this: &mut Shell, cx: &Context<'_, Shell>) -> Vec<Control> {
         let initiative = epic_level.then(|| initiative_picker(this, cx)).flatten();
         let view = *this.tabs.work().graph_view();
         let input = graph_sender(cx);
-        let zoom = controls(&this.theme, &view, &input);
+        let zoom = controls(&this.launched.theme, &view, &input);
         [Some(level), initiative, Some(zoom)]
     } else {
         // a board has its own columns, so nothing groups it
         let grouping = (chosen_view == WorkView::List).then(|| {
             let chosen = this.tabs.work().grouping();
-            group_switch(chosen, &this.theme, move |grouping, _, cx| {
+            group_switch(chosen, &this.launched.theme, move |grouping, _, cx| {
                 let _gone = grouper.update(cx, |shell, cx| group_work(shell, grouping, cx));
             })
         });
@@ -343,7 +343,7 @@ fn show_blocked_button(this: &mut Shell, cx: &Context<'_, Shell>) -> Control {
     let shell = cx.entity().downgrade();
     let show = this.tabs.work().shows_blocked();
 
-    blocked_toggle(show, &this.theme, move |show, _, cx| {
+    blocked_toggle(show, &this.launched.theme, move |show, _, cx| {
         let _gone = shell.update(cx, |shell, cx| {
             shell.tabs.work().set_show_blocked(show);
             cx.notify();
@@ -370,7 +370,7 @@ fn matches_button(this: &mut Shell, cx: &Context<'_, Shell>) -> Control {
         ("work-matches-toggle", WORK_MATCHES),
         label,
         None,
-        &this.theme,
+        &this.launched.theme,
         &toggle,
     )
 }
@@ -378,9 +378,13 @@ fn matches_button(this: &mut Shell, cx: &Context<'_, Shell>) -> Control {
 fn work_level(this: &Shell, epic_level: bool, cx: &Context<'_, Shell>) -> Control {
     let shell = cx.entity().downgrade();
 
-    level_switch(epic_level, &this.theme, move |epic_level, _, cx| {
-        let _gone = shell.update(cx, |shell, cx| show_level(shell, epic_level, cx));
-    })
+    level_switch(
+        epic_level,
+        &this.launched.theme,
+        move |epic_level, _, cx| {
+            let _gone = shell.update(cx, |shell, cx| show_level(shell, epic_level, cx));
+        },
+    )
 }
 
 fn show_level(this: &mut Shell, epic_level: bool, cx: &mut Context<'_, Shell>) {
@@ -409,7 +413,7 @@ fn initiative_picker(this: &mut Shell, cx: &Context<'_, Shell>) -> Option<Contro
     let width = button_width(&label) + f32::from(size::ICON);
     let entries = initiative_entries(this, cx);
     let shell = cx.entity().downgrade();
-    let button = Button::new("work-initiative", label, &this.theme)
+    let button = Button::new("work-initiative", label, &this.launched.theme)
         .variant(Variant::Secondary)
         .icon(Lucide::ChevronDown)
         .on_press(WORK_INITIATIVE_MENU, move |_, window, cx| {
@@ -431,7 +435,7 @@ fn initiative_picker(this: &mut Shell, cx: &Context<'_, Shell>) -> Option<Contro
                 .initiative_menu
                 .open
                 .as_ref()
-                .map(|menu| menu.hanging(&this.theme)),
+                .map(|menu| menu.hanging(&this.launched.theme)),
         )
         .into_any_element();
 
@@ -463,7 +467,7 @@ fn project_picker(this: &mut Shell, cx: &Context<'_, Shell>) -> Option<Control> 
     let width = button_width(&label) + f32::from(size::ICON);
     let entries = project_entries(this, cx);
     let shell = cx.entity().downgrade();
-    let button = Button::new("work-project", label, &this.theme)
+    let button = Button::new("work-project", label, &this.launched.theme)
         .variant(Variant::Secondary)
         .icon(Lucide::ChevronDown)
         .on_press(WORK_PROJECT_MENU, move |_, window, cx| {
@@ -485,7 +489,7 @@ fn project_picker(this: &mut Shell, cx: &Context<'_, Shell>) -> Option<Control> 
                 .project_menu
                 .open
                 .as_ref()
-                .map(|menu| menu.hanging(&this.theme)),
+                .map(|menu| menu.hanging(&this.launched.theme)),
         )
         .into_any_element();
 
@@ -521,7 +525,7 @@ fn click_projects(this: &mut Shell, window: &mut Window, cx: &mut Context<'_, Sh
         return;
     }
     let entries = project_entries(this, cx);
-    let menu = Dropped::open(&entries, &this.theme, window, cx, |shell, cx| {
+    let menu = Dropped::open(&entries, &this.launched.theme, window, cx, |shell, cx| {
         shell.tabs.project_menu.open = None;
         cx.notify();
     });
@@ -554,7 +558,7 @@ fn click_initiatives(this: &mut Shell, window: &mut Window, cx: &mut Context<'_,
         return;
     }
     let entries = initiative_entries(this, cx);
-    let menu = Dropped::open(&entries, &this.theme, window, cx, |shell, cx| {
+    let menu = Dropped::open(&entries, &this.launched.theme, window, cx, |shell, cx| {
         shell.tabs.initiative_menu.open = None;
         cx.notify();
     });
@@ -575,15 +579,15 @@ pub(super) fn work_graph_area(this: &mut Shell, cx: &Context<'_, Shell>) -> AnyE
         .flex()
         .flex_col()
         .size_full()
-        .child(lines_view::listed(&table.above, &this.theme))
+        .child(lines_view::listed(&table.above, &this.launched.theme))
         .child(div().flex_1().min_h_0().child(work_graph(
             graph,
             view,
-            &this.theme,
+            &this.launched.theme,
             &input,
             &ob_gui_views::EdgeKind::ALL,
         )))
-        .child(lines_view::listed(&table.below, &this.theme))
+        .child(lines_view::listed(&table.below, &this.launched.theme))
         .into_any_element()
 }
 
@@ -652,7 +656,7 @@ pub(super) fn work_picks_area(this: &mut Shell, cx: &Context<'_, Shell>) -> Opti
 
     Some(work_picks(
         picks,
-        &this.theme,
+        &this.launched.theme,
         PickActions {
             loops: LoopActions {
                 at_once: move |at_once: u32, _: &mut Window, cx: &mut App| {
@@ -740,11 +744,11 @@ pub(super) fn press_levels(
             if let Some((from, call)) = this.tabs.take_call() {
                 this.post_tab_call(from, call, cx);
             }
-            window.focus(&this.focus, cx);
+            window.focus(&this.window.focus, cx);
         }
         LevelsPress::Cancel => {
             this.work.levels_fields = None;
-            window.focus(&this.focus, cx);
+            window.focus(&this.window.focus, cx);
         }
     }
     cx.notify();
@@ -780,7 +784,7 @@ pub(super) fn work_panel(
         return Some(matches_panel(
             matches,
             width,
-            &this.theme,
+            &this.launched.theme,
             &LevelsView {
                 editing: this.work.levels_fields.as_deref(),
                 press: Rc::new(move |press, window, cx| {
@@ -802,7 +806,7 @@ pub(super) fn work_panel(
     Some(work_detail(
         detail,
         width,
-        &this.theme,
+        &this.launched.theme,
         PanelActions {
             open: |link: &str, _: &mut Window, cx: &mut App| {
                 cx.open_url(link);
@@ -840,7 +844,7 @@ pub(super) fn work_filter_field(
                 shell.tabs.work().set_filter(&text);
                 cx.notify();
             }
-            InputEvent::PressEnter { .. } => window.focus(&shell.focus, cx),
+            InputEvent::PressEnter { .. } => window.focus(&shell.window.focus, cx),
             InputEvent::Focus | InputEvent::Blur => {}
         },
     )
@@ -864,7 +868,7 @@ pub(super) fn leave_work_filter(
         .filter
         .update(cx, |field, cx| field.set_value("", window, cx));
     this.tabs.work().set_filter("");
-    window.focus(&this.focus, cx);
+    window.focus(&this.window.focus, cx);
     cx.notify();
 
     true

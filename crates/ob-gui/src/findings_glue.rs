@@ -91,7 +91,7 @@ pub(super) fn take_keys(shell: &mut Shell, window: &mut Window, cx: &mut Context
     shell.focus_turns(false);
     shell.diff.column.blur();
     shell.findings.take_keys();
-    window.focus(&shell.focus, cx);
+    window.focus(&shell.window.focus, cx);
     cx.notify();
 }
 
@@ -143,7 +143,7 @@ fn keys_after(shell: &mut Shell, then: Then, window: &mut Window, cx: &mut Conte
         Then::Stay => take_keys(shell, window, cx),
         Then::Diff => {
             release(shell);
-            window.focus(&shell.focus, cx);
+            window.focus(&shell.window.focus, cx);
         }
     }
 }
@@ -228,5 +228,5 @@ pub(super) fn press(
 }
 
 pub(super) fn area(shell: &Shell, cx: &Context<'_, Shell>) -> AnyElement {
-    findings_host::area(&shell.findings, &shell.theme, on_review(shell), cx)
+    findings_host::area(&shell.findings, &shell.launched.theme, on_review(shell), cx)
 }

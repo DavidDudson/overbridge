@@ -10,7 +10,8 @@ use std::path::Path;
 use std::time::Duration;
 
 use ob_cli::Env;
-use ob_gh::{CiRuns, CliError, GhCall, GhProcess, GhRunner as _, RunIds};
+use ob_forge::{CiRuns, RunIds};
+use ob_gh::{CliError, GhCall, GhProcess, GhRunner as _};
 use ob_ids::RepoSlug;
 use ob_refresh::worklist_board::js_trim;
 use ob_refresh::worklist_values::Values;

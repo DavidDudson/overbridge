@@ -1,6 +1,7 @@
 //! The viewer's pending review on a pull request: line comments only its author sees until it is submitted.
 //! GitHub allows one per pull request, so it is found before anything is added.
 
+use ob_forge::{Found, LineComment, PendingNote, PendingReview};
 use serde_json::{Value, json};
 
 use crate::failure::GhFailure;
@@ -20,42 +21,6 @@ const DISCARD: &str =
     "mutation($id:ID!){ deletePullRequestReviewComment(input:{id:$id}){ clientMutationId } }";
 const DROP: &str = "mutation($id:ID!){ deletePullRequestReview(input:{pullRequestReviewId:$id}){ clientMutationId } }";
 const SUBMIT: &str = "mutation($id:ID!,$event:PullRequestReviewEvent!,$body:String){ submitPullRequestReview(input:{pullRequestReviewId:$id,event:$event,body:$body}){ clientMutationId } }";
-
-/// A comment on one line, or on the lines from `start` to `line` of one side.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct LineComment<'a> {
-    pub path: &'a str,
-    pub body: &'a str,
-    pub line: u64,
-    pub start: Option<u64>,
-    /// `start` is on the removed side.
-    pub start_left: bool,
-    /// On the removed side.
-    pub left: bool,
-}
-
-/// The pull request and, when the viewer has one, their pending review.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Found {
-    pub pr: String,
-    pub review: Option<PendingReview>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct PendingReview {
-    pub id: String,
-    pub comments: u64,
-    /// The first 100 of them.
-    pub notes: Vec<PendingNote>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct PendingNote {
-    pub path: String,
-    pub body: String,
-    pub line: u64,
-    pub sha: Option<String>,
-}
 
 fn pending_note(node: &Value) -> Option<PendingNote> {
     Some(PendingNote {

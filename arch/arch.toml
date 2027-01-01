@@ -59,6 +59,7 @@ ob-gui-views = 4
 ob-gui-chat = 6                      # draws on the data-view lines of ob-gui-views (4)
 ob-request-policy = 1
 ob-request-cmd = 6
+ob-forge = 2                         # forge-neutral PR, check and review types: ob-gh and the engine crates read them
 ob-gh = 3
 ob-gitrun = 2
 ob-prlist = 1
@@ -169,7 +170,7 @@ roots = ["ob", "obd", "ob-hook", "ob-gui"]
 # How often engine sources name each provider (every crate's src but ob-provider-* and xtask). The count must equal the
 # number here: a change that removes names lowers it, and nothing raises it.
 [provider-names]
-github = 1170
+github = 1166
 jira = 158
 copilot = 59
 coderabbit = 90

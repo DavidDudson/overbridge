@@ -75,6 +75,12 @@ pub struct Issue {
     pub url: String,
     pub pull: bool,
     pub labels: Vec<String>,
+    /// The first assignee's login.
+    pub assignee: Option<String>,
+    /// Its parent issue's `owner/name` and number.
+    pub parent: Option<(String, u64)>,
+    /// How long ago the held item was read.
+    pub age_ms: u64,
 }
 
 /// The strings of a label list.
@@ -91,7 +97,7 @@ fn names(labels: Option<&Value>) -> Vec<String> {
 /// What the item store says of one number.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Item {
-    Found(Issue),
+    Found(Box<Issue>),
     /// GitHub has none, or the server could not read it.
     Unread,
     /// No server answered: read it with `gh`.
@@ -127,13 +133,25 @@ pub(crate) fn item(shared: Shared<'_>, repo: &str, number: u64, fresh: bool) -> 
     };
 
     match (text("title"), text("state"), text("url"), text("kind")) {
-        (Some(title), Some(state), Some(url), Some(kind)) => Item::Found(Issue {
+        (Some(title), Some(state), Some(url), Some(kind)) => Item::Found(Box::new(Issue {
             title,
             state,
             url,
+            age_ms: found.get("ageMs").and_then(Value::as_u64).unwrap_or(0),
             pull: kind == "pr",
             labels: names(held.and_then(|item| item.get("labels"))),
-        }),
+            assignee: names(held.and_then(|item| item.get("assignees")))
+                .into_iter()
+                .next(),
+            parent: held.and_then(|item| {
+                let parent = item.get("parent")?;
+
+                Some((
+                    parent.get("repo")?.as_str()?.to_owned(),
+                    parent.get("number")?.as_u64()?,
+                ))
+            }),
+        })),
         _ => Item::Unread,
     }
 }

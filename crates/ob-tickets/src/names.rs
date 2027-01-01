@@ -31,6 +31,36 @@ pub fn trailing_number(id: &str) -> &str {
         .unwrap_or(id)
 }
 
+/// The most characters a slug of an item title takes in a name.
+pub const SLUG_MAX: usize = 40;
+
+// arch-allow(bare-primitive): titles are raw text
+/// Lowercase, hyphen-separated slug of `text`, at most `max` characters, never ending in a hyphen.
+#[must_use]
+pub fn slug(text: &str, max: usize) -> String {
+    let mut out = String::new();
+    let mut gap = false;
+
+    for found in text.to_lowercase().chars() {
+        if found.is_ascii_lowercase() || found.is_ascii_digit() {
+            if gap && !out.is_empty() {
+                out.push('-');
+            }
+            gap = false;
+            out.push(found);
+        } else {
+            gap = true;
+        }
+    }
+    let mut cut: String = out.chars().take(max).collect();
+
+    while cut.ends_with('-') {
+        cut.pop();
+    }
+
+    cut
+}
+
 // arch-allow(bare-primitive): templates are raw text
 /// Fill `{name}` placeholders (lowercase letters only) from `vars`; a name with no value stays as written.
 #[must_use]
@@ -69,6 +99,32 @@ mod tests {
     use rstest::rstest;
 
     use super::*;
+    use crate::{Style, Tickets};
+
+    const STYLE: Style = Style {
+        normalize: |project, id| format!("{project}-{id}"),
+        workspace: String::new,
+        next_workspace: || None,
+    };
+
+    #[rstest]
+    #[case(Some("Add a retry: to Login!"), "app-add-a-retry-to-login")]
+    #[case(
+        Some("Rewrite the whole of the settings screen so it loads"),
+        "app-rewrite-the-whole-of-the-settings-screen"
+    )]
+    #[case(Some("日本語"), "app-ENG-5")]
+    #[case(None, "app-ENG-5")]
+    fn names_a_workspace_from_the_title(#[case] title: Option<&str>, #[case] name: &str) {
+        let tickets = Tickets::new(STYLE, "ENG", None);
+
+        let template = ["{repo}-{titl", "e}"].concat();
+
+        assert_eq!(
+            tickets.workspace_name("5", "app", Some(&template), title),
+            name
+        );
+    }
 
     #[rstest]
     #[case("ENG-123", "123")]

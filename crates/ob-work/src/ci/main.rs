@@ -3,7 +3,7 @@
 use std::fmt::Write as _;
 use std::path::Path;
 
-use ob_gh::LogTarget;
+use ob_forge::LogTarget;
 use serde_json::Value;
 
 use super::logs::one_log;

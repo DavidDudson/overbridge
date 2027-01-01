@@ -113,6 +113,11 @@ fn file_links_follow_the_ide() {
     assert_eq!(file_link_section(Some(&no_github)), "");
     assert_eq!(Ide::named("emacs"), None);
     assert_eq!(Ide::from_env(Some(" zed ")), Some(zed));
+    assert_eq!(Ide::from_env(Some("code")), Ide::named("vscode"));
+    assert_eq!(
+        Ide::from_env(Some("/usr/bin/code -w")),
+        Ide::named("vscode")
+    );
     assert_eq!(
         file_link_section(Some(&none)),
         "\n## File references\n\nWrite every file reference in your replies, plans and summaries as a markdown link the user can click, never as\nbare text. Give a line whenever the point is a spot in the file: label it `<file>:<line>`, or `<file>:<start>-<end>`\nfor a range. A bare `<file>` label is only for the file as a whole (its links then use line 1). In a link target,\nwrite a space as `%20` and parentheses as `%28` and `%29`, so the link does not break. Like this:\n\n[AGENTS.md:268](https://github.com/<owner>/<repo>/blob/<sha>/AGENTS.md#L268)\n\n- Link: `https://github.com/{owner}/{repo}/blob/{sha}/{relpath}#L{line}`.\n- `{path}` is the absolute path, never a relative one. `{relpath}` is the path from the repo root. `{line}` is the line number.\n  For a range, `{line}` is its first line, and the GitHub link ends `#L<start>-L<end>`.\n- `{owner}` and `{repo}` come from `git remote get-url origin`. `{sha}` is `git rev-parse HEAD` in that repo, so the link\n  stays on the commit you read. It resolves on GitHub only once that commit is pushed. For a file outside a\n  GitHub repo, use its absolute path as the label and leave the GitHub link out.\n"

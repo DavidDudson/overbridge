@@ -6,6 +6,7 @@ use jiff::tz::TimeZone;
 use ob_section::{Reload, Scope, Section};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
 use crate::Cron;
 
@@ -62,29 +63,53 @@ impl SchedulesSection {
                 self.time_zone
             )
         });
-        let jobs = self.jobs.iter().flat_map(|(name, job)| {
-            let path = format!("schedules.jobs.{name}");
-            let cron = job
-                .cron
-                .parse::<Cron>()
-                .err()
-                .map(|why| format!("{path}.cron: {why}"));
-            let repo = if job.repo.is_empty() {
-                Some(format!("{path}.repo: is empty"))
-            } else {
-                (!registered(&job.repo))
-                    .then(|| format!("{path}.repo: `{}` is not in repos.toml", job.repo))
-            };
-            let task = job
-                .task
-                .trim()
-                .is_empty()
-                .then(|| format!("{path}.task: is empty"));
-
-            [cron, repo, task].into_iter().flatten()
-        });
+        let jobs = self
+            .jobs
+            .keys()
+            .flat_map(|name| self.job_problems(name, &registered));
 
         zone.into_iter().chain(jobs).collect()
+    }
+
+    /// The problems of the schedule `name` alone.
+    #[must_use]
+    pub fn job_problems(&self, name: &str, registered: impl Fn(&str) -> bool) -> Vec<String> {
+        let Some(job) = self.jobs.get(name) else {
+            return Vec::new();
+        };
+        let path = format!("schedules.jobs.{name}");
+        let cron = job
+            .cron
+            .parse::<Cron>()
+            .err()
+            .map(|why| format!("{path}.cron: {why}"));
+        let repo = if job.repo.is_empty() {
+            Some(format!("{path}.repo: is empty"))
+        } else {
+            (!registered(&job.repo))
+                .then(|| format!("{path}.repo: `{}` is not in repos.toml", job.repo))
+        };
+        let task = job
+            .task
+            .trim()
+            .is_empty()
+            .then(|| format!("{path}.task: is empty"));
+
+        [cron, repo, task].into_iter().flatten().collect()
+    }
+
+    /// The section of the root config: `read` is its text, parsed with the caller's YAML parser. No file declares
+    /// nothing; none when the file cannot be read or parsed, which is not the same as declaring nothing.
+    #[must_use]
+    pub fn of_root(
+        read: std::io::Result<String>,
+        parse: impl FnOnce(&str) -> Option<Value>,
+    ) -> Option<Self> {
+        match read {
+            Ok(text) => parse(&text).and_then(|top| Self::load(&top).ok()),
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => Some(Self::default()),
+            Err(_) => None,
+        }
     }
 }
 

@@ -34,7 +34,7 @@ fn ink(theme: &Theme, token: Token) -> gpui::Rgba {
 }
 
 fn card(this: &Shell, entry: ArmadaEntry, cx: &Context<'_, Shell>) -> AnyElement {
-    let theme = &this.theme;
+    let theme = &this.launched.theme;
     let workspaces = this.controller.workspaces();
     let head = workspaces
         .armadas()

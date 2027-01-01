@@ -150,6 +150,7 @@ impl TopStore {
             events.publish(&format!("top:{ws}"));
             events.publish("sidebar");
             events.publish("labels");
+            events.publish("work-index");
         }
 
         Reply::json(200, &json!({ "served": ws }))

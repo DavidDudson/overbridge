@@ -91,6 +91,8 @@ pub(crate) struct Gathered {
     pub stack_unmerged: usize,
     pub stack_ready: bool,
     pub unread: usize,
+    /// The repos of the claims not read, whose rows are the last cache's.
+    pub unread_repos: Vec<String>,
     /** Each claimed PR's view as the buttons see it: the reply, plus its thread counts. */
     pub views: Vec<(String, Option<Value>)>,
 }
@@ -1005,6 +1007,7 @@ fn count_pr(gathered: &mut Gathered, claim: &Claim, view: Option<&Value>) {
 /// The rows the last read had, while they were built for this branch and PR.
 fn keep_missed_rows(reader: &Reader<'_>, gathered: &mut Gathered, claim: &Claim) {
     gathered.unread = gathered.unread.saturating_add(1);
+    gathered.unread_repos.push(claim.repo.clone());
     let built_for = reader
         .old
         .branches

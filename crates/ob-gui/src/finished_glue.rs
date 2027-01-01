@@ -49,7 +49,7 @@ pub(super) fn restart(
         let call = finished_restart_call(&name, at);
         let _gone = weak.update(cx, |shell, cx| shell.post_reply(Reply::Restarted, call, cx));
     })
-    .open(&shell.theme, window, cx);
+    .open(&shell.launched.theme, window, cx);
 }
 
 pub(super) fn turn(shell: &mut Shell, act: TurnAct, cx: &mut Context<'_, Shell>) {
@@ -72,7 +72,7 @@ pub(super) fn find_key(
         "escape" => {
             shell.finished.clear(window, cx);
             search(shell, "", cx);
-            window.focus(&shell.focus, cx);
+            window.focus(&shell.window.focus, cx);
         }
         "up" | "down" => {
             shell.tabs.key(Tab::Finished, &key_of(keystroke));

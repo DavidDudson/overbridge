@@ -8,7 +8,7 @@ use serde_json::Value;
 use crate::prlist_refresh::Gh;
 use crate::shared_read::Shared;
 use crate::top_json::{Json, Unserved, parse};
-use crate::top_port::{ItemRead, ItemSettings, Node, TopProvider};
+use crate::top_port::{Facts, ItemRead, ItemSettings, Node, TopProvider};
 
 /// A refetch waits until the stored title or lineage is this old (ms).
 const TTL_MS: i64 = 10 * 60_000;
@@ -75,6 +75,22 @@ fn labels_entry(labels: &[String]) -> Option<(String, Json)> {
     })
 }
 
+fn facts_entries(facts: &Facts) -> impl Iterator<Item = (String, Json)> {
+    [
+        ("category", &facts.category),
+        ("assignee", &facts.assignee),
+        ("kind", &facts.kind),
+    ]
+    .into_iter()
+    .filter_map(|(name, value)| Some((name.to_owned(), Json::Str(value.clone()?))))
+    .chain(
+        facts
+            .hidden
+            .then(|| ("hidden".to_owned(), Json::Bool(true))),
+    )
+    .chain((facts.age_ms > 0).then(|| ("ageMs".to_owned(), Json::Int(facts.age_ms.to_string()))))
+}
+
 /// The stored row of a node.
 fn node_json(node: &Node) -> Json {
     let text = |value: &str| Json::Str(value.to_owned());
@@ -90,6 +106,7 @@ fn node_json(node: &Node) -> Json {
         fields
             .into_iter()
             .chain(labels_entry(&node.labels))
+            .chain(facts_entries(&node.facts))
             .collect(),
     )
 }
@@ -103,6 +120,16 @@ fn node_of(row: &Json) -> Option<Node> {
         status: text("status")?,
         url: text("url")?,
         labels: names_of(row.get("labels")),
+        facts: Facts {
+            category: text("category"),
+            assignee: text("assignee"),
+            kind: text("kind"),
+            hidden: matches!(row.get("hidden"), Some(Json::Bool(true))),
+            age_ms: match row.get("ageMs") {
+                Some(Json::Int(age)) => age.parse().unwrap_or(0),
+                _ => 0,
+            },
+        },
     })
 }
 
@@ -284,12 +311,14 @@ pub(crate) fn read(pm: &Pm, rd: &Read<'_>, branch: &str) -> Result<Option<Item>,
             status: String::new(),
             url: link.clone(),
             labels: Vec::new(),
+            facts: Facts::default(),
         };
 
         vec![row(&link, &only)]
     } else {
         nodes
             .iter()
+            .filter(|node| !node.facts.hidden)
             .map(|node| {
                 let url = if node.url.is_empty() {
                     page(&mut source, &node.id)?
@@ -329,6 +358,7 @@ mod tests {
     const PLAIN: Style = Style {
         normalize: |_, id| id.to_owned(),
         workspace: String::new,
+        next_workspace: || None,
     };
 
     /// A provider that takes any block.

@@ -81,6 +81,11 @@ pub(super) fn area(shell: &Shell, cx: &Context<'_, Shell>) -> AnyElement {
             }
         });
     });
-    repos_view::screen(&shell.repos, &shell.running.model, &shell.theme, &on_intent)
-        .into_any_element()
+    repos_view::screen(
+        &shell.repos,
+        &shell.running.model,
+        &shell.launched.theme,
+        &on_intent,
+    )
+    .into_any_element()
 }

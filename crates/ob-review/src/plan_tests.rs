@@ -271,7 +271,7 @@ fn the_pr_and_item_text_land_in_the_shared_context_and_stay_out_of_the_plan() {
         }
     };
     let issue = |_: &Path, project: Option<&str>, number: u64| {
-        serde_json::from_value::<ob_gh::GhItem>(serde_json::json!({
+        serde_json::from_value::<ob_forge::ForgeItem>(serde_json::json!({
             "number": number, "kind": "issue", "repo": "a/b", "title": format!("Thing of {}", project.unwrap_or_default()), "state": "OPEN",
             "url": "u", "labels": [], "body": "the criteria", "complete": true,
             "comments": [{ "author": "kim", "at": "2026-01-02", "body": "and errors too" }],

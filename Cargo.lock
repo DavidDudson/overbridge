@@ -5658,6 +5658,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "ob-forge"
+version = "0.1.0-dev"
+dependencies = [
+ "ob-prlist",
+ "regress",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "ob-frame"
 version = "0.1.0-dev"
 dependencies = [
@@ -5684,6 +5694,7 @@ name = "ob-gh"
 version = "0.1.0-dev"
 dependencies = [
  "jiff 1.1.1",
+ "ob-forge",
  "ob-fs",
  "ob-gitrun",
  "ob-ids",
@@ -5799,9 +5810,11 @@ dependencies = [
  "log",
  "ob-action",
  "ob-browser",
+ "ob-channel",
  "ob-config",
  "ob-daemon-http",
  "ob-diff",
+ "ob-env",
  "ob-feed",
  "ob-fs",
  "ob-gui-api",
@@ -6160,6 +6173,7 @@ dependencies = [
 name = "ob-life"
 version = "0.1.0-dev"
 dependencies = [
+ "jiff 1.1.1",
  "ob-action",
  "ob-apps",
  "ob-armada",
@@ -6172,6 +6186,7 @@ dependencies = [
  "ob-daemon-proto",
  "ob-decor-run",
  "ob-findings",
+ "ob-forge",
  "ob-fs",
  "ob-gh",
  "ob-git",
@@ -6194,6 +6209,7 @@ dependencies = [
  "ob-provider-jira-run",
  "ob-pty",
  "ob-refresh",
+ "ob-schedules",
  "ob-section",
  "ob-shellview",
  "ob-spawn",
@@ -6574,6 +6590,7 @@ dependencies = [
 name = "ob-provider-github-actions-run"
 version = "0.1.0-dev"
 dependencies = [
+ "ob-forge",
  "ob-fs",
  "ob-gh",
  "ob-prlist",
@@ -6920,6 +6937,7 @@ dependencies = [
  "ob-config",
  "ob-env",
  "ob-findings",
+ "ob-forge",
  "ob-fs",
  "ob-gh",
  "ob-glob",
@@ -7194,7 +7212,9 @@ dependencies = [
  "ob-apps",
  "ob-cli",
  "ob-config",
+ "ob-env",
  "ob-git",
+ "ob-proc",
  "ob-proto",
  "ob-provider-all",
  "ob-shellview",
@@ -7279,8 +7299,8 @@ dependencies = [
 name = "ob-watch"
 version = "0.1.0-dev"
 dependencies = [
+ "ob-forge",
  "ob-fs",
- "ob-gh",
  "ob-ids",
  "ob-prlist",
  "ob-proto",
@@ -7315,6 +7335,7 @@ dependencies = [
  "ob-diff",
  "ob-diff-panel",
  "ob-findings",
+ "ob-forge",
  "ob-fs",
  "ob-gh",
  "ob-git",
@@ -7379,6 +7400,7 @@ dependencies = [
  "ob-config",
  "ob-config-run",
  "ob-env",
+ "ob-forge",
  "ob-fs",
  "ob-gh",
  "ob-git",
@@ -7495,6 +7517,7 @@ dependencies = [
  "ob-env",
  "ob-findings",
  "ob-finish",
+ "ob-forge",
  "ob-fs",
  "ob-gh",
  "ob-git",
@@ -7542,6 +7565,7 @@ dependencies = [
  "ob-refresh",
  "ob-release",
  "ob-request",
+ "ob-schedules",
  "ob-section",
  "ob-shellview",
  "ob-spawn",
