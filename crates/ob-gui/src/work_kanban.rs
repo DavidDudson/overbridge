@@ -29,35 +29,48 @@ pub(crate) enum CardAct {
 
 pub(crate) type OnCard = Rc<dyn Fn(&str, CardAct, &mut Window, &mut App)>;
 
+#[derive(PartialEq, Eq)]
+struct Spot {
+    key: String,
+    state: Option<String>,
+    across: usize,
+    depth: usize,
+}
+
 /// Where the board and each of its columns are scrolled to.
 #[derive(Default)]
 pub(crate) struct KanbanScroll {
     across: ScrollHandle,
-    columns: BTreeMap<String, ScrollHandle>,
-    /// The selected card's key, column and depth when last scrolled to, so the user's own
+    columns: BTreeMap<Option<String>, ScrollHandle>,
+    /// The selected card and where it was when last scrolled to, so the user's own
     /// scrolling is left alone.
-    revealed: Option<(String, String, usize)>,
+    revealed: Option<Spot>,
 }
 
 impl KanbanScroll {
     pub(crate) fn follow(&mut self, board: &KanbanBoard) {
         for column in &board.columns {
-            self.columns.entry(column.title.clone()).or_default();
+            self.columns.entry(column.state.clone()).or_default();
         }
 
         let selected = board.columns.iter().enumerate().find_map(|(at, column)| {
             let depth = column.cards.iter().position(|card| card.selected)?;
             let card = column.cards.get(depth)?;
 
-            Some((at, (card.key.clone(), column.title.clone(), depth)))
+            Some(Spot {
+                key: card.key.clone(),
+                state: column.state.clone(),
+                across: at,
+                depth,
+            })
         });
-        let Some((at, spot)) = selected else {
+        let Some(spot) = selected else {
             return;
         };
         if self.revealed.as_ref() != Some(&spot) {
-            self.across.scroll_to_item(at);
-            if let Some(column) = self.columns.get(&spot.1) {
-                column.scroll_to_item(spot.2);
+            self.across.scroll_to_item(spot.across);
+            if let Some(column) = self.columns.get(&spot.state) {
+                column.scroll_to_item(spot.depth);
             }
             self.revealed = Some(spot);
         }
@@ -170,7 +183,7 @@ pub(crate) fn work_kanban(
     let columns = board
         .columns
         .iter()
-        .filter_map(|column| Some((column, scroll.columns.get(&column.title)?)))
+        .filter_map(|column| Some((column, scroll.columns.get(&column.state)?)))
         .map(|(column, handle)| {
             div()
                 .flex()
@@ -195,7 +208,10 @@ pub(crate) fn work_kanban(
                 )
                 .child(
                     div()
-                        .id(SharedString::from(format!("work-column:{}", column.title)))
+                        .id(SharedString::from(format!(
+                            "work-column:{:?}",
+                            column.state
+                        )))
                         .flex()
                         .flex_col()
                         .flex_1()

@@ -837,7 +837,7 @@ impl WorklistPane {
         let found = self.slot.model().and_then(|list| {
             self.shown(list)
                 .iter()
-                .position(|row| row_key(row.work) == key)
+                .position(|row| work_kanban::card_key(row.work) == key)
         });
         if let Some(index) = found {
             self.select(index);
@@ -2294,8 +2294,8 @@ mod tests {
         press(&mut pane, &["v", "v"]);
         let at = |pane: &WorklistPane| pane.detail().map(|detail| detail.key);
 
-        assert!(pane.select_card("u2"));
-        assert!(!pane.select_card("u9"), "a ticket that left the board");
+        assert!(pane.select_card("app|u2"));
+        assert!(!pane.select_card("app|u9"), "a ticket that left the board");
         assert_eq!(at(&pane), Some("app#2".to_owned()));
 
         pane.refresh_bindings(&served(
@@ -2303,6 +2303,41 @@ mod tests {
         ));
         press(&mut pane, &["h"]);
         assert_eq!(at(&pane), Some("app#2".to_owned()));
+    }
+
+    #[test]
+    fn unlinked_twins_stay_apart_and_a_dependency_marks_its_card_blocked() {
+        let row = |repo: &str, state: Option<&str>, blocked_by: &[&str]| {
+            serde_json::json!({
+                "repo": repo, "id": "5", "title": repo, "url": "", "status": "todo",
+                "state": state, "labels": [], "blockedBy": blocked_by, "updatedAt": "",
+            })
+        };
+        let model = serde_json::json!({
+            "at": 0,
+            "notes": [],
+            "rows": [row("app", None, &[]), row("lib", Some("No status"), &["app#5"])],
+        });
+        let mut pane = WorklistPane::new();
+        pane.refresh(&served(&model.to_string()));
+        pane.set_show_blocked(true);
+        press(&mut pane, &["v", "v"]);
+
+        assert!(pane.select_card("lib|5"));
+        let columns = pane.kanban().columns;
+        let seen: Vec<_> = columns
+            .iter()
+            .flat_map(|column| {
+                column.cards.iter().map(|card| {
+                    let marked = card.facts.iter().any(|fact| fact.text == "Blocked");
+                    (column.state.as_deref(), card.selected, marked)
+                })
+            })
+            .collect();
+        assert_eq!(
+            seen,
+            [(None, false, false), (Some("No status"), true, true)]
+        );
     }
 
     fn by_epic_model() -> String {

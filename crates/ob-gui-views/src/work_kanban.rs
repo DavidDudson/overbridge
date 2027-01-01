@@ -8,7 +8,7 @@ use ob_proto::gui::{WorkRow, WorkStatus, Worklist};
 use crate::lines::{Span, ViewLine};
 use crate::work_graph::priority_span;
 use crate::work_people::{owner_span, pr_span};
-use crate::worklist::{Row, row_key};
+use crate::worklist::{Row, blocked, row_key};
 
 const NO_STATUS: &str = "No status";
 
@@ -31,6 +31,8 @@ pub struct KanbanCard {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct KanbanColumn {
+    /// The tracker's status, which tells apart columns that share a title.
+    pub state: Option<String>,
     pub title: String,
     pub cards: Vec<KanbanCard>,
 }
@@ -40,6 +42,11 @@ pub struct KanbanBoard {
     pub columns: Vec<KanbanColumn>,
     pub above: Vec<ViewLine>,
     pub below: Vec<ViewLine>,
+}
+
+/// The repo and the link or id, so that tickets sharing either stay apart.
+pub(crate) fn card_key(work: &WorkRow) -> String {
+    format!("{}|{}", work.repo, row_key(work))
 }
 
 fn column_of(work: &WorkRow) -> String {
@@ -76,7 +83,7 @@ pub(crate) fn ordered<'model>(list: &Worklist, mut rows: Vec<Row<'model>>) -> Ve
 fn card(index: usize, work: &WorkRow, selected: bool) -> KanbanCard {
     KanbanCard {
         index,
-        key: row_key(work).to_owned(),
+        key: card_key(work),
         id: work.id.clone(),
         repo: work.repo.clone(),
         title: work.title.clone(),
@@ -84,10 +91,7 @@ fn card(index: usize, work: &WorkRow, selected: bool) -> KanbanCard {
         facts: [owner_span(work), pr_span(work)]
             .into_iter()
             .filter(|span| !span.text.is_empty())
-            .chain(
-                matches!(work.status, WorkStatus::Blocked)
-                    .then(|| Span::new("Blocked", Token::StatusAttention)),
-            )
+            .chain(blocked(work).then(|| Span::new("Blocked", Token::StatusAttention)))
             .collect(),
         selected,
         linked: !work.url.is_empty(),
@@ -102,23 +106,26 @@ fn card(index: usize, work: &WorkRow, selected: bool) -> KanbanCard {
 pub(crate) fn columns(rows: &[Row<'_>], cursor: usize) -> Vec<KanbanColumn> {
     let mut start = 0_usize;
 
-    rows.chunk_by(|left, right| column_of(left.work) == column_of(right.work))
-        .map(|chunk| {
-            let first = start;
-            start = start.saturating_add(chunk.len());
+    rows.chunk_by(|left, right| {
+        left.work.state.is_some() == right.work.state.is_some()
+            && column_of(left.work) == column_of(right.work)
+    })
+    .map(|chunk| {
+        let first = start;
+        start = start.saturating_add(chunk.len());
 
-            KanbanColumn {
-                title: chunk
-                    .first()
-                    .and_then(|row| row.work.state.clone())
-                    .unwrap_or_else(|| NO_STATUS.to_owned()),
-                cards: (first..)
-                    .zip(chunk)
-                    .map(|(index, row)| card(index, row.work, index == cursor))
-                    .collect(),
-            }
-        })
-        .collect()
+        let state = chunk.first().and_then(|row| row.work.state.clone());
+
+        KanbanColumn {
+            title: state.clone().unwrap_or_else(|| NO_STATUS.to_owned()),
+            state,
+            cards: (first..)
+                .zip(chunk)
+                .map(|(index, row)| card(index, row.work, index == cursor))
+                .collect(),
+        }
+    })
+    .collect()
 }
 
 /// The card `by` columns from `cursor`, as far down as it was, or the column's last.
