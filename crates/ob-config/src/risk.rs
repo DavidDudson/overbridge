@@ -384,7 +384,7 @@ mod tests {
     use pretty_assertions::assert_eq;
     use serde_json::json;
 
-    use super::{Overrides, RISK_SETTINGS, StateError, risk_setting};
+    use super::{Overrides, RISK_SETTINGS, RiskRow, StateError, risk_setting};
     use crate::{Approvals, CommentMode, PrOpen, comment_mode, needs_local_review, pr_open};
 
     fn overrides(value: &serde_json::Value) -> Overrides {
@@ -473,6 +473,24 @@ mod tests {
         assert_eq!(
             read("w2"),
             (true, PrOpen::Draft, false, Some(vec!["comments"]))
+        );
+    }
+
+    #[test]
+    fn a_press_moves_to_the_following_value_and_wraps() {
+        let setting = risk_setting("agent.pr-open").expect("a setting");
+        let next = |value: &str| {
+            RiskRow {
+                setting,
+                value: value.to_owned(),
+                overridden: false,
+            }
+            .next()
+        };
+
+        assert_eq!(
+            ["ready", "draft", "unknown"].map(next),
+            ["ready-on-green", "ready", "ready"]
         );
     }
 

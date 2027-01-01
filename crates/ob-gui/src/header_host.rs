@@ -18,7 +18,7 @@ use crate::sides::Content;
 use crate::status_bar;
 use crate::tabs::Tab;
 use gpui::{AnyElement, ClipboardItem, Context, KeyDownEvent, Window};
-use ob_gui_api::{Header, HeaderPr, HeaderRisk};
+use ob_gui_api::{Header, HeaderPr};
 use ob_gui_views::ActionCall;
 use ob_gui_views::ViewKey;
 use std::rc::Rc;
@@ -506,21 +506,6 @@ pub(super) fn peek_indicator(
     popover_glue::feed(this, input, cx);
 }
 
-fn bar_buttons(
-    this: &Shell,
-    workspace: &str,
-    risk: &[HeaderRisk],
-    cx: &Context<'_, Shell>,
-) -> Vec<AnyElement> {
-    [
-        risk_host::button(this, workspace, risk, cx),
-        artifacts_host::button(this, cx),
-    ]
-    .into_iter()
-    .flatten()
-    .collect()
-}
-
 pub(super) fn header_bar(this: &Shell, cx: &Context<'_, Shell>) -> Option<AnyElement> {
     let workspace = this.controller.workspaces().focused()?;
     let top = this.tops.shown_for(workspace)?;
@@ -618,10 +603,20 @@ pub(super) fn header_bar(this: &Shell, cx: &Context<'_, Shell>) -> Option<AnyEle
     Some(pr_header_view::header(
         &header,
         bar,
-        bar_buttons(this, workspace, &header.risk, cx),
+        tools(this, workspace, &header, cx),
         &this.launched.theme,
         &on_press,
     ))
+}
+
+fn tools(this: &Shell, ws: &str, header: &Header, cx: &Context<'_, Shell>) -> Vec<AnyElement> {
+    [
+        risk_host::button(this, ws, &header.risk, cx),
+        artifacts_host::button(this, cx),
+    ]
+    .into_iter()
+    .flatten()
+    .collect()
 }
 
 /// Escape closes a popover, then a menu or panel of the header.

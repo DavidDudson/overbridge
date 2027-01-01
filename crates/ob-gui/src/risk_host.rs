@@ -138,3 +138,29 @@ pub(super) fn button(
             .into_any_element(),
     )
 }
+
+#[cfg(test)]
+mod tests {
+    use ob_gui_api::HeaderRisk;
+    use pretty_assertions::assert_eq;
+
+    use super::{label, title};
+
+    fn row(overridden: bool) -> HeaderRisk {
+        HeaderRisk {
+            key: "agent.pr-open".to_owned(),
+            label: "Open PR as".to_owned(),
+            value: "draft".to_owned(),
+            overridden,
+            next: "ready".to_owned(),
+        }
+    }
+
+    #[test]
+    fn an_override_is_counted_and_told_from_the_inherited_value() {
+        assert_eq!(title(&[row(false)]), "Risk");
+        assert_eq!(title(&[row(true), row(false)]), "Risk \u{b7} 1 override");
+        assert_eq!(label(&row(true)), "Open PR as: draft (override)");
+        assert_eq!(label(&row(false)), "Open PR as: draft (inherited)");
+    }
+}
