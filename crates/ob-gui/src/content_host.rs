@@ -337,7 +337,7 @@ pub(super) fn ci(shell: &Shell, cx: &Context<'_, Shell>) -> AnyElement {
         &ci_view::body(header.as_ref()),
         (&shell.contents.folds, &on_fold, &on_open),
         status_bar::epoch_ms(),
-        &shell.theme,
+        &shell.launched.theme,
         hide,
     )
 }
@@ -354,7 +354,7 @@ fn task_list(
         .map_or(Activity::Away, |card| card.activity);
     let model = tasks_panel::panel(shell.contents.tasks.of(ws), activity, Timestamp::now());
 
-    tasks_panel_view::view(&model, &shell.theme, hide).into_any_element()
+    tasks_panel_view::view(&model, &shell.launched.theme, hide).into_any_element()
 }
 
 /// The tasks, whose Hide gives the side back.

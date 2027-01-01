@@ -97,7 +97,7 @@ pub(super) fn control(shell: &Shell, cx: &Context<'_, Shell>) -> AnyElement {
     let mut button = Button::new(
         "title-milestones",
         shell.menus.milestones.news.text().unwrap_or_default(),
-        &shell.theme,
+        &shell.launched.theme,
     )
     .icon(Lucide::Milestone)
     .variant(Variant::Bare {

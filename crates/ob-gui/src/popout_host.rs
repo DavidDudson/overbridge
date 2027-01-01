@@ -160,7 +160,7 @@ pub(super) fn move_out(
     shell.diff.column.blur();
     split_view::set_sides(shell, sides.picked(side, sides.restored(None)), cx);
     rehome(shell, panel);
-    window.focus(&shell.focus, cx);
+    window.focus(&shell.window.focus, cx);
     cx.notify();
 
     // opening draws the window at once, which reads this shell
@@ -356,7 +356,7 @@ fn draw(
         .font_features(FontFeatures::disable_ligatures())
         .flex()
         .flex_col()
-        .track_focus(&shell.focus)
+        .track_focus(&shell.window.focus)
         .key_context(kit::CONTEXT)
         .on_key_down(cx.listener(move |shell, event: &KeyDownEvent, window, cx| {
             let typed = event.keystroke.key_char.as_deref();
@@ -368,10 +368,10 @@ fn draw(
                 cx.notify();
             }
         }))
-        .bg(rgb(shell.theme.color(Token::Deck).hex()))
-        .text_color(rgb(shell.theme.color(Token::Ink).hex()))
+        .bg(rgb(shell.launched.theme.color(Token::Deck).hex()))
+        .text_color(rgb(shell.launched.theme.color(Token::Ink).hex()))
         .child(
-            TitleBar::new(Vec::new(), 0, &shell.theme).focused(
+            TitleBar::new(Vec::new(), 0, &shell.launched.theme).focused(
                 div()
                     .flex()
                     .flex_1()

@@ -144,7 +144,7 @@ fn show_turn(shell: &mut Shell, at: u64, window: &mut Window, cx: &mut Context<'
         shell.diff.column.single = None;
     }
     shell.focus_turns(true);
-    window.focus(&shell.focus, cx);
+    window.focus(&shell.window.focus, cx);
 }
 
 fn press(
@@ -227,7 +227,7 @@ pub(super) fn element(
         again: again(ws, cx),
     };
 
-    inbox_panel_view::view(&model, foot, &shell.theme, &presses, hide)
+    inbox_panel_view::view(&model, foot, &shell.launched.theme, &presses, hide)
 }
 
 /// The side's content, whose Hide gives the side back.

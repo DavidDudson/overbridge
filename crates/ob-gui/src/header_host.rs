@@ -158,7 +158,7 @@ pub(super) fn send_app(
     row: Option<(&'static str, apps_menu::Row)>,
     cx: &Context<'_, Shell>,
 ) {
-    let mut actions = Actions::new(this.root.clone(), this.reach.daemon.clone());
+    let mut actions = Actions::new(this.launched.root.clone(), this.reach.daemon.clone());
     cx.spawn(async move |this, cx| {
         let done = cx
             .background_executor()
@@ -304,7 +304,7 @@ fn arm_or_merge(this: &mut Shell, target: MergeTarget, cx: &Context<'_, Shell>) 
         return;
     };
     let (mut actions, call) = (
-        merge_actions(&this.root, this.settings.sock.as_deref()),
+        merge_actions(&this.launched.root, this.launched.settings.sock.as_deref()),
         target.call(),
     );
     cx.spawn(async move |this, cx| {
@@ -610,7 +610,7 @@ pub(super) fn header_bar(this: &Shell, cx: &Context<'_, Shell>) -> Option<AnyEle
         &header,
         bar,
         artifacts_host::header_buttons(this, cx),
-        &this.theme,
+        &this.launched.theme,
         &on_press,
     ))
 }
