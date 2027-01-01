@@ -31,10 +31,11 @@ serde_json.workspace = true
 thiserror.workspace = true
 sha1.workspace = true
 toml.workspace = true
-url.workspace = true
 
 [dev-dependencies]
 ob-provider-all = { path = "../ob-provider-all" }
+ob-provider-github-issues-run = { path = "../ob-provider-github-issues-run" }
+ob-provider-jira-run = { path = "../ob-provider-jira-run" }
 ob-provider-coderabbit-run = { path = "../ob-provider-coderabbit-run" }
 ob-provider-copilot-run = { path = "../ob-provider-copilot-run" }
 pretty_assertions.workspace = true

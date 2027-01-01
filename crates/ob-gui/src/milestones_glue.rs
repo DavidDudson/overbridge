@@ -16,9 +16,9 @@ use crate::milestones::{self, Step};
 
 /// Takes a read of the log. Returns whether to redraw.
 pub(super) fn read(shell: &mut Shell, body: Option<String>, cx: &Context<'_, Shell>) -> bool {
-    let before = shell.milestones.news.shown();
-    let open = shell.milestones.apply(body);
-    let announced = shell.milestones.news.shown() != before;
+    let before = shell.menus.milestones.news.shown();
+    let open = shell.menus.milestones.apply(body);
+    let announced = shell.menus.milestones.news.shown() != before;
     if announced {
         arm(shell, cx);
     }
@@ -28,7 +28,7 @@ pub(super) fn read(shell: &mut Shell, body: Option<String>, cx: &Context<'_, She
 
 /// Waits out the step on show, then moves to the next.
 fn arm(shell: &mut Shell, cx: &Context<'_, Shell>) {
-    shell.milestones.wait = shell.milestones.news.shown().map(|(step, _)| {
+    shell.menus.milestones.wait = shell.menus.milestones.news.shown().map(|(step, _)| {
         let wait = Duration::from_millis(u64::from(match step {
             Step::What => motion::NEWS_WHAT_MS,
             Step::Which => motion::NEWS_WHICH_MS,
@@ -37,7 +37,7 @@ fn arm(shell: &mut Shell, cx: &Context<'_, Shell>) {
         cx.spawn(async move |this, cx| {
             cx.background_executor().timer(wait).await;
             this.update(cx, |shell, cx| {
-                shell.milestones.news.advance(cx.reduce_motion());
+                shell.menus.milestones.news.advance(cx.reduce_motion());
                 arm(shell, cx);
                 cx.notify();
             })
@@ -48,7 +48,7 @@ fn arm(shell: &mut Shell, cx: &Context<'_, Shell>) {
 
 /// A press while it announces opens that item; at rest it opens or closes the log.
 fn press(shell: &mut Shell, window: &mut Window, cx: &mut Context<'_, Shell>) {
-    match shell.milestones.news.take() {
+    match shell.menus.milestones.news.take() {
         Some(entry) => {
             let listed: Vec<&str> = shell
                 .controller
@@ -58,11 +58,11 @@ fn press(shell: &mut Shell, window: &mut Window, cx: &mut Context<'_, Shell>) {
                 .map(|card| card.ws.as_str())
                 .collect();
             let spot = milestones::line(&entry, now_ms(), &listed).target;
-            shell.milestones.open = false;
+            shell.menus.milestones.open = false;
             arm(shell, cx);
             shell.open_spot(&spot, window, cx);
         }
-        None => shell.milestones.open = !shell.milestones.open,
+        None => shell.menus.milestones.open = !shell.menus.milestones.open,
     }
     cx.notify();
 }
@@ -84,10 +84,10 @@ fn widened<E: Styled>(mut element: E, share: f32) -> E {
 pub(super) fn control(shell: &Shell, cx: &Context<'_, Shell>) -> AnyElement {
     let entity = cx.entity().downgrade();
     let hover = entity.clone();
-    let shown = shell.milestones.news.shown();
+    let shown = shell.menus.milestones.news.shown();
     let button = Button::new(
         "title-milestones",
-        shell.milestones.news.text().unwrap_or_default(),
+        shell.menus.milestones.news.text().unwrap_or_default(),
         &shell.theme,
     )
     .icon(Lucide::Milestone)
@@ -103,7 +103,7 @@ pub(super) fn control(shell: &Shell, cx: &Context<'_, Shell>) -> AnyElement {
         .min_w(px(f32::from(size::CONTROL_BAR)))
         .overflow_hidden()
         .on_hover(move |&over, _, cx| {
-            let _gone = hover.update(cx, |shell, _| shell.milestones.over_button = over);
+            let _gone = hover.update(cx, |shell, _| shell.menus.milestones.over_button = over);
         })
         .child(button);
 

@@ -59,7 +59,7 @@ fn inbox_prints_and_writes_what_typescript_did() -> Res<()> {
         let exit = run(
             (&env, BOTS),
             &args,
-            (ob_provider::registry![], CI.runs),
+            (ob_provider::registry![], CI.runs, &[]),
             &mut Io {
                 now_ms: step["now"].as_u64().ok_or("now")?,
                 out: &mut out,
@@ -111,7 +111,7 @@ fn a_workspace_that_is_not_in_the_state_is_refused() -> Res<()> {
     let exit = run(
         (&env, BOTS),
         &["inbox".to_owned(), "read".to_owned()],
-        (ob_provider::registry![], CI.runs),
+        (ob_provider::registry![], CI.runs, &[]),
         &mut Io {
             now_ms: 0,
             out: &mut out,

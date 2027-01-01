@@ -96,7 +96,7 @@ pub(crate) static BASH_RULES: LazyLock<Vec<(Regex, String)>> = LazyLock::new(|| 
         (
             // unanchored, so `env X=1 ...`, `nohup`, `setsid` and `sh -c '...'` do not hide it; `ob` is the binary itself
             r"\b(?:overbridge|ob|ws)\s+guard\s+(?:apply|reject)\b".to_owned(),
-            format!("applying or rejecting a rule change is the user's: propose it with {PROPOSE_CALL} and the user decides"),
+            format!("applying or rejecting a rule change is the user's: propose it with {PROPOSE_CALL} and the user decides. When config.yml is read-only, ask the user to change the source that generates it instead"),
         ),
         (
             r"\b(?:overbridge|ob|ws)\s+propose-ui\b".to_owned(),

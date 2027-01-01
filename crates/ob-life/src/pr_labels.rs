@@ -123,7 +123,7 @@ fn item_names<Out: Default>(
     };
     let bare = bare_path(&ctx.env.root, repo);
     let path = (ctx.var)("PATH");
-    let names = ItemNames::new(block, &bare, path.as_deref()).map_err(String::from)?;
+    let names = ItemNames::new(block, &bare, path.as_deref(), ctx.items).map_err(String::from)?;
 
     read(&names)
 }
