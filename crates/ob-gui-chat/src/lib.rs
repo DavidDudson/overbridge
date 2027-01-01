@@ -26,4 +26,4 @@ pub use prompts_pane::PromptPane;
 pub use render::{Options, block_lines};
 pub use repl::{Summary, first_error, own_error, summary};
 pub use transcript::{Block, Tool, Transcript};
-pub use turns::{EditAt, Sum, edit_at, sum, turns};
+pub use turns::{EditAt, Sum, edit_at, stays_when_folded, sum, turns};

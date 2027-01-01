@@ -35,16 +35,25 @@ const TERMINAL: [&str; 17] = [
 /// Why a command cannot be run from the SDK view.
 pub const ELSEWHERE: &str = "use the Claude Code view";
 
+/// Whether `session` has its own command of this name, which then is the one meant.
+fn added(name: &str, session: &[SlashCommand]) -> bool {
+    session
+        .iter()
+        .any(|command| !command.builtin && command.name == name)
+}
+
 /// The name of the terminal-only command `draft` asks for.
 #[must_use]
-pub fn terminal_only(draft: &str) -> Option<&'static str> {
+pub fn terminal_only(draft: &str, session: &[SlashCommand]) -> Option<&'static str> {
     let name = draft
         .trim_start()
         .strip_prefix('/')?
         .split_whitespace()
         .next()?;
 
-    TERMINAL.into_iter().find(|known| *known == name)
+    TERMINAL
+        .into_iter()
+        .find(|known| *known == name && !added(name, session))
 }
 
 /// One row of the type-ahead.
@@ -70,9 +79,12 @@ pub fn completions(draft: &str, session: &[SlashCommand], limit: usize) -> Vec<C
     }
     let sent = session
         .iter()
-        .filter(|command| !TERMINAL.contains(&command.name.as_str()))
+        .filter(|command| !command.builtin || !TERMINAL.contains(&command.name.as_str()))
         .map(|command| (command.name.as_str(), command.description.as_str()));
-    let elsewhere = TERMINAL.into_iter().map(|name| (name, ELSEWHERE));
+    let elsewhere = TERMINAL
+        .into_iter()
+        .filter(|name| !added(name, session))
+        .map(|name| (name, ELSEWHERE));
     let mut found: Vec<(&str, &str)> = sent
         .chain(elsewhere)
         .filter(|(name, _)| name.contains(typed))
@@ -103,7 +115,28 @@ mod tests {
     #[case::longer_name("/resume-work", None)]
     #[case::plain_words("resume", None)]
     fn only_a_terminal_command_is_held_back(#[case] draft: &str, #[case] want: Option<&str>) {
-        assert_eq!(terminal_only(draft), want);
+        assert_eq!(terminal_only(draft, &[]), want);
+    }
+
+    #[test]
+    fn a_command_the_project_adds_wins_over_a_terminal_name() {
+        let session = [SlashCommand {
+            name: "status".to_owned(),
+            description: "Ours".to_owned(),
+            hint: String::new(),
+            builtin: false,
+        }];
+
+        assert_eq!(
+            (
+                terminal_only("/status", &session),
+                completions("/status", &session, 1)
+                    .into_iter()
+                    .map(|row| row.detail)
+                    .collect::<Vec<_>>()
+            ),
+            (None, vec!["Ours".to_owned()])
+        );
     }
 
     #[rstest]
@@ -124,6 +157,7 @@ mod tests {
             name: name.to_owned(),
             description: description.to_owned(),
             hint: String::new(),
+            builtin: name == "config",
         });
 
         let found = completions(draft, &session, 8);

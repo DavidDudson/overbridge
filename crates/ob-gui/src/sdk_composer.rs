@@ -139,7 +139,7 @@ fn submit(
 ) {
     let text = draft.read(cx).value().to_string();
     if action == ComposerAction::Send
-        && let Some(name) = terminal_only(&text)
+        && let Some(name) = terminal_only(&text, shell.sdk.commands(ws))
     {
         shell.notice = Some(format!("/{name}: {ELSEWHERE}"));
         cx.notify();

@@ -45,6 +45,7 @@ pub fn gate_commands(line: &str) -> Option<ChatEvent> {
             name: field(command, "name").to_owned(),
             description: field(command, "description").to_owned(),
             hint: field(command, "argumentHint").to_owned(),
+            builtin: command.get("builtin").and_then(Value::as_bool) == Some(true),
         })
         .filter(|command| !command.name.is_empty() && !command.name.starts_with("__"))
         .collect();
@@ -91,6 +92,7 @@ mod tests {
                     name: "compact".to_owned(),
                     description: "Summarize".to_owned(),
                     hint: "<how>".to_owned(),
+                    builtin: false,
                 }]
             })
         );

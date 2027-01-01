@@ -8,8 +8,8 @@ use gpui::{
 use ob_gui_api::metrics::{space, text};
 use ob_gui_api::{Theme, Token};
 use ob_gui_chat::{
-    Block, ChatEvent, EditAt, Pending, Sum, Tool, Transcript, edit_at, first_error, own_error, sum,
-    summary, turns,
+    Block, ChatEvent, EditAt, Pending, Sum, Tool, Transcript, edit_at, first_error, own_error,
+    stays_when_folded, sum, summary, turns,
 };
 use serde::Deserialize;
 
@@ -308,11 +308,13 @@ impl OrchestratorThread {
         let folded = (!latest)
             .then(|| blocks.get(range.clone()))
             .flatten()
+            // a turn of notes alone has nothing to fold
+            .filter(|turn| !turn.iter().all(stays_when_folded))
             .map(|turn| self.folded((from, key), &sum(turn), theme, shell));
         let skip = range.len().saturating_sub(SHOWN);
         let whole = range
             .skip(skip)
-            .filter(|_| open)
+            .filter(|&index| open || blocks.get(index).is_some_and(stays_when_folded))
             .filter_map(|index| self.block(index, blocks.get(index)?, theme, shell));
 
         folded.into_iter().chain(whole).collect()

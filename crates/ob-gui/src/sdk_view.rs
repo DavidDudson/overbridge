@@ -203,6 +203,13 @@ impl SdkViews {
         }
     }
 
+    /// What the session of `ws` lists.
+    fn commands(&self, ws: &str) -> &[SlashCommand] {
+        self.panes
+            .get(ws)
+            .map_or(&[], |pane| pane.commands.as_slice())
+    }
+
     fn keep(&mut self, ws: &str, inputs: composer::Inputs) {
         if let Some(pane) = self.panes.get_mut(ws) {
             pane.inputs = Some(inputs);

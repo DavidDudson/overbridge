@@ -104,6 +104,9 @@ pub struct SlashCommand {
     /// What may follow the name, empty when nothing does.
     #[serde(default)]
     pub hint: String,
+    /// The agent's own, not one a project or plugin adds.
+    #[serde(default)]
+    pub builtin: bool,
 }
 
 #[cfg(test)]

@@ -38,6 +38,12 @@ pub fn turns(blocks: &[Block]) -> Vec<Range<usize>> {
         .collect()
 }
 
+/// A note on the conversation itself is never folded away.
+#[must_use]
+pub const fn stays_when_folded(block: &Block) -> bool {
+    matches!(block, Block::Note { .. })
+}
+
 /// A script counts as one call, failed once when it or any call in it failed. Its edits count,
 /// and so does an error of the agent's own.
 #[must_use]
@@ -153,6 +159,27 @@ mod tests {
         }
 
         transcript
+    }
+
+    #[test]
+    fn only_the_conversations_notes_outlast_a_fold() {
+        let thread = thread(
+            r#"[
+            {"type":"cleared"},
+            {"type":"user","text":"hi"},
+            {"type":"assistant","id":"a","text":"Hello."},
+            {"type":"compacted"}
+        ]"#,
+        );
+
+        assert_eq!(
+            thread
+                .blocks()
+                .iter()
+                .map(stays_when_folded)
+                .collect::<Vec<_>>(),
+            [true, false, false, true]
+        );
     }
 
     #[test]
