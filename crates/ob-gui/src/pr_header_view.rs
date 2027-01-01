@@ -286,15 +286,17 @@ fn waiting_button(
     theme: &Theme,
     on_press: &OnPress,
 ) -> Option<impl IntoElement + use<>> {
-    let (id, icon, control, press) = match kind {
+    let (id, noun, icon, control, press) = match kind {
         Waiting::Requests => (
             "header-requests",
+            "Requests",
             Content::Requests.icon(),
             HEADER_REQUESTS,
             Press::Requests,
         ),
         Waiting::Proposals => (
             "header-proposals",
+            "Proposals",
             Content::Proposals.icon(),
             HEADER_PROPOSALS,
             Press::Proposals,
@@ -303,9 +305,8 @@ fn waiting_button(
     let on_press = Rc::clone(on_press);
 
     (count > 0).then(|| {
-        let button = Button::new(id, count.to_string(), theme)
-            .in_bar()
-            .icon(icon)
+        let button = IconButton::new(id, icon, format!("{noun}: {count}"), theme)
+            .count(count)
             .on_press(control, move |_, window, cx| {
                 on_press(press.clone(), window, cx);
             });
@@ -342,10 +343,9 @@ fn browser_button(on: bool, theme: &Theme, on_press: &OnPress) -> impl IntoEleme
 
 fn apps_button(apps: AppsBar<'_>, theme: &Theme, on_press: &OnPress) -> impl IntoElement {
     let running = apps.menu.running();
-    let label = if running > 0 {
-        running.to_string()
-    } else {
-        "Apps".to_owned()
+    let name = match running {
+        0 => "Apps".to_owned(),
+        _ => format!("Apps: {running} running"),
     };
     let press = Rc::clone(on_press);
     let hover = Rc::clone(on_press);
@@ -355,9 +355,8 @@ fn apps_button(apps: AppsBar<'_>, theme: &Theme, on_press: &OnPress) -> impl Int
         .flex_none()
         .on_hover(move |over, window, cx| hover(Press::OverApps(*over), window, cx))
         .child(
-            Button::new("apps", label, theme)
-                .in_bar()
-                .icon(Lucide::Play)
+            IconButton::new("apps", Lucide::Play, name, theme)
+                .count(running)
                 .on_press(APPS_MENU, move |_, window, cx| {
                     press(Press::Apps, window, cx);
                 }),

@@ -3793,6 +3793,10 @@ impl Shell {
 
     fn needed_button(&self, cx: &Context<'_, Self>) -> Stateful<Div> {
         let count = self.needed_items().len();
+        let name = match count {
+            0 => "Needs you".to_owned(),
+            _ => format!("Needs you: {count}"),
+        };
         let shell = cx.entity().downgrade();
         let hover = shell.clone();
 
@@ -3803,9 +3807,9 @@ impl Shell {
                 let _gone = hover.update(cx, |shell, _| shell.menus.needed.over_button = over);
             })
             .child(
-                Button::new("title-needed", count.to_string(), &self.launched.theme)
-                    .icon(Lucide::Bell)
-                    .variant(Variant::Bell(self.menus.needed.bell.look()))
+                IconButton::new("title-needed", Lucide::Bell, name, &self.launched.theme)
+                    .count(count)
+                    .bell(self.menus.needed.bell.look())
                     .on_press(TITLE_NEEDED, move |_, _, cx| {
                         let _gone = shell.update(cx, |shell, cx| {
                             shell.menus.needed.open = !shell.menus.needed.open;

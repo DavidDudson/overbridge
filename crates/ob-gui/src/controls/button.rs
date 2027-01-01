@@ -26,22 +26,11 @@ pub(crate) enum Variant {
     Ghost,
     /// Only inside a dialog that names what is lost.
     Danger,
-    /// The title bar's bell, with no border in any state.
-    Bell(Bell),
     /// The title bar's milestones control, with no border in any state; lit while it announces one, and as wide as
     /// what holds it.
     Bare {
         lit: bool,
     },
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Bell {
-    /// Nothing needs you.
-    Quiet,
-    Lit,
-    /// The filled half of a blink.
-    Flash,
 }
 
 /// No token paints nothing.
@@ -68,13 +57,11 @@ const fn look(variant: Variant, disabled: bool) -> Look {
             Some(Token::StatusFailed),
             Token::StatusFailed,
         ),
-        Variant::Bell(Bell::Quiet) | Variant::Bare { lit: false } => (None, None, Token::InkMuted),
-        Variant::Bell(Bell::Lit) => (None, None, Token::StatusAttention),
-        Variant::Bell(Bell::Flash) => (Some(Token::StatusAttention), None, Token::Deck),
+        Variant::Bare { lit: false } => (None, None, Token::InkMuted),
     };
     if disabled {
         let (fill, border) = match variant {
-            Variant::Ghost | Variant::Bell(_) | Variant::Bare { .. } => (None, None),
+            Variant::Ghost | Variant::Bare { .. } => (None, None),
             Variant::Primary | Variant::Secondary | Variant::Danger => {
                 (Some(Token::Deck), Some(Token::Line))
             }
@@ -89,16 +76,13 @@ const fn look(variant: Variant, disabled: bool) -> Look {
     }
     // A button on a hovered row already sits on hull, so the border has to show the hover too.
     let hover_fill = match variant {
-        // Hull under the flash's deck label is unreadable.
-        Variant::Primary | Variant::Bell(Bell::Flash) => fill,
-        Variant::Secondary
-        | Variant::Ghost
-        | Variant::Danger
-        | Variant::Bell(Bell::Quiet | Bell::Lit)
-        | Variant::Bare { .. } => Some(Token::Hull),
+        Variant::Primary => fill,
+        Variant::Secondary | Variant::Ghost | Variant::Danger | Variant::Bare { .. } => {
+            Some(Token::Hull)
+        }
     };
     let hover_border = match variant {
-        Variant::Bell(_) | Variant::Bare { .. } => None,
+        Variant::Bare { .. } => None,
         Variant::Primary | Variant::Secondary | Variant::Ghost | Variant::Danger => {
             Some(Token::InkBright)
         }
@@ -321,33 +305,6 @@ mod tests {
         const FAILED: Token = Token::StatusFailed;
         // (variant, disabled, fill, border, label, hover fill, hover border)
         let cases = [
-            (
-                Variant::Bell(Bell::Quiet),
-                false,
-                None,
-                None,
-                InkMuted,
-                Some(Hull),
-                None,
-            ),
-            (
-                Variant::Bell(Bell::Lit),
-                false,
-                None,
-                None,
-                Token::StatusAttention,
-                Some(Hull),
-                None,
-            ),
-            (
-                Variant::Bell(Bell::Flash),
-                false,
-                Some(Token::StatusAttention),
-                None,
-                Deck,
-                Some(Token::StatusAttention),
-                None,
-            ),
             (
                 Variant::Primary,
                 false,

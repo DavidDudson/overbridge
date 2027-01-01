@@ -1920,7 +1920,7 @@ fn pinning_the_ci_graph_closes_the_header_details(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn an_arrival_flashes_the_bell_until_its_timer_runs_out(cx: &mut TestAppContext) {
-    use crate::controls::button::Bell::{Flash, Lit, Quiet};
+    use crate::controls::icon_button::Bell::{Flash, Lit, Quiet};
     let (shell, cx) = bare_shell(cx);
     let look = |cx: &mut VisualTestContext| {
         cx.run_until_parked();
