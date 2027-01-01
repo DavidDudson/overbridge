@@ -54,15 +54,11 @@ fn working(config: &str) -> Res<World> {
     Ok(world)
 }
 
-/// Mark the schedule as last dealt with long ago, so a run is due.
+/// Let a tick record the schedule, then mark it as last dealt with long ago, so a run is due.
 fn long_ago(world: &World) -> Res<()> {
-    let marks = json!({ "nightly": { "spec": "0 3 * * *|UTC", "handled_at_secs": 0 } });
-    std::fs::write(
-        world.root.join(".overbridge/schedules.json"),
-        marks.to_string(),
-    )?;
+    tick(world)?;
 
-    Ok(())
+    due_again(world)
 }
 
 /// Bring the schedule due again, keeping what is known of its last run.

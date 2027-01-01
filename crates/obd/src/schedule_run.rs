@@ -11,6 +11,7 @@ use std::time::{Duration, Instant};
 
 use ob_automation::Note;
 use ob_schedules::SchedulesSection;
+use rustix::process::{Pid, Signal, kill_process_group};
 
 use crate::export_run::ob_program;
 
@@ -23,6 +24,7 @@ const CHILD_LIMIT: Duration = Duration::from_mins(30);
 struct Inner {
     root: PathBuf,
     program: OsString,
+    limit: Duration,
     running: AtomicBool,
     last: Mutex<Option<Instant>>,
 }
@@ -45,6 +47,7 @@ impl ScheduleHandle {
             inner: Arc::new(Inner {
                 root: root.to_path_buf(),
                 program,
+                limit: CHILD_LIMIT,
                 running: AtomicBool::new(false),
                 last: Mutex::new(None),
             }),
@@ -134,15 +137,29 @@ impl ScheduleHandle {
             .stdin(std::process::Stdio::null())
             .stdout(std::process::Stdio::null())
             .stderr(std::process::Stdio::piped())
+            .process_group(0)
             .kill_on_drop(true);
         let started = Instant::now();
         let child = crate::meter::ask(&mut cmd)
             .spawn()
             .map_err(|err| format!("could not start {}: {err}", program.to_string_lossy()))?;
-        let mut out = tokio::time::timeout(CHILD_LIMIT, child.wait_with_output())
-            .await
-            .map_err(|_late| format!("schedule tick timed out after {} s", CHILD_LIMIT.as_secs()))?
-            .map_err(|err| format!("schedule tick could not finish: {err}"))?;
+        let group = child
+            .id()
+            .and_then(|id| i32::try_from(id).ok())
+            .and_then(Pid::from_raw);
+        let limit = self.inner.limit;
+        let Ok(done) = tokio::time::timeout(limit, child.wait_with_output()).await else {
+            // its `start` and git children must not outlive the tick's lock
+            if let Some(group) = group {
+                let _gone = kill_process_group(group, Signal::KILL);
+            }
+
+            return Err(format!(
+                "schedule tick timed out after {} s",
+                limit.as_secs()
+            ));
+        };
+        let mut out = done.map_err(|err| format!("schedule tick could not finish: {err}"))?;
 
         crate::meter::child("schedule tick", started, &mut out.stderr);
         if out.status.success() {
@@ -190,5 +207,42 @@ mod tests {
             std::fs::read_to_string(log).expect("calls"),
             "schedule tick\n"
         );
+    }
+
+    /// Whether process `pid` ends. A killed orphan stays a zombie until its new parent reaps it.
+    async fn ends(pid: &str) -> bool {
+        let stat = format!("/proc/{pid}/stat");
+        let gone = async {
+            while std::fs::read_to_string(&stat).is_ok_and(|text| !text.contains(") Z ")) {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        };
+
+        tokio::time::timeout(Duration::from_secs(2), gone)
+            .await
+            .is_ok()
+    }
+
+    #[tokio::test]
+    async fn a_tick_past_its_limit_takes_its_children_with_it() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let (script, pid) = (dir.path().join("ob"), dir.path().join("pid"));
+        std::fs::write(
+            &script,
+            format!(
+                "#!/bin/sh\nsleep 60 &\necho $! > '{}'\nwait\n",
+                pid.display()
+            ),
+        )
+        .expect("script");
+        std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).expect("mode");
+        let mut timer = ScheduleHandle::new(dir.path(), script.into_os_string());
+        Arc::get_mut(&mut timer.inner).expect("sole owner").limit = Duration::from_millis(500);
+
+        let said = timer.child().await;
+
+        assert!(said.is_err(), "{said:?}");
+        let child = std::fs::read_to_string(pid).expect("pid");
+        assert!(ends(child.trim()).await, "the grandchild outlived the tick");
     }
 }

@@ -13,6 +13,7 @@ use jiff::Timestamp;
 use ob_automation::{Note, Outcome};
 use ob_fs::{read_json, write_json};
 use ob_schedules::{Cron, Due, Mark, Schedule, SchedulesSection};
+use serde_json::Value;
 
 use crate::add::read_repos;
 use crate::config::LifeSection;
@@ -83,7 +84,33 @@ fn save(ctx: &Ctx<'_>, marks: &Marks) -> Result<(), Failure> {
 }
 
 fn is_open(ctx: &Ctx<'_>, ws: &str) -> Result<bool, Failure> {
-    Ok(read_state_value(ctx)?.is_some_and(|state| record_in(&state, ws).is_some()))
+    Ok(read_state_value(ctx)?.is_some_and(|state| holds_run(&state, ws)))
+}
+
+/// Whether workspace `ws` exists, or one was made for the task `ws` under a suffixed name.
+fn holds_run(state: &Value, ws: &str) -> bool {
+    let task = format!(":{ws}");
+    let made_for = |record: &Value| {
+        record["topic"]
+            .as_str()
+            .is_some_and(|topic| topic.starts_with("task:") && topic.ends_with(&task))
+    };
+
+    record_in(state, ws).is_some()
+        || state["workspaces"]
+            .as_object()
+            .is_some_and(|all| all.values().any(made_for))
+}
+
+/// What a mark's due times were worked out for. The task is only kept as a digest.
+fn spec_of(job: &Schedule, time_zone: &str) -> String {
+    let work = format!("{}\n{}", job.repo, job.task);
+
+    format!(
+        "{}|{time_zone}|{}",
+        job.cron,
+        ob_fs::outcome::digest(work.as_bytes())
+    )
 }
 
 fn tick(ctx: &Ctx<'_>, section: &SchedulesSection) -> Result<(), Failure> {
@@ -133,7 +160,7 @@ fn look(
     let (Ok(cron), Some(now)) = (job.cron.parse::<Cron>(), now) else {
         return Ok(());
     };
-    let spec = format!("{}|{}", job.cron, section.time_zone);
+    let spec = spec_of(job, &section.time_zone);
     let prior = marks.get(name);
     let last = prior.and_then(|mark| mark.ws.clone());
 
@@ -228,14 +255,20 @@ fn slug(name: &str, at: Timestamp) -> String {
         })
         .collect();
 
-    // two names must not share a branch, and so a workspace
-    if safe != name {
+    // two names must not share a branch, and so a workspace; a name that looks hashed gets its own hash too
+    if safe != name || looks_hashed(name) {
         let mut hasher = DefaultHasher::new();
         name.hash(&mut hasher);
         safe = format!("{safe}-{:08x}", hasher.finish() & 0xffff_ffff);
     }
 
     format!("sched-{safe}-{}", at.strftime("%Y%m%dt%H%M"))
+}
+
+fn looks_hashed(name: &str) -> bool {
+    name.rsplit_once('-').is_some_and(|(_, tail)| {
+        tail.len() == 8 && tail.bytes().all(|byte| byte.is_ascii_hexdigit())
+    })
 }
 
 /// Run `overbridge start --task` as a child of its own; the workspace's name, else why it failed.
@@ -294,6 +327,39 @@ mod tests {
         assert!(
             spaced != dashed && !dotted.contains(".."),
             "{spaced} {dotted}"
+        );
+        let literal = spaced
+            .trim_start_matches("sched-")
+            .trim_end_matches("-19700101t0000");
+        assert_ne!(slug(literal, at), spaced);
+    }
+
+    #[test]
+    fn a_suffixed_workspace_still_counts_as_the_run() {
+        let state = serde_json::json!({"workspaces": {
+            "sched-a-2": {"topic": "task:app:sched-a"},
+            "other": {"topic": "item:app:sched-b"},
+        }});
+
+        let held = ["sched-a", "sched-a-2", "sched-b"].map(|ws| holds_run(&state, ws));
+
+        assert_eq!(held, [true, true, false]);
+    }
+
+    #[test]
+    fn an_edited_repo_or_task_changes_the_spec_without_keeping_the_text() {
+        let job = |repo: &str, task: &str| Schedule {
+            cron: "0 3 * * *".to_owned(),
+            repo: repo.to_owned(),
+            task: task.to_owned(),
+        };
+
+        let [base, moved, reworded] = [("app", "audit"), ("web", "audit"), ("app", "sweep")]
+            .map(|(repo, task)| spec_of(&job(repo, task), "UTC"));
+
+        assert!(
+            base != moved && base != reworded && !base.contains("audit"),
+            "{base}"
         );
     }
 }
