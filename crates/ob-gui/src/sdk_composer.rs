@@ -211,6 +211,31 @@ fn made(ws: &str, shell: &WeakEntity<Shell>, window: &mut Window, cx: &mut App) 
     Inputs { draft, mode }
 }
 
+/// The state lines of the box: the mode, what is queued and what the type-ahead offers.
+pub(super) fn facts(
+    inputs: Option<&Inputs>,
+    queued: &[String],
+    commands: &[SlashCommand],
+    cx: &App,
+) -> Vec<String> {
+    let Some(inputs) = inputs else {
+        return Vec::new();
+    };
+    // the picker's own choice, which is what it draws
+    let mode = inputs.mode.read(cx).selected_value();
+    let mode = mode.map(|words| format!("sdk-mode {words}"));
+    let found = completions(&inputs.draft.read(cx).value(), commands, SUGGESTED);
+
+    mode.into_iter()
+        .chain(next_row(queued).map(|next| format!("sdk-queued {next}")))
+        .chain(
+            found
+                .into_iter()
+                .map(|row| format!("sdk-command /{}", clean(&row.name))),
+        )
+        .collect()
+}
+
 #[derive(IntoElement)]
 pub(super) struct Dock {
     pub(super) ws: String,

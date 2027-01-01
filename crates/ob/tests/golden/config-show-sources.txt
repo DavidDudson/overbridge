@@ -97,3 +97,5 @@ work.handoff: {}  # default
 private.terms: []  # default
 private.patterns: []  # default
 private.allow: []  # default
+schedules.time-zone: UTC  # default
+schedules.jobs: {}  # default

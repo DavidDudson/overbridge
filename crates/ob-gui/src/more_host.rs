@@ -40,6 +40,8 @@ pub(super) struct MoreHost {
 #[derive(Default)]
 pub(super) struct MoreMenu {
     pub(super) open: Option<(String, Dropped)>,
+    /// The labels the open menu was built with; its rows can change under it.
+    pub(super) listed: Vec<String>,
     pub(super) was_open: bool,
     pub(super) stale: bool,
     /// The split's content picker.
@@ -67,7 +69,9 @@ pub(super) fn open_more(this: &mut Shell, window: &mut Window, cx: &mut Context<
     this.reveal_agent();
     read_menu(this, &ws, cx);
     let shell = cx.entity().downgrade();
-    let entries: Vec<Entry> = more_rows(this, &ws)
+    let rows = more_rows(this, &ws);
+    this.more.menu.listed = rows.iter().map(|row| row.label.clone()).collect();
+    let entries: Vec<Entry> = rows
         .into_iter()
         .flat_map(|row| more_entry(&ws, row, &shell))
         .collect();
