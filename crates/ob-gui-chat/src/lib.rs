@@ -22,7 +22,7 @@ pub use cards_pane::{CardsPane, HunkTarget};
 pub use composer::{Composer, ComposerView, Intent};
 pub use form::{Form, LEFT_TO_CLAUDE};
 pub use group::{Group, Kind, group, rows};
-pub use ob_chat::{ChatEvent, ChatSection, SlashCommand};
+pub use ob_chat::{ChatEvent, ChatSection, SessionState, SlashCommand};
 pub use output::{errors_from, is_error, last_command, tool};
 pub use pane::ChatPane;
 pub use prompts::{Answer, Choice, Pending, Prompt, Question, Reply};
