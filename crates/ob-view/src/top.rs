@@ -67,6 +67,7 @@ pub fn top(input: Input) -> Top {
                 .map(|link| HeadLink {
                     pr: link.pr.as_ref().map(|pr| HeadPr {
                         title: Some(pr.title.clone()),
+                        claimed: pr.claimed,
                     }),
                 })
                 .collect(),

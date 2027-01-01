@@ -206,6 +206,8 @@ pub struct LinkPrIn {
     #[serde(default)]
     pub title: Option<String>,
     #[serde(default)]
+    pub claimed: Option<bool>,
+    #[serde(default)]
     pub stack: Vec<u64>,
     #[serde(default)]
     pub checks: Option<LinkChecksIn>,
@@ -474,6 +476,7 @@ fn head_of(top: &TopIn) -> Headline {
     let links = top.links.iter().map(|link| HeadLink {
         pr: link.pr.as_ref().map(|pr| HeadPr {
             title: pr.title.clone(),
+            claimed: pr.claimed,
         }),
     });
 

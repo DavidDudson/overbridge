@@ -427,7 +427,12 @@ impl ChecksPane {
         let name = self.slot.model().and_then(|model| {
             let at = workspace_column(model)?;
 
-            model.rows.iter().find(|raw| raw.key == row.key)?.cells.get(at)
+            model
+                .rows
+                .iter()
+                .find(|raw| raw.key == row.key)?
+                .cells
+                .get(at)
         });
         let cell = |at: usize| row.cells.get(at).map_or("", String::as_str);
         let ws = name.map_or_else(|| cell(1).to_owned(), |name| named(&self.labels, name));
@@ -725,6 +730,9 @@ impl ChecksPane {
     pub fn set_labels(&mut self, labels: Labels) -> bool {
         let changed = self.labels != labels;
         self.labels = labels;
+        if changed {
+            self.follow();
+        }
 
         changed
     }
@@ -1118,6 +1126,30 @@ mod tests {
         pane.posted(Ok(()));
 
         assert_eq!(pane.screen().confirming, asked);
+    }
+
+    #[test]
+    fn new_labels_keep_the_cursor_on_the_selected_check() {
+        let mut pane = runs(&[]);
+        pane.handle_key("w");
+        let before: Vec<_> = pane.screen().rows.into_iter().map(|row| row.id).collect();
+        let picked = before.first().cloned().expect("a row");
+        pane.select(&picked);
+        let name = pane.screen().rows[0].cells.join(" ");
+
+        pane.set_labels(Labels {
+            labels: [("fix-login".to_owned(), "zzz".to_owned())].into(),
+        });
+
+        let screen = pane.screen();
+        assert_eq!(
+            screen
+                .cursor
+                .and_then(|at| screen.rows.get(at))
+                .map(|row| row.id.clone()),
+            Some(picked),
+            "{name}"
+        );
     }
 
     #[test]

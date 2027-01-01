@@ -76,6 +76,7 @@ fn root_keys(name: &str) -> Vec<String> {
             "departures".to_owned(),
             "repos".to_owned(),
             "settings".to_owned(),
+            "labels".to_owned(),
         ],
         "worklist-guesses.json" | "level-mapping.json" => vec!["worklist".to_owned()],
         "milestones.json" => vec!["milestones".to_owned()],
@@ -888,6 +889,7 @@ mod tests {
         let state = keys_in(dir.path(), "", "state.json");
         assert!(state.contains(&"top:ws1".to_owned()), "{state:?}");
         assert!(state.contains(&"tasks:ws1".to_owned()), "{state:?}");
+        assert!(state.contains(&"labels".to_owned()), "{state:?}");
     }
 
     #[test]

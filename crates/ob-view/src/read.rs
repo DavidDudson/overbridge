@@ -583,7 +583,11 @@ fn labels_view(meta: &Path, tops: &Tops) -> Result<Value, ViewError> {
         .filter_map(|(ws, cache)| Some((ws.clone(), Headline::deserialize(cache.as_ref()).ok()?)))
         .collect();
     let ended = outcome_records(meta)
-        .map(|(ws, record)| (ws, record.end.and_then(|end| end.title)))
+        .map(|(ws, record)| {
+            let title = labels::ended_title(&ws, &record);
+
+            (ws, title)
+        })
         .collect();
 
     let present = state_in(meta)?

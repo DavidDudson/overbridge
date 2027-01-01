@@ -220,10 +220,17 @@ async fn main() -> anyhow::Result<ExitCode> {
     install_gui_chat(&daemon.core(), &cfg);
     let gui_watch = {
         let core = daemon.core();
+        let meta = obd::files::meta_dir(&cfg.root);
 
+        core.tops().follow_state(&meta);
         obd::gui_watch::start(
-            &obd::files::meta_dir(&cfg.root),
-            std::sync::Arc::new(move |key: &str| core.events().publish(key)),
+            &meta.clone(),
+            std::sync::Arc::new(move |key: &str| {
+                if key == "labels" {
+                    core.tops().follow_state(&meta);
+                }
+                core.events().publish(key);
+            }),
         )
     };
     let _spawns_watch = obd::spawns_run::start(obd::files::meta_dir(&cfg.root));

@@ -24,6 +24,9 @@ pub struct HeadLink {
 pub struct HeadPr {
     #[serde(default)]
     pub title: Option<String>,
+    /// False on a stacked PR the workspace does not claim; unset reads as claimed.
+    #[serde(default)]
+    pub claimed: Option<bool>,
 }
 
 /// A title without its conventional-commit prefix (`feat(scope): add x` is `add x`), or itself when nothing is left.
@@ -87,7 +90,9 @@ pub fn sidebar_label(ws: &str, cache: &Headline) -> String {
         cache
             .links
             .iter()
-            .filter_map(|link| link.pr.as_ref()?.title.clone())
+            .filter_map(|link| link.pr.as_ref())
+            .filter(|pr| pr.claimed != Some(false))
+            .filter_map(|pr| pr.title.clone())
             .find(|title| !title.is_empty())
     };
 
@@ -131,6 +136,7 @@ mod tests {
     #[case::ticket_over_pr(json!({"title": "Ticket", "links": [{"pr": {"title": "PR"}}]}), "Ticket")]
     #[case::pr_when_the_headline_is_only_an_id(json!({"headline": "ENG-1", "links": [{}, {"pr": {"title": "feat: PR"}}]}), "PR")]
     #[case::pr_when_the_title_is_empty(json!({"title": "", "links": [{"pr": {"title": "PR"}}]}), "PR")]
+    #[case::claimed_pr_over_a_dependency(json!({"links": [{"pr": {"title": "Below", "claimed": false}}, {"pr": {"title": "Mine"}}]}), "Mine")]
     #[case::name_when_no_title(json!({"links": [{"pr": {}}]}), "w1")]
     fn a_label_is_the_ticket_then_the_pr_then_the_name(#[case] cache: Value, #[case] want: &str) {
         let head: Headline = serde_json::from_value(cache).expect("head");

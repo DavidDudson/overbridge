@@ -1,6 +1,8 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::Path;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
+use ob_proto::state_view::Workspaces;
 use serde_json::{Map, Value, json};
 
 use crate::events::Events;
@@ -48,7 +50,10 @@ fn at_of(cache: &Value) -> Option<i64> {
 }
 
 #[derive(Debug, Default, Clone)]
-pub struct TopStore(Arc<Mutex<BTreeMap<String, Arc<Value>>>>);
+pub struct TopStore(
+    Arc<Mutex<BTreeMap<String, Arc<Value>>>>,
+    Arc<Mutex<BTreeSet<String>>>,
+);
 
 impl ob_machine::tops::TopData for TopStore {
     fn top(&self, ws: &str) -> Option<Arc<Value>> {
@@ -59,6 +64,31 @@ impl ob_machine::tops::TopData for TopStore {
 impl TopStore {
     fn held(&self) -> MutexGuard<'_, BTreeMap<String, Arc<Value>>> {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Drops the cache of each workspace that was there at the last call and is gone now, so a new one of
+    /// the same name never shows it.
+    pub fn follow(&self, present: BTreeSet<String>) {
+        let mut before = self.1.lock().unwrap_or_else(PoisonError::into_inner);
+
+        self.held()
+            .retain(|ws, _| present.contains(ws) || !before.contains(ws));
+        *before = present;
+    }
+
+    /// `follow` over the workspaces of `state.json`; an unreadable file drops nothing.
+    pub fn follow_state(&self, meta: &Path) {
+        let Some(state) = std::fs::read_to_string(meta.join("state.json"))
+            .ok()
+            .and_then(|text| serde_json::from_str::<Value>(&text).ok())
+        else {
+            return;
+        };
+
+        match Workspaces::of(&state) {
+            Ok(all) => self.follow(all.fields().keys().cloned().collect()),
+            Err(error) => crate::state_read::report(&error),
+        }
     }
 
     #[must_use]
@@ -140,6 +170,20 @@ mod tests {
     #[case::other_view("/view/top/w1", None)]
     fn view_paths(#[case] path: &str, #[case] want: Option<ViewPath<'_>>) {
         assert_eq!(view_path(path), want);
+    }
+
+    #[test]
+    fn a_workspace_that_left_loses_its_cache() {
+        let store = TopStore::default();
+        let kept = store.offer("w1", json!({ "at": 1 })) && store.offer("@prs", json!({ "at": 1 }));
+
+        store.follow(["w1".to_owned()].into());
+        store.follow(BTreeSet::new());
+
+        assert_eq!(
+            (kept, store.all().into_keys().collect::<Vec<_>>()),
+            (true, vec!["@prs".to_owned()])
+        );
     }
 
     #[test]
