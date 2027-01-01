@@ -78,7 +78,8 @@ fn figure(label: &'static str, text: Option<String>) -> MachineFigure {
 /// obd's CPU and memory over the window.
 pub(crate) fn daemon(perf: &Perf) -> Option<MachinePanel> {
     let found = perf.overbridge.as_ref()?.daemon.as_ref()?;
-    let now = now(perf);
+    // the daemon's series ends when this reply was made, later than the held history
+    let now = perf.controls_at.unwrap_or_else(|| now(perf));
     let plots = [
         Plot {
             name: "obd CPU",

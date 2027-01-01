@@ -106,7 +106,7 @@ pub(crate) const fn has_problems(view: PerfView, by: SessionsBy) -> bool {
 pub(crate) const fn has_text_filter(view: PerfView) -> bool {
     !matches!(
         view,
-        PerfView::Dashboard | PerfView::Machine | PerfView::Trends
+        PerfView::Dashboard | PerfView::Machine | PerfView::Obd | PerfView::Trends
     )
 }
 

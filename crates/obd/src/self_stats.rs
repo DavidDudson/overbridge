@@ -131,14 +131,67 @@ const WORDS: [&str; 113] = [
     "ws-checks",
 ];
 
+/// Where a route holds a name (`{}`), which is never kept, even when it reads like a route word. The first
+/// row that fits wins.
+const NAMED: [&str; 27] = [
+    "session/spawn",
+    "session/workspace/{}",
+    "session/{}",
+    "agent/ensure/{}",
+    "ws/{}",
+    "chat/{}",
+    "button/press/{}/{}",
+    "button/other/{}/{}",
+    "refresh/top/{}",
+    "view/agent/{}",
+    "view/armadas/{}",
+    "view/artifacts/{}/{}",
+    "view/chat/{}",
+    "view/checkout/{}",
+    "view/diff/{}",
+    "view/diff-panel/{}",
+    "view/feedback/{}",
+    "view/finished/{}",
+    "view/finished-turn/{}/{}",
+    "view/finished-turns/{}",
+    "view/held/{}",
+    "view/inbox/{}",
+    "view/local/{}",
+    "view/menu/{}",
+    "view/tasks/{}",
+    "view/top/{}",
+    "view/top-data/{}",
+];
+
+/// The places of `parts` that hold a name.
+fn names_in(parts: &[&str]) -> Vec<usize> {
+    NAMED
+        .iter()
+        .find(|row| {
+            row.split('/')
+                .enumerate()
+                .all(|(at, word)| word == "{}" || parts.get(at) == Some(&word))
+        })
+        .map_or_default(|row| {
+            row.split('/')
+                .enumerate()
+                .filter(|(_, word)| *word == "{}")
+                .map(|(at, _)| at)
+                .collect()
+        })
+}
+
 /// A path as its route: `GET /view/top/*`. A view's window (`24h`) stays.
 #[must_use]
 pub(crate) fn route_of(method: &str, path: &str) -> String {
-    let parts: Vec<&str> = path
-        .split('/')
-        .filter(|part| !part.is_empty())
-        .map(|part| {
-            let known = WORDS.contains(&part) || matches!(part, "1h" | "24h" | "7d" | "all");
+    let raw: Vec<&str> = path.split('/').filter(|part| !part.is_empty()).collect();
+    let named = names_in(&raw);
+    let parts: Vec<&str> = raw
+        .iter()
+        .enumerate()
+        .map(|(at, &part)| {
+            let known = !named.contains(&at)
+                && (WORDS.contains(&part) || matches!(part, "1h" | "24h" | "7d" | "all"));
             if known { part } else { "*" }
         })
         .collect();
@@ -416,6 +469,22 @@ mod tests {
             route_of("POST", "/ws/w1/spawn/agent"),
             "POST /ws/*/spawn/agent"
         );
+    }
+
+    #[test]
+    fn a_name_that_reads_like_a_route_word_is_not_kept() {
+        for (path, route) in [
+            ("/session/status/input", "/session/*/input"),
+            ("/session/spawn", "/session/spawn"),
+            (
+                "/session/workspace/review/reap",
+                "/session/workspace/*/reap",
+            ),
+            ("/agent/ensure/review", "/agent/ensure/*"),
+            ("/view/top/watch", "/view/top/*"),
+        ] {
+            assert_eq!(route_of("POST", path), format!("POST {route}"));
+        }
     }
 
     #[test]

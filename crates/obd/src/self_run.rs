@@ -21,6 +21,8 @@ const SAMPLES_MAX_BYTES: u64 = 16 * 1024 * 1024;
 
 /// The tallies not yet written.
 static PENDING: LazyLock<Mutex<BTreeMap<String, Tally>>> = LazyLock::new(Mutex::default);
+/// Held while tallies move to disk and while a reply reads both, so each request is read once.
+static LEDGER: Mutex<()> = Mutex::new(());
 
 fn pending() -> MutexGuard<'static, BTreeMap<String, Tally>> {
     PENDING.lock().unwrap_or_else(PoisonError::into_inner)
@@ -62,26 +64,43 @@ fn lines_of(tallies: &BTreeMap<String, Tally>, at: i64) -> Vec<RouteLine> {
         .collect()
 }
 
-fn append<T: Serialize>(file: &Path, rows: &[T], max_bytes: u64) {
+fn ledger() -> MutexGuard<'static, ()> {
+    LEDGER.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// False when the rows did not reach the file.
+fn append<T: Serialize>(file: &Path, rows: &[T], max_bytes: u64) -> bool {
     let lines: String = rows
         .iter()
         .filter_map(|row| serde_json::to_string(row).ok())
         .map(|line| line + "\n")
         .collect();
     if lines.is_empty() {
-        return;
+        return true;
     }
-    if let Err(err) = ob_job::append_lines(file, &lines, max_bytes) {
-        tracing::warn!(error = %err, "could not record obd's own stats");
-    }
+    let size = || std::fs::metadata(file).map_or(0, |found| found.len());
+    let before = size();
+    let Err(err) = ob_job::append_lines(file, &lines, max_bytes) else {
+        return true;
+    };
+    tracing::warn!(error = %err, "could not record obd's own stats");
+
+    // the trim after a write can fail too, and those rows are on disk
+    size() != before
 }
 
 /// Write the tallies held and start them again.
 fn flush(meta: &Path) {
+    let _ledger = ledger();
     // one lock, so a request recorded meanwhile stays for the next write
     let taken = std::mem::take(&mut *pending());
     let lines = lines_of(&taken, crate::perf_run::now_ms());
-    append(&routes_file(meta), &lines, ROUTES_MAX_BYTES);
+    if !append(&routes_file(meta), &lines, ROUTES_MAX_BYTES) {
+        let mut held = pending();
+        for (route, tally) in taken {
+            held.entry(route).or_default().add(&tally);
+        }
+    }
 }
 
 fn sample_of(
@@ -167,8 +186,12 @@ fn read_lines<T: DeserializeOwned>(file: &Path) -> Vec<T> {
 /// obd's routes and process since `since` (epoch ms, 0 for all that is kept); the caller adds the commands.
 #[must_use]
 pub(crate) fn overbridge(meta: &Path, since: i64, now: i64) -> PerfOverbridge {
-    let mut lines: Vec<RouteLine> = read_lines(&routes_file(meta));
-    lines.extend(lines_of(&pending(), now));
+    let lines = {
+        let _ledger = ledger();
+        let mut lines: Vec<RouteLine> = read_lines(&routes_file(meta));
+        lines.extend(lines_of(&pending(), now));
+        lines
+    };
     let samples: Vec<Sample> = read_lines(&samples_file(meta));
 
     PerfOverbridge {
