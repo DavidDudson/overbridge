@@ -5,6 +5,7 @@ use std::error::Error;
 use assert_cmd::Command;
 use ob_testkit::temp_dir;
 use predicates::prelude::*;
+use rstest::rstest;
 
 type Res = Result<(), Box<dyn Error>>;
 
@@ -67,13 +68,16 @@ fn set_refuses_an_unknown_key_and_leaves_the_file() -> Res {
     Ok(())
 }
 
-#[test]
-fn an_agent_cannot_switch_a_mod_off() -> Res {
+#[rstest]
+#[case::in_a_workspace("w1")]
+#[case::outside_one("")]
+fn an_agent_cannot_switch_a_mod_off(#[case] workspace: &str) -> Res {
     let dir = temp_dir()?;
 
     ob(dir.path())?
         .env("CLAUDECODE", "1")
-        .env("OVERBRIDGE_NAME", "w1")
+        .env("OVERBRIDGE_NAME", workspace)
+        .env_remove("OVERBRIDGE_TAB")
         .args(["config", "set", "mods-off", "[compact-work]"])
         .assert()
         .code(1)
