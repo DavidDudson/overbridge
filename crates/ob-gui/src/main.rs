@@ -102,6 +102,7 @@ mod pr_header;
 mod pr_header_view;
 mod pr_log;
 mod pr_merge;
+mod project_menu;
 mod proposals_files;
 mod proposals_host;
 mod providers;

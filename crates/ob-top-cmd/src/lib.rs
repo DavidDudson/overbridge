@@ -3,8 +3,8 @@
 mod menu;
 mod model;
 
-pub use menu::{Press, button_url, custom_labels, editor_command, presses};
-pub use model::{App, AppStatus, Custom, Ide, Link, Side, Snapshot};
+pub use menu::{Press, button_url, custom_labels, editor_command, ide_or_editor, presses};
+pub use model::{App, AppStatus, Custom, Ide, Link, Project, Side, Snapshot};
 
 /// Why something could not be read or started.
 #[derive(Debug, Clone, PartialEq, Eq)]

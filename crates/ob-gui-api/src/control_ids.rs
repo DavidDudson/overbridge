@@ -130,6 +130,8 @@ controls! {
     MORE_CLEAN_UP => "more.clean-up",
     MORE_WELCOME => "more.welcome",
     MORE_OPEN => "more.open",
+    HEADER_IDE => "header.ide",
+    HEADER_IDE_REPO => "header.ide-repo",
     CARD_EDITOR => "card.editor",
     CARD_OPEN_PR => "card.open-pr",
     CARD_RESTART => "card.restart",

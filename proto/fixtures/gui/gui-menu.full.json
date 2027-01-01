@@ -7,6 +7,22 @@
       "zed"
     ]
   },
+  "projects": [
+    {
+      "repo": "app",
+      "dir": "/home/u/workspaces/ws1/app",
+      "editor": {
+        "name": "zed",
+        "argv": [
+          "zed"
+        ]
+      }
+    },
+    {
+      "repo": "web",
+      "dir": "/home/u/workspaces/ws1/web"
+    }
+  ],
   "kept": "ws1 is no longer clean (uncommitted or unpushed work)",
   "buttons": [
     {

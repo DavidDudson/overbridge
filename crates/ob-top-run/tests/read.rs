@@ -60,6 +60,7 @@ fn a_workspace_is_read_from_its_files_and_the_held_top() {
         "ws": "w1",
         "dir": format!("{at}/w1"),
         "ide": "zed",
+        "projects": [{"repo": "api", "dir": format!("{at}/w1/api"), "ide": "zed", "editor": null}],
         "apps": [{"repo": "api", "id": "web", "label": "Web", "status": "running", "available": true, "port": 4100, "url": "http://localhost:4100"}],
         "custom": [{
             "repo": "api", "id": "deploy", "label": "Deploy", "side": "right", "run": true,

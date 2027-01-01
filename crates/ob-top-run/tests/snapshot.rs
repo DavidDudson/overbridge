@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use ob_top_cmd::{Failure, Snapshot};
+use ob_top_cmd::{Failure, Project, Snapshot};
 use ob_top_run::{
     ButtonSpec, ButtonState, Cache, CustomButton, EditorEnv, Reads, RepoAt, RepoRead, Scope,
     custom_button_for, snapshot,
@@ -91,9 +91,47 @@ fn the_snapshot_matches_what_the_typescript_drew() {
         let want: Snapshot =
             serde_json::from_value(case.raw["expected"].clone()).expect("expected snapshot");
         let got = snapshot(&case.ws, &case.scope, &case.cache, &case.reads, &case.env);
+        // the TypeScript listed no projects
+        let got = Snapshot {
+            projects: Vec::new(),
+            ..got
+        };
 
         assert_eq!(got, want, "case {}", case.raw["name"]);
     }
+}
+
+#[test]
+fn each_repo_is_listed_with_its_own_ide_else_the_environments() {
+    let scope: Scope = serde_json::from_value(serde_json::json!({"dir": "/w1", "repos": [
+        {"repo": "api", "dir": "/w1/api", "claim": {}},
+        {"repo": "web", "dir": "/w1/web", "claim": {}},
+        {"repo": "gone", "dir": "/w1/gone", "claim": {}}
+    ]}))
+    .expect("scope");
+    let read =
+        |ide: Value| serde_json::json!({"ide": ide, "item_id": "", "buttons": [], "apps": []});
+    let reads = Recorded {
+        repos: BTreeMap::from([
+            ("api".to_owned(), read("vscode".into())),
+            ("web".to_owned(), read(Value::Null)),
+        ]),
+        pr_json: BTreeMap::new(),
+    };
+    let env = EditorEnv {
+        ide_editor: Some("idea".to_owned()),
+        ..EditorEnv::default()
+    };
+    let want: Vec<Project> = serde_json::from_value(serde_json::json!([
+        {"repo": "api", "dir": "/w1/api", "ide": "vscode", "editor": null},
+        {"repo": "web", "dir": "/w1/web", "ide": null, "editor": "idea"},
+        {"repo": "gone", "dir": "/w1/gone", "ide": null, "editor": "idea"}
+    ]))
+    .expect("projects");
+
+    let got = snapshot("w1", &scope, &Cache::default(), &reads, &env);
+
+    assert_eq!(got.projects, want);
 }
 
 #[test]

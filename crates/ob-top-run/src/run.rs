@@ -1,8 +1,10 @@
 use std::io::Write;
 
 use ob_cli::Env;
-use ob_proto::gui::{TopEditor, TopKey, TopKeyAction, TopMenu, TopMenuButton, TopMenuPr};
-use ob_top_cmd::{Press, Snapshot, custom_labels, editor_command, presses};
+use ob_proto::gui::{
+    TopEditor, TopKey, TopKeyAction, TopMenu, TopMenuButton, TopMenuPr, TopProject,
+};
+use ob_top_cmd::{Press, Snapshot, custom_labels, editor_command, ide_or_editor, presses};
 
 use crate::custom_button_for;
 use crate::read::{System, Tops, workspace_scope};
@@ -126,17 +128,28 @@ fn menu(
         .map(|link| link.url.clone())
         .collect();
 
-    let editor = editor_command(snap).map(|cmd| TopEditor {
+    let top_editor = |cmd: Vec<String>| TopEditor {
         name: cmd
             .first()
             .map_or_default(|program| program.rsplit('/').next().unwrap_or(program).to_owned()),
         argv: resolved(&cmd, installed),
-    });
+    };
+    let editor = editor_command(snap).map(top_editor);
+    let projects = snap
+        .projects
+        .iter()
+        .map(|project| TopProject {
+            repo: project.repo.clone(),
+            dir: project.dir.clone(),
+            editor: ide_or_editor(project.ide, project.editor.as_deref()).map(top_editor),
+        })
+        .collect();
 
     Ok(TopMenu {
         ws: snap.ws.clone(),
         dir: snap.dir.clone(),
         editor,
+        projects,
         kept,
         buttons: custom_labels(snap)
             .into_iter()
@@ -291,6 +304,7 @@ mod tests {
     fn the_menu_names_the_editor_and_the_runnable_buttons() -> Result<(), serde_json::Error> {
         let snap: Snapshot = serde_json::from_str(
             r#"{"ws":"w1","dir":"/w/w1","links":[],"apps":[],"ide":null,"editor":"zed",
+            "projects":[{"repo":"api","dir":"/w/w1/api","ide":"vscode","editor":null},{"repo":"web","dir":"/w/w1/web","ide":null,"editor":null}],
             "custom":[{"repo":"api","id":"check","label":"Run the check","side":"left","run":true,"env":{},"url":null,"text":null,"color":null},
             {"repo":"web","id":"ci","label":"CI","side":"left","run":false,"env":{},"url":"https://ci.test","text":"green","color":null},
             {"repo":"web","id":"age","label":"Age","side":"left","run":false,"env":{},"url":null,"text":"2d","color":null}]}"#,
@@ -309,6 +323,10 @@ mod tests {
                 "ws": "w1",
                 "dir": "/w/w1",
                 "editor": {"name": "zed", "argv": ["zeditor"]},
+                "projects": [
+                    {"repo": "api", "dir": "/w/w1/api", "editor": {"name": "code", "argv": ["code"]}},
+                    {"repo": "web", "dir": "/w/w1/web"},
+                ],
                 "kept": "w1 is not finished",
                 "buttons": [
                     {"key": "api/check", "label": "api Run the check"},

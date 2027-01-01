@@ -113,17 +113,18 @@ const fn ide_command(ide: Ide) -> (&'static str, &'static str) {
 /// The command of the repo's IDE, else of `editor`, which is like `code -w` or `zed`.
 #[must_use]
 pub fn editor_command(snap: &Snapshot) -> Option<Vec<String>> {
+    ide_or_editor(snap.ide, snap.editor.as_deref())
+}
+
+/// The command of the configured IDE, else of the one the environment names.
+#[must_use]
+pub fn ide_or_editor(ide: Option<Ide>, editor: Option<&str>) -> Option<Vec<String>> {
     let command = |ide| vec![ide_command(ide).1.to_owned()];
 
-    if let Some(ide) = snap.ide {
+    if let Some(ide) = ide {
         return Some(command(ide));
     }
-    let words: Vec<String> = snap
-        .editor
-        .as_deref()?
-        .split_whitespace()
-        .map(str::to_owned)
-        .collect();
+    let words: Vec<String> = editor?.split_whitespace().map(str::to_owned).collect();
 
     match words.as_slice() {
         [] => None,

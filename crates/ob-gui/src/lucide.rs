@@ -30,6 +30,7 @@ lucide! {
     Archive => "archive",
     ShieldQuestion => "shield-question",
     Cinema => "cinema",
+    CodeXml => "code-xml",
     AppWindow => "app-window",
     ArrowLeft => "arrow-left",
     ArrowRight => "arrow-right",

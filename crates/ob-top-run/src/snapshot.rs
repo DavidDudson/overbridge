@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 
 use ob_env::editors::IdeEnv;
-use ob_top_cmd::{App, AppStatus, Custom, Failure, Ide, Link, Side, Snapshot};
+use ob_top_cmd::{App, AppStatus, Custom, Failure, Ide, Link, Project, Side, Snapshot};
 use serde::Deserialize;
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
@@ -125,6 +125,8 @@ struct Scan {
     apps: Vec<App>,
     custom: Vec<CustomButton>,
     ide: Option<Ide>,
+    /// Each repo with its configured IDE.
+    projects: Vec<(String, String, Option<Ide>)>,
 }
 
 fn app_url(app: &AppRead) -> Option<String> {
@@ -134,8 +136,12 @@ fn app_url(app: &AppRead) -> Option<String> {
 }
 
 fn scan_repo(ws: &str, at: &RepoAt, cache: &Cache, reads: &dyn Reads, scan: &mut Scan) {
-    // a repo that cannot be read offers nothing
-    let Ok(read) = reads.repo(ws, at) else {
+    let read = reads.repo(ws, at);
+    // a repo that cannot be read still has a folder to open
+    let ide = read.as_ref().ok().and_then(|read| read.ide);
+    scan.projects.push((at.repo.clone(), at.dir.clone(), ide));
+    // and offers nothing else
+    let Ok(read) = read else {
         return;
     };
 
@@ -231,6 +237,16 @@ pub fn snapshot(
         apps: scan.apps,
         ide: scan.ide,
         editor,
+        projects: scan
+            .projects
+            .into_iter()
+            .map(|(repo, dir, ide)| Project {
+                repo,
+                dir,
+                ide,
+                editor: editor_of(ide, env),
+            })
+            .collect(),
         custom: scan
             .custom
             .into_iter()

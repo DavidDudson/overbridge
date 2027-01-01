@@ -63,6 +63,15 @@ pub struct Custom {
     pub color: Option<String>,
 }
 
+/// A claimed repo's folder and what names its IDE.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct Project {
+    pub repo: String,
+    pub dir: String,
+    pub ide: Option<Ide>,
+    pub editor: Option<String>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct Snapshot {
     pub ws: String,
@@ -73,6 +82,8 @@ pub struct Snapshot {
     pub apps: Vec<App>,
     pub ide: Option<Ide>,
     pub editor: Option<String>,
+    #[serde(default)]
+    pub projects: Vec<Project>,
     #[serde(default)]
     pub custom: Vec<Custom>,
 }
