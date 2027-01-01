@@ -3,11 +3,12 @@
 use std::path::Path;
 
 use crate::args::{Parsed, parse};
+use crate::decide::lock;
 use crate::env::{Env, Reply, USAGE, find};
 use crate::failure::Failure;
 use crate::patch::try_patch;
 use crate::source::refusal;
-use crate::store::{Proposal, Status, create, read, read_config, read_text, write};
+use crate::store::{Ask, Proposal, Status, create, read, read_config, read_text, write};
 
 const REFUSED: i32 = 77;
 
@@ -32,6 +33,7 @@ fn patch_text(parsed: &Parsed) -> Result<String, Failure> {
 fn attach(env: &Env<'_>, found: &Proposal, patch: &str) -> Result<String, Failure> {
     let current = read_config(env.config_file)?;
     let diff = try_patch(&current, patch, env.vocabulary)?.diff;
+    let _lock = lock(env.meta)?;
     let latest = read(env.meta, &found.id).unwrap_or_else(|| found.clone());
 
     if !latest.status.is_open() {
@@ -102,19 +104,16 @@ pub(crate) fn propose(env: &Env<'_>, rest: &[String]) -> Reply {
     let made = match create(
         env.meta,
         ws,
-        parsed.why.as_deref().unwrap_or_default(),
+        Ask {
+            why: parsed.why.as_deref().unwrap_or_default(),
+            patch: patch.as_deref(),
+        },
         env.now_ms,
         env.new_id,
     ) {
         Ok(made) => made,
         Err(failure) => return refused(1, "propose", &failure.text),
     };
-
-    if let Some(patch) = patch.as_deref()
-        && let Err(problem) = attach(env, &made, patch)
-    {
-        return refused(1, "propose", &problem.text);
-    }
 
     Reply::said(
         0,

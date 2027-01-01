@@ -225,10 +225,16 @@ pub(crate) fn trimmed(text: &str) -> &str {
     text.trim_matches(|ch: char| ch.is_whitespace() || ch == '\u{feff}')
 }
 
+/// What a workspace asks for.
+pub(crate) struct Ask<'a> {
+    pub why: &'a str,
+    pub patch: Option<&'a str>,
+}
+
 pub(crate) fn create(
     meta: &Path,
     ws: &str,
-    why: &str,
+    Ask { why, patch }: Ask<'_>,
     now_ms: i64,
     new_id: fn() -> String,
 ) -> Result<Proposal, Failure> {
@@ -254,10 +260,10 @@ pub(crate) fn create(
         id: new_id(),
         ws: ws.to_owned(),
         why: why.to_owned(),
-        status: Status::Proposed,
+        status: patch.map_or(Status::Proposed, |_| Status::Drafted),
         created_at: ob_fs::f64_from_i64(now_ms),
-        patch: None,
-        drafted_by: None,
+        patch: patch.map(str::to_owned),
+        drafted_by: patch.map(|_| ws.to_owned()),
         decided_at: None,
         reason: None,
     };
