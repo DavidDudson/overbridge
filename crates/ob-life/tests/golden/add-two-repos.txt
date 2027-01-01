@@ -79,7 +79,9 @@ comments
   "enabledPlugins": {
     "overbridge@overbridge": true,
     "overbridge-review@overbridge": true,
-    "compact-work@overbridge-bundled-mods": true
+    "compact-work@overbridge-bundled-mods": true,
+    "keep-question@overbridge-bundled-mods": true,
+    "keep-question-form@overbridge-bundled-mods": true
   },
   "plansDirectory": ".overbridge-plans",
   "askUserQuestionTimeout": "never",
@@ -394,7 +396,9 @@ comments
   "enabledPlugins": {
     "overbridge@overbridge": true,
     "overbridge-review@overbridge": true,
-    "compact-work@overbridge-bundled-mods": true
+    "compact-work@overbridge-bundled-mods": true,
+    "keep-question@overbridge-bundled-mods": true,
+    "keep-question-form@overbridge-bundled-mods": true
   },
   "plansDirectory": ".overbridge-plans",
   "askUserQuestionTimeout": "never",

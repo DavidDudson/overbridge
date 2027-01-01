@@ -164,13 +164,13 @@ pub(crate) fn record(ask: &Ask<'_>, event: &str, input: &Value) -> std::io::Resu
     let id = str_field(input, "tool_use_id").unwrap_or("");
     // a held dialog has no way to be declined: closing it leaves the question unanswered
     let held = unanswered::held_call(id);
-    let answered = input
-        .pointer("/tool_response/answers")
-        .and_then(Value::as_object)
-        .is_some_and(|all| !all.is_empty());
     let kind = match event {
         "PreToolUse" => "asked",
-        "PostToolUse" if unanswered::timed_out(event, input) || (held && !answered) => "unanswered",
+        "PostToolUse"
+            if unanswered::timed_out(event, input) || (held && !unanswered::answered(input)) =>
+        {
+            "unanswered"
+        }
         "PostToolUseFailure" if held => "unanswered",
         "PostToolUse" => "answered",
         "PostToolUseFailure" => "declined",
