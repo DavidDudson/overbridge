@@ -76,7 +76,9 @@ fn root_keys(name: &str) -> Vec<String> {
             "departures".to_owned(),
             "repos".to_owned(),
             "settings".to_owned(),
+            "work-index".to_owned(),
         ],
+        "lineage.json" => vec!["work-index".to_owned()],
         "worklist-guesses.json" | "level-mapping.json" => vec!["worklist".to_owned()],
         "milestones.json" => vec!["milestones".to_owned()],
         "silenced.json" | "mentions.json" => vec![
@@ -231,7 +233,12 @@ fn view_keys(dir: &str, name: &str) -> Vec<String> {
         "findings" => name.strip_suffix(".jsonl").map_or_else(Vec::new, |ws| {
             vec!["sidebar".to_owned(), format!("feedback:{ws}")]
         }),
-        "outcomes" => agent_workspace(name).map_or_else(Vec::new, finished_keys),
+        "outcomes" => agent_workspace(name).map_or_else(Vec::new, |ws| {
+            let mut keys = finished_keys(ws);
+            keys.push("work-index".to_owned());
+
+            keys
+        }),
         "propose" => agent_workspace(name).map_or_else(Vec::new, proposal_keys),
         // what a workspace's step list is read from
         "phase" | "progress" => agent_workspace(name).map_or_else(Vec::new, |ws| {
@@ -778,8 +785,9 @@ mod tests {
     #[case(
         "",
         "state.json",
-        &["apps", "finished", "sidebar", "review", "prs:prs", "prs:reviews", "requests", "agent:@root", "departures", "repos", "settings"]
+        &["apps", "finished", "sidebar", "review", "prs:prs", "prs:reviews", "requests", "agent:@root", "departures", "repos", "settings", "work-index"]
     )]
+    #[case("", "lineage.json", &["work-index"])]
     #[case("", "silenced.json", &["worklist", "prs:prs", "prs:reviews"])]
     #[case("", "mentions.json", &["worklist", "prs:prs", "prs:reviews"])]
     #[case("", "worklist-guesses.json", &["worklist"])]
@@ -815,7 +823,7 @@ mod tests {
     #[case("automation", "events.1.jsonl", &["automation"])]
     #[case("automation", "idle-open.json", &["automation"])]
     #[case("automation", "lock", &[])]
-    #[case("outcomes", "ws1.json", &["finished", "finished:ws1"])]
+    #[case("outcomes", "ws1.json", &["finished", "finished:ws1", "work-index"])]
     #[case("propose", "ws1.json", &["proposals", "sidebar", "top:ws1"])]
     #[case("progress", "ws1.json", &["sidebar", "top:ws1", "prs:prs"])]
     #[case("phase", "ws1.json", &["sidebar", "top:ws1", "prs:prs"])]

@@ -70,6 +70,39 @@ struct Node {
     status: String,
     url: String,
     labels: Vec<String>,
+    facts: Facts,
+}
+
+/// What only the lineage store keeps, for the work index.
+#[derive(Default)]
+struct Facts {
+    category: Option<String>,
+    assignee: Option<String>,
+    /// The tracker's issue type name.
+    kind: Option<String>,
+}
+
+impl Facts {
+    /// GitHub says only whether an issue is finished.
+    fn github(state: &str, assignee: Option<String>) -> Self {
+        Self {
+            category: state
+                .eq_ignore_ascii_case("closed")
+                .then(|| "done".to_owned()),
+            assignee,
+            kind: None,
+        }
+    }
+
+    fn entries(&self) -> impl Iterator<Item = (String, Json)> {
+        [
+            ("category", &self.category),
+            ("assignee", &self.assignee),
+            ("kind", &self.kind),
+        ]
+        .into_iter()
+        .filter_map(|(name, value)| Some((name.to_owned(), Json::Str(value.clone()?))))
+    }
 }
 
 /// The labels of a stored row.
@@ -108,6 +141,7 @@ impl Node {
             fields
                 .into_iter()
                 .chain(labels_entry(&self.labels))
+                .chain(self.facts.entries())
                 .collect(),
         )
     }
@@ -121,6 +155,11 @@ impl Node {
             status: text("status")?,
             url: text("url")?,
             labels: names_of(row.get("labels")),
+            facts: Facts {
+                category: text("category"),
+                assignee: text("assignee"),
+                kind: text("kind"),
+            },
         })
     }
 }
@@ -222,13 +261,10 @@ impl Provider<'_> {
                 return Some(if item.pull {
                     Vec::new()
                 } else {
-                    vec![Node {
-                        id: number.to_owned(),
-                        title: item.title,
-                        status: item.state.to_lowercase(),
-                        url: item.url,
-                        labels: item.labels,
-                    }]
+                    let parent = item.parent.clone();
+                    let mut chain = self.parents(&repo, number, parent);
+                    chain.push(issue_row(number.to_owned(), item));
+                    chain
                 });
             }
             shared_read::Item::Unread => return Some(Vec::new()),
@@ -249,10 +285,42 @@ impl Provider<'_> {
         Some(vec![Node {
             id: number.to_owned(),
             title: issue.title,
+            facts: Facts::github(&issue.state, issue.assignee),
             status: issue.state,
             url,
             labels: issue.labels,
         }])
+    }
+
+    /// The parents of issue `number`, top first, as far as the item store serves them.
+    fn parents(&self, repo: &str, number: &str, first: Option<(String, u64)>) -> Vec<Node> {
+        let mut seen = vec![(repo.to_owned(), number.parse().unwrap_or_default())];
+        let mut chain = Vec::new();
+        let mut next = first;
+
+        while let Some((repo_of, above)) = next.take() {
+            let key = (repo_of.clone(), above);
+            if chain.len() >= PARENTS_MAX || seen.contains(&key) {
+                break;
+            }
+            seen.push(key);
+            let shared_read::Item::Found(item) =
+                shared_read::item(self.shared, &repo_of, above, false)
+            else {
+                break;
+            };
+
+            next.clone_from(&item.parent);
+            // a parent in another repo keeps its repo in the id
+            let id = match repo_of.eq_ignore_ascii_case(repo) {
+                true => above.to_string(),
+                false => format!("{repo_of}#{above}"),
+            };
+            chain.push(issue_row(id, item));
+        }
+        chain.reverse();
+
+        chain
     }
 
     fn climb(&mut self, id: &str) -> Option<Vec<Node>> {
@@ -265,9 +333,28 @@ impl Provider<'_> {
                     url: self.link(&key)?,
                     id: key,
                     labels: ticket.labels,
+                    facts: Facts {
+                        category: ticket.category,
+                        assignee: ticket.assignee,
+                        kind: ticket.kind,
+                    },
                 })
             })
             .collect()
+    }
+}
+
+/// The most parents one issue is climbed through.
+const PARENTS_MAX: usize = 4;
+
+fn issue_row(id: String, item: shared_read::Issue) -> Node {
+    Node {
+        id,
+        title: item.title,
+        facts: Facts::github(&item.state, item.assignee),
+        status: item.state.to_lowercase(),
+        url: item.url,
+        labels: item.labels,
     }
 }
 
@@ -449,6 +536,7 @@ pub(crate) fn read(pm: &Pm, rd: &Read<'_>, branch: &str) -> Result<Option<Item>,
             status: String::new(),
             url: link.clone(),
             labels: Vec::new(),
+            facts: Facts::default(),
         };
 
         vec![row(&link, &only)]

@@ -75,6 +75,10 @@ pub(crate) struct Issue {
     pub url: String,
     pub pull: bool,
     pub labels: Vec<String>,
+    /// The first assignee's login.
+    pub assignee: Option<String>,
+    /// Its parent issue's `owner/name` and number.
+    pub parent: Option<(String, u64)>,
 }
 
 /// The strings of a label list.
@@ -133,6 +137,17 @@ pub(crate) fn item(shared: Shared<'_>, repo: &str, number: u64, fresh: bool) -> 
             url,
             pull: kind == "pr",
             labels: names(held.and_then(|item| item.get("labels"))),
+            assignee: names(held.and_then(|item| item.get("assignees")))
+                .into_iter()
+                .next(),
+            parent: held.and_then(|item| {
+                let parent = item.get("parent")?;
+
+                Some((
+                    parent.get("repo")?.as_str()?.to_owned(),
+                    parent.get("number")?.as_u64()?,
+                ))
+            }),
         }),
         _ => Item::Unread,
     }

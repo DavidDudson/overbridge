@@ -89,6 +89,8 @@ pub struct Issue {
     pub state: String,
     pub url: Option<String>,
     pub labels: Vec<String>,
+    /// The first assignee's login.
+    pub assignee: Option<String>,
 }
 
 impl Issue {
@@ -108,6 +110,10 @@ impl Issue {
                 .and_then(Value::as_str)
                 .map(str::to_owned),
             labels: crate::names::labels_of(raw.get("labels")),
+            assignee: raw
+                .pointer("/assignees/0/login")
+                .and_then(Value::as_str)
+                .map(str::to_owned),
         })
     }
 }

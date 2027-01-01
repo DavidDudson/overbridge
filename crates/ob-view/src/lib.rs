@@ -50,6 +50,7 @@ mod testkit_bots;
 pub mod top;
 pub mod turns;
 mod whole;
+pub mod work_index;
 pub mod worklist;
 
 pub use change::Linked;

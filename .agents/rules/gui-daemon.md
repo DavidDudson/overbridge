@@ -26,6 +26,7 @@ paths:
 - Give a finished workspace its release state only by joining that read on its PR links (`ob-view` `finished.rs`). Show none for a PR the read names neither as waiting nor in the latest release.
 - Join the `prs/<kind>` view's silences and review environments from their files on read, and publish its key from `gui_watch.rs` when one changes.
 - Join the `prs` decorators onto it in obd (`ob_decor_run::pr_decor`), over both cached lists in one run, so neither view re-runs the other's.
+- Build the `work-index` view only from cached files and obd's held data, never a `gh` or `jira` call. Leave out a status, assignee or PR state read over 24 hours ago unless it is final.
 - Treat a missing or misshapen cache file as empty and drop unreadable rows. Never fail a view for one bad row.
 - Record a milestone only by comparing two reads of a PR list (`ob-view` `milestones.rs`, written by obd's `milestone_log.rs`), with no `gh` call of its own. Keep prompt, command and message text out of the log.
 - Keep the requests view user-only. Never add `request ls|show|approve|deny|grants|revoke` to the tool tables; `tests/golden.rs` fails if you do.
