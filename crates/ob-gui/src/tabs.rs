@@ -727,7 +727,7 @@ mod tests {
         tabs.key(
             Tab::Perf,
             &Key {
-                name: "v".to_owned(),
+                name: "tab".to_owned(),
                 modifiers: Modifiers::NONE,
             },
         );

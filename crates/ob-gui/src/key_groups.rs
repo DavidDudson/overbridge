@@ -11,7 +11,7 @@ use crate::controller::{
 };
 use crate::more_menu::More;
 use crate::pr_header::HeaderAction;
-use crate::screens::{SCREENS, key_label};
+use crate::screens::{self, key_label};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Place {
@@ -481,9 +481,7 @@ fn pane_row(row: &Row) -> Binding {
 }
 
 fn window(leader: Option<&str>) -> Group {
-    let screens = SCREENS
-        .iter()
-        .map(|row| binding(row.key, key_label(row.key), row.label));
+    let screens = screens::keyed().map(|row| binding(row.key, key_label(row.key), row.label));
     let mut rows: Vec<_> = screens.collect();
     rows.push(binding(
         OPEN_PALETTE,

@@ -4,9 +4,8 @@ use gpui::Keystroke;
 
 use crate::tabs::Tab;
 use ob_gui_api::control_ids::{
-    ControlId, SCREEN_ARMADA, SCREEN_AUDIT, SCREEN_FINISHED, SCREEN_FLEET,
-    SCREEN_ORCHESTRATOR, SCREEN_PERF, SCREEN_PRS, SCREEN_REPOS, SCREEN_REVIEWS, SCREEN_RUNNING,
-    SCREEN_WORK,
+    ControlId, SCREEN_ARMADA, SCREEN_AUDIT, SCREEN_FINISHED, SCREEN_FLEET, SCREEN_ORCHESTRATOR,
+    SCREEN_PERF, SCREEN_PRS, SCREEN_REPOS, SCREEN_REVIEWS, SCREEN_RUNNING, SCREEN_WORK,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -151,6 +150,17 @@ pub(crate) const CHECKS: Row = Row {
     tab: Some(Tab::Perf),
 };
 
+/// Every screen key in the order shown, Checks before Finished.
+pub(crate) fn keyed() -> impl Iterator<Item = &'static Row> {
+    let before = |row: &&Row| row.screen != Screen::Finished;
+
+    SCREENS
+        .iter()
+        .take_while(before)
+        .chain([&CHECKS])
+        .chain(SCREENS.iter().skip_while(before))
+}
+
 pub(crate) fn key_label(key: &str) -> String {
     key.split('-')
         .map(|part| {
@@ -169,10 +179,7 @@ pub(crate) fn of_key(keystroke: &Keystroke) -> Option<&'static Row> {
         return None;
     }
 
-    SCREENS
-        .iter()
-        .chain([&CHECKS])
-        .find(|row| row.key.starts_with('f') && row.key == keystroke.key)
+    keyed().find(|row| row.key.starts_with('f') && row.key == keystroke.key)
 }
 
 /// `open` is the orchestration tab over the pane; with none, a `review` workspace's pane belongs to Reviews.
@@ -264,11 +271,10 @@ mod tests {
             (Some(Tab::Work), true, 4),
             (Some(Tab::Repos), false, 5),
             (Some(Tab::Running), false, 6),
+            (Some(Tab::Finished), false, 7),
             (Some(Tab::Perf), false, 8),
-            (Some(Tab::Finished), false, 8),
-            (Some(Tab::Perf), false, 9),
-            (Some(Tab::Audit), false, 10),
-            (Some(Tab::Armada), false, 11),
+            (Some(Tab::Audit), false, 9),
+            (Some(Tab::Armada), false, 10),
         ];
 
         for (open, review, expect) in cases {

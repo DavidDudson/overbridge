@@ -3097,7 +3097,8 @@ impl Shell {
     }
 
     fn shows_checks(&self) -> bool {
-        self.open_tab() == Some(Tab::Perf) && self.tabs.perf_shown().view_shown() == PerfView::Checks
+        self.open_tab() == Some(Tab::Perf)
+            && self.tabs.perf_shown().view_shown() == PerfView::Checks
     }
 
     /// Turns Perf to its Checks view; the caller opens the tab.
@@ -6204,11 +6205,7 @@ impl Shell {
         reason = "a window's context stays on its thread"
     )]
     async fn other_screens(this: &WeakEntity<Self>, cx: &mut AsyncWindowContext) -> Result<(), ()> {
-        let measured = [
-            Screen::Reviews,
-            Screen::Running,
-            Screen::Perf,
-        ];
+        let measured = [Screen::Reviews, Screen::Running, Screen::Perf];
         for row in SCREENS.iter().filter(|row| measured.contains(&row.screen)) {
             let (before, renders) = this
                 .update_in(cx, |shell, window, cx| {
