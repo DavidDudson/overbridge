@@ -58,6 +58,7 @@ pub(crate) enum Outcome {
 
 pub(crate) const OPEN_PALETTE: &str = "ctrl-k";
 
+/// Ctrl+K everywhere, and Cmd+K on macOS: Super is the window manager's elsewhere.
 /// Whether `bindings.gui` takes the pressed chord.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Chord {

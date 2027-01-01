@@ -4085,23 +4085,19 @@ impl Shell {
         });
         let palette = cx.new(|cx| {
             CommandPalette::new(
-                model.groups,
+                model.hits,
                 self.layers.recents.clone(),
                 &self.launched.theme,
                 window,
                 cx,
             )
-            .without_new_thread()
         });
         let picked = cx.subscribe_in(&palette, window, |_, _, chosen, window, cx| {
-            let command_palette::Chosen::Entry(id) = chosen else {
-                return;
-            };
-            let id = id.clone();
+            let chosen = chosen.clone();
             let shell = cx.entity();
             // The dialog gives the keyboard back as it closes, so the choice runs after that.
             window.defer(cx, move |window, cx| {
-                shell.update(cx, |shell, cx| shell.run_entry(&id, window, cx));
+                shell.update(cx, |shell, cx| shell.run_entry(&chosen, window, cx));
             });
         });
         self.layers.palette = Some(PaletteState {
@@ -4111,13 +4107,18 @@ impl Shell {
         CommandPalette::open(&palette, window, cx);
     }
 
-    fn run_entry(&mut self, id: &SharedString, window: &mut Window, cx: &mut Context<'_, Self>) {
-        let Some(choice) = self
-            .layers
-            .palette
-            .take()
-            .and_then(|mut palette| palette.choices.remove(id.as_ref()))
-        else {
+    fn run_entry(
+        &mut self,
+        chosen: &command_palette::Chosen,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let command_palette::Chosen { id, action } = chosen;
+        let Some(choice) = self.layers.palette.take().and_then(|mut palette| {
+            palette
+                .choices
+                .remove(action.as_ref().unwrap_or(id).as_ref())
+        }) else {
             return;
         };
         self.layers.recents.retain(|recent| recent != id);

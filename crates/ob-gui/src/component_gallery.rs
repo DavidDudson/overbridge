@@ -13,8 +13,8 @@ use ob_diff::parse_diff;
 use ob_gui_api::control_ids::GALLERY;
 use ob_gui_api::metrics::size;
 use ob_gui_api::{
-    Action, Activity, Card, ContextUse, Face, Key, Modifiers, Pane as _, Priority, Progress, Size,
-    StateLook, Theme, Token,
+    Action, Activity, Card, ContextUse, Face, Hit, Key, Kind, Modifiers, Pane as _, Priority,
+    Progress, Secondary, Size, StateLook, Theme, Token,
 };
 use ob_gui_diff::{FindingSeverity, Findings, HeldMark};
 use ob_gui_diff_gpui::DiffPane;
@@ -50,7 +50,7 @@ use crate::key_groups::Place;
 use crate::lucide::Lucide;
 use crate::needed::{Needed, Section, Spot};
 use crate::needed_view;
-use crate::overlays::command_palette::{CommandPalette, Entry as PaletteEntry, Group};
+use crate::overlays::command_palette::CommandPalette;
 use crate::overlays::context_menu::{ContextMenu, Entry, Item, OpenMenu};
 use crate::overlays::dialog::Dialog;
 use crate::overlays::key_hint::KeyHint;
@@ -1112,37 +1112,24 @@ fn needed_panel(theme: &Theme) -> Vec<AnyElement> {
         .collect()
 }
 
-fn palette_groups() -> Vec<Group> {
-    let entry = |id: &str, label: &str, key: Option<&str>| {
-        let mut entry = PaletteEntry::new(id.to_owned(), label.to_owned());
-        entry.key = key.map(|key| key.to_owned().into());
-        entry
+fn palette_hits() -> Vec<Hit> {
+    let action = |id: &str, label: &str| Hit::new(id, Kind::Action, label);
+    let blocked = Hit {
+        reason: Some("CI is failing".to_owned()),
+        ..action("merge-4127", "Merge #4127")
     };
-    let mut blocked = entry("merge-4127", "Merge #4127", None);
-    blocked.reason = Some("CI is failing".into());
-    let mut upgrade = entry("go-4087", "Upgrade tokio to 1.44, merged", None);
-    upgrade.lead = Some("#4087".into());
+    let upgrade = Hit {
+        secondary: vec![Secondary {
+            id: "go-4087-web".to_owned(),
+            label: "Open in browser".to_owned(),
+        }],
+        ..Hit::new("go-4087", Kind::Workspace, "Upgrade tokio to 1.44, merged").with_lead("#4087")
+    };
     vec![
-        Group {
-            title: "Actions".into(),
-            entries: vec![
-                entry(
-                    "merge-4102",
-                    "Merge #4102 Add idempotency keys",
-                    Some("ctrl-space m"),
-                ),
-                entry(
-                    "conflict-4119",
-                    "Resolve merge conflict in #4119",
-                    Some("ctrl-space c"),
-                ),
-                blocked,
-            ],
-        },
-        Group {
-            title: "Go to".into(),
-            entries: vec![upgrade],
-        },
+        action("merge-4102", "Merge #4102 Add idempotency keys"),
+        action("conflict-4119", "Resolve merge conflict in #4119"),
+        blocked,
+        upgrade,
     ]
 }
 
@@ -1158,8 +1145,7 @@ impl RenderOnce for PaletteSample {
         let held = window.use_keyed_state(self.id, cx, |window, cx| {
             cx.new(|cx| {
                 let recents = vec!["go-4087".into()];
-                let palette =
-                    CommandPalette::new(palette_groups(), recents, &self.theme, window, cx);
+                let palette = CommandPalette::new(palette_hits(), recents, &self.theme, window, cx);
                 palette.set_query(self.query, window, cx);
                 palette
             })
