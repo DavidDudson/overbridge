@@ -777,7 +777,14 @@ async fn agent_ensure(core: &Arc<Core>, req: Request<Incoming>) -> Response<Body
         }
 
         // a parked agent comes back on its conversation before anything can start a new one
-        core.sessions()?.resume(&ob_pty::agent_id(encoded)).await;
+        let parked = crate::spawn_run::decode(encoded)
+            .map_or_default(|name| crate::agent_run::session_id(&name));
+        if !core.sessions()?.resume(&parked).await {
+            return Some(Reply::json(
+                503,
+                &serde_json::json!({ "error": "the server is closing" }),
+            ));
+        }
 
         Some(crate::agent_run::answer(core.sessions()?, core.view()?, encoded, &bytes).await)
     })

@@ -12,7 +12,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -76,8 +76,8 @@ pub struct SessionHandle {
     build: Option<BuildId>,
     /// Some while the holders of a previous obd are being taken over.
     restore: Arc<watch::Sender<Option<Restore>>>,
-    /// While set, an agent's exit is a park: its supervisor ends without handling it.
-    parking: Arc<AtomicBool>,
+    /// Counts the parks. A supervisor started before the last one leaves its session alone.
+    parks: Arc<AtomicU64>,
     /// One park or resume at a time.
     turn: Arc<Semaphore>,
 }
@@ -104,7 +104,7 @@ impl SessionHandle {
             rebuild: None,
             build: None,
             restore: Arc::default(),
-            parking: Arc::default(),
+            parks: Arc::default(),
             turn: Arc::new(Semaphore::new(1)),
         }
     }
@@ -263,7 +263,7 @@ impl SessionHandle {
         };
         if let Some(sup) = body.supervise.clone() {
             self.supervising(id, &sup);
-            tokio::spawn(supervise(self.clone(), body, sup));
+            tokio::spawn(supervise(self.clone(), body, sup, self.parks()));
         }
 
         true
@@ -332,19 +332,33 @@ impl SessionHandle {
                 crate::holder_run::write_body(&parked_dir(dir), &body);
             }
         }
-        self.parking.store(true, Ordering::SeqCst);
+        self.parks.fetch_add(1, Ordering::SeqCst);
+        for id in &ids {
+            self.forget(id);
+        }
         for signal in [Signal::Term, Signal::Kill] {
             self.host.stop_all(signal);
             if tokio::time::timeout(PARK_WAIT, self.quiet()).await.is_ok() {
                 break;
             }
         }
-        if let Ok(mut held) = self.supervised.lock() {
-            held.clear();
-        }
-        self.parking.store(false, Ordering::SeqCst);
 
         turn
+    }
+
+    fn parks(&self) -> u64 {
+        self.parks.load(Ordering::SeqCst)
+    }
+
+    /// Drop what is kept to supervise session `id`.
+    fn forget(&self, id: &str) {
+        self.forget_stop(id);
+        if let Ok(mut text) = self.supervised.lock() {
+            text.remove(id);
+        }
+        if let Some(dir) = &self.holders {
+            crate::holder_run::remove_body(dir, id);
+        }
     }
 
     /// Leave every parked agent to the next daemon.
@@ -352,9 +366,9 @@ impl SessionHandle {
         self.turn.close();
     }
 
-    /// Returns once no session runs and no supervisor is left.
+    /// Returns once no session runs.
     async fn quiet(&self) {
-        while self.host.busy() || self.supervised.lock().is_ok_and(|held| !held.is_empty()) {
+        while self.host.busy() {
             tokio::time::sleep(Duration::from_millis(50)).await;
         }
     }
@@ -380,18 +394,19 @@ impl SessionHandle {
     }
 
     /// Start agent `id` again on its conversation, if it is parked. Its record goes once it runs, or can never.
-    pub async fn resume(&self, id: &str) {
+    /// `false` when the parked agents are left to the next daemon, so nothing may start one here.
+    pub async fn resume(&self, id: &str) -> bool {
         let Some(dir) = self.holders.as_deref().map(parked_dir) else {
-            return;
+            return true;
         };
         let Ok(_turn) = self.turn.acquire().await else {
-            return;
+            return false;
         };
         let Some(mut body) = crate::holder_run::read_body(&dir, id) else {
-            return;
+            return true;
         };
         let Some(mut sup) = body.supervise.clone() else {
-            return;
+            return true;
         };
         if !self.running(id) && !kept_down(&sup.meta, &sup.ws) && Path::new(&body.cwd).is_dir() {
             self.clear(id);
@@ -401,10 +416,12 @@ impl SessionHandle {
             let reply = start(self, &body);
             if reply.status != 200 {
                 tracing::warn!(session = %id, reply = %reply.body, "the agent did not come back");
-                return;
+                return true;
             }
         }
         crate::holder_run::remove_body(&dir, id);
+
+        true
     }
 
     /// Whether session `id` exists and still runs.
@@ -699,13 +716,14 @@ async fn respawn(
     handle: &SessionHandle,
     body: &SpawnBody,
     sup: &Supervise,
+    born: u64,
     mut restart: Restart,
 ) -> Option<Restarted> {
     let id = &body.id;
     loop {
         tokio::time::sleep(restart.delay).await;
         if !handle.supervised.lock().is_ok_and(|text| text.contains(id))
-            || handle.parking.load(Ordering::SeqCst)
+            || handle.parks() != born
             || handle.asked_to_stop(id)
             || kept_down(&sup.meta, &sup.ws)
         {
@@ -930,7 +948,7 @@ fn taken(
     (stopped, request)
 }
 
-async fn supervise(handle: SessionHandle, mut body: SpawnBody, mut sup: Supervise) {
+async fn supervise(handle: SessionHandle, mut body: SpawnBody, mut sup: Supervise, born: u64) {
     let id = body.id.clone();
     let mut streak = 0_u32;
     let mut started = Instant::now();
@@ -944,8 +962,9 @@ async fn supervise(handle: SessionHandle, mut body: SpawnBody, mut sup: Supervis
         record_launcher(&sup, &id, child);
         let ended_to_relaunch = wait_for_exit(&session, &sup).await;
         clear_launcher(&sup.meta, &sup.ws, child);
-        if handle.parking.load(Ordering::SeqCst) {
-            break;
+        // a park is no exit: nothing of it is handled
+        if handle.parks() != born {
+            return;
         }
         if kept_down(&sup.meta, &sup.ws) {
             break;
@@ -983,22 +1002,19 @@ async fn supervise(handle: SessionHandle, mut body: SpawnBody, mut sup: Supervis
             refresh(&handle, &mut body, &mut sup).await;
         }
 
-        let Some(again) = respawn(&handle, &body, &sup, restart).await else {
-            return finish(&handle, &id);
+        let Some(again) = respawn(&handle, &body, &sup, born, restart).await else {
+            return finish(&handle, &id, born);
         };
         streak = again.streak;
         started = again.started;
     }
-    finish(&handle, &id);
+    finish(&handle, &id, born);
 }
 
-fn finish(handle: &SessionHandle, id: &str) {
-    handle.forget_stop(id);
-    if let Ok(mut text) = handle.supervised.lock() {
-        text.remove(id);
-    }
-    if let Some(dir) = &handle.holders {
-        crate::holder_run::remove_body(dir, id);
+/// A park since `born` has forgotten the session, and what has its id now is a newer supervisor's.
+fn finish(handle: &SessionHandle, id: &str, born: u64) {
+    if handle.parks() == born {
+        handle.forget(id);
     }
 }
 
@@ -1144,7 +1160,7 @@ fn start(handle: &SessionHandle, body: &SpawnBody) -> Reply {
             crate::holder_run::write_body(dir, body);
         }
         handle.supervising(&body.id, &sup);
-        tokio::spawn(supervise(handle.clone(), body.clone(), sup));
+        tokio::spawn(supervise(handle.clone(), body.clone(), sup, handle.parks()));
     }
 
     Reply::json(200, &json!({ "id": body.id, "pid": session.pid() }))
@@ -1526,6 +1542,18 @@ mod tests {
         assert_eq!(parked, (false, false));
         let runs = std::fs::read_to_string(&out).unwrap();
         assert_eq!(runs.lines().collect::<Vec<_>>(), ["", "--continue"]);
+    }
+
+    #[tokio::test]
+    async fn a_server_that_is_closing_brings_no_parked_agent_back() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut handle = SessionHandle::native();
+        handle.holders = Some(crate::holder_run::holders_dir(dir.path()));
+
+        let before = handle.resume("w").await;
+        handle.leave_parked();
+
+        assert_eq!((before, handle.resume("w").await), (true, false));
     }
 
     #[rstest]
@@ -2035,7 +2063,7 @@ mod tests {
             delay: Duration::ZERO,
         };
 
-        assert!(respawn(&handle, &body, &sup, restart).await.is_none());
+        assert!(respawn(&handle, &body, &sup, 0, restart).await.is_none());
     }
 
     #[tokio::test]
