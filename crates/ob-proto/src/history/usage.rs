@@ -1,6 +1,5 @@
 //! Token, context and machine-sample records.
 
-use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Number;
 use std::collections::BTreeMap;
@@ -21,7 +20,8 @@ open_enum! {
 }
 
 /// Token counts, summed over some API calls.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct TokenTotals {
     pub input: u64,
@@ -38,7 +38,8 @@ pub struct TokenTotals {
 }
 
 /// A compaction the transcript records.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct CompactionNote {
     /// `auto` or `manual`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -54,7 +55,8 @@ pub struct CompactionNote {
 }
 
 /// What one turn's new transcript lines add up to.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct TurnUsage {
     pub input: u64,
@@ -85,7 +87,8 @@ pub struct TurnUsage {
 }
 
 /// What one turn cost in tokens, written right after the turn's `Stop`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct UsageRecord {
     /// Epoch ms: the `Stop` it belongs to.
     pub at: u64,
@@ -94,7 +97,8 @@ pub struct UsageRecord {
 }
 
 /// One tool call's place in the context.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ContextCall {
     pub id: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -110,7 +114,8 @@ pub struct ContextCall {
 }
 
 /// Context a harness addition put in.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ContextLoad {
     pub kind: LoadKind,
     pub src: String,
@@ -122,7 +127,8 @@ pub struct ContextLoad {
 }
 
 /// What one turn's transcript lines did to the context.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct TurnContext {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub start: Option<u64>,
@@ -137,7 +143,8 @@ pub struct TurnContext {
 }
 
 /// Where one turn's context growth came from.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ContextRecord {
     /// Epoch ms: the `Stop` it belongs to.
     pub at: u64,
@@ -146,7 +153,8 @@ pub struct ContextRecord {
 }
 
 /// What one subagent cost in tokens, written right after its `SubagentStop`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct SubagentRecord {
     pub at: u64,
     pub agent: String,
@@ -158,7 +166,8 @@ pub struct SubagentRecord {
 }
 
 /// A process group's resource use at one moment.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct UsageSampleRecord {
     pub at: u64,
@@ -174,7 +183,8 @@ pub struct UsageSampleRecord {
 }
 
 /// The whole machine at one moment.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct MachineSampleRecord {
     pub at: u64,
@@ -199,7 +209,8 @@ pub struct MachineSampleRecord {
 }
 
 /// One program's starts in a spawns record. Never an argument: `word` is a known subcommand or absent.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct SpawnCount {
     pub program: String,
@@ -214,7 +225,8 @@ pub struct SpawnCount {
 }
 
 /// The processes started since the writer's last record.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct SpawnsRecord {
     pub at: u64,
@@ -229,7 +241,8 @@ pub struct SpawnsRecord {
 }
 
 /// One usage-limit window as Claude's statusline reported it.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct LimitPoint {
     /// Percent of the window's limit used.
@@ -241,7 +254,8 @@ pub struct LimitPoint {
 }
 
 /// Claude's usage limits at one moment.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct LimitSampleRecord {
     pub at: u64,

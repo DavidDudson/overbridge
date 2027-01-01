@@ -6379,6 +6379,7 @@ dependencies = [
 name = "ob-proto"
 version = "0.1.0-dev"
 dependencies = [
+ "ob-proto",
  "ob-testkit",
  "pretty_assertions",
  "rkyv",
