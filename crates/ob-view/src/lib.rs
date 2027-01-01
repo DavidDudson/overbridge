@@ -25,6 +25,7 @@ pub mod finished_turns;
 pub mod held;
 pub mod hold;
 pub mod inbox;
+pub mod labels;
 pub mod milestones;
 mod ordered;
 mod progress;

@@ -185,7 +185,11 @@ impl Narrow {
     }
 
     fn keeps(&self, row: &Row, marks: &PerfMarks) -> bool {
-        let texts: Vec<&str> = row.cells.iter().map(|cell| cell.text.as_str()).collect();
+        let texts: Vec<&str> = row
+            .cells
+            .iter()
+            .flat_map(|cell| std::iter::once(cell.text.as_str()).chain(cell.hover.as_deref()))
+            .collect();
 
         (!self.problems || marks.problem.is_some())
             && (self.chips.is_empty() || marks.chips.iter().any(|chip| self.picked(*chip)))
@@ -217,6 +221,7 @@ pub(crate) fn problem_cell(problem: Option<&str>) -> Cell {
         value: problem.map(|why| Value::Text(why.to_owned())),
         text,
         token: Token::StatusAttention,
+        hover: None,
     }
 }
 

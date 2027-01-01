@@ -111,6 +111,7 @@ fn views(ws: Option<&str>) -> Vec<ViewKey> {
                 ViewKey::Prs(PrKind::Reviews),
                 ViewKey::Requests,
                 ViewKey::Proposals,
+                ViewKey::Labels,
                 ViewKey::Agent(ORCHESTRATOR.to_owned()),
             ]
         },

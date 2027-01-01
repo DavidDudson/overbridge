@@ -174,58 +174,9 @@ pub(crate) fn pr_fate(cache: &Record, claims: &[Claim]) -> Option<&'static str> 
     }
 }
 
-/// A title without its conventional-commit prefix, or itself when nothing is left.
-fn strip_conventional(title: &str) -> String {
-    const TYPES: [&str; 11] = [
-        "feat", "fix", "chore", "docs", "style", "refactor", "perf", "test", "build", "ci",
-        "revert",
-    ];
-    let lower = title.to_ascii_lowercase();
-    let kind = TYPES.iter().find(|word| lower.starts_with(**word));
-    let stripped = kind.and_then(|word| {
-        let mut rest = title.get(word.len()..)?;
-
-        if let Some(open) = rest.strip_prefix('(') {
-            rest = open.split_once(')')?.1;
-        }
-
-        rest = rest.strip_prefix('!').unwrap_or(rest);
-
-        rest.strip_prefix(':')
-            .map(|after| after.trim_start().to_owned())
-    });
-    let trimmed = stripped.as_deref().unwrap_or(title).trim();
-
-    if trimmed.is_empty() {
-        title.to_owned()
-    } else {
-        trimmed.to_owned()
-    }
-}
-
-/// What the sidebar shows for a workspace: the item's title with no id and no conventional prefix, else its name.
+/// What every screen calls the workspace, recorded at its removal since the top cache goes with it.
 pub(crate) fn sidebar_label(ws: &str, cache: &Record) -> String {
-    let headline = cache.get("headline").and_then(Value::as_str);
-    let from_headline = || {
-        headline.filter(|text| text.contains(' ')).map(|text| {
-            if text.starts_with(char::is_whitespace) {
-                return text.to_owned();
-            }
-
-            text.trim_start_matches(|letter: char| !letter.is_whitespace())
-                .trim_start()
-                .to_owned()
-        })
-    };
-    let title = cache
-        .get("title")
-        .and_then(Value::as_str)
-        .map_or_else(from_headline, |text| Some(text.to_owned()));
-
-    match title {
-        Some(text) if !text.is_empty() => strip_conventional(&text),
-        Some(_) | None => ws.to_owned(),
-    }
+    ob_view::labels::label_of(ws, Some(&Value::Object(cache.clone())))
 }
 
 #[cfg(test)]

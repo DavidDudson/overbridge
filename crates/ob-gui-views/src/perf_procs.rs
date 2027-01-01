@@ -255,6 +255,7 @@ fn cell(text: impl Into<String>, token: Token) -> Cell {
         value: None,
         text: text.chars().filter(|ch| !ch.is_control()).collect(),
         token,
+        hover: None,
     }
 }
 

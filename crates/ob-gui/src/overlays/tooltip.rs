@@ -44,6 +44,25 @@ pub(crate) fn hovered(
     hovered_element(move |_| label.clone(), theme, window, cx)
 }
 
+/// `element` showing `words` on hover, when there are any.
+pub(crate) fn over(
+    element: Div,
+    id: impl Into<ElementId>,
+    words: Option<&str>,
+    theme: &Theme,
+) -> AnyElement {
+    let Some(words) = words else {
+        return element.into_any_element();
+    };
+    let words = SharedString::from(words.to_owned());
+    let theme = theme.clone();
+
+    element
+        .id(id)
+        .tooltip(move |window, cx| hovered(words.clone(), theme.clone(), window, cx))
+        .into_any_element()
+}
+
 /// For a tooltip that draws more than text; `body` is built on each draw.
 pub(crate) fn hovered_element<E: IntoElement>(
     body: impl Fn(&Theme) -> E + 'static,

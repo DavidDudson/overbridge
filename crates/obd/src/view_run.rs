@@ -42,6 +42,7 @@ const BUILT: [&str; 37] = [
     "armadas",
     "milestones",
     "departures",
+    "labels",
     "repos",
     "artifacts",
     "automation",

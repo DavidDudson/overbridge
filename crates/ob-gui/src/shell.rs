@@ -2408,6 +2408,12 @@ impl Shell {
         if *key == ViewKey::Apps {
             self.tail_log(cx);
         }
+        if *key == ViewKey::Labels
+            && let Ok(text) = &body
+            && self.requests.label(text)
+        {
+            cx.notify();
+        }
         let changed = self.tabs.apply(key, body)
             && (*key != ViewKey::Procs || self.open_tab() == Some(Tab::Perf));
         changelog_host::read(self, key);
@@ -3418,7 +3424,10 @@ impl Shell {
                 self.tail_log(cx);
                 false
             }
-            Event::Read(key @ (ViewKey::Prs(_) | ViewKey::Checks | ViewKey::Bindings), body) => {
+            Event::Read(
+                key @ (ViewKey::Prs(_) | ViewKey::Checks | ViewKey::Bindings | ViewKey::Labels),
+                body,
+            ) => {
                 self.tab_read(&key, body, cx);
                 false
             }

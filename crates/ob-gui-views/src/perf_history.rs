@@ -1,10 +1,12 @@
 use ob_gui_api::Token;
 use ob_proto::gui::Figure;
+use ob_proto::gui::Labels;
 use ob_proto::gui::perf::{
     Perf, PerfCall, PerfChip, PerfCommand, PerfDenial, PerfError, PerfMarks, PerfSpawnRow,
     PerfTimed,
 };
 
+use crate::labels::named;
 use crate::lines::ViewLine;
 use crate::perf_flow::rate;
 use crate::perf_narrow::chip_label;
@@ -208,14 +210,14 @@ impl History {
         }
     }
 
-    pub(crate) fn detail(self, perf: &Perf, id: &str) -> Vec<ViewLine> {
+    pub(crate) fn detail(self, perf: &Perf, id: &str, labels: &Labels) -> Vec<ViewLine> {
         let now = now(perf);
         let lines = match self {
             Self::Calls => perf
                 .calls
                 .iter()
                 .find(|row| call_id(row) == id)
-                .map(call_detail),
+                .map(|row| call_detail(row, labels)),
             Self::Commands => perf
                 .commands
                 .iter()
@@ -286,6 +288,7 @@ fn name(value: &str) -> Cell {
         value: Some(Value::Text(shown.clone())),
         text: shown,
         token: Token::Ink,
+        hover: None,
     }
 }
 
@@ -294,6 +297,7 @@ fn figure(value: Option<i64>, shown: String, token: Token) -> Cell {
         value: value.map(|value| Value::Number(value.cast_unsigned() ^ (1 << 63))),
         text: shown,
         token,
+        hover: None,
     }
 }
 
@@ -335,6 +339,7 @@ fn spawn_row(row: &PerfSpawnRow) -> Row {
                 value: Some(Value::Number((per_min * 100.0).round() as u64)),
                 text: rate(per_min),
                 token: Token::InkMuted,
+                hover: None,
             },
         ],
     }
@@ -481,7 +486,7 @@ fn call_row(row: &PerfCall, now: i64) -> Row {
     }
 }
 
-fn call_detail(row: &PerfCall) -> Vec<ViewLine> {
+fn call_detail(row: &PerfCall, labels: &Labels) -> Vec<ViewLine> {
     let flags: Vec<&str> = [
         (row.slow, PerfChip::Slow),
         (row.failed, PerfChip::Failed),
@@ -494,7 +499,7 @@ fn call_detail(row: &PerfCall) -> Vec<ViewLine> {
     let mut out = vec![
         line("call", call_label(row)),
         line("tool", &row.tool),
-        line("in", &row.ws),
+        line("in", &named(labels, &row.ws)),
     ];
     if !flags.is_empty() {
         out.push(line("why", &flags.join(", ")));
@@ -631,7 +636,7 @@ mod tests {
         let perf = perf();
         let row = list.rows(&perf).into_iter().next().expect("a row").0;
         let cells = row.cells.iter().map(|cell| cell.text.clone()).collect();
-        let detail = list.detail(&perf, &row.id);
+        let detail = list.detail(&perf, &row.id, &Labels::default());
 
         (cells, detail.iter().map(ViewLine::text).collect())
     }
@@ -699,7 +704,7 @@ mod tests {
         let id = command_id(&perf.commands[0]);
 
         let said: Vec<String> = History::Commands
-            .detail(&perf, &id)
+            .detail(&perf, &id, &Labels::default())
             .iter()
             .take(2)
             .map(ViewLine::text)

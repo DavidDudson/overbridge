@@ -1,5 +1,6 @@
 //! The Audit screen: the filters over the automation log and the pages read so far. The renderer draws them.
 
+use ob_proto::gui::Labels;
 use ob_proto::gui::{Automation, AutomationOutcome, AutomationRow};
 
 use crate::fetch::Fetch;
@@ -42,6 +43,7 @@ pub struct AuditPane {
     asked: Option<String>,
     rows: Vec<AutomationRow>,
     next: Option<String>,
+    labels: Labels,
 }
 
 fn clean(row: &AutomationRow) -> AutomationRow {
@@ -137,6 +139,7 @@ impl AuditPane {
         }
         *self = Self {
             filters,
+            labels: std::mem::take(&mut self.labels),
             ..Self::default()
         };
 
@@ -173,6 +176,20 @@ impl AuditPane {
 
     pub fn clear_filters(&mut self) -> bool {
         self.refilter(AuditFilters::default())
+    }
+
+    /// Returns whether to redraw.
+    pub fn set_labels(&mut self, labels: Labels) -> bool {
+        let changed = self.labels != labels;
+        self.labels = labels;
+
+        changed
+    }
+
+    /// The title of `ws`, else its name.
+    #[must_use]
+    pub fn label<'name>(&'name self, ws: &'name str) -> &'name str {
+        self.labels.of(ws)
     }
 
     #[must_use]

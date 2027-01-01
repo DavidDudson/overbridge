@@ -38,6 +38,7 @@ const PERF: &str = include_str!("../../../proto/fixtures/gui/gui-perf.full.json"
 const WS_CHECKS: &str = include_str!("../../../proto/fixtures/gui/gui-ws-checks.full.json");
 const CHECK_QUEUE: &str = include_str!("../../../proto/fixtures/gui/gui-check-queue.full.json");
 const PERF_WINDOWS: [&str; 4] = ["1h", "24h", "7d", "all"];
+const LABELS: &str = include_str!("../../../proto/fixtures/gui/gui-labels.full.json");
 const REQUESTS: &str = include_str!("../../../proto/fixtures/gui/gui-requests.full.json");
 const REQUEST_KINDS: &str = include_str!("../../../proto/fixtures/gui/gui-requests.kinds.json");
 const PROPOSALS: &str = include_str!("../../../proto/fixtures/gui/gui-proposals.full.json");
@@ -912,6 +913,7 @@ fn serve(views: &Views) -> Table {
     }
     put("/view/perf/checks".to_owned(), &load(CHECK_QUEUE));
     put("/view/requests".to_owned(), &views.requests);
+    put("/view/labels".to_owned(), &load(LABELS));
     put("/view/proposals".to_owned(), &views.proposals);
     put(ARMADAS_PATH.to_owned(), &views.armadas);
     put("/view/milestones".to_owned(), &milestones());

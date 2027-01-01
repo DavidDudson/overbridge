@@ -231,6 +231,7 @@ impl AppsMenu {
             | ViewKey::Milestones
             | ViewKey::Repos
             | ViewKey::Departures
+            | ViewKey::Labels
             | ViewKey::Agent(_)
             | ViewKey::Top(_)
             | ViewKey::Worklist

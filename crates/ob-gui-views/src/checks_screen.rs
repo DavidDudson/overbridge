@@ -81,6 +81,8 @@ pub struct CheckHead {
 pub struct CheckLine {
     pub id: String,
     pub cells: Vec<String>,
+    /// The cell that stands for another text, and that text, shown on hover.
+    pub hover: Option<(usize, String)>,
     pub token: Token,
     /// The colour of the check's icon: its result.
     pub icon: Token,

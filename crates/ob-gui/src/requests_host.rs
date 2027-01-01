@@ -11,7 +11,7 @@ use jiff::tz::TimeZone;
 use ob_gui_api::{Key, KeyOutcome, Pane as _};
 use ob_gui_views::{
     ActionCall, FetchError, PromptReply, RequestScope, RequestSections, RequestsPane, ViewKey,
-    ViewLine,
+    ViewLine, read_labels,
 };
 
 use crate::actions::{Actions, run_off_thread};
@@ -210,6 +210,11 @@ impl RequestsHost {
         };
 
         self.pane.refresh(&fetch)
+    }
+
+    /// Names the workspaces by their titles. Returns whether to redraw.
+    pub(crate) fn label(&mut self, body: &str) -> bool {
+        read_labels(body).is_some_and(|labels| self.pane.set_labels(labels))
     }
 
     pub(crate) fn finish(&mut self, done: Done) {

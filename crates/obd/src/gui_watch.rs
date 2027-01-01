@@ -141,7 +141,11 @@ fn has_extension(name: &str, extensions: &[&str]) -> bool {
 }
 
 fn finished_keys(ws: &str) -> Vec<String> {
-    vec!["finished".to_owned(), format!("finished:{ws}")]
+    vec![
+        "finished".to_owned(),
+        format!("finished:{ws}"),
+        "labels".to_owned(),
+    ]
 }
 
 fn proposal_keys(ws: &str) -> Vec<String> {
@@ -815,7 +819,7 @@ mod tests {
     #[case("automation", "events.1.jsonl", &["automation"])]
     #[case("automation", "idle-open.json", &["automation"])]
     #[case("automation", "lock", &[])]
-    #[case("outcomes", "ws1.json", &["finished", "finished:ws1"])]
+    #[case("outcomes", "ws1.json", &["finished", "finished:ws1", "labels"])]
     #[case("propose", "ws1.json", &["proposals", "sidebar", "top:ws1"])]
     #[case("progress", "ws1.json", &["sidebar", "top:ws1", "prs:prs"])]
     #[case("phase", "ws1.json", &["sidebar", "top:ws1", "prs:prs"])]

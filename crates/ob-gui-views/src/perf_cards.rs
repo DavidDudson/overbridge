@@ -310,6 +310,7 @@ fn name(text: &str) -> Cell {
         value: Some(Value::Text(text.clone())),
         text,
         token: Token::Ink,
+        hover: None,
     }
 }
 
@@ -318,6 +319,7 @@ const fn cell(value: u64, text: String) -> Cell {
         value: Some(Value::Number(value)),
         text,
         token: Token::InkMuted,
+        hover: None,
     }
 }
 
@@ -326,6 +328,7 @@ fn unknown() -> Cell {
         value: None,
         text: "-".to_owned(),
         token: Token::InkMuted,
+        hover: None,
     }
 }
 
@@ -373,6 +376,7 @@ fn worded(sorted: Option<u64>, text: String, partial: bool) -> Cell {
         value: sorted.map(Value::Number),
         text,
         token: Token::InkMuted,
+        hover: None,
     }
 }
 

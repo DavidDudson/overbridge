@@ -129,6 +129,7 @@ fn row(found: &PerfUsage, gpu: bool) -> Row {
         value: Some(Value::Text(shown.clone())),
         text: shown,
         token: Token::Ink,
+        hover: None,
     };
     let (mem, cpu) = (found.mem_kb, found.cpu);
     let memory =
@@ -149,6 +150,7 @@ fn row(found: &PerfUsage, gpu: bool) -> Row {
                     value: None,
                     text: String::new(),
                     token: Token::InkMuted,
+                    hover: None,
                 },
                 |share| figure(share.get(), percent(share.get())),
             )
@@ -170,6 +172,7 @@ fn figure(sorted_by: f64, text: String) -> Cell {
         value: Some(Value::Number(rounded(sorted_by * 10.0))),
         text,
         token: Token::InkMuted,
+        hover: None,
     }
 }
 

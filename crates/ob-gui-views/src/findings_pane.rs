@@ -144,6 +144,7 @@ impl FindingsPane {
             value: Some(value),
             text,
             token,
+            hover: None,
         };
 
         Row {

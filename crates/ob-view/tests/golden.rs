@@ -103,6 +103,9 @@ fn built(input: &Value, file: &str) -> Result<Value, String> {
         "gui-automation" => build(input, file, |index: ob_view::automation::Input| {
             ob_view::automation::automation(index)
         }),
+        "gui-labels" => build(input, file, |index: ob_view::labels::Input| {
+            ob_view::labels::labels(index)
+        }),
         "gui-departures" => build(input, file, |index: ob_view::departures::Input| {
             ob_view::departures::departures(&index)
         }),

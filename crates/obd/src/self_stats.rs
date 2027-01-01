@@ -64,6 +64,7 @@ const WORDS: [&str; 115] = [
     "input",
     "invalidate",
     "keys",
+    "labels",
     "landed",
     "local",
     "logs",

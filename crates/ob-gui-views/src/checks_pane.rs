@@ -1,5 +1,8 @@
 use std::collections::BTreeMap;
 
+use ob_proto::gui::Labels;
+use ob_proto::gui::checks::Trends;
+
 use ob_gui_api::{Key, KeyOutcome, Pane, Token, key_name};
 use ob_proto::gui::checks::{
     Checks, Grouping, Row as ChecksRow, SortValue as ChecksSort, Tone as ChecksTone,
@@ -148,6 +151,7 @@ pub struct ChecksPane {
     split: SplitBy,
     /// Which of the grouping choices the commands view lists.
     grouping: usize,
+    labels: Labels,
 }
 
 impl Default for ChecksPane {
@@ -167,6 +171,7 @@ impl Default for ChecksPane {
             read: false,
             split: SplitBy::default(),
             grouping: 0,
+            labels: Labels::default(),
         }
     }
 }
@@ -234,7 +239,14 @@ impl ChecksPane {
         };
         let grouping = GROUPINGS.get(self.grouping).map(|(by, _)| *by);
 
-        sort_rows(&model.rows, &columns(model), self.sort())
+        let at = workspace_column(model);
+        let named: Vec<ChecksRow> = model
+            .rows
+            .iter()
+            .map(|row| titled_row(row.clone(), at, &self.labels))
+            .collect();
+
+        sort_rows(&named, &columns(model), self.sort())
             .into_iter()
             .filter(|row| row.group.is_none() || row.group == grouping)
             .filter(|row| kept(row, self.filter))
@@ -555,7 +567,7 @@ impl ChecksPane {
     fn graphs_shown(&self, model: Option<&Checks>, rows: &[ChecksRow]) -> Option<Vec<Graph>> {
         model
             .and_then(|model| model.trends.as_ref())
-            .map(|found| graphs(found, self.split))
+            .map(|found| graphs(&titled_trends(found, &self.labels), self.split))
             .or_else(|| {
                 let row = rows.get(self.cursor)?;
 
@@ -637,7 +649,9 @@ impl ChecksPane {
             split_leads: self.view == ChecksViewName::Commands,
             legend: model
                 .and_then(|model| model.trends.as_ref())
-                .map_or_else(Vec::new, |found| legend(found, self.split)),
+                .map_or_else(Vec::new, |found| {
+                    legend(&titled_trends(found, &self.labels), self.split)
+                }),
             columns: model.map_or_else(Vec::new, |model| {
                 model
                     .columns
@@ -655,6 +669,13 @@ impl ChecksPane {
                 .enumerate()
                 .map(|(at, row)| CheckLine {
                     id: row.key.clone(),
+                    hover: model.and_then(|model| {
+                        let at = workspace_column(model)?;
+                        let read = model.rows.iter().find(|read| read.key == row.key)?;
+                        let name = read.cells.get(at)?;
+
+                        (row.cells.get(at) != Some(name)).then(|| (at, plain(name)))
+                    }),
                     cells: row.cells.iter().map(|cell| plain(cell)).collect(),
                     token: token(row.tone),
                     // A check that has not started is plain ink as text, and quiet as an icon.
@@ -684,6 +705,14 @@ impl ChecksPane {
                 Some(_) => rows.is_empty().then(|| self.empty()),
             },
         }
+    }
+
+    /// Returns whether to redraw.
+    pub fn set_labels(&mut self, labels: Labels) -> bool {
+        let changed = self.labels != labels;
+        self.labels = labels;
+
+        changed
     }
 
     /// The queue's window is its graphs'; a call view has one too.
@@ -768,6 +797,42 @@ impl ChecksPane {
             (true, _) => format!("No {noun} in this window"),
         }
     }
+}
+
+fn workspace_column(model: &Checks) -> Option<usize> {
+    model
+        .columns
+        .iter()
+        .position(|column| column.label == "workspace")
+}
+
+/// The row with its workspace cell, and that cell's sort text, reading as the title.
+fn titled_row(mut row: ChecksRow, at: Option<usize>, labels: &Labels) -> ChecksRow {
+    let Some(at) = at else {
+        return row;
+    };
+    let Some(cell) = row.cells.get_mut(at) else {
+        return row;
+    };
+    let title = labels.of(cell);
+    if title != cell {
+        *cell = title.to_owned();
+        if let Some(sort) = row.sort.get_mut(at) {
+            *sort = Some(ChecksSort::Text(cell.clone()));
+        }
+    }
+
+    row
+}
+
+/// The series of each workspace under its title.
+fn titled_trends(found: &Trends, labels: &Labels) -> Trends {
+    let mut found = found.clone();
+    for split in &mut found.by_workspace {
+        split.label = labels.of(&split.label).to_owned();
+    }
+
+    found
 }
 
 fn described(row: &ChecksRow) -> String {
@@ -1045,6 +1110,25 @@ mod tests {
         pane.posted(Ok(()));
 
         assert_eq!(pane.screen().confirming, asked);
+    }
+
+    #[test]
+    fn a_titled_workspace_shows_its_title_and_keeps_its_name_on_hover() {
+        let mut pane = runs(&[]);
+        pane.set_labels(Labels {
+            labels: [("fix-login".to_owned(), "Fix the redirect".to_owned())].into(),
+        });
+
+        let found = pane.screen().rows.into_iter().find_map(|row| {
+            let (at, name) = row.hover?;
+
+            Some((row.cells.get(at)?.clone(), name))
+        });
+
+        assert_eq!(
+            found,
+            Some(("Fix the redirect".to_owned(), "fix-login".to_owned()))
+        );
     }
 
     #[test]
