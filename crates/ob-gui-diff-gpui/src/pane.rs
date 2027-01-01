@@ -32,6 +32,7 @@ use crate::rows::{
     risk_view, row_view, thread_view, why_view, wrap_segments,
 };
 use crate::syntax::{Job, Mail, Syntax};
+use ob_syntax::Highlights;
 
 const DRAFT_COLUMNS: usize = 48;
 const SIGN_COLUMNS: usize = 2;
@@ -56,6 +57,8 @@ pub struct DiffConfig {
     pub span_cache: usize,
     /// Per hunk side; zero turns highlighting off.
     pub syntax_max_bytes: usize,
+    /// What colours each language; none draws every file plain.
+    pub highlights: Highlights,
     /// Reload period in follow mode.
     pub follow_interval_ms: u64,
     /// Records a press on a control of the pane, whose log the host holds.
@@ -74,6 +77,7 @@ impl Default for DiffConfig {
             minimap_width: 6.0,
             span_cache: 4096,
             syntax_max_bytes: 262_144,
+            highlights: Highlights::NONE,
             follow_interval_ms: 2000,
             record: |_, _, _| {},
         }
@@ -400,7 +404,7 @@ impl DiffPane {
     #[must_use]
     pub fn new(files: Vec<FileDiff>, theme: Theme, config: DiffConfig) -> Self {
         let cache = SpanCache::new(config.span_cache);
-        let syntax = Syntax::new(config.syntax_max_bytes);
+        let syntax = Syntax::new(config.syntax_max_bytes, config.highlights);
         Self {
             read_only: false,
             commenting: false,

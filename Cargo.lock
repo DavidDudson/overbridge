@@ -5768,9 +5768,13 @@ dependencies = [
  "ob-job",
  "ob-migrate",
  "ob-proto",
+ "ob-provider-languages-highlight",
+ "ob-provider-rust-syntax",
+ "ob-provider-typescript-highlight",
  "ob-section",
  "ob-spawn",
  "ob-state",
+ "ob-syntax",
  "ob-task",
  "ob-terminal",
  "ob-terminal-gpui",
@@ -5833,18 +5837,12 @@ dependencies = [
  "ob-gui-api",
  "ob-gui-diff",
  "ob-proto",
+ "ob-provider-languages-highlight",
+ "ob-provider-rust-syntax",
+ "ob-provider-typescript-highlight",
+ "ob-syntax",
  "pretty_assertions",
- "tree-sitter",
- "tree-sitter-bash",
  "tree-sitter-highlight",
- "tree-sitter-javascript",
- "tree-sitter-json",
- "tree-sitter-md",
- "tree-sitter-nix",
- "tree-sitter-rust",
- "tree-sitter-toml-ng",
- "tree-sitter-typescript",
- "tree-sitter-yaml",
 ]
 
 [[package]]
@@ -6461,6 +6459,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "ob-provider-languages"
+version = "0.1.0-dev"
+
+[[package]]
+name = "ob-provider-languages-highlight"
+version = "0.1.0-dev"
+dependencies = [
+ "ob-provider-languages",
+ "ob-syntax",
+ "tree-sitter-bash",
+ "tree-sitter-json",
+ "tree-sitter-md",
+ "tree-sitter-nix",
+ "tree-sitter-toml-ng",
+ "tree-sitter-yaml",
+]
+
+[[package]]
 name = "ob-provider-nx"
 version = "0.1.0-dev"
 dependencies = [
@@ -6478,6 +6494,7 @@ dependencies = [
 name = "ob-provider-rust-syntax"
 version = "0.1.0-dev"
 dependencies = [
+ "ob-provider-rust",
  "ob-syntax",
  "tree-sitter-rust",
 ]
@@ -6487,6 +6504,16 @@ name = "ob-provider-typescript"
 version = "0.1.0-dev"
 dependencies = [
  "ob-provider",
+]
+
+[[package]]
+name = "ob-provider-typescript-highlight"
+version = "0.1.0-dev"
+dependencies = [
+ "ob-provider-typescript",
+ "ob-syntax",
+ "tree-sitter-javascript",
+ "tree-sitter-typescript",
 ]
 
 [[package]]
@@ -7226,6 +7253,7 @@ dependencies = [
  "ob-provider-github-issues",
  "ob-provider-jira",
  "ob-provider-js-package-managers",
+ "ob-provider-languages",
  "ob-provider-nx",
  "ob-provider-rust",
  "ob-provider-rust-syntax",

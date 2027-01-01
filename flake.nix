@@ -29,7 +29,7 @@
           };
           # CI sets the variable on pull requests to build the packages without the release optimiser. Only `--impure` reads it.
           fast = pkgs.lib.optionalAttrs (builtins.getEnv "OVERBRIDGE_NIX_FAST" == "1") { CARGO_PROFILE_RELEASE_LTO = "off"; CARGO_PROFILE_RELEASE_CODEGEN_UNITS = "16"; };
-          common = fast // { inherit src; strictDeps = true; cargoExtraArgs = "--locked --workspace --exclude ob-gui --exclude ob-terminal-gpui --exclude ob-gui-diff-gpui --exclude ob-gui-screensaver-gpui --exclude ob-gui-drive"; pname = "overbridge-rust"; inherit version; nativeCheckInputs = [ pkgs.git pkgs.jq ]; };
+          common = fast // { inherit src; strictDeps = true; cargoExtraArgs = "--locked --workspace --exclude ob-gui --exclude ob-terminal-gpui --exclude ob-gui-diff-gpui --exclude ob-gui-screensaver-gpui --exclude ob-gui-drive --exclude ob-provider-languages-highlight --exclude ob-provider-typescript-highlight"; pname = "overbridge-rust"; inherit version; nativeCheckInputs = [ pkgs.git pkgs.jq ]; };
           # crane swaps every source for an empty stub and strips `[lints]`, so Cargo reports each dependency as unused there.
           # The builds that follow run the lint on the real sources.
           buildDeps = args: craneLib.buildDepsOnly (args // { CARGO_BUILD_WARNINGS = "allow"; });

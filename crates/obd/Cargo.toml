@@ -31,6 +31,7 @@ ob-provider-rust-syntax = { path = "../ob-provider-rust-syntax" }
 ob-provider-typescript-syntax = { path = "../ob-provider-typescript-syntax" }
 ob-syntax = { path = "../ob-syntax" }
 ob-provider-typescript = { path = "../ob-provider-typescript" }
+ob-provider-languages = { path = "../ob-provider-languages" }
 ob-provider-nx = { path = "../ob-provider-nx" }
 ob-provider-js-package-managers = { path = "../ob-provider-js-package-managers" }
 ob-provider-github = { path = "../ob-provider-github" }

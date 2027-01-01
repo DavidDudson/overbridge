@@ -31,14 +31,14 @@ while IFS= read -r p || [ -n "$p" ]; do
     # proto/ (fixtures) and the config schemas are Rust input.
     proto/*|config.schema.json|overbridge.schema.json|overbridge.example.yml|overbridge.yml) rust=true ;;
     # What the window builds from: its crates and the shared crates they link, and the deny policy.
-    crates/ob-chat/Cargo.toml|crates/ob-gui*/Cargo.toml|crates/ob-terminal*/Cargo.toml|crates/ob-diff*/Cargo.toml|crates/ob-proto/Cargo.toml|crates/ob-section/Cargo.toml|crates/ob-units/Cargo.toml) rust=true gui=true budget=true ;;
+    crates/ob-chat/Cargo.toml|crates/ob-gui*/Cargo.toml|crates/ob-terminal*/Cargo.toml|crates/ob-diff*/Cargo.toml|crates/ob-proto/Cargo.toml|crates/ob-section/Cargo.toml|crates/ob-units/Cargo.toml|crates/ob-syntax/Cargo.toml|crates/ob-provider-rust*/Cargo.toml|crates/ob-provider-typescript*/Cargo.toml|crates/ob-provider-languages*/Cargo.toml) rust=true gui=true budget=true ;;
     # Only the flake and the toolchain reach nix on a pull request: the build is slow, and pushes to main run it.
     flake.nix|flake.lock) rust=true nix=true gui=true site=true ;;
     rust-toolchain.toml) rust=true nix=true gui=true budget=true ;;
     Cargo.lock|Cargo.toml) rust=true gui=true budget=true ;;
     crates/*/Cargo.toml|xtask/Cargo.toml) rust=true budget=true ;;
     arch/budget.toml) rust=true budget=true ;;
-    crates/ob-chat/*|crates/ob-gui*|crates/ob-terminal*|crates/ob-diff*|crates/ob-proto/*|crates/ob-section/*|crates/ob-units/*|deny.gui.toml) rust=true gui=true ;;
+    crates/ob-chat/*|crates/ob-gui*|crates/ob-terminal*|crates/ob-diff*|crates/ob-proto/*|crates/ob-section/*|crates/ob-units/*|crates/ob-syntax/*|crates/ob-provider-rust*|crates/ob-provider-typescript*|crates/ob-provider-languages*|deny.gui.toml) rust=true gui=true ;;
     xtask/src/budget*|.cargo/*) rust=true budget=true ;;
     crates/*|xtask/*|arch/*|.cargo/*|.config/*|clippy.toml|clippy.core.toml|rustfmt.toml|taplo.toml|deny.toml) rust=true ;;
     # The skills reference page is built from each skill's front matter.
