@@ -2,6 +2,7 @@
 
 use std::cell::RefCell;
 use std::collections::BTreeMap;
+use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use crate::chosen::{Chosen, chosen_orchestrator};
@@ -72,13 +73,18 @@ pub fn process_env() -> Vars {
         .collect()
 }
 
-/// What the user picked for the orchestrator, which no other tab takes.
-fn chosen_for(meta: &Path, tab: &str) -> AgentLaunch {
-    if tab == ROOT_TAB {
-        chosen_orchestrator(meta).own()
+/// What the user picked for the orchestrator, which no other tab takes. Why a choice was not read goes to `err`.
+fn chosen_for(meta: &Path, tab: &str, err: &mut dyn Write) -> AgentLaunch {
+    let chosen = if tab == ROOT_TAB {
+        chosen_orchestrator(meta)
     } else {
-        Chosen::default().own()
+        Chosen::default()
+    };
+    if let Some(why) = &chosen.error {
+        drop(writeln!(err, "overbridge: {why}"));
     }
+
+    chosen.own()
 }
 
 /// Writes the settings file.
@@ -126,7 +132,7 @@ pub fn launch_of(
     for line in warned.take() {
         drop(writeln!(site.err, "{line}"));
     }
-    let chosen = chosen_for(&site.env.meta(), tab);
+    let chosen = chosen_for(&site.env.meta(), tab, &mut *site.err);
     let role = role_of(layers.to_json(), "orchestrator")
         .map_or_else(|| chosen.clone(), |role| layer_role(&role, &chosen));
     let flags = layer_role(&role, &ob_ws::launch_of(BTreeMap::new(), first.clone())).args;
@@ -172,10 +178,27 @@ mod tests {
 
         assert_eq!(
             (
-                chosen_for(dir.path(), "@root").args,
-                chosen_for(dir.path(), "@explore").args
+                chosen_for(dir.path(), "@root", &mut Vec::new()).args,
+                chosen_for(dir.path(), "@explore", &mut Vec::new()).args
             ),
             (args, Vec::new())
+        );
+    }
+
+    #[test]
+    fn a_damaged_choice_is_reported() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("state.json"), "[]").unwrap();
+        let mut err = Vec::new();
+
+        let args = chosen_for(dir.path(), "@root", &mut err).args;
+
+        assert_eq!(
+            (args, String::from_utf8(err).unwrap()),
+            (
+                Vec::new(),
+                "overbridge: state.json: expected a mapping, got an array\n".to_owned()
+            )
         );
     }
 
