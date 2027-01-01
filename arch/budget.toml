@@ -62,6 +62,8 @@ crates = [
   "ob-gui-diff-gpui",
   "ob-gui-screensaver-gpui",
   "ob-gui-drive",
+  "ob-provider-languages-highlight",
+  "ob-provider-typescript-highlight",
 ]
 # Measured: 441 crates and 37 proc-macros for the window scaffold (GPUI with its wgpu, font, Wayland/X11 and portal
 # stack); 451 of 460 with ob-terminal.

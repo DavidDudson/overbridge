@@ -10,6 +10,7 @@ repository.workspace = true
 publish.workspace = true
 
 [dependencies]
+ob-provider-rust = { path = "../ob-provider-rust" }
 ob-syntax = { path = "../ob-syntax" }
 tree-sitter-rust.workspace = true
 

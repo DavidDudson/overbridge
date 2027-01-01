@@ -204,6 +204,8 @@ controls! {
     ANSWER_REQUEST_CHANGE => "answer.request-change",
     ANSWER_NOTE => "answer.note",
     ANSWER_EDIT => "answer.edit",
+    ANSWER_OPEN_LINK => "answer.open-link",
+    ANSWER_STOP => "answer.stop",
     ANSWER_OTHER => "answer.other",
     APPS_MENU => "apps.menu",
     APPS_OPEN => "apps.open",

@@ -32,6 +32,8 @@ pub enum Action {
     RequestApprove,
     /// A human decision, on a pending request the user was shown.
     RequestDeny,
+    /// A human decision: stops a running command handed to the user.
+    RequestStop,
     /// A human decision: writes the root config change a person was shown.
     ProposalApply,
     /// A human decision: rejects the root config change a person was shown.
@@ -128,7 +130,7 @@ pub enum Action {
 }
 
 /// `parse` looks for a name in this order.
-const ALL: [Action; 74] = [
+const ALL: [Action; 75] = [
     Action::Start,
     Action::New,
     Action::Rm,
@@ -142,6 +144,7 @@ const ALL: [Action; 74] = [
     Action::InboxRetry,
     Action::RequestApprove,
     Action::RequestDeny,
+    Action::RequestStop,
     Action::ProposalApply,
     Action::ProposalReject,
     Action::AppStart,
@@ -228,6 +231,7 @@ impl Action {
             Self::InboxRetry => "inbox-retry",
             Self::RequestApprove => "request-approve",
             Self::RequestDeny => "request-deny",
+            Self::RequestStop => "request-stop",
             Self::ProposalApply => "proposal-apply",
             Self::ProposalReject => "proposal-reject",
             Self::AppStart => "app-start",
@@ -301,6 +305,7 @@ impl Action {
                 | Self::InboxRetry
                 | Self::RequestApprove
                 | Self::RequestDeny
+                | Self::RequestStop
                 | Self::ProposalApply
                 | Self::ProposalReject
                 | Self::PrMerge
@@ -645,6 +650,7 @@ fn top_args(
         | Action::RepoAdd
         | Action::RequestApprove
         | Action::RequestDeny
+        | Action::RequestStop
         | Action::ProposalApply
         | Action::ProposalReject
         | Action::CiRerun
@@ -1219,6 +1225,7 @@ fn command_words(action: Action) -> Vec<String> {
     match action {
         Action::RequestApprove => vec!["request".to_owned(), "approve-shown".to_owned()],
         Action::RequestDeny => vec!["request".to_owned(), "deny-shown".to_owned()],
+        Action::RequestStop => vec!["request".to_owned(), "stop-shown".to_owned()],
         Action::ProposalApply => vec!["guard".to_owned(), "apply-shown".to_owned()],
         Action::ProposalReject => vec!["guard".to_owned(), "reject-shown".to_owned()],
         Action::CiRerun => vec!["ci".to_owned(), "rerun".to_owned()],
@@ -1335,7 +1342,7 @@ pub fn argv(action: Action, args: &Map<String, Value>) -> Result<Vec<String>, Re
                 line.extend(["--note".to_owned(), free_text(args, "note")?.to_owned()]);
             }
         }
-        Action::ProposalApply | Action::ProposalReject => {
+        Action::ProposalApply | Action::ProposalReject | Action::RequestStop => {
             only(args, &["id", "digest"])?;
             line.extend([word(args, "id")?, word(args, "digest")?].map(str::to_owned));
         }
@@ -1948,6 +1955,7 @@ mod tests {
     #[case("new", json!({"name": "spike", "repo": "app"}), &["new", "spike", "--repo", "app"])]
     #[case("request-approve", json!({"id": "ab12", "digest": "d1", "workspace": true}), &["request", "approve-shown", "ab12", "d1", "--workspace"])]
     #[case("request-deny", json!({"id": "ab12", "digest": "d1"}), &["request", "deny-shown", "ab12", "d1"])]
+    #[case("request-stop", json!({"id": "ab12", "digest": "d1"}), &["request", "stop-shown", "ab12", "d1"])]
     #[case("request-deny", json!({"id": "ab12", "digest": "d1", "note": "-use rg"}), &["request", "deny-shown", "ab12", "d1", "--note", "-use rg"])]
     #[case("ci-rerun", json!({"repo": "app", "pr": 12, "check": "lint / config-schema"}), &["ci", "rerun", "app", "--pr", "12", "--check", "lint / config-schema"])]
     #[case("ci-rerun", json!({"repo": "app", "check": "build"}), &["ci", "rerun", "app", "--check", "build"])]

@@ -246,6 +246,7 @@
   "RepoLocalWork": ["commits", "repo", "safe", "uncommitted", "untracked"],
   "RequestOutcome": [],
   "RequestRow": ["argv", "createdAt", "cwd", "digest", "expiresAt", "id", "status", "taint", "tainted", "why", "ws"],
+  "RequestHanded": ["whyYou"],
   "RequestScript": ["lines", "path", "warning"],
   "RequestShown": ["argv", "cwd", "heading", "line", "origin", "ws"],
   "RequestStatus": [],

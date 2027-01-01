@@ -3219,6 +3219,9 @@ impl Shell {
     ) -> KeyOutcome {
         requests_side::settle(self);
         let (outcome, job) = self.requests.key(key, typed);
+        if let Some(url) = self.requests.take_link() {
+            cx.open_url(&url);
+        }
         if let Some(job) = job {
             Self::run_job(job, cx);
         }

@@ -17,6 +17,8 @@ path = "src/main.rs"
 ob-config-run = { path = "../ob-config-run" }
 ob-diff = { path = "../ob-diff" }
 ob-proto = { path = "../ob-proto" }
+ob-lang = { path = "../ob-lang" }
+ob-provider-languages = { path = "../ob-provider-languages" }
 serde.workspace = true
 ob-detect = { path = "../ob-detect" }
 ob-provider-rust = { path = "../ob-provider-rust" }

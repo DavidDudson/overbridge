@@ -76,7 +76,9 @@ fn decision_key(call: &ActionCall) -> String {
             digest(&joined(call, &["since"]))
         );
     }
-    let scope = if call.action == Action::RequestDeny {
+    let scope = if call.action == Action::RequestStop {
+        "stop"
+    } else if call.action == Action::RequestDeny {
         "deny"
     } else if call.args.get("workspace").and_then(Value::as_bool) == Some(true) {
         "workspace"
@@ -307,6 +309,7 @@ pub(crate) fn run_off_thread(
             | Action::FinishedRestart
             | Action::ArmadaRm
             | Action::RepoAdd
+            | Action::RequestApprove
     ) {
         pending.within(START_WAIT).run()
     } else {
