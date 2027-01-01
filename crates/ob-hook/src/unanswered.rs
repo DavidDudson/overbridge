@@ -117,6 +117,9 @@ fn track_held(meta: &Path, ws: &str, event: &str, input: &Value) -> std::io::Res
 
 /// A timeout or a held question marks the workspace; an answer clears it, and a typed prompt does once the transcript shows the user sent it.
 pub(crate) fn record(meta: &Path, ws: &str, event: &str, input: &Value) -> std::io::Result<()> {
+    // parallel calls run their hooks at once: a clear must not follow another question's mark
+    let lock = crate::calls::lock_named(meta, &format!("{ws}.held.lock"));
+
     track_held(meta, ws, event, input)?;
 
     if timed_out(event, input) || closed_unanswered(event, input) || ended_unanswered(event, input)
@@ -126,6 +129,7 @@ pub(crate) fn record(meta: &Path, ws: &str, event: &str, input: &Value) -> std::
 
     if event == "PostToolUse"
         && str_field(input, "tool_name") == Some(ASK_TOOL)
+        && lock.is_some()
         && !on_screen(meta, ws)
     {
         clear(meta, ws);

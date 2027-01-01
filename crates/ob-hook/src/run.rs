@@ -611,11 +611,11 @@ fn close_questions(call: &Hook<'_>) {
         at: now,
         keep: env.human_text,
     };
-    let Ok(Some(questions)) = asks::close_open(&ask, closed) else {
-        return;
-    };
+    drop(asks::close_open(&ask, closed, |questions| {
+        if !restarted {
+            return true;
+        }
 
-    if restarted {
         drop(ob_guard::unanswered::set(meta, ws));
 
         let wording = match questions.as_slice() {
@@ -625,8 +625,9 @@ fn close_questions(call: &Hook<'_>) {
         let body = format!(
             "A question was open when your last session ended, and the user has not answered it. Ask it again with AskUserQuestion before anything that depends on it: {wording}"
         );
-        let _sent = ob_inbox::push(meta, ws, Notice::Info, &body, &SystemPace);
-    }
+
+        ob_inbox::push(meta, ws, Notice::Info, &body, &SystemPace)
+    }));
 }
 
 /// What a prompt starts: the turn's start trees, the approval-nudge memory, the watch marker and the typed text.
