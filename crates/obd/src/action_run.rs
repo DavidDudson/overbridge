@@ -397,11 +397,11 @@ fn binding_run(
             }),
         };
     };
-    let target = match (window, pr) {
-        (true, _) => ob_bindings::BindingTarget {
+    let found = match (window, pr) {
+        (true, _) => Ok(ob_bindings::BindingTarget {
             name: Some(row.id.to_owned()).filter(|ws| !ws.is_empty()),
             ..ob_bindings::BindingTarget::default()
-        },
+        }),
         (false, Some(number)) => {
             ob_bindings_run::pr_row_target(host.root, number, row.url, row.repo, row.repos)
         }
@@ -413,6 +413,16 @@ fn binding_run(
             };
             let repos: Vec<String> = named.split(',').map(str::to_owned).collect();
             ob_bindings_run::row_target(host.root, row.id, row.url, row.repo, &repos)
+        }
+    };
+
+    let target = match found {
+        Ok(target) => target,
+        Err(fault) => {
+            return ob_bindings::Outcome {
+                ok: false,
+                message: format!("{}: {fault}", binding.label),
+            };
         }
     };
 

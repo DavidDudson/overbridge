@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Mutex, PoisonError};
 
+use ob_proto::state_view::{self, Claim, Record, StateError, Workspaces};
 use serde_json::{Map, Value};
 
 use crate::Git;
@@ -34,7 +35,9 @@ pub(crate) enum StatusError {
     Unknown(String),
     #[error("Option '{0}' does not take an argument")]
     TakesNone(&'static str),
-    /// The state file or one of its records is not what `overbridge` writes.
+    #[error(transparent)]
+    Damaged(#[from] StateError),
+    /// A field of a record or claim is not what `overbridge` writes.
     #[error("state.json: {0}")]
     State(String),
     #[error("no workspace '{0}'")]
@@ -267,33 +270,23 @@ fn stack_cell(string: &Stack, head: &str) -> String {
 
 fn rows(env: &Env, git: &dyn Git, flags: Flags) -> Result<Vec<Row>, StatusError> {
     let state = read_state(&env.meta())?;
-    let workspaces = state
-        .get("workspaces")
-        .and_then(Value::as_object)
-        .ok_or_else(|| odd("workspaces is not a mapping"))?;
-    let mut names: Vec<&str> = match env.name.as_deref() {
-        Some(bound) if !flags.all => {
-            let (name, _) = workspaces
-                .get_key_value(bound)
-                .ok_or_else(|| StatusError::NoWorkspace(bound.to_owned()))?;
-
-            vec![name.as_str()]
-        }
-        _ => workspaces.keys().map(String::as_str).collect(),
+    let workspaces = Workspaces::of(&state)?;
+    let mut records = match env.name.as_deref() {
+        Some(bound) if !flags.all => vec![
+            workspaces
+                .record(bound)?
+                .ok_or_else(|| StatusError::NoWorkspace(bound.to_owned()))?,
+        ],
+        _ => workspaces.all()?,
     };
 
-    names.sort_by(|arg, byte| natural::compare(arg, byte));
-    let reads = read_worktrees(git, &worktrees(env, &names, workspaces));
+    records.sort_by(|arg, byte| natural::compare(arg.name(), byte.name()));
+    let reads = read_worktrees(git, &worktrees(env, &records));
     let mut stacks: HashMap<String, Vec<Stack>> = HashMap::new();
     let mut out = Vec::new();
 
-    for ws in names {
-        let work = workspaces
-            .get(ws)
-            .and_then(Value::as_object)
-            .ok_or_else(|| odd(&format!("workspace '{ws}' is not a mapping")))?;
-
-        out.extend(workspace_rows(env, &reads, ws, work, &mut stacks)?);
+    for record in records {
+        out.extend(workspace_rows(env, &reads, record, &mut stacks)?);
     }
 
     Ok(out)
@@ -307,14 +300,19 @@ fn odd(what: &str) -> StatusError {
 /// HEAD and the changed files of each worktree.
 type Reads = HashMap<PathBuf, (String, Vec<String>)>;
 
-/// The worktree of every repo claim of `names`, in order; a record of an odd shape adds none (the row pass fails it).
-fn worktrees(env: &Env, names: &[&str], workspaces: &Map<String, Value>) -> Vec<PathBuf> {
-    names
+/// The worktree of every repo claim of `records`, in order; a record of an odd shape adds none (the row pass fails it).
+fn worktrees(env: &Env, records: &[Record<'_>]) -> Vec<PathBuf> {
+    records
         .iter()
-        .filter_map(|ws| {
-            let repos = workspaces.get(*ws)?.get("repos")?.as_object()?;
+        .filter_map(|record| {
+            let ws = record.name();
+            let repos = record.repo_names()?;
 
-            Some(repos.keys().map(move |repo| env.root.join(ws).join(repo)))
+            Some(
+                repos
+                    .into_iter()
+                    .map(move |repo| env.root.join(ws).join(repo)),
+            )
         })
         .flatten()
         .collect()
@@ -358,21 +356,9 @@ fn read_worktrees(git: &dyn Git, paths: &[PathBuf]) -> Reads {
 }
 
 fn read_state(meta: &Path) -> Result<Value, StatusError> {
-    match std::fs::read_to_string(meta.join("state.json")) {
-        Ok(text) => serde_json::from_str::<Value>(&text)
-            .map_err(|err| odd(&format!("invalid JSON ({err})")))
-            .and_then(|state| {
-                if state.is_object() {
-                    Ok(state)
-                } else {
-                    Err(odd("expected a mapping"))
-                }
-            }),
-        Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
-            Ok(serde_json::json!({"version": 1, "workspaces": {}}))
-        }
-        Err(err) => Err(odd(&err.to_string())),
-    }
+    let state = state_view::read(std::fs::read_to_string(meta.join("state.json")))?;
+
+    Ok(state.unwrap_or_else(|| serde_json::json!({"version": 1, "workspaces": {}})))
 }
 
 /// What every row of one workspace shares.
@@ -450,10 +436,10 @@ fn member<'a, T>(
 fn workspace_rows(
     env: &Env,
     reads: &Reads,
-    ws: &str,
-    work: &Map<String, Value>,
+    record: Record<'_>,
     stacks: &mut HashMap<String, Vec<Stack>>,
 ) -> Result<Vec<Row>, StatusError> {
+    let (ws, work) = (record.name(), record.fields());
     let shape = |key: &str| odd(&format!("workspace '{ws}' has a {key} of the wrong type"));
     let agent = member(work, "agent", Value::as_str)
         .map_err(|Malformed| shape("agent"))?
@@ -474,13 +460,11 @@ fn workspace_rows(
             .and_then(|mark| mark.get("why"))
             .and_then(Value::as_str)
             .map(str::to_owned),
-        facts: status_facts::of(&env.root, ws, work),
+        facts: status_facts::of(&env.root, record),
     };
-    let repos = member(work, "repos", |row| row.as_object().cloned())
-        .map_err(|Malformed| shape("repos"))?
-        .unwrap_or_default();
+    let claims = record.claims()?;
 
-    if repos.is_empty() {
+    if claims.is_empty() {
         let place = Place {
             repo: "",
             branch: "",
@@ -498,8 +482,8 @@ fn workspace_rows(
     let scope = Scope { env, reads, header };
     let mut rows = Vec::new();
 
-    for (repo, claim) in &repos {
-        rows.push(claim_row(&scope, stacks, repo, claim)?);
+    for claim in claims {
+        rows.push(claim_row(&scope, stacks, claim)?);
     }
 
     Ok(rows)
@@ -509,20 +493,13 @@ fn workspace_rows(
 fn claim_row(
     scope: &Scope<'_>,
     stacks: &mut HashMap<String, Vec<Stack>>,
-    repo: &str,
-    claim: &Value,
+    claim: Claim<'_>,
 ) -> Result<Row, StatusError> {
-    let ws = scope.header.ws;
+    let (ws, repo) = (scope.header.ws, claim.repo());
     let shape = |key: &str| odd(&format!("claim {ws}/{repo} has a {key} of the wrong type"));
-    let claim = claim
-        .as_object()
-        .ok_or_else(|| odd(&format!("claim {ws}/{repo} is not a mapping")))?;
-    let branch = member(claim, "branch", Value::as_str)
-        .map_err(|Malformed| shape("branch"))?
-        .unwrap_or("");
-    let pr = member(claim, "pr", |count| count.as_u64().map(Value::from))
-        .map_err(|Malformed| shape("pr"))?;
-    let rebound = member(claim, "reboundFrom", |row| {
+    let branch = claim.branch()?.unwrap_or("");
+    let pr = claim.pr()?.map(Value::from);
+    let rebound = member(claim.fields(), "reboundFrom", |row| {
         row.as_object().map(|_| row.clone())
     })
     .map_err(|Malformed| shape("reboundFrom"))?;
