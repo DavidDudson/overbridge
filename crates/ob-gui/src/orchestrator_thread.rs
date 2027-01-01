@@ -729,6 +729,30 @@ mod tests {
     }
 
     #[test]
+    fn edits_of_two_files_draw_as_one_row_with_their_totals() {
+        let events = r#"{"events":[
+            {"type":"tool-start","id":"1","name":"Edit","input":"/w/a.rs"},
+            {"type":"detail","id":"1","changed":[3,1]},
+            {"type":"tool-end","id":"1"},
+            {"type":"tool-start","id":"2","name":"Edit","input":"/w/b.rs"},
+            {"type":"detail","id":"2","changed":[2,0]},
+            {"type":"tool-end","id":"2"}
+        ]}"#;
+        let mut thread = OrchestratorThread::default();
+        thread.apply(Ok(events.to_owned()));
+        let Some(shared) = group(thread.transcript.blocks()) else {
+            panic!("no group");
+        };
+
+        let row = Row::shared(&shared);
+
+        assert_eq!(
+            (row.reason.as_str(), row.argument.as_str(), row.changed),
+            ("Edited 2 files", "2 edits", Some((5, 1)))
+        );
+    }
+
+    #[test]
     fn a_folded_turn_counts_its_failures_apart() {
         let turn = Sum {
             calls: 2,
