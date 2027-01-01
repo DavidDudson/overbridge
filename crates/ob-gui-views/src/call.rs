@@ -83,6 +83,14 @@ impl ActionCall {
     }
 
     #[must_use]
+    pub fn check_again(ws: &str, command: &str) -> Self {
+        Self::new(
+            Action::CheckAgain,
+            [("ws", Value::from(ws)), ("command", Value::from(command))],
+        )
+    }
+
+    #[must_use]
     pub fn thread_resolve(thread: &str) -> Self {
         Self::new(Action::ThreadResolve, [("thread", Value::from(thread))])
     }

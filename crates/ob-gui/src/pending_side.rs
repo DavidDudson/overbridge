@@ -7,7 +7,8 @@ use gpui::{AnyElement, Context, Window};
 use ob_gui_views::RequestScope;
 
 use super::{
-    Overlay, Shell, content_host, proposals_side, requests_side, split_view, view_mode_host,
+    Overlay, Shell, content_host, output_side, proposals_side, requests_side, split_view,
+    view_mode_host,
 };
 use crate::diff_column::{Placement, Width};
 use crate::sides::{Content, Side};
@@ -181,6 +182,7 @@ pub(super) fn diff_has_keys(shell: &Shell, ws: &str) -> bool {
 
     shell.diff.column.has_keyboard(ws, width)
         && (width == Width::Wide || covering(shell, ws).is_none())
+        && !output_side::covering(shell, ws)
 }
 
 fn hold(shell: &Shell, ws: &str, kind: Kind) -> Hold {
