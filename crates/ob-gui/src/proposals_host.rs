@@ -514,17 +514,17 @@ mod tests {
         type Case = (
             &'static str,
             &'static str,
-            fn() -> Result<(), String>,
+            fn(&Path) -> Result<(), String>,
             usize,
             Option<u32>,
             Option<&'static str>,
         );
         let cases: [Case; 3] = [
-            ("accepted", OK, || Ok(()), 1, Some(12), None),
+            ("accepted", OK, |_| Ok(()), 1, Some(12), None),
             (
                 "refused",
                 r#"{"id":"act-1","status":"failed","error":"proposal is gone"}"#,
-                || Ok(()),
+                |_| Ok(()),
                 1,
                 None,
                 Some("! proposal is gone"),
@@ -532,7 +532,7 @@ mod tests {
             (
                 "no-editor",
                 OK,
-                || Err("no editor".to_owned()),
+                |_| Err("no editor".to_owned()),
                 0,
                 None,
                 Some("! no editor"),
