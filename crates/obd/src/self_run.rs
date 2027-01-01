@@ -206,6 +206,8 @@ async fn run(meta: PathBuf, events: Events) {
         ticks = ticks.wrapping_add(1);
         if ticks.checked_rem(FLUSH_EVERY) == Some(0) {
             flush_off_thread(meta.clone()).await;
+            // an open pane catches up as often as the counts reach disk, not on every sample
+            events.publish("stats");
         }
     }
 }

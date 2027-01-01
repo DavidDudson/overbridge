@@ -135,41 +135,31 @@ const WORDS: [&str; 115] = [
 
 /// Where a route holds a name (`{}`), which is never kept, even when it reads like a route word. The first
 /// row that fits wins.
-const NAMED: [&str; 25] = [
-    "agent/ensure/{}",
+const NAMED: [&str; 6] = [
     "ws/{}",
     "chat/{}",
-    "button/press/{}/{}",
-    "button/other/{}/{}",
+    "button/press/{}/{}/{}",
+    "button/other/{}/{}/{}",
     "refresh/top/{}",
-    "view/agent/{}",
-    "view/armadas/{}",
-    "view/artifacts/{}/{}",
-    "view/chat/{}",
-    "view/checkout/{}",
-    "view/diff/{}",
-    "view/diff-panel/{}",
-    "view/feedback/{}",
-    "view/finished/{}",
-    "view/finished-diff/{}",
-    "view/finished-turn/{}/{}",
-    "view/finished-turns/{}",
-    "view/held/{}",
-    "view/inbox/{}",
-    "view/local/{}",
-    "view/menu/{}",
-    "view/tasks/{}",
-    "view/top/{}",
-    "view/top-data/{}",
+    "agent/ensure/{}",
 ];
 
 /// The places of `parts` that hold a name.
 fn names_in(parts: &[&str]) -> Vec<usize> {
     // `/session` is told by its whole shape: an id may read like `spawn` or `workspace`
     match parts {
-        ["session", "spawn"] => Vec::new(),
+        // these views take a word of ours; what any other view takes is a name
+        ["session", "spawn"]
+        | [
+            "view",
+            "checks" | "config" | "perf" | "prs" | "prlist" | "worklist",
+            ..,
+        ] => Vec::new(),
         ["session", "workspace", _, "reap"] => vec![2],
         ["session", _, ..] => vec![1],
+        ["view", _, ..] => (2..parts.len())
+            .filter(|&at| !matches!(parts.get(at), Some(&("1h" | "24h" | "7d" | "all"))))
+            .collect(),
         _ => named_by_table(parts),
     }
 }
@@ -496,6 +486,11 @@ mod tests {
             ),
             ("/agent/ensure/review", "/agent/ensure/*"),
             ("/view/top/watch", "/view/top/*"),
+            ("/view/turns/review", "/view/turns/*"),
+            ("/view/providers/w1/review", "/view/providers/*/*"),
+            ("/view/find/refresh", "/view/find/*"),
+            ("/view/perf/24h", "/view/perf/24h"),
+            ("/button/press/w1/app/review", "/button/press/*/*/*"),
         ] {
             assert_eq!(route_of("POST", path), format!("POST {route}"));
         }
