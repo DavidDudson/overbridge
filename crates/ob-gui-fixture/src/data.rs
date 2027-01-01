@@ -977,6 +977,7 @@ fn serve_finished(views: &Views, table: &mut Table) {
         }
         table.insert(format!("/view/finished/{ws}"), reply(&summary));
         table.insert(format!("/view/finished-turns/{ws}"), reply(&turns));
+        table.insert(format!("/view/finished-diff/{ws}"), reply(&finished_diff()));
         serve_turns(ws, &turns, table);
     }
 }
@@ -1000,6 +1001,25 @@ fn plan_waits(views: &mut Views) {
             "prompt": {"request": "plan", "plan": "# Saved filters\n\nOne store owns them.\n\tIndented."},
         }));
     }
+}
+
+/// What a finished workspace changed: a merged layer, and one that cannot be read.
+fn finished_diff() -> Value {
+    json!({ "repos": [
+        {
+            "repo": "app #41",
+            "diff": concat!(
+                "diff --git a/src/filter.rs b/src/filter.rs\n",
+                "--- a/src/filter.rs\n+++ b/src/filter.rs\n",
+                "@@ -1,3 +1,4 @@\n pub struct Filter {\n-    name: String,\n",
+                "+    pub name: String,\n+    pub query: String,\n }\n",
+                "diff --git a/src/store.rs b/src/store.rs\n",
+                "new file mode 100644\n--- /dev/null\n+++ b/src/store.rs\n",
+                "@@ -0,0 +1,2 @@\n+mod filter;\n+pub use filter::Filter;\n",
+            ),
+        },
+        { "repo": "web saved-filters", "diff": "", "error": "No pull request, and the branch is gone" },
+    ] })
 }
 
 /// The artifacts views: the frozen rows belong to the first workspace, the others have none.
@@ -1477,6 +1497,9 @@ mod tests {
                 "/view/diff/ws2",
                 "/view/feedback/ws1",
                 "/view/finished",
+                "/view/finished-diff/w1",
+                "/view/finished-diff/w2",
+                "/view/finished-diff/w3",
                 "/view/finished/w1",
                 "/view/finished/w2",
                 "/view/finished/w3",

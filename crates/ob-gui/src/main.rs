@@ -47,6 +47,7 @@ mod empty_state;
 mod error_log;
 mod feedback_panel;
 mod feedback_panel_view;
+mod finished_files;
 mod finished_release;
 mod finished_view;
 mod fleet;
