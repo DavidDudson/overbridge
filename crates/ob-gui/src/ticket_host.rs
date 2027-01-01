@@ -27,7 +27,7 @@ use crate::{full_diff, lines_view, screens, status_bar};
 
 const FACTS_WIDTH: f32 = 280.0;
 const STEP: f32 = 60.0;
-/// A Jira ticket is two `jira` runs, each of which the server gives a minute.
+/// A tracker's own program runs twice for one ticket, and the server gives each run a minute.
 const READ_LIMIT: Duration = Duration::from_secs(130);
 
 /// The open reader and where its main column is scrolled to.
