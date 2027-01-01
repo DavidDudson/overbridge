@@ -22,7 +22,7 @@ use ob_inbox::Notice;
 use ob_inbox::store::push;
 use ob_launch::Supervised;
 use ob_proto::gui::Restore;
-use ob_proto::state::{State, Workspace};
+use ob_proto::state::Workspace;
 use ob_pty::holder::Listed;
 use ob_pty::policy::{AfterExit, ExitFacts, after_agent_exit, launch_args, restart_after};
 use ob_pty::supervise::{
@@ -393,10 +393,7 @@ pub(crate) fn iceboxed(meta: &Path, ws: &str) -> bool {
 }
 
 fn stored(meta: &Path, ws: &str) -> Option<Workspace> {
-    std::fs::read_to_string(meta.join("state.json"))
-        .ok()
-        .and_then(|text| serde_json::from_str::<State>(&text).ok())
-        .and_then(|state| state.workspaces.get(ws).cloned())
+    crate::state_read::typed(meta).and_then(|state| state.workspaces.get(ws).cloned())
 }
 
 /// How a message names a held workspace's state, as in `<ws> is paused`.

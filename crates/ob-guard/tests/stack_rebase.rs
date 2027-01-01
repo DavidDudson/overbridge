@@ -31,6 +31,7 @@ fn another_workspaces_stack_rebase_cannot_be_aborted() {
     .unwrap();
     let ctx = Ctx {
         next_major: false,
+        bot_reviewers: Vec::new(),
         root: root.clone(),
         ws: "ws1".to_owned(),
         home: root.join("home"),

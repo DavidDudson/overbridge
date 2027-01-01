@@ -305,7 +305,9 @@ impl RenderOnce for ComposerSample {
             window,
             cx,
         );
-        let composer = Composer::new(id, &input, agent, permission, &self.theme)
+        let composer = Composer::new(id, &input, permission, &self.theme)
+            .agent(agent)
+            .attachable()
             .branch("navcom/fix-retry-backoff")
             .on_action(|_, _, _| {});
         wide(match id {

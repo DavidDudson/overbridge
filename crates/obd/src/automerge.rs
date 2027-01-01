@@ -311,9 +311,7 @@ fn current(root: &Path, lists: &PrListStore) -> Vec<Candidate> {
     let Some(automerge) = automerges(root) else {
         return Vec::new();
     };
-    let state = std::fs::read_to_string(meta_dir(root).join("state.json"))
-        .ok()
-        .and_then(|body| serde_json::from_str::<State>(&body).ok());
+    let state = crate::state_read::typed(&meta_dir(root));
     let (Some(state), Ok(slugs)) = (state, repo_slugs(root)) else {
         return Vec::new();
     };
