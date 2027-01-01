@@ -215,6 +215,52 @@
       ]
     },
     {
+      "description": "The slash commands and skills a live session takes.",
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "commands"
+        },
+        "commands": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SlashCommand"
+          }
+        }
+      },
+      "required": [
+        "type",
+        "commands"
+      ]
+    },
+    {
+      "description": "The conversation was emptied; what came before is no longer in context.",
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "cleared"
+        }
+      },
+      "required": [
+        "type"
+      ]
+    },
+    {
+      "description": "What came before was summarised.",
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "compacted"
+        }
+      },
+      "required": [
+        "type"
+      ]
+    },
+    {
       "description": "A tool waits to be allowed.",
       "type": "object",
       "properties": {
@@ -306,5 +352,28 @@
         "text"
       ]
     }
-  ]
+  ],
+  "$defs": {
+    "SlashCommand": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "description": "Without its slash.",
+          "type": "string"
+        },
+        "description": {
+          "type": "string",
+          "default": ""
+        },
+        "hint": {
+          "description": "What may follow the name, empty when nothing does.",
+          "type": "string",
+          "default": ""
+        }
+      },
+      "required": [
+        "name"
+      ]
+    }
+  }
 }

@@ -173,7 +173,7 @@ fn turn_key(turn: &[Block]) -> String {
         .find_map(|block| match block {
             Block::Assistant { id, .. } | Block::Thinking { id, .. } => Some(id.clone()),
             Block::Tool(tool) => Some(tool.id.clone()),
-            Block::User { .. } | Block::Error { .. } => None,
+            Block::User { .. } | Block::Error { .. } | Block::Note { .. } => None,
         })
         .unwrap_or_else(|| sum(turn).asked.to_owned())
 }
@@ -371,6 +371,13 @@ impl OrchestratorThread {
                     .into_any_element(),
             ),
             Block::Thinking { .. } => None,
+            Block::Note { text: words } => Some(
+                div()
+                    .typeset(text::READING)
+                    .text_color(rgb(theme.color(Token::InkMuted).hex()))
+                    .child(*words)
+                    .into_any_element(),
+            ),
         }
     }
 
@@ -384,7 +391,8 @@ impl OrchestratorThread {
                 Block::User { .. }
                 | Block::Assistant { .. }
                 | Block::Thinking { .. }
-                | Block::Error { .. } => None,
+                | Block::Error { .. }
+                | Block::Note { .. } => None,
             })
             .collect();
         let mut call = ToolCall::new(
@@ -587,7 +595,8 @@ mod tests {
                 Block::User { .. }
                 | Block::Assistant { .. }
                 | Block::Thinking { .. }
-                | Block::Error { .. } => None,
+                | Block::Error { .. }
+                | Block::Note { .. } => None,
             })
             .map(|row| {
                 let done = match &row.outcome {

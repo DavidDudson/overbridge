@@ -1,5 +1,6 @@
 //! Nothing here draws or reads a socket: a source maps what it reads onto [`ChatEvent`]s (`ob-chat`). The shell hands in finished tool calls, draws the [`ob_gui_views::ViewLine`]s and opens the diff pane at a [`HunkTarget`]. An `Edit`, `Write` or `MultiEdit` card's patch is rebuilt from the response's `structuredPatch`.
 
+mod builtins;
 mod cards;
 mod cards_pane;
 mod composer;
@@ -13,11 +14,12 @@ mod repl;
 mod transcript;
 mod turns;
 
+pub use builtins::{CONTROLS, Completion, ELSEWHERE, completions, terminal_only};
 pub use cards::{Card, Edit, State, ToolCall, card, card_lines};
 pub use cards_pane::{CardsPane, HunkTarget};
 pub use composer::{Composer, ComposerView, Intent};
 pub use form::{Form, LEFT_TO_CLAUDE};
-pub use ob_chat::{ChatEvent, ChatSection};
+pub use ob_chat::{ChatEvent, ChatSection, SlashCommand};
 pub use pane::ChatPane;
 pub use prompts::{Answer, Choice, Pending, Prompt, Question, Reply};
 pub use prompts_pane::PromptPane;

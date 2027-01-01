@@ -12,7 +12,7 @@ use ob_gui_api::control_ids::{SDK_VIEW_START, SDK_VIEW_TOGGLE};
 use ob_gui_api::metrics::space;
 use ob_gui_api::{Key, KeyOutcome};
 use ob_gui_api::{Pane as _, Token};
-use ob_gui_chat::PromptPane;
+use ob_gui_chat::{PromptPane, SlashCommand};
 use ob_gui_views::{FetchError, ViewKey};
 use serde::Deserialize;
 
@@ -51,13 +51,15 @@ struct Read {
     events: Vec<Said>,
 }
 
-/// The one thing the message box reads from the events: the mode a session says.
+/// What the message box reads from the events: the mode a session says and the commands it takes.
 #[derive(Deserialize)]
 struct Said {
     #[serde(rename = "type")]
     kind: String,
     #[serde(default)]
     mode: Option<String>,
+    #[serde(default)]
+    commands: Vec<SlashCommand>,
 }
 
 #[derive(Default)]
@@ -70,6 +72,7 @@ struct Pane {
     queued: Vec<String>,
     turning: bool,
     mode: Option<String>,
+    commands: Vec<SlashCommand>,
     errors: usize,
     refused: usize,
     inputs: Option<composer::Inputs>,
@@ -87,14 +90,26 @@ impl Pane {
                 .iter()
                 .filter(|said| said.kind == "error")
                 .count();
+            // the latest of each holds
             let mode = read
                 .events
+                .iter()
+                .rev()
+                .filter(|said| said.kind == "session")
+                .find_map(|said| said.mode.clone());
+            let commands = read
+                .events
                 .into_iter()
-                .rfind(|said| said.kind == "session")
-                .and_then(|said| said.mode);
+                .rev()
+                .find(|said| said.kind == "commands")
+                .map(|said| said.commands);
             self.queued = read.queued;
             self.turning = read.turning;
             self.mode = mode;
+            // a read from past the start need not repeat them
+            if let Some(commands) = commands {
+                self.commands = commands;
+            }
             std::mem::replace(&mut self.session, read.state) != read.state
         });
 
@@ -619,6 +634,7 @@ pub(super) fn area(shell: &mut Shell, ws: &str, cx: &Context<'_, Shell>) -> Opti
             queued: pane.queued.clone(),
             turning: pane.turning,
             mode: pane.mode.clone(),
+            commands: pane.commands.clone(),
             failures: pane.errors.saturating_add(pane.refused),
         }
         .into_any_element()

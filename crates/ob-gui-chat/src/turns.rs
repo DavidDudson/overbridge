@@ -59,7 +59,7 @@ pub fn sum(turn: &[Block]) -> Sum<'_> {
             failed: sum.failed.saturating_add(1),
             ..sum
         },
-        Block::Thinking { .. } => sum,
+        Block::Thinking { .. } | Block::Note { .. } => sum,
     })
 }
 
@@ -82,7 +82,8 @@ fn children(tool: &Tool) -> impl Iterator<Item = &Tool> {
         Block::User { .. }
         | Block::Assistant { .. }
         | Block::Thinking { .. }
-        | Block::Error { .. } => None,
+        | Block::Error { .. }
+        | Block::Note { .. } => None,
     })
 }
 
@@ -101,7 +102,8 @@ fn calls(blocks: &[Block]) -> Vec<(&Tool, bool)> {
             Block::User { .. }
             | Block::Assistant { .. }
             | Block::Thinking { .. }
-            | Block::Error { .. } => None,
+            | Block::Error { .. }
+            | Block::Note { .. } => None,
         })
         .flatten()
         .collect()
