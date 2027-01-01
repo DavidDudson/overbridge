@@ -574,7 +574,10 @@ fn icebox(meta: &Path, record: Option<&Value>) -> Option<(bool, Option<String>)>
         return Some((false, None));
     };
 
-    Some((true, Some(status_facts::icebox_label(meta, record.as_object()?))))
+    Some((
+        true,
+        Some(status_facts::icebox_label(meta, record.as_object()?)),
+    ))
 }
 
 /// The keys after `reason`: the stack, where it was rebound from, the cleanup line, then `removing` and `proposals`.

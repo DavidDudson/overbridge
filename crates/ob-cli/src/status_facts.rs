@@ -522,7 +522,8 @@ mod tests {
 
     #[test]
     fn a_blocker_taken_out_of_the_armada_is_not_called_landed() {
-        let armada = json!({"items": [{"repo": "app", "id": "8", "status": "pending", "after": []}]});
+        let armada =
+            json!({"items": [{"repo": "app", "id": "8", "status": "pending", "after": []}]});
 
         assert_eq!(armada_wait(&armada, "app#8", "app#7"), None);
     }
