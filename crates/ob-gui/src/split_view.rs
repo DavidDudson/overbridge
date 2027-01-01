@@ -11,7 +11,7 @@ use ob_terminal_gpui::{PaneKind, session_id};
 
 use super::{
     Overlay, PAD, Shell, artifacts_host, browser_host, changes_host, content_host, feedback_host,
-    findings_glue, inbox_host, pending_side, proposals_side, requests_side, sdk_view,
+    findings_glue, inbox_host, output_side, pending_side, proposals_side, requests_side, sdk_view,
     view_mode_host,
 };
 use crate::controls::button::Button;
@@ -485,8 +485,9 @@ pub(super) fn side_pane(
         .cloned();
     let diff = panel || (editor.is_none() && content == Content::Diff);
     let body = match (editor, content) {
-        _ if diff => shell
-            .diff_content(ws, cx)
+        _ if diff => output_side::area(shell, ws, cx)
+            .filter(|_| !panel)
+            .or_else(|| shell.diff_content(ws, cx))
             .unwrap_or_else(|| div().into_any_element()),
         (Some(id), _) => terminal_content(shell, ws, &id, cx),
         (None, Content::Claude) => {

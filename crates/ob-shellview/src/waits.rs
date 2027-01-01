@@ -9,6 +9,7 @@ use tree_sitter::{Language, Node, Parser};
 
 use crate::ast::{children, text, tree_of, unquote};
 use crate::invocations::{COMMAND_FLAG_PROGRAMS, COMMAND_FLAGS, Invocation, basename, invocations};
+use crate::vocab::Vocabulary;
 
 /// The longest a counted loop or one sleep may hold a call.
 pub const LONG_WAIT_SECONDS: f64 = 30.0;
@@ -118,11 +119,11 @@ const KUBE_VALUE_FLAGS: [&str; 23] = [
 /// Whether `cmd`, or a `bash -c` script in it, follows something that need never end (`tail -f`, `watch`), with no `timeout` of
 /// [`MAX_WATCH_SECONDS`] or less around it.
 #[must_use]
-pub fn shell_only_watches(cmd: &str) -> bool {
-    shell_watches(cmd, 0)
+pub fn shell_only_watches(cmd: &str, vocabulary: Vocabulary) -> bool {
+    shell_watches(cmd, 0, vocabulary)
 }
 
-fn shell_watches(cmd: &str, depth: usize) -> bool {
+fn shell_watches(cmd: &str, depth: usize, vocabulary: Vocabulary) -> bool {
     let Some(tree) = tree_of(cmd) else {
         return false;
     };
@@ -136,7 +137,7 @@ fn shell_watches(cmd: &str, depth: usize) -> bool {
             .collect();
 
         let reads_file = redirected.contains(&node.id());
-        let calls = invocations(&words, 0);
+        let calls = invocations(&words, 0, vocabulary);
         // a shell named in text that is only printed runs nothing
         let prints = calls.iter().any(|call| {
             matches!(call.program.as_str(), "echo" | "printf") && written(&call.program, &words)
@@ -151,7 +152,9 @@ fn shell_watches(cmd: &str, depth: usize) -> bool {
                     && depth < MAX_SCRIPT_DEPTH
                     && inner_script(node, cmd)
                         .or_else(|| wrapper_script(&words))
-                        .is_some_and(|script| shell_watches(script, depth.saturating_add(1))))
+                        .is_some_and(|script| {
+                            shell_watches(script, depth.saturating_add(1), vocabulary)
+                        }))
     })
 }
 
@@ -851,7 +854,7 @@ mod tests {
     #[case::tls_flag("docker --tlscacert ca.pem logs -f web", true)]
     #[case::printed_shell("echo bash -c 'tail -f app.log'", false)]
     fn watches(#[case] cmd: &str, #[case] want: bool) {
-        assert_eq!(shell_only_watches(cmd), want, "{cmd}");
+        assert_eq!(shell_only_watches(cmd, Vocabulary::new(&[])), want, "{cmd}");
     }
 
     #[rstest]
