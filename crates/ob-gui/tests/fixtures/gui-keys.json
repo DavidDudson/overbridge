@@ -309,6 +309,7 @@
       ["j down", "Move down"],
       ["k up", "Move up"],
       ["s", "Show the summary or the work"],
+      ["v", "Show the diagram or the list"],
       ["q", "Close"]
     ]
   },

@@ -41,7 +41,7 @@ pub struct ScaffoldSite<'site> {
     pub claude_config: Option<&'site str>,
     /// `XDG_CACHE_HOME`.
     pub cache_home: Option<&'site str>,
-    /// `OVERBRIDGE_IDE`.
+    /// `OVERBRIDGE_IDE`, else `IDE_EDITOR`.
     pub ide_env: Option<&'site str>,
     pub vocabulary: Vocabulary,
 }
@@ -111,7 +111,7 @@ fn workspace_plugins(
     base.merged(&mods).merged(&bundled).without(&off)
 }
 
-/// First repo's, else root `defaults`, else `$OVERBRIDGE_IDE`.
+/// First repo's, else root `defaults`, else the environment's IDE (`ide_env`).
 fn workspace_ide(
     site: &ScaffoldSite<'_>,
     layers: &Result<RootLayers, String>,
@@ -140,7 +140,7 @@ fn workspace_ide(
     root_ide(site, layers, warn)
 }
 
-/// Root `defaults`, else `$OVERBRIDGE_IDE`.
+/// Root `defaults`, else the environment's IDE (`ide_env`).
 fn root_ide(
     site: &ScaffoldSite<'_>,
     layers: &Result<RootLayers, String>,
@@ -157,7 +157,7 @@ fn root_ide(
             }
         }
         Err(fault) => warn(&format!(
-            "warning: {fault}\nfile links follow $OVERBRIDGE_IDE alone"
+            "warning: {fault}\nfile links follow $OVERBRIDGE_IDE or $IDE_EDITOR alone"
         )),
     }
 

@@ -10,6 +10,7 @@ repository.workspace = true
 publish.workspace = true
 
 [dependencies]
+ob-forge = { path = "../ob-forge" }
 ob-shellview = { path = "../ob-shellview" }
 ob-time = { path = "../ob-time" }
 ob-ids = { path = "../ob-ids" }

@@ -13,7 +13,9 @@ use pretty_assertions::assert_eq;
 use rstest::rstest;
 
 use ob_cmd::{Exit, Io, NoServer, Server};
-use ob_workitem::{Cli, Filed, ItemProviders, OnFiled, Ran, Refusal, Seams, run};
+use ob_workitem::{
+    Cli, Filed, ItemProviders, OnFiled, Provider, Ran, Refusal, Seams, Settings, run,
+};
 
 const ITEMS: ItemProviders = &[
     ob_provider_github_issues_run::ITEMS,
@@ -612,4 +614,31 @@ fn a_filed_item_prints_what_it_joined() {
     let printed: serde_json::Value = serde_json::from_str(out.trim()).unwrap();
 
     assert_eq!(printed["armada"], "15 T under 3");
+}
+
+#[rstest]
+#[case::stable(false, None, "ENG-5", false)]
+#[case::next_major(true, None, "fix-the-login", true)]
+#[case::configured(false, Some("{id}-{title}"), "ENG-5-fix-the-login", true)]
+fn a_jira_workspace_is_named_from_the_title_by_default_on_the_next_major(
+    #[case] next_major: bool,
+    #[case] template: Option<&str>,
+    #[case] name: &str,
+    #[case] reads: bool,
+) {
+    let cli = Recorder {
+        replies: vec![(
+            "jira issue view ENG-5",
+            said(r#"{"fields":{"summary":"Fix the login"}}"#),
+        )],
+        calls: RefCell::default(),
+    };
+    let settings = Settings::from_json(
+        &serde_json::json!({"name": "jira", "project": "ENG", "workspace": template}),
+    );
+    let provider = Provider::new(settings.unwrap(), &cli, ITEMS).unwrap();
+
+    assert_eq!(provider.workspace_name("5", "app", None, next_major), name);
+    assert_eq!(provider.titled_workspaces(next_major), reads);
+    assert_eq!(!cli.calls.into_inner().is_empty(), reads);
 }

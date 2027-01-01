@@ -4,7 +4,9 @@ use rstest::rstest;
 
 use super::brief::{Claim, Facts as _};
 use super::brief_run::World as RealWorld;
-use super::pm::{Ran, branch_type, slug};
+use super::pm::{Ran, branch_type};
+use ob_tickets::slug;
+
 use super::{Cli as _, FLAG_OPTIONS, Proc, VALUE_OPTIONS, parse};
 use ob_cmd::NoServer;
 

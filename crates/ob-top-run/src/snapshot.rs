@@ -1,5 +1,6 @@
 use std::collections::BTreeMap;
 
+use ob_env::editors::IdeEnv;
 use ob_top_cmd::{App, AppStatus, Custom, Failure, Ide, Link, Side, Snapshot};
 use serde::Deserialize;
 
@@ -84,11 +85,13 @@ pub trait Reads {
     fn pr_json(&self, ws: &str, repo: &str, pr: u64) -> Option<String>;
 }
 
-/// Used when the repo config names none: `$OVERBRIDGE_IDE`, else `$EDITOR`.
+/// Used when the repo config names none, in the order of [`IdeEnv::named`].
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct EditorEnv {
     pub ide: Option<String>,
+    pub ide_editor: Option<String>,
     pub editor: Option<String>,
+    pub next_major: bool,
 }
 
 fn button_env(
@@ -197,14 +200,13 @@ fn editor_of(ide: Option<Ide>, env: &EditorEnv) -> Option<String> {
     if ide.is_some() {
         return None;
     }
-    let named = |text: &Option<String>| {
-        text.as_deref()
-            .map(str::trim)
-            .filter(|text| !text.is_empty())
-            .map(str::to_owned)
-    };
-
-    named(&env.ide).or_else(|| named(&env.editor))
+    IdeEnv {
+        overbridge_ide: env.ide.as_deref(),
+        ide_editor: env.ide_editor.as_deref(),
+        editor: env.editor.as_deref(),
+    }
+    .named(env.next_major)
+    .map(str::to_owned)
 }
 
 #[must_use]

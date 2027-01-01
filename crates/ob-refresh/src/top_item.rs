@@ -329,6 +329,7 @@ mod tests {
     const PLAIN: Style = Style {
         normalize: |_, id| id.to_owned(),
         workspace: String::new,
+        next_workspace: || None,
     };
 
     /// A provider that takes any block.

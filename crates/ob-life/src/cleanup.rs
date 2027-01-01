@@ -151,6 +151,7 @@ fn targets(
                 repos,
                 mark: record.get("cleanup").cloned(),
                 marked: record.get("markedForRemoval").cloned(),
+                topic: crate::release::known_topic(record).map(str::to_owned),
             })
         })
         .collect();
@@ -176,6 +177,7 @@ fn targets(
             orphan: true,
             mark: None,
             marked: None,
+            topic: None,
         }
     }));
 

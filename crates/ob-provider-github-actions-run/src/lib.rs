@@ -6,7 +6,7 @@ mod runs;
 
 use std::collections::BTreeMap;
 
-use ob_gh::CiRuns;
+use ob_forge::CiRuns;
 use ob_prlist::Bots;
 use ob_watch::{CiProvider, MainRead, read_main_status};
 

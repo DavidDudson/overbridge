@@ -5,8 +5,8 @@ use std::fmt::Write as _;
 
 use serde_json::{Map, Value};
 
-use crate::item::GhItem;
 use crate::query::{ITEMS_PER_QUERY, map_item, repo_node};
+use ob_forge::ForgeItem;
 
 /// PRs read of each branch, newest first.
 const PER_BRANCH: usize = 5;
@@ -106,7 +106,11 @@ fn repo_missing(reply: &Value) -> bool {
 
 /// Each of `numbers` as `repository` holds it: state, head, mergeability and checks only.
 #[must_use]
-pub fn light_items(repository: &Value, repo: &str, numbers: &[u64]) -> Vec<(u64, Option<GhItem>)> {
+pub fn light_items(
+    repository: &Value,
+    repo: &str,
+    numbers: &[u64],
+) -> Vec<(u64, Option<ForgeItem>)> {
     numbers
         .iter()
         .map(|number| {
@@ -114,7 +118,7 @@ pub fn light_items(repository: &Value, repo: &str, numbers: &[u64]) -> Vec<(u64,
                 .get(format!("i{number}"))
                 .filter(|node| node.is_object())
                 .and_then(|node| map_item(node, repo))
-                .map(|item| GhItem {
+                .map(|item| ForgeItem {
                     complete: false,
                     ..item
                 });

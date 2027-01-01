@@ -396,7 +396,13 @@ const COMPOSER: &[Row] = &[
 ];
 
 const FINISHED: &[Row] = &[DOWN, UP, row(&["d"], "Open the whole diff"), CLOSE];
-const ARMADA: &[Row] = &[DOWN, UP, row(&["s"], "Show the summary or the work"), CLOSE];
+const ARMADA: &[Row] = &[
+    DOWN,
+    UP,
+    row(&["s"], "Show the summary or the work"),
+    row(&["v"], "Show the diagram or the list"),
+    CLOSE,
+];
 const REPOS: &[Row] = &[CLOSE];
 const AUDIT: &[Row] = &[CLOSE];
 const WELCOME: &[Row] = &[row(&["enter"], "Go to the next page"), CLOSE];

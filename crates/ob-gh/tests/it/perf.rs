@@ -92,7 +92,7 @@ fn warm_pr_status_latency() {
         .iter()
         .find(|check| check["name"] == "bot threads")
         .unwrap();
-    let bundle: ob_gh::PrContext = serde_json::from_value(case["bundle"].clone()).unwrap();
+    let bundle: ob_forge::PrContext = serde_json::from_value(case["bundle"].clone()).unwrap();
     let dir = tempfile::tempdir().unwrap();
     ob_gh::write_stored(dir.path(), &bundle).unwrap();
     let gates = regress::Regex::with_flags("^gate", "i").unwrap();
@@ -102,11 +102,11 @@ fn warm_pr_status_latency() {
         let start = Instant::now();
         let held = ob_gh::read_stored(dir.path(), "o/r", 5).unwrap();
         assert!(ob_gh::is_fresh(&held, None, false, held.built_at + 1000));
-        let facts = ob_gh::StatusFacts {
+        let facts = ob_forge::StatusFacts {
             repo: "ob",
             gates: Some(&gates),
             reruns_spent: &spent,
-            watch: ob_gh::WatchState::None,
+            watch: ob_forge::WatchState::None,
             local_head: None,
             fresh: false,
             age_ms: 1000,

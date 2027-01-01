@@ -89,7 +89,7 @@ pub use armada_pane::{
     ArmadaDetail, ArmadaEntry, ArmadaPane, ArmadaRow, ArmadaSection, ArmadaStanding,
     HIGHEST_PRIORITY, LOWEST_PRIORITY,
 };
-pub use armada_panels::{ArmadaPanel, ArmadaPanels, PanelShown};
+pub use armada_panels::ArmadaPanel;
 pub use armada_summary::{SummaryLine, SummaryPrLine, SummaryView};
 pub use audit::{AuditFilters, AuditPane};
 pub use bound::Chorded;

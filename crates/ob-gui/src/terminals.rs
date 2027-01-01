@@ -5,12 +5,11 @@ use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 
 use gpui::{AnyElement, App, FocusHandle};
+use ob_env::editors::TerminalEditor;
 use ob_gui_api::metrics::text;
 use ob_gui_api::{Pane as _, Theme};
 use ob_gui_views::{GuiViewsSection, std_duration};
-use ob_terminal::{
-    ClientConfig, EditorSetup, PtydClient, SpawnRequest, editor_argv, editor_request,
-};
+use ob_terminal::{ClientConfig, PtydClient, SpawnRequest, editor_argv, editor_request};
 use ob_terminal_gpui::{
     Palette, PaneConfig, PaneKind, TerminalPane, editor_session_id, session_id,
 };
@@ -74,18 +73,29 @@ pub(crate) fn split_target(text: &str) -> (PathBuf, Option<u32>) {
         )
 }
 
-fn editor_setup() -> EditorSetup {
+/// `config.yml` alone can set `editor`: it is a command to run.
+fn editor_command(root: &Path) -> Option<String> {
     let path = std::env::var("PATH").unwrap_or_default();
+    let config = ob_config::load_root_raw(&root.join(ob_config::ROOT_CONFIG_FILE))
+        .inspect_err(|error| log::warn!("editor: {error}"))
+        .ok();
+    let env = |key: &str| std::env::var(key).ok();
+    let (visual, editor) = (env("VISUAL"), env("EDITOR"));
 
-    EditorSetup::helix(
-        ob_spawn::find_program("hx", &path).is_some(),
-        std::env::var("VISUAL").ok(),
-        std::env::var("EDITOR").ok(),
-    )
+    TerminalEditor {
+        config: config
+            .as_ref()
+            .and_then(|config| config.get("editor")?.as_str()),
+        visual: visual.as_deref(),
+        editor: editor.as_deref(),
+        helix: ob_spawn::find_program("hx", &path).is_some(),
+    }
+    .command(ob_channel::next_major())
+    .map(str::to_owned)
 }
 
-pub(crate) fn editor_ready() -> Result<(), String> {
-    editor_argv(&editor_setup(), Path::new("."), None)
+pub(crate) fn editor_ready(root: &Path) -> Result<(), String> {
+    editor_argv(editor_command(root).as_deref(), Path::new("."), None)
         .map(drop)
         .map_err(|error| error.to_string())
 }
@@ -419,7 +429,7 @@ impl Terminals {
             self.keep(id.clone(), (workspace, PaneKind::Editor));
             return id;
         }
-        match editor_argv(&editor_setup(), file, line) {
+        match editor_argv(editor_command(&self.root).as_deref(), file, line) {
             Ok(argv) => {
                 let (columns, rows) = self.pane_size();
                 let request = editor_request(argv, self.root.join(workspace), columns, rows);
@@ -770,6 +780,18 @@ mod tests {
             socket(Path::new("/r")),
             PathBuf::from("/r/.overbridge/session.sock")
         );
+    }
+
+    #[test]
+    fn the_root_config_editor_wins_over_the_environment() {
+        let root = tempfile::tempdir().expect("tempdir");
+        std::fs::write(
+            root.path().join(ob_config::ROOT_CONFIG_FILE),
+            "editor: myed\n",
+        )
+        .expect("writes");
+
+        assert_eq!(editor_command(root.path()).as_deref(), Some("myed"));
     }
 
     #[test]

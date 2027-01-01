@@ -10,10 +10,10 @@ use serde::Serialize;
 use tokio::sync::watch;
 
 use crate::context::{
-    ConflictFacts, ContextCheck, ContextProbe, FailingCheck, Git, PrContext, RawContext,
-    conflict_of, context_key_of, failing_rows, is_fresh,
+    ContextProbe, Git, RawContext, conflict_of, context_key_of, failing_rows, is_fresh,
 };
 use crate::query::Parsed;
+use ob_forge::{ConflictFacts, ContextCheck, FailingCheck, PrContext};
 
 /// Failing checks whose log is read per bundle.
 pub(crate) const MAX_LOGS: usize = 6;
@@ -399,7 +399,7 @@ impl<Deps: ContextDeps> PrContextStore<Deps> {
         };
         let key = context_key_of(&raw.head_sha, &raw.threads, &raw.reviews);
         Ok(PrContext {
-            version: crate::context::CONTEXT_VERSION,
+            version: ob_forge::CONTEXT_VERSION,
             slug: raw.slug,
             pr: raw.pr,
             title: raw.title,

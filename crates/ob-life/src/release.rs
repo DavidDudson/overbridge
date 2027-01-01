@@ -3,7 +3,7 @@
 use std::path::Path;
 use std::time::Duration;
 
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 
 use crate::Ctx;
 use crate::args::parse;
@@ -23,6 +23,21 @@ fn detach(worktree: &Path, hooks: ob_git::Hooks) {
         .chain(["switch", "--quiet", "--detach"])
         .collect();
     drop(ob_git::run_git(Some(worktree), &args, SWITCH_LIMIT));
+}
+
+/// Drop the claim on the topic, keeping what the workspace was for: a titled name cannot say it.
+fn give_up_topic(record: &mut Map<String, Value>) {
+    if let Some(topic) = record.remove("topic") {
+        record.insert("releasedTopic".to_owned(), topic);
+    }
+}
+
+/// The topic the workspace holds, else the one it released.
+pub(crate) fn known_topic(record: &Map<String, Value>) -> Option<&str> {
+    record
+        .get("topic")
+        .or_else(|| record.get("releasedTopic"))
+        .and_then(Value::as_str)
 }
 
 /// `overbridge release`.
@@ -61,7 +76,7 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
             .and_then(|topic| topic.split(':').nth(1));
 
         if repos.iter().any(|repo| Some(repo.as_str()) == owner) {
-            record.remove("topic");
+            give_up_topic(record);
         }
 
         for repo in repos {
@@ -91,4 +106,24 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
 
         Ok(())
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use rstest::rstest;
+    use serde_json::{Value, json};
+
+    use super::{give_up_topic, known_topic};
+
+    #[rstest]
+    #[case::released(json!({"topic": "item:app:ENG-5"}), Some("item:app:ENG-5"))]
+    #[case::never_had_one(json!({}), None)]
+    fn cleanup_still_knows_a_released_topic(#[case] record: Value, #[case] want: Option<&str>) {
+        let mut fields = record.as_object().cloned().unwrap_or_default();
+
+        give_up_topic(&mut fields);
+
+        assert_eq!(fields.get("topic"), None);
+        assert_eq!(known_topic(&fields), want);
+    }
 }
