@@ -36,7 +36,9 @@ fn finish_note(record: &Record) -> String {
     let Some(result) = &record.result else {
         return "exit none".to_owned();
     };
-    let cut = if result.timed_out {
+    let cut = if record.stop {
+        ", the user stopped it"
+    } else if result.timed_out {
         ", timed out and was killed"
     } else if result.truncated {
         ", output cut at the limit"

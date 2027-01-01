@@ -330,7 +330,7 @@ pub(super) const fn row_control(act: RowAct) -> ControlId {
 /// What the selected row's PR takes, as buttons under the list.
 pub(super) fn row_buttons(this: &Shell, cx: &Context<'_, Shell>) -> Option<AnyElement> {
     // the buttons name no PR, so they show only while the list's cursor is the card highlighted
-    if this.open_tab() != Some(Tab::Prs) {
+    if !this.open_tab().is_some_and(Tab::lists_prs) {
         return None;
     }
     let (reference, offers) = this.tabs.prs().row_offers()?;
@@ -714,7 +714,7 @@ pub(super) fn follow_list(this: &mut Shell, cx: &Context<'_, Shell>) {
 }
 
 fn refresh_prs(this: &Shell, kind: PrKind, cx: &Context<'_, Shell>) {
-    let daemon = this.daemon.clone().filter(|_| !this.link.down());
+    let daemon = this.reach.daemon.clone().filter(|_| !this.link.down());
     cx.spawn(async move |this, cx| {
         let result = cx
             .background_executor()
@@ -745,7 +745,7 @@ fn post_refresh(daemon: Option<&Daemon>, kind: PrKind) -> Result<(), String> {
 }
 
 fn load_review_diff(this: &Shell, job: DiffJob, cx: &Context<'_, Shell>) {
-    let daemon = this.daemon.clone();
+    let daemon = this.reach.daemon.clone();
     cx.spawn(async move |this, cx| {
         let loaded = cx
             .background_executor()
@@ -791,7 +791,7 @@ pub(super) fn ask_thread_write(this: &mut Shell, window: &mut Window, cx: &mut C
 
 fn send_pending(this: &mut Shell, post: Post, cx: &mut Context<'_, Shell>) {
     let saving = post.saving;
-    let pending = match post.call.and_then(|call| this.actions.prepare(&call)) {
+    let pending = match post.call.and_then(|call| this.reach.actions.prepare(&call)) {
         Ok(pending) => pending.within(REMOVAL_LIMIT),
         Err(message) => {
             this.reviews.diff.posted(saving, Err(()));
@@ -826,7 +826,7 @@ fn send_thread_write(
     replying: Option<String>,
     cx: &mut Context<'_, Shell>,
 ) {
-    let pending = match this.actions.prepare(call) {
+    let pending = match this.reach.actions.prepare(call) {
         Ok(pending) => pending.within(REMOVAL_LIMIT),
         Err(message) => {
             this.report(message);

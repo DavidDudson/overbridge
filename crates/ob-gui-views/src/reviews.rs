@@ -1,4 +1,4 @@
-use ob_gui_api::Token;
+use ob_gui_api::{HeaderChecks, Token};
 use ob_proto::gui::{PrChange, PrReviewEnv, PrRow};
 
 use crate::lines::{Mark, Span, ViewLine};
@@ -55,8 +55,12 @@ pub struct PrCard {
     /// The merge order of its change, on the selected card only.
     pub change: Vec<ViewLine>,
     pub selected: bool,
-    /// Its review workspace.
+    /// Its review workspace; on a PR of yours, the workspace on it.
     pub workspace: Option<String>,
+    /// Its CI, on a PR of yours that the list names jobs for.
+    pub checks: Option<HeaderChecks>,
+    /// The check list was cut short, so `checks` never reads as complete.
+    pub checks_cut: bool,
     pub standing: Standing,
     pub depth: usize,
 }
@@ -76,6 +80,8 @@ pub struct ReviewSection {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RowChoice {
     Workspace,
+    /// The workspace on a PR of yours.
+    Home,
     Act(RowAct),
     Silence,
     Unsilence,
@@ -89,6 +95,7 @@ impl RowChoice {
     pub const fn label(self) -> &'static str {
         match self {
             Self::Workspace => "Open review workspace",
+            Self::Home => "Open workspace",
             Self::Act(act) => act.label(),
             Self::Silence => "Silence",
             Self::Unsilence => "Stop silencing",

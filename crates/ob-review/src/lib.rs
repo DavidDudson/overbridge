@@ -9,10 +9,6 @@ mod aggregate_run;
 #[cfg(test)]
 mod aggregate_tests;
 mod ask;
-mod coderabbit;
-mod coderabbit_run;
-#[cfg(test)]
-mod coderabbit_tests;
 mod context;
 mod draft;
 pub mod facts;
@@ -45,10 +41,14 @@ mod post;
 #[cfg(test)]
 mod post_tests;
 mod progress;
+mod reviewers;
+pub use reviewers::{CommentReviewer, LocalReviewer, Reviewers};
 mod stats;
 #[cfg(test)]
 mod stats_tests;
 mod status;
+#[cfg(test)]
+mod testkit;
 #[cfg(test)]
 mod tests;
 mod writers;
@@ -415,16 +415,16 @@ fn record_choices(
 /// `review plan`, reading the work item through `issue`.
 pub fn run_plan(
     env: &Env,
-    providers: Registry,
+    linked: (Registry, Reviewers),
     args: &[&str],
     io: &mut Io<'_>,
     reads: &Reads<'_>,
 ) -> Exit {
-    plan::run(env, providers, args, io, reads)
+    plan::run(env, linked, args, io, reads)
 }
 
 /// Run `review <words>` (the words after `review`).
-pub fn run(env: &Env, providers: Registry, args: &[&str], io: &mut Io<'_>) -> Exit {
+pub fn run(env: &Env, linked: (Registry, Reviewers), args: &[&str], io: &mut Io<'_>) -> Exit {
     let from_action = std::env::var(ob_action::LOCAL_VAR).ok();
     let agent = ob_cmd::is_agent;
 
@@ -432,7 +432,7 @@ pub fn run(env: &Env, providers: Registry, args: &[&str], io: &mut Io<'_>) -> Ex
         return fail(io, RETIRED);
     }
 
-    run_as(env, providers, args, io, &agent)
+    run_as(env, linked, args, io, &agent)
 }
 
 /// Whether `args` name a verb the next major retired, typed rather than run by a window action.
@@ -463,13 +463,13 @@ fn retired(verb: &str, under_agent: &dyn Fn() -> bool) -> bool {
 /// `CLAUDECODE`, but not the `claude` process it runs under).
 fn run_as(
     env: &Env,
-    providers: Registry,
+    (providers, reviewers): (Registry, Reviewers),
     args: &[&str],
     io: &mut Io<'_>,
     under_agent: &dyn Fn() -> bool,
 ) -> Exit {
     match args {
-        ["status", rest @ ..] => status::run(rest, io),
+        ["status", rest @ ..] => status::run(rest, reviewers.local, io),
         ["show", rest @ ..] => show(env, rest, io),
         ["plan", rest @ ..] => {
             let reads = Reads {
@@ -477,11 +477,10 @@ fn run_as(
                 disabled: &|_| Vec::new(),
             };
 
-            plan::run(env, providers, rest, io, &reads)
+            plan::run(env, (providers, reviewers), rest, io, &reads)
         }
-        ["coderabbit", rest @ ..] => coderabbit_run::run(env, rest, io),
         ["outcome", rest @ ..] => outcome::run(env, rest, io),
-        ["aggregate", rest @ ..] => aggregate_run::run(env, rest, io),
+        ["aggregate", rest @ ..] => aggregate_run::run(env, reviewers, rest, io),
         ["stats", rest @ ..] => stats::run(env, rest, io),
         ["hold", rest @ ..] => hold::run(env, rest, io, &hold::head_of),
         ["answer", rest @ ..] => ask::answer(env, rest, io),
@@ -495,6 +494,10 @@ fn run_as(
         ["post", rest @ ..] => post::run(env, false, rest, io, &post::process),
         ["approve", rest @ ..] => post::run(env, true, rest, io, &post::process),
         ["toggle", rest @ ..] => toggle(env, rest, io),
-        _ => usage(io),
+        [verb, rest @ ..] => match reviewers.local.iter().find(|one| one.id == *verb) {
+            Some(one) => (one.run)(env, rest, io),
+            None => usage(io),
+        },
+        [] => usage(io),
     }
 }

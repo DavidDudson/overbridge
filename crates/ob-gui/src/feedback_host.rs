@@ -151,6 +151,7 @@ pub(super) fn decide(
     }
     let call = finding_decide_call(ws, id, offer.outcome());
     let prepared = shell
+        .reach
         .tab_actions
         .lock()
         .map_err(|_poisoned| "another action is stuck".to_owned())

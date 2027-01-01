@@ -879,6 +879,56 @@ fn a_requested_script_is_read_from_disk_up_to_its_cap() -> Res {
 }
 
 #[test]
+fn a_handed_command_stays_listed_with_its_output_while_it_runs() -> Res {
+    let dir = temp_dir()?;
+    let meta = dir.path();
+    let limits = Limits {
+        max_pending: 10,
+        expiry_ms: 60_000,
+        max_per_hour: 100,
+    };
+    let new = NewRequest {
+        argv: vec!["vault".to_owned(), "login".to_owned()],
+        cwd: "/w/ws1/app".to_owned(),
+        ws: "ws1".to_owned(),
+        session: None,
+        turn: None,
+        why: "needs it".to_owned(),
+        tainted: false,
+        taint: Vec::new(),
+        timeout_ms: 600_000,
+        manual: false,
+        kind: None,
+    };
+    let now = 1_759_999_990_000_u64;
+    let id = "a".repeat(32);
+    Store::new(meta)
+        .create(&new, &id, &limits, now)
+        .map_err(|err| err.to_string())?;
+    let file = meta.join("requests").join(format!("{id}.json"));
+    let mut running = read_json(&file)?;
+    running["whyYou"] = json!("a browser");
+    running["status"] = json!("running");
+    running["startedAt"] = json!(now);
+    running["output"] = json!("open https://id.example/go\n");
+    put(meta, &format!("requests/{id}.json"), &running)?;
+
+    let view = get(meta, "requests").map_err(|err| err.to_string())?;
+
+    assert_eq!(view.pointer("/rows/0/status"), Some(&json!("running")));
+    assert_eq!(
+        view.pointer("/rows/0/shown/handed"),
+        Some(&json!({
+            "whyYou": r#"agent, unverified: "a browser""#,
+            "output": ["open https://id.example/go"],
+            "link": "https://id.example/go",
+        }))
+    );
+
+    Ok(())
+}
+
+#[test]
 fn requests_list_what_waits_oldest_first_and_leave_the_rest() -> Res {
     let dir = temp_dir()?;
     let meta = dir.path();

@@ -187,11 +187,11 @@ fn render_hunk(pred: &Patterns, hunk: &AnalyzedHunk, context: usize) -> Vec<Stri
 
 /// The top two nesting levels without imports, comments, closers or blanks (declarations, class members, test titles,
 /// top keys), in at most `max` lines; a file that fits is returned as is.
-fn outline(pred: &Patterns, lines: &[String], lang: &Lang, max: usize) -> Vec<String> {
+fn outline(lines: &[String], lang: &Lang, max: usize) -> Vec<String> {
     if lines.len() <= max {
         return lines.to_vec();
     }
-    let imported = lexer::import_rows(pred, lines, lang);
+    let imported = lexer::import_rows(lines, lang);
     let unit = lines
         .iter()
         .filter(|label| !trim(label).is_empty() && indent_of(label) > 0)
@@ -202,7 +202,7 @@ fn outline(pred: &Patterns, lines: &[String], lang: &Lang, max: usize) -> Vec<St
             .unwrap_or(0)
     };
     let is_comment =
-        |ticket: &str| (lang.comment)(ticket) || (lang.block() && is_star_line(ticket));
+        |ticket: &str| lang.is_comment(ticket) || (lang.block() && is_star_line(ticket));
     let kept: Vec<String> = lines
         .iter()
         .enumerate()
@@ -309,12 +309,7 @@ fn mode_changed(file: &AnalyzedFile) -> bool {
     file.mode_change && (file.hunks.is_empty() || changes_instructions(file))
 }
 
-fn whole_file_rows(
-    pred: &Patterns,
-    file: &AnalyzedFile,
-    cs: &[&Change],
-    max_whole: usize,
-) -> Vec<String> {
+fn whole_file_rows(file: &AnalyzedFile, cs: &[&Change], max_whole: usize) -> Vec<String> {
     let added = file.status == FileStatus::Added;
     let (sign, color) = if added { ("+", GREEN) } else { ("-", RED) };
     let lines: Vec<String> = cs
@@ -328,7 +323,7 @@ fn whole_file_rows(
         })
         .collect();
     let max_whole = whole_cap(file, max_whole);
-    let outlined = outline(pred, &lines, lexer::lang_of(&file.path), max_whole);
+    let outlined = outline(&lines, &Lang::of(file.rules), max_whole);
     let mut rows: Vec<String> = outlined
         .iter()
         .map(|label| format!("{color}{sign}{}{RESET}", strip_cr(label)))
@@ -372,7 +367,7 @@ fn render_file(
     }
 
     if matches!(file.status, FileStatus::Added | FileStatus::Deleted) {
-        body.extend(whole_file_rows(pred, file, cs, max_whole));
+        body.extend(whole_file_rows(file, cs, max_whole));
         body.push(String::new());
 
         return body;
@@ -591,12 +586,7 @@ fn whole_side_row(added: bool, text: &str) -> SideRow {
     }
 }
 
-fn whole_file_side_rows(
-    pred: &Patterns,
-    file: &AnalyzedFile,
-    cs: &[&Change],
-    max_whole: usize,
-) -> Vec<SideRow> {
+fn whole_file_side_rows(file: &AnalyzedFile, cs: &[&Change], max_whole: usize) -> Vec<SideRow> {
     let added = file.status == FileStatus::Added;
     let lines: Vec<String> = cs
         .iter()
@@ -609,7 +599,7 @@ fn whole_file_side_rows(
         })
         .collect();
     let max_whole = whole_cap(file, max_whole);
-    let shown = outline(pred, &lines, lexer::lang_of(&file.path), max_whole);
+    let shown = outline(&lines, &Lang::of(file.rules), max_whole);
     let mut rows: Vec<SideRow> = shown
         .iter()
         .map(|ticket| whole_side_row(added, ticket))
@@ -708,7 +698,7 @@ fn side_rows_in(
     }
 
     if matches!(file.status, FileStatus::Added | FileStatus::Deleted) {
-        return whole_file_side_rows(pred, file, &cs, max_whole);
+        return whole_file_side_rows(file, &cs, max_whole);
     }
     let mut rows = Vec::new();
     let mut quiet: OrdMap<Noise, usize> = OrdMap::default();

@@ -15,11 +15,10 @@ use ob_env::Env;
 use ob_spawn::Group;
 use serde_json::{Value, json};
 
-use super::coderabbit::{
+use super::NAME;
+use super::stream::{
     BIN, INSTALL_HINT, Mode, Run, auth_problem, outcome_of, review_args, unavailable,
 };
-use super::panel::CODERABBIT;
-use super::print;
 use ob_cmd::{Exit, Io};
 
 /// The reviewer's result file, and the raw event stream kept beside it (not `.json`, so the aggregate does not read it).
@@ -35,41 +34,41 @@ const AUTH_LIMIT: Duration = Duration::from_secs(30);
 const DEFAULT_TIMEOUT_SECONDS: u32 = 300;
 
 /// `review.coderabbit` in the config.
-pub(super) struct Settings {
+pub(crate) struct Settings {
     /// `Some(true)`: the reviewer fails when it cannot run; `Some(false)`: it is left out; none: `auto`.
-    pub(super) enabled: Option<bool>,
-    pub(super) flags: Vec<String>,
-    pub(super) timeout_seconds: u32,
+    pub(crate) enabled: Option<bool>,
+    pub(crate) flags: Vec<String>,
+    pub(crate) timeout_seconds: u32,
 }
 
 /// The scope `review plan` saved in `plan.json`.
-pub(super) struct Scope {
-    pub(super) mode: Mode,
-    pub(super) base: String,
+pub(crate) struct Scope {
+    pub(crate) mode: Mode,
+    pub(crate) base: String,
 }
 
 /// What a finished child printed.
-pub(super) struct Exec {
-    pub(super) exit: i64,
-    pub(super) timed_out: bool,
-    pub(super) stdout: String,
-    pub(super) stderr: String,
+pub(crate) struct Exec {
+    pub(crate) exit: i64,
+    pub(crate) timed_out: bool,
+    pub(crate) stdout: String,
+    pub(crate) stderr: String,
 }
 
 /// Runs a program in the repo; the error says why it could not start.
 type Spawn<'run> = &'run dyn Fn(&[String], Duration) -> Result<Exec, String>;
 
 /// What the run reads from the machine, so a test can name it.
-pub(super) struct Host<'run> {
-    pub(super) installed: &'run dyn Fn(&str) -> bool,
+pub(crate) struct Host<'run> {
+    pub(crate) installed: &'run dyn Fn(&str) -> bool,
     /// Run a program in the repo, killed after the limit; the error is why it could not start.
-    pub(super) exec: Spawn<'run>,
+    pub(crate) exec: Spawn<'run>,
     /// `git merge-base <base> HEAD`: its output, or none when it failed.
-    pub(super) merge_base: &'run dyn Fn(&str) -> Option<String>,
-    pub(super) seconds: &'run dyn Fn() -> f64,
+    pub(crate) merge_base: &'run dyn Fn(&str) -> Option<String>,
+    pub(crate) seconds: &'run dyn Fn() -> f64,
 }
 
-pub(super) fn settings_of(review: &Value) -> Settings {
+pub(crate) fn settings_of(review: &Value) -> Settings {
     let found = review.get("coderabbit");
     let flags = found
         .and_then(|block| block.get("flags"))
@@ -95,7 +94,7 @@ pub(super) fn settings_of(review: &Value) -> Settings {
     }
 }
 
-pub(super) fn scope_of(text: &str) -> Option<Scope> {
+pub(crate) fn scope_of(text: &str) -> Option<Scope> {
     let plan: Value = serde_json::from_str(text).ok()?;
     let scope = plan.get("scope")?;
     let base = scope.get("base")?.as_str()?.to_owned();
@@ -109,13 +108,13 @@ pub(super) fn scope_of(text: &str) -> Option<Scope> {
 }
 
 /// The reviewer file's content and the raw stream, when the CLI ran.
-pub(super) struct Reviewed {
-    pub(super) result: Value,
-    pub(super) stream: Option<String>,
+pub(crate) struct Reviewed {
+    pub(crate) result: Value,
+    pub(crate) stream: Option<String>,
 }
 
 fn failed(reason: &str) -> Reviewed {
-    let result = json!({"persona": CODERABBIT, "inScope": true, "status": "failed", "reason": reason, "findings": []});
+    let result = json!({"persona": NAME, "inScope": true, "status": "failed", "reason": reason, "findings": []});
 
     Reviewed {
         result,
@@ -124,7 +123,7 @@ fn failed(reason: &str) -> Reviewed {
 }
 
 /// Run the review: the CLI's own problems are the result's status, never an error.
-pub(super) fn review(settings: &Settings, scope: &Scope, root: &str, host: &Host<'_>) -> Reviewed {
+pub(crate) fn review(settings: &Settings, scope: &Scope, root: &str, host: &Host<'_>) -> Reviewed {
     let required = settings.enabled == Some(true);
 
     if !(host.installed)(BIN) {
@@ -190,7 +189,7 @@ pub(super) fn review(settings: &Settings, scope: &Scope, root: &str, host: &Host
 }
 
 /// The JSON line the agent reads: `{status, reason?, findings, file}`.
-pub(super) fn summary(result: &Value, file: &Path) -> String {
+pub(crate) fn summary(result: &Value, file: &Path) -> String {
     let mut out = serde_json::Map::new();
 
     out.insert(
@@ -231,7 +230,7 @@ fn write_private(path: &Path, text: &str) -> std::io::Result<()> {
 }
 
 /// Run `argv` in `dir` in its own process group, killed with all it started once it ends or runs past `limit`.
-pub(super) fn exec_in(dir: &Path, argv: &[String], limit: Duration) -> Result<Exec, String> {
+pub(crate) fn exec_in(dir: &Path, argv: &[String], limit: Duration) -> Result<Exec, String> {
     let (program, rest) = argv.split_first().ok_or_else(|| "no program".to_owned())?;
     let mut command = Command::new(program);
     command.args(rest).current_dir(dir);
@@ -265,7 +264,14 @@ fn fail(io: &mut Io<'_>, message: &str) -> Exit {
     Exit::Code(1)
 }
 
-pub(super) fn run(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
+fn print(io: &mut Io<'_>, text: &str) -> Exit {
+    match writeln!(io.out, "{text}") {
+        Ok(()) => Exit::Code(0),
+        Err(_) => Exit::Code(1),
+    }
+}
+
+pub(crate) fn run(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
     let [dir] = args else {
         return fail(io, USAGE);
     };
@@ -313,7 +319,7 @@ pub(super) fn run(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
     };
 
     if settings.enabled == Some(false) {
-        let result = json!({"persona": CODERABBIT, "inScope": false, "status": "skipped", "reason": "review.coderabbit.enabled is false", "findings": []});
+        let result = json!({"persona": NAME, "inScope": false, "status": "skipped", "reason": "review.coderabbit.enabled is false", "findings": []});
 
         return finish(
             &Reviewed {

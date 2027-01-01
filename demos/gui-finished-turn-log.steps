@@ -1,0 +1,20 @@
+# The clicks of demos/gui-finished-turn-log.sh, in window pixels at 1280x720.
+wait 2000
+move 366 631
+click
+wait 1500
+move 700 500
+scroll 12
+wait 2000
+move 450 616
+click
+wait 800
+move 700 500
+scroll 12
+wait 2000
+move 428 630
+click
+wait 1000
+move 700 500
+scroll 20
+wait 3000

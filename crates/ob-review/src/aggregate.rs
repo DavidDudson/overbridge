@@ -1,5 +1,5 @@
-//! `overbridge review aggregate <dir>`, the merge half: persona outputs, Copilot comments and the plan. Drops
-//! what Copilot or a persona already said, groups what several personas raised, ranks the rest.
+//! `overbridge review aggregate <dir>`, the merge half: persona outputs, the comment reviewers' comments and the
+//! plan. Drops what such a reviewer or a persona already said, groups what several personas raised, ranks the rest.
 //!
 //! Anything the command would word differently from JavaScript (a non-whole line number, a string
 //! `localeCompare` orders by rules it lacks, JSON `JSON.parse` reads differently) is `Unsupported`, turned
@@ -12,12 +12,10 @@ use ob_shellview::js::{self, trim};
 use serde_json::Value;
 
 use super::locale;
+use super::reviewers::{CommentReviewer, LocalReviewer};
 use super::writers::{Found, finding_record};
 
 pub(super) const CODE_REVIEW: &str = "code-review";
-pub(super) const CODERABBIT: &str = "coderabbit-cli";
-
-const EXTERNAL: [&str; 2] = [CODE_REVIEW, CODERABBIT];
 const RUN_STATUSES: [&str; 4] = ["ok", "failed", "timed-out", "skipped"];
 const STYLE_PERSONAS: [&str; 3] = ["readability", "structure", "tests"];
 const BEHAVIOUR_PERSONAS: [&str; 2] = ["failure-paths", "ui-input"];
@@ -103,7 +101,8 @@ pub(super) struct Plan {
     pub(super) personas: Vec<String>,
     pub(super) skipped: Vec<(String, String)>,
     pub(super) code_review: Option<bool>,
-    pub(super) coderabbit: bool,
+    /// The local reviewers the plan runs, by name.
+    pub(super) local: Vec<&'static str>,
     pub(super) started_at: Option<f64>,
     pub(super) effort: Option<String>,
     pub(super) own: Option<bool>,
@@ -118,7 +117,7 @@ fn exact(number: u64) -> Option<f64> {
 
 impl Plan {
     /// The facts of a saved `plan.json`. `Unsupported` for a plan that is not the shape `review plan` writes.
-    pub(super) fn from_value(raw: &Value) -> Result<Self, Unsupported> {
+    pub(super) fn from_value(raw: &Value, local: &[LocalReviewer]) -> Result<Self, Unsupported> {
         let object = raw.as_object().ok_or(Unsupported)?;
         let list = |key: &str| object.get(key).and_then(Value::as_array).ok_or(Unsupported);
         let named =
@@ -147,7 +146,14 @@ impl Plan {
                 })
                 .collect::<Result<_, _>>()?,
             code_review: flag("codeReview")?,
-            coderabbit: flag("coderabbit")?.unwrap_or(false),
+            local: local
+                .iter()
+                .filter_map(|one| {
+                    flag(one.id)
+                        .map(|runs| (runs == Some(true)).then_some(one.name))
+                        .transpose()
+                })
+                .collect::<Result<_, _>>()?,
             started_at,
             effort: object
                 .get("codeReviewEffort")
@@ -166,7 +172,9 @@ pub(super) struct Output {
 
 pub(super) struct Input<'a> {
     pub(super) outputs: &'a [Output],
-    pub(super) copilot: &'a str,
+    /// Each comment reviewer with the text of its `<id>.jsonl`.
+    pub(super) comments: &'a [(CommentReviewer, String)],
+    pub(super) local: &'a [LocalReviewer],
     pub(super) plan: Option<&'a Plan>,
     pub(super) own: bool,
 }
@@ -194,8 +202,10 @@ impl Kept {
 #[derive(Default)]
 pub(super) struct Dropped {
     pub(super) code_review: u64,
-    pub(super) coderabbit: u64,
-    pub(super) copilot: Vec<(String, u64)>,
+    /// The duplicates of each local reviewer.
+    pub(super) local: Vec<(LocalReviewer, u64)>,
+    /// The findings each comment reviewer had raised, counted by persona.
+    pub(super) comments: Vec<(CommentReviewer, Vec<(String, u64)>)>,
     pub(super) style: Vec<(String, u64)>,
 }
 
@@ -203,7 +213,8 @@ pub(super) struct Aggregate {
     pub(super) kept: Vec<Kept>,
     pub(super) unparsed: Vec<(String, String)>,
     pub(super) dropped: Dropped,
-    pub(super) copilot_bodies: usize,
+    /// How many review bodies each comment reviewer left.
+    pub(super) bodies: Vec<(CommentReviewer, usize)>,
     pub(super) results: Vec<Persona>,
     /// The history record of each finding, by reviewer, in the order the filters met them.
     pub(super) records: Vec<(String, Value)>,
@@ -358,8 +369,8 @@ pub(super) fn parse_result(file: &str, text: &str) -> Result<Parsed, Unsupported
     })
 }
 
-/// The inline Copilot comments (a file and a line) and how many review bodies there were.
-pub(super) fn parse_copilot(text: &str) -> Result<(Vec<(String, f64)>, usize), Unsupported> {
+/// One reviewer's inline comments (a file and a line) and how many review bodies there were.
+fn parse_comments(text: &str) -> Result<(Vec<(String, f64)>, usize), Unsupported> {
     let mut inline = Vec::new();
     let mut bodies = 0_usize;
 
@@ -435,14 +446,14 @@ struct Candidate {
 
 #[derive(Clone, Copy)]
 enum Why {
-    Copilot,
+    Commented(CommentReviewer),
     Style,
 }
 
 impl Why {
     const fn outcome(self) -> &'static str {
         match self {
-            Self::Copilot => "copilot-duplicate",
+            Self::Commented(reviewer) => reviewer.duplicate,
             Self::Style => "style-dropped",
         }
     }
@@ -450,20 +461,25 @@ impl Why {
 
 /// What filters a finding out on its own.
 struct Filter<'a> {
-    inline: &'a [(String, f64)],
+    inline: &'a [(CommentReviewer, Vec<(String, f64)>)],
     own: bool,
 }
 
 impl Filter<'_> {
-    /// A Copilot comment near a finding that is not blocking, or a style nit on someone else's code.
+    /// A reviewer's comment near a finding that is not blocking, or a style nit on someone else's code.
     fn why(&self, persona: &str, finding: &Finding) -> Option<Why> {
+        let commented = || {
+            self.inline.iter().find(|(_, comments)| {
+                comments
+                    .iter()
+                    .any(|(path, line)| *path == finding.file && near_comment(*line, finding.line))
+            })
+        };
+
         if finding.severity != Severity::ChangeRequested
-            && self
-                .inline
-                .iter()
-                .any(|(path, line)| *path == finding.file && near_comment(*line, finding.line))
+            && let Some((reviewer, _)) = commented()
         {
-            return Some(Why::Copilot);
+            return Some(Why::Commented(*reviewer));
         }
 
         (!self.own && finding.severity == Severity::Nit && STYLE_PERSONAS.contains(&persona))
@@ -476,6 +492,21 @@ fn bump(counts: &mut Vec<(String, u64)>, key: &str) {
         *count = count.saturating_add(1);
     } else {
         counts.push((key.to_owned(), 1));
+    }
+}
+
+fn drop_for(dropped: &mut Dropped, why: Why, persona: &str) {
+    match why {
+        Why::Commented(reviewer) => {
+            if let Some((_, counts)) = dropped
+                .comments
+                .iter_mut()
+                .find(|(one, _)| one.id == reviewer.id)
+            {
+                bump(counts, persona);
+            }
+        }
+        Why::Style => bump(&mut dropped.style, persona),
     }
 }
 
@@ -598,10 +629,12 @@ impl State<'_> {
     /// One finding of an external reviewer: folded into a survivor that says it, dropped by a filter, or kept (and added to `own`).
     fn place(&mut self, name: &str, finding: &Finding, own: &mut Vec<usize>) {
         if let Some(said) = find_said(&self.kept, &self.survivors, finding) {
-            if name == CODE_REVIEW {
-                self.dropped.code_review = self.dropped.code_review.saturating_add(1);
+            let local = self.dropped.local.iter_mut();
+
+            if let Some((_, count)) = local.into_iter().find(|(one, _)| one.name == name) {
+                *count = count.saturating_add(1);
             } else {
-                self.dropped.coderabbit = self.dropped.coderabbit.saturating_add(1);
+                self.dropped.code_review = self.dropped.code_review.saturating_add(1);
             }
 
             if let Some(found) = self.kept.get_mut(said) {
@@ -613,10 +646,7 @@ impl State<'_> {
         }
 
         if let Some(why) = self.filter.why(name, finding) {
-            match why {
-                Why::Copilot => bump(&mut self.dropped.copilot, name),
-                Why::Style => bump(&mut self.dropped.style, name),
-            }
+            drop_for(&mut self.dropped, why, name);
             record(&mut self.records, name, finding, why.outcome());
 
             return;
@@ -630,9 +660,9 @@ impl State<'_> {
         record(&mut self.records, name, finding, "open");
     }
 
-    /// Code-review, then `CodeRabbit`: each is deduped against the personas' survivors and those of the external reviewer before it.
-    fn external(&mut self, results: &[Persona]) {
-        for name in EXTERNAL {
+    /// Code-review, then each local reviewer: each is deduped against the personas' survivors and those of the external reviewer before it.
+    fn external(&mut self, results: &[Persona], names: &[&str]) {
+        for &name in names {
             for result in results.iter().filter(|one| one.name == name) {
                 self.place_all(name, &result.findings);
             }
@@ -700,10 +730,40 @@ fn is_index(name: &str) -> bool {
         && name.parse::<u32>().is_ok_and(|index| index < u32::MAX)
 }
 
+/// One finding for a group, proved by every member.
+fn merged(one_group: &Group, judged: &[Candidate]) -> Option<Kept> {
+    let lead = judged.get(one_group.lead)?;
+    let members = || {
+        one_group
+            .members
+            .iter()
+            .filter_map(|member| judged.get(*member))
+    };
+
+    Some(Kept {
+        persona: lead.persona.clone(),
+        finding: members().fold(lead.finding.clone(), |kept, one| {
+            kept.proved_by(&one.finding)
+        }),
+        reviewers: members().map(|one| one.persona.clone()).collect(),
+    })
+}
+
 /// Merge, filter and rank.
 pub(super) fn aggregate(input: &Input<'_>) -> Result<Aggregate, Unsupported> {
     let found = collect(input.outputs)?;
-    let (inline, copilot_bodies) = parse_copilot(input.copilot)?;
+    let (inline, bodies): (Vec<_>, Vec<_>) = input
+        .comments
+        .iter()
+        .map(|(reviewer, text)| {
+            parse_comments(text).map(|(inline, bodies)| ((*reviewer, inline), (*reviewer, bodies)))
+        })
+        .collect::<Result<Vec<_>, _>>()?
+        .into_iter()
+        .unzip();
+    let external: Vec<&str> = std::iter::once(CODE_REVIEW)
+        .chain(input.local.iter().map(|one| one.name))
+        .collect();
     let names_ok = found.results.iter().all(|one| {
         !is_index(&one.name)
             && locale::known(&one.name)
@@ -720,7 +780,7 @@ pub(super) fn aggregate(input: &Input<'_>) -> Result<Aggregate, Unsupported> {
         .plan
         .map_or_default(|plan| plan.personas.clone())
         .into_iter()
-        .chain(EXTERNAL.map(str::to_owned))
+        .chain(external.iter().map(|name| (*name).to_owned()))
         .collect();
     let filter = Filter {
         inline: &inline,
@@ -729,7 +789,7 @@ pub(super) fn aggregate(input: &Input<'_>) -> Result<Aggregate, Unsupported> {
     let judged: Vec<Candidate> = found
         .results
         .iter()
-        .filter(|one| !EXTERNAL.contains(&one.name.as_str()))
+        .filter(|one| !external.contains(&one.name.as_str()))
         .flat_map(|one| {
             one.findings.iter().map(|finding| Candidate {
                 persona: one.name.clone(),
@@ -743,17 +803,22 @@ pub(super) fn aggregate(input: &Input<'_>) -> Result<Aggregate, Unsupported> {
         filter: &filter,
         kept: Vec::new(),
         survivors: Vec::new(),
-        dropped: Dropped::default(),
+        dropped: Dropped {
+            local: input.local.iter().map(|one| (*one, 0)).collect(),
+            comments: input
+                .comments
+                .iter()
+                .map(|(one, _)| (*one, Vec::new()))
+                .collect(),
+            ..Dropped::default()
+        },
         records: Vec::new(),
     };
 
     for (index, one) in judged.iter().enumerate() {
         let outcome = match one.why {
             Some(why) => {
-                match why {
-                    Why::Copilot => bump(&mut state.dropped.copilot, &one.persona),
-                    Why::Style => bump(&mut state.dropped.style, &one.persona),
-                }
+                drop_for(&mut state.dropped, why, &one.persona);
 
                 why.outcome()
             }
@@ -764,27 +829,11 @@ pub(super) fn aggregate(input: &Input<'_>) -> Result<Aggregate, Unsupported> {
         record(&mut state.records, &one.persona, &one.finding, outcome);
     }
 
-    for one_group in &groups {
-        if let Some(lead) = judged.get(one_group.lead) {
-            state.kept.push(Kept {
-                persona: lead.persona.clone(),
-                finding: one_group
-                    .members
-                    .iter()
-                    .filter_map(|member| judged.get(*member))
-                    .fold(lead.finding.clone(), |kept, one| {
-                        kept.proved_by(&one.finding)
-                    }),
-                reviewers: one_group
-                    .members
-                    .iter()
-                    .filter_map(|member| judged.get(*member).map(|one| one.persona.clone()))
-                    .collect(),
-            });
-        }
-    }
+    state
+        .kept
+        .extend(groups.iter().filter_map(|one| merged(one, &judged)));
     state.survivors = (0..state.kept.len()).collect();
-    state.external(&found.results);
+    state.external(&found.results, &external);
     let mut kept = state.kept;
 
     kept.sort_by(|left, right| {
@@ -799,7 +848,7 @@ pub(super) fn aggregate(input: &Input<'_>) -> Result<Aggregate, Unsupported> {
         kept,
         unparsed: found.unparsed,
         dropped: state.dropped,
-        copilot_bodies,
+        bodies,
         results: found.results,
         records: state.records,
         ended_at: found.ended_at,

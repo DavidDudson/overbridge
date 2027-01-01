@@ -12,10 +12,14 @@ publish.workspace = true
 [dependencies]
 indexmap.workspace = true
 ob-glob = { path = "../ob-glob" }
+ob-lang = { path = "../ob-lang" }
 regex.workspace = true
 thiserror.workspace = true
 
 [dev-dependencies]
+ob-provider-languages = { path = "../ob-provider-languages" }
+ob-provider-rust = { path = "../ob-provider-rust" }
+ob-provider-typescript = { path = "../ob-provider-typescript" }
 serde_json.workspace = true
 pretty_assertions.workspace = true
 

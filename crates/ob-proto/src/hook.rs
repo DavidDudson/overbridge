@@ -1,12 +1,12 @@
 //! Claude Code hook payloads as overbridge reads and writes them.
 
-use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 /// The hook events overbridge records.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
-#[schemars(rename = "HookEvent")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[cfg_attr(feature = "schema", schemars(rename = "HookEvent"))]
 pub enum Event {
     SessionStart,
     UserPromptSubmit,
@@ -28,8 +28,9 @@ pub enum Event {
 
 /// What a hook receives on stdin. Every field is optional because the hook must tolerate
 /// payloads from agents that omit them; unknown fields are kept in `extra`.
-#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
-#[schemars(rename = "HookInput")]
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[cfg_attr(feature = "schema", schemars(rename = "HookInput"))]
 pub struct Input {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hook_event_name: Option<Event>,
@@ -47,7 +48,8 @@ pub struct Input {
 }
 
 /// A `PreToolUse` permission decision.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "lowercase")]
 pub enum Permission {
     Allow,
@@ -56,9 +58,10 @@ pub enum Permission {
 }
 
 /// The `hookSpecificOutput` object of a hook's stdout JSON.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
-#[schemars(rename = "HookSpecificOutput")]
+#[cfg_attr(feature = "schema", schemars(rename = "HookSpecificOutput"))]
 pub struct SpecificOutput {
     pub hook_event_name: Event,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -70,17 +73,19 @@ pub struct SpecificOutput {
 }
 
 /// A hook's stdout JSON. An allow with nothing to say prints nothing, so it is `None` at the call site.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
-#[schemars(rename = "HookOutput")]
+#[cfg_attr(feature = "schema", schemars(rename = "HookOutput"))]
 pub struct Output {
     pub hook_specific_output: SpecificOutput,
 }
 
 /// The guard's verdict on one tool call, as recorded in fixtures.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(tag = "verdict", rename_all = "lowercase")]
-#[schemars(rename = "HookDecision")]
+#[cfg_attr(feature = "schema", schemars(rename = "HookDecision"))]
 pub enum Decision {
     Allow,
     Block { reason: String },

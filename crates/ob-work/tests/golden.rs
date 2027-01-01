@@ -765,7 +765,7 @@ fn every_route_has_a_golden_case() {
             // `review draft|summary` are pinned by the unit tests in ob-review/src/draft.rs
             "draft",
             "summary",
-            // `review coderabbit` is replayed from ob-review/tests/golden/review-coderabbit.json by the unit tests in ob-review/src/coderabbit_tests.rs
+            // `review coderabbit` is replayed from ob-provider-coderabbit-run/tests/golden/review-coderabbit.json by the unit tests in ob-provider-coderabbit-run/src/tests.rs
             "coderabbit",
             // `prs triage` is replayed from tests/golden/prs-triage by tests/prs_triage.rs
             "triage",

@@ -4,7 +4,7 @@
   "rows": [
     {
       "repo": "app",
-      "number": 7,
+      "number": 7,"checkJobs":[{"name":"build","workflow":"ci","state":"passed"},{"name":"test","workflow":"ci","state":"running"}],
       "title": "feat: x",
       "url": "https://example.test/app/pull/7",
       "author": "dev",
@@ -13,7 +13,7 @@
     },
     {
       "repo": "app",
-      "number": 8,
+      "number": 8,"checkJobs":[{"name":"build","workflow":"ci","state":"passed"},{"name":"lint","workflow":"ci","state":"failed"}],
       "title": "feat: x",
       "url": "https://example.test/app/pull/8",
       "author": "dev",

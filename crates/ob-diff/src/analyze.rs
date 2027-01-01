@@ -2,6 +2,7 @@
 //!
 //! Last come the kinds that need the whole diff to be proven (renames, threaded edits, mirrors, repeated files).
 
+use ob_lang::{LineRules, Syntax};
 use std::collections::{HashMap, HashSet};
 
 use ob_glob::Paths;
@@ -15,7 +16,7 @@ use crate::rules::{
     changes_instructions, is_docs_file, is_mirror_file, mirror_keys_in, modifiers_only,
     normalize_key, rename_pairs, threaded_key, touches_instructions,
 };
-use crate::syntax::{Syntax, syntax_of};
+use crate::syntax::syntax_of;
 use crate::types::{
     AnalyzedFile, AnalyzedHunk, Change, DiffLine, FileDiff, FileStatus, FocusOptions, Hunk,
     LineKind, Noise, Part, Token, TokenSet, changes,
@@ -34,6 +35,7 @@ type Pool = HashMap<String, usize>;
 /// Returns [`DiffError::Pattern`] when a built-in pattern fails to compile.
 pub fn analyze(files: &[FileDiff], options: &FocusOptions) -> Result<Vec<AnalyzedFile>, DiffError> {
     let pred = patterns()?;
+    lexer::check(options.languages)?;
     let generated = ob_glob::config(&options.generated);
     let mut analyzed = analyze_files(pred, files, options, &generated);
     cross_block(pred, &mut analyzed, &options.keep);
@@ -47,13 +49,12 @@ fn analyze_files(
     options: &FocusOptions,
     generated: &Paths,
 ) -> Vec<AnalyzedFile> {
-    let keep = &options.keep;
-    let every_kind = HashSet::from(Noise::ALL);
+    let (keep, every_kind) = (&options.keep, HashSet::from(Noise::ALL));
 
     files
         .iter()
         .map(|file| {
-            let lang = lexer::lang_of(&file.path);
+            let lang = &Lang::of(lexer::rules_of(options.languages, &file.path));
             let unless_kept = |kind: Noise| {
                 if keep.contains(&kind) {
                     None
@@ -61,8 +62,9 @@ fn analyze_files(
                     Some(kind)
                 }
             };
-            let plain =
-                |noise: Option<Noise>, hunks: Vec<AnalyzedHunk>| to_analyzed(file, noise, hunks);
+            let plain = |noise: Option<Noise>, hunks: Vec<AnalyzedHunk>| {
+                to_analyzed(file, lang.rules, noise, hunks)
+            };
             let empty = Pool::new();
             let no_pools = || {
                 analyze_hunks(&Scope {
@@ -149,7 +151,7 @@ fn analyze_files(
                     removed_pool: &removed_pool,
                     added_pool: &added_pool,
                     keep,
-                    syntax: syntax_of(&file.path),
+                    syntax: syntax_of(options.languages, &file.path),
                     facts: None,
                     spans: None,
                     hide_imports: options.hide_imports,
@@ -159,7 +161,12 @@ fn analyze_files(
         .collect()
 }
 
-fn to_analyzed(file: &FileDiff, noise: Option<Noise>, hunks: Vec<AnalyzedHunk>) -> AnalyzedFile {
+fn to_analyzed(
+    file: &FileDiff,
+    rules: &'static LineRules,
+    noise: Option<Noise>,
+    hunks: Vec<AnalyzedHunk>,
+) -> AnalyzedFile {
     AnalyzedFile {
         path: file.path.clone(),
         old_path: file.old_path.clone(),
@@ -172,6 +179,7 @@ fn to_analyzed(file: &FileDiff, noise: Option<Noise>, hunks: Vec<AnalyzedHunk>) 
         same_as: None,
         repeats: Vec::new(),
         hunks,
+        rules,
     }
 }
 

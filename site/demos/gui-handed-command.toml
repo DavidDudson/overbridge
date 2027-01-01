@@ -1,0 +1,7 @@
+description = "The overbridge window on sample data. Claude hands over a sign-in command to run or deny, and a running one offers its sign-in page and Stop."
+width = 1280
+height = 720
+video = "gui-handed-command-46a41122.mp4"
+video_sha256 = "46a41122cfbffb4fe1dd254420d6f9b2a499bf9ed04f3fb2a8ec847c7ca4ed89"
+poster = "gui-handed-command-266a46fc.png"
+poster_sha256 = "266a46fcc8a7e1a681339f01dfd3fcb9991a85cea7da5927424fb8c0174f67ac"

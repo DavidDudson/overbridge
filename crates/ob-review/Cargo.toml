@@ -13,6 +13,7 @@ publish.workspace = true
 name = "ob_review"
 
 [dependencies]
+ob-tickets = { path = "../ob-tickets" }
 ob-action = { path = "../ob-action" }
 ob-refresh = { path = "../ob-refresh" }
 ob-cmd = { path = "../ob-cmd" }
@@ -30,7 +31,6 @@ ob-proc = { path = "../ob-proc" }
 ob-provider = { path = "../ob-provider" }
 ob-proto = { path = "../ob-proto" }
 ob-shellview = { path = "../ob-shellview" }
-ob-spawn = { path = "../ob-spawn" }
 ob-stacks = { path = "../ob-stacks" }
 ob-termtext = { path = "../ob-termtext" }
 ob-time = { path = "../ob-time" }

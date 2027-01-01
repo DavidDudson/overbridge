@@ -41,6 +41,9 @@ pub(crate) fn patched_source() -> Vec<String> {
         .collect()
 }
 
+/// A change of a log line, judged routine, and one of the wait, judged to matter.
+pub(crate) const MATTERS_PATCH: &str = "diff --git a/src/planner/retry.rs b/src/planner/retry.rs\n--- a/src/planner/retry.rs\n+++ b/src/planner/retry.rs\n@@ -8,3 +8,3 @@ fn log_attempt(attempt: u32) {\n     let left = MAX_ATTEMPTS - attempt;\n-    log::debug!(\"attempt {attempt}\");\n+    log::debug!(\"attempt {attempt}, {left} left\");\n }\n@@ -20,3 +20,3 @@ fn wait_for(attempt: u32, response: &Response) -> Duration {\n     let cap = Duration::from_secs(30);\n-    backoff(attempt)\n+    response.retry_after().unwrap_or_else(|| backoff(attempt)).min(cap)\n }\n";
+
 /// One method changes a line; the others and the second `impl` do not.
 pub(crate) const SIGNATURES_PATCH: &str = "diff --git a/src/planner/retry.rs b/src/planner/retry.rs
 --- a/src/planner/retry.rs

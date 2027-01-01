@@ -2,7 +2,6 @@
 
 use crate::armada_screen::{self, ArmadaInput, Hands};
 use crate::armadas::{self, Ending};
-use crate::daemon::Daemon;
 use crate::overlays::dialog::Dialog;
 use crate::screens::Screen;
 use crate::tabs::Tab;
@@ -22,7 +21,7 @@ pub(super) fn area(this: &Shell, cx: &Context<'_, Shell>) -> AnyElement {
             .update(cx, |shell, cx| on_armada(shell, input, window, cx))
             .unwrap_or_default();
     });
-    let down = this.daemon.as_ref().is_none_or(Daemon::is_down);
+    let down = this.reach.down();
 
     let draw = |header| header_row::draw(this, "armada", header, 0.0, cx);
     let input = graph_sender(cx);

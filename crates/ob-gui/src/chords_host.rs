@@ -71,7 +71,7 @@ fn press(shell: &mut Shell, chord: &str, window: &mut Window, cx: &mut Context<'
 }
 
 fn post(shell: &Shell, call: ActionCall, cx: &Context<'_, Shell>) {
-    let actions = Arc::clone(&shell.tab_actions);
+    let actions = Arc::clone(&shell.reach.tab_actions);
     cx.spawn(async move |this, cx| {
         let result = cx
             .background_executor()

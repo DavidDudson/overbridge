@@ -1,6 +1,5 @@
 //! The mob-review panel's records.
 
-use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Number;
 
@@ -37,7 +36,8 @@ open_enum! {
 }
 
 /// Findings by severity.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct SeverityCounts {
     pub change_requested: u64,
@@ -48,7 +48,8 @@ pub struct SeverityCounts {
 }
 
 /// One finding as history keeps it: where it is and the one-line summary, never the diff or the fix.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct FindingRecord {
     pub id: String,
     pub severity: String,
@@ -62,7 +63,8 @@ pub struct FindingRecord {
 }
 
 /// What one reviewer of a panel reported (`found`) and what survived the filters (`kept`).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct ReviewerTally {
     pub name: String,
@@ -98,7 +100,8 @@ pub struct ReviewerTally {
 }
 
 /// Why a persona the plan left out was left out.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct SkippedWhy {
     pub name: String,
     pub reason: String,
@@ -107,7 +110,8 @@ pub struct SkippedWhy {
 }
 
 /// One mob-review panel, written by `review aggregate`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct ReviewRecord {
     pub at: u64,
@@ -154,7 +158,8 @@ pub struct ReviewRecord {
 }
 
 /// A finding's later outcome.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ReviewOutcomeItem {
     pub id: String,
     pub outcome: FindingOutcome,
@@ -163,7 +168,8 @@ pub struct ReviewOutcomeItem {
 }
 
 /// What became of findings after the panel.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ReviewOutcomeRecord {
     pub at: u64,
     pub run: String,

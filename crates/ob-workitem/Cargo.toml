@@ -10,6 +10,7 @@ repository.workspace = true
 publish.workspace = true
 
 [dependencies]
+ob-tickets = { path = "../ob-tickets" }
 ob-env = { path = "../ob-env" }
 ob-config-run = { path = "../ob-config-run" }
 ob-automation = { path = "../ob-automation" }

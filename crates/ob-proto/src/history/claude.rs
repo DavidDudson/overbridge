@@ -1,6 +1,5 @@
 //! The records the agent hook writes for every Claude Code event.
 
-use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::extra::Extra;
@@ -43,7 +42,8 @@ open_enum! {
 }
 
 /// What an interpreter script does, never its text.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ScriptProfile {
     pub interp: String,
     /// Script size in characters; 0 when it is a file the command only names.
@@ -59,7 +59,8 @@ pub struct ScriptProfile {
 }
 
 /// One recorded hook event of the Claude agent.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ClaudeRecord {
     /// Epoch ms.
     pub at: u64,

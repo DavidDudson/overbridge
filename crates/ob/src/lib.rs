@@ -34,7 +34,7 @@ fn is_ported(ported: &[Ported], args: &[OsString]) -> bool {
 pub fn caller_name(args: &[OsString]) -> String {
     let tables = [
         PORTED, FIND, ANSWERS, CLIENTS, WORK, LIFE, REQUEST, TOP, GUARD, PROPOSE, PROPOSE_UI, MODS,
-        MIGRATE, DAEMON, SANDBOX, SERVER,
+        MIGRATE, DAEMON, SANDBOX, SERVER, VERDICTS,
     ];
     // `gh` and `artifacts` are one route each; their reads are named too, so the ledger and a refusal tell them apart
     let reads: &[Ported] = &[
@@ -81,6 +81,9 @@ pub const FIND: &[Ported] = &[&["find"]];
 
 /// The work list answers the user gives in the window, saved by `ob-refresh` and printed as text.
 pub const ANSWERS: &[Ported] = &[&["worklist", "guess"], &["worklist", "levels"]];
+
+/// Run with stdout, stderr and exit code: the change blocks left to judge and the verdicts on them.
+pub const VERDICTS: &[Ported] = &[&["diff", "blocks"], &["diff", "judge"]];
 
 /// Run with the process's stdout, stderr and exit code, not as text in and text out: `ob check`.
 pub const CLIENTS: &[Ported] = &[

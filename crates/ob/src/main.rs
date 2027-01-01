@@ -13,6 +13,7 @@ use ob_cli::{Env, GitCli, Outcome};
 use ob_job::calls::CallRoute;
 
 mod check_queue_cmd;
+mod diff_cmd;
 mod find_cmd;
 mod history_serve;
 mod offered;
@@ -25,10 +26,11 @@ mod worklist_cmd;
 type Handled = Option<i32>;
 
 fn rust_command(args: &[std::ffi::OsString]) -> Handled {
-    let handlers: [fn(&[std::ffi::OsString]) -> Handled; 21] = [
+    let handlers: [fn(&[std::ffi::OsString]) -> Handled; 22] = [
         shell_command,
         fails_on_base,
         check,
+        diff_cmd::run,
         work,
         life,
         request,
@@ -1089,7 +1091,9 @@ fn work(args: &[std::ffi::OsString]) -> Option<i32> {
             &env,
             &words,
             (&server, providers::CI.runs),
-            (providers::PROVIDERS, &|filed| follow_up(filed)),
+            (providers::PROVIDERS, providers::REVIEWERS, &|filed| {
+                follow_up(filed)
+            }),
             &mut ob_work::Io {
                 now_ms,
                 out: &mut stdout,

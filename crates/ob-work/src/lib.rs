@@ -69,6 +69,7 @@ mod whoami;
 
 pub use ob_cmd::{Exit, Io, NoServer, Server, private};
 pub use ob_findings::{Undecided, refusal, undecided, undecided_anywhere};
+pub use ob_review::Reviewers;
 pub use ob_workitem::{
     Filed, ItemFacts, ItemNames, NameFault, OnFiled, TrackerWrite, branch_stamp, sync_tracker,
 };
@@ -156,7 +157,7 @@ pub fn run_filing(
     env: &Env,
     args: &[String],
     (server, runs): (&dyn Server, CiRuns),
-    (providers, on_filed): (Registry, &OnFiled<'_>),
+    (providers, reviewers, on_filed): (Registry, Reviewers, &OnFiled<'_>),
     io: &mut Io<'_>,
 ) -> Exit {
     let words: Vec<&str> = args.iter().map(String::as_str).collect();
@@ -167,7 +168,7 @@ pub fn run_filing(
 
             ob_workitem::run(env, &GitCli, seams, rest, io)
         }
-        _ => run_with(env, args, server, (providers, runs), io),
+        _ => run_linked(env, args, server, (providers, reviewers, runs), io),
     }
 }
 
@@ -214,7 +215,7 @@ fn pr_action(
 fn review_plan(
     env: &Env,
     server: &dyn Server,
-    providers: Registry,
+    linked: (Registry, Reviewers),
     rest: &[&str],
     io: &mut Io<'_>,
 ) -> Exit {
@@ -228,15 +229,28 @@ fn review_plan(
         disabled: &disabled,
     };
 
-    ob_review::run_plan(env, providers, rest, io, &reads)
+    ob_review::run_plan(env, linked, rest, io, &reads)
 }
 
-/// Run `args` (the words from the command name on), asking `server` what a command reads from it.
+/// Run `args` (the words from the command name on), asking `server` what a command reads from it, with no
+/// reviewer outside the panel.
 pub fn run_with(
     env: &Env,
     args: &[String],
     server: &dyn Server,
     (providers, runs): (Registry, CiRuns),
+    io: &mut Io<'_>,
+) -> Exit {
+    let ports = (providers, Reviewers::default(), runs);
+
+    run_linked(env, args, server, ports, io)
+}
+
+fn run_linked(
+    env: &Env,
+    args: &[String],
+    server: &dyn Server,
+    (providers, reviewers, runs): (Registry, Reviewers, CiRuns),
     io: &mut Io<'_>,
 ) -> Exit {
     let words: Vec<&str> = args.iter().map(String::as_str).collect();
@@ -269,8 +283,8 @@ pub fn run_with(
         ["review", "approve", ws, since] if !ws.starts_with('-') && !since.starts_with('-') => {
             Exit::Fallback
         }
-        ["review", "plan", rest @ ..] => review_plan(env, server, providers, rest, io),
-        ["review", rest @ ..] => ob_review::run(env, providers, rest, io),
+        ["review", "plan", rest @ ..] => review_plan(env, server, (providers, reviewers), rest, io),
+        ["review", rest @ ..] => ob_review::run(env, (providers, reviewers), rest, io),
         ["ship", rest @ ..] => ship::run(env, &GitCli, providers, rest, io),
         ["stack", "policy", rest @ ..] => stack_policy::run(env, rest, io),
         ["stack", rest @ ..] => stack_verify::run(env, rest, io),
@@ -280,7 +294,7 @@ pub fn run_with(
         ["diff", "focus", rest @ ..] => diff::run(env, rest, io),
         ["diff", "open", rest @ ..] => diff_open::run(env, &diff_open::Desktop, rest, io),
         ["diff", "panel", rest @ ..] => diff_panel::run(env, rest, io),
-        ["diff", rest @ ..] => diff_show::run(env, &diff_git::Proc, rest, io),
+        ["diff", rest @ ..] => diff_show::run(env, &diff_git::Proc, (rest, providers.diff()), io),
         ["local-review", "clear", rest @ ..] => ob_review::clear_local(env, rest, io),
         ["app", rest @ ..] => app::run(env, &app::System, app::starter(), rest, io),
         ["artifacts", rest @ ..] => artifacts::run(env, &artifacts::Host::from_process(), rest, io),
