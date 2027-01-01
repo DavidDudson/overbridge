@@ -12,7 +12,8 @@ use ob_gui_api::control_ids::{SDK_VIEW_START, SDK_VIEW_TOGGLE};
 use ob_gui_api::metrics::space;
 use ob_gui_api::{Key, KeyOutcome};
 use ob_gui_api::{Pane as _, Token};
-use ob_gui_chat::{PromptPane, SlashCommand};
+use ob_gui_chat::{ChatSection, PromptPane, SessionState, SlashCommand};
+use ob_gui_fixture::Scenario;
 use ob_gui_views::{FetchError, ViewKey};
 use serde::Deserialize;
 
@@ -31,18 +32,9 @@ mod ask_view;
 /// Taking over waits for the terminal agent to leave and for `claude` to start.
 const LIMIT: Duration = Duration::from_secs(90);
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize)]
-#[serde(rename_all = "lowercase")]
-enum Session {
-    #[default]
-    None,
-    Running,
-    Ended,
-}
-
 #[derive(Deserialize)]
 struct Read {
-    state: Session,
+    state: SessionState,
     #[serde(default)]
     queued: Vec<String>,
     #[serde(default)]
@@ -65,7 +57,7 @@ struct Said {
 #[derive(Default)]
 struct Pane {
     thread: OrchestratorThread,
-    session: Session,
+    session: SessionState,
     ask: PromptPane,
     /// Per waiting request, so a refused answer finds its words again.
     fields: BTreeMap<String, ask_view::Fields>,
@@ -157,6 +149,20 @@ impl SdkViews {
         pane.fields.get(pane.ask.front()?)?.text(question, cx)
     }
 
+    /// The choices `saved`, and the one a stub scenario brings.
+    pub(super) fn opened(
+        chat: &ChatSection,
+        stub: Option<Scenario>,
+        saved: &BTreeSet<String>,
+    ) -> Self {
+        let scripted = stub.and_then(Scenario::sdk_view).map(str::to_owned);
+
+        Self::new(
+            chat.enabled && chat.sessions,
+            saved.iter().cloned().chain(scripted).collect(),
+        )
+    }
+
     pub(super) fn new(offered: bool, chosen: BTreeSet<String>) -> Self {
         Self {
             offered,
@@ -193,7 +199,7 @@ impl SdkViews {
             && self
                 .panes
                 .get(ws)
-                .is_some_and(|pane| pane.session == Session::Running)
+                .is_some_and(|pane| pane.session == SessionState::Running)
     }
 
     /// A command was refused, so what was picked may not be what runs.
@@ -419,6 +425,45 @@ pub(super) fn ask_key(shell: &mut Shell, key: &Key, cx: &mut Context<'_, Shell>)
     taken
 }
 
+/// A switched stub scenario brings its own chat settings and SDK view.
+pub(super) fn stubbed(shell: &mut Shell, scenario: Scenario) {
+    let held: Vec<String> = shell.sdk.held().map(str::to_owned).collect();
+    for ws in held {
+        shell.panes.terminals.release(&ws);
+    }
+    shell.chat = super::chat_section(shell.settings.sock.as_deref());
+    shell.sdk = SdkViews::opened(&shell.chat, Some(scenario), &BTreeSet::new());
+    for ws in shell.sdk.held() {
+        shell.panes.terminals.hold(ws);
+    }
+}
+
+/// What the state lines of a stub window say the SDK view of `ws` draws.
+pub(super) fn facts(shell: &Shell, ws: &str, cx: &gpui::App) -> Vec<String> {
+    let Some(pane) = shell.sdk.panes.get(ws).filter(|_| shell.sdk.shows(ws)) else {
+        return Vec::new();
+    };
+    let state = format!("sdk-view {:?}", pane.session).to_lowercase();
+    let thread = pane.thread.facts().map(|line| format!("sdk-thread {line}"));
+    // the message box stands only under a running session
+    let composer = if pane.session == SessionState::Running {
+        composer::facts(
+            pane.inputs.as_ref(),
+            &pane.queued,
+            pane.mode.as_deref(),
+            &pane.commands,
+            cx,
+        )
+    } else {
+        Vec::new()
+    };
+
+    std::iter::once(state)
+        .chain(thread)
+        .chain(composer)
+        .collect()
+}
+
 fn switch(shell: &mut Shell, ws: &str, sdk: bool, cx: &mut Context<'_, Shell>) {
     let Some(daemon) = shell
         .reach
@@ -597,9 +642,9 @@ pub(super) fn area(shell: &mut Shell, ws: &str, cx: &Context<'_, Shell>) -> Opti
         return Some(note("No server").into_any_element());
     };
     let stopped = match pane.session {
-        Session::Running => None,
-        Session::Ended => Some("The session ended."),
-        Session::None => Some("No session runs."),
+        SessionState::Running => None,
+        SessionState::Ended => Some("The session ended."),
+        SessionState::None => Some("No session runs."),
     };
     let thread = pane
         .thread
@@ -632,7 +677,7 @@ pub(super) fn area(shell: &mut Shell, ws: &str, cx: &Context<'_, Shell>) -> Opti
         &cx.weak_entity(),
     );
 
-    let dock = (pane.session == Session::Running).then(|| {
+    let dock = (pane.session == SessionState::Running).then(|| {
         composer::Dock {
             ws: ws.to_owned(),
             shell: cx.weak_entity(),
@@ -823,9 +868,9 @@ mod tests {
         assert_eq!(
             got,
             [
-                (true, Session::Running),
-                (false, Session::Running),
-                (true, Session::Ended)
+                (true, SessionState::Running),
+                (false, SessionState::Running),
+                (true, SessionState::Ended)
             ]
         );
     }

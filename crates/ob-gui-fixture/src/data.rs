@@ -1,5 +1,6 @@
 use serde_json::{Value, json};
 
+use crate::chat;
 use crate::code::{DIFF_PATCH, MATTERS_PATCH, SIGNATURES_PATCH, SIGNATURES_SOURCE, patched_source};
 use crate::reply::{Reply, Table};
 use crate::scenario::Scenario;
@@ -1134,6 +1135,12 @@ fn served_with(views: &Views, add: fn(&Views, &mut Table)) -> Table {
     served
 }
 
+fn serve_sdk_view(_views: &Views, table: &mut Table) {
+    let path = format!("/view/chat/{}", chat::WS);
+    table.insert(path, reply(&chat::read()));
+    table.insert("/view/config/gui-chat".to_owned(), reply(&chat::section()));
+}
+
 /// Each workspace's diff again, with a routine change and one that matters, both judged.
 fn serve_matters(views: &Views, table: &mut Table) {
     let judged = |matters: bool, rule: &str, why: &str| json!({"blocks": [{"judged": {"matters": matters, "rule": rule, "by": "agent", "why": why}}]});
@@ -1334,6 +1341,7 @@ pub(crate) fn table(scenario: Scenario) -> Table {
             return served;
         }
         Scenario::KeyChanges => return served_with(&views, serve_key_changes),
+        Scenario::SdkView => return served_with(&views, serve_sdk_view),
         Scenario::Signatures => return served_with(&views, serve_signatures),
         Scenario::Matters => return served_with(&views, serve_matters),
         Scenario::Empty => views = empty(),

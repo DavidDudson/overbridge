@@ -280,6 +280,23 @@ impl OrchestratorThread {
     }
 
     /// The questions the session still waits on.
+    /// What a stub window's state lines say of the thread.
+    pub(crate) fn facts(&self) -> impl Iterator<Item = String> {
+        self.transcript
+            .blocks()
+            .iter()
+            .filter_map(|block| match block {
+                Block::User { text } => Some(format!("user {}", clean(text))),
+                Block::Assistant { text, .. } => Some(format!("agent {}", clean(text))),
+                Block::Tool(tool) => Some(format!(
+                    "call {} {}",
+                    clean(&tool.name),
+                    clean(&tool.reason)
+                )),
+                Block::Thinking { .. } | Block::Error { .. } | Block::Note { .. } => None,
+            })
+    }
+
     pub(crate) fn waiting(&self) -> &[Pending] {
         &self.waiting
     }

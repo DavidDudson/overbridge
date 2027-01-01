@@ -5907,6 +5907,7 @@ dependencies = [
 name = "ob-gui-fixture"
 version = "0.1.0-dev"
 dependencies = [
+ "ob-chat",
  "ob-frame",
  "ob-proto",
  "pretty_assertions",
