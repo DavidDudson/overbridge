@@ -1,6 +1,5 @@
 //! The item port over Jira, run through `jira`; field and estimate writes go to its REST API.
 
-use ob_tickets::jira::{Ticket, lineage as lineage_of, view};
 use ob_workitem::{
     Edit, ItemFacts, ItemProvider, MAX_ANCESTORS, NewItem, Provider, Ran, Refusal, Settings,
     WorkItem, elements, first_text, named, said,
@@ -10,12 +9,14 @@ use serde_json::{Value, json};
 
 use crate::jira_fill;
 use crate::jira_rest::Rest;
+use crate::ticket::{STYLE, Ticket, is_written_key, lineage as lineage_of, page, view};
 
 /// How many comments a ticket view lists when looking for a repeat.
 const COMMENT_LIMIT: &str = "50";
 
 pub const ITEMS: ItemProvider = ItemProvider {
     name: "jira",
+    style: STYLE,
     check,
     link,
     title,
@@ -85,8 +86,18 @@ const fn forge_number(_id: &str) -> Option<u64> {
     None
 }
 
+/// The project uppercased, as a ticket key starts.
+fn project_key(provider: &Provider<'_>) -> String {
+    provider.project().to_uppercase()
+}
+
+/// The web URL of a ticket key, empty without a server URL.
+fn url_of(provider: &Provider<'_>, key: &str) -> String {
+    page(provider.tickets(), key).unwrap_or_default()
+}
+
 fn link(provider: &Provider<'_>, id: &str) -> Result<String, Refusal> {
-    provider.tickets().browse(&provider.normalize(id)).ok_or_else(|| {
+    page(provider.tickets(), &provider.normalize(id)).ok_or_else(|| {
         Refusal("jira: set project-management.url in overbridge.yml (e.g. https://example.atlassian.net) to build ticket links".to_owned())
     })
 }
@@ -132,7 +143,7 @@ fn item_types(provider: &Provider<'_>, id: &str) -> Result<Vec<String>, Refusal>
 fn assigned(provider: &Provider<'_>) -> Result<Vec<WorkItem>, Refusal> {
     let jql = format!(
         "project = {} AND assignee = currentUser() AND statusCategory != Done AND issuetype != Epic",
-        provider.key()
+        project_key(provider)
     );
     let said = provider.run("jira", &["issue", "list", "--jql", &jql, "--raw"]);
 
@@ -160,7 +171,7 @@ fn assigned(provider: &Provider<'_>) -> Result<Vec<WorkItem>, Refusal> {
                     .and_then(Value::as_str)
                     .unwrap_or_default()
                     .to_owned(),
-                url: provider.browse(&key),
+                url: url_of(provider, &key),
                 id: key,
             })
         })
@@ -186,7 +197,7 @@ fn lineage(provider: &Provider<'_>, id: &str) -> Result<Vec<Value>, Refusal> {
                 "id": key,
                 "title": ticket.summary.unwrap_or_default(),
                 "status": ticket.status.unwrap_or_default(),
-                "url": provider.browse(&key),
+                "url": url_of(provider, &key),
             })
         })
         .collect())
@@ -270,11 +281,12 @@ fn create(provider: &Provider<'_>, item: &NewItem) -> Result<WorkItem, Refusal> 
         .and_then(Value::as_str)
         .unwrap_or("Task");
     let parent = item.parent.as_deref().map(|id| provider.normalize(id));
+    let project = project_key(provider);
     let mut args: Vec<&str> = vec![
         "issue",
         "create",
         "-p",
-        provider.key(),
+        &project,
         "-t",
         kind,
         "-s",
@@ -312,7 +324,7 @@ fn create(provider: &Provider<'_>, item: &NewItem) -> Result<WorkItem, Refusal> 
     Ok(WorkItem {
         id: key.to_owned(),
         title: item.title.clone(),
-        url: provider.browse(key),
+        url: url_of(provider, key),
     })
 }
 
@@ -327,8 +339,7 @@ fn trailing_key(text: &str) -> Option<&str> {
         .rposition(|byte| !(byte.is_ascii_alphanumeric() || byte == b'_'))
         .map_or(0, |at| at.saturating_add(1));
 
-    text.get(start..)
-        .filter(|key| ob_tickets::jira::is_written_key(key))
+    text.get(start..).filter(|key| is_written_key(key))
 }
 
 fn edit(provider: &Provider<'_>, id: &str, edit: &Edit) -> Result<(), Refusal> {
@@ -524,7 +535,7 @@ fn find_by_body(provider: &Provider<'_>, phrase: &str) -> Result<Option<WorkItem
         .collect();
     let jql = format!(
         "project = {} AND text ~ \"\\\"{cleaned}\\\"\"",
-        provider.key()
+        project_key(provider)
     );
     let ran = provider.run("jira", &["issue", "list", "--jql", &jql, "--raw"]);
     let what = format!("jira: searching for '{phrase}' failed");
@@ -559,7 +570,7 @@ fn find_by_body(provider: &Provider<'_>, phrase: &str) -> Result<Option<WorkItem
                     .and_then(Value::as_str)
                     .unwrap_or_default()
                     .to_owned(),
-                url: provider.browse(key),
+                url: url_of(provider, key),
             }));
         }
     }

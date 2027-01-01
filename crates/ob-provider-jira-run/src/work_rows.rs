@@ -200,7 +200,7 @@ fn read_ticket(ctx: &Ctx<'_>, key: &str) -> Option<Info> {
         (ctx.now)(),
         || {
             let cmd: Vec<String> = std::iter::once("jira")
-                .chain(ob_tickets::jira::view(key))
+                .chain(crate::ticket::view(key))
                 .map(str::to_owned)
                 .collect();
             let result = ctx.runner.run(&cmd);
@@ -342,7 +342,7 @@ fn finished_blockers(issue: &Value, base: Option<&str>) -> Result<Vec<Value>, Fa
 
 fn browse_url(base: Option<&str>, key: &str) -> String {
     match base {
-        Some(base) if !base.is_empty() => ob_tickets::jira::browse(base, key),
+        Some(base) if !base.is_empty() => crate::ticket::browse(base, key),
         _ => String::new(),
     }
 }

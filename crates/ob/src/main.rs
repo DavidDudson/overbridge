@@ -803,11 +803,13 @@ fn propose(args: &[std::ffi::OsString]) -> Handled {
         open: &open,
     };
     let quote = |thread: &str| {
-        ob_work::reply_quote(&env, providers::CI.runs, ws, thread).map(|quoted| ob_propose::Quote {
-            place: quoted.place,
-            comments: quoted.comments,
-            holds: quoted.holds,
-        })
+        ob_work::reply_quote(&env, (providers::CI.runs, providers::REPLIES), ws, thread).map(
+            |quoted| ob_propose::Quote {
+                place: quoted.place,
+                comments: quoted.comments,
+                holds: quoted.holds,
+            },
+        )
     };
     let proposed_reply = words
         .split_first()
@@ -888,7 +890,7 @@ fn propose_ui(args: &[std::ffi::OsString]) -> Handled {
     let send = |reply: &ob_propose::ReplyTarget| {
         ob_work::post_reply(
             &env,
-            (&meta, providers::CI.runs),
+            (&meta, providers::CI.runs, providers::REPLIES),
             (&ws, epoch_ms()),
             ob_proc::under_agent(),
             (&reply.thread, &reply.body, &reply.seen),

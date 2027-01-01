@@ -11,6 +11,7 @@ use ob_workitem::{
 use serde_json::{Value, json};
 
 use crate::board::set_status;
+use crate::issues;
 use crate::items::{ITEMS, edit};
 
 pub const SYNC: SyncProvider = SyncProvider {
@@ -56,7 +57,7 @@ fn with<Out>(
 
 fn slug(target: &SyncTarget<'_>) -> Result<String, String> {
     with(target, |provider, _| {
-        provider.repo().map_err(|refusal| refusal.0)
+        issues::repo(provider).map_err(|refusal| refusal.0)
     })
 }
 
@@ -116,7 +117,7 @@ fn status(target: &SyncTarget<'_>, option: &str, _later: &[&str]) -> Option<Stat
 /// The issue's `assignees` and `state`.
 fn read_issue(provider: &Provider<'_>, id: &str) -> Result<Value, Refusal> {
     let number = provider.normalize(id);
-    let repo = provider.repo()?;
+    let repo = issues::repo(provider)?;
     let what = format!("github: reading #{number} failed");
     let said = provider.run(
         "gh",

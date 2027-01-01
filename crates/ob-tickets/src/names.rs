@@ -5,7 +5,8 @@ use serde_json::Value;
 use crate::is_digits;
 
 /// The names of a label list: plain strings, or objects with a `name`.
-pub(crate) fn labels_of(labels: Option<&Value>) -> Vec<String> {
+#[must_use]
+pub fn labels_of(labels: Option<&Value>) -> Vec<String> {
     labels
         .and_then(Value::as_array)
         .into_iter()

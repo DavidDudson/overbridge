@@ -4,7 +4,7 @@ use ob_provider::Registry;
 use ob_refresh::top_port::TopProviders;
 use ob_refresh::worklist_link::LinkProviders;
 use ob_refresh::worklist_port::WorkListProviders;
-use ob_tickets::StatusProvider;
+use ob_tickets::{ReplyProvider, StatusProvider};
 use ob_watch::CiProvider;
 use ob_work::ItemProviders;
 
@@ -43,6 +43,8 @@ pub const LINKS: LinkProviders = &[
     ob_provider_github_issues_run::LINK,
     ob_provider_jira_run::LINK,
 ];
+
+pub const REPLIES: &[ReplyProvider] = &[ob_provider_jira_run::REPLY];
 
 pub const TRACKERS: &[StatusProvider] = &[
     ob_provider_github_issues_run::STATUS,

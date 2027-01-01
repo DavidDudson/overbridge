@@ -1,6 +1,7 @@
 //! The tracker ports over GitHub Issues, run through `gh`.
 
 mod board;
+mod issues;
 mod items;
 mod link;
 mod sync;
@@ -9,8 +10,9 @@ mod work;
 
 use std::path::Path;
 
-use ob_tickets::github::{REPO_VIEW, issue_view};
 use ob_tickets::{Run, StatusProvider, Tickets};
+
+use crate::issues::{REPO_VIEW, issue_view};
 
 pub use items::ITEMS;
 pub use link::LINK;
@@ -20,6 +22,7 @@ pub use work::WORK;
 
 pub const STATUS: StatusProvider = StatusProvider {
     name: "github",
+    style: issues::STYLE,
     done,
 };
 
@@ -34,8 +37,8 @@ fn done(tickets: &Tickets, id: &str, dir: &Path, run: &Run<'_>) -> Result<Option
 
 /// `owner/repo`: the project itself, or the repo `gh` says the folder belongs to.
 fn repo_of(tickets: &Tickets, dir: &Path, run: &Run<'_>) -> Result<String, String> {
-    if let Some(repo) = tickets.repo() {
-        return Ok(repo.to_owned());
+    if tickets.project().parse::<ob_ids::RepoSlug>().is_ok() {
+        return Ok(tickets.project().to_owned());
     }
     let said = run(&[&["gh"], REPO_VIEW.as_slice()].concat());
 

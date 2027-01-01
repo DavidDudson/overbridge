@@ -23,7 +23,7 @@ pub(crate) struct Asked {
 
 /// A tracker whose ids are not numbers has no issue here.
 fn issue_of(item: &Wanted) -> Option<u64> {
-    ob_tickets::github::issue_number(&item.id)
+    item.id.parse().ok()
 }
 
 /// What to read for `wanted`: a known PR alone, else the branch's PRs and the issue.

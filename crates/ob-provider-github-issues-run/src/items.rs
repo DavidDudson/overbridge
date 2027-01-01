@@ -1,7 +1,6 @@
 //! The item port over GitHub Issues, run through `gh`.
 
 use ob_ids::RepoSlug;
-use ob_tickets::github::{Issue, issue_path, issue_url, issue_view, number as issue_number};
 use ob_tickets::is_digits;
 use ob_workitem::{
     Edit, ItemFacts, ItemProvider, MAX_ANCESTORS, NewItem, Provider, Ran, Refusal, Settings,
@@ -12,11 +11,16 @@ use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use url::Url;
 
+use crate::issues::{
+    self, Issue, STYLE, issue_path, issue_url, issue_view, number as issue_number,
+};
+
 /// How many items a body search lists at most.
 const SEARCH_LIMIT: &str = "5";
 
 pub const ITEMS: ItemProvider = ItemProvider {
     name: "github",
+    style: STYLE,
     check,
     link,
     title,
@@ -82,13 +86,11 @@ fn first_group(pattern: &str, text: &str) -> Option<String> {
 }
 
 fn forge_number(id: &str) -> Option<u64> {
-    is_digits(id)
-        .then(|| ob_tickets::github::issue_number(id))
-        .flatten()
+    is_digits(id).then(|| issues::issue_number(id)).flatten()
 }
 
 fn link(provider: &Provider<'_>, id: &str) -> Result<String, Refusal> {
-    Ok(issue_url(&provider.repo()?, &provider.normalize(id)))
+    Ok(issue_url(&issues::repo(provider)?, &provider.normalize(id)))
 }
 
 /// None when `said` shows there is no such issue; else why it could not be read.
@@ -97,7 +99,7 @@ fn absent(provider: &Provider<'_>, id: &str, ran: &Ran) -> Result<Option<String>
 }
 
 fn title(provider: &Provider<'_>, id: &str) -> Result<Option<String>, Refusal> {
-    let repo = provider.repo()?;
+    let repo = issues::repo(provider)?;
     let number = provider.normalize(id);
     let ran = provider.run("gh", &issue_view(&number, &repo, "title", ".title"));
 
@@ -109,7 +111,7 @@ fn title(provider: &Provider<'_>, id: &str) -> Result<Option<String>, Refusal> {
 }
 
 fn item_types(provider: &Provider<'_>, id: &str) -> Result<Vec<String>, Refusal> {
-    let repo = provider.repo()?;
+    let repo = issues::repo(provider)?;
     let number = provider.normalize(id);
     let ran = provider.run(
         "gh",
@@ -128,7 +130,7 @@ fn item_types(provider: &Provider<'_>, id: &str) -> Result<Vec<String>, Refusal>
 }
 
 fn assigned(provider: &Provider<'_>) -> Result<Vec<WorkItem>, Refusal> {
-    let repo = provider.repo()?;
+    let repo = issues::repo(provider)?;
     let owner = repo.split('/').next().unwrap_or_default();
     let search = if is_digits(provider.project()) {
         format!("assignee:@me project:{owner}/{}", provider.project())
@@ -180,7 +182,7 @@ fn lineage(provider: &Provider<'_>, id: &str) -> Result<Vec<Value>, Refusal> {
     let Some(number) = issue_number(id) else {
         return Ok(Vec::new());
     };
-    let repo = provider.repo()?;
+    let repo = issues::repo(provider)?;
     let said = provider.run("gh", &["api", &issue_path(&repo, number)]);
 
     if !said.ok || said.stdout.is_empty() {
@@ -216,7 +218,7 @@ fn facts(provider: &Provider<'_>, id: &str) -> Result<Option<ItemFacts>, Refusal
     let Some(number) = issue_number(id) else {
         return Ok(None);
     };
-    let repo = provider.repo()?;
+    let repo = issues::repo(provider)?;
     let Some(issue) = rest_issue(provider, &issue_path(&repo, number)) else {
         return Ok(None);
     };
@@ -327,7 +329,7 @@ fn issue_api_target(url: &str) -> Option<(String, String)> {
 
 /// File the issue; its parent, when it has one, is linked after it exists.
 fn create(provider: &Provider<'_>, item: &NewItem) -> Result<WorkItem, Refusal> {
-    let repo = provider.repo()?;
+    let repo = issues::repo(provider)?;
     let mut args: Vec<&str> = vec![
         "issue",
         "create",
@@ -408,7 +410,7 @@ fn create(provider: &Provider<'_>, item: &NewItem) -> Result<WorkItem, Refusal> 
 
 pub(crate) fn edit(provider: &Provider<'_>, id: &str, edit: &Edit) -> Result<(), Refusal> {
     let number = provider.normalize(id);
-    let repo = provider.repo()?;
+    let repo = issues::repo(provider)?;
     let lists = [
         ("--add-label", &edit.add_labels),
         ("--remove-label", &edit.remove_labels),
@@ -440,12 +442,8 @@ fn write_estimate(_provider: &Provider<'_>, _id: &str, _value: &str) -> Result<S
 }
 
 fn stale(provider: &Provider<'_>, ids: &[&str]) -> Option<String> {
-    let repo = provider.repo().ok()?;
-    let numbers: Vec<&str> = ids
-        .iter()
-        .copied()
-        .filter_map(ob_tickets::github::number)
-        .collect();
+    let repo = issues::repo(provider).ok()?;
+    let numbers: Vec<&str> = ids.iter().copied().filter_map(issues::number).collect();
 
     (!numbers.is_empty())
         .then(|| format!("/gh/invalidate?repo={repo}&numbers={}", numbers.join(",")))
@@ -453,13 +451,13 @@ fn stale(provider: &Provider<'_>, ids: &[&str]) -> Option<String> {
 
 /// The issue number in `id`, for a `gh` argument: anything but digits could be read as a flag or another issue.
 fn number_of(id: &str) -> Result<String, Refusal> {
-    ob_tickets::github::number(id)
+    issues::number(id)
         .map(str::to_owned)
         .ok_or_else(|| Refusal(format!("github: '{id}' is not an issue number")))
 }
 
 fn is_done(provider: &Provider<'_>, id: &str) -> Result<bool, Refusal> {
-    let repo = provider.repo()?;
+    let repo = issues::repo(provider)?;
     let ran = provider.run(
         "gh",
         &[
@@ -488,7 +486,7 @@ fn own_issue_number(url: &str, repo: &str) -> Option<String> {
 
 fn parent_of(provider: &Provider<'_>, id: &str) -> Result<Option<String>, Refusal> {
     let number = number_of(id)?;
-    let repo = provider.repo()?;
+    let repo = issues::repo(provider)?;
     let ran = provider.run("gh", &["api", &format!("repos/{repo}/issues/{number}")]);
 
     if !ran.ok || ran.stdout.is_empty() {
@@ -512,7 +510,7 @@ fn parent_of(provider: &Provider<'_>, id: &str) -> Result<Option<String>, Refusa
 
 fn close(provider: &Provider<'_>, id: &str) -> Result<(), Refusal> {
     let number = number_of(id)?;
-    let repo = provider.repo()?;
+    let repo = issues::repo(provider)?;
 
     provider.wrote(
         "gh",
@@ -523,7 +521,7 @@ fn close(provider: &Provider<'_>, id: &str) -> Result<(), Refusal> {
 
 fn add_comment(provider: &Provider<'_>, id: &str, text: &str) -> Result<(), Refusal> {
     let number = number_of(id)?;
-    let repo = provider.repo()?;
+    let repo = issues::repo(provider)?;
 
     provider.wrote(
         "gh",
@@ -534,7 +532,7 @@ fn add_comment(provider: &Provider<'_>, id: &str, text: &str) -> Result<(), Refu
 
 fn reopen(provider: &Provider<'_>, id: &str, _status: Option<&str>) -> Result<(), Refusal> {
     let number = number_of(id)?;
-    let repo = provider.repo()?;
+    let repo = issues::repo(provider)?;
 
     provider.wrote(
         "gh",
@@ -545,7 +543,7 @@ fn reopen(provider: &Provider<'_>, id: &str, _status: Option<&str>) -> Result<()
 
 fn comment_item(provider: &Provider<'_>, id: &str, text: &str) -> Result<bool, Refusal> {
     let number = number_of(id)?;
-    let repo = provider.repo()?;
+    let repo = issues::repo(provider)?;
 
     provider.comment_once(
         "gh",
@@ -567,7 +565,7 @@ fn comment_item(provider: &Provider<'_>, id: &str, text: &str) -> Result<bool, R
 }
 
 fn find_by_body(provider: &Provider<'_>, phrase: &str) -> Result<Option<WorkItem>, Refusal> {
-    let repo = provider.repo()?;
+    let repo = issues::repo(provider)?;
     let ran = provider.run(
         "gh",
         &[

@@ -3,9 +3,10 @@
 use ob_config::{Tracker, tracker};
 use ob_refresh::shared_read;
 use ob_refresh::top_port::{ItemRead, ItemSettings, Node, TopProvider};
-use ob_tickets::github::{self, Issue, REPO_VIEW, issue_path, issue_url, issue_view};
-use ob_tickets::{Kind, Tickets};
+use ob_tickets::Tickets;
 use serde_json::Value;
+
+use crate::issues::{self, Issue, REPO_VIEW, STYLE, issue_path, issue_url, issue_view};
 
 pub const TOP: TopProvider = TopProvider {
     name: "github",
@@ -23,7 +24,7 @@ fn settings(block: &Value) -> Option<ItemSettings> {
     let project = text("project")?.to_owned();
 
     Some(ItemSettings {
-        tickets: Tickets::new(Kind::Github, &project, text("url")),
+        tickets: Tickets::new(STYLE, &project, text("url")),
         project,
     })
 }
@@ -33,9 +34,11 @@ fn repo(settings: &ItemSettings, read: &mut ItemRead<'_>) -> Option<String> {
     if let Some(found) = &read.repo {
         return Some(found.clone());
     }
-    let found = match settings.tickets.repo() {
-        Some(repo) => repo.to_owned(),
-        None => read.out(&[&["gh"], REPO_VIEW.as_slice()].concat())?,
+    let project = settings.tickets.project();
+    let found = if project.parse::<ob_ids::RepoSlug>().is_ok() {
+        project.to_owned()
+    } else {
+        read.out(&[&["gh"], REPO_VIEW.as_slice()].concat())?
     };
 
     read.repo = Some(found.clone());
@@ -66,7 +69,7 @@ fn title(settings: &ItemSettings, read: &mut ItemRead<'_>, id: &str) -> Option<S
 /// An issue has no parents: the item alone, none for a pull request.
 fn lineage(settings: &ItemSettings, read: &mut ItemRead<'_>, id: &str) -> Option<Vec<Node>> {
     let id = settings.tickets.normalize(id);
-    let Some(number) = github::number(&id) else {
+    let Some(number) = issues::number(&id) else {
         return Some(Vec::new());
     };
     let repo = repo(settings, read)?;

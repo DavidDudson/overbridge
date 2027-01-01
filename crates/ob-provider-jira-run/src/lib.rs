@@ -6,14 +6,16 @@ mod jira_rest;
 mod jira_sync;
 mod link;
 mod sync;
+mod ticket;
 mod top;
 mod work;
 mod work_rows;
 
 use std::path::Path;
 
-use ob_tickets::jira::{Ticket, view};
-use ob_tickets::{Run, StatusProvider, Tickets};
+use ob_tickets::{ReplyProvider, Run, Said, StatusProvider, Tickets};
+
+use crate::ticket::{Ticket, is_written_key, view};
 
 pub use items::ITEMS;
 pub use link::LINK;
@@ -21,7 +23,31 @@ pub use sync::SYNC;
 pub use top::TOP;
 pub use work::WORK;
 
-pub const STATUS: StatusProvider = StatusProvider { name: "jira", done };
+pub const STATUS: StatusProvider = StatusProvider {
+    name: "jira",
+    style: ticket::STYLE,
+    done,
+};
+
+pub const REPLY: ReplyProvider = ReplyProvider {
+    name: "jira",
+    label: "a Jira key",
+    claims: is_written_key,
+    comment,
+};
+
+fn comment(key: &str, body: &str, run: &Run<'_>) -> Said {
+    run(&[
+        "jira",
+        "issue",
+        "comment",
+        "add",
+        "--no-input",
+        "--",
+        key,
+        body,
+    ])
+}
 
 #[expect(
     clippy::unnecessary_wraps,

@@ -26,6 +26,6 @@ paths:
 - Skip a completed step in `item close` on rerun; on a stopped step print `{ok:false,step,done,error,next}` and exit 1.
 - Find a gap item by its `[overbridge-gap-of: <id>]` marker before filing a new one.
 - Take the item id from a branch name only through `ob_config::item_id_of` (`ob_ws` re-exports it).
-- Put a tracker's id shapes, links, CLI argument words and reply parsing in `ob-tickets`, one module per tracker. Never tell a tracker from an id's shape outside it, and keep the crate free of I/O.
-- A tracker read or write that differs per tracker is a port: a struct of fn pointers naming its `project-management.name`, implemented in `ob-provider-github-issues-run` and `ob-provider-jira-run`, and injected by a binary's `src/providers.rs` (`ob_tickets::StatusProvider` and `ob_refresh::worklist_link::LinkProvider` are two). Add no new `Kind` arm in an engine crate.
+- Put a tracker's id shapes, links, CLI argument words, reply parsing and name in its `ob-provider-*-run` crate. Keep `ob-tickets` to what every tracker shares (ports, `Tickets`, name templates), free of I/O and with no tracker's name in it.
+- A read, write or id rule that differs per tracker is a port or data: a struct naming its `project-management.name`, implemented in `ob-provider-github-issues-run` and `ob-provider-jira-run`, and injected by a binary's `src/providers.rs` (`ob_tickets::StatusProvider`, `ob_tickets::ReplyProvider` and `ob_refresh::worklist_link::LinkProvider` are three). Never add a per-tracker type, variant or module to an engine crate.
 - Keep a 60 s limit on every provider process.

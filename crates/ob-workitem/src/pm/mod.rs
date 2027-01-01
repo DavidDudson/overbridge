@@ -8,8 +8,7 @@ use std::process::Command;
 use std::time::Duration;
 
 use ob_spawn::Group;
-use ob_tickets::github::REPO_VIEW;
-use ob_tickets::{Kind, Tickets, render, trailing_number};
+use ob_tickets::{Tickets, render, trailing_number};
 
 use super::Refusal;
 use serde_json::{Value, json};
@@ -119,7 +118,7 @@ impl WorkItem {
 /// A repo's `project-management` block, as the resolved config holds it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Settings {
-    kind: Kind,
+    name: String,
     project: String,
     url: Option<String>,
     branch: Option<String>,
@@ -132,7 +131,7 @@ impl Settings {
     /// The block, or none when it names no known tracker or project.
     pub fn from_json(block: &Value) -> Option<Self> {
         let text = |key: &str| block.get(key).and_then(Value::as_str);
-        let kind = Kind::from_name(text("name")?)?;
+        let name = text("name").filter(|name| ob_config::is_tracker_name(name))?;
         let branch_types = block
             .get("branchTypes")
             .and_then(Value::as_object)
@@ -144,7 +143,7 @@ impl Settings {
             });
 
         Some(Self {
-            kind,
+            name: name.to_owned(),
             project: text("project")?.to_owned(),
             url: text("url").map(str::to_owned),
             branch: text("branch").map(str::to_owned),
@@ -175,7 +174,6 @@ pub struct Provider<'run> {
     settings: Settings,
     cli: &'run dyn Cli,
     tickets: Tickets,
-    key: String,
     repo: OnceCell<String>,
     port: ItemProvider,
 }
@@ -198,7 +196,7 @@ impl<'run> Provider<'run> {
         cli: &'run dyn Cli,
         ports: ItemProviders,
     ) -> Result<Self, Refusal> {
-        let name = settings.kind.name();
+        let name = settings.name.as_str();
         let port = *ports.iter().find(|port| port.name == name).ok_or_else(|| {
             Refusal(format!(
                 "project-management.name '{name}': no provider serves it"
@@ -206,18 +204,16 @@ impl<'run> Provider<'run> {
         })?;
         (port.check)(&settings)?;
         let project = settings.project.clone();
-        let key = project.to_uppercase();
         let url = settings
             .url
             .as_deref()
             .filter(|url| !url.trim_end_matches('/').is_empty());
-        let tickets = Tickets::new(settings.kind, &project, url);
+        let tickets = Tickets::new(port.style, &project, url);
 
         Ok(Self {
             settings,
             cli,
             tickets,
-            key,
             repo: OnceCell::new(),
             port,
         })
@@ -226,12 +222,6 @@ impl<'run> Provider<'run> {
     #[must_use]
     pub fn project(&self) -> &str {
         &self.settings.project
-    }
-
-    /// The project uppercased, as a ticket key starts.
-    #[must_use]
-    pub fn key(&self) -> &str {
-        &self.key
     }
 
     /// The `project-management` block.
@@ -281,38 +271,17 @@ impl<'run> Provider<'run> {
         self.tickets.normalize(id)
     }
 
-    /// `owner/repo`: the project itself, or the repo `gh` says the folder belongs to.
+    /// What `find` answered the first time it succeeded: the place a provider's items live, asked once.
     ///
     /// # Errors
-    /// `gh` could not say.
-    pub fn repo(&self) -> Result<String, Refusal> {
+    /// `find` could not say.
+    pub fn memo(&self, find: impl FnOnce() -> Result<String, Refusal>) -> Result<String, Refusal> {
         if let Some(found) = self.repo.get() {
             return Ok(found.clone());
         }
-        let ask = || {
-            let said = self.cli.run("gh", &REPO_VIEW);
-
-            if !said.ok || said.stdout.is_empty() {
-                return Err(Refusal(format!(
-                    "github: cannot tell which repo this folder belongs to: {}",
-                    reason(&said)
-                )));
-            }
-
-            Ok(said.stdout)
-        };
-        let found = self
-            .tickets
-            .repo()
-            .map_or_else(ask, |repo| Ok(repo.to_owned()))?;
+        let found = find()?;
 
         Ok(self.repo.get_or_init(|| found).clone())
-    }
-
-    /// The web URL of a ticket key, empty without a server URL.
-    #[must_use]
-    pub fn browse(&self, id: &str) -> String {
-        self.tickets.browse(id).unwrap_or_default()
     }
 
     /// None when `said` shows the tracker has no such item; else why it could not be read, so a rate limit is never "not found".
@@ -384,15 +353,6 @@ impl<'run> Provider<'run> {
     /// The id of the item a branch names, empty when it names none.
     pub fn id_from_branch(&self, branch: &str) -> String {
         ob_config::item_id_of(Some(&self.settings.block), Some(branch))
-    }
-}
-
-/// Why a call failed: its stderr, or that it printed nothing.
-fn reason(said: &Ran) -> &str {
-    if said.stderr.is_empty() {
-        "gh printed nothing"
-    } else {
-        &said.stderr
     }
 }
 

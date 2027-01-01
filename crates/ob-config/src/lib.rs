@@ -51,7 +51,7 @@ pub use commit_style::CommitStyle;
 pub use dead::dead_keys;
 pub use error::ConfigError;
 pub use gates::{gate_flags, gate_lookup, has_repos, registry};
-pub use item::{Tracker, is_owner_repo, item_id_of, template_fits, tracker};
+pub use item::{Tracker, is_owner_repo, is_tracker_name, item_id_of, template_fits, tracker};
 pub use jira_cli::{JiraAccount, jira_account};
 pub use js::Json;
 pub use layering::{get_config_value, overlay, resolve_config};

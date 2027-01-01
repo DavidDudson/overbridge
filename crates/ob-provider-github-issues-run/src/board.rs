@@ -3,6 +3,8 @@
 use ob_workitem::{Provider, Refusal, said};
 use serde_json::Value;
 
+use crate::issues;
+
 const READ: &str = "query($owner:String!,$name:String!,$number:Int!,$board:String!,$boardNumber:Int!){repository(owner:$owner,name:$name){issue(number:$number){id projectItems(first:20){nodes{id project{id}}}}} repositoryOwner(login:$board){... on ProjectV2Owner{projectV2(number:$boardNumber){id field(name:\"Status\"){... on ProjectV2SingleSelectField{id options{id name}}}}}}}";
 const ADD: &str = "mutation($project:ID!,$content:ID!){addProjectV2ItemById(input:{projectId:$project,contentId:$content}){item{id}}}";
 const SET: &str = "mutation($project:ID!,$item:ID!,$field:ID!,$option:String!){updateProjectV2ItemFieldValue(input:{projectId:$project,itemId:$item,fieldId:$field,value:{singleSelectOptionId:$option}}){projectV2Item{id}}}";
@@ -37,7 +39,7 @@ pub(crate) fn set_status(
     status: &str,
 ) -> Result<(), Refusal> {
     let number = provider.normalize(id);
-    let repo = provider.repo()?;
+    let repo = issues::repo(provider)?;
     let (Some((owner, name)), Some((login, board_number))) =
         (repo.split_once('/'), board.split_once('/'))
     else {

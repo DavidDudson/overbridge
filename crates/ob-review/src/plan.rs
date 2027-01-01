@@ -880,7 +880,7 @@ fn without_body(mut pr: Value) -> (Value, Option<String>) {
 
 /// The issue of the work item, when its id is a number.
 fn issue_of(host: &Host<'_>, top: &Path, config: &Value, item: Option<&str>) -> Option<GhItem> {
-    let number = ob_tickets::github::issue_number(item?)?;
+    let number = item?.parse().ok()?;
 
     (host.issue)(top, project_of(config), number)
 }

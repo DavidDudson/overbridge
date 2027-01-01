@@ -321,10 +321,15 @@ mod tests {
     use rstest::rstest;
     use serde_json::{Value, json};
 
-    use ob_tickets::{Kind, Tickets};
+    use ob_tickets::{Style, Tickets};
 
     use super::Pm;
     use crate::top_port::{ItemSettings, TopProvider};
+
+    const PLAIN: Style = Style {
+        normalize: |_, id| id.to_owned(),
+        workspace: String::new,
+    };
 
     /// A provider that takes any block.
     const ANY: TopProvider = TopProvider {
@@ -332,7 +337,7 @@ mod tests {
         settings: |_| {
             Some(ItemSettings {
                 project: "acme/widget".to_owned(),
-                tickets: Tickets::new(Kind::Github, "acme/widget", None),
+                tickets: Tickets::new(PLAIN, "acme/widget", None),
             })
         },
         page: |_, _, _| None,

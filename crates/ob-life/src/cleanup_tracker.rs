@@ -3,7 +3,7 @@
 
 use std::path::{Path, PathBuf};
 
-use ob_tickets::{Kind, Said, StatusProvider, Tickets, is_digits, trailing_number};
+use ob_tickets::{Said, StatusProvider, Tickets, is_digits, trailing_number};
 use serde_json::Value;
 
 use crate::cleanup_rounds::{Exec, ReadError};
@@ -34,11 +34,10 @@ impl Tracker {
         let text = |key: &str| block.get(key).and_then(Value::as_str);
         ob_config::tracker(block)?;
         let name = text("name")?;
-        let kind = Kind::from_name(name)?;
         let port = *ports.iter().find(|port| port.name == name)?;
 
         Some(Self {
-            tickets: Tickets::new(kind, text("project")?, text("url")),
+            tickets: Tickets::new(port.style, text("project")?, text("url")),
             block: block.clone(),
             workspace_template: text("workspace").map(str::to_owned),
             wt: wt.to_path_buf(),

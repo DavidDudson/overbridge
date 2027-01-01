@@ -2,6 +2,7 @@
 //! implements them and a binary injects them.
 
 use ob_env::Env;
+use ob_tickets::Style;
 use serde_json::Value;
 
 use super::{Edit, ItemFacts, NewItem, Provider, Refusal, Settings, WorkItem};
@@ -14,6 +15,8 @@ pub type ItemProviders = &'static [ItemProvider];
 pub struct ItemProvider {
     /// The `project-management.name` it serves.
     pub name: &'static str,
+    /// How it writes ids and names workspaces.
+    pub style: Style,
     /// Why the block's settings do not fit the tracker.
     pub check: fn(&Settings) -> Result<(), Refusal>,
     pub link: fn(&Provider<'_>, &str) -> Result<String, Refusal>,

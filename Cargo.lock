@@ -6714,7 +6714,6 @@ dependencies = [
  "ob-spawn",
  "ob-stacks",
  "ob-termtext",
- "ob-tickets",
  "ob-time",
  "ob-turn",
  "pretty_assertions",

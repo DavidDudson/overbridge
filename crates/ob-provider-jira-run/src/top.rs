@@ -2,9 +2,10 @@
 
 use ob_config::{Tracker, tracker};
 use ob_refresh::top_port::{ItemRead, ItemSettings, Node, TopProvider};
-use ob_tickets::jira::{Ticket, lineage, view};
-use ob_tickets::{Kind, Tickets};
+use ob_tickets::Tickets;
 use serde_json::Value;
+
+use crate::ticket::{STYLE, Ticket, lineage, page as page_of, view};
 
 pub const TOP: TopProvider = TopProvider {
     name: "jira",
@@ -20,15 +21,16 @@ fn settings(block: &Value) -> Option<ItemSettings> {
         return None;
     };
     let url = block.get("url").and_then(Value::as_str);
-    let tickets = Tickets::new(Kind::Jira, &project, url);
+    let tickets = Tickets::new(STYLE, &project, url);
 
     tickets
-        .has_url()
+        .url()
+        .is_some()
         .then_some(ItemSettings { project, tickets })
 }
 
 fn page(settings: &ItemSettings, _: &mut ItemRead<'_>, id: &str) -> Option<String> {
-    settings.tickets.browse(&settings.tickets.normalize(id))
+    page_of(&settings.tickets, &settings.tickets.normalize(id))
 }
 
 fn ticket(read: &ItemRead<'_>, key: &str) -> Option<Ticket> {
