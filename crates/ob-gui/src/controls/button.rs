@@ -9,7 +9,7 @@ use ob_gui_api::control_ids::ControlId;
 use ob_gui_api::metrics::{radius, size, space, text};
 use ob_gui_api::{Theme, Token};
 
-use super::{paint, ring_token, ringed};
+use super::{paint, ring_token, ringed, ringed_field};
 use crate::click_log;
 use crate::lucide::Lucide;
 
@@ -282,7 +282,11 @@ impl RenderOnce for Button {
         };
         let ring =
             (self.show_focus || focused).then(|| paint(&self.theme, Some(ring_token(look.fill))));
-        ringed(button, ring)
+        if self.fill_width {
+            ringed_field(button, ring)
+        } else {
+            ringed(button, ring)
+        }
     }
 }
 

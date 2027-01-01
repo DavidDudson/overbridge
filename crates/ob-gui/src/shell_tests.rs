@@ -3646,7 +3646,7 @@ fn the_turns_take_a_side_persist_and_give_way_to_a_narrow_window(cx: &mut TestAp
 fn a_new_milestone_widens_its_button_until_pressed(cx: &mut TestAppContext) {
     let (shell, cx) = requests_shell(cx);
     let entry = r#"{"atMs":1,"kind":"opened","repo":"o/app","number":7,"title":"t","url":"https://example.test/7","ws":"ws1"}"#;
-    let mut read = |cx: &mut VisualTestContext, body: String| {
+    let read = |cx: &mut VisualTestContext, body: String| {
         shell.update(cx, |shell, cx| {
             shell.on_event(Event::Read(ViewKey::Milestones, Ok(body)), cx);
             cx.notify();

@@ -6,7 +6,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 #[cfg(test)]
 use std::sync::Mutex;
-use std::time::{Duration, Instant, SystemTime};
+use std::time::{Duration, Instant};
 
 use crate::checks_view::{self, ChecksPick};
 use crate::click_log::Press as _;

@@ -44,8 +44,8 @@ impl Menu {
 const ANNOUNCED: usize = 5;
 
 /// What makes an entry the same one on the next read.
-fn identity(entry: &Milestone) -> (u64, MilestoneKind, &str, u64) {
-    (entry.at_ms, entry.kind, &entry.repo, entry.number)
+fn identity(entry: &Milestone) -> (u64, &str, &str, u64) {
+    (entry.at_ms, entry.kind.as_str(), &entry.repo, entry.number)
 }
 
 /// The newest entries of `now` that `before` did not hold, oldest first.
