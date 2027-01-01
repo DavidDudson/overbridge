@@ -166,7 +166,11 @@ impl TicketReader {
         let head = |text: &str| FactLine::new(text, Token::InkMuted);
         let linked = |link: &TicketLink| FactLine {
             span: Span::new(
-                format!("{} {} ({})", link.id, link.title, link.status),
+                match link.status.as_str() {
+                    // a draft has neither a number nor a state
+                    "" => link.title.clone(),
+                    status => format!("{} {} ({status})", link.id, link.title),
+                },
                 if link.id.is_empty() {
                     Token::Ink
                 } else {
