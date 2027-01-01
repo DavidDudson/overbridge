@@ -1,5 +1,7 @@
-//! The item port: how one tracker reads and writes items. A provider crate implements it and a binary injects it.
+//! The tracker ports: how one tracker reads and writes items, and keeps a claimed one in step. A provider crate
+//! implements them and a binary injects them.
 
+use ob_env::Env;
 use serde_json::Value;
 
 use super::{Edit, ItemFacts, NewItem, Provider, Refusal, Settings, WorkItem};
@@ -38,6 +40,57 @@ pub struct ItemProvider {
     pub reopen: fn(&Provider<'_>, &str, Option<&str>) -> Result<(), Refusal>,
     pub comment_item: fn(&Provider<'_>, &str, &str) -> Result<bool, Refusal>,
     pub find_by_body: fn(&Provider<'_>, &str) -> Result<Option<WorkItem>, Refusal>,
+}
+
+/// The linked trackers' sync ports.
+pub type SyncProviders = &'static [SyncProvider];
+
+/// One claim's item, as the tracker sync hands it to a provider.
+#[derive(Debug, Clone, Copy)]
+pub struct SyncTarget<'a> {
+    pub env: &'a Env,
+    pub ws: &'a str,
+    pub repo: &'a str,
+    pub id: &'a str,
+    /// The issue's `owner/name` or the ticket's server, once read.
+    pub slug: Option<&'a str>,
+    /// The resolved `sync.status` block.
+    pub board: Option<&'a Value>,
+    pub now_ms: u64,
+}
+
+/// How a status write went.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StatusWrite {
+    /// What went wrong beside the write, for the log.
+    pub warning: Option<String>,
+    /// Whether the item moved, or why the write failed.
+    pub moved: Result<bool, String>,
+}
+
+/// Writes the `sync` block's values to an item, answering what was left unset and why.
+pub type FillTicket = fn(&SyncTarget<'_>, &Value) -> Result<Vec<String>, String>;
+
+/// One tracker's sync writes; an error says why, for the log.
+#[derive(Debug, Clone, Copy)]
+pub struct SyncProvider {
+    /// The `project-management.name` it serves.
+    pub name: &'static str,
+    /// Its items are tickets on a server of their own, not the forge's issues; the ledger records which.
+    pub tickets: bool,
+    /// Where the item lives: the repo's `owner/name`, or the ticket server.
+    pub slug: fn(&SyncTarget<'_>) -> Result<String, String>,
+    /// Assign the user; whether this call added them.
+    pub assign: fn(&SyncTarget<'_>) -> Result<bool, String>,
+    pub unassign: fn(&SyncTarget<'_>) -> Result<(), String>,
+    /// Whether the item is still open.
+    pub open: fn(&SyncTarget<'_>) -> Result<bool, String>,
+    /// Set the status to the named option, leaving an item at one of the later ones; none when the board names nothing
+    /// to write to.
+    pub status: fn(&SyncTarget<'_>, &str, &[&str]) -> Option<StatusWrite>,
+    /// Give the item the fields and labels of the `sync` block, answering what was left unset and why; none for a
+    /// tracker that has none.
+    pub fill: Option<FillTicket>,
 }
 
 impl Provider<'_> {

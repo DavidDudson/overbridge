@@ -1,9 +1,7 @@
 //! Write a GitHub Projects v2 `Status`, adding the issue to the board when it is not on it.
 
+use ob_workitem::{Provider, Refusal, said};
 use serde_json::Value;
-
-use super::write::said;
-use super::{Provider, Refusal};
 
 const READ: &str = "query($owner:String!,$name:String!,$number:Int!,$board:String!,$boardNumber:Int!){repository(owner:$owner,name:$name){issue(number:$number){id projectItems(first:20){nodes{id project{id}}}}} repositoryOwner(login:$board){... on ProjectV2Owner{projectV2(number:$boardNumber){id field(name:\"Status\"){... on ProjectV2SingleSelectField{id options{id name}}}}}}}";
 const ADD: &str = "mutation($project:ID!,$content:ID!){addProjectV2ItemById(input:{projectId:$project,contentId:$content}){item{id}}}";
@@ -23,7 +21,7 @@ fn graphql(
         .into_iter()
         .chain(fields.iter().flat_map(|(flag, field)| [*flag, *field]))
         .collect();
-    let ran = provider.cli.run("gh", &args);
+    let ran = provider.run("gh", &args);
 
     serde_json::from_str(&ran.stdout)
         .ok()
@@ -32,10 +30,7 @@ fn graphql(
 }
 
 /// Set the Status of issue `id` on `board` (`owner/number`) to the option named `status`.
-///
-/// # Errors
-/// The board, the item or the option could not be read, or the write failed.
-pub fn set_status(
+pub(crate) fn set_status(
     provider: &Provider<'_>,
     id: &str,
     board: &str,

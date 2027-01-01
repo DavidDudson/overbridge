@@ -11,11 +11,19 @@ publish.workspace = true
 
 [dependencies]
 ob-config = { path = "../ob-config" }
+ob-config-run = { path = "../ob-config-run" }
+ob-env = { path = "../ob-env" }
+ob-git = { path = "../ob-git" }
 ob-ids = { path = "../ob-ids" }
+ob-refresh = { path = "../ob-refresh" }
 ob-tickets = { path = "../ob-tickets" }
 ob-workitem = { path = "../ob-workitem" }
 serde_json.workspace = true
 url.workspace = true
+
+[dev-dependencies]
+pretty_assertions.workspace = true
+rstest.workspace = true
 
 [lints]
 workspace = true

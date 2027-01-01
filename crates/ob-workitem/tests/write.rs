@@ -13,9 +13,7 @@ use pretty_assertions::assert_eq;
 use rstest::rstest;
 
 use ob_cmd::{Exit, Io, NoServer, Server};
-use ob_workitem::{
-    Cli, Filed, ItemProviders, OnFiled, Provider, Ran, Refusal, Seams, Settings, run, set_status,
-};
+use ob_workitem::{Cli, Filed, ItemProviders, OnFiled, Ran, Refusal, Seams, run};
 
 const ITEMS: ItemProviders = &[
     ob_provider_github_issues_run::ITEMS,
@@ -585,71 +583,6 @@ fn only_a_missing_issue_reads_as_not_found(#[case] stderr: &str, #[case] want: &
     );
 
     assert!(format!("{out}{err}").contains(want), "{out}{err}");
-}
-
-#[rstest]
-#[case::free(
-    r#"{"assignees":[{"login":"lee"}],"state":"OPEN"}"#,
-    true,
-    &["gh issue view 12 -R acme/app --json assignees,state", "gh issue edit 12 -R acme/app --add-assignee @me"]
-)]
-#[case::already_held(r#"{"assignees":[{"login":"Kim"}],"state":"OPEN"}"#, false, &["gh issue view 12 -R acme/app --json assignees,state"])]
-#[case::closed(r#"{"assignees":[],"state":"CLOSED"}"#, false, &["gh issue view 12 -R acme/app --json assignees,state"])]
-fn assigning_adds_only_a_missing_user_to_an_open_issue(
-    #[case] issue: &'static str,
-    #[case] wrote: bool,
-    #[case] ran: &[&str],
-) {
-    let cli = Recorder {
-        replies: vec![("gh issue view", said(issue))],
-        calls: RefCell::default(),
-    };
-    let settings =
-        Settings::from_json(&serde_json::json!({"name": "github", "project": "acme/app"}));
-    let provider = Provider::new(settings.unwrap(), &cli, ITEMS).unwrap();
-
-    let added = provider.assign_issue("12", "kim").unwrap();
-
-    assert_eq!(added, wrote);
-    assert_eq!(cli.calls.into_inner(), ran);
-}
-
-#[test]
-fn a_status_write_adds_the_issue_to_the_board_first() {
-    let board = r#"{"data":{"repository":{"issue":{"id":"I_1","projectItems":{"nodes":[]}}},"repositoryOwner":{"projectV2":{"id":"P_1","field":{"id":"F_1","options":[{"id":"O_1","name":"In Progress"}]}}}}}"#;
-    let cli = Recorder {
-        replies: vec![
-            ("gh api graphql -f query=query(", said(board)),
-            (
-                "gh api graphql -f query=mutation($project:ID!,$content",
-                said(r#"{"data":{"addProjectV2ItemById":{"item":{"id":"IT_1"}}}}"#),
-            ),
-            (
-                "gh api graphql -f query=mutation($project:ID!,$item",
-                said("{}"),
-            ),
-        ],
-        calls: RefCell::default(),
-    };
-    let settings =
-        Settings::from_json(&serde_json::json!({"name": "github", "project": "acme/app"}));
-    let provider = Provider::new(settings.unwrap(), &cli, ITEMS).unwrap();
-
-    set_status(&provider, "12", "acme/3", "in progress").unwrap();
-
-    let sent: Vec<String> = cli
-        .calls
-        .into_inner()
-        .iter()
-        .filter_map(|line| {
-            line.split_once("}} -f ")
-                .map(|(_, fields)| fields.to_owned())
-        })
-        .collect();
-    assert_eq!(
-        sent.last().map(String::as_str),
-        Some("project=P_1 -f item=IT_1 -f field=F_1 -f option=O_1")
-    );
 }
 
 #[test]

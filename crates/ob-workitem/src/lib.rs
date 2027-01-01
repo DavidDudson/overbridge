@@ -24,9 +24,9 @@ use serde_json::Value;
 
 pub use brief::{Claim, Facts};
 pub use pm::{
-    Cli, Edit, ItemProvider, ItemProviders, JiraApi, MAX_ANCESTORS, Method, NewItem, Proc,
-    Provider, Ran, Rest, Settings, WorkItem, elements, fill, first_text, named, said, set_status,
-    write_estimate,
+    Cli, Edit, FillTicket, ItemProvider, ItemProviders, MAX_ANCESTORS, NewItem, Proc, Provider,
+    Ran, Settings, StatusWrite, SyncProvider, SyncProviders, SyncTarget, WorkItem, elements,
+    first_text, named, said,
 };
 
 /// A work item `item create` just filed, from the repo folder `dir`.

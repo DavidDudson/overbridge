@@ -389,7 +389,7 @@ fn create(provider: &Provider<'_>, item: &NewItem) -> Result<WorkItem, Refusal> 
     })
 }
 
-fn edit(provider: &Provider<'_>, id: &str, edit: &Edit) -> Result<(), Refusal> {
+pub(crate) fn edit(provider: &Provider<'_>, id: &str, edit: &Edit) -> Result<(), Refusal> {
     let number = provider.normalize(id);
     let repo = provider.repo()?;
     let lists = [

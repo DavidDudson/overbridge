@@ -1,6 +1,10 @@
 //! The tracker ports over Jira, run through `jira`.
 
 mod items;
+mod jira_fill;
+mod jira_rest;
+mod jira_sync;
+mod sync;
 
 use std::path::Path;
 
@@ -8,6 +12,7 @@ use ob_tickets::jira::{Ticket, view};
 use ob_tickets::{Run, StatusProvider, Tickets};
 
 pub use items::ITEMS;
+pub use sync::SYNC;
 
 pub const STATUS: StatusProvider = StatusProvider { name: "jira", done };
 

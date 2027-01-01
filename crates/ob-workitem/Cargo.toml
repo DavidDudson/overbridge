@@ -14,7 +14,6 @@ ob-tickets = { path = "../ob-tickets" }
 ob-env = { path = "../ob-env" }
 ob-config-run = { path = "../ob-config-run" }
 ob-automation = { path = "../ob-automation" }
-ob-refresh = { path = "../ob-refresh" }
 ob-cmd = { path = "../ob-cmd" }
 ob-config = { path = "../ob-config" }
 ob-fs = { path = "../ob-fs" }
@@ -24,7 +23,6 @@ ob-meter = { path = "../ob-meter" }
 ob-proc = { path = "../ob-proc" }
 ob-shellview = { path = "../ob-shellview" }
 ob-spawn = { path = "../ob-spawn" }
-reqwest.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 tokio.workspace = true

@@ -3,7 +3,7 @@
 use ob_provider::Registry;
 use ob_syntax::Languages;
 use ob_watch::CiProvider;
-use ob_workitem::ItemProviders;
+use ob_workitem::SyncProviders;
 
 pub const PROVIDERS: Registry = Registry::new(&[
     ob_provider_rust::PROVIDER,
@@ -21,9 +21,9 @@ pub const PROVIDERS: Registry = Registry::new(&[
 
 pub const CI: CiProvider = ob_provider_github_actions_run::CI;
 
-pub const ITEMS: ItemProviders = &[
-    ob_provider_github_issues_run::ITEMS,
-    ob_provider_jira_run::ITEMS,
+pub const SYNC: SyncProviders = &[
+    ob_provider_github_issues_run::SYNC,
+    ob_provider_jira_run::SYNC,
 ];
 
 /// The languages whose files `obd` parses.

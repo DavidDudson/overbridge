@@ -2,10 +2,13 @@
 
 use ob_tickets::jira::{Ticket, lineage as lineage_of, view};
 use ob_workitem::{
-    Edit, ItemFacts, ItemProvider, MAX_ANCESTORS, NewItem, Provider, Ran, Refusal, Rest, Settings,
-    WorkItem, elements, fill, first_text, named, said,
+    Edit, ItemFacts, ItemProvider, MAX_ANCESTORS, NewItem, Provider, Ran, Refusal, Settings,
+    WorkItem, elements, first_text, named, said,
 };
 use serde_json::{Value, json};
+
+use crate::jira_fill;
+use crate::jira_rest::Rest;
 
 /// How many comments a ticket view lists when looking for a repeat.
 const COMMENT_LIMIT: &str = "50";
@@ -390,7 +393,7 @@ fn fill_new(provider: &Provider<'_>, id: &str) -> Vec<String> {
 
     sync.map_or_else(Vec::new, |sync| {
         Rest::load(&|key: &str| std::env::var(key).ok())
-            .and_then(|rest| fill(&rest, id, sync, rest.board()))
+            .and_then(|rest| jira_fill::fill(&rest, id, sync, rest.board()))
             .unwrap_or_else(|why| vec![why])
     })
 }
@@ -405,7 +408,7 @@ fn write_estimate(provider: &Provider<'_>, id: &str, value: &str) -> Result<Stri
         })?;
 
     Rest::load(&|key: &str| std::env::var(key).ok())
-        .and_then(|rest| ob_workitem::write_estimate(&rest, &provider.normalize(id), field, value))
+        .and_then(|rest| jira_fill::write_estimate(&rest, &provider.normalize(id), field, value))
         .map(|answer| answer.to_string())
         .map_err(Refusal)
 }

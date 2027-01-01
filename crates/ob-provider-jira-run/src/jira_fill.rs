@@ -57,7 +57,7 @@ fn active_sprint(api: &dyn JiraApi, project: &str, picked: Option<u64>) -> Resul
 ///
 /// # Errors
 /// A write did not get through, or the ticket could not be read.
-pub fn fill(
+pub(crate) fn fill(
     api: &dyn JiraApi,
     key: &str,
     sync: &Value,
@@ -140,7 +140,7 @@ fn same_estimate(held: &Value, value: &Value) -> bool {
 ///
 /// # Errors
 /// The ticket could not be read or written.
-pub fn write_estimate(
+pub(crate) fn write_estimate(
     api: &dyn JiraApi,
     key: &str,
     field: &str,

@@ -14,22 +14,13 @@ use ob_tickets::{Kind, Tickets, render, trailing_number};
 use super::Refusal;
 use serde_json::{Value, json};
 
-mod board;
 mod facts;
-mod jira_fill;
-mod jira_rest;
-mod jira_sync;
 mod port;
 mod write;
 pub use facts::{ItemFacts, MAX_ANCESTORS, named};
-pub use port::{ItemProvider, ItemProviders};
-
-pub use board::set_status;
-pub use jira_fill::{fill, write_estimate};
-pub use jira_rest::Rest;
-pub(super) use jira_rest::RouteFile;
-pub(super) use jira_sync::JiraSync;
-pub use jira_sync::{JiraApi, Method};
+pub use port::{
+    FillTicket, ItemProvider, ItemProviders, StatusWrite, SyncProvider, SyncProviders, SyncTarget,
+};
 pub use write::{Edit, NewItem, said};
 
 /// How long one `gh` or `jira` call may run before it is killed and read as failed.
