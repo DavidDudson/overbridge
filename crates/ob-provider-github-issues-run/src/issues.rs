@@ -1,11 +1,18 @@
 //! Issues: their ids, links, `gh` reads and what they answer.
 
+use ob_tickets::{Style, is_digits, labels_of};
+use ob_workitem::{Provider, Refusal};
 use serde_json::Value;
 
-use crate::is_digits;
+/// How issue ids are written and what their workspaces are called.
+pub(crate) const STYLE: Style = Style {
+    normalize: |_, id| bare(id).to_owned(),
+    // built from parts: a whole literal trips clippy's formatting-argument lint
+    workspace: || ["gh-{repo", "}-{number}"].concat(),
+};
 
 /// The `gh` arguments that name the repo of the folder.
-pub const REPO_VIEW: [&str; 6] = [
+pub(crate) const REPO_VIEW: [&str; 6] = [
     "repo",
     "view",
     "--json",
@@ -17,7 +24,7 @@ pub const REPO_VIEW: [&str; 6] = [
 // arch-allow(bare-primitive): reads raw id text
 /// `id` without its `#`.
 #[must_use]
-pub fn bare(id: &str) -> &str {
+pub(crate) fn bare(id: &str) -> &str {
     id.strip_prefix('#').unwrap_or(id)
 }
 
@@ -25,38 +32,21 @@ pub fn bare(id: &str) -> &str {
 /// The issue number `id` names, as text safe to hand to `gh`: anything but digits could be read as a flag or
 /// another issue.
 #[must_use]
-pub fn number(id: &str) -> Option<&str> {
+pub(crate) fn number(id: &str) -> Option<&str> {
     Some(bare(id)).filter(|number| is_digits(number))
 }
 
 // arch-allow(bare-primitive): reads raw id text
 /// The issue number an id that is only a number names.
 #[must_use]
-pub fn issue_number(id: &str) -> Option<u64> {
+pub(crate) fn issue_number(id: &str) -> Option<u64> {
     id.parse().ok()
-}
-
-// arch-allow(bare-primitive): reads raw id text
-/// Whether `id` reads as `7`, `#7` or `owner/repo#7`.
-#[must_use]
-pub fn is_reference(id: &str) -> bool {
-    let plain =
-        |text: &str| !text.is_empty() && !text.chars().any(|ch| ch == '#' || ch.is_whitespace());
-
-    is_digits(id)
-        || id.split_once('#').is_some_and(|(repo, number)| {
-            is_digits(number)
-                && (repo.is_empty()
-                    || repo
-                        .split_once('/')
-                        .is_some_and(|(owner, name)| plain(owner) && plain(name)))
-        })
 }
 
 // arch-allow(bare-primitive): the `gh` argument words
 /// The `gh` arguments that print `query` of the `field` of an issue.
 #[must_use]
-pub const fn issue_view<'a>(
+pub(crate) const fn issue_view<'a>(
     number: &'a str,
     repo: &'a str,
     field: &'a str,
@@ -70,20 +60,20 @@ pub const fn issue_view<'a>(
 // arch-allow(bare-primitive): the REST path of raw words
 /// The REST path of an issue.
 #[must_use]
-pub fn issue_path(repo: &str, number: &str) -> String {
+pub(crate) fn issue_path(repo: &str, number: &str) -> String {
     format!("repos/{repo}/issues/{number}")
 }
 
 // arch-allow(bare-primitive): the URL of raw words
 /// The web page of an issue.
 #[must_use]
-pub fn issue_url(repo: &str, number: &str) -> String {
+pub(crate) fn issue_url(repo: &str, number: &str) -> String {
     format!("https://github.com/{repo}/issues/{number}")
 }
 
 /// An issue as the REST API answers it.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Issue {
+pub(crate) struct Issue {
     pub title: String,
     /// Lowercase.
     pub state: String,
@@ -94,7 +84,7 @@ pub struct Issue {
 impl Issue {
     /// None without a title, and for a pull request.
     #[must_use]
-    pub fn from_rest(raw: &Value) -> Option<Self> {
+    pub(crate) fn from_rest(raw: &Value) -> Option<Self> {
         let title = raw.get("title")?.as_str()?;
 
         raw.get("pull_request").is_none().then(|| Self {
@@ -107,7 +97,32 @@ impl Issue {
                 .get("html_url")
                 .and_then(Value::as_str)
                 .map(str::to_owned),
-            labels: crate::names::labels_of(raw.get("labels")),
+            labels: labels_of(raw.get("labels")),
         })
     }
+}
+
+/// `owner/repo`: the project itself, or the repo `gh` says the folder belongs to.
+pub(crate) fn repo(provider: &Provider<'_>) -> Result<String, Refusal> {
+    provider.memo(|| {
+        let project = provider.project();
+
+        if project.parse::<ob_ids::RepoSlug>().is_ok() {
+            return Ok(project.to_owned());
+        }
+        let said = provider.run("gh", &REPO_VIEW);
+
+        if said.ok && !said.stdout.is_empty() {
+            return Ok(said.stdout);
+        }
+        let why = if said.stderr.is_empty() {
+            "gh printed nothing"
+        } else {
+            &said.stderr
+        };
+
+        Err(Refusal(format!(
+            "github: cannot tell which repo this folder belongs to: {why}"
+        )))
+    })
 }

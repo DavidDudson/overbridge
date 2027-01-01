@@ -42,7 +42,8 @@ impl Values {
     }
 
     /// The user's level mapping, saved in the same folder.
-    pub(crate) fn mapping(&self) -> LevelMapping {
+    #[must_use]
+    pub fn mapping(&self) -> LevelMapping {
         self.path
             .parent()
             .map_or_else(LevelMapping::default, worklist_levels::read)

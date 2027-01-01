@@ -3,9 +3,7 @@
 
 use std::path::{Path, PathBuf};
 
-use ob_tickets::github::{REPO_VIEW, issue_view};
-use ob_tickets::jira::{Ticket, view};
-use ob_tickets::{Kind, Tickets, is_digits, trailing_number};
+use ob_tickets::{Said, StatusProvider, Tickets, is_digits, trailing_number};
 use serde_json::Value;
 
 use crate::cleanup_rounds::{Exec, ReadError};
@@ -18,6 +16,7 @@ pub(crate) struct Tracker {
     block: Value,
     workspace_template: Option<String>,
     wt: PathBuf,
+    port: StatusProvider,
 }
 
 const fn status_of(done: bool) -> ItemStatus {
@@ -29,18 +28,20 @@ const fn status_of(done: bool) -> ItemStatus {
 }
 
 impl Tracker {
-    /// The tracker of a repo's resolved config, or none when it has no `project-management` block or the block's settings are unusable.
-    pub(crate) fn from_config(config: &Value, wt: &Path) -> Option<Self> {
+    /// The tracker of a repo's resolved config, or none when it has no `project-management` block, the block's settings are unusable or no port serves it.
+    pub(crate) fn from_config(config: &Value, wt: &Path, ports: &[StatusProvider]) -> Option<Self> {
         let block = config.get("projectManagement")?;
         let text = |key: &str| block.get(key).and_then(Value::as_str);
         ob_config::tracker(block)?;
-        let kind = Kind::from_name(text("name")?)?;
+        let name = text("name")?;
+        let port = *ports.iter().find(|port| port.name == name)?;
 
         Some(Self {
-            tickets: Tickets::new(kind, text("project")?, text("url")),
+            tickets: Tickets::new(port.style, text("project")?, text("url")),
             block: block.clone(),
             workspace_template: text("workspace").map(str::to_owned),
             wt: wt.to_path_buf(),
+            port,
         })
     }
 
@@ -70,60 +71,25 @@ impl Tracker {
         .find(|id| self.workspace_name(id, repo) == ws)
     }
 
-    /// Whether the item is done; none when it cannot be read, an error when the repo of a GitHub project number cannot be told.
+    /// Whether the item is done; none when it cannot be read, an error when the tracker cannot tell where to look.
     pub(crate) fn status(
         &self,
         id: &str,
         exec: &dyn Exec,
     ) -> Result<Option<ItemStatus>, ReadError> {
-        match self.tickets.kind() {
-            Kind::Github => self.github_status(id, exec),
-            Kind::Jira => Ok(self.jira_status(id, exec)),
-        }
-    }
+        let run = |argv: &[&str]| {
+            let ran = exec.run(argv, &self.wt);
 
-    fn github_status(&self, id: &str, exec: &dyn Exec) -> Result<Option<ItemStatus>, ReadError> {
-        let repo = self.github_repo(exec)?;
-        let number = self.tickets.normalize(id);
-        let words = issue_view(&number, &repo, "state", ".state");
-        let said = exec.run(&[&["gh"], words.as_slice()].concat(), &self.wt);
+            Said {
+                ok: ran.ok,
+                stdout: ran.stdout,
+                stderr: ran.stderr,
+            }
+        };
 
-        Ok((said.ok && !said.stdout.is_empty()).then(|| status_of(said.stdout == "CLOSED")))
-    }
-
-    fn jira_status(&self, id: &str, exec: &dyn Exec) -> Option<ItemStatus> {
-        let key = self.tickets.normalize(id);
-        let said = exec.run(&[&["jira"], view(&key).as_slice()].concat(), &self.wt);
-        let category = said
-            .ok
-            .then(|| Ticket::parse(&said.stdout))
-            .flatten()?
-            .category?;
-
-        Some(status_of(category == "done"))
-    }
-
-    /// `owner/repo`: the project itself, or the repo `gh` says the folder belongs to.
-    fn github_repo(&self, exec: &dyn Exec) -> Result<String, ReadError> {
-        if let Some(repo) = self.tickets.repo() {
-            return Ok(repo.to_owned());
-        }
-        let said = exec.run(&[&["gh"], REPO_VIEW.as_slice()].concat(), &self.wt);
-
-        if !said.ok || said.stdout.is_empty() {
-            let why = if said.stderr.is_empty() {
-                "gh printed nothing"
-            } else {
-                &said.stderr
-            };
-
-            return Err(ReadError::new(format!(
-                "github: cannot tell which repo '{}' belongs to: {why}",
-                self.wt.display()
-            )));
-        }
-
-        Ok(said.stdout)
+        (self.port.done)(&self.tickets, id, &self.wt, &run)
+            .map(|done| done.map(status_of))
+            .map_err(ReadError::new)
     }
 }
 
@@ -135,10 +101,16 @@ mod tests {
 
     use super::*;
 
+    const PORTS: [StatusProvider; 2] = [
+        ob_provider_github_issues_run::STATUS,
+        ob_provider_jira_run::STATUS,
+    ];
+
     fn github() -> Tracker {
         Tracker::from_config(
             &json!({"projectManagement": {"name": "github", "project": "o/r"}}),
             Path::new("/w"),
+            &PORTS,
         )
         .expect("usable")
     }
@@ -170,6 +142,6 @@ mod tests {
     #[case::bad_template(json!({"projectManagement": {"name": "github", "project": "o/r", "branch": "x-{number}"}}))]
     #[case::bad_jira_key(json!({"projectManagement": {"name": "jira", "project": "1x"}}))]
     fn unusable_settings_mean_no_tracker(#[case] config: Value) {
-        assert!(Tracker::from_config(&config, Path::new("/w")).is_none());
+        assert!(Tracker::from_config(&config, Path::new("/w"), &PORTS).is_none());
     }
 }
