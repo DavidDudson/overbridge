@@ -32,7 +32,7 @@ pub(crate) fn pick(menu: Option<&Result<TopMenu, String>>) -> Pick<'_> {
 pub(crate) fn argv(project: &TopProject) -> Result<Vec<String>, String> {
     let editor = project.editor.as_ref().ok_or_else(|| {
         format!(
-            "No IDE for {}: set `ide` in config.yml, or IDE_EDITOR",
+            "No IDE for {}: set ide in config.yml, or IDE_EDITOR",
             project.repo
         )
     })?;
@@ -112,7 +112,7 @@ mod tests {
     fn a_repo_with_no_ide_says_how_to_set_one() {
         assert_eq!(
             argv(&project("api", None)),
-            Err("No IDE for api: set `ide` in config.yml, or IDE_EDITOR".to_owned())
+            Err("No IDE for api: set ide in config.yml, or IDE_EDITOR".to_owned())
         );
     }
 }
