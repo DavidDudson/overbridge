@@ -319,6 +319,8 @@ impl Render for CommandPalette {
             self.picked = None;
         }
         let selected = self.selected(cx);
+        // A picked action shows on the selected row only, so it ends when the selection leaves.
+        self.picked = self.picked.filter(|(on, _)| Some(*on) == selected);
         let count = (!query.trim().is_empty()).then(|| {
             div()
                 .absolute()
@@ -376,6 +378,41 @@ mod tests {
         let names = [None, Some(0), Some(1)].map(|picked| spoken(&hit, picked));
 
         assert_eq!(names, ["a", "a", "a, Open in browser"]);
+    }
+
+    #[gpui::test]
+    fn a_picked_action_is_dropped_when_the_selection_leaves_its_row(cx: &mut TestAppContext) {
+        let theme = Theme::darcula();
+        cx.update(|cx| crate::kit::init(&theme, cx));
+        let first = Hit {
+            secondary: vec![Secondary {
+                id: "ws:a/web".to_owned(),
+                label: "Open in browser".to_owned(),
+            }],
+            ..Hit::new("ws:a", Kind::Action, "a")
+        };
+        let hits = vec![first, Hit::new("ws:b", Kind::Action, "b")];
+        let mut made = None;
+        let (_, cx) = cx.add_window_view(|window, cx| {
+            let palette = cx.new(|cx| CommandPalette::new(hits, Vec::new(), &theme, window, cx));
+            made = Some(palette.clone());
+            gpui_component::Root::new(palette, window, cx)
+        });
+        let palette = made.expect("a palette");
+        let chosen = Rc::new(std::cell::RefCell::new(Vec::new()));
+        let seen = Rc::clone(&chosen);
+        cx.update(|window, cx| {
+            cx.subscribe(&palette, move |_, choice: &Chosen, _| {
+                seen.borrow_mut().push(choice.action.clone());
+            })
+            .detach();
+            CommandPalette::open(&palette, window, cx);
+        });
+        cx.run_until_parked();
+
+        cx.simulate_keystrokes("tab down up enter");
+
+        assert_eq!(*chosen.borrow(), [None]);
     }
 
     #[gpui::test]
