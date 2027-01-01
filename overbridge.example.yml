@@ -270,6 +270,7 @@ icebox:
 #     alt-u: { label: ticket sync, send: /ticket-sync, to: "@root" }
 #     alt-j: { label: next waiting, press: alt-w }
 
-ide: vscode                  # vscode | zed | webstorm | none; default: $OVERBRIDGE_IDE, then $EDITOR (personal; usually leave unset)
+ide: vscode                  # vscode | zed | webstorm | none; default: $OVERBRIDGE_IDE, then $IDE_EDITOR, then $EDITOR (personal; usually leave unset)
 # or a mapping, for the links agents write for file references (see the README):
 # ide: { name: zed, link: "zed://file{path}:{line}", github: true }
+# editor: nvim               # root config.yml only: the terminal editor for simple edits

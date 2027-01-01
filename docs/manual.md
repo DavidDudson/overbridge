@@ -934,7 +934,7 @@ defaults:
 | `agent.close-fully` | unset | never partially close an item; default on when you are ADMIN |
 | `ci.gates` | `[]` | root only: check-name regexes that wait on a person |
 | `branch.unique` | `collision` | stamp a branch name: `collision`, `always` or `never` |
-| `ide` | `$OVERBRIDGE_IDE`, `$EDITOR` | `vscode`, `zed`, `webstorm`, `none` |
+| `ide` | `$OVERBRIDGE_IDE`, `$IDE_EDITOR`, `$EDITOR` | `vscode`, `zed`, `webstorm`, `none` |
 | `ide.link` | per editor | link template with `{path}`, `{line}`, `{relpath}`, `{owner}`, `{repo}`, `{sha}`; needs `{path}` or `{relpath}` |
 | `ide.github` | `true` | add a GitHub permalink |
 | `reclaim` | on | root only; see [the server](#the-server): `enabled`, `cpu-percent` 80, `memory-percent` 80, `samples` 3, `grace-seconds` 5, and `machine` (`enabled`, `dry-run`, `cpu-limit` 90, `memory-percent` 92, `memory-critical` 97, `swap-rate` 500, `psi-memory` 25, `psi-cpu` 0, `samples` 3, `clear-samples` 4, `cooldown-seconds` 60, `sleep-max-seconds` 600, `pause` true, `pause-die-seconds` 3600, `min-share` 3, `protect`; `machine: false`) |
@@ -945,7 +945,13 @@ GitHub items are read with `gh`, Jira with [jira-cli](https://github.com/ankitpo
 
 ### File links
 
-Agents write file references as `[file:line](<editor link>) [↗](<GitHub permalink>)`, using the `ide` of the workspace's first repo that sets one, else root `defaults`, else `$OVERBRIDGE_IDE`. Default editor links: `zed://file{path}:{line}`, `vscode://file{path}:{line}`, `webstorm://open?file={path}&line={line}`. `{ name: zed, github: false }` drops the arrow; `ide: none` leaves only the permalink; `{ name: none, github: false }` turns links off.
+Agents write file references as `[file:line](<editor link>) [↗](<GitHub permalink>)`, using the `ide` of the workspace's first repo that sets one, else root `defaults`, else `$OVERBRIDGE_IDE`, else `$IDE_EDITOR` (an editor name, or `code`). Default editor links: `zed://file{path}:{line}`, `vscode://file{path}:{line}`, `webstorm://open?file={path}&line={line}`. `{ name: zed, github: false }` drops the arrow; `ide: none` leaves only the permalink; `{ name: none, github: false }` turns links off.
+
+### Editor and IDE
+
+Simple edits open in a terminal editor: the root `config.yml`'s `editor` (a command, such as `nvim`), else `hx` when installed, else `$VISUAL`, else `$EDITOR`. From the next major release `$VISUAL` and `$EDITOR` come before `hx`. Only `config.yml` can set `editor`.
+
+The workspace's IDE button runs the configured `ide`, else `$OVERBRIDGE_IDE`, else `$IDE_EDITOR` (a command, such as `code -w`), else `$EDITOR`. From the next major release it no longer falls back to `$EDITOR`.
 
 ### Root config.yml
 

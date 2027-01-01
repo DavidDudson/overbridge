@@ -12,33 +12,9 @@ const PLUS_LINE: [&str; 6] = ["vi", "vim", "nvim", "nano", "emacs", "kak"];
 /// Take `FILE:LINE`.
 const COLON_LINE: [&str; 2] = ["hx", "helix"];
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct EditorSetup {
-    /// Run when installed.
-    pub preferred: String,
-    pub preferred_found: bool,
-    pub visual: Option<String>,
-    pub editor: Option<String>,
-}
-
-impl EditorSetup {
-    /// Helix when installed, else whatever the user's environment names.
-    #[must_use]
-    pub fn helix(preferred_found: bool, visual: Option<String>, editor: Option<String>) -> Self {
-        Self {
-            preferred: "hx".to_owned(),
-            preferred_found,
-            visual,
-            editor,
-        }
-    }
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Error)]
-#[error("no editor: {preferred} is not installed and neither VISUAL nor EDITOR is set")]
-pub struct NoEditor {
-    preferred: String,
-}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
+#[error("no editor: set `editor` in config.yml, VISUAL or EDITOR, or install hx")]
+pub struct NoEditor;
 
 fn program_of(words: &[String]) -> &str {
     words
@@ -48,27 +24,23 @@ fn program_of(words: &[String]) -> &str {
         .unwrap_or_default()
 }
 
-fn named(value: Option<&String>) -> Option<Vec<String>> {
-    let words: Vec<String> = value?.split_whitespace().map(str::to_owned).collect();
-    (!words.is_empty()).then_some(words)
-}
-
+/// `command` is the chosen editor, arguments and all.
+///
 /// # Errors
-/// [`NoEditor`] when nothing is installed or configured.
+/// [`NoEditor`] when none was chosen.
 pub fn editor_argv(
-    setup: &EditorSetup,
+    command: Option<&str>,
     file: &Path,
     line: Option<u32>,
 ) -> Result<Vec<String>, NoEditor> {
-    let mut words = if setup.preferred_found {
-        vec![setup.preferred.clone()]
-    } else {
-        named(setup.visual.as_ref())
-            .or_else(|| named(setup.editor.as_ref()))
-            .ok_or_else(|| NoEditor {
-                preferred: setup.preferred.clone(),
-            })?
-    };
+    let mut words: Vec<String> = command
+        .unwrap_or_default()
+        .split_whitespace()
+        .map(str::to_owned)
+        .collect();
+    if words.is_empty() {
+        return Err(NoEditor);
+    }
     let target = file.to_string_lossy().into_owned();
     let program = program_of(&words).to_owned();
     match line {
@@ -105,61 +77,38 @@ mod tests {
 
     use super::*;
 
-    fn setup(found: bool, visual: Option<&str>, editor: Option<&str>) -> EditorSetup {
-        EditorSetup::helix(found, visual.map(str::to_owned), editor.map(str::to_owned))
-    }
-
-    fn argv(setup: &EditorSetup, line: Option<u32>) -> Result<Vec<String>, NoEditor> {
-        editor_argv(setup, Path::new("src/main.rs"), line)
-    }
-
     fn words(list: &[&str]) -> Vec<String> {
         list.iter().map(|word| (*word).to_owned()).collect()
     }
 
+    type Case = (
+        Option<&'static str>,
+        Option<u32>,
+        Result<Vec<String>, NoEditor>,
+    );
+
     #[test]
-    fn the_editor_is_chosen_and_told_the_line_its_own_way() {
-        let cases = [
+    fn the_editor_is_told_the_line_its_own_way() {
+        let cases: [Case; 7] = [
+            (Some("hx"), Some(42), Ok(words(&["hx", "src/main.rs:42"]))),
+            (Some("hx"), None, Ok(words(&["hx", "src/main.rs"]))),
             (
-                setup(true, Some("vim"), None),
-                Some(42),
-                Ok(words(&["hx", "src/main.rs:42"])),
-            ),
-            (
-                setup(true, None, None),
-                None,
-                Ok(words(&["hx", "src/main.rs"])),
-            ),
-            (
-                setup(false, Some("nvim"), Some("nano")),
+                Some("nvim"),
                 Some(7),
                 Ok(words(&["nvim", "+7", "src/main.rs"])),
             ),
             (
-                setup(false, None, Some("/usr/bin/nano -w")),
+                Some("/usr/bin/nano -w"),
                 Some(7),
                 Ok(words(&["/usr/bin/nano", "-w", "+7", "src/main.rs"])),
             ),
-            (
-                setup(false, Some("  "), Some("code")),
-                Some(7),
-                Ok(words(&["code", "src/main.rs"])),
-            ),
-            (
-                setup(false, None, Some("helix")),
-                Some(3),
-                Ok(words(&["helix", "src/main.rs:3"])),
-            ),
-            (
-                setup(false, None, None),
-                Some(1),
-                Err(NoEditor {
-                    preferred: "hx".to_owned(),
-                }),
-            ),
+            (Some("code"), Some(7), Ok(words(&["code", "src/main.rs"]))),
+            (Some("  "), Some(1), Err(NoEditor)),
+            (None, Some(1), Err(NoEditor)),
         ];
-        for (setup, line, expected) in cases {
-            assert_eq!(argv(&setup, line), expected, "{setup:?} {line:?}");
+        for (command, line, expected) in cases {
+            let argv = editor_argv(command, Path::new("src/main.rs"), line);
+            assert_eq!(argv, expected, "{command:?} {line:?}");
         }
     }
 

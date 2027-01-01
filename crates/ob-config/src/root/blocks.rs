@@ -75,6 +75,14 @@ pub(super) fn parse_blocks(pred: &mut Problems, vocabulary: Vocabulary, raw: &Ob
         out.insert("modsDir".into(), dir.into());
     }
 
+    match raw.get("editor") {
+        None | Some(Value::Null) => {}
+        Some(Value::String(command)) if !command.is_empty() => {
+            out.insert("editor".into(), command.clone().into());
+        }
+        Some(_) => pred.add("editor", "expected a non-empty string"),
+    }
+
     if let Some(val) = raw.get("bundled-mods")
         && !val.is_boolean()
     {
