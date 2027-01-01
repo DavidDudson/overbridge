@@ -57,6 +57,8 @@ The Settings button in the title bar, or Ctrl-, opens Settings. Pick a page on t
 
 Top buttons lists the buttons `config.yml` defines. Turn one off or move it left or right; the preview shows the header as a workspace will draw it, and saving writes `button-layout`. A button without a `status` command is only in the ⋯ menu. What a button runs is set in `config.yml`, never in the app.
 
+The **Mods** page switches each installed or bundled Claude Code mod on or off from the next start or resume, and names the workspaces whose agent still runs with the old choice. What a mod draws shows only in the Claude Code view.
+
 Settings for, above the pages, switches between all repos and one repo, with a count of what each repo changes. For one repo only the pages it can override are listed, each value reads Same as global until you change it, and Reset to global removes the override. A global value links to the repos where it differs. If your `bindings.gui` already binds `ctrl-,`, your binding keeps the key until the next major release, and the button still opens Settings.
 
 ## Welcome

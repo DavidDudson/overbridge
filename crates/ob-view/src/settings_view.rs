@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use ob_proto::gui::{
     ButtonList, ButtonPlace, ConfigButton, ConfigButtonKind, ConfigSetting, ConfigSettings,
-    ConfigSource, RegisteredRepo, RepoConfig, RepoOnGithub,
+    ConfigSource, ModRow, RegisteredRepo, RepoConfig, RepoOnGithub,
 };
 use serde::Deserialize;
 use serde_json::Value;
@@ -16,6 +16,7 @@ pub struct Input {
     pub settings: Vec<Entry>,
     pub repos: Vec<Repo>,
     pub buttons: ButtonsIn,
+    pub mods: Vec<ModRow>,
     /// By repo name, the GitHub slug its `repos.toml` URL gives.
     pub registry: BTreeMap<String, Option<String>>,
     /// The repos the default-branch CI read found on GitHub.
@@ -190,6 +191,7 @@ pub fn settings(input: Input) -> ConfigSettings {
 
     ConfigSettings {
         buttons,
+        mods: input.mods,
         registered: listed,
         file: input.file,
         settings: input.settings.into_iter().map(row).collect(),

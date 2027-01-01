@@ -37,6 +37,7 @@ controls! {
     SETTINGS_RADIO => "settings.radio",
     SETTINGS_SWATCH => "settings.swatch",
     SETTINGS_STATE_RESET => "settings.state-reset",
+    SETTINGS_MOD_TOGGLE => "settings.mod-toggle",
     SETTINGS_BUTTON_TOGGLE => "settings.button-toggle",
     SETTINGS_BUTTON_LEFT => "settings.button-left",
     SETTINGS_BUTTON_RIGHT => "settings.button-right",

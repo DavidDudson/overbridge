@@ -18,7 +18,7 @@ use crate::brief::{
 };
 use crate::file_links::{Ide, file_link_section};
 use crate::plugins::{
-    PluginSettings, bundled_mods_settings, mods_dir, mods_settings, plugin_settings,
+    PluginSettings, bundled_mods_settings, mods_dir, mods_off, mods_settings, plugin_settings,
 };
 
 /// The config default, for when the root config does not load.
@@ -102,7 +102,11 @@ fn workspace_plugins(
         PluginSettings::default()
     };
 
-    base.merged(&mods).merged(&bundled)
+    let off = layers
+        .as_ref()
+        .map_or_default(|loaded| mods_off(loaded.to_json()));
+
+    base.merged(&mods).merged(&bundled).without(&off)
 }
 
 /// First repo's, else root `defaults`, else `$OVERBRIDGE_IDE`.

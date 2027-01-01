@@ -24,7 +24,8 @@ const AT_START: [&str; 2] = ["perf.live-export", "watch.webhooks"];
 const WHOLE: [&str; 2] = ["ide", "shell"];
 type Unset = (&'static str, fn() -> Value);
 /// Keys outside every section that the Settings screen has a row for, with what each is when nothing sets it.
-const UNSET: [Unset; 27] = [
+const UNSET: [Unset; 28] = [
+    ("mods-off", || Value::Array(Vec::new())),
     ("agent-roles.orchestrator.model", || Value::Null),
     ("agent-roles.orchestrator.effort", || Value::Null),
     ("agent-roles.implementer.model", || Value::Null),
