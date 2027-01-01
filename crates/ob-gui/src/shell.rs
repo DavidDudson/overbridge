@@ -68,7 +68,7 @@ use crate::chords::{
 };
 use crate::click_log;
 use crate::composer_host::{ComposerHost, Composers, Send};
-use crate::controller::{Controller, DIFF_KEY, OPEN_PALETTE, Outcome, SHELL_KEY};
+use crate::controller::{Chord, Controller, DIFF_KEY, Outcome, SHELL_KEY, opens_palette};
 use crate::controls::button::{Button, Variant};
 use crate::controls::clickable::Clickable as _;
 use crate::controls::icon_button::IconButton;
@@ -4020,7 +4020,12 @@ impl Shell {
         cx: &mut Context<'_, Self>,
     ) -> bool {
         let key = key_of(&event.keystroke);
-        if key_name(&key) != OPEN_PALETTE {
+        let chord = if chords_host::binds(self, &event.keystroke) {
+            Chord::Bound
+        } else {
+            Chord::Free
+        };
+        if !opens_palette(&key_name(&key), cfg!(target_os = "macos"), chord) {
             return false;
         }
         self.open_palette(window, cx);
