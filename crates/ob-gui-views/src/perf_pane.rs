@@ -48,6 +48,7 @@ pub enum PerfView {
     Trends,
     Procs,
     Controls,
+    Picks,
     CostTotals,
     Checks,
     QueueHours,
@@ -94,6 +95,7 @@ pub const GROUPS: [(&str, &[ViewRow]); 3] = [
             row(PerfView::Spawns, "Spawns"),
             row(PerfView::Procs, "Procs"),
             row(PerfView::Controls, "Button use"),
+            row(PerfView::Picks, "Recommended picks"),
         ],
     ),
     (
@@ -325,6 +327,7 @@ impl PerfPane {
             | PerfView::Spawns
             | PerfView::Procs
             | PerfView::Controls
+            | PerfView::Picks
             | PerfView::Checks
             | PerfView::QueueHours
             | PerfView::CostTotals
@@ -528,6 +531,7 @@ impl PerfPane {
             | PerfView::Trends
             | PerfView::Procs
             | PerfView::Controls
+            | PerfView::Picks
             | PerfView::Checks
             | PerfView::CheckRuns
             | PerfView::Stages
@@ -612,6 +616,7 @@ impl PerfPane {
                 | PerfView::Trends
                 | PerfView::Procs
                 | PerfView::Controls
+                | PerfView::Picks
                 | PerfView::Checks
                 | PerfView::Commands
                 | PerfView::Calls
@@ -885,6 +890,7 @@ impl PerfPane {
             PerfView::Cycles => perf.dashboard.cycles.len(),
             PerfView::Reclaimed => perf.dashboard.reclaims.len(),
             PerfView::Idle => perf.dashboard.idle.len(),
+            PerfView::Picks => perf.picks.as_ref().map_or(0, |found| found.skills.len()),
             PerfView::CostTotals => perf
                 .cost_totals
                 .as_ref()
@@ -1231,7 +1237,7 @@ mod tests {
         let mut pane = PerfPane::default();
         let mut seen = Vec::new();
 
-        for _ in 0..25 {
+        for _ in 0..26 {
             seen.push(pane.view_shown().label());
             press(&mut pane, "v");
         }
@@ -1255,6 +1261,7 @@ mod tests {
                 "Spawns",
                 "Procs",
                 "Button use",
+                "Recommended picks",
                 "Checks",
                 "Queue by hour",
                 "Check runs",

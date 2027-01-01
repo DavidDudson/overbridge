@@ -76,7 +76,9 @@ fn decision_key(call: &ActionCall) -> String {
             digest(&joined(call, &["since"]))
         );
     }
-    let scope = if call.action == Action::RequestDeny {
+    let scope = if call.action == Action::RequestStop {
+        "stop"
+    } else if call.action == Action::RequestDeny {
         "deny"
     } else if call.args.get("workspace").and_then(Value::as_bool) == Some(true) {
         "workspace"
@@ -212,6 +214,7 @@ impl Actions {
                 | Action::LocalReviewClear
                 | Action::FixMain
                 | Action::AgentStop
+                | Action::FinishedRestart
         );
         let key = if action.needs_human() && repeats {
             decision_key(call)
@@ -303,8 +306,10 @@ pub(crate) fn run_off_thread(
             | Action::Add
             | Action::AdminStart
             | Action::FixMain
+            | Action::FinishedRestart
             | Action::ArmadaRm
             | Action::RepoAdd
+            | Action::RequestApprove
     ) {
         pending.within(START_WAIT).run()
     } else {

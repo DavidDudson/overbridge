@@ -119,7 +119,15 @@ const CHECK_SCOPE_LINT: &[&str] = &["project", "changed"];
 const CHECK_ASSERTIONS_KEYS: &[&str] = &["mode", "helpers"];
 const GATE_MODES: &[&str] = &["fail", "warn", "off"];
 const CHECK_CHANGED_KEYS: &[&str] = &["split", "test-args", "cargo", "reach"];
-const DIFF_KEYS: &[&str] = &["generated", "context", "relaxed-context"];
+const DIFF_KEYS: &[&str] = &["generated", "context", "relaxed-context", "matters"];
+const MATTERS_KEYS: &[&str] = &["paths", "off"];
+const MATTERS_RULES: &[&str] = &[
+    "new-item",
+    "signature",
+    "tests-weakened",
+    "contract",
+    "paths",
+];
 const AGENT_SETTING_KEYS: &[&str] = &[
     "approvals",
     "attribution",
@@ -800,6 +808,39 @@ fn diff(pred: &mut Problems, raw: &Obj, config: &mut Value, root: bool) {
     if let Some(count) = pred.positive_int(diff, "relaxed-context", "diff", None) {
         put_in(config, &["diff", "relaxedContext"], count.into());
     }
+
+    matters(pred, diff, config);
+}
+
+fn matters(pred: &mut Problems, diff: &Obj, config: &mut Value) {
+    let matters = match diff.get("matters") {
+        None | Some(Value::Null) => return,
+        Some(Value::Object(matters)) => matters,
+        Some(_) => {
+            let keys = MATTERS_KEYS.join(", ");
+
+            pred.add("diff.matters", &format!("expected a mapping with {keys}"));
+
+            return;
+        }
+    };
+
+    pred.unknown_keys(matters, MATTERS_KEYS, "diff.matters");
+    if let Some(paths) = pred.string_list(matters, "paths", "diff.matters") {
+        put_in(config, &["diff", "matters", "paths"], json!(paths));
+    }
+    let Some(off) = pred.string_list(matters, "off", "diff.matters") else {
+        return;
+    };
+
+    off.iter()
+        .filter(|rule| !MATTERS_RULES.contains(&rule.as_str()))
+        .for_each(|rule| {
+            let known = MATTERS_RULES.join(", ");
+
+            pred.add("diff.matters.off", &format!("{rule} is not one of {known}"));
+        });
+    put_in(config, &["diff", "matters", "off"], json!(off));
 }
 
 fn approvals(pred: &mut Problems, settings: &Obj, config: &mut Value, root: bool) {

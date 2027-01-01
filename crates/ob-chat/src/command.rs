@@ -36,6 +36,9 @@ pub enum ChatCommand {
     PermissionReply {
         request: String,
         verdict: Verdict,
+        /// The permission mode an allow moves the session to, as when a plan is approved.
+        #[serde(default)]
+        mode: Option<PermissionMode>,
         /// Why it was denied.
         #[serde(default)]
         message: Option<String>,
@@ -45,7 +48,11 @@ pub enum ChatCommand {
     },
     QuestionReply {
         request: String,
-        /// The chosen label by question text.
+        /// The chosen label, or the user's own words, by question text.
+        #[serde(default)]
         answers: BTreeMap<String, String>,
+        /// One reply in words instead of an answer to each question.
+        #[serde(default)]
+        response: Option<String>,
     },
 }

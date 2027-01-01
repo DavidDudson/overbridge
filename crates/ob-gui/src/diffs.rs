@@ -605,6 +605,7 @@ pub(crate) fn pane_config() -> DiffConfig {
         number_width: 56.0,
         ligatures: true,
         record: crate::click_log::record,
+        highlights: crate::providers::HIGHLIGHTS,
         ..DiffConfig::default()
     }
 }

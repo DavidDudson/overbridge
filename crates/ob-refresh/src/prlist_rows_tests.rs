@@ -70,7 +70,7 @@ fn an_open_pr_is_a_row_in_the_order_typescript_writes_its_keys() {
 
     assert_eq!(
         serde_json::to_string(&rows).unwrap(),
-        r#"[{"repo":"a/b","number":7,"title":"T","url":"https://github.com/a/b/pull/7","author":"me","draft":false,"updatedAt":"2026-01-01T00:00:00Z","ci":"pending","decision":"","bots":[{"name":"Copilot","state":"none","url":"https://github.com/a/b/pull/7"},{"name":"CodeRabbit","state":"reviewed","url":"r"}],"mergeState":"CLEAN","pending":["build"],"jobs":{"done":0,"total":1,"running":1},"humanThreads":1,"branch":"feat","base":"main","mergeable":"MERGEABLE","headPushedAt":"2026-01-01T00:01:00Z","activity":{"coderabbitai":"2026-01-01T00:02:00Z"}}]"#
+        r#"[{"repo":"a/b","number":7,"title":"T","url":"https://github.com/a/b/pull/7","author":"me","draft":false,"updatedAt":"2026-01-01T00:00:00Z","ci":"pending","decision":"","bots":[{"name":"Copilot","state":"none","url":"https://github.com/a/b/pull/7"},{"name":"CodeRabbit","state":"reviewed","url":"r"}],"mergeState":"CLEAN","pending":["build"],"jobs":{"done":0,"total":1,"running":1},"checkJobs":[{"name":"build","state":"running","startedAt":1767225660000}],"humanThreads":1,"branch":"feat","base":"main","mergeable":"MERGEABLE","headPushedAt":"2026-01-01T00:01:00Z","activity":{"coderabbitai":"2026-01-01T00:02:00Z"}}]"#
     );
 }
 

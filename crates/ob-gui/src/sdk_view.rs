@@ -6,11 +6,13 @@ use std::time::Duration;
 
 use gpui::{
     AnyElement, Context, InteractiveElement as _, IntoElement as _, ParentElement as _,
-    Styled as _, div, px, rgb,
+    Styled as _, Window, div, px, rgb,
 };
-use ob_gui_api::Token;
 use ob_gui_api::control_ids::{SDK_VIEW_START, SDK_VIEW_TOGGLE};
 use ob_gui_api::metrics::space;
+use ob_gui_api::{Key, KeyOutcome};
+use ob_gui_api::{Pane as _, Token};
+use ob_gui_chat::PromptPane;
 use ob_gui_views::{FetchError, ViewKey};
 use serde::Deserialize;
 
@@ -19,6 +21,9 @@ use crate::controls::button::{Button, Variant};
 use crate::daemon::Daemon;
 use crate::orchestrator_thread::OrchestratorThread;
 use crate::terminals::Terminals;
+
+#[path = "sdk_ask.rs"]
+mod ask_view;
 
 /// Taking over waits for the terminal agent to leave and for `claude` to start.
 const LIMIT: Duration = Duration::from_secs(90);
@@ -41,6 +46,9 @@ struct Read {
 struct Pane {
     thread: OrchestratorThread,
     session: Session,
+    ask: PromptPane,
+    /// Per waiting request, so a refused answer finds its words again.
+    fields: BTreeMap<String, ask_view::Fields>,
 }
 
 impl Pane {
@@ -52,7 +60,13 @@ impl Pane {
             .map_or(self.session, |read| read.state);
         let moved = std::mem::replace(&mut self.session, session) != session;
 
-        self.thread.apply(body) || moved
+        let drawn = self.thread.apply(body);
+        let asked = self.ask.sync(self.thread.waiting());
+        let waiting = self.thread.waiting();
+        self.fields
+            .retain(|id, _| waiting.iter().any(|pending| pending.id == *id));
+
+        drawn || asked || moved
     }
 }
 
@@ -63,9 +77,32 @@ pub(super) struct SdkViews {
     chosen: BTreeSet<String>,
     panes: BTreeMap<String, Pane>,
     switching: BTreeSet<String>,
+    /// Whose questions this frame draws; only they take number keys.
+    drawn: Option<String>,
 }
 
 impl SdkViews {
+    #[cfg(test)]
+    pub(super) fn picked(&self, ws: &str, question: usize, option: usize) -> bool {
+        self.panes
+            .get(ws)
+            .and_then(|pane| pane.ask.form())
+            .is_some_and(|form| form.picked(question, option))
+    }
+
+    #[cfg(test)]
+    pub(super) fn write(&mut self, ws: &str, question: usize, text: &str) {
+        if let Some(pane) = self.panes.get_mut(ws) {
+            pane.ask.write(question, text);
+        }
+    }
+
+    #[cfg(test)]
+    pub(super) fn own_field(&self, ws: &str, question: usize, cx: &gpui::App) -> Option<String> {
+        let pane = self.panes.get(ws)?;
+        pane.fields.get(pane.ask.front()?)?.text(question, cx)
+    }
+
     pub(super) fn new(offered: bool, chosen: BTreeSet<String>) -> Self {
         Self {
             offered,
@@ -100,6 +137,18 @@ impl SdkViews {
     pub(super) fn thread_mut(&mut self, ws: &str) -> Option<&mut OrchestratorThread> {
         self.panes.get_mut(ws).map(|pane| &mut pane.thread)
     }
+
+    #[cfg(test)]
+    pub(super) fn answers(&self, ws: &str) -> Option<BTreeMap<String, String>> {
+        self.panes.get(ws)?.ask.form()?.answers()
+    }
+
+    /// Changes what is picked for `ws`'s questions.
+    fn asked(&mut self, ws: &str, change: impl FnOnce(&mut PromptPane)) {
+        if let Some(pane) = self.panes.get_mut(ws) {
+            change(&mut pane.ask);
+        }
+    }
 }
 
 /// Asks obd to hand the workspace's conversation to the other driver.
@@ -109,6 +158,10 @@ fn ask(daemon: &Daemon, token: &str, ws: &str, sdk: bool) -> Result<(), String> 
     } else {
         ("stop", r#"{"idle":true}"#)
     };
+    post(daemon, token, ws, verb, body)
+}
+
+fn post(daemon: &Daemon, token: &str, ws: &str, verb: &str, body: &str) -> Result<(), String> {
     let reply = daemon
         .post_as_human(&format!("/chat/{ws}/{verb}"), token, body)
         .map_err(|error| error.to_string())?;
@@ -122,11 +175,108 @@ fn ask(daemon: &Daemon, token: &str, ws: &str, sdk: bool) -> Result<(), String> 
         .unwrap_or_else(|| format!("status {}", reply.status)))
 }
 
-fn switch(shell: &mut Shell, ws: &str, sdk: bool, cx: &mut Context<'_, Shell>) {
-    let Some(daemon) = shell.daemon.as_ref().map(|daemon| daemon.within(LIMIT)) else {
+/// Changes `ws`'s questions and sends whatever that answered.
+fn answer(
+    shell: &mut Shell,
+    ws: &str,
+    change: impl FnOnce(&mut PromptPane),
+    cx: &mut Context<'_, Shell>,
+) {
+    shell.sdk.asked(ws, change);
+    let replies: Vec<_> = shell
+        .sdk
+        .panes
+        .get_mut(ws)
+        .into_iter()
+        .flat_map(|pane| std::iter::from_fn(|| pane.ask.take_reply()))
+        .collect();
+    for reply in replies {
+        let Some(command) = reply.command() else {
+            continue;
+        };
+        let daemon = shell.reach.daemon.clone();
+        let token = shell.reach.actions.human_token();
+        let (ws, id, body) = (ws.to_owned(), reply.id, command.to_string());
+        cx.spawn(async move |this, cx| {
+            let asked = ws.clone();
+            let sent = cx
+                .background_executor()
+                .spawn(async move {
+                    let daemon = daemon.ok_or("no server")?;
+                    let token = token.ok_or("no human token: only a person's window may answer")?;
+                    post(&daemon, &token, &asked, "command", &body)
+                })
+                .await;
+            if let Err(why) = sent {
+                this.update(cx, |shell, cx| unsent(shell, &ws, &id, &why, cx))
+                    .unwrap_or_default();
+            }
+        })
+        .detach();
+    }
+    cx.notify();
+}
+
+fn unsent(shell: &mut Shell, ws: &str, id: &str, why: &str, cx: &mut Context<'_, Shell>) {
+    shell.report(format!("{ws}: answer not sent: {why}"));
+    if let Some(pane) = shell.sdk.panes.get_mut(ws) {
+        pane.ask.forget(id);
+        pane.ask.sync(pane.thread.waiting());
+    }
+    cx.notify();
+}
+
+/// Makes the text fields of the shown workspace's questions, which needs the window.
+pub(super) fn prepare(shell: &mut Shell, window: &mut Window, cx: &mut Context<'_, Shell>) {
+    shell.sdk.drawn = None;
+    let Some(ws) = shell.controller.panel_workspace().map(str::to_owned) else {
         return;
     };
-    let Some(token) = shell.actions.human_token() else {
+    let Some(pane) = shell.sdk.panes.get_mut(&ws) else {
+        return;
+    };
+    let Some(id) = pane.ask.front().map(str::to_owned) else {
+        return;
+    };
+    let Some(form) = pane.ask.form() else {
+        return;
+    };
+    pane.fields
+        .entry(id)
+        .or_insert_with(|| ask_view::Fields::new(&ws, form.questions().len(), window, cx))
+        .show(&form, window, cx);
+}
+
+/// A number key picks in the shown workspace's current question.
+pub(super) fn ask_key(shell: &mut Shell, key: &Key, cx: &mut Context<'_, Shell>) -> bool {
+    let number = key.name.parse::<usize>().is_ok_and(|number| number > 0);
+    let Some(ws) = shell.controller.panel_workspace().map(str::to_owned) else {
+        return false;
+    };
+    if !number || shell.sdk.drawn.as_ref() != Some(&ws) {
+        return false;
+    }
+    let taken =
+        shell.sdk.panes.get_mut(&ws).is_some_and(|pane| {
+            pane.ask.form().is_some() && pane.ask.key(key) == KeyOutcome::Consumed
+        });
+    if taken {
+        cx.notify();
+    }
+
+    taken
+}
+
+fn switch(shell: &mut Shell, ws: &str, sdk: bool, cx: &mut Context<'_, Shell>) {
+    let Some(daemon) = shell
+        .reach
+        .daemon
+        .as_ref()
+        .map(|daemon| daemon.within(LIMIT))
+    else {
+        return;
+    };
+    let Some(token) = shell.reach.actions.human_token() else {
         shell.report("Not switched: no human token, so only a person's window may switch");
         cx.notify();
         return;
@@ -252,7 +402,7 @@ pub(super) fn changed(shell: &mut Shell, ws: &str, cx: &Context<'_, Shell>) {
 
 /// The header's button to the other view.
 pub(super) fn toggle(shell: &Shell, ws: &str, cx: &Context<'_, Shell>) -> Option<AnyElement> {
-    if !shell.sdk.offered || shell.daemon.is_none() {
+    if !shell.sdk.offered || shell.reach.daemon.is_none() {
         return None;
     }
     let sdk = !shell.sdk.shows(ws);
@@ -321,6 +471,15 @@ pub(super) fn area(shell: &mut Shell, ws: &str, cx: &Context<'_, Shell>) -> Opti
             .child(start)
     });
 
+    shell.sdk.drawn = Some(ws.to_owned());
+    let questions = ask_view::render(
+        ws,
+        &pane.ask,
+        pane.ask.front().and_then(|id| pane.fields.get(id)),
+        &shell.theme,
+        &cx.weak_entity(),
+    );
+
     Some(
         div()
             .debug_selector(|| "sdk-view-pane".to_owned())
@@ -329,6 +488,7 @@ pub(super) fn area(shell: &mut Shell, ws: &str, cx: &Context<'_, Shell>) -> Opti
             .flex_col()
             .children(thread.map(|thread| div().flex_1().min_h_0().child(thread)))
             .children(empty)
+            .children(questions)
             .children(footer)
             .into_any_element(),
     )

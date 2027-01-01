@@ -1,0 +1,8 @@
+answered                  rate    rec  other custom  noted unmarked  multi
+total                        -      0      0      0      0        1      0
+
+skill                     rate    rec  other custom  noted unmarked  multi
+ship-pr                      -      0      0      0      0        1      0
+
+header                    rate    rec  other custom  noted unmarked  multi
+(other)                      -      0      0      0      0        1      0

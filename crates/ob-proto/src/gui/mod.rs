@@ -15,6 +15,7 @@ mod artifacts;
 mod automation;
 pub mod check_queue;
 pub mod checks;
+mod decider;
 mod figure;
 mod hide;
 mod hunk;
@@ -31,6 +32,7 @@ pub use artifacts::{
     artifact_lines,
 };
 pub use automation::{Automation, AutomationOutcome, AutomationRow};
+pub use decider::{ArchivedDecider, Decider, DeciderResolver};
 pub use figure::Figure;
 pub use hide::{ArchivedHideReason, HideReason, HideReasonResolver};
 pub use hunk::{HunkIndex, Inseparable, Side, files_of, patch_path, within};
@@ -399,6 +401,38 @@ pub struct BlockNote {
     /// A short detail of the reason, such as `count→total`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub note: Option<String>,
+    /// Names the block by its file, item and changed lines, so a verdict on it goes stale when any of them changes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub key: Option<String>,
+    /// Whether it matters and who said so; absent while nothing has judged it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub judged: Option<Judged>,
+}
+
+/// The folder under `<meta>` with each workspace's stored verdicts, `<ws>.json`: block key to [`Judged`].
+pub const VERDICTS_DIR: &str = "diff-verdicts";
+
+/// The verdict on one change block.
+#[derive(
+    Debug,
+    Clone,
+    PartialEq,
+    Eq,
+    Serialize,
+    Deserialize,
+    JsonSchema,
+    rkyv::Archive,
+    rkyv::Serialize,
+    rkyv::Deserialize,
+)]
+#[rkyv(derive(Debug))]
+pub struct Judged {
+    /// False only when an agent judged it routine.
+    pub matters: bool,
+    /// The rule id, such as `new-item` or `security`.
+    pub rule: String,
+    pub by: Decider,
+    pub why: String,
 }
 
 /// How much of a repo's diff there is, and how much is left to read.
@@ -639,6 +673,9 @@ pub struct FinishedRow {
     /// Its PR titles and follow-ups, which a search reads.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub summary: Vec<String>,
+    /// Absent when the release read names none of its pull requests.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub release: Option<FinishedRelease>,
 }
 
 /// CI and token cost with their total, and CI and agent time with theirs. The CI cost is a list-price estimate. An absent
@@ -775,6 +812,19 @@ pub struct FinishedSummary {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cost: Option<CostTotals>,
     pub steps: Vec<FinishedStep>,
+    /// Whether it can be started again; absent from a server that cannot say.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub restart: Option<FinishedRestart>,
+    /// Absent when the release read names none of its pull requests.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub release: Option<FinishedRelease>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct FinishedRestart {
+    /// Why it cannot be; absent when it can.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub refused: Option<String>,
 }
 
 /// A local check of a finished workspace and how it last ended.
@@ -2037,6 +2087,12 @@ pub struct PrRow {
     pub merged: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ci: Option<String>,
+    /// Each check of the head commit, for the job graph.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub check_jobs: Option<Vec<TopJob>>,
+    /// The head commit has more checks than were read.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub checks_cut: Option<bool>,
     /// The pending checks are all gates, so `ci` reads as passing though the PR cannot merge yet.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub gated: Option<bool>,
@@ -2375,6 +2431,52 @@ pub struct Turn {
     pub context_after: Option<u64>,
 }
 
+/// `GET /view/finished-turns/<ws>`: a finished workspace's turns, oldest first.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct FinishedTurns {
+    pub ws: String,
+    pub turns: Vec<FinishedTurn>,
+}
+
+/// One turn of a finished workspace. An absent figure was not recorded.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct FinishedTurn {
+    /// The turn's start, which names it.
+    pub at: u64,
+    pub ended_at: u64,
+    /// The first line the person typed, redacted.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub prompt: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub context_added: Option<i64>,
+    /// Most used first.
+    #[serde(default)]
+    pub tools: Vec<ToolCalls>,
+    /// Unset when the turn ran no check.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub checks: Option<TurnChecks>,
+    /// Absent for a turn whose changes are no longer kept.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub files: Option<Vec<TurnFile>>,
+    /// The first line of the agent's last message, while the conversation holds it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ending: Option<String>,
+    /// Whether the conversation still holds the turn's text.
+    #[serde(default)]
+    pub readable: bool,
+}
+
+/// `GET /view/finished-turn/<ws>/<at>`: one turn as the conversation holds it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct FinishedTurnText {
+    pub ws: String,
+    pub at: u64,
+    /// Empty once the conversation is gone.
+    #[serde(default)]
+    pub lines: Vec<String>,
+}
+
 /// A task still to do.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
@@ -2588,6 +2690,9 @@ pub struct PromptRef {
     /// The command as shown, only when it holds nothing escaped, so it can be edited and run exactly.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub command: Option<String>,
+    /// The plan an `ExitPlanMode` prompt asks to leave plan mode with, as its document reads.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub plan: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -2614,6 +2719,24 @@ pub struct RequestShown {
     /// Long input shown under the card, which need not be in view to approve.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub more: Vec<String>,
+    /// Set on a command handed to the user to run.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub handed: Option<RequestHanded>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct RequestHanded {
+    #[serde(rename = "whyYou")]
+    pub why_you: String,
+    /// What the command has printed so far, its last lines.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub output: Vec<String>,
+    /// The first web address the command printed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub link: Option<String>,
+    /// The user asked it to stop.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub stopped: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -2874,6 +2997,26 @@ pub struct Unreleased {
     /// Waiting longer than the repo's `release.stale-after`.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub stale: bool,
+    /// Merged after the commit the repo's release steps describe.
+    #[serde(
+        default,
+        rename = "afterSteps",
+        skip_serializing_if = "std::ops::Not::not"
+    )]
+    pub after_steps: bool,
+}
+
+/// Where a removed workspace's merged change is on the way to release. With no step and no release, it waits for
+/// the next one.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct FinishedRelease {
+    pub repo: String,
+    /// The steps that release it, in order.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub steps: Vec<ReleaseStep>,
+    /// The release that holds it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub released: Option<String>,
 }
 
 /// `GET /view/repos`: every registered repo, by name.

@@ -15,7 +15,7 @@ use std::time::Duration;
 
 use ob_cli::Env;
 pub(crate) use ob_config_run::diff_settings::{Settings, settings_for};
-use ob_diff::{FocusOptions, Noise, focused_diff, focused_stats};
+use ob_diff::{FocusOptions, Languages, Noise, focused_diff, focused_stats};
 use ob_proto::state_view::StateError;
 use ob_turn::diffcache::{MIN_CONTEXT, focused_diff_args, read_cached_diff, write_cached_diff};
 use ob_turn::snapshot::read_start;
@@ -246,6 +246,7 @@ struct Ctx<'a> {
     git: &'a dyn DiffGit,
     ws: &'a str,
     flags: &'a Flags,
+    languages: Languages,
     layers: Option<ob_config::RootLayers>,
     start: Option<Vec<(String, String)>>,
     columns: usize,
@@ -362,6 +363,7 @@ fn focused(ctx: &Ctx<'_>, place: &Place<'_>, settings: &Settings) -> String {
         max_whole_file_lines: None,
         context: usize::try_from(shown).ok(),
         hide_imports: ctx.flags.hide_imports,
+        languages: ctx.languages,
     };
     let text = if ctx.flags.stats() {
         focused_stats(&raw, &options)
@@ -417,6 +419,7 @@ fn section(ctx: &Ctx<'_>, repo: &str) -> Option<Section> {
             }),
             ignore_comments: ctx.ignore_comments,
             headers: true,
+            languages: ctx.languages,
         };
 
         render_repo(ctx.git, &place, &render)
@@ -473,7 +476,7 @@ const fn empty_message(turn: bool, start: Option<&Vec<(String, String)>>) -> &'s
 fn show(
     env: &Env,
     git: &dyn DiffGit,
-    (ws, flags): (&str, &Flags),
+    (ws, flags, languages): (&str, &Flags, Languages),
     io: &mut Io<'_>,
 ) -> Result<(), Failure> {
     let repos = repos_of(env, ws)
@@ -484,6 +487,7 @@ fn show(
         git,
         ws,
         flags,
+        languages,
         layers: ob_config::load_root_layers(&env.root.join("config.yml")).ok(),
         start: read_start(&env.meta(), ws).map(|(_, trees)| trees),
         columns: git.columns(),
@@ -529,7 +533,12 @@ fn show(
 }
 
 /// What the words ask, once they are read.
-fn act(env: &Env, git: &dyn DiffGit, args: &[&str], io: &mut Io<'_>) -> Result<(), Failure> {
+fn act(
+    env: &Env,
+    git: &dyn DiffGit,
+    (args, languages): (&[&str], Languages),
+    io: &mut Io<'_>,
+) -> Result<(), Failure> {
     let found = parse(args, FLAGS, VALUES).map_err(|failure| failure.0)?;
     let ws = workspace(env, found.value("ws"))?;
     let flags = flags_of(&found)?;
@@ -538,12 +547,17 @@ fn act(env: &Env, git: &dyn DiffGit, args: &[&str], io: &mut Io<'_>) -> Result<(
         return toggle(&env.meta(), &ws, switch);
     }
 
-    show(env, git, (&ws, &flags), io)
+    show(env, git, (&ws, &flags, languages), io)
 }
 
 /// Run `diff` with `args` (the words after it).
-pub(crate) fn run(env: &Env, git: &dyn DiffGit, args: &[&str], io: &mut Io<'_>) -> Exit {
-    match act(env, git, args, io) {
+pub(crate) fn run(
+    env: &Env,
+    git: &dyn DiffGit,
+    (args, languages): (&[&str], Languages),
+    io: &mut Io<'_>,
+) -> Exit {
+    match act(env, git, (args, languages), io) {
         Ok(()) => Exit::Code(0),
         Err(message) => {
             drop(writeln!(io.err, "overbridge: {message}"));

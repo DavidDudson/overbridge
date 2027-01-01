@@ -652,7 +652,7 @@ fn first_line(prompt: Option<&str>) -> String {
         .to_owned()
 }
 
-fn compact(count: u64) -> String {
+pub(crate) fn compact(count: u64) -> String {
     if count < 1000 {
         return count.to_string();
     }

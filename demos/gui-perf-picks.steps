@@ -1,0 +1,6 @@
+wait 1500
+key F9
+wait 2000
+move 77 566
+click
+wait 6000

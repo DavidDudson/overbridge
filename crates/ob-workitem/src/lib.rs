@@ -642,10 +642,7 @@ fn forget<'ids>(
     let Some(repo) = provider.cached_repo() else {
         return;
     };
-    let numbers: Vec<&str> = ids
-        .map(|id| id.strip_prefix('#').unwrap_or(id))
-        .filter(|id| !id.is_empty() && id.bytes().all(|byte| byte.is_ascii_digit()))
-        .collect();
+    let numbers: Vec<&str> = ids.filter_map(ob_tickets::github::number).collect();
     if numbers.is_empty() {
         return;
     }

@@ -762,6 +762,33 @@ pub struct Perf {
     /// When `controls` was read (epoch ms), which may be later than the held views.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub controls_at: Option<i64>,
+    /// How often the recommended option was picked in the window; absent when nothing was answered.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub picks: Option<PerfPicks>,
+}
+
+/// The answered questions of the window by what was picked, over every skill and per skill.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PerfPicks {
+    pub total: PerfPick,
+    pub skills: Vec<PerfPick>,
+}
+
+/// One row of [`PerfPicks`]: `noted` is part of `recommended`; `unmarked` and `multi` are outside `rate`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PerfPick {
+    pub skill: String,
+    pub recommended: i64,
+    pub noted: i64,
+    pub other: i64,
+    pub custom: i64,
+    pub unmarked: i64,
+    pub multi: i64,
+    /// Whole percent; none when nothing counts.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rate: Option<i64>,
 }
 
 /// One control's clicks on one screen: `count` within the window, `last_ms` (epoch ms) ever.

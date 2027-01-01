@@ -24,6 +24,7 @@ mod findings_pane;
 mod finish;
 mod finished;
 mod finished_sections;
+mod finished_turns;
 mod graph_view;
 mod held;
 mod key;
@@ -46,6 +47,7 @@ mod perf_runs;
 mod perf_sessions;
 mod perf_trends;
 mod perf_usage;
+mod plan_approval;
 mod proposal_notes;
 mod proposals_pane;
 mod prs;
@@ -92,12 +94,12 @@ pub use bound::Chorded;
 pub use call::{
     ActionCall, ItemStart, PendingLines, Verdict, add_repo_call, admin_start_call, agent_stop_call,
     app_call, armada_pause_call, armada_retry_call, armada_rm_call, artifact_link_call, block_call,
-    check_kill_call, check_move_call, cleanup_call, finding_decide_call, fix_main_call,
-    guess_decide_call, icebox_call, inbox_retry_call, item_start, kill_call, level_mapping_call,
-    local_review_clear_call, new_call, proposal_decide_call, relaunch_call, review_approve_call,
-    review_ask_call, review_dismiss_call, review_draft_call, review_send_call, review_summary_call,
-    review_toggle_call, rm_backup_call, rm_call, send_call, ship_request_call, silence_on_call,
-    silence_toggle_call, start_call, thaw_call, thaw_prompt_call, with_notes,
+    check_kill_call, check_move_call, cleanup_call, finding_decide_call, finished_restart_call,
+    fix_main_call, guess_decide_call, icebox_call, inbox_retry_call, item_start, kill_call,
+    level_mapping_call, local_review_clear_call, new_call, proposal_decide_call, relaunch_call,
+    review_approve_call, review_ask_call, review_dismiss_call, review_draft_call, review_send_call,
+    review_summary_call, review_toggle_call, rm_backup_call, rm_call, send_call, ship_request_call,
+    silence_on_call, silence_toggle_call, start_call, thaw_call, thaw_prompt_call, with_notes,
 };
 pub use changelog::{ChangelogNote, ChangelogPane, ChangelogSeen, ChangelogSide};
 pub use chart::{Bucket, Graph, Level, Marks, Point, Reading, Series, Tick};
@@ -117,12 +119,13 @@ pub use finished_sections::{
     FinishedSection, ci_line, cost_rows, decided_by, left_line, left_lines, local_checks,
     outcome_by, outcome_word, shipped_size, shipped_text,
 };
+pub use finished_turns::{OpenTurn, TurnAct, TurnLog, TurnLogRow};
 pub use graph_view::{GraphView, wheel_factor};
 pub use held::{Bar, Brief, HeldPane, Listed, Picked, Spot, Submission};
 pub use key::{PerfWindow, PrKind, ViewKey, plain};
 pub use level_fields::{LEVEL_FIELDS, LevelField, mapping_of};
 pub use lines::{Mark, Span, ViewLine};
-pub use lists::{Goto, PrsPane, WorkView, WorklistPane};
+pub use lists::{Goto, Homes, PrsPane, WorkView, WorklistPane};
 pub use matches::{GuessLine, JoinedLine, LEVELS, LevelLine, LevelText, Matches};
 pub use ob_prlist::PrAction;
 pub use ob_proto::gui::WorklistScope;
@@ -136,6 +139,7 @@ pub use perf_procs::{cpu_text, memory_text};
 pub use perf_sessions::SessionsBy;
 pub use perf_trends::{ReachPanel, TrendRow};
 pub use perf_usage::LimitRow;
+pub use plan_approval::{PlanAnswer, PlanApprovals};
 pub use proposal_notes::DiffPlace;
 pub use proposals_pane::{EditTarget, ProposalShown, ProposalSubject, ProposalsPane};
 pub use prs::{
