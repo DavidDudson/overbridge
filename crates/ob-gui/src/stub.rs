@@ -107,7 +107,7 @@ mod tests {
         assert_eq!(requested(lookup(&[("OB_GUI_STUB", "")]), none()), Ok(None));
         assert_eq!(
             requested(lookup(&[("OB_GUI_STUB", "nope")]), none()),
-            Err("OB_GUI_STUB=nope: no such scenario; one of full, shared-browser, empty, many, long, unicode, waiting, login-expired, ci-failing, action-fails, errors, old-server, offline, groups, requests, vacant, restoring, headers, orchestrator, finished, armada-running, armada-blocked, armada-finished, loop-running, audit, changelog, checks, perf, work, running, demo, bench, prs, stuck, armada-fleet, key-changes, signatures, plan-approval, matters, screensaver, held-review, handed".to_owned())
+            Err("OB_GUI_STUB=nope: no such scenario; one of full, shared-browser, empty, many, long, unicode, waiting, login-expired, ci-failing, action-fails, errors, old-server, offline, groups, requests, vacant, restoring, headers, orchestrator, finished, armada-running, armada-blocked, armada-finished, loop-running, audit, changelog, checks, perf, work, running, demo, bench, prs, stuck, armada-fleet, key-changes, signatures, plan-approval, matters, screensaver, held-review, handed, sdk-view".to_owned())
         );
     }
 

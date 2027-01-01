@@ -574,6 +574,11 @@ fn chords() -> Group {
         rows: CHORDS
             .iter()
             .map(|chord| binding(chord.key, key_label(chord.key), chord.does))
+            .chain([binding(
+                "ctrl-o",
+                key_label("ctrl-o"),
+                "Agent view: show or hide the newest command's output",
+            )])
             .collect(),
     }
 }

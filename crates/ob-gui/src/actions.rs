@@ -189,6 +189,7 @@ impl Actions {
                 | Action::BindingRun
                 | Action::CheckMove
                 | Action::CheckKill
+                | Action::CheckAgain
                 | Action::ReviewAsk
                 | Action::ReviewDraft
                 | Action::ReviewSummary

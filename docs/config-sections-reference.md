@@ -243,3 +243,14 @@ Reload: hot. Set from: the root config.yml only.
 | `private.terms` | array | `[]` | More words or phrases to refuse, matched whole and ignoring case. |
 | `private.patterns` | array | `[]` | More regular expressions to refuse, ignoring case. |
 | `private.allow` | array | `[]` | Derived or listed terms that are fine to publish, such as an owner name that is also an ordinary word, and the ids of findings a person has let through. |
+
+## schedules
+
+The `schedules:` section.
+
+Reload: hot. Set from: the root config.yml only.
+
+| key | type | default | description |
+|---|---|---|---|
+| `schedules.time-zone` | string | `"UTC"` | The IANA time zone every cron expression is read in. |
+| `schedules.jobs` | object | `{}` | The schedules by name. None by default. |
