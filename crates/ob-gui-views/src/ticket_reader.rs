@@ -1,6 +1,5 @@
 //! The full-screen ticket reader: where it is, what it draws and what of tracker text reaches it.
 
-use std::sync::atomic::{AtomicU64, Ordering};
 
 use ob_gui_api::Token;
 use ob_proto::gui::{TicketDoc, TicketLink, WorkRow};
@@ -80,13 +79,8 @@ pub enum Read {
 pub struct TicketReader {
     trail: Vec<Entry>,
     read: Read,
-    /// Which read is awaited, unique across readers, so that only its reply is taken.
+    /// Which read is awaited, so that only its reply is taken. The caller numbers reads from 1, never one twice.
     awaiting: u64,
-}
-
-fn next_read() -> u64 {
-    static READS: AtomicU64 = AtomicU64::new(0);
-    READS.fetch_add(1, Ordering::Relaxed)
 }
 
 impl TicketReader {
@@ -117,7 +111,7 @@ impl TicketReader {
                 above,
             }],
             read: Read::Loading,
-            awaiting: next_read(),
+            awaiting: 0,
         }
     }
 
@@ -137,30 +131,30 @@ impl TicketReader {
         self.awaiting
     }
 
-    fn reading(mut self) -> Self {
+    fn reading(mut self, read: u64) -> Self {
         self.read = Read::Loading;
-        self.awaiting = next_read();
+        self.awaiting = read;
         self
     }
 
     /// Open a link, reading it from the start.
     #[must_use]
-    pub fn follow(mut self, target: TicketRef) -> Self {
+    pub fn follow(mut self, target: TicketRef, read: u64) -> Self {
         self.trail.push(Entry::bare(target));
-        self.reading()
+        self.reading(read)
     }
 
     /// The ticket before this one; none when the first is shown, so the reader closes.
     #[must_use]
-    pub fn back(mut self) -> Option<Self> {
+    pub fn back(mut self, read: u64) -> Option<Self> {
         self.trail.pop()?;
-        (!self.trail.is_empty()).then(|| self.reading())
+        (!self.trail.is_empty()).then(|| self.reading(read))
     }
 
-    /// Read the shown ticket again.
+    /// Read the shown ticket, the first time or again.
     #[must_use]
-    pub fn again(self) -> Self {
-        self.reading()
+    pub fn again(self, read: u64) -> Self {
+        self.reading(read)
     }
 
     /// What the read numbered `read` answered. A reply to a superseded read is dropped.
@@ -373,9 +367,7 @@ mod tests {
     }
 
     fn shown() -> TicketReader {
-        let reader = TicketReader::on_row(&row());
-        let read = reader.awaiting();
-        reader.answered(read, Ok(doc()))
+        TicketReader::on_row(&row()).again(1).answered(1, Ok(doc()))
     }
 
     #[test]
@@ -392,11 +384,11 @@ mod tests {
         assert_eq!(links[0].id, "/orgs/acme/projects/2");
 
         let first = reader.target().cloned();
-        let deeper = reader.follow(links[1].clone());
-        let out = deeper.back().unwrap();
+        let deeper = reader.follow(links[1].clone(), 2);
+        let out = deeper.back(3).unwrap();
 
         assert_eq!(out.target(), first.as_ref());
-        assert_eq!(out.back(), None);
+        assert_eq!(out.back(4), None);
     }
 
     #[test]
@@ -410,9 +402,8 @@ mod tests {
             }),
             ..doc()
         };
-        let reader = TicketReader::on_row(&row());
-        let read = reader.awaiting();
-        let facts = reader.answered(read, Ok(elsewhere)).facts();
+        let reader = TicketReader::on_row(&row()).again(1);
+        let facts = reader.answered(1, Ok(elsewhere)).facts();
 
         assert!(
             facts
@@ -424,13 +415,11 @@ mod tests {
     #[test]
     fn a_late_reply_is_dropped_and_earlier_comments_are_counted() {
         let reader = shown();
-        let first = reader.awaiting();
-        let reader = reader.again();
-        let second = reader.awaiting();
+        let reader = reader.again(2);
         // the refresh answers first, then the read it replaced
         let reader = reader
-            .answered(second, Ok(doc()))
-            .answered(first, Err("late".to_owned()));
+            .answered(2, Ok(doc()))
+            .answered(1, Err("late".to_owned()));
 
         let heads: Vec<Option<String>> =
             reader.body(0).into_iter().map(|block| block.head).collect();
