@@ -1,6 +1,9 @@
 //! The check planner port implemented for Nx.
 
+mod graph;
 mod output;
+#[cfg(test)]
+mod recorded_tests;
 #[cfg(test)]
 mod tests;
 
@@ -13,6 +16,7 @@ use ob_check::changed::{
     ChangedPlan, Deps, Planner, Step, StepKind, exit_only, outcome_of, say, shell_join,
     step_failures, tail, timed_row,
 };
+use ob_check::targets::{name, positionals};
 use ob_shellview::Vocabulary;
 use serde_json::Value;
 
@@ -26,7 +30,127 @@ pub const PLANNER: Planner = Planner {
     other_linters,
     split: |_, _| None,
     compiles: |_| false,
+    targets,
+    counts: |_| None,
+    heavy,
+    graph_build: Some(graph::graph_build),
 };
+
+/// `nx` subcommands that only read the project graph or configuration.
+const LIGHT_NX: &[&str] = &[
+    "graph",
+    "show",
+    "list",
+    "report",
+    "reset",
+    "daemon",
+    "format:check",
+    "format:write",
+    "format",
+    "connect",
+    "login",
+    "logout",
+    "init",
+    "--version",
+    "-v",
+    "--help",
+    "-h",
+];
+
+/// Whether `nx` runs tasks rather than reading the project graph or configuration.
+fn heavy(program: &str, args: &[String]) -> Option<bool> {
+    (program == "nx").then(|| {
+        args.iter()
+            .find(|word| !word.starts_with('-') || *word == "--version" || *word == "--help")
+            .is_none_or(|first| !LIGHT_NX.contains(&first.as_str()))
+    })
+}
+
+/// Every word each of `flags` takes, up to the next flag or `--`, split on commas.
+fn lists(args: &[String], flags: &[&str]) -> Vec<String> {
+    let own = args.split(|word| word == "--").next().unwrap_or_default();
+
+    own.iter()
+        .enumerate()
+        .flat_map(|(at, word)| {
+            let (flag, inline) = word
+                .split_once('=')
+                .map_or((word.as_str(), None), |(flag, value)| (flag, Some(value)));
+            let listed = flags.contains(&flag);
+            let rest = own
+                .iter()
+                .skip(at.saturating_add(1))
+                .take_while(move |next| listed && inline.is_none() && !next.starts_with('-'))
+                .map(String::as_str);
+
+            inline.filter(|_| listed).into_iter().chain(rest)
+        })
+        .flat_map(|value| value.split(','))
+        .filter_map(name)
+        .collect()
+}
+
+/// Whether `word` may be the value of the flag before it.
+fn follows_flag(args: &[String], word: &str) -> bool {
+    args.iter()
+        .zip(args.iter().skip(1))
+        .any(|(before, next)| next == word && before.starts_with('-') && !before.contains('='))
+}
+
+/// The task and projects of one `nx` call.
+fn nx_targets(args: &[String]) -> (String, Vec<String>) {
+    let words = positionals(
+        args,
+        &[
+            "-t",
+            "--target",
+            "--targets",
+            "-p",
+            "--projects",
+            "-c",
+            "--configuration",
+            "--base",
+            "--head",
+            "--exclude",
+            "--parallel",
+            "--maxParallel",
+            "--output-style",
+            "--outputStyle",
+        ],
+    );
+    let first = words.first().copied().unwrap_or_default();
+    let (task, projects) = match first {
+        "run" => {
+            let mut parts = words.get(1).copied().unwrap_or_default().split(':');
+            let project = parts.next().and_then(name);
+
+            (
+                parts.next().unwrap_or_default().to_owned(),
+                project.into_iter().collect(),
+            )
+        }
+        "run-many" | "affected" => (
+            lists(args, &["-t", "--target", "--targets"]).join("+"),
+            lists(args, &["-p", "--projects"]),
+        ),
+        task => (
+            task.to_owned(),
+            words
+                .get(1)
+                .copied()
+                .filter(|project| !follows_flag(args, project))
+                .and_then(name)
+                .into_iter()
+                .collect(),
+        ),
+    };
+
+    (format!("nx {task}"), projects)
+}
+
+fn targets(program: &str, args: &[String]) -> Option<(String, Vec<String>)> {
+    (program == "nx").then(|| nx_targets(args))
+}
 
 /// What a test target gets to narrow it to the branch's changes: vitest's own `--changed`.
 const DEFAULT_TEST_ARGS: [&str; 2] = ["--changed", "{base}"];

@@ -44,6 +44,7 @@ paths:
 - Treat only exit 0 as a recorded run time for `skip-queue-seconds`.
 - Use `ob_checkq::predict` only for what is shown (ETAs); the gate and the time limit read exact run times (`recorded_for`). Mark an estimate taken from similar commands.
 - Let a heavy check skip the queue only through `heavy_skips_queue` (`crates/ob-checkq/src/gate.rs`): every kept run quick, the memory floor held, running heavy checks within `heavy-max-parallel`.
+- Put a build tool's recorded targets, summary formats, light subcommands and graph walk in the `Planner` of its `ob-provider-*-run` crate, never in `ob-check`; unit tests in `ob-check` stub it from `Planner::NONE`.
 - Add a heavy program to the `heavy_programs` fact of its `ob-provider-*` crate, or to `heavy_processes` when only reclaim treats it as heavy. Add a check's env variable to `check_env`.
 - Write a check-command command key only after `record::redact_command` redacts it.
 - Key a reuse of a check on the worktree tree, or on `check-inputs` globs (`inputs:` prefix; no match means no reuse).

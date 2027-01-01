@@ -18,10 +18,6 @@ fn words(text: &str) -> Vec<String> {
 }
 
 #[rstest]
-#[case("nx run web:test", true)]
-#[case("nx graph", false)]
-#[case("nx show projects", false)]
-#[case("nx", true)]
 #[case("tsc --noEmit", true)]
 #[case("tsc --version", false)]
 #[case("vitest run a.ts", true)]
@@ -31,14 +27,6 @@ fn words(text: &str) -> Vec<String> {
 #[case("pnpm dev", false)]
 #[case("echo hi", false)]
 #[case("sh -c vitest", true)]
-#[case("cargo build --locked", true)]
-#[case("cargo +nightly --color always clippy", true)]
-#[case("cargo nextest run -p ob", true)]
-#[case("cargo test -- --help", true)]
-#[case("cargo xtask gen", true)]
-#[case("cargo fmt --all --check", false)]
-#[case("cargo metadata --format-version 1", false)]
-#[case("cargo --version", false)]
 #[case("just rs-test", true)]
 #[case("just", true)]
 #[case("just -f other.just build", true)]
@@ -55,7 +43,11 @@ fn words(text: &str) -> Vec<String> {
 #[case("just --list", false)]
 #[case("nix develop -c just check", true)]
 fn knows_heavy_commands(#[case] command: &str, #[case] heavy: bool) {
-    assert_eq!(is_heavy(PROVIDERS, &words(command)), heavy, "{command}");
+    assert_eq!(
+        is_heavy(PROVIDERS, &[], &words(command)),
+        heavy,
+        "{command}"
+    );
 }
 
 #[rstest]

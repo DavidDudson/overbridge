@@ -334,6 +334,7 @@ fn is_review(meta: &Path, ws: &str) -> bool {
 #[derive(Debug)]
 struct Plan {
     vocabulary: Vocabulary,
+    planners: &'static [Planner],
     target: Target,
     /// The shell-quoted command: what tickets, history and the pass store call it.
     command: String,
@@ -505,7 +506,7 @@ fn plan(
         .inspect_err(|_| record_refusal(&env.meta(), &target, &command))?;
     defer_check(&env.meta(), &target, parsed, io).map_err(|why| refused(log, &why))?;
 
-    let heavy = is_heavy(io.providers, &argv);
+    let heavy = is_heavy(io.providers, io.planners, &argv);
     let meta = env.meta();
     let estimate = recorded_for(
         &read_estimates(&meta),
@@ -542,6 +543,7 @@ fn plan(
 
     Ok(Plan {
         vocabulary: io.providers.vocabulary(),
+        planners: io.planners,
         timeout_seconds: parsed.timeout_seconds.unwrap_or(limit.seconds),
         stall_seconds: cq_u64(config, "stallSeconds", 60),
         sccache: config

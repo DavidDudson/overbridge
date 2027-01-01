@@ -6,7 +6,9 @@ use std::path::{Path, PathBuf};
 use pretty_assertions::assert_eq;
 use serde_json::{Value, json};
 
-use super::{GraphBuild, NxGraph, OrderOptions, Steps, build_order, graph_build, parse_nx_graph};
+use ob_check::graph::{GraphBuild, OrderOptions, Steps};
+
+use super::{NxGraph, build_order, graph_build, parse_nx_graph};
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 
