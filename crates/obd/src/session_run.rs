@@ -336,7 +336,7 @@ impl SessionHandle {
             .collect()
     }
 
-    /// Stop every session, keeping how each supervised one started so [`SessionHandle::resume_parked`] brings it
+    /// Stop every session, keeping how each supervised one started so [`SessionHandle::resume`] brings it
     /// back. No turn is settled: what an agent still owes is resumed with it. Nothing is resumed while the
     /// returned permit is held, and nothing starts until [`SessionHandle::reopen`].
     ///
