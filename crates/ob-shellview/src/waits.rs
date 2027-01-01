@@ -3,6 +3,8 @@
 //! A `while` or `until` loop with a sleep waits for a condition, and so does a counted loop that can
 //! sleep [`LONG_WAIT_SECONDS`] or more. A loop over items only paces its work.
 
+use std::collections::{BTreeMap, BTreeSet};
+
 use tree_sitter::{Language, Node, Parser};
 
 use crate::ast::{children, text, tree_of};
@@ -75,38 +77,55 @@ fn shell_watches(cmd: &str, depth: usize) -> bool {
         return false;
     };
 
-    foreground(tree.root_node())
-        .into_iter()
-        .filter(|node| node.kind() == "command")
-        .any(|node| {
-            let words: Vec<String> = children(node)
-                .into_iter()
-                .map(|child| text(child, cmd).trim_matches(['\'', '"']).to_owned())
-                .collect();
+    let (commands, redirected) = foreground(tree.root_node(), cmd);
 
-            !timeout_bounds(&words)
-                && !only_looks_up(&words)
-                && inner_script(node, cmd)
-                    .or_else(|| wrapper_script(&words))
-                    .map_or_else(
-                        || {
-                            invocations(&words, 0)
-                                .iter()
-                                .any(|call| follows(call, &words))
-                        },
-                        |script| {
-                            depth < MAX_SCRIPT_DEPTH
-                                && shell_watches(script, depth.saturating_add(1))
-                        },
-                    )
-        })
+    commands.into_iter().any(|node| {
+        let words: Vec<String> = children(node)
+            .into_iter()
+            .map(|child| text(child, cmd).trim_matches(['\'', '"']).to_owned())
+            .collect();
+
+        let reads_file = redirected.contains(&node.id());
+
+        !timeout_bounds(&words)
+            && !only_looks_up(&words)
+            && (invocations(&words, 0)
+                .iter()
+                .any(|call| follows(call, reads_file) && written(&call.program, &words))
+                || depth < MAX_SCRIPT_DEPTH
+                    && inner_script(node, cmd)
+                        .or_else(|| wrapper_script(&words))
+                        .is_some_and(|script| shell_watches(script, depth.saturating_add(1))))
+    })
 }
 
-/// Every node the call waits for: a statement ended by `&` runs beside it.
-fn foreground(root: Node<'_>) -> Vec<Node<'_>> {
+/// The commands the call waits for, and those among them that read a file on stdin. A statement ended by `&` runs beside the
+/// call, and a function body runs only where the function is called.
+fn foreground<'t>(root: Node<'t>, source: &str) -> (Vec<Node<'t>>, BTreeSet<usize>) {
+    let mut functions: BTreeMap<&str, Node<'t>> = descendants(root)
+        .into_iter()
+        .filter(|node| node.kind() == "function_definition")
+        .filter_map(|node| {
+            let name = node.child_by_field_name("name")?;
+            Some((text(name, source), node.child_by_field_name("body")?))
+        })
+        .collect();
+    let mut redirected = BTreeSet::new();
     let mut found = vec![root];
     let mut at = 0;
     while let Some(node) = found.get(at).copied() {
+        at = at.saturating_add(1);
+
+        match node.kind() {
+            "function_definition" => continue,
+            "redirected_statement" => redirected.extend(redirected_command(node, source)),
+            "command" => found.extend(
+                node.child_by_field_name("name")
+                    .and_then(|name| functions.remove(text(name, source))),
+            ),
+            _ => {}
+        }
+
         let below = children(node);
         let next = below.iter().skip(1).map(Some).chain([None]);
 
@@ -117,18 +136,40 @@ fn foreground(root: Node<'_>) -> Vec<Node<'_>> {
                 .filter(|(_, after)| after.is_none_or(|sign| sign.kind() != "&"))
                 .map(|(child, _)| *child),
         );
-        at = at.saturating_add(1);
     }
-    found
+
+    found.retain(|node| node.kind() == "command");
+    (found, redirected)
 }
 
-/// `command -v watch` and `watch --help` run nothing that follows.
+/// The command a `< file` feeds. `< <(build)` is a pipe, and `< /dev/null` holds nothing to follow.
+fn redirected_command(statement: Node<'_>, source: &str) -> Option<usize> {
+    children(statement)
+        .into_iter()
+        .filter(|child| child.kind() == "file_redirect")
+        .map(|child| text(child, source).trim_start_matches('0'))
+        .filter_map(|redirect| redirect.strip_prefix('<'))
+        .map(str::trim)
+        .any(|file| {
+            !file.starts_with(['(', '&', '>']) && !file.starts_with("<(") && file != "/dev/null"
+        })
+        .then(|| statement.child_by_field_name("body"))?
+        .map(|body| body.id())
+}
+
+/// `command -v watch` runs nothing that follows.
 fn only_looks_up(words: &[String]) -> bool {
     let first = words.first().map(String::as_str);
     let flag = words.get(1).map(String::as_str);
 
     first == Some("command") && matches!(flag, Some("-v" | "-V"))
-        || words.iter().any(|word| word == "--help")
+}
+
+/// `--help` taken by the follower itself: after `watch`'s command it belongs to that command.
+fn asks_help(program: &str, args: &[&str]) -> bool {
+    args.iter()
+        .take_while(|arg| **arg != "--" && (program != "watch" || arg.starts_with('-')))
+        .any(|arg| *arg == "--help")
 }
 
 /// The command line a dev-shell wrapper takes as one word (`nix develop -c '...'`).
@@ -165,17 +206,26 @@ fn timeout_bounds(words: &[String]) -> bool {
     false
 }
 
-/// `words` is the command as written: a script an interpreter runs (`node watch.js`) is not the `watch` program.
-fn follows(call: &Invocation, words: &[String]) -> bool {
+/// Whether `program` is a word of the command, not one read from a quoted script, which has its own check. A script an
+/// interpreter runs (`node watch.js`) is not the `watch` program.
+fn written(program: &str, words: &[String]) -> bool {
+    words.iter().any(|word| basename(word) == program)
+}
+
+fn follows(call: &Invocation, reads_file: bool) -> bool {
     if call.is_package_script {
         return false;
     }
 
     let args: Vec<&str> = call.args.iter().map(String::as_str).collect();
 
+    if asks_help(&call.program, &args) {
+        return false;
+    }
+
     match call.program.as_str() {
-        "watch" => words.iter().any(|word| basename(word) == "watch"),
-        "tail" => follow_flag(&args, "fF", "ncs") && names_a_file(&args),
+        "watch" => true,
+        "tail" => follow_flag(&args, "fF", "ncs") && (reads_file || names_a_file(&args)),
         "less" => args.contains(&"+F"),
         "journalctl" => follow_flag(&args, "f", "cunpogStUbDM"),
         "dmesg" => follow_flag(&args, "wW", "fln") || args.contains(&"--follow-new"),
@@ -183,9 +233,10 @@ fn follows(call: &Invocation, words: &[String]) -> bool {
             after("logs", &args).is_some_and(|rest| follow_flag(rest, "f", "cln"))
                 || after("get", &args).is_some_and(|rest| {
                     follow_flag(rest, "w", "lnof")
-                        || rest
-                            .iter()
-                            .any(|arg| matches!(*arg, "--watch" | "--watch-only"))
+                        || rest.iter().any(|arg| {
+                            let (name, value) = arg.split_once('=').unwrap_or((arg, "true"));
+                            matches!(name, "--watch" | "--watch-only") && value != "false"
+                        })
                 })
         }
         "docker" | "podman" | "docker-compose" | "podman-compose" => {
@@ -205,17 +256,18 @@ fn after<'a, 'b>(verb: &str, args: &'a [&'b str]) -> Option<&'a [&'b str]> {
 
 /// `--follow`, or one of `letters` in a short flag cluster before a letter that takes the rest of the word as its value.
 fn follow_flag(args: &[&str], letters: &str, value_letters: &str) -> bool {
-    args.iter().any(|arg| {
+    args.iter().take_while(|arg| **arg != "--").any(|arg| {
         if let Some(long) = arg.strip_prefix("--") {
             return long == "retry" && letters.contains('F')
                 || long.split('=').next() == Some("follow") && !long.ends_with("=false");
         }
 
         arg.strip_prefix('-').is_some_and(|cluster| {
-            cluster
-                .chars()
-                .take_while(|letter| !value_letters.contains(*letter))
-                .any(|letter| letters.contains(letter))
+            !cluster.ends_with("=false")
+                && cluster
+                    .chars()
+                    .take_while(|letter| !value_letters.contains(*letter))
+                    .any(|letter| letters.contains(letter))
         })
     })
 }
@@ -225,6 +277,9 @@ fn names_a_file(args: &[&str]) -> bool {
     let mut rest = args.iter();
 
     while let Some(arg) = rest.next() {
+        if *arg == "--" {
+            return rest.any(|operand| *operand != "-");
+        }
         let takes_next = matches!(*arg, "--lines" | "--bytes" | "--sleep-interval" | "--pid")
             || arg.starts_with('-') && !arg.starts_with("--") && arg.ends_with(['n', 'c', 's']);
 
@@ -673,6 +728,22 @@ mod tests {
     #[case::unit("journalctl -ufoo", false)]
     #[case::quoted("echo 'tail -f app.log'", false)]
     #[case::heredoc("cat > s.sh <<'EOF'\ntail -f x\nEOF", false)]
+    #[case::shell_argument("watch -n 5 bash -c 'date'", true)]
+    #[case::help_for_the_script("bash -c 'tail -f app.log' --help", true)]
+    #[case::help_for_the_watched("watch -n 1 make --help", true)]
+    #[case::watch_help("watch --help", false)]
+    #[case::called_function("logs() { tail -f app.log; }; logs", true)]
+    #[case::nested_function("a() { tail -f x; }; b() { a; }; b", true)]
+    #[case::uncalled_function("logs() { tail -f app.log; }; make test", false)]
+    #[case::stdin_file("tail -f < app.log", true)]
+    #[case::stdin_null("tail -f < /dev/null", false)]
+    #[case::stdin_build("tail -f < <(make test)", false)]
+    #[case::watch_value("kubectl get pods --watch=true", true)]
+    #[case::watch_only_value("oc get pods --watch-only=true", true)]
+    #[case::watch_off("kubectl get pods --watch=false", false)]
+    #[case::short_watch_off("kubectl get pods -w=false", false)]
+    #[case::dashed_file("tail -f -- -app.log", true)]
+    #[case::dashed_stdin("make test | tail -f -- -", false)]
     fn watches(#[case] cmd: &str, #[case] want: bool) {
         assert_eq!(shell_only_watches(cmd), want, "{cmd}");
     }
