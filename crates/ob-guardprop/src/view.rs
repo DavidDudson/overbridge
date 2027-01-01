@@ -65,10 +65,14 @@ pub(crate) fn describe(found: &Proposal, shown: Option<&str>, now_ms: i64) -> Ve
         .map_or_else(String::new, |name| {
             format!(", patch drafted by {}", plain_text(name))
         });
+    let closed = found
+        .reason
+        .as_deref()
+        .map_or_else(String::new, |why| format!(": {}", plain_text(why)));
     let mut rows = vec![
         format!("proposal   {}", found.id),
         format!("from       {}, {age} ago", plain_text(&found.ws)),
-        format!("status     {}{drafted}", found.status.word()),
+        format!("status     {}{closed}{drafted}", found.status.word()),
         "reason (written by the agent, not verified):".to_owned(),
     ];
 

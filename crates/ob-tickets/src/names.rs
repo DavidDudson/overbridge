@@ -5,7 +5,8 @@ use serde_json::Value;
 use crate::is_digits;
 
 /// The names of a label list: plain strings, or objects with a `name`.
-pub(crate) fn labels_of(labels: Option<&Value>) -> Vec<String> {
+#[must_use]
+pub fn labels_of(labels: Option<&Value>) -> Vec<String> {
     labels
         .and_then(Value::as_array)
         .into_iter()
@@ -98,7 +99,13 @@ mod tests {
     use rstest::rstest;
 
     use super::*;
-    use crate::{Kind, Tickets};
+    use crate::{Style, Tickets};
+
+    const STYLE: Style = Style {
+        normalize: |project, id| format!("{project}-{id}"),
+        workspace: String::new,
+        next_workspace: || None,
+    };
 
     #[rstest]
     #[case(Some("Add a retry: to Login!"), "app-add-a-retry-to-login")]
@@ -109,7 +116,7 @@ mod tests {
     #[case(Some("日本語"), "app-ENG-5")]
     #[case(None, "app-ENG-5")]
     fn names_a_workspace_from_the_title(#[case] title: Option<&str>, #[case] name: &str) {
-        let tickets = Tickets::new(Kind::Jira, "ENG", None);
+        let tickets = Tickets::new(STYLE, "ENG", None);
 
         let template = ["{repo}-{titl", "e}"].concat();
 

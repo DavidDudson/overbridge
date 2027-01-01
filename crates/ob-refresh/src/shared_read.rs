@@ -69,7 +69,7 @@ pub(crate) fn pr_views(
 
 /// An issue or PR as the item store holds it.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct Issue {
+pub struct Issue {
     pub title: String,
     pub state: String,
     pub url: String,
@@ -90,7 +90,7 @@ fn names(labels: Option<&Value>) -> Vec<String> {
 
 /// What the item store says of one number.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) enum Item {
+pub enum Item {
     Found(Issue),
     /// GitHub has none, or the server could not read it.
     Unread,

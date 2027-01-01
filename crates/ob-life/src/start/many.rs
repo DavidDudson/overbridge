@@ -295,7 +295,7 @@ impl Roster for Children<'_, '_> {
         let block = project_management(&config, (self.repo, &default)).ok()?;
         let bare = bare_path(&self.ctx.env.root, self.repo);
         let path = (self.ctx.var)("PATH");
-        let names = ItemNames::new(block, &bare, path.as_deref()).ok()?;
+        let names = ItemNames::new(block, &bare, path.as_deref(), self.ctx.items).ok()?;
         let name = names
             .workspace_name(id, self.repo, None, crate::next_major(self.ctx))
             .ok()?;

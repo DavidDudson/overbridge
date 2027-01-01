@@ -126,7 +126,19 @@ pub(crate) fn drive_with(
             var: &|key| vars.get(key).cloned(),
             obd,
             stdin: &|| stdin.to_owned(),
+            trackers: &[
+                ob_provider_github_issues_run::STATUS,
+                ob_provider_jira_run::STATUS,
+            ],
             providers: ob_provider::registry![],
+            items: &[
+                ob_provider_github_issues_run::ITEMS,
+                ob_provider_jira_run::ITEMS,
+            ],
+            tops: &[
+                ob_provider_github_issues_run::TOP,
+                ob_provider_jira_run::TOP,
+            ],
             before_window: &|| {
                 if let Some(hook) = before_window {
                     hook();

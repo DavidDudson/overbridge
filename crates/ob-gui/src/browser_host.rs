@@ -724,12 +724,12 @@ pub(super) fn toggle(shell: &mut Shell, window: &mut Window, cx: &mut Context<'_
         return;
     };
     if !listed(shell) {
-        shell.notice = Some("Open a workspace to see the browser".to_owned());
+        shell.reports.notice = Some("Open a workspace to see the browser".to_owned());
         cx.notify();
         return;
     }
     let Some(sides) = split_view::split_sides(shell) else {
-        shell.notice = Some("Widen the window to see the browser".to_owned());
+        shell.reports.notice = Some("Widen the window to see the browser".to_owned());
         cx.notify();
         return;
     };
@@ -770,13 +770,13 @@ fn open_address(shell: &mut Shell, window: &mut Window, cx: &mut Context<'_, She
         return;
     };
     if shell.header.apps.read().is_none() {
-        shell.notice = Some("Apps are not read yet".to_owned());
+        shell.reports.notice = Some("Apps are not read yet".to_owned());
         cx.notify();
         return;
     }
     let typed = field.read(cx).value().to_string();
     let Some(url) = normalize_url(&typed) else {
-        shell.notice = Some("Not an address the browser may open".to_owned());
+        shell.reports.notice = Some("Not an address the browser may open".to_owned());
         cx.notify();
         return;
     };
@@ -786,7 +786,7 @@ fn open_address(shell: &mut Shell, window: &mut Window, cx: &mut Context<'_, She
         shell.browser.failed.remove(&ws);
         start(shell, &ws, &at.repo, &url, true);
     } else {
-        shell.notice = Some("Add a repo to open a page".to_owned());
+        shell.reports.notice = Some("Add a repo to open a page".to_owned());
     }
     if let Some(page) = &shell.browser.page {
         window.focus(page, cx);
@@ -871,7 +871,7 @@ fn set_custom(shell: &mut Shell, typed: &str, cx: &mut Context<'_, Shell>) {
         shell.browser.size.custom = size;
         shell.save_layout(cx);
     } else {
-        shell.notice = Some(format!("A size is WIDTHxHEIGHT, each side 1 to {MAX_SIDE}"));
+        shell.reports.notice = Some(format!("A size is WIDTHxHEIGHT, each side 1 to {MAX_SIDE}"));
     }
     cx.notify();
 }

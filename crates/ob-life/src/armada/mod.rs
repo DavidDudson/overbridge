@@ -564,6 +564,7 @@ fn remove_members(ctx: &mut Ctx<'_>, name: &str, items: &[Item]) -> Result<Vec<I
                 err: &mut *ctx.err,
                 var: ctx.var,
                 obd: ctx.obd.map(|api| -> &dyn SessionApi { api }),
+                tops: ctx.tops,
             };
 
             match remove_workspace(ctx.env, ws, false, &mut io) {

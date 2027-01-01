@@ -204,6 +204,7 @@ impl ReviewPort for World<'_, '_> {
                 err: &mut *ctx.err,
                 var: ctx.var,
                 obd: ctx.obd.map(|api| -> &dyn crate::SessionApi { api }),
+                tops: ctx.tops,
             };
 
             match remove_workspace(ctx.env, &open.ws, true, &mut io) {

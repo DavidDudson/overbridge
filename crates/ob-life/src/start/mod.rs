@@ -486,6 +486,7 @@ fn open_workspace(ctx: &mut Ctx<'_>, at: &Opened<'_>) -> Result<(), Failure> {
             err: &mut *ctx.err,
             var: ctx.var,
             obd: ctx.obd.map(|api| -> &dyn crate::SessionApi { api }),
+            tops: ctx.tops,
         };
 
         match remove_workspace(ctx.env, name, true, &mut io) {
@@ -526,7 +527,7 @@ fn start(ctx: &mut Ctx<'_>, (repo, id): (&str, &str), flags: &Flags<'_>) -> Resu
     let block = project_management(&config, (repo, &default))?;
     let bare = bare_path(&ctx.env.root, repo);
     let path = (ctx.var)("PATH");
-    let names = ItemNames::new(block, &bare, path.as_deref()).map_err(Failure::say)?;
+    let names = ItemNames::new(block, &bare, path.as_deref(), ctx.items).map_err(Failure::say)?;
     let title = names
         .title(id)
         .map_err(Failure::say)?
