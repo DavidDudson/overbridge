@@ -98,7 +98,7 @@ pub(super) const fn out(shell: &Shell, panel: Panel) -> bool {
 pub(super) fn saved_sides(shell: &Shell) -> Sides {
     Panel::ALL
         .into_iter()
-        .fold(shell.diff_column.sides, |sides, panel| {
+        .fold(shell.diff.column.sides, |sides, panel| {
             shell
                 .popouts
                 .get(panel)
@@ -145,7 +145,7 @@ pub(super) fn move_out(
     window: &mut Window,
     cx: &mut Context<'_, Shell>,
 ) {
-    let sides = shell.diff_column.sides;
+    let sides = shell.diff.column.sides;
     let Some(side) = sides.side_of(panel.content()) else {
         return;
     };
@@ -155,8 +155,8 @@ pub(super) fn move_out(
         window: None,
         width: WIDTH,
     });
-    shell.diff_column.enlarged = None;
-    shell.diff_column.blur();
+    shell.diff.column.enlarged = None;
+    shell.diff.column.blur();
     split_view::set_sides(shell, sides.picked(side, sides.restored(None)), cx);
     rehome(shell, panel);
     window.focus(&shell.focus, cx);
@@ -181,7 +181,7 @@ pub(super) fn raise(shell: &Shell, panel: Panel, cx: &mut Context<'_, Shell>) ->
 /// A side that shows the panel again takes it back from its window.
 pub(super) fn sync(shell: &mut Shell, cx: &mut Context<'_, Shell>) {
     for panel in Panel::ALL {
-        if !shell.diff_column.sides.shows(panel.content()) {
+        if !shell.diff.column.sides.shows(panel.content()) {
             continue;
         }
         let Some(popout) = shell.popouts.slot(panel).take() else {
@@ -214,9 +214,9 @@ fn returned(shell: &mut Shell, panel: Panel, closed: WindowId, cx: &mut Context<
     };
     *shell.popouts.slot(panel) = None;
     rehome(shell, panel);
-    let sides = shell.diff_column.sides.picked(popout.side, panel.content());
+    let sides = shell.diff.column.sides.picked(popout.side, panel.content());
     split_view::set_sides(shell, sides, cx);
-    shell.diff_column.reveal(popout.side);
+    shell.diff.column.reveal(popout.side);
     cx.notify();
 }
 
@@ -263,7 +263,7 @@ fn opened_as<V: 'static>(
         Err(why) => {
             shell.report(format!("Could not open a window: {why}"));
             if let Some(popout) = shell.popouts.slot(panel).take() {
-                let sides = shell.diff_column.sides.picked(popout.side, panel.content());
+                let sides = shell.diff.column.sides.picked(popout.side, panel.content());
                 split_view::set_sides(shell, sides, cx);
             }
             cx.notify();

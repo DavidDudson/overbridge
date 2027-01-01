@@ -17,6 +17,7 @@ name = "ob-mcp"
 path = "src/main.rs"
 
 [dependencies]
+ob-shellview = { path = "../ob-shellview" }
 getrandom.workspace = true
 ob-cli = { path = "../ob-cli" }
 ob-config = { path = "../ob-config" }
@@ -36,6 +37,7 @@ serde_json.workspace = true
 thiserror.workspace = true
 
 [dev-dependencies]
+ob-provider-all = { path = "../ob-provider-all" }
 assert_cmd.workspace = true
 ob-inbox = { path = "../ob-inbox" }
 ob-testkit = { path = "../ob-testkit" }

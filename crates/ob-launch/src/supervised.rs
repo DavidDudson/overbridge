@@ -68,19 +68,19 @@ pub fn split_marker(argv: &[String]) -> Option<(Vec<String>, Vec<String>)> {
     ))
 }
 
-/// Uses the settings as they are now, for an implementer.
+/// Uses the settings as they are now, for the role the agent started in.
 ///
 /// # Errors
 /// As [`invoke`], or a wrapper hid the agent's arguments.
 pub fn supervised(
     site: &mut Site<'_>,
-    ws: &str,
+    (ws, role): (&str, LaunchRole),
     process_env: &Vars,
 ) -> Result<Supervised, Failure> {
     if ws == "@root" {
         return orchestrator(site, ws, process_env);
     }
-    let start = supervised_start(site, (ws, LaunchRole::Implementer), process_env)?;
+    let start = supervised_start(site, (ws, role), process_env)?;
     let env = start
         .env
         .into_iter()

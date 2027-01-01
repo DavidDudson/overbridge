@@ -493,7 +493,7 @@ fn icons(_: &Theme) -> Vec<AnyElement> {
 
 /// Every kind at full scope, then each size, then each result.
 fn check_icons(theme: &Theme) -> Vec<AnyElement> {
-    let test = CheckIcon::of("cargo test");
+    let test = CheckIcon::of("cargo test", crate::providers::PROVIDERS.vocabulary());
     let kinds = check_icon::KINDS.into_iter().map(|kind| {
         let icon = if kind == CheckKind::Refused {
             CheckIcon::REFUSED

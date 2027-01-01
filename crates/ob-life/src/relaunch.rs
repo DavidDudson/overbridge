@@ -186,6 +186,8 @@ fn signal_supervisor(
     if write_relaunch_request(&meta, ws, &request).is_err() {
         return false;
     }
+    // a restart someone asked for owes no resume
+    drop(ob_fs::owed::settle(&meta, ws));
     let sent = i32::try_from(launcher.pid)
         .ok()
         .and_then(Pid::from_raw)
@@ -241,24 +243,17 @@ pub(crate) fn restart_stranded(ctx: &mut Ctx<'_>, ws: &str) -> Result<bool, Fail
     let held = ORCHESTRATION.contains(&ws)
         || is_removing(&record, ctx.now_ms)
         || record.get("iceboxed").is_some_and(|mark| !mark.is_null())
+        || ob_fs::gui_focus::shown(&meta).flatten().as_deref() == Some(ws)
         || agent_of(&record)? != "claude";
-    let state = agent_state(
-        &meta,
-        ws,
-        std::time::Duration::from_millis(ctx.now_ms).as_secs_f64() * 1000.0,
-        &|pid| pid_alive(pid.into()),
-    );
+    let now = std::time::Duration::from_millis(ctx.now_ms).as_secs_f64() * 1000.0;
+    let resting = ob_fs::liveness::agent_state_path(&meta, ws).exists()
+        && turn_over(&meta, ws, now, &|pid| pid_alive(pid.into()));
     let Some(supervisor) = live_launcher(ctx, ws) else {
         return Ok(false);
     };
 
-    let seen = Seen {
-        // a missing or expired state may be a long call, so only a recorded rest counts
-        resting: state.is_some() && at_rest(state.as_deref()),
-        held,
-    };
-
-    if !may_restart(&seen) {
+    // only a recorded rest counts; a long idle agent's expired record still does, a stale busy one never
+    if !may_restart(&Seen { resting, held }) {
         return Ok(false);
     }
     claim_waiter(&meta, ws).map_err(|failed| Failure::say(failed.to_string()))?;

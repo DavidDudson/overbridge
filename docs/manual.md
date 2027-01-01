@@ -512,6 +512,7 @@ A mod is your own Claude Code plugin (a folder with `.claude-plugin/plugin.json`
 
 - Folder: `~/.claude/mods` (`$CLAUDE_CONFIG_DIR/mods`), or `mods-dir` (root only).
 - An edit to a linked mod applies after `/reload-plugins`; a new mod loads in workspaces started afterwards.
+- `mods-off` (root only) lists mods, yours or bundled, by plugin name. No workspace loads them from its next start or resume. Settings, Mods in the window edits it. A mod's drawings show only in the Claude Code view.
 - Bundled mods (such as `compact-work`, whose REPL rows say why a script ran and what it did) load from the package; your mod of the same name overrides one. `bundled-mods: false` turns them off.
 - A mod's hooks run outside the workspace guard, so `install`, `update` and `rm` refuse to run under Claude.
 
@@ -973,7 +974,7 @@ repos:
 | `pr-label-rules` | [PR labels](#agent) |
 | `max-workspaces` | [capacity](#how-many-workspaces) |
 | `working-hours` | `{ days, start, end }`: hours the weekly usage projection counts |
-| `mods-dir`, `bundled-mods` | [mods](#mods) |
+| `mods-dir`, `bundled-mods`, `mods-off` | [mods](#mods) |
 | `tmux-conf` | accepted, no effect |
 | `skill-extensions`, `persona-dirs` | skills and personas |
 | `watch` | [watch](#watch) and [automerge](#automerge): `enabled`, `idle-minutes`, `bots`, `nudge`, `nudge-cooldown-minutes`, `nudge-max`, `nudge-thaw`, `draft-hold-hours`, `skip-main-red`, `auto-sync`, `session`, `auto-idle-minutes`, `auto-context-tokens`, `automerge`, `landed-refresh` (refresh a PR chip as soon as it merges), `conditional-poll`, `reconcile-minutes`, `local-review`, `local-review-idle-minutes`, `webhooks` |

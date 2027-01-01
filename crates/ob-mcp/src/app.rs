@@ -1,3 +1,4 @@
+use ob_shellview::Vocabulary;
 use std::ffi::OsString;
 use std::fs;
 use std::io;
@@ -87,7 +88,8 @@ pub fn meta_dir() -> Option<PathBuf> {
 }
 
 /// An empty `OVERBRIDGE_OB` counts as unset.
-fn ob_program() -> OsString {
+#[must_use]
+pub fn ob_program() -> OsString {
     std::env::var_os(OB_VAR)
         .filter(|value| !value.is_empty())
         .unwrap_or_else(|| OsString::from(DEFAULT_OB))
@@ -141,12 +143,17 @@ pub fn run_stdio(exec: Box<dyn crate::server::Exec>, withheld: Withheld) -> Resu
 
 /// # Errors
 /// As `run_stdio`.
-pub fn run_child(history: ServeHistory, withheld: Withheld) -> Result<(), ServeError> {
+pub fn run_child(
+    history: ServeHistory,
+    vocabulary: Vocabulary,
+    withheld: Withheld,
+) -> Result<(), ServeError> {
     let child = Box::new(Subprocess::new(ob_program()));
     let commands = enabled(std::env::var(NATIVE_VAR).ok().as_deref());
 
     let ws = env_text("OVERBRIDGE_NAME").filter(|name| !name.is_empty());
-    let inner = Box::new(InProcess::new(meta_dir(), commands, child).with_history(history));
+    let inner =
+        Box::new(InProcess::new(meta_dir(), commands, child, vocabulary).with_history(history));
 
     let recorded = crate::record::Recorded::new(inner, meta_dir(), ws);
 

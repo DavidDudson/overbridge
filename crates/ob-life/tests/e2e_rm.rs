@@ -217,6 +217,7 @@ fn the_library_entry_words_a_refusal_as_an_error_and_removes_an_orphan() -> Res<
         root: world.root.clone(),
         cwd: world.root.clone(),
         name: None,
+        vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
     };
     let var = |_name: &str| None;
     let mut err = Vec::new();
@@ -409,7 +410,8 @@ fn identity(world: &World, repo: &str) -> Res<()> {
 
 /// The digest `GET /view/local/<ws>` would list now.
 fn listed_digest(world: &World, ws: &str) -> Res<String> {
-    let claims = ob_ws::local_claims(&world.root.join(".overbridge"), ws).ok_or("no workspace")?;
+    let claims =
+        ob_ws::read_local_claims(&world.root.join(".overbridge"), ws)?.ok_or("no workspace")?;
     let found = ob_ws::snapshots(&ob_ws::SystemLocalGit, &world.root.join(ws), &claims);
 
     Ok(ob_ws::digest(&found))

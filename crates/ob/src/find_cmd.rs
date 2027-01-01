@@ -57,7 +57,8 @@ fn answer(args: &[std::ffi::OsString]) -> Result<String, String> {
     if query.trim().is_empty() {
         return Err("find needs a query".to_owned());
     }
-    let env = Env::from_process().ok_or("cannot find the overbridge root")?;
+    let env = Env::from_process(ob::providers::PROVIDERS.vocabulary())
+        .ok_or("cannot find the overbridge root")?;
     let path = format!("view/find/{}", obd_client::encode_component(&query));
 
     served(&path).map_or_else(|| local(&env, &path), Ok)

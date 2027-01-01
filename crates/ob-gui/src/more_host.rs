@@ -151,16 +151,33 @@ pub(super) fn picker_press(
             this.focus_overlay(window, cx);
             ask_orchestrator_restart(this, call, window, cx);
         }
-        Some(call) => send_model(this, &call),
-        None => {}
+        Some(call) if send_model(this, &call) && this.sdk.running(&ws) => {
+            tell_session(this, &ws, &call, cx);
+        }
+        Some(_) | None => {}
     }
     cx.notify();
 }
 
-fn send_model(this: &mut Shell, call: &ActionCall) {
-    if let Err(message) = this.reach.actions.post(call) {
-        this.report(message);
+/// Whether obd took the choice.
+fn send_model(this: &mut Shell, call: &ActionCall) -> bool {
+    match this.reach.actions.post(call) {
+        Ok(()) => true,
+        Err(message) => {
+            this.report(message);
+            false
+        }
     }
+}
+
+/// The running session takes the choice too, from its next turn, and keeps the conversation.
+fn tell_session(this: &mut Shell, ws: &str, call: &ActionCall, cx: &mut Context<'_, Shell>) {
+    let Some(settings) = this.settings_of(ws) else {
+        return;
+    };
+    let (model, effort) = agent_picker::changes(settings, call);
+    let body = serde_json::json!({"type": "set-model", "model": model, "effort": effort});
+    super::sdk_view::tell(this, ws, &body, cx);
 }
 
 fn ask_orchestrator_restart(
@@ -409,7 +426,7 @@ pub(super) fn more_action(
             Err(reason) => this.notice = Some(reason.to_owned()),
         },
         More::Recheck => {
-            if let Some(top) = this.top.as_mut() {
+            if let Some(top) = this.tops.shown.as_mut() {
                 top.host.force_refresh();
             }
         }

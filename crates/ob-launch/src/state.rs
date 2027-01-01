@@ -4,8 +4,8 @@ use serde_json::{Map, Value};
 
 use ob_env::Env;
 use ob_fs::read_json;
-use ob_proto::state_view::Workspaces;
 pub use ob_proto::state_view::describe;
+use ob_proto::state_view::{Record as View, Workspaces};
 
 use crate::failure::Failure;
 
@@ -76,18 +76,15 @@ fn array_index(key: &str) -> Option<u32> {
 /// JavaScript's `Object.keys` order: integer-like names ascending, then the rest as written.
 #[must_use]
 pub fn js_key_order(map: &Record) -> Vec<&String> {
-    let mut numbered: Vec<(u32, &String)> = map
-        .keys()
-        .filter_map(|key| array_index(key).map(|index| (index, key)))
-        .collect();
-    numbered.sort_by_key(|(index, _key)| *index);
-    let named = map.keys().filter(|key| array_index(key).is_none());
+    let mut keys: Vec<&String> = map.keys().collect();
+    keys.sort_by_key(|key| js_rank(key));
 
-    numbered
-        .into_iter()
-        .map(|(_index, key)| key)
-        .chain(named)
-        .collect()
+    keys
+}
+
+/// Where a key sorts under a stable sort: every integer-like one first, by value.
+fn js_rank(key: &str) -> (bool, u32) {
+    array_index(key).map_or((true, 0), |index| (false, index))
 }
 
 /// In JavaScript's `Object.keys` order: integer-like names ascending, then the rest as written.
@@ -96,15 +93,17 @@ pub fn js_key_order(map: &Record) -> Vec<&String> {
 ///
 /// A [`Failure`] saying why it could not be done.
 pub fn repo_names(record: &Record) -> Result<Vec<String>, Failure> {
-    let repos = match record.get("repos") {
-        Some(Value::Object(repos)) => repos,
-        Some(other) => {
-            return Err(Failure::say(format!(
-                "state record has repos as {}",
-                describe(Some(other))
-            )));
-        }
-        None => return Err(Failure::say("state record has no repos")),
-    };
-    Ok(js_key_order(repos).into_iter().cloned().collect())
+    let view = View::new("", record);
+    if !view.has("repos") {
+        return Err(Failure::say("state record has no repos"));
+    }
+    let mut names = view.repo_names().ok_or_else(|| {
+        Failure::say(format!(
+            "state record has repos as {}",
+            describe(record.get("repos"))
+        ))
+    })?;
+    names.sort_by_key(|name| js_rank(name));
+
+    Ok(names.into_iter().map(str::to_owned).collect())
 }

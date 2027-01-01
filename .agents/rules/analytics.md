@@ -20,4 +20,5 @@ paths:
 - Answer `POST /history` from the database through `ob_history::store::Logs`, listing workspaces from the files; answer non-200 when the database cannot catch up or be read, so `ob` and the MCP server fall back to the files. Never ingest `asks` or `human-input`.
 - Share identical `POST /history` requests in flight and cap the distinct ones (`history_run::shared_reads`); read on a `Store::reader` connection, never the ingest mutex.
 - Keep `SQLITE_DEFAULT_MEMSTATUS=0` (`.cargo/config.toml`): the memory counters lock every allocation and serialize parallel reads. Give each reading thread its own connection.
+- obd keeps its own request tallies and process samples in `<meta>/obd-stats/` (`self_run.rs`), not in the database. `route_of` keeps only allowlisted path words, so a route never stores a workspace, repo or branch name; add a new route's words there.
 - Never store prompt text, Bash text or secrets.

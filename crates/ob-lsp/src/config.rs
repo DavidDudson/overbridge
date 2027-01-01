@@ -260,7 +260,7 @@ mod tests {
     use serde_json::json;
 
     const PROVIDERS: Providers =
-        Providers::new(&[ob_provider_rust::PROVIDER, ob_provider_typescript::PROVIDER]);
+        ob_provider::registry![ob_provider_rust::PROVIDER, ob_provider_typescript::PROVIDER];
 
     fn defaults() -> LspSection {
         LspSection::default().with_provider_servers(PROVIDERS)

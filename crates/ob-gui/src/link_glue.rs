@@ -35,7 +35,7 @@ fn set_down(shell: &mut Shell, down: bool) {
     if let Some(daemon) = &shell.reach.daemon {
         daemon.set_down(down);
     }
-    if let Some(top) = shell.top.as_mut().or(shell.parked.as_mut()) {
+    if let Some(top) = shell.tops.shown.as_mut().or(shell.tops.parked.as_mut()) {
         top.host.set_down(down);
     }
 }

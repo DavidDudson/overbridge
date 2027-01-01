@@ -35,7 +35,7 @@ fn review(env: &Env, args: &[String]) -> (Exit, String) {
     let words: Vec<&str> = args.iter().map(String::as_str).collect();
     let exit = run_as(
         env,
-        (ob_provider::Registry::new(&[]), crate::testkit::REVIEWERS),
+        (ob_provider::registry![], crate::testkit::REVIEWERS),
         &words,
         &mut Io {
             now_ms: 0,
@@ -110,6 +110,7 @@ fn run_case(state: &str, case: &Value) {
         cwd: root.clone(),
         root,
         name,
+        vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
     };
     let (exit, printed) = review(&env, &args);
 
@@ -164,6 +165,7 @@ fn every_recorded_panel_prints_what_typescript_printed() {
             cwd: root.clone(),
             root: root.clone(),
             name: None,
+            vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
         };
         let (exit, printed) = review(
             &env,
@@ -193,6 +195,7 @@ fn a_flag_or_word_that_does_not_fit_is_left_to_typescript() {
         cwd: root.clone(),
         root,
         name: None,
+        vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
     };
 
     for args in [
@@ -237,6 +240,7 @@ fn a_toggle_naming_a_hold_acts_only_on_that_hold(
         cwd: root.clone(),
         root,
         name: None,
+        vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
     };
     let args = ["toggle", "1", "--drop", "--ws", "w", "--at", at].map(str::to_owned);
 
@@ -256,6 +260,7 @@ fn under_an_agent_a_toggle_is_left_to_typescript_which_refuses_it() {
         cwd: root.clone(),
         root,
         name: None,
+        vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
     };
     let (mut out, mut err) = (Vec::new(), Vec::new());
     let mut io = Io {
@@ -267,7 +272,7 @@ fn under_an_agent_a_toggle_is_left_to_typescript_which_refuses_it() {
     assert_eq!(
         run_as(
             &env,
-            (ob_provider::Registry::new(&[]), crate::testkit::REVIEWERS),
+            (ob_provider::registry![], crate::testkit::REVIEWERS),
             &["toggle", "0"],
             &mut io,
             &|| true
@@ -308,4 +313,51 @@ fn only_a_typed_verb_under_the_next_major_is_refused(
         refused(&["post", "w"], next_major, from_action, &|| false),
         wanted
     );
+}
+
+#[rstest]
+#[case::syntax("{", "state.json: EOF while parsing an object at line 1 column 1\n")]
+#[case::workspaces(
+    r#"{"workspaces":[]}"#,
+    "state.json: workspaces is an array, not a mapping\n"
+)]
+#[case::record(
+    r#"{"workspaces":{"w":7}}"#,
+    "state.json: workspaces.w is a number, not a mapping\n"
+)]
+fn a_damaged_state_refuses_a_review_command_and_says_why(#[case] state: &str, #[case] why: &str) {
+    for args in [
+        vec!["show", "--ws", "w"],
+        vec!["toggle", "1", "--ws", "w"],
+        vec!["draft", "--ws", "w", "--discard", "1"],
+    ] {
+        let (_dir, root) = world(state, &Value::Null, None);
+        let env = Env {
+            cwd: root.clone(),
+            root,
+            name: None,
+            vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
+        };
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        let mut io = Io {
+            now_ms: 0,
+            out: &mut out,
+            err: &mut err,
+        };
+        let owned: Vec<&str> = args.clone();
+
+        let exit = run_as(
+            &env,
+            (
+                ob_provider::Registry::new(&[], &[]),
+                crate::testkit::REVIEWERS,
+            ),
+            &owned,
+            &mut io,
+            &|| false,
+        );
+
+        let said = String::from_utf8_lossy(&err).replace("overbridge: ", "");
+        assert_eq!((exit, said.as_str()), (Exit::Code(1), why), "{args:?}");
+    }
 }

@@ -207,6 +207,7 @@ mod tests {
             root: dir.path().to_path_buf(),
             cwd: dir.path().to_path_buf(),
             name: Some(ws.to_owned()),
+            vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
         };
 
         (dir, env)

@@ -45,6 +45,7 @@ tempfile.workspace = true
 rstest.workspace = true
 ob-perf = { path = "../ob-perf" }
 ob-testkit = { path = "../ob-testkit" }
+ob-provider-all = { path = "../ob-provider-all" }
 pretty_assertions.workspace = true
 
 [lints]

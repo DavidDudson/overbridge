@@ -29,6 +29,7 @@ mod tests {
             root: PathBuf::from("/r"),
             cwd: PathBuf::from("/r"),
             name: name.map(str::to_owned),
+            vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
         }
     }
 

@@ -21,7 +21,7 @@ const ROOT_ENV: &str = "OVERBRIDGE_ROOT";
 const READ_LIMIT: Duration = Duration::from_secs(30);
 
 /// `GET /view/settings`.
-pub(crate) fn view(program: &OsStr, root: &Path) -> Result<Value, String> {
+pub(crate) fn view(program: &OsStr, root: &Path, chats: &[String]) -> Result<Value, String> {
     let mut command = Command::new(program);
     command
         .args(["config", "settings"])
@@ -40,6 +40,7 @@ pub(crate) fn view(program: &OsStr, root: &Path) -> Result<Value, String> {
         file: read.file,
         settings: read.settings,
         repos: read.repos,
+        mods: crate::mods_view::rows(root, &meta_dir(root), chats),
         ..repos
     };
 
@@ -98,8 +99,15 @@ fn save(root: &Path, batch: &Batch, check: impl FnOnce(&str) -> Ran) -> Result<(
         let changes: Vec<_> = batch.settings.iter().map(SettingChange::borrowed).collect();
 
         // The child checked what the sections say.
-        save_settings(&root.join(ROOT_CONFIG_FILE), &Registry::default(), &changes)
-            .map_err(|why| why.to_string())?;
+        save_settings(
+            &root.join(ROOT_CONFIG_FILE),
+            (
+                &Registry::default(),
+                crate::providers::PROVIDERS.vocabulary(),
+            ),
+            &changes,
+        )
+        .map_err(|why| why.to_string())?;
     }
 
     if batch.drops.is_empty() {

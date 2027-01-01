@@ -41,7 +41,7 @@ impl InboxHost {
 fn drawn(shell: &Shell, ws: &str) -> Option<Side> {
     split_view::drawn_sides(shell, ws)
         .into_iter()
-        .find(|&side| shell.diff_column.sides.of(side) == Content::Inbox)
+        .find(|&side| shell.diff.column.sides.of(side) == Content::Inbox)
 }
 
 /// Reads the view of the workspace the panel has just come up for. Changes arrive as events. Cheap when nothing changed.
@@ -85,7 +85,7 @@ pub(super) fn toggle(shell: &mut Shell, cx: &mut Context<'_, Shell>) {
     let Some(ws) = shell.controller.workspaces().focused().map(str::to_owned) else {
         return;
     };
-    let sides = shell.diff_column.sides;
+    let sides = shell.diff.column.sides;
     let shown = drawn(shell, &ws);
     let (side, content) = match (shown, sides.side_of(Content::Inbox)) {
         (Some(side), _) => (side, sides.restored(shell.inbox.replaced)),
@@ -97,7 +97,7 @@ pub(super) fn toggle(shell: &mut Shell, cx: &mut Context<'_, Shell>) {
     }
     content_host::uncover(shell, &ws, cx);
     split_view::set_sides(shell, sides.picked(side, content), cx);
-    shell.diff_column.reveal(side);
+    shell.diff.column.reveal(side);
     content_host::picked(
         shell,
         Some(content).filter(|&content| content == Content::Inbox),
@@ -109,10 +109,16 @@ pub(super) fn toggle(shell: &mut Shell, cx: &mut Context<'_, Shell>) {
 /// Shows the turns beside the inbox with the turn that started at `at` selected.
 fn show_turn(shell: &mut Shell, at: u64, window: &mut Window, cx: &mut Context<'_, Shell>) {
     let ws = shell.controller.workspaces().focused().map(str::to_owned);
-    let Some(ws) = ws.filter(|ws| shell.top.as_ref().is_some_and(|top| top.host.ws() == ws)) else {
+    let Some(ws) = ws.filter(|ws| {
+        shell
+            .tops
+            .shown
+            .as_ref()
+            .is_some_and(|top| top.host.ws() == ws)
+    }) else {
         return;
     };
-    let Some(selected) = shell.top.as_mut().map(|top| top.turns.select(at)) else {
+    let Some(selected) = shell.tops.shown.as_mut().map(|top| top.turns.select(at)) else {
         return;
     };
     if selected == Selected::Gone {
@@ -135,7 +141,7 @@ fn show_turn(shell: &mut Shell, at: u64, window: &mut Window, cx: &mut Context<'
         split_view::set_sides(shell, sides, cx);
         shell.reveal_content(Content::Turns);
     } else {
-        shell.diff_column.single = None;
+        shell.diff.column.single = None;
     }
     shell.focus_turns(true);
     window.focus(&shell.focus, cx);
@@ -191,7 +197,8 @@ pub(super) fn element(
 
     let menu = shell.more.top_menu.as_ref().filter(|(read, _)| read == ws);
     let header = shell
-        .top
+        .tops
+        .shown
         .as_ref()
         .is_some_and(|top| top.host.loaded())
         .then(|| header_host::header(shell));

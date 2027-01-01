@@ -5,6 +5,7 @@ use super::{
 use crate::js::{def, put};
 use crate::problems::Problems;
 use crate::root_request::allow_entry;
+use ob_shellview::Vocabulary;
 use serde_json::{Value, json};
 
 const REQUEST_KEYS: &[&str] = &[
@@ -51,7 +52,11 @@ const MACHINE_KEYS: &[&str] = &[
 
 const REVIEW_ENV_KEYS: &[&str] = &["enabled", "max-active", "include-teams"];
 
-pub(super) fn parse_request(pred: &mut Problems, raw: Option<&Value>) -> Value {
+pub(super) fn parse_request(
+    pred: &mut Problems,
+    vocabulary: Vocabulary,
+    raw: Option<&Value>,
+) -> Value {
     let mut out = default_request();
     let Some(raw) = raw.filter(|result| !result.is_null()) else {
         return out;
@@ -81,7 +86,7 @@ pub(super) fn parse_request(pred: &mut Problems, raw: Option<&Value>) -> Value {
             let allowed: Vec<Value> = entries
                 .iter()
                 .enumerate()
-                .filter_map(|(idx, entry)| allow_entry(pred, idx, entry))
+                .filter_map(|(idx, entry)| allow_entry(pred, vocabulary, idx, entry))
                 .collect();
 
             put(&mut out, "allow", Value::Array(allowed));

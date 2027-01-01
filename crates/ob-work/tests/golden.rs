@@ -16,10 +16,10 @@ const BOTS: ob_prlist::Bots = ob_prlist::Bots(&[
     ob_provider_coderabbit_run::BOT,
 ]);
 
-const PROVIDERS: ob_provider::Registry = ob_provider::Registry::new(&[
+const PROVIDERS: ob_provider::Registry = ob_provider::registry![
     ob_provider_typescript::PROVIDER,
     ob_provider_git_hooks::PROVIDER,
-]);
+];
 
 type Res<T> = Result<T, Box<dyn Error>>;
 
@@ -66,6 +66,7 @@ fn world() -> Res<World> {
         cwd: root.join("w/app"),
         root: root.clone(),
         name: Some("w".to_owned()),
+        vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
     };
     let host = Host {
         home: root.join("home"),
@@ -236,6 +237,7 @@ fn init_and_repo_add_write_what_typescript_writes() -> Res<()> {
             cwd: base.clone(),
             root: root.clone(),
             name: None,
+            vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
         },
         root,
         host: Host {
@@ -813,6 +815,7 @@ fn silence_world() -> Res<(tempfile::TempDir, Env)> {
         cwd: root.clone(),
         root,
         name: None,
+        vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
     };
 
     Ok((dir, env))
@@ -965,6 +968,7 @@ fn silence_toggle_refuses_an_unlisted_url_while_the_work_list_is_unknown() -> Re
         cwd: dir.path().to_path_buf(),
         root: dir.path().to_path_buf(),
         name: None,
+        vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
     };
     let url = "https://github.com/acme/app/issues/9";
     let (mut out, mut err) = (Vec::new(), Vec::new());

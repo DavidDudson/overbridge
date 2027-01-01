@@ -178,8 +178,8 @@ fn reviews_on(cfg: &Value) -> bool {
 fn read_facts(meta: &Path, tops: &TopStore) -> Result<Value, String> {
     let root = meta.parent().ok_or("the meta dir has no parent")?;
     let file = root.join(ob_config::ROOT_CONFIG_FILE);
-    let layers =
-        ob_config::load_root_layers(&file).map_err(|err| format!("{}: {err}", file.display()))?;
+    let layers = ob_config::load_root_layers(&file, crate::providers::PROVIDERS.vocabulary())
+        .map_err(|err| format!("{}: {err}", file.display()))?;
     let cfg = layers.to_json();
     let state: State = read_json(&meta.join("state.json"))
         .map_err(|err| format!("state.json: {err}"))?
@@ -895,6 +895,24 @@ pub(crate) enum Beat {
     Ran(Box<WatchReport>),
 }
 
+/// Write a resume brief for each workspace whose agent left a turn unfinished; the effect holds the gates.
+fn resume_interrupted(port: &Port<'_>, meta: &Path) {
+    let boot = ob_fs::owed::boot_id();
+    let left: Vec<String> = port
+        .state()
+        .workspaces
+        .keys()
+        .filter(|ws| ob_fs::owed::abandoned(meta, ws, &boot, &pid_alive).is_some())
+        .cloned()
+        .collect();
+
+    for ws in left {
+        if let Err(err) = port.effect("resume-interrupted", &json!({ "ws": ws }), DELIVER_MS) {
+            tracing::warn!("watch: resuming {ws}: {err}");
+        }
+    }
+}
+
 /// Wake each workspace its inbox calls for; the effect holds the gates.
 fn wake_from_inbox(port: &Port<'_>, meta: &Path, enabled: bool) {
     let now = WatchStore::now(port);
@@ -985,6 +1003,7 @@ fn tick(run: &WatchRunner, rt: &Handle) -> Beat {
     port.record_ci_jobs();
     let enabled = port.config().enabled;
     if !enabled && !port.facts.reviews_on {
+        resume_interrupted(&port, &run.meta);
         wake_from_inbox(&port, &run.meta, enabled);
         return Beat::Skipped;
     }
@@ -1002,6 +1021,7 @@ fn tick(run: &WatchRunner, rt: &Handle) -> Beat {
         port.soft("reviews", "the review tick");
     }
     // last, so an event written this beat wakes this beat
+    resume_interrupted(&port, &run.meta);
     wake_from_inbox(&port, &run.meta, enabled);
     report.map_or(Beat::Skipped, |row| Beat::Ran(Box::new(row)))
 }

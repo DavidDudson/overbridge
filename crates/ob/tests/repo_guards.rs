@@ -3,6 +3,8 @@
 
 use std::fs;
 use std::io::Write as _;
+const WORDS: ob_shellview::Vocabulary = ob_provider_all::PROVIDERS.vocabulary();
+
 #[cfg(target_os = "linux")]
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
@@ -1673,6 +1675,7 @@ fn guard_refusal(command: &str, orchestrator_only: bool) -> Result<Option<String
                 native_loaded: false,
                 gh_direct: ob_guard::gh_direct::GhDirect::Refused,
             },
+            WORDS,
         )
     } else {
         check(
@@ -1685,6 +1688,7 @@ fn guard_refusal(command: &str, orchestrator_only: bool) -> Result<Option<String
                 gh_direct: ob_guard::gh_direct::GhDirect::Refused,
                 ..Ctx::default()
             },
+            WORDS,
         )
     };
     Ok(match verdict {
@@ -1811,6 +1815,7 @@ fn native_refusal(command: &str) -> Result<Option<String>, String> {
             native_loaded: true,
             ..Ctx::default()
         },
+        WORDS,
     );
     Ok(match verdict {
         Verdict::Block(why) => Some(why).filter(|why| why.starts_with("call the native tool")),

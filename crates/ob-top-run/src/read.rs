@@ -1,3 +1,4 @@
+use ob_proto::state_view::{self, Record, StateError, Workspaces};
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -30,10 +31,6 @@ impl std::fmt::Debug for System<'_> {
     }
 }
 
-fn json_file(path: &Path) -> Option<Value> {
-    serde_json::from_str(&std::fs::read_to_string(path).ok()?).ok()
-}
-
 #[must_use]
 pub fn read_cache(held: Option<Value>) -> Cache {
     let Some(raw) = held else {
@@ -59,33 +56,43 @@ pub fn read_cache(held: Option<Value>) -> Cache {
 }
 
 /// The workspace folder and each claimed repo's checkout and claim, in state order.
-#[must_use]
-pub fn workspace_scope(env: &Env, ws: &str) -> Scope {
-    let state = json_file(&env.meta().join("state.json"));
-    let repos = state
-        .as_ref()
-        .and_then(|found| found.get("workspaces")?.get(ws)?.get("repos")?.as_object())
-        .map_or_default(|claims| {
-            claims
-                .iter()
-                .map(|(repo, claim)| RepoAt {
-                    repo: repo.clone(),
-                    dir: env.root.join(ws).join(repo).to_string_lossy().into_owned(),
-                    claim: Claim {
-                        branch: claim
-                            .get("branch")
-                            .and_then(Value::as_str)
-                            .map(str::to_owned),
-                        pr: claim.get("pr").and_then(Value::as_u64),
-                    },
-                })
-                .collect()
-        });
+///
+/// # Errors
+///
+/// `state.json` is unreadable, or a value read from it has the wrong shape.
+pub fn workspace_scope(env: &Env, ws: &str) -> Result<Scope, StateError> {
+    let state = state_view::read(std::fs::read_to_string(env.meta().join("state.json")))?;
+    let claims = match &state {
+        Some(state) => Workspaces::of(state)?
+            .record(ws)?
+            .map(Record::claims)
+            .transpose()?
+            .unwrap_or_default(),
+        None => Vec::new(),
+    };
+    let repos = claims
+        .into_iter()
+        .map(|claim| {
+            Ok(RepoAt {
+                repo: claim.repo().to_owned(),
+                dir: env
+                    .root
+                    .join(ws)
+                    .join(claim.repo())
+                    .to_string_lossy()
+                    .into_owned(),
+                claim: Claim {
+                    branch: claim.branch()?.map(str::to_owned),
+                    pr: claim.pr()?,
+                },
+            })
+        })
+        .collect::<Result<_, StateError>>()?;
 
-    Scope {
+    Ok(Scope {
         dir: env.root.join(ws).to_string_lossy().into_owned(),
         repos,
-    }
+    })
 }
 
 fn ide_of(config: &Value) -> Option<Ide> {
@@ -143,7 +150,7 @@ impl<'sys> System<'sys> {
     pub fn new(env: &'sys Env, tops: Tops<'sys>) -> Self {
         Self {
             env,
-            root: RefCell::new(RootCache::new(env.root.join("config.yml"))),
+            root: RefCell::new(RootCache::new(env.root.join("config.yml"), env.vocabulary)),
             tops,
         }
     }

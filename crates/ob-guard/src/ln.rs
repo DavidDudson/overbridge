@@ -1,5 +1,6 @@
 //! `ln -s` reads a relative target from the folder the link lives in, not the working directory.
 
+use ob_shellview::Vocabulary;
 use std::path::{Path, PathBuf};
 
 use ob_shellview::{Invocation, command_invocations};
@@ -42,7 +43,7 @@ pub(crate) fn named(
 ) -> Vec<PathBuf> {
     let links: Vec<Links> = dirs
         .iter()
-        .filter_map(|dir| links(piece, scope, dir))
+        .filter_map(|dir| links(piece, scope, dir, scope.vocabulary))
         .collect();
 
     if *settled {
@@ -71,7 +72,7 @@ pub(crate) fn named(
 
 /// `None` for anything but a plain `ln -s`, alone or behind `overbridge shell|request ... --`, so every word of it is
 /// then read from the working directory.
-fn links(piece: &str, scope: &Scope<'_>, dir: &Path) -> Option<Links> {
+fn links(piece: &str, scope: &Scope<'_>, dir: &Path, vocabulary: Vocabulary) -> Option<Links> {
     // a redirect, pipe or substitution changes which words are operands
     if piece.contains([
         '<', '>', '|', '&', '`', '$', '(', ')', '{', '}', '*', '?', '[', '\\',
@@ -79,7 +80,7 @@ fn links(piece: &str, scope: &Scope<'_>, dir: &Path) -> Option<Links> {
         return None;
     }
 
-    let [call] = <[_; 1]>::try_from(command_invocations(piece)).ok()?;
+    let [call] = <[_; 1]>::try_from(command_invocations(piece, vocabulary)).ok()?;
     let first = program(piece.split_whitespace().next()?);
 
     let (cwd, argv) = match first {

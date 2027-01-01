@@ -9,6 +9,7 @@ use ob_machine::usage_pass::{Against, COMPARABLE_MS, sample};
 use ob_machine::usage_record::sample_processes;
 use ob_proc::model::ProcInfo;
 use ob_proc::usage::{Group, Snapshot};
+use ob_proto::state_view::StateError;
 
 use crate::{Exit, Io, Stored, jsnum, scan};
 
@@ -129,46 +130,53 @@ fn sample_with_baseline(
     now_ms: f64,
     feed: &mut Feed<'_>,
     pace: &dyn Pace,
-) -> Option<Snapshot> {
+) -> Result<Option<Snapshot>, StateError> {
     let meta = env.meta();
     let previous = (feed.stored)().filter(|item| now_ms - item.at < COMPARABLE_MS);
 
     if previous.is_some() {
-        return Some(sample(
+        let Some(procs) = (feed.list)() else {
+            return Ok(None);
+        };
+
+        return sample(
             &env.root,
             &meta,
-            &(feed.list)()?,
+            &procs,
             now_ms,
             Against {
                 previous: previous.as_ref(),
                 gpu: (feed.gpu)().as_ref(),
             },
-        ));
+        )
+        .map(Some);
     }
 
     // Linux gives no CPU share from one sample, so take two
-    let first = sample(
-        &env.root,
-        &meta,
-        &(feed.list)()?,
-        now_ms,
-        Against::default(),
-    );
+    let Some(procs) = (feed.list)() else {
+        return Ok(None);
+    };
+    let first = sample(&env.root, &meta, &procs, now_ms, Against::default())?;
 
     pace.pause(BASELINE);
 
     let later = BASELINE.as_secs_f64().mul_add(1000.0, now_ms);
 
-    Some(sample(
+    let Some(procs) = (feed.list)() else {
+        return Ok(None);
+    };
+
+    sample(
         &env.root,
         &meta,
-        &(feed.list)()?,
+        &procs,
         later,
         Against {
             previous: Some(&first),
             gpu: (feed.gpu)().as_ref(),
         },
-    ))
+    )
+    .map(Some)
 }
 
 pub(crate) struct Feed<'run> {
@@ -188,10 +196,18 @@ pub(crate) fn run_with(
 ) -> Exit {
     // the clock is whole milliseconds, well inside what a float holds exactly
     let now_ms = io.now_ms.to_string().parse().unwrap_or(0.0);
-    let Some(snapshot) = sample_with_baseline(env, now_ms, feed, pace) else {
-        let _written = writeln!(io.err, "{NO_PROCS}");
+    let snapshot = match sample_with_baseline(env, now_ms, feed, pace) {
+        Ok(Some(snapshot)) => snapshot,
+        Ok(None) => {
+            let _written = writeln!(io.err, "{NO_PROCS}");
 
-        return Exit::Code(1);
+            return Exit::Code(1);
+        }
+        Err(fault) => {
+            let _written = writeln!(io.err, "overbridge usage: {fault}");
+
+            return Exit::Code(1);
+        }
     };
     let text = if args.contains(&"--json") {
         jsnum::pretty(serde_json::to_value(&snapshot.groups).unwrap_or_default())
@@ -292,6 +308,7 @@ mod tests {
             cwd: root.clone(),
             root,
             name: None,
+            vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
         };
         let pace = Counting(Cell::new(0));
         let (mut out, mut err) = (Vec::new(), Vec::new());
@@ -342,6 +359,63 @@ mod tests {
     }
 
     #[test]
+    fn a_damaged_state_fails_before_any_wait() -> std::io::Result<()> {
+        let dir = tempfile::tempdir()?;
+        let env = Env {
+            cwd: dir.path().to_path_buf(),
+            root: dir.path().to_path_buf(),
+            name: None,
+        };
+        std::fs::create_dir_all(env.meta())?;
+        std::fs::write(env.meta().join("state.json"), "[]")?;
+        let recent = Snapshot {
+            at: 4_000.0,
+            groups: Vec::new(),
+            cpu_seconds: BTreeMap::new(),
+        };
+
+        for stored in [None, Some(recent)] {
+            let pace = Counting(Cell::new(0));
+            let (mut out, mut err) = (Vec::new(), Vec::new());
+
+            let exit = run_with(
+                &env,
+                &[],
+                &mut Io {
+                    now_ms: 5_000,
+                    out: &mut out,
+                    err: &mut err,
+                },
+                &mut Feed {
+                    list: &mut || Some(Vec::new()),
+                    stored: &|| stored.clone(),
+                    gpu: &|| None,
+                },
+                &pace,
+            );
+
+            assert_eq!(
+                (
+                    exit,
+                    out,
+                    String::from_utf8_lossy(&err).into_owned(),
+                    pace.0.get()
+                ),
+                (
+                    Exit::Code(1),
+                    Vec::new(),
+                    "overbridge usage: state.json: expected a mapping, got an array\n".to_owned(),
+                    0
+                ),
+                "stored: {}",
+                stored.is_some()
+            );
+        }
+
+        Ok(())
+    }
+
+    #[test]
     fn a_recent_server_sample_saves_the_second_one() -> Result<(), serde_json::Error> {
         let dir = tempfile::tempdir().map(tempfile::TempDir::keep);
         let root = dir.unwrap_or_default();
@@ -349,6 +423,7 @@ mod tests {
             cwd: root.clone(),
             root,
             name: None,
+            vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
         };
         let stored = Snapshot {
             at: 4_000.0,

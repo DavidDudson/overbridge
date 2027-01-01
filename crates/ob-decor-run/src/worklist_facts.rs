@@ -145,6 +145,7 @@ mod tests {
             cwd: root.clone(),
             root,
             name: None,
+            vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
         };
 
         let facts = worklist_facts(&env, &Committed, &[row]);

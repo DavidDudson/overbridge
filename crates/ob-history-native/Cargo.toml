@@ -13,10 +13,12 @@ publish.workspace = true
 name = "ob_history_native"
 
 [dependencies]
+ob-shellview = { path = "../ob-shellview" }
 ob-tickets = { path = "../ob-tickets" }
 ob-ids = { path = "../ob-ids" }
 ob-config = { path = "../ob-config" }
 ob-fs = { path = "../ob-fs" }
+ob-proto = { path = "../ob-proto" }
 ob-gh = { path = "../ob-gh" }
 ob-history = { path = "../ob-history" }
 ob-gitrun = { path = "../ob-gitrun" }
@@ -26,6 +28,7 @@ serde.workspace = true
 serde_json = { workspace = true, features = ["float_roundtrip"] }
 
 [dev-dependencies]
+ob-provider-all = { path = "../ob-provider-all" }
 ob-job = { path = "../ob-job" }
 pretty_assertions.workspace = true
 rstest.workspace = true

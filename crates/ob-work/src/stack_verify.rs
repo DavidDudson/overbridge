@@ -687,6 +687,7 @@ mod tests {
             cwd: cwd.to_path_buf(),
             root: cwd.to_path_buf(),
             name: None,
+            vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
         };
         let (mut out, mut err) = (Vec::new(), Vec::new());
         let exit = run(

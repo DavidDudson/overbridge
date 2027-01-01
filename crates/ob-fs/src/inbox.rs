@@ -26,8 +26,9 @@ pub fn path(meta: &Path, ws: &str) -> PathBuf {
 
 /// Priority: lower acts first.
 const CHECK_RESULT: (&str, u8) = ("check-result", 3);
-const CATEGORIES: [(&str, u8, Option<WakeClass>); 10] = [
+const CATEGORIES: [(&str, u8, Option<WakeClass>); 11] = [
     ("login", 1, Some(WakeClass::Task)),
+    ("interrupted", 1, Some(WakeClass::Task)),
     ("conflict", 0, Some(WakeClass::Task)),
     ("ci-failure", 1, Some(WakeClass::Task)),
     ("message", 1, None),
@@ -1127,7 +1128,8 @@ pub fn push(
 /// A longer message is also written to a file named in the event.
 const REPORT_OVER: usize = 800;
 
-/// Claimed by a workspace's idle waiter; its presence says the session can be woken.
+/// Claimed by a workspace's idle waiter: a running pid says the session can be woken, an empty file that a restart was
+/// asked for.
 #[must_use]
 pub fn waiter_path(meta: &Path, ws: &str) -> PathBuf {
     meta.join("inbox").join(format!("{ws}.waiter"))
@@ -1136,10 +1138,31 @@ pub fn waiter_path(meta: &Path, ws: &str) -> PathBuf {
 /// A new session with no waiter after this long is taken to have none.
 const WAITER_GRACE_MS: u64 = 60_000;
 
-/// An event waits for a session no waiter will wake: one started with settings from before the waiter.
+/// A pid counts while its process runs, or while the agent's record is fresh: at a turn's end the next waiter has not
+/// written its pid yet. A file with no pid is a restart already asked for.
+fn waiter_held(meta: &Path, ws: &str, now_ms: u64) -> bool {
+    fs::read_to_string(waiter_path(meta, ws)).is_ok_and(|token| {
+        token
+            .parse()
+            .ok()
+            .is_none_or(|pid| crate::liveness::pid_alive(pid) || just_recorded(meta, ws, now_ms))
+    })
+}
+
+fn just_recorded(meta: &Path, ws: &str, now_ms: u64) -> bool {
+    fs::metadata(crate::liveness::agent_state_path(meta, ws))
+        .and_then(|record| record.modified())
+        .ok()
+        .and_then(|at| at.duration_since(std::time::UNIX_EPOCH).ok())
+        .is_some_and(|at| {
+            u128::from(now_ms) < at.as_millis().saturating_add(u128::from(WAITER_GRACE_MS))
+        })
+}
+
+/// An event waits for a session no waiter will wake: its waiter was killed, or never started.
 #[must_use]
 pub fn stranded(meta: &Path, ws: &str, now_ms: u64) -> bool {
-    if waiter_path(meta, ws).exists() {
+    if waiter_held(meta, ws, now_ms) {
         return false;
     }
     let inbox: Option<Value> = fs::read_to_string(path(meta, ws))
@@ -1375,6 +1398,29 @@ mod tests {
             [true, false]
         );
         assert_eq!(has_unread(meta.path(), "w1"), false);
+    }
+
+    #[rstest]
+    #[case::running(std::process::id(), false)]
+    #[case::killed(999_999_999, true)]
+    fn a_waiter_holds_a_session_only_while_it_runs(#[case] pid: u32, #[case] want: bool) {
+        let meta = tempfile::tempdir().unwrap();
+        seed(meta.path(), &json!([event("a", 1, "one")]));
+        fs::write(waiter_path(meta.path(), "w1"), pid.to_string()).unwrap();
+
+        assert_eq!(stranded(meta.path(), "w1", 70_000), want);
+    }
+
+    #[test]
+    fn a_dead_waiter_is_not_stranded_while_the_turn_has_just_ended() {
+        let meta = tempfile::tempdir().unwrap();
+        seed(meta.path(), &json!([event("a", 1, "one")]));
+        fs::write(waiter_path(meta.path(), "w1"), "999999999").unwrap();
+        let record = crate::liveness::agent_state_path(meta.path(), "w1");
+        fs::create_dir_all(record.parent().unwrap()).unwrap();
+        fs::write(record, "{}").unwrap();
+
+        assert_eq!(stranded(meta.path(), "w1", 70_000), false);
     }
 
     #[test]

@@ -1,5 +1,6 @@
 //! The check history record, the workspace's queue class, and the command redaction behind estimate keys.
 
+use ob_shellview::Vocabulary;
 use std::collections::BTreeMap;
 use std::fs;
 use std::io;
@@ -25,8 +26,8 @@ use crate::targets::targets_of;
 /// A history file is cut to its newest half past this many bytes.
 pub const MAX_FILE_BYTES: u64 = 4 * 1024 * 1024;
 
-const TASK_RUNNERS: &[&str] = &["just", "make", "task", "nx", "turbo", "mise"];
-const PACKAGE_MANAGERS: &[&str] = &["bun", "npm", "pnpm", "yarn"];
+/// Task runners no provider owns.
+const TASK_RUNNERS: &[&str] = &["just", "make", "task", "mise"];
 const VALUE_FLAGS: &[&str] = &[
     "-C",
     "-f",
@@ -61,8 +62,12 @@ fn is_assignment(word: &str) -> bool {
 
 /// The class of a command: what it checks, by `recipes` (the repo's `check-kinds`) before the built-in tables.
 #[must_use]
-pub fn classify_command(command: &str, recipes: &[(String, CheckKind)]) -> CommandClass {
-    match check_kind(command, recipes) {
+pub fn classify_command(
+    command: &str,
+    recipes: &[(String, CheckKind)],
+    vocabulary: Vocabulary,
+) -> CommandClass {
+    match check_kind(command, recipes, vocabulary) {
         CheckKind::Test => CommandClass::Test,
         CheckKind::Lint => CommandClass::Lint,
         CheckKind::Typecheck => CommandClass::Typecheck,
@@ -115,18 +120,20 @@ fn runner_args<'a>(words: &[&'a str]) -> Vec<&'a str> {
 
 /// The task a runner runs, else the command's label.
 #[must_use]
-pub fn command_group(command: &str) -> String {
+pub fn command_group(command: &str, vocabulary: Vocabulary) -> String {
     let all: Vec<&str> = words(command)
         .filter(|writer| !is_assignment(writer))
         .collect();
-    let at = all
-        .iter()
-        .position(|writer| TASK_RUNNERS.contains(writer) || PACKAGE_MANAGERS.contains(writer));
+    let at = all.iter().position(|writer| {
+        TASK_RUNNERS.contains(writer)
+            || vocabulary.runs_named_tasks(writer)
+            || vocabulary.is_package_manager(writer)
+    });
 
     if let Some(at) = at {
         let rest = runner_args(all.get(at.saturating_add(1)..).unwrap_or_default());
         let runner = all.get(at).copied().unwrap_or("");
-        let task = if PACKAGE_MANAGERS.contains(&runner)
+        let task = if vocabulary.is_package_manager(runner)
             && rest
                 .first()
                 .is_some_and(|writer| EXEC_WORDS.contains(writer))
@@ -262,6 +269,8 @@ pub struct Run<'a> {
     pub ticket: &'a Ticket,
     /// The repo's `check-kinds`.
     pub recipes: &'a [(String, CheckKind)],
+    /// The tool names that classify the command.
+    pub vocabulary: Vocabulary,
     /// Epoch ms when the run started, or when the queue gave up.
     pub started_ms: i64,
     /// Epoch ms when it ended; none for a check that never ran.
@@ -323,15 +332,15 @@ pub fn build(run: &Run<'_>) -> CheckRecord {
         ),
         Ended::Killed => (None, None, None, Some(true), None),
     };
-    let found = targets_of(&me.command);
+    let found = targets_of(&me.command, run.vocabulary);
 
     CheckRecord {
         at: u64::try_from(at).unwrap_or(0),
         repo: me.repo.clone(),
         command: command_label(&me.command),
         full: Some(redact_command(&me.command)),
-        group: Some(command_group(&me.command)),
-        cls: classify_command(&me.command, run.recipes),
+        group: Some(command_group(&me.command, run.vocabulary)),
+        cls: classify_command(&me.command, run.recipes, run.vocabulary),
         classifier: Some(CLASSIFIER),
         queued_ms: Number::from(queued_ms),
         waits_ms: keyed(&waits),
@@ -505,7 +514,7 @@ pub fn reuse(
     at: i64,
     repo: &str,
     command: &str,
-    recipes: &[(String, CheckKind)],
+    (recipes, vocabulary): (&[(String, CheckKind)], Vocabulary),
     outcome: ReuseOutcome,
 ) -> CheckReuseRecord {
     CheckReuseRecord {
@@ -513,8 +522,8 @@ pub fn reuse(
         repo: repo.to_owned(),
         command: command_label(command),
         full: Some(redact_command(command)),
-        group: Some(command_group(command)),
-        cls: classify_command(command, recipes),
+        group: Some(command_group(command, vocabulary)),
+        cls: classify_command(command, recipes, vocabulary),
         classifier: Some(CLASSIFIER),
         outcome,
         extra: Map::new(),

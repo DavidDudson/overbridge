@@ -1,20 +1,26 @@
 use std::path::{Path, PathBuf};
 
 use ob_env::Env;
+use ob_proto::state_view::StateError;
 use serde_json::{Value, json};
 
 use super::reviewers::LocalReviewer;
-use super::{is_review_environment, status};
+use super::{review_value, status};
 
 pub(super) fn path(meta: &Path, ws: &str) -> PathBuf {
     meta.join("review-progress").join(format!("{ws}.json"))
+}
+
+/// Why the running workspace's progress cannot be recorded: its state is damaged.
+pub(super) fn damage(env: &Env) -> Option<StateError> {
+    review_value(env, env.name.as_deref()?).err()
 }
 
 pub(super) fn start(env: &Env, local: &[LocalReviewer], dir: &Path, plan: &str) {
     let Some(ws) = env
         .name
         .as_deref()
-        .filter(|ws| is_review_environment(env, ws))
+        .filter(|ws| matches!(review_value(env, ws), Ok(Some(_))))
     else {
         return;
     };
@@ -61,6 +67,7 @@ mod tests {
             cwd: root.clone(),
             root: root.clone(),
             name: Some(ws.to_owned()),
+            vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
         };
         let plan = r#"{"personas":[{"name":"security"}],"codeReview":true}"#;
 

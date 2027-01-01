@@ -39,7 +39,7 @@ use crate::fonts::Typeset as _;
 use crate::lines_view;
 use crate::lucide::Lucide;
 use crate::match_text::marked;
-use crate::{settings_agents, settings_buttons, settings_states};
+use crate::{settings_agents, settings_buttons, settings_mods, settings_states};
 
 #[path = "settings_repos_view.rs"]
 mod repos;
@@ -62,6 +62,8 @@ pub(crate) enum Act {
     /// A row of the Agents table: its model and its effort.
     ResetRole(Vec<&'static str>),
     ToggleButton(String),
+    /// A mod switched on or off.
+    ToggleMod(String),
     /// A button moved left (true) or right.
     MoveButton(String, bool),
     ResetPage,
@@ -321,6 +323,7 @@ pub(crate) fn control(
         Control::Patterns { reason } => patterns(id, row, reason, theme, on_act),
         Control::States => settings_states::table(pane, locked, theme, on_act),
         Control::Buttons => settings_buttons::table(pane, locked, theme, on_act),
+        Control::Mods => settings_mods::table(pane, locked, theme, on_act),
     }
 }
 

@@ -14,7 +14,7 @@ fn replays_the_typescript_corpus() {
 
     for line in text.lines().filter(|line| !line.is_empty()) {
         let expected: Value = serde_json::from_str(line).expect("each line is JSON");
-        let got = replay(&expected);
+        let got = replay(&expected, ob_provider_all::PROVIDERS.vocabulary());
 
         cases += 1;
 

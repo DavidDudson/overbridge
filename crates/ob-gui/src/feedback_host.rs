@@ -30,7 +30,7 @@ pub(super) struct FeedbackHost {
 fn drawn(shell: &Shell, ws: &str) -> Option<Side> {
     split_view::drawn_sides(shell, ws)
         .into_iter()
-        .find(|&side| shell.diff_column.sides.of(side) == Content::Feedback)
+        .find(|&side| shell.diff.column.sides.of(side) == Content::Feedback)
 }
 
 /// Reads the view of the workspace the panel has just come up for. Changes arrive as events. Cheap when nothing changed.
@@ -83,7 +83,7 @@ pub(super) fn toggle(shell: &mut Shell, cx: &mut Context<'_, Shell>) {
     let Some(ws) = shell.controller.workspaces().focused().map(str::to_owned) else {
         return;
     };
-    let sides = shell.diff_column.sides;
+    let sides = shell.diff.column.sides;
     let shown = drawn(shell, &ws);
     let (sides, side) = if let Some(side) = shown {
         (sides.without_feedback(shell.feedback.replaced.take()), side)
@@ -104,7 +104,7 @@ pub(super) fn toggle(shell: &mut Shell, cx: &mut Context<'_, Shell>) {
     };
     content_host::uncover(shell, &ws, cx);
     split_view::set_sides(shell, sides, cx);
-    shell.diff_column.reveal(side);
+    shell.diff.column.reveal(side);
     content_host::picked(shell, shown.is_none().then_some(Content::Feedback));
     sync(shell, cx);
     cx.notify();
@@ -122,7 +122,7 @@ fn press(shell: &mut Shell, ws: &str, id: &str, cx: &mut Context<'_, Shell>) {
     let (code, commits) = feedback_panel::code(item);
     shell.feedback.picked = Some((ws.to_owned(), id.to_owned()));
     // a one-pane window draws the list over the diff it points at
-    shell.diff_column.single = None;
+    shell.diff.column.single = None;
     // a side picked from the diff's menu leaves no diff beside the list
     let lost = split_view::split_sides(shell).filter(|sides| !sides.shows(Content::Diff));
     if let Some(sides) = lost.filter(|_| !split_view::editor_runs(shell, ws)) {

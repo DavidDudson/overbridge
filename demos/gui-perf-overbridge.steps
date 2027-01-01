@@ -1,0 +1,25 @@
+wait 1500
+move 805 21
+click
+wait 1500
+move 36 454
+click
+wait 1000
+key v
+key v
+key v
+key v
+key v
+key v
+key v
+key v
+key v
+key v
+key v
+key v
+key v
+wait 5000
+key v
+wait 4000
+key v
+wait 5000

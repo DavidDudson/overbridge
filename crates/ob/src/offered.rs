@@ -34,7 +34,7 @@ fn checkouts(folder: &Path) -> Vec<PathBuf> {
 
 /// The MCP tools no checkout of the bound workspace has a provider for.
 pub(crate) fn tools() -> BTreeSet<&'static str> {
-    Env::from_process()
+    Env::from_process(PROVIDERS.vocabulary())
         .and_then(|env| {
             let folder = env.root.join(env.name.as_deref()?);
 
@@ -48,7 +48,7 @@ pub(crate) fn tools() -> BTreeSet<&'static str> {
 
 /// The plugin skills the config of the checkout at `dir` turns off.
 pub(crate) fn disabled_skills(dir: &Path) -> Vec<(&'static str, &'static str)> {
-    Env::from_process()
+    Env::from_process(PROVIDERS.vocabulary())
         .and_then(|env| activations(&env, dir))
         .map_or_default(|found| ob_provider::disabled_skills(PROVIDERS, &found))
 }

@@ -43,7 +43,8 @@ pub use launch::{
     resolve_settings, role_launch, uses_claude_only, with_effort, with_model,
 };
 pub use local_work::{
-    LocalClaim, LocalGit, Snapshot, SystemLocalGit, digest, local_claims, local_work, snapshots,
+    LocalClaim, LocalGit, Snapshot, SystemLocalGit, digest, local_work, read_local_claims,
+    snapshots,
 };
 pub use ob_config::ConfigError;
 pub use ob_config::{is_jira_project, is_owner_repo, item_id_of, template_fits};
@@ -51,8 +52,9 @@ pub use ob_fs::liveness::{
     AgentDetail, agent_detail, agent_state, agent_state_path, at_rest, turn_over,
 };
 pub use plugins::{
-    BUNDLED_MODS_MARKETPLACE, MODS_MARKETPLACE, PluginSettings, PluginSources,
-    bundled_mods_settings, mods_dir, mods_settings, plugin_settings, workspace_plugin_settings,
+    BUNDLED_MODS_MARKETPLACE, MODS_MARKETPLACE, ModName, PluginSettings, PluginSources,
+    bundled_mods_settings, launched_off, mod_names, mods_dir, mods_off, mods_settings,
+    plugin_settings, record_launched_off, workspace_plugin_settings,
 };
 pub use precommit::{Git, pre_commit_replacement, with_base};
 pub use problems::{
@@ -61,7 +63,7 @@ pub use problems::{
 };
 pub use proposals::open_proposals;
 pub use repo_role::record_repo_role;
-pub use review::{is_review, review_workspace};
+pub use review::{is_review, review_mark, review_workspace};
 pub use scaffold::{
     ScaffoldError, ScaffoldSite, ScaffoldWorkspace, orchestrator_system_prompt, scaffold,
     scaffold_orchestration, scaffold_plugins,

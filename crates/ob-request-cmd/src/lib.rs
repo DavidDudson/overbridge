@@ -89,7 +89,7 @@ fn bound_workspace(env: &Env) -> Option<String> {
 }
 
 fn request_config(env: &Env) -> Result<serde_json::Value, CommandError> {
-    let layers = ob_config::load_root_layers(&env.root.join("config.yml"))?;
+    let layers = ob_config::load_root_layers(&env.root.join("config.yml"), env.vocabulary)?;
 
     Ok(layers
         .to_json()
@@ -186,6 +186,7 @@ fn with_facts<T>(
     let spawn: &dyn Fn(&run::ExecInput, run::Watch<'_>) -> store::Finished = &run::execute;
     let git_keys: &dyn Fn(&str, &str, &run::RequestEnv) -> Vec<String> = &run::local_config_keys;
     let runner = run::RunCtx {
+        vocabulary: env.vocabulary,
         root: &root,
         meta: &meta,
         home: &home,
@@ -255,6 +256,7 @@ mod tests {
             root: root.to_path_buf(),
             cwd: root.to_path_buf(),
             name: None,
+            vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
         };
         let words: Vec<String> = words.iter().map(|word| (*word).to_owned()).collect();
         let (mut out, mut err) = (Vec::new(), Vec::new());

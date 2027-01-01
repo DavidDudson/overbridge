@@ -1,4 +1,5 @@
 use crate::layering::{AGENT_ROLES, without_roles};
+use ob_shellview::Vocabulary;
 use serde_json::json;
 
 use crate::js::def;
@@ -45,7 +46,7 @@ pub(super) fn assemble(
 }
 
 /// In the order their problems are reported.
-pub(super) fn parse_blocks(pred: &mut Problems, raw: &Obj, out: &mut Obj) {
+pub(super) fn parse_blocks(pred: &mut Problems, vocabulary: Vocabulary, raw: &Obj, out: &mut Obj) {
     out.insert(
         "agentGate".into(),
         parse_agent_gate(pred, raw.get("agent-gate")),
@@ -81,6 +82,10 @@ pub(super) fn parse_blocks(pred: &mut Problems, raw: &Obj, out: &mut Obj) {
     }
 
     out.insert("bundledMods".into(), not_false(raw, "bundled-mods").into());
+    let off = pred.string_list(raw, "mods-off", "").unwrap_or_default();
+    if !off.is_empty() {
+        out.insert("modsOff".into(), off.into());
+    }
     out.insert("prices".into(), parse_prices(pred, raw.get("prices")));
     // Absent unless set: the built-in rates live with the code that prices jobs.
     if let Some(rates) = def(raw, "runner-rates") {
@@ -99,7 +104,10 @@ pub(super) fn parse_blocks(pred: &mut Problems, raw: &Obj, out: &mut Obj) {
     );
     out.insert("reclaim".into(), parse_reclaim(pred, raw.get("reclaim")));
     out.insert("ghBulk".into(), parse_gh_bulk(pred, raw.get("gh-bulk")));
-    out.insert("request".into(), parse_request(pred, raw.get("request")));
+    out.insert(
+        "request".into(),
+        parse_request(pred, vocabulary, raw.get("request")),
+    );
     // Absent unless set: a question then never times out.
     if let Some(wait) = def(raw, "question-timeout") {
         match wait

@@ -55,8 +55,11 @@ pub(crate) fn tail(path: &Path) -> io::Result<String> {
 
 #[must_use]
 pub fn enabled(root: &Path) -> bool {
-    ob_config::load_root_layers(&root.join("config.yml"))
-        .is_ok_and(|layers| ChatSection::load(layers.to_json()).is_ok_and(|chat| chat.enabled))
+    ob_config::load_root_layers(
+        &root.join("config.yml"),
+        crate::providers::PROVIDERS.vocabulary(),
+    )
+    .is_ok_and(|layers| ChatSection::load(layers.to_json()).is_ok_and(|chat| chat.enabled))
 }
 
 fn session(root: &Path) -> Option<String> {

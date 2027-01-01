@@ -1,3 +1,4 @@
+use ob_shellview::Vocabulary;
 use std::io::Write;
 use std::path::Path;
 use std::process::{Command, Stdio};
@@ -6,7 +7,7 @@ use ob_config::{ConfigError, Json, load_config_file, load_root_layers};
 
 use ob_config::item_id_of;
 
-use crate::review::review_workspace;
+use crate::review::review_mark;
 
 /// Characters of a failed hook's output kept for the report.
 const OUTPUT_TAIL_CHARS: usize = 400;
@@ -55,8 +56,13 @@ pub struct Report {
 ///
 /// # Errors
 /// An unreadable file, bad YAML or an invalid config.
-pub fn repo_config(root: &Path, repo_dir: &Path, repo: &str) -> Result<Json, ConfigError> {
-    let layers = load_root_layers(&root.join("config.yml"))?;
+pub fn repo_config(
+    root: &Path,
+    repo_dir: &Path,
+    repo: &str,
+    vocabulary: Vocabulary,
+) -> Result<Json, ConfigError> {
+    let layers = load_root_layers(&root.join("config.yml"), vocabulary)?;
     let owner = ob_config::registry(root)
         .into_iter()
         .find(|(name, _slug)| name == repo)
@@ -108,6 +114,7 @@ pub struct Site<'site> {
     pub worktree: &'site Path,
     /// As `OVERBRIDGE_SELF`.
     pub own: &'site str,
+    pub vocabulary: Vocabulary,
 }
 
 /// `log` gets what runs and why one failed, `err` what the hooks print.
@@ -122,6 +129,14 @@ impl std::fmt::Debug for Sinks<'_> {
     }
 }
 
+/// Why no hook runs in `ws`; a damaged state may hide a review workspace, so it skips them too.
+fn skip_reason(root: &Path, ws: &str) -> Option<String> {
+    review_mark(root, ws).map_or_else(
+        |fault| Some(fault.to_string()),
+        |review| review.then(|| "review workspace".to_owned()),
+    )
+}
+
 /// Runs the `hooks.<name>` commands for `ctx.repo` in the site's worktree.
 ///
 /// Each runs with `sh -c`, stdout to stderr, stopping at the first failure. An unreadable config skips the hooks with a
@@ -131,6 +146,7 @@ pub fn run(site: &Site<'_>, hook: Hook, ctx: &HookContext<'_>, sinks: &mut Sinks
         root,
         worktree,
         own,
+        vocabulary,
     } = *site;
     let Sinks { log, err } = sinks;
     let name = hook.word();
@@ -138,7 +154,7 @@ pub fn run(site: &Site<'_>, hook: Hook, ctx: &HookContext<'_>, sinks: &mut Sinks
         ok: true,
         detail: String::new(),
     };
-    let config = match repo_config(root, worktree, ctx.repo) {
+    let config = match repo_config(root, worktree, ctx.repo, vocabulary) {
         Ok(found) => found,
         Err(why) => {
             drop(writeln!(
@@ -162,10 +178,10 @@ pub fn run(site: &Site<'_>, hook: Hook, ctx: &HookContext<'_>, sinks: &mut Sinks
         return passed;
     }
     // the commands are the root's, but they run over the PR's files
-    if review_workspace(root, ctx.ws) {
+    if let Some(why) = skip_reason(root, ctx.ws) {
         drop(writeln!(
             log,
-            "{name} hooks skipped for {}/{}: review workspace",
+            "{name} hooks skipped for {}/{}: {why}",
             ctx.ws, ctx.repo
         ));
 
@@ -268,6 +284,7 @@ mod tests {
             root,
             worktree: tree,
             own: "ob --flag",
+            vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
         };
         let report = run(
             &site,

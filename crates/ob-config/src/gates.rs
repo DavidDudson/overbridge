@@ -130,7 +130,12 @@ mod tests {
             "config.yml",
         )
         .unwrap();
-        let layers = root_layers_from(Some(&yaml), "config.yml").unwrap();
+        let layers = root_layers_from(
+            Some(&yaml),
+            "config.yml",
+            ob_provider_all::PROVIDERS.vocabulary(),
+        )
+        .unwrap();
         let gate = gate_lookup(&layers, root.path(), |pred| {
             RegexBuilder::new(pred).case_insensitive(true).build().ok()
         });

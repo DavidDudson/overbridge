@@ -933,7 +933,7 @@ mod tests {
         let body: Value = serde_json::from_str(&reply.body).unwrap();
         assert_eq!(body["version"], "v2.2.0");
         assert_eq!(body["buildTime"], 1000.0);
-        assert_eq!(body["protocol"], 2);
+        assert_eq!(body["protocol"], 3);
         assert_eq!(body["pid"], 42);
         assert_eq!(body["exeReplaced"], false);
         assert!(!item.draining(), "reading hello never drains");

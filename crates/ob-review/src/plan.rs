@@ -509,7 +509,16 @@ pub(super) fn run_with(env: &Env, args: &[&str], io: &mut Io<'_>, host: &Host<'_
     };
 
     match plan(env, &ask, io, host) {
-        Some(text) => print(io, &text),
+        Some(text) => {
+            if let Some(why) = progress::damage(env) {
+                drop(writeln!(
+                    io.err,
+                    "overbridge: the review's progress was not recorded: {why}"
+                ));
+            }
+
+            print(io, &text)
+        }
         None => fail(
             io,
             "could not plan the review. Run it in a repo worktree, on a branch with a diff. The config must load, and a named persona must exist",
@@ -798,7 +807,7 @@ fn plan(env: &Env, ask: &Ask<'_>, io: &Io<'_>, host: &Host<'_>) -> Option<String
         return None;
     }
     let repo = ob_env::env::repo_of(&env.root, &top);
-    let layers = ob_config::load_root_layers(&env.root.join("config.yml")).ok()?;
+    let layers = ob_config::load_root_layers(&env.root.join("config.yml"), env.vocabulary).ok()?;
     let config =
         ob_config::load_config_file(&top.join("overbridge.yml"), repo.as_deref(), &layers, None)
             .ok()?;

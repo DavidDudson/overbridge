@@ -169,6 +169,7 @@ mod tests {
             root: "/r".into(),
             cwd: "/r/w/app".into(),
             name: Some("w".to_owned()),
+            vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
         }
     }
 

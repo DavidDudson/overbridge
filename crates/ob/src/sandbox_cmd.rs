@@ -26,7 +26,7 @@ pub(crate) fn run(args: &[OsString]) -> Option<i32> {
 
         Some(1)
     };
-    let Some(env) = Env::from_process() else {
+    let Some(env) = Env::from_process(ob::providers::PROVIDERS.vocabulary()) else {
         return refuse("cannot resolve the workspaces root");
     };
     let words: Option<Vec<&str>> = args.iter().skip(1).map(|word| word.to_str()).collect();

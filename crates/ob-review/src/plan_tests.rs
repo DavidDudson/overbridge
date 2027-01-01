@@ -136,7 +136,7 @@ fn plans_match_what_typescript_wrote() {
         let pr = golden["gh"].clone();
         let fake = move |_: &Path, args: &[&str]| canned(&mode, &pr, args);
         let host = Host {
-            providers: ob_provider::Registry::new(&[ob_provider_typescript::PROVIDER]),
+            providers: ob_provider::registry![ob_provider_typescript::PROVIDER],
             reviewers: crate::testkit::REVIEWERS,
             gh: &fake,
             issue: &|_, _, _| None,
@@ -149,6 +149,7 @@ fn plans_match_what_typescript_wrote() {
             root: base.clone(),
             cwd: work.clone(),
             name: Some("alpha".to_owned()),
+            vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
         };
         let args: Vec<String> = words(&case["args"])
             .iter()
@@ -266,7 +267,7 @@ fn the_pr_and_item_text_land_in_the_shared_context_and_stay_out_of_the_plan() {
         .ok()
     };
     let host = Host {
-        providers: ob_provider::Registry::new(&[ob_provider_typescript::PROVIDER]),
+        providers: ob_provider::registry![ob_provider_typescript::PROVIDER],
         reviewers: crate::testkit::REVIEWERS,
         gh: &gh,
         issue: &issue,
@@ -279,6 +280,7 @@ fn the_pr_and_item_text_land_in_the_shared_context_and_stay_out_of_the_plan() {
         root: base.clone(),
         cwd: work,
         name: None,
+        vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
     };
     let (mut out, mut err) = (Vec::new(), Vec::new());
     let out_dir = base.join("review");
@@ -319,7 +321,7 @@ fn a_built_in_persona_whose_provider_is_off_is_skipped_with_the_reason() {
         stderr: String::new(),
     };
     let host = Host {
-        providers: ob_provider::Registry::new(&[ob_provider_typescript::PROVIDER]),
+        providers: ob_provider::registry![ob_provider_typescript::PROVIDER],
         reviewers: crate::testkit::REVIEWERS,
         gh: &gh,
         issue: &|_, _, _| None,
@@ -332,6 +334,7 @@ fn a_built_in_persona_whose_provider_is_off_is_skipped_with_the_reason() {
         root: base.clone(),
         cwd: work,
         name: None,
+        vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
     };
     let (mut out, mut err) = (Vec::new(), Vec::new());
     let out_dir = base.join("review");

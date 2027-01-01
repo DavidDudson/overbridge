@@ -72,11 +72,13 @@ struct Review {
     pr: i64,
 }
 
-fn reviewed(env: &Env, asked: Option<&str>) -> Option<Review> {
+fn reviewed(env: &Env, asked: Option<&str>) -> Result<Review, String> {
     let ws = target(env, asked)?;
-    let (slug, pr) = review_of(env, &ws)?;
+    let (slug, pr) = review_of(env, &ws)
+        .map_err(|fault| fault.to_string())?
+        .ok_or(NAME_ONE)?;
 
-    Some(Review { ws, slug, pr })
+    Ok(Review { ws, slug, pr })
 }
 
 /// Reads the drafts, applies `change` and writes them, all under one lock.
@@ -107,13 +109,15 @@ fn said(io: &mut Io<'_>, outcome: Result<String, String>) -> Exit {
 
 /// The commit whose lines a new comment counts: the one held, which the user is reading, else the one
 /// being prepared. The watch moves the latter before the diff does.
-fn head_of(env: &Env, ws: &str) -> String {
-    match read_held(&env.meta(), ws) {
-        Read::Held(held) => Some(held.head),
-        Read::NotHeld | Read::Declined => None,
+fn head_of(env: &Env, ws: &str) -> Result<String, String> {
+    if let Read::Held(held) = read_held(&env.meta(), ws) {
+        return Ok(held.head);
     }
-    .or_else(|| Some(review_value(env, ws)?.get("head")?.as_str()?.to_owned()))
-    .unwrap_or_default()
+    let review = review_value(env, ws).map_err(|fault| fault.to_string())?;
+
+    Ok(review
+        .and_then(|review| Some(review.get("head")?.as_str()?.to_owned()))
+        .unwrap_or_default())
 }
 
 /// A draft made from held finding `id`, on its line. `at` names the hold the id was read from.
@@ -152,12 +156,16 @@ fn new_draft(env: &Env, ws: &str, found: &Args<'_>) -> Option<Result<Draft, Stri
         (None, Some(file), Some(line)) if found.at.is_none() => {
             let line = line.parse::<i64>().ok().filter(|line| *line > 0)?;
 
-            Some(Ok(Draft {
+            let head = found
+                .head
+                .map_or_else(|| head_of(env, ws), |head| Ok(head.to_owned()));
+
+            Some(head.map(|head| Draft {
                 id: 0,
                 file: file.to_owned(),
                 line,
                 left: found.left,
-                head: found.head.map_or_else(|| head_of(env, ws), str::to_owned),
+                head,
                 body: String::new(),
                 replaces: None,
             }))
@@ -196,8 +204,9 @@ pub(super) fn draft(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
     let Some(found) = parse(args).filter(|found| !found.write) else {
         return usage(io);
     };
-    let Some(review) = reviewed(env, found.ws) else {
-        return fail(io, NAME_ONE);
+    let review = match reviewed(env, found.ws) {
+        Ok(review) => review,
+        Err(why) => return fail(io, &why),
     };
     let Ok(body) = found
         .body
@@ -343,8 +352,9 @@ pub(super) fn summary(
     }) else {
         return usage(io);
     };
-    let Some(review) = reviewed(env, found.ws) else {
-        return fail(io, NAME_ONE);
+    let review = match reviewed(env, found.ws) {
+        Ok(review) => review,
+        Err(why) => return fail(io, &why),
     };
     let outcome = match found.body {
         None if agent => Err(super::USERS.to_owned()),
@@ -394,11 +404,12 @@ mod tests {
             root: root.to_path_buf(),
             cwd: root.to_path_buf(),
             name: Some(WS.to_owned()),
+            vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
         };
         let (mut out, mut err) = (Vec::new(), Vec::new());
         let exit = run_as(
             &env,
-            (ob_provider::Registry::new(&[]), crate::testkit::REVIEWERS),
+            (ob_provider::registry![], crate::testkit::REVIEWERS),
             args,
             &mut Io {
                 now_ms: 0,

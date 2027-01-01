@@ -167,15 +167,20 @@ pub(super) fn run(
     let Some((dir, summary)) = parse(args) else {
         return usage(io);
     };
-    let Some((ws, (slug, pr))) = env
+    let reviewed = env
         .name
         .as_deref()
-        .and_then(|name| review_of(env, name).map(|found| (name, found)))
-    else {
-        return fail(
-            io,
-            "review hold runs in a review environment (a workspace the review tick opened)",
-        );
+        .map(|name| review_of(env, name).map(|found| found.map(|found| (name, found))))
+        .transpose();
+    let (ws, (slug, pr)) = match reviewed.map(Option::flatten) {
+        Ok(Some(found)) => found,
+        Ok(None) => {
+            return fail(
+                io,
+                "review hold runs in a review environment (a workspace the review tick opened)",
+            );
+        }
+        Err(fault) => return fail(io, &fault.to_string()),
     };
     let Some(findings) = aggregated(Path::new(dir)) else {
         return fail(

@@ -96,11 +96,15 @@ pub(super) fn ask(
     if question.is_empty() {
         return usage(io);
     }
-    let reviewed = target(env, found.ws)
-        .and_then(|ws| Some((review_of(env, &ws)?, ws)))
-        .and_then(|((slug, pr), ws)| Some((ws, slug, u64::try_from(pr).ok()?)));
-    let Some((ws, slug, pr)) = reviewed else {
-        return fail(io, super::NAME_ONE);
+    let reviewed = target(env, found.ws).and_then(|ws| {
+        review_of(env, &ws)
+            .map_err(|fault| fault.to_string())?
+            .and_then(|(slug, pr)| Some((ws, slug, u64::try_from(pr).ok()?)))
+            .ok_or_else(|| super::NAME_ONE.to_owned())
+    });
+    let (ws, slug, pr) = match reviewed {
+        Ok(found) => found,
+        Err(why) => return fail(io, &why),
     };
     if asleep(&ws) {
         return fail(
@@ -157,8 +161,9 @@ pub(super) fn answer(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
     let Some(id) = id.parse::<u64>().ok().filter(|_| !body.is_empty()) else {
         return usage(io);
     };
-    let Some(ws) = target(env, found.ws) else {
-        return fail(io, super::NAME_ONE);
+    let ws = match target(env, found.ws) {
+        Ok(ws) => ws,
+        Err(why) => return fail(io, &why),
     };
     let meta = env.meta();
     let Some(_held) = hold::lock(&meta) else {
@@ -191,6 +196,7 @@ mod tests {
             root: root.to_path_buf(),
             cwd: root.to_path_buf(),
             name: Some("rv".to_owned()),
+            vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
         };
         let (mut out, mut err) = (Vec::new(), Vec::new());
         let mut io = Io {

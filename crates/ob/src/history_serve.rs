@@ -1,3 +1,4 @@
+use ob_shellview::Vocabulary;
 use std::path::Path;
 use std::time::{Duration, SystemTime};
 
@@ -6,9 +7,10 @@ use obd_client::{CallOptions, Client, HISTORY_ROUTE, Reply};
 
 const TIMEOUT: Duration = Duration::from_secs(10);
 
-pub(crate) fn serve(argv: &[String], meta: &Path) -> Served {
-    from_server(argv)
-        .unwrap_or_else(|| ob_history_native::serve_cli(argv, meta, &crate::worklist_cmd::top))
+pub(crate) fn serve(argv: &[String], meta: &Path, vocabulary: Vocabulary) -> Served {
+    from_server(argv).unwrap_or_else(|| {
+        ob_history_native::serve_cli(argv, meta, &crate::worklist_cmd::top, vocabulary)
+    })
 }
 
 fn from_server(argv: &[String]) -> Option<Served> {

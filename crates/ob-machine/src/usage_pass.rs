@@ -7,23 +7,21 @@ use std::path::Path;
 use ob_proc::model::ProcInfo;
 use ob_proc::subagents;
 use ob_proc::usage;
+use ob_proto::state_view::{self, StateError, Workspaces};
 
 /// A snapshot older than this is not compared against.
 pub const COMPARABLE_MS: f64 = 60_000.0;
 
-/// The workspace names `state.json` lists; empty when it cannot be read.
-#[must_use]
-pub fn known_workspaces(meta: &Path) -> HashSet<String> {
-    fs::read_to_string(meta.join("state.json"))
-        .ok()
-        .and_then(|time| serde_json::from_str::<serde_json::Value>(&time).ok())
-        .and_then(|value| {
-            value
-                .get("workspaces")?
-                .as_object()
-                .map(|item| item.keys().cloned().collect())
-        })
-        .unwrap_or_default()
+/// The workspace names `state.json` lists; none when there is no file.
+///
+/// # Errors
+/// The file is damaged.
+pub fn known_workspaces(meta: &Path) -> Result<HashSet<String>, StateError> {
+    let Some(state) = state_view::read(fs::read_to_string(meta.join("state.json")))? else {
+        return Ok(HashSet::new());
+    };
+
+    Ok(Workspaces::of(&state)?.fields().keys().cloned().collect())
 }
 
 /// The pid in `<meta>/server.pid` (obd's own when it fronts the server).
@@ -57,21 +55,23 @@ impl<'a> Against<'a> {
 }
 
 /// Sample `procs` now, measured against `previous` (CPU shares need an earlier sample to average over).
-#[must_use]
+///
+/// # Errors
+/// `state.json` is damaged, so no process can be told apart from one whose workspace is gone.
 pub fn sample(
     root: &Path,
     meta: &Path,
     procs: &[ProcInfo],
     now_ms: f64,
     Against { previous, gpu }: Against<'_>,
-) -> usage::Snapshot {
+) -> Result<usage::Snapshot, StateError> {
     let previous = previous.filter(|item| now_ms - item.at < COMPARABLE_MS);
     let root_text = root.to_string_lossy();
-    let known = known_workspaces(meta);
+    let known = known_workspaces(meta)?;
     let subagents =
         |ws: &str| subagents::list(&meta.join("agent").join(format!("{ws}.sub")), now_ms);
 
-    usage::snapshot(&usage::Input {
+    Ok(usage::snapshot(&usage::Input {
         procs,
         root: &root_text,
         server_pid: server_pid(meta),
@@ -81,7 +81,7 @@ pub fn sample(
         previous,
         gpu,
         now: now_ms,
-    })
+    }))
 }
 
 #[cfg(test)]
@@ -104,11 +104,31 @@ mod tests {
             r#"{"version":1,"workspaces":{"a":{},"b":{}}}"#,
         )]);
 
-        let mut got: Vec<_> = known_workspaces(dir.path()).into_iter().collect();
+        let mut got: Vec<_> = known_workspaces(dir.path()).unwrap().into_iter().collect();
         got.sort();
 
         assert_eq!(got, ["a", "b"]);
-        assert!(known_workspaces(meta_with(&[]).path()).is_empty());
+        assert!(known_workspaces(meta_with(&[]).path()).unwrap().is_empty());
+    }
+
+    #[test]
+    fn a_damaged_state_is_reported() {
+        for (bad, want) in [
+            ("{}", "state.json: workspaces is missing, not a mapping"),
+            ("[]", "state.json: expected a mapping, got an array"),
+        ] {
+            let dir = meta_with(&[("state.json", bad)]);
+
+            assert_eq!(
+                known_workspaces(dir.path()).map_err(|err| err.to_string()),
+                Err(want.to_owned()),
+                "{bad}"
+            );
+            assert!(
+                sample(dir.path(), dir.path(), &[], 0.0, Against::default()).is_err(),
+                "{bad}"
+            );
+        }
     }
 
     #[test]

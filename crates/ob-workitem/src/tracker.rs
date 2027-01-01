@@ -2,6 +2,7 @@
 //! fields and labels, and its status (on GitHub, the board's) follows the claim and its PRs. Only a change of stage writes, so a status a person sets by hand
 //! stands.
 
+use ob_shellview::Vocabulary;
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -9,6 +10,7 @@ use std::path::Path;
 use ob_automation::{Log, Note};
 use ob_env::Env;
 use ob_git::worktree::Cli as GitCli;
+use ob_proto::state_view::{self, StateError, Workspaces};
 use ob_refresh::gh_facts;
 use ob_refresh::worklist_values::Values;
 use serde::{Deserialize, Serialize};
@@ -335,42 +337,45 @@ fn let_go(held: &Entry, now_ms: u64, effects: &mut impl Effects) -> Option<Entry
 
 /// Every claim of every workspace, and whether that workspace does its own work: admin, review, iceboxed and leaving ones
 /// are written for by no one.
-fn claims(state: &Value) -> impl Iterator<Item = (Claim, bool)> {
-    state
-        .get("workspaces")
-        .and_then(Value::as_object)
+fn claims(state: &Value) -> Result<Vec<(Claim, bool)>, StateError> {
+    let claims = Workspaces::of(state)?
+        .all()?
         .into_iter()
-        .flatten()
-        .flat_map(|(ws, record)| {
+        .map(|record| {
             let working = ["admin", "review", "iceboxed", "removing"]
                 .iter()
                 .all(|flag| {
                     matches!(
-                        record.get(*flag),
+                        record.fields().get(*flag),
                         None | Some(Value::Null | Value::Bool(false))
                     )
                 });
 
             record
-                .get("repos")
-                .and_then(Value::as_object)
+                .claims()?
                 .into_iter()
-                .flatten()
-                .filter_map(move |(repo, held)| {
-                    let claim = Claim {
-                        ws: ws.clone(),
-                        repo: repo.clone(),
-                        branch: held
-                            .get("branch")
-                            .and_then(Value::as_str)
-                            .filter(|name| !name.is_empty())?
-                            .to_owned(),
-                        pr: held.get("pr").and_then(Value::as_u64).is_some(),
-                    };
-
-                    Some((claim, working))
-                })
+                .filter_map(|held| claim_of(record.name(), held).transpose())
+                .map(|claim| claim.map(|claim| (claim, working)))
+                .collect::<Result<Vec<_>, _>>()
         })
+        .collect::<Result<Vec<_>, StateError>>()?;
+
+    Ok(claims.concat())
+}
+
+/// The claim `ws` holds in `held`; none when it names no branch.
+fn claim_of(ws: &str, held: state_view::Claim<'_>) -> Result<Option<Claim>, StateError> {
+    let pr = held.pr()?.is_some();
+    let Some(branch) = held.branch()?.filter(|name| !name.is_empty()) else {
+        return Ok(None);
+    };
+
+    Ok(Some(Claim {
+        ws: ws.to_owned(),
+        repo: held.repo().to_owned(),
+        branch: branch.to_owned(),
+        pr,
+    }))
 }
 
 /// The claim's item, when its repo's resolved config can be read; with syncing off it asks for no write.
@@ -668,22 +673,37 @@ impl Effects for Gh<'_> {
 /// Write what the claims of the root at `root` changed since last time; `top` is a workspace's held top cache. Every
 /// write and failure goes to the automation log.
 #[must_use]
-pub fn sync_tracker(root: &Path, now_ms: u64, top: &dyn Fn(&str) -> Option<Value>) -> Vec<Written> {
+pub fn sync_tracker(
+    root: &Path,
+    now_ms: u64,
+    top: &dyn Fn(&str) -> Option<Value>,
+    vocabulary: Vocabulary,
+) -> Vec<Written> {
     let env = Env {
         root: root.to_path_buf(),
         cwd: root.to_path_buf(),
         name: None,
+        vocabulary,
     };
     let meta = env.meta();
     let read = |name: &str| std::fs::read_to_string(meta.join(name)).ok();
-    let Some(state) = read("state.json").and_then(|text| serde_json::from_str::<Value>(&text).ok())
-    else {
-        return Vec::new();
+    let held = state_view::read(std::fs::read_to_string(meta.join("state.json")))
+        .and_then(|state| state.as_ref().map(claims).transpose());
+    let held = match held {
+        Ok(Some(held)) => held,
+        Ok(None) => return Vec::new(),
+        // a claim that cannot be read is not a released one, so nothing is written
+        Err(fault) => {
+            ob_automation::root_log(root, &meta)
+                .note(&Note::idle(("tracker", "state"), &fault.to_string()));
+
+            return Vec::new();
+        }
     };
     let ledger: Ledger = read("tracker.json")
         .and_then(|text| serde_json::from_str(&text).ok())
         .unwrap_or_default();
-    let (claimed, working): (Vec<Claim>, Vec<bool>) = claims(&state).unzip();
+    let (claimed, working): (Vec<Claim>, Vec<bool>) = held.into_iter().unzip();
     let wanted: Vec<Wanted> = claimed
         .iter()
         .zip(working)
@@ -927,6 +947,32 @@ mod tests {
         assert_eq!(stage_of(Some(&facts), "app", "7-fix", pr), stage);
     }
 
+    #[rstest]
+    #[case::record(json!({"a": 1}), "state.json: workspaces.a is a number, not a mapping")]
+    #[case::claim(
+        json!({"a": {"repos": {"app": "7-fix"}}}),
+        "state.json: workspaces.a.repos.app is a string, not a mapping"
+    )]
+    #[case::branch(
+        json!({"a": {"repos": {"app": {"branch": 7}}}}),
+        "state.json: workspaces.a.repos.app.branch is a number, not a string"
+    )]
+    #[case::pr(
+        json!({"a": {"repos": {"app": {"branch": "7-fix", "pr": "3"}}}}),
+        "state.json: workspaces.a.repos.app.pr is a string, not a PR number"
+    )]
+    #[case::pr_without_a_branch(
+        json!({"a": {"repos": {"app": {"branch": "", "pr": "3"}}}}),
+        "state.json: workspaces.a.repos.app.pr is a string, not a PR number"
+    )]
+    fn a_damaged_claim_is_not_read_as_released(#[case] workspaces: Value, #[case] want: &str) {
+        let state = json!({ "workspaces": workspaces });
+
+        let got = claims(&state).map(drop).map_err(|fault| fault.to_string());
+
+        assert_eq!(got, Err(want.to_owned()));
+    }
+
     #[test]
     fn claims_say_which_workspaces_work() {
         let state = json!({"workspaces": {
@@ -936,6 +982,8 @@ mod tests {
         }});
 
         let held: Vec<_> = claims(&state)
+            .unwrap()
+            .into_iter()
             .map(|(claim, working)| (claim.ws, claim.pr, working))
             .collect();
 

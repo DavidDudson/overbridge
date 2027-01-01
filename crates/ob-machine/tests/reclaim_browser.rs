@@ -6,11 +6,11 @@ use ob_machine::usage_record::MachineSample;
 use ob_proc::usage::{Group, GroupKind, ProcNode};
 use pretty_assertions::assert_eq;
 
-const PROVIDERS: ob_provider::Registry = ob_provider::Registry::new(&[
+const PROVIDERS: ob_provider::Registry = ob_provider::registry![
     ob_provider_rust::PROVIDER,
     ob_provider_nx::PROVIDER,
     ob_provider_typescript::PROVIDER,
-]);
+];
 
 const PANEL: &str = "chromium --app=http://localhost:3000/ --class=overbridge-browser-ws1 --user-data-dir=/meta/browser/r/ws1";
 

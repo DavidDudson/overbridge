@@ -84,7 +84,7 @@ pub(super) fn on_root(shell: &Shell) -> bool {
 pub(super) fn focused(shell: &Shell) -> bool {
     on_root(shell)
         || shell.asks.keys
-            && !shell.top_focused
+            && !shell.tops.focused
             && shell.controller.workspaces().focused().is_some_and(|ws| {
                 content_host::on_screen(shell, ws, Content::Requests).is_some()
                     && !pending_side::diff_has_keys(shell, ws)
@@ -99,7 +99,7 @@ pub(super) const fn release(shell: &mut Shell) {
 pub(super) fn take_keys(shell: &mut Shell, window: &mut Window, cx: &mut Context<'_, Shell>) {
     shell.focus_top(false);
     shell.focus_turns(false);
-    shell.diff_column.blur();
+    shell.diff.column.blur();
     shell.asks.keys = true;
     window.focus(&shell.focus, cx);
 }
@@ -142,7 +142,7 @@ pub(super) fn press(shell: &mut Shell, window: &mut Window, cx: &mut Context<'_,
 /// The palette's entry: brings the pane up with the keyboard, and never closes it.
 pub(super) fn show(shell: &mut Shell, window: &mut Window, cx: &mut Context<'_, Shell>) {
     shell.cover = Cover::None;
-    shell.diff_column.enlarged = None;
+    shell.diff.column.enlarged = None;
     if !focused(shell) {
         press(shell, window, cx);
     }

@@ -188,6 +188,8 @@ mod changes_host;
 mod chords_host;
 #[path = "content_host.rs"]
 mod content_host;
+#[path = "diff_area.rs"]
+mod diff_area;
 #[path = "diff_header.rs"]
 mod diff_header;
 #[path = "feedback_host.rs"]
@@ -224,6 +226,8 @@ mod list_search;
 mod more_host;
 #[path = "new_workspace.rs"]
 mod new_workspace;
+#[path = "panel_glue.rs"]
+mod panel_glue;
 #[path = "panel_host.rs"]
 mod panel_host;
 #[path = "panes_host.rs"]
@@ -262,18 +266,22 @@ mod sdk_view;
 mod settings_host;
 #[path = "split_view.rs"]
 mod split_view;
+#[path = "top_panels.rs"]
+mod top_panels;
 #[path = "view_mode_host.rs"]
 mod view_mode_host;
 #[path = "welcome_host.rs"]
 mod welcome_host;
 #[path = "work_host.rs"]
 mod work_host;
+use diff_area::DiffArea;
 use diff_header::DiffHeader;
 use header_host::HeaderHost;
 use header_row::HeaderRow;
 use more_host::MoreHost;
 use popover_host::PopoverHost;
 use reviews_host::ReviewsHost;
+use top_panels::TopPanels;
 use work_host::WorkHost;
 
 const APP_LIMIT: Duration = Duration::from_secs(60);
@@ -452,15 +460,12 @@ pub(crate) struct Shell {
     reported: bool,
     stats: FrameStats,
     bench: Option<Task<()>>,
-    top: Option<TopState>,
-    /// The panels of a screen that draws none, still fed by their reads.
-    parked: Option<TopState>,
+    tops: TopPanels,
     link: link_host::LinkHost,
     running: RunningScreen,
     repos: ReposScreen,
-    top_focused: bool,
     panes: panes_host::PanesHost,
-    diffs: Diffs,
+    diff: DiffArea,
     requests: RequestsHost,
     asks: requests_side::RequestsSide,
     proposals: ProposalsHost,
@@ -472,7 +477,6 @@ pub(crate) struct Shell {
     findings: findings_host::FindingsHost,
     browser: browser_host::BrowserHost,
     popouts: popout_host::Popouts,
-    diff_header: DiffHeader,
     header_row: HeaderRow,
     heading: AgentHeading,
     popover: PopoverHost,
@@ -491,17 +495,10 @@ pub(crate) struct Shell {
     search: list_search::ListSearch,
     finished: finished_host::FinishedFind,
     composers: Composers,
-    diff_column: DiffColumn,
     contents: content_host::ContentReads,
     inbox: inbox_host::InboxHost,
     feedback: feedback_host::FeedbackHost,
     more: MoreHost,
-    over: DiffOver,
-    /// The key handler opens it.
-    edit_request: Option<(usize, Option<usize>)>,
-    diff_error: Option<(String, String)>,
-    /// The diff it showed stays up.
-    switch_error: Option<(String, String)>,
     /// The window title last set, so the platform is told only when it changes.
     title: String,
 }
@@ -609,7 +606,6 @@ impl Shell {
             findings: findings_host::FindingsHost::default(),
             browser: browser_host::BrowserHost::new(saved.page),
             popouts: popout_host::Popouts::default(),
-            diff_header: DiffHeader::new(saved.view),
             header_row: HeaderRow::default(),
             heading: AgentHeading::default(),
             popover: PopoverHost::default(),
@@ -618,22 +614,21 @@ impl Shell {
             chat,
             sdk,
             composers: Composers::default(),
-            diffs: capped_diffs(&root, &launch.theme, reach.daemon.clone(), section.pane_cap),
-            diff_column: DiffColumn::new(&saved),
+            diff: DiffArea::new(
+                capped_diffs(&root, &launch.theme, reach.daemon.clone(), section.pane_cap),
+                DiffColumn::new(&saved),
+                DiffHeader::new(saved.view),
+            ),
             welcome: welcome_host::State::load(&root, keep),
             root,
             tabs: Tabs::opened(entries, saved.armada),
             changelog,
             settings_screen: settings_host::State::new(window, cx),
             more: MoreHost::default(),
-            over: DiffOver::default(),
             contents: content_host::ContentReads::default(),
             inbox: inbox_host::InboxHost::default(),
             feedback: feedback_host::FeedbackHost::default(),
             window: window.window_handle(),
-            edit_request: None,
-            diff_error: None,
-            switch_error: None,
             title: String::new(),
             options: launch.options,
             theme: launch.theme,
@@ -647,9 +642,7 @@ impl Shell {
             reported: false,
             stats: FrameStats::default(),
             bench: None,
-            top: None,
-            parked: None,
-            top_focused: false,
+            tops: TopPanels::default(),
             reach: reach.with_stub(launch.stub),
         }
     }
@@ -715,17 +708,17 @@ impl Shell {
 
     /// The diff comes back reloaded when the editor exits.
     fn edit_from_diff(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
-        let Some((file, line)) = self.edit_request.take() else {
+        let Some((file, line)) = self.diff.edit_request.take() else {
             return;
         };
         let Some(workspace) = self.controller.workspaces().focused().map(str::to_owned) else {
             return;
         };
-        if self.over.back.contains_key(&workspace) {
+        if self.diff.over.back.contains_key(&workspace) {
             self.notice = Some("Close the open editor first".to_owned());
             return;
         }
-        let Some(path) = self.diffs.file_path(&workspace, file) else {
+        let Some(path) = self.diff.diffs.file_path(&workspace, file) else {
             return;
         };
         let line = line.and_then(|number| u32::try_from(number).ok());
@@ -742,18 +735,18 @@ impl Shell {
     ) {
         let back = DiffReturn {
             pane: self.placement(&workspace) == Placement::Full,
-            full: self.over.full.take().is_some(),
+            full: self.diff.over.full.take().is_some(),
         };
-        self.diff_column.close_full(&workspace);
+        self.diff.column.close_full(&workspace);
         if self.start_editor(&workspace, (path, line), window, cx) {
             self.overlay = Overlay::None;
-            self.over.back.insert(workspace, back);
+            self.diff.over.back.insert(workspace, back);
         } else {
             if back.pane {
-                self.diff_column.open_full(&workspace);
+                self.diff.column.open_full(&workspace);
             }
             if back.full {
-                self.over.full = Some(workspace);
+                self.diff.over.full = Some(workspace);
             }
         }
     }
@@ -763,8 +756,8 @@ impl Shell {
             return;
         };
         if self.panes.close_finished_editor(&workspace) {
-            self.diff_column.read = None;
-            let back = self.over.back.remove(&workspace);
+            self.diff.column.read = None;
+            let back = self.diff.over.back.remove(&workspace);
             if back.is_some_and(|back| back.pane) {
                 self.reopen_diff(&workspace, window, cx);
             } else {
@@ -778,22 +771,21 @@ impl Shell {
 
     /// Reloaded so it holds what the editor saved.
     fn reopen_diff(&mut self, workspace: &str, window: &mut Window, cx: &mut Context<'_, Self>) {
-        self.diff_error = None;
-        self.switch_error = None;
+        self.diff.clear_errors();
         self.start_open(workspace.to_owned(), Opening::Editor, cx);
-        self.diff_column.open_full(workspace);
+        self.diff.column.open_full(workspace);
         window.focus(&self.focus, cx);
     }
 
     /// Shows the pane at once and reads its files off the UI thread.
     fn start_open(&mut self, ws: String, from: Opening, cx: &Context<'_, Self>) {
-        self.diffs.ensure(&ws);
+        self.diff.diffs.ensure(&ws);
         // A pick still loading is what the pane opens on.
-        let (loader, file) = self.over.switches.get(&ws).map_or_else(
-            || (self.diffs.loader(&ws), None),
+        let (loader, file) = self.diff.over.switches.get(&ws).map_or_else(
+            || (self.diff.diffs.loader(&ws), None),
             |switch| (switch.loader.clone(), switch.then.file.clone()),
         );
-        let pending = self.over.switches.get(&ws).map(|switch| &switch.then);
+        let pending = self.diff.over.switches.get(&ws).map(|switch| &switch.then);
         let then = Then {
             file,
             code: pending.and_then(|then| then.code.clone()),
@@ -814,21 +806,21 @@ impl Shell {
         let focused = self.controller.workspaces().focused() == Some(ws.as_str());
         let keyboard = focused && self.focus.is_focused(window);
         match from {
-            Opening::Toggle => self.diff_error = Some((ws, message)),
+            Opening::Toggle => self.diff.error = Some((ws, message)),
             Opening::Cover => {
-                if self.over.full.take_if(|full| *full == ws).is_some() && keyboard {
+                if self.diff.over.full.take_if(|full| *full == ws).is_some() && keyboard {
                     self.focus_pane(window, cx);
                 }
                 self.report(format!("{ws}: {message}"));
             }
             Opening::Editor => {
                 if focused {
-                    self.diff_column.close_full(&ws);
+                    self.diff.column.close_full(&ws);
                 }
-                if self.over.full.take_if(|full| *full == ws).is_some() {
+                if self.diff.over.full.take_if(|full| *full == ws).is_some() {
                     self.report(format!("{ws}: {message}"));
                 }
-                self.diff_error = Some((ws, message));
+                self.diff.error = Some((ws, message));
                 if keyboard {
                     self.focus_pane(window, cx);
                 }
@@ -894,7 +886,7 @@ impl Shell {
         self.focus_turns(false);
         let covering = self.controller.workspaces().focused();
         if covering.is_some_and(|ws| split_view::single_side(self, ws).is_some()) {
-            self.diff_column.single = None;
+            self.diff.column.single = None;
             self.focus_pane(window, cx);
             cx.notify();
             return;
@@ -903,7 +895,7 @@ impl Shell {
             .controller
             .workspaces()
             .focused()
-            .is_some_and(|workspace| self.over.back.contains_key(workspace));
+            .is_some_and(|workspace| self.diff.over.back.contains_key(workspace));
         if editing || split_view::diff_chord_on_sides(self, window, cx) {
             return;
         }
@@ -919,7 +911,7 @@ impl Shell {
     /// closes.
     fn right_only(&self, ws: &str) -> bool {
         self.overlay == Overlay::None
-            && self.diff_column.split.shows == Shows::Right
+            && self.diff.column.split.shows == Shows::Right
             && self.placement(ws) == Placement::Column
     }
 
@@ -928,13 +920,14 @@ impl Shell {
         self.overlay == Overlay::None
             && matches!(
                 split_view::drawn_sides(self, ws).as_slice(),
-                [side] if self.diff_column.sides.of(*side) == Content::Diff
+                [side] if self.diff.column.sides.of(*side) == Content::Diff
             )
     }
 
     /// The side that holds the More menu and names the workspace.
     fn agent_side(&self) -> Side {
-        self.diff_column
+        self.diff
+            .column
             .sides
             .side_of(Content::Claude)
             .unwrap_or(Side::Left)
@@ -944,7 +937,7 @@ impl Shell {
         self.controller
             .workspaces()
             .focused()
-            .filter(|_| !self.overlay.covers() && self.diff_column.width() == Width::Wide)
+            .filter(|_| !self.overlay.covers() && self.diff.column.width() == Width::Wide)
             .map(str::to_owned)
     }
 
@@ -955,11 +948,11 @@ impl Shell {
         self.focus_top(false);
         self.focus_turns(false);
         self.overlay = Overlay::None;
-        self.diff_column.enlarged = None;
-        self.diff_column.split.shows = shows;
-        match self.diff_column.sides.side_of(Content::Diff) {
-            Some(diff) if !shows.includes(diff) => self.diff_column.blur(),
-            Some(diff) if shows == Shows::only(diff) => self.diff_column.focus(&workspace),
+        self.diff.column.enlarged = None;
+        self.diff.column.split.shows = shows;
+        match self.diff.column.sides.side_of(Content::Diff) {
+            Some(diff) if !shows.includes(diff) => self.diff.column.blur(),
+            Some(diff) if shows == Shows::only(diff) => self.diff.column.focus(&workspace),
             Some(_) | None => {}
         }
         if self.diff_workspace().is_some() {
@@ -979,10 +972,10 @@ impl Shell {
             Side::Left => Side::Right,
             Side::Right => Side::Left,
         };
-        if self.diff_column.split.shows.includes(side) {
+        if self.diff.column.split.shows.includes(side) {
             self.show_sides(Shows::only(other), window, cx);
         } else {
-            self.diff_column.blur();
+            self.diff.column.blur();
             self.show_sides(Shows::Both, window, cx);
         }
     }
@@ -993,7 +986,7 @@ impl Shell {
             self.show_sides(Shows::Both, window, cx);
             return;
         }
-        let shows = if self.diff_column.split.shows == Shows::Both {
+        let shows = if self.diff.column.split.shows == Shows::Both {
             Shows::only(self.typing_side(window, cx))
         } else {
             Shows::Both
@@ -1002,7 +995,7 @@ impl Shell {
     }
 
     fn typing_side(&self, window: &Window, cx: &App) -> Side {
-        let sides = self.diff_column.sides;
+        let sides = self.diff.column.sides;
         if let Some(side) = sides
             .side_of(Content::Turns)
             .filter(|_| self.turns_focused())
@@ -1039,7 +1032,7 @@ impl Shell {
             }
             return;
         }
-        let both = self.diff_column.split.shows == Shows::Both
+        let both = self.diff.column.split.shows == Shows::Both
             && view_mode_host::on(self, &workspace).is_none();
         if both || self.splittable().is_none() {
             return;
@@ -1067,19 +1060,19 @@ impl Shell {
 
     /// A one-pane window's picked side gives way to whatever else is asked for.
     fn uncover(&mut self) {
-        if self.diff_column.width() == Width::Narrow {
-            self.diff_column.single = None;
+        if self.diff.column.width() == Width::Narrow {
+            self.diff.column.single = None;
         }
     }
 
     /// For what draws on the agent's side.
     fn reveal_agent(&mut self) {
         self.uncover();
-        self.diff_column.enlarged = None;
+        self.diff.column.enlarged = None;
         let side = self.agent_side();
-        if !self.diff_column.split.shows.includes(side) {
-            self.diff_column.reveal(side);
-            self.diff_column.blur();
+        if !self.diff.column.split.shows.includes(side) {
+            self.diff.column.reveal(side);
+            self.diff.column.blur();
         }
     }
 
@@ -1088,11 +1081,11 @@ impl Shell {
         let Some(workspace) = self.controller.workspaces().focused().map(str::to_owned) else {
             return;
         };
-        self.diff_error = None;
-        self.switch_error = None;
+        self.diff.clear_errors();
         let before = self.placement(&workspace);
-        self.diff_column
-            .toggle(&workspace, self.diff_column.width());
+        self.diff
+            .column
+            .toggle(&workspace, self.diff.column.width());
         let after = self.placement(&workspace);
         if before != after && after == Placement::Full {
             self.start_open(workspace, Opening::Toggle, cx);
@@ -1100,24 +1093,26 @@ impl Shell {
     }
 
     fn placement(&self, workspace: &str) -> Placement {
-        self.diff_column.shown(workspace, self.diff_column.width())
+        self.diff.column.shown(workspace, self.diff.column.width())
     }
 
     fn diff_workspace(&self) -> Option<String> {
         let workspace = self.controller.workspaces().focused()?;
         let drawn = split_view::split_sides(self).is_none_or(|sides| sides.shows(Content::Diff))
-            || self.over.peek.state.open(workspace).is_some();
+            || self.diff.over.peek.state.open(workspace).is_some();
         ((drawn
             && self
-                .diff_column
-                .has_keyboard(workspace, self.diff_column.width()))
+                .diff
+                .column
+                .has_keyboard(workspace, self.diff.column.width()))
             || self.full_diff() == Some(workspace))
         .then(|| workspace.to_owned())
     }
 
     fn full_diff(&self) -> Option<&str> {
         let focused = self.controller.workspaces().focused();
-        self.over
+        self.diff
+            .over
             .full
             .as_deref()
             .filter(|workspace| focused == Some(*workspace))
@@ -1132,7 +1127,7 @@ impl Shell {
     }
 
     fn close_full_diff(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
-        self.over.full = None;
+        self.diff.over.full = None;
         self.focus_pane(window, cx);
     }
 
@@ -1148,16 +1143,15 @@ impl Shell {
 
     /// False when the full diff did not open.
     fn cover_with_diff(&mut self, workspace: String, cx: &Context<'_, Self>) -> bool {
-        if self.over.back.contains_key(&workspace) {
+        if self.diff.over.back.contains_key(&workspace) {
             return false;
         }
         if self.placement(&workspace) == Placement::Hidden {
             self.start_open(workspace.clone(), Opening::Cover, cx);
         }
-        self.switch_error = None;
-        self.diff_error = None;
+        self.diff.clear_errors();
         self.cover = Cover::None;
-        self.over.full = Some(workspace);
+        self.diff.over.full = Some(workspace);
         true
     }
 
@@ -1166,7 +1160,7 @@ impl Shell {
             && (screens::of_key(&event.keystroke).is_some()
                 || CHORDS.iter().any(|chord| (chord.matches)(event)))
         {
-            self.over.full = None;
+            self.diff.over.full = None;
         }
     }
 
@@ -1194,7 +1188,7 @@ impl Shell {
         let on_a_side = split_view::split_sides(self).is_none_or(|sides| {
             sides.shows(Content::Diff)
                 || placement == Placement::Full
-                || self.over.peek.state.open(workspace).is_some()
+                || self.diff.over.peek.state.open(workspace).is_some()
         });
         let on_left = split_view::split_sides(self)
             .is_some_and(|sides| sides.side_of(Content::Diff) == Some(Side::Left));
@@ -1210,14 +1204,14 @@ impl Shell {
             .filter(|ws| self.placement(ws) == Placement::Column)
             .or_else(|| changes_host::wanted(self))
         else {
-            self.diff_column.read = None;
+            self.diff.column.read = None;
             return;
         };
-        if self.diff_column.read.as_ref() == Some(&workspace) {
+        if self.diff.column.read.as_ref() == Some(&workspace) {
             return;
         }
-        self.diff_column.read = Some(workspace.clone());
-        self.diffs.ensure(&workspace);
+        self.diff.column.read = Some(workspace.clone());
+        self.diff.diffs.ensure(&workspace);
         self.reload_diff(workspace, cx);
     }
 
@@ -1258,20 +1252,20 @@ impl Shell {
     /// A full pane left open on a workspace whose diff the cap dropped.
     fn reopen_evicted_diff(&mut self, cx: &Context<'_, Self>) {
         let Some(workspace) = self.diff_on_screen().filter(|workspace| {
-            self.placement(workspace) == Placement::Full && !self.diffs.has(workspace)
+            self.placement(workspace) == Placement::Full && !self.diff.diffs.has(workspace)
         }) else {
             return;
         };
-        self.diffs.ensure(&workspace);
+        self.diff.diffs.ensure(&workspace);
         self.reload_diff(workspace, cx);
     }
 
     fn reload_diff(&mut self, workspace: String, cx: &Context<'_, Self>) {
-        if !self.diff_column.begin_load(&workspace) {
+        if !self.diff.column.begin_load(&workspace) {
             return;
         }
-        let source = self.diffs.loader(&workspace);
-        self.diff_column.run(cx.spawn(async move |this, cx| {
+        let source = self.diff.diffs.loader(&workspace);
+        self.diff.column.run(cx.spawn(async move |this, cx| {
             let loaded = load_task(Some(source), cx).await;
             show_loaded(&this, &workspace, loaded, cx);
             this.update(cx, |shell, cx| shell.finish_load(workspace, cx))
@@ -1280,13 +1274,13 @@ impl Shell {
     }
 
     fn finish_load(&mut self, workspace: String, cx: &Context<'_, Self>) {
-        if self.diff_column.end_load() {
+        if self.diff.column.end_load() {
             self.reload_diff(workspace, cx);
         }
     }
 
     fn diff_key(&mut self, workspace: &str, key: &Key, cx: &Context<'_, Self>) -> DiffKey {
-        let Some(pane) = self.diffs.get(workspace) else {
+        let Some(pane) = self.diff.diffs.get(workspace) else {
             return DiffKey::Ignored;
         };
         let used = pane.key(key) == KeyOutcome::Consumed;
@@ -1299,20 +1293,23 @@ impl Shell {
     }
 
     fn run_diff_effects(&mut self, workspace: &str, cx: &Context<'_, Self>) -> bool {
-        let Some(pane) = self.diffs.get(workspace) else {
+        let Some(pane) = self.diff.diffs.get(workspace) else {
             return false;
         };
         let mut full = false;
         for effect in pane.take_effects() {
             match effect {
                 Effect::Copy(text) => cx.write_to_clipboard(ClipboardItem::new_string(text)),
-                Effect::Edit { file, line } => self.edit_request = Some((file, line)),
+                Effect::Edit { file, line } => self.diff.edit_request = Some((file, line)),
                 Effect::Patch { action, patch } => {
                     self.apply_patch(workspace, action, &patch, cx);
                 }
                 Effect::Scope(scope) => self.switch_scope(workspace, scope, cx),
                 Effect::Turn(at) => {
-                    let loader = self.diffs.switch_loader(workspace, Scope::Turn, Some(at));
+                    let loader = self
+                        .diff
+                        .diffs
+                        .switch_loader(workspace, Scope::Turn, Some(at));
                     self.start_switch(workspace.to_owned(), loader, Then::default(), cx);
                 }
                 Effect::Follow => self.set_follow(workspace, cx),
@@ -1334,8 +1331,8 @@ impl Shell {
     }
 
     fn send_comments(&mut self, workspace: &str, text: &str, notes: &str, cx: &Context<'_, Self>) {
-        self.switch_error = None;
-        let pending = match self.diffs.prepare_comments(workspace, text, notes) {
+        self.diff.switch_error = None;
+        let pending = match self.diff.diffs.prepare_comments(workspace, text, notes) {
             Ok(pending) => pending,
             Err(message) => return self.comments_sent(workspace, Err(message)),
         };
@@ -1355,14 +1352,14 @@ impl Shell {
     }
 
     fn comments_sent(&mut self, workspace: &str, reply: Result<(), String>) {
-        self.diffs.sent(workspace, reply.is_ok());
+        self.diff.diffs.sent(workspace, reply.is_ok());
         if let Err(message) = reply {
-            self.switch_error = Some((workspace.to_owned(), message));
+            self.diff.switch_error = Some((workspace.to_owned(), message));
         }
     }
 
     fn switch_scope(&mut self, workspace: &str, scope: Scope, cx: &Context<'_, Self>) {
-        let loader = self.diffs.switch_loader(workspace, scope, None);
+        let loader = self.diff.diffs.switch_loader(workspace, scope, None);
         self.start_switch(workspace.to_owned(), loader, Then::default(), cx);
     }
 
@@ -1371,10 +1368,10 @@ impl Shell {
         let then = Then {
             opening: then
                 .opening
-                .or_else(|| self.over.switches.get(&ws)?.then.opening),
+                .or_else(|| self.diff.over.switches.get(&ws)?.then.opening),
             ..then
         };
-        if let Some(pane) = self.diffs.get(&ws) {
+        if let Some(pane) = self.diff.diffs.get(&ws) {
             pane.expect_scope(Some(loader.scope()));
         }
         let (read, name) = (loader.clone(), ws.clone());
@@ -1388,7 +1385,7 @@ impl Shell {
             then,
             _task: task,
         };
-        self.over.switches.insert(ws, switch);
+        self.diff.over.switches.insert(ws, switch);
     }
 
     fn apply_patch(
@@ -1398,9 +1395,8 @@ impl Shell {
         patch: &str,
         cx: &Context<'_, Self>,
     ) {
-        self.switch_error = None;
-        self.diff_error = None;
-        let job = match self.diffs.prepare_patch(workspace, action, patch) {
+        self.diff.clear_errors();
+        let job = match self.diff.diffs.prepare_patch(workspace, action, patch) {
             Ok(job) => job,
             Err(message) => return self.report(format!("{workspace}: {message}")),
         };
@@ -1420,12 +1416,12 @@ impl Shell {
     /// A refusal is reported, so no later read clears it. A read in flight may predate the patch, so it is asked for
     /// again.
     fn patch_done(&mut self, ws: String, patched: Patched, cx: &mut Context<'_, Self>) {
-        let left = self.diffs.left_scope(&ws, &patched);
-        if let Err(message) = self.diffs.patched(&ws, patched) {
+        let left = self.diff.diffs.left_scope(&ws, &patched);
+        if let Err(message) = self.diff.diffs.patched(&ws, patched) {
             self.report(format!("{ws}: {message}"));
         }
         let pending = self.drop_switch(&ws);
-        let stale = self.diff_column.loading(&ws) || (left && pending.is_none());
+        let stale = self.diff.column.loading(&ws) || (left && pending.is_none());
         if let Some(switch) = pending {
             self.start_switch(ws.clone(), switch.loader, switch.then, cx);
         }
@@ -1443,17 +1439,18 @@ impl Shell {
     }
 
     fn opening(&self, ws: &str) -> bool {
-        self.over
+        self.diff
+            .over
             .switches
             .get(ws)
             .is_some_and(|switch| switch.then.opening.is_some())
     }
 
     fn drop_switch(&mut self, ws: &str) -> Option<Switch> {
-        if let Some(pane) = self.diffs.get(ws) {
+        if let Some(pane) = self.diff.diffs.get(ws) {
             pane.expect_scope(None);
         }
-        self.over.switches.remove(ws)
+        self.diff.over.switches.remove(ws)
     }
 
     /// Redraws only on a change.
@@ -1469,8 +1466,9 @@ impl Shell {
         {
             return;
         }
-        if self.over.peek.state.open(workspace).is_some()
+        if self.diff.over.peek.state.open(workspace).is_some()
             && self
+                .diff
                 .diffs
                 .get(workspace)
                 .is_some_and(|pane| pane.following())
@@ -1480,18 +1478,20 @@ impl Shell {
         let changed = match loaded {
             Ok(loaded) => {
                 let recovered = self
-                    .diff_error
+                    .diff
+                    .error
                     .take_if(|(failed, _)| failed == workspace)
                     .is_some();
                 let cleared = self
+                    .diff
                     .switch_error
                     .take_if(|(failed, _)| failed == workspace)
                     .is_some();
-                self.diffs.install(workspace, loaded) || cleared || recovered
+                self.diff.diffs.install(workspace, loaded) || cleared || recovered
             }
             Err(message) => {
-                self.diff_column.load_failed(workspace);
-                self.diff_error = Some((workspace.to_owned(), message));
+                self.diff.column.load_failed(workspace);
+                self.diff.error = Some((workspace.to_owned(), message));
                 true
             }
         };
@@ -1502,19 +1502,20 @@ impl Shell {
 
     /// None once the pane is gone or no longer follows.
     fn follow_source(&mut self, workspace: &str) -> Option<Loader> {
-        let following = self.diffs.get(workspace)?.following();
-        following.then(|| self.diffs.loader(workspace))
+        let following = self.diff.diffs.get(workspace)?.following();
+        following.then(|| self.diff.diffs.loader(workspace))
     }
 
     /// As the pane's follow mode says.
     fn set_follow(&mut self, workspace: &str, cx: &Context<'_, Self>) {
         let Some(interval) = self
+            .diff
             .diffs
             .get(workspace)
             .filter(|pane| pane.following())
             .map(|pane| pane.follow_interval())
         else {
-            self.diffs.unfollow(workspace);
+            self.diff.diffs.unfollow(workspace);
             return;
         };
         let name = workspace.to_owned();
@@ -1528,7 +1529,7 @@ impl Shell {
                 alive = show_loaded(&this, &name, loaded, cx);
             }
         });
-        self.diffs.follow(workspace, task);
+        self.diff.diffs.follow(workspace, task);
     }
 
     const fn open_tab(&self) -> Option<Tab> {
@@ -1549,7 +1550,7 @@ impl Shell {
             return;
         };
         if self.diff_alone(&workspace) {
-            self.diff_column.focus(&workspace);
+            self.diff.column.focus(&workspace);
             window.focus(&self.focus, cx);
             return;
         }
@@ -1567,7 +1568,7 @@ impl Shell {
         self.focus_overlay(window, cx);
         if self.overlay == Overlay::None
             && self.diff_workspace().is_none()
-            && !self.top_focused
+            && !self.tops.focused
             && !self.side_list_focused()
         {
             self.focus_tab(window, cx);
@@ -1581,30 +1582,35 @@ impl Shell {
         content_host::follow(self, cx);
         let Some(ws) = self.controller.panel_workspace().map(str::to_owned) else {
             if self.controller.workspaces().focused().is_none() {
-                self.top = None;
-                self.parked = None;
-            } else if self.top.is_some() {
+                self.tops.shown = None;
+                self.tops.parked = None;
+            } else if self.tops.shown.is_some() {
                 self.focus_top(false);
                 self.focus_turns(false);
                 popover_host::feed(self, Input::Dismiss, cx);
-                self.parked = self.top.take();
+                self.tops.parked = self.tops.shown.take();
             }
-            self.top_focused = false;
+            self.tops.focused = false;
             return;
         };
-        if let Some(parked) = self.parked.take()
+        if let Some(parked) = self.tops.parked.take()
             && parked.host.ws() == ws
         {
-            self.top = Some(parked);
+            self.tops.shown = Some(parked);
         }
-        if self.top.as_ref().is_some_and(|top| top.host.ws() == ws) {
+        if self
+            .tops
+            .shown
+            .as_ref()
+            .is_some_and(|top| top.host.ws() == ws)
+        {
             return;
         }
         let link = start_link(Some(&ws), &self.settings);
         let mut host = TopHost::new(&ws, link.as_ref().map(|link| link.commands.clone()));
         host.set_down(self.link.down());
         let listen = link.as_ref().map(|link| listen(link.events.clone(), cx));
-        self.top = Some(TopState {
+        self.tops.shown = Some(TopState {
             host,
             turns: TurnsHost::new(&ws),
             turns_keys: TurnsKeys::Free,
@@ -1622,32 +1628,32 @@ impl Shell {
     }
 
     fn focus_top(&mut self, focused: bool) {
-        self.top_focused = focused;
+        self.tops.focused = focused;
         if focused {
             self.focus_turns(false);
-            self.diff_column.blur();
+            self.diff.column.blur();
         }
-        if let Some(top) = self.top.as_mut() {
+        if let Some(top) = self.tops.shown.as_mut() {
             top.host.focus_changed(focused);
         }
     }
 
     fn release_hidden_top(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
-        if self.top_focused && self.top_line_height() == 0.0 {
+        if self.tops.focused && self.top_line_height() == 0.0 {
             self.focus_top(false);
             self.focus_pane(window, cx);
         }
     }
 
     fn toggle_top(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
-        if self.top_line_height() == 0.0 && !self.top_focused {
+        if self.top_line_height() == 0.0 && !self.tops.focused {
             return;
         }
         // Full draws no top row to take the keyboard
         if view_mode_host::full(self).is_some() {
             view_mode_host::leave(self, window, cx);
         }
-        if self.top_focused {
+        if self.tops.focused {
             self.focus_top(false);
             self.focus_tab(window, cx);
         } else {
@@ -1657,7 +1663,8 @@ impl Shell {
     }
 
     fn turns_focused(&self) -> bool {
-        self.top
+        self.tops
+            .shown
             .as_ref()
             .is_some_and(|top| top.turns_keys == TurnsKeys::Held)
             && split_view::turns_drawn(self)
@@ -1686,9 +1693,9 @@ impl Shell {
         requests_side::release(self);
         proposals_side::release(self);
         if focused {
-            self.diff_column.blur();
+            self.diff.column.blur();
         }
-        if let Some(top) = self.top.as_mut() {
+        if let Some(top) = self.tops.shown.as_mut() {
             top.turns_keys = if focused {
                 TurnsKeys::Held
             } else {
@@ -1707,7 +1714,7 @@ impl Shell {
 
     /// Takes the keyboard to the turns, showing them first; from there it closes them.
     fn toggle_turns(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
-        let Some(ws) = self.top.as_ref().map(|top| top.host.ws().to_owned()) else {
+        let Some(ws) = self.tops.shown.as_ref().map(|top| top.host.ws().to_owned()) else {
             return;
         };
         self.leave_orchestrator();
@@ -1721,7 +1728,7 @@ impl Shell {
                 split_view::set_sides(self, self.sides_with_turns(sides, &ws), cx);
                 self.reveal_content(Content::Turns);
             } else {
-                self.diff_column.close_full(&ws);
+                self.diff.column.close_full(&ws);
             }
             self.focus_turns(true);
             window.focus(&self.focus, cx);
@@ -1762,13 +1769,13 @@ impl Shell {
     }
 
     fn reveal_content(&mut self, content: Content) {
-        if let Some(side) = self.diff_column.sides.side_of(content) {
-            self.diff_column.reveal(side);
+        if let Some(side) = self.diff.column.sides.side_of(content) {
+            self.diff.column.reveal(side);
         }
     }
 
     fn click_turns(&mut self, line: usize, window: &mut Window, cx: &mut Context<'_, Self>) {
-        let Some(top) = self.top.as_mut() else {
+        let Some(top) = self.tops.shown.as_mut() else {
             return;
         };
         if let Some(intent) = top.turns.click(line) {
@@ -1787,7 +1794,7 @@ impl Shell {
         if !self.turns_focused() {
             return false;
         }
-        let Some(top) = self.top.as_mut() else {
+        let Some(top) = self.tops.shown.as_mut() else {
             return false;
         };
         let (outcome, intent) = top.turns.key(key);
@@ -1840,6 +1847,7 @@ impl Shell {
             TurnsIntent::ToggleEverything => {
                 if let Some(ws) = self.diff_on_screen() {
                     let everything = self
+                        .diff
                         .diffs
                         .get(&ws)
                         .is_some_and(|pane| pane.state().everything());
@@ -1868,12 +1876,12 @@ impl Shell {
         if self.diff_on_screen().as_deref() != Some(ws) {
             return;
         }
-        self.diffs.ensure(ws);
-        let Some(loader) = self.diffs.turn_loader(ws, turn_at) else {
+        self.diff.diffs.ensure(ws);
+        let Some(loader) = self.diff.diffs.turn_loader(ws, turn_at) else {
             if let Some(file) = file
-                && let Err(message) = self.diffs.goto(ws, file)
+                && let Err(message) = self.diff.diffs.goto(ws, file)
             {
-                self.switch_error = Some((ws.to_owned(), message));
+                self.diff.switch_error = Some((ws.to_owned(), message));
             }
             return;
         };
@@ -1896,26 +1904,29 @@ impl Shell {
             .drop_switch(&ws)
             .map_or_else(Then::default, |switch| switch.then);
         let opening = then.opening;
-        let Some(read) = read.filter(|_| self.diffs.has(&ws)) else {
+        let Some(read) = read.filter(|_| self.diff.diffs.has(&ws)) else {
             return;
         };
         let file = then
             .file
             .as_ref()
             .map(|(repo, path)| (repo.as_str(), path.as_str()));
-        let shown =
-            read.and_then(|loaded| self.diffs.show_read(&ws, loaded, file, opening.is_some()));
+        let shown = read.and_then(|loaded| {
+            self.diff
+                .diffs
+                .show_read(&ws, loaded, file, opening.is_some())
+        });
         if let Some(code) = then.code.as_ref().filter(|_| shown.is_ok())
-            && !self.diffs.show_code(&ws, code)
+            && !self.diff.diffs.show_code(&ws, code)
             && then.or_edit
             && self.controller.workspaces().focused() == Some(ws.as_str())
         {
             self.edit_code(&ws, code, window, cx);
         }
         match (shown, opening) {
-            (Ok(()), _) => drop(self.switch_error.take_if(|(failed, _)| *failed == ws)),
+            (Ok(()), _) => drop(self.diff.switch_error.take_if(|(failed, _)| *failed == ws)),
             (Err(message), Some(from)) => self.open_failed(from, (ws, message), window, cx),
-            (Err(message), None) => self.switch_error = Some((ws, message)),
+            (Err(message), None) => self.diff.switch_error = Some((ws, message)),
         }
         cx.notify();
     }
@@ -1929,7 +1940,10 @@ impl Shell {
         cx: &Context<'_, Self>,
     ) {
         if self.raise_diff(ws, cx) {
-            let loader = self.diffs.switch_loader(ws, Scope::Turn, Some(turn_at));
+            let loader = self
+                .diff
+                .diffs
+                .switch_loader(ws, Scope::Turn, Some(turn_at));
             let file = file.map(|(repo, path)| (repo.to_owned(), path.to_owned()));
             let then = Then {
                 file,
@@ -1956,8 +1970,8 @@ impl Shell {
         }
         let shown = self.diff_on_screen().as_deref() == Some(ws);
         if shown {
-            self.diff_column.focus(ws);
-            self.diffs.ensure(ws);
+            self.diff.column.focus(ws);
+            self.diff.diffs.ensure(ws);
         }
         shown
     }
@@ -1971,7 +1985,7 @@ impl Shell {
         cx: &Context<'_, Self>,
     ) {
         if self.raise_diff(ws, cx) {
-            let loader = self.diffs.code_loader(ws, commits);
+            let loader = self.diff.diffs.code_loader(ws, commits);
             let then = Then {
                 code: Some(code),
                 ..Then::default()
@@ -1990,7 +2004,7 @@ impl Shell {
     ) {
         self.go_to(ws, window, cx);
         if self.raise_diff(ws, cx) {
-            let loader = self.diffs.code_loader(ws, None);
+            let loader = self.diff.diffs.code_loader(ws, None);
             let then = Then {
                 code: Some(code),
                 or_edit: true,
@@ -2014,7 +2028,7 @@ impl Shell {
             .lines
             .as_ref()
             .and_then(|lines| u32::try_from(*lines.start()).ok());
-        if self.over.back.contains_key(ws) {
+        if self.diff.over.back.contains_key(ws) {
             self.notice = Some("Close the open editor first".to_owned());
             return;
         }
@@ -2363,7 +2377,7 @@ impl Shell {
         cx: &mut Context<'_, Self>,
     ) {
         content_host::apply(self, key, &body, cx);
-        if (self.top.as_mut()).is_some_and(|top| top.indicators.read(key, &body)) {
+        if (self.tops.shown.as_mut()).is_some_and(|top| top.indicators.read(key, &body)) {
             if let Err(why) = &body {
                 self.report(why.to_string());
             }
@@ -2564,7 +2578,7 @@ impl Shell {
         cx: &mut Context<'_, Self>,
     ) {
         self.cover = Cover::None;
-        self.over.full = None;
+        self.diff.over.full = None;
         self.controller.turn_to(screen.screen);
         if screen.screen == Screen::Fleet {
             self.pick_fleet(None);
@@ -2646,11 +2660,11 @@ impl Shell {
     fn comment_workspace(&self) -> Option<String> {
         let uncovered = self.overlay == Overlay::None
             && self.cover == Cover::None
-            && !self.top_focused
+            && !self.tops.focused
             && !self.side_list_focused();
         let open = self.full_diff().is_some() || uncovered;
         self.diff_workspace()
-            .filter(|workspace| open && self.diffs.writing(workspace))
+            .filter(|workspace| open && self.diff.diffs.writing(workspace))
     }
 
     fn writing_reply(&self) -> bool {
@@ -2687,7 +2701,7 @@ impl Shell {
         let Some(workspace) = self.comment_workspace().filter(|_| !chord) else {
             return false;
         };
-        if let Some(pane) = self.diffs.get(&workspace) {
+        if let Some(pane) = self.diff.diffs.get(&workspace) {
             pane.write(&key.name, text);
         }
         true
@@ -2741,7 +2755,7 @@ impl Shell {
         match () {
             () if self.turns_focused() => Place::Turns,
             () if findings_glue::focused(self) => Place::Findings,
-            () if self.top_focused => Place::Top,
+            () if self.tops.focused => Place::Top,
             () if self.diff_workspace().is_some() => Place::Diff,
             () if artifacts_host::comments_view::live(self).is_some() => Place::Artifacts,
             () if browser_host::comments_view::live(self).is_some() => Place::Browser,
@@ -3409,7 +3423,7 @@ impl Shell {
                 false
             }
             Event::Read(key @ ViewKey::WsChecks(_), body) => {
-                (self.top.as_mut().or(self.parked.as_mut()))
+                (self.tops.shown.as_mut().or(self.tops.parked.as_mut()))
                     .is_some_and(|top| top.checks.read(&key, &body))
             }
             Event::Read(ViewKey::Worklist, body) => {
@@ -3482,7 +3496,7 @@ impl Shell {
 
     fn on_column_read(&mut self, event: Event, cx: &mut Context<'_, Self>) -> Option<Event> {
         if let Event::Read(ViewKey::Turns(ws), body) = event {
-            let top = self.top.as_mut().or(self.parked.as_mut());
+            let top = self.tops.shown.as_mut().or(self.tops.parked.as_mut());
             let shown = top.filter(|top| top.host.ws() == ws);
             if shown.is_some_and(|top| top.turns.apply(body)) {
                 cx.notify();
@@ -3506,7 +3520,7 @@ impl Shell {
 
         if let Event::Read(ViewKey::DiffPanel(ws), body) = event {
             if let Ok(text) = body
-                && panel_host::read_panel(self, &ws, &text, cx)
+                && panel_glue::read(self, &ws, &text, cx)
             {
                 cx.notify();
             }
@@ -3541,13 +3555,13 @@ impl Shell {
     }
 
     fn reload_after_turn(&mut self, ws: String, cx: &Context<'_, Self>) {
-        if self.diff_column.stale_after_turn(&ws) {
+        if self.diff.column.stale_after_turn(&ws) {
             self.reload_diff(ws, cx);
         }
     }
 
     fn reload_after_agent(&mut self, ws: String, view: String, cx: &Context<'_, Self>) {
-        if self.diff_column.stale_after_agent(&ws, view) {
+        if self.diff.column.stale_after_agent(&ws, view) {
             self.reload_diff(ws, cx);
         }
     }
@@ -3600,7 +3614,7 @@ impl Shell {
             self.controller.apply_top(text).unwrap_or_default();
             more_host::read_menu(self, ws, cx);
         }
-        let top = self.top.as_mut().or(self.parked.as_mut());
+        let top = self.tops.shown.as_mut().or(self.tops.parked.as_mut());
         if top.is_some_and(|top| top.host.apply(event)) {
             cx.notify();
         }
@@ -3630,7 +3644,7 @@ impl Shell {
                 })),
                 reconnect: Box::new(cx.listener(|this, _: &ClickEvent, _, _| {
                     let list = this.link.stream.as_ref().map(|(link, _)| link);
-                    let top = this.top.as_ref().and_then(|top| top.link.as_ref());
+                    let top = this.tops.shown.as_ref().and_then(|top| top.link.as_ref());
                     for link in list.into_iter().chain(top) {
                         link.retry.send(()).unwrap_or_default();
                     }
@@ -3934,9 +3948,9 @@ impl Shell {
         if self.overlay.covers() {
             self.overlay = Overlay::None;
         }
-        self.over.full = None;
-        self.diff_column.close_full(ws);
-        self.diff_error = None;
+        self.diff.over.full = None;
+        self.diff.column.close_full(ws);
+        self.diff.error = None;
         self.focus_top(false);
         self.focus_turns(false);
         self.sync_top(cx);
@@ -3991,11 +4005,14 @@ impl Shell {
             .collect();
         let listed = |workspace: &str| listed.contains(workspace);
         self.panes.retain(listed);
-        self.diffs.retain(listed);
-        self.diff_column.retain(listed);
+        self.diff.diffs.retain(listed);
+        self.diff.column.retain(listed);
         self.composers.retain(listed);
-        self.over.switches.retain(|workspace, _| listed(workspace));
-        self.over.back.retain(|workspace, _| listed(workspace));
+        self.diff
+            .over
+            .switches
+            .retain(|workspace, _| listed(workspace));
+        self.diff.over.back.retain(|workspace, _| listed(workspace));
     }
 
     fn set_list_state(&mut self, state: ListState, cx: &mut Context<'_, Self>) {
@@ -4008,9 +4025,10 @@ impl Shell {
 
     /// The pane's keys go to it while it has the keyboard.
     fn route_to_top(&mut self, key: &Key) -> bool {
-        self.top_focused
+        self.tops.focused
             && self
-                .top
+                .tops
+                .shown
                 .as_mut()
                 .is_some_and(|top| top.host.key(key) == KeyOutcome::Consumed)
     }
@@ -4117,7 +4135,7 @@ impl Shell {
         self.notice = None;
         if matches!(choice, Choice::Command(Target::Tab(_))) || id.starts_with("ws:") {
             self.cover = Cover::None;
-            self.over.full = None;
+            self.diff.over.full = None;
         }
         match choice {
             Choice::Key(key) => self.replay(&key, window, cx),
@@ -4138,15 +4156,15 @@ impl Shell {
             Choice::Screensaver => screensaver_host::open(self, window, cx),
             Choice::Findings => findings_glue::open(self, window, cx),
             Choice::CiPanel => {
-                self.over.full = None;
+                self.diff.over.full = None;
                 content_host::show(self, Content::Ci, cx);
             }
             Choice::Requests => {
-                self.over.full = None;
+                self.diff.over.full = None;
                 requests_side::show(self, window, cx);
             }
             Choice::Proposals => {
-                self.over.full = None;
+                self.diff.over.full = None;
                 proposals_side::show(self, window, cx);
             }
             Choice::PauseArmada { name, pause } => self.pause_armada(&name, pause, cx),
@@ -4252,7 +4270,7 @@ impl Shell {
 
     /// Shell colours and open diff panes change at once; terminal panes only when started from now on.
     fn apply_theme(&mut self, theme: Theme, cx: &mut Context<'_, Self>) {
-        self.diffs.set_theme(theme.clone());
+        self.diff.diffs.set_theme(theme.clone());
         self.reviews.diff.set_theme(theme.clone());
         if let Some(pane) = self.finished.whole.pane.as_mut() {
             pane.set_theme(theme.clone());
@@ -4290,7 +4308,7 @@ impl Shell {
             });
             return;
         }
-        if let Some(top) = self.top.as_mut() {
+        if let Some(top) = self.tops.shown.as_mut() {
             top.host.press(button);
         } else {
             writeln!(std::io::stderr(), "ob-gui: press {button}").unwrap_or_default();
@@ -4576,7 +4594,7 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        if let Some(pane) = self.diffs.get(workspace) {
+        if let Some(pane) = self.diff.diffs.get(workspace) {
             pane.pick(pick);
         }
         // The wheel reads; only a click takes the keyboard.
@@ -4599,7 +4617,7 @@ impl Shell {
         cx: &mut Context<'_, Self>,
         change: impl FnOnce(&mut DiffPane),
     ) {
-        if let Some(pane) = self.diffs.get(workspace) {
+        if let Some(pane) = self.diff.diffs.get(workspace) {
             change(pane);
         }
         window.focus(&self.focus, cx);
@@ -4647,9 +4665,9 @@ impl Shell {
         let whole = self.header_row.width;
         let beside = self.placement(workspace) == Placement::Column
             && split_view::drawn_sides(self, workspace).len() > 1;
-        match self.diff_column.sides.side_of(content) {
-            Some(Side::Left) if beside => whole - self.diff_column.px,
-            _ if beside => self.diff_column.px,
+        match self.diff.column.sides.side_of(content) {
+            Some(Side::Left) if beside => whole - self.diff.column.px,
+            _ if beside => self.diff.column.px,
             _ => whole,
         }
     }
@@ -4678,7 +4696,7 @@ impl Shell {
         let width = f32::from(window.viewport_size().width);
         let (header, body) = self.diff_parts(&workspace, false, (width, end), cx)?;
         let on_pick = Self::diff_picker(&workspace, cx);
-        let pane = self.diffs.get(&workspace)?;
+        let pane = self.diff.diffs.get(&workspace)?;
         let count = read_label(
             pane.state().files().len(),
             pane.hidden().0,
@@ -4711,8 +4729,8 @@ impl Shell {
 
     /// Shares a choice made in this pane, or gives it the shared ones.
     fn sync_diff_prefs(&mut self, workspace: &str, cx: &Context<'_, Self>) {
-        let shared = self.diff_header.prefs;
-        let Some(pane) = self.diffs.get(workspace) else {
+        let shared = self.diff.header.prefs;
+        let Some(pane) = self.diff.diffs.get(workspace) else {
             return;
         };
         let followed = pane.following();
@@ -4720,7 +4738,7 @@ impl Shell {
         // A restored or shared follow choice has no key press to start the reload loop.
         let follow_changed = pane.following() != followed;
         if let Some(chosen) = chosen {
-            self.diff_header.prefs = chosen;
+            self.diff.header.prefs = chosen;
             self.save_layout(cx);
         }
         if follow_changed {
@@ -4738,7 +4756,7 @@ impl Shell {
         let chosen = self.picked_layout();
         self.sync_diff_prefs(workspace, cx);
         let on_pick = Self::diff_picker(workspace, cx);
-        let pane = self.diffs.get(workspace)?;
+        let pane = self.diff.diffs.get(workspace)?;
         pane.fit_mode(narrow, chosen);
         let selected = SCOPES
             .iter()
@@ -4761,7 +4779,7 @@ impl Shell {
         }
         let body = pane.view_picking(&on_pick);
         let scopes = Self::scope_entries(workspace, &labels, selected, cx);
-        let pane = self.diffs.get(workspace)?;
+        let pane = self.diff.diffs.get(workspace)?;
         let named = labels
             .get(selected)
             .filter(|_| pane.scope() != Scope::Branch)
@@ -4876,7 +4894,7 @@ impl Shell {
         let pane = split_view::side_pane(self, &workspace, Side::Left, cx);
         if placement != Placement::Column {
             let right_hidden = self.overlay == Overlay::None
-                && !self.diff_column.split.shows.includes(Side::Right);
+                && !self.diff.column.split.shows.includes(Side::Right);
             if !right_hidden {
                 return Some(pane);
             }
@@ -4902,7 +4920,7 @@ impl Shell {
         cx: &Context<'_, Self>,
     ) -> AnyElement {
         let column = div()
-            .w(px(self.diff_column.px))
+            .w(px(self.diff.column.px))
             .flex_none()
             .min_h_0()
             .border_l_1()
@@ -4919,8 +4937,8 @@ impl Shell {
                     let right = f32::from(moved.bounds.right());
                     let pointer = f32::from(moved.event.position.x);
                     let main = f32::from(moved.bounds.size.width);
-                    shell.diff_column.split = Split::dragged(right - pointer, main);
-                    shell.diff_column.dragging = true;
+                    shell.diff.column.split = Split::dragged(right - pointer, main);
+                    shell.diff.column.dragging = true;
                     cx.notify();
                 }),
             )
@@ -4955,7 +4973,7 @@ impl Shell {
 
     /// What a side's header offers: maximize and hide, or restore while the other is hidden.
     fn side_buttons(&self, side: Side, cx: &Context<'_, Self>) -> Vec<AnyElement> {
-        if self.diff_column.split.shows == Shows::only(side) {
+        if self.diff.column.split.shows == Shows::only(side) {
             let restore = (Lucide::Minimize2, "Restore the split");
             return vec![
                 self.sides_button("split-restore", restore, Shows::Both, cx)
@@ -5014,12 +5032,12 @@ impl Shell {
             .into_any_element()
     }
     fn split_handle(&self, cx: &Context<'_, Self>) -> impl IntoElement + use<> {
-        self.divider(self.diff_column.px)
+        self.divider(self.diff.column.px)
             .on_drag(SplitDrag, |_, _, _, cx| cx.new(|_| Empty))
             .on_click(cx.listener(|shell, click: &ClickEvent, window, cx| {
                 if click.click_count() == 2 {
                     click_log::record(SPLIT_RESET, window, cx);
-                    shell.diff_column.split = Split::default();
+                    shell.diff.column.split = Split::default();
                     shell.save_layout(cx);
                     cx.notify();
                 }
@@ -5047,7 +5065,7 @@ impl Shell {
             .right(px(width - half))
             .w(thick)
             .cursor_col_resize()
-            .children(self.diff_column.dragging.then_some(line))
+            .children(self.diff.column.dragging.then_some(line))
     }
 
     fn fit_split(
@@ -5058,15 +5076,16 @@ impl Shell {
         cx: &mut Context<'_, Self>,
     ) {
         self.settle_split(cx);
-        let narrow = self.diff_column.width() == Width::Narrow;
-        let mut split = self.diff_column.split;
+        let narrow = self.diff.column.width() == Width::Narrow;
+        let mut split = self.diff.column.split;
         let covered = self.overlay != Overlay::None && split.shows == Shows::Right;
         if covered {
             split.shows = Shows::Both;
         }
         let fitted = sizes.with_split(split, width);
-        self.diff_column.fit(fitted.diff);
-        self.diff_column
+        self.diff.column.fit(fitted.diff);
+        self.diff
+            .column
             .room(fitted.agent_roomy(split.shows, width));
         if narrow {
             split_view::host_running_editor(self, cx);
@@ -5079,25 +5098,25 @@ impl Shell {
     /// The divider can leave the window mid-drag, so the release is read from the drag itself.
     fn settle_split(&mut self, cx: &Context<'_, Self>) {
         if !cx.has_active_drag() {
-            self.diff_column.dragging = false;
+            self.diff.column.dragging = false;
         }
         if !cx.has_active_drag() && self.tabs.armada().settle_resize() {
             self.save_layout(cx);
         }
-        if self.diff_column.unsaved() {
+        if self.diff.column.unsaved() {
             self.save_layout(cx);
         }
     }
 
     /// Every diff pane is fitted to it from the next draw.
     fn keep_layout(&mut self, mode: Mode, cx: &Context<'_, Self>) {
-        self.diff_column.diff_layout = Some(mode.into());
+        self.diff.column.diff_layout = Some(mode.into());
         self.save_layout(cx);
     }
 
     /// The picked layout of the diffs; none while their width picks it.
     fn picked_layout(&self) -> Option<Mode> {
-        self.diff_column.diff_layout.map(DiffLayout::mode)
+        self.diff.column.diff_layout.map(DiffLayout::mode)
     }
 
     /// A stub window never writes the real layout. Each save waits for the one before it, so the newest wins.
@@ -5106,18 +5125,18 @@ impl Shell {
             return;
         }
         let saved = Saved {
-            split: self.diff_column.split,
+            split: self.diff.column.split,
             sides: popout_host::saved_sides(self),
-            single: self.diff_column.single,
-            diff: self.diff_column.diff_layout,
-            view: self.diff_header.prefs,
+            single: self.diff.column.single,
+            diff: self.diff.column.diff_layout,
+            view: self.diff.header.prefs,
             page: self.browser.size,
             armada: self.tabs.armada_shown().panels(),
             sdk: self.sdk.chosen().clone(),
         };
         let root = self.root.clone();
-        let previous = self.diff_column.saving.take();
-        self.diff_column.saving = Some(cx.background_executor().spawn(async move {
+        let previous = self.diff.column.saving.take();
+        self.diff.column.saving = Some(cx.background_executor().spawn(async move {
             if let Some(previous) = previous {
                 previous.await;
             }
@@ -5134,18 +5153,19 @@ impl Shell {
     }
 
     fn diff_content(&mut self, workspace: &str, cx: &Context<'_, Self>) -> Option<AnyElement> {
-        if let Some(panel) = panel_host::panel_area(self, workspace, cx) {
+        if let Some(panel) = panel_glue::panel_area(self, workspace, cx) {
             return Some(panel);
         }
         if self
-            .diff_error
+            .diff
+            .error
             .as_ref()
             .is_some_and(|(ws, _)| ws == workspace)
         {
             return Some(self.unavailable("Diff unavailable"));
         }
         let unread = |pane: &mut DiffPane| pane.state().files().is_empty();
-        if self.opening(workspace) && self.diffs.get(workspace).is_none_or(unread) {
+        if self.opening(workspace) && self.diff.diffs.get(workspace).is_none_or(unread) {
             return Some(self.unavailable("Loading diff"));
         }
         self.diff_area(workspace, cx)
@@ -5198,7 +5218,7 @@ impl Shell {
         } else if is_leave(event) {
             self.focus_top(false);
             self.focus_turns(false);
-            self.diff_column.blur();
+            self.diff.column.blur();
             window.focus(&self.focus, cx);
         } else if is_toggle_top(event) {
             self.toggle_top(window, cx);
@@ -5450,7 +5470,7 @@ impl Shell {
             .controller
             .workspaces()
             .focused()
-            .is_some_and(|workspace| self.over.back.contains_key(workspace));
+            .is_some_and(|workspace| self.diff.over.back.contains_key(workspace));
         if self.full_diff().is_some() {
             self.close_full_diff(window, cx);
             return;
@@ -5467,7 +5487,7 @@ impl Shell {
             self.notice = Some(format!("Leader {SHELL_KEY}: no agent pane is showing"));
             return;
         }
-        self.over.full = None;
+        self.diff.over.full = None;
         self.shell_chord(window, cx);
     }
 
@@ -5558,7 +5578,7 @@ impl Shell {
         let offered = self.overlay == Overlay::None
             && self.splittable().as_deref() == Some(ws)
             && self.placement(ws) != Placement::Full
-            && (side == Side::Right || self.diff_column.header == HeaderRoom::Roomy);
+            && (side == Side::Right || self.diff.column.header == HeaderRoom::Roomy);
 
         let layout = if offered {
             self.side_buttons(side, cx)
@@ -5586,12 +5606,13 @@ impl Shell {
         // One side holds the More menu and names the workspace.
         let anchor = side.is_none_or(|side| {
             side == self
-                .diff_column
+                .diff
+                .column
                 .sides
                 .side_of(Content::Claude)
                 .unwrap_or(Side::Left)
         });
-        let claude = side.is_none_or(|side| self.diff_column.sides.of(side) == Content::Claude);
+        let claude = side.is_none_or(|side| self.diff.column.sides.of(side) == Content::Claude);
         more_host::close_elsewhere(self, ws);
         let heading = if claude && self.shows_agent(ws) {
             let cards = self.controller.workspaces().cards();
@@ -5689,11 +5710,11 @@ impl Shell {
     }
 
     fn click_top(&mut self, click: Click, window: &mut Window, cx: &mut Context<'_, Self>) {
-        if let Some(top) = self.top.as_mut() {
+        if let Some(top) = self.tops.shown.as_mut() {
             top.host.click(click);
         }
         // The clicked control holds the focus, where the shell hears no key.
-        if self.top_focused {
+        if self.tops.focused {
             window.focus(&self.focus, cx);
         } else {
             self.leave_panel(window, cx);
@@ -5777,7 +5798,7 @@ impl Shell {
             cx.notify();
             return;
         }
-        if panel_host::panel_key(self, &key, cx) {
+        if panel_glue::panel_key(self, &key, cx) {
             cx.notify();
             return;
         }
@@ -5918,7 +5939,7 @@ impl Shell {
             self.leave_orchestrator();
         }
         if opened
-            && !self.top_focused
+            && !self.tops.focused
             && !self.side_list_focused()
             && self.diff_workspace().is_none()
         {
@@ -6192,7 +6213,7 @@ impl Shell {
             window.focus(&self.focus, cx);
             cx.on_blur(&self.focus, window, |shell, _, cx| {
                 shell.focus_turns(false);
-                shell.diff_column.blur();
+                shell.diff.column.blur();
                 cx.notify();
             })
             .detach();
@@ -6205,7 +6226,7 @@ impl Shell {
             }
         }
         self.close_finished_editor(window, cx);
-        panel_host::settle_panel_keyboard(self, window, cx);
+        panel_glue::settle_panel_keyboard(self, window, cx);
         content_host::settle_keyboard(self, window, cx);
         // Many paths change the overlay, so the screen is read once a frame, before anything is sized.
         self.sync_top(cx);
@@ -6232,10 +6253,10 @@ impl Shell {
             } else {
                 self.placement(&workspace)
             }
-            && let Some(pane) = self.diffs.get(&workspace)
+            && let Some(pane) = self.diff.diffs.get(&workspace)
         {
             let width = if shown == Placement::Column {
-                px(self.diff_column.px)
+                px(self.diff.column.px)
             } else {
                 window.viewport_size().width
             };
@@ -6279,7 +6300,7 @@ impl Shell {
 
     /// What lies above and below the pane, which the diff's height goes without.
     fn beside_pane(&self) -> f32 {
-        if self.top.is_none() || self.full_diff().is_some() {
+        if self.tops.shown.is_none() || self.full_diff().is_some() {
             return 0.0;
         }
         f32::from(pr_header::height(&header_host::header(self)))
@@ -6306,7 +6327,7 @@ impl Shell {
     /// No pane, overlay (a tab is one), cover or palette has it.
     fn list_has_keyboard(&self, window: &Window) -> bool {
         self.focus.is_focused(window)
-            && !self.top_focused
+            && !self.tops.focused
             && !self.side_list_focused()
             && self.overlay == Overlay::None
             && self.cover == Cover::None
@@ -6452,14 +6473,14 @@ impl Shell {
         if !self.controller.open_workspace(ws) {
             return;
         }
-        if self.over.back.contains_key(ws) {
+        if self.diff.over.back.contains_key(ws) {
             self.notice = Some("Close the open editor first".to_owned());
             return;
         }
         self.overlay = Overlay::None;
         let full = self.placement(ws) == Placement::Full;
         if full {
-            self.diff_column.close_full(ws);
+            self.diff.column.close_full(ws);
         }
         let started = self.start_editor(ws, (path, line), window, cx);
         if full && started {
@@ -6467,9 +6488,9 @@ impl Shell {
                 pane: true,
                 full: false,
             };
-            self.over.back.insert(ws.to_owned(), back);
+            self.diff.over.back.insert(ws.to_owned(), back);
         } else if full {
-            self.diff_column.open_full(ws);
+            self.diff.column.open_full(ws);
         }
     }
 
@@ -6691,7 +6712,7 @@ impl Shell {
             &self.theme,
             &on_click,
         )?;
-        let edge = rgb(self.theme.color(edge_of(self.top_focused)).hex());
+        let edge = rgb(self.theme.color(edge_of(self.tops.focused)).hex());
 
         Some(
             div()
@@ -6703,7 +6724,12 @@ impl Shell {
     }
 
     fn top_line_height(&self) -> f32 {
-        if self.top.as_ref().is_some_and(|top| top.host.has_row()) {
+        if self
+            .tops
+            .shown
+            .as_ref()
+            .is_some_and(|top| top.host.has_row())
+        {
             f32::from(size::PANE_HEADER) + TOP_BORDER
         } else {
             0.0
@@ -6767,7 +6793,7 @@ impl Shell {
         // With no sidebar, what it says stands beside the pane.
         let hidden = self.controller.column_shown() == Column::Hidden;
         let pane = self.pane_area(window, sizes, cx);
-        let prepared = self.top.as_mut().map(TopState::prepare);
+        let prepared = self.tops.shown.as_mut().map(TopState::prepare);
         let top = self.top_line(prepared.as_ref(), cx);
         let main = div()
             .relative()
@@ -6797,7 +6823,7 @@ impl Shell {
 
     /// The summary row and every turn, for whichever pane shows them.
     fn turns_content(&mut self, ws: &str, cx: &Context<'_, Self>) -> AnyElement {
-        let Some(top) = self.top.as_mut().filter(|top| top.host.ws() == ws) else {
+        let Some(top) = self.tops.shown.as_mut().filter(|top| top.host.ws() == ws) else {
             return self.unavailable("No turns here");
         };
         let summary = top.turns.summary();
@@ -6831,7 +6857,7 @@ impl Shell {
 
     /// The turn lines on screen: a long session has far more than it draws.
     fn turn_rows(&self, range: Range<usize>, cx: &Context<'_, Self>) -> Vec<AnyElement> {
-        let Some(top) = self.top.as_ref() else {
+        let Some(top) = self.tops.shown.as_ref() else {
             return Vec::new();
         };
         let shell = cx.entity().downgrade();
@@ -6861,7 +6887,7 @@ impl Shell {
         if let Some(message) = lines_view::older_notice() {
             lines_view::fault(message);
         }
-        for (workspace, message) in self.diff_error.iter().chain(&self.switch_error) {
+        for (workspace, message) in self.diff.error.iter().chain(&self.diff.switch_error) {
             lines_view::fault(&format!("{workspace}: {message}"));
         }
         if let Some(message) = self.running.model.failure() {
@@ -6886,7 +6912,7 @@ impl Shell {
             .leaving
             .retain(|ws, before| still_leaving(listed, ws, before));
         let full = view_mode_host::full(self);
-        let main = panel_host::panel_over_body(self, cx)
+        let main = panel_glue::panel_over_body(self, cx)
             .or_else(|| self.full_diff_area(window, cx))
             .or_else(|| {
                 full.as_ref()

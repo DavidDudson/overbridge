@@ -8,6 +8,7 @@ use ob_cli::git::Cli;
 use ob_fs::liveness::pid_alive;
 use ob_prlist::Bots;
 use ob_proto::gui::WorkRow;
+use ob_provider::Registry;
 use ob_view::read::{Probe, Settings, view_with};
 
 use crate::{Exit, Io, Server, held_lists, held_worklist, worklist_facts};
@@ -16,7 +17,7 @@ const USAGE: &str = "usage: overbridge view sidebar|requests|worklist|prs [revie
 
 pub(crate) fn run(
     env: &Env,
-    bots: Bots,
+    (bots, providers): (Bots, Registry),
     server: &dyn Server,
     args: &[&str],
     io: &mut Io<'_>,
@@ -37,7 +38,7 @@ pub(crate) fn run(
         .and_then(|text| ob_config::parse_yaml(&text, "config.yml").ok())
         .unwrap_or(serde_json::Value::Null);
 
-    let mut settings = Settings::of(&config);
+    let mut settings = Settings::of(&config, providers.vocabulary());
     if settings.working_hours.is_some() {
         settings.offset_min = ob_history_native::local_offset_min();
     }
@@ -82,11 +83,12 @@ mod tests {
             cwd: root.clone(),
             root,
             name: None,
+            vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
         };
         let (mut out, mut err) = (Vec::new(), Vec::new());
         let exit = run(
             &env,
-            crate::testkit_bots::BOTS,
+            (crate::testkit_bots::BOTS, ob_provider::registry![]),
             &crate::NoServer,
             words,
             &mut Io {

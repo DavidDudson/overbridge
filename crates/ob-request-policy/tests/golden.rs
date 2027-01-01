@@ -2,9 +2,14 @@
 
 use std::collections::BTreeMap;
 
-use ob_request_policy::{PolicyCtx, Verdict, argv_problem, classify, program_verdict};
+use ob_request_policy::{PolicyCtx, Rules, Verdict, argv_problem, classify, program_verdict};
 use pretty_assertions::assert_eq;
 use serde_json::Value;
+
+const RULES: Rules = Rules {
+    vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
+    next_major: false,
+};
 
 fn text(value: &Value, key: &str) -> String {
     value
@@ -71,6 +76,7 @@ fn verdicts_match_the_typescript_policy() {
             cwd: &cwd,
             real: &real,
             resolved,
+            rules: RULES,
         };
         let label: String = argv.join(" ").chars().take(80).collect();
 
@@ -82,7 +88,7 @@ fn verdicts_match_the_typescript_policy() {
             "problem of {label}"
         );
         assert_eq!(
-            program_verdict(&argv),
+            program_verdict(&argv, RULES),
             verdict(case.get("program").unwrap_or(&Value::Null)),
             "program verdict of {label}"
         );
@@ -91,5 +97,40 @@ fn verdicts_match_the_typescript_policy() {
             verdict(case.get("verdict").unwrap_or(&Value::Null)),
             "verdict of {label} (resolved {resolved:?})"
         );
+    }
+}
+
+#[test]
+fn a_runner_that_needs_a_check_is_refused_from_the_next_major() {
+    let next = Rules {
+        next_major: true,
+        ..RULES
+    };
+
+    for program in ["eslint", "vue-tsc", "ng", "playwright", "vite"] {
+        let argv = [program.to_owned()];
+
+        assert_eq!(program_verdict(&argv, RULES), Verdict::Ok, "{program}");
+        assert_eq!(
+            program_verdict(&argv, next),
+            Verdict::Deny(format!(
+                "{program}: a build or task runner runs code the repository defines. Use overbridge check"
+            )),
+            "{program}"
+        );
+    }
+}
+
+#[test]
+fn every_program_that_needs_a_check_is_refused_from_the_next_major() {
+    let next = Rules {
+        next_major: true,
+        ..RULES
+    };
+
+    for program in ob_provider_all::PROVIDERS.require_check() {
+        let argv: Vec<String> = program.split(' ').map(str::to_owned).collect();
+
+        assert_ne!(program_verdict(&argv, next), Verdict::Ok, "{program}");
     }
 }

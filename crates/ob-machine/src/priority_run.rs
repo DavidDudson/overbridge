@@ -5,6 +5,7 @@
 //! are in `priority`.
 
 use crate::pass;
+use ob_shellview::Vocabulary;
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -15,6 +16,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use ob_automation::Note;
 use ob_proc::model::{EnvProc, ProcInfo};
 use ob_proc::{ProcCache, Procs};
+use ob_proto::state_view::{self, Record, StateError, Workspaces};
 use ob_spawn::wait_within;
 use rustix::process::{Pid, setpriority_process};
 use serde_json::{Value, json};
@@ -144,8 +146,9 @@ fn write_background(meta: &Path, report: &priority::Report) -> std::io::Result<(
 }
 
 /// Whether the removal mark still hides the workspace: a live worker, or a mark inside its grace.
-fn removing(item: &Value, now: u64) -> bool {
-    let Some(mark) = item
+fn removing(record: Record<'_>, now: u64) -> bool {
+    let Some(mark) = record
+        .fields()
         .get("removing")
         .filter(|entry| !entry.is_null() && entry.as_bool() != Some(false))
     else {
@@ -162,30 +165,38 @@ fn removing(item: &Value, now: u64) -> bool {
 
 /// Each workspace that is neither iceboxed nor being removed, with its class. One whose class is
 /// not known yet gets no target: a guessed class could renice it past what a later pass can undo.
-fn live_classes(meta: &Path, tops: &dyn TopData, now: u64) -> Vec<(String, String, u32, u32)> {
+/// One whose record is damaged gets none either: it may be iceboxed.
+fn live_classes(
+    meta: &Path,
+    tops: &dyn TopData,
+    now: u64,
+) -> Result<Vec<(String, String, u32, u32)>, StateError> {
     let armadas = ob_fs::armada_priority::read(meta);
-    let state: Option<Value> = fs::read_to_string(meta.join("state.json"))
-        .ok()
-        .and_then(|time| serde_json::from_str(&time).ok());
-    let Some(workspaces) = state
-        .as_ref()
-        .and_then(|text| text.get("workspaces"))
-        .and_then(Value::as_object)
-    else {
-        return Vec::new();
+    let Some(state) = state_view::read(fs::read_to_string(meta.join("state.json")))? else {
+        return Ok(Vec::new());
     };
-    workspaces
-        .iter()
-        .filter(|(_, item)| item.get("iceboxed").is_none() && !removing(item, now))
-        .filter_map(|(ws, _)| {
+    let all = Workspaces::of(&state)?;
+
+    Ok(all
+        .fields()
+        .keys()
+        .filter_map(|ws| {
+            all.record(ws)
+                .inspect_err(|err| tracing::warn!(error = %err, "priority: no target"))
+                .ok()
+                .flatten()
+        })
+        .filter(|record| !record.has("iceboxed") && !removing(*record, now))
+        .filter_map(|record| {
+            let ws = record.name();
             let name = tops.top(ws)?.get("priority")?.as_str()?.to_owned();
             (!name.is_empty()).then(|| {
                 let behind = ob_fs::closeness::of_workspace(meta, ws);
 
-                (ws.clone(), name, armadas.of_workspace(ws), behind)
+                (ws.to_owned(), name, armadas.of_workspace(ws), behind)
             })
         })
-        .collect()
+        .collect())
 }
 
 pub(crate) fn pid_file(meta: &Path, stem: &str) -> Option<u32> {
@@ -240,13 +251,13 @@ impl<'c> SystemPriority<'c> {
     ///
     /// Returns `Err` when the root `config.yml` cannot be read.
     pub fn new(
-        root: &Path,
+        (root, vocabulary): (&Path, Vocabulary),
         meta: &Path,
         rt: &Handle,
         cache: &'c Mutex<ProcCache>,
         shared: Option<Vec<EnvProc>>,
     ) -> Result<Self, pass::Failure> {
-        let layers = ob_config::load_root_layers(&root.join("config.yml"))
+        let layers = ob_config::load_root_layers(&root.join("config.yml"), vocabulary)
             .map_err(|err| format!("could not read config.yml: {err}"))?;
         Ok(Self {
             meta: meta.to_path_buf(),
@@ -276,7 +287,10 @@ impl priority::Config for SystemPriority<'_> {
     }
 
     fn classes(&self) -> Vec<(String, String, u32, u32)> {
-        live_classes(&self.meta, self.tops, now_ms())
+        live_classes(&self.meta, self.tops, now_ms()).unwrap_or_else(|err| {
+            tracing::warn!(error = %err, "priority: no workspace gets a target");
+            Vec::new()
+        })
     }
 
     fn priority_classes(&self) -> Vec<priority::Class> {
@@ -385,6 +399,7 @@ fn journal(log: &ob_automation::Log, plan: &priority::Plan) {
 pub struct Seen<'a> {
     pub shared: Option<&'a [ProcInfo]>,
     pub tops: &'a dyn TopData,
+    pub vocabulary: Vocabulary,
 }
 
 /// One priority pass.
@@ -399,8 +414,14 @@ pub fn run(
     cache: &Mutex<ProcCache>,
     seen: Seen<'_>,
 ) -> Result<priority::Report, pass::Failure> {
-    let mut deps = SystemPriority::new(root, meta, rt, cache, seen.shared.and_then(env_procs_of))?
-        .holding(seen.tops);
+    let mut deps = SystemPriority::new(
+        (root, seen.vocabulary),
+        meta,
+        rt,
+        cache,
+        seen.shared.and_then(env_procs_of),
+    )?
+    .holding(seen.tops);
     priority::apply(&mut deps).ok_or_else(|| "could not list processes".into())
 }
 
@@ -502,8 +523,33 @@ mod tests {
         }
         let now = 4_102_444_800_000;
         assert_eq!(
-            live_classes(meta, &tops, now),
+            live_classes(meta, &tops, now).unwrap(),
             [("live".to_owned(), "low".to_owned(), 2, 6)]
+        );
+    }
+
+    #[test]
+    fn a_damaged_record_gets_no_target_and_a_damaged_state_is_reported() {
+        let tmp = tempfile::tempdir().unwrap();
+        let meta = tmp.path();
+        let cache: Value = serde_json::from_str(r#"{"priority":"low"}"#).unwrap();
+        let tops: BTreeMap<_, _> = ["bad", "good"]
+            .map(|ws| (ws.to_owned(), Arc::new(cache.clone())))
+            .into();
+        let classes = |state: &str| {
+            fs::write(meta.join("state.json"), state).unwrap();
+            live_classes(meta, &tops, 0)
+                .map(|found| found.into_iter().map(|item| item.0).collect::<Vec<_>>())
+                .map_err(|err| err.to_string())
+        };
+
+        assert_eq!(
+            classes(r#"{"workspaces":{"bad":5,"good":{}}}"#),
+            Ok(vec!["good".to_owned()])
+        );
+        assert_eq!(
+            classes("[]"),
+            Err("state.json: expected a mapping, got an array".to_owned())
         );
     }
 }

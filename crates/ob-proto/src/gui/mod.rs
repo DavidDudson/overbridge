@@ -40,7 +40,7 @@ pub use releases::{Release, Releases};
 pub use scope::Scope;
 pub use settings::{
     ButtonList, ButtonPlace, ConfigButton, ConfigButtonKind, ConfigSetting, ConfigSettings,
-    ConfigSource, RegisteredRepo, RepoConfig, RepoOnGithub,
+    ConfigSource, ModRow, RegisteredRepo, RepoConfig, RepoOnGithub,
 };
 pub use severity::{ArchivedFindingSeverity, FindingSeverity, FindingSeverityResolver};
 

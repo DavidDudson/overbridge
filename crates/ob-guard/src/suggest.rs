@@ -229,6 +229,8 @@ pub(crate) fn suggest_check(calls: &[Invocation], unchecked: &str, repo: &str) -
 
 #[cfg(test)]
 mod tests {
+    const WORDS: ob_shellview::Vocabulary = ob_provider_all::PROVIDERS.vocabulary();
+
     use ob_shellview::command_invocations;
     use pretty_assertions::assert_eq;
     use rstest::rstest;
@@ -253,7 +255,7 @@ mod tests {
         #[case] want: Option<&str>,
     ) {
         let got = unchecked_tool(
-            &command_invocations(cmd),
+            &command_invocations(cmd, WORDS),
             &strings(programs),
             &strings(scripts),
         );
@@ -318,7 +320,7 @@ mod tests {
         #[case] want: Option<&str>,
     ) {
         assert_eq!(
-            suggest_check(&command_invocations(cmd), unchecked, repo).as_deref(),
+            suggest_check(&command_invocations(cmd, WORDS), unchecked, repo).as_deref(),
             want
         );
     }

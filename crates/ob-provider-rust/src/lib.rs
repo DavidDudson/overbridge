@@ -2,6 +2,7 @@
 
 use ob_lang::{Feature, Language, LineRules, Syntax};
 use ob_provider::{Facts, Kind, LspServer, Marker, Provider};
+use ob_shellview::{CheckKind, Grammar, ToolFacts};
 
 pub const EXTENSIONS: &[&str] = &["rs"];
 
@@ -31,6 +32,42 @@ pub const PROVIDER: Provider = Provider {
                 r#"{"checkOnSave":false,"cargo":{"targetDir":"{target-dir}"},"files":{"watcher":"server"}}"#,
             ),
         }],
+        tool_names: ToolFacts {
+            subcommands: &["cargo"],
+            kind_words: &[
+                (CheckKind::Deps, &["udeps", "machete"]),
+                (CheckKind::Format, &["rustfmt"]),
+                (CheckKind::Lint, &["clippy"]),
+                (CheckKind::Test, &["nextest"]),
+            ],
+            kind_programs: &[
+                (CheckKind::Format, &["rustfmt"]),
+                (CheckKind::Docs, &["rustdoc"]),
+            ],
+            grammars: &[Grammar::Subcommands {
+                program: "cargo",
+                kinds: &[
+                    ("test", CheckKind::Test),
+                    ("t", CheckKind::Test),
+                    ("nextest", CheckKind::Test),
+                    ("clippy", CheckKind::Lint),
+                    ("check", CheckKind::Typecheck),
+                    ("c", CheckKind::Typecheck),
+                    ("fmt", CheckKind::Format),
+                    ("build", CheckKind::Build),
+                    ("b", CheckKind::Build),
+                    ("doc", CheckKind::Docs),
+                    ("deny", CheckKind::Deps),
+                    ("udeps", CheckKind::Deps),
+                    ("machete", CheckKind::Deps),
+                    ("audit", CheckKind::Deps),
+                ],
+                delegates: &["xtask"],
+            }],
+            whole_by_default: &["cargo"],
+            request_runners: &["cargo"],
+            ..ToolFacts::NONE
+        },
         ..Facts::NONE
     },
 };

@@ -157,7 +157,7 @@ impl Refresh for Refresher<'_> {
         // a cache that cannot be read again stays as it was
         let obd = self.obd.map(|api| -> &dyn SessionApi { api });
 
-        if let Some(found) = read_again(self.env, self.bots, ws, obd) {
+        if let Ok(Some(found)) = read_again(self.env, self.bots, ws, obd) {
             self.fresh.borrow_mut().insert(ws.to_owned(), found);
         }
     }

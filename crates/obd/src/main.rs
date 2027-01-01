@@ -134,6 +134,25 @@ fn run_hold(cli: &Cli) -> Option<ExitCode> {
     )
 }
 
+/// Agents run in holders when this executable's path can be read, else inside the daemon.
+fn session_handle(root: &std::path::Path) -> obd::session_run::SessionHandle {
+    std::env::current_exe().map_or_else(
+        |_| {
+            obd::session_run::SessionHandle::native_with(ob_pty::settings::load_scrollback(
+                root,
+                obd::providers::PROVIDERS.vocabulary(),
+            ))
+        },
+        |exe| {
+            obd::session_run::SessionHandle::holding(
+                &obd::files::meta_dir(root),
+                ob_pty::settings::load_scrollback(root, obd::providers::PROVIDERS.vocabulary()),
+                exe,
+            )
+        },
+    )
+}
+
 #[tokio::main]
 async fn main() -> anyhow::Result<ExitCode> {
     let cli = Cli::parse();
@@ -181,20 +200,7 @@ async fn main() -> anyhow::Result<ExitCode> {
     tracing::info!(sock = %cfg.sock().display(), "serving");
     let old_panes = tokio::spawn(obd::tmux_run::stop_old(obd::files::meta_dir(&cfg.root)));
 
-    let sessions = std::env::current_exe().map_or_else(
-        |_| {
-            obd::session_run::SessionHandle::native_with(ob_pty::settings::load_scrollback(
-                &cfg.root,
-            ))
-        },
-        |exe| {
-            obd::session_run::SessionHandle::holding(
-                &obd::files::meta_dir(&cfg.root),
-                ob_pty::settings::load_scrollback(&cfg.root),
-                exe,
-            )
-        },
-    );
+    let sessions = session_handle(&cfg.root);
     let sessions = sessions.with_rebuild(obd::rebuilder(&cfg.root));
     // listed before the socket answers, so no request can start an agent beside one a holder still runs
     let held = sessions.begin_restore();
@@ -359,7 +365,10 @@ fn install_thread(core: &std::sync::Arc<obd::handler::Core>, cfg: &Config) {
 }
 
 fn install_lsp(core: &std::sync::Arc<obd::handler::Core>, cfg: &Config) {
-    let Ok(layers) = ob_config::load_root_layers(&cfg.root.join("config.yml")) else {
+    let Ok(layers) = ob_config::load_root_layers(
+        &cfg.root.join("config.yml"),
+        obd::providers::PROVIDERS.vocabulary(),
+    ) else {
         return;
     };
     let section = match ob_lsp::config::LspSection::from_config(

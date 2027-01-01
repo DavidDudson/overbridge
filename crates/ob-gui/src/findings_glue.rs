@@ -17,7 +17,7 @@ fn drawn(shell: &Shell, ws: &str) -> Option<Side> {
     split_view::drawn_sides(shell, ws)
         .into_iter()
         .find(|&side| {
-            shell.diff_column.sides.of(side) == Content::Findings
+            shell.diff.column.sides.of(side) == Content::Findings
                 && !split_view::editor_covers(shell, ws, side)
         })
 }
@@ -75,8 +75,9 @@ pub(super) fn focused(shell: &Shell) -> bool {
             shell.findings.focused(ws)
                 && drawn(shell, ws).is_some()
                 && !shell
-                    .diff_column
-                    .has_keyboard(ws, shell.diff_column.width())
+                    .diff
+                    .column
+                    .has_keyboard(ws, shell.diff.column.width())
         })
 }
 
@@ -88,7 +89,7 @@ pub(super) const fn release(shell: &mut Shell) {
 pub(super) fn take_keys(shell: &mut Shell, window: &mut Window, cx: &mut Context<'_, Shell>) {
     shell.focus_top(false);
     shell.focus_turns(false);
-    shell.diff_column.blur();
+    shell.diff.column.blur();
     shell.findings.take_keys();
     window.focus(&shell.focus, cx);
     cx.notify();
@@ -105,9 +106,9 @@ pub(super) fn open(shell: &mut Shell, window: &mut Window, cx: &mut Context<'_, 
         cx.notify();
         return;
     }
-    if !shell.diff_column.sides.shows(Content::Findings) {
-        let side = shell.diff_column.sides.beside_agent();
-        let sides = shell.diff_column.sides.picked(side, Content::Findings);
+    if !shell.diff.column.sides.shows(Content::Findings) {
+        let side = shell.diff.column.sides.beside_agent();
+        let sides = shell.diff.column.sides.picked(side, Content::Findings);
         split_view::set_sides(shell, sides, cx);
     }
     shell.reveal_content(Content::Findings);
@@ -119,8 +120,8 @@ fn show(shell: &mut Shell, ws: &str, at: FindingAt, cx: &Context<'_, Shell>) -> 
     let Some(side) = drawn(shell, ws) else {
         return false;
     };
-    if !shell.diff_column.sides.shows(Content::Diff) {
-        let sides = shell.diff_column.sides.picked(side.across(), Content::Diff);
+    if !shell.diff.column.sides.shows(Content::Diff) {
+        let sides = shell.diff.column.sides.picked(side.across(), Content::Diff);
         split_view::set_sides(shell, sides, cx);
     }
     shell.reveal_content(Content::Diff);
@@ -170,10 +171,10 @@ fn post(shell: &Shell, ws: String, call: ob_gui_views::ActionCall, cx: &Context<
 
 /// Gives the keyboard back to the agent, on the side showing the finding's diff if it took it.
 fn leave(shell: &mut Shell, window: &mut Window, cx: &mut Context<'_, Shell>) {
-    if let Some(side) = shell.diff_column.sides.side_of(Content::Diff)
-        && !shell.diff_column.sides.shows(Content::Claude)
+    if let Some(side) = shell.diff.column.sides.side_of(Content::Diff)
+        && !shell.diff.column.sides.shows(Content::Claude)
     {
-        let sides = shell.diff_column.sides.picked(side, Content::Claude);
+        let sides = shell.diff.column.sides.picked(side, Content::Claude);
         split_view::set_sides(shell, sides, cx);
     }
     shell.reveal_content(Content::Claude);

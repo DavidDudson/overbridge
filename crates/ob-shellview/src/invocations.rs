@@ -8,12 +8,10 @@ use regress::Regex;
 
 use crate::ast;
 use crate::js::{is_match, is_ws, re, replace_with, trim};
+use crate::vocab::{PackageManager, Vocabulary};
 
 const SHELLS: [&str; 5] = ["sh", "bash", "zsh", "dash", "ksh"];
-const RUNNERS: [&str; 3] = ["npx", "pnpx", "bunx"];
-const PACKAGE_MANAGERS: [&str; 4] = ["pnpm", "npm", "yarn", "bun"];
 const EXEC_SUBCOMMANDS: [&str; 3] = ["exec", "dlx", "x"];
-const TEST_RUNNERS: [&str; 2] = ["vitest", "jest"];
 
 /// Package manager flags that take the next word as their value (pnpm's `-w` is a switch, so it is not here).
 const PM_VALUE_FLAGS: [&str; 7] = [
@@ -27,7 +25,7 @@ const PM_VALUE_FLAGS: [&str; 7] = [
 ];
 
 /// Programs whose `-c`/`--command`/`--run` value, or the words after `--`, is a command line.
-const COMMAND_FLAG_PROGRAMS: [&str; 12] = [
+pub(crate) const COMMAND_FLAG_PROGRAMS: [&str; 12] = [
     "ob",
     "nix",
     "nix-shell",
@@ -41,7 +39,7 @@ const COMMAND_FLAG_PROGRAMS: [&str; 12] = [
     "volta",
     "proto",
 ];
-const COMMAND_FLAGS: [&str; 3] = ["-c", "--command", "--run"];
+pub(crate) const COMMAND_FLAGS: [&str; 3] = ["-c", "--command", "--run"];
 
 /// Interpreters run on a script: the script's name stands in for the program.
 const SCRIPT_INTERPRETERS: [&str; 4] = ["node", "nodejs", "bun", "deno"];
@@ -110,7 +108,7 @@ pub struct Invocation {
     pub manager_flags: Vec<String>,
 }
 
-fn basename(word: &str) -> &str {
+pub(crate) fn basename(word: &str) -> &str {
     word.rsplit('/').next().unwrap_or(word)
 }
 
@@ -331,10 +329,10 @@ fn shell_script(rest: &[String]) -> Option<&str> {
 
 /// Every command a shell command line runs, quote-aware and unwrapped as [`invocations`] does.
 #[must_use]
-pub fn command_invocations(cmd: &str) -> Vec<Invocation> {
+pub fn command_invocations(cmd: &str, vocabulary: Vocabulary) -> Vec<Invocation> {
     segments_of(cmd)
         .iter()
-        .flat_map(|words| invocations(words, 0))
+        .flat_map(|words| invocations(words, 0, vocabulary))
         .collect()
 }
 
@@ -342,13 +340,13 @@ pub fn command_invocations(cmd: &str) -> Vec<Invocation> {
 ///
 /// Only a runner in command position counts, unwrapped like [`invocations`]; quoted text never matches.
 #[must_use]
-pub fn runner_in(cmd: &str) -> Option<String> {
+pub fn runner_in(cmd: &str, vocabulary: Vocabulary) -> Option<String> {
     segments_of(cmd)
         .iter()
-        .find_map(|words| runner_of(words, 0))
+        .find_map(|words| runner_of(words, 0, vocabulary))
 }
 
-fn runner_of(argv: &[String], depth: usize) -> Option<String> {
+fn runner_of(argv: &[String], depth: usize, vocabulary: Vocabulary) -> Option<String> {
     let (_, rest) = strip_env(argv);
     let program = basename(rest.first().map_or("", String::as_str));
 
@@ -359,11 +357,11 @@ fn runner_of(argv: &[String], depth: usize) -> Option<String> {
     if has(&SHELLS, program) {
         return segments_of(shell_script(&rest)?)
             .iter()
-            .find_map(|words| runner_of(words, depth.saturating_add(1)));
+            .find_map(|words| runner_of(words, depth.saturating_add(1), vocabulary));
     }
 
     if let Some(inner) = wrapped_command(program, &rest) {
-        return runner_of(&inner, depth.saturating_add(1));
+        return runner_of(&inner, depth.saturating_add(1), vocabulary);
     }
 
     if let Some((flags, positionals)) = prefix(program) {
@@ -373,33 +371,30 @@ fn runner_of(argv: &[String], depth: usize) -> Option<String> {
                 first_positional(&rest, 1, flags).saturating_add(positionals),
             ),
             depth.saturating_add(1),
+            vocabulary,
         );
     }
 
-    if has(&RUNNERS, program) {
+    if vocabulary.is_runner(program) {
         return Some(program.to_owned());
     }
 
-    if !has(&PACKAGE_MANAGERS, program) {
-        return None;
-    }
+    let manager = vocabulary.package_manager(program)?;
 
     let sub = rest
         .get(first_positional(&rest, 1, &PM_VALUE_FLAGS))
         .map(String::as_str);
 
-    match (program, sub) {
-        ("bun", Some("x")) | ("npm", Some("exec")) => sub.map(|at| format!("{program} {at}")),
-        (prog, Some("dlx")) if prog != "bun" => Some(format!("{prog} dlx")),
-        _ => None,
-    }
+    sub.filter(|sub| has(manager.runner_subcommands, sub))
+        .map(|sub| format!("{program} {sub}"))
 }
 
 #[must_use]
-pub fn invocations(argv: &[String], depth: usize) -> Vec<Invocation> {
+pub fn invocations(argv: &[String], depth: usize, vocabulary: Vocabulary) -> Vec<Invocation> {
     let (env, rest) = strip_env(argv);
     let program = basename(rest.first().map_or("", String::as_str));
-    let unwrap = |words: &[String]| invocations(&joined(&env, words), depth.saturating_add(1));
+    let unwrap =
+        |words: &[String]| invocations(&joined(&env, words), depth.saturating_add(1), vocabulary);
 
     if program.is_empty() || depth > MAX_UNWRAP_DEPTH {
         return Vec::new();
@@ -434,15 +429,15 @@ pub fn invocations(argv: &[String], depth: usize) -> Vec<Invocation> {
         }];
     }
 
-    if has(&RUNNERS, program) {
+    if vocabulary.is_runner(program) {
         return unwrap(&tail(
             &rest,
             first_positional(&rest, 1, &RUNNER_VALUE_FLAGS),
         ));
     }
 
-    if has(&PACKAGE_MANAGERS, program) {
-        return package_manager_calls(program, &env, &rest, &unwrap);
+    if let Some(manager) = vocabulary.package_manager(program) {
+        return package_manager_calls(manager, &env, &rest, &unwrap, vocabulary);
     }
 
     vec![Invocation {
@@ -454,11 +449,13 @@ pub fn invocations(argv: &[String], depth: usize) -> Vec<Invocation> {
 }
 
 fn package_manager_calls(
-    program: &str,
+    manager: &PackageManager,
     env: &[String],
     rest: &[String],
     unwrap: &dyn Fn(&[String]) -> Vec<Invocation>,
+    vocabulary: Vocabulary,
 ) -> Vec<Invocation> {
+    let program = manager.name;
     let at = first_positional(rest, 1, &PM_VALUE_FLAGS);
     let Some(sub) = rest.get(at).map(String::as_str) else {
         return Vec::new();
@@ -471,8 +468,8 @@ fn package_manager_calls(
         ));
     }
 
-    // `yarn workspace <name> <script>` runs the script in one package
-    if program == "yarn" && sub == "workspace" {
+    // `workspace <name> <script>` runs the script in one package
+    if manager.has_workspace_subcommand && sub == "workspace" {
         return unwrap(&joined(
             &[program.to_owned()],
             &tail(rest, at.saturating_add(2)),
@@ -487,20 +484,23 @@ fn package_manager_calls(
                 env,
                 name,
                 tail(rest, name_at.saturating_add(1)),
-                program,
-                joined(
-                    &span(rest, 1, at),
-                    &span(rest, at.saturating_add(1), name_at),
+                (
+                    program,
+                    joined(
+                        &span(rest, 1, at),
+                        &span(rest, at.saturating_add(1), name_at),
+                    ),
                 ),
+                vocabulary,
             )]
         });
     }
 
-    // `bun test` is bun's own runner, not a script
-    if program == "bun" && sub == "test" {
+    // the manager's own runner, not a script
+    if manager.has_own_test_runner && sub == "test" {
         return vec![Invocation {
             env: env.to_vec(),
-            program: "bun test".to_owned(),
+            program: format!("{program} test"),
             args: tail(rest, at.saturating_add(1)),
             ..Invocation::default()
         }];
@@ -510,20 +510,20 @@ fn package_manager_calls(
         env,
         sub,
         tail(rest, at.saturating_add(1)),
-        program,
-        span(rest, 1, at),
+        (program, span(rest, 1, at)),
+        vocabulary,
     )]
 }
 
-/// `pnpm nx` and `pnpm vitest` run the binary; any other name is a package script.
+/// A provider's package binary runs by name; any other name is a package script.
 fn package_call(
     env: &[String],
     name: &str,
     args: Vec<String>,
-    manager: &str,
-    manager_flags: Vec<String>,
+    (manager, manager_flags): (&str, Vec<String>),
+    vocabulary: Vocabulary,
 ) -> Invocation {
-    let is_package_script = name != "nx" && !has(&TEST_RUNNERS, name);
+    let is_package_script = !vocabulary.is_package_binary(name);
 
     Invocation {
         env: env.to_vec(),
@@ -536,126 +536,5 @@ fn package_call(
         } else {
             Vec::new()
         },
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use pretty_assertions::assert_eq;
-    use rstest::rstest;
-
-    fn runs(cmd: &str) -> Vec<(String, Vec<String>)> {
-        command_invocations(cmd)
-            .into_iter()
-            .map(|index| (index.program, index.args))
-            .collect()
-    }
-
-    fn call(program: &str, args: &[&str]) -> (String, Vec<String>) {
-        (
-            program.to_owned(),
-            args.iter().map(|arg| (*arg).to_owned()).collect(),
-        )
-    }
-
-    #[rstest]
-    #[case::spaced_dollar("X=$ rm x")]
-    #[case::equals_token("ls ==;rm x")]
-    #[case::match_token("echo =~ a;rm x")]
-    #[case::equals_then_and("ls == a&&rm x")]
-    #[case::named_descriptor("X=1 {v}>/dev/null rm x")]
-    #[case::named_descriptor_dup("{v}>&2 rm x")]
-    #[case::herestring_leads("<<<a rm x")]
-    #[case::negated_herestring("!<<<a rm x")]
-    #[case::comma_input_leads("<, rm x")]
-    #[case::negated_input_leads("!<$ rm x")]
-    #[case::fd_dup_leads(">&2 rm x")]
-    #[case::output_leads(">out rm x")]
-    #[case::redirect_to_form_feed(">\u{c}\nrm x")]
-    fn finds_the_hidden_program(#[case] cmd: &str) {
-        assert!(runs(cmd).iter().any(|run| run.0 == "rm"));
-    }
-
-    #[rstest]
-    #[case::fd_dup(">&2 echo \"failed; npx vitest to debug\"")]
-    #[case::output_file(">/dev/null echo \"a && npx vitest\"")]
-    fn leaves_quoted_text_after_an_output_redirect(#[case] cmd: &str) {
-        assert!(!runs(cmd).iter().any(|run| run.0 == "vitest"));
-    }
-
-    #[rstest]
-    #[case::plain("git status", &[("git", &["status"][..])])]
-    #[case::env_prefix("CI=1 FOO=a env -u X nx test", &[("nx", &["test"][..])])]
-    #[case::chain("a 1 && b 2 | c", &[("a", &["1"][..]), ("b", &["2"][..]), ("c", &[][..])])]
-    #[case::timeout("timeout 5 nx build", &[("nx", &["build"][..])])]
-    #[case::shell_c("bash -lc 'nx build && echo hi'", &[("nx", &["build"][..]), ("echo", &["hi"][..])])]
-    #[case::runner("npx -p x nx build", &[("nx", &["build"][..])])]
-    #[case::direnv("direnv exec . nx test", &[("nx", &["test"][..])])]
-    #[case::nix_run("nix develop -c nx test", &[("nx", &["test"][..])])]
-    #[case::nix_shell("nix-shell --run 'nx test'", &[("nx", &["test"][..])])]
-    #[case::dash_dash("overbridge shell app -- nx test", &[("nx", &["test"][..])])]
-    #[case::agent_exec("overbridge agent-exec w -- nx test", &[("nx", &["test"][..])])]
-    #[case::inner_flag("ob agent-exec w -- git -c a=b switch main", &[("git", &["-c", "a=b", "switch", "main"][..])])]
-    #[case::fails_on_base("/x/bin/ob fails-on-base --base abc -- nx test", &[("nx", &["test"][..])])]
-    #[case::check_is_sanctioned("overbridge check app -- nx test", &[("overbridge", &["check", "app", "--", "nx", "test"][..])])]
-    #[case::node_script("node node_modules/.bin/ng.js build", &[("ng", &["build"][..])])]
-    #[case::pnpm_exec("pnpm exec vitest run", &[("vitest", &["run"][..])])]
-    #[case::bun_test("bun test a.ts", &[("bun test", &["a.ts"][..])])]
-    #[case::substitution("echo $(nx test)", &[("echo", &["$(nx test)"][..]), ("nx", &["test"][..])])]
-    #[case::words_after_write("git 2>/dev/null push --force", &[("git", &["push", "--force"][..])])]
-    #[case::words_after_last_in_pipe("a | npx >/dev/null foo", &[("a", &[][..]), ("foo", &[][..])])]
-    #[case::words_after_heredoc("git push <<E --force\nx\nE", &[("git", &["push", "--force"][..]), ("x", &[][..])])]
-    #[case::substitution_as_flag_value("nice -n $(nproc) git push main", &[("git", &["push", "main"][..]), ("nproc", &[][..])])]
-    #[case::quoted_assignment("MSG=\"run npx foo\"", &[])]
-    #[case::continued_assignment(
-        "FOO=bar\\\nbaz npx a",
-        &[("baz", &["npx", "a"][..]), ("a", &[][..]), ("baz", &["npx", "a"][..])]
-    )]
-    #[case::comment_quotes("ls # '\nrm -rf x # '", &[("ls", &[][..]), ("rm", &["-rf", "x"][..])])]
-    #[case::shell_heredoc("bash <<E\nrm x\nE", &[("rm", &["x"][..])])]
-    #[case::nested_substitution(
-        "echo \"$(rm x; echo $(a))\"",
-        &[("echo", &["$(rm x; echo $(a))"][..]), ("rm", &["x"][..]), ("echo", &["$(a)"][..]), ("a", &[][..])]
-    )]
-    fn unwraps(#[case] cmd: &str, #[case] want: &[(&str, &[&str])]) {
-        let want: Vec<_> = want.iter().map(|(prog, arg)| call(prog, arg)).collect();
-
-        assert_eq!(runs(cmd), want);
-    }
-
-    #[test]
-    fn a_package_script_keeps_its_manager_and_flags() {
-        let got = command_invocations("pnpm --filter web build --x");
-
-        assert_eq!(
-            got,
-            vec![Invocation {
-                env: vec![],
-                program: "build".into(),
-                args: vec!["--x".into()],
-                is_package_script: true,
-                manager: Some("pnpm".into()),
-                manager_flags: vec!["--filter".into(), "web".into()],
-            }]
-        );
-        assert_eq!(
-            command_invocations("pnpm nx build")[0].is_package_script,
-            false
-        );
-    }
-
-    #[rstest]
-    #[case("npx foo", Some("npx"))]
-    #[case("pnpm dlx foo", Some("pnpm dlx"))]
-    #[case("bun x foo", Some("bun x"))]
-    #[case("npm exec foo", Some("npm exec"))]
-    #[case("sudo bunx foo", Some("bunx"))]
-    #[case("sh -c 'npx foo'", Some("npx"))]
-    #[case("bun dlx foo", None)]
-    #[case("echo 'npx foo'", None)]
-    #[case("pnpm build", None)]
-    fn runners(#[case] cmd: &str, #[case] want: Option<&str>) {
-        assert_eq!(runner_in(cmd).as_deref(), want);
     }
 }

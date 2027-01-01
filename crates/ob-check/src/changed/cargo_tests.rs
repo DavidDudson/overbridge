@@ -10,6 +10,8 @@ use serde_json::json;
 use super::cargo::{Reach, command, commands, reach, split};
 use super::{ChangedPlan, Deps, StepKind, StepResult, check_changed};
 
+const WORDS: ob_shellview::Vocabulary = ob_provider_all::PROVIDERS.vocabulary();
+
 /// `base` is used by `mid`, `mid` by `top`; `lone` stands alone; `root` sits at the workspace root.
 fn metadata() -> String {
     let package = |name: &str, dir: &str, needs: &[&str]| {
@@ -119,6 +121,7 @@ fn a_command_splits_per_package(
 #[test]
 fn a_changed_run_splits_the_changed_packages_from_their_dependents() {
     let plan = ChangedPlan {
+        vocabulary: WORDS,
         repo: "repo".to_owned(),
         base: "origin/main".to_owned(),
         targets: vec!["test".to_owned()],
@@ -207,6 +210,7 @@ fn a_cargo_run_scopes_only_its_targets(
             .collect()
     };
     let plan = ChangedPlan {
+        vocabulary: WORDS,
         repo: "repo".to_owned(),
         base: "origin/main".to_owned(),
         targets: vec!["lint".to_owned(), "test".to_owned()],
@@ -241,6 +245,7 @@ fn a_cargo_run_scopes_only_its_targets(
 #[case::no_git(None, &["full: just test"])]
 fn a_full_suite_recipe_is_narrowed(#[case] changed: Option<&[&str]>, #[case] expected: &[&str]) {
     let plan = ChangedPlan {
+        vocabulary: WORDS,
         repo: "repo".to_owned(),
         base: "origin/main".to_owned(),
         targets: vec!["test".to_owned()],

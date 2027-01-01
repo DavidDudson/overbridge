@@ -19,6 +19,7 @@ fn the_perf_views_are_stamped_when_the_fold_ends() {
         &ob_history::store::Files(&meta),
         &|_| None,
         &clock,
+        ob_provider_all::PROVIDERS.vocabulary(),
     )
     .unwrap_or_else(|err| panic!("{err}"));
     let views: Value = serde_json::from_str(&text).unwrap_or_else(|err| panic!("{err}"));

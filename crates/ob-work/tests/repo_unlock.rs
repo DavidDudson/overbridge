@@ -42,6 +42,7 @@ fn shown(world: &World, name: Option<&str>, cwd: &str, args: &[&str]) -> Res<Str
         root: world.root.clone(),
         cwd: world.root.join(cwd),
         name: name.map(str::to_owned),
+        vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
     };
     let mut words = vec!["repo".to_owned()];
 
@@ -51,7 +52,7 @@ fn shown(world: &World, name: Option<&str>, cwd: &str, args: &[&str]) -> Res<Str
     let exit = run(
         (&env, BOTS),
         &words,
-        (ob_provider::Registry::new(&[]), CI.runs),
+        (ob_provider::registry![], CI.runs),
         &mut Io {
             now_ms,
             out: &mut out,
