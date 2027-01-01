@@ -28,6 +28,7 @@ controls! {
     VIEW_MORE => "view.more",
     TAB_CLOSE => "tab.close",
     PALETTE_CHOOSE => "palette.choose",
+    PALETTE_SECONDARY => "palette.secondary",
     SETTINGS_PAGE => "settings.page",
     SETTINGS_DOWN => "settings.down",
     SETTINGS_UP => "settings.up",

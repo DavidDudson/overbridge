@@ -58,6 +58,18 @@ pub(crate) enum Outcome {
 
 pub(crate) const OPEN_PALETTE: &str = "ctrl-k";
 
+/// Whether `bindings.gui` takes the pressed chord.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Chord {
+    Free,
+    Bound,
+}
+
+/// A `bindings.gui` entry on Cmd+K keeps it, which only a release before the next major accepts.
+pub(crate) fn opens_palette(key: &str, macos: bool, chord: Chord) -> bool {
+    key == OPEN_PALETTE || (macos && key == "super-k" && chord == Chord::Free)
+}
+
 /// Keys that walk the visited tabs: key, whether it goes forward, shortcuts sheet text.
 pub(crate) const HISTORY_KEYS: [(&str, bool, &str); 2] = [
     ("h", false, "Back through the tabs visited"),
@@ -2019,6 +2031,18 @@ mod tests {
 
             assert_eq!(press(&mut controller, "d", Modifiers::NONE), expected);
         }
+    }
+
+    #[test]
+    fn search_opens_on_ctrl_k_and_on_cmd_k_only_on_macos() {
+        let opened = ["ctrl-k", "super-k", "k"].map(|key| {
+            [false, true].map(|macos| super::opens_palette(key, macos, super::Chord::Free))
+        });
+        let bound =
+            ["ctrl-k", "super-k"].map(|key| super::opens_palette(key, true, super::Chord::Bound));
+
+        assert_eq!(opened, [[true, true], [false, true], [false, false]]);
+        assert_eq!(bound, [true, false]);
     }
 
     #[test]

@@ -4798,3 +4798,14 @@ fn only_the_latest_decision_pressed_during_a_send_goes_out_after_it(cx: &mut Tes
         .collect();
     assert_eq!(outcomes, ["actioned", "dismissed"]);
 }
+
+#[test]
+fn only_cmd_k_alone_is_read_as_super_k() {
+    let names = ["cmd-k", "cmd-shift-k", "cmd-alt-k", "ctrl-k"].map(|chord| {
+        gpui::Keystroke::parse(chord)
+            .map(|keystroke| palette_press(&keystroke))
+            .unwrap()
+    });
+
+    assert_eq!(names, ["super-k", "shift-super-k", "alt-super-k", "ctrl-k"]);
+}
