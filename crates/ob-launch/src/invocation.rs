@@ -7,12 +7,14 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use ob_config::load_root_layers;
 use ob_devshell::{CaptureError, Deps, Invocation as ShellRun, Spec, Stop, System, invocation};
+use ob_fs::liveness::pid_alive;
 use ob_fs::planning::Planning;
 use ob_gitrun::{Git, GitOutput};
 use ob_proto::gui::{AgentSettings, SettingSource};
 use ob_proto::state::AgentLaunch;
 use ob_proto::state_view::Record;
 use ob_pty::policy::launch_args;
+use ob_pty::supervise::read_launcher;
 use ob_ws::{
     CODE_MODE_ENV, GitSite, LaunchRole, PreCommit, admin_prompt, agent_git_env, claude_trust,
     code_mode_default, hooks_off_env, is_empty_launch, is_review, layer_launch, layer_role,
@@ -475,8 +477,13 @@ pub fn invoke(
 
     let off = load_root_layers(&root.join("config.yml"))
         .map_or_default(|loaded| mods_off(loaded.to_json()));
-    // the Settings screen compares this with the choice, to say which agents still wait for it
-    record_launched_off(&folder, &off).map_err(|fault| io_failure(&fault))?;
+    // the Settings screen compares this with the choice, to say which agents still wait for it. A spec read while the
+    // agent runs starts nothing, so it keeps what that agent launched with.
+    let running =
+        read_launcher(&root.join(".overbridge"), ws).is_some_and(|held| pid_alive(held.pid));
+    if !running {
+        record_launched_off(&folder, &off).map_err(|fault| io_failure(&fault))?;
+    }
 
     trust(site, &folder, &start)?;
     // a dev shell and the repo's own `overbridge.yml` both run what the worktree says

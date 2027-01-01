@@ -276,3 +276,47 @@ fn a_review_agent_loads_nothing_from_the_pr_checkout() -> Res<()> {
 
     Ok(())
 }
+
+#[test]
+fn a_spec_read_while_the_agent_runs_keeps_what_it_launched_with() -> Res<()> {
+    let dir = tempfile::tempdir()?;
+    let root = dir.path().canonicalize()?.join("root");
+    let package = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let vars = launch_vars(&root, &package, &json!({}));
+    let world = json!({
+        "workspaces": {"w1": {"repos": {}}},
+        "config": "mods-off: [compact-work]\n",
+        "files": {
+            "w1/.claude/mods-off.json": "[]",
+            ".overbridge/agent/w1.launcher.json":
+                format!(r#"{{"pid":{0},"child":{0}}}"#, std::process::id()),
+        },
+    });
+    std::fs::create_dir_all(&root)?;
+    build(&root, &world, &root.join("claude-config"))?;
+    let env = Env {
+        root: root.clone(),
+        cwd: root.clone(),
+        name: None,
+    };
+
+    first_launch_in(
+        &mut Site {
+            providers: ob_provider::Registry::new(&[ob_provider_git_hooks::PROVIDER]),
+            env: &env,
+            var: &|key| vars.get(key).cloned(),
+            err: &mut Vec::new(),
+        },
+        "w1",
+        &[],
+        &vars,
+    )
+    .map_err(|fault| fault.to_string())?;
+
+    assert_eq!(
+        std::fs::read_to_string(root.join("w1/.claude/mods-off.json"))?,
+        "[]"
+    );
+
+    Ok(())
+}

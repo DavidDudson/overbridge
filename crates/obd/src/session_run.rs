@@ -589,8 +589,6 @@ async fn apply_request(
     }
 }
 
-const ORCHESTRATOR: &str = "@root";
-
 /// A restart that ends sooner than this did not work.
 const HOLDS_AFTER: Duration = Duration::from_secs(15);
 
@@ -750,8 +748,8 @@ async fn supervise(handle: SessionHandle, mut body: SpawnBody, mut sup: Supervis
 
         if let Some(found) = &request {
             apply_request(&handle, &mut body, &mut sup, found).await;
-        } else if sup.ws == ORCHESTRATOR {
-            // each new orchestrator session takes the launch settings as they are now
+        } else {
+            // each new session takes the launch settings as they are now
             refresh(&handle, &mut body, &mut sup).await;
         }
 
@@ -1209,8 +1207,15 @@ mod tests {
         assert_eq!((stopped, request.is_none()), (true, true));
     }
 
+    #[rstest::rstest]
+    #[case::orchestrator("@root", true, "run \nrun new\n")]
+    #[case::workspace("w1", false, "run \nrun new --continue\n")]
     #[tokio::test]
-    async fn a_new_orchestrator_session_takes_the_current_launch() {
+    async fn a_restarted_session_takes_the_current_launch(
+        #[case] ws: &str,
+        #[case] fresh: bool,
+        #[case] runs: &str,
+    ) {
         let dir = tempfile::tempdir().unwrap();
         let meta = dir.path().join("meta");
         let out = dir.path().join("runs");
@@ -1227,13 +1232,21 @@ mod tests {
                 env: std::collections::BTreeMap::new(),
             })
         }));
-        let body = tab_body(&script, dir.path(), &meta);
+        let body = json!({
+            "id": "w",
+            "cwd": dir.path(),
+            "supervise": {
+                "ws": ws, "meta": meta, "head": ["sh", "-c", &script, "sh"], "fresh": fresh,
+            },
+            "argv": ["sh", "-c", &script, "sh"],
+        })
+        .to_string();
 
         assert_eq!(answer(&handle, &Call::Spawn, body.as_bytes()).status, 200);
         wait_for_lines(&out, 2).await;
         stop_and_wait(&handle).await;
 
-        assert_eq!(std::fs::read_to_string(&out).unwrap(), "run \nrun new\n");
+        assert_eq!(std::fs::read_to_string(&out).unwrap(), runs);
     }
 
     #[tokio::test]
