@@ -58,7 +58,11 @@ pub(super) fn area(shell: &Shell, cx: &Context<'_, Shell>) -> AnyElement {
     });
 
     let header = ViewHeader {
-        controls: changelog_view::controls(shell.tabs.changelog_shown(), &shell.theme, &on_side),
+        controls: changelog_view::controls(
+            shell.tabs.changelog_shown(),
+            &shell.launched.theme,
+            &on_side,
+        ),
         ..ViewHeader::default()
     };
 
@@ -68,7 +72,7 @@ pub(super) fn area(shell: &Shell, cx: &Context<'_, Shell>) -> AnyElement {
             ChangelogSide::News => &shell.scrolls.panes.changelog_news,
             ChangelogSide::Technical => &shell.scrolls.panes.changelog_technical,
         },
-        &shell.theme,
+        &shell.launched.theme,
         header_row::draw(shell, "changelog", header, 0.0, cx),
     )
 }

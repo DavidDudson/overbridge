@@ -29,7 +29,7 @@ pub(super) fn review_brief(this: &mut Shell, cx: &Context<'_, Shell>) -> Option<
         .flex_none()
         .px(gap)
         .child(format!("{mark} {}", brief.status))
-        .clickable(&this.theme)
+        .clickable(&this.launched.theme)
         .on_press(
             REVIEW_BRIEF_FOLD,
             cx.listener(|shell, _: &ClickEvent, _, cx| {
@@ -42,10 +42,10 @@ pub(super) fn review_brief(this: &mut Shell, cx: &Context<'_, Shell>) -> Option<
         let drawn = if lines_view::kept_off(&line) {
             div()
         } else {
-            lines_view::bare(&line, &this.theme).px(gap)
+            lines_view::bare(&line, &this.launched.theme).px(gap)
         };
         let drawn = if line.selected {
-            drawn.bg(paint(&this.theme, Some(Token::Selected)))
+            drawn.bg(paint(&this.launched.theme, Some(Token::Selected)))
         } else {
             drawn
         };
@@ -59,7 +59,7 @@ pub(super) fn review_brief(this: &mut Shell, cx: &Context<'_, Shell>) -> Option<
     let changes = changes.into_iter().enumerate().map(|(at, line)| {
         row(line)
             .id(("review-change", at))
-            .clickable(&this.theme)
+            .clickable(&this.launched.theme)
             .on_press(
                 REVIEW_KEY_CHANGE,
                 cx.listener(move |shell, _: &ClickEvent, _, cx| {
@@ -80,7 +80,7 @@ pub(super) fn review_brief(this: &mut Shell, cx: &Context<'_, Shell>) -> Option<
             .flex()
             .flex_col()
             .border_b_1()
-            .border_color(paint(&this.theme, Some(Token::Line)))
+            .border_color(paint(&this.launched.theme, Some(Token::Line)))
             .child(head)
             .children(lines)
             .children(title)

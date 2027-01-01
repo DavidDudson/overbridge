@@ -27,6 +27,7 @@ pub(crate) struct TitleBar {
     screens: Vec<TabItem>,
     active: usize,
     theme: Theme,
+    news: Option<AnyElement>,
     trailing: Option<AnyElement>,
     focused: Option<AnyElement>,
     on_screen: Option<OnScreen>,
@@ -43,6 +44,7 @@ impl TitleBar {
             screens,
             active,
             theme: theme.clone(),
+            news: None,
             trailing: None,
             focused: None,
             on_screen: None,
@@ -52,6 +54,12 @@ impl TitleBar {
             on_help: None,
             on_close_window: None,
         }
+    }
+
+    /// Takes the width the screens and buttons leave.
+    pub(crate) fn news(mut self, control: impl IntoElement) -> Self {
+        self.news = Some(control.into_any_element());
+        self
     }
 
     /// Before the settings button.
@@ -199,7 +207,16 @@ impl RenderOnce for TitleBar {
                             .mr(px(f32::from(space::S8)))
                             .text_color(paint(&theme, Some(Token::InkBright))),
                     )
-                    .child(div().flex_1().min_w_0().h_full().child(screens))
+                    .child(div().min_w_0().h_full().child(screens))
+                    .child(
+                        div()
+                            .flex()
+                            .flex_1()
+                            .min_w(px(f32::from(size::CONTROL_BAR)))
+                            .justify_end()
+                            .items_center()
+                            .children(self.news),
+                    )
                     .children(self.trailing)
                     .children(screensaver)
                     .children(settings)

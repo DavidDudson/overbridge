@@ -15,7 +15,7 @@ use crate::test_ptyd::{Attach, fake_host};
 fn shell(cx: &mut TestAppContext) -> (Entity<Shell>, &mut VisualTestContext) {
     let (shell, cx) = super::super::tests::bare_shell(cx);
     cx.simulate_resize(gpui::size(px(1280.0), px(720.0)));
-    cx.update(|window, cx| shell.update(cx, |shell, cx| window.focus(&shell.focus, cx)));
+    cx.update(|window, cx| shell.update(cx, |shell, cx| window.focus(&shell.window.focus, cx)));
     cx.run_until_parked();
     (shell, cx)
 }
@@ -168,7 +168,7 @@ fn the_keyboard_stays_where_it_was_through_a_show_and_wake(cx: &mut TestAppConte
     let counted = Rc::clone(&blurs);
     let _watch = cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
-            cx.on_blur(&shell.focus, window, move |_, _, _| {
+            cx.on_blur(&shell.window.focus, window, move |_, _, _| {
                 counted.set(counted.get().saturating_add(1));
             })
         })

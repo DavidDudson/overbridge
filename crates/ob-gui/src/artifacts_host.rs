@@ -150,7 +150,7 @@ pub(super) fn toggle(shell: &mut Shell, window: &mut Window, cx: &mut Context<'_
     shell.diff.column.blur();
     shell.save_layout(cx);
     if content == Content::Artifacts {
-        window.focus(&shell.focus, cx);
+        window.focus(&shell.window.focus, cx);
     } else {
         shell.focus_tab(window, cx);
     }
@@ -176,7 +176,7 @@ pub(super) fn button(shell: &Shell, cx: &Context<'_, Shell>) -> Option<AnyElemen
         "header-artifacts",
         Lucide::Artifacts,
         "Artifacts",
-        &shell.theme,
+        &shell.launched.theme,
     )
     .on(drawn(shell, ws).is_some())
     .untipped()
@@ -231,7 +231,7 @@ fn list(shell: &Shell, cx: &Context<'_, Shell>) -> AnyElement {
         })
         .collect();
 
-    surface(div(), &shell.theme, radius::POPUP)
+    surface(div(), &shell.launched.theme, radius::POPUP)
         .id("artifacts-menu")
         .occlude()
         .w(px(f32::from(size::USAGE_PANEL)))
@@ -271,8 +271,8 @@ fn head(
         .flex_none()
         .px(px(f32::from(space::S8)))
         .py(px(f32::from(space::S4)))
-        .text_color(rgb(shell.theme.color(Token::InkMuted).hex()))
-        .clickable(&shell.theme)
+        .text_color(rgb(shell.launched.theme.color(Token::InkMuted).hex()))
+        .clickable(&shell.launched.theme)
         .on_press(ARTIFACTS_FOLD, move |_, _, cx| {
             let _gone = weak.update(cx, |shell, cx| {
                 shell.artifacts.model.fold(category);
@@ -295,8 +295,8 @@ fn entry(shell: &Shell, row: &ArtifactRow, cx: &Context<'_, Shell>) -> AnyElemen
         .px(px(f32::from(space::S8)))
         .py(px(f32::from(space::S4)))
         .truncate()
-        .text_color(rgb(shell.theme.color(Token::Ink).hex()))
-        .clickable(&shell.theme)
+        .text_color(rgb(shell.launched.theme.color(Token::Ink).hex()))
+        .clickable(&shell.launched.theme)
         .on_press(ARTIFACTS_SELECT, move |_, window, cx| {
             let _gone = weak.update(cx, |shell, cx| open(shell, &id, window, cx));
         })
@@ -525,7 +525,7 @@ fn tabs(shell: &Shell, cx: &Context<'_, Shell>) -> Option<Control> {
     let acts: Vec<TabAct> = tabbed.into_iter().map(|(_, act, ..)| act).collect();
     let weak = cx.weak_entity();
     let items = titles.into_iter().map(TabItem::new).collect();
-    let inline = TabStrip::new("artifact-tabs", items, selected, &shell.theme)
+    let inline = TabStrip::new("artifact-tabs", items, selected, &shell.launched.theme)
         .on_press(ARTIFACTS_TAB, move |index, _, cx| {
             let _gone = weak.update(cx, |shell, cx| {
                 if let Some(act) = acts.get(index) {
@@ -562,7 +562,7 @@ fn header(shell: &Shell, ws: &str, cx: &Context<'_, Shell>) -> Div {
         ..ViewHeader::default()
     };
 
-    header.draw(&shell.theme, width, |entries| {
+    header.draw(&shell.launched.theme, width, |entries| {
         header_row::more(shell, "artifacts", entries, cx)
     })
 }
@@ -574,7 +574,7 @@ fn muted(shell: &Shell, what: &'static str) -> Div {
         .flex_col()
         .items_start()
         .gap(px(f32::from(space::S8)))
-        .text_color(rgb(shell.theme.color(Token::InkMuted).hex()))
+        .text_color(rgb(shell.launched.theme.color(Token::InkMuted).hex()))
         .child(what)
 }
 
@@ -634,7 +634,7 @@ fn document(shell: &Shell, cx: &Context<'_, Shell>) -> AnyElement {
     let media = row
         .path
         .as_deref()
-        .and_then(|path| media(path, &shell.theme));
+        .and_then(|path| media(path, &shell.launched.theme));
 
     div()
         .id("artifact-document")
@@ -644,7 +644,7 @@ fn document(shell: &Shell, cx: &Context<'_, Shell>) -> AnyElement {
         .track_scroll(&shell.artifacts.scroll)
         .p(px(PAD))
         .typeset(text::READING)
-        .text_color(rgb(shell.theme.color(Token::InkBright).hex()))
+        .text_color(rgb(shell.launched.theme.color(Token::InkBright).hex()))
         .children(problems(shell, row, cx))
         .child(content)
         .children(media)
@@ -665,7 +665,7 @@ fn show_problem(
 
 /// The places a failed check named; a press shows one in the diff, or opens its file.
 fn problems(shell: &Shell, row: &ArtifactRow, cx: &Context<'_, Shell>) -> Option<Div> {
-    let muted = rgb(shell.theme.color(Token::InkMuted).hex());
+    let muted = rgb(shell.launched.theme.color(Token::InkMuted).hex());
     let rows = row.problems.iter().enumerate().map(|(index, problem)| {
         let weak = cx.weak_entity();
         let ws = row.ws.clone();
@@ -682,7 +682,7 @@ fn problems(shell: &Shell, row: &ArtifactRow, cx: &Context<'_, Shell>) -> Option
             .flex()
             .flex_col()
             .py(px(f32::from(space::S4)))
-            .clickable(&shell.theme)
+            .clickable(&shell.launched.theme)
             .child(
                 div()
                     .font_family(fonts::MONO)
@@ -701,15 +701,17 @@ fn problems(shell: &Shell, row: &ArtifactRow, cx: &Context<'_, Shell>) -> Option
 /// A claude.ai page, which only a signed-in browser shows: its address and the ways to it.
 fn link(shell: &Shell, title: &str, url: &str) -> AnyElement {
     let (open, copy) = (url.to_owned(), url.to_owned());
-    let open = Button::new("artifacts-open-link", "Open in browser", &shell.theme).on_press(
-        ARTIFACTS_OPEN_LINK,
-        move |_, _, cx| {
-            if crate::thread::message::web(&open) {
-                cx.open_url(&open);
-            }
-        },
-    );
-    let copy = Button::new("artifacts-copy-link", "Copy link", &shell.theme).on_press(
+    let open = Button::new(
+        "artifacts-open-link",
+        "Open in browser",
+        &shell.launched.theme,
+    )
+    .on_press(ARTIFACTS_OPEN_LINK, move |_, _, cx| {
+        if crate::thread::message::web(&open) {
+            cx.open_url(&open);
+        }
+    });
+    let copy = Button::new("artifacts-copy-link", "Copy link", &shell.launched.theme).on_press(
         ARTIFACTS_COPY_LINK,
         move |_, _, cx| {
             cx.write_to_clipboard(ClipboardItem::new_string(copy.clone()));
@@ -726,12 +728,12 @@ fn link(shell: &Shell, title: &str, url: &str) -> AnyElement {
         .items_start()
         .gap(px(f32::from(space::S8)))
         .typeset(text::READING)
-        .text_color(rgb(shell.theme.color(Token::InkBright).hex()))
+        .text_color(rgb(shell.launched.theme.color(Token::InkBright).hex()))
         .child(title.replace(char::is_control, " "))
         .child(
             div()
                 .font_family(fonts::MONO)
-                .text_color(rgb(shell.theme.color(Token::InkMuted).hex()))
+                .text_color(rgb(shell.launched.theme.color(Token::InkMuted).hex()))
                 .child(url.replace(char::is_control, " ")),
         )
         .child(
@@ -773,13 +775,13 @@ fn media(path: &str, theme: &Theme) -> Option<AnyElement> {
 fn empty(shell: &Shell, ws: &str, cx: &Context<'_, Shell>) -> AnyElement {
     let weak = cx.weak_entity();
     let ws = ws.to_owned();
-    let open = Button::new("artifacts-open-file", "Open a file", &shell.theme).on_press(
+    let open = Button::new("artifacts-open-file", "Open a file", &shell.launched.theme).on_press(
         ARTIFACTS_OPEN_FILE,
         move |_, window, cx| {
             let _gone = weak.update(cx, |shell, cx| {
                 let ws = ws.clone();
                 popout_host::at_home(shell, window, cx, move |shell, window, cx| {
-                    let folder = shell.root.join(&ws);
+                    let folder = shell.launched.root.join(&ws);
                     shell.start_editor(&ws, (&folder, None), window, cx);
                 });
             });
@@ -787,12 +789,14 @@ fn empty(shell: &Shell, ws: &str, cx: &Context<'_, Shell>) -> AnyElement {
     );
 
     let weak = cx.weak_entity();
-    let paste = Button::new("artifacts-paste", "Paste an artifact link", &shell.theme).on_press(
-        ARTIFACTS_PASTE,
-        move |_, _, cx| {
-            let _gone = weak.update(cx, paste_link);
-        },
-    );
+    let paste = Button::new(
+        "artifacts-paste",
+        "Paste an artifact link",
+        &shell.launched.theme,
+    )
+    .on_press(ARTIFACTS_PASTE, move |_, _, cx| {
+        let _gone = weak.update(cx, paste_link);
+    });
 
     muted(shell, "No artifacts yet")
         .child(open)
@@ -838,7 +842,7 @@ pub(super) fn area(shell: &Shell, ws: &str, cx: &Context<'_, Shell>) -> AnyEleme
         .capture_any_mouse_down(move |_, window, cx| {
             let _gone = weak.update(cx, |shell, cx| {
                 shell.diff.column.blur();
-                window.focus(&shell.focus, cx);
+                window.focus(&shell.window.focus, cx);
             });
         })
         .children(

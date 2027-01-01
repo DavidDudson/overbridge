@@ -126,7 +126,7 @@ pub(super) fn bar(shell: &Shell, cx: &Context<'_, Shell>) -> Option<AnyElement> 
     let (ws, text) = shown(shell)?;
     let row = shell.artifacts.model.row()?;
     let id = (row.ws.clone(), row.id.clone());
-    let muted = rgb(shell.theme.color(Token::InkMuted).hex());
+    let muted = rgb(shell.launched.theme.color(Token::InkMuted).hex());
     let strip = || {
         div()
             .debug_selector(|| "artifact-plan".to_owned())
@@ -158,13 +158,17 @@ pub(super) fn bar(shell: &Shell, cx: &Context<'_, Shell>) -> Option<AnyElement> 
                 .into_any_element(),
         );
     }
-    let ask = Button::new("artifacts-approve", "Approve, ask me first", &shell.theme)
-        .variant(Variant::Primary)
-        .on_press(ARTIFACTS_APPROVE, press(PlanAnswer::AskFirst, cx));
+    let ask = Button::new(
+        "artifacts-approve",
+        "Approve, ask me first",
+        &shell.launched.theme,
+    )
+    .variant(Variant::Primary)
+    .on_press(ARTIFACTS_APPROVE, press(PlanAnswer::AskFirst, cx));
     let edit = Button::new(
         "artifacts-approve-edit",
         "Approve, edit freely",
-        &shell.theme,
+        &shell.launched.theme,
     )
     .on_press(ARTIFACTS_APPROVE_EDIT, press(PlanAnswer::EditFreely, cx));
 

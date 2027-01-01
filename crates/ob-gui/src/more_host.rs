@@ -76,7 +76,7 @@ pub(super) fn open_more(this: &mut Shell, window: &mut Window, cx: &mut Context<
         .into_iter()
         .flat_map(|row| more_entry(&ws, row, &shell))
         .collect();
-    let menu = Dropped::open(&entries, &this.theme, window, cx, |shell, cx| {
+    let menu = Dropped::open(&entries, &this.launched.theme, window, cx, |shell, cx| {
         shell.more.menu.open = None;
         cx.notify();
     });
@@ -216,14 +216,14 @@ fn ask_orchestrator_restart(
             cx.notify();
         });
     })
-    .open(&this.theme, window, cx);
+    .open(&this.launched.theme, window, cx);
 }
 
 pub(super) fn picker_button(this: &Shell, ws: &str, cx: &Context<'_, Shell>) -> Option<AnyElement> {
     let shown = agent_picker::picker(this.settings_of(ws)?, None);
     let shell = cx.entity().downgrade();
     let owner = ws.to_owned();
-    let button = Button::new("agent-model", shown.words(), &this.theme)
+    let button = Button::new("agent-model", shown.words(), &this.launched.theme)
         .in_bar()
         .variant(Variant::Ghost)
         .icon(Lucide::ChevronDown)
@@ -234,7 +234,7 @@ pub(super) fn picker_button(this: &Shell, ws: &str, cx: &Context<'_, Shell>) -> 
     let own = shown.own.then(|| {
         div()
             .size(px(f32::from(space::S6)))
-            .bg(rgb(this.theme.color(Token::Focus).hex()))
+            .bg(rgb(this.launched.theme.color(Token::Focus).hex()))
     });
 
     Some(
@@ -289,7 +289,7 @@ pub(super) fn picker_panel(this: &Shell, ws: &str, cx: &Context<'_, Shell>) -> O
                 .child(agent_picker_view::panel(
                     &shown,
                     focus,
-                    &this.theme,
+                    &this.launched.theme,
                     &on_press,
                 )),
         )
@@ -555,7 +555,7 @@ pub(super) fn close_elsewhere(this: &mut Shell, ws: &str) {
 /// The header's More button with what hangs from it.
 pub(super) fn menu_column(this: &Shell, ws: &str, cx: &Context<'_, Shell>) -> Div {
     let shell = cx.entity().downgrade();
-    let button = IconButton::new("more", Lucide::Ellipsis, "More", &this.theme).on_press(
+    let button = IconButton::new("more", Lucide::Ellipsis, "More", &this.launched.theme).on_press(
         MORE_OPEN,
         move |_, window, cx| {
             let _gone = shell.update(cx, |shell, cx| click_more(shell, window, cx));
@@ -582,7 +582,7 @@ pub(super) fn menu_column(this: &Shell, ws: &str, cx: &Context<'_, Shell>) -> Di
                 .menu
                 .open
                 .as_ref()
-                .map(|(_, menu)| menu.hanging(&this.theme)),
+                .map(|(_, menu)| menu.hanging(&this.launched.theme)),
         )
         .children(picker_panel(this, ws, cx))
 }
