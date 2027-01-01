@@ -124,7 +124,7 @@ fn open(this: &mut Shell, project: &TopProject) {
     match project_menu::argv(project) {
         Ok(argv) => {
             if let Err(message) = launch::detached(&argv, &project.dir) {
-                this.report(message);
+                this.report(project_menu::launch_failed(project, &message));
             }
         }
         Err(why) => this.reports.notice = Some(why),

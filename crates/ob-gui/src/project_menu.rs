@@ -41,6 +41,13 @@ pub(crate) fn argv(project: &TopProject) -> Result<Vec<String>, String> {
     Ok(editor.argv.iter().chain([&project.dir]).cloned().collect())
 }
 
+pub(crate) fn launch_failed(project: &TopProject, why: &str) -> String {
+    format!(
+        "Cannot start the IDE for {}: {why}. Install it or set ide in config.yml",
+        project.repo
+    )
+}
+
 pub(crate) fn label(project: &TopProject) -> String {
     project.editor.as_ref().map_or_else(
         || format!("Open {}", project.repo),
@@ -53,7 +60,7 @@ mod tests {
     use ob_proto::gui::{TopEditor, TopMenu, TopProject};
     use pretty_assertions::assert_eq;
 
-    use super::{Pick, argv, label, pick};
+    use super::{Pick, argv, label, launch_failed, pick};
 
     fn project(repo: &str, editor: Option<&str>) -> TopProject {
         TopProject {
@@ -105,6 +112,14 @@ mod tests {
 
         assert_eq!(pick(Some(&one)), Pick::Open(&project("api", Some("zed"))));
         assert!(matches!(pick(Some(&two)), Pick::Choose(listed) if listed.len() == 2));
+    }
+
+    #[test]
+    fn an_ide_that_will_not_start_says_what_to_do() {
+        assert_eq!(
+            launch_failed(&project("api", Some("code")), "code: not found"),
+            "Cannot start the IDE for api: code: not found. Install it or set ide in config.yml"
+        );
     }
 
     #[test]
