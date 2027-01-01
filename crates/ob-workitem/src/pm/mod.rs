@@ -39,8 +39,6 @@ pub(super) use write::{Edit, NewItem};
 /// How long one `gh` or `jira` call may run before it is killed and read as failed.
 const LIMIT: Duration = Duration::from_secs(60);
 
-/// How long a branch name's slug is, at most.
-
 /// What one CLI call said: whether it exited 0, and its stdout and stderr, each trimmed.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Ran {

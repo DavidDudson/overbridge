@@ -315,13 +315,7 @@ impl Roster for Children<'_, '_> {
         let others = read_state_value(self.ctx)
             .ok()
             .flatten()
-            .is_some_and(|state| {
-                workspaces_in(&state).is_some_and(|all| {
-                    all.records().any(|(ws, record)| {
-                        ws == name && record.text("topic").is_some_and(|held| held != topic)
-                    })
-                })
-            });
+            .is_some_and(|state| held_by_another(&state, &name, &topic));
 
         made.or_else(|| (!others && valid_name(&name)).then_some(name))
     }
@@ -346,6 +340,14 @@ impl Roster for Children<'_, '_> {
             Err(WorkspaceFault(crate::start_many::failure_detail(&done)))
         }
     }
+}
+
+/// Whether the workspace `name` was made for a topic other than `topic`.
+fn held_by_another(state: &Value, name: &str, topic: &str) -> bool {
+    workspaces_in(state)
+        .into_iter()
+        .flat_map(ob_proto::state_view::Workspaces::records)
+        .any(|(ws, record)| ws == name && record.text("topic").is_some_and(|held| held != topic))
 }
 
 /// The names of the workspaces in `state.json`.
