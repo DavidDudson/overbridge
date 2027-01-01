@@ -6465,6 +6465,7 @@ dependencies = [
  "regress",
  "rstest",
  "serde_json",
+ "tempfile",
  "url",
 ]
 
@@ -6481,6 +6482,8 @@ version = "0.1.0-dev"
 dependencies = [
  "ob-config",
  "ob-fs",
+ "ob-ids",
+ "ob-proto",
  "ob-refresh",
  "ob-tickets",
  "ob-workitem",
@@ -6489,6 +6492,7 @@ dependencies = [
  "reqwest",
  "rstest",
  "serde_json",
+ "tempfile",
  "tokio",
 ]
 
@@ -6602,6 +6606,8 @@ dependencies = [
  "ob-meter",
  "ob-prlist",
  "ob-proto",
+ "ob-provider-github-issues-run",
+ "ob-provider-jira-run",
  "ob-spawn",
  "ob-stacks",
  "ob-tickets",

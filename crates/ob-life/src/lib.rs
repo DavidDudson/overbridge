@@ -6,6 +6,7 @@
 #![deny(clippy::as_conversions, clippy::wildcard_enum_match_arm)]
 
 use ob_provider::Registry;
+use ob_refresh::top_port::TopProviders;
 use std::io::Write;
 
 use ob_cli::Env;
@@ -178,6 +179,8 @@ pub struct Io<'io> {
     pub trackers: &'io [ob_tickets::StatusProvider],
     /// The linked trackers' item reads and writes.
     pub items: ob_work::ItemProviders,
+    /// The linked trackers' top item reads.
+    pub tops: TopProviders,
 }
 
 impl std::fmt::Debug for Io<'_> {
@@ -200,6 +203,7 @@ pub(crate) struct Ctx<'ctx> {
     pub(crate) before_window: &'ctx dyn Fn() -> Result<(), String>,
     pub(crate) trackers: &'ctx [ob_tickets::StatusProvider],
     pub(crate) items: ob_work::ItemProviders,
+    pub(crate) tops: TopProviders,
     pub(crate) providers: Registry,
 }
 
@@ -239,6 +243,7 @@ pub(crate) fn ctx_of<'ctx>(env: &'ctx Env, io: &'ctx mut Io<'_>) -> Ctx<'ctx> {
         providers: io.providers,
         trackers: io.trackers,
         items: io.items,
+        tops: io.tops,
     }
 }
 

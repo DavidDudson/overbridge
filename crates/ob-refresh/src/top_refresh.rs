@@ -14,6 +14,7 @@ use crate::shared_read::Shared;
 use crate::top_buttons;
 use crate::top_item::{self, Item, Pm};
 use crate::top_json::{Json, Unserved, parse};
+use crate::top_port::TopProviders;
 use crate::top_prs::{Claim, Gathered, Previous, REST_CHECK_MS, Reader, gather, rest_merged};
 use ob_env::env::Env;
 use ob_git::worktree::Git;
@@ -31,6 +32,7 @@ pub struct Ports<'a> {
     pub worklist: &'a dyn Fn() -> Option<Value>,
     pub held: &'a dyn Fn(&str) -> Option<Value>,
     pub shared: Shared<'a>,
+    pub trackers: TopProviders,
 }
 
 impl std::fmt::Debug for Ports<'_> {
@@ -62,6 +64,7 @@ pub fn run(
         worklist: server.fetch,
         held: &|_| old.clone(),
         shared: server.shared,
+        trackers: server.top_providers,
     };
     let Some(found) = read(env, args, &ports) else {
         return Exit::Fallback;
@@ -115,6 +118,7 @@ impl Old {
 pub fn read_live(
     env: &Env,
     args: &[&str],
+    trackers: TopProviders,
     worklist: &dyn Fn() -> Option<Value>,
     held: &dyn Fn(&str) -> Option<Value>,
 ) -> Option<Refreshed> {
@@ -124,6 +128,7 @@ pub fn read_live(
         held,
         // what decides a removal is read live
         shared: Shared::NONE,
+        trackers,
     };
 
     read(env, args, &ports)
@@ -136,6 +141,7 @@ pub fn read(env: &Env, args: &[&str], ports: &Ports<'_>) -> Option<Refreshed> {
         worklist,
         held,
         shared,
+        trackers,
     } = *ports;
     let ws = workspace(env, args)?;
     let claims = claims_of(env, &ws)?;
@@ -144,7 +150,7 @@ pub fn read(env: &Env, args: &[&str], ports: &Ports<'_>) -> Option<Refreshed> {
     let class = if claims.is_empty() {
         None
     } else {
-        match workspace_class(&claims, &configs, worklist)? {
+        match workspace_class(&claims, &configs, worklist, trackers)? {
             Ranking::Ranked(class) => Some(class),
             Ranking::Unknown => old.priority.clone().map(|name| Class {
                 rank: 0,
@@ -158,7 +164,7 @@ pub fn read(env: &Env, args: &[&str], ports: &Ports<'_>) -> Option<Refreshed> {
         gh,
         &ws,
         claims.iter().zip(&configs),
-        (shared, args.contains(&"--force")),
+        (trackers, shared, args.contains(&"--force")),
     )?;
     let claimed: Vec<(String, Json)> = claims
         .iter()
@@ -209,6 +215,7 @@ pub fn read(env: &Env, args: &[&str], ports: &Ports<'_>) -> Option<Refreshed> {
         gh,
         ws: &ws,
         force: args.contains(&"--force"),
+        trackers,
     };
     cache.extend(button_entries(&ctx, &claims, &configs, &gathered, &old)?);
     let message = (!gathered.problems.is_empty()).then(|| gathered.problems.join("; "));
@@ -250,6 +257,7 @@ struct ButtonsFor<'a> {
     gh: &'a dyn Gh,
     ws: &'a str,
     force: bool,
+    trackers: TopProviders,
 }
 
 /// The `buttons` and `buttonRuns` cache entries, each only when it holds something.
@@ -291,7 +299,7 @@ fn refresh_buttons(
             continue;
         }
         let branch = claim.branch.as_deref().filter(|name| !name.is_empty());
-        let item = Pm::of(config)
+        let item = Pm::of(config, ctx.trackers)
             .ok()?
             .zip(branch)
             .map_or_default(|(pm, name)| pm.item_id(name));
@@ -538,11 +546,11 @@ fn read_item<'a>(
     gh: &dyn Gh,
     ws: &str,
     claims: impl Iterator<Item = (&'a Claim, &'a Value)>,
-    (shared, force): (Shared<'_>, bool),
+    (trackers, shared, force): (TopProviders, Shared<'_>, bool),
 ) -> Option<Item> {
     for (claim, config) in claims {
         let (Some(pm), Some(branch)) = (
-            Pm::of(config).ok()?,
+            Pm::of(config, trackers).ok()?,
             claim.branch.as_deref().filter(|name| !name.is_empty()),
         ) else {
             continue;
@@ -580,12 +588,13 @@ fn workspace_class(
     claims: &[Claim],
     configs: &[Value],
     worklist: &dyn Fn() -> Option<Value>,
+    trackers: TopProviders,
 ) -> Option<Ranking> {
     let mut best: Option<Class> = None;
     let mut listed = Listed::Unread;
 
     for (claim, config) in claims.iter().zip(configs) {
-        let facts = facts_of(claim, config, worklist, &mut listed)?;
+        let facts = facts_of(claim, config, (worklist, trackers), &mut listed)?;
 
         if facts.unknown {
             return Some(Ranking::Unknown);
@@ -613,11 +622,11 @@ struct Facts {
 fn facts_of(
     claim: &Claim,
     config: &Value,
-    worklist: &dyn Fn() -> Option<Value>,
+    (worklist, trackers): (&dyn Fn() -> Option<Value>, TopProviders),
     listed: &mut Listed,
 ) -> Option<Facts> {
     let branch = claim.branch.clone().filter(|name| !name.is_empty());
-    let item = match (Pm::of(config).ok()?, branch.as_deref()) {
+    let item = match (Pm::of(config, trackers).ok()?, branch.as_deref()) {
         (Some(pm), Some(name)) => Some(pm.item_id(name)).filter(|id| !id.is_empty()),
         _ => None,
     };
@@ -789,7 +798,7 @@ mod tests {
 
             serde_json::from_str(&std::fs::read_to_string(file).ok()?).ok()
         };
-        let found = read_live(env, args, &|| None, &held)?;
+        let found = read_live(env, args, &[], &|| None, &held)?;
 
         Some(
             found

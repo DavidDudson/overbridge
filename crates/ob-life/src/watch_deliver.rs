@@ -189,6 +189,7 @@ fn respawn(ctx: &mut Ctx<'_>, entry: &WatchEntry) -> Result<(), Failure> {
             err: &mut *ctx.err,
             var: ctx.var,
             obd: ctx.obd.map(|api| -> &dyn SessionApi { api }),
+            tops: ctx.tops,
         };
 
         // the add's or checkout's own failure is the one to report
@@ -407,6 +408,7 @@ pub(crate) fn deliver(
                 err: &mut *ctx.err,
                 var: ctx.var,
                 obd: ctx.obd.map(|api| -> &dyn SessionApi { api }),
+                tops: ctx.tops,
             };
             // it was recreated only for this merge
             let kept = remove_workspace(ctx.env, &entry.ws, false, &mut io)

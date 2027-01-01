@@ -8,11 +8,23 @@ use ob_refresh::prlist_refresh::{CommandGh, Done, Gh};
 use ob_refresh::refresh::Exit;
 use ob_refresh::refresh::{Server, run};
 use ob_refresh::shared_read::Shared;
+use ob_refresh::top_port::TopProviders;
 use ob_refresh::top_refresh::{Ports, read};
+use ob_refresh::worklist_port::WorkListProviders;
 use pretty_assertions::assert_eq;
 use rstest::rstest;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
+
+const TOPS: TopProviders = &[
+    ob_provider_github_issues_run::TOP,
+    ob_provider_jira_run::TOP,
+];
+
+const WORK: WorkListProviders = &[
+    ob_provider_github_issues_run::WORK,
+    ob_provider_jira_run::WORK,
+];
 
 /// A `gh` that answers from the files `top-pr-gh/gh` reads.
 struct FileGh {
@@ -200,6 +212,7 @@ fn check(fixture: &str, out: &str, ws: &str) {
         worklist: &worklist,
         held: &kept,
         shared: Shared::NONE,
+        trackers: TOPS,
     };
 
     let found = read(&env, &["--ws", ws], &ports).unwrap();
@@ -277,6 +290,7 @@ fn served(
             get: &answer_get,
             post: &answer_post,
         },
+        trackers: TOPS,
     };
     let mut args = args.to_vec();
     args.extend(["--ws", ws]);
@@ -370,6 +384,8 @@ fn the_no_pr_refresh_writes_what_typescript_writes(
             Ok(())
         },
         shared: Shared::NONE,
+        top_providers: TOPS,
+        work_providers: WORK,
     };
     let file_on_disk =
         || std::fs::read_to_string(root.join(format!(".overbridge/top/{ws}.json"))).ok();
@@ -418,6 +434,7 @@ fn a_refresh_records_each_claimed_pr_in_the_outcome_record() {
         worklist: &|| None,
         held: &|_| None,
         shared: Shared::NONE,
+        trackers: TOPS,
     };
 
     let cache = read(&env, &["--ws", "merged"], &ports).unwrap().cache;
@@ -476,6 +493,7 @@ fn a_rule_needing_the_work_list_keeps_the_last_class_while_it_is_unknown() {
         worklist: &|| None,
         held: &kept,
         shared: Shared::NONE,
+        trackers: TOPS,
     };
     let cache = read(&env, &["--ws", "ws"], &ports).unwrap().cache;
 
@@ -510,6 +528,8 @@ fn a_list_refresh_saves_nothing_when_the_held_list_cannot_be_read() {
             post: &|_, _| Some((404, String::new())),
             ..Shared::NONE
         },
+        top_providers: TOPS,
+        work_providers: WORK,
     };
 
     assert_eq!(
@@ -543,6 +563,8 @@ fn a_command_it_does_not_serve_is_left_to_typescript() {
         top: &|_| Ok(None),
         hand_top: &|_, _| Ok(()),
         shared: Shared::NONE,
+        top_providers: TOPS,
+        work_providers: WORK,
     };
 
     assert_eq!(
@@ -572,6 +594,8 @@ fn a_top_refresh_saves_nothing_when_the_held_data_cannot_be_read() {
         top: &|_| Err("the server answered HTTP 500".to_owned()),
         hand_top: &|_, _| panic!("handed over an unread cache"),
         shared: Shared::NONE,
+        top_providers: TOPS,
+        work_providers: WORK,
     };
 
     assert_eq!(

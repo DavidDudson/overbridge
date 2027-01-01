@@ -127,6 +127,10 @@ pub(crate) fn drive_with(
                 ob_provider_github_issues_run::ITEMS,
                 ob_provider_jira_run::ITEMS,
             ],
+            tops: &[
+                ob_provider_github_issues_run::TOP,
+                ob_provider_jira_run::TOP,
+            ],
             before_window: &|| {
                 if let Some(hook) = before_window {
                     hook();

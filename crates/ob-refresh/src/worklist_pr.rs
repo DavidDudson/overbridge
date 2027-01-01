@@ -37,7 +37,7 @@ const PR_FIELDS: &str = "number url title state isDraft updatedAt mergeable head
 /// # Errors
 ///
 /// Returns why a query could not be read.
-pub(crate) fn add_issue_facts(
+pub fn add_issue_facts(
     ctx: &Ctx<'_>,
     slug: &str,
     rows: &mut [Value],

@@ -1,6 +1,7 @@
 //! The providers `obd` links, in the order output follows.
 
 use ob_provider::Registry;
+use ob_refresh::worklist_port::WorkListProviders;
 use ob_syntax::Languages;
 use ob_watch::CiProvider;
 use ob_workitem::SyncProviders;
@@ -20,6 +21,11 @@ pub const PROVIDERS: Registry = Registry::new(&[
 ]);
 
 pub const CI: CiProvider = ob_provider_github_actions_run::CI;
+
+pub const WORK: WorkListProviders = &[
+    ob_provider_github_issues_run::WORK,
+    ob_provider_jira_run::WORK,
+];
 
 pub const SYNC: SyncProviders = &[
     ob_provider_github_issues_run::SYNC,

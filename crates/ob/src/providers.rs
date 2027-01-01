@@ -1,7 +1,9 @@
 //! The providers `ob` links, in the order output follows.
 
 use ob_provider::Registry;
+use ob_refresh::top_port::TopProviders;
 use ob_refresh::worklist_link::LinkProviders;
+use ob_refresh::worklist_port::WorkListProviders;
 use ob_tickets::StatusProvider;
 use ob_watch::CiProvider;
 use ob_work::ItemProviders;
@@ -21,6 +23,16 @@ pub const PROVIDERS: Registry = Registry::new(&[
 ]);
 
 pub const CI: CiProvider = ob_provider_github_actions_run::CI;
+
+pub const TOP: TopProviders = &[
+    ob_provider_github_issues_run::TOP,
+    ob_provider_jira_run::TOP,
+];
+
+pub const WORK: WorkListProviders = &[
+    ob_provider_github_issues_run::WORK,
+    ob_provider_jira_run::WORK,
+];
 
 pub const ITEMS: ItemProviders = &[
     ob_provider_github_issues_run::ITEMS,

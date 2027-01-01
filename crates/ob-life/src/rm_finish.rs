@@ -57,7 +57,7 @@ fn recheck_cleanable(
 
     let obd = ctx.obd.map(|api| -> &dyn crate::SessionApi { api });
 
-    let top = refresh(&site, obd, &mut *ctx.err);
+    let top = refresh(&site, ctx.tops, obd, &mut *ctx.err);
     let record = read_record(ctx.env, ws)?;
     let subject = Subject {
         site: &site,
@@ -132,6 +132,7 @@ fn attempt(ctx: &mut Ctx<'_>, job: &Job<'_>) -> Result<(), RemoveError> {
         err: &mut *ctx.err,
         var: ctx.var,
         obd: ctx.obd.map(|api| -> &dyn crate::SessionApi { api }),
+        tops: ctx.tops,
     };
 
     remove_workspace(env, ws, kill, &mut io)?;

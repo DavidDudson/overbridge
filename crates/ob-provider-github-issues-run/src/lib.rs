@@ -4,6 +4,8 @@ mod board;
 mod items;
 mod link;
 mod sync;
+mod top;
+mod work;
 
 use std::path::Path;
 
@@ -13,6 +15,8 @@ use ob_tickets::{Run, StatusProvider, Tickets};
 pub use items::ITEMS;
 pub use link::LINK;
 pub use sync::SYNC;
+pub use top::TOP;
+pub use work::WORK;
 
 pub const STATUS: StatusProvider = StatusProvider {
     name: "github",

@@ -1237,6 +1237,7 @@ fn filed(world: &World, ws: &str, id: &str) -> Option<String> {
             providers: ob_provider::Registry::new(&[]),
             trackers: &[],
             items: &[],
+            tops: &[],
             before_window: &|| Ok(()),
         },
     )

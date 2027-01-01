@@ -13,6 +13,8 @@ publish.workspace = true
 regress.workspace = true
 ob-config = { path = "../ob-config" }
 ob-fs = { path = "../ob-fs" }
+ob-ids = { path = "../ob-ids" }
+ob-proto = { path = "../ob-proto" }
 ob-refresh = { path = "../ob-refresh" }
 ob-tickets = { path = "../ob-tickets" }
 ob-workitem = { path = "../ob-workitem" }
@@ -23,6 +25,7 @@ tokio.workspace = true
 [dev-dependencies]
 pretty_assertions.workspace = true
 rstest.workspace = true
+tempfile.workspace = true
 
 [lints]
 workspace = true

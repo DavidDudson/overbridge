@@ -8,6 +8,7 @@ use std::path::Path;
 
 use ob_cli::Env;
 use ob_git::{Git, GitRead as _};
+use ob_refresh::top_port::TopProviders;
 use serde_json::Value;
 
 use crate::rm_cache::{Record, claimed_cache, held_top, top_record};
@@ -107,10 +108,19 @@ pub(crate) fn work_list(obd: Option<&dyn SessionApi>) -> Option<Value> {
 
 /// Re-read the PRs, since a stale cache hides a squash merge. An unreadable PR keeps the old cache and notes it on
 /// `err`.
-pub(crate) fn read_again(env: &Env, ws: &str, obd: Option<&dyn SessionApi>) -> Option<Record> {
+pub(crate) fn read_again(
+    env: &Env,
+    ws: &str,
+    tops: TopProviders,
+    obd: Option<&dyn SessionApi>,
+) -> Option<Record> {
     let unread = Cell::new(false);
-    let found =
-        ob_refresh::top_refresh::read_live(env, &["--ws", ws], &|| work_list(obd), &|held| {
+    let found = ob_refresh::top_refresh::read_live(
+        env,
+        &["--ws", ws],
+        tops,
+        &|| work_list(obd),
+        &|held| {
             let answer =
                 obd.and_then(|api| api.call("GET", &format!("/view/top-data/{held}"), None));
 
@@ -123,7 +133,8 @@ pub(crate) fn read_again(env: &Env, ws: &str, obd: Option<&dyn SessionApi>) -> O
             answer
                 .filter(|reply| reply.status == 200)
                 .and_then(|reply| serde_json::from_str(&reply.body).ok())
-        })?;
+        },
+    )?;
 
     if !unread.get()
         && let (Some(api), Ok(body)) = (obd, serde_json::to_vec(&found.cache))
@@ -138,10 +149,11 @@ pub(crate) fn read_again(env: &Env, ws: &str, obd: Option<&dyn SessionApi>) -> O
 
 pub(crate) fn refresh(
     site: &Site<'_>,
+    tops: TopProviders,
     obd: Option<&dyn SessionApi>,
     err: &mut dyn Write,
 ) -> Option<Record> {
-    read_again(site.env, site.ws, obd).or_else(|| {
+    read_again(site.env, site.ws, tops, obd).or_else(|| {
         drop(writeln!(
             err,
             "could not read the PRs of {} again. Using what was cached",
@@ -178,6 +190,7 @@ fn named_leftovers(site: &Site<'_>, git: &Git, top: Option<&Record>) -> String {
 /// Fail when removing the workspace would lose uncommitted, unpushed or unmerged work.
 pub(crate) fn refuse_unsaved(
     site: &Site<'_>,
+    tops: TopProviders,
     obd: Option<&dyn SessionApi>,
     err: &mut dyn Write,
 ) -> Result<(), RemoveError> {
@@ -198,7 +211,7 @@ pub(crate) fn refuse_unsaved(
     }
 
     if !no_unsaved_work(site, &git, held_top(obd, site.ws).as_ref()) {
-        let again = refresh(site, obd, err);
+        let again = refresh(site, tops, obd, err);
 
         if !no_unsaved_work(site, &git, again.as_ref()) {
             return Err(failed(format!(
