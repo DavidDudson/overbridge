@@ -52,7 +52,7 @@ impl Tracker {
         (!found.is_empty()).then_some(found)
     }
 
-    /// The workspace name for an item in `repo`.
+    /// The name for an item in `repo` with no title read, so `{title}` renders as the id.
     pub(crate) fn workspace_name(&self, id: &str, repo: &str) -> String {
         self.tickets
             .workspace_name(id, repo, self.workspace_template.as_deref(), None)
@@ -69,6 +69,15 @@ impl Tracker {
         .into_iter()
         .flatten()
         .find(|id| self.workspace_name(id, repo) == ws)
+    }
+
+    /// The item a workspace's topic records, which leads back to it where a titled name cannot.
+    pub(crate) fn topic_item(&self, topic: &str, repo: &str) -> Option<String> {
+        topic
+            .strip_prefix("item:")?
+            .strip_prefix(repo)?
+            .strip_prefix(':')
+            .map(|id| self.tickets.normalize(id))
     }
 
     /// Whether the item is done; none when it cannot be read, an error when the tracker cannot tell where to look.
@@ -133,6 +142,14 @@ mod tests {
             Some("12".to_owned())
         );
         assert_eq!(github().named_item("w1", "app"), None);
+    }
+
+    #[rstest]
+    #[case::item("item:app:#12", Some("12"))]
+    #[case::other_repo("item:app-two:12", None)]
+    #[case::task("task:app:spike", None)]
+    fn a_topic_leads_back_to_its_item(#[case] topic: &str, #[case] want: Option<&str>) {
+        assert_eq!(github().topic_item(topic, "app").as_deref(), want);
     }
 
     #[rstest]

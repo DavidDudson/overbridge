@@ -1,6 +1,6 @@
 # One workspace per item
 
-A workspace is named for its work item (`ENG-123`, `gh-app-12`). To start a different item, do not switch this workspace. `mcp__overbridge__start {"repo": "<repo>", "ids": ["<id>"]}` makes the item's own workspace and tab, and its agent runs `loop-item`.
+A workspace is named for its work item (`ENG-123`, `gh-app-12`, or the ticket title), and its claim, not its name, says which item it holds. To start a different item, do not switch this workspace. `mcp__overbridge__start {"repo": "<repo>", "ids": ["<id>"]}` makes the item's own workspace and tab, and its agent runs `loop-item`.
 
 Related work stays here. A workspace on a `task/` branch with no PR filed a ticket, or spiked. There, `mcp__overbridge__start {"repo": "<repo>", "ids": ["<id>"]}` re-binds it to the item instead. The task branch's commits and uncommitted work move onto the item's branch. `--here` does the same from any clean claim.
 

@@ -258,7 +258,7 @@ fn placeholders(template: &str) -> Vec<&str> {
     used
 }
 
-/// A missing `{id}`/`{number}` is a problem only when one is required.
+/// With `needs_id`, a template needs `{id}` or `{number}`; `{title}` also counts where `allowed` has it.
 fn template_problems(template: &str, allowed: &[&str], needs_id: bool) -> Vec<String> {
     let used = placeholders(template);
     let list = allowed
@@ -272,7 +272,6 @@ fn template_problems(template: &str, allowed: &[&str], needs_id: bool) -> Vec<St
         .map(|pred| format!("unknown placeholder {{{pred}}} (allowed: {list})"))
         .collect();
 
-    // a title can stand alone only where nothing reads the item back from the name, so where it is allowed
     let titled = allowed.contains(&"title") && used.contains(&"title");
 
     if needs_id && !titled && !used.iter().any(|pred| *pred == "id" || *pred == "number") {

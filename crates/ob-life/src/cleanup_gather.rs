@@ -69,6 +69,8 @@ pub(crate) struct Target {
     pub(crate) mark: Option<Value>,
     /// The sweep's `markedForRemoval` from state.
     pub(crate) marked: Option<Value>,
+    /// What the workspace was made for, from state.
+    pub(crate) topic: Option<String>,
 }
 
 /// A value plus what went wrong getting it.
@@ -535,6 +537,7 @@ pub(crate) fn gather_facts(target: &Target, deps: &dyn Deps) -> Result<Workspace
         found
             .named_item(&target.ws, &repo.repo)
             .or_else(|| found.named_item(names::unsuffixed(&target.ws), &repo.repo))
+            .or_else(|| found.topic_item(target.topic.as_deref()?, &repo.repo))
     });
     let fact = |id: Option<&String>| -> Result<Option<ItemFact>, ReadError> {
         let (Some(id), Some((_repo, found))) = (id, first) else {
@@ -693,6 +696,7 @@ mod tests {
     fn target() -> Target {
         Target {
             ws: "w1".to_owned(),
+            topic: None,
             orphan: false,
             repos: vec![TargetRepo {
                 repo: "app".to_owned(),
