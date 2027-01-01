@@ -58,7 +58,11 @@ pub(crate) fn run(
 fn get(env: &Env, git: &dyn Git, key: &str, arg: Option<&str>) -> Result<Outcome, Refusal> {
     let layers = root_layers(env)?;
     let found = target(env, git, &layers, arg)?;
-    let config = resolved(&layers, &found)?;
+    let mut config = resolved(&layers, &found)?;
+    let folder = found.file.parent().unwrap_or(&env.root);
+    ob_config::Overrides::for_folder(&env.root, env.name.as_deref(), folder)
+        .map_err(Refusal::of)?
+        .apply(&mut config);
 
     get_config_value(&config, key)
         .map(|value| Outcome::Done(format!("{}\n", render_value(&value))))

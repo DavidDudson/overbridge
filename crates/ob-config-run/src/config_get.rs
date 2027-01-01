@@ -41,12 +41,9 @@ pub fn resolve(env: &Env, git: &dyn Git, path: Option<&str>) -> Option<Value> {
     };
 
     let mut config = load_config_file(&file, repo.as_deref(), &layers, owner.as_deref()).ok()?;
-    let ws = folder
-        .strip_prefix(&env.root)
-        .ok()
-        .and_then(|under| under.components().next())
-        .and_then(|first| first.as_os_str().to_str());
-    Overrides::read(&env.root, ws).ok()?.apply(&mut config);
+    Overrides::for_folder(&env.root, env.name.as_deref(), &folder)
+        .ok()?
+        .apply(&mut config);
 
     Some(config)
 }

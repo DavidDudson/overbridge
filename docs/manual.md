@@ -359,7 +359,7 @@ Admin, review, paused and iceboxed workspaces are skipped. A draft holds the PR.
 
 Where the repo does not allow auto-merge, the automation log says so.
 
-Turning the setting off stops new arming only. A PR already armed keeps auto-merge until you turn it off there (`overbridge prs act no-auto <owner/repo#n>`, or on GitHub).
+Turning the setting off in config stops new arming only (a [workspace override](#override-agent-risk-settings) that turns it off also disarms its PRs). A PR already armed keeps auto-merge until you turn it off there (`overbridge prs act no-auto <owner/repo#n>`, or on GitHub).
 
 ## Armada
 

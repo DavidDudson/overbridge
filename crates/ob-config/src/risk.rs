@@ -177,6 +177,21 @@ impl Overrides {
             .map_or_else(Self::default, Self::new))
     }
 
+    /// The overrides for config read from `folder`: those of `bound`, the caller's own workspace, wherever the folder
+    /// is, else of the workspace the folder sits in.
+    ///
+    /// # Errors
+    /// `state.json` cannot be read.
+    pub fn for_folder(root: &Path, bound: Option<&str>, folder: &Path) -> Result<Self, StateError> {
+        let inside = folder
+            .strip_prefix(root)
+            .ok()
+            .and_then(|under| under.components().next())
+            .and_then(|first| first.as_os_str().to_str());
+
+        Self::read(root, bound.or(inside))
+    }
+
     #[must_use]
     pub fn get(&self, key: &str) -> Option<&Value> {
         self.0.get(key)

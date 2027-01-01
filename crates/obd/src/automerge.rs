@@ -278,8 +278,11 @@ pub(crate) fn candidates(
             let slug = text(row, "repo").to_ascii_lowercase();
             let opts_in = flag(ob_config::AUTO_MERGE).unwrap_or_else(|| opted.contains(&slug));
             let arms = !merges && opts_in && armable(row);
-            let armed = may.disarm && on(row, "autoMerge");
-            let disarms = armed && (blocked(row) || has_findings(root, row));
+            let armed = on(row, "autoMerge");
+            // an override that turns auto-merge off also takes back what is already armed
+            let disarms = armed
+                && (flag(ob_config::AUTO_MERGE) == Some(false)
+                    || may.disarm && (blocked(row) || has_findings(root, row)));
             if !merges && !arms && !disarms && !green_draft(row) {
                 return None;
             }
@@ -531,6 +534,29 @@ mod tests {
         );
 
         assert_eq!(found.len(), want);
+    }
+
+    #[test]
+    fn an_auto_merge_override_turned_off_disarms_what_is_armed() {
+        let state: State = serde_json::from_value(json!({
+            "version": 1,
+            "workspaces": { "w1": {
+                "repos": { "app": { "branch": "feat/a" } },
+                "overrides": { "agent.auto-merge": false }
+            } }
+        }))
+        .expect("state");
+
+        let found = candidates(
+            Path::new("/ws"),
+            &state,
+            &slugs(),
+            &[row("autoMerge", json!(true))],
+            merging(false),
+        );
+        let verbs: Vec<&str> = found.iter().map(|candidate| candidate.verb).collect();
+
+        assert_eq!(verbs, ["disarm"]);
     }
 
     #[test]
