@@ -70,7 +70,11 @@ const WORK: &[Row] = &[
     row(&["n"], "Start loop on the ticket"),
     row(&["m"], "Levels and matches"),
     row(&["e"], "Group by repo, nothing or epic"),
-    row(&["v"], "Show the list, the graph or the held workspaces"),
+    row(
+        &["v"],
+        "Show the list, graph, Kanban board or held workspaces",
+    ),
+    row(&["h", "l", "left", "right"], "Move between Kanban columns"),
     row(&["+", "=", "-"], "Zoom the graph"),
     row(&["0"], "Fit the graph"),
     row(&["t"], "Switch the graph between tasks and epics"),
@@ -392,7 +396,13 @@ const COMPOSER: &[Row] = &[
 ];
 
 const FINISHED: &[Row] = &[DOWN, UP, row(&["d"], "Open the whole diff"), CLOSE];
-const ARMADA: &[Row] = &[DOWN, UP, row(&["s"], "Show the summary or the work"), CLOSE];
+const ARMADA: &[Row] = &[
+    DOWN,
+    UP,
+    row(&["s"], "Show the summary or the work"),
+    row(&["v"], "Show the diagram or the list"),
+    CLOSE,
+];
 const REPOS: &[Row] = &[CLOSE];
 const AUDIT: &[Row] = &[CLOSE];
 const WELCOME: &[Row] = &[row(&["enter"], "Go to the next page"), CLOSE];
@@ -807,19 +817,22 @@ mod tests {
             .collect()
     }
 
+    fn work_takes(key: &Key) -> bool {
+        let mut graph = WorklistPane::new();
+        graph.show(WorkView::Graph);
+        graph.set_epic_level(true);
+        let mut board = WorklistPane::new();
+        board.show(WorkView::Kanban);
+
+        [WorklistPane::new(), graph, board]
+            .iter_mut()
+            .any(|pane| pane.key(key) == KeyOutcome::Consumed)
+    }
+
     #[test]
     fn a_pane_has_a_row_for_each_key_it_takes_and_no_other() {
         let cases = [
-            (
-                Place::Work,
-                taken(true, |key| {
-                    let mut graph = WorklistPane::new();
-                    graph.show(WorkView::Graph);
-                    graph.set_epic_level(true);
-                    WorklistPane::new().key(key) == KeyOutcome::Consumed
-                        || graph.key(key) == KeyOutcome::Consumed
-                }),
-            ),
+            (Place::Work, taken(true, work_takes)),
             (Place::Reviews, taken(true, reviews_takes)),
             (
                 Place::Requests,

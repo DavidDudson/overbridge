@@ -118,7 +118,8 @@
       ["n", "Start loop on the ticket"],
       ["m", "Levels and matches"],
       ["e", "Group by repo, nothing or epic"],
-      ["v", "Show the list, the graph or the held workspaces"],
+      ["v", "Show the list, graph, Kanban board or held workspaces"],
+      ["h l left right", "Move between Kanban columns"],
       ["+ = -", "Zoom the graph"],
       ["0", "Fit the graph"],
       ["t", "Switch the graph between tasks and epics"],
@@ -308,6 +309,7 @@
       ["j down", "Move down"],
       ["k up", "Move up"],
       ["s", "Show the summary or the work"],
+      ["v", "Show the diagram or the list"],
       ["q", "Close"]
     ]
   },

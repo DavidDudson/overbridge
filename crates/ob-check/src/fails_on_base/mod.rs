@@ -13,6 +13,7 @@ use ob_env::Env;
 use ob_spawn::wait_within;
 
 use crate::assertions::{GateError, TestPaths, test_paths};
+use crate::changed::Planner;
 use crate::flow_git::run_bounded;
 use modules::{link_modules, with_local_bins};
 use ob_git::GitCall;
@@ -88,7 +89,7 @@ fn names(word: &str, spec: &str) -> bool {
     word.contains('.') && Path::new(spec).ends_with(word)
 }
 
-/// Whether `target`, as `cargo test --test <target>` takes it, is the file name of `spec`.
+/// Whether `target`, as a test flag takes it, is the file name of `spec`.
 fn is_target(target: &str, spec: &str) -> bool {
     Path::new(spec)
         .file_name()
@@ -97,31 +98,26 @@ fn is_target(target: &str, spec: &str) -> bool {
         == Some(target)
 }
 
-/// The values of the `--test` flags of `command`.
-fn test_targets(command: &[String]) -> impl Iterator<Item = &str> {
-    let split = command
-        .iter()
-        .zip(command.iter().skip(1))
-        .filter(|(flag, _)| *flag == "--test")
-        .map(|(_, value)| value.as_str());
-    let joined = command
-        .iter()
-        .filter_map(|word| word.strip_prefix("--test="));
-
-    split.chain(joined)
-}
-
 /// The one changed spec the run is about.
 ///
 /// # Errors
 /// When the command picks none or several of several changed specs, or names an unchanged one.
-fn judged<'a>(command: &[String], specs: &'a [String], is: &TestPaths) -> Result<&'a str, Error> {
+fn judged<'a>(
+    planners: &[Planner],
+    command: &[String],
+    specs: &'a [String],
+    is: &TestPaths,
+) -> Result<&'a str, Error> {
+    let targets: Vec<String> = planners
+        .iter()
+        .flat_map(|planner| (planner.spec_targets)(command))
+        .collect();
     let named: Vec<&str> = specs
         .iter()
         .map(String::as_str)
         .filter(|spec| {
             command.iter().any(|word| names(word, spec))
-                || test_targets(command).any(|target| is_target(target, spec))
+                || targets.iter().any(|target| is_target(target, spec))
         })
         .collect();
     let unchanged = command
@@ -129,7 +125,10 @@ fn judged<'a>(command: &[String], specs: &'a [String], is: &TestPaths) -> Result
         .map(String::as_str)
         .find(|word| is.spec(word) && !specs.iter().any(|spec| names(word, spec)))
         .or_else(|| {
-            test_targets(command).find(|target| !specs.iter().any(|spec| is_target(target, spec)))
+            targets
+                .iter()
+                .map(String::as_str)
+                .find(|target| !specs.iter().any(|spec| is_target(target, spec)))
         });
 
     match (named.as_slice(), unchanged, specs) {
@@ -145,7 +144,7 @@ fn run(
     command: &[String],
     root: &Path,
     dir: &Path,
-    target_dir: Option<&Path>,
+    build_dir: &[(&str, &Path)],
 ) -> Result<(bool, String), Error> {
     let (program, rest) = command.split_first().ok_or(Error::Usage)?;
     let fault = || Error::io(Path::new(program));
@@ -157,9 +156,7 @@ fn run(
         .env("PATH", path)
         .stdout(writer.try_clone().map_err(fault())?)
         .stderr(writer);
-    if let Some(target) = target_dir {
-        cmd.env("CARGO_TARGET_DIR", target);
-    }
+    cmd.envs(build_dir.iter().copied());
     let mut child = cmd.spawn().map_err(fault())?;
     // the command holds the write ends: without this the read never ends
     drop(cmd);
@@ -223,7 +220,12 @@ struct Trees {
     target_dir: PathBuf,
 }
 
-fn prove(trees: &Trees, sha: &str, command: &[String]) -> Result<(Verdict, String), Error> {
+fn prove(
+    trees: &Trees,
+    planners: &[Planner],
+    sha: &str,
+    command: &[String],
+) -> Result<(Verdict, String), Error> {
     let Trees {
         root,
         folder,
@@ -256,10 +258,10 @@ fn prove(trees: &Trees, sha: &str, command: &[String]) -> Result<(Verdict, Strin
     if specs.is_empty() {
         return Err(Error::NoSpec);
     }
-    let name = judged(command, &specs, &is)?.to_owned();
+    let name = judged(planners, command, &specs, &is)?.to_owned();
 
     say("running on the branch");
-    if !run(command, root, &root.join(folder), None)?.0 {
+    if !run(command, root, &root.join(folder), &[])?.0 {
         return Ok((Verdict::FailsOnBranch, name));
     }
     let at = base.to_string_lossy();
@@ -280,7 +282,11 @@ fn prove(trees: &Trees, sha: &str, command: &[String]) -> Result<(Verdict, Strin
     )?;
     link_modules(paths(&ignored), root, base)?;
     say("running on the base code");
-    let (passed, output) = run(command, base, &base.join(folder), Some(target_dir))?;
+    let build_dir: Vec<(&str, &Path)> = planners
+        .iter()
+        .filter_map(|planner| Some((planner.build_dir_env?, target_dir.as_path())))
+        .collect();
+    let (passed, output) = run(command, base, &base.join(folder), &build_dir)?;
 
     Ok((base_verdict(passed, &output), name))
 }
@@ -311,7 +317,7 @@ fn trees(env: &Env) -> Result<Trees, Error> {
     })
 }
 
-fn attempt(env: &Env, args: &[String]) -> Result<bool, Error> {
+fn attempt(env: &Env, planners: &[Planner], args: &[String]) -> Result<bool, Error> {
     let [flag, sha, dashes, command @ ..] = args else {
         return Err(Error::Usage);
     };
@@ -319,7 +325,7 @@ fn attempt(env: &Env, args: &[String]) -> Result<bool, Error> {
         return Err(Error::Usage);
     }
     let trees = trees(env)?;
-    let outcome = prove(&trees, sha, command);
+    let outcome = prove(&trees, planners, sha, command);
     if trees.base.exists() {
         let at = trees.base.to_string_lossy();
         if let Err(why) = git(&trees.root, &["worktree", "remove", "--force", &at]) {
@@ -337,8 +343,8 @@ fn attempt(env: &Env, args: &[String]) -> Result<bool, Error> {
 
 /// Run `ob fails-on-base --base <sha> -- <cmd>`: exit 0 only when the spec is proven.
 #[must_use]
-pub fn run_fails_on_base(env: &Env, args: &[String]) -> i32 {
-    match attempt(env, args) {
+pub fn run_fails_on_base(env: &Env, planners: &[Planner], args: &[String]) -> i32 {
+    match attempt(env, planners, args) {
         Ok(true) => 0,
         Ok(false) => 1,
         Err(why) => {
@@ -354,7 +360,18 @@ mod tests {
     use pretty_assertions::assert_eq;
     use rstest::rstest;
 
-    use super::{judged, test_paths};
+    use super::{Planner, judged, test_paths};
+
+    /// Stands in for a build tool whose flags name a spec.
+    const PLANNERS: &[Planner] = &[Planner {
+        spec_targets: |command| {
+            command
+                .iter()
+                .filter_map(|word| word.strip_prefix("--only=").map(str::to_owned))
+                .collect()
+        },
+        ..Planner::NONE
+    }];
 
     fn owned(words: &[&str]) -> Vec<String> {
         words.iter().map(|word| (*word).to_owned()).collect()
@@ -364,11 +381,11 @@ mod tests {
 
     #[rstest]
     #[case::named(&["vitest", "run", "src/a.spec.ts"], &BOTH, Some("web/src/a.spec.ts"))]
-    #[case::by_stem(&["cargo", "test", "--test", "b"], &BOTH, Some("web/tests/b.rs"))]
-    #[case::only_one(&["cargo", "test"], &["web/tests/b.rs"], Some("web/tests/b.rs"))]
-    #[case::none_of_two(&["cargo", "test"], &BOTH, None)]
-    #[case::a_package_is_no_spec(&["cargo", "test", "-p", "a"], &BOTH, None)]
-    #[case::unchanged_target(&["cargo", "test", "--test", "c"], &["web/tests/b.rs"], None)]
+    #[case::by_stem(&["build", "--only=b"], &BOTH, Some("web/tests/b.rs"))]
+    #[case::only_one(&["build"], &["web/tests/b.rs"], Some("web/tests/b.rs"))]
+    #[case::none_of_two(&["build"], &BOTH, None)]
+    #[case::a_package_is_no_spec(&["build", "-p", "a"], &BOTH, None)]
+    #[case::unchanged_target(&["build", "--only=c"], &["web/tests/b.rs"], None)]
     #[case::two_named(&["vitest", "a.spec.ts", "tests/b.rs"], &BOTH, None)]
     #[case::unchanged_named(&["vitest", "c.spec.ts"], &["web/src/a.spec.ts"], None)]
     fn the_spec_judged(
@@ -379,6 +396,9 @@ mod tests {
         let specs = owned(specs);
         let is = test_paths().unwrap();
 
-        assert_eq!(judged(&owned(command), &specs, &is).ok(), expected);
+        assert_eq!(
+            judged(PLANNERS, &owned(command), &specs, &is).ok(),
+            expected
+        );
     }
 }

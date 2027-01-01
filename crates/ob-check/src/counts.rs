@@ -1,5 +1,10 @@
 //! Test and lint counts read from a tool's own summary lines.
 
+#![expect(
+    clippy::module_name_repetitions,
+    reason = "the providers read these names apart from their modules"
+)]
+
 use std::sync::LazyLock;
 
 use ob_proto::history::CheckCounts;
@@ -7,6 +12,8 @@ use ob_shellview::js;
 use ob_termtext::strip_ansi;
 use regress::Regex;
 use serde_json::{Map, Number};
+
+use crate::changed::Planner;
 
 static LIBTEST: LazyLock<Regex> = LazyLock::new(|| {
     js::re(
@@ -50,9 +57,9 @@ static TALLY: LazyLock<Regex> = LazyLock::new(|| {
     )
 });
 
-/// Which summary formats a tool prints.
+/// A summary format.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Format {
+pub enum Format {
     Libtest,
     Nextest,
     Rustc,
@@ -75,11 +82,11 @@ const ALL: [Format; 8] = [
 ];
 
 /// A runner (`just`, `nx`, a package script) may run any of them.
-fn formats(tool: &str) -> &'static [Format] {
+fn formats(tool: &str, planners: &[Planner]) -> &'static [Format] {
+    if let Some(found) = planners.iter().find_map(|planner| (planner.counts)(tool)) {
+        return found;
+    }
     match tool {
-        "cargo test" => &[Format::Libtest, Format::Rustc],
-        "cargo nextest" => &[Format::Nextest, Format::Rustc],
-        "cargo clippy" | "cargo build" | "cargo check" => &[Format::Rustc],
         "vitest" => &[Format::Vitest],
         "jest" => &[Format::Jest],
         "pytest" => &[Format::Pytest],
@@ -249,8 +256,8 @@ fn read(format: Format, line: &str) -> Option<Tally> {
 
 /// The counts in `output`, summed over every summary line `tool` prints; none without one.
 #[must_use]
-pub(crate) fn counts_of(tool: &str, output: &str) -> Option<CheckCounts> {
-    let formats = formats(tool);
+pub fn counts_of(tool: &str, output: &str, planners: &[Planner]) -> Option<CheckCounts> {
+    let formats = formats(tool, planners);
     let text = strip_ansi(output);
     // nextest echoes a failed test's own libtest summary, which would count it again
     let nextest = formats.contains(&Format::Nextest)
@@ -290,31 +297,6 @@ mod tests {
     type Want = [Option<u64>; 6];
 
     #[rstest]
-    #[case::libtest_binaries(
-        "cargo test",
-        "test result: ok. 3 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.50s\ntest result: FAILED. 2 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.25s",
-        [Some(5), Some(1), Some(1), None, None, Some(1750)]
-    )]
-    #[case::nextest(
-        "cargo nextest",
-        "     Summary [   1.204s] 6 tests run: 5 passed (1 slow), 1 failed, 2 skipped",
-        [Some(5), Some(1), Some(2), None, None, Some(1204)]
-    )]
-    #[case::clippy(
-        "cargo clippy",
-        "warning: `a` (lib) generated 3 warnings\nerror: could not compile `b` (lib) due to 2 previous errors",
-        [None, None, None, Some(2), Some(3), None]
-    )]
-    #[case::clippy_duplicates(
-        "cargo clippy",
-        "warning: `a` (lib) generated 3 warnings\nwarning: `a` (lib test) generated 3 warnings (3 duplicates)",
-        [None, None, None, None, Some(3), None]
-    )]
-    #[case::nextest_timeout(
-        "cargo nextest",
-        "Summary [ 60.1s] 6 tests run: 5 passed, 1 timed out, 0 skipped",
-        [Some(5), Some(1), Some(0), None, None, Some(60100)]
-    )]
     #[case::nextest_under_a_runner(
         "just rs-test",
         "test result: FAILED. 0 passed; 1 failed; 0 ignored;\nSummary [ 1s] 2 tests run: 1 passed, 1 failed, 0 skipped",
@@ -346,7 +328,7 @@ mod tests {
         [None, None, None, Some(2), Some(3), None]
     )]
     fn sums_a_tools_summaries(#[case] tool: &str, #[case] output: &str, #[case] want: Want) {
-        let got = counts_of(tool, output).map(|counts| {
+        let got = counts_of(tool, output, &[]).map(|counts| {
             [
                 counts.passed,
                 counts.failed,
@@ -361,9 +343,9 @@ mod tests {
     }
 
     #[rstest]
-    #[case::no_summary("cargo test", "running 3 tests")]
-    #[case::another_tools_line("cargo test", "✖ 5 problems (2 errors, 3 warnings)")]
+    #[case::no_summary("vitest", "running 3 tests")]
+    #[case::another_tools_line("pytest", "✖ 5 problems (2 errors, 3 warnings)")]
     fn reads_nothing_without_its_own_summary(#[case] tool: &str, #[case] output: &str) {
-        assert_eq!(counts_of(tool, output), None);
+        assert_eq!(counts_of(tool, output, &[]), None);
     }
 }

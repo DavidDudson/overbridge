@@ -5090,7 +5090,9 @@ dependencies = [
  "ob-provider-js-package-managers",
  "ob-provider-languages",
  "ob-provider-nx",
+ "ob-provider-nx-run",
  "ob-provider-rust",
+ "ob-provider-rust-run",
  "ob-provider-typescript",
  "ob-prs-run",
  "ob-refresh",
@@ -5307,7 +5309,9 @@ dependencies = [
  "ob-provider-all",
  "ob-provider-js-package-managers",
  "ob-provider-nx",
+ "ob-provider-nx-run",
  "ob-provider-rust",
+ "ob-provider-rust-run",
  "ob-provider-typescript",
  "ob-section",
  "ob-shellview",
@@ -6677,12 +6681,41 @@ dependencies = [
 ]
 
 [[package]]
+name = "ob-provider-nx-run"
+version = "0.1.0-dev"
+dependencies = [
+ "ob-check",
+ "ob-proto",
+ "ob-provider-all",
+ "ob-shellview",
+ "ob-termtext",
+ "pretty_assertions",
+ "rstest",
+ "serde_json",
+ "thiserror 2.0.27",
+]
+
+[[package]]
 name = "ob-provider-rust"
 version = "0.1.0-dev"
 dependencies = [
  "ob-lang",
  "ob-provider",
  "ob-shellview",
+]
+
+[[package]]
+name = "ob-provider-rust-run"
+version = "0.1.0-dev"
+dependencies = [
+ "ob-check",
+ "ob-checkq",
+ "ob-glob",
+ "ob-provider-all",
+ "ob-shellview",
+ "pretty_assertions",
+ "rstest",
+ "serde_json",
 ]
 
 [[package]]

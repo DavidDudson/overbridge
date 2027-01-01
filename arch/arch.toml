@@ -141,6 +141,8 @@ ob-provider-languages = 1
 ob-provider-languages-highlight = 2
 ob-provider-typescript = 2
 ob-provider-nx = 2
+ob-provider-nx-run = 7
+ob-provider-rust-run = 7
 ob-provider-js-package-managers = 2
 ob-provider-github = 2
 ob-provider-github-issues = 2
@@ -171,9 +173,9 @@ github = 1170
 jira = 158
 copilot = 59
 coderabbit = 90
-typescript = 141
-nx = 588
-cargo = 508
+typescript = 135
+nx = 404
+cargo = 286
 
 # Functional-core crates. They get the strict rules (bare-primitive, fallible-new, conversion-fn,
 # mut-self, dyn-in-core) and must carry the clippy.core.toml copy as their clippy.toml.

@@ -5094,7 +5094,7 @@ impl Shell {
         if !cx.has_active_drag() {
             self.diff.column.dragging = false;
         }
-        if !cx.has_active_drag() && self.tabs.armada().settle_resize() {
+        if !cx.has_active_drag() && self.tabs.armada().take_unsaved_panel() {
             self.save_layout(cx);
         }
         if self.diff.column.unsaved() {
@@ -5125,7 +5125,7 @@ impl Shell {
             diff: self.diff.column.diff_layout,
             view: self.diff.header.prefs,
             page: self.browser.size,
-            armada: self.tabs.armada_shown().panels(),
+            armada: self.tabs.armada_shown().panel(),
             sdk: self.sdk.chosen().clone(),
         };
         let root = self.root.clone();
