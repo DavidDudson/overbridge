@@ -23,6 +23,8 @@ const SAMPLES_MAX_BYTES: u64 = 16 * 1024 * 1024;
 /// Tallies by the minute their requests were answered in, and route.
 type Pending = BTreeMap<(i64, String), Tally>;
 const MINUTE_MS: i64 = 60_000;
+/// Most tallies held while they cannot be written; the oldest go first.
+const HELD_MAX: usize = 10_000;
 
 /// The tallies not yet written.
 static PENDING: LazyLock<Mutex<Pending>> = LazyLock::new(Mutex::default);
@@ -120,6 +122,10 @@ fn flush(meta: &Path) {
         for (key, tally) in taken {
             held.entry(key).or_default().add(&tally);
         }
+        while held.len() > HELD_MAX {
+            held.pop_first();
+        }
+        drop(held);
     }
 }
 
