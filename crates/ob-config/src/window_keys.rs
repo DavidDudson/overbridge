@@ -104,13 +104,29 @@ pub fn is_window_chord(chord: &str) -> bool {
         && (single || NAMED.contains(&key) || matches!(key, "f10" | "f11" | "f12"))
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Os {
+    Mac,
+    Other,
+}
+
 /// What the window does with `chord`, counting the chords it takes with more modifiers held.
 pub(crate) fn window_owner(chord: &str) -> Option<&'static str> {
-    owner_under(chord, ob_channel::next_major())
+    let os = if cfg!(target_os = "macos") {
+        Os::Mac
+    } else {
+        Os::Other
+    };
+    owner_under(chord, ob_channel::next_major(), os)
 }
 
 /// Alt-K, Alt-U and Ctrl-, became the window's after configs could bind them, so only the next major takes them back.
-fn owner_under(chord: &str, next_major: bool) -> Option<&'static str> {
+fn owner_under(chord: &str, next_major: bool, os: Os) -> Option<&'static str> {
+    // Cmd-K opens search on macOS, but a config could bind it before that.
+    if chord == "super-k" {
+        return (os == Os::Mac && next_major).then_some("the command palette");
+    }
+
     if matches!(chord, "alt-k" | "alt-u" | "ctrl-,") && !next_major {
         return None;
     }
@@ -144,7 +160,7 @@ mod tests {
     use pretty_assertions::assert_eq;
     use serde_json::json;
 
-    use super::{PRESSABLE, is_window_chord, owner_under};
+    use super::{Os, PRESSABLE, is_window_chord, owner_under};
     use crate::binding_conflicts;
 
     #[test]
@@ -188,7 +204,7 @@ mod tests {
     #[test]
     fn only_the_next_major_takes_a_panel_key_from_a_binding() {
         let owners = ["alt-k", "alt-u", "ctrl-,"]
-            .map(|chord| [false, true].map(|next_major| owner_under(chord, next_major)));
+            .map(|chord| [false, true].map(|next_major| owner_under(chord, next_major, Os::Other)));
 
         assert_eq!(
             owners,
@@ -219,5 +235,17 @@ mod tests {
             .collect();
 
         assert_eq!((listed.len(), free), (27, Vec::new()));
+    }
+    #[test]
+    fn cmd_k_is_taken_from_a_config_only_on_macos_from_the_next_major() {
+        let taken = [
+            (false, Os::Other),
+            (false, Os::Mac),
+            (true, Os::Other),
+            (true, Os::Mac),
+        ]
+        .map(|(next_major, os)| owner_under("super-k", next_major, os).is_some());
+
+        assert_eq!(taken, [false, false, false, true]);
     }
 }
