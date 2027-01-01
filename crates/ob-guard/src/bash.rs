@@ -441,7 +441,7 @@ fn path_reason(view: &str, scope: &Scope<'_>, cwd: &Path) -> Option<String> {
             let hint = if abs == root_config(&scope.ctx.root) {
                 format!(
                     ". Read the root config.yml with the Read tool. {}",
-                    propose_hint()
+                    propose_hint(&scope.ctx.root)
                 )
             } else {
                 String::new()

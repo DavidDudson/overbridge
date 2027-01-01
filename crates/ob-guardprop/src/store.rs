@@ -57,6 +57,8 @@ pub(crate) struct Proposal {
     pub(crate) patch: Option<String>,
     pub(crate) drafted_by: Option<String>,
     pub(crate) decided_at: Option<f64>,
+    /// Why overbridge rejected it on its own.
+    pub(crate) reason: Option<String>,
 }
 
 fn is_id(text: &str) -> bool {
@@ -89,6 +91,7 @@ fn parse(raw: &Value) -> Option<Proposal> {
         patch: text_of(raw, "patch"),
         drafted_by: text_of(raw, "draftedBy"),
         decided_at: object.get("decidedAt").and_then(Value::as_f64),
+        reason: text_of(raw, "reason"),
     })
 }
 
@@ -180,6 +183,8 @@ struct Stored<'item> {
     drafted_by: Option<&'item str>,
     #[serde(rename = "decidedAt", skip_serializing_if = "Option::is_none")]
     decided_at: Option<Number>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    reason: Option<&'item str>,
 }
 
 fn failed(err: impl std::fmt::Display) -> Failure {
@@ -199,6 +204,7 @@ pub(crate) fn write(meta: &Path, found: &Proposal) -> Result<(), Failure> {
         patch: found.patch.as_deref(),
         drafted_by: found.drafted_by.as_deref(),
         decided_at: found.decided_at.map(number),
+        reason: found.reason.as_deref(),
     };
     let text = format!(
         "{}\n",
@@ -253,6 +259,7 @@ pub(crate) fn create(
         patch: None,
         drafted_by: None,
         decided_at: None,
+        reason: None,
     };
 
     write(meta, &made)?;
