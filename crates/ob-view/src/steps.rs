@@ -3,7 +3,7 @@
 use std::path::Path;
 
 use ob_proto::gui::{StateStep, StateSteps, StepCheck, StepStatus};
-use ob_proto::state_view::{Claim, Record, StateError, Workspaces};
+use ob_proto::state_view::{Record, StateError, Workspaces};
 use ob_state::{
     CheckResult, EndMark, Evidence, KindWords, Step, StepFacts, StepKey, StepNotes, StepRecord,
     StepState, Steps, UserReview, WorkKind,
@@ -46,7 +46,7 @@ impl Sources<'_> {
 
     /// Whether the worklist row is an item the workspace works on: its repo's claimed branch starts with the id. The top
     /// cache's item links name no repo and list the parents too, so they do not count.
-    fn works_on(claims: &[Claim<'_>], row: &Value) -> bool {
+    fn works_on(claims: &[(&str, Option<&str>)], row: &Value) -> bool {
         let Some(id) = text(row, "id") else {
             return false;
         };
@@ -57,8 +57,8 @@ impl Sources<'_> {
 
         claims
             .iter()
-            .filter(|claim| of_row(claim.repo()))
-            .filter_map(|claim| claim.fields().get("branch")?.as_str()?.rsplit('/').next())
+            .filter(|(repo, _)| of_row(repo))
+            .filter_map(|(_, branch)| branch.and_then(|branch| branch.rsplit('/').next()))
             .any(|slug| {
                 slug.get(..id.len())
                     .is_some_and(|head| head.eq_ignore_ascii_case(id))
@@ -68,7 +68,7 @@ impl Sources<'_> {
             })
     }
 
-    fn kind(&self, claims: &[Claim<'_>]) -> WorkKind {
+    fn kind(&self, claims: &[(&str, Option<&str>)]) -> WorkKind {
         let rows: Vec<&Value> = list(self.work, "rows")
             .filter(|row| Self::works_on(claims, row))
             .collect();
@@ -119,7 +119,13 @@ impl Sources<'_> {
 
     pub(crate) fn facts(&self) -> Result<StepFacts, StateError> {
         let record = self.record()?;
-        let claims = record.map(Record::claims).transpose()?.unwrap_or_default();
+        let claims = record
+            .map(Record::claims)
+            .transpose()?
+            .unwrap_or_default()
+            .into_iter()
+            .map(|claim| Ok((claim.repo(), claim.branch()?)))
+            .collect::<Result<Vec<_>, StateError>>()?;
         let progress = self.meta.join("progress").join(format!("{}.json", self.ws));
         let local = read_json(&progress).unwrap_or_default();
 
