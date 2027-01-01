@@ -1537,6 +1537,8 @@ fn the_work_index_keys_github_tickets_by_repo_and_links_parents_and_prs() -> Res
             "id": "ENG-3", "title": "Export", "url": "u", "status": "in-progress",
             "epic": "ENG-2", "initiative": "ENG-1",
             "pr": { "number": 9, "url": "https://github.com/o/app/pull/9", "state": "open" },
+        }, {
+            "id": "ENG-2", "title": "Exports", "url": "e", "status": "in-progress",
         }] }),
     )?;
 

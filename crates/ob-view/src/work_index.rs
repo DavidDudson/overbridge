@@ -173,7 +173,7 @@ impl<Row: Merge> Rows<Row> {
 
 impl Merge for IndexTicket {
     fn identity(&self) -> String {
-        self.url.clone().unwrap_or_else(|| self.key.clone())
+        self.key.clone()
     }
 
     fn fill(&mut self, later: Self) {
