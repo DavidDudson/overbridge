@@ -1,7 +1,7 @@
-/// The identity a client and the server compare.
 /// The request header a GUI window's `/events` stream carries: when the last one closes, the server stops.
 pub const WINDOW_HEADER: &str = "x-overbridge-window";
 
+/// The identity a client and the server compare.
 #[derive(Debug, Clone, PartialEq)]
 pub struct BuildId {
     pub version: String,

@@ -228,6 +228,9 @@ struct Worker {
 
 const OWNING: &[(&str, &str)] = &[(WINDOW_HEADER, "1")];
 
+/// The longest a window's stream stays away: the server counts a longer gap as a closed window.
+const WINDOW_RETRY: Duration = Duration::from_secs(1);
+
 impl Worker {
     /// False once the window is gone.
     fn tell(&self, event: Event) -> bool {
@@ -345,9 +348,14 @@ impl Worker {
     /// The wait between attempts grows while the server is away. One `Feed` lives across reconnects, so the server sends only what
     /// was missed. The wait ends when the window drops `stop`'s sender.
     fn watch(&self, stop: &mpsc::Receiver<()>) {
+        let longest = if self.window_headers.is_empty() {
+            Duration::MAX
+        } else {
+            WINDOW_RETRY
+        };
         let mut backoff = Backoff::new(
-            std_duration(self.section.reconnect_delay),
-            std_duration(self.section.reconnect_max),
+            std_duration(self.section.reconnect_delay).min(longest),
+            std_duration(self.section.reconnect_max).min(longest),
         );
         let mut feed = Feed::new();
         loop {
@@ -508,10 +516,10 @@ fn screensaver_of(body: Option<&str>) -> Option<ScreensaverSection> {
 pub(crate) fn start(ws: Option<&str>, settings: &Settings) -> Option<Link> {
     let sock = settings.sock.clone()?;
     // closing the window closes the server, but not for a run that quits after its first frame
-    let window_headers = if std::env::var_os("OB_GUI_EXIT").is_none_or(|text| text.is_empty()) {
-        OWNING
-    } else {
+    let window_headers = if crate::options::is_on(std::env::var("OB_GUI_EXIT").ok()) {
         &[]
+    } else {
+        OWNING
     };
     let (commands, wanted) = mpsc::channel();
     let (events, arrived) = async_channel::unbounded();

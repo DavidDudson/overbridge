@@ -12,6 +12,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -21,6 +22,7 @@ use ob_fs::SystemPace;
 use ob_inbox::Notice;
 use ob_inbox::store::push;
 use ob_launch::Supervised;
+use ob_proc::model::ProcInfo;
 use ob_proto::gui::Restore;
 use ob_proto::identity::{BuildId, should_replace};
 use ob_proto::state::Workspace;
@@ -33,7 +35,7 @@ use ob_pty::supervise::{
 use ob_pty::{Event, ExitInfo, Host, NativePty, Session, Signal, Spawned, error};
 use ob_ws::LaunchRole;
 use serde_json::{Value, json};
-use tokio::sync::{mpsc, watch};
+use tokio::sync::{OwnedSemaphorePermit, Semaphore, mpsc, watch};
 
 use crate::handler::Reply;
 use crate::session_route::{
@@ -74,6 +76,10 @@ pub struct SessionHandle {
     build: Option<BuildId>,
     /// Some while the holders of a previous obd are being taken over.
     restore: Arc<watch::Sender<Option<Restore>>>,
+    /// While set, an agent's exit is a park: its supervisor ends without handling it.
+    parking: Arc<AtomicBool>,
+    /// One park or resume at a time.
+    turn: Arc<Semaphore>,
 }
 
 /// The parts of a supervised start that the launch settings decide, for one workspace.
@@ -98,6 +104,8 @@ impl SessionHandle {
             rebuild: None,
             build: None,
             restore: Arc::default(),
+            parking: Arc::default(),
+            turn: Arc::new(Semaphore::new(1)),
         }
     }
 
@@ -290,23 +298,32 @@ impl SessionHandle {
         }
     }
 
-    /// Kill terminal `id` unless it runs something.
+    /// Kill terminal `id` when it is a shell at its prompt. Anything else may hold work, as an editor does.
     fn end_idle(&self, id: &str) {
         let Ok(session) = self.host.get(id) else {
             return;
         };
-        if session.pid().is_some_and(|pid| !has_children(pid)) {
-            drop(session.signal(Signal::Kill));
-        }
+        let (Some(pid), Ok(runtime)) = (session.pid(), tokio::runtime::Handle::try_current())
+        else {
+            return;
+        };
+        runtime.spawn(async move {
+            let procs = ob_proc::read::Procs::system().list_default().await;
+            if procs.is_some_and(|procs| idle_shell(&procs, pid)) {
+                drop(session.signal(Signal::Kill));
+            }
+        });
     }
 
     /// Stop every session, keeping how each supervised one started so [`SessionHandle::resume_parked`] brings it
-    /// back. No turn is settled: what an agent still owes is resumed with it.
-    pub async fn park_all(&self) {
+    /// back. No turn is settled: what an agent still owes is resumed with it. Nothing is resumed while the
+    /// returned permit is held.
+    pub async fn park_all(&self) -> Option<OwnedSemaphorePermit> {
+        let turn = Arc::clone(&self.turn).acquire_owned().await.ok();
         let ids: Vec<String> = self
             .supervised
             .lock()
-            .map_or_default(|mut held| std::mem::take(&mut *held).into_iter().collect());
+            .map_or_default(|held| held.iter().cloned().collect());
         if let Some(dir) = &self.holders {
             for body in ids
                 .iter()
@@ -315,17 +332,29 @@ impl SessionHandle {
                 crate::holder_run::write_body(&parked_dir(dir), &body);
             }
         }
+        self.parking.store(true, Ordering::SeqCst);
         for signal in [Signal::Term, Signal::Kill] {
             self.host.stop_all(signal);
             if tokio::time::timeout(PARK_WAIT, self.quiet()).await.is_ok() {
-                return;
+                break;
             }
         }
+        if let Ok(mut held) = self.supervised.lock() {
+            held.clear();
+        }
+        self.parking.store(false, Ordering::SeqCst);
+
+        turn
     }
 
-    /// Returns once no session runs.
+    /// Leave every parked agent to the next daemon.
+    pub fn leave_parked(&self) {
+        self.turn.close();
+    }
+
+    /// Returns once no session runs and no supervisor is left.
     async fn quiet(&self) {
-        while self.host.busy() {
+        while self.host.busy() || self.supervised.lock().is_ok_and(|held| !held.is_empty()) {
             tokio::time::sleep(Duration::from_millis(50)).await;
         }
     }
@@ -346,24 +375,36 @@ impl SessionHandle {
             })
             .collect();
         for id in ids {
-            let body = crate::holder_run::read_body(&dir, &id);
-            crate::holder_run::remove_body(&dir, &id);
-            let Some(mut body) = body else { continue };
-            let Some(mut sup) = body.supervise.clone() else {
-                continue;
-            };
-            if self.running(&id) || kept_down(&sup.meta, &sup.ws) {
-                continue;
-            }
-            self.clear(&id);
+            self.resume(&id).await;
+        }
+    }
+
+    /// Start agent `id` again on its conversation, if it is parked. Its record goes once it runs, or can never.
+    pub async fn resume(&self, id: &str) {
+        let Some(dir) = self.holders.as_deref().map(parked_dir) else {
+            return;
+        };
+        let Ok(_turn) = self.turn.acquire().await else {
+            return;
+        };
+        let Some(mut body) = crate::holder_run::read_body(&dir, id) else {
+            return;
+        };
+        let Some(mut sup) = body.supervise.clone() else {
+            return;
+        };
+        if !self.running(id) && !kept_down(&sup.meta, &sup.ws) && Path::new(&body.cwd).is_dir() {
+            self.clear(id);
             refresh(self, &mut body, &mut sup).await;
             sup.extra = vec![ob_pty::policy::CONTINUE_FLAG.to_owned()];
             body.supervise = Some(sup);
             let reply = start(self, &body);
             if reply.status != 200 {
                 tracing::warn!(session = %id, reply = %reply.body, "the agent did not come back");
+                return;
             }
         }
+        crate::holder_run::remove_body(&dir, id);
     }
 
     /// Whether session `id` exists and still runs.
@@ -455,11 +496,24 @@ fn parked_dir(holders: &Path) -> PathBuf {
     holders.join("parked")
 }
 
-/// Whether the terminal's program runs something; an unreadable process table counts as busy.
-fn has_children(pid: u32) -> bool {
-    ob_proc::read::ProcFs::system()
-        .and_then(|fs| fs.list_proc_info(&[], false))
-        .is_none_or(|procs| procs.iter().any(|proc| proc.ppid == pid))
+const SHELLS: [&str; 7] = ["sh", "bash", "zsh", "fish", "dash", "ksh", "nu"];
+
+/// Whether `pid` is a shell that runs no script and no child.
+fn idle_shell(procs: &[ProcInfo], pid: u32) -> bool {
+    let shell = procs
+        .iter()
+        .find(|proc| proc.pid == pid)
+        .is_some_and(|proc| {
+            let mut args = proc.command.split_whitespace();
+            let name = args
+                .next()
+                .and_then(|path| Path::new(path).file_name()?.to_str())
+                .map(|name| name.trim_start_matches('-'));
+
+            name.is_some_and(|name| SHELLS.contains(&name)) && args.all(|arg| arg.starts_with('-'))
+        });
+
+    shell && !procs.iter().any(|proc| proc.ppid == pid)
 }
 
 /// The progress with the first `done` of `held` taken over. Only agent sessions count.
@@ -651,6 +705,7 @@ async fn respawn(
     loop {
         tokio::time::sleep(restart.delay).await;
         if !handle.supervised.lock().is_ok_and(|text| text.contains(id))
+            || handle.parking.load(Ordering::SeqCst)
             || handle.asked_to_stop(id)
             || kept_down(&sup.meta, &sup.ws)
         {
@@ -889,6 +944,9 @@ async fn supervise(handle: SessionHandle, mut body: SpawnBody, mut sup: Supervis
         record_launcher(&sup, &id, child);
         let ended_to_relaunch = wait_for_exit(&session, &sup).await;
         clear_launcher(&sup.meta, &sup.ws, child);
+        if handle.parking.load(Ordering::SeqCst) {
+            break;
+        }
         if kept_down(&sup.meta, &sup.ws) {
             break;
         }
@@ -1490,6 +1548,36 @@ mod tests {
         let held = ob_pty::holder::listed(&dir);
 
         assert_eq!(handle.stale(&dir, &held[0]), want);
+    }
+
+    #[rstest]
+    #[case::prompt("/usr/bin/zsh -i", false, true)]
+    #[case::login("-bash", false, true)]
+    #[case::running_something("/bin/bash", true, false)]
+    #[case::script("bash build.sh", false, false)]
+    #[case::editor("/usr/bin/vim notes.md", false, false)]
+    fn only_a_shell_at_its_prompt_is_idle(
+        #[case] command: &str,
+        #[case] child: bool,
+        #[case] want: bool,
+    ) {
+        let info = |pid, ppid, command: &str| ProcInfo {
+            pid,
+            ppid,
+            comm: String::new(),
+            command: command.to_owned(),
+            cpu_percent: 0.0,
+            cpu_seconds: 0.0,
+            rss_kb: 0,
+            elapsed_seconds: 0.0,
+            env: BTreeMap::new().into_iter().collect(),
+            cwd: None,
+            proc_state: None,
+        };
+        let mut procs = vec![info(7, 1, command)];
+        procs.extend(child.then(|| info(8, 7, "cargo build")));
+
+        assert_eq!(idle_shell(&procs, 7), want);
     }
 
     async fn stop_and_wait(handle: &SessionHandle) {

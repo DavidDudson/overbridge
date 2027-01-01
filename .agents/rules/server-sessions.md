@@ -11,8 +11,8 @@ paths:
 
 - Build the `/ws/<ws>/spawn/agent` spec in process with `ob_launch::spawn_spec` on a blocking thread under a 30 s limit, never in a child. Keep the answers 400 `bad workspace name`, 404 `no workspace <ws>`, 502 `{error}`.
 - Never signal an `obd hold` holder or a session when replacing a daemon; replacing obd leaves the agents running (the new daemon adopts the holders).
-- Close everything when the last GUI window's `/events` stream (`x-overbridge-window`) has been gone for `window::GRACE`: park the supervised bodies in `<meta>/holders/parked`, stop every session, language server and other overbridge process of the root, then exit. Start the parked agents with `--continue` for the next window. A run that quits after its first frame (`OB_GUI_EXIT`) holds no window.
-- After a take-over, replace a holder of an older build: a supervised agent through a `whenIdle` relaunch request, an unsupervised terminal at once unless it has child processes.
+- Close everything when the last GUI window's `/events` stream (`x-overbridge-window`) has been gone for `window::GRACE`: park the supervised bodies in `<meta>/holders/parked`, stop every session, language server and other overbridge process of the root, then exit. Start the parked agents with `--continue` for the next window, or on their `agent_ensure`, and forget one only once it runs. A window that comes back while they stop keeps the server. A run that quits after its first frame (`OB_GUI_EXIT`) holds no window. A window's stream reconnects within a second, well inside the grace.
+- After a take-over, replace a holder of an older build: a supervised agent through a `whenIdle` relaunch request, an unsupervised terminal at once only when it is a shell at its prompt, never an editor or another program.
 - Answer `/session/*` in `session_route.rs` (pure) and `session_run.rs` (I/O); never proxy it.
 - Obd's idle exit waits for `SessionHandle::busy`.
 - A supervised session writes `<meta>/agent/<ws>.launcher.json` with the agent's pid in both fields, so `stop` and `relaunch` signal the agent, never obd.

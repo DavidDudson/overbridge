@@ -10,12 +10,21 @@ use rustix::process::{Pid, Signal, kill_process};
 
 use crate::handler::Core;
 
-/// Park the hosted agents for the next window, then stop what is left running for `root`.
-pub(crate) async fn close_down(core: &Core, root: &Path) {
+/// Park the hosted agents for the next window, then stop what is left running for `root`. `false`, with the
+/// rest left running, when a window came back while they were stopping.
+pub(crate) async fn close_down(core: &Core, root: &Path) -> bool {
     tracing::info!("the last window closed; stopping everything");
-    if let Some(sessions) = core.sessions() {
-        sessions.park_all().await;
+    let turn = match core.sessions() {
+        Some(sessions) => sessions.park_all().await,
+        None => None,
+    };
+    if core.windows().any_open() {
+        return false;
     }
+    if let Some(sessions) = core.sessions() {
+        sessions.leave_parked();
+    }
+    drop(turn);
     if let Some(lsp) = core.lsp() {
         lsp.stop_all();
     }
@@ -26,6 +35,8 @@ pub(crate) async fn close_down(core: &Core, root: &Path) {
             kill_process(target, Signal::TERM).unwrap_or_default();
         }
     }
+
+    true
 }
 
 /// The overbridge processes of `root`, `own` and what started it aside.

@@ -31,6 +31,11 @@ impl Windows {
         Lease(self.0.clone())
     }
 
+    #[must_use]
+    pub fn any_open(&self) -> bool {
+        *self.0.borrow() > 0
+    }
+
     /// Resolves once a window is connected.
     pub async fn opened(&self) {
         let mut seen = self.0.subscribe();

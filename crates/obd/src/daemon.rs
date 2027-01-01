@@ -620,7 +620,19 @@ async fn told_to_leave(stop: impl Future<Output = ()>, (core, root): (Arc<Core>,
     tokio::select! {
         () = stop => {}
         () = core.drained() => {}
-        () = core.windows().all_closed(window::GRACE) => close_down(&core, &root).await,
+        () = closed(&core, &root) => {}
+    }
+}
+
+/// Resolves once the last window has closed and everything is stopped.
+async fn closed(core: &Arc<Core>, root: &Path) {
+    loop {
+        core.windows().all_closed(window::GRACE).await;
+        if close_down(core, root).await {
+            return;
+        }
+        // a window came back while the agents stopped: bring them back to it
+        tokio::spawn(resume_parked(Arc::clone(core)));
     }
 }
 
@@ -763,6 +775,9 @@ async fn agent_ensure(core: &Arc<Core>, req: Request<Incoming>) -> Response<Body
                 &serde_json::json!({ "id": id, "started": false }),
             ));
         }
+
+        // a parked agent comes back on its conversation before anything can start a new one
+        core.sessions()?.resume(&ob_pty::agent_id(encoded)).await;
 
         Some(crate::agent_run::answer(core.sessions()?, core.view()?, encoded, &bytes).await)
     })
