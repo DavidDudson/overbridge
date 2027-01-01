@@ -1,6 +1,7 @@
 //! The ship-ask rule.
 //!
 //! An `AskUserQuestion` asking to ship, push or open the PR is refused in a workspace with no PR and no pending local review.
+use ob_shellview::Vocabulary;
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 
@@ -14,9 +15,11 @@ pub const SHIP_ASK_REASON: &str = "Do not ask whether to ship, push or open the 
 pub const SHIP_DIRECT_REASON: &str = "Do not ask whether to ship, push or open the PR. This workspace needs no local review: commit and ship it with the `ship-pr` skill. Use AskUserQuestion only for something else.";
 
 #[must_use]
-pub fn needs_review(root: &Path, meta: &Path, ws: &str) -> bool {
+pub fn needs_review(root: &Path, meta: &Path, ws: &str, vocabulary: Vocabulary) -> bool {
     // a damaged state may hide a repo that wants the review; `claimed` callers report why
-    claimed(meta, ws).map_or(true, |repos| ob_config::needs_local_review(root, repos))
+    claimed(meta, ws).map_or(true, |repos| {
+        ob_config::needs_local_review(root, repos, vocabulary)
+    })
 }
 
 /// The repos `ws` claims.
@@ -250,7 +253,12 @@ mod tests {
         )
         .unwrap_or_else(|err| panic!("{err}"));
 
-        assert!(needs_review(dir.path(), dir.path(), "ws1"));
+        assert!(needs_review(
+            dir.path(),
+            dir.path(),
+            "ws1",
+            ob_provider_all::PROVIDERS.vocabulary()
+        ));
     }
 
     #[test]

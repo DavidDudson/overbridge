@@ -54,7 +54,7 @@ fn another_workspaces_stack_rebase_cannot_be_aborted() {
         browser_mcp: false.into(),
     };
 
-    let got = check(&input, &ctx);
+    let got = check(&input, &ctx, ob_provider_all::PROVIDERS.vocabulary());
 
     assert!(
         matches!(&got, Verdict::Block(why) if why.contains("ws2/app")),

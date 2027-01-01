@@ -1,3 +1,4 @@
+use ob_shellview::Vocabulary;
 use std::cell::Cell;
 use std::io::Write as _;
 use std::path::{Component, Path};
@@ -17,15 +18,17 @@ const GIT_LIMIT: Duration = Duration::from_secs(60);
 struct Process {
     root: std::path::PathBuf,
     git_limit: Duration,
+    vocabulary: Vocabulary,
     /// A read that timed out answers like a failed one, which would pass the hook, so the exit code must not.
     timed_out: Cell<bool>,
 }
 
 impl Process {
-    const fn new(root: std::path::PathBuf, git_limit: Duration) -> Self {
+    const fn new(root: std::path::PathBuf, git_limit: Duration, vocabulary: Vocabulary) -> Self {
         Self {
             root,
             git_limit,
+            vocabulary,
             timed_out: Cell::new(false),
         }
     }
@@ -61,7 +64,7 @@ impl GitHookHost for Process {
     }
 
     fn pre_commit(&self, top: &Path) -> Option<(bool, Option<String>)> {
-        let layers = load_root_layers(&self.root.join("config.yml")).ok()?;
+        let layers = load_root_layers(&self.root.join("config.yml"), self.vocabulary).ok()?;
         let repo = repo_of(&self.root, top);
         let config =
             load_config_file(&top.join("overbridge.yml"), repo.as_deref(), &layers, None).ok()?;
@@ -161,7 +164,7 @@ pub fn git_hook_main(
         pushed: screened.then(|| std::io::read_to_string(std::io::stdin()).unwrap_or_default()),
     };
 
-    let process = Process::new(root, GIT_LIMIT);
+    let process = Process::new(root, GIT_LIMIT, providers.vocabulary());
     let code = run_git_hook(args, &site, &process);
 
     process.exit_code(code)
@@ -175,7 +178,11 @@ mod tests {
 
     #[test]
     fn a_git_read_past_its_limit_fails_the_hook() {
-        let process = Process::new(std::path::PathBuf::new(), Duration::ZERO);
+        let process = Process::new(
+            std::path::PathBuf::new(),
+            Duration::ZERO,
+            ob_provider_all::PROVIDERS.vocabulary(),
+        );
 
         let read = process.git(
             &std::env::vars().collect(),

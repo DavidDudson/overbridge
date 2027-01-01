@@ -63,7 +63,7 @@ pub(super) fn replay(
             at_ms: now,
         },
         &plan.checkq.cache,
-        &plan.target.check_kinds(),
+        (&plan.target.check_kinds(), plan.vocabulary),
     )?;
 
     if cached.at_ms < failures_since_ms {
@@ -83,7 +83,12 @@ pub(super) fn replay(
         ));
     }
     log(&failure_marker(
-        failure_kind(cached.exit, command, &plan.target.check_kinds()),
+        failure_kind(
+            cached.exit,
+            command,
+            &plan.target.check_kinds(),
+            plan.vocabulary,
+        ),
         true,
     ));
 
@@ -150,7 +155,12 @@ pub(super) fn report(
     }
     if code != 0 {
         log(&failure_marker(
-            failure_kind(i64::from(code), command, &plan.target.check_kinds()),
+            failure_kind(
+                i64::from(code),
+                command,
+                &plan.target.check_kinds(),
+                plan.vocabulary,
+            ),
             false,
         ));
     }
@@ -168,7 +178,13 @@ pub(super) fn joined(
         agent::Joined::Done(code) => Some(code),
         agent::Joined::Replay { since_ms } => replay(site.meta, site.plan, content, since_ms, log)
             .map(|(code, outcome)| {
-                record_reuse(site.meta, &site.plan.target, &site.plan.command, outcome);
+                record_reuse(
+                    site.meta,
+                    &site.plan.target,
+                    &site.plan.command,
+                    outcome,
+                    site.plan.vocabulary,
+                );
                 code
             })
             .or_else(|| agent::joined_without_result(wake, site.plan, log)),
@@ -192,7 +208,7 @@ pub(super) fn stored_failure(stored: &Stored<'_>, stamp: &str) -> Option<String>
         entry,
         &pass,
         &stored.plan.checkq.cache,
-        &stored.plan.target.check_kinds(),
+        (&stored.plan.target.check_kinds(), stored.plan.vocabulary),
     )
     .map(|found| found.tail.clone())
 }

@@ -92,6 +92,7 @@ impl World {
             root: self.root.clone(),
             cwd: self.root.join("w1"),
             name: Some("w1".to_owned()),
+            vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
         };
         let (mut out, mut err) = (Vec::new(), Vec::new());
         let exit = run(

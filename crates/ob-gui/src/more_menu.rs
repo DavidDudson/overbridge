@@ -4,10 +4,11 @@ use ob_action::Action;
 use ob_gui_api::control_ids::{
     ControlId, MORE_ADD_REPO, MORE_BUTTON, MORE_CLEAN_UP, MORE_EDITOR, MORE_FREEZE, MORE_HOLD,
     MORE_ITEM, MORE_MODEL, MORE_PR_AUTO, MORE_PR_NO_AUTO, MORE_PR_RERUN, MORE_PR_UPDATE,
-    MORE_PR_WAKE, MORE_PR_WATCH, MORE_READY, MORE_RECHECK, MORE_RESTART, MORE_TERMINAL,
-    MORE_WELCOME,
+    MORE_PR_WAKE, MORE_PR_WATCH, MORE_READY, MORE_RECHECK, MORE_RESTART, MORE_SESSION,
+    MORE_TERMINAL, MORE_WELCOME,
 };
 use ob_gui_api::{Card, Header, HeaderPr};
+use ob_gui_chat::CONTROLS;
 use ob_gui_views::ActionCall;
 use ob_gui_views::Fetch;
 use ob_proto::gui::{AgentSettings, TopMenu, TopMenuPr, TopMenuPrAct, TopMenuPrEntry};
@@ -39,6 +40,8 @@ pub(crate) enum More {
     CleanUp,
     /// The app's, not the workspace's.
     Welcome,
+    /// A command of the running SDK view's session, by name.
+    Session(&'static str),
 }
 
 impl More {
@@ -72,6 +75,7 @@ impl More {
             Self::Freeze => "more:freeze",
             Self::CleanUp => "more:clean-up",
             Self::Welcome => "more:welcome",
+            Self::Session(name) => name,
         }
     }
 
@@ -96,6 +100,7 @@ impl More {
             Self::Freeze => MORE_FREEZE,
             Self::CleanUp => MORE_CLEAN_UP,
             Self::Welcome => MORE_WELCOME,
+            Self::Session(_) => MORE_SESSION,
         }
     }
 
@@ -115,6 +120,7 @@ impl More {
             Self::Freeze => "Icebox or thaw",
             Self::CleanUp => "Clean up",
             Self::Welcome => "Welcome",
+            Self::Session(_) => "Session command",
         }
     }
 
@@ -133,6 +139,7 @@ impl More {
             | Self::Ready
             | Self::Recheck
             | Self::Welcome
+            | Self::Session(_)
             | Self::Pr(_) => None,
         }
     }
@@ -161,6 +168,8 @@ pub(crate) struct Facts<'a> {
     pub(crate) menu: Option<&'a Result<TopMenu, String>>,
     pub(crate) armed: bool,
     pub(crate) under_agent: bool,
+    /// The workspace's SDK view has a running session.
+    pub(crate) session: bool,
 }
 
 pub(crate) fn item_url(card: &Card) -> Option<&str> {
@@ -378,6 +387,12 @@ pub(crate) fn rows(facts: &Facts<'_>) -> Vec<Row> {
         let title = what.title();
         rows.push(row(what, title, down.clone().or_else(|| frozen.clone())));
     }
+    rows.extend(
+        CONTROLS
+            .iter()
+            .filter(|_| facts.session)
+            .map(|&(name, words)| row(More::Session(name), words, down.clone())),
+    );
     rows.push(ready(facts.header, down.clone()));
     rows.extend(
         menu.iter()
@@ -460,6 +475,7 @@ mod tests {
             menu,
             armed: false,
             under_agent: false,
+            session: false,
         })
     }
 
@@ -534,6 +550,51 @@ mod tests {
         }
     }
 
+    fn session_command(row: &Row) -> Option<&'static str> {
+        match row.what {
+            More::Session(name) => Some(name),
+            More::Editor
+            | More::Terminal
+            | More::Item
+            | More::Button(_)
+            | More::Model
+            | More::Restart
+            | More::Hold
+            | More::AddRepo
+            | More::Ready
+            | More::Recheck
+            | More::Pr(_)
+            | More::Freeze
+            | More::CleanUp
+            | More::Welcome => None,
+        }
+    }
+
+    #[test]
+    fn a_running_session_adds_its_commands() {
+        let card = card(false);
+        let commands = |session| {
+            rows(&Facts {
+                card: &card,
+                server: Server::Connected,
+                header: &Header::default(),
+                settings: None,
+                menu: None,
+                armed: false,
+                under_agent: false,
+                session,
+            })
+            .iter()
+            .filter_map(session_command)
+            .collect::<Vec<_>>()
+        };
+
+        assert_eq!(
+            (commands(true), commands(false)),
+            (vec!["clear", "compact", "context", "usage"], vec![])
+        );
+    }
+
     #[test]
     fn the_lead_prs_entries_carry_the_servers_refusal_and_auto_merge_needs_a_person() {
         let read = Ok(with_pr(&[
@@ -549,6 +610,7 @@ mod tests {
             menu: Some(&read),
             armed: false,
             under_agent: true,
+            session: false,
         });
         let prs: Vec<(&str, Option<&str>)> = told(&entries)
             .into_iter()
@@ -667,6 +729,7 @@ mod tests {
             menu: None,
             armed: false,
             under_agent: false,
+            session: false,
         });
         let model = entries
             .iter()

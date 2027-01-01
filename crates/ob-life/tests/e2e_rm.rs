@@ -217,6 +217,7 @@ fn the_library_entry_words_a_refusal_as_an_error_and_removes_an_orphan() -> Res<
         root: world.root.clone(),
         cwd: world.root.clone(),
         name: None,
+        vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
     };
     let var = |_name: &str| None;
     let mut err = Vec::new();

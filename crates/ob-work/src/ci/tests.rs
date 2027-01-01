@@ -270,6 +270,7 @@ fn stderr_of(args: &[&str]) -> (i32, String) {
         root: PathBuf::from("/nonexistent"),
         cwd: PathBuf::from("/nonexistent"),
         name: None,
+        vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
     };
     let (mut out, mut err) = (Vec::new(), Vec::new());
     let mut io = Io {

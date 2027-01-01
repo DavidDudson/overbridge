@@ -5,7 +5,7 @@ use std::path::Path;
 
 use ob_request::{Limits, NewRequest, Store};
 use ob_testkit::{fixture, read_json, temp_dir};
-use ob_view::read::{Probe, Settings, ViewError, view, view_with};
+use ob_view::read::{Probe, Settings, ViewError, view_with};
 use ob_view::worklist::{Facts, RowClass};
 use pretty_assertions::assert_eq;
 use serde_json::{Value, json};
@@ -38,6 +38,26 @@ fn stored(meta: &Path, name: &str) -> Option<std::sync::Arc<Value>> {
         .map(std::sync::Arc::new)
 }
 
+/// The settings obd builds: the root's, with every provider's words.
+fn settings(root: &Value) -> Settings {
+    Settings {
+        vocabulary: Some(ob_provider_all::PROVIDERS.vocabulary()),
+        ..Settings::of(root, ob_provider_all::PROVIDERS.vocabulary())
+    }
+}
+
+/// A view of `meta` with no root config, as obd reads it.
+fn view(
+    meta: &Path,
+    path: &str,
+    probe: Probe<'_>,
+    bots: ob_prlist::Bots,
+) -> Result<Value, ViewError> {
+    view_with(meta, path, (probe, bots), &settings(&Value::Null), &|_| {
+        Facts::default()
+    })
+}
+
 fn held(meta: &Path) -> Settings {
     Settings {
         worklist: stored(meta, "worklist.json"),
@@ -46,7 +66,7 @@ fn held(meta: &Path) -> Settings {
             reviews: stored(meta, "prlist-reviews.json"),
         },
         tops: held_tops(meta),
-        ..Settings::of(&Value::Null)
+        ..settings(&Value::Null)
     }
 }
 
@@ -201,7 +221,7 @@ fn the_sidebar_is_built_from_the_state_agent_and_turn_files() -> Res {
         tops: held(&meta).tops,
         holds: serde_json::from_value(field(&config, "holds")?.clone())
             .map_err(|err| err.to_string())?,
-        ..Settings::of(&config)
+        ..settings(&config)
     };
     let built = view_with(&meta, "sidebar", (probe, BOTS), &settings, &|_| {
         Facts::default()
@@ -427,7 +447,7 @@ fn a_state_section_in_the_root_config_redraws_a_card_row() -> Res {
         meta,
         "agent/ws1",
         (probe, BOTS),
-        &Settings::of(&config),
+        &settings(&config),
         &|_| Facts::default(),
     )
     .map_err(|err| err.to_string())?;
@@ -435,7 +455,7 @@ fn a_state_section_in_the_root_config_redraws_a_card_row() -> Res {
         meta,
         "agent/ws1",
         (probe, BOTS),
-        &Settings::of(&Value::Null),
+        &settings(&Value::Null),
         &|_| Facts::default(),
     )
     .map_err(|err| err.to_string())?;

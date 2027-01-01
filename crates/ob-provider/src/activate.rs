@@ -212,7 +212,7 @@ mod tests {
                 repo: entry(repo),
             };
             let got: Vec<_> = activate(
-                Registry::new(providers),
+                Registry::new(providers, &[]),
                 &Project { file, declared },
                 &overrides,
             )

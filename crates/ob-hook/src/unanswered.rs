@@ -1,6 +1,6 @@
 //! Keeps the guard's mark of a question the user has not answered: see `ob_guard::unanswered`.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use ob_guard::unanswered::{clear, held, prompted, set};
 use serde_json::Value;
@@ -19,13 +19,119 @@ pub(crate) fn timed_out(event: &str, input: &Value) -> bool {
         && input.pointer("/tool_response/afkTimeoutMs").is_some()
 }
 
-/// A timeout marks the workspace; an answer clears it, and a typed prompt does once the transcript shows the user sent it.
+/// How both `mods/keep-question*` start the prompt for a held question that closed without an answer.
+const CLOSED: &str = "overbridge-question-unanswered";
+
+/// The id prefix of a call a mod made: the dialog `mods/keep-question` holds open outside a script.
+const MOD_CALL: &str = "toolu_plugin_";
+
+const ASK_TOOL: &str = "AskUserQuestion";
+
+/// How `mods/keep-question-form` starts the prompt that carries the answers, which no one typed.
+const ANSWERED: &str = "Answers to your question:";
+
+pub(crate) fn answered(input: &Value) -> bool {
+    input
+        .pointer("/tool_response/answers")
+        .and_then(Value::as_object)
+        .is_some_and(|all| !all.is_empty())
+}
+
+/// A held dialog that ended with no answer in it.
+fn ended_unanswered(event: &str, input: &Value) -> bool {
+    str_field(input, "tool_name") == Some(ASK_TOOL)
+        && str_field(input, "tool_use_id").is_some_and(held_call)
+        && match event {
+            "PostToolUse" => !answered(input),
+            "PostToolUseFailure" => true,
+            _ => false,
+        }
+}
+
+pub(crate) fn held_call(id: &str) -> bool {
+    id.starts_with(MOD_CALL)
+        && id
+            .chars()
+            .all(|next| next.is_ascii_alphanumeric() || next == '_' || next == '-')
+}
+
+/// The call a closed-question prompt names. A question that was never shown names none.
+pub(crate) fn closed_id(input: &Value) -> Option<&str> {
+    str_field(input, "prompt")?
+        .strip_prefix(CLOSED)?
+        .strip_prefix(' ')?
+        .split(':')
+        .next()
+        .filter(|id| held_call(id))
+}
+
+pub(crate) fn closed_unanswered(event: &str, input: &Value) -> bool {
+    event == "UserPromptSubmit"
+        && str_field(input, "prompt").is_some_and(|prompt| prompt.starts_with(CLOSED))
+}
+
+/// One marker per held call, so ending one question leaves the others held.
+fn held_dir(meta: &Path, ws: &str) -> PathBuf {
+    meta.join("agent").join(format!("{ws}.held"))
+}
+
+/// Whether a held question is still on screen. Its turn may end meanwhile.
+pub(crate) fn on_screen(meta: &Path, ws: &str) -> bool {
+    std::fs::read_dir(held_dir(meta, ws)).is_ok_and(|mut held| held.next().is_some())
+}
+
+fn track_held(meta: &Path, ws: &str, event: &str, input: &Value) -> std::io::Result<()> {
+    let asks = str_field(input, "tool_name") == Some(ASK_TOOL);
+    let call = str_field(input, "tool_use_id").filter(|id| asks && held_call(id));
+    let dir = held_dir(meta, ws);
+    let ended = match event {
+        "PostToolUse" | "PostToolUseFailure" => call,
+        "UserPromptSubmit" => closed_id(input),
+        _ => None,
+    };
+    // a prompt ends no dialog: a scheduled firing reads like typed text
+    let all_over = match event {
+        "SessionStart" => str_field(input, "source") != Some("compact"),
+        "SessionEnd" => true,
+        _ => false,
+    };
+
+    if let Some(id) = ended {
+        drop(std::fs::remove_file(dir.join(id)));
+    }
+
+    if all_over {
+        drop(std::fs::remove_dir_all(&dir));
+    }
+
+    if event == "PreToolUse"
+        && let Some(id) = call
+    {
+        std::fs::create_dir_all(&dir)?;
+        std::fs::write(dir.join(id), "")?;
+        set(meta, ws)?;
+    }
+
+    Ok(())
+}
+
+/// A timeout or a held question marks the workspace; an answer clears it, and a typed prompt does once the transcript shows the user sent it.
 pub(crate) fn record(meta: &Path, ws: &str, event: &str, input: &Value) -> std::io::Result<()> {
-    if timed_out(event, input) {
+    // parallel calls run their hooks at once: a clear must not follow another question's mark
+    let lock = crate::calls::lock_named(meta, &format!("{ws}.held.lock"));
+
+    track_held(meta, ws, event, input)?;
+
+    if timed_out(event, input) || closed_unanswered(event, input) || ended_unanswered(event, input)
+    {
         return set(meta, ws);
     }
 
-    if event == "PostToolUse" && str_field(input, "tool_name") == Some("AskUserQuestion") {
+    if event == "PostToolUse"
+        && str_field(input, "tool_name") == Some(ASK_TOOL)
+        && lock.is_some()
+        && !on_screen(meta, ws)
+    {
         clear(meta, ws);
     }
 
@@ -46,7 +152,10 @@ pub(crate) fn record(meta: &Path, ws: &str, event: &str, input: &Value) -> std::
 /// A watch task, another session's message and a background task's notice arrive as prompts too.
 fn is_typed(prompt: Option<&str>) -> bool {
     !is_watch_prompt(prompt)
-        && prompt.is_some_and(|text| !MESSAGE_MARKERS.iter().any(|marker| text.contains(marker)))
+        && prompt.is_some_and(|text| {
+            !text.starts_with(ANSWERED)
+                && !MESSAGE_MARKERS.iter().any(|marker| text.contains(marker))
+        })
 }
 
 /// A ship request the user sent from overbridge is their word too.
@@ -73,6 +182,8 @@ mod tests {
     #[case::answered("PostToolUse", asked(&json!({ "answers": { "Go?": "Yes" } })), false)]
     #[case::timed_out("PostToolUse", asked(&json!({ "answers": {}, "afkTimeoutMs": 60000 })), true)]
     #[case::typed_prompt("UserPromptSubmit", json!({ "prompt": "yes, go" }), false)]
+    #[case::held_with_no_answer("PostToolUse", json!({ "tool_name": "AskUserQuestion", "tool_use_id": "toolu_plugin_1", "tool_response": { "answers": {} } }), true)]
+    #[case::mod_answers("UserPromptSubmit", json!({ "prompt": "Answers to your question:\n- Go?\n  Yes" }), true)]
     #[case::awaiting_the_transcript("UserPromptSubmit", json!({ "prompt": "go", "prompt_id": "p1" }), true)]
     #[case::task_notice("UserPromptSubmit", json!({ "prompt": "<task-notification>x" }), true)]
     #[case::teammate("UserPromptSubmit", json!({ "prompt": "<teammate-message>go</teammate-message>" }), true)]
@@ -104,6 +215,41 @@ mod tests {
         clear_on_ship(meta.path(), "w", delivered);
 
         assert_eq!(marker(meta.path(), "w").exists(), marked);
+    }
+
+    #[rstest]
+    #[case::its_own_end("PostToolUse", json!({ "tool_name": "AskUserQuestion", "tool_use_id": "toolu_plugin_1" }), false)]
+    #[case::its_own_failure("PostToolUseFailure", json!({ "tool_name": "AskUserQuestion", "tool_use_id": "toolu_plugin_1" }), false)]
+    #[case::closed_prompt("UserPromptSubmit", json!({ "prompt": "overbridge-question-unanswered toolu_plugin_1: dismissed" }), false)]
+    #[case::any_prompt("UserPromptSubmit", json!({ "prompt": "stop" }), true)]
+    #[case::restart("SessionStart", json!({ "source": "resume" }), false)]
+    #[case::session_end("SessionEnd", json!({}), false)]
+    #[case::another_question("PostToolUse", json!({ "tool_name": "AskUserQuestion", "tool_use_id": "toolu_plugin_2" }), true)]
+    #[case::another_tool("PostToolUse", json!({ "tool_name": "Edit", "tool_use_id": "toolu_plugin_1" }), true)]
+    #[case::task_notice("UserPromptSubmit", json!({ "prompt": "<task-notification>x" }), true)]
+    #[case::compaction("SessionStart", json!({ "source": "compact" }), true)]
+    fn what_ends_a_held_question(#[case] event: &str, #[case] input: Value, #[case] on: bool) {
+        let meta = tempfile::tempdir().unwrap();
+        let ask = json!({ "tool_name": "AskUserQuestion", "tool_use_id": "toolu_plugin_1" });
+        record(meta.path(), "w", "PreToolUse", &ask).unwrap();
+
+        record(meta.path(), "w", event, &input).unwrap();
+
+        assert_eq!(on_screen(meta.path(), "w"), on);
+    }
+
+    #[rstest]
+    #[case::hook_side(include_str!("../../../mods/keep-question/hooks/register.mjs"))]
+    #[case::form_side(include_str!("../../../mods/keep-question-form/hooks/register.mjs"))]
+    fn the_mods_start_the_closed_prompt_as_the_hook_reads_it(#[case] source: &str) {
+        assert!(source.contains(CLOSED));
+    }
+
+    #[test]
+    fn the_form_mod_starts_its_answers_as_the_hook_reads_them() {
+        assert!(
+            include_str!("../../../mods/keep-question-form/hooks/register.mjs").contains(ANSWERED)
+        );
     }
 
     #[test]

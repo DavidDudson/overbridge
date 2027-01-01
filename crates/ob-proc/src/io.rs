@@ -76,6 +76,65 @@ fn parse_rss(status: &str) -> u64 {
         .map_or(0, |kib| kib.saturating_mul(1024))
 }
 
+/// What this process has used so far.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SelfUsage {
+    /// CPU time since it started, user and system.
+    pub cpu_ms: u64,
+    pub rss_bytes: u64,
+    /// Read from `/proc` only.
+    pub threads: Option<u64>,
+    pub open_files: Option<u64>,
+}
+
+/// This process's own usage; none where the system gives no figure.
+#[must_use]
+pub fn self_usage() -> Option<SelfUsage> {
+    if cfg!(target_os = "macos") {
+        let pid = std::process::id().to_string();
+        let line = crate::darwin::run("ps", &["-o", "rss=,time=", "-p", &pid])?;
+
+        return parse_ps_usage(&line);
+    }
+    let stat = std::fs::read_to_string("/proc/self/stat").ok()?;
+    let status = std::fs::read_to_string("/proc/self/status").ok()?;
+    let cpu = crate::parse::group_sample_stat(std::process::id(), &stat, 4)?.cpu_seconds;
+
+    Some(SelfUsage {
+        cpu_ms: millis_of(cpu),
+        rss_bytes: parse_rss(&status),
+        threads: status_number(&status, "Threads:"),
+        open_files: std::fs::read_dir("/proc/self/fd")
+            .ok()
+            .and_then(|all| u64::try_from(all.count()).ok()),
+    })
+}
+
+fn millis_of(seconds: f64) -> u64 {
+    std::time::Duration::try_from_secs_f64(seconds).map_or(0, |time| {
+        u64::try_from(time.as_millis()).unwrap_or(u64::MAX)
+    })
+}
+
+fn status_number(status: &str, key: &str) -> Option<u64> {
+    status
+        .lines()
+        .find_map(|line| line.strip_prefix(key)?.trim().parse().ok())
+}
+
+fn parse_ps_usage(line: &str) -> Option<SelfUsage> {
+    let mut words = line.split_whitespace();
+    let kib: u64 = words.next()?.parse().ok()?;
+    let cpu = crate::parse::cpu_time(words.next()?)?;
+
+    Some(SelfUsage {
+        cpu_ms: millis_of(cpu),
+        rss_bytes: kib.saturating_mul(1024),
+        threads: None,
+        open_files: None,
+    })
+}
+
 #[must_use]
 pub fn report_line(io: Io) -> String {
     format!("{REPORT_PREFIX}read={} disk={}", io.read, io.disk)

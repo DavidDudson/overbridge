@@ -211,7 +211,10 @@ impl Daemon {
                     root: cfg.root.clone(),
                     meta: meta_dir(&cfg.root),
                     owned: passes.clone(),
-                    interval_ms: ob_machine::usage_record::interval_ms(&cfg.root),
+                    interval_ms: ob_machine::usage_record::interval_ms(
+                        &cfg.root,
+                        crate::providers::PROVIDERS.vocabulary(),
+                    ),
                     caches: Arc::default(),
                 })
             }),
@@ -353,6 +356,9 @@ impl Daemon {
         let mut conns: JoinSet<()> = JoinSet::new();
         let mut tracker = HoldTracker::default();
         tokio::pin!(stop);
+        // the pid file sits in the meta folder
+        let own_stats =
+            crate::self_run::Recording::start(self.pid_file.parent(), self.core.events());
 
         loop {
             tokio::select! {
@@ -369,10 +375,10 @@ impl Daemon {
                 accepted = self.listener.accept() => accept(accepted, &self.core, &mut conns),
             }
         }
-        self.shut_down(conns).await;
+        self.shut_down(conns, own_stats).await;
     }
 
-    async fn shut_down(self, mut conns: JoinSet<()>) {
+    async fn shut_down(self, mut conns: JoinSet<()>, own_stats: crate::self_run::Recording) {
         let Self {
             core,
             listener,
@@ -402,6 +408,8 @@ impl Daemon {
         stop_upstream(core.upstream(), ours);
         // the reply that told a client to go is still being written
         finish_replies(&mut conns).await;
+        // after the drain, so the requests it answered are written too
+        own_stats.stop().await;
         files::release(&sock, &pid_file, bound_inode, core.pid());
     }
 }
@@ -454,6 +462,20 @@ fn last_event_id(headers: &hyper::HeaderMap) -> Option<u64> {
 
 async fn respond(core: &Arc<Core>, req: Request<Incoming>) -> Response<Body> {
     let now = Instant::now();
+    let (method, path) = (req.method().clone(), req.uri().path().to_owned());
+    let response = answered(core, req, now).await;
+    // a stream is timed to its first byte
+    crate::self_run::record(
+        method.as_str(),
+        &path,
+        now.elapsed(),
+        response.status().as_u16(),
+    );
+
+    response
+}
+
+async fn answered(core: &Arc<Core>, req: Request<Incoming>, now: Instant) -> Response<Body> {
     let found = route(core, req.method(), req.uri().path(), req.headers(), now);
     // held until this answer is made; `/status` does not list itself
     let _answering = (found != Route::Status).then(|| {
@@ -720,6 +742,8 @@ async fn finish_replies(conns: &mut JoinSet<()>) {
     let finish = async { while conns.join_next().await.is_some() {} };
     if tokio::time::timeout(DRAIN_GRACE, finish).await.is_err() {
         tracing::warn!("connections still open after the grace period");
+        // ended here, so none records after obd's stats are written
+        conns.shutdown().await;
     }
 }
 

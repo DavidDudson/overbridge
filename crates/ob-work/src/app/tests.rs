@@ -114,6 +114,7 @@ fn world(spec: Spec) -> World {
         root: dir.path().to_path_buf(),
         cwd: dir.path().to_path_buf(),
         name: Some("ws1".into()),
+        vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
     };
     let found = Found {
         repo: "app".into(),
@@ -484,6 +485,7 @@ fn root_with(apps: &str) -> (tempfile::TempDir, Env) {
         root: dir.path().to_path_buf(),
         cwd: dir.path().to_path_buf(),
         name: None,
+        vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
     };
 
     (dir, env)
@@ -632,6 +634,7 @@ fn an_app_of_a_read_only_checkout_starts_and_stops_with_no_workspace_record() {
         root: dir.path().to_path_buf(),
         cwd: dir.path().to_path_buf(),
         name: None,
+        vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
     };
     let checkout = dir.path().join("@explore").join("app");
     std::fs::create_dir_all(&checkout).unwrap();

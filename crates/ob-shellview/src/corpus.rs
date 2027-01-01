@@ -4,7 +4,7 @@ use serde_json::{Map, Value};
 
 use crate::{
     backticked_data, bash_pattern, cd_target, failure_class, output_size, path_view,
-    script_profile, shell_view, strip_heredocs,
+    script_profile, shell_view, strip_heredocs, vocab::Vocabulary,
 };
 
 fn text(case: &Value, key: &str) -> String {
@@ -19,7 +19,7 @@ fn some(opt: Option<String>) -> Value {
 }
 
 /// Input fields as given, plus the computed outputs.
-pub fn replay(case: &Value) -> Value {
+pub fn replay(case: &Value, vocabulary: Vocabulary) -> Value {
     let mut out: Map<String, Value> = case.as_object().cloned().unwrap_or_default();
 
     match case.get("k").and_then(Value::as_str) {
@@ -40,7 +40,7 @@ pub fn replay(case: &Value) -> Value {
         _ => {
             let cmd = text(case, "cmd");
             let view = shell_view(&cmd);
-            let pattern = bash_pattern(&cmd);
+            let pattern = bash_pattern(&cmd, vocabulary);
 
             out.insert("strip".to_owned(), Value::String(strip_heredocs(&cmd)));
             out.insert("bt".to_owned(), some(backticked_data(&cmd)));

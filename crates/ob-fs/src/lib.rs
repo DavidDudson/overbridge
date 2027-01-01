@@ -20,6 +20,7 @@ mod lock;
 pub mod login;
 mod meta;
 pub mod outcome;
+pub mod owed;
 pub mod planning;
 mod progress;
 mod readonly;

@@ -99,7 +99,7 @@ pub fn launch_of(
     inherited: &Vars,
 ) -> Result<OrchestrationLaunch, Failure> {
     let root = site.env.root.clone();
-    let layers = load_root_layers(&root.join("config.yml"))
+    let layers = load_root_layers(&root.join("config.yml"), site.env.vocabulary)
         .map_err(|fault| Failure::say(fault.to_string()))?;
     let (name, value) = code_mode_default(inherited.get(CODE_MODE_ENV).map(String::as_str));
     let mut env = Vars::from([(name, value), hyperlink_default(inherited)]);
@@ -122,7 +122,7 @@ pub fn launch_of(
     env.insert(ORCHESTRATION_ENV.to_owned(), tab.to_owned());
     env.insert("OVERBRIDGE_ROOT".to_owned(), root.display().to_string());
     let files = SiteFiles::of(site.var);
-    let at = files.site(&root, &root);
+    let at = files.site(&root, &root, site.env.vocabulary);
     let warned = RefCell::new(Vec::new());
     let warn = |text: &str| warned.borrow_mut().push(text.to_owned());
     let settings =

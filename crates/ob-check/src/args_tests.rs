@@ -749,6 +749,7 @@ fn workspace(repos: &[&str], config: Option<&str>) -> Ws {
         cwd: root.clone(),
         root,
         name: Some("w1".to_owned()),
+        vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
     };
 
     Ws { _dir: dir, env }

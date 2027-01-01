@@ -164,12 +164,13 @@ fn launched(case: &Value) -> Res<Value> {
         root: root.clone(),
         cwd: root.clone(),
         name: None,
+        vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
     };
     let mut err = Vec::new();
     let lookup = vars.clone();
     let result = first_launch_in(
         &mut Site {
-            providers: ob_provider::Registry::new(&[ob_provider_git_hooks::PROVIDER]),
+            providers: ob_provider::registry![ob_provider_git_hooks::PROVIDER],
             env: &env,
             var: &|key| lookup.get(key).cloned(),
             err: &mut err,
@@ -296,11 +297,12 @@ fn reading_a_spec_leaves_the_launch_record_alone() -> Res<()> {
         root: root.clone(),
         cwd: root.clone(),
         name: None,
+        vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
     };
 
     first_launch_in(
         &mut Site {
-            providers: ob_provider::Registry::new(&[ob_provider_git_hooks::PROVIDER]),
+            providers: ob_provider::Registry::new(&[ob_provider_git_hooks::PROVIDER], &[]),
             env: &env,
             var: &|key| vars.get(key).cloned(),
             err: &mut Vec::new(),

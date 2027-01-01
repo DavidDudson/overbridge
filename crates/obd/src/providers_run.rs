@@ -25,6 +25,7 @@ fn read(root: &Path, dir: &Path) -> Result<Report, String> {
         root: root.to_path_buf(),
         cwd: root.to_path_buf(),
         name: None,
+        vocabulary: PROVIDERS.vocabulary(),
     };
     let text = dir.to_str().ok_or_else(|| "not a UTF-8 path".to_owned())?;
     let read = ob_config_run::provider_config(&env, &GitCli, Some(text))?;

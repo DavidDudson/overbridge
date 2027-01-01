@@ -23,6 +23,7 @@ serde_json.workspace = true
 thiserror.workspace = true
 
 [dev-dependencies]
+ob-provider-all = { path = "../ob-provider-all" }
 ob-provider-copilot = { path = "../ob-provider-copilot" }
 ob-testkit = { path = "../ob-testkit" }
 pretty_assertions.workspace = true

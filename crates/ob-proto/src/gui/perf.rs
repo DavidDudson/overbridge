@@ -800,6 +800,63 @@ pub struct Perf {
     /// How often the recommended option was picked in the window; absent when nothing was answered.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub picks: Option<PerfPicks>,
+    /// obd's own time and resources, and the CLI's; only obd fills it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub overbridge: Option<PerfOverbridge>,
+}
+
+/// How often one obd route or CLI command ran in the window, and how long it took.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "camelCase")]
+pub struct PerfTimed {
+    pub name: String,
+    pub count: i64,
+    pub errors: i64,
+    pub total_ms: Figure,
+    pub avg_ms: Figure,
+    /// Absent where only daily totals are kept.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub p50_ms: Option<Figure>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub p95_ms: Option<Figure>,
+    pub max_ms: Figure,
+}
+
+/// obd's own process over the window. A series holds one value per bucket, `null` where no sample falls.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "camelCase")]
+pub struct PerfDaemon {
+    pub samples: i64,
+    /// The span of the series, epoch ms.
+    pub from: Figure,
+    pub to: Figure,
+    /// Percent of one core.
+    pub cpu: Vec<Option<Figure>>,
+    pub rss_bytes: Vec<Option<Figure>>,
+    pub cpu_stat: PerfStat,
+    pub rss_stat: PerfStat,
+    pub last_cpu: Figure,
+    pub last_rss_bytes: Figure,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub threads: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub open_files: Option<i64>,
+    pub uptime_ms: Figure,
+}
+
+/// What overbridge spends on itself: obd's process, its routes and the CLI's commands. Rows are the most total time first.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "camelCase")]
+pub struct PerfOverbridge {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub daemon: Option<PerfDaemon>,
+    pub requests: Vec<PerfTimed>,
+    /// Absent when the call store could not be read.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub commands: Option<Vec<PerfTimed>>,
 }
 
 /// The answered questions of the window by what was picked, over every skill and per skill.

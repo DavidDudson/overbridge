@@ -80,7 +80,7 @@ fn shown(env: &Env<'_>, found: &Proposal) -> Result<Option<String>, Failure> {
     };
     let current = read_config(env.config_file)?;
 
-    Ok(Some(match try_patch(&current, patch) {
+    Ok(Some(match try_patch(&current, patch, env.vocabulary) {
         Ok(applied) => applied.diff,
         Err(reason) => format!("(this patch no longer applies: {})", reason.text),
     }))
@@ -141,7 +141,7 @@ fn apply(env: &Env<'_>, found: &Proposal, how: Confirmed<'_>) -> Result<Reply, F
         ));
     };
     let before = read_config(env.config_file)?;
-    let made = match try_patch(&before, patch) {
+    let made = match try_patch(&before, patch, env.vocabulary) {
         Ok(made) => made,
         Err(reason) => {
             return Ok(Reply::said(
@@ -366,6 +366,7 @@ mod tests {
         META.with(|slot| *slot.borrow_mut() = Some(dir.path().to_owned()));
         write(dir.path(), &patched(Status::Drafted, None, patch)).unwrap();
         let env = Env {
+            vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
             meta: dir.path(),
             config_file: &config,
             now_ms: 5_000,

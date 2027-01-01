@@ -1,4 +1,5 @@
 use ob_provider::Registry;
+use ob_shellview::Vocabulary;
 use std::cell::RefCell;
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -156,7 +157,12 @@ impl SiteFiles {
     }
 
     #[must_use]
-    pub fn site<'site>(&'site self, root: &'site Path, start: &'site Path) -> ScaffoldSite<'site> {
+    pub fn site<'site>(
+        &'site self,
+        root: &'site Path,
+        start: &'site Path,
+        vocabulary: Vocabulary,
+    ) -> ScaffoldSite<'site> {
         ScaffoldSite {
             root,
             home: &self.home,
@@ -166,6 +172,7 @@ impl SiteFiles {
             claude_config: self.claude_config.as_deref(),
             cache_home: self.cache_home.as_deref(),
             ide_env: self.ide_env.as_deref(),
+            vocabulary,
         }
     }
 
@@ -197,14 +204,14 @@ pub fn scaffold(site: &mut Site<'_>, ws: &str) -> Result<(), Failure> {
     if let Some(text) = files.package_warning() {
         warn(text);
     }
-    let at = files.site(&site.env.root, &start);
+    let at = files.site(&site.env.root, &start, site.env.vocabulary);
     let facts = ScaffoldWorkspace {
         name: ws,
         repos: &repos,
         admin: record.get("admin").is_some_and(|mark| !mark.is_null()),
         local_dir: record.get("localDir").and_then(Value::as_bool) == Some(true),
     };
-    read_repo_roles(&site.env.root, ws, &repos);
+    read_repo_roles(&site.env.root, ws, &repos, site.env.vocabulary);
     let scaffolded = ob_ws::scaffold(&at, &facts, &warn);
 
     for line in warned.take() {
@@ -216,10 +223,10 @@ pub fn scaffold(site: &mut Site<'_>, ws: &str) -> Result<(), Failure> {
 
 const ROLE_LIMIT: Duration = Duration::from_secs(15);
 
-fn read_repo_roles(root: &Path, ws: &str, repos: &[String]) {
+fn read_repo_roles(root: &Path, ws: &str, repos: &[String], vocabulary: Vocabulary) {
     let wanted = repos
         .iter()
-        .filter(|repo| ob_config::wants_repo_role(root, repo));
+        .filter(|repo| ob_config::wants_repo_role(root, repo, vocabulary));
 
     for repo in wanted {
         let dir = root.join(ws).join(repo);

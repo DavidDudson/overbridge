@@ -557,7 +557,7 @@ fn old_cache(held: Option<&Value>) -> Option<Old> {
 
 /// Each claim's resolved repo config, in claim order; None when one cannot be read here.
 fn repo_configs(env: &Env, ws: &str, claims: &[Claim]) -> Option<Vec<Value>> {
-    let layers = load_root_layers(&env.root.join("config.yml")).ok()?;
+    let layers = load_root_layers(&env.root.join("config.yml"), env.vocabulary).ok()?;
 
     claims
         .iter()
@@ -808,6 +808,7 @@ mod tests {
             cwd: root.clone(),
             root,
             name: Some("ws".to_owned()),
+            vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
         };
 
         (dir, env)

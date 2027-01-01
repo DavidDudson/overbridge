@@ -99,6 +99,7 @@ pub(crate) fn with_allowed<Out>(
     let cwd = rig.root.join("w1/repo").to_string_lossy().into_owned();
 
     then(&RunCtx {
+        vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
         root: &root,
         meta: &rig.meta,
         home: "/home/me",

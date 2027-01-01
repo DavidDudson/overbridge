@@ -1,5 +1,6 @@
 //! `overbridge add <repo>... [--ws name]`: add a worktree of each repo to a workspace.
 
+use ob_shellview::Vocabulary;
 use std::cell::RefCell;
 use std::io::Write;
 use std::path::Path;
@@ -170,7 +171,7 @@ fn post_add(ctx: &mut Ctx<'_>, ws: &str, repo: &str) {
 /// Run the `hook` commands in the worktree `context` names; a failing one is reported on stderr, between the lines about it.
 pub(crate) fn run_hooks(ctx: &mut Ctx<'_>, hook: Hook, context: &HookContext<'_>) {
     drop(hooks_report(
-        &ctx.env.root,
+        (&ctx.env.root, ctx.env.vocabulary),
         ctx.var,
         &mut *ctx.err,
         hook,
@@ -180,7 +181,7 @@ pub(crate) fn run_hooks(ctx: &mut Ctx<'_>, hook: Hook, context: &HookContext<'_>
 
 /// `run_hooks` that also says how the hooks ended, for a caller that stops on a failure.
 pub(crate) fn hooks_report(
-    root: &Path,
+    (root, vocabulary): (&Path, Vocabulary),
     var: &dyn Fn(&str) -> Option<String>,
     err: &mut dyn Write,
     hook: Hook,
@@ -194,6 +195,7 @@ pub(crate) fn hooks_report(
         root,
         worktree: &tree,
         own: &own,
+        vocabulary,
     };
     let mut sinks = Sinks {
         log: &mut log,

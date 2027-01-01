@@ -93,7 +93,12 @@ pub(crate) fn drawn(icon: CheckIcon, edge: u16, token: Token, theme: &Theme) -> 
 
 /// The icon of `command` in the `token` of its result. Words on hover say what it shows.
 pub(crate) fn check_icon(command: &str, edge: u16, token: Token, theme: &Theme) -> AnyElement {
-    hovered(CheckIcon::of(command), edge, token, theme)
+    hovered(
+        CheckIcon::of(command, crate::providers::PROVIDERS.vocabulary()),
+        edge,
+        token,
+        theme,
+    )
 }
 
 /// [`check_icon`] for an icon already read from its command.

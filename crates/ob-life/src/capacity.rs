@@ -11,7 +11,7 @@ use crate::opening::log;
 pub(crate) fn load(ctx: &Ctx<'_>, repos: &[&str]) -> Option<(u64, Limit)> {
     let root = &ctx.env.root;
     let meta = ctx.env.meta();
-    let setting = ob_cli::load_root_layers(&root.join("config.yml"))
+    let setting = ob_cli::load_root_layers(&root.join("config.yml"), ctx.env.vocabulary)
         .map_or(Setting::Dynamic, |layers| Setting::of(layers.to_json()));
 
     if setting == Setting::Dynamic {

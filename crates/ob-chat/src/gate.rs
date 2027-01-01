@@ -3,12 +3,16 @@
 
 use serde_json::{Value, json};
 
+use crate::claude::field;
+use crate::event::{ChatEvent, SlashCommand};
+
 const SETTINGS: &str = "ob-settings";
+const INITIALIZE: &str = "ob-initialize";
 
 /// Sent before the first message; neither needs a model turn.
 #[must_use]
 pub fn gate_requests() -> [String; 2] {
-    [("ob-initialize", "initialize"), (SETTINGS, "get_settings")].map(|(id, subtype)| {
+    [(INITIALIZE, "initialize"), (SETTINGS, "get_settings")].map(|(id, subtype)| {
         json!({"type": "control_request", "request_id": id, "request": {"subtype": subtype}})
             .to_string()
     })
@@ -23,6 +27,30 @@ pub fn gate_answer(line: &str) -> Option<bool> {
         && response.get("request_id")?.as_str()? == SETTINGS;
 
     ours.then(|| guarded(response))
+}
+
+/// The command list, when `line` answers `initialize`.
+#[must_use]
+pub fn gate_commands(line: &str) -> Option<ChatEvent> {
+    let value: Value = serde_json::from_str(line).ok()?;
+    let response = value.get("response")?;
+    if field(response, "request_id") != INITIALIZE {
+        return None;
+    }
+    let commands = response
+        .pointer("/response/commands")?
+        .as_array()?
+        .iter()
+        .map(|command| SlashCommand {
+            name: field(command, "name").to_owned(),
+            description: field(command, "description").to_owned(),
+            hint: field(command, "argumentHint").to_owned(),
+            builtin: command.get("builtin").and_then(Value::as_bool) == Some(true),
+        })
+        .filter(|command| !command.name.is_empty() && !command.name.starts_with("__"))
+        .collect();
+
+    Some(ChatEvent::Commands { commands })
 }
 
 /// The hooks are on and the guard one runs for every tool.
@@ -52,6 +80,24 @@ mod tests {
     use super::*;
 
     const GUARDED: &str = r#"{"type":"control_response","response":{"subtype":"success","request_id":"ob-settings","response":{"effective":{"hooks":{"PreToolUse":[{"matcher":"*","hooks":[{"type":"command","command":"/bin/ob-hook","args":["guard","--record"]}]}]}}}}}"#;
+
+    #[test]
+    fn the_initialize_answer_lists_the_commands_less_internal_ones() {
+        let line = r#"{"type":"control_response","response":{"subtype":"success","request_id":"ob-initialize","response":{"commands":[{"name":"compact","description":"Summarize","argumentHint":"<how>"},{"name":"__remote"}]}}}"#;
+
+        assert_eq!(
+            gate_commands(line),
+            Some(ChatEvent::Commands {
+                commands: vec![SlashCommand {
+                    name: "compact".to_owned(),
+                    description: "Summarize".to_owned(),
+                    hint: "<how>".to_owned(),
+                    builtin: false,
+                }]
+            })
+        );
+        assert_eq!(gate_commands(GUARDED), None);
+    }
 
     #[rstest]
     #[case::guard_loaded(GUARDED, Some(true))]

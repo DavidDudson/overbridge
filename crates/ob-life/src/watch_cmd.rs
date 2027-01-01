@@ -32,6 +32,7 @@ const KINDS: &[&str] = &[
     "wake-deliver",
     "wake-icebox",
     "inbox-wake",
+    "resume-interrupted",
 ];
 
 /// Keeps the armada effect inside the watch's time limit.
@@ -142,6 +143,9 @@ fn effect(ctx: &mut Ctx<'_>, kind: &str, input: &Value) -> Result<Value, EffectE
                 .map(Value::Bool)
                 .map_err(said)
         }
+        "resume-interrupted" => crate::resume::resume_interrupted(ctx, ws)
+            .map(Value::Bool)
+            .map_err(said),
         "wake-deliver" => {
             refuse_logged_out(ctx).map_err(said)?;
             refuse_paused(ctx, ws).map_err(said)?;

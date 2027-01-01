@@ -308,6 +308,7 @@ mod tests {
             cwd: root.clone(),
             root,
             name: None,
+            vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
         };
         let pace = Counting(Cell::new(0));
         let (mut out, mut err) = (Vec::new(), Vec::new());
@@ -364,6 +365,7 @@ mod tests {
             cwd: dir.path().to_path_buf(),
             root: dir.path().to_path_buf(),
             name: None,
+            vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
         };
         std::fs::create_dir_all(env.meta())?;
         std::fs::write(env.meta().join("state.json"), "[]")?;
@@ -422,6 +424,7 @@ mod tests {
             cwd: root.clone(),
             root,
             name: None,
+            vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
         };
         let stored = Snapshot {
             at: 4_000.0,

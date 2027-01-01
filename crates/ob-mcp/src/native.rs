@@ -1,6 +1,7 @@
 //! A call is served in process only when every argv word is understood and it succeeds; otherwise the child runs, so
 //! error text stays the CLI's.
 
+use ob_shellview::Vocabulary;
 use std::borrow::Cow;
 use std::path::PathBuf;
 use std::sync::atomic::AtomicBool;
@@ -34,25 +35,36 @@ pub struct InProcess {
     env: Option<Env>,
     history: ServeHistory,
     next_major: bool,
+    vocabulary: Vocabulary,
 }
 
-pub type ServeHistory = fn(&[String], &std::path::Path) -> ob_history_native::Served;
+pub type ServeHistory = fn(&[String], &std::path::Path, Vocabulary) -> ob_history_native::Served;
 
 #[must_use]
-pub fn from_files(argv: &[String], meta: &std::path::Path) -> ob_history_native::Served {
-    ob_history_native::serve_cli(argv, meta, &|_| None)
+pub fn from_files(
+    argv: &[String],
+    meta: &std::path::Path,
+    vocabulary: Vocabulary,
+) -> ob_history_native::Served {
+    ob_history_native::serve_cli(argv, meta, &|_| None, vocabulary)
 }
 
 impl InProcess {
     #[must_use]
-    pub fn new(meta: Option<PathBuf>, commands: Vec<String>, fallback: Box<dyn Exec>) -> Self {
+    pub fn new(
+        meta: Option<PathBuf>,
+        commands: Vec<String>,
+        fallback: Box<dyn Exec>,
+        vocabulary: Vocabulary,
+    ) -> Self {
         Self {
             meta,
             commands,
             fallback,
-            env: Env::from_process(),
+            env: Env::from_process(vocabulary),
             history: from_files,
             next_major: ob_proc::next_major(),
+            vocabulary,
         }
     }
 
@@ -167,6 +179,7 @@ impl InProcess {
         let reply = ob_localreview::run(
             argv,
             &ob_localreview::Env {
+                vocabulary: env.vocabulary,
                 root: &env.root,
                 meta: &meta,
                 name: env.name.as_deref(),
@@ -258,6 +271,7 @@ impl InProcess {
         let reply = ob_guardprop::run(
             argv.get(1..).unwrap_or_default(),
             &ob_guardprop::Env {
+                vocabulary: env.vocabulary,
                 meta: &meta,
                 config_file: &config_file,
                 now_ms,
@@ -290,7 +304,7 @@ impl InProcess {
                 stderr: "overbridge: cannot find the overbridge root\n".to_owned(),
             };
         };
-        let served = serve(argv, meta);
+        let served = serve(argv, meta, self.vocabulary);
 
         Ran {
             code: served.code,
@@ -374,7 +388,12 @@ mod tests {
             env!("CARGO_MANIFEST_DIR")
         ));
 
-        InProcess::new(Some(meta), enabled(Some(commands)), Box::new(Child))
+        InProcess::new(
+            Some(meta),
+            enabled(Some(commands)),
+            Box::new(Child),
+            ob_provider_all::PROVIDERS.vocabulary(),
+        )
     }
 
     #[rstest]
@@ -496,6 +515,7 @@ mod tests {
         let env = Env::from_vars(
             |key| (key == "OVERBRIDGE_ROOT").then(|| root.clone()),
             dir.path().to_path_buf(),
+            ob_provider_all::PROVIDERS.vocabulary(),
         );
 
         (dir, env)
@@ -591,6 +611,7 @@ mod tests {
                 _ => None,
             },
             dir.path().join("w"),
+            ob_provider_all::PROVIDERS.vocabulary(),
         )
         .or(env);
         let exec = native("").with_env(env);
@@ -635,6 +656,7 @@ mod tests {
                 _ => None,
             },
             dir.path().join("w"),
+            ob_provider_all::PROVIDERS.vocabulary(),
         );
         let exec = native("").with_env(env);
 
@@ -666,6 +688,7 @@ mod tests {
                 _ => None,
             },
             dir.path().join("w"),
+            ob_provider_all::PROVIDERS.vocabulary(),
         );
         let exec = native("").with_env(env);
         let say = |text: &[&str]| -> Ran {
@@ -754,12 +777,14 @@ mod tests {
                 _ => None,
             },
             dir.path().join("w"),
+            ob_provider_all::PROVIDERS.vocabulary(),
         );
         let context = r#"{"pr":"o/r#7","threads":[{"id":"T1","path":"a.ts","line":4,"bot":true,"comments":[{"author":"copilot-pull-request-reviewer[bot]","bot":true,"body":"Use a Set here."}]},{"id":"T2","path":"b.ts","line":1,"bot":false,"comments":[{"author":"alice","bot":false,"body":"ok"}]}]}"#;
         let exec = InProcess::new(
             Some(PathBuf::new()),
             enabled(Some("")),
             Box::new(Context(context)),
+            ob_provider_all::PROVIDERS.vocabulary(),
         )
         .with_env(env);
         let ran = exec.run(&words("findings ingest"));
@@ -802,6 +827,7 @@ mod tests {
             Some(meta),
             enabled(Some("history")),
             Box::new(Counting(std::sync::Arc::clone(&calls))),
+            ob_provider_all::PROVIDERS.vocabulary(),
         );
 
         assert_eq!(exec.run(&words("history --by hooks --json")).code, 0);

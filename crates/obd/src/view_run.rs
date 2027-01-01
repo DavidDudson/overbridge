@@ -227,7 +227,7 @@ pub(crate) fn now_ms() -> u64 {
 fn view_settings(root: &Path) -> Settings {
     static OFFSET_MIN: std::sync::OnceLock<f64> = std::sync::OnceLock::new();
 
-    let mut settings = Settings::of(&root_config(root));
+    let mut settings = Settings::of(&root_config(root), crate::providers::PROVIDERS.vocabulary());
     let parse = |text: &str| ob_config::parse_yaml(text, "config.yml").ok();
     settings.claude_projects = ob_view::restart::projects_dir(&|key| std::env::var(key).ok());
     settings.automation = ob_automation::AutomationSection::of_root(
@@ -254,6 +254,7 @@ fn facts_of(root: &Path, rows: &[WorkRow], decorate: bool) -> Facts {
         cwd: root.to_path_buf(),
         root: root.to_path_buf(),
         name: None,
+        vocabulary: crate::providers::PROVIDERS.vocabulary(),
     };
 
     let mut facts = worklist_facts(&env, &GitCli, rows);
@@ -273,18 +274,23 @@ static PATCHES: LazyLock<ob_guardprop::PatchCache> = LazyLock::new(Default::defa
 
 /// `ob-view` may not read the proposal store (`ob-guardprop` is in its layer), so obd joins it.
 fn with_rules(root: &Path, meta: &Path, model: &mut Value) {
-    let rules: Vec<RuleRow> = ob_guardprop::open(meta, &root.join("config.yml"), &PATCHES)
-        .into_iter()
-        .map(|found| RuleRow {
-            id: found.id,
-            ws: found.ws,
-            why: found.why,
-            created_at: found.created_at,
-            diff: found.diff,
-            digest: found.digest,
-            blocked: found.blocked,
-        })
-        .collect();
+    let rules: Vec<RuleRow> = ob_guardprop::open(
+        meta,
+        &root.join("config.yml"),
+        &PATCHES,
+        crate::providers::PROVIDERS.vocabulary(),
+    )
+    .into_iter()
+    .map(|found| RuleRow {
+        id: found.id,
+        ws: found.ws,
+        why: found.why,
+        created_at: found.created_at,
+        diff: found.diff,
+        digest: found.digest,
+        blocked: found.blocked,
+    })
+    .collect();
     let Some(fields) = model.as_object_mut().filter(|_| !rules.is_empty()) else {
         return;
     };
@@ -300,6 +306,7 @@ fn with_pr_decor(root: &Path, lists: &Lists, model: &mut Value) {
         cwd: root.to_path_buf(),
         root: root.to_path_buf(),
         name: None,
+        vocabulary: crate::providers::PROVIDERS.vocabulary(),
     };
     let own = [crate::export_run::ob_program()
         .to_string_lossy()
@@ -341,6 +348,7 @@ fn with_settings(root: &Path, meta: &Path, rest: &str, model: &mut Value) {
         root: root.to_path_buf(),
         cwd: root.to_path_buf(),
         name: None,
+        vocabulary: crate::providers::PROVIDERS.vocabulary(),
     };
     let Ok(Some(mut settings)) = ob_launch::agent_settings(&env, ws) else {
         return;
@@ -516,7 +524,11 @@ pub(crate) async fn answer(
                     let now = Duration::from_millis(probe.now_ms).as_secs_f64() * 1000.0;
 
                     settings.marks = view_marks::marks(from, &finisher, now);
-                    let limits = ob_machine::reclaim_run::load_config(&root).ok();
+                    let limits = ob_machine::reclaim_run::load_config(
+                        &root,
+                        crate::providers::PROVIDERS.vocabulary(),
+                    )
+                    .ok();
                     settings.holds = view_marks::holds(
                         machine.as_ref(),
                         limits.as_ref().map(|config| &config.machine),

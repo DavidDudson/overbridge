@@ -1,5 +1,6 @@
 //! `<meta>/history/<ws>.jsonl`: the Claude record of each hook event.
 
+use ob_shellview::Vocabulary;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
@@ -185,8 +186,8 @@ pub(crate) fn claude_record(input: &Value, at: u64) -> Option<Map<String, Value>
 }
 
 /// What a Bash call's start says: its pattern, segment and pipe counts, and script profile.
-fn enrich_start(record: &mut Map<String, Value>, command: &str) {
-    let pattern = bash_pattern(command);
+fn enrich_start(record: &mut Map<String, Value>, command: &str, vocabulary: Vocabulary) {
+    let pattern = bash_pattern(command, vocabulary);
 
     if !pattern.pattern.is_empty() {
         record.insert("pattern".into(), pattern.pattern.into());
@@ -257,6 +258,7 @@ pub(crate) fn enrich(
     record: &mut Map<String, Value>,
     input: &Value,
     scope: &dyn Fn() -> PathScope,
+    vocabulary: Vocabulary,
 ) {
     let event = record
         .get("event")
@@ -267,7 +269,7 @@ pub(crate) fn enrich(
     let command = str_field(input.get("tool_input").unwrap_or(&Value::Null), "command");
 
     match (event.as_str(), command) {
-        ("PreToolUse", Some(command)) if is_bash => enrich_start(record, command),
+        ("PreToolUse", Some(command)) if is_bash => enrich_start(record, command, vocabulary),
         ("PostToolUse", _) => enrich_finished(record, input),
         ("PostToolUseFailure", _) => enrich_failure(record, input, scope),
         _ => {}
@@ -285,7 +287,12 @@ mod tests {
     fn line(input: &Value) -> String {
         let mut record = claude_record(input, 7).unwrap();
 
-        enrich(&mut record, input, &nowhere);
+        enrich(
+            &mut record,
+            input,
+            &nowhere,
+            crate::providers::PROVIDERS.vocabulary(),
+        );
         Value::Object(record).to_string()
     }
 

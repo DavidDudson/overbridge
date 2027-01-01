@@ -186,6 +186,8 @@ fn signal_supervisor(
     if write_relaunch_request(&meta, ws, &request).is_err() {
         return false;
     }
+    // a restart someone asked for owes no resume
+    drop(ob_fs::owed::settle(&meta, ws));
     let sent = i32::try_from(launcher.pid)
         .ok()
         .and_then(Pid::from_raw)

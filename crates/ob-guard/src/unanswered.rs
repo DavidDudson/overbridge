@@ -1,5 +1,6 @@
 //! A question the user has not answered: it timed out, or was asked in plain text. Until it is answered nothing ships.
 
+use ob_shellview::Vocabulary;
 use std::fs::File;
 use std::io::{BufRead as _, BufReader};
 use std::path::{Path, PathBuf};
@@ -96,16 +97,16 @@ pub fn clear(meta: &Path, ws: &str) {
 /// Why this call is refused while `ws` has an unanswered question, if it is.
 #[must_use]
 pub fn refusal(
-    tool: &str,
-    input: Option<&Map<String, Value>>,
+    (tool, input): (&str, Option<&Map<String, Value>>),
     meta: &Path,
     ws: &str,
     transcript: Option<&str>,
+    vocabulary: Vocabulary,
 ) -> Option<&'static str> {
-    (ships(tool, input) && held(meta, ws, transcript)).then_some(UNANSWERED_REASON)
+    (ships(tool, input, vocabulary) && held(meta, ws, transcript)).then_some(UNANSWERED_REASON)
 }
 
-fn ships(tool: &str, input: Option<&Map<String, Value>>) -> bool {
+fn ships(tool: &str, input: Option<&Map<String, Value>>, vocabulary: Vocabulary) -> bool {
     if !matches!(tool, "Bash" | "Monitor") {
         return SHIP_TOOLS.contains(&tool);
     }
@@ -113,14 +114,16 @@ fn ships(tool: &str, input: Option<&Map<String, Value>>) -> bool {
     input
         .and_then(|input| input.get("command"))
         .and_then(Value::as_str)
-        .is_some_and(command_ships)
+        .is_some_and(|command| command_ships(command, vocabulary))
 }
 
-fn command_ships(command: &str) -> bool {
-    command_invocations(command).iter().any(invocation_ships)
+fn command_ships(command: &str, vocabulary: Vocabulary) -> bool {
+    command_invocations(command, vocabulary)
+        .iter()
+        .any(|call| invocation_ships(call, vocabulary))
 }
 
-fn invocation_ships(call: &Invocation) -> bool {
+fn invocation_ships(call: &Invocation, vocabulary: Vocabulary) -> bool {
     match call.program.as_str() {
         "git" => matches!(git_subcommand(&call.args), Some("commit" | "push")),
         "gh" => gh_ships(&call.args),
@@ -134,7 +137,7 @@ fn invocation_ships(call: &Invocation) -> bool {
                 .collect::<Vec<_>>()
                 .split_first()
                 .is_some_and(|(program, args)| {
-                    command_ships(&format!("{program} {}", args.join(" ")))
+                    command_ships(&format!("{program} {}", args.join(" ")), vocabulary)
                 }),
             [gh, rest @ ..] if gh == "gh" => {
                 let words: Vec<String> = without_repo(rest).map(str::to_owned).collect();
@@ -178,6 +181,8 @@ fn git_subcommand(args: &[String]) -> Option<&str> {
 
 #[cfg(test)]
 mod tests {
+    const WORDS: Vocabulary = ob_provider_all::PROVIDERS.vocabulary();
+
     use rstest::rstest;
     use serde_json::json;
 
@@ -204,7 +209,7 @@ mod tests {
     fn a_command_that_ships(#[case] command: &str, #[case] want: bool) {
         let input = json!({ "command": command });
 
-        assert_eq!(ships("Bash", input.as_object()), want);
+        assert_eq!(ships("Bash", input.as_object(), WORDS), want);
     }
 
     #[rstest]
@@ -226,14 +231,14 @@ mod tests {
         let meta = tempfile::tempdir().unwrap();
         let tool = "mcp__overbridge__gh_pr_create";
 
-        assert_eq!(refusal(tool, None, meta.path(), "w", None), None);
+        assert_eq!(refusal((tool, None), meta.path(), "w", None, WORDS), None);
         set(meta.path(), "w").unwrap();
         assert_eq!(
-            refusal(tool, None, meta.path(), "w", None),
+            refusal((tool, None), meta.path(), "w", None, WORDS),
             Some(UNANSWERED_REASON)
         );
-        assert_eq!(refusal("Edit", None, meta.path(), "w", None), None);
+        assert_eq!(refusal(("Edit", None), meta.path(), "w", None, WORDS), None);
         clear(meta.path(), "w");
-        assert_eq!(refusal(tool, None, meta.path(), "w", None), None);
+        assert_eq!(refusal((tool, None), meta.path(), "w", None, WORDS), None);
     }
 }

@@ -12,7 +12,8 @@ pub use ob_proto::gui::{
     Span, TurnSpan,
 };
 pub use request::{
-    Action, CARRIED_ENV, Refusal, Request, Response, Status, argv, from_words, is_pane_id, refuse,
+    Action, CARRIED_ENV, Refusal, Request, Response, Status, argv, check_words, from_words,
+    is_pane_id, refuse,
 };
 
 /// A request of another version is refused.

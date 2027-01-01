@@ -4,11 +4,14 @@ use rstest::rstest;
 use super::*;
 use crate::flow_heavy::uses_cargo;
 
-const PROVIDERS: Registry = Registry::new(&[
+const WORDS: Vocabulary = ob_provider_all::PROVIDERS.vocabulary();
+
+const PROVIDERS: Registry = ob_provider::registry![
     ob_provider_rust::PROVIDER,
     ob_provider_nx::PROVIDER,
     ob_provider_typescript::PROVIDER,
-]);
+    ob_provider_js_package_managers::PROVIDER,
+];
 
 fn words(text: &str) -> Vec<String> {
     text.split_whitespace().map(str::to_owned).collect()
@@ -63,7 +66,7 @@ fn knows_heavy_commands(#[case] command: &str, #[case] heavy: bool) {
 #[case("vitest run a.ts", false)]
 #[case("pnpm build", false)]
 fn knows_cargo_commands(#[case] command: &str, #[case] cargo: bool) {
-    assert_eq!(uses_cargo(&words(command)), cargo, "{command}");
+    assert_eq!(uses_cargo(&words(command), WORDS), cargo, "{command}");
 }
 
 #[rstest]
@@ -102,7 +105,7 @@ fn shares_jobs_with_cargo_runs(
 )]
 #[case("vitest run", None)]
 fn bans_package_runners(#[case] command: &str, #[case] want: Option<&str>) {
-    assert_eq!(runner_refusal(command).as_deref(), want);
+    assert_eq!(runner_refusal(command, WORDS).as_deref(), want);
 }
 
 fn vars(pairs: &[(&str, &str)]) -> impl Fn(&str) -> Option<String> {

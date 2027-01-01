@@ -62,7 +62,11 @@ pub(crate) fn settings_of(root: &Path, slug: &str) -> Settings {
                 .is_some_and(|held| held.eq_ignore_ascii_case(slug))
         })
         .map_or_else(|| slug.to_owned(), |(name, _)| name);
-    let layers = ob_config::load_root_layers(&root.join("config.yml")).ok();
+    let layers = ob_config::load_root_layers(
+        &root.join("config.yml"),
+        crate::providers::PROVIDERS.vocabulary(),
+    )
+    .ok();
 
     // `diff` is root-only, so the meta folder, which holds no repo file, stands for the checkout.
     let dir = crate::files::meta_dir(root);

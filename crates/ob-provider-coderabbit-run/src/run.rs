@@ -286,7 +286,7 @@ pub(crate) fn run(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
         return fail(io, "not inside a git repository");
     }
     let repo = ob_env::env::repo_of(&env.root, &top);
-    let Some(config) = ob_config::load_root_layers(&env.root.join("config.yml"))
+    let Some(config) = ob_config::load_root_layers(&env.root.join("config.yml"), env.vocabulary)
         .ok()
         .and_then(|layers| {
             ob_config::load_config_file(&top.join("overbridge.yml"), repo.as_deref(), &layers, None)

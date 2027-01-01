@@ -1,6 +1,7 @@
 //! `check --changed` under `check-scope.lint: changed`: the changed files grouped by the nearest `ESLint` config, each
 //! group linted by one script run with that config and no type information.
 
+use ob_shellview::Vocabulary;
 use std::collections::BTreeMap;
 use std::path::Path;
 
@@ -43,18 +44,22 @@ const EXTENSIONS: [&str; 11] = [
 
 /// Without Nx, whether changed-only lint replaces a whole-project `commands.lint`, or fills in for a missing one in a
 /// repo with a root `ESLint` config.
-pub(crate) fn replaces_lint(command: Option<&String>, root_config: bool) -> bool {
+pub(crate) fn replaces_lint(
+    command: Option<&String>,
+    root_config: bool,
+    vocabulary: Vocabulary,
+) -> bool {
     let Some(command) = command else {
         return root_config;
     };
 
     split_command(command).is_ok_and(|segments| {
-        !segments.is_empty() && segments.iter().all(|words| is_only_lint(words))
+        !segments.is_empty() && segments.iter().all(|words| is_only_lint(words, vocabulary))
     })
 }
 
 /// Whether an Nx project's `lint` target, from `nx show project --json`, is an `ESLint` run the script stands in for.
-pub(crate) fn runs_eslint(project: &str) -> bool {
+pub(crate) fn runs_eslint(project: &str, vocabulary: Vocabulary) -> bool {
     let parsed: Option<Value> = project
         .find('{')
         .zip(project.rfind('}'))
@@ -71,17 +76,17 @@ pub(crate) fn runs_eslint(project: &str) -> bool {
         Some("nx:run-commands") => target
             .pointer("/options/command")
             .and_then(Value::as_str)
-            .is_some_and(is_eslint_command),
+            .is_some_and(|command| is_eslint_command(command, vocabulary)),
         Some(executor) => executor.contains("eslint") || executor == "@nx/linter:lint",
         None => false,
     }
 }
 
-fn is_eslint_command(command: &str) -> bool {
+fn is_eslint_command(command: &str, vocabulary: Vocabulary) -> bool {
     split_command(command).is_ok_and(|segments| {
         !segments.is_empty()
             && segments.iter().all(|words| {
-                let calls = invocations(words, 0);
+                let calls = invocations(words, 0, vocabulary);
 
                 !calls.is_empty() && calls.iter().all(|call| call.program == "eslint")
             })
@@ -140,6 +145,8 @@ pub(crate) fn group(
 
 #[cfg(test)]
 mod tests {
+    const WORDS: ob_shellview::Vocabulary = ob_provider_all::PROVIDERS.vocabulary();
+
     use rstest::rstest;
     use serde_json::json;
 
@@ -161,7 +168,7 @@ mod tests {
     ) {
         let command = command.map(str::to_owned);
 
-        assert_eq!(replaces_lint(command.as_ref(), root_config), want);
+        assert_eq!(replaces_lint(command.as_ref(), root_config, WORDS), want);
     }
 
     #[rstest]
@@ -177,7 +184,7 @@ mod tests {
     #[case::clippy(r#"{"targets":{"lint":{"executor":"nx:run-commands","options":{"command":"cargo clippy"}}}}"#, false)]
     #[case::unreadable("boom", false)]
     fn only_an_eslint_target_is_replaced(#[case] project: &str, #[case] want: bool) {
-        assert_eq!(runs_eslint(project), want);
+        assert_eq!(runs_eslint(project, WORDS), want);
     }
 
     #[test]

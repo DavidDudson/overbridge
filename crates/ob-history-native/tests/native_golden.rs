@@ -261,6 +261,7 @@ fn the_native_entry_prints_the_same_bytes() {
                     slug: &|_| None,
                     tops: &held,
                 },
+                ob_provider_all::PROVIDERS.vocabulary()
             ),
             Some(want),
             "{golden}"

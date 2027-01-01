@@ -267,7 +267,7 @@ mod tests {
 
     use super::*;
 
-    const PROVIDERS: Registry = Registry::new(&[ob_provider_git_hooks::PROVIDER]);
+    const PROVIDERS: Registry = ob_provider::registry![ob_provider_git_hooks::PROVIDER];
 
     fn detected(hook: &str, installed: Option<&str>) -> Option<String> {
         detect_run(PROVIDERS, hook, &|_| installed.map(str::to_owned))

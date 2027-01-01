@@ -37,7 +37,7 @@ struct Verdict {
 
 pub(crate) fn run(args: &[std::ffi::OsString]) -> Option<i32> {
     let words: Vec<&str> = args.iter().map_while(|arg| arg.to_str()).collect();
-    let env = Env::from_process();
+    let env = Env::from_process(ob::providers::PROVIDERS.vocabulary());
     let done = match words.as_slice() {
         ["diff", "blocks"] => blocks(env.as_ref()),
         ["diff", "judge", "--verdicts", json] => judge(env.as_ref(), json),

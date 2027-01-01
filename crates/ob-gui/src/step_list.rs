@@ -120,7 +120,9 @@ fn shown_checks(checks: &[StepCheck]) -> Vec<&StepCheck> {
 fn icon_of(check: &StepCheck) -> CheckIcon {
     match check.result {
         StepResult::Refused => CheckIcon::REFUSED,
-        StepResult::Passed | StepResult::Failed => CheckIcon::of(&check.command),
+        StepResult::Passed | StepResult::Failed => {
+            CheckIcon::of(&check.command, crate::providers::PROVIDERS.vocabulary())
+        }
     }
 }
 
