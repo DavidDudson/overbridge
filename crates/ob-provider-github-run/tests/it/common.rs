@@ -5,8 +5,8 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
-use ob_gh::{GhBulk, GhBulkPolicy, GhError, GraphQl};
 use ob_ghcli::RateGate;
+use ob_provider_github_run::{GhBulk, GhBulkPolicy, GhError, GraphQl};
 use serde_json::{Value, json};
 
 /// The data behind a lock, even after a panic poisoned it: a test double must keep answering.

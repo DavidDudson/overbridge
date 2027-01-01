@@ -64,7 +64,7 @@ fn outcomes_write_what_typescript_wrote() {
             (
                 ob_provider::registry![],
                 crate::testkit::REVIEWERS,
-                ob_gh::FORGE,
+                ob_provider_github_run::FORGE,
             ),
             &args,
             &mut Io {
@@ -279,7 +279,7 @@ fn a_decision_the_user_made_is_never_replaced() {
         (
             ob_provider::registry![],
             crate::testkit::REVIEWERS,
-            ob_gh::FORGE,
+            ob_provider_github_run::FORGE,
         ),
         &[
             "outcome",

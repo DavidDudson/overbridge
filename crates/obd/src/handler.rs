@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 
 use hyper::Method;
 use hyper::header::HeaderMap;
-use ob_gh::GhClient;
+use ob_provider_github_run::GhClient;
 use serde_json::{Value, json};
 use tokio::sync::Notify;
 

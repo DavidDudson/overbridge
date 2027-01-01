@@ -35,7 +35,7 @@ paths:
 - `ob-check` flow stays in step with the queue contract: `flow` prints through `log` and `out`, never directly. A new `check` mode is validated in `args_mode.rs` and run in `flow/modes.rs`.
 - Plug a mob-review reviewer outside the panel in through `ob_review::LocalReviewer` or `CommentReviewer`, implemented in an `ob-provider-*-run` crate that `ob` links (`providers::REVIEWERS`). `ob-review` names no bot.
 - `ob-prlist` declares the review bot port (`ReviewBot`, `Bots`); each bot's entry, status, classifier and review request (`Requester`) live in its `ob-provider-*-run` crate, and `ob` and `obd` list them in `providers::BOTS`. An engine crate takes `Bots` from its caller, never names a bot's provider crate outside tests, and matches a reviewer's login or check name only through `Bots`. Keep an advisory bot's checks out of the CI rollup, and read its state only through its `classifier`.
-- Share pure PR-list logic (hints, gates, notification verdict) in `ob-prlist`. Do not copy it into `ob-cli`, `ob-gh` or `obd`.
+- Share pure PR-list logic (hints, gates, notification verdict) in `ob-prlist`. Do not copy it into `ob-cli`, `ob-provider-github-run` or `obd`.
 - Keep the worklist class logic in step with `ob-check`'s `record.rs` until they share a crate.
 - A new app, decorator or diff command in `ob-work`, `ob-decor-run` or `ob-diff-panel` that touches the machine goes through its `Host` trait.
 - Keep the programs of `render` and `frames` inside `media/sandbox.rs`: no network, and only `<scratch>/media` writable. Never run one outside it, also not as a fallback.

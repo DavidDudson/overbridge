@@ -49,7 +49,12 @@ fn sync(world: &World, repo: &str) -> Res<(i32, String)> {
     let exit = run(
         (&env, BOTS),
         &words,
-        (ob_provider::registry![], CI.runs, ob_gh::FORGE, &[]),
+        (
+            ob_provider::registry![],
+            CI.runs,
+            ob_provider_github_run::FORGE,
+            &[],
+        ),
         &mut Io {
             now_ms: 0,
             out: &mut out,

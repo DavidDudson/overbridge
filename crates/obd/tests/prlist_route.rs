@@ -5,11 +5,11 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, SystemTime};
 
-use ob_gh::{
+use ob_ghcli::RateGate;
+use ob_provider_github_run::{
     GhError, GraphQl, NotifSource, PROBE_QUERY, PrListService, RestReply, detail_graphql,
     review_detail_query,
 };
-use ob_ghcli::RateGate;
 use obd::daemon::{Config, Daemon};
 use obd::events::EventStream;
 use obd::files::meta_dir;

@@ -1,6 +1,6 @@
 //! The query and search text the PR list builds, replayed over `tests/fixtures/prlist.json`.
 
-use ob_gh::{
+use ob_provider_github_run::{
     PROBE_QUERY, Probe, combined_signature, mention_query, page_size_for, review_search_string,
     search_query,
 };

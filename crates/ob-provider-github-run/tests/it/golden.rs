@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use crate::common::{Rig, locked, rig_with};
 use ob_forge::{ClaimedPr, GhReply, GhRequest};
-use ob_gh::{
+use ob_provider_github_run::{
     GhBulkPolicy, GhDeps, GhError, GhFailure, gh_command, parse_heads, parse_items, parse_search,
     run_gh_request,
 };
@@ -39,7 +39,7 @@ fn object_of<Key: ToString, Item: serde::Serialize>(
 }
 
 fn parsed<Payload>(
-    result: Result<ob_gh::Parsed<Payload>, String>,
+    result: Result<ob_provider_github_run::Parsed<Payload>, String>,
     value: impl Fn(Payload) -> Value,
 ) -> Value {
     match result {

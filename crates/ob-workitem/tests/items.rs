@@ -15,9 +15,9 @@ use std::process::Command;
 
 use ob_env::Env;
 use ob_forge::{GhReply, GhRequest, Need, parse_reply};
-use ob_gh::FORGE;
 use ob_git::worktree::Cli as GitCli;
 use ob_proto::state_view::StateError;
+use ob_provider_github_run::FORGE;
 use pretty_assertions::assert_eq;
 use rstest::rstest;
 use serde_json::Value;

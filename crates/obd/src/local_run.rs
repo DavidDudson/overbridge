@@ -90,8 +90,8 @@ mod tests {
     use std::sync::Arc;
     use std::time::Duration;
 
-    use ob_gh::{GhBulk, GhBulkPolicy, GhError, GraphQl};
     use ob_ghcli::{RateGate, system_clock};
+    use ob_provider_github_run::{GhBulk, GhBulkPolicy, GhError, GraphQl};
     use pretty_assertions::assert_eq;
     use rstest::rstest;
     use serde_json::Value;

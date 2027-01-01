@@ -91,29 +91,32 @@ fn mention_scan(
     let user_failed = |why: &dyn std::fmt::Display| format!("gh api user failed: {why}");
 
     runtime
-        .block_on(tokio::time::timeout(SCAN_TIMEOUT, async {
-            let gate = Arc::new(RateGate::for_process(system_clock()));
-            let gh = GhClient::connect(ClientConfig::default(), gate)
-                .await
-                .map_err(|why| user_failed(&why))?;
-            let me = if let Some(me) = known() {
-                me
-            } else {
-                let reply = gh
-                    .get("/user", &[])
+        .block_on(async {
+            tokio::time::timeout(SCAN_TIMEOUT, async {
+                let gate = Arc::new(RateGate::for_process(system_clock()));
+                let gh = GhClient::connect(ClientConfig::default(), gate)
                     .await
                     .map_err(|why| user_failed(&why))?;
-                let me = serde_json::from_str::<Value>(&reply.body)
-                    .ok()
-                    .and_then(|value| value.get("login")?.as_str().map(str::to_owned))
-                    .filter(|login| reply.status == 200 && !login.is_empty())
-                    .ok_or_else(|| user_failed(&format!("HTTP {}", reply.status)))?;
-                keep(&me);
-                me
-            };
+                let me = if let Some(me) = known() {
+                    me
+                } else {
+                    let reply = gh
+                        .get("/user", &[])
+                        .await
+                        .map_err(|why| user_failed(&why))?;
+                    let me = serde_json::from_str::<Value>(&reply.body)
+                        .ok()
+                        .and_then(|value| value.get("login")?.as_str().map(str::to_owned))
+                        .filter(|login| reply.status == 200 && !login.is_empty())
+                        .ok_or_else(|| user_failed(&format!("HTTP {}", reply.status)))?;
+                    keep(&me);
+                    me
+                };
 
-            scan_mentions(&gh, urls, &me).await
-        }))
+                scan_mentions(&gh, urls, &me).await
+            })
+            .await
+        })
         .map_err(|_elapsed| {
             format!(
                 "the mention scan took longer than {} s",

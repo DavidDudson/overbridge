@@ -112,7 +112,7 @@ fn item_telling(
         .status()
         .unwrap();
     std::fs::write(dir.join("overbridge.yml"), config).unwrap();
-    let seams = Seams::real(server, ITEMS, ob_gh::FORGE)
+    let seams = Seams::real(server, ITEMS, ob_provider_github_run::FORGE)
         .over(&recorder)
         .reading(&read);
     let seams = on_filed.map_or(seams, |told| seams.filing(told));

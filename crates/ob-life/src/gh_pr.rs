@@ -588,7 +588,7 @@ mod tests {
 
         let reads = Reads {
             bots: crate::testkit_bots::BOTS,
-            forge: ob_gh::FORGE,
+            forge: ob_provider_github_run::FORGE,
             gh: &gh,
             tree: &Conflicted,
             repo: "o/r",

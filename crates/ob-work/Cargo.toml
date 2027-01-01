@@ -70,7 +70,7 @@ toml.workspace = true
 url.workspace = true
 
 [dev-dependencies]
-ob-gh = { path = "../ob-gh" }
+ob-provider-github-run = { path = "../ob-provider-github-run" }
 ob-provider-all = { path = "../ob-provider-all" }
 ob-provider-languages = { path = "../ob-provider-languages" }
 ob-provider-rust = { path = "../ob-provider-rust" }

@@ -62,7 +62,10 @@ mod tests {
 
     #[test]
     fn the_first_sighting_of_a_merge_is_kept() {
-        let dir = std::env::temp_dir().join(format!("ob-gh-times-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!(
+            "ob-provider-github-run-times-{}",
+            std::process::id()
+        ));
         let file = dir.join(TIMES_FILE);
         let first = json!({ "mergedAt": "2026-01-01T00:00:00Z" });
         let later = json!({ "mergedAt": "2026-03-01T00:00:00Z" });

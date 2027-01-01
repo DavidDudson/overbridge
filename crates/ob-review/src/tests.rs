@@ -38,7 +38,7 @@ fn review(env: &Env, args: &[String]) -> (Exit, String) {
         (
             ob_provider::registry![],
             crate::testkit::REVIEWERS,
-            ob_gh::FORGE,
+            ob_provider_github_run::FORGE,
         ),
         &words,
         &mut Io {
@@ -279,7 +279,7 @@ fn under_an_agent_a_toggle_is_left_to_typescript_which_refuses_it() {
             (
                 ob_provider::registry![],
                 crate::testkit::REVIEWERS,
-                ob_gh::FORGE
+                ob_provider_github_run::FORGE
             ),
             &["toggle", "0"],
             &mut io,
@@ -359,7 +359,7 @@ fn a_damaged_state_refuses_a_review_command_and_says_why(#[case] state: &str, #[
             (
                 ob_provider::Registry::new(&[], &[]),
                 crate::testkit::REVIEWERS,
-                ob_gh::FORGE,
+                ob_provider_github_run::FORGE,
             ),
             &owned,
             &mut io,

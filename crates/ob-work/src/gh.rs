@@ -202,7 +202,7 @@ pub(crate) fn run(
 mod tests {
     use super::*;
     use ob_cli::GitCli;
-    use ob_gh::FORGE;
+    use ob_provider_github_run::FORGE;
     use pretty_assertions::assert_eq;
     use rstest::rstest;
     use std::path::PathBuf;

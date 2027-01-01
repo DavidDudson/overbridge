@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 
 use ob_action::{DiffView, RepoDiff};
 use ob_config_run::diff_settings::{Settings, settings_for};
-use ob_gh::{DiffCache, GhClient, GhError, open_pr_diff, pr_diff};
+use ob_provider_github_run::{DiffCache, GhClient, GhError, open_pr_diff, pr_diff};
 
 use crate::diff_notes::notes_of;
 use crate::diff_run::env_of;

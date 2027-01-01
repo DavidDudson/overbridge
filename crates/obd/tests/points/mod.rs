@@ -1,7 +1,7 @@
 //! A simulated window of PR list refreshes against a scripted GitHub, priced in GraphQL points.
 //!
 //! The Rust path of the points bench (`examples/prlist_points.rs` prints it,
-//! `tests/prlist_points.rs` pins it). It replays `crates/ob-gh/tests/fixtures/prlist-day.json` over
+//! `tests/prlist_points.rs` pins it). It replays `crates/ob-provider-github-run/tests/fixtures/prlist-day.json` over
 //! the four PRs recorded in `prlist-read.json`.
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -9,8 +9,10 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use ob_forge::PrListKind;
-use ob_gh::{GhError, GraphQl, NotifSource, PROBE_QUERY, PrListService, RestReply, detail_graphql};
 use ob_ghcli::{Clock, RateGate};
+use ob_provider_github_run::{
+    GhError, GraphQl, NotifSource, PROBE_QUERY, PrListService, RestReply, detail_graphql,
+};
 use obd::files::meta_dir;
 use obd::prlist_run::LiveDeps;
 use obd::prlist_store::PrListStore;
@@ -20,10 +22,10 @@ use serde_json::{Value, json};
 /// What a helper here can fail with: a malformed fixture, with its message.
 pub(crate) type Failure = Box<dyn std::error::Error>;
 
-/// `crates/ob-gh/tests/fixtures/<name>`, as text.
+/// `crates/ob-provider-github-run/tests/fixtures/<name>`, as text.
 pub(crate) fn fixture(name: &str) -> Result<String, Failure> {
     let path = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../ob-gh/tests/fixtures")
+        .join("../ob-provider-github-run/tests/fixtures")
         .join(name);
     std::fs::read_to_string(&path).map_err(|err| format!("{}: {err}", path.display()).into())
 }

@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use crate::common::locked;
 use ob_forge::{PrListCache, PrListKind};
-use ob_gh::{
+use ob_provider_github_run::{
     FullRead, NotifAnswer, NotifState, NotifVerdict, PrListDeps, PrListService, Probe, ReplyError,
     RestReply, Served, WatchKeys, handle_refresh_prlist, is_github_item, judge_notifs, keep_rows,
     mentions_user, parse_mention_reply, parse_probe, read_notif_state, refresh_prlist,

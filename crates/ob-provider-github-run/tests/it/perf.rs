@@ -1,11 +1,11 @@
 //! Warm-read store latency, printed for the PR's before/after table; ignored by default as it reads the wall clock:
-//! `cargo test -p ob-gh --release --test perf -- --ignored --nocapture`.
+//! `cargo test -p ob-provider-github-run --release --test perf -- --ignored --nocapture`.
 
 use std::time::Instant;
 
 use crate::common::{issue_node, pr_node, rig_with, world};
 use ob_forge::{GhRequest, Need};
-use ob_gh::{GhBulkPolicy, ReadOptions, handle_read, run_gh_request};
+use ob_provider_github_run::{GhBulkPolicy, ReadOptions, handle_read, run_gh_request};
 
 fn percentile(sorted: &[u128], percent: usize) -> u128 {
     sorted
@@ -102,7 +102,12 @@ fn warm_pr_status_latency() {
     for _ in 0..3000 {
         let start = Instant::now();
         let held = ob_forge::read_stored(dir.path(), "o/r", 5).unwrap();
-        assert!(ob_gh::is_fresh(&held, None, false, held.built_at + 1000));
+        assert!(ob_provider_github_run::is_fresh(
+            &held,
+            None,
+            false,
+            held.built_at + 1000
+        ));
         let facts = ob_forge::StatusFacts {
             repo: "ob",
             gates: Some(&gates),
