@@ -6,7 +6,7 @@ use std::io::Write as _;
 use gpui::App;
 use ob_gui_views::{REPOS_PAGE, SettingsPane, ViewLine};
 
-use super::{Overlay, Shell, pending_side, proposals_side, requests_side};
+use super::{Overlay, Shell, pending_side, proposals_side, requests_side, sdk_view};
 use crate::diff_column::Placement;
 use crate::layout::Shows;
 use crate::screens::Screen;
@@ -68,6 +68,10 @@ fn facts(shell: &mut Shell, cx: &App) -> Vec<String> {
     {
         facts.push(format!("review-agent {ws}"));
     }
+    if let Some(ws) = focused.as_deref() {
+        facts.extend(sdk_view::facts(shell, ws, cx));
+        facts.extend(more_facts(shell, ws));
+    }
     if let Some(ws) = focused
         && let placement = shell.placement(&ws)
         && placement != Placement::Hidden
@@ -88,6 +92,16 @@ fn facts(shell: &mut Shell, cx: &App) -> Vec<String> {
     }
 
     facts
+}
+
+/// What the More menu lists.
+fn more_facts(shell: &Shell, ws: &str) -> Vec<String> {
+    if shell.more.menu.open.as_ref().is_none_or(|(of, _)| of != ws) {
+        return Vec::new();
+    }
+
+    let listed = shell.more.menu.listed.iter();
+    listed.map(|label| format!("more {label}")).collect()
 }
 
 /// What the requests pane draws.
