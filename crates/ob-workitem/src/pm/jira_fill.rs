@@ -50,9 +50,14 @@ fn active_sprint(api: &dyn JiraApi, project: &str, picked: Option<u64>) -> Resul
         .ok_or_else(|| format!("board {board} has no active sprint"))
 }
 
-/// Give the ticket the `fields` and `labels` of the `sync` block. The answer names each one left unset and why;
+/// Give the ticket the `fields` and `labels` of the `sync` block.
+///
+/// The answer names each one left unset and why;
 /// the error means a write did not get through, or the ticket could not be read, so the caller tries again.
-pub(crate) fn fill(
+///
+/// # Errors
+/// A write did not get through, or the ticket could not be read.
+pub fn fill(
     api: &dyn JiraApi,
     key: &str,
     sync: &Value,
@@ -132,7 +137,10 @@ fn same_estimate(held: &Value, value: &Value) -> bool {
 }
 
 /// Write `estimate` to the ticket's `field` when that is blank; another value there is answered beside the new one.
-pub(crate) fn write_estimate(
+///
+/// # Errors
+/// The ticket could not be read or written.
+pub fn write_estimate(
     api: &dyn JiraApi,
     key: &str,
     field: &str,

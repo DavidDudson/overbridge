@@ -72,6 +72,8 @@ url.workspace = true
 [dev-dependencies]
 ob-provider-git-hooks = { path = "../ob-provider-git-hooks" }
 ob-provider-github-actions-run = { path = "../ob-provider-github-actions-run" }
+ob-provider-github-issues-run = { path = "../ob-provider-github-issues-run" }
+ob-provider-jira-run = { path = "../ob-provider-jira-run" }
 ob-provider-typescript = { path = "../ob-provider-typescript" }
 serde_json.workspace = true
 pretty_assertions.workspace = true

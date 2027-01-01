@@ -16,7 +16,11 @@ enum Auth {
     Bearer,
 }
 
-pub(crate) struct Rest {
+#[expect(
+    missing_debug_implementations,
+    reason = "holds the API token, which must not be printable"
+)]
+pub struct Rest {
     server: String,
     login: String,
     token: String,
@@ -61,7 +65,10 @@ fn said(status: u16, body: &str) -> String {
 
 impl Rest {
     /// The account of jira-cli's config and `JIRA_API_TOKEN`; the error says what is missing.
-    pub(crate) fn load(env: &dyn Fn(&str) -> Option<String>) -> Result<Self, String> {
+    ///
+    /// # Errors
+    /// The token, the config or the account is missing.
+    pub fn load(env: &dyn Fn(&str) -> Option<String>) -> Result<Self, String> {
         let token = env("JIRA_API_TOKEN")
             .filter(|token| !token.is_empty())
             .ok_or("jira: set JIRA_API_TOKEN; a token kept in the keychain or netrc is not read")?;
@@ -97,7 +104,8 @@ impl Rest {
     }
 
     /// The board jira-cli is set up with.
-    pub(crate) const fn board(&self) -> Option<u64> {
+    #[must_use]
+    pub const fn board(&self) -> Option<u64> {
         self.board
     }
 

@@ -145,7 +145,7 @@ fn a_run_prints_and_leaves_what_typescript_does() -> Res<()> {
         let exit = run(
             &env,
             &words,
-            (ob_provider::Registry::new(&[]), CI.runs),
+            (ob_provider::Registry::new(&[]), CI.runs, &[]),
             &mut Io {
                 now_ms: NOW,
                 out: &mut out,

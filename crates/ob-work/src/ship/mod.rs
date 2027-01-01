@@ -10,6 +10,7 @@ mod tests;
 
 use ob_cli::{Env, Git};
 use ob_provider::Registry;
+use ob_workitem::ItemProviders;
 
 use crate::{Exit, Io};
 
@@ -47,7 +48,7 @@ fn positionals<'arg>(args: &[&'arg str]) -> Option<Vec<&'arg str>> {
 pub(crate) fn run(
     env: &Env,
     git: &dyn Git,
-    providers: Registry,
+    (providers, items): (Registry, ItemProviders),
     args: &[&str],
     io: &mut Io<'_>,
 ) -> Exit {
@@ -55,7 +56,7 @@ pub(crate) fn run(
         return refuse(io, USAGE);
     }
 
-    match real::document(env, git, providers) {
+    match real::document(env, git, (providers, items)) {
         Ok(text) => match writeln!(io.out, "{text}") {
             Ok(()) => Exit::Code(0),
             Err(_) => Exit::Code(1),

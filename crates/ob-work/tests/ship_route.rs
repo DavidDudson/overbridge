@@ -15,7 +15,7 @@ fn ship_prepare_gets_past_its_usage_check() -> Result<(), Box<dyn std::error::Er
     let exit = run(
         &env,
         &["ship".to_owned(), "prepare".to_owned()],
-        (ob_provider::Registry::new(&[]), CI.runs),
+        (ob_provider::Registry::new(&[]), CI.runs, &[]),
         &mut Io {
             now_ms: 0,
             out: &mut out,

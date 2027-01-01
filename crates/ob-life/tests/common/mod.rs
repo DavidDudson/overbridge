@@ -123,6 +123,10 @@ pub(crate) fn drive_with(
                 ob_provider_jira_run::STATUS,
             ],
             providers: ob_provider::Registry::new(&[]),
+            items: &[
+                ob_provider_github_issues_run::ITEMS,
+                ob_provider_jira_run::ITEMS,
+            ],
             before_window: &|| {
                 if let Some(hook) = before_window {
                     hook();

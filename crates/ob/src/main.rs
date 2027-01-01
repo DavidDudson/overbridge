@@ -514,6 +514,7 @@ fn life_local(
             obd: obd.as_ref(),
             providers: providers::PROVIDERS,
             trackers: providers::TRACKERS,
+            items: providers::ITEMS,
             before_window: &|| obd_client::ensure_server(&mut std::io::stderr()),
             stdin: &|| {
                 let mut text = String::new();
@@ -1057,6 +1058,7 @@ fn follow_up(filed: &ob_work::Filed<'_>) -> Option<String> {
             obd: None,
             providers: providers::PROVIDERS,
             trackers: providers::TRACKERS,
+            items: providers::ITEMS,
             before_window: &|| Ok(()),
             stdin: &String::new,
         },
@@ -1091,7 +1093,9 @@ fn work(args: &[std::ffi::OsString]) -> Option<i32> {
             &env,
             &words,
             (&server, providers::CI.runs),
-            (providers::PROVIDERS, &|filed| follow_up(filed)),
+            (providers::PROVIDERS, providers::ITEMS, &|filed| {
+                follow_up(filed)
+            }),
             &mut ob_work::Io {
                 now_ms,
                 out: &mut stdout,

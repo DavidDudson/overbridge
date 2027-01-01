@@ -8,7 +8,7 @@ use ob_gh::{GhReply, GhRequest, parse_reply, read_locally};
 use serde_json::{Value, json};
 
 use super::brief::{Claim, Facts, Inputs, Stopped, Unique, build};
-use super::pm::{Cli, Provider, Settings};
+use super::pm::{Cli, ItemProviders, Provider, Settings};
 use super::{Refusal, refuse};
 use ob_cmd::{Exit, Io, Server};
 
@@ -101,6 +101,7 @@ impl Facts for World<'_> {
 pub(super) struct Setup<'run> {
     pub dir: &'run Path,
     pub config: &'run Value,
+    pub items: ItemProviders,
     pub cli: &'run dyn Cli,
     pub facts: &'run dyn Facts,
     pub own: Option<String>,
@@ -112,6 +113,7 @@ pub(super) fn run(setup: Setup<'_>, (id, fresh): (&str, bool), io: &mut Io<'_>) 
     let Setup {
         dir,
         config,
+        items,
         cli,
         facts,
         own,
@@ -127,7 +129,7 @@ pub(super) fn run(setup: Setup<'_>, (id, fresh): (&str, bool), io: &mut Io<'_>) 
     };
     let provider = Settings::from_json(block)
         .ok_or_else(|| format!("{dir_text}: no project-management in overbridge.yml"))
-        .and_then(|settings| Provider::new(settings, cli).map_err(|why| why.0));
+        .and_then(|settings| Provider::new(settings, cli, items).map_err(|why| why.0));
     let provider = match provider {
         Ok(found) => found,
         Err(message) => return refuse(io, &message),

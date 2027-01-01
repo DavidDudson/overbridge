@@ -14,7 +14,9 @@ use ob_refresh::worklist_values::Values;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use super::pm::{Edit, JiraSync, Proc, Provider, Rest, RouteFile, Settings, fill, set_status};
+use super::pm::{
+    Edit, ItemProviders, JiraSync, Proc, Provider, Rest, RouteFile, Settings, fill, set_status,
+};
 
 /// How long a claim whose write failed waits before the next try.
 const RETRY_MS: u64 = 60 * 60 * 1000;
@@ -400,6 +402,7 @@ fn wanted(env: &Env, claim: Claim, top: Option<&Value>) -> Option<Wanted> {
 /// The real writes: `gh` in the claim's worktree (or at the root once that is gone), or the Jira REST API.
 struct Gh<'run> {
     env: &'run Env,
+    items: ItemProviders,
     log: Log,
     now_ms: u64,
     written: Vec<Written>,
@@ -442,7 +445,9 @@ impl Gh<'_> {
         );
         let answer = Settings::from_json(&block)
             .ok_or_else(|| "project-management names no tracker".to_owned())
-            .and_then(|settings| Provider::new(settings, &proc).map_err(|refusal| refusal.0))
+            .and_then(|settings| {
+                Provider::new(settings, &proc, self.items).map_err(|refusal| refusal.0)
+            })
             .and_then(|provider| work(&provider, &proc));
 
         self.settle(entry, action, answer, done)
@@ -668,7 +673,12 @@ impl Effects for Gh<'_> {
 /// Write what the claims of the root at `root` changed since last time; `top` is a workspace's held top cache. Every
 /// write and failure goes to the automation log.
 #[must_use]
-pub fn sync_tracker(root: &Path, now_ms: u64, top: &dyn Fn(&str) -> Option<Value>) -> Vec<Written> {
+pub fn sync_tracker(
+    root: &Path,
+    now_ms: u64,
+    top: &dyn Fn(&str) -> Option<Value>,
+    items: ItemProviders,
+) -> Vec<Written> {
     let env = Env {
         root: root.to_path_buf(),
         cwd: root.to_path_buf(),
@@ -692,6 +702,7 @@ pub fn sync_tracker(root: &Path, now_ms: u64, top: &dyn Fn(&str) -> Option<Value
         .collect();
     let mut effects = Gh {
         env: &env,
+        items,
         log: ob_automation::root_log(root, &meta),
         now_ms,
         written: Vec::new(),

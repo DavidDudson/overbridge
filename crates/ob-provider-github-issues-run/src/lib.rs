@@ -1,9 +1,13 @@
 //! The tracker ports over GitHub Issues, run through `gh`.
 
+mod items;
+
 use std::path::Path;
 
 use ob_tickets::github::{REPO_VIEW, issue_view};
 use ob_tickets::{Run, StatusProvider, Tickets};
+
+pub use items::ITEMS;
 
 pub const STATUS: StatusProvider = StatusProvider {
     name: "github",

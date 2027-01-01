@@ -176,6 +176,8 @@ pub struct Io<'io> {
     pub providers: Registry,
     /// The linked trackers' status reads.
     pub trackers: &'io [ob_tickets::StatusProvider],
+    /// The linked trackers' item reads and writes.
+    pub items: ob_work::ItemProviders,
 }
 
 impl std::fmt::Debug for Io<'_> {
@@ -197,6 +199,7 @@ pub(crate) struct Ctx<'ctx> {
     pub(crate) stdin: &'ctx dyn Fn() -> String,
     pub(crate) before_window: &'ctx dyn Fn() -> Result<(), String>,
     pub(crate) trackers: &'ctx [ob_tickets::StatusProvider],
+    pub(crate) items: ob_work::ItemProviders,
     pub(crate) providers: Registry,
 }
 
@@ -235,6 +238,7 @@ pub(crate) fn ctx_of<'ctx>(env: &'ctx Env, io: &'ctx mut Io<'_>) -> Ctx<'ctx> {
         before_window: io.before_window,
         providers: io.providers,
         trackers: io.trackers,
+        items: io.items,
     }
 }
 

@@ -6453,7 +6453,12 @@ dependencies = [
 name = "ob-provider-github-issues-run"
 version = "0.1.0-dev"
 dependencies = [
+ "ob-config",
+ "ob-ids",
  "ob-tickets",
+ "ob-workitem",
+ "serde_json",
+ "url",
 ]
 
 [[package]]
@@ -6467,7 +6472,10 @@ dependencies = [
 name = "ob-provider-jira-run"
 version = "0.1.0-dev"
 dependencies = [
+ "ob-config",
  "ob-tickets",
+ "ob-workitem",
+ "serde_json",
 ]
 
 [[package]]
@@ -7052,6 +7060,8 @@ dependencies = [
  "ob-provider",
  "ob-provider-git-hooks",
  "ob-provider-github-actions-run",
+ "ob-provider-github-issues-run",
+ "ob-provider-jira-run",
  "ob-provider-typescript",
  "ob-refresh",
  "ob-review",
@@ -7098,9 +7108,10 @@ dependencies = [
  "ob-fs",
  "ob-gh",
  "ob-git",
- "ob-ids",
  "ob-meter",
  "ob-proc",
+ "ob-provider-github-issues-run",
+ "ob-provider-jira-run",
  "ob-refresh",
  "ob-shellview",
  "ob-spawn",
@@ -7112,7 +7123,6 @@ dependencies = [
  "serde_json",
  "tempfile",
  "tokio",
- "url",
 ]
 
 [[package]]
@@ -7239,7 +7249,9 @@ dependencies = [
  "ob-provider-github-actions",
  "ob-provider-github-actions-run",
  "ob-provider-github-issues",
+ "ob-provider-github-issues-run",
  "ob-provider-jira",
+ "ob-provider-jira-run",
  "ob-provider-js-package-managers",
  "ob-provider-nx",
  "ob-provider-rust",

@@ -19,7 +19,7 @@ use serde_json::Value;
 use super::prepare::{Lookup, Plain, Run, Said, no_pr, prepare};
 use super::record::{base_of, ship_facts};
 use crate::ship_block::{self, GitTree, PR_FIELDS, ReadError, Reads};
-use ob_workitem::{Proc, Provider, Refusal, Settings};
+use ob_workitem::{ItemProviders, Proc, Provider, Refusal, Settings};
 
 /// How long one `git` or `gh` call may run.
 const LIMIT: Duration = Duration::from_secs(60);
@@ -411,7 +411,11 @@ impl Lookup for Real<'_> {
 }
 
 /// The document for the repo folder of the working directory, as the text to print.
-pub(super) fn document(env: &Env, git: &dyn Git, providers: Registry) -> Result<String, Refusal> {
+pub(super) fn document(
+    env: &Env,
+    git: &dyn Git,
+    (providers, items): (Registry, ItemProviders),
+) -> Result<String, Refusal> {
     let dir: PathBuf = git
         .toplevel(&env.cwd)
         .ok_or_else(|| Refusal("run this from inside a repo worktree".to_owned()))?;
@@ -424,7 +428,7 @@ pub(super) fn document(env: &Env, git: &dyn Git, providers: Registry) -> Result<
         .get("projectManagement")
         .and_then(Settings::from_json)
     {
-        Some(settings) => Some(Provider::new(settings, &proc)?),
+        Some(settings) => Some(Provider::new(settings, &proc, items)?),
         None => None,
     };
     let state = std::fs::read_to_string(env.meta().join("state.json"))

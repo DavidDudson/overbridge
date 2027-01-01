@@ -32,7 +32,10 @@ fn graphql(
 }
 
 /// Set the Status of issue `id` on `board` (`owner/number`) to the option named `status`.
-pub(crate) fn set_status(
+///
+/// # Errors
+/// The board, the item or the option could not be read, or the write failed.
+pub fn set_status(
     provider: &Provider<'_>,
     id: &str,
     board: &str,

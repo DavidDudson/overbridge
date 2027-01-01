@@ -70,7 +70,8 @@ mod whoami;
 pub use ob_cmd::{Exit, Io, NoServer, Server, private};
 pub use ob_findings::{Undecided, refusal, undecided, undecided_anywhere};
 pub use ob_workitem::{
-    Filed, ItemFacts, ItemNames, NameFault, OnFiled, TrackerWrite, branch_stamp, sync_tracker,
+    Filed, ItemFacts, ItemNames, ItemProvider, ItemProviders, NameFault, OnFiled, TrackerWrite,
+    branch_stamp, sync_tracker,
 };
 pub use pr_thread::proposed::{QuotedThread, post_reply, reply_quote};
 pub use skills::run as skills_lint;
@@ -156,23 +157,28 @@ pub fn run_filing(
     env: &Env,
     args: &[String],
     (server, runs): (&dyn Server, CiRuns),
-    (providers, on_filed): (Registry, &OnFiled<'_>),
+    (providers, items, on_filed): (Registry, ItemProviders, &OnFiled<'_>),
     io: &mut Io<'_>,
 ) -> Exit {
     let words: Vec<&str> = args.iter().map(String::as_str).collect();
 
     match words.as_slice() {
         ["item", rest @ ..] if rest.first() == Some(&"create") => {
-            let seams = ob_workitem::Seams::real(server).filing(on_filed);
+            let seams = ob_workitem::Seams::real(server, items).filing(on_filed);
 
             ob_workitem::run(env, &GitCli, seams, rest, io)
         }
-        _ => run_with(env, args, server, (providers, runs), io),
+        _ => run_with(env, args, server, (providers, runs, items), io),
     }
 }
 
 /// Run `args` (the words from the command name on) with no server to ask.
-pub fn run(env: &Env, args: &[String], ports: (Registry, CiRuns), io: &mut Io<'_>) -> Exit {
+pub fn run(
+    env: &Env,
+    args: &[String],
+    ports: (Registry, CiRuns, ItemProviders),
+    io: &mut Io<'_>,
+) -> Exit {
     run_with(env, args, &NoServer, ports, io)
 }
 
@@ -236,7 +242,7 @@ pub fn run_with(
     env: &Env,
     args: &[String],
     server: &dyn Server,
-    (providers, runs): (Registry, CiRuns),
+    (providers, runs, items): (Registry, CiRuns, ItemProviders),
     io: &mut Io<'_>,
 ) -> Exit {
     let words: Vec<&str> = args.iter().map(String::as_str).collect();
@@ -261,7 +267,13 @@ pub fn run_with(
                 "view" | "from-branch" | "branch" | "assigned" | "brief" | "create" | "edit"
                 | "close" | "comment" | "reopen",
                 ..,
-            ] => ob_workitem::run(env, &GitCli, ob_workitem::Seams::real(server), rest, io),
+            ] => ob_workitem::run(
+                env,
+                &GitCli,
+                ob_workitem::Seams::real(server, items),
+                rest,
+                io,
+            ),
             _ => Exit::Fallback,
         },
         ["ci", rest @ ..] => ci::run(env, &GitCli, (server, runs), rest, io),
@@ -271,7 +283,7 @@ pub fn run_with(
         }
         ["review", "plan", rest @ ..] => review_plan(env, server, providers, rest, io),
         ["review", rest @ ..] => ob_review::run(env, providers, rest, io),
-        ["ship", rest @ ..] => ship::run(env, &GitCli, providers, rest, io),
+        ["ship", rest @ ..] => ship::run(env, &GitCli, (providers, items), rest, io),
         ["stack", "policy", rest @ ..] => stack_policy::run(env, rest, io),
         ["stack", rest @ ..] => stack_verify::run(env, rest, io),
         ["decorators", rest @ ..] => {
@@ -352,7 +364,7 @@ mod tests {
         let exit = run(
             &env,
             &words,
-            (Registry::new(&[]), CI.runs),
+            (Registry::new(&[]), CI.runs, &[]),
             &mut Io {
                 now_ms: 0,
                 out: &mut out,
@@ -419,7 +431,7 @@ mod tests {
             let args: Vec<String> = route.iter().map(|ws| (*ws).to_owned()).collect();
 
             assert_eq!(
-                run(&env, &args, (Registry::new(&[]), CI.runs), &mut io),
+                run(&env, &args, (Registry::new(&[]), CI.runs, &[]), &mut io),
                 Exit::Fallback,
                 "{route:?}"
             );

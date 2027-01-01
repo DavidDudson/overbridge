@@ -3,6 +3,7 @@
 use ob_provider::Registry;
 use ob_tickets::StatusProvider;
 use ob_watch::CiProvider;
+use ob_work::ItemProviders;
 
 pub const PROVIDERS: Registry = Registry::new(&[
     ob_provider_rust::PROVIDER,
@@ -19,6 +20,11 @@ pub const PROVIDERS: Registry = Registry::new(&[
 ]);
 
 pub const CI: CiProvider = ob_provider_github_actions_run::CI;
+
+pub const ITEMS: ItemProviders = &[
+    ob_provider_github_issues_run::ITEMS,
+    ob_provider_jira_run::ITEMS,
+];
 
 pub const TRACKERS: &[StatusProvider] = &[
     ob_provider_github_issues_run::STATUS,

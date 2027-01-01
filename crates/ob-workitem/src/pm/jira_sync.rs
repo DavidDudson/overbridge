@@ -16,14 +16,18 @@ pub(crate) type Edges = BTreeMap<String, String>;
 pub(crate) type Graph = BTreeMap<String, Edges>;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Method {
+pub enum Method {
     Get,
     Put,
     Post,
 }
 
 /// One Jira REST call; the error says why it failed.
-pub(crate) trait JiraApi {
+pub trait JiraApi {
+    /// Send one request.
+    ///
+    /// # Errors
+    /// Why the call failed.
     fn call(&self, method: Method, path: &str, body: Option<&Value>) -> Result<Value, String>;
 }
 
