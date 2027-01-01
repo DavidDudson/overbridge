@@ -198,6 +198,12 @@ Added text is green and removed text red, with no background behind the line. On
 
 {{<demo name="gui-diff-colours" />}}
 
+## Opening a file from the diff
+
+**Open** on a file's heading opens that file in your IDE. A right click on a diff line offers **Open in editor** and **Open in IDE**, both at that line. The editor opens inside the window; the IDE is the one named by `IDE_EDITOR` or the workspace menu, with the workspace as its project. VS Code, Cursor, Zed, IntelliJ IDEA, PyCharm, WebStorm, GoLand, CLion and RustRover go to the line, and any other IDE opens the file. It works in the workspace diff, the agent's diff panel and the Reviews screen, where the pull request's review workspace must be open with the file checked out. A deleted file has nothing to open.
+
+{{<demo name="gui-diff-open" />}}
+
 ## Diff header
 
 The diff header switches the layout. **Churn** shows how many files and hunks are hidden; press it to show everything, each hidden file and hunk labelled with why, and again to hide them. **Matters**, off until you press it, also leaves out the changes an agent judged routine, counts them, and labels each hunk with the rule that says why it matters and whether syntax or an agent decided; a change not judged yet is never left out. Press it again, or **Churn**, to see them. Its ⋯ menu switches what is compared (branch, uncommitted or last turn) and holds context lines, turn and edit, follow, threads, folds, signatures, highlight and item names; the header names the compared scope when it is not the branch. **Signatures** picks which function, type and impl lines show beyond the diff's own: changed only (the default) names what holds a change, all names every one, none adds none; a changed function under 200 lines is drawn whole either way. Item names, off until you turn it on, lists each file's changed functions and types under its header and names them on hunks. What a narrow column cannot fit is also in that menu. Refresh in that menu, or `r` off a review thread, rereads the diff after a change the window did not see, such as a hand edit. The view, context, thread, follow, signature, highlight and item name choices stay after a restart.

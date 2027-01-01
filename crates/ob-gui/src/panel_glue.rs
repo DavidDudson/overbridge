@@ -9,7 +9,7 @@ use ob_gui_diff_gpui::Pick;
 use ob_proto::gui::DiffPanel;
 
 use super::panel_host::{self, At, Effect, Facts, View};
-use super::{Overlay, Shell, header_row};
+use super::{Overlay, Shell, diff_open, header_row};
 use crate::diff_column::Placement;
 use crate::panel::{Keyboard, TICK};
 
@@ -209,7 +209,8 @@ pub(super) fn panel_area(
         shell.save_layout(cx);
     }
     let on_pick = panel_host::on_pick(cx);
-    let body = panel_host::body(&mut shell.diff.over.peek, narrow, picked, &on_pick)?;
+    let menu = diff_open::row_menu("diff-panel-menu", &shell.launched.theme, &on_pick);
+    let body = panel_host::body(&mut shell.diff.over.peek, narrow, picked, (&on_pick, &menu))?;
     let drawn: &Shell = shell;
 
     let view = View {

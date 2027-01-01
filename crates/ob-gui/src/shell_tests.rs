@@ -1,6 +1,6 @@
 use gpui::{MouseButton, MouseUpEvent, TestAppContext, VisualTestContext};
 use ob_gui_api::Workspaces;
-use ob_gui_diff_gpui::Command;
+use ob_gui_diff_gpui::{Command, FileKey};
 use ob_gui_views::ProposalSubject;
 use pretty_assertions::assert_eq;
 
@@ -4821,6 +4821,59 @@ fn only_the_latest_decision_pressed_during_a_send_goes_out_after_it(cx: &mut Tes
         .map(|body| body["args"]["outcome"].clone())
         .collect();
     assert_eq!(outcomes, ["actioned", "dismissed"]);
+}
+
+#[gpui::test]
+fn a_mouse_pick_in_the_diff_reaches_the_editor(cx: &mut TestAppContext) {
+    let (shell, cx) = work_shell(cx, None);
+
+    let notice = cx.update(|window, cx| {
+        shell.update(cx, |shell, cx| {
+            let read = crate::proposals_files::files("a.txt", "@@ -1 +1,2 @@\n x\n+y\n");
+            shell.diff.diffs.ensure("work");
+            let pane = shell.diff.diffs.get("work").expect("a pane");
+            pane.set_files(read.files, Vec::new());
+            shell
+                .diff
+                .diffs
+                .place("work", vec![PathBuf::from("/nonexistent")]);
+            let back = DiffReturn {
+                pane: false,
+                full: false,
+            };
+            shell.diff.over.back.insert("work".to_owned(), back);
+            let pick = Pick::Open {
+                file: FileKey::of("", "a.txt"),
+                line: Some(2),
+                target: OpenIn::Editor,
+            };
+            shell.pick_in_diff("work", pick, window, cx);
+
+            shell.reports.notice.clone()
+        })
+    });
+
+    assert_eq!(notice.as_deref(), Some("Close the open editor first"));
+}
+
+#[gpui::test]
+fn a_review_file_needs_the_review_workspace_open(cx: &mut TestAppContext) {
+    let (shell, cx) = work_shell(cx, None);
+
+    let notice = cx.update(|window, cx| {
+        shell.update(cx, |shell, cx| {
+            let asked = diff_open::Asked {
+                file: FileKey::of("", "a.txt"),
+                line: None,
+                target: OpenIn::Editor,
+            };
+            diff_open::from_review(shell, asked, window, cx);
+
+            shell.reports.notice.clone()
+        })
+    });
+
+    assert_eq!(notice.as_deref(), Some("Open the review workspace first"));
 }
 
 #[test]

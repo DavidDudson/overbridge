@@ -7,6 +7,14 @@ use ob_diffview::{Mode, Seen};
 use ob_gui_api::{Key, Modifiers};
 use ob_gui_diff::{DiffState, Highlight, Move, PatchAction, Side, Signatures};
 
+/// Where a file of the diff is opened.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OpenIn {
+    /// The terminal editor in the window.
+    Editor,
+    Ide,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Command {
     /// Show this layout; `ToggleMode` cycles them.
@@ -148,6 +156,7 @@ pub enum Effect {
         file: usize,
         /// None on a file header.
         line: Option<usize>,
+        target: OpenIn,
     },
     /// The shell keeps these marks of `review`.
     Viewed {
@@ -322,7 +331,11 @@ pub fn apply(state: &mut DiffState, command: Command, height: usize) -> Effect {
         Command::Edit => {
             return state
                 .cursor_target()
-                .map_or(Effect::None, |(file, line)| Effect::Edit { file, line });
+                .map_or(Effect::None, |(file, line)| Effect::Edit {
+                    file,
+                    line,
+                    target: OpenIn::Editor,
+                });
         }
         Command::Patch(action) => {
             return state
@@ -419,7 +432,8 @@ mod tests {
             apply(&mut diff, Command::Edit, 20),
             Effect::Edit {
                 file: 0,
-                line: None
+                line: None,
+                target: OpenIn::Editor,
             }
         );
         apply(&mut diff, Command::Down, 20);
@@ -429,7 +443,8 @@ mod tests {
             apply(&mut diff, Command::Edit, 20),
             Effect::Edit {
                 file: 0,
-                line: Some(2)
+                line: Some(2),
+                target: OpenIn::Editor,
             }
         );
     }

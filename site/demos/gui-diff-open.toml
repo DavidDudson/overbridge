@@ -1,0 +1,7 @@
+description = "The full diff on sample data. Each file heading has an Open button, and a right click on a line offers the editor or the IDE."
+width = 1280
+height = 720
+video = "gui-diff-open-216df252.mp4"
+video_sha256 = "216df25258ea34ad8d04e44716abac3e0a5530920ea76951794caae465c14d4b"
+poster = "gui-diff-open-6152e1da.png"
+poster_sha256 = "6152e1da2dfb57a7159c57738c0fc6c9bd48e8feb62f5dfbecf3396cc0987c0f"

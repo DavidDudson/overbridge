@@ -42,7 +42,7 @@ use ob_gui_api::{
 };
 use ob_gui_chat::ChatSection;
 use ob_gui_diff::{CodeRef, CommitRange, PatchAction};
-use ob_gui_diff_gpui::{DiffPane, Effect, Mode, OnPick, Pick, SCOPES, scope_label};
+use ob_gui_diff_gpui::{DiffPane, Effect, Mode, OnPick, OpenIn, Pick, SCOPES, scope_label};
 use ob_gui_fixture::Scenario;
 use ob_gui_views::{
     ActionCall, FetchError, Goto, GuiViewsSection, PerfView, PerfWindow, TableSort, TopView,
@@ -190,6 +190,8 @@ mod content_host;
 mod diff_area;
 #[path = "diff_header.rs"]
 mod diff_header;
+#[path = "diff_open.rs"]
+mod diff_open;
 #[path = "feedback_host.rs"]
 mod feedback_host;
 #[path = "findings_glue.rs"]
@@ -683,20 +685,24 @@ impl Shell {
 
     /// The diff comes back reloaded when the editor exits.
     fn edit_from_diff(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
-        let Some((file, line)) = self.diff.edit_request.take() else {
+        let Some(diff_open::Asked { file, line, target }) = self.diff.edit_request.take() else {
             return;
         };
         let Some(workspace) = self.controller.workspaces().focused().map(str::to_owned) else {
             return;
         };
-        if self.diff.over.back.contains_key(&workspace) {
-            self.reports.notice = Some("Close the open editor first".to_owned());
-            return;
-        }
         let Some(path) = self.diff.diffs.file_path(&workspace, file) else {
             return;
         };
         let line = line.and_then(|number| u32::try_from(number).ok());
+        if target == OpenIn::Ide {
+            diff_open::ide(self, &workspace, &path, line, cx);
+            return;
+        }
+        if self.diff.over.back.contains_key(&workspace) {
+            self.reports.notice = Some("Close the open editor first".to_owned());
+            return;
+        }
         self.edit_over_diff(workspace, (&path, line), window, cx);
     }
 
@@ -1280,7 +1286,9 @@ impl Shell {
         for effect in pane.take_effects() {
             match effect {
                 Effect::Copy(text) => cx.write_to_clipboard(ClipboardItem::new_string(text)),
-                Effect::Edit { file, line } => self.diff.edit_request = Some((file, line)),
+                Effect::Edit { file, line, target } => {
+                    self.diff.edit_request = Some(diff_open::Asked { file, line, target });
+                }
                 Effect::Patch { action, patch } => {
                     self.apply_patch(workspace, action, &patch, cx);
                 }
@@ -4618,6 +4626,7 @@ impl Shell {
         self.focus_top(false);
         self.focus_turns(false);
         window.focus(&self.window.focus, cx);
+        self.edit_from_diff(window, cx);
         cx.notify();
     }
 
@@ -4794,7 +4803,8 @@ impl Shell {
         if let (Some(turn), Some(last)) = (pinned, labels.last_mut()) {
             *last = format!("Turn {}", turn.clock);
         }
-        let body = pane.view_picking(&on_pick);
+        let menu = diff_open::row_menu("diff-row-menu", &self.launched.theme, &on_pick);
+        let body = pane.view_opening(&on_pick, &menu);
         let scopes = Self::scope_entries(workspace, &labels, selected, cx);
         let pane = self.diff.diffs.get(workspace)?;
         let named = labels
