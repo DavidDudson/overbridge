@@ -10,7 +10,7 @@
 //! signals it, which the supervisor reads first. A signal sent through `/session/<id>/signal` is a stop too, such as
 //! a closed pane's. Nothing ever signals obd.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -62,6 +62,8 @@ pub struct SessionHandle {
     supervised: Arc<Mutex<BTreeSet<String>>>,
     /// Supervised sessions a client asked to stop: they stay down however the agent exits.
     stopping: Arc<Mutex<BTreeSet<String>>>,
+    /// The meta folder and workspace of each supervised session, to settle what its turn owes on an asked stop.
+    owed: Arc<Mutex<BTreeMap<String, (PathBuf, String)>>>,
     /// Where the holders and the supervision records live; none when the terminals are obd's own children.
     holders: Option<PathBuf>,
     /// Reads the workspace's launch settings again before a relaunch.
@@ -86,6 +88,7 @@ impl SessionHandle {
             host: Arc::new(host),
             supervised: Arc::default(),
             stopping: Arc::default(),
+            owed: Arc::default(),
             holders: None,
             rebuild: None,
             restore: Arc::default(),
@@ -102,6 +105,21 @@ impl SessionHandle {
         if self.watched(id)
             && let Ok(mut text) = self.stopping.lock()
         {
+            text.insert(id.to_owned());
+        }
+        // before the signal: the exit hooks keep what a turn owes unless it is already settled
+        if let Ok(held) = self.owed.lock()
+            && let Some((meta, ws)) = held.get(id)
+        {
+            drop(ob_fs::owed::settle(meta, ws));
+        }
+    }
+
+    fn supervising(&self, id: &str, sup: &Supervise) {
+        if let Ok(mut held) = self.owed.lock() {
+            held.insert(id.to_owned(), (sup.meta.clone(), sup.ws.clone()));
+        }
+        if let Ok(mut text) = self.supervised.lock() {
             text.insert(id.to_owned());
         }
     }
@@ -212,9 +230,7 @@ impl SessionHandle {
             return true;
         };
         if let Some(sup) = body.supervise.clone() {
-            if let Ok(mut text) = self.supervised.lock() {
-                text.insert(id.to_owned());
-            }
+            self.supervising(id, &sup);
             tokio::spawn(supervise(self.clone(), body, sup));
         }
 
@@ -709,13 +725,6 @@ fn taken(
     (stopped, request)
 }
 
-/// A stop someone asked for owes no resume; a kill from outside records nothing and does.
-fn settle_asked_stop(handle: &SessionHandle, id: &str, sup: &Supervise) {
-    if handle.asked_to_stop(id) {
-        drop(ob_fs::owed::settle(&sup.meta, &sup.ws));
-    }
-}
-
 async fn supervise(handle: SessionHandle, mut body: SpawnBody, mut sup: Supervise) {
     let id = body.id.clone();
     let mut streak = 0_u32;
@@ -730,7 +739,6 @@ async fn supervise(handle: SessionHandle, mut body: SpawnBody, mut sup: Supervis
         record_launcher(&sup, &id, child);
         let ended_to_relaunch = wait_for_exit(&session, &sup).await;
         clear_launcher(&sup.meta, &sup.ws, child);
-        settle_asked_stop(&handle, &id, &sup);
         if kept_down(&sup.meta, &sup.ws) {
             break;
         }
@@ -858,6 +866,19 @@ pub fn answer(handle: &SessionHandle, call: &Call, bytes: &[u8]) -> Reply {
             Err(reply) => reply,
         },
         Call::ReapWorkspace(ws) => {
+            let ended: Vec<String> = handle
+                .supervised
+                .lock()
+                .map(|text| {
+                    text.iter()
+                        .filter(|id| ob_pty::host::belongs_to(id, ws))
+                        .cloned()
+                        .collect()
+                })
+                .unwrap_or_default();
+            for id in &ended {
+                handle.ask_to_stop(id);
+            }
             if let Ok(mut text) = handle.supervised.lock() {
                 // a supervisor waiting to start the agent again must not bring it back
                 text.retain(|id| !ob_pty::host::belongs_to(id, ws));
@@ -914,9 +935,7 @@ fn spawn(handle: &SessionHandle, bytes: &[u8]) -> Reply {
         if let Some(dir) = &handle.holders {
             crate::holder_run::write_body(dir, &body);
         }
-        if let Ok(mut text) = handle.supervised.lock() {
-            text.insert(body.id.clone());
-        }
+        handle.supervising(&body.id, &sup);
         tokio::spawn(supervise(handle.clone(), body.clone(), sup));
     }
 
@@ -1463,6 +1482,27 @@ mod tests {
             let killed = answer(&handle, &Call::Signal(id.into()), br#"{"signal":"kill"}"#);
             assert_eq!(killed.status, 200);
         }
+        wait_idle(&handle).await;
+    }
+
+    #[rstest::rstest]
+    #[case::signal(Call::Signal(ob_pty::agent_id("w")), br#"{"signal":"kill"}"#.as_slice())]
+    #[case::reap(Call::ReapWorkspace("w".into()), b"".as_slice())]
+    #[tokio::test]
+    async fn a_requested_stop_settles_the_turn_before_it_returns(
+        #[case] call: Call,
+        #[case] body: &[u8],
+    ) {
+        let dir = tempfile::tempdir().unwrap();
+        let meta = dir.path().join("meta");
+        let handle = SessionHandle::native();
+        let spawn = spawn_body(&ob_pty::agent_id("w"), "cat", dir.path(), Some(&meta));
+        assert_eq!(answer(&handle, &Call::Spawn, spawn.as_bytes()).status, 200);
+
+        assert_eq!(answer(&handle, &call, body).status, 200);
+
+        // the helper records the session id as its workspace
+        assert!(meta.join("agent/agent-w.settled").exists());
         wait_idle(&handle).await;
     }
 

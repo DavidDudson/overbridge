@@ -88,6 +88,7 @@ fn inbox_wait(env: &Env, args: &[String]) -> ExitCode {
         return ExitCode::SUCCESS;
     }
     let start_turn = || {
+        ob_hook::woken(&meta, ws, now_ms());
         drop(ob_turn::snapshot::record(
             &meta,
             &env.root.join(ws),

@@ -9,6 +9,7 @@ use serde_json::{Map, Value};
 
 use crate::stop::read_tail;
 use crate::tooling::marker_name;
+use crate::turn;
 use crate::util::{is_tool_name, plain_dir};
 
 /// End reasons that start another session in the same pane.
@@ -39,6 +40,17 @@ pub(crate) fn owed_turn(meta: &Path, ws: &str, event: &str, input: &Value) {
     };
 
     drop(done);
+}
+
+/// A turn the inbox woke starts without a prompt: record it as one.
+pub fn woken(meta: &Path, ws: &str, now: u64) {
+    ob_fs::owed::prompted(meta, ws);
+    let prompt = turn::Event {
+        name: "UserPromptSubmit",
+        tool: None,
+        source: None,
+    };
+    drop(turn::record(meta, ws, &prompt, now));
 }
 
 /// Note that `ws` just auto-compacted.
@@ -177,6 +189,19 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+
+    #[test]
+    fn a_woken_turn_is_owed_though_the_last_one_was_settled() {
+        let dir = tempfile::tempdir().unwrap();
+        let meta = dir.path();
+        ob_fs::owed::settle(meta, "w").unwrap();
+        ob_fs::owed::set_owner(meta, "w", 1, "boot").unwrap();
+
+        woken(meta, "w", 7);
+
+        let owed = ob_fs::owed::abandoned(meta, "w", "boot", &|_| false);
+        assert!(owed.is_some());
+    }
 
     #[test]
     fn a_subagent_marker_holds_its_type_and_goes_when_it_stops() {
