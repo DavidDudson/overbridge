@@ -266,7 +266,7 @@ fn line_comment_refused(reply: &str) -> bool {
 
 /// The target environment's held feedback, if sendable: unsent and the PR still at its prepared commit (`--force` waives either).
 fn sendable(env: &Env, opts: &Opts<'_>, gh: Gh<'_>) -> Result<(String, Held, Drafts), String> {
-    let ws = target(env, opts.ws).ok_or("name a review environment with --ws <name>")?;
+    let ws = target(env, opts.ws)?;
     let held = match read_held(&env.meta(), &ws) {
         Read::Held(held) => *held,
         Read::NotHeld => {
@@ -288,8 +288,9 @@ fn sendable(env: &Env, opts: &Opts<'_>, gh: Gh<'_>) -> Result<(String, Held, Dra
             "your comments for {ws} changed since you read them. Read them again"
         ));
     }
-    let review =
-        review_value(env, &ws).ok_or_else(|| format!("{ws} is not a review environment"))?;
+    let review = review_value(env, &ws)
+        .map_err(|fault| fault.to_string())?
+        .ok_or_else(|| format!("{ws} is not a review environment"))?;
     let sent = matches!(
         review.get("status").and_then(Value::as_str),
         Some("posted" | "approved")

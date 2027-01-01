@@ -14,6 +14,7 @@ mod tests;
 
 use ob_gh::CiRuns;
 use ob_prlist::Bots;
+use ob_proto::state_view::StateError;
 use std::io::Read as _;
 use std::path::Path;
 
@@ -23,7 +24,6 @@ use serde_json::Value;
 
 use self::facts::{Op, REPLY_MARKER, Thread, refusal, thread_from};
 use crate::audited::{Audit, bound_workspace, comment_refusal, fail, real_path, resolve};
-use crate::gh::claims;
 use crate::pr_target::Refusal;
 use crate::{Exit, Io, Server};
 use ob_gh::GhOut;
@@ -62,7 +62,7 @@ pub(crate) trait Host {
         Ok(())
     }
     fn held(&self, ws: &str) -> Result<Vec<Held>, Refusal>;
-    fn is_review(&self, ws: &str) -> bool;
+    fn is_review(&self, ws: &str) -> Result<bool, StateError>;
     /// The line printed after a thread changed: the PR's bundle, read again.
     fn refresh(&self, slug: &str, pr: u64) -> String;
 }
@@ -169,7 +169,10 @@ pub(crate) fn act(host: &dyn Host, req: &Request<'_>, record: Record<'_>) -> Res
             "expected a review thread id (the `threadId` of the pickup listing)".to_owned(),
         ));
     }
-    if host.is_review(req.ws) {
+    if host
+        .is_review(req.ws)
+        .map_err(|why| refused(record, id, why.to_string()))?
+    {
         return Err(refused(record, id, "this is a review environment: nothing is posted to GitHub from here. Hold the feedback. The user posts it".to_owned()));
     }
     let text = reply_text(req.op, req.body).map_err(|Refusal(why)| refused(record, id, why))?;
@@ -332,8 +335,11 @@ pub(crate) fn run(
         return fail(io, USAGE);
     }
     let ws = match bound_workspace(env) {
-        Ok(ws) if claims(env, ws).is_some() => ws,
-        Ok(ws) => return fail(io, &format!("no workspace '{ws}'")),
+        Ok(ws) => match crate::state::exists(&env.meta(), ws) {
+            Ok(true) => ws,
+            Ok(false) => return fail(io, &format!("no workspace '{ws}'")),
+            Err(why) => return fail(io, &why.to_string()),
+        },
         Err(crate::registry::Failed(why)) => return fail(io, &why),
     };
 

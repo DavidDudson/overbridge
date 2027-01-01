@@ -1,5 +1,6 @@
 //! What the sidebar view needs of git and the reaper, which `ob-view` does not read.
 
+use ob_proto::state_view::Workspaces;
 use std::cell::LazyCell;
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -37,7 +38,7 @@ fn live(root: &Path, ws: &str, record: &Value, key: &str) -> bool {
         .get(key)
         .and_then(|mark| mark.get("heads"))
         .and_then(Value::as_object);
-    let repos = record.get("repos").and_then(Value::as_object);
+    let repos = crate::state_read::repos(ws, record);
 
     heads
         .zip(repos)
@@ -138,9 +139,11 @@ fn icebox_mark(
         .get(ws)
         .filter(|top| top.get("draftOnly") == Some(&Value::Bool(true)))?;
     let root = from.root;
-    let repos = record.get("repos")?.as_object()?;
+    let repos = crate::view_apps::repos_of(ws, record)
+        .inspect_err(|error| crate::state_read::report(error))
+        .unwrap_or_default();
     let after_days = repos
-        .keys()
+        .iter()
         .filter_map(|repo| {
             config_of(root, layers, ws, repo)
                 .ok()?
@@ -161,7 +164,7 @@ fn icebox_mark(
     }
     let git = ob_git::Git::default();
     let head_at = repos
-        .keys()
+        .iter()
         .filter_map(|repo| git.head_time_ms(&root.join(ws).join(repo)))
         .filter_map(|at| u64::try_from(at).ok())
         .max();
@@ -184,10 +187,14 @@ pub(crate) fn marks(
         machine,
         tops,
     } = from;
-    let state = json_at(&meta.join("state.json"));
-    let Some(workspaces) = state.get("workspaces").and_then(Value::as_object) else {
+    let Some(state) = crate::state_read::reported(meta) else {
         return BTreeMap::new();
     };
+    let Ok(all) = Workspaces::of(&state).inspect_err(|error| crate::state_read::report(error))
+    else {
+        return BTreeMap::new();
+    };
+    let workspaces = all.fields();
     let reaped = read_reap_marks(machine, now_ms);
     let done: Vec<String> = workspaces
         .keys()
@@ -198,7 +205,12 @@ pub(crate) fn marks(
         ob_git::Git::default(),
         meta.to_path_buf(),
         root.to_path_buf(),
-        Box::new(|ws| claims_of(&state, ws)),
+        Box::new(|ws| {
+            claims_of(&state, ws).unwrap_or_else(|fault| {
+                tracing::warn!(ws, %fault, "finish check skipped");
+                None
+            })
+        }),
         Box::new(|repo| default_base(root, repo)),
     )
     .holding(Box::new(|ws| {

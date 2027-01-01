@@ -60,12 +60,16 @@ async fn a_running_commands_last_lines_are_read_and_announced() {
     let init = r#"{"type":"system","subtype":"init","session_id":"s1","model":"m","permissionMode":"default"}"#;
     let started = r#"{"type":"system","subtype":"task_started","task_type":"local_bash","task_id":"k1","tool_use_id":"t1"}"#;
     let ended = r#"{"type":"system","subtype":"task_notification","task_id":"k1"}"#;
+    let flag = tmp.path().join("end");
+    let end = flag.display();
     let script = format!(
         r#"while IFS= read -r line; do
 case "$line" in
 *get_settings*) printf '%s\n' '{GUARDED}' ;;
-*halt*) printf '%s\n' '{ended}' ;;
-*'"type":"user"'*) printf '%s\n' '{init}' '{started}' ;;
+*'"type":"user"'*)
+  printf '%s\n' '{init}' '{started}'
+  while [ ! -e '{end}' ]; do sleep 0.05; done
+  printf '%s\n' '{ended}' ;;
 esac
 done"#
     );
@@ -94,30 +98,25 @@ done"#
         },
     )
     .unwrap();
-    // the start, the session line and the first look at the file
-    for _ in 0..3 {
+    let tails = || chat.events("w1", 0).unwrap().tails;
+    while tails().is_empty() {
         heard.recv().await.unwrap();
     }
 
     assert_eq!(
-        chat.events("w1", 0).unwrap().tails,
+        tails(),
         BTreeMap::from([("t1".to_owned(), "one\ntwo".to_owned())])
     );
 
-    chat.command(
-        "w1",
-        ChatCommand::Send {
-            text: "halt".to_owned(),
-        },
-    )
-    .unwrap();
+    std::fs::write(&flag, "").unwrap();
     // the ended command is announced, though it logs nothing
-    tokio::time::timeout(Duration::from_secs(5), heard.recv())
-        .await
-        .unwrap()
-        .unwrap();
-
-    assert_eq!(chat.events("w1", 0).unwrap().tails, BTreeMap::new());
+    tokio::time::timeout(Duration::from_secs(5), async {
+        while !tails().is_empty() {
+            heard.recv().await.unwrap();
+        }
+    })
+    .await
+    .unwrap();
 }
 
 #[tokio::test]
@@ -190,6 +189,39 @@ async fn a_session_is_held_while_a_prompt_waits_and_free_once_its_turn_ends() {
     assert_eq!(
         (idle, working.is_some(), asked, chat.held("w1")),
         (None, true, Some(Held::Prompt), None)
+    );
+}
+
+#[tokio::test]
+async fn a_message_queued_mid_turn_is_read_back_and_said_once_the_turn_ends() {
+    let chat = fake(GUARDED);
+    chat.start("w1", false).await.unwrap();
+    let send = |text: &str| ChatCommand::Send {
+        text: text.to_owned(),
+    };
+    chat.command("w1", send("one")).unwrap();
+    heard(&chat, 0, 2).await;
+    chat.command("w1", send("two")).unwrap();
+    let queued = chat.events("w1", 0).unwrap().queued;
+    let allow = ChatCommand::PermissionReply {
+        request: "r1".to_owned(),
+        verdict: Verdict::Allow,
+        mode: None,
+        message: None,
+        command: None,
+    };
+    chat.command("w1", allow).unwrap();
+    let after = heard(&chat, 2, 3).await;
+
+    assert_eq!(
+        (queued, after.get(2), chat.events("w1", 0).unwrap().queued),
+        (
+            vec!["two".to_owned()],
+            Some(&ChatEvent::User {
+                text: "two".to_owned()
+            }),
+            Vec::new()
+        )
     );
 }
 

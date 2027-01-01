@@ -196,3 +196,26 @@ fn a_live_app_is_left_over_when_its_owner_is_gone_or_finished() {
         ]
     );
 }
+
+#[rstest::rstest]
+#[case::not_json("{", "state.json: EOF")]
+#[case::renamed_key(
+    r#"{"version":1,"workspace":{}}"#,
+    "state.json: workspaces is missing, not a mapping"
+)]
+#[case::repos_list(
+    r#"{"version":1,"workspaces":{"w1":{"repos":[]}}}"#,
+    "state.json: workspaces.w1.repos is an array"
+)]
+fn a_damaged_state_is_an_error_not_an_empty_view(#[case] state: &str, #[case] want: &str) {
+    let dir = tempfile::tempdir().expect("tmp");
+    let root = dir.path();
+
+    put(&root.join(".overbridge/state.json"), state);
+
+    let error = input(&root.join(".overbridge"), root)
+        .err()
+        .unwrap_or_default();
+
+    assert!(error.starts_with(want), "{error}");
+}

@@ -173,6 +173,194 @@ fn a_command_cannot_be_added_to_a_tool_that_runs_none() {
     assert_eq!(stream.permissions().count(), 1);
 }
 
+fn send(stream: &mut LiveStream, text: &str) -> String {
+    stream
+        .command(ChatCommand::Send {
+            text: text.to_owned(),
+        })
+        .unwrap()
+        .0
+}
+
+/// The content of each user line, or the subtype of each control line.
+fn gist(lines: &str) -> Vec<String> {
+    lines
+        .lines()
+        .map(|line| {
+            let line: Value = serde_json::from_str(line).unwrap();
+            let said = &line["message"]["content"];
+            said.as_str()
+                .or_else(|| line["request"]["subtype"].as_str())
+                .unwrap()
+                .to_owned()
+        })
+        .collect()
+}
+
+fn ended(stream: &mut LiveStream) -> (Vec<ChatEvent>, Vec<String>) {
+    result_of(stream, "success")
+}
+
+/// The end an interrupted turn reports.
+fn interrupted(stream: &mut LiveStream) -> (Vec<ChatEvent>, Vec<String>) {
+    result_of(stream, "error_during_execution")
+}
+
+fn result_of(stream: &mut LiveStream, subtype: &str) -> (Vec<ChatEvent>, Vec<String>) {
+    let heard = stream.hear(
+        &json!({"type":"result","is_error":subtype != "success","subtype":subtype}).to_string(),
+    );
+
+    (heard.events, gist(&heard.reply.unwrap_or_default()))
+}
+
+fn queued(stream: &LiveStream) -> Vec<&str> {
+    stream.queued().collect()
+}
+
+#[test]
+fn a_message_sent_mid_turn_goes_when_the_turn_ends_one_a_turn() {
+    let mut stream = LiveStream::default();
+
+    let written = ["a", "b", "c"].map(|text| gist(&send(&mut stream, text)));
+    let turns = [
+        ended(&mut stream).1,
+        ended(&mut stream).1,
+        ended(&mut stream).1,
+    ];
+
+    assert_eq!(written, [vec!["a".to_owned()], Vec::new(), Vec::new()]);
+    assert_eq!(
+        turns,
+        [vec!["b".to_owned()], vec!["c".to_owned()], Vec::new()]
+    );
+    assert!(!stream.turning());
+}
+
+#[test]
+fn send_now_interrupts_and_the_message_follows_without_an_error() {
+    let mut stream = LiveStream::default();
+    send(&mut stream, "a");
+    send(&mut stream, "b");
+
+    let (line, _) = stream.command(ChatCommand::SendNow).unwrap();
+
+    assert_eq!(gist(&line), ["interrupt"]);
+    assert_eq!(
+        interrupted(&mut stream),
+        (
+            vec![ChatEvent::TurnEnd { failed: false }],
+            vec!["b".to_owned()]
+        )
+    );
+}
+
+#[test]
+fn a_stop_keeps_the_queue_until_the_next_send() {
+    let mut stream = LiveStream::default();
+    send(&mut stream, "a");
+    send(&mut stream, "b");
+    stream.command(ChatCommand::Interrupt).unwrap();
+
+    let released = interrupted(&mut stream).1;
+    let held = queued(&stream).join(",");
+    let next = gist(&send(&mut stream, "c"));
+
+    assert_eq!((released, held.as_str()), (Vec::new(), "b"));
+    assert_eq!((next, queued(&stream)), (vec!["b".to_owned()], vec!["c"]));
+}
+
+#[test]
+fn a_failure_that_beat_the_stop_still_holds_the_queue() {
+    let mut stream = LiveStream::default();
+    send(&mut stream, "a");
+    send(&mut stream, "b");
+    stream.command(ChatCommand::SendNow).unwrap();
+
+    let (events, released) = result_of(&mut stream, "error_max_turns");
+
+    assert_eq!(events.last(), Some(&ChatEvent::TurnEnd { failed: true }));
+    assert_eq!((released, queued(&stream)), (Vec::new(), vec!["b"]));
+}
+
+#[test]
+fn a_full_input_keeps_the_message_for_the_next_send() {
+    let mut stream = LiveStream::default();
+    send(&mut stream, "a");
+    send(&mut stream, "b");
+    stream.reading(false);
+
+    let released = ended(&mut stream).1;
+    let kept = queued(&stream).join(",");
+    stream.reading(true);
+
+    assert_eq!((released, kept.as_str()), (Vec::new(), "b"));
+    assert_eq!(gist(&send(&mut stream, "c")), ["b"]);
+}
+
+#[test]
+fn a_full_queue_refuses_the_next_message() {
+    let mut stream = LiveStream::default();
+    send(&mut stream, "running");
+    for _ in 0..32 {
+        send(&mut stream, "waits");
+    }
+
+    let refused = stream.command(ChatCommand::Send {
+        text: "one more".to_owned(),
+    });
+
+    assert_eq!(
+        (refused, queued(&stream).len()),
+        (Err(Refused::QueueFull), 32)
+    );
+}
+
+#[test]
+fn unqueue_drops_the_oldest_and_refuses_an_empty_queue() {
+    let mut stream = LiveStream::default();
+    send(&mut stream, "a");
+    send(&mut stream, "b");
+
+    stream.command(ChatCommand::Unqueue).unwrap();
+
+    assert_eq!(
+        [ChatCommand::Unqueue, ChatCommand::SendNow].map(|command| stream.command(command)),
+        [Err(Refused::NothingQueued), Err(Refused::NothingQueued)]
+    );
+}
+
+#[test]
+fn a_model_pick_waits_for_the_turn_to_end_and_goes_before_the_queued_message() {
+    let mut stream = LiveStream::default();
+    send(&mut stream, "a");
+    send(&mut stream, "b");
+    let pick = ChatCommand::SetModel {
+        model: Some("haiku".to_owned()),
+        effort: Some("default".to_owned()),
+    };
+
+    let (now, _) = stream.command(pick).unwrap();
+    let heard = stream.hear(&json!({"type":"result","is_error":false}).to_string());
+    let lines: Vec<Value> = heard
+        .reply
+        .unwrap()
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+
+    assert_eq!(now, "");
+    assert_eq!(
+        lines[0]["request"],
+        json!({"subtype":"set_model","model":"haiku"})
+    );
+    assert_eq!(
+        lines[1]["request"],
+        json!({"subtype":"apply_flag_settings","settings":{"effortLevel":null}})
+    );
+    assert_eq!(lines[2]["message"]["content"], "b");
+}
+
 #[test]
 fn a_question_reply_adds_the_answers_to_the_input() {
     let mut stream = asked(
@@ -280,4 +468,27 @@ fn a_background_script_does_not_end_at_its_receipt() {
     let receipt = json!({"type":"user","tool_use_result":{"asyncDispatched":true,"evalId":1},"message":{"content":[{"type":"tool_result","tool_use_id":"a","content":"(dispatched #1)"}]}});
 
     assert_eq!(heard(&mut stream, &receipt), []);
+}
+
+#[test]
+fn a_turn_that_fails_on_its_own_keeps_the_queue() {
+    let mut stream = LiveStream::default();
+    send(&mut stream, "a");
+    send(&mut stream, "b");
+
+    let released = stream
+        .hear(r#"{"type":"result","subtype":"error_during_execution","is_error":true}"#)
+        .reply;
+
+    assert_eq!((released, queued(&stream)), (None, vec!["b"]));
+}
+
+#[test]
+fn a_background_subagents_call_begins_no_turn() {
+    let mut stream = LiveStream::default();
+    let line = json!({"type":"assistant","parent_tool_use_id":"a1","message":{"id":"m","content":[{"type":"tool_use","id":"t","name":"Read","input":{}}]}});
+
+    stream.hear(&line.to_string());
+
+    assert!(!stream.turning());
 }

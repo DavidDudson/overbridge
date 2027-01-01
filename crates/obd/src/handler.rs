@@ -721,7 +721,10 @@ fn reads_worktrees(path: &str) -> bool {
 
 fn reads_diff(core: &Core, path: &str) -> bool {
     (core.diffs().is_some() && reads_worktrees(path))
-        || ((path == PR_DIFF || path == PR_THREADS) && core.pr_diff().is_some())
+        || ((path == PR_DIFF
+            || path == PR_THREADS
+            || path.starts_with(crate::finished_diff_run::PREFIX))
+            && core.pr_diff().is_some())
 }
 
 /// Pick the route.
@@ -930,7 +933,7 @@ mod tests {
         let body: Value = serde_json::from_str(&reply.body).unwrap();
         assert_eq!(body["version"], "v2.2.0");
         assert_eq!(body["buildTime"], 1000.0);
-        assert_eq!(body["protocol"], 2);
+        assert_eq!(body["protocol"], 3);
         assert_eq!(body["pid"], 42);
         assert_eq!(body["exeReplaced"], false);
         assert!(!item.draining(), "reading hello never drains");

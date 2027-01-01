@@ -342,7 +342,8 @@ impl Tabs {
             ViewKey::Finished
             | ViewKey::FinishedSummary(_)
             | ViewKey::FinishedTurns(_)
-            | ViewKey::FinishedTurn(..) => open == Some(Tab::Finished),
+            | ViewKey::FinishedTurn(..)
+            | ViewKey::FinishedDiff(_) => open == Some(Tab::Finished),
             ViewKey::Automation(_) => open == Some(Tab::Audit),
             ViewKey::Releases => open == Some(Tab::Changelog),
             ViewKey::Settings => matches!(open, Some(Tab::Settings | Tab::Welcome)),
@@ -462,7 +463,8 @@ impl Tabs {
             ViewKey::Finished
             | ViewKey::FinishedSummary(_)
             | ViewKey::FinishedTurns(_)
-            | ViewKey::FinishedTurn(..) => self.finished.refresh(&fetch, key),
+            | ViewKey::FinishedTurn(..)
+            | ViewKey::FinishedDiff(_) => self.finished.refresh(&fetch, key),
             ViewKey::Automation(_) => self.audit.refresh(&fetch, key),
             ViewKey::Armadas => self.armada.refresh(&fetch),
             ViewKey::ArmadaSummary(_) => self.armada.refresh_summary(&fetch, key),

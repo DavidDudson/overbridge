@@ -198,6 +198,8 @@ mod findings_glue;
 mod findings_host;
 #[path = "finish_bar.rs"]
 mod finish_bar;
+#[path = "finished_diff_host.rs"]
+mod finished_diff_host;
 #[path = "finished_glue.rs"]
 mod finished_glue;
 #[path = "finished_host.rs"]
@@ -2395,9 +2397,7 @@ impl Shell {
         let changed = self.tabs.apply(key, body)
             && (*key != ViewKey::Procs || self.open_tab() == Some(Tab::Perf));
         changelog_host::read(self, key);
-        if *key == ViewKey::Finished {
-            self.read_picked_unread(cx);
-        }
+        finished_diff_host::read(self, key, cx);
         if changed || suggested || apps || heads || repos || artifacts || findings {
             cx.notify();
         }
@@ -2469,7 +2469,11 @@ impl Shell {
         .into_any_element()
     }
 
-    fn finished_area(&self, cx: &Context<'_, Self>) -> AnyElement {
+    fn finished_area(&mut self, cx: &Context<'_, Self>) -> AnyElement {
+        if let Some(whole) = finished_diff_host::area(self, cx) {
+            return whole;
+        }
+        finished_diff_host::sync(self);
         let shell = cx.entity().downgrade();
         let on_select: finished_view::OnSelect = Rc::new(move |ws, _, cx| {
             shell
@@ -2522,8 +2526,18 @@ impl Shell {
                 .unwrap_or_default();
         });
 
+        let shell = cx.entity().downgrade();
+        let on_whole: finished_view::OnWhole = Rc::new(move |_, cx| {
+            shell
+                .update(cx, finished_diff_host::open)
+                .unwrap_or_default();
+        });
+
         finished_view::screen(
-            self.tabs.finished_shown(),
+            finished_view::Shown {
+                pane: self.tabs.finished_shown(),
+                listed: self.finished.whole.listed.as_ref(),
+            },
             finished_view::Header {
                 back,
                 find: &self.finished.field,
@@ -2531,6 +2545,7 @@ impl Shell {
             &self.pane_scrolls.finished,
             &self.theme,
             &finished_view::Handlers {
+                whole: on_whole,
                 select: on_select,
                 fold: on_fold,
                 restart: on_restart,
@@ -4239,6 +4254,9 @@ impl Shell {
     fn apply_theme(&mut self, theme: Theme, cx: &mut Context<'_, Self>) {
         self.diffs.set_theme(theme.clone());
         self.reviews.diff.set_theme(theme.clone());
+        if let Some(pane) = self.finished.whole.pane.as_mut() {
+            pane.set_theme(theme.clone());
+        }
         proposals_side::set_theme(self, &theme);
         kit::apply(&theme, cx);
         self.panes.terminals.set_theme(theme.clone());
@@ -5666,6 +5684,7 @@ impl Shell {
             || self.leave_perf_filter(keystroke, window, cx)
             || list_search::search_key(self, keystroke, window, cx)
             || finished_glue::find_key(self, keystroke, window, cx)
+            || finished_diff_host::key(self, keystroke, window, cx)
             || settings_host::leave_find(self, keystroke, window, cx)
     }
 
@@ -6206,6 +6225,7 @@ impl Shell {
         self.load_column(cx);
         self.release_hidden_top(window, cx);
         self.header_row.width = f32::from(viewport.width) - sizes.sidebar;
+        finished_diff_host::fit(self, window);
         if let Some(workspace) = self.diff_on_screen()
             && let shown = if self.full_diff() == Some(workspace.as_str()) {
                 Placement::Full

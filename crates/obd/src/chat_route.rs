@@ -26,6 +26,7 @@ const WRITE: &str = "/chat/";
 const READ: &str = "/view/chat/";
 const TURN_RUNS: &str = "a turn is running";
 const PROMPT_OPEN: &str = "a prompt is waiting for an answer";
+const MESSAGE_QUEUED: &str = "a message is queued";
 /// How long the terminal agent has to leave before it is killed.
 const STOP_WAIT: Duration = Duration::from_secs(10);
 
@@ -130,11 +131,17 @@ fn read(chat: &ChatHandle, ws: &str, query: &str) -> Reply {
         .and_then(|from| from.parse().ok())
         .unwrap_or_default();
     let body = chat.events(ws, from).map_or_else(
-        || json!({ "state": "none", "next": 0, "events": [] }),
+        || json!({ "state": "none", "next": 0, "events": [], "queued": [] }),
         |found| {
             let state = if found.running { "running" } else { "ended" };
 
-            let mut body = json!({ "state": state, "next": found.next, "events": found.events });
+            let mut body = json!({
+                "state": state,
+                "next": found.next,
+                "events": found.events,
+                "queued": found.queued,
+                "turning": found.turning,
+            });
             if !found.tails.is_empty()
                 && let Some(fields) = body.as_object_mut()
             {
@@ -184,8 +191,8 @@ async fn take_over(host: &Host, sessions: &SessionHandle, ws: &str) -> Result<()
 }
 
 async fn start(host: &Host, sessions: Option<&SessionHandle>, ws: &str, body: &[u8]) -> Reply {
-    if !spawn_run::exists(&host.root, ws) {
-        return failure(404, &format!("no workspace {ws}"));
+    if let Some((status, why)) = spawn_run::missing(&host.root, ws) {
+        return failure(status, &why);
     }
     let _driver = host.drivers.claim(ws).await;
     if in_terminal(sessions, ws) {
@@ -207,6 +214,7 @@ async fn start(host: &Host, sessions: Option<&SessionHandle>, ws: &str, body: &[
 fn chat_busy(host: &Host, ws: &str) -> Option<&'static str> {
     match host.chat.held(ws) {
         Some(Held::Turn) => Some(TURN_RUNS),
+        Some(Held::Queued) => Some(MESSAGE_QUEUED),
         Some(Held::Prompt) => Some(PROMPT_OPEN),
         None => terminal_busy(&host.root, ws),
     }
