@@ -35,6 +35,8 @@ const READ_LIMIT: Duration = Duration::from_secs(130);
 pub(super) struct TicketHost {
     pub(super) open: Option<TicketReader>,
     scroll: ScrollHandle,
+    /// Where the side column is scrolled to, which follows the picked link.
+    details: ScrollHandle,
     /// The link the keys have picked, counted among the side column's links.
     picked: Option<usize>,
     /// The number of the last read asked for, never reused, so a late reply names no later one.
@@ -90,6 +92,11 @@ fn read(shell: &mut Shell, fresh: bool, cx: &Context<'_, Shell>) {
     };
     shell.work.ticket.picked = None;
     shell.work.ticket.scroll.set_offset(point(px(0.0), px(0.0)));
+    shell
+        .work
+        .ticket
+        .details
+        .set_offset(point(px(0.0), px(0.0)));
     let daemon = shell
         .reach
         .daemon
@@ -152,6 +159,23 @@ fn pick(shell: &mut Shell, forward: bool) {
             .unwrap_or_default(),
         (Some(at), false) => at.checked_sub(1).unwrap_or(last),
     });
+    reveal_picked(&shell.work.ticket);
+}
+
+fn reveal_picked(host: &TicketHost) {
+    let (Some(at), Some(reader)) = (host.picked, host.open.as_ref()) else {
+        return;
+    };
+    let line = reader
+        .facts()
+        .iter()
+        .enumerate()
+        .filter(|(_, line)| line.open.is_some())
+        .nth(at)
+        .map(|(index, _)| index);
+    if let Some(line) = line {
+        host.details.scroll_to_item(line);
+    }
 }
 
 pub(super) fn follow(shell: &mut Shell, target: TicketRef, cx: &Context<'_, Shell>) {
@@ -177,6 +201,11 @@ fn back(shell: &mut Shell, cx: &Context<'_, Shell>) {
 }
 
 fn retry(shell: &mut Shell, cx: &Context<'_, Shell>) {
+    // a held key would pile reads behind the one in flight, which is the one waited for
+    let reading = shell.work.ticket.open.as_ref().map(TicketReader::read);
+    if matches!(reading, Some(TicketRead::Loading)) {
+        return;
+    }
     let number = shell.work.ticket.next_read();
     shell.work.ticket.open = shell
         .work
@@ -393,6 +422,7 @@ fn facts(shell: &Shell, reader: &TicketReader, cx: &Context<'_, Shell>) -> AnyEl
         .id("ticket-facts")
         .size_full()
         .overflow_y_scroll()
+        .track_scroll(&shell.work.ticket.details)
         .flex()
         .flex_col()
         .gap(px(f32::from(space::S4)))
