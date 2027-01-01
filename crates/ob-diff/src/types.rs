@@ -1,5 +1,6 @@
 //! The data the focused diff passes between its steps.
 
+use ob_lang::{Languages, LineRules};
 use std::collections::HashSet;
 use std::fmt;
 
@@ -201,6 +202,8 @@ pub struct AnalyzedFile {
     /// On the file that shows a change: the other files that carry the same one.
     pub repeats: Vec<String>,
     pub hunks: Vec<AnalyzedHunk>,
+    /// The rules its language was judged by, which its drawing reads again.
+    pub rules: &'static LineRules,
 }
 
 pub fn changes(file: &AnalyzedFile) -> impl Iterator<Item = &Change> {
@@ -234,4 +237,6 @@ pub struct FocusOptions {
     pub context: Option<usize>,
     /// Hide every import change without a trace: whole import blocks, and import lines inside a block that also changes code.
     pub hide_imports: bool,
+    /// What each file is read by; a file of none is judged by its lines alone.
+    pub languages: Languages,
 }

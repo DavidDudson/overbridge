@@ -461,3 +461,52 @@ fn a_pr_created_through_overbridge_is_recorded() -> Res<()> {
 
     Ok(())
 }
+
+#[test]
+fn what_shipped_is_kept_on_the_claimed_layer() -> Res<()> {
+    let world = world("")?;
+    let sandbox = tempfile::tempdir()?;
+    let bin = sandbox.path().join("bin");
+    let spec: Value = serde_json::from_str(
+        r#"{"state":{"version":1,"workspaces":{"w1":{"repos":{"app":{"branch":"feat/x"},"lib":{"branch":"feat/y"}}}}},"catalogJson":{},"heads":{"w1/app":"feat/x","w1/lib":"feat/y"},"prs":{}}"#,
+    )?;
+    build(&world, &spec, &bin)?;
+    exe::write(&bin.join("gh"), "#!/bin/sh\necho '{\"number\":7}'\n")?;
+    let path = format!(
+        "{}:{}",
+        bin.display(),
+        std::env::var("PATH").unwrap_or_default()
+    );
+    let run = |words: &[&str]| {
+        let words: Vec<String> = words.iter().map(|word| (*word).to_owned()).collect();
+
+        drive(&world, None, &words, &[("PATH", path.as_str())])
+    };
+
+    let unnamed = run(&["pr", "--ws", "w1", "--shipped", "The list is cached."])?;
+    let named = run(&[
+        "pr",
+        "app",
+        "--ws",
+        "w1",
+        "--shipped",
+        "The list is cached.",
+    ])?;
+    let record: Value = serde_json::from_str(&std::fs::read_to_string(
+        world.root.join(".overbridge/outcomes/w1.json"),
+    )?)?;
+
+    assert_eq!(
+        (unnamed.code, unnamed.err.as_str(), named.code),
+        (1, "overbridge: --shipped needs a repo: name one", 0),
+        "{}",
+        named.err
+    );
+    assert_eq!(
+        record["layers"]["app@feat/x"]["shipped"],
+        "The list is cached."
+    );
+    assert_eq!(record["layers"]["lib@feat/y"], Value::Null);
+
+    Ok(())
+}

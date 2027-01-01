@@ -11,6 +11,7 @@ publish.workspace = true
 
 [dependencies]
 ob-shellview = { path = "../ob-shellview" }
+ob-lang = { path = "../ob-lang" }
 ob-provider = { path = "../ob-provider" }
 
 [lints]

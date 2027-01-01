@@ -254,6 +254,8 @@ impl AppsMenu {
             | ViewKey::Components
             | ViewKey::Finished
             | ViewKey::FinishedSummary(_)
+            | ViewKey::FinishedTurns(_)
+            | ViewKey::FinishedTurn(..)
             | ViewKey::ArmadaSummary(_)
             | ViewKey::Tasks(_)
             | ViewKey::Inbox(_)
@@ -261,6 +263,7 @@ impl AppsMenu {
             | ViewKey::WsChecks(_)
             | ViewKey::Checkout(_)
             | ViewKey::Thread
+            | ViewKey::Chat(_)
             | ViewKey::Artifacts(_)
             | ViewKey::Artifact(..)
             | ViewKey::Checks => false,

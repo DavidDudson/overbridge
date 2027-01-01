@@ -381,7 +381,7 @@ impl Shared {
         let why = why.to_owned();
 
         drop(tokio::task::spawn_blocking(move || {
-            let log = ob_cli::automation_log(meta.parent().unwrap_or(&meta), &meta);
+            let log = ob_automation::root_log(meta.parent().unwrap_or(&meta), &meta);
             log.note(&Note::new(("webhook", "refresh"), outcome, &why).target(&repo));
         }));
     }

@@ -1,11 +1,14 @@
 //! Focus by function: each hunk is padded with its file's unchanged text, so a changed item is drawn whole and the
-//! others fold to the line that names them. Patches are still built from the unpadded hunks.
+//! others fold away, `Signatures` picking which of their naming lines stay. Patches are still built from the
+//! unpadded hunks.
 
 use std::cmp::Reverse;
 use std::ops::{Range, RangeInclusive};
 
 use ob_diff::{DiffLine, FileDiff, FileStatus, Hunk, LineKind};
 use ob_proto::gui::{ItemSpan, SourceNote};
+
+use crate::prefs::Signatures;
 
 /// A longer item keeps only its context lines; the rest opens from its gaps.
 pub(crate) const ITEM_LIMIT: usize = 200;
@@ -160,6 +163,7 @@ struct Spot<'a> {
     at: usize,
     kind: LineKind,
     noisy: bool,
+    text: &'a str,
     shown: &'a mut bool,
 }
 
@@ -174,6 +178,65 @@ impl Spot<'_> {
     }
 }
 
+fn indent(text: &str) -> usize {
+    text.len().saturating_sub(text.trim_start().len())
+}
+
+/// A removed attribute or decorator right above what is left of the item at `span` was its own. A blank line or
+/// closing brace outside its brackets ends it.
+fn lost_attribute(spots: &[Spot<'_>], span: &RangeInclusive<usize>) -> bool {
+    let above = spots
+        .iter()
+        .take_while(|spot| spot.at == *span.start() && spot.kind == LineKind::Removed)
+        .count();
+    spots
+        .iter()
+        .take(above)
+        .rev()
+        .scan(0_isize, |open, spot| {
+            let outside = *open <= 0;
+            for bracket in spot.text.chars() {
+                match bracket {
+                    ')' | ']' | '}' => *open = open.saturating_add(1),
+                    '(' | '[' | '{' => *open = open.saturating_sub(1),
+                    _ => {}
+                }
+            }
+            Some((outside, spot))
+        })
+        .take_while(|(outside, spot)| !(*outside && matches!(spot.text.trim(), "" | "}")))
+        .any(|(_, spot)| {
+            let text = spot.text.trim_start();
+            !spot.noisy && (text.starts_with("#[") || text.starts_with('@'))
+        })
+}
+
+/// What was removed right below the item was its end when it sat deeper than the item's header line.
+fn lost_tail(after: &[Spot<'_>], end: usize, header: usize) -> bool {
+    after
+        .iter()
+        .take_while(|spot| spot.at == end.saturating_add(1) && spot.kind == LineKind::Removed)
+        .find(|spot| !spot.text.trim().is_empty())
+        .is_some_and(|spot| !spot.noisy && indent(spot.text) > header)
+}
+
+/// Whether the item at `span` holds a change to read. `spots` are its lines and `after` what follows them.
+fn touched(
+    spots: &[Spot<'_>],
+    after: &[Spot<'_>],
+    span: &RangeInclusive<usize>,
+    header: usize,
+) -> bool {
+    let tail = spots
+        .iter()
+        .find(|spot| spot.at == header && spot.kind != LineKind::Removed)
+        .is_some_and(|spot| lost_tail(after, *span.end(), indent(spot.text)));
+    tail || lost_attribute(spots, span)
+        || spots
+            .iter()
+            .any(|spot| spot.inside(span) && spot.changed() && !spot.noisy)
+}
+
 /// Items by where they start, outermost first.
 fn ordered(items: &[ItemSpan]) -> Vec<ItemSpan> {
     let mut sorted = items.to_vec();
@@ -182,12 +245,13 @@ fn ordered(items: &[ItemSpan]) -> Vec<ItemSpan> {
 }
 
 /// Turns `mask`, the context rule over the padded `file`, into the view by function. `noise` marks, per hunk and
-/// line, the changes the analysis hides.
+/// line, the changes the analysis hides; `signatures` says which unchanged header lines are added.
 pub(crate) fn fold(
     file: &FileDiff,
     mask: &mut [Vec<bool>],
     noise: &[Vec<bool>],
     items: &[ItemSpan],
+    signatures: Signatures,
 ) {
     let lines = file.hunks.iter().flat_map(|hunk| &hunk.lines);
     let mut spots: Vec<Spot<'_>> = places(1, &lines.cloned().collect::<Vec<_>>())
@@ -202,6 +266,7 @@ pub(crate) fn fold(
             at,
             kind: text.kind,
             noisy,
+            text: &text.text,
             shown,
         })
         .collect();
@@ -218,21 +283,32 @@ pub(crate) fn fold(
             continue;
         }
         let run = within(&spots, &span);
-        let Some(inside) = spots.get_mut(run) else {
+        let Some((head, after)) = spots.split_at_mut_checked(run.end) else {
+            continue;
+        };
+        let Some(inside) = head.get_mut(run) else {
             continue;
         };
         let header = line(item.header);
         if item.container {
+            let named = match signatures {
+                Signatures::On => true,
+                Signatures::Changed => touched(inside, after, &span, header),
+                Signatures::Off => false,
+            };
             for spot in inside.iter_mut().filter(|spot| !spot.changed()) {
-                *spot.shown |= spot.at == header || spot.at == *span.end();
+                *spot.shown |= named && (spot.at == header || spot.at == *span.end());
             }
             continue;
         }
         folded_to = *span.end();
-        let read = inside
-            .iter()
-            .any(|spot| spot.inside(&span) && spot.changed() && !spot.noisy);
+        let read = touched(inside, after, &span, header);
         let long = span.end().saturating_sub(*span.start()) >= ITEM_LIMIT;
+        let named = match signatures {
+            Signatures::On => true,
+            Signatures::Changed => read,
+            Signatures::Off => false,
+        };
         for spot in inside.iter_mut().filter(|spot| spot.inside(&span)) {
             let hidden = spot.changed() && spot.noisy;
             match (read, long) {
@@ -240,7 +316,7 @@ pub(crate) fn fold(
                 (true, true) => {}
                 (false, _) => *spot.shown &= spot.changed(),
             }
-            *spot.shown |= spot.at == header && spot.kind != LineKind::Removed && !hidden;
+            *spot.shown |= named && spot.at == header && spot.kind != LineKind::Removed && !hidden;
         }
     }
 }
@@ -334,7 +410,12 @@ mod tests {
             hunks: vec![HunkNote {
                 blocks: blocks
                     .iter()
-                    .map(|&reason| BlockNote { reason, note: None })
+                    .map(|&reason| BlockNote {
+                        reason,
+                        note: None,
+                        key: None,
+                        judged: None,
+                    })
                     .collect(),
                 item: None,
             }],
@@ -357,16 +438,84 @@ mod tests {
     fn a_one_line_change_draws_its_whole_function_and_folds_the_others() {
         let state = focused(ONE_LINE, source(20, &[(1, 5), (7, 14), (16, 19)]), &[None]);
 
-        assert_eq!(drawn(&state), "1 G5 7 8 9 - 10 11 12 13 14 G1 16 G4");
+        assert_eq!(drawn(&state), "G6 7 8 9 - 10 11 12 13 14 G6");
+    }
+
+    #[test]
+    fn a_removed_attribute_names_the_function_below_it_and_a_removed_brace_does_not() {
+        let cases = [
+            ("-#[must_use]\n", 3, "G3 4 - 5 6 7 8 G4"),
+            ("-#[cfg_attr(\n-    test\n-)]\n", 5, "G3 4 - - - 5 6 7 8 G4"),
+            (
+                "-#[cfg_attr(\n-    test,\n-\n-    must_use\n-)]\n",
+                7,
+                "G3 4 - - - - - 5 6 7 8 G4",
+            ),
+            ("-}\n", 3, "G3 4 - G8"),
+        ];
+        for (removed, old, want) in cases {
+            let diff = format!("@@ -4,{old} +4,2 @@\n l4\n{removed} l5\n");
+
+            let state = focused(&diff, source(12, &[(1, 3), (5, 8)]), &[None]);
+
+            assert_eq!(drawn(&state), want, "{removed}");
+        }
+    }
+
+    #[test]
+    fn a_removal_below_an_item_is_its_own_only_when_indented_under_its_header() {
+        let cases = [("  gone", "G4 5 6 7 - 8 G4"), ("gone", "G7 - 8 G4")];
+        for (removed, want) in cases {
+            let diff = format!("@@ -7,2 +7,1 @@\n   l7\n-{removed}\n");
+            let mut note = source(12, &[(5, 7)]);
+            for line in note.lines.iter_mut().skip(5).take(2) {
+                line.insert_str(0, "  ");
+            }
+
+            let state = focused(&diff, note, &[None]);
+
+            assert_eq!(drawn(&state), want, "{removed}");
+        }
+    }
+
+    #[test]
+    fn signatures_pick_which_item_and_container_lines_are_added() {
+        // an impl of two functions around line 10's change, then an unchanged impl
+        let item = |start, end, container| ItemSpan {
+            start,
+            header: start,
+            end,
+            container,
+        };
+        let cases = [
+            (Signatures::On, "G1 2 3 G4 8 9 - 10 11 G2 14 G1 16 G3 20"),
+            (Signatures::Changed, "G1 2 G5 8 9 - 10 11 G2 14 G6"),
+            (Signatures::Off, "G7 8 9 - 10 11 G9"),
+        ];
+        for (signatures, want) in cases {
+            let mut note = source(20, &[]);
+            note.items = vec![
+                item(2, 14, true),
+                item(3, 6, false),
+                item(8, 11, false),
+                item(16, 20, true),
+            ];
+            let mut state = focused(ONE_LINE, note, &[None]);
+
+            state.set_signatures(signatures, 80);
+
+            assert_eq!(drawn(&state), want, "{signatures:?}");
+        }
     }
 
     #[test]
     fn a_function_whose_only_change_is_noise_stays_folded_and_says_why() {
-        let state = focused(
+        let mut state = focused(
             ONE_LINE,
             source(20, &[(7, 14)]),
             &[Some(HideReason::Comments)],
         );
+        state.set_signatures(Signatures::On, 80);
         let why = state
             .layout()
             .window(0, state.layout().len())
@@ -507,7 +656,7 @@ mod tests {
         state.set_focus(vec![note(&one), note(&one)], 80);
         let closed = drawn(&state);
 
-        state.pick_row(3, 80);
+        state.pick_row(2, 80);
         assert!(state.open_gap(80), "{closed}");
 
         let second = closed

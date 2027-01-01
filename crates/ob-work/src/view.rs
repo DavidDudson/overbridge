@@ -6,6 +6,7 @@
 use ob_cli::Env;
 use ob_cli::git::Cli;
 use ob_fs::liveness::pid_alive;
+use ob_prlist::Bots;
 use ob_proto::gui::WorkRow;
 use ob_provider::Registry;
 use ob_view::read::{Probe, Settings, view_with};
@@ -16,8 +17,8 @@ const USAGE: &str = "usage: overbridge view sidebar|requests|worklist|prs [revie
 
 pub(crate) fn run(
     env: &Env,
+    (bots, providers): (Bots, Registry),
     server: &dyn Server,
-    providers: Registry,
     args: &[&str],
     io: &mut Io<'_>,
 ) -> Exit {
@@ -47,7 +48,13 @@ pub(crate) fn run(
 
     let facts = |rows: &[WorkRow]| worklist_facts(env, &Cli, rows);
 
-    match view_with(&env.meta(), &args.join("/"), probe, &settings, &facts) {
+    match view_with(
+        &env.meta(),
+        &args.join("/"),
+        (probe, bots),
+        &settings,
+        &facts,
+    ) {
         Ok(model) => match writeln!(io.out, "{model}") {
             Ok(()) => Exit::Code(0),
             Err(_) => Exit::Code(1),
@@ -81,8 +88,8 @@ mod tests {
         let (mut out, mut err) = (Vec::new(), Vec::new());
         let exit = run(
             &env,
+            (crate::testkit_bots::BOTS, ob_provider::registry![]),
             &crate::NoServer,
-            ob_provider::Registry::new(&[], &[]),
             words,
             &mut Io {
                 now_ms: 0,

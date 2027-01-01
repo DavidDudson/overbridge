@@ -128,21 +128,9 @@ pub(crate) fn workspace_in(root: &Path, dir: &Path) -> Option<String> {
 
 /// The repos `ws` claims, in state order, or the reason there is no such workspace.
 pub(crate) fn repos_of(env: &Env, ws: &str) -> Result<Vec<String>, Failed> {
-    let text = std::fs::read_to_string(env.meta().join("state.json")).unwrap_or_default();
-    let state: serde_json::Value = if text.is_empty() {
-        json!({"version": 1, "workspaces": {}})
-    } else {
-        serde_json::from_str(&text).map_err(|source| Failed(source.to_string()))?
-    };
-    let record = state
-        .get("workspaces")
-        .and_then(|all| all.get(ws))
-        .ok_or_else(|| Failed(format!("no workspace '{ws}'")))?;
-
-    Ok(record
-        .get("repos")
-        .and_then(serde_json::Value::as_object)
-        .map_or_default(|repos| repos.keys().cloned().collect()))
+    crate::state::repo_names(&env.meta(), ws)
+        .map_err(|why| Failed(why.to_string()))?
+        .ok_or_else(|| Failed(format!("no workspace '{ws}'")))
 }
 
 /// The workspace this process is bound to. A shell in another workspace's folder is refused; an agent outside every

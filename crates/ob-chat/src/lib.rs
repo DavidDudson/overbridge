@@ -13,5 +13,5 @@ pub use command::{ChatCommand, PermissionMode, Verdict};
 pub use config::ChatSection;
 pub use event::ChatEvent;
 pub use gate::{gate_answer, gate_requests};
-pub use live::{Heard, LiveStream, Refused};
+pub use live::{Heard, LiveStream, Permission, Refused};
 pub use patch::patch_body;

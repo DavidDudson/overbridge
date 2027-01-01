@@ -1,4 +1,4 @@
-//! `pr [repo] [--ws name]`: record each claimed branch's pull request.
+//! `pr [repo] [--ws name] [--shipped text]`: record each claimed branch's pull request, and what shipped.
 //!
 //! A claim follows HEAD between layers of one gh-stack stack, takes the PR number `gh pr view` finds (or none); a
 //! found PR clears the cleanup and local-review marks. Post-pr hooks run after the lock is released, so they may
@@ -10,7 +10,9 @@ use std::time::Duration;
 
 use serde_json::{Map, Value};
 
+use ob_fs::outcome;
 use ob_gh::{CliError, GhCall, GhProcess, GhRunner as _, strip_listen_hint};
+use ob_shellview::holds_secret;
 use ob_stacks::{Stack, containing, cover, current_branch, local_stacks, worktree_path};
 use ob_ws::{Hook, HookContext, Sinks, Site};
 
@@ -35,6 +37,7 @@ pub(crate) struct Found {
 struct Words {
     repo: Option<String>,
     ws: Option<String>,
+    shipped: Option<String>,
 }
 
 /// The option Node names for a short word: `-x` as it is, a group by its first letter.
@@ -46,8 +49,9 @@ fn short_name(word: &str) -> String {
     word.chars().nth(1).into_iter().collect()
 }
 
-/// The value of `--ws`: the text after `=`, else the next word, which may not look like an option.
-fn ws_value<'word>(
+/// The value of `--{name}`: the text after `=`, else the next word, which may not look like an option.
+fn value<'word>(
+    name: &str,
     inline: Option<&'word str>,
     rest: &mut impl Iterator<Item = &'word str>,
 ) -> Result<&'word str, Failure> {
@@ -56,19 +60,22 @@ fn ws_value<'word>(
     }
 
     match rest.next() {
-        None => Err(Failure::say("Option '--ws <value>' argument missing")),
-        Some(next) if next.starts_with('-') => Err(Failure::say(
-            "Option '--ws' argument is ambiguous.\nDid you forget to specify the option argument for '--ws'?\nTo specify an option argument starting with a dash use '--ws=-XYZ'.",
-        )),
+        None => Err(Failure::say(format!(
+            "Option '--{name} <value>' argument missing"
+        ))),
+        Some(next) if next.starts_with('-') => Err(Failure::say(format!(
+            "Option '--{name}' argument is ambiguous.\nDid you forget to specify the option argument for '--{name}'?\nTo specify an option argument starting with a dash use '--{name}=-XYZ'."
+        ))),
         Some(next) => Ok(next),
     }
 }
 
-/// Node's strict `parseArgs` over a command that takes `--ws` and positionals, or its error text.
+/// Node's strict `parseArgs` over a command that takes `--ws`, `--shipped` and positionals, or its error text.
 fn parse(words: &[&str]) -> Result<Words, Failure> {
     let mut found = Words {
         repo: None,
         ws: None,
+        shipped: None,
     };
     let mut rest = words.iter().copied();
 
@@ -89,11 +96,13 @@ fn parse(words: &[&str]) -> Result<Words, Failure> {
         let (name, inline) = long
             .split_once('=')
             .map_or((long, None), |(name, text)| (name, Some(text)));
+        let slot = match name {
+            "ws" => &mut found.ws,
+            "shipped" => &mut found.shipped,
+            _ => return Err(unknown(&format!("--{name}"))),
+        };
 
-        if name != "ws" {
-            return Err(unknown(&format!("--{name}")));
-        }
-        found.ws = Some(ws_value(inline, &mut rest)?.to_owned());
+        *slot = Some(value(name, inline, &mut rest)?.to_owned());
     }
 
     Ok(found)
@@ -472,11 +481,45 @@ fn clean_body(ctx: &mut Ctx<'_>, tree: &Path, pr: u64) {
     drop(writeln!(ctx.err, "{outcome} the body of PR #{pr}"));
 }
 
-/// `overbridge pr [repo] [--ws name]`.
+/// The one repo a note is about, asked before anything is read or written.
+fn shipped_repo(ctx: &mut Ctx<'_>, name: &str, only: Option<&str>) -> Result<String, Failure> {
+    only.map_or_else(
+        || {
+            with_state(ctx, |_, state| {
+                match repo_names(workspace(state, name)?)?.as_slice() {
+                    [one] => Ok(one.clone()),
+                    _ => Err(Failure::say("--shipped needs a repo: name one")),
+                }
+            })
+        },
+        |repo| Ok(repo.to_owned()),
+    )
+}
+
+/// Keep the note on the claimed layer of its repo, in the outcome record.
+fn keep_shipped(ctx: &Ctx<'_>, name: &str, repo: &str, note: &str) -> Result<(), Failure> {
+    let note = if holds_secret(note) {
+        "[redacted]".to_owned()
+    } else {
+        outcome::clipped(note.trim())
+    };
+
+    outcome::update(&ctx.env.meta(), name, repo, ctx.now_ms, |layer| {
+        layer.shipped = Some(note).filter(|note| !note.is_empty());
+    })
+    .map_err(|error| Failure::say(format!("could not record what shipped: {error}")))
+}
+
+/// `overbridge pr [repo] [--ws name] [--shipped text]`.
 pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
     let parsed = parse(words)?;
     let name = require_ws(ctx, parsed.ws.as_deref())?;
-    let only = parsed.repo;
+    let only = parsed.repo.clone();
+    let noted = parsed
+        .shipped
+        .as_deref()
+        .map(|note| shipped_repo(ctx, &name, only.as_deref()).map(|repo| (repo, note)))
+        .transpose()?;
     let ((found, failed), review) = with_state(ctx, |ctx, state| {
         let recorded = record(ctx, state, &name, only.as_deref())?;
         let review = workspace(state, &name)?
@@ -485,6 +528,10 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
 
         Ok((recorded, review))
     })?;
+
+    if let Some((repo, note)) = noted {
+        keep_shipped(ctx, &name, &repo, note)?;
+    }
 
     if !review {
         clean_bodies(ctx, &name, &found);

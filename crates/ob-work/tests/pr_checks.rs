@@ -3,6 +3,7 @@
 //! A workspace claims PR 7 on a real worktree, a fake server replays golden answers, and the golden rows are
 //! `tests/golden/pr-checks-*.txt`, also replayed in the unit tests.
 
+use ob_provider_github_actions_run::CI;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::{Mutex, PoisonError};
@@ -10,6 +11,12 @@ use std::sync::{Mutex, PoisonError};
 use ob_cli::Env;
 use ob_work::{Exit, Io, Server, run_with};
 use pretty_assertions::assert_eq;
+
+/// The bots the binaries link.
+const BOTS: ob_prlist::Bots = ob_prlist::Bots(&[
+    ob_provider_copilot_run::BOT,
+    ob_provider_coderabbit_run::BOT,
+]);
 
 /// A server that answers `GET` with one canned reply and records the paths asked.
 struct Canned {
@@ -78,10 +85,10 @@ fn printed(env: &Env, server: &Canned, args: &[&str]) -> Res<(Exit, String, Stri
     let words: Vec<String> = args.iter().map(|word| (*word).to_owned()).collect();
     let (mut out, mut err) = (Vec::new(), Vec::new());
     let exit = run_with(
-        env,
+        (env, BOTS),
         &words,
         server,
-        ob_provider::registry![],
+        (ob_provider::registry![], CI.runs),
         &mut Io {
             now_ms: 0,
             out: &mut out,

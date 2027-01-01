@@ -29,4 +29,9 @@ mod tests {
     fn the_list_is_a_valid_registry() {
         assert_eq!(PROVIDERS.check(), Ok(()));
     }
+
+    #[test]
+    fn the_guard_is_told_which_bot_reviewers_to_refuse() {
+        assert_eq!(PROVIDERS.bot_reviewers().collect::<Vec<_>>(), ["copilot"]);
+    }
 }

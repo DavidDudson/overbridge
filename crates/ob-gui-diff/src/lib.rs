@@ -31,11 +31,11 @@ pub use list::{ListRow, PrHead, RepoSection, head_parts, list_rows, repo_of};
 pub use marks::{Mark, gutter, minimap};
 pub use ob_action::{FindingSeverity, HeldMark, HunkIndex, SHIP_PROMPT};
 pub use ob_diffview::{
-    Chunk, ChunkKind, ChunkNote, Seen, Viewed, change_request, chunks_of, flat_line, risk_of,
-    seen_of,
+    Chunk, ChunkKind, ChunkNote, Highlight, Seen, Viewed, change_request, chunks_of, flat_line,
+    risk_of, seen_of,
 };
 pub use patch::{PatchAction, PatchRefusal, hunk_patch};
-pub use prefs::DiffPrefs;
+pub use prefs::{DiffPrefs, Signatures};
 pub use review::{Outbound, ReviewList, ThawError, notes_in};
 pub use review_pane::{BodyLine, ChunkView, Effect, LineKind, ListLine, ReviewPane, ReviewView};
 pub use risks::Risks;

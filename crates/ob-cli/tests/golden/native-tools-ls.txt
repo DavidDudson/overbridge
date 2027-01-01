@@ -53,6 +53,8 @@ mcp__overbridge__release [any]                  overbridge release
 mcp__overbridge__cleanup_mark [workspace]       overbridge cleanup mark
 mcp__overbridge__local_review_ready [workspace] overbridge local-review ready
 mcp__overbridge__local_review_risk [workspace]  overbridge local-review risk
+mcp__overbridge__diff_blocks [workspace]        overbridge diff blocks
+mcp__overbridge__diff_judge [workspace]         overbridge diff judge
 mcp__overbridge__local_review_status [workspace]overbridge local-review status
 mcp__overbridge__local_review_clear [workspace] overbridge local-review clear
 mcp__overbridge__cleanup_unmark [workspace]     overbridge cleanup unmark
@@ -84,6 +86,7 @@ mcp__overbridge__item_reopen [workspace]        overbridge item reopen
 mcp__overbridge__config_get [any]               overbridge config get
 mcp__overbridge__config_show [any]              overbridge config show
 mcp__overbridge__config_check [any]             overbridge config check
+mcp__overbridge__providers_ls [any]             overbridge providers ls
 mcp__overbridge__review_plan [workspace]        overbridge review plan
 mcp__overbridge__review_aggregate [workspace]   overbridge review aggregate
 mcp__overbridge__review_status [workspace]      overbridge review status
@@ -138,6 +141,7 @@ mcp__overbridge__gh_diff [any]                  overbridge gh diff
 mcp__overbridge__gh_pr_create [workspace]       overbridge gh pr create
 mcp__overbridge__gh_pr_edit [workspace]         overbridge gh pr edit
 mcp__overbridge__gh_pr_ready [workspace]        overbridge gh pr ready
+mcp__overbridge__gh_stack_submit [workspace]    overbridge gh stack submit
 mcp__overbridge__gh_pr_merge [workspace]        overbridge gh pr merge
 mcp__overbridge__lsp_status [workspace]         overbridge lsp status
 mcp__overbridge__lsp_enable [workspace]         overbridge lsp enable
@@ -151,6 +155,7 @@ mcp__overbridge__lsp_rename_preview [workspace] overbridge lsp rename-preview
 mcp__overbridge__browser_status [workspace]     overbridge browser status
 mcp__overbridge__browser_open [workspace]       overbridge browser open
 mcp__overbridge__browser_close [workspace]      overbridge browser close
+mcp__overbridge__request_for_you [workspace]    overbridge request for-you
 (stays Bash)                                    overbridge shot gui: it runs a freshly built window in the caller's dev shell: a tool call would run agent-built code outside the sandbox
 (stays Bash)                                    overbridge check: it runs the repo's heavy command in its dev shell, streams output and is killed by process group on a timeout: that is a Bash call, not a request/response tool
 (stays Bash)                                    overbridge shell: it runs an arbitrary command line in the repo's dev shell, which only the Bash tool can express

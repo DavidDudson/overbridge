@@ -29,7 +29,7 @@ pub const PROVIDER: Provider = Provider {
             at: 6,
             program: "nx",
         }],
-        tools: ToolFacts {
+        tool_names: ToolFacts {
             package_binaries: &["nx"],
             subcommands: &["nx"],
             grammars: &[Grammar::Targets {

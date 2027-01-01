@@ -408,6 +408,7 @@ Every workspace and orchestration Claude loads both plugins from the installed o
 | `workspace`, `workspace-admin` | work inside and across workspaces |
 | `armada`, `whip`, `cleanup` | orchestrator: run sets of items; message workspaces with outstanding work (`--revisit`: ask about branches ahead of main; `--dry-run`); remove finished ones (`--dry-run`) |
 | `update-library`, `audit-vulns`, `audit-arch` | dependencies (`audit-vulns` needs a GitHub repo) and architecture |
+| `audit-everything` | every audit above and below, plus a security review of the default branch, merged into one ranked report. Files nothing before approval |
 | `audit-ci` | read recorded CI runs: a ranked plan to cut wall clock, runner minutes and failures. Reports only |
 | `audit-history` | review noise, preventing recurring findings, time and context use, slow tools, unneeded questions |
 | `writing`, `distill` | writing rules; shorten agent instruction files |
@@ -1293,6 +1294,7 @@ Flags: `--ws`, `--hours`, `--group ws|workflow|job|check`, `--workflow`, `--job`
 | `patterns`, `output`, `retries`, `repl`, `chains`, `failures`, `scripts` | how agents used tools |
 | `usage`, `machine`, `jobs`, `hooks`, `gh`, `lsp`, `context` | resource, server and context cost |
 | `denials`, `errors`, `reviews`, `asks`, `gates` | refused calls, internal errors, reviews, questions asked, gates |
+| `recommended` | how often an answered question took the option marked "(Recommended)", by skill and header |
 
 - **Blocked** is a permission prompt or question; **idle** is a finished turn awaiting you; over 30 minutes is **away**.
 - **CI cost** is estimated at GitHub's list price: each job rounds up to a whole minute, standard runners have built-in rates, and root `runner-rates` (`{<label>: {usd-per-minute, vcpus, public-vcpus}}`) replaces or adds them. An unknown or larger-runner label is not priced; self-hosted is 0. Public repos pay nothing for standard runners, but their figure is still the list price.
@@ -1335,7 +1337,7 @@ A red repo has a **Fix main** button. It starts one agent for that repo in a `fi
 
 ### Finished screen
 
-GUI F8, or the button at the sidebar foot: removed workspaces under Today, This week and Earlier, each with its ticket, priority, repo, how it ended and its age. `/` searches ticket, title, repo, state, PR titles and follow-ups. The picked one shows who merged or closed its PR, its size, what it cost (agent time, waiting on you, tool calls, context used, checks), its CI cost (a list-price estimate), token cost, total cost and total time, then its steps, outputs and links. A fact that was never captured reads "not recorded".
+GUI F8, or the button at the sidebar foot: removed workspaces under Today, This week and Earlier, each with its ticket, priority, repo, how it ended and its age. `/` searches ticket, title, repo, state, PR titles and follow-ups. The picked one shows who merged or closed its PR, its size, what it cost (agent time, waiting on you, tool calls, context used, checks), its CI cost (a list-price estimate), token cost, total cost and total time, then its steps, outputs and links. A fact that was never captured reads "not recorded". In a repo with a `release` config, the list and the summary also say where the merged change is on the way to release, with the steps still to run and a button to the repo's page.
 
 ### Audit screen
 
@@ -1349,7 +1351,7 @@ GUI F11, or a click on an armada in the workspace list: each armada's remaining 
 
 ### Welcome
 
-A new install (no repo registered yet) opens the welcome in the GUI, which explains the main features. **Skip** changes no setting. Open it again from the command palette (`Tab: @welcome`), or from the More menu of an open workspace.
+A new install (no repo registered yet) opens the welcome in the GUI, which explains the main features, offers a risk profile (Careful, Standard or Hands-off), then a review and approval page and an Automation page: how new PRs open, merging ready PRs in your own repos and GitHub auto-merge, with what merges without you. **Next** on the profile saves it as the default settings for every repo, and **Finish** saves what you picked on the Automation page, both leaving out values `config.yml` sets. **Skip** changes no setting. Open it again from the command palette (`Tab: @welcome`), or from the More menu of an open workspace.
 
 ### Changelog screen
 
@@ -1391,7 +1393,7 @@ The bar turns cyan when mergeable, purple when merged. The least advanced claime
 
 ### Pull requests
 
-**Reviews** (`F3`) lists in its sidebar the PRs waiting for your review and your open PRs (`tab` switches), as cards in folding sections. A card's menu holds its PR actions and its workspace's. PR actions for a workspace are also in its More menu.
+**Reviews** (`F3`) lists in its sidebar the PRs waiting for your review, and **PRs** (`F12`) lists your open PRs full width, each with its CI, as cards in folding sections. A card's menu holds its PR actions and its workspace's. PR actions for a workspace are also in its More menu.
 
 In a window with room for both, the diff of a PR that has a review workspace sits beside a **Claude** panel: that workspace's own session. Click it to type. It attaches to a session that already runs, else it offers **Start agent**. The session starts like any review agent's, so it loads nothing from the pull request's checkout.
 
@@ -1453,7 +1455,7 @@ The header above the agent has one row per PR, then launchers. **Ready**/**Draft
 
 **Diff.** `Alt-D` shows it. **Turns** (`Alt-N`) lists one row per turn (prompt, time, tools, checks, diff size). [GUI keys](https://daviddudson.github.io/overbridge/docs/reference/gui-keys/) lists the keys of both.
 
-**`overbridge diff`** prints the changes since the default branch, focused: `--full`, `--side-by-side`, `--turn`, `--relaxed`, `--keep <kinds>`, `--hide-imports`, `--stats`. Context: `diff.context` (1) and `diff.relaxed-context` (3) in the root config; `diff.generated` adds globs. The focused view hides formatting, imports, comments, moved code, lockfiles, generated files, docs (never agent instruction files), pure renames, repeated renames and identical edits, and new test files. `overbridge diff focus <file>` points the window's diff at a file, `diff panel toggle --edit <id> --path <file>` (or `--turn-at <ms>`) opens one edit or turn, `diff panel close` closes it.
+**`overbridge diff`** prints the changes since the default branch, focused: `--full`, `--side-by-side`, `--turn`, `--relaxed`, `--keep <kinds>`, `--hide-imports`, `--stats`. Context: `diff.context` (1) and `diff.relaxed-context` (3) in the root config; `diff.generated` adds globs. `diff.matters` (root only) says which change blocks always matter: `paths` adds globs, and `off` switches off the built-in rules (`new-item`, `signature`, `tests-weakened`, `contract`, `paths`; agent instruction files always matter). An agent judges the other blocks before a ship (`diff blocks`, then `diff judge --verdicts <json>`); a verdict holds until its block changes. The focused view hides formatting, imports, comments, moved code, lockfiles, generated files, docs (never agent instruction files), pure renames, repeated renames and identical edits, and new test files. `overbridge diff focus <file>` points the window's diff at a file, `diff panel toggle --edit <id> --path <file>` (or `--turn-at <ms>`) opens one edit or turn, `diff panel close` closes it.
 
 ### Native tools (`ob mcp`)
 

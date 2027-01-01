@@ -6,6 +6,7 @@
 
 mod blocker;
 mod cause;
+mod ci;
 mod cleanup_mark;
 mod comments;
 mod config;
@@ -16,6 +17,8 @@ mod hold;
 mod mainred;
 mod need;
 mod nudge;
+#[cfg(test)]
+mod testkit_bots;
 mod tick;
 mod trigger;
 mod unreadable;
@@ -30,6 +33,7 @@ pub use blocker::{
 pub use cause::{
     Cause, CauseKind, causes_closed, causes_gone, causes_of_layers, causes_of_triggers,
 };
+pub use ci::{CiProvider, MainStatuses};
 pub use cleanup_mark::{MarkWait, mark_waits, marks_waiting, stale_marks};
 pub use comments::{
     CommentLedger, CommentTarget, Older, PostedComment, PrLedger, PrPage, Source, comment_body,

@@ -9,6 +9,7 @@ use std::time::Duration;
 use ob_gh::{GhCall, GhProcess, GhRunner as _, RateGate, system_clock};
 use ob_guard::gh_write::{Write, pr_write, takes_value};
 use ob_ids::GithubRepo;
+use ob_prlist::Bots;
 use ob_stacks::{current_branch, worktree_path};
 use ob_work::Undecided;
 use ob_work::ship_block::{self, At, GitTree, PR_FIELDS, ReadError, Reads};
@@ -22,7 +23,10 @@ use crate::state::{read_state_value, record_in, repo_names, require_ws, workspac
 /// A merge waits on GitHub, and a create may push first.
 const LIMIT: Duration = Duration::from_secs(600);
 /// The words for `gh`, and the repo `--in` names.
-fn split_in(verb: &str, words: &[&str]) -> Result<(Vec<String>, Option<String>), Failure> {
+pub(crate) fn split_in(
+    verb: &str,
+    words: &[&str],
+) -> Result<(Vec<String>, Option<String>), Failure> {
     let mut kept = vec!["pr".to_owned(), verb.to_owned()];
     let mut named = None;
     let mut rest = words.iter();
@@ -291,7 +295,13 @@ fn ship_hold(
 }
 
 /// [`ship_hold`] over the real `gh` and `git`.
-fn live_ship_hold(root: &Path, dir: &Path, words: &[String], path: Option<&str>) -> Option<String> {
+fn live_ship_hold(
+    bots: Bots,
+    root: &Path,
+    dir: &Path,
+    words: &[String],
+    path: Option<&str>,
+) -> Option<String> {
     let gh = |args: &[&str]| {
         let call = GhCall::new(args, LIMIT).in_dir(dir).with_path(path);
 
@@ -312,6 +322,7 @@ fn live_ship_hold(root: &Path, dir: &Path, words: &[String], path: Option<&str>)
     let at =
         ship_block::locate(&GitTree, root, Some(dir), &slug).filter(|at| !creates || at.dir == dir);
     let reads = Reads {
+        bots,
         gh: &gh,
         tree: &GitTree,
         repo: &slug,
@@ -377,7 +388,7 @@ pub(crate) fn invalidate_path(slug: &str, ws: Option<&str>, write: &Write) -> St
 
 /// Where `gh` runs, and the workspace and repo that is: `--in`, else the worktree the caller is in, else the
 /// workspace's only repo.
-fn target(
+pub(crate) fn target(
     ctx: &Ctx<'_>,
     named: Option<&str>,
 ) -> Result<(PathBuf, Option<(String, String)>), Failure> {
@@ -468,7 +479,7 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, args: &[&str]) -> Result<i32, Failure> {
         return Err(Failure::say(why));
     }
     if crate::next_major(ctx)
-        && let Some(why) = live_ship_hold(&ctx.env.root, &dir, &words, path.as_deref())
+        && let Some(why) = live_ship_hold(ctx.bots, &ctx.env.root, &dir, &words, path.as_deref())
     {
         return Err(Failure::say(why));
     }
@@ -542,6 +553,10 @@ mod tests {
         fn remote_tip(&self, _: &Path, _: &str, _: &str) -> Result<Option<String>, ReadError> {
             Ok(None)
         }
+
+        fn local_tip(&self, _: &Path, branch: &str) -> Result<String, ReadError> {
+            Ok(branch.to_owned())
+        }
     }
 
     #[rstest::rstest]
@@ -563,6 +578,7 @@ mod tests {
         };
 
         let reads = Reads {
+            bots: crate::testkit_bots::BOTS,
             gh: &gh,
             tree: &Conflicted,
             repo: "o/r",

@@ -10,7 +10,7 @@ use crate::exec::{FileSpill, Subprocess};
 use crate::json::Json;
 use crate::native::{InProcess, NATIVE_VAR, ServeHistory, enabled};
 use crate::serve::serve;
-use crate::server::{Server, Who};
+use crate::server::{Server, Who, Withheld};
 use crate::table::Table;
 
 const OB_VAR: &str = "OVERBRIDGE_OB";
@@ -110,9 +110,9 @@ pub enum ServeError {
 
 /// # Errors
 /// The embedded tool table does not load, the marker cannot be written, or stdio fails.
-pub fn run_stdio(exec: Box<dyn crate::server::Exec>) -> Result<(), ServeError> {
+pub fn run_stdio(exec: Box<dyn crate::server::Exec>, withheld: Withheld) -> Result<(), ServeError> {
     let table = Table::embedded()?;
-    let server = Server::new(table, exec, Box::new(FileSpill::from_env()));
+    let server = Server::new(table, exec, Box::new(FileSpill::from_env())).withholding(withheld);
     let (tab, name) = (env_text("OVERBRIDGE_TAB"), env_text("OVERBRIDGE_NAME"));
     let who = who_is(tab.as_deref(), name.as_deref());
     let key = marker_key(tab.as_deref(), name.as_deref());
@@ -142,7 +142,11 @@ pub fn run_stdio(exec: Box<dyn crate::server::Exec>) -> Result<(), ServeError> {
 
 /// # Errors
 /// As `run_stdio`.
-pub fn run_child(history: ServeHistory, vocabulary: Vocabulary) -> Result<(), ServeError> {
+pub fn run_child(
+    history: ServeHistory,
+    vocabulary: Vocabulary,
+    withheld: Withheld,
+) -> Result<(), ServeError> {
     let child = Box::new(Subprocess::new(ob_program()));
     let commands = enabled(std::env::var(NATIVE_VAR).ok().as_deref());
 
@@ -150,11 +154,9 @@ pub fn run_child(history: ServeHistory, vocabulary: Vocabulary) -> Result<(), Se
     let inner =
         Box::new(InProcess::new(meta_dir(), commands, child, vocabulary).with_history(history));
 
-    run_stdio(Box::new(crate::record::Recorded::new(
-        inner,
-        meta_dir(),
-        ws,
-    )))
+    let recorded = crate::record::Recorded::new(inner, meta_dir(), ws);
+
+    run_stdio(Box::new(recorded), withheld)
 }
 
 /// `run_child` for a binary with no providers: it serves no command in process, so none is judged
@@ -166,11 +168,9 @@ pub fn run_forwarding() -> Result<(), ServeError> {
     let child = Box::new(Subprocess::new(ob_program()));
     let ws = env_text("OVERBRIDGE_NAME").filter(|name| !name.is_empty());
 
-    run_stdio(Box::new(crate::record::Recorded::new(
-        child,
-        meta_dir(),
-        ws,
-    )))
+    let recorded = crate::record::Recorded::new(child, meta_dir(), ws);
+
+    run_stdio(Box::new(recorded), std::collections::BTreeSet::new)
 }
 
 #[cfg(test)]

@@ -363,18 +363,6 @@ fn config_of(env: &Env, ws: &str, repo: &str) -> Result<BrowserConfig, Option<Fa
     BrowserConfig::from_resolved(&resolved).map_err(|error| Some(Fail(error.to_string())))
 }
 
-fn repos_of(env: &Env, ws: &str) -> Option<Vec<String>> {
-    let text = std::fs::read_to_string(Path::new(&env.meta()).join("state.json")).ok()?;
-    let state: Value = serde_json::from_str(&text).ok()?;
-    let repos = state
-        .get("workspaces")?
-        .get(ws)?
-        .get("repos")?
-        .as_object()?;
-
-    Some(repos.keys().cloned().collect())
-}
-
 /// Whether the root config's `guard.browser-mcp` lets an agent drive the panel.
 fn browser_mcp_on(env: &Env) -> bool {
     load_root_layers(&env.root.join("config.yml"), env.vocabulary).is_ok_and(|layers| {
@@ -416,8 +404,14 @@ pub(crate) fn run(env: &Env, machine: &dyn Machine, args: &[&str], io: &mut Io<'
     let Some(ws) = first.ws.map(str::to_owned).or_else(|| env.name.clone()) else {
         return Exit::Fallback;
     };
-    let Some(repos) = repos_of(env, &ws) else {
-        return Exit::Fallback;
+    let repos = match crate::state::repo_names(&env.meta(), &ws) {
+        Ok(Some(repos)) => repos,
+        Ok(None) => return Exit::Fallback,
+        Err(why) => {
+            writeln!(io.err, "overbridge: {why}").unwrap_or_default();
+
+            return Exit::Code(1);
+        }
     };
     let Some(repo) = pick(&repos, first.repo) else {
         writeln!(

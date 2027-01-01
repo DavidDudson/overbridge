@@ -244,7 +244,7 @@ fn open<const N: usize>(
 
 /// Posted off the window's thread: a worktree or an agent can take minutes to start.
 fn send(shell: &Shell, call: ActionCall, cx: &Context<'_, Shell>) {
-    let actions = Arc::clone(&shell.tab_actions);
+    let actions = Arc::clone(&shell.reach.tab_actions);
 
     cx.spawn(async move |this, cx| {
         let result = cx

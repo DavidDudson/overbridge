@@ -1,5 +1,5 @@
 use ob_gui_api::Token;
-use ob_proto::gui::perf::{Perf, PerfHour, PerfPr, PerfSkill, PerfStage, PerfWorkspace};
+use ob_proto::gui::perf::{Perf, PerfHour, PerfPick, PerfPr, PerfSkill, PerfStage, PerfWorkspace};
 use ob_proto::gui::{Figure, WorkspaceCost};
 use ob_units::{Count, Measure, ShortCount};
 
@@ -98,6 +98,17 @@ const RECLAIMED: [Column; 7] = [
     text("Last"),
 ];
 
+const PICKS: [Column; 8] = [
+    text("Skill"),
+    number("Rate"),
+    number("Picked"),
+    number("Other option"),
+    number("Own text"),
+    number("With a note"),
+    number("Unmarked"),
+    number("Multi-select"),
+];
+
 const IDLE: [Column; 3] = [text("Workspace"), number("Idle days"), number("Last turn")];
 
 const COST_TOTALS: [Column; 7] = [
@@ -132,6 +143,7 @@ pub(crate) enum Cards {
     Idle,
     QueueHours,
     Controls,
+    Picks,
     CostTotals,
 }
 
@@ -147,6 +159,7 @@ impl Cards {
             PerfView::Idle => Some(Self::Idle),
             PerfView::QueueHours => Some(Self::QueueHours),
             PerfView::Controls => Some(Self::Controls),
+            PerfView::Picks => Some(Self::Picks),
             PerfView::CostTotals => Some(Self::CostTotals),
             PerfView::Dashboard
             | PerfView::Sessions
@@ -176,6 +189,7 @@ impl Cards {
             Self::Idle => &IDLE,
             Self::QueueHours => &QUEUE_HOURS,
             Self::Controls => &perf_controls::COLUMNS,
+            Self::Picks => &PICKS,
             Self::CostTotals => &COST_TOTALS,
         }
     }
@@ -191,6 +205,7 @@ impl Cards {
             Self::Idle => "No idle claims",
             Self::QueueHours => "No check runs in this window",
             Self::Controls => "Click counts are unavailable",
+            Self::Picks => "No answered questions in this window",
             Self::CostTotals => "No cost or time recorded in this window",
         }
     }
@@ -254,6 +269,12 @@ impl Cards {
             }
             Self::QueueHours => found.pressure.hours.iter().map(hour_row).collect(),
             Self::Controls => perf_controls::rows(perf),
+            Self::Picks => perf
+                .picks
+                .iter()
+                .flat_map(|found| std::iter::once(&found.total).chain(&found.skills))
+                .map(pick_row)
+                .collect(),
             Self::CostTotals => perf
                 .cost_totals
                 .iter()
@@ -441,6 +462,28 @@ fn skill_rows(perf: &Perf) -> Vec<Row> {
             )
         })
         .collect()
+}
+
+fn pick_row(row: &PerfPick) -> Row {
+    let number = |value: i64| counted(u64::try_from(value).unwrap_or_default());
+    let rate = row.rate.map_or_else(unknown, |rate| {
+        let value = u64::try_from(rate).unwrap_or_default();
+        cell(value, format!("{value}%"))
+    });
+
+    keyed(
+        &row.skill,
+        vec![
+            name(&row.skill),
+            rate,
+            number(row.recommended),
+            number(row.other),
+            number(row.custom),
+            number(row.noted),
+            number(row.unmarked),
+            number(row.multi),
+        ],
+    )
 }
 
 fn stage_row(row: &PerfStage) -> Row {

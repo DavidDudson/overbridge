@@ -10,7 +10,7 @@ use serde_json::Value;
 
 use crate::cmd::route;
 use crate::reply::Facts;
-use crate::run::{ExecInput, RequestEnv, RunCtx};
+use crate::run::{ExecInput, RequestEnv, RunCtx, Watch};
 use crate::store::{Finished, Limits};
 
 fn copy_tree(from: &Path, to: &Path) {
@@ -123,7 +123,9 @@ fn every_recorded_command_prints_what_typescript_printed() {
         let said_yes = |_: &str| answer == "y";
         let no_env = |_: &str| None;
         let no_real = |path: &str| path.to_owned();
-        let no_exec = |_: &ExecInput| -> Finished { panic!("a recorded command ran a program") };
+        let no_exec = |_: &ExecInput, _: Watch<'_>| -> Finished {
+            panic!("a recorded command ran a program")
+        };
         let no_keys = |_: &str, _: &str, _: &RequestEnv| -> Vec<String> { Vec::new() };
         let runner = RunCtx {
             vocabulary: ob_provider_all::PROVIDERS.vocabulary(),

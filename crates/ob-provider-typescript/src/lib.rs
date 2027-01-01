@@ -1,7 +1,15 @@
 //! What the engine needs to know about a TypeScript or JavaScript project.
 
+use ob_lang::{Comments, Feature, Language, LineRules, Syntax};
 use ob_provider::{CheckedProgram, EnvValue, EnvVar, Facts, Kind, LspServer, Marker, Provider};
 use ob_shellview::{CheckKind, Grammar, ToolFacts};
+
+pub const EXTENSIONS: &[&str] = &["ts", "mts", "cts"];
+pub const TSX_EXTENSIONS: &[&str] = &["tsx"];
+pub const JAVASCRIPT_EXTENSIONS: &[&str] = &["js", "mjs", "cjs", "jsx"];
+
+/// Every list of extensions a window colours.
+pub const COLOURED: &[&[&str]] = &[EXTENSIONS, TSX_EXTENSIONS, JAVASCRIPT_EXTENSIONS];
 
 pub const PROVIDER: Provider = Provider {
     id: "typescript",
@@ -151,7 +159,7 @@ pub const PROVIDER: Provider = Provider {
                 program: "bun test",
             },
         ],
-        tools: ToolFacts {
+        tool_names: ToolFacts {
             package_binaries: &["vitest", "jest"],
             subcommands: &["turbo"],
             kind_words: &[
@@ -211,3 +219,88 @@ pub const PROVIDER: Provider = Provider {
         ..Facts::NONE
     },
 };
+
+const LINES: LineRules = LineRules {
+    comment: LineRules::SLASH,
+    imports: Some(
+        r#"(?m)^\s*(?:import\s+(?:type\s+)?(?:[^;'"]*?\sfrom\s*)?['"][^'"]+['"]|export\s+(?:type\s+)?(?:\*|\{[^}]*\})(?:\s+as\s+[A-Za-z0-9_]+)?\s+from\s*['"][^'"]+['"]|(?:const|let|var)\s+[^=;]+=\s*require\(\s*['"][^'"]+['"]\s*\))\s*;?\s*$"#,
+    ),
+    opener: Some(r"^(?:import|export)\s+(?:type\s+)?(?:[A-Za-z0-9_$]+\s*,\s*)?\{$"),
+    quotes: true,
+    semicolons: true,
+    comments: Comments::Block,
+    ..LineRules::PLAIN
+};
+
+const SYNTAX: Syntax = Syntax {
+    keywords: &[
+        "abstract",
+        "any",
+        "as",
+        "async",
+        "await",
+        "boolean",
+        "break",
+        "case",
+        "catch",
+        "class",
+        "const",
+        "continue",
+        "declare",
+        "default",
+        "delete",
+        "do",
+        "else",
+        "enum",
+        "export",
+        "extends",
+        "false",
+        "finally",
+        "for",
+        "from",
+        "function",
+        "if",
+        "implements",
+        "import",
+        "in",
+        "instanceof",
+        "interface",
+        "let",
+        "namespace",
+        "new",
+        "null",
+        "number",
+        "of",
+        "override",
+        "private",
+        "protected",
+        "public",
+        "readonly",
+        "return",
+        "static",
+        "string",
+        "super",
+        "switch",
+        "this",
+        "throw",
+        "true",
+        "try",
+        "type",
+        "typeof",
+        "undefined",
+        "var",
+        "void",
+        "while",
+        "yield",
+    ],
+    long: &["`"],
+    features: &[Feature::BlockComments, Feature::RegexLiterals],
+    ..Syntax::C_LIKE
+};
+
+/// How the diff reads these files.
+pub const DIFF: &[Language] = &[Language {
+    extensions: &["ts", "tsx", "js", "jsx", "mjs", "cjs", "mts", "cts"],
+    lines: &LINES,
+    syntax: SYNTAX,
+}];

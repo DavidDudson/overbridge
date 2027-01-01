@@ -8,5 +8,8 @@ pub const PROVIDER: Provider = Provider {
     detect: &[Marker::File(".github/copilot-instructions.md")],
     requires: &[],
     section: None,
-    facts: Facts::NONE,
+    facts: Facts {
+        bot_reviewers: &["copilot"],
+        ..Facts::NONE
+    },
 };

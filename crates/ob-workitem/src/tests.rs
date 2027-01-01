@@ -7,8 +7,9 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use ob_cli::{Env, GitCli};
+use ob_env::Env;
 use ob_gh::{GhReply, GhRequest, Need, parse_reply};
+use ob_git::worktree::Cli as GitCli;
 use pretty_assertions::assert_eq;
 use rstest::rstest;
 use serde_json::Value;
@@ -16,7 +17,7 @@ use serde_json::Value;
 use super::Refusal;
 use super::brief::{Claim, Facts};
 use super::brief_run::World as RealWorld;
-use super::pm::{Ran, branch_type, render, slug, template_fits, trailing_number};
+use super::pm::{Ran, branch_type, slug};
 use super::{Cli, FLAG_OPTIONS, Proc, Seams, VALUE_OPTIONS, parse, run};
 use ob_cmd::{Exit, Io, NoServer};
 
@@ -307,30 +308,6 @@ fn slugs_are_lowercase_hyphenated_and_cut_at_forty(#[case] title: &str, #[case] 
 }
 
 #[rstest]
-#[case("ENG-123", "123")]
-#[case("123  ", "123")]
-#[case("abc", "abc")]
-#[case("", "")]
-fn the_number_is_the_trailing_digits(#[case] id: &str, #[case] want: &str) {
-    assert_eq!(trailing_number(id), want);
-}
-
-#[rstest]
-#[case("{type}/{number}-{slug}", "fix/12-x")]
-#[case("{id}-{missing}-{", "12-{missing}-{")]
-#[case("{Id}{}", "{Id}{}")]
-fn templates_fill_known_names_and_keep_the_rest(#[case] template: &str, #[case] want: &str) {
-    let vars = [
-        ("id", "12"),
-        ("number", "12"),
-        ("slug", "x"),
-        ("type", "fix"),
-    ];
-
-    assert_eq!(render(template, &vars), want);
-}
-
-#[rstest]
 #[case(&["Bug"], "fix")]
 #[case(&["Story", "bug"], "fix")]
 #[case(&["Story"], "feat")]
@@ -419,22 +396,6 @@ fn an_unusable_project_is_refused_before_any_call(
         format!("overbridge: {want}\n")
     );
     assert_eq!(out, Vec::<u8>::new());
-}
-
-#[rstest]
-#[case("{number}", true)]
-#[case("{id}-{slug}", true)]
-#[case("feat/{number}-{slug}", true)]
-#[case("fix#{id}", true)]
-#[case("x-{number}", false)]
-#[case("{number}x", false)]
-#[case("feat/{slug}", false)]
-#[case("", false)]
-fn a_github_template_must_put_the_number_where_a_branch_can_be_read_back(
-    #[case] template: &str,
-    #[case] want: bool,
-) {
-    assert_eq!(template_fits(template), want);
 }
 
 #[test]

@@ -1,6 +1,8 @@
-//! The providers the window links, in the order output follows.
+//! What the window links of the providers: the facts, in the order output follows, and how each language's files are
+//! coloured.
 
 use ob_provider::Registry;
+use ob_syntax::Highlights;
 
 pub(crate) const PROVIDERS: Registry = ob_provider::registry![
     ob_provider_rust::PROVIDER,
@@ -15,6 +17,12 @@ pub(crate) const PROVIDERS: Registry = ob_provider::registry![
     ob_provider_coderabbit::PROVIDER,
     ob_provider_git_hooks::PROVIDER,
 ];
+
+pub(crate) const HIGHLIGHTS: Highlights = Highlights::new(&[
+    ob_provider_rust_syntax::HIGHLIGHTS,
+    ob_provider_typescript_highlight::HIGHLIGHTS,
+    ob_provider_languages_highlight::HIGHLIGHTS,
+]);
 
 #[cfg(test)]
 mod tests {

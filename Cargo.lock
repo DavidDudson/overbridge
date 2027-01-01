@@ -5047,7 +5047,9 @@ dependencies = [
  "ob-checks",
  "ob-cli",
  "ob-config",
+ "ob-config-run",
  "ob-detect",
+ "ob-diff",
  "ob-fs",
  "ob-guard",
  "ob-guardprop",
@@ -5057,6 +5059,7 @@ dependencies = [
  "ob-history-native",
  "ob-inbox",
  "ob-job",
+ "ob-lang",
  "ob-life",
  "ob-lsp",
  "ob-machine",
@@ -5065,23 +5068,30 @@ dependencies = [
  "ob-migrate",
  "ob-mods",
  "ob-private",
+ "ob-prlist",
  "ob-proc",
  "ob-propose",
  "ob-propose-ui",
+ "ob-proto",
  "ob-provider",
  "ob-provider-all",
  "ob-provider-coderabbit",
+ "ob-provider-coderabbit-run",
  "ob-provider-copilot",
+ "ob-provider-copilot-run",
  "ob-provider-git-hooks",
  "ob-provider-github",
  "ob-provider-github-actions",
+ "ob-provider-github-actions-run",
  "ob-provider-github-issues",
  "ob-provider-jira",
  "ob-provider-js-package-managers",
+ "ob-provider-languages",
  "ob-provider-nx",
  "ob-provider-rust",
  "ob-provider-typescript",
  "ob-prs-run",
+ "ob-refresh",
  "ob-release",
  "ob-request-cmd",
  "ob-sandbox",
@@ -5091,6 +5101,7 @@ dependencies = [
  "ob-testkit",
  "ob-top-run",
  "ob-view",
+ "ob-watch",
  "ob-work",
  "ob-ws",
  "obd-client",
@@ -5099,6 +5110,7 @@ dependencies = [
  "pretty_assertions",
  "rstest",
  "rustix",
+ "serde",
  "serde_json",
  "tempfile",
 ]
@@ -5166,9 +5178,32 @@ dependencies = [
 ]
 
 [[package]]
+name = "ob-artifacts"
+version = "0.1.0-dev"
+dependencies = [
+ "ob-cmd",
+ "ob-env",
+ "ob-findings",
+ "ob-fs",
+ "ob-proto",
+ "ob-provider-all",
+ "ob-termtext",
+ "ob-time",
+ "ob-view",
+ "pretty_assertions",
+ "regex",
+ "rstest",
+ "rustix",
+ "serde_json",
+ "sha1",
+ "tempfile",
+]
+
+[[package]]
 name = "ob-automation"
 version = "0.1.0-dev"
 dependencies = [
+ "ob-config",
  "ob-fs",
  "ob-ids",
  "ob-section",
@@ -5342,13 +5377,10 @@ dependencies = [
  "ob-argv",
  "ob-automation",
  "ob-config",
+ "ob-config-run",
  "ob-env",
  "ob-fs",
  "ob-git",
- "ob-ids",
- "ob-job",
- "ob-meter",
- "ob-prlist",
  "ob-proc",
  "ob-proto",
  "ob-provider",
@@ -5361,16 +5393,11 @@ dependencies = [
  "ob-time",
  "ob-units",
  "pretty_assertions",
- "regress",
  "rstest",
- "serde",
- "serde-saphyr 3.2.0",
  "serde_json",
- "sha1",
  "tempfile",
  "thiserror 2.0.27",
  "toml 1.2.3+spec-1.1.0",
- "url",
 ]
 
 [[package]]
@@ -5426,6 +5453,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "ob-config-run"
+version = "0.1.0-dev"
+dependencies = [
+ "ob-config",
+ "ob-env",
+ "ob-git",
+ "serde_json",
+]
+
+[[package]]
 name = "ob-daemon-http"
 version = "0.1.0-dev"
 dependencies = [
@@ -5453,6 +5490,34 @@ dependencies = [
  "ob-termtext",
  "pretty_assertions",
  "serde_json",
+]
+
+[[package]]
+name = "ob-decor-run"
+version = "0.1.0-dev"
+dependencies = [
+ "ob-apps",
+ "ob-cmd",
+ "ob-config",
+ "ob-decor",
+ "ob-env",
+ "ob-fs",
+ "ob-gh",
+ "ob-git",
+ "ob-prlist",
+ "ob-proto",
+ "ob-provider-all",
+ "ob-refresh",
+ "ob-termtext",
+ "ob-time",
+ "ob-view",
+ "ob-worklist",
+ "pretty_assertions",
+ "rstest",
+ "serde_json",
+ "sha1",
+ "tempfile",
+ "tokio",
 ]
 
 [[package]]
@@ -5487,10 +5552,28 @@ version = "0.1.0-dev"
 dependencies = [
  "indexmap",
  "ob-glob",
+ "ob-lang",
+ "ob-provider-languages",
+ "ob-provider-rust",
+ "ob-provider-typescript",
  "pretty_assertions",
  "regex",
  "serde_json",
  "thiserror 2.0.27",
+]
+
+[[package]]
+name = "ob-diff-panel"
+version = "0.1.0-dev"
+dependencies = [
+ "ob-cmd",
+ "ob-env",
+ "ob-fs",
+ "ob-provider-all",
+ "pretty_assertions",
+ "rstest",
+ "serde_json",
+ "tempfile",
 ]
 
 [[package]]
@@ -5511,6 +5594,7 @@ dependencies = [
  "ob-config",
  "ob-fs",
  "ob-ids",
+ "ob-meter",
  "ob-proto",
  "ob-provider-all",
  "ob-shellview",
@@ -5591,9 +5675,11 @@ dependencies = [
  "ob-ids",
  "ob-meter",
  "ob-prlist",
+ "ob-provider-coderabbit-run",
+ "ob-provider-copilot-run",
+ "ob-provider-github-actions-run",
  "ob-shellview",
  "ob-spawn",
- "ob-termtext",
  "ob-time",
  "pretty_assertions",
  "regex",
@@ -5647,7 +5733,6 @@ name = "ob-guard"
 version = "0.1.0-dev"
 dependencies = [
  "ob-config",
- "ob-findings",
  "ob-fs",
  "ob-gitrun",
  "ob-private",
@@ -5655,8 +5740,8 @@ dependencies = [
  "ob-proto",
  "ob-provider",
  "ob-provider-all",
+ "ob-provider-copilot",
  "ob-shellview",
- "ob-stacks",
  "ob-testkit",
  "pretty_assertions",
  "regress",
@@ -5675,6 +5760,7 @@ dependencies = [
  "ob-fs",
  "ob-gitrun",
  "ob-proc",
+ "ob-proto",
  "ob-provider-all",
  "ob-shellview",
  "ob-time",
@@ -5724,12 +5810,16 @@ dependencies = [
  "ob-provider-github-issues",
  "ob-provider-jira",
  "ob-provider-js-package-managers",
+ "ob-provider-languages-highlight",
  "ob-provider-nx",
  "ob-provider-rust",
+ "ob-provider-rust-syntax",
  "ob-provider-typescript",
+ "ob-provider-typescript-highlight",
  "ob-section",
  "ob-spawn",
  "ob-state",
+ "ob-syntax",
  "ob-task",
  "ob-terminal",
  "ob-terminal-gpui",
@@ -5792,18 +5882,12 @@ dependencies = [
  "ob-gui-api",
  "ob-gui-diff",
  "ob-proto",
+ "ob-provider-languages-highlight",
+ "ob-provider-rust-syntax",
+ "ob-provider-typescript-highlight",
+ "ob-syntax",
  "pretty_assertions",
- "tree-sitter",
- "tree-sitter-bash",
  "tree-sitter-highlight",
- "tree-sitter-javascript",
- "tree-sitter-json",
- "tree-sitter-md",
- "tree-sitter-nix",
- "tree-sitter-rust",
- "tree-sitter-toml-ng",
- "tree-sitter-typescript",
- "tree-sitter-yaml",
 ]
 
 [[package]]
@@ -5857,6 +5941,7 @@ name = "ob-gui-views"
 version = "0.1.0-dev"
 dependencies = [
  "ob-action",
+ "ob-channel",
  "ob-gui-api",
  "ob-prlist",
  "ob-proto",
@@ -5913,6 +5998,7 @@ dependencies = [
  "ob-job",
  "ob-provider-all",
  "ob-shellview",
+ "ob-tickets",
  "ob-time",
  "pretty_assertions",
  "rstest",
@@ -5999,12 +6085,13 @@ dependencies = [
 name = "ob-items"
 version = "0.1.0-dev"
 dependencies = [
+ "ob-provider-rust-syntax",
+ "ob-provider-typescript-syntax",
+ "ob-syntax",
  "ob-units",
  "pretty_assertions",
  "rstest",
  "tree-sitter",
- "tree-sitter-rust",
- "tree-sitter-typescript",
 ]
 
 [[package]]
@@ -6020,6 +6107,10 @@ dependencies = [
  "serde_json",
  "tempfile",
 ]
+
+[[package]]
+name = "ob-lang"
+version = "0.1.0-dev"
 
 [[package]]
 name = "ob-launch"
@@ -6060,8 +6151,10 @@ dependencies = [
  "ob-checkq",
  "ob-cli",
  "ob-config",
+ "ob-config-run",
  "ob-daemon-http",
  "ob-daemon-proto",
+ "ob-decor-run",
  "ob-findings",
  "ob-fs",
  "ob-gh",
@@ -6074,11 +6167,15 @@ dependencies = [
  "ob-inbox",
  "ob-launch",
  "ob-meter",
+ "ob-prlist",
  "ob-proc",
  "ob-proto",
  "ob-provider",
  "ob-provider-all",
+ "ob-provider-coderabbit-run",
+ "ob-provider-copilot-run",
  "ob-pty",
+ "ob-refresh",
  "ob-section",
  "ob-shellview",
  "ob-spawn",
@@ -6086,6 +6183,7 @@ dependencies = [
  "ob-stacks",
  "ob-sweep",
  "ob-termtext",
+ "ob-tickets",
  "ob-time",
  "ob-units",
  "ob-view",
@@ -6294,8 +6392,10 @@ dependencies = [
  "pretty_assertions",
  "regex",
  "rstest",
+ "serde",
  "serde_json",
  "tempfile",
+ "thiserror 2.0.27",
  "url",
 ]
 
@@ -6348,6 +6448,7 @@ dependencies = [
 name = "ob-proto"
 version = "0.1.0-dev"
 dependencies = [
+ "ob-proto",
  "ob-testkit",
  "pretty_assertions",
  "rkyv",
@@ -6361,6 +6462,7 @@ dependencies = [
 name = "ob-provider"
 version = "0.1.0-dev"
 dependencies = [
+ "ob-lang",
  "ob-section",
  "ob-shellview",
  "serde",
@@ -6392,10 +6494,39 @@ dependencies = [
 ]
 
 [[package]]
+name = "ob-provider-coderabbit-run"
+version = "0.1.0-dev"
+dependencies = [
+ "jiff 1.1.1",
+ "ob-cmd",
+ "ob-config",
+ "ob-env",
+ "ob-prlist",
+ "ob-review",
+ "ob-spawn",
+ "pretty_assertions",
+ "regex",
+ "rstest",
+ "serde_json",
+]
+
+[[package]]
 name = "ob-provider-copilot"
 version = "0.1.0-dev"
 dependencies = [
  "ob-provider",
+]
+
+[[package]]
+name = "ob-provider-copilot-run"
+version = "0.1.0-dev"
+dependencies = [
+ "jiff 1.1.1",
+ "ob-prlist",
+ "ob-review",
+ "pretty_assertions",
+ "rstest",
+ "serde_json",
 ]
 
 [[package]]
@@ -6421,6 +6552,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "ob-provider-github-actions-run"
+version = "0.1.0-dev"
+dependencies = [
+ "ob-fs",
+ "ob-gh",
+ "ob-prlist",
+ "ob-termtext",
+ "ob-watch",
+ "pretty_assertions",
+ "regex",
+ "rstest",
+ "serde",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "ob-provider-github-issues"
 version = "0.1.0-dev"
 dependencies = [
@@ -6443,6 +6591,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "ob-provider-languages"
+version = "0.1.0-dev"
+dependencies = [
+ "ob-lang",
+]
+
+[[package]]
+name = "ob-provider-languages-highlight"
+version = "0.1.0-dev"
+dependencies = [
+ "ob-provider-languages",
+ "ob-syntax",
+ "tree-sitter-bash",
+ "tree-sitter-json",
+ "tree-sitter-md",
+ "tree-sitter-nix",
+ "tree-sitter-toml-ng",
+ "tree-sitter-yaml",
+]
+
+[[package]]
 name = "ob-provider-nx"
 version = "0.1.0-dev"
 dependencies = [
@@ -6454,16 +6623,45 @@ dependencies = [
 name = "ob-provider-rust"
 version = "0.1.0-dev"
 dependencies = [
+ "ob-lang",
  "ob-provider",
  "ob-shellview",
+]
+
+[[package]]
+name = "ob-provider-rust-syntax"
+version = "0.1.0-dev"
+dependencies = [
+ "ob-provider-rust",
+ "ob-syntax",
+ "tree-sitter-rust",
 ]
 
 [[package]]
 name = "ob-provider-typescript"
 version = "0.1.0-dev"
 dependencies = [
+ "ob-lang",
  "ob-provider",
  "ob-shellview",
+]
+
+[[package]]
+name = "ob-provider-typescript-highlight"
+version = "0.1.0-dev"
+dependencies = [
+ "ob-provider-typescript",
+ "ob-syntax",
+ "tree-sitter-javascript",
+ "tree-sitter-typescript",
+]
+
+[[package]]
+name = "ob-provider-typescript-syntax"
+version = "0.1.0-dev"
+dependencies = [
+ "ob-syntax",
+ "tree-sitter-typescript",
 ]
 
 [[package]]
@@ -6518,6 +6716,40 @@ dependencies = [
  "serde",
  "serde_json",
  "tempfile",
+]
+
+[[package]]
+name = "ob-refresh"
+version = "0.1.0-dev"
+dependencies = [
+ "jiff 1.1.1",
+ "ob-config",
+ "ob-env",
+ "ob-fs",
+ "ob-git",
+ "ob-ids",
+ "ob-job",
+ "ob-meter",
+ "ob-prlist",
+ "ob-proto",
+ "ob-provider-all",
+ "ob-provider-coderabbit-run",
+ "ob-provider-copilot-run",
+ "ob-spawn",
+ "ob-stacks",
+ "ob-tickets",
+ "ob-time",
+ "pretty_assertions",
+ "regress",
+ "rstest",
+ "serde",
+ "serde-saphyr 3.2.0",
+ "serde_json",
+ "sha1",
+ "tempfile",
+ "thiserror 2.0.27",
+ "toml 1.2.3+spec-1.1.0",
+ "url",
 ]
 
 [[package]]
@@ -6591,7 +6823,6 @@ version = "0.1.0-dev"
 dependencies = [
  "jiff 1.1.1",
  "ob-action",
- "ob-cli",
  "ob-cmd",
  "ob-config",
  "ob-env",
@@ -6608,10 +6839,11 @@ dependencies = [
  "ob-provider",
  "ob-provider-all",
  "ob-provider-typescript",
+ "ob-refresh",
  "ob-shellview",
- "ob-spawn",
  "ob-stacks",
  "ob-termtext",
+ "ob-tickets",
  "ob-time",
  "ob-turn",
  "pretty_assertions",
@@ -6752,6 +6984,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "ob-syntax"
+version = "0.1.0-dev"
+dependencies = [
+ "tree-sitter",
+]
+
+[[package]]
 name = "ob-table"
 version = "0.1.0-dev"
 dependencies = [
@@ -6789,6 +7028,7 @@ dependencies = [
  "async-channel",
  "gpui",
  "ob-gui-api",
+ "ob-shellview",
  "ob-terminal",
  "pretty_assertions",
 ]
@@ -6810,6 +7050,15 @@ dependencies = [
  "serde_json",
  "tempfile",
  "thiserror 2.0.27",
+]
+
+[[package]]
+name = "ob-tickets"
+version = "0.1.0-dev"
+dependencies = [
+ "ob-ids",
+ "rstest",
+ "serde_json",
 ]
 
 [[package]]
@@ -6892,6 +7141,8 @@ dependencies = [
  "ob-prlist",
  "ob-proto",
  "ob-provider-all",
+ "ob-provider-coderabbit-run",
+ "ob-provider-copilot-run",
  "ob-request",
  "ob-section",
  "ob-shellview",
@@ -6924,6 +7175,8 @@ dependencies = [
  "ob-ids",
  "ob-prlist",
  "ob-proto",
+ "ob-provider-coderabbit-run",
+ "ob-provider-copilot-run",
  "ob-time",
  "pretty_assertions",
  "regress",
@@ -6943,12 +7196,15 @@ dependencies = [
  "ob-action",
  "ob-apps",
  "ob-argv",
+ "ob-artifacts",
  "ob-browser",
  "ob-cli",
  "ob-cmd",
  "ob-config",
- "ob-decor",
+ "ob-config-run",
+ "ob-decor-run",
  "ob-diff",
+ "ob-diff-panel",
  "ob-findings",
  "ob-fs",
  "ob-gh",
@@ -6963,8 +7219,14 @@ dependencies = [
  "ob-proto",
  "ob-provider",
  "ob-provider-all",
+ "ob-provider-coderabbit-run",
+ "ob-provider-copilot-run",
  "ob-provider-git-hooks",
+ "ob-provider-github-actions-run",
+ "ob-provider-languages",
+ "ob-provider-rust",
  "ob-provider-typescript",
+ "ob-refresh",
  "ob-review",
  "ob-section",
  "ob-shellview",
@@ -6974,12 +7236,12 @@ dependencies = [
  "ob-state",
  "ob-task",
  "ob-termtext",
+ "ob-tickets",
  "ob-time",
  "ob-turn",
  "ob-view",
  "ob-watch",
  "ob-workitem",
- "ob-worklist",
  "ob-ws",
  "png",
  "pretty_assertions",
@@ -6990,7 +7252,6 @@ dependencies = [
  "schemars",
  "serde",
  "serde_json",
- "sha1",
  "tempfile",
  "thiserror 2.0.27",
  "tokio",
@@ -7003,9 +7264,10 @@ name = "ob-workitem"
 version = "0.1.0-dev"
 dependencies = [
  "ob-automation",
- "ob-cli",
  "ob-cmd",
  "ob-config",
+ "ob-config-run",
+ "ob-env",
  "ob-fs",
  "ob-gh",
  "ob-git",
@@ -7013,8 +7275,10 @@ dependencies = [
  "ob-meter",
  "ob-proc",
  "ob-provider-all",
+ "ob-refresh",
  "ob-shellview",
  "ob-spawn",
+ "ob-tickets",
  "pretty_assertions",
  "reqwest",
  "rstest",
@@ -7031,10 +7295,10 @@ version = "0.1.0-dev"
 dependencies = [
  "jiff 1.1.1",
  "ob-fs",
- "ob-ids",
  "ob-proto",
  "ob-table",
  "ob-termtext",
+ "ob-tickets",
  "ob-time",
  "pretty_assertions",
  "serde",
@@ -7101,6 +7365,7 @@ dependencies = [
  "ob-action",
  "ob-analytics",
  "ob-apps",
+ "ob-artifacts",
  "ob-automation",
  "ob-bindings",
  "ob-bindings-run",
@@ -7109,16 +7374,21 @@ dependencies = [
  "ob-chat",
  "ob-checkq",
  "ob-checks",
- "ob-cli",
+ "ob-cmd",
  "ob-config",
+ "ob-config-run",
  "ob-daemon-proto",
+ "ob-decor-run",
  "ob-detect",
  "ob-diff",
+ "ob-diff-panel",
+ "ob-env",
  "ob-findings",
  "ob-finish",
  "ob-fs",
  "ob-gh",
  "ob-git",
+ "ob-glob",
  "ob-guard",
  "ob-guardprop",
  "ob-gui-views",
@@ -7128,6 +7398,7 @@ dependencies = [
  "ob-inbox",
  "ob-items",
  "ob-job",
+ "ob-lang",
  "ob-launch",
  "ob-localreview",
  "ob-lsp",
@@ -7139,30 +7410,39 @@ dependencies = [
  "ob-proto",
  "ob-provider",
  "ob-provider-coderabbit",
+ "ob-provider-coderabbit-run",
  "ob-provider-copilot",
+ "ob-provider-copilot-run",
  "ob-provider-git-hooks",
  "ob-provider-github",
  "ob-provider-github-actions",
+ "ob-provider-github-actions-run",
  "ob-provider-github-issues",
  "ob-provider-jira",
  "ob-provider-js-package-managers",
+ "ob-provider-languages",
  "ob-provider-nx",
  "ob-provider-rust",
+ "ob-provider-rust-syntax",
  "ob-provider-typescript",
+ "ob-provider-typescript-syntax",
  "ob-pty",
+ "ob-refresh",
  "ob-release",
+ "ob-request",
  "ob-section",
  "ob-shellview",
  "ob-spawn",
  "ob-stacks",
  "ob-state",
  "ob-sweep",
+ "ob-syntax",
  "ob-time",
  "ob-turn",
  "ob-units",
  "ob-view",
  "ob-watch",
- "ob-work",
+ "ob-workitem",
  "ob-worktree",
  "ob-ws",
  "percent-encoding",
@@ -7206,7 +7486,8 @@ dependencies = [
 name = "obd-cmd"
 version = "0.1.0-dev"
 dependencies = [
- "ob-cli",
+ "ob-cmd",
+ "ob-env",
  "ob-fs",
  "ob-ids",
  "ob-machine",
@@ -7216,7 +7497,6 @@ dependencies = [
  "ob-provider-nx",
  "ob-provider-rust",
  "ob-provider-typescript",
- "ob-work",
  "pretty_assertions",
  "serde_json",
  "tempfile",

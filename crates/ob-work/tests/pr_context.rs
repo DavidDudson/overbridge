@@ -5,6 +5,7 @@
     reason = "test helpers outside a #[test] fn: a failure should abort the test with the error"
 )]
 
+use ob_provider_github_actions_run::CI;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::Mutex;
@@ -12,6 +13,12 @@ use std::sync::Mutex;
 use ob_cli::Env;
 use ob_work::{Exit, Io, Server, run_with};
 use pretty_assertions::assert_eq;
+
+/// The bots the binaries link.
+const BOTS: ob_prlist::Bots = ob_prlist::Bots(&[
+    ob_provider_copilot_run::BOT,
+    ob_provider_coderabbit_run::BOT,
+]);
 
 /// A server that answers `GET` with one canned reply and records the paths asked.
 struct Canned {
@@ -75,10 +82,10 @@ fn printed(env: &Env, server: &Canned, args: &[&str]) -> (Exit, String, String) 
     let words: Vec<String> = args.iter().map(|word| (*word).to_owned()).collect();
     let (mut out, mut err) = (Vec::new(), Vec::new());
     let exit = run_with(
-        env,
+        (env, BOTS),
         &words,
         server,
-        ob_provider::registry![],
+        (ob_provider::registry![], CI.runs),
         &mut Io {
             now_ms: 0,
             out: &mut out,

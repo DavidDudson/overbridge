@@ -12,6 +12,7 @@ mod render;
 #[cfg(test)]
 mod tests;
 
+use ob_gh::CiRuns;
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 
@@ -101,6 +102,7 @@ fn parse<'args>(args: &[&'args str]) -> Result<Words<'args>, Refusal> {
 fn target(env: &Env, host: &dyn Host, ws: &str, words: &Words<'_>) -> Result<Target, Refusal> {
     let repo = words.repo;
     let claim = claims(env, ws)
+        .map_err(|why| Refusal(why.to_string()))?
         .unwrap_or_default()
         .into_iter()
         .find(|(name, ..)| name == repo)
@@ -542,11 +544,15 @@ fn check(env: &Env, ws: &str, words: &Words<'_>, now_ms: u64) -> Result<String, 
 }
 
 fn post(env: &Env, host: &dyn Host, ws: &str, words: &Words<'_>, io: &mut Io<'_>) -> Exit {
-    if host.is_review(ws) {
-        return fail(
-            io,
-            "this is a review environment: nothing is posted to GitHub from here",
-        );
+    match host.is_review(ws) {
+        Ok(false) => {}
+        Ok(true) => {
+            return fail(
+                io,
+                "this is a review environment: nothing is posted to GitHub from here",
+            );
+        }
+        Err(why) => return fail(io, &why.to_string()),
     }
     let audit = Audit {
         history: env.meta().join("history"),
@@ -623,15 +629,30 @@ fn execute(env: &Env, host: &dyn Host, ws: &str, args: &[&str], io: &mut Io<'_>)
 pub(crate) fn run(
     env: &Env,
     git: &dyn Git,
-    server: &dyn Server,
+    (server, runs, bots): (&dyn Server, CiRuns, ob_prlist::Bots),
     args: &[&str],
     io: &mut Io<'_>,
 ) -> Exit {
     let ws = match bound_workspace(env) {
-        Ok(ws) if claims(env, ws).is_some() => ws,
-        Ok(ws) => return fail(io, &format!("no workspace '{ws}'")),
+        Ok(ws) => match crate::state::exists(&env.meta(), ws) {
+            Ok(true) => ws,
+            Ok(false) => return fail(io, &format!("no workspace '{ws}'")),
+            Err(why) => return fail(io, &why.to_string()),
+        },
         Err(Failed(why)) => return fail(io, &why),
     };
 
-    execute(env, &Real { env, git, server }, ws, args, io)
+    execute(
+        env,
+        &Real {
+            bots,
+            env,
+            git,
+            server,
+            runs,
+        },
+        ws,
+        args,
+        io,
+    )
 }

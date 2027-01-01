@@ -8,13 +8,16 @@ use std::sync::Mutex;
 use std::time::Duration;
 
 use ob_action::{Action, HUMAN_TOKEN_FILE, ROUTE, Request, Response, SCHEMA_VERSION, Status};
-use ob_gui_views::ActionCall;
+use ob_gui_views::{ActionCall, PromptReply};
 use serde_json::Value;
 
 use crate::daemon::Daemon;
 
 const META: &str = ".overbridge";
 pub(crate) const DOWN: &str = "server disconnected";
+
+/// The header obd reads the human token of a `/chat/*` write from.
+const TOKEN_HEADER: &str = "x-overbridge-human-token";
 
 pub(crate) struct Actions {
     root: PathBuf,
@@ -73,7 +76,9 @@ fn decision_key(call: &ActionCall) -> String {
             digest(&joined(call, &["since"]))
         );
     }
-    let scope = if call.action == Action::RequestDeny {
+    let scope = if call.action == Action::RequestStop {
+        "stop"
+    } else if call.action == Action::RequestDeny {
         "deny"
     } else if call.args.get("workspace").and_then(Value::as_bool) == Some(true) {
         "workspace"
@@ -117,13 +122,35 @@ impl Actions {
     }
 
     /// None when this user cannot read obd's token.
-    fn human_token(&self) -> Option<String> {
+    pub(crate) fn human_token(&self) -> Option<String> {
         if self.stub {
             return Some("stub".to_owned());
         }
         let text = std::fs::read_to_string(self.root.join(META).join(HUMAN_TOKEN_FILE)).ok()?;
 
         Some(text.trim().to_owned()).filter(|token| !token.is_empty())
+    }
+
+    /// Sends a person's answer to the message-stream session of `reply.ws`.
+    ///
+    /// # Errors
+    /// No obd, no human token, or a refusal by obd.
+    pub(crate) fn answer_prompt(&self, reply: &PromptReply) -> Result<(), String> {
+        let daemon = self.daemon.as_ref().ok_or_else(no_daemon)?;
+        if daemon.is_down() {
+            return Err(DOWN.to_owned());
+        }
+        let token = self
+            .human_token()
+            .ok_or("no human token: only a person's window may decide")?;
+
+        daemon
+            .post_human(
+                &format!("/chat/{}/command", reply.ws),
+                (TOKEN_HEADER, &token),
+                &reply.body.to_string(),
+            )
+            .map_err(|error| error.to_string())
     }
 
     /// # Errors
@@ -187,6 +214,7 @@ impl Actions {
                 | Action::LocalReviewClear
                 | Action::FixMain
                 | Action::AgentStop
+                | Action::FinishedRestart
         );
         let key = if action.needs_human() && repeats {
             decision_key(call)
@@ -278,8 +306,10 @@ pub(crate) fn run_off_thread(
             | Action::Add
             | Action::AdminStart
             | Action::FixMain
+            | Action::FinishedRestart
             | Action::ArmadaRm
             | Action::RepoAdd
+            | Action::RequestApprove
     ) {
         pending.within(START_WAIT).run()
     } else {

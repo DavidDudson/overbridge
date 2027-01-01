@@ -3,11 +3,11 @@
 //! Pure: query, parser, conflict reader (injected git), freshness rule. `context_store.rs` keeps bundles,
 //! `status.rs` reads them.
 
-use ob_prlist::is_rabbit_check;
+use ob_prlist::Bots;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::checks::{CheckBucket, CheckRow, Context, newest_per_name, row_of, run_ids};
+use crate::checks::{CheckBucket, CheckRow, Context, RunIds, newest_per_name, row_of};
 use crate::query::{Parsed, finish, nodes_of, obj_of, str_of};
 
 /// Bundle layout version; a stored bundle of another version reads as none.
@@ -301,10 +301,10 @@ fn check_rows(pull: &Value, truncated: &mut Vec<String>) -> Vec<CheckRow> {
 
 /// `SUCCESS`, `FAILURE`, `PENDING` or `NONE` for a set of rows.
 #[must_use]
-pub(crate) fn rollup_of(all_rows: &[CheckRow]) -> &'static str {
+pub(crate) fn rollup_of(bots: Bots, all_rows: &[CheckRow]) -> &'static str {
     let rows: Vec<&CheckRow> = all_rows
         .iter()
-        .filter(|check| !is_rabbit_check(&check.name))
+        .filter(|check| !bots.is_advisory(&check.name))
         .collect();
     if rows.is_empty() {
         "NONE"
@@ -404,7 +404,12 @@ fn reviewer_of(number: &Value) -> Option<ContextReviewer> {
 ///
 /// # Errors
 /// GitHub's own message, or that it has no such PR.
-pub fn parse_context(reply: &Value, slug: &str, pr: u64) -> Result<Parsed<RawContext>, String> {
+pub fn parse_context(
+    bots: Bots,
+    reply: &Value,
+    slug: &str,
+    pr: u64,
+) -> Result<Parsed<RawContext>, String> {
     let data = obj_of(reply, "data");
     let pull = data
         .and_then(|data| obj_of(data, "repository"))
@@ -449,7 +454,7 @@ pub fn parse_context(reply: &Value, slug: &str, pr: u64) -> Result<Parsed<RawCon
         base_sha: text(pull, "baseRefOid"),
         mergeable: text(pull, "mergeable"),
         merge_state_status: text(pull, "mergeStateStatus"),
-        checks: rollup_of(&rows).to_owned(),
+        checks: rollup_of(bots, &rows).to_owned(),
         updated_at: text(pull, "updatedAt"),
         threads,
         reviews,
@@ -477,13 +482,13 @@ pub enum LogTarget {
     Run(String),
 }
 
-/// The run or job of a check, when its link is an Actions page.
-#[must_use]
-pub(crate) fn log_target_of(link: &str) -> Option<LogTarget> {
-    run_ids(link).map(|ids| match ids.job {
-        Some(job) => LogTarget::Job(job),
-        None => LogTarget::Run(ids.run),
-    })
+impl From<&RunIds> for LogTarget {
+    /// The job's log, else the whole run's.
+    fn from(ids: &RunIds) -> Self {
+        ids.job
+            .clone()
+            .map_or_else(|| Self::Run(ids.run.clone()), Self::Job)
+    }
 }
 
 /// The output of one git run.

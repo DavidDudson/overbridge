@@ -76,6 +76,7 @@ fn ctx_of(ctx_json: &Value, store_dir: &Path) -> Ctx {
                 .unwrap_or(false),
         ),
         deny,
+        bot_reviewers: ob_provider_copilot::PROVIDER.facts.bot_reviewers.to_vec(),
         require_check: strings(extra.and_then(|err| err.get("requireCheck"))),
         require_check_scripts: strings(extra.and_then(|err| err.get("requireCheckScripts"))),
         check_call_ms: ctx_json.get("checkCallMs").and_then(Value::as_u64),

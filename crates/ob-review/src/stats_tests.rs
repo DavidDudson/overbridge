@@ -65,7 +65,7 @@ fn stats_print_what_typescript_printed() {
         let (mut out, mut err) = (Vec::new(), Vec::new());
         let exit = run_as(
             &env,
-            ob_provider::registry![],
+            (ob_provider::registry![], crate::testkit::REVIEWERS),
             &args,
             &mut Io {
                 now_ms: golden["now"].as_u64().expect("now"),

@@ -5,7 +5,7 @@ weight = 4
 
 The native window `ob-gui` is overbridge's interface: `overbridge`, `overbridge up` and `overbridge gui` open it. The program is the one named by `OVERBRIDGE_GUI_BIN`, else `ob-gui` beside the running `overbridge`, else `ob-gui` on your PATH.
 
-The default Nix package, Homebrew and the release archives include `ob-gui`. On Linux, the archive and Homebrew builds load the system's Wayland or X11, xkbcommon, fontconfig, freetype and Vulkan libraries. On NixOS use the Nix package (`#gui` is the window alone), which wraps them in. From source, run `cargo build --release -p ob-gui`; on macOS that needs Xcode for the Metal shader compiler. There, Cmd-Q quits, and Cmd-C and Cmd-V copy and paste in a terminal. With a release archive, link `ob-gui` onto your PATH beside `overbridge`. An archive install upgraded from a release without the window gets it on a second `overbridge upgrade`.
+The default Nix package, Homebrew and the release archives include `ob-gui`. On Linux, the archive and Homebrew builds load the system's Wayland or X11, xkbcommon, fontconfig, freetype and Vulkan libraries. On NixOS use the Nix package (`#gui` is the window alone), which wraps them in. From source, run `cargo build --release -p ob-gui`; on macOS that needs Xcode for the Metal shader compiler. There, Cmd-Q quits, and Cmd-C and Cmd-V copy and paste in a terminal. Pasting an image sends the program Ctrl-V, so Claude Code attaches it, and a file copied in Finder pastes its path. Dropping files on a terminal pastes their paths. With a release archive, link `ob-gui` onto your PATH beside `overbridge`. An archive install upgraded from a release without the window gets it on a second `overbridge upgrade`.
 
 ### Overbridge.app on macOS
 
@@ -35,6 +35,20 @@ The Finished screen opens with `F8` or the archive button at the foot of the sid
 
 {{<demo name="gui-finished-search" />}}
 
+The picked workspace opens on a summary: how it ended and who merged or closed it, its size and a link to the pull request, then **Outcome**, **What shipped** (the note the agent writes at ship time) and **What was left**. **Decisions** (answered questions, settled review findings and proposals, each with who decided and when) and **Left for later** (follow-up tickets with their links, and findings still open) come next, both open and left out when empty. **Cost**, **Checks** and **Steps** fold below them, each closed one showing a one-line digest; **Checks** starts open when one failed or did not run, and **Expand all** opens every section. A figure that was never recorded reads **not recorded**.
+
+{{<demo name="gui-finished-summary" />}}
+
+The **Turn log** section, closed at first, names the number of turns and the agent time. Each turn shows the first line you typed, redacted, how long it took, the context it added, its tool calls and checks, the lines it changed and how it ended. Open one for its files and **Read the whole turn**, which reads the conversation file. Once that file is pruned the figures stay and the turn says the text is gone.
+
+{{<demo name="gui-finished-turn-log" />}}
+
+{{<demo name="gui-finished-decisions" />}}
+
+For a repo whose `release` config says how it releases, the summary also says where the merged change is: released and in which release, waiting for the next one, or the steps still to run, with a button to the repo's page. The list says the same in a few words. Releasing itself stays with your CI: the screen never tags or approves. A change the latest release read no longer lists shows nothing.
+
+{{<demo name="gui-finished-release" />}}
+
 ## Settings
 
 The Settings button in the title bar, or Ctrl-, opens Settings. Pick a page on the left, change values and save with Save or Ctrl-S; Discard drops unsaved changes, and a page or the whole screen can be reset to defaults. A value `config.yml` sets for all repos is read-only there and, with a workspace focused, opens the file at its line; a repo can still override it. The Check queue page sets how local checks are queued. The Repos page lists registered repos with their GitHub state and the shell set in `config.yml`, and adds one from a name and clone URL. A dropped repo is removed from `repos.toml` on Save, and one that a workspace uses asks you to confirm first. Its clone stays on disk, so adding the same name again needs the same URL. The Icebox, Cleanup, Stacking, Browser, Guard, Cached results, Sandbox, Language servers, Editor and shell, GitHub and skills, and Window pages each edit a few config keys, shown under each row. On the Guard page you list patterns to block; one added there is refused with "Blocked in Settings." With Settings for all repos, emptying a text value resets it. The Everything else page points to `config.yml` and the manual for settings that have no page. The Card states page gives each workspace state your own label and colour, which cards, badges and counts show after you save. "Find a setting" above the pages (`/`) lists the settings from every page whose name, key or description matches, with their controls; Escape ends the search.
@@ -45,7 +59,15 @@ Settings for, above the pages, switches between all repos and one repo, with a c
 
 ## Welcome
 
-A new install, with no repo registered yet, opens a welcome that explains workspaces, the PR watch, the check queue and armadas. **Skip** and **Finish** close it and change no setting. Open it again from the command palette (`Tab: @welcome`), or from the More menu of an open workspace.
+A new install, with no repo registered yet, opens a welcome that explains workspaces, the PR watch, the check queue and armadas, then offers a risk profile. A review and approval page after it sets local review, which changes wait for your approval and plan approval. A last page asks how PRs open and what merges without you. Open it again from the command palette (`Tab: @welcome`), or from the More menu of an open workspace.
+
+| Profile | What it does |
+| --- | --- |
+| Careful | Local review on, you approve comments, agent files, READMEs, docs and plans, PRs open as drafts and nothing merges on its own |
+| Standard | Puts every one of these settings back to its default |
+| Hands-off | No approvals, plans run unasked, PRs are marked ready once green, so work in your own repos can merge with no step from you |
+
+The page shows what each profile sets. **Next** saves the chosen one as the default for every repo (a repo with its own setting keeps it), and **Finish** on the last page saves what you picked there. **Skip** writes nothing more, and does not undo an earlier page's save. A value set in `config.yml` keeps that value. If your settings match no profile, **Keep my settings** is preselected. Change any of these later on the Lifecycle and Commenting pages of Settings.
 
 ## Screensaver
 
@@ -130,6 +152,8 @@ Either side of the split can show **Key changes**, picked from its menu. It list
 
 `Alt-R` shows **Requests** on one side of the split: what the shown workspace's agent asks you to decide, with the card, its buttons, the queue and your earlier decisions. Again gives the side back. Either side's menu picks it too. While something waits, the PR header counts it, and a click on the count opens the pane. What no workspace owns is counted on the Orchestrator's header and listed there. Approval is offered only while the whole card is in view, so scroll or enlarge a small side first.
 
+Claude can also hand you a command it cannot run itself, such as a sign-in. The card says why it needs you, the folder it runs in and what Claude gets back: what the command prints, never what you type. Claude is paused until you press `a` to run it or `d` to deny it. While it runs, the card shows its output, `o` opens its sign-in page and `s` stops it. A `sudo` command is only shown: run it yourself.
+
 `Alt-P` shows **Proposals** the same way: the changes the shown workspace's agent wants you to approve, to its files or to `config.yml`, one at a time. Each is drawn like a change in the diff, with the same layouts and colours, and a click on a line writes a note on it. `J` and `K` step between the changes of a file. Approve, deny and the other buttons stay under the change. Approval is offered once every changed line has been on screen, so scroll a long change to its end first.
 
 While the shown workspace has something pending and its diff is on screen, Requests or Proposals takes the diff's place, requests first. The keyboard stays where it was, and the first click on the pane only moves the keyboard to it. The diff returns once nothing is pending. To get it back sooner, press the diff key: the same items then leave it alone, and only a new one takes its place. Items that arrived while the diff was off screen leave it alone too. A diff you are writing a note on is left until you finish. Every other side stays as you picked it.
@@ -154,21 +178,27 @@ A failed check or lint lists each place its output named, as `file:line` and mes
 
 **Comment** in the panel's header, or `c`, turns on picking (while an artifact is shown, `c` no longer folds a group in the workspace list; `Enter` still does): click a paragraph, heading, list item, table or code block, type what should change and press `Enter`. Each comment gets a numbered pin and a line under the document, marked **Not sent**. **Send** or `Ctrl-Enter` sends the unsent ones to the workspace's agent with the file and each quoted block, and marks them **With the agent**; a send that fails keeps them and shows under the status bar's error icon. Comments last until the window closes.
 
+A plan that waits for approval in the SDK view is the document shown when you open its workspace's artifacts, unless another waiting plan is already on screen. **Approve, ask me first** (`y`) lets the agent carry on and asks before each edit; **Approve, edit freely** accepts its edits as they come. With comments not yet sent, send them first (`y` sends them too): they go back to the agent without approving, so it stays in plan mode. The document then says **Plan approved** once you approve.
+
+{{<demo name="gui-plan-approval" />}}
+
 ## Diff colours
 
-Added text is green and removed text red, with no background behind the line. Changed words are bold, as in a git word diff.
+Added text is green and removed text red, with no background behind the line. On a changed line only the characters that differ are coloured and bold, so `123` becoming `124` shows a red `3` and a green `4`. **Highlight: words** in the ⋯ menu colours the whole line and bolds the changed words instead, as in a git word diff.
 
 {{<demo name="gui-diff-colours" />}}
 
 ## Diff header
 
-The diff header switches the layout. **Churn** shows how many files and hunks are hidden; press it to show everything, each hidden file and hunk labelled with why, and again to hide them. Its ⋯ menu switches what is compared (branch, uncommitted or last turn) and holds context lines, turn and edit, follow, threads, folds and item names; the header names the compared scope when it is not the branch. Item names, off until you turn it on, lists each file's changed functions and types under its header and names them on hunks. What a narrow column cannot fit is also in that menu. Refresh in that menu, or `r` off a review thread, rereads the diff after a change the window did not see, such as a hand edit. The view, context, thread, follow and item name choices stay after a restart.
+The diff header switches the layout. **Churn** shows how many files and hunks are hidden; press it to show everything, each hidden file and hunk labelled with why, and again to hide them. **Matters**, off until you press it, also leaves out the changes an agent judged routine, counts them, and labels each hunk with the rule that says why it matters and whether syntax or an agent decided; a change not judged yet is never left out. Press it again, or **Churn**, to see them. Its ⋯ menu switches what is compared (branch, uncommitted or last turn) and holds context lines, turn and edit, follow, threads, folds, signatures, highlight and item names; the header names the compared scope when it is not the branch. **Signatures** picks which function, type and impl lines show beyond the diff's own: changed only (the default) names what holds a change, all names every one, none adds none; a changed function under 200 lines is drawn whole either way. Item names, off until you turn it on, lists each file's changed functions and types under its header and names them on hunks. What a narrow column cannot fit is also in that menu. Refresh in that menu, or `r` off a review thread, rereads the diff after a change the window did not see, such as a hand edit. The view, context, thread, follow, signature, highlight and item name choices stay after a restart.
+
+{{<demo name="gui-matters" />}}
 
 {{<demo name="gui-diff-menu" />}}
 
 ## Your pull requests
 
-The Reviews screen's sidebar lists the reviews asked of you, and your own pull requests under **Yours**, as cards in folding sections. A card shows the selected pull request's change beside the sidebar, and its menu holds the actions of the pull request and of its workspace. Review workspaces that no listed pull request names follow under **Other reviews**. On your list, `enter` opens a pull request, `x` silences it or brings it back, `space` unfolds or folds a stack or section and `r` reads the list again. A silenced card is muted, and an action that fails stays on screen until the next one.
+The Reviews screen's sidebar lists the reviews asked of you, and the PRs screen (`F12`) lists your own pull requests, as cards in folding sections. Your card shows its CI mark, and pointing at or pressing it shows the job graph. A card shows the selected pull request's change beside the sidebar, and its menu holds the actions of the pull request and of its workspace. Review workspaces that no listed pull request names follow under **Other reviews**. On your list, `enter` opens its workspace, or the pull request when it has none, `x` silences it or brings it back, `space` unfolds or folds a stack or section and `r` reads the list again. A silenced card is muted, and an action that fails stays on screen until the next one.
 
 {{<demo name="gui-review-sidebar" />}}
 
@@ -246,7 +276,7 @@ The PR header's details panel opens a reviewer's review and offers **Mark ready*
 
 ## Checks, Perf and Running
 
-- **Checks** has Queue, Check runs, Targets, By command, Bash calls, REPL calls and Tool calls views. `v` changes view and `w` the time window. The Queue and Check runs views graph check runs over the window, including CPU and memory use. A GPU graph joins them when a run has a reading, which needs Linux and an NVIDIA card. **By command** lists each command's mean, median, p90 and p95 run time, failure rate and the machine load it ran under, with the picked command's times over the window and their spread. `b` groups it by the exact command, by the command with its flags dropped, or by target. In the queue, sorted by queue order, `K`, `J`, `T` and `B` move a waiting check and `d` then `y` kills one.
+- **Checks** has Queue, Check runs, Targets, By command, Bash calls, REPL calls and Tool calls views. `v` changes view and `w` the time window. The Queue and Check runs views graph check runs over the window, including CPU and memory use. A GPU graph joins them when a run has a reading, which needs Linux and an NVIDIA or amdgpu card. The GPU figures of workspaces, processes and apps are read from NVIDIA cards, amdgpu and Apple GPUs on macOS, for the processes you may read without root; elsewhere they are left out. **By command** lists each command's mean, median, p90 and p95 run time, failure rate and the machine load it ran under, with the picked command's times over the window and their spread. `b` groups it by the exact command, by the command with its flags dropped, or by target. In the queue, sorted by queue order, `K`, `J`, `T` and `B` move a waiting check and `d` then `y` kills one.
 - **Perf** starts on a dashboard; `enter` opens a card's table, sorted by what matters. `v` steps through the views, `w` changes the window, `/` filters and `x` shows problems only.
 - **Perf → Button use** lists every button and control with its clicks in the window, the screen it was clicked on and when it was last used (over all time). The least used come first, so controls never clicked head the list with 0. `/` filters by name or screen.
 - Every graph in the window has a labelled y axis and, over time or buckets, x labels, except the small ones in the agent usage popover. A bucket with no data leaves a gap in a line. Hovering a graph marks the nearest bucket and reads each series' value there.

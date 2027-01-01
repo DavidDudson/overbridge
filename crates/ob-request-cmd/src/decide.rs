@@ -153,6 +153,26 @@ pub(crate) fn deny_shown_command(args: &[String], facts: &Facts<'_>, now: i64) -
     }
 }
 
+/// `stop-shown <id> <digest>`: asks the runner of a handed command to stop it.
+pub(crate) fn stop_shown(args: &[String], facts: &Facts<'_>, now: i64) -> Reply {
+    let [id, digest] = args else {
+        return reply(1, &[USER_USAGE]);
+    };
+    let running = read_request(facts.meta, id)
+        .filter(|record| record.digest == *digest && record.why_you.is_some());
+    let stopped = running.map(|record| {
+        let patch = [("stop", json!(true))];
+
+        transition(facts.meta, &record.id, &[Status::Running], &patch, now)
+    });
+
+    match stopped {
+        Some(Ok(Some(_))) => reply_owned(0, &[format!("stopping {}", short_id(id))]),
+        Some(Err(err)) => reply_owned(1, &[format!("overbridge request: {err}")]),
+        None | Some(Ok(None)) => reply(1, &["overbridge request: that command is not running"]),
+    }
+}
+
 fn settle_denied(
     found: &Record,
     note: Option<&str>,

@@ -9,6 +9,7 @@ use ob_gh::{
     GhBytes, GhCall, GhProcess, GhReply, GhRequest, RateGate, api_endpoint, api_read, parse_reply,
     system_clock,
 };
+use ob_proto::state_view::StateError;
 
 use crate::gh::{claims, slug_of_dir};
 use crate::skill::refuse;
@@ -90,24 +91,26 @@ pub(crate) fn run(env: &Env, server: &dyn Server, args: &[&str], io: &mut Io<'_>
 }
 
 /// The repo `gh` would take `{owner}` and `{repo}` from.
-fn repo_here(env: &Env) -> Option<String> {
+fn repo_here(env: &Env) -> Result<Option<String>, StateError> {
     if let Ok(named) = std::env::var("GH_REPO") {
         let mut parts = named.rsplit('/');
 
-        return parts
+        return Ok(parts
             .next()
             .zip(parts.next())
-            .map(|(name, owner)| format!("{owner}/{name}"));
+            .map(|(name, owner)| format!("{owner}/{name}")));
     }
     if let Some(here) = slug_of_dir(&env.cwd) {
-        return Some(here);
+        return Ok(Some(here));
     }
-    let ws = env.name.as_deref()?;
+    let Some(ws) = env.name.as_deref() else {
+        return Ok(None);
+    };
 
-    match claims(env, ws)?.as_slice() {
-        [(name, ..)] => slug_of_dir(&env.root.join(ws).join(name)),
+    Ok(match claims(env, ws)?.as_deref() {
+        Some([(name, ..)]) => slug_of_dir(&env.root.join(ws).join(name)),
         _ => None,
-    }
+    })
 }
 
 /// Takes our own flag `name` out of the words.
@@ -222,7 +225,11 @@ fn run_on(
     let words = args.iter().map(|arg| (*arg).to_owned()).collect();
     let (words, fresh) = without_flag(words, "--fresh");
     let (words, read_only) = without_flag(words, "--read-only");
-    let repo = repo_here(env);
+    let repo = repo_here(env).unwrap_or_else(|why| {
+        drop(writeln!(io.err, "overbridge: {why}"));
+
+        None
+    });
     let words = with_repo(words, repo.as_deref());
     let read = api_read(&words);
 

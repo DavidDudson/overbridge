@@ -63,10 +63,12 @@ of the same name (`mcp__overbridge__status {"all":true}`). A workspace's agent s
 | `mcp__overbridge__cleanup_mark` | `overbridge cleanup mark` | `?reason`, `?items` | workspace |
 | `mcp__overbridge__local_review_ready` | `overbridge local-review ready` | `?summary` | workspace |
 | `mcp__overbridge__local_review_risk` | `overbridge local-review risk` | `?file`, `?lines`, `?why`, `?repo` | workspace |
+| `mcp__overbridge__diff_blocks` | `overbridge diff blocks` | none | workspace |
+| `mcp__overbridge__diff_judge` | `overbridge diff judge` | `?verdicts` | workspace |
 | `mcp__overbridge__local_review_status` | `overbridge local-review status` | `?ws` | workspace |
 | `mcp__overbridge__local_review_clear` | `overbridge local-review clear` | none | workspace |
 | `mcp__overbridge__cleanup_unmark` | `overbridge cleanup unmark` | none | workspace |
-| `mcp__overbridge__pr_record` | `overbridge pr` | `?repo` | workspace |
+| `mcp__overbridge__pr_record` | `overbridge pr` | `?repo`, `?shipped` | workspace |
 | `mcp__overbridge__pr_context` | `overbridge pr context` | `?repo`, `?pr`, `?fresh`, `?full` | any |
 | `mcp__overbridge__pr_status` | `overbridge pr status` | `?repo`, `?pr`, `?fresh` | any |
 | `mcp__overbridge__pr_reply` | `overbridge pr reply` | `thread`, `?body` | workspace |
@@ -94,6 +96,7 @@ of the same name (`mcp__overbridge__status {"all":true}`). A workspace's agent s
 | `mcp__overbridge__config_get` | `overbridge config get` | `key` | any |
 | `mcp__overbridge__config_show` | `overbridge config show` | none | any |
 | `mcp__overbridge__config_check` | `overbridge config check` | none | any |
+| `mcp__overbridge__providers_ls` | `overbridge providers ls` | `?path` | any |
 | `mcp__overbridge__review_plan` | `overbridge review plan` | `?base`, `?out`, `?trigger` | workspace |
 | `mcp__overbridge__review_aggregate` | `overbridge review aggregate` | `dir`, `?own`, `?theirs` | workspace |
 | `mcp__overbridge__review_status` | `overbridge review status` | `dir` | workspace |
@@ -148,6 +151,7 @@ of the same name (`mcp__overbridge__status {"all":true}`). A workspace's agent s
 | `mcp__overbridge__gh_pr_create` | `overbridge gh pr create` | `?in`, `?title`, `?body`, `?base`, `?head`, `?draft`, `?fill`, `?label`, `?reviewer` | workspace |
 | `mcp__overbridge__gh_pr_edit` | `overbridge gh pr edit` | `?number`, `?in`, `?title`, `?body`, `?base`, `?add-label`, `?remove-label`, `?add-reviewer` | workspace |
 | `mcp__overbridge__gh_pr_ready` | `overbridge gh pr ready` | `?number`, `?in`, `?undo` | workspace |
+| `mcp__overbridge__gh_stack_submit` | `overbridge gh stack submit` | `?in`, `?auto`, `?open` | workspace |
 | `mcp__overbridge__gh_pr_merge` | `overbridge gh pr merge` | `?number`, `?in`, `?squash`, `?merge`, `?rebase`, `?auto`, `?disable-auto`, `?delete-branch` | workspace |
 | `mcp__overbridge__lsp_status` | `overbridge lsp status` | none | workspace |
 | `mcp__overbridge__lsp_enable` | `overbridge lsp enable` | `?ws` | workspace |
@@ -161,6 +165,7 @@ of the same name (`mcp__overbridge__status {"all":true}`). A workspace's agent s
 | `mcp__overbridge__browser_status` | `overbridge browser status` | `?repo` | workspace |
 | `mcp__overbridge__browser_open` | `overbridge browser open` | `?page`, `?repo`, `?headless` | workspace |
 | `mcp__overbridge__browser_close` | `overbridge browser close` | `?repo` | workspace |
+| `mcp__overbridge__request_for_you` | `overbridge request for-you` | `command`, `?why`, `?why-you`, `?cwd` | workspace |
 
 Stays Bash:
 

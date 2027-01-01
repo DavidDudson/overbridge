@@ -10,7 +10,7 @@ pub const PROVIDER: Provider = Provider {
     requires: &[],
     section: None,
     facts: Facts {
-        tools: ToolFacts {
+        tool_names: ToolFacts {
             subcommands: &["gh"],
             second_level: &[(
                 "gh",

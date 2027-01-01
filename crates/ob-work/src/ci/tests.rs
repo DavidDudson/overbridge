@@ -1,6 +1,7 @@
 //! `ci rerun|logs` against recorded TypeScript output (`tests/golden/ci/<case>.{world.json,out}`) over a fake process boundary (checks
 //! read, `gh run rerun`, log reads).
 
+use ob_provider_github_actions_run::CI;
 use std::cell::Cell;
 use std::path::{Path, PathBuf};
 
@@ -16,7 +17,7 @@ use super::rows::read_rows;
 use super::{Host, Reply, Unreadable, logs::logs_with, run, tail_of};
 use crate::pr_target::Target;
 use crate::{Io, NoServer};
-use ob_gh::GhOut;
+use ob_gh::{CiRuns, GhOut};
 
 struct World {
     value: Value,
@@ -51,6 +52,10 @@ impl Host for World {
     }
 
     fn pause(&self, _millis: u64) {}
+
+    fn runs(&self) -> CiRuns {
+        CI.runs
+    }
 }
 
 fn golden() -> PathBuf {
@@ -273,7 +278,7 @@ fn stderr_of(args: &[&str]) -> (i32, String) {
         out: &mut out,
         err: &mut err,
     };
-    let code = match run(&env, &GitCli, &NoServer, args, &mut io) {
+    let code = match run(&env, &GitCli, (&NoServer, CI.runs), args, &mut io) {
         crate::Exit::Code(code) => code,
         crate::Exit::Fallback => -1,
     };

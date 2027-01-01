@@ -3,9 +3,10 @@ use std::ops::Range;
 
 use ob_diff::{DiffLine, FileDiff, Hunk, LineKind};
 use ob_diffview::{HunkId, Shown};
-use ob_proto::gui::{FileNote, HideReason, HunkNote};
+use ob_proto::gui::{BlockNote, FileNote, HideReason, HunkNote};
 
 use crate::fold::{Own, fold, places};
+use crate::prefs::Signatures;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FileFocus {
@@ -69,13 +70,51 @@ pub const fn safe_to_skip(reason: HideReason) -> Option<&'static str> {
 /// A run of new-side lines the user opened in a file, by path and which of that path it is.
 pub(crate) type Opened = BTreeSet<((String, usize), usize, usize)>;
 
+/// The view choices the mask is built from.
+#[derive(Clone, Copy)]
+pub(crate) struct Choices {
+    pub(crate) relaxed: bool,
+    pub(crate) signatures: Signatures,
+    /// Leave out the blocks an agent judged routine.
+    pub(crate) matters: bool,
+}
+
+/// True for a block an agent judged routine. A block with no verdict, or one hidden as noise already, is not.
+pub(crate) fn routine(block: &BlockNote) -> bool {
+    block.reason.is_none() && block.judged.as_ref().is_some_and(|judged| !judged.matters)
+}
+
+/// What the shown blocks of a hunk say of why they matter, each label once.
+pub(crate) fn verdicts(note: &HunkNote) -> Vec<String> {
+    let mut seen = BTreeSet::new();
+
+    note.blocks
+        .iter()
+        .filter(|block| block.reason.is_none() && !routine(block))
+        .map(|block| {
+            block.judged.as_ref().map_or_else(
+                || "not judged yet".to_owned(),
+                |judged| {
+                    format!(
+                        "{} \u{b7} {}: {}",
+                        judged.rule,
+                        judged.by.as_str(),
+                        judged.why
+                    )
+                },
+            )
+        })
+        .filter(|label| seen.insert(label.clone()))
+        .collect()
+}
+
 /// `padded` marks the files drawn by function, whose hunks [`crate::fold::pad`] grew.
 #[must_use]
 pub(crate) fn shown(
     files: &[FileDiff],
     focus: &[Option<FileFocus>],
     padded: &[Option<Own>],
-    relaxed: bool,
+    choices: Choices,
     opened: &Opened,
 ) -> Vec<Shown> {
     files
@@ -88,7 +127,7 @@ pub(crate) fn shown(
             if focus.note.hidden {
                 return Shown::Hidden;
             }
-            let context = if relaxed {
+            let context = if choices.relaxed {
                 focus.relaxed_context
             } else {
                 focus.context
@@ -98,7 +137,9 @@ pub(crate) fn shown(
                 .hunks
                 .iter()
                 .enumerate()
-                .map(|(at, hunk)| hunk_lines(hunk, focus.note.hunks.get(at), context))
+                .map(|(at, hunk)| {
+                    hunk_lines(hunk, focus.note.hunks.get(at), context, choices.matters)
+                })
                 .collect();
             let source = padded
                 .get(index)
@@ -109,9 +150,9 @@ pub(crate) fn shown(
                     .hunks
                     .iter()
                     .enumerate()
-                    .map(|(at, hunk)| noise(hunk, focus.note.hunks.get(at)))
+                    .map(|(at, hunk)| noise(hunk, focus.note.hunks.get(at), choices.matters))
                     .collect();
-                fold(file, &mut mask, &noise, &source.items);
+                fold(file, &mut mask, &noise, &source.items, choices.signatures);
             }
             let before = files.iter().take(index);
             let nth = before.filter(|one| one.path == file.path).count();
@@ -145,6 +186,16 @@ fn open(file: &FileDiff, nth: usize, mask: &mut [Vec<bool>], opened: &Opened) {
 /// Why the changes among `lines` of a hunk are hidden: the reason of the first hidden block they reach.
 #[must_use]
 pub(crate) fn reason_in(hunk: &Hunk, note: &HunkNote, lines: Range<usize>) -> Option<HideReason> {
+    first_in(hunk, note, lines, |block| block.reason)
+}
+
+/// The first answer of `pick` among the blocks with a changed line in `lines`.
+pub(crate) fn first_in<T>(
+    hunk: &Hunk,
+    note: &HunkNote,
+    lines: Range<usize>,
+    pick: impl Fn(&BlockNote) -> Option<T>,
+) -> Option<T> {
     let mut block = 0_usize;
     let mut inside = false;
     for (at, line) in hunk.lines.iter().enumerate().take(lines.end) {
@@ -156,9 +207,9 @@ pub(crate) fn reason_in(hunk: &Hunk, note: &HunkNote, lines: Range<usize>) -> Op
             continue;
         }
         inside = true;
-        let reason = note.blocks.get(block).and_then(|block| block.reason);
-        if at >= lines.start && reason.is_some() {
-            return reason;
+        let found = note.blocks.get(block).and_then(&pick);
+        if at >= lines.start && found.is_some() {
+            return found;
         }
     }
     None
@@ -225,7 +276,7 @@ pub(crate) fn hidden(files: &[FileDiff], mask: &[Shown]) -> (usize, u64) {
 }
 
 /// True for lines in a change block the analysis hides; a block is a run of changed lines between context lines.
-fn noise(hunk: &Hunk, note: Option<&HunkNote>) -> Vec<bool> {
+fn noise(hunk: &Hunk, note: Option<&HunkNote>, matters: bool) -> Vec<bool> {
     let (mut block, mut inside) = (0_usize, false);
     hunk.lines
         .iter()
@@ -239,14 +290,14 @@ fn noise(hunk: &Hunk, note: Option<&HunkNote>) -> Vec<bool> {
             }
             inside = true;
             note.and_then(|note| note.blocks.get(block))
-                .is_some_and(|block| block.reason.is_some())
+                .is_some_and(|block| block.reason.is_some() || (matters && routine(block)))
         })
         .collect()
 }
 
 /// Changed lines left to read, plus `context` unchanged lines on each side.
-fn hunk_lines(hunk: &Hunk, note: Option<&HunkNote>, context: usize) -> Vec<bool> {
-    let noise = noise(hunk, note);
+fn hunk_lines(hunk: &Hunk, note: Option<&HunkNote>, context: usize, matters: bool) -> Vec<bool> {
+    let noise = noise(hunk, note, matters);
     let mut shown: Vec<bool> = hunk
         .lines
         .iter()
@@ -295,7 +346,7 @@ mod tests {
     use ob_action::{FindingSeverity, HeldMark};
     use ob_diff::parse_diff;
     use ob_diffview::{Mode, Row};
-    use ob_proto::gui::BlockNote;
+    use ob_proto::gui::{Decider, Judged};
     use pretty_assertions::assert_eq;
 
     use super::*;
@@ -322,6 +373,8 @@ mod tests {
                         .map(|reason| BlockNote {
                             reason: *reason,
                             note: None,
+                            key: None,
+                            judged: None,
                         })
                         .collect(),
                     item: None,
@@ -596,6 +649,64 @@ mod tests {
                 (2, Some("imports".to_owned()), Some(String::new()))
             )
         );
+    }
+
+    #[test]
+    fn only_a_routine_change_is_left_out_and_toggling_back_restores_the_diff() {
+        let judged = |matters| Judged {
+            matters,
+            rule: if matters { "core" } else { "routine" }.to_owned(),
+            by: Decider::Agent,
+            why: "retries".to_owned(),
+        };
+        let mut first = focus("a.ts", false, &[None, None]);
+        for (block, matters) in first
+            .note
+            .hunks
+            .iter_mut()
+            .flat_map(|hunk| &mut hunk.blocks)
+            .zip([false, true])
+        {
+            block.judged = Some(judged(matters));
+        }
+        let files = parse_diff(DIFF).unwrap_or_default();
+        let lock = files.get(1).map(|file| focus(&file.path, false, &[None]));
+        let mut state = DiffState::new(files, Mode::Inline);
+        state.set_focus(vec![Some(first), lock], 80);
+        let hunk = HunkId { file: 0, hunk: 0 };
+        let before = rows(&state);
+
+        state.toggle_matters(80);
+        let reasons = (state.gap_reason(hunk, 0, 2), state.gap_reason(hunk, 2, 5));
+        let filtered = (
+            rows(&state),
+            state.routine_count(),
+            state.hunk_verdicts(hunk),
+        );
+        let unjudged = state.hunk_verdicts(HunkId { file: 1, hunk: 0 });
+        state.toggle_everything(80);
+        let everything = (rows(&state), state.hunk_verdicts(hunk));
+        state.toggle_everything(80);
+        state.toggle_matters(80);
+
+        assert_eq!(
+            filtered,
+            (
+                "F H C - + F H - +".to_owned(),
+                1,
+                vec!["core \u{b7} agent: retries".to_owned()]
+            )
+        );
+        assert_eq!(
+            reasons,
+            (Some("An agent judged these changes routine"), None)
+        );
+        assert_eq!(unjudged, ["not judged yet"]);
+        assert_eq!(
+            everything,
+            ("F H - + C C C C C - + F H - +".to_owned(), Vec::new())
+        );
+        assert_eq!(rows(&state), before);
     }
 
     #[test]

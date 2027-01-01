@@ -1,3 +1,4 @@
+use ob_proto::state_view::StateError;
 use rstest::rstest;
 use std::cell::RefCell;
 
@@ -46,8 +47,8 @@ impl Host for Fake {
         }])
     }
 
-    fn is_review(&self, _ws: &str) -> bool {
-        false
+    fn is_review(&self, _ws: &str) -> Result<bool, StateError> {
+        Ok(false)
     }
 
     fn refresh(&self, _slug: &str, _pr: u64) -> String {

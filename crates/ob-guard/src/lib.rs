@@ -24,6 +24,7 @@ pub mod scope;
 mod shared_git;
 pub mod ship_ask;
 mod stack_gate;
+mod stack_rebase;
 mod suggest;
 pub mod tools;
 pub mod unanswered;

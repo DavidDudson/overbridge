@@ -92,6 +92,8 @@ pub enum ViewKey {
     CheckViews(String),
     Procs,
     Thread,
+    /// One workspace's message-stream session.
+    Chat(String),
     /// The artifacts of one workspace, or of every workspace.
     Artifacts(Option<String>),
     /// One artifact with its text, from [`ViewKey::artifact`].
@@ -105,6 +107,9 @@ pub enum ViewKey {
     /// The removed workspaces.
     Finished,
     FinishedSummary(String),
+    FinishedTurns(String),
+    /// A workspace and the start of one of its turns.
+    FinishedTurn(String, u64),
     /// One armada's summary, open or closed.
     ArmadaSummary(String),
     /// A workspace's task list, read while an indicator popover shows it.
@@ -158,6 +163,15 @@ pub(crate) const fn is_hidden(ch: char) -> bool {
 }
 
 impl ViewKey {
+    /// Whether it reads the workspace picked on the Finished screen.
+    #[must_use]
+    pub const fn of_a_finished_pick(&self) -> bool {
+        matches!(
+            self,
+            Self::FinishedSummary(_) | Self::FinishedTurns(_) | Self::FinishedTurn(..)
+        )
+    }
+
     /// None for a key this build does not know. `prlist:<kind>` and `prs:<kind>` name one view. A rebuild publishes `perf` and `stats`; only
     /// `stats` names a view, so it is read once.
     #[must_use]
@@ -184,6 +198,7 @@ impl ViewKey {
             ("review", None) => Some(Self::Review),
             ("procs", None) => Some(Self::Procs),
             ("thread", None) => Some(Self::Thread),
+            ("chat", Some(ws)) => workspace(ws).map(Self::Chat),
             ("artifacts", None) => Some(Self::Artifacts(None)),
             ("artifacts", Some(ws)) => artifacts_place(ws).map(|ws| Self::Artifacts(Some(ws))),
             ("stats", None) => Some(Self::Stats),
@@ -245,6 +260,7 @@ impl ViewKey {
             Self::CheckViews(view) => format!("/view/checks/{view}"),
             Self::Procs => "/view/procs".to_owned(),
             Self::Thread => "/view/thread".to_owned(),
+            Self::Chat(ws) => format!("/view/chat/{ws}"),
             Self::Artifacts(None) => "/view/artifacts".to_owned(),
             Self::Artifacts(Some(ws)) => format!("/view/artifacts/{ws}"),
             Self::Artifact(ws, id) => format!("/view/artifacts/{ws}/{id}"),
@@ -254,6 +270,8 @@ impl ViewKey {
             Self::Settings => "/view/settings".to_owned(),
             Self::Finished => "/view/finished".to_owned(),
             Self::FinishedSummary(ws) => format!("/view/finished/{ws}"),
+            Self::FinishedTurns(ws) => format!("/view/finished-turns/{ws}"),
+            Self::FinishedTurn(ws, at) => format!("/view/finished-turn/{ws}/{at}"),
             Self::ArmadaSummary(name) => format!("/view/armadas/{name}"),
             Self::Tasks(ws) => format!("/view/tasks/{ws}"),
             Self::Inbox(ws) => format!("/view/inbox/{ws}"),
@@ -273,6 +291,7 @@ mod tests {
     #[rstest]
     #[case::sidebar("sidebar", Some(ViewKey::Sidebar))]
     #[case::thread("thread", Some(ViewKey::Thread))]
+    #[case::chat("chat:w1", Some(ViewKey::Chat("w1".to_owned())))]
     #[case::apps("apps", Some(ViewKey::Apps))]
     #[case::apps_usage("apps-usage", Some(ViewKey::AppsUsage))]
     #[case::top("top:w1", Some(ViewKey::Top("w1".to_owned())))]
@@ -335,6 +354,8 @@ mod tests {
     #[case::releases(ViewKey::Releases, "/view/releases")]
     #[case::finished(ViewKey::Finished, "/view/finished")]
     #[case::finished_summary(ViewKey::FinishedSummary("w1".to_owned()), "/view/finished/w1")]
+    #[case::finished_turns(ViewKey::FinishedTurns("w1".to_owned()), "/view/finished-turns/w1")]
+    #[case::finished_turn(ViewKey::FinishedTurn("w1".to_owned(), 5), "/view/finished-turn/w1/5")]
     #[case::armada_summary(ViewKey::ArmadaSummary("night".to_owned()), "/view/armadas/night")]
     #[case::checks(ViewKey::CheckViews("runs/7d".to_owned()), "/view/checks/runs/7d")]
     #[case::tasks(ViewKey::Tasks("w1".to_owned()), "/view/tasks/w1")]

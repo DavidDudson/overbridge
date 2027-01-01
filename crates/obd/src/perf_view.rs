@@ -196,7 +196,7 @@ async fn current(handle: &PerfHandle, events: &Events) -> Folded {
 }
 
 /// How far back a window of [`WINDOWS`] counts clicks; none for all of history.
-fn window_secs(window: &str) -> Option<i64> {
+pub(crate) fn window_secs(window: &str) -> Option<i64> {
     match window {
         "1h" => Some(3600),
         "24h" => Some(86_400),
@@ -245,6 +245,7 @@ async fn window_reply(handle: &PerfHandle, events: &Events, window: &'static str
             cost_totals: costs_of(found.meta(), &folded, window),
             controls: found.controls(window_secs(window)),
             controls_at: Some(crate::perf_run::now_ms()),
+            picks: found.picks(window),
             ..perf_of(window, &folded.views, problem, &thresholds)
         })
     })

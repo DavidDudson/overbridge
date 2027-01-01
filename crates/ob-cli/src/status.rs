@@ -11,8 +11,8 @@ use std::sync::{Mutex, PoisonError};
 
 use serde_json::{Map, Value};
 
+use crate::Git;
 use crate::env::Env;
-use crate::git::Git;
 use crate::natural;
 use crate::stack::{Stack, containing};
 use crate::status_facts::{self, Facts};

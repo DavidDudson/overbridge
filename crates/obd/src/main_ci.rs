@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 
 use ob_fs::{read_json, write_atomic};
 use ob_proto::state::State;
-use ob_watch::{MainCheck, MainRead, read_main_status, renamed, without_checks};
+use ob_watch::{MainCheck, MainRead, renamed, without_checks};
 use serde_json::{Value, json};
 
 const EVERY_MS: u64 = 300_000;
@@ -73,8 +73,8 @@ pub(crate) fn refresh(
     now: u64,
     state: &State,
     slugs: &BTreeMap<String, Option<String>>,
-    (run, edges): (
-        impl FnOnce(&str) -> String,
+    (mut run, edges): (
+        impl FnMut(&str) -> String,
         impl Fn(&str, &MainRead) -> Vec<Vec<String>>,
     ),
 ) -> Option<bool> {
@@ -91,7 +91,7 @@ pub(crate) fn refresh(
     let wanted: Vec<String> = repos.iter().map(|(_, slug)| slug.clone()).collect();
     let held = claimed(state);
     let mut reply = String::new();
-    let found = read_main_status(&wanted, |query| {
+    let found = (crate::providers::CI.main_status)(crate::providers::BOTS, &wanted, &mut |query| {
         reply = run(query);
         reply.clone()
     });

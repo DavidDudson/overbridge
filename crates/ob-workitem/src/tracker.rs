@@ -8,9 +8,10 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use ob_automation::{Log, Note};
-use ob_cli::gh_facts;
-use ob_cli::worklist_values::Values;
-use ob_cli::{Env, GitCli};
+use ob_env::Env;
+use ob_git::worktree::Cli as GitCli;
+use ob_refresh::gh_facts;
+use ob_refresh::worklist_values::Values;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
@@ -378,7 +379,7 @@ fn wanted(env: &Env, claim: Claim, top: Option<&Value>) -> Option<Wanted> {
     let dir = env.root.join(&claim.ws).join(&claim.repo);
     let config = dir
         .is_dir()
-        .then(|| ob_cli::config_get::resolve(env, &GitCli, Some(&dir.to_string_lossy())))
+        .then(|| ob_config_run::config_get::resolve(env, &GitCli, Some(&dir.to_string_lossy())))
         .flatten()?;
     let block = config.get("projectManagement")?;
     let sync = block.get("sync");
@@ -434,7 +435,7 @@ impl Gh<'_> {
         // without a slug yet, the repo is read from the worktree's own config and remote
         let block = entry.slug.as_ref().map_or_else(
             || {
-                ob_cli::config_get::resolve(self.env, &GitCli, Some(&dir.to_string_lossy()))
+                ob_config_run::config_get::resolve(self.env, &GitCli, Some(&dir.to_string_lossy()))
                     .and_then(|config| config.get("projectManagement").cloned())
                     .unwrap_or(Value::Null)
             },
@@ -698,7 +699,7 @@ pub fn sync_tracker(
         .collect();
     let mut effects = Gh {
         env: &env,
-        log: ob_cli::automation_log(root, &meta),
+        log: ob_automation::root_log(root, &meta),
         now_ms,
         written: Vec::new(),
     };

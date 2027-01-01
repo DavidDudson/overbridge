@@ -18,7 +18,8 @@ mod write_tests;
 use std::io::Read as _;
 use std::path::PathBuf;
 
-use ob_cli::{Env, Git};
+use ob_env::Env;
+use ob_git::worktree::Git;
 use serde_json::Value;
 
 pub use pm::{Cli, Proc, Provider, Ran, Settings};
@@ -501,7 +502,7 @@ fn config_of(env: &Env, git: &dyn Git, io: &mut Io<'_>) -> Result<(PathBuf, Valu
     let dir = git.toplevel(&env.cwd).unwrap_or_else(|| env.cwd.clone());
     let dir_text = dir.to_string_lossy().into_owned();
 
-    ob_cli::config_get::resolve(env, git, Some(&dir_text))
+    ob_config_run::config_get::resolve(env, git, Some(&dir_text))
         .map(|config| (dir, config))
         .ok_or_else(|| refuse(io, &format!("cannot read the config of {dir_text}")))
 }
@@ -641,10 +642,7 @@ fn forget<'ids>(
     let Some(repo) = provider.cached_repo() else {
         return;
     };
-    let numbers: Vec<&str> = ids
-        .map(|id| id.strip_prefix('#').unwrap_or(id))
-        .filter(|id| !id.is_empty() && id.bytes().all(|byte| byte.is_ascii_digit()))
-        .collect();
+    let numbers: Vec<&str> = ids.filter_map(ob_tickets::github::number).collect();
     if numbers.is_empty() {
         return;
     }

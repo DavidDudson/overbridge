@@ -10,7 +10,7 @@ pub const PROVIDER: Provider = Provider {
     requires: &[],
     section: None,
     facts: Facts {
-        tools: ToolFacts {
+        tool_names: ToolFacts {
             runners: &["npx", "pnpx", "bunx"],
             package_managers: &[
                 PackageManager {

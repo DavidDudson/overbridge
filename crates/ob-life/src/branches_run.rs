@@ -5,8 +5,8 @@ use std::io::Write;
 use std::path::Path;
 
 use ob_automation::{Log, Note};
-use ob_cli::worklist_values::Values;
 use ob_git::RepoSpec;
+use ob_refresh::worklist_values::Values;
 use serde_json::Value;
 
 use crate::add::read_repos;
@@ -356,7 +356,7 @@ pub(crate) fn cull_after_rm(
 
         match done {
             Ok(report) => {
-                let log = ob_cli::automation_log(&plan.env.root, &plan.env.meta());
+                let log = ob_automation::root_log(&plan.env.root, &plan.env.meta());
                 record_cull(&log, repo, &report);
                 say_rm(repo, &report, err);
             }

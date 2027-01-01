@@ -1,6 +1,13 @@
 use ob_cli::Env;
+use ob_provider_github_actions_run::CI;
 use ob_work::{Exit, Io, run};
 use pretty_assertions::assert_eq;
+
+/// The bots the binaries link.
+const BOTS: ob_prlist::Bots = ob_prlist::Bots(&[
+    ob_provider_copilot_run::BOT,
+    ob_provider_coderabbit_run::BOT,
+]);
 
 #[test]
 fn ship_prepare_gets_past_its_usage_check() -> Result<(), Box<dyn std::error::Error>> {
@@ -13,9 +20,9 @@ fn ship_prepare_gets_past_its_usage_check() -> Result<(), Box<dyn std::error::Er
     };
     let (mut out, mut err) = (Vec::new(), Vec::new());
     let exit = run(
-        &env,
+        (&env, BOTS),
         &["ship".to_owned(), "prepare".to_owned()],
-        ob_provider::registry![],
+        (ob_provider::registry![], CI.runs),
         &mut Io {
             now_ms: 0,
             out: &mut out,

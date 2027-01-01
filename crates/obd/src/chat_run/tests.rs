@@ -1,7 +1,5 @@
 //! A shell script stands in for `claude`: the process boundary.
 
-use std::path::PathBuf;
-
 use ob_chat::{PermissionMode, Verdict};
 use pretty_assertions::assert_eq;
 use rstest::rstest;
@@ -14,6 +12,12 @@ const ASK: &str = r#"{"type":"control_request","request_id":"r1","request":{"sub
 const RESULT: &str = r#"{"type":"result","is_error":false}"#;
 
 pub(crate) fn fake(settings: &str) -> ChatHandle {
+    fake_reading(settings, Path::new("/nonexistent"))
+}
+
+/// As [`fake`], its transcripts under `config`: never the developer's own.
+fn fake_reading(settings: &str, config: &Path) -> ChatHandle {
+    let config = config.display().to_string();
     let script = format!(
         r#"while IFS= read -r line; do
 case "$line" in
@@ -27,7 +31,7 @@ done"#
         Ok(AgentInvocation {
             cmd: ["sh", "-c", &script].map(str::to_owned).to_vec(),
             cwd: PathBuf::from("."),
-            env: BTreeMap::new().into_iter().collect(),
+            env: std::iter::once(("CLAUDE_CONFIG_DIR".to_owned(), config.clone())).collect(),
             launch_env: Vec::new(),
         })
     });
@@ -62,7 +66,9 @@ async fn a_session_takes_a_message_and_streams_what_comes_of_it() {
     let allow = ChatCommand::PermissionReply {
         request: "r1".to_owned(),
         verdict: Verdict::Allow,
+        mode: None,
         message: None,
+        command: None,
     };
     chat.command("w1", allow).unwrap();
 
@@ -86,6 +92,60 @@ async fn a_session_takes_a_message_and_streams_what_comes_of_it() {
                 ChatEvent::TurnEnd { failed: false },
             ],
         )
+    );
+}
+
+#[tokio::test]
+async fn a_session_is_held_while_a_prompt_waits_and_free_once_its_turn_ends() {
+    let chat = fake(GUARDED);
+    chat.start("w1", false).await.unwrap();
+    let idle = chat.held("w1");
+    let send = ChatCommand::Send {
+        text: "list".to_owned(),
+    };
+    chat.command("w1", send).unwrap();
+    let working = chat.held("w1");
+    heard(&chat, 0, 2).await;
+    let asked = chat.held("w1");
+    let allow = ChatCommand::PermissionReply {
+        request: "r1".to_owned(),
+        verdict: Verdict::Allow,
+        mode: None,
+        message: None,
+        command: None,
+    };
+    chat.command("w1", allow).unwrap();
+    heard(&chat, 2, 2).await;
+
+    assert_eq!(
+        (idle, working.is_some(), asked, chat.held("w1")),
+        (None, true, Some(Held::Prompt), None)
+    );
+}
+
+#[rstest]
+#[case::resumed(false, vec![ChatEvent::User { text: "earlier".to_owned() }])]
+#[case::fresh(true, Vec::new())]
+#[tokio::test]
+async fn only_a_resumed_session_begins_with_what_was_said(
+    #[case] fresh: bool,
+    #[case] want: Vec<ChatEvent>,
+) {
+    let config = tempfile::tempdir().unwrap();
+    let dir = config
+        .path()
+        .join("projects")
+        .join(ob_fs::claude_project_folder("."));
+    std::fs::create_dir_all(&dir).unwrap();
+    let said = r#"{"type":"user","message":{"content":"earlier"}}"#;
+    std::fs::write(dir.join("s1.jsonl"), said).unwrap();
+    let chat = fake_reading(GUARDED, config.path());
+
+    chat.start("w1", fresh).await.unwrap();
+
+    assert_eq!(
+        (chat.events("w1", 0).unwrap().events, chat.held("w1")),
+        (want, None)
     );
 }
 
@@ -162,4 +222,25 @@ async fn an_ended_session_closes_what_waited_and_a_restart_keeps_the_cursor() {
             3
         )
     );
+}
+
+#[test]
+fn a_dropped_request_that_has_closed_is_not_kept() {
+    let mut kept = Vec::new();
+
+    keep(
+        &mut kept,
+        ChatEvent::Question {
+            request: "r1".to_owned(),
+            questions: serde_json::json!([]),
+        },
+    );
+    keep(
+        &mut kept,
+        ChatEvent::RequestClosed {
+            request: "r1".to_owned(),
+        },
+    );
+
+    assert_eq!(kept, []);
 }

@@ -122,3 +122,15 @@ fn a_new_handoff_is_listed_until_picked_up() -> Result<(), String> {
     );
     Ok(())
 }
+
+#[test]
+fn a_damaged_claim_writes_no_skeleton() -> Result<(), String> {
+    let (_root, env) = workspace("[]")?;
+
+    assert_eq!(
+        skeleton(&context(&env, &SAME), "icebox"),
+        Err("state.json: workspaces.w1.repos is an array, not a mapping".to_owned())
+    );
+
+    Ok(())
+}

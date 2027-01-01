@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use ob_gui_views::ViewKey;
 use ob_proto::gui::{
-    ArtifactCategory, ArtifactLine, ArtifactRow, Artifacts, Figure, artifact_lines,
+    ArtifactCategory, ArtifactKind, ArtifactLine, ArtifactRow, Artifacts, Figure, artifact_lines,
 };
 
 /// A workspace and an artifact id, which is unique only within it.
@@ -19,6 +19,10 @@ pub(crate) struct Model {
     /// None until the list in scope is read.
     rows: Option<Result<Vec<ArtifactRow>, String>>,
     picked: Option<Id>,
+    /// The workspaces with a waiting plan.
+    plans_waiting: BTreeSet<String>,
+    /// The plan last picked for its wait, so one is picked once while its workspace stays shown.
+    plan_picked: Option<Id>,
     /// The categories turned from how they start.
     flipped: BTreeSet<ArtifactCategory>,
     /// The artifact last asked for and the write time it had then.
@@ -45,6 +49,9 @@ impl Model {
 
     /// The list to read, only when the workspace or scope asks for another one.
     pub(crate) fn focus(&mut self, ws: Option<&str>) -> Option<ViewKey> {
+        if self.ws.as_deref() != ws {
+            self.plan_picked = None;
+        }
         self.ws = ws.map(str::to_owned);
         let wanted = self.list_key();
         if self.listed == wanted {
@@ -137,9 +144,12 @@ impl Model {
             | ViewKey::CheckViews(_)
             | ViewKey::Procs
             | ViewKey::Thread
+            | ViewKey::Chat(_)
             | ViewKey::Automation(_)
             | ViewKey::Finished
             | ViewKey::FinishedSummary(_)
+            | ViewKey::FinishedTurns(_)
+            | ViewKey::FinishedTurn(..)
             | ViewKey::ArmadaSummary(_)
             | ViewKey::Tasks(_)
             | ViewKey::Inbox(_)
@@ -212,6 +222,37 @@ impl Model {
         });
 
         listed.or_else(|| self.rows().first()).map(id_of)
+    }
+
+    pub(crate) fn set_plans_waiting(&mut self, waiting: BTreeSet<String>) {
+        self.plans_waiting = waiting;
+    }
+
+    /// Picks the waiting plan of the workspace shown, once.
+    pub(crate) fn pick_waiting_plan(&mut self) {
+        let found = self
+            .waiting_plan()
+            .filter(|plan| self.plan_picked.as_ref() != Some(plan));
+        if let Some(plan) = found {
+            self.picked = Some(plan.clone());
+            self.plan_picked = Some(plan);
+        }
+    }
+
+    /// The newest plan-mode document of the workspace shown, while its plan waits.
+    fn waiting_plan(&self) -> Option<Id> {
+        let ws = self
+            .ws
+            .as_ref()
+            .filter(|ws| self.plans_waiting.contains(*ws))?;
+
+        self.rows()
+            .iter()
+            .filter(|row| {
+                &row.ws == ws && row.kind == ArtifactKind::Plan && row.source == "plan mode"
+            })
+            .max_by(|one, other| one.at.get().total_cmp(&other.at.get()))
+            .map(id_of)
     }
 
     /// Picks an artifact of the workspace shown.
@@ -315,6 +356,29 @@ mod tests {
         assert_eq!(
             (model.row().map(|row| row.id.as_str()), read),
             (Some("b"), ViewKey::artifact("w1", "b"))
+        );
+    }
+
+    fn plans(rows: &[(&str, &str, u64)]) -> String {
+        list(rows).replace("\"tmp\"", "\"plan mode\"")
+    }
+
+    #[test]
+    fn a_waiting_plan_is_picked_once_when_its_list_has_it() {
+        let mut model = Model::default();
+        model.focus(Some("w1"));
+        model.set_plans_waiting(BTreeSet::from(["w1".to_owned()]));
+        model.pick_waiting_plan();
+        model.apply(&of("w1"), Ok(&plans(&[("w1", "old", 1), ("w1", "new", 2)])));
+        model.pick_waiting_plan();
+        let shown = model.row().map(|row| row.id.clone());
+        model.pick(0);
+        model.pick_waiting_plan();
+        let picked = model.row().map(|row| row.id.clone());
+
+        assert_eq!(
+            (shown, picked),
+            (Some("new".to_owned()), Some("old".to_owned()))
         );
     }
 

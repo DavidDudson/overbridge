@@ -57,6 +57,23 @@ pub fn patch_body(response: &Value, created: bool) -> Vec<String> {
     body
 }
 
+/// The new-side number of the first line an edit's response changed; a created file starts at 1.
+pub(crate) fn first_changed(response: &Value) -> Option<u32> {
+    let Some(hunk) = response.get("structuredPatch")?.as_array()?.first() else {
+        return (field(response, "type") == Some("create")).then_some(1);
+    };
+    let context = hunk
+        .get("lines")?
+        .as_array()?
+        .iter()
+        .filter_map(Value::as_str)
+        .take_while(|line| line.starts_with(' '))
+        .count();
+    let first = count(hunk, "newStart")?.saturating_add(u64::try_from(context).ok()?);
+
+    u32::try_from(first).ok()
+}
+
 /// Lines an edit's response added and removed. `None` for any other response.
 pub(crate) fn changed_lines(response: &Value) -> Option<(u32, u32)> {
     response.get("structuredPatch")?.as_array()?;
@@ -68,4 +85,25 @@ pub(crate) fn changed_lines(response: &Value) -> Option<(u32, u32)> {
     };
 
     (!lines.is_empty()).then(|| (count('+'), count('-')))
+}
+
+#[cfg(test)]
+mod tests {
+    use pretty_assertions::assert_eq;
+    use rstest::rstest;
+    use serde_json::json;
+
+    use super::*;
+
+    #[rstest]
+    #[case::past_the_context(json!({"structuredPatch":[{"newStart":10,"lines":[" a"," b","-c","+d"]}]}), Some(12))]
+    #[case::created(json!({"type":"create","structuredPatch":[]}), Some(1))]
+    #[case::no_change(json!({"structuredPatch":[]}), None)]
+    #[case::not_an_edit(json!({"stdout":""}), None)]
+    fn the_first_changed_line_is_counted_in_the_new_file(
+        #[case] response: Value,
+        #[case] want: Option<u32>,
+    ) {
+        assert_eq!(first_changed(&response), want);
+    }
 }

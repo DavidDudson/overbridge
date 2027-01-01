@@ -2,9 +2,12 @@
 //! `ob`, `obd` and `ob-hook` each build their own list, in the order output must follow.
 
 mod activate;
+mod offer;
 
 pub use activate::{Activation, Evidence, Overrides, Source, activate};
+pub use offer::{disabled_skills, withheld_tools};
 
+use ob_lang::Languages;
 use ob_section::SectionInfo;
 use ob_shellview::{ToolFacts, Vocabulary};
 use serde::Serialize;
@@ -133,6 +136,10 @@ pub struct CheckedProgram {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub struct Facts {
     pub programs: &'static [&'static str],
+    /// MCP tools that are of no use without the provider.
+    pub tools: &'static [&'static str],
+    /// Plugin skills that are of no use without the provider.
+    pub skills: &'static [&'static str],
     /// Programs that compile, bundle or run a test suite.
     pub heavy_programs: &'static [&'static str],
     /// Heavy only as a running process: helpers no one types.
@@ -141,22 +148,30 @@ pub struct Facts {
     pub lsp_servers: &'static [LspServer],
     /// Globs of test, mock, fixture and story files.
     pub test_globs: &'static [&'static str],
+    /// Globs of the files others build against: manifests and CI workflows.
+    pub contract_globs: &'static [&'static str],
     pub hook_frameworks: &'static [HookFramework],
     pub require_check: &'static [CheckedProgram],
-    pub tools: ToolFacts,
+    pub tool_names: ToolFacts,
+    /// Lowercase names of bot reviewers that the guard refuses a hand-written review request for.
+    pub bot_reviewers: &'static [&'static str],
 }
 
 impl Facts {
     pub const NONE: Self = Self {
         programs: &[],
+        tools: &[],
+        skills: &[],
         heavy_programs: &[],
         heavy_processes: &[],
         check_env: &[],
         lsp_servers: &[],
         test_globs: &[],
+        contract_globs: &[],
         hook_frameworks: &[],
         require_check: &[],
-        tools: ToolFacts::NONE,
+        tool_names: ToolFacts::NONE,
+        bot_reviewers: &[],
     };
 }
 
@@ -185,13 +200,17 @@ pub enum Defect {
 
 /// Providers in registration order, with their tool names. Build one with [`registry!`], which keeps the two in step.
 #[derive(Debug, Clone, Copy)]
-pub struct Registry(&'static [Provider], &'static [ToolFacts]);
+pub struct Registry {
+    providers: &'static [Provider],
+    tools: &'static [ToolFacts],
+    diff: Languages,
+}
 
 /// The [`Registry`] of the listed providers.
 #[macro_export]
 macro_rules! registry {
     ($($provider:expr),* $(,)?) => {
-        $crate::Registry::new(&[$($provider),*], &[$($provider.facts.tools),*])
+        $crate::Registry::new(&[$($provider),*], &[$($provider.facts.tool_names),*])
     };
 }
 
@@ -199,25 +218,40 @@ impl Registry {
     #[doc(hidden)]
     #[must_use]
     pub const fn new(providers: &'static [Provider], tools: &'static [ToolFacts]) -> Self {
-        Self(providers, tools)
+        Self {
+            providers,
+            tools,
+            diff: Languages::NONE,
+        }
+    }
+
+    /// The same registry, reading diffs with these languages.
+    #[must_use]
+    pub const fn with_diff(self, diff: Languages) -> Self {
+        Self { diff, ..self }
+    }
+
+    #[must_use]
+    pub const fn diff(self) -> Languages {
+        self.diff
     }
 
     #[must_use]
     pub const fn providers(self) -> &'static [Provider] {
-        self.0
+        self.providers
     }
 
     /// Every registered provider's tool names, active or not, so detection removes no refusal.
     #[must_use]
     pub const fn vocabulary(self) -> Vocabulary {
-        Vocabulary::new(self.1)
+        Vocabulary::new(self.tools)
     }
 
     fn facts<Item>(
         self,
         pick: fn(&'static Facts) -> &'static [Item],
     ) -> impl Iterator<Item = &'static Item> {
-        self.0
+        self.providers
             .iter()
             .flat_map(move |provider| pick(&provider.facts))
     }
@@ -242,6 +276,10 @@ impl Registry {
         self.facts(|facts| facts.test_globs).copied()
     }
 
+    pub fn contract_globs(self) -> impl Iterator<Item = &'static str> {
+        self.facts(|facts| facts.contract_globs).copied()
+    }
+
     pub fn hook_frameworks(self) -> impl Iterator<Item = &'static HookFramework> {
         self.facts(|facts| facts.hook_frameworks)
     }
@@ -255,33 +293,42 @@ impl Registry {
         listed.into_iter().map(|checked| checked.program).collect()
     }
 
+    pub fn bot_reviewers(self) -> impl Iterator<Item = &'static str> {
+        self.facts(|facts| facts.bot_reviewers).copied()
+    }
+
     /// The config sections the providers own, in registration order.
     pub fn sections(self) -> impl Iterator<Item = SectionInfo> {
-        self.0.iter().filter_map(|provider| provider.section)
+        self.providers
+            .iter()
+            .filter_map(|provider| provider.section)
     }
 
     /// # Errors
     /// The first [`Defect`] in registration order.
     pub fn check(self) -> Result<(), Defect> {
-        self.0.iter().enumerate().try_for_each(|(index, provider)| {
-            let earlier = self.0.get(..index).unwrap_or_default();
-            let listed = |id: &str| earlier.iter().any(|other| other.id == id);
+        self.providers
+            .iter()
+            .enumerate()
+            .try_for_each(|(index, provider)| {
+                let earlier = self.providers.get(..index).unwrap_or_default();
+                let listed = |id: &str| earlier.iter().any(|other| other.id == id);
 
-            if listed(provider.id) {
-                return Err(Defect::Duplicate(provider.id));
-            }
+                if listed(provider.id) {
+                    return Err(Defect::Duplicate(provider.id));
+                }
 
-            provider
-                .requires
-                .iter()
-                .find(|id| !listed(id))
-                .map_or(Ok(()), |requires| {
-                    Err(Defect::Unmet {
-                        id: provider.id,
-                        requires,
+                provider
+                    .requires
+                    .iter()
+                    .find(|id| !listed(id))
+                    .map_or(Ok(()), |requires| {
+                        Err(Defect::Unmet {
+                            id: provider.id,
+                            requires,
+                        })
                     })
-                })
-        })
+            })
     }
 }
 

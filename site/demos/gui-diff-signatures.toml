@@ -1,0 +1,7 @@
+description = "A one-line change in the full diff. Only the changed method and its impl are named, until the header's menu shows every signature or none."
+width = 1280
+height = 720
+video = "gui-diff-signatures-01eb1dae.mp4"
+video_sha256 = "01eb1dae324e1ea2b05d95470d503a39edd1cbca9d2967cf1a314bfbeb455749"
+poster = "gui-diff-signatures-a7d93b71.png"
+poster_sha256 = "a7d93b716c7d9f8357a6349ebe6a332c8f0ccd2e6cb6f7f624a980e569ac0f24"

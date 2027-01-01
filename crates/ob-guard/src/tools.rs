@@ -34,6 +34,8 @@ pub struct Ctx {
     pub read_root_config: Option<bool>,
     pub setting: Setting,
     pub deny: Vec<Deny>,
+    /// The linked providers' [`ob_provider::Facts::bot_reviewers`].
+    pub bot_reviewers: Vec<&'static str>,
     /// Whether direct GitHub access is refused.
     pub gh_direct: GhDirect,
     /// `guard.require-check`: programs a Bash call may run only inside `overbridge check`.
@@ -200,6 +202,13 @@ impl<'a> Scope<'a> {
             .is_some_and(|tmp| is_inside(abs, tmp))
     }
 
+    /// Whether `path`, as something outside the guard wrote it, is in this workspace or its scratch folder.
+    pub(crate) fn own(&self, path: &Path) -> bool {
+        let real = self.expand(&path.to_string_lossy());
+
+        is_inside(&real, &self.ws_path) || self.in_tmp(&real)
+    }
+
     /// Under the root outside this workspace and its scratch folder; unlike [`Self::foreign`], `read-paths` do not relax it.
     pub(crate) fn shared(&self, abs: &Path) -> bool {
         is_inside(abs, &self.root_path) && !is_inside(abs, &self.ws_path) && !self.in_tmp(abs)
@@ -218,8 +227,11 @@ impl<'a> Scope<'a> {
     }
 }
 
-/// The `gh pr` command a `gh_pr_*` tool call runs, for the rules that read commands.
+/// The `gh` command a `gh_pr_*` or `gh_stack_submit` tool call runs, for the rules that read commands.
 pub(crate) fn pr_tool_command(tool: &str, input: &Map<String, Value>) -> Option<String> {
+    if tool == "mcp__overbridge__gh_stack_submit" {
+        return Some("gh stack submit".to_owned());
+    }
     let verb = tool.strip_prefix("mcp__overbridge__gh_pr_")?;
     // quoted only when a shell would need it, so deny rules match as they do on `gh`
     let quoted = |text: &str| {
@@ -557,6 +569,7 @@ mod tests {
         #[case] refused: bool,
     ) {
         let ctx = Ctx {
+            bot_reviewers: ob_provider_copilot::PROVIDER.facts.bot_reviewers.to_vec(),
             gh_nudge: GhNudge::Unrecorded,
             next_major,
             ..ctx(Path::new("/w"))

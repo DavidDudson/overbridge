@@ -2,17 +2,22 @@
 //! owns the child and what it said, so a session outlives the window that started it.
 
 use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
-use ob_chat::{ChatCommand, ChatEvent, LiveStream, gate_answer, gate_requests};
+use ob_chat::{
+    ChatCommand, ChatEvent, LiveStream, Permission, claude_events, gate_answer, gate_requests,
+};
 use ob_launch::AgentInvocation;
 use rustix::process::{Pid, Signal, kill_process_group};
 use tokio::io::{AsyncBufReadExt as _, AsyncWriteExt as _, BufReader, Lines};
 use tokio::process::{Child, ChildStdin, ChildStdout, Command};
 use tokio::sync::{Notify, mpsc, watch};
 use tokio::task::{JoinError, JoinSet};
+
+use crate::chat_prompts::{Rest, mark};
 
 /// The most events a session holds; older ones are dropped.
 const HELD: usize = 20_000;
@@ -60,8 +65,17 @@ pub struct Events {
     pub events: Vec<ChatEvent>,
 }
 
+/// What keeps a session from being left now.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Held {
+    Turn,
+    Prompt,
+}
+
 #[derive(Default)]
 struct Log {
+    /// A message was sent or heard and its turn has not ended.
+    turning: bool,
     stream: LiveStream,
     events: Vec<ChatEvent>,
     /// The cursor of the first held event.
@@ -78,6 +92,22 @@ impl Log {
     fn push(&mut self, events: Vec<ChatEvent>) {
         for closed in events.iter().filter_map(closed) {
             self.kept.retain(|kept| request(kept) != Some(closed));
+        }
+        for event in &events {
+            match event {
+                ChatEvent::User { .. }
+                | ChatEvent::Assistant { .. }
+                | ChatEvent::Thinking { .. }
+                | ChatEvent::ToolStart { .. } => self.turning = true,
+                ChatEvent::TurnEnd { .. } => self.turning = false,
+                ChatEvent::ToolEnd { .. }
+                | ChatEvent::Detail { .. }
+                | ChatEvent::Session { .. }
+                | ChatEvent::PermissionRequest { .. }
+                | ChatEvent::Question { .. }
+                | ChatEvent::RequestClosed { .. }
+                | ChatEvent::Error { .. } => {}
+            }
         }
         self.events.extend(events);
         let over = self.events.len().saturating_sub(HELD);
@@ -107,6 +137,9 @@ fn keep(kept: &mut Vec<ChatEvent>, event: ChatEvent) {
     if session {
         kept.retain(|kept| !matches!(kept, ChatEvent::Session { .. }));
     }
+    if let Some(done) = closed(&event) {
+        kept.retain(|kept| request(kept) != Some(done));
+    }
     if session || request(&event).is_some() {
         kept.push(event);
     }
@@ -131,7 +164,53 @@ const fn closed(event: &ChatEvent) -> Option<&str> {
     }
 }
 
+/// A tool call of `ws`'s agent that waits to be allowed, and the folder it runs in.
+#[derive(Debug, Clone)]
+pub struct Waiting {
+    pub ws: String,
+    pub cwd: PathBuf,
+    pub permission: Permission,
+}
+
+/// The view key of what waits on the user.
+const REQUESTS: &str = "requests";
+
+/// Who hears what one workspace's session says.
+#[derive(Clone)]
+struct Told {
+    publish: Publish,
+    ws: String,
+    /// Where the workspace's state is recorded; none records nothing.
+    meta: Option<PathBuf>,
+}
+
+impl Told {
+    /// `events` were pushed to `session`'s log, whose lock is free.
+    fn said(&self, session: &Session, events: &[ChatEvent], rest: Rest) {
+        if events.is_empty() {
+            return;
+        }
+        (self.publish)(&key(&self.ws));
+        if !events
+            .iter()
+            .any(|event| request(event).is_some() || closed(event).is_some())
+        {
+            return;
+        }
+        let tool = lock(&session.log)
+            .stream
+            .permissions()
+            .next()
+            .map(|permission| permission.tool);
+        if let Some(meta) = &self.meta {
+            mark(meta, &self.ws, tool.as_deref(), rest);
+        }
+        (self.publish)(REQUESTS);
+    }
+}
+
 struct Session {
+    cwd: PathBuf,
     log: Mutex<Log>,
     /// Lines for the agent's stdin; `None` once it is asked to stop.
     input: Mutex<Option<mpsc::Sender<String>>>,
@@ -203,6 +282,7 @@ pub struct ChatHandle {
     slots: Arc<Mutex<BTreeMap<String, Slot>>>,
     launch: Launch,
     publish: Publish,
+    meta: Option<PathBuf>,
     /// How long the agent has to show what settings it loaded.
     gate_wait: Duration,
     /// How long a stopped agent has to leave before it is killed.
@@ -222,9 +302,51 @@ impl ChatHandle {
             slots: Arc::default(),
             launch,
             publish,
+            meta: None,
             gate_wait: Duration::from_secs(30),
             stop_wait: Duration::from_secs(10),
         }
+    }
+
+    /// Records in `meta` that a workspace waits on the user while its agent asks to use a tool.
+    #[must_use]
+    pub fn with_meta(mut self, meta: PathBuf) -> Self {
+        self.meta = Some(meta);
+        self
+    }
+
+    fn told(&self, ws: &str) -> Told {
+        Told {
+            publish: Arc::clone(&self.publish),
+            ws: ws.to_owned(),
+            meta: self.meta.clone(),
+        }
+    }
+
+    /// Every tool call a running agent waits to be allowed, by workspace.
+    #[must_use]
+    pub fn permissions(&self) -> Vec<Waiting> {
+        let names: Vec<String> = lock(&self.slots).keys().cloned().collect();
+
+        names
+            .iter()
+            .filter_map(|ws| Some((ws, self.session(ws).filter(|session| session.running())?)))
+            .flat_map(|(ws, session)| {
+                let log = lock(&session.log);
+                let waiting: Vec<Waiting> = log
+                    .stream
+                    .permissions()
+                    .map(|permission| Waiting {
+                        ws: ws.clone(),
+                        cwd: session.cwd.clone(),
+                        permission,
+                    })
+                    .collect();
+                drop(log);
+
+                waiting
+            })
+            .collect()
     }
 
     #[must_use]
@@ -352,24 +474,25 @@ impl ChatHandle {
         }
         let (input, queue) = mpsc::channel(QUEUED);
         // cursors carry on from the session this one replaces
-        let log = Log {
+        let mut log = Log {
             dropped: starting.old.as_ref().map_or(0, |old| lock(&old.log).next()),
             ..Log::default()
         };
+        if !fresh {
+            let from = invocation.clone();
+            // a resumed agent does not say again what was said before
+            log.push(tokio::task::spawn_blocking(move || history(&from)).await?);
+            log.turning = false;
+        }
         let session = Arc::new(Session {
+            cwd: invocation.cwd.clone(),
             log: Mutex::new(log),
             input: Mutex::new(Some(input)),
             group,
             running: watch::Sender::new(true),
         });
         tokio::spawn(write(stdin, queue));
-        tokio::spawn(read(
-            Arc::clone(&session),
-            lines,
-            child,
-            Arc::clone(&self.publish),
-            key(ws),
-        ));
+        tokio::spawn(read(Arc::clone(&session), lines, child, self.told(ws)));
 
         Ok(session)
     }
@@ -389,15 +512,14 @@ impl ChatHandle {
             mpsc::error::TrySendError::Full(()) => CommandError::Stuck,
             mpsc::error::TrySendError::Closed(()) => CommandError::NoSession,
         })?;
+        let sends = matches!(command, ChatCommand::Send { .. });
         let mut log = lock(&session.log);
         let (line, events) = log.stream.command(command)?;
         room.send(line);
-        let changed = !events.is_empty();
-        log.push(events);
+        log.turning |= sends;
+        log.push(events.clone());
         drop(log);
-        if changed {
-            (self.publish)(&key(ws));
-        }
+        self.told(ws).said(&session, &events, Rest::Busy);
 
         Ok(())
     }
@@ -413,6 +535,18 @@ impl ChatHandle {
             next: log.next(),
             events: log.since(from),
         })
+    }
+
+    /// Why `ws`'s running session should be left to go on.
+    #[must_use]
+    pub fn held(&self, ws: &str) -> Option<Held> {
+        let session = self.session(ws).filter(|session| session.running())?;
+        let log = lock(&session.log);
+        if log.stream.waiting() {
+            return Some(Held::Prompt);
+        }
+
+        log.turning.then_some(Held::Turn)
     }
 
     /// Ends `ws`'s agent, a starting one too; `false` when none ran.
@@ -454,6 +588,32 @@ impl ChatHandle {
 
 fn key(ws: &str) -> String {
     format!("chat:{ws}")
+}
+
+/// What the conversation `--continue` picks up already said: the end of the newest transcript of the
+/// launch's folder.
+fn history(invocation: &AgentInvocation) -> Vec<ChatEvent> {
+    let var = |name: &str| {
+        invocation
+            .env
+            .get(name)
+            .cloned()
+            .or_else(|| std::env::var(name).ok())
+    };
+
+    ob_launch::transcript_dir(&var, &invocation.cwd.to_string_lossy())
+        .and_then(|dir| newest_transcript(&dir))
+        .and_then(|path| crate::thread_run::tail(&path).ok())
+        .map_or_default(|text| claude_events(&text))
+}
+
+fn newest_transcript(dir: &Path) -> Option<PathBuf> {
+    std::fs::read_dir(dir)
+        .ok()?
+        .filter_map(Result::ok)
+        .map(|entry| entry.path())
+        .filter(|path| path.extension().is_some_and(|ext| ext == "jsonl"))
+        .max_by_key(|path| path.metadata().and_then(|found| found.modified()).ok())
 }
 
 fn piped(invocation: &AgentInvocation) -> Result<(Child, ChildStdin, ChildStdout), StartError> {
@@ -517,23 +677,19 @@ async fn read(
     session: Arc<Session>,
     mut lines: Lines<BufReader<ChildStdout>>,
     mut child: Child,
-    publish: Publish,
-    key: String,
+    told: Told,
 ) {
     let ending = Ending(session);
     let session = &ending.0;
     while let Ok(Some(line)) = lines.next_line().await {
         let mut log = lock(&session.log);
         let heard = log.stream.hear(&line);
-        let changed = !heard.events.is_empty();
-        log.push(heard.events);
+        log.push(heard.events.clone());
         drop(log);
         if let Some(reply) = heard.reply {
             session.say(reply);
         }
-        if changed {
-            publish(&key);
-        }
+        told.said(session, &heard.events, Rest::Busy);
     }
     let status = child.wait().await;
     let asked = lock(&session.input).take().is_none();
@@ -547,10 +703,11 @@ async fn read(
     let mut log = lock(&session.log);
     let mut last = log.stream.abandon();
     last.extend(error);
-    log.push(last);
+    log.push(last.clone());
     drop(log);
+    told.said(session, &last, Rest::Done);
     drop(ending);
-    publish(&key);
+    (told.publish)(&key(&told.ws));
 }
 
 #[cfg(test)]

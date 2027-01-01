@@ -237,7 +237,7 @@ fn shell_reason(
 
     if let Some(reason) = path_reason(&view, scope, cwd)
         .or_else(|| raw_gh_reason(&view, cmd, scope, cwd, advice))
-        .or_else(|| crate::stack_gate::refusal(cmd, scope, cwd))
+        .or_else(|| stack_reason(cmd, scope, cwd))
     {
         return block(reason);
     }
@@ -285,6 +285,18 @@ fn native_verdict(calls: &[Invocation], ctx: &crate::tools::Ctx) -> crate::nativ
             loaded: ctx.native_loaded,
         },
     )
+}
+
+fn stack_reason(cmd: &str, scope: &Scope<'_>, cwd: &Path) -> Option<String> {
+    crate::stack_gate::refusal(cmd, scope.ctx.next_major, scope.vocabulary).or_else(|| {
+        crate::stack_rebase::refusal(
+            cmd,
+            cwd,
+            &|dir, part| scope.expand_in(dir, part),
+            &|tree| scope.own(tree),
+            scope.vocabulary,
+        )
+    })
 }
 
 fn post_refusal(
@@ -357,10 +369,11 @@ fn raw_gh_reason(
             return Some(crate::log_reads::refusal(&reads, &repo_of(scope, cwd)));
         }
     }
-    let posts: Vec<_> = crate::review_posts::review_posts(cmd, scope.vocabulary)
-        .into_iter()
-        .filter(|post| crate::log_reads::held(post.repo.as_deref(), &scope.ws_path, repos))
-        .collect();
+    let posts: Vec<_> =
+        crate::review_posts::review_posts(cmd, scope.vocabulary, &ctx.bot_reviewers)
+            .into_iter()
+            .filter(|post| crate::log_reads::held(post.repo.as_deref(), &scope.ws_path, repos))
+            .collect();
     let said =
         (!posts.is_empty()).then(|| crate::review_posts::advice(&posts, &repo_of(scope, cwd)))?;
 

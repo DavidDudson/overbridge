@@ -4,6 +4,7 @@
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 
+use gpui::Task;
 use ob_action::{Action, DiffView, EditedFile, Edits, HeldMark, Scope, TurnSpan};
 use ob_diff::{FileDiff, FileStatus, parse_diff};
 use ob_gui_api::Theme;
@@ -210,6 +211,8 @@ pub(crate) struct Diffs {
     actions: Actions,
     /// The workspaces with a patch in flight.
     patching: HashSet<String>,
+    /// The loop of each pane that follows. Dropping a task stops it.
+    follows: HashMap<String, Task<()>>,
 }
 
 impl Diffs {
@@ -225,6 +228,7 @@ impl Diffs {
             recent: Recent::default(),
             cap: usize::from(GuiViewsSection::default().pane_cap),
             patching: HashSet::new(),
+            follows: HashMap::new(),
         }
     }
 
@@ -248,8 +252,23 @@ impl Diffs {
         }
     }
 
+    /// Replaces the loop that follows the pane of `workspace`.
+    pub(crate) fn follow(&mut self, workspace: &str, task: Task<()>) {
+        self.follows.insert(workspace.to_owned(), task);
+    }
+
+    pub(crate) fn unfollow(&mut self, workspace: &str) {
+        self.follows.remove(workspace);
+    }
+
+    #[cfg(test)]
+    pub(crate) fn has_follow_loop(&self, workspace: &str) -> bool {
+        self.follows.contains_key(workspace)
+    }
+
     /// Drops the diffs of every workspace `listed` does not name.
     pub(crate) fn retain(&mut self, listed: impl Fn(&str) -> bool) {
+        self.follows.retain(|workspace, _| listed(workspace));
         let gone: Vec<String> = self
             .panes
             .keys()
@@ -605,6 +624,7 @@ pub(crate) fn pane_config() -> DiffConfig {
         number_width: 56.0,
         ligatures: true,
         record: crate::click_log::record,
+        highlights: crate::providers::HIGHLIGHTS,
         ..DiffConfig::default()
     }
 }

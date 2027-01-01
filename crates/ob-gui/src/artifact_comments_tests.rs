@@ -1,7 +1,5 @@
 use pretty_assertions::assert_eq;
 
-use ob_gui_api::{Key, Modifiers};
-
 use super::*;
 use crate::comment_set::Pressed;
 

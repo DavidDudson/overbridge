@@ -3,6 +3,7 @@
 
 mod common;
 
+use ob_provider_github_actions_run::CI;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -11,6 +12,12 @@ use common::{Res, World, utf8, world};
 use ob_cli::Env;
 use ob_work::{Exit, Io, run};
 use pretty_assertions::assert_eq;
+
+/// The bots the binaries link.
+const BOTS: ob_prlist::Bots = ob_prlist::Bots(&[
+    ob_provider_copilot_run::BOT,
+    ob_provider_coderabbit_run::BOT,
+]);
 
 fn lock_path(world: &World) -> PathBuf {
     world.root.join(".bare/app.git/worktrees/u1/index.lock")
@@ -43,9 +50,9 @@ fn shown(world: &World, name: Option<&str>, cwd: &str, args: &[&str]) -> Res<Str
     let (mut out, mut err) = (Vec::new(), Vec::new());
     let now_ms = u64::try_from(SystemTime::now().duration_since(UNIX_EPOCH)?.as_millis())?;
     let exit = run(
-        &env,
+        (&env, BOTS),
         &words,
-        ob_provider::registry![],
+        (ob_provider::registry![], CI.runs),
         &mut Io {
             now_ms,
             out: &mut out,

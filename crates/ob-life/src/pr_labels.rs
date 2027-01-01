@@ -9,9 +9,9 @@ use std::path::Path;
 
 use serde_json::{Map, Value, json};
 
-use ob_cli::{gh_facts, worklist_values::Values};
 use ob_git::{bare_path, default_branch};
 use ob_guard::gh_write::pr_write;
+use ob_refresh::{gh_facts, worklist_values::Values};
 use ob_stacks::{containing, local_stacks, worktree_path};
 use ob_work::{ItemFacts, ItemNames};
 

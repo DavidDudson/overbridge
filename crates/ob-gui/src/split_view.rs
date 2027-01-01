@@ -11,7 +11,8 @@ use ob_terminal_gpui::{PaneKind, session_id};
 
 use super::{
     Overlay, PAD, Shell, artifacts_host, browser_host, changes_host, content_host, feedback_host,
-    findings_glue, inbox_host, pending_side, proposals_side, requests_side, view_mode_host,
+    findings_glue, inbox_host, pending_side, proposals_side, requests_side, sdk_view,
+    view_mode_host,
 };
 use crate::controls::button::Button;
 use crate::controls::icon_button::IconButton;
@@ -35,7 +36,7 @@ pub(super) fn split_sides(shell: &Shell) -> Option<Sides> {
 }
 
 pub(super) fn editor_runs(shell: &Shell, ws: &str) -> bool {
-    shell.editors.get(ws).is_some_and(|stack| !stack.is_empty())
+    shell.panes.top_editor(ws).is_some()
 }
 
 /// Whether an editor, or one opened from the diff, covers `side`.
@@ -153,11 +154,7 @@ fn side_session(shell: &Shell, ws: &str, side: Side) -> Option<String> {
         return None;
     }
     if editor_covers(shell, ws, side) {
-        return shell
-            .editors
-            .get(ws)
-            .and_then(|stack| stack.last())
-            .cloned();
+        return shell.panes.top_editor(ws).cloned();
     }
     match content {
         Content::Claude => Some(session_id(ws, shell.kind_of(ws))),
@@ -192,11 +189,7 @@ pub(super) fn sessions_shown(shell: &Shell, ws: &str) -> Vec<String> {
         if turns_drawn(shell) || single_side(shell, ws).is_some() {
             return Vec::new();
         }
-        let editor = shell
-            .editors
-            .get(ws)
-            .and_then(|stack| stack.last())
-            .cloned();
+        let editor = shell.panes.top_editor(ws).cloned();
         return vec![editor.unwrap_or_else(|| session_id(ws, shell.kind_of(ws)))];
     }
     drawn_sides(shell, ws)
@@ -264,9 +257,9 @@ pub(super) fn focus_shell_side(
     if let Some(side) = shell.diff_column.sides.side_of(Content::Shell) {
         shell.diff_column.reveal(side);
     }
-    shell.terminals.ensure(&ws, PaneKind::Shell, cx);
+    shell.panes.terminals.ensure(&ws, PaneKind::Shell, cx);
     let id = session_id(&ws, PaneKind::Shell);
-    if let Some(handle) = shell.terminals.focus_handle(&id, cx) {
+    if let Some(handle) = shell.panes.terminals.focus_handle(&id, cx) {
         window.focus(&handle, cx);
     }
     true
@@ -434,7 +427,12 @@ pub(super) fn side_picker(shell: &Shell, side: Side, cx: &Context<'_, Shell>) ->
 }
 
 fn terminal_content(shell: &mut Shell, ws: &str, id: &str, cx: &Context<'_, Shell>) -> AnyElement {
-    match shell.terminals.element(id) {
+    if id == session_id(ws, PaneKind::Claude)
+        && let Some(view) = sdk_view::area(shell, ws, cx)
+    {
+        return view;
+    }
+    match shell.panes.terminals.element(id) {
         Ok(view) => view,
         Err(message) => {
             lines_view::fault(&format!("{ws}: {message}"));
@@ -478,9 +476,8 @@ pub(super) fn side_pane(
     let content = pending_side::content_of(shell, ws, side);
     let panel = peeks(shell, ws, side);
     let editor = shell
-        .editors
-        .get(ws)
-        .and_then(|stack| stack.last())
+        .panes
+        .top_editor(ws)
         .filter(|_| editor_covers(shell, ws, side) || content == Content::Editor)
         .cloned();
     let diff = panel || (editor.is_none() && content == Content::Diff);

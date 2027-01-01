@@ -30,7 +30,7 @@ paths:
 - Give a finding line its origin `sha` and an actioned disposition its `fixSha`, whatever the source (panel, bot, human). Append; never rewrite a stored line.
 - Store a person's review comment as a `human` finding where it is sent or posted (`send` and `thaw` `--notes`, `review send`, a submitted review, `findings ingest`), before the agent reads it. All but `findings ingest` go through `ob_findings::human`. Record their keep or drop of a held finding as a disposition by `user`.
 - Keep the finding's summary words in its panel id, so another issue at the same spot never inherits a decision.
-- Count a finding with no disposition, or `needs-human`, as undecided. From the next major release `overbridge gh pr create|ready|merge`, `prs act` and `gh stack submit` refuse a branch that has one; a new way to ship calls `ob_findings::undecided` too, or `undecided_anywhere` when the PR may be another workspace's.
+- Count a finding with no disposition, or `needs-human`, as undecided. From the next major release `overbridge gh pr create|ready|merge`, `prs act` and `gh stack submit` (as `overbridge gh stack submit`) refuse a branch that has one; a new way to ship calls `ob_findings::undecided` too, or `undecided_anywhere` when the PR may be another workspace's.
 - Triage a finding with its own `finding-triage` line (`findings triage`); the fold keeps the reviewer's stored `category` for the stats.
 - `findings` stores `<meta>/findings/<safe ws>.jsonl` with folder 0700 and file 0600. Keep the reasons table in `crates/ob-findings/src/reasons.rs` in step with the `taxonomy` golden.
 
@@ -41,6 +41,7 @@ paths:
 - Keep `config.schema.json` and the README in step with the root-only `native-tools` block (`mode`, `allow`).
 
 - Keep `ob-proto` I/O-free: serde, schemars and rkyv only. New wire types go in it and in `schema::all()`; then run `OB_PROTO_BLESS=1 cargo test -p ob-proto --test proto` to regenerate `proto/schemas/*.schema.json`.
+- Derive the schema of an `ob-proto` type only behind the `schema` feature (`#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]`, and the same around `#[schemars(..)]` and manual impls). Verify with `cargo check -p ob-proto` and no target flags, since tests turn the feature on.
 - Edit `proto/fixtures/**` by hand in the same PR as the behaviour change. Fixtures are frozen; inputs are synthetic.
 - Give every stored record struct an `extra` map for unnamed fields. Make its string-union enums `open_enum!` with an `Unrecognized` variant, so an older reader never drops a newer writer's value.
 - Never put a stored record or an `extra` map in an `ob_proto::gui` type. Give it a wire struct with the named fields, converted by a `From` that destructures the stored one.

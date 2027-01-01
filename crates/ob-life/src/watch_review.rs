@@ -95,7 +95,7 @@ impl World<'_, '_> {
 
         let since = i64::try_from(ctx.now_ms)
             .ok()
-            .and_then(ob_cli::prlist_rows::iso)
+            .and_then(ob_refresh::prlist_rows::iso)
             .ok_or_else(|| Failure::say("the clock is outside the range of timestamps"))?;
 
         // before the checkout, so no hook runs over the PR's files
@@ -200,6 +200,7 @@ impl ReviewPort for World<'_, '_> {
         Self::build(ctx, open, prompt).map_err(|failure| {
             // a half-opened environment would hold its name and a slot, and no tick would retry it: undo all of it
             let mut io = RemoveIo {
+                bots: ctx.bots,
                 err: &mut *ctx.err,
                 var: ctx.var,
                 obd: ctx.obd.map(|api| -> &dyn crate::SessionApi { api }),

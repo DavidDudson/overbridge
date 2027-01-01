@@ -1134,5 +1134,10 @@ fn an_unreadable_state_refuses_instead_of_falling_back() {
 
     std::fs::write(ws.env.meta().join("state.json"), "{").unwrap_or_default();
 
-    assert_eq!(locate(&ws.env, &plain(None)).unwrap_err(), stop(UNREADABLE));
+    assert_eq!(
+        locate(&ws.env, &plain(None)).unwrap_err(),
+        stop(&format!(
+            "{UNREADABLE}: state.json: EOF while parsing an object at line 1 column 1"
+        ))
+    );
 }

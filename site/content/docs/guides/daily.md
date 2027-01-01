@@ -18,6 +18,7 @@ weight = 3
 | switch workspaces | `Alt-1` to `Alt-9` |
 | nudge unfinished workspaces | `/whip` in the orchestrator |
 | pause a workspace until a check, review, CI or blocker event | `overbridge pause <name>` |
+| start a finished workspace again, same conversation | **Start again** on its Finished page, or `overbridge restart <name> --at <ms>` (the `at` in `.overbridge/outcomes/<name>.json`) |
 | icebox a workspace until you thaw it | `overbridge icebox <name>`, then `overbridge thaw <name>` |
 | restart an agent | `overbridge relaunch <name>` |
 | change its model | `overbridge model <name> <model>` |

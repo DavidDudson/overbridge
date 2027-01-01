@@ -303,6 +303,7 @@ pub(crate) fn control(
                 })
                 .into_any_element()
         }
+        Control::ByRole => by_role(id, row, theme, on_act),
         Control::Segmented(choices) => segmented(id, row, choices, theme, on_act),
         Control::Choice(choices) => {
             settings_agents::choice(row, choices, pane.scope(), theme, on_act)
@@ -368,6 +369,28 @@ fn segmented(
                 if Some(index) != kept {
                     pick(index, window, cx);
                 }
+            },
+        )
+        .into_any_element()
+}
+
+fn by_role(id: SharedString, row: &SettingRow, theme: &Theme, on_act: &OnAct) -> AnyElement {
+    let held = match row.value.as_bool() {
+        Some(true) => 0,
+        Some(false) => 1,
+        None => 2,
+    };
+    let segments = SegmentedControl::new(id, ["On", "Off"], held, theme);
+    if row.origin.locked() {
+        return segments.into_any_element();
+    }
+    let (key, on_act) = (row.setting.key, Rc::clone(on_act));
+
+    segments
+        .on_press(
+            &[SETTINGS_SEGMENT; 2],
+            move |index, window: &mut Window, cx: &mut App| {
+                on_act(Act::Set(key, Value::from(index == 0)), window, cx);
             },
         )
         .into_any_element()

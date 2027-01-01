@@ -5,6 +5,7 @@
 
 #![deny(clippy::as_conversions, clippy::wildcard_enum_match_arm)]
 
+use ob_prlist::Bots;
 use ob_provider::Registry;
 use std::io::Write;
 
@@ -62,9 +63,11 @@ mod pr_record;
 mod progress_facts;
 mod relaunch;
 mod release;
+mod restart;
 mod review_approve;
 mod review_dismiss;
 mod rm;
+mod rm_answers;
 mod rm_apps;
 mod rm_backup;
 mod rm_begin;
@@ -85,12 +88,15 @@ mod run_read;
 mod send;
 mod session_agent;
 mod spawn_spec;
+mod stack_submit;
 mod start;
 mod start_agent;
 mod start_branch;
 mod start_many;
 mod state;
 mod tab;
+#[cfg(test)]
+mod testkit_bots;
 mod thaw;
 mod top_sweep;
 mod up;
@@ -134,6 +140,7 @@ pub const ROUTES: &[&[&str]] = &[
     &["go"],
     &["tab"],
     &["thaw"],
+    &["restart"],
     &["next"],
     &["icebox"],
     &["pause"],
@@ -148,6 +155,7 @@ pub const ROUTES: &[&[&str]] = &[
     &["model"],
     &["pr"],
     &["gh", "pr"],
+    &["gh", "stack"],
     &["review", "approve"],
     &["review", "dismiss"],
     &["top", "sweep"],
@@ -171,6 +179,7 @@ pub struct Io<'io> {
     /// Run just before the GUI window opens: `ob` starts or replaces obd here, and its error keeps the window shut.
     pub before_window: &'io dyn Fn() -> Result<(), String>,
     pub providers: Registry,
+    pub bots: Bots,
 }
 
 impl std::fmt::Debug for Io<'_> {
@@ -183,6 +192,7 @@ impl std::fmt::Debug for Io<'_> {
 
 /// What every command needs besides its arguments: where it runs, when, where it prints.
 pub(crate) struct Ctx<'ctx> {
+    pub(crate) bots: Bots,
     pub(crate) env: &'ctx Env,
     pub(crate) now_ms: u64,
     pub(crate) out: &'ctx mut dyn Write,
@@ -213,12 +223,13 @@ pub(crate) fn next_major(ctx: &Ctx<'_>) -> bool {
 
 /// Where lifecycle passes say what they did.
 pub(crate) fn journal(ctx: &Ctx<'_>) -> ob_automation::Log {
-    ob_cli::automation_log(&ctx.env.root, &ctx.env.meta())
+    ob_automation::root_log(&ctx.env.root, &ctx.env.meta())
 }
 
 /// The context a command runs in over `env` and `io`.
 pub(crate) fn ctx_of<'ctx>(env: &'ctx Env, io: &'ctx mut Io<'_>) -> Ctx<'ctx> {
     Ctx {
+        bots: io.bots,
         env,
         now_ms: io.now_ms,
         out: &mut *io.out,
@@ -251,6 +262,11 @@ pub fn run(env: &Env, args: &[String], io: &mut Io<'_>) -> Option<i32> {
 
     if let ["gh", "pr", rest @ ..] = words.as_slice() {
         let done = gh_pr::run(&mut ctx, rest);
+
+        return finish(&mut ctx, done);
+    }
+    if let ["gh", "stack", rest @ ..] = words.as_slice() {
+        let done = stack_submit::run(&mut ctx, rest);
 
         return finish(&mut ctx, done);
     }
@@ -313,6 +329,7 @@ pub fn run(env: &Env, args: &[String], io: &mut Io<'_>) -> Option<i32> {
         ["go", rest @ ..] => go::run(&mut ctx, rest),
         ["tab", rest @ ..] => tab::run(&mut ctx, rest),
         ["thaw", rest @ ..] => thaw::run(&mut ctx, rest),
+        ["restart", rest @ ..] => restart::run(&mut ctx, rest),
         ["next", ..] => next::run(&mut ctx),
         ["icebox", rest @ ..] => icebox::run(&mut ctx, rest),
         ["pause", rest @ ..] => icebox::pause(&mut ctx, rest),

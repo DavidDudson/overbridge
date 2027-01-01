@@ -124,6 +124,7 @@ impl Rig {
                 &meta_dir(dir.path()),
                 Box::new(|_| None),
                 None,
+                (obd::providers::CI.runs, obd::providers::BOTS),
             ))));
         daemon.core().set_gh(GhHandle::new(
             make(),

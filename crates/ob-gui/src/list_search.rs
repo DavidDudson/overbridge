@@ -66,7 +66,7 @@ fn open(shell: &mut Shell, window: &mut Window, cx: &mut Context<'_, Shell>) {
         return;
     }
     // on the PR list the field gives the keyboard back to the selected row
-    if shell.open_tab() == Some(Tab::Prs) {
+    if shell.open_tab().is_some_and(Tab::lists_prs) {
         window.focus(&shell.focus, cx);
         return;
     }
@@ -74,6 +74,14 @@ fn open(shell: &mut Shell, window: &mut Window, cx: &mut Context<'_, Shell>) {
     if let Some(ws) = selected.map(|card| card.ws.clone()) {
         shell.go_to(&ws, window, cx);
     }
+}
+
+pub(super) fn clear(shell: &mut Shell, window: &mut Window, cx: &mut Context<'_, Shell>) {
+    shell
+        .search
+        .field
+        .update(cx, |field, cx| field.set_value("", window, cx));
+    search(shell, "");
 }
 
 /// The keys the field leaves to the list; true when one was taken.
@@ -88,15 +96,12 @@ pub(super) fn search_key(
     }
     match keystroke.key.as_str() {
         "escape" => {
-            shell
-                .search
-                .field
-                .update(cx, |field, cx| field.set_value("", window, cx));
-            search(shell, "");
+            clear(shell, window, cx);
             window.focus(&shell.focus, cx);
         }
-        "up" | "down" if shell.open_tab() == Some(Tab::Prs) => {
-            shell.tabs.key(Tab::Prs, &key_of(keystroke));
+        "up" | "down" if shell.open_tab().is_some_and(Tab::lists_prs) => {
+            let tab = shell.open_tab().unwrap_or(Tab::Prs);
+            shell.tabs.key(tab, &key_of(keystroke));
             review_sidebar::reveal(shell);
         }
         "up" | "down" => {

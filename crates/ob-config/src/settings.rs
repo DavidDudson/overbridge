@@ -25,7 +25,7 @@ const AT_START: [&str; 2] = ["perf.live-export", "watch.webhooks"];
 const WHOLE: [&str; 2] = ["ide", "shell"];
 type Unset = (&'static str, fn() -> Value);
 /// Keys outside every section that the Settings screen has a row for, with what each is when nothing sets it.
-const UNSET: [Unset; 18] = [
+const UNSET: [Unset; 27] = [
     ("agent-roles.orchestrator.model", || Value::Null),
     ("agent-roles.orchestrator.effort", || Value::Null),
     ("agent-roles.implementer.model", || Value::Null),
@@ -44,6 +44,18 @@ const UNSET: [Unset; 18] = [
     ("github-orgs", || Value::Array(Vec::new())),
     ("skill-extensions", || Value::Array(Vec::new())),
     ("defaults.button-layout", || Value::Array(Vec::new())),
+    // unset, it follows the person's role in each repo
+    ("defaults.agent.local-review", || Value::Null),
+    ("defaults.agent.approvals.comments", || Value::Bool(true)),
+    ("defaults.agent.approvals.agent-files", || {
+        Value::Bool(false)
+    }),
+    ("defaults.agent.approvals.readmes", || Value::Bool(false)),
+    ("defaults.agent.approvals.docs", || Value::Bool(false)),
+    ("defaults.loop.approve", || Value::from("ask")),
+    ("defaults.agent.pr-open", || Value::from("draft")),
+    ("watch.automerge", || Value::Bool(true)),
+    ("defaults.agent.auto-merge", || Value::Bool(false)),
 ];
 
 /// As `leaves`, but a map with a dot in a key stays whole: a dotted change key could not name its entries.

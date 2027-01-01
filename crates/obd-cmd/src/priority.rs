@@ -2,7 +2,7 @@
 
 use std::sync::Mutex;
 
-use ob_cli::Env;
+use ob_env::Env;
 use ob_machine::pass;
 use ob_machine::priority::{self, WORKSPACE_ENV};
 use ob_machine::priority_run;

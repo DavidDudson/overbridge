@@ -7,10 +7,11 @@ use std::time::Duration;
 
 use crate::common::locked;
 use ob_gh::{
-    ConflictFacts, ContextDeps, ContextProbe, ContextReply, Git, GitResult, LogTarget, Parsed,
-    PrContext, PrContextStore, RawContext, StatusFacts, WatchState, conflict_of, context_dir,
-    is_fresh, list_stored, parse_context, read_stored, status_of, write_stored,
+    ConflictFacts, ContextDeps, ContextProbe, ContextReply, Git, GitResult, Parsed, PrContext,
+    PrContextStore, RawContext, StatusFacts, WatchState, conflict_of, context_dir, is_fresh,
+    list_stored, parse_context, read_stored, status_of, write_stored,
 };
+use ob_provider_github_actions_run::CI;
 use pretty_assertions::assert_eq;
 use regress::Regex;
 use serde_json::{Value, json};
@@ -24,7 +25,7 @@ fn replies_parse_as_the_typescript_ones_do() {
     for case in fixtures()["parses"].as_array().unwrap() {
         let name = case["name"].as_str().unwrap();
         let reply: Value = serde_json::from_str(case["reply"].as_str().unwrap()).unwrap();
-        let got = match parse_context(&reply, "o/r", 5) {
+        let got = match parse_context(crate::bots::BOTS, &reply, "o/r", 5) {
             Ok(parsed) => json!({ "ok": serde_json::to_value(&parsed.value).unwrap() }),
             Err(err) => json!({ "error": err }),
         };
@@ -66,6 +67,7 @@ fn statuses_match_the_typescript_ones() {
             fresh: fact_values["fresh"].as_bool().unwrap(),
             age_ms: fact_values["ageMs"].as_u64().unwrap(),
             note: fact_values["note"].as_str(),
+            bots: crate::bots::BOTS,
         };
         let got = serde_json::to_value(status_of(&bundle, &facts)).unwrap();
         assert_eq!(got, case["expected"], "{name}");
@@ -123,16 +125,21 @@ impl ContextDeps for Deps {
         self.0.reads.fetch_add(1, Ordering::SeqCst);
         tokio::time::sleep(Duration::from_millis(5)).await;
         let reply = locked(&self.0.reply).clone()?;
-        parse_context(&reply, slug, pr)
+        parse_context(crate::bots::BOTS, &reply, slug, pr)
     }
 
     fn probe(&self, _: &str, _: u64) -> Option<ContextProbe> {
         locked(&self.0.probe).clone()
     }
 
-    fn logs(&self, _: &str, _: &LogTarget) -> impl Future<Output = Result<String, String>> + Send {
+    fn logs(
+        &self,
+        _: &str,
+        link: &str,
+    ) -> Option<impl Future<Output = Result<String, String>> + Send> {
+        (CI.runs.ids)(link)?;
         self.0.log_reads.fetch_add(1, Ordering::SeqCst);
-        std::future::ready(locked(&self.0.log_result).clone())
+        Some(std::future::ready(locked(&self.0.log_result).clone()))
     }
 
     fn git(&self, _: &str) -> Option<NoGit> {
@@ -530,7 +537,12 @@ fn unknown(reason: &str) -> ConflictFacts {
 
 fn bundle(state: &str) -> Option<PrContext> {
     let reply = pull_reply(HEAD, &[]);
-    let raw = serde_json::to_value(parse_context(&reply, "o/r", 5).ok()?.value).ok()?;
+    let raw = serde_json::to_value(
+        parse_context(crate::bots::BOTS, &reply, "o/r", 5)
+            .ok()?
+            .value,
+    )
+    .ok()?;
     let mut value = json!({ "v": 4, "builtAt": 1000, "key": "k", "failing": [], "conflict": { "known": false }, "rows": [] });
     let object = value.as_object_mut()?;
     for (key, val) in raw.as_object()? {

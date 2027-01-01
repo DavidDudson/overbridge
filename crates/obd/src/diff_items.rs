@@ -3,11 +3,28 @@
 use std::collections::{BTreeSet, HashMap};
 use std::path::Path;
 
-use ob_diff::{FileDiff, FileStatus, Grammar, Hunk, LineKind, MAX_WHOLE_BYTES};
-use ob_items::{Change, Edit, FileText, Item, Kind, Language, Status};
+use ob_config_run::diff_settings::Settings;
+use ob_diff::{DiffLine, FileDiff, FileStatus, LineKind, MAX_WHOLE_BYTES};
+use ob_items::{Change, Edit, FileText, Item, Kind, Status};
 use ob_proto::gui::{DiffNotes, FileNote, ItemNote, ItemSpan, ItemStatus, SourceNote};
+use ob_syntax::Language;
 use ob_units::Bytes;
 use ob_worktree::Git;
+
+use crate::diff_matters::{blocks_of, item_rule};
+use crate::diff_verdicts::key_hunk;
+use crate::providers::{COLOURED, LANGUAGES};
+
+/// Whether the window colours this file, so it needs its text.
+fn is_coloured(path: &str) -> bool {
+    path.rsplit_once('.').is_some_and(|(_, extension)| {
+        COLOURED
+            .iter()
+            .copied()
+            .flatten()
+            .any(|known| known.contains(&extension))
+    })
+}
 
 /// Over this many files of a known language, no lists.
 const MAX_FILES: usize = 100;
@@ -27,7 +44,11 @@ const MAX_SOURCE: usize = 1024 * 1024;
 
 /// Fills the item lists, hunk names and new-side texts of `notes`, which were read from `diff` in the worktree `dir`.
 /// False when the blobs could not be read, so the notes lack what a later read would fill.
-pub(crate) fn add_items(dir: &Path, diff: &str, notes: &mut DiffNotes, git: &impl Git) -> bool {
+pub(crate) fn add_items(
+    (dir, diff, settings): (&Path, &str, &Settings),
+    notes: &mut DiffNotes,
+    git: &impl Git,
+) -> bool {
     let Ok(files) = ob_diff::parse_diff(diff) else {
         return true;
     };
@@ -45,7 +66,7 @@ pub(crate) fn add_items(dir: &Path, diff: &str, notes: &mut DiffNotes, git: &imp
         .zip(texts)
         .filter_map(|(id, text)| Some((*id, text?)))
         .collect();
-    let room = fill_items(dir, &files, &blobs, &mut notes.files, &held);
+    let room = fill_items((dir, settings), &files, &blobs, &mut notes.files, &held);
     fill_text((dir, &held), &files, &blobs, &mut notes.files, room);
     whole
 }
@@ -61,7 +82,7 @@ fn listed(files: &[FileDiff]) -> bool {
 fn colourable(file: &FileDiff) -> bool {
     matches!(file.status, FileStatus::Modified | FileStatus::Renamed)
         && !file.hunks.is_empty()
-        && Grammar::for_path(&file.path).is_some()
+        && is_coloured(&file.path)
 }
 
 /// Every id read below, asked of git at once.
@@ -84,7 +105,7 @@ fn wanted<'a>(files: &[FileDiff], blobs: &'a [Blobs]) -> Vec<&'a str> {
 
 /// The room left of [`MAX_SOURCE`].
 fn fill_items(
-    dir: &Path,
+    (dir, settings): (&Path, &Settings),
     files: &[FileDiff],
     blobs: &[Blobs],
     notes: &mut [FileNote],
@@ -104,7 +125,7 @@ fn fill_items(
             (old, new_side(dir, file, blobs, held))
         })
         .collect();
-    fill(files, &texts, notes)
+    fill(files, &texts, notes, settings)
 }
 
 /// A worktree diff names a blob git has not stored: the file itself is that side.
@@ -143,8 +164,8 @@ fn fill_text(
         });
 }
 
-fn language_of(file: &FileDiff) -> Option<Language> {
-    Language::for_path(&file.path)
+fn language_of(file: &FileDiff) -> Option<&'static Language> {
+    LANGUAGES.for_path(&file.path)
 }
 
 /// Not through a link, which could name a file outside the repo.
@@ -189,7 +210,7 @@ fn read_whole(file: &FileDiff, (old, new): &Sides) -> bool {
         && (new.is_some() || file.status == FileStatus::Deleted)
 }
 
-fn fill(files: &[FileDiff], texts: &[Sides], notes: &mut [FileNote]) -> usize {
+fn fill(files: &[FileDiff], texts: &[Sides], notes: &mut [FileNote], settings: &Settings) -> usize {
     let read: Vec<(usize, FileText<'_>)> = files
         .iter()
         .zip(texts)
@@ -207,7 +228,7 @@ fn fill(files: &[FileDiff], texts: &[Sides], notes: &mut [FileNote]) -> usize {
         .collect();
     let limit = ob_items::default_limit();
     let sides: Vec<FileText<'_>> = read.iter().map(|(_, text)| *text).collect();
-    let lists = ob_items::changes(&sides, limit);
+    let lists = ob_items::changes(LANGUAGES, &sides, limit);
     let mut room = MAX_SOURCE;
     for ((at, text), list) in read.iter().zip(lists) {
         let (Some(found), Some(file), Some(note)) = (list, files.get(*at), notes.get_mut(*at))
@@ -226,19 +247,49 @@ fn fill(files: &[FileDiff], texts: &[Sides], notes: &mut [FileNote]) -> usize {
                 .as_ref()
                 .map_or(0, |_| text.new.map_or(0, str::len)),
         );
-        for (hunk, said) in file.hunks.iter().zip(&mut note.hunks) {
-            let Some((old, line)) = first_change(hunk) else {
-                continue;
-            };
+        let enclosing = |lines: &[DiffLine]| {
+            let (old, line) = first_change(lines)?;
             let (path, items) = if old {
                 (text.old_path, &found.old)
             } else {
                 (text.new_path, &found.new)
             };
-            said.item = ob_items::enclosing(items, line).map(|item| full_name(path, item));
+            ob_items::enclosing(items, line).map(|item| full_name(path, item))
+        };
+        for (hunk, said) in file.hunks.iter().zip(&mut note.hunks) {
+            said.item = enclosing(&hunk.lines);
+            key_hunk(&file.path, &hunk.lines, said, enclosing);
         }
+        judge_items(
+            file,
+            note,
+            &found.changes,
+            [text.old_path, text.new_path],
+            settings,
+        );
     }
     room
+}
+
+/// Adds the item rules to each block no path rule judged; nothing when the blocks do not line up.
+fn judge_items(
+    file: &FileDiff,
+    note: &mut FileNote,
+    changes: &[Change],
+    sides: [&str; 2],
+    settings: &Settings,
+) {
+    for (hunk, said) in file.hunks.iter().zip(&mut note.hunks) {
+        let blocks = blocks_of(hunk);
+        if blocks.len() != said.blocks.len() {
+            continue;
+        }
+        for (lines, block) in blocks.iter().zip(&mut said.blocks) {
+            if block.judged.is_none() {
+                block.judged = item_rule(lines, changes, sides, settings);
+            }
+        }
+    }
 }
 
 /// Only for a file both sides have: an added or removed one is whole in its diff.
@@ -263,9 +314,9 @@ fn item_span(item: &Item) -> ItemSpan {
 }
 
 /// The first added line of a hunk's first change block, else its first removed one; `true` for the old side.
-fn first_change(hunk: &Hunk) -> Option<(bool, usize)> {
+fn first_change(lines: &[DiffLine]) -> Option<(bool, usize)> {
     let block = || {
-        hunk.lines
+        lines
             .iter()
             .skip_while(|line| line.kind == LineKind::Context)
             .take_while(|line| line.kind != LineKind::Context)
@@ -280,10 +331,9 @@ fn full_name(path: &str, item: &Item) -> String {
     if item.container.is_empty() {
         return item.name.clone();
     }
-    let joint = match Language::for_path(path) {
-        Some(Language::Rust) => "::",
-        _ => ".",
-    };
+    let joint = LANGUAGES
+        .for_path(path)
+        .map_or(".", |language| language.items.joint);
     format!(
         "{}{joint}{}",
         item.container.replace("::", joint),
@@ -395,10 +445,10 @@ index 3333333..4444444 100644
 +b = 2
 ";
         let dir = tempfile::tempdir().expect("dir");
-        let mut notes = notes_of(diff, ob_cli::diff_settings::Settings::defaults()).expect("notes");
+        let mut notes = notes_of(diff, &Settings::defaults()).expect("notes");
         let git = Batches::default();
 
-        add_items(dir.path(), diff, &mut notes, &git);
+        add_items((dir.path(), diff, &Settings::defaults()), &mut notes, &git);
 
         assert_eq!(
             git.0.into_inner().expect("lock"),
@@ -417,17 +467,63 @@ index 1111111..2222222 100644
 +a = 2
 ";
         let dir = tempfile::tempdir().expect("dir");
-        let mut notes = notes_of(diff, ob_cli::diff_settings::Settings::defaults()).expect("notes");
+        let mut notes = notes_of(diff, &Settings::defaults()).expect("notes");
 
         let whole = add_items(
-            dir.path(),
-            diff,
+            (dir.path(), diff, &Settings::defaults()),
             &mut notes,
             &NoBatch(Blobbed(&[("2222222", "a = 2\n")])),
         );
 
         let text = notes.files.first().map(|file| file.text.clone());
         assert_eq!((whole, text), (false, Some(vec!["a = 2".to_owned()])));
+    }
+
+    #[test]
+    fn a_new_item_and_a_changed_signature_mark_their_blocks_but_not_a_body_edit() {
+        let diff = "diff --git a/a.rs b/a.rs
+index 1111111..2222222 100644
+--- a/a.rs
++++ b/a.rs
+@@ -1 +1 @@
+-fn one(a: u8) {
++fn one(a: u16) {
+@@ -3 +3 @@
+-    two(1);
++    two(2);
+@@ -5,0 +6 @@
++fn added() {}
+";
+        let dir = tempfile::tempdir().expect("dir");
+        let mut notes = notes_of(diff, &Settings::defaults()).expect("notes");
+        let git = Blobbed(&[
+            (
+                "1111111",
+                "fn one(a: u8) {\n    let b = a;\n    two(1);\n}\n\n",
+            ),
+            (
+                "2222222",
+                "fn one(a: u16) {\n    let b = a;\n    two(2);\n}\n\nfn added() {}\n",
+            ),
+        ]);
+
+        add_items((dir.path(), diff, &Settings::defaults()), &mut notes, &git);
+
+        let rules: Vec<Option<String>> = notes
+            .files
+            .into_iter()
+            .flat_map(|file| file.hunks)
+            .flat_map(|hunk| hunk.blocks)
+            .map(|block| block.judged.map(|judged| judged.rule))
+            .collect();
+        assert_eq!(
+            rules,
+            [
+                Some("signature".to_owned()),
+                None,
+                Some("new-item".to_owned())
+            ]
+        );
     }
 
     /// A file's entries and the name of each of its hunks.
@@ -454,11 +550,10 @@ index 1111111..2222222 100644
 +a = 2
 ";
         let dir = tempfile::tempdir().expect("dir");
-        let mut notes = notes_of(diff, ob_cli::diff_settings::Settings::defaults()).expect("notes");
+        let mut notes = notes_of(diff, &Settings::defaults()).expect("notes");
 
         add_items(
-            dir.path(),
-            diff,
+            (dir.path(), diff, &Settings::defaults()),
             &mut notes,
             &Blobbed(&[("2222222", "[t]\na = 2\n")]),
         );
@@ -479,7 +574,7 @@ index 1111111..2222222 100644
                 .unwrap_or_default()
                 .first()
                 .and_then(|file| file.hunks.first())
-                .and_then(first_change)
+                .and_then(|hunk| first_change(&hunk.lines))
         };
 
         assert_eq!(
@@ -531,9 +626,13 @@ index 5555555..6666666 100644
             "fn new_name() { one(); two(); three(); }\n",
         )
         .expect("write");
-        let mut notes = notes_of(DIFF, ob_cli::diff_settings::Settings::defaults()).expect("notes");
+        let mut notes = notes_of(DIFF, &Settings::defaults()).expect("notes");
 
-        add_items(dir.path(), DIFF, &mut notes, &Blobbed(BLOBS));
+        add_items(
+            (dir.path(), DIFF, &Settings::defaults()),
+            &mut notes,
+            &Blobbed(BLOBS),
+        );
 
         // The new side and its items go with a changed file; a class only holds its methods.
         let source = notes.files.get(1).and_then(|file| file.source.as_ref());

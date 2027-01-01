@@ -3,7 +3,20 @@
 use std::io::Write as _;
 use std::time::Instant;
 
-use ob_diff::{FocusOptions, analyze, parse_diff};
+use ob_diff::{FocusOptions, Languages, analyze, parse_diff};
+
+const LANGUAGES: Languages = Languages::new(&[
+    ob_provider_rust::DIFF,
+    ob_provider_typescript::DIFF,
+    ob_provider_languages::DIFF,
+]);
+
+fn options() -> FocusOptions {
+    FocusOptions {
+        languages: LANGUAGES,
+        ..FocusOptions::default()
+    }
+}
 
 const RUNS: usize = 200;
 const BUDGET_MS: f64 = 20.0;
@@ -11,7 +24,7 @@ const BUDGET_MS: f64 = 20.0;
 fn main() -> Result<(), String> {
     let path = std::env::args().nth(1).ok_or("usage: bench <diff-file>")?;
     let text = std::fs::read_to_string(&path).map_err(|err| format!("{path}: {err}"))?;
-    let options = FocusOptions::default();
+    let options = options();
     let mut times: Vec<f64> = (0..RUNS)
         .map(|_| {
             let start = Instant::now();

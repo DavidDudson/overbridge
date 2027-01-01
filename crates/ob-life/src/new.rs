@@ -106,7 +106,7 @@ pub(crate) fn create_workspace(
 
     let created = i64::try_from(ctx.now_ms)
         .ok()
-        .and_then(ob_cli::prlist_rows::iso)
+        .and_then(ob_refresh::prlist_rows::iso)
         .ok_or_else(|| Failure::say("the clock is outside the range of timestamps"))?;
 
     std::fs::create_dir_all(&root).map_err(|fault| Failure::say(fault.to_string()))?;

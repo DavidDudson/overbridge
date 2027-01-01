@@ -35,7 +35,7 @@ fn review(env: &Env, args: &[String]) -> (Exit, String) {
     let words: Vec<&str> = args.iter().map(String::as_str).collect();
     let exit = run_as(
         env,
-        ob_provider::registry![],
+        (ob_provider::registry![], crate::testkit::REVIEWERS),
         &words,
         &mut Io {
             now_ms: 0,
@@ -272,7 +272,7 @@ fn under_an_agent_a_toggle_is_left_to_typescript_which_refuses_it() {
     assert_eq!(
         run_as(
             &env,
-            ob_provider::registry![],
+            (ob_provider::registry![], crate::testkit::REVIEWERS),
             &["toggle", "0"],
             &mut io,
             &|| true

@@ -3,12 +3,19 @@
 
 mod common;
 
+use ob_provider_github_actions_run::CI;
 use std::path::{Path, PathBuf};
 
 use common::{Res, World, git, world};
 use ob_cli::Env;
 use ob_work::{Exit, Io, run};
 use pretty_assertions::assert_eq;
+
+/// The bots the binaries link.
+const BOTS: ob_prlist::Bots = ob_prlist::Bots(&[
+    ob_provider_copilot_run::BOT,
+    ob_provider_coderabbit_run::BOT,
+]);
 
 /// The world, with the bare clone set up as `repo add` leaves it (remote-tracking refs), and the source repo's path.
 fn explore_world() -> Res<(World, PathBuf)> {
@@ -40,9 +47,9 @@ fn sync(world: &World, repo: &str) -> Res<(i32, String)> {
     let words: Vec<String> = ["explore", "sync", repo].map(str::to_owned).to_vec();
     let (mut out, mut err) = (Vec::new(), Vec::new());
     let exit = run(
-        &env,
+        (&env, BOTS),
         &words,
-        ob_provider::registry![],
+        (ob_provider::registry![], CI.runs),
         &mut Io {
             now_ms: 0,
             out: &mut out,

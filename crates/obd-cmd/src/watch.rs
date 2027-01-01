@@ -6,7 +6,7 @@ use std::fs;
 use std::io::ErrorKind;
 use std::path::Path;
 
-use ob_cli::Env;
+use ob_env::Env;
 use ob_fs::{LockPolicy, SystemPace, UpdateError, update_json};
 use ob_ids::RepoSlug;
 use ob_machine::reclaim_run::iso;

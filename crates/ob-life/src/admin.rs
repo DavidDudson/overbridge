@@ -19,7 +19,7 @@ const REFUSED: &str = "overbridge admin: only the user starts an admin workspace
 const DEFAULT_NAME: &str = "home";
 
 /// A hand-set workspace name that disagrees with the folder speaks for no workspace; ancestor executable names are deliberately not read.
-fn under_agent(ctx: &Ctx<'_>) -> bool {
+pub(crate) fn under_agent(ctx: &Ctx<'_>) -> bool {
     let marked = (ctx.var)("CLAUDECODE").is_some_and(|value| !value.is_empty());
     let by_folder = workspace_of(&ctx.env.root, &ctx.env.cwd);
     let bound = match (&ctx.env.name, by_folder) {
@@ -91,7 +91,7 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
     };
     let since = i64::try_from(ctx.now_ms)
         .ok()
-        .and_then(ob_cli::prlist_rows::iso)
+        .and_then(ob_refresh::prlist_rows::iso)
         .ok_or(Failure::Fallback)?;
 
     create_workspace(ctx, &ws, &repos, Some("claude"), Origin::Fresh(None))?;

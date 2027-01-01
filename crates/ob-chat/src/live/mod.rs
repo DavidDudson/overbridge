@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde_json::{Value, json};
 
 use crate::claude::{Scripts, field, flag, with_parent};
-use crate::command::{ChatCommand, Verdict};
+use crate::command::{ChatCommand, PermissionMode, Verdict};
 use crate::event::ChatEvent;
 
 const QUESTION_TOOL: &str = "AskUserQuestion";
@@ -23,12 +23,25 @@ pub struct Heard {
 pub enum Refused {
     #[error("no request {0} waits")]
     NotWaiting(String),
+    #[error("request {0} runs no command to replace")]
+    NoCommand(String),
 }
 
 #[derive(Debug)]
 struct Pending {
     tool: String,
     input: Value,
+    reason: Option<String>,
+}
+
+/// A tool call that waits to be allowed.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Permission {
+    pub request: String,
+    pub tool: String,
+    pub input: Value,
+    /// Why the CLI asks, as a hook that asked worded it.
+    pub reason: Option<String>,
 }
 
 #[derive(Debug, Default)]
@@ -65,6 +78,19 @@ impl LiveStream {
         }
     }
 
+    /// What waits to be allowed; questions are not listed.
+    pub fn permissions(&self) -> impl Iterator<Item = Permission> {
+        self.pending
+            .iter()
+            .filter(|(_, pending)| pending.tool != QUESTION_TOOL)
+            .map(|(request, pending)| Permission {
+                request: request.clone(),
+                tool: pending.tool.clone(),
+                input: pending.input.clone(),
+                reason: pending.reason.clone(),
+            })
+    }
+
     /// The lines to write for `command`, and what it changes.
     ///
     /// # Errors
@@ -85,11 +111,23 @@ impl LiveStream {
             ChatCommand::PermissionReply {
                 request,
                 verdict,
+                mode,
                 message,
+                command: replacement,
             } => {
-                let pending = self.take(&request, false)?;
+                let edited = replacement.filter(|_| verdict == Verdict::Allow);
+                let replaceable = self.pending.get(&request).is_none_or(|pending| {
+                    pending.input.get("command").is_some_and(Value::is_string)
+                });
+                if edited.is_some() && !replaceable {
+                    return Err(Refused::NoCommand(request));
+                }
+                let mut pending = self.take(&request, false)?;
+                if let (Some(edited), Some(fields)) = (edited, pending.input.as_object_mut()) {
+                    fields.insert("command".to_owned(), Value::String(edited));
+                }
                 let response = match verdict {
-                    Verdict::Allow => json!({"behavior": "allow", "updatedInput": pending.input}),
+                    Verdict::Allow => allowed(&pending.input, mode),
                     Verdict::Deny => json!({
                         "behavior": "deny",
                         "message": message.unwrap_or_else(|| "Denied by the user".to_owned()),
@@ -98,11 +136,16 @@ impl LiveStream {
 
                 Ok(answered(request, &response))
             }
-            ChatCommand::QuestionReply { request, answers } => {
+            ChatCommand::QuestionReply {
+                request,
+                answers,
+                response,
+            } => {
                 let pending = self.take(&request, true)?;
                 let mut input = pending.input;
                 if let Some(fields) = input.as_object_mut() {
                     fields.insert("answers".to_owned(), json!(answers));
+                    fields.extend(response.map(|words| ("response".to_owned(), json!(words))));
                 }
 
                 Ok(answered(
@@ -111,6 +154,12 @@ impl LiveStream {
                 ))
             }
         }
+    }
+
+    /// Whether a permission request or a question waits for a reply.
+    #[must_use]
+    pub fn waiting(&self) -> bool {
+        !self.pending.is_empty()
     }
 
     /// Closes what waits: the agent that asked is gone.
@@ -171,7 +220,17 @@ impl LiveStream {
                 input: input.clone(),
             }
         };
-        self.pending.insert(id, Pending { tool, input });
+        let reason = Some(field(request, "decision_reason"))
+            .filter(|reason| !reason.is_empty())
+            .map(str::to_owned);
+        self.pending.insert(
+            id,
+            Pending {
+                tool,
+                input,
+                reason,
+            },
+        );
 
         Heard {
             events: vec![event],
@@ -278,6 +337,18 @@ impl LiveStream {
             })
             .collect()
     }
+}
+
+fn allowed(input: &Value, mode: Option<PermissionMode>) -> Value {
+    let mut response = json!({"behavior": "allow", "updatedInput": input});
+    if let (Some(mode), Some(fields)) = (mode, response.as_object_mut()) {
+        fields.insert(
+            "updatedPermissions".to_owned(),
+            json!([{"type": "setMode", "mode": mode, "destination": "session"}]),
+        );
+    }
+
+    response
 }
 
 fn answered(request: String, response: &Value) -> (String, Vec<ChatEvent>) {

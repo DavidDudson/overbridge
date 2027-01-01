@@ -1,3 +1,5 @@
+use ob_gh::CiRuns;
+use ob_prlist::Bots;
 use std::path::Path;
 
 use ob_cli::{Env, GitCli};
@@ -21,17 +23,6 @@ enum Target<'id> {
     Ticket,
 }
 
-fn jira_key(id: &str) -> bool {
-    id.split_once('-').is_some_and(|(project, number)| {
-        project.starts_with(|ch: char| ch.is_ascii_uppercase())
-            && project
-                .chars()
-                .all(|ch| ch.is_ascii_uppercase() || ch.is_ascii_digit() || ch == '_')
-            && !number.is_empty()
-            && number.chars().all(|ch| ch.is_ascii_digit())
-    })
-}
-
 fn target_of(id: &str) -> Option<Target<'_>> {
     let named = |part: &str| {
         !part.is_empty()
@@ -50,7 +41,7 @@ fn target_of(id: &str) -> Option<Target<'_>> {
             .map(|number| Target::Issue { slug, number });
     }
 
-    if jira_key(id) {
+    if ob_tickets::jira::is_written_key(id) {
         return Some(Target::Ticket);
     }
 
@@ -70,7 +61,7 @@ fn quote(host: &dyn Host, ws: &str, id: &str) -> Result<QuotedThread, String> {
             .to_owned()
     })?;
 
-    if host.is_review(ws) {
+    if host.is_review(ws).map_err(|why| why.to_string())? {
         return Err(
             "this is a review environment: nothing is posted to GitHub from here".to_owned(),
         );
@@ -245,16 +236,24 @@ fn held_quote(
     clippy::missing_errors_doc,
     reason = "comments need the user's approval"
 )]
-pub fn reply_quote(env: &Env, ws: &str, id: &str) -> Result<QuotedThread, String> {
+pub fn reply_quote(
+    env: &Env,
+    bots: Bots,
+    runs: CiRuns,
+    ws: &str,
+    id: &str,
+) -> Result<QuotedThread, String> {
     let mode = crate::audited::comment_mode(env, ob_proc::under_agent());
 
     if mode == CommentMode::None {
         return Err(ob_config::COMMENT_REFUSAL.to_owned());
     }
     let host = Real {
+        bots,
         env,
         git: &GitCli,
         server: &NoServer,
+        runs,
     };
 
     held_quote(&host, mode, ws, id)
@@ -262,16 +261,18 @@ pub fn reply_quote(env: &Env, ws: &str, id: &str) -> Result<QuotedThread, String
 
 #[must_use]
 pub fn post_reply(
-    env: &Env,
-    meta: &Path,
+    (env, bots): (&Env, Bots),
+    (meta, runs): (&Path, CiRuns),
     (ws, now_ms): (&str, u64),
     under_agent: bool,
     (id, body, seen): (&str, &str, &[(String, String)]),
 ) -> Option<String> {
     let host = Real {
+        bots,
         env,
         git: &GitCli,
         server: &NoServer,
+        runs,
     };
     let outcome = post(&host, under_agent, ws, (id, body, seen));
     let audit = Audit {
@@ -298,6 +299,7 @@ mod tests {
     use std::collections::BTreeSet;
 
     use ob_gh::GhOut;
+    use ob_proto::state_view::StateError;
     use pretty_assertions::assert_eq;
     use rstest::rstest;
     use serde_json::json;
@@ -372,8 +374,8 @@ mod tests {
             }])
         }
 
-        fn is_review(&self, _ws: &str) -> bool {
-            false
+        fn is_review(&self, _ws: &str) -> Result<bool, StateError> {
+            Ok(false)
         }
 
         fn refresh(&self, _slug: &str, _pr: u64) -> String {

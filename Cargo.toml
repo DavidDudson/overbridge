@@ -140,8 +140,15 @@ globset = { version = "0.4", default-features = false }
 granit-parser = { version = "3.1", default-features = false, features = ["std", "error_messages"] }
 
 tree-sitter = { version = "0.27", default-features = false, features = ["std"] }
+tree-sitter-highlight = { version = "0.27.3", default-features = false }
+tree-sitter-javascript = { version = "0.25.0", default-features = false }
+tree-sitter-json = { version = "0.24.8", default-features = false }
+tree-sitter-md = { version = "0.5.4", default-features = false }
+tree-sitter-nix = { version = "0.3.0", default-features = false }
+tree-sitter-toml-ng = { version = "0.7.0", default-features = false }
+tree-sitter-yaml = { version = "0.7.2", default-features = false }
 tree-sitter-bash = { version = "0.25", default-features = false }
-# Grammars of the items ob-items lists; the Rust one also colours the GUI diff.
+# Grammars the syntax providers register; the Rust one also colours the GUI diff.
 tree-sitter-rust = { version = "0.24", default-features = false }
 tree-sitter-typescript = { version = "0.23", default-features = false }
 

@@ -1,9 +1,10 @@
 use std::ops::Range;
 
+use ob_syntax::{ItemRules, Language, Module, Shape};
 use ob_units::Bytes;
 use tree_sitter::{Node, Parser};
 
-use crate::{Item, Kind, Language};
+use crate::{Item, Kind};
 
 /// Containers nested deeper than this make the file count as unparsed, which bounds the recursion.
 const MAX_DEPTH: usize = 64;
@@ -21,18 +22,19 @@ pub(crate) struct Parsed {
     pub(crate) full: Vec<String>,
 }
 
-pub(crate) fn parse(language: Language, source: &str, limit: Bytes) -> Option<Vec<Parsed>> {
+pub(crate) fn parse(language: &Language, source: &str, limit: Bytes) -> Option<Vec<Parsed>> {
     if Bytes::from(u64::try_from(source.len()).ok()?) > limit {
         return None;
     }
     let mut parser = Parser::new();
-    parser.set_language(&language.grammar()).ok()?;
+    parser.set_language(&(language.grammar)()).ok()?;
     let tree = parser.parse(source, None)?;
     let root = tree.root_node();
     if root.has_error() {
         return None;
     }
     let mut walk = Walk {
+        rules: language.items,
         source,
         out: Vec::new(),
     };
@@ -55,6 +57,8 @@ struct Found<'tree> {
     name: String,
     /// Left out of the tokens, so a rename alone leaves them equal.
     name_nodes: Vec<Node<'tree>>,
+    /// One declarator of a statement that may hold more.
+    declarator: bool,
     body: Option<Node<'tree>>,
     /// Whose named children may be items too.
     members: Option<Node<'tree>>,
@@ -81,17 +85,18 @@ impl<'a> Place<'a> {
 impl<'tree> Found<'tree> {
     /// The other declarators of this item's statement, which are not part of it.
     fn siblings(&self, statement: Node<'tree>) -> Vec<Node<'tree>> {
-        if self.whole.kind() != "variable_declarator" {
+        if !self.declarator {
             return Vec::new();
         }
         children(statement)
             .into_iter()
-            .filter(|child| child.kind() == "variable_declarator" && child.id() != self.whole.id())
+            .filter(|child| child.kind() == self.whole.kind() && child.id() != self.whole.id())
             .collect()
     }
 }
 
 struct Walk<'source> {
+    rules: &'static ItemRules,
     source: &'source str,
     out: Vec<Parsed>,
 }
@@ -101,25 +106,12 @@ fn children(node: Node<'_>) -> Vec<Node<'_>> {
     node.children(&mut cursor).collect()
 }
 
-fn is_prefix(kind: &str) -> bool {
-    matches!(kind, "attribute_item" | "decorator")
-}
-
-fn is_comment(kind: &str) -> bool {
-    matches!(kind, "comment" | "line_comment" | "block_comment")
-}
-
-/// Read as one token: their inner gaps are part of the value.
-fn is_literal(kind: &str) -> bool {
-    matches!(
-        kind,
-        "string_literal"
-            | "raw_string_literal"
-            | "char_literal"
-            | "string"
-            | "template_string"
-            | "regex"
-    )
+/// What the grammar says a node of `kind` holds.
+fn shape(rules: &ItemRules, kind: &str) -> Option<Shape> {
+    rules
+        .shapes
+        .iter()
+        .find_map(|(node, shape)| (*node == kind).then_some(*shape))
 }
 
 impl Walk<'_> {
@@ -133,11 +125,11 @@ impl Walk<'_> {
         }
         let mut prefix: Vec<Node<'_>> = Vec::new();
         for child in children(scope) {
-            if is_prefix(child.kind()) {
+            if self.rules.prefixes.contains(&child.kind()) {
                 prefix.push(child);
                 continue;
             }
-            if is_comment(child.kind()) || !child.is_named() {
+            if self.rules.comments.contains(&child.kind()) || !child.is_named() {
                 continue;
             }
             self.node(child, &prefix, place)?;
@@ -149,12 +141,11 @@ impl Walk<'_> {
     /// `outer` with the attributes before it is the item's span; a wrapper such as `export` is part of it.
     fn node(&mut self, outer: Node<'_>, prefix: &[Node<'_>], place: Place<'_>) -> Option<()> {
         let mut node = outer;
-        while matches!(
-            node.kind(),
-            "export_statement" | "ambient_declaration" | "expression_statement"
-        ) {
+        while self.rules.wrappers.contains(&node.kind()) {
             let inner = children(node).into_iter().rfind(|child| {
-                child.is_named() && !is_prefix(child.kind()) && !is_comment(child.kind())
+                child.is_named()
+                    && !self.rules.prefixes.contains(&child.kind())
+                    && !self.rules.comments.contains(&child.kind())
             });
             let Some(inner) = inner else {
                 return Some(());
@@ -178,6 +169,7 @@ impl Walk<'_> {
                 .first()
                 .map_or(start, |name| line(name.start_position().row));
             let mut reader = Tokens {
+                rules: self.rules,
                 source: self.source,
                 skip: found
                     .name_nodes
@@ -205,6 +197,7 @@ impl Walk<'_> {
                     container: place.container.to_owned(),
                     lines: start..=line(span.end_position().row),
                     header,
+                    body: found.body.map(|body| line(body.start_position().row)),
                 },
                 parent: place.parent,
                 signature: reader.signature,
@@ -224,74 +217,89 @@ impl Walk<'_> {
         let mut spans = Vec::new();
         let mut prefix: Option<usize> = None;
         for child in children(members) {
-            if is_prefix(child.kind()) {
+            if self.rules.prefixes.contains(&child.kind()) {
                 prefix.get_or_insert_with(|| child.start_byte());
                 continue;
             }
-            if is_comment(child.kind()) || !child.is_named() {
+            if self.rules.comments.contains(&child.kind()) || !child.is_named() {
                 continue;
             }
             let start = prefix.take().unwrap_or_else(|| child.start_byte());
-            if !self.found(exported(child), Some(0)).is_empty() {
+            if !self.found(self.exported(child), Some(0)).is_empty() {
                 spans.push(start..child.end_byte());
             }
         }
         spans
     }
 
-    /// A module, namespace, `declare global` or `extern` block: a container that is not itself an item.
+    fn exported<'tree>(&self, mut node: Node<'tree>) -> Node<'tree> {
+        while let Some(inner) = self
+            .rules
+            .exports
+            .iter()
+            .find(|(wrapper, _)| *wrapper == node.kind())
+            .and_then(|(_, field)| node.child_by_field_name(field))
+        {
+            node = inner;
+        }
+        node
+    }
+
+    /// A module, namespace or other block: a container that is not itself an item.
     fn module<'tree>(&self, node: Node<'tree>) -> Option<(String, Node<'tree>)> {
-        match node.kind() {
-            "statement_block" => Some(("global".to_owned(), node)),
-            "foreign_mod_item" => Some(("extern".to_owned(), node.child_by_field_name("body")?)),
-            "mod_item" | "internal_module" | "module" => {
+        let module = self
+            .rules
+            .modules
+            .iter()
+            .find_map(|(kind, module)| (*kind == node.kind()).then_some(*module))?;
+
+        match module {
+            Module::Itself(name) => Some((name.to_owned(), node)),
+            Module::Block(name) => Some((name.to_owned(), node.child_by_field_name("body")?)),
+            Module::Named => {
                 let name = self.text(node.child_by_field_name("name")?).to_owned();
                 Some((name, node.child_by_field_name("body")?))
             }
-            _ => None,
         }
     }
 
     fn found<'tree>(&self, node: Node<'tree>, parent: Option<usize>) -> Vec<Found<'tree>> {
-        if matches!(node.kind(), "lexical_declaration" | "variable_declaration") {
-            return children(node)
-                .into_iter()
-                .filter_map(|declarator| self.bound(declarator, Kind::Function))
-                .collect();
-        }
-        if node.kind() == "public_field_definition" {
-            return self.bound(node, Kind::Method).into_iter().collect();
-        }
-        if node.kind() == "impl_item" {
-            return self.implementation(node).into_iter().collect();
-        }
-        let in_type = parent
-            .and_then(|index| self.out.get(index))
-            .is_some_and(|parsed| matches!(parsed.item.kind, Kind::Impl | Kind::Trait));
-        let (kind, container) = match node.kind() {
-            "function_item" | "function_signature_item" if in_type => (Kind::Method, false),
-            "function_item"
-            | "function_signature_item"
-            | "function_declaration"
-            | "generator_function_declaration"
-            | "function_signature" => (Kind::Function, false),
-            "method_definition" | "method_signature" | "abstract_method_signature" => {
-                (Kind::Method, false)
+        let Some(shape) = shape(self.rules, node.kind()) else {
+            return Vec::new();
+        };
+        let (kind, container) = match shape {
+            Shape::Declarations => {
+                return children(node)
+                    .into_iter()
+                    .filter_map(|declarator| self.bound(declarator, Kind::Function))
+                    .map(|found| Found {
+                        declarator: true,
+                        ..found
+                    })
+                    .collect();
             }
-            "struct_item" | "union_item" => (Kind::Struct, false),
-            "enum_item" | "enum_declaration" => (Kind::Enum, false),
-            "trait_item" => (Kind::Trait, true),
-            "class_declaration" | "abstract_class_declaration" => (Kind::Class, true),
-            "interface_declaration" => (Kind::Interface, false),
-            "type_item" | "type_alias_declaration" => (Kind::TypeAlias, false),
-            _ => return Vec::new(),
+            Shape::BoundMethod => return self.bound(node, Kind::Method).into_iter().collect(),
+            Shape::Implementation => return self.implementation(node).into_iter().collect(),
+            Shape::Function => {
+                let in_type = parent
+                    .and_then(|index| self.out.get(index))
+                    .is_some_and(|parsed| matches!(parsed.item.kind, Kind::Impl | Kind::Trait));
+                let kind = if in_type {
+                    Kind::Method
+                } else {
+                    Kind::Function
+                };
+                (kind, false)
+            }
+            Shape::Item(kind) => (kind, false),
+            Shape::Container(kind) => (kind, true),
         };
         let Some(name_node) = node.child_by_field_name("name") else {
             return Vec::new();
         };
         let accessor = children(node)
             .into_iter()
-            .find(|child| matches!(child.kind(), "get" | "set"));
+            .find(|child| self.rules.accessors.contains(&child.kind()));
         let name = accessor.map_or_else(
             || self.text(name_node).to_owned(),
             |accessor| format!("{} {}", accessor.kind(), self.text(name_node)),
@@ -304,6 +312,7 @@ impl Walk<'_> {
             kind,
             name,
             name_nodes: vec![name_node],
+            declarator: false,
             body,
             members: body.filter(|_| container),
         }]
@@ -312,10 +321,7 @@ impl Walk<'_> {
     /// `const name = () => {}` and the class field form.
     fn bound<'tree>(&self, node: Node<'tree>, kind: Kind) -> Option<Found<'tree>> {
         let value = node.child_by_field_name("value")?;
-        if !matches!(
-            value.kind(),
-            "arrow_function" | "function_expression" | "generator_function"
-        ) {
+        if !self.rules.closures.contains(&value.kind()) {
             return None;
         }
         let name_node = node.child_by_field_name("name")?;
@@ -324,6 +330,7 @@ impl Walk<'_> {
             kind,
             name: self.text(name_node).to_owned(),
             name_nodes: vec![name_node],
+            declarator: false,
             body: value.child_by_field_name("body"),
             members: None,
         })
@@ -344,6 +351,7 @@ impl Walk<'_> {
             kind: Kind::Impl,
             name,
             name_nodes,
+            declarator: false,
             body,
             members: body,
         })
@@ -352,16 +360,6 @@ impl Walk<'_> {
 
 const fn line(row: usize) -> usize {
     row.saturating_add(1)
-}
-
-fn exported(mut node: Node<'_>) -> Node<'_> {
-    while node.kind() == "export_statement" {
-        let Some(inner) = node.child_by_field_name("declaration") else {
-            break;
-        };
-        node = inner;
-    }
-    node
 }
 
 fn join(container: &str, name: &str) -> String {
@@ -373,6 +371,7 @@ fn join(container: &str, name: &str) -> String {
 }
 
 struct Tokens<'source> {
+    rules: &'static ItemRules,
     source: &'source str,
     skip: Vec<Range<usize>>,
     nested: Vec<Range<usize>>,
@@ -387,13 +386,14 @@ impl Tokens<'_> {
     fn read(&mut self, root: Node<'_>) {
         let mut stack = vec![root];
         while let Some(node) = stack.pop() {
-            if is_comment(node.kind()) || self.skip.contains(&node.byte_range()) {
+            if self.rules.comments.contains(&node.kind()) || self.skip.contains(&node.byte_range())
+            {
                 continue;
             }
-            if node.child_count() > 0 && !is_literal(node.kind()) {
+            if node.child_count() > 0 && !self.rules.literals.contains(&node.kind()) {
                 let parts = children(node)
                     .into_iter()
-                    .filter(|child| !is_separator(node, *child));
+                    .filter(|child| !is_separator(self.rules, node, *child));
                 stack.extend(parts.rev());
                 continue;
             }
@@ -424,32 +424,26 @@ impl Tokens<'_> {
 }
 
 /// Punctuation whose presence changes nothing: it only separates members or trails a list.
-fn is_separator(parent: Node<'_>, child: Node<'_>) -> bool {
+fn is_separator(rules: &ItemRules, parent: Node<'_>, child: Node<'_>) -> bool {
     match child.kind() {
-        ";" => parent.kind() == "class_body",
+        ";" => rules.member_bodies.contains(&parent.kind()),
         "," => {
-            let declarators = matches!(
-                parent.kind(),
-                "lexical_declaration" | "variable_declaration"
-            );
-            declarators || is_trailing(child) && !is_single_tuple(parent)
+            let declarators = shape(rules, parent.kind()) == Some(Shape::Declarations);
+            declarators || is_trailing(rules, child) && !is_single_tuple(rules, parent)
         }
         _ => false,
     }
 }
 
-fn is_trailing(comma: Node<'_>) -> bool {
+fn is_trailing(rules: &ItemRules, comma: Node<'_>) -> bool {
     let mut next = comma.next_sibling();
-    while next.is_some_and(|node| is_comment(node.kind())) {
+    while next.is_some_and(|node| rules.comments.contains(&node.kind())) {
         next = next.and_then(|node| node.next_sibling());
     }
     next.is_some_and(|node| matches!(node.kind(), ")" | "]" | "}" | ">"))
 }
 
 /// `(a,)` is not `(a)`.
-fn is_single_tuple(node: Node<'_>) -> bool {
-    matches!(
-        node.kind(),
-        "tuple_expression" | "tuple_type" | "tuple_pattern"
-    ) && node.named_child_count() == 1
+fn is_single_tuple(rules: &ItemRules, node: Node<'_>) -> bool {
+    rules.tuples.contains(&node.kind()) && node.named_child_count() == 1
 }

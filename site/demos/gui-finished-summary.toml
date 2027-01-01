@@ -1,0 +1,7 @@
+description = "The Finished screen on sample data: the picked workspace's outcome, what shipped and what was left, with cost, checks and steps folded below."
+width = 1280
+height = 720
+video = "gui-finished-summary-c45be70b.mp4"
+video_sha256 = "c45be70b1141c90d9c13777a5582665a8e86f4e16de8bba0f61dcb55763de575"
+poster = "gui-finished-summary-189e8212.png"
+poster_sha256 = "189e8212515a25fbe6f101dba17dba8d3aae84f46e61733ca730889157a6e075"

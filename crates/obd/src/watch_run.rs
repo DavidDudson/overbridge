@@ -294,7 +294,7 @@ impl Port<'_> {
             })
             .collect();
 
-        ob_cli::needs_at(git, &revs, &checks)
+        ob_refresh::needs_at(git, &revs, &checks)
     }
 
     fn deliver_comments(&self) {
@@ -545,7 +545,7 @@ impl WatchPrs for Port<'_> {
         })
     }
     fn main_red(&self, slugs: &[String]) -> BTreeMap<String, MainBreak> {
-        read_main_red(slugs, |query| self.graphql(query))
+        read_main_red(crate::providers::BOTS, slugs, |query| self.graphql(query))
     }
     fn cache(&self, ws: &str) -> WsCache {
         self.ws(ws).map_or_else(WsCache::default, |writer| WsCache {
@@ -939,7 +939,7 @@ fn tick(run: &WatchRunner, rt: &Handle) -> Beat {
         rt,
         facts: Facts::default(),
         woken: BTreeSet::new(),
-        journal: ob_cli::automation_log(run.meta.parent().unwrap_or(&run.meta), &run.meta),
+        journal: ob_automation::root_log(run.meta.parent().unwrap_or(&run.meta), &run.meta),
         heads: Heads::default(),
     };
     port.soft("local-review", "the local review tick");

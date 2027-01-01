@@ -4,45 +4,18 @@ use ob_shellview::Vocabulary;
 use std::path::{Path, PathBuf};
 
 use ob_config::{
-    ConfigError, Json, Layer, ProviderOverrides, Registry, RootLayers, SettingChange,
-    app_settings_file, binding_conflicts, check_settings, dead_keys, get_config_value, layers_for,
-    load_config_file, load_root_layers, new_conflicts, parse_config_value, parse_yaml,
-    provider_overrides, read_app_settings, read_settings, render_value, resolve_config,
-    root_layers_beside_app, root_layers_from, set_yaml_value, unknown_key_problem, with_app,
+    Json, Layer, Registry, SettingChange, app_settings_file, binding_conflicts, check_settings,
+    dead_keys, get_config_value, layers_for, new_conflicts, parse_config_value, parse_yaml,
+    read_app_settings, read_settings, render_value, resolve_config, root_layers_beside_app,
+    root_layers_from, set_yaml_value, unknown_key_problem, with_app,
 };
 use ob_provider::Registry as Providers;
 
+use ob_config_run::checkout::{Refusal, Target, failure, resolved, root_file, root_layers, target};
+
+use crate::Git;
 use crate::Outcome;
-use crate::env::{Env, absolute, repo_of};
-use crate::git::Git;
-
-/// Why a command was refused, worded as the CLI prints it after `overbridge: `.
-#[derive(Debug, Clone, PartialEq, Eq)]
-struct Refusal(String);
-
-impl Refusal {
-    fn of(message: impl std::fmt::Display) -> Self {
-        Self(message.to_string())
-    }
-}
-
-impl std::fmt::Display for Refusal {
-    fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        out.write_str(&self.0)
-    }
-}
-
-impl From<String> for Refusal {
-    fn from(message: String) -> Self {
-        Self(message)
-    }
-}
-
-impl From<&str> for Refusal {
-    fn from(message: &str) -> Self {
-        Self(message.to_owned())
-    }
-}
+use crate::env::Env;
 
 const USAGE: &str = "usage: overbridge config check|show|get|set [path]";
 const RESOLVE_USAGE: &str = "usage: overbridge config resolve [--repo name] [--owner login] [--file path | --stdin [--label file]]";
@@ -77,128 +50,6 @@ pub(crate) fn run(
         Ok(done) => done,
         Err(Refusal(message)) => Outcome::Failed(message),
     }
-}
-
-/// The config file a path names, and the repo and owner it is in.
-struct Target {
-    file: PathBuf,
-    repo: Option<String>,
-    owner: Option<String>,
-}
-
-fn target(
-    env: &Env,
-    git: &dyn Git,
-    layers: &RootLayers,
-    arg: Option<&str>,
-) -> Result<Target, Refusal> {
-    let given = arg.map_or_else(
-        || git.toplevel(&env.cwd).unwrap_or_else(|| env.cwd.clone()),
-        |part| absolute(&env.cwd, Path::new(part)),
-    );
-    let (file, folder) = if given.is_file() {
-        let folder = given
-            .parent()
-            .map_or_else(|| given.clone(), Path::to_path_buf);
-
-        (given, folder)
-    } else {
-        (given.join(ob_config::CONFIG_FILE), given)
-    };
-    let repo = repo_of(&env.root, &folder);
-    let owner = match repo.as_deref() {
-        Some(name) => crate::repos::owner_of(env, layers.to_json(), name)
-            .ok_or_else(|| Refusal::of("cannot read repos.toml"))?,
-        None => None,
-    };
-
-    Ok(Target { file, repo, owner })
-}
-
-/// What detecting the providers of one worktree reads from config.
-#[derive(Debug)]
-pub struct ProviderConfig {
-    pub dir: PathBuf,
-    pub config: Json,
-    pub overrides: ProviderOverrides,
-}
-
-/// The resolved config and `providers` entries of the checkout at `arg`, or of the working folder.
-///
-/// # Errors
-/// The path does not exist, or the root or repo config does not load.
-pub fn provider_config(
-    env: &Env,
-    git: &dyn Git,
-    arg: Option<&str>,
-) -> Result<ProviderConfig, String> {
-    let given = arg.map(|part| absolute(&env.cwd, Path::new(part)));
-
-    if let Some(missing) = given.as_ref().filter(|path| !path.exists()) {
-        return Err(format!("no such path: {}", missing.display()));
-    }
-
-    // a folder inside a checkout means that checkout
-    let top = given
-        .filter(|path| path.is_dir())
-        .and_then(|path| git.toplevel(&path))
-        .and_then(|top| top.to_str().map(str::to_owned));
-    let arg = top.as_deref().or(arg);
-    let read = || {
-        let layers = root_layers(env)?;
-        let found = target(env, git, &layers, arg)?;
-        let config = resolved(&layers, &found)?;
-        let raw = std::fs::read_to_string(&found.file)
-            .ok()
-            .map(|text| parse_yaml(&text, &found.file.display().to_string()))
-            .transpose()
-            .map_err(|error| failure(&error))?;
-        let overrides = provider_overrides(
-            raw.as_ref(),
-            found.repo.as_deref(),
-            &layers,
-            found.owner.as_deref(),
-        );
-        let dir = found
-            .file
-            .parent()
-            .map_or_else(|| env.cwd.clone(), Path::to_path_buf);
-
-        Ok(ProviderConfig {
-            dir,
-            config,
-            overrides,
-        })
-    };
-
-    read().map_err(|refusal: Refusal| refusal.to_string())
-}
-
-fn root_file(env: &Env) -> PathBuf {
-    env.root.join(ob_config::ROOT_CONFIG_FILE)
-}
-
-fn failure(error: &ConfigError) -> Refusal {
-    match error {
-        ConfigError::Defer(why) => Refusal::of(format!("cannot judge this config: {why}")),
-        ConfigError::Rejected(text) | ConfigError::Yaml(text) | ConfigError::Io(text) => {
-            Refusal::of(text)
-        }
-    }
-}
-
-fn root_layers(env: &Env) -> Result<RootLayers, Refusal> {
-    load_root_layers(&root_file(env), env.vocabulary).map_err(|error| failure(&error))
-}
-
-fn resolved(layers: &RootLayers, found: &Target) -> Result<Json, Refusal> {
-    load_config_file(
-        &found.file,
-        found.repo.as_deref(),
-        layers,
-        found.owner.as_deref(),
-    )
-    .map_err(|error| failure(&error))
 }
 
 fn get(env: &Env, git: &dyn Git, key: &str, arg: Option<&str>) -> Result<Outcome, Refusal> {
@@ -700,7 +551,7 @@ fn unregistered_warning(env: &Env, repo: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::git::Cli;
+    use crate::GitCli as Cli;
     use pretty_assertions::assert_eq;
     use rstest::rstest;
 

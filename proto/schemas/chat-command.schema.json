@@ -63,8 +63,28 @@
         "verdict": {
           "$ref": "#/$defs/Verdict"
         },
+        "mode": {
+          "description": "The permission mode an allow moves the session to, as when a plan is approved.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PermissionMode"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "message": {
           "description": "Why it was denied.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "command": {
+          "description": "Runs this in place of the command asked for.",
           "type": [
             "string",
             "null"
@@ -90,18 +110,26 @@
           "type": "string"
         },
         "answers": {
-          "description": "The chosen label by question text.",
+          "description": "The chosen label, or the user's own words, by question text.",
           "type": "object",
           "additionalProperties": {
             "type": "string"
-          }
+          },
+          "default": {}
+        },
+        "response": {
+          "description": "One reply in words instead of an answer to each question.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
         }
       },
       "additionalProperties": false,
       "required": [
         "type",
-        "request",
-        "answers"
+        "request"
       ]
     }
   ],

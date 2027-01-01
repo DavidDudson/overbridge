@@ -158,7 +158,7 @@ const INSTRUCTION = [
   'Polling (Poll, sleep, re-reading an output file, any wait loop) always gets that line too: name what you are waiting for and why it is worth waiting on, never a bare "Checking again".',
   'Results of commands, scripts and subagents you start arrive on their own when they end; end the turn instead of waiting for them, and put what you need from a result in the script\'s return value so the REPL row shows it.',
   'A wait a skill step requires needs no ask: end the turn after you start your subagents, and call propose_review straight away, since the user decides in the pane it opens. A wait with a known end, such as a rate-limit reset, needs no ask either: run overbridge wait with after:<time> and end the turn.',
-  'Before any other polling or waiting that may last more than 1 minute in total, ask the user for permission with AskUserQuestion, saying what you would wait for, why, and for how long, and do it only after they agree. The mod refuses such polling past 1 minute since the last prompt until such a question has been answered.',
+  'Before any other polling or waiting that may last more than 1 minute in total, ask the user with AskUserQuestion what now: wake me when it finishes (recommended; end the turn), check again in 5 minutes, or carry on without it. The mod refuses such polling past 1 minute since the last prompt until such a question has been answered.',
 ].join(' ')
 
 /** Theme keys, so the colours follow the person's theme. */

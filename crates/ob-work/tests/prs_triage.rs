@@ -1,11 +1,18 @@
 //! `prs triage` against frozen TypeScript output in `tests/golden/prs-triage` (stdout and `pr-triage.json` over its fixture roots; `record.sh`).
 
+use ob_provider_github_actions_run::CI;
 use std::error::Error;
 use std::path::{Path, PathBuf};
 
 use ob_cli::Env;
 use ob_work::{Exit, Io, run_with};
 use pretty_assertions::assert_eq;
+
+/// The bots the binaries link.
+const BOTS: ob_prlist::Bots = ob_prlist::Bots(&[
+    ob_provider_copilot_run::BOT,
+    ob_provider_coderabbit_run::BOT,
+]);
 
 type Res<T> = Result<T, Box<dyn Error>>;
 
@@ -61,10 +68,10 @@ fn did(source: &str, args: &[&str]) -> Res<String> {
     let words: Vec<String> = args.iter().map(|word| (*word).to_owned()).collect();
     let (mut out, mut err) = (Vec::new(), Vec::new());
     let exit = run_with(
-        &env,
+        (&env, BOTS),
         &words,
         &Listed(env.meta()),
-        ob_provider::registry![],
+        (ob_provider::registry![], CI.runs),
         &mut Io {
             now_ms: 1_797_425_304_901,
             out: &mut out,

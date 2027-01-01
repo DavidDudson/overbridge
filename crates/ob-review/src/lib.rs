@@ -9,10 +9,6 @@ mod aggregate_run;
 #[cfg(test)]
 mod aggregate_tests;
 mod ask;
-mod coderabbit;
-mod coderabbit_run;
-#[cfg(test)]
-mod coderabbit_tests;
 mod context;
 mod draft;
 pub mod facts;
@@ -32,24 +28,27 @@ mod mark;
 #[cfg(test)]
 mod mark_tests;
 mod outcome;
-pub use outcome::{decided, decisions_file};
 #[cfg(test)]
 mod outcome_tests;
 mod panel;
 mod persona;
 pub use persona::is_persona_name;
 mod plan;
-pub use plan::ReadIssue;
+pub use plan::{Disabled, ReadIssue, Reads};
 #[cfg(test)]
 mod plan_tests;
 mod post;
 #[cfg(test)]
 mod post_tests;
 mod progress;
+mod reviewers;
+pub use reviewers::{CommentReviewer, LocalReviewer, Reviewers};
 mod stats;
 #[cfg(test)]
 mod stats_tests;
 mod status;
+#[cfg(test)]
+mod testkit;
 #[cfg(test)]
 mod tests;
 mod writers;
@@ -363,22 +362,40 @@ fn record_choices(
         })
         .collect();
 
+    let dropped: Vec<_> = chosen
+        .iter()
+        .filter(|(_, keep)| !keep)
+        .map(|(id, _)| {
+            let disposition = ob_fs::outcome::Disposition::Dismissed;
+
+            (id.as_str(), disposition, Some("user-dropped"))
+        })
+        .collect();
+    // best effort: the findings store is the record that gates a ship
+    drop(ob_fs::outcome::dispose(
+        meta,
+        ws,
+        now,
+        ob_fs::outcome::Decider::You,
+        &dropped,
+    ));
+
     ob_findings::human::record_decisions(meta, ws, now, &chosen)
 }
 
 /// `review plan`, reading the work item through `issue`.
 pub fn run_plan(
     env: &Env,
-    providers: Registry,
+    linked: (Registry, Reviewers),
     args: &[&str],
     io: &mut Io<'_>,
-    issue: &ReadIssue<'_>,
+    reads: &Reads<'_>,
 ) -> Exit {
-    plan::run(env, providers, args, io, issue)
+    plan::run(env, linked, args, io, reads)
 }
 
 /// Run `review <words>` (the words after `review`).
-pub fn run(env: &Env, providers: Registry, args: &[&str], io: &mut Io<'_>) -> Exit {
+pub fn run(env: &Env, linked: (Registry, Reviewers), args: &[&str], io: &mut Io<'_>) -> Exit {
     let from_action = std::env::var(ob_action::LOCAL_VAR).ok();
     let agent = ob_cmd::is_agent;
 
@@ -386,7 +403,7 @@ pub fn run(env: &Env, providers: Registry, args: &[&str], io: &mut Io<'_>) -> Ex
         return fail(io, RETIRED);
     }
 
-    run_as(env, providers, args, io, &agent)
+    run_as(env, linked, args, io, &agent)
 }
 
 /// Whether `args` name a verb the next major retired, typed rather than run by a window action.
@@ -417,18 +434,24 @@ fn retired(verb: &str, under_agent: &dyn Fn() -> bool) -> bool {
 /// `CLAUDECODE`, but not the `claude` process it runs under).
 fn run_as(
     env: &Env,
-    providers: Registry,
+    (providers, reviewers): (Registry, Reviewers),
     args: &[&str],
     io: &mut Io<'_>,
     under_agent: &dyn Fn() -> bool,
 ) -> Exit {
     match args {
-        ["status", rest @ ..] => status::run(rest, io),
+        ["status", rest @ ..] => status::run(rest, reviewers.local, io),
         ["show", rest @ ..] => show(env, rest, io),
-        ["plan", rest @ ..] => plan::run(env, providers, rest, io, &|_, _, _| None),
-        ["coderabbit", rest @ ..] => coderabbit_run::run(env, rest, io),
+        ["plan", rest @ ..] => {
+            let reads = Reads {
+                issue: &|_, _, _| None,
+                disabled: &|_| Vec::new(),
+            };
+
+            plan::run(env, (providers, reviewers), rest, io, &reads)
+        }
         ["outcome", rest @ ..] => outcome::run(env, rest, io),
-        ["aggregate", rest @ ..] => aggregate_run::run(env, rest, io),
+        ["aggregate", rest @ ..] => aggregate_run::run(env, reviewers, rest, io),
         ["stats", rest @ ..] => stats::run(env, rest, io),
         ["hold", rest @ ..] => hold::run(env, rest, io, &hold::head_of),
         ["answer", rest @ ..] => ask::answer(env, rest, io),
@@ -442,6 +465,10 @@ fn run_as(
         ["post", rest @ ..] => post::run(env, false, rest, io, &post::process),
         ["approve", rest @ ..] => post::run(env, true, rest, io, &post::process),
         ["toggle", rest @ ..] => toggle(env, rest, io),
-        _ => usage(io),
+        [verb, rest @ ..] => match reviewers.local.iter().find(|one| one.id == *verb) {
+            Some(one) => (one.run)(env, rest, io),
+            None => usage(io),
+        },
+        [] => usage(io),
     }
 }

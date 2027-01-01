@@ -12,10 +12,11 @@ use crate::gh_write::{gh_call, without_repo};
 
 pub const UNANSWERED_REASON: &str = "The user has not answered your question, so nothing ships: no commit, push, PR or local-review mark. Do not assume an answer. Ask again with the AskUserQuestion tool and wait. Work that does not depend on the answer may go on.";
 
-const SHIP_TOOLS: [&str; 4] = [
+const SHIP_TOOLS: [&str; 5] = [
     "mcp__overbridge__gh_pr_create",
     "mcp__overbridge__gh_pr_merge",
     "mcp__overbridge__gh_pr_ready",
+    "mcp__overbridge__gh_stack_submit",
     "mcp__overbridge__local_review_ready",
 ];
 

@@ -8,5 +8,10 @@ pub const PROVIDER: Provider = Provider {
     detect: &[Marker::File(".github/workflows/*")],
     requires: &[],
     section: None,
-    facts: Facts::NONE,
+    facts: Facts {
+        tools: &["ci_rerun", "ci_logs"],
+        skills: &["persona-github-actions"],
+        contract_globs: &[".github/**"],
+        ..Facts::NONE
+    },
 };

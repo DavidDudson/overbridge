@@ -27,7 +27,8 @@ prompt and no status line entry.
   polling since the last prompt: a `Poll`'s whole wait, a loop that sleeps (`while …; do sleep 5; done`, `for (…) await sleep(ms)`) for its
   whole run, and for any other command only the sleeps it names (`sleep 2 && just test` counts 2 s). Calls that overlap count their shared
   time once, and a `sleep` inside quotes (a commit message, an `rg` pattern) is data, not a wait. Once the total passes 60 seconds, or a
-  call names more sleep than is left, the next polling call is refused with a message telling Claude to ask. The check runs before a call,
+  call names more sleep than is left, the next polling call is refused with a message telling Claude to ask: wake me when it
+  finishes, check again in 5 minutes, or carry on without it. The check runs before a call,
   so one `Poll` that starts inside the budget can still wait past it.
   A `Poll` that starts while an `Agent`, `review_coderabbit` or `propose_review` call is still running is free. A background agent
   already launched frees none, since its end wakes the session. Sleeps and sleep loops stay limited then. An answered `AskUserQuestion` lifts the limit until the next prompt

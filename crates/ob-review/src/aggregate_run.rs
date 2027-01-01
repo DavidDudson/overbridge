@@ -13,6 +13,7 @@ use serde_json::Value;
 
 use super::aggregate::{Aggregate, Input, Output, Plan, aggregate};
 use super::aggregate_out::{tally_values, to_value};
+use super::reviewers::{CommentReviewer, Reviewers};
 use super::writers::{
     Full, PanelMeta, RecordMeta, append_findings, append_history, finding_id, findings_to_fix,
     panel_records, review_record,
@@ -160,6 +161,7 @@ struct Recording<'a> {
 }
 
 struct Panel<'a> {
+    reviewers: Reviewers,
     own: bool,
     plan_json: Option<&'a Value>,
     found: &'a Aggregate,
@@ -202,6 +204,7 @@ fn prepare<'a>(env: &Env, ws: &'a str, panel: &Panel<'_>, now: u64) -> Option<Re
         &tally,
         &full_of(panel.found),
         &PanelMeta {
+            reviewers: panel.reviewers,
             ws,
             repo: text("repo"),
             pr: plan("pr", "number").and_then(Value::as_u64),
@@ -309,6 +312,8 @@ fn keep_outcome(meta: &Path, ws: &str, (record, stored): (&Value, &[Value]), now
                     Some(line) => format!("{file}:{line}"),
                     None => file,
                 }),
+                at: None,
+                by: None,
             })
         });
 
@@ -320,11 +325,11 @@ fn keep_outcome(meta: &Path, ws: &str, (record, stored): (&Value, &[Value]), now
 /// Everything `run` reads from the folder.
 struct Folder {
     plan_json: Option<Value>,
-    copilot: String,
+    comments: Vec<(CommentReviewer, String)>,
     outputs: Vec<Output>,
 }
 
-fn read_folder(dir: &Path) -> Option<Folder> {
+fn read_folder(dir: &Path, reviewers: &[CommentReviewer]) -> Option<Folder> {
     let plan_text = read_text(&dir.join("plan.json"))?;
     let plan_json = if plan_text.is_empty() {
         None
@@ -334,26 +339,40 @@ fn read_folder(dir: &Path) -> Option<Folder> {
 
     Some(Folder {
         plan_json,
-        copilot: read_text(&dir.join("copilot.jsonl"))?,
+        comments: reviewers
+            .iter()
+            .map(|one| Some((*one, read_text(&dir.join(format!("{}.jsonl", one.id)))?)))
+            .collect::<Option<_>>()?,
         outputs: outputs(dir)?,
     })
 }
 
-pub(super) fn run(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
+pub(super) fn run(env: &Env, reviewers: Reviewers, args: &[&str], io: &mut Io<'_>) -> Exit {
     let Some(ask) = parse(args) else {
         return usage(io);
     };
     let dir = Path::new(ask.dir);
-    let Some(folder) = read_folder(dir) else {
+    let Some(folder) = read_folder(dir, reviewers.comments) else {
+        let files = reviewers
+            .comments
+            .iter()
+            .map(|one| format!(", {}.jsonl", one.id))
+            .collect::<Vec<_>>()
+            .concat();
+
         return fail(
             io,
             &format!(
-                "{} has an unreadable plan.json, copilot.jsonl or reviewer output",
+                "{} has an unreadable plan.json{files} or reviewer output",
                 ask.dir
             ),
         );
     };
-    let Ok(plan) = folder.plan_json.as_ref().map(Plan::from_value).transpose() else {
+    let parsed = folder
+        .plan_json
+        .as_ref()
+        .map(|raw| Plan::from_value(raw, reviewers.local));
+    let Ok(plan) = parsed.transpose() else {
         return fail(io, &format!("{}/plan.json is not a plan", ask.dir));
     };
     let own = ask
@@ -362,7 +381,8 @@ pub(super) fn run(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
         .unwrap_or(false);
     let Ok(found) = aggregate(&Input {
         outputs: &folder.outputs,
-        copilot: &folder.copilot,
+        comments: &folder.comments,
+        local: reviewers.local,
         plan: plan.as_ref(),
         own,
     }) else {
@@ -373,6 +393,7 @@ pub(super) fn run(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
     };
     let value = to_value(&found, plan.as_ref(), ask.dir, own);
     let panel = Panel {
+        reviewers,
         own,
         plan_json: folder.plan_json.as_ref(),
         found: &found,

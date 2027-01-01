@@ -68,7 +68,7 @@ const fn state_word(state: ReleaseStepState) -> &'static str {
     }
 }
 
-const fn state_token(state: ReleaseStepState) -> Token {
+pub(crate) const fn state_token(state: ReleaseStepState) -> Token {
     match state {
         ReleaseStepState::NotReached | ReleaseStepState::Unknown => Token::InkMuted,
         ReleaseStepState::Running => Token::StatusRunning,
@@ -92,7 +92,11 @@ fn now_words(release: &RepoRelease) -> Option<(String, ReleaseStepState)> {
     if pending.is_empty() {
         return (!release.more).then(|| ("Up to date".to_owned(), ReleaseStepState::Done));
     }
-    let steps = &release.steps;
+    steps_words(&release.steps)
+}
+
+/// Where the release of `steps` is; none when they say of no step that is still to come.
+pub(crate) fn steps_words(steps: &[ReleaseStep]) -> Option<(String, ReleaseStepState)> {
     let first = |state| steps.iter().find(|step| step.state == state);
 
     if let Some(step) = first(ReleaseStepState::Failed) {
@@ -156,7 +160,7 @@ pub(crate) fn line(release: &RepoRelease, now: u64, theme: &Theme) -> Div {
 }
 
 /// The steps side by side, each under a bar of its state.
-fn strip(repo: &str, steps: &[ReleaseStep], theme: &Theme) -> Option<Div> {
+pub(crate) fn strip(repo: &str, steps: &[ReleaseStep], theme: &Theme) -> Option<Div> {
     let selector = format!("repos-steps-{repo}");
 
     (!steps.is_empty()).then(|| {
@@ -363,6 +367,7 @@ mod tests {
             title: String::new(),
             url: String::new(),
             ticket: None,
+            after_steps: false,
             by: None,
             at: 0,
             stale: false,

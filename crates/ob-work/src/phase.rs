@@ -83,15 +83,6 @@ fn parse(args: &[&str]) -> Result<Ask, String> {
     Ok(Ask::Set { phase, layer })
 }
 
-/// Whether `ws` is a workspace in the state file.
-pub(crate) fn in_state(env: &Env, ws: &str) -> bool {
-    std::fs::read_to_string(env.meta().join("state.json"))
-        .ok()
-        .and_then(|text| serde_json::from_str::<Value>(&text).ok())
-        .and_then(|text| text.get("workspaces")?.get(ws).map(|_| ()))
-        .is_some()
-}
-
 /// The phase record: key order `phase`, `layer`, `at`, then a newline.
 pub(crate) fn record(phase: &str, layer: Option<(u64, u64)>, at: u64) -> String {
     let mut fields = Map::new();
@@ -153,8 +144,10 @@ pub(crate) fn run(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
         );
     };
 
-    if !in_state(env, ws) {
-        return refuse(io, &format!("no workspace '{ws}'"));
+    match crate::state::exists(&env.meta(), ws) {
+        Ok(true) => {}
+        Ok(false) => return refuse(io, &format!("no workspace '{ws}'")),
+        Err(why) => return refuse(io, &why.to_string()),
     }
     let path = env.meta().join("phase").join(format!("{ws}.json"));
 

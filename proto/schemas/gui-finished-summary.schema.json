@@ -88,6 +88,34 @@
       ],
       "type": "object"
     },
+    "FinishedDecision": {
+      "description": "One thing decided while a finished workspace worked.",
+      "properties": {
+        "at": {
+          "description": "Epoch ms; absent when not recorded.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "what": {
+          "type": "string"
+        },
+        "who": {
+          "description": "`you` or `agent`; absent when not recorded.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "what"
+      ],
+      "type": "object"
+    },
     "FinishedFacts": {
       "description": "What a removed workspace left of itself; an absent fact was not recorded.",
       "properties": {
@@ -140,11 +168,35 @@
             "null"
           ]
         },
+        "decisions": {
+          "description": "Answered questions, decided review findings and decided proposals, oldest first and the undated last.",
+          "items": {
+            "$ref": "#/$defs/FinishedDecision"
+          },
+          "type": "array"
+        },
+        "followUps": {
+          "description": "The tickets left for later; absent when none were recorded.",
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
         "item": {
           "type": [
             "string",
             "null"
           ]
+        },
+        "left": {
+          "description": "Follow-up tickets, then findings still open.",
+          "items": {
+            "$ref": "#/$defs/FinishedLeft"
+          },
+          "type": "array"
         },
         "prState": {
           "description": "`merged` or `closed`.",
@@ -185,6 +237,13 @@
           },
           "type": "array"
         },
+        "shipped": {
+          "description": "The agent's note of what shipped, a paragraph a layer.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "toolCalls": {
           "format": "uint64",
           "minimum": 0,
@@ -198,6 +257,32 @@
           "minimum": 0,
           "type": [
             "integer",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "FinishedLeft": {
+      "description": "One thing left for later.",
+      "properties": {
+        "id": {
+          "description": "The follow-up ticket; absent for an open finding.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "text": {
+          "description": "The ticket's title or the finding; absent when a ticket's title is not known.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "url": {
+          "type": [
+            "string",
             "null"
           ]
         }
@@ -219,6 +304,44 @@
         "label",
         "target"
       ],
+      "type": "object"
+    },
+    "FinishedRelease": {
+      "description": "Where a removed workspace's merged change is on the way to release. With no step and no release, it waits for\nthe next one.",
+      "properties": {
+        "released": {
+          "description": "The release that holds it.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "repo": {
+          "type": "string"
+        },
+        "steps": {
+          "description": "The steps that release it, in order.",
+          "items": {
+            "$ref": "#/$defs/ReleaseStep"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "repo"
+      ],
+      "type": "object"
+    },
+    "FinishedRestart": {
+      "properties": {
+        "refused": {
+          "description": "Why it cannot be; absent when it can.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
       "type": "object"
     },
     "FinishedStep": {
@@ -280,6 +403,53 @@
       ],
       "type": "object"
     },
+    "ReleaseStep": {
+      "description": "One step on the way to release.",
+      "properties": {
+        "detail": {
+          "description": "Such as the tag, or how many merged.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "kind": {
+          "$ref": "#/$defs/ReleaseStepKind"
+        },
+        "state": {
+          "$ref": "#/$defs/ReleaseStepState"
+        }
+      },
+      "required": [
+        "kind",
+        "state"
+      ],
+      "type": "object"
+    },
+    "ReleaseStepKind": {
+      "examples": [
+        "merged",
+        "ci",
+        "tag",
+        "build",
+        "approval",
+        "staging",
+        "production",
+        "unknown"
+      ],
+      "type": "string"
+    },
+    "ReleaseStepState": {
+      "examples": [
+        "not-reached",
+        "running",
+        "waiting",
+        "done",
+        "failed",
+        "unknown"
+      ],
+      "type": "string"
+    },
     "StepStatus": {
       "examples": [
         "pending",
@@ -318,6 +488,28 @@
     "facts": {
       "$ref": "#/$defs/FinishedFacts",
       "default": {}
+    },
+    "release": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/FinishedRelease"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Absent when the release read names none of its pull requests."
+    },
+    "restart": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/FinishedRestart"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Whether it can be started again; absent from a server that cannot say."
     },
     "steps": {
       "items": {

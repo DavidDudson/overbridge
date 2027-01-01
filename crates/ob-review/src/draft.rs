@@ -399,7 +399,7 @@ mod tests {
         let (mut out, mut err) = (Vec::new(), Vec::new());
         let exit = run_as(
             &env,
-            ob_provider::registry![],
+            (ob_provider::registry![], crate::testkit::REVIEWERS),
             args,
             &mut Io {
                 now_ms: 0,

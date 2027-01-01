@@ -1,47 +1,56 @@
 //! The noise analysis of one repo's diff as the wire carries it. `ob-diff` decides; this only maps its answer.
 
-use ob_cli::diff_settings::Settings;
+use ob_config_run::diff_settings::Settings;
 use ob_diff::{AnalyzedFile, AnalyzedHunk, Change, FocusOptions, Noise, Part, Stats};
 use ob_proto::gui::{
     BlockNote, DiffCounts, DiffNotes, FileNote, HiddenCount, HideReason, HunkNote,
 };
 
+use crate::diff_matters::FileRules;
+
 /// What `ob-diff` hides in `diff` under the repo's `diff` settings; none when it cannot tell.
-pub(crate) fn notes_of(diff: &str, settings: Settings) -> Option<DiffNotes> {
+pub(crate) fn notes_of(diff: &str, settings: &Settings) -> Option<DiffNotes> {
     let options = FocusOptions {
-        generated: settings.generated,
+        generated: settings.generated.clone(),
+        languages: crate::providers::DIFF,
         ..FocusOptions::default()
     };
     let files = ob_diff::analyze(&ob_diff::parse_diff(diff).ok()?, &options).ok()?;
 
     Some(DiffNotes {
         counts: counts_of(&ob_diff::stats_of(&files)),
-        files: files.iter().map(file_note).collect(),
+        files: files.iter().map(|file| file_note(file, settings)).collect(),
         context: settings.context,
         relaxed_context: settings.relaxed,
     })
 }
 
-fn file_note(file: &AnalyzedFile) -> FileNote {
+fn file_note(file: &AnalyzedFile, settings: &Settings) -> FileNote {
+    let rules = FileRules::of(file, settings);
+
     FileNote {
         path: file.path.clone(),
         hidden: !ob_diff::show_file(file),
         reason: file.noise.map(reason_of),
         same_as: file.same_as.clone(),
-        hunks: file.hunks.iter().map(hunk_note).collect(),
+        hunks: file
+            .hunks
+            .iter()
+            .map(|hunk| hunk_note(hunk, &rules))
+            .collect(),
         items: Vec::new(),
         text: Vec::new(),
         source: None,
     }
 }
 
-fn hunk_note(hunk: &AnalyzedHunk) -> HunkNote {
+fn hunk_note(hunk: &AnalyzedHunk, rules: &FileRules) -> HunkNote {
     HunkNote {
         blocks: hunk
             .parts
             .iter()
             .filter_map(|part| match part {
-                Part::Change(change) => Some(block_note(change)),
+                Part::Change(change) => Some(block_note(change, rules)),
                 Part::Context(_) => None,
             })
             .collect(),
@@ -49,10 +58,12 @@ fn hunk_note(hunk: &AnalyzedHunk) -> HunkNote {
     }
 }
 
-fn block_note(change: &Change) -> BlockNote {
+fn block_note(change: &Change, rules: &FileRules) -> BlockNote {
     BlockNote {
         reason: change.noise.map(reason_of),
         note: change.note.clone(),
+        key: None,
+        judged: rules.block(change),
     }
 }
 
@@ -120,6 +131,8 @@ mod tests {
         BlockNote {
             reason: None,
             note: None,
+            key: None,
+            judged: None,
         }
     }
 
@@ -127,6 +140,8 @@ mod tests {
         BlockNote {
             reason: Some(reason),
             note: None,
+            key: None,
+            judged: None,
         }
     }
 
@@ -134,6 +149,8 @@ mod tests {
         BlockNote {
             reason: Some(HideReason::Identifiers),
             note: Some("before\u{2192}after".to_owned()),
+            key: None,
+            judged: None,
         }
     }
 
@@ -170,7 +187,7 @@ mod tests {
     #[case::a_binary_file(BINARY, file("i.png", false, None, &[]))]
     fn each_file_and_block_says_why_it_is_hidden(#[case] diff: &str, #[case] want: FileNote) {
         assert_eq!(
-            notes_of(diff, Settings::defaults()).map(|notes| notes.files),
+            notes_of(diff, &Settings::defaults()).map(|notes| notes.files),
             Some(vec![want])
         );
     }
@@ -178,7 +195,7 @@ mod tests {
     #[test]
     fn the_counts_say_what_is_left_to_read_and_what_hid_the_rest() {
         let got =
-            notes_of(&format!("{LOCK}{MIXED}"), Settings::defaults()).map(|notes| notes.counts);
+            notes_of(&format!("{LOCK}{MIXED}"), &Settings::defaults()).map(|notes| notes.counts);
 
         assert_eq!(
             got,
@@ -207,7 +224,7 @@ mod tests {
 
     #[test]
     fn an_empty_diff_has_nothing_to_count() {
-        let got = notes_of("", Settings::defaults());
+        let got = notes_of("", &Settings::defaults());
 
         assert_eq!(
             got.map(|notes| (notes.files.len(), notes.counts.lines)),

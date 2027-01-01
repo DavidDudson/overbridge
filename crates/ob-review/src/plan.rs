@@ -1,7 +1,7 @@
 //! `overbridge review plan [--base ref] [--out dir] [--trigger t]`: everything `mob-review` works out before it
 //! spawns a reviewer.
 //!
-//! Writes `files.txt`, `diff.patch`, `context.md`, `copilot.jsonl` and `plan.json` into the review folder and prints the plan
+//! Writes `files.txt`, `diff.patch`, `context.md`, a `<id>.jsonl` per comment reviewer and `plan.json` into the review folder and prints the plan
 //! as one JSON line.
 //!
 //! Anything unreadable is `overbridge: <message>` and exit 1, decided before the folder is touched where
@@ -9,6 +9,7 @@
 //! non-GitHub work-item provider, a non-review folder, a plan that would record itself in the history.
 
 use ob_provider::Registry;
+use ob_tickets::Kind;
 use std::fs::OpenOptions;
 use std::io::Write as _;
 use std::os::unix::fs::{DirBuilderExt as _, OpenOptionsExt as _};
@@ -18,11 +19,12 @@ use ob_env::Env;
 use ob_gh::GhItem;
 use regress::Regex;
 use serde::Serialize;
-use serde_json::Value;
+use serde_json::{Map, Value};
 
 use super::context;
 use super::panel::{self, Config, Enabled, Entry, PersonaFile, Skipped, Source};
 use super::persona::{changed_files, frontmatter, whole};
+use super::reviewers::{CommentReviewer, LocalReviewer, Reviewers};
 use super::{fail, print, progress, usage};
 use ob_cmd::git::{self, Out};
 use ob_cmd::{Exit, Io};
@@ -42,13 +44,31 @@ const HARNESS_SUBAGENT_CAP: u64 = 20;
 /// A directory, the tracker project and an issue number, to that issue.
 pub type ReadIssue<'run> = dyn Fn(&Path, Option<&str>, u64) -> Option<GhItem> + 'run;
 
+/// A checkout to its disabled skills.
+pub type Disabled<'run> = dyn Fn(&Path) -> Vec<(&'static str, &'static str)> + 'run;
+
+/// What `review plan` asks its caller to read.
+pub struct Reads<'run> {
+    pub issue: &'run ReadIssue<'run>,
+    pub disabled: &'run Disabled<'run>,
+}
+
+impl std::fmt::Debug for Reads<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Reads").finish_non_exhaustive()
+    }
+}
+
 /// What the plan reads from the machine, so a test can name it.
 pub(super) struct Host<'run> {
     pub(super) providers: Registry,
+    pub(super) reviewers: Reviewers,
     /// `gh <args>` in a directory.
     pub(super) gh: &'run dyn Fn(&Path, &[&str]) -> ob_gh::GhOut,
     /// The issue with that number in the tracker project or the directory's repo.
     pub(super) issue: &'run ReadIssue<'run>,
+    /// The plugin skills a checkout turns off, each with the provider that is off.
+    pub(super) disabled: &'run Disabled<'run>,
     /// The installed package: the folder holding `plugin-review/`.
     pub(super) package: Option<PathBuf>,
     pub(super) tmp: PathBuf,
@@ -56,7 +76,7 @@ pub(super) struct Host<'run> {
 }
 
 impl Host<'static> {
-    fn from_env(providers: Registry) -> Self {
+    fn from_env(providers: Registry, reviewers: Reviewers) -> Self {
         let named = |key: &str| {
             std::env::var_os(key)
                 .filter(|value| !value.is_empty())
@@ -69,8 +89,10 @@ impl Host<'static> {
 
         Self {
             providers,
+            reviewers,
             gh: &|dir, args| ob_gh::gh_run(Some(dir), args),
             issue: &|_, _, _| None,
+            disabled: &|_| Vec::new(),
             package,
             tmp: named("TMPDIR").unwrap_or_else(|| PathBuf::from("/tmp")),
             home: named("HOME").unwrap_or_default(),
@@ -162,7 +184,9 @@ struct Plan {
     #[serde(rename = "alreadyReviewed")]
     already_reviewed: Flag,
     pr: Option<Value>,
-    copilot: usize,
+    /// How many comments and review bodies each comment reviewer left, under its id.
+    #[serde(flatten)]
+    comments: Map<String, Value>,
     item: Option<String>,
     panel: &'static str,
     personas: Vec<Entry>,
@@ -172,7 +196,9 @@ struct Plan {
     skipped: Vec<Skipped>,
     #[serde(rename = "codeReview")]
     code_review: Flag,
-    coderabbit: Flag,
+    /// Whether each local reviewer runs, under its id.
+    #[serde(flatten)]
+    local: Map<String, Value>,
     #[serde(rename = "startedAt")]
     started_at: u64,
     waves: Vec<Vec<String>>,
@@ -380,8 +406,9 @@ fn read_pr(host: &Host<'_>, dir: &Path) -> Option<Value> {
     serde_json::from_str(&out.stdout).ok()
 }
 
-/// Every Copilot comment and review body of the PR, one JSON object per line.
-fn copilot_text(host: &Host<'_>, dir: &Path, number: u64) -> String {
+/// Every comment and review body of the PR by one comment reviewer, one JSON object per line.
+fn comment_text(host: &Host<'_>, dir: &Path, number: u64, reviewer: &CommentReviewer) -> String {
+    let login = reviewer.login;
     let inline = (host.gh)(
         dir,
         &[
@@ -389,7 +416,9 @@ fn copilot_text(host: &Host<'_>, dir: &Path, number: u64) -> String {
             "--paginate",
             &format!("repos/{{owner}}/{{repo}}/pulls/{number}/comments"),
             "--jq",
-            ".[] | select(.user.login | test(\"copilot\"; \"i\")) | {path, line: (.line // .original_line), body}",
+            &format!(
+                ".[] | select(.user.login | test(\"{login}\"; \"i\")) | {{path, line: (.line // .original_line), body}}"
+            ),
         ],
     );
     let bodies = (host.gh)(
@@ -399,7 +428,9 @@ fn copilot_text(host: &Host<'_>, dir: &Path, number: u64) -> String {
             "--paginate",
             &format!("repos/{{owner}}/{{repo}}/pulls/{number}/reviews"),
             "--jq",
-            ".[] | select(.user.login | test(\"copilot\"; \"i\")) | select(.body != \"\") | {path: null, line: null, body}",
+            &format!(
+                ".[] | select(.user.login | test(\"{login}\"; \"i\")) | select(.body != \"\") | {{path: null, line: null, body}}"
+            ),
         ],
     );
 
@@ -459,14 +490,15 @@ fn is_own(dir: &Path, base: &str) -> bool {
 
 pub(super) fn run(
     env: &Env,
-    providers: Registry,
+    (providers, reviewers): (Registry, Reviewers),
     args: &[&str],
     io: &mut Io<'_>,
-    issue: &ReadIssue<'_>,
+    reads: &Reads<'_>,
 ) -> Exit {
     let host = Host {
-        issue,
-        ..Host::from_env(providers)
+        issue: reads.issue,
+        disabled: reads.disabled,
+        ..Host::from_env(providers, reviewers)
     };
     run_with(env, args, io, &host)
 }
@@ -489,22 +521,19 @@ pub(super) fn run_with(env: &Env, args: &[&str], io: &mut Io<'_>, host: &Host<'_
 struct Settings {
     personas: Option<Vec<String>>,
     exclude: Vec<String>,
-    coderabbit: Enabled,
+    local: Vec<(LocalReviewer, Enabled)>,
     record: bool,
     local_dir: String,
     max_parallel: Option<u64>,
 }
 
 /// The settings of the `review` block. None when it holds a value the command cannot read.
-fn settings(review: &Value) -> Option<Settings> {
+fn settings(review: &Value, local: &[LocalReviewer]) -> Option<Settings> {
     let personas = match review.get("personas") {
         None => None,
         Some(value) => Some(strings(Some(value))?),
     };
-    let coderabbit = match review
-        .get("coderabbit")
-        .and_then(|found| found.get("enabled"))
-    {
+    let enabled = |id: &str| match review.get(id).and_then(|found| found.get("enabled")) {
         Some(Value::Bool(true)) => Enabled::Yes,
         Some(Value::Bool(false)) => Enabled::No,
         _ => Enabled::Auto,
@@ -513,7 +542,7 @@ fn settings(review: &Value) -> Option<Settings> {
     Some(Settings {
         personas,
         exclude: strings(review.get("exclude"))?,
-        coderabbit,
+        local: local.iter().map(|one| (*one, enabled(one.id))).collect(),
         record: review
             .get("record")
             .and_then(Value::as_bool)
@@ -529,9 +558,9 @@ pub(super) fn item_of(config: &Value, branch: &str, title: Option<&str>) -> Opti
         .and_then(|found| found.get("name"))
         .and_then(Value::as_str)?;
 
-    match provider {
-        "github" => github_item(branch).or_else(|| title.and_then(titled_item)),
-        "jira" => {
+    match Kind::from_name(provider)? {
+        Kind::Github => github_item(branch).or_else(|| title.and_then(titled_item)),
+        Kind::Jira => {
             let project = config
                 .get("projectManagement")
                 .and_then(|found| found.get("project"))
@@ -543,7 +572,6 @@ pub(super) fn item_of(config: &Value, branch: &str, title: Option<&str>) -> Opti
 
             key(branch).or_else(|| title.and_then(key))
         }
-        _ => None,
     }
 }
 
@@ -742,6 +770,26 @@ fn reviewer_role(layers: &ob_config::RootLayers, repo: Option<&str>) -> Option<V
         .cloned()
 }
 
+/// The personas whose skill the checkout turns off, each with the provider that is off.
+fn disabled_personas(host: &Host<'_>, top: &Path) -> Vec<(&'static str, &'static str)> {
+    (host.disabled)(top)
+        .into_iter()
+        .filter_map(|(skill, provider)| Some((skill.strip_prefix("persona-")?, provider)))
+        .collect()
+}
+
+impl Settings {
+    fn panel<'a>(&'a self, providers: Registry, disabled: &'a [(&'a str, &'a str)]) -> Config<'a> {
+        Config {
+            providers,
+            personas: self.personas.as_deref(),
+            exclude: &self.exclude,
+            disabled,
+            local: &self.local,
+        }
+    }
+}
+
 /// The plan as JSON text, after its files are written. None when something it reads is missing or odd.
 fn plan(env: &Env, ask: &Ask<'_>, io: &Io<'_>, host: &Host<'_>) -> Option<String> {
     let top = PathBuf::from(git_in(&env.cwd, &["rev-parse", "--show-toplevel"]).stdout);
@@ -754,7 +802,7 @@ fn plan(env: &Env, ask: &Ask<'_>, io: &Io<'_>, host: &Host<'_>) -> Option<String
     let config =
         ob_config::load_config_file(&top.join("overbridge.yml"), repo.as_deref(), &layers, None)
             .ok()?;
-    let review = settings(config.get("review")?)?;
+    let review = settings(config.get("review")?, host.reviewers.local)?;
     let branch = git_in(&top, &["rev-parse", "--abbrev-ref", "HEAD"]).stdout;
     let (pr, pr_body) = read_pr(host, &top).map(without_body).unzip();
     let pr_body = pr_body.flatten();
@@ -765,13 +813,9 @@ fn plan(env: &Env, ask: &Ask<'_>, io: &Io<'_>, host: &Host<'_>) -> Option<String
     let files = changed_files(&diff.patch, &names);
     let built_files = personas_in(host.package.as_deref().map(built_in)?, Source::Built);
     let local_files = local_personas(env, host, &layers, &top.join(&review.local_dir));
+    let disabled = disabled_personas(host, &top);
     let panel = panel::select(
-        &Config {
-            providers: host.providers,
-            personas: review.personas.as_deref(),
-            exclude: &review.exclude,
-            coderabbit: review.coderabbit,
-        },
+        &review.panel(host.providers, &disabled),
         &built_files,
         &local_files,
         &files,
@@ -802,7 +846,7 @@ fn plan(env: &Env, ask: &Ask<'_>, io: &Io<'_>, host: &Host<'_>) -> Option<String
     write_inputs(&io_dir, &diff, &names)?;
     let issue = issue_of(host, &top, &config, item.as_deref());
     write_context(&io_dir, pr.as_ref(), pr_body.as_deref(), issue.as_ref())?;
-    let copilot = copilot_file(host, &top, &io_dir, pr.as_ref(), diff.working_tree);
+    let comments = comment_files(host, &top, &io_dir, pr.as_ref(), diff.working_tree);
     let changed: usize = files.iter().map(|file| file.lines.len()).sum();
     let plan = Plan {
         empty: Flag(names.is_empty()),
@@ -832,14 +876,18 @@ fn plan(env: &Env, ask: &Ask<'_>, io: &Io<'_>, host: &Host<'_>) -> Option<String
         own: Flag(own),
         already_reviewed: Flag(already_reviewed),
         pr,
-        copilot,
+        comments,
         item,
         panel: panel.from,
         personas: panel.personas,
         reviewer_role: reviewer_role(&layers, repo.as_deref()),
         skipped: panel.skipped,
         code_review: Flag(panel.code_review),
-        coderabbit: Flag(panel.coderabbit),
+        local: panel
+            .local
+            .iter()
+            .map(|(one, runs)| (one.id.to_owned(), Value::Bool(*runs)))
+            .collect(),
         started_at: io.now_ms,
         waves: waves(&wave_names, parallel(&layers, review.max_parallel)?),
         trigger: ask.trigger.map(str::to_owned),
@@ -847,12 +895,12 @@ fn plan(env: &Env, ask: &Ask<'_>, io: &Io<'_>, host: &Host<'_>) -> Option<String
     };
     let text = serde_json::to_string(&plan).ok()?;
 
-    write_plan(env, &io_dir, text)
+    write_plan(env, host.reviewers.local, &io_dir, text)
 }
 
-fn write_plan(env: &Env, io_dir: &Path, text: String) -> Option<String> {
+fn write_plan(env: &Env, local: &[LocalReviewer], io_dir: &Path, text: String) -> Option<String> {
     write_file(&io_dir.join("plan.json"), &format!("{text}\n")).then_some(())?;
-    progress::start(env, io_dir, &text);
+    progress::start(env, local, io_dir, &text);
 
     Some(text)
 }
@@ -877,7 +925,7 @@ fn without_body(mut pr: Value) -> (Value, Option<String>) {
 
 /// The issue of the work item, when its id is a number.
 fn issue_of(host: &Host<'_>, top: &Path, config: &Value, item: Option<&str>) -> Option<GhItem> {
-    let number = item?.parse().ok()?;
+    let number = ob_tickets::github::issue_number(item?)?;
 
     (host.issue)(top, project_of(config), number)
 }
@@ -902,13 +950,32 @@ fn write_context(
     Some(())
 }
 
-/// Write the PR's review comments in the folder and count them. None of them for a working tree or a branch with no PR.
-fn copilot_file(
+/// Write each comment reviewer's comments on the PR in the folder and count them, under its id. None of them
+/// for a working tree or a branch with no PR.
+fn comment_files(
     host: &Host<'_>,
     top: &Path,
     io_dir: &Path,
     pr: Option<&Value>,
     working_tree: bool,
+) -> Map<String, Value> {
+    host.reviewers
+        .comments
+        .iter()
+        .map(|one| {
+            let count = comment_file(host, top, io_dir, (pr, working_tree), one);
+
+            (one.id.to_owned(), Value::from(count))
+        })
+        .collect()
+}
+
+fn comment_file(
+    host: &Host<'_>,
+    top: &Path,
+    io_dir: &Path,
+    (pr, working_tree): (Option<&Value>, bool),
+    reviewer: &CommentReviewer,
 ) -> usize {
     let number = pr
         .and_then(|found| found.get("number"))
@@ -916,9 +983,10 @@ fn copilot_file(
     let Some(number) = number.filter(|_| !working_tree) else {
         return 0;
     };
-    let text = copilot_text(host, top, number);
+    let text = comment_text(host, top, number, reviewer);
+    let file = io_dir.join(format!("{}.jsonl", reviewer.id));
 
-    write_file(&io_dir.join("copilot.jsonl"), &lines_text(&text));
+    write_file(&file, &lines_text(&text));
 
     if text.is_empty() {
         0

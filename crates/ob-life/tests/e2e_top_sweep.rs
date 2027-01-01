@@ -208,7 +208,7 @@ fn a_merged_workspace_that_may_be_stacked_is_left_running(#[case] catalog: &str)
 fn logged(world: &World) -> Vec<(String, String, Option<String>)> {
     let meta = world.root.join(".overbridge");
 
-    ob_cli::automation_log(&world.root, &meta)
+    ob_automation::root_log(&world.root, &meta)
         .page(&ob_automation::Query::default())
         .entries
         .into_iter()

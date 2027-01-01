@@ -25,6 +25,60 @@
       ],
       "type": "object"
     },
+    "PromptRef": {
+      "properties": {
+        "command": {
+          "description": "The command as shown, only when it holds nothing escaped, so it can be edited and run exactly.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "plan": {
+          "description": "The plan an `ExitPlanMode` prompt asks to leave plan mode with, as its document reads.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "request": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "request"
+      ],
+      "type": "object"
+    },
+    "RequestHanded": {
+      "properties": {
+        "link": {
+          "description": "The first web address the command printed.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "output": {
+          "description": "What the command has printed so far, its last lines.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "stopped": {
+          "description": "The user asked it to stop.",
+          "type": "boolean"
+        },
+        "whyYou": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "whyYou"
+      ],
+      "type": "object"
+    },
     "RequestOutcome": {
       "examples": [
         "approved",
@@ -68,6 +122,17 @@
             "string",
             "null"
           ]
+        },
+        "prompt": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PromptRef"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Set on a `prompt` row: a message-stream agent asks, and the answer goes to its session."
         },
         "shown": {
           "anyOf": [
@@ -155,11 +220,29 @@
         "cwd": {
           "type": "string"
         },
+        "handed": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RequestHanded"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Set on a command handed to the user to run."
+        },
         "heading": {
           "type": "string"
         },
         "line": {
           "type": "string"
+        },
+        "more": {
+          "description": "Long input shown under the card, which need not be in view to approve.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
         },
         "origin": {
           "items": {
@@ -168,6 +251,13 @@
           "type": "array"
         },
         "reaches": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "refusal": {
+          "description": "The text of an ask hook that raised the prompt.",
           "type": [
             "string",
             "null"

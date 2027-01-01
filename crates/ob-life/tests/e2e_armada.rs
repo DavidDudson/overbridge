@@ -11,6 +11,12 @@ use ob_automation::{AutomationSection, Log, Outcome, Query};
 use pretty_assertions::assert_eq;
 use std::process::Command;
 
+/// The bots the binaries link.
+const BOTS: ob_prlist::Bots = ob_prlist::Bots(&[
+    ob_provider_copilot_run::BOT,
+    ob_provider_coderabbit_run::BOT,
+]);
+
 fn args(words: &[&str]) -> Vec<String> {
     words.iter().map(|word| (*word).to_owned()).collect()
 }
@@ -1225,6 +1231,7 @@ fn filed(world: &World, ws: &str, id: &str) -> Option<String> {
         &env,
         &ticket,
         &mut ob_life::Io {
+            bots: BOTS,
             now_ms: 4_000_000_000_000,
             out: &mut out,
             err: &mut err,

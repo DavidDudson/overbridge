@@ -10,40 +10,62 @@ use jiff::Timestamp;
 use jiff::tz::TimeZone;
 use ob_gui_api::{Key, KeyOutcome, Pane as _};
 use ob_gui_views::{
-    ActionCall, FetchError, RequestScope, RequestSections, RequestsPane, ViewKey, ViewLine,
+    ActionCall, FetchError, PromptReply, RequestScope, RequestSections, RequestsPane, ViewKey,
+    ViewLine,
 };
 
-use crate::actions::Actions;
+use crate::actions::{Actions, run_off_thread};
 use crate::daemon::Daemon;
 use crate::proposals_host::is_text;
 use crate::top_host::Prefetched;
 
 /// Blocking: run it on a background thread. Posts the decision, if any, before the read.
 pub(crate) struct Job {
-    call: Option<ActionCall>,
+    call: Option<Decision>,
     actions: Arc<Mutex<Actions>>,
     daemon: Option<Daemon>,
+}
+
+enum Decision {
+    Action(ActionCall),
+    Prompt(PromptReply),
 }
 
 pub(crate) struct Done {
     note: Option<String>,
     body: Result<String, FetchError>,
+    approved: Option<String>,
 }
 
 impl Job {
     pub(crate) fn run(self) -> Done {
-        let note = self.call.and_then(|call| {
-            self.actions.lock().map_or_else(
+        let approved = match &self.call {
+            Some(Decision::Action(call)) if call.action == ob_action::Action::RequestApprove => {
+                call.args
+                    .get("id")
+                    .and_then(|id| id.as_str())
+                    .map(str::to_owned)
+            }
+            _ => None,
+        };
+        let note = self.call.and_then(|call| match &call {
+            // the lock is not held while obd runs it, so Stop can be sent during a long approval
+            Decision::Action(call) => run_off_thread(&self.actions, call).err(),
+            Decision::Prompt(reply) => self.actions.lock().map_or_else(
                 |_| Some("Actions unavailable: action state lock failed".to_owned()),
-                |mut actions| actions.post(&call).err(),
-            )
+                |actions| actions.answer_prompt(reply).err(),
+            ),
         });
         let body = self.daemon.as_ref().map_or_else(
             || Err(FetchError::Unavailable("no server socket".to_owned())),
             |daemon| ob_gui_views::Fetch::get(daemon, &ViewKey::Requests.path()),
         );
 
-        Done { note, body }
+        Done {
+            note,
+            body,
+            approved,
+        }
     }
 }
 
@@ -129,13 +151,22 @@ impl RequestsHost {
         } else {
             self.pane.key(key)
         };
-        let job = self.pane.take_call().map(|call| Job {
+        let decided = self
+            .pane
+            .take_call()
+            .map(Decision::Action)
+            .or_else(|| self.pane.take_reply().map(Decision::Prompt));
+        let job = decided.map(|call| Job {
             call: Some(call),
             actions: Arc::clone(&self.actions),
             daemon: self.daemon.clone(),
         });
 
         (outcome, job)
+    }
+
+    pub(crate) const fn take_link(&mut self) -> Option<String> {
+        self.pane.take_link()
     }
 
     pub(crate) const fn writing(&self) -> bool {
@@ -182,8 +213,11 @@ impl RequestsHost {
     }
 
     pub(crate) fn finish(&mut self, done: Done) {
-        self.note = done.note;
         self.apply(done.body);
+        // a handed command that stopped or failed exits non-zero, which its card already says
+        self.note = done
+            .note
+            .filter(|_| !done.approved.is_some_and(|id| self.pane.handed_ran(&id)));
     }
 
     /// Brings the clock the card's expiry is read against up to date.
@@ -227,6 +261,33 @@ mod tests {
                 host.key(&key, None).1
             })
             .last()
+    }
+
+    #[test]
+    fn only_a_handed_command_that_ran_hides_its_exit_fault() {
+        let cases = [
+            (r#""handed":{"whyYou":"sign-in"},"#, "failed", false),
+            (r#""handed":{"whyYou":"sign-in"},"#, "pending", true),
+            ("", "failed", true),
+        ];
+
+        for (handed, status, faulted) in cases {
+            let body = REQUESTS
+                .replace(r#""status":"pending""#, &format!(r#""status":"{status}""#))
+                .replace(
+                    r#""why":"clean"}}"#,
+                    &format!(r#"{handed}"why":"clean"}}}}"#),
+                );
+            let mut host = RequestsHost::new(PathBuf::from("/tmp"), None, false);
+
+            host.finish(Done {
+                note: Some("exit 1".to_owned()),
+                body: Ok(body),
+                approved: Some("abcdef123456".to_owned()),
+            });
+
+            assert_eq!(host.note.is_some(), faulted, "{status} {handed}");
+        }
     }
 
     #[test]

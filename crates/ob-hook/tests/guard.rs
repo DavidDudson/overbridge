@@ -279,3 +279,38 @@ fn a_lone_poll_follows_the_root_setting(
 
     assert_eq!(sources, denials);
 }
+
+#[test]
+fn a_blocked_plain_question_names_a_damaged_state() {
+    let ws = World::new().unwrap();
+    let transcript = ws.dir.path().join("transcript.jsonl");
+
+    fs::write(
+        &transcript,
+        json!({"type": "assistant", "message": {"content": [{"type": "text", "text": "Ship it?"}]}})
+            .to_string(),
+    )
+    .unwrap();
+    fs::write(
+        ws.root.join(".overbridge/state.json"),
+        r#"{"workspaces":{"ws1":{"repos":[]}}}"#,
+    )
+    .unwrap();
+
+    let out = Command::new(env!("CARGO_BIN_EXE_ob-hook"))
+        .env_clear()
+        .env("HOME", ws.dir.path())
+        .env("OVERBRIDGE_ROOT", &ws.root)
+        .env("OVERBRIDGE_NAME", "ws1")
+        .env("OVERBRIDGE_NO_SERVER", "1")
+        .write_stdin(json!({"hook_event_name": "Stop", "transcript_path": transcript}).to_string())
+        .assert()
+        .get_output()
+        .clone();
+    let said = [out.stdout, out.stderr].concat();
+
+    assert!(
+        String::from_utf8_lossy(&said)
+            .contains("state.json: workspaces.ws1.repos is an array, not a mapping")
+    );
+}

@@ -21,7 +21,7 @@ const POLL: Duration = Duration::from_secs(1);
 
 type Var = dyn Fn(&str) -> Option<String>;
 
-fn env_var(name: &str) -> Option<String> {
+pub(crate) fn env_var(name: &str) -> Option<String> {
     std::env::var(name).ok()
 }
 
@@ -42,7 +42,7 @@ fn last_bytes(path: &Path, limit: u64) -> io::Result<(String, bool)> {
     Ok((whole, false))
 }
 
-fn tail(path: &Path) -> io::Result<String> {
+pub(crate) fn tail(path: &Path) -> io::Result<String> {
     let mut limit = TAIL;
     loop {
         let (text, all) = last_bytes(path, limit)?;

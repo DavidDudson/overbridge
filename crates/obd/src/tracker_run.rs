@@ -30,7 +30,7 @@ pub(crate) fn start(root: &Path, rt: &Handle, core: &Arc<Core>) {
 
         let top = |ws: &str| core.tops().get(ws).map(|held| (*held).clone());
 
-        for written in ob_work::sync_tracker(
+        for written in ob_workitem::sync_tracker(
             &root,
             now_ms,
             &top,
