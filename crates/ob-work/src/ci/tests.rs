@@ -18,7 +18,7 @@ use super::{Host, Reply, Unreadable, logs::logs_with, run, tail_of};
 use crate::pr_target::Target;
 use crate::{Io, NoServer};
 use ob_forge::CiRuns;
-use ob_gh::GhOut;
+use ob_ghcli::GhOut;
 
 struct World {
     value: Value,

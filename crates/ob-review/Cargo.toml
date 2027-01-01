@@ -13,6 +13,7 @@ publish.workspace = true
 name = "ob_review"
 
 [dependencies]
+ob-ghcli = { path = "../ob-ghcli" }
 ob-forge = { path = "../ob-forge" }
 ob-action = { path = "../ob-action" }
 ob-refresh = { path = "../ob-refresh" }
@@ -21,7 +22,6 @@ ob-config = { path = "../ob-config" }
 ob-env = { path = "../ob-env" }
 ob-findings = { path = "../ob-findings" }
 ob-fs = { path = "../ob-fs" }
-ob-gh = { path = "../ob-gh" }
 ob-glob = { path = "../ob-glob" }
 ob-history = { path = "../ob-history" }
 ob-history-native = { path = "../ob-history-native" }
@@ -42,6 +42,7 @@ serde.workspace = true
 serde_json.workspace = true
 
 [dev-dependencies]
+ob-gh = { path = "../ob-gh" }
 ob-provider-all = { path = "../ob-provider-all" }
 ob-provider-github-issues-run = { path = "../ob-provider-github-issues-run" }
 ob-provider-jira-run = { path = "../ob-provider-jira-run" }

@@ -5,7 +5,7 @@
 use std::path::Path;
 use std::time::Duration;
 
-use ob_gh::{GhCall, GhProcess, GhRunner as _, RateGate, system_clock};
+use ob_ghcli::{GhCall, GhProcess, GhRunner as _, RateGate, system_clock};
 use ob_stacks::{Layer, Stack, containing, current_branch, local_stacks};
 use ob_work::ship_block::{self, At, GitTree, PR_FIELDS, ReadError, Reads};
 use serde_json::Value;

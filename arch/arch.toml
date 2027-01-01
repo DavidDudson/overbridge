@@ -61,6 +61,7 @@ ob-request-policy = 1
 ob-request-cmd = 6
 ob-forge = 2                         # forge-neutral PR, check and review types: ob-gh and the engine crates read them
 ob-gh = 3
+ob-ghcli = 2                         # the plain `gh` runner and the rate gate: no HTTP client
 ob-gitrun = 2
 ob-prlist = 1
 ob-private = 3

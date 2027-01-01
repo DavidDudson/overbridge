@@ -2,7 +2,7 @@
 //! no server answers.
 
 use ob_forge::{GhRequest, parse_reply};
-use ob_gh::{GhCall, GhProcess, GhRunner as _};
+use ob_ghcli::{GhCall, GhProcess, GhRunner as _};
 use serde_json::{Map, Value};
 
 use crate::Ctx;

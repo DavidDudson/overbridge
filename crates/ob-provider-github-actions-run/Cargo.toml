@@ -10,9 +10,9 @@ repository.workspace = true
 publish.workspace = true
 
 [dependencies]
+ob-ghcli = { path = "../ob-ghcli" }
 ob-forge = { path = "../ob-forge" }
 ob-fs = { path = "../ob-fs" }
-ob-gh = { path = "../ob-gh" }
 ob-prlist = { path = "../ob-prlist" }
 ob-termtext = { path = "../ob-termtext" }
 ob-watch = { path = "../ob-watch" }

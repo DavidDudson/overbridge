@@ -8,10 +8,9 @@ use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 
-use ob_gh::{
-    Clock, GhError, GraphQl, NotifSource, PROBE_QUERY, PrListKind, PrListService, RateGate,
-    RestReply, detail_graphql,
-};
+use ob_forge::PrListKind;
+use ob_gh::{GhError, GraphQl, NotifSource, PROBE_QUERY, PrListService, RestReply, detail_graphql};
+use ob_ghcli::{Clock, RateGate};
 use obd::files::meta_dir;
 use obd::prlist_run::LiveDeps;
 use obd::prlist_store::PrListStore;

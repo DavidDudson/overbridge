@@ -14,12 +14,12 @@ use serde_json::json;
 
 use crate::bulk::{GhBulk, GraphQl};
 use crate::context::{ContextProbe, Git, GitResult, RawContext, context_query, parse_context};
-use crate::context_files::{list_stored, probe_of, read_stored, write_stored};
 use crate::context_store::{ContextDeps, LOG_LINES};
 use crate::query::Parsed;
-use crate::rate::{RateBudget, RateGate};
 use ob_forge::{BareOf, CiRuns, render_sections};
 use ob_forge::{LogTarget, PrContext};
+use ob_forge::{list_stored, read_stored, write_stored};
+use ob_ghcli::{RateBudget, RateGate};
 
 /// How long one git call may run before it is killed and read as failed.
 const GIT_LIMIT: Duration = Duration::from_secs(120);
@@ -163,4 +163,17 @@ impl<Transport: GraphQl> ContextDeps for ContextReads<Transport> {
                 u64::try_from(since.as_millis()).unwrap_or_default()
             })
     }
+}
+
+/// What the item store knows of a PR, as the freshness rule reads it.
+fn probe_of(held: &crate::bulk::Held) -> Option<ContextProbe> {
+    let item = held.item.as_ref()?;
+    Some(ContextProbe {
+        at: Some(held.at),
+        immutable: item.state == "MERGED" || item.state == "CLOSED",
+        head_sha: item.head_sha.clone(),
+        updated_at: item.updated_at.clone(),
+        checks: item.checks.clone(),
+        merge_state_status: item.merge_state_status.clone(),
+    })
 }

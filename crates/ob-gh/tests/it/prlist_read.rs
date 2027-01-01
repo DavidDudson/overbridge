@@ -7,10 +7,11 @@ use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, Mutex};
 
 use crate::common::{Fake, Shared, locked};
+use ob_forge::PrListKind;
 use ob_gh::{
-    FullRead, GhError, MERGED_WINDOW_MS, PR_FRAGMENT, PrListKind, ReviewRead, carry_seen_at,
-    detail_graphql, gate_rows, merged_query, read_full_rows, read_my_prs, read_reviews,
-    review_detail_query, search_graphql,
+    FullRead, GhError, MERGED_WINDOW_MS, PR_FRAGMENT, ReviewRead, carry_seen_at, detail_graphql,
+    gate_rows, merged_query, read_full_rows, read_my_prs, read_reviews, review_detail_query,
+    search_graphql,
 };
 use ob_prlist::{Listed, Reuse};
 use pretty_assertions::assert_eq;

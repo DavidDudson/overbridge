@@ -27,7 +27,7 @@ use crate::passthrough::{api_endpoint, api_read};
 use crate::pending;
 use crate::pr_diff::pr_diff_locally;
 use crate::query::search_text;
-use crate::rate::{RateGate, system_clock};
+use ob_ghcli::{RateGate, system_clock};
 
 /// The forge port over this client.
 pub const FORGE: Forge = Forge {

@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
 use ob_forge::{Fetched, LogError, LogTarget, Section};
-use ob_gh::{GhOut, gh_run, is_rate_limited};
+use ob_ghcli::{GhOut, gh_run, is_rate_limited};
 use ob_termtext::strip_ansi;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;

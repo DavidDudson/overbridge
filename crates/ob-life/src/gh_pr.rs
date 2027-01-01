@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use ob_forge::Forge;
-use ob_gh::{GhCall, GhProcess, GhRunner as _, RateGate, system_clock};
+use ob_ghcli::{GhCall, GhProcess, GhRunner as _, RateGate, system_clock};
 use ob_guard::gh_write::{Write, pr_write, takes_value};
 use ob_ids::GithubRepo;
 use ob_prlist::Bots;

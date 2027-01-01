@@ -22,7 +22,7 @@ use ob_fs::armada_priority::DEFAULT;
 use ob_fs::closeness;
 use ob_fs::inbox::Once;
 use ob_fs::{LockError, LockPolicy, StateLock, SystemPace};
-use ob_gh::{GhCall, GhProcess, GhRunner as _};
+use ob_ghcli::{GhCall, GhProcess, GhRunner as _};
 use ob_inbox::push_once;
 use ob_proto::gui::WorkRow;
 use ob_stack::{StackSection, Style};

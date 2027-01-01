@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use ob_env::Env;
 use ob_env::editors::IdeEnv;
-use ob_gh::{GhCall, GhProcess, GhRunner as _};
+use ob_ghcli::{GhCall, GhProcess, GhRunner as _};
 use ob_proto::state::AgentLaunch;
 use ob_ws::{ScaffoldSite, ScaffoldWorkspace, launch_fault, review_workspace};
 use serde_json::{Map, Value};

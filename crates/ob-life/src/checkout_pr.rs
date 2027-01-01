@@ -3,7 +3,7 @@
 use std::path::Path;
 use std::time::Duration;
 
-use ob_gh::{CliError, GhCall, GhOutput, GhProcess, GhRunner as _};
+use ob_ghcli::{CliError, GhCall, GhOutput, GhProcess, GhRunner as _};
 use ob_stacks::{Layer, Stack};
 use serde_json::Value;
 

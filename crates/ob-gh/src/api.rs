@@ -15,8 +15,8 @@ use crate::passthrough::{api_read, read_api, run_gh};
 use crate::query::{
     build_heads_query, build_search_query, heads_object, is_safe_branch, parse_heads, parse_search,
 };
-use crate::rate::{RateGate, system_clock};
 use ob_forge::{GhReply, GhRequest, Need};
+use ob_ghcli::{RateGate, system_clock};
 
 /// Most numbers one items request may name.
 pub(crate) const MAX_NUMBERS: usize = 200;

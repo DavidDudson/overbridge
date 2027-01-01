@@ -13,6 +13,7 @@ publish.workspace = true
 name = "ob_work"
 
 [dependencies]
+ob-ghcli = { path = "../ob-ghcli" }
 ob-forge = { path = "../ob-forge" }
 ob-config-run = { path = "../ob-config-run" }
 ob-artifacts = { path = "../ob-artifacts" }
@@ -42,7 +43,6 @@ schemars.workspace = true
 ob-prlist = { path = "../ob-prlist" }
 ob-private = { path = "../ob-private" }
 ob-history-native = { path = "../ob-history-native" }
-ob-gh = { path = "../ob-gh" }
 ob-time = { path = "../ob-time" }
 ob-inbox = { path = "../ob-inbox" }
 ob-proto = { path = "../ob-proto" }
@@ -70,6 +70,7 @@ toml.workspace = true
 url.workspace = true
 
 [dev-dependencies]
+ob-gh = { path = "../ob-gh" }
 ob-provider-all = { path = "../ob-provider-all" }
 ob-provider-languages = { path = "../ob-provider-languages" }
 ob-provider-rust = { path = "../ob-provider-rust" }

@@ -12,7 +12,7 @@ use std::time::Duration;
 
 use ob_cli::{Env, Git};
 use ob_forge::Forge;
-use ob_gh::{CliError, GhCall, GhProcess, GhRunner as _};
+use ob_ghcli::{CliError, GhCall, GhProcess, GhRunner as _};
 use serde_json::Value;
 
 use crate::pr_target::{Refusal, Target, parse_flags, resolve};

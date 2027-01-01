@@ -13,6 +13,7 @@ publish.workspace = true
 name = "ob_life"
 
 [dependencies]
+ob-ghcli = { path = "../ob-ghcli" }
 ob-forge = { path = "../ob-forge" }
 ob-tickets = { path = "../ob-tickets" }
 ob-config-run = { path = "../ob-config-run" }
@@ -33,7 +34,6 @@ ob-config = { path = "../ob-config" }
 ob-daemon-http = { path = "../ob-daemon-http" }
 ob-fs = { path = "../ob-fs" }
 ob-meter = { path = "../ob-meter" }
-ob-gh = { path = "../ob-gh" }
 ob-time = { path = "../ob-time" }
 ob-ids = { path = "../ob-ids" }
 ob-guard = { path = "../ob-guard" }
@@ -69,6 +69,7 @@ thiserror.workspace = true
 toml.workspace = true
 
 [dev-dependencies]
+ob-gh = { path = "../ob-gh" }
 ob-provider-all = { path = "../ob-provider-all" }
 ob-provider-github-issues-run = { path = "../ob-provider-github-issues-run" }
 ob-provider-jira-run = { path = "../ob-provider-jira-run" }

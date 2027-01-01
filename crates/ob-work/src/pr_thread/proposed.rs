@@ -313,7 +313,7 @@ mod tests {
     use std::cell::RefCell;
     use std::collections::BTreeSet;
 
-    use ob_gh::GhOut;
+    use ob_ghcli::GhOut;
     use ob_proto::state_view::StateError;
     use pretty_assertions::assert_eq;
     use rstest::rstest;

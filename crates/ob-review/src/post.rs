@@ -10,7 +10,7 @@ use std::time::Duration;
 use ob_env::Env;
 use ob_forge::{Forge, ForgeError, Graphql, LineComment, PendingNote};
 use ob_fs::{LockPolicy, SystemPace, update_json};
-use ob_gh::{CliError, GhCall, GhProcess, GhRunner as _};
+use ob_ghcli::{CliError, GhCall, GhProcess, GhRunner as _};
 use ob_refresh::worklist_board::js_trim;
 use serde_json::{Value, json};
 

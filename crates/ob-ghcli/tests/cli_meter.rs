@@ -4,7 +4,7 @@ use std::fs;
 use std::os::unix::fs::PermissionsExt as _;
 use std::time::Duration;
 
-use ob_gh::{GhCall, GhProcess, GhRunner as _};
+use ob_ghcli::{GhCall, GhProcess, GhRunner as _};
 use ob_meter::gh::{Resource, ledger};
 use pretty_assertions::assert_eq;
 

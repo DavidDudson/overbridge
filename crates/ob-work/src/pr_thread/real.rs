@@ -17,7 +17,7 @@ use crate::Server;
 use crate::gh::claims;
 use crate::pr_context::{Answer, answer_for};
 use crate::pr_target::Refusal;
-use ob_gh::{GhOut, gh_run, gh_run_within};
+use ob_ghcli::{GhOut, gh_run, gh_run_within};
 
 /// Twenty attachments of 10 MB each on a slow uplink.
 const UPLOAD_LIMIT: Duration = Duration::from_secs(600);

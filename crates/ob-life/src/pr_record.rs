@@ -10,8 +10,9 @@ use std::time::Duration;
 
 use serde_json::{Map, Value};
 
+use ob_forge::strip_listen_hint;
 use ob_fs::outcome;
-use ob_gh::{CliError, GhCall, GhProcess, GhRunner as _, strip_listen_hint};
+use ob_ghcli::{CliError, GhCall, GhProcess, GhRunner as _};
 use ob_shellview::holds_secret;
 use ob_stacks::{Stack, containing, cover, current_branch, local_stacks, worktree_path};
 use ob_ws::{Hook, HookContext, Sinks, Site};
@@ -551,7 +552,7 @@ mod tests {
     use pretty_assertions::assert_eq;
     use rstest::rstest;
 
-    use ob_gh::GhExit;
+    use ob_ghcli::GhExit;
 
     use super::*;
 

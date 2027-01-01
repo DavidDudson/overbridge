@@ -5,7 +5,8 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::SystemTime;
 
-use ob_gh::{ContextReads, GhBulk, GhError, GraphQl, PrContextStore, RateGate};
+use ob_gh::{ContextReads, GhBulk, GhError, GraphQl, PrContextStore};
+use ob_ghcli::RateGate;
 use obd::context_run::ContextHandle;
 use obd::daemon::{Config, Daemon};
 use obd::files::meta_dir;
@@ -82,7 +83,7 @@ impl Rig {
         )?;
         let world = World::default();
         let now = Arc::new(AtomicU64::new(T0));
-        let clock: ob_gh::Clock = {
+        let clock: ob_ghcli::Clock = {
             let now = Arc::clone(&now);
             Arc::new(move || now.load(Ordering::SeqCst))
         };

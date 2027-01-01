@@ -7,8 +7,8 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use ob_cli::{Env, Git};
+use ob_forge::status_of;
 use ob_forge::{PrStatus, StatusFacts, WatchState};
-use ob_gh::status_of;
 use regress::Regex;
 use serde::Serialize;
 use serde_json::Value;

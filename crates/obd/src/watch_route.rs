@@ -8,8 +8,8 @@ use std::convert::Infallible;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use ob_forge::PrListKind;
 use ob_fs::{LockPolicy, SystemPace};
-use ob_gh::PrListKind;
 use serde_json::{Value, json};
 
 use crate::files::meta_dir;

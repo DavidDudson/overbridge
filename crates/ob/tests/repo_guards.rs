@@ -234,12 +234,14 @@ fn crates_holding(owner: &str, needle: &str) -> Result<Vec<PathBuf>, String> {
     Ok(hits)
 }
 
-/// `ob_gh::GhProcess` meters and time-limits each call; a spawn beside it does neither.
+/// `ob_ghcli::GhProcess` meters and time-limits each call; a spawn beside it does neither.
 #[test]
-fn only_ob_gh_spawns_gh() -> Result<(), String> {
-    let hits = crates_holding("ob-gh", concat!("Command::new(", "\"gh\")"))?;
+fn only_ob_ghcli_spawns_gh() -> Result<(), String> {
+    let hits = crates_holding("ob-ghcli", concat!("Command::new(", "\"gh\")"))?;
+    // the client's one spawn, `gh auth token`
+    let token = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../crates/ob-gh/src/client.rs");
 
-    assert_eq!(hits, Vec::<PathBuf>::new());
+    assert_eq!(hits, vec![token]);
     Ok(())
 }
 

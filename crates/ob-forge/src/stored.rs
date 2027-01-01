@@ -3,9 +3,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use crate::bulk::Held;
-use crate::context::ContextProbe;
-use ob_forge::{CONTEXT_VERSION, PrContext};
+use crate::context::{CONTEXT_VERSION, PrContext};
 
 /// Where the bundles are kept.
 #[must_use]
@@ -55,19 +53,9 @@ pub fn list_stored(meta: &Path, slug: &str) -> Vec<u64> {
 pub fn write_stored(meta: &Path, bundle: &PrContext) -> Result<(), String> {
     let file = context_dir(meta).join(bundle_file(&bundle.slug, bundle.pr));
     let text = serde_json::to_string(bundle).map_err(|err| err.to_string())?;
-    crate::files::write_atomic(&file, &format!("{text}\n"), 0o600).map_err(|err| err.to_string())
-}
-
-/// What the item store knows of a PR, as the freshness rule reads it.
-#[must_use]
-pub(crate) fn probe_of(held: &Held) -> Option<ContextProbe> {
-    let item = held.item.as_ref()?;
-    Some(ContextProbe {
-        at: Some(held.at),
-        immutable: item.state == "MERGED" || item.state == "CLOSED",
-        head_sha: item.head_sha.clone(),
-        updated_at: item.updated_at.clone(),
-        checks: item.checks.clone(),
-        merge_state_status: item.merge_state_status.clone(),
-    })
+    if let Some(dir) = file.parent() {
+        fs::create_dir_all(dir).map_err(|err| err.to_string())?;
+    }
+    ob_fs::write_atomic_mode(&file, format!("{text}\n").as_bytes(), 0o600)
+        .map_err(|err| err.to_string())
 }

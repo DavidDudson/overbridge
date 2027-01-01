@@ -1,8 +1,8 @@
 //! `ci logs`: the failing step output of each failed check of a PR, or of one run.
 
 use ob_cli::{Env, Git};
+use ob_forge::{DEFAULT_TAIL, Shown, render_failed, show_log};
 use ob_forge::{Hint, LogTarget};
-use ob_gh::{DEFAULT_TAIL, Shown, render_failed, show_log};
 
 use super::{Host, refuse, slug_for_run, tail_of, target_of};
 use crate::pr_target::{Flags, Target};

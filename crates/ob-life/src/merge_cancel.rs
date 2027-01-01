@@ -1,6 +1,6 @@
 use ob_automation::Note;
 use ob_checkq::run::stop_checks_for;
-use ob_gh::{GhCall, GhProcess, GhRunner as _};
+use ob_ghcli::{GhCall, GhProcess, GhRunner as _};
 use ob_ids::GithubRepo;
 use ob_proto::state::State;
 use ob_stacks::{containing, local_stacks};

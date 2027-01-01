@@ -6,7 +6,7 @@ use serde_json::Value;
 
 use crate::client::{ClientConfig, GhClient, GhError, RestReply};
 use crate::interdiff::interdiff;
-use crate::rate::{RateGate, system_clock};
+use ob_ghcli::{RateGate, system_clock};
 
 const DIFF: &str = "application/vnd.github.diff";
 

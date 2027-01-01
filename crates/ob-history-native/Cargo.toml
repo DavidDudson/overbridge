@@ -13,13 +13,13 @@ publish.workspace = true
 name = "ob_history_native"
 
 [dependencies]
+ob-ghcli = { path = "../ob-ghcli" }
 ob-shellview = { path = "../ob-shellview" }
 ob-tickets = { path = "../ob-tickets" }
 ob-ids = { path = "../ob-ids" }
 ob-config = { path = "../ob-config" }
 ob-fs = { path = "../ob-fs" }
 ob-proto = { path = "../ob-proto" }
-ob-gh = { path = "../ob-gh" }
 ob-history = { path = "../ob-history" }
 ob-gitrun = { path = "../ob-gitrun" }
 ob-time = { path = "../ob-time" }

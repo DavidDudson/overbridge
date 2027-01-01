@@ -1,9 +1,6 @@
 //! A PR's checks as rows, and how a failed one is classed.
 
-use ob_forge::{CheckBucket, CheckRow, FailClass};
-use std::sync::LazyLock;
-
-use regex::Regex;
+use ob_forge::{CheckBucket, CheckRow};
 use serde_json::Value;
 
 use crate::query::str_of;
@@ -120,43 +117,4 @@ pub fn newest_per_name(contexts: Vec<Context>) -> Vec<Context> {
         }
     }
     kept
-}
-
-/// Reruns of one check on one commit before its failure is reported as real.
-pub const RERUN_BUDGET: u32 = 2;
-
-const INFRA_PATTERNS: [&str; 8] = [
-    r"(?i)\bETIMEDOUT\b|\bECONNRESET\b|\bECONNREFUSED\b|\bEAI_AGAIN\b|socket hang up",
-    r"(?i)\b(?:HTTP/[\d.]+\s+|status(?: code)?:?\s*|error:?\s*)5\d\d\b",
-    r"(?i)\b50[234]\s+(?:Bad Gateway|Service Unavailable|Gateway Time-?out)",
-    r"(?i)the runner has received a shutdown signal|lost communication with the server|runner .* (?:was )?(?:lost|disconnected)",
-    r"(?i)operation was canceled|the job was canceled because",
-    r"(?i)API rate limit exceeded|secondary rate limit",
-    r"(?i)Unable to (?:download|resolve|connect)|Could not resolve host|Temporary failure in name resolution|TLS handshake timeout",
-    r"(?i)No space left on device",
-];
-
-static INFRA: LazyLock<Vec<Regex>> = LazyLock::new(|| {
-    INFRA_PATTERNS
-        .iter()
-        .filter_map(|pattern| Regex::new(pattern).ok())
-        .collect()
-});
-
-/// Whether a failed check's log tail reads as infrastructure rather than this branch's code. Conservative: no match is `fail`.
-#[must_use]
-pub(crate) fn looks_infra(tail: &str) -> bool {
-    INFRA.iter().any(|re| re.is_match(tail))
-}
-
-/// The class of a failed row: `cancel` for a cancelled run, `infra` when its log tail looks like it, else `fail`.
-#[must_use]
-pub(crate) fn classify(bucket: CheckBucket, tail: &str) -> FailClass {
-    if bucket == CheckBucket::Cancel {
-        FailClass::Cancel
-    } else if looks_infra(tail) {
-        FailClass::Infra
-    } else {
-        FailClass::Fail
-    }
 }
