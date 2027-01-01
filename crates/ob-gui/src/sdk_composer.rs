@@ -3,8 +3,8 @@
 
 use gpui::prelude::FluentBuilder as _;
 use gpui::{
-    App, Context, Entity, InteractiveElement as _, IntoElement, ParentElement as _, RenderOnce,
-    SharedString, Styled as _, WeakEntity, Window, div, px, rgb,
+    App, Context, Entity, Focusable as _, InteractiveElement as _, IntoElement, ParentElement as _,
+    RenderOnce, SharedString, Styled as _, WeakEntity, Window, div, px, rgb,
 };
 use gpui_component::IndexPath;
 use gpui_component::input::{IndentInline, InputEvent, TextareaState};
@@ -38,6 +38,10 @@ const MODES: [(&str, &str); 3] = [
 pub(super) struct Inputs {
     draft: Entity<TextareaState>,
     mode: Entity<select::State>,
+}
+
+pub(super) fn typing(inputs: &Inputs, window: &Window, cx: &App) -> bool {
+    inputs.draft.focus_handle(cx).is_focused(window)
 }
 
 fn options() -> Vec<SharedString> {
