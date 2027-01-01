@@ -866,16 +866,12 @@ pub fn answer(handle: &SessionHandle, call: &Call, bytes: &[u8]) -> Reply {
             Err(reply) => reply,
         },
         Call::ReapWorkspace(ws) => {
-            let ended: Vec<String> = handle
-                .supervised
-                .lock()
-                .map(|text| {
-                    text.iter()
-                        .filter(|id| ob_pty::host::belongs_to(id, ws))
-                        .cloned()
-                        .collect()
-                })
-                .unwrap_or_default();
+            let ended: Vec<String> = handle.supervised.lock().map_or_default(|text| {
+                text.iter()
+                    .filter(|id| ob_pty::host::belongs_to(id, ws))
+                    .cloned()
+                    .collect()
+            });
             for id in &ended {
                 handle.ask_to_stop(id);
             }
@@ -1133,12 +1129,7 @@ mod tests {
         let meta = dir.path().join("meta");
         let out = dir.path().join("runs");
         std::fs::create_dir_all(meta.join("agent")).unwrap();
-        let model = |id: &str| {
-            ob_ws::launch_of(
-                std::collections::BTreeMap::new(),
-                vec!["--model".into(), id.into()],
-            )
-        };
+        let model = |id: &str| ob_ws::launch_of(BTreeMap::new(), vec!["--model".into(), id.into()]);
         ob_launch::change_orchestrator(&meta, |held| Some(held.replaced_by(Some(model("haiku")))))
             .unwrap();
         let handle = SessionHandle::native();
@@ -1179,10 +1170,7 @@ mod tests {
         let meta = dir.path().join("meta");
         let out = dir.path().join("runs");
         std::fs::create_dir_all(meta.join("agent")).unwrap();
-        let launch = ob_ws::launch_of(
-            std::collections::BTreeMap::new(),
-            vec!["--model".into(), "haiku".into()],
-        );
+        let launch = ob_ws::launch_of(BTreeMap::new(), vec!["--model".into(), "haiku".into()]);
         ob_launch::change_orchestrator(&meta, |held| Some(held.replaced_by(Some(launch)))).unwrap();
         let handle = SessionHandle::native()
             .with_rebuild(Arc::new(|_| Err(ob_launch::Failure::say("no config"))));
@@ -1255,7 +1243,7 @@ mod tests {
             Ok(Supervised {
                 head: head.to_vec(),
                 tail: Vec::new(),
-                env: std::collections::BTreeMap::new(),
+                env: BTreeMap::new(),
             })
         }));
         let body = tab_body(&script, dir.path(), &meta);
