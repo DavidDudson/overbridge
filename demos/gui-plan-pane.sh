@@ -1,4 +1,4 @@
-# A GUI demo: opening the Plan pane from the header and approving the plan there, on the stub daemon. `just demo-gui gui-plan-pane`.
+# A GUI demo: opening the Plan pane from the command palette and approving the plan there, on the stub daemon. `just demo-gui gui-plan-pane`.
 kind=gui
 scenario=plan-approval
 description="The overbridge window on sample data. The palette opens the Plan pane beside the agent, and y approves the waiting plan."

@@ -248,7 +248,10 @@ impl Sides {
         before
             .into_iter()
             .chain([Content::Diff, Content::Claude])
-            .find(|&content| !self.shows(content))
+            .find(|&content| {
+                !self.shows(content)
+                    && !(content.reads() && (self.left.reads() || self.right.reads()))
+            })
             .unwrap_or(Content::Shell)
     }
 
@@ -491,6 +494,7 @@ mod tests {
             [Some(Diff), Some(Shell), None].map(|before| shown.restored(before)),
             [Claude, Shell, Claude]
         );
+        assert_eq!(shown.restored(Some(Content::Plan)), Claude);
     }
 
     #[test]

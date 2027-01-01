@@ -251,13 +251,24 @@ impl Model {
     pub(crate) fn set_plans_only(&mut self, plans_only: bool) {
         if self.plans_only != plans_only {
             self.plans_only = plans_only;
-            self.repick();
+            if plans_only {
+                self.pick_current_plan();
+            } else {
+                self.repick();
+            }
+        }
+    }
+
+    /// Picks the plan that asks for an answer, whatever was read last.
+    pub(crate) fn pick_current_plan(&mut self) {
+        if self.rows.is_some() {
+            self.picked = self.current_plan();
         }
     }
 
     /// Replaces a pick the side does not list.
     fn repick(&mut self) {
-        if !self.row().is_some_and(|row| self.lists(row)) {
+        if self.rows.is_some() && !self.row().is_some_and(|row| self.lists(row)) {
             self.picked = self.first();
         }
     }
@@ -432,6 +443,20 @@ mod tests {
             (shown, model.row().map(|row| row.id.as_str())),
             (vec!["doc"], Some("doc"))
         );
+    }
+
+    #[test]
+    fn showing_the_plan_side_leaves_an_older_pick_for_the_waiting_plan() {
+        let mut model = Model::default();
+        model.focus(Some("w1"));
+        model.set_plans_waiting(BTreeSet::from(["w1".to_owned()]));
+        model.apply(&of("w1"), Ok(&plans(&[("w1", "old", 1), ("w1", "new", 2)])));
+        model.pick(0);
+        model.pick(1);
+
+        model.set_plans_only(true);
+
+        assert_eq!(model.row().map(|row| row.id.as_str()), Some("new"));
     }
 
     #[test]
