@@ -1,6 +1,7 @@
 //! A review workspace holds someone else's PR, so nothing in its worktrees runs by itself: no hook, no dev shell and no
 //! project settings.
 
+use std::io::Write as _;
 use std::path::Path;
 
 use ob_proto::state_view::{self, StateError, Workspaces};
@@ -11,10 +12,13 @@ pub fn is_review(record: &Map<String, Value>) -> bool {
     record.get("review").is_some_and(|mark| !mark.is_null())
 }
 
-/// Whether `ws` under `root` is a review workspace. A damaged state counts as one.
+/// Whether `ws` under `root` is a review workspace. A damaged state counts as one and is reported on stderr.
 #[must_use]
 pub fn review_workspace(root: &Path, ws: &str) -> bool {
-    review_mark(root, ws).unwrap_or(true)
+    review_mark(root, ws).unwrap_or_else(|fault| {
+        writeln!(std::io::stderr(), "overbridge: {fault}").unwrap_or_default();
+        true
+    })
 }
 
 /// Whether `state.json` marks `ws` as a review workspace; false when there is no file or no such workspace.
