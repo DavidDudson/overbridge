@@ -3,6 +3,7 @@
 mod cards;
 mod cards_pane;
 mod composer;
+mod group;
 mod markdown;
 mod pane;
 mod prompts;
@@ -15,6 +16,7 @@ mod turns;
 pub use cards::{Card, Edit, State, ToolCall, card, card_lines};
 pub use cards_pane::{CardsPane, HunkTarget};
 pub use composer::{Composer, ComposerView, Intent};
+pub use group::{Group, Kind, group, rows};
 pub use ob_chat::{ChatEvent, ChatSection};
 pub use pane::ChatPane;
 pub use prompts::{Answer, Choice, Pending, Prompt, Question, Reply};

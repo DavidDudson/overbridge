@@ -80,6 +80,7 @@ pub use spawn_run::rebuilder;
 pub mod chat_prompts;
 pub mod chat_route;
 pub mod chat_run;
+pub mod chat_tail;
 mod sweep_run;
 pub mod thread_run;
 pub mod ticker;

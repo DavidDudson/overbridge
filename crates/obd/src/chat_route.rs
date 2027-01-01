@@ -134,7 +134,14 @@ fn read(chat: &ChatHandle, ws: &str, query: &str) -> Reply {
         |found| {
             let state = if found.running { "running" } else { "ended" };
 
-            json!({ "state": state, "next": found.next, "events": found.events })
+            let mut body = json!({ "state": state, "next": found.next, "events": found.events });
+            if !found.tails.is_empty()
+                && let Some(fields) = body.as_object_mut()
+            {
+                fields.insert("tails".to_owned(), json!(found.tails));
+            }
+
+            body
         },
     );
 

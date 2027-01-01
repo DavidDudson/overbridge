@@ -69,6 +69,29 @@ fn a_subagent_shows_its_calls_under_the_parent_and_no_text() {
     );
 }
 
+#[rstest]
+#[case::its_result(json!({"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"t1","content":"ok"}]}}))]
+#[case::its_task_ends(json!({"type":"system","subtype":"task_notification","task_id":"k1"}))]
+#[case::the_turn_ends(json!({"type":"result"}))]
+fn a_shell_command_is_listed_only_while_it_runs(#[case] end: Value) {
+    let mut stream = LiveStream::default();
+    heard(
+        &mut stream,
+        &json!({"type":"system","subtype":"task_started","task_type":"local_bash","task_id":"k1","tool_use_id":"t1"}),
+    );
+    let running: Vec<(String, String)> = stream
+        .commands()
+        .map(|(call, task)| (call.to_owned(), task.to_owned()))
+        .collect();
+
+    heard(&mut stream, &end);
+
+    assert_eq!(
+        (running, stream.commands().count()),
+        (vec![("t1".to_owned(), "k1".to_owned())], 0)
+    );
+}
+
 #[test]
 fn a_repeated_init_reports_the_session_once() {
     let mut stream = LiveStream::default();
