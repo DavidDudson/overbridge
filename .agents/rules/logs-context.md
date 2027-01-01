@@ -8,6 +8,8 @@ paths:
   - "crates/ob-workitem/src/**"
   - "crates/ob-workitem/tests/golden/item/**"
   - "crates/ob-tickets/**"
+  - "crates/ob-provider-github-issues-run/**"
+  - "crates/ob-provider-jira-run/**"
 ---
 
 - Never store prompt or command text in a context record. Keep a memory file's path shortened to `~/`.
