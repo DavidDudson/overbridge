@@ -7,7 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use tree_sitter::{Language, Node, Parser};
 
-use crate::ast::{children, text, tree_of};
+use crate::ast::{children, text, tree_of, unquote};
 use crate::invocations::{COMMAND_FLAG_PROGRAMS, COMMAND_FLAGS, Invocation, basename, invocations};
 
 /// The longest a counted loop or one sleep may hold a call.
@@ -65,6 +65,42 @@ const FOLLOWERS: [&str; 12] = [
     "inotifywait",
 ];
 
+const SHELLS: [&str; 5] = ["bash", "sh", "zsh", "dash", "ksh"];
+
+/// Global options of `docker` and `kubectl` that take the next word.
+const DOCKER_VALUE_FLAGS: [&str; 7] = [
+    "-H",
+    "--host",
+    "--context",
+    "-c",
+    "-l",
+    "--log-level",
+    "--config",
+];
+const COMPOSE_VALUE_FLAGS: [&str; 7] = [
+    "-f",
+    "--file",
+    "-p",
+    "--project-name",
+    "--profile",
+    "--env-file",
+    "--project-directory",
+];
+const KUBE_VALUE_FLAGS: [&str; 12] = [
+    "-n",
+    "--namespace",
+    "--context",
+    "--cluster",
+    "--kubeconfig",
+    "--user",
+    "-s",
+    "--server",
+    "--token",
+    "--as",
+    "--as-group",
+    "--request-timeout",
+];
+
 /// Whether `cmd`, or a `bash -c` script in it, follows something that need never end (`tail -f`, `watch`), with no `timeout` of
 /// [`MAX_WATCH_SECONDS`] or less around it.
 #[must_use]
@@ -82,7 +118,7 @@ fn shell_watches(cmd: &str, depth: usize) -> bool {
     commands.into_iter().any(|node| {
         let words: Vec<String> = children(node)
             .into_iter()
-            .map(|child| text(child, cmd).trim_matches(['\'', '"']).to_owned())
+            .map(|child| unquote(text(child, cmd)))
             .collect();
 
         let reads_file = redirected.contains(&node.id());
@@ -167,9 +203,21 @@ fn only_looks_up(words: &[String]) -> bool {
 
 /// `--help` taken by the follower itself: after `watch`'s command it belongs to that command.
 fn asks_help(program: &str, args: &[&str]) -> bool {
-    args.iter()
-        .take_while(|arg| **arg != "--" && (program != "watch" || arg.starts_with('-')))
-        .any(|arg| *arg == "--help")
+    let mut rest = args.iter().take_while(|arg| **arg != "--");
+
+    while let Some(arg) = rest.next() {
+        if *arg == "--help" {
+            return true;
+        }
+        if program == "watch" {
+            if matches!(*arg, "-n" | "--interval" | "-q" | "--equexit") {
+                rest.next();
+            } else if !arg.starts_with('-') {
+                return false;
+            }
+        }
+    }
+    false
 }
 
 /// The command line a dev-shell wrapper takes as one word (`nix develop -c '...'`).
@@ -189,10 +237,12 @@ fn wrapper_script(words: &[String]) -> Option<&str> {
 
 /// A `timeout` wrapper short enough to end the watch. A duration of 0 sets no limit.
 fn timeout_bounds(words: &[String]) -> bool {
-    // a `timeout` the follower takes as an argument (`watch timeout 3 x`) does not end it
+    // a `timeout` taken as an argument, by the follower (`watch timeout 3 x`) or by a shell's script, does not end the call
     let mut rest = words
         .iter()
-        .take_while(|word| !FOLLOWERS.contains(&basename(word)))
+        .take_while(|word| {
+            !FOLLOWERS.contains(&basename(word)) && !SHELLS.contains(&basename(word))
+        })
         .skip_while(|word| basename(word) != "timeout")
         .skip(1);
 
@@ -229,37 +279,60 @@ fn follows(call: &Invocation, reads_file: bool) -> bool {
         "less" => args.contains(&"+F"),
         "journalctl" => follow_flag(&args, "f", "cunpogStUbDM"),
         "dmesg" => follow_flag(&args, "wW", "fln") || args.contains(&"--follow-new"),
-        "kubectl" | "oc" => {
-            after("logs", &args).is_some_and(|rest| follow_flag(rest, "f", "cln"))
-                || after("get", &args).is_some_and(|rest| {
-                    follow_flag(rest, "w", "lnof")
-                        || rest.iter().any(|arg| {
-                            let (name, value) = arg.split_once('=').unwrap_or((arg, "true"));
-                            matches!(name, "--watch" | "--watch-only") && value != "false"
-                        })
-                })
+        "kubectl" | "oc" => follows_cluster(subcommand(&args, &KUBE_VALUE_FLAGS)),
+        "docker" | "podman" => {
+            let rest = subcommand(&args, &DOCKER_VALUE_FLAGS);
+
+            follows_logs(match rest.split_first() {
+                Some((&("compose" | "container" | "service"), below)) => {
+                    subcommand(below, &COMPOSE_VALUE_FLAGS)
+                }
+                _ => rest,
+            })
         }
-        "docker" | "podman" | "docker-compose" | "podman-compose" => {
-            after("logs", &args).is_some_and(|rest| follow_flag(rest, "f", "n"))
+        "docker-compose" | "podman-compose" => {
+            follows_logs(subcommand(&args, &COMPOSE_VALUE_FLAGS))
         }
         "inotifywait" => !exits_within_limit(&args),
         _ => false,
     }
 }
 
-/// The words from `verb` on.
-fn after<'a, 'b>(verb: &str, args: &'a [&'b str]) -> Option<&'a [&'b str]> {
-    args.iter()
-        .position(|arg| *arg == verb)
-        .and_then(|at| args.get(at..))
+/// The words from the subcommand on, past the global options and their values.
+fn subcommand<'a, 'b>(args: &'a [&'b str], value_flags: &[&str]) -> &'a [&'b str] {
+    match args.split_first() {
+        Some((flag, rest)) if flag.starts_with('-') => {
+            let taken = usize::from(value_flags.contains(flag));
+
+            subcommand(rest.get(taken..).unwrap_or_default(), value_flags)
+        }
+        _ => args,
+    }
+}
+
+fn follows_logs(rest: &[&str]) -> bool {
+    rest.first() == Some(&"logs") && follow_flag(rest, "f", "n")
+}
+
+fn follows_cluster(rest: &[&str]) -> bool {
+    match rest.first() {
+        Some(&"logs") => follow_flag(rest, "f", "cln"),
+        Some(&"get") => {
+            follow_flag(rest, "w", "lnof")
+                || rest.iter().any(|arg| {
+                    let (name, value) = arg.split_once('=').unwrap_or((arg, "true"));
+                    matches!(name, "--watch" | "--watch-only") && value != "false"
+                })
+        }
+        _ => false,
+    }
 }
 
 /// `--follow`, or one of `letters` in a short flag cluster before a letter that takes the rest of the word as its value.
 fn follow_flag(args: &[&str], letters: &str, value_letters: &str) -> bool {
     args.iter().take_while(|arg| **arg != "--").any(|arg| {
         if let Some(long) = arg.strip_prefix("--") {
-            return long == "retry" && letters.contains('F')
-                || long.split('=').next() == Some("follow") && !long.ends_with("=false");
+            return long.split('=').next() == Some("follow") && !long.ends_with("=false");
         }
 
         arg.strip_prefix('-').is_some_and(|cluster| {
@@ -376,7 +449,7 @@ fn inner_script<'a>(node: Node<'_>, source: &'a str) -> Option<&'a str> {
         .collect();
     let shell = words
         .iter()
-        .position(|word| matches!(word.rsplit('/').next(), Some("bash" | "sh" | "zsh")))?;
+        .position(|word| matches!(word.rsplit('/').next(), Some(name) if SHELLS.contains(&name)))?;
     let mut rest = words.iter().skip(shell.saturating_add(1));
     rest.find(|word| word.starts_with('-') && word.ends_with('c'))?;
     let quoted = *rest.next()?;
@@ -744,6 +817,16 @@ mod tests {
     #[case::short_watch_off("kubectl get pods -w=false", false)]
     #[case::dashed_file("tail -f -- -app.log", true)]
     #[case::dashed_stdin("make test | tail -f -- -", false)]
+    #[case::split_name("t'a'il -f app.log", true)]
+    #[case::dash("dash -c 'tail -f app.log'", true)]
+    #[case::ksh("ksh -c 'tail -f app.log'", true)]
+    #[case::help_past_value("watch -n 5 --help", false)]
+    #[case::timeout_as_argument("bash -c 'tail -f app.log' timeout 30", true)]
+    #[case::tag_named_logs("docker build -t logs -f Dockerfile .", false)]
+    #[case::context_named_logs("kubectl --context logs apply -f x.yml", false)]
+    #[case::compose_file("docker compose -f c.yml logs -f", true)]
+    #[case::container_logs("docker container logs -f web", true)]
+    #[case::retry_only("tail --retry app.log", false)]
     fn watches(#[case] cmd: &str, #[case] want: bool) {
         assert_eq!(shell_only_watches(cmd), want, "{cmd}");
     }
