@@ -40,7 +40,7 @@ pub fn output_file(tmp: &Path, uid: u32, session: &str, task: &str) -> Option<Pa
         .find(|path| path.symlink_metadata().is_ok_and(|found| found.is_file()))
 }
 
-/// The last lines of `path`, without control characters.
+/// The last lines of `path` as a terminal would leave them, without colours or control characters.
 #[must_use]
 pub fn tail(path: &Path) -> Option<String> {
     let mut file = File::open(path).ok()?;
@@ -48,13 +48,17 @@ pub fn tail(path: &Path) -> Option<String> {
     file.seek(SeekFrom::Start(from)).ok()?;
     let mut bytes = Vec::new();
     file.take(BYTES).read_to_end(&mut bytes).ok()?;
-    let text = String::from_utf8_lossy(&bytes);
+    let text = ob_termtext::strip_ansi(&String::from_utf8_lossy(&bytes));
     let mut lines: Vec<String> = text
         .lines()
         .rev()
         .take(LINES)
         .map(|line| {
-            line.chars()
+            // a carriage return draws over what was there
+            let drawn = line.trim_end_matches('\r').rsplit('\r').next();
+            drawn
+                .unwrap_or_default()
+                .chars()
                 .filter(|ch| *ch == '\t' || !ch.is_control())
                 .collect()
         })
@@ -91,11 +95,11 @@ mod tests {
     }
 
     #[test]
-    fn a_tail_is_the_last_twelve_lines_without_control_bytes() {
+    fn a_tail_is_the_last_twelve_lines_as_a_terminal_leaves_them() {
         let tmp = tempfile::tempdir().expect("tmp");
         let path = tmp.path().join("out");
         let text = (1..=14)
-            .map(|line| format!("\u{1b}{line}\r\n"))
+            .map(|line| format!("\u{7}old\r\u{1b}[32m{line}\u{1b}[0m\r\n"))
             .collect::<Vec<_>>()
             .concat();
         std::fs::write(&path, text).expect("write");

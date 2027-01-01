@@ -220,6 +220,8 @@ struct Session {
     cwd: PathBuf,
     /// The agent's temporary folder, where its commands' output goes.
     tmp: Option<PathBuf>,
+    /// The last lines of each running command, by its call, as last read.
+    tails: Mutex<BTreeMap<String, String>>,
     log: Mutex<Log>,
     /// Lines for the agent's stdin; `None` once it is asked to stop.
     input: Mutex<Option<mpsc::Sender<String>>>,
@@ -254,6 +256,21 @@ impl Session {
             .into_iter()
             .filter_map(|(call, task)| Some((call, output_file(tmp, uid, &id, &task)?)))
             .collect()
+    }
+
+    /// The size of each running command's output and its last lines. Reads files.
+    fn look(&self) -> (Vec<(String, u64)>, BTreeMap<String, String>) {
+        let outputs = self.outputs();
+        let sizes = outputs
+            .iter()
+            .filter_map(|(call, path)| Some((call.clone(), path.metadata().ok()?.len())))
+            .collect();
+        let tails = outputs
+            .into_iter()
+            .filter_map(|(call, path)| Some((call, tail(&path)?)))
+            .collect();
+
+        (sizes, tails)
     }
 
     fn has_commands(&self) -> bool {
@@ -533,6 +550,7 @@ impl ChatHandle {
         let session = Arc::new(Session {
             cwd: invocation.cwd.clone(),
             tmp,
+            tails: Mutex::default(),
             log: Mutex::new(log),
             input: Mutex::new(Some(input)),
             group,
@@ -576,16 +594,10 @@ impl ChatHandle {
     pub fn events(&self, ws: &str, from: usize) -> Option<Events> {
         let session = self.session(ws)?;
         let running = session.running();
-        let tails = if running {
-            session
-                .outputs()
-                .into_iter()
-                .filter_map(|(call, path)| Some((call, tail(&path)?)))
-                .collect()
-        } else {
-            BTreeMap::new()
-        };
+        let mut tails = lock(&session.tails).clone();
         let log = lock(&session.log);
+        // a command that ended since the last read has no tail
+        tails.retain(|call, _| running && log.stream.commands().any(|(id, _)| id == call));
 
         Some(Events {
             running,
@@ -757,13 +769,14 @@ async fn read(
                 told.said(session, &heard.events, Rest::Busy);
             }
             _ = tick.tick(), if session.has_commands() => {
-                let now: Vec<(String, u64)> = crate::meter::tally("chat-tail", || {
-                    session
-                        .outputs()
-                        .into_iter()
-                        .filter_map(|(call, path)| Some((call, path.metadata().ok()?.len())))
-                        .collect()
+                let looked = Arc::clone(session);
+                let looked = tokio::task::spawn_blocking(move || {
+                    crate::meter::tally("chat-tail", || looked.look())
                 });
+                let Ok((now, tails)) = looked.await else {
+                    continue;
+                };
+                *lock(&session.tails) = tails;
                 if now != sizes {
                     sizes = now;
                     (told.publish)(&key(&told.ws));

@@ -61,9 +61,10 @@ struct Row {
 }
 
 impl Row {
-    fn shared(group: &Group) -> Self {
+    fn shared(group: &Group, calls: &[Block]) -> Self {
         let outcome = match (group.running, group.failed) {
-            (true, _) => Outcome::Live("running".into()),
+            (true, 0) => Outcome::Live("running".into()),
+            (true, failed) => Outcome::Live(format!("running \u{b7} {failed} failed").into()),
             (false, 0) => Outcome::Done(None),
             (false, failed) => Outcome::Failed(format!("{failed} failed").into()),
         };
@@ -79,7 +80,17 @@ impl Row {
             outcome,
             changed: ((group.added, group.removed) != (0, 0))
                 .then_some((group.added, group.removed)),
-            error: String::new(),
+            error: calls
+                .iter()
+                .find_map(|block| match block {
+                    Block::Tool(tool) if tool.failed => Some(Self::of(tool).error),
+                    Block::Tool(_)
+                    | Block::User { .. }
+                    | Block::Assistant { .. }
+                    | Block::Thinking { .. }
+                    | Block::Error { .. } => None,
+                })
+                .unwrap_or_default(),
         }
     }
 
@@ -426,7 +437,7 @@ impl OrchestratorThread {
         shell: &WeakEntity<Shell>,
     ) -> ToolCall {
         let id = format!("group:{}", group.first);
-        let row = Row::shared(group);
+        let row = Row::shared(group, calls);
         let mut call = ToolCall::new(
             SharedString::from(id.clone()),
             row.verb,
@@ -435,6 +446,7 @@ impl OrchestratorThread {
             theme,
         )
         .reason(row.reason)
+        .error(row.error)
         .nested(self.calls(calls, theme, shell))
         // a running group stays one row too
         .open(self.open.contains(&(id.clone(), true)));
@@ -743,7 +755,7 @@ mod tests {
             {"type":"tool-end","id":"1"},
             {"type":"tool-start","id":"2","name":"Edit","input":"/w/b.rs"},
             {"type":"detail","id":"2","changed":[2,0]},
-            {"type":"tool-end","id":"2"}
+            {"type":"tool-end","id":"2","output":"Exit code 1\nnot found","failed":true}
         ]}"#;
         let mut thread = OrchestratorThread::default();
         thread.apply(Ok(events.to_owned()));
@@ -751,11 +763,16 @@ mod tests {
             panic!("no group");
         };
 
-        let row = Row::shared(&shared);
+        let row = Row::shared(&shared, thread.transcript.blocks());
 
         assert_eq!(
-            (row.reason.as_str(), row.argument.as_str(), row.changed),
-            ("Edited 2 files", "2 edits", Some((5, 1)))
+            (
+                row.reason.as_str(),
+                row.argument.as_str(),
+                row.changed,
+                row.error.as_str()
+            ),
+            ("Edited 2 files", "2 edits", Some((5, 1)), "not found")
         );
     }
 

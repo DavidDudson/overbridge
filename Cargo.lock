@@ -7342,6 +7342,7 @@ dependencies = [
  "ob-state",
  "ob-sweep",
  "ob-syntax",
+ "ob-termtext",
  "ob-time",
  "ob-turn",
  "ob-units",
