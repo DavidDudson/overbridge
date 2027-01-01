@@ -395,7 +395,7 @@ pub(super) fn header_press(this: &mut Shell, press: Press, cx: &mut Context<'_, 
         Press::Copy(url) => cx.write_to_clipboard(ClipboardItem::new_string(url)),
         Press::Apps => header_action(this, HeaderAction::Apps, cx),
         // These need the window, which `header_bar` has.
-        Press::Browser | Press::Turns | Press::Requests | Press::Proposals => {}
+        Press::Browser | Press::Turns | Press::Requests | Press::Proposals | Press::Plan => {}
         Press::CloseApps => {
             this.header.apps.close_from_outside();
         }
@@ -517,6 +517,8 @@ pub(super) fn header_bar(this: &Shell, cx: &Context<'_, Shell>) -> Option<AnyEle
                     shell.press_turns(window, cx);
                 } else if press == Press::Requests {
                     requests_side::press(shell, window, cx);
+                } else if press == Press::Plan {
+                    artifacts_host::show_plan(shell, window, cx);
                 } else if press == Press::Proposals {
                     proposals_side::press(shell, window, cx);
                 } else {
@@ -578,6 +580,7 @@ pub(super) fn header_bar(this: &Shell, cx: &Context<'_, Shell>) -> Option<AnyEle
         turns: this.turns_shown(),
         requests: requests_side::waiting_in(this, workspace),
         proposals: proposals_side::waiting_in(this, workspace),
+        plan_waiting: artifacts_host::plan_waiting(this, workspace),
         open: top.details_open,
         failures: if this.popover.open() == Some(&Target::Checks) {
             Failures::Shown(status_bar::epoch_ms())
@@ -601,7 +604,10 @@ pub(super) fn header_bar(this: &Shell, cx: &Context<'_, Shell>) -> Option<AnyEle
     Some(pr_header_view::header(
         &header,
         bar,
-        artifacts_host::button(this, cx),
+        [
+            artifacts_host::plan_button(this, cx),
+            artifacts_host::button(this, cx),
+        ],
         &this.theme,
         &on_press,
     ))

@@ -9,13 +9,13 @@ use gpui_component::text::TextView;
 use ob_gui_api::control_ids::{
     ARTIFACTS_COPY_LINK, ARTIFACTS_EDITOR, ARTIFACTS_FOLD, ARTIFACTS_OPEN_FILE,
     ARTIFACTS_OPEN_LINK, ARTIFACTS_PASTE, ARTIFACTS_PLAY, ARTIFACTS_PROBLEM, ARTIFACTS_SCOPE,
-    ARTIFACTS_SELECT, ARTIFACTS_SOURCE, ARTIFACTS_TAB, ControlId, HEADER_ARTIFACTS,
+    ARTIFACTS_SELECT, ARTIFACTS_SOURCE, ARTIFACTS_TAB, ControlId, HEADER_ARTIFACTS, HEADER_PLAN,
 };
 use ob_gui_api::metrics::{radius, size, space, text};
 use ob_gui_api::{Theme, Token};
 use ob_gui_diff::CodeRef;
 use ob_gui_views::{FetchError, PlanApprovals, ViewKey, artifact_link_call};
-use ob_proto::gui::{ArtifactCategory, ArtifactLine, ArtifactRow};
+use ob_proto::gui::{ArtifactCategory, ArtifactKind, ArtifactLine, ArtifactRow};
 
 use super::popout_host::{self, Panel};
 use super::{PAD, Shell, header_row, split_view, view_mode_host};
@@ -66,7 +66,11 @@ pub(super) fn picked(shell: &Shell) -> Option<String> {
 fn drawn(shell: &Shell, ws: &str) -> Option<Side> {
     split_view::drawn_sides(shell, ws)
         .into_iter()
-        .find(|&side| shell.diff.column.sides.of(side) == Content::Artifacts)
+        .find(|&side| shell.diff.column.sides.of(side).reads())
+}
+
+fn showing(shell: &Shell, ws: &str, content: Content) -> bool {
+    drawn(shell, ws).is_some_and(|side| shell.diff.column.sides.of(side) == content)
 }
 
 /// Reads what the focused workspace and scope ask for. Cheap when nothing changed.
@@ -83,6 +87,8 @@ pub(super) fn sync(shell: &mut Shell, cx: &Context<'_, Shell>) {
     if gone {
         shell.artifacts.hover = Hover::default();
     }
+    let plan = shell.diff.column.sides.shows(Content::Plan);
+    shell.artifacts.model.set_plans_only(plan);
     plan_view::show_waiting(shell);
     let out = popout_host::out(shell, Panel::Artifacts);
     if focused.is_some_and(|ws| out || drawn(shell, &ws).is_some())
@@ -121,35 +127,49 @@ pub(super) fn read(
     changed
 }
 
-pub(super) fn toggle(shell: &mut Shell, window: &mut Window, cx: &mut Context<'_, Shell>) {
-    if popout_host::raise(shell, Panel::Artifacts, cx) {
+pub(super) fn toggle(
+    shell: &mut Shell,
+    content: Content,
+    window: &mut Window,
+    cx: &mut Context<'_, Shell>,
+) {
+    // the window of the artifacts comes back to its side to show the plan
+    if content == Content::Artifacts && popout_host::raise(shell, Panel::Artifacts, cx) {
         return;
     }
     let Some(ws) = shell.controller.workspaces().focused().map(str::to_owned) else {
         return;
     };
     let Some(sides) = split_view::split_sides(shell) else {
-        shell.notice = Some("Widen the window to read artifacts".to_owned());
+        let what = content.label().to_lowercase();
+        shell.notice = Some(format!("Widen the window to read the {what}"));
         cx.notify();
         return;
     };
-    let shown = drawn(shell, &ws);
-    let (side, content) = match (shown, sides.side_of(Content::Artifacts)) {
-        (Some(side), _) => (
+    let reading = [Content::Artifacts, Content::Plan]
+        .into_iter()
+        .find_map(|reader| sides.side_of(reader));
+    let (side, next) = match (
+        showing(shell, &ws, content),
+        sides.side_of(content),
+        reading,
+    ) {
+        (true, Some(side), _) => (
             side,
             sides.restored(popout_host::in_column(shell, shell.artifacts.replaced)),
         ),
-        (None, Some(side)) => (side, Content::Artifacts),
-        (None, None) => (sides.beside_agent(), Content::Artifacts),
+        (_, Some(side), _) | (_, None, Some(side)) => (side, content),
+        (_, None, None) => (sides.beside_agent(), content),
     };
-    if sides.of(side) != Content::Artifacts {
+    if !sides.of(side).reads() {
         shell.artifacts.replaced = Some(sides.of(side));
     }
-    shell.diff.column.sides = sides.picked(side, content);
+    shell.diff.column.sides = sides.picked(side, next);
+    shell.artifacts.model.set_plans_only(next == Content::Plan);
     shell.diff.column.reveal(side);
     shell.diff.column.blur();
     shell.save_layout(cx);
-    if content == Content::Artifacts {
+    if next == content {
         window.focus(&shell.focus, cx);
     } else {
         shell.focus_tab(window, cx);
@@ -160,8 +180,51 @@ pub(super) fn toggle(shell: &mut Shell, window: &mut Window, cx: &mut Context<'_
 /// Alt-O, which does nothing off the agent screen or under a tab.
 pub(super) fn chord(shell: &mut Shell, window: &mut Window, cx: &mut Context<'_, Shell>) {
     if shell.controller.screen() == Screen::Fleet && shell.open_tab().is_none() {
-        toggle(shell, window, cx);
+        toggle(shell, Content::Artifacts, window, cx);
     }
+}
+
+/// Brings the Plan side up, leaving it where it is when it already shows.
+pub(super) fn show_plan(shell: &mut Shell, window: &mut Window, cx: &mut Context<'_, Shell>) {
+    let ws = shell.controller.workspaces().focused();
+    if ws.is_some_and(|ws| !showing(shell, ws, Content::Plan)) {
+        toggle(shell, Content::Plan, window, cx);
+    }
+}
+
+/// Whether a plan of `ws` waits for approval.
+pub(super) fn plan_waiting(shell: &Shell, ws: &str) -> bool {
+    shell.artifacts.plans.waiting_in().contains(ws)
+}
+
+/// The workspace header's plan icon, while the workspace has a plan.
+pub(super) fn plan_button(shell: &Shell, cx: &Context<'_, Shell>) -> Option<AnyElement> {
+    let ws = shell.controller.workspaces().focused()?;
+    if shell.controller.screen() != Screen::Fleet {
+        return None;
+    }
+    shell
+        .artifacts
+        .model
+        .own()
+        .find(|row| row.kind == ArtifactKind::Plan)?;
+    let weak = cx.weak_entity();
+    let button = IconButton::new("header-plan", Content::Plan.icon(), "Plan", &shell.theme)
+        .on(showing(shell, ws, Content::Plan))
+        .on_press(HEADER_PLAN, move |_, window, cx| {
+            let _gone = weak.update(cx, |shell, cx| toggle(shell, Content::Plan, window, cx));
+        });
+
+    Some(
+        div()
+            .debug_selector(|| "header-plan".to_owned())
+            .flex_none()
+            .self_stretch()
+            .flex()
+            .items_center()
+            .child(button)
+            .into_any_element(),
+    )
 }
 
 /// The workspace header's icon, while the workspace has artifacts. Hovering it lists them.
@@ -178,10 +241,12 @@ pub(super) fn button(shell: &Shell, cx: &Context<'_, Shell>) -> Option<AnyElemen
         "Artifacts",
         &shell.theme,
     )
-    .on(drawn(shell, ws).is_some())
+    .on(showing(shell, ws, Content::Artifacts))
     .untipped()
     .on_press(HEADER_ARTIFACTS, move |_, window, cx| {
-        let _gone = weak.update(cx, |shell, cx| toggle(shell, window, cx));
+        let _gone = weak.update(cx, |shell, cx| {
+            toggle(shell, Content::Artifacts, window, cx)
+        });
     });
     let Hover { icon, list: over } = shell.artifacts.hover;
     let open = (icon || over).then(|| {
@@ -309,8 +374,8 @@ fn open(shell: &mut Shell, id: &str, window: &mut Window, cx: &mut Context<'_, S
     shell.artifacts.model.pick_own(id);
     shell.artifacts.scroll.set_offset(gpui::Point::default());
     let ws = shell.controller.workspaces().focused();
-    if ws.is_some_and(|ws| drawn(shell, ws).is_none()) {
-        toggle(shell, window, cx);
+    if ws.is_some_and(|ws| !showing(shell, ws, Content::Artifacts)) {
+        toggle(shell, Content::Artifacts, window, cx);
     }
     cx.notify();
 }
@@ -382,19 +447,27 @@ fn settings(shell: &Shell, cx: &Context<'_, Shell>) -> Vec<Entry> {
         },
     );
 
-    [
-        Some(paste),
-        Some(act(cx, ARTIFACTS_SCOPE, scope, move |shell, _, _| {
-            shell.artifacts.model.set_all(!all);
-        })),
-        Some(act(cx, ARTIFACTS_SOURCE, form, move |shell, _, _| {
-            shell.artifacts.model.set_as_source(!source);
-        })),
-        edit,
-    ]
-    .into_iter()
-    .flatten()
-    .collect()
+    let listing = (!model.plans_only()).then(|| {
+        [
+            paste,
+            act(cx, ARTIFACTS_SCOPE, scope, move |shell, _, _| {
+                shell.artifacts.model.set_all(!all);
+            }),
+        ]
+    });
+
+    listing
+        .into_iter()
+        .flatten()
+        .map(Some)
+        .chain([
+            Some(act(cx, ARTIFACTS_SOURCE, form, move |shell, _, _| {
+                shell.artifacts.model.set_as_source(!source);
+            })),
+            edit,
+        ])
+        .flatten()
+        .collect()
 }
 
 /// Registers the claude.ai link on the clipboard with the workspace shown.
@@ -468,14 +541,15 @@ fn tabs(shell: &Shell, cx: &Context<'_, Shell>) -> Option<Control> {
     let model = &shell.artifacts.model;
     let picked = model.row().map(|row| (&row.ws, &row.id));
     // the flag says whether the line is a tab too; the menu lists every line
+    let rows: Vec<&ArtifactRow> = model.listed().collect();
     let lines: Vec<(String, TabAct, bool, bool)> = model
-        .lines(model.rows().iter())
+        .lines(rows.iter().copied())
         .into_iter()
         .filter_map(|line| match line {
             ArtifactLine::Row(index) => {
-                let row = model.rows().get(index)?;
+                let row = rows.get(index)?;
                 let title = row.title.replace(char::is_control, " ");
-                let title = if model.all() {
+                let title = if model.all() && !model.plans_only() {
                     format!("{} · {title}", row.ws)
                 } else {
                     title
@@ -544,7 +618,12 @@ fn tabs(shell: &Shell, cx: &Context<'_, Shell>) -> Option<Control> {
 
 fn header(shell: &Shell, ws: &str, cx: &Context<'_, Shell>) -> Div {
     let model = &shell.artifacts.model;
-    let width = shell.side_width(ws, Content::Artifacts);
+    let content = if model.plans_only() {
+        Content::Plan
+    } else {
+        Content::Artifacts
+    };
+    let width = shell.side_width(ws, content);
     let tabs = tabs(shell, cx);
     // the picked title stands in for tabs that moved into the menu
     let hint = tabs
@@ -812,12 +891,28 @@ pub(super) fn location(shell: &Shell) -> Option<String> {
 /// The side's body: the header with a tab per artifact, then the picked one.
 pub(super) fn area(shell: &Shell, ws: &str, cx: &Context<'_, Shell>) -> AnyElement {
     let model = &shell.artifacts.model;
+    let plan = model.plans_only();
     let body = match model.failure() {
         Some(why) => {
             crate::lines_view::fault(&format!("{ws}: artifacts: {why}"));
-            muted(shell, "Artifacts unavailable").into_any_element()
+            let what = if plan {
+                "Plan unavailable"
+            } else {
+                "Artifacts unavailable"
+            };
+            muted(shell, what).into_any_element()
         }
-        None if model.loading() => muted(shell, "Loading artifacts").into_any_element(),
+        None if model.loading() => {
+            let what = if plan {
+                "Loading plan"
+            } else {
+                "Loading artifacts"
+            };
+            muted(shell, what).into_any_element()
+        }
+        None if plan && model.listed().next().is_none() => {
+            muted(shell, "No plan yet").into_any_element()
+        }
         None if model.rows().is_empty() => empty(shell, ws, cx),
         None => div()
             .flex_1()

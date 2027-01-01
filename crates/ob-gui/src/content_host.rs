@@ -106,6 +106,7 @@ pub(super) fn toggle(shell: &mut Shell, content: Content, cx: &mut Context<'_, S
         | Content::Editor
         | Content::Turns
         | Content::Artifacts
+        | Content::Plan
         | Content::Findings
         | Content::KeyChanges => {}
     }
@@ -303,6 +304,7 @@ pub(super) fn single(shell: &Shell, ws: &str, cx: &Context<'_, Shell>) -> Option
         | Content::Editor
         | Content::Turns
         | Content::Artifacts
+        | Content::Plan
         | Content::Findings
         | Content::KeyChanges => return None,
     })

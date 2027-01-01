@@ -45,6 +45,7 @@ impl Panel {
             | Content::Ci
             | Content::Requests
             | Content::Proposals
+            | Content::Plan
             | Content::Feedback => None,
         }
     }
@@ -181,7 +182,10 @@ pub(super) fn raise(shell: &Shell, panel: Panel, cx: &mut Context<'_, Shell>) ->
 /// A side that shows the panel again takes it back from its window.
 pub(super) fn sync(shell: &mut Shell, cx: &mut Context<'_, Shell>) {
     for panel in Panel::ALL {
-        if !shell.diff.column.sides.shows(panel.content()) {
+        let sides = shell.diff.column.sides;
+        // the plan is read by the artifacts reader, so it takes the window back too
+        let read = panel == Panel::Artifacts && sides.shows(Content::Plan);
+        if !read && !sides.shows(panel.content()) {
             continue;
         }
         let Some(popout) = shell.popouts.slot(panel).take() else {

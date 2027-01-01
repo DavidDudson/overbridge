@@ -266,10 +266,12 @@ pub(super) fn bar(shell: &Shell, ws: &str, side: Side, cx: &Context<'_, Shell>) 
         | Content::Ci
         | Content::Requests
         | Content::Proposals
+        | Content::Plan
         | Content::KeyChanges
         | Content::Feedback => artifacts_host::location(shell),
     };
-    let comment = (content == Content::Artifacts)
+    let comment = content
+        .reads()
         .then(|| artifacts_host::comments_view::pick_button(shell, cx))
         .flatten();
     let row = div()

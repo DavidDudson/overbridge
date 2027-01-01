@@ -172,6 +172,7 @@ fn side_session(shell: &Shell, ws: &str, side: Side) -> Option<String> {
         | Content::Ci
         | Content::Requests
         | Content::Proposals
+        | Content::Plan
         | Content::Feedback => None,
     }
 }
@@ -229,6 +230,7 @@ pub(super) fn terminals_shown(shell: &Shell, ws: &str) -> Vec<PaneKind> {
             | Content::Ci
             | Content::Requests
             | Content::Proposals
+            | Content::Plan
             | Content::Feedback => None,
         })
         .collect()
@@ -498,7 +500,7 @@ pub(super) fn side_pane(
         (None, Content::Browser) => browser_host::area(shell, ws, cx),
         (None, Content::Editor) => no_editor(shell, ws, cx),
         (None, Content::Turns) => shell.turns_content(ws, cx),
-        (None, Content::Artifacts) => artifacts_host::area(shell, ws, cx),
+        (None, Content::Artifacts | Content::Plan) => artifacts_host::area(shell, ws, cx),
         (None, Content::Findings) => findings_glue::area(shell, cx),
         (None, Content::Inbox) => inbox_host::area(shell, ws, cx),
         (None, Content::Tasks) => content_host::tasks(shell, ws, cx),

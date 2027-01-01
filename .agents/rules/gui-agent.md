@@ -32,4 +32,5 @@ paths:
 - Hold a workspace's terminal agent (`Terminals::hold`) while its SDK view is chosen or being switched to. The choice is `sdk-view` in `gui-layout.json`.
 - Draw the SDK view's pending `AskUserQuestion` under its thread (`sdk_ask.rs`) from `PromptPane`, which holds the picks, and answer it only with a `question-reply` to `/chat/<ws>/command`. Draw an option's preview as text, without tags when it is HTML.
 - Approve a waiting plan only on the document whose text is the prompt's plan (`PlanApprovals`), once per request, with no button when none waits. Unsent comments go first, as a deny note, so the agent stays in plan mode; an approval sets the mode in the same reply.
+- The Plan side (`Content::Plan`) is the artifacts reader listing only the shown workspace's plans: it and Artifacts never both have a side, and its buttons approve or reject (a deny) as the document's do. While a plan waits the PR header offers it by name.
 - `gui-chat.enabled` stays off by default.

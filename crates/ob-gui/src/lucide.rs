@@ -68,6 +68,7 @@ lucide! {
     Lock => "lock",
     Inbox => "inbox",
     LayoutGrid => "layout-grid",
+    ClipboardList => "clipboard-list",
     ListChecks => "list-checks",
     Loader => "loader",
     Maximize => "maximize",

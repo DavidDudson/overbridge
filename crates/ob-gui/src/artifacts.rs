@@ -23,6 +23,8 @@ pub(crate) struct Model {
     plans_waiting: BTreeSet<String>,
     /// The plan last picked for its wait, so one is picked once while its workspace stays shown.
     plan_picked: Option<Id>,
+    /// The Plan side shows: only the plans of the workspace shown are listed.
+    plans_only: bool,
     /// The categories turned from how they start.
     flipped: BTreeSet<ArtifactCategory>,
     /// The artifact last asked for and the write time it had then.
@@ -53,6 +55,7 @@ impl Model {
             self.plan_picked = None;
         }
         self.ws = ws.map(str::to_owned);
+        self.repick();
         let wanted = self.list_key();
         if self.listed == wanted {
             return None;
@@ -101,7 +104,7 @@ impl Model {
                 }
                 self.note_written(rows.as_deref().unwrap_or_default());
                 self.rows = Some(rows);
-                let kept = self.row().is_some();
+                let kept = self.row().is_some_and(|row| self.lists(row));
                 if !kept {
                     self.picked = self.first();
                 }
@@ -216,6 +219,9 @@ impl Model {
 
     /// The first artifact of an open category, else the newest.
     fn first(&self) -> Option<Id> {
+        if self.plans_only {
+            return self.current_plan();
+        }
         let open = self.lines(self.rows().iter());
         let listed = open.into_iter().find_map(|line| match line {
             ArtifactLine::Row(index) => self.rows().get(index),
@@ -227,6 +233,48 @@ impl Model {
 
     pub(crate) fn set_plans_waiting(&mut self, waiting: BTreeSet<String>) {
         self.plans_waiting = waiting;
+    }
+
+    fn lists(&self, row: &ArtifactRow) -> bool {
+        !self.plans_only || (Some(&row.ws) == self.ws.as_ref() && row.kind == ArtifactKind::Plan)
+    }
+
+    /// The artifacts the side on screen lists.
+    pub(crate) fn listed(&self) -> impl Iterator<Item = &ArtifactRow> {
+        self.rows().iter().filter(|row| self.lists(row))
+    }
+
+    pub(crate) const fn plans_only(&self) -> bool {
+        self.plans_only
+    }
+
+    pub(crate) fn set_plans_only(&mut self, plans_only: bool) {
+        if self.plans_only != plans_only {
+            self.plans_only = plans_only;
+            self.repick();
+        }
+    }
+
+    /// Replaces a pick the side does not list.
+    fn repick(&mut self) {
+        if !self.row().is_some_and(|row| self.lists(row)) {
+            self.picked = self.first();
+        }
+    }
+
+    /// The waiting plan, else the newest one, a plan-mode document before any other.
+    fn current_plan(&self) -> Option<Id> {
+        let of_plan_mode = |row: &ArtifactRow| row.source == "plan mode";
+
+        self.waiting_plan().or_else(|| {
+            self.listed()
+                .max_by(|one, other| {
+                    of_plan_mode(one)
+                        .cmp(&of_plan_mode(other))
+                        .then(one.at.get().total_cmp(&other.at.get()))
+                })
+                .map(id_of)
+        })
     }
 
     /// Picks the waiting plan of the workspace shown, once.
@@ -362,6 +410,28 @@ mod tests {
 
     fn plans(rows: &[(&str, &str, u64)]) -> String {
         list(rows).replace("\"tmp\"", "\"plan mode\"")
+    }
+
+    #[test]
+    fn the_plan_side_lists_the_workspaces_plans_and_picks_the_current_one() {
+        let mut model = Model::default();
+        model.set_all(true);
+        model.focus(Some("w1"));
+        let rows = list(&[("w1", "note", 9), ("w2", "other", 8), ("w1", "doc", 1)]);
+        let rows = rows.replacen(
+            "\"kind\":\"plan\",\"title\":\"note\"",
+            "\"kind\":\"check\",\"title\":\"note\"",
+            1,
+        );
+        model.apply(&ViewKey::Artifacts(None), Ok(&rows));
+
+        model.set_plans_only(true);
+        let shown: Vec<&str> = model.listed().map(|row| row.id.as_str()).collect();
+
+        assert_eq!(
+            (shown, model.row().map(|row| row.id.as_str())),
+            (vec!["doc"], Some("doc"))
+        );
     }
 
     #[test]
