@@ -391,8 +391,10 @@ impl Pattern {
     }
 
     #[must_use]
-    pub fn find(&self, text: &str) -> Option<regress::Match> {
-        self.0.as_ref().and_then(|regex| regex.find(text))
+    pub fn captures<'text>(&self, text: &'text str) -> Option<Captures<'text>> {
+        let found = self.0.as_ref()?.find(text)?;
+
+        Some(Captures { found, text })
     }
 }
 
@@ -409,9 +411,18 @@ static FILE_HEAD: LazyLock<Pattern> = LazyLock::new(|| {
     )
 });
 
-#[must_use]
-pub fn group<'text>(found: &regress::Match, text: &'text str, at: usize) -> Option<&'text str> {
-    found.group(at).and_then(|span| text.get(span))
+/// The groups of one match.
+#[derive(Debug)]
+pub struct Captures<'text> {
+    found: regress::Match,
+    text: &'text str,
+}
+
+impl<'text> Captures<'text> {
+    #[must_use]
+    pub fn get(&self, at: usize) -> Option<&'text str> {
+        self.found.group(at).and_then(|span| self.text.get(span))
+    }
 }
 
 /// Add `file` to the insertion-ordered groups unless present.
@@ -440,13 +451,13 @@ fn group_lines(
     let mut file: Option<String> = None;
 
     for line in lines {
-        if let Some(found) = FILE_REF.find(line) {
-            let named = group(&found, line, 1).unwrap_or(key).to_owned();
+        if let Some(found) = FILE_REF.captures(line) {
+            let named = found.get(1).unwrap_or(key).to_owned();
 
             add_line(groups, &named, line);
             file = Some(named);
-        } else if let Some(found) = FILE_HEAD.find(line) {
-            let named = group(&found, line, 1).unwrap_or(key).to_owned();
+        } else if let Some(found) = FILE_HEAD.captures(line) {
+            let named = found.get(1).unwrap_or(key).to_owned();
 
             touch(groups, &named);
             file = Some(named);

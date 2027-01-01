@@ -2,7 +2,7 @@
 
 use std::sync::LazyLock;
 
-use ob_check::changed::summary::{Cache, Outcome, Pattern, Row, TaskRun, group};
+use ob_check::changed::summary::{Cache, Outcome, Pattern, Row, TaskRun};
 
 static HEADER: LazyLock<Pattern> = LazyLock::new(|| {
     Pattern::new(
@@ -44,13 +44,13 @@ impl Scan {
     }
 
     fn failed_task(&mut self, line: &str) {
-        let Some(found) = FAILED_TASK.find(line) else {
+        let Some(found) = FAILED_TASK.captures(line) else {
             return;
         };
         let key = format!(
             "{}:{}",
-            group(&found, line, 1).unwrap_or_default(),
-            group(&found, line, 2).unwrap_or_default()
+            found.get(1).unwrap_or_default(),
+            found.get(2).unwrap_or_default()
         );
 
         if !self.failed_tasks.contains(&key) {
@@ -59,16 +59,17 @@ impl Scan {
     }
 
     fn line(&mut self, line: &str) {
-        if let Some(found) = HEADER.find(line) {
-            let note_hit = group(&found, line, 3)
+        if let Some(found) = HEADER.captures(line) {
+            let note_hit = found
+                .get(3)
                 .is_some_and(|note| note.to_ascii_lowercase().contains("cache"));
 
             self.header(
-                group(&found, line, 1).unwrap_or_default(),
-                group(&found, line, 2).unwrap_or_default(),
+                found.get(1).unwrap_or_default(),
+                found.get(2).unwrap_or_default(),
                 note_hit,
             );
-        } else if FAILED_HEAD.find(line).is_some() {
+        } else if FAILED_HEAD.captures(line).is_some() {
             self.in_failed = true;
             self.current = None;
         } else if self.in_failed {

@@ -2,6 +2,8 @@
 paths:
   - "crates/ob-checkq/**"
   - "crates/ob-check/**"
+  - "crates/ob-provider-nx-run/**"
+  - "crates/ob-provider-rust-run/**"
   - "crates/ob-checks/**"
   - "crates/ob-config/src/root/machine.rs"
   - "crates/ob-machine/src/reclaim*.rs"
