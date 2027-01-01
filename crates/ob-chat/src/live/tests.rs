@@ -106,6 +106,13 @@ fn a_repeated_init_reports_the_session_once() {
 }
 
 #[rstest]
+#[case::clear(json!({"type":"conversation_reset","trigger":"clear"}), ChatEvent::Cleared)]
+#[case::compact(json!({"type":"system","subtype":"compact_boundary"}), ChatEvent::Compacted)]
+fn a_conversation_command_says_what_it_did(#[case] line: Value, #[case] want: ChatEvent) {
+    assert_eq!(heard(&mut LiveStream::default(), &line), [want]);
+}
+
+#[rstest]
 #[case::success(json!({"type":"result","is_error":false,"result":"done"}), vec![ChatEvent::TurnEnd { failed: false }])]
 #[case::failure(
     json!({"type":"result","is_error":true,"result":"no credit"}),

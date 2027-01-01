@@ -37,8 +37,11 @@ pub(crate) fn record_start(root: &Path, ws: &str) {
     if !folder.is_dir() {
         return;
     }
-    let off = ob_config::load_root_layers(&root.join(ob_config::ROOT_CONFIG_FILE))
-        .map_or_default(|layers| ob_ws::mods_off(layers.to_json()));
+    let off = ob_config::load_root_layers(
+        &root.join(ob_config::ROOT_CONFIG_FILE),
+        crate::providers::PROVIDERS.vocabulary(),
+    )
+    .map_or_default(|layers| ob_ws::mods_off(layers.to_json()));
 
     if let Err(err) = ob_ws::record_launched_off(&folder, &off) {
         tracing::warn!(workspace = %ws, error = %err, "could not record which mods the agent started without");
@@ -47,7 +50,10 @@ pub(crate) fn record_start(root: &Path, ws: &str) {
 
 /// None when the root config does not load: the screen's own read says why.
 pub(crate) fn rows(root: &Path, meta: &Path, chats: &[String]) -> Vec<ModRow> {
-    let Ok(layers) = ob_config::load_root_layers(&root.join(ob_config::ROOT_CONFIG_FILE)) else {
+    let Ok(layers) = ob_config::load_root_layers(
+        &root.join(ob_config::ROOT_CONFIG_FILE),
+        crate::providers::PROVIDERS.vocabulary(),
+    ) else {
         return Vec::new();
     };
     let config = layers.to_json();

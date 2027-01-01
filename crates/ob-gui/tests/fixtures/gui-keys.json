@@ -70,7 +70,8 @@
       ["Alt-O", "Artifacts"],
       ["Alt-K", "Tasks"],
       ["Alt-U", "Inbox"],
-      ["Ctrl-,", "Settings"]
+      ["Ctrl-,", "Settings"],
+      ["Ctrl-O", "Agent view: show or hide the newest command's output"]
     ]
   },
   {

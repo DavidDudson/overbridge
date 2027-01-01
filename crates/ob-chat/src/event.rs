@@ -62,6 +62,14 @@ pub enum ChatEvent {
         model: String,
         mode: String,
     },
+    /// The slash commands and skills a live session takes.
+    Commands {
+        commands: Vec<SlashCommand>,
+    },
+    /// The conversation was emptied; what came before is no longer in context.
+    Cleared,
+    /// What came before was summarised.
+    Compacted,
     /// A tool waits to be allowed.
     PermissionRequest {
         request: String,
@@ -85,6 +93,20 @@ pub enum ChatEvent {
     Error {
         text: String,
     },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize, JsonSchema)]
+pub struct SlashCommand {
+    /// Without its slash.
+    pub name: String,
+    #[serde(default)]
+    pub description: String,
+    /// What may follow the name, empty when nothing does.
+    #[serde(default)]
+    pub hint: String,
+    /// The agent's own, not one a project or plugin adds.
+    #[serde(default)]
+    pub builtin: bool,
 }
 
 #[cfg(test)]
