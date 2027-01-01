@@ -112,6 +112,7 @@ pub(super) fn control(shell: &Shell, cx: &Context<'_, Shell>) -> AnyElement {
     let slot = div()
         .id("milestones-hover")
         .debug_selector(|| "title-milestones".to_owned())
+        .flex_basis(px(f32::from(size::CONTROL_BAR)))
         .min_w(px(f32::from(size::CONTROL_BAR)))
         .overflow_hidden()
         .on_hover(move |&over, _, cx| {
