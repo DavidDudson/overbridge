@@ -9,9 +9,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::Cron;
 
-/// One scheduled task.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-#[serde(rename_all = "kebab-case", deny_unknown_fields)]
+/// One scheduled task. A layer may set only some fields, so completeness is checked on the merged section.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "kebab-case", deny_unknown_fields, default)]
 pub struct Schedule {
     /// When it runs: minute, hour, day of month, month and weekday, as in crontab.
     pub cron: String,
@@ -69,8 +69,12 @@ impl SchedulesSection {
                 .parse::<Cron>()
                 .err()
                 .map(|why| format!("{path}.cron: {why}"));
-            let repo = (!registered(&job.repo))
-                .then(|| format!("{path}.repo: `{}` is not in repos.toml", job.repo));
+            let repo = if job.repo.is_empty() {
+                Some(format!("{path}.repo: is empty"))
+            } else {
+                (!registered(&job.repo))
+                    .then(|| format!("{path}.repo: `{}` is not in repos.toml", job.repo))
+            };
             let task = job
                 .task
                 .trim()
@@ -96,6 +100,22 @@ mod tests {
         let section = SchedulesSection::load(&json!({})).unwrap();
 
         assert_eq!((section.time_zone.as_str(), section.jobs.len()), ("UTC", 0));
+    }
+
+    #[test]
+    fn a_job_missing_fields_is_reported() {
+        let section = SchedulesSection::load(&json!({ "schedules": {
+            "jobs": { "part": { "task": "audit" } },
+        } }))
+        .unwrap();
+
+        assert_eq!(
+            section.problems(|_| true),
+            [
+                "schedules.jobs.part.cron: needs 5 fields (minute hour day month weekday), got 0",
+                "schedules.jobs.part.repo: is empty",
+            ]
+        );
     }
 
     #[test]

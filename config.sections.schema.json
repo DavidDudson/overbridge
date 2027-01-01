@@ -1646,28 +1646,26 @@
           "description": "The schedules by name. None by default.",
           "type": "object",
           "additionalProperties": {
-            "description": "One scheduled task.",
+            "description": "One scheduled task. A layer may set only some fields, so completeness is checked on the merged section.",
             "type": "object",
             "properties": {
               "cron": {
                 "description": "When it runs: minute, hour, day of month, month and weekday, as in crontab.",
-                "type": "string"
+                "type": "string",
+                "default": ""
               },
               "repo": {
                 "description": "The registered repo it runs in.",
-                "type": "string"
+                "type": "string",
+                "default": ""
               },
               "task": {
                 "description": "What the run is asked to do.",
-                "type": "string"
+                "type": "string",
+                "default": ""
               }
             },
-            "additionalProperties": false,
-            "required": [
-              "cron",
-              "repo",
-              "task"
-            ]
+            "additionalProperties": false
           },
           "default": {}
         }

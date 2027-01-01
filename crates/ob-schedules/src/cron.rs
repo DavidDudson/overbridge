@@ -199,7 +199,10 @@ impl Cron {
         std::iter::successors(Some(from), |date| date.tomorrow().ok())
             .take(SEARCH_DAYS)
             .filter(|date| self.runs_on(*date))
-            .find_map(|date| self.times_on(date, zone).filter(|time| *time > now).min())
+            // A clock jump can carry a run past midnight, behind the next date's.
+            .filter_map(|date| self.times_on(date, zone).filter(|time| *time > now).min())
+            .take(2)
+            .min()
     }
 
     /// The latest run at or before `now`; none only before the first date jiff holds.
@@ -210,7 +213,9 @@ impl Cron {
         std::iter::successors(Some(today), |date| date.yesterday().ok())
             .take(SEARCH_DAYS)
             .filter(|date| self.runs_on(*date))
-            .find_map(|date| self.times_on(date, zone).filter(|time| *time <= now).max())
+            .filter_map(|date| self.times_on(date, zone).filter(|time| *time <= now).max())
+            .take(2)
+            .max()
     }
 }
 
@@ -223,6 +228,22 @@ mod tests {
 
     fn at(text: &str) -> Timestamp {
         text.parse().unwrap()
+    }
+
+    /// Pyongyang's clocks jumped from 23:30 on 2018-05-04 to midnight, so that day's 23:45 ran at 00:15.
+    #[rstest]
+    #[case::before_both("2018-05-04T14:31:00Z", "2018-05-04T14:30:00Z", "2018-05-04T15:00:00Z")]
+    #[case::after_both("2018-05-04T15:20:00Z", "2018-05-04T15:15:00Z", "2018-05-04T15:45:00Z")]
+    fn a_run_carried_past_midnight_keeps_its_order(
+        #[case] now: &str,
+        #[case] last: &str,
+        #[case] next: &str,
+    ) {
+        let cron: Cron = "0,45 0,23 * * *".parse().unwrap();
+        let zone = TimeZone::get("Asia/Pyongyang").unwrap();
+
+        assert_eq!(cron.last_at_or_before(at(now), &zone), Some(at(last)));
+        assert_eq!(cron.next_after(at(now), &zone), Some(at(next)));
     }
 
     /// 2027-01-01 is a Friday.
