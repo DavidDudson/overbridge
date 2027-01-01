@@ -31,6 +31,20 @@ fn running(root: &Path, meta: &Path, chats: &[String]) -> Vec<Running> {
         .collect()
 }
 
+/// Keep what the agent just started in `ws` leaves off. A spec that is only read starts nothing, so only a start calls this.
+pub(crate) fn record_start(root: &Path, ws: &str) {
+    let folder = root.join(ws);
+    if !folder.is_dir() {
+        return;
+    }
+    let off = ob_config::load_root_layers(&root.join(ob_config::ROOT_CONFIG_FILE))
+        .map_or_default(|layers| ob_ws::mods_off(layers.to_json()));
+
+    if let Err(err) = ob_ws::record_launched_off(&folder, &off) {
+        tracing::warn!(workspace = %ws, error = %err, "could not record which mods the agent started without");
+    }
+}
+
 /// None when the root config does not load: the screen's own read says why.
 pub(crate) fn rows(root: &Path, meta: &Path, chats: &[String]) -> Vec<ModRow> {
     let Ok(layers) = ob_config::load_root_layers(&root.join(ob_config::ROOT_CONFIG_FILE)) else {
@@ -70,7 +84,23 @@ mod tests {
     use pretty_assertions::assert_eq;
     use rstest::rstest;
 
-    use super::pending;
+    use super::{pending, record_start};
+
+    #[test]
+    fn a_start_records_the_mods_it_leaves_off() -> Result<(), Box<dyn std::error::Error>> {
+        let root = tempfile::tempdir()?;
+        std::fs::create_dir_all(root.path().join("w1"))?;
+        std::fs::write(root.path().join("config.yml"), "mods-off: [compact-work]\n")?;
+
+        record_start(root.path(), "w1");
+
+        assert_eq!(
+            ob_ws::launched_off(&root.path().join("w1")),
+            ["compact-work"]
+        );
+
+        Ok(())
+    }
 
     #[rstest]
     #[case::switched_off_since(true, &["w1"])]

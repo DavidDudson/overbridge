@@ -29,6 +29,7 @@ use ob_pty::supervise::{
     write_launcher,
 };
 use ob_pty::{Event, ExitInfo, Host, NativePty, Session, Signal, Spawned, error};
+use ob_ws::LaunchRole;
 use serde_json::{Value, json};
 use tokio::sync::{mpsc, watch};
 
@@ -70,7 +71,8 @@ pub struct SessionHandle {
 }
 
 /// The parts of a supervised start that the launch settings decide, for one workspace.
-pub type Rebuild = Arc<dyn Fn(&str) -> Result<Supervised, ob_launch::Failure> + Send + Sync>;
+pub type Rebuild =
+    Arc<dyn Fn(&str, LaunchRole) -> Result<Supervised, ob_launch::Failure> + Send + Sync>;
 
 impl std::fmt::Debug for SessionHandle {
     fn fmt(&self, file: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -468,6 +470,12 @@ fn resting(meta: &Path, ws: &str) -> bool {
 }
 
 /// Record the agent's pid so `overbridge stop` and `relaunch` can find it.
+fn record_mods(sup: &Supervise) {
+    if let Some(root) = sup.meta.parent() {
+        crate::mods_view::record_start(root, &sup.ws);
+    }
+}
+
 fn record_launcher(sup: &Supervise, id: &str, child: u32) {
     if let Err(err) = write_launcher(&sup.meta, &sup.ws, Launcher { pid: child, child }) {
         tracing::warn!(session = %id, error = %err, "could not record the launcher; stop and relaunch cannot find the agent");
@@ -500,6 +508,7 @@ async fn respawn(
                 if handle.asked_to_stop(id) {
                     drop(session.signal(Signal::Term));
                 }
+                record_mods(sup);
                 return Some(Restarted {
                     streak: restart.streak,
                     started,
@@ -538,7 +547,12 @@ async fn refresh(handle: &SessionHandle, body: &mut SpawnBody, sup: &mut Supervi
         return true;
     };
     let ws = sup.ws.clone();
-    let built = tokio::task::spawn_blocking(move || rebuild(&ws));
+    let role = if sup.check_wake {
+        LaunchRole::CheckWake
+    } else {
+        LaunchRole::Implementer
+    };
+    let built = tokio::task::spawn_blocking(move || rebuild(&ws, role));
     let why = match tokio::time::timeout(REBUILD_LIMIT, built).await {
         Ok(Ok(Ok(now))) => {
             sup.head = now.head;
@@ -891,6 +905,7 @@ fn spawn(handle: &SessionHandle, bytes: &[u8]) -> Reply {
         }
     };
     if let Some(sup) = body.supervise.clone() {
+        record_mods(&sup);
         // a new start already reads the settings a waiting change stored
         if ob_pty::supervise::waits_for_rest(&sup.meta, &sup.ws) {
             drop(std::fs::remove_file(
@@ -1152,7 +1167,7 @@ mod tests {
         );
         ob_launch::change_orchestrator(&meta, |held| Some(held.replaced_by(Some(launch)))).unwrap();
         let handle = SessionHandle::native()
-            .with_rebuild(Arc::new(|_| Err(ob_launch::Failure::say("no config"))));
+            .with_rebuild(Arc::new(|_, _| Err(ob_launch::Failure::say("no config"))));
         let script = format!(
             "echo run >> {0}; if [ $# -eq 0 ]; then exec sleep 30; fi",
             out.display()
@@ -1208,12 +1223,14 @@ mod tests {
     }
 
     #[rstest::rstest]
-    #[case::orchestrator("@root", true, "run \nrun new\n")]
-    #[case::workspace("w1", false, "run \nrun new --continue\n")]
+    #[case::orchestrator("@root", true, false, "run \nrun new\n")]
+    #[case::workspace("w1", false, false, "run \nrun new --continue\n")]
+    #[case::check_wake("w1", false, true, "run \nrun wake --continue\n")]
     #[tokio::test]
     async fn a_restarted_session_takes_the_current_launch(
         #[case] ws: &str,
         #[case] fresh: bool,
+        #[case] check_wake: bool,
         #[case] runs: &str,
     ) {
         let dir = tempfile::tempdir().unwrap();
@@ -1224,10 +1241,14 @@ mod tests {
             "echo \"run $@\" >> {0}; if [ $# -gt 0 ]; then exec sleep 30; fi",
             out.display()
         );
-        let head = ["sh", "-c", &script, "sh", "new"].map(str::to_owned);
-        let handle = SessionHandle::native().with_rebuild(Arc::new(move |_ws: &str| {
+        let head = ["sh", "-c", &script, "sh"].map(str::to_owned);
+        let handle = SessionHandle::native().with_rebuild(Arc::new(move |_ws: &str, role| {
+            let named = match role {
+                LaunchRole::CheckWake => "wake",
+                LaunchRole::Implementer => "new",
+            };
             Ok(Supervised {
-                head: head.to_vec(),
+                head: head.iter().cloned().chain([named.to_owned()]).collect(),
                 tail: Vec::new(),
                 env: std::collections::BTreeMap::new(),
             })
@@ -1237,6 +1258,7 @@ mod tests {
             "cwd": dir.path(),
             "supervise": {
                 "ws": ws, "meta": meta, "head": ["sh", "-c", &script, "sh"], "fresh": fresh,
+                "checkWake": check_wake,
             },
             "argv": ["sh", "-c", &script, "sh"],
         })
@@ -1735,7 +1757,7 @@ mod tests {
         let out = dir.path().join("runs");
         let script = format!("echo \"$GONE$FLAVOUR $@\" >> {}; cat", out.display());
         let head = ["sh", "-c", &script, "sh", "--model", "new"].map(str::to_owned);
-        let handle = SessionHandle::native().with_rebuild(Arc::new(move |_ws: &str| {
+        let handle = SessionHandle::native().with_rebuild(Arc::new(move |_ws: &str, _| {
             Ok(Supervised {
                 head: head.to_vec(),
                 tail: Vec::new(),
@@ -1775,7 +1797,7 @@ mod tests {
         let out = dir.path().join("runs");
         std::fs::create_dir_all(meta.join("agent")).unwrap();
         std::fs::write(meta.join("agent/w.json"), r#"{"state":"idle"}"#).unwrap();
-        let handle = SessionHandle::native().with_rebuild(Arc::new(|_ws: &str| {
+        let handle = SessionHandle::native().with_rebuild(Arc::new(|_ws: &str, _| {
             Err(ob_launch::Failure::say("unreadable".to_owned()))
         }));
         let script = format!("echo \"$@\" >> {}; cat", out.display());

@@ -107,6 +107,13 @@ pub struct Supervise {
         skip_serializing_if = "std::ops::Not::not"
     )]
     pub fresh: bool,
+    /// Started for a finished check or message, so a restart takes the `check-wake` launch settings too.
+    #[serde(
+        default,
+        rename = "checkWake",
+        skip_serializing_if = "std::ops::Not::not"
+    )]
+    pub check_wake: bool,
 }
 
 impl Supervise {

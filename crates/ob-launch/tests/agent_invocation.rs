@@ -278,7 +278,7 @@ fn a_review_agent_loads_nothing_from_the_pr_checkout() -> Res<()> {
 }
 
 #[test]
-fn a_spec_read_while_the_agent_runs_keeps_what_it_launched_with() -> Res<()> {
+fn reading_a_spec_leaves_the_launch_record_alone() -> Res<()> {
     let dir = tempfile::tempdir()?;
     let root = dir.path().canonicalize()?.join("root");
     let package = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
@@ -288,8 +288,6 @@ fn a_spec_read_while_the_agent_runs_keeps_what_it_launched_with() -> Res<()> {
         "config": "mods-off: [compact-work]\n",
         "files": {
             "w1/.claude/mods-off.json": "[]",
-            ".overbridge/agent/w1.launcher.json":
-                format!(r#"{{"pid":{0},"child":{0}}}"#, std::process::id()),
         },
     });
     std::fs::create_dir_all(&root)?;
