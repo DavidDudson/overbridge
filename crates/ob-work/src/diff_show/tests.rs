@@ -53,6 +53,7 @@ fn world(state: &str) -> (tempfile::TempDir, Env) {
         root: dir.path().to_path_buf(),
         cwd: dir.path().join("w/app"),
         name: Some("w".to_owned()),
+        vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
     };
 
     (dir, env)

@@ -1,5 +1,6 @@
 //! The files behind `GET /view/<path>`, read into the inputs of the builders; the clock and pid probe are injected.
 
+use ob_shellview::Vocabulary;
 use std::cell::OnceCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -641,8 +642,7 @@ fn tickets(worklist: Option<&Value>) -> Vec<finished::Ticket> {
 fn finished_summary(
     meta: &Path,
     ws: &str,
-    projects: Option<&Path>,
-    worklist: Option<&Value>,
+    settings: &Settings,
     now: u64,
 ) -> Result<Value, ViewError> {
     let missing = || ViewError::NoWorkspace(ws.to_owned());
@@ -671,11 +671,21 @@ fn finished_summary(
         })
         .collect();
 
-    let cost = cost::breakdown(meta, Some(&BTreeSet::from([ws.to_owned()])), 0.0)
-        .and_then(|found| found.rows.into_iter().next())
-        .map(|found| found.cost);
+    let cost = cost::breakdown(
+        meta,
+        Some(&BTreeSet::from([ws.to_owned()])),
+        0.0,
+        settings.vocabulary,
+    )
+    .and_then(|found| found.rows.into_iter().next())
+    .map(|found| found.cost);
 
-    let restart = Some(restart_of(meta, ws, &record, projects)?);
+    let restart = Some(restart_of(
+        meta,
+        ws,
+        &record,
+        settings.claude_projects.as_deref(),
+    )?);
 
     model(&finished::summary(&finished::Input {
         restart,
@@ -686,7 +696,7 @@ fn finished_summary(
         texts,
         releases: releases_in(meta),
         now,
-        tickets: tickets(worklist),
+        tickets: tickets(settings.worklist.as_deref()),
     }))
 }
 
@@ -730,7 +740,7 @@ fn armada_summary_view(
         .ok_or_else(missing)?;
     let live: BTreeSet<String> = workspace_names(meta)?.into_iter().collect();
     let names: BTreeSet<String> = armada_summary::used_workspaces(&armada).cloned().collect();
-    let cost = cost::breakdown(meta, Some(&names), 0.0).unwrap_or_default();
+    let cost = cost::breakdown(meta, Some(&names), 0.0, draw.vocabulary).unwrap_or_default();
     let work = armada
         .items
         .iter()
@@ -850,6 +860,7 @@ fn typed(state: &Value) -> Result<StateIn, ViewError> {
 
 /// A busy agent turns a failed current stage into a running one.
 struct Draw<'a> {
+    vocabulary: Option<Vocabulary>,
     bots: Bots,
     look: &'a Registry,
     meta: &'a Path,
@@ -914,12 +925,15 @@ fn card_of(
     ));
     let problems = progress::problems(draw.bots, draw.meta, ws, draw.held(ws), draw.prs());
     drawn.problems = (problems > 0).then(|| u64::from(problems));
-    drawn.check = state_check(&seen.checks);
+    drawn.check = state_check(&seen.checks, draw.vocabulary);
     Ok(drawn)
 }
 
 /// The longest-running check, else the longest-queued one. `checks` are oldest first.
-fn state_check(checks: &[ob_state::CheckFacts]) -> Option<StateCheck> {
+fn state_check(
+    checks: &[ob_state::CheckFacts],
+    vocabulary: Option<Vocabulary>,
+) -> Option<StateCheck> {
     let running = checks
         .iter()
         .filter(|check| check.running_since_ms.is_some())
@@ -932,7 +946,8 @@ fn state_check(checks: &[ob_state::CheckFacts]) -> Option<StateCheck> {
                 .kind
                 .as_deref()
                 .and_then(ob_shellview::CheckKind::from_name)
-                .unwrap_or_else(|| check_kind(&shown.command, &[])),
+                .or_else(|| vocabulary.map(|words| check_kind(&shown.command, &[], words)))
+                .unwrap_or(ob_shellview::CheckKind::Other),
         ),
         running: running.is_some(),
     })
@@ -1574,6 +1589,8 @@ pub fn view(meta: &Path, path: &str, probe: Probe<'_>, bots: Bots) -> Result<Val
 
 #[derive(Debug, Default)]
 pub struct Settings {
+    /// The tool names that class a check whose ticket carries no kind; unset, it draws as other.
+    pub vocabulary: Option<Vocabulary>,
     pub look: Registry,
     /// What the root config renames or recolours of the sidebar's groups.
     pub groups: Vec<GroupLook>,
@@ -1603,8 +1620,9 @@ pub type Tops = BTreeMap<String, Arc<Value>>;
 impl Settings {
     /// `root` is the parsed `config.yml`, null without one.
     #[must_use]
-    pub fn of(root: &Value) -> Self {
+    pub fn of(root: &Value, vocabulary: Vocabulary) -> Self {
         Self {
+            vocabulary: Some(vocabulary),
             look: look(root),
             groups: group_looks(root),
             kinds: StateSection::load(root).map_or_default(|section| section.kinds),
@@ -1615,7 +1633,7 @@ impl Settings {
             tops: Tops::default(),
             marks: BTreeMap::new(),
             holds: Holds::default(),
-            working_hours: working_hours(root),
+            working_hours: working_hours(root, vocabulary),
             offset_min: 0.0,
             automation: ob_automation::AutomationSection::default(),
             claude_projects: None,
@@ -1624,9 +1642,12 @@ impl Settings {
 }
 
 /// None without any, or when the root config is invalid (`config show` says why).
-fn working_hours(root: &Value) -> Option<Value> {
-    let layers =
-        ob_config::root_layers_from(Some(root).filter(|root| !root.is_null()), "config.yml");
+fn working_hours(root: &Value, vocabulary: Vocabulary) -> Option<Value> {
+    let layers = ob_config::root_layers_from(
+        Some(root).filter(|root| !root.is_null()),
+        "config.yml",
+        vocabulary,
+    );
 
     layers.ok()?.to_json().get("workingHours").cloned()
 }
@@ -1850,6 +1871,7 @@ pub fn view_with(
     let (name, arg, extra) = (parts.next().unwrap_or_default(), parts.next(), parts.next());
     let no_view = || ViewError::NoView(path.to_owned());
     let draw = Draw {
+        vocabulary: settings.vocabulary,
         bots,
         look: &settings.look,
         meta,
@@ -1909,13 +1931,7 @@ pub fn view_with(
             automation_view(meta, settings.automation, &query)
         }
         ("finished", None) => finished_list(meta, probe.now_ms),
-        ("finished", Some(ws)) => finished_summary(
-            meta,
-            ws,
-            settings.claude_projects.as_deref(),
-            settings.worklist.as_deref(),
-            probe.now_ms,
-        ),
+        ("finished", Some(ws)) => finished_summary(meta, ws, settings, probe.now_ms),
         ("find", Some(query)) => find_view(meta, query, probe.now_ms),
         ("armadas", None) => model(&armadas::armadas(armadas_view(meta))),
         ("armadas", Some(name)) => armada_summary_view(meta, name, &draw, probe),

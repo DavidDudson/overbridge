@@ -2,6 +2,7 @@
 //!
 //! Writes by rename (or to stdout with `--out -`); a full export by hand also records `<meta>/export/status.json` so the live export's reader sees it.
 
+use ob_shellview::Vocabulary;
 use std::collections::BTreeMap;
 use std::os::unix::fs::DirBuilderExt as _;
 use std::path::{Path, PathBuf};
@@ -139,6 +140,7 @@ fn record_status(meta: &Path, done: &Exported<'_>) {
 /// `slug` reads `owner/name` of a worktree's remote; an `--offline` export never calls `gh`.
 #[derive(Clone, Copy)]
 pub(crate) struct Ports<'a> {
+    vocabulary: Vocabulary,
     clock: &'a dyn Fn() -> f64,
     slug: &'a dyn Fn(&Path) -> Option<String>,
     gh: Gh<'a>,
@@ -174,6 +176,7 @@ pub(crate) fn serve_export(
         slug,
         gh,
         tops,
+        vocabulary,
     } = ports;
     let now = clock();
     let (Some("stats"), Some("export")) = (
@@ -197,12 +200,13 @@ pub(crate) fn serve_export(
         return Served::failed(&format!("no history for {ws}"));
     }
     let names: Vec<String> = flags.ws.as_ref().map_or(known, |word| vec![word.clone()]);
-    let settings = settings(root);
-    let (held, max_parallel, listed) =
-        match claims(meta).and_then(|held| Ok((held, max_parallel(root, meta)?, listed(meta)?))) {
-            Ok(read) => read,
-            Err(fault) => return Served::failed(&fault.to_string()),
-        };
+    let settings = settings(root, vocabulary);
+    let (held, max_parallel, listed) = match claims(meta)
+        .and_then(|held| Ok((held, max_parallel(root, meta, vocabulary)?, listed(meta)?)))
+    {
+        Ok(read) => read,
+        Err(fault) => return Served::failed(&fault.to_string()),
+    };
     let all: Vec<Vec<Record>> = names
         .iter()
         .map(|name| store::read_records(&history, name, 0.0))
@@ -295,7 +299,12 @@ fn deliver(meta: &Path, flags: &Args, text: String, now: f64, clock: &dyn Fn() -
 }
 
 #[must_use]
-pub fn serve_export_cli(argv: &[String], meta: &Path, tops: &crate::Tops<'_>) -> Served {
+pub fn serve_export_cli(
+    argv: &[String],
+    meta: &Path,
+    tops: &crate::Tops<'_>,
+    vocabulary: Vocabulary,
+) -> Served {
     let version = std::env::var("OVERBRIDGE_VERSION")
         .ok()
         .filter(|value| !value.is_empty())
@@ -311,6 +320,7 @@ pub fn serve_export_cli(argv: &[String], meta: &Path, tops: &crate::Tops<'_>) ->
             slug: &remote_slug,
             gh: &run_gh,
             tops,
+            vocabulary,
         },
         &format!("overbridge {version}"),
     )
@@ -360,6 +370,7 @@ mod tests {
                 slug: &|_| Some("o/r".to_owned()),
                 gh,
                 tops: &|_| None,
+                vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
             },
             "overbridge test",
         )

@@ -104,7 +104,7 @@ fn items_of(listed: Listed) -> Result<Vec<Item>, Failure> {
 
 /// The root `armada:` section.
 pub(crate) fn section(ctx: &Ctx<'_>) -> Result<ArmadaSection, Failure> {
-    let layers = ob_cli::load_root_layers(&ctx.env.root.join("config.yml"))
+    let layers = ob_cli::load_root_layers(&ctx.env.root.join("config.yml"), ctx.env.vocabulary)
         .map_err(|error| Failure::say(error.to_string()))?;
 
     ArmadaSection::load(layers.to_json()).map_err(|fault| Failure::say(fault.to_string()))

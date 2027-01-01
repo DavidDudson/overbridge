@@ -157,7 +157,7 @@ fn switched(offered: TopMenuPr, on: bool) -> TopMenuPr {
 }
 
 fn watch_on(env: &Env) -> bool {
-    ob_cli::load_root_layers(&env.root.join("config.yml")).map_or(true, |layers| {
+    ob_cli::load_root_layers(&env.root.join("config.yml"), env.vocabulary).map_or(true, |layers| {
         let settings = layers.to_json();
 
         WatchConfig::from_json(settings.get("watch").unwrap_or(&Value::Null)).enabled
@@ -358,6 +358,7 @@ mod tests {
             root: root.path().to_path_buf(),
             cwd: root.path().to_path_buf(),
             name: None,
+            vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
         };
         std::fs::create_dir_all(env.meta()).expect("meta");
         if let Some(text) = text {

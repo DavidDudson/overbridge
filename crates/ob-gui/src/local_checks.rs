@@ -66,14 +66,17 @@ impl Held {
             .iter()
             .filter(|check| check.running_since_ms.is_some())
             .map(|check| Chip {
-                icon: CheckIcon::of(&check.check),
-                name: CheckIcon::name(&check.check),
+                icon: CheckIcon::of(&check.check, crate::providers::PROVIDERS.vocabulary()),
+                name: CheckIcon::name(&check.check, crate::providers::PROVIDERS.vocabulary()),
             })
             .chain(
                 jobs()
                     .filter(|job| job.state == JobState::Running)
                     .map(|job| Chip {
-                        icon: CheckIcon::of_job(&job.name),
+                        icon: CheckIcon::of_job(
+                            &job.name,
+                            crate::providers::PROVIDERS.vocabulary(),
+                        ),
                         name: format!("CI {}", job.name),
                     }),
             )
@@ -266,7 +269,7 @@ fn active_row(check: &WsCheck, now_ms: u64) -> Row {
     };
 
     Row {
-        icon: CheckIcon::of(&check.check),
+        icon: CheckIcon::of(&check.check, crate::providers::PROVIDERS.vocabulary()),
         token: token_of(check),
         command: check.check.clone(),
         cells: [
@@ -301,7 +304,7 @@ fn recent_row(run: &WsCheckRun, now_ms: u64) -> Row {
     };
 
     Row {
-        icon: CheckIcon::of(&run.check),
+        icon: CheckIcon::of(&run.check, crate::providers::PROVIDERS.vocabulary()),
         token,
         command: run.check.clone(),
         cells: [word.to_owned(), span(run.waited_ms), span(run.ran_ms), ago],

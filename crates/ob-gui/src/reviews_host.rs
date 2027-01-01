@@ -190,7 +190,10 @@ pub(super) fn review_chunk_area(
 }
 
 pub(super) fn reveal_review(this: &mut Shell) {
-    if let Some(brief) = this.tabs.held().brief()
+    if let Some(brief) = this
+        .tabs
+        .held()
+        .brief(crate::providers::PROVIDERS.vocabulary())
         && let Some(at) = brief.changes.iter().position(|row| row.selected)
     {
         this.reviews.brief_folded = false;
@@ -527,7 +530,12 @@ fn review_diff_area(
     let width = f32::from(viewport.width) - this.reviews.agent.width;
     let chosen = this.picked_layout();
     // as last drawn: rows sized without them run below the window, and so does a line scrolled to
-    let brief = if this.tabs.held().brief().is_some() {
+    let brief = if this
+        .tabs
+        .held()
+        .brief(crate::providers::PROVIDERS.vocabulary())
+        .is_some()
+    {
         u32::from(this.reviews.brief_scroll.bounds().size.height)
     } else {
         0

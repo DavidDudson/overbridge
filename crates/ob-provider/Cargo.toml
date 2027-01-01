@@ -12,6 +12,7 @@ publish.workspace = true
 [dependencies]
 ob-lang = { path = "../ob-lang" }
 ob-section = { path = "../ob-section" }
+ob-shellview = { path = "../ob-shellview" }
 serde.workspace = true
 
 [lints]

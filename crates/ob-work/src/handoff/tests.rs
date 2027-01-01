@@ -42,6 +42,7 @@ fn workspace(claims: &str) -> Result<(tempfile::TempDir, Env), String> {
         root: root.path().to_path_buf(),
         cwd: root.path().to_path_buf(),
         name: Some("w1".to_owned()),
+        vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
     };
 
     Ok((root, env))

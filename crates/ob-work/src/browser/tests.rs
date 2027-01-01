@@ -68,6 +68,7 @@ fn world() -> World {
         root: dir.path().to_path_buf(),
         cwd: dir.path().to_path_buf(),
         name: Some("ws1".into()),
+        vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
     };
 
     World { dir, env }

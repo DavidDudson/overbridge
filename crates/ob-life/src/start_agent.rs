@@ -122,7 +122,7 @@ fn ruled_agent(
     name: &str,
     item: Option<&ItemRef<'_>>,
 ) -> Result<String, Failure> {
-    let layers = ob_cli::load_root_layers(&ctx.env.root.join("config.yml"))
+    let layers = ob_cli::load_root_layers(&ctx.env.root.join("config.yml"), ctx.env.vocabulary)
         .map_err(|fault| Failure::say(fault.to_string()))?;
     let json = layers.to_json();
     let default = json
@@ -221,7 +221,8 @@ fn known_marketplaces(ctx: &Ctx<'_>) -> Vec<KnownMarketplace> {
 /// Warnings for bundled mods that would load but cannot; none if the root config disables them or the user
 /// overrides one.
 fn bundled_warnings(ctx: &Ctx<'_>, package: &Path) -> Vec<String> {
-    let layers = ob_cli::load_root_layers(&ctx.env.root.join("config.yml")).ok();
+    let layers =
+        ob_cli::load_root_layers(&ctx.env.root.join("config.yml"), ctx.env.vocabulary).ok();
     let json = layers.as_ref().map(ob_config::RootLayers::to_json);
     let enabled = json
         .and_then(|loaded| loaded.get("bundledMods"))

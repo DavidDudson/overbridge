@@ -114,8 +114,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let start = resident_mb()?;
     let parts = Parts::default();
     let clock = Instant::now();
-    let views =
-        fold_perf_held(&meta, &Stamped(Files(&meta)), &parts, &|_| None).map_err(|why| why.0)?;
+    let views = fold_perf_held(
+        &meta,
+        &Stamped(Files(&meta)),
+        &parts,
+        &|_| None,
+        obd::providers::PROVIDERS.vocabulary(),
+    )
+    .map_err(|why| why.0)?;
     let took = clock.elapsed();
     let bytes = views.len();
     drop(views);

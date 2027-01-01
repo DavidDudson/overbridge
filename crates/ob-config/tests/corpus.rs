@@ -4,8 +4,12 @@ use ob_config::{
     ConfigError, Options, get_config_value, parse_yaml, resolve_config, root_layers_from,
     validate_config,
 };
+use ob_provider::Registry;
 use pretty_assertions::assert_eq;
 use serde_json::{Value, json};
+
+const PROVIDERS: Registry =
+    ob_provider::registry![ob_provider_typescript::PROVIDER, ob_provider_nx::PROVIDER];
 
 const CORPUS: &str = include_str!("../../../test/fixtures/config-corpus.json");
 
@@ -23,11 +27,22 @@ fn outcome(case: &Value) -> Result<Value, ConfigError> {
                 root: flag("root"),
             },
         ),
-        "root" => root_layers_from(Some(&parse_yaml(text("yaml"), "config.yml")?), "config.yml")
-            .map(|line| line.to_json().clone()),
+        "root" => root_layers_from(
+            Some(&parse_yaml(text("yaml"), "config.yml")?),
+            "config.yml",
+            ob_provider_all::PROVIDERS.vocabulary(),
+        )
+        .map(|line| {
+            line.with_require_check(&PROVIDERS.require_check())
+                .to_json()
+                .clone()
+        }),
         "resolve" => {
-            let layers =
-                root_layers_from(Some(&parse_yaml(text("root"), "config.yml")?), "config.yml")?;
+            let layers = root_layers_from(
+                Some(&parse_yaml(text("root"), "config.yml")?),
+                "config.yml",
+                ob_provider_all::PROVIDERS.vocabulary(),
+            )?;
             let repo = case
                 .get("repo")
                 .and_then(Value::as_str)

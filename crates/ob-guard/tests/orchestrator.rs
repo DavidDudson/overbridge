@@ -6,6 +6,8 @@ use ob_proto::hook;
 use ob_testkit::{fixture, read_json};
 use serde_json::Value;
 
+const WORDS: ob_shellview::Vocabulary = ob_provider_all::PROVIDERS.vocabulary();
+
 fn ctx_of(ctx_json: &Value) -> OrchCtx {
     let root = ctx_json["root"].as_str().unwrap_or_default();
     let native = ctx_json.get("native");
@@ -53,7 +55,7 @@ fn replays_the_typescript_verdicts() {
             Some("block") => Verdict::Block(case["expect"]["reason"].as_str().unwrap().to_owned()),
             other => panic!("{name}: unexpected verdict {other:?}"),
         };
-        let got = orchestrator::check(&input, &ctx_of(&case["ctx"]));
+        let got = orchestrator::check(&input, &ctx_of(&case["ctx"]), WORDS);
 
         if got != want {
             wrong.push(format!("{name}: want {want:?}, got {got:?}"));
@@ -84,14 +86,14 @@ fn orchestrator_may_read_pr_checks_but_not_other_pr_actions() {
     let ctx = ctx_of(&serde_json::json!({ "root": "/w", "home": "/home/u" }));
 
     assert_eq!(
-        orchestrator::check(&bash("overbridge pr checks --pr 7").unwrap(), &ctx),
+        orchestrator::check(&bash("overbridge pr checks --pr 7").unwrap(), &ctx, WORDS),
         Verdict::Allow
     );
 
     for blocked in ["overbridge pr reply T1", "overbridge pr-checks"] {
         assert!(
             matches!(
-                orchestrator::check(&bash(blocked).unwrap(), &ctx),
+                orchestrator::check(&bash(blocked).unwrap(), &ctx, WORDS),
                 Verdict::Block(_)
             ),
             "{blocked} should be blocked"
@@ -112,7 +114,7 @@ fn orchestrator_refuses_what_the_audit_let_through() {
         .unwrap()
     };
     let refused =
-        |input: &hook::Input| matches!(orchestrator::check(input, &ctx), Verdict::Block(_));
+        |input: &hook::Input| matches!(orchestrator::check(input, &ctx, WORDS), Verdict::Block(_));
 
     for command in [
         "ls # it's\nrm -rf x\n# '",
@@ -171,7 +173,11 @@ fn a_read_only_root_config_is_never_answered_with_guard_apply() {
     std::fs::set_permissions(&config, perms).unwrap();
     let ctx = ctx_of(&serde_json::json!({ "root": root.path(), "home": "/home/u" }));
 
-    let verdict = orchestrator::check(&bash(&format!("rm {}", config.display())).unwrap(), &ctx);
+    let verdict = orchestrator::check(
+        &bash(&format!("rm {}", config.display())).unwrap(),
+        &ctx,
+        WORDS,
+    );
 
     let Verdict::Block(reason) = verdict else {
         panic!("{verdict:?}");

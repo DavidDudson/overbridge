@@ -142,6 +142,7 @@ fn every_case_is_what_the_typescript_command_did() -> Res<()> {
         let state = serde_json::json!({"version": 1, "workspaces": {"w": serde_json::from_str::<Value>(&fill(&case.record.to_string(), &shas))?}});
         fs::write(meta.join("state.json"), state.to_string())?;
         let env = Env {
+            vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
             root: dir.path(),
             meta: &meta,
             name: None,
@@ -200,6 +201,7 @@ fn ready_is_refused_where_no_local_review_is_needed() -> Res<()> {
     fs::write(meta.join("state.json"), state)?;
     fs::write(meta.join("repo-roles.json"), r#"{"app":"ADMIN"}"#)?;
     let env = Env {
+        vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
         root: dir.path(),
         meta: &meta,
         name: None,
@@ -234,6 +236,7 @@ fn status_and_ready_name_why_a_marked_workspace_is_not_listed() -> Res<()> {
         r#"{"workspaces":{"w":{"repos":{"app":{"branch":"feat/1-x"}},"iceboxed":{"since":"2026-01-01T00:00:00Z","reason":"paused"}}}}"#,
     )?;
     let env = Env {
+        vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
         root: dir.path(),
         meta: &meta,
         name: Some("w"),
@@ -283,6 +286,7 @@ fn risk_names_a_damaged_claim_pr() -> Res<()> {
     let state = r#"{"workspaces":{"w":{"repos":{"app":{"branch":"feat/1-x","pr":"7"}},"localReview":{"heads":{"app":"abc"}}}}}"#;
     fs::write(meta.join("state.json"), state)?;
     let env = Env {
+        vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
         root: dir.path(),
         meta: &meta,
         name: None,

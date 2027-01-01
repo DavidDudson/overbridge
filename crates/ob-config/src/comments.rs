@@ -1,5 +1,6 @@
 //! `comments.mode`: whether agents may write comments on GitHub and Jira.
 
+use ob_shellview::Vocabulary;
 use std::path::Path;
 
 use serde_json::Value;
@@ -38,16 +39,18 @@ pub(crate) const fn default_mode(next_major: bool) -> &'static str {
 pub fn comment_mode<Name: AsRef<str>>(
     root: &Path,
     repos: impl IntoIterator<Item = Name>,
+    vocabulary: Vocabulary,
 ) -> CommentMode {
-    mode_on(root, repos, ob_channel::next_major())
+    mode_on(root, repos, ob_channel::next_major(), vocabulary)
 }
 
 fn mode_on<Name: AsRef<str>>(
     root: &Path,
     repos: impl IntoIterator<Item = Name>,
     next_major: bool,
+    vocabulary: Vocabulary,
 ) -> CommentMode {
-    let Ok(layers) = load_root_layers(&root.join("config.yml")) else {
+    let Ok(layers) = load_root_layers(&root.join("config.yml"), vocabulary) else {
         return CommentMode::None;
     };
     let unset = match default_mode(next_major) {
@@ -151,7 +154,15 @@ mod tests {
         )
         .unwrap();
 
-        assert_eq!(mode_on(root.path(), repos, false) == CommentMode::All, want);
+        assert_eq!(
+            mode_on(
+                root.path(),
+                repos,
+                false,
+                ob_provider_all::PROVIDERS.vocabulary()
+            ) == CommentMode::All,
+            want
+        );
     }
 
     #[rstest::rstest]
@@ -175,6 +186,14 @@ mod tests {
         )
         .unwrap();
 
-        assert_eq!(mode_on(root.path(), ["app", "lib"], next_major), want);
+        assert_eq!(
+            mode_on(
+                root.path(),
+                ["app", "lib"],
+                next_major,
+                ob_provider_all::PROVIDERS.vocabulary()
+            ),
+            want
+        );
     }
 }

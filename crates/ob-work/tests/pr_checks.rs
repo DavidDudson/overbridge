@@ -75,6 +75,7 @@ fn world(claim: &str) -> Res<(tempfile::TempDir, Env, String)> {
         cwd: app,
         root,
         name: Some("w".to_owned()),
+        vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
     };
 
     Ok((dir, env, head))
@@ -87,7 +88,7 @@ fn printed(env: &Env, server: &Canned, args: &[&str]) -> Res<(Exit, String, Stri
         (env, BOTS),
         &words,
         server,
-        (ob_provider::Registry::new(&[]), CI.runs),
+        (ob_provider::registry![], CI.runs),
         &mut Io {
             now_ms: 0,
             out: &mut out,

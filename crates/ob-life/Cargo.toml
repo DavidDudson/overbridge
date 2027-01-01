@@ -65,6 +65,7 @@ thiserror.workspace = true
 toml.workspace = true
 
 [dev-dependencies]
+ob-provider-all = { path = "../ob-provider-all" }
 ob-provider-coderabbit-run = { path = "../ob-provider-coderabbit-run" }
 ob-provider-copilot-run = { path = "../ob-provider-copilot-run" }
 pretty_assertions.workspace = true

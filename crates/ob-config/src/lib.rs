@@ -74,6 +74,7 @@ pub use settings::{
 };
 pub use window_keys::is_window_chord;
 
+use ob_shellview::Vocabulary;
 use std::path::Path;
 
 pub const CONFIG_FILE: &str = "overbridge.yml";
@@ -102,13 +103,13 @@ pub fn parse_config(text: &str, file: &str) -> Result<Json, ConfigError> {
 ///
 /// # Errors
 /// An unreadable file, bad YAML, or an invalid config.
-pub fn load_root_layers(path: &Path) -> Result<RootLayers, ConfigError> {
+pub fn load_root_layers(path: &Path, vocabulary: Vocabulary) -> Result<RootLayers, ConfigError> {
     let file = path.display().to_string();
     let raw = read_optional(path)?
         .map(|text| parse_yaml(&text, &file))
         .transpose()?;
 
-    root_layers_beside_app(raw.as_ref(), path)
+    root_layers_beside_app(raw.as_ref(), path, vocabulary)
 }
 
 /// The root `config.yml` as written, over the app file beside it. A crate section is read from this:
@@ -135,12 +136,16 @@ pub fn load_root_raw(path: &Path) -> Result<Json, ConfigError> {
 ///
 /// # Errors
 /// A config or app file that does not load.
-pub fn root_layers_beside_app(raw: Option<&Json>, path: &Path) -> Result<RootLayers, ConfigError> {
+pub fn root_layers_beside_app(
+    raw: Option<&Json>,
+    path: &Path,
+    vocabulary: Vocabulary,
+) -> Result<RootLayers, ConfigError> {
     let file = path.display().to_string();
 
     read_app_settings(path)?.map_or_else(
-        || root_layers_from(raw, &file),
-        |app| app_settings::layered(raw, &app, &file),
+        || root_layers_from(raw, &file, vocabulary),
+        |app| app_settings::layered(raw, &app, &file, vocabulary),
     )
 }
 

@@ -83,6 +83,7 @@ paths:
 - Keep `agent-gate` settings root-only.
 - Release a gate reservation only from the `SubagentStart` of the same workspace and agent type, after its marker is written.
 - Block `guard.require-check` programs and `guard.require-check-scripts` package scripts outside `overbridge check` (`crates/ob-guard/src/suggest.rs`).
+- A default `guard.require-check` program is a `require_check` fact of its `ob-provider-*` crate, ranked by `at`. The default is every registered provider's, active or not; never give a binary that guards an empty registry.
 - Cap each check's threads with `check-queue.threads`, keep the nx daemon off and share one nx cache per repo (`checkEnv`).
 
 - Block a turn that ends on a plain-text question once with `ASK_TOOL_REASON`, so the agent asks through `AskUserQuestion` and shows `waiting`.

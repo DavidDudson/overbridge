@@ -1,3 +1,4 @@
+use ob_shellview::Vocabulary;
 use std::path::Path;
 
 use serde_json::Value;
@@ -47,8 +48,8 @@ pub fn repo_roles_path(root: &Path) -> std::path::PathBuf {
 }
 
 #[must_use]
-pub fn wants_repo_role(root: &Path, repo: &str) -> bool {
-    load_root_layers(&root.join("config.yml")).is_ok_and(|layers| {
+pub fn wants_repo_role(root: &Path, repo: &str, vocabulary: Vocabulary) -> bool {
+    load_root_layers(&root.join("config.yml"), vocabulary).is_ok_and(|layers| {
         explicit(root, &layers, Some(repo)).is_none() && cached_role(root, repo).is_none()
     })
 }
@@ -57,8 +58,9 @@ pub fn wants_repo_role(root: &Path, repo: &str) -> bool {
 pub fn needs_local_review<Name: AsRef<str>>(
     root: &Path,
     repos: impl IntoIterator<Item = Name>,
+    vocabulary: Vocabulary,
 ) -> bool {
-    let Ok(layers) = load_root_layers(&root.join("config.yml")) else {
+    let Ok(layers) = load_root_layers(&root.join("config.yml"), vocabulary) else {
         return true;
     };
     let mut each = repos.into_iter().peekable();
@@ -139,7 +141,7 @@ mod tests {
             .unwrap();
 
             assert_eq!(
-                needs_local_review(root.path(), repos),
+                needs_local_review(root.path(), repos, ob_provider_all::PROVIDERS.vocabulary()),
                 want,
                 "{config:?} {repos:?}"
             );

@@ -1,3 +1,4 @@
+use ob_shellview::Vocabulary;
 use std::io::Write;
 use std::path::Path;
 use std::process::{Command, Stdio};
@@ -55,8 +56,13 @@ pub struct Report {
 ///
 /// # Errors
 /// An unreadable file, bad YAML or an invalid config.
-pub fn repo_config(root: &Path, repo_dir: &Path, repo: &str) -> Result<Json, ConfigError> {
-    let layers = load_root_layers(&root.join("config.yml"))?;
+pub fn repo_config(
+    root: &Path,
+    repo_dir: &Path,
+    repo: &str,
+    vocabulary: Vocabulary,
+) -> Result<Json, ConfigError> {
+    let layers = load_root_layers(&root.join("config.yml"), vocabulary)?;
     let owner = ob_config::registry(root)
         .into_iter()
         .find(|(name, _slug)| name == repo)
@@ -108,6 +114,7 @@ pub struct Site<'site> {
     pub worktree: &'site Path,
     /// As `OVERBRIDGE_SELF`.
     pub own: &'site str,
+    pub vocabulary: Vocabulary,
 }
 
 /// `log` gets what runs and why one failed, `err` what the hooks print.
@@ -139,6 +146,7 @@ pub fn run(site: &Site<'_>, hook: Hook, ctx: &HookContext<'_>, sinks: &mut Sinks
         root,
         worktree,
         own,
+        vocabulary,
     } = *site;
     let Sinks { log, err } = sinks;
     let name = hook.word();
@@ -146,7 +154,7 @@ pub fn run(site: &Site<'_>, hook: Hook, ctx: &HookContext<'_>, sinks: &mut Sinks
         ok: true,
         detail: String::new(),
     };
-    let config = match repo_config(root, worktree, ctx.repo) {
+    let config = match repo_config(root, worktree, ctx.repo, vocabulary) {
         Ok(found) => found,
         Err(why) => {
             drop(writeln!(
@@ -276,6 +284,7 @@ mod tests {
             root,
             worktree: tree,
             own: "ob --flag",
+            vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
         };
         let report = run(
             &site,

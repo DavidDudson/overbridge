@@ -1,6 +1,7 @@
 //! What the engine needs to know about an Nx workspace.
 
-use ob_provider::{EnvValue, EnvVar, Facts, Kind, Marker, Provider};
+use ob_provider::{CheckedProgram, EnvValue, EnvVar, Facts, Kind, Marker, Provider};
+use ob_shellview::{Grammar, ToolFacts};
 
 pub const PROVIDER: Provider = Provider {
     id: "nx",
@@ -24,6 +25,21 @@ pub const PROVIDER: Provider = Provider {
                 value: EnvValue::CacheDir("nx-cache"),
             },
         ],
+        require_check: &[CheckedProgram {
+            at: 6,
+            program: "nx",
+        }],
+        tool_names: ToolFacts {
+            package_binaries: &["nx"],
+            subcommands: &["nx"],
+            grammars: &[Grammar::Targets {
+                program: "nx",
+                many: &["affected", "run-many"],
+                one: "run",
+            }],
+            request_runners: &["nx"],
+            ..ToolFacts::NONE
+        },
         ..Facts::NONE
     },
 };

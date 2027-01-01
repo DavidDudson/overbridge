@@ -1,5 +1,5 @@
 //! Pure: no I/O, no async, no other overbridge crate. The frozen corpus in `proto/fixtures/shellview` pins every
-//! output.
+//! output. A provider's tool names come in as a [`Vocabulary`].
 
 mod ast;
 mod bash_pattern;
@@ -16,6 +16,7 @@ mod redact_tests;
 mod shell_view;
 mod split;
 mod tokens;
+mod vocab;
 mod waits;
 
 pub use bash_pattern::{
@@ -34,6 +35,7 @@ pub use shell_view::{
 };
 pub use split::{Refused, split_command};
 pub use tokens::command_pieces;
+pub use vocab::{Grammar, PackageManager, ToolFacts, Vocabulary};
 /// The body of each heredoc of `cmd`; empty when it has none or does not parse.
 #[must_use]
 pub fn heredoc_bodies(cmd: &str) -> Vec<String> {

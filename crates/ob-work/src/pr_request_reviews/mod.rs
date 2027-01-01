@@ -110,7 +110,7 @@ fn report(gh: &dyn Gh, target: &Target, setup: &Setup, now: Timestamp) -> Result
 }
 
 fn config_of(env: &Env, target: &Target) -> Option<Value> {
-    let layers = ob_config::load_root_layers(&env.root.join("config.yml")).ok()?;
+    let layers = ob_config::load_root_layers(&env.root.join("config.yml"), env.vocabulary).ok()?;
     let repo = ob_cli::env::repo_of(&env.root, &target.dir);
 
     ob_config::load_config_file(

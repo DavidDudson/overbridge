@@ -205,8 +205,22 @@ impl Inner {
         };
         let text = analytics
             .map_or_else(
-                || ob_history_native::fold_perf(&self.meta, &tops),
-                |logs| ob_history_native::fold_perf_held(&self.meta, logs, &self.parts, &tops),
+                || {
+                    ob_history_native::fold_perf(
+                        &self.meta,
+                        &tops,
+                        crate::providers::PROVIDERS.vocabulary(),
+                    )
+                },
+                |logs| {
+                    ob_history_native::fold_perf_held(
+                        &self.meta,
+                        logs,
+                        &self.parts,
+                        &tops,
+                        crate::providers::PROVIDERS.vocabulary(),
+                    )
+                },
             )
             .map_err(|why| why.0)?;
 

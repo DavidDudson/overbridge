@@ -12,11 +12,11 @@ use ob_env::Env;
 use obd_cmd::{Exit, Io, ROUTES, run};
 use pretty_assertions::assert_eq;
 
-const PROVIDERS: ob_provider::Registry = ob_provider::Registry::new(&[
+const PROVIDERS: ob_provider::Registry = ob_provider::registry![
     ob_provider_rust::PROVIDER,
     ob_provider_nx::PROVIDER,
     ob_provider_typescript::PROVIDER,
-]);
+];
 
 fn golden() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/golden")
@@ -61,6 +61,7 @@ fn printed(args: &[&str]) -> (Exit, String, String) {
         cwd: root.clone(),
         root: root.clone(),
         name: Some("w".to_owned()),
+        vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
     };
     let words: Vec<String> = args.iter().map(|arg| (*arg).to_owned()).collect();
     let (mut out, mut err) = (Vec::new(), Vec::new());
@@ -128,6 +129,7 @@ fn watch_words_print_and_write_what_typescript_does() {
             cwd: root.clone(),
             root: root.clone(),
             name: Some("w".to_owned()),
+            vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
         };
         let words: Vec<String> = case["args"]
             .as_array()

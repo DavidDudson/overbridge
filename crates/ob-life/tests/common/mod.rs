@@ -95,6 +95,7 @@ pub(crate) fn drive_with(
         root: world.root.clone(),
         cwd: world.root.clone(),
         name: bound.map(str::to_owned),
+        vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
     };
     let mut vars = std::collections::HashMap::from([
         ("OVERBRIDGE_SELF".to_owned(), "ob".to_owned()),
@@ -125,7 +126,7 @@ pub(crate) fn drive_with(
             var: &|key| vars.get(key).cloned(),
             obd,
             stdin: &|| stdin.to_owned(),
-            providers: ob_provider::Registry::new(&[]),
+            providers: ob_provider::registry![],
             before_window: &|| {
                 if let Some(hook) = before_window {
                     hook();

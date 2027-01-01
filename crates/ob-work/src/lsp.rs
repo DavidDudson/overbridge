@@ -257,6 +257,7 @@ mod tests {
             root: "/r".into(),
             cwd: "/r/ws/repo".into(),
             name: None,
+            vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
         };
         let (mut out, mut err) = (Vec::new(), Vec::new());
         let exit = run(

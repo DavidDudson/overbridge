@@ -1,5 +1,6 @@
 //! What a call knows, what it prints, and how a proposal is named by the start of its id.
 
+use ob_shellview::Vocabulary;
 use std::path::Path;
 
 use crate::failure::Failure;
@@ -24,6 +25,7 @@ pub struct Env<'env> {
     pub confirm: fn(&str) -> bool,
     /// 32 lowercase hex digits.
     pub new_id: fn() -> String,
+    pub vocabulary: Vocabulary,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

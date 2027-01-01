@@ -48,6 +48,7 @@ fn outcomes_write_what_typescript_wrote() {
             root: root.path().to_path_buf(),
             cwd,
             name: Some("alpha".to_owned()),
+            vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
         };
         let mut args = vec!["outcome", rev.to_str().expect("path")];
         args.extend(
@@ -60,7 +61,7 @@ fn outcomes_write_what_typescript_wrote() {
         let (mut out, mut err) = (Vec::new(), Vec::new());
         let exit = run_as(
             &env,
-            (ob_provider::Registry::new(&[]), crate::testkit::REVIEWERS),
+            (ob_provider::registry![], crate::testkit::REVIEWERS),
             &args,
             &mut Io {
                 now_ms: golden["now"].as_u64().expect("now"),
@@ -177,11 +178,12 @@ fn a_skipped_default_keeps_a_reason_and_replaces_a_backed_out_fix() {
         root: root.path().to_path_buf(),
         cwd: root.path().to_path_buf(),
         name: Some("alpha".to_owned()),
+        vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
     };
     let (mut out, mut err) = (Vec::new(), Vec::new());
     let exit = run_as(
         &env,
-        (ob_provider::Registry::new(&[]), crate::testkit::REVIEWERS),
+        (ob_provider::registry![], crate::testkit::REVIEWERS),
         &[
             "outcome",
             rev.to_str().expect("path"),
@@ -265,11 +267,12 @@ fn a_decision_the_user_made_is_never_replaced() {
         root: root.path().to_path_buf(),
         cwd: root.path().to_path_buf(),
         name: Some("alpha".to_owned()),
+        vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
     };
     let (mut out, mut err) = (Vec::new(), Vec::new());
     let exit = run_as(
         &env,
-        (ob_provider::Registry::new(&[]), crate::testkit::REVIEWERS),
+        (ob_provider::registry![], crate::testkit::REVIEWERS),
         &[
             "outcome",
             rev.to_str().expect("path"),

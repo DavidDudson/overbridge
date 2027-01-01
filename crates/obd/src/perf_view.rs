@@ -210,7 +210,12 @@ fn read_costs(meta: &Path, window: &str) -> Option<CostBreakdown> {
     let since = window_secs(window).map_or(0, |secs| {
         crate::perf_run::now_ms().saturating_sub(secs.saturating_mul(1000))
     });
-    let mut found = ob_view::cost::breakdown(meta, None, ob_history::num::to_f64(since))?;
+    let mut found = ob_view::cost::breakdown(
+        meta,
+        None,
+        ob_history::num::to_f64(since),
+        Some(crate::providers::PROVIDERS.vocabulary()),
+    )?;
     found.rows.truncate(MAX_ROWS);
 
     Some(found)

@@ -32,6 +32,7 @@ fn env(world: &World) -> ob_cli::Env {
         root: world.root.clone(),
         cwd: world.root.clone(),
         name: None,
+        vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
     }
 }
 

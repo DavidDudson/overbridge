@@ -13,12 +13,14 @@ publish.workspace = true
 name = "ob_cli"
 
 [dependencies]
+ob-shellview = { path = "../ob-shellview" }
 ob-config-run = { path = "../ob-config-run" }
 ob-termtext = { path = "../ob-termtext" }
 ob-argv = { path = "../ob-argv" }
 ob-automation = { path = "../ob-automation" }
 jiff.workspace = true
 ob-config = { path = "../ob-config" }
+ob-provider = { path = "../ob-provider" }
 ob-env = { path = "../ob-env" }
 ob-fs = { path = "../ob-fs" }
 ob-git = { path = "../ob-git" }
@@ -33,6 +35,7 @@ serde_json.workspace = true
 thiserror.workspace = true
 toml.workspace = true
 [dev-dependencies]
+ob-provider-all = { path = "../ob-provider-all" }
 pretty_assertions.workspace = true
 rstest.workspace = true
 tempfile.workspace = true

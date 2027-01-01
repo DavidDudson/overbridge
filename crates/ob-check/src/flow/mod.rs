@@ -2,6 +2,7 @@
 //!
 //! Anything unreadable is a refusal (`overbridge: <message>`, exit 1), decided before anything is run.
 
+use ob_shellview::Vocabulary;
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::io::{IsTerminal as _, Write};
@@ -104,8 +105,8 @@ fn stopped(log: &mut dyn FnMut(&str), stop: Stop) -> Exit {
     }
 }
 
-fn runner_refusal(command: &str) -> Option<String> {
-    runner_in(command).map(|runner| {
+fn runner_refusal(command: &str, vocabulary: Vocabulary) -> Option<String> {
+    runner_in(command, vocabulary).map(|runner| {
         format!("`{runner}` downloads and runs unpinned code. Use an installed tool (a package bin by name, or the repo's dev shell). If none fits, stop and ask the user.")
     })
 }
@@ -332,6 +333,7 @@ fn is_review(meta: &Path, ws: &str) -> bool {
 /// Everything decided before the queue.
 #[derive(Debug)]
 struct Plan {
+    vocabulary: Vocabulary,
     target: Target,
     /// The shell-quoted command: what tickets, history and the pass store call it.
     command: String,
@@ -537,6 +539,7 @@ fn plan(
         .map_err(|err| refused(log, &format!("config: {err}")))?;
 
     Ok(Plan {
+        vocabulary: io.providers.vocabulary(),
         timeout_seconds: parsed.timeout_seconds.unwrap_or(limit.seconds),
         stall_seconds: cq_u64(config, "stallSeconds", 60),
         sccache: config
@@ -659,7 +662,7 @@ fn scope_check(
         .collect();
     let full_suite = strings(config.pointer("/checkScope/fullSuiteRecipes"));
     let Some(refusal) = find_refusal(
-        argv,
+        (argv, io.providers.vocabulary()),
         max,
         (!full_allowed).then_some(full_suite.as_slice()),
         &inherited,
@@ -1005,7 +1008,7 @@ pub(crate) fn run_with(env: &Env, parsed: &Parsed, io: Io<'_>, log: &mut dyn FnM
         Err(stop) => return stopped(log, stop),
     };
 
-    if let Some(runner) = runner_refusal(&parsed.command.join(" ")) {
+    if let Some(runner) = runner_refusal(&parsed.command.join(" "), io.providers.vocabulary()) {
         return refused(log, &runner);
     }
     if let Some(chained) = chain_refusal(&parsed.command, &located.repo) {
@@ -1072,7 +1075,7 @@ fn finish(
     };
 
     if let Some((code, outcome)) = replay(&meta, plan, &content, since, log) {
-        record_reuse(&meta, &plan.target, &plan.command, outcome);
+        record_reuse(&meta, &plan.target, &plan.command, outcome, plan.vocabulary);
         return Ok(code);
     }
     let reuse = stamp.is_some() && output_is_piped(vars);
@@ -1138,7 +1141,13 @@ fn finish(
     Ok(code)
 }
 
-fn record_reuse(meta: &Path, target: &Target, command: &str, outcome: ReuseOutcome) {
+fn record_reuse(
+    meta: &Path,
+    target: &Target,
+    command: &str,
+    outcome: ReuseOutcome,
+    vocabulary: Vocabulary,
+) {
     let at = system_clock_ms();
     // a reused pass covers an earlier failure on the progress bar as a run's pass does
     if outcome == ReuseOutcome::Reused {
@@ -1155,7 +1164,13 @@ fn record_reuse(meta: &Path, target: &Target, command: &str, outcome: ReuseOutco
     drop(record::append_reuse(
         &meta.join("history"),
         &target.ws,
-        record::reuse(at, &target.repo, command, &target.check_kinds(), outcome),
+        record::reuse(
+            at,
+            &target.repo,
+            command,
+            (&target.check_kinds(), vocabulary),
+            outcome,
+        ),
     ));
 }
 

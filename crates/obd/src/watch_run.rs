@@ -178,8 +178,8 @@ fn reviews_on(cfg: &Value) -> bool {
 fn read_facts(meta: &Path, tops: &TopStore) -> Result<Value, String> {
     let root = meta.parent().ok_or("the meta dir has no parent")?;
     let file = root.join(ob_config::ROOT_CONFIG_FILE);
-    let layers =
-        ob_config::load_root_layers(&file).map_err(|err| format!("{}: {err}", file.display()))?;
+    let layers = ob_config::load_root_layers(&file, crate::providers::PROVIDERS.vocabulary())
+        .map_err(|err| format!("{}: {err}", file.display()))?;
     let cfg = layers.to_json();
     let state: State = read_json(&meta.join("state.json"))
         .map_err(|err| format!("state.json: {err}"))?

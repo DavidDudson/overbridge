@@ -1,5 +1,6 @@
 //! Whether a patch may be applied at all, and the config and diff it makes: only a plain content change to the root config.yml.
 
+use ob_shellview::Vocabulary;
 use std::fs;
 use std::path::Path;
 use std::time::Duration;
@@ -220,16 +221,20 @@ fn diff(before: &str, after: &str) -> Result<String, Failure> {
 }
 
 /// The error is the parser's message.
-fn validate(text: &str) -> Result<(), Failure> {
+fn validate(text: &str, vocabulary: Vocabulary) -> Result<(), Failure> {
     let parsed =
         ob_config::parse_yaml(text, CONFIG_NAME).map_err(|err| Failure::new(err.to_string()))?;
 
-    ob_config::root_layers_from(Some(&parsed), CONFIG_NAME)
+    ob_config::root_layers_from(Some(&parsed), CONFIG_NAME, vocabulary)
         .map(|_layers| ())
         .map_err(|err| Failure::new(err.to_string()))
 }
 
-pub(crate) fn try_patch(current: &str, patch: &str) -> Result<Applied, Failure> {
+pub(crate) fn try_patch(
+    current: &str,
+    patch: &str,
+    vocabulary: Vocabulary,
+) -> Result<Applied, Failure> {
     if let Some(problem) = patch_problem(patch) {
         return Err(Failure::new(problem));
     }
@@ -238,7 +243,7 @@ pub(crate) fn try_patch(current: &str, patch: &str) -> Result<Applied, Failure> 
         ..why
     })?;
 
-    validate(&text)
+    validate(&text, vocabulary)
         .map_err(|why| Failure::new(format!("the result is not a valid root config: {why}")))?;
     if text == current {
         return Err(Failure::new("the patch changes nothing"));

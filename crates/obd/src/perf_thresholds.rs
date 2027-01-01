@@ -11,7 +11,8 @@ pub(crate) fn of(root: &Path) -> Vec<PerfThreshold> {
         .and_then(|count| u32::try_from(count.get()).ok())
         .map(f64::from);
     let file = root.join(ob_config::ROOT_CONFIG_FILE);
-    let Ok(layers) = ob_config::load_root_layers(&file) else {
+    let Ok(layers) = ob_config::load_root_layers(&file, crate::providers::PROVIDERS.vocabulary())
+    else {
         return Vec::new();
     };
     let shown = file.display().to_string();

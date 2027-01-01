@@ -199,7 +199,7 @@ fn run_pre_remove(
             pr: claim.pr,
         };
         let report = hooks_report(
-            &plan.env.root,
+            (&plan.env.root, plan.env.vocabulary),
             plan.var,
             &mut *err,
             Hook::PreRemove,

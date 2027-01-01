@@ -1039,7 +1039,7 @@ fn plan(env: &Env, git: &dyn Git) -> Result<(Vec<Source>, Vec<String>), Fail> {
         Err(_) => return Err(Fail::Unsupported),
     };
     let data: toml::Table = toml::from_str(&text).ok().ok_or(Fail::Unsupported)?;
-    let layers = load_root_layers(&env.root.join("config.yml"))
+    let layers = load_root_layers(&env.root.join("config.yml"), env.vocabulary)
         .ok()
         .ok_or(Fail::Unsupported)?;
     let json = layers.to_json();

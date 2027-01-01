@@ -5,6 +5,7 @@
 //! are in `priority`.
 
 use crate::pass;
+use ob_shellview::Vocabulary;
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -250,13 +251,13 @@ impl<'c> SystemPriority<'c> {
     ///
     /// Returns `Err` when the root `config.yml` cannot be read.
     pub fn new(
-        root: &Path,
+        (root, vocabulary): (&Path, Vocabulary),
         meta: &Path,
         rt: &Handle,
         cache: &'c Mutex<ProcCache>,
         shared: Option<Vec<EnvProc>>,
     ) -> Result<Self, pass::Failure> {
-        let layers = ob_config::load_root_layers(&root.join("config.yml"))
+        let layers = ob_config::load_root_layers(&root.join("config.yml"), vocabulary)
             .map_err(|err| format!("could not read config.yml: {err}"))?;
         Ok(Self {
             meta: meta.to_path_buf(),
@@ -398,6 +399,7 @@ fn journal(log: &ob_automation::Log, plan: &priority::Plan) {
 pub struct Seen<'a> {
     pub shared: Option<&'a [ProcInfo]>,
     pub tops: &'a dyn TopData,
+    pub vocabulary: Vocabulary,
 }
 
 /// One priority pass.
@@ -412,8 +414,14 @@ pub fn run(
     cache: &Mutex<ProcCache>,
     seen: Seen<'_>,
 ) -> Result<priority::Report, pass::Failure> {
-    let mut deps = SystemPriority::new(root, meta, rt, cache, seen.shared.and_then(env_procs_of))?
-        .holding(seen.tops);
+    let mut deps = SystemPriority::new(
+        (root, seen.vocabulary),
+        meta,
+        rt,
+        cache,
+        seen.shared.and_then(env_procs_of),
+    )?
+    .holding(seen.tops);
     priority::apply(&mut deps).ok_or_else(|| "could not list processes".into())
 }
 

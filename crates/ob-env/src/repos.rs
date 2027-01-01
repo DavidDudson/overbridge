@@ -106,6 +106,7 @@ mod tests {
             root: root.to_path_buf(),
             cwd: root.to_path_buf(),
             name: None,
+            vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
         }
     }
 
@@ -142,7 +143,11 @@ mod tests {
         )
         .unwrap();
 
-        ob_config::load_root_layers(&dir.join("config.yml")).unwrap()
+        ob_config::load_root_layers(
+            &dir.join("config.yml"),
+            ob_provider_all::PROVIDERS.vocabulary(),
+        )
+        .unwrap()
     }
 
     #[test]
@@ -171,7 +176,11 @@ mod tests {
     fn no_owner_layer_reads_no_registry() {
         let dir = tempfile::tempdir().unwrap();
         std::fs::write(dir.path().join("repos.toml"), "not toml [").unwrap();
-        let layers = ob_config::load_root_layers(&dir.path().join("config.yml")).unwrap();
+        let layers = ob_config::load_root_layers(
+            &dir.path().join("config.yml"),
+            ob_provider_all::PROVIDERS.vocabulary(),
+        )
+        .unwrap();
 
         assert_eq!(
             owner_of(&env(dir.path()), layers.to_json(), "a"),

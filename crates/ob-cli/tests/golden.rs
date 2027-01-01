@@ -19,6 +19,7 @@ fn env(root: &str, name: Option<&str>) -> Fallible<Env> {
         cwd: golden(),
         root,
         name: name.map(str::to_owned),
+        vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
     })
 }
 
@@ -484,6 +485,7 @@ fn status_words_a_state_file_it_cannot_use(#[case] state: &str, #[case] message:
         root: dir.path().to_path_buf(),
         cwd: dir.path().to_path_buf(),
         name: None,
+        vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
     };
     let Outcome::Failed(got) = native(&env, &["status"]) else {
         panic!("status did not fail");

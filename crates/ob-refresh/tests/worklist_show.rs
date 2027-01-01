@@ -16,6 +16,7 @@ fn shown(root: &str) -> Result<String, Box<dyn std::error::Error>> {
         cwd: golden(),
         root: golden().join(root).canonicalize()?,
         name: None,
+        vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
     };
     let cache = std::fs::read_to_string(env.root.join(".overbridge/worklist.json"))?;
 

@@ -488,7 +488,7 @@ fn show(
         ws,
         flags,
         languages,
-        layers: ob_config::load_root_layers(&env.root.join("config.yml")).ok(),
+        layers: ob_config::load_root_layers(&env.root.join("config.yml"), env.vocabulary).ok(),
         start: read_start(&env.meta(), ws).map(|(_, trees)| trees),
         columns: git.columns(),
         ignore_comments: ignores_comments(&env.meta(), ws),

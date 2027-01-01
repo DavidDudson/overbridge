@@ -63,7 +63,12 @@ fn changes(list: Value) -> Result<Vec<SettingChange>, serde_json::Error> {
 fn every_role_has_a_cell_and_only_the_orchestrator_has_none_per_repo() -> Fallible {
     let root = Root::new("agent-roles:\n  reviewer:\n    model: opus\n", None)?;
 
-    let report = read_settings(&root.config(), &Registry::default(), &|_| None)?;
+    let report = read_settings(
+        &root.config(),
+        &Registry::default(),
+        &|_| None,
+        ob_provider_all::PROVIDERS.vocabulary(),
+    )?;
     let cells: Vec<_> = report
         .settings
         .iter()
@@ -102,7 +107,8 @@ fn a_repo_lays_its_roles_over_the_global_ones(
         ),
     )?;
 
-    let roles = load_root_layers(&root.config())?.json_for_repo(repo);
+    let roles = load_root_layers(&root.config(), ob_provider_all::PROVIDERS.vocabulary())?
+        .json_for_repo(repo);
 
     assert_eq!(
         roles.pointer("/agentRoles/implementer"),
@@ -121,7 +127,12 @@ fn the_report_names_each_value_and_where_it_comes_from() -> Fallible {
         ),
     )?;
 
-    let report = read_settings(&root.config(), &registry(), &|_| None)?;
+    let report = read_settings(
+        &root.config(),
+        &registry(),
+        &|_| None,
+        ob_provider_all::PROVIDERS.vocabulary(),
+    )?;
     let set: Vec<_> = report
         .settings
         .iter()
@@ -173,7 +184,12 @@ fn each_check_queue_key_is_listed_once(
 ) -> Fallible {
     let root = Root::new(config, None)?;
 
-    let report = read_settings(&root.config(), &Registry::default(), &|_| None)?;
+    let report = read_settings(
+        &root.config(),
+        &Registry::default(),
+        &|_| None,
+        ob_provider_all::PROVIDERS.vocabulary(),
+    )?;
     let shown: Vec<_> = report
         .settings
         .iter()
@@ -202,7 +218,12 @@ fn a_key_with_a_row_is_listed_once_set_or_not(
 ) -> Fallible {
     let root = Root::new(config, None)?;
 
-    let report = read_settings(&root.config(), &Registry::default(), &|_| None)?;
+    let report = read_settings(
+        &root.config(),
+        &Registry::default(),
+        &|_| None,
+        ob_provider_all::PROVIDERS.vocabulary(),
+    )?;
     let shown: Vec<_> = report
         .settings
         .iter()
@@ -225,7 +246,14 @@ fn a_row_key_outside_the_sections_saves(#[case] change: Value) -> Fallible {
     let batch = changes(json!([change]))?;
     let batch: Vec<_> = batch.iter().map(SettingChange::borrowed).collect();
 
-    check_settings(&root.config(), &Registry::default(), &batch)?;
+    check_settings(
+        &root.config(),
+        (
+            &Registry::default(),
+            ob_provider_all::PROVIDERS.vocabulary(),
+        ),
+        &batch,
+    )?;
 
     Ok(())
 }
@@ -244,7 +272,12 @@ fn a_hook_switch_is_listed_once(
 ) -> Fallible {
     let root = Root::new("", (!app.is_empty()).then_some(app))?;
 
-    let report = read_settings(&root.config(), &Registry::default(), &|_| None)?;
+    let report = read_settings(
+        &root.config(),
+        &Registry::default(),
+        &|_| None,
+        ob_provider_all::PROVIDERS.vocabulary(),
+    )?;
     let shown: Vec<_> = report
         .settings
         .iter()
@@ -264,7 +297,12 @@ fn an_owner_hook_is_listed() -> Fallible {
         None,
     )?;
 
-    let report = read_settings(&root.config(), &Registry::default(), &|_| None)?;
+    let report = read_settings(
+        &root.config(),
+        &Registry::default(),
+        &|_| None,
+        ob_provider_all::PROVIDERS.vocabulary(),
+    )?;
     let shown: Vec<_> = report
         .settings
         .iter()
@@ -291,7 +329,14 @@ fn the_app_cannot_write_a_hook_command(#[case] change: Value) -> Fallible {
     let batch = changes(json!([change]))?;
     let batch: Vec<_> = batch.iter().map(SettingChange::borrowed).collect();
 
-    let saved = save_settings(&root.config(), &Registry::default(), &batch);
+    let saved = save_settings(
+        &root.config(),
+        (
+            &Registry::default(),
+            ob_provider_all::PROVIDERS.vocabulary(),
+        ),
+        &batch,
+    );
 
     assert!(saved.is_err(), "{saved:?}");
     assert_eq!(root.app(), None);
@@ -327,8 +372,16 @@ fn one_refused_change_saves_nothing(
     let batch: Vec<_> = batch.iter().map(SettingChange::borrowed).collect();
 
     for result in [
-        check_settings(&root.config(), &registry(), &batch),
-        save_settings(&root.config(), &registry(), &batch),
+        check_settings(
+            &root.config(),
+            (&registry(), ob_provider_all::PROVIDERS.vocabulary()),
+            &batch,
+        ),
+        save_settings(
+            &root.config(),
+            (&registry(), ob_provider_all::PROVIDERS.vocabulary()),
+            &batch,
+        ),
     ] {
         let said = result.err().map_or_default(|err| err.to_string());
         assert!(said.contains(why), "{said}");
@@ -346,13 +399,21 @@ fn a_batch_writes_and_resets_together_and_a_check_writes_nothing() -> Fallible {
     )?;
     let batch: Vec<_> = batch.iter().map(SettingChange::borrowed).collect();
 
-    check_settings(&root.config(), &registry(), &batch)?;
+    check_settings(
+        &root.config(),
+        (&registry(), ob_provider_all::PROVIDERS.vocabulary()),
+        &batch,
+    )?;
     assert_eq!(
         root.app().as_deref(),
         Some(r#"{"defaults":{"commands":{"lint":"old"}}}"#)
     );
 
-    save_settings(&root.config(), &registry(), &batch)?;
+    save_settings(
+        &root.config(),
+        (&registry(), ob_provider_all::PROVIDERS.vocabulary()),
+        &batch,
+    )?;
     let saved: Value = serde_json::from_str(&root.app().unwrap_or_default())?;
     assert_eq!(saved, json!({"stack": {"max-depth": 2}}));
 
@@ -368,7 +429,12 @@ fn a_map_with_dotted_names_is_one_entry_and_startup_keys_say_restart() -> Fallib
         ),
     )?;
 
-    let report = read_settings(&root.config(), &Registry::default(), &|_| None)?;
+    let report = read_settings(
+        &root.config(),
+        &Registry::default(),
+        &|_| None,
+        ob_provider_all::PROVIDERS.vocabulary(),
+    )?;
     let shown: Vec<_> = report
         .settings
         .iter()
@@ -396,9 +462,21 @@ fn a_saved_comment_mode_changes_what_agents_may_post() -> Fallible {
         let batch = changes(json!([change]))?;
         let batch: Vec<_> = batch.iter().map(SettingChange::borrowed).collect();
 
-        Ok(save_settings(&root.config(), &Registry::default(), &batch)?)
+        Ok(save_settings(
+            &root.config(),
+            (
+                &Registry::default(),
+                ob_provider_all::PROVIDERS.vocabulary(),
+            ),
+            &batch,
+        )?)
     };
-    let modes = || (comment_mode(dir, ["app"]), comment_mode(dir, ["lib"]));
+    let modes = || {
+        (
+            comment_mode(dir, ["app"], ob_provider_all::PROVIDERS.vocabulary()),
+            comment_mode(dir, ["lib"], ob_provider_all::PROVIDERS.vocabulary()),
+        )
+    };
 
     save(json!({"key": "defaults.comments.mode", "value": "none"}))?;
     assert_eq!(modes(), (CommentMode::None, CommentMode::None));

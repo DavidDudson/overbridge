@@ -118,7 +118,10 @@ pub(crate) fn run(args: &[OsString]) -> Option<i32> {
         .iter()
         .map(|arg| arg.to_string_lossy().into_owned())
         .collect();
-    let listed = match (Env::from_process(), words.split_first()) {
+    let listed = match (
+        Env::from_process(PROVIDERS.vocabulary()),
+        words.split_first(),
+    ) {
         (None, _) => Err("HOME is not set".to_owned()),
         (Some(env), Some((verb, rest))) if verb == "ls" || verb == "list" => list(&env, rest),
         _ => Err(USAGE.to_owned()),

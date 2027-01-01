@@ -22,6 +22,7 @@ fn world(manifest: &str) -> (tempfile::TempDir, Env) {
         cwd: app,
         name: Some("w".to_owned()),
         root,
+        vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
     };
 
     (dir, env)

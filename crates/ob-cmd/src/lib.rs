@@ -73,7 +73,7 @@ pub fn comment_mode(env: &Env, under_agent: bool) -> CommentMode {
     }
     let text = std::fs::read_to_string(env.meta().join("state.json"));
     match claimed_repos(text, env.name.as_deref()) {
-        Ok(repos) => ob_config::comment_mode(&env.root, &repos),
+        Ok(repos) => ob_config::comment_mode(&env.root, &repos, env.vocabulary),
         Err(why) => {
             drop(writeln!(std::io::stderr(), "overbridge: {why}"));
             CommentMode::None

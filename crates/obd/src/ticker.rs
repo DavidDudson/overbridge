@@ -176,9 +176,13 @@ impl SystemDeps {
                 crate::tracker_run::start(&self.root, &self.rt, &self.core);
                 Ok(())
             }
-            (pass::Name::Reap, Some(procs)) => {
-                reap_run::run(&self.root, &self.meta, &self.rt, procs)
-            }
+            (pass::Name::Reap, Some(procs)) => reap_run::run(
+                &self.root,
+                &self.meta,
+                &self.rt,
+                procs,
+                crate::providers::PROVIDERS.vocabulary(),
+            ),
             (pass::Name::Priority, procs) => priority_run::run(
                 &self.root,
                 &self.meta,
@@ -187,6 +191,7 @@ impl SystemDeps {
                 priority_run::Seen {
                     shared: procs.map(Vec::as_slice),
                     tops: self.core.tops(),
+                    vocabulary: crate::providers::PROVIDERS.vocabulary(),
                 },
             )
             .map(|report| self.core.machine().keep_priority(report)),

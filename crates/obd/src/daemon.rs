@@ -211,7 +211,10 @@ impl Daemon {
                     root: cfg.root.clone(),
                     meta: meta_dir(&cfg.root),
                     owned: passes.clone(),
-                    interval_ms: ob_machine::usage_record::interval_ms(&cfg.root),
+                    interval_ms: ob_machine::usage_record::interval_ms(
+                        &cfg.root,
+                        crate::providers::PROVIDERS.vocabulary(),
+                    ),
                     caches: Arc::default(),
                 })
             }),

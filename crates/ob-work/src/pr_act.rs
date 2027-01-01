@@ -555,10 +555,12 @@ impl Act<'_> {
     }
 
     /// Arms one PR of a repo with `agent.auto-merge` on.
-    fn arm(&self, root: &Path, candidate: &Candidate<'_>) -> String {
+    fn arm(&self, env: &Env, candidate: &Candidate<'_>) -> String {
         let number = candidate.number;
 
-        if !ob_config::auto_merge_slugs(root).contains(&candidate.repo.to_ascii_lowercase()) {
+        if !ob_config::auto_merge_slugs(&env.root, env.vocabulary)
+            .contains(&candidate.repo.to_ascii_lowercase())
+        {
             return format!("PR #{number}: held: agent.auto-merge is off for this repo");
         }
         let target = Target {
@@ -965,7 +967,7 @@ fn act(
     }
 
     if *action == "arm" {
-        return Ok(run.arm(&env.root, &candidate));
+        return Ok(run.arm(env, &candidate));
     }
 
     if *action == "ready-green" {
@@ -1103,6 +1105,7 @@ mod tests {
                 root: dir.path().to_path_buf(),
                 cwd: dir.path().to_path_buf(),
                 name: None,
+                vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
             };
             let (mut out, mut err) = (Vec::new(), Vec::new());
             let exit = run(
@@ -1165,6 +1168,7 @@ mod tests {
             root: dir.path().to_path_buf(),
             cwd: dir.path().to_path_buf(),
             name: None,
+            vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
         };
         let (mut out, mut err) = (Vec::new(), Vec::new());
         let exit = run(
@@ -1213,6 +1217,7 @@ mod tests {
             root: dir.path().to_path_buf(),
             cwd: dir.path().to_path_buf(),
             name: None,
+            vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
         };
         let (mut out, mut err) = (Vec::new(), Vec::new());
 
@@ -1416,6 +1421,7 @@ mod tests {
             root: dir.path().to_path_buf(),
             cwd: dir.path().to_path_buf(),
             name: None,
+            vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
         };
         let (mut out, mut err) = (Vec::new(), Vec::new());
         let exit = run(

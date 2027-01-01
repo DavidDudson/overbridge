@@ -91,6 +91,7 @@ mod parity {
             cwd: root.clone(),
             root: root.canonicalize().unwrap(),
             name: None,
+            vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
         };
 
         (dir, env)

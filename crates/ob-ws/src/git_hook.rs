@@ -238,7 +238,7 @@ mod tests {
             cwd: top.to_path_buf(),
             in_workspace: true,
             own: words(&["overbridge"]),
-            providers: Registry::new(&[ob_provider_git_hooks::PROVIDER]),
+            providers: ob_provider::registry![ob_provider_git_hooks::PROVIDER],
             pushed: None,
         }
     }

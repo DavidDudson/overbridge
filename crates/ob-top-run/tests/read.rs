@@ -50,6 +50,7 @@ fn a_workspace_is_read_from_its_files_and_the_held_top() {
         root: root.clone(),
         cwd: root.clone(),
         name: None,
+        vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
     };
     let scope = workspace_scope(&env, "w1").expect("scope");
     let sys = System::new(&env, &held);
@@ -84,6 +85,7 @@ fn a_repo_whose_config_cannot_be_read_offers_nothing() {
         root: root.clone(),
         cwd: root,
         name: None,
+        vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
     };
     let scope = workspace_scope(&env, "w1").expect("scope");
     let got = System::new(&env, &held).snapshot("w1", &scope);
@@ -101,6 +103,7 @@ fn a_damaged_state_is_reported() {
         root: root.clone(),
         cwd: root,
         name: None,
+        vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
     };
 
     assert_eq!(

@@ -46,7 +46,7 @@ pub(crate) fn run(args: &[std::ffi::OsString]) -> Handled {
         .iter()
         .map(|arg| arg.to_str().map(str::to_owned))
         .collect::<Option<_>>()?;
-    let env = Env::from_process()?;
+    let env = Env::from_process(ob::providers::PROVIDERS.vocabulary())?;
     let limit = std::time::Duration::from_secs(5);
     let kept = |ws: &str| ob_life::cleanup_refusal(&env, ws, limit, crate::worklist_cmd::top(ws));
     let prs = |urls: &[String]| {

@@ -1,5 +1,6 @@
 //! Generated files must never block a launch: a repo whose config does not load is reported to `warn` and left out.
 
+use ob_shellview::Vocabulary;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -42,6 +43,7 @@ pub struct ScaffoldSite<'site> {
     pub cache_home: Option<&'site str>,
     /// `OVERBRIDGE_IDE`.
     pub ide_env: Option<&'site str>,
+    pub vocabulary: Vocabulary,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -275,7 +277,8 @@ pub fn scaffold_plugins(
     warn: &dyn Fn(&str),
 ) -> Result<PathBuf, ScaffoldError> {
     let layers: Result<RootLayers, String> =
-        load_root_layers(&site.root.join("config.yml")).map_err(|fault| fault.to_string());
+        load_root_layers(&site.root.join("config.yml"), site.vocabulary)
+            .map_err(|fault| fault.to_string());
     let plugins = workspace_plugins(site, &layers, warn);
     let file = site.root.join(".overbridge").join(PLUGINS_FILE);
 
@@ -301,7 +304,8 @@ pub fn scaffold_orchestration(
     warn: &dyn Fn(&str),
 ) -> Result<PathBuf, ScaffoldError> {
     let layers: Result<RootLayers, String> =
-        load_root_layers(&site.root.join("config.yml")).map_err(|fault| fault.to_string());
+        load_root_layers(&site.root.join("config.yml"), site.vocabulary)
+            .map_err(|fault| fault.to_string());
     let plugins = plugin_settings(site.package);
     let folder = site.root.join(".overbridge").join("orchestration");
     let plans = folder.join("plans");
@@ -331,7 +335,8 @@ pub fn scaffold_orchestration(
 #[must_use]
 pub fn orchestrator_system_prompt(site: &ScaffoldSite<'_>, warn: &dyn Fn(&str)) -> String {
     let layers: Result<RootLayers, String> =
-        load_root_layers(&site.root.join("config.yml")).map_err(|fault| fault.to_string());
+        load_root_layers(&site.root.join("config.yml"), site.vocabulary)
+            .map_err(|fault| fault.to_string());
     let ide = root_ide(site, &layers, warn);
 
     let sections = format!(
@@ -379,7 +384,7 @@ pub fn scaffold(
     let meta = site.root.join(".overbridge");
     let config_file = site.root.join("config.yml");
     let layers: Result<RootLayers, String> =
-        load_root_layers(&config_file).map_err(|fault| fault.to_string());
+        load_root_layers(&config_file, site.vocabulary).map_err(|fault| fault.to_string());
     let owners = registry(site.root);
     let owner_of = |repo: &str| {
         owners
@@ -437,7 +442,7 @@ pub fn scaffold(
     let listed = fs::read_to_string(&cache)
         .ok()
         .and_then(|text| parse_gh_repos(&text));
-    let local_review = ob_config::needs_local_review(site.root, ws.repos);
+    let local_review = ob_config::needs_local_review(site.root, ws.repos, site.vocabulary);
     let check_wake = check_wake_from_root(layers.as_ref().ok().map(RootLayers::to_json));
     let brief = render_brief(&Brief {
         workspace: ws.name,
