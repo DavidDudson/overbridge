@@ -15,7 +15,7 @@ const BOUNDS: [u64; 14] = [
 const POINTS: usize = 60;
 
 /// The path words kept as they are. Any other segment is a name or an id, so it is never stored.
-const WORDS: [&str; 113] = [
+const WORDS: [&str; 115] = [
     "action",
     "agent",
     "analytics",
@@ -41,6 +41,7 @@ const WORDS: [&str; 113] = [
     "conditional",
     "config",
     "departures",
+    "diagnostics",
     "diff",
     "diff-panel",
     "enabled",
@@ -50,6 +51,7 @@ const WORDS: [&str; 113] = [
     "feedback",
     "find",
     "finished",
+    "finished-diff",
     "finished-turn",
     "finished-turns",
     "gh",
@@ -133,10 +135,7 @@ const WORDS: [&str; 113] = [
 
 /// Where a route holds a name (`{}`), which is never kept, even when it reads like a route word. The first
 /// row that fits wins.
-const NAMED: [&str; 27] = [
-    "session/spawn",
-    "session/workspace/{}",
-    "session/{}",
+const NAMED: [&str; 25] = [
     "agent/ensure/{}",
     "ws/{}",
     "chat/{}",
@@ -152,6 +151,7 @@ const NAMED: [&str; 27] = [
     "view/diff-panel/{}",
     "view/feedback/{}",
     "view/finished/{}",
+    "view/finished-diff/{}",
     "view/finished-turn/{}/{}",
     "view/finished-turns/{}",
     "view/held/{}",
@@ -165,6 +165,16 @@ const NAMED: [&str; 27] = [
 
 /// The places of `parts` that hold a name.
 fn names_in(parts: &[&str]) -> Vec<usize> {
+    // `/session` is told by its whole shape: an id may read like `spawn` or `workspace`
+    match parts {
+        ["session", "spawn"] => Vec::new(),
+        ["session", "workspace", _, "reap"] => vec![2],
+        ["session", _, ..] => vec![1],
+        _ => named_by_table(parts),
+    }
+}
+
+fn named_by_table(parts: &[&str]) -> Vec<usize> {
     NAMED
         .iter()
         .find(|row| {
@@ -476,6 +486,10 @@ mod tests {
         for (path, route) in [
             ("/session/status/input", "/session/*/input"),
             ("/session/spawn", "/session/spawn"),
+            ("/session/spawn/input", "/session/*/input"),
+            ("/session/workspace/input", "/session/*/input"),
+            ("/lsp/diagnostics", "/lsp/diagnostics"),
+            ("/view/finished-diff/review", "/view/finished-diff/*"),
             (
                 "/session/workspace/review/reap",
                 "/session/workspace/*/reap",

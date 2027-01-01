@@ -19,12 +19,16 @@ const FLUSH_EVERY: u32 = 30;
 const ROUTES_MAX_BYTES: u64 = 16 * 1024 * 1024;
 const SAMPLES_MAX_BYTES: u64 = 16 * 1024 * 1024;
 
+/// Tallies by the minute their requests were answered in, and route.
+type Pending = BTreeMap<(i64, String), Tally>;
+const MINUTE_MS: i64 = 60_000;
+
 /// The tallies not yet written.
-static PENDING: LazyLock<Mutex<BTreeMap<String, Tally>>> = LazyLock::new(Mutex::default);
+static PENDING: LazyLock<Mutex<Pending>> = LazyLock::new(Mutex::default);
 /// Held while tallies move to disk and while a reply reads both, so each request is read once.
 static LEDGER: Mutex<()> = Mutex::new(());
 
-fn pending() -> MutexGuard<'static, BTreeMap<String, Tally>> {
+fn pending() -> MutexGuard<'static, Pending> {
     PENDING.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
@@ -47,17 +51,18 @@ pub(crate) fn record(method: &str, path: &str, took: Duration, status: u16) {
         return;
     }
     let ms = u64::try_from(took.as_millis()).unwrap_or(u64::MAX);
+    let now = crate::perf_run::now_ms();
     pending()
-        .entry(route)
+        .entry((now.saturating_sub(now.rem_euclid(MINUTE_MS)), route))
         .or_default()
         .add(&Tally::of(ms, status >= 400));
 }
 
-fn lines_of(tallies: &BTreeMap<String, Tally>, at: i64) -> Vec<RouteLine> {
+fn lines_of(tallies: &Pending) -> Vec<RouteLine> {
     tallies
         .iter()
-        .map(|(route, tally)| RouteLine {
-            at,
+        .map(|((at, route), tally)| RouteLine {
+            at: *at,
             route: route.clone(),
             tally: tally.clone(),
         })
@@ -86,7 +91,21 @@ fn append<T: Serialize>(file: &Path, rows: &[T], max_bytes: u64) -> bool {
     tracing::warn!(error = %err, "could not record obd's own stats");
 
     // the trim after a write can fail too, and those rows are on disk
-    size() != before
+    let written = u64::try_from(lines.len()).unwrap_or(u64::MAX);
+    if size() == before.saturating_add(written) {
+        return true;
+    }
+    // a write cut short: drop its part, so the whole batch is written again
+    cut_back(file, before);
+
+    false
+}
+
+fn cut_back(file: &Path, len: u64) {
+    let opened = std::fs::OpenOptions::new().write(true).open(file);
+    if let Err(err) = opened.and_then(|held| held.set_len(len)) {
+        tracing::warn!(error = %err, "could not drop a part-written stats row");
+    }
 }
 
 /// Write the tallies held and start them again.
@@ -94,11 +113,11 @@ fn flush(meta: &Path) {
     let _ledger = ledger();
     // one lock, so a request recorded meanwhile stays for the next write
     let taken = std::mem::take(&mut *pending());
-    let lines = lines_of(&taken, crate::perf_run::now_ms());
+    let lines = lines_of(&taken);
     if !append(&routes_file(meta), &lines, ROUTES_MAX_BYTES) {
         let mut held = pending();
-        for (route, tally) in taken {
-            held.entry(route).or_default().add(&tally);
+        for (key, tally) in taken {
+            held.entry(key).or_default().add(&tally);
         }
     }
 }
@@ -189,7 +208,7 @@ pub(crate) fn overbridge(meta: &Path, since: i64, now: i64) -> PerfOverbridge {
     let lines = {
         let _ledger = ledger();
         let mut lines: Vec<RouteLine> = read_lines(&routes_file(meta));
-        lines.extend(lines_of(&pending(), now));
+        lines.extend(lines_of(&pending()));
         lines
     };
     let samples: Vec<Sample> = read_lines(&samples_file(meta));
