@@ -50,6 +50,14 @@ pub(crate) enum Press {
     Turn(String),
 }
 
+/// The last `SHOWN` rows of a turn: cut after grouping, so a long run keeps its first call and its totals.
+fn latest_rows(blocks: &[Block]) -> Vec<Range<usize>> {
+    let mut all = rows(blocks);
+    let older = all.len().saturating_sub(SHOWN);
+
+    all.split_off(older)
+}
+
 /// What a call's closed row says.
 struct Row {
     verb: String,
@@ -354,14 +362,9 @@ impl OrchestratorThread {
             .then(|| blocks.get(range.clone()))
             .flatten()
             .map(|turn| self.folded((from, key), &sum(turn), theme, shell));
-        let skip = range.len().saturating_sub(SHOWN);
-        let first = range.start.saturating_add(skip);
-        let shown = blocks
-            .get(first..range.end)
-            .filter(|_| open)
-            .unwrap_or_default();
-        let whole = rows(shown).into_iter().filter_map(|row| {
-            let index = first.saturating_add(row.start);
+        let shown = blocks.get(range).filter(|_| open).unwrap_or_default();
+        let whole = latest_rows(shown).into_iter().filter_map(|row| {
+            let index = from.saturating_add(row.start);
             let row = shown.get(row)?;
             match group(row) {
                 Some(group) => Some(self.group(&group, row, theme, shell).into_any_element()),
@@ -450,6 +453,7 @@ impl OrchestratorThread {
         .nested(
             calls
                 .iter()
+                .skip(calls.len().saturating_sub(SHOWN))
                 .filter_map(|block| self.single(block, theme, shell))
                 .collect(),
         )
@@ -755,6 +759,19 @@ mod tests {
             ),
             ("search \u{b7} 2 calls", Some("line"))
         );
+    }
+
+    #[test]
+    fn a_run_longer_than_the_cap_stays_one_row_from_its_first_call() {
+        let calls: Vec<String> = (0..=SHOWN)
+            .map(|id| format!(r#"{{"type":"tool-start","id":"{id}","name":"Edit","input":"a"}}"#))
+            .collect();
+        let mut thread = OrchestratorThread::default();
+        thread.apply(Ok(format!(r#"{{"events":[{}]}}"#, calls.join(","))));
+
+        let shown = latest_rows(thread.transcript.blocks());
+
+        assert_eq!(shown, vec![0..101]);
     }
 
     #[test]

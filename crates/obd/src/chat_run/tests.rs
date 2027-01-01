@@ -59,10 +59,12 @@ async fn a_running_commands_last_lines_are_read_and_announced() {
     std::fs::write(tasks.join("k1.output"), "one\ntwo\n").unwrap();
     let init = r#"{"type":"system","subtype":"init","session_id":"s1","model":"m","permissionMode":"default"}"#;
     let started = r#"{"type":"system","subtype":"task_started","task_type":"local_bash","task_id":"k1","tool_use_id":"t1"}"#;
+    let ended = r#"{"type":"system","subtype":"task_notification","task_id":"k1"}"#;
     let script = format!(
         r#"while IFS= read -r line; do
 case "$line" in
 *get_settings*) printf '%s\n' '{GUARDED}' ;;
+*halt*) printf '%s\n' '{ended}' ;;
 *'"type":"user"'*) printf '%s\n' '{init}' '{started}' ;;
 esac
 done"#
@@ -101,6 +103,21 @@ done"#
         chat.events("w1", 0).unwrap().tails,
         BTreeMap::from([("t1".to_owned(), "one\ntwo".to_owned())])
     );
+
+    chat.command(
+        "w1",
+        ChatCommand::Send {
+            text: "halt".to_owned(),
+        },
+    )
+    .unwrap();
+    // the ended command is announced, though it logs nothing
+    tokio::time::timeout(Duration::from_secs(5), heard.recv())
+        .await
+        .unwrap()
+        .unwrap();
+
+    assert_eq!(chat.events("w1", 0).unwrap().tails, BTreeMap::new());
 }
 
 #[tokio::test]

@@ -743,6 +743,24 @@ async fn write(mut stdin: ChildStdin, mut queue: mpsc::Receiver<String>) {
     }
 }
 
+/// Logs what one line of the agent's output says and tells the views.
+fn hear(session: &Session, told: &Told, line: &str) {
+    let mut log = lock(&session.log);
+    let commands = log.stream.commands().count();
+    let heard = log.stream.hear(line);
+    log.push(heard.events.clone());
+    let ended = log.stream.commands().count() < commands;
+    drop(log);
+    if let Some(reply) = heard.reply {
+        session.say(reply);
+    }
+    told.said(session, &heard.events, Rest::Busy);
+    // an ended command logs nothing, yet its tail must leave the view
+    if ended && heard.events.is_empty() {
+        (told.publish)(&key(&told.ws));
+    }
+}
+
 async fn read(
     session: Arc<Session>,
     mut lines: Lines<BufReader<ChildStdout>>,
@@ -759,14 +777,7 @@ async fn read(
         tokio::select! {
             line = lines.next_line() => {
                 let Ok(Some(line)) = line else { break };
-                let mut log = lock(&session.log);
-                let heard = log.stream.hear(&line);
-                log.push(heard.events.clone());
-                drop(log);
-                if let Some(reply) = heard.reply {
-                    session.say(reply);
-                }
-                told.said(session, &heard.events, Rest::Busy);
+                hear(session, &told, &line);
             }
             _ = tick.tick(), if session.has_commands() => {
                 let looked = Arc::clone(session);
