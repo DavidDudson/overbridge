@@ -1048,7 +1048,7 @@ fn a_panel_in_its_own_window_leaves_its_side_until_that_window_closes(cx: &mut T
         cx.update(|window, cx| {
             shell.update(cx, |shell, cx| match panel {
                 Panel::Browser => browser_host::toggle(shell, window, cx),
-                Panel::Artifacts => artifacts_host::toggle(shell, window, cx),
+                Panel::Artifacts => artifacts_host::toggle(shell, Content::Artifacts, window, cx),
             });
         });
         cx.run_until_parked();
@@ -1182,6 +1182,30 @@ fn a_plan_offers_approval_only_while_its_document_waits(cx: &mut TestAppContext)
     });
 
     assert_eq!(said, 1);
+
+    // The Plan side draws the same plan and its buttons, in the artifacts' place.
+    shell.update_in(cx, |shell, window, cx| {
+        shell.layers.overlay = Overlay::Composer;
+        artifacts_host::show_plan(shell, window, cx);
+    });
+    offered(cx, waiting);
+    let sides = shell.read_with(cx, |shell, _| {
+        let sides = shell.diff.column.sides;
+        [Content::Plan, Content::Artifacts].map(|content| sides.shows(content))
+    });
+
+    // Show plan takes the keyboard back for `y` when the side already shows.
+    let focused = shell.update_in(cx, |shell, window, cx| {
+        window.focus(&cx.focus_handle(), cx);
+        artifacts_host::show_plan(shell, window, cx);
+        shell.window.focus.is_focused(window)
+    });
+    assert!(focused);
+
+    assert_eq!(
+        (sides, cx.debug_bounds("artifact-plan").is_some()),
+        ([true, false], true)
+    );
 }
 
 #[gpui::test]

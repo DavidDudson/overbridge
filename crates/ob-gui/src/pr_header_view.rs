@@ -5,9 +5,9 @@ use gpui::{
     StatefulInteractiveElement as _, Styled as _, Window, deferred, div, px,
 };
 use ob_gui_api::control_ids::{
-    APPS_MENU, HEADER_BROWSER, HEADER_PROPOSALS, HEADER_REQUESTS, PR_CHECKS_PIN, PR_COPY_LINK,
-    PR_DETAILS, PR_FAILED_LOG, PR_LOG_CLOSE, PR_LOG_COPY, PR_MERGE, PR_OPEN, PR_REVIEWER,
-    PR_ROW_DRAFT, PR_ROW_MERGE, TURNS_TOGGLE,
+    APPS_MENU, HEADER_BROWSER, HEADER_PLAN_WAITING, HEADER_PROPOSALS, HEADER_REQUESTS,
+    PR_CHECKS_PIN, PR_COPY_LINK, PR_DETAILS, PR_FAILED_LOG, PR_LOG_CLOSE, PR_LOG_COPY, PR_MERGE,
+    PR_OPEN, PR_REVIEWER, PR_ROW_DRAFT, PR_ROW_MERGE, TURNS_TOGGLE,
 };
 use ob_gui_api::metrics::{radius, size, space, text};
 use ob_gui_api::{CiMark, Header, HeaderPr, Theme, Token};
@@ -40,6 +40,7 @@ pub(crate) enum Press {
     Close,
     Requests,
     Proposals,
+    Plan,
     OverDetails(bool),
     OverChecks(bool),
     /// A click on the CI mark, which pins its popover.
@@ -115,6 +116,8 @@ pub(crate) struct Bar<'a> {
     /// How many requests of the workspace wait; none hides the button.
     pub(crate) requests: usize,
     pub(crate) proposals: usize,
+    /// How many plans of the workspace wait for approval; none hides the button.
+    pub(crate) plans: usize,
     /// The open indicator popover.
     pub(crate) peek: Option<(Kind, &'a Body)>,
 }
@@ -132,7 +135,7 @@ pub(crate) struct AppsBar<'a> {
 fn title_row(
     header: &Header,
     bar: Bar<'_>,
-    artifacts: Option<AnyElement>,
+    readers: [Option<AnyElement>; 2],
     theme: &Theme,
     on_press: &OnPress,
 ) -> impl IntoElement {
@@ -218,7 +221,7 @@ fn title_row(
         .children(waiting_buttons(&bar, theme, on_press))
         .child(marks(bar.indicators, theme, on_press))
         .child(turns_button(bar.turns, theme, on_press))
-        .children(artifacts)
+        .children(readers.into_iter().flatten())
         .children(bar.browser.map(|on| browser_button(on, theme, on_press)))
         .children(
             bar.apps
@@ -265,6 +268,7 @@ fn checks_mark(pr: &HeaderPr, theme: &Theme, on_press: &OnPress) -> Option<AnyEl
 enum Waiting {
     Requests,
     Proposals,
+    Plan,
 }
 
 fn waiting_buttons(
@@ -275,6 +279,7 @@ fn waiting_buttons(
     [
         (Waiting::Requests, bar.requests),
         (Waiting::Proposals, bar.proposals),
+        (Waiting::Plan, bar.plans),
     ]
     .into_iter()
     .filter_map(move |(kind, count)| waiting_button(kind, count, theme, on_press))
@@ -299,16 +304,26 @@ fn waiting_button(
             HEADER_PROPOSALS,
             Press::Proposals,
         ),
+        Waiting::Plan => (
+            "header-plan-waiting",
+            Content::Plan.icon(),
+            HEADER_PLAN_WAITING,
+            Press::Plan,
+        ),
+    };
+    let label = match kind {
+        Waiting::Plan => "Plan to approve".to_owned(),
+        Waiting::Requests | Waiting::Proposals => count.to_string(),
     };
     let on_press = Rc::clone(on_press);
 
     (count > 0).then(|| {
-        let button = Button::new(id, count.to_string(), theme)
-            .in_bar()
-            .icon(icon)
-            .on_press(control, move |_, window, cx| {
+        let button = Button::new(id, label, theme).in_bar().icon(icon).on_press(
+            control,
+            move |_, window, cx| {
                 on_press(press.clone(), window, cx);
-            });
+            },
+        );
         div()
             .flex_none()
             .debug_selector(move || id.to_owned())
@@ -622,7 +637,7 @@ fn dropped(panel: impl IntoElement) -> Deferred {
 pub(crate) fn header(
     header: &Header,
     bar: Bar<'_>,
-    artifacts: Option<AnyElement>,
+    readers: [Option<AnyElement>; 2],
     theme: &Theme,
     on_press: &OnPress,
 ) -> AnyElement {
@@ -713,7 +728,7 @@ pub(crate) fn header(
         .flex_col()
         .border_b_1()
         .border_color(paint(theme, Some(Token::Line)))
-        .child(title_row(header, bar, artifacts, theme, on_press))
+        .child(title_row(header, bar, readers, theme, on_press))
         .children(card)
         .children(popover)
         .children(local)

@@ -4151,6 +4151,10 @@ impl Shell {
                 self.diff.over.full = None;
                 content_host::show(self, Content::Ci, cx);
             }
+            Choice::Plan => {
+                self.diff.over.full = None;
+                artifacts_host::show_plan(self, window, cx);
+            }
             Choice::Requests => {
                 self.diff.over.full = None;
                 requests_side::show(self, window, cx);
