@@ -636,6 +636,20 @@ async fn closed(core: &Arc<Core>, root: &Path) {
     }
 }
 
+/// Resume parked `id` under its workspace's driver claim, as an ensure does: one the message stream took stays
+/// parked, as does one that does not come back.
+async fn resume_one(core: &Core, sessions: &crate::session_run::SessionHandle, id: &str) {
+    let prefix = ob_pty::agent_id("");
+    let ws = id.strip_prefix(prefix.as_str()).unwrap_or(id);
+    let _driver = match core.chat() {
+        Some(host) => Some(host.drivers.claim(ws).await),
+        None => None,
+    };
+    if core.chat().is_none_or(|host| !host.chat.running(ws)) {
+        let _stays_parked = sessions.resume(id).await;
+    }
+}
+
 /// Bring back, for the first window, the agents the last one's close parked.
 async fn resume_parked(core: Arc<Core>) {
     core.windows().opened().await;
@@ -645,8 +659,9 @@ async fn resume_parked(core: Arc<Core>) {
     }
     if let Some(sessions) = core.sessions() {
         sessions.restored().await;
-        sessions.resume_parked().await;
-        core.events().publish("sidebar");
+        for id in sessions.parked() {
+            resume_one(&core, sessions, &id).await;
+        }
     }
 }
 
@@ -773,16 +788,6 @@ async fn agent_ensure(core: &Arc<Core>, req: Request<Incoming>) -> Response<Body
             return Some(Reply::json(
                 200,
                 &serde_json::json!({ "id": id, "started": false }),
-            ));
-        }
-
-        // a parked agent comes back on its conversation before anything can start a new one
-        let parked = crate::spawn_run::decode(encoded)
-            .map_or_default(|name| crate::agent_run::session_id(&name));
-        if !core.sessions()?.resume(&parked).await {
-            return Some(Reply::json(
-                503,
-                &serde_json::json!({ "error": "the server is closing" }),
             ));
         }
 

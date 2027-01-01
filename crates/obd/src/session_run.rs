@@ -298,7 +298,8 @@ impl SessionHandle {
         }
     }
 
-    /// Kill terminal `id` when it is a shell at its prompt. Anything else may hold work, as an editor does.
+    /// Kill terminal `id` when it is a shell at its prompt, and drop it, so the next open starts a new one. Anything
+    /// else may hold work, as an editor does. Blocks: it runs before the take-over ends, so no window attaches to it.
     fn end_idle(&self, id: &str) {
         let Ok(session) = self.host.get(id) else {
             return;
@@ -307,30 +308,51 @@ impl SessionHandle {
         else {
             return;
         };
-        runtime.spawn(async move {
-            let procs = ob_proc::read::Procs::system().list_default().await;
-            if procs.is_some_and(|procs| idle_shell(&procs, pid)) {
-                drop(session.signal(Signal::Kill));
-            }
-        });
+        // its own thread, which may block on the runtime wherever this is called from
+        let idle = std::thread::scope(|scope| {
+            scope
+                .spawn(|| runtime.block_on(ob_proc::read::Procs::system().list_default()))
+                .join()
+        })
+        .is_ok_and(|procs| procs.is_some_and(|procs| idle_shell(&procs, pid)));
+        let events = session.attach().events;
+        if !idle || session.signal(Signal::Kill).is_err() {
+            return;
+        }
+        while events
+            .recv_timeout(PARK_WAIT)
+            .is_ok_and(|event| !matches!(event, Event::Exit(_)))
+        {}
+        self.clear(id);
+    }
+
+    /// The process of every running session.
+    pub(crate) fn pids(&self) -> Vec<u32> {
+        self.host
+            .list()
+            .into_iter()
+            .filter(|session| session.exit.is_none())
+            .filter_map(|session| session.pid)
+            .collect()
     }
 
     /// Stop every session, keeping how each supervised one started so [`SessionHandle::resume_parked`] brings it
     /// back. No turn is settled: what an agent still owes is resumed with it. Nothing is resumed while the
-    /// returned permit is held.
-    pub async fn park_all(&self) -> Option<OwnedSemaphorePermit> {
+    /// returned permit is held, and nothing starts until [`SessionHandle::reopen`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Unsaved`], with every session left running, when a record could not be kept.
+    pub async fn park_all(&self) -> Result<Option<OwnedSemaphorePermit>, Unsaved> {
         let turn = Arc::clone(&self.turn).acquire_owned().await.ok();
         let ids: Vec<String> = self
             .supervised
             .lock()
             .map_or_default(|held| held.iter().cloned().collect());
-        if let Some(dir) = &self.holders {
-            for body in ids
-                .iter()
-                .filter_map(|id| crate::holder_run::read_body(dir, id))
-            {
-                crate::holder_run::write_body(&parked_dir(dir), &body);
-            }
+        self.host.refuse_starts(true);
+        if !self.keep_parked(&ids) {
+            self.reopen();
+            return Err(Unsaved);
         }
         self.parks.fetch_add(1, Ordering::SeqCst);
         for id in &ids {
@@ -343,7 +365,32 @@ impl SessionHandle {
             }
         }
 
-        turn
+        Ok(turn)
+    }
+
+    /// Record how each of `ids` starts, for a resume; one asked to stop stays down. `false`, keeping none, when one
+    /// record cannot be written.
+    fn keep_parked(&self, ids: &[String]) -> bool {
+        let Some(dir) = &self.holders else {
+            return true;
+        };
+        let saved = ids
+            .iter()
+            .filter(|id| !self.asked_to_stop(id))
+            .filter_map(|id| crate::holder_run::read_body(dir, id))
+            .all(|body| crate::holder_run::write_body(&parked_dir(dir), &body));
+        if !saved {
+            for id in ids {
+                crate::holder_run::remove_body(&parked_dir(dir), id);
+            }
+        }
+
+        saved
+    }
+
+    /// Allow starts again, after a park that did not end in a close.
+    pub fn reopen(&self) {
+        self.host.refuse_starts(false);
     }
 
     fn parks(&self) -> u64 {
@@ -373,40 +420,44 @@ impl SessionHandle {
         }
     }
 
-    /// Start again, on their conversations, the agents [`SessionHandle::park_all`] stopped.
-    pub async fn resume_parked(&self) {
-        let Some(dir) = self.holders.as_deref().map(parked_dir) else {
-            return;
+    /// The sessions [`SessionHandle::park_all`] stopped that have not come back.
+    #[must_use]
+    pub fn parked(&self) -> Vec<String> {
+        let Some(entries) = self
+            .holders
+            .as_deref()
+            .and_then(|dir| std::fs::read_dir(parked_dir(dir)).ok())
+        else {
+            return Vec::new();
         };
-        let Ok(entries) = std::fs::read_dir(&dir) else {
-            return;
-        };
-        let ids: Vec<String> = entries
+
+        entries
             .flatten()
             .filter_map(|entry| {
                 let name = entry.file_name().into_string().ok()?;
                 name.strip_suffix(".body").map(str::to_owned)
             })
-            .collect();
-        for id in ids {
-            self.resume(&id).await;
-        }
+            .collect()
     }
 
     /// Start agent `id` again on its conversation, if it is parked. Its record goes once it runs, or can never.
-    /// `false` when the parked agents are left to the next daemon, so nothing may start one here.
-    pub async fn resume(&self, id: &str) -> bool {
+    ///
+    /// # Errors
+    ///
+    /// Returns why nothing may start `id` here: the parked agents are left to the next daemon, or this one did not
+    /// come back and is still parked.
+    pub async fn resume(&self, id: &str) -> Result<(), &'static str> {
         let Some(dir) = self.holders.as_deref().map(parked_dir) else {
-            return true;
+            return Ok(());
         };
         let Ok(_turn) = self.turn.acquire().await else {
-            return false;
+            return Err("the server is closing");
         };
         let Some(mut body) = crate::holder_run::read_body(&dir, id) else {
-            return true;
+            return Ok(());
         };
         let Some(mut sup) = body.supervise.clone() else {
-            return true;
+            return Ok(());
         };
         if !self.running(id) && !kept_down(&sup.meta, &sup.ws) && Path::new(&body.cwd).is_dir() {
             self.clear(id);
@@ -416,12 +467,12 @@ impl SessionHandle {
             let reply = start(self, &body);
             if reply.status != 200 {
                 tracing::warn!(session = %id, reply = %reply.body, "the agent did not come back");
-                return true;
+                return Err("the parked agent did not come back");
             }
         }
         crate::holder_run::remove_body(&dir, id);
 
-        true
+        Ok(())
     }
 
     /// Whether session `id` exists and still runs.
@@ -506,6 +557,10 @@ impl SessionHandle {
     }
 }
 
+/// A park record that could not be written.
+#[derive(Debug, Clone, Copy)]
+pub struct Unsaved;
+
 /// How long a parked session has to exit on each signal.
 const PARK_WAIT: Duration = Duration::from_secs(5);
 
@@ -530,7 +585,14 @@ fn idle_shell(procs: &[ProcInfo], pid: u32) -> bool {
             name.is_some_and(|name| SHELLS.contains(&name)) && args.all(|arg| arg.starts_with('-'))
         });
 
-    shell && !procs.iter().any(|proc| proc.ppid == pid)
+    // a busy one runs a loop of builtins; `ps` gives no state
+    let resting = procs
+        .iter()
+        .filter(|proc| proc.pid == pid)
+        .filter_map(|proc| proc.proc_state.as_ref())
+        .all(|(state, _)| state.starts_with('S'));
+
+    shell && resting && !procs.iter().any(|proc| proc.ppid == pid)
 }
 
 /// The progress with the first `done` of `held` taken over. Only agent sessions count.
@@ -1157,7 +1219,8 @@ fn start(handle: &SessionHandle, body: &SpawnBody) -> Reply {
             ));
         }
         if let Some(dir) = &handle.holders {
-            crate::holder_run::write_body(dir, body);
+            // a failed write is logged, and the agent runs without it
+            let _recorded = crate::holder_run::write_body(dir, body);
         }
         handle.supervising(&body.id, &sup);
         tokio::spawn(supervise(handle.clone(), body.clone(), sup, handle.parks()));
@@ -1533,9 +1596,12 @@ mod tests {
         assert_eq!(answer(&handle, &Call::Spawn, body.as_bytes()).status, 200);
         wait_for_lines(&out, 1).await;
 
-        handle.park_all().await;
+        drop(handle.park_all().await);
         let parked = (handle.running("w"), handle.busy());
-        handle.resume_parked().await;
+        handle.reopen();
+        for id in handle.parked() {
+            handle.resume(&id).await.unwrap();
+        }
         wait_for_lines(&out, 2).await;
         handle.stop_all();
 
@@ -1553,7 +1619,10 @@ mod tests {
         let before = handle.resume("w").await;
         handle.leave_parked();
 
-        assert_eq!((before, handle.resume("w").await), (true, false));
+        assert_eq!(
+            (before, handle.resume("w").await),
+            (Ok(()), Err("the server is closing"))
+        );
     }
 
     #[rstest]

@@ -12,6 +12,8 @@ pub enum Failure {
     Exists(String),
     #[error("the session is controlled by {0:?}. This client may only view")]
     Controlled(String),
+    #[error("the server is closing")]
+    Closing,
     #[error("no session named {0}")]
     Unknown(String),
     #[error(transparent)]

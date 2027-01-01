@@ -1,6 +1,7 @@
 //! Sessions by name; the registry outlives every client.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use crate::backend::{Backend, ExitInfo, Signal, Spawned};
@@ -65,6 +66,8 @@ pub struct Host {
     sessions: Mutex<BTreeMap<String, Arc<Session>>>,
     /// Ids ended with their workspace: only an explicit spawn may start them again, never a supervisor.
     retired: Mutex<BTreeSet<String>>,
+    /// Set while the host is being emptied; read and written under the sessions lock.
+    closed: AtomicBool,
 }
 
 impl std::fmt::Debug for Host {
@@ -89,6 +92,7 @@ impl Host {
             scrollback_cap,
             sessions: Mutex::new(BTreeMap::new()),
             retired: Mutex::new(BTreeSet::new()),
+            closed: AtomicBool::new(false),
         }
     }
 
@@ -96,6 +100,12 @@ impl Host {
         self.sessions
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    /// Refuse every start, or allow them again. A start already under way is listed once this returns.
+    pub fn refuse_starts(&self, refuse: bool) {
+        let _map = self.map();
+        self.closed.store(refuse, Ordering::SeqCst);
     }
 
     /// A running session of that name refuses; an ended one is replaced.
@@ -123,6 +133,9 @@ impl Host {
         by: Start,
     ) -> Result<Arc<Session>, Failure> {
         let mut map = self.map();
+        if self.closed.load(Ordering::SeqCst) {
+            return Err(Failure::Closing);
+        }
         {
             let mut retired = self
                 .retired

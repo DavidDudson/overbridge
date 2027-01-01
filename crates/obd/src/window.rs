@@ -11,45 +11,63 @@ pub use ob_proto::identity::WINDOW_HEADER as HEADER;
 pub const GRACE: Duration = Duration::from_secs(5);
 
 #[derive(Debug, Clone, Default)]
-pub struct Windows(watch::Sender<usize>);
+pub struct Windows(watch::Sender<Count>);
+
+/// The windows connected now and all that ever did, so one that came and went between two looks still shows.
+#[derive(Debug, Clone, Copy, Default)]
+struct Count {
+    open: usize,
+    ever: u64,
+}
 
 /// One connected window.
 #[derive(Debug)]
-pub struct Lease(watch::Sender<usize>);
+pub struct Lease(watch::Sender<Count>);
 
 impl Drop for Lease {
     fn drop(&mut self) {
-        self.0.send_modify(|open| *open = open.saturating_sub(1));
+        self.0
+            .send_modify(|count| count.open = count.open.saturating_sub(1));
     }
 }
 
 impl Windows {
     #[must_use]
     pub fn open(&self) -> Lease {
-        self.0.send_modify(|open| *open = open.saturating_add(1));
+        self.0.send_modify(|count| {
+            count.open = count.open.saturating_add(1);
+            count.ever = count.ever.saturating_add(1);
+        });
 
         Lease(self.0.clone())
     }
 
     #[must_use]
     pub fn any_open(&self) -> bool {
-        *self.0.borrow() > 0
+        self.0.borrow().open > 0
     }
 
     /// Resolves once a window is connected.
     pub async fn opened(&self) {
         let mut seen = self.0.subscribe();
         // the sender lives in `self`, so the wait cannot fail
-        drop(seen.wait_for(|open| *open > 0).await);
+        drop(seen.wait_for(|count| count.open > 0).await);
     }
 
     /// Resolves once a window was connected and none has been for `grace`. Never, without a window.
     pub async fn all_closed(&self, grace: Duration) {
         let mut seen = self.0.subscribe();
         loop {
-            self.opened().await;
-            drop(seen.wait_for(|open| *open == 0).await);
-            if tokio::time::timeout(grace, self.opened()).await.is_err() {
+            // the sender lives in `self`, so neither wait can fail
+            let Ok(ever) = seen
+                .wait_for(|count| count.ever > 0 && count.open == 0)
+                .await
+                .map(|count| count.ever)
+            else {
+                return;
+            };
+            let again = seen.wait_for(|count| count.ever != ever);
+            if tokio::time::timeout(grace, again).await.is_err() {
                 return;
             }
         }
@@ -80,5 +98,15 @@ mod tests {
         assert!(!waits(60).await, "it reconnected");
         drop(again);
         assert!(waits(6).await);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_window_that_came_and_went_unseen_still_closes() {
+        let windows = Windows::default();
+
+        drop(windows.open());
+        let closed = tokio::time::timeout(Duration::from_secs(6), windows.all_closed(GRACE)).await;
+
+        assert_eq!(closed, Ok(()));
     }
 }

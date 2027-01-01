@@ -29,7 +29,7 @@ pub(crate) fn named(path: &str) -> Option<&str> {
 }
 
 /// The session a name runs in: `agent-<ws>`, and `orchestration-<tab>` for an orchestration tab, which no `agent-<ws>` id can equal.
-pub(crate) fn session_id(name: &str) -> String {
+fn session_id(name: &str) -> String {
     if name.starts_with('@') {
         ob_pty::orchestration_id(name)
     } else {
@@ -177,6 +177,10 @@ pub(crate) async fn answer(
 
     if !valid_id(&id) {
         return failure(400, "bad session id");
+    }
+    // a parked agent comes back on its conversation before anything can start a new one
+    if let Err(why) = sessions.resume(&id).await {
+        return failure(503, why);
     }
     // a supervised session that is between two starts is not replaced
     if sessions.running(&id) || sessions.watched(&id) {

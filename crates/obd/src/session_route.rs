@@ -194,6 +194,7 @@ pub const fn status_of(err: &error::Failure) -> u16 {
     match err {
         error::Failure::Unknown(_) => 404,
         error::Failure::Exists(_) | error::Failure::Ended | error::Failure::Controlled(_) => 409,
+        error::Failure::Closing => 503,
         error::Failure::EmptyArgv => 400,
         error::Failure::Spawn { .. } | error::Failure::Io(_) => 500,
     }

@@ -106,7 +106,10 @@ async fn closing_the_last_window_ends_the_daemon_and_its_sessions() {
     let task = tokio::spawn(entry.run(std::future::pending()));
 
     let mut window = UnixStream::connect(item.sock()).await.unwrap();
-    let req = "GET /events HTTP/1.1\r\nhost: x\r\nx-overbridge-window: 1\r\n\r\n";
+    let req = format!(
+        "GET /events HTTP/1.1\r\nhost: x\r\n{}: 1\r\n\r\n",
+        window::HEADER
+    );
     window.write_all(req.as_bytes()).await.unwrap();
     let mut head = [0_u8; 16];
     window.read_exact(&mut head).await.unwrap();

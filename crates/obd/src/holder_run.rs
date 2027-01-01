@@ -85,15 +85,18 @@ pub fn build_of(dir: &Path, stem: &str) -> Option<BuildId> {
 }
 
 /// Remember how `body`'s session is supervised, for an obd that finds its holder again.
-pub fn write_body(dir: &Path, body: &SpawnBody) {
+pub fn write_body(dir: &Path, body: &SpawnBody) -> bool {
     let Ok(text) = serde_json::to_vec(body) else {
-        return;
+        return false;
     };
     // the parked folder does not exist until something is parked
     drop(std::fs::create_dir_all(dir));
     if let Err(err) = ob_fs::write_atomic(&body_path(dir, &body.id), &text) {
         tracing::warn!(session = %body.id, error = %err, "could not record how the session is supervised; a restart will not supervise it");
+        return false;
     }
+
+    true
 }
 
 /// How session `id` is supervised, when it was recorded.
