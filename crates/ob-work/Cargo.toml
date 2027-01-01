@@ -70,6 +70,8 @@ tokio.workspace = true
 url.workspace = true
 
 [dev-dependencies]
+ob-provider-languages = { path = "../ob-provider-languages" }
+ob-provider-rust = { path = "../ob-provider-rust" }
 ob-provider-git-hooks = { path = "../ob-provider-git-hooks" }
 ob-provider-github-actions-run = { path = "../ob-provider-github-actions-run" }
 ob-provider-typescript = { path = "../ob-provider-typescript" }

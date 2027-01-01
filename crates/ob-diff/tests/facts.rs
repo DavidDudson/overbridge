@@ -1,7 +1,21 @@
 //! The verdicts that need to know what a word is, from the diff text alone.
 
-use ob_diff::{DiffError, FocusOptions, Noise, analyze, changes, parse_diff};
+use ob_diff::{DiffError, FocusOptions, Languages, Noise, analyze, changes, parse_diff};
+use ob_lang::{Language, LineRules, Syntax};
 use pretty_assertions::assert_eq;
+
+const LANGUAGES: Languages = Languages::new(&[
+    ob_provider_rust::DIFF,
+    ob_provider_typescript::DIFF,
+    ob_provider_languages::DIFF,
+]);
+
+fn options() -> FocusOptions {
+    FocusOptions {
+        languages: LANGUAGES,
+        ..FocusOptions::default()
+    }
+}
 
 type Edit<'a> = (&'a [&'a str], &'a [&'a str]);
 
@@ -28,7 +42,7 @@ fn modified(path: &str, edits: &[Edit<'_>]) -> String {
 
 /// Each change block: its noise, or the lines still shown with `-` and `+`.
 fn verdicts(diff: &str) -> Result<Vec<String>, DiffError> {
-    let files = analyze(&parse_diff(diff)?, &FocusOptions::default())?;
+    let files = analyze(&parse_diff(diff)?, &options())?;
 
     Ok(files
         .iter()
@@ -350,7 +364,7 @@ fn a_whole_file_is_hidden_only_on_proof() -> Result<(), DiffError> {
     ];
 
     for (diff, want) in cases {
-        let files = analyze(&parse_diff(&diff)?, &FocusOptions::default())?;
+        let files = analyze(&parse_diff(&diff)?, &options())?;
 
         assert_eq!(files.first().and_then(|file| file.noise), want, "{diff}");
     }
@@ -376,7 +390,7 @@ fn a_quoted_path_is_read_unquoted() -> Result<(), DiffError> {
 fn a_generated_glob_takes_nested_braces() -> Result<(), DiffError> {
     let options = FocusOptions {
         generated: vec!["gen/{a,{b,c}}.ts".to_owned()],
-        ..FocusOptions::default()
+        ..options()
     };
     let files = analyze(
         &parse_diff(&modified("gen/c.ts", &[(&["a"], &["b"])]))?,
@@ -409,7 +423,7 @@ fn judges_each_block_from_its_tokens() -> Result<(), DiffError> {
 fn a_schema_line_mirrors_a_setting_changed_in_code() -> Result<(), DiffError> {
     let diff = modified("config.example.json", &[(&[], &["  \"maxRetries\": 2,"])])
         + &modified("src/config.ts", &[(&[], &["const maxRetries = 2;"])]);
-    let files = analyze(&parse_diff(&diff)?, &FocusOptions::default())?;
+    let files = analyze(&parse_diff(&diff)?, &options())?;
     let noise: Vec<Option<Noise>> = files
         .iter()
         .flat_map(changes)
@@ -428,5 +442,37 @@ fn code_commented_out_around_its_context_stays() -> Result<(), DiffError> {
 
     assert_eq!(verdicts(diff)?, ["+/*", "+*/"]);
 
+    Ok(())
+}
+
+#[test]
+fn a_registered_language_needs_only_its_data() -> Result<(), DiffError> {
+    static LINES: LineRules = LineRules {
+        comment: &["--"],
+        ..LineRules::PLAIN
+    };
+    const MADE_UP: &[Language] = &[Language {
+        extensions: &["zz"],
+        lines: &LINES,
+        syntax: Syntax {
+            line_comment: &["--"],
+            ..Syntax::PLAIN
+        },
+    }];
+    let diff = modified("a.zz", &[(&["-- old words"], &["-- new words"])]);
+    let registered = FocusOptions {
+        languages: Languages::new(&[MADE_UP]),
+        ..FocusOptions::default()
+    };
+    let noise = |options: &FocusOptions| -> Result<Vec<Option<Noise>>, DiffError> {
+        Ok(analyze(&parse_diff(&diff)?, options)?
+            .iter()
+            .flat_map(changes)
+            .map(|change| change.noise)
+            .collect())
+    };
+
+    assert_eq!(noise(&registered)?, vec![Some(Noise::Comments)]);
+    assert_eq!(noise(&FocusOptions::default())?, vec![None]);
     Ok(())
 }

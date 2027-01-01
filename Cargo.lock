@@ -5059,6 +5059,7 @@ dependencies = [
  "ob-history-native",
  "ob-inbox",
  "ob-job",
+ "ob-lang",
  "ob-life",
  "ob-lsp",
  "ob-machine",
@@ -5081,6 +5082,7 @@ dependencies = [
  "ob-provider-github-issues",
  "ob-provider-jira",
  "ob-provider-js-package-managers",
+ "ob-provider-languages",
  "ob-provider-nx",
  "ob-provider-rust",
  "ob-provider-typescript",
@@ -5533,6 +5535,10 @@ version = "0.1.0-dev"
 dependencies = [
  "indexmap",
  "ob-glob",
+ "ob-lang",
+ "ob-provider-languages",
+ "ob-provider-rust",
+ "ob-provider-typescript",
  "pretty_assertions",
  "regex",
  "serde_json",
@@ -6050,6 +6056,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "ob-lang"
+version = "0.1.0-dev"
+
+[[package]]
 name = "ob-launch"
 version = "0.1.0-dev"
 dependencies = [
@@ -6382,6 +6392,7 @@ dependencies = [
 name = "ob-provider"
 version = "0.1.0-dev"
 dependencies = [
+ "ob-lang",
  "ob-section",
  "serde",
 ]
@@ -6461,6 +6472,9 @@ dependencies = [
 [[package]]
 name = "ob-provider-languages"
 version = "0.1.0-dev"
+dependencies = [
+ "ob-lang",
+]
 
 [[package]]
 name = "ob-provider-languages-highlight"
@@ -6487,6 +6501,7 @@ dependencies = [
 name = "ob-provider-rust"
 version = "0.1.0-dev"
 dependencies = [
+ "ob-lang",
  "ob-provider",
 ]
 
@@ -6503,6 +6518,7 @@ dependencies = [
 name = "ob-provider-typescript"
 version = "0.1.0-dev"
 dependencies = [
+ "ob-lang",
  "ob-provider",
 ]
 
@@ -7063,6 +7079,8 @@ dependencies = [
  "ob-provider",
  "ob-provider-git-hooks",
  "ob-provider-github-actions-run",
+ "ob-provider-languages",
+ "ob-provider-rust",
  "ob-provider-typescript",
  "ob-refresh",
  "ob-review",
@@ -7234,6 +7252,7 @@ dependencies = [
  "ob-inbox",
  "ob-items",
  "ob-job",
+ "ob-lang",
  "ob-launch",
  "ob-localreview",
  "ob-lsp",

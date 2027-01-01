@@ -744,6 +744,7 @@ fn areas(paths: &[&str], env: &[(&str, &str)]) -> Result<[String; 3], String> {
     ["true", "false", "true"]
 )]
 #[case::grammar_contract(&["crates/ob-syntax/src/lib.rs"], ["true", "false", "true"])]
+#[case::diff_table_contract(&["crates/ob-lang/src/lib.rs"], ["true", "false", "true"])]
 #[case::skills_feed_rust(&["plugin/skills/whip/SKILL.md"], ["true", "false", "false"])]
 #[case::mods_feed_rust(&["mods/compact-work/hooks/a.mjs"], ["true", "false", "false"])]
 #[case::proto_feeds_rust(&["proto/native-tools.json"], ["true", "false", "false"])]

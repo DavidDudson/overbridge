@@ -10,6 +10,7 @@ repository.workspace = true
 publish.workspace = true
 
 [dependencies]
+ob-lang = { path = "../ob-lang" }
 
 [lints]
 workspace = true

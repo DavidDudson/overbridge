@@ -25,6 +25,7 @@ ob-decor-run = { path = "../ob-decor-run" }
 ob-diff-panel = { path = "../ob-diff-panel" }
 ob-artifacts = { path = "../ob-artifacts" }
 ob-workitem = { path = "../ob-workitem" }
+ob-lang = { path = "../ob-lang" }
 ob-detect = { path = "../ob-detect" }
 ob-provider-rust = { path = "../ob-provider-rust" }
 ob-provider-rust-syntax = { path = "../ob-provider-rust-syntax" }

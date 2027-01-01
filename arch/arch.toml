@@ -130,6 +130,7 @@ ob-perf = 4
 ob-section = 0
 ob-provider = 1
 ob-syntax = 1
+ob-lang = 0
 ob-detect = 4
 ob-provider-rust = 2
 ob-provider-rust-syntax = 3
