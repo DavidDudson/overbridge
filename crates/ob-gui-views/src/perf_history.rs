@@ -163,6 +163,16 @@ impl History {
         }
     }
 
+    /// As [`Self::empty`], but telling an unread call store from one with no commands.
+    pub(crate) fn empty_in(self, perf: Option<&Perf>) -> &'static str {
+        match (self, perf.and_then(|found| found.overbridge.as_ref())) {
+            (Self::CliCommands, Some(found)) if found.commands.is_none() => {
+                "The call store is not ready or could not be read"
+            }
+            _ => self.empty(),
+        }
+    }
+
     pub(crate) fn rows(self, perf: &Perf) -> Vec<(Row, PerfMarks)> {
         let now = now(perf);
 

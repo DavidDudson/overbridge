@@ -36,19 +36,23 @@ fn samples_file(meta: &Path) -> PathBuf {
 
 /// Count one answered request.
 pub(crate) fn record(method: &str, path: &str, took: Duration, status: u16) {
-    // an unknown path is a caller's word, so it is not a row
-    if status == 404 {
+    let route = self_stats::route_of(method, path);
+    // a path no route starts with is a caller's word, so it is not a row
+    let unrouted = route
+        .split_once(' ')
+        .is_some_and(|(_, path)| path == "/" || path.starts_with("/*"));
+    if status == 404 && unrouted {
         return;
     }
     let ms = u64::try_from(took.as_millis()).unwrap_or(u64::MAX);
     pending()
-        .entry(self_stats::route_of(method, path))
+        .entry(route)
         .or_default()
         .add(&Tally::of(ms, status >= 400));
 }
 
-fn pending_lines(at: i64) -> Vec<RouteLine> {
-    pending()
+fn lines_of(tallies: &BTreeMap<String, Tally>, at: i64) -> Vec<RouteLine> {
+    tallies
         .iter()
         .map(|(route, tally)| RouteLine {
             at,
@@ -74,8 +78,9 @@ fn append<T: Serialize>(file: &Path, rows: &[T], max_bytes: u64) {
 
 /// Write the tallies held and start them again.
 fn flush(meta: &Path) {
-    let lines = pending_lines(crate::perf_run::now_ms());
-    pending().clear();
+    // one lock, so a request recorded meanwhile stays for the next write
+    let taken = std::mem::take(&mut *pending());
+    let lines = lines_of(&taken, crate::perf_run::now_ms());
     append(&routes_file(meta), &lines, ROUTES_MAX_BYTES);
 }
 
@@ -109,11 +114,17 @@ impl Recording {
     }
 
     /// End the sampling and write the tallies still held.
-    pub(crate) fn stop(self) {
+    pub(crate) async fn stop(self) {
         if let Some((meta, task)) = self.0 {
             task.abort();
-            flush(&meta);
+            flush_off_thread(meta).await;
         }
+    }
+}
+
+async fn flush_off_thread(meta: PathBuf) {
+    if let Err(err) = tokio::task::spawn_blocking(move || flush(&meta)).await {
+        tracing::warn!(error = %err, "could not record obd's own stats");
     }
 }
 
@@ -140,7 +151,7 @@ async fn run(meta: PathBuf) {
         before = taken.ok().flatten();
         ticks = ticks.wrapping_add(1);
         if ticks.checked_rem(FLUSH_EVERY) == Some(0) {
-            flush(&meta);
+            flush_off_thread(meta.clone()).await;
         }
     }
 }
@@ -157,7 +168,7 @@ fn read_lines<T: DeserializeOwned>(file: &Path) -> Vec<T> {
 #[must_use]
 pub(crate) fn overbridge(meta: &Path, since: i64, now: i64) -> PerfOverbridge {
     let mut lines: Vec<RouteLine> = read_lines(&routes_file(meta));
-    lines.extend(pending_lines(now));
+    lines.extend(lines_of(&pending(), now));
     let samples: Vec<Sample> = read_lines(&samples_file(meta));
 
     PerfOverbridge {
@@ -175,6 +186,7 @@ mod tests {
 
     #[test]
     fn a_failed_request_counts_as_an_error_and_an_unknown_path_not_at_all() {
+        // a 404 from a route is a failure, one from no route is not a row
         let meta = Path::new("/nonexistent");
         let took = Duration::from_millis(5);
 
@@ -182,6 +194,7 @@ mod tests {
         record("DELETE", "/status", took, 200);
         record("DELETE", "/status", took, 500);
         record("DELETE", "/status", took, 404);
+        record("DELETE", "/nope", took, 404);
 
         let rows: Vec<(String, i64, i64)> = overbridge(meta, 0, 0)
             .requests
@@ -189,6 +202,6 @@ mod tests {
             .filter(|row| row.name.starts_with("DELETE "))
             .map(|row| (row.name, row.count, row.errors))
             .collect();
-        assert_eq!(rows, [("DELETE /status".to_owned(), 2, 1)]);
+        assert_eq!(rows, [("DELETE /status".to_owned(), 3, 2)]);
     }
 }

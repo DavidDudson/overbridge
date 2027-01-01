@@ -134,7 +134,6 @@ impl PerfHandle {
         )
     }
 
-    /// How the questions of `window` were answered, as of the last rebuild; none when none was.
     /// The CLI's commands since `secs` ago, or ever; none when the store cannot be read.
     pub(crate) fn commands(&self, secs: Option<i64>) -> Option<Vec<PerfTimed>> {
         let analytics = self
@@ -153,6 +152,7 @@ impl PerfHandle {
             .map(crate::self_stats::commands)
     }
 
+    /// How the questions of `window` were answered, as of the last rebuild; none when none was.
     pub(crate) fn picks(&self, window: &str) -> Option<PerfPicks> {
         self.inner
             .picks

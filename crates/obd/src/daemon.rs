@@ -371,11 +371,10 @@ impl Daemon {
                 accepted = self.listener.accept() => accept(accepted, &self.core, &mut conns),
             }
         }
-        own_stats.stop();
-        self.shut_down(conns).await;
+        self.shut_down(conns, own_stats).await;
     }
 
-    async fn shut_down(self, mut conns: JoinSet<()>) {
+    async fn shut_down(self, mut conns: JoinSet<()>, own_stats: crate::self_run::Recording) {
         let Self {
             core,
             listener,
@@ -405,6 +404,8 @@ impl Daemon {
         stop_upstream(core.upstream(), ours);
         // the reply that told a client to go is still being written
         finish_replies(&mut conns).await;
+        // after the drain, so the requests it answered are written too
+        own_stats.stop().await;
         files::release(&sock, &pid_file, bound_inode, core.pid());
     }
 }

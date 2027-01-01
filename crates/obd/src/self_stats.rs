@@ -15,43 +15,65 @@ const BOUNDS: [u64; 14] = [
 const POINTS: usize = 60;
 
 /// The path words kept as they are. Any other segment is a name or an id, so it is never stored.
-const WORDS: [&str; 73] = [
+const WORDS: [&str; 112] = [
+    "action",
     "agent",
     "analytics",
+    "applogs",
     "apps",
     "apps-usage",
-    "applogs",
     "armadas",
     "artifacts",
     "attach",
+    "automation",
     "automerge",
+    "bash",
     "bindings",
     "button",
     "chat",
-    "checks",
+    "check",
     "checkout",
+    "checks",
+    "ci",
     "command",
+    "commands",
     "components",
     "conditional",
+    "config",
+    "departures",
     "diff",
     "diff-panel",
     "enabled",
     "ensure",
     "events",
     "expire",
+    "feedback",
     "find",
+    "finished",
+    "finished-turn",
+    "finished-turns",
     "gh",
+    "gui-chat",
+    "gui-views",
     "held",
+    "hello",
     "history",
+    "inbox",
     "input",
     "invalidate",
+    "keys",
     "landed",
     "local",
+    "logs",
     "lsp",
     "lsps",
     "machine",
     "menu",
+    "milestones",
     "perf",
+    "pr",
+    "pr-checks",
+    "pr-context",
     "pr-diff",
     "pr-threads",
     "press",
@@ -60,15 +82,23 @@ const WORDS: [&str; 73] = [
     "proposals",
     "providers",
     "prs",
+    "publish",
     "query",
     "read",
     "reap",
     "reconcile",
     "refresh",
+    "releases",
+    "repl",
+    "repos",
     "requests",
     "resize",
     "result",
     "review",
+    "reviews",
+    "rows",
+    "runs",
+    "screensaver",
     "session",
     "sessions",
     "settings",
@@ -81,28 +111,23 @@ const WORDS: [&str; 73] = [
     "status",
     "stop",
     "sweep",
+    "targets",
+    "tasks",
     "thread",
+    "tools",
     "top",
     "top-data",
+    "turns",
     "usage",
     "v1",
     "view",
     "wake",
     "watch",
-];
-const MORE_WORDS: [&str; 12] = [
-    "action",
-    "hello",
-    "publish",
     "webhook",
     "webhooks",
     "worklist",
-    "rows",
-    "runs",
-    "commands",
-    "targets",
     "workspace",
-    "reviews",
+    "ws-checks",
 ];
 
 /// A path as its route: `GET /view/top/*`. A view's window (`24h`) stays.
@@ -112,9 +137,7 @@ pub(crate) fn route_of(method: &str, path: &str) -> String {
         .split('/')
         .filter(|part| !part.is_empty())
         .map(|part| {
-            let known = WORDS.contains(&part)
-                || MORE_WORDS.contains(&part)
-                || matches!(part, "1h" | "24h" | "7d" | "all");
+            let known = WORDS.contains(&part) || matches!(part, "1h" | "24h" | "7d" | "all");
             if known { part } else { "*" }
         })
         .collect();
@@ -374,6 +397,20 @@ mod tests {
     #[case("/status", "GET /status")]
     fn a_route_keeps_no_name(#[case] path: &str, #[case] want: &str) {
         assert_eq!(route_of("GET", path), want);
+    }
+
+    #[test]
+    fn a_served_route_keeps_its_own_words() {
+        for path in [
+            "/pr-context",
+            "/pr-checks",
+            "/ci/logs",
+            "/view/finished-turns",
+            "/view/config/gui-views",
+            "/view/checks/repl/7d",
+        ] {
+            assert_eq!(route_of("GET", path), format!("GET {path}"));
+        }
     }
 
     #[test]

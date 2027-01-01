@@ -942,7 +942,7 @@ impl PerfPane {
             return self.table()?.rows.is_empty().then_some(NO_MATCH);
         }
         let listed = History::of(self.view)
-            .map(History::empty)
+            .map(|list| list.empty_in(self.perf.model()))
             .or_else(|| Cards::of(self.view).map(Cards::empty));
         if let Some(empty) = listed {
             return self.table()?.rows.is_empty().then_some(empty);
@@ -1316,6 +1316,22 @@ mod tests {
                 .collect()
         });
         assert_eq!(graphs, ["obd CPU 4.0%", "obd memory 71 MB"]);
+    }
+
+    #[test]
+    fn an_unread_call_store_is_not_told_as_no_commands() {
+        let mut perf: serde_json::Value = serde_json::from_str(PERF).expect("fixture");
+        perf["overbridge"]["commands"] = serde_json::Value::Null;
+        let mut pane = PerfPane::default();
+        pane.refresh(
+            &Canned(perf.to_string()),
+            &ViewKey::Perf(PerfWindow::default()),
+        );
+        pane.show(PerfView::CliCommands);
+
+        let notes: Vec<String> = pane.notes().iter().map(ViewLine::text).collect();
+
+        assert_eq!(notes, ["The call store is not ready or could not be read"]);
     }
 
     #[test]
