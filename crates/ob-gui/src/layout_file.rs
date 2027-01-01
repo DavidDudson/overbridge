@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use ob_gui_diff_gpui::Mode;
 use ob_gui_diff_gpui::{DiffPrefs, Highlight, Signatures};
-use ob_gui_views::ArmadaPanels;
+use ob_gui_views::ArmadaPanel;
 use serde::{Deserialize, Serialize};
 
 use crate::browser_panel::PageSize;
@@ -60,9 +60,9 @@ pub(crate) struct Saved {
     /// The browser side's page size.
     #[serde(default, rename = "page-size")]
     pub(crate) page: PageSize,
-    /// The Armada screen's diagram and list.
-    #[serde(default, rename = "armada-panels")]
-    pub(crate) armada: ArmadaPanels,
+    /// Whether the Armada screen shows its diagram or its list.
+    #[serde(default, rename = "armada-view")]
+    pub(crate) armada: ArmadaPanel,
     /// The workspaces shown in the SDK view rather than the terminal.
     #[serde(default, rename = "sdk-view")]
     pub(crate) sdk: BTreeSet<String>,
@@ -128,7 +128,6 @@ pub(crate) fn save(root: &Path, saved: &Saved) {
 #[cfg(test)]
 mod tests {
     use ob_browser::{Emulation, Preset};
-    use ob_gui_views::ArmadaPanel;
     use pretty_assertions::assert_eq;
 
     use super::*;
@@ -159,9 +158,7 @@ mod tests {
                 preset: Preset::Custom,
                 custom: Emulation::new(800, 600, false),
             },
-            armada: ArmadaPanels::default()
-                .resized(0.3)
-                .toggled_maximise(ArmadaPanel::List),
+            armada: ArmadaPanel::List,
             sdk: BTreeSet::from(["w1".to_owned()]),
         };
 
@@ -226,7 +223,7 @@ mod tests {
                 diff: None,
                 view: DiffPrefs::default(),
                 page: PageSize::default(),
-                armada: ArmadaPanels::default(),
+                armada: ArmadaPanel::Diagram,
                 sdk: BTreeSet::new(),
             }
         );
