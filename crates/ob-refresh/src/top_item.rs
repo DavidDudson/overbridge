@@ -263,7 +263,7 @@ impl Provider<'_> {
                 } else {
                     let parent = item.parent.clone();
                     let mut chain = self.parents(&repo, number, parent);
-                    chain.push(issue_row(number.to_owned(), item));
+                    chain.push(issue_row(number.to_owned(), *item));
                     chain
                 });
             }
@@ -312,11 +312,12 @@ impl Provider<'_> {
 
             next.clone_from(&item.parent);
             // a parent in another repo keeps its repo in the id
-            let id = match repo_of.eq_ignore_ascii_case(repo) {
-                true => above.to_string(),
-                false => format!("{repo_of}#{above}"),
+            let id = if repo_of.eq_ignore_ascii_case(repo) {
+                above.to_string()
+            } else {
+                format!("{repo_of}#{above}")
             };
-            chain.push(issue_row(id, item));
+            chain.push(issue_row(id, *item));
         }
         chain.reverse();
 

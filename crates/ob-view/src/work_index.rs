@@ -153,12 +153,11 @@ impl<Row: Merge> Rows<Row> {
     fn add(&mut self, row: Row) {
         let key = row.identity();
 
-        match self.1.get(&key).and_then(|at| self.0.get_mut(*at)) {
-            Some(held) => held.fill(row),
-            None => {
-                self.1.insert(key, self.0.len());
-                self.0.push(row);
-            }
+        if let Some(held) = self.1.get(&key).and_then(|at| self.0.get_mut(*at)) {
+            held.fill(row);
+        } else {
+            self.1.insert(key, self.0.len());
+            self.0.push(row);
         }
     }
 }
@@ -309,7 +308,7 @@ fn top_pr(link: &TopLink, workspace: &str, ticket: Option<&str>, new: bool) -> O
     Some(IndexPr {
         title: filled(&pr.title),
         state: state.filter(|_| current),
-        draft: Some(pr.draft).filter(|_| current),
+        draft: current.then_some(pr.draft),
         checks: checks.filter(|_| current && !finished),
         review: pr.decision.clone().filter(|_| current),
         ..row
@@ -510,8 +509,8 @@ fn fill_from_lists(input: &Input, prs: &mut Rows<IndexPr>) {
 
             held.title = held.title.take().or_else(|| filled(&row.title));
             held.author = held.author.take().or_else(|| filled(&row.author));
-            held.draft = held.draft.or(row.draft.filter(|_| new));
-            held.checks = held.checks.take().or(checks.filter(|_| new));
+            held.draft = held.draft.or_else(|| row.draft.filter(|_| new));
+            held.checks = held.checks.take().or_else(|| checks.filter(|_| new));
             held.review = held
                 .review
                 .take()

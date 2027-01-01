@@ -95,7 +95,7 @@ fn names(labels: Option<&Value>) -> Vec<String> {
 /// What the item store says of one number.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Item {
-    Found(Issue),
+    Found(Box<Issue>),
     /// GitHub has none, or the server could not read it.
     Unread,
     /// No server answered: read it with `gh`.
@@ -131,7 +131,7 @@ pub(crate) fn item(shared: Shared<'_>, repo: &str, number: u64, fresh: bool) -> 
     };
 
     match (text("title"), text("state"), text("url"), text("kind")) {
-        (Some(title), Some(state), Some(url), Some(kind)) => Item::Found(Issue {
+        (Some(title), Some(state), Some(url), Some(kind)) => Item::Found(Box::new(Issue {
             title,
             state,
             url,
@@ -148,7 +148,7 @@ pub(crate) fn item(shared: Shared<'_>, repo: &str, number: u64, fresh: bool) -> 
                     parent.get("number")?.as_u64()?,
                 ))
             }),
-        }),
+        })),
         _ => Item::Unread,
     }
 }
