@@ -583,11 +583,9 @@ pub(crate) fn serve_ran(
     }
 
     match answer(&opts, &plan, (meta, logs), now, probe) {
-        Some((out, err)) => Served { code: 0, out, err },
-        None => match read_state(meta) {
-            Err(fault) => Served::failed(&fault.to_string()),
-            Ok(_) => Served::failed("cannot read the history files"),
-        },
+        Some(Ok((out, err))) => Served { code: 0, out, err },
+        Some(Err(fault)) => Served::failed(&fault),
+        None => Served::failed("cannot read the history files"),
     }
 }
 
@@ -620,7 +618,7 @@ fn pr_links(
     meta: &Path,
     now: f64,
     probe: &Probe<'_>,
-) -> Option<Vec<(String, Value)>> {
+) -> Result<Vec<(String, Value)>, String> {
     if matches!(opts.by.as_deref(), Some("prs" | "type")) && !opts.idle {
         links_of(
             meta,
@@ -633,9 +631,9 @@ fn pr_links(
             },
             false,
         )
-        .ok()
+        .map_err(|fault| fault.to_string())
     } else {
-        Some(Vec::new())
+        Ok(Vec::new())
     }
 }
 
@@ -653,29 +651,34 @@ fn held(opts: &Options, root: &Path, meta: &Path) -> Result<Held, StateError> {
     Ok((claims, max_parallel, listed(meta)?))
 }
 
-/// None when a file it needs cannot be read.
+/// None when a history file cannot be read; the error names what is wrong in `state.json`.
 fn answer(
     opts: &Options,
     plan: &views::Plan,
     (meta, logs): (&Path, &dyn store::Logs),
     now: f64,
     probe: &Probe<'_>,
-) -> Option<(String, String)> {
+) -> Option<Result<(String, String), String>> {
     let root = meta.parent()?;
 
     if opts.by.as_deref() == Some("hooks") && !opts.idle {
-        return hooks_answer(opts, logs, now);
+        return hooks_answer(opts, logs, now).map(Ok);
     }
     if opts.by.as_deref() == Some("lsp") && !opts.idle {
-        return lsp_answer(opts, meta, logs, now);
+        return lsp_answer(opts, meta, logs, now).map(Ok);
     }
     let settings = settings(root);
     let queue = opts.by.as_deref() == Some("queue");
     let zoned = queue
         || (settings.working_hours.is_some()
             && matches!(opts.by.as_deref(), Some("usage" | "machine")));
-    let (claims, max_parallel, listed) = held(opts, root, meta).ok()?;
-    let links = pr_links(opts, meta, now, probe)?;
+    let read = held(opts, root, meta)
+        .map_err(|fault| fault.to_string())
+        .and_then(|held| Ok((held, pr_links(opts, meta, now, probe)?)));
+    let ((claims, max_parallel, listed), links) = match read {
+        Ok(read) => read,
+        Err(fault) => return Some(Err(fault)),
+    };
     let utc_offset_minutes = if zoned { (probe.offset)()? } else { 0.0 };
     let deps = Deps {
         prices: settings.prices.clone(),
@@ -704,7 +707,7 @@ fn answer(
     };
 
     match views::run(opts, plan, &env).ok()? {
-        Ran::Printed(printed) => Some((printed.out, printed.err)),
+        Ran::Printed(printed) => Some(Ok((printed.out, printed.err))),
         Ran::NotPorted => None,
     }
 }
@@ -992,6 +995,18 @@ mod tests {
                 out: String::new(),
                 err: "no history yet\n".into()
             }
+        );
+    }
+
+    #[test]
+    fn a_wrong_shaped_claim_is_named() {
+        let meta = tempfile::tempdir().expect("meta");
+        let state = r#"{"workspaces":{"w":{"repos":{"app":1}}}}"#;
+        std::fs::write(meta.path().join("state.json"), state).expect("state");
+
+        assert_eq!(
+            claims(meta.path()).err().map(|fault| fault.to_string()),
+            Some("state.json: workspaces.w.repos.app is a number, not a mapping".to_owned())
         );
     }
 

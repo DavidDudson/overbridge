@@ -25,11 +25,11 @@ use serde_json::{Map, Value, json};
 
 use crate::hold::Holds;
 use crate::restart;
-use crate::sidebar::{self, AgentIn, AgentInput, CheckIn, StateIn, TopIn};
+use crate::sidebar::{self, AgentIn, AgentInput, CheckIn, ClaimIn, StateIn, TopIn, WorkspaceIn};
 use crate::{
-    armada_summary, armadas, automation, caches, components, cost, departures, facts, feedback,
-    find, finished, held, inbox, progress, proposals, prs, reading, releases, repos, requests,
-    script, state as card, steps, tasks, top, turns, worklist,
+    Ordered, armada_summary, armadas, automation, caches, components, cost, departures, facts,
+    feedback, find, finished, held, inbox, progress, proposals, prs, reading, releases, repos,
+    requests, script, state as card, steps, tasks, top, turns, worklist,
 };
 use ob_state::{Gauge, gauge_of};
 
@@ -807,7 +807,38 @@ fn model<Out: serde::Serialize>(made: &Out) -> Result<Value, ViewError> {
 }
 
 fn state_in(meta: &Path) -> Result<StateIn, ViewError> {
-    serde_json::from_value(state(meta)?).map_err(|err| ViewError::State(err.to_string()))
+    typed(&state(meta)?)
+}
+
+/// `state` as the builders read it, each claim through `state_view`.
+fn typed(state: &Value) -> Result<StateIn, ViewError> {
+    let read = StateIn::deserialize(state).map_err(|err| ViewError::State(err.to_string()))?;
+    let all = Workspaces::of(state)?;
+    let workspaces = read.workspaces.try_map(|name, workspace| {
+        let claims = all
+            .record(name)?
+            .map(state_view::Record::claims)
+            .transpose()?
+            .unwrap_or_default();
+        let repos = claims
+            .into_iter()
+            .map(|claim| {
+                let read = ClaimIn {
+                    branch: claim.branch()?.map(str::to_owned),
+                    pr: claim.pr()?,
+                };
+
+                Ok((claim.repo().to_owned(), read))
+            })
+            .collect::<Result<Vec<_>, StateError>>()?;
+
+        Ok::<_, StateError>(WorkspaceIn {
+            repos: Ordered::unique(repos),
+            ..workspace
+        })
+    })?;
+
+    Ok(StateIn { workspaces, ..read })
 }
 
 /// A busy agent turns a failed current stage into a running one.
@@ -1395,7 +1426,7 @@ fn sidebar_view(
     settings: &Settings,
 ) -> Result<Value, ViewError> {
     let raw = state(meta)?;
-    let read = StateIn::deserialize(&raw).map_err(|err| ViewError::State(err.to_string()))?;
+    let read = typed(&raw)?;
     // the step lists read it too: hand them this parse, not a second one
     drop(draw.state.set(raw));
     let names: Vec<String> = read
@@ -1807,8 +1838,7 @@ pub fn view_with(
 
     let for_ws = || -> Result<String, ViewError> {
         let ws = arg.filter(|ws| is_name(ws)).ok_or_else(no_view)?;
-        let read: StateIn = serde_json::from_value(state(meta)?)
-            .map_err(|err| ViewError::State(err.to_string()))?;
+        let read = state_in(meta)?;
         let known = read.workspaces.iter().any(|(name, _)| name == ws);
 
         if known {

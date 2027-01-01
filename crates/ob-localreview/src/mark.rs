@@ -92,14 +92,18 @@ fn awaits_review(env: &Env<'_>, git: &impl GitRead, record: Record<'_>) -> Resul
     };
     let claims = claims_of(record)?;
 
-    Ok(!heads.is_empty()
-        && heads.iter().all(|(repo, sha)| {
+    heads
+        .iter()
+        .try_fold(!heads.is_empty(), |awaits, (repo, sha)| {
             let claim = claims.iter().find(|claim| claim.repo() == repo);
+            let unshipped = claim
+                .map(|claim| claims_pr(*claim))
+                .transpose()?
+                .is_some_and(|has_pr| !has_pr);
             let at = git.head_sha(&worktree(env, name, repo));
 
-            claim.is_some_and(|claim| !claim.has("pr") || claim.pr().is_ok_and(|pr| pr.is_none()))
-                && at.is_some_and(|found| sha.as_str() == Some(found.as_str()))
-        }))
+            Ok(awaits && unshipped && at.is_some_and(|found| sha.as_str() == Some(found.as_str())))
+        })
 }
 
 fn heads_of(env: &Env<'_>, git: &impl GitRead, record: Record<'_>) -> Result<Fields, Failure> {

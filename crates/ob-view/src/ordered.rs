@@ -19,6 +19,24 @@ impl<Elem> Ordered<Elem> {
         self.0.iter().map(|(key, value)| (key.as_str(), value))
     }
 
+    /// # Errors
+    /// The first one `change` returns.
+    pub(crate) fn try_map<Fault>(
+        self,
+        change: impl Fn(&str, Elem) -> Result<Elem, Fault>,
+    ) -> Result<Self, Fault> {
+        self.0
+            .into_iter()
+            .map(|(key, value)| change(&key, value).map(|value| (key, value)))
+            .collect::<Result<_, _>>()
+            .map(Self)
+    }
+
+    /// The entries of `entries`, whose keys are already unique.
+    pub(crate) fn unique(entries: impl IntoIterator<Item = (String, Elem)>) -> Self {
+        Self(entries.into_iter().collect())
+    }
+
     #[must_use]
     pub const fn is_empty(&self) -> bool {
         self.0.is_empty()
