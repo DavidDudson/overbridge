@@ -449,6 +449,8 @@ pub(crate) async fn read(handle: &ViewHandle, rest: &str, tops: Tops) -> Option<
 pub(crate) struct Listed {
     pub(crate) rows: Option<Arc<Value>>,
     pub(crate) decorate: bool,
+    /// Workspaces whose agent is a chat session, which writes no launcher file.
+    pub(crate) chats: Vec<String>,
 }
 
 /// `rest` is what `view_of` gave.
@@ -486,7 +488,9 @@ pub(crate) async fn answer(
             _ if crate::finished_turns_run::serves(&rest) => {
                 crate::finished_turns_run::view(&root, &meta, &rest)
             }
-            "settings" => crate::settings_run::view(&program, &root).map_err(ViewError::State),
+            "settings" => {
+                crate::settings_run::view(&program, &root, &listed.chats).map_err(ViewError::State)
+            }
             _ if rest.split('/').next() == Some("artifacts") => artifacts(&root, &rest),
             "bindings" => bindings(&root),
             _ if rest.starts_with(checks_view::PREFIX) => checks(&meta, &rest, analytics, &held),

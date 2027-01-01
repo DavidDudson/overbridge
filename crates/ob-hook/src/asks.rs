@@ -1,12 +1,14 @@
 //! `<meta>/asks/<ws>.jsonl` (0600): each `AskUserQuestion` and how it ended, for the asks audit (`history --by asks`).
 //! Secrets are blanked. With `keep` false a row holds no wording, only counts and times.
 
+use std::collections::BTreeSet;
 use std::path::Path;
 
 use serde_json::{Map, Value, json};
 
 use crate::prompt::append_private;
 use crate::redact::redact_output;
+use crate::unanswered;
 use crate::util::{cut, str_field};
 
 const ASK_TOOL: &str = "AskUserQuestion";
@@ -108,6 +110,60 @@ fn answers(input: &Value) -> Vec<Value> {
         .collect()
 }
 
+/// Record open held questions as unanswered, all of them or only `call`, once `deliver` takes their questions (empty when
+/// wording is not kept). A refusal leaves them open for a later try. Other open rows are left alone: older sessions leave many
+/// that were settled long ago.
+pub(crate) fn close_open(
+    ask: &Ask<'_>,
+    call: Option<&str>,
+    deliver: impl FnOnce(Vec<Value>) -> bool,
+) -> std::io::Result<()> {
+    let path = ask.meta.join("asks").join(format!("{}.jsonl", ask.ws));
+    let text = match std::fs::read_to_string(path) {
+        Err(fault) if fault.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        read => read?,
+    };
+    let rows: Vec<Value> = text
+        .lines()
+        .filter_map(|line| serde_json::from_str(line).ok())
+        .collect();
+    let ended: BTreeSet<&str> = rows
+        .iter()
+        .filter(|row| str_field(row, "event") != Some("asked"))
+        .filter_map(|row| str_field(row, "id"))
+        .collect();
+    let open: Vec<&Value> = rows
+        .iter()
+        .filter(|row| str_field(row, "event") == Some("asked"))
+        .filter(|row| {
+            str_field(row, "id").is_some_and(|id| {
+                unanswered::held_call(id)
+                    && !ended.contains(id)
+                    && call.is_none_or(|only| only == id)
+            })
+        })
+        .collect();
+
+    let questions = || {
+        open.iter()
+            .filter(|_| ask.keep)
+            .filter_map(|row| row.get("questions").and_then(Value::as_array))
+            .flatten()
+            .cloned()
+            .collect()
+    };
+
+    if open.is_empty() || !deliver(questions()) {
+        return Ok(());
+    }
+
+    open.iter().try_for_each(|row| {
+        let closed = json!({ "at": ask.at, "event": "unanswered", "id": str_field(row, "id") });
+
+        append_private(&ask.meta.join("asks"), ask.ws, &closed)
+    })
+}
+
 /// Append the row for an `AskUserQuestion` hook event; any other call writes nothing. `event` is the hook's event name, or
 /// `Refused` for a call the guard turned down.
 pub(crate) fn record(ask: &Ask<'_>, event: &str, input: &Value) -> std::io::Result<()> {
@@ -115,8 +171,17 @@ pub(crate) fn record(ask: &Ask<'_>, event: &str, input: &Value) -> std::io::Resu
         return Ok(());
     }
 
+    let id = str_field(input, "tool_use_id").unwrap_or("");
+    // a held dialog has no way to be declined: closing it leaves the question unanswered
+    let held = unanswered::held_call(id);
     let kind = match event {
         "PreToolUse" => "asked",
+        "PostToolUse"
+            if unanswered::timed_out(event, input) || (held && !unanswered::answered(input)) =>
+        {
+            "unanswered"
+        }
+        "PostToolUseFailure" if held => "unanswered",
         "PostToolUse" => "answered",
         "PostToolUseFailure" => "declined",
         "Refused" => "refused",
@@ -126,10 +191,7 @@ pub(crate) fn record(ask: &Ask<'_>, event: &str, input: &Value) -> std::io::Resu
 
     row.insert("at".into(), ask.at.into());
     row.insert("event".into(), kind.into());
-    row.insert(
-        "id".into(),
-        str_field(input, "tool_use_id").unwrap_or("").into(),
-    );
+    row.insert("id".into(), id.into());
 
     if kind == "asked" {
         row.insert("count".into(), questions(input).len().into());
@@ -167,6 +229,40 @@ mod tests {
             }] },
             "tool_response": { "answers": { "Use token=abc12?": "password=hunter2" } },
         })
+    }
+
+    #[rstest]
+    #[case::queued(true, true, 1, 1)]
+    #[case::wording_no_longer_kept(false, true, 0, 1)]
+    #[case::not_queued(true, false, 1, 0)]
+    fn a_held_question_closes_once_its_reminder_is_taken(
+        #[case] keep: bool,
+        #[case] taken: bool,
+        #[case] worded: usize,
+        #[case] closed: usize,
+    ) {
+        let meta = tempfile::tempdir().unwrap();
+        let mut ask = Ask {
+            meta: meta.path(),
+            ws: "w",
+            at: 5,
+            keep: true,
+        };
+        let mut held = call();
+        held["tool_use_id"] = "toolu_plugin_1".into();
+        record(&ask, "PreToolUse", &held).unwrap();
+        ask.keep = keep;
+        let mut got = None;
+
+        close_open(&ask, None, |questions| {
+            got = Some(questions.len());
+            taken
+        })
+        .unwrap();
+
+        let rows = fs::read_to_string(meta.path().join("asks/w.jsonl")).unwrap();
+        assert_eq!(got, Some(worded));
+        assert_eq!(rows.matches(r#""event":"unanswered""#).count(), closed);
     }
 
     #[rstest]

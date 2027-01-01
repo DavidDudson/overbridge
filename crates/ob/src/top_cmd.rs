@@ -58,9 +58,15 @@ pub(crate) fn run(args: &[std::ffi::OsString]) -> Handled {
                 .unwrap_or_default(),
             alive: &ob_fs::liveness::pid_alive,
         };
-        let busy = ob_view::read::busy_prs(&env.meta(), probe, &ob_view::read::Tops::new());
+        let busy = ob_view::read::busy_prs(&env.meta(), probe, &ob_view::read::Tops::new())
+            .map_err(|fault| fault.to_string())?;
 
-        ob_prs_run::menu_prs(&env, crate::worklist_cmd::list, urls, &busy)
+        Ok(ob_prs_run::menu_prs(
+            &env,
+            crate::worklist_cmd::list,
+            urls,
+            &busy,
+        ))
     };
     let (mut out, mut err) = (std::io::stdout(), std::io::stderr());
     let code = ob_top_run::run(

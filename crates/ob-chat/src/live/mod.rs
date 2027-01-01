@@ -64,6 +64,8 @@ pub struct LiveStream {
     streamed: BTreeSet<String>,
     session: Option<ChatEvent>,
     scripts: Scripts,
+    /// The task of each shell command that runs, by its call.
+    commands: BTreeMap<String, String>,
     /// A message was written or the agent spoke, and no result has ended the turn.
     turning: bool,
     queue: Queue,
@@ -86,6 +88,7 @@ impl LiveStream {
             "stream_event" => self.delta(&value),
             "assistant" | "user" | "attachment" => self.message(&value),
             "result" => {
+                self.commands.clear();
                 // a turn that failed on its own first is still a failure
                 self.queue.interrupting &= field(&value, "subtype") == "error_during_execution";
                 result(&value)
@@ -211,6 +214,22 @@ impl LiveStream {
                 input: pending.input.clone(),
                 reason: pending.reason.clone(),
             })
+    }
+
+    /// The session the agent says it runs.
+    #[must_use]
+    pub fn session_id(&self) -> Option<&str> {
+        match &self.session {
+            Some(ChatEvent::Session { id, .. }) => Some(id),
+            _other => None,
+        }
+    }
+
+    /// Each running shell command's call and task.
+    pub fn commands(&self) -> impl Iterator<Item = (&str, &str)> {
+        self.commands
+            .iter()
+            .map(|(call, task)| (call.as_str(), task.as_str()))
     }
 
     /// The lines to write for `command`, empty when it only waits, and what it changes.
@@ -428,6 +447,21 @@ impl LiveStream {
     }
 
     fn system(&mut self, value: &Value) -> Vec<ChatEvent> {
+        match field(value, "subtype") {
+            "task_started" if field(value, "task_type") == "local_bash" => {
+                self.commands.insert(
+                    field(value, "tool_use_id").to_owned(),
+                    field(value, "task_id").to_owned(),
+                );
+                return Vec::new();
+            }
+            "task_notification" => {
+                let done = field(value, "task_id");
+                self.commands.retain(|_, task| task != done);
+                return Vec::new();
+            }
+            _other => {}
+        }
         let mode = field(value, "permissionMode");
         let session = match (field(value, "subtype"), &self.session) {
             ("init", _) => ChatEvent::Session {
@@ -497,9 +531,14 @@ impl LiveStream {
             fields.insert("toolUseResult".to_owned(), result);
         }
 
-        self.scripts
-            .read(&line)
-            .into_iter()
+        let read = self.scripts.read(&line);
+        for event in &read {
+            if let ChatEvent::ToolEnd { id, .. } = event {
+                self.commands.remove(id);
+            }
+        }
+
+        read.into_iter()
             .filter(|event| {
                 let spoken = matches!(
                     event,

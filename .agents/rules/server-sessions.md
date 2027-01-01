@@ -20,7 +20,7 @@ paths:
 - Supervise every session `agent_ensure` starts. Its optional `{prompt, resume}` body becomes that launch's first arguments; answer `started: false`, sending nothing, when the session already runs.
 - A lifecycle command ensures the workspace's session where it starts an agent and reaps it where it stops one. A watch delivery and `inbox-wake` ensure the session too, telling one already running through its inbox; `up` also ensures `@root`, never `@explore`. Ask for the `check-wake` launch settings with the ensure body's `checkWake`.
 - A `fresh` supervisor (`@root`, `@explore`) starts a new session whenever one ends, with the restart backoff; only a stop keeps it down. When a relaunched orchestrator exits at once, or its launch cannot be built, undo the stored orchestrator choice, record why, and start it once on the previous one.
-- A `/exit` in a `fresh` session still counts as ended for good for relaunch requests and the orchestrator undo. Each new `@root` session reads its launch settings again.
+- A `/exit` in a `fresh` session still counts as ended for good for relaunch requests and the orchestrator undo. Every restarted session reads its launch settings again, for the role it started in (`Supervise::check_wake`). Record the mods a launch leaves off where the child starts, never where its spec is built.
 - Keep a supervised agent down while its workspace is iceboxed, and leave an agent whose launcher pid is alive to that supervisor.
 - Resume with `--continue` without probing; the policy starts fresh on the second quick exit.
 - Run every hosted terminal in a detached holder (`obd hold`, `ob_pty::holder`), never as obd's own child. Adopt the holders found in `<meta>/holders` on start (`SessionHandle::begin_restore`, then `restore_held`). A restart of obd must leave the agents running.
@@ -30,6 +30,7 @@ paths:
 - Use `POST /session/agent-<ws>/input` only to forward the user's own keyboard. Put every message overbridge has for an agent in the workspace's inbox.
 - Host a message-stream agent only in `chat_run`, over pipes, while the root's `gui-chat.sessions` is on (off by default). Its lifetime is obd's, not a client's, and it keeps obd from idling out.
 - Refuse a start unless `claude` reports the workspace's guard hook among its effective settings.
+- Send a running command's last lines as `tails` on `/view/chat/<ws>`, read from the task output file (`chat_tail.rs`), never as logged events. Look at the files only while a command runs, and publish only when one grew or a command ended.
 - Keep one driver per workspace: start no terminal agent while a chat session runs, and refuse a chat start while the terminal agent runs unless it asks to `takeover`.
 - Take over, and stop on `{idle: true}`, only between turns with no prompt open; answer 409 with why. A plain stop ends the session whatever it does.
 - Queue a chat message sent mid-turn in `ob_chat::LiveStream` and write it when the turn ends, one a turn. An interrupt holds the queue until the next send or `send-now`. A model or effort pick made mid-turn waits for the turn's end too. A queued message holds the session against an idle stop.

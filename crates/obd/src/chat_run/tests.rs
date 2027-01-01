@@ -51,6 +51,75 @@ async fn heard(chat: &ChatHandle, from: usize, want: usize) -> Vec<ChatEvent> {
 }
 
 #[tokio::test]
+async fn a_running_commands_last_lines_are_read_and_announced() {
+    let tmp = tempfile::tempdir().unwrap();
+    let uid = rustix::process::getuid().as_raw();
+    let tasks = tmp.path().join(format!("claude-{uid}/-w/s1/tasks"));
+    std::fs::create_dir_all(&tasks).unwrap();
+    std::fs::write(tasks.join("k1.output"), "one\ntwo\n").unwrap();
+    let init = r#"{"type":"system","subtype":"init","session_id":"s1","model":"m","permissionMode":"default"}"#;
+    let started = r#"{"type":"system","subtype":"task_started","task_type":"local_bash","task_id":"k1","tool_use_id":"t1"}"#;
+    let ended = r#"{"type":"system","subtype":"task_notification","task_id":"k1"}"#;
+    let flag = tmp.path().join("end");
+    let end = flag.display();
+    let script = format!(
+        r#"while IFS= read -r line; do
+case "$line" in
+*get_settings*) printf '%s\n' '{GUARDED}' ;;
+*'"type":"user"'*)
+  printf '%s\n' '{init}' '{started}'
+  while [ ! -e '{end}' ]; do sleep 0.05; done
+  printf '%s\n' '{ended}' ;;
+esac
+done"#
+    );
+    let scratch = tmp.path().display().to_string();
+    let launch: Launch = Arc::new(move |_ws, _fresh| {
+        Ok(AgentInvocation {
+            cmd: ["sh", "-c", &script].map(str::to_owned).to_vec(),
+            cwd: PathBuf::from("."),
+            env: std::iter::once(("CLAUDE_CODE_TMPDIR".to_owned(), scratch.clone())).collect(),
+            launch_env: Vec::new(),
+        })
+    });
+    let (told, mut heard) = mpsc::unbounded_channel();
+    let chat = ChatHandle::new(
+        launch,
+        Arc::new(move |key| {
+            let _gone = told.send(key.to_owned());
+        }),
+    );
+    chat.start("w1", true).await.unwrap();
+
+    chat.command(
+        "w1",
+        ChatCommand::Send {
+            text: "go".to_owned(),
+        },
+    )
+    .unwrap();
+    let tails = || chat.events("w1", 0).unwrap().tails;
+    while tails().is_empty() {
+        heard.recv().await.unwrap();
+    }
+
+    assert_eq!(
+        tails(),
+        BTreeMap::from([("t1".to_owned(), "one\ntwo".to_owned())])
+    );
+
+    std::fs::write(&flag, "").unwrap();
+    // the ended command is announced, though it logs nothing
+    tokio::time::timeout(Duration::from_secs(5), async {
+        while !tails().is_empty() {
+            heard.recv().await.unwrap();
+        }
+    })
+    .await
+    .unwrap();
+}
+
+#[tokio::test]
 async fn a_session_takes_a_message_and_streams_what_comes_of_it() {
     let chat = fake(GUARDED);
     chat.start("w1", false).await.unwrap();

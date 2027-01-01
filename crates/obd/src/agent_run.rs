@@ -102,6 +102,7 @@ async fn workspace_body(
             "extra": extra,
             "tail": start.tail,
             "launchEnv": start.launch_env,
+            "checkWake": ask.check_wake,
         },
     }))
 }

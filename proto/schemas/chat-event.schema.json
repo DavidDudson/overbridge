@@ -369,6 +369,11 @@
           "description": "What may follow the name, empty when nothing does.",
           "type": "string",
           "default": ""
+        },
+        "builtin": {
+          "description": "The agent's own, not one a project or plugin adds.",
+          "type": "boolean",
+          "default": false
         }
       },
       "required": [

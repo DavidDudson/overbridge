@@ -3,6 +3,7 @@
 use std::path::Path;
 
 use ob_proto::gui::{StateStep, StateSteps, StepCheck, StepStatus};
+use ob_proto::state_view::{Record, StateError, Workspaces};
 use ob_state::{
     CheckResult, EndMark, Evidence, KindWords, Step, StepFacts, StepKey, StepNotes, StepRecord,
     StepState, Steps, UserReview, WorkKind,
@@ -39,13 +40,13 @@ fn text<'a>(value: &'a Value, key: &str) -> Option<&'a str> {
 }
 
 impl Sources<'_> {
-    fn record(&self) -> Option<&Value> {
-        self.state.get("workspaces")?.get(self.ws)
+    fn record(&self) -> Result<Option<Record<'_>>, StateError> {
+        Workspaces::of(self.state)?.record(self.ws)
     }
 
     /// Whether the worklist row is an item the workspace works on: its repo's claimed branch starts with the id. The top
     /// cache's item links name no repo and list the parents too, so they do not count.
-    fn works_on(&self, row: &Value) -> bool {
+    fn works_on(claims: &[(&str, Option<&str>)], row: &Value) -> bool {
         let Some(id) = text(row, "id") else {
             return false;
         };
@@ -54,12 +55,10 @@ impl Sources<'_> {
                 || list(Some(row), "repos").any(|each| each.as_str() == Some(repo))
         };
 
-        self.record()
-            .and_then(|record| record.get("repos")?.as_object())
-            .into_iter()
-            .flatten()
+        claims
+            .iter()
             .filter(|(repo, _)| of_row(repo))
-            .filter_map(|(_, claim)| text(claim, "branch")?.rsplit('/').next())
+            .filter_map(|(_, branch)| branch.and_then(|branch| branch.rsplit('/').next()))
             .any(|slug| {
                 slug.get(..id.len())
                     .is_some_and(|head| head.eq_ignore_ascii_case(id))
@@ -69,9 +68,9 @@ impl Sources<'_> {
             })
     }
 
-    fn kind(&self) -> WorkKind {
+    fn kind(&self, claims: &[(&str, Option<&str>)]) -> WorkKind {
         let rows: Vec<&Value> = list(self.work, "rows")
-            .filter(|row| self.works_on(row))
+            .filter(|row| Self::works_on(claims, row))
             .collect();
         let labels: Vec<&str> = rows
             .iter()
@@ -87,8 +86,8 @@ impl Sources<'_> {
         WorkKind::of(&labels, title, self.kinds)
     }
 
-    fn end(&self) -> Option<EndMark> {
-        let mark = self.record()?.get("cleanup")?;
+    fn end(record: Option<Record<'_>>) -> Option<EndMark> {
+        let mark = record?.fields().get("cleanup")?;
 
         Some(EndMark {
             reason: text(mark, "reason")?.to_owned(),
@@ -96,11 +95,12 @@ impl Sources<'_> {
         })
     }
 
-    fn user_review(&self) -> UserReview {
+    fn user_review(&self, record: Option<Record<'_>>) -> UserReview {
         if ob_proto::state::review_approved(self.state, self.ws, None) {
             UserReview::Approved
-        } else if self.record().is_some_and(|record| {
+        } else if record.is_some_and(|record| {
             record
+                .fields()
                 .get("localReview")
                 .is_some_and(|mark| !mark.is_null())
         }) {
@@ -117,19 +117,27 @@ impl Sources<'_> {
             .any(|each| matches!(text(each, "status"), Some("pending" | "changed")))
     }
 
-    pub(crate) fn facts(&self) -> StepFacts {
+    pub(crate) fn facts(&self) -> Result<StepFacts, StateError> {
+        let record = self.record()?;
+        let claims = record
+            .map(Record::claims)
+            .transpose()?
+            .unwrap_or_default()
+            .into_iter()
+            .map(|claim| Ok((claim.repo(), claim.branch()?)))
+            .collect::<Result<Vec<_>, StateError>>()?;
         let progress = self.meta.join("progress").join(format!("{}.json", self.ws));
         let local = read_json(&progress).unwrap_or_default();
 
-        StepFacts {
+        Ok(StepFacts {
             notes: StepNotes::default(),
-            kind: self.kind(),
-            end: self.end(),
+            kind: self.kind(&claims),
+            end: Self::end(record),
             record: StepRecord::in_facts(&local),
             evidence: Evidence::in_facts(&local),
-            user_review: self.user_review(),
+            user_review: self.user_review(record),
             proposal_pending: self.proposal_pending(),
-        }
+        })
     }
 }
 

@@ -422,7 +422,10 @@ fn set(env: &Env, args: &[&str]) -> Result<Outcome, Refusal> {
     let in_overbridge =
         env.name.as_deref().is_some_and(|name| !name.is_empty()) || nonempty_var("OVERBRIDGE_TAB");
 
-    if nonempty_var("CLAUDECODE") && in_overbridge {
+    // which mods load is the user's own choice, so no Claude session sets it, in a workspace or not
+    let users_only = rest[0].split('.').next() == Some("mods-off");
+
+    if (users_only && ob_proc::under_agent()) || (in_overbridge && nonempty_var("CLAUDECODE")) {
         return Err(AGENT_REFUSAL.into());
     }
 

@@ -4,7 +4,7 @@ use std::io::Write as _;
 use std::time::Instant;
 
 use ob_gui_api::{Key, Modifiers, Pane as _, Size};
-use ob_gui_chat::{ChatEvent, ChatPane, ChatSection};
+use ob_gui_chat::{ChatEvent, ChatPane, ChatSection, Transcript};
 
 const RUNS: usize = 50;
 const TURNS: usize = 700;
@@ -45,6 +45,16 @@ fn feed(pane: &mut ChatPane, turn: usize) {
     ] {
         pane.push(event);
     }
+}
+
+/// Five long answers as the live stream reports them, a word a delta.
+fn deltas() -> Vec<ChatEvent> {
+    (0..20_000_usize)
+        .map(|word| ChatEvent::Assistant {
+            id: format!("m{}", word / 4000),
+            text: "word ".to_owned(),
+        })
+        .collect()
 }
 
 fn p50(mut run: impl FnMut()) -> f64 {
@@ -97,6 +107,19 @@ fn main() -> Result<(), std::io::Error> {
         std::hint::black_box(pane.view());
     });
     writeln!(out, "streaming push and view p50 {streaming:.3} ms")?;
+
+    let body = serde_json::to_string(&deltas())?;
+    let reread = p50(|| {
+        let mut transcript = Transcript::new();
+        for event in serde_json::from_str::<Vec<ChatEvent>>(&body).unwrap_or_default() {
+            transcript.apply(event);
+        }
+        std::hint::black_box(transcript);
+    });
+    writeln!(
+        out,
+        "reread    20000 deltas parsed and applied p50 {reread:.3} ms"
+    )?;
 
     pane.key(&Key {
         name: "g".to_owned(),

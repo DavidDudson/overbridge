@@ -135,6 +135,30 @@
       ],
       "type": "string"
     },
+    "ModRow": {
+      "properties": {
+        "bundled": {
+          "default": false,
+          "type": "boolean"
+        },
+        "name": {
+          "description": "The plugin name `mods-off` lists.",
+          "type": "string"
+        },
+        "pending": {
+          "default": [],
+          "description": "The workspaces whose running agent does not yet match the saved choice.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "type": "object"
+    },
     "RegisteredRepo": {
       "properties": {
         "github": {
@@ -233,6 +257,13 @@
     "file": {
       "description": "The `config.yml` the lines are in.",
       "type": "string"
+    },
+    "mods": {
+      "description": "The Claude Code mods a workspace can load, installed then bundled.",
+      "items": {
+        "$ref": "#/$defs/ModRow"
+      },
+      "type": "array"
     },
     "registered": {
       "default": [],

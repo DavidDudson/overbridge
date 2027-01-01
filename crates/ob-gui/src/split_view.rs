@@ -32,7 +32,7 @@ pub(super) struct SideMenu {
 
 /// None while the window shows one pane.
 pub(super) fn split_sides(shell: &Shell) -> Option<Sides> {
-    (shell.diff_column.width() == Width::Wide).then_some(shell.diff_column.sides)
+    (shell.diff.column.width() == Width::Wide).then_some(shell.diff.column.sides)
 }
 
 pub(super) fn editor_runs(shell: &Shell, ws: &str) -> bool {
@@ -63,19 +63,20 @@ pub(super) fn drawn_sides(shell: &Shell, ws: &str) -> Vec<Side> {
 /// agent opened draw over it.
 pub(super) fn single_side(shell: &Shell, ws: &str) -> Option<Side> {
     let covered = shell.overlay != Overlay::None
-        || shell.over.peek.state.open(ws).is_some()
+        || shell.diff.over.peek.state.open(ws).is_some()
         || shell.placement(ws) == Placement::Full;
     shell
-        .diff_column
+        .diff
+        .column
         .single
-        .filter(|_| shell.diff_column.width() == Width::Narrow && !covered)
-        .and_then(|content| shell.diff_column.sides.side_of(content))
+        .filter(|_| shell.diff.column.width() == Width::Narrow && !covered)
+        .and_then(|content| shell.diff.column.sides.side_of(content))
 }
 
 /// The side of the split that draws `content` itself, not under a followed diff or an editor.
 pub(super) fn shows(shell: &Shell, ws: &str, content: Content) -> Option<Side> {
     drawn_sides(shell, ws).into_iter().find(|&side| {
-        shell.diff_column.sides.of(side) == content
+        shell.diff.column.sides.of(side) == content
             && !peeks(shell, ws, side)
             && !editor_covers(shell, ws, side)
     })
@@ -84,12 +85,12 @@ pub(super) fn shows(shell: &Shell, ws: &str, content: Content) -> Option<Side> {
 pub(super) fn draws(shell: &Shell, ws: &str, content: Content) -> bool {
     drawn_sides(shell, ws)
         .into_iter()
-        .any(|side| shell.diff_column.sides.of(side) == content)
+        .any(|side| shell.diff.column.sides.of(side) == content)
 }
 
 /// Whether the turns are on screen: a side that shows them, or the single pane while they are asked for.
 pub(super) fn turns_drawn(shell: &Shell) -> bool {
-    let Some(top) = shell.top.as_ref() else {
+    let Some(top) = shell.tops.shown.as_ref() else {
         return false;
     };
     let ws = top.host.ws();
@@ -101,14 +102,14 @@ pub(super) fn turns_drawn(shell: &Shell) -> bool {
 }
 
 fn turns_covered(shell: &Shell, ws: &str) -> bool {
-    let side = shell.diff_column.sides.side_of(Content::Turns);
+    let side = shell.diff.column.sides.side_of(Content::Turns);
     side.is_some_and(|side| editor_covers(shell, ws, side))
 }
 
 /// Changes what the sides show, and keeps it.
 pub(super) fn set_sides(shell: &mut Shell, sides: Sides, cx: &Context<'_, Shell>) {
-    if sides != shell.diff_column.sides {
-        shell.diff_column.sides = sides;
+    if sides != shell.diff.column.sides {
+        shell.diff.column.sides = sides;
         shell.save_layout(cx);
     }
 }
@@ -129,11 +130,11 @@ pub(super) fn make_room_for_editor(shell: &mut Shell, cx: &Context<'_, Shell>) {
     };
     let hosting = sides.hosting_editor();
     if hosting != sides {
-        shell.diff_column.sides = hosting;
+        shell.diff.column.sides = hosting;
         shell.save_layout(cx);
     }
     if let Some(host) = hosting.editor_host() {
-        shell.diff_column.reveal(host);
+        shell.diff.column.reveal(host);
     }
 }
 
@@ -149,7 +150,7 @@ pub(super) fn host_running_editor(shell: &mut Shell, cx: &Context<'_, Shell>) {
 
 /// The session a side draws, so its pane keeps repainting beside another.
 fn side_session(shell: &Shell, ws: &str, side: Side) -> Option<String> {
-    let content = shell.diff_column.sides.of(side);
+    let content = shell.diff.column.sides.of(side);
     if peeks(shell, ws, side) {
         return None;
     }
@@ -177,7 +178,7 @@ fn side_session(shell: &Shell, ws: &str, side: Side) -> Option<String> {
 
 /// Whether a followed diff panel takes this side.
 pub(super) fn peeks(shell: &Shell, ws: &str, side: Side) -> bool {
-    shell.over.peek.state.open(ws).is_some() && side == shell.diff_column.sides.peek_side()
+    shell.diff.over.peek.state.open(ws).is_some() && side == shell.diff.column.sides.peek_side()
 }
 
 /// The sessions on screen, which keep repainting and are not evicted.
@@ -213,7 +214,7 @@ pub(super) fn terminals_shown(shell: &Shell, ws: &str) -> Vec<PaneKind> {
     drawn_sides(shell, ws)
         .into_iter()
         .filter(|&side| !editor_covers(shell, ws, side) && !peeks(shell, ws, side))
-        .filter_map(|side| match shell.diff_column.sides.of(side) {
+        .filter_map(|side| match shell.diff.column.sides.of(side) {
             Content::Claude => Some(shell.kind_of(ws)),
             Content::Shell => Some(PaneKind::Shell),
             Content::Diff
@@ -254,8 +255,8 @@ pub(super) fn focus_shell_side(
         return false;
     };
     shell.leave_orchestrator();
-    if let Some(side) = shell.diff_column.sides.side_of(Content::Shell) {
-        shell.diff_column.reveal(side);
+    if let Some(side) = shell.diff.column.sides.side_of(Content::Shell) {
+        shell.diff.column.reveal(side);
     }
     shell.panes.terminals.ensure(&ws, PaneKind::Shell, cx);
     let id = session_id(&ws, PaneKind::Shell);
@@ -281,17 +282,17 @@ pub(super) fn diff_chord_on_sides(
         return false;
     }
     // the diff is hidden under a mode: the chord shows it
-    shell.diff_column.enlarged = None;
+    shell.diff.column.enlarged = None;
     match sides.side_of(Content::Diff) {
         Some(Side::Right) => return false,
-        Some(Side::Left) if shell.diff_column.has_keyboard(&ws, Width::Wide) => {
-            shell.diff_column.split.shows = Shows::Right;
-            shell.diff_column.blur();
+        Some(Side::Left) if shell.diff.column.has_keyboard(&ws, Width::Wide) => {
+            shell.diff.column.split.shows = Shows::Right;
+            shell.diff.column.blur();
             shell.focus_tab(window, cx);
         }
         Some(Side::Left) => {
-            shell.diff_column.reveal(Side::Left);
-            shell.diff_column.focus(&ws);
+            shell.diff.column.reveal(Side::Left);
+            shell.diff.column.focus(&ws);
             window.focus(&shell.focus, cx);
         }
         None => shell.toggle_full_diff(window, cx),
@@ -311,9 +312,9 @@ fn pick_content(
         pending_side::dismiss(shell);
     }
     content_host::replacing(shell, side, content);
-    shell.diff_column.sides = shell.diff_column.sides.picked(side, content);
-    shell.diff_column.reveal(side);
-    shell.diff_column.blur();
+    shell.diff.column.sides = shell.diff.column.sides.picked(side, content);
+    shell.diff.column.reveal(side);
+    shell.diff.column.blur();
     shell.focus_turns(false);
     shell.save_layout(cx);
     match content {
@@ -347,7 +348,7 @@ fn drawn_content(shell: &Shell, side: Side) -> Content {
     let focused = shell.controller.workspaces().focused();
 
     focused.map_or_else(
-        || shell.diff_column.sides.of(side),
+        || shell.diff.column.sides.of(side),
         |ws| pending_side::content_of(shell, ws, side),
     )
 }
@@ -519,8 +520,9 @@ pub(super) fn side_pane(
         return shell.framed_pane(ws, Some((side, keyboard)), body, cx);
     }
     let keyboard = shell
-        .diff_column
-        .has_keyboard(ws, shell.diff_column.width());
+        .diff
+        .column
+        .has_keyboard(ws, shell.diff.column.width());
     let frame = shell.framed_pane(ws, Some((side, keyboard)), body, cx);
     let ws = ws.to_owned();
     div()
@@ -528,7 +530,7 @@ pub(super) fn side_pane(
         .capture_any_mouse_down(cx.listener(move |shell, _, window, cx| {
             shell.focus_top(false);
             shell.focus_turns(false);
-            shell.diff_column.focus(&ws);
+            shell.diff.column.focus(&ws);
             window.focus(&shell.focus, cx);
             cx.notify();
         }))

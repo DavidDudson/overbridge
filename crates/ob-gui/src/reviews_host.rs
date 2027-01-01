@@ -509,14 +509,14 @@ fn review_diff_area(
             .update(cx, |shell, cx| pick_in_review_diff(shell, pick, window, cx))
             .unwrap_or_default();
     });
-    let shared = this.diff_header.prefs;
+    let shared = this.diff.header.prefs;
     let chosen = this
         .reviews
         .diff
         .pane()
         .and_then(|pane| pane.sync_prefs(shared));
     if let Some(chosen) = chosen {
-        this.diff_header.prefs = chosen;
+        this.diff.header.prefs = chosen;
         this.save_layout(cx);
     }
     let status = this.reviews.diff.status();

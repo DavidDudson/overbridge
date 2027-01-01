@@ -87,8 +87,12 @@ fn drawn(this: &Shell, target: &Target) -> bool {
         Target::Checks => pr_header::lead(&header_host::header(this))
             .and_then(|pr| pr.checks.as_ref())
             .is_some_and(|checks| !checks.jobs.is_empty()),
-        Target::Indicator(_) => this.top.is_some(),
-        Target::LocalChecks => this.top.as_ref().is_some_and(|top| !top.checks.is_empty()),
+        Target::Indicator(_) => this.tops.shown.is_some(),
+        Target::LocalChecks => this
+            .tops
+            .shown
+            .as_ref()
+            .is_some_and(|top| !top.checks.is_empty()),
         Target::Usage => this
             .controller
             .panel_workspace()

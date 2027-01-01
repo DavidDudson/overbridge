@@ -1,6 +1,7 @@
 {
   "file": "/srv/ob/config.yml",
   "settings": [
+    { "key": "mods-off", "value": [], "source": "default", "perRepo": false, "restart": false },
     {
       "key": "checkq.max-parallel",
       "value": 4,
@@ -55,5 +56,9 @@
     "web": [
       "w1"
     ]
-  }
+  },
+  "mods": [
+    { "name": "compact-work", "bundled": true },
+    { "name": "focus-rows", "pending": ["web-142"] }
+  ]
 }

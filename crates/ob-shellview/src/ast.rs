@@ -82,7 +82,7 @@ impl<'a> Links<'a> {
     }
 }
 
-fn unquote(word: &str) -> String {
+pub(crate) fn unquote(word: &str) -> String {
     let mut out = String::new();
     let mut chars = word.chars();
     let mut quote = None;

@@ -5609,6 +5609,7 @@ name = "ob-findings"
 version = "0.1.0-dev"
 dependencies = [
  "ob-fs",
+ "ob-proto",
  "ob-shellview",
  "ob-termtext",
  "ob-time",
@@ -5966,6 +5967,7 @@ dependencies = [
  "ob-history",
  "ob-ids",
  "ob-job",
+ "ob-proto",
  "ob-tickets",
  "ob-time",
  "pretty_assertions",
@@ -7347,6 +7349,7 @@ dependencies = [
  "ob-state",
  "ob-sweep",
  "ob-syntax",
+ "ob-termtext",
  "ob-time",
  "ob-turn",
  "ob-units",

@@ -1082,8 +1082,8 @@ fn decisions_are_read_from_the_history_of_the_workspaces_in_state() -> Res {
     );
     fs::write(meta.join("state.json"), "not json").map_err(|err| err.to_string())?;
     assert_eq!(
-        get(meta, "requests").map_err(|err| err.to_string())?,
-        json!({"rows": []})
+        get(meta, "requests").map_err(|err| err.to_string()),
+        Err("state.json: expected ident at line 1 column 2".to_owned())
     );
     Ok(())
 }
