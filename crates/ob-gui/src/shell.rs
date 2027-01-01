@@ -33,7 +33,7 @@ use ob_gui_api::control_ids::{
     ControlId, DIFF_CLOSE, DIFF_SCOPE_BRANCH, DIFF_SCOPE_TURN, DIFF_SCOPE_UNCOMMITTED,
     EMPTY_ASK_ORCHESTRATOR, EMPTY_OPEN_WORK, EMPTY_START_SUGGESTED, EMPTY_SUGGESTION,
     FINISHED_BACK, ORCHESTRATOR_SWITCH, SCREEN_FINISHED, SIDEBAR_TOGGLE, SPLIT_RESET,
-    STATUS_CHANGELOG, TITLE_MILESTONES, TITLE_NEEDED, TURNS_ROW, WORKSPACE_REMOVE,
+    STATUS_CHANGELOG, TITLE_NEEDED, TURNS_ROW, WORKSPACE_REMOVE,
     WORKSPACE_REMOVE_OTHER,
 };
 use ob_gui_api::metrics::{motion, size, space, text};
@@ -222,6 +222,8 @@ mod link_glue;
 mod link_host;
 #[path = "list_search.rs"]
 mod list_search;
+#[path = "milestones_glue.rs"]
+mod milestones_glue;
 #[path = "more_host.rs"]
 mod more_host;
 #[path = "new_workspace.rs"]
@@ -2851,7 +2853,6 @@ impl Shell {
             .self_stretch()
             .items_center()
             .gap(px(f32::from(space::S4)))
-            .child(self.milestones_button(cx))
             .child(self.needed_button(cx));
 
         let settings = select.clone();
@@ -2863,6 +2864,7 @@ impl Shell {
         };
 
         TitleBar::new(items, active, &self.theme)
+            .news(milestones_glue::control(self, cx))
             .settings_open(settings_host::open(self))
             .on_settings(move |_, window, cx| {
                 let _gone =
@@ -3393,7 +3395,7 @@ impl Shell {
             }
             Event::Read(ViewKey::Review, body) => self.reviews.pane.apply(body),
             Event::Read(ViewKey::Proposals, body) => self.proposals.apply(body),
-            Event::Read(ViewKey::Milestones, body) => self.milestones.apply(body.ok()),
+            Event::Read(ViewKey::Milestones, body) => milestones_glue::read(self, body.ok(), cx),
             Event::Read(ViewKey::Requests, body) => self.requests_read(body),
             Event::Read(ViewKey::Thread, body) => self.thread_read(body),
             Event::Read(ViewKey::Components, body) => {
@@ -3817,28 +3819,6 @@ impl Shell {
             )
     }
 
-    fn milestones_button(&self, cx: &Context<'_, Self>) -> Stateful<Div> {
-        let shell = cx.entity().downgrade();
-        let hover = shell.clone();
-
-        div()
-            .id("milestones-hover")
-            .flex_none()
-            .on_hover(move |&over, _, cx| {
-                let _gone = hover.update(cx, |shell, _| shell.milestones.over_button = over);
-            })
-            .child(
-                Button::new("title-milestones", "", &self.theme)
-                    .icon(Lucide::Milestone)
-                    .on_press(TITLE_MILESTONES, move |_, _, cx| {
-                        let _gone = shell.update(cx, |shell, cx| {
-                            shell.milestones.open = !shell.milestones.open;
-                            cx.notify();
-                        });
-                    }),
-            )
-    }
-
     fn press_milestones(
         &mut self,
         press: milestones_view::Press,
@@ -3869,11 +3849,7 @@ impl Shell {
                 .iter()
                 .map(|card| card.ws.as_str())
                 .collect();
-            let now = SystemTime::now()
-                .duration_since(SystemTime::UNIX_EPOCH)
-                .map_or(0, |since| {
-                    u64::try_from(since.as_millis()).unwrap_or(u64::MAX)
-                });
+            let now = milestones_glue::now_ms();
             let lines = self
                 .milestones
                 .entries

@@ -3600,6 +3600,33 @@ fn the_turns_take_a_side_persist_and_give_way_to_a_narrow_window(cx: &mut TestAp
     assert_eq!(asked_for_diff, (Content::Diff, Content::Turns, false));
 }
 
+#[gpui::test]
+fn a_new_milestone_widens_its_button_until_pressed(cx: &mut TestAppContext) {
+    let (shell, cx) = requests_shell(cx);
+    let entry = r#"{"atMs":1,"kind":"opened","repo":"o/app","number":7,"title":"t","url":"https://example.test/7","ws":"ws1"}"#;
+    let mut read = |cx: &mut VisualTestContext, body: String| {
+        shell.update(cx, |shell, cx| {
+            shell.on_event(Event::Read(ViewKey::Milestones, Ok(body)), cx);
+            cx.notify();
+        });
+        cx.run_until_parked();
+        cx.debug_bounds("title-milestones").expect("the button").size.width
+    };
+    cx.update(|_, cx| cx.set_reduce_motion(true));
+    cx.simulate_resize(gpui::size(px(1600.0), px(1000.0)));
+
+    let rest = read(cx, r#"{"entries":[]}"#.to_owned());
+    let announcing = read(cx, format!(r#"{{"entries":[{entry}]}}"#));
+    let bounds = cx.debug_bounds("title-milestones").expect("the button");
+    cx.simulate_click(bounds.center(), gpui::Modifiers::default());
+    let pressed = cx.debug_bounds("title-milestones").expect("the button").size.width;
+
+    assert!(rest < px(60.0), "{rest:?}");
+    assert!(announcing > px(200.0), "{announcing:?}");
+    assert_eq!(pressed, rest);
+    assert!(!shell.read_with(cx, |shell, _| shell.milestones.open));
+}
+
 fn requests_shell(cx: &mut TestAppContext) -> (Entity<Shell>, &mut VisualTestContext) {
     let theme = Theme::darcula();
     cx.update(|cx| kit::init(&theme, cx));

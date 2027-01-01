@@ -183,6 +183,14 @@ fn buttons(theme: &Theme) -> Vec<AnyElement> {
                 .into_any_element()
             }),
         )
+        .chain(
+            [(false, "", "bare"), (true, "PR opened", "bare-lit")].map(|(lit, label, id)| {
+                Button::new(SharedString::from(format!("gallery-{id}")), label, theme)
+                    .icon(Lucide::Milestone)
+                    .variant(Variant::Bare { lit })
+                    .into_any_element()
+            }),
+        )
         .collect()
 }
 

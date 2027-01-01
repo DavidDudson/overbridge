@@ -28,6 +28,8 @@ pub(crate) enum Variant {
     Danger,
     /// The title bar's bell, with no border in any state.
     Bell(Bell),
+    /// The title bar's milestones control, with no border in any state; lit while it announces one.
+    Bare { lit: bool },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -66,10 +68,12 @@ const fn look(variant: Variant, disabled: bool) -> Look {
         Variant::Bell(Bell::Quiet) => (None, None, Token::InkMuted),
         Variant::Bell(Bell::Lit) => (None, None, Token::StatusAttention),
         Variant::Bell(Bell::Flash) => (Some(Token::StatusAttention), None, Token::Deck),
+        Variant::Bare { lit: false } => (None, None, Token::InkMuted),
+        Variant::Bare { lit: true } => (None, None, Token::InkBright),
     };
     if disabled {
         let (fill, border) = match variant {
-            Variant::Ghost | Variant::Bell(_) => (None, None),
+            Variant::Ghost | Variant::Bell(_) | Variant::Bare { .. } => (None, None),
             Variant::Primary | Variant::Secondary | Variant::Danger => {
                 (Some(Token::Deck), Some(Token::Line))
             }
@@ -89,10 +93,11 @@ const fn look(variant: Variant, disabled: bool) -> Look {
         Variant::Secondary
         | Variant::Ghost
         | Variant::Danger
-        | Variant::Bell(Bell::Quiet | Bell::Lit) => Some(Token::Hull),
+        | Variant::Bell(Bell::Quiet | Bell::Lit)
+        | Variant::Bare { .. } => Some(Token::Hull),
     };
     let hover_border = match variant {
-        Variant::Bell(_) => None,
+        Variant::Bell(_) | Variant::Bare { .. } => None,
         Variant::Primary | Variant::Secondary | Variant::Ghost | Variant::Danger => {
             Some(Token::InkBright)
         }
@@ -116,6 +121,7 @@ pub(crate) struct Button {
     disabled: bool,
     show_focus: bool,
     bar: bool,
+    fill_width: bool,
     handle: Option<FocusHandle>,
     on_click: Option<OnClick>,
 }
@@ -136,6 +142,7 @@ impl Button {
             disabled: false,
             show_focus: false,
             bar: false,
+            fill_width: false,
             handle: None,
             on_click: None,
         }
@@ -153,6 +160,12 @@ impl Button {
 
     pub(crate) const fn in_bar(mut self) -> Self {
         self.bar = true;
+        self
+    }
+
+    /// As wide as what holds it.
+    pub(crate) const fn fill_width(mut self, fill: bool) -> Self {
+        self.fill_width = fill;
         self
     }
 
@@ -253,6 +266,7 @@ impl RenderOnce for Button {
             .focus_ring(false)
             .disabled(self.disabled)
             .accessibility_label(self.label)
+            .when(self.fill_width, |button| button.w_full())
             .h(px(f32::from(height)))
             .px(px(f32::from(pad)))
             .rounded(px(f32::from(radius::CONTROL)))
@@ -284,6 +298,24 @@ mod tests {
         const FAILED: Token = Token::StatusFailed;
         // (variant, disabled, fill, border, label, hover fill, hover border)
         let cases = [
+            (
+                Variant::Bare { lit: false },
+                false,
+                None,
+                None,
+                InkMuted,
+                Some(Hull),
+                None,
+            ),
+            (
+                Variant::Bare { lit: true },
+                false,
+                None,
+                None,
+                InkBright,
+                Some(Hull),
+                None,
+            ),
             (
                 Variant::Bell(Bell::Quiet),
                 false,
