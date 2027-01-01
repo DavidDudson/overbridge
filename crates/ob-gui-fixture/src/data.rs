@@ -1,5 +1,6 @@
 use serde_json::{Value, json};
 
+use crate::chat;
 use crate::code::{DIFF_PATCH, MATTERS_PATCH, SIGNATURES_PATCH, SIGNATURES_SOURCE, patched_source};
 use crate::reply::{Reply, Table};
 use crate::scenario::Scenario;
@@ -1141,6 +1142,12 @@ fn served_with(views: &Views, add: fn(&Views, &mut Table)) -> Table {
     served
 }
 
+fn serve_sdk_view(_views: &Views, table: &mut Table) {
+    let path = format!("/view/chat/{}", chat::WS);
+    table.insert(path, reply(&chat::read()));
+    table.insert("/view/config/gui-chat".to_owned(), reply(&chat::section()));
+}
+
 /// Each workspace's diff again, with a routine change and one that matters, both judged.
 fn serve_matters(views: &Views, table: &mut Table) {
     let judged = |matters: bool, rule: &str, why: &str| json!({"blocks": [{"judged": {"matters": matters, "rule": rule, "by": "agent", "why": why}}]});
@@ -1342,6 +1349,7 @@ pub(crate) fn table(scenario: Scenario) -> Table {
             return served;
         }
         Scenario::KeyChanges => return served_with(&views, serve_key_changes),
+        Scenario::SdkView => return served_with(&views, serve_sdk_view),
         Scenario::Signatures => return served_with(&views, serve_signatures),
         Scenario::Matters => return served_with(&views, serve_matters),
         Scenario::Empty => views = empty(),
@@ -1446,6 +1454,95 @@ mod tests {
         assert_eq!(at("/trends/to") - at("/trends/from"), 3_600_000);
     }
 
+    const FULL_PATHS: &[&str] = &[
+        "/v1/action",
+        "/view/agent/ws1",
+        "/view/agent/ws2",
+        "/view/apps",
+        "/view/apps-usage",
+        "/view/armadas",
+        "/view/armadas/night",
+        "/view/artifacts",
+        "/view/artifacts/ws1",
+        "/view/artifacts/ws1/0d4a7b21",
+        "/view/artifacts/ws1/1a2b3c4d",
+        "/view/artifacts/ws1/7c2e9a10",
+        "/view/artifacts/ws1/b41d07e3",
+        "/view/artifacts/ws1/check-1789999000000-9f1c",
+        "/view/artifacts/ws2",
+        "/view/automation",
+        "/view/automation/24h~~~~",
+        "/view/bindings",
+        "/view/checkout/web",
+        "/view/checks/bash",
+        "/view/checks/commands",
+        "/view/checks/commands/1h",
+        "/view/checks/commands/24h",
+        "/view/checks/commands/7d",
+        "/view/checks/commands/all",
+        "/view/checks/queue",
+        "/view/checks/queue/1h",
+        "/view/checks/queue/24h",
+        "/view/checks/queue/7d",
+        "/view/checks/queue/all",
+        "/view/checks/repl",
+        "/view/checks/runs",
+        "/view/checks/runs/1h",
+        "/view/checks/runs/24h",
+        "/view/checks/runs/7d",
+        "/view/checks/runs/all",
+        "/view/checks/targets",
+        "/view/checks/targets/1h",
+        "/view/checks/targets/24h",
+        "/view/checks/targets/7d",
+        "/view/checks/targets/all",
+        "/view/checks/tools",
+        "/view/components",
+        "/view/diff/ws1",
+        "/view/diff/ws2",
+        "/view/feedback/ws1",
+        "/view/finished",
+        "/view/finished-diff/w1",
+        "/view/finished-diff/w2",
+        "/view/finished-diff/w3",
+        "/view/finished/w1",
+        "/view/finished/w2",
+        "/view/finished/w3",
+        "/view/held/app-review-7",
+        "/view/inbox/ws1",
+        "/view/local/ws1",
+        "/view/local/ws2",
+        "/view/menu/ws1",
+        "/view/menu/ws2",
+        "/view/milestones",
+        "/view/perf/1h",
+        "/view/perf/24h",
+        "/view/perf/7d",
+        "/view/perf/all",
+        "/view/perf/checks",
+        "/view/pr-diff",
+        "/view/pr-threads",
+        "/view/procs",
+        "/view/proposals",
+        "/view/prs/prs",
+        "/view/prs/reviews",
+        "/view/releases",
+        "/view/repos",
+        "/view/requests",
+        "/view/review",
+        "/view/settings",
+        "/view/sidebar",
+        "/view/stats",
+        "/view/tasks/ws1",
+        "/view/top/ws1",
+        "/view/top/ws2",
+        "/view/turns/ws1",
+        "/view/turns/ws2",
+        "/view/work-index",
+        "/view/worklist",
+        "/view/ws-checks/ws1",
+    ];
+
     #[test]
     fn the_full_scenario_serves_every_view_and_each_workspace() {
         let table = table(Scenario::Full);
@@ -1455,97 +1552,7 @@ mod tests {
             .partition(|path| path.starts_with("/view/finished-turn"));
 
         assert_eq!(turns.len(), 9);
-        assert_eq!(
-            paths,
-            vec![
-                "/v1/action",
-                "/view/agent/ws1",
-                "/view/agent/ws2",
-                "/view/apps",
-                "/view/apps-usage",
-                "/view/armadas",
-                "/view/armadas/night",
-                "/view/artifacts",
-                "/view/artifacts/ws1",
-                "/view/artifacts/ws1/0d4a7b21",
-                "/view/artifacts/ws1/1a2b3c4d",
-                "/view/artifacts/ws1/7c2e9a10",
-                "/view/artifacts/ws1/b41d07e3",
-                "/view/artifacts/ws1/check-1789999000000-9f1c",
-                "/view/artifacts/ws2",
-                "/view/automation",
-                "/view/automation/24h~~~~",
-                "/view/bindings",
-                "/view/checkout/web",
-                "/view/checks/bash",
-                "/view/checks/commands",
-                "/view/checks/commands/1h",
-                "/view/checks/commands/24h",
-                "/view/checks/commands/7d",
-                "/view/checks/commands/all",
-                "/view/checks/queue",
-                "/view/checks/queue/1h",
-                "/view/checks/queue/24h",
-                "/view/checks/queue/7d",
-                "/view/checks/queue/all",
-                "/view/checks/repl",
-                "/view/checks/runs",
-                "/view/checks/runs/1h",
-                "/view/checks/runs/24h",
-                "/view/checks/runs/7d",
-                "/view/checks/runs/all",
-                "/view/checks/targets",
-                "/view/checks/targets/1h",
-                "/view/checks/targets/24h",
-                "/view/checks/targets/7d",
-                "/view/checks/targets/all",
-                "/view/checks/tools",
-                "/view/components",
-                "/view/diff/ws1",
-                "/view/diff/ws2",
-                "/view/feedback/ws1",
-                "/view/finished",
-                "/view/finished-diff/w1",
-                "/view/finished-diff/w2",
-                "/view/finished-diff/w3",
-                "/view/finished/w1",
-                "/view/finished/w2",
-                "/view/finished/w3",
-                "/view/held/app-review-7",
-                "/view/inbox/ws1",
-                "/view/local/ws1",
-                "/view/local/ws2",
-                "/view/menu/ws1",
-                "/view/menu/ws2",
-                "/view/milestones",
-                "/view/perf/1h",
-                "/view/perf/24h",
-                "/view/perf/7d",
-                "/view/perf/all",
-                "/view/perf/checks",
-                "/view/pr-diff",
-                "/view/pr-threads",
-                "/view/procs",
-                "/view/proposals",
-                "/view/prs/prs",
-                "/view/prs/reviews",
-                "/view/releases",
-                "/view/repos",
-                "/view/requests",
-                "/view/review",
-                "/view/settings",
-                "/view/sidebar",
-                "/view/stats",
-                "/view/tasks/ws1",
-                "/view/top/ws1",
-                "/view/top/ws2",
-                "/view/turns/ws1",
-                "/view/turns/ws2",
-                "/view/work-index",
-                "/view/worklist",
-                "/view/ws-checks/ws1",
-            ]
-        );
+        assert_eq!(paths, FULL_PATHS);
         assert_eq!(
             body(&table, "/view/top/ws2")["headline"],
             "ws2: ENG-1 do it"
