@@ -55,7 +55,10 @@ fn judges_the_spec_and_leaves_the_worktree(#[case] script: &str, #[case] code: i
         .map(|word| (*word).to_owned())
         .collect();
 
-    assert_eq!(run_fails_on_base(&env, &args), code);
+    assert_eq!(
+        run_fails_on_base(&env, &[ob_provider_rust_run::PLANNER], &args),
+        code
+    );
     assert_eq!(git(&dir, &["status", "--porcelain"]), before);
     assert_eq!(git(&dir, &["worktree", "list"]).lines().count(), 1);
 }

@@ -50,6 +50,8 @@ pub const PLANNER: Planner = Planner {
             profile::stats(text, started_ms, daemon)
         },
     }),
+    spec_targets: |_| Vec::new(),
+    build_dir_env: None,
 };
 
 /// `nx` subcommands that only read the project graph or configuration.

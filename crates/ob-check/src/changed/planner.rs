@@ -62,6 +62,10 @@ pub struct Planner {
     /// Whether `argv` is one project's step, as `--changed` plans for a lint target.
     pub plans_step: fn(&[String]) -> bool,
     pub profile: Option<Profile>,
+    /// The test targets the command's flags name, each the stem of a spec file.
+    pub spec_targets: fn(&[String]) -> Vec<String>,
+    /// The variable that moves this tool's build output, so a base run keeps its own.
+    pub build_dir_env: Option<&'static str>,
 }
 
 /// A variable's value by name.
@@ -100,5 +104,7 @@ impl Planner {
         scope_env: &[],
         plans_step: |_| false,
         profile: None,
+        spec_targets: |_| Vec::new(),
+        build_dir_env: None,
     };
 }

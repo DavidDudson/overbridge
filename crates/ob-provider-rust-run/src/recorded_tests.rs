@@ -7,7 +7,7 @@ use ob_check::counts::counts_of;
 use ob_check::is_heavy;
 use ob_check::targets::{Targets, targets_of};
 
-use super::{PLANNER, brings_jobs, compiles_with, run_env};
+use super::{PLANNER, brings_jobs, compiles_with, run_env, spec_targets};
 
 const WORDS: ob_shellview::Vocabulary = ob_provider_all::PROVIDERS.vocabulary();
 
@@ -151,4 +151,14 @@ fn caps_jobs_and_test_threads_except_exported_ones() {
         [("NEXTEST_TEST_THREADS", "8"), ("RUST_TEST_THREADS", "8")]
             .map(|(name, value)| (name.to_owned(), value.to_owned()))
     );
+}
+
+#[test]
+fn reads_the_targets_of_both_test_flag_forms() {
+    let words: Vec<String> = "cargo test --test a --test=b -p c"
+        .split_whitespace()
+        .map(str::to_owned)
+        .collect();
+
+    assert_eq!(spec_targets(&words), ["a", "b"]);
 }

@@ -38,6 +38,8 @@ pub const PLANNER: Planner = Planner {
     scope_env: &[],
     plans_step: |_| false,
     profile: None,
+    spec_targets,
+    build_dir_env: Some("CARGO_TARGET_DIR"),
 };
 
 /// `cargo` flags whose value is the next word.
@@ -100,6 +102,20 @@ fn brings_jobs(argv: &[String], vars: Lookup<'_>) -> bool {
         || argv
             .iter()
             .any(|arg| arg.starts_with("-j") || arg.starts_with("--jobs"))
+}
+
+/// The values of the `--test` flags of `command`.
+fn spec_targets(command: &[String]) -> Vec<String> {
+    let split = command
+        .iter()
+        .zip(command.iter().skip(1))
+        .filter(|(flag, _)| *flag == "--test")
+        .map(|(_, value)| value.as_str());
+    let joined = command
+        .iter()
+        .filter_map(|word| word.strip_prefix("--test="));
+
+    split.chain(joined).map(str::to_owned).collect()
 }
 
 fn targets(program: &str, args: &[String]) -> Option<(String, Vec<String>)> {
