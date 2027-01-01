@@ -17,7 +17,7 @@ warning: @ROOT@/config.yml:
 docs's ide is left out of the file links in CLAUDE.md
 warning: @ROOT@/config.yml:
   nope: unknown key (allowed: version, max-workspaces, defaults, owners, repos, skill-extensions, persona-dirs, guard, github-orgs, priority-classes, agent, agent-rules, pr-label-rules, agent-launch, agent-roles, cpu-priority, reap, agent-gate, mods-dir, bundled-mods, mods-off, tmux-conf, prices, runner-rates, perf, timeouts, watch, review-env, reclaim, gh-bulk, native-tools, request, question-timeout, logs, sidebar-run, working-hours, check-wake, decorators, bindings, pty, editor)
-file links follow $OVERBRIDGE_IDE alone
+file links follow $OVERBRIDGE_IDE or $IDE_EDITOR alone
 post-add hooks skipped for w1/docs: @ROOT@/config.yml:
   nope: unknown key (allowed: version, max-workspaces, defaults, owners, repos, skill-extensions, persona-dirs, guard, github-orgs, priority-classes, agent, agent-rules, pr-label-rules, agent-launch, agent-roles, cpu-priority, reap, agent-gate, mods-dir, bundled-mods, mods-off, tmux-conf, prices, runner-rates, perf, timeouts, watch, review-env, reclaim, gh-bulk, native-tools, request, question-timeout, logs, sidebar-run, working-hours, check-wake, decorators, bindings, pty, editor)
 --- state
