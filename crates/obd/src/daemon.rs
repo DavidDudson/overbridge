@@ -354,7 +354,8 @@ impl Daemon {
         let mut tracker = HoldTracker::default();
         tokio::pin!(stop);
         // the pid file sits in the meta folder
-        let own_stats = crate::self_run::Recording::start(self.pid_file.parent());
+        let own_stats =
+            crate::self_run::Recording::start(self.pid_file.parent(), self.core.events());
 
         loop {
             tokio::select! {
@@ -738,6 +739,8 @@ async fn finish_replies(conns: &mut JoinSet<()>) {
     let finish = async { while conns.join_next().await.is_some() {} };
     if tokio::time::timeout(DRAIN_GRACE, finish).await.is_err() {
         tracing::warn!("connections still open after the grace period");
+        // ended here, so none records after obd's stats are written
+        conns.shutdown().await;
     }
 }
 

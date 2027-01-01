@@ -10,6 +10,7 @@ use ob_proto::gui::perf::PerfOverbridge;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 
+use crate::events::Events;
 use crate::self_stats::{self, RouteLine, Sample, Tally};
 
 /// How often the process is sampled.
@@ -143,12 +144,19 @@ fn sample_of(
     })
 }
 
+/// A reading's CPU time and clock, and whether a sample was written.
+type Taken = ((u64, Instant), bool);
+
 /// The sampling task of a serving daemon.
 pub(crate) struct Recording(Option<(PathBuf, tokio::task::JoinHandle<()>)>);
 
 impl Recording {
-    pub(crate) fn start(meta: Option<&Path>) -> Self {
-        Self(meta.map(|meta| (meta.to_path_buf(), tokio::spawn(run(meta.to_path_buf())))))
+    pub(crate) fn start(meta: Option<&Path>, events: &Events) -> Self {
+        Self(meta.map(|meta| {
+            let task = tokio::spawn(run(meta.to_path_buf(), events.clone()));
+
+            (meta.to_path_buf(), task)
+        }))
     }
 
     /// End the sampling and write the tallies still held.
@@ -166,27 +174,35 @@ async fn flush_off_thread(meta: PathBuf) {
     }
 }
 
+/// One reading of the process, appended when there is an earlier one to compare with; true when it was.
+fn take_sample(file: &Path, last: Option<(u64, Instant)>, started: Instant) -> Option<Taken> {
+    let usage = self_usage()?;
+    let now = Instant::now();
+    let sample = sample_of(usage, last, now, started);
+    let wrote = sample.is_some_and(|sample| append(file, &[sample], SAMPLES_MAX_BYTES));
+
+    Some(((usage.cpu_ms, now), wrote))
+}
+
 /// Sample obd every [`SAMPLE`] and write the routes' tallies now and then, until the task is dropped.
-async fn run(meta: PathBuf) {
+async fn run(meta: PathBuf, events: Events) {
     let started = Instant::now();
     let mut every = tokio::time::interval(SAMPLE);
     let mut before: Option<(u64, Instant)> = None;
+    let mut told = false;
     let mut ticks = 0_u32;
     loop {
         every.tick().await;
         let file = samples_file(&meta);
         let last = before;
-        let taken = tokio::task::spawn_blocking(move || {
-            let usage = self_usage()?;
-            let now = Instant::now();
-            if let Some(sample) = sample_of(usage, last, now, started) {
-                append(&file, &[sample], SAMPLES_MAX_BYTES);
-            }
-
-            Some((usage.cpu_ms, now))
-        })
-        .await;
-        before = taken.ok().flatten();
+        let taken = tokio::task::spawn_blocking(move || take_sample(&file, last, started)).await;
+        let (read, wrote) = taken.ok().flatten().unzip();
+        before = read;
+        // once: a pane opened before the first sample would keep saying there is none
+        if !told && wrote == Some(true) {
+            events.publish("stats");
+            told = true;
+        }
         ticks = ticks.wrapping_add(1);
         if ticks.checked_rem(FLUSH_EVERY) == Some(0) {
             flush_off_thread(meta.clone()).await;
