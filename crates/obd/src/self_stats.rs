@@ -157,9 +157,7 @@ fn names_in(parts: &[&str]) -> Vec<usize> {
         ] => Vec::new(),
         ["session", "workspace", _, "reap"] => vec![2],
         ["session", _, ..] => vec![1],
-        ["view", _, ..] => (2..parts.len())
-            .filter(|&at| !matches!(parts.get(at), Some(&("1h" | "24h" | "7d" | "all"))))
-            .collect(),
+        ["view", _, ..] => (2..parts.len()).collect(),
         _ => named_by_table(parts),
     }
 }
@@ -489,6 +487,7 @@ mod tests {
             ("/view/turns/review", "/view/turns/*"),
             ("/view/providers/w1/review", "/view/providers/*/*"),
             ("/view/find/refresh", "/view/find/*"),
+            ("/view/providers/w1/all", "/view/providers/*/*"),
             ("/view/perf/24h", "/view/perf/24h"),
             ("/button/press/w1/app/review", "/button/press/*/*/*"),
         ] {
