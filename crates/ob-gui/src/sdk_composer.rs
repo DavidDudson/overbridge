@@ -215,17 +215,15 @@ fn made(ws: &str, shell: &WeakEntity<Shell>, window: &mut Window, cx: &mut App) 
 pub(super) fn facts(
     inputs: Option<&Inputs>,
     queued: &[String],
-    mode: Option<&str>,
     commands: &[SlashCommand],
     cx: &App,
 ) -> Vec<String> {
     let Some(inputs) = inputs else {
         return Vec::new();
     };
-    let mode = MODES
-        .iter()
-        .find(|(known, _)| Some(*known) == mode)
-        .map(|(_, words)| format!("sdk-mode {words}"));
+    // the picker's own choice, which is what it draws
+    let mode = inputs.mode.read(cx).selected_value();
+    let mode = mode.map(|words| format!("sdk-mode {words}"));
     let found = completions(&inputs.draft.read(cx).value(), commands, SUGGESTED);
 
     mode.into_iter()

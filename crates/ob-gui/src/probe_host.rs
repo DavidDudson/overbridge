@@ -6,7 +6,6 @@ use std::io::Write as _;
 use gpui::App;
 use ob_gui_views::{REPOS_PAGE, SettingsPane, ViewLine};
 
-use super::more_host::more_rows;
 use super::{Overlay, Shell, pending_side, proposals_side, requests_side, sdk_view};
 use crate::diff_column::Placement;
 use crate::layout::Shows;
@@ -101,10 +100,8 @@ fn more_facts(shell: &Shell, ws: &str) -> Vec<String> {
         return Vec::new();
     }
 
-    more_rows(shell, ws)
-        .into_iter()
-        .map(|row| format!("more {}", row.label))
-        .collect()
+    let listed = shell.more.menu.listed.iter();
+    listed.map(|label| format!("more {label}")).collect()
 }
 
 /// What the requests pane draws.

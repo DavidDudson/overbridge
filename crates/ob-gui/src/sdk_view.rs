@@ -493,13 +493,7 @@ pub(super) fn facts(shell: &Shell, ws: &str, cx: &gpui::App) -> Vec<String> {
     let thread = pane.thread.facts().map(|line| format!("sdk-thread {line}"));
     // the message box stands only under a running session
     let composer = if pane.session == SessionState::Running {
-        composer::facts(
-            pane.inputs.as_ref(),
-            &pane.queued,
-            pane.mode.as_deref(),
-            &pane.commands,
-            cx,
-        )
+        composer::facts(pane.inputs.as_ref(), &pane.queued, &pane.commands, cx)
     } else {
         Vec::new()
     };
