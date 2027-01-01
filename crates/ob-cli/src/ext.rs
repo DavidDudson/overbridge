@@ -55,7 +55,7 @@ pub enum Failure {
 ///
 /// The root config cannot be read, or the arguments or extension files are invalid.
 pub fn run(env: &Env, git: &dyn Git, home: Option<&str>, args: &[&str]) -> Result<String, Failure> {
-    let layers = load_root_layers(&env.root.join("config.yml"))?;
+    let layers = load_root_layers(&env.root.join("config.yml"), env.vocabulary)?;
     let configured: Vec<String> = layers
         .to_json()
         .get("skillExtensions")

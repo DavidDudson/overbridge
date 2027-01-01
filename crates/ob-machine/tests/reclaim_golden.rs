@@ -15,11 +15,11 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Map, Value, json};
 
-const PROVIDERS: ob_provider::Registry = ob_provider::Registry::new(&[
+const PROVIDERS: ob_provider::Registry = ob_provider::registry![
     ob_provider_rust::PROVIDER,
     ob_provider_nx::PROVIDER,
     ob_provider_typescript::PROVIDER,
-]);
+];
 
 type Res<T> = Result<T, Box<dyn std::error::Error>>;
 

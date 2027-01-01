@@ -12,6 +12,7 @@ fn shell(file: &Fixture, args: &[&str]) -> (i32, Vec<String>) {
     let env = Env::from_vars(
         |kind| vars.get(kind).cloned(),
         file.root().join("cq").join("app"),
+        ob_provider_all::PROVIDERS.vocabulary(),
     )
     .unwrap();
     let words: Vec<String> = args.iter().map(|left| (*left).to_owned()).collect();
@@ -113,6 +114,7 @@ fn fmt(file: &Fixture, args: &[&str]) -> (i32, Vec<String>) {
     let env = Env::from_vars(
         |kind| vars.get(kind).cloned(),
         file.root().join("cq").join("app"),
+        ob_provider_all::PROVIDERS.vocabulary(),
     )
     .unwrap();
     let words: Vec<String> = args.iter().map(|left| (*left).to_owned()).collect();

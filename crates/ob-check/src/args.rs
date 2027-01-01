@@ -557,8 +557,8 @@ pub fn load(env: &Env, located: &Located) -> Result<Target, Stop> {
 }
 
 pub(crate) fn repo_config(env: &Env, dir: &Path, repo: &str) -> Result<Json, Stop> {
-    let layers =
-        load_root_layers(&env.root.join("config.yml")).map_err(|error| config_stop(&error))?;
+    let layers = load_root_layers(&env.root.join("config.yml"), env.vocabulary)
+        .map_err(|error| config_stop(&error))?;
 
     // an owner layer applies by the repo's registered remote, which lives in repos.toml
     let owner = ob_env::repos::owner_of(env, layers.to_json(), repo)

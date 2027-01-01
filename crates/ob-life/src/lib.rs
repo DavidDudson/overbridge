@@ -65,6 +65,7 @@ mod progress_facts;
 mod relaunch;
 mod release;
 mod restart;
+mod resume;
 mod review_approve;
 mod review_dismiss;
 mod rm;

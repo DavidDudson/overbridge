@@ -2,6 +2,7 @@
 //! decisions are in `reap`.
 
 use crate::pass;
+use ob_shellview::Vocabulary;
 use std::collections::HashSet;
 use std::fs::{self, OpenOptions};
 use std::io::{ErrorKind, Write as _};
@@ -240,9 +241,9 @@ pub fn sweep_dead_tmp(dir: &Path, alive: &dyn Fn(u32) -> bool, now: f64) -> Vec<
 /// # Errors
 ///
 /// Returns `Err` when the root config cannot be read.
-pub fn enabled(root: &Path) -> Result<bool, pass::Failure> {
-    let layers =
-        ob_config::load_root_layers(&root.join("config.yml")).map_err(|err| err.to_string())?;
+pub fn enabled(root: &Path, vocabulary: Vocabulary) -> Result<bool, pass::Failure> {
+    let layers = ob_config::load_root_layers(&root.join("config.yml"), vocabulary)
+        .map_err(|err| err.to_string())?;
     Ok(layers
         .to_json()
         .get("reap")
@@ -281,8 +282,14 @@ fn without_servers(procs: &[ProcInfo], meta: &Path) -> Vec<ProcInfo> {
 /// # Errors
 ///
 /// Returns `Err` when the root config cannot be read.
-pub fn run(root: &Path, meta: &Path, rt: &Handle, procs: &[ProcInfo]) -> Result<(), pass::Failure> {
-    if enabled(root)? {
+pub fn run(
+    root: &Path,
+    meta: &Path,
+    rt: &Handle,
+    procs: &[ProcInfo],
+    vocabulary: Vocabulary,
+) -> Result<(), pass::Failure> {
+    if enabled(root, vocabulary)? {
         let _report = run_reported(root, meta, rt, procs, false);
     }
 
@@ -592,11 +599,17 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let cfg = tmp.path().join("config.yml");
         fs::write(&cfg, "reap: false\n").unwrap();
-        assert_eq!(enabled(tmp.path()), Ok(false));
+        assert_eq!(
+            enabled(tmp.path(), ob_provider_all::PROVIDERS.vocabulary()),
+            Ok(false)
+        );
         fs::write(&cfg, "{}\n").unwrap();
-        assert_eq!(enabled(tmp.path()), Ok(true));
+        assert_eq!(
+            enabled(tmp.path(), ob_provider_all::PROVIDERS.vocabulary()),
+            Ok(true)
+        );
         fs::write(&cfg, "reap: [unclosed\n").unwrap();
-        enabled(tmp.path()).unwrap_err();
+        enabled(tmp.path(), ob_provider_all::PROVIDERS.vocabulary()).unwrap_err();
     }
 
     #[test]

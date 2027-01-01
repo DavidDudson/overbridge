@@ -82,7 +82,7 @@ pub(crate) fn run_with(
 
     let dry_run = args.contains(&"--dry-run");
 
-    match enabled(&env.root) {
+    match enabled(&env.root, env.vocabulary) {
         Ok(false) if !dry_run => {
             let _written = writeln!(io.out, "reap is off (reap: false in the root config.yml)");
 
@@ -224,6 +224,7 @@ mod tests {
                 cwd: root.clone(),
                 root,
                 name: None,
+                vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
             },
             _dir: dir,
         })

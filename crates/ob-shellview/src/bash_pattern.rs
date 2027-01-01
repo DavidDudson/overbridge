@@ -12,14 +12,13 @@ use crate::js::{
 };
 use crate::shell_view::shell_view;
 use crate::tokens::{command_pieces, tokens};
+use crate::vocab::Vocabulary;
 
 pub const MAX_PATTERN: usize = 200;
 
-/// Programs whose next word (subcommand or task) is kept in the pattern: `git status`, `nx run`.
-const SUBCOMMANDS: [&str; 23] = [
+/// Programs whose next word (subcommand or task) is kept in the pattern, besides the providers': `git status`.
+const SUBCOMMANDS: [&str; 14] = [
     "git",
-    "gh",
-    "cargo",
     "nix",
     "docker",
     "kubectl",
@@ -32,37 +31,24 @@ const SUBCOMMANDS: [&str; 23] = [
     "tmux",
     "just",
     "make",
-    "nx",
-    "bun",
-    "bunx",
-    "npm",
-    "pnpm",
-    "yarn",
-    "turbo",
     "mise",
 ];
 
-/// Second subcommand verbs worth keeping: `gh pr view`.
-fn second_level(program: &str) -> &'static [&'static str] {
+/// Second subcommand verbs worth keeping, besides the providers': `docker compose up`.
+fn second_level(program: &str, vocabulary: Vocabulary) -> &'static [&'static str] {
     match program {
-        "gh" => &[
-            "pr", "issue", "run", "repo", "release", "workflow", "stack", "project", "label",
-            "auth", "cache",
-        ],
         "docker" => &["compose", "container", "image", "volume", "network"],
         "kubectl" => &["config", "rollout"],
         "overbridge" => &[
             "review", "ci", "ship", "config", "repo", "server", "stats", "watch", "silence",
             "mods", "prs",
         ],
-        _ => &[],
+        _ => vocabulary.second_level(program),
     }
 }
 
-/// They run the command after them.
-const RUNNERS: [&str; 9] = [
-    "bunx", "npx", "pnpx", "xargs", "timeout", "env", "time", "nice", "sudo",
-];
+/// They run the command after them, as the providers' runners do.
+const RUNNERS: [&str; 6] = ["xargs", "timeout", "env", "time", "nice", "sudo"];
 
 /// Words that open a clause of a compound command; the command after them is the one that runs.
 const LEAD: [&str; 9] = [
@@ -399,7 +385,7 @@ fn collapsed(words: &[String]) -> Vec<String> {
 }
 
 /// `overbridge check|shell <repo> -- cmd` carries the pattern of `cmd`.
-fn segment_pattern(words: &[String], depth: usize) -> String {
+fn segment_pattern(words: &[String], depth: usize, vocabulary: Vocabulary) -> String {
     let all_assignments = words.iter().all(|word| assignment(word));
     let mut list: Vec<String> = words
         .iter()
@@ -409,7 +395,7 @@ fn segment_pattern(words: &[String], depth: usize) -> String {
     let mut lead = take_lead(&mut list);
 
     if !lead.is_empty() {
-        lead.push(segment_pattern(&list, depth));
+        lead.push(segment_pattern(&list, depth, vocabulary));
 
         return lead.join(" ");
     }
@@ -432,7 +418,7 @@ fn segment_pattern(words: &[String], depth: usize) -> String {
 
     let rest: Vec<String> = list.iter().skip(1).cloned().collect();
 
-    program_pattern(&program, rest, depth)
+    program_pattern(&program, rest, depth, vocabulary)
 }
 
 fn take_lead(list: &mut Vec<String>) -> Vec<String> {
@@ -465,10 +451,15 @@ fn keyword_pattern(list: &[String]) -> String {
     squeeze(&mapped).join(" ")
 }
 
-fn program_pattern(program: &str, mut rest: Vec<String>, depth: usize) -> String {
+fn program_pattern(
+    program: &str,
+    mut rest: Vec<String>,
+    depth: usize,
+    vocabulary: Vocabulary,
+) -> String {
     if depth < 2 {
-        let nested =
-            shell_pattern(program, &rest, depth).or_else(|| runner_pattern(program, &rest, depth));
+        let nested = shell_pattern(program, &rest, depth, vocabulary)
+            .or_else(|| runner_pattern(program, &rest, depth, vocabulary));
 
         if let Some(found) = nested {
             return found;
@@ -478,9 +469,17 @@ fn program_pattern(program: &str, mut rest: Vec<String>, depth: usize) -> String
     let mut out = vec![program.to_owned()];
     let sub_word = rest.first().cloned();
 
-    take_subcommands(program, sub_word.as_deref(), &mut out, &mut rest);
+    take_subcommands(
+        program,
+        sub_word.as_deref(),
+        &mut out,
+        &mut rest,
+        vocabulary,
+    );
 
-    if let Some(found) = wrapped_pattern(program, sub_word.as_deref(), &out, &rest, depth) {
+    let sub_word = sub_word.as_deref();
+
+    if let Some(found) = wrapped_pattern((program, sub_word), &out, &rest, depth, vocabulary) {
         return found;
     }
 
@@ -490,7 +489,12 @@ fn program_pattern(program: &str, mut rest: Vec<String>, depth: usize) -> String
 }
 
 /// `sh -c '<body>'` carries the pattern of its body.
-fn shell_pattern(program: &str, rest: &[String], depth: usize) -> Option<String> {
+fn shell_pattern(
+    program: &str,
+    rest: &[String],
+    depth: usize,
+    vocabulary: Vocabulary,
+) -> Option<String> {
     if !is_match(&SHELLS, program) {
         return None;
     }
@@ -504,13 +508,18 @@ fn shell_pattern(program: &str, rest: &[String], depth: usize) -> Option<String>
 
     Some(format!(
         "{program} -c [{}]",
-        pattern_of(inner, depth.saturating_add(1)).pattern
+        pattern_of(inner, depth.saturating_add(1), vocabulary).pattern
     ))
 }
 
 /// `timeout 5 cmd` carries the pattern of `cmd`.
-fn runner_pattern(program: &str, rest: &[String], depth: usize) -> Option<String> {
-    if !RUNNERS.contains(&program) {
+fn runner_pattern(
+    program: &str,
+    rest: &[String],
+    depth: usize,
+    vocabulary: Vocabulary,
+) -> Option<String> {
+    if !RUNNERS.contains(&program) && !vocabulary.is_runner(program) {
         return None;
     }
 
@@ -525,7 +534,11 @@ fn runner_pattern(program: &str, rest: &[String], depth: usize) -> Option<String
     Some(format!(
         "{} {}",
         start.join(" "),
-        segment_pattern(rest.get(at..).unwrap_or_default(), depth.saturating_add(1))
+        segment_pattern(
+            rest.get(at..).unwrap_or_default(),
+            depth.saturating_add(1),
+            vocabulary
+        )
     ))
 }
 
@@ -534,17 +547,17 @@ fn take_subcommands(
     sub_word: Option<&str>,
     out: &mut Vec<String>,
     rest: &mut Vec<String>,
+    vocabulary: Vocabulary,
 ) {
-    let Some(word) =
-        sub_word.filter(|text| SUBCOMMANDS.contains(&program) && is_match(&SUBWORD, text))
-    else {
+    let kept = SUBCOMMANDS.contains(&program) || vocabulary.keeps_subcommand(program);
+    let Some(word) = sub_word.filter(|text| kept && is_match(&SUBWORD, text)) else {
         return;
     };
 
     out.push(word.to_owned());
     rest.remove(0);
 
-    if second_level(program).contains(&word)
+    if second_level(program, vocabulary).contains(&word)
         && rest.first().is_some_and(|next| is_match(&SUBWORD, next))
     {
         out.push(rest.remove(0));
@@ -552,11 +565,11 @@ fn take_subcommands(
 }
 
 fn wrapped_pattern(
-    program: &str,
-    sub_word: Option<&str>,
+    (program, sub_word): (&str, Option<&str>),
     out: &[String],
     rest: &[String],
     depth: usize,
+    vocabulary: Vocabulary,
 ) -> Option<String> {
     if program != "overbridge" || depth >= 2 || !matches!(sub_word, Some("check" | "shell")) {
         return None;
@@ -570,6 +583,7 @@ fn wrapped_pattern(
     parts.push(segment_pattern(
         rest.get(dash.saturating_add(1)..).unwrap_or_default(),
         depth.saturating_add(1),
+        vocabulary,
     ));
 
     Some(parts.join(" "))
@@ -581,7 +595,7 @@ fn unquote_ends(word: &str) -> &str {
     word.strip_suffix(['\'', '"']).unwrap_or(word)
 }
 
-fn pattern_of(text: &str, depth: usize) -> PatternResult {
+fn pattern_of(text: &str, depth: usize, vocabulary: Vocabulary) -> PatternResult {
     let mut parts: Vec<String> = Vec::new();
     let mut segment: Vec<String> = Vec::new();
     let mut segs = 0;
@@ -589,7 +603,7 @@ fn pattern_of(text: &str, depth: usize) -> PatternResult {
 
     let close = |segment: &mut Vec<String>, parts: &mut Vec<String>, segs: &mut usize| {
         if let Some(first) = segment.first() {
-            parts.push(segment_pattern(segment, depth));
+            parts.push(segment_pattern(segment, depth, vocabulary));
 
             if !KEYWORDS.contains(&first.as_str()) {
                 *segs = segs.saturating_add(1);
@@ -640,8 +654,8 @@ fn pattern_of(text: &str, depth: usize) -> PatternResult {
 
 /// Empty when nothing is readable.
 #[must_use]
-pub fn bash_pattern(command: &str) -> PatternResult {
-    pattern_of(command, 0)
+pub fn bash_pattern(command: &str, vocabulary: Vocabulary) -> PatternResult {
+    pattern_of(command, 0, vocabulary)
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]

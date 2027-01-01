@@ -3,6 +3,7 @@
 use crate::hosted::SessionApi;
 use crate::state::record_in;
 use ob_prlist::Bots;
+use ob_proto::state_view::StateError;
 use std::cell::Cell;
 use std::io::Write;
 use std::path::Path;
@@ -115,7 +116,7 @@ pub(crate) fn read_again(
     ws: &str,
     tops: TopProviders,
     obd: Option<&dyn SessionApi>,
-) -> Option<Record> {
+) -> Result<Option<Record>, StateError> {
     let unread = Cell::new(false);
     let found = ob_refresh::top_refresh::read_live(
         env,
@@ -137,6 +138,9 @@ pub(crate) fn read_again(
                 .and_then(|reply| serde_json::from_str(&reply.body).ok())
         },
     )?;
+    let Some(found) = found else {
+        return Ok(None);
+    };
 
     if !unread.get()
         && let (Some(api), Ok(body)) = (obd, serde_json::to_vec(&found.cache))
@@ -146,7 +150,7 @@ pub(crate) fn read_again(
         let _handed = api.call("POST", &path, Some(&body));
     }
 
-    top_record(Some(found.cache))
+    Ok(top_record(Some(found.cache)))
 }
 
 pub(crate) fn refresh(
@@ -156,7 +160,13 @@ pub(crate) fn refresh(
     obd: Option<&dyn SessionApi>,
     err: &mut dyn Write,
 ) -> Option<Record> {
-    read_again(site.env, bots, site.ws, tops, obd).or_else(|| {
+    let found = read_again(site.env, bots, site.ws, tops, obd).unwrap_or_else(|fault| {
+        drop(writeln!(err, "overbridge: {fault}"));
+
+        None
+    });
+
+    found.or_else(|| {
         drop(writeln!(
             err,
             "could not read the PRs of {} again. Using what was cached",
@@ -297,6 +307,7 @@ mod tests {
             root: root.clone(),
             cwd: root,
             name: None,
+            vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
         };
         let claims = [Claim {
             repo: "app".to_owned(),

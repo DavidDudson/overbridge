@@ -1,3 +1,4 @@
+use ob_shellview::Vocabulary;
 use std::collections::BTreeSet;
 use std::path::Path;
 
@@ -35,8 +36,8 @@ impl PrOpen {
 
 /// The setting for the repo of that folder name. A config that can't be read keeps the draft.
 #[must_use]
-pub fn pr_open(root: &Path, repo: Option<&str>) -> PrOpen {
-    let Ok(layers) = load_root_layers(&root.join("config.yml")) else {
+pub fn pr_open(root: &Path, repo: Option<&str>, vocabulary: Vocabulary) -> PrOpen {
+    let Ok(layers) = load_root_layers(&root.join("config.yml"), vocabulary) else {
         return PrOpen::default();
     };
     let owner = registry(root)
@@ -55,8 +56,8 @@ pub fn pr_open(root: &Path, repo: Option<&str>) -> PrOpen {
 
 /// The registered repos (`owner/repo`, lowercase) with `agent.auto-merge` on. None when the config can't be read.
 #[must_use]
-pub fn auto_merge_slugs(root: &Path) -> BTreeSet<String> {
-    let Ok(layers) = load_root_layers(&root.join("config.yml")) else {
+pub fn auto_merge_slugs(root: &Path, vocabulary: Vocabulary) -> BTreeSet<String> {
+    let Ok(layers) = load_root_layers(&root.join("config.yml"), vocabulary) else {
         return BTreeSet::new();
     };
 
@@ -102,7 +103,14 @@ mod tests {
         )
         .expect("repos");
 
-        assert_eq!(pr_open(root.path(), Some(repo)), want);
+        assert_eq!(
+            pr_open(
+                root.path(),
+                Some(repo),
+                ob_provider_all::PROVIDERS.vocabulary()
+            ),
+            want
+        );
     }
 
     #[rstest]
@@ -116,7 +124,7 @@ mod tests {
         std::fs::write(root.path().join("repos.toml"), repos).expect("repos");
         std::fs::write(root.path().join("config.yml"), config).expect("config");
 
-        let found = auto_merge_slugs(root.path());
+        let found = auto_merge_slugs(root.path(), ob_provider_all::PROVIDERS.vocabulary());
 
         assert_eq!(found.iter().map(String::as_str).collect::<Vec<_>>(), want);
     }

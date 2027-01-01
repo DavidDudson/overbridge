@@ -261,7 +261,8 @@ fn judge(
 
 /// Label each recorded PR, and each other layer of its stack, that was not judged before.
 pub(crate) fn apply(ctx: &mut Ctx<'_>, ws: &str, found: &[Found]) {
-    let rules = match ob_cli::load_root_layers(&ctx.env.root.join("config.yml")) {
+    let rules = match ob_cli::load_root_layers(&ctx.env.root.join("config.yml"), ctx.env.vocabulary)
+    {
         Ok(layers) => rules_of(layers.to_json()),
         Err(fault) => {
             drop(writeln!(

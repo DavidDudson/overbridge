@@ -19,6 +19,7 @@ tree-sitter-bash.workspace = true
 tree-sitter-typescript.workspace = true
 
 [dev-dependencies]
+ob-provider-all = { path = "../ob-provider-all" }
 pretty_assertions.workspace = true
 rstest.workspace = true
 

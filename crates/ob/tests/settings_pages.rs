@@ -11,7 +11,12 @@ fn every_settings_row_names_a_key_the_report_lists() -> Result<(), Box<dyn std::
     let config = root.path().join("config.yml");
     std::fs::write(&config, "")?;
 
-    let report = read_settings(&config, &Registry::new(&ob::sections::all()), &|_| None)?;
+    let report = read_settings(
+        &config,
+        &Registry::new(&ob::sections::all()),
+        &|_| None,
+        ob_provider_all::PROVIDERS.vocabulary(),
+    )?;
     let missing: Vec<&str> = SETTINGS_PAGES
         .iter()
         .flat_map(|page| page.settings)
@@ -34,7 +39,12 @@ fn a_profile_saves_around_a_locked_key_and_settings_show_it()
     std::fs::write(&config, "defaults:\n  agent:\n    pr-open: ready\n")?;
     let registry = Registry::new(&ob::sections::all());
     let shown = || -> Result<ConfigSettings, Box<dyn std::error::Error>> {
-        let mut report = serde_json::to_value(read_settings(&config, &registry, &|_| None)?)?;
+        let mut report = serde_json::to_value(read_settings(
+            &config,
+            &registry,
+            &|_| None,
+            ob_provider_all::PROVIDERS.vocabulary(),
+        )?)?;
         // the window gets each value as JSON text
         for entry in report["settings"].as_array_mut().ok_or("settings")? {
             entry["value"] = entry["value"].to_string().into();
@@ -50,7 +60,11 @@ fn a_profile_saves_around_a_locked_key_and_settings_show_it()
     let batch = profile_changes(&shown()?, Some(hands_off)).ok_or("a batch")?;
     let changes: Vec<SettingChange> = serde_json::from_value(batch)?;
     let changes: Vec<_> = changes.iter().map(SettingChange::borrowed).collect();
-    save_settings(&config, &registry, &changes)?;
+    save_settings(
+        &config,
+        (&registry, ob_provider_all::PROVIDERS.vocabulary()),
+        &changes,
+    )?;
 
     let after = shown()?;
     let value = |key: &str| {

@@ -4,6 +4,7 @@ paths:
   - "crates/ob-ws/src/git_hook*.rs"
   - "crates/ob-hook/src/timing.rs"
   - "crates/ob-hook/**"
+  - "mods/keep-question*/**"
   - "crates/ob-guard/**"
   - "crates/ob-shellview/**"
   - "crates/ob-inbox/src/ship.rs"
@@ -41,6 +42,7 @@ paths:
 - Keep `guard.lone-poll` (`lone_poll.rs`) fail-open: a `Poll` it cannot place in the transcript, or an unreadable config, is never refused by it.
 - After a Claude Code upgrade, run `just harness-poll-check` on Linux. Keep `guard.lone-poll` off unless it passes: exit 1 means a hook ran on the harness's own delivery `Poll`, exit 2 that the probe showed nothing.
 - A refused wait names its replacement (`overbridge wait`, a notification, `Monitor` or a background command), and a refused CI wait or long sleep prescribes the `Waiting` question (`ask_about_wait!`, and the same options in the mod's `poll-gate.mjs`). Refuse a sleep in a loop only where `ob_shellview::shell_waits_in_loop` or `script_wait` says the loop waits, never for short pauses or pacing.
+- Refuse a foreground command that only watches only where `ob_shellview::shell_only_watches` says so: a new follower is a `follows` arm with a `watches` test case. Never list a build or test tool there.
 - Answer a per-item `gh` read (`gh_nudge.rs`) with advice, never a refusal: it costs time, not safety.
 - A rule that must see quoted scripts (`bash -c '...'`) reads `shellView`, never `pathView`.
 - `backtickedData` refuses a message flag whose double-quoted value holds a backtick pair. Steer to `--body-file`, `-F` or single quotes.
@@ -81,10 +83,14 @@ paths:
 - Keep `agent-gate` settings root-only.
 - Release a gate reservation only from the `SubagentStart` of the same workspace and agent type, after its marker is written.
 - Block `guard.require-check` programs and `guard.require-check-scripts` package scripts outside `overbridge check` (`crates/ob-guard/src/suggest.rs`).
+- A default `guard.require-check` program is a `require_check` fact of its `ob-provider-*` crate, ranked by `at`. The default is every registered provider's, active or not; never give a binary that guards an empty registry.
 - Cap each check's threads with `check-queue.threads`, keep the nx daemon off and share one nx cache per repo (`checkEnv`).
 
 - Block a turn that ends on a plain-text question once with `ASK_TOOL_REASON`, so the agent asks through `AskUserQuestion` and shows `waiting`.
 - Mark a workspace unanswered (`ob_guard::unanswered`) on a question that timed out (`tool_response.afkTimeoutMs`) or a plain-text question that offers no ship. Only an answered `AskUserQuestion`, a verified ship request or a typed prompt clears it (a scheduled firing is told apart by the transcript's `turnOrigin`), and the guard refuses every way of shipping meanwhile.
+- Keep a question asked from a script open outside it: `mods/keep-question` answers a `repl_` call and asks from a `$.ui.ask`, and `mods/keep-question-form` restores the input and submits the answers. They stay two plugins, since a plugin's hooks never see its own calls.
+- While a held question (a `toolu_plugin_` call) is on screen, mark the workspace unanswered, keep the card `waiting` through a `Stop` and never block that `Stop`.
+- Record a question that can no longer be answered as `unanswered` in `<meta>/asks`: timed out, closed held question, or a held question still open at a `startup` or `resume` `SessionStart`, which also wakes the agent to ask it again. Never sweep another open row: old logs hold many that were settled.
 - While a card waits on `AskUserQuestion`, only that tool's own `PostToolUse`, a new prompt or a turn end may leave `waiting`. A script's or subagent's other calls finish while the question is open.
 
 - Raise a permission prompt, never a block, for an agent's `start` or `new` past `max-workspaces` (`crates/ob-guard/src/capacity.rs`); a block wins over it. For those calls only, the hook takes the limit from `<meta>/capacity.json`, never folding the history into it, and counts active workspaces with `ob_fs::capacity::active`, which reads state, the check queue, agent records and subagent markers, never history.

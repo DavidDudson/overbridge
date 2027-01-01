@@ -48,6 +48,9 @@ pub(crate) const fn chips_of(view: PerfView, by: SessionsBy) -> &'static [PerfCh
         PerfView::Dashboard
         | PerfView::Machine
         | PerfView::Spawns
+        | PerfView::Obd
+        | PerfView::Routes
+        | PerfView::CliCommands
         | PerfView::Trends
         | PerfView::Procs
         | PerfView::Controls
@@ -82,6 +85,9 @@ pub(crate) const fn has_problems(view: PerfView, by: SessionsBy) -> bool {
         | PerfView::Picks
         | PerfView::Machine
         | PerfView::Spawns
+        | PerfView::Obd
+        | PerfView::Routes
+        | PerfView::CliCommands
         | PerfView::Trends
         | PerfView::Stages
         | PerfView::Cycles
@@ -100,7 +106,7 @@ pub(crate) const fn has_problems(view: PerfView, by: SessionsBy) -> bool {
 pub(crate) const fn has_text_filter(view: PerfView) -> bool {
     !matches!(
         view,
-        PerfView::Dashboard | PerfView::Machine | PerfView::Trends
+        PerfView::Dashboard | PerfView::Machine | PerfView::Obd | PerfView::Trends
     )
 }
 

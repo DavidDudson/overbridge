@@ -9,6 +9,8 @@ use ob_proto::hook;
 use rstest::rstest;
 use serde_json::{Value, json};
 
+const WORDS: ob_shellview::Vocabulary = ob_provider_all::PROVIDERS.vocabulary();
+
 const OWN: &str = "/home/u/.claude/projects/-w-ws1/s1/tool-results/a.txt";
 
 fn blocked(granted: bool, tool: &str, input: &Value) -> Result<bool, serde_json::Error> {
@@ -27,7 +29,7 @@ fn blocked(granted: bool, tool: &str, input: &Value) -> Result<bool, serde_json:
         "hook_event_name": "PreToolUse", "cwd": "/w/ws1/app", "tool_name": tool, "tool_input": input,
     }))?;
 
-    Ok(matches!(check(&call, &ctx), Verdict::Block(_)))
+    Ok(matches!(check(&call, &ctx, WORDS), Verdict::Block(_)))
 }
 
 #[rstest]
@@ -92,7 +94,7 @@ fn the_workspace_record_grants_the_read(
         _ => None,
     };
 
-    let verdict = decide(&call, &vars, ob_provider::Registry::new(&[]), 0).verdict;
+    let verdict = decide(&call, &vars, ob_provider::registry![], 0).verdict;
 
     assert_eq!(matches!(verdict, Verdict::Block(_)), refused, "{verdict:?}");
 
@@ -123,7 +125,7 @@ fn the_orchestrator_tab_never_reads_a_listed_folder(
         _ => None,
     };
 
-    let verdict = decide(&call, &vars, ob_provider::Registry::new(&[]), 0).verdict;
+    let verdict = decide(&call, &vars, ob_provider::registry![], 0).verdict;
 
     assert_eq!(
         matches!(&verdict, Verdict::Block(why) if why.contains("guard.local-dirs")),

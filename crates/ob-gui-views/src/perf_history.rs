@@ -1,11 +1,14 @@
 use ob_gui_api::Token;
+use ob_proto::gui::Figure;
 use ob_proto::gui::perf::{
     Perf, PerfCall, PerfChip, PerfCommand, PerfDenial, PerfError, PerfMarks, PerfSpawnRow,
+    PerfTimed,
 };
 
 use crate::lines::ViewLine;
 use crate::perf_flow::rate;
 use crate::perf_narrow::chip_label;
+use crate::perf_overbridge;
 use crate::perf_pane::PerfView;
 use crate::table::{Cell, Column, Kind, Row, Value};
 
@@ -61,6 +64,28 @@ const SPAWNS: [Column; 5] = [
     number("Per min"),
 ];
 
+const ROUTES: [Column; 8] = [
+    text("Route"),
+    number("Runs"),
+    number("Failed"),
+    number("Total"),
+    number("Mean"),
+    number("p50"),
+    number("p95"),
+    number("Worst"),
+];
+
+const CLI_COMMANDS: [Column; 8] = [
+    text("Command"),
+    number("Runs"),
+    number("Failed"),
+    number("Total"),
+    number("Mean"),
+    number("p50"),
+    number("p95"),
+    number("Worst"),
+];
+
 const ERRORS: [Column; 5] = [
     text("Component"),
     number("Count"),
@@ -76,6 +101,8 @@ pub(crate) enum History {
     Denials,
     Errors,
     Spawns,
+    Routes,
+    CliCommands,
 }
 
 impl History {
@@ -86,10 +113,13 @@ impl History {
             PerfView::Denials => Some(Self::Denials),
             PerfView::Errors => Some(Self::Errors),
             PerfView::Spawns => Some(Self::Spawns),
+            PerfView::Routes => Some(Self::Routes),
+            PerfView::CliCommands => Some(Self::CliCommands),
             PerfView::Dashboard
             | PerfView::Sessions
             | PerfView::Usage
             | PerfView::Machine
+            | PerfView::Obd
             | PerfView::Trends
             | PerfView::Procs
             | PerfView::Controls
@@ -116,6 +146,8 @@ impl History {
             Self::Denials => &DENIALS,
             Self::Errors => &ERRORS,
             Self::Spawns => &SPAWNS,
+            Self::Routes => &ROUTES,
+            Self::CliCommands => &CLI_COMMANDS,
         }
     }
 
@@ -126,6 +158,18 @@ impl History {
             Self::Denials => "No denials in this window",
             Self::Errors => "No internal errors in this window",
             Self::Spawns => "No spawns recorded yet.",
+            Self::Routes => "No requests recorded in this window",
+            Self::CliCommands => "No commands recorded in this window",
+        }
+    }
+
+    /// As [`Self::empty`], but telling an unread call store from one with no commands.
+    pub(crate) fn empty_in(self, perf: Option<&Perf>) -> &'static str {
+        match (self, perf.and_then(|found| found.overbridge.as_ref())) {
+            (Self::CliCommands, Some(found)) if found.commands.is_none() => {
+                "The call store is not ready or could not be read"
+            }
+            _ => self.empty(),
         }
     }
 
@@ -159,6 +203,8 @@ impl History {
                 .flat_map(|found| &found.rows)
                 .map(|row| (spawn_row(row), PerfMarks::default()))
                 .collect(),
+            Self::Routes => timed_rows(perf_overbridge::routes(perf)),
+            Self::CliCommands => timed_rows(perf_overbridge::commands(perf)),
         }
     }
 
@@ -185,7 +231,7 @@ impl History {
                 .iter()
                 .find(|row| error_id(row) == id)
                 .map(|row| error_detail(row, now)),
-            Self::Spawns => None,
+            Self::Spawns | Self::Routes | Self::CliCommands => None,
         };
 
         lines.unwrap_or_default()
@@ -290,6 +336,40 @@ fn spawn_row(row: &PerfSpawnRow) -> Row {
                 text: rate(per_min),
                 token: Token::InkMuted,
             },
+        ],
+    }
+}
+
+fn timed_rows(rows: &[PerfTimed]) -> Vec<(Row, PerfMarks)> {
+    rows.iter()
+        .map(|row| (timed_row(row), PerfMarks::default()))
+        .collect()
+}
+
+#[expect(
+    clippy::as_conversions,
+    clippy::cast_possible_truncation,
+    reason = "a time in ms is far below 2^63"
+)]
+fn timed_row(row: &PerfTimed) -> Row {
+    let ms = |value: Figure| time(Some(value.get().round() as i64));
+    let percentile = |value: Option<Figure>| value.map_or_else(|| time(None), ms);
+
+    Row {
+        id: row.name.clone(),
+        cells: vec![
+            name(&row.name),
+            count(row.count),
+            figure(
+                Some(row.errors),
+                row.errors.to_string(),
+                perf_overbridge::failed_token(row.errors),
+            ),
+            ms(row.total_ms),
+            ms(row.avg_ms),
+            percentile(row.p50_ms),
+            percentile(row.p95_ms),
+            ms(row.max_ms),
         ],
     }
 }

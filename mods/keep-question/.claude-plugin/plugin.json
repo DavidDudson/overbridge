@@ -1,0 +1,5 @@
+{
+  "name": "keep-question",
+  "version": "0.1.0",
+  "description": "Keeps a question asked from a REPL script open past the script time limit (needs keep-question-form)"
+}

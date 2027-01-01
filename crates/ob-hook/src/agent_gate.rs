@@ -489,7 +489,10 @@ pub struct Outcome {
 }
 
 fn load_settings(env: &Env) -> Result<Settings, ob_config::ConfigError> {
-    let layers = ob_config::load_root_layers(&env.root.join("config.yml"))?;
+    let layers = ob_config::load_root_layers(
+        &env.root.join("config.yml"),
+        crate::providers::PROVIDERS.vocabulary(),
+    )?;
 
     Ok(Settings::from_json(&layers.to_json()["agentGate"]))
 }

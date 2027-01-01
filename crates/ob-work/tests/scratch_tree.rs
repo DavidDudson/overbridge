@@ -34,6 +34,7 @@ fn drive(world: &World, name: Option<&str>, cwd: &Path, words: &[&str]) -> Res<R
             world.root.join(cwd)
         },
         name: name.map(str::to_owned),
+        vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
     };
     let args: Vec<String> = words.iter().map(|word| (*word).to_owned()).collect();
     let (mut out, mut err) = (Vec::new(), Vec::new());
@@ -41,7 +42,7 @@ fn drive(world: &World, name: Option<&str>, cwd: &Path, words: &[&str]) -> Res<R
     let exit = run(
         (&env, BOTS),
         &args,
-        (ob_provider::Registry::new(&[]), CI.runs, &[]),
+        (ob_provider::registry![], CI.runs, &[]),
         &mut Io {
             now_ms,
             out: &mut out,

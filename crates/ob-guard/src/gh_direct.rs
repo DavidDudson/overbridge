@@ -427,6 +427,8 @@ fn json_fields<'words>(words: &'words [&str]) -> impl Iterator<Item = &'words st
 
 #[cfg(test)]
 mod tests {
+    const WORDS: ob_shellview::Vocabulary = ob_provider_all::PROVIDERS.vocabulary();
+
     use ob_shellview::command_invocations;
     use rstest::rstest;
 
@@ -473,7 +475,7 @@ mod tests {
     #[case::wget("wget -qO- https://API.github.com:443/rate_limit", "'rate_limit'")]
     #[case::no_scheme("http api.github.com/user", "'user'")]
     fn names_the_overbridge_form(#[case] command: &str, #[case] named: &str) {
-        let reason = refusal(&command_invocations(command)).unwrap_or_default();
+        let reason = refusal(&command_invocations(command, WORDS)).unwrap_or_default();
 
         assert!(reason.contains(named), "{command}: {reason}");
     }
@@ -493,7 +495,7 @@ mod tests {
     #[case::data("curl -d '{\"u\":\"https://api.github.com\"}' https://example.com")]
     #[case::not_a_request("rg api.github.com src")]
     fn lets_the_rest_pass(#[case] command: &str) {
-        assert_eq!(refusal(&command_invocations(command)), None);
+        assert_eq!(refusal(&command_invocations(command, WORDS)), None);
     }
 
     #[rstest]
@@ -504,7 +506,7 @@ mod tests {
     #[case::api_write("gh api -X DELETE repos/o/r/pulls/5", false)]
     fn a_read_only_caller_is_told_only_about_reads(#[case] command: &str, #[case] refused: bool) {
         assert_eq!(
-            read_refusal(&command_invocations(command)).is_some(),
+            read_refusal(&command_invocations(command, WORDS)).is_some(),
             refused
         );
     }

@@ -107,6 +107,7 @@ fn a_second_refresh_reads_no_pr_detail() -> Result<(), points::Failure> {
         root: dir.path().to_path_buf(),
         cwd: dir.path().to_path_buf(),
         name: None,
+        vocabulary: obd::providers::PROVIDERS.vocabulary(),
     };
     let github = GitHub::default();
     let clock = Cell::new(1_000);

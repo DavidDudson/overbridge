@@ -155,7 +155,7 @@ pub fn failure(error: &ConfigError) -> Refusal {
 /// # Errors
 /// The root config does not load.
 pub fn root_layers(env: &Env) -> Result<RootLayers, Refusal> {
-    load_root_layers(&root_file(env)).map_err(|error| failure(&error))
+    load_root_layers(&root_file(env), env.vocabulary).map_err(|error| failure(&error))
 }
 
 /// # Errors

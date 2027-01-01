@@ -79,6 +79,7 @@ fn claims_are_read_from_the_state_of_every_workspace() {
         cwd: scratch.path().to_path_buf(),
         root: scratch.path().join("root"),
         name: None,
+        vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
     };
 
     std::fs::create_dir_all(env.meta()).unwrap();

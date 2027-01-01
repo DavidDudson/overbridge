@@ -11,7 +11,7 @@ use ob_watch::CiProvider;
 use ob_work::ItemProviders;
 use ob_work::Reviewers;
 
-pub const PROVIDERS: Registry = Registry::new(&[
+pub const PROVIDERS: Registry = ob_provider::registry![
     ob_provider_rust::PROVIDER,
     ob_provider_typescript::PROVIDER,
     ob_provider_nx::PROVIDER,
@@ -23,7 +23,7 @@ pub const PROVIDERS: Registry = Registry::new(&[
     ob_provider_copilot::PROVIDER,
     ob_provider_coderabbit::PROVIDER,
     ob_provider_git_hooks::PROVIDER,
-])
+]
 .with_diff(DIFF);
 
 /// How each language's diff is read.

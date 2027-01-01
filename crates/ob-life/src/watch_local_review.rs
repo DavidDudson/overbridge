@@ -35,7 +35,11 @@ pub(crate) fn agent_at(ctx: &Ctx<'_>, ws: &str) -> Option<u64> {
 fn needs_review(ctx: &Ctx<'_>, record: &Record) -> bool {
     let repos = record.get("repos").and_then(Value::as_object);
 
-    ob_config::needs_local_review(&ctx.env.root, repos.into_iter().flat_map(Map::keys))
+    ob_config::needs_local_review(
+        &ctx.env.root,
+        repos.into_iter().flat_map(Map::keys),
+        ctx.env.vocabulary,
+    )
 }
 
 /// Whether `record` has idled past `idle_minutes` while it waits on the review.
@@ -69,7 +73,7 @@ fn due(ctx: &Ctx<'_>, ws: &str, record: &Record, idle_minutes: u64) -> bool {
 
 /// The workspaces frozen this pass.
 pub(crate) fn tick(ctx: &mut Ctx<'_>) -> Result<Vec<String>, Failure> {
-    let layers = ob_cli::load_root_layers(&ctx.env.root.join("config.yml"))
+    let layers = ob_cli::load_root_layers(&ctx.env.root.join("config.yml"), ctx.env.vocabulary)
         .map_err(|error| Failure::say(error.to_string()))?;
     let settings = layers.to_json();
     let watch = settings.get("watch").unwrap_or(&Value::Null);

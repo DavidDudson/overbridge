@@ -166,6 +166,9 @@ impl Cards {
             | PerfView::Usage
             | PerfView::Machine
             | PerfView::Spawns
+            | PerfView::Obd
+            | PerfView::Routes
+            | PerfView::CliCommands
             | PerfView::Trends
             | PerfView::Procs
             | PerfView::Checks

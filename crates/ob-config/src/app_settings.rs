@@ -3,6 +3,7 @@
 //!
 //! The app owns the file, so a save rewrites it whole. It takes the keys `config.yml` takes, except `owners`.
 
+use ob_shellview::Vocabulary;
 use std::path::{Path, PathBuf};
 
 use ob_fs::{LockPolicy, SystemPace, UpdateError, update_json};
@@ -103,11 +104,12 @@ pub(crate) fn layered(
     raw: Option<&Json>,
     app: &Json,
     file: &str,
+    vocabulary: Vocabulary,
 ) -> Result<RootLayers, ConfigError> {
-    let own = root_layers_from(raw, file)?;
+    let own = root_layers_from(raw, file, vocabulary)?;
     let merged = overlay(Some(app), raw);
     let label = format!("{file} + {APP_SETTINGS_FILE}");
-    let mut layers = root_layers_from(merged.as_ref(), &label)?;
+    let mut layers = root_layers_from(merged.as_ref(), &label, vocabulary)?;
     file.clone_into(&mut layers.file);
     layers.repos = own.repos;
     layers.app_repos = app
@@ -284,13 +286,13 @@ fn validate(
     raw: Option<&Json>,
     before: &Json,
     after: &Json,
-    sections: &Registry,
+    (sections, vocabulary): (&Registry, Vocabulary),
 ) -> Result<(), SetError> {
     let Some(app) = checked(after.clone(), APP_SETTINGS_FILE).map_err(|error| said(&error))? else {
         return Ok(());
     };
-    let layers = layered(raw, &app, ROOT_CONFIG_FILE).map_err(|error| said(&error))?;
-    let had = layered(raw, before, ROOT_CONFIG_FILE)
+    let layers = layered(raw, &app, ROOT_CONFIG_FILE, vocabulary).map_err(|error| said(&error))?;
+    let had = layered(raw, before, ROOT_CONFIG_FILE, vocabulary)
         .ok()
         .and_then(|layers| get_config_value(layers.to_json(), "bindings"));
     let repos = app.get("repos").and_then(Value::as_object);
@@ -391,14 +393,14 @@ fn checked_changes<'a>(
 }
 
 impl Checked<'_> {
-    fn apply(&self, held: &mut Value, sections: &Registry) -> Result<(), SetError> {
+    fn apply(&self, held: &mut Value, known: (&Registry, Vocabulary)) -> Result<(), SetError> {
         let before = held.clone();
 
         for (path, value) in &self.writes {
             put(held, path, *value);
         }
 
-        validate(Some(&self.raw), &before, held, sections)
+        validate(Some(&self.raw), &before, held, known)
     }
 }
 
@@ -408,7 +410,7 @@ impl Checked<'_> {
 /// As [`save_settings`].
 pub fn check_settings(
     root_config: &Path,
-    sections: &Registry,
+    (sections, vocabulary): (&Registry, Vocabulary),
     changes: &[Change<'_>],
 ) -> Result<(), SetError> {
     let checked = checked_changes(root_config, changes)?;
@@ -416,7 +418,7 @@ pub fn check_settings(
         .map_err(|error| said(&error))?
         .unwrap_or_else(|| Value::Object(Map::new()));
 
-    checked.apply(&mut held, sections)
+    checked.apply(&mut held, (sections, vocabulary))
 }
 
 /// Writes all of `changes` to the app file beside `root_config`, atomically. `config.yml` is never written.
@@ -426,7 +428,7 @@ pub fn check_settings(
 /// written. Nothing is written then.
 pub fn save_settings(
     root_config: &Path,
-    sections: &Registry,
+    (sections, vocabulary): (&Registry, Vocabulary),
     changes: &[Change<'_>],
 ) -> Result<(), SetError> {
     let checked = checked_changes(root_config, changes)?;
@@ -438,7 +440,7 @@ pub fn save_settings(
         (&lock, LockPolicy::default()),
         &SystemPace,
         || Value::Object(Map::new()),
-        |held: &mut Value| checked.apply(held, sections),
+        |held: &mut Value| checked.apply(held, (sections, vocabulary)),
     )
     .map_err(|error| match error {
         UpdateError::Aborted(refused) => refused,
@@ -452,10 +454,10 @@ pub fn save_settings(
 /// As [`save_settings`].
 pub fn save_setting(
     root_config: &Path,
-    sections: &Registry,
+    (sections, vocabulary): (&Registry, Vocabulary),
     change: Change<'_>,
 ) -> Result<(), SetError> {
-    save_settings(root_config, sections, &[change])
+    save_settings(root_config, (sections, vocabulary), &[change])
 }
 
 #[cfg(test)]

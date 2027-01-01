@@ -26,8 +26,9 @@ pub fn path(meta: &Path, ws: &str) -> PathBuf {
 
 /// Priority: lower acts first.
 const CHECK_RESULT: (&str, u8) = ("check-result", 3);
-const CATEGORIES: [(&str, u8, Option<WakeClass>); 10] = [
+const CATEGORIES: [(&str, u8, Option<WakeClass>); 11] = [
     ("login", 1, Some(WakeClass::Task)),
+    ("interrupted", 1, Some(WakeClass::Task)),
     ("conflict", 0, Some(WakeClass::Task)),
     ("ci-failure", 1, Some(WakeClass::Task)),
     ("message", 1, None),

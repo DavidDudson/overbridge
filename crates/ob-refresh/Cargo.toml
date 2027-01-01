@@ -33,6 +33,7 @@ sha1.workspace = true
 toml.workspace = true
 
 [dev-dependencies]
+ob-provider-all = { path = "../ob-provider-all" }
 ob-provider-github-issues-run = { path = "../ob-provider-github-issues-run" }
 ob-provider-jira-run = { path = "../ob-provider-jira-run" }
 ob-provider-coderabbit-run = { path = "../ob-provider-coderabbit-run" }

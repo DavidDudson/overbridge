@@ -3,6 +3,7 @@
 //!
 //! It judges the request again at run time and trusts only what the digest covers.
 
+use ob_shellview::Vocabulary;
 use std::collections::BTreeMap;
 use std::io::Read;
 use std::os::unix::process::{CommandExt as _, ExitStatusExt as _};
@@ -12,7 +13,7 @@ use std::sync::mpsc::{Sender, channel};
 use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
-use ob_request_policy::{PolicyCtx, Verdict, classify, within};
+use ob_request_policy::{PolicyCtx, Rules, Verdict, classify, within};
 use regex::Regex;
 use serde_json::json;
 
@@ -64,6 +65,7 @@ pub(crate) type Watch<'w> = &'w dyn Fn(&str) -> bool;
 const WATCH_EVERY: Duration = Duration::from_millis(250);
 
 pub(crate) struct RunCtx<'a> {
+    pub(crate) vocabulary: Vocabulary,
     pub(crate) root: &'a str,
     pub(crate) meta: &'a Path,
     pub(crate) home: &'a str,
@@ -223,6 +225,10 @@ fn with_policy<Out>(
         cwd,
         real: ctx.real,
         resolved,
+        rules: Rules {
+            vocabulary: ctx.vocabulary,
+            next_major: ob_proc::next_major(),
+        },
     })
 }
 

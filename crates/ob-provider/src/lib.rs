@@ -9,6 +9,7 @@ pub use offer::{disabled_skills, withheld_tools};
 
 use ob_lang::Languages;
 use ob_section::SectionInfo;
+use ob_shellview::{ToolFacts, Vocabulary};
 use serde::Serialize;
 
 /// The capability a provider supplies.
@@ -123,6 +124,14 @@ impl HookFramework {
     };
 }
 
+/// A program the guard sends through the check queue unless the root lists its own.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub struct CheckedProgram {
+    /// Its place in the default list: the first listed program a call runs is the one named.
+    pub at: u8,
+    pub program: &'static str,
+}
+
 /// What the engine may read without running provider code.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub struct Facts {
@@ -142,6 +151,8 @@ pub struct Facts {
     /// Globs of the files others build against: manifests and CI workflows.
     pub contract_globs: &'static [&'static str],
     pub hook_frameworks: &'static [HookFramework],
+    pub require_check: &'static [CheckedProgram],
+    pub tool_names: ToolFacts,
     /// Lowercase names of bot reviewers that the guard refuses a hand-written review request for.
     pub bot_reviewers: &'static [&'static str],
 }
@@ -158,6 +169,8 @@ impl Facts {
         test_globs: &[],
         contract_globs: &[],
         hook_frameworks: &[],
+        require_check: &[],
+        tool_names: ToolFacts::NONE,
         bot_reviewers: &[],
     };
 }
@@ -185,18 +198,29 @@ pub enum Defect {
     },
 }
 
-/// Providers in registration order.
+/// Providers in registration order, with their tool names. Build one with [`registry!`], which keeps the two in step.
 #[derive(Debug, Clone, Copy)]
 pub struct Registry {
     providers: &'static [Provider],
+    tools: &'static [ToolFacts],
     diff: Languages,
 }
 
+/// The [`Registry`] of the listed providers.
+#[macro_export]
+macro_rules! registry {
+    ($($provider:expr),* $(,)?) => {
+        $crate::Registry::new(&[$($provider),*], &[$($provider.facts.tool_names),*])
+    };
+}
+
 impl Registry {
+    #[doc(hidden)]
     #[must_use]
-    pub const fn new(providers: &'static [Provider]) -> Self {
+    pub const fn new(providers: &'static [Provider], tools: &'static [ToolFacts]) -> Self {
         Self {
             providers,
+            tools,
             diff: Languages::NONE,
         }
     }
@@ -215,6 +239,12 @@ impl Registry {
     #[must_use]
     pub const fn providers(self) -> &'static [Provider] {
         self.providers
+    }
+
+    /// Every registered provider's tool names, active or not, so detection removes no refusal.
+    #[must_use]
+    pub const fn vocabulary(self) -> Vocabulary {
+        Vocabulary::new(self.tools)
     }
 
     fn facts<Item>(
@@ -252,6 +282,15 @@ impl Registry {
 
     pub fn hook_frameworks(self) -> impl Iterator<Item = &'static HookFramework> {
         self.facts(|facts| facts.hook_frameworks)
+    }
+
+    /// The default `guard.require-check`: every registered provider's, active or not, so detection removes no refusal.
+    #[must_use]
+    pub fn require_check(self) -> Vec<&'static str> {
+        let mut listed: Vec<_> = self.facts(|facts| facts.require_check).collect();
+        listed.sort_by_key(|checked| checked.at);
+
+        listed.into_iter().map(|checked| checked.program).collect()
     }
 
     pub fn bot_reviewers(self) -> impl Iterator<Item = &'static str> {
@@ -327,7 +366,7 @@ mod tests {
         ];
 
         for (providers, want) in cases {
-            assert_eq!(Registry::new(providers).check(), want);
+            assert_eq!(Registry::new(providers, &[]).check(), want);
         }
     }
 }

@@ -117,6 +117,8 @@ impl SystemDeps {
                 let previous = self.core.usage().last();
                 let measured = reclaim_run::measured(previous.as_deref(), now);
                 let gpu = usage_record::sample_processes();
+                // a failed sample must not leave reclaim an older one
+                self.taken = None;
                 let snapshot = usage_pass::sample(
                     &self.root,
                     &self.meta,
@@ -126,7 +128,8 @@ impl SystemDeps {
                         previous: previous.as_deref(),
                         gpu: gpu.as_ref(),
                     },
-                );
+                )
+                .map_err(|fault| pass::Failure::from(fault.to_string()))?;
                 self.taken = Some(Taken {
                     snapshot: snapshot.clone(),
                     measured,
@@ -173,9 +176,13 @@ impl SystemDeps {
                 crate::tracker_run::start(&self.root, &self.rt, &self.core);
                 Ok(())
             }
-            (pass::Name::Reap, Some(procs)) => {
-                reap_run::run(&self.root, &self.meta, &self.rt, procs)
-            }
+            (pass::Name::Reap, Some(procs)) => reap_run::run(
+                &self.root,
+                &self.meta,
+                &self.rt,
+                procs,
+                crate::providers::PROVIDERS.vocabulary(),
+            ),
             (pass::Name::Priority, procs) => priority_run::run(
                 &self.root,
                 &self.meta,
@@ -184,6 +191,7 @@ impl SystemDeps {
                 priority_run::Seen {
                     shared: procs.map(Vec::as_slice),
                     tops: self.core.tops(),
+                    vocabulary: crate::providers::PROVIDERS.vocabulary(),
                 },
             )
             .map(|report| self.core.machine().keep_priority(report)),

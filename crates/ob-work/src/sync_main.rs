@@ -5,6 +5,7 @@
 //! with a capped conflict packet for the skill. `--auto` (the watch) merges and pushes only a sync that needs nobody.
 //! One JSON line; exit 0 when current, merged or rebased, else 1.
 
+use ob_shellview::Vocabulary;
 use std::path::Path;
 
 use ob_cli::Env;
@@ -682,6 +683,7 @@ impl Repo for Worktree<'_> {
             root: &self.env.root,
             worktree: self.dir,
             own: "overbridge",
+            vocabulary: self.env.vocabulary,
         };
         let context = HookContext {
             ws: self.env.name.as_deref().unwrap_or_default(),
@@ -747,12 +749,12 @@ fn refuse(io: &mut Io<'_>, message: &str) -> Exit {
 
 /// Whether `sync.strategy` of the worktree's config asks for a rebase.
 fn configured_rebase(
-    root: &Path,
+    (root, vocabulary): (&Path, Vocabulary),
     dir: &Path,
     repo: Option<&str>,
     owner_of: impl FnOnce(&RootLayers) -> Option<String>,
 ) -> Result<bool, ConfigError> {
-    let layers = ob_config::load_root_layers(&root.join("config.yml"))?;
+    let layers = ob_config::load_root_layers(&root.join("config.yml"), vocabulary)?;
     let owner = owner_of(&layers);
     let config =
         ob_config::load_config_file(&dir.join("overbridge.yml"), repo, &layers, owner.as_deref())?;
@@ -828,7 +830,12 @@ pub(crate) fn run(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
             .as_deref()
             .and_then(|name| ob_cli::repos::owner_of(env, layers.to_json(), name).flatten())
     };
-    let configured = configured_rebase(&env.root, dir, repo_name.as_deref(), owner_of);
+    let configured = configured_rebase(
+        (&env.root, env.vocabulary),
+        dir,
+        repo_name.as_deref(),
+        owner_of,
+    );
     let configured_rebase = matches!(configured, Ok(true));
     let rebase = match asked_rebase.map_or(configured, Ok) {
         Ok(rebase) => rebase,
@@ -1016,7 +1023,13 @@ mod tests {
         std::fs::write(dir.path().join("overbridge.yml"), yaml).unwrap();
 
         assert_eq!(
-            configured_rebase(dir.path(), dir.path(), None, |_| None).unwrap(),
+            configured_rebase(
+                (dir.path(), ob_provider_all::PROVIDERS.vocabulary()),
+                dir.path(),
+                None,
+                |_| None
+            )
+            .unwrap(),
             rebase
         );
     }
@@ -1030,7 +1043,12 @@ mod tests {
         )
         .unwrap();
 
-        let rebase = configured_rebase(dir.path(), dir.path(), None, |_| Some("o".to_owned()));
+        let rebase = configured_rebase(
+            (dir.path(), ob_provider_all::PROVIDERS.vocabulary()),
+            dir.path(),
+            None,
+            |_| Some("o".to_owned()),
+        );
 
         assert!(rebase.unwrap());
     }

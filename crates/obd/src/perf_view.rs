@@ -8,7 +8,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use ob_perf::gui::{perf_of, procs_of};
 use ob_perf::{UsageSnapshot, Views, WINDOWS};
 use ob_proc::usage::{GroupKind, Snapshot};
-use ob_proto::gui::perf::{MAX_ROWS, Perf, PerfProcPoint, ProcKind, Procs};
+use ob_proto::gui::perf::{MAX_ROWS, Perf, PerfOverbridge, PerfProcPoint, ProcKind, Procs};
 use ob_proto::gui::{CostBreakdown, Figure};
 use serde::Serialize;
 use serde_json::json;
@@ -210,7 +210,12 @@ fn read_costs(meta: &Path, window: &str) -> Option<CostBreakdown> {
     let since = window_secs(window).map_or(0, |secs| {
         crate::perf_run::now_ms().saturating_sub(secs.saturating_mul(1000))
     });
-    let mut found = ob_view::cost::breakdown(meta, None, ob_history::num::to_f64(since))?;
+    let mut found = ob_view::cost::breakdown(
+        meta,
+        None,
+        ob_history::num::to_f64(since),
+        Some(crate::providers::PROVIDERS.vocabulary()),
+    )?;
     found.rows.truncate(MAX_ROWS);
 
     Some(found)
@@ -236,7 +241,15 @@ async fn window_reply(handle: &PerfHandle, events: &Events, window: &'static str
     blocking(handle, move |found| {
         let thresholds = perf_thresholds::of(found.root());
 
+        let now = crate::perf_run::now_ms();
+        let secs = window_secs(window);
+        let since = secs.map_or(0, |secs| now.saturating_sub(secs.saturating_mul(1000)));
+
         model(&Perf {
+            overbridge: Some(PerfOverbridge {
+                commands: found.commands(secs),
+                ..crate::self_run::overbridge(found.meta(), since, now)
+            }),
             cost_totals: costs_of(found.meta(), &folded, window),
             controls: found.controls(window_secs(window)),
             controls_at: Some(crate::perf_run::now_ms()),

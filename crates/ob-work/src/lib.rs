@@ -364,7 +364,7 @@ fn run_linked(
         ["prs", "act", rest @ ..] => prs_act((env, bots), server, runs, rest, io),
         ["explore", rest @ ..] => explore_sync::run(env, rest, io),
         ["sync-main", rest @ ..] => sync_main::run(env, rest, io),
-        ["view", rest @ ..] => view::run(env, bots, server, rest, io),
+        ["view", rest @ ..] => view::run(env, (bots, providers), server, rest, io),
         ["whip", "plan", rest @ ..] => whip_plan::run(env, server, rest, io),
         ["lsp", rest @ ..] => lsp::run(env, server, rest, io),
         ["phase", rest @ ..] => phase::run(env, rest, io),
@@ -410,13 +410,14 @@ mod tests {
             root: std::path::PathBuf::from("/nonexistent"),
             cwd: std::path::PathBuf::from("/nonexistent"),
             name: None,
+            vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
         };
         let (mut out, mut err) = (Vec::new(), Vec::new());
         let words = ["review", "approve", "w1", "2026-12-01T10:00:00Z"].map(str::to_owned);
         let exit = run(
             (&env, testkit_bots::BOTS),
             &words,
-            (Registry::new(&[]), CI.runs, &[]),
+            (ob_provider::registry![], CI.runs, &[]),
             &mut Io {
                 now_ms: 0,
                 out: &mut out,
@@ -433,6 +434,7 @@ mod tests {
             root: std::path::PathBuf::from("/nonexistent"),
             cwd: std::path::PathBuf::from("/nonexistent"),
             name: None,
+            vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
         };
         let (mut out, mut err) = (Vec::new(), Vec::new());
         let mut io = Io {
@@ -486,7 +488,7 @@ mod tests {
                 run(
                     (&env, testkit_bots::BOTS),
                     &args,
-                    (Registry::new(&[]), CI.runs, &[]),
+                    (ob_provider::registry![], CI.runs, &[]),
                     &mut io,
                 ),
                 Exit::Fallback,

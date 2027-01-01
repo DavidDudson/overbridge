@@ -9,6 +9,8 @@ pub(crate) struct Deps<'deps> {
     pub(crate) bundled: Option<&'deps Path>,
     /// From the root config's `bundled-mods`; when false `ls` shows each as not loaded.
     pub(crate) bundled_enabled: bool,
+    /// The root config's `mods-off`.
+    pub(crate) off: &'deps [String],
     /// Runs `git` and `claude`.
     pub(crate) runner: &'deps dyn Runner,
     pub(crate) out: &'deps dyn Fn(&str),

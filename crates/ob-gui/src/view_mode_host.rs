@@ -27,7 +27,7 @@ use crate::workspace_card::{CardLook, one_line};
 /// Whether the window draws `ws`'s sides, with nothing over them.
 /// A mode asked in one workspace says nothing about another.
 fn asked_in(shell: &Shell, ws: &str) -> Option<Enlarged> {
-    let (at, held) = shell.diff_column.enlarged.as_ref()?;
+    let (at, held) = shell.diff.column.enlarged.as_ref()?;
     (at == ws).then_some(*held)
 }
 
@@ -65,9 +65,9 @@ fn set(
     window: &mut Window,
     cx: &mut Context<'_, Shell>,
 ) {
-    shell.diff_column.enlarged = focused(shell).map(str::to_owned).zip(enlarged);
+    shell.diff.column.enlarged = focused(shell).map(str::to_owned).zip(enlarged);
     // the hidden side keeps no keyboard
-    shell.diff_column.blur();
+    shell.diff.column.blur();
     shell.focus_top(false);
     shell.focus_turns(false);
     window.focus(&shell.focus, cx);
@@ -102,7 +102,7 @@ fn keyed(shell: &Shell) -> Option<Content> {
     let ws = focused(shell)?;
     let sides = split_view::split_sides(shell)?;
     let free = open(shell, ws)
-        && !shell.top_focused
+        && !shell.tops.focused
         && !shell.side_list_focused()
         && shell.diff_workspace().is_none();
     free.then(|| {
@@ -119,7 +119,7 @@ fn keyed(shell: &Shell) -> Option<Content> {
 fn browsing(shell: &Shell) -> bool {
     focused(shell)
         .and_then(|ws| on(shell, ws))
-        .is_some_and(|(side, _)| shell.diff_column.sides.of(side) == Content::Browser)
+        .is_some_and(|(side, _)| shell.diff.column.sides.of(side) == Content::Browser)
 }
 
 /// Shift-C, Shift-F, Esc and a mode's Ctrl-L, with the keyboard outside a terminal and a page.
@@ -144,7 +144,7 @@ pub(super) fn key(
 
 /// The Cinema, Full and own-window buttons of a side that can have the room.
 pub(super) fn buttons(shell: &Shell, side: Side, cx: &Context<'_, Shell>) -> Vec<AnyElement> {
-    let content = shell.diff_column.sides.of(side);
+    let content = shell.diff.column.sides.of(side);
     let offered = split_view::split_sides(shell).is_some()
         && focused(shell).is_some_and(|ws| open(shell, ws));
     let Some(panel) = Panel::of(content).filter(|_| offered) else {
@@ -251,7 +251,7 @@ fn agent(shell: &Shell, ws: &str, content: Content, cx: &Context<'_, Shell>) -> 
 
 /// The bar Full keeps: the agent's state, where the panel is, commenting and the mode.
 pub(super) fn bar(shell: &Shell, ws: &str, side: Side, cx: &Context<'_, Shell>) -> TitleBar {
-    let content = shell.diff_column.sides.of(side);
+    let content = shell.diff.column.sides.of(side);
     let at = match content {
         Content::Browser => browser_host::address(shell, ws),
         Content::Claude
@@ -297,7 +297,7 @@ pub(super) fn bar(shell: &Shell, ws: &str, side: Side, cx: &Context<'_, Shell>) 
 
 /// The panel alone, under the bar.
 pub(super) fn area(shell: &Shell, ws: &str, side: Side, cx: &Context<'_, Shell>) -> AnyElement {
-    let panel = match shell.diff_column.sides.of(side) {
+    let panel = match shell.diff.column.sides.of(side) {
         Content::Browser => browser_host::area(shell, ws, cx),
         Content::Claude
         | Content::Diff

@@ -96,6 +96,7 @@ fn every_recorded_case_prints_and_writes_what_typescript_did() -> Res<()> {
             root: root.clone(),
             cwd: root.clone(),
             name: None,
+            vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
         };
         let host = Host {
             claude: Some(root.join("claude")),

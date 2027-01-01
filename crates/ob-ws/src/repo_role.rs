@@ -31,7 +31,13 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         std::fs::create_dir_all(root.path().join(".overbridge")).unwrap();
         std::fs::write(root.path().join("config.yml"), "version: 1\n").unwrap();
-        let needs = || ob_config::needs_local_review(root.path(), ["app"]);
+        let needs = || {
+            ob_config::needs_local_review(
+                root.path(),
+                ["app"],
+                ob_provider_all::PROVIDERS.vocabulary(),
+            )
+        };
 
         record_repo_role(root.path(), "app", Some("ADMIN"));
         assert!(!needs());

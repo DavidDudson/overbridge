@@ -133,6 +133,7 @@ fn apply(env: &Env, tops: Machine<'_>) -> Result<priority::Report, pass::Failure
         priority_run::Seen {
             shared: None,
             tops: &crate::held_tops(tops),
+            vocabulary: env.vocabulary,
         },
     )
 }
@@ -156,6 +157,7 @@ mod tests {
             root: root.to_path_buf(),
             cwd: root.to_path_buf(),
             name: None,
+            vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
         };
         let (mut out, mut err) = (Vec::new(), Vec::new());
         let exit = run(

@@ -94,6 +94,7 @@ impl WorklistHandle {
                     root: root.to_path_buf(),
                     cwd: root.to_path_buf(),
                     name: None,
+                    vocabulary: crate::providers::PROVIDERS.vocabulary(),
                 },
                 gate,
                 boards: cache_of(BOARDS_IN_FLIGHT),

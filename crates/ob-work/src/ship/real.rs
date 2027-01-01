@@ -205,7 +205,9 @@ impl Real<'_> {
     }
 
     fn watch(&self) -> bool {
-        let Ok(layers) = ob_config::load_root_layers(&self.env.root.join("config.yml")) else {
+        let Ok(layers) =
+            ob_config::load_root_layers(&self.env.root.join("config.yml"), self.env.vocabulary)
+        else {
             return false;
         };
         let json = layers.to_json();
@@ -267,7 +269,7 @@ impl Real<'_> {
             approvals: self.approvals(),
             close_fully: self.close_fully(),
             commit_style: CommitStyle::from_config(&self.config),
-            pr_open: ob_config::pr_open(&self.env.root, self.repo.as_deref()),
+            pr_open: ob_config::pr_open(&self.env.root, self.repo.as_deref(), self.env.vocabulary),
             watch: self.watch(),
         }
     }
@@ -363,7 +365,7 @@ impl Lookup for Real<'_> {
             .and_then(Record::repo_names)
             .unwrap_or_default();
 
-        ob_config::needs_local_review(&self.env.root, repos)
+        ob_config::needs_local_review(&self.env.root, repos, self.env.vocabulary)
     }
 
     fn claimed_branch(&self, repo: &str) -> Option<String> {
@@ -490,7 +492,7 @@ mod tests {
     fn real(env: &Env, state: Value) -> Real<'_> {
         Real {
             bots: crate::testkit_bots::BOTS,
-            providers: Registry::new(&[ob_provider_git_hooks::PROVIDER]),
+            providers: ob_provider::registry![ob_provider_git_hooks::PROVIDER],
             dir: &env.cwd,
             env,
             repo: Some("app".to_owned()),
@@ -506,6 +508,7 @@ mod tests {
             root: root.to_path_buf(),
             cwd: root.to_path_buf(),
             name: name.map(str::to_owned),
+            vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
         }
     }
 
@@ -595,6 +598,7 @@ mod tests {
             root: root.path().to_path_buf(),
             cwd: root.path().to_path_buf(),
             name: Some("ws1".to_owned()),
+            vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
         };
         std::fs::create_dir_all(env.meta()).unwrap();
         std::fs::write(

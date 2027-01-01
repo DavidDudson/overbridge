@@ -1,0 +1,5 @@
+{
+  "name": "keep-question-form",
+  "version": "0.1.0",
+  "description": "Restores the full dialog of a question keep-question holds open, and sends its answers back as a prompt"
+}

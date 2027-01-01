@@ -1,5 +1,6 @@
 //! What a Bash command wrote to GitHub that `overbridge gh`'s cache may hold.
 
+use ob_shellview::Vocabulary;
 use std::sync::LazyLock;
 
 use ob_guard::gh_write::{Write, gh_write};
@@ -16,10 +17,10 @@ static PUSH: LazyLock<Regex> = LazyLock::new(|| {
     )
 });
 /// What a Bash `command` wrote to GitHub, `None` for a read. A push may change any PR.
-pub(crate) fn gh_writes(command: &str) -> Option<Write> {
+pub(crate) fn gh_writes(command: &str, vocabulary: Vocabulary) -> Option<Write> {
     let pushed = test(&PUSH, command);
 
-    match gh_write(command) {
+    match gh_write(command, vocabulary) {
         Some(write) => Some(Write {
             wide: write.wide || pushed,
             ..write
@@ -64,7 +65,8 @@ mod tests {
     #[case("git push && gh pr comment 5 -b x", &["/gh/invalidate?ws=w&numbers=5", "/gh/invalidate?ws=w"])]
     #[case("gh pr view 12", &[])]
     fn writes(#[case] command: &str, #[case] want: &[&str]) {
-        let paths = gh_writes(command).map_or_else(Vec::new, |write| invalidate_paths("w", &write));
+        let paths = gh_writes(command, crate::providers::PROVIDERS.vocabulary())
+            .map_or_else(Vec::new, |write| invalidate_paths("w", &write));
 
         assert_eq!(paths, want);
     }

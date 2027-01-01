@@ -122,7 +122,7 @@ fn ruled_agent(
     name: &str,
     item: Option<&ItemRef<'_>>,
 ) -> Result<String, Failure> {
-    let layers = ob_cli::load_root_layers(&ctx.env.root.join("config.yml"))
+    let layers = ob_cli::load_root_layers(&ctx.env.root.join("config.yml"), ctx.env.vocabulary)
         .map_err(|fault| Failure::say(fault.to_string()))?;
     let json = layers.to_json();
     let default = json
@@ -221,7 +221,8 @@ fn known_marketplaces(ctx: &Ctx<'_>) -> Vec<KnownMarketplace> {
 /// Warnings for bundled mods that would load but cannot; none if the root config disables them or the user
 /// overrides one.
 fn bundled_warnings(ctx: &Ctx<'_>, package: &Path) -> Vec<String> {
-    let layers = ob_cli::load_root_layers(&ctx.env.root.join("config.yml")).ok();
+    let layers =
+        ob_cli::load_root_layers(&ctx.env.root.join("config.yml"), ctx.env.vocabulary).ok();
     let json = layers.as_ref().map(ob_config::RootLayers::to_json);
     let enabled = json
         .and_then(|loaded| loaded.get("bundledMods"))
@@ -233,6 +234,7 @@ fn bundled_warnings(ctx: &Ctx<'_>, package: &Path) -> Vec<String> {
     }
     let home = PathBuf::from(non_empty(ctx.var, "HOME").unwrap_or_default());
     let claude = non_empty(ctx.var, "CLAUDE_CONFIG_DIR");
+    let off = json.map_or_default(ob_ws::mods_off);
     let mods = json.map(|loaded| {
         let dir = ob_ws::mods_dir(
             loaded.get("modsDir").and_then(Value::as_str),
@@ -247,7 +249,12 @@ fn bundled_warnings(ctx: &Ctx<'_>, package: &Path) -> Vec<String> {
         .as_ref()
         .map_or_else(Vec::new, ob_ws::PluginSettings::user_mod_names);
 
-    ob_ws::bundled_mod_problems(&package.join("mods"), &overridden)
+    let unloaded: Vec<&str> = overridden
+        .into_iter()
+        .chain(off.iter().map(String::as_str))
+        .collect();
+
+    ob_ws::bundled_mod_problems(&package.join("mods"), &unloaded)
 }
 
 /// Problems that leave the new tab's agent without the overbridge skills.

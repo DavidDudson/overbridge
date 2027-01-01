@@ -95,6 +95,7 @@ pub(crate) fn drive_with(
         root: world.root.clone(),
         cwd: world.root.clone(),
         name: bound.map(str::to_owned),
+        vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
     };
     let mut vars = std::collections::HashMap::from([
         ("OVERBRIDGE_SELF".to_owned(), "ob".to_owned()),
@@ -129,7 +130,7 @@ pub(crate) fn drive_with(
                 ob_provider_github_issues_run::STATUS,
                 ob_provider_jira_run::STATUS,
             ],
-            providers: ob_provider::Registry::new(&[]),
+            providers: ob_provider::registry![],
             items: &[
                 ob_provider_github_issues_run::ITEMS,
                 ob_provider_jira_run::ITEMS,

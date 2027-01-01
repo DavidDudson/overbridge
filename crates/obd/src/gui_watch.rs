@@ -186,6 +186,25 @@ fn decorator_keys(name: &str) -> Vec<String> {
     }
 }
 
+fn agent_keys(name: &str) -> Vec<String> {
+    if name.ends_with(".launcher.json") {
+        // the Mods page says which running agents still wait for a choice
+        return vec!["settings".to_owned()];
+    }
+    name.strip_suffix(".relaunch.json").map_or_else(
+        || {
+            agent_workspace(name).map_or_else(Vec::new, |ws| {
+                vec![
+                    format!("agent:{ws}"),
+                    "sidebar".to_owned(),
+                    "prs:prs".to_owned(),
+                ]
+            })
+        },
+        |ws| vec![format!("agent:{ws}")],
+    )
+}
+
 fn view_keys(dir: &str, name: &str) -> Vec<String> {
     match dir {
         "" => root_keys(name),
@@ -199,18 +218,7 @@ fn view_keys(dir: &str, name: &str) -> Vec<String> {
         "agent" | "context" if matches!(name, "@root.json" | "@root.turn.json") => {
             vec!["agent:@root".to_owned()]
         }
-        "agent" => name.strip_suffix(".relaunch.json").map_or_else(
-            || {
-                agent_workspace(name).map_or_else(Vec::new, |ws| {
-                    vec![
-                        format!("agent:{ws}"),
-                        "sidebar".to_owned(),
-                        "prs:prs".to_owned(),
-                    ]
-                })
-            },
-            |ws| vec![format!("agent:{ws}")],
-        ),
+        "agent" => agent_keys(name),
         "decorators" => decorator_keys(name),
         "armada" if Path::new(name).extension() == Some("json".as_ref()) => {
             ["armadas", "sidebar", "worklist"]
@@ -790,7 +798,7 @@ mod tests {
     #[case("", "other.json", &[])]
     #[case("agent", "ws1.json", &["agent:ws1", "sidebar", "prs:prs"])]
     #[case("agent", "ws1.turn.json", &["agent:ws1", "sidebar", "prs:prs"])]
-    #[case("agent", "ws1.launcher.json", &[])]
+    #[case("agent", "ws1.launcher.json", &["settings"])]
     #[case("agent", "ws1.mcp", &["components"])]
     #[case("holders", "1a.ver", &["components"])]
     #[case("holders", "1a.spec", &[])]

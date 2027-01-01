@@ -42,13 +42,14 @@ fn sync(world: &World, repo: &str) -> Res<(i32, String)> {
         root: world.root.clone(),
         cwd: world.root.clone(),
         name: None,
+        vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
     };
     let words: Vec<String> = ["explore", "sync", repo].map(str::to_owned).to_vec();
     let (mut out, mut err) = (Vec::new(), Vec::new());
     let exit = run(
         (&env, BOTS),
         &words,
-        (ob_provider::Registry::new(&[]), CI.runs, &[]),
+        (ob_provider::registry![], CI.runs, &[]),
         &mut Io {
             now_ms: 0,
             out: &mut out,

@@ -143,6 +143,7 @@ fn a_run_prints_and_leaves_what_typescript_does() -> Res<()> {
             cwd: root.clone(),
             root: root.clone(),
             name: Some("ws".to_owned()),
+            vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
         };
         let words: Vec<String> = std::iter::once("decorators".to_owned())
             .chain(case.args.iter().cloned())
@@ -151,7 +152,7 @@ fn a_run_prints_and_leaves_what_typescript_does() -> Res<()> {
         let exit = run(
             (&env, BOTS),
             &words,
-            (ob_provider::Registry::new(&[]), CI.runs, &[]),
+            (ob_provider::registry![], CI.runs, &[]),
             &mut Io {
                 now_ms: NOW,
                 out: &mut out,

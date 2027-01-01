@@ -1,5 +1,6 @@
 //! Which `gh` calls of a command write to GitHub: the hook drops its cache after one, the review guard refuses one.
 
+use ob_shellview::Vocabulary;
 use ob_shellview::js::{group, is_match, re};
 use ob_shellview::{Invocation, command_invocations};
 use regress::Regex;
@@ -60,36 +61,41 @@ impl Write {
 
 /// What `command` writes through `gh`, `None` for no write.
 #[must_use]
-pub fn gh_write(command: &str) -> Option<Write> {
-    gh_calls(command)
+pub fn gh_write(command: &str, vocabulary: Vocabulary) -> Option<Write> {
+    gh_calls(command, vocabulary)
         .iter()
         .filter_map(|args| gh_call(args))
         .reduce(Write::and)
 }
 
 /// The arguments of each `gh` call `command` runs.
-pub(crate) fn gh_calls(command: &str) -> Vec<Vec<String>> {
+pub(crate) fn gh_calls(command: &str, vocabulary: Vocabulary) -> Vec<Vec<String>> {
     if !command.contains("gh") {
         return Vec::new();
     }
 
-    command_invocations(command)
+    command_invocations(command, vocabulary)
         .iter()
-        .flat_map(args_of)
+        .flat_map(|call| args_of(call, vocabulary))
         .collect()
 }
 
-fn args_of(call: &Invocation) -> Vec<Vec<String>> {
+fn args_of(call: &Invocation, vocabulary: Vocabulary) -> Vec<Vec<String>> {
     match call.program.as_str() {
         "gh" => vec![call.args.clone()],
         "overbridge" | "ws" | "ob" => own_gh(&call.args)
             .map(<[String]>::to_vec)
             .into_iter()
             .collect(),
-        "eval" => gh_calls(&call.args.join(" ")),
+        "eval" => gh_calls(&call.args.join(" "), vocabulary),
         // wrappers that run their words as a command: from a `gh` word on, or one quoted script
         "find" | "flock" | "watch" => call.args.iter().position(|word| word == "gh").map_or_else(
-            || call.args.iter().flat_map(|word| gh_calls(word)).collect(),
+            || {
+                call.args
+                    .iter()
+                    .flat_map(|word| gh_calls(word, vocabulary))
+                    .collect()
+            },
             |at| {
                 vec![
                     call.args
@@ -225,10 +231,12 @@ pub(crate) fn gh_call(args: &[String]) -> Option<Write> {
 
 /// Whether `command` posts comment text to GitHub or Jira, for `comments.mode`.
 #[must_use]
-pub fn posts_comment(command: &str) -> bool {
-    gh_calls(command).iter().any(|args| gh_comments(args))
+pub fn posts_comment(command: &str, vocabulary: Vocabulary) -> bool {
+    gh_calls(command, vocabulary)
+        .iter()
+        .any(|args| gh_comments(args))
         || command.contains("jira")
-            && command_invocations(command)
+            && command_invocations(command, vocabulary)
                 .iter()
                 .any(|call| call.program == "jira" && jira_comments(&call.args))
 }
@@ -245,15 +253,15 @@ fn jira_comments(args: &[String]) -> bool {
 
 /// The `owner/name` of every repo `command` names outright: its own setting counts, not only the
 /// workspace's.
-pub(crate) fn named_repos(command: &str) -> Vec<String> {
-    let from_env: Vec<String> = command_invocations(command)
+pub(crate) fn named_repos(command: &str, vocabulary: Vocabulary) -> Vec<String> {
+    let from_env: Vec<String> = command_invocations(command, vocabulary)
         .iter()
         .flat_map(|call| &call.env)
         .filter_map(|var| var.strip_prefix("GH_REPO="))
         .filter_map(slug)
         .collect();
 
-    gh_calls(command)
+    gh_calls(command, vocabulary)
         .iter()
         .flat_map(|args| {
             let flagged = args.windows(2).filter_map(|pair| match pair {
@@ -396,6 +404,8 @@ fn api_write(words: &[&str]) -> Option<Write> {
 
 #[cfg(test)]
 mod tests {
+    const WORDS: Vocabulary = ob_provider_all::PROVIDERS.vocabulary();
+
     use pretty_assertions::assert_eq;
     use rstest::rstest;
 
@@ -433,7 +443,7 @@ mod tests {
     )]
     #[case::quoted("git commit -m 'gh pr comment 1'", false)]
     fn a_comment_is_told_apart(#[case] command: &str, #[case] want: bool) {
-        assert_eq!(posts_comment(command), want);
+        assert_eq!(posts_comment(command, WORDS), want);
     }
 
     #[rstest]
@@ -474,6 +484,6 @@ mod tests {
     fn writes(#[case] command: &str, #[case] want: Option<(Vec<u64>, bool)>) {
         let want = want.map(|(numbers, wide)| Write { numbers, wide });
 
-        assert_eq!(gh_write(command), want);
+        assert_eq!(gh_write(command, WORDS), want);
     }
 }

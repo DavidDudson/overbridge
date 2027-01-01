@@ -197,6 +197,7 @@ mod tests {
             cwd: dir.path().to_path_buf(),
             root: dir.path().to_path_buf(),
             name: Some("ws1".to_owned()),
+            vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
         };
         std::fs::create_dir_all(env.meta()).unwrap();
         std::fs::write(

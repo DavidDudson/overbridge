@@ -450,6 +450,83 @@
       ],
       "type": "object"
     },
+    "PerfDaemon": {
+      "description": "obd's own process over the window. A series holds one value per bucket, `null` where no sample falls.",
+      "properties": {
+        "cpu": {
+          "description": "Percent of one core.",
+          "items": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "type": "array"
+        },
+        "cpuStat": {
+          "$ref": "#/$defs/PerfStat"
+        },
+        "from": {
+          "description": "The span of the series, epoch ms.",
+          "type": "number"
+        },
+        "lastCpu": {
+          "type": "number"
+        },
+        "lastRssBytes": {
+          "type": "number"
+        },
+        "openFiles": {
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "rssBytes": {
+          "items": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "type": "array"
+        },
+        "rssStat": {
+          "$ref": "#/$defs/PerfStat"
+        },
+        "samples": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "threads": {
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "to": {
+          "type": "number"
+        },
+        "uptimeMs": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "samples",
+        "from",
+        "to",
+        "cpu",
+        "rssBytes",
+        "cpuStat",
+        "rssStat",
+        "lastCpu",
+        "lastRssBytes",
+        "uptimeMs"
+      ],
+      "type": "object"
+    },
     "PerfDashboard": {
       "description": "What the dashboard shows beyond the rows of the other views.",
       "properties": {
@@ -1157,6 +1234,41 @@
           ]
         }
       },
+      "type": "object"
+    },
+    "PerfOverbridge": {
+      "description": "What overbridge spends on itself: obd's process, its routes and the CLI's commands. Rows are the most total time first.",
+      "properties": {
+        "commands": {
+          "description": "Absent when the call store could not be read.",
+          "items": {
+            "$ref": "#/$defs/PerfTimed"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "daemon": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PerfDaemon"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "requests": {
+          "items": {
+            "$ref": "#/$defs/PerfTimed"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "requests"
+      ],
       "type": "object"
     },
     "PerfPick": {
@@ -2069,6 +2181,53 @@
       ],
       "type": "string"
     },
+    "PerfTimed": {
+      "description": "How often one obd route or CLI command ran in the window, and how long it took.",
+      "properties": {
+        "avgMs": {
+          "type": "number"
+        },
+        "count": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "errors": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "maxMs": {
+          "type": "number"
+        },
+        "name": {
+          "type": "string"
+        },
+        "p50Ms": {
+          "description": "Absent where only daily totals are kept.",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "p95Ms": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "totalMs": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "name",
+        "count",
+        "errors",
+        "totalMs",
+        "avgMs",
+        "maxMs"
+      ],
+      "type": "object"
+    },
     "PerfTokens": {
       "description": "Token counts. `hit_pct` is absent when nothing was read, `mean_context` is per turn.",
       "properties": {
@@ -2630,6 +2789,17 @@
           "type": "null"
         }
       ]
+    },
+    "overbridge": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/PerfOverbridge"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "obd's own time and resources, and the CLI's; only obd fills it."
     },
     "picks": {
       "anyOf": [

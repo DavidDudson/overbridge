@@ -76,6 +76,29 @@ impl PluginSettings {
         Json::Object(out)
     }
 
+    /// Switches off each of the `off` mods it loads, from either mods marketplace. Explicit, so the person's own
+    /// Claude settings cannot turn one back on.
+    #[must_use]
+    pub fn without(self, off: &[String]) -> Self {
+        let named = |key: &str| {
+            key.split_once('@').is_some_and(|(name, marketplace)| {
+                [MODS_MARKETPLACE, BUNDLED_MODS_MARKETPLACE].contains(&marketplace)
+                    && off.iter().any(|mod_name| mod_name == name)
+            })
+        };
+        let enabled = self
+            .enabled
+            .into_iter()
+            .map(|(key, on)| {
+                let on = if named(&key) { Json::Bool(false) } else { on };
+
+                (key, on)
+            })
+            .collect();
+
+        Self { enabled, ..self }
+    }
+
     #[must_use]
     pub fn user_mod_names(&self) -> Vec<&str> {
         let suffix = format!("@{MODS_MARKETPLACE}");
@@ -229,6 +252,90 @@ pub fn bundled_mods_settings(
     }
 }
 
+/// The root config's `mods-off`, from its loaded JSON.
+#[must_use]
+pub fn mods_off(root: &Json) -> Vec<String> {
+    root.get("modsOff")
+        .and_then(Json::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(Json::as_str)
+        .map(str::to_owned)
+        .collect()
+}
+
+/// A mod a workspace can load.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ModName {
+    pub name: String,
+    pub bundled: bool,
+}
+
+/// The installed mods, then the bundled ones the person did not override; none from a marketplace that does not read.
+#[must_use]
+pub fn mod_names(mods: &Path, package: Option<&Path>) -> Vec<ModName> {
+    let names = |dir: &Path, fix| {
+        marketplace_entries(dir, fix)
+            .unwrap_or_default()
+            .into_iter()
+            .map(|(name, _)| name)
+    };
+    let own: Vec<ModName> = names(mods, REBUILD_HINT)
+        .map(|name| ModName {
+            name,
+            bundled: false,
+        })
+        .collect();
+    let bundled: Vec<ModName> = package
+        .into_iter()
+        .flat_map(|package| names(&package.join("mods"), REINSTALL_HINT))
+        .filter(|name| !own.iter().any(|user| &user.name == name))
+        .map(|name| ModName {
+            name,
+            bundled: true,
+        })
+        .collect();
+
+    own.into_iter().chain(bundled).collect()
+}
+
+/// Where a workspace's last launch records what it left off.
+fn launched_off_file(workspace: &Path) -> PathBuf {
+    workspace.join(".claude").join("mods-off.json")
+}
+
+/// An empty list removes the record, so a workspace no mod is off in carries no file.
+///
+/// # Errors
+/// The file cannot be written or removed.
+pub fn record_launched_off(workspace: &Path, off: &[String]) -> std::io::Result<()> {
+    let file = launched_off_file(workspace);
+
+    if off.is_empty() {
+        return match fs::remove_file(file) {
+            Err(fault) if fault.kind() != std::io::ErrorKind::NotFound => Err(fault),
+            _ => Ok(()),
+        };
+    }
+
+    if let Some(parent) = file.parent() {
+        fs::create_dir_all(parent)?;
+    }
+
+    Ok(ob_fs::write_atomic(
+        &file,
+        json!(off).to_string().as_bytes(),
+    )?)
+}
+
+#[must_use]
+pub fn launched_off(workspace: &Path) -> Vec<String> {
+    fs::read_to_string(launched_off_file(workspace))
+        .ok()
+        .and_then(|text| serde_json::from_str(&text).ok())
+        .unwrap_or_default()
+}
+
 #[derive(Clone, Copy, Debug)]
 pub struct PluginSources<'src> {
     pub package: &'src Path,
@@ -265,8 +372,50 @@ mod tests {
     use serde_json::json;
 
     use super::{
-        PluginSources, mods_dir, mods_settings, plugin_settings, workspace_plugin_settings,
+        PluginSources, launched_off, mods_dir, mods_settings, plugin_settings, record_launched_off,
+        workspace_plugin_settings,
     };
+
+    #[test]
+    fn a_mod_listed_off_stays_listed_but_disabled_in_either_marketplace() {
+        let root = tempfile::tempdir().unwrap();
+        let (package, mods) = (root.path().join("pkg"), root.path().join("mods"));
+        marketplace(&mods, "overbridge-mods", &["panel", "lint"]);
+        marketplace(
+            &package.join("mods"),
+            "overbridge-bundled-mods",
+            &["compact"],
+        );
+        let sources = PluginSources {
+            package: &package,
+            mods: &mods,
+            bundled: true,
+        };
+
+        let got = workspace_plugin_settings(&sources, &|_| {})
+            .without(&["panel".to_owned(), "compact".to_owned()])
+            .to_json();
+
+        assert_eq!(
+            got["enabledPlugins"],
+            json!({
+                "lint@overbridge-mods": true,
+                "panel@overbridge-mods": false,
+                "compact@overbridge-bundled-mods": false,
+            })
+        );
+    }
+
+    #[test]
+    fn the_launch_record_is_read_back_and_removed_when_nothing_is_off() {
+        let ws = tempfile::tempdir().unwrap();
+        let off = vec!["panel".to_owned()];
+
+        record_launched_off(ws.path(), &off).unwrap();
+        assert_eq!(launched_off(ws.path()), off);
+        record_launched_off(ws.path(), &[]).unwrap();
+        assert_eq!(launched_off(ws.path()), Vec::<String>::new());
+    }
 
     fn marketplace(dir: &Path, name: &str, plugins: &[&str]) {
         let listed: Vec<_> = plugins

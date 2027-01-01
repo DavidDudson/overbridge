@@ -1,5 +1,6 @@
 //! Stopping what a workspace's repos run before they go.
 
+use ob_shellview::Vocabulary;
 use std::path::Path;
 
 use ob_apps::{
@@ -13,12 +14,12 @@ use crate::rm_types::{RemoveError, failed, tree};
 const BROWSER_RECORD_ID: &str = "@browser";
 
 /// Apps with a spec in the workspace's repos. A repo with unreadable config lists none, as in the panel.
-fn apps_of(root: &Path, ws: &str, repos: &[String]) -> Vec<Found> {
+fn apps_of(root: &Path, ws: &str, repos: &[String], vocabulary: Vocabulary) -> Vec<Found> {
     repos
         .iter()
         .flat_map(|repo| {
             let dir = tree(root, ws, repo);
-            let specs = repo_config(root, &dir, repo)
+            let specs = repo_config(root, &dir, repo, vocabulary)
                 .ok()
                 .and_then(|config| specs_of(&config))
                 .unwrap_or_default();
@@ -68,10 +69,15 @@ pub(crate) fn close_browsers(root: &Path, ws: &str) -> Vec<String> {
 ///
 /// # Errors
 /// [`RemoveError::Failed`] when an app's own `stop` command failed.
-pub fn stop_apps(root: &Path, ws: &str, repos: &[String]) -> Result<(), RemoveError> {
+pub fn stop_apps(
+    root: &Path,
+    ws: &str,
+    repos: &[String],
+    vocabulary: Vocabulary,
+) -> Result<(), RemoveError> {
     let host = System;
 
-    for app in apps_of(root, ws, repos) {
+    for app in apps_of(root, ws, repos, vocabulary) {
         if matches!(
             status_of(root, &host, ws, &app),
             Status::Running | Status::Starting

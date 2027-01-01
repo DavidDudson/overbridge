@@ -84,8 +84,8 @@ pub(crate) fn gates_regex(patterns: &[String]) -> Result<Option<Regex>, ReadErro
 
 /// `ci.gates` of the repo's config: its own file under the root layers.
 fn gates_of(env: &Env, target: &Target) -> Result<Option<Regex>, ReadError> {
-    let layers =
-        ob_config::load_root_layers(&env.root.join("config.yml")).map_err(ReadError::of)?;
+    let layers = ob_config::load_root_layers(&env.root.join("config.yml"), env.vocabulary)
+        .map_err(ReadError::of)?;
     let repo = ob_cli::env::repo_of(&env.root, &target.dir);
     let owner = target.slug.split('/').next();
     let config = ob_config::load_config_file(
@@ -450,6 +450,7 @@ mod tests {
             root: dir.path().to_path_buf(),
             cwd: dir.path().to_path_buf(),
             name: None,
+            vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
         };
         std::fs::create_dir_all(env.meta()).unwrap_or_default();
         std::fs::write(env.meta().join("state.json"), "{").unwrap_or_default();
@@ -518,6 +519,7 @@ mod tests {
             root: dir.path().to_path_buf(),
             cwd: dir.path().to_path_buf(),
             name: None,
+            vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
         };
         let target = Target {
             slug: "o/app".to_owned(),
@@ -540,6 +542,7 @@ mod tests {
             root: dir.path().to_path_buf(),
             cwd: dir.path().to_path_buf(),
             name: None,
+            vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
         };
         let (mut out, mut err) = (Vec::new(), Vec::new());
         let mut io = Io {
@@ -566,6 +569,7 @@ mod tests {
             root: dir.path().to_path_buf(),
             cwd: dir.path().to_path_buf(),
             name: None,
+            vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
         };
         let (mut out, mut err) = (Vec::new(), Vec::new());
         let mut io = Io {

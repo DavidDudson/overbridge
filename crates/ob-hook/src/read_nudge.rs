@@ -1,6 +1,7 @@
 //! After-the-call advice for a Bash command that only reads part of a named file, or has a native
 //! answer. Never blocks. Pure over `shell_view` text and an injected store (`<meta>/read-nudge/<ws>.json`).
 
+use ob_shellview::Vocabulary;
 use std::fs;
 use std::sync::LazyLock;
 
@@ -405,7 +406,7 @@ fn wrapped_script(segment: &str) -> Option<String> {
 }
 
 /// Advice for a segment that is a habit with a native answer, not a file read: a sleep poll, an inline python script, `gh run view` logs.
-fn habit_advice(segment: &str) -> Option<String> {
+fn habit_advice(segment: &str, vocabulary: Vocabulary) -> Option<String> {
     let seg = js::replace_with(&LEAD, segment, false, |_| String::new());
     let seg = seg.as_str();
 
@@ -438,7 +439,7 @@ fn habit_advice(segment: &str) -> Option<String> {
     }
 
     if test(&GH_API, seg) {
-        let reads: Vec<_> = ob_guard::log_reads::log_reads(seg)
+        let reads: Vec<_> = ob_guard::log_reads::log_reads(seg, vocabulary)
             .into_iter()
             .map(|read| ob_guard::log_reads::LogRead { repo: None, ..read })
             .collect();
@@ -581,6 +582,7 @@ pub(crate) struct Scan {
 }
 
 struct Walk<'a> {
+    vocabulary: Vocabulary,
     prior: &'a [String],
     output: &'a [String],
     advice: Vec<String>,
@@ -636,7 +638,7 @@ impl Walk<'_> {
                 continue;
             }
 
-            if let Some(habit) = habit_advice(segment) {
+            if let Some(habit) = habit_advice(segment, self.vocabulary) {
                 self.advice.push(habit);
 
                 continue;
@@ -672,8 +674,14 @@ impl Walk<'_> {
 
 /// Scan one Bash command (`view` as `shell_view` reads it). `prior` are the files recent searches covered; `output` the paths the
 /// command's output printed, which count for any read after its first search.
-pub(crate) fn scan(view: &str, prior: &[String], output: &[String]) -> Scan {
+pub(crate) fn scan(
+    view: &str,
+    prior: &[String],
+    output: &[String],
+    vocabulary: Vocabulary,
+) -> Scan {
     let mut word = Walk {
+        vocabulary,
         prior,
         output,
         advice: Vec::new(),
@@ -774,7 +782,12 @@ fn files_of(entry: &Value) -> Vec<String> {
 
 /// The hook's whole decision for one finished Bash command: `view` is the command with its data dropped, `stdout` its output (a
 /// search's output names more files than its arguments do). Records this command's searches and returns the advice, if any.
-pub(crate) fn read_advice_for(view: &str, stdout: &str, deps: &dyn ReadDeps) -> Option<String> {
+pub(crate) fn read_advice_for(
+    view: &str,
+    stdout: &str,
+    deps: &dyn ReadDeps,
+    vocabulary: Vocabulary,
+) -> Option<String> {
     let now = deps.now();
     let state = deps.load().unwrap_or_default();
     let window = deps.window_ms();
@@ -785,7 +798,7 @@ pub(crate) fn read_advice_for(view: &str, stdout: &str, deps: &dyn ReadDeps) -> 
         .cloned()
         .collect();
     let prior: Vec<String> = live.iter().flat_map(files_of).collect();
-    let found = scan(view, &prior, &paths_in_output(stdout));
+    let found = scan(view, &prior, &paths_in_output(stdout), vocabulary);
 
     if found.ran {
         let files: Vec<Value> = found

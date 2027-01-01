@@ -646,6 +646,7 @@ pub fn perf_of(
         controls: None,
         controls_at: None,
         picks: None,
+        overbridge: None,
         window: window.to_owned(),
     }
 }

@@ -128,6 +128,7 @@ fn every_recorded_command_prints_what_typescript_printed() {
         };
         let no_keys = |_: &str, _: &str, _: &RequestEnv| -> Vec<String> { Vec::new() };
         let runner = RunCtx {
+            vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
             root: "/unused",
             meta: dir.path(),
             home: "/unused",

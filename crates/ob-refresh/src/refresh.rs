@@ -194,6 +194,7 @@ mod tests {
             root: std::path::PathBuf::from("/nonexistent"),
             cwd: std::path::PathBuf::from("/nonexistent"),
             name: None,
+            vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
         };
         let args: Vec<String> = args.iter().map(|arg| (*arg).to_owned()).collect();
         let mut logged = Vec::new();

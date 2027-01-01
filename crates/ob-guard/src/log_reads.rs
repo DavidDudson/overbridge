@@ -1,5 +1,6 @@
 //! Raw job-log reads (`gh run view --log`, `gh api .../logs`) and the `ci logs` command that answers them.
 
+use ob_shellview::Vocabulary;
 use std::path::Path;
 use std::sync::LazyLock;
 
@@ -147,8 +148,8 @@ fn view_read(args: &str) -> Option<LogRead> {
     logs.then_some(LogRead { log, id, repo })
 }
 
-fn api_read(args: &str) -> Option<LogRead> {
-    if gh_write(&format!("gh api {args}")).is_some() {
+fn api_read(args: &str, vocabulary: Vocabulary) -> Option<LogRead> {
+    if gh_write(&format!("gh api {args}"), vocabulary).is_some() {
         return None;
     }
 
@@ -170,7 +171,7 @@ fn api_read(args: &str) -> Option<LogRead> {
 
 /// `view` is the command with its data dropped.
 #[must_use]
-pub fn log_reads(view: &str) -> Vec<LogRead> {
+pub fn log_reads(view: &str, vocabulary: Vocabulary) -> Vec<LogRead> {
     let view = replace_with(&REQUESTED, view, true, |_| String::new());
     let views = READ.find_iter(&view).filter_map(|found| {
         let part = |index| group(&found, &view, index).unwrap_or_default();
@@ -181,7 +182,7 @@ pub fn log_reads(view: &str) -> Vec<LogRead> {
     });
     let apis = API
         .find_iter(&view)
-        .filter_map(|found| group(&found, &view, 1).and_then(api_read));
+        .filter_map(|found| group(&found, &view, 1).and_then(|args| api_read(args, vocabulary)));
 
     views.chain(apis).collect()
 }
@@ -220,6 +221,8 @@ pub fn refusal(reads: &[LogRead], repo: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    const WORDS: Vocabulary = ob_provider_all::PROVIDERS.vocabulary();
+
     use super::*;
     use pretty_assertions::assert_eq;
     use rstest::rstest;
@@ -261,7 +264,7 @@ mod tests {
         "overbridge ci logs app --run 1 && overbridge ci logs app --run 2"
     )]
     fn a_raw_log_read_names_the_command(#[case] cmd: &str, #[case] want: &str) {
-        assert_eq!(logs_commands(&log_reads(cmd), "app"), want);
+        assert_eq!(logs_commands(&log_reads(cmd, WORDS), "app"), want);
     }
 
     #[rstest]
@@ -276,7 +279,7 @@ mod tests {
     #[case::old_attempt_attached("gh run view 9 -a1 --log")]
     #[case::old_attempt_api("gh api repos/o/r/actions/runs/5/attempts/2/logs")]
     fn these_are_not_log_reads(#[case] cmd: &str) {
-        assert_eq!(log_reads(cmd), Vec::<LogRead>::new());
+        assert_eq!(log_reads(cmd, WORDS), Vec::<LogRead>::new());
     }
 
     #[rstest]

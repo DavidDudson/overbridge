@@ -3,7 +3,7 @@
 
 use std::path::{Path, PathBuf};
 
-use ob_shellview::command_invocations;
+use ob_shellview::{Vocabulary, command_invocations};
 use serde_json::Value;
 
 use crate::gh_write::without_repo;
@@ -11,8 +11,8 @@ use crate::shared_git::start_dirs;
 
 const JOURNAL: &str = "gh-stack-rebase-state";
 
-fn rebases(command: &str) -> bool {
-    command_invocations(command).iter().any(|call| {
+fn rebases(command: &str, vocabulary: Vocabulary) -> bool {
+    command_invocations(command, vocabulary).iter().any(|call| {
         let mut words = without_repo(&call.args).filter(|word| !word.starts_with('-'));
         let sub = match call.program.as_str() {
             "gh" if words.next() == Some("stack") => words.next(),
@@ -89,8 +89,9 @@ pub(crate) fn refusal(
     cwd: &Path,
     expand: &dyn Fn(&Path, &str) -> PathBuf,
     mine: &dyn Fn(&Path) -> bool,
+    vocabulary: Vocabulary,
 ) -> Option<String> {
-    if !command.contains("rebase") && !command.contains("sync") || !rebases(command) {
+    if !command.contains("rebase") && !command.contains("sync") || !rebases(command, vocabulary) {
         return None;
     }
 
@@ -108,6 +109,8 @@ mod tests {
     use rstest::rstest;
 
     use super::*;
+
+    const WORDS: Vocabulary = ob_provider_all::PROVIDERS.vocabulary();
 
     /// Worktree `ws1/app` of a bare clone whose journal holds `journal`.
     fn clone_with(journal: Option<&str>) -> tempfile::TempDir {
@@ -149,7 +152,7 @@ mod tests {
         let expand = |dir: &Path, part: &str| dir.join(part);
         let mine = |path: &Path| path.starts_with("/w/ws1");
 
-        let got = refusal(command, &root.path().join("ws1/app"), &expand, &mine);
+        let got = refusal(command, &root.path().join("ws1/app"), &expand, &mine, WORDS);
 
         assert_eq!(got.is_some(), refused, "{command}");
     }
@@ -164,6 +167,7 @@ mod tests {
             &root.path().join("ws1/app"),
             &expand,
             &|_| false,
+            WORDS,
         )
         .unwrap();
 
@@ -177,7 +181,7 @@ mod tests {
         let root = clone_with(Some(THEIRS));
         let expand = |dir: &Path, part: &str| dir.join(part);
 
-        let got = refusal(command, root.path(), &expand, &|_| false);
+        let got = refusal(command, root.path(), &expand, &|_| false, WORDS);
 
         assert_eq!(got.is_some(), true, "{command}");
     }

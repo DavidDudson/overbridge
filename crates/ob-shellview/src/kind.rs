@@ -2,9 +2,10 @@
 
 use crate::invocations::{Invocation, command_invocations};
 use crate::split::split_command;
+use crate::vocab::{Grammar, Vocabulary};
 
 /// What a check is.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
 pub enum CheckKind {
     Test,
     Lint,
@@ -62,7 +63,8 @@ impl CheckKind {
     }
 }
 
-/// The words of a task or script name that say its kind. Earlier rows win, so `test:visual` is visual.
+/// The words of a task or script name that say its kind, besides the providers'. Earlier rows win, so `test:visual` is
+/// visual.
 const WORDS: [(CheckKind, &[&str]); 10] = [
     (
         CheckKind::Budget,
@@ -70,16 +72,7 @@ const WORDS: [(CheckKind, &[&str]); 10] = [
     ),
     (
         CheckKind::Deps,
-        &[
-            "deps",
-            "dependencies",
-            "unused",
-            "deadcode",
-            "knip",
-            "depcheck",
-            "udeps",
-            "machete",
-        ],
+        &["deps", "dependencies", "unused", "deadcode"],
     ),
     (
         CheckKind::Visual,
@@ -87,85 +80,31 @@ const WORDS: [(CheckKind, &[&str]); 10] = [
     ),
     (CheckKind::Docs, &["doc", "docs"]),
     (CheckKind::Codegen, &["codegen", "generate", "gen"]),
-    (
-        CheckKind::Format,
-        &[
-            "fmt", "format", "prettier", "rustfmt", "nixfmt", "treefmt", "oxfmt",
-        ],
-    ),
+    (CheckKind::Format, &["fmt", "format", "nixfmt", "treefmt"]),
     (
         CheckKind::Typecheck,
-        &["typecheck", "types", "tsc", "tsgo", "mypy", "pyright"],
+        &["typecheck", "types", "mypy", "pyright"],
     ),
     (
         CheckKind::Lint,
-        &[
-            "lint",
-            "eslint",
-            "oxlint",
-            "clippy",
-            "ruff",
-            "biome",
-            "shellcheck",
-            "statix",
-            "stylelint",
-            "vet",
-        ],
+        &["lint", "ruff", "shellcheck", "statix", "vet"],
     ),
     (
         CheckKind::Test,
-        &[
-            "test", "tests", "vitest", "jest", "pytest", "unittest", "nextest", "spec", "e2e",
-        ],
+        &["test", "tests", "pytest", "unittest", "spec", "e2e"],
     ),
     (CheckKind::Build, &["build", "compile", "bundle"]),
 ];
 
-/// Programs that are one kind whatever their arguments.
-const PROGRAMS: [(CheckKind, &[&str]); 11] = [
-    (CheckKind::Git, &["git", "gh"]),
-    (
-        CheckKind::Test,
-        &[
-            "vitest",
-            "jest",
-            "pytest",
-            "mocha",
-            "playwright",
-            "bun test",
-            "rspec",
-            "phpunit",
-            "ctest",
-        ],
-    ),
-    (
-        CheckKind::Typecheck,
-        &["tsc", "tsgo", "vue-tsc", "svelte-check", "mypy", "pyright"],
-    ),
-    (
-        CheckKind::Lint,
-        &[
-            "eslint",
-            "oxlint",
-            "shellcheck",
-            "statix",
-            "actionlint",
-            "stylelint",
-        ],
-    ),
-    (
-        CheckKind::Format,
-        &["prettier", "oxfmt", "rustfmt", "nixfmt", "treefmt"],
-    ),
-    (CheckKind::Build, &["webpack", "vite", "rollup", "esbuild"]),
-    (CheckKind::Budget, &["depcruise", "dependency-cruiser"]),
-    (CheckKind::Deps, &["knip", "depcheck", "ts-prune"]),
-    (CheckKind::Docs, &["typedoc", "mdbook", "rustdoc"]),
-    (
-        CheckKind::Codegen,
-        &["protoc", "graphql-codegen", "openapi-generator"],
-    ),
-    (CheckKind::Visual, &["backstop"]),
+/// Programs that are one kind whatever their arguments, besides the providers'.
+const PROGRAMS: [(CheckKind, &[&str]); 7] = [
+    (CheckKind::Git, &["git"]),
+    (CheckKind::Test, &["pytest", "rspec", "phpunit", "ctest"]),
+    (CheckKind::Typecheck, &["mypy", "pyright"]),
+    (CheckKind::Lint, &["shellcheck", "statix", "actionlint"]),
+    (CheckKind::Format, &["nixfmt", "treefmt"]),
+    (CheckKind::Codegen, &["protoc", "openapi-generator"]),
+    (CheckKind::Docs, &["mdbook"]),
 ];
 
 /// Flags of a launcher that take the next word as their value.
@@ -180,10 +119,14 @@ const LAUNCHER_VALUE_FLAGS: [&str; 8] = [
     "--env-file",
 ];
 
-/// Runners whose arguments name the tasks they run.
-const TASK_RUNNERS: [&str; 9] = [
-    "just", "make", "task", "turbo", "mise", "gradle", "gradlew", "mvn", "mvnw",
+/// Runners whose arguments name the tasks they run, besides the providers'.
+const TASK_RUNNERS: [&str; 8] = [
+    "just", "make", "task", "mise", "gradle", "gradlew", "mvn", "mvnw",
 ];
+
+fn runs_tasks(program: &str, vocabulary: Vocabulary) -> bool {
+    TASK_RUNNERS.contains(&program) || vocabulary.is_task_runner(program)
+}
 
 /// Runners whose words after the task are that task's arguments.
 const ONE_TASK_RUNNERS: [&str; 2] = ["just", "mise"];
@@ -220,7 +163,7 @@ const SHELLS: [&str; 5] = ["sh", "bash", "zsh", "dash", "ksh"];
 
 /// The kind a task, script or CI job name says it is.
 #[must_use]
-pub fn kind_of_name(name: &str) -> Option<CheckKind> {
+pub fn kind_of_name(name: &str, vocabulary: Vocabulary) -> Option<CheckKind> {
     let lower = name
         .to_ascii_lowercase()
         .replace("type-check", "typecheck")
@@ -231,7 +174,11 @@ pub fn kind_of_name(name: &str) -> Option<CheckKind> {
 
     WORDS
         .iter()
-        .find(|(_, words)| parts.iter().any(|part| words.contains(part)))
+        .find(|(kind, words)| {
+            parts
+                .iter()
+                .any(|part| words.contains(part) || vocabulary.has_word(*kind, part))
+        })
         .map(|(kind, _)| *kind)
 }
 
@@ -247,7 +194,7 @@ fn positionals(args: &[String]) -> impl Iterator<Item = &str> {
         .map(String::as_str)
 }
 
-/// The values of nx's target flag.
+/// The values of a target flag.
 fn flagged_targets(args: &[String]) -> impl Iterator<Item = &str> {
     args.iter()
         .enumerate()
@@ -261,40 +208,37 @@ fn flagged_targets(args: &[String]) -> impl Iterator<Item = &str> {
         .flat_map(|targets| targets.split(','))
 }
 
-fn nx_kind(args: &[String]) -> Option<CheckKind> {
+fn grammar_kind(grammar: &Grammar, args: &[String], vocabulary: Vocabulary) -> Option<CheckKind> {
     let mut words = positionals(args);
+    let first = words.next()?;
+    let named = |name: &str| kind_of_name(name, vocabulary);
 
-    match words.next()? {
-        "affected" | "run-many" => flagged_targets(args).find_map(kind_of_name),
-        // `project:target[:configuration]`
-        "run" => words.next()?.split(':').nth(1).and_then(kind_of_name),
-        // `lint app`, `format:check`, `app:lint`
-        target => kind_of_name(target),
+    match *grammar {
+        Grammar::Subcommands {
+            kinds, delegates, ..
+        } => match kinds.iter().find(|(word, _)| *word == first) {
+            Some((_, kind)) => Some(*kind),
+            None if delegates.contains(&first) => words.next().and_then(named),
+            None => named(first),
+        },
+        Grammar::Targets { many, one, .. } => match first {
+            word if many.contains(&word) => flagged_targets(args).find_map(named),
+            // `project:target[:configuration]`
+            word if word == one => words.next()?.split(':').nth(1).and_then(named),
+            // `lint app`, `format:check`, `app:lint`
+            target => named(target),
+        },
     }
 }
 
-fn cargo_kind(args: &[String]) -> Option<CheckKind> {
-    let mut words = positionals(args);
-
-    match words.next()? {
-        "test" | "t" | "nextest" => Some(CheckKind::Test),
-        "clippy" => Some(CheckKind::Lint),
-        "check" | "c" => Some(CheckKind::Typecheck),
-        "fmt" => Some(CheckKind::Format),
-        "build" | "b" => Some(CheckKind::Build),
-        "doc" => Some(CheckKind::Docs),
-        "deny" | "udeps" | "machete" | "audit" => Some(CheckKind::Deps),
-        "xtask" => words.next().and_then(kind_of_name),
-        other => kind_of_name(other),
-    }
-}
-
-fn python_kind(args: &[String]) -> Option<CheckKind> {
+fn python_kind(args: &[String], vocabulary: Vocabulary) -> Option<CheckKind> {
     let mut words = positionals(args);
 
     match args.iter().skip_while(|word| *word != "-m").nth(1) {
-        Some(module) => kind_of_name(module),
-        None if words.next()?.ends_with("manage.py") => words.next().and_then(kind_of_name),
+        Some(module) => kind_of_name(module, vocabulary),
+        None if words.next()?.ends_with("manage.py") => {
+            words.next().and_then(|word| kind_of_name(word, vocabulary))
+        }
         None => None,
     }
 }
@@ -341,46 +285,48 @@ fn launched(call: &Invocation) -> Option<Invocation> {
     })
 }
 
-/// The kind the built-in tables give one invocation.
-fn built_in(call: &Invocation) -> Option<CheckKind> {
+/// The kind the built-in tables and the providers' give one invocation.
+fn built_in(call: &Invocation, vocabulary: Vocabulary) -> Option<CheckKind> {
     let program = call.program.as_str();
     let args = call.args.as_slice();
+    let named = |name: &str| kind_of_name(name, vocabulary);
 
     if call.is_package_script
-        && let Some(kind) = kind_of_name(program)
+        && let Some(kind) = named(program)
     {
         return Some(kind);
+    }
+
+    if let Some(grammar) = vocabulary.grammar(program) {
+        return grammar_kind(grammar, args, vocabulary);
     }
 
     let first = || positionals(args).next();
 
     match program {
-        "cargo" => cargo_kind(args),
-        "nx" => nx_kind(args),
         "go" => match first()? {
             "vet" => Some(CheckKind::Lint),
             "mod" => Some(CheckKind::Deps),
-            other => kind_of_name(other),
+            other => named(other),
         },
         "ruff" | "biome" => Some(match first() {
             Some("format") => CheckKind::Format,
             _ => CheckKind::Lint,
         }),
-        "buf" | "nix" | "ng" | "dotnet" | "mix" | "swift" | "deno" => {
-            first().and_then(kind_of_name)
-        }
+        "buf" | "nix" | "dotnet" | "mix" | "swift" | "deno" => first().and_then(named),
         "node" => args
             .iter()
             .any(|word| word == "--test")
             .then_some(CheckKind::Test),
-        "python" | "python3" => python_kind(args),
-        _ if ONE_TASK_RUNNERS.contains(&program) => task_of(call).and_then(kind_of_name),
-        _ if TASK_RUNNERS.contains(&program) => positionals(args).find_map(kind_of_name),
+        "python" | "python3" => python_kind(args, vocabulary),
+        _ if ONE_TASK_RUNNERS.contains(&program) => task_of(call).and_then(named),
+        _ if runs_tasks(program, vocabulary) => positionals(args).find_map(named),
         _ => PROGRAMS
             .iter()
             .find(|(_, programs)| programs.contains(&program))
             .map(|(kind, _)| *kind)
-            .or_else(|| kind_of_name(program)),
+            .or_else(|| vocabulary.program_kind(program))
+            .or_else(|| named(program)),
     }
 }
 
@@ -404,7 +350,11 @@ fn key_words<'a>(key: &'a str, call: &Invocation) -> Vec<&'a str> {
 }
 
 /// The repo's own kind for an invocation: the longest key that leads its words or names its task.
-fn mapped(call: &Invocation, recipes: &[(String, CheckKind)]) -> Option<CheckKind> {
+fn mapped(
+    call: &Invocation,
+    recipes: &[(String, CheckKind)],
+    vocabulary: Vocabulary,
+) -> Option<CheckKind> {
     let words: Vec<&str> = std::iter::once(call.program.as_str())
         .chain(call.args.iter().map(String::as_str))
         .collect();
@@ -416,7 +366,7 @@ fn mapped(call: &Invocation, recipes: &[(String, CheckKind)]) -> Option<CheckKin
         .collect();
     let task = if call.is_package_script {
         Some(call.program.as_str())
-    } else if TASK_RUNNERS.contains(&call.program.as_str()) {
+    } else if runs_tasks(&call.program, vocabulary) {
         task_of(call)
     } else {
         None
@@ -472,16 +422,20 @@ fn shell_files(command: &str) -> impl Iterator<Item = Invocation> {
 /// What `command` checks. `recipes` is the repo's own map of command words or task names to kinds, which wins over the
 /// built-in tables. In a chain a test wins, and git counts only when nothing else does.
 #[must_use]
-pub fn check_kind(command: &str, recipes: &[(String, CheckKind)]) -> CheckKind {
-    let kinds: Vec<CheckKind> = command_invocations(command)
+pub fn check_kind(
+    command: &str,
+    recipes: &[(String, CheckKind)],
+    vocabulary: Vocabulary,
+) -> CheckKind {
+    let kinds: Vec<CheckKind> = command_invocations(command, vocabulary)
         .into_iter()
         .chain(shell_files(command))
         .filter(|call| !call.program.starts_with('-'))
         .filter_map(|call| {
-            mapped(&call, recipes).or_else(|| {
+            mapped(&call, recipes, vocabulary).or_else(|| {
                 let call = launched(&call).unwrap_or(call);
 
-                mapped(&call, recipes).or_else(|| built_in(&call))
+                mapped(&call, recipes, vocabulary).or_else(|| built_in(&call, vocabulary))
             })
         })
         .collect();
@@ -493,94 +447,4 @@ pub fn check_kind(command: &str, recipes: &[(String, CheckKind)]) -> CheckKind {
         .or_else(|| kinds.first())
         .copied()
         .unwrap_or(CheckKind::Other)
-}
-
-#[cfg(test)]
-mod tests {
-    use pretty_assertions::assert_eq;
-    use rstest::rstest;
-
-    use super::*;
-
-    #[rstest]
-    #[case("cargo nextest run -p ob-check build_it", CheckKind::Test)]
-    #[case("cargo test -p ob-budget lint", CheckKind::Test)]
-    #[case(
-        "RUST_LOG=1 nix develop -c cargo clippy --all-targets",
-        CheckKind::Lint
-    )]
-    #[case("env A=1 timeout 60 cargo +nightly check", CheckKind::Typecheck)]
-    #[case("cargo xtask budget", CheckKind::Budget)]
-    #[case("just rust-budget", CheckKind::Budget)]
-    #[case("cargo machete", CheckKind::Deps)]
-    #[case("pnpm knip", CheckKind::Deps)]
-    #[case("pnpm run test:visual", CheckKind::Visual)]
-    #[case("bash .github/scripts/docs-allowlist.sh", CheckKind::Docs)]
-    #[case("npm run codegen", CheckKind::Codegen)]
-    #[case("nx affected -t lint --base=origin/main", CheckKind::Lint)]
-    #[case("nx run web:test", CheckKind::Test)]
-    #[case("nx run-many -t test,lint -p web", CheckKind::Test)]
-    #[case("nx format:check --base=origin/main", CheckKind::Format)]
-    #[case("bash -c 'cargo doc'", CheckKind::Docs)]
-    #[case("pnpm exec vitest run a.spec.ts", CheckKind::Test)]
-    #[case("prettier --check docs", CheckKind::Format)]
-    #[case("rg build src", CheckKind::Other)]
-    #[case("echo test", CheckKind::Other)]
-    #[case("tsgo --noEmit", CheckKind::Typecheck)]
-    #[case("npm run type_check", CheckKind::Typecheck)]
-    #[case("stylelint src/a.css", CheckKind::Lint)]
-    #[case("just vet", CheckKind::Lint)]
-    #[case("just check", CheckKind::Other)]
-    #[case("git status", CheckKind::Git)]
-    #[case("pnpm ng test", CheckKind::Test)]
-    #[case("pnpm turbo run test", CheckKind::Test)]
-    #[case("pnpm playwright test", CheckKind::Test)]
-    #[case("uv run pytest", CheckKind::Test)]
-    #[case("poetry run mypy .", CheckKind::Typecheck)]
-    #[case("bundle exec rspec", CheckKind::Test)]
-    #[case("./gradlew test", CheckKind::Test)]
-    #[case("mvn -q test", CheckKind::Test)]
-    #[case("dotnet test", CheckKind::Test)]
-    #[case("deno test", CheckKind::Test)]
-    #[case("node --test", CheckKind::Test)]
-    #[case("python manage.py test", CheckKind::Test)]
-    #[case("python -m unittest", CheckKind::Test)]
-    #[case("just build && just test", CheckKind::Test)]
-    #[case("git fetch && cargo clippy", CheckKind::Lint)]
-    #[case("cd web && bash scripts/test.sh", CheckKind::Test)]
-    #[case("nix develop -c bash scripts/lint.sh", CheckKind::Lint)]
-    #[case("timeout 60 bash test.sh", CheckKind::Test)]
-    #[case("echo bash test.sh", CheckKind::Other)]
-    #[case("bash --norc test.sh", CheckKind::Test)]
-    #[case("uv run --with rich pytest", CheckKind::Test)]
-    #[case("just check crates/ob-docs", CheckKind::Other)]
-    fn the_program_and_subcommand_decide(#[case] command: &str, #[case] kind: CheckKind) {
-        assert_eq!(check_kind(command, &[]), kind);
-    }
-
-    #[rstest]
-    #[case("just check", CheckKind::Lint)]
-    #[case("devenv shell -- just check", CheckKind::Lint)]
-    #[case("just check-gui", CheckKind::Visual)]
-    #[case("pnpm check", CheckKind::Format)]
-    #[case("cargo test -p ob-gui", CheckKind::Visual)]
-    #[case("cargo test -p ob-state", CheckKind::Test)]
-    #[case("pnpm run verify", CheckKind::Docs)]
-    #[case("bash scripts/ci.sh", CheckKind::Budget)]
-    #[case("./scripts/ci.sh", CheckKind::Budget)]
-    #[case("bundle exec rspec", CheckKind::Lint)]
-    fn a_repo_maps_its_own_recipes(#[case] command: &str, #[case] kind: CheckKind) {
-        let recipes = [
-            ("just check".to_owned(), CheckKind::Lint),
-            ("check-gui".to_owned(), CheckKind::Visual),
-            ("pnpm check".to_owned(), CheckKind::Format),
-            ("check".to_owned(), CheckKind::Test),
-            ("cargo test -p ob-gui".to_owned(), CheckKind::Visual),
-            ("pnpm run verify".to_owned(), CheckKind::Docs),
-            ("bash scripts/ci.sh".to_owned(), CheckKind::Budget),
-            ("bundle exec rspec".to_owned(), CheckKind::Lint),
-        ];
-
-        assert_eq!(check_kind(command, &recipes), kind);
-    }
 }

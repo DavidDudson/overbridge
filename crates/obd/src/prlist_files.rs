@@ -38,7 +38,12 @@ mod tests {
             "config.yml",
         )
         .unwrap();
-        let layers = ob_config::root_layers_from(Some(&yaml), "config.yml").unwrap();
+        let layers = ob_config::root_layers_from(
+            Some(&yaml),
+            "config.yml",
+            crate::providers::PROVIDERS.vocabulary(),
+        )
+        .unwrap();
         let gate = gate_lookup(&layers, root.path())("acme/widget").unwrap();
         let hit = |check: &str| gate.find(check).is_some();
 

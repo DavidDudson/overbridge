@@ -95,6 +95,7 @@ fn setup(case: &Value, base: &Path) -> Env {
         },
         root,
         name: case["ws"].as_str().map(str::to_owned),
+        vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
     }
 }
 

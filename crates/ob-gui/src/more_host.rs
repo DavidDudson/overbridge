@@ -308,6 +308,7 @@ pub(super) fn more_rows(this: &Shell, ws: &str) -> Vec<MoreRow> {
         menu: menu.map(|(_, menu)| menu),
         armed: more_menu::armed(this.more.cleanup_armed.as_ref(), ws, Instant::now()),
         under_agent: under_agent(),
+        session: this.sdk.running(ws),
     })
 }
 
@@ -392,6 +393,10 @@ pub(super) fn more_action(
         .and_then(|(_, menu)| menu.as_ref().ok())
         .cloned();
     match what {
+        More::Session(name) => {
+            let body = serde_json::json!({"type": "send", "text": format!("/{name}")});
+            super::sdk_view::tell(this, ws, &body, cx);
+        }
         More::Editor => {
             if let Some(message) = menu.and_then(|menu| open_editor(menu).err()) {
                 this.report(message);
@@ -426,7 +431,7 @@ pub(super) fn more_action(
             Err(reason) => this.notice = Some(reason.to_owned()),
         },
         More::Recheck => {
-            if let Some(top) = this.top.as_mut() {
+            if let Some(top) = this.tops.shown.as_mut() {
                 top.host.force_refresh();
             }
         }

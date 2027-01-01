@@ -119,8 +119,15 @@ fn has_findings(root: &Path, row: &Value) -> bool {
         .collect();
     let number = row.get("number").and_then(Value::as_u64);
 
-    !ob_findings::undecided_anywhere(&meta_dir(root), &names, text(row, "branch"), number)
-        .is_empty()
+    // a damaged `state.json` cannot clear a PR, so it holds it
+    ob_findings::undecided_anywhere(&meta_dir(root), &names, text(row, "branch"), number)
+        .map_or_else(
+            |fault| {
+                tracing::warn!("{slug}: {fault}");
+                true
+            },
+            |held| !held.is_empty(),
+        )
 }
 
 /// What the watch may do by itself.
@@ -160,7 +167,8 @@ fn opens_on_green(root: &Path, slugs: &Slugs, row: &Value) -> bool {
             .then_some(folder.as_str())
     });
 
-    ob_config::pr_open(root, folder) == ob_config::PrOpen::ReadyOnGreen
+    ob_config::pr_open(root, folder, crate::providers::PROVIDERS.vocabulary())
+        == ob_config::PrOpen::ReadyOnGreen
 }
 
 struct Owned {
@@ -253,7 +261,7 @@ pub(crate) fn candidates(
     rows: &[Value],
     may: May,
 ) -> Vec<Candidate> {
-    let opted = ob_config::auto_merge_slugs(root);
+    let opted = ob_config::auto_merge_slugs(root, crate::providers::PROVIDERS.vocabulary());
 
     rows.iter()
         .filter(|row| !text(row, "head").is_empty())
@@ -300,7 +308,11 @@ pub(crate) fn candidates(
 
 /// Whether the watch merges by itself, `None` when the watch is off or the config can't be read.
 fn automerges(root: &Path) -> Option<bool> {
-    let layers = ob_config::load_root_layers(&root.join(ob_config::ROOT_CONFIG_FILE)).ok()?;
+    let layers = ob_config::load_root_layers(
+        &root.join(ob_config::ROOT_CONFIG_FILE),
+        crate::providers::PROVIDERS.vocabulary(),
+    )
+    .ok()?;
     let config = layers.to_json();
     let off = |pointer| config.pointer(pointer) == Some(&Value::Bool(false));
 

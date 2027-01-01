@@ -59,6 +59,7 @@ fn root() -> Root {
         root: base.clone(),
         cwd: base.join("w1"),
         name: Some("w1".to_owned()),
+        vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
     };
 
     Root { dir, env }
