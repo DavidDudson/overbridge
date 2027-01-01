@@ -9,8 +9,8 @@ use std::path::Path;
 
 use ob_git::CliGit;
 use ob_proto::gui::{LocalCommit, LocalFile, LocalWork, RepoLocalWork, SafeWork};
+use ob_proto::state_view::{self, StateError, Workspaces};
 use ob_turn::snapshot::{Options, worktree_tree};
-use serde_json::Value;
 use sha2::{Digest as _, Sha256};
 
 /// A submodule or nested repository.
@@ -52,32 +52,46 @@ pub struct Snapshot {
     pub tree: Option<String>,
 }
 
-/// In repo name order; `None` when the workspace cannot be read.
+/// [`read_local_claims`] with a damaged state read as a workspace that cannot be read, so nothing is removed.
 #[must_use]
 pub fn local_claims(meta: &Path, ws: &str) -> Option<Vec<LocalClaim>> {
-    let text = std::fs::read_to_string(meta.join("state.json")).ok()?;
-    let state: Value = serde_json::from_str(&text).ok()?;
-    let repos = state
-        .get("workspaces")?
-        .get(ws)?
-        .get("repos")?
-        .as_object()?;
+    read_local_claims(meta, ws).ok().flatten()
+}
+
+/// In repo name order; `None` when there is no such workspace or it writes no `repos`.
+///
+/// # Errors
+/// The state, the workspace's record or one of its claims is damaged.
+pub fn read_local_claims(meta: &Path, ws: &str) -> Result<Option<Vec<LocalClaim>>, StateError> {
+    let text = std::fs::read_to_string(meta.join("state.json"));
+    let Some(state) = state_view::read(text)? else {
+        return Ok(None);
+    };
+    let Some(record) = Workspaces::of(&state)?
+        .record(ws)?
+        .filter(|record| record.has("repos"))
+    else {
+        return Ok(None);
+    };
     let bases = configured_branches(meta);
-    let mut claims: Vec<LocalClaim> = repos
-        .iter()
-        .map(|(repo, claim)| LocalClaim {
-            repo: repo.clone(),
-            pr: claim.get("pr").and_then(Value::as_u64).filter(|pr| *pr > 0),
-            base: bases
-                .get("repos")
-                .and_then(|table| table.get(repo)?.get("default_branch")?.as_str())
-                .filter(|name| !name.is_empty())
-                .map(str::to_owned),
+    let mut claims = record
+        .claims()?
+        .into_iter()
+        .map(|claim| {
+            Ok(LocalClaim {
+                repo: claim.repo().to_owned(),
+                pr: claim.pr()?.filter(|pr| *pr > 0),
+                base: bases
+                    .get("repos")
+                    .and_then(|table| table.get(claim.repo())?.get("default_branch")?.as_str())
+                    .filter(|name| !name.is_empty())
+                    .map(str::to_owned),
+            })
         })
-        .collect();
+        .collect::<Result<Vec<_>, StateError>>()?;
     claims.sort_by(|left, right| left.repo.cmp(&right.repo));
 
-    Some(claims)
+    Ok(Some(claims))
 }
 
 /// Empty when unreadable.
@@ -340,4 +354,39 @@ fn files(numstat: &str) -> Vec<LocalFile> {
             })
         })
         .collect()
+}
+
+#[cfg(test)]
+mod claim_tests {
+    use pretty_assertions::assert_eq;
+    use rstest::rstest;
+
+    use super::{local_claims, read_local_claims};
+
+    #[rstest]
+    #[case::syntax("{", "state.json: EOF while parsing an object at line 1 column 1")]
+    #[case::record(
+        r#"{"workspaces":{"w1":7}}"#,
+        "state.json: workspaces.w1 is a number, not a mapping"
+    )]
+    #[case::claim(
+        r#"{"workspaces":{"w1":{"repos":{"app":null}}}}"#,
+        "state.json: workspaces.w1.repos.app is null, not a mapping"
+    )]
+    #[case::pr(
+        r#"{"workspaces":{"w1":{"repos":{"app":{"pr":"3"}}}}}"#,
+        "state.json: workspaces.w1.repos.app.pr is a string, not a whole number"
+    )]
+    fn a_damaged_state_is_named_and_never_read_as_no_claims(
+        #[case] state: &str,
+        #[case] want: &str,
+    ) {
+        let meta = tempfile::tempdir().unwrap();
+        std::fs::write(meta.path().join("state.json"), state).unwrap();
+
+        let why = read_local_claims(meta.path(), "w1").map_err(|fault| fault.to_string());
+
+        assert_eq!(why, Err(want.to_owned()));
+        assert_eq!(local_claims(meta.path(), "w1"), None);
+    }
 }

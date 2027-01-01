@@ -43,7 +43,8 @@ pub use launch::{
     resolve_settings, role_launch, uses_claude_only, with_effort, with_model,
 };
 pub use local_work::{
-    LocalClaim, LocalGit, Snapshot, SystemLocalGit, digest, local_claims, local_work, snapshots,
+    LocalClaim, LocalGit, Snapshot, SystemLocalGit, digest, local_claims, local_work,
+    read_local_claims, snapshots,
 };
 pub use ob_config::ConfigError;
 pub use ob_config::{is_jira_project, is_owner_repo, item_id_of, template_fits};
@@ -61,7 +62,7 @@ pub use problems::{
 };
 pub use proposals::open_proposals;
 pub use repo_role::record_repo_role;
-pub use review::{is_review, review_workspace};
+pub use review::{is_review, review_mark, review_workspace};
 pub use scaffold::{
     ScaffoldError, ScaffoldSite, ScaffoldWorkspace, orchestrator_system_prompt, scaffold,
     scaffold_orchestration, scaffold_plugins,

@@ -1,6 +1,6 @@
 //! The tolerant read view against good, partial and malformed files.
 
-use ob_proto::state_view::{StateError, Workspaces, parse};
+use ob_proto::state_view::{Record, StateError, Workspaces, parse};
 use pretty_assertions::assert_eq;
 use rstest::rstest;
 
@@ -62,4 +62,70 @@ fn text_that_is_not_json_is_a_syntax_error() {
         base("{\"workspaces\":"),
         Err(StateError::Syntax(_))
     ));
+}
+
+#[test]
+fn a_record_taken_out_of_the_state_reads_its_claims_and_names_itself() {
+    let state = parse(r#"{"repos":{"app":7}}"#).unwrap();
+    let record = Record::new("w1", state.as_object().unwrap());
+
+    assert_eq!(
+        (
+            record.repo_names(),
+            record.claims().unwrap_err().to_string()
+        ),
+        (
+            Some(vec!["app"]),
+            "state.json: workspaces.w1.repos.app is a number, not a mapping".to_owned()
+        )
+    );
+}
+
+fn prs(text: &str) -> Result<Vec<Option<u64>>, StateError> {
+    let state = parse(text)?;
+    let mut found = Vec::new();
+
+    for record in Workspaces::of(&state)?.all()? {
+        for claim in record.claims()? {
+            found.push(claim.pr()?);
+        }
+    }
+
+    Ok(found)
+}
+
+#[rstest]
+#[case::recorded(
+    r#"{"workspaces":{"a":{"repos":{"app":{"pr":3},"lib":{"pr":null},"doc":{}}}}}"#,
+    Ok(vec![Some(3), None, None])
+)]
+#[case::not_a_number(
+    r#"{"workspaces":{"a":{"repos":{"app":{"pr":"3"}}}}}"#,
+    Err("state.json: workspaces.a.repos.app.pr is a string, not a whole number")
+)]
+#[case::one_bad_record_fails_the_list(
+    r#"{"workspaces":{"a":{},"b":7}}"#,
+    Err("state.json: workspaces.b is a number, not a mapping")
+)]
+fn every_record_and_its_pr_number_are_read(
+    #[case] text: &str,
+    #[case] want: Result<Vec<Option<u64>>, &str>,
+) {
+    assert_eq!(
+        prs(text).map_err(|fault| fault.to_string()),
+        want.map_err(str::to_owned)
+    );
+}
+
+#[test]
+fn a_claim_gives_its_fields_as_written() {
+    let state =
+        parse(r#"{"workspaces":{"w1":{"repos":{"app":{"reboundFrom":{"pr":3}}}}}}"#).unwrap();
+    let record = Workspaces::of(&state).unwrap().find("w1").unwrap();
+    let claim = record.claim("app").unwrap().unwrap();
+
+    assert_eq!(
+        claim.fields().get("reboundFrom"),
+        Some(&serde_json::json!({"pr": 3}))
+    );
 }

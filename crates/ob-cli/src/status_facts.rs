@@ -5,6 +5,7 @@ use std::path::Path;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use ob_proto::state::{Standing, record_standing};
+use ob_proto::state_view::Record;
 use serde_json::{Map, Value};
 
 /// How long a removal with no worker pid counts as in flight.
@@ -30,15 +31,17 @@ pub(crate) struct Facts {
     pub(crate) waits: Option<Value>,
 }
 
-/// The facts of workspace `ws` under `root`, whose state record is `work`.
-pub(crate) fn of(root: &Path, ws: &str, work: &Map<String, Value>) -> Facts {
+/// The facts of the workspace of `record` under `root`.
+pub(crate) fn of(root: &Path, record: Record<'_>) -> Facts {
+    let (ws, work) = (record.name(), record.fields());
+
     Facts {
         waits: work
             .get("waits")
             .filter(|waits| waits.as_array().is_some_and(|list| !list.is_empty()))
             .cloned(),
         removing: removing(work, now_ms(), pid_alive),
-        cleanup: cleanup(root, ws, work),
+        cleanup: cleanup(root, record),
         marked: work
             .get("markedForRemoval")
             .and_then(|mark| mark.get("cause"))
@@ -88,20 +91,18 @@ fn pid_alive(pid: u64) -> bool {
 }
 
 /// The cleanup line of the workspace when its mark is live: every repo it names is still at the recorded commit and holds no PR.
-fn cleanup(root: &Path, ws: &str, work: &Map<String, Value>) -> Option<String> {
-    let mark = work.get("cleanup")?.as_object()?;
-    let repos = work.get("repos").and_then(Value::as_object);
+fn cleanup(root: &Path, record: Record<'_>) -> Option<String> {
+    let ws = record.name();
+    let mark = record.fields().get("cleanup")?.as_object()?;
+    let unclaimed = || record.has("repos") && record.claims().is_ok_and(|claims| claims.is_empty());
     let heads = mark
         .get("heads")?
         .as_object()
-        .filter(|named| !named.is_empty() || repos.is_some_and(Map::is_empty))?;
+        .filter(|named| !named.is_empty() || unclaimed())?;
     let live = heads.iter().all(|(repo, sha)| {
-        repos
-            .and_then(|claims| claims.get(repo))
-            .is_some_and(|claim| {
-                claim.get("pr").is_none()
-                    && read_head_sha(&root.join(ws).join(repo)).as_deref() == sha.as_str()
-            })
+        record.claim(repo).ok().flatten().is_some_and(|claim| {
+            !claim.has("pr") && read_head_sha(&root.join(ws).join(repo)).as_deref() == sha.as_str()
+        })
     });
 
     if !live {
@@ -352,6 +353,8 @@ mod tests {
     use rstest::rstest;
     use serde_json::json;
 
+    use ob_proto::state_view::Workspaces;
+
     use super::*;
 
     #[test]
@@ -372,6 +375,13 @@ mod tests {
 
     fn record(value: &Value) -> &Map<String, Value> {
         value.as_object().unwrap()
+    }
+
+    fn cleanup_of(root: &Path, work: &Value) -> Option<String> {
+        let state = json!({"workspaces": {"w": work}});
+        let record = Workspaces::of(&state).ok()?.find("w")?;
+
+        cleanup(root, record)
     }
 
     #[rstest]
@@ -404,7 +414,7 @@ mod tests {
         let unnamed = json!({"repos": {}, "cleanup": mark});
 
         assert_eq!(
-            [&live, &moved, &with_pr, &unnamed].map(|work| cleanup(dir.path(), "w", record(work))),
+            [&live, &moved, &with_pr, &unnamed].map(|work| cleanup_of(dir.path(), work)),
             [Some("split (filed #1, #2)".to_owned()), None, None, None]
         );
         let filed = json!({"reason": "filed", "at": "t", "heads": {}});
@@ -412,7 +422,7 @@ mod tests {
         let added = json!({"repos": {"app": {}}, "cleanup": filed});
 
         assert_eq!(
-            [&bare, &added].map(|work| cleanup(dir.path(), "w", record(work))),
+            [&bare, &added].map(|work| cleanup_of(dir.path(), work)),
             [Some("filed".to_owned()), None]
         );
     }

@@ -58,6 +58,7 @@ mod writers_tests;
 use ob_cmd::{Exit, Io};
 use ob_env::Env;
 use ob_proto::state::{Standing, record_standing};
+use ob_proto::state_view::{self, StateError, Workspaces};
 use ob_provider::Registry;
 use serde_json::Value;
 use std::path::Path;
@@ -143,68 +144,94 @@ fn parse<'a>(args: &[&'a str]) -> Option<Args<'a>> {
     Some(found)
 }
 
-/// The review environment `ws` holds in `state.json`: its truthy `review` value.
-fn review_value(env: &Env, ws: &str) -> Option<Value> {
-    let raw = std::fs::read_to_string(env.meta().join("state.json")).ok()?;
-    let state = serde_json::from_str::<Value>(&raw).ok()?;
-    let review = state.get("workspaces")?.get(ws)?.get("review")?.clone();
-    let truthy = match &review {
-        Value::Null | Value::Bool(false) => false,
-        Value::String(text) => !text.is_empty(),
-        Value::Number(number) => number.as_f64().is_some_and(|found| found != 0.0),
-        Value::Bool(true) | Value::Array(_) | Value::Object(_) => true,
-    };
-
-    truthy.then_some(review)
+/// `state.json`; none when there is no file.
+fn read_state(env: &Env) -> Result<Option<Value>, StateError> {
+    state_view::read(std::fs::read_to_string(env.meta().join("state.json")))
 }
 
-/// Whether `ws` is a review environment in `state.json`.
-fn is_review_environment(env: &Env, ws: &str) -> bool {
-    review_value(env, ws).is_some()
+/// The review environment `ws` holds in `state.json`: its truthy `review` value.
+///
+/// # Errors
+/// The state or the workspace's record is damaged.
+fn review_value(env: &Env, ws: &str) -> Result<Option<Value>, StateError> {
+    let Some(state) = read_state(env)? else {
+        return Ok(None);
+    };
+    let review = Workspaces::of(&state)?
+        .record(ws)?
+        .and_then(|record| record.fields().get("review"));
+
+    Ok(review
+        .filter(|review| match review {
+            Value::Null | Value::Bool(false) => false,
+            Value::String(text) => !text.is_empty(),
+            Value::Number(number) => number.as_f64().is_some_and(|found| found != 0.0),
+            Value::Bool(true) | Value::Array(_) | Value::Object(_) => true,
+        })
+        .cloned())
 }
 
 /// The PR under review in `ws`: its `owner/name` and number. None when it is not a review environment or the record is not that shape.
-fn review_of(env: &Env, ws: &str) -> Option<(String, i64)> {
-    let review = review_value(env, ws)?;
-
-    Some((
-        review.get("slug")?.as_str()?.to_owned(),
-        review.get("pr")?.as_i64()?,
-    ))
+fn review_of(env: &Env, ws: &str) -> Result<Option<(String, i64)>, StateError> {
+    Ok(review_value(env, ws)?.and_then(|review| {
+        Some((
+            review.get("slug")?.as_str()?.to_owned(),
+            review.get("pr")?.as_i64()?,
+        ))
+    }))
 }
 
-fn held_word(env: &Env, ws: &str) -> &'static str {
+/// What `ws` with no agent is, in words.
+fn held_word(env: &Env, ws: &str) -> String {
     let meta = env.meta();
-    let state = std::fs::read_to_string(meta.join("state.json"))
-        .ok()
-        .and_then(|raw| serde_json::from_str::<Value>(&raw).ok());
+    let standing = || -> Result<Option<Standing>, StateError> {
+        let Some(state) = read_state(env)? else {
+            return Ok(None);
+        };
 
-    state
-        .as_ref()
-        .and_then(|state| state.get("workspaces")?.get(ws)?.as_object())
-        .and_then(|record| record_standing(record, |armada| ob_fs::armada_items(&meta, armada)))
-        .unwrap_or(Standing::Iceboxed)
-        .phrase()
+        Ok(Workspaces::of(&state)?.record(ws)?.and_then(|record| {
+            record_standing(record.fields(), |armada| ob_fs::armada_items(&meta, armada))
+        }))
+    };
+
+    standing().map_or_else(
+        |fault| format!("in an unknown state ({fault})"),
+        |found| found.unwrap_or(Standing::Iceboxed).phrase().to_owned(),
+    )
 }
 
+/// Whether `ws` is iceboxed with no agent running. A damaged state counts as iceboxed, so nothing is asked of an
+/// agent that may not be there.
 fn asleep(env: &Env, ws: &str) -> bool {
-    !ob_proc::tree::runs_agent(ws)
-        && std::fs::read_to_string(env.meta().join("state.json"))
-            .ok()
-            .and_then(|raw| serde_json::from_str::<Value>(&raw).ok())
-            .is_some_and(|state| {
-                ["workspaces", ws, "iceboxed"]
-                    .iter()
-                    .try_fold(&state, |node, key| node.get(key))
-                    .is_some()
-            })
+    let iceboxed = || -> Result<bool, StateError> {
+        let Some(state) = read_state(env)? else {
+            return Ok(false);
+        };
+
+        Ok(Workspaces::of(&state)?
+            .record(ws)?
+            .is_some_and(|record| record.has("iceboxed")))
+    };
+
+    !ob_proc::tree::runs_agent(ws) && iceboxed().unwrap_or(true)
 }
 
 /// The review environment a command acts on: `--ws`, else the workspace it runs in.
-fn target(env: &Env, asked: Option<&str>) -> Option<String> {
-    let name = asked.map(str::to_owned).or_else(|| env.name.clone())?;
+///
+/// # Errors
+/// Why there is none: none was named, or the state is damaged.
+fn target(env: &Env, asked: Option<&str>) -> Result<String, String> {
+    let name = asked
+        .map(str::to_owned)
+        .or_else(|| env.name.clone())
+        .filter(|name| !name.is_empty())
+        .ok_or(NAME_ONE)?;
 
-    (!name.is_empty() && is_review_environment(env, &name)).then_some(name)
+    match review_value(env, &name) {
+        Ok(Some(_)) => Ok(name),
+        Ok(None) => Err(NAME_ONE.to_owned()),
+        Err(fault) => Err(fault.to_string()),
+    }
 }
 
 /// The held findings, one line each, marked `x` when the review sends them.
@@ -251,8 +278,9 @@ fn show(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
     else {
         return usage(io);
     };
-    let Some(ws) = target(env, asked.ws) else {
-        return fail(io, NAME_ONE);
+    let ws = match target(env, asked.ws) {
+        Ok(ws) => ws,
+        Err(why) => return fail(io, &why),
     };
 
     match read_held(&env.meta(), &ws) {
@@ -287,8 +315,9 @@ fn toggle(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
         return usage(io);
     };
     let which = ids_of(&asked.words);
-    let Some(ws) = target(env, asked.ws) else {
-        return fail(io, NAME_ONE);
+    let ws = match target(env, asked.ws) {
+        Ok(ws) => ws,
+        Err(why) => return fail(io, &why),
     };
     let meta = env.meta();
     let Some(_held) = hold::lock(&meta) else {

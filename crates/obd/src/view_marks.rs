@@ -198,7 +198,12 @@ pub(crate) fn marks(
         ob_git::Git::default(),
         meta.to_path_buf(),
         root.to_path_buf(),
-        Box::new(|ws| claims_of(&state, ws)),
+        Box::new(|ws| {
+            claims_of(&state, ws).unwrap_or_else(|fault| {
+                tracing::warn!(ws, %fault, "finish check skipped");
+                None
+            })
+        }),
         Box::new(|repo| default_base(root, repo)),
     )
     .holding(Box::new(|ws| {
