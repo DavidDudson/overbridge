@@ -16,6 +16,11 @@ use crate::milestones::{self, Step};
 
 /// Takes a read of the log. Returns whether to redraw.
 pub(super) fn read(shell: &mut Shell, body: Option<String>, cx: &Context<'_, Shell>) -> bool {
+    shell
+        .menus
+        .milestones
+        .focus
+        .get_or_insert_with(|| cx.focus_handle());
     let before = shell.menus.milestones.news.shown();
     let open = shell.menus.milestones.apply(body);
     let announced = shell.menus.milestones.news.shown() != before;
@@ -46,9 +51,13 @@ fn arm(shell: &mut Shell, cx: &Context<'_, Shell>) {
     });
 }
 
-/// A press while it announces opens that item; at rest it opens or closes the log.
+/// A press closes an open log. Else, while it announces, it opens that item; at rest it opens the log.
 fn press(shell: &mut Shell, window: &mut Window, cx: &mut Context<'_, Shell>) {
-    match shell.menus.milestones.news.take() {
+    let news = &mut shell.menus.milestones.news;
+    match (!shell.menus.milestones.open)
+        .then(|| news.take())
+        .flatten()
+    {
         Some(entry) => {
             let listed: Vec<&str> = shell
                 .controller
@@ -85,7 +94,7 @@ pub(super) fn control(shell: &Shell, cx: &Context<'_, Shell>) -> AnyElement {
     let entity = cx.entity().downgrade();
     let hover = entity.clone();
     let shown = shell.menus.milestones.news.shown();
-    let button = Button::new(
+    let mut button = Button::new(
         "title-milestones",
         shell.menus.milestones.news.text().unwrap_or_default(),
         &shell.theme,
@@ -97,6 +106,9 @@ pub(super) fn control(shell: &Shell, cx: &Context<'_, Shell>) -> AnyElement {
     .on_press(TITLE_MILESTONES, move |_, window, cx| {
         let _gone = entity.update(cx, |shell, cx| press(shell, window, cx));
     });
+    if let Some(focus) = &shell.menus.milestones.focus {
+        button = button.focus_handle(focus);
+    }
     let slot = div()
         .id("milestones-hover")
         .debug_selector(|| "title-milestones".to_owned())

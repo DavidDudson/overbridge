@@ -212,7 +212,7 @@ impl RenderOnce for TitleBar {
                         div()
                             .flex()
                             .flex_1()
-                            .min_w_0()
+                            .min_w(px(f32::from(size::CONTROL_BAR)))
                             .justify_end()
                             .items_center()
                             .children(self.news),

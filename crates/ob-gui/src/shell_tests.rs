@@ -3681,6 +3681,36 @@ fn a_new_milestone_widens_its_button_until_pressed(cx: &mut TestAppContext) {
     assert!(!shell.read_with(cx, |shell, _| shell.menus.milestones.open));
 }
 
+#[gpui::test]
+fn a_press_with_the_log_open_only_closes_it(cx: &mut TestAppContext) {
+    let (shell, cx) = requests_shell(cx);
+    let entry = r#"{"atMs":1,"kind":"opened","repo":"o/app","number":7,"title":"t","url":"https://example.test/7","ws":"ws1"}"#;
+    cx.update(|_, cx| cx.set_reduce_motion(true));
+    cx.simulate_resize(gpui::size(px(1600.0), px(1000.0)));
+    for body in [
+        r#"{"entries":[]}"#.to_owned(),
+        format!(r#"{{"entries":[{entry}]}}"#),
+    ] {
+        shell.update(cx, |shell, cx| {
+            shell.menus.milestones.open = true;
+            shell.on_event(Event::Read(ViewKey::Milestones, Ok(body)), cx);
+            cx.notify();
+        });
+        cx.run_until_parked();
+    }
+
+    let bounds = cx.debug_bounds("title-milestones").expect("the button");
+    cx.simulate_mouse_move(bounds.center(), None, gpui::Modifiers::default());
+    cx.run_until_parked();
+    cx.simulate_click(bounds.center(), gpui::Modifiers::default());
+
+    let left = shell.read_with(cx, |shell, _| {
+        let menu = &shell.menus.milestones;
+        (menu.open, menu.news.text())
+    });
+    assert_eq!(left, (false, Some("PR opened".to_owned())));
+}
+
 fn requests_shell(cx: &mut TestAppContext) -> (Entity<Shell>, &mut VisualTestContext) {
     let theme = Theme::darcula();
     cx.update(|cx| kit::init(&theme, cx));

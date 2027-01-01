@@ -2,7 +2,7 @@
 
 use std::collections::{HashSet, VecDeque};
 
-use gpui::Task;
+use gpui::{FocusHandle, Task};
 use ob_proto::gui::{Milestone, MilestoneKind, Milestones};
 
 use crate::hold;
@@ -18,6 +18,8 @@ pub(crate) struct Menu {
     pub(crate) news: News,
     /// The one wait that moves the announcement on; replacing it drops the one before.
     pub(crate) wait: Option<Task<()>>,
+    /// Held here: an animation's wrapper would give the button a new one at each step.
+    pub(crate) focus: Option<FocusHandle>,
     /// The first read is history, not news.
     read: bool,
 }
