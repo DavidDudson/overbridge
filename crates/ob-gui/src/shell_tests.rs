@@ -3743,6 +3743,7 @@ fn an_announcement_plays_out_and_the_resting_button_opens_the_log(cx: &mut TestA
     cx.simulate_mouse_move(bounds.center(), None, gpui::Modifiers::default());
     cx.simulate_click(bounds.center(), gpui::Modifiers::default());
 
+    assert_eq!(bounds.size.width, px(28.0));
     assert_eq!(
         (first, second, rested),
         (Some("PR opened".to_owned()), Some("app#7".to_owned()), None)

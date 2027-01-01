@@ -222,7 +222,7 @@ impl RenderOnce for Button {
             (size::CONTROL, size::BUTTON_PAD)
         };
         let look = look(self.variant, self.disabled);
-        let fills = self.variant == Variant::Bare { lit: true };
+        let fills = matches!(self.variant, Variant::Bare { .. });
         let pad = if fills { space::S4 } else { pad };
         let colour = |token| paint(&self.theme, token);
         let label = colour(Some(look.label));
@@ -243,6 +243,8 @@ impl RenderOnce for Button {
             .foreground(label)
             .hover(colour(look.hover_fill).opacity(hover_opacity))
             .active(colour(look.hover_fill).opacity(hover_opacity));
+        let text =
+            (!self.label.is_empty()).then(|| div().min_w_0().truncate().child(self.label.clone()));
         let content = div()
             .flex()
             .items_center()
@@ -256,11 +258,7 @@ impl RenderOnce for Button {
             )
             .map(|content| {
                 if fills {
-                    content
-                        .w_full()
-                        .min_w_0()
-                        .justify_center()
-                        .child(div().min_w_0().truncate().child(self.label.clone()))
+                    content.w_full().min_w_0().justify_center().children(text)
                 } else {
                     content.child(self.label.clone())
                 }
