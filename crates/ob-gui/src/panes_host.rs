@@ -208,7 +208,7 @@ mod tests {
     }
 
     #[gpui::test]
-    fn a_change_during_a_check_asks_for_one_more(cx: &mut TestAppContext) {
+    fn a_change_during_a_check_asks_for_one_more(cx: &TestAppContext) {
         let mut host = host();
         host.reviving = Some(false);
 
