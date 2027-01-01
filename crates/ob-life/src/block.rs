@@ -8,8 +8,7 @@
 
 use std::path::Path;
 
-use ob_forge::ForgeItem;
-use ob_gh::{LightError, light_items};
+use ob_forge::{ForgeItem, LightError};
 use ob_proto::state::PrBlocker;
 use ob_watch::{WatchConfig, parse_pr_blocker, pr_blocked_next, seen_of};
 use serde_json::{Map, Value, json};
@@ -299,7 +298,7 @@ pub(crate) fn try_read_prs(
     let repository =
         light_read::read(ctx, slug, (numbers, &[]), fresh).map_err(LightError::from)?;
 
-    Ok(light_items(&repository, slug, numbers))
+    Ok((ctx.forge.light_items)(&repository, slug, numbers))
 }
 
 /// Read PR `number` of `slug` once and live: a person is waiting for the answer.

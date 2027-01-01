@@ -9,6 +9,11 @@ fn unused(_env: &Env, _args: &[&str], _io: &mut Io<'_>) -> Exit {
     Exit::Code(1)
 }
 
+/// The ports of a run that reads no provider.
+pub(crate) fn ports() -> (ob_provider::Registry, Reviewers, ob_forge::Forge) {
+    (ob_provider::registry![], REVIEWERS, ob_gh::FORGE)
+}
+
 pub(crate) const REVIEWERS: Reviewers = Reviewers {
     comments: &[CommentReviewer {
         id: "copilot",

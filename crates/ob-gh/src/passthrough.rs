@@ -3,7 +3,7 @@
 //! The call is `gh`'s own, so its flags and output stay `gh`'s. Only a call proven to read is cached: an unknown
 //! flag, a file or stdin value or a body sent with a write method runs straight through.
 
-use ob_forge::{ApiOut, GhReply};
+use ob_forge::{ApiOut, ApiRead, GhReply};
 use serde_json::{Value, json};
 
 use crate::bulk::{GhBulk, GraphQl, ListValue};
@@ -25,13 +25,6 @@ const SWITCHES: [&str; 6] = [
 ];
 /// Endpoints whose answer is a file.
 const DOWNLOADS: [&str; 4] = ["/logs", "/zip", "/zipball", "/tarball"];
-
-/// A call that only reads.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct ApiRead {
-    /// Whether its answer may be held and shared.
-    pub cacheable: bool,
-}
 
 #[derive(Default)]
 struct Parsed<'a> {
@@ -108,7 +101,7 @@ fn filled_by_gh((field, typed): &(&str, bool)) -> bool {
 
 /// `Some` only when the call is proven to read and reads nothing from this machine.
 #[must_use]
-pub fn api_read(args: &[String]) -> Option<ApiRead> {
+pub(crate) fn api_read(args: &[String]) -> Option<ApiRead> {
     let parsed = parse(args)?;
     let endpoint = parsed.endpoint?;
     let from_file = |(field, typed): &(&str, bool)| {
@@ -145,7 +138,7 @@ pub fn api_read(args: &[String]) -> Option<ApiRead> {
 
 /// The endpoint word, when every flag is known.
 #[must_use]
-pub fn api_endpoint(args: &[String]) -> Option<&str> {
+pub(crate) fn api_endpoint(args: &[String]) -> Option<&str> {
     parse(args)?.endpoint
 }
 

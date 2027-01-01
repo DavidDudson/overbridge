@@ -18,7 +18,6 @@ ob-automation = { path = "../ob-automation" }
 ob-cmd = { path = "../ob-cmd" }
 ob-config = { path = "../ob-config" }
 ob-fs = { path = "../ob-fs" }
-ob-gh = { path = "../ob-gh" }
 ob-git = { path = "../ob-git" }
 ob-meter = { path = "../ob-meter" }
 ob-proc = { path = "../ob-proc" }
@@ -30,6 +29,7 @@ serde_json.workspace = true
 
 
 [dev-dependencies]
+ob-gh = { path = "../ob-gh" }
 ob-provider-all = { path = "../ob-provider-all" }
 ob-provider-github-issues-run = { path = "../ob-provider-github-issues-run" }
 ob-provider-jira-run = { path = "../ob-provider-jira-run" }

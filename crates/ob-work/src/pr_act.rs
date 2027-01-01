@@ -10,7 +10,7 @@ use std::path::Path;
 use std::time::Duration;
 
 use ob_cli::Env;
-use ob_forge::{CiRuns, RunIds};
+use ob_forge::{CiRuns, Forge, RunIds};
 use ob_gh::{CliError, GhCall, GhProcess, GhRunner as _};
 use ob_ids::RepoSlug;
 use ob_refresh::worklist_board::js_trim;
@@ -249,6 +249,7 @@ struct Target<'run> {
 
 struct Act<'run> {
     bots: Bots,
+    forge: Forge,
     gh: &'run dyn Gh,
     values: Values,
     now_ms: i64,
@@ -343,6 +344,7 @@ impl Act<'_> {
         let at = ship_block::locate(self.tree, root, None, repo);
         let reads = Reads {
             bots: self.bots,
+            forge: self.forge,
             gh: &gh,
             tree: self.tree,
             repo,
@@ -846,11 +848,11 @@ fn succeeded(message: &str) -> bool {
 pub(crate) fn run(
     (env, bots): (&Env, Bots),
     gh: &dyn Gh,
-    (server, runs): (&dyn Server, CiRuns),
+    (server, runs, forge): (&dyn Server, CiRuns, Forge),
     args: &[&str],
     io: &mut Io<'_>,
 ) -> Exit {
-    let message = act((env, bots), gh, runs, args, io.now_ms);
+    let message = act((env, bots), gh, (runs, forge), args, io.now_ms);
 
     // the server's cache is stale after any action that reached `gh`; a stack action also writes other layers
     if let (Ok(_), Some((repo, number))) = (&message, args.get(1).and_then(|word| parse_ref(word)))
@@ -896,7 +898,7 @@ fn drafted(env: &Env, action: &str, (repo, number): (&str, u64), worktree: Optio
 fn act(
     (env, bots): (&Env, Bots),
     gh: &dyn Gh,
-    runs: CiRuns,
+    (runs, forge): (CiRuns, Forge),
     args: &[&str],
     now_ms: u64,
 ) -> Result<String, ActError> {
@@ -937,6 +939,7 @@ fn act(
     }
     let run = Act {
         bots,
+        forge,
         gh,
         values: Values::new(&env.meta()),
         now_ms: i64::try_from(now_ms).unwrap_or(i64::MAX),
@@ -1112,7 +1115,7 @@ mod tests {
             let exit = run(
                 (&env, crate::testkit_bots::BOTS),
                 &script,
-                (&crate::NoServer, CI.runs),
+                (&crate::NoServer, CI.runs, ob_gh::FORGE),
                 &words,
                 &mut Io {
                     now_ms: 1_700_000_000_000,
@@ -1175,7 +1178,7 @@ mod tests {
         let exit = run(
             (&env, crate::testkit_bots::BOTS),
             &script,
-            (&crate::NoServer, CI.runs),
+            (&crate::NoServer, CI.runs, ob_gh::FORGE),
             &["draft", "o/r#7"],
             &mut Io {
                 now_ms: 1,
@@ -1225,7 +1228,7 @@ mod tests {
         run(
             (&env, crate::testkit_bots::BOTS),
             &script,
-            (&posts, CI.runs),
+            (&posts, CI.runs, ob_gh::FORGE),
             &["draft", "o/r#7"],
             &mut Io {
                 now_ms: 1,
@@ -1264,6 +1267,7 @@ mod tests {
         };
         let run = Act {
             bots: crate::testkit_bots::BOTS,
+            forge: ob_gh::FORGE,
             gh: &script,
             runs: CI.runs,
             values: Values::new(&root.path().join(".overbridge")),
@@ -1334,6 +1338,7 @@ mod tests {
         };
         let run = Act {
             bots: crate::testkit_bots::BOTS,
+            forge: ob_gh::FORGE,
             gh: &script,
             values: Values::new(&root.path().join(".overbridge")),
             now_ms: 1,
@@ -1389,6 +1394,7 @@ mod tests {
         };
         let run = Act {
             bots: crate::testkit_bots::BOTS,
+            forge: ob_gh::FORGE,
             gh: &script,
             runs: CI.runs,
             values: Values::new(&root.path().join(".overbridge")),
@@ -1428,7 +1434,7 @@ mod tests {
         let exit = run(
             (&env, crate::testkit_bots::BOTS),
             &script,
-            (&crate::NoServer, CI.runs),
+            (&crate::NoServer, CI.runs, ob_gh::FORGE),
             &["draft", "o/r#7"],
             &mut Io {
                 now_ms: 1,

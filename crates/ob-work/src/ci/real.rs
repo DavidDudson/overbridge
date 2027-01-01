@@ -3,7 +3,7 @@
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use ob_forge::{CheckRow, CiRuns, LogTarget};
+use ob_forge::{CheckRow, CiRuns, Forge, LogTarget};
 use serde_json::{Value, json};
 
 use super::rows::read_rows;
@@ -18,11 +18,21 @@ pub(super) struct Real<'run> {
     server: &'run dyn Server,
     meta: PathBuf,
     runs: CiRuns,
+    forge: Forge,
 }
 
 impl<'run> Real<'run> {
-    pub(super) fn new(server: &'run dyn Server, meta: PathBuf, runs: CiRuns) -> Self {
-        Self { server, meta, runs }
+    pub(super) fn new(
+        server: &'run dyn Server,
+        meta: PathBuf,
+        (runs, forge): (CiRuns, Forge),
+    ) -> Self {
+        Self {
+            server,
+            meta,
+            runs,
+            forge,
+        }
     }
 }
 
@@ -67,7 +77,7 @@ impl Host for Real<'_> {
             ))
         });
 
-        read_rows(target, served.as_ref(), &|args| {
+        read_rows(self.forge, target, served.as_ref(), &|args| {
             gh_run(Some(&target.dir), args)
         })
     }

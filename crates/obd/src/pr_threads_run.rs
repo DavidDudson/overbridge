@@ -1,9 +1,7 @@
 use std::sync::Arc;
 
-use ob_forge::LineComment;
-use ob_gh::{
-    GhClient, Graphql, add_pending, discard_pending, edit_pending, find_pending, submit_pending,
-};
+use ob_forge::{Graphql, LineComment};
+use ob_gh::{GhClient, add_pending, discard_pending, edit_pending, find_pending, submit_pending};
 use ob_proto::gui::{PrThread, PrThreadComment, PrThreads};
 use serde::Deserialize;
 use serde_json::{Value, json};

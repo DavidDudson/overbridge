@@ -1,9 +1,12 @@
 //! [`FORGE`]: this client behind the forge port, each call on its own runtime.
 
 use ob_forge::{
-    ClaimedPr, ContextReply, Forge, ForgeError, ForgeHost, GhReply, GhRequest, LocalContext,
+    ClaimedPr, ContextReply, Forge, ForgeError, ForgeHost, GhReply, GhRequest, Graphql,
+    LineComment, LocalContext,
 };
 use ob_meter::gh::LIMIT_FILE;
+use serde_json::Value;
+use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::runtime::Runtime;
@@ -14,8 +17,16 @@ use crate::client::{ClientConfig, GhClient};
 use crate::cmd::{GhDeps, gh_command};
 use crate::context_reads::ContextReads;
 use crate::context_store::{PrContextStore, failed};
+use crate::failed_log::check_report;
 use crate::failure::GhFailure;
+use crate::gates::failing_checks;
+use crate::light::{build_light_queries, light_items, light_repository};
+use crate::mention::{is_github_item, scan_mentions};
+use crate::notif::NotifSource as _;
+use crate::passthrough::{api_endpoint, api_read};
+use crate::pending;
 use crate::pr_diff::pr_diff_locally;
+use crate::query::search_text;
 use crate::rate::{RateGate, system_clock};
 
 /// The forge port over this client.
@@ -24,7 +35,92 @@ pub const FORGE: Forge = Forge {
     read_locally: read,
     diff_locally: diff,
     context_locally: context,
+    pending_find,
+    pending_add_to,
+    pending_submit,
+    pending_withdraw: pending::withdraw,
+    light_queries: build_light_queries,
+    light_repository,
+    light_items,
+    api_read,
+    api_endpoint,
+    check_report,
+    failing_checks,
+    search_text,
+    is_item_url: is_github_item,
+    mention_scan,
 };
+
+/// The longest a mention scan may run before it is abandoned and recorded as failed.
+const SCAN_TIMEOUT: Duration = Duration::from_secs(180);
+
+fn pending_find(run: Graphql<'_>, slug: &str, number: u64) -> Result<ob_forge::Found, ForgeError> {
+    Ok(pending::find(run, slug, number)?)
+}
+
+fn pending_add_to(
+    run: Graphql<'_>,
+    review: &str,
+    comment: LineComment<'_>,
+) -> Result<String, ForgeError> {
+    pending::add_to(run, review, comment).map_err(|why| {
+        if pending::unplaceable(&why) {
+            ForgeError::Unplaceable(why.to_string())
+        } else {
+            why.into()
+        }
+    })
+}
+
+fn pending_submit(
+    run: Graphql<'_>,
+    review: &str,
+    event: &str,
+    body: &str,
+) -> Result<(), ForgeError> {
+    Ok(pending::submit(run, review, event, body)?)
+}
+
+/// The scan with this process's own client.
+fn mention_scan(
+    urls: &[String],
+    known: &dyn Fn() -> Option<String>,
+    keep: &dyn Fn(&str),
+) -> Result<BTreeMap<String, String>, String> {
+    let runtime = runtime().map_err(|why| why.to_string())?;
+    let user_failed = |why: &dyn std::fmt::Display| format!("gh api user failed: {why}");
+
+    runtime
+        .block_on(tokio::time::timeout(SCAN_TIMEOUT, async {
+            let gate = Arc::new(RateGate::for_process(system_clock()));
+            let gh = GhClient::connect(ClientConfig::default(), gate)
+                .await
+                .map_err(|why| user_failed(&why))?;
+            let me = if let Some(me) = known() {
+                me
+            } else {
+                let reply = gh
+                    .get("/user", &[])
+                    .await
+                    .map_err(|why| user_failed(&why))?;
+                let me = serde_json::from_str::<Value>(&reply.body)
+                    .ok()
+                    .and_then(|value| value.get("login")?.as_str().map(str::to_owned))
+                    .filter(|login| reply.status == 200 && !login.is_empty())
+                    .ok_or_else(|| user_failed(&format!("HTTP {}", reply.status)))?;
+                keep(&me);
+                me
+            };
+
+            scan_mentions(&gh, urls, &me).await
+        }))
+        .map_err(|_elapsed| {
+            format!(
+                "the mention scan took longer than {} s",
+                SCAN_TIMEOUT.as_secs()
+            )
+        })?
+}
 
 fn runtime() -> std::io::Result<Runtime> {
     tokio::runtime::Builder::new_current_thread()

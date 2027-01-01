@@ -105,6 +105,7 @@ pub(super) struct Setup<'run> {
     pub items: ItemProviders,
     pub cli: &'run dyn Cli,
     pub facts: &'run dyn Facts,
+    pub forge: Forge,
     pub own: Option<String>,
     pub repo: Option<String>,
 }
@@ -117,6 +118,7 @@ pub(super) fn run(setup: Setup<'_>, (id, fresh): (&str, bool), io: &mut Io<'_>) 
         items,
         cli,
         facts,
+        forge,
         own,
         repo,
     } = setup;
@@ -146,6 +148,7 @@ pub(super) fn run(setup: Setup<'_>, (id, fresh): (&str, bool), io: &mut Io<'_>) 
             .and_then(Value::as_str)
             == Some("owner"),
         now_ms: io.now_ms,
+        search: forge.search_text,
     };
 
     match build(id, &provider, facts, &inputs) {

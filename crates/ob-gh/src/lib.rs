@@ -69,13 +69,10 @@ pub use context::{
 pub use context_files::{bundle_file, context_dir, list_stored, read_stored, write_stored};
 pub use context_reads::{BareGit, ContextReads};
 pub use context_store::{ContextDeps, ContextStats, PrContextStore};
-pub use failed_log::{
-    DEFAULT_TAIL, MAX_JOBS, Shown, check_report, failed_log, render_failed, show_log,
-};
+pub use failed_log::{DEFAULT_TAIL, MAX_JOBS, Shown, failed_log, render_failed, show_log};
 pub use failure::GhFailure;
-pub use gates::{MAX_FAILING, carry_seen_at, failing_checks, gate_rows};
+pub use gates::{MAX_FAILING, carry_seen_at, gate_rows};
 pub use item::age_text;
-pub use light::{LightError, build_light_queries, light_items, light_repository};
 pub use listen_hint::strip_listen_hint;
 pub use mention::{
     is_github_item, mention_query, mentions_user, parse_mention_reply, scan_mentions,
@@ -85,11 +82,9 @@ pub use notif::{
     read_notif_state, write_notif_state,
 };
 pub use ob_meter::gh::is_rate_limited;
-pub use passthrough::{ApiRead, api_endpoint, api_read};
 pub use pending::{
-    Graphql, add as add_pending, add_to as add_to_pending, discard as discard_pending,
-    edit as edit_pending, find as find_pending, submit as submit_pending, unplaceable,
-    withdraw as withdraw_pending,
+    add as add_pending, discard as discard_pending, edit as edit_pending, find as find_pending,
+    submit as submit_pending,
 };
 pub use port::FORGE;
 pub use pr_batch::{
@@ -113,7 +108,6 @@ pub use probe::{
 };
 pub use query::{
     Parsed, SearchResult, build_items_query, map_item, parse_heads, parse_items, parse_search,
-    search_text,
 };
 pub use rate::{Clock, Hold, Observed, RateBudget, RateGate, RateStats, system_clock};
 pub use read_error::ReadError;

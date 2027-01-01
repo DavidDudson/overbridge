@@ -1,9 +1,8 @@
 //! Why a GitHub command, read or pending-review write failed.
 
-use ob_forge::ForgeError;
+use ob_forge::{ForgeError, LightError};
 
 use crate::client::GhError;
-use crate::light::LightError;
 use crate::read_error::ReadError;
 use crate::reply_error::ReplyError;
 

@@ -5,8 +5,8 @@ use std::io::Read as _;
 use std::time::Duration;
 
 use ob_cli::Env;
-use ob_forge::{GhReply, GhRequest, parse_reply};
-use ob_gh::{GhBytes, GhCall, GhProcess, RateGate, api_endpoint, api_read, system_clock};
+use ob_forge::{Forge, GhReply, GhRequest, parse_reply};
+use ob_gh::{GhBytes, GhCall, GhProcess, RateGate, system_clock};
 use ob_proto::state_view::StateError;
 
 use crate::gh::{claims, slug_of_dir};
@@ -52,12 +52,18 @@ struct Machine<'a> {
     run: &'a RunGh<'a>,
     stdin: &'a dyn Fn() -> Result<String, String>,
     overridden: bool,
+    forge: Forge,
     /// Why GitHub must not be called now.
     held: Option<String>,
 }
 
 /// `gh api ...`.
-pub(crate) fn run(env: &Env, server: &dyn Server, args: &[&str], io: &mut Io<'_>) -> Exit {
+pub(crate) fn run(
+    env: &Env,
+    (server, forge): (&dyn Server, Forge),
+    args: &[&str],
+    io: &mut Io<'_>,
+) -> Exit {
     let machine = Machine {
         run: &|words, input| {
             let words: Vec<&str> = std::iter::once("api")
@@ -79,6 +85,7 @@ pub(crate) fn run(env: &Env, server: &dyn Server, args: &[&str], io: &mut Io<'_>
         overridden: OVERRIDES
             .iter()
             .any(|name| std::env::var_os(name).is_some()),
+        forge,
         held: RateGate::for_process(system_clock())
             .hold(0)
             .filter(|hold| hold.hard)
@@ -141,8 +148,8 @@ fn filled(word: &str, repo: Option<&str>) -> String {
 }
 
 /// The endpoint with its placeholders filled; fields are left to `gh`.
-fn with_repo(args: Vec<String>, repo: Option<&str>) -> Vec<String> {
-    let Some(endpoint) = api_endpoint(&args).map(str::to_owned) else {
+fn with_repo(forge: Forge, args: Vec<String>, repo: Option<&str>) -> Vec<String> {
+    let Some(endpoint) = (forge.api_endpoint)(&args).map(str::to_owned) else {
         return args;
     };
     let full = filled(&endpoint, repo);
@@ -228,8 +235,8 @@ fn run_on(
 
         None
     });
-    let words = with_repo(words, repo.as_deref());
-    let read = api_read(&words);
+    let words = with_repo(machine.forge, words, repo.as_deref());
+    let read = (machine.forge.api_read)(&words);
 
     if read_only && read.is_none() {
         return refuse(
@@ -327,6 +334,7 @@ mod tests {
             },
             stdin: &|| Ok(String::new()),
             overridden: false,
+            forge: ob_gh::FORGE,
             held: server.held.map(str::to_owned),
         };
         let (mut out, mut err) = (Vec::new(), Vec::new());

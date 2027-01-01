@@ -41,6 +41,13 @@ pub struct ItemRead {
     pub source: Source,
 }
 
+/// A call that only reads.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ApiRead {
+    /// Whether its answer may be held and shared.
+    pub cacheable: bool,
+}
+
 /// What one `gh api` run said.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ApiOut {

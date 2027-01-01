@@ -185,9 +185,9 @@ fn checks_read_from_gh_when_no_server_answers_and_a_pushed_head_is_tied_to_the_p
         _ => said(false, None, "", "unexpected"),
     };
 
-    assert_eq!(read_rows(&here, None, &ask).unwrap().len(), 1);
+    assert_eq!(read_rows(ob_gh::FORGE, &here, None, &ask).unwrap().len(), 1);
     here.head = Some("aaaaaaaaaaaa".to_owned());
-    let tied = read_rows(&here, None, &ask).unwrap();
+    let tied = read_rows(ob_gh::FORGE, &here, None, &ask).unwrap();
 
     assert_eq!(tied.len(), 2);
     assert_eq!(tied[1].state, "PENDING");
@@ -216,7 +216,7 @@ fn an_unreadable_gh_answer_says_why(#[case] answer: GhOut, #[case] why: &str) {
     };
 
     assert_eq!(
-        read_rows(&target(), None, &ask),
+        read_rows(ob_gh::FORGE, &target(), None, &ask),
         Err(Unreadable(why.to_owned()))
     );
 }
@@ -232,7 +232,7 @@ fn a_pr_head_gh_cannot_read_leaves_the_checks_unreadable() {
     };
 
     assert_eq!(
-        read_rows(&here, None, &ask),
+        read_rows(ob_gh::FORGE, &here, None, &ask),
         Err(Unreadable(
             "gh pr view could not read the PR head, so the checks cannot be tied to this commit"
                 .to_owned()
@@ -248,7 +248,7 @@ fn the_served_view_answers_without_gh() {
     here.head = Some(local.clone());
     let body = json!({"view": {"headRefOid": local, "statusCheckRollup": [{"__typename": "CheckRun", "name": "lint", "status": "COMPLETED", "conclusion": "FAILURE", "detailsUrl": "u"}]}}).to_string();
     let never = |_: &[&str]| said(false, None, "", "gh must not run");
-    let rows = read_rows(&here, Some(&(200, body)), &never).unwrap();
+    let rows = read_rows(ob_gh::FORGE, &here, Some(&(200, body)), &never).unwrap();
 
     assert_eq!(
         (rows.len(), rows[0].name.as_str(), rows[0].link.as_str()),
@@ -279,7 +279,13 @@ fn stderr_of(args: &[&str]) -> (i32, String) {
         out: &mut out,
         err: &mut err,
     };
-    let code = match run(&env, &GitCli, (&NoServer, CI.runs), args, &mut io) {
+    let code = match run(
+        &env,
+        &GitCli,
+        (&NoServer, CI.runs, ob_gh::FORGE),
+        args,
+        &mut io,
+    ) {
         crate::Exit::Code(code) => code,
         crate::Exit::Fallback => -1,
     };

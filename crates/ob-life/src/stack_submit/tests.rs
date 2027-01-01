@@ -81,6 +81,7 @@ fn hold(low: &str, drafts: Drafts, checks: Checks, conflicting: &'static str) ->
     let tree = Said { conflicting };
     let reads = Reads {
         bots: crate::testkit_bots::BOTS,
+        forge: ob_gh::FORGE,
         gh: &gh,
         tree: &tree,
         repo: "o/r",

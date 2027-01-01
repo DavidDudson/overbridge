@@ -1232,6 +1232,7 @@ fn filed(world: &World, ws: &str, id: &str) -> Option<String> {
         &ticket,
         &mut ob_life::Io {
             bots: BOTS,
+            forge: ob_gh::FORGE,
             now_ms: 4_000_000_000_000,
             out: &mut out,
             err: &mut err,

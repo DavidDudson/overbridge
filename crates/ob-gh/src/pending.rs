@@ -1,14 +1,11 @@
 //! The viewer's pending review on a pull request: line comments only its author sees until it is submitted.
 //! GitHub allows one per pull request, so it is found before anything is added.
 
-use ob_forge::{Found, LineComment, PendingNote, PendingReview};
+use ob_forge::{Found, Graphql, LineComment, PendingNote, PendingReview};
 use serde_json::{Value, json};
 
 use crate::failure::GhFailure;
 use crate::reply_error::ReplyError;
-
-/// Runs one GraphQL request and gives the reply body.
-pub type Graphql<'a> = &'a dyn Fn(&str, Value) -> Result<Value, String>;
 
 const FIND: &str = "query($owner:String!,$name:String!,$pr:Int!){ repository(owner:$owner,name:$name){ pullRequest(number:$pr){ \
 id reviews(states:PENDING,first:1){ nodes{ id comments(first:100){ totalCount nodes{ path body originalLine originalCommit{ oid } } } } } } } }";
@@ -88,7 +85,7 @@ pub fn find(run: Graphql<'_>, slug: &str, number: u64) -> Result<Found, GhFailur
 ///
 /// # Errors
 /// GitHub refused the comment, as it does for a line outside the diff.
-pub fn add_to(
+pub(crate) fn add_to(
     run: Graphql<'_>,
     review: &str,
     comment: LineComment<'_>,
@@ -122,7 +119,7 @@ pub fn add_to(
 
 /// Whether `why` says GitHub cannot place the comment, so trying it again cannot help.
 #[must_use]
-pub fn unplaceable(why: &GhFailure) -> bool {
+pub(crate) fn unplaceable(why: &GhFailure) -> bool {
     matches!(why, GhFailure::NotInDiff) || why.to_string().contains("must be part of the diff")
 }
 
@@ -186,7 +183,7 @@ pub fn submit(run: Graphql<'_>, review: &str, event: &str, body: &str) -> Result
 
 /// Delete pending comments again, after a send that added them failed. Gives how many are left.
 #[must_use]
-pub fn withdraw(run: Graphql<'_>, ids: &[String]) -> usize {
+pub(crate) fn withdraw(run: Graphql<'_>, ids: &[String]) -> usize {
     ids.iter()
         .filter(|id| ask(run, DISCARD, json!({ "id": id })).is_err())
         .count()

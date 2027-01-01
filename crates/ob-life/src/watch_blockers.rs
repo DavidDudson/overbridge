@@ -5,7 +5,7 @@
 
 use crate::journal;
 use ob_automation::Note;
-use ob_gh::LightError;
+use ob_forge::LightError;
 use std::collections::{BTreeMap, BTreeSet};
 
 use ob_ids::GithubRepo;

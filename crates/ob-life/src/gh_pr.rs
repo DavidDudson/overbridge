@@ -6,6 +6,7 @@
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use ob_forge::Forge;
 use ob_gh::{GhCall, GhProcess, GhRunner as _, RateGate, system_clock};
 use ob_guard::gh_write::{Write, pr_write, takes_value};
 use ob_ids::GithubRepo;
@@ -297,7 +298,7 @@ fn ship_hold(
 
 /// [`ship_hold`] over the real `gh` and `git`.
 fn live_ship_hold(
-    bots: Bots,
+    (bots, forge): (Bots, Forge),
     root: &Path,
     dir: &Path,
     words: &[String],
@@ -324,6 +325,7 @@ fn live_ship_hold(
         ship_block::locate(&GitTree, root, Some(dir), &slug).filter(|at| !creates || at.dir == dir);
     let reads = Reads {
         bots,
+        forge,
         gh: &gh,
         tree: &GitTree,
         repo: &slug,
@@ -480,7 +482,13 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, args: &[&str]) -> Result<i32, Failure> {
         return Err(Failure::say(why));
     }
     if crate::next_major(ctx)
-        && let Some(why) = live_ship_hold(ctx.bots, &ctx.env.root, &dir, &words, path.as_deref())
+        && let Some(why) = live_ship_hold(
+            (ctx.bots, ctx.forge),
+            &ctx.env.root,
+            &dir,
+            &words,
+            path.as_deref(),
+        )
     {
         return Err(Failure::say(why));
     }
@@ -580,6 +588,7 @@ mod tests {
 
         let reads = Reads {
             bots: crate::testkit_bots::BOTS,
+            forge: ob_gh::FORGE,
             gh: &gh,
             tree: &Conflicted,
             repo: "o/r",

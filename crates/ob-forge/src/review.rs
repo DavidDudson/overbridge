@@ -1,5 +1,8 @@
 //! A pull request's pending review and the line comments on it.
 
+/// Runs one GraphQL request and gives the reply body.
+pub type Graphql<'a> = &'a dyn Fn(&str, serde_json::Value) -> Result<serde_json::Value, String>;
+
 /// A comment on one line, or on the lines from `start` to `line` of one side.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct LineComment<'a> {

@@ -15,7 +15,7 @@ const FAILED_STATES: [&str; 2] = ["FAILURE", "ERROR"];
 
 /// The sorted names of the failed checks: a completed check run that failed, or a commit status in error. At most [`MAX_FAILING`].
 #[must_use]
-pub fn failing_checks(bots: Bots, checks: &[Check]) -> Vec<String> {
+pub(crate) fn failing_checks(bots: Bots, checks: &[Check]) -> Vec<String> {
     checks
         .iter()
         .filter(|ch| has_failed(ch) && !is_advisory(bots, ch))

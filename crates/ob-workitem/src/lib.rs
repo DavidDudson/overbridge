@@ -566,6 +566,7 @@ fn brief(env: &Env, git: &dyn Git, seams: Seams<'_>, rest: &[&str], io: &mut Io<
             items: seams.items,
             cli: seams.cli.unwrap_or(&proc),
             facts: seams.facts.unwrap_or(&world),
+            forge: seams.forge,
             own: env.name.clone(),
             repo: dir
                 .strip_prefix(&env.root)

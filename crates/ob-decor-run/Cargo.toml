@@ -15,8 +15,8 @@ ob-cmd = { path = "../ob-cmd" }
 ob-config = { path = "../ob-config" }
 ob-decor = { path = "../ob-decor" }
 ob-env = { path = "../ob-env" }
+ob-forge = { path = "../ob-forge" }
 ob-fs = { path = "../ob-fs" }
-ob-gh = { path = "../ob-gh" }
 ob-git = { path = "../ob-git" }
 ob-prlist = { path = "../ob-prlist" }
 ob-proto = { path = "../ob-proto" }
@@ -27,7 +27,6 @@ ob-view = { path = "../ob-view" }
 ob-worklist = { path = "../ob-worklist" }
 serde_json.workspace = true
 sha1.workspace = true
-tokio.workspace = true
 [dev-dependencies]
 ob-provider-all = { path = "../ob-provider-all" }
 pretty_assertions.workspace = true

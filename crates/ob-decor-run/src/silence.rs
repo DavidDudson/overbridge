@@ -8,10 +8,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 use ob_env::Env;
+use ob_forge::Forge;
 use ob_fs::{LockPolicy, StateLock, SystemPace};
-use ob_gh::{
-    ClientConfig, GhClient, NotifSource as _, RateGate, is_github_item, scan_mentions, system_clock,
-};
 use ob_prlist::Lists;
 use ob_refresh::gh_facts;
 use ob_refresh::worklist_values::Values;
@@ -368,7 +366,7 @@ pub fn is_silenced(row: &Row, store: &Store, mentions: &BTreeMap<String, String>
 }
 
 /// The URLs whose mentions are worth reading: every silenced entry and every team review, GitHub only, sorted.
-fn watched_urls(rows: &[Row], store: &Store) -> Vec<String> {
+fn watched_urls(rows: &[Row], store: &Store, forge: Forge) -> Vec<String> {
     let mut urls: BTreeSet<String> = store
         .iter()
         .filter(|(_, (state, _))| state == "silenced")
@@ -382,7 +380,7 @@ fn watched_urls(rows: &[Row], store: &Store) -> Vec<String> {
     }
 
     urls.into_iter()
-        .filter(|unit| is_github_item(unit))
+        .filter(|unit| (forge.is_item_url)(unit))
         .collect()
 }
 
@@ -627,54 +625,22 @@ fn served_scan(
     }
 }
 
-/// The longest a scan may run before it is abandoned and recorded as failed.
-const SCAN_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(180);
-
-/// The scan with this process's own GitHub client, for a server that cannot take it.
+/// The scan by this process itself, for a server that cannot take it.
 fn local_scan(
     urls: &[String],
     meta: &Path,
     now_ms: i64,
+    forge: Forge,
 ) -> Result<BTreeMap<String, String>, SilenceError> {
-    let runtime = tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()
-        .map_err(|event| event.to_string())?;
-    let user_failed = |event: &dyn std::fmt::Display| format!("gh api user failed: {event}");
+    let values = Values::new(meta);
+    let vars = |key: &str| std::env::var(key).ok();
 
-    runtime
-        .block_on(tokio::time::timeout(SCAN_TIMEOUT, async {
-            let gate = std::sync::Arc::new(RateGate::for_process(system_clock()));
-            let gh = GhClient::connect(ClientConfig::default(), gate)
-                .await
-                .map_err(|event| user_failed(&event))?;
-            let values = Values::new(meta);
-            let vars = |key: &str| std::env::var(key).ok();
-            let me = if let Some(me) = gh_facts::kept_login(&values, &vars, now_ms) {
-                me
-            } else {
-                let reply = gh
-                    .get("/user", &[])
-                    .await
-                    .map_err(|event| user_failed(&event))?;
-                let me = serde_json::from_str::<Value>(&reply.body)
-                    .ok()
-                    .and_then(|value| text(&value, "login"))
-                    .filter(|line| reply.status == 200 && !line.is_empty())
-                    .ok_or_else(|| user_failed(&format!("HTTP {}", reply.status)))?;
-                gh_facts::keep_login(&values, &vars, now_ms, &me);
-                me
-            };
-
-            scan_mentions(&gh, urls, &me).await.map_err(SilenceError)
-        }))
-        .ok()
-        .ok_or_else(|| {
-            SilenceError(format!(
-                "the mention scan took longer than {} s",
-                SCAN_TIMEOUT.as_secs()
-            ))
-        })?
+    (forge.mention_scan)(
+        urls,
+        &|| gh_facts::kept_login(&values, &vars, now_ms),
+        &|login| gh_facts::keep_login(&values, &vars, now_ms, login),
+    )
+    .map_err(SilenceError)
 }
 
 fn unseen(urls: &[String], rows: &[Row], blind: bool) -> bool {
@@ -695,13 +661,13 @@ fn unseen(urls: &[String], rows: &[Row], blind: bool) -> bool {
 ///
 /// Skipped while no watched item changed and the last scan is young and good. A failed scan keeps the last
 /// mentions and records why.
-fn refresh(env: &Env, server: &dyn Server, io: &mut Io<'_>) -> Exit {
+fn refresh(env: &Env, (server, forge): (&dyn Server, Forge), io: &mut Io<'_>) -> Exit {
     let meta = env.meta();
     let now = io.now_ms;
     let held = held_worklist(server);
     let prs = held_lists(server);
     let rows = listed_rows(&prs, held.as_ref());
-    let urls = watched_urls(&rows, &read_store(&meta));
+    let urls = watched_urls(&rows, &read_store(&meta), forge);
     let sig = signature(&urls, &rows);
     let old = read_mentions(&meta);
     // an item no tab lists has no update time to watch, so its set is scanned every time
@@ -715,8 +681,9 @@ fn refresh(env: &Env, server: &dyn Server, io: &mut Io<'_>) -> Exit {
         let found = if urls.is_empty() {
             Ok(BTreeMap::new())
         } else {
-            served_scan(server, &urls)
-                .unwrap_or_else(|| local_scan(&urls, &meta, i64::try_from(now).unwrap_or_default()))
+            served_scan(server, &urls).unwrap_or_else(|| {
+                local_scan(&urls, &meta, i64::try_from(now).unwrap_or_default(), forge)
+            })
         };
         let cache = match found {
             Ok(found) => Mentions {
@@ -771,10 +738,15 @@ fn fail(io: &mut Io<'_>, message: &str) -> Exit {
 
 /// Run `silence <args>`.
 #[must_use]
-pub fn run(env: &Env, server: &dyn Server, args: &[&str], io: &mut Io<'_>) -> Exit {
+pub fn run(
+    env: &Env,
+    (server, forge): (&dyn Server, Forge),
+    args: &[&str],
+    io: &mut Io<'_>,
+) -> Exit {
     match args {
         [] | ["ls"] => ls(env, server, io),
-        ["refresh"] => refresh(env, server, io),
+        ["refresh"] => refresh(env, (server, forge), io),
         ["toggle", url] => toggle(env, server, url, false, io),
         ["toggle", url, "--on"] => toggle(env, server, url, true, io),
         _ => fail(io, USAGE),

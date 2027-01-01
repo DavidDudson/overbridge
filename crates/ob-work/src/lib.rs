@@ -197,7 +197,7 @@ pub fn run(
 fn prs_act(
     (env, bots): (&Env, Bots),
     server: &dyn Server,
-    runs: CiRuns,
+    (runs, forge): (CiRuns, Forge),
     rest: &[&str],
     io: &mut Io<'_>,
 ) -> Exit {
@@ -212,7 +212,7 @@ fn prs_act(
             cwd: &cwd,
             limit: pr_act::LIMIT,
         },
-        (server, runs),
+        (server, runs, forge),
         rest,
         io,
     )
@@ -292,11 +292,11 @@ fn run_linked(
     let words: Vec<&str> = args.iter().map(String::as_str).collect();
 
     match words.as_slice() {
-        ["gh", "api", rest @ ..] => gh_api::run(env, server, rest, io),
+        ["gh", "api", rest @ ..] => gh_api::run(env, (server, forge), rest, io),
         // ob-life serves the PR writes
         ["gh", "pr" | "stack", ..] => Exit::Fallback,
         ["gh", rest @ ..] => gh::run(env, &GitCli, (server, forge), rest, io),
-        ["pr", "checks", rest @ ..] => pr_checks::run(env, &GitCli, server, rest, io),
+        ["pr", "checks", rest @ ..] => pr_checks::run(env, &GitCli, (server, forge), rest, io),
         ["pr", "context", rest @ ..] => {
             pr_context::run((env, bots), &GitCli, (server, runs, forge), rest, io)
         }
@@ -326,7 +326,7 @@ fn run_linked(
             ),
             _ => Exit::Fallback,
         },
-        ["ci", rest @ ..] => ci::run(env, &GitCli, (server, runs), rest, io),
+        ["ci", rest @ ..] => ci::run(env, &GitCli, (server, runs, forge), rest, io),
         // `review approve <ws> <since>` approves a local review, which `ob-life` owns; the flag forms approve a PR review.
         ["review", "approve", ws, since] if !ws.starts_with('-') && !since.starts_with('-') => {
             Exit::Fallback
@@ -338,8 +338,8 @@ fn run_linked(
             rest,
             io,
         ),
-        ["review", rest @ ..] => ob_review::run(env, (providers, reviewers), rest, io),
-        ["ship", rest @ ..] => ship::run(env, &GitCli, (providers, bots, items), rest, io),
+        ["review", rest @ ..] => ob_review::run(env, (providers, reviewers, forge), rest, io),
+        ["ship", rest @ ..] => ship::run(env, &GitCli, (providers, bots, items, forge), rest, io),
         ["stack", "policy", rest @ ..] => stack_policy::run(env, rest, io),
         ["stack", rest @ ..] => stack_verify::run(env, rest, io),
         ["decorators", rest @ ..] => {
@@ -354,7 +354,7 @@ fn run_linked(
         ["artifacts", rest @ ..] => artifacts::run(env, &artifacts::Host::from_process(), rest, io),
         ["browser", rest @ ..] => browser::run(env, &browser::System, rest, io),
         ["whoami", ..] => whoami::run(env, io),
-        ["silence", rest @ ..] => silence::run(env, server, rest, io),
+        ["silence", rest @ ..] => silence::run(env, (server, forge), rest, io),
         ["init", rest @ ..] => registry::init(env, rest, io),
         ["repo", "add", rest @ ..] => registry::repo_add(env, rest, io),
         ["repo", "unlock", rest @ ..] => repo_unlock::run(env, rest, io),
@@ -370,7 +370,7 @@ fn run_linked(
         ["render", rest @ ..] => media::run(env, &media::System, media::Kind::Render, rest, io),
         ["frames", rest @ ..] => media::run(env, &media::System, media::Kind::Frames, rest, io),
         ["prs", "triage", rest @ ..] => prs_triage::run(env, bots, server, rest, io),
-        ["prs", "act", rest @ ..] => prs_act((env, bots), server, runs, rest, io),
+        ["prs", "act", rest @ ..] => prs_act((env, bots), server, (runs, forge), rest, io),
         ["explore", rest @ ..] => explore_sync::run(env, rest, io),
         ["sync-main", rest @ ..] => sync_main::run(env, rest, io),
         ["view", rest @ ..] => view::run(env, (bots, providers), server, rest, io),
