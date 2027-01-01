@@ -29,7 +29,7 @@ paths:
 
 - Engine crates read the forge through the `ob_forge::Forge` port their caller passes (`providers::FORGE` in `crates/ob`). Declare the wire, reply and context types it answers in `ob-forge`, fill it in `ob-provider-github-run` `port.rs` (each call owns its runtime), and keep request checks and handlers in `ob-provider-github-run`. Tests pass a fake, or `ob_provider_github_run::FORGE` with `ob-provider-github-run` as a dev-dependency.
 - Outside `ob-ghcli`, spawn `gh` through `ob_ghcli::GhProcess`, never `Command::new("gh")`: it meters and time-limits each call. A generic runner that is passed `gh` as a program name reports it to `ob_meter::gh::spawned`.
-- Declare the pull request, issue, check and review types engine crates read in `ob-forge`. Never re-export one from `ob-provider-github-run`: its exports are the forge port and what serves it (clients, caches, rate gate).
+- Declare the pull request, issue, check and review types engine crates read in `ob-forge`. Never re-export one from `ob-provider-github-run`: its exports are the forge port and what serves it (clients, caches).
 - Match `ob_ghcli::CliError` variants, never `gh`'s message text; add a variant in `ob-ghcli` for a new kind of failure. Keep `ob-ghcli` free of HTTP dependencies.
 - Call `POST /gh/invalidate` after any `gh` write or push (`crates/ob-hook/src/gh.rs`, `crates/ob-work/src/pr_act.rs`). Tell a write with `ob_guard::gh_write`; never add a second matcher.
 

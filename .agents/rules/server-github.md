@@ -4,6 +4,7 @@ paths:
   - "crates/obd/src/{automerge,landed,webhook,upstream}.rs"
   - "crates/obd/tests/**"
   - "crates/ob-provider-github-run/src/**"
+  - "crates/ob-ghcli/src/rate.rs"
   - "proto/fixtures/webhook/**"
 ---
 
