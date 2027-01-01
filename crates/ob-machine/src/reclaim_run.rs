@@ -566,7 +566,7 @@ mod failed_pass_tests {
             .expect("runtime");
 
         let got = run_reported(&Pass {
-            providers: Registry::new(&[]),
+            providers: Registry::new(&[], &[]),
             root: root.path(),
             meta: &meta,
             rt: runtime.handle(),

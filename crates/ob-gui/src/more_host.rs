@@ -40,6 +40,8 @@ pub(super) struct MoreHost {
 #[derive(Default)]
 pub(super) struct MoreMenu {
     pub(super) open: Option<(String, Dropped)>,
+    /// The labels the open menu was built with; its rows can change under it.
+    pub(super) listed: Vec<String>,
     pub(super) was_open: bool,
     pub(super) stale: bool,
     /// The split's content picker.
@@ -67,7 +69,9 @@ pub(super) fn open_more(this: &mut Shell, window: &mut Window, cx: &mut Context<
     this.reveal_agent();
     read_menu(this, &ws, cx);
     let shell = cx.entity().downgrade();
-    let entries: Vec<Entry> = more_rows(this, &ws)
+    let rows = more_rows(this, &ws);
+    this.more.menu.listed = rows.iter().map(|row| row.label.clone()).collect();
+    let entries: Vec<Entry> = rows
         .into_iter()
         .flat_map(|row| more_entry(&ws, row, &shell))
         .collect();
@@ -308,6 +312,7 @@ pub(super) fn more_rows(this: &Shell, ws: &str) -> Vec<MoreRow> {
         menu: menu.map(|(_, menu)| menu),
         armed: more_menu::armed(this.more.cleanup_armed.as_ref(), ws, Instant::now()),
         under_agent: under_agent(),
+        session: this.sdk.running(ws),
     })
 }
 
@@ -392,6 +397,10 @@ pub(super) fn more_action(
         .and_then(|(_, menu)| menu.as_ref().ok())
         .cloned();
     match what {
+        More::Session(name) => {
+            let body = serde_json::json!({"type": "send", "text": format!("/{name}")});
+            super::sdk_view::tell(this, ws, &body, cx);
+        }
         More::Editor => {
             if let Some(message) = menu.and_then(|menu| open_editor(menu).err()) {
                 this.report(message);
