@@ -2579,7 +2579,12 @@ impl Shell {
     ) {
         self.cover = Cover::None;
         self.diff.over.full = None;
-        self.controller.turn_to(screen.screen);
+        if screen.screen == Screen::Checks {
+            self.controller.turn_to(Screen::Perf);
+            self.turn_to_checks(window, cx);
+        } else {
+            self.controller.turn_to(screen.screen);
+        }
         if screen.screen == Screen::Fleet {
             self.pick_fleet(None);
         }
@@ -2745,6 +2750,7 @@ impl Shell {
             Overlay::Review => Place::LocalReview,
             _ if requests_side::focused(self) => Place::Requests,
             _ if proposals_side::focused(self) => Place::Proposals,
+            Overlay::Tab(_) if self.shows_checks() => Place::Checks,
             Overlay::Tab(tab) => tab_place(tab),
             Overlay::None => self.bare_place(),
         }
@@ -2820,12 +2826,12 @@ impl Shell {
                 .saturating_add(review_sidebar::unlisted(self).len()),
             Screen::Work => self.tabs.work_total(),
             Screen::Running => self.running.model.count().unwrap_or_default(),
-            Screen::Checks => self.tabs.check_total(),
+            Screen::Perf => self.tabs.check_total(),
             Screen::Armada => self.tabs.armada_shown().needs_you(),
             Screen::Orchestrator
             | Screen::Prs
             | Screen::Repos
-            | Screen::Perf
+            | Screen::Checks
             | Screen::Finished
             | Screen::Audit => 0,
         }
@@ -3071,7 +3077,35 @@ impl Shell {
 
     fn reread_checks(&mut self, cx: &Context<'_, Self>) {
         if self.tabs.take_checks_read() {
-            self.read_tab(Tab::Checks, cx);
+            self.read_checks(cx);
+        }
+    }
+
+    fn read_checks(&self, cx: &Context<'_, Self>) {
+        self.read_view(self.tabs.checks_shown().view_key(), cx);
+    }
+
+    fn shows_checks(&self) -> bool {
+        self.open_tab() == Some(Tab::Perf) && self.tabs.perf_shown().view_shown() == PerfView::Checks
+    }
+
+    /// Turns Perf to its Checks view; the caller opens the tab.
+    fn turn_to_checks(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        if self.tabs.perf_shown().view_shown() == PerfView::Checks {
+            return;
+        }
+        self.tabs.perf().show(PerfView::Checks);
+        self.perf_widgets.scrolls.rewind();
+        self.sync_perf_filter(window, cx);
+        self.read_checks(cx);
+    }
+
+    /// Opens what a tab name stands for, keeping it open when it already is.
+    fn open_named(&mut self, name: &str, window: &mut Window, cx: &mut Context<'_, Self>) {
+        if name == screens::CHECKS_NAME {
+            self.show_screen(&screens::CHECKS, window, cx);
+        } else if let Some(tab) = Tab::from_name(name).filter(|tab| self.open_tab() != Some(*tab)) {
+            self.toggle_tab(tab, window, cx);
         }
     }
 
@@ -3079,7 +3113,7 @@ impl Shell {
         if tab.lists_prs() && outcome != KeyOutcome::Ignored {
             reviews_host::follow_list(self, cx);
         }
-        if tab == Tab::Checks {
+        if tab == Tab::Perf && self.shows_checks() {
             self.follow_checks(outcome, cx);
         }
         if tab == Tab::Armada && outcome != KeyOutcome::Ignored {
@@ -3309,6 +3343,9 @@ impl Shell {
         if moved {
             self.perf_widgets.scrolls.rewind();
         }
+        if moved && self.tabs.perf_shown().view_shown() == PerfView::Checks {
+            self.read_checks(cx);
+        }
         if let Some(table) = self.tabs.perf_shown().table() {
             if let Some(at) = table.selected {
                 self.perf_widgets
@@ -3484,8 +3521,8 @@ impl Shell {
 
     /// False, since only the read it asks for can change what is shown.
     fn checks_stale(&self, queue: bool, cx: &Context<'_, Self>) -> bool {
-        if self.overlay == Overlay::Tab(Tab::Checks) && self.tabs.checks_shows_queue() == queue {
-            self.read_tab(Tab::Checks, cx);
+        if self.shows_checks() && self.tabs.checks_shows_queue() == queue {
+            self.read_checks(cx);
         }
         let perf = self.tabs.perf_shown();
         if !queue && self.overlay == Overlay::Tab(Tab::Perf) {
@@ -4140,12 +4177,7 @@ impl Shell {
         match choice {
             Choice::Key(key) => self.replay(&key, window, cx),
             Choice::List(key) => self.press_in_list(&key, window, cx),
-            Choice::Command(Target::Tab(name)) => {
-                if let Some(tab) = Tab::from_name(&name).filter(|tab| self.open_tab() != Some(*tab))
-                {
-                    self.toggle_tab(tab, window, cx);
-                }
-            }
+            Choice::Command(Target::Tab(name)) => self.open_named(&name, window, cx),
             Choice::Command(target) => {
                 let outcome = self.controller.choose(target);
                 self.carry_out(outcome, window, cx);
@@ -4323,6 +4355,9 @@ impl Shell {
                 .unwrap_or_default();
         });
         let pane = self.tabs.perf_shown();
+        if pane.view_shown() == PerfView::Checks {
+            return perf_view::hosting(pane, &self.theme, &pick, self.checks_area(cx));
+        }
         let header = perf_view::header(pane, &self.theme, &self.perf_widgets, &pick);
         let inset = f32::from(size::PERF_NAV);
         perf_view::screen(
@@ -4343,11 +4378,12 @@ impl Shell {
         });
         let shown = self.tabs.checks_shown().screen();
         let header = checks_view::header(&shown, &self.theme, &pick);
+        let inset = f32::from(size::PERF_NAV);
         checks_view::screen(
             &shown,
             &self.theme,
             &self.pane_scrolls.checks,
-            header_row::draw(self, "checks", header, 0.0, cx),
+            header_row::draw(self, "checks", header, inset, cx),
             &pick,
         )
     }
@@ -4387,9 +4423,6 @@ impl Shell {
         };
         if self.overlay == Overlay::Tab(Tab::Prs) {
             return Some(reviews_host::reviews_area(self, window, cx));
-        }
-        if self.overlay == Overlay::Tab(Tab::Checks) {
-            return Some(self.checks_area(cx));
         }
         if self.overlay != Overlay::Tab(Tab::Work) {
             return Some(lines_view::lines(&rows, &self.theme).into_any_element());
@@ -5927,9 +5960,7 @@ impl Shell {
         let outcome = self.controller.press(key);
         let opened = outcome == Outcome::Opened;
         if let Outcome::Tab(name) = outcome {
-            if let Some(tab) = Tab::from_name(&name).filter(|tab| self.open_tab() != Some(*tab)) {
-                self.toggle_tab(tab, window, cx);
-            }
+            self.open_named(&name, window, cx);
         } else {
             self.carry_out(outcome, window, cx);
         }
@@ -6147,7 +6178,6 @@ impl Shell {
         let measured = [
             Screen::Reviews,
             Screen::Running,
-            Screen::Checks,
             Screen::Perf,
         ];
         for row in SCREENS.iter().filter(|row| measured.contains(&row.screen)) {
@@ -6187,9 +6217,8 @@ impl Shell {
         if scenario == Some(Scenario::Screensaver) {
             screensaver_host::open(self, window, cx);
         }
-        let screen = scenario.and_then(Scenario::opens).and_then(Tab::from_name);
-        if let Some(tab) = screen {
-            self.toggle_tab(tab, window, cx);
+        if let Some(name) = scenario.and_then(Scenario::opens) {
+            self.open_named(name, window, cx);
         }
     }
 
@@ -6775,8 +6804,8 @@ impl Shell {
                 cx.open_url(url);
             } else if let Some(ws) = &wait.ws {
                 this.go_to(ws, window, cx);
-            } else if let Some(row) = SCREENS.iter().find(|row| row.screen == Screen::Checks) {
-                this.show_screen(row, window, cx);
+            } else {
+                this.show_screen(&screens::CHECKS, window, cx);
             }
         }))
     }
@@ -7090,7 +7119,6 @@ const fn tab_place(tab: Tab) -> Place {
         Tab::Work => Place::Work,
         Tab::Prs | Tab::Mine => Place::Reviews,
         Tab::Perf => Place::Perf,
-        Tab::Checks => Place::Checks,
         Tab::Running => Place::Running,
         Tab::Repos => Place::Repos,
         Tab::Finished => Place::Finished,

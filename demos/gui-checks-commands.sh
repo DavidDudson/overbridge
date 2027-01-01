@@ -1,7 +1,7 @@
 # A GUI demo: the window on the stub daemon. `just demo-gui gui-checks-commands`.
 kind=gui
 scenario=full
-description="The overbridge window on sample data. The Checks tab's By command view lists each command's run time percentiles, grouped exactly, by close command and by target."
+description="The overbridge window on sample data. The By command view of Perf's Checks lists each command's run time percentiles, grouped exactly, by close command and by target."
 poster_at_seconds=6
 
 play() {

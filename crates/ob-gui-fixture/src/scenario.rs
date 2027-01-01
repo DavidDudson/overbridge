@@ -50,7 +50,7 @@ pub enum Scenario {
     Audit,
     /// The Changelog screen, open.
     Changelog,
-    /// The Checks screen, open.
+    /// Perf's Checks view, open.
     Checks,
     /// The Perf screen, open.
     Perf,

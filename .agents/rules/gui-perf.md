@@ -13,10 +13,11 @@ paths:
   - "crates/obd/src/checks_view.rs"
 ---
 
-- Build the `@checks` models (`ob_proto::gui::checks`) in `ob_checks::gui`; obd serves them on `GET /view/checks/<view>[/<window>]`. The pane sorts and filters; it moves and kills only through the `check-move` and `check-kill` actions. Re-read it on `checks:queue` or `checks:history`, only while the tab shows that source, with one read in flight and one trailing re-read per view.
+- Build the `@checks` models (`ob_proto::gui::checks`) in `ob_checks::gui`; obd serves them on `GET /view/checks/<view>[/<window>]`. The pane sorts and filters; it moves and kills only through the `check-move` and `check-kill` actions. Re-read it on `checks:queue` or `checks:history`, only while it shows that source, with one read in flight and one trailing re-read per view.
 - Derive the `@checks` usage series (`ob_checks::trends`) from check history over the view's whole window, before the listed rows are capped at `SHOWN_RUNS`. No sampler or timer of their own feeds them, and a resource no run read gets no graph.
 - Fold the targets view (`ob_checks::targets`) from each run's recorded `tool` and `targets`, with each row's own series in the model. Leave out runs that gave up or were killed.
 - Fold the commands view (`ob_checks::commands`) with one row per group for every grouping, so the pane changes grouping without a read. Take its times from passed runs only, and group close commands with `ob_checkq::predict::close_key`.
+- `@checks` is Perf's Checks view, not a tab or screen: `PerfPane` owns the one `ChecksPane`, and `F7` and the `@checks` name open Perf there.
 - Draw `@checks` with `checks_view.rs` from `ChecksPane::screen`, which decides every word, button and colour. A pointer action goes through a pane method that presses the same key, so a click and a key never differ.
 - Read `/view/perf/checks` (the live queue) at startup and on each `checks` change: the title bar counts it.
 - `PerfPane::table` keeps the built table: a method that changes what a table shows must call `stale`. `table_view.rs` builds only the rows in view, so its rows keep one height.

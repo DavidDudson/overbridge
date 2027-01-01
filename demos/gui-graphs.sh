@@ -1,7 +1,7 @@
 # A GUI demo: the window on the stub daemon. `just demo-gui gui-graphs`.
 kind=gui
 scenario=full
-description="The overbridge window on sample data: Perf trends and Checks queue graphs with axis ticks, stacked bars and gaps."
+description="The overbridge window on sample data: Perf trends and Checks view queue graphs with axis ticks, stacked bars and gaps."
 poster_at_seconds=8
 
 play() {

@@ -4,7 +4,7 @@ use gpui::Keystroke;
 
 use crate::tabs::Tab;
 use ob_gui_api::control_ids::{
-    ControlId, SCREEN_ARMADA, SCREEN_AUDIT, SCREEN_CHECKS, SCREEN_FINISHED, SCREEN_FLEET,
+    ControlId, SCREEN_ARMADA, SCREEN_AUDIT, SCREEN_FINISHED, SCREEN_FLEET,
     SCREEN_ORCHESTRATOR, SCREEN_PERF, SCREEN_PRS, SCREEN_REPOS, SCREEN_REVIEWS, SCREEN_RUNNING,
     SCREEN_WORK,
 };
@@ -35,9 +35,8 @@ impl Screen {
             Self::Work => SCREEN_WORK,
             Self::Repos => SCREEN_REPOS,
             Self::Running => SCREEN_RUNNING,
-            Self::Checks => SCREEN_CHECKS,
             Self::Finished => SCREEN_FINISHED,
-            Self::Perf => SCREEN_PERF,
+            Self::Checks | Self::Perf => SCREEN_PERF,
             Self::Audit => SCREEN_AUDIT,
             Self::Armada => SCREEN_ARMADA,
         }
@@ -72,7 +71,7 @@ pub(crate) struct Row {
     pub(crate) tab: Option<Tab>,
 }
 
-pub(crate) const SCREENS: [Row; 12] = [
+pub(crate) const SCREENS: [Row; 11] = [
     Row {
         screen: Screen::Orchestrator,
         label: "Orchestrator",
@@ -116,12 +115,6 @@ pub(crate) const SCREENS: [Row; 12] = [
         tab: Some(Tab::Running),
     },
     Row {
-        screen: Screen::Checks,
-        label: "Checks",
-        key: "f7",
-        tab: Some(Tab::Checks),
-    },
-    Row {
         screen: Screen::Finished,
         label: "Finished",
         key: "f8",
@@ -147,6 +140,17 @@ pub(crate) const SCREENS: [Row; 12] = [
     },
 ];
 
+/// What the palette, IPC and scenarios call the Checks view.
+pub(crate) const CHECKS_NAME: &str = "@checks";
+
+/// Checks is no screen of its own: its key opens Perf at that view.
+pub(crate) const CHECKS: Row = Row {
+    screen: Screen::Checks,
+    label: "Checks",
+    key: "f7",
+    tab: Some(Tab::Perf),
+};
+
 pub(crate) fn key_label(key: &str) -> String {
     key.split('-')
         .map(|part| {
@@ -167,6 +171,7 @@ pub(crate) fn of_key(keystroke: &Keystroke) -> Option<&'static Row> {
 
     SCREENS
         .iter()
+        .chain([&CHECKS])
         .find(|row| row.key.starts_with('f') && row.key == keystroke.key)
 }
 
@@ -212,7 +217,6 @@ mod tests {
                 ("Work", "F4".to_owned()),
                 ("Repos", "F5".to_owned()),
                 ("Running", "F6".to_owned()),
-                ("Checks", "F7".to_owned()),
                 ("Finished", "F8".to_owned()),
                 ("Perf", "F9".to_owned()),
                 ("Audit", "F10".to_owned()),
@@ -260,7 +264,7 @@ mod tests {
             (Some(Tab::Work), true, 4),
             (Some(Tab::Repos), false, 5),
             (Some(Tab::Running), false, 6),
-            (Some(Tab::Checks), false, 7),
+            (Some(Tab::Perf), false, 8),
             (Some(Tab::Finished), false, 8),
             (Some(Tab::Perf), false, 9),
             (Some(Tab::Audit), false, 10),

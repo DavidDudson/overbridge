@@ -426,7 +426,8 @@ impl ChecksPane {
             "j" | "down" | "k" | "up" | "g" | "G" => self.move_cursor(key),
             ">" | "]" | "<" | "[" | "S" => self.resort(key),
             "r" => self.read = true,
-            "v" => self.next_view(),
+            // Perf takes `v` for its own views, so `tab` steps these.
+            "v" | "tab" => self.next_view(),
             "w" => self.next_window(),
             "b" if self.view == ChecksViewName::Commands => {
                 let next = self.grouping.saturating_add(1);
@@ -537,6 +538,11 @@ impl ChecksPane {
         if self.selected.as_deref() == Some(id) {
             self.press(act.key());
         }
+    }
+
+    /// A kill question is open, so every key answers it.
+    pub(crate) const fn asking(&self) -> bool {
+        self.confirm.is_some()
     }
 
     pub fn answer(&mut self, yes: bool) {

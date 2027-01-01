@@ -30,7 +30,7 @@ use crate::controls::view_header::{Control, OnChoice, OnPress, ViewHeader, press
 use crate::count_badge::count_badge;
 use crate::perf_machine;
 use crate::table_view::Scrolls;
-use crate::{lines_view, perf_checks_view, perf_dashboard_view, table_view};
+use crate::{lines_view, perf_dashboard_view, table_view};
 
 const FOOTER_SHARE: f32 = 0.4;
 const TURNS_PER_CONTROLS: [ControlId; 2] = [PERF_TURNS_PER_PR, PERF_TURNS_PER_WORKSPACE];
@@ -436,6 +436,21 @@ impl Widgets {
     }
 }
 
+/// The Checks view: the view list beside the checks screen, which brings its own header.
+pub(crate) fn hosting(
+    pane: &PerfPane,
+    theme: &Theme,
+    pick: &OnPick,
+    board: AnyElement,
+) -> AnyElement {
+    div()
+        .size_full()
+        .flex()
+        .child(nav(pane, theme, pick))
+        .child(div().flex_1().min_w_0().h_full().child(board))
+        .into_any_element()
+}
+
 pub(crate) fn screen(
     pane: &PerfPane,
     theme: &Theme,
@@ -515,11 +530,6 @@ pub(crate) fn screen(
                 .children(trends)
                 .children(dashboard)
                 .children((!gauges.is_empty()).then(|| limits(&gauges, theme)))
-                .children(
-                    (pane.view_shown() == PerfView::Checks)
-                        .then(|| perf_checks_view::bar(pane.checks(), theme, pick))
-                        .flatten(),
-                )
                 .children((!footer.is_empty()).then(|| {
                     div()
                         .id("perf-footer")
