@@ -5,17 +5,23 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::{Value, json};
 
+mod queue;
+
+use queue::Queue;
+
 use crate::claude::{Scripts, field, flag, with_parent};
 use crate::command::{ChatCommand, PermissionMode, Verdict};
 use crate::event::ChatEvent;
 
 const QUESTION_TOOL: &str = "AskUserQuestion";
+/// Puts a model or effort pick back on the default.
+const DEFAULT: &str = "default";
 
 /// What one line of output means.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct Heard {
     pub events: Vec<ChatEvent>,
-    /// A line to write back, for a request this host cannot serve.
+    /// Lines to write back: a refusal of a request this host cannot serve, or what a turn's end releases.
     pub reply: Option<String>,
 }
 
@@ -25,6 +31,10 @@ pub enum Refused {
     NotWaiting(String),
     #[error("request {0} runs no command to replace")]
     NoCommand(String),
+    #[error("nothing is queued")]
+    NothingQueued,
+    #[error("too many messages already wait")]
+    QueueFull,
 }
 
 #[derive(Debug)]
@@ -54,6 +64,9 @@ pub struct LiveStream {
     streamed: BTreeSet<String>,
     session: Option<ChatEvent>,
     scripts: Scripts,
+    /// A message was written or the agent spoke, and no result has ended the turn.
+    turning: bool,
+    queue: Queue,
 }
 
 impl LiveStream {
@@ -68,14 +81,119 @@ impl LiveStream {
             "system" => self.system(&value),
             "stream_event" => self.delta(&value),
             "assistant" | "user" | "attachment" => self.message(&value),
-            "result" => result(&value),
+            "result" => {
+                // a turn that failed on its own first is still a failure
+                self.queue.interrupting &= field(&value, "subtype") == "error_during_execution";
+                result(&value)
+            }
             _other => Vec::new(),
+        };
+
+        self.turned(events)
+    }
+
+    /// Follows the turn through `events`; its end releases what waited for it.
+    fn turned(&mut self, events: Vec<ChatEvent>) -> Heard {
+        self.turning |= events.iter().any(begins_turn);
+        if !events
+            .iter()
+            .any(|event| matches!(event, ChatEvent::TurnEnd { .. }))
+        {
+            return Heard {
+                events,
+                reply: None,
+            };
+        }
+        self.turning = false;
+        let mut events: Vec<_> = if std::mem::take(&mut self.queue.interrupting) {
+            events.into_iter().filter_map(unfailed).collect()
+        } else {
+            events
+        };
+        // the next message would fail the same way
+        self.queue.held |= events.contains(&ChatEvent::TurnEnd { failed: true });
+        let lines = if self.queue.deaf {
+            events.extend(self.strand());
+            Vec::new()
+        } else {
+            let mut lines = self.picked();
+            if !self.queue.held {
+                lines.extend(self.next_message());
+            }
+            lines
         };
 
         Heard {
             events,
-            reply: None,
+            reply: (!lines.is_empty()).then(|| lines.join("\n")),
         }
+    }
+
+    /// Holds what would have gone at this turn's end, and says so.
+    fn strand(&mut self) -> Option<ChatEvent> {
+        if self.queue.waiting.is_empty() {
+            return None;
+        }
+        self.queue.held = true;
+
+        Some(ChatEvent::Error {
+            text: "the agent is not reading; what is queued was not sent".to_owned(),
+        })
+    }
+
+    /// Says whether the agent's input takes a line, before the next one is heard.
+    pub const fn reading(&mut self, reading: bool) {
+        self.queue.deaf = !reading;
+    }
+
+    /// Whether `command` writes to the agent at once.
+    #[must_use]
+    pub const fn writes(&self, command: &ChatCommand) -> bool {
+        match command {
+            ChatCommand::Send { .. } | ChatCommand::SetModel { .. } => !self.turning,
+            ChatCommand::Unqueue => false,
+            ChatCommand::SendNow
+            | ChatCommand::Interrupt
+            | ChatCommand::SetPermissionMode { .. }
+            | ChatCommand::PermissionReply { .. }
+            | ChatCommand::QuestionReply { .. } => true,
+        }
+    }
+
+    /// The control lines of the model and effort pick that waits.
+    fn picked(&mut self) -> Vec<String> {
+        let model = self
+            .queue
+            .model
+            .take()
+            .map(|model| self.control(&json!({"subtype": "set_model", "model": model})));
+        let effort = self.queue.effort.take().map(|effort| {
+            let level = Some(effort).filter(|effort| effort != DEFAULT);
+            self.control(
+                &json!({"subtype": "apply_flag_settings", "settings": {"effortLevel": level}}),
+            )
+        });
+
+        model.into_iter().chain(effort).collect()
+    }
+
+    /// The oldest queued message as a line, its turn begun.
+    fn next_message(&mut self) -> Option<String> {
+        let text = self.queue.waiting.pop_front()?;
+        self.turning = true;
+
+        Some(user_line(&text))
+    }
+
+    /// Whether a turn runs.
+    #[must_use]
+    pub const fn turning(&self) -> bool {
+        self.turning
+    }
+
+    /// The messages that wait, oldest first.
+    pub fn queued(&self) -> impl Iterator<Item = &str> {
+        self.queue.waiting.iter().map(String::as_str)
     }
 
     /// What waits to be allowed; questions are not listed.
@@ -91,18 +209,58 @@ impl LiveStream {
             })
     }
 
-    /// The lines to write for `command`, and what it changes.
+    /// The lines to write for `command`, empty when it only waits, and what it changes.
     ///
     /// # Errors
-    /// A reply to a request that does not wait, or of the wrong kind.
+    /// A reply to a request that does not wait, or of the wrong kind, or nothing queued to act on.
     pub fn command(&mut self, command: ChatCommand) -> Result<(String, Vec<ChatEvent>), Refused> {
         match command {
-            ChatCommand::Send { text } => Ok((
-                json!({"type": "user", "message": {"role": "user", "content": text}}).to_string(),
-                Vec::new(),
-            )),
+            ChatCommand::Send { text } => {
+                if self.turning && self.queue.waiting.len() >= queue::LIMIT {
+                    return Err(Refused::QueueFull);
+                }
+                self.queue.held = false;
+                self.queue.waiting.push_back(text);
+                let line = (!self.turning).then(|| self.next_message()).flatten();
+
+                Ok((line.unwrap_or_default(), Vec::new()))
+            }
+            ChatCommand::SendNow => {
+                if self.queue.waiting.is_empty() {
+                    return Err(Refused::NothingQueued);
+                }
+                self.queue.held = false;
+                let line = if self.turning {
+                    Some(self.interrupt())
+                } else {
+                    self.next_message()
+                };
+
+                Ok((line.unwrap_or_default(), Vec::new()))
+            }
+            ChatCommand::Unqueue => {
+                self.queue
+                    .waiting
+                    .pop_front()
+                    .ok_or(Refused::NothingQueued)?;
+
+                Ok((String::new(), Vec::new()))
+            }
             ChatCommand::Interrupt => {
-                Ok((self.control(&json!({"subtype": "interrupt"})), Vec::new()))
+                self.queue.held = true;
+
+                Ok((self.interrupt(), Vec::new()))
+            }
+            ChatCommand::SetModel { model, effort } => {
+                self.queue.model = model.or_else(|| self.queue.model.take());
+                self.queue.effort = effort.or_else(|| self.queue.effort.take());
+                let lines = if self.turning {
+                    Vec::new()
+                } else {
+                    self.picked()
+                };
+
+                Ok((lines.join("\n"), Vec::new()))
             }
             ChatCommand::SetPermissionMode { mode } => Ok((
                 self.control(&json!({"subtype": "set_permission_mode", "mode": mode})),
@@ -162,8 +320,16 @@ impl LiveStream {
         !self.pending.is_empty()
     }
 
+    fn interrupt(&mut self) -> String {
+        self.queue.interrupting = self.turning;
+
+        self.control(&json!({"subtype": "interrupt"}))
+    }
+
     /// Closes what waits: the agent that asked is gone.
     pub fn abandon(&mut self) -> Vec<ChatEvent> {
+        self.queue = Queue::default();
+        self.turning = false;
         std::mem::take(&mut self.pending)
             .into_keys()
             .map(|request| ChatEvent::RequestClosed { request })
@@ -349,6 +515,34 @@ fn allowed(input: &Value, mode: Option<PermissionMode>) -> Value {
     }
 
     response
+}
+
+/// Whether `event` is said only while a turn runs.
+const fn begins_turn(event: &ChatEvent) -> bool {
+    matches!(
+        event,
+        ChatEvent::User { .. }
+            | ChatEvent::Assistant { .. }
+            | ChatEvent::Thinking { .. }
+            | ChatEvent::ToolStart { parent: None, .. }
+    )
+}
+
+/// An interrupt asked for here is no failure.
+fn unfailed(event: ChatEvent) -> Option<ChatEvent> {
+    if matches!(event, ChatEvent::Error { .. }) {
+        return None;
+    }
+
+    Some(if matches!(event, ChatEvent::TurnEnd { .. }) {
+        ChatEvent::TurnEnd { failed: false }
+    } else {
+        event
+    })
+}
+
+fn user_line(text: &str) -> String {
+    json!({"type": "user", "message": {"role": "user", "content": text}}).to_string()
 }
 
 fn answered(request: String, response: &Value) -> (String, Vec<ChatEvent>) {

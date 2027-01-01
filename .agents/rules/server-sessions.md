@@ -32,6 +32,7 @@ paths:
 - Refuse a start unless `claude` reports the workspace's guard hook among its effective settings.
 - Keep one driver per workspace: start no terminal agent while a chat session runs, and refuse a chat start while the terminal agent runs unless it asks to `takeover`.
 - Take over, and stop on `{idle: true}`, only between turns with no prompt open; answer 409 with why. A plain stop ends the session whatever it does.
+- Queue a chat message sent mid-turn in `ob_chat::LiveStream` and write it when the turn ends, one a turn. An interrupt holds the queue until the next send or `send-now`. A model or effort pick made mid-turn waits for the turn's end too. A queued message holds the session against an idle stop.
 - Begin a resumed chat session with the end of its transcript.
 - Require the human token on every `/chat/*` write, since one can answer a permission prompt.
 - List a chat session's waiting permission prompts as `prompt` rows of `/view/requests`, publish `requests` when one opens or closes, and mark its workspace `waiting` meanwhile (`chat_prompts.rs`); headless `claude` fires no hook for it. Answer one only through `/chat/<ws>/command`. An `ExitPlanMode` row carries its plan as the document draws it, and an allowing reply may carry the permission `mode` the session moves to.

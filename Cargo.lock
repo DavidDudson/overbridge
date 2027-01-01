@@ -5402,7 +5402,9 @@ dependencies = [
  "ob-ids",
  "ob-private",
  "ob-proc",
- "serde_json",
+ "ob-proto",
+ "pretty_assertions",
+ "rstest",
  "toml 1.2.3+spec-1.1.0",
 ]
 
@@ -5621,6 +5623,7 @@ name = "ob-finish"
 version = "0.1.0-dev"
 dependencies = [
  "ob-git",
+ "ob-proto",
  "ob-state",
  "serde_json",
  "toml 1.2.3+spec-1.1.0",
@@ -6605,6 +6608,7 @@ dependencies = [
  "pretty_assertions",
  "rstest",
  "serde_json",
+ "tempfile",
 ]
 
 [[package]]
@@ -7181,6 +7185,7 @@ dependencies = [
  "ob-ids",
  "ob-meter",
  "ob-proc",
+ "ob-proto",
  "ob-refresh",
  "ob-shellview",
  "ob-spawn",
@@ -7397,6 +7402,7 @@ dependencies = [
  "ob-ids",
  "ob-machine",
  "ob-proc",
+ "ob-proto",
  "ob-provider",
  "ob-provider-nx",
  "ob-provider-rust",

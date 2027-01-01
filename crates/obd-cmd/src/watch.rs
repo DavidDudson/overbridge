@@ -10,6 +10,7 @@ use ob_env::Env;
 use ob_fs::{LockPolicy, SystemPace, UpdateError, update_json};
 use ob_ids::RepoSlug;
 use ob_machine::reclaim_run::iso;
+use ob_proto::state_view::Workspaces;
 use serde_json::{Map, Value, json};
 
 use crate::{Exit, Io, Machine};
@@ -87,8 +88,8 @@ fn entries(value: Option<&Value>) -> impl Iterator<Item = (&String, &Value)> {
     value.and_then(Value::as_object).into_iter().flatten()
 }
 
-fn row(key: &str, entry: &Value, state: &Value) -> String {
-    let live = if truthy(state["workspaces"].get(shown(entry.get("ws")))) {
+fn row(key: &str, entry: &Value, workspaces: Option<Workspaces<'_>>) -> String {
+    let live = if truthy(workspaces.and_then(|all| all.fields().get(&shown(entry.get("ws"))))) {
         "live"
     } else {
         "removed"
@@ -129,9 +130,9 @@ fn row(key: &str, entry: &Value, state: &Value) -> String {
 }
 
 /// One line per watched PR, then what the last tick and the nudges flagged.
-fn list(state: &Value, gaps: &Value) -> String {
+fn list(state: &Value, workspaces: Option<Workspaces<'_>>, gaps: &Value) -> String {
     let mut lines: Vec<String> = entries(state.get("watching"))
-        .map(|(key, entry)| row(key, entry, state))
+        .map(|(key, entry)| row(key, entry, workspaces))
         .collect();
 
     if lines.is_empty() {
@@ -186,15 +187,31 @@ fn list(state: &Value, gaps: &Value) -> String {
 
 fn ls(env: &Env, machine: Machine<'_>) -> Result<String, Refusal> {
     let meta = env.meta();
-    let state = read_json(&meta.join("state.json"))?.unwrap_or_else(|| json!({}));
+    let found = read_json(&meta.join("state.json"))?;
+    let workspaces = found
+        .as_ref()
+        .map(|state| {
+            let all = Workspaces::of(state)?;
+            all.fields()
+                .keys()
+                .try_for_each(|name| all.record(name).map(drop))
+                .map(|()| all)
+        })
+        .transpose()
+        .map_err(|error| say(error.to_string()))?;
+    let state = found.as_ref().unwrap_or(&Value::Null);
     let Some(view) = machine() else {
         return Ok(format!(
             "{}\nWATCH UNKNOWN  the server is not answering",
-            list(&state, &Value::Null)
+            list(state, workspaces, &Value::Null)
         ));
     };
 
-    Ok(list(&state, view.get("watch").unwrap_or(&Value::Null)))
+    Ok(list(
+        state,
+        workspaces,
+        view.get("watch").unwrap_or(&Value::Null),
+    ))
 }
 
 /// Run `change` on `state.json` under its lock; nothing is written when it fails.
