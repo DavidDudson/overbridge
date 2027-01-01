@@ -6685,6 +6685,7 @@ name = "ob-provider-nx-run"
 version = "0.1.0-dev"
 dependencies = [
  "ob-check",
+ "ob-proto",
  "ob-provider-all",
  "ob-shellview",
  "ob-termtext",

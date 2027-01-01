@@ -224,7 +224,7 @@ impl Pass<'_> {
                 heavy: is_heavy(sources.providers, sources.planners, &argv),
             };
             let vars = check_env(
-                sources.providers,
+                (sources.providers, sources.planners),
                 &caps_of(&config),
                 &who,
                 &env.meta(),

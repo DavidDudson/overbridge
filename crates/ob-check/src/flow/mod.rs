@@ -111,26 +111,10 @@ fn runner_refusal(command: &str, vocabulary: Vocabulary) -> Option<String> {
     })
 }
 
-/// The job and test-thread caps of a run, except those the caller exports.
-fn cargo_env(jobs: Option<u64>, vars: &dyn Fn(&str) -> Option<String>) -> Vec<(String, String)> {
-    let keys = [
-        "CARGO_BUILD_JOBS",
-        "NEXTEST_TEST_THREADS",
-        "RUST_TEST_THREADS",
-    ];
-
-    jobs.map_or_else(Vec::new, |count| {
-        keys.iter()
-            .filter(|key| !set(vars, key))
-            .map(|key| ((*key).to_owned(), count.to_string()))
-            .collect()
-    })
-}
-
-/// The variables of a check run: each tool capped at `threads` workers (cargo at its share of the cores) and one nx
+/// The variables of a check run: each tool capped at `threads` workers (a compiler at its share of the cores) and one
 /// cache per repo.
 fn check_env(
-    providers: Registry,
+    (providers, planners): (Registry, &[Planner]),
     caps: &Caps,
     who: &Who<'_>,
     meta: &Path,
@@ -159,7 +143,11 @@ fn check_env(
     let mut out: Vec<(String, String)> = Vec::new();
 
     if width > 0 {
-        out.extend(cargo_env(caps.cargo_jobs, vars));
+        out.extend(
+            planners
+                .iter()
+                .flat_map(|planner| (planner.run_env)(caps.compile_jobs, vars)),
+        );
         let threads = width.to_string();
         out.extend(providers.check_env().filter_map(|var| {
             let value = match var.value {
@@ -199,41 +187,45 @@ struct Caps {
     threads: u64,
     heavy_threads: u64,
     heavy_memory_mb: u64,
-    cargo_jobs: Option<u64>,
-    /// The cargo jobs all running checks share; 0 leaves each to its own count.
+    compile_jobs: Option<u64>,
+    /// The compile jobs all running checks share; 0 leaves each to its own count.
     job_budget: u64,
 }
 
-/// The share of the cores one heavy check may build and test on, when several run at once. `None` leaves cargo to
+/// The share of the cores one heavy check may build and test on, when several run at once. `None` leaves a compiler to
 /// its own config, which these variables would override.
-fn cargo_jobs(cores: u64, heavy_max_parallel: u64) -> Option<u64> {
+fn job_share(cores: u64, heavy_max_parallel: u64) -> Option<u64> {
     let share = cores.checked_div(heavy_max_parallel)?.max(1);
 
     (share < cores).then_some(share)
 }
 
-/// The jobs a run shares with the other checks: only for a heavy cargo run whose caller brings no
-/// jobserver and no job count of its own, as cargo drops its own count for an inherited jobserver.
+/// The jobs a run shares with the other checks: only for a heavy compiling run whose caller brings no jobserver and
+/// no job count of its own, as a compiler drops its own count for an inherited jobserver.
 fn shared_jobs(
     budget: u64,
-    cargo: bool,
+    planners: &[Planner],
     argv: &[String],
     meta: &Path,
     vars: &dyn Fn(&str) -> Option<String>,
 ) -> Option<Jobs> {
-    let inherited = ["CARGO_MAKEFLAGS", "MAKEFLAGS"]
+    let inherited = vars("MAKEFLAGS").is_some_and(|flags| flags.contains("--jobserver"));
+    let brought = planners
         .iter()
-        .any(|key| vars(key).is_some_and(|flags| flags.contains("--jobserver")));
-    let counted = set(vars, "CARGO_BUILD_JOBS")
-        || argv
-            .iter()
-            .any(|arg| arg.starts_with("-j") || arg.starts_with("--jobs"));
+        .any(|planner| (planner.brings_jobs)(argv, vars));
     let budget = usize::try_from(budget).ok().filter(|count| *count > 0)?;
 
-    (cargo && !inherited && !counted).then(|| Jobs {
+    (!inherited && !brought).then(|| Jobs {
         dir: meta.join("jobserver"),
         budget,
     })
+}
+
+/// Whether the command runs a compiler of one of `planners`.
+fn uses_compiler(planners: &[Planner], argv: &[String], vocabulary: Vocabulary) -> bool {
+    planners
+        .iter()
+        .any(|planner| (planner.compiles_with)(argv, vocabulary))
 }
 
 /// Who a run is for.
@@ -576,7 +568,7 @@ fn caps_of(config: &Value) -> Caps {
         heavy_threads: cq_u64(config, "heavyThreads", 1),
         heavy_memory_mb: cq_u64(config, "heavyMemoryMb", 4096),
         job_budget: cq_u64(config, "jobBudget", cores),
-        cargo_jobs: cargo_jobs(cores, cq_u64(config, "heavyMaxParallel", 1)),
+        compile_jobs: job_share(cores, cq_u64(config, "heavyMaxParallel", 1)),
     }
 }
 
@@ -664,9 +656,11 @@ fn scope_check(
         .and_then(Value::as_u64)
         .and_then(|count| usize::try_from(count).ok())
         .unwrap_or(5);
-    let inherited: HashMap<String, String> = vars("NX_SKIP_NX_CACHE")
-        .map(|val| ("NX_SKIP_NX_CACHE".to_owned(), val))
-        .into_iter()
+    let inherited: HashMap<String, String> = io
+        .planners
+        .iter()
+        .flat_map(|planner| planner.scope_env)
+        .filter_map(|name| vars(name).map(|val| ((*name).to_owned(), val)))
         .collect();
     let full_suite = strings(config.pointer("/checkScope/fullSuiteRecipes"));
     let Some(refusal) = find_refusal(
@@ -674,8 +668,8 @@ fn scope_check(
         max,
         (!full_allowed).then_some(full_suite.as_slice()),
         &inherited,
-        // `--changed` plans `nx run` only for a lint target that is not ESLint
-        !(full_allowed && matches!(argv, [nx, run, ..] if nx == "nx" && run == "run"))
+        // `--changed` plans one project's step only for a lint target that is not ESLint
+        !(full_allowed && io.planners.iter().any(|planner| (planner.plans_step)(argv)))
             && lint::changed_only(config, ob_proc::next_major()),
     ) else {
         return Ok(());

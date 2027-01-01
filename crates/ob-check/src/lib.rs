@@ -15,7 +15,6 @@ mod flow_git;
 mod flow_heavy;
 mod flow_view;
 pub mod graph;
-mod nx_profile;
 mod outcome_facts;
 mod problems;
 mod progress_facts;

@@ -13,7 +13,7 @@ pub mod lint;
 mod planner;
 pub mod summary;
 
-pub use planner::{Planner, Split, SplitWords, TargetsOf};
+pub use planner::{Lookup, Planner, Profile, Split, SplitWords, TargetsOf};
 
 use ob_shellview::Vocabulary;
 use std::collections::BTreeMap;

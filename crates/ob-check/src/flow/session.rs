@@ -7,11 +7,9 @@ use super::{
     loses_heavy_skip, output_is_piped, peak_for, queue, read_estimates, read_peaks, record,
     record_peak, record_run_time, record_sample, record_waits, recorded_for, redact_command,
     refused, shared_jobs, skips_queue, supervise, system_clock_ms, system_load_percent,
-    usage_report_path, wait_for_start,
+    usage_report_path, uses_compiler, wait_for_start,
 };
 use crate::args::js_relative;
-use crate::flow_heavy::uses_cargo;
-use crate::nx_profile::{self, PROFILE_ENV};
 use crate::problems;
 use crate::progress_facts::{check_key, record_outcome};
 use crate::reason;
@@ -24,10 +22,9 @@ use ob_table::Outcome as Verdict;
 use ob_turn::snapshot::{Options, worktree_tree};
 use std::cell::OnceCell;
 
+use crate::changed::Profile;
 use crate::counts::counts_of;
 use crate::targets::targets_of;
-
-const DAEMON_ENV: &str = "NX_DAEMON";
 
 fn lane_of(plan: &Plan) -> Option<String> {
     let split = plan
@@ -334,16 +331,25 @@ impl Session<'_, '_> {
             review: is_review(meta, &plan.target.ws),
             heavy: plan.heavy,
         };
-        let mut env = check_env(self.ctx.providers, &plan.caps, &who, meta, self.ctx.vars);
+        let mut env = check_env(
+            (self.ctx.providers, plan.planners),
+            &plan.caps,
+            &who,
+            meta,
+            self.ctx.vars,
+        );
         env.extend(plan.inv.env.iter().cloned());
         env.push((HELD_ENV.to_owned(), "1".to_owned()));
         // a profile the caller asked for is theirs: leave it alone
-        if (self.ctx.vars)(PROFILE_ENV).is_none() && !env.iter().any(|(key, _)| key == PROFILE_ENV)
-        {
-            env.push((
-                PROFILE_ENV.to_owned(),
-                nx_profile::env_value(&self.profile_file()),
-            ));
+        for profile in self.profiles() {
+            if (self.ctx.vars)(profile.env).is_none()
+                && !env.iter().any(|(key, _)| key == profile.env)
+            {
+                env.push((
+                    profile.env.to_owned(),
+                    (profile.value)(&self.profile_file(profile)),
+                ));
+            }
         }
         let sccache = self.sccache_env(&env);
         let compiles = sccache
@@ -364,8 +370,13 @@ impl Session<'_, '_> {
             usage_report: self.usage_report(),
             compiles,
             jobs: shared_jobs(
-                plan.caps.job_budget,
-                plan.heavy && uses_cargo(&plan.inv.cmd, plan.vocabulary),
+                // only a heavy compiling run takes a share
+                if plan.heavy && uses_compiler(plan.planners, &plan.inv.cmd, plan.vocabulary) {
+                    plan.caps.job_budget
+                } else {
+                    0
+                },
+                plan.planners,
                 &plan.inv.cmd,
                 meta,
                 &|key| {
@@ -389,7 +400,7 @@ impl Session<'_, '_> {
         (spec, limits)
     }
 
-    /// The variables that put a cargo run on sccache, when `check-queue.sccache` is on and its server answers.
+    /// The variables that put a compiling run on sccache, when `check-queue.sccache` is on and its server answers.
     fn sccache_env(&self, env: &[(String, String)]) -> Option<Vec<(String, String)>> {
         let plan = self.ctx.plan;
         let var = |key: &str| {
@@ -400,7 +411,7 @@ impl Session<'_, '_> {
                 .or_else(|| (self.ctx.vars)(key))
         };
 
-        (plan.sccache && uses_cargo(&plan.inv.cmd, plan.vocabulary))
+        (plan.sccache && uses_compiler(plan.planners, &plan.inv.cmd, plan.vocabulary))
             .then(|| {
                 let lock = self.ctx.meta.join("sccache.lock");
 
@@ -416,24 +427,35 @@ impl Session<'_, '_> {
         std::path::absolute(report).ok()
     }
 
-    fn profile_file(&self) -> PathBuf {
-        self.ctx.meta.join("nx-profile").join(file_name(&self.me))
+    fn profiles(&self) -> impl Iterator<Item = Profile> {
+        self.ctx
+            .plan
+            .planners
+            .iter()
+            .filter_map(|planner| planner.profile)
     }
 
-    /// What Nx did in this run, when it wrote a profile; the file is removed.
-    fn take_nx_stats(&self, env: &[(String, String)], started: i64) -> Option<Box<NxStats>> {
-        let file = self.profile_file();
-        let text = std::fs::read_to_string(&file).ok()?;
-        drop(std::fs::remove_file(&file));
-        let daemon = env
-            .iter()
-            .rev()
-            .find(|(key, _)| key == DAEMON_ENV)
-            .map(|(_, value)| value.clone())
-            .or_else(|| (self.ctx.vars)(DAEMON_ENV));
-        let daemon = daemon.and_then(|value| value.parse().ok());
+    fn profile_file(&self, profile: Profile) -> PathBuf {
+        self.ctx.meta.join(profile.dir).join(file_name(&self.me))
+    }
 
-        nx_profile::stats(&text, started, daemon).map(Box::new)
+    /// What the build tool did in this run, when it wrote a profile; the file is removed.
+    fn take_stats(&self, env: &[(String, String)], started: i64) -> Option<Box<NxStats>> {
+        let var = |name: &str| {
+            let inline = env.iter().rev().find(|(key, _)| key == name);
+
+            inline
+                .map(|(_, value)| value.clone())
+                .or_else(|| (self.ctx.vars)(name))
+        };
+
+        self.profiles().find_map(|profile| {
+            let file = self.profile_file(profile);
+            let text = std::fs::read_to_string(&file).ok()?;
+            drop(std::fs::remove_file(&file));
+
+            (profile.stats)(&text, started, &var).map(Box::new)
+        })
     }
 
     /// A failed run keeps the places it named, for its artifact.
@@ -500,7 +522,7 @@ impl Session<'_, '_> {
             &system_clock_ms,
         );
         let ended = system_clock_ms();
-        let nx = self.take_nx_stats(&spec.env, started);
+        let nx = self.take_stats(&spec.env, started);
         let run_pid = shared.run_pid.swap(0, Ordering::SeqCst);
 
         if self.watcher.signo() != 0 {
