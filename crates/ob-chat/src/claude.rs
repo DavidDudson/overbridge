@@ -470,6 +470,7 @@ fn argument(input: &Value) -> String {
     [
         "command",
         "file_path",
+        "notebook_path",
         "pattern",
         "url",
         "query",
@@ -505,6 +506,10 @@ mod tests {
     #[case::call(
         r#"{"type":"assistant","message":{"id":"m1","content":[{"type":"tool_use","id":"t1","name":"Bash","input":{"command":"ls","description":"List"}}]}}"#,
         vec![ChatEvent::ToolStart { id: "t1".to_owned(), parent: None, name: "Bash".to_owned(), input: "ls".to_owned(), reason: "List".to_owned() }]
+    )]
+    #[case::notebook(
+        r#"{"type":"assistant","message":{"id":"m1","content":[{"type":"tool_use","id":"t1","name":"NotebookEdit","input":{"notebook_path":"/w/n.ipynb","new_source":"x"}}]}}"#,
+        vec![ChatEvent::ToolStart { id: "t1".to_owned(), parent: None, name: "NotebookEdit".to_owned(), input: "/w/n.ipynb".to_owned(), reason: String::new() }]
     )]
     #[case::failed_result(
         r#"{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"t1","is_error":true,"content":[{"type":"text","text":"a"},{"type":"text","text":"b"}]}]}}"#,

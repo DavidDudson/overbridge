@@ -20,6 +20,7 @@ path = "src/main.rs"
 [dependencies]
 ob-config-run = { path = "../ob-config-run" }
 ob-env = { path = "../ob-env" }
+ob-termtext = { path = "../ob-termtext" }
 ob-cmd = { path = "../ob-cmd" }
 ob-decor-run = { path = "../ob-decor-run" }
 ob-diff-panel = { path = "../ob-diff-panel" }
