@@ -4318,7 +4318,7 @@ impl Shell {
                 format!("Scenario: {}", scenario.name())
             });
             if self.reach.stub.is_some() {
-                sdk_view::stubbed(self, scenario);
+                sdk_view::stubbed(scenario, self.settings.sock.clone(), cx);
             }
             return;
         }

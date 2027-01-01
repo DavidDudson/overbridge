@@ -2,6 +2,7 @@
 //! One driver at a time, so a switch stops one before the other starts.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::path::PathBuf;
 use std::time::Duration;
 
 use gpui::{
@@ -441,21 +442,51 @@ pub(super) fn ask_key(shell: &mut Shell, key: &Key, cx: &mut Context<'_, Shell>)
 }
 
 /// A switched stub scenario brings its own chat settings and SDK view.
-pub(super) fn stubbed(shell: &mut Shell, scenario: Scenario) {
+pub(super) fn stubbed(scenario: Scenario, sock: Option<PathBuf>, cx: &Context<'_, Shell>) {
+    cx.spawn(async move |this, cx| {
+        let chat = cx
+            .background_executor()
+            .spawn(async move { super::chat_section(sock.as_deref()) })
+            .await;
+        this.update(cx, |shell, cx| apply_stub(shell, scenario, chat, cx))
+            .unwrap_or_default();
+    })
+    .detach();
+}
+
+fn apply_stub(
+    shell: &mut Shell,
+    scenario: Scenario,
+    chat: ChatSection,
+    cx: &mut Context<'_, Shell>,
+) {
+    // a later switch overtakes this read
+    if shell
+        .reach
+        .stub
+        .as_ref()
+        .map(ob_gui_fixture::Server::scenario)
+        != Some(scenario)
+    {
+        return;
+    }
     let held: Vec<String> = shell.sdk.held().map(str::to_owned).collect();
     for ws in held {
         shell.panes.terminals.release(&ws);
     }
-    shell.chat = super::chat_section(shell.settings.sock.as_deref());
+    shell.chat = chat;
     shell.sdk = SdkViews::opened(&shell.chat, Some(scenario), &BTreeSet::new());
     for ws in shell.sdk.held() {
         shell.panes.terminals.hold(ws);
     }
+    cx.notify();
 }
 
 /// What the state lines of a stub window say the SDK view of `ws` draws.
 pub(super) fn facts(shell: &Shell, ws: &str, cx: &gpui::App) -> Vec<String> {
-    let Some(pane) = shell.sdk.panes.get(ws).filter(|_| shell.sdk.shows(ws)) else {
+    // a pane stays cached while a maximized diff or another content hides it
+    let drawn = shell.sdk.drawn.as_deref() == Some(ws);
+    let Some(pane) = shell.sdk.panes.get(ws).filter(|_| drawn) else {
         return Vec::new();
     };
     let state = format!("sdk-view {:?}", pane.session).to_lowercase();
