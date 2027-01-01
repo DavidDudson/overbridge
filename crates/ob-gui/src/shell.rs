@@ -4628,6 +4628,7 @@ impl Shell {
         self.focus_top(false);
         self.focus_turns(false);
         window.focus(&self.focus, cx);
+        self.edit_from_diff(window, cx);
         cx.notify();
     }
 

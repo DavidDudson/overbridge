@@ -88,6 +88,9 @@ pub(super) fn from_panel(
         return;
     };
     if asked.target == OpenIn::Editor {
+        if editor_is_open(shell, &ws) {
+            return;
+        }
         panel_glue::close_panel(shell, cx);
     }
     open(shell, (&ws, &path), asked, window, cx);
@@ -124,8 +127,19 @@ pub(super) fn from_review(
             shell.report(format!("{ws} is not open"));
             return;
         }
+        if editor_is_open(shell, &ws) {
+            return;
+        }
     }
     open(shell, (&ws, &path), asked, window, cx);
+}
+
+fn editor_is_open(shell: &mut Shell, ws: &str) -> bool {
+    let open = shell.diff.over.back.contains_key(ws);
+    if open {
+        shell.reports.notice = Some("Close the open editor first".to_owned());
+    }
+    open
 }
 
 fn open(
@@ -137,9 +151,7 @@ fn open(
 ) {
     let line = asked.line.and_then(|number| u32::try_from(number).ok());
     match asked.target {
-        OpenIn::Editor => {
-            shell.start_editor(ws, (path, line), window, cx);
-        }
+        OpenIn::Editor => shell.edit_over_diff(ws.to_owned(), (path, line), window, cx),
         OpenIn::Ide => ide(shell, ws, path, line, cx),
     }
     cx.notify();

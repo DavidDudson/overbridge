@@ -345,6 +345,11 @@ impl Diffs {
 
     /// Reads and shows on the calling thread.
     #[cfg(test)]
+    pub(crate) fn place(&mut self, workspace: &str, folders: Vec<PathBuf>) {
+        self.folders.insert(workspace.to_owned(), folders);
+    }
+
+    #[cfg(test)]
     fn open(&mut self, workspace: &str) -> Result<&mut DiffPane, String> {
         let loaded = self.loader(workspace).load()?;
         self.ensure(workspace);
