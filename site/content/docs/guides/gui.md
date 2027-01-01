@@ -322,6 +322,12 @@ The signpost button beside the bell opens a timestamped log across workspaces: a
 
 A banner above a held workspace's pane says why it is held, what it waits on and what thaws it. Click a wait to open it. The Thaw button reopens it.
 
+## Open in IDE
+
+The code button in the workspace header opens a repo's folder in its IDE: the repo's `ide`, else the one `OVERBRIDGE_IDE` or `IDE_EDITOR` names. A workspace with several repos lists them to pick from.
+
+{{<demo name="gui-open-ide" />}}
+
 ## More menu
 
 The `…` button in the pane header, or `Ctrl-Space .`, opens: editor, external terminal, work item, your [buttons](@/docs/reference/manual.md#buttons), model and effort, agent restart, draft or ready for review, pull request actions, rerun button status, icebox or thaw, and Clean up (press twice within five seconds). `Ctrl-Space` is the leader; `[keys] leader` in `repos.toml` changes it.

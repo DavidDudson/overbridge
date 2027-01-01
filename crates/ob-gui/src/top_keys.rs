@@ -67,6 +67,7 @@ mod tests {
             ws: "w1".to_owned(),
             dir: "/w1".to_owned(),
             editor: None,
+            projects: Vec::new(),
             kept: None,
             buttons: Vec::new(),
             prs: Vec::new(),

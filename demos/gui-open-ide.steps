@@ -1,0 +1,10 @@
+# The clicks of demos/gui-open-ide.sh, in window pixels at 1280x720.
+wait 2500
+# the header's IDE button lists the repos
+move 786 182
+click
+wait 4000
+# a repo with no IDE says how to set one
+move 567 245
+click
+wait 5000

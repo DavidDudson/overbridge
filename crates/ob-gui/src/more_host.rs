@@ -26,7 +26,7 @@ use ob_proto::gui::TopMenu;
 use std::rc::Rc;
 use std::time::Instant;
 
-use super::{Cover, MENU_READ, Overlay, Shell, act_dialogs, header_host, split_view};
+use super::{Cover, MENU_READ, Overlay, Shell, act_dialogs, header_host, project_host, split_view};
 
 /// What the More menu and the model picker keep in the window.
 #[derive(Default)]
@@ -35,6 +35,7 @@ pub(super) struct MoreHost {
     pub(super) picker: PickerMenu,
     pub(super) top_menu: Option<(String, Result<TopMenu, String>)>,
     pub(super) cleanup_armed: Option<(String, Instant)>,
+    pub(super) projects: project_host::ProjectList,
 }
 
 #[derive(Default)]

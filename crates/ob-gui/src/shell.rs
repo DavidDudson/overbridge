@@ -244,6 +244,8 @@ mod popover_glue;
 mod popover_host;
 #[path = "probe_host.rs"]
 mod probe_host;
+#[path = "project_host.rs"]
+mod project_host;
 #[path = "proposals_side.rs"]
 mod proposals_side;
 #[path = "reach_host.rs"]
@@ -5622,6 +5624,7 @@ impl Shell {
         });
         let claude = side.is_none_or(|side| self.diff.column.sides.of(side) == Content::Claude);
         more_host::close_elsewhere(self, ws);
+        project_host::close_elsewhere(self, ws);
         let heading = if claude && self.shows_agent(ws) {
             let cards = self.controller.workspaces().cards();
             let card = cards.iter().find(|card| card.ws == ws);
@@ -5647,6 +5650,7 @@ impl Shell {
         let view = (claude && self.shows_agent(ws))
             .then(|| sdk_view::toggle(self, ws, cx))
             .flatten();
+        let projects = anchor.then(|| project_host::button(self, ws, cx));
         let menus = anchor.then(|| more_host::menu_column(self, ws, cx));
         let header = div()
             .flex()
@@ -5664,6 +5668,7 @@ impl Shell {
             )
             .children(view)
             .children(buttons)
+            .children(projects)
             .children(menus);
 
         PaneFrame::new(&self.launched.theme, header, content)

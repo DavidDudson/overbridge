@@ -322,6 +322,7 @@
   "TopMenuPrAct": [],
   "TopMenuPrEntry": ["act", "label"],
   "TopPr": ["draft", "number", "repo", "stack", "title"],
+  "TopProject": ["dir", "repo"],
   "TopReviewer": ["name", "state"],
   "TopWatch": [],
   "Trends": ["cpu", "from", "memory", "runMs", "to", "waiting"],

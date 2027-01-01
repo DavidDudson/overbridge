@@ -221,6 +221,7 @@ fn menu(watch: Option<TopWatch>) -> TopMenu {
         ws: "w1".to_owned(),
         dir: "/w1".to_owned(),
         editor: None,
+        projects: Vec::new(),
         kept: None,
         buttons: Vec::new(),
         keys: Vec::new(),

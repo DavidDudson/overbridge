@@ -201,6 +201,33 @@
       ],
       "type": "object"
     },
+    "TopProject": {
+      "description": "A claimed repo's folder and the IDE that opens it.",
+      "properties": {
+        "dir": {
+          "type": "string"
+        },
+        "editor": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TopEditor"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "None when no IDE is named for the repo."
+        },
+        "repo": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "repo",
+        "dir"
+      ],
+      "type": "object"
+    },
     "TopWatch": {
       "examples": [
         "watching",
@@ -243,6 +270,12 @@
     "keys": {
       "items": {
         "$ref": "#/$defs/TopKey"
+      },
+      "type": "array"
+    },
+    "projects": {
+      "items": {
+        "$ref": "#/$defs/TopProject"
       },
       "type": "array"
     },

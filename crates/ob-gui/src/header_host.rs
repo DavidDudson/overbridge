@@ -456,6 +456,7 @@ pub(super) fn close_menus(this: &mut Shell) {
     this.menus.milestones.open = false;
     this.more.menu.open = None;
     this.more.picker.open = None;
+    this.more.projects.open = None;
 }
 
 /// Closes what would lie under a pinned popover.

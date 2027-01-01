@@ -456,6 +456,7 @@ mod tests {
                 name: "zed".to_owned(),
                 argv: vec!["zed".to_owned()],
             }),
+            projects: Vec::new(),
             kept: kept.map(str::to_owned),
             buttons: vec![TopMenuButton {
                 key: "app/check".to_owned(),

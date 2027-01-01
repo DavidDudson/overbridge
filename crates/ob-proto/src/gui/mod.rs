@@ -3984,6 +3984,17 @@ pub struct TopEditor {
     pub argv: Vec<String>,
 }
 
+/// A claimed repo's folder and the IDE that opens it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct TopProject {
+    pub repo: String,
+    pub dir: String,
+    /// None when no IDE is named for the repo.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub editor: Option<TopEditor>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct TopMenuButton {
@@ -4042,6 +4053,8 @@ pub struct TopMenu {
     pub dir: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub editor: Option<TopEditor>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub projects: Vec<TopProject>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kept: Option<String>,
     pub buttons: Vec<TopMenuButton>,
