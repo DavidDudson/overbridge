@@ -302,7 +302,7 @@ With `icebox.idle-days` set, a workspace card says how long its pull requests ha
 
 ## Reading a ticket
 
-On Work, `Enter` or **Read full screen** in the ticket panel opens the selected Jira ticket or GitHub issue or project item full screen: its description, status, assignee, fields and comments. A parent or child link opens that ticket in the same reader, and `Backspace` goes back. `r` reads it again, `o` opens it in the browser and `Escape` closes the reader. Ticket text is drawn as markdown with raw HTML and images left out.
+On Work, `Enter` or **Read full screen** in the ticket panel opens the selected Jira ticket or GitHub issue or project item full screen: its description, status, assignee, fields and comments. A parent or child link opens that ticket in the same reader (`n` and `p` pick a link, `Enter` opens it), and `Backspace` goes back. `r` reads it again, `o` opens it in the browser and `Escape` closes the reader. Ticket text is drawn as markdown with raw HTML and images left out.
 
 ## Pick up next
 

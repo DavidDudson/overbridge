@@ -1,9 +1,11 @@
 //! The full-screen ticket reader: its reads, keys and drawing.
 
+use std::time::Duration;
+
 use gpui::{
     AnyElement, Context, ImageSource, InteractiveElement as _, IntoElement as _, KeyDownEvent,
     ParentElement as _, Resource, ScrollHandle, SharedString, StatefulInteractiveElement as _,
-    Styled as _, div, point, px, rgb,
+    Styled as _, Window, div, point, px, rgb,
 };
 use gpui_component::text::{MarkdownExtensions, TextView};
 use ob_gui_api::control_ids::{
@@ -25,15 +27,26 @@ use crate::{full_diff, lines_view, screens, status_bar};
 
 const FACTS_WIDTH: f32 = 280.0;
 const STEP: f32 = 60.0;
+/// A Jira ticket is two `jira` runs, each of which the server gives a minute.
+const READ_LIMIT: Duration = Duration::from_secs(130);
 
 /// The open reader and where its main column is scrolled to.
 #[derive(Default)]
 pub(super) struct TicketHost {
     pub(super) open: Option<TicketReader>,
     scroll: ScrollHandle,
+    /// The link the keys have picked, counted among the side column's links.
+    picked: Option<usize>,
 }
 
-pub(super) fn open(shell: &mut Shell, reader: TicketReader, cx: &Context<'_, Shell>) {
+pub(super) fn open(
+    shell: &mut Shell,
+    reader: TicketReader,
+    window: &mut Window,
+    cx: &mut Context<'_, Shell>,
+) {
+    // the reader's keys reach the window only while it holds the focus
+    window.focus(&shell.focus, cx);
     shell.work.ticket.open = Some(reader);
     read(shell, false, cx);
 }
@@ -55,19 +68,24 @@ fn load(daemon: Option<&Daemon>, path: &str) -> Result<TicketDoc, String> {
 }
 
 /// Read the shown ticket from its start; `fresh` skips the server's cache.
-fn read(shell: &Shell, fresh: bool, cx: &Context<'_, Shell>) {
-    let Some(target) = shell
+fn read(shell: &mut Shell, fresh: bool, cx: &Context<'_, Shell>) {
+    let Some((target, awaiting)) = shell
         .work
         .ticket
         .open
         .as_ref()
-        .and_then(TicketReader::target)
-        .cloned()
+        .and_then(|reader| Some((reader.target()?.clone(), reader.awaiting())))
     else {
         return;
     };
+    shell.work.ticket.picked = None;
     shell.work.ticket.scroll.set_offset(point(px(0.0), px(0.0)));
-    let daemon = shell.reach.daemon.clone().filter(|_| !shell.link.down());
+    let daemon = shell
+        .reach
+        .daemon
+        .clone()
+        .filter(|_| !shell.link.down())
+        .map(|daemon| daemon.within(READ_LIMIT));
     let path = if fresh {
         format!("{}&fresh=1", target.path())
     } else {
@@ -79,7 +97,7 @@ fn read(shell: &Shell, fresh: bool, cx: &Context<'_, Shell>) {
             .spawn(async move { load(daemon.as_ref(), &path) })
             .await;
         this.update(cx, |shell, cx| {
-            answered(shell, &target, reply);
+            answered(shell, awaiting, reply);
             cx.notify();
         })
         .unwrap_or_default();
@@ -87,13 +105,43 @@ fn read(shell: &Shell, fresh: bool, cx: &Context<'_, Shell>) {
     .detach();
 }
 
-fn answered(shell: &mut Shell, target: &TicketRef, reply: Result<TicketDoc, String>) {
+fn answered(shell: &mut Shell, awaiting: u64, reply: Result<TicketDoc, String>) {
     shell.work.ticket.open = shell
         .work
         .ticket
         .open
         .take()
-        .map(|reader| reader.answered(target, reply));
+        .map(|reader| reader.answered(awaiting, reply));
+}
+
+/// What the side column's links open, in the order drawn.
+fn links(shell: &Shell) -> Vec<TicketRef> {
+    shell
+        .work
+        .ticket
+        .open
+        .as_ref()
+        .map_or_else(Vec::new, |reader| {
+            reader
+                .facts()
+                .into_iter()
+                .filter_map(|line| line.open)
+                .collect()
+        })
+}
+
+/// Move the picked link on by one, or back, wrapping round.
+fn pick(shell: &mut Shell, forward: bool) {
+    let count = links(shell).len();
+    let last = count.saturating_sub(1);
+    shell.work.ticket.picked = (count > 0).then(|| match (shell.work.ticket.picked, forward) {
+        (None, true) => 0,
+        (None, false) => last,
+        (Some(at), true) => Some(at.saturating_add(1))
+            .filter(|&next| next < count)
+            .unwrap_or_default(),
+        (Some(at), false) => at.checked_sub(1).unwrap_or(last),
+    });
 }
 
 pub(super) fn follow(shell: &mut Shell, target: TicketRef, cx: &Context<'_, Shell>) {
@@ -126,10 +174,10 @@ fn page(shell: &Shell) -> Option<String> {
     }
 }
 
-fn shown(shell: &Shell) -> bool {
-    shell.cover == Cover::None
+pub(super) fn shown(shell: &Shell) -> bool {
+    shell.layers.cover == Cover::None
         && shell.full_diff().is_none()
-        && shell.overlay == Overlay::Tab(Tab::Work)
+        && shell.layers.overlay == Overlay::Tab(Tab::Work)
         && shell.work.ticket.open.is_some()
 }
 
@@ -144,25 +192,65 @@ fn scroll_by(shell: &Shell, by: f32) {
         .set_offset(point(offset.x, px(top)));
 }
 
+/// What a key does in the reader.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Command {
+    Close,
+    Back,
+    Again,
+    Browser,
+    Down,
+    Up,
+    Page,
+    NextLink,
+    PreviousLink,
+    Follow,
+}
+
+pub(crate) fn command(key: &Key) -> Option<Command> {
+    Some(match key.name.as_str() {
+        _ if key.modifiers != Modifiers::NONE => return None,
+        "escape" | "q" => Command::Close,
+        "backspace" => Command::Back,
+        "r" => Command::Again,
+        "o" => Command::Browser,
+        "j" | "down" => Command::Down,
+        "k" | "up" => Command::Up,
+        "space" => Command::Page,
+        "n" => Command::NextLink,
+        "p" => Command::PreviousLink,
+        "enter" => Command::Follow,
+        _ => return None,
+    })
+}
+
 /// While the reader is shown it takes every unchorded key, so none reaches the list under it.
 pub(super) fn key(shell: &mut Shell, key: &Key, cx: &mut Context<'_, Shell>) -> bool {
     let chorded = [Modifiers::CTRL, Modifiers::ALT, Modifiers::SUPER];
     if !shown(shell) || chorded.iter().any(|&held| key.modifiers.contains(held)) {
         return false;
     }
-    match key.name.as_str() {
-        "escape" | "q" => shell.work.ticket.open = None,
-        "backspace" => back(shell, cx),
-        "r" => retry(shell, cx),
-        "o" => {
+    match command(key) {
+        Some(Command::Close) => shell.work.ticket.open = None,
+        Some(Command::Back) => back(shell, cx),
+        Some(Command::Again) => retry(shell, cx),
+        Some(Command::Browser) => {
             if let Some(url) = page(shell) {
                 cx.open_url(&url);
             }
         }
-        "j" | "down" => scroll_by(shell, STEP),
-        "k" | "up" => scroll_by(shell, -STEP),
-        "space" => scroll_by(shell, STEP * 6.0),
-        _ => {}
+        Some(Command::Down) => scroll_by(shell, STEP),
+        Some(Command::Up) => scroll_by(shell, -STEP),
+        Some(Command::Page) => scroll_by(shell, STEP * 6.0),
+        Some(Command::NextLink) => pick(shell, true),
+        Some(Command::PreviousLink) => pick(shell, false),
+        Some(Command::Follow) => {
+            let picked = shell.work.ticket.picked;
+            if let Some(target) = picked.and_then(|at| links(shell).into_iter().nth(at)) {
+                follow(shell, target, cx);
+            }
+        }
+        None => {}
     }
     cx.notify();
 
@@ -204,8 +292,9 @@ fn header(shell: &Shell, reader: &TicketReader, cx: &Context<'_, Shell>) -> gpui
         .border_b_1()
         .border_color(rgb(shell.theme.color(Token::Line).hex()))
         .child(
-            button("ticket-back", "Go back").on_press(TICKET_BACK, move |_, _, cx| {
+            button("ticket-back", "Go back").on_press(TICKET_BACK, move |_, window, cx| {
                 let _gone = backing.update(cx, |shell, cx| {
+                    window.focus(&shell.focus, cx);
                     back(shell, cx);
                     cx.notify();
                 });
@@ -222,9 +311,12 @@ fn header(shell: &Shell, reader: &TicketReader, cx: &Context<'_, Shell>) -> gpui
         .child(
             button("ticket-browser", "Open in browser")
                 .disabled(page(shell).is_none())
-                .on_press(TICKET_BROWSER, move |_, _, cx| {
+                .on_press(TICKET_BROWSER, move |_, window, cx| {
                     let url = browsing
-                        .read_with(cx, |shell, _| page(shell))
+                        .update(cx, |shell, cx| {
+                            window.focus(&shell.focus, cx);
+                            page(shell)
+                        })
                         .ok()
                         .flatten();
                     if let Some(url) = url {
@@ -233,8 +325,9 @@ fn header(shell: &Shell, reader: &TicketReader, cx: &Context<'_, Shell>) -> gpui
                 }),
         )
         .child(
-            button("ticket-close", "Close").on_press(TICKET_CLOSE, move |_, _, cx| {
+            button("ticket-close", "Close").on_press(TICKET_CLOSE, move |_, window, cx| {
                 let _gone = closing.update(cx, |shell, cx| {
+                    window.focus(&shell.focus, cx);
                     shell.work.ticket.open = None;
                     cx.notify();
                 });
@@ -243,11 +336,18 @@ fn header(shell: &Shell, reader: &TicketReader, cx: &Context<'_, Shell>) -> gpui
 }
 
 fn facts(shell: &Shell, reader: &TicketReader, cx: &Context<'_, Shell>) -> AnyElement {
+    let mut linked = 0..;
     let lines = reader.facts().into_iter().enumerate().map(|(index, line)| {
+        let picked = line.open.is_some() && linked.next() == shell.work.ticket.picked;
+        let text = if picked {
+            format!("› {}", line.span.text)
+        } else {
+            line.span.text
+        };
         let row = div()
             .flex_none()
             .text_color(rgb(shell.theme.color(line.span.token).hex()))
-            .child(line.span.text);
+            .child(text);
         let Some(target) = line.open else {
             return row.into_any_element();
         };
@@ -255,8 +355,9 @@ fn facts(shell: &Shell, reader: &TicketReader, cx: &Context<'_, Shell>) -> AnyEl
 
         row.id(("ticket-link", index))
             .clickable(&shell.theme)
-            .on_press(TICKET_LINK, move |_, _, cx| {
+            .on_press(TICKET_LINK, move |_, window, cx| {
                 let _gone = pressed.update(cx, |shell, cx| {
+                    window.focus(&shell.focus, cx);
                     follow(shell, target.clone(), cx);
                     cx.notify();
                 });
@@ -301,8 +402,9 @@ fn body(shell: &Shell, reader: &TicketReader, cx: &Context<'_, Shell>) -> AnyEle
                 .child(div().flex().child(
                     Button::new("ticket-retry", "Try again", &shell.theme).on_press(
                         TICKET_RETRY,
-                        move |_, _, cx| {
+                        move |_, window, cx| {
                             let _gone = retrying.update(cx, |shell, cx| {
+                                window.focus(&shell.focus, cx);
                                 retry(shell, cx);
                                 cx.notify();
                             });

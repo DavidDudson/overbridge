@@ -650,10 +650,13 @@ fn a_picked_key_change_brings_back_a_hidden_diff_and_selects_its_lines(cx: &mut 
 
 #[gpui::test]
 fn the_ticket_reader_opens_follows_a_link_and_walks_back_out(cx: &mut TestAppContext) {
-    const TICKET: &str = r#"{"id":"7","kind":"Issue","title":"Reader","url":"","status":"OPEN","assignees":[],"fields":[],"description":"<img src=x>","comments":[],"commentCount":0,"parent":{"id":"3","repo":"acme/app","title":"Epic","status":"OPEN"},"children":[]}"#;
+    const TICKET: &str = r#"{"id":"ID","kind":"Issue","title":"Reader","url":"","status":"OPEN","assignees":[],"fields":[],"description":"<img src=x>","comments":[],"commentCount":0,"parent":{"id":"3","repo":"acme/app","title":"Epic","status":"OPEN"},"children":[]}"#;
     const ROWS: &str = include_str!("../../../proto/fixtures/gui/gui-worklist.full.json");
     let dir = std::env::temp_dir().join(format!("obg-ticket-{}", std::process::id()));
-    let (_, _posted) = crate::test_obd::fake_obd(&dir, "{}", TICKET);
+    let (_, _posted) = crate::test_obd::fake_obd_routed(&dir, "{}", |request| {
+        let id = request.split_once("?id=").map_or("", |(_, rest)| rest);
+        TICKET.replace("ID", id.split(['&', ' ']).next().unwrap_or_default())
+    });
     let (shell, cx) = work_shell(cx, Some(dir.join("obd.sock")));
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
@@ -668,8 +671,11 @@ fn the_ticket_reader_opens_follows_a_link_and_walks_back_out(cx: &mut TestAppCon
     cx.run_until_parked();
     let shown = |shell: &Shell| {
         let reader = shell.work.ticket.open.as_ref()?;
-        let read = matches!(reader.read(), TicketRead::Shown(_));
-        Some((reader.target()?.id.clone(), read))
+        let loaded = match reader.read() {
+            TicketRead::Shown(doc) => doc.id.clone(),
+            TicketRead::Loading | TicketRead::Failed(_) => String::new(),
+        };
+        Some((reader.target()?.id.clone(), loaded))
     };
     let mut after = |keys: &str| {
         cx.simulate_keystrokes(keys);
@@ -693,18 +699,34 @@ fn the_ticket_reader_opens_follows_a_link_and_walks_back_out(cx: &mut TestAppCon
         shell.update(cx, |shell, _| shown(shell))
     };
     let walked = after("backspace");
+    // the first link is picked and opened by key alone
+    let picked = after("n enter");
+    let returned = after("backspace");
     // the full diff covers the reader, so the first Escape is the diff's
     let seen = [
         opened,
         followed,
         walked,
+        picked,
+        returned,
         after("alt-shift-d escape"),
         after("escape"),
     ];
 
     let _removed = std::fs::remove_dir_all(&dir);
-    let read = |id: &str| Some((id.to_owned(), true));
-    assert_eq!(seen, [read("2"), read("3"), read("2"), read("2"), None]);
+    let read = |id: &str| Some((id.to_owned(), id.to_owned()));
+    assert_eq!(
+        seen,
+        [
+            read("2"),
+            read("3"),
+            read("2"),
+            read("3"),
+            read("2"),
+            read("2"),
+            None
+        ]
+    );
 }
 
 #[gpui::test]

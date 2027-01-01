@@ -277,7 +277,7 @@ mod shell_window;
 #[path = "split_view.rs"]
 mod split_view;
 #[path = "ticket_host.rs"]
-mod ticket_host;
+pub(crate) mod ticket_host;
 #[path = "top_panels.rs"]
 mod top_panels;
 #[path = "view_mode_host.rs"]
@@ -2730,6 +2730,9 @@ impl Shell {
     fn place(&self) -> Place {
         if self.full_diff().is_some() {
             return Place::Diff;
+        }
+        if ticket_host::shown(self) {
+            return Place::Ticket;
         }
         match self.layers.overlay {
             Overlay::Composer => Place::Composer,

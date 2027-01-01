@@ -817,12 +817,12 @@ pub(super) fn work_panel(
             start: move |repo: &str, _: &mut Window, cx: &mut App| {
                 let _gone = starter.update(cx, |shell, cx| start_ticket(shell, repo, cx));
             },
-            read: move |_: &str, _: &mut Window, cx: &mut App| {
+            read: move |_: &str, window: &mut Window, cx: &mut App| {
                 reader
                     .update(cx, |shell, cx| {
                         shell.tabs.work().ask_reader();
                         if let Some(reader) = shell.tabs.work().take_reader() {
-                            ticket_host::open(shell, reader, cx);
+                            ticket_host::open(shell, reader, window, cx);
                         }
                         cx.notify();
                     })
@@ -895,7 +895,7 @@ pub(super) fn after_work(
     cx: &mut Context<'_, Shell>,
 ) {
     if let Some(reader) = this.tabs.work().take_reader() {
-        ticket_host::open(this, reader, cx);
+        ticket_host::open(this, reader, window, cx);
     }
     if consumed {
         this.work

@@ -141,6 +141,21 @@
     ]
   },
   {
+    "title": "Ticket reader",
+    "rows": [
+      ["j down", "Move down"],
+      ["k up", "Move up"],
+      ["space", "Page down"],
+      ["n", "Pick the next link"],
+      ["p", "Pick the previous link"],
+      ["enter", "Open the picked link"],
+      ["backspace", "Go back"],
+      ["r", "Read the ticket again"],
+      ["o", "Open in browser"],
+      ["esc q", "Close"]
+    ]
+  },
+  {
     "title": "Reviews",
     "rows": [
       ["j down", "Move down"],
