@@ -2,8 +2,9 @@
 
 use std::path::PathBuf;
 
-use ob_fs::{FsError, LockPolicy, SystemPace, UpdateError, read_json, update_json};
+use ob_fs::{LockPolicy, SystemPace, UpdateError, update_json};
 use ob_git::GitRead;
+use ob_proto::state_view::{self, Claim, Record, StateError, Workspaces};
 use serde_json::{Map, Value, json};
 
 use crate::Env;
@@ -11,7 +12,8 @@ use crate::failure::Failure;
 use crate::listed::{Probe, Unlisted, review_row};
 use crate::rules::{RiskRequest, js_trim, parse_risk, summary_problem};
 
-type Record = Map<String, Value>;
+/// A record or a mark as written, to change in place.
+type Fields = Map<String, Value>;
 
 const ICEBOX_LOCAL_REVIEW: &str = "local review";
 const ICEBOX_FROZEN: &str = "frozen";
@@ -28,18 +30,31 @@ fn no_workspace(name: &str) -> Failure {
     Failure(format!("no workspace '{name}'"))
 }
 
-/// Read without the lock.
-fn read_record(env: &Env<'_>, name: &str) -> Result<Record, Failure> {
-    let state: Option<Value> =
-        read_json(&state_file(env)).map_err(|fault: FsError| Failure(fault.to_string()))?;
+fn damaged(fault: &StateError) -> Failure {
+    Failure(fault.to_string())
+}
 
-    state
-        .as_ref()
-        .and_then(|root| root.get("workspaces"))
-        .and_then(|all| all.get(name))
-        .and_then(Value::as_object)
-        .cloned()
-        .ok_or_else(|| no_workspace(name))
+/// Read without the lock; none without a `state.json`.
+fn read_state(env: &Env<'_>) -> Result<Option<Value>, Failure> {
+    state_view::read(std::fs::read_to_string(state_file(env))).map_err(|fault| damaged(&fault))
+}
+
+fn record_of<'state>(state: &'state Value, name: &str) -> Result<Record<'state>, Failure> {
+    let record = Workspaces::of(state)
+        .and_then(|all| all.record(name))
+        .map_err(|fault| damaged(&fault))?
+        .ok_or_else(|| no_workspace(name))?;
+    record.check().map_err(|fault| damaged(&fault))?;
+
+    Ok(record)
+}
+
+fn claims_of(record: Record<'_>) -> Result<Vec<Claim<'_>>, Failure> {
+    record.claims().map_err(|fault| damaged(&fault))
+}
+
+fn claims_pr(claim: Claim<'_>) -> Result<bool, Failure> {
+    Ok(claim.pr().map_err(|fault| damaged(&fault))?.is_some())
 }
 
 /// `--ws`, else the bound one; it must be in `state.json`.
@@ -48,57 +63,60 @@ pub(crate) fn require_ws(env: &Env<'_>, explicit: Option<&str>) -> Result<String
         .or(env.name)
         .ok_or("not inside a workspace. cd into one or pass --ws <name>")?;
 
-    read_record(env, name)?;
+    let state = read_state(env)?.ok_or_else(|| no_workspace(name))?;
+    record_of(&state, name)?;
 
     Ok(name.to_owned())
 }
 
-fn repos_of(record: &Record) -> Vec<String> {
-    record
-        .get("repos")
-        .and_then(Value::as_object)
-        .map_or_default(|repos| repos.keys().cloned().collect())
+fn repos_of(record: Record<'_>) -> Result<Vec<String>, Failure> {
+    Ok(claims_of(record)?
+        .into_iter()
+        .map(|claim| claim.repo().to_owned())
+        .collect())
 }
 
-fn has_pr(record: &Record) -> bool {
-    record
-        .get("repos")
-        .and_then(Value::as_object)
-        .is_some_and(|repos| {
-            repos
-                .values()
-                .any(|claim| claim.get("pr").is_some_and(|pr| !pr.is_null()))
-        })
+fn has_pr(record: Record<'_>) -> Result<bool, Failure> {
+    claims_of(record)?
+        .into_iter()
+        .try_fold(false, |found, claim| Ok(found || claims_pr(claim)?))
 }
 
 /// True while each repo the mark names is at the recorded commit and has no PR.
-fn awaits_review(env: &Env<'_>, git: &impl GitRead, name: &str, record: &Record) -> bool {
+fn awaits_review(env: &Env<'_>, git: &impl GitRead, record: Record<'_>) -> Result<bool, Failure> {
+    let name = record.name();
     let Some(heads) = record
+        .fields()
         .get("localReview")
         .and_then(|mark| mark.get("heads"))
         .and_then(Value::as_object)
     else {
-        return false;
+        return Ok(false);
     };
-    let repos = record.get("repos").and_then(Value::as_object);
+    let claims = claims_of(record)?;
 
-    !heads.is_empty()
-        && heads.iter().all(|(repo, sha)| {
-            let claim = repos.and_then(|found| found.get(repo));
-            let at = git.head_sha(&worktree(env, name, repo));
+    heads
+        .iter()
+        .try_fold(!heads.is_empty(), |awaits, (repo, sha)| {
+            if !awaits {
+                return Ok(false);
+            }
+            let claim = claims.iter().find(|claim| claim.repo() == repo);
+            let unshipped = claim
+                .map(|claim| claims_pr(*claim))
+                .transpose()?
+                .is_some_and(|has_pr| !has_pr);
 
-            claim.is_some_and(|claim| claim.get("pr").is_none_or(Value::is_null))
-                && at.is_some_and(|found| sha.as_str() == Some(found.as_str()))
+            Ok(unshipped
+                && git
+                    .head_sha(&worktree(env, name, repo))
+                    .is_some_and(|found| sha.as_str() == Some(found.as_str())))
         })
 }
 
-fn heads_of(
-    env: &Env<'_>,
-    git: &impl GitRead,
-    name: &str,
-    record: &Record,
-) -> Result<Record, Failure> {
-    let heads: Record = repos_of(record)
+fn heads_of(env: &Env<'_>, git: &impl GitRead, record: Record<'_>) -> Result<Fields, Failure> {
+    let name = record.name();
+    let heads: Fields = repos_of(record)?
         .into_iter()
         .filter_map(|repo| {
             let sha = git.head_sha(&worktree(env, name, &repo))?;
@@ -134,7 +152,7 @@ fn with_state<Out>(
     }
 }
 
-fn record_mut<'state>(state: &'state mut Value, name: &str) -> Result<&'state mut Record, Failure> {
+fn record_mut<'state>(state: &'state mut Value, name: &str) -> Result<&'state mut Fields, Failure> {
     state
         .get_mut("workspaces")
         .and_then(Value::as_object_mut)
@@ -154,14 +172,15 @@ pub(crate) fn ready(
         return Err(problem.into());
     }
     let name = require_ws(env, explicit)?;
-    let current = read_record(env, &name)?;
+    let state = read_state(env)?.ok_or_else(|| no_workspace(&name))?;
+    let current = record_of(&state, &name)?;
 
-    if !ob_config::needs_local_review(env.root, repos_of(&current), env.vocabulary) {
+    if !ob_config::needs_local_review(env.root, repos_of(current)?, env.vocabulary) {
         return Err(Failure(format!(
             "{name} needs no local review. Commit the work and ship it with the ship-pr skill."
         )));
     }
-    let dirty: Vec<String> = repos_of(&current)
+    let dirty: Vec<String> = repos_of(current)?
         .into_iter()
         .filter(|repo| git.is_dirty(&worktree(env, &name, repo)))
         .collect();
@@ -173,7 +192,7 @@ pub(crate) fn ready(
         )));
     }
 
-    if has_pr(&current) {
+    if has_pr(current)? {
         return Err(Failure(format!(
             "{name} already has a PR. Local review is for unshipped work. Push to the PR."
         )));
@@ -181,8 +200,8 @@ pub(crate) fn ready(
     let text = js_trim(summary.unwrap_or_default()).to_owned();
 
     with_state(env, |state| {
+        let heads = heads_of(env, git, record_of(state, &name)?)?;
         let record = record_mut(state, &name)?;
-        let heads = heads_of(env, git, &name, record)?;
         let kept = record
             .get("localReview")
             .filter(|mark| mark.get("heads").and_then(Value::as_object) == Some(&heads))
@@ -214,13 +233,8 @@ pub(crate) fn ready(
 
 /// Why the Local review tab leaves `name` out, or `None` when it lists it.
 fn unlisted(env: &Env<'_>, git: &impl GitRead, name: &str) -> Result<Option<Unlisted>, Failure> {
-    let state: Value = read_json(&state_file(env))
-        .map_err(|fault: FsError| Failure(fault.to_string()))?
-        .ok_or_else(|| no_workspace(name))?;
-    let record = state
-        .get("workspaces")
-        .and_then(|all| all.get(name))
-        .ok_or_else(|| no_workspace(name))?;
+    let state = read_state(env)?.ok_or_else(|| no_workspace(name))?;
+    let record = record_of(&state, name)?;
     let probe = Probe {
         now_ms: env.now_ms,
         alive: &env.alive,
@@ -228,7 +242,7 @@ fn unlisted(env: &Env<'_>, git: &impl GitRead, name: &str) -> Result<Option<Unli
         items_of: &|armada| ob_fs::armada_items(env.meta, armada),
     };
 
-    Ok(review_row(&state, name, record, probe).err())
+    Ok(review_row(&state, record, probe).err())
 }
 
 /// Returns the line to print.
@@ -255,19 +269,21 @@ pub(crate) fn risk(
     let name = require_ws(env, explicit)?;
 
     let added = with_state(env, |state| {
-        let record = record_mut(state, &name)?;
+        let view = record_of(state, &name)?;
 
-        if !record.contains_key("localReview") || !awaits_review(env, git, &name, record) {
+        if !view.has("localReview") || !awaits_review(env, git, view)? {
             return Err(Failure(format!(
                 "{name} is not awaiting local review (no mark, or a commit or PR cleared it). Run local-review ready, then mark its risky chunks."
             )));
         }
-        let existing = record
+        let existing = view
+            .fields()
             .get("localReview")
             .and_then(|mark| mark.get("risks"))
             .and_then(Value::as_array)
             .map_or(0, Vec::len);
-        let parsed = parse_risk(request, &repos_of(record), existing)?;
+        let parsed = parse_risk(request, &repos_of(view)?, existing)?;
+        let record = record_mut(state, &name)?;
         let Some(Value::Object(mark)) = record.get_mut("localReview") else {
             return Err(no_workspace(&name));
         };

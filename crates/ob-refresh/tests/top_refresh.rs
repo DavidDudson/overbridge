@@ -210,7 +210,7 @@ fn check(fixture: &str, out: &str, ws: &str) {
         shared: Shared::NONE,
     };
 
-    let found = read(&env, &["--ws", ws], &ports).unwrap();
+    let found = read(&env, &["--ws", ws], &ports).unwrap().unwrap();
     let (written, cache) = (found.text, found.cache);
     let message: Vec<String> = cache
         .get("message")
@@ -290,7 +290,7 @@ fn served(
     };
     let mut args = args.to_vec();
     args.extend(["--ws", ws]);
-    let found = read(&env, &args, &ports).unwrap();
+    let found = read(&env, &args, &ports).unwrap().unwrap();
     let text = masked(&found.text, root.to_str().unwrap(), ws);
 
     (found.cache, text, asked.into_inner())
@@ -434,7 +434,10 @@ fn a_refresh_records_each_claimed_pr_in_the_outcome_record() {
         shared: Shared::NONE,
     };
 
-    let cache = read(&env, &["--ws", "merged"], &ports).unwrap().cache;
+    let cache = read(&env, &["--ws", "merged"], &ports)
+        .unwrap()
+        .unwrap()
+        .cache;
     let outcome = ob_fs::outcome::read(&env.meta(), "merged")
         .unwrap()
         .unwrap();
@@ -493,7 +496,7 @@ fn a_rule_needing_the_work_list_keeps_the_last_class_while_it_is_unknown() {
         held: &kept,
         shared: Shared::NONE,
     };
-    let cache = read(&env, &["--ws", "ws"], &ports).unwrap().cache;
+    let cache = read(&env, &["--ws", "ws"], &ports).unwrap().unwrap().cache;
 
     assert_eq!(
         (&cache["priority"], &cache["priorityIcon"]),

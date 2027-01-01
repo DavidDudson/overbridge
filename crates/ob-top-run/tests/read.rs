@@ -52,7 +52,7 @@ fn a_workspace_is_read_from_its_files_and_the_held_top() {
         name: None,
         vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
     };
-    let scope = workspace_scope(&env, "w1");
+    let scope = workspace_scope(&env, "w1").expect("scope");
     let sys = System::new(&env, &held);
     let got = sys.snapshot("w1", &scope);
     let at = root.display();
@@ -87,7 +87,29 @@ fn a_repo_whose_config_cannot_be_read_offers_nothing() {
         name: None,
         vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
     };
-    let got = System::new(&env, &held).snapshot("w1", &workspace_scope(&env, "w1"));
+    let scope = workspace_scope(&env, "w1").expect("scope");
+    let got = System::new(&env, &held).snapshot("w1", &scope);
 
     assert_eq!((got.custom.len(), got.apps.len()), (0, 0));
+}
+
+#[test]
+fn a_damaged_state_is_reported() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let root = fs::canonicalize(dir.path()).expect("root");
+
+    put(&root.join(".overbridge/state.json"), "not json");
+    let env = Env {
+        root: root.clone(),
+        cwd: root,
+        name: None,
+        vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
+    };
+
+    assert_eq!(
+        workspace_scope(&env, "w1")
+            .err()
+            .map(|fault| fault.to_string()),
+        Some("state.json: expected ident at line 1 column 2".to_owned())
+    );
 }

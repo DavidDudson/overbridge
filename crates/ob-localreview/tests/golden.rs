@@ -277,3 +277,50 @@ fn status_and_ready_name_why_a_marked_workspace_is_not_listed() -> Res<()> {
 
     Ok(())
 }
+
+#[test]
+fn risk_names_a_damaged_claim_pr() -> Res<()> {
+    let dir = tempfile::tempdir()?;
+    let meta = dir.path().join(".overbridge");
+    fs::create_dir_all(&meta)?;
+    let state = r#"{"workspaces":{"w":{"repos":{"app":{"branch":"feat/1-x","pr":"7"}},"localReview":{"heads":{"app":"abc"}}}}}"#;
+    fs::write(meta.join("state.json"), state)?;
+    let env = Env {
+        vocabulary: ob_provider_all::PROVIDERS.vocabulary(),
+        root: dir.path(),
+        meta: &meta,
+        name: None,
+        now_ms: NOW_MS,
+        alive: |_| false,
+    };
+    let args = [
+        "local-review",
+        "risk",
+        "--file",
+        "a.ts",
+        "--why",
+        "core",
+        "--ws",
+        "w",
+    ]
+    .map(str::to_owned);
+
+    let reply = run(&args, &env);
+
+    assert_eq!(
+        reply.stderr,
+        "overbridge: state.json: workspaces.w.repos.app.pr is a string, not a PR number\n"
+    );
+    assert_eq!(fs::read_to_string(meta.join("state.json"))?, state);
+
+    let branch = state.replace(r#""feat/1-x","pr":"7""#, "42");
+    fs::write(meta.join("state.json"), &branch)?;
+
+    assert_eq!(
+        run(&args, &env).stderr,
+        "overbridge: state.json: workspaces.w.repos.app.branch is a number, not a string\n"
+    );
+    assert_eq!(fs::read_to_string(meta.join("state.json"))?, branch);
+
+    Ok(())
+}

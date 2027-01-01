@@ -275,7 +275,9 @@ impl Act<'_> {
             Err(why) => return Some(format!("could not read it to check what blocks it: {why}")),
         };
 
-        Self::findings(root, target, &branch).or_else(|| self.blocked(root, target.repo, &pr))
+        Self::findings(root, target, &branch)
+            .unwrap_or_else(Some)
+            .or_else(|| self.blocked(root, target.repo, &pr))
     }
 
     /// The PR's `gh pr view --json` of `fields` and its head branch, or why they were not read.
@@ -294,7 +296,8 @@ impl Act<'_> {
             .ok_or_else(|| failure(&reply))
     }
 
-    fn findings(root: &Path, target: &Target<'_>, branch: &str) -> Option<String> {
+    /// The refusal for undecided findings, or why they were not read.
+    fn findings(root: &Path, target: &Target<'_>, branch: &str) -> Result<Option<String>, String> {
         // a finding names the repo as registered or as GitHub does
         let registered: Vec<String> = ob_config::registry(root)
             .into_iter()
@@ -308,10 +311,9 @@ impl Act<'_> {
             .collect();
         let meta = root.join(".overbridge");
 
-        ob_findings::refusal(
-            branch,
-            &ob_findings::undecided_anywhere(&meta, &names, branch, Some(target.number)),
-        )
+        ob_findings::undecided_anywhere(&meta, &names, branch, Some(target.number))
+            .map(|held| ob_findings::refusal(branch, &held))
+            .map_err(|fault| fault.to_string())
     }
 
     /// Why the word of `gh` or origin on `pr` holds it back.
@@ -366,12 +368,16 @@ impl Act<'_> {
         if !pr.get("autoMergeRequest").is_some_and(Value::is_object) {
             return held("auto-merge is off");
         }
-        let blockers: Vec<String> = Self::findings(root, target, &branch)
+        let (found, unread) = match Self::findings(root, target, &branch) {
+            Ok(found) => (found, None),
+            Err(why) => (None, Some(why)),
+        };
+        let blockers: Vec<String> = found
             .into_iter()
             .chain(self.blockers(root, target.repo, &pr, ship_block::found_blockers))
             .collect();
         if blockers.is_empty() {
-            return held("nothing read blocks it");
+            return held(unread.as_deref().unwrap_or("nothing read blocks it"));
         }
         let said = self.auto(target, false);
 
@@ -1303,8 +1309,12 @@ mod tests {
         #[case] mergeable: &str,
         #[case] armed: &str,
         #[case] want: &str,
+        #[values(r#"{"workspaces":{}}"#, r#"{"workspaces":1}"#)] state: &str,
     ) {
         let root = tempfile::tempdir().unwrap();
+        let meta = root.path().join(".overbridge");
+        std::fs::create_dir_all(&meta).unwrap();
+        std::fs::write(meta.join("state.json"), state).unwrap();
         let reply = |stdout: String| Reply {
             code: 0,
             stdout,
@@ -1336,6 +1346,13 @@ mod tests {
             number: 7,
             head: None,
         });
+
+        let unread = want.ends_with("nothing read blocks it") && state.ends_with(":1}");
+        let want = if unread {
+            "PR #7: held: state.json: workspaces is a number, not a mapping"
+        } else {
+            want
+        };
 
         assert_eq!(said, want);
     }
