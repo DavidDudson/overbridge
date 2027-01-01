@@ -721,7 +721,10 @@ fn reads_worktrees(path: &str) -> bool {
 
 fn reads_diff(core: &Core, path: &str) -> bool {
     (core.diffs().is_some() && reads_worktrees(path))
-        || ((path == PR_DIFF || path == PR_THREADS) && core.pr_diff().is_some())
+        || ((path == PR_DIFF
+            || path == PR_THREADS
+            || path.starts_with(crate::finished_diff_run::PREFIX))
+            && core.pr_diff().is_some())
 }
 
 /// Pick the route.

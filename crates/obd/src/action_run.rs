@@ -7,6 +7,7 @@
 //! installed, otherwise the upstream answers.
 
 use ob_proto::state::{Standing, record_standing};
+use ob_proto::state_view::{StateError, Workspaces};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -422,19 +423,17 @@ fn binding_run(
 }
 
 fn ship_request(meta: &Path, ws: &str) -> Result<(), String> {
-    let bytes =
-        std::fs::read(meta.join("state.json")).map_err(|error| format!("state.json: {error}"))?;
-    let state: serde_json::Value =
-        serde_json::from_slice(&bytes).map_err(|error| format!("state.json: {error}"))?;
-    let record = state
-        .get("workspaces")
-        .and_then(|all| all.get(ws))
+    let damaged = |error: StateError| error.to_string();
+    let state = crate::state_read::value(meta)
+        .map_err(damaged)?
+        .ok_or("there is no state.json")?;
+    let record = Workspaces::of(&state)
+        .and_then(|all| all.record(ws))
+        .map_err(damaged)?
         .ok_or_else(|| format!("there is no workspace {ws}"))?;
 
-    if record.get("iceboxed").is_some() {
-        let held = record
-            .as_object()
-            .and_then(|record| record_standing(record, |armada| ob_fs::armada_items(meta, armada)))
+    if record.has("iceboxed") {
+        let held = record_standing(record.fields(), |armada| ob_fs::armada_items(meta, armada))
             .unwrap_or(Standing::Iceboxed)
             .phrase();
 
