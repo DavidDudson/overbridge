@@ -347,6 +347,7 @@ mod tests {
             title: format!("title of {id}"),
             url: format!("https://example.test/{id}"),
             status,
+            state: None,
             labels: Vec::new(),
             blocked_by: Vec::new(),
             finished_blockers: Vec::new(),

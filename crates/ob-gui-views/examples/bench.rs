@@ -124,6 +124,7 @@ fn ticket(index: usize) -> WorkRow {
         title: format!("ticket number {index} with a title of ordinary length"),
         url: format!("https://example.test/ENG-{index}"),
         status: WorkStatus::Todo,
+        state: None,
         labels: vec!["bug".to_owned()],
         blocked_by: Vec::new(),
         finished_blockers: Vec::new(),

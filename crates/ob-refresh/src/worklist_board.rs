@@ -708,6 +708,7 @@ fn rows_from_graphql(
             fields.push(("parent", json!(key_of(repo, &id_of(parent.get("number"))?))));
         }
         fields.extend(hierarchy(repo, count, levels)?);
+        fields.extend(column.map(|name| ("state", json!(name))));
 
         rows.push(row_json(fields));
     }
@@ -969,7 +970,7 @@ fn rows_from_project(
             None => opt_str(item.get("title"))?.unwrap_or_default(),
         };
 
-        rows.push(row_json(vec![
+        let mut fields = vec![
             ("repo", json!(repo)),
             ("id", json!(id_of(ch.get("number"))?)),
             ("title", json!(title)),
@@ -978,7 +979,13 @@ fn rows_from_project(
             ("labels", json!(labels)),
             ("blockedBy", json!([])),
             ("updatedAt", json!("")),
-        ]));
+        ];
+        fields.extend(
+            item_status
+                .filter(|name| !name.is_empty())
+                .map(|name| ("state", json!(name))),
+        );
+        rows.push(row_json(fields));
     }
 
     Ok(rows)

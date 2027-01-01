@@ -691,6 +691,10 @@ fn ticket_row(listing: &Listing<'_>, issue: &Value, info: &Info) -> Result<Value
         Some(part) => opt_str(part.get("displayName"))?,
         None => None,
     };
+    let state = match opt_obj(field("status"))? {
+        Some(part) => opt_str(part.get("name"))?,
+        None => None,
+    };
     let mut row = vec![
         ("repo", json!(project)),
         ("repos", json!(repos)),
@@ -699,11 +703,7 @@ fn ticket_row(listing: &Listing<'_>, issue: &Value, info: &Info) -> Result<Value
         ("url", json!(browse_url(base, &info.key))),
         (
             "status",
-            json!(status_from_column(
-                opt_str(opt_obj(field("status"))?.and_then(|string| string.get("name")))?
-                    .as_deref(),
-                &Columns::new()
-            )),
+            json!(status_from_column(state.as_deref(), &Columns::new())),
         ),
         ("labels", json!(str_list(field("labels"))?)),
         ("blockedBy", json!(open_linked(issue, "inwardIssue")?)),
