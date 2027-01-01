@@ -1,6 +1,6 @@
 use gpui::{MouseButton, MouseUpEvent, TestAppContext, VisualTestContext};
 use ob_gui_api::Workspaces;
-use ob_gui_diff_gpui::Command;
+use ob_gui_diff_gpui::{Command, FileKey};
 use ob_gui_views::ProposalSubject;
 use pretty_assertions::assert_eq;
 
@@ -4688,7 +4688,7 @@ fn a_mouse_pick_in_the_diff_reaches_the_editor(cx: &mut TestAppContext) {
             };
             shell.diff.over.back.insert("work".to_owned(), back);
             let pick = Pick::Open {
-                file: 0,
+                file: FileKey::of("", "a.txt"),
                 line: Some(2),
                 target: OpenIn::Editor,
             };
@@ -4708,7 +4708,7 @@ fn a_review_file_needs_the_review_workspace_open(cx: &mut TestAppContext) {
     let notice = cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
             let asked = diff_open::Asked {
-                file: 0,
+                file: FileKey::of("", "a.txt"),
                 line: None,
                 target: OpenIn::Editor,
             };

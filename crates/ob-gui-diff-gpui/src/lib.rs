@@ -8,6 +8,6 @@ mod syntax;
 pub use keys::{Command, Effect, Event, OpenIn, SCOPES, apply, command, next_scope, scope_label};
 pub use ob_diffview::{HunkId, Mode};
 pub use ob_gui_diff::{DiffPrefs, Highlight, Seen, Signatures, Viewed};
-pub use pane::{DiffConfig, DiffPane, OnPick, Pick, RowMenu, RowTarget};
+pub use pane::{DiffConfig, DiffPane, FileKey, OnPick, Pick, RowMenu, RowTarget};
 pub use rows::{Cell, Flag, HiddenFile, RowView, Segment, Tone, row_view};
 pub use syntax::Syntax;

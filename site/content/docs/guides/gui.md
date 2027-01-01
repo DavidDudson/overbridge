@@ -196,7 +196,7 @@ Added text is green and removed text red, with no background behind the line. On
 
 ## Opening a file from the diff
 
-**Open** on a file's heading opens that file in your IDE. A right click on a diff line offers **Open in editor** and **Open in IDE**, both at that line. The editor opens inside the window; the IDE is the one named by `IDE_EDITOR` or the workspace menu, with the workspace as its project. It works in the workspace diff, the agent's diff panel and the Reviews screen. A deleted file has nothing to open.
+**Open** on a file's heading opens that file in your IDE. A right click on a diff line offers **Open in editor** and **Open in IDE**, both at that line. The editor opens inside the window; the IDE is the one named by `IDE_EDITOR` or the workspace menu, with the workspace as its project. VS Code, Cursor, Zed, IntelliJ IDEA, PyCharm, WebStorm, GoLand, CLion and RustRover go to the line, and any other IDE opens the file. It works in the workspace diff, the agent's diff panel and the Reviews screen, where the pull request's review workspace must be open with the file checked out. A deleted file has nothing to open.
 
 {{<demo name="gui-diff-open" />}}
 

@@ -1,6 +1,7 @@
 //! State and logic stay in `ob-gui-diff`; only this file of the crate names the toolkit.
 
 use std::cell::Cell as Shared;
+use std::hash::{DefaultHasher, Hash as _, Hasher as _};
 use std::rc::Rc;
 
 use gpui::{
@@ -210,17 +211,30 @@ pub enum Pick {
     Command(Command),
     /// Opens a file of the diff, at a line when a row gave one.
     Open {
-        file: usize,
+        file: FileKey,
         line: Option<usize>,
         target: OpenIn,
     },
+}
+
+/// A file by repo and path, so a pick made before a re-read still names it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FileKey(u64);
+
+impl FileKey {
+    #[must_use]
+    pub fn of(repo: &str, path: &str) -> Self {
+        let mut hasher = DefaultHasher::new();
+        (repo, path).hash(&mut hasher);
+        Self(hasher.finish())
+    }
 }
 
 /// A drawn row that stands for a file, and a line of it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct RowTarget {
     pub row: usize,
-    pub file: usize,
+    pub file: FileKey,
     pub line: Option<usize>,
 }
 
@@ -270,7 +284,7 @@ struct Gutter<'a> {
     new: bool,
     on_pick: Option<&'a OnPick>,
     /// Set where the row's file can be opened.
-    open: Option<(&'a OnPick, usize)>,
+    open: Option<(&'a OnPick, FileKey)>,
 }
 
 #[derive(Debug, PartialEq)]
@@ -911,7 +925,9 @@ impl DiffPane {
         match pick {
             Pick::Wheel(pixels) => self.wheel_body(pixels),
             Pick::Open { file, line, target } => {
-                self.effects.push(Effect::Edit { file, line, target });
+                if let Some(file) = self.find(file) {
+                    self.effects.push(Effect::Edit { file, line, target });
+                }
             }
             Pick::ColumnWheel(pixels) => self.wheel_column(pixels),
             Pick::Comment(row, side) if self.commenting => {
@@ -1137,9 +1153,21 @@ impl DiffPane {
         Some((repo, diff.path.as_str()))
     }
 
+    #[must_use]
+    pub fn file_key(&self, file: usize) -> Option<FileKey> {
+        let (repo, path) = self.location(file)?;
+        Some(FileKey::of(repo, path))
+    }
+
+    /// Where `file` is now; None once the diff no longer holds it.
+    #[must_use]
+    pub fn find(&self, file: FileKey) -> Option<usize> {
+        (0..self.state.files().len()).find(|&at| self.file_key(at) == Some(file))
+    }
+
     fn row_target(&self, row: usize) -> Option<RowTarget> {
         let (file, line) = self.state.row_target(row)?;
-        self.location(file)?;
+        let file = self.file_key(file)?;
         Some(RowTarget { row, file, line })
     }
 
@@ -1716,7 +1744,7 @@ impl DiffPane {
         }
     }
 
-    fn open_button(&self, file: usize, on_pick: &OnPick) -> Div {
+    fn open_button(&self, file: FileKey, on_pick: &OnPick) -> Div {
         let button = div()
             .px(px(f32::from(space::S8)))
             .border_1()
@@ -2433,8 +2461,13 @@ mod tests {
         )
         .read_only();
 
+        let picked = pane.file_key(0).expect("a file");
+        let mut files = pane.state().files().to_vec();
+        files.insert(0, file("0.rs", "x"));
+        pane.refresh(files, Vec::new());
+
         pane.pick(Pick::Open {
-            file: 0,
+            file: picked,
             line: Some(1),
             target: OpenIn::Ide,
         });
@@ -2442,13 +2475,13 @@ mod tests {
         assert_eq!(
             pane.take_effects(),
             [Effect::Edit {
-                file: 0,
+                file: 1,
                 line: Some(1),
                 target: OpenIn::Ide,
             }]
         );
         assert_eq!(
-            (pane.location(0), pane.location(1)),
+            (pane.location(1), pane.location(2)),
             (Some(("", "a.rs")), None)
         );
     }

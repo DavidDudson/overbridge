@@ -11,7 +11,7 @@ pub(super) struct DiffArea {
     pub(super) column: DiffColumn,
     pub(super) over: DiffOver,
     pub(super) header: DiffHeader,
-    /// The key handler opens it.
+    /// A file to open once the window is at hand.
     pub(super) edit_request: Option<super::diff_open::Asked>,
     pub(super) error: Failed,
     /// The diff it showed stays up.

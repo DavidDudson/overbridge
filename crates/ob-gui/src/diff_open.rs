@@ -7,7 +7,7 @@ use gpui::{Context, IntoElement as _, Window};
 use ob_env::editors::ide_argv;
 use ob_gui_api::Theme;
 use ob_gui_api::control_ids::{DIFF_OPEN_EDITOR, DIFF_OPEN_IDE};
-use ob_gui_diff_gpui::{DiffPane, OnPick, OpenIn, Pick, RowMenu};
+use ob_gui_diff_gpui::{DiffPane, FileKey, OnPick, OpenIn, Pick, RowMenu};
 
 use super::{MENU_READ, Shell, panel_glue};
 use crate::overlays::context_menu::{ContextMenu, Entry, Item};
@@ -15,8 +15,8 @@ use crate::{launch, more_menu};
 
 /// A file of a diff, and where to open it.
 #[derive(Debug, Clone, Copy)]
-pub(super) struct Asked {
-    pub(super) file: usize,
+pub(super) struct Asked<F = usize> {
+    pub(super) file: F,
     pub(super) line: Option<usize>,
     pub(super) target: OpenIn,
 }
@@ -48,19 +48,33 @@ pub(super) fn row_menu(id: &'static str, theme: &Theme, on_pick: &OnPick) -> Row
     })
 }
 
-/// The file in `folder` of the workspace, which holds the repo `repo` names.
-fn in_workspace(root: &Path, ws: &str, pane: &DiffPane, file: usize) -> Option<PathBuf> {
-    let (repo, path) = pane.location(file)?;
-    // A review names a repo `owner/name`, and its folder is the name.
-    let folder = repo.rsplit('/').next().unwrap_or_default();
+/// The path on disk of `file` of `pane` in workspace `ws`. None if the change deleted it.
+fn in_workspace(
+    root: &Path,
+    ws: &str,
+    claimed: &[&str],
+    pane: &DiffPane,
+    file: FileKey,
+) -> Option<PathBuf> {
+    let (repo, path) = pane.location(pane.find(file)?)?;
 
-    Some(root.join(ws).join(folder).join(path))
+    Some(root.join(ws).join(folder_of(repo, claimed)).join(path))
+}
+
+/// A review names a repo `owner/name`, and its folder is the name, unless the
+/// workspace's one claimed repo is registered under another.
+fn folder_of<'a>(repo: &'a str, claimed: &[&'a str]) -> &'a str {
+    let name = repo.rsplit('/').next().unwrap_or_default();
+    match claimed {
+        [only] if *only != name => only,
+        _ => name,
+    }
 }
 
 /// From the diff panel over the focused workspace.
 pub(super) fn from_panel(
     shell: &mut Shell,
-    asked: Asked,
+    asked: Asked<FileKey>,
     window: &mut Window,
     cx: &mut Context<'_, Shell>,
 ) {
@@ -83,7 +97,7 @@ pub(super) fn from_panel(
         .peek
         .pane
         .as_ref()
-        .and_then(|pane| in_workspace(&shell.root, &ws, pane, asked.file))
+        .and_then(|pane| in_workspace(&shell.root, &ws, &[], pane, asked.file))
     else {
         return;
     };
@@ -93,13 +107,13 @@ pub(super) fn from_panel(
         }
         panel_glue::close_panel(shell, cx);
     }
-    open(shell, (&ws, &path), asked, window, cx);
+    open(shell, (&ws, &path), (asked.line, asked.target), window, cx);
 }
 
 /// From the review diff, whose files are in the review workspace.
 pub(super) fn from_review(
     shell: &mut Shell,
-    asked: Asked,
+    asked: Asked<FileKey>,
     window: &mut Window,
     cx: &mut Context<'_, Shell>,
 ) {
@@ -108,11 +122,20 @@ pub(super) fn from_review(
         cx.notify();
         return;
     };
+    let claimed: Vec<&str> = shell
+        .controller
+        .workspaces()
+        .cards()
+        .iter()
+        .filter(|card| card.ws == ws)
+        .flat_map(|card| &card.claims)
+        .map(|claim| claim.repo.as_str())
+        .collect();
     let Some(path) = shell
         .reviews
         .diff
         .pane()
-        .and_then(|pane| in_workspace(&shell.root, &ws, pane, asked.file))
+        .and_then(|pane| in_workspace(&shell.root, &ws, &claimed, pane, asked.file))
     else {
         return;
     };
@@ -131,7 +154,7 @@ pub(super) fn from_review(
             return;
         }
     }
-    open(shell, (&ws, &path), asked, window, cx);
+    open(shell, (&ws, &path), (asked.line, asked.target), window, cx);
 }
 
 fn editor_is_open(shell: &mut Shell, ws: &str) -> bool {
@@ -145,12 +168,12 @@ fn editor_is_open(shell: &mut Shell, ws: &str) -> bool {
 fn open(
     shell: &mut Shell,
     (ws, path): (&str, &Path),
-    asked: Asked,
+    (line, target): (Option<usize>, OpenIn),
     window: &mut Window,
     cx: &mut Context<'_, Shell>,
 ) {
-    let line = asked.line.and_then(|number| u32::try_from(number).ok());
-    match asked.target {
+    let line = line.and_then(|number| u32::try_from(number).ok());
+    match target {
         OpenIn::Editor => shell.edit_over_diff(ws.to_owned(), (path, line), window, cx),
         OpenIn::Ide => ide(shell, ws, path, line, cx),
     }
@@ -189,4 +212,25 @@ pub(super) fn ide(
         }
     })
     .detach();
+}
+
+#[cfg(test)]
+mod tests {
+    use pretty_assertions::assert_eq;
+
+    use super::*;
+
+    #[test]
+    fn a_review_file_is_looked_for_in_the_claimed_folder() {
+        let cases: [(&[&str], &str); 4] = [
+            (&["web-app"], "web-app"),
+            (&["web"], "web"),
+            (&[], "web-app"),
+            (&["web", "api"], "web-app"),
+        ];
+
+        for (claimed, want) in cases {
+            assert_eq!(folder_of("acme/web-app", claimed), want, "{claimed:?}");
+        }
+    }
 }
