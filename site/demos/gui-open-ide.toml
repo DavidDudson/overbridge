@@ -1,0 +1,7 @@
+description = "The header's Open in IDE button lists the workspace's repos with their IDEs. Picking one with no IDE says how to set it."
+width = 1280
+height = 720
+video = "gui-open-ide-1540559c.mp4"
+video_sha256 = "1540559c6bd1ce2497ed312c8e244570d4fbf277033b7396a4a87a584e8ac69f"
+poster = "gui-open-ide-3ee4db59.png"
+poster_sha256 = "3ee4db59c318f08e705c4c1c33adffe9dae53d42346ebfcca9d093e087f64ab8"
