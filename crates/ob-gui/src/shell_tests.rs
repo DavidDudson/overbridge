@@ -2696,7 +2696,7 @@ fn ctrl_o_draws_a_commands_output_in_the_diffs_place_and_closing_gives_the_diff_
 ) {
     const SIDEBAR: &str = include_str!("../../../proto/fixtures/gui/gui-sidebar.full.json");
     let ran = serde_json::json!({ "state": "running", "next": 2, "events": [
-        { "type": "tool-start", "id": "t1", "name": "Bash", "input": "cargo test", "reason": "Test" },
+        { "type": "tool-start", "id": "t1", "name": "Bash", "input": "make test", "reason": "Test" },
         { "type": "tool-end", "id": "t1", "output": "running\nerror: no", "failed": true },
     ] });
     let (shell, cx) = bare_shell(cx);

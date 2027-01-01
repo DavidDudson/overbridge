@@ -69,7 +69,7 @@ mod tests {
     fn errors_start_a_line_before_the_first_one() {
         // (case, output, first line shown)
         let cases = [
-            ("cargo", "Checking a\nerror: bad\n  --> a.rs:1", Some(0)),
+            ("make", "Checking a\nerror: bad\n  --> a.rs:1", Some(0)),
             ("rustc code", "a\nb\nerror[E0308]: types", Some(1)),
             ("test", "running 1\nt ... FAILED", Some(0)),
             ("tsc", "ok\nok\na.ts(1,2): error TS2322: no", Some(1)),

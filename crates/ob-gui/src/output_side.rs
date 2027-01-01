@@ -403,12 +403,12 @@ mod tests {
 
     #[test]
     fn only_a_plain_check_that_ran_can_run_again() {
-        const CHECK: &str = "overbridge check app -- cargo test";
+        const CHECK: &str = "overbridge check app -- make test";
         let rows = [
             (CHECK, false, "", true),
             (CHECK, true, "boom\noverbridge check failed [test]", true),
             (CHECK, true, "Permission denied for Bash", false),
-            ("cargo test", false, "", false),
+            ("make test", false, "", false),
             ("overbridge check app -- a\nrm b", false, "", false),
         ];
 
