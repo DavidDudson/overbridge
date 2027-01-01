@@ -707,6 +707,17 @@ pub fn rm_call(workspace: &str) -> ActionCall {
     ActionCall::new(Action::Rm, [("workspace", workspace.into())])
 }
 
+/// Set one agent-risk setting of `workspace`, or reset it with no `value`.
+#[must_use]
+pub fn override_call(workspace: &str, key: &str, value: Option<&str>) -> ActionCall {
+    ActionCall::new(
+        Action::Override,
+        [("workspace", workspace.into()), ("key", key.into())]
+            .into_iter()
+            .chain(value.map(|value| ("value", value.into()))),
+    )
+}
+
 #[must_use]
 pub fn cleanup_call(workspace: &str) -> ActionCall {
     ActionCall::new(

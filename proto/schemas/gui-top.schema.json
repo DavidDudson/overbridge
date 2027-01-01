@@ -776,6 +776,35 @@
         "state"
       ],
       "type": "object"
+    },
+    "TopRisk": {
+      "description": "One agent-risk setting as the workspace holds it.",
+      "properties": {
+        "key": {
+          "type": "string"
+        },
+        "label": {
+          "type": "string"
+        },
+        "next": {
+          "description": "The value a press sets.",
+          "type": "string"
+        },
+        "overridden": {
+          "type": "boolean"
+        },
+        "value": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "key",
+        "label",
+        "value",
+        "overridden",
+        "next"
+      ],
+      "type": "object"
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -827,6 +856,13 @@
           "type": "null"
         }
       ]
+    },
+    "risk": {
+      "description": "The agent-risk settings of the workspace; none from a server that predates them.",
+      "items": {
+        "$ref": "#/$defs/TopRisk"
+      },
+      "type": "array"
     },
     "state": {
       "anyOf": [

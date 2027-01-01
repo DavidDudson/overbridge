@@ -49,6 +49,7 @@ pub(crate) fn top(held: Option<&Value>, ws: &str) -> TopInput {
         ws: ws.to_owned(),
         cache,
         state: None,
+        risk: Vec::new(),
     }
 }
 

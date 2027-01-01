@@ -3,8 +3,8 @@
 //! Tracker and PR text is stripped of control characters. Nothing here runs a command: the shell carries out an [`Action`].
 
 use ob_gui_api::{
-    Header, HeaderCard, HeaderChecks, HeaderJob, HeaderLayer, HeaderPr, HeaderRepo, JobState,
-    MainCheck, PrState, Priority, Reviewer,
+    Header, HeaderCard, HeaderChecks, HeaderJob, HeaderLayer, HeaderPr, HeaderRepo, HeaderRisk,
+    JobState, MainCheck, PrState, Priority, Reviewer,
 };
 use ob_proto::gui::{
     ButtonSide, PrStatus, StateCard, StatePending, Top, TopButton, TopItem, TopJob, TopJobState,
@@ -331,6 +331,17 @@ pub fn header(top: &Top) -> Header {
         }),
         repos,
         card: top.state.as_ref().map(header_card),
+        risk: top
+            .risk
+            .iter()
+            .map(|row| HeaderRisk {
+                key: row.key.clone(),
+                label: plain(&row.label),
+                value: plain(&row.value),
+                overridden: row.overridden,
+                next: row.next.clone(),
+            })
+            .collect(),
     }
 }
 

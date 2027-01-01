@@ -15,7 +15,7 @@ use ob_prlist::Bots;
 use ob_proto::agent::TurnSummary;
 use ob_proto::gui::{
     BrowserCard, CheckKind, Component, Components, ContextUse, FeedbackCounts, Figure,
-    FinishedRestart, GroupLook, RequestRow, RequestScript, SidebarDecorator, StateCheck,
+    FinishedRestart, GroupLook, RequestRow, RequestScript, SidebarDecorator, StateCheck, TopRisk,
 };
 use ob_proto::state_view::{self, StateError, Workspaces};
 use ob_request::{Kind, Record, Status, Store, shown};
@@ -1801,6 +1801,40 @@ fn prs_view(
     model(&prs::prs(input))
 }
 
+/// None without a vocabulary to read the config with, or when the overrides cannot be read.
+fn risk_of(
+    meta: &Path,
+    ws: &str,
+    vocabulary: Option<Vocabulary>,
+) -> Result<Vec<TopRisk>, ViewError> {
+    let (Some(root), Some(vocabulary)) = (meta.parent(), vocabulary) else {
+        return Ok(Vec::new());
+    };
+    let Ok(overrides) = ob_config::Overrides::read(root, Some(ws)) else {
+        return Ok(Vec::new());
+    };
+    let read = state_in(meta)?;
+    let repos: Vec<String> = read
+        .workspaces
+        .iter()
+        .filter(|(name, _)| *name == ws)
+        .flat_map(|(_, workspace)| workspace.repos.iter())
+        .map(|(repo, _)| repo.to_owned())
+        .collect();
+
+    Ok(
+        ob_config::risk_rows(root, ws, &repos, &overrides, vocabulary)
+            .map(|row| TopRisk {
+                key: row.setting.key.to_owned(),
+                label: row.setting.label.to_owned(),
+                next: row.next().to_owned(),
+                value: row.value,
+                overridden: row.overridden,
+            })
+            .collect(),
+    )
+}
+
 fn seen_of(
     draw: &Draw<'_>,
     ws: &str,
@@ -1945,6 +1979,7 @@ pub fn view_with(
             let mut input = caches::top(draw.held(&ws), &ws);
 
             input.state = Some(card_of(&draw, &ws, agent.as_ref(), &seen)?);
+            input.risk = risk_of(meta, &ws, draw.vocabulary)?;
             model(&top::top(input))
         }
         ("worklist", None) => {

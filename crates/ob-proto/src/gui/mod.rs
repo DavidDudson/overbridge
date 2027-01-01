@@ -1758,6 +1758,21 @@ pub struct Top {
     /// The workspace's state machine card; absent from a server that predates it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub state: Option<StateCard>,
+    /// The agent-risk settings of the workspace; none from a server that predates them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub risk: Vec<TopRisk>,
+}
+
+/// One agent-risk setting as the workspace holds it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct TopRisk {
+    pub key: String,
+    pub label: String,
+    pub value: String,
+    pub overridden: bool,
+    /// The value a press sets.
+    pub next: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

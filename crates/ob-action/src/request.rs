@@ -54,6 +54,8 @@ pub enum Action {
     RepoAdd,
     /// Save a batch of changes to the app settings. A human decision.
     SettingsSave,
+    /// Set or reset one agent-risk setting of a workspace. A human decision.
+    Override,
     WatchToggle,
     PrReady,
     PrDraft,
@@ -132,7 +134,7 @@ pub enum Action {
 }
 
 /// `parse` looks for a name in this order.
-const ALL: [Action; 76] = [
+const ALL: [Action; 77] = [
     Action::Start,
     Action::New,
     Action::Rm,
@@ -160,6 +162,7 @@ const ALL: [Action; 76] = [
     Action::PendingSubmit,
     Action::FindingDecide,
     Action::SettingsSave,
+    Action::Override,
     Action::RepoAdd,
     Action::WatchToggle,
     Action::PrReady,
@@ -248,6 +251,7 @@ impl Action {
             Self::PendingSubmit => "pending-submit",
             Self::FindingDecide => "finding-decide",
             Self::SettingsSave => "settings-save",
+            Self::Override => "override",
             Self::RepoAdd => "repo-add",
             Self::WatchToggle => "watch-toggle",
             Self::PrReady => "pr-ready",
@@ -322,6 +326,7 @@ impl Action {
                 | Self::PendingSubmit
                 | Self::FindingDecide
                 | Self::SettingsSave
+                | Self::Override
                 | Self::RepoAdd
                 | Self::ProposalDecide
                 | Self::GuessDecide
@@ -652,6 +657,7 @@ fn top_args(
         | Action::PendingSubmit
         | Action::FindingDecide
         | Action::SettingsSave
+        | Action::Override
         | Action::RepoAdd
         | Action::RequestApprove
         | Action::RequestDeny
@@ -1270,6 +1276,7 @@ fn command_words(action: Action) -> Vec<String> {
         | Action::PendingSubmit
         | Action::FindingDecide
         | Action::SettingsSave
+        | Action::Override
         | Action::Block
         | Action::Add
         | Action::AgentStop => {
@@ -1382,6 +1389,7 @@ pub fn argv(action: Action, args: &Map<String, Value>) -> Result<Vec<String>, Re
         Action::PendingComment | Action::PendingSubmit => pending_args(action, args, &mut line)?,
         Action::FindingDecide => finding_args(args, &mut line)?,
         Action::SettingsSave => settings_args(args, &mut line)?,
+        Action::Override => override_args(args, &mut line)?,
         Action::RepoAdd => {
             only(args, &["name", "url"])?;
             line.extend([word(args, "name")?, text(args, "url")?].map(str::to_owned));
@@ -1458,6 +1466,23 @@ fn icebox_args(args: &Map<String, Value>, line: &mut Vec<String>) -> Result<(), 
     if flag(args, "dropWorktree")? {
         line.push("--drop-worktree".to_owned());
     }
+
+    Ok(())
+}
+
+/// `override set <ws> <key> <value>`, or `override reset <ws> <key>` with no value.
+fn override_args(args: &Map<String, Value>, line: &mut Vec<String>) -> Result<(), Refusal> {
+    only(args, &["workspace", "key", "value"])?;
+    let value = args
+        .contains_key("value")
+        .then(|| word(args, "value"))
+        .transpose()?;
+    let verb = if value.is_some() { "set" } else { "reset" };
+
+    line.push(verb.to_owned());
+    line.push(word(args, "workspace")?.to_owned());
+    line.push(word(args, "key")?.to_owned());
+    line.extend(value.map(str::to_owned));
 
     Ok(())
 }
@@ -2089,6 +2114,8 @@ mod tests {
     #[case("finding-decide", json!({"workspace": "w1", "id": "a1", "outcome": "dismissed"}), &["finding-decide", "w1", "a1", "dismissed"])]
     #[case("finding-decide", json!({"workspace": "w1", "id": "finding 1", "outcome": "actioned"}), &["finding-decide", "w1", "finding 1", "actioned"])]
     #[case("settings-save", json!({"changes": r#"[{"key":"max-workspaces","value":4}]"#}), &["settings-save", r#"[{"key":"max-workspaces","value":4}]"#])]
+    #[case("override", json!({"workspace": "w1", "key": "agent.pr-open", "value": "draft"}), &["override", "set", "w1", "agent.pr-open", "draft"])]
+    #[case("override", json!({"workspace": "w1", "key": "agent.pr-open"}), &["override", "reset", "w1", "agent.pr-open"])]
     #[case("repo-add", json!({"name": "web", "url": "git@github.com:o/web.git"}), &["repo", "add", "web", "git@github.com:o/web.git"])]
     #[case("pr-merge", json!({"ref": "acme/app#12", "head": "abc123"}), &["prs", "act", "merge", "acme/app#12", "--head", "abc123"])]
     #[case("loop-start", json!({"items": ["app#1", "app#2"], "atOnce": 2}), &["armada", "loop", "app#1", "app#2", "--at-once", "2"])]
@@ -2145,6 +2172,7 @@ mod tests {
     #[case("settings-save", json!({"changes": "[]"}), 400)]
     #[case("settings-save", json!({"changes": "{}"}), 400)]
     #[case("settings-save", json!({"changes": r#"[{"key":"a"}]"#}), 403)]
+    #[case("override", json!({"workspace": "w1", "key": "agent.pr-open", "value": "draft"}), 403)]
     #[case("repo-add", json!({"name": "web", "url": "--upload-pack=x"}), 400)]
     #[case("repo-add", json!({"name": "web"}), 400)]
     #[case("repo-add", json!({"name": "web", "url": "git@h:o/r"}), 403)]

@@ -9,6 +9,18 @@ pub struct Header {
     /// In the server's order.
     pub repos: Vec<HeaderRepo>,
     pub card: Option<HeaderCard>,
+    /// The workspace's agent-risk settings.
+    pub risk: Vec<HeaderRisk>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HeaderRisk {
+    pub key: String,
+    pub label: String,
+    pub value: String,
+    pub overridden: bool,
+    /// The value a press sets.
+    pub next: String,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]

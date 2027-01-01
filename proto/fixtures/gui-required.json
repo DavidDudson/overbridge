@@ -321,6 +321,7 @@
   "TopMenuPr": ["entries", "reference", "url"],
   "TopMenuPrAct": [],
   "TopMenuPrEntry": ["act", "label"],
+  "TopRisk": ["key", "label", "next", "overridden", "value"],
   "TopPr": ["draft", "number", "repo", "stack", "title"],
   "TopReviewer": ["name", "state"],
   "TopWatch": [],

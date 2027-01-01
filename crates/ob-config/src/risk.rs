@@ -326,6 +326,59 @@ pub fn inherited(
     }
 }
 
+/// One setting as a workspace holds it.
+#[derive(Debug, Clone)]
+pub struct RiskRow {
+    pub setting: &'static RiskSetting,
+    /// `unknown` when the config cannot be read.
+    pub value: String,
+    pub overridden: bool,
+}
+
+impl RiskRow {
+    /// The value a press moves on to.
+    #[must_use]
+    pub fn next(&self) -> &'static str {
+        let values = self.setting.values;
+        let after = values
+            .iter()
+            .position(|value| *value == self.value)
+            .map_or(0, |at| at.saturating_add(1));
+
+        values
+            .get(after)
+            .or_else(|| values.first())
+            .copied()
+            .unwrap_or_default()
+    }
+}
+
+/// Every setting of `ws`, with `overrides` above what its `repos` inherit.
+pub fn risk_rows<'run>(
+    root: &'run Path,
+    ws: &'run str,
+    repos: &'run [String],
+    overrides: &'run Overrides,
+    vocabulary: Vocabulary,
+) -> impl Iterator<Item = RiskRow> + 'run {
+    RISK_SETTINGS.iter().map(move |setting| {
+        let held = overrides.get(setting.key);
+        let value = held.map_or_else(
+            || {
+                inherited(root, ws, repos, setting, vocabulary)
+                    .unwrap_or_else(|| "unknown".to_owned())
+            },
+            risk_word,
+        );
+
+        RiskRow {
+            setting,
+            value,
+            overridden: held.is_some(),
+        }
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use pretty_assertions::assert_eq;

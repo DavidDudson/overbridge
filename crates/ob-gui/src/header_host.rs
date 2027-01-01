@@ -18,7 +18,7 @@ use crate::sides::Content;
 use crate::status_bar;
 use crate::tabs::Tab;
 use gpui::{AnyElement, ClipboardItem, Context, KeyDownEvent, Window};
-use ob_gui_api::{Header, HeaderPr};
+use ob_gui_api::{Header, HeaderPr, HeaderRisk};
 use ob_gui_views::ActionCall;
 use ob_gui_views::ViewKey;
 use std::rc::Rc;
@@ -27,6 +27,7 @@ use std::time::Instant;
 use super::{APP_LIMIT, Cover, REMOVAL_LIMIT, Shell, key_of, merge_actions, more_host};
 use super::{
     artifacts_host, browser_host, content_host, popover_glue, proposals_side, requests_side,
+    risk_host,
 };
 
 /// What the PR header keeps in the window.
@@ -34,6 +35,7 @@ use super::{
 pub(super) struct HeaderHost {
     pub(super) apps: AppsMenu,
     pub(super) merges: Merges,
+    pub(super) risk: risk_host::RiskMenu,
 }
 
 pub(super) fn header(this: &Shell) -> Header {
@@ -504,6 +506,21 @@ pub(super) fn peek_indicator(
     popover_glue::feed(this, input, cx);
 }
 
+fn bar_buttons(
+    this: &Shell,
+    workspace: &str,
+    risk: &[HeaderRisk],
+    cx: &Context<'_, Shell>,
+) -> Vec<AnyElement> {
+    [
+        risk_host::button(this, workspace, risk, cx),
+        artifacts_host::button(this, cx),
+    ]
+    .into_iter()
+    .flatten()
+    .collect()
+}
+
 pub(super) fn header_bar(this: &Shell, cx: &Context<'_, Shell>) -> Option<AnyElement> {
     let workspace = this.controller.workspaces().focused()?;
     let top = this.tops.shown_for(workspace)?;
@@ -601,7 +618,7 @@ pub(super) fn header_bar(this: &Shell, cx: &Context<'_, Shell>) -> Option<AnyEle
     Some(pr_header_view::header(
         &header,
         bar,
-        artifacts_host::button(this, cx),
+        bar_buttons(this, workspace, &header.risk, cx),
         &this.launched.theme,
         &on_press,
     ))
