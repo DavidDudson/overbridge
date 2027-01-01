@@ -7,6 +7,7 @@ use ob_fs::SystemPace;
 use ob_inbox::{change_tasks, tasks_of};
 use ob_proto::gui::TaskStatus;
 use ob_proto::state::{CommentOutcome, Task, TaskKind, TaskResult};
+use ob_proto::state_view::Workspaces;
 use ob_task::{New, Verdict};
 use ob_time::iso_text;
 use serde::de::DeserializeOwned;
@@ -235,15 +236,16 @@ fn update(meta: &Path, ws: &str, change: &Change, at: u64) -> Result<Option<u64>
 }
 
 fn read(meta: &Path, ws: &str) -> Result<Vec<Task>, String> {
-    let text = std::fs::read_to_string(meta.join("state.json"))
-        .map_err(|err| format!("state.json: {err}"))?;
-    let state: Value = serde_json::from_str(&text).map_err(|err| format!("state.json: {err}"))?;
-    let record = state
-        .get("workspaces")
-        .and_then(|all| all.get(ws))
-        .ok_or_else(|| format!("no workspace '{ws}'"))?;
+    let none = || format!("no workspace '{ws}'");
+    let state = crate::state::load(meta)
+        .map_err(|why| why.to_string())?
+        .ok_or_else(none)?;
+    let record = Workspaces::of(&state)
+        .and_then(|all| all.record(ws))
+        .map_err(|why| why.to_string())?
+        .ok_or_else(none)?;
 
-    tasks_of(record).map_err(|why| why.to_string())
+    tasks_of(&Value::Object(record.fields().clone())).map_err(|why| why.to_string())
 }
 
 fn pretty(value: &impl serde::Serialize) -> Result<String, String> {

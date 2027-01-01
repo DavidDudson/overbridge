@@ -1,5 +1,7 @@
 //! The real git, `gh`, config and state behind `ship prepare`.
 
+use ob_prlist::Bots;
+use ob_proto::state_view::{Record, StateError, Workspaces};
 use ob_provider::Registry;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -100,6 +102,7 @@ fn default_of(root: &Path, repo: Option<&str>) -> Result<String, Refusal> {
 }
 
 pub(super) struct Real<'run> {
+    bots: Bots,
     providers: Registry,
     dir: &'run Path,
     env: &'run Env,
@@ -126,6 +129,7 @@ impl Real<'_> {
         };
         let at = ship_block::locate(&GitTree, &self.env.root, Some(self.dir), &slug);
         let reads = Reads {
+            bots: self.bots,
             gh: &gh,
             tree: &GitTree,
             repo: &slug,
@@ -170,8 +174,10 @@ impl Real<'_> {
             .collect()
     }
 
-    fn workspace(&self) -> Option<&Value> {
-        self.state.get("workspaces")?.get(self.env.name.as_deref()?)
+    fn workspace(&self) -> Option<Record<'_>> {
+        Workspaces::of(&self.state)
+            .ok()?
+            .find(self.env.name.as_deref()?)
     }
 
     fn review_ship_pr(&self) -> bool {
@@ -354,28 +360,22 @@ impl Lookup for Real<'_> {
         }
         let repos = self
             .workspace()
-            .and_then(|ws| ws.get("repos"))
-            .and_then(Value::as_object);
+            .and_then(Record::repo_names)
+            .unwrap_or_default();
 
-        ob_config::needs_local_review(&self.env.root, repos.into_iter().flat_map(|map| map.keys()))
+        ob_config::needs_local_review(&self.env.root, repos)
     }
 
     fn claimed_branch(&self, repo: &str) -> Option<String> {
-        self.workspace()?
-            .get("repos")?
-            .get(repo)?
-            .get("branch")?
-            .as_str()
-            .map(str::to_owned)
+        let claim = self.workspace()?.claim(repo).ok()??;
+
+        claim.branch().ok()?.map(str::to_owned)
     }
 
     fn claimed_base(&self, repo: &str) -> Option<String> {
-        self.workspace()?
-            .get("repos")?
-            .get(repo)?
-            .get("base")?
-            .as_str()
-            .map(str::to_owned)
+        let claim = self.workspace()?.claim(repo).ok()??;
+
+        claim.base().ok()?.map(str::to_owned)
     }
 
     fn stack_of(&self, branch: &str) -> Option<Vec<String>> {
@@ -410,8 +410,33 @@ impl Lookup for Real<'_> {
     }
 }
 
+/// The state, null when there is none. Every claim this workspace holds is readable in it.
+fn checked_state(env: &Env) -> Result<Value, StateError> {
+    let Some(state) = crate::state::load(&env.meta())? else {
+        return Ok(Value::Null);
+    };
+
+    let all = Workspaces::of(&state)?;
+
+    if let Some(name) = env.name.as_deref()
+        && let Some(record) = all.record(name)?
+    {
+        for claim in record.claims()? {
+            claim.branch()?;
+            claim.base()?;
+        }
+    }
+
+    Ok(state)
+}
+
 /// The document for the repo folder of the working directory, as the text to print.
-pub(super) fn document(env: &Env, git: &dyn Git, providers: Registry) -> Result<String, Refusal> {
+pub(super) fn document(
+    env: &Env,
+    git: &dyn Git,
+    providers: Registry,
+    bots: Bots,
+) -> Result<String, Refusal> {
     let dir: PathBuf = git
         .toplevel(&env.cwd)
         .ok_or_else(|| Refusal("run this from inside a repo worktree".to_owned()))?;
@@ -427,11 +452,9 @@ pub(super) fn document(env: &Env, git: &dyn Git, providers: Registry) -> Result<
         Some(settings) => Some(Provider::new(settings, &proc)?),
         None => None,
     };
-    let state = std::fs::read_to_string(env.meta().join("state.json"))
-        .ok()
-        .and_then(|text| serde_json::from_str::<Value>(&text).ok())
-        .unwrap_or(Value::Null);
+    let state = checked_state(env).map_err(|why| Refusal(why.to_string()))?;
     let real = Real {
+        bots,
         providers,
         dir: &dir,
         env,
@@ -466,6 +489,7 @@ mod tests {
 
     fn real(env: &Env, state: Value) -> Real<'_> {
         Real {
+            bots: crate::testkit_bots::BOTS,
             providers: Registry::new(&[ob_provider_git_hooks::PROVIDER]),
             dir: &env.cwd,
             env,
@@ -563,5 +587,37 @@ mod tests {
         let env = env_in(root.path(), None);
 
         assert_eq!(real(&env, json!({})).watch(), want);
+    }
+    #[test]
+    fn a_damaged_claim_stops_the_ship_read() {
+        let root = tempfile::tempdir().unwrap();
+        let env = Env {
+            root: root.path().to_path_buf(),
+            cwd: root.path().to_path_buf(),
+            name: Some("ws1".to_owned()),
+        };
+        std::fs::create_dir_all(env.meta()).unwrap();
+        std::fs::write(
+            env.meta().join("state.json"),
+            r#"{"workspaces":{"ws1":{"repos":{"app":{"base":7}}}}}"#,
+        )
+        .unwrap();
+
+        assert_eq!(
+            checked_state(&env).map_err(|why| why.to_string()),
+            Err("state.json: workspaces.ws1.repos.app.base is a number, not a string".to_owned())
+        );
+    }
+    #[test]
+    fn a_damaged_state_stops_the_ship_read_outside_a_workspace() {
+        let root = tempfile::tempdir().unwrap();
+        let env = env_in(root.path(), None);
+        std::fs::create_dir_all(env.meta()).unwrap();
+        std::fs::write(env.meta().join("state.json"), r#"{"workspaces":[]}"#).unwrap();
+
+        assert_eq!(
+            checked_state(&env).map_err(|why| why.to_string()),
+            Err("state.json: workspaces is an array, not a mapping".to_owned())
+        );
     }
 }

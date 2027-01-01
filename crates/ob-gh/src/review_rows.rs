@@ -2,10 +2,7 @@
 //! rows carry Copilot, `CodeRabbit`, CI and merge state.
 
 use jiff::Timestamp;
-use ob_prlist::{
-    Check, Comment, Lookup, Request, Reuse, Review, ReviewerView, count_threads, insert_refs,
-    reviewer_statuses,
-};
+use ob_prlist::{Bots, Check, Comment, Lookup, Request, Reuse, Review, ReviewerView, insert_refs};
 use std::collections::HashMap;
 
 use serde_json::{Map, Value};
@@ -112,7 +109,7 @@ fn insert_approvals(row: &mut Map<String, Value>, node: &Value) {
     }
 }
 
-fn view_of(node: &Value, checks: Vec<Check>) -> ReviewerView {
+fn view_of(bots: Bots, node: &Value, checks: Vec<Check>) -> ReviewerView {
     ReviewerView {
         review_requests: nodes_of(node.get("reviewRequests"))
             .into_iter()
@@ -142,7 +139,9 @@ fn view_of(node: &Value, checks: Vec<Check>) -> ReviewerView {
             })
             .collect(),
         checks,
-        unresolved: count_threads(&threads_of(node.get("reviewThreads"))).unresolved,
+        unresolved: bots
+            .count_threads(&threads_of(node.get("reviewThreads")))
+            .unresolved,
     }
 }
 
@@ -178,11 +177,15 @@ fn checks_cut(contexts: Option<&Value>) -> bool {
 
 /// One search result as a row.
 #[must_use]
-pub(crate) fn row_from_node(node: &Value, me: &str) -> Value {
+pub(crate) fn row_from_node(bots: Bots, node: &Value, me: &str) -> Value {
     let (asked_me, teams) = requested_of(node, me);
     let rollup = node.pointer("/commits/nodes/0/commit/statusCheckRollup");
     let contexts = rollup.and_then(|node| node.get("contexts"));
-    let view = view_of(node, nodes_of(contexts).into_iter().map(check_of).collect());
+    let view = view_of(
+        bots,
+        node,
+        nodes_of(contexts).into_iter().map(check_of).collect(),
+    );
     let url = str_of(node, "url").unwrap_or("");
     let direct = asked_me || teams.is_empty();
     let mut row = Map::new();
@@ -211,11 +214,11 @@ pub(crate) fn row_from_node(node: &Value, me: &str) -> Value {
         &[("isDraft", "draft"), ("updatedAt", "updatedAt")],
     );
     let state = rollup.and_then(|node| str_of(node, "state"));
-    let ci = ci_of_checks(state, &view.checks);
+    let ci = ci_of_checks(bots, state, &view.checks);
     row.insert("ci".into(), ci.into());
     row.insert(
         "bots".into(),
-        Value::Array(reviewer_statuses(&view, url, Timestamp::now())),
+        Value::Array(bots.statuses(&view, url, Timestamp::now())),
     );
     row.insert(
         "group".into(),
@@ -226,7 +229,7 @@ pub(crate) fn row_from_node(node: &Value, me: &str) -> Value {
         row.insert("checksCut".into(), true.into());
     }
     if ci == "pending" && state == Some("PENDING") {
-        row.insert("pending".into(), pending_checks(&view.checks).into());
+        row.insert("pending".into(), pending_checks(bots, &view.checks).into());
     }
     copy_truthy(
         &mut row,
@@ -247,7 +250,7 @@ pub(crate) fn row_from_node(node: &Value, me: &str) -> Value {
     if !direct {
         row.insert("via".into(), teams.join(", ").into());
     }
-    let threads = count_threads(&threads_of(node.get("reviewThreads")));
+    let threads = bots.count_threads(&threads_of(node.get("reviewThreads")));
     for (key, count) in [("humanThreads", threads.human), ("botThreads", threads.bot)] {
         if count > 0 {
             row.insert(key.into(), count.into());
@@ -292,7 +295,7 @@ fn reviews_of(node: &Value) -> Vec<Value> {
 }
 
 /// Rows from one detail reply; a node that is not a PR with a number and a repository is skipped.
-fn rows_from_reviews(reply: &Value, me: &str) -> Result<Vec<Value>, ReplyError> {
+fn rows_from_reviews(bots: Bots, reply: &Value, me: &str) -> Result<Vec<Value>, ReplyError> {
     let Some(nodes) = reply.pointer("/data/nodes").and_then(Value::as_array) else {
         return Err(ReplyError::first_or(reply, ReplyError::NoPullRequests));
     };
@@ -300,7 +303,7 @@ fn rows_from_reviews(reply: &Value, me: &str) -> Result<Vec<Value>, ReplyError> 
         .iter()
         .filter(|node| node.get("number").is_some_and(Value::is_number))
         .filter(|node| node.get("repository").is_some_and(Value::is_object))
-        .map(|node| row_from_node(node, me))
+        .map(|node| row_from_node(bots, node, me))
         .collect())
 }
 
@@ -310,6 +313,7 @@ const fn failed(source: GhError) -> GhFailure {
 
 /// The rows of the PRs with `ids`, a page at a time.
 async fn read_details<Gql: GraphQl>(
+    bots: Bots,
     gql: &Gql,
     ids: &[String],
     login: &str,
@@ -322,7 +326,7 @@ async fn read_details<Gql: GraphQl>(
             .query(&query, &serde_json::json!({ "ids": page }), forced)
             .await
             .map_err(failed)?;
-        rows.extend(rows_from_reviews(&reply, login)?);
+        rows.extend(rows_from_reviews(bots, &reply, login)?);
     }
     Ok(rows)
 }
@@ -387,6 +391,7 @@ pub struct ReviewRead<'a> {
 /// # Errors
 /// The failure of a read.
 pub async fn read_reviews<Gql: GraphQl>(
+    bots: Bots,
     gql: &Gql,
     ReviewRead {
         orgs,
@@ -404,18 +409,18 @@ pub async fn read_reviews<Gql: GraphQl>(
     let mut lists = Vec::with_capacity(owners.len().saturating_add(2));
     for (index, org) in owners.into_iter().enumerate() {
         let size = page_sizes.get(index).copied().unwrap_or(REVIEW_PAGE_SIZE);
-        let dropped = read_dropped(gql, login, org, size, forced).await;
+        let dropped = read_dropped((bots, gql), login, org, size, forced).await;
         lists.push(dropped.unwrap_or_default());
     }
     lists.push(reuse.kept);
-    lists.push(read_details(gql, &reuse.ids, login, forced).await?);
+    lists.push(read_details(bots, gql, &reuse.ids, login, forced).await?);
     let mut rows = filter_orgs(merge_rows(lists), orgs);
-    add_linked(gql, &mut rows, forced).await;
+    add_linked(bots, gql, &mut rows, forced).await;
     Ok(rows)
 }
 
 async fn read_dropped<Gql: GraphQl>(
-    gql: &Gql,
+    (bots, gql): (Bots, &Gql),
     login: &str,
     org: Option<&str>,
     size: usize,
@@ -454,7 +459,7 @@ async fn read_dropped<Gql: GraphQl>(
         .flatten()
         .filter(|node| node.get("number").is_some_and(Value::is_number))
         .map(|node| {
-            let mut row = row_from_node(node, login);
+            let mut row = row_from_node(bots, node, login);
             if let Some(row) = row.as_object_mut() {
                 row.insert("reviewRequested".into(), false.into());
             }
@@ -469,26 +474,26 @@ fn dropped_query(page_size: usize) -> String {
     )
 }
 
-async fn add_linked<Gql: GraphQl>(gql: &Gql, rows: &mut [Value], forced: bool) {
+async fn add_linked<Gql: GraphQl>(bots: Bots, gql: &Gql, rows: &mut [Value], forced: bool) {
     let mut lookup = Lookup::new(rows);
     let none = Value::Object(Map::new());
     while let Some(query) = lookup.query() {
         let reply = gql.query(&query, &none, forced).await.unwrap_or_default();
         lookup.read(&reply);
     }
-    lookup.attach(rows, &checks_of_node);
+    lookup.attach(rows, &|node| checks_of_node(bots, node));
 }
 
-fn checks_of_node(node: &Value) -> (String, Vec<String>) {
+fn checks_of_node(bots: Bots, node: &Value) -> (String, Vec<String>) {
     let rollup = node.pointer("/commits/nodes/0/commit/statusCheckRollup");
     let checks: Vec<Check> = nodes_of(rollup.and_then(|node| node.get("contexts")))
         .into_iter()
         .map(check_of)
         .collect();
     let state = rollup.and_then(|node| str_of(node, "state"));
-    let ci = ci_of_checks(state, &checks).to_owned();
+    let ci = ci_of_checks(bots, state, &checks).to_owned();
     let pending = if ci == "pending" && state == Some("PENDING") {
-        pending_checks(&checks)
+        pending_checks(bots, &checks)
     } else {
         Vec::new()
     };
@@ -541,6 +546,7 @@ mod tests {
         };
 
         let rows = read_reviews(
+            crate::testkit_bots::BOTS,
             &gql,
             ReviewRead {
                 orgs: &[],
@@ -575,7 +581,7 @@ mod tests {
             ] }
         });
 
-        let row = row_from_node(&node, "me");
+        let row = row_from_node(crate::testkit_bots::BOTS, &node, "me");
 
         assert_eq!(row["reapproval"]["dismissed"].as_bool(), dismissed);
     }
@@ -599,6 +605,7 @@ mod tests {
         let gql = Scripted(std::sync::Mutex::new(vec![details, reviewed]));
 
         let rows = read_reviews(
+            crate::testkit_bots::BOTS,
             &gql,
             ReviewRead {
                 orgs: &[],
@@ -622,7 +629,7 @@ mod tests {
             "body": "Closes #2\nDepends on acme/web#3"
         });
 
-        let row = row_from_node(&node, "me");
+        let row = row_from_node(crate::testkit_bots::BOTS, &node, "me");
 
         assert_eq!(row["items"], serde_json::json!(["acme/api#2"]));
         assert_eq!(row["after"], serde_json::json!(["acme/web#3"]));

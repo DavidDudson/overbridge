@@ -63,3 +63,32 @@ fn text_that_is_not_json_is_a_syntax_error() {
         Err(StateError::Syntax(_))
     ));
 }
+
+#[rstest]
+#[case::number(r#"{"pr":7}"#, Ok(Some(7)))]
+#[case::unset("{}", Ok(None))]
+#[case::text(
+    r#"{"pr":"7"}"#,
+    Err("state.json: workspaces.w1.repos.app.pr is a string, not a PR number")
+)]
+#[case::negative(
+    r#"{"pr":-1}"#,
+    Err("state.json: workspaces.w1.repos.app.pr is a number, not a PR number")
+)]
+fn a_claims_pr_is_a_whole_number(#[case] claim: &str, #[case] want: Result<Option<u64>, &str>) {
+    let state = parse(&format!(
+        r#"{{"workspaces":{{"w1":{{"repos":{{"app":{claim}}}}}}}}}"#
+    ))
+    .unwrap();
+    let record = Workspaces::of(&state)
+        .unwrap()
+        .record("w1")
+        .unwrap()
+        .unwrap();
+    let found = record.claim("app").unwrap().unwrap().pr();
+
+    assert_eq!(
+        found.map_err(|fault| fault.to_string()),
+        want.map_err(str::to_owned)
+    );
+}

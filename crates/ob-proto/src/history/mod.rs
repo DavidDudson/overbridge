@@ -9,6 +9,7 @@ mod ops;
 mod review;
 mod usage;
 
+#[cfg(feature = "schema")]
 use schemars::{JsonSchema, Schema, SchemaGenerator};
 use serde::{Deserialize, Deserializer, Serialize, Serializer, ser::Error as _};
 use serde_json::Value;
@@ -88,6 +89,7 @@ macro_rules! records {
             }
         }
 
+        #[cfg(feature = "schema")]
         impl JsonSchema for HistoryRecord {
             fn schema_name() -> std::borrow::Cow<'static, str> {
                 "HistoryRecord".into()

@@ -259,24 +259,6 @@ impl<'state> Claim<'state> {
         self.fields
     }
 
-    /// The claimed PR.
-    ///
-    /// # Errors
-    /// It is not a whole number.
-    pub fn pr(self) -> Result<Option<u64>, StateError> {
-        match self.fields.get("pr") {
-            None | Some(Value::Null) => Ok(None),
-            found => found
-                .and_then(Value::as_u64)
-                .map(Some)
-                .ok_or_else(|| StateError::Shape {
-                    at: format!("workspaces.{}.repos.{}.pr", self.name, self.repo),
-                    found: describe(found),
-                    wanted: "a whole number",
-                }),
-        }
-    }
-
     /// The claimed branch.
     ///
     /// # Errors
@@ -291,6 +273,24 @@ impl<'state> Claim<'state> {
     /// It is not a string.
     pub fn base(self) -> Result<Option<&'state str>, StateError> {
         self.text("base")
+    }
+
+    /// The recorded PR number.
+    ///
+    /// # Errors
+    /// It is not a non-negative whole number.
+    pub fn pr(self) -> Result<Option<u64>, StateError> {
+        match self.fields.get("pr") {
+            None | Some(Value::Null) => Ok(None),
+            found => found
+                .and_then(Value::as_u64)
+                .map(Some)
+                .ok_or_else(|| StateError::Shape {
+                    at: format!("workspaces.{}.repos.{}.pr", self.name, self.repo),
+                    found: describe(found),
+                    wanted: "a PR number",
+                }),
+        }
     }
 
     fn text(self, field: &str) -> Result<Option<&'state str>, StateError> {

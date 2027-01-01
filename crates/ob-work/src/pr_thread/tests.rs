@@ -1,6 +1,7 @@
 //! `pr reply|resolve` goldens: `tests/golden/pr-thread/<case>.{world.json,out}` hold the answer, `gh` calls and
 //! audit records, replayed through a fake process boundary (`gh` and claims).
 
+use ob_proto::state_view::StateError;
 use ob_provider_github_actions_run::CI;
 use std::cell::RefCell;
 use std::collections::BTreeSet;
@@ -68,8 +69,8 @@ impl Host for World {
             .collect())
     }
 
-    fn is_review(&self, _ws: &str) -> bool {
-        self.value["review"].as_bool().unwrap_or(false)
+    fn is_review(&self, _ws: &str) -> Result<bool, StateError> {
+        Ok(self.value["review"].as_bool().unwrap_or(false))
     }
 
     fn refresh(&self, _slug: &str, _pr: u64) -> String {
@@ -192,7 +193,13 @@ fn stderr_of(env: &Env, sub: &str, args: &[&str]) -> (i32, String) {
         out: &mut out,
         err: &mut err,
     };
-    let code = match run(env, &GitCli, (&NoServer, CI.runs), (sub, args), &mut io) {
+    let code = match run(
+        (env, crate::testkit_bots::BOTS),
+        &GitCli,
+        (&NoServer, CI.runs),
+        (sub, args),
+        &mut io,
+    ) {
         Exit::Code(code) => code,
         Exit::Fallback => -1,
     };

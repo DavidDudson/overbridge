@@ -9,6 +9,7 @@ use std::time::Duration;
 use ob_gh::{GhCall, GhProcess, GhRunner as _, RateGate, system_clock};
 use ob_guard::gh_write::{Write, pr_write, takes_value};
 use ob_ids::GithubRepo;
+use ob_prlist::Bots;
 use ob_stacks::{current_branch, worktree_path};
 use ob_work::Undecided;
 use ob_work::ship_block::{self, At, GitTree, PR_FIELDS, ReadError, Reads};
@@ -295,7 +296,13 @@ fn ship_hold(
 }
 
 /// [`ship_hold`] over the real `gh` and `git`.
-fn live_ship_hold(root: &Path, dir: &Path, words: &[String], path: Option<&str>) -> Option<String> {
+fn live_ship_hold(
+    bots: Bots,
+    root: &Path,
+    dir: &Path,
+    words: &[String],
+    path: Option<&str>,
+) -> Option<String> {
     let gh = |args: &[&str]| {
         let call = GhCall::new(args, LIMIT).in_dir(dir).with_path(path);
 
@@ -316,6 +323,7 @@ fn live_ship_hold(root: &Path, dir: &Path, words: &[String], path: Option<&str>)
     let at =
         ship_block::locate(&GitTree, root, Some(dir), &slug).filter(|at| !creates || at.dir == dir);
     let reads = Reads {
+        bots,
         gh: &gh,
         tree: &GitTree,
         repo: &slug,
@@ -472,7 +480,7 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, args: &[&str]) -> Result<i32, Failure> {
         return Err(Failure::say(why));
     }
     if crate::next_major(ctx)
-        && let Some(why) = live_ship_hold(&ctx.env.root, &dir, &words, path.as_deref())
+        && let Some(why) = live_ship_hold(ctx.bots, &ctx.env.root, &dir, &words, path.as_deref())
     {
         return Err(Failure::say(why));
     }
@@ -571,6 +579,7 @@ mod tests {
         };
 
         let reads = Reads {
+            bots: crate::testkit_bots::BOTS,
             gh: &gh,
             tree: &Conflicted,
             repo: "o/r",

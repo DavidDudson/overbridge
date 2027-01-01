@@ -10,8 +10,7 @@ use jiff::Timestamp;
 use ob_ids::{GithubTarget, GithubUrl};
 use ob_job::ci::{self, Usual};
 use ob_prlist::{
-    Author, Bot, Check, Comment, JobState, Request, Review, ReviewerView, Thread, Unresolved,
-    count_threads, is_rabbit_check, reviewer_statuses,
+    Author, Bots, Check, Comment, JobState, Request, Review, ReviewerView, Thread, Unresolved,
 };
 use serde_json::Value;
 
@@ -66,6 +65,7 @@ pub(crate) struct Previous<'a> {
 /// What every claim's read shares.
 #[derive(Clone, Copy)]
 pub(crate) struct Reader<'a> {
+    pub bots: Bots,
     pub gh: &'a dyn Gh,
     pub meta: &'a Path,
     pub root: &'a Path,
@@ -157,7 +157,12 @@ fn checks_of(view: &Value) -> &[Value] {
 }
 
 /// The header's check counts and failing names, `CodeRabbit`'s left out; none when no other check ran.
-fn check_summary(checks: &[Value], workflows: &[Workflow], usual: &Usual) -> Option<Json> {
+fn check_summary(
+    bots: Bots,
+    checks: &[Value],
+    workflows: &[Workflow],
+    usual: &Usual,
+) -> Option<Json> {
     let (mut passed, mut pending) = (0_u64, 0_u64);
     let mut failing: Vec<&str> = Vec::new();
 
@@ -166,7 +171,7 @@ fn check_summary(checks: &[Value], workflows: &[Workflow], usual: &Usual) -> Opt
             .or_else(|| text(check, "context"))
             .unwrap_or_default();
 
-        if is_rabbit_check(name) {
+        if bots.is_advisory(name) {
             continue;
         }
 
@@ -192,13 +197,13 @@ fn check_summary(checks: &[Value], workflows: &[Workflow], usual: &Usual) -> Opt
                         .collect(),
                 ),
             ),
-            pair("jobs", Json::Arr(jobs_of(checks, workflows, usual))),
+            pair("jobs", Json::Arr(jobs_of(bots, checks, workflows, usual))),
         ])
     })
 }
 
 /// Each check but `CodeRabbit`'s, in the order GitHub lists them.
-fn jobs_of(checks: &[Value], workflows: &[Workflow], usual: &Usual) -> Vec<Json> {
+fn jobs_of(bots: Bots, checks: &[Value], workflows: &[Workflow], usual: &Usual) -> Vec<Json> {
     let listed: Vec<(&Value, &str, JobState)> = checks
         .iter()
         .filter_map(|check| {
@@ -209,7 +214,7 @@ fn jobs_of(checks: &[Value], workflows: &[Workflow], usual: &Usual) -> Vec<Json>
                 text(check, "state"),
             )?;
 
-            (!is_rabbit_check(name)).then_some((check, name, state))
+            (!bots.is_advisory(name)).then_some((check, name, state))
         })
         .collect();
     let named: Vec<(&str, &str)> = listed
@@ -468,7 +473,7 @@ enum Asked {
     Counted(ThreadCounts),
 }
 
-fn parse_threads(out: Option<&str>) -> Option<ThreadCounts> {
+fn parse_threads(bots: Bots, out: Option<&str>) -> Option<ThreadCounts> {
     let reply: Value = serde_json::from_str(out?).ok()?;
     let threads = reply.pointer("/data/repository/pullRequest/reviewThreads");
     let nodes = threads
@@ -491,11 +496,11 @@ fn parse_threads(out: Option<&str>) -> Option<ThreadCounts> {
             }
         })
         .collect();
-    let counts = count_threads(&listed);
+    let counts = bots.count_threads(&listed);
     let unresolved = listed
         .iter()
         .filter(|thread| !thread.resolved)
-        .filter_map(|thread| Bot::of(thread.opener.login_text()))
+        .filter_map(|thread| bots.of(thread.opener.login_text()))
         .fold(Vec::<(&'static str, u64)>::new(), |mut out, bot| {
             if !out.iter().any(|(known, _)| *known == bot.name) {
                 out.push((bot.name, counts.unresolved.of(bot)));
@@ -515,15 +520,12 @@ fn parse_threads(out: Option<&str>) -> Option<ThreadCounts> {
 }
 
 /// The counts a server view carries; a `gh pr view` reply has none.
-fn served_threads(view: &Value) -> Option<ThreadCounts> {
-    let bots = view.get("unresolved")?;
-    let count = |name: &str| bots.get(name).and_then(Value::as_u64).unwrap_or_default();
+fn served_threads(bots: Bots, view: &Value) -> Option<ThreadCounts> {
+    let held = view.get("unresolved")?;
+    let count = |name: &str| held.get(name).and_then(Value::as_u64).unwrap_or_default();
 
     Some(ThreadCounts {
-        bots: Bot::ALL
-            .into_iter()
-            .map(|bot| (bot, count(bot.name)))
-            .collect(),
+        bots: bots.all().map(|bot| (bot, count(bot.name))).collect(),
         human: view.get("humanUnresolved").and_then(Value::as_u64),
         unresolved: Vec::new(),
     })
@@ -575,7 +577,7 @@ fn old_pr<'a>(old: &Previous<'a>, repo: &str, number: u64) -> Option<&'a Json> {
 
 /// The progress bar's PR facts, in cache key order.
 fn progress_facts(
-    view: &Value,
+    (bots, view): (Bots, &Value),
     status: &str,
     old: Option<&Json>,
     human: Option<u64>,
@@ -587,7 +589,7 @@ fn progress_facts(
         pair("checksPending", Json::Bool(pending)),
         pair("hasChecks", Json::Bool(!checks.is_empty())),
     ];
-    if let Some(summary) = check_summary(checks, workflows, usual) {
+    if let Some(summary) = check_summary(bots, checks, workflows, usual) {
         facts.push(pair("checks", summary));
     }
     let finished = checks
@@ -649,10 +651,10 @@ struct At<'a> {
 /// One PR's row, with the thread counts read for it and its place in the stack.
 fn pr_link(reader: &Reader<'_>, at: &At<'_>, number: u64, view: &Value) -> Option<(Json, Asked)> {
     let url = url_of(view)?;
-    let asked = served_threads(view).map_or_else(
+    let asked = served_threads(reader.bots, view).map_or_else(
         || {
             threads_command(url).map_or(Asked::No, |cmd| {
-                parse_threads(exec(reader, &cmd, at.dir).as_deref())
+                parse_threads(reader.bots, exec(reader, &cmd, at.dir).as_deref())
                     .map_or(Asked::Failed, Asked::Counted)
             })
         },
@@ -666,7 +668,9 @@ fn pr_link(reader: &Reader<'_>, at: &At<'_>, number: u64, view: &Value) -> Optio
     let bots = threads.map_or_else(Unresolved::default, |counts| counts.bots.clone());
     let human = threads.and_then(|counts| counts.human);
     let status = classify(view);
-    let reviewers = reviewer_statuses(&reviewer_view(view, bots), url, Timestamp::now());
+    let reviewers = reader
+        .bots
+        .statuses(&reviewer_view(view, bots), url, Timestamp::now());
     let mut info = vec![
         pair("repo", Json::Str(at.claim.repo.clone())),
         pair("number", int(number)),
@@ -690,7 +694,7 @@ fn pr_link(reader: &Reader<'_>, at: &At<'_>, number: u64, view: &Value) -> Optio
     ];
 
     info.extend(progress_facts(
-        view,
+        (reader.bots, view),
         status,
         old_pr(&reader.old, &at.claim.repo, number),
         human,
@@ -1136,6 +1140,7 @@ mod tests {
 
     use super::*;
     use crate::prlist_refresh::Done;
+    use crate::testkit_bots::BOTS;
 
     struct Layer {
         tip: &'static str,
@@ -1200,6 +1205,7 @@ mod tests {
         #[case] want: bool,
     ) {
         let reader = Reader {
+            bots: BOTS,
             gh: &Layer { tip },
             meta: Path::new("/root/.overbridge"),
             root: Path::new("/root"),
@@ -1229,7 +1235,7 @@ mod tests {
             json!({"name": "old", "status": "COMPLETED", "conclusion": "STALE"}),
             json!({"context": "CodeRabbit", "state": "FAILURE"}),
         ];
-        let got = check_summary(&checks, &[], &Usual::new());
+        let got = check_summary(BOTS, &checks, &[], &Usual::new());
 
         assert_eq!(
             got,
@@ -1259,7 +1265,7 @@ mod tests {
                 ),
             ]))
         );
-        assert_eq!(check_summary(&checks[5..], &[], &Usual::new()), None);
+        assert_eq!(check_summary(BOTS, &checks[5..], &[], &Usual::new()), None);
     }
 
     struct Tree;
@@ -1303,6 +1309,7 @@ mod tests {
         #[case] want: &[&str],
     ) {
         let reader = Reader {
+            bots: BOTS,
             gh: &Tree,
             meta: Path::new("/root/.overbridge"),
             root: Path::new("/root"),

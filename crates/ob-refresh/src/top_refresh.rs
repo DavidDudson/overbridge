@@ -7,6 +7,7 @@ use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use ob_config::{load_config_file, load_root_layers};
+use ob_prlist::Bots;
 use serde_json::Value;
 
 use crate::prlist_refresh::{CommandGh, Gh};
@@ -28,6 +29,7 @@ pub struct Refreshed {
 }
 
 pub struct Ports<'a> {
+    pub bots: Bots,
     pub gh: &'a dyn Gh,
     pub worklist: &'a dyn Fn() -> Option<Value>,
     pub held: &'a dyn Fn(&str) -> Option<Value>,
@@ -59,6 +61,7 @@ pub fn run(
         }
     };
     let ports = Ports {
+        bots: server.bots,
         gh: &CommandGh,
         worklist: server.fetch,
         held: &|_| old.clone(),
@@ -121,11 +124,13 @@ impl Old {
 #[must_use]
 pub fn read_live(
     env: &Env,
+    bots: Bots,
     args: &[&str],
     worklist: &dyn Fn() -> Option<Value>,
     held: &dyn Fn(&str) -> Option<Value>,
 ) -> Option<Refreshed> {
     let ports = Ports {
+        bots,
         gh: &CommandGh,
         worklist,
         held,
@@ -139,6 +144,7 @@ pub fn read_live(
 #[must_use]
 pub fn read(env: &Env, args: &[&str], ports: &Ports<'_>) -> Option<Refreshed> {
     let Ports {
+        bots,
         gh,
         worklist,
         held,
@@ -179,6 +185,7 @@ pub fn read(env: &Env, args: &[&str], ports: &Ports<'_>) -> Option<Refreshed> {
     let links_before = old.links_before();
     let meta = env.meta();
     let reader = Reader {
+        bots,
         gh,
         meta: &meta,
         root: &env.root,
@@ -797,7 +804,7 @@ mod tests {
 
             serde_json::from_str(&std::fs::read_to_string(file).ok()?).ok()
         };
-        let found = read_live(env, args, &|| None, &held)?;
+        let found = read_live(env, crate::testkit_bots::BOTS, args, &|| None, &held)?;
 
         Some(
             found

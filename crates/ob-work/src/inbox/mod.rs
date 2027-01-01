@@ -17,7 +17,6 @@ use ob_inbox::Sender;
 use ob_inbox::{Raise, kind_of, raise};
 use serde_json::json;
 
-use crate::phase::in_state;
 use crate::{Exit, Io};
 
 const WAIT_DEFAULT_S: u64 = 300;
@@ -185,8 +184,10 @@ pub(crate) fn run(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
         );
     };
 
-    if !in_state(env, &ws) {
-        return refuse(io, &format!("overbridge: no workspace '{ws}'"));
+    match crate::state::exists(&env.meta(), &ws) {
+        Ok(true) => {}
+        Ok(false) => return refuse(io, &format!("overbridge: no workspace '{ws}'")),
+        Err(why) => return refuse(io, &format!("overbridge: {why}")),
     }
     match sub {
         "ls" => ls(&env.meta(), &ws, &flags, io),

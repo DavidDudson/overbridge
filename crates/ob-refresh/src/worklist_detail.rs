@@ -152,6 +152,7 @@ mod tests {
         let read_at = |at: i64, forced: bool, pick: &Pick| {
             let values = Values::new(dir.path()).forced(forced);
             let ctx = Ctx {
+                bots: crate::testkit_bots::BOTS,
                 runner: &runner,
                 values: &values,
                 vars: &|_| None,

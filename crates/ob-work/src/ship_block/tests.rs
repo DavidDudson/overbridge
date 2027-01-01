@@ -44,6 +44,7 @@ fn at() -> At {
 
 fn reads<'a>(gh: &'a GhRead<'a>, tree: &'a Said) -> Reads<'a> {
     Reads {
+        bots: crate::testkit_bots::BOTS,
         gh,
         tree,
         repo: "o/r",

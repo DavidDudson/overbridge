@@ -10,6 +10,7 @@ use std::sync::Arc;
 
 use ob_fs::outcome::EndStep;
 use ob_ids::GithubRepo;
+use ob_prlist::Bots;
 use ob_proto::agent::TurnSummary;
 use ob_proto::gui::{
     BrowserCard, CheckKind, Component, Components, ContextUse, FeedbackCounts, Figure,
@@ -770,7 +771,13 @@ fn armada_summary_view(
 fn live_steps(draw: &Draw<'_>, ws: &str, probe: Probe<'_>) -> Result<Vec<EndStep>, ViewError> {
     let busy = agent_detail(draw.meta, ws, probe)
         .is_some_and(|file| file.state == ob_proto::agent::AgentState::Busy);
-    let drawn = progress::of(draw.meta, ws, draw.held(ws), busy, &draw.step_facts(ws)?);
+    let drawn = progress::of(
+        (draw.bots, draw.meta),
+        ws,
+        draw.held(ws),
+        busy,
+        &draw.step_facts(ws)?,
+    );
 
     Ok(serde_json::to_value(drawn)
         .ok()
@@ -843,6 +850,7 @@ fn typed(state: &Value) -> Result<StateIn, ViewError> {
 
 /// A busy agent turns a failed current stage into a running one.
 struct Draw<'a> {
+    bots: Bots,
     look: &'a Registry,
     meta: &'a Path,
     now: u64,
@@ -898,13 +906,13 @@ fn card_of(
     let mut drawn = card::card(seen, draw.now, draw.look);
 
     drawn.progress = Some(progress::of(
-        draw.meta,
+        (draw.bots, draw.meta),
         ws,
         draw.held(ws),
         busy,
         &draw.step_facts(ws)?,
     ));
-    let problems = progress::problems(draw.meta, ws, draw.held(ws), draw.prs());
+    let problems = progress::problems(draw.bots, draw.meta, ws, draw.held(ws), draw.prs());
     drawn.problems = (problems > 0).then(|| u64::from(problems));
     drawn.check = state_check(&seen.checks);
     Ok(drawn)
@@ -1334,6 +1342,23 @@ fn find_view(meta: &Path, query: &str, now_ms: u64) -> Result<Value, ViewError> 
 }
 
 /// Unreadable task rows are left out.
+fn turns_view(meta: &Path, ws: String, now_ms: u64) -> Result<Value, ViewError> {
+    let ring: Vec<turns::RingTurnIn> =
+        serde_json::from_value(ob_turn::ring::json(&ob_turn::ring::read(meta, &ws)))
+            .map_err(|err| ViewError::State(err.to_string()))?;
+    let history = history_since(meta, &ws, ring.first().map(|turn| turn.at));
+    let context = json_file(&meta.join("context").join(format!("{ws}.json")))
+        .and_then(|reading| serde_json::from_value(reading).ok());
+
+    model(&turns::turns(turns::Input {
+        ws,
+        ring,
+        history,
+        now: now_ms,
+        context,
+    }))
+}
+
 fn tasks_view(meta: &Path, ws: String) -> Result<Value, ViewError> {
     let state = state(meta)?;
     let rows = Workspaces::of(&state)?
@@ -1537,8 +1562,8 @@ fn sidebar_view(
 ///
 /// `NoView` for an unknown view, bad name or unwanted argument; `NoWorkspace` when not in `state.json`;
 /// `State` for an unparsable `state.json` or unreadable record.
-pub fn view(meta: &Path, path: &str, probe: Probe<'_>) -> Result<Value, ViewError> {
-    view_with(meta, path, probe, &Settings::default(), &|_| {
+pub fn view(meta: &Path, path: &str, probe: Probe<'_>, bots: Bots) -> Result<Value, ViewError> {
+    view_with(meta, path, (probe, bots), &Settings::default(), &|_| {
         worklist::Facts::default()
     })
 }
@@ -1813,7 +1838,7 @@ fn agent_view(
 pub fn view_with(
     meta: &Path,
     path: &str,
-    probe: Probe<'_>,
+    (probe, bots): (Probe<'_>, Bots),
     settings: &Settings,
     facts: worklist::FactsOf<'_>,
 ) -> Result<Value, ViewError> {
@@ -1821,6 +1846,7 @@ pub fn view_with(
     let (name, arg, extra) = (parts.next().unwrap_or_default(), parts.next(), parts.next());
     let no_view = || ViewError::NoView(path.to_owned());
     let draw = Draw {
+        bots,
         look: &settings.look,
         meta,
         now: probe.now_ms,
@@ -1859,23 +1885,7 @@ pub fn view_with(
 
             agent_view(meta, ws, probe, &draw)
         }
-        ("turns", _) => {
-            let ws = for_ws()?;
-            let ring: Vec<turns::RingTurnIn> =
-                serde_json::from_value(ob_turn::ring::json(&ob_turn::ring::read(meta, &ws)))
-                    .map_err(|err| ViewError::State(err.to_string()))?;
-            let history = history_since(meta, &ws, ring.first().map(|turn| turn.at));
-            let context = json_file(&meta.join("context").join(format!("{ws}.json")))
-                .and_then(|reading| serde_json::from_value(reading).ok());
-
-            model(&turns::turns(turns::Input {
-                ws,
-                ring,
-                history,
-                now: probe.now_ms,
-                context,
-            }))
-        }
+        ("turns", _) => turns_view(meta, for_ws()?, probe.now_ms),
         ("tasks", _) => tasks_view(meta, for_ws()?),
         ("inbox", _) => inbox_view(meta, for_ws()?, probe.now_ms),
         ("feedback", _) => feedback_view(meta, for_ws()?),

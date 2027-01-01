@@ -285,7 +285,7 @@ fn reset(windows: [Option<LimitWindow>; 2], now: u64) -> Option<String> {
 /// The screensaver over everything, the dialogs included, or nothing when it does not show.
 pub(super) fn layer(shell: &Shell, cx: &mut Context<'_, Shell>) -> Option<AnyElement> {
     let view = &shell.screensaver.showing.as_ref()?.view;
-    shell.terminals.hide_all();
+    shell.panes.terminals.hide_all();
     let facts = shell.controller.workspaces().server();
     let resets = reset([facts.five_hour, facts.weekly], status_bar::epoch_ms());
     let lost = shell.link.down();

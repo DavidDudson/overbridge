@@ -16,9 +16,9 @@ use std::time::Duration;
 use ob_cli::Env;
 pub(crate) use ob_config_run::diff_settings::{Settings, settings_for};
 use ob_diff::{FocusOptions, Languages, Noise, focused_diff, focused_stats};
+use ob_proto::state_view::StateError;
 use ob_turn::diffcache::{MIN_CONTEXT, focused_diff_args, read_cached_diff, write_cached_diff};
 use ob_turn::snapshot::read_start;
-use serde_json::Value;
 
 use crate::diff_git::DiffGit;
 use crate::diff_render::{Place, Render, ignores_comments, plain_git, render_repo};
@@ -459,19 +459,8 @@ fn js_key_order(names: Vec<String>) -> Vec<String> {
 }
 
 /// The repos the workspace claims, in the order `Object.keys` lists them; None when the state file does not name the workspace.
-pub(crate) fn repos_of(env: &Env, ws: &str) -> Option<Vec<String>> {
-    let state: Value =
-        serde_json::from_str(&std::fs::read_to_string(env.meta().join("state.json")).ok()?).ok()?;
-    let repos: Vec<String> = state
-        .get("workspaces")?
-        .get(ws)?
-        .get("repos")?
-        .as_object()?
-        .keys()
-        .cloned()
-        .collect();
-
-    Some(js_key_order(repos))
+pub(crate) fn repos_of(env: &Env, ws: &str) -> Result<Option<Vec<String>>, StateError> {
+    crate::state::repo_names(&env.meta(), ws).map(|names| names.map(js_key_order))
 }
 
 /// What an empty diff says, by view.
@@ -490,7 +479,9 @@ fn show(
     (ws, flags, languages): (&str, &Flags, Languages),
     io: &mut Io<'_>,
 ) -> Result<(), Failure> {
-    let repos = repos_of(env, ws).ok_or_else(|| format!("no workspace '{ws}'"))?;
+    let repos = repos_of(env, ws)
+        .map_err(|why| why.to_string())?
+        .ok_or_else(|| format!("no workspace '{ws}'"))?;
     let ctx = Ctx {
         env,
         git,

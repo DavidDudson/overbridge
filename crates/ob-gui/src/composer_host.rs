@@ -1,6 +1,7 @@
 //! No window types. Enter makes a [`Send`] job that the shell runs off the window's thread: it posts the `send` action, which puts
 //! the message in the workspace's inbox, and the answer returns to [`ComposerHost::finish`].
 
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
@@ -39,6 +40,33 @@ pub(crate) struct ComposerHost {
     composer: Composer,
     actions: Arc<Mutex<Actions>>,
     note: Option<ViewLine>,
+}
+
+/// One per workspace whose composer was opened, and the orchestrator's.
+#[derive(Default)]
+pub(crate) struct Composers(HashMap<String, ComposerHost>);
+
+impl Composers {
+    pub(crate) fn has(&self, ws: &str) -> bool {
+        self.0.contains_key(ws)
+    }
+
+    /// The composer of `ws`, made on first use.
+    pub(crate) fn open(
+        &mut self,
+        ws: &str,
+        make: impl FnOnce() -> ComposerHost,
+    ) -> &mut ComposerHost {
+        self.0.entry(ws.to_owned()).or_insert_with(make)
+    }
+
+    pub(crate) fn get_mut(&mut self, ws: &str) -> Option<&mut ComposerHost> {
+        self.0.get_mut(ws)
+    }
+
+    pub(crate) fn retain(&mut self, listed: impl Fn(&str) -> bool) {
+        self.0.retain(|ws, _| ws == ORCHESTRATOR || listed(ws));
+    }
 }
 
 /// A typed character is its own name, with no Shift to fold in.

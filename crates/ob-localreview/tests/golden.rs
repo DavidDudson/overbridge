@@ -305,7 +305,7 @@ fn risk_names_a_damaged_claim_pr() -> Res<()> {
 
     assert_eq!(
         reply.stderr,
-        "overbridge: state.json: workspaces.w.repos.app.pr is a string, not a whole number\n"
+        "overbridge: state.json: workspaces.w.repos.app.pr is a string, not a PR number\n"
     );
     assert_eq!(fs::read_to_string(meta.join("state.json"))?, state);
 

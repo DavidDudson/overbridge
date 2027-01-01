@@ -4,6 +4,7 @@
 //! Unless `--cached`, refreshes first (server if it answers, else in process); on failure the cached rows are
 //! used and the reason recorded. Rows with no `repo` or `number` are left out.
 
+use ob_prlist::Bots;
 use std::cell::RefCell;
 use std::collections::BTreeSet;
 use std::path::Path;
@@ -11,6 +12,7 @@ use std::time::Duration;
 
 use ob_cli::Env;
 use ob_proto::state::{Standing, record_standing};
+use ob_proto::state_view::{Record, StateError};
 use ob_refresh::prlist_refresh::{CommandGh, Held, Kind, run_with as refresh_in_process};
 use ob_refresh::prlist_rows::iso;
 use ob_stacks::{cover, display_stacks};
@@ -62,8 +64,12 @@ impl World<'_> {
 }
 
 /// Whether the workspace is being removed in the background right now.
-fn is_removing(workspace: &Value, now_ms: u64) -> bool {
-    let Some(removing) = workspace.get("removing").filter(|mark| !mark.is_null()) else {
+fn is_removing(record: Record<'_>, now_ms: u64) -> bool {
+    let Some(removing) = record
+        .fields()
+        .get("removing")
+        .filter(|mark| !mark.is_null())
+    else {
         return false;
     };
 
@@ -80,53 +86,46 @@ fn is_removing(workspace: &Value, now_ms: u64) -> bool {
 }
 
 /// How a stored workspace is held, none for one that is not.
-pub(crate) fn held_of(meta: &Path, record: &Value) -> Option<&'static str> {
-    record.get("iceboxed").filter(|held| !held.is_null())?;
+pub(crate) fn held_of(meta: &Path, record: Record<'_>) -> Option<&'static str> {
+    record
+        .fields()
+        .get("iceboxed")
+        .filter(|held| !held.is_null())?;
 
-    let standing = record
-        .as_object()
-        .and_then(|record| record_standing(record, |armada| ob_fs::armada_items(meta, armada)));
+    let standing = record_standing(record.fields(), |armada| ob_fs::armada_items(meta, armada));
 
     Some(standing.unwrap_or(Standing::Iceboxed).phrase())
 }
 
 /// Every claim's PRs, widened to the whole stack it sits in. A stack catalog that cannot be read counts only the claimed PR.
-#[must_use]
 pub(crate) fn claims_of(
     env: &Env,
     state: &Value,
     watching: &Map<String, Value>,
     now_ms: u64,
-) -> Vec<Claim> {
-    let Some(workspaces) = state.get("workspaces").and_then(Value::as_object) else {
-        return Vec::new();
-    };
+) -> Result<Vec<Claim>, StateError> {
     let now = Duration::from_millis(now_ms).as_secs_f64() * 1000.0;
     let mut claims = Vec::new();
 
-    for (ws, workspace) in workspaces {
-        if is_removing(workspace, now_ms) {
+    for record in crate::state::records(state)? {
+        if is_removing(record, now_ms) {
             continue;
         }
-        let Some(repos) = workspace.get("repos").and_then(Value::as_object) else {
-            continue;
-        };
+        let ws = record.name();
 
-        for (repo, held) in repos {
-            let branch = held
-                .get("branch")
-                .and_then(Value::as_str)
-                .filter(|name| !name.is_empty());
-            let pr = held.get("pr").and_then(Value::as_u64);
+        for held in record.claims()? {
+            let repo = held.repo();
+            let branch = held.branch()?.filter(|name| !name.is_empty());
+            let pr = held.pr()?;
             let Some(slug) = registered_slug(env, repo) else {
                 continue;
             };
 
-            if branch.is_none() && held.get("pr").is_none() {
+            if branch.is_none() && !held.has("pr") {
                 continue;
             }
             let watched = watching.values().any(|entry| {
-                entry.get("ws").and_then(Value::as_str) == Some(ws.as_str())
+                entry.get("ws").and_then(Value::as_str) == Some(ws)
                     && entry
                         .get("slug")
                         .and_then(Value::as_str)
@@ -137,17 +136,17 @@ pub(crate) fn claims_of(
                 .is_some_and(|state| at_rest(Some(&state)));
 
             claims.push(Claim {
-                ws: ws.clone(),
+                ws: ws.to_owned(),
                 slug,
                 prs: cover(&stacks, &[branch], &[pr]).prs,
-                held: held_of(&env.meta(), workspace),
+                held: held_of(&env.meta(), record),
                 idle,
                 watched,
             });
         }
     }
 
-    claims
+    Ok(claims)
 }
 
 /// One decision for `row`: its words, the workspace that holds it, or the repo to start a workspace in.
@@ -378,7 +377,7 @@ fn duplicate_lines(dupes: &[Value]) -> Vec<String> {
 }
 
 /// Refresh the @prs list through the server when it runs, else in this process; returns why it failed, if it did.
-fn refresh_list(env: &Env, server: &dyn Server) -> (Option<String>, Option<Value>) {
+fn refresh_list(env: &Env, bots: Bots, server: &dyn Server) -> (Option<String>, Option<Value>) {
     if let Some((status, body)) = server.post("/refresh/prlist/prs", "")
         && (status == 200 || status == 502)
     {
@@ -405,7 +404,7 @@ fn refresh_list(env: &Env, server: &dyn Server) -> (Option<String>, Option<Value
         old: held_list(server, "prs"),
         save: &save,
     };
-    let (exit, line) = refresh_in_process(env, &CommandGh, Kind::Prs, &[], held);
+    let (exit, line) = refresh_in_process(env, (bots, &CommandGh), Kind::Prs, &[], held);
     let error = match exit {
         ob_refresh::refresh::Exit::Code(0) => None,
         ob_refresh::refresh::Exit::Code(_) | ob_refresh::refresh::Exit::Fallback => {
@@ -446,14 +445,11 @@ fn record_of(
     refresh_error: Option<String>,
     listed: Option<Value>,
 ) -> std::io::Result<Value> {
-    let state = match std::fs::read_to_string(env.meta().join("state.json")) {
-        Ok(raw) => serde_json::from_str::<Value>(&raw)
-            .map_err(|error| std::io::Error::other(format!("state.json: {error}")))?,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => json!({}),
-        Err(error) => return Err(std::io::Error::other(format!("state.json: {error}"))),
-    };
+    let damaged = |why: StateError| std::io::Error::other(why.to_string());
+    let state = crate::state::load(&env.meta()).map_err(damaged)?;
     let watching = state
-        .get("watching")
+        .as_ref()
+        .and_then(|state| state.get("watching"))
         .and_then(Value::as_object)
         .cloned()
         .unwrap_or_default();
@@ -475,7 +471,13 @@ fn record_of(
         .into_iter()
         .map(|row| marked_busy(row, &busy))
         .collect();
-    let claims = claims_of(env, &state, &watching, now_ms);
+    let claims = state
+        .as_ref()
+        .map_or_else(
+            || Ok(Vec::new()),
+            |state| claims_of(env, state, &watching, now_ms),
+        )
+        .map_err(damaged)?;
     let world = World {
         env,
         claims,
@@ -537,14 +539,20 @@ fn fail(io: &mut Io<'_>, message: &str) -> Exit {
 }
 
 /// `prs triage`: the words after `triage`.
-pub(crate) fn run(env: &Env, server: &dyn Server, args: &[&str], io: &mut Io<'_>) -> Exit {
+pub(crate) fn run(
+    env: &Env,
+    bots: Bots,
+    server: &dyn Server,
+    args: &[&str],
+    io: &mut Io<'_>,
+) -> Exit {
     if args.iter().any(|arg| !["--json", "--cached"].contains(arg)) {
         return fail(io, USAGE);
     }
     let (refresh_error, read) = if args.contains(&"--cached") {
         (None, None)
     } else {
-        refresh_list(env, server)
+        refresh_list(env, bots, server)
     };
     let listed = read.or_else(|| held_list(server, "prs"));
     let record = match record_of(env, io.now_ms, refresh_error, listed) {
