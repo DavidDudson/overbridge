@@ -26,7 +26,6 @@ pub(crate) const fn chips_of(view: PerfView, by: SessionsBy) -> &'static [PerfCh
             SessionsBy::Repo => &[],
         },
         PerfView::Usage => &[Chip::BusyNow, Chip::OverMemory],
-        PerfView::Checks => &[Chip::Running, Chip::Waiting],
         PerfView::Commands => &[
             Chip::Failing,
             Chip::Spiky,
@@ -46,6 +45,7 @@ pub(crate) const fn chips_of(view: PerfView, by: SessionsBy) -> &'static [PerfCh
         PerfView::Errors => &[Chip::New, Chip::LastHour],
         PerfView::CheckRuns => &[Chip::Slow, Chip::Failed, Chip::Retried],
         PerfView::Dashboard
+        | PerfView::Checks
         | PerfView::Machine
         | PerfView::Spawns
         | PerfView::Obd
@@ -73,7 +73,6 @@ pub(crate) const fn has_problems(view: PerfView, by: SessionsBy) -> bool {
     match view {
         PerfView::Sessions => matches!(by, SessionsBy::Workspace),
         PerfView::Usage
-        | PerfView::Checks
         | PerfView::CheckRuns
         | PerfView::Procs
         | PerfView::Commands
@@ -81,6 +80,7 @@ pub(crate) const fn has_problems(view: PerfView, by: SessionsBy) -> bool {
         | PerfView::Denials
         | PerfView::Errors => true,
         PerfView::Dashboard
+        | PerfView::Checks
         | PerfView::Controls
         | PerfView::Picks
         | PerfView::Machine
@@ -106,7 +106,11 @@ pub(crate) const fn has_problems(view: PerfView, by: SessionsBy) -> bool {
 pub(crate) const fn has_text_filter(view: PerfView) -> bool {
     !matches!(
         view,
-        PerfView::Dashboard | PerfView::Machine | PerfView::Obd | PerfView::Trends
+        PerfView::Dashboard
+            | PerfView::Checks
+            | PerfView::Machine
+            | PerfView::Obd
+            | PerfView::Trends
     )
 }
 

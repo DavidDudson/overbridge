@@ -11,7 +11,7 @@ use crate::controller::{
 };
 use crate::more_menu::More;
 use crate::pr_header::HeaderAction;
-use crate::screens::{SCREENS, key_label};
+use crate::screens::{self, key_label};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Place {
@@ -165,13 +165,6 @@ const PERF: &[Row] = &[
     row(&["t"], "Open or close all process groups"),
     row(&["b"], "By workspace or repo; split the trends by repo"),
     row(&["p"], "Trends: turns per PR or per workspace"),
-    row(&["K"], "Move the check up"),
-    row(&["J"], "Move the check down"),
-    row(&["T"], "Move the check to the top"),
-    row(&["B"], "Move the check to the bottom"),
-    row(&["d"], "Kill the check"),
-    row(&["y"], "Confirm the kill"),
-    row(&["n"], "Keep the check"),
     row(&["r"], "Refresh"),
     row(&["tab"], "Next findings table or call filter"),
     CLOSE,
@@ -181,7 +174,8 @@ const CHECKS: &[Row] = &[
     UP,
     row(&["g"], "First row"),
     row(&["G"], "Last row"),
-    row(&["v"], "Next view"),
+    row(&["tab"], "Next checks view"),
+    row(&["v"], "Next Perf view"),
     row(&[">", "]"], "Sort by the next column"),
     row(&["<", "["], "Sort by the previous column"),
     row(&["S"], "Flip the sort"),
@@ -497,9 +491,7 @@ fn pane_row(row: &Row) -> Binding {
 }
 
 fn window(leader: Option<&str>) -> Group {
-    let screens = SCREENS
-        .iter()
-        .map(|row| binding(row.key, key_label(row.key), row.label));
+    let screens = screens::keyed().map(|row| binding(row.key, key_label(row.key), row.label));
     let mut rows: Vec<_> = screens.collect();
     rows.push(binding(
         OPEN_PALETTE,
@@ -810,10 +802,8 @@ mod tests {
         };
         taken(true, consumes(|| Box::new(PerfPane::default())))
             .into_iter()
-            .chain(taken(false, showing(PerfView::Checks)))
             .chain(taken(false, showing(PerfView::Commands)))
             .chain(taken(false, showing(PerfView::Trends)))
-            .chain(["y", "n"].map(str::to_owned))
             .collect()
     }
 

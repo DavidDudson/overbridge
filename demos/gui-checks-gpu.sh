@@ -1,7 +1,7 @@
 # A GUI demo: the window on the stub daemon. `just demo-gui gui-checks-gpu`.
 kind=gui
 scenario=checks
-description="The overbridge window on sample data. The Checks tab graphs GPU use beside CPU and memory."
+description="The overbridge window on sample data. Perf's Checks view graphs GPU use beside CPU and memory."
 poster_at_seconds=9
 
 play() {
@@ -12,6 +12,6 @@ play() {
   pause 1
   press -k Return
   pause 4
-  type_text "v"
+  press -k Tab
   pause 4
 }

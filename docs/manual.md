@@ -847,7 +847,7 @@ defaults:
 
 **CPU priority.** Every 20 seconds the server renices processes: interface 1, server 2, orchestrator 3, workspace agents by class (4, 8, 12, ... or the class's `nice`), their subprocesses agent + 2. `background: true` uses Darwin background on macOS. A raised class needs a restart (only root can lower nice). `overbridge priority` shows the last pass, `priority apply` runs one, `cpu-priority: false` stops them.
 
-**Queue view** (**Checks**, `F7`): `j`/`k` select, `K`/`J` move a waiting check, `T` top, `B` bottom, `d` then `y` kill. Rows show `est` and `eta`. Checks also has check runs and bash, repl and tool call views, with `/` to filter problem rows (slow, failed, retried, large output, and on check runs one outcome), `t` for the threshold or outcome and `w` for the window (1h, 24h, 7d, all). A check run ends passed, failed, never ran (exit 75), timed out (124), stalled (137), killed, missing tool (127), reused or replayed; the pass rate counts only passed, failed, timed out, stalled and missing tool.
+**Queue view** (Perf's **Checks** view, `F7`): `j`/`k` select, `K`/`J` move a waiting check, `T` top, `B` bottom, `d` then `y` kill. Rows show `est` and `eta`. `Tab` steps its views (`v` stays on Perf's). It also has check runs and bash, repl and tool call views, with `/` to filter problem rows (slow, failed, retried, large output, and on check runs one outcome), `t` for the threshold or outcome and `w` for the window (1h, 24h, 7d, all). A check run ends passed, failed, never ran (exit 75), timed out (124), stalled (137), killed, missing tool (127), reused or replayed; the pass rate counts only passed, failed, timed out, stalled and missing tool.
 
 ### Keys and defaults
 
@@ -1311,7 +1311,7 @@ Flags: `--ws`, `--hours`, `--group ws|workflow|job|check`, `--workflow`, `--job`
 - `perf.usage-interval-seconds` (60) sets the resource sample interval, `perf.live-export` the export.
 - `overbridge history --by type` groups check time, queue wait, failures, tokens and cost by work type: the linked item's title prefix (`feat(x):`), else a label `perf.work-types` maps (`{ debt: [tech-debt] }`, none built in), else the PR title's prefix, else `unknown`.
 
-**Perf** (`F9` or `Alt-M`): the dashboard's CI and token totals card opens Cost totals, one row per workspace in the window. `v` switches views (dashboard, sessions, usage, machine, commands, denials, errors, procs, queue and call views); `j`/`k`, `g`/`G` move; `w` window, `b` grouping, `r` reload. `overbridge usage [--json]` prints process usage by workspace; in **procs**, red rows are a stray session or a gone workspace, `t` toggles trees.
+**Perf** (`F9` or `Alt-M`): the dashboard's CI and token totals card opens Cost totals, one row per workspace in the window. `v` switches views (dashboard, sessions, usage, machine, commands, denials, errors, procs, checks and call views); `j`/`k`, `g`/`G` move; `w` window, `b` grouping, `r` reload. `overbridge usage [--json]` prints process usage by workspace; in **procs**, red rows are a stray session or a gone workspace, `t` toggles trees.
 
 #### Stats export
 

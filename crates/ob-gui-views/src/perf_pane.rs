@@ -7,6 +7,7 @@ use ob_proto::gui::Stats;
 use ob_proto::gui::checks::Checks;
 use ob_proto::gui::perf::{MAX_ROWS, Perf, PerfChip, PerfMarks};
 
+use crate::checks_pane::ChecksPane;
 use crate::fetch::Fetch;
 use crate::key::{PerfWindow, ViewKey};
 use crate::lines::{ViewLine, error_line};
@@ -219,6 +220,8 @@ pub struct PerfPane {
     procs: ProcTree,
     reload: bool,
     checks: PerfChecks,
+    /// The checks screen, drawn as the Checks view.
+    board: ChecksPane,
     runs: Slot<Checks>,
     slow: Slow,
     /// The shown view asks for a read the tab has not made.
@@ -248,13 +251,14 @@ impl PerfPane {
     }
 
     #[must_use]
-    pub fn view_keys(&self) -> [ViewKey; 5] {
+    pub fn view_keys(&self) -> [ViewKey; 6] {
         [
             ViewKey::Perf(self.window),
             ViewKey::Stats,
             ViewKey::Procs,
             ViewKey::Checks,
             self.runs_key(),
+            self.board.view_key(),
         ]
     }
 
@@ -269,15 +273,20 @@ impl PerfPane {
         &self.checks
     }
 
-    pub fn checks_mut(&mut self) -> &mut PerfChecks {
-        self.stale();
-        &mut self.checks
+    #[must_use]
+    pub const fn board(&self) -> &ChecksPane {
+        &self.board
+    }
+
+    pub const fn board_mut(&mut self) -> &mut ChecksPane {
+        &mut self.board
     }
 
     pub fn show(&mut self, view: PerfView) {
         self.stale();
         if view != self.view {
             self.clear_filters();
+            self.board.answer(false);
         }
         self.view = view;
     }
@@ -462,7 +471,6 @@ impl PerfPane {
     fn narrowed(&mut self) {
         self.stale();
         self.procs.narrow.clone_from(&self.narrow);
-        self.checks.narrow.clone_from(&self.narrow);
     }
 
     /// The controls of the shown view's filter, where it lists rows.
@@ -476,11 +484,7 @@ impl PerfPane {
             let (problems, shown, held) = self.procs.counts();
             (problems, shown, held, Vec::new())
         } else {
-            let rows = if self.view == PerfView::Checks {
-                self.checks.rows()
-            } else {
-                self.sheet().map_or_else(Vec::new, |sheet| sheet.rows)
-            };
+            let rows = self.sheet().map_or_else(Vec::new, |sheet| sheet.rows);
             let problems = rows
                 .iter()
                 .filter(|(_, marks)| marks.problem.is_some())
@@ -520,11 +524,7 @@ impl PerfPane {
                 .count();
         }
         if view == PerfView::Checks {
-            let rows = self.checks.rows();
-            return rows
-                .iter()
-                .filter(|(_, marks)| marks.problem.is_some())
-                .count();
+            return self.checks.late();
         }
         let Some(perf) = self.perf.model() else {
             return 0;
@@ -589,23 +589,15 @@ impl PerfPane {
             self.procs.click(id);
             return;
         }
-        if self.view == PerfView::Checks {
-            self.checks.select(id);
-        } else {
-            self.state().select(id);
-        }
+        self.state().select(id);
     }
 
     pub fn sort_by(&mut self, column: usize) {
         if self.view == PerfView::Procs {
             return;
         }
-        if self.view == PerfView::Checks {
-            self.checks_mut().sort_by(column);
-        } else {
-            let columns = self.columns();
-            self.state().sort_by(&columns, column);
-        }
+        let columns = self.columns();
+        self.state().sort_by(&columns, column);
     }
 
     fn slot(&self) -> (PerfView, usize) {
@@ -781,7 +773,9 @@ impl PerfPane {
 
     pub fn refresh(&mut self, fetch: &dyn Fetch, key: &ViewKey) -> bool {
         self.stale();
-        if *key == ViewKey::Procs {
+        // The runs view and the board can read the same path.
+        let board = *key == self.board.view_key() && self.board.refresh(fetch);
+        let read = if *key == ViewKey::Procs {
             self.procs.refresh(fetch, key) && self.view == PerfView::Procs
         } else if *key == ViewKey::Checks {
             self.checks.refresh(fetch, key)
@@ -791,7 +785,9 @@ impl PerfPane {
             self.stats.refresh(fetch, key)
         } else {
             *key == ViewKey::Perf(self.window) && self.perf.refresh(fetch, key)
-        }
+        };
+
+        board || read
     }
 
     #[must_use]
@@ -804,9 +800,6 @@ impl PerfPane {
     fn build_table(&self) -> Option<Table> {
         if self.view == PerfView::Procs {
             return Some(self.procs.table());
-        }
-        if self.view == PerfView::Checks {
-            return self.checks.table();
         }
         let Sheet { columns, rows } = self.sheet()?;
         let unsorted = TableState::default();
@@ -828,7 +821,7 @@ impl PerfPane {
             return out;
         }
         if self.view == PerfView::Checks {
-            return self.checks.notes();
+            return Vec::new();
         }
         if self.view == PerfView::CheckRuns {
             return self.run_notes();
@@ -1173,8 +1166,8 @@ impl Pane<Vec<ViewLine>> for PerfPane {
                 return KeyOutcome::Consumed;
             }
         }
-        if self.view == PerfView::Checks && !matches!(name.as_str(), "v" | "r" | "w") {
-            return self.checks_mut().key(key);
+        if self.view == PerfView::Checks && (name != "v" || self.board.asking()) {
+            return self.board.key(key);
         }
         if self.view == PerfView::Dashboard && self.dashboard_key(&name) {
             return KeyOutcome::Consumed;
@@ -1257,6 +1250,7 @@ impl Pane<Vec<ViewLine>> for PerfPane {
 mod tests {
     use std::cell::RefCell;
 
+    use ob_action::Action;
     use ob_gui_api::Modifiers;
     use pretty_assertions::assert_eq;
 
@@ -1963,14 +1957,24 @@ mod tests {
     }
 
     #[test]
-    fn no_key_acts_on_a_check_the_filter_hides() {
-        let mut pane = queued(false, 10);
-        pane.select("a");
+    fn the_checks_view_kills_through_the_board_and_v_answers_its_question_first() {
+        const QUEUE: &str = include_str!("../../../proto/fixtures/gui/gui-checks.queue.json");
+        let mut pane = PerfPane::default();
+        pane.show(PerfView::Checks);
+        let key = pane.board().view_key();
+        pane.refresh(&Canned(QUEUE.to_owned()), &key);
 
-        pane.toggle_chip(PerfChip::Running);
         press(&mut pane, "d");
+        press(&mut pane, "v");
+        let asked = (pane.view_shown(), pane.board_mut().take_call().is_some());
+        press(&mut pane, "d");
+        press(&mut pane, "y");
+        let sent = pane.board_mut().take_call().map(|call| call.action);
 
-        assert_eq!((pane.checks().picked(), pane.notes().len()), (None, 2));
+        assert_eq!(
+            (asked, sent),
+            ((PerfView::Checks, false), Some(Action::CheckKill))
+        );
     }
 
     fn runs(keys: &[&str]) -> PerfPane {

@@ -12,7 +12,7 @@ use crate::key_groups::{self, ANSWER, Binding, Place};
 use crate::more_menu::{More, Row as MoreRow};
 use crate::overlays::command_palette::{Entry, Group};
 use crate::pr_header::HeaderAction;
-use crate::screens::{SCREENS, key_label};
+use crate::screens::{self, SCREENS, key_label};
 use crate::shell::SHORTCUTS;
 use crate::status_bar::Server;
 use crate::tabs;
@@ -138,7 +138,7 @@ fn blocked(key: &str, state: &State<'_>) -> Option<&'static str> {
 
 impl Builder {
     fn window_row(&mut self, row: &Binding, state: &State<'_>) {
-        let screen = SCREENS.iter().any(|screen| screen.key == row.key);
+        let screen = screens::keyed().any(|screen| screen.key == row.key);
         let numbered = row.key == NUMBERED && !state.workspaces.is_empty();
         if row.key == OPEN_PALETTE || row.key == ANSWER || screen || numbered {
             return;
@@ -216,10 +216,16 @@ impl Builder {
             let choice = Choice::Key(screen.key.to_owned());
             self.go_to(id, screen.label, Some(key_label(screen.key)), choice);
         }
-        for (tab, command) in tabs::Tab::ALL.into_iter().zip(tabs::commands()) {
-            let screen = SCREENS.iter().find(|screen| screen.tab == Some(tab));
+        for command in tabs::commands() {
+            let Target::Tab(name) = &command.target else {
+                continue;
+            };
+            let screen = tabs::Tab::from_name(name).map_or_else(
+                || (name == screens::CHECKS_NAME).then_some(&screens::CHECKS),
+                |tab| SCREENS.iter().find(|screen| screen.tab == Some(tab)),
+            );
             let id = screen.map_or_else(
-                || format!("tab:{}", tab.name()),
+                || format!("tab:{name}"),
                 |screen| format!("key:{}", screen.key),
             );
             let key = screen.map(|screen| key_label(screen.key));
@@ -623,6 +629,17 @@ mod tests {
             !model.choices.contains_key("key:1"),
             "answers only on the thread"
         );
+    }
+
+    #[test]
+    fn the_checks_entry_keeps_its_screen_key_and_opens_by_name() {
+        let model = model(&state(Place::Window, &[]));
+
+        assert_eq!(found(&model, "key:f7").key.as_deref(), Some("F7"));
+        assert!(matches!(
+            model.choices.get("key:f7"),
+            Some(Choice::Command(Target::Tab(name))) if name == "@checks"
+        ));
     }
 
     #[test]

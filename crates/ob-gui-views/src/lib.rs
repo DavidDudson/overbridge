@@ -131,7 +131,7 @@ pub use lists::{Goto, Homes, PrsPane, WorkView, WorklistPane};
 pub use matches::{GuessLine, JoinedLine, LEVELS, LevelLine, LevelText, Matches};
 pub use ob_prlist::PrAction;
 pub use ob_proto::gui::WorklistScope;
-pub use perf_checks::{PerfChecks, PickedCheck};
+pub use perf_checks::PerfChecks;
 pub use perf_dashboard::{DashItem, DashSection, Dashboard, Opens, Tile, dashboard};
 pub use perf_flow::{FLOW_AT, FlowPanel};
 pub use perf_machine::{MachineFigure, MachinePanel};

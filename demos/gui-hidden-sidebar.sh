@@ -2,7 +2,7 @@
 # A GUI demo: the sidebar leaves every screen but Fleet and Reviews. `just demo-gui gui-hidden-sidebar`.
 kind=gui
 scenario=full
-description="The overbridge window on sample data: Work and Checks take the whole width with no sidebar, Reviews keeps its list and Fleet comes back as it was."
+description="The overbridge window on sample data: Work and Perf take the whole width with no sidebar, Reviews keeps its list and Fleet comes back as it was."
 poster_at_seconds=4
 
 play() {

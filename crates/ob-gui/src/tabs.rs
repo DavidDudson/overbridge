@@ -14,6 +14,7 @@ use ob_gui_views::{
 
 use crate::daemon::Daemon;
 use crate::overlays::context_menu::Dropped;
+use crate::screens;
 use crate::terminals::ORCHESTRATOR;
 use crate::top_host::Prefetched;
 
@@ -30,7 +31,6 @@ pub(crate) enum Tab {
     Repos,
     /// `@perf`: the review statistics.
     Perf,
-    Checks,
     /// The removed workspaces.
     Finished,
     /// The automation log.
@@ -47,14 +47,13 @@ pub(crate) enum Tab {
 }
 
 impl Tab {
-    pub(crate) const ALL: [Self; 14] = [
+    pub(crate) const ALL: [Self; 13] = [
         Self::Work,
         Self::Prs,
         Self::Mine,
         Self::Running,
         Self::Repos,
         Self::Perf,
-        Self::Checks,
         Self::Finished,
         Self::Audit,
         Self::Armada,
@@ -78,7 +77,6 @@ impl Tab {
             Self::Running => "@running",
             Self::Repos => "@repos",
             Self::Perf => "@perf",
-            Self::Checks => "@checks",
             Self::Finished => "@finished",
             Self::Audit => "@audit",
             Self::Armada => "@armada",
@@ -97,7 +95,6 @@ impl Tab {
             Self::Running => "Running",
             Self::Repos => "Repos",
             Self::Perf => "Perf",
-            Self::Checks => "Checks",
             Self::Finished => "Finished",
             Self::Audit => "Audit",
             Self::Armada => "Armada",
@@ -130,7 +127,7 @@ impl Tab {
             Self::Settings => vec![ViewKey::Settings, ViewKey::Repos],
             Self::Running => vec![ViewKey::Apps, ViewKey::AppsUsage],
             Self::Welcome => vec![ViewKey::Settings],
-            Self::Perf | Self::Orchestrator | Self::Checks => Vec::new(),
+            Self::Perf | Self::Orchestrator => Vec::new(),
         }
     }
 }
@@ -138,9 +135,11 @@ impl Tab {
 pub(crate) fn commands() -> Vec<Command> {
     Tab::ALL
         .into_iter()
-        .map(|tab| Command {
-            title: format!("Tab: {} {}", tab.name(), tab.label()),
-            target: Target::Tab(tab.name().to_owned()),
+        .map(|tab| (tab.name(), tab.label()))
+        .chain([(screens::CHECKS_NAME, screens::CHECKS.label)])
+        .map(|(name, label)| Command {
+            title: format!("Tab: {name} {label}"),
+            target: Target::Tab(name.to_owned()),
         })
         .collect()
 }
@@ -181,7 +180,6 @@ pub(crate) struct Tabs {
     prs: PrsPane,
     held: HeldPane,
     perf: PerfPane,
-    checks: ChecksPane,
     finished: FinishedPane,
     audit: AuditPane,
     armada: ArmadaPane,
@@ -352,11 +350,10 @@ impl Tabs {
             ViewKey::Repos => matches!(open, Some(Tab::Repos | Tab::Settings)),
             ViewKey::Checkout(_) => open == Some(Tab::Repos),
             ViewKey::Perf(window) => open == Some(Tab::Perf) && *window == self.perf.window(),
-            ViewKey::CheckViews(_) => match open {
-                Some(Tab::Checks) => *key == self.checks.view_key(),
-                Some(Tab::Perf) => *key == self.perf.runs_key(),
-                _ => false,
-            },
+            ViewKey::CheckViews(_) => {
+                open == Some(Tab::Perf)
+                    && (*key == self.perf.runs_key() || *key == self.perf.board().view_key())
+            }
             ViewKey::Sidebar
             | ViewKey::Departures
             | ViewKey::Armadas
@@ -393,7 +390,6 @@ impl Tabs {
     pub(crate) fn views(&self, tab: Tab) -> Vec<ViewKey> {
         match tab {
             Tab::Perf => self.perf.view_keys().to_vec(),
-            Tab::Checks => vec![self.checks.view_key()],
             Tab::Finished => self.finished.view_keys(),
             Tab::Audit => self.audit.view_keys(),
             Tab::Changelog => self.changelog.view_keys(),
@@ -416,19 +412,19 @@ impl Tabs {
     }
 
     pub(crate) const fn checks(&mut self) -> &mut ChecksPane {
-        &mut self.checks
+        self.perf.board_mut()
     }
 
     pub(crate) const fn checks_shown(&self) -> &ChecksPane {
-        &self.checks
+        self.perf.board()
     }
 
     pub(crate) const fn checks_shows_queue(&self) -> bool {
-        self.checks.shows_queue()
+        self.perf.board().shows_queue()
     }
 
     pub(crate) const fn take_checks_read(&mut self) -> bool {
-        self.checks.take_read()
+        self.perf.board_mut().take_read()
     }
 
     /// Returns whether to redraw.
@@ -439,14 +435,11 @@ impl Tabs {
         };
 
         match key {
-            ViewKey::Stats | ViewKey::Perf(_) | ViewKey::Procs | ViewKey::Checks => {
-                self.perf.refresh(&fetch, key)
-            }
-            ViewKey::CheckViews(_) => {
-                let checks = *key == self.checks.view_key() && self.checks.refresh(&fetch);
-                // Both tabs may read the same runs.
-                self.perf.refresh(&fetch, key) || checks
-            }
+            ViewKey::Stats
+            | ViewKey::Perf(_)
+            | ViewKey::Procs
+            | ViewKey::Checks
+            | ViewKey::CheckViews(_) => self.perf.refresh(&fetch, key),
             ViewKey::Worklist | ViewKey::WorklistScope(_) => {
                 let cards = self.armada.refresh_source(&fetch, key);
                 (*key == self.work.view_key() && self.work.refresh(&fetch)) || cards
@@ -502,11 +495,8 @@ impl Tabs {
             return Some((Tab::Work, call));
         }
 
-        if let Some(call) = self.perf.checks_mut().take_call() {
+        if let Some(call) = self.perf.board_mut().take_call() {
             return Some((Tab::Perf, call));
-        }
-        if let Some(call) = self.checks.take_call() {
-            return Some((Tab::Checks, call));
         }
         if let Some(call) = self.armada.take_call() {
             return Some((Tab::Armada, call));
@@ -574,8 +564,7 @@ impl Tabs {
                 self.held.posted(&result);
                 self.prs.posted(result);
             }
-            Tab::Perf => self.perf.checks_mut().posted(result.map(drop)),
-            Tab::Checks => self.checks.posted(result.map(drop)),
+            Tab::Perf => self.perf.board_mut().posted(result.map(drop)),
             Tab::Armada => self.armada.posted(result.map(drop)),
             Tab::Settings => self.settings.posted(result.map(drop)),
             Tab::Work
@@ -603,7 +592,6 @@ impl Tabs {
             },
             Tab::Mine => self.prs.key(key),
             Tab::Perf => self.perf.key(key),
-            Tab::Checks => self.checks.key(key),
             Tab::Finished => self.finished.key(key),
             Tab::Armada => self.armada.key(key),
             Tab::Changelog => self.changelog.key(key),
@@ -621,8 +609,7 @@ impl Tabs {
             Tab::Work => self.work.view(),
             Tab::Prs | Tab::Mine => self.prs.view(),
             Tab::Perf => self.perf.view(),
-            Tab::Checks
-            | Tab::Running
+            Tab::Running
             | Tab::Repos
             | Tab::Finished
             | Tab::Audit
@@ -663,7 +650,6 @@ mod tests {
                 "Tab: @running Running",
                 "Tab: @repos Repos",
                 "Tab: @perf Perf",
-                "Tab: @checks Checks",
                 "Tab: @finished Finished",
                 "Tab: @audit Audit",
                 "Tab: @armada Armada",
@@ -671,6 +657,7 @@ mod tests {
                 "Tab: @settings Settings",
                 "Tab: @welcome Welcome",
                 "Tab: @root Orchestrator",
+                "Tab: @checks Checks",
             ]
         );
         assert_eq!(
@@ -722,7 +709,7 @@ mod tests {
         let key = tabs.perf_shown().runs_key();
         let runs = include_str!("../../../proto/fixtures/gui/gui-checks.runs.json");
 
-        let wanted = [Tab::Perf, Tab::Checks].map(|tab| tabs.wants(&key, Some(tab)));
+        let wanted = [Tab::Perf, Tab::Repos].map(|tab| tabs.wants(&key, Some(tab)));
         tabs.apply(&key, Ok(runs.to_owned()));
         let rows = tabs.perf_shown().table().map(|table| table.rows.len());
 
@@ -730,23 +717,24 @@ mod tests {
     }
 
     #[test]
-    fn the_checks_tab_reads_the_view_its_keys_chose_and_ignores_a_late_read_of_another() {
+    fn the_checks_view_reads_the_view_its_keys_chose_and_ignores_a_late_read_of_another() {
         let mut tabs = Tabs::default();
         let queue = include_str!("../../../proto/fixtures/gui/gui-checks.queue.json");
         let queue_key = ViewKey::CheckViews("queue".to_owned());
 
+        tabs.perf().show(PerfView::Checks);
         assert!(tabs.apply(&queue_key, Ok(queue.to_owned())));
         tabs.key(
-            Tab::Checks,
+            Tab::Perf,
             &Key {
-                name: "v".to_owned(),
+                name: "tab".to_owned(),
                 modifiers: Modifiers::NONE,
             },
         );
 
         assert_eq!(
-            tabs.views(Tab::Checks),
-            [ViewKey::CheckViews("runs".to_owned())]
+            tabs.checks_shown().view_key(),
+            ViewKey::CheckViews("runs".to_owned())
         );
         assert_eq!(tabs.apply(&queue_key, Ok(queue.to_owned())), false);
     }
