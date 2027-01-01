@@ -28,8 +28,11 @@ pub(crate) enum Variant {
     Danger,
     /// The title bar's bell, with no border in any state.
     Bell(Bell),
-    /// The title bar's milestones control, with no border in any state; lit while it announces one.
-    Bare { lit: bool },
+    /// The title bar's milestones control, with no border in any state; lit while it announces one, and as wide as
+    /// what holds it.
+    Bare {
+        lit: bool,
+    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -59,17 +62,15 @@ const fn look(variant: Variant, disabled: bool) -> Look {
             Token::PrimaryInk,
         ),
         Variant::Secondary => (Some(Token::Deck), Some(Token::Edge), Token::InkBright),
-        Variant::Ghost => (None, None, Token::InkBright),
+        Variant::Ghost | Variant::Bare { lit: true } => (None, None, Token::InkBright),
         Variant::Danger => (
             Some(Token::Deck),
             Some(Token::StatusFailed),
             Token::StatusFailed,
         ),
-        Variant::Bell(Bell::Quiet) => (None, None, Token::InkMuted),
+        Variant::Bell(Bell::Quiet) | Variant::Bare { lit: false } => (None, None, Token::InkMuted),
         Variant::Bell(Bell::Lit) => (None, None, Token::StatusAttention),
         Variant::Bell(Bell::Flash) => (Some(Token::StatusAttention), None, Token::Deck),
-        Variant::Bare { lit: false } => (None, None, Token::InkMuted),
-        Variant::Bare { lit: true } => (None, None, Token::InkBright),
     };
     if disabled {
         let (fill, border) = match variant {
@@ -121,7 +122,6 @@ pub(crate) struct Button {
     disabled: bool,
     show_focus: bool,
     bar: bool,
-    fill_width: bool,
     handle: Option<FocusHandle>,
     on_click: Option<OnClick>,
 }
@@ -142,7 +142,6 @@ impl Button {
             disabled: false,
             show_focus: false,
             bar: false,
-            fill_width: false,
             handle: None,
             on_click: None,
         }
@@ -160,12 +159,6 @@ impl Button {
 
     pub(crate) const fn in_bar(mut self) -> Self {
         self.bar = true;
-        self
-    }
-
-    /// As wide as what holds it.
-    pub(crate) const fn fill_width(mut self, fill: bool) -> Self {
-        self.fill_width = fill;
         self
     }
 
@@ -229,6 +222,7 @@ impl RenderOnce for Button {
             (size::CONTROL, size::BUTTON_PAD)
         };
         let look = look(self.variant, self.disabled);
+        let fills = self.variant == Variant::Bare { lit: true };
         let colour = |token| paint(&self.theme, token);
         let label = colour(Some(look.label));
         let style = if self.variant == Variant::Primary {
@@ -266,7 +260,7 @@ impl RenderOnce for Button {
             .focus_ring(false)
             .disabled(self.disabled)
             .accessibility_label(self.label)
-            .when(self.fill_width, |button| button.w_full())
+            .when(fills, gpui::Styled::w_full)
             .h(px(f32::from(height)))
             .px(px(f32::from(pad)))
             .rounded(px(f32::from(radius::CONTROL)))
@@ -282,7 +276,7 @@ impl RenderOnce for Button {
         };
         let ring =
             (self.show_focus || focused).then(|| paint(&self.theme, Some(ring_token(look.fill))));
-        if self.fill_width {
+        if fills {
             ringed_field(button, ring)
         } else {
             ringed(button, ring)
@@ -297,29 +291,27 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_bare_button_never_draws_a_border_and_brightens_when_lit() {
+        let looks = [false, true].map(|lit| {
+            let look = look(Variant::Bare { lit }, false);
+            (look.border, look.label, look.hover_border)
+        });
+
+        assert_eq!(
+            looks,
+            [
+                (None, Token::InkMuted, None),
+                (None, Token::InkBright, None)
+            ]
+        );
+    }
+
+    #[test]
     fn each_variant_takes_the_design_systems_tokens() {
         use Token::{Deck, Edge, Hull, InkBright, InkMuted, Line, Primary, PrimaryInk};
         const FAILED: Token = Token::StatusFailed;
         // (variant, disabled, fill, border, label, hover fill, hover border)
         let cases = [
-            (
-                Variant::Bare { lit: false },
-                false,
-                None,
-                None,
-                InkMuted,
-                Some(Hull),
-                None,
-            ),
-            (
-                Variant::Bare { lit: true },
-                false,
-                None,
-                None,
-                InkBright,
-                Some(Hull),
-                None,
-            ),
             (
                 Variant::Bell(Bell::Quiet),
                 false,

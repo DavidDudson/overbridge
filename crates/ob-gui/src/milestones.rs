@@ -271,7 +271,11 @@ mod tests {
         menu.apply(read(&[]));
         menu.apply(read(&newest_first));
 
-        let which: Vec<String> = played(&mut menu.news).into_iter().skip(1).step_by(2).collect();
+        let which: Vec<String> = played(&mut menu.news)
+            .into_iter()
+            .skip(1)
+            .step_by(2)
+            .collect();
         assert_eq!(which, ["app#3", "app#4", "app#5", "app#6", "app#7"]);
     }
 
@@ -295,7 +299,10 @@ mod tests {
 
         let taken = news.take().map(|entry| entry.number);
 
-        assert_eq!((taken, news.text()), (Some(1), Some("bo approved".to_owned())));
+        assert_eq!(
+            (taken, news.text()),
+            (Some(1), Some("bo approved".to_owned()))
+        );
         assert_eq!(news.take().map(|entry| entry.number), Some(2));
         assert_eq!(news.shown(), None);
     }

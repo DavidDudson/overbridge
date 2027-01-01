@@ -94,7 +94,6 @@ pub(super) fn control(shell: &Shell, cx: &Context<'_, Shell>) -> AnyElement {
     .variant(Variant::Bare {
         lit: shown.is_some(),
     })
-    .fill_width(shown.is_some())
     .on_press(TITLE_MILESTONES, move |_, window, cx| {
         let _gone = entity.update(cx, |shell, cx| press(shell, window, cx));
     });

@@ -3652,7 +3652,10 @@ fn a_new_milestone_widens_its_button_until_pressed(cx: &mut TestAppContext) {
             cx.notify();
         });
         cx.run_until_parked();
-        cx.debug_bounds("title-milestones").expect("the button").size.width
+        cx.debug_bounds("title-milestones")
+            .expect("the button")
+            .size
+            .width
     };
     cx.update(|_, cx| cx.set_reduce_motion(true));
     cx.simulate_resize(gpui::size(px(1600.0), px(1000.0)));
@@ -3661,7 +3664,11 @@ fn a_new_milestone_widens_its_button_until_pressed(cx: &mut TestAppContext) {
     let announcing = read(cx, format!(r#"{{"entries":[{entry}]}}"#));
     let bounds = cx.debug_bounds("title-milestones").expect("the button");
     cx.simulate_click(bounds.center(), gpui::Modifiers::default());
-    let pressed = cx.debug_bounds("title-milestones").expect("the button").size.width;
+    let pressed = cx
+        .debug_bounds("title-milestones")
+        .expect("the button")
+        .size
+        .width;
 
     assert!(rest < px(60.0), "{rest:?}");
     assert!(announcing > px(200.0), "{announcing:?}");
