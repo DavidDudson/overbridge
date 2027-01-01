@@ -17,7 +17,7 @@ use super::{Exit, Sources, enforced_full_suite, refused, run_plain, stopped};
 use crate::args::{self, Mode, ModeRun, Parsed, Target};
 use crate::assertions::{Deps, GateMode, Settings, run_assertions};
 use crate::changed::{
-    ChangedLint, ChangedPlan, DEFAULT_TARGETS, cargo, check_changed, check_split, lint,
+    ChangedLint, ChangedPlan, DEFAULT_TARGETS, Planner, Split, check_changed, check_split, lint,
 };
 use crate::fails_on_base;
 use crate::flow_git::run_bounded;
@@ -177,6 +177,7 @@ struct Plain<'run> {
     env: &'run Env,
     at: &'run Parsed,
     providers: Registry,
+    planners: &'static [Planner],
     vars: &'run dyn Fn(&str) -> Option<String>,
     worklist: Worklist,
     log: RefCell<&'run mut dyn FnMut(&str)>,
@@ -203,6 +204,7 @@ impl Steps for Plain<'_> {
             stdout,
             Sources {
                 providers: self.providers,
+                planners: self.planners,
                 vars: self.vars,
                 worklist: self.worklist,
             },
@@ -266,32 +268,13 @@ fn graph(
         env,
         at: &args.at,
         providers: sources.providers,
+        planners: sources.planners,
         vars: sources.vars,
         worklist: sources.worklist,
         log: RefCell::new(log),
     };
 
     Exit::Code(graph_build(&build, &steps))
-}
-
-/// `check-changed.reach` as glob and packages.
-fn reach_of(config: &Value) -> Vec<(String, Vec<String>)> {
-    config
-        .pointer("/checkChanged/reach")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
-        .map(|(glob, names)| {
-            let names = names.as_array().into_iter().flatten();
-
-            (
-                glob.clone(),
-                names
-                    .filter_map(|name| name.as_str().map(str::to_owned))
-                    .collect(),
-            )
-        })
-        .collect()
 }
 
 /// The strings of the object at `pointer`, by name.
@@ -302,17 +285,6 @@ fn string_map(config: &Value, pointer: &str) -> BTreeMap<String, String> {
         .into_iter()
         .flatten()
         .filter_map(|(key, word)| word.as_str().map(|word| (key.clone(), word.to_owned())))
-        .collect()
-}
-
-/// The `check-changed.cargo` entries by target; `false` is `None`.
-fn cargo_entries(config: &Value) -> BTreeMap<String, Option<String>> {
-    config
-        .pointer("/checkChanged/cargo")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
-        .map(|(key, word)| (key.clone(), word.as_str().map(str::to_owned)))
         .collect()
 }
 
@@ -369,32 +341,26 @@ fn changed(env: &Env, args: &ModeRun, sources: Sources<'_>, log: &mut dyn FnMut(
             Err(fault) => return refused(log, &fault.to_string()),
         },
     };
-    let words = |pointer: &str| -> Option<Vec<String>> {
-        target
-            .config
-            .pointer(pointer)
-            .and_then(Value::as_array)
-            .map(|list| {
-                list.iter()
-                    .filter_map(|word| word.as_str().map(str::to_owned))
-                    .collect()
-            })
-    };
-    let nx = target.dir.join("nx.json").exists();
-    let cargo = if !nx && target.dir.join("Cargo.toml").exists() {
-        cargo::commands(cargo_entries(&target.config))
-    } else {
-        BTreeMap::new()
-    };
+    let planner = sources
+        .planners
+        .iter()
+        .find(|planner| (planner.detects)(&target.dir))
+        .copied();
+    let settings = target
+        .config
+        .get("checkChanged")
+        .cloned()
+        .unwrap_or_default();
+    let templates = planner.map_or_else(BTreeMap::new, |planner| (planner.templates)(&settings));
     let commands = string_map(&target.config, "/commands");
     let lints_changed = lint::changed_only(&target.config, ob_proc::next_major())
-        && (nx
+        && (planner.is_some_and(|planner| planner.lists_projects)
             || lint::replaces_lint(
                 commands.get("lint"),
                 lint::root_config(&|path| target.dir.join(path).is_file()),
                 sources.providers.vocabulary(),
             ));
-    let changed = (!cargo.is_empty() || lints_changed)
+    let changed = (!templates.is_empty() || lints_changed)
         .then(|| changed_since(&target.dir, &base))
         .flatten();
     let lint = match lints_changed.then(|| write_lint_script(&dir)).transpose() {
@@ -417,16 +383,11 @@ fn changed(env: &Env, args: &ModeRun, sources: Sources<'_>, log: &mut dyn FnMut(
                 .map(|word| (*word).to_owned())
                 .collect()
         }),
-        nx,
+        planner,
         commands,
-        split: target
-            .config
-            .pointer("/checkChanged/split")
-            .and_then(Value::as_bool),
-        test_args: words("/checkChanged/testArgs"),
-        cargo,
+        templates,
+        settings,
         changed,
-        reach: reach_of(&target.config),
         full_suite: enforced_full_suite(&target.config),
         per_package: splits_packages(&target.config),
         lint,
@@ -438,6 +399,7 @@ fn changed(env: &Env, args: &ModeRun, sources: Sources<'_>, log: &mut dyn FnMut(
         repo: &target.repo,
         dir,
         providers: sources.providers,
+        planners: sources.planners,
         vars: sources.vars,
         worklist: sources.worklist,
         log: RefCell::new(log),
@@ -502,8 +464,14 @@ fn fails_on_base(
     run_plain(env, &parsed, None, sources, log)
 }
 
-pub(super) fn split_of(env: &Env, at: &Parsed) -> Option<(Target, Vec<cargo::Split>)> {
-    let parts = cargo::split(&at.command, None)?;
+pub(super) fn split_of(
+    env: &Env,
+    planners: &[Planner],
+    at: &Parsed,
+) -> Option<(Target, Vec<Split>)> {
+    let parts = planners
+        .iter()
+        .find_map(|planner| (planner.split)(&at.command, None))?;
     let located = args::locate(env, at).ok()?;
     let target = args::load(env, &located).ok()?;
 
@@ -513,7 +481,7 @@ pub(super) fn split_of(env: &Env, at: &Parsed) -> Option<(Target, Vec<cargo::Spl
 pub(super) fn split(
     env: &Env,
     at: &Parsed,
-    (target, parts): (Target, Vec<cargo::Split>),
+    (target, parts): (Target, Vec<Split>),
     sources: Sources<'_>,
     log: &mut dyn FnMut(&str),
 ) -> Exit {
@@ -529,6 +497,7 @@ pub(super) fn split(
         repo: &target.repo,
         dir,
         providers: sources.providers,
+        planners: sources.planners,
         vars: sources.vars,
         worklist: sources.worklist,
         log: RefCell::new(log),

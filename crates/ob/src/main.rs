@@ -450,6 +450,7 @@ fn check(args: &[std::ffi::OsString]) -> Option<i32> {
         &words,
         ob_check::Sources {
             providers: providers::PROVIDERS,
+            planners: providers::PLANNERS,
             vars: &vars,
             worklist: worklist_cmd::fetch,
         },
