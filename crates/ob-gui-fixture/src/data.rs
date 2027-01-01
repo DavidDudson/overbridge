@@ -86,6 +86,7 @@ const PRS_EMPTY: &str = include_str!("../../../proto/fixtures/gui/gui-prs.empty.
 const REQUESTS_EMPTY: &str = include_str!("../../../proto/fixtures/gui/gui-requests.empty.json");
 const PROPOSALS_EMPTY: &str = include_str!("../../../proto/fixtures/gui/gui-proposals.empty.json");
 const REVIEW_EMPTY: &str = include_str!("../../../proto/fixtures/gui/gui-review.empty.json");
+const TICKET: &str = include_str!("../../../proto/fixtures/gui/gui-ticket.full.json");
 const REPOS: &str = include_str!("../../../proto/fixtures/gui/gui-repos.full.json");
 const CHECKOUT: &str = include_str!("../../../proto/fixtures/gui/gui-checkout.full.json");
 const ARTIFACTS: &str = include_str!("../../../proto/fixtures/gui/gui-artifacts.full.json");
@@ -962,6 +963,8 @@ fn serve(views: &Views) -> Table {
     put("/view/work-index".to_owned(), &views.work_index);
     put("/view/settings".to_owned(), &views.settings);
     put("/view/repos".to_owned(), &views.repos);
+    // One ticket answers every id: the reader's link keeps working.
+    put("/view/ticket".to_owned(), &load(TICKET));
     put("/view/checkout/web".to_owned(), &load(CHECKOUT));
     serve_workspaces(views, &mut table);
     serve_artifacts(views, &mut table);
@@ -1537,6 +1540,7 @@ mod tests {
         "/view/sidebar",
         "/view/stats",
         "/view/tasks/ws1",
+        "/view/ticket",
         "/view/top/ws1",
         "/view/top/ws2",
         "/view/turns/ws1",

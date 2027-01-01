@@ -33,15 +33,20 @@ fn read_request(stream: &UnixStream) -> (String, Vec<u8>) {
     (head, body)
 }
 
-fn answer(mut stream: UnixStream, noted: &Mutex<Vec<Value>>, post: &str, get: &str) {
+fn answer(
+    mut stream: UnixStream,
+    noted: &Mutex<Vec<Value>>,
+    post: &str,
+    get: &dyn Fn(&str) -> String,
+) {
     let (head, body) = read_request(&stream);
     let text = if head.starts_with("POST") {
         if let Ok(value) = serde_json::from_slice(&body) {
             noted.lock().expect("lock").push(value);
         }
-        post
+        post.to_owned()
     } else {
-        get
+        get(&head)
     };
     stream
         .write_all(format!("HTTP/1.0 200 OK\r\n\r\n{text}").as_bytes())
@@ -54,6 +59,15 @@ pub(crate) fn fake_obd(
     post: &'static str,
     get: &'static str,
 ) -> (Daemon, Arc<Mutex<Vec<Value>>>) {
+    fake_obd_routed(dir, post, move |_| get.to_owned())
+}
+
+/// [`fake_obd`] whose GET reply depends on the request line.
+pub(crate) fn fake_obd_routed(
+    dir: &Path,
+    post: &'static str,
+    get: impl Fn(&str) -> String + Send + 'static,
+) -> (Daemon, Arc<Mutex<Vec<Value>>>) {
     std::fs::create_dir_all(dir).expect("dir");
     let sock = dir.join("obd.sock");
     let listener = UnixListener::bind(&sock).expect("binds");
@@ -61,7 +75,7 @@ pub(crate) fn fake_obd(
     let noted = Arc::clone(&posted);
     std::thread::spawn(move || {
         for stream in listener.incoming().flatten() {
-            answer(stream, &noted, post, get);
+            answer(stream, &noted, post, &get);
         }
     });
 

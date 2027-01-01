@@ -300,6 +300,10 @@ The PR header's details panel opens a reviewer's review and offers **Mark ready*
 
 With `icebox.idle-days` set, a workspace card says how long its pull requests have been idle once they are all drafts and nothing has happened for longer than that: no commit, pull request update or agent activity. Nothing is iceboxed for you; use the card's menu or `overbridge icebox <name>`.
 
+## Reading a ticket
+
+On Work, `Enter` or **Read full screen** in the ticket panel opens the selected Jira ticket or GitHub issue or project item full screen: its description, status, assignee, fields and comments. A parent or child link opens that ticket in the same reader (`n` and `p` pick a link, `Enter` opens it), and `Backspace` goes back. `r` reads it again, `o` opens it in the browser and `Escape` closes the reader. Ticket text is drawn as markdown with raw HTML and images left out.
+
 ## Pick up next
 
 The Work screen suggests the tickets with nothing in the way. **Loop** on a suggestion, or **Loop through all**, queues them as a [loop](@/docs/guides/armada.md) that runs one to three at once. The panel shows what is running, left, waiting on you, blocked or stalled, and **Stop after these** starts no more.

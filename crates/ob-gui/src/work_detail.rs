@@ -4,7 +4,9 @@ use gpui::{
     AnyElement, App, InteractiveElement as _, IntoElement as _, ParentElement as _,
     StatefulInteractiveElement as _, Styled as _, Window, div, px, rgb,
 };
-use ob_gui_api::control_ids::{WORK_DETAIL_JUMP, WORK_DETAIL_OPEN, WORK_DETAIL_START};
+use ob_gui_api::control_ids::{
+    WORK_DETAIL_JUMP, WORK_DETAIL_OPEN, WORK_DETAIL_READ, WORK_DETAIL_START,
+};
 use ob_gui_api::metrics::space;
 use ob_gui_api::{Theme, Token};
 use ob_gui_views::{Mark, WorkDetail};
@@ -14,8 +16,9 @@ use crate::controls::button::{Button, Variant};
 use crate::controls::clickable::Clickable as _;
 use crate::lines_view;
 
-pub(crate) struct PanelActions<O, S, J> {
+pub(crate) struct PanelActions<O, R, S, J> {
     pub(crate) open: O,
+    pub(crate) read: R,
     pub(crate) start: S,
     pub(crate) jump: J,
 }
@@ -26,11 +29,26 @@ pub(crate) fn work_detail(
     theme: &Theme,
     actions: PanelActions<
         impl Fn(&str, &mut Window, &mut App) + 'static,
+        impl Fn(&str, &mut Window, &mut App) + 'static,
         impl Fn(&str, &mut Window, &mut App) + Clone + 'static,
         impl Fn(&str, &mut Window, &mut App) + 'static,
     >,
 ) -> AnyElement {
-    let PanelActions { open, start, jump } = actions;
+    let PanelActions {
+        open,
+        read,
+        start,
+        jump,
+    } = actions;
+    let key = detail.key.clone();
+    let reader = div().flex().child(
+        Button::new("work-detail-read", "Read full screen", theme).on_press(
+            WORK_DETAIL_READ,
+            move |_, window, cx| {
+                read(&key, window, cx);
+            },
+        ),
+    );
     let single = detail.start.len() == 1;
     let starts = detail.start.into_iter().map(|offer| {
         let start = start.clone();
@@ -96,6 +114,7 @@ pub(crate) fn work_detail(
                 .into_any_element()
         }))
         .children(starts)
+        .child(reader)
         .children(button)
         .into_any_element()
 }

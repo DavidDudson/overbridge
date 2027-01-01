@@ -115,6 +115,7 @@
       ["r", "Refresh boards"],
       ["x", "Silence or un-silence"],
       ["o", "Open in browser"],
+      ["enter", "Read the ticket full screen; Backspace goes back there"],
       ["n", "Start loop on the ticket"],
       ["m", "Levels and matches"],
       ["e", "Group by repo, nothing or epic"],
@@ -137,6 +138,21 @@
       ["7", "Unresolved"],
       ["8", "No owner"],
       ["q", "Close"]
+    ]
+  },
+  {
+    "title": "Ticket reader",
+    "rows": [
+      ["j down", "Move down"],
+      ["k up", "Move up"],
+      ["space", "Page down"],
+      ["n", "Pick the next link"],
+      ["p", "Pick the previous link"],
+      ["enter", "Open the picked link"],
+      ["backspace", "Go back"],
+      ["r", "Read the ticket again"],
+      ["o", "Open in browser"],
+      ["esc q", "Close"]
     ]
   },
   {

@@ -1,6 +1,5 @@
 //! The full-screen ticket reader: where it is, what it draws and what of tracker text reaches it.
 
-
 use ob_gui_api::Token;
 use ob_proto::gui::{TicketDoc, TicketLink, WorkRow};
 use ob_worklist::age;
@@ -167,6 +166,20 @@ impl TicketReader {
             };
         }
         self
+    }
+
+    /// What the reader's header names: the shown ticket, else the one being read.
+    #[must_use]
+    pub fn title(&self) -> String {
+        match &self.read {
+            Read::Shown(doc) if doc.kind == "Draft" => {
+                clean(&format!("{} · {}", doc.kind, doc.title))
+            }
+            Read::Shown(doc) => clean(&format!("{} · {} · {}", doc.id, doc.kind, doc.title)),
+            Read::Loading | Read::Failed(_) => {
+                self.target().map_or_default(|target| clean(&target.id))
+            }
+        }
     }
 
     /// The side column of the shown ticket.

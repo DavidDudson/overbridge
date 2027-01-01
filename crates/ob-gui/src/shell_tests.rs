@@ -1,7 +1,7 @@
 use gpui::{MouseButton, MouseUpEvent, TestAppContext, VisualTestContext};
 use ob_gui_api::Workspaces;
 use ob_gui_diff_gpui::Command;
-use ob_gui_views::ProposalSubject;
+use ob_gui_views::{ProposalSubject, TicketRead};
 use pretty_assertions::assert_eq;
 
 use super::popout_host::{self, Panel};
@@ -646,6 +646,87 @@ fn a_picked_key_change_brings_back_a_hidden_diff_and_selects_its_lines(cx: &mut 
     });
     let _gone = std::fs::remove_dir_all(&dir);
     assert_eq!((selected.as_deref(), beside), (Some("+three\n"), true));
+}
+
+#[gpui::test]
+fn the_ticket_reader_opens_follows_a_link_and_walks_back_out(cx: &mut TestAppContext) {
+    const TICKET: &str = r#"{"id":"ID","kind":"Issue","title":"Ticket ID","url":"","status":"OPEN","assignees":[],"fields":[],"description":"<img src=x>","comments":[],"commentCount":0,"parent":{"id":"3","repo":"acme/app","title":"Epic","status":"OPEN"},"children":[]}"#;
+    const ROWS: &str = include_str!("../../../proto/fixtures/gui/gui-worklist.full.json");
+    let dir = std::env::temp_dir().join(format!("obg-ticket-{}", std::process::id()));
+    let (_, _posted) = crate::test_obd::fake_obd_routed(&dir, "{}", |request| {
+        let id = request.split_once("?id=").map_or("", |(_, rest)| rest);
+        TICKET.replace("ID", id.split(['&', ' ']).next().unwrap_or_default())
+    });
+    let (shell, cx) = work_shell(cx, Some(dir.join("obd.sock")));
+    cx.update(|window, cx| {
+        shell.update(cx, |shell, cx| {
+            shell.toggle_tab(Tab::Work, window, cx);
+        });
+    });
+    cx.run_until_parked();
+    shell.update(cx, |shell, cx| {
+        shell.tabs.apply(&ViewKey::Worklist, Ok(ROWS.to_owned()));
+        cx.notify();
+    });
+    cx.run_until_parked();
+    let shown = |shell: &Shell| {
+        let reader = shell.work.ticket.open.as_ref()?;
+        let loaded = match reader.read() {
+            TicketRead::Shown(doc) => doc.title.clone(),
+            TicketRead::Loading | TicketRead::Failed(_) => String::new(),
+        };
+        Some((reader.target()?.id.clone(), loaded))
+    };
+    let mut after = |keys: &str| {
+        cx.simulate_keystrokes(keys);
+        cx.run_until_parked();
+        shell.update(cx, |shell, _| shown(shell))
+    };
+
+    let opened = after("enter");
+    shell.update(cx, |shell, cx| {
+        let link = shell.work.ticket.open.as_ref().and_then(|reader| {
+            let mut lines = reader.facts().into_iter();
+            lines.find_map(|line| line.open.filter(|target| target.id == "3"))
+        });
+        ticket_host::follow(shell, link.expect("a parent link"), cx);
+    });
+    cx.run_until_parked();
+    let followed = shell.update(cx, |shell, _| shown(shell));
+    let mut after = |keys: &str| {
+        cx.simulate_keystrokes(keys);
+        cx.run_until_parked();
+        shell.update(cx, |shell, _| shown(shell))
+    };
+    let walked = after("backspace");
+    // the first link is picked and opened by key alone
+    let picked = after("n enter");
+    let returned = after("backspace");
+    // the full diff covers the reader, so the first Escape is the diff's
+    let seen = [
+        opened,
+        followed,
+        walked,
+        picked,
+        returned,
+        after("alt-shift-d escape"),
+        after("escape"),
+    ];
+
+    let _removed = std::fs::remove_dir_all(&dir);
+    let read = |id: &str| Some((id.to_owned(), format!("Ticket {id}")));
+    assert_eq!(
+        seen,
+        [
+            read("2"),
+            read("3"),
+            read("2"),
+            read("3"),
+            read("2"),
+            read("2"),
+            None
+        ]
+    );
 }
 
 #[gpui::test]

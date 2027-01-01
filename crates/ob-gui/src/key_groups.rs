@@ -19,6 +19,7 @@ pub(crate) enum Place {
     Chords,
     List,
     Work,
+    Ticket,
     Reviews,
     Finish,
     Requests,
@@ -67,6 +68,10 @@ const WORK: &[Row] = &[
     row(&["r"], "Refresh boards"),
     row(&["x"], "Silence or un-silence"),
     row(&["o"], "Open in browser"),
+    row(
+        &["enter"],
+        "Read the ticket full screen; Backspace goes back there",
+    ),
     row(&["n"], "Start loop on the ticket"),
     row(&["m"], "Levels and matches"),
     row(&["e"], "Group by repo, nothing or epic"),
@@ -96,6 +101,19 @@ const WORK: &[Row] = &[
     row(&["8"], "No owner"),
     CLOSE,
 ];
+const TICKET: &[Row] = &[
+    DOWN,
+    UP,
+    row(&[" "], "Page down"),
+    row(&["n"], "Pick the next link"),
+    row(&["p"], "Pick the previous link"),
+    row(&["enter"], "Open the picked link"),
+    row(&["backspace"], "Go back"),
+    row(&["r"], "Read the ticket again"),
+    row(&["o"], "Open in browser"),
+    row(&["escape", "q"], "Close"),
+];
+
 const REVIEWS: &[Row] = &[
     DOWN,
     UP,
@@ -419,8 +437,9 @@ const SETTINGS: &[Row] = &[
 ];
 
 /// Listed after the window's own groups.
-const PANES: [(Place, &str, &[Row]); 24] = [
+const PANES: [(Place, &str, &[Row]); 25] = [
     (Place::Work, "Work", WORK),
+    (Place::Ticket, "Ticket reader", TICKET),
     (Place::Reviews, "Reviews", REVIEWS),
     (Place::Finish, "Finish review", FINISH),
     (Place::Requests, "Requests", REQUESTS),
@@ -833,6 +852,12 @@ mod tests {
     fn a_pane_has_a_row_for_each_key_it_takes_and_no_other() {
         let cases = [
             (Place::Work, taken(true, work_takes)),
+            (
+                Place::Ticket,
+                taken(false, |key| {
+                    crate::shell::ticket_host::command(key).is_some()
+                }),
+            ),
             (Place::Reviews, taken(true, reviews_takes)),
             (
                 Place::Requests,
@@ -956,9 +981,9 @@ mod tests {
         let from_window = titles(Place::Window);
         let from_diff = titles(Place::Diff);
 
-        assert_eq!(from_window.len(), 27);
+        assert_eq!(from_window.len(), 28);
         assert_eq!(from_diff[..3], ["Diff", "Screens", "Panes and tabs"]);
-        assert_eq!(from_diff.len(), 27);
+        assert_eq!(from_diff.len(), 28);
     }
 
     #[test]
