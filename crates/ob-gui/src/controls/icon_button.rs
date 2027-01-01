@@ -4,7 +4,7 @@
 use gpui::prelude::FluentBuilder as _;
 use gpui::{
     App, ClickEvent, ElementId, IntoElement, ParentElement as _, RenderOnce, SharedString,
-    Styled as _, Window, px,
+    Styled as _, Window, div, px,
 };
 use gpui_component::button::{ButtonCustomVariant, ButtonVariants as _};
 use gpui_component::{Disableable as _, FocusableExt as _, Icon, Sizable as _};
@@ -213,13 +213,13 @@ impl RenderOnce for IconButton {
                 .bg(colour(fill.or(Some(Token::Deck))))
                 .text_color(colour(Some(glyph)))
         });
-        ringed(button, ring).children(badge)
+        ringed(div().flex().child(button).children(badge), ring)
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use gpui::{Context, InteractiveElement as _, Render, TestAppContext, div};
+    use gpui::{Context, InteractiveElement as _, Render, TestAppContext};
     use pretty_assertions::assert_eq;
 
     use super::*;

@@ -3810,7 +3810,6 @@ impl Shell {
                 IconButton::new("title-needed", Lucide::Bell, name, &self.launched.theme)
                     .count(count)
                     .bell(self.menus.needed.bell.look())
-                    .untipped()
                     .on_press(TITLE_NEEDED, move |_, _, cx| {
                         let _gone = shell.update(cx, |shell, cx| {
                             shell.menus.needed.open = !shell.menus.needed.open;

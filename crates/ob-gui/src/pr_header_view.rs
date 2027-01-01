@@ -357,7 +357,6 @@ fn apps_button(apps: AppsBar<'_>, theme: &Theme, on_press: &OnPress) -> impl Int
         .child(
             IconButton::new("apps", Lucide::Play, name, theme)
                 .count(running)
-                .untipped()
                 .on_press(APPS_MENU, move |_, window, cx| {
                     press(Press::Apps, window, cx);
                 }),
