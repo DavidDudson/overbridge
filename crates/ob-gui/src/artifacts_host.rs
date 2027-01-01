@@ -66,7 +66,7 @@ pub(super) fn picked(shell: &Shell) -> Option<String> {
 fn drawn(shell: &Shell, ws: &str) -> Option<Side> {
     split_view::drawn_sides(shell, ws)
         .into_iter()
-        .find(|&side| shell.diff_column.sides.of(side) == Content::Artifacts)
+        .find(|&side| shell.diff.column.sides.of(side) == Content::Artifacts)
 }
 
 /// Reads what the focused workspace and scope ask for. Cheap when nothing changed.
@@ -145,9 +145,9 @@ pub(super) fn toggle(shell: &mut Shell, window: &mut Window, cx: &mut Context<'_
     if sides.of(side) != Content::Artifacts {
         shell.artifacts.replaced = Some(sides.of(side));
     }
-    shell.diff_column.sides = sides.picked(side, content);
-    shell.diff_column.reveal(side);
-    shell.diff_column.blur();
+    shell.diff.column.sides = sides.picked(side, content);
+    shell.diff.column.reveal(side);
+    shell.diff.column.blur();
     shell.save_layout(cx);
     if content == Content::Artifacts {
         window.focus(&shell.focus, cx);
@@ -837,7 +837,7 @@ pub(super) fn area(shell: &Shell, ws: &str, cx: &Context<'_, Shell>) -> AnyEleme
         .flex_col()
         .capture_any_mouse_down(move |_, window, cx| {
             let _gone = weak.update(cx, |shell, cx| {
-                shell.diff_column.blur();
+                shell.diff.column.blur();
                 window.focus(&shell.focus, cx);
             });
         })

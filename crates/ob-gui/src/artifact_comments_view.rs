@@ -40,7 +40,7 @@ pub(in super::super) fn beside_agent(shell: &Shell) -> bool {
         && shell.cover == Cover::None
         && shell.overlay == Overlay::None
         && shell.full_diff().is_none()
-        && !shell.top_focused
+        && !shell.tops.focused
         && !shell.side_list_focused()
         && shell.diff_workspace().is_none()
 }
@@ -121,7 +121,7 @@ pub(super) fn send(shell: &mut Shell, cx: &Context<'_, Shell>) {
         });
         return;
     }
-    let pending = match shell.diffs.prepare_send(&ws, &message) {
+    let pending = match shell.diff.diffs.prepare_send(&ws, &message) {
         Ok(pending) => pending,
         Err(why) => return sent(shell, &ws, Err(why)),
     };
@@ -305,7 +305,7 @@ pub(in super::super) fn take_keys(
 ) {
     shell.focus_top(false);
     shell.focus_turns(false);
-    shell.diff_column.blur();
+    shell.diff.column.blur();
     window.focus(&shell.focus, cx);
 }
 

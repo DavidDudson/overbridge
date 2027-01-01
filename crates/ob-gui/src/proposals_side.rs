@@ -166,13 +166,13 @@ fn load(shell: &mut Shell) {
 /// Beside another side the pane is too narrow for two columns.
 fn narrow(shell: &Shell) -> bool {
     !on_root(shell)
-        && shell.diff_column.width() == Width::Wide
-        && shell.diff_column.enlarged.is_none()
+        && shell.diff.column.width() == Width::Wide
+        && shell.diff.column.enlarged.is_none()
 }
 
 fn fit(shell: &mut Shell, cx: &Context<'_, Shell>) {
     let (narrow, picked) = (narrow(shell), shell.picked_layout());
-    let shared = shell.diff_header.prefs;
+    let shared = shell.diff.header.prefs;
     let measured = shell.changes.size.get();
     let Some(change) = shell.changes.change.as_mut() else {
         return;
@@ -187,7 +187,7 @@ fn fit(shell: &mut Shell, cx: &Context<'_, Shell>) {
         });
     }
     if let Some(chosen) = chosen {
-        shell.diff_header.prefs = chosen;
+        shell.diff.header.prefs = chosen;
         shell.save_layout(cx);
     }
 }
@@ -226,7 +226,7 @@ pub(super) fn on_root(shell: &Shell) -> bool {
 pub(super) fn focused(shell: &Shell) -> bool {
     on_root(shell)
         || shell.changes.keys
-            && !shell.top_focused
+            && !shell.tops.focused
             && shell.controller.workspaces().focused().is_some_and(|ws| {
                 content_host::on_screen(shell, ws, Content::Proposals).is_some()
                     && !pending_side::diff_has_keys(shell, ws)
@@ -241,7 +241,7 @@ pub(super) const fn release(shell: &mut Shell) {
 pub(super) fn take_keys(shell: &mut Shell, window: &mut Window, cx: &mut Context<'_, Shell>) {
     shell.focus_top(false);
     shell.focus_turns(false);
-    shell.diff_column.blur();
+    shell.diff.column.blur();
     shell.changes.keys = true;
     window.focus(&shell.focus, cx);
 }
@@ -295,7 +295,7 @@ pub(super) fn press(shell: &mut Shell, window: &mut Window, cx: &mut Context<'_,
 /// The palette's entry: brings the pane up with the keyboard, and never closes it.
 pub(super) fn show(shell: &mut Shell, window: &mut Window, cx: &mut Context<'_, Shell>) {
     shell.cover = Cover::None;
-    shell.diff_column.enlarged = None;
+    shell.diff.column.enlarged = None;
     if !focused(shell) {
         press(shell, window, cx);
     }

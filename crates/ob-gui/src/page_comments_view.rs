@@ -256,7 +256,7 @@ fn send(shell: &mut Shell, ws: &str, cx: &Context<'_, Shell>) {
         return;
     };
     let ws = ws.to_owned();
-    let pending = match shell.diffs.prepare_send(&ws, &message) {
+    let pending = match shell.diff.diffs.prepare_send(&ws, &message) {
         Ok(pending) => pending,
         Err(why) => return sent(shell, &ws, Err(why)),
     };
