@@ -87,7 +87,11 @@ pub fn append_spend(meta: &Path, ledger: &Ledger, at: u64) -> io::Result<()> {
     append_lines(&spend_path(meta), &lines, JOB_HISTORY_MAX_BYTES)
 }
 
-fn append_lines(file: &Path, lines: &str, max_bytes: u64) -> io::Result<()> {
+/// Append whole lines to a private log, dropping its older half once it is past `max_bytes`.
+///
+/// # Errors
+/// The folder or the file cannot be written.
+pub fn append_lines(file: &Path, lines: &str, max_bytes: u64) -> io::Result<()> {
     if let Some(dir) = file.parent() {
         fs::DirBuilder::new()
             .recursive(true)

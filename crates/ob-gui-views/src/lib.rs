@@ -41,6 +41,7 @@ mod perf_fmt;
 mod perf_history;
 mod perf_machine;
 mod perf_narrow;
+mod perf_overbridge;
 mod perf_pane;
 mod perf_procs;
 mod perf_runs;

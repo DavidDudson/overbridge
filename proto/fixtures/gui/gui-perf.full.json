@@ -3142,5 +3142,99 @@
         "rate": 57
       }
     ]
+  },
+  "overbridge": {
+    "daemon": {
+      "samples": 8640,
+      "from": -86399000,
+      "to": 1000,
+      "cpu": [
+        null,
+        2,
+        3,
+        4,
+        1,
+        2,
+        3,
+        4,
+        1,
+        2,
+        3,
+        4
+      ],
+      "rssBytes": [
+        null,
+        63963136,
+        65011712,
+        66060288,
+        67108864,
+        68157440,
+        69206016,
+        70254592,
+        71303168,
+        72351744,
+        73400320,
+        74448896
+      ],
+      "cpuStat": {
+        "avg": 2.5,
+        "p95": 4,
+        "max": 4
+      },
+      "rssStat": {
+        "avg": 69206016,
+        "p95": 74448896,
+        "max": 74448896
+      },
+      "lastCpu": 4,
+      "lastRssBytes": 74448896,
+      "threads": 18,
+      "openFiles": 64,
+      "uptimeMs": 93600000
+    },
+    "requests": [
+      {
+        "name": "GET /view/perf/24h",
+        "count": 96,
+        "errors": 0,
+        "totalMs": 2880,
+        "avgMs": 30,
+        "p50Ms": 25,
+        "p95Ms": 60,
+        "maxMs": 140
+      },
+      {
+        "name": "GET /status",
+        "count": 420,
+        "errors": 2,
+        "totalMs": 840,
+        "avgMs": 2,
+        "p50Ms": 1,
+        "p95Ms": 5,
+        "maxMs": 40
+      }
+    ],
+    "commands": [
+      {
+        "name": "status",
+        "count": 210,
+        "errors": 0,
+        "totalMs": 18900,
+        "avgMs": 90,
+        "p50Ms": 80,
+        "p95Ms": 180,
+        "maxMs": 600
+      },
+      {
+        "name": "gh pr-state",
+        "count": 64,
+        "errors": 3,
+        "totalMs": 51200,
+        "avgMs": 800,
+        "p50Ms": 700,
+        "p95Ms": 1500,
+        "maxMs": 4100
+      }
+    ]
   }
 }

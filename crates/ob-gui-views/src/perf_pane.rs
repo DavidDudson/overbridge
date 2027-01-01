@@ -19,6 +19,7 @@ use crate::perf_machine::{self, MachinePanel};
 use crate::perf_narrow::{
     NO_MATCH, Narrow, PROBLEM, Toolbar, chips_of, has_problems, has_text_filter,
 };
+use crate::perf_overbridge;
 use crate::perf_procs::ProcTree;
 use crate::perf_runs::{self, Slow};
 use crate::perf_sessions::SessionsBy;
@@ -45,6 +46,9 @@ pub enum PerfView {
     Idle,
     Machine,
     Spawns,
+    Obd,
+    Routes,
+    CliCommands,
     Trends,
     Procs,
     Controls,
@@ -70,7 +74,7 @@ const fn row(view: PerfView, label: &'static str) -> ViewRow {
     ViewRow { view, label }
 }
 
-pub const GROUPS: [(&str, &[ViewRow]); 3] = [
+pub const GROUPS: [(&str, &[ViewRow]); 4] = [
     (
         "Time",
         &[
@@ -109,6 +113,14 @@ pub const GROUPS: [(&str, &[ViewRow]); 3] = [
             row(PerfView::Denials, "Tool denials"),
             row(PerfView::Errors, "Errors"),
             row(PerfView::Findings, "Review findings"),
+        ],
+    ),
+    (
+        "overbridge",
+        &[
+            row(PerfView::Obd, "obd process"),
+            row(PerfView::Routes, "obd requests"),
+            row(PerfView::CliCommands, "CLI commands"),
         ],
     ),
 ];
@@ -325,6 +337,9 @@ impl PerfPane {
             | PerfView::Idle
             | PerfView::Machine
             | PerfView::Spawns
+            | PerfView::Obd
+            | PerfView::Routes
+            | PerfView::CliCommands
             | PerfView::Procs
             | PerfView::Controls
             | PerfView::Picks
@@ -528,6 +543,9 @@ impl PerfPane {
             | PerfView::Usage
             | PerfView::Machine
             | PerfView::Spawns
+            | PerfView::Obd
+            | PerfView::Routes
+            | PerfView::CliCommands
             | PerfView::Trends
             | PerfView::Procs
             | PerfView::Controls
@@ -613,6 +631,9 @@ impl PerfPane {
                 PerfView::Dashboard
                 | PerfView::Machine
                 | PerfView::Spawns
+                | PerfView::Obd
+                | PerfView::Routes
+                | PerfView::CliCommands
                 | PerfView::Trends
                 | PerfView::Procs
                 | PerfView::Controls
@@ -883,6 +904,8 @@ impl PerfPane {
             PerfView::Commands => perf.commands.len(),
             PerfView::Denials => perf.denials.len(),
             PerfView::Errors => perf.errors.len(),
+            PerfView::Routes => perf_overbridge::routes(perf).len(),
+            PerfView::CliCommands => perf_overbridge::commands(perf).len(),
             PerfView::Usage => perf.usage.len(),
             PerfView::Sessions if self.by == SessionsBy::Repo => perf.repos.len(),
             PerfView::Sessions | PerfView::Tokens => perf.workspaces.len(),
@@ -898,6 +921,7 @@ impl PerfPane {
             PerfView::Dashboard
             | PerfView::Machine
             | PerfView::Spawns
+            | PerfView::Obd
             | PerfView::Trends
             | PerfView::Procs
             | PerfView::Controls
@@ -928,7 +952,10 @@ impl PerfPane {
             return none
                 .then_some("No samples yet. The server records every perf.usage-interval-seconds");
         }
-        if matches!(self.view, PerfView::Machine | PerfView::Trends) {
+        if matches!(
+            self.view,
+            PerfView::Machine | PerfView::Obd | PerfView::Trends
+        ) {
             return self.graph_empty_note(errors);
         }
         if self.view == PerfView::Dashboard {
@@ -960,6 +987,11 @@ impl PerfPane {
                 self.trends().is_none() && self.reach().is_none(),
                 "Nothing to graph in this window",
             )
+        } else if self.view == PerfView::Obd {
+            (
+                self.machine().is_none(),
+                "No obd samples in this window. obd samples itself every 10 s",
+            )
         } else {
             (
                 perf.machine.is_none(),
@@ -980,10 +1012,38 @@ impl PerfPane {
 
     #[must_use]
     pub fn machine(&self) -> Option<MachinePanel> {
-        self.perf
-            .model()
-            .filter(|_| self.view == PerfView::Machine)
-            .and_then(perf_machine::panel)
+        let perf = self.perf.model()?;
+
+        match self.view {
+            PerfView::Machine => perf_machine::panel(perf),
+            PerfView::Obd => perf_overbridge::daemon(perf),
+            PerfView::Dashboard
+            | PerfView::Sessions
+            | PerfView::Stages
+            | PerfView::Cycles
+            | PerfView::Prs
+            | PerfView::Usage
+            | PerfView::Tokens
+            | PerfView::Skills
+            | PerfView::Reclaimed
+            | PerfView::Idle
+            | PerfView::Spawns
+            | PerfView::Routes
+            | PerfView::CliCommands
+            | PerfView::Trends
+            | PerfView::Procs
+            | PerfView::Controls
+            | PerfView::Picks
+            | PerfView::CostTotals
+            | PerfView::Checks
+            | PerfView::QueueHours
+            | PerfView::CheckRuns
+            | PerfView::Commands
+            | PerfView::Calls
+            | PerfView::Denials
+            | PerfView::Errors
+            | PerfView::Findings => None,
+        }
     }
 
     #[must_use]
@@ -1233,11 +1293,37 @@ mod tests {
     }
 
     #[test]
+    fn the_overbridge_views_show_obds_process_its_routes_and_the_commands() {
+        let mut pane = PerfPane::default();
+        pane.refresh(&Canned(PERF.to_owned()), &ViewKey::Perf(pane.window()));
+        let mut ids = |view| {
+            pane.show(view);
+            pane.table().map_or_else(Vec::new, |table| {
+                let mut ids: Vec<String> = table.rows.iter().map(|row| row.id.clone()).collect();
+                ids.sort();
+                ids
+            })
+        };
+
+        assert_eq!(ids(PerfView::Routes), ["GET /status", "GET /view/perf/24h"]);
+        assert_eq!(ids(PerfView::CliCommands), ["gh pr-state", "status"]);
+        pane.show(PerfView::Obd);
+        let graphs: Vec<String> = pane.machine().map_or_else(Vec::new, |panel| {
+            panel
+                .graphs
+                .iter()
+                .map(|graph| format!("{} {}", graph.name, graph.latest))
+                .collect()
+        });
+        assert_eq!(graphs, ["obd CPU 4.0%", "obd memory 71 MB"]);
+    }
+
+    #[test]
     fn the_next_view_key_walks_the_list_and_wraps() {
         let mut pane = PerfPane::default();
         let mut seen = Vec::new();
 
-        for _ in 0..26 {
+        for _ in 0..29 {
             seen.push(pane.view_shown().label());
             press(&mut pane, "v");
         }
@@ -1270,6 +1356,9 @@ mod tests {
                 "Tool denials",
                 "Errors",
                 "Review findings",
+                "obd process",
+                "obd requests",
+                "CLI commands",
                 "Dashboard",
             ]
         );

@@ -353,6 +353,8 @@ impl Daemon {
         let mut conns: JoinSet<()> = JoinSet::new();
         let mut tracker = HoldTracker::default();
         tokio::pin!(stop);
+        // the pid file sits in the meta folder
+        let own_stats = crate::self_run::Recording::start(self.pid_file.parent());
 
         loop {
             tokio::select! {
@@ -369,6 +371,7 @@ impl Daemon {
                 accepted = self.listener.accept() => accept(accepted, &self.core, &mut conns),
             }
         }
+        own_stats.stop();
         self.shut_down(conns).await;
     }
 
@@ -454,6 +457,20 @@ fn last_event_id(headers: &hyper::HeaderMap) -> Option<u64> {
 
 async fn respond(core: &Arc<Core>, req: Request<Incoming>) -> Response<Body> {
     let now = Instant::now();
+    let (method, path) = (req.method().clone(), req.uri().path().to_owned());
+    let response = answered(core, req, now).await;
+    // a stream is timed to its first byte
+    crate::self_run::record(
+        method.as_str(),
+        &path,
+        now.elapsed(),
+        response.status().as_u16(),
+    );
+
+    response
+}
+
+async fn answered(core: &Arc<Core>, req: Request<Incoming>, now: Instant) -> Response<Body> {
     let found = route(core, req.method(), req.uri().path(), req.headers(), now);
     // held until this answer is made; `/status` does not list itself
     let _answering = (found != Route::Status).then(|| {

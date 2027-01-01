@@ -1,0 +1,194 @@
+//! Records obd's own requests and process into `<meta>/obd-stats`, and reads them back for the Perf view.
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+use std::sync::{LazyLock, Mutex, MutexGuard, PoisonError};
+use std::time::{Duration, Instant};
+
+use ob_proc::io::{SelfUsage, self_usage};
+use ob_proto::gui::perf::PerfOverbridge;
+use serde::Serialize;
+use serde::de::DeserializeOwned;
+
+use crate::self_stats::{self, RouteLine, Sample, Tally};
+
+/// How often the process is sampled.
+const SAMPLE: Duration = Duration::from_secs(10);
+/// Samples between two writes of the routes' tallies.
+const FLUSH_EVERY: u32 = 30;
+const ROUTES_MAX_BYTES: u64 = 16 * 1024 * 1024;
+const SAMPLES_MAX_BYTES: u64 = 16 * 1024 * 1024;
+
+/// The tallies not yet written.
+static PENDING: LazyLock<Mutex<BTreeMap<String, Tally>>> = LazyLock::new(Mutex::default);
+
+fn pending() -> MutexGuard<'static, BTreeMap<String, Tally>> {
+    PENDING.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+fn routes_file(meta: &Path) -> PathBuf {
+    meta.join("obd-stats").join("routes.jsonl")
+}
+
+fn samples_file(meta: &Path) -> PathBuf {
+    meta.join("obd-stats").join("process.jsonl")
+}
+
+/// Count one answered request.
+pub(crate) fn record(method: &str, path: &str, took: Duration, status: u16) {
+    // an unknown path is a caller's word, so it is not a row
+    if status == 404 {
+        return;
+    }
+    let ms = u64::try_from(took.as_millis()).unwrap_or(u64::MAX);
+    pending()
+        .entry(self_stats::route_of(method, path))
+        .or_default()
+        .add(&Tally::of(ms, status >= 400));
+}
+
+fn pending_lines(at: i64) -> Vec<RouteLine> {
+    pending()
+        .iter()
+        .map(|(route, tally)| RouteLine {
+            at,
+            route: route.clone(),
+            tally: tally.clone(),
+        })
+        .collect()
+}
+
+fn append<T: Serialize>(file: &Path, rows: &[T], max_bytes: u64) {
+    let lines: String = rows
+        .iter()
+        .filter_map(|row| serde_json::to_string(row).ok())
+        .map(|line| line + "\n")
+        .collect();
+    if lines.is_empty() {
+        return;
+    }
+    if let Err(err) = ob_job::append_lines(file, &lines, max_bytes) {
+        tracing::warn!(error = %err, "could not record obd's own stats");
+    }
+}
+
+/// Write the tallies held and start them again.
+fn flush(meta: &Path) {
+    let lines = pending_lines(crate::perf_run::now_ms());
+    pending().clear();
+    append(&routes_file(meta), &lines, ROUTES_MAX_BYTES);
+}
+
+fn sample_of(
+    usage: SelfUsage,
+    before: Option<(u64, Instant)>,
+    now: Instant,
+    started: Instant,
+) -> Option<Sample> {
+    let (cpu_before, then) = before?;
+    let wall = now.saturating_duration_since(then).as_secs_f64() * 1000.0;
+    let spent = Duration::from_millis(usage.cpu_ms.saturating_sub(cpu_before)).as_secs_f64();
+
+    (wall > 0.0).then(|| Sample {
+        at: crate::perf_run::now_ms(),
+        cpu_pct: spent * 100_000.0 / wall,
+        rss_bytes: usage.rss_bytes,
+        threads: usage.threads,
+        open_files: usage.open_files,
+        uptime_ms: u64::try_from(now.saturating_duration_since(started).as_millis())
+            .unwrap_or(u64::MAX),
+    })
+}
+
+/// The sampling task of a serving daemon.
+pub(crate) struct Recording(Option<(PathBuf, tokio::task::JoinHandle<()>)>);
+
+impl Recording {
+    pub(crate) fn start(meta: Option<&Path>) -> Self {
+        Self(meta.map(|meta| (meta.to_path_buf(), tokio::spawn(run(meta.to_path_buf())))))
+    }
+
+    /// End the sampling and write the tallies still held.
+    pub(crate) fn stop(self) {
+        if let Some((meta, task)) = self.0 {
+            task.abort();
+            flush(&meta);
+        }
+    }
+}
+
+/// Sample obd every [`SAMPLE`] and write the routes' tallies now and then, until the task is dropped.
+async fn run(meta: PathBuf) {
+    let started = Instant::now();
+    let mut every = tokio::time::interval(SAMPLE);
+    let mut before: Option<(u64, Instant)> = None;
+    let mut ticks = 0_u32;
+    loop {
+        every.tick().await;
+        let file = samples_file(&meta);
+        let last = before;
+        let taken = tokio::task::spawn_blocking(move || {
+            let usage = self_usage()?;
+            let now = Instant::now();
+            if let Some(sample) = sample_of(usage, last, now, started) {
+                append(&file, &[sample], SAMPLES_MAX_BYTES);
+            }
+
+            Some((usage.cpu_ms, now))
+        })
+        .await;
+        before = taken.ok().flatten();
+        ticks = ticks.wrapping_add(1);
+        if ticks.checked_rem(FLUSH_EVERY) == Some(0) {
+            flush(&meta);
+        }
+    }
+}
+
+fn read_lines<T: DeserializeOwned>(file: &Path) -> Vec<T> {
+    std::fs::read_to_string(file)
+        .unwrap_or_default()
+        .lines()
+        .filter_map(|line| serde_json::from_str(line).ok())
+        .collect()
+}
+
+/// obd's routes and process since `since` (epoch ms, 0 for all that is kept); the caller adds the commands.
+#[must_use]
+pub(crate) fn overbridge(meta: &Path, since: i64, now: i64) -> PerfOverbridge {
+    let mut lines: Vec<RouteLine> = read_lines(&routes_file(meta));
+    lines.extend(pending_lines(now));
+    let samples: Vec<Sample> = read_lines(&samples_file(meta));
+
+    PerfOverbridge {
+        daemon: self_stats::daemon(&samples, since, now),
+        requests: self_stats::requests(&lines, since),
+        commands: None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use pretty_assertions::assert_eq;
+
+    use super::*;
+
+    #[test]
+    fn a_failed_request_counts_as_an_error_and_an_unknown_path_not_at_all() {
+        let meta = Path::new("/nonexistent");
+        let took = Duration::from_millis(5);
+
+        // no other test records DELETE, and the tallies are process-wide
+        record("DELETE", "/status", took, 200);
+        record("DELETE", "/status", took, 500);
+        record("DELETE", "/status", took, 404);
+
+        let rows: Vec<(String, i64, i64)> = overbridge(meta, 0, 0)
+            .requests
+            .into_iter()
+            .filter(|row| row.name.starts_with("DELETE "))
+            .map(|row| (row.name, row.count, row.errors))
+            .collect();
+        assert_eq!(rows, [("DELETE /status".to_owned(), 2, 1)]);
+    }
+}
