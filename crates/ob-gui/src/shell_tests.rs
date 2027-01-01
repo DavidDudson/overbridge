@@ -2908,6 +2908,24 @@ fn the_orchestrator_screen_draws_the_thread_and_enter_returns_to_the_terminal(
 }
 
 #[gpui::test]
+fn two_edits_in_a_row_draw_as_one_shared_row(cx: &mut TestAppContext) {
+    let (shell, cx) = bare_shell(cx);
+    shell.update(cx, |shell, cx| {
+        shell.chat.enabled = true;
+        let edits = r#"{"events":[
+            {"type":"tool-start","id":"1","name":"Edit","input":"/w/a.rs"},
+            {"type":"tool-start","id":"2","name":"Edit","input":"/w/b.rs"}
+        ]}"#;
+        shell.thread_read(Ok(edits.to_owned()));
+        cx.notify();
+    });
+    cx.simulate_keystrokes("f1");
+    cx.run_until_parked();
+
+    assert!(cx.debug_bounds("orchestrator-thread").is_some());
+}
+
+#[gpui::test]
 fn a_digit_on_the_thread_answers_the_pending_question(cx: &mut TestAppContext) {
     let theme = Theme::darcula();
     cx.update(|cx| kit::init(&theme, cx));

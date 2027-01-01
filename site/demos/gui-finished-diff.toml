@@ -1,0 +1,7 @@
+description = "A removed workspace's diff on sample data: the whole diff of each pull request, with a layer that cannot be read saying why."
+width = 1280
+height = 720
+video = "gui-finished-diff-3cce0af2.mp4"
+video_sha256 = "3cce0af219fe8ec174cca23b89bbe08a3001277416a2b5f4aff1217a3f85689a"
+poster = "gui-finished-diff-a875b5ca.png"
+poster_sha256 = "a875b5cad145284592e812aa77f0cc30b14750b4fc9f93f9da3eaec01e7f63e3"

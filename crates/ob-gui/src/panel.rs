@@ -162,6 +162,33 @@ pub(crate) enum Keyboard {
     Return,
 }
 
+/// Draws `repos` in a pane that can only be read, making it on the first read.
+pub(crate) fn fill_read_only(pane: &mut Option<DiffPane>, read: &[RepoDiff], theme: &Theme) {
+    let mut files: Vec<FileDiff> = Vec::new();
+    let mut focus: Vec<Option<FileFocus>> = Vec::new();
+    let mut repos = Vec::new();
+    for repo in read {
+        let (parsed, error) = match parse_diff(&repo.diff) {
+            Ok(parsed) => (parsed, repo.error.clone()),
+            Err(error) => (Vec::new(), Some(error.to_string())),
+        };
+        focus.extend(focus_of(&parsed, repo.notes.clone()));
+        repos.push(RepoSection {
+            name: repo.repo.clone(),
+            error,
+            files: parsed.len(),
+            head: None,
+            index: None,
+        });
+        files.extend(parsed);
+    }
+    let pane = pane
+        .get_or_insert_with(|| DiffPane::new(Vec::new(), theme.clone(), pane_config()).read_only());
+    pane.expect_repos(&repos);
+    pane.refresh_in_place(files, focus);
+    pane.set_repos(repos);
+}
+
 #[derive(Default)]
 pub(crate) struct Panel {
     pub(crate) state: PanelState,
@@ -179,30 +206,7 @@ impl Panel {
             return false;
         }
         self.last = Some(read.clone());
-        let mut files: Vec<FileDiff> = Vec::new();
-        let mut focus: Vec<Option<FileFocus>> = Vec::new();
-        let mut repos = Vec::new();
-        for repo in &read.repos {
-            let (parsed, error) = match parse_diff(&repo.diff) {
-                Ok(parsed) => (parsed, repo.error.clone()),
-                Err(error) => (Vec::new(), Some(error.to_string())),
-            };
-            focus.extend(focus_of(&parsed, repo.notes.clone()));
-            repos.push(RepoSection {
-                name: repo.repo.clone(),
-                error,
-                files: parsed.len(),
-                head: None,
-                index: None,
-            });
-            files.extend(parsed);
-        }
-        let pane = self.pane.get_or_insert_with(|| {
-            DiffPane::new(Vec::new(), theme.clone(), pane_config()).read_only()
-        });
-        pane.expect_repos(&repos);
-        pane.refresh_in_place(files, focus);
-        pane.set_repos(repos);
+        fill_read_only(&mut self.pane, &read.repos, theme);
         true
     }
 

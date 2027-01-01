@@ -7,6 +7,7 @@
 //! invalidation also goes to the upstream, which still holds the PR context store that obd has not
 //! taken over.
 
+use ob_proto::state_view::Workspaces;
 use std::path::{Path, PathBuf};
 use std::pin::Pin;
 use std::sync::Arc;
@@ -195,20 +196,20 @@ fn live(request: GhRequest) -> GhRequest {
 /// The repos a workspace holds, as `owner/name`: what a write by its agent may have changed.
 #[must_use]
 pub(crate) fn repos_of_workspace(root: &Path, name: &str) -> Vec<String> {
-    let Ok(text) = std::fs::read_to_string(meta_dir(root).join("state.json")) else {
+    let Some(state) = crate::state_read::reported(&meta_dir(root)) else {
         return Vec::new();
     };
-    let Ok(state) = serde_json::from_str::<Value>(&text) else {
-        return Vec::new();
-    };
-    let Some(Value::Object(held)) = state.pointer(&format!("/workspaces/{name}/repos")) else {
+    let Ok(Some(record)) = Workspaces::of(&state)
+        .and_then(|all| all.record(name))
+        .inspect_err(|error| crate::state_read::report(error))
+    else {
         return Vec::new();
     };
     let Ok(slugs) = repo_slugs(root) else {
         return Vec::new();
     };
     let mut out: Vec<String> = Vec::new();
-    for repo in held.keys() {
+    for repo in crate::state_read::repo_names(record) {
         if let Some(Some(slug)) = slugs.get(repo)
             && !out.contains(slug)
         {
