@@ -266,11 +266,6 @@ const RAW_PRESSES: &[(&str, usize, &str)] = &[
         "pins on mouse down and records there",
     ),
     (
-        "ob-gui/src/armada_screen.rs",
-        1,
-        "a divider records only its double click",
-    ),
-    (
         "ob-gui/src/browser_host.rs",
         2,
         "forwards the pointer to the web page, which is not a control of the window",
