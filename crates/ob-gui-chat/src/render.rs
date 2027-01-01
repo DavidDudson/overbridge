@@ -35,6 +35,7 @@ pub fn block_lines(block: &Block, options: &Options) -> Vec<ViewLine> {
             .flat_map(|raw| plain(raw, ("│ ", muted), "│ ", muted, options.width))
             .collect(),
         Block::Tool(tool) => tool_lines(tool, options),
+        Block::Note { text } => plain(text, ("· ", muted), "  ", muted, options.width),
         Block::Error { text } => text
             .lines()
             .enumerate()

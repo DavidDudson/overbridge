@@ -51,7 +51,8 @@ fn calls(tool: &Tool) -> impl Iterator<Item = &Tool> {
         Block::User { .. }
         | Block::Assistant { .. }
         | Block::Thinking { .. }
-        | Block::Error { .. } => None,
+        | Block::Error { .. }
+        | Block::Note { .. } => None,
     })
 }
 
@@ -231,7 +232,8 @@ mod tests {
                 Block::User { .. }
                 | Block::Assistant { .. }
                 | Block::Thinking { .. }
-                | Block::Error { .. } => None,
+                | Block::Error { .. }
+                | Block::Note { .. } => None,
             })
             .collect()
     }
