@@ -1248,6 +1248,7 @@ async fn cached_view(core: &Core, rest: &str, scope: Option<Scope>) -> Option<Re
     let listed = crate::view_run::Listed {
         rows: held,
         decorate: scope.is_none(),
+        chats: core.chat().map_or_default(|host| host.chat.live()),
     };
     let answered =
         crate::view_run::answer(core.view()?, rest.to_owned(), listed, lists, tops).await?;

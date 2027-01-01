@@ -21,7 +21,7 @@ const ROOT_ENV: &str = "OVERBRIDGE_ROOT";
 const READ_LIMIT: Duration = Duration::from_secs(30);
 
 /// `GET /view/settings`.
-pub(crate) fn view(program: &OsStr, root: &Path) -> Result<Value, String> {
+pub(crate) fn view(program: &OsStr, root: &Path, chats: &[String]) -> Result<Value, String> {
     let mut command = Command::new(program);
     command
         .args(["config", "settings"])
@@ -40,7 +40,7 @@ pub(crate) fn view(program: &OsStr, root: &Path) -> Result<Value, String> {
         file: read.file,
         settings: read.settings,
         repos: read.repos,
-        mods: crate::mods_view::rows(root, &meta_dir(root)),
+        mods: crate::mods_view::rows(root, &meta_dir(root), chats),
         ..repos
     };
 

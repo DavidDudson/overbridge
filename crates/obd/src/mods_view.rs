@@ -20,19 +20,19 @@ fn pending(name: &str, off: bool, running: &[Running]) -> Vec<String> {
         .collect()
 }
 
-fn running(root: &Path, meta: &Path) -> Vec<Running> {
+fn running(root: &Path, meta: &Path, chats: &[String]) -> Vec<Running> {
     read_json::<State>(&meta.join("state.json"))
         .ok()
         .flatten()
         .map_or_default(|state| state.workspaces)
         .iter()
-        .filter(|(ws, _)| agent_up(meta, ws, &|pid| pid_alive(pid)))
+        .filter(|(ws, _)| chats.contains(*ws) || agent_up(meta, ws, &|pid| pid_alive(pid)))
         .map(|(ws, _)| (ws.clone(), ob_ws::launched_off(&root.join(ws))))
         .collect()
 }
 
 /// None when the root config does not load: the screen's own read says why.
-pub(crate) fn rows(root: &Path, meta: &Path) -> Vec<ModRow> {
+pub(crate) fn rows(root: &Path, meta: &Path, chats: &[String]) -> Vec<ModRow> {
     let Ok(layers) = ob_config::load_root_layers(&root.join(ob_config::ROOT_CONFIG_FILE)) else {
         return Vec::new();
     };
@@ -53,7 +53,7 @@ pub(crate) fn rows(root: &Path, meta: &Path) -> Vec<ModRow> {
         .then(|| ob_env::package_dir(&var, std::env::current_exe().ok().as_deref()))
         .flatten();
     let off = ob_ws::mods_off(config);
-    let running = running(root, meta);
+    let running = running(root, meta, chats);
 
     ob_ws::mod_names(&dir, package.as_deref())
         .into_iter()

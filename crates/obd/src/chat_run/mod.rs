@@ -258,6 +258,15 @@ enum Slot {
     Live(Arc<Session>),
 }
 
+impl Slot {
+    fn running(&self) -> bool {
+        match self {
+            Self::Starting(_) => true,
+            Self::Live(session) => session.running(),
+        }
+    }
+}
+
 #[derive(Clone)]
 pub struct ChatHandle {
     slots: Arc<Mutex<BTreeMap<String, Slot>>>,
@@ -347,11 +356,17 @@ impl ChatHandle {
 
     #[must_use]
     pub fn running(&self, ws: &str) -> bool {
-        match lock(&self.slots).get(ws) {
-            Some(Slot::Starting(_)) => true,
-            Some(Slot::Live(session)) => session.running(),
-            None => false,
-        }
+        lock(&self.slots).get(ws).is_some_and(Slot::running)
+    }
+
+    /// The workspaces with a session running or starting.
+    #[must_use]
+    pub fn live(&self) -> Vec<String> {
+        lock(&self.slots)
+            .iter()
+            .filter(|(_, slot)| slot.running())
+            .map(|(ws, _)| ws.clone())
+            .collect()
     }
 
     /// The session to read or write: the live one, or the one a start has yet to replace.
@@ -385,6 +400,7 @@ impl ChatHandle {
     ) -> Result<bool, StartError> {
         let started = self.spawn(ws, fresh, starting).await;
         self.settle(ws, starting, started.as_ref().ok());
+        (self.publish)("settings");
         started?;
         (self.publish)(&key(ws));
 
@@ -715,6 +731,7 @@ async fn read(
     told.said(session, &last, Rest::Done);
     drop(ending);
     (told.publish)(&key(&told.ws));
+    (told.publish)("settings");
 }
 
 #[cfg(test)]
