@@ -23,7 +23,7 @@ const INITIATIVE_LOOKUPS: usize = 3;
 
 const BLOCKED_BATCH: usize = 50;
 
-const NO_RESULT: &str = "No result found";
+pub(crate) const NO_RESULT: &str = "No result found";
 
 fn priority_of(name: &str) -> Option<i64> {
     match js_trim(name).to_lowercase().as_str() {

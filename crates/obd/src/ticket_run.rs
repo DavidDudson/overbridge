@@ -12,7 +12,7 @@ use ob_proto::gui::{TicketComment, TicketDoc, TicketField, TicketLink};
 use ob_tickets::{ReadProvider, Said};
 use serde_json::json;
 
-use crate::gh_run::{GhHandle, query_value};
+use crate::gh_run::{GhHandle, Readable, query_value};
 use crate::handler::Reply;
 use crate::watch_stacks::repo_slugs;
 
@@ -226,7 +226,9 @@ async fn read(
                 refusal,
             }) => {
                 let query = query(&id).ok_or_else(|| refusal(&id).to_owned())?;
-                let said = client()?.raw(query, force).await;
+                let (asked, read) = (id.clone(), document);
+                let readable: Readable = Arc::new(move |reply| read(&asked, reply).is_some());
+                let said = client()?.document(query, force, readable).await;
                 serde_json::from_str(&said)
                     .ok()
                     .and_then(|reply| document(&id, &reply))
