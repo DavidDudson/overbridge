@@ -99,6 +99,16 @@ fn backticks(text: &str, at_least: usize) -> String {
     "`".repeat(longest.saturating_add(1).max(at_least))
 }
 
+/// The text lines of a paragraph, none reading as a block. A break at its end would leave a bare backslash.
+fn paragraph(node: &Value) -> String {
+    inline(node)
+        .trim_end_matches("\\\n")
+        .split('\n')
+        .map(line_escaped)
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
 fn code_block(node: &Value) -> String {
     let code: String = children(node).map(raw).collect();
     let fence = backticks(&code, 3);
@@ -110,9 +120,14 @@ fn tasks(node: &Value) -> String {
     children(node)
         .map(|item| match kind(item) {
             "taskList" => prefixed(&tasks(item), "  ", "  "),
-            "decisionItem" => format!("- {}", inline(item)),
-            _ if attr(item, "state") == Some("DONE") => format!("- [x] {}", inline(item)),
-            _ => format!("- [ ] {}", inline(item)),
+            kind => {
+                let mark = match (kind, attr(item, "state")) {
+                    ("decisionItem", _) => "",
+                    (_, Some("DONE")) => "[x] ",
+                    _ => "[ ] ",
+                };
+                format!("- {mark}{}", paragraph(item).replace('\n', "\n  "))
+            }
         })
         .collect::<Vec<_>>()
         .join("\n")
@@ -120,11 +135,7 @@ fn tasks(node: &Value) -> String {
 
 fn block(node: &Value) -> String {
     match kind(node) {
-        "paragraph" => inline(node)
-            .split('\n')
-            .map(line_escaped)
-            .collect::<Vec<_>>()
-            .join("\n"),
+        "paragraph" => paragraph(node),
         "heading" => {
             let level = node
                 .pointer("/attrs/level")
@@ -132,7 +143,7 @@ fn block(node: &Value) -> String {
                 .unwrap_or(1)
                 .clamp(1, 6);
             let marks = "#".repeat(usize::try_from(level).unwrap_or(1));
-            format!("{marks} {}", inline(node))
+            format!("{marks} {}", inline(node).trim_end_matches("\\\n"))
         }
         "bulletList" => list(node, |_| "- ".to_owned()),
         "orderedList" => {
@@ -175,8 +186,11 @@ fn span(node: &Value) -> String {
                 .unwrap_or_default(),
         ),
         "date" => attr(node, "timestamp")
-            .and_then(|stamp| stamp.parse().ok())
-            .map_or_default(ob_time::date_text),
+            .and_then(|stamp| ob_time::iso_ms(stamp.parse().ok()?))
+            .map_or_default(|mut time| {
+                time.truncate(10);
+                time
+            }),
         "mediaInline" => "[attachment]".to_owned(),
         "inlineCard" => attr(node, "url").unwrap_or_default().to_owned(),
         _ => block(node),
@@ -261,21 +275,33 @@ fn list(node: &Value, marker: impl Fn(usize) -> String) -> String {
         .join("\n")
 }
 
+/// The columns a cell covers, which markdown has no way to merge.
+fn span_of(cell: &Value) -> usize {
+    cell.pointer("/attrs/colspan")
+        .and_then(Value::as_u64)
+        .and_then(|span| usize::try_from(span).ok())
+        .map_or(1, |span| span.clamp(1, 100))
+}
+
 fn table(node: &Value) -> String {
     let row = |row: &Value| {
         let cells: Vec<String> = children(row)
-            .map(|cell| {
-                blocks(cell)
+            .flat_map(|cell| {
+                let text = blocks(cell)
                     .replace("\\\n", " ")
                     .replace('\n', " ")
-                    .replace('|', "\\|")
+                    .replace('|', "\\|");
+                std::iter::once(text).chain(std::iter::repeat_n(
+                    String::new(),
+                    span_of(cell).saturating_sub(1),
+                ))
             })
             .collect();
         format!("| {} |", cells.join(" | "))
     };
     let mut rows: Vec<String> = children(node).map(row).collect();
     if let Some(first) = children(node).next() {
-        let rule = format!("|{}", " --- |".repeat(children(first).count()));
+        let rule = format!("|{}", " --- |".repeat(children(first).map(span_of).sum()));
         rows.insert(1, rule);
     }
     rows.join("\n")
@@ -362,6 +388,24 @@ mod tests {
             {"type": "table", "content": [{"type": "tableRow", "content": [
                 {"type": "tableCell", "content": [para("a|b")]}]}]}]}),
         "**More**\n\nin\n\n| a\\|b |\n| --- |"
+    )]
+    #[case::ends_on_a_break(
+        json!({"type": "paragraph", "content": [{"type": "text", "text": "a"}, {"type": "hardBreak"}]}),
+        "a"
+    )]
+    #[case::items_are_not_markdown(
+        json!({"type": "decisionList", "content": [{"type": "decisionItem", "content": [
+            {"type": "text", "text": "# decide"}, {"type": "hardBreak"}, {"type": "text", "text": "# note"}]}]}),
+        "- \\# decide\\\n  \\# note"
+    )]
+    #[case::before_1970(json!({"type": "date", "attrs": {"timestamp": "-86400000"}}), "1969-12-31")]
+    #[case::merged_header(
+        json!({"type": "table", "content": [
+            {"type": "tableRow", "content": [
+                {"type": "tableHeader", "attrs": {"colspan": 2}, "content": [para("a")]}]},
+            {"type": "tableRow", "content": [
+                {"type": "tableCell", "content": [para("b")]}, {"type": "tableCell", "content": [para("c")]}]}]}),
+        "| a |  |\n| --- | --- |\n| b | c |"
     )]
     fn turns_a_field_into_markdown(#[case] value: Value, #[case] expected: &str) {
         assert_eq!(markdown(Some(&value)), expected);
