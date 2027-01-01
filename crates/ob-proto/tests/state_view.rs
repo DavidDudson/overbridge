@@ -1,6 +1,6 @@
 //! The tolerant read view against good, partial and malformed files.
 
-use ob_proto::state_view::{StateError, Workspaces, parse};
+use ob_proto::state_view::{Claim, Record, StateError, Workspaces, parse};
 use pretty_assertions::assert_eq;
 use rstest::rstest;
 
@@ -62,4 +62,23 @@ fn text_that_is_not_json_is_a_syntax_error() {
         base("{\"workspaces\":"),
         Err(StateError::Syntax(_))
     ));
+}
+
+#[rstest]
+#[case::set(r#"{"pr":7}"#, Ok(Some(7)))]
+#[case::unset("{}", Ok(None))]
+#[case::null(r#"{"pr":null}"#, Ok(None))]
+#[case::damaged(
+    r#"{"pr":"7"}"#,
+    Err("state.json: workspaces.w1.repos.app.pr is a string, not a whole number")
+)]
+fn a_claim_gives_its_pr(#[case] claim: &str, #[case] want: Result<Option<u64>, &str>) {
+    let record = parse(&format!(r#"{{"repos":{{"app":{claim}}}}}"#)).unwrap();
+    let got = Record::of("w1", &record)
+        .and_then(|record| record.claim("app"))
+        .and_then(|claim| claim.map(Claim::pr).transpose())
+        .map(Option::flatten)
+        .map_err(|error| error.to_string());
+
+    assert_eq!(got, want.map_err(str::to_owned));
 }

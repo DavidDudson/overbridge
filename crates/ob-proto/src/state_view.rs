@@ -147,6 +147,16 @@ pub struct Record<'state> {
 }
 
 impl<'state> Record<'state> {
+    /// The record of workspace `name` from its value, for a caller that holds the value on its own.
+    ///
+    /// # Errors
+    /// `value` is not a mapping.
+    pub fn of(name: &'state str, value: &'state Value) -> Result<Self, StateError> {
+        let fields = mapping(|| format!("workspaces.{name}"), value)?;
+
+        Ok(Self { name, fields })
+    }
+
     /// The record as written.
     #[must_use]
     pub const fn fields(self) -> &'state Map<String, Value> {
@@ -178,6 +188,19 @@ impl<'state> Record<'state> {
             || Some(Vec::new()),
             |repos| Some(repos.as_object()?.keys().map(String::as_str).collect()),
         )
+    }
+
+    /// The claims as written, for a rule that reads them whole; none when the record writes no `repos`.
+    ///
+    /// # Errors
+    /// `repos` is not a mapping.
+    pub fn repos(self) -> Result<Option<&'state Map<String, Value>>, StateError> {
+        let name = self.name;
+
+        self.fields
+            .get("repos")
+            .map(|repos| mapping(|| format!("workspaces.{name}.repos"), repos))
+            .transpose()
     }
 
     /// Every claim, in the order written; empty when the record writes no `repos`.
@@ -258,6 +281,24 @@ impl<'state> Claim<'state> {
     /// It is not a string.
     pub fn base(self) -> Result<Option<&'state str>, StateError> {
         self.text("base")
+    }
+
+    /// The claimed pull request.
+    ///
+    /// # Errors
+    /// It is not a whole number.
+    pub fn pr(self) -> Result<Option<u64>, StateError> {
+        match self.fields.get("pr") {
+            None | Some(Value::Null) => Ok(None),
+            found => found
+                .and_then(Value::as_u64)
+                .map(Some)
+                .ok_or_else(|| StateError::Shape {
+                    at: format!("workspaces.{}.repos.{}.pr", self.name, self.repo),
+                    found: describe(found),
+                    wanted: "a whole number",
+                }),
+        }
     }
 
     fn text(self, field: &str) -> Result<Option<&'state str>, StateError> {

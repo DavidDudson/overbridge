@@ -21,7 +21,6 @@ use serde_json::{Map, Value, json};
 
 use crate::events::Events;
 use crate::export_run::ob_program;
-use crate::files::meta_dir;
 use crate::handler::Reply;
 use crate::spawn_run;
 use crate::top_store::TopStore;
@@ -124,18 +123,6 @@ fn is_name(text: &str) -> bool {
         && chars.all(|next| next.is_ascii_alphanumeric() || matches!(next, '.' | '_' | '-'))
 }
 
-fn exists(root: &Path, ws: &str) -> bool {
-    std::fs::read_to_string(meta_dir(root).join("state.json"))
-        .ok()
-        .and_then(|text| serde_json::from_str::<Value>(&text).ok())
-        .is_some_and(|state| {
-            state
-                .get("workspaces")
-                .and_then(|all| all.get(ws))
-                .is_some()
-        })
-}
-
 impl Inner {
     async fn refresh(self: Arc<Self>, ws: String, force: bool) -> Result<i64, String> {
         if !force && let Some(why) = self.gate.message() {
@@ -229,7 +216,7 @@ pub(crate) async fn answer(
     };
     let inner = &handle.inner;
 
-    if !is_name(&ws) || !exists(&inner.root, &ws) {
+    if !is_name(&ws) || !spawn_run::exists(&inner.root, &ws) {
         return Some(Reply::json(
             404,
             &json!({ "error": format!("no workspace {ws}") }),
@@ -267,6 +254,7 @@ pub(crate) async fn answer(
 
 #[cfg(test)]
 mod tests {
+    use crate::files::meta_dir;
     use ob_gh::system_clock;
 
     use super::*;

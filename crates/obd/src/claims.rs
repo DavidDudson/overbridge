@@ -8,7 +8,6 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 
-use ob_proto::state::State;
 use ob_stacks::{Stack, containing, display_stacks};
 
 /// How long one read of the state and the stack catalogs serves every repo.
@@ -37,10 +36,7 @@ fn claim_prs(pr: u64, branch: Option<&str>, stacks: &[Stack]) -> BTreeSet<u64> {
 /// nothing.
 #[must_use]
 pub(crate) fn claimed_by_repo(root: &Path, meta: &Path) -> ClaimedMap {
-    let state: State = std::fs::read_to_string(meta.join("state.json"))
-        .ok()
-        .and_then(|text| serde_json::from_str(&text).ok())
-        .unwrap_or_default();
+    let state = crate::state_read::typed(meta).unwrap_or_default();
     let slugs: BTreeMap<String, String> = ob_config::registry(root).into_iter().collect();
     let mut catalogs: BTreeMap<String, Vec<Stack>> = BTreeMap::new();
     let mut out = ClaimedMap::new();

@@ -5,6 +5,7 @@
 //! too, which need no workspace). 400 `bad workspace name` for a name that does not decode, 404 `no
 //! workspace <ws>` for one the state does not hold, 502 `{error}` when the build fails.
 
+use ob_proto::state_view::Workspaces;
 use std::borrow::Cow;
 use std::path::Path;
 use std::time::Duration;
@@ -62,16 +63,13 @@ fn is_orchestration_tab(name: &str) -> bool {
     matches!(name, "@root" | "@explore")
 }
 
+/// Whether `state.json` holds workspace `ws`; a damaged state holds none, and is logged.
 pub(crate) fn exists(root: &Path, ws: &str) -> bool {
-    std::fs::read_to_string(meta_dir(root).join("state.json"))
-        .ok()
-        .and_then(|text| serde_json::from_str::<Value>(&text).ok())
-        .is_some_and(|state| {
-            state
-                .get("workspaces")
-                .and_then(|all| all.get(ws))
-                .is_some()
-        })
+    crate::state_read::reported(&meta_dir(root)).is_some_and(|state| {
+        Workspaces::of(&state)
+            .inspect_err(|error| crate::state_read::report(error))
+            .is_ok_and(|all| all.fields().contains_key(ws))
+    })
 }
 
 /// Why a spec was not built.

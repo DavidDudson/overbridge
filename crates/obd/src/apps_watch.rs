@@ -17,7 +17,9 @@ use crate::apps_usage;
 use crate::checkout_view;
 use crate::files::meta_dir;
 use crate::handler::Core;
-use crate::view_apps::{EXPLORE, config_of, folders, recorded_ids, root_layers, workspaces};
+use crate::view_apps::{
+    EXPLORE, config_of, folders, recorded_ids, repos_of, root_layers, workspaces,
+};
 
 /// The view key a change publishes.
 const KEY: &str = "apps";
@@ -117,6 +119,7 @@ fn keys_of(root: &Path, ws: &str) -> Vec<Key> {
 
 pub(crate) fn recorded(root: &Path) -> Vec<Key> {
     let mut names: Vec<String> = workspaces(&meta_dir(root))
+        .inspect_err(|error| crate::state_read::report(error))
         .unwrap_or_default()
         .into_iter()
         .map(|(ws, _)| ws)
@@ -164,16 +167,15 @@ type Configs = BTreeMap<PathBuf, (u64, i64, i64)>;
 /// layer, and each checkout's `overbridge.yml`.
 fn configs_of(root: &Path) -> Configs {
     let claimed = workspaces(&meta_dir(root))
+        .inspect_err(|error| crate::state_read::report(error))
         .unwrap_or_default()
         .into_iter()
         .filter(|(ws, _)| !ws.starts_with('@'))
         .flat_map(|(ws, record)| {
-            let repos = record.get("repos").and_then(serde_json::Value::as_object);
-            let dir = root.join(ws);
+            let dir = root.join(&ws);
 
-            repos
+            repos_of(&ws, &record)
                 .into_iter()
-                .flat_map(serde_json::Map::keys)
                 .map(|repo| dir.join(repo))
                 .collect::<Vec<_>>()
         });

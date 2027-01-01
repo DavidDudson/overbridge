@@ -181,8 +181,7 @@ fn read_facts(meta: &Path, tops: &TopStore) -> Result<Value, String> {
         ob_config::load_root_layers(&file).map_err(|err| format!("{}: {err}", file.display()))?;
     let cfg = layers.to_json();
     let state: State = read_json(&meta.join("state.json"))
-        .ok()
-        .flatten()
+        .map_err(|err| format!("state.json: {err}"))?
         .unwrap_or_else(State::default);
     let wakes_on = cfg.pointer("/checkWake/enabled") == Some(&Value::Bool(true));
     let now = SystemTime::now()
@@ -598,7 +597,7 @@ impl WatchAgents for Port<'_> {
         let Some(root) = self.run.meta.parent() else {
             return false;
         };
-        let state: Option<Value> = read_json(&self.state_file()).ok().flatten();
+        let state = crate::state_read::reported(&self.run.meta);
         state
             .and_then(|text_s| claims_from_state(&text_s, root, ws))
             .is_some_and(|claims| git_clean(&claims, &SystemGit, &self.heads))
