@@ -25,18 +25,23 @@ ob-prlist = { path = "../ob-prlist" }
 ob-provider-rust = { path = "../ob-provider-rust" }
 ob-provider-typescript = { path = "../ob-provider-typescript" }
 ob-provider-nx = { path = "../ob-provider-nx" }
+ob-provider-nx-run = { path = "../ob-provider-nx-run" }
+ob-provider-rust-run = { path = "../ob-provider-rust-run" }
 ob-provider-js-package-managers = { path = "../ob-provider-js-package-managers" }
 ob-provider-github = { path = "../ob-provider-github" }
 ob-provider-github-issues = { path = "../ob-provider-github-issues" }
 ob-provider-github-actions = { path = "../ob-provider-github-actions" }
 ob-provider-github-actions-run = { path = "../ob-provider-github-actions-run" }
 ob-provider-jira = { path = "../ob-provider-jira" }
+ob-provider-jira-run = { path = "../ob-provider-jira-run" }
+ob-provider-github-issues-run = { path = "../ob-provider-github-issues-run" }
 ob-provider-copilot = { path = "../ob-provider-copilot" }
 ob-provider-coderabbit = { path = "../ob-provider-coderabbit" }
 ob-provider-coderabbit-run = { path = "../ob-provider-coderabbit-run" }
 ob-provider-copilot-run = { path = "../ob-provider-copilot-run" }
 ob-provider-git-hooks = { path = "../ob-provider-git-hooks" }
 ob-provider = { path = "../ob-provider" }
+ob-tickets = { path = "../ob-tickets" }
 ob-shellview = { path = "../ob-shellview" }
 anyhow.workspace = true
 ob-armada = { path = "../ob-armada" }
@@ -68,6 +73,7 @@ ob-machine = { path = "../ob-machine" }
 ob-private = { path = "../ob-private" }
 ob-stack = { path = "../ob-stack" }
 ob-release = { path = "../ob-release" }
+ob-schedules = { path = "../ob-schedules" }
 ob-state = { path = "../ob-state" }
 ob-mcp = { path = "../ob-mcp" }
 ob-prs-run = { path = "../ob-prs-run" }

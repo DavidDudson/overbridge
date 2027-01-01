@@ -2,6 +2,7 @@
 //! One driver at a time, so a switch stops one before the other starts.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::path::PathBuf;
 use std::time::Duration;
 
 use gpui::{
@@ -12,7 +13,8 @@ use ob_gui_api::control_ids::{SDK_VIEW_START, SDK_VIEW_TOGGLE};
 use ob_gui_api::metrics::space;
 use ob_gui_api::{Key, KeyOutcome};
 use ob_gui_api::{Pane as _, Token};
-use ob_gui_chat::{PromptPane, SlashCommand};
+use ob_gui_chat::{ChatSection, PromptPane, SessionState, SlashCommand};
+use ob_gui_fixture::Scenario;
 use ob_gui_views::{FetchError, ViewKey};
 use serde::Deserialize;
 
@@ -31,18 +33,9 @@ mod ask_view;
 /// Taking over waits for the terminal agent to leave and for `claude` to start.
 const LIMIT: Duration = Duration::from_secs(90);
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize)]
-#[serde(rename_all = "lowercase")]
-enum Session {
-    #[default]
-    None,
-    Running,
-    Ended,
-}
-
 #[derive(Deserialize)]
 struct Read {
-    state: Session,
+    state: SessionState,
     #[serde(default)]
     queued: Vec<String>,
     #[serde(default)]
@@ -65,7 +58,7 @@ struct Said {
 #[derive(Default)]
 struct Pane {
     thread: OrchestratorThread,
-    session: Session,
+    session: SessionState,
     ask: PromptPane,
     /// Per waiting request, so a refused answer finds its words again.
     fields: BTreeMap<String, ask_view::Fields>,
@@ -157,6 +150,20 @@ impl SdkViews {
         pane.fields.get(pane.ask.front()?)?.text(question, cx)
     }
 
+    /// The choices `saved`, and the one a stub scenario brings.
+    pub(super) fn opened(
+        chat: &ChatSection,
+        stub: Option<Scenario>,
+        saved: &BTreeSet<String>,
+    ) -> Self {
+        let scripted = stub.and_then(Scenario::sdk_view).map(str::to_owned);
+
+        Self::new(
+            chat.enabled && chat.sessions,
+            saved.iter().cloned().chain(scripted).collect(),
+        )
+    }
+
     pub(super) fn new(offered: bool, chosen: BTreeSet<String>) -> Self {
         Self {
             offered,
@@ -193,7 +200,7 @@ impl SdkViews {
             && self
                 .panes
                 .get(ws)
-                .is_some_and(|pane| pane.session == Session::Running)
+                .is_some_and(|pane| pane.session == SessionState::Running)
     }
 
     /// A command was refused, so what was picked may not be what runs.
@@ -434,6 +441,69 @@ pub(super) fn ask_key(shell: &mut Shell, key: &Key, cx: &mut Context<'_, Shell>)
     taken
 }
 
+/// A switched stub scenario brings its own chat settings and SDK view.
+pub(super) fn stubbed(scenario: Scenario, sock: Option<PathBuf>, cx: &Context<'_, Shell>) {
+    cx.spawn(async move |this, cx| {
+        let chat = cx
+            .background_executor()
+            .spawn(async move { super::chat_section(sock.as_deref()) })
+            .await;
+        this.update(cx, |shell, cx| apply_stub(shell, scenario, chat, cx))
+            .unwrap_or_default();
+    })
+    .detach();
+}
+
+fn apply_stub(
+    shell: &mut Shell,
+    scenario: Scenario,
+    chat: ChatSection,
+    cx: &mut Context<'_, Shell>,
+) {
+    // a later switch overtakes this read
+    if shell
+        .reach
+        .stub
+        .as_ref()
+        .map(ob_gui_fixture::Server::scenario)
+        != Some(scenario)
+    {
+        return;
+    }
+    let held: Vec<String> = shell.sdk.held().map(str::to_owned).collect();
+    for ws in held {
+        shell.panes.terminals.release(&ws);
+    }
+    shell.chat = chat;
+    shell.sdk = SdkViews::opened(&shell.chat, Some(scenario), &BTreeSet::new());
+    for ws in shell.sdk.held() {
+        shell.panes.terminals.hold(ws);
+    }
+    cx.notify();
+}
+
+/// What the state lines of a stub window say the SDK view of `ws` draws.
+pub(super) fn facts(shell: &Shell, ws: &str, cx: &gpui::App) -> Vec<String> {
+    // a pane stays cached while a maximized diff or another content hides it
+    let drawn = shell.sdk.drawn.as_deref() == Some(ws);
+    let Some(pane) = shell.sdk.panes.get(ws).filter(|_| drawn) else {
+        return Vec::new();
+    };
+    let state = format!("sdk-view {:?}", pane.session).to_lowercase();
+    let thread = pane.thread.facts().map(|line| format!("sdk-thread {line}"));
+    // the message box stands only under a running session
+    let composer = if pane.session == SessionState::Running {
+        composer::facts(pane.inputs.as_ref(), &pane.queued, &pane.commands, cx)
+    } else {
+        Vec::new()
+    };
+
+    std::iter::once(state)
+        .chain(thread)
+        .chain(composer)
+        .collect()
+}
+
 fn switch(shell: &mut Shell, ws: &str, sdk: bool, cx: &mut Context<'_, Shell>) {
     let Some(daemon) = shell
         .reach
@@ -576,12 +646,12 @@ pub(super) fn toggle(shell: &Shell, ws: &str, cx: &Context<'_, Shell>) -> Option
     let label = if sdk { "SDK view" } else { "Claude Code view" };
     let weak = cx.weak_entity();
     let ws = ws.to_owned();
-    let button = Button::new("sdk-view", label, &shell.theme)
+    let button = Button::new("sdk-view", label, &shell.launched.theme)
         .disabled(shell.sdk.switching.contains(&ws))
         .on_press(SDK_VIEW_TOGGLE, move |_, window, cx| {
             let _gone = weak.update(cx, |shell, cx| {
                 if sdk {
-                    window.focus(&shell.focus, cx);
+                    window.focus(&shell.window.focus, cx);
                 }
                 switch(shell, &ws, sdk, cx);
             });
@@ -597,7 +667,7 @@ pub(super) fn toggle(shell: &Shell, ws: &str, cx: &Context<'_, Shell>) -> Option
 
 /// What stands in the terminal's place, unless the workspace is in the terminal view.
 pub(super) fn area(shell: &mut Shell, ws: &str, cx: &Context<'_, Shell>) -> Option<AnyElement> {
-    let muted = rgb(shell.theme.color(Token::InkMuted).hex());
+    let muted = rgb(shell.launched.theme.color(Token::InkMuted).hex());
     let note = |words: &'static str| div().p(px(PAD)).text_color(muted).child(words);
     if shell.sdk.switching.contains(ws) {
         return Some(note("Switching\u{2026}").into_any_element());
@@ -612,19 +682,19 @@ pub(super) fn area(shell: &mut Shell, ws: &str, cx: &Context<'_, Shell>) -> Opti
         return Some(note("No server").into_any_element());
     };
     let stopped = match pane.session {
-        Session::Running => None,
-        Session::Ended => Some("The session ended."),
-        Session::None => Some("No session runs."),
+        SessionState::Running => None,
+        SessionState::Ended => Some("The session ended."),
+        SessionState::None => Some("No session runs."),
     };
     let thread = pane
         .thread
         .has_thread()
-        .then(|| pane.thread.render(&shell.theme, &cx.weak_entity()));
+        .then(|| pane.thread.render(&shell.launched.theme, &cx.weak_entity()));
     let empty = (thread.is_none() && stopped.is_none()).then(|| note("No messages yet."));
     let footer = stopped.map(|words| {
         let weak = cx.weak_entity();
         let ws = ws.to_owned();
-        let start = Button::new("sdk-view-start", "Start", &shell.theme)
+        let start = Button::new("sdk-view-start", "Start", &shell.launched.theme)
             .variant(Variant::Primary)
             .on_press(SDK_VIEW_START, move |_, _, cx| {
                 let _gone = weak.update(cx, |shell, cx| switch(shell, &ws, true, cx));
@@ -643,15 +713,15 @@ pub(super) fn area(shell: &mut Shell, ws: &str, cx: &Context<'_, Shell>) -> Opti
         ws,
         &pane.ask,
         pane.ask.front().and_then(|id| pane.fields.get(id)),
-        &shell.theme,
+        &shell.launched.theme,
         &cx.weak_entity(),
     );
 
-    let dock = (pane.session == Session::Running).then(|| {
+    let dock = (pane.session == SessionState::Running).then(|| {
         composer::Dock {
             ws: ws.to_owned(),
             shell: cx.weak_entity(),
-            theme: shell.theme.clone(),
+            theme: shell.launched.theme.clone(),
             inputs: pane.inputs.clone(),
             queued: pane.queued.clone(),
             turning: pane.turning,
@@ -838,9 +908,9 @@ mod tests {
         assert_eq!(
             got,
             [
-                (true, Session::Running),
-                (false, Session::Running),
-                (true, Session::Ended)
+                (true, SessionState::Running),
+                (false, SessionState::Running),
+                (true, SessionState::Ended)
             ]
         );
     }

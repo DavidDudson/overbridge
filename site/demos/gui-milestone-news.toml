@@ -1,0 +1,7 @@
+description = "The overbridge window on sample data. New milestones widen the title bar icon, which says what happened and to which PR, one after another, then narrows again."
+width = 1280
+height = 720
+video = "gui-milestone-news-6786f1ee.mp4"
+video_sha256 = "6786f1ee7c254c27cf89f42d6509c0eda5d600ccd6b37ad03cd35afb214e396f"
+poster = "gui-milestone-news-a55119c4.png"
+poster_sha256 = "a55119c4fc83f6e34c2bed846aec7a392a44c9d4e719f5ac758d61bcc1567b4b"

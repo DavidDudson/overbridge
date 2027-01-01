@@ -158,7 +158,7 @@ fn load(shell: &mut Shell) {
         (Some(_), None) | (None, Some(_)) => false,
     };
     if !held {
-        shell.changes.change = shown.map(|shown| Change::new(&shown, shell.theme.clone()));
+        shell.changes.change = shown.map(|shown| Change::new(&shown, shell.launched.theme.clone()));
         shell.changes.at = None;
     }
 }
@@ -220,7 +220,7 @@ fn reveal(shell: &mut Shell) {
 
 /// Whether the orchestrator's screen shows the pane.
 pub(super) fn on_root(shell: &Shell) -> bool {
-    shell.changes.root && shell.overlay == Overlay::Tab(Tab::Orchestrator)
+    shell.changes.root && shell.layers.overlay == Overlay::Tab(Tab::Orchestrator)
 }
 
 pub(super) fn focused(shell: &Shell) -> bool {
@@ -243,7 +243,7 @@ pub(super) fn take_keys(shell: &mut Shell, window: &mut Window, cx: &mut Context
     shell.focus_turns(false);
     shell.diff.column.blur();
     shell.changes.keys = true;
-    window.focus(&shell.focus, cx);
+    window.focus(&shell.window.focus, cx);
 }
 
 /// The pane has just come up: it takes the keyboard and reads the list again.
@@ -273,7 +273,7 @@ pub(super) fn raised(shell: &mut Shell) {
 
 /// The chord, the palette and the header's count: brings the pane up, gives it the keyboard, or closes it.
 pub(super) fn press(shell: &mut Shell, window: &mut Window, cx: &mut Context<'_, Shell>) {
-    if shell.overlay == Overlay::Tab(Tab::Orchestrator) {
+    if shell.layers.overlay == Overlay::Tab(Tab::Orchestrator) {
         show_on_root(shell, !shell.changes.root, window, cx);
         return;
     }
@@ -294,7 +294,7 @@ pub(super) fn press(shell: &mut Shell, window: &mut Window, cx: &mut Context<'_,
 
 /// The palette's entry: brings the pane up with the keyboard, and never closes it.
 pub(super) fn show(shell: &mut Shell, window: &mut Window, cx: &mut Context<'_, Shell>) {
-    shell.cover = Cover::None;
+    shell.layers.cover = Cover::None;
     shell.diff.column.enlarged = None;
     if !focused(shell) {
         press(shell, window, cx);
@@ -306,7 +306,7 @@ fn show_on_root(shell: &mut Shell, show: bool, window: &mut Window, cx: &mut Con
     if show {
         requests_side::leave_root(shell);
         opened(shell, cx);
-        window.focus(&shell.focus, cx);
+        window.focus(&shell.window.focus, cx);
     } else {
         shell.focus_overlay(window, cx);
     }
@@ -523,7 +523,7 @@ fn header(shell: &Shell, mode: Mode, cx: &Context<'_, Shell>) -> AnyElement {
     let layout = layout_switch::control(
         "proposals-layout",
         mode,
-        &shell.theme,
+        &shell.launched.theme,
         move |pick, window, cx| picker(pick, window, cx),
     );
     let header = ViewHeader {
@@ -538,7 +538,7 @@ fn header(shell: &Shell, mode: Mode, cx: &Context<'_, Shell>) -> AnyElement {
 
     header
         .draw(
-            &shell.theme,
+            &shell.launched.theme,
             measured.unwrap_or(shell.header_row.width),
             |entries| header_row::more(shell, "proposals", entries, cx),
         )
@@ -608,7 +608,7 @@ pub(super) fn area(shell: &Shell, cx: &Context<'_, Shell>) -> AnyElement {
                 .flex_none()
                 .max_h(relative(0.3))
                 .overflow_y_scroll()
-                .child(lines_view::wrapped_block(&heading, &shell.theme)),
+                .child(lines_view::wrapped_block(&heading, &shell.launched.theme)),
         )
         .children(change.map(|change| body(shell, change, cx)))
         .child(
@@ -620,11 +620,11 @@ pub(super) fn area(shell: &Shell, cx: &Context<'_, Shell>) -> AnyElement {
                 .track_scroll(&shell.changes.foot_scroll)
                 .child(lines_view::wrapped_block(
                     &shell.changes.foot_lines,
-                    &shell.theme,
+                    &shell.launched.theme,
                 )),
         )
         .child(
-            requests_view::button_bar("proposal-button", &buttons, &shell.theme, &presses)
+            requests_view::button_bar("proposal-button", &buttons, &shell.launched.theme, &presses)
                 .p(px(f32::from(size::DRAWER_PAD))),
         )
         .into_any_element()

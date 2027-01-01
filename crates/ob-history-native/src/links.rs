@@ -6,6 +6,7 @@ use std::collections::{BTreeSet, HashMap};
 use std::os::unix::fs::DirBuilderExt as _;
 use std::path::Path;
 
+use ob_tickets::is_digits;
 use serde::Deserialize;
 use serde_json::{Map, Value};
 
@@ -647,6 +648,34 @@ pub(crate) fn with_greens(
     Value::Object(repo)
 }
 
+// A guess from a recorded id that has no config beside it, so stricter than a tracker's own key shape.
+fn provider_of(id: &str) -> &'static str {
+    let plain =
+        |text: &str| !text.is_empty() && !text.chars().any(|ch| ch == '#' || ch.is_whitespace());
+    let ticket = id.split_once('-').is_some_and(|(key, number)| {
+        key.len() >= 2
+            && key.starts_with(|first: char| first.is_ascii_uppercase())
+            && key
+                .chars()
+                .all(|ch| ch.is_ascii_uppercase() || ch.is_ascii_digit() || ch == '_')
+            && is_digits(number)
+    });
+    let issue = is_digits(id)
+        || id.split_once('#').is_some_and(|(repo, number)| {
+            is_digits(number)
+                && (repo.is_empty()
+                    || repo
+                        .split_once('/')
+                        .is_some_and(|(owner, name)| plain(owner) && plain(name)))
+        });
+
+    match (ticket, issue) {
+        (true, _) => "jira",
+        (false, true) => "github",
+        (false, false) => "unknown",
+    }
+}
+
 /// The snapshot's items, then those the top cache's item links name.
 fn items_of(old: Option<&Value>, cache: &Obj) -> Vec<Obj> {
     let mut items = objects(old, "items");
@@ -666,10 +695,7 @@ fn items_of(old: Option<&Value>, cache: &Obj) -> Vec<Obj> {
         let mut next = Obj::new();
 
         next.insert("id".to_owned(), Value::from(id));
-        next.insert(
-            "provider".to_owned(),
-            Value::from(ob_tickets::history_provider(id)),
-        );
+        next.insert("provider".to_owned(), Value::from(provider_of(id)));
 
         // an item link with no url takes the old url away
         if let Some(url) = link.get("url") {
@@ -903,7 +929,7 @@ mod tests {
     #[case("o/r", "unknown")]
     #[case("ENG-x", "unknown")]
     fn the_provider_of_an_item(#[case] id: &str, #[case] want: &str) {
-        assert_eq!(ob_tickets::history_provider(id), want);
+        assert_eq!(provider_of(id), want);
     }
 
     #[rstest]

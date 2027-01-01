@@ -14,6 +14,7 @@ ob-frame = { path = "../ob-frame" }
 serde_json.workspace = true
 
 [dev-dependencies]
+ob-chat = { path = "../ob-chat" }
 ob-proto = { path = "../ob-proto" }
 pretty_assertions.workspace = true
 serde.workspace = true

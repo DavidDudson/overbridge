@@ -280,6 +280,31 @@ impl OrchestratorThread {
         true
     }
 
+    /// What a stub window's state lines say of the thread: the latest turn's rows, less grouped calls.
+    pub(crate) fn facts(&self) -> impl Iterator<Item = String> {
+        let blocks = self.transcript.blocks();
+        let latest = turns(blocks)
+            .pop()
+            .and_then(|range| blocks.get(range))
+            .unwrap_or_default();
+
+        latest_rows(latest)
+            .into_iter()
+            .filter_map(|row| latest.get(row))
+            .filter(|row| group(row).is_none())
+            .filter_map(<[Block]>::first)
+            .filter_map(|block| match block {
+                Block::User { text } => Some(format!("user {}", clean(text))),
+                Block::Assistant { text, .. } => Some(format!("agent {}", clean(text))),
+                Block::Tool(tool) => Some(format!(
+                    "call {} {}",
+                    clean(&tool.name),
+                    clean(&tool.reason)
+                )),
+                Block::Thinking { .. } | Block::Error { .. } | Block::Note { .. } => None,
+            })
+    }
+
     /// The questions the session still waits on.
     pub(crate) fn waiting(&self) -> &[Pending] {
         &self.waiting

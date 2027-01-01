@@ -10,9 +10,14 @@ mod parity {
     use ob_git::worktree::Git;
     use ob_refresh::refresh::Exit;
     use ob_refresh::worklist_board::{Out, Runner};
+    use ob_refresh::worklist_port::WorkListProviders;
     use ob_refresh::worklist_refresh::{Ports, merge, run_with};
     use pretty_assertions::assert_eq;
 
+    const WORK: WorkListProviders = &[
+        ob_provider_github_issues_run::WORK,
+        ob_provider_jira_run::WORK,
+    ];
     /// The bots the binaries link.
     const BOTS: ob_prlist::Bots = ob_prlist::Bots(&[
         ob_provider_copilot_run::BOT,
@@ -139,6 +144,7 @@ mod parity {
                 now: &|| 1_800_000_000_000,
                 ready: &|| Ok(()),
                 forced: false,
+                trackers: WORK,
                 hand: &|body| {
                     let batch = &body["reads"];
                     let reads = serde_json::from_value(batch.clone()).unwrap();
@@ -212,6 +218,7 @@ mod parity {
                 now: &|| 1_800_000_000_000,
                 ready: &|| Ok(()),
                 forced: false,
+                trackers: WORK,
                 hand: &|_| Err("the server answered HTTP 500".to_owned()),
             },
         );
@@ -246,6 +253,7 @@ mod parity {
                 now: &|| 1_800_000_000_000,
                 ready: &|| Err("no server".to_owned()),
                 forced: false,
+                trackers: WORK,
                 hand: &|_| Ok(0),
             },
         );

@@ -124,6 +124,7 @@ fn a_second_refresh_reads_no_pr_detail() -> Result<(), points::Failure> {
                 now: &|| clock.get(),
                 ready: &|| Ok(()),
                 forced,
+                trackers: obd::providers::WORK,
                 hand: &|batch| {
                     let text = batch.to_string();
                     rows.replace(text.matches("\"pr\":{").count());

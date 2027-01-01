@@ -1216,7 +1216,7 @@
         "guard",
         "propose"
       ],
-      "description": "Propose a root config.yml change (guard rule, default such as defaults.agent.approvals.docs, any root-only block) for the user to apply. First read the root config.yml with the Read tool so the diff's context lines match. Use it when the user asks for a config.yml change or the same rule keeps blocking you. Never tell the user to hand-edit config.yml or work around the rule. why is shown to the user labelled as yours. diff: unified diff of config.yml (headers --- a/config.yml and +++ b/config.yml), checked against the current file and parsed as root config. A bad diff still saves the reason: fix it with guard_draft, never by proposing again. Only the user applies it, as the reply says (a read-only config.yml is changed at its source instead). Not for commands: a blocked command goes through overbridge request."
+      "description": "Propose a root config.yml change (guard rule, default such as defaults.agent.approvals.docs, any root-only block) for the user to apply. First read the root config.yml with the Read tool so the diff's context lines match. Use it when the user asks for a config.yml change or the same rule keeps blocking you. Never tell the user to hand-edit config.yml or work around the rule. why is shown to the user labelled as yours. diff: unified diff of config.yml (headers --- a/config.yml and +++ b/config.yml), checked against the current file and parsed as root config. A diff that does not apply saves nothing: read config.yml again and propose a fixed one. With a read-only config.yml nothing is ever saved: ask the user to change it in the source that generates it. Only the user applies a proposal. One that stops applying is rejected on its own, and the workspace is told it may propose again. Not for commands: a blocked command goes through overbridge request."
     },
     {
       "positionals": [
@@ -1247,7 +1247,7 @@
         "guard",
         "draft"
       ],
-      "description": "Attach a fixed diff to a proposal this workspace or the orchestrator made, when guard_propose saved none. First re-read the root config.yml. An admin workspace may draft any proposal."
+      "description": "Attach a diff to a proposal that has none. First re-read the root config.yml. An admin workspace may draft any proposal."
     },
     {
       "positionals": [],

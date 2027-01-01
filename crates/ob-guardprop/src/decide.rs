@@ -43,14 +43,19 @@ enum Claim {
     Settled(Reply),
 }
 
-/// Looks again under the lock, as another terminal may have decided `found` while the user was reading.
-fn claim(env: &Env<'_>, found: &Proposal) -> Result<Claim, Failure> {
-    let lock = StateLock::acquire(
-        &env.meta.join("proposals").join("decide.lock"),
+/// The lock every decision is written under.
+pub(crate) fn lock(meta: &Path) -> Result<StateLock, Failure> {
+    StateLock::acquire(
+        &meta.join("proposals").join("decide.lock"),
         LockPolicy::default(),
         &SystemPace,
     )
-    .map_err(|err| Failure::new(err.to_string()))?;
+    .map_err(|err| Failure::new(err.to_string()))
+}
+
+/// Looks again under the lock, as another terminal may have decided `found` while the user was reading.
+fn claim(env: &Env<'_>, found: &Proposal) -> Result<Claim, Failure> {
+    let lock = lock(env.meta)?;
 
     Ok(match read(env.meta, &found.id) {
         Some(now) if !now.status.is_open() => Claim::Settled(Reply::said(
@@ -339,6 +344,7 @@ mod tests {
             patch: patch.map(str::to_owned),
             drafted_by: None,
             decided_at,
+            reason: None,
         }
     }
 

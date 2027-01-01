@@ -96,7 +96,7 @@ pub(super) fn place(this: &mut Shell, window: &Window, cx: &Context<'_, Shell>) 
     let total = f32::from(window.viewport_size().width);
     let sidebar = layout(
         total,
-        this.section.list_width,
+        this.launched.section.list_width,
         this.controller.column_shown(),
     )
     .sidebar;
@@ -131,7 +131,7 @@ pub(super) fn changed(this: &mut Shell, cx: &Context<'_, Shell>) {
 }
 
 fn on_screen(this: &Shell) -> bool {
-    this.overlay == Overlay::Tab(Tab::Prs)
+    this.layers.overlay == Overlay::Tab(Tab::Prs)
 }
 
 /// The review workspace's own tab draws the same pane.
@@ -159,7 +159,7 @@ pub(super) fn hand_on_keys(this: &mut Shell, window: &mut Window, cx: &mut Conte
         && held.is_focused(window)
         && (on || !own_tab_draws(this, &held, cx))
     {
-        window.focus(now.as_ref().unwrap_or(&this.focus), cx);
+        window.focus(now.as_ref().unwrap_or(&this.window.focus), cx);
     }
 }
 
@@ -228,7 +228,7 @@ pub(super) fn beside(
             div()
                 .min_w_0()
                 .truncate()
-                .text_color(rgb(this.theme.color(Token::InkMuted).hex()))
+                .text_color(rgb(this.launched.theme.color(Token::InkMuted).hex()))
                 .child(ws),
         );
 
@@ -242,9 +242,9 @@ pub(super) fn beside(
                 .flex_none()
                 .h_full()
                 .border_l_1()
-                .border_color(rgb(this.theme.color(Token::Line).hex()))
+                .border_color(rgb(this.launched.theme.color(Token::Line).hex()))
                 .debug_selector(|| "review-agent".to_owned())
-                .child(PaneFrame::new(&this.theme, header, content).keyboard(keyboard)),
+                .child(PaneFrame::new(&this.launched.theme, header, content).keyboard(keyboard)),
         )
         .into_any_element()
 }
@@ -258,18 +258,18 @@ fn panel_content(this: &mut Shell, ws: &str, id: &str, cx: &Context<'_, Shell>) 
         return this.panes.terminals.view(id).unwrap_or_else(|why| {
             div()
                 .p(px(f32::from(space::S8)))
-                .text_color(rgb(this.theme.color(Token::StatusFailed).hex()))
+                .text_color(rgb(this.launched.theme.color(Token::StatusFailed).hex()))
                 .child(why)
                 .into_any_element()
         });
     }
     this.panes.terminals.hide_all();
     if this.reviews.agent.answered() {
-        return agent_start::empty_pane(&this.panes.starts, &this.theme, ws, cx);
+        return agent_start::empty_pane(&this.panes.starts, &this.launched.theme, ws, cx);
     }
     div()
         .p(px(f32::from(space::S8)))
-        .text_color(rgb(this.theme.color(Token::InkMuted).hex()))
+        .text_color(rgb(this.launched.theme.color(Token::InkMuted).hex()))
         .child("Looking for the agent\u{2026}")
         .into_any_element()
 }

@@ -6,6 +6,7 @@
 //! host ([`Server::session_sock`]): scripted output and echoed input, and no process. An action or
 //! [`Server::advance`] may step a scenario, replacing some views and announcing those. Nothing here reads a clock, a repo or a network, or names a toolkit.
 
+mod chat;
 mod code;
 mod data;
 mod host;

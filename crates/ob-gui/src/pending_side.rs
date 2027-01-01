@@ -119,7 +119,7 @@ fn next(held: Option<(Kind, Hold)>, fresh: &Items) -> Step {
 }
 
 fn place(shell: &Shell, ws: &str) -> Place {
-    let busy = shell.overlay != Overlay::None
+    let busy = shell.layers.overlay != Overlay::None
         || shell.diff.over.peek.state.open(ws).is_some()
         || shell.full_diff().is_some()
         || shell.diff.over.back.contains_key(ws)
@@ -232,7 +232,7 @@ pub(super) fn uncover(shell: &mut Shell, window: &mut Window, cx: &mut Context<'
     shell.focus_top(false);
     shell.focus_turns(false);
     shell.diff.column.focus(&ws);
-    window.focus(&shell.focus, cx);
+    window.focus(&shell.window.focus, cx);
     cx.notify();
 
     true

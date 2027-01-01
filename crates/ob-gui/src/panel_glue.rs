@@ -28,7 +28,7 @@ fn with_panel<T>(
         elsewhere,
     };
 
-    step(&mut shell.diff.over.peek, facts, &shell.theme)
+    step(&mut shell.diff.over.peek, facts, &shell.launched.theme)
 }
 
 fn perform(shell: &mut Shell, effects: impl IntoIterator<Item = Effect>, cx: &Context<'_, Shell>) {
@@ -140,7 +140,7 @@ pub(super) fn settle_panel_keyboard(
         Some(Keyboard::Take) => {
             shell.focus_top(false);
             shell.focus_turns(false);
-            window.focus(&shell.focus, cx);
+            window.focus(&shell.window.focus, cx);
         }
         Some(Keyboard::Return) => shell.focus_pane(window, cx),
         None => {}
@@ -163,7 +163,7 @@ fn panel_in_column(shell: &Shell, ws: &str) -> bool {
 }
 
 pub(super) fn panel_key(shell: &mut Shell, key: &Key, cx: &Context<'_, Shell>) -> bool {
-    if shell.overlay != Overlay::None {
+    if shell.layers.overlay != Overlay::None {
         return false;
     }
     let Some((used, effects)) = with_panel(shell, |panel, facts, _| {
@@ -188,7 +188,7 @@ pub(super) fn panel_key(shell: &mut Shell, key: &Key, cx: &Context<'_, Shell>) -
 
 pub(super) fn panel_over_body(shell: &mut Shell, cx: &Context<'_, Shell>) -> Option<AnyElement> {
     let ws = panel_on_screen(shell)?;
-    if shell.overlay != Overlay::None || panel_in_column(shell, &ws) {
+    if shell.layers.overlay != Overlay::None || panel_in_column(shell, &ws) {
         return None;
     }
     panel_area(shell, &ws, cx)
@@ -214,7 +214,7 @@ pub(super) fn panel_area(
 
     let view = View {
         open: &open,
-        theme: &drawn.theme,
+        theme: &drawn.launched.theme,
         width: drawn.diff_width(ws),
     };
 

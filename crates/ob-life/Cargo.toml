@@ -13,6 +13,7 @@ publish.workspace = true
 name = "ob_life"
 
 [dependencies]
+ob-forge = { path = "../ob-forge" }
 ob-tickets = { path = "../ob-tickets" }
 ob-config-run = { path = "../ob-config-run" }
 ob-decor-run = { path = "../ob-decor-run" }
@@ -67,6 +68,8 @@ toml.workspace = true
 
 [dev-dependencies]
 ob-provider-all = { path = "../ob-provider-all" }
+ob-provider-github-issues-run = { path = "../ob-provider-github-issues-run" }
+ob-provider-jira-run = { path = "../ob-provider-jira-run" }
 ob-provider-coderabbit-run = { path = "../ob-provider-coderabbit-run" }
 ob-provider-copilot-run = { path = "../ob-provider-copilot-run" }
 pretty_assertions.workspace = true

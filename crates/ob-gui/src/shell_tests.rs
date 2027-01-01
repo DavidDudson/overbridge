@@ -79,6 +79,7 @@ fn a_refresh_posts_a_forced_worklist_read_and_is_refused_with_no_server() {
 
 fn newest_error(shell: &Shell) -> Option<String> {
     shell
+        .reports
         .errors
         .newest()
         .next()
@@ -116,14 +117,14 @@ fn ctrl_k_opens_the_palette_and_enter_runs_the_entry(cx: &mut TestAppContext) {
 
     cx.simulate_keystrokes("ctrl-k");
     cx.run_until_parked();
-    assert!(shell.read_with(cx, |shell, _| shell.palette.is_some()));
+    assert!(shell.read_with(cx, |shell, _| shell.layers.palette.is_some()));
 
     cx.simulate_input("keyboard shortcuts");
     cx.simulate_keystrokes("enter");
     cx.run_until_parked();
 
     assert_eq!(
-        shell.read_with(cx, |shell, _| shell.cover),
+        shell.read_with(cx, |shell, _| shell.layers.cover),
         Cover::Shortcuts
     );
 
@@ -388,7 +389,7 @@ fn a_picked_diff_layout_is_saved_and_beats_the_width(cx: &mut TestAppContext) {
     cx.run_until_parked();
     let shown = |shell: &mut Shell| shell.diff.diffs.get("work").map(|pane| pane.state().mode());
     let automatic = shell.update(cx, |shell, _| {
-        shell.root = root.path().to_path_buf();
+        shell.launched.root = root.path().to_path_buf();
         shown(shell)
     });
 
@@ -539,6 +540,7 @@ fn an_opening_diff_is_read_off_the_ui_thread_and_a_failed_read_is_undone(cx: &mu
     let covered = shell.update(cx, |shell, _| shell.full_diff().is_some());
     let said = shell.update(cx, |shell, _| {
         shell
+            .reports
             .errors
             .newest()
             .any(|fault| fault.message == "work: No server: cannot load the diff")
@@ -929,7 +931,7 @@ pub(super) fn bare_shell(cx: &mut TestAppContext) -> (Entity<Shell>, &mut Visual
     shell.update(cx, |shell, _| {
         shell.panes.terminals = Terminals::new(PathBuf::from("/dev/null/obg"), Theme::darcula());
         shell.diff.column.split = Split::default();
-        shell.root = PathBuf::from("/dev/null/obg");
+        shell.launched.root = PathBuf::from("/dev/null/obg");
     });
     (shell, cx)
 }
@@ -947,7 +949,7 @@ fn cinema_and_full_give_either_panel_the_window_and_esc_brings_the_agent_back(
     });
     cx.simulate_resize(gpui::size(px(1600.0), px(1000.0)));
     cx.run_until_parked();
-    cx.update(|window, cx| shell.update(cx, |shell, cx| window.focus(&shell.focus, cx)));
+    cx.update(|window, cx| shell.update(cx, |shell, cx| window.focus(&shell.window.focus, cx)));
     let press = |cx: &mut VisualTestContext, keys: &str| {
         cx.simulate_keystrokes(keys);
         cx.run_until_parked();
@@ -1093,7 +1095,7 @@ fn alt_o_shows_the_artifacts_over_the_diff_column_and_puts_it_back(cx: &mut Test
     });
     cx.simulate_resize(gpui::size(px(1600.0), px(1000.0)));
     cx.run_until_parked();
-    cx.update(|window, cx| shell.update(cx, |shell, cx| window.focus(&shell.focus, cx)));
+    cx.update(|window, cx| shell.update(cx, |shell, cx| window.focus(&shell.window.focus, cx)));
 
     let right = |cx: &mut VisualTestContext| {
         cx.simulate_keystrokes("alt-o");
@@ -1120,7 +1122,7 @@ fn a_plan_offers_approval_only_while_its_document_waits(cx: &mut TestAppContext)
     });
     cx.simulate_resize(gpui::size(px(1600.0), px(1000.0)));
     cx.run_until_parked();
-    cx.update(|window, cx| shell.update(cx, |shell, cx| window.focus(&shell.focus, cx)));
+    cx.update(|window, cx| shell.update(cx, |shell, cx| window.focus(&shell.window.focus, cx)));
     cx.simulate_keystrokes("alt-o");
     cx.run_until_parked();
     shell.update(cx, |shell, cx| {
@@ -1172,6 +1174,7 @@ fn a_plan_offers_approval_only_while_its_document_waits(cx: &mut TestAppContext)
     cx.run_until_parked();
     let said = shell.update(cx, |shell, _| {
         shell
+            .reports
             .errors
             .newest()
             .filter(|fault| fault.message.starts_with("plan not answered"))
@@ -1192,7 +1195,7 @@ fn a_comment_on_a_paragraph_survives_a_send_that_fails(cx: &mut TestAppContext) 
     });
     cx.simulate_resize(gpui::size(px(1600.0), px(1000.0)));
     cx.run_until_parked();
-    cx.update(|window, cx| shell.update(cx, |shell, cx| window.focus(&shell.focus, cx)));
+    cx.update(|window, cx| shell.update(cx, |shell, cx| window.focus(&shell.window.focus, cx)));
     cx.simulate_keystrokes("alt-o");
     cx.run_until_parked();
     shell.update(cx, |shell, cx| {
@@ -1230,6 +1233,7 @@ fn a_comment_on_a_paragraph_survives_a_send_that_fails(cx: &mut TestAppContext) 
         (
             artifacts_host::comments_view::held(shell),
             shell
+                .reports
                 .errors
                 .newest()
                 .any(|fault| fault.message.starts_with("work: comments not sent")),
@@ -1275,7 +1279,7 @@ fn alt_k_puts_the_tasks_beside_the_agent_and_gives_the_side_back(cx: &mut TestAp
     });
     cx.simulate_resize(gpui::size(px(1600.0), px(1000.0)));
     cx.run_until_parked();
-    cx.update(|window, cx| shell.update(cx, |shell, cx| window.focus(&shell.focus, cx)));
+    cx.update(|window, cx| shell.update(cx, |shell, cx| window.focus(&shell.window.focus, cx)));
 
     let press = |cx: &mut VisualTestContext| {
         cx.simulate_keystrokes("alt-k");
@@ -1421,7 +1425,7 @@ fn a_press_on_an_unread_row_says_it_is_not_handled_yet(cx: &mut TestAppContext) 
 
     let (notice, turns) = shell.read_with(cx, |shell, _| {
         (
-            shell.notice.clone(),
+            shell.reports.notice.clone(),
             shell.diff.column.sides.shows(Content::Turns),
         )
     });
@@ -1531,7 +1535,7 @@ fn the_header_button_closes_unfocused_turns_and_shows_covered_ones(cx: &mut Test
     let closed = press(cx);
     let reopened = press(cx);
     shell.update(cx, |shell, cx| {
-        shell.overlay = Overlay::Composer;
+        shell.layers.overlay = Overlay::Composer;
         cx.notify();
     });
     cx.run_until_parked();
@@ -1615,7 +1619,7 @@ fn a_left_click_on_a_card_opens_its_workspace_and_a_right_click_does_not(cx: &mu
                 });
             }
             shell.update(cx, |shell, cx| {
-                shell.overlay = Overlay::Tab(Tab::Prs);
+                shell.layers.overlay = Overlay::Tab(Tab::Prs);
                 cx.notify();
             });
             cx.run_until_parked();
@@ -1641,7 +1645,7 @@ fn leaving_the_prs_screen_by_any_route_stops_listing_your_own(cx: &mut TestAppCo
         .into_iter()
         .map(|overlay| {
             shell.update(cx, |shell, cx| {
-                shell.overlay = overlay;
+                shell.layers.overlay = overlay;
                 cx.notify();
             });
             cx.run_until_parked();
@@ -1697,7 +1701,7 @@ fn the_review_panel_attaches_to_a_running_session_and_starts_none(cx: &mut TestA
             shell
                 .tabs
                 .apply(&ViewKey::Prs(PrKind::Reviews), Ok(reviews.clone()));
-            shell.overlay = Overlay::Tab(Tab::Prs);
+            shell.layers.overlay = Overlay::Tab(Tab::Prs);
             cx.notify();
         });
         let begun = Instant::now();
@@ -1734,7 +1738,7 @@ fn the_review_panel_offers_a_start_once_its_session_ends(cx: &mut TestAppContext
         shell
             .tabs
             .apply(&ViewKey::Prs(PrKind::Reviews), Ok(reviews.clone()));
-        shell.overlay = Overlay::Tab(Tab::Prs);
+        shell.layers.overlay = Overlay::Tab(Tab::Prs);
         cx.notify();
     });
     let until = |cx: &mut VisualTestContext, has: bool| {
@@ -1761,7 +1765,7 @@ fn the_review_panel_offers_a_start_once_its_session_ends(cx: &mut TestAppContext
     until(cx, false);
 
     assert!(cx.debug_bounds("start-agent").is_some());
-    let back = shell.update_in(cx, |shell, window, _| shell.focus.is_focused(window));
+    let back = shell.update_in(cx, |shell, window, _| shell.window.focus.is_focused(window));
     assert!(back, "the gone pane gives the keys back");
     std::fs::remove_dir_all(&root).expect("removes");
 }
@@ -1783,7 +1787,7 @@ fn opening_the_review_workspace_from_its_panel_keeps_the_keys(cx: &mut TestAppCo
         shell
             .tabs
             .apply(&ViewKey::Prs(PrKind::Reviews), Ok(reviews.clone()));
-        shell.overlay = Overlay::Tab(Tab::Prs);
+        shell.layers.overlay = Overlay::Tab(Tab::Prs);
         cx.notify();
     });
     let begun = Instant::now();
@@ -1829,7 +1833,7 @@ fn the_review_panel_retries_no_failed_attach_on_a_server_event(cx: &mut TestAppC
         shell
             .tabs
             .apply(&ViewKey::Prs(PrKind::Reviews), Ok(reviews.clone()));
-        shell.overlay = Overlay::Tab(Tab::Prs);
+        shell.layers.overlay = Overlay::Tab(Tab::Prs);
         cx.notify();
     });
     let settle = |cx: &mut VisualTestContext| {
@@ -1864,15 +1868,16 @@ fn a_hover_popover_waits_then_closes_on_leave_escape_and_a_screen_change(cx: &mu
     const TASKS: Hung = Hung::Indicator(indicators::Kind::Tasks);
     let (shell, cx) = work_shell(cx, None);
     let feed = |cx: &mut VisualTestContext, input: Input| {
-        shell.update(cx, |shell, cx| popover_host::feed(shell, input, cx));
+        shell.update(cx, |shell, cx| popover_glue::feed(shell, input, cx));
         cx.run_until_parked();
     };
     let wait = |cx: &mut VisualTestContext, millis| {
         cx.executor().advance_clock(Duration::from_millis(millis));
         cx.run_until_parked();
     };
-    let open =
-        |cx: &mut VisualTestContext| shell.read_with(cx, |shell, _| shell.popover.open().is_some());
+    let open = |cx: &mut VisualTestContext| {
+        shell.read_with(cx, |shell, _| shell.menus.popover.open().is_some())
+    };
     let rest = |cx: &mut VisualTestContext| {
         feed(cx, Input::Over(TASKS, false));
         feed(cx, Input::Over(TASKS, true));
@@ -1919,7 +1924,7 @@ fn an_arrival_flashes_the_bell_until_its_timer_runs_out(cx: &mut TestAppContext)
     let (shell, cx) = bare_shell(cx);
     let look = |cx: &mut VisualTestContext| {
         cx.run_until_parked();
-        shell.read_with(cx, |shell, _| shell.needed.bell.look())
+        shell.read_with(cx, |shell, _| shell.menus.needed.bell.look())
     };
     let before = look(cx);
 
@@ -2298,7 +2303,7 @@ fn a_focus_move_on_the_orchestrator_screen_attaches_no_workspace_terminal(cx: &m
         shell.take_sidebar(SIDEBAR, cx).expect("reads");
         shell.controller.open_workspace("ws1");
         shell.controller.open_workspace("ws2");
-        shell.overlay = Overlay::Tab(Tab::Orchestrator);
+        shell.layers.overlay = Overlay::Tab(Tab::Orchestrator);
         shell.take_sidebar(&without.to_string(), cx).expect("reads");
     });
     cx.run_until_parked();
@@ -2320,7 +2325,7 @@ fn the_orchestrators_model_is_sent_only_once_its_restart_is_confirmed(cx: &mut T
     let sent = |cx: &mut VisualTestContext| shell.update(cx, |shell, _| shell.reach.actions.sent());
     let choose = |cx: &mut VisualTestContext| {
         shell.update_in(cx, |shell, window, cx| {
-            shell.overlay = Overlay::Tab(Tab::Orchestrator);
+            shell.layers.overlay = Overlay::Tab(Tab::Orchestrator);
             shell.apply_orchestrator(&view.to_string(), cx);
             more_host::click_picker(shell, ORCHESTRATOR, window, cx);
             more_host::picker_press(
@@ -2366,7 +2371,7 @@ fn a_composer_with_nothing_to_draw_for_the_new_focus_attaches_its_terminal(
         shell.take_sidebar(SIDEBAR, cx).expect("reads");
         shell.controller.open_workspace("ws1");
         shell.controller.open_workspace("ws2");
-        shell.overlay = Overlay::Composer;
+        shell.layers.overlay = Overlay::Composer;
         shell.take_sidebar(&without.to_string(), cx).expect("reads");
     });
     cx.run_until_parked();
@@ -2387,7 +2392,7 @@ fn each_side_hides_maximizes_and_comes_back_by_mouse_and_key(cx: &mut TestAppCon
     let (shell, cx) = bare_shell(cx);
     cx.simulate_resize(gpui::size(px(1600.0), px(900.0)));
     shell.update(cx, |shell, cx| {
-        shell.root = root.path().to_path_buf();
+        shell.launched.root = root.path().to_path_buf();
         shell.take_sidebar(SIDEBAR, cx).expect("reads");
         shell.controller.open_workspace("ws1");
         cx.notify();
@@ -2453,7 +2458,7 @@ fn a_diff_on_the_left_hides_and_comes_back_by_key(cx: &mut TestAppContext) {
     let (shell, cx) = bare_shell(cx);
     cx.simulate_resize(gpui::size(px(1600.0), px(900.0)));
     shell.update(cx, |shell, cx| {
-        shell.root = root.path().to_path_buf();
+        shell.launched.root = root.path().to_path_buf();
         shell.diff.column.sides = Sides::default().picked(Side::Left, Content::Diff);
         shell.take_sidebar(SIDEBAR, cx).expect("reads");
         shell.controller.open_workspace("ws1");
@@ -2495,7 +2500,7 @@ fn what_draws_on_the_agent_side_brings_it_back_and_a_covered_pane_keeps_it(
     let (shell, cx) = bare_shell(cx);
     cx.simulate_resize(gpui::size(px(1600.0), px(900.0)));
     shell.update(cx, |shell, cx| {
-        shell.root = root.path().to_path_buf();
+        shell.launched.root = root.path().to_path_buf();
         shell.take_sidebar(SIDEBAR, cx).expect("reads");
         shell.controller.open_workspace("ws1");
         cx.notify();
@@ -2527,9 +2532,9 @@ fn what_draws_on_the_agent_side_brings_it_back_and_a_covered_pane_keeps_it(
     cx.run_until_parked();
     let covered = cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
-            shell.overlay = Overlay::Tab(Tab::Orchestrator);
+            shell.layers.overlay = Overlay::Tab(Tab::Orchestrator);
             shell.toggle_agent(window, cx);
-            (shell.diff.column.split.shows, shell.overlay.covers())
+            (shell.diff.column.split.shows, shell.layers.overlay.covers())
         })
     });
 
@@ -2570,7 +2575,7 @@ fn picking_the_other_sides_content_swaps_them_and_saves_it(cx: &mut TestAppConte
     let (shell, cx) = bare_shell(cx);
     cx.simulate_resize(gpui::size(px(1600.0), px(900.0)));
     shell.update(cx, |shell, cx| {
-        shell.root = root.path().to_path_buf();
+        shell.launched.root = root.path().to_path_buf();
         shell.diff.column.sides = Sides::default();
         shell.take_sidebar(SIDEBAR, cx).expect("reads");
         shell.controller.open_workspace("ws1");
@@ -2597,8 +2602,8 @@ fn picking_the_other_sides_content_swaps_them_and_saves_it(cx: &mut TestAppConte
 }
 
 #[gpui::test]
-fn the_armada_panels_resize_fold_and_maximise_and_the_layout_is_kept(cx: &mut TestAppContext) {
-    use ob_gui_views::{ArmadaPanel, ArmadaPanels, Fetch, FetchError, PanelShown};
+fn the_armada_screen_shows_the_panel_picked_by_toggle_or_key_and_keeps_it(cx: &mut TestAppContext) {
+    use ob_gui_views::{ArmadaPanel, Fetch, FetchError};
 
     struct Running;
 
@@ -2614,65 +2619,37 @@ fn the_armada_panels_resize_fold_and_maximise_and_the_layout_is_kept(cx: &mut Te
     cx.simulate_resize(gpui::size(px(1600.0), px(900.0)));
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
-            shell.root = root.path().to_path_buf();
+            shell.launched.root = root.path().to_path_buf();
             shell.tabs.armada().refresh(&Running);
             shell.show(Screen::Armada, window, cx);
         });
     });
-    cx.run_until_parked();
-    let saved = |cx: &mut VisualTestContext| {
+    let seen = |cx: &mut VisualTestContext| {
         cx.run_until_parked();
-        layout_file::load(root.path()).armada
+        (
+            cx.debug_bounds("armada-diagram").is_some(),
+            cx.debug_bounds("armada-work").is_some(),
+            layout_file::load(root.path()).armada,
+        )
     };
-    let click = |cx: &mut VisualTestContext, part: &'static str| {
-        let at = cx.debug_bounds(part).expect("drawn").center();
-        cx.simulate_click(at, gpui::Modifiers::default());
-    };
 
-    let from = cx
-        .debug_bounds("armada-divider")
-        .expect("a divider")
-        .center();
-    let to = gpui::point(from.x, px(f32::from(from.y) + 100.0));
-    cx.simulate_mouse_down(from, MouseButton::Left, gpui::Modifiers::default());
-    cx.simulate_mouse_move(to, Some(MouseButton::Left), gpui::Modifiers::default());
-    cx.simulate_mouse_move(to, Some(MouseButton::Left), gpui::Modifiers::default());
-    cx.simulate_mouse_up(to, MouseButton::Left, gpui::Modifiers::default());
-    let dragged = saved(cx).share().expect("both open");
-    let after = cx.debug_bounds("armada-divider").expect("a divider");
-    let moved = f32::from(after.center().y) - f32::from(from.y);
+    let opened = seen(cx);
+    let switch = cx.debug_bounds("armada-view").expect("a toggle");
+    let second = gpui::point(
+        px(f32::from(switch.size.width).mul_add(0.75, f32::from(switch.left()))),
+        switch.center().y,
+    );
+    cx.simulate_click(second, gpui::Modifiers::default());
+    let clicked = seen(cx);
+    cx.simulate_keystrokes("v");
+    let keyed = seen(cx);
 
-    click(cx, "armada-fold-list");
-    let folded = saved(cx).shown(ArmadaPanel::List);
-    let divider_while_folded = cx.debug_bounds("armada-divider").is_some();
-
-    click(cx, "armada-max-diagram");
-    let maximised = saved(cx).shown(ArmadaPanel::List);
-    let list_while_maximised = cx.debug_bounds("armada-fold-list").is_some();
-
-    click(cx, "armada-max-diagram");
-    let restored = saved(cx);
-
-    assert!(dragged > 0.5, "{dragged}");
-    assert!((moved - 100.0).abs() < 2.0, "{moved}");
     assert_eq!(
+        (opened, clicked, keyed),
         (
-            folded,
-            divider_while_folded,
-            maximised,
-            list_while_maximised,
-            restored,
-        ),
-        (
-            PanelShown::Folded,
-            false,
-            PanelShown::Hidden,
-            false,
-            ArmadaPanels::default()
-                .resized(dragged)
-                .toggled_fold(ArmadaPanel::List)
-                .toggled_maximise(ArmadaPanel::Diagram)
-                .toggled_maximise(ArmadaPanel::Diagram),
+            (true, false, ArmadaPanel::Diagram),
+            (false, true, ArmadaPanel::List),
+            (true, false, ArmadaPanel::Diagram),
         )
     );
 }
@@ -2774,10 +2751,10 @@ fn three_questions_are_drawn_with_previews_and_answered_together(cx: &mut TestAp
     cx.run_until_parked();
     let previewed = cx.debug_bounds("sdk-ask-preview-0-0").is_some();
     let picture_only = cx.debug_bounds("sdk-ask-preview-0-1").is_some();
-    shell.update(cx, |shell, _| shell.overlay = Overlay::Composer);
+    shell.update(cx, |shell, _| shell.layers.overlay = Overlay::Composer);
     cx.simulate_keystrokes("1");
     let covered = shell.read_with(cx, |shell, _| shell.sdk.picked("ws1", 0, 0));
-    shell.update(cx, |shell, _| shell.overlay = Overlay::None);
+    shell.update(cx, |shell, _| shell.layers.overlay = Overlay::None);
     cx.simulate_keystrokes("2");
     shell.update(cx, |shell, cx| {
         shell.sdk.write("ws1", 1, "mine");
@@ -2817,7 +2794,7 @@ fn dragging_the_divider_resizes_the_split_and_a_double_click_resets_it(cx: &mut 
     let (shell, cx) = bare_shell(cx);
     cx.simulate_resize(gpui::size(px(1600.0), px(900.0)));
     shell.update(cx, |shell, cx| {
-        shell.root = root.path().to_path_buf();
+        shell.launched.root = root.path().to_path_buf();
         shell.diff.column.split = Split::default();
         shell.take_sidebar(SIDEBAR, cx).expect("reads");
         shell.controller.open_workspace("ws1");
@@ -2889,14 +2866,14 @@ fn typing_under_the_thread_sends_the_message_to_the_orchestrator(cx: &mut TestAp
     let (shell, cx) = bare_shell(cx);
     shell.update(cx, |shell, cx| {
         shell.chat.enabled = true;
-        shell.root.clone_from(&dir);
+        shell.launched.root.clone_from(&dir);
         shell.reach.daemon = Some(daemon);
         shell.thread_read(Ok(r#"{"events":[{"type":"user","text":"hi"}]}"#.to_owned()));
         cx.notify();
     });
 
     cx.simulate_keystrokes("f1");
-    shell.update(cx, |shell, _| shell.cover = Cover::Gallery);
+    shell.update(cx, |shell, _| shell.layers.cover = Cover::Gallery);
     cx.simulate_keystrokes("n o enter escape");
     cx.simulate_keystrokes("g o ? enter");
     cx.run_until_parked();
@@ -3005,19 +2982,19 @@ fn a_digit_on_the_thread_answers_the_pending_question(cx: &mut TestAppContext) {
     });
     cx.run_until_parked();
     let listed = cx.debug_bounds("orchestrator-choice-2").is_some();
-    shell.update(cx, |shell, _| shell.cover = Cover::Gallery);
+    shell.update(cx, |shell, _| shell.layers.cover = Cover::Gallery);
     cx.simulate_keystrokes("1");
     cx.run_until_parked();
     let covered = shell.update(cx, |shell, _| {
-        shell.cover = Cover::None;
-        shell.notice.clone()
+        shell.layers.cover = Cover::None;
+        shell.reports.notice.clone()
     });
     cx.simulate_keystrokes("1");
     cx.run_until_parked();
     let told = shell.update(cx, |shell, _| newest_error(shell));
     cx.simulate_keystrokes("a 1");
     cx.run_until_parked();
-    let drafting = shell.read_with(cx, |shell, _| shell.notice.clone());
+    let drafting = shell.read_with(cx, |shell, _| shell.reports.notice.clone());
 
     assert_eq!(
         (listed, covered, told.as_deref(), drafting),
@@ -3530,7 +3507,7 @@ fn the_ticket_filter_takes_typing_until_escape_or_enter(cx: &mut TestAppContext)
     cx.run_until_parked();
     cx.simulate_keystrokes("f2");
     cx.run_until_parked();
-    assert!(cx.update(|window, cx| shell.read(cx).focus.is_focused(window)));
+    assert!(cx.update(|window, cx| shell.read(cx).window.focus.is_focused(window)));
 
     assert_eq!(
         (entered, after_enter, escaped),
@@ -3567,7 +3544,7 @@ fn the_turns_take_a_side_persist_and_give_way_to_a_narrow_window(cx: &mut TestAp
     let (shell, cx) = bare_shell(cx);
     cx.simulate_resize(gpui::size(px(1600.0), px(900.0)));
     shell.update(cx, |shell, cx| {
-        shell.root = root.path().to_path_buf();
+        shell.launched.root = root.path().to_path_buf();
         shell
             .take_sidebar(
                 include_str!("../../../proto/fixtures/gui/gui-sidebar.full.json"),
@@ -3642,6 +3619,137 @@ fn the_turns_take_a_side_persist_and_give_way_to_a_narrow_window(cx: &mut TestAp
     assert_eq!(asked_for_diff, (Content::Diff, Content::Turns, false));
 }
 
+#[gpui::test]
+fn a_new_milestone_widens_its_button_until_pressed(cx: &mut TestAppContext) {
+    let (shell, cx) = requests_shell(cx);
+    let entry = r#"{"atMs":1,"kind":"opened","repo":"o/app","number":7,"title":"t","url":"https://example.test/7","ws":"ws1"}"#;
+    let read = |cx: &mut VisualTestContext, body: String| {
+        shell.update(cx, |shell, cx| {
+            shell.on_event(Event::Read(ViewKey::Milestones, Ok(body)), cx);
+            cx.notify();
+        });
+        cx.run_until_parked();
+        cx.debug_bounds("title-milestones")
+            .expect("the button")
+            .size
+            .width
+    };
+    cx.update(|_, cx| cx.set_reduce_motion(true));
+    cx.simulate_resize(gpui::size(px(1600.0), px(1000.0)));
+
+    let rest = read(cx, r#"{"entries":[]}"#.to_owned());
+    let announcing = read(cx, format!(r#"{{"entries":[{entry}]}}"#));
+    let bounds = cx.debug_bounds("title-milestones").expect("the button");
+    cx.simulate_click(bounds.center(), gpui::Modifiers::default());
+    let pressed = cx
+        .debug_bounds("title-milestones")
+        .expect("the button")
+        .size
+        .width;
+
+    assert!(rest < px(60.0), "{rest:?}");
+    assert!(announcing > px(200.0), "{announcing:?}");
+    assert_eq!(pressed, rest);
+    assert!(!shell.read_with(cx, |shell, _| shell.menus.milestones.open));
+}
+
+#[gpui::test]
+fn a_press_with_the_log_open_only_closes_it(cx: &mut TestAppContext) {
+    let (shell, cx) = requests_shell(cx);
+    let entry = r#"{"atMs":1,"kind":"opened","repo":"o/app","number":7,"title":"t","url":"https://example.test/7","ws":"ws1"}"#;
+    cx.update(|_, cx| cx.set_reduce_motion(true));
+    cx.simulate_resize(gpui::size(px(1600.0), px(1000.0)));
+    for body in [
+        r#"{"entries":[]}"#.to_owned(),
+        format!(r#"{{"entries":[{entry}]}}"#),
+    ] {
+        shell.update(cx, |shell, cx| {
+            shell.menus.milestones.open = true;
+            shell.on_event(Event::Read(ViewKey::Milestones, Ok(body)), cx);
+            cx.notify();
+        });
+        cx.run_until_parked();
+    }
+
+    let bounds = cx.debug_bounds("title-milestones").expect("the button");
+    cx.simulate_mouse_move(bounds.center(), None, gpui::Modifiers::default());
+    cx.run_until_parked();
+    cx.simulate_click(bounds.center(), gpui::Modifiers::default());
+
+    let left = shell.read_with(cx, |shell, _| {
+        let menu = &shell.menus.milestones;
+        (menu.open, menu.news.text())
+    });
+    assert_eq!(left, (false, Some("PR opened".to_owned())));
+}
+
+#[gpui::test]
+fn an_announcement_plays_out_and_the_resting_button_opens_the_log(cx: &mut TestAppContext) {
+    let (shell, cx) = requests_shell(cx);
+    let entry = r#"{"atMs":1,"kind":"opened","repo":"o/app","number":7,"title":"t","url":"https://example.test/7","ws":"ws2"}"#;
+    cx.update(|_, cx| cx.set_reduce_motion(true));
+    let read = |cx: &mut VisualTestContext, body: String| {
+        shell.update(cx, |shell, cx| {
+            shell.on_event(Event::Read(ViewKey::Milestones, Ok(body)), cx);
+            cx.notify();
+        });
+        cx.run_until_parked();
+    };
+    let wait = |cx: &mut VisualTestContext, millis: u16| {
+        cx.executor()
+            .advance_clock(Duration::from_millis(u64::from(millis)));
+        cx.run_until_parked();
+    };
+    let said = |cx: &mut VisualTestContext| {
+        shell.read_with(cx, |shell, _| shell.menus.milestones.news.text())
+    };
+
+    read(cx, r#"{"entries":[]}"#.to_owned());
+    read(cx, format!(r#"{{"entries":[{entry}]}}"#));
+    let first = said(cx);
+    wait(cx, motion::NEWS_WHAT_MS);
+    let second = said(cx);
+    wait(cx, motion::NEWS_WHICH_MS);
+    let rested = said(cx);
+    let bounds = cx.debug_bounds("title-milestones").expect("the button");
+    cx.simulate_mouse_move(bounds.center(), None, gpui::Modifiers::default());
+    cx.simulate_click(bounds.center(), gpui::Modifiers::default());
+
+    assert_eq!(bounds.size.width, px(28.0));
+    assert_eq!(
+        (first, second, rested),
+        (Some("PR opened".to_owned()), Some("app#7".to_owned()), None)
+    );
+    assert!(shell.read_with(cx, |shell, _| shell.menus.milestones.open));
+}
+
+#[gpui::test]
+fn a_press_on_an_announcement_opens_its_workspace(cx: &mut TestAppContext) {
+    let (shell, cx) = requests_shell(cx);
+    let entry = r#"{"atMs":1,"kind":"opened","repo":"o/app","number":7,"title":"t","url":"https://example.test/7","ws":"ws2"}"#;
+    cx.update(|_, cx| cx.set_reduce_motion(true));
+    for body in [
+        r#"{"entries":[]}"#.to_owned(),
+        format!(r#"{{"entries":[{entry}]}}"#),
+    ] {
+        shell.update(cx, |shell, cx| {
+            shell.on_event(Event::Read(ViewKey::Milestones, Ok(body)), cx);
+            cx.notify();
+        });
+        cx.run_until_parked();
+    }
+
+    let bounds = cx.debug_bounds("title-milestones").expect("the button");
+    cx.simulate_mouse_move(bounds.center(), None, gpui::Modifiers::default());
+    cx.simulate_click(bounds.center(), gpui::Modifiers::default());
+    cx.run_until_parked();
+
+    let focused = shell.read_with(cx, |shell, _| {
+        shell.controller.panel_workspace().map(str::to_owned)
+    });
+    assert_eq!(focused.as_deref(), Some("ws2"));
+}
+
 fn requests_shell(cx: &mut TestAppContext) -> (Entity<Shell>, &mut VisualTestContext) {
     let theme = Theme::darcula();
     cx.update(|cx| kit::init(&theme, cx));
@@ -3689,7 +3797,7 @@ fn alt_r_opens_the_requests_on_a_side_and_approves_only_a_card_in_view(cx: &mut 
     let shown = |shell: &Shell| {
         (
             on_side(shell),
-            shell.overlay.covers(),
+            shell.layers.overlay.covers(),
             requests_side::waiting_in(shell, &ws),
             shell.requests.cursor(),
         )
@@ -3749,7 +3857,7 @@ fn alt_r_opens_the_requests_on_a_side_and_approves_only_a_card_in_view(cx: &mut 
 
     shell.update(cx, |shell, cx| {
         shell.press_request("escape", cx);
-        shell.cover = Cover::Gallery;
+        shell.layers.cover = Cover::Gallery;
         shell.press_request("a", cx);
     });
     let covered = shell.read_with(cx, |shell, _| shell.requests.wants_escape());
@@ -3763,10 +3871,10 @@ type Floating = (&'static str, fn(&mut Shell, bool));
 fn a_panel_floating_over_the_requests_blocks_an_approval(cx: &mut TestAppContext) {
     let floating: [Floating; 2] = [
         ("the needs-you panel", |shell, on| {
-            shell.needed.open = on;
+            shell.menus.needed.open = on;
         }),
         ("the milestones panel", |shell, on| {
-            shell.milestones.open = on;
+            shell.menus.milestones.open = on;
         }),
     ];
     let (shell, cx) = requests_shell(cx);
@@ -4047,7 +4155,7 @@ fn quiet_shell(cx: &mut TestAppContext, width: f32) -> (Entity<Shell>, &mut Visu
             shell.proposals = ProposalsHost::new(std::env::temp_dir(), None, false);
             shell.controller.apply_sidebar(ONE_AGENT).expect("reads");
             shell.controller.open_workspace("work");
-            window.focus(&shell.focus, cx);
+            window.focus(&shell.window.focus, cx);
             cx.notify();
         });
     });
@@ -4298,7 +4406,7 @@ type Covering = (&'static str, fn(&mut Shell, bool));
 fn a_covered_or_unread_proposal_is_not_approved(cx: &mut TestAppContext) {
     let covers: [Covering; 2] = [
         ("a view over the window", |shell, on| {
-            shell.cover = if on { Cover::Gallery } else { Cover::None };
+            shell.layers.cover = if on { Cover::Gallery } else { Cover::None };
         }),
         ("the header's menu", |shell, on| {
             shell.tops.shown.as_mut().expect("a header").details_open = on;
@@ -4658,9 +4766,9 @@ fn showing_the_ci_panel_closes_the_gallery(cx: &mut TestAppContext) {
     let (shell, cx) = bare_shell(cx);
 
     let cover = shell.update(cx, |shell, cx| {
-        shell.cover = Cover::Gallery;
+        shell.layers.cover = Cover::Gallery;
         content_host::show(shell, Content::Ci, cx);
-        shell.cover
+        shell.layers.cover
     });
 
     assert_eq!(cover, Cover::None);

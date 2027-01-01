@@ -13,6 +13,7 @@ use ob_lsp::config::LspSection;
 use ob_private::PrivateSection;
 use ob_release::ReleaseSection;
 use ob_sandbox::SandboxSection;
+use ob_schedules::SchedulesSection;
 use ob_stack::StackSection;
 use ob_state::StateSection;
 use ob_work::config::WorkSection;
@@ -45,6 +46,7 @@ pub fn all() -> Vec<SectionInfo> {
         SectionInfo::of::<ReleaseSection>(),
         SectionInfo::of::<WorkSection>(),
         SectionInfo::of::<PrivateSection>(),
+        SectionInfo::of::<SchedulesSection>(),
     ];
 
     engine.into_iter().chain(PROVIDERS.sections()).collect()

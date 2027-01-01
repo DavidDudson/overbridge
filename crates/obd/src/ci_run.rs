@@ -10,8 +10,9 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, mpsc};
 use std::time::{Duration, Instant};
 
-use ob_gh::LogTarget;
-use ob_gh::{Fetched, LogError, RateBudget, RateGate};
+use ob_forge::LogTarget;
+use ob_forge::{Fetched, LogError};
+use ob_gh::{RateBudget, RateGate};
 use ob_ids::RepoSlug;
 use serde_json::{Map, Value, json};
 

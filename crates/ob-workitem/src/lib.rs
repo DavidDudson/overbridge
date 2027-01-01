@@ -22,7 +22,13 @@ use ob_env::Env;
 use ob_git::worktree::Git;
 use serde_json::Value;
 
-pub use pm::{Cli, Proc, Provider, Ran, Settings};
+pub use brief::{Claim, Facts};
+pub use pm::{
+    Cli, Edit, FillTicket, ItemProvider, ItemProviders, MAX_ANCESTORS, NewItem, Proc, Provider,
+    Ran, Settings, StatusWrite, SyncProvider, SyncProviders, SyncTarget, WorkItem, elements,
+    first_text, named, said,
+};
+
 /// A work item `item create` just filed, from the repo folder `dir`.
 #[derive(Debug, Clone, Copy)]
 pub struct Filed<'run> {
@@ -39,7 +45,6 @@ pub type OnFiled<'run> = dyn Fn(&Filed<'_>) -> Option<String> + 'run;
 /// How long one git call may run before it is killed and read as failed.
 const GIT_LIMIT: std::time::Duration = std::time::Duration::from_secs(10);
 
-use pm::{Edit, NewItem};
 pub use start_names::{ItemFacts, ItemNames, NameFault, branch_stamp};
 pub use tracker::{Written as TrackerWrite, sync_tracker};
 
@@ -311,25 +316,20 @@ fn act(
         "comment" => {
             let id = require_id()?;
 
-            pm::add_comment(provider, id, &body_of(parsed, reach)?)?;
+            provider.add_comment(id, &body_of(parsed, reach)?)?;
 
             Ok(String::new())
         }
         "reopen" => {
             let id = require_id()?;
 
-            pm::reopen_item(provider, id, parsed.status.as_deref())?;
+            provider.reopen_item(id, parsed.status.as_deref())?;
 
             Ok(String::new())
         }
-        _ => Ok(Value::Array(
-            provider
-                .assigned()?
-                .iter()
-                .map(pm::WorkItem::json)
-                .collect(),
-        )
-        .to_string()),
+        _ => {
+            Ok(Value::Array(provider.assigned()?.iter().map(WorkItem::json).collect()).to_string())
+        }
     }
 }
 
@@ -425,7 +425,7 @@ pub fn read_issue(
     dir: &std::path::Path,
     project: Option<&str>,
     number: u64,
-) -> Option<ob_gh::GhItem> {
+) -> Option<ob_forge::ForgeItem> {
     let request = ob_gh::GhRequest::Items {
         repo: tracker_repo(project, || ob_cmd::slug_of_dir(dir))?,
         numbers: vec![number],
@@ -437,7 +437,7 @@ pub fn read_issue(
     };
     let world = brief_run::World { dir, env, server };
 
-    brief::Facts::ask(&world, &request)
+    Facts::ask(&world, &request)
         .ok()?
         .items?
         .remove(&number)?
@@ -445,17 +445,18 @@ pub fn read_issue(
 }
 
 /// Reads the text of a file, or of stdin for `-`.
-pub(crate) type Reader<'read> = dyn Fn(&str) -> Result<String, Refusal> + 'read;
+pub type Reader<'read> = dyn Fn(&str) -> Result<String, Refusal> + 'read;
 
 /// What a run reads through, in place of the real programs: `gh` and `jira`, and the brief's facts.
 #[derive(Clone, Copy)]
 pub struct Seams<'run> {
     pub(crate) cli: Option<&'run dyn Cli>,
-    pub(crate) facts: Option<&'run dyn brief::Facts>,
+    pub(crate) facts: Option<&'run dyn Facts>,
     /// The text of a file, or of stdin for `-`, in place of the real ones.
     pub(crate) read: Option<&'run Reader<'run>>,
     pub(crate) server: &'run dyn Server,
     pub(crate) on_filed: Option<&'run OnFiled<'run>>,
+    pub(crate) items: ItemProviders,
 }
 
 impl std::fmt::Debug for Seams<'_> {
@@ -465,15 +466,37 @@ impl std::fmt::Debug for Seams<'_> {
 }
 
 impl<'run> Seams<'run> {
-    /// The real programs, asking `server` what a read needs from it.
-    pub const fn real(server: &'run dyn Server) -> Self {
+    /// The real programs and the linked trackers, asking `server` what a read needs from it.
+    pub const fn real(server: &'run dyn Server, items: ItemProviders) -> Self {
         Self {
+            items,
             cli: None,
             facts: None,
             read: None,
             server,
             on_filed: None,
         }
+    }
+
+    /// These seams, running `cli` for the tracker's programs.
+    #[must_use]
+    pub const fn over(mut self, cli: &'run dyn Cli) -> Self {
+        self.cli = Some(cli);
+        self
+    }
+
+    /// These seams, reading a brief's facts from `facts`.
+    #[must_use]
+    pub const fn knowing(mut self, facts: &'run dyn Facts) -> Self {
+        self.facts = Some(facts);
+        self
+    }
+
+    /// These seams, reading a body file through `read`.
+    #[must_use]
+    pub const fn reading(mut self, read: &'run Reader<'run>) -> Self {
+        self.read = Some(read);
+        self
     }
 
     /// These seams, telling `on_filed` of an item `item create` files.
@@ -531,6 +554,7 @@ fn brief(env: &Env, git: &dyn Git, seams: Seams<'_>, rest: &[&str], io: &mut Io<
         brief_run::Setup {
             dir: &dir,
             config: &config,
+            items: seams.items,
             cli: seams.cli.unwrap_or(&proc),
             facts: seams.facts.unwrap_or(&world),
             own: env.name.clone(),
@@ -577,7 +601,7 @@ pub fn run(env: &Env, git: &dyn Git, seams: Seams<'_>, args: &[&str], io: &mut I
         );
     };
     let proc = Proc(&dir);
-    let provider = match Provider::new(settings, seams.cli.unwrap_or(&proc)) {
+    let provider = match Provider::new(settings, seams.cli.unwrap_or(&proc), seams.items) {
         Ok(provider) => provider,
         Err(message) => return refuse(io, &message.0),
     };
@@ -633,22 +657,16 @@ pub fn run(env: &Env, git: &dyn Git, seams: Seams<'_>, args: &[&str], io: &mut I
     }
 }
 
-/// Tell the server's cache that `ids` changed. Only GitHub reads are cached.
+/// Tell the server's cache that `ids` changed.
 fn forget<'ids>(
     provider: &Provider<'_>,
     server: &dyn Server,
     ids: impl Iterator<Item = &'ids str>,
 ) {
-    let Some(repo) = provider.cached_repo() else {
-        return;
-    };
-    let numbers: Vec<&str> = ids.filter_map(ob_tickets::github::number).collect();
-    if numbers.is_empty() {
-        return;
-    }
+    let ids: Vec<&str> = ids.collect();
+
     // no server means no cache to drop
-    server.post(
-        &format!("/gh/invalidate?repo={repo}&numbers={}", numbers.join(",")),
-        "",
-    );
+    if let Some(path) = provider.stale(&ids) {
+        server.post(&path, "");
+    }
 }

@@ -15,6 +15,6 @@
   },
   "expect": {
     "verdict": "block",
-    "reason": "applying or rejecting a rule change is the user's: propose it with the `guard_propose` tool (`overbridge guard propose --why <reason> --diff <unified diff of config.yml>`) and the user decides"
+    "reason": "applying or rejecting a rule change is the user's: propose it with the `guard_propose` tool (`overbridge guard propose --why <reason> --diff <unified diff of config.yml>`) and the user decides. When config.yml is read-only, ask the user to change the source that generates it instead"
   }
 }

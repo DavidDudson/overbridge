@@ -238,6 +238,7 @@ async fn main() -> anyhow::Result<ExitCode> {
     // after the socket is serving: reading the token spawns `gh`, and the route stays with the
     // upstream until this is done
     tokio::spawn(obd::prlist_run::install(cfg.clone(), daemon.core()));
+    tokio::spawn(expire_rules_forever(cfg.root.clone()));
     let mut term = signal(SignalKind::terminate())?;
     let mut int = signal(SignalKind::interrupt())?;
     daemon
@@ -388,6 +389,23 @@ fn install_lsp(core: &std::sync::Arc<obd::handler::Core>, cfg: &Config) {
         obd::lsp_run::LspHandle::new(section, cfg.root.clone(), obd::files::meta_dir(&cfg.root));
     core.set_lsp(handle.clone());
     tokio::spawn(sweep_forever(handle));
+}
+
+const EXPIRE_RULES_EVERY: std::time::Duration = std::time::Duration::from_secs(30);
+
+/// Reject the rule proposals that can no longer apply, whether or not a window is open.
+async fn expire_rules_forever(root: std::path::PathBuf) {
+    let mut tick = tokio::time::interval(EXPIRE_RULES_EVERY);
+    loop {
+        tick.tick().await;
+        let root = root.clone();
+        let pass = tokio::task::spawn_blocking(move || {
+            obd::expire_rules(&root, &obd::files::meta_dir(&root));
+        });
+        if let Err(error) = pass.await {
+            tracing::warn!(%error, "could not check the rule proposals");
+        }
+    }
 }
 
 /// Stop idle, oversized and dead language servers on a timer.

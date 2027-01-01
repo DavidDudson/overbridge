@@ -33,12 +33,13 @@ use crate::work_detail::{self, WorkDetail};
 use crate::work_graph::{self, WorkGraph};
 use crate::work_groups::{self, GroupHead, Grouping};
 use crate::work_held::{HeldWorkspaceList, HeldWorkspaces};
+use crate::work_kanban::{self, KanbanBoard};
 use crate::work_picks::{self, Looping, Picks};
 use crate::work_start::{PickKey, Starts};
 use crate::work_table::{self, DEFAULT_SORT, WorkLine, WorkTable};
 use crate::worklist::{
-    Chip, ChipState, Query, Row, blocked, chip_states, in_project, projects_of, row_key,
-    selected_after, ticket_rows,
+    Chip, ChipState, Query, Row, blocked, chip_states, in_project, projects_of, row_identity,
+    row_key, selected_after, ticket_rows,
 };
 
 /// What the Work screen shows.
@@ -47,8 +48,21 @@ pub enum WorkView {
     #[default]
     List,
     Graph,
+    /// A column per tracker status.
+    Kanban,
     /// The frozen and iceboxed workspaces.
     Held,
+}
+
+impl WorkView {
+    const fn next(self) -> Self {
+        match self {
+            Self::List => Self::Graph,
+            Self::Graph => Self::Kanban,
+            Self::Kanban => Self::Held,
+            Self::Held => Self::List,
+        }
+    }
 }
 
 fn own_key(name: &str) -> bool {
@@ -99,6 +113,13 @@ enum Level {
     #[default]
     Tasks,
     Epics,
+}
+
+/// Nothing to say while a failure says why there is no list.
+fn loading_line(above: &[ViewLine]) -> Option<ViewLine> {
+    above
+        .is_empty()
+        .then(|| ViewLine::plain("Loading tickets…", Token::InkMuted))
 }
 
 #[derive(Debug)]
@@ -563,6 +584,9 @@ impl WorklistPane {
         if self.graph_on() {
             return (rows, Vec::new());
         }
+        if self.shown_as == WorkView::Kanban {
+            return (work_kanban::ordered(list, rows), Vec::new());
+        }
 
         work_groups::grouped(list, rows, self.grouping, &self.folded, &self.needs_you)
     }
@@ -785,11 +809,9 @@ impl WorklistPane {
 
     fn graph_keys(&mut self, name: &str) -> bool {
         match name {
-            "v" => self.show(if self.graph_on() {
-                WorkView::Held
-            } else {
-                WorkView::Graph
-            }),
+            "v" => self.show(self.shown_as.next()),
+            "h" | "left" if self.crosses_columns(name) => self.move_column(-1),
+            "l" | "right" if self.crosses_columns(name) => self.move_column(1),
             "+" | "=" if self.graph_on() => self.graph_view.zoom_by(ZOOM_STEP),
             "-" if self.graph_on() => self.graph_view.zoom_by(ZOOM_STEP.recip()),
             "0" if self.graph_on() => self.graph_view.ask_fit(),
@@ -799,11 +821,57 @@ impl WorklistPane {
             "g" if self.graph_on() && self.epic_level() && !self.bound.takes(name) => {
                 self.next_initiative();
             }
-            "e" | "z" | "Z" if self.graph_on() => {}
+            "e" | "z" | "Z" if self.shown_as != WorkView::List => {}
             _other => return false,
         }
 
         true
+    }
+
+    fn crosses_columns(&self, name: &str) -> bool {
+        self.shown_as == WorkView::Kanban && !self.bound.takes(name)
+    }
+
+    fn move_column(&mut self, by: isize) {
+        if let Some(list) = self.slot.model() {
+            self.cursor = work_kanban::across(&self.shown(list), self.cursor, by);
+        }
+        self.forget_hidden();
+    }
+
+    /// Selects the ticket `key`, if the board still shows it.
+    pub fn select_card(&mut self, key: &str) -> bool {
+        let found = self.slot.model().and_then(|list| {
+            self.shown(list)
+                .iter()
+                .position(|row| row_identity(row.work) == key)
+        });
+        if let Some(index) = found {
+            self.select(index);
+        }
+
+        found.is_some()
+    }
+
+    /// The card menu's Open.
+    pub fn open_card(&mut self, key: &str) {
+        if self.select_card(key) {
+            self.open_selected();
+        }
+    }
+
+    /// The card menu's Start.
+    pub fn start_card(&mut self, key: &str) {
+        if self.select_card(key) {
+            self.begin_start();
+        }
+    }
+
+    /// The card menu's Silence and Unsilence.
+    pub fn silence_card(&mut self, key: &str) {
+        if self.select_card(key) {
+            self.call = self.silence_call();
+        }
     }
 
     pub fn fold(&mut self, group: &str) {
@@ -958,7 +1026,7 @@ impl WorklistPane {
 
         self.shown(list)
             .get(self.cursor)
-            .map(|row| row_key(row.work).to_owned())
+            .map(|row| row_identity(row.work))
     }
 
     fn reselect(&mut self, key: Option<&str>) {
@@ -1013,37 +1081,14 @@ impl WorklistPane {
     #[must_use]
     pub fn table(&self) -> WorkTable {
         let mut table = WorkTable {
-            above: self
-                .slot
-                .error()
-                .into_iter()
-                .chain(self.refused.as_deref())
-                .map(error_line)
-                .chain(self.starts.lines())
-                .collect(),
+            above: self.fault_lines(),
             ..WorkTable::default()
         };
         let Some(list) = self.slot.model() else {
-            if table.above.is_empty() {
-                table
-                    .below
-                    .push(ViewLine::plain("Loading tickets…", Token::InkMuted));
-            }
+            table.below.extend(loading_line(&table.above));
             return table;
         };
-        if let Some(read) = i64::try_from(list.at)
-            .ok()
-            .filter(|at| *at > 0 && self.now_ms > 0)
-            .map(|at| age_since(at, self.now_ms))
-            .filter(|read| !read.is_empty())
-        {
-            table
-                .above
-                .push(ViewLine::plain(format!("read {read} ago"), Token::InkMuted));
-        }
-        table
-            .above
-            .extend(self.bound.lines(self.slot.error().is_some()));
+        table.above.extend(self.read_lines(list));
         table.heads = work_table::heads(list, self.sort);
         let (shown, groups) = self.arranged(list);
         table.groups = groups;
@@ -1058,18 +1103,67 @@ impl WorklistPane {
                 badges: work_table::badges(row),
             })
             .collect();
-        if table.rows.is_empty() && table.groups.is_empty() {
-            table
-                .below
-                .push(ViewLine::plain(self.empty_text(list), Token::InkMuted));
-        }
-        table.below.extend(
-            list.notes
-                .iter()
-                .map(|note| ViewLine::plain(note.as_str(), Token::StatusAttention)),
-        );
+        let empty = table.rows.is_empty() && table.groups.is_empty();
+        table.below.extend(self.end_lines(list, empty));
 
         table
+    }
+
+    /// What failed or was refused, then the starts under way.
+    fn fault_lines(&self) -> Vec<ViewLine> {
+        self.slot
+            .error()
+            .into_iter()
+            .chain(self.refused.as_deref())
+            .map(error_line)
+            .chain(self.starts.lines())
+            .collect()
+    }
+
+    /// How old the read is, then the config keys.
+    fn read_lines(&self, list: &Worklist) -> impl Iterator<Item = ViewLine> {
+        i64::try_from(list.at)
+            .ok()
+            .filter(|at| *at > 0 && self.now_ms > 0)
+            .map(|at| age_since(at, self.now_ms))
+            .filter(|read| !read.is_empty())
+            .map(|read| ViewLine::plain(format!("read {read} ago"), Token::InkMuted))
+            .into_iter()
+            .chain(self.bound.lines(self.slot.error().is_some()))
+    }
+
+    /// Why nothing is listed, then what could not be read.
+    fn end_lines(&self, list: &Worklist, empty: bool) -> impl Iterator<Item = ViewLine> {
+        empty
+            .then(|| ViewLine::plain(self.empty_text(list), Token::InkMuted))
+            .into_iter()
+            .chain(
+                list.notes
+                    .iter()
+                    .map(|note| ViewLine::plain(note.as_str(), Token::StatusAttention)),
+            )
+    }
+
+    #[must_use]
+    pub fn kanban(&self) -> KanbanBoard {
+        let mut above = self.fault_lines();
+        let Some(list) = self.slot.model() else {
+            let below = loading_line(&above).into_iter().collect();
+
+            return KanbanBoard {
+                columns: Vec::new(),
+                above,
+                below,
+            };
+        };
+        above.extend(self.read_lines(list));
+        let shown = self.shown(list);
+
+        KanbanBoard {
+            columns: work_kanban::columns(&shown, self.cursor),
+            above,
+            below: self.end_lines(list, shown.is_empty()).collect(),
+        }
     }
 
     /// A ticket each, then what could not be read.
@@ -2137,6 +2231,137 @@ mod tests {
             .collect()
     }
 
+    fn by_state_model() -> String {
+        let row = |id: &str, status: &str, state: Option<&str>| {
+            serde_json::json!({
+                "repo": "app", "id": id, "title": id, "url": format!("u{id}"), "status": status,
+                "state": state, "labels": [], "blockedBy": [], "updatedAt": "",
+            })
+        };
+
+        serde_json::json!({
+            "at": 0,
+            "notes": [],
+            "rows": [
+                row("1", "todo", None),
+                row("2", "in-progress", Some("In Review")),
+                row("3", "todo", Some("Backlog")),
+                row("4", "in-progress", Some("In Progress")),
+                row("5", "todo", Some("backlog")),
+            ],
+        })
+        .to_string()
+    }
+
+    #[test]
+    fn the_board_has_a_column_per_tracker_state_and_the_keys_cross_them() {
+        let mut pane = WorklistPane::new();
+        pane.refresh(&served(&by_state_model()));
+        press(&mut pane, &["v", "v"]);
+        let board = |pane: &WorklistPane| -> Vec<(String, Vec<String>)> {
+            pane.kanban()
+                .columns
+                .into_iter()
+                .map(|column| {
+                    let ids = column.cards.into_iter().map(|card| card.id).collect();
+                    (column.title, ids)
+                })
+                .collect()
+        };
+        let column = |title: &str, ids: &[&str]| {
+            let ids = ids.iter().map(|&id| id.to_owned()).collect::<Vec<_>>();
+            (title.to_owned(), ids)
+        };
+        assert_eq!(pane.work_view(), WorkView::Kanban);
+        assert_eq!(
+            board(&pane),
+            [
+                column("No status", &["1"]),
+                column("Backlog", &["3", "5"]),
+                column("In Progress", &["4"]),
+                column("In Review", &["2"]),
+            ]
+        );
+
+        pane.select(0);
+        let at = |pane: &WorklistPane| pane.detail().map(|detail| detail.key);
+        let mut walked = Vec::new();
+        for key in ["l", "j", "l", "h"] {
+            press(&mut pane, &[key]);
+            walked.push(at(&pane));
+        }
+        assert_eq!(
+            walked,
+            ["app#3", "app#5", "app#4", "app#3"].map(|key| Some(key.to_owned()))
+        );
+
+        pane.set_filter("status:in-progress");
+        assert_eq!(
+            board(&pane),
+            [column("In Progress", &["4"]), column("In Review", &["2"])]
+        );
+    }
+
+    #[test]
+    fn a_card_is_picked_by_its_link_and_a_bound_key_stays_the_configs() {
+        let mut pane = WorklistPane::new();
+        pane.refresh(&served(&by_state_model()));
+        press(&mut pane, &["v", "v"]);
+        let at = |pane: &WorklistPane| pane.detail().map(|detail| detail.key);
+
+        assert!(pane.select_card("app|u2"));
+        assert!(!pane.select_card("app|u9"), "a ticket that left the board");
+        assert_eq!(at(&pane), Some("app#2".to_owned()));
+
+        pane.refresh_bindings(&served(
+            r#"{"bindings":[{"key":"h","label":"say","prompt":"what","digest":"d1"}],"prs":[]}"#,
+        ));
+        press(&mut pane, &["h"]);
+        assert_eq!(at(&pane), Some("app#2".to_owned()));
+    }
+
+    #[test]
+    fn unlinked_twins_stay_apart_and_a_dependency_marks_its_card_blocked() {
+        let row = |repo: &str, state: Option<&str>, blocked_by: &[&str]| {
+            serde_json::json!({
+                "repo": repo, "id": "5", "title": repo, "url": "", "status": "todo",
+                "state": state, "labels": [], "blockedBy": blocked_by, "updatedAt": "",
+            })
+        };
+        let model = serde_json::json!({
+            "at": 0,
+            "notes": [],
+            "rows": [row("app", None, &[]), row("lib", Some("No status"), &["app#5"])],
+        });
+        let mut pane = WorklistPane::new();
+        pane.refresh(&served(&model.to_string()));
+        pane.set_show_blocked(true);
+        press(&mut pane, &["v", "v"]);
+
+        assert!(pane.select_card("lib|5"));
+        let columns = pane.kanban().columns;
+        let seen: Vec<_> = columns
+            .iter()
+            .flat_map(|column| {
+                column.cards.iter().map(|card| {
+                    let marked = card.facts.iter().any(|fact| fact.text == "Blocked");
+                    (column.state.as_deref(), card.selected, marked)
+                })
+            })
+            .collect();
+        assert_eq!(
+            seen,
+            [(None, false, false), (Some("No status"), true, true)]
+        );
+
+        let at = |pane: &WorklistPane| pane.detail().map(|detail| detail.key);
+        pane.set_needs_you(BTreeSet::new());
+        assert_eq!(at(&pane), Some("lib#5".to_owned()));
+        let reread = model.to_string().replace(r#""at":0"#, r#""at":1"#);
+        pane.refresh(&served(&reread));
+        assert_eq!(at(&pane), Some("lib#5".to_owned()));
+    }
+
     fn by_epic_model() -> String {
         let row = |id: &str, epic: Option<&str>, progress: bool| {
             let mut row = serde_json::json!({
@@ -2186,11 +2411,12 @@ mod tests {
         ]));
         pane.toggle(Chip::NeedsYou);
         press(&mut pane, &["j"]);
-        let url = pane.selected_key();
+        let picked = pane.selected_key().expect("a row");
+        let (_, url) = picked.split_once('|').expect("repo then link");
 
-        pane.set_needs_you(BTreeSet::from([url.clone().expect("a row")]));
+        pane.set_needs_you(BTreeSet::from([url.to_owned()]));
 
-        assert_eq!(pane.selected_key(), url);
+        assert_eq!(pane.selected_key(), Some(picked));
     }
 
     #[rstest]
@@ -2291,6 +2517,8 @@ mod tests {
         assert_eq!(pane.table().groups, []);
         assert_eq!(pane.selected_key(), picked);
 
+        press(&mut pane, &["v"]);
+        assert_eq!(pane.work_view(), WorkView::Kanban);
         press(&mut pane, &["v"]);
         assert_eq!(pane.work_view(), WorkView::Held);
         press(&mut pane, &["v"]);
@@ -3565,9 +3793,10 @@ mod tests {
     fn jumping_to_another_ticket_drops_the_pending_repo_pick() {
         let mut pane = startable(&["app", "web"]);
         press(&mut pane, &["n"]);
-        let key = pane.selected_key().expect("a selection");
+        let picked = pane.selected_key().expect("a selection");
+        let (_, key) = picked.split_once('|').expect("repo then link");
 
-        pane.select_key(&key);
+        pane.select_key(key);
         press(&mut pane, &["1"]);
 
         assert_eq!(pane.take_call(), None);

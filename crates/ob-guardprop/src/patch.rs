@@ -221,7 +221,7 @@ fn diff(before: &str, after: &str) -> Result<String, Failure> {
 }
 
 /// The error is the parser's message.
-fn validate(text: &str, vocabulary: Vocabulary) -> Result<(), Failure> {
+pub(crate) fn validate(text: &str, vocabulary: Vocabulary) -> Result<(), Failure> {
     let parsed =
         ob_config::parse_yaml(text, CONFIG_NAME).map_err(|err| Failure::new(err.to_string()))?;
 

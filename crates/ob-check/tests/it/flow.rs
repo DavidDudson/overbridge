@@ -65,6 +65,7 @@ impl Flow for Fixture {
             &words,
             Sources {
                 providers: PROVIDERS,
+                planners: &[ob_provider_nx_run::PLANNER, ob_provider_rust_run::PLANNER],
                 vars: &lookup,
                 worklist: || None,
             },

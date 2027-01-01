@@ -12,7 +12,7 @@ use crate::{Exit, Io};
 struct Logs(RefCell<Vec<(String, String)>>);
 
 impl Host for Logs {
-    fn rows(&self, _: &crate::pr_target::Target) -> Result<Vec<ob_gh::CheckRow>, Unreadable> {
+    fn rows(&self, _: &crate::pr_target::Target) -> Result<Vec<ob_forge::CheckRow>, Unreadable> {
         Ok(vec![])
     }
 
@@ -20,12 +20,12 @@ impl Host for Logs {
         false
     }
 
-    fn log(&self, slug: &str, target: &ob_gh::LogTarget) -> Reply {
+    fn log(&self, slug: &str, target: &ob_forge::LogTarget) -> Reply {
         self.0
             .borrow_mut()
             .push((slug.to_owned(), format!("{target:?}")));
 
-        Err(ob_gh::LogError {
+        Err(ob_forge::LogError {
             reason: "no log".to_owned(),
             paused: false,
         })
@@ -33,7 +33,7 @@ impl Host for Logs {
 
     fn pause(&self, _: u64) {}
 
-    fn runs(&self) -> ob_gh::CiRuns {
+    fn runs(&self) -> ob_forge::CiRuns {
         CI.runs
     }
 }

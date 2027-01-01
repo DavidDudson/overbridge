@@ -58,7 +58,7 @@ pub(super) fn run(ctx: &mut Ctx<'_>, parsed: &Parsed) -> Result<(), Failure> {
         .and_then(|item| {
             let slug = tick::slug_of(ctx, &item.repo).ok()?;
 
-            Some(ob_tickets::github::issue_url(&slug, &item.id))
+            Some(format!("https://github.com/{slug}/issues/{}", item.id))
         });
 
     let ctx_now = ctx.now_ms;

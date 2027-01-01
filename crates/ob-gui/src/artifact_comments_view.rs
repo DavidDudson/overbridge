@@ -37,8 +37,8 @@ pub(in super::super) fn writing(shell: &Shell) -> bool {
 /// Whether nothing covers the sides or holds the keys, so what is beside the agent takes them.
 pub(in super::super) fn beside_agent(shell: &Shell) -> bool {
     shell.controller.screen() == Screen::Fleet
-        && shell.cover == Cover::None
-        && shell.overlay == Overlay::None
+        && shell.layers.cover == Cover::None
+        && shell.layers.overlay == Overlay::None
         && shell.full_diff().is_none()
         && !shell.tops.focused
         && !shell.side_list_focused()
@@ -167,7 +167,7 @@ pub(super) fn pick_control(shell: &Shell, cx: &Context<'_, Shell>) -> Option<Con
         ("artifacts-pick", ARTIFACTS_PICK),
         "Comment".to_owned(),
         Some(shell.artifacts.comments.picking()),
-        &shell.theme,
+        &shell.launched.theme,
         &toggle,
     ))
 }
@@ -180,7 +180,7 @@ pub(in super::super) fn pick_button(shell: &Shell, cx: &Context<'_, Shell>) -> O
         "view-comment",
         Lucide::MessageSquare,
         "Comment on a paragraph",
-        &shell.theme,
+        &shell.launched.theme,
     )
     .on(shell.artifacts.comments.picking())
     .on_press(ARTIFACTS_PICK, move |_, _, cx| {
@@ -213,7 +213,7 @@ pub(super) fn document(
             .iter()
             .enumerate()
             .filter(|(_, place)| **place == Some(index))
-            .map(|(at, _)| pin(&shell.theme, at.saturating_add(1)));
+            .map(|(at, _)| pin(&shell.launched.theme, at.saturating_add(1)));
         let selector = format!("artifact-block-{index}");
         let row = div()
             .id(gpui::SharedString::from(selector.clone()))
@@ -234,7 +234,7 @@ pub(super) fn document(
             return row.into_any_element();
         }
         let weak = cx.weak_entity();
-        row.clickable(&shell.theme)
+        row.clickable(&shell.launched.theme)
             .on_press(ARTIFACTS_BLOCK, move |_, window, cx| {
                 let _gone = weak.update(cx, |shell, cx| {
                     take_keys(shell, window, cx);
@@ -280,7 +280,7 @@ fn entry(
         state: item.state.label(),
     };
 
-    comment_dock::entry(&shell.theme, "artifact", row)
+    comment_dock::entry(&shell.launched.theme, "artifact", row)
         .on_press(ARTIFACTS_COMMENT, move |_, window, cx| {
             let _gone = weak.update(cx, |shell, cx| {
                 take_keys(shell, window, cx);
@@ -306,7 +306,7 @@ pub(in super::super) fn take_keys(
     shell.focus_top(false);
     shell.focus_turns(false);
     shell.diff.column.blur();
-    window.focus(&shell.focus, cx);
+    window.focus(&shell.window.focus, cx);
 }
 
 /// The comments for the agent, under the document. None when there is nothing to say.
@@ -321,14 +321,18 @@ pub(super) fn panel(shell: &Shell, cx: &Context<'_, Shell>) -> Option<AnyElement
     let unsent = comments.unsent(&id);
     let send = (unsent > 0).then(|| {
         let weak = cx.weak_entity();
-        Button::new("artifacts-send", format!("Send {unsent}"), &shell.theme)
-            .disabled(comments.sending())
-            .on_press(ARTIFACTS_SEND, move |_, _, cx| {
-                let _gone = weak.update(cx, |shell, cx| {
-                    send(shell, cx);
-                    cx.notify();
-                });
-            })
+        Button::new(
+            "artifacts-send",
+            format!("Send {unsent}"),
+            &shell.launched.theme,
+        )
+        .disabled(comments.sending())
+        .on_press(ARTIFACTS_SEND, move |_, _, cx| {
+            let _gone = weak.update(cx, |shell, cx| {
+                send(shell, cx);
+                cx.notify();
+            });
+        })
     });
     let rows = held
         .iter()
@@ -337,7 +341,7 @@ pub(super) fn panel(shell: &Shell, cx: &Context<'_, Shell>) -> Option<AnyElement
         .collect();
 
     Some(comment_dock::dock(
-        &shell.theme,
+        &shell.launched.theme,
         comment_dock::Dock {
             prefix: "artifact",
             hint,

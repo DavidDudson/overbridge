@@ -22,8 +22,8 @@ const ROOT_ONLY_QUEUE_KEYS: &[&str] = &[
     "heavy-skip-queue-seconds",
     "sccache",
 ];
-/// Sections a repo file never sets, though the root file sets them per repo.
-const ROOT_FILE_SECTIONS: &[&str] = &["release"];
+/// Sections a repo file never sets: its copy is dropped before the layers merge.
+const ROOT_FILE_SECTIONS: &[&str] = &["release", "schedules"];
 
 /// The key `repos.<name>` takes besides a repo file's own: the root reads it, a repo's resolved config does not.
 pub(crate) const AGENT_ROLES: &str = "agent-roles";

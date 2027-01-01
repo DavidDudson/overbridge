@@ -50,7 +50,7 @@ pub(super) fn on_screen(shell: &Shell, ws: &str, content: Content) -> Option<Sid
 /// The side the user gave `content`, on screen and nothing over it.
 pub(super) fn picked_side(shell: &Shell, ws: &str, content: Content) -> Option<Side> {
     split_view::shows(shell, ws, content)
-        .filter(|_| !shell.overlay.covers() && shell.placement(ws) != Placement::Full)
+        .filter(|_| !shell.layers.overlay.covers() && shell.placement(ws) != Placement::Full)
 }
 
 /// Where the content that gives its side back when closed notes what it covered.
@@ -114,7 +114,7 @@ pub(super) fn toggle(shell: &mut Shell, content: Content, cx: &mut Context<'_, S
 /// Brings the content up, leaving one already on screen where it is. It ends a Cinema or Full mode
 /// and closes the gallery, so what was asked for is drawn.
 pub(super) fn show(shell: &mut Shell, content: Content, cx: &mut Context<'_, Shell>) {
-    shell.cover = Cover::None;
+    shell.layers.cover = Cover::None;
     shell.diff.column.enlarged = None;
     let ws = shell.controller.workspaces().focused();
     if ws.is_some_and(|ws| on_screen(shell, ws, content).is_none()) {
@@ -137,7 +137,7 @@ pub(super) fn uncover(shell: &mut Shell, ws: &str, cx: &Context<'_, Shell>) {
     }
     shell.focus_turns(false);
     shell.focus_top(false);
-    shell.overlay = Overlay::None;
+    shell.layers.overlay = Overlay::None;
     shell.diff.column.close_full(ws);
     shell.diff.column.blur();
 }
@@ -335,7 +335,7 @@ pub(super) fn ci(shell: &Shell, cx: &Context<'_, Shell>) -> AnyElement {
         &ci_view::body(header.as_ref()),
         (&shell.contents.folds, &on_fold, &on_open),
         status_bar::epoch_ms(),
-        &shell.theme,
+        &shell.launched.theme,
         hide,
     )
 }
@@ -352,7 +352,7 @@ fn task_list(
         .map_or(Activity::Away, |card| card.activity);
     let model = tasks_panel::panel(shell.contents.tasks.of(ws), activity, Timestamp::now());
 
-    tasks_panel_view::view(&model, &shell.theme, hide).into_any_element()
+    tasks_panel_view::view(&model, &shell.launched.theme, hide).into_any_element()
 }
 
 /// The tasks, whose Hide gives the side back.

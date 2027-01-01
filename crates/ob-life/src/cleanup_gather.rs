@@ -12,7 +12,6 @@ use crate::cleanup_scan::{
     ClaimKind, ItemFact, PrFact, PrState, RepoFacts, StackState, WorkspaceFacts,
 };
 use crate::cleanup_tracker::Tracker;
-use crate::names;
 
 /// The REST pulls endpoints of the repo `gh` finds in the working directory. They draw on the core budget, not GraphQL's.
 const PULLS: &str = "repos/{owner}/{repo}/pulls";
@@ -69,6 +68,8 @@ pub(crate) struct Target {
     pub(crate) mark: Option<Value>,
     /// The sweep's `markedForRemoval` from state.
     pub(crate) marked: Option<Value>,
+    /// What the workspace was made for, from state.
+    pub(crate) topic: Option<String>,
 }
 
 /// A value plus what went wrong getting it.
@@ -531,11 +532,8 @@ pub(crate) fn gather_facts(target: &Target, deps: &dyn Deps) -> Result<Workspace
                 .is_some_and(|name| !name.is_empty())
         })
         .and_then(|(repo, found)| found.id_from_branch(repo.claim.branch.as_deref()?));
-    let named_id = first.and_then(|(repo, found)| {
-        found
-            .named_item(&target.ws, &repo.repo)
-            .or_else(|| found.named_item(names::unsuffixed(&target.ws), &repo.repo))
-    });
+    let named_id = first
+        .and_then(|(repo, found)| found.item_of(&target.ws, target.topic.as_deref(), &repo.repo));
     let fact = |id: Option<&String>| -> Result<Option<ItemFact>, ReadError> {
         let (Some(id), Some((_repo, found))) = (id, first) else {
             return Ok(None);
@@ -693,6 +691,7 @@ mod tests {
     fn target() -> Target {
         Target {
             ws: "w1".to_owned(),
+            topic: None,
             orphan: false,
             repos: vec![TargetRepo {
                 repo: "app".to_owned(),
@@ -741,6 +740,20 @@ mod tests {
             (2, false, 2, Some((5, PrState::Merged)))
         );
         assert_eq!(facts.problems, Vec::<String>::new());
+    }
+
+    #[test]
+    fn a_workspace_whose_name_says_nothing_is_matched_by_its_topic() {
+        let mut titled = world(Vec::new());
+        titled.tracker = Some(crate::cleanup_tracker::tests::tracker());
+        let made_for = Target {
+            topic: Some("item:app:12".to_owned()),
+            ..target()
+        };
+
+        let facts = gather_facts(&made_for, &titled).expect("read");
+
+        assert_eq!(facts.named.map(|fact| fact.id), Some("12".to_owned()));
     }
 
     #[test]

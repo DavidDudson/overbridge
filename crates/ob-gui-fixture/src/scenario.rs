@@ -81,11 +81,13 @@ pub enum Scenario {
     Matters,
     /// A command handed to you that waits, and one that runs and waits for a sign-in.
     Handed,
+    /// `full`, with the first workspace's agent in the SDK view, mid-turn.
+    SdkView,
 }
 
 impl Scenario {
     /// In palette order.
-    pub const ALL: [Self; 42] = [
+    pub const ALL: [Self; 43] = [
         Self::Full,
         Self::SharedBrowser,
         Self::Empty,
@@ -128,6 +130,7 @@ impl Scenario {
         Self::Screensaver,
         Self::HeldReview,
         Self::Handed,
+        Self::SdkView,
     ];
 
     /// Used by `OB_GUI_STUB` and the palette.
@@ -150,6 +153,7 @@ impl Scenario {
             Self::Groups => "groups",
             Self::Requests => "requests",
             Self::Handed => "handed",
+            Self::SdkView => "sdk-view",
             Self::Vacant => "vacant",
             Self::Restoring => "restoring",
             Self::Headers => "headers",
@@ -177,6 +181,12 @@ impl Scenario {
             Self::Screensaver => "screensaver",
             Self::HeldReview => "held-review",
         }
+    }
+
+    /// The workspace a window starts in the SDK view.
+    #[must_use]
+    pub fn sdk_view(self) -> Option<&'static str> {
+        (self == Self::SdkView).then_some(crate::chat::WS)
     }
 
     #[must_use]
@@ -226,7 +236,7 @@ mod tests {
         assert_eq!(Scenario::parse("nope"), None);
         assert_eq!(
             Scenario::names(),
-            "full, shared-browser, empty, many, long, unicode, waiting, login-expired, ci-failing, action-fails, errors, old-server, offline, groups, requests, vacant, restoring, headers, orchestrator, finished, armada-running, armada-blocked, armada-finished, loop-running, audit, changelog, checks, perf, work, running, demo, bench, prs, stuck, armada-fleet, key-changes, signatures, plan-approval, matters, screensaver, held-review, handed"
+            "full, shared-browser, empty, many, long, unicode, waiting, login-expired, ci-failing, action-fails, errors, old-server, offline, groups, requests, vacant, restoring, headers, orchestrator, finished, armada-running, armada-blocked, armada-finished, loop-running, audit, changelog, checks, perf, work, running, demo, bench, prs, stuck, armada-fleet, key-changes, signatures, plan-approval, matters, screensaver, held-review, handed, sdk-view"
         );
     }
 }

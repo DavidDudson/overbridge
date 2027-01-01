@@ -861,7 +861,7 @@ defaults:
 | `project-management.url` | none | Jira site, needed for ticket links |
 | `project-management.tech-debt` | none | parent item id or `label:<name>` for tech-debt items |
 | `project-management.branch` | `{number}-{slug}` (GitHub), `feat/{id}-{slug}` (Jira) | placeholders `{id}`, `{number}`, `{slug}`, `{type}`; must use `{id}` or `{number}`. A GitHub number must start the name or follow `/` or `#` and be followed by `-` or the end |
-| `project-management.workspace` | `gh-{repo}-{number}`, `{id}` | workspace name; placeholders `{id}`, `{number}`, `{repo}` |
+| `project-management.workspace` | `gh-{repo}-{number}`, `{id}` | workspace name; placeholders `{id}`, `{number}`, `{repo}`, `{title}` (Jira defaults to `{title}` from the next major) |
 | `project-management.branch-types` | none | `{type}` per Jira issue type or GitHub label; else `default`, else `feat` |
 | `project-management.issue-type` | `Task` | Jira type for new items |
 | `project-management.worklist-project` | none | GitHub Projects v2 board (`owner/number`) that the Work screen lists. Needs `gh auth refresh -s project` |
@@ -934,7 +934,7 @@ defaults:
 | `agent.close-fully` | unset | never partially close an item; default on when you are ADMIN |
 | `ci.gates` | `[]` | root only: check-name regexes that wait on a person |
 | `branch.unique` | `collision` | stamp a branch name: `collision`, `always` or `never` |
-| `ide` | `$OVERBRIDGE_IDE`, `$EDITOR` | `vscode`, `zed`, `webstorm`, `none` |
+| `ide` | `$OVERBRIDGE_IDE`, `$IDE_EDITOR`, `$EDITOR` | `vscode`, `zed`, `webstorm`, `none` |
 | `ide.link` | per editor | link template with `{path}`, `{line}`, `{relpath}`, `{owner}`, `{repo}`, `{sha}`; needs `{path}` or `{relpath}` |
 | `ide.github` | `true` | add a GitHub permalink |
 | `reclaim` | on | root only; see [the server](#the-server): `enabled`, `cpu-percent` 80, `memory-percent` 80, `samples` 3, `grace-seconds` 5, and `machine` (`enabled`, `dry-run`, `cpu-limit` 90, `memory-percent` 92, `memory-critical` 97, `swap-rate` 500, `psi-memory` 25, `psi-cpu` 0, `samples` 3, `clear-samples` 4, `cooldown-seconds` 60, `sleep-max-seconds` 600, `pause` true, `pause-die-seconds` 3600, `min-share` 3, `protect`; `machine: false`) |
@@ -945,7 +945,13 @@ GitHub items are read with `gh`, Jira with [jira-cli](https://github.com/ankitpo
 
 ### File links
 
-Agents write file references as `[file:line](<editor link>) [↗](<GitHub permalink>)`, using the `ide` of the workspace's first repo that sets one, else root `defaults`, else `$OVERBRIDGE_IDE`. Default editor links: `zed://file{path}:{line}`, `vscode://file{path}:{line}`, `webstorm://open?file={path}&line={line}`. `{ name: zed, github: false }` drops the arrow; `ide: none` leaves only the permalink; `{ name: none, github: false }` turns links off.
+Agents write file references as `[file:line](<editor link>) [↗](<GitHub permalink>)`, using the `ide` of the workspace's first repo that sets one, else root `defaults`, else `$OVERBRIDGE_IDE`, else `$IDE_EDITOR` (an editor name, or `code`). Default editor links: `zed://file{path}:{line}`, `vscode://file{path}:{line}`, `webstorm://open?file={path}&line={line}`. `{ name: zed, github: false }` drops the arrow; `ide: none` leaves only the permalink; `{ name: none, github: false }` turns links off.
+
+### Editor and IDE
+
+Simple edits open in a terminal editor: the root `config.yml`'s `editor` (a command, such as `nvim`), else `hx` when installed, else `$VISUAL`, else `$EDITOR`. From the next major release `$VISUAL` and `$EDITOR` come before `hx`. Only `config.yml` can set `editor`.
+
+The workspace's IDE button runs the configured `ide`, else `$OVERBRIDGE_IDE`, else `$IDE_EDITOR` (a command, such as `code -w`), else `$EDITOR`. From the next major release it no longer falls back to `$EDITOR`.
 
 ### Root config.yml
 
@@ -975,6 +981,7 @@ repos:
 | `max-workspaces` | [capacity](#how-many-workspaces) |
 | `working-hours` | `{ days, start, end }`: hours the weekly usage projection counts |
 | `mods-dir`, `bundled-mods`, `mods-off` | [mods](#mods) |
+| `schedules` | cron expression, repo and task of each scheduled run, and the `time-zone` they are read in |
 | `tmux-conf` | accepted, no effect |
 | `skill-extensions`, `persona-dirs` | skills and personas |
 | `watch` | [watch](#watch) and [automerge](#automerge): `enabled`, `idle-minutes`, `bots`, `nudge`, `nudge-cooldown-minutes`, `nudge-max`, `nudge-thaw`, `draft-hold-hours`, `skip-main-red`, `auto-sync`, `session`, `auto-idle-minutes`, `auto-context-tokens`, `automerge`, `landed-refresh` (refresh a PR chip as soon as it merges), `conditional-poll`, `reconcile-minutes`, `local-review`, `local-review-idle-minutes`, `webhooks` |
@@ -1243,7 +1250,7 @@ The orchestrator may `rm` a workspace without a prompt (never with `--force`) on
 | Proposals pane in the GUI (Alt-P) | you | see each open proposal's reason and diff; apply or reject it |
 | `overbridge admin start [name] [-r repo]...` | you | open `admin-<name>` for home, dotfiles and overbridge's own rules |
 
-A patch may change `config.yml` only (64 KiB max); `apply` shows it, asks, and backs up the old file, or prints the diff to port when the file is read-only. At most 20 proposals are open. An admin workspace asks before every edit, commit, push and PR, cannot approve requests or proposals, and is never reaped, watched or cleaned up.
+A patch may change `config.yml` only (64 KiB max); `apply` shows it, asks, and backs up the old file. A read-only `config.yml` takes no proposal: the reply gives the diff to port to the source that generates it. A diff that does not apply saves nothing, and an open proposal that stops applying is rejected as "no longer applicable", with a note to its workspace. At most 20 proposals are open. An admin workspace asks before every edit, commit, push and PR, cannot approve requests or proposals, and is never reaped, watched or cleaned up.
 
 ### Extension keys
 

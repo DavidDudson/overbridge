@@ -1,6 +1,6 @@
 //! The real process boundary of `pr reply|resolve`: `gh`, the workspace's claims and the PR's bundle.
 
-use ob_gh::CiRuns;
+use ob_forge::CiRuns;
 use ob_prlist::Bots;
 use ob_proto::state_view::StateError;
 use ob_workitem::{Cli as _, Proc};
@@ -9,6 +9,7 @@ use std::time::Duration;
 
 use ob_cli::stack::{cover, read_stacks};
 use ob_cli::{Env, Git};
+use ob_tickets::Said;
 
 use super::Host;
 use super::facts::Held;
@@ -78,10 +79,17 @@ impl Host for Real<'_> {
         crate::private::file(&self.env.root, slug, std::path::Path::new(path))
     }
 
-    fn jira(&self, args: &[&str]) -> Result<(), String> {
-        let ran = Proc(&self.env.root).run("jira", args);
+    fn tracker(&self, argv: &[&str]) -> Said {
+        let Some((program, rest)) = argv.split_first() else {
+            return Said::default();
+        };
+        let ran = Proc(&self.env.root).run(program, rest);
 
-        ran.ok.then_some(()).ok_or(ran.stderr)
+        Said {
+            ok: ran.ok,
+            stdout: ran.stdout,
+            stderr: ran.stderr,
+        }
     }
 
     fn upload(&self, args: &[&str]) -> GhOut {

@@ -84,6 +84,22 @@
       "additionalProperties": false,
       "properties": { "claude": { "$ref": "#/$defs/agent-launch" } }
     },
+    "schedules": {
+      "description": "Tasks that run on a cron schedule, and the time zone their expressions are read in. Root-only. Builds without this key reject it: remove it before downgrading.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "time-zone": { "type": "string", "minLength": 1 },
+        "jobs": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": { "cron": { "type": "string" }, "repo": { "type": "string" }, "task": { "type": "string" } }
+          }
+        }
+      }
+    },
     "agent-roles": {
       "description": "Model and effort per role: orchestrator, implementer (every workspace agent), reviewer, check-wake, planning. orchestrator, implementer and reviewer are applied when an agent launches (`start`, `relaunch`, `up`) or a panel starts. check-wake is applied when a finished check thaws a workspace or reopens its agent: each field it leaves unset comes from implementer, and a check result delivered to a running agent changes nothing. A running session is never changed: a role change takes effect on relaunch (thinking blocks carry over only between models of the same family). A model or effort set by the workspace (`overbridge model`, `relaunch`) or by `agent-launch` args replaces the role's. Unset: no role changes how an agent starts. Root-only. Builds without this key reject it: remove it before downgrading.",
       "type": "object",
@@ -98,6 +114,11 @@
     },
     "mods-dir": {
       "description": "The folder `overbridge mods` installs Claude Code mods into; every workspace Claude loads each mod in it. Absolute, ~/-relative or relative to the root. Root-only. Default: mods in Claude's config folder (~/.claude/mods).",
+      "type": "string",
+      "minLength": 1
+    },
+    "editor": {
+      "description": "The terminal editor that opens a file, such as hx or nvim. Root-only. Default: hx when installed, else $VISUAL, else $EDITOR.",
       "type": "string",
       "minLength": 1
     },

@@ -329,6 +329,8 @@ fn handle(mut stream: UnixStream, shared: &Shared) {
             }
             respond(&mut stream, status, body);
         }
+        // a stub session takes every switch and command, and changes nothing
+        ("POST", chat) if chat.starts_with("/chat/") => respond(&mut stream, 200, "{}"),
         ("POST", other) => match other.strip_prefix(ADVANCE_PATH) {
             Some(name) if locked(shared).advance(name, &Value::Null) => {
                 respond(&mut stream, 200, "{}");

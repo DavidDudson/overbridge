@@ -5,6 +5,7 @@ use std::path::{Component, Path, PathBuf};
 
 use ob_comments::prose_kind;
 use ob_config::Approvals;
+use ob_fs::is_read_only;
 use ob_recommend::{PatchError as CommentError, comment_patches};
 use serde::Serialize;
 use serde_json::json;
@@ -162,6 +163,12 @@ fn check(
     {
         return Err(Refusal::new(format!(
             "{file}: {name} changes need no approval in this workspace (agent.approvals). Make the edit directly."
+        )));
+    }
+
+    if is_read_only(&dir.join(&file)) {
+        return Err(Refusal::new(format!(
+            "{file}: is read-only, so a change to it is never proposed. Ask the user to make it in the source that generates the file."
         )));
     }
 

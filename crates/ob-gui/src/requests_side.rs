@@ -42,7 +42,7 @@ fn listed(shell: &Shell) -> BTreeSet<String> {
 
 /// What the screen shown lists.
 pub(super) fn scope(shell: &Shell) -> RequestScope {
-    if shell.overlay == Overlay::Tab(Tab::Orchestrator) {
+    if shell.layers.overlay == Overlay::Tab(Tab::Orchestrator) {
         return RequestScope::Outside(listed(shell));
     }
     let focused = shell.controller.workspaces().focused();
@@ -78,7 +78,7 @@ pub(super) const fn drawn(shell: &Shell) -> bool {
 
 /// Whether the orchestrator's screen shows the pane.
 pub(super) fn on_root(shell: &Shell) -> bool {
-    shell.asks.root && shell.overlay == Overlay::Tab(Tab::Orchestrator)
+    shell.asks.root && shell.layers.overlay == Overlay::Tab(Tab::Orchestrator)
 }
 
 pub(super) fn focused(shell: &Shell) -> bool {
@@ -101,7 +101,7 @@ pub(super) fn take_keys(shell: &mut Shell, window: &mut Window, cx: &mut Context
     shell.focus_turns(false);
     shell.diff.column.blur();
     shell.asks.keys = true;
-    window.focus(&shell.focus, cx);
+    window.focus(&shell.window.focus, cx);
 }
 
 /// The pane has just come up: it takes the keyboard and reads the list again.
@@ -120,7 +120,7 @@ pub(super) fn raised(shell: &mut Shell) {
 
 /// The chord, the palette and the header's count: brings the pane up, gives it the keyboard, or closes it.
 pub(super) fn press(shell: &mut Shell, window: &mut Window, cx: &mut Context<'_, Shell>) {
-    if shell.overlay == Overlay::Tab(Tab::Orchestrator) {
+    if shell.layers.overlay == Overlay::Tab(Tab::Orchestrator) {
         show_on_root(shell, !shell.asks.root, window, cx);
         return;
     }
@@ -141,7 +141,7 @@ pub(super) fn press(shell: &mut Shell, window: &mut Window, cx: &mut Context<'_,
 
 /// The palette's entry: brings the pane up with the keyboard, and never closes it.
 pub(super) fn show(shell: &mut Shell, window: &mut Window, cx: &mut Context<'_, Shell>) {
-    shell.cover = Cover::None;
+    shell.layers.cover = Cover::None;
     shell.diff.column.enlarged = None;
     if !focused(shell) {
         press(shell, window, cx);
@@ -153,7 +153,7 @@ fn show_on_root(shell: &mut Shell, show: bool, window: &mut Window, cx: &mut Con
     if show {
         proposals_side::leave_root(shell);
         opened(shell, cx);
-        window.focus(&shell.focus, cx);
+        window.focus(&shell.window.focus, cx);
     } else {
         shell.focus_overlay(window, cx);
     }
@@ -170,11 +170,11 @@ pub(super) fn wants_escape(shell: &Shell) -> bool {
 
 /// Nothing floats over the pane, which an approval needs.
 pub(super) fn uncovered(shell: &Shell) -> bool {
-    shell.cover == Cover::None
-        && shell.dialog == Dialog::Closed
-        && !shell.needed.open
-        && !shell.milestones.open
-        && shell.popover.open().is_none()
+    shell.layers.cover == Cover::None
+        && shell.layers.dialog == Dialog::Closed
+        && !shell.menus.needed.open
+        && !shell.menus.milestones.open
+        && shell.menus.popover.open().is_none()
         && !header_host::menu_shown(shell)
         && !header_row::menu_open(shell)
         && shell.more.menu.sides.open.is_none()
@@ -238,7 +238,7 @@ pub(super) fn area(shell: &Shell, cx: &Context<'_, Shell>) -> AnyElement {
         }))
         .child(requests_view::panel(
             &shell.requests.sections(),
-            &shell.theme,
+            &shell.launched.theme,
             &shell.asks.scroll,
             &presses,
         ))
@@ -255,7 +255,7 @@ pub(super) fn header_buttons(shell: &Shell, cx: &Context<'_, Shell>) -> Vec<AnyE
         let button = Button::new(
             "header-requests",
             format!("Requests {requests}"),
-            &shell.theme,
+            &shell.launched.theme,
         )
         .in_bar()
         .on_press(HEADER_REQUESTS, move |_, window, cx| {
@@ -274,7 +274,7 @@ pub(super) fn header_buttons(shell: &Shell, cx: &Context<'_, Shell>) -> Vec<AnyE
         let button = Button::new(
             "header-proposals",
             format!("Proposals {proposals}"),
-            &shell.theme,
+            &shell.launched.theme,
         )
         .in_bar()
         .on_press(HEADER_PROPOSALS, move |_, window, cx| {

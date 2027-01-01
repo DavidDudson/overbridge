@@ -579,6 +579,7 @@ mod tests {
             Some("held") => parse::<ob_proto::gui::HeldReview>(body),
             Some("pr-threads") => parse::<PrThreads>(body),
             Some("feedback") => parse::<ob_proto::gui::Feedback>(body),
+            Some("chat") => parse::<ob_chat::ChatView>(body),
             Some("settings") => parse::<ob_proto::gui::ConfigSettings>(body),
             _ => Err(serde::de::Error::custom("no model for this path")),
         }
@@ -863,6 +864,25 @@ mod tests {
 
         let armadas = vec![data::ARMADAS_PATH.to_owned()];
         assert_eq!(replaced, [armadas.clone(), Vec::new(), armadas]);
+    }
+
+    #[test]
+    fn the_served_chat_read_is_a_running_session_of_its_type() {
+        let table = data::table(Scenario::SdkView);
+        let Reply { body, .. } = &table["/view/chat/ws1"];
+
+        let checked = check("/view/chat/ws1", body).map_err(|error| error.to_string());
+        let read: ob_chat::ChatView = serde_json::from_str(body).expect("a chat view");
+
+        assert_eq!(checked, Ok(()));
+        assert_eq!(
+            (read.state, read.next, read.queued),
+            (
+                ob_chat::SessionState::Running,
+                read.events.len(),
+                vec!["Then add a changelog line".to_owned()]
+            )
+        );
     }
 
     #[test]

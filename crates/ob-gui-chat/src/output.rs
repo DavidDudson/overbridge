@@ -31,7 +31,8 @@ fn tools(blocks: &[Block]) -> impl DoubleEndedIterator<Item = &Tool> {
         Block::User { .. }
         | Block::Assistant { .. }
         | Block::Thinking { .. }
-        | Block::Error { .. } => None,
+        | Block::Error { .. }
+        | Block::Note { .. } => None,
     })
 }
 

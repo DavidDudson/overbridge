@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use hyper::Method;
-use ob_chat::{ChatCommand, ChatSection};
+use ob_chat::{ChatCommand, ChatSection, ChatView, SessionState};
 use ob_section::Section as _;
 use serde_json::{Value, json};
 use tokio::sync::OwnedMutexGuard;
@@ -130,29 +130,22 @@ fn read(chat: &ChatHandle, ws: &str, query: &str) -> Reply {
         .find_map(|pair| pair.strip_prefix("from="))
         .and_then(|from| from.parse().ok())
         .unwrap_or_default();
-    let body = chat.events(ws, from).map_or_else(
-        || json!({ "state": "none", "next": 0, "events": [], "queued": [] }),
-        |found| {
-            let state = if found.running { "running" } else { "ended" };
+    let view = chat
+        .events(ws, from)
+        .map_or_else(ChatView::default, |found| ChatView {
+            state: if found.running {
+                SessionState::Running
+            } else {
+                SessionState::Ended
+            },
+            next: found.next,
+            events: found.events,
+            queued: found.queued,
+            turning: found.turning,
+            tails: found.tails,
+        });
 
-            let mut body = json!({
-                "state": state,
-                "next": found.next,
-                "events": found.events,
-                "queued": found.queued,
-                "turning": found.turning,
-            });
-            if !found.tails.is_empty()
-                && let Some(fields) = body.as_object_mut()
-            {
-                fields.insert("tails".to_owned(), json!(found.tails));
-            }
-
-            body
-        },
-    );
-
-    Reply::json(200, &body)
+    Reply::json(200, &json!(view))
 }
 
 fn flag(body: &[u8], name: &str) -> bool {

@@ -10,6 +10,9 @@ use ob_config::{
     root_layers_from, set_yaml_value, unknown_key_problem, with_app,
 };
 use ob_provider::Registry as Providers;
+use ob_schedules::SchedulesSection;
+use ob_section::Section as _;
+use std::collections::BTreeSet;
 
 use ob_config_run::checkout::{Refusal, Target, failure, resolved, root_file, root_layers, target};
 
@@ -251,7 +254,12 @@ fn check(
             return Err(conflict_lines(&root, &conflicts).into());
         }
 
-        let problems = sections.problems(&section_layers(env, sections, &found));
+        let layers = section_layers(env, sections, &found);
+        let mut problems = sections.problems(&layers);
+
+        if problems.is_empty() {
+            problems = schedule_problems(env, sections, &layers);
+        }
 
         if !problems.is_empty() {
             return Err(conflict_lines(&root, &problems).into());
@@ -306,10 +314,15 @@ fn check(
         ));
     }
 
-    let problems = sections.problems(&section_layers(env, sections, &found));
+    let layers = section_layers(env, sections, &found);
+    let problems = sections.problems(&layers);
 
     if !problems.is_empty() {
         return Err(conflict_lines(&found.file, &problems).into());
+    }
+
+    for line in schedule_problems(env, sections, &layers) {
+        notes.push(format!("warning: {}: {line}", root.display()));
     }
 
     notes.push(format!("{}: ok", present.join(" + ")));
@@ -525,28 +538,53 @@ fn bindings_of(text: &str, root: &Path, vocabulary: Vocabulary) -> Option<Json> 
     layers.to_json().get("bindings").cloned()
 }
 
-/// A warning when `repo` is not in `repos.toml`, or when that file cannot be read.
-fn unregistered_warning(env: &Env, repo: &str) -> Option<String> {
+/// What the schedules of the root config get wrong beyond their shape: expressions, time zone and repos.
+fn schedule_problems(env: &Env, sections: &Registry, layers: &[Layer]) -> Vec<String> {
+    let effective = sections.effective(layers);
+    let section = match SchedulesSection::load(effective.value()) {
+        Ok(section) => section,
+        Err(error) => return vec![error.to_string()],
+    };
+
+    if section.jobs.is_empty() {
+        return section.problems(|_| true);
+    }
+
+    match registered_repos(env) {
+        Ok(repos) => section.problems(|repo| repos.contains(repo)),
+        Err(why) => vec![format!("schedules: could not read repos.toml: {why}")],
+    }
+}
+
+/// The names `repos.toml` registers; none when there is no file.
+fn registered_repos(env: &Env) -> Result<BTreeSet<String>, String> {
     let text = match std::fs::read_to_string(env.root.join("repos.toml")) {
         Ok(text) => text,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => String::new(),
-        Err(error) => {
+        Err(error) => return Err(error.to_string()),
+    };
+    let data = toml::from_str::<toml::Table>(&text).or(Err("invalid TOML".to_owned()))?;
+
+    Ok(data
+        .get("repos")
+        .and_then(toml::Value::as_table)
+        .into_iter()
+        .flat_map(|repos| repos.keys().cloned())
+        .collect())
+}
+
+/// A warning when `repo` is not in `repos.toml`, or when that file cannot be read.
+fn unregistered_warning(env: &Env, repo: &str) -> Option<String> {
+    let repos = match registered_repos(env) {
+        Ok(repos) => repos,
+        Err(why) => {
             return Some(format!(
-                "warning: could not read repos.toml to check '{repo}': {error}"
+                "warning: could not read repos.toml to check '{repo}': {why}"
             ));
         }
     };
-    let Ok(data) = toml::from_str::<toml::Table>(&text) else {
-        return Some(format!(
-            "warning: could not read repos.toml to check '{repo}': invalid TOML"
-        ));
-    };
-    let known = data
-        .get("repos")
-        .and_then(toml::Value::as_table)
-        .is_some_and(|repos| repos.contains_key(repo));
 
-    (!known).then(|| {
+    (!repos.contains(repo)).then(|| {
         format!("warning: '{repo}' is not in repos.toml, so repos.{repo} applies to nothing yet")
     })
 }
@@ -555,6 +593,7 @@ fn unregistered_warning(env: &Env, repo: &str) -> Option<String> {
 mod tests {
     use super::*;
     use crate::GitCli as Cli;
+    use ob_config::SectionInfo;
     use pretty_assertions::assert_eq;
     use rstest::rstest;
 
@@ -608,6 +647,64 @@ mod tests {
             words,
             (&Registry::default(), ob_provider::registry![]),
         )
+    }
+
+    /// A root with one registered repo, checked against the schedules section alone.
+    fn check_schedules(config: &str, words: &[&str]) -> Result<String, std::io::Error> {
+        let root = Root::new(Some(config))?;
+
+        std::fs::write(root.env.root.join("repos.toml"), "[repos.app]\n")?;
+        root.worktree("app", Some("schedules: { jobs: {} }\n"))?;
+
+        let sections = Registry::new(&[SectionInfo::of::<SchedulesSection>()]);
+        let path = words.first().map(|rel| root.env.root.join(rel));
+        let path = path.map(|path| path.display().to_string());
+        let args: Vec<&str> = std::iter::once("check").chain(path.as_deref()).collect();
+
+        Ok(stderr_of(run(
+            &root.env,
+            &Cli,
+            &args,
+            (&sections, ob_provider::registry![]),
+        )))
+    }
+
+    #[rstest]
+    #[case::good("app", "0 3 * * *", None)]
+    #[case::bad_expression("app", "0 3 * *", Some("schedules.jobs.nightly.cron: needs 5 fields"))]
+    #[case::unregistered(
+        "gone",
+        "0 3 * * *",
+        Some("schedules.jobs.nightly.repo: `gone` is not in repos.toml")
+    )]
+    fn check_reports_a_bad_schedule(
+        #[case] repo: &str,
+        #[case] cron: &str,
+        #[case] problem: Option<&str>,
+    ) -> Fallible {
+        let config = format!(
+            "schedules:\n  jobs:\n    nightly: {{ cron: \"{cron}\", repo: {repo}, task: audit }}\n"
+        );
+        let said = check_schedules(&config, &[])?;
+
+        match problem {
+            Some(problem) => assert!(said.contains(problem), "{said}"),
+            None => assert!(said.ends_with(": ok\n"), "{said}"),
+        }
+
+        Ok(())
+    }
+
+    #[test]
+    fn check_refuses_schedules_in_a_repo_file() -> Fallible {
+        let said = check_schedules("{}\n", &["ws1/app/overbridge.yml"])?;
+
+        assert!(
+            said.contains("schedules: only the root config.yml sets this section"),
+            "{said}"
+        );
+
+        Ok(())
     }
 
     fn stderr_of(outcome: Outcome) -> String {

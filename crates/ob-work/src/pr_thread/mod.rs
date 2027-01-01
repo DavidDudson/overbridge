@@ -12,9 +12,10 @@ pub(crate) use self::real::{Real, registered_slug, repo_by_slug, shadowed};
 #[cfg(test)]
 mod tests;
 
-use ob_gh::CiRuns;
+use ob_forge::CiRuns;
 use ob_prlist::Bots;
 use ob_proto::state_view::StateError;
+use ob_tickets::Said;
 use std::io::Read as _;
 use std::path::Path;
 
@@ -54,8 +55,12 @@ pub(crate) trait Host {
     fn publishable(&self, _slug: &str, _fields: &[(&str, &str)]) -> Result<(), String> {
         Ok(())
     }
-    fn jira(&self, _args: &[&str]) -> Result<(), String> {
-        Err("jira is not available here".to_owned())
+    /// Run a tracker's program, the first word.
+    fn tracker(&self, _argv: &[&str]) -> Said {
+        Said {
+            stderr: "the tracker is not available here".to_owned(),
+            ..Said::default()
+        }
     }
     /// Whether the file at `path` may be uploaded to `slug`.
     fn publishable_file(&self, _slug: &str, _path: &str) -> Result<(), String> {

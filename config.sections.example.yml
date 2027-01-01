@@ -283,3 +283,10 @@ private:
   patterns: []
   # Derived or listed terms that are fine to publish, such as an owner name that is also an ordinary word, and the ids of findings a person has let through.
   allow: []
+
+# The `schedules:` section.
+schedules:
+  # The IANA time zone every cron expression is read in.
+  time-zone: "UTC"
+  # The schedules by name. None by default.
+  jobs: {}

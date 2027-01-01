@@ -21,7 +21,7 @@ The app is not signed with an Apple developer certificate or notarized. Homebrew
 
 ## Screens
 
-The title bar lists the screens, and a bare function key opens one: Orchestrator (the orchestrator's thread), Fleet (your workspaces), Reviews (your pull requests and reviews asked of you), Work (tickets, as a list grouped by repo, with blocked ones hidden until **Show blocked** is on, or as a graph), Repos (every registered repo and its default branch CI), Running (apps), Checks (the check queue and call history), Finished (removed workspaces and what became of each step), Perf (timings, resources and failures) and Armada (each armada's remaining work and dependency order). [GUI keys](@/docs/reference/gui-keys.md) lists their keys.
+The title bar lists the screens, and a bare function key opens one: Orchestrator (the orchestrator's thread), Fleet (your workspaces), Reviews (your pull requests and reviews asked of you), Work (tickets, as a list grouped by repo, with blocked ones hidden until **Show blocked** is on, as a graph, or as a Kanban board), Repos (every registered repo and its default branch CI), Running (apps), Checks (the check queue and call history), Finished (removed workspaces and what became of each step), Perf (timings, resources and failures) and Armada (each armada's remaining work and dependency order). [GUI keys](@/docs/reference/gui-keys.md) lists their keys.
 
 The sidebar is on Fleet, Reviews and [Armada](@/docs/guides/armada.md) only. Every other screen takes the whole width. Keys for the workspace list do nothing there or on Armada.
 
@@ -313,6 +313,8 @@ The ⋯ menu and the command palette also hold the selected workspace until anot
 The bell in the title bar counts what waits on you: agents, pull requests to merge and reviews asked of you. Click it for the list, or press `Alt-Space` to open each in turn. It lights while the list has items and flashes when one arrives.
 
 ## Milestones
+
+A new milestone widens the signpost button across the title bar's free space: it says what happened, then which item, such as `PR opened` then `app#123`, and narrows again. Several play in turn, the five newest at most. Press it then to open that item. Reduced motion changes the width at once.
 
 The signpost button beside the bell opens a timestamped log across workspaces: a pull request of yours opened, merged or approved by a reviewer, and a review asked of you. Click an entry to open its workspace, or the pull request once the workspace is removed. The server records an entry when a refresh of the pull request lists shows the change, so one that comes and goes between two refreshes is missed. It keeps the newest 500, with the pull request's title and no prompt or command text.
 

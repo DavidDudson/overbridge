@@ -139,6 +139,7 @@ fn plans_match_what_typescript_wrote() {
             providers: ob_provider::registry![ob_provider_typescript::PROVIDER],
             reviewers: crate::testkit::REVIEWERS,
             gh: &fake,
+            named: &named,
             issue: &|_, _, _| None,
             disabled: &|_| Vec::new(),
             package: Some(package.clone()),
@@ -196,6 +197,17 @@ fn plans_match_what_typescript_wrote() {
     }
 }
 
+/// The linked trackers' reading of a branch and title, as a binary injects them.
+fn named(name: &str, branch: &str, title: Option<&str>, project: Option<&str>) -> Option<String> {
+    [
+        ob_provider_github_issues_run::ITEMS,
+        ob_provider_jira_run::ITEMS,
+    ]
+    .iter()
+    .find(|provider| provider.name == name)
+    .and_then(|provider| (provider.named_in)(branch, title, project))
+}
+
 /// `{name}`, the placeholder the golden files use for a path that differs between runs.
 fn mark(name: &str) -> String {
     format!("{{{name}}}")
@@ -216,7 +228,7 @@ fn the_item_comes_from_the_branch_or_the_title(
 ) {
     let config = serde_json::json!({ "projectManagement": { "name": provider } });
 
-    assert_eq!(item_of(&config, branch, title).as_deref(), item);
+    assert_eq!(item_of(&config, branch, title, &named).as_deref(), item);
 }
 
 #[rstest::rstest]
@@ -229,7 +241,7 @@ fn a_jira_project_narrows_the_key(
 ) {
     let config = serde_json::json!({ "projectManagement": { "name": "jira", "project": "ENG" } });
 
-    assert_eq!(item_of(&config, branch, title).as_deref(), item);
+    assert_eq!(item_of(&config, branch, title, &named).as_deref(), item);
 }
 
 #[test]
@@ -259,7 +271,7 @@ fn the_pr_and_item_text_land_in_the_shared_context_and_stay_out_of_the_plan() {
         }
     };
     let issue = |_: &Path, project: Option<&str>, number: u64| {
-        serde_json::from_value::<ob_gh::GhItem>(serde_json::json!({
+        serde_json::from_value::<ob_forge::ForgeItem>(serde_json::json!({
             "number": number, "kind": "issue", "repo": "a/b", "title": format!("Thing of {}", project.unwrap_or_default()), "state": "OPEN",
             "url": "u", "labels": [], "body": "the criteria", "complete": true,
             "comments": [{ "author": "kim", "at": "2026-01-02", "body": "and errors too" }],
@@ -270,6 +282,7 @@ fn the_pr_and_item_text_land_in_the_shared_context_and_stay_out_of_the_plan() {
         providers: ob_provider::registry![ob_provider_typescript::PROVIDER],
         reviewers: crate::testkit::REVIEWERS,
         gh: &gh,
+        named: &named,
         issue: &issue,
         disabled: &|_| Vec::new(),
         package: Some(package),
@@ -324,6 +337,7 @@ fn a_built_in_persona_whose_provider_is_off_is_skipped_with_the_reason() {
         providers: ob_provider::registry![ob_provider_typescript::PROVIDER],
         reviewers: crate::testkit::REVIEWERS,
         gh: &gh,
+        named: &named,
         issue: &|_, _, _| None,
         disabled: &|_| vec![("persona-docs", "acme"), ("persona-mine", "acme")],
         package: Some(package),

@@ -8,10 +8,11 @@ use std::convert::Infallible;
 use std::time::Duration;
 
 use ob_env::Env;
+use ob_forge::{LineComment, PendingNote};
 use ob_fs::{LockPolicy, SystemPace, update_json};
 use ob_gh::{
-    CliError, GhCall, GhProcess, GhRunner as _, LineComment, PendingNote, add_to_pending,
-    find_pending, submit_pending, unplaceable, withdraw_pending,
+    CliError, GhCall, GhProcess, GhRunner as _, add_to_pending, find_pending, submit_pending,
+    unplaceable, withdraw_pending,
 };
 use ob_refresh::worklist_board::js_trim;
 use serde_json::{Value, json};

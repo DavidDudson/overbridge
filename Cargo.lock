@@ -5084,21 +5084,27 @@ dependencies = [
  "ob-provider-github-actions",
  "ob-provider-github-actions-run",
  "ob-provider-github-issues",
+ "ob-provider-github-issues-run",
  "ob-provider-jira",
+ "ob-provider-jira-run",
  "ob-provider-js-package-managers",
  "ob-provider-languages",
  "ob-provider-nx",
+ "ob-provider-nx-run",
  "ob-provider-rust",
+ "ob-provider-rust-run",
  "ob-provider-typescript",
  "ob-prs-run",
  "ob-refresh",
  "ob-release",
  "ob-request-cmd",
  "ob-sandbox",
+ "ob-schedules",
  "ob-shellview",
  "ob-stack",
  "ob-state",
  "ob-testkit",
+ "ob-tickets",
  "ob-top-run",
  "ob-view",
  "ob-watch",
@@ -5303,7 +5309,9 @@ dependencies = [
  "ob-provider-all",
  "ob-provider-js-package-managers",
  "ob-provider-nx",
+ "ob-provider-nx-run",
  "ob-provider-rust",
+ "ob-provider-rust-run",
  "ob-provider-typescript",
  "ob-section",
  "ob-shellview",
@@ -5385,6 +5393,8 @@ dependencies = [
  "ob-proto",
  "ob-provider",
  "ob-provider-all",
+ "ob-schedules",
+ "ob-section",
  "ob-shellview",
  "ob-spawn",
  "ob-stacks",
@@ -5648,6 +5658,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "ob-forge"
+version = "0.1.0-dev"
+dependencies = [
+ "ob-prlist",
+ "regress",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "ob-frame"
 version = "0.1.0-dev"
 dependencies = [
@@ -5674,6 +5694,7 @@ name = "ob-gh"
 version = "0.1.0-dev"
 dependencies = [
  "jiff 1.1.1",
+ "ob-forge",
  "ob-fs",
  "ob-gitrun",
  "ob-ids",
@@ -5789,9 +5810,11 @@ dependencies = [
  "log",
  "ob-action",
  "ob-browser",
+ "ob-channel",
  "ob-config",
  "ob-daemon-http",
  "ob-diff",
+ "ob-env",
  "ob-feed",
  "ob-fs",
  "ob-gui-api",
@@ -5907,6 +5930,7 @@ dependencies = [
 name = "ob-gui-fixture"
 version = "0.1.0-dev"
 dependencies = [
+ "ob-chat",
  "ob-frame",
  "ob-proto",
  "pretty_assertions",
@@ -6161,6 +6185,7 @@ dependencies = [
  "ob-daemon-proto",
  "ob-decor-run",
  "ob-findings",
+ "ob-forge",
  "ob-fs",
  "ob-gh",
  "ob-git",
@@ -6179,6 +6204,8 @@ dependencies = [
  "ob-provider-all",
  "ob-provider-coderabbit-run",
  "ob-provider-copilot-run",
+ "ob-provider-github-issues-run",
+ "ob-provider-jira-run",
  "ob-pty",
  "ob-refresh",
  "ob-section",
@@ -6561,6 +6588,7 @@ dependencies = [
 name = "ob-provider-github-actions-run"
 version = "0.1.0-dev"
 dependencies = [
+ "ob-forge",
  "ob-fs",
  "ob-gh",
  "ob-prlist",
@@ -6582,10 +6610,52 @@ dependencies = [
 ]
 
 [[package]]
+name = "ob-provider-github-issues-run"
+version = "0.1.0-dev"
+dependencies = [
+ "ob-config",
+ "ob-config-run",
+ "ob-env",
+ "ob-git",
+ "ob-ids",
+ "ob-prlist",
+ "ob-refresh",
+ "ob-tickets",
+ "ob-workitem",
+ "pretty_assertions",
+ "regress",
+ "rstest",
+ "serde_json",
+ "tempfile",
+ "url",
+]
+
+[[package]]
 name = "ob-provider-jira"
 version = "0.1.0-dev"
 dependencies = [
  "ob-provider",
+]
+
+[[package]]
+name = "ob-provider-jira-run"
+version = "0.1.0-dev"
+dependencies = [
+ "ob-config",
+ "ob-fs",
+ "ob-ids",
+ "ob-prlist",
+ "ob-proto",
+ "ob-refresh",
+ "ob-tickets",
+ "ob-workitem",
+ "pretty_assertions",
+ "regress",
+ "reqwest",
+ "rstest",
+ "serde_json",
+ "tempfile",
+ "tokio",
 ]
 
 [[package]]
@@ -6626,12 +6696,41 @@ dependencies = [
 ]
 
 [[package]]
+name = "ob-provider-nx-run"
+version = "0.1.0-dev"
+dependencies = [
+ "ob-check",
+ "ob-proto",
+ "ob-provider-all",
+ "ob-shellview",
+ "ob-termtext",
+ "pretty_assertions",
+ "rstest",
+ "serde_json",
+ "thiserror 2.0.27",
+]
+
+[[package]]
 name = "ob-provider-rust"
 version = "0.1.0-dev"
 dependencies = [
  "ob-lang",
  "ob-provider",
  "ob-shellview",
+]
+
+[[package]]
+name = "ob-provider-rust-run"
+version = "0.1.0-dev"
+dependencies = [
+ "ob-check",
+ "ob-checkq",
+ "ob-glob",
+ "ob-provider-all",
+ "ob-shellview",
+ "pretty_assertions",
+ "rstest",
+ "serde_json",
 ]
 
 [[package]]
@@ -6743,6 +6842,8 @@ dependencies = [
  "ob-provider-all",
  "ob-provider-coderabbit-run",
  "ob-provider-copilot-run",
+ "ob-provider-github-issues-run",
+ "ob-provider-jira-run",
  "ob-spawn",
  "ob-stacks",
  "ob-tickets",
@@ -6757,7 +6858,6 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.27",
  "toml 1.2.3+spec-1.1.0",
- "url",
 ]
 
 [[package]]
@@ -6835,6 +6935,7 @@ dependencies = [
  "ob-config",
  "ob-env",
  "ob-findings",
+ "ob-forge",
  "ob-fs",
  "ob-gh",
  "ob-glob",
@@ -6846,12 +6947,13 @@ dependencies = [
  "ob-proto",
  "ob-provider",
  "ob-provider-all",
+ "ob-provider-github-issues-run",
+ "ob-provider-jira-run",
  "ob-provider-typescript",
  "ob-refresh",
  "ob-shellview",
  "ob-stacks",
  "ob-termtext",
- "ob-tickets",
  "ob-time",
  "ob-turn",
  "pretty_assertions",
@@ -6878,6 +6980,20 @@ dependencies = [
  "serde",
  "serde_json",
  "tempfile",
+]
+
+[[package]]
+name = "ob-schedules"
+version = "0.1.0-dev"
+dependencies = [
+ "jiff 1.1.1",
+ "ob-section",
+ "pretty_assertions",
+ "rstest",
+ "schemars",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.27",
 ]
 
 [[package]]
@@ -7093,7 +7209,9 @@ dependencies = [
  "ob-apps",
  "ob-cli",
  "ob-config",
+ "ob-env",
  "ob-git",
+ "ob-proc",
  "ob-proto",
  "ob-provider-all",
  "ob-shellview",
@@ -7178,8 +7296,8 @@ dependencies = [
 name = "ob-watch"
 version = "0.1.0-dev"
 dependencies = [
+ "ob-forge",
  "ob-fs",
- "ob-gh",
  "ob-ids",
  "ob-prlist",
  "ob-proto",
@@ -7214,6 +7332,7 @@ dependencies = [
  "ob-diff",
  "ob-diff-panel",
  "ob-findings",
+ "ob-forge",
  "ob-fs",
  "ob-gh",
  "ob-git",
@@ -7231,6 +7350,8 @@ dependencies = [
  "ob-provider-copilot-run",
  "ob-provider-git-hooks",
  "ob-provider-github-actions-run",
+ "ob-provider-github-issues-run",
+ "ob-provider-jira-run",
  "ob-provider-languages",
  "ob-provider-rust",
  "ob-provider-typescript",
@@ -7276,26 +7397,25 @@ dependencies = [
  "ob-config",
  "ob-config-run",
  "ob-env",
+ "ob-forge",
  "ob-fs",
  "ob-gh",
  "ob-git",
- "ob-ids",
  "ob-meter",
  "ob-proc",
  "ob-proto",
  "ob-provider-all",
- "ob-refresh",
+ "ob-provider-github-issues-run",
+ "ob-provider-jira-run",
  "ob-shellview",
  "ob-spawn",
  "ob-tickets",
  "pretty_assertions",
- "reqwest",
  "rstest",
  "serde",
  "serde_json",
  "tempfile",
  "tokio",
- "url",
 ]
 
 [[package]]
@@ -7394,6 +7514,7 @@ dependencies = [
  "ob-env",
  "ob-findings",
  "ob-finish",
+ "ob-forge",
  "ob-fs",
  "ob-gh",
  "ob-git",
@@ -7427,7 +7548,9 @@ dependencies = [
  "ob-provider-github-actions",
  "ob-provider-github-actions-run",
  "ob-provider-github-issues",
+ "ob-provider-github-issues-run",
  "ob-provider-jira",
+ "ob-provider-jira-run",
  "ob-provider-js-package-managers",
  "ob-provider-languages",
  "ob-provider-nx",

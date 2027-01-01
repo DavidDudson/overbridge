@@ -130,6 +130,19 @@ fn a_resolved_config_drops_a_repo_files_release_block() {
     assert_eq!(got["release"], json!({ "start": "push-tag" }));
 }
 
+#[test]
+fn a_resolved_config_drops_a_repo_files_schedules() {
+    let layers = root_layers_from(None, "config.yml", ob_provider_all::PROVIDERS.vocabulary())
+        .expect("root layers");
+    let repo = parse_yaml("schedules:\n  time-zone: Europe/London\n", "overbridge.yml")
+        .unwrap_or_default();
+
+    let got = resolve_config(Some(&repo), Some("web"), "overbridge.yml", &layers, None)
+        .expect("resolves");
+
+    assert_eq!(got.get("schedules"), None);
+}
+
 fn registry() -> Registry {
     Registry::new(&[SectionInfo::of::<Sample>(), SectionInfo::of::<Locked>()])
 }

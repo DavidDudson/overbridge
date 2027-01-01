@@ -2,7 +2,7 @@
 use std::collections::BTreeMap;
 use std::error::Error;
 
-use ob_gh::GhItem;
+use ob_forge::ForgeItem;
 use ob_proto::state::{BlockSeen, NudgeRecord, PrBlocker, WatchEntry, WatchFired};
 use ob_watch::{
     BlockRead, CheckContext, DraftHold, Holder, MainBreak, MainCandidate, MainRole, Need,
@@ -326,7 +326,7 @@ fn block_verdicts() -> Res<()> {
         let input = &case["input"];
         let blocker: PrBlocker = de(&input["onPr"])?;
         let seen: Option<BlockSeen> = de(&input["seen"])?;
-        let item: Option<GhItem> = input["read"].get("item").map(de).transpose()?;
+        let item: Option<ForgeItem> = input["read"].get("item").map(de).transpose()?;
         let read = match text(&input["read"]["kind"]).expect("kind") {
             "unread" => BlockRead::Unread,
             "missing" => BlockRead::Missing,

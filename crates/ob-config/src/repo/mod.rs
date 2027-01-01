@@ -94,7 +94,7 @@ const SYNC_STATUSES: &[(&str, &str)] = &[
 const WORKLIST_SCOPES: &[&str] = &["assigned", "unassigned", "all"];
 const PR_SCOPES: &[&str] = &["repo", "owner"];
 const BRANCH_PLACEHOLDERS: &[&str] = &["id", "number", "slug", "type"];
-const WORKSPACE_PLACEHOLDERS: &[&str] = &["id", "number", "repo"];
+const WORKSPACE_PLACEHOLDERS: &[&str] = &["id", "number", "repo", "title"];
 const WORK_STATUSES: &[&str] = &["todo", "in-progress", "blocked", "done"];
 const COMMAND_NAMES: &[&str] = &["lint", "typecheck", "test", "build", "format"];
 const HOOK_ENABLED: &str = "enabled";
@@ -258,7 +258,7 @@ fn placeholders(template: &str) -> Vec<&str> {
     used
 }
 
-/// A missing `{id}`/`{number}` is a problem only when one is required.
+/// With `needs_id`, a template needs `{id}` or `{number}`; `{title}` also counts where `allowed` has it.
 fn template_problems(template: &str, allowed: &[&str], needs_id: bool) -> Vec<String> {
     let used = placeholders(template);
     let list = allowed
@@ -272,8 +272,16 @@ fn template_problems(template: &str, allowed: &[&str], needs_id: bool) -> Vec<St
         .map(|pred| format!("unknown placeholder {{{pred}}} (allowed: {list})"))
         .collect();
 
-    if needs_id && !used.iter().any(|pred| *pred == "id" || *pred == "number") {
-        problems.push("needs {id} or {number}, so a branch names its item".to_owned());
+    let titled = allowed.contains(&"title") && used.contains(&"title");
+
+    if needs_id && !titled && !used.iter().any(|pred| *pred == "id" || *pred == "number") {
+        let holders = if allowed.contains(&"title") {
+            "{id}, {number} or {title}"
+        } else {
+            "{id} or {number}"
+        };
+
+        problems.push(format!("needs {holders}, so a branch names its item"));
     }
 
     problems

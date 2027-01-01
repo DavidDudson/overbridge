@@ -17,7 +17,10 @@ pub(crate) fn answer(env: &Env, words: &[String]) -> Option<Result<String, Strin
                 &env.meta(),
                 rest,
                 ob_proc::under_agent(),
-                &ob_refresh::worklist_board::CommandRunner,
+                (
+                    ob::providers::LINKS,
+                    &ob_refresh::worklist_board::CommandRunner,
+                ),
             )
             .map_err(|err| err.to_string()),
         ),
@@ -179,7 +182,12 @@ pub(crate) fn show(env: &Env) -> Result<String, &'static str> {
         call(method, path, None, limit)
     };
     let cache = rows_to_show(&asked, &|| {
-        ob_refresh::worklist_refresh::read_now(env, ob::providers::BOTS, &GitCli)
+        ob_refresh::worklist_refresh::read_now(
+            env,
+            ob::providers::BOTS,
+            &GitCli,
+            ob::providers::WORK,
+        )
     })
     .ok_or("worklist: the work list is unavailable")?;
 

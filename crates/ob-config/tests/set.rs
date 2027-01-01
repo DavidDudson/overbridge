@@ -12,6 +12,8 @@ fn problem(key: &str) -> Option<String> {
 }
 
 #[rstest]
+#[case("schedules.time-zone")]
+#[case("schedules.jobs.nightly.cron")]
 #[case("defaults.ide")]
 #[case("defaults.ide.name")]
 #[case("defaults.ide.github")]

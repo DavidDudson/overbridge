@@ -1,0 +1,22 @@
+# A workspace in the SDK view, mid-turn: `just gui-record sdk-view`.
+scenario sdk-view
+size 1280x720
+
+expect screen fleet
+expect sdk-view running
+expect sdk-thread user Run the planner tests
+expect sdk-thread call Bash Test the retry delay
+expect sdk-mode Ask before edits
+expect sdk-queued Then add a changelog line
+wait 1500
+# the type-ahead lists what the session takes
+move 600 597
+click
+type /comp
+expect sdk-command /compact
+wait 1500
+# and the More menu draws its session entries
+move 821 182
+click
+expect more Compact conversation
+wait 2000
