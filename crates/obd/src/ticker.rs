@@ -117,6 +117,8 @@ impl SystemDeps {
                 let previous = self.core.usage().last();
                 let measured = reclaim_run::measured(previous.as_deref(), now);
                 let gpu = usage_record::sample_processes();
+                // a failed sample must not leave reclaim an older one
+                self.taken = None;
                 let snapshot = usage_pass::sample(
                     &self.root,
                     &self.meta,
@@ -126,7 +128,8 @@ impl SystemDeps {
                         previous: previous.as_deref(),
                         gpu: gpu.as_ref(),
                     },
-                );
+                )
+                .map_err(|fault| pass::Failure::from(fault.to_string()))?;
                 self.taken = Some(Taken {
                     snapshot: snapshot.clone(),
                     measured,

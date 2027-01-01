@@ -33,6 +33,8 @@ use crate::reclaim_pass::{
     Effects, HISTORY_MAX_BYTES, Os, PressureDeps, PressureOutcome, PressureReport, ReclaimDeps,
     ReclaimReport, Sig, pressure_pass, reclaim_pass,
 };
+use ob_proto::state_view::StateError;
+
 use crate::usage_pass::{Against, COMPARABLE_MS, sample, server_pid};
 use crate::usage_record::{append, read_machine};
 
@@ -344,40 +346,56 @@ fn store_disabled(meta: &Path, now: f64) {
 /// A broken config must not leave trees stopped: the sleepers are continued, then the error is reported.
 fn resumed_after(meta: &Path, rt: &Handle, err: pass::Failure) -> pass::Failure {
     let resumed = resume_sleepers(meta, rt);
-    tracing::warn!(workspaces = ?resumed, "reclaim config unreadable: continued what was held stopped");
+    tracing::warn!(workspaces = ?resumed, "reclaim cannot run: continued what was held stopped");
     err
+}
+
+/// The sample this pass takes when the tick handed it none.
+fn take(pass: &Pass<'_>) -> Result<Taken, StateError> {
+    let previous = pass.previous;
+
+    Ok(Taken {
+        measured: measured(previous, pass.now),
+        snapshot: sample(
+            pass.root,
+            pass.meta,
+            pass.procs,
+            pass.now,
+            Against::cpu(previous),
+        )?,
+    })
 }
 
 /// One reclaim pass: the per-workspace reclaimer, then the machine loop.
 ///
 /// # Errors
 ///
-/// Returns `Err` when the reclaim config cannot be read or has no `reclaim` block; the sleepers are continued first.
+/// Returns `Err` when the reclaim config cannot be read or has no `reclaim` block, or `state.json` is damaged; the
+/// sleepers are continued first.
 pub fn run_reported(pass: &Pass<'_>) -> Result<RunReport, pass::Failure> {
     let Pass {
         root,
         meta,
         rt,
-        procs,
         taken,
-        previous,
         held,
         tops,
         now,
         dry_run,
         providers,
+        ..
     } = *pass;
     let config = match load_config(root) {
         Ok(config) => config,
         Err(err) => return Err(resumed_after(meta, rt, err)),
     };
-    let mut own = None;
-    let ticket = taken.unwrap_or_else(|| {
-        own.insert(Taken {
-            measured: measured(previous, now),
-            snapshot: sample(root, meta, procs, now, Against::cpu(previous)),
-        })
-    });
+    let own;
+    let ticket = if let Some(taken) = taken {
+        taken
+    } else {
+        own = take(pass).map_err(|fault| resumed_after(meta, rt, fault.to_string().into()))?;
+        &own
+    };
     let (snapshot, cpu_measured) = (&ticket.snapshot, ticket.measured);
     let os = SystemOs { rt: rt.clone() };
     let fx = SystemEffects::new(meta, now);
