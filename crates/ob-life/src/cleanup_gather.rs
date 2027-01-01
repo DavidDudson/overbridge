@@ -12,7 +12,6 @@ use crate::cleanup_scan::{
     ClaimKind, ItemFact, PrFact, PrState, RepoFacts, StackState, WorkspaceFacts,
 };
 use crate::cleanup_tracker::Tracker;
-use crate::names;
 
 /// The REST pulls endpoints of the repo `gh` finds in the working directory. They draw on the core budget, not GraphQL's.
 const PULLS: &str = "repos/{owner}/{repo}/pulls";
@@ -533,12 +532,8 @@ pub(crate) fn gather_facts(target: &Target, deps: &dyn Deps) -> Result<Workspace
                 .is_some_and(|name| !name.is_empty())
         })
         .and_then(|(repo, found)| found.id_from_branch(repo.claim.branch.as_deref()?));
-    let named_id = first.and_then(|(repo, found)| {
-        found
-            .named_item(&target.ws, &repo.repo)
-            .or_else(|| found.named_item(names::unsuffixed(&target.ws), &repo.repo))
-            .or_else(|| found.topic_item(target.topic.as_deref()?, &repo.repo))
-    });
+    let named_id = first
+        .and_then(|(repo, found)| found.item_of(&target.ws, target.topic.as_deref(), &repo.repo));
     let fact = |id: Option<&String>| -> Result<Option<ItemFact>, ReadError> {
         let (Some(id), Some((_repo, found))) = (id, first) else {
             return Ok(None);
@@ -750,19 +745,15 @@ mod tests {
     #[test]
     fn a_workspace_whose_name_says_nothing_is_matched_by_its_topic() {
         let mut titled = world(Vec::new());
-        titled.tracker = Tracker::from_config(
-            &serde_json::json!({"projectManagement": {"name": "jira", "project": "ENG"}}),
-            Path::new("/w"),
-            &[ob_provider_jira_run::STATUS],
-        );
+        titled.tracker = Some(crate::cleanup_tracker::tests::tracker());
         let made_for = Target {
-            topic: Some("item:app:ENG-5".to_owned()),
+            topic: Some("item:app:12".to_owned()),
             ..target()
         };
 
         let facts = gather_facts(&made_for, &titled).expect("read");
 
-        assert_eq!(facts.named.map(|fact| fact.id), Some("ENG-5".to_owned()));
+        assert_eq!(facts.named.map(|fact| fact.id), Some("12".to_owned()));
     }
 
     #[test]

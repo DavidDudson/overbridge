@@ -124,6 +124,14 @@ impl<'run> ItemNames<'run> {
         })
     }
 
+    /// Whether workspace names are made from the ticket title.
+    ///
+    /// # Errors
+    /// The provider cannot be set up.
+    pub fn titled_workspaces(&self, next_major: bool) -> Result<bool, NameFault> {
+        self.with(|provider| Ok(provider.titled_workspaces(next_major)))
+    }
+
     /// The name of the workspace of an item of `repo`; `title` saves a second read of it.
     ///
     /// # Errors

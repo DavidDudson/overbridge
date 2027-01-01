@@ -639,5 +639,6 @@ fn a_jira_workspace_is_named_from_the_title_by_default_on_the_next_major(
     let provider = Provider::new(settings.unwrap(), &cli, ITEMS).unwrap();
 
     assert_eq!(provider.workspace_name("5", "app", None, next_major), name);
+    assert_eq!(provider.titled_workspaces(next_major), reads);
     assert_eq!(!cli.calls.into_inner().is_empty(), reads);
 }

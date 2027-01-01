@@ -350,6 +350,13 @@ impl<'run> Provider<'run> {
     }
 
     #[must_use]
+    /// Whether workspace names are made from the ticket title.
+    pub fn titled_workspaces(&self, next_major: bool) -> bool {
+        self.workspace_template(next_major)
+            .is_some_and(|template| template.contains("{title}"))
+    }
+
+    #[must_use]
     /// The name of the workspace for an item of repo `repo`. `title` is read from the tracker when the template
     /// asks for it and the caller has none; the id stands in for one that cannot be read.
     pub fn workspace_name(
