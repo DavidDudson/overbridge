@@ -3370,6 +3370,96 @@ pub struct Departure {
     pub at_ms: u64,
 }
 
+wire_enum! {
+    /// What a tracker item is in its hierarchy.
+    IndexKind {
+        Ticket => "ticket",
+        Epic => "epic",
+        Initiative => "initiative",
+    }
+}
+
+wire_enum! {
+    /// Where a PR of the work index stands.
+    IndexPrState {
+        Open => "open",
+        Merged => "merged",
+        Closed => "closed",
+    }
+}
+
+wire_enum! {
+    /// A PR's checks, rolled up.
+    IndexChecks {
+        Passing => "passing",
+        Pending => "pending",
+        Failing => "failing",
+    }
+}
+
+/// A ticket tied to local work. A field no cache holds, or holds only stale, is left out.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct IndexTicket {
+    /// The tracker's key, or `repo#number`.
+    pub key: String,
+    pub kind: IndexKind,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    /// The tracker's status name.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub status: Option<String>,
+    /// `new`, `indeterminate` or `done`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub category: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub assignee: Option<String>,
+    /// The `key` of the parent's row.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub parent: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub url: Option<String>,
+    /// The workspace that claims it, else the one that finished it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub workspace: Option<String>,
+}
+
+/// A PR tied to local work. A field no cache holds, or holds only stale, is left out.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct IndexPr {
+    /// `owner/name`.
+    pub repo: String,
+    pub number: u64,
+    pub url: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub state: Option<IndexPrState>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub draft: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub checks: Option<IndexChecks>,
+    /// The review decision on the PR.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub review: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub author: Option<String>,
+    /// The `key` of its ticket's row.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ticket: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub workspace: Option<String>,
+}
+
+/// `GET /view/work-index`: every ticket and PR tied to local work, from caches only.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct WorkIndex {
+    pub tickets: Vec<IndexTicket>,
+    pub prs: Vec<IndexPr>,
+}
+
 /// `GET /view/departures`: the workspaces removed lately, the last removed first.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]

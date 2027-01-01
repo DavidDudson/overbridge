@@ -1,0 +1,68 @@
+{
+  "tickets": [
+    {
+      "key": "ENG-3",
+      "kind": "epic",
+      "title": "Filtering",
+      "url": "https://acme.atlassian.net/browse/ENG-3"
+    },
+    {
+      "key": "ENG-12",
+      "kind": "ticket",
+      "title": "Saved filters",
+      "status": "In Progress",
+      "category": "indeterminate",
+      "assignee": "Sam Lee",
+      "parent": "ENG-3",
+      "url": "https://acme.atlassian.net/browse/ENG-12",
+      "workspace": "ENG-12"
+    },
+    {
+      "key": "widget#7",
+      "kind": "ticket",
+      "title": "Dark mode",
+      "url": "https://github.com/acme/widget/issues/7",
+      "workspace": "gh-widget-7"
+    },
+    {
+      "key": "ENG-20",
+      "kind": "ticket",
+      "title": "Export as CSV",
+      "category": "indeterminate",
+      "assignee": "Sam Lee",
+      "parent": "ENG-4",
+      "url": "https://acme.atlassian.net/browse/ENG-20"
+    },
+    {
+      "key": "ENG-4",
+      "kind": "epic",
+      "title": "Reporting"
+    }
+  ],
+  "prs": [
+    {
+      "repo": "acme/widget",
+      "number": 41,
+      "url": "https://github.com/acme/widget/pull/41",
+      "title": "feat: saved filters",
+      "state": "open",
+      "draft": false,
+      "checks": "pending",
+      "review": "REVIEW_REQUIRED",
+      "author": "sam",
+      "ticket": "ENG-12",
+      "workspace": "ENG-12"
+    },
+    {
+      "repo": "acme/widget",
+      "number": 30,
+      "url": "https://github.com/acme/widget/pull/30",
+      "title": "feat: dark mode",
+      "state": "merged",
+      "checks": "passing",
+      "review": "APPROVED",
+      "ticket": "widget#7",
+      "workspace": "gh-widget-7"
+    }
+  ]
+}

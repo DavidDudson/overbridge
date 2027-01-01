@@ -12,7 +12,8 @@
         "id": "7",
         "title": "Seven",
         "status": "closed",
-        "url": "https://github.com/o/app/issues/7"
+        "url": "https://github.com/o/app/issues/7",
+        "category": "done"
       }
     ],
     "at": 0

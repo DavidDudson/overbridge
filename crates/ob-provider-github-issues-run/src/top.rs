@@ -2,7 +2,7 @@
 
 use ob_config::{Tracker, tracker};
 use ob_refresh::shared_read;
-use ob_refresh::top_port::{ItemRead, ItemSettings, Node, TopProvider};
+use ob_refresh::top_port::{Facts, ItemRead, ItemSettings, Node, TopProvider};
 use ob_tickets::Tickets;
 use serde_json::Value;
 
@@ -66,7 +66,7 @@ fn title(settings: &ItemSettings, read: &mut ItemRead<'_>, id: &str) -> Option<S
     read.out(&[&["gh"], words.as_slice()].concat())
 }
 
-/// An issue has no parents: the item alone, none for a pull request.
+/// The item, under the parents the item store serves; none for a pull request.
 fn lineage(settings: &ItemSettings, read: &mut ItemRead<'_>, id: &str) -> Option<Vec<Node>> {
     let id = settings.tickets.normalize(id);
     let Some(number) = issues::number(&id) else {
@@ -79,13 +79,9 @@ fn lineage(settings: &ItemSettings, read: &mut ItemRead<'_>, id: &str) -> Option
             return Some(if item.pull {
                 Vec::new()
             } else {
-                vec![Node {
-                    id: number.to_owned(),
-                    title: item.title,
-                    status: item.state.to_lowercase(),
-                    url: item.url,
-                    labels: item.labels,
-                }]
+                let mut chain = parents(read, &repo, number, item.parent.clone());
+                chain.push(issue_row(number.to_owned(), *item));
+                chain
             });
         }
         shared_read::Item::Unread => return Some(Vec::new()),
@@ -106,8 +102,74 @@ fn lineage(settings: &ItemSettings, read: &mut ItemRead<'_>, id: &str) -> Option
     Some(vec![Node {
         id: number.to_owned(),
         title: issue.title,
+        facts: facts(&issue.state, issue.assignee, 0),
         status: issue.state,
         url,
         labels: issue.labels,
     }])
+}
+
+/// The most parents one issue is climbed through.
+const PARENTS_MAX: usize = 4;
+
+/// The parents of issue `number`, top first, as far as the item store serves them.
+fn parents(
+    read: &ItemRead<'_>,
+    repo: &str,
+    number: &str,
+    first: Option<(String, u64)>,
+) -> Vec<Node> {
+    let mut seen = vec![(repo.to_owned(), number.parse().unwrap_or_default())];
+    let mut chain = Vec::new();
+    let mut next = first;
+
+    while let Some((repo_of, above)) = next.take() {
+        let key = (repo_of.clone(), above);
+        if chain.len() >= PARENTS_MAX || seen.contains(&key) {
+            break;
+        }
+        seen.push(key);
+        let shared_read::Item::Found(item) = read.shared_item(&repo_of, &above.to_string(), false)
+        else {
+            break;
+        };
+
+        next.clone_from(&item.parent);
+        // a parent in another repo keeps its repo in the id
+        let id = if repo_of.eq_ignore_ascii_case(repo) {
+            above.to_string()
+        } else {
+            format!("{repo_of}#{above}")
+        };
+        let mut row = issue_row(id, *item);
+        row.facts.hidden = true;
+        chain.push(row);
+    }
+    chain.reverse();
+
+    chain
+}
+
+/// GitHub says only whether an issue is finished.
+fn facts(state: &str, assignee: Option<String>, age_ms: u64) -> Facts {
+    Facts {
+        category: state
+            .eq_ignore_ascii_case("closed")
+            .then(|| "done".to_owned()),
+        assignee,
+        kind: None,
+        hidden: false,
+        age_ms,
+    }
+}
+
+fn issue_row(id: String, item: shared_read::Issue) -> Node {
+    Node {
+        id,
+        title: item.title,
+        facts: facts(&item.state, item.assignee, item.age_ms),
+        status: item.state.to_lowercase(),
+        url: item.url,
+        labels: item.labels,
+    }
 }

@@ -97,7 +97,7 @@ pub(super) fn from_panel(
         .peek
         .pane
         .as_ref()
-        .and_then(|pane| in_workspace(&shell.root, &ws, &[], pane, asked.file))
+        .and_then(|pane| in_workspace(&shell.launched.root, &ws, &[], pane, asked.file))
     else {
         return;
     };
@@ -135,7 +135,7 @@ pub(super) fn from_review(
         .reviews
         .diff
         .pane()
-        .and_then(|pane| in_workspace(&shell.root, &ws, &claimed, pane, asked.file))
+        .and_then(|pane| in_workspace(&shell.launched.root, &ws, &claimed, pane, asked.file))
     else {
         return;
     };

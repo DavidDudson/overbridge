@@ -133,7 +133,7 @@ pub(super) fn key(
         return false;
     };
     let ours = shell.sdk.shows(&ws)
-        && (shell.focus.is_focused(window) || sdk_view::typing(shell, &ws, window, cx));
+        && (shell.window.focus.is_focused(window) || sdk_view::typing(shell, &ws, window, cx));
     if !ours {
         return false;
     }
@@ -327,7 +327,7 @@ fn again(ws: String, command: String, theme: &Theme, shell: WeakEntity<Shell>) -
 pub(super) fn area(shell: &Shell, ws: &str, cx: &Context<'_, Shell>) -> Option<AnyElement> {
     let shown = shell.output.shown.as_ref().filter(|shown| shown.ws == ws)?;
     let output = output_of(shell, ws, &shown.call)?;
-    let theme = shell.theme.clone();
+    let theme = shell.launched.theme.clone();
     let weak = cx.weak_entity();
 
     let lines: Vec<&str> = output.text.lines().collect();

@@ -232,7 +232,7 @@ pub(super) fn uncover(shell: &mut Shell, window: &mut Window, cx: &mut Context<'
     shell.focus_top(false);
     shell.focus_turns(false);
     shell.diff.column.focus(&ws);
-    window.focus(&shell.focus, cx);
+    window.focus(&shell.window.focus, cx);
     cx.notify();
 
     true
