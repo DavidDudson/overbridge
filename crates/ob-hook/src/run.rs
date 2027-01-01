@@ -689,6 +689,35 @@ fn prompt_bookkeeping(call: &Hook<'_>, ports: &Ports<'_>, timer: &mut Timer) {
     }
 }
 
+/// Keeps the card waiting on a held question, whatever the turn did meanwhile; whether it did.
+fn keep_held_question(meta: &Path, ws: &str, event: &str, now: u64) -> bool {
+    let held = matches!(event, "Stop" | "Interrupt") && unanswered::on_screen(meta, ws);
+
+    if held {
+        drop(record_state(
+            meta,
+            ws,
+            State::Waiting,
+            now,
+            &Activity {
+                tool: Some("AskUserQuestion"),
+                ..Activity::default()
+            },
+        ));
+    }
+
+    held
+}
+
+/// The recorded state the next one depends on. An interrupt resets an open question only, never another prompt.
+fn current_state(meta: &Path, ws: &str, event: &str, now: u64) -> Option<State> {
+    match event {
+        "Notification" | "PreToolUse" => read_state(meta, ws, now),
+        "Interrupt" => open_question(meta, ws, now).map(|_| State::Waiting),
+        _ => None,
+    }
+}
+
 fn state(call: &Hook<'_>, (timer, ports): (&mut Timer, &Ports<'_>)) {
     let Hook {
         meta,
@@ -704,28 +733,12 @@ fn state(call: &Hook<'_>, (timer, ports): (&mut Timer, &Ports<'_>)) {
 
     calls::record(meta, ws, event, input, now);
 
-    // the card keeps waiting on a held question, whatever the turn did meanwhile
-    if event == "Stop" && unanswered::on_screen(meta, ws) {
-        drop(record_state(
-            meta,
-            ws,
-            State::Waiting,
-            now,
-            &Activity {
-                tool: Some("AskUserQuestion"),
-                ..Activity::default()
-            },
-        ));
-
+    if keep_held_question(meta, ws, event, now) {
         return;
     }
 
     let shown = calls::shown(meta, ws, &subagent_ids(meta, ws, now), now);
-    let current = if matches!(event, "Notification" | "PreToolUse") {
-        read_state(meta, ws, now)
-    } else {
-        None
-    };
+    let current = current_state(meta, ws, event, now);
     let Some(next) = next_state(event, input, current) else {
         if matches!(
             event,
@@ -741,7 +754,10 @@ fn state(call: &Hook<'_>, (timer, ports): (&mut Timer, &Ports<'_>)) {
 
         return;
     };
-    let asked = if matches!(event, "Notification" | "PostToolUse" | "PostToolUseFailure") {
+    let asked = if matches!(
+        event,
+        "Notification" | "PermissionRequest" | "PostToolUse" | "PostToolUseFailure"
+    ) {
         open_question(meta, ws, now)
     } else {
         None
@@ -757,7 +773,7 @@ fn state(call: &Hook<'_>, (timer, ports): (&mut Timer, &Ports<'_>)) {
     }
 
     let tool = if next == State::Waiting {
-        waiting_tool(input).or(asked)
+        asked.or_else(|| waiting_tool(input))
     } else {
         None
     };

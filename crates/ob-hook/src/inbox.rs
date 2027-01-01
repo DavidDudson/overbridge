@@ -12,8 +12,9 @@ use ob_fs::inbox::Route;
 use crate::unanswered;
 use serde_json::Value;
 
+use crate::calls;
 use crate::env::Env;
-use crate::state::{Activity, State, read_state, record_state};
+use crate::state::{Activity, State, open_question, read_state, record_state};
 use crate::util::str_field;
 
 /// Claude caps one hook string at 10,000 characters.
@@ -166,14 +167,19 @@ pub fn wait(waiting: &Waiter<'_>, pace: &impl Pace) -> Option<String> {
             )
             .ok()?
         } {
-            // a woken turn fires no prompt hook, so say here that it is working
-            drop(record_state(
-                meta,
-                ws,
-                State::Busy,
-                now(),
-                &Activity::default(),
-            ));
+            // a woken turn fires no prompt hook, so say here that it is working. Only the status is skipped under an open
+            // question, or without the lock that keeps a newly asked one from being written over
+            if let Some(_lock) = calls::lock(meta, ws)
+                && open_question(meta, ws, now()).is_none()
+            {
+                drop(record_state(
+                    meta,
+                    ws,
+                    State::Busy,
+                    now(),
+                    &Activity::default(),
+                ));
+            }
 
             unanswered::clear_on_ship(meta, ws, &events);
 
@@ -441,6 +447,25 @@ mod tests {
 
         assert!(wait(&waiting, &Fake { on_pause: arrives }).is_some());
         assert_eq!(started.get(), want);
+    }
+
+    #[test]
+    fn events_arriving_under_an_open_question_leave_it_asking() {
+        let meta = tempfile::tempdir().unwrap();
+        fs::create_dir_all(meta.path().join("inbox")).unwrap();
+        push(meta.path());
+        let asking = Activity {
+            tool: Some("AskUserQuestion"),
+            ..Activity::default()
+        };
+        record_state(meta.path(), "w1", State::Waiting, 2, &asking).unwrap();
+        let pace = Fake { on_pause: || {} };
+
+        assert!(run_wait(meta.path(), true, &pace).is_some());
+        assert_eq!(
+            open_question(meta.path(), "w1", 2).as_deref(),
+            Some("AskUserQuestion")
+        );
     }
 
     #[test]
