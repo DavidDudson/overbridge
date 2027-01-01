@@ -137,19 +137,19 @@ mod tests {
 
     #[test]
     fn a_workspace_name_leads_back_to_its_item() {
+        let tracker = github();
+
         assert_eq!(
-            github().named_item("gh-app-12", "app"),
+            tracker.named_item("gh-app-12", "app"),
             Some("12".to_owned())
         );
-        assert_eq!(github().named_item("w1", "app"), None);
-    }
-
-    #[rstest]
-    #[case::item("item:app:#12", Some("12"))]
-    #[case::other_repo("item:app-two:12", None)]
-    #[case::task("task:app:spike", None)]
-    fn a_topic_leads_back_to_its_item(#[case] topic: &str, #[case] want: Option<&str>) {
-        assert_eq!(github().topic_item(topic, "app").as_deref(), want);
+        assert_eq!(tracker.named_item("w1", "app"), None);
+        assert_eq!(
+            tracker.topic_item("item:app:#12", "app"),
+            Some("12".to_owned())
+        );
+        assert_eq!(tracker.topic_item("item:app-two:12", "app"), None);
+        assert_eq!(tracker.topic_item("task:app:spike", "app"), None);
     }
 
     #[rstest]
