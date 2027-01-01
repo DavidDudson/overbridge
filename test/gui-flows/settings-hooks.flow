@@ -6,7 +6,7 @@ expect screen fleet
 wait 800
 key ctrl+comma
 wait 800
-move 399 597
+move 399 625
 click
 expect settings-page hooks
 expect setting defaults.hooks.enabled.post-add default true
