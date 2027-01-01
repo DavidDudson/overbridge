@@ -1,0 +1,7 @@
+description = "The overbridge window on sample data. The palette opens the Plan pane beside the agent, and y approves the waiting plan."
+width = 1280
+height = 720
+video = "gui-plan-pane-1bfe7da4.mp4"
+video_sha256 = "1bfe7da47f6ba4d1e5faa49d5d0b3f8761d746c527343d05c292afa826782927"
+poster = "gui-plan-pane-8261ce65.png"
+poster_sha256 = "8261ce65abac984abdc518260e74fcc09ab27f56488411b07f3006a21c65e175"

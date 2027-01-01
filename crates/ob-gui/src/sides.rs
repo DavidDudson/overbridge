@@ -173,11 +173,6 @@ impl Sides {
         self.side_of(content).is_some()
     }
 
-    /// The plan and the artifacts are one reader, so only one of them has a side.
-    pub(crate) const fn reads(self) -> bool {
-        matches!(self, Self::Sides)
-    }
-
     #[must_use]
     pub(crate) fn picked(self, side: Side, content: Content) -> Self {
         if self.of(side) == content {

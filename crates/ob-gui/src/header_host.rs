@@ -504,11 +504,10 @@ pub(super) fn peek_indicator(
     popover_host::feed(this, input, cx);
 }
 
-pub(super) fn header_bar(this: &Shell, cx: &Context<'_, Shell>) -> Option<AnyElement> {
-    let workspace = this.controller.workspaces().focused()?;
-    let top = this.tops.shown_for(workspace)?;
+/// What a press in the header does; some need the window.
+fn header_presses(cx: &Context<'_, Shell>) -> OnPress {
     let shell = cx.weak_entity();
-    let on_press: OnPress = Rc::new(move |press, window, cx| {
+    Rc::new(move |press, window, cx| {
         shell
             .update(cx, |shell, cx| {
                 if press == Press::Browser {
@@ -526,7 +525,13 @@ pub(super) fn header_bar(this: &Shell, cx: &Context<'_, Shell>) -> Option<AnyEle
                 }
             })
             .unwrap_or_default();
-    });
+    })
+}
+
+pub(super) fn header_bar(this: &Shell, cx: &Context<'_, Shell>) -> Option<AnyElement> {
+    let workspace = this.controller.workspaces().focused()?;
+    let top = this.tops.shown_for(workspace)?;
+    let on_press = header_presses(cx);
 
     let header = top.host.header();
     let failed_log = pr_log::target(&header).is_some();
@@ -580,7 +585,7 @@ pub(super) fn header_bar(this: &Shell, cx: &Context<'_, Shell>) -> Option<AnyEle
         turns: this.turns_shown(),
         requests: requests_side::waiting_in(this, workspace),
         proposals: proposals_side::waiting_in(this, workspace),
-        plan_waiting: artifacts_host::plan_waiting(this, workspace),
+        plans: artifacts_host::plans_waiting(this, workspace),
         open: top.details_open,
         failures: if this.popover.open() == Some(&Target::Checks) {
             Failures::Shown(status_bar::epoch_ms())
@@ -604,10 +609,7 @@ pub(super) fn header_bar(this: &Shell, cx: &Context<'_, Shell>) -> Option<AnyEle
     Some(pr_header_view::header(
         &header,
         bar,
-        [
-            artifacts_host::plan_button(this, cx),
-            artifacts_host::button(this, cx),
-        ],
+        artifacts_host::header_buttons(this, cx),
         &this.theme,
         &on_press,
     ))

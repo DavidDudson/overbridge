@@ -340,7 +340,8 @@ fn pick_content(
         | Content::Tasks
         | Content::Feedback
         | Content::KeyChanges
-        | Content::Ci => shell.focus_tab(window, cx),
+        | Content::Ci
+        | Content::Plan => shell.focus_tab(window, cx),
     }
     cx.notify();
 }

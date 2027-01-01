@@ -116,8 +116,8 @@ pub(crate) struct Bar<'a> {
     /// How many requests of the workspace wait; none hides the button.
     pub(crate) requests: usize,
     pub(crate) proposals: usize,
-    /// Whether a plan of the workspace waits for approval; without one the button is hidden.
-    pub(crate) plan_waiting: bool,
+    /// How many plans of the workspace wait for approval; none hides the button.
+    pub(crate) plans: usize,
     /// The open indicator popover.
     pub(crate) peek: Option<(Kind, &'a Body)>,
 }
@@ -279,7 +279,7 @@ fn waiting_buttons(
     [
         (Waiting::Requests, bar.requests),
         (Waiting::Proposals, bar.proposals),
-        (Waiting::Plan, usize::from(bar.plan_waiting)),
+        (Waiting::Plan, bar.plans),
     ]
     .into_iter()
     .filter_map(move |(kind, count)| waiting_button(kind, count, theme, on_press))

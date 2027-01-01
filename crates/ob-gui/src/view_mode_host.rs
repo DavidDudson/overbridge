@@ -309,7 +309,8 @@ pub(super) fn area(shell: &Shell, ws: &str, side: Side, cx: &Context<'_, Shell>)
         | Content::Findings
         | Content::Tasks
         | Content::KeyChanges
-        | Content::Artifacts => artifacts_host::area(shell, ws, cx),
+        | Content::Artifacts
+        | Content::Plan => artifacts_host::area(shell, ws, cx),
         Content::Inbox => inbox_host::area(shell, ws, cx),
         Content::Feedback => feedback_host::area(shell, ws, cx),
         Content::Ci => content_host::ci(shell, cx),

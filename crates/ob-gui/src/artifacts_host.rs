@@ -192,13 +192,18 @@ pub(super) fn show_plan(shell: &mut Shell, window: &mut Window, cx: &mut Context
     }
 }
 
-/// Whether a plan of `ws` waits for approval.
-pub(super) fn plan_waiting(shell: &Shell, ws: &str) -> bool {
-    shell.artifacts.plans.waiting_in().contains(ws)
+/// How many plans of `ws` wait for approval.
+pub(super) fn plans_waiting(shell: &Shell, ws: &str) -> usize {
+    usize::from(shell.artifacts.plans.waiting_in().contains(ws))
+}
+
+/// The workspace header's icons of the reader: the plan's, then the artifacts'.
+pub(super) fn header_buttons(shell: &Shell, cx: &Context<'_, Shell>) -> [Option<AnyElement>; 2] {
+    [plan_button(shell, cx), button(shell, cx)]
 }
 
 /// The workspace header's plan icon, while the workspace has a plan.
-pub(super) fn plan_button(shell: &Shell, cx: &Context<'_, Shell>) -> Option<AnyElement> {
+fn plan_button(shell: &Shell, cx: &Context<'_, Shell>) -> Option<AnyElement> {
     let ws = shell.controller.workspaces().focused()?;
     if shell.controller.screen() != Screen::Fleet {
         return None;
@@ -228,7 +233,7 @@ pub(super) fn plan_button(shell: &Shell, cx: &Context<'_, Shell>) -> Option<AnyE
 }
 
 /// The workspace header's icon, while the workspace has artifacts. Hovering it lists them.
-pub(super) fn button(shell: &Shell, cx: &Context<'_, Shell>) -> Option<AnyElement> {
+fn button(shell: &Shell, cx: &Context<'_, Shell>) -> Option<AnyElement> {
     let ws = shell.controller.workspaces().focused()?;
     if shell.controller.screen() != Screen::Fleet {
         return None;
@@ -245,7 +250,7 @@ pub(super) fn button(shell: &Shell, cx: &Context<'_, Shell>) -> Option<AnyElemen
     .untipped()
     .on_press(HEADER_ARTIFACTS, move |_, window, cx| {
         let _gone = weak.update(cx, |shell, cx| {
-            toggle(shell, Content::Artifacts, window, cx)
+            toggle(shell, Content::Artifacts, window, cx);
         });
     });
     let Hover { icon, list: over } = shell.artifacts.hover;

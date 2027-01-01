@@ -188,6 +188,10 @@ A plan that waits for approval in the SDK view is the document shown when you op
 
 {{<demo name="gui-plan-approval" />}}
 
+The **Plan** pane is the workspace's plan on its own: the one waiting for approval, otherwise the newest. Open it with the plan button in the workspace header or **Show plan** in the command palette. It also has **Reject**, which tells the agent not to implement the plan. While a plan waits, the header shows **Plan to approve**.
+
+{{<demo name="gui-plan-pane" />}}
+
 ## Diff colours
 
 Added text is green and removed text red, with no background behind the line. On a changed line only the characters that differ are coloured and bold, so `123` becoming `124` shows a red `3` and a green `4`. **Highlight: words** in the ⋯ menu colours the whole line and bolds the changed words instead, as in a git word diff.
