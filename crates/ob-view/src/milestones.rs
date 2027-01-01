@@ -52,16 +52,48 @@ pub struct Entry {
     pub ws: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub by: Option<String>,
-    /// The head commit a push left, so the same one is not recorded again.
+    /// A push's head before and after, so reading the last one again adds nothing.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub head: Option<String>,
 }
 
 /// The stored log, oldest first.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(from = "Stored", into = "Stored")]
 pub struct Log {
-    #[serde(default)]
     pub entries: Vec<Entry>,
+}
+
+/// The file's shape. Pushes are apart because a server without that kind fails to read one among `entries`.
+#[derive(Serialize, Deserialize)]
+struct Stored {
+    #[serde(default)]
+    entries: Vec<Entry>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pushes: Vec<Entry>,
+}
+
+impl From<Stored> for Log {
+    fn from(stored: Stored) -> Self {
+        let mut entries = stored.entries;
+        entries.extend(stored.pushes);
+        entries.sort_by_key(|entry| entry.at_ms);
+
+        Self { entries }
+    }
+}
+
+impl From<Log> for Stored {
+    fn from(log: Log) -> Self {
+        let (pushes, entries) = log
+            .entries
+            .into_iter()
+            .partition(|entry| entry.kind == Kind::Pushed);
+
+        Self { entries, pushes }
+    }
 }
 
 /// An event before it has a time and a workspace.
@@ -75,6 +107,7 @@ pub struct Found {
     /// The PR's head branch, which names its workspace.
     pub branch: Option<String>,
     pub by: Option<String>,
+    pub from: Option<String>,
     pub head: Option<String>,
 }
 
@@ -114,6 +147,9 @@ fn found(kind: Kind, row: &Value, before: Option<&Value>, by: Option<&str>) -> O
         url: text(row, "url")?.to_owned(),
         branch: branch.map(str::to_owned),
         by: by.map(str::to_owned),
+        from: before
+            .and_then(|before| text(before, "head"))
+            .map(str::to_owned),
         head: text(row, "head").map(str::to_owned),
     })
 }
@@ -188,6 +224,9 @@ pub fn between(source: Source, old: &[Value], new: &[Value]) -> Vec<Found> {
         .collect()
 }
 
+/// A push's head before and after.
+type Moved<'a> = (Option<&'a str>, Option<&'a str>);
+
 impl Log {
     /// The log with `found` added at `now_ms`, each named by the workspace `ws_of` finds for its repo and branch.
     #[must_use]
@@ -203,18 +242,24 @@ impl Log {
             .filter(|entry| entry.kind.once())
             .map(|entry| (entry.kind, entry.repo.as_str(), entry.number))
             .collect();
-        let heads: BTreeMap<(&str, u64), &str> = self
+        let last: BTreeMap<(&str, u64), Moved<'_>> = self
             .entries
             .iter()
             .filter(|entry| entry.kind == Kind::Pushed)
-            .filter_map(|entry| Some(((entry.repo.as_str(), entry.number), entry.head.as_deref()?)))
+            .map(|entry| {
+                (
+                    (entry.repo.as_str(), entry.number),
+                    (entry.from.as_deref(), entry.head.as_deref()),
+                )
+            })
             .collect();
         let added: Vec<Entry> = found
             .into_iter()
             .filter(|new| !seen.contains(&(new.kind, new.repo.as_str(), new.number)))
             .filter(|new| {
                 new.kind != Kind::Pushed
-                    || heads.get(&(new.repo.as_str(), new.number)).copied() != new.head.as_deref()
+                    || last.get(&(new.repo.as_str(), new.number))
+                        != Some(&(new.from.as_deref(), new.head.as_deref()))
             })
             .map(|new| Entry {
                 at_ms: now_ms,
@@ -228,6 +273,7 @@ impl Log {
                 title: new.title,
                 url: new.url,
                 by: new.by,
+                from: new.from.filter(|_| new.kind == Kind::Pushed),
                 head: new.head.filter(|_| new.kind == Kind::Pushed),
             })
             .collect();
@@ -377,7 +423,8 @@ mod tests {
     #[case::read_again_after_a_restart(&[("a", "c")], &[("a", "c")], &["c"])]
     #[case::a_later_push(&[("a", "b")], &[("b", "c")], &["b", "c"])]
     #[case::back_to_an_older_head(&[("a", "b"), ("b", "c")], &[("c", "b")], &["b", "c", "b"])]
-    fn a_push_is_recorded_once_per_head(
+    #[case::back_after_an_unread_move(&[("a", "b")], &[("c", "b")], &["b", "b"])]
+    fn only_the_last_push_read_again_is_skipped(
         #[case] first: &[(&str, &str)],
         #[case] then: &[(&str, &str)],
         #[case] expected: &[&str],
@@ -397,6 +444,24 @@ mod tests {
             .filter_map(|entry| entry.head.as_deref())
             .collect();
         assert_eq!(heads, expected);
+    }
+
+    #[test]
+    fn pushes_are_stored_apart_from_what_an_older_server_reads() {
+        let old = [row(1, &json!({"head": "a"}))];
+        let new = [row(1, &json!({"head": "b"}))];
+        let log = Log::default()
+            .with(between(Source::Own, &[], &old), 1, |_, _, _| None)
+            .with(between(Source::Own, &old, &new), 2, |_, _, _| None);
+
+        let stored = serde_json::to_value(&log).unwrap();
+
+        assert_eq!(
+            (&stored["entries"][0]["kind"], &stored["entries"][1]),
+            (&json!("opened"), &Value::Null)
+        );
+        assert_eq!(stored["pushes"][0]["kind"], json!("pushed"));
+        assert_eq!(serde_json::from_value::<Log>(stored).unwrap(), log);
     }
 
     #[test]
