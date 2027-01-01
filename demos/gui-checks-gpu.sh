@@ -12,6 +12,6 @@ play() {
   pause 1
   press -k Return
   pause 4
-  type_text "v"
+  press -k Tab
   pause 4
 }

@@ -220,10 +220,10 @@ impl Builder {
             let Target::Tab(name) = &command.target else {
                 continue;
             };
-            let screen = match tabs::Tab::from_name(name) {
-                Some(tab) => SCREENS.iter().find(|screen| screen.tab == Some(tab)),
-                None => (name == screens::CHECKS_NAME).then_some(&screens::CHECKS),
-            };
+            let screen = tabs::Tab::from_name(name).map_or_else(
+                || (name == screens::CHECKS_NAME).then_some(&screens::CHECKS),
+                |tab| SCREENS.iter().find(|screen| screen.tab == Some(tab)),
+            );
             let id = screen.map_or_else(
                 || format!("tab:{name}"),
                 |screen| format!("key:{}", screen.key),

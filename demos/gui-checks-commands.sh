@@ -12,11 +12,11 @@ play() {
   pause 1
   press -k Return
   pause 1.5
-  type_text "v"
+  press -k Tab
   pause 0.8
-  type_text "v"
+  press -k Tab
   pause 0.8
-  type_text "v"
+  press -k Tab
   pause 2.5
   type_text "b"
   pause 2
