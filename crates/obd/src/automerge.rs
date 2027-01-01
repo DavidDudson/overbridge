@@ -119,8 +119,15 @@ fn has_findings(root: &Path, row: &Value) -> bool {
         .collect();
     let number = row.get("number").and_then(Value::as_u64);
 
-    !ob_findings::undecided_anywhere(&meta_dir(root), &names, text(row, "branch"), number)
-        .is_empty()
+    // a damaged `state.json` cannot clear a PR, so it holds it
+    ob_findings::undecided_anywhere(&meta_dir(root), &names, text(row, "branch"), number)
+        .map_or_else(
+            |fault| {
+                tracing::warn!("{slug}: {fault}");
+                true
+            },
+            |held| !held.is_empty(),
+        )
 }
 
 /// What the watch may do by itself.

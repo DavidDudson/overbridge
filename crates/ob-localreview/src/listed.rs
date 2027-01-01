@@ -4,6 +4,7 @@ use std::collections::BTreeMap;
 
 use ob_proto::gui::{ReviewRow, Risk};
 use ob_proto::state::{Standing, record_standing, review_approved};
+use ob_proto::state_view::{Claim, Record, StateError};
 use serde::Deserialize;
 use serde_json::Value;
 
@@ -104,7 +105,7 @@ fn is_removing(removing: &RemovingIn, probe: Probe<'_>) -> bool {
 fn mark_holds(
     ws: &str,
     mark: &MarkIn,
-    repos: Option<&serde_json::Map<String, Value>>,
+    claims: &[Claim<'_>],
     probe: Probe<'_>,
 ) -> Result<(), Unlisted> {
     if mark.heads.is_empty() {
@@ -112,11 +113,12 @@ fn mark_holds(
     }
 
     mark.heads.iter().try_for_each(|(repo, marked)| {
-        let claim = repos
-            .and_then(|found| found.get(repo))
+        let claim = claims
+            .iter()
+            .find(|claim| claim.repo() == repo)
             .ok_or_else(|| Unlisted::Released(repo.clone()))?;
 
-        if claim.get("pr").is_some_and(|pr| !pr.is_null()) {
+        if claim.pr().map_err(|fault| unreadable(&fault))?.is_some() {
             return Err(Unlisted::HasPr(repo.clone()));
         }
 
@@ -132,20 +134,29 @@ fn mark_holds(
     })
 }
 
-/// The row of `record`, the entry of `ws` in `state`. A workspace iceboxed for local review stays listed.
+fn unreadable(fault: &StateError) -> Unlisted {
+    Unlisted::Unreadable(
+        fault
+            .to_string()
+            .trim_start_matches("state.json: ")
+            .to_owned(),
+    )
+}
+
+/// The row of `record`, one of `state`'s workspaces. A workspace iceboxed for local review stays listed.
 ///
 /// # Errors
 ///
 /// The reason the list leaves the workspace out.
 pub fn review_row(
     state: &Value,
-    ws: &str,
-    record: &Value,
+    record: Record<'_>,
     probe: Probe<'_>,
 ) -> Result<ReviewRow, Unlisted> {
-    let item = WorkspaceIn::deserialize(record)
+    let ws = record.name();
+    let item = WorkspaceIn::deserialize(&Value::Object(record.fields().clone()))
         .map_err(|fault| Unlisted::Unreadable(fault.to_string()))?;
-    let repos = record.get("repos").and_then(Value::as_object);
+    let claimed = record.claims().map_err(|fault| unreadable(&fault))?;
     let iceboxed = item
         .iceboxed
         .as_ref()
@@ -155,9 +166,7 @@ pub fn review_row(
         let mark = item.local_review.as_ref().ok_or(Unlisted::NoMark)?;
 
         if let Some(ice) = &item.iceboxed {
-            let held = record
-                .as_object()
-                .and_then(|record| record_standing(record, probe.items_of))
+            let held = record_standing(record.fields(), probe.items_of)
                 .unwrap_or(Standing::Iceboxed)
                 .phrase();
             let reason = ice.reason.as_deref().unwrap_or("no reason");
@@ -176,7 +185,7 @@ pub fn review_row(
         {
             return Err(Unlisted::Removing);
         }
-        mark_holds(ws, mark, repos, probe)?;
+        mark_holds(ws, mark, &claimed, probe)?;
     }
 
     let since = if iceboxed {
@@ -189,15 +198,14 @@ pub fn review_row(
     if review_approved(state, ws, Some(&since)) {
         return Err(Unlisted::Approved);
     }
-    let claims = repos
-        .into_iter()
-        .flatten()
-        .map(|(repo, claim)| {
-            let branch = claim.get("branch").and_then(Value::as_str);
+    let claims = claimed
+        .iter()
+        .map(|claim| {
+            let branch = claim.branch().map_err(|fault| unreadable(&fault))?;
 
-            format!("{repo}:{}", branch.unwrap_or("?"))
+            Ok(format!("{}:{}", claim.repo(), branch.unwrap_or("?")))
         })
-        .collect();
+        .collect::<Result<_, Unlisted>>()?;
     let mark = item.local_review;
 
     Ok(ReviewRow {
@@ -212,10 +220,26 @@ pub fn review_row(
 
 #[cfg(test)]
 mod tests {
+    use ob_proto::state_view::Workspaces;
     use pretty_assertions::assert_eq;
     use serde_json::json;
 
     use super::*;
+
+    /// `review_row` of `record` as workspace `w` of `state`.
+    fn dropped(state: &Value, record: &Value, probe: Probe<'_>) -> Option<Unlisted> {
+        let listed = json!({ "workspaces": { "w": record } });
+        let record = only(&listed);
+
+        review_row(state, record, probe).err()
+    }
+
+    fn only(listed: &Value) -> Record<'_> {
+        Workspaces::of(listed)
+            .expect("state")
+            .find("w")
+            .expect("record")
+    }
 
     fn moved() -> Unlisted {
         Unlisted::HeadMoved {
@@ -280,9 +304,8 @@ mod tests {
         let state = json!({ "reviewApproved": { "w": "approved" } });
 
         for (record, head, expected) in cases {
-            let found = review_row(
+            let found = dropped(
                 &state,
-                "w",
                 &record,
                 Probe {
                     now_ms: 0,
@@ -292,7 +315,7 @@ mod tests {
                 },
             );
 
-            assert_eq!(found.err(), expected, "{record}");
+            assert_eq!(found, expected, "{record}");
         }
     }
 
@@ -304,9 +327,8 @@ mod tests {
                 "blocked": {"armada": "night", "onItem": "app#7"}},
         });
 
-        let found = review_row(
+        let found = dropped(
             &json!({}),
-            "w",
             &record,
             Probe {
                 now_ms: 0,
@@ -317,16 +339,15 @@ mod tests {
         );
 
         assert_eq!(
-            found.err(),
+            found,
             Some(Unlisted::Iceboxed("iceboxed (blocked)".to_owned()))
         );
     }
 
     #[test]
     fn a_record_the_list_cannot_parse_is_named_unreadable() {
-        let found = review_row(
+        let found = dropped(
             &json!({}),
-            "w",
             &json!({ "removing": {} }),
             Probe {
                 now_ms: 0,
@@ -337,7 +358,7 @@ mod tests {
         );
 
         assert_eq!(
-            found.err().map(|reason| reason.to_string()),
+            found.map(|reason| reason.to_string()),
             Some("its record in state.json is unreadable: missing field `since`".to_owned())
         );
     }

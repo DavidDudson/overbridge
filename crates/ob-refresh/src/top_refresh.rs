@@ -2,6 +2,7 @@
 //!
 //! Reads the claimed PRs (through an injected `gh`), the work item provider (GitHub or Jira),
 //! buttons and check-queue priority rules, and hands the result to obd.
+use ob_proto::state_view::{self, StateError, Workspaces};
 use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -66,8 +67,14 @@ pub fn run(
         held: &|_| old.clone(),
         shared: server.shared,
     };
-    let Some(found) = read(env, args, &ports) else {
-        return Exit::Fallback;
+    let found = match read(env, args, &ports) {
+        Ok(Some(found)) => found,
+        Ok(None) => return Exit::Fallback,
+        Err(fault) => {
+            log(&format!("top: {fault}"));
+
+            return Exit::Code(1);
+        }
     };
 
     for line in &found.messages {
@@ -114,14 +121,18 @@ impl Old {
     }
 }
 
-#[must_use]
+/// [`read`] with nothing taken from the server's shared reads.
+///
+/// # Errors
+///
+/// As [`read`].
 pub fn read_live(
     env: &Env,
     bots: Bots,
     args: &[&str],
     worklist: &dyn Fn() -> Option<Value>,
     held: &dyn Fn(&str) -> Option<Value>,
-) -> Option<Refreshed> {
+) -> Result<Option<Refreshed>, StateError> {
     let ports = Ports {
         bots,
         gh: &CommandGh,
@@ -134,8 +145,29 @@ pub fn read_live(
     read(env, args, &ports)
 }
 
-#[must_use]
-pub fn read(env: &Env, args: &[&str], ports: &Ports<'_>) -> Option<Refreshed> {
+/// The refreshed cache of one workspace; none when this path cannot serve the request.
+///
+/// # Errors
+///
+/// `state.json` is unreadable, or a value read from it has the wrong shape.
+pub fn read(env: &Env, args: &[&str], ports: &Ports<'_>) -> Result<Option<Refreshed>, StateError> {
+    let Some(ws) = workspace(env, args) else {
+        return Ok(None);
+    };
+    let Some(claims) = claims_of(env, &ws)? else {
+        return Ok(None);
+    };
+
+    Ok(refreshed(env, args, ports, ws, &claims))
+}
+
+fn refreshed(
+    env: &Env,
+    args: &[&str],
+    ports: &Ports<'_>,
+    ws: String,
+    claims: &[Claim],
+) -> Option<Refreshed> {
     let Ports {
         bots,
         gh,
@@ -143,14 +175,12 @@ pub fn read(env: &Env, args: &[&str], ports: &Ports<'_>) -> Option<Refreshed> {
         held,
         shared,
     } = *ports;
-    let ws = workspace(env, args)?;
-    let claims = claims_of(env, &ws)?;
     let old = old_cache((held)(&ws).as_ref())?;
-    let configs = repo_configs(env, &ws, &claims)?;
+    let configs = repo_configs(env, &ws, claims)?;
     let class = if claims.is_empty() {
         None
     } else {
-        match workspace_class(&claims, &configs, worklist)? {
+        match workspace_class(claims, &configs, worklist)? {
             Ranking::Ranked(class) => Some(class),
             Ranking::Unknown => old.priority.clone().map(|name| Class {
                 rank: 0,
@@ -183,7 +213,7 @@ pub fn read(env: &Env, args: &[&str], ports: &Ports<'_>) -> Option<Refreshed> {
         meta: &meta,
         root: &env.root,
         ws: &ws,
-        claims: &claims,
+        claims,
         shared,
         force: args.contains(&"--force"),
         old: Previous {
@@ -217,7 +247,7 @@ pub fn read(env: &Env, args: &[&str], ports: &Ports<'_>) -> Option<Refreshed> {
         ws: &ws,
         force: args.contains(&"--force"),
     };
-    cache.extend(button_entries(&ctx, &claims, &configs, &gathered, &old)?);
+    cache.extend(button_entries(&ctx, claims, &configs, &gathered, &old)?);
     let message = (!gathered.problems.is_empty()).then(|| gathered.problems.join("; "));
 
     cache.extend(
@@ -229,7 +259,7 @@ pub fn read(env: &Env, args: &[&str], ports: &Ports<'_>) -> Option<Refreshed> {
     let text = format!("{}\n", Json::Obj(cache).pretty());
     let cache: Value = serde_json::from_str(&text).ok()?;
 
-    record_outcome(env, &ws, &claims, &cache);
+    record_outcome(env, &ws, claims, &cache);
 
     Some(Refreshed {
         cache,
@@ -424,35 +454,36 @@ fn workspace(env: &Env, args: &[&str]) -> Option<String> {
     (!name.is_empty()).then_some(name)
 }
 
-/// The repo claims of `ws` in state order; None when one holds a PR or the record is of an odd shape.
-fn claims_of(env: &Env, ws: &str) -> Option<Vec<Claim>> {
-    let state = parse(&std::fs::read_to_string(env.meta().join("state.json")).ok()?)?;
-    let repos = state.get("workspaces")?.get(ws)?.get("repos")?.fields()?;
+/// The repo claims of `ws` in state order; none when there is no such workspace, it writes no `repos`,
+/// or a PR number is zero.
+fn claims_of(env: &Env, ws: &str) -> Result<Option<Vec<Claim>>, StateError> {
+    let Some(state) = state_view::read(std::fs::read_to_string(env.meta().join("state.json")))?
+    else {
+        return Ok(None);
+    };
+    let Some(record) = Workspaces::of(&state)?.record(ws)? else {
+        return Ok(None);
+    };
 
-    repos
-        .iter()
-        .map(|(repo, claim)| {
-            claim.fields()?;
-            let pr = match claim.get("pr") {
-                None => None,
-                Some(Json::Int(digits)) => {
-                    Some(digits.parse::<u64>().ok().filter(|number| *number > 0)?)
-                }
-                Some(_) => return None,
-            };
-            let branch = match claim.get("branch") {
-                None | Some(Json::Null) => None,
-                Some(Json::Str(second)) => Some(second.clone()),
-                Some(_) => return None,
-            };
-
-            Some(Claim {
-                repo: repo.clone(),
-                branch,
-                pr,
+    if !record.has("repos") {
+        return Ok(None);
+    }
+    let claims = record
+        .claims()?
+        .into_iter()
+        .map(|claim| {
+            Ok(Claim {
+                repo: claim.repo().to_owned(),
+                branch: claim.branch()?.map(str::to_owned),
+                pr: claim.pr()?,
             })
         })
-        .collect()
+        .collect::<Result<Vec<_>, StateError>>()?;
+
+    Ok(claims
+        .iter()
+        .all(|claim| claim.pr != Some(0))
+        .then_some(claims))
 }
 
 /// What a refresh carries over from the previous cache.
@@ -796,7 +827,8 @@ mod tests {
 
             serde_json::from_str(&std::fs::read_to_string(file).ok()?).ok()
         };
-        let found = read_live(env, crate::testkit_bots::BOTS, args, &|| None, &held)?;
+        let found =
+            read_live(env, crate::testkit_bots::BOTS, args, &|| None, &held).expect("state")?;
 
         Some(
             found
@@ -859,5 +891,15 @@ mod tests {
         .unwrap();
 
         assert_eq!(refreshed(&env, &[]), None);
+    }
+
+    #[test]
+    fn a_damaged_state_is_reported() {
+        let (_dir, env) = fixture("not json", None);
+
+        assert_eq!(
+            claims_of(&env, "ws").err().map(|fault| fault.to_string()),
+            Some("state.json: expected ident at line 1 column 2".to_owned())
+        );
     }
 }

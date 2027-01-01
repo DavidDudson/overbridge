@@ -1,5 +1,6 @@
 //! A missing or misshapen file reads as empty; the top cache is checked whole, the worklist and PR list drop bad rows.
 
+use ob_proto::state_view::{self, StateError, Workspaces};
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
@@ -152,8 +153,8 @@ pub(crate) fn sidebar_checks(meta: &Path, held: Option<&Value>) -> Vec<CheckIn> 
     checks
 }
 
-pub(crate) fn prs(meta: &Path, kind: &str, held: Option<&Value>) -> prs::Input {
-    prs::Input {
+pub(crate) fn prs(meta: &Path, kind: &str, held: Option<&Value>) -> Result<prs::Input, StateError> {
+    Ok(prs::Input {
         kind: kind.to_owned(),
         at: held
             .and_then(|value| value.get("at")?.as_u64())
@@ -161,12 +162,12 @@ pub(crate) fn prs(meta: &Path, kind: &str, held: Option<&Value>) -> prs::Input {
         rows: held.map_or_else(Vec::new, rows_of::<prs::Row>),
         silence: silence(meta),
         envs: if kind == "reviews" {
-            review_envs(meta)
+            review_envs(meta)?
         } else {
             Vec::new()
         },
         review_env: None,
-    }
+    })
 }
 
 /// An unreadable file silences nothing.
@@ -176,21 +177,20 @@ fn silence(meta: &Path) -> Silence {
     Silence::new(read("silenced.json"), read("mentions.json"))
 }
 
-/// Unreadable records are dropped.
-fn review_envs(meta: &Path) -> Vec<prs::Env> {
-    let Some(state) = read_json(&meta.join("state.json")) else {
-        return Vec::new();
+/// A review record that does not parse is dropped.
+fn review_envs(meta: &Path) -> Result<Vec<prs::Env>, StateError> {
+    let Some(state) = state_view::read(fs::read_to_string(meta.join("state.json")))? else {
+        return Ok(Vec::new());
     };
-    let Some(workspaces) = state.get("workspaces").and_then(Value::as_object) else {
-        return Vec::new();
-    };
+    let records = Workspaces::of(&state)?.all()?;
 
-    workspaces
-        .iter()
-        .filter_map(|(ws, workspace)| {
-            let mut record = workspace.get("review")?.as_object()?.clone();
+    Ok(records
+        .into_iter()
+        .filter_map(|workspace| {
+            let ws = workspace.name();
+            let mut record = workspace.fields().get("review")?.as_object()?.clone();
 
-            record.insert("ws".to_owned(), Value::String(ws.clone()));
+            record.insert("ws".to_owned(), Value::String(ws.to_owned()));
             record.remove("held");
 
             let mut env: prs::Env = serde_json::from_value(Value::Object(record)).ok()?;
@@ -200,5 +200,5 @@ fn review_envs(meta: &Path) -> Vec<prs::Env> {
             env.progress = reading::progress(meta, ws);
             Some(env)
         })
-        .collect()
+        .collect())
 }

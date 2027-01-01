@@ -198,7 +198,11 @@ pub(crate) fn serve_export(
     }
     let names: Vec<String> = flags.ws.as_ref().map_or(known, |word| vec![word.clone()]);
     let settings = settings(root);
-    let held = claims(meta).unwrap_or_default();
+    let (held, max_parallel, listed) =
+        match claims(meta).and_then(|held| Ok((held, max_parallel(root, meta)?, listed(meta)?))) {
+            Ok(read) => read,
+            Err(fault) => return Served::failed(&fault.to_string()),
+        };
     let all: Vec<Vec<Record>> = names
         .iter()
         .map(|name| store::read_records(&history, name, 0.0))
@@ -237,14 +241,14 @@ pub(crate) fn serve_export(
     let lines = export::build(&Input {
         workspaces,
         prices: settings.prices.as_ref(),
-        max_parallel: max_parallel(root, meta),
+        max_parallel,
         now,
         since: flags
             .hours
             .map(|hunk| ob_time::span::hours_before(now, hunk)),
         generator: Some(generator),
         full_commands: flags.full_commands,
-        listed: listed(meta).as_ref(),
+        listed: listed.as_ref(),
         usage: Some((&series, gap)),
         errors: Some(&errors),
     });
